@@ -361,6 +361,9 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
         resources.scene().world_levels.get(9).unwrap().monster_level,
         100
     );
+    assert_eq!(resources.scene().team_resonances.len(), 2);
+    let hexenzirkel = &resources.scene().hexenzirkel_topics;
+    assert!(hexenzirkel.contains(AvatarId(10000022)));
 }
 
 fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {

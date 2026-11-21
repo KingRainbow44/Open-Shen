@@ -123,8 +123,9 @@ pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, Type
 pub use excel::rand_task::{RandTaskRewardRow, RandTaskRow, RandTaskTables};
 pub use excel::reward::RewardRow;
 pub use excel::scene::{
-    LevelTagGroup, LevelTagGroupsRow, LevelTagRow, MapAreaRow, MapAreaState, SceneRow,
-    SceneTagCond, SceneTagRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
+    HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, MapAreaRow, MapAreaState,
+    SceneRow, SceneTagCond, SceneTagRow, TeamResonanceCond, TeamResonanceRow, TriggerRow,
+    WeatherRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
 pub use excel::talk::{TalkExec, TalkExecType, TalkRow, TalkTables};
 pub use excel::tower::{

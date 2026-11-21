@@ -19,7 +19,7 @@ use crate::enter::handlers::{
 use crate::enter::leave_world;
 use crate::events::WorldFullKick;
 use crate::ids::EntityIndex;
-use crate::info::{InfoHooks, sync_avatar_look};
+use crate::info::{InfoHooks, sync_avatar_look, sync_team_resonance};
 use crate::invoke::{CombatInvokeRoutes, on_combat_invocations};
 use crate::location::{LOCATION_PERIOD, broadcast_locations};
 use crate::movement::{MoveSpeedLimits, on_entity_move, on_force_set_pos, on_sync_transform};
@@ -51,7 +51,13 @@ fn build(r: &mut Registrar) {
     });
     r.react(|schedule| {
         schedule.add_systems(
-            (sync_scene_team, sync_avatar_look, resend_unlock_facts).in_set(Phase::World),
+            (
+                sync_scene_team,
+                sync_avatar_look,
+                sync_team_resonance,
+                resend_unlock_facts,
+            )
+                .in_set(Phase::World),
         );
     });
     r.on_notify::<CombatInvocationsNotify>(on_combat_invocations);

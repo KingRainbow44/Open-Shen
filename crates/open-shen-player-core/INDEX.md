@@ -13,7 +13,8 @@ the shared `PlayerEvent` and the player-to-world intents.
 - `proto/save.proto`: Save messages `BasicCompBin`, `ProfileBin`, `ContentAuditBin`,
   `ResinRecordBin`, `AvatarCompBin`, `AvatarBin` (its weapon and artifact guids), `DepotBin`,
   `TrialAvatarBin` (trial id, grant and granting sub quest only), `ItemCompBin`, `StackBin`, `WeaponBin`,
-  `ReliquaryBin`, `TeamCompBin`, `TeamPresetBin`, `SceneProgressCompBin`, `ScenePointsBin`;
+  `ReliquaryBin`, `TeamCompBin`, `TeamPresetBin`, `SceneProgressCompBin`, `ScenePointsBin`,
+  `MapMarkBin`;
   pinned by `proto/schema.lock`.
 - `src/avatar/`: The `player-core/avatars` part, indexed in `src/avatar/INDEX.md`.
 - `src/basic/`: The `player-core/basic` part, indexed in `src/basic/INDEX.md`.
@@ -21,7 +22,8 @@ the shared `PlayerEvent` and the player-to-world intents.
 - `src/event.rs`: `PlayerEvent`, `PlayerEventKind` (basic, `ItemsObtained`, `ItemsLost`,
   `AvatarObtained`, `AvatarLevelUp`, `AvatarPromoted`, `WeaponUpgraded`, `WeaponPromoted`,
   `WeaponRefined`, `RelicUpgraded`, `SkillUpgraded`, `TalentUnlocked`, `EquipChanged`,
-  `PointUnlocked` and `AreaUnlocked`), `ProfileField`, `emit_player`.
+  `PointUnlocked`, `AreaUnlocked`, `SceneUnlocked`, `SceneLocked` and `ForceChanged`),
+  `ProfileField`, `emit_player`.
 - `src/intent.rs`: Shared intents `TransferPlayer`, `HealAvatar`, `AddAvatarEnergy`,
   `ReviveAvatar`, `AddServerBuff`, `DelServerBuff`, `RequestSave`, `SubmitAudit`, `SendMail`,
   `SendOverflowMail`, `EnterDungeon`, and the `OutgoingMail` shape.

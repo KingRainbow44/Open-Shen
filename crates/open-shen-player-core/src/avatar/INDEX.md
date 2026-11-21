@@ -19,7 +19,8 @@ the avatar save part and the avatar login notifies.
   `comparison_factor` (official `calcCombatForceComparisonFactor`), the weight `trial.rs` compares.
 - `info.rs`: `avatar_info` (prop map, fight props, life state, skill levels, inherent proud skills,
   talents, core proud skill level, extra skill levels, the `skill_map` charges of
-  `ModifySkillPoint`, the worn trace effect and weapon skin, equip guids, then the game's
+  `ModifySkillPoint`, the worn trace effect and weapon skin, equip guids, the
+  `team_resonance_list` of team's `TeamResonances`, then the game's
   `WorldAvatarView` fill of the world-owned fields), `avatar_data_notify` (team fields from
   `team::fill_avatar_data`), `notify_all` (the `AvatarDataNotify` burst part, trial avatars after
   the roster, then `AvatarWeaponSkinDataNotify`), the trial type and `trial_avatar_info`, `write_scene_info` for `AvatarSceneInfo` with its artifacts and

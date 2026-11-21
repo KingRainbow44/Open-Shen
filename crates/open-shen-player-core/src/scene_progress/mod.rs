@@ -1,5 +1,6 @@
-//! The scene progress a player owns: unlocked teleport points and areas.
+//! The scene progress a player owns: points, areas, world scene locks, forces and map marks.
 
+mod marks;
 mod persist;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,12 +14,16 @@ use open_shen_proto::game::{
 use open_shen_resources::{
     MapAreaRow, MapAreaState, ScenePoint, ScenePointKind, Table, TransPointType, WorldAreaType,
 };
-use open_shen_types::{PointId, SceneId};
+use open_shen_types::{PointId, SceneId, SceneType};
 use tracing::debug;
 
 use crate::event::{PlayerEventKind, emit_player};
 
+pub use marks::{MAX_MAP_MARKS, MapMark, MapMarks, MarkOp, mark_map, notify_all_marks};
 pub use persist::SCENE_PROGRESS;
+
+/// Official `TxtConfigMgr::getDefaultWorldMainSceneId`: Teyvat, which no quest may lock.
+const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SceneProgress(pub(crate) BTreeMap<SceneId, ScenePoints>);
@@ -32,6 +37,10 @@ pub struct ScenePoints {
     pub unhidden: BTreeSet<PointId>,
     /// Official `group_unlimit_point_set`.
     pub group_unlimit: BTreeSet<PointId>,
+    /// A world scene's `PlayerWorldScene::is_locked_`, negated; the main one ignores it.
+    pub unlocked: bool,
+    /// Official `Scene::unlocked_force_set_`.
+    pub forces: BTreeSet<u32>,
 }
 
 /// Official `map_area_info_map_`: only the areas a quest changed; the rows hold the rest.
@@ -43,6 +52,12 @@ pub struct MapAreas(pub(crate) BTreeMap<u32, bool>);
 pub enum PointVisibility {
     Shown,
     Hidden,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ForceState {
+    Locked,
+    Unlocked,
 }
 
 /// What official `unlockPointFromClient` does with a point the client reached.
@@ -313,6 +328,107 @@ pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> UnlockCo
     count
 }
 
+/// Official `unlockPlayerWorldScene`; false for a scene that is no world scene.
+pub fn unlock_scene(world: &mut World, player: Entity, scene: SceneId) -> bool {
+    set_scene_lock(world, player, scene, true)
+}
+
+/// Official `lockPlayerWorldScene`; false for the main world scene or one that is no world scene.
+pub fn lock_scene(world: &mut World, player: Entity, scene: SceneId) -> bool {
+    scene != MAIN_WORLD_SCENE && set_scene_lock(world, player, scene, false)
+}
+
+/// The same state again succeeds silently, as official logs it and sets it anyway.
+fn set_scene_lock(world: &mut World, player: Entity, scene: SceneId, unlocked: bool) -> bool {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.scene().scenes.get(scene);
+    if !row.is_some_and(|row| row.scene_type == SceneType::World) {
+        debug!("scene {scene} is no world scene to lock or unlock");
+        return false;
+    }
+
+    let mut changed = false;
+    update_points(world, player, scene, |points| {
+        changed = points.unlocked != unlocked;
+        points.unlocked = unlocked;
+    });
+    if changed {
+        let kind = if unlocked {
+            PlayerEventKind::SceneUnlocked { scene_id: scene }
+        } else {
+            PlayerEventKind::SceneLocked { scene_id: scene }
+        };
+        emit_player(world, player, kind);
+    }
+
+    true
+}
+
+/// Official `lockForce` and `unlockForce` over a list, without the scene config's check.
+pub fn set_forces(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    forces: &[u32],
+    state: ForceState,
+) {
+    let mut changed = Vec::new();
+    update_points(world, player, scene, |points| {
+        for &force in forces {
+            let moved = match state {
+                ForceState::Unlocked => points.forces.insert(force),
+                ForceState::Locked => points.forces.remove(&force),
+            };
+            if moved {
+                changed.push(force);
+            }
+        }
+    });
+
+    for force_id in changed {
+        let kind = PlayerEventKind::ForceChanged {
+            scene_id: scene,
+            force_id,
+            state,
+        };
+        emit_player(world, player, kind);
+    }
+}
+
+/// Opens every `MapAreaConfigData` row still closed, with one notify; returns how many.
+pub fn open_all(world: &mut World, player: Entity) -> u32 {
+    let data = world.resource::<GameData>().0.clone();
+    let closed: Vec<u32> = map_areas(&data.scene().map_areas, world.get::<MapAreas>(player))
+        .into_iter()
+        .filter(|info| !info.is_open)
+        .map(|info| info.map_area_id)
+        .collect();
+    if closed.is_empty() {
+        return 0;
+    }
+
+    let mut areas = world
+        .entity_mut(player)
+        .take::<MapAreas>()
+        .unwrap_or_default();
+    areas.0.extend(closed.iter().map(|id| (*id, true)));
+    world.entity_mut(player).insert(areas);
+    let notify = MapAreaChangeNotify {
+        map_area_info_list: closed
+            .iter()
+            .map(|id| MapAreaInfo {
+                map_area_id: *id,
+                is_open: true,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    send_to_world(world, player, notify);
+
+    closed.len() as u32
+}
+
 /// Official `getAllUnlockedPoint` of `rsp.scene_id`; at `belong_uid` 0 the 7.2 client draws none.
 pub fn fill_scene_point_rsp(world: &World, player: Entity, rsp: &mut GetScenePointRsp) {
     rsp.belong_uid = world.get::<PlayerUid>(player).map_or(0, |uid| uid.0.0);
@@ -378,7 +494,7 @@ pub fn change_map_area(world: &mut World, player: Entity, area: u32, open: bool)
     true
 }
 
-fn scene_points(world: &World, player: Entity, scene: SceneId) -> Option<&ScenePoints> {
+pub fn scene_points(world: &World, player: Entity, scene: SceneId) -> Option<&ScenePoints> {
     world.get::<SceneProgress>(player)?.0.get(&scene)
 }
 
@@ -464,6 +580,7 @@ fn send_to_world<M: Command>(world: &mut World, player: Entity, message: M) {
 
 pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(SCENE_PROGRESS);
+    registrar.on_request(marks::on_mark_map);
 }
 
 #[cfg(test)]
@@ -471,15 +588,17 @@ pub(crate) mod tests {
     use std::collections::HashMap;
 
     use open_shen_resources::{
-        GadgetRow, GadgetTables, ScenePoints as PointFile, SceneRow, SceneTables, WorldAreaRow,
-        WorldLevelRow,
+        GadgetRow, GadgetTables, HexenzirkelTopicRow, ScenePoints as PointFile, SceneRow,
+        SceneTables, TeamResonanceCond, TeamResonanceRow, WorldAreaRow, WorldLevelRow,
     };
-    use open_shen_types::{GadgetId, SceneType, Vec3};
+    use open_shen_types::{AvatarId, GadgetId, Vec3};
 
     use super::*;
     use crate::basic::testing::{Harness, UID};
 
     pub(crate) const TEYVAT: SceneId = SceneId(3);
+    /// A second world scene, locked until a quest opens it.
+    pub(crate) const OTHER_WORLD: SceneId = SceneId(101);
     /// A dungeon without the persistent subtype, as in the 7.2 pack.
     pub(crate) const DUNGEON: SceneId = SceneId(20116);
     pub(crate) const WAYPOINT: PointId = PointId(10);
@@ -489,6 +608,8 @@ pub(crate) mod tests {
     pub(crate) const DOMAIN: PointId = PointId(14);
     pub(crate) const SEAL_GADGET_POINT: PointId = PointId(15);
     pub(crate) const JUMP: PointId = PointId(16);
+    pub(crate) const WIND_RESONANCE_CONFIG: &str = "TeamResonance_Wind_Lv2";
+    pub(crate) const HEXENZIRKEL_AVATAR: AvatarId = AvatarId(10000022);
     const MIST_OPEN_AREA: u32 = 1;
     const CLOSED_AREA: u32 = 2;
     const WAYPOINT_GADGET: GadgetId = GadgetId(70110002);
@@ -554,9 +675,14 @@ pub(crate) mod tests {
             scene_type,
             ..SceneRow::default()
         };
+        let teyvat = SceneRow {
+            is_allow_map_mark_point: true,
+            ..scene(TEYVAT, SceneType::World)
+        };
         let scenes = vec![
-            scene(TEYVAT, SceneType::World),
+            teyvat,
             scene(DUNGEON, SceneType::Dungeon),
+            scene(OTHER_WORLD, SceneType::World),
         ];
         let world_level = |level, monster_level| WorldLevelRow {
             level,
@@ -578,8 +704,39 @@ pub(crate) mod tests {
             world_areas: Table::from_rows("areas", areas).unwrap(),
             world_levels: Table::from_rows("world levels", world_levels).unwrap(),
             map_areas: Table::from_rows("map areas", map_areas).unwrap(),
+            team_resonances: Table::from_rows("resonances", team_resonances()).unwrap(),
+            hexenzirkel_topics: Table::from_rows("topics", hexenzirkel_topics()).unwrap(),
             ..SceneTables::default()
         }
+    }
+
+    /// 7.2's Impetuous Winds and Protective Canopy rows.
+    fn team_resonances() -> Vec<TeamResonanceRow> {
+        let wind = TeamResonanceRow {
+            team_resonance_id: 10301,
+            team_resonance_group_id: 103,
+            level: 1,
+            wind_avatar_count: 2,
+            open_config: WIND_RESONANCE_CONFIG.to_owned(),
+            param_list: vec![-0.15, 0.1],
+            ..TeamResonanceRow::default()
+        };
+        let all_different = TeamResonanceRow {
+            team_resonance_id: 10801,
+            team_resonance_group_id: 108,
+            level: 1,
+            cond: TeamResonanceCond::AllDifferent,
+            open_config: "TeamResonance_AllDifferent".to_owned(),
+            param_list: vec![0.15],
+            ..TeamResonanceRow::default()
+        };
+        vec![wind, all_different]
+    }
+
+    fn hexenzirkel_topics() -> Vec<HexenzirkelTopicRow> {
+        vec![HexenzirkelTopicRow {
+            avatar_id: HEXENZIRKEL_AVATAR,
+        }]
     }
 
     pub(crate) fn gadget_tables() -> GadgetTables {
@@ -1051,5 +1208,110 @@ pub(crate) mod tests {
         };
         let world = Recipient::World { except: None };
         assert_eq!(point_notifies(&mut harness), [(world, unhidden)]);
+    }
+
+    fn scene_events(harness: &mut Harness) -> Vec<PlayerEventKind> {
+        harness.settle();
+        harness
+            .events()
+            .into_iter()
+            .filter(|kind| {
+                matches!(
+                    kind,
+                    PlayerEventKind::SceneLocked { .. }
+                        | PlayerEventKind::SceneUnlocked { .. }
+                        | PlayerEventKind::ForceChanged { .. }
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn lock_scene_emits_scene_locked() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        assert!(unlock_scene(&mut harness.world, player, OTHER_WORLD));
+        assert!(unlock_scene(&mut harness.world, player, OTHER_WORLD));
+        assert!(lock_scene(&mut harness.world, player, OTHER_WORLD));
+
+        let expected = [
+            PlayerEventKind::SceneUnlocked {
+                scene_id: OTHER_WORLD,
+            },
+            PlayerEventKind::SceneLocked {
+                scene_id: OTHER_WORLD,
+            },
+        ];
+        assert_eq!(scene_events(&mut harness), expected);
+        let progress = harness.world.get::<SceneProgress>(player).unwrap();
+        assert!(!progress.0[&OTHER_WORLD].unlocked);
+    }
+
+    #[test]
+    fn the_main_world_scene_cannot_be_locked() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        let main = lock_scene(&mut harness.world, player, TEYVAT);
+        let dungeon = unlock_scene(&mut harness.world, player, DUNGEON);
+        let unknown = lock_scene(&mut harness.world, player, SceneId(9));
+
+        assert_eq!((main, dungeon, unknown), (false, false, false));
+        assert!(scene_events(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn set_force_twice_with_one_state_emits_once() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let (world, unlocked) = (&mut harness.world, ForceState::Unlocked);
+
+        set_forces(world, player, TEYVAT, &[4, 5], unlocked);
+        set_forces(world, player, TEYVAT, &[5], unlocked);
+        set_forces(world, player, TEYVAT, &[4, 6], ForceState::Locked);
+
+        let changed = |force_id, state| PlayerEventKind::ForceChanged {
+            scene_id: TEYVAT,
+            force_id,
+            state,
+        };
+        let expected = [
+            changed(4, unlocked),
+            changed(5, unlocked),
+            changed(4, ForceState::Locked),
+        ];
+        assert_eq!(scene_events(&mut harness), expected);
+        let progress = harness.world.get::<SceneProgress>(player).unwrap();
+        assert_eq!(progress.0[&TEYVAT].forces, BTreeSet::from([5]));
+    }
+
+    #[test]
+    fn open_all_opens_every_row_with_one_notify() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        change_map_area(&mut harness.world, player, MIST_OPEN_AREA, false);
+        harness.sent();
+
+        let opened = open_all(&mut harness.world, player);
+        let again = open_all(&mut harness.world, player);
+
+        assert_eq!((opened, again), (2, 0));
+        let notifies: Vec<MapAreaChangeNotify> = harness
+            .sent()
+            .into_iter()
+            .filter_map(|packet| MapAreaChangeNotify::try_from(packet).ok())
+            .collect();
+        assert_eq!(notifies.len(), 1);
+        let ids: Vec<u32> = notifies[0]
+            .map_area_info_list
+            .iter()
+            .filter(|info| info.is_open)
+            .map(|info| info.map_area_id)
+            .collect();
+        assert_eq!(ids, [MIST_OPEN_AREA, CLOSED_AREA]);
+        let data = harness.world.resource::<GameData>().0.clone();
+        let areas = map_areas(&data.scene().map_areas, harness.world.get(player));
+        assert!(areas.iter().all(|info| info.is_open));
     }
 }

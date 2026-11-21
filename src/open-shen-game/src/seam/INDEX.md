@@ -263,8 +263,13 @@ and info hooks, and the moderation callout.
   `unlock_point` and `announce_point_unlock`), `SceneTransToPointReq` (point 0 the born spot,
   another scene only a world or a room, the world owner's unlocks, `begin_transfer` with
   `TransPoint`, then `ANY_MANUAL_TRANSPORT` to the quests; refused in a dungeon), `PersonalSceneJumpReq` (without open hours), the
-  `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid`, and `GetMapAreaReq` from
-  player-core's `map_areas` of the world owner.
+  `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid`, `GetMapAreaReq` from
+  player-core's `map_areas` of the world owner, and player-core's `notify_all_marks` on each
+  `SceneInitFinished` (official `playerEnterScene`, login and same-scene teleports included).
+  - [ ] **In-game:** add a custom map pin, relog, then open the map; the pin is still there
+    without adding it again, and it still shows after teleporting into a domain and back out.
+  - [ ] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin
+    still shows on the map afterwards.
   - [ ] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
     teleport to it from the map; the loading screen clears on the waypoint. Ordinary waypoints
     only: nothing unlocks a Statue of The Seven yet.
@@ -278,8 +283,10 @@ and info hooks, and the moderation callout.
     the data marks `MistOpen` show uncovered.
 - `team.rs`: The `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`,
   `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: official
-  `checkIsInSafeStateForChangeTeam` (dungeon, transfer, current avatar alive), then player-core's
-  team requests, with avatar life from world-combat. `ChangeAvatarReq` first needs the avatar
+  `checkIsInSafeStateForChangeTeam` (dungeon, transfer, quest lock team, current avatar alive),
+  then player-core's team requests, with avatar life from world-combat.
+  `ChangeMpTeamAvatarReq` goes to player-core's `set_mp_team` with world-scene's
+  `allowed_avatars` share. `ChangeAvatarReq` first needs the avatar
   on the field (official `isMyAvatarInSceneTeam`, so only the co-op share, trial avatars
   included). `ChangeTeamNameReq` goes straight to player-core's `rename`.
   - [ ] **In-game:** with two avatars owned, open the party setup screen, put both in team one
@@ -294,6 +301,10 @@ and info hooks, and the moderation callout.
     the number key of an avatar outside your two on the field; nothing switches.
   - [ ] **In-game:** rename a team on the party setup screen; the new name shows there, also
     after a relog, and a name of seventeen characters is refused.
+  - [ ] **In-game:** reach a quest step that locks the team (11102 step 1110204); the party
+    setup screen refuses a change with the quest lock message until the quest unlocks it.
+  - [ ] **In-game:** in co-op, change your co-op team from the party screen; your share of the
+    field shows the picked avatars led by the picked lead.
 - `watcher.rs`: Routes into player-watcher's `feed`: a finished quest or parent quest, a monster
   death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it, a
   scene entry (dungeon or not), and an avatar death to a monster or a gadget it owns, as the

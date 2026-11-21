@@ -640,7 +640,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `ADD_SCENE_TAG` | 252 | scene id, tag id | intent `SetSceneTag` | M5 | A |
 | `INC_QUEST_VAR` | 244 | index, delta | internal | M5 | GA |
 | `INIT_TIME_VAR` | 220 | key | internal | M5 | GA |
-| `UNLOCK_AVATAR_TEAM` | 197 | none | 057 `team::unlock`; nothing while no quest team lock exists | M5 | - |
+| `UNLOCK_AVATAR_TEAM` | 197 | none | 057 `team::lock::unlock` | M5 | - |
 | `CHANGE_MAP_AREA_STATE` | 181 | map area id, state | 057 `scene_progress::change_map_area` | M5 | A |
 | `REGISTER_DYNAMIC_GROUP` | 173 | scene list, group list, optional revise level | intent `RegisterDynamicGroup` | M5 | GA |
 | `MODIFY_WEATHER_AREA` | 155 | `a;b` area ids, `1;0` states | intent `SetWeatherArea` per pair | M5 | - |
@@ -662,9 +662,9 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `REFRESH_GROUP_SUITE_RANDOM` | 9 | scene id, `group,suite,suite` list | intent `RefreshGroupSuite` with a suite drawn evenly | M5 | A |
 | `HIDE_SCENE_POINT` | 8 | scene id, point list | 057 `scene_progress::set_points_hidden` | M5 | - |
 | `OPTIONAL_REVIVAL_TEAM` | 5 | revival type (1 HP, 2 energy, 3 both) | intent `ReviveTeam` | M5 | - |
-| `CHANGE_SKILL_DEPOT` | 4 | avatar id, depot id | 056 `check_set_depot` then `change_element` | M5 | - |
-| `LOCK_AVATAR_TEAM` | 4 | none | 057 `team::lock(TeamLockBy::Quest(main))`; parent `TeamLock` | M5 | - |
-| `GRANT_TRIAL_AVATAR_AND_LOCK_TEAM` | 3 | trial avatar id | 056 `trial::grant`, 057 `team::lock` | M5 | - |
+| `CHANGE_SKILL_DEPOT` | 4 | candidate depot index | 056 `check_change_element_to` then `change_element` | M5 | - |
+| `LOCK_AVATAR_TEAM` | 4 | avatar ids | 057 `team::lock::lock_avatar_ids` | M5 | - |
+| `GRANT_TRIAL_AVATAR_AND_LOCK_TEAM` | 3 | trial avatar id, force flag | 056 `trial::grant`, 057 `team::lock::lock_guids` | M5 | - |
 | `REFRESH_GROUP_MONSTER` | 3 | group id (the player's current scene) | intent `RefreshGroupMonster` | M5 | GA |
 | `CHANGE_AVATAR_ELEMET` | 2 | element | 056 `check_change_element_to` then `change_element` | M5 | GA |
 | `DEC_QUEST_VAR` | 2 | index, delta | internal | M5 | GA |
@@ -674,14 +674,14 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `SET_IS_WEATHER_LOCKED` | 1 | 0 or 1 | 054 `set_prop(IsWeatherLocked)`; intent `LockWeather` | M5 | A |
 | `CREATE_PATTERN_GROUP` | 0 | scene id, template group | intent `CreatePatternGroup` | M5 | - |
 | `DEC_QUEST_GLOBAL_VAR` | 0 | key, delta | internal | M5 | GA |
-| `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM` | 0 | trial avatar ids | 056 `trial::grant`, 057 `team::lock` | M5 | - |
-| `LOCK_FORCE` | 0 | scene id, force id | 057 `scene_progress::set_force` | M5 | - |
+| `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM` | 0 | trial avatar ids, force flag | 056 `trial::grant`, 057 `team::lock::lock_guids` | M5 | - |
+| `LOCK_FORCE` | 0 | scene id, force ids | 057 `scene_progress::set_forces` | M5 | - |
 | `LOCK_PLAYER_WORLD_SCENE` | 0 | scene id | 057 `scene_progress::lock_scene` | M5 | - |
 | `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` | 0 | group id | intent `RefreshGroupSuite` | M5 | - |
 | `RELOAD_SCENE_TAG` | 0 | scene id | intent `SetSceneTag` | M5 | - |
 | `REMOVE_PATTERN_GROUP` | 0 | pattern group id | intent `RemovePatternGroup` | M5 | - |
 | `SET_IS_TRANSFERABLE` | 0 | 0 or 1 | 054 `set_prop(IsTransferable)` | M5 | - |
-| `UNLOCK_FORCE` | 0 | scene id, force id | 057 `scene_progress::set_force` | M5 | - |
+| `UNLOCK_FORCE` | 0 | scene id, force ids | 057 `scene_progress::set_forces` | M5 | - |
 | `NOTIFY_DAILY_TASK` | 451 | task id, finish | 060 `daily::on_quest_notify` | M5+ | - |
 | `SET_DAILY_TASK_VAR` | 68 | task id, index, value | 060 `daily::set_var` | M5+ | - |
 | `INC_DAILY_TASK_VAR` | 34 | task id, index, delta | 060 `daily::set_var` | M5+ | - |
@@ -1008,8 +1008,9 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [ ] Content groups, test-first, in usage order: talk and Lua and plot; quest state and vars;
   scene and region; items; gadgets, triggers and groups; time.
 - [x] `exec.rs`, `ExecParams`: tests, then code; `QuestExecFailures` and the metric counter.
-- [ ] Exec groups, test-first: quest and vars; items; scene progress; world intents; avatars and
-  team.
+- [x] Exec groups, test-first: scene progress; avatars and team (the scene lock, force, skill
+  depot and team lock execs).
+- [ ] Exec groups, test-first: quest and vars; items; world intents.
 - [ ] 032: register executors for the new intents (`SetGameTime`, `LockGameTime` and
   `LockWeather` mapping `QuestLock` to 039's `TimeLock`, `SetAranaraCollection`,
   `SetActivityCondState`); routes for each `QuestTrigger` variant.
@@ -1701,3 +1702,34 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [11-20-2026] (19:19:46) Review fixes on `feat/player-quest-watcher-tooling`: the `LUA_NOTIFY`
   cond row reads the numeric `param[0]`, and the selection rule points to the measured blocking
   order instead of the research counts.
+- [11-20-2026] (17:30:00) Design on `feat/player-core-team-scene-progress` for the last scene and
+  team execs, each official 3.4 `PlayerQuestComp::execAction`, correcting the catalog rows:
+  - `LOCK_FORCE`, `UNLOCK_FORCE` (`exec/player.rs`): `params[0]` the scene, `params[1]` a `,`
+    list of forces; player-core's `set_forces`. Never refused past the params.
+  - `LOCK_PLAYER_WORLD_SCENE`, `UNLOCK_PLAYER_WORLD_SCENE`: `params[0]` the scene; player-core's
+    `lock_scene` or `unlock_scene`, a refusal `FAIL`.
+  - `LOCK_AVATAR_TEAM` (`exec/trial.rs`): every param is an avatar id (7.2: `['10000026']`,
+    `['0']`), the catalog's "none" is wrong; empty or unreadable params are skipped and repeats
+    dropped, as official; player-core's `lock_avatar_ids`. `UNLOCK_AVATAR_TEAM` calls `unlock`.
+    Official also flags the parent so cancelling it unlocks (`ParentQuest::setIsLockTeam`, read
+    only by `cancel`); that flag lives in the quest state outside this change and is not built.
+  - `GRANT_TRIAL_AVATAR_AND_LOCK_TEAM`: as `GRANT_TRIAL_AVATAR`, then the granted avatar (the
+    formal one when it outweighs the trial) is the whole lock team.
+    `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM`: `params[0]` a `,` list of trial ids, `params[1]`
+    the optional force flag; every grant must hold, else the ones granted go again and the exec
+    fails (official `setUpTrialAvatarVecInTeamAndLockTeam`); then all of them are the lock team.
+  - `CHANGE_SKILL_DEPOT` (`exec/player.rs`): `params[0]` is an index into the current avatar's
+    `candSkillDepotIds` (7.2: `['3']` in 2001), not an avatar and depot id. The depot at that
+    index goes through `check_change_element_to` of its energy element, which picks the same
+    depot for the traveler (one depot per element; agent pick, player-core has no depot plan by
+    index), and the seam's `ChangeAvatarElement` executor swaps it. A missing row or index past
+    the list is `FAIL`.
+  - Tests: one per exec against the harness. In-game: the team lock and scene lock execs.
+- [11-20-2026] (17:46:02) Built as designed above on `feat/player-core-team-scene-progress`:
+  `LOCK_FORCE`, `UNLOCK_FORCE`, `LOCK_PLAYER_WORLD_SCENE`, `UNLOCK_PLAYER_WORLD_SCENE` and
+  `CHANGE_SKILL_DEPOT` in `exec/player.rs`; `LOCK_AVATAR_TEAM`, `UNLOCK_AVATAR_TEAM` (now a real
+  unlock), `GRANT_TRIAL_AVATAR_AND_LOCK_TEAM` and `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM` in
+  `exec/trial.rs`; all eight moved from the waiting list to the built M5 list. 7.2 evidence:
+  `CHANGE_SKILL_DEPOT` `['3']` in 2001 names the traveler's fourth candidate, depot 504 (Anemo),
+  so the index counts from 0. A grant that keeps the formal avatar locks the formal one. Catalog
+  rows corrected above. The parent cancel unlock is still not built.

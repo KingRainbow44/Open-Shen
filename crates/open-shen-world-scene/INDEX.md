@@ -145,9 +145,13 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [x] **In-game:** hurt an avatar and eat a Sweet Madame (its heal hangs off the scene entity);
     the HP bar rises and the server log has no "has no ability instance" line.
 - `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar left, scene
-  `despawning` and `joined` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify.
+  `despawning` and `joined` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify,
+  `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
+  `team_resonance_list` changes).
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
     the new costume on that avatar at once, without a relog.
+  - [ ] **In-game:** with a team of four holding one Pyro avatar, swap a second Pyro in, then
+    out; the Pyro resonance shows at once and goes at once, without another team change.
 - `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `official_forward`
   (the authority table), `controls`, `recipients`, `forward_rule`, `plan_forwards`,
   `group_receivers`; a golden test that a 7.2 hit's unknown fields echo back byte for byte.

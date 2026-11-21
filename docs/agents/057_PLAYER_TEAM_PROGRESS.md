@@ -575,9 +575,8 @@ Rows for 017, named in the 7.2 dump unless marked:
   `CONST_VALUE_MAP_MARK_MAX_LENGTH`, `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` (all three
   values). The mark limit is the code constant, not `CONST_VALUE_MAP_MARK_PARAM`.
 - `WorldAreaConfigData` (`elementType` for 056's traveler switch).
-- `Server/` overlay `TeamCounterAvatars` (018 format, key `counter`): the moon phase and
-  hexenzirkel avatar id lists, seeded from AstaPS's lists as fan-made data. Until it exists both
-  counters send 0.
+- `TeamCounterAvatars`: the moon phase and Hexenzirkel avatar id lists come from 7.2 client
+  tables (`TeamCounterAvatars::from_tables`, see the 11-19 22:18 progress line), no overlay.
 
 ## Tests
 
@@ -693,18 +692,21 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 
 ## Tasks
 
-- [ ] 017 rows for resonance, map area, dungeon, dungeon entry and the constants above.
+- [x] 017 rows for resonance (with the Hexenzirkel topics and `isAllowMapMarkPoint`).
+- [ ] 017 rows for map area, dungeon, dungeon entry and the constants above.
 - [x] `team/facts.rs`: `WorldFacts` and `FieldAvatars` are built; hand 032 the fact writer
   contract for both.
 - [ ] `team/presets.rs`: tests, then presets, `init_first_team`, rename and backups; at M4 the
   custom team requests and `CustomTeamListNotify` once their messages are in base.
-- [ ] `team/active.rs`: tests, then mode resolution, `write_active`, switches, co-op team,
-  overrides, `fill_avatar_data`; hand 032 `check_choose` and `choose`.
-- [ ] `team/resonance.rs`: pure tests, then `rebuild` (needs 056's `talent_cfg`).
-- [ ] `team/lock.rs`, `team/counters.rs`: tests, then code; 018 overlay entry for
-  `TeamCounterAvatars`.
-- [ ] `scene_progress/`: tests, then points, areas, map areas, marks, `unlock_all`, `open_all`
-  and handlers.
+- [x] `team/active.rs`: tests, then mode resolution and the co-op team.
+- [ ] `team/active.rs`: overrides; hand 032 `check_choose` and `choose`.
+- [x] `team/resonance.rs`: pure tests, then `rebuild` (needs 056's `talent_cfg`).
+- [x] `team/lock.rs`, `team/counters.rs`: tests, then code.
+- [ ] Insert `TeamCounterAvatars::from_tables` in `init_world`.
+- [x] `scene_progress/`: tests, then marks and `MarkMapReq`, `open_all`, forces and the world
+  scene lock.
+- [x] `scene_progress/`: `AllMarkPointNotify` on every scene entry, login and same-scene
+  teleports included (official `playerEnterScene`; the seam's `scene.rs` on `SceneInitFinished`).
 - [ ] `dungeon_records/`: tests, then records, `settle`, weekly boss with `WeeklyBossRules` and
   `is_weekly_boss_chest`, and `entry_info`; hand 050 and 048 the predicate.
 - [ ] Persist entries with golden tests; record the in-game items; run the full gate.
@@ -926,3 +928,130 @@ None.
   writes `WorldFacts` and `FieldAvatars`; `FieldAvatars` follows world-scene's `SceneTeamChanged`
   (and `SceneInitFinished`), not `ActiveTeamChanged` or `CurrentAvatarChanged`. `WorldFacts`
   gained `world_mp`, folded into `in_mp()`, so a home owner or a matched host alone reads co-op.
+- [11-20-2026] (17:30:00) Design on `feat/player-core-team-scene-progress`, each part official 3.4
+  unless marked, correcting the design above where they differ:
+  - 017 (`excel/scene.rs`, `SceneTables`): `TeamResonanceRow` (`teamResonanceId`,
+    `teamResonanceGroupId`, `level`, the seven `<element>AvatarCount`, `cond` as
+    `TeamResonanceCond`, `openConfig`, `paramList`, `minTotalPromoteLevel`, absent in 7.2 so 0);
+    `HexenzirkelTopicRow` keyed by `avatarId`; `SceneRow.is_allow_map_mark_point`
+    (`isAllowMapMarkPoint`, 12 rows in 7.2). 7.2 rows carry no `addProps`, so resonance writes
+    no `PropSources[Team]`.
+  - `team/resonance.rs`: `active_resonances(rows, field)` is official
+    `getSatisfiedTeamResonances`: elementless avatars do not count, fewer than four counted
+    gives none, a group holds when every listed count is met (and, for
+    `TEAM_RESONANCE_COND_ALL_DIFFERENT`, no element twice), and the group's row is the highest
+    `minTotalPromoteLevel` at or under the field's summed promote levels. `rebuild` runs in the
+    react schedule when `FieldAvatars` changes: every field avatar gets
+    `GrantedTalents[TeamResonance]` (open config and `paramList`) and
+    `GrantedAbilities[TeamResonance]` (the config's `AddAbility` names), every other avatar loses
+    them. An avatar's element is its current depot's energy skill `costElemType`.
+    `TeamResonanceChangeNotify` is not sent: the 7.2 dump's `AvatarTeamResonanceInfo` lacks the
+    add and del lists (protocol gap).
+  - `team/lock.rs`, replacing `TeamLockBy`: official keeps one quest lock team per player,
+    unsaved (`quest_lock_team_avatar_guid_vec_` is in no bin). `QuestTeamLock(Vec<Guid>)`;
+    `lock_avatar_ids(world, player, &[AvatarId])` is `lockTeamAvatarByQuest` (each id names the
+    formal avatar, the player's trial avatar of that id when there is no formal one or it
+    outweighs it, else the born avatar; repeats dropped; none is `FAIL`), `lock_guids` the
+    trial grants' form, `unlock(world, player) -> bool` (`unlockTeamAvatarByQuest`, false
+    without a lock) and `is_locked`. While locked, `ActiveTeam` is the lock team led by its first
+    avatar; the dead are not revived (no `ReviveAvatar` executor yet).
+  - `team/active.rs`: `TeamMode { Preset(TeamId), Mp, QuestLock }` and `mode`, in that
+    priority: quest lock, then the co-op team while `WorldFacts::in_mp`, then the preset.
+    Official stores no co-op team; `ChangeMpTeamAvatarReq` writes the scene team share. Here
+    `MpTeam(Vec<Guid>)`, unsaved, is that share: `set_mp_team(world, player, guids, current,
+    allowed, alive)` is `onChangeMpTeamAvatarReq` (not in co-op or more than `min(allowed, 4)`
+    is `FAIL`, a current avatar not listed `AVATAR_NOT_EXIST_IN_TEAM`, then the formal, field and
+    switch checks of `presets.rs`). Leaving co-op drops `MpTeam`. Each mode keeps its own lead
+    (the 18:45:28 review fixes below).
+  - `team/counters.rs`: `TeamCounterAvatars` from 7.2 tables (moon phase: avatar ids whose
+    feature tag group holds 2001; Hexenzirkel: the topic rows' avatars), inserted by
+    `init_world`, and `counter_levels`. No notify: neither has a 7.2 cmd id.
+  - `scene_progress/`: `ScenePoints.unlocked` and `forces` (unlocked force ids), saved as
+    `ScenePointsBin` 7 and 8. `unlock_scene` and `lock_scene` (`unlockPlayerWorldScene`,
+    `lockPlayerWorldScene`): a `SCENE_WORLD` row is needed and scene 3, the main world scene,
+    cannot be locked, else false; the same state again is true and emits nothing; a change
+    emits `SceneUnlocked` or `SceneLocked`. `set_forces(.., &[u32], ForceState)` (`lockForce`,
+    `unlockForce` over the list) emits `ForceChanged` per change; the force config check is not
+    built, the 7.2 pack has no scene config. `open_all` opens every `MapAreaConfigData` row not
+    open with one `MapAreaChangeNotify` and returns how many.
+  - `scene_progress/marks.rs`: `MapMarks(Vec<MapMark>)`, saved as
+    `SceneProgressCompBin.marks` (3, `MapMarkBin`); `mark_map(world, player, MarkOp)` is
+    `onMarkMapReq` without the word filter: an add or modify name past
+    `CONST_VALUE_MAP_MARK_MAX_LENGTH` is `MARK_NAME_TOO_LONG`, a bad char `MARK_NAME_ILLEGAL`
+    (an empty name passes, as official); a scene whose row does not allow marks is
+    `MARK_INVALID_SCENE_ID`; an add at `MAX_MAP_MARKS` (350) is `MARK_OVERFLOW`, an exact repeat
+    `MARK_ALREADY_EXISTS`; delete and modify match the whole mark exactly (official compares the
+    serialised message), else `MARK_NOT_EXISTS`; success answers every mark in `MarkMapRsp`.
+    `notify_all_marks` sends `AllMarkPointNotify`; official sends it on every scene entry, login
+    included (`playerEnterScene`). `isDeleteMapMarkPoint` is
+    obfuscated in 7.2 and not read.
+  - Tests: resonance (`two_pyro_avatars_activate_the_fire_resonance`,
+    `four_different_elements_activate_protective_canopy`, `three_avatars_activate_nothing`,
+    `one_resonance_per_group_is_active`, `rebuild_grants_the_resonance_talent_to_field_avatars_only`),
+    lock (`a_quest_lock_team_replaces_the_active_team`, `unlock_restores_the_selected_team`,
+    `a_lock_id_without_an_avatar_takes_the_born_avatar`, `a_locked_team_still_allows_switching`),
+    active (`the_co_op_team_applies_only_in_co_op`, `a_co_op_team_past_the_share_is_refused`,
+    `leaving_co_op_drops_the_co_op_team`), counters
+    (`counter_levels_count_only_listed_team_avatars`,
+    `the_counter_lists_come_from_the_feature_tags_and_topics`), scene progress
+    (`lock_scene_emits_scene_locked`, `the_main_world_scene_cannot_be_locked`,
+    `set_force_twice_with_one_state_emits_once`, `open_all_opens_every_row_with_one_notify`,
+    `scene_progress_round_trips_every_set`), marks
+    (`a_mark_name_over_one_hundred_chars_is_refused`, `the_three_hundred_fifty_first_mark_is_refused`,
+    `modify_and_delete_match_the_whole_mark`, `a_scene_without_marks_is_refused`), the seam's
+    quest lock refusal. In-game: resonance, team lock, co-op team, map pins, scene lock.
+- [11-20-2026] (17:46:02) Built as designed above on `feat/player-core-team-scene-progress`, with
+  these differences:
+  - `TeamCounterAvatars` is not inserted by `init_world`: nothing reads it yet, and building it
+    needs the ability area, which the player-core test worlds lack. Left as an open task.
+  - `ChangeMpTeamAvatarReq` is handled in the seam's `team.rs` with world-scene's
+    `allowed_avatars`; official runs no safe state check for it. `check_safe_state` refuses a
+    quest lock with `IS_IN_LOCK_AVATAR_QUEST` after the transfer check; `IS_IN_LOCK_AVATAR` (the
+    other lock team) is not built. The seam's quest lock refusal has no unit test (the seam has
+    no team harness); it is an in-game check.
+  - `scene_points` and `lock::locked_guids` are public for 059's exec tests.
+  - The save proto gains `ScenePointsBin.unlocked` (7), `unlocked_forces` (8) and
+    `SceneProgressCompBin.marks` (3, `MapMarkBin`).
+  - Not built, outside this change: the seam's `SceneUnlockFacts` writer for `SceneUnlocked`,
+    `SceneLocked` and `ForceChanged`; `AllMarkPointNotify` on scene entry; the parent cancel
+    unlock (`ParentQuest::setIsLockTeam`); reviving dead lock avatars (no `ReviveAvatar`
+    executor); `takes_new_avatar`'s quest lock check in `presets.rs`; the co-op wiring under
+    `coop/`.
+- [11-20-2026] (18:45:28) Review fixes on `feat/player-core-team-scene-progress`, official 3.4,
+  replacing the lead and mark notes above:
+  - Leads: `QuestTeamLock { guids, lead }` and `MpTeam { avatars, lead }` keep their own lead;
+    locking and `set_mp_team` no longer touch the preset's `last_current`. `change_avatar` and
+    `replace_current` go through `set_lead` (official `changeCurAvatar`): the lock or co-op lead,
+    plus the preset's `last_current` when the preset or the trials list the avatar, never in
+    co-op. `unlock` leads with the first preset or trial avatar passing `check_change_current`
+    (official `unlockTeamAvatarByQuest`, without its revive) and writes it as `last_current`.
+  - Co-op: `mode` is `Mp` whenever `WorldFacts::in_mp`; co-op starts on a snapshot of the
+    selected team (`follow_world_facts`), so `set_up_team` and `choose_team` leave the field
+    alone, as official `setUpAvatarTeam` and `onChooseCurAvatarTeamReq` skip
+    `syncCurAvatarTeamToSceneTeam` in mp mode.
+  - A lock or co-op list with no avatar left (its trial removed) falls back to the selected
+    team with its trials, as official `delTrialAvatar`; the lock itself stays until unlocked.
+  - Resonance: trial avatars are neither counted nor granted (official skips
+    `AVATAR_TYPE_TRIAL`); `rebuild` also runs when a field avatar's `AvatarDepots` or
+    `AvatarCore` changes (official `changeSkillDepotId` and the promote paths); the active ids
+    sit in `TeamResonances` and fill `team_resonance_list` of `AvatarInfo` and
+    `SceneAvatarInfo` (scope widened to `avatar/info.rs` for this).
+  - Marks: `MapMark` compares positions by bits, as official's serialised compare, so a NaN pin
+    matches; the seam's `scene.rs` sends `AllMarkPointNotify` on every `SceneInitFinished`
+    (the 19:37:57 fixes below).
+  - Outside the brief: `a11fdd24` left world-scene's test fixture without the new `SceneRow`
+    column; `e403cb07` defaults it in `crates/open-shen-world-scene/src/testing.rs`.
+- [11-20-2026] (19:37:57) Second review fixes on `feat/player-core-team-scene-progress`, official
+  3.4:
+  - Co-op sync: official `unlockTeamAvatarByQuest`, `setUpTrialAvatarInTeam` and
+    `delTrialAvatar` call `syncCurAvatarTeamToSceneTeam` without an mp check. `lead_with` (trial
+    grants) and `unlock` now replace `MpTeam` in co-op with the selected team and its trials,
+    led by the target, so the co-op lead never names a guid outside its list. `delTrialAvatar`'s
+    co-op sync is not built.
+  - Resonance: `rebuild` requests one more react pass when a list changes, and world-scene's
+    `sync_team_resonance` resends `SceneTeamUpdateNotify` to the world when an on-field avatar's
+    `team_resonance_list` differs from `ShownResonances` (scope widened to world-scene's
+    `info.rs` and `plugin.rs`). Official also sends `TeamResonanceChangeNotify`, left unsent
+    because the 7.2 message is trimmed.
+  - Marks: `AllMarkPointNotify` follows `SceneInitFinished`, so same-scene teleports get it too,
+    as official `sceneInitFinish` runs `playerEnterScene` on every `SceneInitFinishReq`.

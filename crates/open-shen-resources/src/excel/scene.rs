@@ -1,4 +1,4 @@
-use open_shen_types::{GadgetId, GroupId, SceneId, SceneType};
+use open_shen_types::{AvatarId, ElementType, GadgetId, GroupId, SceneId, SceneType};
 use serde::{Deserialize, Deserializer};
 
 use crate::table::Row;
@@ -11,6 +11,7 @@ pub struct SceneRow {
     pub scene_type: SceneType,
     /// `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` and the like; empty on most rows.
     pub subtype: String,
+    pub is_allow_map_mark_point: bool,
 }
 
 impl SceneRow {
@@ -142,6 +143,61 @@ pub enum MapAreaState {
     Unknown,
 }
 
+/// `TeamResonanceExcelConfigData`: one level of a resonance group.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TeamResonanceRow {
+    pub team_resonance_id: u32,
+    pub team_resonance_group_id: u32,
+    pub level: u32,
+    pub fire_avatar_count: u32,
+    pub water_avatar_count: u32,
+    pub wind_avatar_count: u32,
+    pub electric_avatar_count: u32,
+    pub grass_avatar_count: u32,
+    pub ice_avatar_count: u32,
+    pub rock_avatar_count: u32,
+    pub cond: TeamResonanceCond,
+    pub open_config: String,
+    pub param_list: Vec<f32>,
+    /// Not in 7.2, so 0 there.
+    pub min_total_promote_level: u32,
+}
+
+impl TeamResonanceRow {
+    /// The elements this row needs, each with its least count; elements it leaves at 0 are out.
+    pub fn min_counts(&self) -> Vec<(ElementType, u32)> {
+        let counts = [
+            (ElementType::Fire, self.fire_avatar_count),
+            (ElementType::Water, self.water_avatar_count),
+            (ElementType::Grass, self.grass_avatar_count),
+            (ElementType::Electric, self.electric_avatar_count),
+            (ElementType::Ice, self.ice_avatar_count),
+            (ElementType::Wind, self.wind_avatar_count),
+            (ElementType::Rock, self.rock_avatar_count),
+        ];
+        counts.into_iter().filter(|(_, count)| *count > 0).collect()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum TeamResonanceCond {
+    #[default]
+    #[serde(skip)]
+    None,
+    #[serde(rename = "TEAM_RESONANCE_COND_ALL_DIFFERENT")]
+    AllDifferent,
+    #[serde(other)]
+    Unknown,
+}
+
+/// `HexenzirkelTopicExcelConfigData`: one Hexenzirkel member's topic; 7.2 obfuscates the rest.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HexenzirkelTopicRow {
+    pub avatar_id: AvatarId,
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WeatherRow {
@@ -201,6 +257,20 @@ impl Row for MapAreaRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.id
+    }
+}
+
+impl Row for TeamResonanceRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.team_resonance_id
+    }
+}
+
+impl Row for HexenzirkelTopicRow {
+    type Key = AvatarId;
+    fn key(&self) -> AvatarId {
+        self.avatar_id
     }
 }
 
@@ -293,6 +363,38 @@ mod tests {
         assert_eq!(rows[0].map_area_state, MapAreaState::MistOpen);
         assert_eq!(rows[0].scene_id, SceneId(3));
         assert_eq!(rows[1].map_area_state, MapAreaState::None);
+    }
+
+    #[test]
+    fn a_scene_row_reads_whether_it_allows_map_marks() {
+        let rows: Vec<SceneRow> = serde_json::from_str(
+            r#"[{"id": 3, "type": "SCENE_WORLD", "isAllowMapMarkPoint": true},
+                {"id": 1001, "type": "SCENE_DUNGEON"}]"#,
+        )
+        .unwrap();
+
+        assert!(rows[0].is_allow_map_mark_point);
+        assert!(!rows[1].is_allow_map_mark_point);
+    }
+
+    #[test]
+    fn a_team_resonance_row_lists_only_the_elements_it_counts() {
+        let rows: Vec<TeamResonanceRow> = serde_json::from_str(
+            r#"[{"fireAvatarCount": 2, "level": 1, "openConfig": "TeamResonance_Fire_Lv2",
+                 "paramList": [0.25, 0.0], "teamResonanceGroupId": 101, "teamResonanceId": 10101},
+                {"cond": "TEAM_RESONANCE_COND_ALL_DIFFERENT", "level": 1,
+                 "openConfig": "TeamResonance_AllDifferent", "teamResonanceGroupId": 108,
+                 "teamResonanceId": 10801}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].key(), 10101);
+        assert_eq!(rows[0].min_counts(), [(ElementType::Fire, 2)]);
+        assert_eq!(rows[0].param_list, [0.25, 0.0]);
+        assert_eq!(rows[0].cond, TeamResonanceCond::None);
+        assert_eq!(rows[0].min_total_promote_level, 0);
+        assert!(rows[1].min_counts().is_empty());
+        assert_eq!(rows[1].cond, TeamResonanceCond::AllDifferent);
     }
 
     #[test]

@@ -2,19 +2,21 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::by_guid_with_trials;
+use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::{
-    TeamId, add_backup, change_avatar, choose_team, del_backup, rename, set_up_team,
+    TeamId, add_backup, change_avatar, choose_team, del_backup, lock, rename, set_mp_team,
+    set_up_team,
 };
 use open_shen_proto::game::{
     AddBackupAvatarTeamReq, AddBackupAvatarTeamRsp, ChangeAvatarReq, ChangeAvatarRsp,
-    ChangeTeamNameReq, ChangeTeamNameRsp, ChooseCurAvatarTeamReq, ChooseCurAvatarTeamRsp,
-    DelBackupAvatarTeamReq, DelBackupAvatarTeamRsp, Retcode, SetUpAvatarTeamReq,
-    SetUpAvatarTeamRsp,
+    ChangeMpTeamAvatarReq, ChangeMpTeamAvatarRsp, ChangeTeamNameReq, ChangeTeamNameRsp,
+    ChooseCurAvatarTeamReq, ChooseCurAvatarTeamRsp, DelBackupAvatarTeamReq, DelBackupAvatarTeamRsp,
+    Retcode, SetUpAvatarTeamReq, SetUpAvatarTeamRsp,
 };
 use open_shen_types::{Guid, LifeState};
 use open_shen_world_combat::{Life, saved_view};
 use open_shen_world_scene::enter::{in_dungeon, is_entering};
-use open_shen_world_scene::team::{OnField, current_avatar};
+use open_shen_world_scene::team::{Host, OnField, allowed_avatars, current_avatar};
 
 use super::scene::retcode;
 
@@ -25,6 +27,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(add_backup_avatar_team);
     r.on_request(del_backup_avatar_team);
     r.on_request(change_team_name);
+    r.on_request(change_mp_team_avatar);
 }
 
 fn set_up_avatar_team(
@@ -137,19 +140,47 @@ fn change_team_name(
     }
 }
 
+/// Official `onChangeMpTeamAvatarReq`: no safe state check, the share from `getAllowAvatarNum`.
+fn change_mp_team_avatar(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ChangeMpTeamAvatarReq,
+) -> ChangeMpTeamAvatarRsp {
+    let guids: Vec<Guid> = req.avatar_guid_list.iter().copied().map(Guid).collect();
+    let facts = WorldFacts::of(world, ctx.player);
+    let host = if facts.is_host { Host::Yes } else { Host::No };
+    let allowed = usize::try_from(allowed_avatars(facts.players, host)).unwrap_or(usize::MAX);
+
+    let dead = dead_avatars(world);
+    let lead = Guid(req.cur_avatar_guid);
+    let result = set_mp_team(world, ctx.player, &guids, lead, allowed, |avatar| {
+        !dead.contains(&avatar)
+    });
+
+    ChangeMpTeamAvatarRsp {
+        avatar_guid_list: req.avatar_guid_list,
+        cur_avatar_guid: req.cur_avatar_guid,
+        retcode: retcode(result),
+        ..ChangeMpTeamAvatarRsp::default()
+    }
+}
+
 /// Official `isMyAvatarInSceneTeam`: in co-op, only the player's share of the field counts.
 fn is_on_field(world: &World, player: Entity, guid: Guid) -> bool {
     by_guid_with_trials(world, player, guid)
         .is_some_and(|avatar| world.get::<OnField>(avatar).is_some())
 }
 
-/// Official `checkIsInSafeStateForChangeTeam`, short of the lock teams, none built yet.
+/// Official `checkIsInSafeStateForChangeTeam`, short of the unbuilt `IS_IN_LOCK_AVATAR` team.
 fn check_safe_state(world: &mut World, player: Entity) -> Result<(), Retcode> {
     if in_dungeon(world, player) {
         return Err(Retcode::IS_IN_DUNGEON);
     }
     if is_entering(world, player) {
         return Err(Retcode::AVATAR_NOT_ON_SCENE);
+    }
+    if lock::is_locked(world, player) {
+        return Err(Retcode::IS_IN_LOCK_AVATAR_QUEST);
     }
     let current = current_avatar(world, player).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
     if dead_avatars(world).contains(&current) {

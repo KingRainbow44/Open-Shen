@@ -140,11 +140,19 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   and `UNHIDE_SCENE_POINT` (player-core's `set_points_hidden`, one notify per list),
   `SET_OPEN_STATE`, `SET_IS_FLYABLE`, `SET_IS_TRANSFERABLE`, `SET_IS_WEATHER_LOCKED` and
   `SET_IS_GAME_TIME_LOCKED` (the prop and the world lock intent),
-  `CHANGE_AVATAR_ELEMET` (player-core's check on the current avatar, then `ChangeAvatarElement`).
+  `CHANGE_AVATAR_ELEMET` (player-core's check on the current avatar, then `ChangeAvatarElement`),
+  `CHANGE_SKILL_DEPOT` (`params[0]` indexes the current avatar's candidate depots; that depot's
+  element goes the `CHANGE_AVATAR_ELEMET` way), `LOCK_FORCE` and `UNLOCK_FORCE` (player-core's
+  `set_forces`), `LOCK_PLAYER_WORLD_SCENE` and `UNLOCK_PLAYER_WORLD_SCENE` (player-core's
+  `lock_scene` and `unlock_scene`, a refusal `FAIL`).
   - [ ] **In-game:** finish the step of 70135 that opens map area 152; the map's mist over the
     area clears at once, and the area stays open after a relog.
   - [ ] **In-game:** in Act I's 352, finish the step at the Statue of The Seven; the traveler's
     skill bar shows the Anemo skill and burst, and the attributes page shows Anemo energy.
+  - [ ] **In-game:** in 2001, finish step 200102; the traveler's skill bar shows the Anemo skill
+    and burst of candidate depot 504.
+  - [ ] **In-game:** finish step 7514807 of 75148, which unlocks world scene 101; once the seam
+    writes the scene unlock facts, the way into scene 101 opens and stays open after a relog.
 - `exec/quest.rs`: `ADD_QUEST_PROGRESS`, `ROLLBACK_QUEST`, `ROLLBACK_PARENT_QUEST` (official
   `tryResetParentQuest`), `UPDATE_PARENT_QUEST_REWARD_INDEX`, the quest var and global var
   execs (`change_global_var` shared with the talk execs), `RANDOM_QUEST_VAR` (max excluded),
@@ -155,8 +163,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     7502411 finishes as soon as it starts.
 - `exec/trial.rs`: `GRANT_TRIAL_AVATAR` (player-core's `trial::grant` for the parent and
   granting sub quest, `params[1]` the force flag, a refusal ending the exec) and
-  `REMOVE_TRIAL_AVATAR` (0 skipped), `UNLOCK_AVATAR_TEAM` (nothing, as no quest team lock
-  exists), and `clear_ended_trials` (official
+  `REMOVE_TRIAL_AVATAR` (0 skipped), `LOCK_AVATAR_TEAM` (every param an avatar id, player-core's
+  `lock_avatar_ids`), `UNLOCK_AVATAR_TEAM` (player-core's `unlock`),
+  `GRANT_TRIAL_AVATAR_AND_LOCK_TEAM` and `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM` (the granted
+  avatars, or the formal ones a grant kept, are the whole lock team; a refused batch grant takes
+  the others back), and `clear_ended_trials` (official
   `checkAndClearInvalidTrialAvatar`: a trial avatar stays while its granting step is finished in
   a running main, or unfinished when its begin exec granted it), run with notifies after each
   quest op drain and silently at `Login`.
@@ -166,6 +177,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** in Act II's 20101, once the step that brings Diluc into the party starts,
     log out and back in; Diluc is still in the party, with the same weapon, until the quest
     removes him.
+  - [ ] **In-game:** in 11102, finish step 1110204; the party is Xiao alone, and the party setup
+    screen refuses changes until the quest unlocks the team.
+  - [ ] **In-game:** in 12026, finish step 1202605; trial avatar 32 alone is the party.
   - [ ] **In-game:** in 306's domain with Amber in the party, log out and back in; you return
     outside with Amber gone from the party, and entering the domain grants her again.
   - [ ] **In-game:** in 306's domain, let the party fall so the domain fails; once outside, Amber
