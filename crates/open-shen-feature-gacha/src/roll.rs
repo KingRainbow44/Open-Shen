@@ -82,12 +82,17 @@ pub enum RollError {
 }
 
 /// Official `base_prob + inc_guarantee_prob * (times - start_guarantee_count)`.
-pub(crate) fn chance<T>(row: &ProbRow<T>, since: u32) -> u32 {
-    if since <= row.start {
+pub(crate) fn chance<T>(row: &ProbRow<T>, times: u32) -> u32 {
+    if times <= row.start {
         return row.base;
     }
     row.base
-        .saturating_add(row.inc.saturating_mul(since - row.start))
+        .saturating_add(row.inc.saturating_mul(times - row.start))
+}
+
+/// Official `times` (`total - last + 2`, read before the pull counts): k + 1 on the k-th pull.
+fn times_of<T: Ord>(counts: &BTreeMap<T, u32>, key: T) -> u32 {
+    counts.get(&key).copied().unwrap_or(0) + 1
 }
 
 /// `below(n)` is a uniform value in `0..n`; the draw order is rarity, up, radiance, type, item.
@@ -110,8 +115,8 @@ pub fn roll_one(
     let rarity = match fired_guarantee(tables, pity) {
         Some(rarity) => rarity,
         None => {
-            let since = |rarity| pity.since_rarity.get(&rarity).copied().unwrap_or(0);
-            pick_by_chance(tables.rarities, since, below(PROB_TOTAL)).ok_or(RollError::NoRarity)?
+            let times = |rarity| times_of(&pity.since_rarity, rarity);
+            pick_by_chance(tables.rarities, times, below(PROB_TOTAL)).ok_or(RollError::NoRarity)?
         }
     };
     pity.since_rarity.insert(rarity, 0);
@@ -156,14 +161,14 @@ fn fired_guarantee(tables: &RollTables, pity: &PityState) -> Option<Rarity> {
 }
 
 /// Each row takes `min(chance, what is left)`, the last whatever is left; `None` without rows.
-fn pick_by_chance<T: Copy>(rows: &[ProbRow<T>], since: impl Fn(T) -> u32, draw: u32) -> Option<T> {
+fn pick_by_chance<T: Copy>(rows: &[ProbRow<T>], times: impl Fn(T) -> u32, draw: u32) -> Option<T> {
     let mut sum = 0;
     for (index, row) in rows.iter().enumerate() {
         let left = PROB_TOTAL.saturating_sub(sum);
         let take = if index + 1 == rows.len() {
             left
         } else {
-            chance(row, since(row.key)).min(left)
+            chance(row, times(row.key)).min(left)
         };
         if draw < sum + take {
             return Some(row.key);
@@ -258,8 +263,8 @@ fn pick_rest(
         };
     }
 
-    let since = |item_type| pity.since_item_type.get(&item_type).copied().unwrap_or(0);
-    let item_type = pick_by_chance(&eligible, since, below(PROB_TOTAL))
+    let times = |item_type| times_of(&pity.since_item_type, item_type);
+    let item_type = pick_by_chance(&eligible, times, below(PROB_TOTAL))
         .expect("eligible holds at least one row");
 
     let total_weight: u32 = candidates(item_type).map(|row| row.weight).sum();
@@ -396,8 +401,8 @@ pub(crate) mod tests {
         pool.extend(THREE_WEAPONS.map(|item| pool_row(item, GachaItemType::WeaponS3, 1)));
         Fixture {
             rarities: vec![
-                prob(Rarity::S5, 60, 73, 600),
-                prob(Rarity::S4, 510, 8, 5100),
+                prob(Rarity::S5, 60, 74, 600),
+                prob(Rarity::S4, 510, 9, 5100),
                 prob(Rarity::S3, 9430, 0, 0),
             ],
             item_types: character_item_types(),
@@ -439,8 +444,8 @@ pub(crate) mod tests {
         pool.extend(THREE_WEAPONS.map(|item| pool_row(item, GachaItemType::WeaponS3, 1)));
         Fixture {
             rarities: vec![
-                prob(Rarity::S5, 70, 62, 700),
-                prob(Rarity::S4, 600, 7, 6000),
+                prob(Rarity::S5, 70, 63, 700),
+                prob(Rarity::S4, 600, 8, 6000),
                 prob(Rarity::S3, 9330, 0, 0),
             ],
             item_types: vec![
@@ -492,18 +497,57 @@ pub(crate) mod tests {
 
     #[test]
     fn chance_stays_at_base_until_the_start_count() {
-        let row = prob(Rarity::S5, 60, 73, 600);
+        let row = prob(Rarity::S5, 60, 74, 600);
 
         assert_eq!(chance(&row, 1), 60);
-        assert_eq!(chance(&row, 73), 60);
+        assert_eq!(chance(&row, 74), 60);
     }
 
     #[test]
     fn chance_grows_by_inc_per_pull_after_start() {
-        let row = prob(Rarity::S5, 60, 73, 600);
+        let row = prob(Rarity::S5, 60, 74, 600);
 
-        assert_eq!(chance(&row, 74), 660);
-        assert_eq!(chance(&row, 90), 60 + 600 * 17);
+        assert_eq!(chance(&row, 75), 660);
+        assert_eq!(chance(&row, 91), 60 + 600 * 17);
+    }
+
+    #[test]
+    fn the_raised_rarity_chance_starts_on_the_start_count_pull() {
+        let mut fixture = character();
+        fixture.rarities = vec![
+            prob(Rarity::S5, 0, 3, 10_000),
+            prob(Rarity::S3, 10_000, 0, 0),
+        ];
+        let mut pity = PityState::default();
+
+        let rarities: Vec<Rarity> = (0..3)
+            .map(|_| roll_one(&fixture.tables(), &mut pity, &mut high).unwrap())
+            .map(|pulled| pulled.item_type.rarity())
+            .collect();
+
+        assert_eq!(rarities, [Rarity::S3, Rarity::S3, Rarity::S5]);
+    }
+
+    #[test]
+    fn the_raised_item_type_chance_starts_on_the_start_count_pull() {
+        let mut fixture = character();
+        fixture.rarities = vec![prob(Rarity::S4, 10_000, 0, 0)];
+        fixture.up.clear();
+        fixture.item_types = vec![
+            prob(GachaItemType::AvatarS4, 0, 2, 10_000),
+            prob(GachaItemType::WeaponS4, 10_000, 0, 0),
+        ];
+        let mut pity = PityState::default();
+
+        let item_types: Vec<GachaItemType> = (0..2)
+            .map(|_| roll_one(&fixture.tables(), &mut pity, &mut high).unwrap())
+            .map(|pulled| pulled.item_type)
+            .collect();
+
+        assert_eq!(
+            item_types,
+            [GachaItemType::WeaponS4, GachaItemType::AvatarS4]
+        );
     }
 
     #[test]

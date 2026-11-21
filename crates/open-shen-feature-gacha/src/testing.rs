@@ -289,8 +289,8 @@ fn gacha_tables() -> GachaTables {
         rule(
             1,
             vec![
-                prob(Rarity::S5, 60, 73, 600),
-                prob(Rarity::S4, 510, 8, 5100),
+                prob(Rarity::S5, 60, 74, 600),
+                prob(Rarity::S4, 510, 9, 5100),
                 prob(Rarity::S3, 9430, 0, 0),
             ],
             Some(radiance(1000)),
@@ -298,8 +298,8 @@ fn gacha_tables() -> GachaTables {
         rule(
             2,
             vec![
-                prob(Rarity::S5, 70, 62, 700),
-                prob(Rarity::S4, 600, 7, 6000),
+                prob(Rarity::S5, 70, 63, 700),
+                prob(Rarity::S4, 600, 8, 6000),
                 prob(Rarity::S3, 9330, 0, 0),
             ],
             None,
