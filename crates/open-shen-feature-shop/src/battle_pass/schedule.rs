@@ -181,8 +181,13 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     refresh(world, player, false);
 }
 
+/// Official `onDailyRefresh` and `onOpenStateChange`.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
-    if matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
+    let opened = matches!(
+        event.kind,
+        PlayerEventKind::OpenStateChanged { id, value } if id == OPEN_STATE_BATTLE_PASS && value != 0
+    );
+    if opened || matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
         refresh(world, event.player, true);
     }
 }
@@ -544,8 +549,10 @@ fn save(world: &mut World, player: Entity) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::basic::open_state;
     use open_shen_player_core::event::emit_player;
     use open_shen_player_core::intent::MailContent;
+    use open_shen_proto::game::BattlePassCurScheduleUpdateNotify;
 
     use super::*;
     use crate::battle_pass::Track;
@@ -917,6 +924,26 @@ mod tests {
         };
         assert_eq!((mail.to, *config_id), (UID, MAIL_CONFIG));
         assert_eq!(arguments, &["2026-12-28 04:00:00"]);
+    }
+
+    #[test]
+    fn opening_the_battle_pass_mid_session_starts_the_running_season() {
+        let mut harness = Harness::new();
+        harness.close_open_state(1300);
+        harness.open_season(SEASON, SCHEDULE);
+        harness.sent();
+        let player = harness.player;
+
+        open_state::set(&mut harness.world, player, OPEN_STATE_BATTLE_PASS, 1);
+        harness.settle();
+
+        assert_eq!(harness.pass().season_id, Some(SEASON));
+        let notifies = harness.sent_of::<BattlePassCurScheduleUpdateNotify>();
+        assert!(
+            notifies
+                .last()
+                .is_some_and(|notify| notify.have_cur_schedule)
+        );
     }
 
     #[test]
