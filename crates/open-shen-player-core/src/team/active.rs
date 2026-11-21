@@ -91,7 +91,7 @@ pub(crate) fn follow_world_facts(
     }
 }
 
-/// Official `isInMpMode` skips every team sync, so co-op keeps the scene team it started on.
+/// Official mp mode skips the sync only in `setUpAvatarTeam` and `onChooseCurAvatarTeamReq`.
 fn preset_snapshot(world: &World, player: Entity) -> Option<MpTeam> {
     let preset = current_preset(world, player)?;
     let avatars: Vec<Guid> = with_trials(world, player, &preset)
@@ -298,6 +298,15 @@ pub(crate) fn lead_with(world: &mut World, player: Entity, guid: Guid) {
     if let Some(preset) = teams.presets.get_mut(&current) {
         preset.last_current = Some(guid);
     }
+
+    // Official syncs in co-op too, so the selected team and its trials replace the co-op team.
+    if mode(world, player) == TeamMode::Mp
+        && let Some(team) = preset_snapshot(world, player)
+        && team.avatars.contains(&guid)
+    {
+        let led = MpTeam { lead: guid, ..team };
+        world.entity_mut(player).insert(led);
+    }
     write_active(world, player);
 }
 
@@ -396,11 +405,12 @@ fn is_avatar_of(world: &World, player: Entity, guid: Guid) -> bool {
 mod tests {
     use open_shen_proto::game::ActionReasonType;
 
-    use open_shen_types::AvatarId;
+    use open_shen_types::{AvatarId, MainQuestId, QuestId};
 
     use super::*;
+    use crate::avatar::trial::{GrantMode, TrialGrant, grant};
     use crate::avatar::{self, AddNotify, by_id, obtain};
-    use crate::basic::testing::{AETHER, Harness, LUMINE, NOW, OTHER_AVATAR, UID};
+    use crate::basic::testing::{AETHER, Harness, LUMINE, NOW, OTHER_AVATAR, TRIAL, UID};
     use crate::team::set_up_team;
     use crate::team::tests::born;
 
@@ -756,5 +766,47 @@ mod tests {
         assert_eq!(mode(&harness.world, player), TeamMode::QuestLock);
         let aether = by_id(&harness.world, player, AETHER).unwrap();
         assert_eq!(active_avatars(&harness.world, player), [aether]);
+    }
+
+    #[test]
+    fn unlocking_in_co_op_fields_the_selected_team_led_by_the_unlock_pick() {
+        let mut harness = Harness::spawned();
+        let [_, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        set_mp_team(&mut harness.world, player, &[lumine], lumine, 1, |_| true).unwrap();
+        lock::lock_guids(&mut harness.world, player, &[lumine]).unwrap();
+
+        lock::unlock(&mut harness.world, player);
+
+        let shared = harness.world.get::<MpTeam>(player).unwrap();
+        assert!(shared.avatars.contains(&shared.lead));
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        let active = harness.world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(active.avatars.len(), 3);
+        assert_eq!(active.current, aether);
+    }
+
+    #[test]
+    fn a_trial_granted_in_co_op_joins_the_field_and_leads() {
+        let mut harness = Harness::spawned();
+        let [_, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        set_mp_team(&mut harness.world, player, &[lumine], lumine, 1, |_| true).unwrap();
+        let quest = TrialGrant::Quest {
+            main: MainQuestId(306),
+            quest: QuestId(30602),
+        };
+
+        let world = &mut harness.world;
+        let trial = grant(world, player, TRIAL, quest, GrantMode::Compare)
+            .unwrap()
+            .unwrap();
+
+        let trial = avatar::trial::by_guid(&harness.world, player, trial).unwrap();
+        let active = harness.world.get::<ActiveTeam>(player).unwrap();
+        assert!(active.avatars.contains(&trial));
+        assert_eq!(active.current, trial);
     }
 }

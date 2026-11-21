@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::Retcode;
 use open_shen_types::{AvatarId, Guid};
 
-use super::active::{current_preset, set_lead, with_trials, write_active};
+use super::active::{current_preset, lead_with, with_trials, write_active};
 use super::presets::check_change_current;
 use crate::avatar;
 use crate::avatar::force::{ForceParams, weighted_force};
@@ -58,10 +58,10 @@ pub fn unlock(world: &mut World, player: Entity) -> bool {
 
     let lead = unlock_lead(world, player);
     world.entity_mut(player).remove::<QuestTeamLock>();
-    if let Some(lead) = lead {
-        set_lead(world, player, lead);
+    match lead {
+        Some(lead) => lead_with(world, player, lead),
+        None => write_active(world, player),
     }
-    write_active(world, player);
     true
 }
 
