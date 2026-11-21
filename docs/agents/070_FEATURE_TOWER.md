@@ -523,7 +523,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
 - [x] `persist.rs` with round trips; handbook handler; login notify through `login_notify` at
   rank 2600.
-- [ ] Record the in-game items; full gate.
+- [x] Record the in-game items; full gate.
 
 ## Open questions
 
