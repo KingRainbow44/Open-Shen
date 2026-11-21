@@ -30,10 +30,14 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     the camera moves to the point and the entities around it appear, and walking the avatar out
     of the puzzle area returns the view to the avatar.
 - `src/aoi/group_vision.rs`: `GroupVisionType` on group members, the player's
-  `GroupVisionTypes` (own set, region sets, final set), the set, add, del and reset calls and
+  `GroupVisionTypes` (own set, region sets, final set), `VisionTypeMutex` (a held region source
+  type hides its targets from the region sets), the set, add, del and reset calls and
   `holds_group_vision_type`.
   - [ ] **In-game:** walk into a region with a `vision_type_list`, then a group with that vision
     type appears; walking out hides it again.
+  - [ ] **In-game:** in scene 3 near x -3721, z -3162 (group 133213025), stand inside region
+    25003 (type 321302) within 25002 (321301); the 321301 groups hide, and show again once the
+    avatar walks out of 25003 but stays in 25002.
 - `src/aoi/mod.rs`: Sight module list and re-exports.
 - `src/aoi/sight.rs`: `SceneSight` (a grid per vision level, or rooms), `Eye`, `Slot`,
   `Placement`, `candidates`.

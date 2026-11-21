@@ -7,9 +7,10 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::{RegionScript, ScriptEvent};
 use open_shen_types::{ConfigId, EntityCategory, Uid, Vec2, Vec3};
 use open_shen_world_scene::aoi::{
-    EyePointSpec, GroupVisionTypes, add_region_group_vision_types, clear_eye_point,
-    del_region_group_vision_types, eye_point, set_eye_point,
+    EyePointSpec, GroupVisionTypes, VisionTypeMutex, add_region_group_vision_types,
+    clear_eye_point, del_region_group_vision_types, eye_point, set_eye_point,
 };
+use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{EntityKind, Transform};
 use open_shen_world_scene::error::SceneError;
 use open_shen_world_scene::ids::InScene;
@@ -19,7 +20,7 @@ use tracing::debug;
 use crate::consts::{EventType, RegionShape};
 use crate::event::{GroupEvent, GroupTarget, PlayerEnteredRegion, RegionMove, raise};
 use crate::group::{FromGroup, Group};
-use crate::load::GroupReload;
+use crate::load::{GroupReload, scene_groups};
 
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct ScriptRegion {
@@ -60,6 +61,8 @@ pub struct EyeBigRegion {
     pub small: Entity,
     pub shape: ScriptRegion,
 }
+
+static NO_MUTEX: VisionTypeMutex = VisionTypeMutex::new();
 
 /// Entities inside the region.
 #[derive(Component, Debug, Default)]
@@ -229,7 +232,14 @@ fn drop_gone_vision_regions(world: &mut World) {
         .filter(|(_, region)| world.get::<ScriptRegion>(*region).is_none())
         .collect();
     for (player, region) in gone {
-        del_region_group_vision_types(world, player, region);
+        let scene = world
+            .get::<ScenePresence>(player)
+            .map(|presence| presence.scene);
+        let groups = scene.and_then(|scene| scene_groups(world, scene));
+        let mutex = groups
+            .as_ref()
+            .map_or(&NO_MUTEX, |groups| &groups.vision_mutex);
+        del_region_group_vision_types(world, player, region, mutex);
     }
 }
 
@@ -263,9 +273,16 @@ fn move_vision_types(world: &mut World, region: Entity, avatar: Entity, movement
     let Some((player, _)) = owner_of(world, avatar) else {
         return;
     };
+    let groups = world
+        .get::<InScene>(region)
+        .and_then(|in_scene| scene_groups(world, in_scene.scene));
+    let mutex = groups
+        .as_ref()
+        .map_or(&NO_MUTEX, |groups| &groups.vision_mutex);
+
     match movement {
-        RegionMove::Enter => add_region_group_vision_types(world, player, region, types),
-        RegionMove::Leave => del_region_group_vision_types(world, player, region),
+        RegionMove::Enter => add_region_group_vision_types(world, player, region, types, mutex),
+        RegionMove::Leave => del_region_group_vision_types(world, player, region, mutex),
     }
 }
 
@@ -864,6 +881,41 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         despawn_entities(&mut harness.world, &[region], crate::spawn::MISS);
         harness.tick();
         assert!(!holds(&harness));
+    }
+
+    const MUTEX_REGIONS: &str = r#"
+regions = {
+    { config_id = 1, shape = RegionShape.SPHERE, radius = 10, pos = { x = 500, y = 0, z = 500 }, vision_type_list = { 321003 } },
+    { config_id = 2, shape = RegionShape.SPHERE, radius = 10, pos = { x = 505, y = 0, z = 500 }, vision_type_list = { 321004 } },
+}
+init_config = { suite = 1 }
+suites = { { regions = { 1, 2 }, rand_weight = 100 } }
+"#;
+
+    #[test]
+    fn standing_in_a_mutex_source_region_hides_the_target_regions_type() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(500.0, 0.0, 500.0), MUTEX_REGIONS)],
+            vision_mutex: "mutex_table = { { source = 321003, target = { 321004 } } }",
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let player = harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        let avatar = harness.avatar(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        harness.load(scene, 7);
+        harness.tick();
+        let holds = |harness: &Harness, vision_type| {
+            holds_group_vision_type(&harness.world, player, vision_type)
+        };
+
+        harness.walk(avatar, Vec3::new(513.0, 0.0, 500.0));
+        assert!(holds(&harness, 321004));
+        harness.walk(avatar, Vec3::new(503.0, 0.0, 500.0));
+        assert!(holds(&harness, 321003));
+        assert!(!holds(&harness, 321004));
+        harness.walk(avatar, Vec3::new(513.0, 0.0, 500.0));
+        assert!(holds(&harness, 321004));
     }
 
     #[test]

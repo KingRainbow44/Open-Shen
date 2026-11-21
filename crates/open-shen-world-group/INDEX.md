@@ -151,7 +151,9 @@ and the save parts.
     again.
 - `src/region.rs`: `ScriptRegion` containment per shape, `RegionMembers`, `PlayerControlled`,
   `update_regions` for current avatars and player-controlled entities, reload regions, region
-  vision type lists, `dummy_region` and the big region eye point check.
+  vision type lists (re-granted to an avatar still inside after a same-scene goto, filtered by
+  the scene's mutex table), `dummy_region`, `hold_eye_point` and `EyeBigRegion` (the big region
+  copy the eye point check reads, so it outlives the group's unload).
   - [ ] **In-game:** during an eye point puzzle (group 133304042, scene 3), walk the avatar out of
     the big region; the view snaps back to the avatar at once.
   - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
@@ -163,8 +165,8 @@ and the save parts.
   - [ ] **In-game:** stand in a region whose group logs its ENTER trigger, then change to a team
     without the current avatar; the server log shows no LEAVE or second ENTER for the change.
 - `src/scripts.rs`: `SceneScripts`, `SceneGroups`, `GroupLoadMesh` (the official static group
-  load mesh, `normal_cell` for weather lookups), `MemberLevels`, `load_scene_scripts` on the
-  startup `Vm` and its forks.
+  load mesh, `normal_cell` for weather lookups, the scene's vision type mutex table),
+  `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters included), `MemberBuilders` (048's seam, with gadget state
   get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before
   the appear), `remove_member`; regions are built here. Every spawn drops the member's dead

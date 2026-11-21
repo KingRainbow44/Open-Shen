@@ -9,11 +9,16 @@ pub(crate) const DEFAULT_TYPE: u32 = 1;
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupVisionType(pub u32);
 
+/// A scene's official `mutex_table`: each source vision type and the region types it hides.
+pub type VisionTypeMutex = BTreeMap<u32, BTreeSet<u32>>;
+
 /// On the player: its own set, the sets of the regions it stands in, and their union.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct GroupVisionTypes {
     own: BTreeSet<u32>,
     regions: BTreeMap<Entity, BTreeSet<u32>>,
+    /// The region types the scene's mutex table leaves standing.
+    active: BTreeSet<u32>,
     final_set: BTreeSet<u32>,
 }
 
@@ -22,6 +27,7 @@ impl Default for GroupVisionTypes {
         Self {
             own: BTreeSet::from([DEFAULT_TYPE]),
             regions: BTreeMap::new(),
+            active: BTreeSet::new(),
             final_set: BTreeSet::from([DEFAULT_TYPE]),
         }
     }
@@ -32,7 +38,7 @@ impl GroupVisionTypes {
         &self.own
     }
 
-    /// The own set united with each region set; official `getGroupVisionTypeSet` reads this.
+    /// The own set united with the active region types; official `getGroupVisionTypeSet`.
     pub fn final_set(&self) -> &BTreeSet<u32> {
         &self.final_set
     }
@@ -46,12 +52,24 @@ impl GroupVisionTypes {
     }
 
     fn recalc(&mut self) {
-        let mut final_set = self.own.clone();
-        for types in self.regions.values() {
-            final_set.extend(types.iter().copied());
-        }
-        self.final_set = final_set;
+        self.final_set = self.own.union(&self.active).copied().collect();
     }
+}
+
+/// Official `fillActiveRegionGroupVisionTypeSet`: region types minus those a held source hides.
+fn active_region_types(
+    regions: &BTreeMap<Entity, BTreeSet<u32>>,
+    mutex: &VisionTypeMutex,
+) -> BTreeSet<u32> {
+    let types: BTreeSet<u32> = regions.values().flatten().copied().collect();
+    let hidden: BTreeSet<u32> = types
+        .iter()
+        .filter_map(|source| mutex.get(source))
+        .flatten()
+        .copied()
+        .collect();
+
+    types.difference(&hidden).copied().collect()
 }
 
 /// Whether `player`'s final set holds `vision_type`; a player never given a set holds only 1.
@@ -105,21 +123,29 @@ pub fn reset_group_vision_types(world: &mut World, player: Entity) {
     });
 }
 
-/// While an avatar of the player stands in `region`, a region with a vision type list.
+/// While an avatar of the player stands in `region`; `mutex` is the scene's table.
 pub fn add_region_group_vision_types(
     world: &mut World,
     player: Entity,
     region: Entity,
     types: BTreeSet<u32>,
+    mutex: &VisionTypeMutex,
 ) {
     update(world, player, |held| {
         held.regions.insert(region, types);
+        held.active = active_region_types(&held.regions, mutex);
     });
 }
 
-pub fn del_region_group_vision_types(world: &mut World, player: Entity, region: Entity) {
+pub fn del_region_group_vision_types(
+    world: &mut World,
+    player: Entity,
+    region: Entity,
+    mutex: &VisionTypeMutex,
+) {
     update(world, player, |held| {
         held.regions.remove(&region);
+        held.active = active_region_types(&held.regions, mutex);
     });
 }
 
@@ -131,6 +157,8 @@ pub(crate) fn clear_group_vision_types(world: &mut World, player: Entity) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const NO_MUTEX: VisionTypeMutex = VisionTypeMutex::new();
 
     fn set(types: &[u32]) -> BTreeSet<u32> {
         types.iter().copied().collect()
@@ -180,17 +208,39 @@ mod tests {
         let (mut world, player) = player();
         let [near, far] = [world.spawn_empty().id(), world.spawn_empty().id()];
 
-        add_region_group_vision_types(&mut world, player, near, set(&[5]));
-        add_region_group_vision_types(&mut world, player, far, set(&[5, 6]));
+        add_region_group_vision_types(&mut world, player, near, set(&[5]), &NO_MUTEX);
+        add_region_group_vision_types(&mut world, player, far, set(&[5, 6]), &NO_MUTEX);
         assert_eq!(own(&world, player), [1]);
         assert!(holds_group_vision_type(&world, player, 6));
 
-        del_region_group_vision_types(&mut world, player, far);
+        del_region_group_vision_types(&mut world, player, far, &NO_MUTEX);
         assert!(holds_group_vision_type(&world, player, 5));
         assert!(!holds_group_vision_type(&world, player, 6));
-        del_region_group_vision_types(&mut world, player, near);
+        del_region_group_vision_types(&mut world, player, near, &NO_MUTEX);
         assert!(!holds_group_vision_type(&world, player, 5));
         assert!(holds_group_vision_type(&world, player, 1));
+    }
+
+    #[test]
+    fn a_held_mutex_source_hides_its_targets_from_region_sets_only() {
+        let (mut world, player) = player();
+        let [source, target] = [world.spawn_empty().id(), world.spawn_empty().id()];
+        let mutex = VisionTypeMutex::from([(321003, set(&[321004])), (8, set(&[7]))]);
+
+        add_region_group_vision_types(&mut world, player, target, set(&[321004, 7]), &mutex);
+        assert!(holds_group_vision_type(&world, player, 321004));
+        add_region_group_vision_types(&mut world, player, source, set(&[321003]), &mutex);
+        assert!(holds_group_vision_type(&world, player, 321003));
+        assert!(!holds_group_vision_type(&world, player, 321004));
+        assert!(holds_group_vision_type(&world, player, 7));
+
+        add_group_vision_types(&mut world, player, &set(&[321004]));
+        assert!(holds_group_vision_type(&world, player, 321004));
+        del_group_vision_types(&mut world, player, &set(&[321004]));
+        assert!(!holds_group_vision_type(&world, player, 321004));
+
+        del_region_group_vision_types(&mut world, player, source, &mutex);
+        assert!(holds_group_vision_type(&world, player, 321004));
     }
 
     #[test]
@@ -198,12 +248,12 @@ mod tests {
         let (mut world, player) = player();
         let region = world.spawn_empty().id();
         set_group_vision_types(&mut world, player, set(&[4]));
-        add_region_group_vision_types(&mut world, player, region, set(&[5]));
+        add_region_group_vision_types(&mut world, player, region, set(&[5]), &NO_MUTEX);
 
         clear_group_vision_types(&mut world, player);
         assert_eq!(own(&world, player), [1]);
         assert!(!holds_group_vision_type(&world, player, 5));
-        del_region_group_vision_types(&mut world, player, region);
+        del_region_group_vision_types(&mut world, player, region, &NO_MUTEX);
         assert!(holds_group_vision_type(&world, player, 1));
     }
 }
