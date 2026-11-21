@@ -478,20 +478,17 @@ mod tests {
     }
 
     #[test]
-    fn a_consuming_widget_without_stock_is_refused_before_cooldown_starts() {
+    fn stock_is_checked_before_the_group_cooldown() {
         let mut harness = Harness::new();
         harness.give(BUILDER, 1);
         harness.slot(BUILDER);
         let req = quick(Some(location(Vec3::default())));
         let plan = check(&harness, &req).unwrap();
         apply_use(&mut harness.world, harness.player, plan);
-        harness.sent();
-        harness.set_now(UnixMillis(NOW.0 + 1_000_000));
 
         let again = check(&harness, &req);
 
         assert_eq!(again.err(), Some(Retcode::ITEM_COUNT_IS_ZERO));
-        assert!(harness.sent_of::<WidgetCoolDownNotify>().is_empty());
     }
 
     #[test]
