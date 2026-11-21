@@ -268,8 +268,15 @@ pub struct AbilityLuaCall {
 }
 pub struct LuaCallSrc {
     pub entity_id: EntityId,
-    pub config: Option<ConfigRef>,      // Entity::getGroup and the config id, group entities
+    pub config: Option<ConfigRef>,      // Entity::getGroup and the config id, group members
+    pub gadget_id: Option<GadgetId>,    // Gadget::getScript's controller key, gadgets only
     pub owner_uid: Option<Uid>,         // getAncestryOwnerPlayer, CurGalleryControlGroup's uid
+}
+/// Filled at init by the crates above world-ability; unset, `config` or `gadget_id` stays None.
+#[derive(Resource, Default)]
+pub struct LuaCallHooks {
+    pub group_member: Option<fn(&World, Entity) -> Option<ConfigRef>>,   // world-group
+    pub gadget_id: Option<fn(&World, Entity) -> Option<GadgetId>>,       // world-gadget
 }
 ```
 
@@ -278,9 +285,17 @@ pub struct LuaCallSrc {
 through world-combat's `KillHooks::gadget_owner`. `owner_uid` is world-combat's
 `original_player`. `uid` comes from `ExecCtx::sender`, which `run_site` and `run_lose_hp` fill
 with the invoke's sender and server hooks leave `None`, as official's null `from_player_ptr`.
-A gadget created by an ability has no `ConfigRef`; once it is despawned, 053 has no way to its
-controller for a `Gadget` or `OwnerGadget` call, since world-ability cannot read world-gadget's
-`gadget_id`.
+
+`config` and `gadget_id` come through `LuaCallHooks`, since world-group and world-gadget depend on
+world-ability and it cannot read their components: world-group's init installs `group_member`
+(its `FromGroup`), world-gadget's installs `gadget_id` (its `Gadget`). `ConfigRef` is only the
+type here; no entity carries world-scene's `ConfigRef` component. Capturing both when the action
+runs matters for the `Gadget` call type most: in the 7.2 pack, 41 of the 96 `Gadget`-type
+`ServerLuaCall` sites have a `KillSelf` later in the same action list, all sampled ones on group
+scene objects (`SceneObj_RogueDungeon_WoodenBox` and `Byobu`, `LevelEntityBroken_*`). A gadget
+with no HP or one already dead leaves at once through `remove_member` or `despawn_entities`, so
+053 finds no live `Gadget` when the intent settles and builds the controller and the context
+gadget from the captured `gadget_id` and `config` instead (see 053).
 
 ### World-ability components used by predicates and actions
 
@@ -371,7 +386,7 @@ Actions:
 | `CreateGadget`, `CreateMovingPlatform`, `Summon`, `KillServerGadget`, `ChangeGadgetState`, `DropSubfield` | 1,847, 2, 65, 65, 1,174, 22 | S2 | gadget (048) | server gadgets and summons, gadget state, subfield drops; `CreateGadget` runs only when `byServer`, `ownerIsTarget` makes the target the owner, `campTargetType` maps Alliance 1, Enemy 2, Self 3, SelfCamp 4, All 5, AllExceptSelf 6, AllianceIncludeSelf 7 (Starlight (kitkat-multiverse), 7.0) |
 | `TriggerDropEquipParts`, `TriggerThrowEquipPart`, `TriggerCreateGadgetToEquipPart` | 6, 9, 16 | S2 | monster (049) | monster equipment parts |
 | `ExecuteGadgetLua` | 527 | S2 | script (053) | the controller of the ability's own gadget (`ExecCtx::entity`, not the target) `OnClientExecuteReq(param1, param2, modifier owner id)`, registered by `script-world-gadget`, run at once as official `executeGadgetLuaHandler` (agent, inferred: the decompile hides the cast source; 900 of the 7.2 pack's 963 leave `target` unset, the rest name `Applier` 31, `Target` 11, `Caster` 10, `Owner` 9, `SelfAttackTarget` 1, `OriginOwner` 1) |
-| `ServerLuaCall` | 1,761 | S2 | ability | intent `AbilityLuaCall`, resolved as the Lua intents section says (053 runs it); `lua_call_type` `Gadget` (the default when `luaCallType` is absent) and `OwnerGadget` instead run `funcName(context, p1..p_param_num)` on the controller of `src` (the target when `is_target`, else the source; its owner under `OwnerGadget`) with the evaluated float params and a context holding the invoking uid and the source and target entity ids, and read the int it returns, through `script-world-gadget`'s `gadget_call` and 053's `call_gadget` (053 lists what `call_gadget` still lacks); `call_param_list` is never passed, as official `Scene::handleAbilityLuaCall` |
+| `ServerLuaCall` | 1,761 | S2 | ability | intent `AbilityLuaCall`, resolved as the Lua intents section says (053 runs it); `lua_call_type` `Gadget` (the default when `luaCallType` is absent) and `OwnerGadget` instead run `funcName(context, p1..p_param_num)` on the controller of `src` (the target when `is_target`, else the source; its owner under `OwnerGadget`) with the evaluated float params and a context holding the invoking uid and the source and target entity ids, and read the int it returns, through 053's `call_gadget` on the controller of the captured `LuaCallSrc::gadget_id`, since 41 of the 96 `Gadget`-type sites in the 7.2 pack `KillSelf` later in the same list and `script-world-gadget`'s `gadget_call(Entity)` needs the live `Gadget` (053 lists what `call_gadget` still lacks); `call_param_list` is never passed, as official `Scene::handleAbilityLuaCall` |
 | `ServerLuaTriggerEvent` | 562 | S2 | group (046) | raise the configured group event; under `Gadget` and `OwnerGadget` no controller function runs: `src` resolves as for `ServerLuaCall`, must have a controller (none: logs and drops the event), and the event goes to `src`'s group, as official `Scene::handleAbilityLuaTriggerEvent` |
 | `UseItem` | 2 | S3 | seam | intent to player-core (item use from an ability) |
 | `RequestEscoffierFood` | 1 | S3 | ability, then seam | Escoffier's cook progress reaching 150; when it reaches the server inside an ability invoke (recovered from the 7.2 client, 068's task), emit `AbilityCookRequested { uid, avatar: AvatarId }`, which 032 routes to 068's `cook::ability_cook(world, player, AbilityCook { avatar })`; if the client sends it as its own command instead, the executor never runs |
@@ -2087,3 +2102,15 @@ the design above, official is built:
   `change_tag_off_any_scene_keeps_the_tag_and_sends_nothing` and
   `add_server_buff_on_a_player_owned_gadget_does_nothing`, each seen failing first (the last
   with the avatar guard removed, since the guard already existed). Not run in-game.
+- [11-20-2026] (19:29:42) Second review fixes on `feat/world-ability-actions-rest`.
+  `LuaCallSrc` takes its group and config id and its new `gadget_id` from `LuaCallHooks`, which
+  world-group and world-gadget install at init, since no entity carries world-scene's `ConfigRef`
+  and world-ability cannot read `FromGroup` or `Gadget`; both are captured when the action runs,
+  so a `Gadget`-type call keeps its controller key after a later `KillSelf` (41 of the 96 such
+  sites in the 7.2 pack). The Lua intents section, the `ServerLuaCall` row and 053's gadget half
+  say so. Tests `server_lua_call_resolves_a_group_src_through_the_installed_hooks` (replacing the
+  hand-inserted `ConfigRef` test) and world-gadget's
+  `a_group_gadget_resolves_its_lua_call_group_and_gadget_id_through_the_hooks`, both seen failing
+  first; `server_lua_call_under_an_owner_type_resolves_the_gadget_owner` was seen failing with the
+  owner swap moved to the `Gadget` type, since the swap already existed. The `ChangeTag` in-game
+  check expects the add notify on the host only. Not run in-game.

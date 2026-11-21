@@ -1705,6 +1705,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [ ] Gadget spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
   a notify, as official `Gadget` init's `changeTag(.., false)`; 044's `ConfigEntity` reads the
   field.
+- [x] Install 045's `LuaCallHooks::gadget_id` at init (`gadget::lua_gadget_id`), so an ability
+  Lua call keeps its source's controller key after a later `KillSelf`; tested with world-group's
+  `group_member` on a group gadget.
 
 ## Open questions
 
@@ -2302,3 +2305,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [11-20-2026] (18:33:55) 045 knock-on, two open tasks: gadget spawn inserts the config's
   `entityTags.initTags` into `EntityTags` without a notify, and `ServerCreateGadgetOnKillMixin`'s
   hook is a `KillFn` handed the `CreatureDied`.
+- [11-20-2026] (19:29:00) 045 knock-on from `feat/world-ability-actions-rest`: init installs
+  `LuaCallHooks::gadget_id` from `Gadget::gadget_id`, captured when a `ServerLuaCall` runs.
+  Test `a_group_gadget_resolves_its_lua_call_group_and_gadget_id_through_the_hooks`, seen failing
+  first.
