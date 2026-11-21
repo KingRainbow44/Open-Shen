@@ -558,7 +558,6 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
     for (id, block) in &mut proposed.blocks {
         block.unlocked = current.blocks.get(id).is_some_and(|before| before.unlocked);
     }
-    proposed.tmp_version = current.tmp_version + 1;
     module.scenes.insert(scene_id, proposed.clone());
     let comfort_after = module_comfort(tables, module, level).total;
     let changed = HomeArrangementChanged {
@@ -717,7 +716,7 @@ mod tests {
     }
 
     #[test]
-    fn applying_keeps_block_unlocks_and_bumps_the_version() {
+    fn applying_keeps_block_unlocks_and_the_clients_version() {
         let mut world = crate::testing::world();
         crate::module::choose_first_module(&mut world, 1).unwrap();
         let current = crate::module::current_module(&world).unwrap().scenes
@@ -728,14 +727,14 @@ mod tests {
             .blocks
             .values_mut()
             .for_each(|block| block.unlocked = true);
-        proposed.tmp_version = 0;
+        proposed.tmp_version = 9;
 
         apply(&mut world, proposed).unwrap();
 
         let stored =
             &crate::module::current_module(&world).unwrap().scenes[&crate::testing::EXTERIOR];
         assert_eq!(stored.unlocked_blocks(), current.unlocked_blocks());
-        assert_eq!(stored.tmp_version, current.tmp_version + 1);
+        assert_eq!(stored.tmp_version, 9);
         assert!(!world.resource::<SignalQueue>().is_empty());
     }
 }
