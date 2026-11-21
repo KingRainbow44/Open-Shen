@@ -80,6 +80,16 @@ pub struct CreatureDamaged {
 
 impl Event for CreatureDamaged {}
 
+/// Official `doHurt` on a defender not dead, damage or not; gadget controllers' `OnBeHurt`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CreatureHurt {
+    pub target: Entity,
+    pub attacker_uid: Option<Uid>,
+    pub element: ElementType,
+}
+
+impl Event for CreatureHurt {}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct AvatarBeaten {
     pub uid: Uid,
@@ -160,6 +170,15 @@ pub fn validate_hit(
         return HitVerdict::NoDamage(NoDamage::DieInvincible);
     }
 
+    HitVerdict::Apply(accept(world, defender, attacker, attack))
+}
+
+fn accept(
+    world: &World,
+    defender: Entity,
+    attacker: Attacker,
+    attack: &AttackResult,
+) -> AcceptedHit {
     let (attacker, attacker_uid, reason) = match attacker {
         Attacker::Alive(entity) => (
             Some(entity),
@@ -168,14 +187,30 @@ pub fn validate_hit(
         ),
         Attacker::Dead(record) => (None, record.owner, record.hit_reason),
     };
-    HitVerdict::Apply(AcceptedHit {
+    AcceptedHit {
         defender,
         attacker,
         attacker_uid,
         reason,
         damage: attack.damage,
         element: ElementType::from_code(attack.element_type).unwrap_or(ElementType::None),
-    })
+    }
+}
+
+/// Official `doHurt` still runs on a lock-HP or prop-less defender, at zero damage.
+fn undamaged_hit(world: &World, ctx: &InvokeCtx, attack: &AttackResult) -> Option<AcceptedHit> {
+    let defender = entity_by_id(world, ctx.scene, EntityId::from_raw(attack.defense_id))?;
+    if is_dead(world, defender) {
+        return None;
+    }
+    let attacker = find_attacker(world, ctx.scene, attack.attacker_id)?;
+    Some(accept(world, defender, attacker, attack))
+}
+
+fn is_dead(world: &World, entity: Entity) -> bool {
+    world
+        .get::<Life>(entity)
+        .is_some_and(|life| life.state == LifeState::Dead)
 }
 
 /// Official `processEvtBeingHitInfo`'s list; anything else may be any float.
@@ -269,11 +304,15 @@ pub(crate) fn take_hit(
             attack.critical_rand = u32::MAX;
             InvokeVerdict::Forward { about: None }
         }
-        HitVerdict::NoDamage(_) => {
+        HitVerdict::NoDamage(why) => {
             attack.damage = 0.0;
-            InvokeVerdict::Forward {
-                about: defender(attack),
+            let about = defender(attack);
+            if matches!(why, NoDamage::Guarded | NoDamage::DefenderDead)
+                && let Some(hit) = undamaged_hit(world, ctx, attack)
+            {
+                world.resource_mut::<PendingHits>().0.push(hit);
             }
+            InvokeVerdict::Forward { about }
         }
         HitVerdict::Apply(mut hit) => {
             let about = Some(hit.defender);
@@ -290,9 +329,7 @@ pub(crate) fn take_hit(
                 attack.damage = server.damage;
                 attack.is_crit = server.critical;
             }
-            if hit.damage > 0.0 {
-                world.resource_mut::<PendingHits>().0.push(hit);
-            }
+            world.resource_mut::<PendingHits>().0.push(hit);
             InvokeVerdict::Forward { about }
         }
     }
@@ -303,36 +340,48 @@ pub(crate) fn apply_pending_hits(world: &mut World) {
     let hits = std::mem::take(&mut world.resource_mut::<PendingHits>().0);
     for hit in hits {
         // Official `doHurt` skips the dead; an earlier hit of this batch may have killed it.
-        if !is_alive(world, hit.defender) {
+        if is_dead(world, hit.defender) {
             continue;
         }
-
-        // Ahead of the HP change, so a challenge counts the killing hit before the death runs.
-        let damaged = CreatureDamaged {
-            target: hit.defender,
-            attacker: hit.attacker,
-            attacker_uid: hit.attacker_uid,
-            amount: hit.damage,
-            element: hit.element,
-        };
-        emit(world, damaged);
-        let scene = world.get::<InScene>(hit.defender).map(|at| at.scene);
-        if let (Some((guid, uid)), Some(scene)) = (avatar_owner(world, hit.defender), scene) {
-            let beaten = AvatarBeaten {
-                uid,
-                scene,
-                avatar: Guid(guid),
-                attacker: hit.attacker,
-            };
-            emit(world, beaten);
+        if hit.damage > 0.0 && is_alive(world, hit.defender) {
+            take_damage(world, &hit);
         }
 
-        let change = HpChange {
-            source: hit.attacker,
-            ..HpChange::new(-hit.damage, hit.reason)
+        let hurt = CreatureHurt {
+            target: hit.defender,
+            attacker_uid: hit.attacker_uid,
+            element: hit.element,
         };
-        change_hp(world, hit.defender, change);
+        emit(world, hurt);
     }
+}
+
+fn take_damage(world: &mut World, hit: &AcceptedHit) {
+    // Ahead of the HP change, so a challenge counts the killing hit before the death runs.
+    let damaged = CreatureDamaged {
+        target: hit.defender,
+        attacker: hit.attacker,
+        attacker_uid: hit.attacker_uid,
+        amount: hit.damage,
+        element: hit.element,
+    };
+    emit(world, damaged);
+    let scene = world.get::<InScene>(hit.defender).map(|at| at.scene);
+    if let (Some((guid, uid)), Some(scene)) = (avatar_owner(world, hit.defender), scene) {
+        let beaten = AvatarBeaten {
+            uid,
+            scene,
+            avatar: Guid(guid),
+            attacker: hit.attacker,
+        };
+        emit(world, beaten);
+    }
+
+    let change = HpChange {
+        source: hit.attacker,
+        ..HpChange::new(-hit.damage, hit.reason)
+    };
+    change_hp(world, hit.defender, change);
 }
 
 #[cfg(test)]
@@ -776,6 +825,50 @@ mod tests {
             .scene
             .sent::<open_shen_proto::game::EntityFightPropChangeReasonNotify>();
         assert_eq!(reason[0].1.change_hp_reason.0, HpReason::SubAvatar.code());
+    }
+
+    #[test]
+    fn a_guarded_or_prop_less_defender_is_hurt_without_damage() {
+        for prop_less in [false, true] {
+            let mut hit = Hit::new();
+            let mut monster = hit.scene.world.entity_mut(hit.monster);
+            if prop_less {
+                monster.remove::<(FightProps, Life)>();
+            } else {
+                let mut guards = monster.get_mut::<HpGuards>().unwrap();
+                guards.lock_hp.set(PileSlot::Base, true);
+            }
+
+            let (_, sent) = hit.route(hit.attack(hit.avatar, hit.monster, 40.0));
+            apply_pending_hits(&mut hit.scene.world);
+
+            assert_eq!(sent.damage, 0.0);
+            if !prop_less {
+                assert_eq!(hit.hp(hit.monster), 500.0);
+            }
+            let hurt = CreatureHurt {
+                target: hit.monster,
+                attacker_uid: Some(OWNER),
+                element: ElementType::Fire,
+            };
+            assert_eq!(hit.scene.events::<CreatureHurt>(), [hurt], "{prop_less}");
+        }
+    }
+
+    #[test]
+    fn a_damaging_hit_is_hurt_after_its_damage_and_a_dead_defender_is_not() {
+        let mut hit = Hit::new();
+        hit.route(hit.attack(hit.avatar, hit.monster, 600.0));
+        hit.route(hit.attack(hit.avatar, hit.monster, 50.0));
+
+        apply_pending_hits(&mut hit.scene.world);
+        hit.route(hit.attack(hit.avatar, hit.monster, 50.0));
+        apply_pending_hits(&mut hit.scene.world);
+
+        let hurt = hit.scene.events::<CreatureHurt>();
+        assert_eq!(hurt.len(), 1);
+        assert_eq!(hurt[0].target, hit.monster);
+        assert_eq!(hit.hp(hit.monster), 0.0);
     }
 
     #[test]
