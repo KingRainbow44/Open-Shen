@@ -531,6 +531,18 @@ mod tests {
     }
 
     #[test]
+    fn a_finished_info_never_ends_after_now() {
+        let mut harness = Harness::open(BANNER);
+
+        harness.apply_next(Vec::new());
+
+        let sent = harness.sent_of::<ActivityInfoNotify>();
+        let info = sent[0].activity_info.as_ref().unwrap();
+        let now = u32::try_from(NOW.as_secs()).unwrap();
+        assert_eq!((info.is_finished, info.end_time), (true, now));
+    }
+
+    #[test]
     fn a_login_after_the_entry_was_removed_tells_the_client_it_finished_once() {
         let mut harness = Harness::open(BANNER);
         let envelope = harness.extract();

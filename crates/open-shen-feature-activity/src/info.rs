@@ -27,6 +27,12 @@ pub(crate) fn activity_info(
     let codes = open_shen_proto::client_codes(CLIENT_VERSION);
     let rules = *world.resource::<DailyRules>();
     let finished = record.phase == ActivityPhase::Settled;
+    // Official `isFinished` is `isScheduleEnd`, so a finished info never ends after now.
+    let end = if finished {
+        record.end.min(world.resource::<WallClock>().now())
+    } else {
+        record.end
+    };
     let watcher_info_list = if finished {
         Vec::new()
     } else {
@@ -44,7 +50,7 @@ pub(crate) fn activity_info(
         schedule_id: record.schedule_id.0,
         activity_type: client_code(&row.activity_type, codes).unwrap_or(0),
         begin_time: secs(record.begin),
-        end_time: secs(record.end),
+        end_time: secs(end),
         first_day_start_time: secs(first_day_start(record.begin, rules)),
         is_finished: finished,
         meet_cond_list: record.conds_in(CondState::Met),
