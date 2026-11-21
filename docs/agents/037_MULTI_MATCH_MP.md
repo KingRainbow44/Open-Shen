@@ -610,15 +610,17 @@ Room life:
    `sendGameSettle` uses `SendGCGOfflineOpReq`. The settle survives a game server crash and is
    applied once: its request id is the duel id and verify code, the same on every retry and
    restart, and dbgate queues a request id once per uid. The appends of one room run in one child
-   task. Each seat's computed settle is written into the room's snapshot as it starts
-   (`RoomBin.pending_settles`, replacing the replay fields) and dropped from it once its append
-   answered queued; once every seat's has, the snapshot is deleted (after a write in flight
-   landed), so a restart never replays a finished duel. An append still refused after its tries
-   (`error!`) keeps that seat's settle and the duel id: the next start appends exactly the stored
-   settles under the same request ids, without replaying (human ruling 2026-11-21). A multi crash
-   before the pending write lands still restores the room as it was before its last move, with
-   every player away (agent: the appends do not wait for that write). The room lingers 60 s so
-   late `ask` or `back` calls get the final state, then is dropped.
+   task. Every seat's computed settle is first written into the room's snapshot
+   (`RoomBin.pending_settles`, replacing the replay fields), and the appends start only once that
+   write landed (at once if the room's writes stopped, agent), so a restart never replays a room
+   after one of its seats was queued. Once the room's appends have finished, the snapshot keeps
+   only the unqueued settles, or is deleted when none are left (after a write in flight landed).
+   An append still refused after its tries (`error!`) keeps that seat's settle and the duel id:
+   the next start appends exactly the stored settles under the same request ids, without
+   replaying (human ruling 2026-11-21). A multi crash before the pending write lands restores the
+   room as it was before its last move, with every player away, and no seat was queued yet. A
+   stored settle that does not decode is dropped alone (`error!`). The room lingers 60 s so late
+   `ask` or `back` calls get the final state, then is dropped.
 
 Snapshots (`gcg/snapshot.rs`). A running room is written to `multi_blob` as
 `BlobKind::GcgRoom` (owner the partition, key the duel id) after create and after every change of
@@ -652,8 +654,9 @@ returns `Restored::Room(Room)` for a running room and `Restored::Settles(Vec<Set
 with pending settles, checked before the rules fingerprint, so a stored settle is appended as it
 was computed even under other rules. Unit tests: the pending settles' round trip through
 `pending_bin` and `restore`, the replay choice (pending settles over a replay or a disconnect
-settle), the `SettleBin` golden bytes. Service test: one seat's append refused, its settle alone
-stays in the snapshot, and after a restart it is appended with the duel's real result.
+settle), the `SettleBin` golden bytes, an undecodable stored settle dropped alone. Service
+tests: one seat's append refused, its settle alone stays in the snapshot, and after a restart it
+is appended with the duel's real result; no append goes out while the pending write is held.
 
 At start, each gcg partition loads its `GcgRoom` blobs (`load_all`), replays each with 076's
 engine (`DuelSetup::from_bin`, `Duel::new` with the seed, then `Duel::apply` for every logged
@@ -663,7 +666,8 @@ client returns through `back`. A snapshot whose `rules_fingerprint` differs from
 catalog's is not replayed (076; human ruling) and is settled like one that fails to replay. A
 snapshot that fails to replay (a decode `StoreError`, a `SetupError`, or `apply` refusing a
 logged operation) is logged at `error!`, its players get a `GcgSettle` with
-`EndReason::Disconnected` for both sides (no winner, agent), and it is deleted. Snapshots carry no
+`EndReason::Disconnected` for both sides (no winner, agent), stored as its pending settles, and
+the snapshot is deleted once they are queued. Snapshots carry no
 `GamePayload` (010: persisted messages never do).
 
 Ordering (agent): every packet for one viewer, including the `GCGOperationRsp` that answers
@@ -865,6 +869,10 @@ Unit tests:
 - `a_snapshot_whose_logged_op_the_engine_refuses_settles_as_disconnected`
 - `a_snapshot_with_another_rules_fingerprint_settles_without_replaying`
 - `room_bin_encoding_matches_the_golden_bytes`
+- `pending_settles_survive_a_snapshot_round_trip`
+- `a_snapshot_with_pending_settles_restores_them_instead_of_replaying`
+- `an_undecodable_pending_settle_drops_only_itself`
+- `settle_bin_encoding_matches_the_golden_bytes`
 - `back_to_duel_rebinds_the_seat_to_the_new_game_server`
 - `pack_notify_encoding_matches_the_golden_bytes` (and one golden per `wire.rs` function)
 
@@ -872,6 +880,8 @@ Service tests on the in-process broker, time paused:
 
 - `a_finished_duel_appends_one_settle_per_player_and_pushes_it`
 - `a_settle_that_is_not_queued_keeps_the_snapshot_for_the_next_start`
+- `a_seat_whose_settle_is_not_queued_gets_its_own_result_after_a_restart`
+- `a_settle_is_appended_only_once_its_pending_write_landed`
 - `node_offline_status_removes_queued_units_and_directory_listings`
 - `pushes_for_one_viewer_arrive_in_order_across_many_operations`
 - `a_restarted_partition_restores_its_rooms_and_answers_back`
@@ -1133,3 +1143,12 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `a_seat_whose_settle_is_not_queued_gets_its_own_result_after_a_restart` were seen failing
   against `todo!()` stubs first. Left as before: the appends do not wait for the pending write,
   so a multi crash before it lands still restores the pre-finish room.
+- [11-21-2026] (15:04:05) Review fixes on `fix/gcg-persist-pending-settles`, correcting the
+  14:58:12 entry, which stays as written: a room's settle appends now start only once the write of
+  its pending settles landed (at once if the room's writes stopped), so a crash before it lands
+  queues no seat; the snapshot keeps the unqueued settles once the room's appends have finished,
+  not per seat; a stored settle that does not decode is dropped alone instead of failing the
+  restore. `a_settle_is_appended_only_once_its_pending_write_landed` and
+  `an_undecodable_pending_settle_drops_only_itself` were seen failing first;
+  `a_settle_that_is_not_queued_keeps_the_snapshot_for_the_next_start` now also fails three writes
+  and checks both stored results.
