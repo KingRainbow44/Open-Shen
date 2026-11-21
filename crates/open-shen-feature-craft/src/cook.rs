@@ -615,9 +615,11 @@ mod tests {
         let mut harness = Harness::new();
         harness.give(RICE, 10);
 
+        let failed = cook(&mut harness.world, harness.player, &req(RECIPE, 1, 1)).unwrap();
         let normal = cook(&mut harness.world, harness.player, &req(RECIPE, 2, 1)).unwrap();
         let perfect = cook(&mut harness.world, harness.player, &req(RECIPE, 3, 1)).unwrap();
 
+        assert_eq!(failed.proficiency, 0);
         assert_eq!(normal.proficiency, 0);
         assert_eq!(normal.items, [line(NORMAL_DISH, 1)]);
         assert_eq!(perfect.proficiency, 1);
