@@ -926,23 +926,24 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `LLMLEMBBHAE`) against the 7.2 client before the dungeon pool's rule reads them; locate the
   monster think time in the 7.2 client and make it the default over `gcg.ai_think_ms`.
 - [x] `multi.proto`: mp and match messages (none carries a `GamePayload`, so no golden test).
-- [ ] `multi.proto`: gcg messages; golden tests for the ones carrying `GamePayload`.
+- [x] `multi.proto`: gcg messages; golden tests for the ones carrying `GamePayload`.
 - [x] `mp.rs`: directory tests with `todo!()`, implement, then the service loop with node status.
 - [x] `matching/unit.rs` and `pool.rs`: host and guest, expiry, team and card game tests first;
   port `DungeonMatchPool::computeBestMatchTeam`'s comparator with golden cases; implement.
 - [x] `matching/service.rs`: actor, pushes, member reports, syncs, node status removal.
-- [ ] `matching/service.rs`: the duel creation for formed card game teams.
+- [x] `matching/service.rs`: the duel creation for formed card game teams.
 - [x] Load `MpPlayMatchExcelConfigData` and the general counts in multi and open the mp play and
   general pools.
+- [x] Open the card game pool with the duel creation.
 - [ ] Load the dungeon sub type and `MatchNewRuleExcelConfigData` in multi once its fields are
-  confirmed on the 7.2 client, and open the card game pool with the duel creation.
-- [ ] `gcg/wire.rs` against 076's first stage types, golden tests first.
-- [ ] `gcg/room.rs` with 076's test catalog: lifecycle tests first, implement.
-- [ ] `gcg/snapshot.rs`: replay and golden tests against 076's test catalog, then implement.
-- [ ] `gcg/service.rs`: shard actors, duel id allocation per partition, coalesced snapshot writes,
+  confirmed on the 7.2 client.
+- [x] `gcg/wire.rs` against 076's first stage types, golden tests first.
+- [x] `gcg/room.rs` with 076's test catalog: lifecycle tests first, implement.
+- [x] `gcg/snapshot.rs`: replay and golden tests against 076's test catalog, then implement.
+- [x] `gcg/service.rs`: shard actors, duel id allocation per partition, coalesced snapshot writes,
   restore at start, settle appends in a `JoinSet`, linger and drop.
 - [x] Add the co-op list and dungeon match in-game items to `src/open-shen-multi/INDEX.md`.
-- [ ] Add the card game in-game items to `src/open-shen-multi/INDEX.md`.
+- [x] Add the card game in-game items to `src/open-shen-multi/INDEX.md`.
 - [ ] Full gate from `rust.md`.
 
 ## Open questions
@@ -1029,3 +1030,38 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [11-21-2026] (06:51:43) 076's review fixes change this plan's contract: `PhaseTimers` is the
   official `turn_ms` plus the start, roll and round bonus pools (the config keys above), the
   init timeout is `RuleConfig::init_timeout_ms`, and a table deck seat is `SeatKind::Fixed`.
+- [11-21-2026] (07:57:04) Card game hosting built on `feat/feature-gcg`: the gcg messages in
+  `multi.proto` and `GcgSettle` in `offline_op.proto` (golden tests), `catalogue::multi::GCG_DUEL_*`
+  and `game::PUSH_GCG`, `[multi.gcg]` (`GcgConfig`), `gcg/` (`wire.rs`, `room.rs`, `create.rs`,
+  `snapshot.rs`, `service.rs`, `mod.rs`) with `RoomBin` in `store.proto`, and the card game pool
+  opened with a formed team's `Match` duel. 076 gained `Duel::end` and a public
+  `default_operation`. Agent picks:
+  - The 7.2 client has no command id for `GCGOperationRsp`, `GCGBackToDuelRsp` or
+    `GCGInitFinishRsp`, so `GcgPushNotify` carries `GcgOperationAnswer { op_seq, retcode }` after
+    its packets, `GcgBackToDuelRsp` is a retcode only, and `GcgAskDuelRsp.duel` is a
+    `GCGAskDuelRsp` payload. 074 builds the responses once the ids are mapped.
+  - `GCG_DUEL_NOT_FOUND` is not a client retcode: a missing room or a stale verify code answers
+    `GCG_BACK_DUEL_NO_GAME` (12130). Refused operations answer the official `GCG_*` retcodes by
+    `OpError`; a create answers `GCG_GAME_ID_INVALID` for an unknown game, rule or table deck,
+    `GCG_CUR_DECK_INVALID` for a player deck the engine refuses, `GCG_ALREADY_IN_DUEL` for a
+    seated uid (checked within the process).
+  - `GcgPlayerData.game` names each player's game (0: the request's sender), `CreateGcgDuelReq`
+    game 0 is `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID` and `ai_deck` replaces the enemy deck for a
+    lone player; `GcgMatchDeck.deck` is an encoded `GcgPlayerData`; `MatchTeamFormed.duel` is the
+    create reply.
+  - The AI seat is a stand-in until 076's stage 4: after `gcg.ai_think_ms` it plays the engine's
+    timeout default for its wait (keep the hand, first living character, keep the dice, pass).
+  - A give-up, a disconnect and the init timeout end the duel through `Duel::end`, which is not
+    in the operation log; a crash after it but before the settle replays a running duel whose
+    players are then away. A finished room writes no further snapshot.
+  - Packs to a seat that is away are not pushed, but its `server_seq` still advances, so a
+    reconnecting client's `ask` carries the current sequence. One `GCGMessagePackNotify` per
+    action call and viewer. `allow_controller_map` holds the allowed controllers with value 1.
+  - `GCGMsgSkillResult.effect_element` is the `GCGElement` value read as the dice side order
+    (the 3.4 enum lists them in that order), physical and piercing 0; an in-game check confirms
+    it. `GCGCard.skill_id_list` is filled only in the ask snapshot.
+  - Rooms tick every 100 ms; the uid seated check, the id counter and the live id set are per
+    process and per partition.
+  The tests were written after their code in this sitting, none seen failing against a stub
+  first. Not built: `gcg.duel.preview` (076 stage 5),
+  the game executors (074), and the GCG match pool's `MatchNewRuleExcelConfigData` rules.
