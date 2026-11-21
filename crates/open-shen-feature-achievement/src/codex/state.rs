@@ -11,6 +11,8 @@ pub struct Codex {
     pub killed: BTreeMap<u32, u32>,
     /// Official `last_read_pushtips_pair_`: codex id, then the client's type id.
     pub last_read_push_tip: Option<(u32, u32)>,
+    /// The last official one-off data fix run, so each runs once.
+    pub data_version: u32,
 }
 
 impl Codex {

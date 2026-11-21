@@ -11,6 +11,7 @@ message CodexCompBin
   field 2 killed map<uint32,uint32> repeated
   field 3 last_read_codex uint32 implicit
   field 4 last_read_type uint32 implicit
+  field 5 data_version uint32 implicit
 message CodexTypeBin
   field 1 type uint32 implicit
   field 2 unlocked uint32 repeated

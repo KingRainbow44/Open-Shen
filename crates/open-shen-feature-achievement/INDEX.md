@@ -46,9 +46,20 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   - [ ] **In-game:** read a tutorial in the Archive, relog and open the tutorials page; the last
     read tutorial is selected.
 - `src/codex/index.rs`: `CodexIndex`, the live codex rows keyed by what unlocks them, and each
-  tutorial entry's push tip; a kill goes through the monster row's `describeId`.
+  tutorial entry's push tip and back; a kill goes through the monster row's `describeId`.
 - `src/codex/record.rs`: `record` (the producers' entry point), `CodexDataUpdateNotify`, kill
-  counts, weapon max promote, the spawn backfill and the item, weapon, quest and push tip hooks.
+  counts, weapon max promote, the spawn backfill (finished quests, held materials, and the
+  tutorial entries of held push tips in `Start` or `Read`, not official), official data fix
+  208001 run once per codex on spawn (`fix_data`: a viewed tutorial whose tip is unpaid goes
+  back to unviewed) and the item, weapon, quest and push tip hooks.
+  - [ ] **In-game:** on an account holding push tips started before the Archive had tutorial
+    entries (tips 1003, 1027, 1033, 1035, 2033, 3011, 5002 on the tester's account), relog and
+    open Archive > Tutorials; those tutorials are listed with the new-entry dot. Open one and
+    leave the Archive; Primogems rise by one for each tutorial opened.
+  - [ ] **In-game:** on an account whose tutorials were viewed in the Archive before viewing paid
+    (7 on the tester's account), relog once and open Archive > Tutorials; those tutorials show
+    the new-entry dot again. Open one and leave the Archive; Primogems rise by one for each
+    tutorial opened. Relog again; the dots stay gone and nothing more is paid.
   - [ ] **In-game:** pick up a material never held before; it appears in the Archive's materials
     page with the new-entry dot.
   - [ ] **In-game:** finish a main quest chapter; its entry appears in the Archive's story page.
@@ -59,7 +70,7 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   - [ ] **In-game:** obtain a new weapon; the Archive's weapon page lists it; ascend it and the
     page shows the higher ascension.
 - `src/codex/state.rs`: `Codex` and `TypeData`: unlocked and viewed ids per type, kill counts,
-  weapon max promote, the last read push tip.
+  weapon max promote, the last read push tip, the last official data fix run.
 - `src/codex/types.rs`: `CodexType` (the client's 1 to 8) and `CodexInput`.
 - `src/lib.rs`: `PLUGIN` (`feature-achievement`, adds player-watcher), the login ranks and
   `send_to`.

@@ -108,6 +108,7 @@ fn codex_to_bin(codex: &Codex) -> CodexCompBin {
         killed: codex.killed.clone(),
         last_read_codex,
         last_read_type,
+        data_version: codex.data_version,
         ..CodexCompBin::default()
     }
 }
@@ -126,6 +127,7 @@ fn codex_from_bin(bin: CodexCompBin, index: &CodexIndex) -> Result<Codex, PartEr
         codex.types.insert(kind, data);
     }
     codex.killed = bin.killed;
+    codex.data_version = bin.data_version;
     if bin.last_read_codex != 0 {
         codex.last_read_push_tip = Some((bin.last_read_codex, bin.last_read_type));
     }
@@ -168,6 +170,7 @@ mod tests {
             types: BTreeMap::from([(CodexType::Animal, animal), (CodexType::Weapon, weapon)]),
             killed: BTreeMap::from([(SLIME_CODEX, 4)]),
             last_read_push_tip: Some((60_100_001, 6)),
+            data_version: 208_001,
         }
     }
 
@@ -207,6 +210,7 @@ mod tests {
             types: BTreeMap::from([(CodexType::Weapon, weapon)]),
             killed: BTreeMap::from([(7, 3)]),
             last_read_push_tip: Some((9, 6)),
+            data_version: 208_001,
         };
 
         let mut achievement_bytes = Vec::new();
@@ -224,7 +228,8 @@ mod tests {
             codex_bytes,
             [
                 0x0a, 0x0e, 0x08, 0x02, 0x12, 0x01, 0x05, 0x1a, 0x01, 0x05, 0x22, 0x04, 0x08, 0x05,
-                0x10, 0x02, 0x12, 0x04, 0x08, 0x07, 0x10, 0x03, 0x18, 0x09, 0x20, 0x06
+                0x10, 0x02, 0x12, 0x04, 0x08, 0x07, 0x10, 0x03, 0x18, 0x09, 0x20, 0x06, 0x28, 0x81,
+                0xd9, 0x0c
             ]
         );
     }

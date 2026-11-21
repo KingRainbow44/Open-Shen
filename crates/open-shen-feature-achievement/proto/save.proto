@@ -23,6 +23,8 @@ message CodexCompBin {
   map<uint32, uint32> killed = 2;
   uint32 last_read_codex = 3;
   uint32 last_read_type = 4;
+  // The last official one-off data fix run on this codex, as official `data_version`.
+  uint32 data_version = 5;
 }
 
 message CodexTypeBin {

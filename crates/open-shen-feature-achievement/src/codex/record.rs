@@ -5,18 +5,22 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{ItemHistory, Weapon};
 use open_shen_player_quest::event::ParentQuestStateChanged;
 use open_shen_player_quest::state::{ParentQuestState, QuestBook};
-use open_shen_player_watcher::push_tips::PushTipsState;
+use open_shen_player_watcher::push_tips::{PushTips, PushTipsState};
 use open_shen_player_watcher::{PushTipsChanged, Step, WatcherConfig, report_with};
 use open_shen_proto::game::{CodexDataUpdateNotify, CodexType as ProtoCodexType};
 use open_shen_resources::WatcherTriggerType;
 use open_shen_types::{Guid, ItemId, Uid};
+use tracing::debug;
 
 use super::index::CodexIndex;
 use super::state::Codex;
 use super::types::{CodexInput, CodexType};
 use crate::send_to;
 
-/// Whether a new unlock sends `CodexDataUpdateNotify`; the material backfill stays silent.
+/// Official data fix `checkAndModifyPushTipsCodex`, as `Codex::data_version`.
+const FIX_PUSH_TIPS_CODEX: u32 = 208_001;
+
+/// Whether a new unlock sends `CodexDataUpdateNotify`; the material and tip backfills stay silent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Notify {
     Send,
@@ -114,7 +118,7 @@ fn raise_promote(world: &mut World, player: Entity, codex_id: u32, promote_level
     send_to(world, player, message);
 }
 
-/// Official `recordQuestCodexOnLogin` (finished at least once) and `recordMaterialCodexOnLogin`.
+/// Official `recordQuestCodexOnLogin` (finished at least once), `recordMaterialCodexOnLogin`, tips.
 pub(crate) fn backfill(world: &mut World, player: Entity) {
     let index = world.resource::<CodexIndex>();
     let book = world.get::<QuestBook>(player);
@@ -133,6 +137,13 @@ pub(crate) fn backfill(world: &mut World, player: Entity) {
         .filter(|&(item, _)| history.is_some_and(|history| history.contains(item)))
         .map(|(_, codex_id)| codex_id)
         .collect();
+    let tips: Vec<u32> = world
+        .get::<PushTips>(player)
+        .into_iter()
+        .flat_map(PushTips::iter)
+        .filter(|&(_, state)| is_unfinished(state))
+        .filter_map(|(tip, _)| index.push_tip_codex(tip))
+        .collect();
     quests.sort_unstable();
     materials.sort_unstable();
 
@@ -142,6 +153,60 @@ pub(crate) fn backfill(world: &mut World, player: Entity) {
     for codex_id in materials {
         unlock(world, player, CodexType::Material, codex_id, Notify::Silent);
     }
+    for codex_id in tips {
+        unlock(world, player, CodexType::Pushtips, codex_id, Notify::Silent);
+    }
+}
+
+/// Official `checkVersionAndModifyPlayerData` with its one codex fix; each fix runs once.
+pub(crate) fn fix_data(world: &mut World, player: Entity) {
+    let version = world
+        .get::<Codex>(player)
+        .map_or(0, |codex| codex.data_version);
+    if version >= FIX_PUSH_TIPS_CODEX {
+        return;
+    }
+
+    reopen_unpaid_tutorials(world, player);
+    let mut entity = world.entity_mut(player);
+    entity.entry::<Codex>().or_default().into_mut().data_version = FIX_PUSH_TIPS_CODEX;
+}
+
+/// Official `checkAndModifyPushTipsCodex`: a viewed tutorial still owed its reward shows as new.
+fn reopen_unpaid_tutorials(world: &mut World, player: Entity) {
+    let data = world.resource::<GameData>().0.clone();
+    let index = world.resource::<CodexIndex>();
+    let tips = world.get::<PushTips>(player);
+    let unpaid = |codex_id: &u32| {
+        let Some(tip) = index.push_tip(*codex_id) else {
+            return false;
+        };
+        let state = tips.map_or(PushTipsState::None, |tips| tips.state(tip));
+        data.watcher()
+            .push_tips
+            .get(tip)
+            .is_some_and(|row| row.reward_id != 0 && row.watcher_id != 0 && is_unfinished(state))
+    };
+    let reopened: Vec<u32> = world
+        .get::<Codex>(player)
+        .and_then(|codex| codex.types.get(&CodexType::Pushtips))
+        .map(|tutorials| tutorials.viewed.iter().copied().filter(unpaid).collect())
+        .unwrap_or_default();
+    if reopened.is_empty() {
+        return;
+    }
+
+    debug!("data fix {FIX_PUSH_TIPS_CODEX} reopened tutorials {reopened:?}");
+    let mut entity = world.entity_mut(player);
+    let mut codex = entity.entry::<Codex>().or_default().into_mut();
+    let tutorials = codex.types.entry(CodexType::Pushtips).or_default();
+    for codex_id in reopened {
+        tutorials.viewed.remove(&codex_id);
+    }
+}
+
+fn is_unfinished(state: PushTipsState) -> bool {
+    matches!(state, PushTipsState::Start | PushTipsState::Read)
 }
 
 /// Official `onObtainItem` (an obtained weapon then records its promote level) and the promote.
@@ -224,18 +289,22 @@ mod tests {
     use open_shen_player_quest::QUEST_BOOK;
     use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
     use open_shen_player_quest::state::ParentQuestState;
-    use open_shen_player_watcher::push_tips::PushTipsState;
-    use open_shen_proto::game::{CodexDataUpdateNotify, CodexType as ProtoCodexType};
+    use open_shen_player_watcher::push_tips::{self, PushTipsState};
+    use open_shen_proto::game::{
+        CodexDataUpdateNotify, CodexType as ProtoCodexType, CodexTypeData, ViewCodexReq,
+    };
     use open_shen_protobuf::Message;
     use open_shen_resources::{TriggerConfig, TypeName, WatcherTriggerType};
 
     use super::*;
+    use crate::codex::handlers::on_view;
     use crate::codex::index::tests::{
-        BIRD, MAIN_QUEST, ORE, ORE_CODEX, QUEST_CODEX, SLIME, SLIME_CODEX, SWORD, SWORD_CODEX, TIP,
-        TIP_CODEX,
+        BARE_TIP, BARE_TIP_CODEX, BIRD, MAIN_QUEST, ORE, ORE_CODEX, PAID_TIP, PAID_TIP_CODEX,
+        QUEST_CODEX, SLIME, SLIME_CODEX, SWORD, SWORD_CODEX, TIP, TIP_CODEX, UNREWARDED_TIP,
+        UNREWARDED_TIP_CODEX, UNWATCHED_TIP, UNWATCHED_TIP_CODEX,
     };
     use crate::codex::state::Codex;
-    use crate::testing::{Harness, UID};
+    use crate::testing::{GEM, Harness, UID};
 
     fn codex(harness: &Harness) -> Codex {
         harness
@@ -453,6 +522,95 @@ mod tests {
         assert!(state.is_unlocked(CodexType::Material, ORE_CODEX));
         let sent = updates(&mut harness);
         assert_eq!(sent, [(ProtoCodexType::QUEST, QUEST_CODEX, 0)]);
+    }
+
+    #[test]
+    fn backfill_unlocks_the_entries_of_started_and_read_tips_silently() {
+        let mut harness = Harness::new();
+        harness.run(|world, player| push_tips::start(world, player, &[TIP, BARE_TIP]));
+        harness
+            .run(|world, player| push_tips::take_reward(world, player, &[BARE_TIP]))
+            .unwrap();
+        harness.world.entity_mut(harness.player).remove::<Codex>();
+        harness.sent();
+
+        harness.respawn();
+        let started = codex(&harness).is_unlocked(CodexType::Pushtips, TIP_CODEX);
+        harness.world.entity_mut(harness.player).remove::<Codex>();
+        harness
+            .run(|world, player| push_tips::read_finish(world, player, TIP))
+            .unwrap();
+        harness.respawn();
+
+        let state = codex(&harness);
+        assert!(started);
+        assert!(state.is_unlocked(CodexType::Pushtips, TIP_CODEX));
+        assert!(!state.is_unlocked(CodexType::Pushtips, BARE_TIP_CODEX));
+        assert!(updates(&mut harness).is_empty());
+    }
+
+    /// Marks the tutorials viewed and sets the codex's data version, as an older save holds them.
+    fn view_tutorials(harness: &mut Harness, tutorials: &[u32], data_version: u32) {
+        let mut codex = harness.world.get_mut::<Codex>(harness.player).unwrap();
+        let viewed = &mut codex.types.get_mut(&CodexType::Pushtips).unwrap().viewed;
+        viewed.extend(tutorials);
+        codex.data_version = data_version;
+    }
+
+    fn viewed_tutorials(harness: &Harness) -> Vec<u32> {
+        let viewed = &codex(harness).types[&CodexType::Pushtips].viewed;
+        viewed.iter().copied().collect()
+    }
+
+    #[test]
+    fn fix_208001_reopens_viewed_tutorials_whose_tip_is_unpaid() {
+        let tips = [TIP, BARE_TIP, PAID_TIP, UNWATCHED_TIP, UNREWARDED_TIP];
+        let kept = [
+            BARE_TIP_CODEX,
+            PAID_TIP_CODEX,
+            UNWATCHED_TIP_CODEX,
+            UNREWARDED_TIP_CODEX,
+        ];
+        let mut older = Harness::new();
+        older.run(|world, player| push_tips::start(world, player, &tips));
+        older
+            .run(|world, player| push_tips::take_reward(world, player, &[PAID_TIP]))
+            .unwrap();
+        view_tutorials(&mut older, &[TIP_CODEX], 0);
+        view_tutorials(&mut older, &kept, 0);
+
+        let mut harness = Harness::with_save(&older.save());
+        let still_viewed = viewed_tutorials(&harness);
+        let gems = harness.count(GEM);
+        let req = ViewCodexReq {
+            type_data_list: vec![CodexTypeData {
+                r#type: ProtoCodexType::PUSHTIPS,
+                codex_id_list: vec![TIP_CODEX],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let ctx = harness.ctx();
+        let rsp = harness.run(|world, _| on_view(world, &ctx, req));
+
+        assert_eq!(still_viewed, kept);
+        assert_eq!(codex(&harness).data_version, 208_001);
+        assert_eq!(rsp.push_tips_reward_list, [TIP]);
+        assert_eq!(harness.count(GEM), gems + 1);
+    }
+
+    #[test]
+    fn fix_208001_runs_once_per_codex() {
+        let mut harness = Harness::new();
+        harness.run(|world, player| push_tips::start(world, player, &[TIP, BARE_TIP]));
+        view_tutorials(&mut harness, &[TIP_CODEX, BARE_TIP_CODEX], 208_001);
+
+        harness.respawn();
+        let respawned = viewed_tutorials(&harness);
+        let harness = Harness::with_save(&harness.save());
+
+        assert_eq!(respawned, [TIP_CODEX, BARE_TIP_CODEX]);
+        assert_eq!(viewed_tutorials(&harness), [TIP_CODEX, BARE_TIP_CODEX]);
     }
 
     #[test]

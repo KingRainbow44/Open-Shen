@@ -43,6 +43,7 @@ fn build(r: &mut Registrar) {
     r.init_world(codex::index::init);
     r.on_player(PlayerPhase::Spawned, achievement::watch::on_spawned);
     r.on_player(PlayerPhase::Spawned, codex::record::backfill);
+    r.on_player(PlayerPhase::Spawned, codex::record::fix_data);
     r.on_event(achievement::watch::on_progressed);
     r.on_event::<PlayerEvent>(codex::record::on_player_event);
     r.on_event(codex::record::on_parent_quest);

@@ -17,7 +17,10 @@ use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, Uni
 
 use crate::achievement::state::{AchievementId, Achievements, Entry, GoalId, Status};
 use crate::achievement::watch::watcher_id;
-use crate::codex::index::tests::{BARE_TIP, ORE, SWORD, TIP, codex_tables, monster_tables};
+use crate::codex::index::tests::{
+    BARE_TIP, ORE, PAID_TIP, SWORD, TIP, UNREWARDED_TIP, UNWATCHED_TIP, codex_tables,
+    monster_tables,
+};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -55,7 +58,7 @@ const ACHIEVEMENT_REWARD: RewardId = RewardId(800_001);
 const GOAL_REWARD: RewardId = RewardId(890_001);
 /// Ten of `CAPPED`, its whole stack.
 const CAPPED_REWARD: RewardId = RewardId(800_005);
-/// One gem, `TIP`'s.
+/// One gem, the rewarded test tips'.
 const TIP_REWARD: RewardId = RewardId(300_001);
 
 fn achievement(
@@ -178,17 +181,20 @@ fn test_pack() -> ResourcePack {
     });
     pack.set_monster(monster_tables());
     pack.set_quest(QuestTables::default());
-    let tip = PushTipsRow {
-        push_tips_id: TIP,
-        reward_id: TIP_REWARD.0,
-        ..PushTipsRow::default()
+    let tip = |push_tips_id, watcher_id, reward_id| PushTipsRow {
+        push_tips_id,
+        watcher_id,
+        reward_id,
     };
-    let bare_tip = PushTipsRow {
-        push_tips_id: BARE_TIP,
-        ..PushTipsRow::default()
-    };
+    let tips = vec![
+        tip(TIP, TIP, TIP_REWARD.0),
+        tip(BARE_TIP, 0, 0),
+        tip(PAID_TIP, PAID_TIP, TIP_REWARD.0),
+        tip(UNWATCHED_TIP, 0, TIP_REWARD.0),
+        tip(UNREWARDED_TIP, UNREWARDED_TIP, 0),
+    ];
     pack.set_watcher(WatcherTables {
-        push_tips: Table::from_rows("push tips", vec![tip, bare_tip]).unwrap(),
+        push_tips: Table::from_rows("push tips", tips).unwrap(),
         ..WatcherTables::default()
     });
     pack.set_achievement(achievement_tables());
