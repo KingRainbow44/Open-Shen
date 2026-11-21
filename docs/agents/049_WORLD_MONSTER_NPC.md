@@ -78,7 +78,7 @@ crates/open-shen-world-gadget/src/monster/
   affix.rs      affix list resolution
   alert.rs      MonsterAlert, MonsterAlertChangeNotify handler
   hate.rs       engaged_players (official `getEngagedPlayerOnScene`)
-  level.rs      SpawnLevelOverride, spawn level, world level scaling call, co-op scaling
+  level.rs      SceneReviseLevel, spawn level, world level scaling call, co-op scaling
   route.rs      MonsterRoute, set_monster_route (official `Monster::setupMonsterRoute`)
   death.rs      death pipeline, MonsterDied
   hp_drop.rs    hp threshold drops
@@ -284,30 +284,32 @@ owner has none), unless the block entry sets `is_ignore_world_level_revise` or t
 dungeon scene (official `DungeonScene::getGroupInitWorldLevel` is 0 unless `isDynamicLevel`, and
 most 7.2 dungeons leave it unset). `Monster.level` and
 `CreatureLevel` hold the result; `spawn_monster` called directly (the console) keeps its level.
-`LevelPolicy` and `SpawnLevelOverride` wait for 050, whose dynamic-level dungeons take the
-created world level (official `getGroupInitWorldLevel` with `isDynamicLevel`).
+050's dynamic-level dungeons take the created world level (official `getGroupInitWorldLevel`
+with `isDynamicLevel`, `DungeonWorldLevel` on the scene).
 The group's revise level (`getFinalReviseLevel`: 046's `GroupRecords::revise_level`) is added to
 the base before the adjustment, and also when the group skips it, as official.
+The scene's revise level (official `scene_revise_level`, set by `DungeonScene::setReviseLevel`)
+is added to the base too: `SceneReviseLevel` on the scene entity, which 050 puts on every
+dungeon scene with the row's `levelRevise`, and on a tower level's with the level row's
+`monsterLevel` instead. It replaces the planned absolute
+`SpawnLevelOverride` and `LevelPolicy`: official only adds, and the floor's
+`overrideMonsterLevel` the plan read is always `monsterLevel + 1`, which the server never uses.
 Not built: a nonzero `CreateMonster` `level` stays unadjusted in official (no 7.2 script passes
 one), the activity growth half of `getFinalReviseLevel` (`ReviseLevelGrowExcelConfigData`, not
-loaded), the scene's revise level (`scene_revise_level`) added to the base, the cap at the
+loaded), the revise level on client gadgets whose config `levelOption` is 1 (official
+`AbilityComp::getDungeonReviseLevel`), the cap at the
 highest monster curve level, the activity world level limit that replaces the
 owner's world level (`rely_activity_world_level_limit` when
 `rely_start_world_level_limit_activity_id_` is set), and the relevel of spawned monsters on a
 world level change (`Group::refreshMonsterLevel`).
 
 ```rust
-/// On a scene entity: every monster and client gadget spawned there takes this level (050 sets it
-/// on dungeon and tower scenes).
+/// On a scene entity: added to every group member's base level there (050's dungeon scenes).
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SpawnLevelOverride(pub u32);
-
-pub fn spawn_level(world: &World, scene: Entity, base_level: u32, policy: LevelPolicy) -> u32;
+pub struct SceneReviseLevel(pub u32);
 ```
 
-- The scene's `SpawnLevelOverride`, when present, wins over the policy.
-- `Fixed`: the script level.
-- `WorldLevel`: 042's `adjust_monster_level(pack, world_level, base_level)`, with the world level
+- The world level adjustment is 042's `adjust_monster_level(pack, world_level, base_level)`, with the world level
   read from the host's `WorldLevel` component. For 042's reference, official
   `PlayerWorld::getAdjustedLevel` reads `L` = `WorldLevelExcelConfigData.monsterLevel` for the
   world level, `m`, `n`, `B` = the `WorldLevelFormulaMax`, `Min` and `City` constants, takes
@@ -790,7 +792,10 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [x] `affix_list` (in `monster/mod.rs`): pure test, then the function.
 - [ ] `monster/affix.rs` `affix_abilities` (044).
 - [x] `level.rs`: the world level adjusted group spawn level through 042's formula.
-- [ ] `level.rs`: 050's `SpawnLevelOverride` and `LevelPolicy`.
+- [x] `level.rs`: 050's scene revise level, `SceneReviseLevel`, in place of `SpawnLevelOverride`
+  and `LevelPolicy`.
+- [ ] `level.rs`: the cap at the highest monster curve level and the revise level on client
+  gadgets with `levelOption` 1.
 - [x] `monster/mod.rs`: spawn and scene info tests, then the builder registered with 048's.
 - [x] `npc/mod.rs`: group NPC spawn.
 - [ ] `npc/scope.rs` (M5): not for group NPCs, since official `Group::createNpc` leaves a pattern
@@ -1275,3 +1280,6 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   to the engaged players, which the hate list did before it went
   (`drop_owners_are_the_engaged_players_and_the_killer_in_the_scene`, seen failing first). New open
   task: weapons following the monster's authority.
+- [11-21-2026] (03:21:29) Tower slice: `SceneReviseLevel` on a scene adds to every group member's
+  base level, official `DungeonScene::setReviseLevel`; 050 sets it to a dungeon's `levelRevise`
+  and a tower level's `monsterLevel`. `SpawnLevelOverride` and `LevelPolicy` are dropped as not official.

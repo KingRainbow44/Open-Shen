@@ -75,7 +75,7 @@ the seam).
   `ChallengeResult`.
 - 048 and 049 world-gadget: `MonsterDied { scene, killer, monster_id, group_id, config_id, kind,
   .. }` (049; a `monster_type` field is asked of 049 if `KILL_TYPE_MONSTER` needs more than
-  `kind`), `SpawnLevelOverride` on a scene, `Gadget.kind == GadgetType::RewardStatue`, `Chest {
+  `kind`), `SceneReviseLevel` on a tower level's scene, `Gadget.kind == GadgetType::RewardStatue`, `Chest {
   kind: ChestKind::Boss }`, `InteractCost`.
 - Base enums used as they are: `SettleShowType`, `PlayerDieType` (open-shen-proto).
 - 071_FEATURE_MATCH: `match_state::on_team_started(world, host)`, which 032 routes from this
@@ -286,9 +286,8 @@ pub enum RestartReason { DieRetry, DailyRestart }   // base DungeonRestartReason
 
 `enter` order: `get_or_spawn_scene` (an instance already running joins its players instead of
 creating), insert `DungeonScene` and 047's `SceneDungeonType` (the row's `type`, for the challenge
-rules of `DUNGEON_EFFIGY` and `DUNGEON_CHAR_AMUSEMENT`), insert the scene's `SpawnLevelOverride`
-when the dungeon fixes monster levels (049 reads it for monsters, 048 for client gadgets whose
-config `levelOption` is 1, the official `AbilityComp::getDungeonReviseLevel`), start its groups
+rules of `DUNGEON_EFFIGY` and `DUNGEON_CHAR_AMUSEMENT`) and 049's `SceneReviseLevel` with the
+row's `levelRevise` (official `DungeonScene` adds it to every group member's level), start its groups
 over (046 `reset_instance_groups`; slice B's persistent dungeons then `load_instance_groups` with
 the stored seeds),
 `set_team_override` per player when a `DungeonTeam` is given, store `ReturnPoint` on each player
@@ -579,54 +578,69 @@ Every change below ends with `DungeonCandidateTeamInfoNotify` to the members.
 
 070 owns schedules, records, floor unlocks, team and buff choices, and handles
 `TowerEnterLevelReq` itself: it pushes `EnterTowerLevel`, which 032 executes by mapping it to a
-`TowerLevelPlan` (guids to avatar entities, buff ids to `TowerBuff`) and calling `enter_level`.
-070's `SurrenderTowerLevel` is executed by 032 into `surrender`.
+`TowerLevelPlan` and calling `enter_level`. 070's `SurrenderTowerLevel` is executed by 032 into
+`surrender`, its `SelectTowerBuff` into `add_buff`. Built shape, from official 3.4
+`PlayerTowerComp`:
 
 ```rust
 pub struct TowerLevelPlan {
-    pub dungeon_id: DungeonId,
+    pub attempt: u32,                       // 070's counter, echoed back on settle
+    pub dungeon_id: DungeonId,              // every 7.2 tower level has its own dungeon and scene
     pub floor_id: u32,
-    pub level_index: u32,                 // 1..=3
-    pub halves: [Vec<Entity>; 2],         // avatar entities of TowerTeam 1 and 2
-    pub buffs: Vec<TowerBuff>,            // ability buffs from TowerBuffExcelConfigData
-    pub monster_level: u32,
-    pub stars: [StarCond; 3],             // from TowerLevelExcelConfigData.conds
+    pub level_index: u32,
+    pub entry_point: Option<(SceneId, PointId)>,
+    pub buffs: Vec<BuffId>,                 // team buffs applied on each arrival
+    pub stars: Vec<StarCond>,               // TowerLevelExcelConfigData.conds, in order
+    pub monster_level: u32,                 // the level row's monsterLevel
 }
-pub enum StarCond { LeftTimeMoreThan { challenge_index: u32, seconds: u32 },
-                    GuardHpGreaterThan { challenge_index: u32, percent: u32 } }
-pub enum TeamHalf { Upper, Lower }
-pub struct TowerBuff { pub tower_buff_id: u32, pub buff_id: u32, pub lasting: BuffLasting }
-pub enum BuffLasting { Floor, Level, Immediate }   // lastingType
-pub enum StarStatus { Met { value: u32 }, Failed, Paused }
-pub struct TowerRun { pub plan: TowerLevelPlan, pub half: TeamHalf, pub failed: [bool; 3],
-                      pub paused: bool }
-pub struct TowerOutcome { pub floor_id: u32, pub level_index: u32, pub stars: u8,
-                          pub finished_conds: Vec<u32> }
+pub enum StarCond {
+    LeftTime { lower: ChallengeIndex, upper: ChallengeIndex, seconds: u32 },
+    GadgetHp { group: GroupId, config: ConfigId, percent: u32 },
+    Never,                                  // a type official does not evaluate
+}
+pub enum Moment { Live, Settle }
+#[derive(Component)] pub struct TowerRun { .. }   // on the level's scene entity
+pub struct TowerOutcome { pub uid: Uid, pub attempt: u32, pub finished_conds: Vec<u32> }
+pub struct TowerEnterFailed { pub uid: Uid, pub attempt: u32 }   // event, for 070
 
-/// An `Err` also emits `TowerEnterFailed { uid }` for 070.
+pub fn star_met(cond: &StarCond, moment: Moment, left_time: impl Fn(ChallengeIndex) -> Option<u32>,
+    gadget_hp: impl Fn(GroupId, ConfigId) -> Option<f32>) -> bool;   // pure, tested
 pub fn enter_level(world: &mut World, player: Entity, plan: TowerLevelPlan)
     -> Result<Entity, DungeonError>;
-/// Settles the running level as `Fail(Quit)`.
 pub fn surrender(world: &mut World, player: Entity) -> Result<(), DungeonError>;
-/// `limit` and `elapsed` come from 047's `challenge_timing`.
-pub fn star_state(run: &TowerRun, limit: Duration, elapsed: Duration, guard_hp: Option<f32>)
-    -> [StarStatus; 3];   // pure, tested
+pub fn add_buff(world: &mut World, player: Entity, buff: BuffId) -> Result<(), DungeonError>;
+pub fn outcome(world: &World, scene: Entity) -> Option<TowerOutcome>;
 ```
 
-- `enter_level` is `enter` with `team = halves[0]` and `TowerRun` set, then `add_server_buff`
-  for each buff on every avatar of both halves, then `TowerLevelStarCondNotify` with the three
-  conditions. The outcome reaches 070 in `DungeonSettled`'s `SettleResult.tower`.
-- Lua `TowerMirrorTeamSetUp(team)` (234 calls) switches the override to the other half and sends
-  `TowerMiddleLevelChangeTeamNotify`; avatar HP carries over within a floor (official
-  `checkAndResetMirrorAvatarCurProp`), which needs nothing here because avatars are the player's
-  own entities.
-- `TowerCountTimeStatus(status)` (34 calls) pauses or resumes the star timer (`paused`).
-- Star conditions re-evaluate on challenge progress and on the guard gadget's `CreatureDamaged`
-  (`guard_hp` is 042's `hp_ratio(cur_hp, max_hp)` from its `FightProps`); a newly failed
-  condition sends `TowerLevelStarCondNotify` with `is_fail` set. On settle,
-  `TowerOutcome.stars` is the count of conditions still met when successful, 0 otherwise.
-- Monster level overrides the group's level for spawns in this scene: `enter_level` inserts 049's
-  `SpawnLevelOverride(plan.monster_level)` on the scene.
+- `enter_level` (official `enterTowerLevelDungeon` and `enterDungeon`): a player standing in a
+  tower level keeps that level's `ReturnPoint`, so the next level and a retry both still return
+  to the spire. The old instance is taken off its scene for `check_enter`, which refuses a player
+  already in a dungeon, and put back if the entry is refused. Once in, the old one settles
+  `Cancel` if still running and its timers stop; it goes with its scene. After the entry, the scene's
+  049 `SceneReviseLevel` becomes the level row's `monsterLevel` in place of the dungeon row's
+  `levelRevise`, before its groups load: official `setReviseLevel` overrides it, and the floor's
+  `overrideMonsterLevel` is always one more than `monsterLevel` and nothing reads it. An `Err` emits
+  `TowerEnterFailed`.
+- On each arrival: the plan's team buffs through 043's `add_team_buff` (one the team already
+  holds is not stacked again; official `delAllBuffs` then re-adds), a forced
+  `TowerLevelStarCondNotify`, and a 1 s game clock timer that re-evaluates live conditions and
+  sends the notify when the failed set changes (official `checkStarCondFailAndNotify`, not
+  sticky). `cond_data_list` holds each condition's 1-based `star_cond_index` and `is_fail`.
+- `LeftTime`: official `getChallengeLeftTime` over the scene's groups, the smallest left time of
+  a challenge at that index. Live reads `lower`, else `upper`, else counts as met; at settle only
+  `lower`, else 0. Met when `left >= seconds`. Left times come from 047's `InTime` condition,
+  cloned at `ChallengeStarted` and on each tick, and frozen at `ChallengeFinished`.
+- `GadgetHp`: met when the gadget's HP ratio minus `percent / 100` is above -1.19e-7; a gadget
+  that is not there fails it.
+- `surrender` settles the running level `Cancel` (official `surrenderTowerProgress`), not
+  `Fail(Quit)`.
+- `outcome` evaluates the conditions at settle for 032, which reads it on `DungeonSettled` and
+  hands 070 the met ones; a fail or cancel ignores them.
+- Not built: mirror levels (Lua `TowerMirrorTeamSetUp`, `TowerMiddleLevelChangeTeamNotify`,
+  041's `TeamOverride`) and `TowerCountTimeStatus` (`is_pause`); the immediate check on the
+  guarded gadget's damage (the 1 s tick covers it); the cap at the highest monster curve level;
+  the revise level on client gadgets whose config `levelOption` is 1 (official
+  `AbilityComp::getDungeonReviseLevel`).
 
 ### Fight statistics
 
@@ -668,9 +682,9 @@ impl DungeonError { pub fn retcode(&self) -> Retcode; }
 
 Published (mechanism 1, routed by 032): `DungeonStarted { scene, dungeon_id, players }` (quest
 `EnterDungeon` content, watcher), `DungeonSettled` (032 `dungeon::on_settled`, then tower and
-activity; 070 reads `SettleResult.tower`), `DungeonLeft { uid, dungeon_id, reason }`,
-`DungeonStatueClaimed { uid, dungeon_id }` (no consumer yet), `TowerEnterFailed { uid
-}` (070, when `enter_level` fails), `CandidateTeamStarted { host: Uid }` (071
+activity; 032 reads `tower::outcome` for 070), `DungeonLeft { uid, dungeon_id, reason }`,
+`DungeonStatueClaimed { uid, dungeon_id }` (no consumer yet), `TowerEnterFailed { uid,
+attempt }` (070, when `enter_level` fails), `CandidateTeamStarted { host: Uid }` (071
 `match_state::on_team_started`, after every successful `DungeonCandidateTeamInviteReq`).
 
 Consumed, same side: `EnteredScene`, `LeftScene`, `AllAvatarsDead`, `ChallengeFinished`,
@@ -894,9 +908,10 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 - [x] `statue.rs` plan and apply (official `StatueComp`); 032's `interact.rs` takes the statue
   path ahead of 048's interact plan.
 - [x] `persistent.rs` entries and round-trip tests.
-- [ ] `tower.rs` star logic tests, then `enter_level` (after 070 defines its plan source).
-- [ ] Tell 070 about `surrender`, `TowerEnterFailed`, `SettleResult.tower` and
-  `PlayerStats.fight`, and 032 about the
+- [x] `tower.rs` star logic tests, then `enter_level`, `surrender`, `add_buff` and `outcome`.
+- [ ] `tower.rs`: mirror levels (`TowerMirrorTeamSetUp`, `TowerMiddleLevelChangeTeamNotify`,
+  041's `TeamOverride`), `TowerCountTimeStatus`, and tower fight statistics.
+- [x] Tell 070 about `surrender`, `TowerEnterFailed` and `tower::outcome`, and 032 about the
   statue check on `GadgetType::RewardStatue` and the `EnterTowerLevel` mapping.
 - [x] `candidate.rs`: `slot_count` and flow tests, then `CandidateTeam` and its eight handlers;
   the leader's entry check (`team_players`, called by 032's `dungeon.rs`) and the member-leave
@@ -1019,3 +1034,14 @@ None.
   plot-in-MP before `MP_IN_MP_MODE` for a guest; the game calls `on_disconnect` on every
   disconnect, so a zero reconnect grace still sends the disconnect reasons; a three-player test
   covers the normal member leave.
+- [11-21-2026] (03:21:29) Tower slice: `tower.rs` built from official 3.4 `PlayerTowerComp`
+  (see the Tower runtime section). Corrections to the earlier design: each 7.2 tower level is its
+  own dungeon and scene, so the next level and a retry are a new `enter_level` from inside the
+  old one, which keeps the spire `ReturnPoint` and settles the old level as a cancel; the monster
+  level is added through 049's `SceneReviseLevel`, not set; a surrender settles `Cancel`, not
+  `Fail(Quit)`; the stars reach 070 through `tower::outcome`, not a `SettleResult.tower` field.
+  Not built: mirror levels, `TowerCountTimeStatus` and tower fight statistics.
+- [11-21-2026] (03:25:22) In-game fix (coordinator, 7.2 client): daily domain 5008 spawned its
+  monsters at Lv. 1. `create` now puts 049's `SceneReviseLevel` with the row's `levelRevise` on
+  every dungeon scene, as official `DungeonScene`, so 5008's script level 1 monsters spawn at 47;
+  a tower level overrides it with its `monsterLevel`.
