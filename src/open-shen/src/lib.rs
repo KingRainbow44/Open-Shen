@@ -25,6 +25,8 @@ pub mod feature {
     pub use open_shen_feature_gacha as gacha;
     #[cfg(feature = "feature-mail")]
     pub use open_shen_feature_mail as mail;
+    #[cfg(feature = "feature-shop")]
+    pub use open_shen_feature_shop as shop;
     #[cfg(feature = "feature-social")]
     pub use open_shen_feature_social as social;
     #[cfg(feature = "feature-tower")]
