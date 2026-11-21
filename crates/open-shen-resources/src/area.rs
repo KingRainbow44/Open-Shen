@@ -47,8 +47,8 @@ use crate::excel::player::{
 };
 use crate::excel::reward::RewardRow;
 use crate::excel::scene::{
-    HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, RefreshPolicyRow, SceneRow,
-    SceneTagRow, TeamResonanceRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType,
+    CityRow, HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, RefreshPolicyRow,
+    SceneRow, SceneTagRow, TeamResonanceRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType,
     WorldLevelRow,
 };
 use crate::excel::tower::{
@@ -178,6 +178,7 @@ const LEVEL_TAG_EXCEL: &str = "ExcelBinOutput/LevelTagExcelConfigData.json";
 const LEVEL_TAG_GROUPS_EXCEL: &str = "ExcelBinOutput/LevelTagGroupsExcelConfigData.json";
 const WEATHER_EXCEL: &str = "ExcelBinOutput/WeatherExcelConfigData.json";
 const MAP_AREA_EXCEL: &str = "ExcelBinOutput/MapAreaConfigData.json";
+const CITY_EXCEL: &str = "ExcelBinOutput/CityConfigData.json";
 const WORLD_LEVEL_EXCEL: &str = "ExcelBinOutput/WorldLevelExcelConfigData.json";
 const TEAM_RESONANCE_EXCEL: &str = "ExcelBinOutput/TeamResonanceExcelConfigData.json";
 const HEXENZIRKEL_TOPIC_EXCEL: &str = "ExcelBinOutput/HexenzirkelTopicExcelConfigData.json";
@@ -403,6 +404,8 @@ pub struct SceneTables {
     /// Keyed by series id.
     pub level_tag_groups: Table<LevelTagGroupsRow>,
     pub map_areas: Table<MapAreaRow>,
+    /// Keyed by city id.
+    pub cities: Table<CityRow>,
     pub triggers: Table<TriggerRow>,
     /// Keyed by `area_id`; one `weather_area_id` can name several rows.
     pub weathers: Table<WeatherRow>,
@@ -1042,6 +1045,7 @@ impl SceneTables {
         let level_tags = load.read_table(LEVEL_TAG_EXCEL);
         let level_tag_groups = load.read_table(LEVEL_TAG_GROUPS_EXCEL);
         let map_areas = load.read_table(MAP_AREA_EXCEL);
+        let cities = load.read_table(CITY_EXCEL);
         let triggers = load.read_table(TRIGGER_EXCEL);
         let weathers = load.read_table(WEATHER_EXCEL);
         let world_levels = load.read_table(WORLD_LEVEL_EXCEL);
@@ -1091,6 +1095,7 @@ impl SceneTables {
             level_tags,
             level_tag_groups,
             map_areas,
+            cities,
             triggers,
             weathers,
             vision: vision_rows,
@@ -1131,6 +1136,7 @@ impl SceneTables {
             self.level_tags.len(),
             self.level_tag_groups.len(),
             self.map_areas.len(),
+            self.cities.len(),
             self.triggers.len(),
             self.weathers.len(),
             self.vision.len(),
