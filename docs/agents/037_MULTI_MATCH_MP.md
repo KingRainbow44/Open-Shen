@@ -1121,3 +1121,15 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [11-21-2026] (13:30:42) Correction to the 13:07:53 entry: 074 no longer answers a declined back
   itself; 7.2's `is_back` number is unmapped (009), so every back with a duel is forwarded, and
   on 7.2 `GCGBackToDuelRsp` and `GCGInitFinishRsp` carry no retcode.
+- [11-21-2026] (14:58:12) Pending settles persisted (human ruling 2026-11-21): a finished room's
+  snapshot is rewritten as `RoomBin { duel_id, pending_settles }` when its settles start, each
+  seat dropped from it once its append answered queued, and a start appends exactly the stored
+  settles without replaying (`snapshot::Restored::Settles`, checked before the fingerprint). A
+  replay that fails or runs under other rules stores its disconnect settles the same way. A
+  roomless snapshot (restored settles, or a room past its linger) retries its write from the
+  shard tick. `pending_settles_survive_a_snapshot_round_trip`,
+  `a_snapshot_with_pending_settles_restores_them_instead_of_replaying`,
+  `settle_bin_encoding_matches_the_golden_bytes` and
+  `a_seat_whose_settle_is_not_queued_gets_its_own_result_after_a_restart` were seen failing
+  against `todo!()` stubs first. Left as before: the appends do not wait for the pending write,
+  so a multi crash before it lands still restores the pre-finish room.
