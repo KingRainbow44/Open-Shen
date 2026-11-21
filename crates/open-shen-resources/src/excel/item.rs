@@ -127,6 +127,12 @@ pub enum ItemUseOp {
     /// Param 0 is a comma list of weapon skin ids.
     #[serde(rename = "ITEM_USE_ADD_WEAPON_SKIN")]
     AddWeaponSkin,
+    /// The costume id.
+    #[serde(rename = "ITEM_USE_GAIN_COSTUME")]
+    GainCostume,
+    /// 7.2 only; the avatar id whose constellation material it turns into.
+    #[serde(rename = "ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL")]
+    GainAvatarTalentMaterial,
     #[serde(other)]
     Other,
 }
