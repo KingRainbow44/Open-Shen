@@ -110,7 +110,9 @@ those files.
 - Waited for their binaries, built since: the dev stack's `multi`, `admin` and `cli` services,
   the image's `/admin-tls` folder and the three admin tests. Any later server that mounts `hub`
   gets its own `*hub` line in `dev-hub-override.yml`, as `admin` has.
-- Waits for `[sdk] pack_path`: sdk refuses the key today, so its pack mount stays out.
+- Unblocked, not built yet: sdk's pack mount. sdk now reads `[sdk] pack_path` for the
+  `listPriceTier` tiers (024), so the dev stack can mount the pack in sdk with
+  `OPEN_SHEN__SDK__PACK_PATH`.
 - Left out: `docs/wiki/DEV_SETUP.md` and `docs/wiki/USER_RUNNING.md`, since `002_ROADMAP`'s M1
   line names only the dev compose and the published image.
 - The dev game's tunnel is `unix:/run/open-shen/game-1.sock` on the `hub` volume, which the gate
@@ -1140,3 +1142,6 @@ developer's group (Development), and `DEV_SETUP.md` gains outline item 6.
   `compose_files_publish_the_default_admin_port`, `every_containerised_admin_sets_a_tls_dir` and
   `admin_and_cli_share_the_admin_tls_volume`; the last failed against the `/data` mount first.
   All nine `compose` CI steps pass `config -q` locally. No image built; in-game checks not run.
+- [11-21-2026] (10:17:37) From `fix/proto-v72-recovered-ids`: sdk reads `[sdk] pack_path` (the
+  `listPriceTier` tiers, 024) and the all-in-one defaults it to `[resources] path`, so the dev
+  stack's sdk pack mount noted at 21:33:46 is unblocked; no compose file changed with it.
