@@ -335,6 +335,19 @@ fn killall_unlocks_the_camp_chest_through_the_death_pipeline() {
 }
 
 #[test]
+fn killall_runs_the_pipeline_for_monsters_spawned_without_hp() {
+    let mut owner = OwnerWorld::new(SceneKind::BigWorld);
+    let camp = owner.load_camp();
+
+    let killed = kill_monsters(&mut owner.world, owner.scene, KillScope::Scene, None);
+    owner.settle();
+
+    assert_eq!(killed, 2);
+    assert_eq!(owner.monster_count(camp), 0);
+    assert_eq!(owner.chest_state(camp), Some(GadgetState::DEFAULT));
+}
+
+#[test]
 fn a_group_reloaded_after_logout_keeps_its_state() {
     let mut before = OwnerWorld::new(SceneKind::BigWorld);
     let camp = before.load_camp();

@@ -3,8 +3,10 @@
 use open_shen_ecs::prelude::{Entity, World};
 use open_shen_proto::game::PropChangeReason;
 use open_shen_types::GroupId;
-use open_shen_world_combat::{EnergyGain, HpOutcome, HpReason, add_energy, kill};
-use open_shen_world_gadget::{Monster, MonsterKind};
+use open_shen_world_combat::{
+    Blocked, EnergyGain, HpOutcome, HpReason, add_energy, kill, original_player,
+};
+use open_shen_world_gadget::{Monster, MonsterKind, kill_monster};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::aoi::PlayerView;
 use open_shen_world_scene::enter::ScenePresence;
@@ -80,13 +82,21 @@ pub fn kill_monsters(
         .map(|(entity, ..)| entity)
         .collect();
 
-    doomed
-        .into_iter()
-        .filter(|&monster| {
-            let outcome = kill(world, monster, HpReason::SubGm, killer);
-            matches!(outcome, HpOutcome::Killed { .. })
-        })
-        .count()
+    let killer_uid = killer.and_then(|killer| original_player(world, killer));
+    let mut killed = 0;
+    for monster in doomed {
+        match kill(world, monster, HpReason::SubGm, killer) {
+            HpOutcome::Killed { .. } => killed += 1,
+            // No HP to take: world-gadget's script kill runs the pipeline straight away.
+            HpOutcome::Unchanged(Blocked::NotACreature) => {
+                kill_monster(world, monster, killer_uid);
+                killed += 1;
+            }
+            _ => {}
+        }
+    }
+
+    killed
 }
 
 /// The fill official GM `ENERGY INFINITE ON` runs, without keeping it full.
