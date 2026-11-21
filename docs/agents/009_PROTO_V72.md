@@ -626,6 +626,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    `MpPlayOwnerStartInviteReq`. `PlayerApplyEnterHomeResultReq`, listed as handled in 033 but not
    registered, is 7623 by the same apply type switch that gives the mp answer 4544 (type 2,
    Homeworld); its field numbers were not read. Map each when a plan handles it?
+6. Is 4838 `StopReminderNotify`? It is mapped on the maintainer's 2026-11-21 ruling, but its 7.2
+   handler fires the same show reminder event as 5471's (4838 only skips id 0) and no stop
+   handler was found. Keep the mapping, or treat 4838 as a second show reminder notify and leave
+   `StopReminderNotify` unmapped? Agent recommendation: keep it mapped but let nothing send it
+   until answered; 053's `StopReminder` stays unbound.
 
 ## Progress
 
@@ -1220,8 +1225,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `cmd_item` with no number change; left out of the commit. Gap summary: 1238 of 1738 base
   commands have a 7.2 cmd id; 1133 base fields absent.
 - [11-21-2026] (14:58:18) `feat/proto-v72-avatar-requests`, from the human answers of 2026-11-21,
-  each 7.2 value read from the 7.2 client and in `overrides.json`, each with a golden test seen
-  failing first:
+  each with a golden test seen failing first. `StopReminderNotify`, `is_claim_all` and the
+  reliquary pair were read from the 7.2 client into `overrides.json`; the avatar recommendation
+  and Beyond pairs took the per-topic dump's values by name (client checked at 15:30:48):
   - `StopReminderNotify` is base command 1764 and v72 maps it to 4838 (human: map it now): the
     cmd id getter returns 4838 and the parser reads one uint32 on field 14. Its client handler
     shows the reminder by id through the same event as 5471's handler (4838 skips id 0), and no
@@ -1241,3 +1247,15 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
     change; left out of the commits. Gap summary: 1269 of 1768 base commands have a 7.2 cmd id;
     1138 base fields absent.
+- [11-21-2026] (15:30:48) Review fixes on `feat/proto-v72-avatar-requests`: base names
+  `AvatarExpeditionGetRewardRsp.retcode_list` (5000, was `unknown_01`) and v72 maps it to 23263
+  field 5: the class's static constructor builds a repeated int32 codec for tag 0x2A beside its
+  map (0x4A, 9) and item data list (0x72, 14), and the dump gives 5 the obfuscated name of
+  `TakeAllForgeOutputRsp.retcode_list`. 056's claim-all lists each refusal in it. Golden test
+  `v72_avatar_expedition_get_reward_rsp_reads_the_retcode_list_at_5`; the v72 in-game check is
+  unticked. The 14:58:18 dump values are now checked in the 7.2 client and recorded in
+  `overrides.json` with no change to `v72/proto/`: cmd id getters return 9775, 7342, 25656 and
+  22697; the 9775 writer's repeated uint32 codec is tag 0x42 (8); 7342's parser reads its int32
+  on 0x50 (10); the 25656 writer puts its repeated uint32 codec on 0x2A (5) and its uint32 on
+  0x58 (11); 22697's parser reads 0x10 (2) and 0x50 (10). Open question 6 records the 4838
+  doubt. Gap summary: 1137 base fields absent.
