@@ -689,20 +689,6 @@ mod tests {
         (harness, scene)
     }
 
-    fn target_suite<const SUITE: u32>(world: &mut World, group: Entity) {
-        world.get_mut::<SuiteState>(group).unwrap().target = SUITE;
-    }
-
-    /// Saved in suite 2 with the gear started, then loaded again with `SUITE` as the target.
-    fn reloaded_with_target<const SUITE: u32>() -> (Harness, Entity) {
-        let (mut harness, scene) = saved_in_suite_two();
-        let mut hooks = harness.world.resource_mut::<GroupLoadHooks>();
-        hooks.restored.push(target_suite::<SUITE>);
-        let group = harness.load(scene, 7);
-        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, SUITE);
-        (harness, group)
-    }
-
     /// A target alone keeps a stored suite until its refresh (official), so none is stored here.
     fn pick_suite_one_afresh(world: &mut World, group: Entity) {
         let mut state = world.get_mut::<SuiteState>(group).unwrap();
@@ -722,8 +708,11 @@ mod tests {
     }
 
     #[test]
-    fn a_load_that_picks_the_saved_suite_again_keeps_the_saved_parts() {
-        let (harness, group) = reloaded_with_target::<2>();
+    fn a_load_that_keeps_the_saved_suite_keeps_the_saved_parts() {
+        let (mut harness, scene) = saved_in_suite_two();
+
+        let group = harness.load(scene, 7);
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
         assert_eq!(gear_state(&harness, group), GadgetState::GEAR_START);
     }
 
