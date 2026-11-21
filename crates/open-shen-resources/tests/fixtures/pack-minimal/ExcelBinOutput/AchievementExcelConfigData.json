@@ -1,0 +1,4 @@
+[
+  { "finishRewardId": 1, "goalId": 1, "id": 901, "isDeleteWatcherAfterFinish": true, "progress": 2, "triggerConfig": { "paramList": ["901", "", "", ""], "triggerType": "TRIGGER_OBTAIN_MATERIAL_NUM" } },
+  { "id": 902, "isDisuse": true, "progress": 1, "triggerConfig": { "paramList": ["", "", "", ""], "triggerType": "TRIGGER_LOGIN" } }
+]

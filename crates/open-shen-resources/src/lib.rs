@@ -20,9 +20,9 @@ mod table;
 mod weather_area;
 
 pub use area::{
-    Area, AvatarTables, CraftTables, DropTables, DungeonTables, ExplorationTables, GachaTables,
-    GadgetTables, ItemTables, MonsterTables, NpcTables, SceneTables, TowerTables, WatcherTables,
-    WeaponTables, WorldSpawnTables,
+    AchievementTables, Area, AvatarTables, CraftTables, DropTables, DungeonTables,
+    ExplorationTables, GachaTables, GadgetTables, ItemTables, MonsterTables, NpcTables,
+    SceneTables, TowerTables, WatcherTables, WeaponTables, WorldSpawnTables,
 };
 pub use binout::ability::action::{
     AbilityFormula, ActionKind, ActionParams, AffixStartParams, AttackByEnergyParams,
@@ -69,6 +69,10 @@ pub use config::ResourcesConfig;
 pub use environment_zone::{EnvironmentZone, EnvironmentZones, ZONE_AMBUSH_MONSTER};
 pub use error::{LoadError, PackError};
 pub use excel::ability_prop::{AbilityPropRow, AbilityProps};
+pub use excel::achievement::{
+    AchievementGoalRow, AchievementRow, AnimalCodexCountType, AnimalCodexRow, MaterialCodexRow,
+    PushTipsCodexRow, QuestCodexRow, ViewCodexRow, WeaponCodexRow,
+};
 pub use excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarIdentityType, AvatarLevelRow,
     AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow,
@@ -94,7 +98,8 @@ pub use excel::daily_task::{
     DailyTaskRow, DailyTaskTables, DailyTaskType,
 };
 pub use excel::dungeon::{
-    DungeonChallengeRow, DungeonEntryRow, DungeonPassCond, DungeonPassRow, DungeonRow,
+    DailyDungeonRow, DungeonChallengeRow, DungeonEntryRow, DungeonPassCond, DungeonPassRow,
+    DungeonRow, DungeonSerialRow,
 };
 pub use excel::exploration::{
     EntranceCond, EntranceCondType, ExploreAreaTotalRow, InvestigationMonsterRow, InvestigationRow,

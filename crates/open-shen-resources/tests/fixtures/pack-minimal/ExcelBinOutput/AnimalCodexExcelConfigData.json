@@ -1,0 +1,4 @@
+[
+  { "countType": "CODEX_COUNT_TYPE_KILL", "describeId": 91, "id": 901, "type": "CODEX_MONSTER" },
+  { "countType": "CODEX_COUNT_TYPE_CAPTURE", "describeId": 92, "id": 902, "isSeenActive": true }
+]

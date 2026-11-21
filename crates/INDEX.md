@@ -20,6 +20,8 @@ in `src/`.
   schema migrations, row models, the sealed blob frame.
 - `open-shen-ecs/`: The `bevy_ecs` foundation: allowed subset, ids, outbox, signals, clocks,
   timers, RNG, seam components, plugin contract, persistence and player moves.
+- `open-shen-feature-achievement/`: Achievements and the Archive: a watcher per achievement,
+  achievement and goal rewards, codex unlocks, kill counts and viewed marks.
 - `open-shen-feature-craft/`: Crafting: cooking, the cooking pot's compound queues, forging with
   forge points, combine and conversion.
 - `open-shen-feature-exploration/`: Open-world exploration, player side: area explore points,
@@ -57,6 +59,8 @@ in `src/`.
   quest progress `ScriptLib` functions.
 - `open-shen-script-world-ability/`: The world-ability binding crate: the skill lock, server
   global value, ability value and global value update `ScriptLib` functions.
+- `open-shen-script-world-dungeon/`: The world-dungeon binding crate: the scripted dungeon
+  success and fail, and `GetDungeonId`.
 - `open-shen-script-world-gadget/`: The world-gadget binding crate: gadget state, create,
   interact and worktop `ScriptLib` functions.
 - `open-shen-script/`: The core script crate: the `ScriptLib` table, the binding API, the

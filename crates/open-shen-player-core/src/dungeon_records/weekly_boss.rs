@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::WeeklyBossResinDiscountInfo;
 use open_shen_resources::{DungeonEntryRow, ResourcePack};
 use open_shen_types::{DungeonId, GroupId, SceneId, UnixMillis};
 
@@ -94,9 +95,38 @@ pub fn weekly_boss_cost(
     }
 
     WeeklyBossCost {
-        resin: (original_resin as f32 * rules.discount_ratio).ceil() as u32,
+        resin: discounted(rules, original_resin),
         discounted: true,
     }
+}
+
+fn discounted(rules: &WeeklyBossRules, original_resin: u32) -> u32 {
+    (original_resin as f32 * rules.discount_ratio).ceil() as u32
+}
+
+/// Official `fillWeeklyBossResinDiscountInfo`: `resin_cost` stays discounted once claims run out.
+pub(super) fn discount_info(
+    world: &World,
+    player: Entity,
+    rules: &WeeklyBossRules,
+    original_resin: u32,
+) -> WeeklyBossResinDiscountInfo {
+    WeeklyBossResinDiscountInfo {
+        discount_num: discounts_used(world, player),
+        discount_num_limit: rules.discount_claims,
+        resin_cost: discounted(rules, original_resin),
+        original_resin_cost: original_resin,
+        ..WeeklyBossResinDiscountInfo::default()
+    }
+}
+
+/// Official `getWeekTime(now) + 7 days`: the next Monday daily reset.
+pub(super) fn next_week_start(world: &World) -> UnixMillis {
+    let rules = *world.resource::<DailyRules>();
+    let now = world.resource::<WallClock>().now();
+    let day = (week_of(now, rules) + 1) * 7 - 3;
+
+    UnixMillis((day * DAY_MS - reset_shift_ms(rules)) as u64)
 }
 
 /// Official `addWeeklyBossResinDiscountNum`.
@@ -126,13 +156,23 @@ fn discounts_used(world: &World, player: Entity) -> u32 {
     }
 }
 
+/// Official `getTimeWeekDay(now, time offset)`: Monday 1 to Sunday 7, days start at the reset.
+pub fn week_day(at: UnixMillis, rules: DailyRules) -> u32 {
+    let day = (at.0 as i64 + reset_shift_ms(rules)).div_euclid(DAY_MS);
+    (day + 3).rem_euclid(7) as u32 + 1
+}
+
 /// Weeks start on Monday at the daily reset hour; 1970-01-01 was a Thursday.
 fn week_of(at: UnixMillis, rules: DailyRules) -> i64 {
+    let day = (at.0 as i64 + reset_shift_ms(rules)).div_euclid(DAY_MS);
+    (day + 3).div_euclid(7)
+}
+
+/// Shifts UTC so that local days start at the daily reset hour.
+fn reset_shift_ms(rules: DailyRules) -> i64 {
     let offset = i64::from(rules.utc_offset_minutes) * 60_000;
     let reset = i64::from(rules.reset_hour) * 3_600_000;
-    let day = (at.0 as i64 + offset - reset).div_euclid(DAY_MS);
-
-    (day + 3).div_euclid(7)
+    offset - reset
 }
 
 #[cfg(test)]
@@ -242,6 +282,46 @@ mod tests {
     }
 
     #[test]
+    fn the_discount_info_counts_the_week_and_keeps_the_discounted_price_past_the_limit() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let fresh = discount_info(&harness.world, player, &rules(), 60);
+        for _ in 0..3 {
+            count_weekly_discount(&mut harness.world, player);
+        }
+
+        let spent = discount_info(&harness.world, player, &rules(), 60);
+
+        let info = |discount_num| WeeklyBossResinDiscountInfo {
+            discount_num,
+            discount_num_limit: 3,
+            resin_cost: 30,
+            original_resin_cost: 60,
+            ..WeeklyBossResinDiscountInfo::default()
+        };
+        assert_eq!(fresh, info(0));
+        assert_eq!(spent, info(3));
+    }
+
+    #[test]
+    fn the_next_week_starts_at_the_coming_monday_reset() {
+        let mut harness = Harness::spawned();
+
+        let from_wednesday = next_week_start(&harness.world);
+        harness.set_now(UnixMillis(MONDAY_RESET.0 - 1));
+        let from_the_last_moment = next_week_start(&harness.world);
+        harness.set_now(MONDAY_RESET);
+        let from_the_reset = next_week_start(&harness.world);
+
+        assert_eq!(from_wednesday, MONDAY_RESET);
+        assert_eq!(from_the_last_moment, MONDAY_RESET);
+        assert_eq!(
+            from_the_reset,
+            UnixMillis(MONDAY_RESET.0 + 7 * DAY_MS as u64)
+        );
+    }
+
+    #[test]
     fn the_weekly_counter_resets_on_monday() {
         let mut harness = Harness::spawned();
         let player = harness.player;
@@ -255,5 +335,28 @@ mod tests {
         let monday = weekly_boss_cost(&harness.world, player, &rules(), 60);
 
         assert_eq!((sunday.resin, monday.resin), (60, 30));
+    }
+
+    #[test]
+    fn the_week_day_turns_at_the_daily_reset_not_at_midnight() {
+        let rules = DailyRules::default();
+        let before = UnixMillis(MONDAY_RESET.0 - 1);
+        let saturday_noon = UnixMillis(MONDAY_RESET.0 - 40 * 3_600_000);
+
+        assert_eq!(week_day(MONDAY_RESET, rules), 1);
+        assert_eq!(week_day(before, rules), 7);
+        assert_eq!(week_day(saturday_noon, rules), 6);
+    }
+
+    #[test]
+    fn the_week_day_follows_the_region_utc_offset() {
+        let rules = DailyRules {
+            reset_hour: 4,
+            utc_offset_minutes: 8 * 60,
+        };
+        let local_monday_reset = UnixMillis(MONDAY_RESET.0 - 8 * 3_600_000);
+
+        assert_eq!(week_day(local_monday_reset, rules), 1);
+        assert_eq!(week_day(UnixMillis(local_monday_reset.0 - 1), rules), 7);
     }
 }

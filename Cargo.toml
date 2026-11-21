@@ -39,6 +39,7 @@ open-shen-data = { path = "crates/open-shen-data", default-features = false }
 open-shen-dbgate = { path = "src/open-shen-dbgate" }
 open-shen-dispatch = { path = "src/open-shen-dispatch" }
 open-shen-ecs = { path = "crates/open-shen-ecs" }
+open-shen-feature-achievement = { path = "crates/open-shen-feature-achievement" }
 open-shen-feature-craft = { path = "crates/open-shen-feature-craft" }
 open-shen-feature-exploration = { path = "crates/open-shen-feature-exploration" }
 open-shen-feature-gacha = { path = "crates/open-shen-feature-gacha" }
@@ -65,6 +66,7 @@ open-shen-resources = { path = "crates/open-shen-resources" }
 open-shen-script = { path = "crates/open-shen-script" }
 open-shen-script-player-quest = { path = "crates/open-shen-script-player-quest" }
 open-shen-script-world-ability = { path = "crates/open-shen-script-world-ability" }
+open-shen-script-world-dungeon = { path = "crates/open-shen-script-world-dungeon" }
 open-shen-script-world-gadget = { path = "crates/open-shen-script-world-gadget" }
 open-shen-sdk = { path = "src/open-shen-sdk" }
 open-shen-transport = { path = "crates/open-shen-transport" }

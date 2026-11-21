@@ -248,6 +248,7 @@ entry exists its consumer runs on its configured fallback.
 | `AranaraCollectionExcelConfigData` | `PHHOGPAAAPH` | `type` | added, located (the row's one field besides `id`, `ARANARA_COLLECTION_TYPE_*` values) | 069 |
 | `TribalReputationExcelConfigData`, `TribalReputationLevelExcelConfigData`, `TribalReputationExploreExcelConfigData`, `TribalReputationQuestExcelConfigData`, `TribalReputationEntranceExcelConfigData` | `APMMIEAGIDA` | `tribeId` | added, located, recovered (the one field every tribal table shares; values 1 to 6 group each tribe's rows; post-3.4, so no 3.4 name) | 069 |
 | `HomeworldLevelExcelConfigData` | `EMPOBPPEDJI`, `MOJLHFEFMBB` | `furnitureMakeSlotCount`, `deployNpcCount` | added, located through the 3.4 names (1 to 9 and 15 at level 10; 1 to 8, which AstaPS-Resource's `deployNpcCount` matches level for level) | 075, 052 |
+| `DailyDungeonConfigData` | `CHGDPBMNDEF` | `saturday` | located by shape: equal to `wednesday` on all 64 7.2 rows, as Monday and Thursday, Tuesday and Friday pair up on every row, while the other three obfuscated keys equal `sunday` on all 64; not yet in the map, 017 reads it through an alias meanwhile | 050 |
 | `WidgetNew/ConfigWidgetNew.json` | hashed `$type` values | the class names | value-only entries recovered from the 7.2 client | 072 |
 | `LevelDesign/Routes` | `_name`, `_points`, `_pos` | `name`, `points`, `pos` | located (3.4 `ConfigLevelRoute` field names; 23 7.2 routes already spell them so) | 048 |
 | `GCGWeekRefreshExcelConfigData`, the card game scene distribution tables | obfuscated | the 3.4 names in `gcg_week_challenge.cpp`, `gcg_tavern_scene_builder.cpp` | to locate through the 3.4 names | 074 |
@@ -1069,3 +1070,6 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [11-20-2026] (21:50:02) On `feat/world-group-followups`: `Server/WorldSpawns` has its reader, 049's
   `overlay_groups`, which the game builds into each world with `[game.world] world_spawns` on,
   asking for `Area::WorldSpawns` only then. An entry may name a `refreshId`; the seed names none.
+- [11-21-2026] (04:10:00) On `feat/game-dungeon-entry-info`: the entries table lists
+  `DailyDungeonConfigData` `CHGDPBMNDEF` as `saturday`, located by shape (050 has the evidence).
+  The name map itself is unchanged; 017 reads the key through an alias meanwhile.

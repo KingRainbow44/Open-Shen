@@ -13,8 +13,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables` with
   `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
   merged into `fetters` as official, `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
-  `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables` (with the general and mp play match rows), `DropTables` (with the reward rows), `CraftTables`,
-  `WatcherTables`, `TowerTables` with the checked schedule override, `GachaTables` (optional
+  `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial and the general and mp play match rows), `DropTables` (with the reward rows), `CraftTables`,
+  `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays), `ExplorationTables` for `Area::Exploration`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
   `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`).
@@ -77,7 +77,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`gainItems`, zero id or count lines dropped), which the accept overlay fills only while the
   binout carries none.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, gadget, `unlocked`,
-  `forbidSimpleUnlock`), `ScenePointKind` (`$type` with dungeon way and slip revive points,
+  `forbidSimpleUnlock`, an entrance's `dungeonIds` and `dungeonRandomList`), `ScenePointKind` (`$type` with dungeon way and slip revive points,
   `Other` for the rest, `is_trans_point` for the official `SceneTransPoint` classes) and `TransPointType` (`type`) from
   `BinOutput/Scene/Point/scene<N>_point.json`.
 - `binout/scene_point_array.rs`: `ScenePointArrays`, `PointArray` and `PlatformPoint` (the
@@ -110,6 +110,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/ability_prop.rs`: `AbilityPropRow` and `AbilityProps` by `propName`, the
   `overallMin`/`overallMax` clamps of limited modifier properties (a repeated name fails the load,
   as official).
+- `excel/achievement.rs`: `AchievementRow`, `AchievementGoalRow` (goal 0 kept), `AnimalCodexRow`
+  with `AnimalCodexCountType` and its official codes, and the weapon, material, quest, view and push
+  tip codex rows.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
   level caps), costume, proud skill (with its life effect type and params), talent (with `addProps`), 7.2 trace
   effect and 7.2 weapon skin (`AvatarWeaponSkinRow` by `weaponSkinId`, its scrambled key read too) rows; the trial avatar (client columns), trial template and trial reliquary rows;
@@ -132,9 +135,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `findGroupReviseLevel`.
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
-  `isDynamicLevel`, day enter count, enter cost, first pass reward), `DungeonEntryRow` (the
-  entrance point, its type and a trial entry's weekly boss dungeons) and `DungeonPassRow` with
-  its padded `DungeonPassCond`s.
+  `isDynamicLevel`, day enter count, enter cost, first pass reward, serial), `DungeonEntryRow`
+  (the entrance point, its type and a trial entry's weekly boss dungeons), `DungeonPassRow` with
+  its padded `DungeonPassCond`s, `DungeonSerialRow` (boss chest claims and resin) and
+  `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
+  `CHGDPBMNDEF`).
 - `excel/exploration.rs`: 069's stage 2 rows: `ExploreAreaTotalRow` (with `reputationRatio`),
   `ReputationCityRow`, `ReputationLevelRow`, `ReputationExploreRow`, `ReputationQuestRow`,
   `ReputationEntranceRow` (`ReputationEntrance`, `EntranceCond` without padding),

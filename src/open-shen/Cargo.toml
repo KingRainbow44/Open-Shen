@@ -15,9 +15,10 @@ required-features = ["all-servers"]
 default = ["full"]
 full = ["all-servers", "all-logic", "all-scripts", "sqlite", "postgres", "mysql", "mongodb"]
 all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate", "multi", "admin"]
-all-logic = ["player-quest", "feature-craft", "feature-exploration", "feature-gacha", "feature-mail",
-             "feature-social", "feature-tower", "feature-widget"]
-all-scripts = ["script-player-quest", "script-world-ability", "script-world-gadget"]
+all-logic = ["player-quest", "feature-achievement", "feature-craft", "feature-exploration",
+             "feature-gacha", "feature-mail", "feature-social", "feature-tower", "feature-widget"]
+all-scripts = ["script-player-quest", "script-world-ability", "script-world-dungeon",
+               "script-world-gadget"]
 
 sdk = ["dep:open-shen-sdk"]
 dispatch = ["dep:open-shen-dispatch"]
@@ -33,6 +34,7 @@ world-gadget = ["world-group", "open-shen-game/world-gadget"]
 world-dungeon = ["world-gadget", "open-shen-game/world-dungeon"]
 world-ability = ["game", "open-shen-game/world-ability"]
 player-quest = ["game", "open-shen-game/player-quest"]
+feature-achievement = ["game", "open-shen-game/feature-achievement"]
 feature-craft = ["game", "open-shen-game/feature-craft", "dep:open-shen-feature-craft"]
 feature-exploration = ["game", "open-shen-game/feature-exploration",
                        "dep:open-shen-feature-exploration"]
@@ -46,6 +48,8 @@ script-player-quest = ["world-group", "player-quest", "open-shen-game/script-pla
                        "dep:open-shen-script-player-quest"]
 script-world-ability = ["world-group", "world-ability", "open-shen-game/script-world-ability",
                         "dep:open-shen-script-world-ability"]
+script-world-dungeon = ["world-group", "world-dungeon", "open-shen-game/script-world-dungeon",
+                        "dep:open-shen-script-world-dungeon"]
 script-world-gadget = ["world-group", "world-gadget", "open-shen-game/script-world-gadget",
                        "dep:open-shen-script-world-gadget"]
 
@@ -80,6 +84,7 @@ open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }
 open-shen-script-player-quest = { workspace = true, optional = true }
 open-shen-script-world-ability = { workspace = true, optional = true }
+open-shen-script-world-dungeon = { workspace = true, optional = true }
 open-shen-script-world-gadget = { workspace = true, optional = true }
 open-shen-sdk = { workspace = true, optional = true }
 open-shen-transport = { workspace = true }

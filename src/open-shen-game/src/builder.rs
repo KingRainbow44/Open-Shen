@@ -23,10 +23,14 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_script_world_ability::PLUGIN,
         #[cfg(feature = "script-world-gadget")]
         open_shen_script_world_gadget::PLUGIN,
+        #[cfg(feature = "script-world-dungeon")]
+        open_shen_script_world_dungeon::PLUGIN,
         open_shen_player_quest::PLUGIN,
         #[cfg(feature = "script-player-quest")]
         open_shen_script_player_quest::PLUGIN,
         open_shen_player_watcher::PLUGIN,
+        #[cfg(feature = "feature-achievement")]
+        open_shen_feature_achievement::PLUGIN,
         #[cfg(feature = "feature-craft")]
         open_shen_feature_craft::PLUGIN,
         #[cfg(feature = "feature-exploration")]

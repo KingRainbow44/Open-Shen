@@ -1,8 +1,11 @@
 //! Where world and player crates meet: event routes, intent executors and info hooks.
 
+#[cfg(feature = "feature-achievement")]
+mod achievement;
 pub mod audit;
 mod avatar;
 mod dungeon;
+mod dungeon_entry;
 mod equip;
 #[cfg(feature = "feature-exploration")]
 mod exploration;
@@ -54,6 +57,7 @@ fn build(r: &mut Registrar) {
     item::register(r);
     if r.has(open_shen_world_dungeon::PLUGIN.name) {
         dungeon::register(r);
+        dungeon_entry::register(r);
     }
     if r.has(open_shen_world_gadget::PLUGIN.name) {
         interact::register(r);
@@ -77,6 +81,12 @@ fn build(r: &mut Registrar) {
         if r.has(open_shen_world_gadget::PLUGIN.name) {
             watcher::register_world(r);
         }
+    }
+    #[cfg(feature = "feature-achievement")]
+    if r.has(open_shen_feature_achievement::PLUGIN.name)
+        && r.has(open_shen_world_gadget::PLUGIN.name)
+    {
+        achievement::register(r);
     }
     #[cfg(feature = "feature-exploration")]
     if r.has(open_shen_feature_exploration::PLUGIN.name)
@@ -135,6 +145,7 @@ mod tests {
         let stock = crate::GameBuilder::stock().assemble().unwrap().registry;
         for kind in [
             MessageKind::PlayerEnterDungeonReq,
+            MessageKind::DungeonEntryInfoReq,
             MessageKind::GadgetInteractReq,
         ] {
             assert!(core.handler(kind).is_none(), "{kind:?} without its plugin");
@@ -182,10 +193,14 @@ mod tests {
             "script-world-ability",
             #[cfg(feature = "script-world-gadget")]
             "script-world-gadget",
+            #[cfg(feature = "script-world-dungeon")]
+            "script-world-dungeon",
             "player-quest",
             #[cfg(feature = "script-player-quest")]
             "script-player-quest",
             "player-watcher",
+            #[cfg(feature = "feature-achievement")]
+            "feature-achievement",
             #[cfg(feature = "feature-craft")]
             "feature-craft",
             #[cfg(feature = "feature-exploration")]

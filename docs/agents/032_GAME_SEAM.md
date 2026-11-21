@@ -136,7 +136,7 @@ side, which this plan only calls (the world, player and feature plans named per 
   `SpawnRandTask`, `SetGadgetState`.
 - 061 player-watcher: `finish_raw(world, player, u32)` (the ability mixin's bare row id),
   `report(world, player, WatcherTriggerType, param, delta)`.
-- 067 feature-achievement: `codex::record(world, player, CodexInput::MonsterKilled { .. })`.
+- 067 feature-achievement: `record(world, player, CodexInput::MonsterKilled { .. })`.
 - 068 feature-craft: `cook::ability_cook(world, player, AbilityCook { avatar }) ->
   Result<Vec<ItemCount>, Retcode>`.
 - 062 feature-activity: `on_play_settled(world, player, &PlaySettle)`, `set_cond_state(world,
@@ -187,11 +187,11 @@ src/open-shen-game/src/seam/
   revive.rs     AvatarDieAnimationEndReq, WorldPlayerReviveReq, the die invincible route
   quest.rs      crossing: quest exec, cond, content
   activity.rs   crossing: activity scene halves
-  dungeon_entry.rs  crossing: DungeonEntryInfoReq, PlayerEnterDungeonReq, tower intents
+  dungeon_entry.rs  crossing: DungeonEntryInfoReq, tower intents
   equip.rs      WearEquipReq, TakeoffEquipReq
   item.rs       WeaponUpgradeReq, CalcWeaponUpgradeReturnItemsReq, WeaponPromoteReq,
                 ReliquaryUpgradeReq, SetEquipLockStateReq, UseItemReq
-  dungeon.rs    dungeon settle
+  dungeon.rs    PlayerEnterDungeonReq, EnterDungeon, dungeon settle
   interact.rs   GadgetInteractReq with a cost
   home.rs       crossing: home exp and level, HomeBasicInfoNotify, the limited shop handlers
 ```
@@ -290,9 +290,9 @@ event that crosses and is not here is a defect, and a new one is added here with
   `monster_drop::on_monster_hp_dropped`, once per owner at that owner's level.
 - `MonsterCaptured { uid, monster_id }` (049): quest, watcher.
 - `BossKilledByHate { monster_id, group_id, uids }` (049): player-core boss reward qualification
-  (M3+); 067 `codex::record(world, player, CodexInput::MonsterKilled { monster_id })` for every
-  uid in `uids`, each on that player's entity (official
-  `PlayerCodexComp::onMonsterBeKilledByHateList`), so a killer on the hate list counts once.
+  (M3+); 067 `record(world, player, CodexInput::MonsterKilled { monster_id })` for every uid in
+  `uids`, each on that player's entity (official `PlayerCodexComp::onMonsterBeKilledByHateList`),
+  so a killer on the hate list counts once; `seam/achievement.rs`, with feature-achievement.
 - `GadgetDied { scene, entity_id, pos, rot, killer, gadget_id, group_id, config_id, owners,
   drop }` (048): `monster_drop::on_gadget_died` when `drop` is set, once per owner at that
   owner's `PlayerLevel` with a count of 1 under `GADGET_DIE`; quest `DESTROY_GADGET`.
@@ -804,9 +804,17 @@ intents. Lua reads of activity state are mechanism 7.
 
 ### Crossing 6: dungeon entry
 
-- `DungeonEntryInfoReq { scene_id, point_id }`: read-only; 050 `entry::dungeons_at(data,
-  scene_id, point_id)` lists the dungeons, player-core `dungeon_records` fills pass and record
-  state per dungeon.
+- `DungeonEntryInfoReq { scene_id, point_id }` (`dungeon_entry.rs`): read-only, official
+  `onDungeonEntryInfoReq`. A third request within a second of the first is `FREQUENT` (a
+  per-player window, not saved). Point 0 answers success with nothing (official then fills the
+  `scene_point_id_list` 7.2 cannot send). Scene 0 is the world's main scene; a scene not live in
+  the world is `FAIL`. 050 `entry::dungeons_at(data, scene_id, point_id, week_day)` lists the
+  dungeons (`NOT_FOUND_CONFIG` off an entrance), with `week_day` from player-core's
+  `dungeon_records::week_day` for the daily domains; player-core `dungeon_records::entry_info`
+  fills each from the world owner's records, and 050 `entry::recommend` picks by the owner's
+  level. Official sets `point_id` only once the scene and its owner resolve, so the `FREQUENT`
+  and `FAIL` answers carry none, while success and `NOT_FOUND_CONFIG` echo it. Unit test: the
+  request window; the rest is an in-game check.
 - `PlayerEnterDungeonReq { point_id, dungeon_id }`: check player-core
   `dungeon_records::check_enter(world, player, dungeon_id)` (level, quest, cost) and 050
   `check_enter(world, &plan)`; apply 050 `enter(world, plan)`; the scene entry notifies precede
@@ -1092,7 +1100,6 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `a_speed_kick_closes_the_session_and_holds_nothing_for_reconnect`,
   `a_world_full_kick_from_the_spawn_hook_closes_the_entering_session`,
   `watcher_finished_calls_finish_raw_with_the_row_id`,
-  `a_hate_list_kill_records_every_engaged_player_once`,
   `candidate_team_started_reaches_on_team_started`,
   `home_level_changed_reaches_the_owner_in_another_world`,
   `world_joins_and_leaves_update_match_facts_before_the_member_calls`.
@@ -1100,6 +1107,9 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `a_tag_resolved_monster_drop_passes_the_row_drop_count`,
   `an_unknown_or_missing_tag_drops_nothing_from_the_script`. The per-owner rolls, `check_loose`
   and the spawn are wiring over tested 017, 048 and 055 calls, checked in-game.
+- `achievement.rs`: wiring over 067's tested `record`, so the planned
+  `a_hate_list_kill_records_every_engaged_player_once` is not written; checked in-game on its
+  `seam/INDEX.md` entry by a first Invoker Archdeacon (monster 22100101) kill.
 - `scene.rs`: `map_dest_covers_every_player_core_destination`,
   `map_reason_covers_every_player_core_reason`, `revive_passes_the_team_death_from_combat`.
 - `intents.rs` mappings: `map_suite_keeps_the_candidate_list_of_a_random_refresh`,
@@ -1276,13 +1286,19 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
     official prices only boss chests with the weekly discount, never a statue.
 - [x] `dungeon.rs` after 050 and 057: player-core's `check_enter` before world-dungeon's `enter`,
   and `dungeon_records::settle` per player before `DungeonSettleNotify`.
-- [ ] `quest.rs` after 058 and 059; `dungeon_entry.rs` once `DungeonEntryInfoReq` has a 7.2 id,
-  and after 070; `activity.rs` after 051 and 062.
+- [x] `dungeon_entry.rs`: `DungeonEntryInfoReq` (7.2 id 23010) with its request window test.
+- [ ] `quest.rs` after 058 and 059; `dungeon_entry.rs`'s tower intents after 070; `activity.rs`
+  after 051 and 062.
 - [ ] Ask 046 for `SuiteRef::RandomOf(Vec<u32>)` before the `RefreshGroupSuite` executor.
 - [ ] Leaf rows (066, 067, 068, 069, 070, 071, 072, 074, 075) in `routes.rs` and `intents.rs`,
   each behind its feature, as those plans land: 071's match intents and member routes, 074's
   match glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 067's codex row, 068's
   ability cook row (blocked: 068 has not recovered the 7.2 ability cook rule).
+- [x] 067's codex row: `seam/achievement.rs` routes `BossKilledByHate` to `record` behind
+  feature-achievement.
+- [ ] Leaf rows (066, 068, 069, 070, 071, 072, 074, 075) in `routes.rs` and `intents.rs`, each
+  behind its feature, as those plans land: 071's match intents and member routes, 074's match
+  glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 068's ability cook row.
 - [ ] `home.rs`: tests, then `AddHomeExp`, the `HomeLevelChanged` and `HomeShopRefreshed`
   routes, `HomeBasicInfoNotify` and the limited shop handlers, after 052 and 075.
 - [x] `SubmitAudit` executor and the `BornAudit` send over `RuntimeEnv::http`, with their failure
@@ -1725,6 +1741,22 @@ None.
 - [11-21-2026] (03:20:56) Calendar glue review fixes: the design and Game-side text name multi's
   `CalendarKind` codes instead of `ScheduleKind`, and the 063 call also runs on each player's
   `PlayerPhase::Spawned`, so a sleeping world reused for a returning player catches up.
+- [11-21-2026] (03:27:08) `feature-achievement` is registered in `stock_plugins` behind its Cargo
+  feature (in `all-logic`), and `seam/achievement.rs` records `CodexInput::MonsterKilled` for each
+  uid of `BossKilledByHate` when world-gadget is present. Wiring only: its in-game check is on
+  `seam/INDEX.md`.
+- [11-21-2026] (03:43:32) The unit-test list names `seam/achievement.rs` as wiring with its in-game
+  check, dropping the `routes.rs` hate-list test that 067 never owed.
+- [11-21-2026] (03:05:43) `dungeon_entry.rs` answers `DungeonEntryInfoReq` (7.2 cmd 23010, `point_id` 9,
+  `scene_id` 10) as official `onDungeonEntryInfoReq`: the request window, the point list from
+  050's `entry::dungeons_at`, the entries from 057's `entry_info` and the recommendation from
+  050's `recommend`, all from the world owner. The response carries no `left_times`, times or
+  boss chest numbers: 7.2's `DungeonEntryInfo` has none. Not built: official's quest and roster
+  dungeons (050); the random dungeons followed in review. In-game check on the seam index.
+- [11-21-2026] (03:45:28) Review fixes on `dungeon_entry.rs`: the `FREQUENT` and scene or owner
+  `FAIL` answers no longer echo `point_id`, as official sets it after those checks; the point
+  list passes `dungeon_records::week_day`, so a daily domain lists the day's dungeons (050). A
+  second in-game check on the seam index covers a daily domain entrance.
 - [11-21-2026] (04:09:34) 069's first rows: `seam/exploration.rs`, behind `feature-exploration`
   with world-gadget, routes `ChestOpened` and `Gathered` to `explore::add_points` for the big world
   owner and answers `GetInvestigationMonsterReq` from the group scripts and live groups.

@@ -16,6 +16,10 @@ use crate::binout::talent::OpenConfigTable;
 use crate::binout::world_area::WorldAreaShapes;
 use crate::environment_zone::EnvironmentZones;
 use crate::error::PackError;
+use crate::excel::achievement::{
+    AchievementGoalRow, AchievementRow, AnimalCodexRow, MaterialCodexRow, PushTipsCodexRow,
+    QuestCodexRow, ViewCodexRow, WeaponCodexRow,
+};
 use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow,
@@ -26,7 +30,10 @@ use crate::excel::craft::{
     CombineRow, CompoundBoostRow, CompoundRow, CookBonusRow, CookRecipeRow, ForgeRow,
     ForgeUpdateRow,
 };
-use crate::excel::dungeon::{DungeonChallengeRow, DungeonEntryRow, DungeonPassRow, DungeonRow};
+use crate::excel::dungeon::{
+    DailyDungeonRow, DungeonChallengeRow, DungeonEntryRow, DungeonPassRow, DungeonRow,
+    DungeonSerialRow,
+};
 use crate::excel::exploration::{
     ExploreAreaTotalRow, InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow,
     ReputationCityRow, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
@@ -222,10 +229,12 @@ const MONSTER_AFFIX_EXCEL: &str = "ExcelBinOutput/MonsterAffixExcelConfigData.js
 const MONSTER_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/MonsterMultiPlayerExcelConfigData.json";
 const ENV_ANIMAL_GATHER_EXCEL: &str = "ExcelBinOutput/EnvAnimalGatherExcelConfigData.json";
 const NPC_EXCEL: &str = "ExcelBinOutput/NpcExcelConfigData.json";
+const DAILY_DUNGEON_EXCEL: &str = "ExcelBinOutput/DailyDungeonConfigData.json";
 const DUNGEON_CHALLENGE_EXCEL: &str = "ExcelBinOutput/DungeonChallengeConfigData.json";
 const DUNGEON_EXCEL: &str = "ExcelBinOutput/DungeonExcelConfigData.json";
 const DUNGEON_ENTRY_EXCEL: &str = "ExcelBinOutput/DungeonEntryExcelConfigData.json";
 const DUNGEON_PASS_EXCEL: &str = "ExcelBinOutput/DungeonPassExcelConfigData.json";
+const DUNGEON_SERIAL_EXCEL: &str = "ExcelBinOutput/DungeonSerialConfigData.json";
 const MATCH_EXCEL: &str = "ExcelBinOutput/MatchExcelConfigData.json";
 const MP_PLAY_MATCH_EXCEL: &str = "ExcelBinOutput/MpPlayMatchExcelConfigData.json";
 const COOK_RECIPE_EXCEL: &str = "ExcelBinOutput/CookRecipeExcelConfigData.json";
@@ -237,6 +246,14 @@ const FORGE_UPDATE_EXCEL: &str = "ExcelBinOutput/ForgeUpdateExcelConfigData.json
 const COMBINE_EXCEL: &str = "ExcelBinOutput/CombineExcelConfigData.json";
 const GLOBAL_WATCHER_EXCEL: &str = "ExcelBinOutput/GlobalWatcherConfigData.json";
 const PUSH_TIPS_EXCEL: &str = "ExcelBinOutput/PushTipsConfigData.json";
+const ACHIEVEMENT_EXCEL: &str = "ExcelBinOutput/AchievementExcelConfigData.json";
+const ACHIEVEMENT_GOAL_EXCEL: &str = "ExcelBinOutput/AchievementGoalExcelConfigData.json";
+const ANIMAL_CODEX_EXCEL: &str = "ExcelBinOutput/AnimalCodexExcelConfigData.json";
+const WEAPON_CODEX_EXCEL: &str = "ExcelBinOutput/WeaponCodexExcelConfigData.json";
+const MATERIAL_CODEX_EXCEL: &str = "ExcelBinOutput/MaterialCodexExcelConfigData.json";
+const QUEST_CODEX_EXCEL: &str = "ExcelBinOutput/QuestCodexExcelConfigData.json";
+const VIEW_CODEX_EXCEL: &str = "ExcelBinOutput/ViewCodexExcelConfigData.json";
+const PUSH_TIPS_CODEX_EXCEL: &str = "ExcelBinOutput/PushTipsCodexExcelConfigData.json";
 const TOWER_SCHEDULE_EXCEL: &str = "ExcelBinOutput/TowerScheduleExcelConfigData.json";
 const TOWER_FLOOR_EXCEL: &str = "ExcelBinOutput/TowerFloorExcelConfigData.json";
 const TOWER_LEVEL_EXCEL: &str = "ExcelBinOutput/TowerLevelExcelConfigData.json";
@@ -392,9 +409,11 @@ pub struct NpcTables {
 #[derive(Debug, Default)]
 pub struct DungeonTables {
     pub challenges: Table<DungeonChallengeRow>,
+    pub dailies: Table<DailyDungeonRow>,
     pub dungeons: Table<DungeonRow>,
     pub entries: Table<DungeonEntryRow>,
     pub passes: Table<DungeonPassRow>,
+    pub serials: Table<DungeonSerialRow>,
     /// General match teams; with the mp plays, beside the dungeons multi's pools size from.
     pub matches: Table<MatchRow>,
     pub mp_play_matches: Table<MpPlayMatchRow>,
@@ -423,6 +442,19 @@ pub struct WorldSpawnTables {
 pub struct WatcherTables {
     pub globals: Table<GlobalWatcherRow>,
     pub push_tips: Table<PushTipsRow>,
+}
+
+/// Achievements, their goals and the codex tables the Archive unlocks from.
+#[derive(Debug, Default)]
+pub struct AchievementTables {
+    pub achievements: Table<AchievementRow>,
+    pub goals: Table<AchievementGoalRow>,
+    pub animal_codex: Table<AnimalCodexRow>,
+    pub weapon_codex: Table<WeaponCodexRow>,
+    pub material_codex: Table<MaterialCodexRow>,
+    pub quest_codex: Table<QuestCodexRow>,
+    pub view_codex: Table<ViewCodexRow>,
+    pub push_tips_codex: Table<PushTipsCodexRow>,
 }
 
 /// The gacha overlays, all optional: a pack without them opens no banner.
@@ -1043,6 +1075,36 @@ impl WatcherTables {
     }
 }
 
+impl AchievementTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let tables = Self {
+            achievements: load.read_table(ACHIEVEMENT_EXCEL),
+            goals: load.read_table(ACHIEVEMENT_GOAL_EXCEL),
+            animal_codex: load.read_table(ANIMAL_CODEX_EXCEL),
+            weapon_codex: load.read_table(WEAPON_CODEX_EXCEL),
+            material_codex: load.read_table(MATERIAL_CODEX_EXCEL),
+            quest_codex: load.read_table(QUEST_CODEX_EXCEL),
+            view_codex: load.read_table(VIEW_CODEX_EXCEL),
+            push_tips_codex: load.read_table(PUSH_TIPS_CODEX_EXCEL),
+        };
+        load.finish(tables)
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![
+            self.achievements.len(),
+            self.goals.len(),
+            self.animal_codex.len(),
+            self.weapon_codex.len(),
+            self.material_codex.len(),
+            self.quest_codex.len(),
+            self.view_codex.len(),
+            self.push_tips_codex.len(),
+        ]
+    }
+}
+
 impl GachaTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
@@ -1160,9 +1222,11 @@ impl DungeonTables {
         let mut load = AreaLoad::new(pack);
         let tables = Self {
             challenges: load.read_table(DUNGEON_CHALLENGE_EXCEL),
+            dailies: load.read_table(DAILY_DUNGEON_EXCEL),
             dungeons: load.read_table(DUNGEON_EXCEL),
             entries: load.read_table(DUNGEON_ENTRY_EXCEL),
             passes: load.read_table(DUNGEON_PASS_EXCEL),
+            serials: load.read_table(DUNGEON_SERIAL_EXCEL),
             matches: load.read_table(MATCH_EXCEL),
             mp_play_matches: load.read_table(MP_PLAY_MATCH_EXCEL),
         };
@@ -1172,9 +1236,11 @@ impl DungeonTables {
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![
             self.challenges.len(),
+            self.dailies.len(),
             self.dungeons.len(),
             self.entries.len(),
             self.passes.len(),
+            self.serials.len(),
             self.matches.len(),
             self.mp_play_matches.len(),
         ]

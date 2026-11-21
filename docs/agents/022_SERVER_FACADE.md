@@ -1429,3 +1429,5 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   `start` tests, the admin service tests) bound their retries, so a lost port fails them instead.
 - [11-21-2026] (02:13:37) The Cargo features block lists `mysql` and `mongodb`, which `full` now
   includes (014's review fix).
+- [11-21-2026] (03:58:52) `script-world-dungeon` joins `all-scripts` with its optional
+  `open-shen-script-world-dungeon` dependency (053's binding crate).

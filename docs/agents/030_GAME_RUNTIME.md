@@ -1160,3 +1160,6 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   written since no code changed. `ProcessResources` is still not built: its only other member is
   062's `ActivityKinds`, not built, and threading it from `GameBuilder` through `GameServer::new`
   and `run` touches `lib.rs`, outside this branch. The task stays open.
+- [11-21-2026] (03:58:52) The game's `script-world-dungeon` feature registers
+  `open_shen_script_world_dungeon::PLUGIN` after `script-world-gadget` in `stock_plugins`, and
+  `the_stock_registry_registers_the_seam_last` lists it under the same feature.

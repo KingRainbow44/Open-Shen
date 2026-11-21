@@ -12,6 +12,7 @@ world-ability = []
 world-gadget = ["world-group"]
 world-dungeon = ["world-gadget"]
 player-quest = []
+feature-achievement = ["dep:open-shen-feature-achievement"]
 feature-craft = ["dep:open-shen-feature-craft"]
 feature-exploration = ["dep:open-shen-feature-exploration"]
 feature-gacha = ["dep:open-shen-feature-gacha"]
@@ -22,6 +23,7 @@ feature-tower = ["dep:open-shen-feature-tower"]
 feature-widget = ["dep:open-shen-feature-widget"]
 script-player-quest = ["world-group", "player-quest", "dep:open-shen-script-player-quest"]
 script-world-ability = ["world-group", "world-ability", "dep:open-shen-script-world-ability"]
+script-world-dungeon = ["world-group", "world-dungeon", "dep:open-shen-script-world-dungeon"]
 script-world-gadget = ["world-group", "world-gadget", "dep:open-shen-script-world-gadget"]
 
 [dependencies]
@@ -32,6 +34,7 @@ open-shen-bootstrap = { workspace = true }
 open-shen-common = { workspace = true }
 open-shen-data = { workspace = true }
 open-shen-ecs = { workspace = true }
+open-shen-feature-achievement = { workspace = true, optional = true }
 open-shen-feature-craft = { workspace = true, optional = true }
 open-shen-feature-exploration = { workspace = true, optional = true }
 open-shen-feature-gacha = { workspace = true, optional = true }
@@ -49,6 +52,7 @@ open-shen-resources = { workspace = true }
 open-shen-script = { workspace = true }
 open-shen-script-player-quest = { workspace = true, optional = true }
 open-shen-script-world-ability = { workspace = true, optional = true }
+open-shen-script-world-dungeon = { workspace = true, optional = true }
 open-shen-script-world-gadget = { workspace = true, optional = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
