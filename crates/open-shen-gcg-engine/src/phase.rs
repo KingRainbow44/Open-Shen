@@ -326,8 +326,7 @@ impl Duel {
 mod tests {
     use super::*;
     use crate::ids::SkillId;
-    use crate::setup::PhaseTimers;
-    use crate::testing::{T0, in_main, msgs, pass_round, setup, started, to_main};
+    use crate::testing::{T0, in_main, msgs, pass_round, setup, started, timed, to_main};
     use crate::{Operation, Zone};
 
     fn phase_changes(packs: &[Pack]) -> Vec<Phase> {
@@ -537,18 +536,6 @@ mod tests {
             })
         );
         assert_eq!(duel.phase(), Phase::Fin);
-    }
-
-    fn timed() -> crate::DuelSetup {
-        let mut setup = setup();
-        setup.timers = Some(PhaseTimers {
-            init_ms: 1000,
-            reroll_ms: 2000,
-            action_ms: 3000,
-            die_select_ms: 4000,
-        });
-
-        setup
     }
 
     #[test]

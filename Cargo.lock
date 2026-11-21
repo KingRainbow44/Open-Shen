@@ -3103,6 +3103,8 @@ dependencies = [
 name = "open-shen-gcg-engine"
 version = "0.1.0"
 dependencies = [
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
  "open-shen-resources",
  "thiserror",
  "tracing",

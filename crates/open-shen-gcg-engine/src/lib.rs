@@ -8,11 +8,13 @@ mod ids;
 mod ops;
 mod output;
 mod phase;
+pub mod proto;
 mod reaction;
 mod resolve;
 mod rng;
 mod setup;
 mod state;
+mod store;
 #[cfg(any(test, feature = "test-catalog"))]
 mod testing;
 mod view;

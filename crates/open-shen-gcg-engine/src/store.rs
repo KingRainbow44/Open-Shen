@@ -1,0 +1,450 @@
+use crate::error::StoreError;
+use crate::ids::{CardGuid, CardId, Controller, RuleId, SkillId};
+use crate::ops::Operation;
+use crate::proto::{self, operation_bin::Op};
+use crate::setup::{DeckList, DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
+
+impl DuelSetup {
+    pub fn to_bin(&self) -> proto::DuelSetupBin {
+        let first = match self.first {
+            FirstHand::Random => 0,
+            FirstHand::Fixed(controller) => controller.wire(),
+        };
+        let timers = self.timers.map(|timers| proto::PhaseTimersBin {
+            init_ms: timers.init_ms,
+            reroll_ms: timers.reroll_ms,
+            action_ms: timers.action_ms,
+            die_select_ms: timers.die_select_ms,
+            ..Default::default()
+        });
+
+        proto::DuelSetupBin {
+            rule: self.rule.0,
+            first,
+            seats: self.seats.iter().map(seat_bin).collect(),
+            timers,
+            ..Default::default()
+        }
+    }
+
+    pub fn from_bin(bin: proto::DuelSetupBin) -> Result<Self, StoreError> {
+        let first = match bin.first {
+            0 => FirstHand::Random,
+            value => FirstHand::Fixed(Controller::from_wire(value).ok_or(StoreError::Invalid {
+                field: "first",
+                value: u64::from(value),
+            })?),
+        };
+        let count = bin.seats.len();
+        let seats: [proto::SeatSetupBin; 2] =
+            bin.seats.try_into().map_err(|_| StoreError::Invalid {
+                field: "seats",
+                value: count as u64,
+            })?;
+        let timers = bin.timers.map(|timers| PhaseTimers {
+            init_ms: timers.init_ms,
+            reroll_ms: timers.reroll_ms,
+            action_ms: timers.action_ms,
+            die_select_ms: timers.die_select_ms,
+        });
+
+        Ok(Self {
+            rule: RuleId(bin.rule),
+            first,
+            seats: seats.map(seat_setup),
+            timers,
+        })
+    }
+}
+
+fn seat_bin(seat: &SeatSetup) -> proto::SeatSetupBin {
+    proto::SeatSetupBin {
+        characters: seat.deck.characters.iter().map(|id| id.0).collect(),
+        cards: seat.deck.cards.iter().map(|id| id.0).collect(),
+        card_faces: seat
+            .card_faces
+            .iter()
+            .map(|(id, face)| (id.0, *face))
+            .collect(),
+        card_back: seat.card_back,
+        field_show: seat.field_show,
+        hp_override: seat.hp_override.clone(),
+        npc: seat.kind == SeatKind::Npc,
+        ..Default::default()
+    }
+}
+
+fn seat_setup(bin: proto::SeatSetupBin) -> SeatSetup {
+    let kind = if bin.npc {
+        SeatKind::Npc
+    } else {
+        SeatKind::Player
+    };
+
+    SeatSetup {
+        kind,
+        deck: DeckList {
+            characters: bin.characters.into_iter().map(CardId).collect(),
+            cards: bin.cards.into_iter().map(CardId).collect(),
+        },
+        card_faces: bin
+            .card_faces
+            .into_iter()
+            .map(|(id, face)| (CardId(id), face))
+            .collect(),
+        card_back: bin.card_back,
+        field_show: bin.field_show,
+        hp_override: bin.hp_override,
+    }
+}
+
+impl Operation {
+    pub fn to_bin(&self) -> proto::OperationBin {
+        let guids = |cards: &[CardGuid]| cards.iter().map(|card| card.get()).collect();
+        let op = match self {
+            Self::Redraw { cards } => Op::Redraw(proto::RedrawBin {
+                cards: guids(cards),
+                ..Default::default()
+            }),
+            Self::SelectOnStage { character, dice } => Op::SelectOnStage(proto::SelectOnStageBin {
+                character: character.get(),
+                dice: dice.clone(),
+                ..Default::default()
+            }),
+            Self::Reroll { dice } => Op::Reroll(proto::RerollBin {
+                dice: dice.clone(),
+                ..Default::default()
+            }),
+            Self::Attack { skill, dice } => Op::Attack(proto::AttackBin {
+                skill: skill.0,
+                dice: dice.clone(),
+                ..Default::default()
+            }),
+            Self::PlayCard {
+                card,
+                dice,
+                targets,
+                replace,
+            } => Op::PlayCard(proto::PlayCardBin {
+                card: card.get(),
+                dice: dice.clone(),
+                targets: guids(targets),
+                replace: replace.map_or(0, CardGuid::get),
+                ..Default::default()
+            }),
+            Self::Tune { card, die } => Op::Tune(proto::TuneBin {
+                card: card.get(),
+                die: *die,
+                ..Default::default()
+            }),
+            Self::Pass => Op::Pass(proto::PassBin::default()),
+            Self::Surrender => Op::Surrender(proto::SurrenderBin::default()),
+        };
+
+        proto::OperationBin {
+            op: Some(op),
+            ..Default::default()
+        }
+    }
+
+    pub fn from_bin(bin: proto::OperationBin) -> Result<Self, StoreError> {
+        let op = match bin.op.ok_or(StoreError::Missing("op"))? {
+            Op::Redraw(bin) => Self::Redraw {
+                cards: guids("cards", bin.cards)?,
+            },
+            Op::SelectOnStage(bin) => Self::SelectOnStage {
+                character: guid("character", bin.character)?,
+                dice: bin.dice,
+            },
+            Op::Reroll(bin) => Self::Reroll { dice: bin.dice },
+            Op::Attack(bin) => Self::Attack {
+                skill: SkillId(bin.skill),
+                dice: bin.dice,
+            },
+            Op::PlayCard(bin) => Self::PlayCard {
+                card: guid("card", bin.card)?,
+                dice: bin.dice,
+                targets: guids("targets", bin.targets)?,
+                replace: CardGuid::new(bin.replace),
+            },
+            Op::Tune(bin) => Self::Tune {
+                card: guid("card", bin.card)?,
+                die: bin.die,
+            },
+            Op::Pass(_) => Self::Pass,
+            Op::Surrender(_) => Self::Surrender,
+        };
+
+        Ok(op)
+    }
+}
+
+fn guid(field: &'static str, value: u32) -> Result<CardGuid, StoreError> {
+    CardGuid::new(value).ok_or(StoreError::Invalid {
+        field,
+        value: u64::from(value),
+    })
+}
+
+fn guids(field: &'static str, values: Vec<u32>) -> Result<Vec<CardGuid>, StoreError> {
+    values.into_iter().map(|value| guid(field, value)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use open_shen_protobuf::Message;
+
+    use super::*;
+    use crate::catalog::CardCatalog;
+    use crate::error::OpError;
+    use crate::ids::{CardGuid, CardId, Controller, DuelTime, RuleId, SkillId};
+    use crate::output::Pack;
+    use crate::setup::{DeckList, FirstHand, PhaseTimers, SeatKind, SeatSetup};
+    use crate::state::Duel;
+    use crate::testing::{T0, timed};
+    use crate::view::DuelView;
+
+    fn guid(value: u32) -> CardGuid {
+        CardGuid::new(value).unwrap()
+    }
+
+    fn golden_setup() -> DuelSetup {
+        let player = SeatSetup {
+            kind: SeatKind::Player,
+            deck: DeckList {
+                characters: vec![CardId(1101)],
+                cards: vec![CardId(330_001)],
+            },
+            card_faces: BTreeMap::from([(CardId(330_001), 7)]),
+            card_back: 2,
+            field_show: 3,
+            hp_override: Vec::new(),
+        };
+        let npc = SeatSetup {
+            kind: SeatKind::Npc,
+            deck: DeckList {
+                characters: vec![CardId(1201)],
+                cards: Vec::new(),
+            },
+            card_faces: BTreeMap::new(),
+            card_back: 0,
+            field_show: 0,
+            hp_override: vec![0, 20],
+        };
+
+        DuelSetup {
+            rule: RuleId(1),
+            first: FirstHand::Fixed(Controller::B),
+            seats: [player, npc],
+            timers: Some(PhaseTimers {
+                init_ms: 1000,
+                reroll_ms: 0,
+                action_ms: 300,
+                die_select_ms: 0,
+            }),
+        }
+    }
+
+    const GOLDEN_SETUP: &[u8] = b"\x08\x01\x10\x02\
+        \x1a\x15\x0a\x02\xcd\x08\x12\x03\x91\x92\x14\
+        \x1a\x06\x08\x91\x92\x14\x10\x07\x20\x02\x28\x03\
+        \x1a\x0a\x0a\x02\xb1\x09\x32\x02\x00\x14\x38\x01\
+        \x22\x06\x08\xe8\x07\x18\xac\x02";
+
+    #[test]
+    fn duel_setup_and_operation_store_bins_match_their_golden_bytes_and_round_trip() {
+        let setup = golden_setup();
+        let play = Operation::PlayCard {
+            card: guid(5),
+            dice: vec![0, 2],
+            targets: vec![guid(3)],
+            replace: None,
+        };
+
+        let setup_bytes = setup.to_bin().encode_to_vec();
+        let play_bytes = play.to_bin().encode_to_vec();
+
+        assert_eq!(setup_bytes, GOLDEN_SETUP);
+        assert_eq!(play_bytes, b"\x2a\x09\x08\x05\x12\x02\x00\x02\x1a\x01\x03");
+        let decoded = proto::DuelSetupBin::decode(GOLDEN_SETUP).unwrap();
+        assert_eq!(DuelSetup::from_bin(decoded), Ok(setup));
+        let ops = [
+            Operation::Redraw {
+                cards: vec![guid(9), guid(4)],
+            },
+            Operation::SelectOnStage {
+                character: guid(2),
+                dice: vec![1],
+            },
+            Operation::Reroll { dice: Vec::new() },
+            Operation::Attack {
+                skill: SkillId(11_011),
+                dice: vec![0, 1, 2],
+            },
+            play,
+            Operation::PlayCard {
+                card: guid(6),
+                dice: Vec::new(),
+                targets: Vec::new(),
+                replace: Some(guid(7)),
+            },
+            Operation::Tune {
+                card: guid(8),
+                die: 3,
+            },
+            Operation::Pass,
+            Operation::Surrender,
+        ];
+        for op in ops {
+            let bytes = op.to_bin().encode_to_vec();
+            let decoded = proto::OperationBin::decode(bytes.as_slice()).unwrap();
+            assert_eq!(Operation::from_bin(decoded), Ok(op));
+        }
+    }
+
+    #[test]
+    fn bins_that_name_no_card_or_seat_are_refused() {
+        let empty = proto::OperationBin::default();
+        let no_card = proto::OperationBin {
+            op: Some(proto::operation_bin::Op::Tune(proto::TuneBin::default())),
+            ..Default::default()
+        };
+        let mut one_seat = golden_setup().to_bin();
+        one_seat.seats.pop();
+        let mut bad_first = golden_setup().to_bin();
+        bad_first.first = 3;
+
+        assert_eq!(Operation::from_bin(empty), Err(StoreError::Missing("op")));
+        assert_eq!(
+            Operation::from_bin(no_card),
+            Err(StoreError::Invalid {
+                field: "card",
+                value: 0
+            })
+        );
+        assert_eq!(
+            DuelSetup::from_bin(one_seat),
+            Err(StoreError::Invalid {
+                field: "seats",
+                value: 1
+            })
+        );
+        assert_eq!(
+            DuelSetup::from_bin(bad_first),
+            Err(StoreError::Invalid {
+                field: "first",
+                value: 3
+            })
+        );
+    }
+
+    type Log = Vec<(Controller, Vec<u8>)>;
+
+    /// What a host does on restore: decode the snapshot, then `new`, `start` and `apply` in order.
+    fn replay(
+        catalog: &CardCatalog,
+        setup: &[u8],
+        seed: u64,
+        log: &Log,
+        now: DuelTime,
+    ) -> Result<(Duel, usize), OpError> {
+        let setup = DuelSetup::from_bin(proto::DuelSetupBin::decode(setup).unwrap()).unwrap();
+        let mut duel = Duel::new(catalog, setup, seed).unwrap();
+        let mut packs = duel.start(catalog, now).len();
+        for (who, bytes) in log {
+            let op = Operation::from_bin(proto::OperationBin::decode(bytes.as_slice()).unwrap());
+            packs += duel.apply(catalog, *who, op.unwrap(), now)?.len();
+        }
+
+        Ok((duel, packs))
+    }
+
+    fn untimed(mut view: DuelView) -> DuelView {
+        view.timers.clear();
+        view
+    }
+
+    /// A timed duel driven by hand and by timeouts, logged the way a host logs it.
+    fn played(catalog: &CardCatalog) -> (Duel, usize, Log) {
+        let mut duel = Duel::new(catalog, timed(), 7).unwrap();
+        let mut packs = duel.start(catalog, T0).len();
+        let mut log = Log::new();
+        let mut record = |log: &mut Log, applied: Vec<(Controller, Operation, Vec<Pack>)>| {
+            for (who, op, out) in applied {
+                packs += out.len();
+                log.push((who, op.to_bin().encode_to_vec()));
+            }
+        };
+        let apply = |duel: &mut Duel, who: Controller, op: Operation| {
+            let now = DuelTime(500);
+            let out = duel.apply(catalog, who, op.clone(), now).unwrap();
+            vec![(who, op, out)]
+        };
+
+        let redraw = duel.field(Controller::A).hand[..2].to_vec();
+        let applied = apply(
+            &mut duel,
+            Controller::A,
+            Operation::Redraw { cards: redraw },
+        );
+        record(&mut log, applied);
+        let applied = duel.tick(catalog, DuelTime(1000));
+        record(&mut log, applied);
+        let character = duel.field(Controller::B).characters[1];
+        let op = Operation::SelectOnStage {
+            character,
+            dice: Vec::new(),
+        };
+        let applied = apply(&mut duel, Controller::B, op);
+        record(&mut log, applied);
+        let applied = duel.tick(catalog, DuelTime(2500));
+        record(&mut log, applied);
+        let op = Operation::Reroll { dice: vec![0, 1] };
+        let applied = apply(&mut duel, Controller::A, op);
+        record(&mut log, applied);
+        let applied = duel.tick(catalog, DuelTime(5000));
+        record(&mut log, applied);
+        let character = duel.field(Controller::A).characters[2];
+        let op = Operation::SelectOnStage {
+            character,
+            dice: vec![0],
+        };
+        let applied = apply(&mut duel, Controller::A, op);
+        record(&mut log, applied);
+        let applied = duel.tick(catalog, DuelTime(20_000));
+        record(&mut log, applied);
+
+        (duel, packs, log)
+    }
+
+    #[test]
+    fn replaying_the_logged_operations_reaches_the_same_state_and_pack_count() {
+        let catalog = CardCatalog::for_tests().build();
+        let (duel, packs, log) = played(&catalog);
+        let setup = timed().to_bin().encode_to_vec();
+
+        let (replayed, replayed_packs) =
+            replay(&catalog, &setup, 7, &log, DuelTime(90_000)).unwrap();
+
+        assert_eq!(log.len(), 8);
+        assert_eq!(replayed_packs, packs);
+        for viewer in Controller::ALL {
+            assert_eq!(untimed(replayed.view(viewer)), untimed(duel.view(viewer)));
+        }
+        assert_eq!(replayed.round(), duel.round());
+    }
+
+    #[test]
+    fn a_replay_entry_apply_refuses_fails_the_replay() {
+        let catalog = CardCatalog::for_tests().build();
+        let (_, _, mut log) = played(&catalog);
+        let setup = timed().to_bin().encode_to_vec();
+        log.remove(0);
+
+        let replayed = replay(&catalog, &setup, 7, &log, DuelTime(90_000));
+
+        assert!(replayed.is_err());
+    }
+}

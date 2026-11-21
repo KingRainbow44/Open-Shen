@@ -9,6 +9,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 
 ---
 
+- `build.rs`: `InternalBuild` over `proto/` into package `open_shen.gcg_engine`.
+- `proto/store.proto`: Room snapshot messages `DuelSetupBin`, `SeatSetupBin`, `PhaseTimersBin`,
+  `OperationBin` and one message per operation; pinned by `proto/schema.lock`.
 - `src/catalog.rs`: `CardCatalog::load` from `GcgTables`: `CharacterDef`, `CardDef`, `SkillDef`
   with `SkillRun` (generic `Effect_Damage_<Element>_<N>` skills synthesised by `generic_damage`,
   the rest `Unwritten`), `ReactionTable` by unordered pair and rule list, `RuleConfig`,
@@ -29,6 +32,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `CardSnapshot`.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
   the phase steps from opening to round end.
+- `src/proto.rs`: The generated store messages and the schema lock test.
 - `src/reaction.rs`: `Aura`, which element stays or reacts, and the attach tokens.
 - `src/resolve.rs`: The action queue: skills, triggered effects first, defeats and the die queue.
 - `src/rng.rs`: `DuelRng`, xoshiro256** seeded through SplitMix64, with `below` and `shuffle`.
@@ -36,6 +40,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `PhaseTimers`.
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
   `Outcome`, `DuelStats`; `Duel::new` checks decks, places characters and shuffles.
+- `src/store.rs`: `DuelSetup` and `Operation` to and from their store messages, and the replay
+  tests.
 - `src/testing.rs`: `TestCatalog`, the hand-made catalog builder (tests and the `test-catalog`
   feature).
 - `src/view.rs`: `Duel::view` and `Duel::render`, redacted per viewer.

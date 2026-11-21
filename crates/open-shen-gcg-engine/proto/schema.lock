@@ -1,0 +1,48 @@
+# open_shen.gcg_engine; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message AttackBin
+  field 1 skill uint32 implicit
+  field 2 dice uint32 repeated
+message DuelSetupBin
+  field 1 rule uint32 implicit
+  field 2 first uint32 implicit
+  field 3 seats SeatSetupBin repeated
+  field 4 timers PhaseTimersBin implicit
+message OperationBin
+  field 1 redraw RedrawBin implicit oneof op
+  field 2 select_on_stage SelectOnStageBin implicit oneof op
+  field 3 reroll RerollBin implicit oneof op
+  field 4 attack AttackBin implicit oneof op
+  field 5 play_card PlayCardBin implicit oneof op
+  field 6 tune TuneBin implicit oneof op
+  field 7 pass PassBin implicit oneof op
+  field 8 surrender SurrenderBin implicit oneof op
+message PassBin
+message PhaseTimersBin
+  field 1 init_ms uint64 implicit
+  field 2 reroll_ms uint64 implicit
+  field 3 action_ms uint64 implicit
+  field 4 die_select_ms uint64 implicit
+message PlayCardBin
+  field 1 card uint32 implicit
+  field 2 dice uint32 repeated
+  field 3 targets uint32 repeated
+  field 4 replace uint32 implicit
+message RedrawBin
+  field 1 cards uint32 repeated
+message RerollBin
+  field 1 dice uint32 repeated
+message SeatSetupBin
+  field 1 characters uint32 repeated
+  field 2 cards uint32 repeated
+  field 3 card_faces map<uint32,uint32> repeated
+  field 4 card_back uint32 implicit
+  field 5 field_show uint32 implicit
+  field 6 hp_override uint32 repeated
+  field 7 npc bool implicit
+message SelectOnStageBin
+  field 1 character uint32 implicit
+  field 2 dice uint32 repeated
+message SurrenderBin
+message TuneBin
+  field 1 card uint32 implicit
+  field 2 die uint32 implicit

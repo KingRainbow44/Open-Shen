@@ -322,7 +322,7 @@ mod duels {
     use crate::ids::{CardGuid, Controller, DuelTime};
     use crate::ops::Operation;
     use crate::output::{Msg, Pack};
-    use crate::setup::{DuelSetup, FirstHand, SeatKind, SeatSetup};
+    use crate::setup::{DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
     use crate::state::{Duel, Life};
 
     pub(crate) const T0: DuelTime = DuelTime(0);
@@ -344,6 +344,19 @@ mod duels {
             seats: [seat.clone(), seat],
             timers: None,
         }
+    }
+
+    /// `setup` with every wait timed: init 1s, reroll 2s, action 3s, die select 4s.
+    pub(crate) fn timed() -> DuelSetup {
+        let mut setup = setup();
+        setup.timers = Some(PhaseTimers {
+            init_ms: 1000,
+            reroll_ms: 2000,
+            action_ms: 3000,
+            die_select_ms: 4000,
+        });
+
+        setup
     }
 
     pub(crate) fn started(catalog: &CardCatalog, setup: DuelSetup, seed: u64) -> Duel {
