@@ -1,16 +1,19 @@
 //! The weekend merchant, official `HomeLimitedShopComp`: window, goods roll, buys and spot.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{HomeLimitedShopGoods, HomeLimitedShopInfoChangeNotify, ItemParam};
 use open_shen_resources::{HomeLeastShopRow, HomeLimitShopRow, HomeTables};
 use open_shen_types::{GadgetId, ItemId, Retcode, SceneId, Uid, UnixMillis};
+use tracing::warn;
 
 use crate::arrangement::{Pose, SceneArrangement};
 use crate::events::HomeShopRefreshed;
 use crate::module::{HomeModules, ModuleState};
 use crate::root::{HomeLevel, home_root};
+use crate::scenes::respawn_live;
 use crate::visitors::{HomeRole, role};
 
 const WEEKEND_DJINN_PARAM: &str = "CONST_VALUE_HOME_WEEKEND_DJINN_PARAM";
@@ -289,8 +292,48 @@ pub fn check_refresh(world: &mut World, now: UnixMillis) {
             .map(|(module, spot)| (*module, *spot))
             .collect(),
     };
+    let spot_moved = modules
+        .current
+        .is_some_and(|module| shop.djinn.get(&module) != before.djinn.get(&module));
     world.entity_mut(root).insert(shop);
     emit(world, event);
+    if spot_moved {
+        respawn_live(world);
+    }
+}
+
+/// A wall timer at the next open or close: the merchant comes or goes and the goods may roll.
+pub(crate) fn start_timer(world: &mut World) {
+    let Some(root) = home_root(world) else {
+        return;
+    };
+    let now = world.resource::<WallClock>().now();
+    let offset = world.resource::<HomeWeekClock>().utc_offset_minutes;
+    let time = shop_time(now, offset, &params(world));
+    let next = if now < time.open {
+        time.open
+    } else {
+        time.close
+    };
+
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: Duration::from_millis(next.0.saturating_sub(now.0)),
+        repeat: Repeat::Once,
+        owner: root,
+        callback: on_timer,
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, spec) {
+        warn!("home shop timer not scheduled: {error}");
+    }
+}
+
+fn on_timer(world: &mut World, _: Fired) {
+    let now = world.resource::<WallClock>().now();
+    check_refresh(world, now);
+    respawn_live(world);
+    start_timer(world);
 }
 
 /// Official `refreshShopGoods`: per pool, distinct goods by weight, repeating only after a cycle.
@@ -630,6 +673,24 @@ mod tests {
             (goods, 1, 2)
         );
         assert_eq!(listed.cost_item_list[0].count, 100);
+    }
+
+    #[test]
+    fn the_shop_timer_fires_at_each_close_and_open() {
+        let mut world = shop_world();
+        let close = at(4 * HOUR_MS);
+        let open = at(4 * DAY_MS + 4 * HOUR_MS);
+
+        start_timer(&mut world);
+        assert_eq!(next_deadline(&world), Some(close));
+        world.resource_mut::<WallClock>().set(close);
+        fire_due(&mut world, &mut |_| {});
+        assert_eq!(next_deadline(&world), Some(open));
+        world.resource_mut::<WallClock>().set(open);
+        fire_due(&mut world, &mut |_| {});
+
+        assert_eq!(goods_of(&world).len(), 3);
+        assert_eq!(next_deadline(&world), Some(at(WEEK_MS + 4 * HOUR_MS)));
     }
 
     #[test]

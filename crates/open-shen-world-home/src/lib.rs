@@ -60,6 +60,7 @@ fn init(world: &mut World, init: &WorldInit) {
     }
     init_resources(world);
     root::spawn_root(world, init.owner);
+    shop::start_timer(world);
 }
 
 /// The game preset may insert these first; a world without them gets the defaults.

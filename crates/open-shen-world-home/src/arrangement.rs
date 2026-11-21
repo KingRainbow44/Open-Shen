@@ -586,6 +586,7 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
     if let Some(mut frames) = entity.get_mut::<HomePictureFrames>() {
         sync_frames(&mut frames, tables, module_id, &proposed);
     }
+    crate::shop::check_refresh(world, now);
     crate::spawn::respawn(world, scene_id);
     emit(world, changed);
     if comfort_after != comfort_before {
