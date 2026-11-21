@@ -210,11 +210,15 @@ authorities read.
 - `src/meta.rs`: The meta invoke rows: modifier change (its `Actor_HpThresholdRatio`, fight prop
   properties and `duration` evaluated on the parent instance; an applied one with a
   `server_buff_uid` marks that buff added through world-combat's `record_modifier_added`), lose
-  HP, special float argument, override params, global values, add and remove ability, modifier
-  apply entity and durability (one with both named floats 0, as every 7.2 one is, keeps the
-  stored durability), pose parameter, element reaction (world-combat's `record_reaction`).
+  HP, special float argument, override params, global values, add and remove ability (the
+  client's echo of an embryo keeps the embryo, its server map and its control block entry),
+  modifier apply entity and durability (one with both named floats 0, as every 7.2 one is, keeps
+  the stored durability), pose parameter, element reaction (world-combat's `record_reaction`).
   - [ ] **In-game:** eat an ATK-boosting dish, then teleport to a waypoint; after loading the
     attributes page shows the dish's ATK bonus once and the buff icon is still there.
+  - [ ] **In-game:** log in, teleport to a waypoint in the same scene, then let the current
+    avatar die to a monster and revive the team at a Statue or with a revive dish or `heal`;
+    E, Q and normal attacks work on every avatar without a relog.
 - `src/modifier.rs`: `AppliedModifier`, `Modifiers` keyed by scope and id, `AbilityConfig` (the
   modifier id bound, official 2000 by default, and the `use_server_override_map` switch, off),
   `AbilitySwitches` (`use_server_dynamic_value` and `expire_modifiers`, both off),

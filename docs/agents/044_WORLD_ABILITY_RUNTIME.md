@@ -1423,3 +1423,18 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   (`removals_sent_while_a_reload_begins_leave_the_avatar_whole`, seen failing first).
 - [11-21-2026] (06:55:00) In-game: after a guest joined and the host reloaded, the host's Kaeya
   and Traveler normal attacked and cast their skills on hits; the `init.rs` check is ticked.
+- [11-21-2026] (14:20:00) Skills locked after death, fixed on `fix/world-ability-skills-after-death`.
+  The 7.2 client answers its scene init with a `ClientAbilityChangeNotify` that echoes every
+  avatar and team embryo as `META_ADD_NEW_ABILITY`, same id, name and override (all 112 echoes of
+  a captured login matched). `add_new_ability` replaced each embryo with a `Client` instance, so
+  every later `ability_control_block` was empty: the `SceneTeamUpdateNotify` of the next
+  same-scene teleport or scene entry carried no embryos, the client rebuilt the avatars without
+  their skill abilities and E stopped casting until a relog. The deaths in the report only
+  followed such a teleport. Design: an add whose id holds an embryo of the same name and override
+  merges the client's override map into it and keeps its origin, server map and mixin state
+  (`the_client_echo_of_an_embryo_keeps_it_in_the_control_block`, seen failing first); any other
+  add is unchanged. Official 3.4 `addNewAbility` refuses a name the entity already holds
+  ("duplicate ability", a fail notify) and builds the control block from its own
+  `target_ability_id_list_`, never touched by a client add; merging silently instead of failing
+  is an agent pick, since the 7.2 client sends the echo on every init. In-game check recorded
+  unticked in `INDEX.md` (`src/meta.rs`).
