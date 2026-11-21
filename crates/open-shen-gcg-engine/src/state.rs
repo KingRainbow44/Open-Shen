@@ -204,6 +204,10 @@ impl Duel {
             .rule(setup.rule)
             .ok_or(SetupError::UnknownRule(setup.rule))?
             .clone();
+        let unrunnable = catalog.unrunnable_reactions(&rule);
+        if !unrunnable.is_empty() {
+            return Err(SetupError::UnrunnableReactions(rule.id, unrunnable));
+        }
         for controller in Controller::ALL {
             check_seat(catalog, controller, &setup.seats[controller.index()])?;
         }
@@ -597,6 +601,7 @@ fn check_seat(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ids::SkillId;
     use crate::ops::Operation;
     use crate::setup::DeckList;
     use crate::testing::{T0, TestCatalog, setup};
@@ -633,6 +638,26 @@ mod tests {
         assert_eq!(
             refused,
             SetupError::Unplayable(Controller::B, vec![TestCatalog::UNWRITTEN])
+        );
+    }
+
+    #[test]
+    fn a_rule_enabling_an_unwritten_reaction_is_refused_at_setup() {
+        let catalog = CardCatalog::for_tests()
+            .skill(
+                102,
+                "Reaction_102",
+                crate::catalog::SkillTag::Passive,
+                &[],
+                0,
+            )
+            .build();
+
+        let refused = Duel::new(&catalog, setup(), 1).unwrap_err();
+
+        assert_eq!(
+            refused,
+            SetupError::UnrunnableReactions(TestCatalog::RULE, vec![SkillId(102)])
         );
     }
 

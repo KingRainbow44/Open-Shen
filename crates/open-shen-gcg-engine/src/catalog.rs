@@ -226,6 +226,20 @@ impl CardCatalog {
         unplayable
     }
 
+    /// Skills of the reactions `rule` enables that cannot run, sorted, each once.
+    pub fn unrunnable_reactions(&self, rule: &RuleConfig) -> Vec<SkillId> {
+        let mut skills: Vec<SkillId> = Vec::new();
+        for reaction in self.reactions.pairs.values().flatten() {
+            if rule.reactions.contains(&reaction.id) && !self.can_run(reaction.skill) {
+                skills.push(reaction.skill);
+            }
+        }
+        skills.sort_unstable();
+        skills.dedup();
+
+        skills
+    }
+
     fn can_run(&self, skill: SkillId) -> bool {
         self.skills
             .get(&skill)
@@ -692,7 +706,7 @@ mod tests {
         assert!(!catalog.is_playable(CardId(1101)));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0x3c20_98be_17d7_9953;
+    const GOLDEN_FINGERPRINT: u64 = 0x8a00_bdbe_8165_f60d;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {

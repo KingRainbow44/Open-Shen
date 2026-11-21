@@ -16,6 +16,8 @@ pub enum SetupError {
     Unplayable(Controller, Vec<CardId>),
     #[error("unknown rule {0:?}")]
     UnknownRule(RuleId),
+    #[error("rule {0:?}: reaction skills not playable yet: {1:?}")]
+    UnrunnableReactions(RuleId, Vec<SkillId>),
 }
 
 /// An operation `apply` refused; the duel is unchanged and no pack was produced.

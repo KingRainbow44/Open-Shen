@@ -9,7 +9,7 @@ use crate::error::CatalogError;
 use crate::ids::{CardId, RuleId};
 use crate::setup::DeckList;
 
-/// Hand-made rows loaded through `CardCatalog::load`: four characters, 15 events, a few odd cards.
+/// Hand-made rows through `CardCatalog::load`: four characters, 15 events, reactions of Physical 1.
 #[derive(Default)]
 pub struct TestCatalog {
     characters: Vec<GcgCharRow>,
@@ -81,7 +81,7 @@ impl TestCatalog {
         ] {
             catalog = catalog.reaction(id, first, second, id).skill(
                 id,
-                &format!("Reaction_{id}"),
+                "Effect_Damage_Physic_1",
                 SkillTag::Passive,
                 &[],
                 0,
