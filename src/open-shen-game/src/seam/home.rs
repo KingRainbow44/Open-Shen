@@ -224,7 +224,7 @@ fn add_exp(world: &mut World, intent: AddHomeExp) {
     );
 }
 
-/// Official `FurnitureMake::onOfflineOpExec`: a friend's help speeds up every unfinished craft.
+/// Official `FurnitureMake::onOfflineOpExec`: the help keeps its own time, the speedup is now.
 pub(crate) fn on_furniture_help(
     world: &mut World,
     player: Entity,
@@ -234,11 +234,16 @@ pub(crate) fn on_furniture_help(
         return Err(OfflineOpRejected("not a furniture help".to_owned()));
     };
     let now = world.resource::<WallClock>().now();
+    let now_secs = u32::try_from(now.0 / 1000).unwrap_or(u32::MAX);
     let helper = HelpRecord {
         uid: Uid(help.helper_uid),
         name: help.helper_name.clone(),
         icon: help.helper_icon,
-        time_secs: u32::try_from(now.0 / 1000).unwrap_or(u32::MAX),
+        time_secs: if help.time_secs == 0 {
+            now_secs
+        } else {
+            help.time_secs
+        },
     };
     make::apply_help(world, player, helper);
     Ok(())
@@ -267,6 +272,8 @@ mod tests {
 
     const OWNER: Uid = Uid(10001);
     const HELPER: Uid = Uid(10002);
+    /// Before the apply time the test's wall clock reads.
+    const HELP_SECS: u32 = 1_795_000_000;
     const HOME: WorldKey = WorldKey {
         kind: WorldKind::Home,
         owner: OWNER,
@@ -438,6 +445,7 @@ mod tests {
             helper_uid: HELPER.0,
             helper_name: "Friend".to_owned(),
             helper_icon: 7,
+            time_secs: HELP_SECS,
             ..FurnitureMakeHelp::default()
         };
         OfflineOp {
@@ -488,5 +496,6 @@ mod tests {
             (helped.uid, helped.name.as_str(), helped.icon),
             (HELPER, "Friend", 7)
         );
+        assert_eq!(helped.time_secs, HELP_SECS);
     }
 }
