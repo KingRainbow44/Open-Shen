@@ -992,3 +992,7 @@ None.
 - [11-20-2026] (12:20:30) From 043's stamina drown: an avatar saved dead keeps its saved HP,
   clamped to max, as official `Avatar::fromBin`, so a drowned team that relogs gets the no-hurt
   revive; the test is now `an_avatar_saved_dead_stays_dead_with_its_saved_hp`. Not run in-game.
+- [11-21-2026] (00:15:00) In-game on 7.2: Kaeya's skill on a hilichurl dropped three Cryo
+  particles, each adding 3 energy to his on-field burst ring; the off-field Electro avatar got
+  0.69 per particle in the server log. The particle check is split: the on-field part is ticked,
+  the off-field comparison stays open with its ratio corrected to about a fifth.

@@ -2537,3 +2537,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     `Creator` client gadget owned by an avatar reads level 1 (Client-created gadgets step 4).
   - New open task: weapon props and HP at spawn (`WeaponGadget::init`). The Platforms design
     block and `PlatformKind::Ability`'s doc comment are corrected.
+- [11-21-2026] (00:15:00) In-game on 7.2: B switched Kaeya from Dull Blade to Cool Steel with A in
+  B's world, and both saw the new sword; the `weapon.rs` switch check is ticked. The 7.2 client's
+  catalyst and bow normal attacks name the avatar or the arrow, never the weapon entity, so the
+  weapon attacker check stays open with nothing on this client to drive it.
