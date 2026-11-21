@@ -13,7 +13,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables` with
   `trial_template` (official `findTrialAvatarTemplateConfig`), `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
   `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables` (with the general and mp play match rows), `DropTables` (with the reward rows), `CraftTables`,
-  `WatcherTables`, `TowerTables` with the checked schedule override) with their loaders, which collect every error of the area;
+  `WatcherTables`, `TowerTables` with the checked schedule override, `WorldSpawnTables` for
+  `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
   `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`).
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
   pack path, gadget configs by name (`BinOutput/Gadget/**`, the first in path order kept), the
@@ -263,6 +264,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/vision.rs`: `VisionRow` and `VisionRows`, the `Server/VisionLevel.json` overlay (040) by
   level name with `iter` over every row, read into `SceneTables::vision`; empty when the pack has
   none.
+- `server/world_spawn.rs`: `WorldSpawnRow` and `WorldSpawn`, the fan-made `Server/WorldSpawns.json`
+  overlay (Grasscutter's `Spawns.json` shape) keyed by scene and group, required once asked for.
 - `table.rs`: `Row`, `Table` (sorted, binary search, duplicate and key-0 rules) and `MultiTable`.
 - `weather_area.rs`: `WeatherAreaShapes` and `WeatherAreaShape` (polygon, accurate border, height
   border) from `Scripts/Scene/<N>/scene<N>_weather_areas.json`, read into `SceneTables` when

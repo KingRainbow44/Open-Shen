@@ -8,3 +8,4 @@ pub(crate) mod reliquary_weight;
 pub(crate) mod subfield;
 pub(crate) mod tower_override;
 pub(crate) mod vision;
+pub(crate) mod world_spawn;

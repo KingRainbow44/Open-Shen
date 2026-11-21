@@ -2525,6 +2525,20 @@ fn the_real_pack_vision_rows_match_the_seed() {
 }
 
 #[test]
+fn the_real_pack_world_spawn_seed_loads_its_monster_spawns() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::WorldSpawns]).unwrap();
+
+    let spawns = &resources.world_spawns().spawns;
+    assert_eq!(spawns.len(), 3194);
+    let camp = spawns.get((SceneId(1), GroupId(111101012))).unwrap();
+    assert_eq!(camp.spawns[0].monster_id, Some(MonsterId(21010101)));
+}
+
+#[test]
 fn the_real_pack_watcher_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;

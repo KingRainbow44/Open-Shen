@@ -22,6 +22,7 @@ mod weather_area;
 pub use area::{
     Area, AvatarTables, CraftTables, DropTables, DungeonTables, GadgetTables, ItemTables,
     MonsterTables, NpcTables, SceneTables, TowerTables, WatcherTables, WeaponTables,
+    WorldSpawnTables,
 };
 pub use binout::ability::action::{
     AbilityFormula, ActionKind, ActionParams, AffixStartParams, AttackByEnergyParams,
@@ -159,5 +160,6 @@ pub use server::subfield::{
 };
 pub use server::tower_override::TowerScheduleOverride;
 pub use server::vision::{VisionRow, VisionRows};
+pub use server::world_spawn::{WorldSpawn, WorldSpawnRow};
 pub use table::{MultiTable, Row, Table};
 pub use weather_area::{WeatherAreaShape, WeatherAreaShapes};
