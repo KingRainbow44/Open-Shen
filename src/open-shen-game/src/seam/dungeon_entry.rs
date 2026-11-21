@@ -10,6 +10,7 @@ use open_shen_proto::game::{
 };
 use open_shen_types::{DungeonId, PointId, Retcode, SceneId, UnixMillis};
 use open_shen_world_dungeon::entry::{DailyEntrance, daily_entrances, dungeons_at, recommend};
+use open_shen_world_scene::BIG_WORLD_MAIN_SCENE;
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
@@ -135,20 +136,13 @@ fn point_info(
     })
 }
 
-/// Official `onGetDailyDungeonEntryInfoReq`, which ignores `scene_id` for the main world scene.
+/// Official `onGetDailyDungeonEntryInfoReq`: the requester's big world scene, from any world.
 fn daily_dungeon_entry_info(
     world: &mut World,
     ctx: &HandlerCtx,
     _req: GetDailyDungeonEntryInfoReq,
 ) -> GetDailyDungeonEntryInfoRsp {
-    let Some(scene_id) = world.resource::<WorldState>().main_scene else {
-        debug!(
-            "{} gets no daily dungeon entry info: no main scene",
-            ctx.uid
-        );
-        return daily_refused(Retcode::FAIL);
-    };
-
+    let scene_id = BIG_WORLD_MAIN_SCENE;
     let data = &world.resource::<GameData>().0;
     let now = world.resource::<WallClock>().now();
     let week_day = dungeon_records::week_day(now, *world.resource::<DailyRules>());
@@ -163,7 +157,10 @@ fn daily_dungeon_entry_info(
                 "{} gets no daily entry info: scene {scene_id} point {point_id} is no entrance",
                 ctx.uid
             );
-            return daily_refused(Retcode::NOT_FOUND_CONFIG);
+            return GetDailyDungeonEntryInfoRsp {
+                retcode: Retcode::NOT_FOUND_CONFIG.0,
+                ..GetDailyDungeonEntryInfoRsp::default()
+            };
         }
     };
 
@@ -175,13 +172,6 @@ fn daily_dungeon_entry_info(
 
     GetDailyDungeonEntryInfoRsp {
         daily_dungeon_info_list,
-        ..GetDailyDungeonEntryInfoRsp::default()
-    }
-}
-
-fn daily_refused(retcode: Retcode) -> GetDailyDungeonEntryInfoRsp {
-    GetDailyDungeonEntryInfoRsp {
-        retcode: retcode.0,
         ..GetDailyDungeonEntryInfoRsp::default()
     }
 }

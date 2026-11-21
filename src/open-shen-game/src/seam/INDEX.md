@@ -55,9 +55,10 @@ and info hooks, and the moderation callout.
   not live carry no `point_id`; world-dungeon's `entry::dungeons_at` (daily domains by
   player-core's `dungeon_records::week_day`) and `recommend` with player-core's
   `dungeon_records::entry_info`, both from the world owner. The `GetDailyDungeonEntryInfoReq`
-  handler (official `onGetDailyDungeonEntryInfoReq`): the world's main scene (`FAIL` without
-  one), world-dungeon's `entry::daily_entrances` with the requester's level and point unlocks,
-  each recommendation filled by `dungeon_records::entry_info` for the requester.
+  handler (official `onGetDailyDungeonEntryInfoReq`): world-scene's `BIG_WORLD_MAIN_SCENE` from
+  any world, the home included; world-dungeon's `entry::daily_entrances` with the requester's
+  level and point unlocks, each recommendation filled by `dungeon_records::entry_info` for the
+  requester.
   - [x] **In-game:** press F at a domain entrance (scene 3 point 42, Valley of Remembrance); the
     entry panel opens listing its difficulties, and the first one can be entered.
   - [x] **In-game:** press F at a daily domain entrance (scene 3 point 131) on a weekday; the
@@ -66,6 +67,8 @@ and info hooks, and the moderation callout.
     panel lists every series.
   - [ ] **In-game:** open the Adventurer's Handbook, Domains tab; the daily domains list with
     their rewards for today.
+  - [ ] **In-game:** in the Serenitea Pot, open the Adventurer's Handbook, Domains tab; the same
+    domains list as in Teyvat.
 - `equip.rs`: The `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq` handlers: official
   `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`) and `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`),
   then player-core's `equip`, and `upgrade_in_order` (the 3.4 pair when its count is set, then

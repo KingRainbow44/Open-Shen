@@ -817,8 +817,9 @@ intents. Lua reads of activity state are mechanism 7.
   request window; the rest is an in-game check.
 - `GetDailyDungeonEntryInfoReq { scene_id }` (`dungeon_entry.rs`, the Adventurer's Handbook
   Domains tab): read-only, official `onGetDailyDungeonEntryInfoReq`, no request window. Official
-  ignores `scene_id` and reads the requester's own main world scene; the seam takes the world's
-  main scene, `FAIL` when it has none. 050 `entry::daily_entrances` walks the entrances with the
+  ignores `scene_id` and reads the requester's own big world main scene from any world, the
+  home included; the seam takes world-scene's `BIG_WORLD_MAIN_SCENE` (scene 3), never the current
+  world's `main_scene`. 050 `entry::daily_entrances` walks the handbook entrances with the
   requester's level, `dungeon_records::week_day` and player-core's
   `scene_progress::is_point_unlocked` for the requester; an `Err` is `NOT_FOUND_CONFIG` with an
   empty list (official keeps the entries before it). Each entrance becomes a
@@ -1775,3 +1776,8 @@ None.
   6912) as official `onGetDailyDungeonEntryInfoReq` over 050's `daily_entrances`: the world's
   main scene, the requester's level, point unlocks and records; `recommend_dungeon_id` stays 0
   as official. In-game check on the seam index.
+- [11-21-2026] (05:41:17) Review fixes on `feat/game-daily-dungeon-entry`:
+  `GetDailyDungeonEntryInfoReq` reads world-scene's `BIG_WORLD_MAIN_SCENE` from any world, so
+  the Serenitea Pot lists the domains as official does (the `FAIL` without a main scene is gone),
+  and 050's walk lists every `isShowInAdvHandbook` entrance. A second in-game check on the seam
+  index covers the home.
