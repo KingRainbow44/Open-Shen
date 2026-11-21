@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{OpenStateChangeNotify, Retcode, SetOpenStateReq, SetOpenStateRsp};
+use open_shen_proto::game::{
+    OpenStateChangeNotify, OpenStateUpdateNotify, Retcode, SetOpenStateReq, SetOpenStateRsp,
+};
 use open_shen_resources::{OpenStateCondType, OpenStateRow};
 
 use super::cond::{self, CondKey, CondKind};
@@ -38,37 +40,59 @@ pub struct OpenStateRules {
 
 /// For item use `ITEM_USE_SET_OPEN_STATE` and admin commands; the only way to close a state.
 pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32) {
-    set_many(world, player, [(id, value)]);
+    let changed = store(world, player, [(id, value)]);
+    if changed.is_empty() {
+        return;
+    }
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        let open_state_map = changed.iter().map(|(id, value)| (id.0, *value)).collect();
+        let notify = OpenStateChangeNotify {
+            open_state_map,
+            ..Default::default()
+        };
+        send(world, Recipient::Player(uid), notify);
+    }
+    emit_changed(world, player, changed);
 }
 
-/// One `OpenStateChangeNotify` of the states whose last given value differs; none if none do.
+/// Official GM `OPEN_STATE all`: stored silently, then one `OpenStateUpdateNotify` of all stored.
 pub fn set_many(
     world: &mut World,
     player: Entity,
     states: impl IntoIterator<Item = (OpenStateId, u32)>,
 ) {
-    let Some(mut open_states) = world.get_mut::<OpenStates>(player) else {
+    let changed = store(world, player, states);
+    if changed.is_empty() {
         return;
+    }
+    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
+    if let (Some(uid), Some(states)) = (uid, world.get::<OpenStates>(player)) {
+        let open_state_map = states.iter().map(|(id, value)| (id.0, value)).collect();
+        let notify = OpenStateUpdateNotify {
+            open_state_map,
+            ..Default::default()
+        };
+        send(world, Recipient::Player(uid), notify);
+    }
+    emit_changed(world, player, changed);
+}
+
+/// Stores the states whose last given value differs from the stored one and returns them.
+fn store(
+    world: &mut World,
+    player: Entity,
+    states: impl IntoIterator<Item = (OpenStateId, u32)>,
+) -> BTreeMap<OpenStateId, u32> {
+    let Some(mut open_states) = world.get_mut::<OpenStates>(player) else {
+        return BTreeMap::new();
     };
     let mut changed: BTreeMap<_, _> = states.into_iter().collect();
     changed.retain(|id, value| open_states.get(*id) != *value);
     open_states.0.extend(&changed);
-    if changed.is_empty() {
-        return;
-    }
+    changed
+}
 
-    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
-        let open_state_map = changed.iter().map(|(id, value)| (id.0, *value)).collect();
-        send(
-            world,
-            Recipient::Player(uid),
-            OpenStateChangeNotify {
-                open_state_map,
-                ..Default::default()
-            },
-        );
-    }
-
+fn emit_changed(world: &mut World, player: Entity, changed: BTreeMap<OpenStateId, u32>) {
     for (id, value) in changed {
         emit_player(
             world,
@@ -191,7 +215,6 @@ pub(crate) fn on_set_open_state(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::MessageKind;
-    use open_shen_proto::game::OpenStateUpdateNotify;
 
     use super::*;
     use crate::basic::notify_all;
@@ -308,45 +331,96 @@ mod tests {
         assert_eq!(recheck(&mut harness.world, player, kind), ids(&[1404]));
     }
 
+    fn update_notifies(harness: &mut Harness) -> Vec<BTreeMap<u32, u32>> {
+        harness
+            .sent()
+            .into_iter()
+            .filter(|packet| packet.kind() == MessageKind::OpenStateUpdateNotify)
+            .map(|packet| {
+                OpenStateUpdateNotify::try_from(packet)
+                    .unwrap()
+                    .open_state_map
+            })
+            .collect()
+    }
+
     #[test]
-    fn set_many_sends_one_notify_holding_only_the_changed_states() {
+    fn set_sends_a_one_entry_change_notify() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        harness.sent();
+        set(&mut harness.world, player, OpenStateId(30), 1);
+        harness.settle();
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+        assert_eq!(kinds, [MessageKind::OpenStateChangeNotify]);
+        let notify = OpenStateChangeNotify::try_from(sent[0].clone()).unwrap();
+        assert_eq!(notify.open_state_map, BTreeMap::from([(30, 1)]));
+
+        set(&mut harness.world, player, OpenStateId(30), 1);
+        harness.settle();
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn set_many_sends_one_update_notify_of_every_stored_state() {
         let mut harness = Harness::spawned();
         let player = harness.player;
         set(&mut harness.world, player, OpenStateId(1), 1);
         harness.settle();
         harness.sent();
+        let logged = harness.events().len();
 
         let states = [(1, 1), (30, 1), (31, 2)].map(|(id, value)| (OpenStateId(id), value));
         set_many(&mut harness.world, player, states);
         harness.settle();
 
-        let changed = BTreeMap::from([(30, 1), (31, 2)]);
-        assert_eq!(change_notifies(&mut harness), [changed]);
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+        assert_eq!(kinds, [MessageKind::OpenStateUpdateNotify]);
+        let update = OpenStateUpdateNotify::try_from(sent[0].clone()).unwrap();
+        let stored: BTreeMap<_, _> = harness
+            .world
+            .get::<OpenStates>(player)
+            .unwrap()
+            .iter()
+            .map(|(id, value)| (id.0, value))
+            .collect();
+        assert_eq!(update.open_state_map, stored);
+        assert_eq!(update.open_state_map.get(&1), Some(&1));
+        assert_eq!(update.open_state_map.get(&30), Some(&1));
+        assert_eq!(update.open_state_map.get(&31), Some(&2));
         assert!(is_open(&harness, 30) && is_open(&harness, 31));
-        let events = harness.events();
+
         let opened = |id, value| PlayerEventKind::OpenStateChanged {
             id: OpenStateId(id),
             value,
         };
-        assert!(events.contains(&opened(30, 1)) && events.contains(&opened(31, 2)));
-        assert_eq!(events.iter().filter(|e| **e == opened(1, 1)).count(), 1);
+        assert_eq!(
+            harness.events()[logged..],
+            [opened(30, 1), opened(31, 2)],
+            "only the changed states fire"
+        );
 
         set_many(&mut harness.world, player, states);
         harness.settle();
-        assert!(change_notifies(&mut harness).is_empty());
+        assert!(harness.sent().is_empty());
     }
 
     #[test]
     fn set_many_compares_against_the_value_before_the_call() {
         let mut harness = Harness::spawned();
         let player = harness.player;
+        harness.sent();
         let logged = harness.events().len();
 
         let states = [(30, 1), (30, 0), (31, 1), (31, 2)].map(|(id, v)| (OpenStateId(id), v));
         set_many(&mut harness.world, player, states);
         harness.settle();
 
-        assert_eq!(change_notifies(&mut harness), [BTreeMap::from([(31, 2)])]);
+        let updates = update_notifies(&mut harness);
+        assert_eq!(updates.len(), 1);
+        assert_eq!(updates[0].get(&31), Some(&2));
         assert!(!is_open(&harness, 30));
         let changes: Vec<_> = harness.events()[logged..]
             .iter()
