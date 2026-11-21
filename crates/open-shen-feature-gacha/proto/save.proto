@@ -25,7 +25,7 @@ message GachaRecordBin {
   repeated open_shen.common.CountBin since_item_type = 7;
   // Keyed by `GachaItemParentType` code.
   repeated open_shen.common.CountBin up_lost = 8;
-  // Keyed by guarantee rule index.
+  // Keyed by guarantee rule id.
   repeated open_shen.common.CountBin guarantees = 9;
   // 0 is no wish.
   uint32 wish_item_id = 10;

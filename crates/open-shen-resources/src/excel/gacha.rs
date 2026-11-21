@@ -181,6 +181,8 @@ pub struct GachaUpRow {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaGuaranteeRow {
+    /// Official `gacha_rule_id`: pity counters follow it across banners and reruns.
+    pub id: u32,
     pub kind: GuaranteeKind,
     pub count: u32,
     pub rarity: GachaItemParentType,
@@ -319,7 +321,7 @@ mod tests {
             "poolId": 1001, "probRuleId": 1, "gachaTimesLimit": 0, "wishMaxProgress": 0,
             "up": [ { "rarity": "GACHA_ITEM_PARENT_S5", "prob": 5000, "items": [10000089] } ],
             "displayUp4": [], "displayUp5": [10000089],
-            "guarantees": [ { "kind": "GACHA_GUARANTEE_SPECIFIED_COUNT", "count": 10,
+            "guarantees": [ { "id": 1, "kind": "GACHA_GUARANTEE_SPECIFIED_COUNT", "count": 10,
                 "rarity": "GACHA_ITEM_PARENT_S4", "reset": "GACHA_GUARANTEE_RESET_NONE" } ],
             "prefabPath": "", "previewPrefabPath": "", "titleTextmap": "",
             "recordUrl": "", "probUrl": "" }"#;

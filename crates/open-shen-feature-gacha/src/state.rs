@@ -33,22 +33,24 @@ pub struct DailyCount {
 }
 
 impl GachaRecord {
-    /// Moves the record onto `schedule_id`; nothing changes while it is already there.
+    /// Official `refreshGachaRecord`: counters of rules outside `guarantees` go on every call.
     pub fn switch_schedule(
         &mut self,
         schedule_id: u32,
         guarantees: &[GuaranteeRule],
         gacha_type: GachaType,
     ) {
+        let kept = |id: &u32| guarantees.iter().any(|rule| rule.id == *id);
+        self.pity.guarantees.retain(|id, _| kept(id));
         if self.schedule_id == schedule_id {
             return;
         }
 
         self.schedule_id = schedule_id;
         self.schedule_total = 0;
-        for (index, rule) in guarantees.iter().enumerate() {
+        for rule in guarantees {
             if rule.reset == GuaranteeReset::ScheduleChange {
-                self.pity.guarantees.remove(&(index as u32));
+                self.pity.guarantees.remove(&rule.id);
             }
         }
         if is_weapon_banner(gacha_type) {
@@ -66,8 +68,9 @@ mod tests {
     use crate::roll::Wish;
     use crate::types::Rarity;
 
-    fn rule(reset: GuaranteeReset) -> GuaranteeRule {
+    fn rule(id: u32, reset: GuaranteeReset) -> GuaranteeRule {
         GuaranteeRule {
+            id,
             kind: GuaranteeKind::NCount,
             count: 10,
             rarity: Rarity::S4,
@@ -92,8 +95,8 @@ mod tests {
     #[test]
     fn a_schedule_change_resets_only_rules_marked_schedule_change() {
         let rules = [
-            rule(GuaranteeReset::Never),
-            rule(GuaranteeReset::ScheduleChange),
+            rule(0, GuaranteeReset::Never),
+            rule(1, GuaranteeReset::ScheduleChange),
         ];
         let mut record = record();
 
@@ -102,6 +105,15 @@ mod tests {
         assert_eq!(record.pity.guarantees, BTreeMap::from([(0, 7)]));
         assert_eq!((record.schedule_id, record.schedule_total), (2, 0));
         assert!(record.pity.wish.is_some());
+    }
+
+    #[test]
+    fn a_refresh_drops_counters_of_rules_the_banner_lacks() {
+        let mut record = record();
+
+        record.switch_schedule(1, &[rule(1, GuaranteeReset::Never)], GachaType::ActivityAvatar);
+
+        assert_eq!(record.pity.guarantees, BTreeMap::from([(1, 7)]));
     }
 
     #[test]

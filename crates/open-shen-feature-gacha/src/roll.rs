@@ -25,7 +25,7 @@ pub struct PityState {
     pub since_item_type: BTreeMap<GachaItemType, u32>,
     /// Official `GachaUpData.gacha_no_up_times`.
     pub up_lost: BTreeMap<Rarity, u32>,
-    /// Guarantee rule index to pulls since it last fired or its rarity came.
+    /// Guarantee rule id to pulls since it last fired or its rarity came.
     pub guarantees: BTreeMap<u32, u32>,
     pub wish: Option<Wish>,
     pub total: u32,
@@ -103,8 +103,8 @@ pub fn roll_one(
     for row in tables.item_types {
         *pity.since_item_type.entry(row.key).or_default() += 1;
     }
-    for index in 0..tables.guarantees.len() {
-        *pity.guarantees.entry(index as u32).or_default() += 1;
+    for rule in tables.guarantees {
+        *pity.guarantees.entry(rule.id).or_default() += 1;
     }
 
     let rarity = match fired_guarantee(tables, pity) {
@@ -115,9 +115,9 @@ pub fn roll_one(
         }
     };
     pity.since_rarity.insert(rarity, 0);
-    for (index, rule) in tables.guarantees.iter().enumerate() {
+    for rule in tables.guarantees {
         if rule.rarity == rarity {
-            pity.guarantees.insert(index as u32, 0);
+            pity.guarantees.insert(rule.id, 0);
         }
     }
 
@@ -145,15 +145,14 @@ fn fired_guarantee(tables: &RollTables, pity: &PityState) -> Option<Rarity> {
     tables
         .guarantees
         .iter()
-        .enumerate()
-        .find(|(index, rule)| {
-            let counter = pity.guarantees.get(&(*index as u32)).copied().unwrap_or(0);
+        .find(|rule| {
+            let counter = pity.guarantees.get(&rule.id).copied().unwrap_or(0);
             match rule.kind {
                 GuaranteeKind::SpecifiedCount => pity.total == rule.count,
                 GuaranteeKind::LoopCount | GuaranteeKind::NCount => counter >= rule.count,
             }
         })
-        .map(|(_, rule)| rule.rarity)
+        .map(|rule| rule.rarity)
 }
 
 /// Each row takes `min(chance, what is left)`, the last whatever is left; `None` without rows.
@@ -616,6 +615,23 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn guarantee_counters_are_keyed_by_the_rule_id() {
+        let mut fixture = character();
+        fixture.guarantees = vec![GuaranteeRule {
+            id: 7,
+            kind: GuaranteeKind::NCount,
+            count: 90,
+            rarity: Rarity::S5,
+            reset: GuaranteeReset::Never,
+        }];
+        let mut pity = PityState::default();
+
+        roll(&fixture, &mut pity, &mut Script::new(&[9999, 0, 0]));
+
+        assert_eq!(pity.guarantees, BTreeMap::from([(7, 1)]));
+    }
+
+    #[test]
     fn the_wish_item_comes_when_progress_reaches_the_max() {
         let fixture = five_star_only(weapon());
         let mut pity = PityState {
@@ -667,6 +683,7 @@ pub(crate) mod tests {
             prob(Rarity::S3, 10_000, 0, 0),
         ];
         fixture.guarantees = vec![GuaranteeRule {
+            id: 1,
             kind: GuaranteeKind::SpecifiedCount,
             count: 10,
             rarity: Rarity::S4,

@@ -222,6 +222,8 @@ pub enum BannerError {
     UnknownPoolItem(ItemId),
     #[error("up item {0} is not a pool item of the up rarity")]
     UpOutsidePool(ItemId),
+    #[error("guarantee rule id {0} is listed twice")]
+    DuplicateGuarantee(u32),
     #[error("the row has no {0:?} up list to override")]
     NoUpToOverride(Rarity),
     #[error("banner row {0} does not exist or was dropped")]
@@ -335,6 +337,11 @@ fn check_row(data: &ResourcePack, row: &GachaBannerRow) -> Result<(), BannerErro
         return Err(BannerError::RaritiesPastTotal { rule: rule.id, sum });
     }
 
+    let mut ids = BTreeSet::new();
+    if let Some(twice) = row.guarantees.iter().find(|rule| !ids.insert(rule.id)) {
+        return Err(BannerError::DuplicateGuarantee(twice.id));
+    }
+
     let pool = tables.pools.get(row.pool_id);
     if let Some(unknown) = pool.iter().find(|pooled| !item_exists(data, pooled)) {
         return Err(BannerError::UnknownPoolItem(unknown.item_id));
@@ -355,7 +362,10 @@ fn item_exists(data: &ResourcePack, row: &GachaPoolRow) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::{GuaranteeKind, GuaranteeReset};
+
     use super::*;
+    use crate::roll::GuaranteeRule;
     use crate::testing::*;
 
     fn world() -> World {
@@ -519,6 +529,24 @@ mod tests {
         assert_eq!(banner.up_items(Rarity::S4), [FOUR_UP]);
         assert_eq!(banner.display_up5, [PROMO]);
         assert_eq!(banner.sort_id, 5);
+    }
+
+    #[test]
+    fn a_banner_listing_one_guarantee_rule_id_twice_is_refused() {
+        let data = test_pack();
+        let mut row = data.gacha().banners.get(CHARACTER).unwrap().clone();
+        let rule = GuaranteeRule {
+            id: 3,
+            kind: GuaranteeKind::NCount,
+            count: 10,
+            rarity: Rarity::S4,
+            reset: GuaranteeReset::Never,
+        };
+        row.guarantees = vec![rule, rule];
+
+        let checked = check_row(&data, &row);
+
+        assert!(matches!(checked, Err(BannerError::DuplicateGuarantee(3))));
     }
 
     #[test]
