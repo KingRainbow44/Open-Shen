@@ -53,6 +53,8 @@ pub enum CatalogError {
     BadScript(String, String),
     #[error("skill script {0} creates unknown card {1:?}")]
     UnknownCreatedCard(String, CardId),
+    #[error("skill script {0} reads declared value {1}, which its declared value set lacks")]
+    UnknownDeclaredValue(String, i32),
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

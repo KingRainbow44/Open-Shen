@@ -190,12 +190,21 @@ impl CardCatalog {
             };
             reactions.insert(first, second, Reaction { id: row.id, skill });
         }
+        let declared = declared_values(tables);
         for (name, script) in &scripts {
             let unknown = script
                 .created_cards()
                 .into_iter()
                 .filter(|card| tables.cards.get(card.0).is_none());
             errors.extend(unknown.map(|card| CatalogError::UnknownCreatedCard(name.clone(), card)));
+            let values = declared.get(name);
+            let undeclared = script
+                .declared_keys()
+                .into_iter()
+                .filter(|key| values.and_then(|values| values.get(*key)).is_none());
+            errors.extend(
+                undeclared.map(|key| CatalogError::UnknownDeclaredValue(name.clone(), key)),
+            );
         }
         if !errors.is_empty() {
             return Err(errors);
@@ -220,7 +229,7 @@ impl CardCatalog {
             limits: deck_limits(tables.limits),
             scripts,
             script_bytes: tables.scripts.clone(),
-            declared: declared_values(tables),
+            declared,
         };
 
         Ok(catalog)
@@ -868,6 +877,35 @@ mod tests {
                 CardId(424242)
             )]
         );
+    }
+
+    #[test]
+    fn a_script_reading_a_declared_value_its_set_lacks_fails_the_load() {
+        let name = "Card_Event_332001";
+        let script = r#"{"name": "Card_Event_332001", "on_use": [{"type": "Heal",
+            "amount": {"declared": 5}, "target": "Active"}], "triggers": [{"point": "EndPhase",
+            "when": {"type": "Not", "of": {"type": "CurCharacterHp", "cmp": "Lt",
+            "value": {"declared": 6}}}, "then": []}],
+            "modifiers": [{"type": "AddShield", "points": {"declared": 7}}]}"#;
+
+        let lacking = CardCatalog::for_tests()
+            .script(name, script)
+            .declared(name, &[(5, 1)])
+            .try_build()
+            .unwrap_err();
+        let complete = CardCatalog::for_tests()
+            .script(name, script)
+            .declared(name, &[(5, 1), (6, 2), (7, 3)])
+            .try_build();
+
+        assert_eq!(
+            lacking,
+            [
+                CatalogError::UnknownDeclaredValue(name.into(), 6),
+                CatalogError::UnknownDeclaredValue(name.into(), 7)
+            ]
+        );
+        assert!(complete.is_ok());
     }
 
     #[test]

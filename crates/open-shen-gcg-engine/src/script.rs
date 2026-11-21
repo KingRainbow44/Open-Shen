@@ -40,6 +40,31 @@ impl SkillScript {
             .collect()
     }
 
+    /// Every `Value::Declared` key the script reads, conditions included.
+    pub(crate) fn declared_keys(&self) -> Vec<i32> {
+        let mut values: Vec<Value> = self.usage.iter().map(|usage| usage.count).collect();
+        for effect in &self.on_use {
+            effect.values(&mut values);
+        }
+        for trigger in &self.triggers {
+            trigger.when.values(&mut values);
+            for effect in &trigger.then {
+                effect.values(&mut values);
+            }
+        }
+        for modifier in &self.modifiers {
+            modifier.values(&mut values);
+        }
+
+        values
+            .into_iter()
+            .filter_map(|value| match value {
+                Value::Declared { declared } => Some(declared),
+                Value::Const(_) | Value::Var { .. } => None,
+            })
+            .collect()
+    }
+
     pub(crate) fn adds_shield(&self) -> bool {
         self.modifiers
             .iter()
@@ -155,6 +180,31 @@ pub enum Effect {
     },
 }
 
+impl Effect {
+    fn values(&self, out: &mut Vec<Value>) {
+        match self {
+            Self::Damage { amount, .. }
+            | Self::Heal { amount, .. }
+            | Self::Charge { amount, .. } => {
+                out.push(*amount);
+            }
+            Self::Revive { hp, .. } => out.push(*hp),
+            Self::Draw { count, .. } | Self::GenDice { count, .. } => out.push(*count),
+            Self::Reroll { times } => out.push(*times),
+            Self::AbsorbUnusedDice { max, .. } => out.push(*max),
+            Self::ChangeCardVar { value, .. } => out.push(*value),
+            Self::DamageRevise { delta } => out.push(*delta),
+            Self::AttachElement { .. }
+            | Self::CreateCard { .. }
+            | Self::DestroyCard { .. }
+            | Self::TransferModifyCard { .. }
+            | Self::TransferEnergy { .. }
+            | Self::ChangeOnstage { .. }
+            | Self::FinishDuel { .. } => {}
+        }
+    }
+}
+
 /// Official `GCGEffect*`.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", deny_unknown_fields)]
@@ -193,6 +243,27 @@ pub enum Modifier {
     },
 }
 
+impl Modifier {
+    fn values(&self, out: &mut Vec<Value>) {
+        match self {
+            Self::AddShield { points } => out.push(*points),
+            Self::BeingHitDamageRevise { delta } => out.push(*delta),
+            Self::DamageRevise { delta, when } => {
+                out.push(*delta);
+                when.values(out);
+            }
+            Self::SkillUseCostRevise { when, .. } | Self::PlayCardCostRevise { when, .. } => {
+                when.values(out);
+            }
+            Self::BeingHitDamageReduceToHalf
+            | Self::AttachPhysicDamageToElement { .. }
+            | Self::ChangeCharacterReviseCost { .. }
+            | Self::ChangeCharacterSetQuick
+            | Self::FixRerollDice { .. } => {}
+        }
+    }
+}
+
 /// Official `ConfigGCGCondition*`, added as scripts need them.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", deny_unknown_fields)]
@@ -227,6 +298,27 @@ pub enum Condition {
         parity: Parity,
     },
     CurRoundHasCharacterDie,
+}
+
+impl Condition {
+    fn values(&self, out: &mut Vec<Value>) {
+        match self {
+            Self::All { of } | Self::Any { of } => {
+                for inner in of {
+                    inner.values(out);
+                }
+            }
+            Self::Not { of } => of.values(out),
+            Self::CurCharacterHp { value, .. } | Self::CurCharacterEnergy { value, .. } => {
+                out.push(*value);
+            }
+            Self::Always
+            | Self::CurSkillHasTag { .. }
+            | Self::CurCardHasTag { .. }
+            | Self::CheckParity { .. }
+            | Self::CurRoundHasCharacterDie => {}
+        }
+    }
 }
 
 /// A number: literal, from the skill's `Gcg_DeclaredValueSet` entry, or a token of this card.
