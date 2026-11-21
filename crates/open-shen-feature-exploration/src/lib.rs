@@ -37,6 +37,8 @@ use crate::events::{
 /// The game's burst ranks; a test pins them to its table.
 const RANK_INVESTIGATION: LoginRank = LoginRank(2200);
 const RANK_BLOSSOM: LoginRank = LoginRank(2900);
+/// Official `PlayerHuntingComp`'s index; the game's table has no hunting slot yet.
+const RANK_HUNTING: LoginRank = LoginRank(3700);
 const RANK_REPUTATION: LoginRank = LoginRank(3900);
 const RANK_OFFERING: LoginRank = LoginRank(4400);
 const RANK_ROUTINE: LoginRank = LoginRank(4600);
@@ -115,6 +117,7 @@ fn build(r: &mut Registrar) {
     r.on_notify(investigation::on_mark_target_monster);
     r.login_notify(RANK_INVESTIGATION, investigation::notify_all);
     r.login_notify(RANK_BLOSSOM, blossom::notify_all);
+    r.login_notify(RANK_HUNTING, hunting::notify_ongoing);
     r.login_notify(RANK_REPUTATION, reputation::notify_all);
     r.login_notify(RANK_OFFERING, offering::notify_all);
     r.login_notify(RANK_ROUTINE, routine::notify_all);

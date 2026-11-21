@@ -38,8 +38,8 @@ use open_shen_resources::{
     ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow,
     RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,
     SceneTables, SubQuestRow, Table, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow,
-    TriggerConfig, TypeName, WatcherTriggerType, WeaponTables, WorldAreaAction, WorldAreaRow,
-    WorldAreaType,
+    TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponTables, WorldAreaAction,
+    WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, QuestId, RewardId, SceneId, Uid,
@@ -900,6 +900,7 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         ..DropTables::default()
     });
     pack.set_exploration(exploration_tables(entrances_closed));
+    pack.set_watcher(WatcherTables::default());
     pack
 }
 

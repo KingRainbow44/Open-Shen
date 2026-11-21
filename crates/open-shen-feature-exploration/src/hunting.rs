@@ -221,8 +221,30 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     };
 
     begin(world, player, offer.pair, offer.city);
+}
+
+/// Official `HuntingRecord::onLogin`: an unfinished chase is told after the burst's silence.
+pub(crate) fn notify_ongoing(world: &mut World, player: Entity) {
+    let Some(hunt) = world.get::<OngoingHunt>(player).cloned() else {
+        return;
+    };
+    if hunt.finished {
+        return;
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let monster = data.exploration().hunting_monsters.get(hunt.pair.monster);
+    let reads = world.get_resource::<HuntingReads>().copied();
+    let position = hunt
+        .loaded_group
+        .and_then(|group| (reads?.group_pos)(world, group));
     let notify = HuntingOngoingNotify {
-        hunting_pair: pair_proto(offer.pair),
+        hunting_pair: pair_proto(hunt.pair),
+        next_position: vector(position),
+        is_started: hunt.started,
+        is_final: monster.is_some_and(|row| hunt.clues_done >= row.search_point_num),
+        finish_clue_count: hunt.clues_done,
+        fail_time: hunt.fail_at,
         ..HuntingOngoingNotify::default()
     };
     send_to(world, player, notify);
@@ -1139,6 +1161,66 @@ mod tests {
         assert!(!in_sector_ring(avatar, target, at(0.0, 40.0), 100.0));
         assert!(!in_sector_ring(avatar, target, at(0.0, 110.0), 100.0));
         assert!(!in_sector_ring(avatar, None, at(0.0, 70.0), 100.0));
+    }
+
+    #[test]
+    fn a_relog_with_a_taken_offer_sends_the_ongoing_bounty_in_the_burst() {
+        let mut harness = ready();
+        let pair = offer(&harness, HuntingDifficulty::Easy).pair;
+        take(&mut harness, pair);
+        let player = harness.player;
+        harness.world.entity_mut(player).remove::<OngoingHunt>();
+
+        harness.relogin();
+        harness.registry.run_login_burst(&mut harness.world, player);
+
+        let expected = HuntingOngoingNotify {
+            hunting_pair: pair_proto(pair),
+            ..HuntingOngoingNotify::default()
+        };
+        assert_eq!(harness.sent_of::<HuntingOngoingNotify>(), [expected]);
+    }
+
+    #[test]
+    fn the_ongoing_notify_carries_a_started_chase_and_skips_a_finished_one() {
+        let mut harness = ready();
+        let pair = chase(&mut harness);
+        let hunt = ongoing(&harness).unwrap();
+        harness.sent();
+
+        notify_ongoing(&mut harness.world, harness.player);
+        let started = harness.sent_of::<HuntingOngoingNotify>();
+        on_clue_finished(
+            &mut harness.world,
+            harness.player,
+            hunt.loaded_group.unwrap(),
+        );
+        on_monster_died(
+            &mut harness.world,
+            harness.player,
+            HUNT_FINAL_GROUP,
+            pair.monster,
+        );
+        harness.sent();
+        notify_ongoing(&mut harness.world, harness.player);
+
+        let clue = Vector {
+            x: HUNT_CENTER.x,
+            y: HUNT_CENTER.y,
+            z: HUNT_CENTER.z + 70.0,
+            ..Vector::default()
+        };
+        let expected = HuntingOngoingNotify {
+            hunting_pair: pair_proto(pair),
+            next_position: Some(clue),
+            is_started: true,
+            is_final: false,
+            finish_clue_count: 0,
+            fail_time: hunt.fail_at,
+            ..HuntingOngoingNotify::default()
+        };
+        assert_eq!(started, [expected]);
+        assert!(harness.sent_of::<HuntingOngoingNotify>().is_empty());
     }
 
     #[test]
