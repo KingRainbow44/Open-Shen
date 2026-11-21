@@ -346,7 +346,8 @@ monster weapons and the monster death pipeline.
     gadget is there in the changed state.
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
   `set_point_array`, `build_route`, `platform_info` and the first sight start. An `Ability`
-  platform (`CreateMovingPlatform`) has no route and reports its `PlatformOffset`, inactive. A `Config` platform's
+  platform (`CreateMovingPlatform`) has no route (official reads its config's `move.route`, not
+  modelled) and reports its `PlatformOffset`, inactive. A `Config` platform's
   route is 017's `SceneRoutes` row (an undefined one is `UnknownRoute`, one failing official init
   is kept half built), simulated on the scene
   clock as official `PlatformComp`: the gadget moves with it, a reach timer raises

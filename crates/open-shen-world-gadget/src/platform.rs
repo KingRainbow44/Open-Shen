@@ -31,7 +31,7 @@ const MAX_ROUTE_POINTS: usize = 1000;
 pub enum PlatformKind {
     Config,
     PointArray,
-    /// `CreateMovingPlatform`'s; it has no route and follows its creator on the client.
+    /// `CreateMovingPlatform`'s; official routes it by its config's `move.route`, not read here.
     Ability,
 }
 
