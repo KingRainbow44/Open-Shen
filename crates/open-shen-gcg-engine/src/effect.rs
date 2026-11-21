@@ -740,7 +740,7 @@ mod tests {
     use crate::ops::Operation;
     use crate::phase::{Awaiting, Phase};
     use crate::testing::{
-        T0, TestCatalog, create, give_omni, in_main, msgs, run, set_hp, with_card,
+        T0, TestCatalog, create, give_omni, in_main, msgs, pass_round, run, set_hp, with_card,
     };
 
     const STATUS: u32 = 900_001;
@@ -1073,6 +1073,25 @@ mod tests {
         assert_eq!(duel.phase(), Phase::Main);
         assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
         assert_eq!(duel.field(Controller::A).dice.len(), 7);
+    }
+
+    #[test]
+    fn a_reroll_granted_in_the_end_phase_opens_no_reroll_phase_next_round() {
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            STATUS,
+            GcgCardType::OnStage,
+            r#""triggers": [{"point": "EndPhase", "then": [{"type": "Reroll", "times": 1}]}]"#,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let combat = Place::CombatStatus { side: Side::Own };
+        create(&mut duel, &catalog, Controller::A, STATUS, combat);
+
+        pass_round(&catalog, &mut duel);
+
+        assert_eq!(duel.phase(), Phase::Main);
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
     }
 
     #[test]

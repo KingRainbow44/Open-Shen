@@ -283,6 +283,7 @@ impl Duel {
     pub(crate) fn enter_dice(&mut self, catalog: &CardCatalog) {
         self.first = self.first_passer.take().unwrap_or(self.first);
         self.current = self.first;
+        self.pending_rerolls = [0; 2];
         for field in &mut self.fields {
             field.passed = false;
             field.round_vars = Default::default();
