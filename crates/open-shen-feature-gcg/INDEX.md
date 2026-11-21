@@ -28,19 +28,26 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     a relog.
   - [ ] **In-game:** edit a deck, save it, relog; the deck and its name are as saved.
   - [ ] **In-game:** once the plugin is in the game binary, in the deck builder give a deck another
-    card back and field, rename it, make another deck current and delete a third, then relog;
-    every change is kept and the deleted deck's slot is empty.
+    card back and field, make another deck current and delete a third, then relog; every change
+    is kept and the deleted deck's slot is empty.
+  - [ ] **In-game:** once the plugin is in the game binary and `GCGDSChangeDeckNameReq` has a 7.2
+    command id, rename a deck, relog; the new name is kept.
   - [ ] **In-game:** once the plugin is in the game binary, switch an owned golden card face on
     and off in the collection; the card shows the chosen face, also after a relog.
 - `src/duel.rs`: `StartError`, `DuelPlan`, `DuelProfile`, `plan_start`, `on_created` (echoes the
   start request), `GCGOperationReq` forwarding, `on_push`, `apply_settle` (notifies and ends only
-  the matching duel); the start, init finish, ask, back and settle option (exit only) handlers,
-  with their reply calls.
-  - [ ] **In-game:** once the game executors exist, start a world NPC duel; the start screen
-    shows both players, the duel table loads, and a win shows the settle screen with the
-    challenge rewards in the bag afterwards.
-  - [ ] **In-game:** start one duel of each kind (world, character, boss); each loads dungeon 2162
-    at point 0 with the right table art.
+  the matching duel); the start, init finish, ask, back and settle option (exit only) handlers.
+  An ask or back with no duel is refused at once and a declined back answered empty; a forwarded
+  ask is answered by multi's reply, a forwarded back by none yet (`on_back_reply` sets state).
+  - [ ] **In-game:** once the game executors and a `GCGStartChallengeByCheckRewardReq` (834)
+    handler exist, start a world NPC duel; the start screen shows both players, the duel table
+    loads, and a win shows the settle screen with the challenge rewards in the bag afterwards.
+  - [ ] **In-game:** once the plugin is in the game binary and the game executors exist, leave a
+    running duel by relogging, then decline the prompt to go back; the client closes the prompt
+    and stays in the world.
+  - [ ] **In-game:** once a `GCGStartChallengeByCheckRewardReq` handler exists, start one duel of
+    each kind (world, character, boss); each loads dungeon 2162 at point 0 with the right table
+    art.
   - [ ] **In-game:** once the game executors exist, after a win pick exit on the settle screen;
     the player leaves the duel table.
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `ForwardDuelInit`, `AskDuel`,
@@ -67,6 +74,6 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     exp bar rises by the reward's amount.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/testing.rs`: Test-only `Harness`: one restored player over a hand-built card game pack,
-  `CreateDuel` and `LeaveDungeon` captured.
+  `CreateDuel`, `LeaveDungeon` and `BackToDuel` captured.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every 7.2 face row is one
   face type of its card (gold 1, platinum 2), and the 20 deck slots' unlock rules.

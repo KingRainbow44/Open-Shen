@@ -710,12 +710,12 @@ Handled here: `HomeChangeEditModeReq`, `HomeEnterEditModeFinishReq`, `HomeGetArr
 `HomePlantWeedReq`, `HomeGetFishFarmingInfoReq`, `HomeUpdatePictureFrameInfoReq`,
 `HomeEditCustomFurnitureReq`. `HomePlantInfoReq` is not in the maintainer-supplied 7.2 version
 dump (only its response is) and was not found in the 7.2 client, so it has no command id to
-register. `HomeGetGroupRecordReq` (26657) and `HomeClearGroupRecordReq` (25578) were recovered from
-the 7.2 client (009); their handlers wait on `galleries.rs`. Handled by 032 with this crate: the
-four transactions above and
-`HomeSceneInitFinishReq` (the seam handler below). `TryEnterHomeReq` is 075's (it pushes
-`EnterHome`, executed by 033); `PlayerApplyEnterHomeResultReq` is 033's; `JoinHomeWorldFailNotify`
-is sent by 033 and 075 on 033's `EnterHomeFailed`. Sent here: `HomeComfortInfoNotify`,
+register. `HomeGetGroupRecordReq` (26657) and `HomeClearGroupRecordReq` (25578) were recovered
+from the 7.2 client (009); their handlers wait on `galleries.rs`. Handled by 032 with this crate:
+the four transactions above and `HomeSceneInitFinishReq` (the seam handler below).
+`TryEnterHomeReq` is 075's (it pushes `EnterHome`, executed by 033);
+`PlayerApplyEnterHomeResultReq` is 033's; `JoinHomeWorldFailNotify` is sent by 033 and 075 on
+033's `EnterHomeFailed`. Sent here: `HomeComfortInfoNotify`,
 `HomeMarkPointNotify`, `HomePreChangeEditModeNotify`, `HomeChangeBgmNotify`, `HomePlantInfoNotify`,
 `HomePlantFieldNotify`, `HomeFishFarmingInfoNotify`, `HomeScenePointFishFarmingInfoNotify`,
 `HomePictureFrameInfoNotify`, `HomeCustomFurnitureInfoNotify`, `OtherPlayerEnterHomeNotify`,

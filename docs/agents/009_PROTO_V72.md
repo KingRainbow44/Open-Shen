@@ -1180,3 +1180,17 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   reply 26057 has no client handler or sender. Regenerating also reorders fields of `cmd_dungeon`,
   `cmd_fight` and `cmd_item` with no number change; left out of the commits. Gap summary: 1269 of
   1761 base commands have a 7.2 cmd id; 1141 base fields absent.
+- [11-21-2026] (13:07:53) Review fixes on `fix/proto-v72-gcg-home-ids`, against the 12:26:53
+  entry, which stays as written. `GCGSettleNotify` 2722 and `GCGDSChangeDeckNameReq` 2004 are
+  unmapped again with all their fields: no per-topic file of the dump holds either, only the
+  single-file export, which is not an input (Inputs 1), and no client evidence was recorded for
+  them. `GCGGameBriefData`'s `game_id` 7, `business_type` 9 and `platform_type` 14 come from the
+  single-file export too; they stay mapped, marked so in `overrides.json`, pending the same human
+  answer as the other dump-only field numbers. From the per-topic dump: `GCGDSChangeCardFaceRsp`
+  625 `card_id` 12 (the one obfuscated name `GCGDSCardNumChangeNotify` and
+  `GCGDSCardProficiencyNotify` share, base's `card_id` in both) and `face_type` 13 (by
+  elimination), and `GCGDSChangeDeckNameRsp` 24095 `is_only_check` 5 (the class's only bool, the
+  other three fields pairing by name). Two golden tests, seen failing first. The
+  `GCGStartChallengeReq` check now expects `GCGStartChallengeByCheckRewardReq` (834, `level_type`
+  8, `level_id` 9, `config_id` 13) first; base gives 834 no command, so it stays unmapped. Gap
+  summary: 1267 of 1761 base commands have a 7.2 cmd id; 1136 base fields absent.
