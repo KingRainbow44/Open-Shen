@@ -12,7 +12,7 @@ use crate::ids::{CardId, DeckId, RuleId, SkillId};
 use crate::setup::{DeckList, PhaseTimers};
 
 /// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
-pub const RULES_REVISION: u32 = 1;
+pub const RULES_REVISION: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CharacterDef {
@@ -692,7 +692,7 @@ mod tests {
         assert!(!catalog.is_playable(CardId(1101)));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0x876b_21e1_c6d3_1c2b;
+    const GOLDEN_FINGERPRINT: u64 = 0x3c20_98be_17d7_9953;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {

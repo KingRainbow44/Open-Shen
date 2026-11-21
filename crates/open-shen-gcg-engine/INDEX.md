@@ -32,6 +32,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `CardSnapshot`.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
   the phase steps from opening to round end.
+  - [ ] **In-game:** pass every round of a duel until the round limit; the duel ends with no
+    winner right after round 14's End phase, the client shows the round limit result, and no
+    15th round starts.
 - `src/proto.rs`: The generated store messages and the schema lock test.
 - `src/reaction.rs`: `Aura`, which element stays or reacts, and the attach tokens.
 - `src/resolve.rs`: The action queue: skills, triggered effects first, defeats and the die queue.

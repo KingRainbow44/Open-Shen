@@ -236,9 +236,8 @@ impl Duel {
         self.wait(Awaiting::SelectOnStage { who: both() });
     }
 
-    /// The round's dice: a new round, both rolls, then one reroll each.
+    /// The round's dice: both rolls, then one reroll each.
     pub(crate) fn enter_dice(&mut self) {
-        self.round += 1;
         self.first = self.first_passer.take().unwrap_or(self.first);
         self.current = self.first;
         for field in &mut self.fields {
@@ -248,7 +247,6 @@ impl Duel {
 
         self.open_pack(ActionKind::NextPhase, None);
         self.change_phase_in_pack(Phase::Dice, Vec::new());
-        self.emit(Msg::DuelDataChange { round: self.round });
         for controller in Controller::ALL {
             self.open_pack(ActionKind::Roll, Some(controller));
             let mut dice = Dice::roll(ROLL_DICE, &mut self.rng);
@@ -304,6 +302,9 @@ impl Duel {
             self.draw(controller, draws);
         }
 
+        self.round += 1;
+        self.emit(Msg::DuelDataChange { round: self.round });
+        // Official `GCGPhaseEnd::onPhaseExit`: the limit ends the duel as the round reaches it.
         if self.round >= self.rule.round_limit {
             self.finish(None, EndReason::RoundLimit);
             return;
@@ -567,14 +568,15 @@ mod tests {
     }
 
     #[test]
-    fn the_duel_ends_without_a_winner_after_the_round_limit() {
+    fn the_duel_ends_without_a_winner_when_the_round_reaches_the_limit() {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = in_main(&catalog, [0, 0]);
+        assert_eq!(duel.round(), 1);
 
-        for _ in 1..15 {
+        for _ in 1..14 {
             pass_round(&catalog, &mut duel);
         }
-        assert_eq!(duel.round(), 15);
+        assert_eq!(duel.round(), 14);
         assert!(duel.outcome().is_none());
         duel.apply(&catalog, Controller::A, Operation::Pass, T0)
             .unwrap();
@@ -586,6 +588,7 @@ mod tests {
         assert_eq!(outcome.winner, None);
         assert_eq!(outcome.reason, EndReason::RoundLimit);
         assert_eq!(outcome.rounds, 15);
+        assert!(msgs(&packs).contains(&&Msg::DuelDataChange { round: 15 }));
         assert_eq!(
             packs.last().unwrap().msgs.last(),
             Some(&Msg::GameOver {

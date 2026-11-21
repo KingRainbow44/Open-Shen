@@ -216,7 +216,7 @@ impl Duel {
                 field_show: seat.field_show,
             }),
             first_hand: setup.first,
-            round: 0,
+            round: 1,
             phase: Phase::Start,
             first: Controller::A,
             current: Controller::A,
