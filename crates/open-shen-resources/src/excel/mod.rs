@@ -6,6 +6,7 @@ pub(crate) mod coop;
 pub(crate) mod craft;
 pub(crate) mod daily_task;
 pub(crate) mod dungeon;
+pub(crate) mod exploration;
 pub(crate) mod feature_tag;
 pub(crate) mod gacha;
 pub(crate) mod gadget;

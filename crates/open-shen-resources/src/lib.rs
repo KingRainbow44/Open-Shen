@@ -20,9 +20,9 @@ mod table;
 mod weather_area;
 
 pub use area::{
-    Area, AvatarTables, CraftTables, DropTables, DungeonTables, GachaTables, GadgetTables,
-    ItemTables, MonsterTables, NpcTables, SceneTables, TowerTables, WatcherTables, WeaponTables,
-    WorldSpawnTables,
+    Area, AvatarTables, CraftTables, DropTables, DungeonTables, ExplorationTables, GachaTables,
+    GadgetTables, ItemTables, MonsterTables, NpcTables, SceneTables, TowerTables, WatcherTables,
+    WeaponTables, WorldSpawnTables,
 };
 pub use binout::ability::action::{
     AbilityFormula, ActionKind, ActionParams, AffixStartParams, AttackByEnergyParams,
@@ -95,6 +95,12 @@ pub use excel::daily_task::{
 };
 pub use excel::dungeon::{
     DungeonChallengeRow, DungeonEntryRow, DungeonPassCond, DungeonPassRow, DungeonRow,
+};
+pub use excel::exploration::{
+    EntranceCond, EntranceCondType, ExploreAreaTotalRow, InvestigationMonsterRow, InvestigationRow,
+    InvestigationTargetRow, MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType,
+    ReputationCityRow, ReputationEntrance, ReputationEntranceRow, ReputationExploreRow,
+    ReputationLevelRow, ReputationQuestRow,
 };
 pub use excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
 pub use excel::gacha::{
