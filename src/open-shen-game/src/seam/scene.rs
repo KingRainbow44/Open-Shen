@@ -234,6 +234,8 @@ fn get_scene_area(world: &mut World, ctx: &HandlerCtx, req: GetSceneAreaReq) -> 
         ..GetSceneAreaRsp::default()
     };
     fill_scene_area_rsp(world, belong, &mut rsp);
+    #[cfg(feature = "feature-exploration")]
+    open_shen_feature_exploration::city::fill_scene_area_rsp(world, belong, &mut rsp);
     rsp
 }
 

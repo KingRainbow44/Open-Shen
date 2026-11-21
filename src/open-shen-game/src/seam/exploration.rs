@@ -4,9 +4,10 @@ use std::cmp::Reverse;
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_exploration::events::NotifyOfferingGroup;
 use open_shen_feature_exploration::explore;
 use open_shen_feature_exploration::investigation::{self, MonsterListing};
-use open_shen_lua::GroupScript;
+use open_shen_lua::{GroupScript, ScriptEvent};
 use open_shen_player_core::scene_progress::is_area_unlocked;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::{
@@ -17,7 +18,9 @@ use open_shen_resources::InvestigationMonsterRow;
 use open_shen_types::{ConfigId, GroupId, MonsterId, SceneId, Uid, Vec3};
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::gather::Gathered;
-use open_shen_world_group::api::{find_group, is_group_dead};
+use open_shen_world_group::api::{find_group, is_group_dead, notify_lua};
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::GroupTarget;
 use open_shen_world_group::group::{Group, MemberKind};
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::scripts::SceneScripts;
@@ -31,6 +34,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(chest_opened);
     r.on_event(gathered);
     r.on_request(on_get_investigation_monster);
+    r.on_intent(notify_offering_group);
 }
 
 fn chest_opened(world: &mut World, event: &ChestOpened) {
@@ -93,6 +97,25 @@ fn add_explore_points(
     let points = explore.exp;
 
     explore::add_points(world, owner, area_id, points);
+}
+
+/// Official `execAction`'s `NOTIFY_GROUP`: the group must be loaded in its own scene.
+fn notify_offering_group(world: &mut World, intent: NotifyOfferingGroup) {
+    let Some(group) = super::quest::group_scene(world, intent.group_id)
+        .and_then(|scene_id| scene_entity(world, scene_id))
+        .and_then(|scene| find_group(world, scene, intent.group_id))
+    else {
+        debug!("{intent:?} names no loaded group, ignored");
+        return;
+    };
+    let event = ScriptEvent {
+        event_type: i64::from(EventType::OfferingLevelup.code()),
+        param1: i64::from(intent.offering_id),
+        param2: i64::from(intent.level),
+        ..ScriptEvent::default()
+    };
+
+    notify_lua(world, GroupTarget::Group(group), event);
 }
 
 /// One place an enemy of the handbook stands.

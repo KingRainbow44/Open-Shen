@@ -346,6 +346,8 @@ mod tests {
             without_one_executor::<mail::FetchMailbox>,
             without_one_executor::<mail::UpdateMails>,
             without_one_executor::<mail::ClaimMails>,
+            #[cfg(feature = "feature-exploration")]
+            without_one_executor::<open_shen_feature_exploration::events::NotifyOfferingGroup>,
             #[cfg(feature = "feature-gacha")]
             without_one_executor::<open_shen_feature_gacha::AppendGachaRecords>,
             #[cfg(feature = "feature-gacha")]

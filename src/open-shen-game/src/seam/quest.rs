@@ -81,7 +81,7 @@ fn dummy_point_pos(world: &World, scene_id: SceneId, name: &str) -> Option<Vec3>
 }
 
 /// Every scene's scripts are loaded at startup, so this answers for unloaded groups too.
-fn group_scene(world: &World, group_id: GroupId) -> Option<SceneId> {
+pub(super) fn group_scene(world: &World, group_id: GroupId) -> Option<SceneId> {
     let scripts = world.get_resource::<SceneScripts>()?;
     let mut scenes = scripts.0.iter();
     let (&scene_id, _) = scenes.find(|(_, groups)| groups.entries.contains_key(&group_id))?;

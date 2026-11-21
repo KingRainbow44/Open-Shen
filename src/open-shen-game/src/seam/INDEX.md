@@ -81,7 +81,8 @@ and info hooks, and the moderation callout.
   and `Gathered` (the gadget row's `explore.exp` to the area, when the big world owner did it; a
   chest in a pattern group adds none), and the `GetInvestigationMonsterReq` handler: each enemy's
   places from the group scripts, best first, alive unless the group's killed record names it; an
-  enemy with no place is left out. Tests on a hand-built camp group.
+  enemy with no place is left out, and the `NotifyOfferingGroup` executor (`EVENT_OFFERING_LEVELUP`
+  to the group, loaded in the scene its script belongs to). Tests on a hand-built camp group.
   - [x] **In-game:** open the handbook's Enemies tab; the list shows, and tracking an enemy marks
     it on the map.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
@@ -201,7 +202,7 @@ and info hooks, and the moderation callout.
     `query_id`, one with option 2 (`FIRST_CAN_GO`) included if the client sends any.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
-  scripts hold a group, the current avatar on scene, a group in reach, the current dungeon, a
+  scripts hold a group (`group_scene`, shared with the exploration seam), the current avatar on scene, a group in reach, the current dungeon, a
   scene dummy point's position), `EnteredScene` (a dungeon scene's also as `EnterDungeon`),
   `DungeonSettled` (`FinishDungeon` or `FailDungeon` per player), `SkillSucceeded` (not the
   caster's normal attack) and `AvatarSkillStarted` (the owner) as `Skill`,
@@ -307,7 +308,8 @@ and info hooks, and the moderation callout.
   `unlock_point` and `announce_point_unlock`), `SceneTransToPointReq` (point 0 the born spot,
   another scene only a world or a room, the world owner's unlocks, `begin_transfer` with
   `TransPoint`, then `ANY_MANUAL_TRANSPORT` to the quests; refused in a dungeon), `PersonalSceneJumpReq` (without open hours), the
-  `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid`, `GetMapAreaReq` from
+  `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid` (with feature-exploration, the
+  city levels too), `GetMapAreaReq` from
   player-core's `map_areas` of the world owner, and player-core's `notify_all_marks` on each
   `SceneInitFinished` (official `playerEnterScene`, login and same-scene teleports included);
   `map_dest` and `map_reason` from player-core's transfer types to world-scene's.
