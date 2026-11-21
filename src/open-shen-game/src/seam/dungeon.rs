@@ -1,10 +1,11 @@
 //! The dungeon crossings: `PlayerEnterDungeonReq`, `EnterDungeon` and the settle notify.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::dungeon_records::{self, RunMode};
 use open_shen_player_core::intent::EnterDungeon;
 use open_shen_proto::game::{DungeonSettleNotify, PlayerEnterDungeonReq, PlayerEnterDungeonRsp};
 use open_shen_types::{DungeonId, PointId, Retcode, Uid};
-use open_shen_world_dungeon::{DungeonOutcome, DungeonSettled, EnterPlan, enter};
+use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled, EnterPlan, enter};
 use open_shen_world_scene::enter::ScenePresence;
 use tracing::debug;
 
@@ -27,7 +28,7 @@ fn plan_from(world: &World, player: Entity, dungeon_id: DungeonId, point_id: Poi
     }
 }
 
-/// The world checks only; enter counts, tickets and level limits wait on the player side (057).
+/// Official `enterDungeon`: the player's level first, then the world's checks.
 fn player_enter_dungeon(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -39,14 +40,14 @@ fn player_enter_dungeon(
         DungeonId(req.dungeon_id),
         PointId(req.point_id),
     );
-    let retcode = match enter(world, plan) {
-        Ok(_) => Retcode::SUCC,
-        Err(error) => {
+    let retcode = match enter_checked(world, ctx.player, plan) {
+        Ok(()) => Retcode::SUCC,
+        Err(retcode) => {
             debug!(
-                "{} cannot enter dungeon {}: {error}",
+                "{} cannot enter dungeon {}: {retcode:?}",
                 ctx.uid, req.dungeon_id
             );
-            error.retcode()
+            retcode
         }
     };
     PlayerEnterDungeonRsp {
@@ -55,6 +56,12 @@ fn player_enter_dungeon(
         point_id: req.point_id,
         ..PlayerEnterDungeonRsp::default()
     }
+}
+
+fn enter_checked(world: &mut World, player: Entity, plan: EnterPlan) -> Result<(), Retcode> {
+    dungeon_records::check_enter(world, player, plan.dungeon_id).map_err(|code| Retcode(code.0))?;
+    enter(world, plan).map_err(|error| error.retcode())?;
+    Ok(())
 }
 
 fn enter_dungeon(world: &mut World, intent: EnterDungeon) {
@@ -66,9 +73,9 @@ fn enter_dungeon(world: &mut World, intent: EnterDungeon) {
         return;
     };
     let plan = plan_from(world, player, intent.dungeon_id, intent.point_id);
-    if let Err(error) = enter(world, plan) {
+    if let Err(retcode) = enter_checked(world, player, plan) {
         debug!(
-            "{} cannot enter dungeon {}: {error}",
+            "{} cannot enter dungeon {}: {retcode:?}",
             intent.uid, intent.dungeon_id
         );
     }
@@ -83,10 +90,34 @@ const fn result_code(outcome: DungeonOutcome) -> u32 {
     }
 }
 
-/// Official `playerSettle`'s notify without rewards, settle shows or play details, which 057 adds.
+/// Official `playerSettle`: each player's records and first pass, then the notify.
 fn dungeon_settled(world: &mut World, settled: &DungeonSettled) {
+    let mode = match world.get::<DungeonScene>(settled.scene) {
+        Some(instance) if instance.multi_player => RunMode::Multi,
+        _ => RunMode::Single,
+    };
+    let outcome = match settled.result.outcome {
+        DungeonOutcome::Success => dungeon_records::DungeonOutcome::Success,
+        DungeonOutcome::Fail(_) => dungeon_records::DungeonOutcome::Fail,
+        DungeonOutcome::Cancel => dungeon_records::DungeonOutcome::Cancel,
+    };
+    for player_settle in &settled.players {
+        let Some(player) = world.resource::<PlayerIndex>().get(player_settle.uid) else {
+            continue;
+        };
+        dungeon_records::settle(world, player, settled.dungeon_id, outcome, mode);
+    }
+
+    let uids: Vec<Uid> = settled.players.iter().map(|player| player.uid).collect();
+    if !uids.is_empty() {
+        send(world, Recipient::Players(uids), settle_notify(settled));
+    }
+}
+
+/// Without settle shows or play details, which nothing fills yet.
+fn settle_notify(settled: &DungeonSettled) -> DungeonSettleNotify {
     let result = &settled.result;
-    let notify = DungeonSettleNotify {
+    DungeonSettleNotify {
         dungeon_id: settled.dungeon_id.0,
         is_success: result.outcome == DungeonOutcome::Success,
         result: result_code(result.outcome),
@@ -95,9 +126,139 @@ fn dungeon_settled(world: &mut World, settled: &DungeonSettled) {
         create_player_uid: result.creator.0,
         fail_cond_list: result.fail_conds.clone(),
         ..DungeonSettleNotify::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use open_shen_player_core::dungeon_records::DungeonRecords;
+    use open_shen_player_core::item::{BagLimits, count};
+    use open_shen_resources::{
+        DropTables, DungeonRow, DungeonTables, ItemTables, MaterialRow, ResourcePack, RewardRow,
+        Table, WeaponTables,
     };
-    let uids: Vec<Uid> = settled.players.iter().map(|player| player.uid).collect();
-    if !uids.is_empty() {
-        send(world, Recipient::Players(uids), notify);
+    use open_shen_types::{ItemCount, ItemId, ItemType, RewardId, SceneId, UnixMillis};
+    use open_shen_world_dungeon::{DungeonDef, PlayerSettle, PlayerStats, SettleResult};
+
+    use super::*;
+
+    const DUNGEON: DungeonId = DungeonId(4044);
+    const ORE: ItemId = ItemId(104_011);
+    const FIRST_PASS: RewardId = RewardId(9_000_000);
+    const OWNER: Uid = Uid(1);
+    const GUEST: Uid = Uid(2);
+
+    fn world() -> World {
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        let row = DungeonRow {
+            id: DUNGEON,
+            scene_id: SceneId(20_007),
+            first_pass_reward_preview_id: FIRST_PASS,
+            ..DungeonRow::default()
+        };
+        pack.set_dungeon(DungeonTables {
+            dungeons: Table::from_rows("dungeons", vec![row]).unwrap(),
+            ..DungeonTables::default()
+        });
+        let ore = MaterialRow {
+            id: ORE,
+            item_type: ItemType::Material,
+            stack_limit: 9999,
+            ..MaterialRow::default()
+        };
+        pack.set_item(ItemTables {
+            materials: Table::from_rows("materials", vec![ore]).unwrap(),
+            ..ItemTables::default()
+        });
+        let reward = RewardRow {
+            reward_id: FIRST_PASS,
+            reward_item_list: vec![ItemCount {
+                item: ORE,
+                count: 3,
+            }],
+        };
+        pack.set_weapon(WeaponTables::default());
+        pack.set_drops(DropTables {
+            rewards: Table::from_rows("rewards", vec![reward]).unwrap(),
+            ..DropTables::default()
+        });
+
+        let mut world = World::new();
+        world.insert_resource(GameData(Arc::new(pack)));
+        world.insert_resource(BagLimits::default());
+        world.init_resource::<Outbox>();
+        world.init_resource::<SignalQueue>();
+        for uid in [OWNER, GUEST] {
+            spawn_player(&mut world, uid).unwrap();
+        }
+        world
+    }
+
+    fn settled(world: &mut World, multi_player: bool) -> DungeonSettled {
+        let def = DungeonDef::resolve(world.resource::<GameData>(), DUNGEON).unwrap();
+        let mut instance = DungeonScene::new(def, OWNER, None);
+        instance.multi_player = multi_player;
+        let scene = world.spawn(instance).id();
+        let players = if multi_player {
+            vec![OWNER, GUEST]
+        } else {
+            vec![OWNER]
+        };
+        DungeonSettled {
+            scene,
+            dungeon_id: DUNGEON,
+            result: SettleResult {
+                outcome: DungeonOutcome::Success,
+                use_time: Duration::from_secs(60),
+                close_at: UnixMillis(0),
+                creator: OWNER,
+                fail_conds: Vec::new(),
+            },
+            players: players
+                .into_iter()
+                .map(|uid| PlayerSettle {
+                    uid,
+                    stats: PlayerStats::default(),
+                })
+                .collect(),
+        }
+    }
+
+    fn player(world: &World, uid: Uid) -> Entity {
+        world.resource::<PlayerIndex>().get(uid).unwrap()
+    }
+
+    fn daily(world: &World, uid: Uid) -> Option<u32> {
+        let records = world.get::<DungeonRecords>(player(world, uid))?;
+        records.daily.get(&DUNGEON).copied()
+    }
+
+    #[test]
+    fn a_settled_dungeon_grants_rewards_once_per_player() {
+        let mut world = world();
+
+        for _ in 0..2 {
+            let settled = settled(&mut world, false);
+            dungeon_settled(&mut world, &settled);
+        }
+
+        assert_eq!(count(&world, player(&world, OWNER), ORE), 3);
+        assert_eq!(daily(&world, OWNER), Some(2));
+    }
+
+    #[test]
+    fn a_co_op_dungeon_counts_every_player_but_grants_no_first_pass() {
+        let mut world = world();
+        let settled = settled(&mut world, true);
+
+        dungeon_settled(&mut world, &settled);
+
+        for uid in [OWNER, GUEST] {
+            assert_eq!(count(&world, player(&world, uid), ORE), 0, "{uid:?}");
+            assert_eq!(daily(&world, uid), Some(1), "{uid:?}");
+        }
     }
 }
