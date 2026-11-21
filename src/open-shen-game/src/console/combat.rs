@@ -1,13 +1,14 @@
-//! The custom `killall` command.
+//! The custom `killall` and `energy` commands.
 
 use open_shen_ecs::prelude::{Entity, World};
+use open_shen_proto::game::PropChangeReason;
 use open_shen_types::GroupId;
-use open_shen_world_combat::{HpOutcome, HpReason, kill};
+use open_shen_world_combat::{EnergyGain, HpOutcome, HpReason, add_energy, kill};
 use open_shen_world_gadget::{Monster, MonsterKind};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::InScene;
-use open_shen_world_scene::team::current_avatar;
+use open_shen_world_scene::team::{current_avatar, on_field};
 
 const KILL_ALL_USAGE: &str = "usage: killall [group_id]";
 
@@ -59,14 +60,35 @@ pub fn kill_monsters(
         .count()
 }
 
+/// The fill official GM `ENERGY INFINITE ON` runs, without keeping it full.
+pub(super) fn energy(
+    world: &mut World,
+    player: Entity,
+    args: &[String],
+) -> Result<Vec<String>, String> {
+    if !args.is_empty() {
+        return Err("usage: energy".to_owned());
+    }
+
+    let team = on_field(world, player);
+    for &avatar in &team {
+        // Clamped to the avatar's max energy.
+        let fill = EnergyGain::Flat(f32::MAX);
+        add_energy(world, avatar, fill, PropChangeReason::GM, &[]);
+    }
+
+    Ok(vec![format!("filled the energy of {} avatars", team.len())])
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::prelude::{
-        Outbox, PlayerIndex, PropMap, PropSource, PropSources, SignalQueue, WallClock, spawn_player,
+        Outbox, PlayerIndex, PropMap, PropSource, PropSources, SignalQueue, WallClock,
+        spawn_object, spawn_player,
     };
     use open_shen_proto::game::MonsterBornType;
     use open_shen_types::{
-        ConfigId, EntityCategory, EntityId, FightProp, LifeState, MonsterId, Uid, UnixMillis,
+        ConfigId, EntityCategory, EntityId, FightProp, Guid, LifeState, MonsterId, Uid, UnixMillis,
     };
     use open_shen_world_combat::{DieRecords, FightProps, Life, refresh, set_hp_ratio};
     use open_shen_world_gadget::{Monster, MonsterKind};
@@ -74,10 +96,12 @@ mod tests {
     use open_shen_world_scene::aoi::{PlayerView, ViewState};
     use open_shen_world_scene::ids::InScene;
     use open_shen_world_scene::peer::Peer;
+    use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
     use super::*;
 
     const UID: Uid = Uid(100_000_001);
+    const BURST: f32 = 80.0;
 
     fn args(words: &[&str]) -> Vec<String> {
         words.iter().map(|&word| word.to_owned()).collect()
@@ -109,6 +133,63 @@ mod tests {
         refresh(&mut props, world.get::<PropSources>(entity).unwrap());
         world.entity_mut(entity).insert((props, Life::ALIVE));
         set_hp_ratio(world, entity, 1.0);
+    }
+
+    /// A pyro avatar of `player` with an 80 energy burst and none charged.
+    fn avatar(
+        world: &mut World,
+        player: Entity,
+        scene: Entity,
+        seq: u32,
+        slot: Option<u8>,
+    ) -> Entity {
+        let avatar = spawn_object(world, player, Guid::new(UID, seq)).unwrap();
+        let base = [
+            (FightProp::BaseHp, 1000.0),
+            (FightProp::MaxFireEnergy, BURST),
+        ];
+        alive_with(world, avatar, &base);
+        let id = EntityId::new(EntityCategory::Avatar, seq).unwrap();
+        world.entity_mut(avatar).insert(InScene { scene, id });
+
+        if let Some(slot) = slot {
+            let weapon_id = EntityId::new(EntityCategory::Weapon, seq).unwrap();
+            world.entity_mut(avatar).insert(OnField { slot, weapon_id });
+        }
+        avatar
+    }
+
+    fn charged(world: &World, avatar: Entity) -> f32 {
+        let (_, cur, _) = world.get::<FightProps>(avatar).unwrap().energy().unwrap();
+        cur
+    }
+
+    #[test]
+    fn energy_fills_every_field_avatar_and_leaves_the_bench() {
+        let (mut world, player, scene) = world();
+        let current = avatar(&mut world, player, scene, 1, Some(0));
+        world.entity_mut(current).insert(CurrentAvatar);
+        let off_field = avatar(&mut world, player, scene, 2, Some(1));
+        let benched = avatar(&mut world, player, scene, 3, None);
+
+        let filled = energy(&mut world, player, &[]);
+
+        assert_eq!(
+            filled,
+            Ok(vec!["filled the energy of 2 avatars".to_owned()])
+        );
+        assert_eq!(charged(&world, current), BURST);
+        assert_eq!(charged(&world, off_field), BURST);
+        assert_eq!(charged(&world, benched), 0.0);
+    }
+
+    #[test]
+    fn energy_takes_no_arguments() {
+        let (mut world, player, _) = world();
+
+        let refused = energy(&mut world, player, &args(&["all"]));
+
+        assert_eq!(refused, Err("usage: energy".to_owned()));
     }
 
     /// A monster of `scene` with 500 HP, in group `group` when given.

@@ -145,6 +145,15 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Custom(combat::kill_all),
         },
         CommandSpec {
+            name: "energy",
+            aliases: &[],
+            usage: "energy",
+            summary: "fill the field team's elemental burst energy",
+            node: Some("command.energy"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(combat::energy),
+        },
+        CommandSpec {
             name: "kick",
             aliases: &[],
             usage: "kick",
