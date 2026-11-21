@@ -26,11 +26,13 @@ use crate::route::{Pose, SimRoute, Simulated, next_check_ms, simulate, temp_dela
 /// Official `PlatformRoute::MAX_ROUTE_POINT_NUM`.
 const MAX_ROUTE_POINTS: usize = 1000;
 
-/// Official `MovingPlatformType` `USE_CONFIG` and `ROUTE`; `ABILITY` platforms are 044's.
+/// Official `MovingPlatformType` `USE_CONFIG`, `ROUTE` and `ABILITY`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformKind {
     Config,
     PointArray,
+    /// `CreateMovingPlatform`'s; it has no route and follows its creator on the client.
+    Ability,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,6 +145,13 @@ pub struct PointArraySetup {
     pub record_mode: RecordMode,
 }
 
+/// Official `PlatformParam` offsets of an `Ability` platform; `rot` is None for the identity.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct PlatformOffset {
+    pub pos: Vec3,
+    pub rot: Option<Vec3>,
+}
+
 /// A saved platform, official `GadgetPlatformBin`; on the entity only until its spawn.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlatformPart {
@@ -185,6 +194,29 @@ impl Platform {
             entered_sight: false,
             reach_timer: None,
         })
+    }
+
+    /// Official `createMovingPlatformHandler`'s `PlatformParam`: stopped, no route.
+    pub(crate) fn ability(at: Vec3, rot: Vec3) -> Self {
+        Self {
+            kind: PlatformKind::Ability,
+            route_id: 0,
+            start_route: false,
+            run: PlatformRun::Stopped,
+            start_index: 0,
+            route_time_ms: 0,
+            start_scene_ms: 0,
+            last_update_ms: 0,
+            temp_start_ms: 0,
+            from: at,
+            from_rot: rot,
+            point_id: 0,
+            first_trigger_remains: true,
+            stop_scene_ms: 0,
+            point_array: None,
+            entered_sight: false,
+            reach_timer: None,
+        }
     }
 }
 
@@ -327,7 +359,7 @@ pub fn set_route(world: &mut World, gadget: Entity, route_id: u32) -> Result<(),
     if platform.route_id == route_id {
         return Ok(());
     }
-    if platform.kind == PlatformKind::PointArray {
+    if platform.kind != PlatformKind::Config {
         return Err(GadgetError::FixedRoute(gadget));
     }
     if route_id == 0 {
@@ -769,6 +801,18 @@ pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInf
         }
         PlatformKind::Config => (MovingPlatformType::USE_CONFIG, 0),
         PlatformKind::PointArray => (MovingPlatformType::ROUTE, 0),
+        PlatformKind::Ability => (MovingPlatformType::ABILITY, 0),
+    };
+
+    let offset = world.get::<PlatformOffset>(gadget);
+    // Official's `PlatformParam` default, `w` 0 included, not the identity.
+    let rot_offset = match offset {
+        None => MathQuaternion::default(),
+        Some(PlatformOffset { rot: Some(rot), .. }) => quaternion(*rot),
+        Some(PlatformOffset { rot: None, .. }) => MathQuaternion {
+            w: 1.0,
+            ..MathQuaternion::default()
+        },
     };
 
     Some(PlatformInfo {
@@ -779,11 +823,10 @@ pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInf
         is_started: platform.run == PlatformRun::Running,
         start_rot: Some(quaternion(rot)),
         stop_scene_time: platform.stop_scene_ms,
-        pos_offset: Some(to_vector(Vec3::ZERO)),
-        // Official's `PlatformParam` default, `w` 0 included, not the identity.
-        rot_offset: Some(MathQuaternion::default()),
+        pos_offset: Some(to_vector(offset.map_or(Vec3::ZERO, |offset| offset.pos))),
+        rot_offset: Some(rot_offset),
         moving_platform_type,
-        is_active: true,
+        is_active: platform.kind != PlatformKind::Ability,
         route: platform
             .point_array
             .as_ref()
@@ -1050,6 +1093,29 @@ mod tests {
     fn a_point_array_gadget_gets_a_point_array_platform_whatever_its_type() {
         let (harness, gadget) = loaded(&point_array_platform());
         assert_eq!(platform(&harness, gadget).kind, PlatformKind::PointArray);
+    }
+
+    #[test]
+    fn an_ability_platform_has_no_route_to_start() {
+        let (mut harness, gadget) = loaded(&format!("gadget_id = {PLAIN}"));
+        let ability = Platform::ability(AT, Vec3::ZERO);
+        harness.world.entity_mut(gadget).insert(ability);
+        let world = &mut harness.world;
+
+        assert!(matches!(
+            start(world, gadget),
+            Err(GadgetError::UnknownRoute(0))
+        ));
+        assert!(matches!(
+            stop(world, gadget),
+            Err(GadgetError::UnknownRoute(0))
+        ));
+        assert!(matches!(
+            set_route(world, gadget, ALONG_X),
+            Err(GadgetError::FixedRoute(_))
+        ));
+        assert_eq!(platform(&harness, gadget).run, PlatformRun::Stopped);
+        assert_eq!(part(&harness.world, gadget), None);
     }
 
     #[test]

@@ -18,6 +18,17 @@ monster weapons and the monster death pipeline.
   counts each script that fails to load; stops on a Lua memory failure.
 - `proto/save.proto`: Save parts `GroupGadgetsCompBin` and `GroupMonstersCompBin`; pinned by
   `proto/schema.lock`.
+- `src/ability.rs`: The gadget ability executors registered in `lib.rs`, official 3.4
+  `AbilityComp` handlers: `CreateGadget` (`byServer` only, at the payload's pose, owned by the
+  source or target, `AbilityGadget` filling `SceneGadgetInfo.ability_gadget`),
+  `CreateMovingPlatform` (an `Ability` platform at the source), `KillServerGadget` (the target's
+  `SubCreature` gadgets of one id) and `ServerCreateGadgetOnKillMixin`'s kill hook. Its
+  `on_creature_died`, subscribed before the death handlers, kills alive-by-owner sub creatures and
+  runs world-ability's `owner_killed`. `spawn_at_avatar` (`ITEM_USE_MAKE_GADGET`) has no caller.
+  - [ ] **In-game:** cast Albedo's elemental skill; the Solar Isotoma platform appears for both
+    co-op players and lifts the avatar standing on it. Cast it again; the first one vanishes.
+  - [ ] **In-game:** defeat a Cryo Abyss Mage; its on-kill gadget (44000606) appears where it
+    died, for a co-op partner too.
 - `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
   `ChestOpened`, the chest check (boss and blossom chests refuse), the `Finish` reward (the script's nonzero `chest_drop_id` once, else the `drop_tag`
   row of 017's `ChestDrops` at the script level, else `FAIL`) and open in official `ChestComp`
@@ -313,7 +324,8 @@ monster weapons and the monster death pipeline.
     (`CreateGadget`), change the gadget's state, leave until the group unloads and return; the
     gadget is there in the changed state.
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
-  `set_point_array`, `build_route`, `platform_info` and the first sight start. A `Config` platform's
+  `set_point_array`, `build_route`, `platform_info` and the first sight start. An `Ability`
+  platform (`CreateMovingPlatform`) has no route and reports its `PlatformOffset`, inactive. A `Config` platform's
   route is 017's `SceneRoutes` row (an undefined one is `UnknownRoute`, one failing official init
   is kept half built), simulated on the scene
   clock as official `PlatformComp`: the gadget moves with it, a reach timer raises
