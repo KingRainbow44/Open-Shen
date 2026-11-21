@@ -13,6 +13,7 @@ open-shen-proto = { workspace = true }
 open-shen-script = { workspace = true }
 open-shen-types = { workspace = true }
 open-shen-world-group = { workspace = true }
+tracing = { workspace = true }
 
 [dev-dependencies]
 bevy_ecs = { workspace = true }

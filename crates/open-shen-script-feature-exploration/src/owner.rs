@@ -1,12 +1,18 @@
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::{CityId, aranara, city, offering};
 use open_shen_lua::ScriptEvent;
 use open_shen_lua::mlua::{self, Lua, Table};
+use open_shen_proto::game::AranaraCollectionState;
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::GroupId;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::find_active_group;
+use tracing::warn;
+
+static INVALID_ARANARA_ARGS: AtomicU32 = AtomicU32::new(0);
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetHostCityLevel", get_host_city_level)?;
@@ -48,6 +54,12 @@ fn get_aranara_count(
     cx: &mut ScriptCx,
     (collection_type, state): (u32, u32),
 ) -> Result<i64, ScriptError> {
+    warn_invalid_aranara(
+        cx,
+        "GetAranaraCollectableCountByTypeAndState",
+        collection_type,
+        Some(state),
+    );
     let owner = scene_owner(cx)?;
     Ok(aranara::count(cx.world, owner, collection_type, state).into())
 }
@@ -57,6 +69,12 @@ fn receive_all_aranara(
     cx: &mut ScriptCx,
     (group_id, collection_type): (u32, u32),
 ) -> Result<i64, ScriptError> {
+    warn_invalid_aranara(
+        cx,
+        "RecieveAllAranaraCollectionByType",
+        collection_type,
+        None,
+    );
     let group = find_active_group(cx.world, cx.frame.scene, GroupId(group_id))
         .ok_or(ScriptError::NoGroup(GroupId(group_id)))?;
     let owner = scene_owner(cx)?;
@@ -75,6 +93,32 @@ fn receive_all_aranara(
     );
     raise(cx.world, event);
     Ok(0)
+}
+
+/// Official logs an unknown type (here: no rows) or a state past `FINISHED`, and carries on.
+fn warn_invalid_aranara(cx: &ScriptCx, name: &str, collection_type: u32, state: Option<u32>) {
+    let rows = &cx
+        .world
+        .resource::<GameData>()
+        .0
+        .exploration()
+        .aranara_collections;
+    let known_type = rows
+        .iter()
+        .any(|row| row.kind.code() == Some(collection_type));
+    let last_state = AranaraCollectionState::FINISHED.0 as u32;
+    let valid_state = state.is_none_or(|state| state <= last_state);
+    if known_type && valid_state {
+        return;
+    }
+
+    let count = INVALID_ARANARA_ARGS.fetch_add(1, Ordering::Relaxed) + 1;
+    if count == 1 || count.is_power_of_two() {
+        warn!(
+            "ScriptLib.{name}: invalid collection_type {collection_type} or state {state:?} \
+             ({count} so far)"
+        );
+    }
 }
 
 /// Official `Scene::getOwnPlayer`, `Group::getOwnerPlayer` too.
