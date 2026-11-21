@@ -918,7 +918,8 @@ Behaviour (agent where not named by the human):
    them is bad config, exit 2, rather than a process that waits for a signal with nothing
    running. So is a `[multi]` listing no `services`: multi's own `run` refuses it, but only
    after `Registry` and `Storage` have started. So is a non-loopback `[admin] listen` without
-   `[admin.tls]`, which admin's own `load_config` refuses (035). One recorder
+   `[admin.tls]`, which admin's own `load_config` refuses (035), and so are admin tokens its
+   `run` would refuse (none, an unset `token_env`, short or repeated). One recorder
    serves the whole process with `process = "all-in-one"`, and every server's metric names
    already carry the server.
 2. Forced settings, each logged at `warn!` when the file says otherwise: the broker is one
@@ -1454,6 +1455,9 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   `plan_servers_starts_admin_in_services_only_when_its_section_is_present`,
   `a_non_loopback_admin_listen_without_tls_is_bad_config` and
   `the_example_admin_section_loads_once_uncommented`;
-  `a_file_naming_no_startable_server_is_bad_config` no longer uses `[admin]`. A missing or short
-  token still ends admin's `run`, so that start exits 1. In-game check recorded unticked in
-  `src/open-shen/INDEX.md`.
+  `a_file_naming_no_startable_server_is_bad_config` no longer uses `[admin]`. In-game check
+  recorded unticked in `src/open-shen/INDEX.md`.
+- [11-21-2026] (14:33:52) `load_admin` runs `TokenAuth::from_config` at config load, so tokens
+  admin's `run` would refuse are exit 2 before `Registry` starts, not exit 1 after it. Test added,
+  seen failing first: `admin_tokens_that_its_run_would_refuse_are_bad_config`; the example test
+  swaps `token_env` for a literal so it never reads the process environment.
