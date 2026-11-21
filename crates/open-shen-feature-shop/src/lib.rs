@@ -23,7 +23,8 @@ pub const PLUGIN: Plugin = Plugin {
     build,
 };
 
-/// The game's burst rank; a test pins it to its table.
+/// The game's burst ranks; a test pins them to its table.
+const RANK_RECHARGE: LoginRank = LoginRank(2800);
 const RANK_BATTLE_PASS: LoginRank = LoginRank(3000);
 
 fn build(r: &mut Registrar) {
@@ -50,6 +51,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(recharge::on_player_event);
     r.on_request(recharge::on_recharge);
     r.on_request(recharge::on_take_resin_card_daily_reward);
+    r.login_notify(RANK_RECHARGE, recharge::notify_all);
     r.login_notify(RANK_BATTLE_PASS, battle_pass::handlers::notify_all);
 }
 
@@ -70,13 +72,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_burst_rank_matches_the_game_table() {
+    fn the_burst_ranks_match_the_game_table() {
         let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
 
-        let line = format!(
-            "pub const RANK_BATTLE_PASS: LoginRank = LoginRank({});",
-            RANK_BATTLE_PASS.0
-        );
-        assert!(burst.contains(&line), "{line}");
+        for (name, rank) in [
+            ("RANK_RECHARGE", RANK_RECHARGE),
+            ("RANK_BATTLE_PASS", RANK_BATTLE_PASS),
+        ] {
+            let line = format!("pub const {name}: LoginRank = LoginRank({});", rank.0);
+            assert!(burst.contains(&line), "{line}");
+        }
     }
 }
