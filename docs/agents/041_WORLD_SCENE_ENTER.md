@@ -437,7 +437,7 @@ pub fn leave_world(world: &mut World, player: Entity);
    `SceneTeamChanged { uid }` is emitted; the burst's `SceneTeamUpdateNotify` to the world carries
    the cut. A player mid-entry is skipped, since its own entry or post-enter sync fits it, and so
    is one in another scene (official deletes entities only where `isPlayerSceneTeamIdenticalToThis`
-   holds), which its own next entry fits.
+   holds); that field keeps its size through switches until its own next entry fits it.
 4. `set_anchor(world, player, scene, dest.pos)` (040).
 
 `leave_scene`:
@@ -566,10 +566,12 @@ cut fields through `join_scene`'s `resize_fields`, and leaves grow them back thr
 
 1. `team` is the scene's `TeamOverride` entry for the player, else `active.avatars`; `desired =
    field_avatars(team, current, allowed_avatars(..))`, with `current` the first of `team` when
-   `active.current` is not in it. A field cut by co-op (as long as `allowed`, shorter than
-   `team`) that still holds `current` and only members of `team` stays as it is, so a switch
-   inside it is a pure switch (official `onChangeAvatarReq` only moves the lead, and
-   `setUpAvatarTeam` leaves the scene team alone in multiplayer mode).
+   `active.current` is not in it. In multiplayer mode (a guest, or the host of a `Multi` world, as
+   `grow_field` decides) a field that still holds `current`, only members of `team` and at least
+   `min(allowed, team.len())` avatars stays as it is, members and order, so a switch inside a cut,
+   grown or other-scene field is a pure switch (official `onChangeAvatarReq` only moves the lead,
+   and `setUpAvatarTeam` leaves the scene team alone in multiplayer mode). Solo, the field
+   follows the team order.
 2. Avatars joining: allocate ids, insert `InScene`, `OnField`, `Transform` and `Motion` copied from
    the current avatar, `Visibility::Hidden`.
 3. Current changed: remove the old current from sight, move `CurrentAvatar` and
@@ -876,7 +878,9 @@ Unit tests:
   `a_field_mid_entry_is_left_for_its_own_entry_to_fit`,
   `a_field_in_another_scene_is_left_for_its_own_entry_to_fit`,
   `a_switch_in_a_cut_field_keeps_its_members_and_order`,
-  `next_field_keeps_a_cut_field_and_follows_the_team_otherwise`,
+  `a_switch_in_a_grown_field_keeps_its_order`,
+  `a_switch_in_another_scene_keeps_a_field_past_the_count`,
+  `next_field_keeps_the_held_field_in_multiplayer_and_follows_the_team_solo`,
   `weapon_ids_are_allocated_with_avatars`,
   `grown_field_keeps_the_field_order_and_tops_up_from_the_team`,
   `a_cut_field_grows_back_from_the_team_once_the_others_have_left`,
@@ -1174,3 +1178,12 @@ None.
   `a_switch_in_a_cut_field_keeps_its_members_and_order` and
   `next_field_keeps_a_cut_field_and_follows_the_team_otherwise`, seen failing first. Not run
   in-game.
+- [11-20-2026] (19:54:49) On `fix/world-scene-coop-field-on-arrival`, second review fixes:
+  `next_field` keeps the held field on a switch whenever the player is in multiplayer mode and
+  the field holds `current`, only team members and at least `min(allowed, team.len())`
+  avatars, so a grown field keeps its order and a dungeon field past the count is no longer cut
+  by its next switch; solo still follows the team order. Tests
+  `a_switch_in_a_grown_field_keeps_its_order`,
+  `a_switch_in_another_scene_keeps_a_field_past_the_count` and
+  `next_field_keeps_the_held_field_in_multiplayer_and_follows_the_team_solo`, seen failing
+  first. Not run in-game.

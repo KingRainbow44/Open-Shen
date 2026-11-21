@@ -437,7 +437,8 @@ with its trials, so a trial in the team can be added back too. The cut on an arr
 depend on the host's jump in place: each guest's scene entry cuts every field already in that
 scene to the new count (041's `resize_fields`, official `SceneTeam::resizeAvatarTeam`), so a guest
 joining a world that stayed multiplayer, or a third or fourth player, still shrinks the fields
-already there; a player in another scene, such as a dungeon, is fitted by its own next entry.
+already there; a player in another scene, such as a dungeon, keeps its field through switches
+until its own next entry fits it.
 
 ```rust
 // coop/mod.rs; world events, pushed on the host's world (mechanism 1)
