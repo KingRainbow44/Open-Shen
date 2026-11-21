@@ -249,13 +249,14 @@ pub enum GroupLife { Active, Unloading }
 pub enum Handling { Running, Muted }   // Muted drops events raised during a suite clean
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-/// Pattern arrives with its stage (M5); Overlay is 049's `WorldSpawns` group.
-pub enum GroupOrigin { Block, Dynamic, Overlay }
+/// Overlay is 049's `WorldSpawns` group; Pattern is official `createPatternGroup`'s.
+pub enum GroupOrigin { Block, Dynamic, Overlay, Pattern { pattern_id: u32, parent_quest: u32 } }
 
 #[derive(Resource, Default)]
 pub struct GroupIndex(HashMap<GroupKey, Entity>);   // kept by on_insert/on_discard hooks
-/// Pattern groups by scene and generated id (M5): a namespace of their own, as official.
-/// `PatternGroupIndex(HashMap<GroupKey, Entity>)` is not built in M2.
+/// Pattern groups by scene and generated id: a namespace of their own, as official
+/// `pattern_group_map_`; the same hooks keep it, with each scene's last generated id.
+pub struct PatternGroupIndex { groups: HashMap<GroupKey, Entity>, last_id: HashMap<Entity, u32> }
 
 /// Players viewing at least one member (official `Group::getViewingPlayerUids`).
 #[derive(Component, Default)]
@@ -475,16 +476,20 @@ valid group from `wanted` while a group replacing it is valid or loaded (`dynami
 
 With 049's `[game.world] world_spawns` switch on, a block whose script is missing from the pack
 takes its groups from 018's `Server/WorldSpawns` instead: each entry is a script-less group
-(`GroupOrigin::Overlay`), filled into the Normal load mesh from its spawns as a scripted group is
-from its members and loaded and unloaded by the same reload rules, whose members are the
-entry's spawns and which has no triggers or variables. Off (the default), such a block
+(`GroupOrigin::Overlay`), filled from its spawns into the overlay's own load mesh beside the
+scene's (built the same way as a scripted group's from its members) and loaded and unloaded by
+the same reload rules, whose members are the entry's spawns and which has no triggers or
+variables. Off (the default), such a block
 stays empty. Built: `OverlayGroups(Arc<HashMap<SceneId, OverlayScene>>)` in `load.rs`, each
 `OverlayScene { groups: HashMap<GroupId, OverlayGroup>, load_mesh }` and `OverlayGroup { block,
 entry, script }`. The reload adds the overlay mesh's groups to its candidates; validity, the block
 save and `load_group` read an overlay entry when the scene has no scripted one of that id, and the
 load takes the built script, never the `Vm`. The built script holds every spawn in one suite 1
 (agent: so the dead records and suite pick work as for a scripted group). The resource is present
-only with the switch on; nothing inserts it yet (the game's wiring is an open task).
+only with the switch on, built and inserted by the game (`preset.rs`, `lib.rs`), which asks for
+`Area::WorldSpawns` only then. `find_or_load_group` finds an overlay group as a scripted one. An
+entry's `refresh_id` is its row's optional `refreshId` (049); without it a killed overlay
+monster never comes back, since only a refresh clears the dead records.
 
 `load_group` order (agent, from official `Group::init`):
 
@@ -493,8 +498,9 @@ only with the switch on; nothing inserts it yet (the game's wiring is an open ta
    `InstanceSeeds` in a dungeon or home scene, else from `BlockStore` (Persistence).
 3. Suite pick (official `findInitSuiteIndex`): one-off records older than the entry's
    replaceable version expire, then `GroupLoadHooks::restored` runs; a dynamic group takes its
-   registered suite as `target`; when the stored suite is 0 or a target is set, pick by
-   `refresh_suite_index` and clear `dead`; a stored suite the script no longer has becomes 0
+   registered suite as `target`; when the stored suite is 0, pick by `refresh_suite_index` and
+   clear `dead` (a target waits for the next pick: official keeps a stored suite with a target
+   until its `refresh_id` expires, and leaves `last_refresh` alone); a stored suite the script no longer has becomes 0
    (official `getSuiteIsBanRefresh` fails, so the pick returns 0); else keep the stored suite.
    When the pick changes the stored suite, run official `cleanBin(this, 0)`: variables back to
    their script values except `no_refresh` ones, the dead and opened-chest records and the saved
@@ -511,7 +517,9 @@ only with the switch on; nothing inserts it yet (the game's wiring is an open ta
    `TimeUtils::gmtoff`), read as UTC while the resource is absent (agent).
 4. Initialise variables missing from the store with their script values.
 5. Create the suite (`suite::create`, below), which spawns members and raises their create events.
-6. `raise(GROUP_LOAD)`; for a group whose script has NPCs, send `GroupSuiteNotify { group_map:
+6. `raise(GROUP_LOAD)` with `param1` 1 when step 3 found the policy expired, else 0 (official
+   `is_load_refresh_expire_`; a fresh load of a group with a policy row is expired, its
+   `last_refresh` being 0); for a group whose script has NPCs, send `GroupSuiteNotify { group_map:
    {id: suite} }` to the scene's players whose `PlayerView` is active (official
    `notifyClientSuite` returns early on an empty `npc_config_map`). A player still entering gets
    every loaded NPC group at once on 041's `SceneEnterDone`: one `GroupSuiteNotify`, sent even
@@ -1162,18 +1170,26 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
   cycle is logged and both groups load (agent). Emits `GroupsReplaced { scene_id, new: GroupId, old:
   Vec<GroupId> }`.
 - Pattern groups (quest exec `CREATE_PATTERN_GROUP`, M5; official
-  `SceneBlockGroupComp::createPatternGroup`): `create_pattern_group(world, scene, pattern_id,
-  parent_quest) -> Result<GroupId, GroupError>` loads the group script the pattern id names
-  (official `LuaConfigMgr::findPatternGroupInfoConfig`) with `GroupOrigin::Pattern { pattern_id }`
+  `SceneBlockGroupComp::createPatternGroup(pattern_id, position, revise_level, parent_quest_id)`):
+  `create_pattern_group(world, scene, pattern_id, parent_quest) -> Result<GroupId, GroupError>`
+  loads the group script the pattern id names (official `LuaConfigMgr::findPatternGroupInfoConfig`;
+  none is `GroupError::NoPatternScript`) with `GroupOrigin::Pattern { pattern_id, parent_quest }`
   under an id allocated at runtime from the scene's own counter (official `genPatternGroupId`): it
   increments from 1 to 9999, wraps to 1 and skips ids of live pattern groups of the scene; all
-  9999 live is `GroupError::PatternIdsExhausted`. Pattern groups live in `PatternGroupIndex`, not
-  `GroupIndex`, and `find_group` looks there second. A parent quest that already owns a pattern
-  group in the scene is refused and logged (official). `remove_pattern_group(world, scene, group)`
-  unloads it with `Unregistered`, which frees the id. Not built: official reads pattern group
-  scripts from a server-only script folder that no pack carries
-  (079#random-tasks-and-encounter-quests), and where a pack would hold them is undecided; 059's
-  `CreatePatternGroup` also names a `template: GroupId` where this text names a pattern id.
+  9999 live is `GroupError::PatternIdsExhausted` (official logs and hands out a live id). Pattern
+  groups live in `PatternGroupIndex`, not `GroupIndex`, and `find_group` looks there second. A
+  parent quest that already owns a live group of the same pattern in the scene is refused and
+  logged (official `findPatternGroupByParentQuest(parent_quest_id, pattern_id)`, so one group per
+  quest and pattern); a parent quest of 0 is never refused. `remove_pattern_group(world, scene,
+  group)` unloads it with `Unregistered`, which frees the id. Official saves no pattern group: the
+  load restores nothing, the unload stores nothing, the unload pass leaves it loaded out of range,
+  and its unload touches no block group's chunk or reload record. Built on fixtures: the scripts
+  come from `PatternScripts(Arc<HashMap<u32, PatternScript { entry, script }>>)`, keyed by pattern
+  id and empty in the game, since official reads them from a server-only script folder no pack
+  carries (079#random-tasks-and-encounter-quests). Still open: where a pack holds them and how
+  019 loads their chunks (until then a pattern group's trigger functions have no chunk to run
+  in), and official's `position` and `revise_level` arguments (`setPositionRevise`,
+  `setReviseLevel`), which this signature leaves out.
 
 ### Ability executor (`ability.rs`)
 
@@ -1189,8 +1205,8 @@ Built from official `Scene::handleAbilityLuaTriggerEvent` and `getLuaCallScriptA
 `GadgetController` row names a controller (official `Gadget::getScript`); `FromGroup` and
 `OwnerFromGroup` take the source's group (owner types first swap to 045's `gadget_owner`);
 `SpecificGroup` finds or loads each listed group in the ability entity's scene. The gallery,
-challenge and scene play types reach no group until those features exist. The executor is
-registered only when world-ability's `Executors` exist, and warns otherwise.
+challenge and scene play types reach no group until those features exist. `PLUGIN`'s build adds
+world-ability's plugin first, so its `Executors` exist when the executor registers.
 
 ### Persistence (`persist.rs`)
 
@@ -1267,11 +1283,13 @@ pub enum GroupError {
     // M2 also has `Vm(LuaError)`, `NoScriptInputs`, `LuaRunning` (VM use nested in a call),
     // `NoSuchConfig { group, config }` and `Timer(#[from] TimerError)`; 053's group class
     // adds `VariableExists`, `TempShadowsVariable`, `NoSuchTempValue`, `NoSuchTrigger` and
-    // `TriggerExists`; the two pattern errors arrive with M5.
-    #[error("scene {0:?} has 9999 live pattern groups")]
+    // `TriggerExists`.
+    #[error("no pattern group script {0}")]
+    NoPatternScript(u32),
+    #[error("{0:?} has 9999 live pattern groups")]
     PatternIdsExhausted(Entity),
-    #[error("parent quest {0} already owns a pattern group in this scene")]
-    PatternGroupExists(u32),
+    #[error("parent quest {parent_quest} already owns a pattern {pattern_id} group here")]
+    PatternGroupExists { parent_quest: u32, pattern_id: u32 },
     #[error(transparent)]
     Persist(#[from] PersistError),
 }
@@ -1286,7 +1304,8 @@ Official `Scene::findGroup` loads a registered group that is not loaded yet; the
 bindings need it while Lua runs, when `ScriptVm` is out of the world.
 
 ```rust
-/// Loaded, else loaded now: an entry, not dead, registered when `dynamic_load`, not replaced.
+/// Loaded, else loaded now: an entry (or 049's overlay entry), not dead, registered when
+/// `dynamic_load`, not replaced.
 pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> Option<Entity>;
 pub fn set_group_dead(world: &mut World, scene: Entity, group: GroupId) -> bool;
 pub fn is_group_dead(world: &World, scene: Entity, group: GroupId) -> bool;
@@ -1600,8 +1619,22 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `groups_out_of_range_unload_after_the_delay`, `a_group_with_activity_conditions_does_not_load`,
   `unload_passes_respect_the_per_pass_cap`,
   `a_load_that_picks_another_suite_cleans_the_saved_state`,
+  `a_target_inside_the_refresh_period_keeps_the_saved_suite_and_its_last_refresh`,
   `a_saved_suite_the_script_lacks_loads_no_suite_and_cleans_the_saved_state`,
+  `a_saved_suite_past_its_refresh_period_is_picked_again_and_cleaned`,
+  `a_saved_suite_inside_its_refresh_period_is_kept`,
+  `a_ban_refresh_suite_outlives_its_refresh_period`,
+  `a_refresh_id_without_a_policy_row_never_expires`,
+  `a_load_past_the_refresh_period_raises_group_load_with_param1_set`,
+  `a_load_inside_the_refresh_period_raises_group_load_with_param1_clear`,
   `a_load_that_keeps_the_saved_suite_keeps_the_saved_state`.
+- `ability.rs`: `the_group_plugin_alone_installs_the_trigger_event_executor`,
+  `a_from_group_trigger_event_notifies_the_source_group_with_truncated_params`,
+  `a_trigger_event_without_a_param_num_passes_zeros`,
+  `a_specific_group_trigger_event_notifies_each_listed_group`,
+  `a_gadget_trigger_event_on_a_member_without_a_controller_notifies_nothing`,
+  `a_call_type_whose_feature_is_not_built_notifies_nothing`,
+  `a_trigger_event_aimed_by_is_target_takes_the_target_group`.
 - `persist.rs`: `a_group_round_trips_through_the_block_store`,
   `unloading_a_changed_group_marks_its_block_dirty`,
   `collect_dirty_blocks_returns_each_dirty_block_once`,
@@ -1637,7 +1670,8 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `a_load_onto_another_suite_forgets_the_monsters_made_outside_it`.
 - `dynamic.rs`: `a_removed_pattern_group_unloads_and_frees_its_id`,
   `pattern_ids_wrap_after_9999_and_skip_live_ones`,
-  `a_second_pattern_group_for_one_parent_quest_is_refused`.
+  `a_second_pattern_group_for_one_parent_quest_is_refused`,
+  `find_group_looks_in_the_pattern_groups_second`.
 - `group.rs`: `a_player_leaves_group_viewers_when_its_last_member_leaves_view`.
 
 Integration, `src/open-shen-game/tests/groups.rs`, against a hand-written pack with one camp group:
@@ -1713,8 +1747,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [x] `consts.rs`: code-table tests red, then `EventType` and the constant tables.
 - [x] `group.rs`: `Group`, `GroupIndex` hook, `FromGroup`, `GroupMembers`, `GroupViewers`
   through 040's `ViewHooks`.
-- [ ] `PatternGroupIndex` and its hooks, with the pattern groups (M5). Waits on the pattern
-  group scripts (079#random-tasks-and-encounter-quests) and a pack path for them.
+- [x] `PatternGroupIndex` and its hooks, with the pattern groups (M5), on fixtures.
+- [ ] A pack path for the pattern group scripts (079#random-tasks-and-encounter-quests) and their
+  chunk loader in 019, filling `PatternScripts` in the game.
 - [x] `trigger.rs`: matching and two-phase tests with a recorder host, then `evaluate`.
 - [x] `vm.rs` and `event.rs`: queue, `CurrentCall`, first-build, budget, panic and nested-use
   tests, then `ScriptInputs`, `ensure_vm`, `ScriptVm`, `CurrentCall`, `VmInstallers`, `raise`,
@@ -1736,8 +1771,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [x] `persist.rs` and `proto/save.proto`: round-trip and dirty tests, then the two entries and
   `GroupSeeds`.
 - [x] `dynamic.rs`: dynamic, daily task and replacement tests.
-- [ ] Pattern groups and their id counter (M5). Waits as `PatternGroupIndex` does, and on 059's
-  `CreatePatternGroup` naming a pattern id.
+- [x] Pattern groups and their id counter (M5): `create_pattern_group`, `remove_pattern_group`,
+  `GroupOrigin::Pattern`, the three `GroupError` variants; tests first.
+- [ ] Official `createPatternGroup`'s `position` and `revise_level` arguments.
 - [x] `ability.rs`: the `ServerLuaTriggerEvent` executor.
 - [ ] Tell 032 that `PlayerEnteredRegion` is world-group's and that executors call
   `snapshot_groups` and `load_instance_groups`; tell 053 about `CurrentCall` and `VmInstallers`
@@ -1748,12 +1784,13 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [x] Integration tests against a hand-written pack, in `src/open-shen-game/tests/groups.rs`
   (world-group cannot dev-depend on world-gadget, which depends on it).
 - [x] `RefreshPolicyExcelConfigData` in 017, then the `refresh_id` step of `load_group`.
-- [ ] The game inserts `RefreshZone` from its day zone, so daily and weekly policies count days
-  there and not in UTC.
+- [x] The game inserts `RefreshZone` from its day zone (`[game.daily] utc_offset_minutes`), so
+  daily and weekly policies count days there and not in UTC.
 - [x] `GroupOrigin::Overlay` and `OverlayGroups` in `load.rs`, the load side of 049's
   `WorldSpawns` overlay (tests in world-gadget's `world_spawns.rs`).
-- [ ] The game builds `OverlayGroups` with 049's `overlay_groups` and inserts it when
+- [x] The game builds `OverlayGroups` with 049's `overlay_groups` and inserts it when
   `[game.world] world_spawns` is on, asking for `Area::WorldSpawns` only then.
+- [x] `find_or_load_group` finds an overlay group.
 - [x] `persistent_extra` members (proto field 12), with 053's persistent `CreateMonster`.
 - [x] `GroupLoadMesh::fill` reads `MonsterScript.vision_level` before the row level, tests first.
 - [x] Region enter of `is_trigger_reload_group` sets `GroupReload.requested`, with
@@ -2273,3 +2310,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   first. Pattern groups skipped: their scripts are server-only (079). The game wiring of
   `RefreshZone` and `OverlayGroups` is open. In-game checks recorded on `load.rs` and
   `ability.rs`; not run.
+- [11-20-2026] (21:50:21) Review fixes on `feat/world-group-followups`: `GROUP_LOAD` carries the refresh
+  expiry in `param1` (official `is_load_refresh_expire_`); a stored suite with a target is kept
+  until its policy expires, as official `findInitSuiteIndex` (the two `persist.rs` tests that
+  used a target to change suites now expire a policy first); world-group's build adds
+  world-ability's plugin, so the executor always finds `Executors`; pattern groups built on
+  fixtures (`PatternScripts`, `PatternGroupIndex`, `GroupOrigin::Pattern`, one live group per
+  parent quest and pattern as official); `find_or_load_group` finds overlay groups; the game
+  inserts `RefreshZone` and, with `world_spawns` on, `OverlayGroups`. Tests seen failing first.
+  Not run in-game.

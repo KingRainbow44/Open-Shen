@@ -405,7 +405,8 @@ monster weapons and the monster death pipeline.
 - `src/world_spawns.rs`: `overlay_groups`, 049's `WorldSpawns` overlay: each 017
   `WorldSpawnRow` of a block with no scripted group becomes 046's `OverlayGroup`, one suite
   holding its monsters and gadgets (a spawn naming both is a monster), with the overlay's own
-  load mesh. Nothing inserts it yet: the game's `[game.world] world_spawns` wiring is unbuilt.
+  load mesh and the row's optional `refreshId` as its `refresh_id`. The game builds and inserts
+  it with `[game.world] world_spawns` on.
   - [ ] **In-game:** with `world_spawns = true` and a pack missing one block's script, walk into
     that block; its overlay monsters stand at their positions and can be killed.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every scene 3 gather point spawns as

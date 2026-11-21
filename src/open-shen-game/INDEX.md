@@ -41,7 +41,9 @@ The game server: world tasks, login and save, offline operations.
   save flush with the audit `POST`s in flight up to the same deadline, readers), `GameError`,
   `GameServer::commands`, `GameServer::console`; the console's admin subjects, the co-op service
   and multi's push subscriptions stop before the logins do; after the pack load it logs one `quest
-  gate` line with the main, startable and recovered counts.
+  gate` line with the main, startable and recovered counts. With `[game.world] world_spawns` on,
+  the pack load also reads `Area::WorldSpawns` and builds world-gadget's `overlay_groups` into
+  `GroupScripts::overlays`.
   - [x] **In-game:** start the debug all-in-one on the 7.2.0 pack; it reports ready without
     `game did not answer its ping within 60s`, and a fresh login reaches the world.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in
@@ -88,7 +90,9 @@ The game server: world tasks, login and save, offline operations.
   `[game.console]` contact profile and chat switch as world resources, `CoopTimes` from
   `[game.coop]`, login's `AutoBorn` from `[game.debug]`, `SceneLayouts`, `VisionTable`,
   `GroupScripts` (with every scene's `SceneDummyPoints`, a broken dummy point file refusing the
-  start), the process's one `QuestExecFailures` cloned into every world),
+  start, and world-group's `OverlayGroups` when built), world-group's `RefreshZone` from
+  `[game.daily] utc_offset_minutes`, the process's one `QuestExecFailures` cloned into every
+  world), `pack_areas` (`Area::ALL`, plus `Area::WorldSpawns` with `world_spawns` on),
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),
   `require_main_scene` (no scene 3 layout refuses it too), `member_levels` and `group_scripts`

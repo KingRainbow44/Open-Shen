@@ -513,10 +513,12 @@ pub(crate) fn capture(world: &mut World, monster: Entity);
 With `[game.world] world_spawns = true` (default false), 046 loads the `Server/WorldSpawns`
 entries of a block whose script is missing from the pack as script-less groups
 (`GroupOrigin::Overlay`). The overlay keeps Grasscutter's `Spawns.json` shape: per entry `sceneId`,
-`groupId`, `blockId`, `pos` and `spawns` of `{ monsterId or gadgetId, configId, level, poseId, pos,
-rot }`. Members spawn through this plan's monster builder and 048's gadget builder with
+`groupId`, `blockId`, `pos`, an optional `refreshId` and `spawns` of `{ monsterId or gadgetId,
+configId, level, poseId, pos, rot }`. Members spawn through this plan's monster builder and 048's gadget builder with
 `LevelPolicy::WorldLevel`; such a group has no suites, triggers or variables, so its members raise
-no script reactions, and its dead records and respawn follow 046's records like any group. A block
+no script reactions, and its dead records and respawn follow 046's records like any group: the
+entry's `refreshId` becomes the group's `refresh_id`, and an entry without one never respawns
+its kills, since only a refresh clears dead records (the seed names none). A block
 that has its script never reads the overlay. The switch is read once at world creation.
 
 Built: `overlay_groups(scripts: &SceneScripts, rows: &Table<WorldSpawnRow>, levels:
@@ -525,8 +527,9 @@ A row is left out when its block has any scripted group in the scene or its grou
 scripted group's ("a block whose script is missing", agent). Each kept row becomes a group whose
 built script holds its monsters and gadgets in one suite 1, with the overlay's own load mesh; a
 spawn naming both a monster and a gadget is a monster (agent). A member's `pose_id` and `rot` come
-from the row, and nothing else of the script is set. Not wired yet: the game builds and inserts
-`OverlayGroups` with the switch on, and asks for `Area::WorldSpawns` only then (Tasks).
+from the row, and nothing else of the script is set. The game builds and inserts
+`OverlayGroups` with the switch on, and asks for `Area::WorldSpawns` only then
+(`preset::pack_areas`, `load_pack`).
 
 ### Monster equip parts (`equip_parts.rs`)
 
@@ -687,7 +690,9 @@ Unit tests:
   `a_player_count_change_leaves_dungeon_monsters_alone`,
   `a_player_leaving_rescales_monsters_back`, `a_dying_monster_is_not_rescaled`.
 - `world_spawns.rs`: `a_block_without_a_script_loads_its_overlay_spawns_when_enabled`,
-  `the_overlay_is_ignored_when_disabled_or_when_the_block_has_a_script`.
+  `the_overlay_is_ignored_when_disabled_or_when_the_block_has_a_script`,
+  `an_overlay_group_takes_the_refresh_id_of_its_row`,
+  `find_or_load_loads_an_overlay_group_out_of_range`.
 - `hp_drop.rs` (built): `each_hp_threshold_drops_once`,
   `specific_monster_hp_change_fires_on_each_ten_percent_band`,
   `hits_batched_in_one_notify_each_raise_their_own_hp_change`,
@@ -770,9 +775,10 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] `level.rs`: 050's `SpawnLevelOverride` and `LevelPolicy`.
 - [x] `monster/mod.rs`: spawn and scene info tests, then the builder registered with 048's.
 - [x] `npc/mod.rs`: group NPC spawn.
-- [ ] `npc/scope.rs` test, then quest groups spawning NPCs with `Visibility::Quest` (M5). Waits
-  on 046's pattern groups: in official 3.4 only a pattern group carries a parent quest (block
-  entries have none), so no group can be quest-owned until those are built.
+- [ ] `npc/scope.rs` test, then quest groups spawning NPCs with `Visibility::Quest` (M5). In
+  official 3.4 only a pattern group carries a parent quest (block entries have none); 046's
+  pattern groups are built on fixtures (`GroupOrigin::Pattern { parent_quest, .. }`), so this
+  waits on their scripts and 059's `CreatePatternGroup`.
 - [x] `alert.rs`: handler tests, then `MonsterAlertChangeNotify` and the hate list.
 - [ ] Official's second alert path, `EntityAiSyncNotify.local_avatar_alerted_monster_list`, in
   043's forwarder (world-combat), and the killed-by-this-monster player in `engaged_players`.
@@ -786,9 +792,10 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `ScriptLib.DropSubfield`).
 - [ ] Subfields: the per-player daily count and the guest ban.
 - [x] `world_spawns.rs` with 046's `GroupOrigin::Overlay`.
-- [ ] The game builds `overlay_groups` and inserts `OverlayGroups` only with the switch on.
+- [x] The game builds `overlay_groups` and inserts `OverlayGroups` only with the switch on.
 - [x] `WorldSpawnRow` and `Area::WorldSpawns` in 017 under its rule; tests first.
-- [ ] `Area::WorldSpawns` asked for only with the switch on (the game's area list).
+- [x] `Area::WorldSpawns` asked for only with the switch on (the game's area list).
+- [x] An overlay entry's optional `refreshId` becomes its group's `refresh_id`.
 - [x] M6: rescale on player count change through 042's `refresh_mp_props`.
 - [x] `hp_drop.rs` (M3), with `SPECIFIC_MONSTER_HP_CHANGE` and the saved watermark.
 - [x] Exact `SPECIFIC_MONSTER_HP_CHANGE` percent at a band edge, once world-combat's
@@ -1144,3 +1151,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `GroupOrigin::Overlay`, tests seen failing on a `todo!()` first. The `[game.world]
   world_spawns` switch already existed in the config; the game wiring is open. `npc/scope.rs`
   stays open behind 046's pattern groups. In-game check recorded on `world_spawns.rs`; not run.
+- [11-20-2026] (21:50:37) Review fixes on `feat/world-group-followups`: `WorldSpawnRow` takes an optional
+  `refreshId` that `overlay_groups` copies into the group's `refresh_id`; the game asks for
+  `Area::WorldSpawns`, builds `OverlayGroups` and inserts it into each world with `[game.world]
+  world_spawns` on; 046's `find_or_load_group` finds overlay groups. Tests seen failing first.
+  Not run in-game.

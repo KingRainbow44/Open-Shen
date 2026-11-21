@@ -265,7 +265,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   level name with `iter` over every row, read into `SceneTables::vision`; empty when the pack has
   none.
 - `server/world_spawn.rs`: `WorldSpawnRow` and `WorldSpawn`, the fan-made `Server/WorldSpawns.json`
-  overlay (Grasscutter's `Spawns.json` shape) keyed by scene and group, required once asked for.
+  overlay (Grasscutter's `Spawns.json` shape, plus an optional `refreshId`) keyed by scene and
+  group, required once asked for.
 - `table.rs`: `Row`, `Table` (sorted, binary search, duplicate and key-0 rules) and `MultiTable`.
 - `weather_area.rs`: `WeatherAreaShapes` and `WeatherAreaShape` (polygon, accurate border, height
   border) from `Scripts/Scene/<N>/scene<N>_weather_areas.json`, read into `SceneTables` when

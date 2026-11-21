@@ -71,6 +71,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-20-2026] (01:02:31) The Pyro, Hydro and Cryo traveler ability groups are server-side after
   all (no 7.2 client file holds them; the client gets avatar abilities from the server): entry
   added, and the "Not here" example that named them dropped.
+- [11-20-2026] (21:50:02) The random tasks and encounter quests entry notes that world-group's pattern groups
+  are built on fixtures and take recovered scripts through `PatternScripts`, keyed by pattern id.
 
 ## Entries
 
@@ -575,7 +577,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-20-2026]` `046_WORLD_GROUP.md` (`dynamic.rs`): pattern groups
   (`CREATE_PATTERN_GROUP`, official `createPatternGroup`) wait on the same pattern group scripts;
   the groups that come with a quest's pattern group appear through the same
-  `SceneEntityAppearNotify` and `GroupSuiteNotify` sightings.
+  `SceneEntityAppearNotify` and `GroupSuiteNotify` sightings. World-group builds them on test
+  fixtures: a recovered script goes into its `PatternScripts`, keyed by pattern id.
 
 ### Daily commission pools
 
