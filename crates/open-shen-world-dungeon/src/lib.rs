@@ -58,6 +58,8 @@ fn build(r: &mut Registrar) {
     r.on_event(instance::on_transfer_finished);
     r.on_event(candidate::on_avatar_died);
     r.on_event(candidate::on_left_scene);
+    r.on_event(candidate::on_member_left);
+    r.on_player(PlayerPhase::Leaving, candidate::on_leaving_world);
     r.on_request(candidate::on_change_avatar);
     r.on_request(candidate::on_create);
     r.on_request(candidate::on_invite);

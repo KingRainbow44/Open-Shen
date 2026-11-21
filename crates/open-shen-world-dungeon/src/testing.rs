@@ -9,8 +9,9 @@ use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::Command;
 use open_shen_proto::game::{
-    EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp,
-    PostEnterSceneReq, PostEnterSceneRsp, SceneAvatarInfo, SceneInitFinishReq, SceneInitFinishRsp,
+    DungeonCandidateTeamInfoNotify, EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq,
+    EnterSceneReadyRsp, PostEnterSceneReq, PostEnterSceneRsp, SceneAvatarInfo, SceneInitFinishReq,
+    SceneInitFinishRsp,
 };
 use open_shen_resources::{
     AbilityTables, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues,
@@ -119,8 +120,15 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::DungeonLeft>);
         r.on_event(record::<crate::DungeonStatueClaimed>);
         r.on_event(record::<crate::candidate::CandidateTeamStarted>);
+        r.on_event(team_info);
     },
 };
+
+/// The seam's info notify, so tests can see where it lands among the team's packets.
+fn team_info(world: &mut World, _: &crate::CandidateTeamChanged) {
+    let notify = DungeonCandidateTeamInfoNotify::default();
+    send(world, Recipient::Players(Vec::new()), notify);
+}
 
 fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
     let record = vm

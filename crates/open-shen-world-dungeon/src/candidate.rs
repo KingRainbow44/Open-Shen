@@ -109,12 +109,17 @@ pub fn team_players(
     let Some(team_dungeon) = team.dungeon_id else {
         return Ok(None);
     };
+    // Official refuses; the 7.2 client cannot send the leave request, so the leader goes alone.
+    if team_dungeon != dungeon {
+        return Ok(None);
+    }
     let index = world.resource::<PlayerIndex>();
-    let players: Vec<Entity> = team
+    let present: Vec<(&CandidateMember, Entity)> = team
         .members
         .iter()
-        .map(|member| index.get(member.uid).ok_or(Retcode::FAIL))
-        .collect::<Result<_, _>>()?;
+        .filter_map(|member| Some((member, index.get(member.uid)?)))
+        .collect();
+    let players: Vec<Entity> = present.iter().map(|(_, player)| *player).collect();
     if players.len() > 1 {
         let def = DungeonDef::resolve(world.resource::<GameData>(), team_dungeon)
             .map_err(|_| Retcode::FAIL)?;
@@ -125,13 +130,12 @@ pub fn team_players(
             return Err(Retcode::DUNGEON_CANDIDATE_TEAM_SOMEONE_LEVEL_LIMIT);
         }
     }
-    if team_dungeon != dungeon || players.first() != Some(&leader) {
+    if players.first() != Some(&leader) {
         return Err(Retcode::FAIL);
     }
-    if team
-        .members
+    if present
         .iter()
-        .any(|member| member.state != MemberState::Ready)
+        .any(|(member, _)| member.state != MemberState::Ready)
     {
         return Err(Retcode::DUNGEON_CANDIDATE_TEAM_NOT_ALL_READY);
     }
@@ -173,6 +177,14 @@ fn avatar_entity(world: &World, guid: Guid) -> Option<Entity> {
 
 fn is_host_in_mp(world: &World, uid: Uid) -> bool {
     world.resource::<WorldOwner>().uid == uid && world.resource::<PlayerIndex>().len() > 1
+}
+
+fn is_member(world: &World, uid: Uid) -> bool {
+    world
+        .resource::<CandidateTeam>()
+        .members
+        .iter()
+        .any(|member| member.uid == uid)
 }
 
 fn is_leader(team: &CandidateTeam, uid: Uid) -> bool {
@@ -484,11 +496,12 @@ fn kick(world: &mut World, ctx: &HandlerCtx, uid: Uid) -> Result<(), Retcode> {
     }
     remove_member(world, uid)?;
     emit(world, CandidateTeamChanged);
-    notify_player_leave(
+    let left = member_left(
         world,
         uid,
         DungeonCandidateTeamPlayerLeaveReason::TPLR_BE_KICK,
     );
+    emit(world, left);
     Ok(())
 }
 
@@ -512,35 +525,66 @@ pub(crate) fn on_leave(
 enum Leave {
     Normal,
     Die,
+    Disconnect,
 }
+
+/// Official `notifyPlayerLeave`, queued so it follows the seam's info notify as official sends it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct MemberLeft {
+    uid: Uid,
+    reason: DungeonCandidateTeamPlayerLeaveReason,
+    /// The members left and the one who went.
+    to: Vec<Uid>,
+}
+
+impl Event for MemberLeft {}
 
 /// Official `handlePlayerLeave`: the leader dismisses the team, anyone else just goes.
 fn player_leave(world: &mut World, uid: Uid, leave: Leave) -> Result<(), Retcode> {
-    let team = world.resource::<CandidateTeam>();
-    if is_leader(team, uid) {
+    if is_leader(world.resource::<CandidateTeam>(), uid) {
         let reason = match leave {
             Leave::Normal => DungeonCandidateTeamDismissReason::TPDR_NORMAL,
             Leave::Die => DungeonCandidateTeamDismissReason::TPDR_DIE,
+            Leave::Disconnect => DungeonCandidateTeamDismissReason::TPDR_DISCONNECT,
         };
-        let notify = DungeonCandidateTeamDismissNotify {
-            reason,
-            player_uid: uid.0,
-            ..DungeonCandidateTeamDismissNotify::default()
-        };
-        let members = member_uids(team);
-        send(world, Recipient::Players(members), notify);
-        *world.resource_mut::<CandidateTeam>() = CandidateTeam::default();
+        dismiss(world, uid, reason);
         return Ok(());
     }
 
     remove_member(world, uid)?;
-    emit(world, CandidateTeamChanged);
     let reason = match leave {
         Leave::Normal => DungeonCandidateTeamPlayerLeaveReason::TPLR_NORMAL,
         Leave::Die => DungeonCandidateTeamPlayerLeaveReason::TPLR_DIE,
+        Leave::Disconnect => DungeonCandidateTeamPlayerLeaveReason::TPLR_DISCONNECT,
     };
-    notify_player_leave(world, uid, reason);
+    let left = member_left(world, uid, reason);
+    // The 7.2 client has no leave request id, so a lone leader could never close the team.
+    if let [leader] = world.resource::<CandidateTeam>().members.as_slice() {
+        let leader = leader.uid;
+        on_member_left(world, &left);
+        dismiss(
+            world,
+            leader,
+            DungeonCandidateTeamDismissReason::TPDR_NORMAL,
+        );
+        return Ok(());
+    }
+
+    emit(world, CandidateTeamChanged);
+    emit(world, left);
     Ok(())
+}
+
+/// Official `notifyTeamDismiss` to every member, then `resetAll`.
+fn dismiss(world: &mut World, uid: Uid, reason: DungeonCandidateTeamDismissReason) {
+    let notify = DungeonCandidateTeamDismissNotify {
+        reason,
+        player_uid: uid.0,
+        ..DungeonCandidateTeamDismissNotify::default()
+    };
+    let members = member_uids(world.resource::<CandidateTeam>());
+    send(world, Recipient::Players(members), notify);
+    *world.resource_mut::<CandidateTeam>() = CandidateTeam::default();
 }
 
 fn remove_member(world: &mut World, uid: Uid) -> Result<(), Retcode> {
@@ -555,16 +599,23 @@ fn remove_member(world: &mut World, uid: Uid) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// To the remaining members and the one who left.
-fn notify_player_leave(world: &mut World, uid: Uid, reason: DungeonCandidateTeamPlayerLeaveReason) {
+fn member_left(
+    world: &World,
+    uid: Uid,
+    reason: DungeonCandidateTeamPlayerLeaveReason,
+) -> MemberLeft {
     let mut to = member_uids(world.resource::<CandidateTeam>());
     to.push(uid);
+    MemberLeft { uid, reason, to }
+}
+
+pub(crate) fn on_member_left(world: &mut World, left: &MemberLeft) {
     let notify = DungeonCandidateTeamPlayerLeaveNotify {
-        reason,
-        player_uid: uid.0,
+        reason: left.reason,
+        player_uid: left.uid.0,
         ..DungeonCandidateTeamPlayerLeaveNotify::default()
     };
-    send(world, Recipient::Players(to), notify);
+    send(world, Recipient::Players(left.to.clone()), notify);
 }
 
 pub(crate) fn on_set_ready(
@@ -699,6 +750,23 @@ pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     }
 }
 
+/// Official `onPlayerDisconnect`, from the reconnect hold: the player leaves the team at once.
+pub fn on_disconnect(world: &mut World, uid: Uid) {
+    if is_member(world, uid) {
+        let _ = player_leave(world, uid, Leave::Disconnect);
+    }
+}
+
+/// Official `onPlayerLeaveWorld`, from whatever scene the player stands in.
+pub(crate) fn on_leaving_world(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    if is_member(world, uid) {
+        let _ = player_leave(world, uid, Leave::Normal);
+    }
+}
+
 /// Official `onPlayerCurAvatarDie`.
 pub(crate) fn on_avatar_died(world: &mut World, died: &AvatarDied) {
     let in_team = world
@@ -721,6 +789,8 @@ pub(crate) fn on_avatar_died(world: &mut World, died: &AvatarDied) {
 mod tests {
     use std::time::Duration;
 
+    use open_shen_proto::Command;
+    use open_shen_proto::game::DungeonCandidateTeamInfoNotify;
     use open_shen_types::AvatarId;
     use open_shen_world_combat::{DieInfo, set_life_state};
 
@@ -927,19 +997,145 @@ mod tests {
     }
 
     #[test]
-    fn entering_takes_every_member_with_their_chosen_avatars() {
+    fn entering_takes_every_member_leader_first() {
         let mut harness = co_op();
         joined(&mut harness, COOP);
         ready(&mut harness, GUEST);
 
         let players = enter_check(&harness, COOP);
-        let other_dungeon = enter_check(&harness, CHESS);
         disband_entered(&mut harness.world);
 
         let expected = vec![harness.player(OWNER), harness.player(GUEST)];
         assert_eq!(players, Ok(Some(expected)));
-        assert_eq!(other_dungeon, Err(Retcode::FAIL));
         assert_eq!(team(&harness).dungeon_id, None);
+    }
+
+    #[test]
+    fn a_member_gone_from_the_world_is_left_out_of_the_entry() {
+        let mut harness = co_op();
+        joined(&mut harness, COOP);
+        ready(&mut harness, GUEST);
+        let gone = CandidateMember {
+            uid: Uid(9),
+            avatars: Vec::new(),
+            state: MemberState::Idle,
+        };
+        harness
+            .world
+            .resource_mut::<CandidateTeam>()
+            .members
+            .push(gone);
+
+        let players = enter_check(&harness, COOP);
+
+        let expected = vec![harness.player(OWNER), harness.player(GUEST)];
+        assert_eq!(players, Ok(Some(expected)));
+    }
+
+    #[test]
+    fn the_leader_entering_another_dungeon_leaves_the_team_behind() {
+        let mut harness = co_op();
+        joined(&mut harness, COOP);
+
+        let check = enter_check(&harness, CHESS);
+        harness.enter(OWNER, CHESS);
+
+        assert_eq!(check, Ok(None));
+        assert_eq!(team(&harness).dungeon_id, None);
+        let sent = harness.sent::<DungeonCandidateTeamDismissNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(
+            sent[0].1.reason,
+            DungeonCandidateTeamDismissReason::TPDR_NORMAL
+        );
+    }
+
+    #[test]
+    fn a_member_leaving_the_lone_leader_behind_dismisses_the_team() {
+        let mut harness = co_op();
+        joined(&mut harness, COOP);
+
+        on_disconnect(&mut harness.world, GUEST);
+        harness.settle();
+
+        assert_eq!(team(&harness).dungeon_id, None);
+        let left = harness.sent::<DungeonCandidateTeamPlayerLeaveNotify>();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].0, Recipient::Players(vec![OWNER, GUEST]));
+        assert_eq!(
+            left[0].1.reason,
+            DungeonCandidateTeamPlayerLeaveReason::TPLR_DISCONNECT
+        );
+        let dismissed = harness.sent::<DungeonCandidateTeamDismissNotify>();
+        assert_eq!(dismissed.len(), 1);
+        assert_eq!(dismissed[0].0, Recipient::Players(vec![OWNER]));
+    }
+
+    #[test]
+    fn a_disconnected_leader_dismisses_the_team_as_a_disconnect() {
+        let mut harness = co_op();
+        joined(&mut harness, COOP);
+
+        on_disconnect(&mut harness.world, OWNER);
+
+        let sent = harness.sent::<DungeonCandidateTeamDismissNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(
+            sent[0].1.reason,
+            DungeonCandidateTeamDismissReason::TPDR_DISCONNECT
+        );
+    }
+
+    #[test]
+    fn leaving_the_world_takes_a_member_off_the_team() {
+        let mut harness = co_op();
+        joined(&mut harness, COOP);
+        let guest = harness.player(GUEST);
+
+        on_leaving_world(&mut harness.world, guest);
+        harness.settle();
+
+        assert!(
+            team(&harness)
+                .members
+                .iter()
+                .all(|member| member.uid != GUEST)
+        );
+        let left = harness.sent::<DungeonCandidateTeamPlayerLeaveNotify>();
+        assert_eq!(left.len(), 1);
+        assert_eq!(
+            left[0].1.reason,
+            DungeonCandidateTeamPlayerLeaveReason::TPLR_NORMAL
+        );
+    }
+
+    #[test]
+    fn a_kick_sends_the_team_info_before_the_leave_notify() {
+        let mut harness = co_op();
+        joined(&mut harness, COOP);
+        harness.world.resource_mut::<Outbox>().take();
+
+        let req = DungeonCandidateTeamKickReq {
+            player_uid: GUEST.0,
+            ..DungeonCandidateTeamKickReq::default()
+        };
+        let rsp: DungeonCandidateTeamKickRsp = harness.request(OWNER, req);
+
+        assert_eq!(rsp.retcode, 0);
+        let kinds: Vec<_> = harness
+            .world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .map(|entry| entry.packet.kind())
+            .collect();
+        let info = kinds
+            .iter()
+            .position(|kind| *kind == DungeonCandidateTeamInfoNotify::KIND);
+        let leave = kinds
+            .iter()
+            .position(|kind| *kind == DungeonCandidateTeamPlayerLeaveNotify::KIND);
+        assert!(matches!((info, leave), (Some(info), Some(leave)) if info < leave));
     }
 
     #[test]
