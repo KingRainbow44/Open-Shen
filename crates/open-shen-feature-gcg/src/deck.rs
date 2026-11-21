@@ -14,7 +14,7 @@ use open_shen_resources::{ConstValues, GcgDeckStorageRow, GcgGameRow, GcgTables,
 use open_shen_types::{Retcode, UnixMillis};
 
 use crate::duel::StartError;
-use crate::model::{Deck, DeckSlot, GcgCardId, GcgDeck, GcgDeckSystem};
+use crate::model::{Deck, DeckSlot, GcgCardId, GcgDeck, GcgDeckRenamed, GcgDeckSystem};
 
 const NAME_LIMIT: &str = "CONST_VALUE_GCG_DECK_NAME_SIZE_LIMIT";
 const SAVE_CD: &str = "CONST_VALUE_GCG_DECK_SAVE_CD";
@@ -317,7 +317,8 @@ pub fn on_change_deck_name(
     req: GCGDSChangeDeckNameReq,
 ) -> GCGDSChangeDeckNameRsp {
     let (_, limits) = limits(world);
-    let retcode = rename(world, ctx.player, &req, &limits);
+    let now = world.resource::<WallClock>().now();
+    let retcode = rename(world, ctx.player, &req, &limits, now);
 
     GCGDSChangeDeckNameRsp {
         name: req.name,
@@ -328,23 +329,43 @@ pub fn on_change_deck_name(
     }
 }
 
+/// `is_only_check` validates the name only, so the client's check never starts the cooldown.
 fn rename(
     world: &mut World,
     player: Entity,
     req: &GCGDSChangeDeckNameReq,
     limits: &DeckLimits,
+    now: UnixMillis,
 ) -> Result<(), Retcode> {
-    if req.name.chars().count() > limits.name_len {
-        return Err(Retcode::GCG_DS_DECK_NAME_INVALID);
+    if req.is_only_check {
+        return check_rename(&req.name, limits, None, now);
     }
+    let last = world.get::<GcgDeckRenamed>(player).map(|renamed| renamed.0);
+    check_rename(&req.name, limits, last, now)?;
+    world.entity_mut(player).insert(GcgDeckRenamed(now));
     let mut sys = world
         .get_mut::<GcgDeckSystem>(player)
         .ok_or(Retcode::FAIL)?;
     let deck = sys.decks.get_mut(&DeckSlot(req.deck_id));
     let deck = deck.ok_or(Retcode::GCG_DS_DECK_LOCKED)?;
-    if !req.is_only_check {
-        deck.name.clone_from(&req.name);
+    deck.name.clone_from(&req.name);
+    Ok(())
+}
+
+/// Official `onGCGDSChangeDeckNameReq`: the name, then the cooldown since the last rename.
+pub fn check_rename(
+    name: &str,
+    limits: &DeckLimits,
+    last: Option<UnixMillis>,
+    now: UnixMillis,
+) -> Result<(), Retcode> {
+    if name.chars().count() > limits.name_len {
+        return Err(Retcode::GCG_DS_DECK_NAME_INVALID);
     }
+    if last.is_some_and(|last| now < last.saturating_add(limits.rename_cd)) {
+        return Err(Retcode::GCG_DS_DECK_CHANGE_NAME_CD);
+    }
+
     Ok(())
 }
 
@@ -791,9 +812,24 @@ pub(crate) mod tests {
             Err(Retcode::GCG_DS_FIELD_LOCK)
         );
         assert_eq!(change_field(&mut sys, DeckSlot(1), 0), Ok(()));
-        let face = change_card_face(&mut sys, GcgCardId(1), 101);
+        let face = change_card_face(&mut sys, GcgCardId(1), 1);
         assert_eq!(face, Err(Retcode::GCG_DS_CARD_FACE_IS_LOCK));
+        sys.cards.get_mut(&GcgCardId(1)).unwrap().faces.insert(1);
+        assert_eq!(change_card_face(&mut sys, GcgCardId(1), 1), Ok(()));
         assert_eq!(sys.decks[&DeckSlot(1)].card_back, 7);
+    }
+
+    #[test]
+    fn renaming_inside_the_cooldown_fails_with_change_name_cd() {
+        let last = Some(UnixMillis(1_000));
+
+        let early = check_rename("ab", &limits(), last, UnixMillis(300_999));
+        let late = check_rename("ab", &limits(), last, UnixMillis(301_000));
+        let long = check_rename("abcde", &limits(), None, UnixMillis(0));
+
+        assert_eq!(early, Err(Retcode::GCG_DS_DECK_CHANGE_NAME_CD));
+        assert_eq!(late, Ok(()));
+        assert_eq!(long, Err(Retcode::GCG_DS_DECK_NAME_INVALID));
     }
 
     #[test]

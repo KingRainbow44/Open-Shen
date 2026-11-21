@@ -151,6 +151,10 @@ impl GcgDuelLink {
     }
 }
 
+/// Runtime only: official keeps the last rename per session, not per deck.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GcgDeckRenamed(pub UnixMillis);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkState {
     Creating,
