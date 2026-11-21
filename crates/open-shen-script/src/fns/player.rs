@@ -90,7 +90,7 @@ fn get_uid_by_avatar_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<OrZe
     Ok(OrZero(uid.map_or(0, |uid| uid.0.into())))
 }
 
-/// Also `GetTeamUidByEntityId`, recovered: its two call sites read it as this.
+/// Also `GetTeamUidByEntityId`, recovered by name: its one live call passes nil.
 fn get_uid_by_team_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<OrZero, ScriptError> {
     let uid = cx
         .scene_entity(EntityId::from_raw(entity_id))
