@@ -1,0 +1,18 @@
+# open_shen.feature_achievement; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message AchievementBin
+  field 1 id uint32 implicit
+  field 2 status uint32 implicit
+  field 3 finished_at_secs uint32 implicit
+message AchievementsCompBin
+  field 1 achievements AchievementBin repeated
+  field 2 taken_goals uint32 repeated
+message CodexCompBin
+  field 1 types CodexTypeBin repeated
+  field 2 killed map<uint32,uint32> repeated
+  field 3 last_read_codex uint32 implicit
+  field 4 last_read_type uint32 implicit
+message CodexTypeBin
+  field 1 type uint32 implicit
+  field 2 unlocked uint32 repeated
+  field 3 viewed uint32 repeated
+  field 4 weapon_max_promote map<uint32,uint32> repeated

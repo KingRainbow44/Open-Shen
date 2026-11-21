@@ -20,6 +20,8 @@ in `src/`.
   row models, the sealed blob frame.
 - `open-shen-ecs/`: The `bevy_ecs` foundation: allowed subset, ids, outbox, signals, clocks,
   timers, RNG, seam components, plugin contract, persistence and player moves.
+- `open-shen-feature-achievement/`: Achievements and the Archive: a watcher per achievement,
+  achievement and goal rewards, codex unlocks, kill counts and viewed marks.
 - `open-shen-feature-craft/`: Crafting: cooking, the cooking pot's compound queues, forging with
   forge points, combine and conversion.
 - `open-shen-feature-gacha/`: Wishes: banners run by operator calendar entries, pity and the roll,

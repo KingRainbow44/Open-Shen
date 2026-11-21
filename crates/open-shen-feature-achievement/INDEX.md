@@ -1,0 +1,57 @@
+# Index of `open-shen-feature-achievement/`
+
+Achievements and the Archive (plan 067): a player-watcher per achievement, achievement and goal
+rewards, codex unlocks, kill counts, viewed marks and the login notifies.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_achievement`.
+- `proto/save.proto`: Save messages `AchievementsCompBin`, `AchievementBin`, `CodexCompBin`,
+  `CodexTypeBin`; pinned by `proto/schema.lock`.
+- `src/achievement/claim.rs`: `TakeAchievementRewardReq` and `TakeAchievementGoalRewardReq`,
+  granted per id with a refused bag check ending the loop, `goal_complete`, merged item lists.
+  - [ ] **In-game:** claim a finished achievement; the primogems arrive and the entry shows the
+    claimed mark; relog and it stays claimed.
+  - [ ] **In-game:** complete every achievement of a small category and claim the category
+    reward; the reward arrives and the category shows claimed.
+- `src/achievement/state.rs`: `Achievements` (entries and taken goals), `AchievementId`, `GoalId`,
+  `Status`, `Entry`.
+- `src/achievement/watch.rs`: A watcher per unfinished achievement on spawn, finishing on
+  `WatcherProgressed`, `AchievementUpdateNotify`, `AchievementAllDataNotify` (login rank 3400).
+  - [ ] **In-game:** log in fresh and open the Achievements menu; every category lists with its
+    count and nothing shows finished.
+  - [ ] **In-game:** open a waypoint for the first time; the achievement it completes pops up
+    and shows as finished in the achievements menu.
+- `src/codex/handlers.rs`: `QueryCodexMonsterBeKilledNumReq`, `ViewCodexReq`,
+  `SetCodexPushtipsReadReq`, `CodexDataFullNotify` (login rank 3500).
+  - [ ] **In-game:** open the Archive's Living Beings page on an entry already unlocked; the
+    defeated count shows and the new-entry dot clears and stays cleared after a relog.
+  - [ ] **In-game:** read a tutorial in the Archive, relog and open the tutorials page; the last
+    read tutorial is selected.
+- `src/codex/index.rs`: `CodexIndex`, the live codex rows keyed by what unlocks them.
+- `src/codex/record.rs`: `record` (the producers' entry point), `CodexDataUpdateNotify`, kill
+  counts, weapon max promote, the spawn backfill and the item, weapon, quest and push tip hooks.
+  - [ ] **In-game:** pick up a material never held before; it appears in the Archive's materials
+    page with the new-entry dot.
+  - [ ] **In-game:** finish a main quest chapter; its entry appears in the Archive's story page.
+  - [ ] **In-game:** kill a monster type never killed before; the Archive's living beings page
+    shows it with a kill count of 1.
+  - [ ] **In-game:** in co-op, let one player hit a monster and another land the kill; both
+    players' Archive pages show the kill.
+  - [ ] **In-game:** obtain a new weapon; the Archive's weapon page lists it; ascend it and the
+    page shows the higher ascension.
+- `src/codex/state.rs`: `Codex` and `TypeData`: unlocked and viewed ids per type, kill counts,
+  weapon max promote, the last read push tip.
+- `src/codex/types.rs`: `CodexType` (the client's 1 to 8) and `CodexInput`.
+- `src/lib.rs`: `PLUGIN` (`feature-achievement`, adds player-watcher), the login ranks and
+  `send_to`.
+- `src/proto.rs`: The generated save messages and the schema lock test.
+- `src/save.rs`: The `feature-achievement/achievements` and `feature-achievement/codex` save
+  parts; codex ids the pack no longer knows are dropped on load.
+- `src/testing.rs`: Test-only achievement and codex tables and `Harness` over a hand-built pack.
+- `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 codex index sizes
+  per type and the slime's Living Beings entry.

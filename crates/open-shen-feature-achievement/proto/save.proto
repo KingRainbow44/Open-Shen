@@ -1,0 +1,35 @@
+syntax = "proto3";
+package open_shen.feature_achievement;
+
+// The `feature-achievement/achievements` part; official `PlayerAchievementCompBin`.
+message AchievementsCompBin {
+  // Finished and reward-taken achievements only, ascending id.
+  repeated AchievementBin achievements = 1;
+  repeated uint32 taken_goals = 2;
+}
+
+message AchievementBin {
+  uint32 id = 1;
+  // The client's `Achievement.Status` code: 2 finished, 3 reward taken.
+  uint32 status = 2;
+  uint32 finished_at_secs = 3;
+}
+
+// The `feature-achievement/codex` part; official `PlayerCodexCompBin`.
+message CodexCompBin {
+  // Ascending `CodexType` code.
+  repeated CodexTypeBin types = 1;
+  // Animal codex id to kills.
+  map<uint32, uint32> killed = 2;
+  uint32 last_read_codex = 3;
+  uint32 last_read_type = 4;
+}
+
+message CodexTypeBin {
+  // The `CodexType` code.
+  uint32 type = 1;
+  repeated uint32 unlocked = 2;
+  repeated uint32 viewed = 3;
+  // Codex id to the highest weapon promote level seen.
+  map<uint32, uint32> weapon_max_promote = 4;
+}
