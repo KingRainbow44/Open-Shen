@@ -122,5 +122,7 @@ the world chat channel.
 - `world_chat.rs`: `PlayerChatReq` handler (official `onPlayerChatReq`): typed lines and icons to
   every world player on channel 0, its retcodes, and `ChatPace`, the per-player flood check with
   `PlayerChatCDNotify`; the 7.2 `CONST_VALUE_MP_CHAT_PARAM` limits.
-  - [ ] **In-game:** with A in B's world, A types a message and an emoji in the co-op chat; both
+  - [x] **In-game:** with A in B's world, A types a message and an emoji in the co-op chat; both
     clients show it under A's name, and B's reply shows on both.
+  - [ ] **In-game:** with A in B's world, A sends a line holding a system-keyboard emoji; the send
+    fails (130) and B sees nothing.

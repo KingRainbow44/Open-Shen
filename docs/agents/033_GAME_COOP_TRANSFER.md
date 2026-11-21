@@ -439,29 +439,30 @@ with its trials, so a trial in the team can be added back too.
 Typed lines and icons on the world chat channel are `coop/world_chat.rs`, official 3.4
 `SceneHandler::onPlayerChatReq` in its order. `PlayerChatReq { chat_info, channel_id }` is
 answered `PlayerChatRsp` with: -1 when the sender has no scene; 1211 (`MP_NOT_IN_MP_MODE`) when
-the world is not in multiplayer mode; -1 when the content is neither `text` nor `icon`; 800
-(`CHAT_FREQUENTLY`) within `MpChatInterval` of the sender's last line; 799 (`CHAT_CD`) within
-`MpChatCheckCD` of a cooldown's start; for text, -1 when it trims to nothing, else official
-`checkStrUtf8Len` against `MpChatTextMaxLen` with its raw codes, 130 (`NICKNAME_UTF8_ERROR`, a
-control character or a 4-byte character) and 131 (`NICKNAME_TOO_LONG`, past 80 characters). An
-icon is not checked. A passing line is the request's `chat_info` with `uid` and `time` (seconds)
-stamped and the text replaced by its trimmed form, sent as `PlayerChatNotify` with the request's
-`channel_id`, then the response 0. Channel 0 (`CHANNEL_TEAM`) goes to every world player,
-sender included (official `World::addChatInfo` -> `notifyAllPlayer`); another channel goes to
-its members (official `chat_channel_uid_map_`), and as no extra channel is built that is nobody,
-still answered 0. Each line passed counts toward the flood check, kept per player in the
+the world is not in multiplayer mode (official `isInMpMode`: a home world always counts); -1 when
+the content is neither `text` nor `icon`; 800 (`CHAT_FREQUENTLY`) within `MpChatInterval` of the
+sender's last line; 799 (`CHAT_CD`) within `MpChatCheckCD` of a cooldown's start; for text, -1
+when it trims to nothing, else official `checkStrUtf8Len` against `MpChatTextMaxLen` with its raw
+codes, 130 (`NICKNAME_UTF8_ERROR`, a control character or a 4-byte character) and 131
+(`NICKNAME_TOO_LONG`, past 80 characters). An icon (the chat panel's sticker, the only emoji that
+passes) is not checked. A passing line is the request's `chat_info` with `uid` and `time`
+(seconds) stamped and the text replaced by its trimmed form, sent as `PlayerChatNotify` with the
+request's `channel_id`, then the response 0. Channel 0 (`CHANNEL_TEAM`) goes to every world
+player, sender included (official `World::addChatInfo` -> `notifyAllPlayer`); another channel goes
+to its members (official `chat_channel_uid_map_`), and as no extra channel is built that is
+nobody, still answered 0. Each line passed counts toward the flood check, kept per player in the
 `ChatPace` component (runtime only, as official keeps it on the per-player handler): the last
 line's time, and a count within an `MpChatCheckInterval` window; the line that takes the count
 past `MpChatCheckNum` starts the cooldown and sends the sender `PlayerChatCDNotify { over_time:
 now + MpChatCheckCD }` before the response. The limits are the 7.2 `CONST_VALUE_MP_CHAT_PARAM`
-row, slots cached count 100, `MpChatTextMaxLen` 80, `MpChatInterval` 1 s, `MpChatCheckInterval`
-8 s, `MpChatCheckNum` 8, `MpChatCheckCD` 60 s, kept as constants and pinned to the pack by a
-test. Not built: the chat ban (798 `CHAT_FORBIDDEN` with `chat_forbidden_endtime`; official sets
-the end time from the operator's `ServerBlockPlayerChatNotify` or login `FeatureBlockInfo`, and
-nothing here has a ban), the word filter (official's local mode passes every line and the remote
-mode is an operator HTTP service; its self-only and intercept verdicts follow it), the
-`chat_info_que_` history (no reader in 3.4; `PullRecentChatReq` is private chat's), and the
-dungeon-without-a-world branch (1116 when alone), since every scene here runs in a world.
+row, slots cached count 100, `MpChatTextMaxLen` 80, `MpChatInterval` 1 s, `MpChatCheckInterval` 8
+s, `MpChatCheckNum` 8, `MpChatCheckCD` 60 s, kept as constants and pinned to the pack by a test.
+Not built: the chat ban (798 `CHAT_FORBIDDEN` with `chat_forbidden_endtime`; official sets the end
+time from the operator's `ServerBlockPlayerChatNotify` or login `FeatureBlockInfo`, and nothing
+here has a ban), the word filter (official's local mode passes every line and the remote mode is
+an operator HTTP service; its self-only and intercept verdicts follow it), the `chat_info_que_`
+history (no reader in 3.4; `PullRecentChatReq` is private chat's), and the dungeon-without-a-world
+branch (1116 when alone), since every scene here runs in a world.
 
 ```rust
 // coop/mod.rs; world events, pushed on the host's world (mechanism 1)
@@ -950,15 +951,14 @@ runtime only; an apply in flight is lost on a crash and the client times out.
 ## Packets
 
 Handled (`on_request` unless noted): `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq`,
-`JoinPlayerSceneReq` (answered 0, nothing else),
-`GetPlayerMpModeAvailabilityReq` (`mp_mode_available`'s refusal with its params and nothing
-else),
-`BackMyWorldReq`, `SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`. `TryEnterHomeReq` is 075's
+`JoinPlayerSceneReq` (answered 0, nothing else), `GetPlayerMpModeAvailabilityReq`
+(`mp_mode_available`'s refusal with its params and nothing else), `BackMyWorldReq`,
+`SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`, `PlayerChatReq`. `TryEnterHomeReq` is 075's
 and `HomeKickPlayerReq` 052's; this plan executes the `EnterHome` intent and the
-`GetPlayerMpModeAvailabilityReq` (runs `guest_can_apply` without a target),
-`BackMyWorldReq`, `SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`, `GetWorldMpInfoReq`,
-`PlayerChatReq`, and with `on_notify`, answered after multi, `GetOnlinePlayerInfoReq` and `GetOnlinePlayerListReq`. `TryEnterHomeReq`
-is 075's and `HomeKickPlayerReq` 052's; this plan executes the `EnterHome` intent and the
+`GetPlayerMpModeAvailabilityReq` (runs `guest_can_apply` without a target), `BackMyWorldReq`,
+`SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`, `GetWorldMpInfoReq`, and with `on_notify`,
+answered after multi, `GetOnlinePlayerInfoReq` and `GetOnlinePlayerListReq`. `TryEnterHomeReq` is
+075's and `HomeKickPlayerReq` 052's; this plan executes the `EnterHome` intent and the
 `HomeVisitorKicked` event they produce.
 
 Sent: `PlayerApplyEnterMpRsp`, `PlayerApplyEnterMpNotify` (from the payload),
@@ -1516,3 +1516,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   word filter, the world's unread chat history and the dungeon-without-a-world branch (1116), as
   the Design section says. New unticked check on `world_chat.rs`. Tests seen failing on `todo!()`
   stubs first; the pack test pins constants and passed at once.
+- [11-20-2026] (21:20:00) Review fixes on `feat/game-coop-world-chat`: a home world counts as
+  multiplayer for world chat (official `HomeWorld::isInMpMode`), test
+  `a_home_world_counts_as_multiplayer_whatever_its_mode`; `PlayerChatReq` moved to the handled
+  list; a keyboard emoji in text is refused (130), only the panel's sticker passes (new unticked
+  check). The co-op chat check (line, sticker, reply on both clients) is seen working in game.
