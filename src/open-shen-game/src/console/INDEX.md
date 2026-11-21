@@ -29,9 +29,21 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     one.
   - [x] **In-game:** with `command.*` and `-command.give.others`, send the server contact
     `give 202 1 @<second uid>`; the reply says no permission, and `give 202 1` to yourself works.
-- `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `godmode`,
-  `quest`, `heal`, `openstate`) and their parsers into `AdminOp`; `openstate` runs as a custom command, `all`
-  as one `OpenStateChangeNotify`.
+- `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
+  `godmode`, `quest`, `quest-report`, `heal`, `kick`, `list`, `announce`, `mail`, `permission`,
+  `openstate`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
+  report that both `quest-report` and a uid 0 `QuestReport` op print; `openstate` runs as a
+  custom command, `all` as one `OpenStateChangeNotify`.
+  - [ ] **In-game:** with two clients logged in, type `announce 30 Restart in five minutes` on
+    the game server's stdin; both clients show the text as a banner.
+  - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives
+    in the client's mailbox, and claiming it raises the Mora count by 100.
+  - [ ] **In-game:** type `kick @<uid>` on stdin; the client drops to the login screen, and `list`
+    then prints 0 online.
+  - [ ] **In-game:** type `permission set <account_id> command.give` on stdin; that account's
+    `give 202 1` to the Server contact then works without a relog. From a player holding only
+    `admin.account.permissions` and `command.give`, `permission set <id> command.*` replies no
+    permission.
   - [x] **In-game:** on a freshly started gate and an account still in the opening quests, run
     `openstate all`; the session stays open, gate logs at most one `over the rate limit` line and
     none ending in `closing` (record the frames and elapsed it logs: once measured at 519 in 5.11 s
@@ -48,7 +60,10 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   one) and temporary stamina as given. `godmode` inserts or removes
   world-combat's `GmInvincible` on the player. `quest` is player-quest's `force_accept` (gate
   skipped with `--force`) or `force_finish`, refused for a step that is not running. `heal` revives and refills every field avatar of
-  the player through world-combat's `revive` and `heal` under `AddGm`.
+  the player through world-combat's `revive` and `heal` under `AddGm`. `unlockmap` is
+  player-core's `unlock_all` on every scene of the scene table, then `open_all` on the map areas.
+  - [ ] **In-game:** on a fresh account, type `unlockmap @<uid>` on stdin; the map shows every
+    waypoint unlocked and no fog, and teleporting to a far waypoint works.
   - [x] **In-game:** take damage from a hilichurl, then type `heal @<uid>` on stdin; the reply
     says `healed <n> avatars` and every team member's HP bar is full again.
   - [x] **In-game:** let one team member fall, switch away, type `heal @<uid>` on stdin; its
@@ -72,18 +87,22 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   - [x] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin; three hilichurls appear
     at the avatar.
 - `frontend.rs`: `run_line` (line grammar, `@uid`, remembered target, local then remote lookup,
-  permission check with `.others`, parse, then a flag's own node), `required`, `render`, `LineInput`, `LineResult`.
+  permission check with `.others`, parse, then a flag's own node; a `Local` or `Account` spec
+  comes back for the frontend to run), `required`, `render`, `LineInput`, `LineResult`.
 - `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it), `LineCall`,
   `Executed`, `TargetChange`, and `Console`, the one path every frontend awaits (refusal audit
   rows, the node table refresh, at most every 5 s for unknown names, ops routed on `RuntimeEnv.audits`, so shutdown drains one past
-  the reply deadline).
-- `mod.rs`: `CommandSpec`, `TargetRule`, `SpecKind` (`Op`, `Custom`, `Builtin`), `OpParser`,
-  `CustomExec`, `Builtin`, the `Commands` world resource.
+  the reply deadline; `Local` specs run off the async threads with their own audit row, `Account`
+  calls go to the router with the caller's set as `held`).
+- `mod.rs`: `CommandSpec`, `TargetRule`, `SpecKind` (`Op`, `Custom`, `Local`, `Builtin`,
+  `Account`), `OpParser`, `CustomExec`, `LocalExec`, `AccountParser`, `AccountCall`, `Builtin`, the
+  `Commands` world resource.
 - `registry.rs`: `CommandRegistry` (lookup by name or alias in any case, `custom`, `visible_to`)
   and the build checks, `CommandError`.
 - `remote.rs`: `RemoteCommands` from node's `ListCommandsRsp`, `command_info`, `reported`, the
   `TargetRule` and `CommandTargetRule` conversions.
-- `serve.rs`: `R.game.{id}.admin.command`, `R.game.{id}.admin.run`, `R.game.server.announce`
-  and the 30 s command table refresh; `announce_notify`.
+- `serve.rs`: `R.game.{id}.admin.command` (a `QuestReport` op answered here before any player
+  lookup), `R.game.{id}.admin.run`, `R.game.server.announce` and the 30 s command table refresh;
+  `announce_notify`.
 - `stdin.rs`: `run_stdin` (lines read on a plain thread) and `serve_with_stdin`, which the game
   binary and the all-in-one run; SIGTTIN is ignored, so a background read ends the reader.

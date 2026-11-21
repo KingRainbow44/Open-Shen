@@ -1,21 +1,29 @@
 //! The stock command specs and their parsers.
 
+use std::ops::RangeInclusive;
+
 use open_shen_ecs::prelude::{Entity, GameData, World};
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
+use open_shen_player_quest::report::{QuestReport, render_json, render_text, report_live};
 use open_shen_resources::NameKind;
 use open_shen_transport::admin::{
-    AdminOp, GodmodeOp, GrantItemsOp, HealOp, QuestAction, QuestOp, SetPropOp, SpawnKind, SpawnOp,
-    TeleportOp, admin_op,
+    AdminOp, AnnounceOp, GodmodeOp, GrantItemsOp, HealOp, KickOp, OnlineCountOp, QuestAction,
+    QuestOp, SendMailOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp, UnlockMapOp, admin_op,
 };
-use open_shen_types::{ItemCount, ItemId};
+use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
+use open_shen_types::{ItemCount, ItemId, MainQuestId};
 
 use super::args::{ArgError, ArgReader, Names};
-use super::{Builtin, CommandSpec, SpecKind, TargetRule};
+use super::{AccountCall, Builtin, CommandSpec, SpecKind, TargetRule};
+use crate::runtime::RuntimeEnv;
 
-const GIVE_COUNT: std::ops::RangeInclusive<u32> = 1..=1_000_000;
-pub(super) const SPAWN_COUNT: std::ops::RangeInclusive<u32> = 1..=50;
-pub(super) const MONSTER_LEVEL: std::ops::RangeInclusive<u32> = 1..=200;
+const GIVE_COUNT: RangeInclusive<u32> = 1..=1_000_000;
+const ANNOUNCE_SECONDS: RangeInclusive<u32> = 1..=3600;
+const ANNOUNCE_CHARS: RangeInclusive<usize> = 1..=500;
+const MAIL_ATTACHMENTS: RangeInclusive<usize> = 0..=10;
+pub(super) const SPAWN_COUNT: RangeInclusive<u32> = 1..=50;
+pub(super) const MONSTER_LEVEL: RangeInclusive<u32> = 1..=200;
 
 /// The client's prop names carry it; `prop` takes a name with or without it.
 const PROP_PREFIX: &str = "PROP_";
@@ -77,6 +85,15 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Op(prop),
         },
         CommandSpec {
+            name: "unlockmap",
+            aliases: &[],
+            usage: "unlockmap",
+            summary: "unlock every waypoint, area and map fog",
+            node: Some("command.unlockmap"),
+            target: TargetRule::Online,
+            kind: SpecKind::Op(unlock_map),
+        },
+        CommandSpec {
             name: "godmode",
             aliases: &["god"],
             usage: "godmode on|off",
@@ -95,6 +112,15 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Op(quest),
         },
         CommandSpec {
+            name: "quest-report",
+            aliases: &["questreport"],
+            usage: "quest-report --live [--json] [--main <id>]",
+            summary: "which main quests the gate blocks, with this game's failed execs",
+            node: Some("command.questreport"),
+            target: TargetRule::None,
+            kind: SpecKind::Local(quest_report_line),
+        },
+        CommandSpec {
             name: "heal",
             aliases: &["h"],
             usage: "heal",
@@ -102,6 +128,51 @@ pub fn stock() -> Vec<CommandSpec> {
             node: Some("command.heal"),
             target: TargetRule::Online,
             kind: SpecKind::Op(heal),
+        },
+        CommandSpec {
+            name: "kick",
+            aliases: &[],
+            usage: "kick",
+            summary: "disconnect the player",
+            node: Some("command.kick"),
+            target: TargetRule::Online,
+            kind: SpecKind::Op(kick),
+        },
+        CommandSpec {
+            name: "list",
+            aliases: &["online"],
+            usage: "list",
+            summary: "count the players online on each game",
+            node: Some("command.list"),
+            target: TargetRule::None,
+            kind: SpecKind::Op(online_count),
+        },
+        CommandSpec {
+            name: "announce",
+            aliases: &[],
+            usage: "announce <seconds> <text...>",
+            summary: "show a banner to every online player",
+            node: Some("command.announce"),
+            target: TargetRule::None,
+            kind: SpecKind::Op(announce),
+        },
+        CommandSpec {
+            name: "mail",
+            aliases: &[],
+            usage: "mail <title> <body> [item_id:count...]",
+            summary: "send a mail with up to 10 attachments",
+            node: Some("command.mail"),
+            target: TargetRule::Player,
+            kind: SpecKind::Op(mail),
+        },
+        CommandSpec {
+            name: "permission",
+            aliases: &["perm"],
+            usage: "permission set <account_id> <P,...> | permission replace <FROM> <TO>",
+            summary: "set an account's permissions, or swap one set for another on every account",
+            node: Some("admin.account.permissions"),
+            target: TargetRule::None,
+            kind: SpecKind::Account(permission),
         },
         CommandSpec {
             name: "openstate",
@@ -250,6 +321,182 @@ fn quest(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgErro
 
 fn heal(_: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
     Ok(op(admin_op::Op::Heal(HealOp::default())))
+}
+
+fn unlock_map(_: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
+    Ok(op(admin_op::Op::UnlockMap(UnlockMapOp::default())))
+}
+
+fn kick(_: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
+    Ok(op(admin_op::Op::Kick(KickOp::default())))
+}
+
+fn online_count(_: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
+    Ok(op(admin_op::Op::OnlineCount(OnlineCountOp::default())))
+}
+
+/// The rest of the line is the text, its words joined by one space.
+fn announce(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
+    let seconds = within("seconds", args.u32("seconds")?, ANNOUNCE_SECONDS)?;
+    let text = args.rest().join(" ");
+    let length = text.chars().count();
+    if length == 0 {
+        return Err(ArgError::Missing("text"));
+    }
+    within("text length", length, ANNOUNCE_CHARS)?;
+
+    Ok(op(admin_op::Op::Announce(AnnounceOp {
+        text,
+        seconds,
+        ..AnnounceOp::default()
+    })))
+}
+
+/// Attachments are ids only, `202:1000`; the sender is left blank, as the CLI leaves it.
+fn mail(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
+    let title = args.word("title")?.to_owned();
+    let content = args.word("body")?.to_owned();
+    let attachments = args.rest();
+    within("attachments", attachments.len(), MAIL_ATTACHMENTS)?;
+
+    let mut items = Vec::with_capacity(attachments.len());
+    for word in attachments {
+        items.push(attachment(word)?.into());
+    }
+
+    Ok(op(admin_op::Op::SendMail(SendMailOp {
+        title,
+        content,
+        items,
+        ..SendMailOp::default()
+    })))
+}
+
+fn attachment(word: &str) -> Result<ItemCount, ArgError> {
+    let not_a_number = |what, got: &str| ArgError::NotANumber {
+        what,
+        got: got.to_owned(),
+    };
+    let (item, count) = word
+        .split_once(':')
+        .ok_or_else(|| not_a_number("item_id:count", word))?;
+    let item = item.parse().map_err(|_| not_a_number("item_id", item))?;
+    let count = count.parse().map_err(|_| not_a_number("count", count))?;
+
+    Ok(ItemCount {
+        item: ItemId(item),
+        count: within("count", count, GIVE_COUNT)?,
+    })
+}
+
+/// The sets travel as typed; the router parses them and refuses one that does not.
+fn permission(args: &mut ArgReader<'_>) -> Result<AccountCall, ArgError> {
+    match args.word("set or replace")? {
+        "set" => {
+            let account_id = args.u32("account_id")?;
+            let permissions = args.word("permissions")?.to_owned();
+            Ok(AccountCall::Set(SetPermissionsReq {
+                account_id,
+                permissions,
+                ..SetPermissionsReq::default()
+            }))
+        }
+        "replace" => {
+            let from = args.word("from")?.to_owned();
+            let to = args.word("to")?.to_owned();
+            Ok(AccountCall::Replace(ReplacePermissionsReq {
+                from,
+                to,
+                ..ReplacePermissionsReq::default()
+            }))
+        }
+        other => Err(ArgError::UnknownChoice(other.to_owned())),
+    }
+}
+
+fn within<T>(what: &'static str, value: T, range: RangeInclusive<T>) -> Result<T, ArgError>
+where
+    T: Copy + PartialOrd + TryInto<i64>,
+{
+    if range.contains(&value) {
+        return Ok(value);
+    }
+
+    let bound = |end: T| end.try_into().unwrap_or(i64::MAX);
+    Err(ArgError::OutOfRange {
+        what,
+        min: bound(*range.start()),
+        max: bound(*range.end()),
+    })
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct ReportArgs {
+    json: bool,
+    main: Option<MainQuestId>,
+}
+
+/// `--live` is required: the offline report is the game binary's `quest-report` subcommand.
+fn report_args(args: &[String]) -> Result<ReportArgs, ArgError> {
+    let mut reader = ArgReader::new(args);
+    let (live, json, main) = (
+        reader.flag("live"),
+        reader.flag("json"),
+        reader.flag("main"),
+    );
+    if !live {
+        return Err(ArgError::Missing("--live"));
+    }
+
+    let main = match main {
+        true => Some(MainQuestId(reader.u32("main_id")?)),
+        false => None,
+    };
+    reader.finish()?;
+
+    Ok(ReportArgs { json, main })
+}
+
+fn quest_report_line(env: &RuntimeEnv, args: &[String]) -> Result<Vec<String>, String> {
+    let args = report_args(args).map_err(|error| error.to_string())?;
+    quest_report(env, args.json, args.main)
+}
+
+/// This process's view: each game counts its own failed execs.
+pub(crate) fn quest_report(
+    env: &RuntimeEnv,
+    json: bool,
+    main: Option<MainQuestId>,
+) -> Result<Vec<String>, String> {
+    let failures = env.preset.quest_exec_failures();
+    let mut report = report_live(&env.data, env.registry.plugins(), failures);
+    if let Some(main) = main {
+        if env.data.quest().mains.get(main).is_none() {
+            return Err(format!("main {main} is not in MainQuestExcelConfigData"));
+        }
+        report = only(report, main);
+    }
+
+    if json {
+        return Ok(vec![render_json(&report)]);
+    }
+    let mut text = String::new();
+    render_text(&report, &mut text);
+    Ok(text.lines().map(str::to_owned).collect())
+}
+
+fn only(mut report: QuestReport, main: MainQuestId) -> QuestReport {
+    report.blocked.retain(|(id, _)| *id == main);
+    report.recovered.retain(|(id, _)| *id == main);
+    if let Some(failed) = &mut report.failed_execs {
+        failed.retain(|(id, _), _| *id == main);
+    }
+    report.mains = 1;
+    report.startable = u32::from(report.blocked.is_empty());
+    let reasons = report.blocked.iter().flat_map(|(_, reasons)| reasons);
+    report.by_reason = reasons.map(|reason| (reason.kind(), 1)).collect();
+
+    report
 }
 
 fn strip_prefix_ignoring_case<'a>(word: &'a str, prefix: &str) -> &'a str {
@@ -477,6 +724,174 @@ mod tests {
         assert_eq!(
             parse(heal, "all"),
             Err(ArgError::TrailingArgs("all".to_owned()))
+        );
+    }
+
+    #[test]
+    fn unlockmap_kick_and_list_take_no_arguments() {
+        assert_eq!(
+            parse(unlock_map, ""),
+            Ok(admin_op::Op::UnlockMap(UnlockMapOp::default()))
+        );
+        assert_eq!(parse(kick, ""), Ok(admin_op::Op::Kick(KickOp::default())));
+        assert_eq!(
+            parse(online_count, ""),
+            Ok(admin_op::Op::OnlineCount(OnlineCountOp::default()))
+        );
+        assert_eq!(
+            parse(kick, "now"),
+            Err(ArgError::TrailingArgs("now".to_owned()))
+        );
+    }
+
+    #[test]
+    fn announce_joins_its_text_and_bounds_the_seconds_and_length() {
+        let banner = |seconds, text: &str| {
+            admin_op::Op::Announce(AnnounceOp {
+                text: text.to_owned(),
+                seconds,
+                ..AnnounceOp::default()
+            })
+        };
+        let seconds = Err(ArgError::OutOfRange {
+            what: "seconds",
+            min: 1,
+            max: 3600,
+        });
+        let length = Err(ArgError::OutOfRange {
+            what: "text length",
+            min: 1,
+            max: 500,
+        });
+
+        assert_eq!(
+            parse(announce, "30 Restart in five minutes"),
+            Ok(banner(30, "Restart in five minutes"))
+        );
+        assert_eq!(
+            parse(announce, r#"3600 "two  spaces""#),
+            Ok(banner(3600, "two  spaces"))
+        );
+        assert_eq!(parse(announce, "0 hi"), seconds);
+        assert_eq!(parse(announce, "3601 hi"), seconds);
+        assert_eq!(parse(announce, "30"), Err(ArgError::Missing("text")));
+        let longest = "a".repeat(500);
+        assert_eq!(
+            parse(announce, &format!("30 {longest}")),
+            Ok(banner(30, &longest))
+        );
+        assert_eq!(parse(announce, &format!("30 {longest}a")), length);
+    }
+
+    #[test]
+    fn mail_attachments_parse_as_item_and_count_pairs() {
+        let item = |item, count| ItemCount {
+            item: ItemId(item),
+            count,
+        };
+        let sent = |items: Vec<ItemCount>| {
+            admin_op::Op::SendMail(SendMailOp {
+                title: "Hello".to_owned(),
+                content: "Welcome back".to_owned(),
+                items: items.into_iter().map(Into::into).collect(),
+                ..SendMailOp::default()
+            })
+        };
+        let not_a_number = |what, got: &str| {
+            Err(ArgError::NotANumber {
+                what,
+                got: got.to_owned(),
+            })
+        };
+
+        assert_eq!(
+            parse(mail, r#"Hello "Welcome back" 202:1000 104013:5"#),
+            Ok(sent(vec![item(202, 1000), item(104013, 5)]))
+        );
+        assert_eq!(parse(mail, r#"Hello "Welcome back""#), Ok(sent(vec![])));
+        assert_eq!(parse(mail, "t b 202"), not_a_number("item_id:count", "202"));
+        assert_eq!(parse(mail, "t b ore:1"), not_a_number("item_id", "ore"));
+        assert_eq!(parse(mail, "t b 202:x"), not_a_number("count", "x"));
+        let zero = parse(mail, "t b 202:0");
+        assert!(matches!(zero, Err(ArgError::OutOfRange { .. })), "{zero:?}");
+        let eleven = format!("t b {}", ["202:1"; 11].join(" "));
+        assert_eq!(
+            parse(mail, &eleven),
+            Err(ArgError::OutOfRange {
+                what: "attachments",
+                min: 0,
+                max: 10,
+            })
+        );
+        assert_eq!(parse(mail, "t"), Err(ArgError::Missing("body")));
+    }
+
+    fn account(line: &str) -> Result<AccountCall, ArgError> {
+        let words = super::super::args::tokenize(line).unwrap();
+        let mut args = ArgReader::new(&words);
+        let call = permission(&mut args)?;
+        args.finish()?;
+        Ok(call)
+    }
+
+    #[test]
+    fn permission_set_parses_into_an_account_call() {
+        let set = AccountCall::Set(SetPermissionsReq {
+            account_id: 7,
+            permissions: "command.*,-command.give.others".to_owned(),
+            ..SetPermissionsReq::default()
+        });
+        let replace = AccountCall::Replace(ReplacePermissionsReq {
+            from: String::new(),
+            to: "command.give".to_owned(),
+            ..ReplacePermissionsReq::default()
+        });
+
+        assert_eq!(account("set 7 command.*,-command.give.others"), Ok(set));
+        assert_eq!(account(r#"replace "" command.give"#), Ok(replace));
+        assert_eq!(
+            account("grant 7 command.give"),
+            Err(ArgError::UnknownChoice("grant".to_owned()))
+        );
+        let seven = account("set seven command.give");
+        assert!(
+            matches!(seven, Err(ArgError::NotANumber { .. })),
+            "{seven:?}"
+        );
+        assert_eq!(account("set 7"), Err(ArgError::Missing("permissions")));
+        assert_eq!(
+            account("set 7 command.give command.tp"),
+            Err(ArgError::TrailingArgs("command.tp".to_owned()))
+        );
+    }
+
+    #[test]
+    fn quest_report_without_live_is_refused() {
+        let args = |words: &[&str]| {
+            let words: Vec<String> = words.iter().map(|&word| word.to_owned()).collect();
+            report_args(&words)
+        };
+        let shown = |json, main: Option<u32>| {
+            Ok(ReportArgs {
+                json,
+                main: main.map(MainQuestId),
+            })
+        };
+
+        assert_eq!(args(&[]), Err(ArgError::Missing("--live")));
+        assert_eq!(args(&["--json"]), Err(ArgError::Missing("--live")));
+        assert_eq!(args(&["--live"]), shown(false, None));
+        assert_eq!(
+            args(&["--json", "--main", "351", "--live"]),
+            shown(true, Some(351))
+        );
+        assert_eq!(
+            args(&["--live", "--main"]),
+            Err(ArgError::Missing("main_id"))
+        );
+        assert_eq!(
+            args(&["--live", "--verbose"]),
+            Err(ArgError::TrailingArgs("--verbose".to_owned()))
         );
     }
 
