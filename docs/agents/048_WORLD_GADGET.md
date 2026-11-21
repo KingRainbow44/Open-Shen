@@ -870,7 +870,8 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   route is looked up by the gadget's scene on each use, not kept on `Platform`. `from` starts at
   the script position; a restored platform with a saved route, or a flow disk platform under
   `MOVING_PLATFORM_USE_CONFIG`, spawns at point `route_index` of its scene route (official
-  `initRouteState` with `is_use_last_index`; the `ROT_ROUND` rotation it also sets is not read).
+  `initRouteState` with `is_use_last_index`; the `ROT_ROUND` rotation it also sets is not applied:
+  the spawn keeps the script rotation until `gadget.rs` takes the point's).
 - Simulation state on `Platform` (official `PlatformComp`): `start_index` (`route_index_`, the
   last reached point), `route_time_ms` (time since it), `start_scene_ms`, `last_update_ms`,
   `temp_start_ms`, `from` (`platform_transform_`'s position), `first_trigger_remains` and the reach
@@ -885,8 +886,10 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   end runs the temp route to that point with its reach ignored (`first_trigger_remains` is reset
   only by a route change, never by `start`, as official `is_first_trigger_remains_`), so it stays
   started too, and every later `start` is "already started"; a `Loop` or `Reciprocate`
-  route takes the time modulo `total_ms`; at most 1,000 steps. Positions between points are linear
-  (a scene route's rotation is not simulated, agent; a point array's is, see Reach events).
+  route takes the time modulo `total_ms`; at most 1,000 steps. Positions between points are linear;
+  a scene route turns by its `rotType` as official `simulateTowardsThisPointByTime` (see the
+  21:36:32 progress line), a point array as Reach events says, and every update writes the
+  rotation to the gadget.
 - Update (official `update`): simulate to the scene clock, store index, time and `from`, move the
   gadget's `Transform` to the simulated position, then arm the reach timer (official
   `checkNextReachTriggerPoint`) on the scene clock when the route has a reach point
@@ -1683,8 +1686,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `GetPlatformPointArray` and `SetPlatformRouteIndexToNext`.
 - [x] The view exit update, point array rotation, and moving a restored platform to its saved
   point (official `initRouteState` with `is_use_last_index`).
-- [ ] Rotation along a scene route (017's `rotType`, `rotAngleType` and waypoint rotations, official
-  `RoutePoint::simulateTowardsThisPointByPositionAndRotation`).
+- [x] Rotation along a scene route (017's `rotType`, `rotAngleType` and waypoint rotations, official
+  `RoutePoint::simulateTowardsThisPointByTime`), written to the gadget on every update.
+- [ ] A restored `ROT_ROUND` platform spawns turned to its saved point (official `initRouteState`
+  with `is_use_last_index`): `gadget.rs`'s spawn has to take the point's rotation from `last_point`.
 - [x] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
 - [x] `client.rs`: the `levelOption` level and fight props (017 loads the gadget config's
   `combat.property` `level` and `levelOption`).
@@ -2452,3 +2457,53 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   seen failing on a `todo!()` stub first. A weapon id built by hand with the avatar's index (as
   some harnesses do) is refused by 039 and leaves no weapon, logged. Not run in-game; the weapon
   switch and a weapon-named hit are unticked on `weapon.rs`.
+- [11-20-2026] (21:36:32) Design for scene route rotation (task "Rotation along a scene route"),
+  official 3.4 `platform_route.cpp`:
+  - 017 (`binout/scene_route.rs`): `SceneRoute.rot_type: RotType` (`ROT_NONE` 0 default,
+    `ROT_ANGLE` 1, `ROT_ROUND` 2) and `rot_angle_type: RotAngleType` (`ROT_ANGLE_X` default,
+    `ROT_ANGLE_Y`, `ROT_ANGLE_Z`); `RouteWaypoint` gains `rot_round_reach_dir`,
+    `rot_round_leave_dir`, `rot_angle_wait_speed`, `rot_angle_move_speed`,
+    `rot_round_reach_rounds`, `rot_round_wait_rounds`, all under their 7.2 names (2,205 `ROT_ROUND`
+    and 28 `ROT_ANGLE` routes in the 7.2.0 pack).
+  - `rotation.rs`: `round_turn(from, to, rounds)` (official `calcAxisAngle` with `round_n`: the short
+    turn, then `360 * (n - 1)` more for `n > 0`, `360 * n` for `n < 0`), `angle_axis(RotAngleType)`
+    (`getAxisByRotAngleType`: Z, Y, else X) and `turned(base, axis, angle)`.
+  - `route.rs`: `SimRoute::new(route, init_rot)`; each point keeps `rot` (the reach dir under a rot
+    type, else `init_rot`, the gadget's rotation, as official's `current_transform`) and `leave_rot`
+    (the leave dir, else `init_rot`); a fully built route gives each point its wait turn
+    (`calcAxisAngleWait`: `ROT_ROUND` the round turn from `rot` to `leave_rot` by the wait rounds,
+    `ROT_ANGLE` the angle axis by `(int)wait_ms * wait_speed / 1000`) and, unless it is its own
+    next, its move turn (`calcAxisAngleMove`: `ROT_ROUND` the round turn from its `leave_rot` to the
+    next point's `rot` by the next's reach rounds, `ROT_ANGLE` `(int)to_next_ms * next move speed /
+    1000`); a half built route keeps both zero. `towards` sets the rotation as official
+    `RoutePoint::simulateTowardsThisPointByTime`: moving, `ROT_ANGLE` turns `rot` of the target by
+    its wait angle plus progress times its own move angle, `ROT_ROUND` turns the target's `leave_rot`
+    by progress of its own move turn, both read from the target point (its next leg), not the leg
+    travelled, as decompiled; arrived with a wait, by `min(time, wait) / wait` of the target's wait
+    turn, the time being the whole span towards the point, not the time since arrival, as
+    decompiled; arrived without a wait, the target's `rot`, every rot type; `ROT_NONE` otherwise
+    keeps the previous rotation. Point arrays are unchanged.
+  - `platform.rs`: the route is built with the gadget's rotation, and `move_to` writes the simulated
+    rotation for every route (official `setRotation`), so `platform_info`'s `start_rot`, the
+    gadget's rotation, follows it. Not built: a restored `ROT_ROUND` platform spawning turned to its
+    saved point (official `initRouteState`), which needs `gadget.rs`'s spawn to take the rotation.
+  - Tests: resources `a_route_reads_its_rotation_type_axis_and_waypoint_turns`; `rotation.rs`
+    `a_round_turn_adds_a_full_turn_for_each_round_past_the_first`,
+    `the_rot_angle_axis_is_x_by_default_and_y_or_z_when_named`; `route.rs`
+    `a_rot_angle_route_spins_about_its_axis_while_moving`,
+    `a_rot_angle_point_turns_by_its_wait_speed_while_waiting`,
+    `a_rot_round_route_turns_from_the_leave_dir_by_the_next_reach_dir`,
+    `a_reached_point_without_a_wait_faces_its_reach_dir`,
+    `a_route_without_a_rot_type_keeps_the_platform_rotation`, `a_half_built_route_has_no_turns`;
+    `platform.rs` `an_updated_rot_round_platform_turns_its_transform`. In-game (unticked, on
+    `src/route.rs`): the `ROT_ANGLE` moving target at scene 3 group 133003439 config 3834 and the
+    seelie on `ROT_ROUND` route 310600152.
+- [11-20-2026] (21:44:59) Scene route rotation built as the 21:36:32 design, with its eleven tests
+  (`rotation.rs` adds `a_turn_applies_its_axis_angle_after_the_base`), each seen failing first:
+  the resources one with the new fields skipped, the platform one without the rotation write, the
+  rest on `todo!()` stubs; the two quirks are pinned: a moving `ROT_ANGLE` platform turns by its target point's own
+  next leg, and a waiting one by `min(time, wait) / wait` of the whole span. A `ROT_NONE` route's
+  reach of a point without a wait sets the rotation the route was built with, the gadget's current
+  one, as official sets the gadget's rotation at init. Open: a restored `ROT_ROUND` platform spawns
+  in its script rotation (`gadget.rs`, outside this change). Not run in-game; both checks are
+  unticked on `src/route.rs`.
