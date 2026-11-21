@@ -1,8 +1,7 @@
 use open_shen_common::proto::{MailAttachment, MailBody, MailText, mail_body};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
-use open_shen_types::{CloseReason, PermissionSet, Retcode, Uid, UnixMillis};
-use tracing::{info, warn};
+use open_shen_types::{CloseReason, PermissionSet, Retcode, Uid};
 
 use super::{
     AdminError, AdminOutcome, AdminRequest, AnnounceOp, Caller, CallerInfo, GrantItemsOp,
@@ -16,18 +15,18 @@ use crate::identity::{Region, Scope, ServerId, ServiceKind};
 use crate::incoming::FailStatus;
 use crate::multi::{Partition, PartitionMap};
 use crate::proto::{
-    AccountInfo, AddOfflineOpReq, AdminCommandReq, AppendAuditReq, AuditEntry, CommandServersReq,
-    CreateAccountReq, FindPlayerReq, GetAccountReq, GrantItems, KickOutcome, KickPlayerReq,
-    ListServersReq, LocatePlayersReq, OfflineOp, OnlineCountReq, PlayerLocation, PlayerPresence,
-    PlayerRowSummary, RunCommandReq, SendMailReq, ServerAnnounce, ServerInfo, SetPermissionsReq,
-    find_player_req, get_account_req, offline_op,
+    AccountInfo, AddOfflineOpReq, AdminCommandReq, CommandServersReq, CreateAccountReq,
+    FindPlayerReq, GetAccountReq, GrantItems, KickOutcome, KickPlayerReq, ListServersReq,
+    LocatePlayersReq, OfflineOp, OnlineCountReq, PlayerLocation, PlayerPresence, PlayerRowSummary,
+    RunCommandReq, SendMailReq, ServerAnnounce, ServerInfo, SetPermissionsReq, find_player_req,
+    get_account_req, offline_op,
 };
 use crate::typed::Route;
 
 /// Sends each admin op to the server that owns it, and writes one audit row per call.
 #[derive(Clone)]
 pub struct AdminRouter {
-    broker: Broker,
+    pub(super) broker: Broker,
 }
 
 impl AdminRouter {
@@ -156,54 +155,6 @@ impl AdminRouter {
 
         self.finish(caller, "list_servers", &scope, None, listed)
             .await
-    }
-
-    /// One row in sdk's audit table; a failed append only logs, the op's answer stands.
-    pub async fn audit(&self, entry: AuditEntry) {
-        info!(
-            target: "audit",
-            "{} ran {} on {}: {}", entry.caller, entry.op, entry.target_uid, entry.outcome
-        );
-        let route = self.broker.route(&sdk::AUDIT_APPEND);
-        let request = AppendAuditReq {
-            entry: Some(entry),
-            ..AppendAuditReq::default()
-        };
-        match self
-            .broker
-            .request(&route, &request, &Context::new_trace())
-            .await
-        {
-            Ok(rsp) if Retcode(rsp.retcode).is_success() => {}
-            Ok(rsp) => warn!("audit row refused with {}: {request:?}", rsp.retcode),
-            Err(error) => warn!("audit row not written, {error}: {request:?}"),
-        }
-    }
-
-    async fn finish<T>(
-        &self,
-        caller: &Caller,
-        op: &str,
-        scope: &Scope,
-        target: Option<Uid>,
-        result: Result<T, AdminError>,
-    ) -> Result<T, AdminError> {
-        let outcome = match &result {
-            Ok(_) => "ok".to_owned(),
-            Err(error) => error.to_string(),
-        };
-        let entry = AuditEntry {
-            at_ms: UnixMillis::now().0,
-            caller: caller.to_string(),
-            op: op.to_owned(),
-            region: scope.as_str().to_owned(),
-            target_uid: target.map_or(0, |uid| uid.0),
-            outcome,
-            ..AuditEntry::default()
-        };
-        self.audit(entry).await;
-
-        result
     }
 
     fn scope(&self, region: Option<&Region>) -> Scope {
@@ -718,7 +669,7 @@ mod tests {
     use crate::in_process::InProcessBus;
     use crate::incoming::Service;
     use crate::proto::{
-        AddOfflineOpRsp, AdminCommandRsp, AdminErrorCode, AdminOp, AppendAuditRsp,
+        AddOfflineOpRsp, AdminCommandRsp, AdminErrorCode, AdminOp, AppendAuditReq, AppendAuditRsp,
         CommandServersRsp, CreateAccountRsp, FindPlayerRsp, GetAccountRsp, KickPlayerRsp,
         ListServersRsp, LocatePlayersRsp, OnlineCountRsp, RunCommandRsp, SendMailRsp,
         SetPermissionsRsp, online_count_rsp,

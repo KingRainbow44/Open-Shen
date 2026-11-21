@@ -1,5 +1,6 @@
 //! Admin operations: who asked, the request, its outcome, and the router that sends it.
 
+mod audit;
 mod nodes;
 mod router;
 

@@ -51,7 +51,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `AdminRouter` (`router.rs`): `run` (locate, the `NotHere` retry, the names-only check for a
   custom op, kick and count through node, the announce topic, mail and an offline grant's
   `offline_op.add` through the uid's multi partition, a named region), `run_command`, the account calls behind the grant guard,
-  `find_players`, `player_status`, `list_servers`, one audit row per call, and `audit`.
+  `find_players`, `player_status`, `list_servers`; `audit` and the one row each call ends with
+  (`audit.rs`).
 - `src/broker.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
   `serve_ping`, close), the `Backend` enum, `RawSubscription` (a NATS subscriber or a channel);
   broker-level behaviour tests on the in-process backend.
