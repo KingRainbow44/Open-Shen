@@ -10,6 +10,8 @@ use open_shen_proto::game::{
 use open_shen_resources::ShopGoodsRow;
 use open_shen_types::{ItemCount, Retcode, UnixMillis};
 
+use crate::recharge::{SHOP_TYPE_MCOIN, SHOP_TYPE_PACKAGE, card_products, mcoin_products};
+
 use super::buy::{apply_buy, check_buy, check_shop_open, selling, view_of};
 use super::goods::{Remaining, Visibility};
 use super::refresh::{self, RefreshCycle};
@@ -67,8 +69,16 @@ fn shop(world: &World, player: Entity, shop_type: u32) -> Result<Shop, Retcode> 
     let cycle = RefreshCycle::of(row.refresh_type, row.refresh_param);
     let next_refresh = refresh::next_refresh(cycle, UnixMillis(0), now, rules);
 
+    let (mcoin_product_list, card_product_list) = match shop_type {
+        SHOP_TYPE_MCOIN => (mcoin_products(world), Vec::new()),
+        SHOP_TYPE_PACKAGE => (Vec::new(), card_products(world, player)),
+        _ => (Vec::new(), Vec::new()),
+    };
+
     Ok(Shop {
         goods_list,
+        mcoin_product_list,
+        card_product_list,
         next_refresh_time: next_refresh.map_or(0, secs),
         shop_type,
         city_id: row.city_id,

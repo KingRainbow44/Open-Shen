@@ -13,10 +13,11 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::{ActionReasonType, ShopGoods};
 use open_shen_resources::{
     AvatarTables, BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow,
-    BattlePassRewardRow, BattlePassScheduleRow, ConstValueRow, ConstValues, DropTables, ItemTables,
-    LocalTime, MaterialRow, MultiTable, OpenStateRow, ResourcePack, RewardRow, ShopGoodsRow,
-    ShopRefreshType, ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow, Table, TriggerConfig,
-    TypeName, WatcherTriggerType, WeaponTables,
+    BattlePassRewardRow, BattlePassScheduleRow, CardProductType, ConstValueRow, ConstValues,
+    DropTables, ItemTables, LocalTime, MaterialRow, MultiTable, OpenStateRow, ProductCardRow,
+    ProductIdRow, ProductMcoinRow, ResourcePack, RewardRow, ShopGoodsRow, ShopRefreshType,
+    ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow, Table, TriggerConfig, TypeName,
+    WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
 
@@ -72,6 +73,11 @@ pub(crate) const FREE_REWARD: RewardId = RewardId(50001);
 pub(crate) const PAID_REWARD: RewardId = RewardId(50002);
 pub(crate) const LEVEL_2_REWARD: RewardId = RewardId(50003);
 pub(crate) const SEASON: u32 = 41;
+
+/// 300 crystals, then 90 primogems a day for 30 days, at most 180 days ahead; 330 crystals past it.
+pub(crate) const CARD: u32 = 101;
+pub(crate) const CARD_PRODUCT: &str = "card_product";
+pub(crate) const MCOIN: u32 = 2;
 
 pub(crate) fn at(text: &str) -> UnixMillis {
     LocalTime::parse(text).unwrap().at_offset(0)
@@ -234,7 +240,36 @@ fn battle_pass_tables() -> ShopTables {
         reward(2, &[LEVEL_2_REWARD], &[]),
     ];
 
+    let card = ProductCardRow {
+        config_id: CARD,
+        card_product_type: CardProductType::Hcoin,
+        price_tier: "Tier_5".to_owned(),
+        mcoin_base: 300,
+        hcoin_per_day: 90,
+        days: 30,
+        total_limit_days: 180,
+        replace_mcoin_num: 330,
+    };
+    let mcoin = ProductMcoinRow {
+        config_id: MCOIN,
+        price_tier: "Tier_5".to_owned(),
+        mcoin_non_first: 30,
+    };
+    let product = |config_id, product_id: &str, is_internal| ProductIdRow {
+        config_id,
+        product_id: product_id.to_owned(),
+        is_internal,
+    };
+    let product_ids = vec![
+        product(CARD, "internal_card", true),
+        product(CARD, CARD_PRODUCT, false),
+        product(MCOIN, "mcoin_product", false),
+    ];
+
     ShopTables {
+        card_products: Table::from_rows("cards", vec![card]).unwrap(),
+        mcoin_products: Table::from_rows("mcoin", vec![mcoin]).unwrap(),
+        product_ids: MultiTable::from_rows("product ids", product_ids),
         battle_pass_schedules: Table::from_rows(
             "schedules",
             vec![schedule(SCHEDULE), schedule(OLD_SCHEDULE)],

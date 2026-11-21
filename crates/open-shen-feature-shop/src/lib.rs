@@ -2,6 +2,7 @@
 
 pub mod battle_pass;
 pub mod proto;
+pub mod recharge;
 pub mod shop;
 #[cfg(test)]
 mod testing;
@@ -12,6 +13,7 @@ use open_shen_player_core::event::PlayerEvent;
 use open_shen_proto::Command;
 
 pub use battle_pass::{BattlePassWindows, RawSeasonEntry, apply_battle_pass_windows};
+pub use recharge::{Product, grant_product};
 pub use shop::ShopRules;
 
 pub const PLUGIN: Plugin = Plugin {
@@ -40,6 +42,10 @@ fn build(r: &mut Registrar) {
     r.on_request(battle_pass::handlers::on_take_reward);
     r.on_request(battle_pass::handlers::on_set_viewed);
     r.on_request(battle_pass::handlers::on_get_product);
+    r.on_player(PlayerPhase::Login, recharge::on_login);
+    r.on_event::<PlayerEvent>(recharge::on_player_event);
+    r.on_request(recharge::on_recharge);
+    r.on_request(recharge::on_take_resin_card_daily_reward);
     r.login_notify(RANK_BATTLE_PASS, battle_pass::handlers::notify_all);
 }
 

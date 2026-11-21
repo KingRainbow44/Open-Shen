@@ -174,9 +174,14 @@ impl Local {
     }
 }
 
+/// Official `getTimeDay`: days since the epoch, turning at the reset hour.
+pub(crate) fn day_index(at: UnixMillis, rules: DailyRules) -> i64 {
+    Local::of(at, rules).day
+}
+
 /// Official `isSameDay`, days turning at the reset hour.
 pub(crate) fn same_day(a: UnixMillis, b: UnixMillis, rules: DailyRules) -> bool {
-    Local::of(a, rules).day == Local::of(b, rules).day
+    day_index(a, rules) == day_index(b, rules)
 }
 
 /// Official `getWeekTime`: the reset that opens the Monday of `at`'s week.
