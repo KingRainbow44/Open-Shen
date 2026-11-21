@@ -541,9 +541,9 @@ game calls sdk and comes back through `on_authkey_issued`), `RequestSave` (031).
 `GachaNum` through 061's API: every pull counts, params unread (official
 `GachaNumWatcher::tryUpdateProgressImpl` adds `gacha_times`). Consumed: `PlayerPhase::Spawned` and
 054's `DailyRefresh` (daily count reset). Called by the game: `apply_banner_windows` (036 glue, with
-the calendar's `GachaBanner` entries from `activity.global.get`, at world creation and on every
-`ActivityChangedNotify`). No events published: nothing below this crate may react to a wish, and no
-other leaf depends on it.
+the calendar's `GachaBanner` entries from `activity.global.get`, at world creation, on each
+player's `PlayerPhase::Spawned` and on every `ActivityChangedNotify`). No events published: nothing
+below this crate may react to a wish, and no other leaf depends on it.
 
 ## Packets
 
@@ -731,7 +731,8 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need seeded overla
 - [x] Game wiring: `feature-gacha` Cargo feature and `PLUGIN` in the stock plugins, the
   `AppendGachaRecords` and `IssueAuthkey` executors in the game's seam.
 - [x] Calendar glue (036): call `apply_banner_windows` with the calendar's `GachaBanner` entries
-  at world creation and on every `ActivityChangedNotify`.
+  at world creation, on each player's `PlayerPhase::Spawned` and on every
+  `ActivityChangedNotify`.
 - [x] 061's `TRIGGER_GACHA_NUM` leaf entry, so the wish's `GachaNum` report moves watchers.
 - [ ] Chronicled wish: read `open_shen_proto::client_codes("v72")` family `gacha_type` into a
   `GachaType` variant once 009 records it, then accept its banners.
@@ -780,3 +781,6 @@ None.
   nothing here: 024 already merged `HistoryPage` with `gacha_history_days`. Still open: the
   chronicled wish and the `chanceByStreak` seeding. In-game checks for the glue are on
   `src/open-shen-game/INDEX.md`'s `src/multi/` entry, unticked.
+- [11-21-2026] (03:20:56) Calendar glue review fixes: wish step 5 names `report_with`; the game
+  refetches `BannerWindows` on each player's `PlayerPhase::Spawned` as well as at world creation and
+  on `ActivityChangedNotify`, and retries a failed fetch with backoff.

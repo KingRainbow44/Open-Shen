@@ -1357,11 +1357,11 @@ impl ServerCalls {
   fetches once per game process and applies the reply in each world of a player here. The spawn
   refetch covers a sleeping world reused for a returning player and a world whose player
   attached after the push listed the worlds. The kind code is a constant pinned by a test to
-  multi's `CalendarKind`, not 032's `ScheduleKind` enum, since only one kind is split. Each
+  multi's `CalendarKind`, not a game-side kind enum, since only one kind is split. Each
   world's `apply_banner_windows` drops an older revision, so a late reply never rolls it back. A
   failed fetch is retried after pauses doubling from 1 s to 60 s (`warn!` on the first and every
-  power-of-two failure), until it lands, its world stops or the game shuts down; the world keeps
-  what it had meanwhile.
+  power-of-two failure), until it lands, its world stops, the game shuts down or a newer fetch
+  for the same world replaces it; the world keeps what it had meanwhile.
 - Offline queue: the glue's part of 015's runner forwards each `SendMail` handoff to
   `mail.send` and resumes the run on the reply (above).
 - A request handler that waits on multi registers with `on_notify`, keeps the `HandlerCtx`, and
@@ -1946,3 +1946,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   player's `PlayerPhase::Spawned` refetches, so a sleeping world reused for a returning player
   and a world attached after the push catch up. 032's calendar glue text now names `CalendarKind`
   rather than `ScheduleKind`, and 063's wish step 5 names `report_with`.
+- [11-21-2026] (03:20:56) Each world holds one calendar fetch in flight: a newer `refresh` cancels
+  the world's earlier retry loop, so an outage no longer stacks a loop per spawn (paused-time test
+  `a_refresh_ends_the_world_s_earlier_calendar_retries`). 036's Game side no longer points at 032's
+  removed `ScheduleKind`.

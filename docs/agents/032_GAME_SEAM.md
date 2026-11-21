@@ -1691,3 +1691,6 @@ None.
   `push.rs` takes `activity.changed`. With one kind split, the kind is a constant pinned to multi's
   `CalendarKind` rather than `ScheduleKind`, and the split test is 036's
   `the_game_glue_hands_each_calendar_kind_to_its_owner`; the 062 and 064 calls stay open.
+- [11-21-2026] (03:20:56) Calendar glue review fixes: the design and Game-side text name multi's
+  `CalendarKind` codes instead of `ScheduleKind`, and the 063 call also runs on each player's
+  `PlayerPhase::Spawned`, so a sleeping world reused for a returning player catches up.
