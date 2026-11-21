@@ -14,6 +14,7 @@ use crate::table::{MultiTable, Row, Table};
 const SHOP_EXCEL: &str = "ExcelBinOutput/ShopExcelConfigData.json";
 const SHOP_GOODS_EXCEL: &str = "ExcelBinOutput/ShopGoodsExcelConfigData.json";
 const SHOPMALL_ENTRANCE_EXCEL: &str = "ExcelBinOutput/ShopmallEntranceExcelConfigData.json";
+const SHOPMALL_RECOMMEND_EXCEL: &str = "ExcelBinOutput/ShopmallRecommendConfigData.json";
 const SHOP_ROTATE_EXCEL: &str = "ExcelBinOutput/ShopRotateExcelConfigData.json";
 const BATTLE_PASS_SCHEDULE_EXCEL: &str = "ExcelBinOutput/BattlePassScheduleExcelConfigData.json";
 const BATTLE_PASS_LEVEL_EXCEL: &str = "ExcelBinOutput/BattlePassLevelExcelConfigData.json";
@@ -342,6 +343,50 @@ impl Row for ShopmallEntranceRow {
     }
 }
 
+/// `SHOPMALL_RECOMMEND_COND_*`; `None` is the list's empty padding and holds, `Unknown` never does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum RecommendCondType {
+    #[default]
+    None,
+    #[serde(rename = "SHOPMALL_RECOMMEND_COND_PLAYER_LEVEL_GE")]
+    PlayerLevelGe,
+    #[serde(rename = "SHOPMALL_RECOMMEND_COND_TIME_BEGIN")]
+    TimeBegin,
+    #[serde(rename = "SHOPMALL_RECOMMEND_COND_TIME_END")]
+    TimeEnd,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct RecommendCond {
+    #[serde(rename = "type")]
+    pub cond_type: RecommendCondType,
+    /// 3.4's `param1Str`, a level or unix seconds; 7.2 scrambles the key.
+    #[serde(rename = "param1Str", alias = "LEEOGLHOKII")]
+    pub param: String,
+}
+
+/// A row of the mall's recommend tab, shop type 900: goods and products shown while its conds hold.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ShopmallRecommendRow {
+    pub id: u32,
+    pub cond_vec: Vec<RecommendCond>,
+    pub goods_id_vec: Vec<u32>,
+    /// Product config ids, as `ProductIdRow::config_id`.
+    pub config_id_vec: Vec<u32>,
+}
+
+impl Row for ShopmallRecommendRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// One item of a rotating goods row's list, keyed by `rotate_id`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -532,6 +577,7 @@ pub struct ShopTables {
     pub shops: Table<ShopRow>,
     pub goods: Table<ShopGoodsRow>,
     pub mall_entrances: Table<ShopmallEntranceRow>,
+    pub mall_recommends: Table<ShopmallRecommendRow>,
     pub rotates: MultiTable<ShopRotateRow>,
     pub battle_pass_schedules: Table<BattlePassScheduleRow>,
     pub battle_pass_levels: Table<BattlePassLevelRow>,
@@ -549,6 +595,7 @@ impl ShopTables {
             shops: table(pack, SHOP_EXCEL, &mut errors),
             goods: table(pack, SHOP_GOODS_EXCEL, &mut errors),
             mall_entrances: table(pack, SHOPMALL_ENTRANCE_EXCEL, &mut errors),
+            mall_recommends: table(pack, SHOPMALL_RECOMMEND_EXCEL, &mut errors),
             rotates: MultiTable::from_rows(
                 SHOP_ROTATE_EXCEL,
                 rows(pack, SHOP_ROTATE_EXCEL, &mut errors),
@@ -579,6 +626,7 @@ impl ShopTables {
             self.shops.len(),
             self.goods.len(),
             self.mall_entrances.len(),
+            self.mall_recommends.len(),
             self.rotates.len(),
             self.battle_pass_schedules.len(),
             self.battle_pass_levels.len(),
@@ -717,6 +765,23 @@ mod tests {
         let row: ShopmallEntranceRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.shop_type, 1001);
+    }
+
+    #[test]
+    fn a_7_2_recommend_row_reads_its_scrambled_cond_param_and_padding() {
+        let json = r#"{"condVec": [{"LEEOGLHOKII": "1",
+            "type": "SHOPMALL_RECOMMEND_COND_PLAYER_LEVEL_GE"}, {}], "configIdVec": [101],
+            "id": 1, "order": 3, "shopType": "SHOP_TYPE_PACKAGE", "subTabId": 4}"#;
+
+        let row: ShopmallRecommendRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.id, &row.config_id_vec[..]), (1, &[101][..]));
+        assert!(row.goods_id_vec.is_empty());
+        let level = RecommendCond {
+            cond_type: RecommendCondType::PlayerLevelGe,
+            param: "1".to_owned(),
+        };
+        assert_eq!(row.cond_vec, [level, RecommendCond::default()]);
     }
 
     #[test]
