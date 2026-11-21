@@ -223,7 +223,7 @@ pub fn enter_level(
         .0;
     let attempt = plan.attempt;
     let entered = if is_entering(world, player) {
-        Err(DungeonError::Refused(id, Retcode::IN_TRANSFER))
+        Err(DungeonError::Refused(id, Retcode::FAIL))
     } else {
         try_enter(world, player, uid, plan)
     };
@@ -985,7 +985,7 @@ mod tests {
 
         assert!(matches!(
             refused,
-            Err(DungeonError::Refused(_, Retcode::IN_TRANSFER))
+            Err(DungeonError::Refused(_, Retcode::FAIL))
         ));
         let failed = harness.events::<TowerEnterFailed>();
         assert_eq!(failed[0].live, Some(1));
