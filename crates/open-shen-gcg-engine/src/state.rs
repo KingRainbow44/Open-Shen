@@ -420,17 +420,19 @@ impl Duel {
 
     /// Up to `count` from the top of the deck; an empty deck draws nothing.
     pub(crate) fn draw(&mut self, controller: Controller, count: usize) {
-        let field = &mut self.fields[controller.index()];
-        let take = count.min(field.deck.len());
-        let drawn: Vec<CardGuid> = field
-            .deck
-            .split_off(field.deck.len() - take)
-            .into_iter()
-            .rev()
-            .collect();
+        let deck = &self.fields[controller.index()].deck;
+        let top = deck.iter().rev().take(count).copied().collect();
+
+        self.draw_cards(controller, top);
+    }
+
+    /// Moves these deck cards to the hand in order, as one `Draw` pack.
+    pub(crate) fn draw_cards(&mut self, controller: Controller, drawn: Vec<CardGuid>) {
         if drawn.is_empty() {
             return;
         }
+        let field = &mut self.fields[controller.index()];
+        field.deck.retain(|guid| !drawn.contains(guid));
         field.hand.extend(&drawn);
         for guid in &drawn {
             self.cards.get_mut(guid).expect("deck cards exist").zone = Zone::Hand;

@@ -1,7 +1,9 @@
+use std::collections::BTreeSet;
+
 use crate::catalog::{CardCatalog, CardKind, SkillRun, SkillTag};
 use crate::dice::{Cost, CostItem, CostKind, DieFace, Payment, pay};
 use crate::error::OpError;
-use crate::ids::{CardGuid, Controller, DuelTime, SkillId};
+use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId};
 use crate::output::{ActionKind, Msg, Pack, Reason};
 use crate::phase::Awaiting;
 use crate::resolve::{Action, SkillUse};
@@ -148,7 +150,8 @@ impl Duel {
                 cards: cards.clone(),
                 reason: Reason::Default,
             });
-            self.draw(who, cards.len());
+            let picks = self.redraw_picks(who, &cards);
+            self.draw_cards(who, picks);
         }
 
         self.done_waiting(who);
@@ -157,6 +160,16 @@ impl Duel {
         }
 
         Ok(())
+    }
+
+    /// Official `is_redraw_same` is off: a returned id comes back only when nothing else is left.
+    fn redraw_picks(&self, who: Controller, returned: &[CardGuid]) -> Vec<CardGuid> {
+        let ids: BTreeSet<CardId> = returned.iter().map(|guid| self.cards[guid].id).collect();
+        let top_first = self.fields[who.index()].deck.iter().rev().copied();
+        let (other, same): (Vec<CardGuid>, Vec<CardGuid>) =
+            top_first.partition(|guid| !ids.contains(&self.cards[guid].id));
+
+        other.into_iter().chain(same).take(returned.len()).collect()
     }
 
     fn check_hand_cards(&self, who: Controller, cards: &[CardGuid]) -> Result<(), OpError> {

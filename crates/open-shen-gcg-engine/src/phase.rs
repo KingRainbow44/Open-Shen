@@ -325,7 +325,7 @@ impl Duel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ids::SkillId;
+    use crate::ids::{CardId, SkillId};
     use crate::testing::{T0, in_main, msgs, pass_round, setup, started, timed, to_main};
     use crate::{Operation, Zone};
 
@@ -445,6 +445,64 @@ mod tests {
         }
         assert!(duel.awaiting().waits_for(Controller::B));
         assert!(!duel.awaiting().waits_for(Controller::A));
+    }
+
+    #[test]
+    fn redraw_never_brings_back_a_returned_card_id_while_others_remain() {
+        let catalog = CardCatalog::for_tests().build();
+        for seed in 0..32 {
+            let mut duel = started(&catalog, setup(), seed);
+            let returned: Vec<CardGuid> = duel.field(Controller::A).hand[..2].to_vec();
+            let ids: BTreeSet<CardId> = returned.iter().map(|guid| duel.cards[guid].id).collect();
+
+            let op = Operation::Redraw {
+                cards: returned.clone(),
+            };
+            duel.apply(&catalog, Controller::A, op, T0).unwrap();
+
+            let hand = &duel.field(Controller::A).hand;
+            let drawn: Vec<&CardGuid> = hand
+                .iter()
+                .filter(|guid| !returned.contains(guid))
+                .collect();
+            assert_eq!(hand.len(), 5, "seed {seed}");
+            assert!(
+                hand[3..]
+                    .iter()
+                    .all(|guid| !ids.contains(&duel.cards[guid].id)),
+                "seed {seed}: {drawn:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn redraw_tops_up_with_returned_ids_when_nothing_else_is_left() {
+        let catalog = CardCatalog::for_tests().build();
+        for seed in 0..16 {
+            let mut duel = started(&catalog, setup(), seed);
+            let returned: Vec<CardGuid> = duel.field(Controller::A).hand[..2].to_vec();
+            let ids: BTreeSet<CardId> = returned.iter().map(|guid| duel.cards[guid].id).collect();
+            let other = duel.fields[0]
+                .deck
+                .iter()
+                .copied()
+                .find(|guid| !ids.contains(&duel.cards[guid].id))
+                .unwrap();
+            duel.fields[0]
+                .deck
+                .retain(|guid| *guid == other || ids.contains(&duel.cards[guid].id));
+
+            let op = Operation::Redraw {
+                cards: returned.clone(),
+            };
+            duel.apply(&catalog, Controller::A, op, T0).unwrap();
+
+            let hand = &duel.field(Controller::A).hand;
+            assert!(hand[3..].contains(&other), "seed {seed}");
+            assert!(
+                ids.contains(&duel.cards[&hand[3]].id) || ids.contains(&duel.cards[&hand[4]].id)
+            );
+        }
     }
 
     #[test]
