@@ -116,6 +116,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   game storing wish records through dbgate's `gacha.append` and asking sdk's `authkey.issue` for
   the history page. `[sdk] gacha_history_days` (180, 0 lists everything) bounds sdk's
   `GET /gacha/record`, and a `gacha_record.html` in `static_dir` replaces its page.
+- The `feature-exploration` Cargo feature (in `full` through `all-logic`) and plugin, and
+  `open_shen::feature::exploration`: area explore points, city reputation levels and claims, and
+  the Adventurer's Handbook chapters, targets and enemy list, with the handbook and reputation
+  notifies in the login burst.
 
 ### Removed
 
