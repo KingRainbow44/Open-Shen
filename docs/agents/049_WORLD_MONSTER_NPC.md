@@ -521,9 +521,11 @@ that has its script never reads the overlay. The switch is read once at world cr
 ### Monster equip parts (`equip_parts.rs`)
 
 `init_world` registers 045's action executors `TriggerDropEquipParts`, `TriggerThrowEquipPart`
-and `TriggerCreateGadgetToEquipPart` (S2): each finds the monster's equip part entity among
-`Monster.weapons` by the config's part name and drops, throws or replaces it with the configured
-gadget through 048's `spawn_gadget`; an unknown part logs and does nothing.
+and `TriggerCreateGadgetToEquipPart` (S2), official `Monster`'s weapon gadget map: a weapon's part
+is its `EquipPart`, else its gadget config's `equipment.attachTo` (017). Drop and throw take the
+part's weapon out of `Monster.weapons` and leave its entity in the scene; create spawns a hidden
+weapon entity on a part not yet held and sends `TriggerCreateGadgetToEquipPartNotify` to the
+monster's viewers. An unknown part logs and does nothing.
 
 ### NPC kind (`npc/`)
 
@@ -689,7 +691,11 @@ Unit tests:
   `a_monster_that_is_not_an_env_animal_refuses_with_fail`,
   `an_env_animal_without_a_monster_gather_row_refuses_with_fail`,
   `an_env_animal_beyond_the_reject_distance_answers_distance_long`.
-- `equip_parts.rs`: `an_unknown_equip_part_does_nothing`.
+- `equip_parts.rs`: `drop_equip_parts_takes_the_named_parts_out_of_the_monster_info`,
+  `drop_all_equip_parts_empties_the_monster_weapons`, `throw_equip_part_takes_that_part_out`,
+  `an_unknown_part_or_a_non_monster_target_changes_nothing`,
+  `create_gadget_to_equip_part_adds_a_weapon_and_tells_the_viewers`,
+  `create_gadget_to_equip_part_on_a_held_part_adds_nothing`.
 - `npc/scope.rs`: `a_quest_group_npc_spawns_with_quest_visibility`.
 
 In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget/INDEX.md`:
@@ -785,7 +791,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `SetPlatformPointArray` on a monster.
 - [x] 046: `PLATFORM_ARRIVAL` from `ClientScriptEventNotify` on a monster with a route.
 - [ ] M8: the scene env animal spawner (`SceneEnvAnimalComp`), once the pack has 7.2 zones.
-- [ ] `equip_parts.rs` (S2 of 045): the three executors with their test.
+- [x] `equip_parts.rs` (S2 of 045): the three executors with their test.
 - [ ] Tell 059 that the kill event is `MonsterDied`.
 - [x] 046's `SpawnSource::ScriptMonster`: script spawns raise `ANY_MONSTER_LIVE` with `param2`
   1 (tides too) and carry their born type; test first.
@@ -1125,3 +1131,38 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   ratio with its slack read 90), seen failing first. Not run in-game.
 - [11-20-2026] (18:33:55) 045 knock-on, open task: monster spawn inserts the config's
   `entityTags.initTags` into `EntityTags` without a notify.
+- [11-20-2026] (21:15:32) Design for `equip_parts.rs` (S2 of 045), branch
+  `feat/world-gadget-monster-gaps`, official 3.4 `AbilityComp::triggerDropEquipPartsHandler`,
+  `triggerThrowEquipPartHandler`, `triggerCreateGadgetToEquipPartHandler` and `Monster`'s
+  `addWeaponGadget`, `delWeaponGadget` and `delAllWeaponGadgets`:
+  - 017 (`binout/gadget.rs`): `GadgetConfigs::attach_point(json_name)`, the config's
+    `equipment.attachTo` (every 7.2 monster `equips` gadget carries one, `equip01` to `equip03`),
+    kept for every config whatever its `combat.property`; an empty one is left out.
+  - `Monster.weapons` stands in for official `weapon_gadget_map_` keyed by attach point. A weapon's
+    part is its `EquipPart` (set by `TriggerCreateGadgetToEquipPart`), else its gadget config's
+    attach point.
+  - `TriggerDropEquipParts` on a monster target (anything else does nothing): `dropAll` empties
+    `Monster.weapons`, else each listed part takes its weapon out (a missing part logs).
+    `TriggerThrowEquipPart` takes out its one part. The weapon entity stays in the scene, as
+    official never clears it (`is_clear_entity` false): it leaves `SceneMonsterInfo.weapon_list`
+    and the monster's leave set, and lingers until the scene goes (agent: official keeps the
+    gridless entity too, and the client still names it in the thrown part's hits).
+  - `TriggerCreateGadgetToEquipPart` on a monster target: the part is the action's `equipPart`, else
+    the gadget config's attach point; none, a gadget the excel lacks, or a part already held logs
+    and spawns nothing (agent: official enters the new entity before its map insert fails, which
+    leaves a hidden entity nobody sees). Else a hidden `Weapon` entity with `MonsterWeapon` and
+    `EquipPart`, the monster's authority, `VISION_MEET`, joins `Monster.weapons`, and
+    `TriggerCreateGadgetToEquipPartNotify { entity_id, gadget_entity_id, gadget_id, equip_part }`
+    goes to the monster's viewers.
+  - Tests: resources `a_gadget_config_reads_its_equipment_attach_point` and the real-pack count;
+    world-gadget `drop_equip_parts_takes_the_named_parts_out_of_the_monster_info`,
+    `drop_all_equip_parts_empties_the_monster_weapons`, `throw_equip_part_takes_that_part_out`,
+    `an_unknown_part_or_a_non_monster_target_changes_nothing`,
+    `create_gadget_to_equip_part_adds_a_weapon_and_tells_the_viewers`,
+    `create_gadget_to_equip_part_on_a_held_part_adds_nothing`. In-game on `src/equip_parts.rs`.
+- [11-20-2026] (21:21:57) `equip_parts.rs` built as the 21:15:32 design, with 017's
+  `GadgetConfigs::attach_point`. Every new test was seen failing on a `todo!()` stub first; the
+  real-pack test finds an attach point on all 170 monster `equips` gadgets. Agent picks: a create
+  on a held part spawns nothing (official enters the entity first, then drops it from its map),
+  and a dropped weapon entity lingers until the scene goes. The weapon entity takes the monster's
+  position and no abilities, as `spawn_monster`'s weapons do. Not run in-game.
