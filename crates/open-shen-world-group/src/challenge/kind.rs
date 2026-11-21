@@ -103,6 +103,7 @@ pub enum CondKind {
     Survive = 4,
     TimeInc = 5,
     KillFast = 6,
+    UnnaturalCount = 9,
     FrozenLess = 10,
     KillMonster = 11,
     Trigger = 12,

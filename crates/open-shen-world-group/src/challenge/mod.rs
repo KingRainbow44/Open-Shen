@@ -89,6 +89,8 @@ pub struct Challenge {
     pub record_type: u32,
     pub settle_on_related_exit: bool,
     pub hide_unrelated: bool,
+    /// 7.2 `isSuccessWhenNotSettled`, read as: still running when its father ends is a success.
+    pub success_when_not_settled: bool,
 }
 
 impl Challenge {
@@ -122,6 +124,7 @@ pub enum FinishStat {
     ClientInterrupt,
     Timeout,
     ExitSight,
+    /// A child still running when its father ends: no script event or `ChallengeFinished`.
     Stop,
     Pause,
 }
@@ -609,14 +612,16 @@ pub(crate) fn finish(
     if !viewers.is_empty() {
         send(world, Recipient::Players(viewers.clone()), notify.clone());
     }
-    if stat != FinishStat::ClientInterrupt {
+    if !matches!(stat, FinishStat::ClientInterrupt | FinishStat::Stop) {
         raise_finish_event(world, group, &challenge, result, left_s);
     }
     debug!(
         "challenge {} of group {group} finished: {result:?}",
         index.0
     );
-    if let Some((scene_id, group_id)) = keys(world, group) {
+    if stat != FinishStat::Stop
+        && let Some((scene_id, group_id)) = keys(world, group)
+    {
         let finished = ChallengeFinished {
             scene_id,
             group_id,
@@ -631,17 +636,37 @@ pub(crate) fn finish(
     if challenge.is_child() {
         father::on_child_settle(world, group, &challenge, success);
     }
-    if challenge.is_father()
-        && let Some(mut slots) = world.get_mut::<ChallengeSlots>(group)
-    {
+    if challenge.is_father() {
         for child in &challenge.children {
-            slots.challenges.remove(child);
+            settle_unsettled_child(world, group, index, *child);
         }
     }
     if all_indices(world, group).is_empty() {
         stop_timer(world, group);
     }
     Ok(())
+}
+
+/// Drops a child still running at its father's end, or finishes it as a success if flagged.
+fn settle_unsettled_child(
+    world: &mut World,
+    group: Entity,
+    father: ChallengeIndex,
+    child: ChallengeIndex,
+) {
+    let Some(flagged) = slots(world, group)
+        .and_then(|slots| slots.get(child))
+        .filter(|held| held.is_child() && held.father_index == father.0)
+        .map(|held| held.success_when_not_settled)
+    else {
+        return;
+    };
+    if flagged {
+        let (result, reason) = (ChallengeResult::Success, FinishReason::None);
+        let _ = finish(world, group, child, result, reason, FinishStat::Stop);
+    } else if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group) {
+        slots.challenges.remove(&child);
+    }
 }
 
 fn raise_finish_event(
@@ -1026,6 +1051,7 @@ fn new_challenge(
         record_type,
         settle_on_related_exit: row.is_settle_when_all_related_player_exit_sight_as_child,
         hide_unrelated: row.is_hide_unrelated_player_as_father,
+        success_when_not_settled: row.is_success_when_not_settled,
     })
 }
 
@@ -1939,6 +1965,76 @@ function action_tagged(context, evt) return 0 end
         world.harness.settle();
         assert_eq!(world.harness.log(), ["7 won 100 4 60"]);
         assert!(!world.running(101));
+    }
+
+    #[test]
+    fn a_flagged_child_still_running_when_its_father_ends_settles_as_success() {
+        let mut world = world();
+        let father = ChallengeIndex(100);
+        let points = ChildPoints {
+            success: 2,
+            fail: 1,
+        };
+        let w = &mut world.harness.world;
+        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        for (index, id) in [(101, 14), (102, 2)] {
+            let (index, id) = (ChallengeIndex(index), ChallengeId(id));
+            let params = vec![7, 2];
+            attach_child(w, world.group, father, index, id, params, vec![], points).unwrap();
+        }
+        start_father(w, world.group, father).unwrap();
+        modify_father(w, world.group, father, FatherProperty::CurSucc, 100).unwrap();
+        world.harness.settle();
+
+        assert_eq!(world.harness.log(), ["7 won 100 4 60"]);
+        let finished: Vec<(u32, bool)> = world
+            .finishes()
+            .into_iter()
+            .map(|(_, notify)| (notify.challenge_index, notify.is_success))
+            .collect();
+        assert_eq!(finished, [(100, true), (101, true)]);
+        let settled: Vec<(u32, ChallengeResult)> = world
+            .harness
+            .events::<ChallengeFinished>()
+            .into_iter()
+            .map(|finished| (finished.index.0, finished.result))
+            .collect();
+        assert_eq!(settled, [(100, ChallengeResult::Success)]);
+        assert!(!world.running(101) && !world.running(102));
+    }
+
+    #[test]
+    fn a_father_end_leaves_a_challenge_begun_at_its_settled_child_index() {
+        let mut world = world();
+        let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
+        let needed = ChildPoints {
+            success: 2,
+            fail: 1,
+        };
+        let points = ChildPoints {
+            success: 1,
+            fail: 1,
+        };
+        let w = &mut world.harness.world;
+        create_father(w, world.group, father, ChallengeId(4), 60, needed, false).unwrap();
+        let (id, params) = (ChallengeId(2), vec![7, 1]);
+        attach_child(w, world.group, father, child, id, params, vec![], points).unwrap();
+        start_father(w, world.group, father).unwrap();
+        world.harness.settle();
+        world.kill(1);
+        world.begin(101, 14, &[7, 2]).unwrap();
+        world.finishes();
+
+        stop(&mut world.harness.world, world.group, father, false).unwrap();
+        world.harness.settle();
+
+        let finished: Vec<u32> = world
+            .finishes()
+            .into_iter()
+            .map(|(_, notify)| notify.challenge_index)
+            .collect();
+        assert_eq!(finished, [100]);
+        assert!(world.running(101));
     }
 
     #[test]

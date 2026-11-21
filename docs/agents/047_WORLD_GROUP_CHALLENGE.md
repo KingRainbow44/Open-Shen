@@ -264,9 +264,13 @@ Rules per condition (agent unless marked official; each is one `apply` arm):
 - `Child`: counts settled children of the matching result; `ChildSucc` is a Goal, `ChildFail` a
   Limit broken at `goal`.
 - `Counter`: count; `Met` at `goal`.
-- `UnnaturalCount` (official `ChallengeCondUnnaturalCount`) is not built: no challenge type
-  composes it in official 3.4 or in the 7.2 client's 25 types. Official counts every death in
-  its group (0: any) with no cause check, meets at its limit, and is already met at init.
+- `UnnaturalCount` (official `ChallengeCondUnnaturalCount`): params `[group, limit]`. It starts
+  `MeetFinished` (official `setMeet` at init, while the challenge is not in the map yet, so
+  nothing finishes), sends its count (0) at begin, and as a `KillCount` counts every monster
+  death of its group (0: any) with no cause check and meets at its limit. Being finished from
+  init, official `foreachUnfinishedChallengeCondition` never hands it a death, and neither does
+  `for_conds`, so in a challenge it only ever counts as met. No 3.4 or 7.2 type composes it; it
+  is built so one that does works.
 - `FlightGetBadge` is not built (activity content); a type composing it is refused at begin.
 
 ### Challenges (`mod.rs`)
@@ -416,8 +420,25 @@ pub fn start_father(world: &mut World, group: Entity, father: ChallengeIndex)
 
 A father is `FatherSuccInTime` built from `duration_s` and `goals`; children are `Created` until
 `start_father` begins the father and then each child in attach order. The begin notify of a child
-carries `father_index`. A father that finishes stops its running children with `Fail`
-(agent; official `endFatherChallenge`).
+carries `father_index`. A father that finishes removes its children (official
+`finishChallenge`: a running child gets a `STOP` stat log and no notify, event or settle).
+7.2 `isSuccessWhenNotSettled` (best guess, see Open questions): a running child whose row sets
+it settles as a success instead: its `DungeonChallengeFinishNotify` (`is_success`, `SUCC`) goes
+to the viewers after the father's own finish, and that is all. No `CHALLENGE_SUCCESS` is raised
+(agent: official raises none for an unsettled child, and the sandworm script spawns its chest on
+the live child's success, which would pay out a failed dodge). No `ChallengeFinished` is emitted
+either (orchestrator pick: official raises no event for an unsettled child, and world-dungeon's
+`PassCond::FinishChallenge` and the daily `DAILY_FINISH_CHALLENGE` would count it as a success),
+and nothing reaches the father's points, which are already settled. Unflagged children go as
+official. The father's end touches a slot only while it holds that father's own child, so a
+challenge a script began at a settled child's freed index stays. The flag covers only children
+still running when the father settles: `clear` (official `finishUnfinishedChallenges`) and a
+wipe walk the slots in ascending index order, so children below the father are walked first;
+one whose fail breaks the father's `ChildFail` limit ends the father, and only the flagged
+children still running then get the success (group 220136007, fail limit 1: on a wipe 261
+fails and 260 gets the success, on a clear 260 fails and 261 gets it; the sandworm's father 666
+sits below 667 and 668). The timer runs children before fathers, so a child with its own time
+limit runs out first. `clear` keeps official's order.
 
 ### Trigger hook
 
@@ -540,7 +561,8 @@ Unit tests (as built):
   `guard_hp_breaks_below_its_percent`, `cur_succ_sets_points_and_sum_succ_only_lowers_to_one`,
   `an_inherited_in_time_runs_the_father_limit_from_its_own_start`,
   `an_inherited_in_time_without_a_father_window_times_out_at_once` and
-  `child_points_saturate_instead_of_overflowing`.
+  `child_points_saturate_instead_of_overflowing`,
+  `unnatural_count_starts_met_and_counts_its_group_to_its_limit`.
 - `mod.rs` (lifecycle, father and record tests share its harness):
   `a_timed_kill_challenge_succeeds_on_its_last_kill`,
   `a_challenge_fails_once_when_its_time_runs_out`,
@@ -569,7 +591,9 @@ Unit tests (as built):
   `a_guest_near_the_group_dies_and_freezes_into_its_challenges`,
   `a_wipe_fails_a_fail_on_wipe_father_before_its_survive_child`,
   `a_guarded_gadget_falling_below_its_limit_fails_the_challenge`,
-  `a_guarded_gadget_dying_fails_the_challenge`.
+  `a_guarded_gadget_dying_fails_the_challenge`,
+  `a_flagged_child_still_running_when_its_father_ends_settles_as_success`,
+  `a_father_end_leaves_a_challenge_begun_at_its_settled_child_index`.
 - world-gadget `monster/death.rs`: `a_challenge_counts_the_kill_of_the_last_member_in_sight`.
 - world-scene `aoi/system.rs`: `a_view_reset_misses_the_whole_view_then_runs_the_exit_hooks`.
 - `open-shen-script` `fns/challenge.rs`: `active_challenge_starts_once_per_index`,
@@ -604,7 +628,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
     `fail_on_wipe`, its children go without their own fail, no chest. Then leave and return so
     the group reloads and option 177 comes back before the next item.
   - [ ] **In-game:** the same sandworm challenge survived with fewer than 5 hits: child 2012003
-    ends silently at 30 seconds, father 2012004 shows its fail banner, the chest appears.
+    ends silently at 30 seconds, father 2012004 shows its fail banner, the chest appears, and
+    the still running dodge child 2012002 sends a success finish (the best guess).
   - [ ] **In-game:** scene 40021, option 186 on worktop 9001 of group 240021009 starts group
     240021019's `CHALLENGE_SURVIVE`; one avatar down keeps it running, a full wipe fails it.
   - [ ] **In-game:** group 133001576 at difficulty 2 (father index 506 (challenge 110151), its
@@ -668,19 +693,23 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
 ## Open questions
 
 - The 7.2 `DungeonChallengeConfigData` flags 42 rows `isSuccessWhenNotSettled` (the sandworm's
-  2012002 and 2012003, `DIE_LESS_IN_TIME` 110154 and 110179), a column 3.4 lacks;
-  `DungeonChallengeRow` parses it as `is_success_when_not_settled` and nothing reads it. As
-  built, `SURVIVE_IN_TIME` fails at its deadline as 3.4 does, which fails the sandworm father.
-  What does the server do with the flag? Not settled by the 7.2 client: its challenge row holds
-  eight bools filled by a per-row bit mask, and no reader of them was found, so neither which
-  bool this is nor what the client does with it is known. In official 3.4 a child settles
-  (`onChildSettle`) on every finish, a timeout included; only a child still running when its
-  father ends goes unsettled (no settle, sent as a live `ChallengeBrief`). Flagged rows include
-  `TRIGGER_COUNT` children with no time condition and `SURVIVE` (`AllTime`, which already
-  succeeds at its time), so the name reads as "an unsettled child counts as a success when its
-  father ends", not "a timed-out child succeeds". The sandworm script treats both outcomes of
-  2012003 alike (stops the father as a success, spawns the chest). Settle with a capture of a
-  father ending over a running flagged child, or the client's reader of the flag.
+  2012002 and 2012003, `DIE_LESS_IN_TIME` 110154 and 110179), a column 3.4 lacks. Built as a
+  best guess (human answer 11-21): a flagged child still running when its father ends settles
+  as a success, without a script event or `ChallengeFinished` (Father and child challenges). What
+  supports it: in official 3.4 a child settles (`onChildSettle`) on every finish, a timeout
+  included, and only a child still running when its father ends goes unsettled (`STOP` stat log;
+  official `fillChildChallengeBrief` reports it with the live `is_success`, false); the flagged
+  rows are mostly constraint types (`DIE_LESS_IN_TIME` 16, `TRIGGER_COUNT` 9, `TRIGGER_IN_TIME` 9,
+  `KILL_COUNT_FAST` 5, `SURVIVE_IN_TIME` 2, `SURVIVE` 1), and none has a record type.
+  Client reader, static evidence: the 7.2 challenge row class is `CIKKHCBLBDC`, its reader
+  `CNLIBMNOALB` (RVA `0xA2D4CD0`). Its eight bools (`isBlockTopTimer`, `isForwardTiming`,
+  `isSuccessWhenNotSettled`, `isTransBackWhenInterrupt`, the four `no*Hint`) are separate bytes at
+  0x3C to 0x3F and 0x58 to 0x5B, each behind its own presence bit of the row's mask (0x4000,
+  0x40000000, 0x10, 0x20000; 0x2000000, 0x200000, 0x100, 0x1000000), not a packed bit mask as
+  earlier noted. Which byte is `isSuccessWhenNotSettled` is not settled (the names come from the
+  decoded data, not the binary), and the row's users (`AFHGCLFGNOM`, a challenge UI class,
+  `CHGOOIEBJNI`, and the static table behind `DIELFCLGHPF`) were not traced to a byte. Settle with
+  a capture of a father ending over a running flagged child, or by tracing those users.
 
 ## Progress
 
@@ -768,3 +797,31 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   `enter`: when the last viewer of a group in a `DUNGEON_EFFIGY` or `DUNGEON_CHAR_AMUSEMENT`
   dungeon looks away, the challenge stays unless that player is transferring to another scene
   (official `ChallengeComp::onGroupExitPlayerView`).
+- [11-21-2026] (19:39:47) Design, `feat/world-group-challenge-7x-flags`, from the human answers
+  "build the best guess now and keep trying to recover the client reader" and "build it anyway":
+  `isSuccessWhenNotSettled` settles a flagged child still running when its father ends as a
+  success (notify and `ChallengeFinished`, no script event, no father points), per Father and
+  child challenges; `UnnaturalCount` as official `ChallengeCondUnnaturalCount`, per Conditions,
+  reusing `KillCount`'s state with its own start. Unit tests: the condition rule in `cond.rs`,
+  the father end in `mod.rs` with a flagged and an unflagged child. In-game check on
+  `challenge/INDEX.md`, unticked.
+- [11-21-2026] (19:47:08) Built as designed: `CondKind::UnnaturalCount` shares
+  `KillCount`'s state and starts `MeetFinished`; `Challenge::success_when_not_settled` from the
+  row, and a father's finish settles each flagged running child through `finish` with
+  `FinishStat::Stop`, which now skips the script event as `ClientInterrupt` does. Tests
+  `unnatural_count_starts_met_and_counts_its_group_to_its_limit` and
+  `a_flagged_child_still_running_when_its_father_ends_settles_as_success`; the sandworm wipe
+  check now expects both flagged children's success finishes, and a new unticked check covers
+  the dodge failure over the live child. Client reader traced to `CIKKHCBLBDC::CNLIBMNOALB`;
+  the byte of the flag is still unknown (Open questions).
+- [11-21-2026] (15:12:40) Review fixes: an unsettled flagged child sends only its finish notify,
+  no `ChallengeFinished` (orchestrator pick), and a father's end settles or drops a slot only
+  while it holds its own child (tests
+  `a_flagged_child_still_running_when_its_father_ends_settles_as_success`,
+  `a_father_end_leaves_a_challenge_begun_at_its_settled_child_index`). Father and child
+  challenges states that a child indexed below its father fails before the flag applies; the
+  sandworm timeout check expects 2012002's success finish; 079's entry has a dated line.
+- [11-21-2026] (15:40:00) Orchestrator fix from the second review: the 15:12:40 line's "a child
+  indexed below its father fails before the flag applies" overstated it; only children walked
+  before the father's `ChildFail` limit breaks fail first, the rest still running get the
+  success (220136007 on a clear: 260 fails, 261 succeeds).

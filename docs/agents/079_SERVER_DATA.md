@@ -79,6 +79,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (075, `feat/feature-home`).
 - [11-21-2026] (13:24:58) A dated line under the gadget controllers entry records the overlay in
   the 7.2.0-next pack, its elemental monument rows (all right) and the post-3.4 tablets it lacks.
+- [11-21-2026] (15:10:12) A dated line under the challenge settle entry records the
+  `isSuccessWhenNotSettled` best guess (047) and the capture that would settle it.
 
 ## Entries
 
@@ -651,6 +653,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   does. One run per challenge type, plus one for the settle rule.
 - **Recoverable:** full for the settle rule; per-group counting partial.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-21-2026]` 047 (`feat/world-group-challenge-7x-flags`): `isSuccessWhenNotSettled` is built
+  as 047's best guess, a flagged child still running when its father ends finishes as a success.
+  A child that runs out its own time is settled before that, so the survive recipe above settles
+  nothing. Record a father ending over a running flagged child instead, e.g. the sandworm's
+  2012002 when father 2012004 times out or is stopped: `DungeonChallengeFinishNotify` (down,
+  5786) for the child index, or its absence.
 
 ### Lua key server messages
 

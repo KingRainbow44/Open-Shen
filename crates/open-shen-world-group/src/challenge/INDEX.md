@@ -9,8 +9,9 @@ finish and record notifies, the success, fail and pause events, father and child
 
 ---
 
-- `cond.rs`: `Cond`, one official `ChallengeCondition` class per `CondKind` as pure state,
-  `Effect`, `CondState`, `RelaxKind`, `FatherProperty`, `Window`.
+- `cond.rs`: `Cond`, one official `ChallengeCondition` class per `CondKind` as pure state
+  (`UnnaturalCount` built though no type composes it), `Effect`, `CondState`, `RelaxKind`,
+  `FatherProperty`, `Window`.
 - `father.rs`: `create_father`, `attach_child`, `start_father`, `modify_father`, `ChildPoints`
   and the child settle into the father's points.
   - [ ] **In-game:** start a father challenge with timed children (a Mondstadt multi-stage
@@ -20,8 +21,10 @@ finish and record notifies, the success, fail and pause events, father and child
   official `buildConditionAndParams`' padding, param indices and `param_list`.
 - `mod.rs`: `ChallengeSlots`, `Challenge`, `begin`, `stop`, `pause`, the progress and duration
   calls, `finish`, the 200 ms scene-clock timer, the monster death, monster damage, trigger,
-  avatar, frozen and gadget HP inputs, view enters and exits (an effigy or amusement dungeon's
-  `SceneDungeonType` keeps its challenges unless the last viewer leaves the scene),
+  avatar, frozen and gadget HP inputs, a father's end (a still running child flagged
+  `isSuccessWhenNotSettled` settles as a success, a best guess), view enters and exits (an
+  effigy or amusement dungeon's `SceneDungeonType` keeps its challenges unless the last viewer
+  leaves the scene),
   `ChallengeStarted`, `ChallengeFinished`, `ChallengeError`.
   - [ ] **In-game:** start an open-world "defeat all opponents within the time limit" challenge
     in Mondstadt; the timer banner appears, the kill counter rises with each kill and the
@@ -45,13 +48,16 @@ finish and record notifies, the success, fail and pause events, father and child
     z 5241), pick option 177 and let the whole team die inside the 30 seconds with fewer than
     5 sandworm hits (lower HP first with `prop`). Run this before the next item: a finished run
     spends the worktop. Father 2012004 fails through `fail_on_wipe` as the last avatar falls,
-    its children go without their own fail, no chest appears and the worktop shows no option
-    until the group reloads.
+    its children go without their own fail (both carry `isSuccessWhenNotSettled`, so each sends
+    a success finish with no banner, `noSuccessHint`), no chest appears and the worktop shows no
+    option until the group reloads.
   - [ ] **In-game:** after leaving until group 133314102 unloads and coming back (the wipe leaves
     the worktop without option 177), start the same sandworm challenge with option 177, stay
     alive and take fewer than 5 sandworm hits; at 30 seconds the `CHALLENGE_SURVIVE_IN_TIME`
     child 2012003 ends without a banner (`noFailHint`), father 2012004 shows its fail banner,
-    and the group's chest still appears.
+    and the group's chest still appears. The still running dodge child 2012002 ends with a
+    success finish (no banner, `noSuccessHint`; the server log shows challenge 668 finished
+    `Success`), the `isSuccessWhenNotSettled` best guess.
   - [ ] **In-game:** in scene 40021 (`tp 0 1 0 40021`), pick option 186 on worktop 9001 of
     group 240021009; group 240021019's `CHALLENGE_SURVIVE` (challenge 3, 300 s) starts as the
     first wave monster appears. Losing one avatar keeps it running, losing the whole team fails
@@ -66,6 +72,11 @@ finish and record notifies, the success, fail and pause events, father and child
     gadget 441004 to start its `CHALLENGE_KILL_COUNT_FROZEN_LESS`; each freeze of the active
     avatar raises the frozen counter and the third one fails the challenge. Blocked until a
     suite can be added (no command adds one).
+  - [ ] **In-game:** at the same worktop (group 133314102 freshly loaded), pick option 177 and
+    take 5 sandworm hits inside the 30 seconds; the dodge child 2012002 fails and the script
+    stops father 2012004 as a fail, the still running child 2012003 ends with a success finish
+    (no banner, `noSuccessHint`; the server log shows challenge 667 finished `Success`) and no
+    chest appears. Checks the `isSuccessWhenNotSettled` best guess, not official behaviour.
 - `record.rs`: `ChallengeRecords`, `CHALLENGE_RECORDS` (`world-group/challenge-records`), the
   best-time record of a finish and `ChallengeRecordNotify` (the owner on a new record, every
   record to a player's first sight of the group).
