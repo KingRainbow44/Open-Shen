@@ -286,7 +286,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `notify.rs`: `quest_proto`, `parent_proto` (with its time vars), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
-  `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters).
+  `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters, the tribal chapter list).
   - [ ] **In-game:** with the first Archon quest accepted, open the quest log; it lists the quest
     with its current step, and still does after a relog.
   - [ ] **In-game:** finish a short quest, relog and open the quest log; it sits under the
@@ -365,6 +365,14 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, and the
   300 s check timer that moves the contents and runs the accepts, started by the exec or at login
   with a first check at once.
+- `tribal.rs`: Tribal Chronicles, post-3.4 and assumed (058): `TribalChapterDataNotify` in the
+  quest burst and `TribalChapterUpdateNotify` on a chapter change, one entry per
+  `TribalQuestChapterExcelConfigData` row; a begun chapter is `UNLOCK`, an ended one `FINISH`,
+  any other is left out.
+  - [ ] **In-game:** run `prop player_level 28`, `quest accept 1500501 --force`,
+    `quest finish 1500501`, `quest finish 1500502`, `quest finish 1500503`, relog, open Quests >
+    Story Quests > Tribal Chronicles; the chapter "Those Searching for the Mysterious Island" is
+    listed as finished.
 - `trigger.rs`: `QuestTrigger` (skills and dungeon entry and settles too), `Entered`, `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a city level

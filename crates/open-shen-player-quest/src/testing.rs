@@ -21,7 +21,7 @@ use open_shen_resources::{
     PersonalLineRow, PlayMode, ProfilePictureRow, ProfilePictureUnlockType, QuestCond,
     QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType, QuestGlobalVarRow,
     QuestTables, ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
-    SceneTables, SubQuestRow, Table, TypeName, WeaponTables,
+    SceneTables, SubQuestRow, Table, TribalChapterRow, TypeName, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ElementType, ItemCount, ItemId, ItemType, MainQuestId, PointId,
@@ -83,6 +83,9 @@ pub(crate) const HIGH_QUEST: QuestId = QuestId(90601);
 const HIGH_MAIN: MainQuestId = MainQuestId(906);
 pub(crate) const HIGH_CHAPTER: ChapterId = ChapterId(9002);
 pub(crate) const HIGH_LEVEL: u32 = 30;
+/// Made up: no chapter row, only the Tribal Chronicles row `TRIBAL_ROW`.
+pub(crate) const TRIBAL_CHAPTER: ChapterId = ChapterId(9005);
+pub(crate) const TRIBAL_ROW: u32 = 1;
 /// Repeatable; `STEP` finishes it, `PARALLEL` waits on `STEP` being unfinished.
 pub(crate) const REPEAT_MAIN: MainQuestId = MainQuestId(907);
 pub(crate) const STEP: QuestId = QuestId(90701);
@@ -506,6 +509,11 @@ pub(crate) fn test_tables() -> QuestTables {
     tables.daily = test_daily();
     tables.personal_lines = Table::from_rows("personal lines", test_lines()).unwrap();
     tables.coop = test_coop();
+    let tribal = TribalChapterRow {
+        id: TRIBAL_ROW,
+        chapter_id: TRIBAL_CHAPTER,
+    };
+    tables.tribal_chapters = Table::from_rows("tribal chapters", vec![tribal]).unwrap();
     tables
 }
 

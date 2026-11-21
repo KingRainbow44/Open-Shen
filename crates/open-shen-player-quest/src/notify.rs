@@ -147,6 +147,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
     crate::cond_meet::notify_all(world, player);
     crate::vars::send_all_global_vars(world, player);
     crate::chapter::notify_unsent(world, player);
+    crate::tribal::notify_all(world, player);
 }
 
 fn book(world: &World, player: Entity) -> Option<&QuestBook> {

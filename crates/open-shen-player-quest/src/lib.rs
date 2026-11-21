@@ -34,6 +34,7 @@ pub mod talk;
 #[cfg(test)]
 mod testing;
 mod time_var;
+mod tribal;
 pub mod trigger;
 pub mod vars;
 
