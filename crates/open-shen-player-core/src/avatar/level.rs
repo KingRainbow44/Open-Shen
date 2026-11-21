@@ -485,8 +485,10 @@ pub(super) fn pending_promote_rewards(world: &World, avatar: Entity) -> Vec<u32>
     else {
         return Vec::new();
     };
-    let data = &world.resource::<GameData>().0;
-    let Some(row) = data.avatar().avatars.get(avatar_id) else {
+    let Some(data) = world.get_resource::<GameData>() else {
+        return Vec::new();
+    };
+    let Some(row) = data.0.avatar().avatars.get(avatar_id) else {
         return Vec::new();
     };
     let taken = world.get::<TakenPromoteRewards>(avatar);
