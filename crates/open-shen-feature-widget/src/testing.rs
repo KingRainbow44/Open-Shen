@@ -27,8 +27,10 @@ pub(crate) const BUILDER_GROUP: u32 = 7;
 pub(crate) const DETECTOR: ItemId = ItemId(220001);
 pub(crate) const COLLECTOR: ItemId = ItemId(220004);
 pub(crate) const SEELIE: ItemId = ItemId(220014);
+pub(crate) const SEELIE_ABILITY: &str = "DynamicAbility_Toys_Seelie03";
 /// Takes both slots, so attaching another avatar widget clears it from quick use too.
 pub(crate) const BOTH_SLOTS: ItemId = ItemId(220023);
+pub(crate) const BOTH_SLOTS_ABILITY: &str = "DynamicAbility_Toys_Endora";
 pub(crate) const RING: ItemId = ItemId(220021);
 pub(crate) const UNRESOLVED: ItemId = ItemId(220026);
 pub(crate) const WAYPOINT: ItemId = ItemId(220005);
@@ -81,11 +83,11 @@ fn widget_tables() -> WidgetTables {
         ..row(COLLECTOR, "ConfigWidgetClientCollector", 9, &[ActionPanel])
     };
     let seelie = WidgetRow {
-        ability_group_name: "DynamicAbility_Toys_Seelie03".to_owned(),
+        ability_group_name: SEELIE_ABILITY.to_owned(),
         ..row(SEELIE, "ConfigWidgetAttachAvatar", 3, &[FlyAttach])
     };
     let both = WidgetRow {
-        ability_group_name: "DynamicAbility_Toys_Endora".to_owned(),
+        ability_group_name: BOTH_SLOTS_ABILITY.to_owned(),
         ..row(
             BOTH_SLOTS,
             "ConfigWidgetAbilityGroupGenerator",

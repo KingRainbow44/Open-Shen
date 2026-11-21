@@ -261,14 +261,9 @@ pub fn effect_of(
         (WidgetKind::OneoffGatherPointDetector, _) => WidgetEffect::FindGatherPoint { material },
         (WidgetKind::LightStone, _) => WidgetEffect::FindSkyCrystal { material },
         (WidgetKind::TreasureMapDetector, _) => WidgetEffect::DetectTreasureSpots { material },
-        (WidgetKind::AbilityGroupGenerator, _) => WidgetEffect::AttachAbility {
-            group: config
-                .ability_group
-                .clone()
-                .ok_or(Retcode::NOT_FOUND_CONFIG)?,
-        },
         (
             WidgetKind::GadgetCreator
+            | WidgetKind::AbilityGroupGenerator
             | WidgetKind::ClientCollector
             | WidgetKind::CaptureAnimal
             | WidgetKind::AttachAbilityGroup
@@ -495,6 +490,17 @@ mod tests {
         let checked = check(&harness, &quick(None));
 
         assert_eq!(checked.err(), Some(Retcode::WIDGET_NOT_ACTIVE));
+    }
+
+    #[test]
+    fn an_ability_group_generator_has_no_quick_use() {
+        let mut harness = Harness::new();
+        harness.give(BOTH_SLOTS, 1);
+        harness.slot(BOTH_SLOTS);
+
+        let checked = check(&harness, &quick(None));
+
+        assert_eq!(checked.err(), Some(Retcode::FAIL));
     }
 
     #[test]

@@ -10,7 +10,8 @@ use open_shen_types::{ItemId, Retcode};
 
 use crate::config::{SlotTag, WidgetConfig};
 use crate::kind::WidgetKind;
-use crate::{WidgetSlotsChanged, send_to};
+use crate::use_plan::WidgetEffect;
+use crate::{ApplyWidgetEffect, WidgetSlotsChanged, send_to};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct WidgetSlots {
@@ -37,7 +38,7 @@ impl WidgetSlots {
     }
 }
 
-/// One `WidgetSlotChangeNotify`; `material` is 0 on a detach, as official sends it.
+/// One `WidgetSlotChangeNotify`; `material` is the widget that took or left the slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SlotChange {
     pub tag: SlotTag,
@@ -101,11 +102,11 @@ pub fn set_slot(
 
 /// Official `doClearSlot`: an empty slot clears silently.
 fn clear(slots: &mut WidgetSlots, tag: SlotTag, changes: &mut Vec<SlotChange>) {
-    if slots.slot_mut(tag).take().is_some() {
+    if let Some(material) = slots.slot_mut(tag).take() {
         changes.push(SlotChange {
             tag,
             op: WidgetSlotOp::DETACH,
-            material: ItemId(0),
+            material,
         });
     }
 }
@@ -128,20 +129,49 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
     let mut slots = entity.entry::<WidgetSlots>().or_default().into_mut();
     let changes = set_slot(&mut slots, &data, &config, req.op);
     let after = slot_list(&slots);
-    for change in changes {
+    for &change in &changes {
         send_to(world, player, change_notify(change));
     }
-    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
-        emit(world, WidgetSlotsChanged { uid, slots: after });
+
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return Retcode::SUCC;
+    };
+    for change in changes {
+        if let Some(effect) = ability_effect(&data, change) {
+            request(world, ApplyWidgetEffect { uid, effect });
+        }
     }
+    emit(world, WidgetSlotsChanged { uid, slots: after });
 
     Retcode::SUCC
 }
 
+/// Official `WidgetAbilityGroupGenerator::onAttachAvatar` and `onDetachAvatar`.
+fn ability_effect(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffect> {
+    if change.tag != SlotTag::AttachAvatar {
+        return None;
+    }
+    let config = WidgetConfig::find(data, change.material)?;
+    if config.kind != Some(WidgetKind::AbilityGroupGenerator) {
+        return None;
+    }
+
+    let group = config.ability_group?;
+    if change.op == WidgetSlotOp::DETACH {
+        return Some(WidgetEffect::DetachAbility { group });
+    }
+    Some(WidgetEffect::AttachAbility { group })
+}
+
 fn change_notify(change: SlotChange) -> WidgetSlotChangeNotify {
+    // Official sends material 0 on a detach.
+    let material = match change.op {
+        WidgetSlotOp::DETACH => ItemId(0),
+        _ => change.material,
+    };
     let slot = WidgetSlotData {
         tag: tag_to_client(change.tag),
-        material_id: change.material.0,
+        material_id: material.0,
         is_active: true,
         ..WidgetSlotData::default()
     };
@@ -180,6 +210,7 @@ mod tests {
 
     use super::*;
     use crate::testing::*;
+    use crate::use_plan::WidgetEffect;
 
     fn req(material: ItemId, op: WidgetSlotOp) -> SetWidgetSlotReq {
         SetWidgetSlotReq {
@@ -273,6 +304,42 @@ mod tests {
                 (WidgetSlotOp::DETACH, WidgetSlotTag::ATTACH_AVATAR),
                 (WidgetSlotOp::ATTACH, WidgetSlotTag::ATTACH_AVATAR),
             ]
+        );
+    }
+
+    #[test]
+    fn the_attach_avatar_slot_adds_and_removes_its_ability_group() {
+        let mut harness = Harness::new();
+        harness.give(SEELIE, 1);
+        harness.give(BOTH_SLOTS, 1);
+        let mut set = |material, op| {
+            set_slot_req(&mut harness.world, harness.player, &req(material, op));
+        };
+
+        set(SEELIE, WidgetSlotOp::ATTACH);
+        set(BOTH_SLOTS, WidgetSlotOp::ATTACH);
+        set(BOTH_SLOTS, WidgetSlotOp::DETACH);
+
+        let attach = |group: &str| WidgetEffect::AttachAbility {
+            group: group.to_owned(),
+        };
+        let detach = |group: &str| WidgetEffect::DetachAbility {
+            group: group.to_owned(),
+        };
+        assert_eq!(
+            harness.effects(),
+            [
+                attach(SEELIE_ABILITY),
+                detach(SEELIE_ABILITY),
+                attach(BOTH_SLOTS_ABILITY),
+                detach(BOTH_SLOTS_ABILITY),
+            ]
+        );
+        let detached = harness.sent_of::<WidgetSlotChangeNotify>();
+        let last = detached.last().unwrap();
+        assert_eq!(
+            (last.op, last.slot.clone().unwrap().material_id),
+            (WidgetSlotOp::DETACH, 0)
         );
     }
 
