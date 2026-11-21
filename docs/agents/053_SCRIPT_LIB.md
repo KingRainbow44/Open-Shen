@@ -2662,10 +2662,21 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-21-2026] (13:25:11) `OnBeHurt` built as designed above: `on_creature_hurt` in
   `controller.rs`, Lua's `CallArg` through `call_with_args`, `call_gadget` and
   `call_gadget_in_call`. Tests `a_call_with_args_passes_a_bool_as_a_lua_boolean`,
-  `a_hurt_gadget_runs_on_be_hurt_with_its_element_and_whether_the_host_hit_it`,
+  `a_hurt_gadget_runs_on_be_hurt_with_its_element_host_flag_and_attacker_uid`,
   `the_pack_fire_controller_lights_its_monument_on_pyro_only` (the pack's script) and
   `tests/pack.rs`, the first three seen failing first. Agent picks: `is_host` reads the
   attacker's player (the decompile hides whose `getAncestryOwnerPlayer` it is; a scene gadget
-  has no player), the context carries no `uid` (official sets the attacker's), and a killing
-  hit's `OnBeHurt` comes after `OnDie`, so a despawned gadget skips it (official runs it first).
-  In-game check on group 133001146.
+  has no player), and a killing hit's `OnBeHurt` comes after `OnDie`, so a despawned gadget
+  skips it (official runs it first). In-game check on group 133001146.
+- [11-21-2026] (13:52:10) Review fixes on `fix/script-world-gadget-element-monuments`:
+  `GadgetCall` carries `uid`, which `OnBeHurt` sets to the attacker's player (official `doHurt`'s
+  `ScriptContext.uid`), so `context.uid` is no longer 0 there; the probe test records it.
+  `OnBeHurt` now runs for every controller that defines it, not only monuments: `tree`,
+  `Gather_FireFlower01` and `02`, `Gather_ElectricRock01`, `Gather_KapokFlower`, `DatePalm`,
+  `Ginseng`, `GinsengTree`, `ImmortalFire`, `gear_keep_spray`, `Gear_MovingTarget`,
+  `WinterCampSnowPile`, `SpecialIce`, `WindEnergyBodySmall` and kin. `tree` and `GinsengTree`
+  reach `GetGatherConfigIdList`, still unbound (its empty table makes them do nothing);
+  `DropSubfield`, which `Gather_ElectricRock01` and `Gather_KapokFlower` reach, is bound.
+  `tests/pack.rs` covers every placed monument with a row (`IceControllerActive` and
+  `RockController_CYJY` included). In-game check added on `ImmortalFire` torch 360001 of group
+  133001360 (`Gather_FireFlower01`'s 70510002 is placed by no 7.2 group or world spawn).
