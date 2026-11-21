@@ -609,8 +609,12 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 
 - [ ] Report to the lead for 032: the `LeaveDungeon` executor (050's `quit`), the
   `GcgExpOverflowed` fact writer, and the `BusinessType` to `u32` mapping in the create executor.
-- [ ] `open-shen-resources` rows for the tables in Data (with 076's `GcgTables`), parse tests on
-  inline JSON, and the level-id-is-game-id test on the test pack.
+- [x] `open-shen-resources` rows for the deck system, level, reward, challenge, growth,
+  proficiency and match tables in Data (with 076's `GcgTables`), parse tests on inline JSON, and
+  the level-id-is-game-id test on the test pack.
+- [ ] `open-shen-resources` rows for the stage 3 tables (`GCGWeekLevelExcelConfigData`,
+  `GCGWeekRefreshExcelConfigData`, `GCGSceneDistributionExcelConfigData`,
+  `GCGScenePointExcelConfigData`, `GCGSceneConstNpcExcelConfigData`), with parse tests.
 - [ ] `proto/save.proto` and the golden tests; `persist.rs` entries.
 - [ ] `deck.rs` tests with `todo!()`, implement, then the `GCGDS*` handlers.
 - [ ] `items.rs` with the on-gain op table.
@@ -636,3 +640,6 @@ None.
 
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
   `079#gcg-skill-configs`.
+- [11-21-2026] (05:15:12) `GcgTables` rows for this plan landed in `excel/gcg.rs`; the stage 3
+  tables are split into their own open task. `GcgTables::load` is not wired into `ResourcePack`
+  yet.

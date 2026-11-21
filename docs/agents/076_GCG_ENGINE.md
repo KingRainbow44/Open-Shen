@@ -870,18 +870,20 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 
 ## Tasks
 
-- [ ] Stage 1: `open-shen-resources` `excel/gcg.rs` rows and `GcgTables`, with parsing tests on
+- [x] Stage 1: `open-shen-resources` `excel/gcg.rs` rows and `GcgTables`, with parsing tests on
   inline JSON.
-- [ ] Stage 1: crate skeleton, `ids.rs`, `rng.rs` with a fixed-seed golden test.
-- [ ] Stage 1: `dice.rs` tests (sort, pay, roll), then implement.
-- [ ] Stage 1: `state.rs`, `phase.rs` with phase and turn tests against `todo!()`, implement.
-- [ ] Stage 1: `ops.rs` validation tests, implement.
-- [ ] Stage 1: `damage.rs`, `reaction.rs` and `resolve.rs` with generic damage skills only.
-- [ ] Stage 1: `output.rs`, `view.rs` and redaction tests.
-- [ ] Stage 1: `catalog.rs` with generic-skill synthesis and playability; the determinism golden.
-- [ ] Stage 1: `CardCatalog::fingerprint` and `RULES_REVISION`, golden and change tests first.
-- [ ] Stage 1: `proto/store.proto`, `build.rs` and `store.rs`: golden and round trip tests, bless
+- [x] Stage 1: crate skeleton, `ids.rs`, `rng.rs` with a fixed-seed golden test.
+- [x] Stage 1: `dice.rs` tests (sort, pay, roll), then implement.
+- [x] Stage 1: `state.rs`, `phase.rs` with phase and turn tests against `todo!()`, implement.
+- [x] Stage 1: `ops.rs` validation tests, implement.
+- [x] Stage 1: `damage.rs`, `reaction.rs` and `resolve.rs` with generic damage skills only.
+- [x] Stage 1: `output.rs`, `view.rs` and redaction tests.
+- [x] Stage 1: `catalog.rs` with generic-skill synthesis and playability; the determinism golden.
+- [x] Stage 1: `CardCatalog::fingerprint` and `RULES_REVISION`, golden and change tests first.
+- [ ] Stage 2: fold the declared values into `CardCatalog::fingerprint` once they load.
+- [x] Stage 1: `proto/store.proto`, `build.rs` and `store.rs`: golden and round trip tests, bless
   the first `schema.lock`, then implement; the replay tests with `tick` logging its defaults.
+- [ ] Stage 4: add AI moves to the replay test's log once `ai/` exists.
 - [ ] Stage 2: `script.rs` schema and the interpreter for statuses, summons, supports, equipment,
   one variant per test.
 - [ ] Stage 2: declared values from `Gcg_DeclaredValueSet` into `Value::Declared`.
@@ -906,3 +908,25 @@ None.
   037 settle, rather than replay, a room stored under other rules.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#gcg-skill-configs`, `079#gcg-ai-trees-and-timing`.
+- [11-21-2026] (05:15:12) Stage 1 landed: rows, the engine with generic damage skills, the
+  fingerprint and the store. Agent picks:
+  - The opening hand is 5 cards dealt in `Draw`, first side first, as official 3.4 does; Start's
+    confirm operation is skipped.
+  - `DeckList.characters` is a `Vec` and `SeatSetup` gained `kind: SeatKind`; NPC seats hold one
+    to four characters and skip the size and copy limits. `SeatSetupBin` carries it as `npc = 7`.
+  - `DiceRoll` gained `count`, `SkillResult.element` is a `DamageElement`, and `Zone::Removed`
+    goes out as 0.
+  - Draw emits `MoveCard` then `NewCard`; tuning emits `RemoveCards` then `AddDice`; both
+    opening choices are revealed together.
+  - Dice are re-sorted after rolls, rerolls and tuning, not after paying.
+  - Reaction skills run with the attacker as source; after defeats the side not acting picks
+    first; deadlines are armed from the `now` of the operation that opened the wait.
+  - `PhaseTimers` holds `init_ms`, `reroll_ms`, `action_ms`, `die_select_ms`;
+    `RuleConfig.timers` stays `None`.
+  - A shield at 0 points stays in play; the damage `kind` field was dropped as unused.
+  - No hand limit: the rule field that would hold it is not named in the 7.2 data.
+  - `initHpList` in 7.2 holds `{id, condCount}`, so `hp_override` is filled by the host.
+  - The fingerprint hashes the catalog's converted rows, not the raw table rows; declared values
+    are not loaded yet.
+  - `GCGTokenType` values (HP 1, MAX_HP 2, ENERGY 4, MAX_ENERGY 5, SHIELD 7, LIFE 8, attach 9 to
+    15) were recovered from the 7.2 client enum and agree with an older client.
