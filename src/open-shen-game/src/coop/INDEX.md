@@ -20,8 +20,8 @@ the world chat channel.
   at the guest's `SceneInitFinishReq`, once per arrival: `WorldPlayerInfoNotify` to everyone and
   the world chat's enter line to the guest, then the first guest turns the world multiplayer with
   `WorldDataNotify` and jumps the host in place, then `PlayerJoinedWorld`), `OwedLines` and
-  `deliver_lines` (the others' enter line on `SceneEnterDone`, once neither the guest nor the
-  recipient is mid-entry), `take_pre_entered`.
+  `deliver_lines` (the others' enter line on `SceneEnterDone` or `TransferFinished`, once the
+  guest's entry is done and the recipient's has posted), `take_pre_entered`.
   - [ ] **In-game:** with accounts A and B on one game server, A applies to join B from the
     co-op menu; B sees the request and accepts; B's screen reloads in place as A's loading
     ends; A's loading screen clears in B's world next to B, A's client accepts the second
@@ -32,10 +32,10 @@ the world chat channel.
     shows the join failure and A loads into A's own world.
   - [ ] **In-game:** A's client is killed on the loading screen into B's world; A logging in
     again within two minutes loads into B's world next to B.
-  - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B sees "<A> is trying to join
-    your world" when B's reload finishes and "<A> has joined the world" only once A's avatar
-    appears in B's world; B's party list shows A.
-  - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; the co-op chat on both clients
+  - [x] **In-game:** with two 7.2 clients, host B accepts guest A; B sees "<A> is trying to join
+    your world" as A starts loading and "<A> has entered the world" only once A's avatar shows in
+    B's world, after B's reload on a first join; B's party list and co-op screen show A.
+  - [x] **In-game:** with two 7.2 clients, host B accepts guest A; the co-op chat on both clients
     shows A's join line.
   - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B's HUD co-op button shows the
     1P marker (033 open question 3 lists what may drive it).
@@ -44,7 +44,7 @@ the world chat channel.
   `ApplyBook`, the applying window and apply expiry timers, `serve_apply` (`mp.apply` on the
   host's game) and `deliver` (`mp.apply_result` on the guest's game, which starts the guest's
   transfer).
-  - [ ] **In-game:** with two 7.2 clients, A presses Request to Join on B's card; B sees the join
+  - [x] **In-game:** with two 7.2 clients, A presses Request to Join on B's card; B sees the join
     request popup, B accepts, and A loads into B's world next to B.
   - [x] **In-game:** with two 7.2 clients, B accepts A's request; the server log shows A's
     `JoinPlayerSceneReq` answered with `JoinPlayerSceneRsp` retcode 0 or arriving after A left,
@@ -81,7 +81,7 @@ the world chat channel.
   chat's leave line, or for a guest gone before its world enter the facts refresh, the monster
   rescale and `PlayerPreEnterMpNotify` TIMEOUT; then every field grown back; the world stays
   multiplayer until the host asks or leaves it for good).
-  - [ ] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op
+  - [x] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op
     screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
   - [x] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's
     client reconnects and loads into single-player with its full team, and B's co-op screen
@@ -90,7 +90,7 @@ the world chat channel.
     the host-left message, then B reconnects into single-player as above.
   - [ ] **In-game:** after A has left B's world, B logs out and in again at once; B's co-op screen
     shows the search page, not the co-op player list.
-  - [ ] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to
+  - [x] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to
     B's preset members.
   - [x] **In-game:** as A in B's world, choose to return to your own world; A's client shows the
     quit, loads into A's world where A stood before joining, and B's world shows A gone.

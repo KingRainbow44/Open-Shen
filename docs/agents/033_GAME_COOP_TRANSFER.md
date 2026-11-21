@@ -400,12 +400,13 @@ pre-entered mark and does what official `playerEnter` does, in its order, to eve
 (official `World::notifyEnterWorldChatChannel`, `CHAT_ENTER_WORLD` on `CHANNEL_TEAM`). The enter
 line deviates from official in time: only the guest's own copy goes out here. Each other player's
 copy is owed (`OwedLines`, one per guest and recipient) and sent on world-scene's `SceneEnterDone`
-once neither the guest nor that recipient is mid-entry (an `Entering` short of `Done`): at the
-guest's `EnterSceneDoneReq`, where its avatar enters their view, and for a recipient mid-entry
-then (the host jumping in place on the first guest) at that recipient's own `EnterSceneDoneReq`.
-Two 7.2 clients showed the host's in-place reload swallowing the "has joined" toast the line
-raises when it came with official's timing, and the human asked for the toast at the guest's
-avatar spawn. An owed line whose guest or recipient left the world is dropped. Then, when
+or `TransferFinished` once the guest's entry is `Done` and the recipient has no `Entering` left:
+at the guest's `EnterSceneDoneReq`, where its avatar enters their view, and for a recipient still
+entering then (the host jumping in place on the first guest) at that recipient's own
+`PostEnterSceneReq`. Two 7.2 clients showed the host's in-place reload swallowing the "has
+joined" toast the line raises when it came with official's timing, and again when it came at the
+host's `EnterSceneDoneReq`, while its loading screen was still up; the human asked for the toast
+at the guest's avatar spawn. An owed line whose guest or recipient left the world is dropped. Then, when
 the world is not yet in multiplayer mode, 039's `set_mode(world, WorldMode::Multi)`,
 `WorldDataNotify` with prop 2 (`IS_IN_MP_MODE`) alone (official `PlayerWorld::setIsInMpMode` ->
 `World::notifyWorldPropData`), and 041's `jump_in_place(world, host)`, which re-enters the host
@@ -1627,3 +1628,11 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `a_host_jumping_in_place_gets_the_enter_line_after_its_own_enter_done` and
   `the_guest_gets_its_enter_line_at_init_finish_and_the_host_after_both_entries` seen failing
   first. The joined and chat join checks on `admit.rs` stay unticked. Not run in-game.
+- [11-20-2026] (22:40:00) In-game run of `fix/game-coop-joined-message-timing` at 0cfb7892: on a
+  first join the host's toast was still lost, its enter line arriving at its `EnterSceneDoneReq`
+  under the loading screen. A recipient now waits for its `PostEnterSceneReq`
+  (`TransferFinished`); test `a_host_jumping_in_place_gets_the_enter_line_after_its_own_post_enter`
+  seen failing first. Rerun: B sees "<A> is trying to enter your world" as A starts loading, then
+  "<A> has entered the world" as B's reload clears with A's avatar in view; on a rejoin the toast
+  comes with A's avatar. The joined, chat join, apply join, leave screen and party grow-back
+  checks are ticked.
