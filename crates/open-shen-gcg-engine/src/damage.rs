@@ -389,12 +389,13 @@ mod tests {
                 .position(|msg| wanted(msg))
                 .expect("every ordered message is sent")
         };
-        let hit_by = |id| {
-            move |msg: &Msg| matches!(msg, Msg::SkillResult { skill, .. } if *skill == SkillId(id))
-        };
-        let hit = position(&hit_by(13012));
+        let hit = position(
+            &|msg| matches!(msg, Msg::SkillResult { skill, .. } if *skill == SkillId(13012)),
+        );
         let begin = position(&|msg| matches!(msg, Msg::ReactionBegin { .. }));
-        let reaction_hit = position(&hit_by(101));
+        let reaction_hit = position(
+            &|msg| matches!(msg, Msg::SkillResult { skill, .. } if *skill == SkillId(101)),
+        );
         let end = position(&|msg| matches!(msg, Msg::ReactionEnd { .. }));
         assert!(hit < begin, "{all:?}");
         assert!(begin < reaction_hit, "{all:?}");
