@@ -252,7 +252,7 @@ impl Row for GcgDeckRow {
     }
 }
 
-/// The named fields only; the timers and hand sizes sit under 7.2's scrambled keys.
+/// Hand sizes read 7.2's scrambled keys, located by value; the timer keys are not read.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgRuleRow {
@@ -261,6 +261,13 @@ pub struct GcgRuleRow {
     pub element_reaction_list: Vec<u32>,
     pub init_time_out: u32,
     pub disconnect_time_out: u32,
+    /// The first side's opening hand; 5 on every 7.2 row, as is the second side's.
+    #[serde(alias = "AGHKEPGNNDE")]
+    pub first_draw_num: u32,
+    #[serde(alias = "NMIOMMNKBEF")]
+    pub second_draw_num: u32,
+    #[serde(alias = "GGMHGAOOLCH")]
+    pub hand_card_limit: u32,
 }
 
 impl Row for GcgRuleRow {
@@ -876,7 +883,7 @@ mod tests {
     fn rule_reaction_deck_and_game_rows_read_their_named_fields() {
         let rule: GcgRuleRow = serde_json::from_str(
             r#"{"AGHKEPGNNDE": 5, "drawCardNum": 2, "elementReactionList": [101, 102],
-                "id": 2, "initTimeOut": 100}"#,
+                "GGMHGAOOLCH": 10, "id": 2, "initTimeOut": 100, "NMIOMMNKBEF": 4}"#,
         )
         .unwrap();
         let reaction: GcgReactionRow = serde_json::from_str(
@@ -898,6 +905,14 @@ mod tests {
         assert_eq!(rule.draw_card_num, 2);
         assert_eq!(rule.element_reaction_list, [101, 102]);
         assert_eq!(rule.init_time_out, 100);
+        assert_eq!(
+            (
+                rule.first_draw_num,
+                rule.second_draw_num,
+                rule.hand_card_limit
+            ),
+            (5, 4, 10)
+        );
         assert_eq!(
             (reaction.element_type1, reaction.element_type2),
             (GcgElement::Cryo, GcgElement::Pyro)
@@ -1018,7 +1033,16 @@ mod tests {
             "Effect_Damage_Physic_2"
         );
         assert_eq!(tables.reactions.get(101).unwrap().skill_id, 101);
-        assert_eq!(tables.rules.get(2).unwrap().draw_card_num, 2);
+        let rule = tables.rules.get(2).unwrap();
+        assert_eq!(rule.draw_card_num, 2);
+        assert_eq!(
+            (
+                rule.first_draw_num,
+                rule.second_draw_num,
+                rule.hand_card_limit
+            ),
+            (5, 5, 10)
+        );
         assert_eq!(
             tables.limits,
             GcgLimits {
