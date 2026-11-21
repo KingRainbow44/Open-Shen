@@ -14,6 +14,7 @@ use crate::binout::ability::AbilityTables;
 use crate::binout::widget::WidgetTables;
 use crate::config::ResourcesConfig;
 use crate::error::{LoadError, PackError};
+use crate::excel::activity::ActivityTables;
 use crate::excel::gcg::GcgTables;
 use crate::excel::shop::ShopTables;
 use crate::formula::drop;
@@ -44,6 +45,7 @@ pub struct ResourcePack {
     craft: Option<CraftTables>,
     watcher: Option<WatcherTables>,
     achievement: Option<AchievementTables>,
+    activity: Option<ActivityTables>,
     gcg: Option<GcgTables>,
     widget: Option<WidgetTables>,
     exploration: Option<ExplorationTables>,
@@ -84,6 +86,7 @@ impl ResourcePack {
             craft,
             watcher,
             achievement,
+            activity,
             gcg,
             widget,
             exploration,
@@ -110,6 +113,8 @@ impl ResourcePack {
             let watcher = wants(Area::Watcher).then(|| scope.spawn(|| WatcherTables::load(pack)));
             let achievement =
                 wants(Area::Achievement).then(|| scope.spawn(|| AchievementTables::load(pack)));
+            let activity =
+                wants(Area::Activity).then(|| scope.spawn(|| ActivityTables::load(pack)));
             let gcg = wants(Area::Gcg).then(|| scope.spawn(|| GcgTables::load(pack)));
             let widget = wants(Area::Widget).then(|| scope.spawn(|| WidgetTables::load(pack)));
             let exploration =
@@ -136,6 +141,7 @@ impl ResourcePack {
                 join(craft),
                 join(watcher),
                 join(achievement),
+                join(activity),
                 join(gcg),
                 join(widget),
                 join(exploration),
@@ -164,6 +170,7 @@ impl ResourcePack {
             craft: collect(craft, &mut errors),
             watcher: collect(watcher, &mut errors),
             achievement: collect(achievement, &mut errors),
+            activity: collect(activity, &mut errors),
             gcg: collect(gcg, &mut errors),
             widget: collect(widget, &mut errors),
             exploration: collect(exploration, &mut errors),
@@ -221,6 +228,7 @@ impl ResourcePack {
             craft: None,
             watcher: None,
             achievement: None,
+            activity: None,
             gcg: None,
             widget: None,
             exploration: None,
@@ -298,6 +306,10 @@ impl ResourcePack {
 
     pub fn set_achievement(&mut self, tables: AchievementTables) {
         self.achievement = Some(tables);
+    }
+
+    pub fn set_activity(&mut self, tables: ActivityTables) {
+        self.activity = Some(tables);
     }
 
     pub fn set_gcg(&mut self, tables: GcgTables) {
@@ -430,6 +442,12 @@ impl ResourcePack {
             .expect("achievement tables requested at startup")
     }
 
+    pub fn activity(&self) -> &ActivityTables {
+        self.activity
+            .as_ref()
+            .expect("activity tables requested at startup")
+    }
+
     pub fn gcg(&self) -> &GcgTables {
         self.gcg.as_ref().expect("gcg tables requested at startup")
     }
@@ -551,6 +569,9 @@ impl ResourcePack {
         }
         if let Some(achievement) = &self.achievement {
             counts.extend(achievement.row_counts());
+        }
+        if let Some(activity) = &self.activity {
+            counts.extend(activity.row_counts());
         }
         if let Some(gcg) = &self.gcg {
             counts.extend(gcg.row_counts());
