@@ -1183,18 +1183,18 @@ impl MongoStore {
         Ok((removed.deleted_count, parked))
     }
 
-    /// Issued seqs only grow, so a trim checked against this stays valid without a lock.
+    /// Top before mark: a trim raises the mark before deleting, so one of the reads sees its seq.
     async fn last_issued(&self, uid: Uid) -> Result<i64, DataError> {
         let uid_key = i64::from(uid.0);
-        let mark = self
-            .table(OFFLINE_OP_TRIMMED)
-            .find_one(doc! { "_id": uid_key })
-            .await?;
         let top = self
             .table(OFFLINE_OP)
             .find_one(doc! { "uid": uid_key })
             .sort(doc! { "seq": -1 })
             .projection(doc! { "seq": 1 })
+            .await?;
+        let mark = self
+            .table(OFFLINE_OP_TRIMMED)
+            .find_one(doc! { "_id": uid_key })
             .await?;
         issued_seq(uid, mark.as_ref(), top.as_ref())
     }
