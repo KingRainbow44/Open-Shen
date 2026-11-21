@@ -6,9 +6,10 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ActionReasonType, AvatarExpeditionAllDataReq, AvatarExpeditionAllDataRsp,
-    AvatarExpeditionCallBackReq, AvatarExpeditionCallBackRsp, AvatarExpeditionDataNotify,
-    AvatarExpeditionGetRewardReq, AvatarExpeditionGetRewardRsp, AvatarExpeditionInfo,
-    AvatarExpeditionStartReq, AvatarExpeditionStartRsp, AvatarExpeditionState, ItemParam, Retcode,
+    AvatarExpeditionBasicInfo, AvatarExpeditionCallBackReq, AvatarExpeditionCallBackRsp,
+    AvatarExpeditionDataNotify, AvatarExpeditionGetRewardReq, AvatarExpeditionGetRewardRsp,
+    AvatarExpeditionInfo, AvatarExpeditionItemData, AvatarExpeditionStartReq,
+    AvatarExpeditionStartRsp, AvatarExpeditionState, ItemParam, Retcode,
 };
 use open_shen_resources::{ExpeditionOpenCondType, ExpeditionRow, drop};
 use open_shen_types::{Guid, ItemCount, PointId, SceneId, UnixMillis};
@@ -403,28 +404,49 @@ pub(crate) fn on_call_back(
     }
 }
 
+/// The 3.4 client reads `item_list`, the 7.2 client only `item_data_list`; both are filled.
 pub(crate) fn on_get_reward(
     world: &mut World,
     ctx: &HandlerCtx,
     req: AvatarExpeditionGetRewardReq,
 ) -> AvatarExpeditionGetRewardRsp {
-    match take_reward(world, ctx.player, Guid(req.avatar_guid)) {
-        Ok(items) => AvatarExpeditionGetRewardRsp {
-            item_list: items
-                .into_iter()
-                .map(|line| ItemParam {
-                    item_id: line.item.0,
-                    count: line.count,
-                    ..Default::default()
-                })
-                .collect(),
-            expedition_info_map: busy_map(world, ctx.player),
+    let guid = Guid(req.avatar_guid);
+    let expedition = by_guid(world, ctx.player, guid)
+        .and_then(|avatar| world.get::<AvatarExpedition>(avatar))
+        .copied();
+    let items = match take_reward(world, ctx.player, guid) {
+        Ok(items) => items,
+        Err(retcode) => {
+            return AvatarExpeditionGetRewardRsp {
+                retcode: retcode.0,
+                ..Default::default()
+            };
+        }
+    };
+
+    let item_list: Vec<ItemParam> = items
+        .into_iter()
+        .map(|line| ItemParam {
+            item_id: line.item.0,
+            count: line.count,
             ..Default::default()
-        },
-        Err(retcode) => AvatarExpeditionGetRewardRsp {
-            retcode: retcode.0,
+        })
+        .collect();
+    let item_data = AvatarExpeditionItemData {
+        item_list: item_list.clone(),
+        basic_info: expedition.map(|expedition| AvatarExpeditionBasicInfo {
+            exp_id: expedition.id,
+            hour_time: expedition.hours,
             ..Default::default()
-        },
+        }),
+        ..Default::default()
+    };
+
+    AvatarExpeditionGetRewardRsp {
+        item_list,
+        item_data_list: vec![item_data],
+        expedition_info_map: busy_map(world, ctx.player),
+        ..Default::default()
     }
 }
 
@@ -621,6 +643,37 @@ mod tests {
         assert_eq!(count(&harness.world, player, ORE), 2);
         assert!(harness.world.get::<AvatarExpedition>(avatar).is_none());
         assert!(check_start(&harness.world, player, guid, EXPEDITION, 4).is_ok());
+    }
+
+    #[test]
+    fn the_reward_answer_lists_the_items_in_both_the_3_4_and_the_7_2_list() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let (_, guid) = obtained(&mut harness, OTHER_AVATAR);
+        sent_out(&mut harness, guid, EXPEDITION).unwrap();
+        harness.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
+        fire_due(&mut harness.world, &mut |_| {});
+        let ctx = harness.ctx();
+        let req = AvatarExpeditionGetRewardReq {
+            avatar_guid: guid.0,
+            ..Default::default()
+        };
+
+        let rsp = on_get_reward(&mut harness.world, &ctx, req);
+
+        let ore = ItemParam {
+            item_id: ORE.0,
+            count: 2,
+            ..Default::default()
+        };
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.item_list, [ore.clone()]);
+        let [data] = rsp.item_data_list.as_slice() else {
+            panic!("one entry: {:?}", rsp.item_data_list);
+        };
+        assert_eq!(data.item_list, [ore]);
+        let basic = data.basic_info.as_ref().unwrap();
+        assert_eq!((basic.exp_id, basic.hour_time), (EXPEDITION, 4));
     }
 
     #[test]
