@@ -195,6 +195,8 @@ pub struct AvatarCostumeRow {
     pub character_id: AvatarId,
     pub item_id: ItemId,
     pub is_default: bool,
+    /// Owned by every player from login, official `getDefaultUnlockCostumeSet`.
+    pub is_default_unlock: bool,
 }
 
 /// A 7.2 trace effect; its id is the `itemId` that unlocks it.

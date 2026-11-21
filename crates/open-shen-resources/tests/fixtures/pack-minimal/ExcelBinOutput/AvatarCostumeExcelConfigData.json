@@ -1,4 +1,4 @@
 [
   { "skinId": 290100, "characterId": 10000901, "isDefault": true },
-  { "skinId": 290101, "characterId": 10000901, "itemId": 349001 }
+  { "skinId": 290101, "characterId": 10000901, "itemId": 349001, "isDefaultUnlock": true }
 ]
