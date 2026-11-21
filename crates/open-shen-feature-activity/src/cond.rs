@@ -11,7 +11,9 @@ use open_shen_player_quest::api::is_quest_finished;
 use open_shen_player_quest::vars::quest_global_var;
 use open_shen_player_watcher::{self as watcher, WatcherId, WatcherKind, WatcherStatus};
 use open_shen_proto::game::ActivityCondStateChangeNotify;
-use open_shen_resources::{ActivityCondItem, ActivityCondRow, NewActivityCondType, TypeName};
+use open_shen_resources::{
+    ActivityCondItem, ActivityCondRow, LogicType, NewActivityCondType, TypeName,
+};
 use open_shen_types::{QuestId, UnixMillis};
 use tracing::debug;
 
@@ -128,8 +130,12 @@ pub fn eval_group(
     if !ctx.record.is_open() {
         return false;
     }
-    let state = ctx.record.cond_overrides.get(&ActivityCondId(row.cond_id));
-    let mut holds = vec![state != Some(&CondActive::Inactive)];
+    let state = match ctx.record.cond_overrides.get(&ActivityCondId(row.cond_id)) {
+        Some(state) => *state == CondActive::Active,
+        // 7.2 rows lack `defaultState`: active, except on OR rows, which it would always meet.
+        None => row.cond_comb != LogicType::Or,
+    };
+    let mut holds = vec![state];
     for item in &row.items {
         let held = eval_item(item, ctx).or_else(|| kind_hook(item));
         if held.is_none() {
@@ -524,6 +530,19 @@ mod tests {
             &record()
         ));
         assert!(group(&row(vec![level], LogicType::None), &record()));
+    }
+
+    #[test]
+    fn an_or_group_with_no_item_holding_is_not_met_until_activated() {
+        let never = item(NewActivityCondType::QuestFinish, &["1"]);
+        let or = row(vec![never.clone(), never], LogicType::Or);
+        let mut activated = record();
+        activated
+            .cond_overrides
+            .insert(ActivityCondId(3), CondActive::Active);
+
+        assert!(!group(&or, &record()));
+        assert!(group(&or, &activated));
     }
 
     #[test]
