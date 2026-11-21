@@ -448,8 +448,6 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
 
 - [ ] **In-game:** talk to a quest NPC whose dialogue finishes the step; the dialogue plays to the
   end and the quest advances.
-- [ ] **In-game:** walk up to an NPC that offers a quest by talk; the talk option shows, and
-  choosing it starts the quest.
 - [ ] **In-game:** hand items to an NPC in a quest that asks for them; wrong items are refused
   with the NPC's mistake line, the right ones finish the step and leave the bag.
 - [ ] **In-game:** after the daily reset, open the commission list while commissions are
@@ -833,3 +831,5 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   `the_filter_city_rsp_echoes_the_requested_city_on_success_and_refusal`, seen failing on a
   `todo!()` handler first; the in-game check is on the `daily.rs` index entry. `SaveCoopDialogReq`
   is not built: no 7.2 command was recovered, so it is open question 1.
+- [11-21-2026] (15:47:09) Dropped the talk-offered quest in-game check from this list and
+  `cond_meet.rs`'s entry: no 7.2 `Server/QuestAccept.json` row has a `COMPLETE_TALK` accept cond.

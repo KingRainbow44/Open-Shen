@@ -662,10 +662,12 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
   unlocked, the fog is gone, and teleporting to a far waypoint works.
 - [ ] **In-game:** add, rename and remove a custom map pin; each change shows on the map and the
   pins survive a relog.
-- [ ] **In-game:** clear a domain for the first time; the first clear reward is shown once and not
-  on the second clear.
-- [ ] **In-game:** claim a weekly boss reward three times in one week; each costs 30 resin, the
-  fourth 60 (needs 048's boss chest).
+- [ ] **In-game:** blocked until a pack has the first pass reward rows (none of the 36 7.2
+  dungeon rows' `firstPassRewardPreviewID` is in `RewardExcelConfigData`): clear a domain for the
+  first time; the first clear reward is shown, and not on the second clear.
+- [ ] **In-game:** blocked on boss chests opening (world-gadget refuses every chest that is not
+  `ChestKind::Common`): claim a weekly boss reward three times in one week; each costs 30 resin,
+  the fourth 60.
 - [ ] **In-game:** join a friend's world; your team shrinks to your co-op share and comes back
   whole after leaving.
 - [ ] **In-game:** start a quest that locks the team, open the party setup screen and try to
