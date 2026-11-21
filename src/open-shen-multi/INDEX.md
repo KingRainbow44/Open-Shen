@@ -62,7 +62,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/gcg/service.rs`: `Shard`: rooms of one actor, duel id allocation (`DuelIds`, congruent to
   the partition), the process-wide seated uids, pushes on `R.game.{id}.push.gcg`, coalesced
   snapshot writes with a retry backoff, restore, settle appends (request id from the duel) with
-  their `OfflineOpNotify` and the snapshot's delete, linger and drop.
+  their `OfflineOpNotify` and the snapshot's delete, linger and drop; its tests cover settles,
+  push order, restarts, coalesced and retried snapshot writes.
   - [ ] **In-game:** once the game executors exist, finish an NPC duel with a win; after
     returning to the tavern the win is recorded (challenge list, experience), and a second login
     shows it once.
@@ -70,8 +71,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   logged operation the engine refuses fails it) and `failed_settles`.
   - [ ] **In-game:** once the game executors exist, mid-duel restart multi; the client
     reconnects through `back` and the duel continues from the same state.
-- `src/gcg/tests.rs`: Service tests of one partition on the in-process bus with a fake dbgate and
-  node, time paused: settles, push order, restarts, coalesced and retried snapshot writes.
+- `src/gcg/testing.rs`: Test-only `Region`, one partition on the in-process bus with a fake
+  dbgate and node, time paused, for the service tests in `service.rs`.
 - `src/gcg/wire.rs`: Engine packs, views and operations as base `GCGMessagePackNotify`,
   `GCGDuel`, `GCGGameBriefData` and `GCGOperation`; an `OpTimer` stop carries only its controller.
   - [ ] **In-game:** once a duel runs, deal elemental damage; the client shows the element
