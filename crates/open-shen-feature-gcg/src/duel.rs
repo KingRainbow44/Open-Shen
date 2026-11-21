@@ -8,10 +8,11 @@ use open_shen_player_core::intent::EnterDungeon;
 use open_shen_player_core::item::{ActionReason, grant};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
-    ActionReasonType, GCGAskDuelReq, GCGBackToDuelReq, GCGDSCardProficiencyNotify, GCGEndReason,
-    GCGGameBriefData, GCGGameBriefDataNotify, GCGInitFinishReq, GCGInitFinishRsp, GCGLevelType,
-    GCGOperationReq, GCGSettleNotify, GCGSettleOption, GCGSettleOptionReq, GCGSettleOptionRsp,
-    GCGStartChallengeReq, GCGStartChallengeRsp, ItemParam,
+    ActionReasonType, GCGAskDuelReq, GCGAskDuelRsp, GCGBackToDuelReq, GCGBackToDuelRsp,
+    GCGDSCardProficiencyNotify, GCGEndReason, GCGGameBriefData, GCGGameBriefDataNotify,
+    GCGInitFinishReq, GCGInitFinishRsp, GCGLevelType, GCGOperationReq, GCGSettleNotify,
+    GCGSettleOption, GCGSettleOptionReq, GCGSettleOptionRsp, GCGStartChallengeReq,
+    GCGStartChallengeRsp, ItemParam,
 };
 use open_shen_resources::{GcgTables, reward};
 use open_shen_types::{DungeonId, PointId, Retcode, Uid};
@@ -274,9 +275,15 @@ pub fn on_init_finish(
     GCGInitFinishRsp::default()
 }
 
+/// Official `onGCGAskDuelReq`: `FAIL` when there is nothing to ask, else multi answers.
 pub fn on_ask(world: &mut World, ctx: &HandlerCtx, _: GCGAskDuelReq) {
     let Some(active) = world.get::<GcgActiveDuel>(ctx.player).cloned() else {
         debug!("{} asked for a duel outside one", ctx.uid);
+        let rsp = GCGAskDuelRsp {
+            retcode: Retcode::FAIL.0,
+            ..GCGAskDuelRsp::default()
+        };
+        world.resource_mut::<Outbox>().respond(ctx, rsp);
         return;
     };
     let mut entity = world.entity_mut(ctx.player);
@@ -305,11 +312,22 @@ pub fn on_ask_reply(world: &mut World, uid: Uid, packet: Packet) {
     }
 }
 
-pub fn on_back(world: &mut World, ctx: &HandlerCtx, _: GCGBackToDuelReq) {
+/// Official `onGCGBackToDuelReq`; declining skips the give-up, which is not built.
+pub fn on_back(world: &mut World, ctx: &HandlerCtx, req: GCGBackToDuelReq) {
     let Some(active) = world.get::<GcgActiveDuel>(ctx.player).cloned() else {
         debug!("{} asked to go back to no duel", ctx.uid);
+        let rsp = GCGBackToDuelRsp {
+            retcode: Retcode::GCG_BACK_DUEL_NO_GAME.0,
+            ..GCGBackToDuelRsp::default()
+        };
+        world.resource_mut::<Outbox>().respond(ctx, rsp);
         return;
     };
+    if !req.is_back {
+        let rsp = GCGBackToDuelRsp::default();
+        world.resource_mut::<Outbox>().respond(ctx, rsp);
+        return;
+    }
 
     let back = BackToDuel {
         uid: ctx.uid,
@@ -851,5 +869,61 @@ mod tests {
         assert_eq!(creates[0].plan.deck.card_back, 7);
         let link = harness.world.get::<GcgDuelLink>(player).unwrap();
         assert_eq!(link.start.as_ref().map(|(_, start)| start), Some(&req));
+    }
+
+    #[test]
+    fn asking_for_a_duel_outside_one_answers_fail() {
+        let mut harness = Harness::new();
+
+        let ctx = harness.ctx(3);
+        on_ask(&mut harness.world, &ctx, GCGAskDuelReq::default());
+
+        let answered = harness.sent_of::<GCGAskDuelRsp>();
+        let retcodes: Vec<Retcode> = answered.iter().map(|rsp| Retcode(rsp.retcode)).collect();
+        assert_eq!(retcodes, [Retcode::FAIL]);
+    }
+
+    #[test]
+    fn going_back_to_no_duel_answers_no_game() {
+        let mut harness = Harness::new();
+        let req = GCGBackToDuelReq {
+            is_back: true,
+            ..GCGBackToDuelReq::default()
+        };
+
+        let ctx = harness.ctx(3);
+        on_back(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        let answered = harness.sent_of::<GCGBackToDuelRsp>();
+        let retcodes: Vec<Retcode> = answered.iter().map(|rsp| Retcode(rsp.retcode)).collect();
+        assert_eq!(retcodes, [Retcode::GCG_BACK_DUEL_NO_GAME]);
+        assert!(harness.captured().backs.is_empty());
+    }
+
+    #[test]
+    fn declining_to_go_back_answers_empty_and_only_is_back_forwards() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(active(5));
+        let back = |is_back| GCGBackToDuelReq {
+            is_back,
+            ..GCGBackToDuelReq::default()
+        };
+
+        let ctx = harness.ctx(3);
+        on_back(&mut harness.world, &ctx, back(false));
+        harness.settle();
+
+        let answered = harness.sent_of::<GCGBackToDuelRsp>();
+        let retcodes: Vec<Retcode> = answered.iter().map(|rsp| Retcode(rsp.retcode)).collect();
+        assert_eq!(retcodes, [Retcode::SUCC]);
+        assert!(harness.captured().backs.is_empty());
+        on_back(&mut harness.world, &ctx, back(true));
+        harness.settle();
+        assert!(harness.sent_of::<GCGBackToDuelRsp>().is_empty());
+        let backs = std::mem::take(&mut harness.captured().backs);
+        let forwarded: Vec<u32> = backs.iter().map(|back| back.duel_id).collect();
+        assert_eq!(forwarded, [5]);
     }
 }
