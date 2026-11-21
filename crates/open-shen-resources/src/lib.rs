@@ -67,10 +67,12 @@ pub use environment_zone::{EnvironmentZone, EnvironmentZones, ZONE_AMBUSH_MONSTE
 pub use error::{LoadError, PackError};
 pub use excel::ability_prop::{AbilityPropRow, AbilityProps};
 pub use excel::avatar::{
-    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
-    AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow,
-    AvatarWeaponSkinRow, CurveInfo, InherentProudSkillOpen, PropGrowCurve, ProudSkillRow,
-    QualityType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
+    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarIdentityType, AvatarLevelRow,
+    AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow,
+    AvatarTraceEffectRow, AvatarWeaponSkinRow, CurveInfo, ExpeditionOpenCond,
+    ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, FetterCardRow, FetterCond,
+    FetterCondType, FetterLevelRow, FetterRow, InherentProudSkillOpen, PropGrowCurve,
+    ProudSkillRow, QualityType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
 };
 pub use excel::bargain::BargainRow;
 pub use excel::combat::{

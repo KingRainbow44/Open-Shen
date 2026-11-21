@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    AbilitySyncStateInfo, AvatarDataNotify, AvatarFetterInfo, AvatarInfo, AvatarPropNotify,
-    AvatarSkillInfo, AvatarType, EntityRendererChangedInfo, PropPair, PropValue, SceneAvatarInfo,
-    SceneReliquaryInfo, SceneWeaponInfo, prop_value,
+    AbilitySyncStateInfo, AvatarDataNotify, AvatarExpeditionState, AvatarFetterInfo, AvatarInfo,
+    AvatarPropNotify, AvatarSkillInfo, AvatarType, EntityRendererChangedInfo, PropPair, PropValue,
+    SceneAvatarInfo, SceneReliquaryInfo, SceneWeaponInfo, prop_value,
 };
 use open_shen_types::{EntityId, LifeState, SkillDepotId};
 
@@ -24,7 +24,7 @@ enum AvatarProp {
 
 /// The glider every avatar starts with; owned by every player.
 const DEFAULT_FLYCLOAK: u32 = 140_001;
-/// Friendship of a new avatar, until friendship exp exists.
+/// What an avatar without friendship, a trial one, shows.
 const FIRST_FETTER_LEVEL: u32 = 1;
 
 /// Set by the game seam, so player-core carries world-owned fields without naming world crates.
@@ -101,19 +101,29 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
         proud_skill_extra_level_map: depots
             .map(|depots| extra_level_map(world, depots))
             .unwrap_or_default(),
+        unlocked_skill_depot_id_list: depots
+            .map(|depots| depots.depots.keys().map(|depot| depot.0).collect())
+            .unwrap_or_default(),
         equip_guid_list: worn(world, avatar)
             .filter(|item| world.get::<EquipSummary>(*item).is_some())
             .filter_map(|item| world.get::<ObjectGuid>(item))
             .map(|guid| guid.0.0)
             .collect(),
-        fetter_info: Some(AvatarFetterInfo {
+        fetter_info: super::fetter::fetter_info(world, avatar).or(Some(AvatarFetterInfo {
             exp_level: FIRST_FETTER_LEVEL,
             ..Default::default()
-        }),
+        })),
         avatar_type: avatar_type(world, avatar).0 as u32,
-        trial_avatar_info: super::trial::trial_info(world, avatar),
+        expedition_state: world
+            .get::<super::expedition::AvatarExpedition>(avatar)
+            .map(|expedition| AvatarExpeditionState(expedition.state as i32))
+            .unwrap_or_default(),
+        trial_avatar_info: super::trial::trial_info(world, avatar)
+            .or_else(|| super::mirror::gear_info(world, avatar)),
         wearing_flycloak_id: DEFAULT_FLYCLOAK,
         born_time: born_secs(core),
+        pending_promote_reward_list: super::level::pending_promote_rewards(world, avatar),
+        costume_id: super::worn_costume(world, avatar),
         trace_effect_id: super::skin::worn_trace_effect(world, avatar),
         weapon_skin_id: super::skin::worn_weapon_skin(world, avatar),
         team_resonance_list: world
@@ -135,6 +145,8 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
 fn avatar_type(world: &World, avatar: Entity) -> AvatarType {
     if world.get::<TrialAvatar>(avatar).is_some() {
         AvatarType::TRIAL
+    } else if world.get::<super::mirror::MirrorAvatar>(avatar).is_some() {
+        AvatarType::MIRROR
     } else {
         AvatarType::FORMAL
     }
@@ -175,15 +187,18 @@ fn extra_level_map(world: &World, depots: &AvatarDepots) -> BTreeMap<u32, u32> {
 
 pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
     let trials = super::trial::trial_avatars(world, player);
+    let mirrors = super::mirror::mirrors(world, player);
     let avatar_list = world
         .get::<Roster>(player)
         .into_iter()
         .flat_map(|roster| roster.0.values().copied())
         .chain(trials.iter().map(|(_, avatar)| *avatar))
+        .chain(mirrors.iter().map(|(_, avatar)| *avatar))
         .filter_map(|avatar| avatar_info(world, avatar))
         .collect();
     let mut notify = AvatarDataNotify {
         avatar_list,
+        owned_costume_list: super::owned_costumes(world, player),
         owned_flycloak_list: vec![DEFAULT_FLYCLOAK],
         owned_trails_list: super::skin::owned_trace_effects(world, player),
         ..Default::default()
@@ -201,6 +216,9 @@ pub fn notify_all(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), data);
     let skins = super::skin::weapon_skin_data(world, player);
     send(world, Recipient::Player(uid), skins);
+    if let Some(expeditions) = super::expedition::all_data_notify(world, player) {
+        send(world, Recipient::Player(uid), expeditions);
+    }
 }
 
 /// `AvatarSceneInfo` from the player-owned avatar components.
@@ -225,7 +243,9 @@ pub(crate) fn write_scene_info(world: &mut World, avatar: Entity) {
         inherent_proud_skill_list: info.inherent_proud_skill_list,
         skill_level_map: info.skill_level_map,
         proud_skill_extra_level_map: info.proud_skill_extra_level_map,
+        unlocked_skill_depot_id_list: info.unlocked_skill_depot_id_list,
         team_resonance_list: info.team_resonance_list,
+        costume_id: info.costume_id,
         trace_effect_id: info.trace_effect_id,
         weapon_skin_id: info.weapon_skin_id,
         wearing_flycloak_id: info.wearing_flycloak_id,
@@ -488,7 +508,7 @@ mod tests {
     }
 
     #[test]
-    fn the_burst_sends_one_avatar_data_notify_with_the_roster_then_the_weapon_skins() {
+    fn the_burst_sends_the_avatar_data_then_the_weapon_skins_then_the_expeditions() {
         let mut harness = Harness::spawned();
         obtain_other(&mut harness);
         let player = harness.player;
@@ -498,6 +518,7 @@ mod tests {
         let burst = [
             MessageKind::AvatarDataNotify,
             MessageKind::AvatarWeaponSkinDataNotify,
+            MessageKind::AvatarExpeditionDataNotify,
         ];
         assert_eq!(kinds, burst);
         let data = AvatarDataNotify::try_from(sent[0].clone()).unwrap();

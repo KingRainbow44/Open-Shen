@@ -204,9 +204,11 @@ New avatar:
    has a `proudSkillGroupId` at level 1 (sub skills get no level), and the inherent proud skills
    whose `needAvatarPromoteLevel` the promote level reaches, each its group's level 1 row
    (official `findProudSkillId`). The same opening runs on every `Spawned` (official avatar
-   init), adding what an old save lacks. Then the default costume
-   (`AvatarCostumeExcelConfigData.isDefault` for that avatar, else none), wing 140001, fetter
-   level 1.
+   init), adding what an old save lacks. No costume is worn: the default outfit is costume 0
+   until one is chosen, and `isDefault` is not a wear rule. Official `initDefaultWearCostume`
+   wears an owned `isDomesticWearByDefault` costume on domestic servers only, a column the 7.2
+   data does not name; not built. Then wing 140001 (a constant until flycloaks are built) and
+   fetter level 1.
 3. The initial weapon (`initialWeapon`) through `grant_equipment` with reason `ADD_AVATAR` (M1
    passes no reason yet), worn at once, even past the bag limit (the official
    `forceAddEquipByAddAvatar`). Its `StoreItemChangeNotify` goes out at once, before
@@ -320,9 +322,9 @@ pub struct AvatarExpOutcome { pub old_level: u32, pub new_level: u32 }
   `isAvatarSwitchClosed` (`FeatureSwitchMgr`, 142), which official upgrade and promotion both
   check, is never closed here.
 - Promote rewards: `avatarPromoteRewardLevelList` and `avatarPromoteRewardIdList` of the avatar
-  row; a reached level not in `taken_promote_rewards` is listed in
-  `AvatarInfo.pending_promote_reward_list`; `AvatarPromoteGetRewardReq` grants it once with
-  `AVATAR_PROMOTE_REWARD`.
+  row; every reward level not in `taken_promote_rewards`, reached or not, is listed in
+  `AvatarInfo.pending_promote_reward_list` (official `FormalAvatar::toClient`);
+  `AvatarPromoteGetRewardReq` grants a reached one once with `AVATAR_PROMOTE_REWARD`.
 - Every change of level, exp or promote sends `AvatarPropNotify { avatar_guid, prop_map }` with
   `PROP_LEVEL` 4001, `PROP_EXP` 1001, `PROP_BREAK_LEVEL` 1002 (the avatar prop ids).
   `AvatarInfo.prop_map` also carries `PROP_SATIATION_VAL` 1003 and `PROP_SATIATION_PENALTY_TIME`
@@ -482,16 +484,22 @@ condition (`LHFOOPMJHBN` special proud skills) are offered without it until 018 
 
 - `AvatarChangeCostumeReq { avatar_guid, costume_id }`: 0 resets to default; otherwise owned and
   `characterId == avatar_id` (`COSTUME_AVATAR_ERROR`). Updates `AvatarFashion`,
-  `AvatarSceneInfo.costume_id`, the head image if it shows this avatar (054), emits
-  `CostumeChanged`. world-scene sends `AvatarChangeCostumeNotify` with the entity info to
+  `AvatarSceneInfo.costume_id`, the head image if it shows this avatar (054); `CostumeChanged`
+  is not emitted yet (an event outside this module). world-scene sends `AvatarChangeCostumeNotify` with the entity info to
   `Recipient::World` when the avatar is on the field (it reacts to `Changed<AvatarSceneInfo>`;
   official `FashionComp::notifyCostumeChange` uses `World::notifyAllPlayer`), so co-op partners
   see it; off the field only the response tells the client (agent, in-game check).
 - `AvatarWearFlycloakReq { avatar_guid, flycloak_id }`: owned; sends
   `AvatarFlycloakChangeNotify` to `Recipient::World` so co-op partners see it.
 - `unlock_costume` and `unlock_flycloak` (055 use ops) add to `Wardrobe` and send
-  `AvatarGainCostumeNotify` or `AvatarGainFlycloakNotify`; emit `CostumeObtained` or
-  `FlycloakObtained`.
+  `AvatarGainCostumeNotify` or `AvatarGainFlycloakNotify`; `CostumeObtained` and
+  `FlycloakObtained` are not emitted yet. An owned costume leaves `Wardrobe` untouched, so
+  nothing is re-saved.
+- Each `Login` unlocks every `isDefaultUnlock` costume not yet owned through `unlock_costume`
+  (official `tryAddDefaultUnlockCostume` calls `addCostume`). The game's login drops every packet
+  the login hooks push, so on a fresh login the client learns of them only from the burst's
+  `owned_costume_list`; a rebind has nothing new to send. Sending the notify after the burst is a
+  game login change outside this plan.
 
 ### Weapon skins and trace effects (`skin.rs`)
 
@@ -548,42 +556,55 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
 
 - `level(world, avatar) -> u32`: the fetter level, 0 for an entity that is not an avatar.
 - `add_exp(world, avatar, exp)`: walks `AvatarFettersLevelExcelConfigData.needExp` to level 10;
-  trial avatars and the traveler gain nothing. Each level emits `FetterLevelUp` and sends
-  `AvatarFetterDataNotify { fetter_info_map }` once per settle round.
+  trial avatars, mirrors (their copied friendship stays frozen) and the traveler gain nothing.
+  Each level sends `AvatarFetterDataNotify { fetter_info_map }` once per settle round;
+  `FetterLevelUp` is not emitted yet.
 - `AvatarFetterLevelRewardReq { avatar_guid, fetter_level }`: level 10 grants
   `FetterCharacterCardExcelConfigData.rewardId` (the name card) once
   (`FETTER_REWARD_ALREADY_GOT`, `FETTER_REWARD_LEVEL_NOT_ENOUGH`).
-- The fetter list (voice and story entries) is computed, not saved: an entry is open when its
-  `FetterInfoExcelConfigData` and `FettersExcelConfigData` conds hold through 054's `cond::eval`
-  plus local kinds (fetter level, promote level). It is rebuilt on level and promote changes.
+- The fetter list (voice, story, expression and pose entries) is computed, not saved: an entry
+  is open when its conds in the five fetter files (`FettersExcelConfigData`,
+  `FetterStoryExcelConfigData`, `FetterInfoExcelConfigData`, `PhotographExpressionExcelConfigData`,
+  `PhotographPosenameExcelConfigData`) hold through 054's `cond::eval` plus local kinds (fetter
+  level, avatar level, promote level, waypoints). It is read fresh into each `AvatarInfo`; the
+  refresh notify on quest, point and promote changes is not built. The birthday conds and the
+  7.2-only `FETTER_COND_UNLOCK_PHOTOGRAPH_POSE` are false (Open questions).
 
 ### Expeditions (`expedition.rs`)
 
 ```rust
-#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum AvatarExpedition {
-    #[default] None,
-    Doing { id: ExpeditionId, hours: u32, started: UnixMillis },
-    FinishWaitReward { id: ExpeditionId, hours: u32 },
-}
+/// Absent is the client's `NONE`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AvatarExpedition { pub state: ExpeditionState, pub id: u32, pub hours: u32,
+    pub started: UnixMillis }
+pub enum ExpeditionState { Doing = 1, FinishWaitReward = 2, CallbackWaitReward = 3 }
 ```
 
-- `AvatarExpeditionStartReq { avatar_guid, exp_id, hour_time }`: row in
-  `ExpeditionDataExcelConfigData` with `hour_time` in `timeRewardVec`; `openConditionVec` holds
-  (player level and `EXP_OPEN_COND_POINT` through 057's `is_point_unlocked`); formal, not the
-  traveler (`AVATAR_EXPEDITION_MAIN_FORBID`), not trial (`AVATAR_EXPEDITION_TRIAL_FORBID`), not
-  in the active team; count below the slot limit (`AVATAR_EXPEDITION_COUNT_LIMIT`).
+- `AvatarExpeditionStartReq { avatar_guid, exp_id, hour_time }` (official
+  `onAvatarExpeditionStartReq` order): open state 39 (`OPEN_STATE_NOT_OPEN`); count below the
+  slot limit (`AVATAR_EXPEDITION_COUNT_LIMIT`); the expedition not already running (`FAIL`); a
+  formal avatar (a trial or unknown one is `FAIL`, as official, not `TRIAL_FORBID`); not the
+  traveler (`AVATAR_EXPEDITION_MAIN_FORBID`); the avatar idle, the row in
+  `ExpeditionDataExcelConfigData`, its `openConditionVec` held (player level, quest and
+  `EXP_OPEN_COND_POINT` through 057's `is_point_unlocked`) and `hour_time` in `timeRewardVec`,
+  each `FAIL`. Official does not check the active team, so a team member may go. The dead avatar
+  check (152) is not built.
 - The slot limit is the official `getAvatarExpeditionCountLimit`:
   `CONST_VALUE_EXPEDITION_INIT_LIMIT` (2) plus the sum of `PlayerLevelExcelConfigData
   .expeditionLimitAdd` over every level up to the player's (7.2: one each at 26, 31 and 36, so 5
   from rank 36). A pure `expedition_slots(init, adds, level) -> u32` holds it.
 - A wall timer at `started + hours` sets `FinishWaitReward` and sends
   `AvatarExpeditionDataNotify`; `Spawned` catches up and reschedules.
-- `AvatarExpeditionCallBackReq` returns `Doing` to `None` with no reward (agent).
+- `AvatarExpeditionCallBackReq` (official `callBack`): a `Doing` expedition ends with no reward;
+  a finished one becomes `CallbackWaitReward` and keeps its reward.
 - `AvatarExpeditionGetRewardReq`: `drop::roll(pack, rewardDropId, 1, player_level, below)`
-  (count 1, as the official `ExpeditionComp` calls `DropUtils::dropItems`) granted with
-  `EXPEDITION_REWARD`, emits `ExpeditionFinished`. `AvatarExpeditionAllDataReq` answers the
-  whole map.
+  (count 1, as the official `ExpeditionComp` calls `DropUtils::dropItems`), checked with
+  `check_loose` and granted with reason `EXPEDITION` (official); `ExpeditionFinished` is not
+  emitted yet (an event outside this module). A roll error answers `FAIL` and keeps the reward
+  waiting. The response fills the 3.4 `item_list` and, since the 7.2 client maps only
+  `item_data_list`, one `AvatarExpeditionItemData { item_list, basic_info { exp_id, hour_time } }`
+  for the collected avatar; `extra_item_list` stays empty until the extra output proud skills
+  are built. `AvatarExpeditionAllDataReq` answers the whole map.
 
 ### Mirror avatars (`mirror.rs`)
 
@@ -609,7 +630,8 @@ pub fn remove_kind(world: &mut World, player: Entity, kind: SnapshotKind) -> u32
 - `snapshot` copies the source as it is: `AvatarCore`, the current depot only (the other depots
   dropped), skill levels and talents, `AvatarFashion`, extra props, and each worn weapon and
   artifact as a new entity with a fresh guid and 055's `TrialEquip` marker, so it is outside the
-  bag. A second snapshot of one source and kind replaces the first.
+  bag. A second snapshot of one source and kind replaces the first, taken off only once the new
+  copy is spawned, so a failed snapshot keeps the earlier mirror.
 - A mirror is its own entity with `RosterKind::Mirror`, not in `Roster`, `avatar_type` 3 in
   `AvatarInfo`. Upgrades, promotion, skills, talents, wearing, fashion changes, fetter exp and
   expeditions refuse it (`FAIL`), and world-combat resets its cooldowns, as the official snapshot
@@ -619,7 +641,8 @@ pub fn remove_kind(world: &mut World, player: Entity, kind: SnapshotKind) -> u32
   `team::on_avatar_removed`, emits `AvatarRemoved`. The owning activity or quest calls it when it
   ends (official `isMirrorAvatarOrSnapshotNeedToKeep` keeps team chain mirrors while their dungeon
   runs).
-- Mirrors are saved with their kind and source, so a relog mid-activity keeps them.
+- Mirrors are saved with their kind, source and gear by value (`MirrorBin`), so a relog
+  mid-activity keeps them; the gear is respawned under fresh guids on load.
 
 ### Equipment relations (`equip/mod.rs`)
 
@@ -798,13 +821,14 @@ equipment guids in `AvatarEquip` are resolved with `LoadCx::link`, whichever of 
 message AvatarCompBin {
   repeated AvatarBin avatars = 1;
   repeated uint32 costumes = 2;
-  repeated uint32 flycloaks = 3;
-  repeated TrialGearBin trial_gear = 4;         // trial and mirror gear
+  repeated uint32 flycloaks = 3;                // not built yet
+  repeated TrialAvatarBin trials = 4;
   repeated uint32 trace_effects = 5;
   repeated uint32 weapon_skins = 6;             // owned; the wearer keeps weapon_skin_id
   fixed64 choose_avatar_guid = 7;               // ChooseAvatar, 0 before born
 }
-message MirrorBin { uint32 kind = 1; fixed64 source_guid = 2; }
+message MirrorBin { uint32 kind = 1; fixed64 source_guid = 2;
+  WeaponBin weapon = 3; repeated ReliquaryBin relics = 4; }    // gear by value, fresh guids on load
 message AvatarBin {
   fixed64 guid = 1;  uint32 avatar_id = 2;  uint32 level = 3;  uint32 exp = 4;
   uint32 promote_level = 5;  fixed64 born_ms = 6;  uint32 depot_id = 7;
@@ -814,19 +838,20 @@ message AvatarBin {
   FetterBin fetter = 13;  ExpeditionBin expedition = 14;
   map<uint32, uint32> extra_props = 15;
   repeated uint32 taken_promote_rewards = 16;  uint32 repeat_count = 17;
-  TrialBin trial = 18;                                           // set only for trial avatars
   uint32 trace_effect_id = 19;  uint32 weapon_skin_id = 20;
   MirrorBin mirror = 21;                                         // set only for mirror avatars
 }
 message DepotBin { uint32 depot_id = 1; map<uint32, uint32> skill_levels = 2;
   repeated uint32 talents = 3; repeated uint32 inherent_proud = 4; }
-message FetterBin { uint32 level = 1; uint32 exp = 2; repeated uint32 rewarded = 3; }
-message ExpeditionBin { uint32 state = 1; uint32 id = 2; uint32 hours = 3; fixed64 started_ms = 4; }
-message TrialBin { uint32 trial_id = 1; uint32 grant_kind = 2; uint32 grant_id = 3; }
-message TrialGearBin { fixed64 guid = 1; fixed64 avatar_guid = 2; uint32 item_id = 3;
-  uint32 level = 4; uint32 promote_level = 5; uint32 refinement = 6; uint32 main_prop_id = 7;
-  repeated uint32 append_prop_ids = 8; }
+message FetterBin { uint32 level = 1; uint32 exp = 2; repeated uint32 rewarded_levels = 3; }
+message ExpeditionBin { uint32 state = 1; uint32 exp_id = 2; uint32 hour_time = 3;
+  fixed64 start_ms = 4; }
+message TrialAvatarBin { fixed64 guid = 1; uint32 trial_id = 2; uint32 grant_reason = 3;
+  uint32 grant_id = 4; uint32 grant_quest = 5; }      // the rest, gear included, rebuilt on load
 ```
+
+`flycloaks` (3), `flycloak_id` (12), `extra_props` (15) and `repeat_count` (17) wait on their
+features and are not in the lock file yet.
 
 The official `AvatarBin` holds both halves; here world-combat saves HP, energy, life state,
 satiation and buffs under its own tag keyed by the same guid (032 crossing 2). `Spawned` rebuilds
@@ -846,7 +871,9 @@ New fields get their lines in the crate's lock file (007, 010).
 Publishes `PlayerEvent` variants `AvatarObtained`, `AvatarRemoved`, `AvatarLevelUp`,
 `AvatarPromoted`, `SkillUpgraded`, `TalentUnlocked`, `SkillDepotChanged`, `CostumeObtained`,
 `FlycloakObtained`, `CostumeChanged`, `FetterLevelUp`, `ExpeditionStarted`, `ExpeditionFinished`,
-`EquipChanged` (mechanism 1). Writes shared `Avatar`, `AvatarSceneInfo`, `Equipment`,
+`EquipChanged` (mechanism 1). `event.rs` has none of `AvatarRemoved`, `SkillDepotChanged`,
+`CostumeObtained`, `FlycloakObtained`, `CostumeChanged`, `FetterLevelUp`, `ExpeditionStarted` or
+`ExpeditionFinished` yet, so nothing emits them. Writes shared `Avatar`, `AvatarSceneInfo`, `Equipment`,
 `EquippedBy`, `PropSources`, `GrantedAbilities`, `GrantedTalents` (mechanism 3). `check_wear`,
 `wear`, `check_upgrade`, `upgrade`, `upgrade_in_order` are steps of 032 transactions (mechanism 5). Reads 057's
 `WorldFacts` (mechanism 6) and world fields only through `WorldAvatarView`. Pushes no intents.
@@ -901,11 +928,13 @@ Rows for 017 (`excel/avatar.rs`), named in the 7.2 dump unless marked:
   `ProudSkillExcelConfigData` (`proudSkillGroupId`, `level`, `breakLevel`, `costItems`,
   `coinCost`, `openConfig`, `addProps`, `paramList`), `AvatarTalentExcelConfigData`
   (`talentId`, `mainCostItemId`, `mainCostItemCount`, `prevTalent`, `openConfig`, `paramList`).
-- `AvatarCostumeExcelConfigData` (`skinId`, `characterId`, `itemId`, `isDefault`);
+- `AvatarCostumeExcelConfigData` (`skinId`, `characterId`, `itemId`, `isDefault`,
+  `isDefaultUnlock`);
   `AvatarFlycloakExcelConfigData` has its id under obfuscated keys (`FBBOPPGICOK`): wings are
   blocked on 018's name map apart from the default 140001.
-- `AvatarFettersLevelExcelConfigData`, `FetterCharacterCardExcelConfigData`,
-  `FetterInfoExcelConfigData`, `FettersExcelConfigData`.
+- `AvatarFettersLevelExcelConfigData`, `FetterCharacterCardExcelConfigData`, and the five entry
+  files `FettersExcelConfigData`, `FetterStoryExcelConfigData`, `FetterInfoExcelConfigData`,
+  `PhotographExpressionExcelConfigData`, `PhotographPosenameExcelConfigData`.
 - `ExpeditionDataExcelConfigData` (`openConditionVec`, `timeRewardVec { htime, rewardDropId }`);
   the expedition reward drops are overlay drop tables (017). `PlayerLevelExcelConfigData
   .expeditionLimitAdd` (054's rows) for the slot limit.
@@ -961,8 +990,8 @@ Unit tests, in the file they cover:
   `the_promote_handler_answers_the_check_retcode`,
   `a_refused_item_stops_the_rest_and_keeps_what_was_applied`,
   `a_refused_first_item_applies_nothing_and_reports_no_level`,
-  `every_item_applied_answers_succ_with_the_last_level`; still to write:
-  `a_promote_reward_is_listed_until_taken_and_granted_once`,
+  `every_item_applied_answers_succ_with_the_last_level`,
+  `a_promote_reward_is_listed_until_taken_and_granted_once`; still to write:
   `extra_level_takes_a_level_ninety_avatar_to_ninety_five_for_one_stella`,
   `extra_level_needs_promote_six_and_a_row_for_the_level`.
 - `seam/equip.rs` (032's seam): `the_single_pair_goes_first_then_every_list_entry_in_order`,
@@ -984,7 +1013,8 @@ Unit tests, in the file they cover:
   `every_7_2_weapon_skin_item_classifies_and_names_known_skins`.
 - `mirror.rs`: `a_snapshot_keeps_the_source_stats_after_the_source_levels`,
   `a_snapshot_keeps_only_the_current_depot`, `snapshot_gear_is_outside_the_bag`,
-  `a_mirror_refuses_upgrades`, `remove_kind_despawns_mirrors_and_their_gear`.
+  `a_mirror_refuses_upgrades`, `remove_kind_despawns_mirrors_and_their_gear`,
+  `a_snapshot_that_fails_keeps_the_earlier_mirror`.
 - `skill.rs`: `a_skill_upgrade_charges_the_next_proud_skill_row`,
   `a_skill_needs_the_break_level_of_its_row`, `talents_unlock_only_after_their_previous_one`,
   `the_second_constellation_adds_three_levels_to_its_skill_group`,
@@ -1012,10 +1042,14 @@ Unit tests, in the file they cover:
 - `depot.rs`: `an_area_element_picks_the_matching_traveler_depot`,
   `each_traveler_depot_keeps_its_own_skill_levels`, `switching_to_the_same_depot_is_refused`.
 - `fetter.rs`: `fetter_exp_crosses_each_level_of_the_7_2_table`,
-  `the_level_ten_reward_is_granted_once`, `trial_avatars_gain_no_fetter_exp`.
+  `the_level_ten_reward_is_granted_once`, `trial_avatars_gain_no_fetter_exp`,
+  `a_mirror_in_the_active_team_gains_no_fetter_exp`.
 - `expedition.rs`: `an_expedition_finishes_after_its_hours_even_across_a_relog`,
   `calling_back_gives_no_reward`, `the_traveler_cannot_go_on_an_expedition`,
-  `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`.
+  `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`,
+  `the_reward_answer_lists_the_items_in_both_the_3_4_and_the_7_2_list`.
+- `fashion.rs`: `the_default_unlock_costumes_are_owned_from_login_and_notified_once`,
+  `a_login_with_every_default_costume_owned_leaves_the_wardrobe_unchanged`.
 - `equip/mod.rs`: `slots_carry_the_client_equip_type_numbers`,
   `wear_updates_equipment_equipped_by_and_the_equip_prop_source`,
   `wearing_a_weapon_worn_by_another_avatar_swaps_both`,
@@ -1037,7 +1071,7 @@ Unit tests, in the file they cover:
   `the_roster_round_trips_and_is_rebuilt_on_spawn`,
   `worn_artifacts_round_trip_in_their_slots_with_their_props`,
   `owned_and_worn_weapon_skins_round_trip`,
-  `an_avatar_or_depot_id_of_zero_refuses_the_load`; still to write:
+  `an_avatar_or_depot_id_of_zero_refuses_the_load`,
   `equipment_links_survive_a_load_in_either_tag_order`,
   `a_round_trip_keeps_every_depot_of_a_traveler`, `a_mirror_round_trips_with_its_kind_and_gear`.
 
@@ -1133,12 +1167,14 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   set and affix tables; the `OpenConfigTable` loader over `BinOutput/Talent`.
   - [x] M4: avatar level, promote cost and caps, material use, weapon type, artifact equip type,
     rank and set, artifact level, set and equip affix rows.
+  - [x] Fetter level, card and entry rows (five files), expedition rows, the costume
+    `isDefaultUnlock` column, the avatar identity type, the costume and talent material item ops.
 - [ ] `mod.rs`, `equip/mod.rs` types; `props.rs` pure functions with golden tests first.
   - [x] M4: `EquipSlot`, `WearPlan`, `TakeoffPlan`; `equip_props` (weapon refinement affix,
     artifact main and sub stats, set bonuses), `active_set_affixes`, `rebuild_equip`.
   - [x] The `SkillDepot` source: `depot_abilities`, `rebuild_depot` on obtain and `Spawned`.
-- [ ] `obtain.rs`: tests, then `obtain`, `add_talent_material`; unstub 055's use-on-gain call.
-- [ ] `level.rs`: golden tests, then upgrade, promote, rewards and handlers.
+- [x] `obtain.rs`: tests, then `obtain`, `add_talent_material`; unstub 055's use-on-gain call.
+- [x] `level.rs`: golden tests, then upgrade, promote, rewards and handlers.
   - [x] M4: exp walk, `check_upgrade` and `upgrade`, `check_promote` and `promote`, the
     `AvatarPromoteReq` handler, `ProudSkillChangeNotify` through `WorldAvatarView`.
 - [ ] `skill.rs`: tests, then skill upgrade, talent unlock, extra levels.
@@ -1148,15 +1184,25 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] M4: all four and `equip_change_notify`; trial equipment and the react system on 055
     upgrades are still open.
 - [ ] `depot.rs`, `fashion.rs`, `fetter.rs`, `expedition.rs`: tests, then code and handlers.
+  - [x] The depot list, costumes, friendship exp, levels, entries and rewards, expeditions
+    (start, timer, call back, reward).
+  - [ ] Flycloaks (`AvatarWearFlycloakReq`, `unlock_flycloak`, `AvatarGainFlycloakNotify`, the
+    owned list, blocked on 018's name map); the expedition shorten ratio, extra output proud
+    skills and the dead avatar (152) check; the friendship refresh on quest, point and promote
+    changes; the `PlayerEventKind` variants `FetterLevelUp`, `CostumeObtained`, `CostumeChanged`,
+    `ExpeditionStarted`, `ExpeditionFinished` (`event.rs`, outside this branch's scope).
 - [ ] `trial.rs`: tests, then grants and removal.
 - [ ] M4: the 7.2-only messages into base with stable command ids (008); 018 name map entries for
   the extra level keys; `skin.rs` and the extra level: tests, then code and handlers.
   - [x] the weapon skin and trace effect messages; trace effects in `skin.rs`.
 - [ ] `mirror.rs`: tests, then `snapshot`, `mirror_of`, `remove_kind` (M5, with the first quest
   that lends one); hand 057 and 062 the contract.
+  - [x] `mirror.rs` and `MirrorBin`: `snapshot`, `mirror_of`, `remove_kind`, saved and redressed
+    on load. Open: the first caller and the 057 and 062 contract.
 - [ ] `info.rs`: `avatar_info`, `avatar_data_notify`, `notify_all`.
 - [ ] `persist.rs`: golden and fix-up tests, then `AVATARS`.
   - [x] M4: worn artifacts in `AvatarBin.relic_guids` (10), linked by `EquipType`.
+  - [x] The equipment link, traveler depot and mirror round trip tests.
 - [ ] Record the in-game items; run the full gate.
 
 ## Open questions
@@ -1186,6 +1232,15 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   pick (AstaPS's), and how a `USE_TIME_TYPE_LEY_LINE` skin expires is unknown.
 - The use time type key: `OHIOEHOEJMI` holds the `USE_TIME_TYPE_*` enum in the 7.2 client but has
   no recovered name, so 018 lists it to locate; the expiry above waits on both.
+- `FETTER_COND_UNLOCK_PHOTOGRAPH_POSE` (7.2 only, 212 `PhotographPosenameExcelConfigData` open
+  conds): its param is the pose's own `fetterId`, and `MATERIAL_PHOTOGRAPH_POSE` items unlock it
+  through `ITEM_USE_UNLOCK_PHOTOGRAPH_POSE`. Building it needs an owned pose set in the save, that
+  use op in 055 and the 7.2 notify the client expects, none recovered or decided; until then the
+  cond is false and those poses stay locked. Recommended: a `Wardrobe` pose set saved in
+  `AvatarCompBin`, filled by the use op, with the notify recovered from the 7.2 client first.
+- The 7.2 expedition reward answer carries one `AvatarExpeditionItemData` for the collected
+  avatar, shaped from the 7.2 field names; whether the client needs more in it (the 3.4
+  `start_time`, which v72 does not map) is the in-game check's job.
 
 ## Progress
 
@@ -1682,3 +1737,37 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `talent_sources` and `charge_deltas` take the depot id. Test
   `a_talent_s_extra_levels_pick_the_raised_level_proud_skill`, seen failing first. The weapon
   skin field look is reworded as unverified, and four weapon skin unknowns joined Open questions.
+- [11-20-2026] (21:25:50) `feat/player-core-avatar-rest`: costumes (`fashion.rs`), friendship
+  (`fetter.rs`), expeditions (`expedition.rs`), promote rewards with `AvatarPromoteGetRewardReq`,
+  `add_talent_material` and the costume and talent material on-gain ops, mirror avatars
+  (`mirror.rs`, `MirrorBin`), `unlocked_skill_depot_id_list` and the three persist tests, each
+  seen failing first except the persist tests, which pin existing load code. Agent picks: a
+  costume is worn only when chosen (official, not the design's `isDefault` on obtain); the
+  default unlock costumes are owned silently at each login; the entry list reads all five fetter
+  files; `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL` (not in 3.4) grants the avatar's constellation
+  item, as the 7.2 item 6002 shows; the unlocked depot list is the avatar's saved depots;
+  mirrors follow the trials in `AvatarDataNotify`. Official over the design: the expedition reward
+  reason is `EXPEDITION`, a trial or unknown avatar is `FAIL` (not `TRIAL_FORBID`), the team does
+  not block an expedition, and a call back after the finish keeps the reward. The expedition
+  rewards roll the pack's drop seeds (079 drop trees), so a missing drop id answers `FAIL` and
+  keeps the avatar waiting, as official. Not built: the expedition shorten ratio, extra output and
+  dead avatar check, birthday fetter conds, the fetter refresh on quest or level changes,
+  `ExpeditionFinished` and the other events (outside this run's scope), the mirror keep rules at
+  login, flycloaks and the extra level. The 7.2 `AvatarExpeditionStartReq` has no mapped fields
+  in v72, so the 7.2 client's start cannot decode yet. In-game checks recorded unticked, not run.
+- [11-20-2026] (22:07:57) `feat/player-core-avatar-rest` review fixes: an owned costume leaves
+  `Wardrobe` untouched, so a login no longer re-saves the avatars part; the default unlock
+  costumes now go through `unlock_costume` and send `AvatarGainCostumeNotify` once, citing
+  official `tryAddDefaultUnlockCostume` (no longer an agent pick); mirrors gain no friendship
+  exp; a failed snapshot keeps the earlier mirror; the expedition reward answer fills the 7.2
+  `item_data_list`. Each fix's test seen failing first. The design text now matches the code
+  (expedition checks and call back, reason `EXPEDITION`, every untaken promote reward pending, no
+  costume worn on obtain, `MirrorBin` gear, the save messages, the five fetter files), the file
+  task is split into done and open parts, and the photograph pose cond joined Open questions.
+  One in-game check added unticked, not run.
+- [11-20-2026] (22:37:42) `feat/player-core-avatar-rest` second review fixes: the default unlock
+  costume notify is reworded, since the game's login drops what the login hooks push and the
+  burst's `owned_costume_list` carries them (sending it after the burst is a game login follow-up);
+  `CostumeObtained`, `CostumeChanged`, `FetterLevelUp`, `ExpeditionStarted` and
+  `ExpeditionFinished` are marked not emitted, and the missing variants joined the open file task.
+  One doc comment and the docs change, no behaviour.

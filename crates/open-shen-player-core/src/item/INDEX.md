@@ -39,7 +39,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. A currency grant repays its
   `CurrencyDebt` first; a resin grant calls 054's `resin::on_changed`. Adventure exp goes to 054's
   `add_exp`, and its overflow transform is granted in the same grant; avatar exp goes to 056's
-  `avatar::add_exp` for each active-team avatar. `grant_with_stack_limit` cuts each material and
+  `avatar::add_exp` for each active-team avatar, friendship exp (105) to 056's
+  `fetter::add_team_exp`. `grant_with_stack_limit` cuts each material and
   furniture line to its stack room first, as official `addItemBatchWithStackLimit`. A full store refused by either check sends
   `CheckAddItemExceedLimitNotify` when the `ActionReason` shows it; `grant_or_mail` never does.
   The checks cap Legendary Key at `LegendaryKeyLimit`; `grant` does not. Materials stack past
@@ -48,7 +49,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `check_grant` refuses virtual furniture with `FAIL`. Artifacts are pieces under the artifact
   limits, as weapons under theirs. A `useOnGain` name card or profile picture item unlocks the
   card (with `UnlockNameCardNotify`) or the picture, a weapon skin item unlocks the skins its
-  param lists, and an avatar card runs 056's
+  param lists, a costume item its costume, a 7.2 talent material item adds its avatar's
+  constellation material per use, and an avatar card runs 056's
   `gain_from_card` with the grant's reason and counts as one use per line; each is reported
   obtained at the used count and never stored, the rest of the line logged and reported lost.
   - [ ] **In-game:** grant a name card item (210002) through a command; the unlock popup shows

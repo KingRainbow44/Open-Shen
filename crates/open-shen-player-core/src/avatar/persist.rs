@@ -1,14 +1,21 @@
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_types::{AvatarId, Guid, QuestId, SkillDepotId, SkillId, UnixMillis};
+use open_shen_types::{AvatarId, Guid, ItemId, QuestId, SkillDepotId, SkillId, UnixMillis};
 use tracing::warn;
 
+use super::expedition::{AvatarExpedition, ExpeditionState};
+use super::mirror::{MirrorAvatar, PendingGear, SnapshotKind};
 use super::{
-    AvatarCore, AvatarDepots, AvatarFashion, ChooseAvatar, DepotState, ProudSkillId, TalentId,
-    TraceEffectId, TrialAvatar, TrialGrant, TrialId, Wardrobe, WeaponSkinId,
+    AvatarCore, AvatarDepots, AvatarFashion, AvatarFetter, ChooseAvatar, CostumeId, DepotState,
+    ProudSkillId, TakenPromoteRewards, TalentId, TraceEffectId, TrialAvatar, TrialGrant, TrialId,
+    Wardrobe, WeaponSkinId,
 };
 use crate::equip::EquipSlot;
-use crate::proto::{AvatarBin, AvatarCompBin, DepotBin, TrialAvatarBin};
+use crate::item::{Reliquary, TrialGear, Weapon};
+use crate::proto::{
+    AvatarBin, AvatarCompBin, DepotBin, ExpeditionBin, FetterBin, MirrorBin, ReliquaryBin,
+    TrialAvatarBin, WeaponBin,
+};
 
 pub const AVATARS: PersistEntry = PersistEntry {
     tag: "player-core/avatars",
@@ -28,6 +35,10 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<Wardrobe>(cx)
         || changed_on_root::<ChooseAvatar>(cx)
         || changed_on_objects::<TrialAvatar>(cx)
+        || changed_on_objects::<TakenPromoteRewards>(cx)
+        || changed_on_objects::<AvatarFetter>(cx)
+        || changed_on_objects::<AvatarExpedition>(cx)
+        || changed_on_objects::<MirrorAvatar>(cx)
 }
 
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -44,6 +55,11 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .get::<ChooseAvatar>()
         .map_or(0, |choose| choose.0.0);
     let wardrobe = cx.root().get::<Wardrobe>();
+    let costumes = wardrobe
+        .into_iter()
+        .flat_map(|wardrobe| &wardrobe.costumes)
+        .map(|costume| costume.0)
+        .collect();
     let trace_effects = wardrobe
         .into_iter()
         .flat_map(|wardrobe| &wardrobe.trace_effects)
@@ -56,6 +72,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .collect();
     AvatarCompBin {
         avatars,
+        costumes,
         trials,
         trace_effects,
         weapon_skins,
@@ -92,6 +109,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             },
         ));
         let fashion = AvatarFashion {
+            costume: (avatar.costume_id != 0).then_some(CostumeId(avatar.costume_id)),
             trace_effect: (avatar.trace_effect_id != 0)
                 .then_some(TraceEffectId(avatar.trace_effect_id)),
             weapon_skin: (avatar.weapon_skin_id != 0)
@@ -100,11 +118,47 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         if fashion != AvatarFashion::default() {
             cx.world().entity_mut(entity).insert(fashion);
         }
+        if let Some(fetter) = avatar.fetter {
+            let fetter = AvatarFetter {
+                level: fetter.level,
+                exp: fetter.exp,
+                rewarded: fetter.rewarded_levels.into_iter().collect(),
+            };
+            cx.world().entity_mut(entity).insert(fetter);
+        }
+        if let Some(bin) = avatar.expedition {
+            match ExpeditionState::from_code(bin.state) {
+                Some(state) => {
+                    let expedition = AvatarExpedition {
+                        state,
+                        id: bin.exp_id,
+                        hours: bin.hour_time,
+                        started: UnixMillis(bin.start_ms),
+                    };
+                    cx.world().entity_mut(entity).insert(expedition);
+                }
+                None => warn!("avatar {guid} has expedition state {}", bin.state),
+            }
+        }
+        if let Some(bin) = avatar.mirror {
+            let mirror = MirrorAvatar {
+                kind: SnapshotKind(bin.kind),
+                source: Guid(bin.source_guid),
+            };
+            cx.world()
+                .entity_mut(entity)
+                .insert((mirror, gear_from_bin(bin)));
+        }
+        if !avatar.taken_promote_rewards.is_empty() {
+            let taken = TakenPromoteRewards(avatar.taken_promote_rewards.into_iter().collect());
+            cx.world().entity_mut(entity).insert(taken);
+        }
     }
     for trial in bin.trials {
         load_trial(cx, &trial)?;
     }
     let wardrobe = Wardrobe {
+        costumes: bin.costumes.into_iter().map(CostumeId).collect(),
         trace_effects: bin.trace_effects.into_iter().map(TraceEffectId).collect(),
         weapon_skins: bin.weapon_skins.into_iter().map(WeaponSkinId).collect(),
     };
@@ -209,7 +263,12 @@ fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin
         .filter(|_| !object.contains::<TrialAvatar>())?;
     let core = object.get::<AvatarCore>()?;
     let depots = object.get::<AvatarDepots>();
-    let equipment = object.get::<Equipment>().copied().unwrap_or_default();
+    let mirror = object.get::<MirrorAvatar>();
+    let mut equipment = object.get::<Equipment>().copied().unwrap_or_default();
+    let mirror = mirror.map(|mirror| mirror_to_bin(cx, mirror, &equipment));
+    if mirror.is_some() {
+        equipment = Equipment::default();
+    }
     let fashion = object.get::<AvatarFashion>();
     let item_guid = |item: Option<Entity>| {
         item.and_then(|item| cx.guid_of(item).ok())
@@ -234,14 +293,96 @@ fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin
             .collect(),
         weapon_guid: item_guid(equipment.weapon),
         relic_guids,
+        costume_id: fashion
+            .and_then(|fashion| fashion.costume)
+            .map_or(0, |costume| costume.0),
         trace_effect_id: fashion
             .and_then(|fashion| fashion.trace_effect)
             .map_or(0, |trace| trace.0),
         weapon_skin_id: fashion
             .and_then(|fashion| fashion.weapon_skin)
             .map_or(0, |skin| skin.0),
+        fetter: object.get::<AvatarFetter>().map(|fetter| FetterBin {
+            level: fetter.level,
+            exp: fetter.exp,
+            rewarded_levels: fetter.rewarded.iter().copied().collect(),
+            ..Default::default()
+        }),
+        expedition: object
+            .get::<AvatarExpedition>()
+            .map(|expedition| ExpeditionBin {
+                state: expedition.state as u32,
+                exp_id: expedition.id,
+                hour_time: expedition.hours,
+                start_ms: expedition.started.0,
+                ..Default::default()
+            }),
+        taken_promote_rewards: object
+            .get::<TakenPromoteRewards>()
+            .map(|taken| taken.0.iter().copied().collect())
+            .unwrap_or_default(),
+        mirror,
         ..Default::default()
     })
+}
+
+/// The gear is saved by value, so a load dresses the mirror under fresh guids.
+fn mirror_to_bin(cx: &SaveCx, mirror: &MirrorAvatar, equipment: &Equipment) -> MirrorBin {
+    let world = cx.world();
+    let weapon = equipment
+        .weapon
+        .and_then(|item| world.get::<Weapon>(item))
+        .map(|weapon| WeaponBin {
+            item_id: weapon.item_id.0,
+            level: weapon.level,
+            exp: weapon.exp,
+            promote_level: weapon.promote_level,
+            refinement: weapon.refinement,
+            ..Default::default()
+        });
+    let relics = equipment
+        .relics
+        .iter()
+        .flatten()
+        .filter_map(|item| world.get::<Reliquary>(*item))
+        .map(|relic| ReliquaryBin {
+            item_id: relic.item_id.0,
+            level: relic.level,
+            exp: relic.exp,
+            main_prop_id: relic.main_prop,
+            append_prop_ids: relic.append_props.clone(),
+            ..Default::default()
+        })
+        .collect();
+    MirrorBin {
+        kind: mirror.kind.0,
+        source_guid: mirror.source.0,
+        weapon,
+        relics,
+        ..Default::default()
+    }
+}
+
+fn gear_from_bin(bin: MirrorBin) -> PendingGear {
+    let weapon = bin.weapon.map(|weapon| {
+        TrialGear::Weapon(Weapon {
+            item_id: ItemId(weapon.item_id),
+            level: weapon.level,
+            exp: weapon.exp,
+            promote_level: weapon.promote_level,
+            refinement: weapon.refinement,
+        })
+    });
+    let relics = bin.relics.into_iter().map(|relic| {
+        TrialGear::Reliquary(Reliquary {
+            item_id: ItemId(relic.item_id),
+            level: relic.level,
+            exp: relic.exp,
+            main_prop: relic.main_prop_id,
+            append_props: relic.append_prop_ids,
+        })
+    });
+    PendingGear(weapon.into_iter().chain(relics).collect())
 }
 
 fn depot_to_bin(id: SkillDepotId, state: &DepotState) -> DepotBin {
@@ -275,16 +416,18 @@ fn depot_from_bin(bin: DepotBin) -> (SkillDepotId, DepotState) {
 mod tests {
     use open_shen_proto::game::ActionReasonType;
 
-    use open_shen_types::SkillId;
+    use open_shen_types::{ElementType, SkillId};
 
     use super::*;
-    use crate::avatar::{AddNotify, by_id, obtain};
+    use crate::avatar::mirror::{SnapshotKind, mirror_of, snapshot};
+    use crate::avatar::{AddNotify, by_id, change_element, check_change_element_to, obtain};
+    use crate::basic::born::set_born_data;
     use crate::basic::testing::{
-        AETHER, AETHER_TRACE, BOW_SKIN, DULL_BLADE, Harness, NOW, OTHER_AVATAR, OTHER_TRACE,
-        RELIC_NECKLACE, SWORD_SKIN, UID,
+        AETHER, AETHER_COSTUME, AETHER_TRACE, AETHER_WIND_DEPOT, BOW_SKIN, DULL_BLADE, Harness,
+        NOW, OTHER_AVATAR, OTHER_COSTUME, OTHER_TRACE, RELIC_NECKLACE, SWORD_SKIN, UID,
     };
     use crate::equip::{check_wear, wear};
-    use crate::item::{EquipInit, Weapon, grant_equipment};
+    use crate::item::{EquipInit, Reliquary, TrialEquip, Weapon, grant_equipment};
 
     #[test]
     fn avatar_comp_bin_encodes_to_the_golden_bytes() {
@@ -543,5 +686,158 @@ mod tests {
         assert_eq!(world.get::<AvatarFashion>(avatar), Some(&fashion));
         let scene = &world.get::<AvatarSceneInfo>(avatar).unwrap().0;
         assert_eq!(scene.weapon_skin_id, SWORD_SKIN.0);
+    }
+
+    #[test]
+    fn owned_and_worn_costumes_round_trip() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            reason,
+            AddNotify::Skip,
+        );
+        let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let wardrobe = Wardrobe {
+            costumes: [OTHER_COSTUME, AETHER_COSTUME].into_iter().collect(),
+            ..Wardrobe::default()
+        };
+        harness.world.entity_mut(player).insert(wardrobe.clone());
+        let fashion = AvatarFashion {
+            costume: Some(OTHER_COSTUME),
+            ..AvatarFashion::default()
+        };
+        harness.world.entity_mut(avatar).insert(fashion);
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        let world = &restored.world;
+        assert_eq!(world.get::<Wardrobe>(restored.player), Some(&wardrobe));
+        let avatar = by_id(world, restored.player, OTHER_AVATAR).unwrap();
+        assert_eq!(world.get::<AvatarFashion>(avatar), Some(&fashion));
+        let scene = &world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+        assert_eq!(scene.costume_id, OTHER_COSTUME.0);
+    }
+
+    #[test]
+    fn equipment_links_survive_a_load_in_either_tag_order() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(&mut harness.world, player, AETHER, reason, AddNotify::Skip);
+        let init = EquipInit::NEW_RELIQUARY;
+        let report = grant_equipment(&mut harness.world, player, RELIC_NECKLACE, init);
+        let necklace = report.obtained[0].guid.unwrap();
+        let plan = check_wear(&harness.world, player, Guid::new(UID, 1), necklace).unwrap();
+        wear(&mut harness.world, plan);
+        let mut envelope = harness.snapshot();
+        let avatars = envelope.components[AVATARS.tag].clone();
+        // Tags load in byte order, so this one loads after the item part.
+        let late = PersistEntry {
+            tag: "player-core/zz-avatars",
+            ..AVATARS
+        };
+        envelope.components.insert(late.tag.to_owned(), avatars);
+
+        for avatars in [AVATARS, late] {
+            let mut registrar = Registrar::new();
+            registrar.persist(avatars);
+            registrar.persist(crate::item::ITEMS);
+            let registry = registrar.finish().unwrap();
+            let mut world = Harness::empty(NOW).world;
+            let role = WorldRole::Owner;
+            let player = registry
+                .restore_player(&mut world, UID, &envelope, role)
+                .unwrap();
+
+            let aether = world
+                .resource::<GuidIndex>()
+                .get(Guid::new(UID, 1))
+                .unwrap();
+            let equipment = world.get::<Equipment>(aether).unwrap();
+            let weapon = equipment.weapon.unwrap();
+            let relic = equipment.relics[1].unwrap();
+            assert_eq!(world.get::<ObjectGuid>(relic), Some(&ObjectGuid(necklace)));
+            assert_eq!(world.get::<EquippedBy>(relic), Some(&EquippedBy(aether)));
+            assert_eq!(world.get::<EquippedBy>(weapon), Some(&EquippedBy(aether)));
+            assert_eq!(world.get::<Weapon>(weapon).unwrap().item_id, DULL_BLADE);
+            assert_eq!(
+                owner_of(&world, relic).map(|(owner, _)| owner),
+                Some(player)
+            );
+        }
+    }
+
+    #[test]
+    fn a_round_trip_keeps_every_depot_of_a_traveler() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
+        harness.settle();
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        let plan = check_change_element_to(&harness.world, player, ElementType::Wind).unwrap();
+        change_element(&mut harness.world, plan);
+        let mut saved = harness.world.get::<AvatarDepots>(aether).unwrap().clone();
+        let wind = saved.depots.get_mut(&AETHER_WIND_DEPOT).unwrap();
+        wind.talents.insert(TalentId(901));
+        harness.world.entity_mut(aether).insert(saved.clone());
+        assert_eq!(saved.depots.len(), 2);
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        let aether = by_id(&restored.world, restored.player, AETHER).unwrap();
+        let depots = restored.world.get::<AvatarDepots>(aether).unwrap();
+        assert_eq!(depots, &saved);
+        assert_eq!(depots.current, AETHER_WIND_DEPOT);
+    }
+
+    #[test]
+    fn a_mirror_round_trips_with_its_kind_and_gear() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(&mut harness.world, player, AETHER, reason, AddNotify::Skip);
+        let source = Guid::new(UID, 1);
+        let init = EquipInit::NEW_RELIQUARY;
+        let report = grant_equipment(&mut harness.world, player, RELIC_NECKLACE, init);
+        let necklace = report.obtained[0].guid.unwrap();
+        let plan = check_wear(&harness.world, player, source, necklace).unwrap();
+        wear(&mut harness.world, plan);
+        let kind = SnapshotKind::TEAM_CHAIN_ACTIVITY;
+        let copy = snapshot(&mut harness.world, player, source, kind).unwrap();
+        let copied = harness.world.resource::<GuidIndex>().get(copy).unwrap();
+        let core = *harness.world.get::<AvatarCore>(copied).unwrap();
+        let relic = harness.world.get::<Equipment>(copied).unwrap().relics[1].unwrap();
+        let relic = harness.world.get::<Reliquary>(relic).unwrap().clone();
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        let world = &restored.world;
+        let player = restored.player;
+        assert_eq!(mirror_of(world, player, source, kind), Some(copy));
+        let copied = world.resource::<GuidIndex>().get(copy).unwrap();
+        assert_eq!(world.get::<AvatarCore>(copied), Some(&core));
+        let gear = *world.get::<Equipment>(copied).unwrap();
+        let weapon = gear.weapon.unwrap();
+        assert_eq!(world.get::<Weapon>(weapon).unwrap().item_id, DULL_BLADE);
+        assert!(world.get::<TrialEquip>(weapon).is_some());
+        let necklace_copy = gear.relics[1].unwrap();
+        assert_eq!(world.get::<Reliquary>(necklace_copy), Some(&relic));
+        assert_eq!(
+            world.get::<EquippedBy>(necklace_copy),
+            Some(&EquippedBy(copied))
+        );
+        assert_eq!(
+            by_id(world, player, AETHER),
+            world.resource::<GuidIndex>().get(source)
+        );
+        let scene = &world.get::<AvatarSceneInfo>(copied).unwrap().0;
+        assert_eq!(scene.reliquary_list.len(), 1);
     }
 }

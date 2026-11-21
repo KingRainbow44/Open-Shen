@@ -9,7 +9,7 @@ use open_shen_types::{AvatarId, Guid, ItemCount, ItemId};
 use tracing::{error, warn};
 
 use super::level::raise_to_level;
-use super::{AvatarCore, AvatarDepots, Roster, avatar_info, by_id, info, props};
+use super::{AvatarCore, AvatarDepots, AvatarFetter, Roster, avatar_info, by_id, info, props};
 use crate::basic::guid::next_guid;
 use crate::basic::profile;
 use crate::event::{PlayerEventKind, emit_player};
@@ -94,6 +94,7 @@ fn obtain_by_card(
             born,
         },
         depots,
+        AvatarFetter::default(),
     ));
     // Official `addFormalAvatar` fails without its initial weapon.
     let Some(weapon) = grant_initial_weapon(world, player, row.initial_weapon) else {
@@ -222,6 +223,26 @@ pub fn constellation_item(tables: &AvatarTables, avatar_id: AvatarId) -> Option<
         .find(|id| **id != 0)?;
     let item = tables.talents.get(*first)?.main_cost_item_id;
     (item.0 != 0).then_some(item)
+}
+
+/// 7.2 `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`, which 3.4 lacks: `count` of its constellation item.
+pub fn add_talent_material(
+    world: &mut World,
+    player: Entity,
+    avatar_id: AvatarId,
+    count: u32,
+    reason: ActionReasonType,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(item) = constellation_item(data.avatar(), avatar_id) else {
+        warn!(
+            "avatar {} has no constellation item; {count} talent material lost",
+            avatar_id.0
+        );
+        return;
+    };
+    let line = ItemCount { item, count };
+    grant(world, player, &[line], reason.into());
 }
 
 /// A duplicate's transfer item, recovered from 7.2 data: the Stella Fortuna for a five-star at six.

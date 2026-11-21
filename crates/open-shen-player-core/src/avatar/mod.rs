@@ -1,9 +1,13 @@
 //! The avatar roster: obtaining avatars, the `Roster` index, the avatar save part and notifies.
 
 mod depot;
+pub mod expedition;
+mod fashion;
+pub mod fetter;
 pub mod force;
 mod info;
 mod level;
+pub mod mirror;
 mod obtain;
 mod persist;
 pub mod props;
@@ -19,14 +23,19 @@ use open_shen_types::{AvatarId, Guid, SkillDepotId, UnixMillis};
 use tracing::warn;
 
 pub use depot::{DepotPlan, change_element, check_change_element_to};
+pub use fashion::{CostumeId, CostumePlan, change_costume, check_change_costume, unlock_costume};
+pub(crate) use fashion::{owned_costumes, worn_costume};
+pub use fetter::AvatarFetter;
 pub use info::{WorldAvatarView, avatar_data_notify, avatar_info, level_prop_pair, notify_all};
 pub(crate) use info::{scene_relic, scene_weapon, write_scene_info};
 pub use level::{
-    AvatarExpOutcome, PromotePlan, UpgradePlan, add_exp, check_promote, check_upgrade, max_level,
-    promote, upgrade, upgrade_in_order,
+    AvatarExpOutcome, PromotePlan, TakenPromoteRewards, UpgradePlan, add_exp, check_promote,
+    check_upgrade, max_level, promote, take_promote_reward, upgrade, upgrade_in_order,
 };
 pub(crate) use obtain::gain_from_card;
-pub use obtain::{AddNotify, ObtainOutcome, constellation_item, duplicate_item, obtain};
+pub use obtain::{
+    AddNotify, ObtainOutcome, add_talent_material, constellation_item, duplicate_item, obtain,
+};
 pub use persist::AVATARS;
 pub use skill::{
     DepotState, ProudSkillId, SkillPlan, TalentId, TalentPlan, check_skill_upgrade,
@@ -122,6 +131,13 @@ pub fn talent_count(world: &World, avatar: Entity) -> u32 {
         .map_or(0, |state| state.talents.len() as u32)
 }
 
+/// Neither a trial nor a mirror avatar; true for one `Roster` hides.
+pub(crate) fn is_formal(world: &World, avatar: Entity) -> bool {
+    world.get::<AvatarCore>(avatar).is_some()
+        && world.get::<TrialAvatar>(avatar).is_none()
+        && world.get::<mirror::MirrorAvatar>(avatar).is_none()
+}
+
 pub fn choose_avatar(world: &World, player: Entity) -> Option<Guid> {
     world.get::<ChooseAvatar>(player).map(|choose| choose.0)
 }
@@ -129,14 +145,23 @@ pub fn choose_avatar(world: &World, player: Entity) -> Option<Guid> {
 pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(AVATARS);
     registrar.on_player(PlayerPhase::Spawned, on_spawned);
+    registrar.on_player(PlayerPhase::Login, fashion::unlock_default_costumes);
     registrar.login_notify(BURST_RANK, notify_all);
     registrar.on_request(level::on_avatar_promote);
+    registrar.on_request(level::on_avatar_promote_get_reward);
     registrar.on_request(skill::on_avatar_skill_upgrade);
     registrar.on_request(skill::on_unlock_avatar_talent);
+    registrar.on_request(expedition::on_all_data);
+    registrar.on_request(expedition::on_call_back);
+    registrar.on_request(expedition::on_get_reward);
+    registrar.on_request(expedition::on_start);
+    registrar.on_request(fashion::on_avatar_change_costume);
+    registrar.on_request(fetter::on_avatar_fetter_level_reward);
     registrar.on_request(skin::on_avatar_change_trace_effect);
     registrar.on_request(skin::on_avatar_change_weapon_skin);
     registrar.react(|schedule| {
         schedule.add_systems(trial::despawn_removed.in_set(Phase::Player));
+        schedule.add_systems(mirror::despawn_removed.in_set(Phase::Player));
     });
 }
 
@@ -157,6 +182,10 @@ fn on_spawned(world: &mut World, player: Entity) {
             continue;
         }
         roster.0.insert(avatar_id, avatar);
+        if world.get::<AvatarFetter>(avatar).is_none() {
+            world.entity_mut(avatar).insert(AvatarFetter::default());
+        }
+        expedition::resume(world, avatar);
         open_depots(world, avatar, data.avatar());
         props::rebuild_base(world, avatar);
         props::rebuild_equip(world, avatar);
@@ -166,6 +195,7 @@ fn on_spawned(world: &mut World, player: Entity) {
     }
     world.entity_mut(player).insert(roster);
     trial::rebuild_loaded(world, player);
+    mirror::rebuild_loaded(world, player);
 }
 
 pub(super) fn open_depots(world: &mut World, avatar: Entity, tables: &AvatarTables) {
@@ -189,11 +219,12 @@ fn loaded_avatars(world: &World, player: Entity) -> Vec<(Guid, AvatarId, Entity)
     let mut loaded = Vec::new();
     for child in children.iter().copied() {
         let object = world.entity(child);
-        let (Some(avatar), Some(guid), true, false) = (
+        let (Some(avatar), Some(guid), true, false, false) = (
             object.get::<Avatar>(),
             object.get::<ObjectGuid>(),
             object.contains::<AvatarCore>(),
             object.contains::<TrialAvatar>(),
+            object.contains::<mirror::MirrorAvatar>(),
         ) else {
             continue;
         };

@@ -10,7 +10,7 @@ use open_shen_proto::game::{
 };
 use open_shen_types::{Guid, ItemId};
 
-use super::{by_guid, info};
+use super::{CostumeId, by_guid, info};
 
 /// A trace effect, the `itemId` of its `AvatarTraceEffectExcelConfigData` row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -23,6 +23,7 @@ pub struct WeaponSkinId(pub u32);
 /// Player entity: the cosmetics the player owns.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Wardrobe {
+    pub costumes: BTreeSet<CostumeId>,
     pub trace_effects: BTreeSet<TraceEffectId>,
     pub weapon_skins: BTreeSet<WeaponSkinId>,
 }
@@ -30,6 +31,8 @@ pub struct Wardrobe {
 /// Avatar entity: the cosmetics it wears.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AvatarFashion {
+    /// `None` wears the default outfit.
+    pub costume: Option<CostumeId>,
     pub trace_effect: Option<TraceEffectId>,
     pub weapon_skin: Option<WeaponSkinId>,
 }

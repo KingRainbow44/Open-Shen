@@ -26,6 +26,7 @@ fn real_pack() -> Option<Arc<ResourcePack>> {
         Area::Item,
         Area::Drop,
         Area::Quest,
+        Area::Scene,
     ];
     Some(Arc::new(ResourcePack::load(&config, &areas).unwrap()))
 }

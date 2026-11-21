@@ -1,0 +1,4 @@
+[
+  { "avatarId": 10000901, "fetterId": 99101,
+    "openConds": [{ "condType": "FETTER_COND_FETTER_LEVEL", "paramList": [2] }, {}] }
+]

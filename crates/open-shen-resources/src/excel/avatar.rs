@@ -1,5 +1,5 @@
 use open_shen_types::{
-    AvatarId, ElementType, FightProp, ItemCount, ItemId, RewardId, SkillDepotId, SkillId,
+    AvatarId, DropId, ElementType, FightProp, ItemCount, ItemId, RewardId, SkillDepotId, SkillId,
     WeaponType,
 };
 use serde::{Deserialize, Deserializer};
@@ -34,6 +34,19 @@ pub struct AvatarRow {
     /// A `FeatureTagGroupExcelConfigData` group; 0 is none.
     #[serde(rename = "featureTagGroupID")]
     pub feature_tag_group_id: u32,
+    pub avatar_identity_type: AvatarIdentityType,
+}
+
+/// The data leaves `MASTER`, the enum's 0, out, so the two travelers carry no value.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum AvatarIdentityType {
+    #[default]
+    #[serde(rename = "AVATAR_IDENTITY_MASTER")]
+    Master,
+    #[serde(rename = "AVATAR_IDENTITY_NORMAL")]
+    Normal,
+    #[serde(other)]
+    Unknown,
 }
 
 /// `QUALITY_ORANGE` and `QUALITY_ORANGE_SP` are five-star.
@@ -182,6 +195,8 @@ pub struct AvatarCostumeRow {
     pub character_id: AvatarId,
     pub item_id: ItemId,
     pub is_default: bool,
+    /// Owned by every player from login, official `getDefaultUnlockCostumeSet`.
+    pub is_default_unlock: bool,
 }
 
 /// A 7.2 trace effect; its id is the `itemId` that unlocks it.
@@ -277,6 +292,126 @@ pub struct AvatarTalentRow {
     #[serde(deserialize_with = "add_props")]
     pub add_props: Vec<AddProp>,
     pub param_list: Vec<f32>,
+}
+
+/// `AvatarFettersLevelExcelConfigData`: the exp that fills one friendship level.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FetterLevelRow {
+    pub fetter_level: u32,
+    pub need_exp: u32,
+}
+
+/// `FetterCharacterCardExcelConfigData`: the reward, a name card, at one friendship level.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FetterCardRow {
+    pub avatar_id: AvatarId,
+    pub fetter_level: u32,
+    pub reward_id: RewardId,
+}
+
+/// A `FetterInfoExcelConfigData` profile entry or a `FettersExcelConfigData` voice line.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FetterRow {
+    pub fetter_id: u32,
+    pub avatar_id: AvatarId,
+    #[serde(deserialize_with = "fetter_conds")]
+    pub open_conds: Vec<FetterCond>,
+    #[serde(deserialize_with = "fetter_conds")]
+    pub finish_conds: Vec<FetterCond>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FetterCond {
+    pub cond_type: FetterCondType,
+    pub param_list: Vec<u32>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum FetterCondType {
+    #[default]
+    #[serde(rename = "FETTER_COND_NONE")]
+    None,
+    #[serde(rename = "FETTER_COND_AVATAR_PROMOTE_LEVEL")]
+    AvatarPromoteLevel,
+    #[serde(rename = "FETTER_COND_AVATAR_LEVEL")]
+    AvatarLevel,
+    #[serde(rename = "FETTER_COND_FETTER_LEVEL")]
+    FetterLevel,
+    #[serde(rename = "FETTER_COND_FINISH_QUEST")]
+    FinishQuest,
+    #[serde(rename = "FETTER_COND_FINISH_PARENT_QUEST")]
+    FinishParentQuest,
+    #[serde(rename = "FETTER_COND_PLAYER_BIRTHDAY")]
+    PlayerBirthday,
+    #[serde(rename = "FETTER_COND_UNLOCK_TRANS_POINT")]
+    UnlockTransPoint,
+    #[serde(rename = "FETTER_COND_NOT_OPEN")]
+    NotOpen,
+    #[serde(other)]
+    Unknown,
+}
+
+/// `ExpeditionDataExcelConfigData`: one expedition and its reward drop per duration.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExpeditionRow {
+    pub id: u32,
+    pub city_id: u32,
+    pub open_condition_vec: Vec<ExpeditionOpenCond>,
+    #[serde(deserialize_with = "time_rewards")]
+    pub time_reward_vec: Vec<ExpeditionTimeReward>,
+}
+
+/// Official skips a condition whose `para` is 0, padding included.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ExpeditionOpenCond {
+    #[serde(rename = "type")]
+    pub cond_type: ExpeditionOpenCondType,
+    pub para: u32,
+    pub para2: u32,
+}
+
+/// The 7.2 data leaves the level type out, as it is the enum's 0.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum ExpeditionOpenCondType {
+    /// `para` is the player level.
+    #[default]
+    #[serde(rename = "EXP_OPEN_COND_LEVEL")]
+    Level,
+    /// `para` is the point, `para2` its scene.
+    #[serde(rename = "EXP_OPEN_COND_POINT")]
+    Point,
+    /// `para` is a quest that must be finished.
+    #[serde(rename = "EXP_OPEN_COND_QUEST")]
+    Quest,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExpeditionTimeReward {
+    pub htime: u32,
+    pub reward_drop_id: DropId,
+}
+
+fn fetter_conds<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<FetterCond>, D::Error> {
+    let mut conds = Vec::<FetterCond>::deserialize(deserializer)?;
+    conds.retain(|cond| cond.cond_type != FetterCondType::None);
+    Ok(conds)
+}
+
+fn time_rewards<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<ExpeditionTimeReward>, D::Error> {
+    let mut rewards = Vec::<ExpeditionTimeReward>::deserialize(deserializer)?;
+    rewards.retain(|reward| reward.htime != 0);
+    Ok(rewards)
 }
 
 /// An `addProps` column with its `{}` padding dropped.
@@ -376,6 +511,35 @@ impl Row for ProudSkillRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.proud_skill_id
+    }
+}
+
+impl Row for FetterLevelRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.fetter_level
+    }
+}
+
+impl Row for FetterCardRow {
+    type Key = AvatarId;
+    fn key(&self) -> AvatarId {
+        self.avatar_id
+    }
+}
+
+/// Keyed by avatar, for a `MultiTable` of each avatar's entries.
+impl Row for FetterRow {
+    type Key = AvatarId;
+    fn key(&self) -> AvatarId {
+        self.avatar_id
+    }
+}
+
+impl Row for ExpeditionRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
     }
 }
 
@@ -571,5 +735,72 @@ mod tests {
         assert_eq!(relic.reliquary_id, ItemId(20002));
         assert_eq!((relic.id, relic.level, relic.main_prop_id), (1, 1, 12001));
         assert_eq!(relic.append_prop_list, [501021]);
+    }
+
+    #[test]
+    fn an_avatar_without_an_identity_type_is_a_master_as_the_travelers_are() {
+        let traveler: AvatarRow = serde_json::from_str(r#"{"id": 10000005}"#).unwrap();
+        let normal: AvatarRow = serde_json::from_str(
+            r#"{"id": 10000002, "avatarIdentityType": "AVATAR_IDENTITY_NORMAL"}"#,
+        )
+        .unwrap();
+
+        assert_eq!(traveler.avatar_identity_type, AvatarIdentityType::Master);
+        assert_eq!(normal.avatar_identity_type, AvatarIdentityType::Normal);
+    }
+
+    #[test]
+    fn a_fetter_row_drops_its_padding_conds() {
+        let row: FetterRow = serde_json::from_str(
+            r#"{"avatarId": 10000005, "fetterId": 1002,
+                "openConds": [{"condType": "FETTER_COND_UNLOCK_TRANS_POINT", "paramList": [3, 10]},
+                              {}, {}, {}],
+                "finishConds": [{"condType": "FETTER_COND_NOT_OPEN"}, {}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!((row.avatar_id, row.fetter_id), (AvatarId(10000005), 1002));
+        let open = FetterCond {
+            cond_type: FetterCondType::UnlockTransPoint,
+            param_list: vec![3, 10],
+        };
+        assert_eq!(row.open_conds, [open]);
+        assert_eq!(row.finish_conds.len(), 1);
+        assert_eq!(row.finish_conds[0].cond_type, FetterCondType::NotOpen);
+        let story: FetterRow =
+            serde_json::from_str(r#"{"avatarId": 1, "fetterId": 2, "openConds": [{}]}"#).unwrap();
+        assert!(story.open_conds.is_empty());
+    }
+
+    #[test]
+    fn an_expedition_row_reads_its_untyped_level_cond_and_drops_padding_rewards() {
+        let row: ExpeditionRow = serde_json::from_str(
+            r#"{"cityId": 1, "id": 101,
+                "openConditionVec": [{"para": 14},
+                                     {"para": 7, "para2": 3, "type": "EXP_OPEN_COND_POINT"}, {}],
+                "timeRewardVec": [{"htime": 4, "rewardDropId": 205010100, "rewardPreview": 1011},
+                                  {}]}"#,
+        )
+        .unwrap();
+
+        let conds: Vec<_> = row
+            .open_condition_vec
+            .iter()
+            .map(|cond| (cond.cond_type, cond.para, cond.para2))
+            .collect();
+        assert_eq!(
+            conds,
+            [
+                (ExpeditionOpenCondType::Level, 14, 0),
+                (ExpeditionOpenCondType::Point, 7, 3),
+                (ExpeditionOpenCondType::Level, 0, 0),
+            ]
+        );
+        let reward = ExpeditionTimeReward {
+            htime: 4,
+            reward_drop_id: DropId(205010100),
+        };
+        assert_eq!(row.time_reward_vec, [reward]);
+        assert_eq!(row.city_id, 1);
     }
 }

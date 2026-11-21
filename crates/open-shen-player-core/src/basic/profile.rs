@@ -244,12 +244,16 @@ pub fn unlock_pictures(
     }
 }
 
-/// Repairs a save from before pictures were unlocked: the default ones and each owned avatar's.
+/// Repairs an old save: default pictures, each owned avatar's and costume's.
 pub(crate) fn backfill_pictures(world: &mut World, player: Entity) {
     unlock_pictures(world, player, ProfilePictureUnlockType::ByDefault, 0);
     let by_avatar = ProfilePictureUnlockType::ByAvatar;
     for avatar_id in crate::avatar::ids(world, player) {
         unlock_pictures(world, player, by_avatar, avatar_id.0);
+    }
+    let by_costume = ProfilePictureUnlockType::ByCostume;
+    for costume in crate::avatar::owned_costumes(world, player) {
+        unlock_pictures(world, player, by_costume, costume);
     }
     rebuild_shared(world, player);
 }
@@ -264,6 +268,25 @@ pub fn unlock_picture(world: &mut World, player: Entity, picture: ProfilePicture
     }
     let mut profile = world.get_mut::<Profile>(player).expect("read above");
     profile.pictures.insert(picture);
+}
+
+/// Official `onAvatarCostumeChange`: a head image of `avatar_id` takes its new costume.
+pub(crate) fn follow_costume(world: &mut World, player: Entity, avatar_id: AvatarId, costume: u32) {
+    let Some(head) = world
+        .get::<Profile>(player)
+        .map(|profile| profile.head_image)
+    else {
+        return;
+    };
+    if head.avatar_id != avatar_id || head.costume_id == costume {
+        return;
+    }
+
+    let mut profile = world.get_mut::<Profile>(player).expect("read above");
+    profile.head_image.costume_id = costume;
+    rebuild_shared(world, player);
+    let field = ProfileField::HeadImage;
+    emit_player(world, player, PlayerEventKind::ProfileChanged { field });
 }
 
 /// Sets an audited text, rebuilds the card and tells the client.
@@ -512,16 +535,16 @@ fn on_set_head_image(
     }
 }
 
-/// Official: a formal avatar of the roster, wearing its picture; no costume until the wardrobe.
+/// Official: a formal avatar of the roster, in its worn costume, wearing its picture.
 fn set_head_image(world: &mut World, player: Entity, avatar_id: AvatarId) -> Result<(), Retcode> {
-    if crate::avatar::by_id(world, player, avatar_id).is_none() {
-        return Err(Retcode::CAN_NOT_FIND_AVATAR);
-    }
+    let avatar =
+        crate::avatar::by_id(world, player, avatar_id).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
+    let costume_id = crate::avatar::worn_costume(world, avatar);
     let picture = avatar_picture(world, player, avatar_id).unwrap_or_default();
     let mut profile = world.get_mut::<Profile>(player).ok_or(Retcode::FAIL)?;
     profile.head_image = HeadImage {
         avatar_id,
-        costume_id: 0,
+        costume_id,
         picture,
     };
     rebuild_shared(world, player);
@@ -628,6 +651,7 @@ fn is_special(kind: ProfilePictureUnlockType) -> bool {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{ActionReasonType, Birthday as BirthdayMessage};
+    use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::ConstValueRow;
 
     use super::*;
@@ -635,7 +659,8 @@ mod tests {
     use crate::basic::audit::AuditRules;
     use crate::basic::born::set_born_data;
     use crate::basic::testing::{
-        AETHER, AETHER_PICTURE, DEFAULT_PICTURE, Harness, ITEM_PICTURE, OTHER_AVATAR, OTHER_PICTURE,
+        AETHER, AETHER_PICTURE, COSTUME_PICTURE, DEFAULT_PICTURE, Harness, ITEM_PICTURE,
+        OTHER_AVATAR, OTHER_COSTUME, OTHER_PICTURE,
     };
 
     fn birthday_message(month: u32, day: u32) -> BirthdayMessage {
@@ -815,6 +840,12 @@ mod tests {
         assert_eq!(unchanged.signature, "Hi");
     }
 
+    /// The avatar `Login` hook announces each new default unlock costume; profile sends nothing.
+    fn only_default_costume_gains(sent: Vec<Packet>) -> bool {
+        let gain = MessageKind::AvatarGainCostumeNotify;
+        sent.iter().all(|packet| packet.kind() == gain)
+    }
+
     #[test]
     fn login_unlocks_and_wears_the_default_name_card() {
         let mut harness = Harness::spawned();
@@ -825,7 +856,7 @@ mod tests {
         assert_eq!(profile.name_card, ItemId(210_001));
         let card = &harness.world.get::<PlayerCard>(player).unwrap().0;
         assert_eq!(card.name_card_id, 210_001);
-        assert!(harness.sent().is_empty());
+        assert!(only_default_costume_gains(harness.sent()));
     }
 
     #[test]
@@ -909,6 +940,39 @@ mod tests {
     }
 
     #[test]
+    fn a_head_image_takes_the_avatar_s_worn_costume() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        obtain_other(&mut harness);
+        avatar::unlock_costume(&mut harness.world, player, OTHER_COSTUME);
+        let guid = avatar::by_id(&harness.world, player, OTHER_AVATAR)
+            .and_then(|avatar| harness.world.get::<ObjectGuid>(avatar))
+            .unwrap()
+            .0;
+        let plan = avatar::check_change_costume(&harness.world, player, guid, Some(OTHER_COSTUME));
+        avatar::change_costume(&mut harness.world, plan.unwrap());
+
+        let rsp = set_head_image(&mut harness, OTHER_AVATAR);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.profile_picture.unwrap().costume_id, OTHER_COSTUME.0);
+    }
+
+    #[test]
+    fn login_backfills_an_owned_costume_s_picture() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        avatar::unlock_costume(&mut harness.world, player, OTHER_COSTUME);
+        let mut profile = harness.world.get_mut::<Profile>(player).unwrap();
+        profile.pictures.clear();
+
+        harness.login();
+
+        let profile = harness.world.get::<Profile>(player).unwrap();
+        assert!(profile.pictures.contains(&COSTUME_PICTURE));
+    }
+
+    #[test]
     fn obtaining_an_avatar_unlocks_its_picture() {
         let mut harness = Harness::spawned();
         obtain_other(&mut harness);
@@ -936,7 +1000,7 @@ mod tests {
         let card = &harness.world.get::<PlayerCard>(player).unwrap().0;
         let worn = card.profile_picture.as_ref().unwrap();
         assert_eq!(worn.picture_id, AETHER_PICTURE.0);
-        assert!(harness.sent().is_empty());
+        assert!(only_default_costume_gains(harness.sent()));
     }
 
     #[test]

@@ -250,8 +250,9 @@ Sources: 056's `avatar::obtain` (`ByAvatar`, the avatar id; the born traveler in
 `grant` of a `useOnGain` item with `ITEM_USE_UNLOCK_PROFILE_PICTURE`, whose first param is the
 picture id; 058's parent quest finish (`ByParentQuest`, the main quest id). Every `Login` repairs a
 save made before these existed (agent, like the default name card): the `ByDefault` rows and each
-owned avatar's `ByAvatar` rows here, each finished parent's in 058. `ByCostume` waits on 056's
-wardrobe. A head image whose picture is 0 wears the head avatar's unlocked `ByAvatar` picture at
+owned avatar's `ByAvatar` rows here, each finished parent's in 058. `ByCostume` rows (the costume
+id) are unlocked by 056's `unlock_costume` and by the `Login` repair for each owned costume. A
+head image whose picture is 0 wears the head avatar's unlocked `ByAvatar` picture at
 each `PlayerCard` rebuild, so the born traveler's picture is worn, and `SetPlayerHeadImageReq`
 wears the chosen avatar's. The 7.x client does not take a pushed list: it asks with
 `GetProfilePictureDataReq`, and `GetProfilePictureDataRsp.special_profile_picture_list` holds only
@@ -1432,6 +1433,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 - [x] 017 rows for player level, level lock, open state, const values, profile pictures.
 - [ ] `guid.rs`, `props.rs`: tests, then code, including the batching react system.
 - [ ] `profile.rs`: tests, then code and handlers.
+  - [x] `ByCostume` pictures and the friendship level 10 name card (through 056's fetter reward
+    grant).
 - [ ] `audit.rs`: tests, then `submit`, `on_result`, `auto_pass`, `born_audit`, `born_verdict`,
   the `AuditResult` offline op handler and the `[game.audit]` rules; hand 032 the `SubmitAudit`
   and `BornAudit` contracts, 031 the born sequence and 035 the verdict command.
@@ -1784,3 +1787,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   written silently so the born burst carries it, instead of a grant whose notifies reached the
   client before that burst; the resin comment now credits only `onRefresh` with dropping a closed
   deadline. In-game checks unchanged and not run.
+- [11-20-2026] (21:25:50) From 056 on `feat/player-core-avatar-rest`: owning a costume unlocks its
+  `ByCostume` pictures, the `Login` repair adds those of owned costumes, the head image follows
+  the worn costume, and the friendship level 10 reward's name card unlocks through the same
+  `useOnGain` grant. `ProfilePictureChangeNotify` has no base command id, so the client is not
+  told of a changed head image yet. In-game check recorded unticked, not run.
+- [11-20-2026] (22:07:57) From 056's review fixes on `feat/player-core-avatar-rest`: the design
+  now says `ByCostume` pictures are unlocked by `unlock_costume` and the `Login` repair, and the
+  costume picture check names the item that grants Aether's costume (340023). In-game checks
+  unchanged and not run.

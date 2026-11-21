@@ -5,15 +5,16 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    AbilityState, ActionKind, ActionParams, AnimalEntity, Area, BuffStackType, CombatProperty,
-    ConfigPredicate, CookFoodType, CountRange, DropEntry, DynamicFloat, GivingMethod, ItemUseOp,
-    ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType,
-    MixinKind, MixinParams, NameKind, NameMatch, Op, OpenStateCondType, OverlaySource, PackDir,
-    PackError, PathHash, PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType,
-    QuestContentType, QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack,
-    ResourcesConfig, ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType,
-    SubfieldEntityType, TalentMixin, TalentType, Token, TypeName, WatcherPredicateType,
-    WatcherTriggerType, WorldAreaType, ZONE_AMBUSH_MONSTER, key_hash,
+    AbilityState, ActionKind, ActionParams, AnimalEntity, Area, AvatarIdentityType, BuffStackType,
+    CombatProperty, ConfigPredicate, CookFoodType, CountRange, DropEntry, DynamicFloat,
+    ExpeditionOpenCondType, GivingMethod, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams,
+    LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch, Op,
+    OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind,
+    PredicateParams, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
+    RecipeType, RefreshType, ResourcePack, ResourcesConfig, ScenePointKind, SceneRouteType,
+    ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token,
+    TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaType, ZONE_AMBUSH_MONSTER,
+    key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -231,6 +232,7 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_fixture_player_rows(resources);
     assert_fixture_scene_rows(resources);
     assert_fixture_avatar_rows(resources);
+    assert_fixture_fetter_and_expedition_rows(resources);
     assert_fixture_weapon_rows(resources);
     assert_fixture_monster_rows(resources);
     assert_fixture_item_and_drop_rows(resources);
@@ -490,6 +492,35 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
     assert_eq!(subfields.drop_id(ore_dig, 41), Some(DropId(9000100)));
 }
 
+fn assert_fixture_fetter_and_expedition_rows(resources: &ResourcePack) {
+    let avatar = resources.avatar();
+    let fixture = AvatarId(10000901);
+    assert_eq!(avatar.fetter_levels.get(2).unwrap().need_exp, 1550);
+    let cards: Vec<_> = avatar
+        .fetter_cards
+        .get(fixture)
+        .iter()
+        .map(|card| (card.fetter_level, card.reward_id))
+        .collect();
+    assert_eq!(cards, [(10, RewardId(990010)), (6, RewardId(990006))]);
+    let mut fetters: Vec<u32> = avatar
+        .fetters
+        .get(fixture)
+        .iter()
+        .map(|row| row.fetter_id)
+        .collect();
+    fetters.sort_unstable();
+    assert_eq!(fetters, [99001, 99101, 99201, 99301, 99401]);
+    let expedition = avatar.expeditions.get(101).unwrap();
+    assert_eq!(expedition.open_condition_vec.len(), 3);
+    let hours: Vec<u32> = expedition
+        .time_reward_vec
+        .iter()
+        .map(|reward| reward.htime)
+        .collect();
+    assert_eq!(hours, [4, 8]);
+}
+
 fn assert_fixture_avatar_rows(resources: &ResourcePack) {
     let avatar = resources.avatar();
     let traveller = avatar.avatars.get(AvatarId(10000901)).unwrap();
@@ -538,6 +569,7 @@ fn assert_fixture_avatar_rows(resources: &ResourcePack) {
     assert_eq!(costume.character_id, AvatarId(10000901));
     assert_eq!(costume.item_id, ItemId(349001));
     assert!(!costume.is_default);
+    assert!(costume.is_default_unlock);
     assert!(avatar.costumes.get(290100).unwrap().is_default);
     let first = avatar.proud_skills.get(990201).unwrap();
     assert!(first.cost_items.is_empty() && first.add_props.is_empty());
@@ -1986,6 +2018,41 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
 }
 
 #[test]
+fn the_real_pack_fetter_and_expedition_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Avatar]).unwrap();
+
+    let avatar = resources.avatar();
+    assert_eq!(avatar.fetter_levels.len(), 10);
+    assert_eq!(avatar.fetter_levels.get(10).unwrap().need_exp, 6325);
+    let amber = avatar.fetter_cards.get(AvatarId(10000021));
+    let card: Vec<_> = amber
+        .iter()
+        .map(|card| (card.fetter_level, card.reward_id))
+        .collect();
+    assert_eq!(card, [(10, RewardId(241001))]);
+    assert_eq!(avatar.fetter_cards.len(), 126);
+    assert_eq!(avatar.fetters.len(), 9330 + 126 + 990 + 590 + 372);
+    let masters: Vec<AvatarId> = avatar
+        .avatars
+        .iter()
+        .filter(|row| row.avatar_identity_type == AvatarIdentityType::Master)
+        .map(|row| row.id)
+        .collect();
+    assert_eq!(masters, [AvatarId(10000005), AvatarId(10000007)]);
+    assert_eq!(avatar.expeditions.len(), 48);
+    let first = avatar.expeditions.get(101).unwrap();
+    let point = first.open_condition_vec[1];
+    assert_eq!(point.cond_type, ExpeditionOpenCondType::Point);
+    assert_eq!((point.para, point.para2), (7, 3));
+    assert_eq!(first.time_reward_vec.len(), 4);
+    assert_eq!(first.time_reward_vec[0].reward_drop_id, DropId(205010100));
+}
+
+#[test]
 fn the_real_pack_avatar_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;
@@ -2131,6 +2198,13 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
     assert_eq!(fruhling.character_id, AvatarId(10000002));
     assert_eq!(fruhling.item_id, ItemId(340010));
     assert!(avatar.costumes.get(200200).unwrap().is_default);
+    let default_unlock: Vec<u32> = avatar
+        .costumes
+        .iter()
+        .filter(|row| row.is_default_unlock)
+        .map(|row| row.skin_id)
+        .collect();
+    assert_eq!(default_unlock, [200302, 202101, 204101, 204501]);
     assert_eq!(avatar.proud_skills.len(), 6371);
     let upgrade = avatar.proud_skills.get(23202).unwrap();
     assert_eq!((upgrade.proud_skill_group_id, upgrade.level), (232, 2));

@@ -60,7 +60,9 @@ message ResinRecordBin {
 // The `player-core/avatars` part.
 message AvatarCompBin {
   repeated AvatarBin avatars = 1;
-  // 2 and 3 are kept for costumes and wings.
+  // Owned costumes, the official `owned_costume_id_list`.
+  repeated uint32 costumes = 2;
+  // 3 is kept for wings.
   repeated TrialAvatarBin trials = 4;
   repeated uint32 trace_effects = 5;
   // Owned; each wearer keeps its own `weapon_skin_id`.
@@ -92,10 +94,41 @@ message AvatarBin {
   fixed64 weapon_guid = 9;
   // Bracer to dress, 0 for an empty slot; trailing empty slots may be left out.
   repeated fixed64 relic_guids = 10;
+  // 0 wears the default outfit.
+  uint32 costume_id = 11;
+  FetterBin fetter = 13;
+  ExpeditionBin expedition = 14;
+  // Promote levels whose reward was taken, official `taken_promote_reward_level_list`.
+  repeated uint32 taken_promote_rewards = 16;
   // 0 when none is worn.
   uint32 trace_effect_id = 19;
   // 0 when none is worn.
   uint32 weapon_skin_id = 20;
+  // Set only for a mirror avatar.
+  MirrorBin mirror = 21;
+}
+
+message FetterBin {
+  uint32 level = 1;
+  uint32 exp = 2;
+  repeated uint32 rewarded_levels = 3;
+}
+
+message ExpeditionBin {
+  // The client's `AvatarExpeditionState`.
+  uint32 state = 1;
+  uint32 exp_id = 2;
+  uint32 hour_time = 3;
+  fixed64 start_ms = 4;
+}
+
+// A mirror keeps copies of its source's gear, rebuilt with fresh guids on load.
+message MirrorBin {
+  // The official `AvatarSnapshotType`.
+  uint32 kind = 1;
+  fixed64 source_guid = 2;
+  WeaponBin weapon = 3;
+  repeated ReliquaryBin relics = 4;
 }
 
 message DepotBin {

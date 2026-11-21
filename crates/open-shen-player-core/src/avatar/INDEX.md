@@ -13,7 +13,44 @@ the avatar save part and the avatar login notifies.
   `changeSkillDepotId` on the current avatar: the candidate depot whose energy skill costs the
   element, its state opened, the base, talent and depot sources rebuilt,
   `AvatarSkillDepotChangeNotify` to the avatar's scene, else its owner), `DepotPlan` (the caller
-  zeroes the energy first); the 7.2 unlocked depot list is not built.
+  zeroes the energy first); the 7.2 `unlocked_skill_depot_id_list` in the notify, `AvatarInfo` and
+  `AvatarSceneInfo` names every depot the avatar has used.
+  - [ ] **In-game:** resonate the traveler with a second element at a statue, then open the
+    talents page; both elements' talents can be viewed and the second keeps its levels after a
+    relog.
+- `expedition.rs`: `AvatarExpedition` (official `AvatarExpeditionComp`: absent is `NONE`),
+  `expedition_slots` (official `getAvatarExpeditionCountLimit`), `check_start` and `start` (official
+  `onAvatarExpeditionStartReq` order and retcodes, a wall timer to `FINISH_WAIT_REWARD` with a
+  one-avatar `AvatarExpeditionDataNotify`, caught up silently on `Spawned`), `call_back` (a running
+  one ends with no reward), `take_reward` (one roll of the hours' drop, reason `EXPEDITION`), the
+  four expedition handlers (the reward answer fills the 3.4 `item_list` and the 7.2
+  `item_data_list`) and the login burst notify listing every formal avatar.
+  - [ ] **In-game:** reach rank 14 by command, open the expedition screen at a Mondstadt
+    statue and send an avatar out for 4 hours; after them, a relog in between, the avatar shows
+    as done, the reward is collected and the avatar is free again. Call back a second one early; it
+    returns with no reward. Both states hold after a relog.
+  - [ ] **In-game:** collect a finished expedition's reward; the reward screen lists the items
+    granted.
+- `fashion.rs`: `CostumeId`, `unlock_costume` (official `addCostume`: `AvatarGainCostumeNotify`,
+  the 7.2 `ByCostume` pictures), the `isDefaultUnlock` costumes unlocked the same way at each
+  login (a fresh login drops their notify; the burst's `owned_costume_list` carries them),
+  `check_change_costume` and `change_costume` with the `AvatarChangeCostumeReq` handler
+  (official `avatarChangeCostume` retcodes, 0 the default outfit, the head image following), the
+  owned and worn costume readers.
+  - [ ] **In-game:** obtain a costume item (340000, Barbara's) by command, open Barbara's outfit
+    page and wear it; the model changes in the menu and on the field, a co-op partner sees it,
+    and it is still worn after a relog. Wear the default outfit again; the model changes back.
+- `fetter.rs`: Friendship: `AvatarFetter` (formal avatars, level 1 from obtain or `Spawned`),
+  `walk_exp` and `add_exp` (official `addExpNumber`, the exp dropped at the top level, none for a
+  mirror),
+  `add_team_exp` (the active team but the travelers, one `AvatarFetterDataNotify`), the
+  `AvatarInfo.fetter_info` entry list from the five fetter files (official
+  `checkRefreshFettersInVec` states and 1-based cond indices), `take_level_reward` with the
+  `AvatarFetterLevelRewardReq` handler (official `getFetterLevelReward`).
+  - [ ] **In-game:** give an avatar in the team friendship exp (item 105) by command up to level
+    10, open its friendship page and claim the reward; the level and voice lines update, the
+    name card is unlocked and shows in the name card list, and the reward shows as claimed after
+    a relog.
 - `force.rs`: `ForceParams` (`CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM`'s nine ratios),
   `combat_force` (official `calcAvatarCombatForce` over every prop source, ability included),
   `comparison_factor` (official `calcCombatForceComparisonFactor`), the weight `trial.rs` compares.
@@ -22,8 +59,8 @@ the avatar save part and the avatar login notifies.
   `ModifySkillPoint`, the worn trace effect and weapon skin, equip guids, the
   `team_resonance_list` of team's `TeamResonances`, then the game's
   `WorldAvatarView` fill of the world-owned fields), `avatar_data_notify` (team fields from
-  `team::fill_avatar_data`), `notify_all` (the `AvatarDataNotify` burst part, trial avatars after
-  the roster, then `AvatarWeaponSkinDataNotify`), the trial type and `trial_avatar_info`, `write_scene_info` for `AvatarSceneInfo` with its artifacts and
+  `team::fill_avatar_data`), `notify_all` (the `AvatarDataNotify` burst part, trial avatars and mirrors after
+  the roster, then `AvatarWeaponSkinDataNotify`, then `AvatarExpeditionDataNotify`), the trial type and `trial_avatar_info`, `write_scene_info` for `AvatarSceneInfo` with its artifacts and
   its weapon (gadget id from the weapon row, empty ability and renderer blocks),
   `level_prop_pair` (the `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props`
   (`AvatarPropNotify` with the level, exp and promote level that changed), `WorldAvatarView` (the
@@ -38,7 +75,9 @@ the avatar save part and the avatar login notifies.
   from the quality's cost ratio, a feed that reaches the cap without one book refused),
   `upgrade_in_order` (both per item, the first refusal stopping the rest),
   `check_promote`, `promote` and the `AvatarPromoteReq` handler (official
-  `checkUpgradePromoteLevel` retcodes), `max_level`, `raise_to_level` (a card's initial level),
+  `checkUpgradePromoteLevel` retcodes), `TakenPromoteRewards`, `take_promote_reward` with the
+  `AvatarPromoteGetRewardReq` handler (official `takeAvatarPromoteReward`) and the pending
+  promote reward list, `max_level`, `raise_to_level` (a card's initial level),
   the `AvatarLevelUp` and `AvatarPromoted`
   events, `ProudSkillChangeNotify` (entity id from `WorldAvatarView`) when a promotion opens an
   inherent proud skill.
@@ -48,6 +87,17 @@ the avatar save part and the avatar login notifies.
   - [x] **In-game:** ascend an avatar at its level cap; the cap shown rises to the next one, the
     gem, the materials and the Mora leave the bag, and the attributes page shows the new base HP,
     ATK and DEF.
+  - [ ] **In-game:** ascend an avatar to its first ascension and claim the reward chest on its
+    ascension page; the Primogems are added, the chest shows as claimed and stays so after a relog.
+- `mirror.rs`: Mirror avatars (official `MirrorAvatar::initByAvatar`): `SnapshotKind` (official
+  `AvatarSnapshotType`), `MirrorAvatar`, `snapshot` (a copy with the current depot only and its
+  gear spawned as `TrialEquip` under fresh guids, `AvatarAddNotify`, replacing an earlier one of
+  the source and kind only once the copy exists), `mirror_of`, `mirrors`, `remove_kind` (off the
+  team, despawned in `Phase::Player` with one `AvatarDelNotify`), the `Spawned` redress of loaded
+  mirrors. No activity or quest takes a snapshot yet.
+  - [ ] **In-game:** once an activity lends mirror avatars, enter it and field one; it shows its
+    source's level, talents and gear, levelling the source leaves it unchanged, and it is gone
+    from the character list once the activity ends.
 - `mod.rs`: `register`, `AvatarCore`, `AvatarDepots`, `Roster`, `ChooseAvatar`, `by_id`, `by_guid`,
   `by_guid_with_trials`, `ids`, `avatars`, `count`, `talent_count`, `choose_avatar`, the burst rank, the
   `Spawned` rebuild of the item summaries, roster, depots, scene info and prop sources, which hides
@@ -57,7 +107,9 @@ the avatar save part and the avatar login notifies.
   granted and worn, the avatar's profile pictures unlocked, `constellation_item` and `duplicate_item` (`CONST_VALUE_RARE_GROWTH_PARAM`:
   the constellation material below six, the Masterless Stella Fortuna for a five-star at six)
   granted for a duplicate with `AddNoGachaAvatarCardNotify`; `gain_from_card`, the
-  `ITEM_USE_GAIN_AVATAR` card (initial level raised, the card's `AddNoGachaAvatarCardNotify`).
+  `ITEM_USE_GAIN_AVATAR` card (initial level raised, the card's `AddNoGachaAvatarCardNotify`);
+  `add_talent_material`, the 7.2 `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL` (the avatar's
+  constellation item).
   - [x] **In-game:** on a fresh account play Act I to 354 with the quest accept overlay's gain
     items loaded, and finish the talk with Amber (35402); Amber joins the current team as slot 2,
     and 35404's switch to Amber tutorial is playable.
@@ -71,10 +123,13 @@ the avatar save part and the avatar login notifies.
     item is added and the card screen shows no transfer item.
   - [ ] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
     sword on the field and in the weapon screen.
+  - [ ] **In-game:** grant item 6002 (Ayaka's talent material) by command; one Ayaka's
+    constellation material (1102) appears in the bag and 6002 does not.
 - `persist.rs`: `AVATARS`, the `player-core/avatars` entry, `ChooseAvatar`, every depot's skill
   levels and unlocked talents, the owned and worn trace effects and weapon skins and the worn
   weapon's and artifacts' links (`LinkSlot` index the `EquipType`) included; trial avatars as
-  `TrialAvatarBin`, an unknown grant reason dropped.
+  `TrialAvatarBin`, an unknown grant reason dropped; costumes, friendship, taken promote rewards
+  and expeditions; mirrors with their kind, source and gear by value (`MirrorBin`).
 - `props.rs`: `base_props`, `max_energy`, `equip_props` (weapon base, sub stat and refinement affix,
   artifact main stat by level row and sub stats, set bonuses), `active_set_affixes`, `rebuild_base`
   and `rebuild_equip` for `PropSources::Base` and `Equip`, `talent_sources`, `charge_deltas` and
@@ -114,8 +169,8 @@ the avatar save part and the avatar login notifies.
     lights each one, and after the third the boosted talent shows +3 on the talents page.
   - [ ] **In-game:** unlock Sucrose's first constellation with her on the field; her elemental
     skill shows two charges without a relog.
-- `skin.rs`: `TraceEffectId`, `WeaponSkinId`, `Wardrobe` (owned trace effects and weapon skins),
-  `AvatarFashion` (the worn ones), `unlock_trace_effect` with `AvatarGainTraceEffectNotify`,
+- `skin.rs`: `TraceEffectId`, `WeaponSkinId`, `Wardrobe` (owned costumes, trace effects and weapon
+  skins), `AvatarFashion` (the worn ones), `unlock_trace_effect` with `AvatarGainTraceEffectNotify`,
   `check_trace` and `set_trace` with the `AvatarChangeTraceEffectReq` handler (the row's
   `avatarId` must be the avatar's), `unlock_weapon_skins`, `check_wear_skin` and `wear_skin` with
   the `AvatarChangeWeaponSkinReq` handler (formal avatars of the skin's `weaponType`), and

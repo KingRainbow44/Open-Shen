@@ -5,7 +5,7 @@ use open_shen_proto::game::{ActionReasonType, Retcode};
 use open_shen_resources::{
     ItemUseOp, MaterialRow, MaterialType, ResourcePack, SpecialFurnitureType,
 };
-use open_shen_types::{Guid, ItemCount, ItemId, ItemType};
+use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, ItemType};
 use tracing::{debug, error, warn};
 
 use super::equipment::{EquipInit, ItemError, spawn_equipment};
@@ -606,8 +606,14 @@ fn apply(
             });
         }
         AppliedVirtual::FetterExp => {
-            warn!("{count} fetter exp lost: nothing applies it yet");
-            report.lost.push(ItemCount { item, count });
+            avatar::fetter::add_team_exp(world, player, count);
+            report.obtained.push(ObtainedItem {
+                item_id: item,
+                count,
+                guid: None,
+                new: false,
+                by_overflow_transform: false,
+            });
         }
     }
 }
@@ -623,8 +629,10 @@ fn use_on_gain(
 ) {
     let data = world.resource::<GameData>().0.clone();
     let row = data.item().materials.get(item);
+    let used = row.map_or(count, |row| use_count(row, count));
     let uses = row.map(|row| &row.item_use);
     for item_use in uses.into_iter().flatten() {
+        let first_param = item_use.use_param.first().and_then(|id| id.parse().ok());
         match item_use.use_op {
             ItemUseOp::GainNameCard => profile::unlock_name_card(world, player, item),
             ItemUseOp::UnlockProfilePicture => {
@@ -641,11 +649,23 @@ fn use_on_gain(
                 let skins = weapon_skins(item_use.use_param.first());
                 avatar::unlock_weapon_skins(world, player, &skins);
             }
+            ItemUseOp::GainCostume => match first_param {
+                Some(costume) => {
+                    avatar::unlock_costume(world, player, avatar::CostumeId(costume));
+                }
+                None => warn!("item {item} names no costume; nothing unlocked"),
+            },
+            ItemUseOp::GainAvatarTalentMaterial => match first_param {
+                Some(avatar_id) => {
+                    let avatar_id = AvatarId(avatar_id);
+                    avatar::add_talent_material(world, player, avatar_id, used, reason);
+                }
+                None => warn!("item {item} names no avatar; no talent material added"),
+            },
             _ => {}
         }
     }
 
-    let used = row.map_or(count, |row| use_count(row, count));
     if count > used {
         let lost = count - used;
         warn!("{lost} of item {item} lost: official `autoUseItem` stores the unused remainder");
@@ -835,9 +855,10 @@ mod tests {
     use crate::basic::props::{PlayerProp, level, prop, set_prop};
     use crate::basic::resin::ResinRules;
     use crate::basic::testing::{
-        AETHER, AQUILA_FAVONIA, CHAIR, CONSTELLATION, DULL_BLADE, Harness, ITEM_PICTURE,
-        LEVEL_5_CARD, LUMINE, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD, PICTURE_ITEM,
-        RELIC, SINGLE, SKIN_ITEM, SWORD_SKIN, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
+        AETHER, AQUILA_FAVONIA, CHAIR, CONSTELLATION, COSTUME_ITEM, DULL_BLADE, Harness,
+        ITEM_PICTURE, LEVEL_5_CARD, LUMINE, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD,
+        OTHER_COSTUME, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, SWORD_SKIN, TALENT_MATERIAL_ITEM,
+        UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
@@ -1222,12 +1243,30 @@ mod tests {
     }
 
     #[test]
-    fn fetter_exp_with_no_executor_yet_is_lost_not_stored() {
+    fn fetter_exp_goes_to_the_active_team_and_is_not_stored() {
         let mut harness = Harness::spawned();
-        let list = [(ItemId(105), 30)];
+        let player = harness.player;
+        set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            reason,
+            AddNotify::Skip,
+        );
+        let other = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let guid = harness.world.get::<ObjectGuid>(other).unwrap().0;
+        crate::team::append_to_current(&mut harness.world, player, guid);
+
+        let list = [(ItemId(105), 1200)];
         let report = give(&mut harness, &list);
-        assert!(report.obtained.is_empty());
-        assert_eq!(report.lost, items(&list));
+
+        assert_eq!(obtained(&report), list);
+        assert!(report.lost.is_empty());
+        assert_eq!(count(&harness.world, player, ItemId(105)), 0);
+        let fetter = harness.world.get::<avatar::AvatarFetter>(other).unwrap();
+        assert_eq!((fetter.level, fetter.exp), (2, 200));
     }
 
     #[test]
@@ -1668,6 +1707,31 @@ mod tests {
         let wardrobe = harness.world.get::<avatar::Wardrobe>(player).unwrap();
         let skins: Vec<_> = wardrobe.weapon_skins.iter().copied().collect();
         assert_eq!(skins, [SWORD_SKIN, crate::basic::testing::BOW_SKIN]);
+    }
+
+    #[test]
+    fn a_costume_item_unlocks_its_costume_on_gain_and_is_not_stored() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        let report = give(&mut harness, &[(COSTUME_ITEM, 1)]);
+
+        assert_eq!(obtained(&report), [(COSTUME_ITEM, 1)]);
+        assert_eq!(count(&harness.world, player, COSTUME_ITEM), 0);
+        let wardrobe = harness.world.get::<avatar::Wardrobe>(player).unwrap();
+        assert!(wardrobe.costumes.contains(&OTHER_COSTUME));
+    }
+
+    #[test]
+    fn a_talent_material_item_turns_into_its_avatar_s_constellation_material() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        let report = give(&mut harness, &[(TALENT_MATERIAL_ITEM, 3)]);
+
+        assert_eq!(obtained(&report)[0], (TALENT_MATERIAL_ITEM, 3));
+        assert_eq!(count(&harness.world, player, TALENT_MATERIAL_ITEM), 0);
+        assert_eq!(count(&harness.world, player, CONSTELLATION), 3);
     }
 
     fn give_card(harness: &mut Harness, card: ItemId) -> GrantReport {

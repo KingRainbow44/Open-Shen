@@ -10,10 +10,16 @@ message AvatarBin
   field 8 depots DepotBin repeated
   field 9 weapon_guid fixed64 implicit
   field 10 relic_guids fixed64 repeated
+  field 11 costume_id uint32 implicit
+  field 13 fetter FetterBin implicit
+  field 14 expedition ExpeditionBin implicit
+  field 16 taken_promote_rewards uint32 repeated
   field 19 trace_effect_id uint32 implicit
   field 20 weapon_skin_id uint32 implicit
+  field 21 mirror MirrorBin implicit
 message AvatarCompBin
   field 1 avatars AvatarBin repeated
+  field 2 costumes uint32 repeated
   field 4 trials TrialAvatarBin repeated
   field 5 trace_effects uint32 repeated
   field 6 weapon_skins uint32 repeated
@@ -46,6 +52,15 @@ message DepotBin
   field 2 skill_levels map<uint32,uint32> repeated
   field 3 talents uint32 repeated
   field 4 inherent_proud uint32 repeated
+message ExpeditionBin
+  field 1 state uint32 implicit
+  field 2 exp_id uint32 implicit
+  field 3 hour_time uint32 implicit
+  field 4 start_ms fixed64 implicit
+message FetterBin
+  field 1 level uint32 implicit
+  field 2 exp uint32 implicit
+  field 3 rewarded_levels uint32 repeated
 message ItemCompBin
   field 1 stacks StackBin repeated
   field 2 weapons WeaponBin repeated
@@ -63,6 +78,11 @@ message MapMarkBin
   field 7 monster_id uint32 implicit
   field 8 from_type uint32 implicit
   field 9 quest_id uint32 implicit
+message MirrorBin
+  field 1 kind uint32 implicit
+  field 2 source_guid fixed64 implicit
+  field 3 weapon WeaponBin implicit
+  field 4 relics ReliquaryBin repeated
 message ProfileBin
   field 1 nickname string implicit
   field 2 signature string implicit
