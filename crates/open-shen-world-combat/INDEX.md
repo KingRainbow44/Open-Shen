@@ -41,9 +41,10 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   or the scene team), `item_energy` and `use_energy_item` (the `ITEM_USE_ADD_ELEM_ENERGY` and
   `ITEM_USE_ADD_ALL_ENERGY` uses, from the player's current avatar), `clear_energy`,
   `zero_energy` (on an avatar's death, and before the quest element change swaps its depot).
-  - [ ] **In-game:** pick up elemental particles from a monster with an on-field avatar of the
-    same element and an off-field one; the on-field burst bar fills about three times as much per
-    particle as the off-field bar of an avatar of another element.
+  - [x] **In-game:** use Kaeya's skill on a hilichurl and pick up its Cryo particles; each fills
+    his on-field burst ring by 3 energy, so three fill about a third of it.
+  - [ ] **In-game:** pick up Cryo particles with Kaeya on the field, then switch to an off-field
+    Electro avatar; its burst bar rose about a fifth as much per particle as Kaeya's.
   - [ ] **In-game:** eat a dish that restores energy to the whole team, once with a high energy
     recharge avatar on the field; the on-field bar rises more than the off-field ones and the
     high recharge avatar gains more than the others.
