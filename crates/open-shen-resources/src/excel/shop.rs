@@ -369,6 +369,8 @@ pub struct BattlePassScheduleRow {
     pub cycle_list: Vec<u32>,
     pub level_reward_index_id: u32,
     pub mail_config_id: u32,
+    /// Days after the season begin that the reminder mail goes out.
+    pub mail_day_count: u32,
 }
 
 impl Row for BattlePassScheduleRow {
@@ -438,9 +440,13 @@ impl Row for BattlePassMissionRow {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BattlePassRewardRow {
+    /// The 7.2 binout scrambles these three keys; AstaPS-Resource's rows match them by value.
+    #[serde(alias = "GKOBCLIJOGM")]
     pub index_id: u32,
     pub level: u32,
+    #[serde(alias = "JEEPPKEEOOK")]
     pub free_reward_id_list: Vec<RewardId>,
+    #[serde(alias = "NEILENHEHNH")]
     pub paid_reward_id_list: Vec<RewardId>,
 }
 
@@ -674,6 +680,21 @@ mod tests {
         assert_eq!((row.shop_type, row.open_state), (1001, 1001));
         assert_eq!(row.refresh_type, ShopRefreshType::Monthly);
         assert_eq!(row.refresh_param, 1);
+    }
+
+    #[test]
+    fn a_7_2_battle_pass_reward_row_reads_its_scrambled_keys() {
+        let json = r#"{"BLGNCOFBHEA": true, "GKOBCLIJOGM": 4, "JEEPPKEEOOK": [1004050],
+            "NEILENHEHNH": [1004150, 1010050], "level": 50}"#;
+
+        let row: BattlePassRewardRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.index_id, row.level), (4, 50));
+        assert_eq!(row.free_reward_id_list, [RewardId(1004050)]);
+        assert_eq!(
+            row.paid_reward_id_list,
+            [RewardId(1004150), RewardId(1010050)]
+        );
     }
 
     #[test]
