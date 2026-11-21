@@ -3407,6 +3407,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-script-world-dungeon"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-lua",
+ "open-shen-resources",
+ "open-shen-script",
+ "open-shen-types",
+ "open-shen-world-dungeon",
+ "open-shen-world-group",
+ "open-shen-world-scene",
+]
+
+[[package]]
 name = "open-shen-script-world-gadget"
 version = "0.1.0"
 dependencies = [
