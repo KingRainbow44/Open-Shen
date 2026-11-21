@@ -305,10 +305,13 @@ mod tests {
 
     #[test]
     fn every_seam_intent_has_exactly_one_executor() {
+        use open_shen_feature_mail::intent as mail;
         use open_shen_player_core::intent as core;
         use open_shen_player_quest::intent as quest;
 
-        let checks: [fn() -> Option<&'static str>; 30] = [
+        use super::super::quest_exec::ClearDynamicSaves;
+
+        let checks: &[fn() -> Option<&'static str>] = &[
             without_one_executor::<core::TransferPlayer>,
             without_one_executor::<core::HealAvatar>,
             without_one_executor::<core::AddAvatarEnergy>,
@@ -339,9 +342,20 @@ mod tests {
             without_one_executor::<quest::ChangeAvatarElement>,
             without_one_executor::<quest::ReviveTeam>,
             without_one_executor::<quest::TransferToScenePoint>,
+            without_one_executor::<ClearDynamicSaves>,
+            without_one_executor::<mail::FetchMailbox>,
+            without_one_executor::<mail::UpdateMails>,
+            without_one_executor::<mail::ClaimMails>,
+            #[cfg(feature = "feature-social")]
+            without_one_executor::<open_shen_feature_social::contact::ContactMessage>,
+            #[cfg(feature = "feature-social")]
+            without_one_executor::<open_shen_feature_social::call::SocialCall>,
         ];
         let missing: Vec<_> = checks.iter().filter_map(|check| check()).collect();
         assert!(missing.is_empty(), "not exactly one executor: {missing:?}");
+
+        // Unexecuted until 043 exports `del_avatar_buff`; move it into the list then.
+        assert!(without_one_executor::<core::DelServerBuff>().is_some());
     }
 
     #[test]
