@@ -1794,8 +1794,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
     alone, or with the flag every formal avatar whose expedition waits for its reward (finished
     or called back), in guid order, ignoring the asked guid. `on_get_reward` takes each in turn
     with `take_reward`; a refusal goes into `retcode_list` and the rest are still taken, and the
-    answer carries the first refusal's retcode only when nothing was taken (agent pick, as 068). Claim-all with nothing waiting is `FAIL` (agent
-    pick). The response holds one `item_data_list` entry per avatar taken and every item in
+    answer carries the first refusal's retcode only when nothing was taken (agent pick, as 068).
+    Claim-all with nothing waiting is `FAIL` (agent pick). The response holds one `item_data_list` entry per avatar taken and every item in
     `item_list`. Unit tests: `reward_targets`, and the handler taking two finished expeditions.
     In-game: the claim-all button collects every finished expedition.
   - `GetAvatarRecommendationReq` (9775) and `GetReliquaryRecommendationReq` (4111), new base
