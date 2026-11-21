@@ -60,13 +60,7 @@ fn on_new_mail(env: &RuntimeEnv, notify: NewMailNotify) {
 
 /// Multi hands a global mail out on the next list, so each world refetches its mailboxes.
 fn on_global_mail(env: &RuntimeEnv) {
-    let mut worlds: Vec<WorldHandle> = Vec::new();
-    for (_, entry) in env.login.locator.entries() {
-        if !worlds.iter().any(|seen| seen.id() == entry.world.id()) {
-            worlds.push(entry.world);
-        }
-    }
-
+    let worlds = worlds_here(env);
     env.login.spawn(async move {
         for world in worlds {
             let ran = world.run(|cx| reply::on_global_mail(cx.world)).await;
@@ -75,6 +69,18 @@ fn on_global_mail(env: &RuntimeEnv) {
             }
         }
     });
+}
+
+/// Each world of a player here, once.
+fn worlds_here(env: &RuntimeEnv) -> Vec<WorldHandle> {
+    let mut worlds: Vec<WorldHandle> = Vec::new();
+    for (_, entry) in env.login.locator.entries() {
+        if !worlds.iter().any(|seen| seen.id() == entry.world.id()) {
+            worlds.push(entry.world);
+        }
+    }
+
+    worlds
 }
 
 #[cfg(feature = "feature-social")]
