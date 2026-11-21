@@ -21,6 +21,9 @@ const PAGE: &str = include_str!("../../static/gacha_record.html");
 /// dbgate clamps a page to 20 records.
 const PAGE_SIZE: u32 = 20;
 const DAY_MS: u64 = 86_400_000;
+/// Character event wish-2 (400) shares the character event's (301) pity and its records.
+const SPECIAL_ACTIVITY_AVATAR: u32 = 400;
+const ACTIVITY_AVATAR: u32 = 301;
 const EXPIRED: &str = "Your session expired, reopen the history from the wish menu.";
 const UNAVAILABLE: &str = "The history is unavailable, try again later.";
 
@@ -125,9 +128,13 @@ async fn record(
         return history.message(StatusCode::OK, EXPIRED);
     };
 
+    let gacha_type = match query.gacha_type {
+        SPECIAL_ACTIVITY_AVATAR => ACTIVITY_AVATAR,
+        other => other,
+    };
     let req = ListGachaRecordsReq {
         uid: owner.uid.0,
-        gacha_type: query.gacha_type,
+        gacha_type,
         page: query.page - 1,
         size: PAGE_SIZE,
         since_ms: history_since(now, history.history_days),
@@ -306,6 +313,18 @@ mod tests {
         assert!(body.contains("<td>2025-11-16 13:33:20</td><td>10000089</td><td>10</td>"));
         assert!(body.contains("page=1\">Previous</a>"), "{body}");
         assert!(body.contains("page=3\">Next</a>"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn a_wish_2_history_asks_for_the_character_event_records() {
+        let bus = InProcessBus::new();
+        let (page, authkey) = history(&bus, 180).await;
+        let seen = fake_dbgate(&bus, ListGachaRecordsRsp::default()).await;
+
+        get(page, &format!("authkey={authkey}&gacha_type=400")).await;
+
+        let asked = timeout(WAIT, seen).await.unwrap().unwrap();
+        assert_eq!(asked.gacha_type, 301);
     }
 
     #[tokio::test]
