@@ -171,6 +171,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   without the folder).
 - `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
+- `excel/home.rs`: `HomeTables` for `Area::Home`: module, level, area comfort, furniture (surface
+  and special furniture type), companion, animal, plant (padding dropped), farm field, limited
+  shop and least shop rows, and the `BinOutput/HomeworldDefaultSave` arrangements by scene.
 - `excel/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s and
   the 7.2 associate list), `InferenceConclusionRow`, and `InferenceTables` with official's page,
   word, conclusion and parent lookups.
