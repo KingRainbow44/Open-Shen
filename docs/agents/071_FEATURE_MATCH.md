@@ -469,7 +469,7 @@ Order on start: `PlayerStartMatchRsp`, then `PlayerMatchInfoNotify` (official
 
 | Table | Use | 7.2 status |
 |---|---|---|
-| `MatchExcelConfigData` | general match rows, `confirmTime` | player counts obfuscated (037 blocked) |
+| `MatchExcelConfigData` | general match rows, `confirmTime` | player counts scrambled, named by value and loaded by 037 (`MatchSizes`); 018's entries table holds them to confirm on the 7.2 client |
 | `GCGMatchExcelConfigData` | card game match rows | present, three rows, fields beyond `id` empty in the dump |
 | `MatchPunishExcelConfigData` | `times`, `punishTime` | present |
 | `MpPlayMatchExcelConfigData` | `minPlayers`, `maxPlayers`, `playType` | present, all past activities |
@@ -567,3 +567,8 @@ In-game checks (need 037, 033 and 050):
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-20-2026] (19:20:16) On `feat/multi-coop-listing-match-tables`: the `MatchExcelConfigData`
+  Data row points at 037's loaded counts and 018's entry, no longer blocked.

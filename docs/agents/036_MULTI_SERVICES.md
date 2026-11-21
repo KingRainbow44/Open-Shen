@@ -1914,3 +1914,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   multi also loads `Area::Dungeon` for 037's `DUNGEON_CHESS` match cap; `R.dbgate.player.exists`
   is in 011's catalogue and the removed `chat_text_max_bytes` in the changelog. New tests were
   seen failing first.
+- [11-20-2026] (19:20:16) On `feat/multi-coop-listing-match-tables`: multi's dungeon area now
+  also gives 037's `MatchSizes` the `MatchExcelConfigData` and `MpPlayMatchExcelConfigData` rows
+  (`DungeonTables::{matches, mp_play_matches}`), so the mp play and general pools open; the
+  match sizes paragraph above says so.

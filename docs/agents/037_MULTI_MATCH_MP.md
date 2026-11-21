@@ -169,19 +169,23 @@ impl MpDirectory {
   role, level or profile, and every 60 s; `RemoveMpStatusNotify` on any leave of a listed player
   (logout, kick, grace expiry, shutdown, foreign write, transfer), and while a player stops
   passing 033's listing condition (official `checkMpSceneEnterable` as far as the game has the
-  facts: only a world's owner, never a full world, a single player scene, a leaving owner or a
-  player alone in a dungeon in single mode), relisted with an update when it passes again;
-  `NO_ENTER` leaves the last listing up unrefreshed, as official. So the directory holds no
-  guests, no refusing players and no full worlds, and `joinable` filters only what official's
+  facts: only a world's owner, never a full world, a single player scene, an owner leaving for
+  another owner's world or a player alone in a dungeon in single mode), relisted with an update
+  when it passes again;
+  `NO_ENTER` leaves the last listing up unrefreshed, as official, also when another check fails
+  later. So the directory holds no guests and no full worlds, a refusing player only until
+  its held listing expires, and `joinable` filters only what official's
   list answer does. Listings expire after 180 s without a refresh
   (agent), and a node `PLAYER_PRESENCE_OFFLINE` status removes one at once.
 - `mp.status.list` (`GetMpStatusListReq { viewer, blacklist }`) answers `joinable` with
   `limit = 20` (agent; the client list holds about that many).
-- `mp.status.get` (`GetMpStatusReq { uid }`) answers one listing, with its host if it is a
-  guest. 033 and 071 use it to resolve "join X" and to show "in co-op" on profiles.
+- `mp.status.get` (`GetMpStatusReq { uid }`) answers one listing, and `PLAYER_NOT_ONLINE` for
+  an unlisted uid. The game lists no guest, so a guest's uid answers `PLAYER_NOT_ONLINE` too, and
+  the reply's `host` (filled for a `GuestOf` listing) is never set from the game's publishes. 033
+  uses it to resolve "join X"; 071's "in co-op" on profiles cannot come from it.
 - Agent picks from the build: `MpListing` keeps no `game` (nothing reads it; node locates a
-  player); `host_of` is built from the hosts' guest lists only, and a guest's own `GuestOf` role
-  answers `host_of` first; node's
+  player); `host_of` is built from the hosts' guest lists only, and a `GuestOf` role answers
+  `host_of` first, a branch the game's publishes no longer reach; node's
   `player.status` is read by one fanout subscription per process (`status.rs`) that feeds both
   the directory and the pools, so `mp` and `match` served by two processes each see every status.
 - The update and remove topics, like `match.unit.member`, are served in delivery order
@@ -476,13 +480,18 @@ Agent picks from the build:
 - The service sizes its pools from the `Area::Dungeon` tables multi loads beside `Area::Item`
   (`MatchSizes`): a dungeon at the cap official `DungeonMatchUnit::initMaxPlayers` gives, 2 for a
   `DUNGEON_CHESS` dungeon, else 4, without the new player rule; an mp play at its
-  `MpPlayMatchExcelConfigData.maxPlayers` (`MpPlayMatchUnit::initMaxPlayers`); a general team at
-  its `MatchExcelConfigData` max player count, confirmed within the row's `confirmTime` seconds
-  (`GeneralMatchTeam::initWithMatchUnit`, 60 s when the row has none). The match rows ride
-  `DungeonTables` (`matches`, `mp_play_matches`), so multi asks for no new area (agent). An mp
-  play or general id without a row is answered `MP_MATCH_PLAY_NOT_OPEN` (agent: official leaves
-  the cap unset and fails the team); card game units still are, until the duel creation below
-  exists. The `MatchNewRuleExcelConfigData` rows wait on the 7.2 client (Data). The pure pool
+  `MpPlayMatchExcelConfigData.maxPlayers` (`MpPlayMatchUnit::initMaxPlayers`; an id without a
+  row keeps `MatchUnitBase`'s 4, as official only logs it); a general team from its
+  `MatchExcelConfigData` min player count up to its max, confirmed within the row's
+  `confirmTime` seconds as they stand, 0 included (`GeneralMatchTeam::initWithMatchUnit`). A
+  general team confirms at once when it fills to the max (`isFull`) and otherwise on the pass
+  where the units gathered reach the min (`GeneralMatchPool::updateMatchTeam`); a min below 1
+  forms at 1 and one above the max at the max, which is what official's two checks give. The
+  match rows ride `DungeonTables` (`matches`, `mp_play_matches`), so multi asks for no new area
+  (agent). A general id without a row is answered `MP_MATCH_PLAY_NOT_OPEN`, as official
+  `GeneralMatchTeam::initWithMatchUnit` fails the team; card game units still are, until the
+  duel creation below exists. The `MatchNewRuleExcelConfigData` rows wait on the 7.2 client
+  (Data). The pure pool
   takes every one of these as `PoolRules` and is tested with them.
 - A match for a dungeon id missing from the pack keeps the cap of 4; official `initMaxPlayers`
   logs the missing row and leaves the cap unset.
@@ -760,10 +769,15 @@ per `GCGMessagePackNotify` and `GCGHeartBeatNotify` repeats the latest.
   that order's types. `MatchNewRuleSpecifiedExcelConfigData` is empty in 7.2.
 - `MpPlayMatchExcelConfigData` (`maxPlayers`): exists, every row a past activity.
 - `MatchExcelConfigData`: `confirmTime` named; the player counts are scrambled. 3.4 holds
-  `min_player_num` and `max_player_num` (only the max is read, `GeneralMatchTeam::isFull`); in
-  7.2 `JNFFFEJOJCH` is never below `KPJOLGGKMLH` and three rows (103801 to 103803) read 4 and 2,
-  so `JNFFFEJOJCH` is the max and `KPJOLGGKMLH` the min (agent, by value; the real-pack test
-  asserts no row breaks it). `ConstValueExcelConfigData` `CONST_VALUE_GENERAL_MATCH` is not
+  `min_player_num` and `max_player_num`, both read (the min in `GeneralMatchPool::updateMatchTeam`,
+  the max in `GeneralMatchTeam::isFull`); in 7.2 `JNFFFEJOJCH` is never below `KPJOLGGKMLH` and
+  three rows (103801 to 103803) read 4 and 2, so `JNFFFEJOJCH` is the max and `KPJOLGGKMLH` the
+  min (agent, by value; the real-pack test asserts no row breaks it). AstaPS-Resource's
+  `MatchExcelConfigData` (7.1 and 7.2, same ids) names the two the other way, `maxPlayerNum` 2
+  and `minPlayerNum` 4 on those rows; that reading gives a max below the min, which no pool can
+  fill, so the value reading stands until the 7.2 client confirms it (018's entries table).
+  `MatchRow` reads `maxPlayerNum` and `minPlayerNum`, with the 7.2 keys as aliases, so 018's
+  name map can rename them. `ConstValueExcelConfigData` `CONST_VALUE_GENERAL_MATCH` is not
   read.
 - `GCGMatchExcelConfigData`: three rows, only `id` in the 7.2 dump; `GCGRuleExcelConfigData`:
   three rows, fields obfuscated in 7.2. 018's entries table names `NHAGNPBLKNA` as `initTimeOut`
@@ -791,9 +805,12 @@ Unit tests:
 - `a_host_finishes_when_its_world_reaches_the_cap`
 - `a_chess_dungeon_caps_at_two`
 - `a_chess_dungeon_matches_two_players_and_any_other_four` (`MatchSizes` from dungeon rows)
-- `match_rows_size_the_mp_play_and_general_pools_and_a_missing_row_closes_them`
-- `a_general_row_without_a_confirm_time_confirms_within_a_minute`
-- `mp_play_and_general_pools_open_on_their_rows_and_the_card_game_stays_closed`
+- `match_rows_size_the_mp_play_and_general_pools_and_only_a_general_needs_its_row`
+- `a_general_min_below_one_forms_at_one_and_above_the_max_forms_at_the_max`
+- `a_general_row_without_a_confirm_time_confirms_at_once_as_official`
+- `mp_play_and_general_pools_open_and_the_card_game_stays_closed`
+- `a_general_team_confirms_once_its_minimum_waits_below_the_maximum`
+- `a_general_match_row_reads_the_3_4_names_once_the_name_map_renames_them`
 - `a_chess_dungeons_pool_takes_two_players`
 - `a_host_times_out_after_an_hour_without_guests`
 - `an_unsynced_unit_is_removed_after_20_s`
@@ -991,3 +1008,10 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `joinable` drops only the viewer and its blacklist, since the game lists no guest, refusing
   player or full world any more. The new tests were seen failing first. One in-game check added
   for the general match, unrun (waits on 071).
+- [11-20-2026] (19:20:16) Review fixes on `feat/multi-coop-listing-match-tables`: a general team
+  confirms once its row's min player count is gathered, as official `updateMatchTeam`
+  (`PoolRules::min_players`); an mp play id without a row matches at 4 and a general row's
+  `confirmTime` is taken as it stands, both as official; `MatchRow` reads the 3.4 count names
+  with the 7.2 keys as aliases, and AstaPS-Resource's opposite naming is recorded in Data and
+  018. A guest's uid answers `PLAYER_NOT_ONLINE` from `mp.status.get` (text corrected). The new
+  tests were seen failing first.
