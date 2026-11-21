@@ -246,7 +246,7 @@ pub struct RefreshPolicyRow {
     pub id: u32,
     #[serde(rename = "type")]
     pub refresh_type: RefreshType,
-    /// `"14400;360000"`, sorted as official `rewriteConfig`; seconds, or days for `DayBeginInterval`.
+    /// `"14400;360000"` sorted (official `rewriteConfig`); seconds, days for `DayBeginInterval`.
     #[serde(deserialize_with = "time_points")]
     pub time: Vec<u32>,
 }
