@@ -209,15 +209,18 @@ fn open_record(
     player: Entity,
     activity: ActivityId,
 ) -> Option<&mut ActivityRecord> {
+    let now = world.resource::<WallClock>().now();
     let activities = world.get_mut::<Activities>(player)?.into_inner();
     activities
         .records
         .get_mut(&activity)
-        .filter(|record| record.is_open())
+        .filter(|record| record.is_opening(now))
 }
 
 #[cfg(test)]
 mod tests {
+    use open_shen_types::UnixMillis;
+
     use super::*;
     use crate::testing::*;
 
@@ -256,6 +259,45 @@ mod tests {
         let items: Vec<(u32, u32)> = rsp.item_list.iter().map(|p| (p.item_id, p.count)).collect();
         assert_eq!(items, [(NOT_MATERIAL.0, 1), (GEM.0, 13)]);
         assert_eq!(harness.count(GEM), 13);
+    }
+
+    #[test]
+    fn a_record_past_its_end_refuses_claims_before_the_first_calendar() {
+        let mut before = Harness::new();
+        let end = UnixMillis(NOW.0 + 3_600_000);
+        before.apply_next(vec![entry(1, BANNER, BEGIN, end)]);
+        before.progress(0);
+        let held = before.record(BANNER);
+
+        let mut harness = Harness::restored(&before.extract());
+        let past_end = UnixMillis(end.0 + 1);
+        harness.world.resource_mut::<WallClock>().set(past_end);
+
+        let watcher = ActivityTakeWatcherRewardReq {
+            activity_id: BANNER,
+            watcher_id: WATCHER,
+            ..ActivityTakeWatcherRewardReq::default()
+        };
+        let batch = ActivityTakeWatcherRewardBatchReq {
+            activity_id: BANNER,
+            watcher_id_list: vec![WATCHER],
+            ..ActivityTakeWatcherRewardBatchReq::default()
+        };
+        let score = ActivityTakeScoreRewardReq {
+            activity_id: BANNER,
+            reward_config_id: SCORE_100,
+            ..ActivityTakeScoreRewardReq::default()
+        };
+
+        let watcher: ActivityTakeWatcherRewardRsp = harness.request(watcher.into());
+        let batch: ActivityTakeWatcherRewardBatchRsp = harness.request(batch.into());
+        let score: ActivityTakeScoreRewardRsp = harness.request(score.into());
+
+        let close = Retcode::ACTIVITY_CLOSE.0;
+        let retcodes = (watcher.retcode, batch.retcode, score.retcode);
+        assert_eq!(retcodes, (close, close, close));
+        assert_eq!(harness.record(BANNER), held);
+        assert_eq!(harness.count(GEM), 0);
     }
 
     #[test]

@@ -96,10 +96,11 @@ fn open_record(
     player: Entity,
     activity: ActivityId,
 ) -> Result<ActivityRecord, Retcode> {
+    let now = world.resource::<WallClock>().now();
     let record = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
-    let record = record.filter(|record| record.is_open());
+    let record = record.filter(|record| record.is_opening(now));
 
     record.cloned().ok_or(Retcode::ACTIVITY_CLOSE)
 }

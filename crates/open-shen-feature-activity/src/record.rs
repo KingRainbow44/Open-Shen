@@ -68,6 +68,11 @@ impl ActivityRecord {
         self.phase == ActivityPhase::Open
     }
 
+    /// Official `isOpening`; before the first calendar an open record may be past its end.
+    pub fn is_opening(&self, now: UnixMillis) -> bool {
+        self.is_open() && self.begin <= now && now < self.end
+    }
+
     /// Ascending ids of the conds in `state`.
     pub fn conds_in(&self, state: CondState) -> Vec<u32> {
         let matching = self.conds.iter().filter(|(_, held)| **held == state);

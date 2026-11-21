@@ -60,11 +60,12 @@ pub(crate) fn take_watcher_reward(
     watcher_id: u32,
     reason: ActionReasonType,
 ) -> Result<Vec<ItemCount>, Retcode> {
+    let now = world.resource::<WallClock>().now();
     let record = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
     let record = record
-        .filter(|record| record.is_open())
+        .filter(|record| record.is_opening(now))
         .ok_or(Retcode::ACTIVITY_CLOSE)?;
     let index = world.resource::<ActivityIndex>();
     if index.watcher(watcher_id) != Some(activity) {
