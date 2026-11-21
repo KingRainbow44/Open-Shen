@@ -18,7 +18,7 @@ use open_shen_types::{
 };
 
 use crate::TowerBuffId;
-use crate::progress::{EnterTowerLevel, SelectTowerBuff, SurrenderTowerLevel};
+use crate::progress::{SelectTowerBuff, SurrenderTowerLevel};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC, inside `SCHEDULE`.
@@ -228,7 +228,6 @@ fn test_pack() -> ResourcePack {
 
 #[derive(Resource, Clone, Default)]
 pub(crate) struct Pushed {
-    pub enters: Vec<EnterTowerLevel>,
     pub selects: Vec<SelectTowerBuff>,
     pub surrenders: Vec<SurrenderTowerLevel>,
 }
@@ -242,7 +241,6 @@ const CAPTURE: Plugin = Plugin {
     api: 1,
     build: |r| {
         r.add(crate::PLUGIN);
-        r.on_intent::<EnterTowerLevel>(|world, intent| pushed(world).enters.push(intent));
         r.on_intent::<SelectTowerBuff>(|world, intent| pushed(world).selects.push(intent));
         r.on_intent::<SurrenderTowerLevel>(|world, intent| pushed(world).surrenders.push(intent));
     },

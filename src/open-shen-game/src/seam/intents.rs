@@ -353,8 +353,6 @@ mod tests {
             #[cfg(feature = "feature-social")]
             without_one_executor::<open_shen_feature_social::contact::ContactMessage>,
             #[cfg(feature = "feature-tower")]
-            without_one_executor::<open_shen_feature_tower::progress::EnterTowerLevel>,
-            #[cfg(feature = "feature-tower")]
             without_one_executor::<open_shen_feature_tower::progress::SelectTowerBuff>,
             #[cfg(feature = "feature-tower")]
             without_one_executor::<open_shen_feature_tower::progress::SurrenderTowerLevel>,

@@ -1,15 +1,16 @@
-//! The tower glue: level entry, buff and surrender executors, a refused entry and the settle.
+//! The tower glue: `TowerEnterLevelReq`, buff and surrender executors, a refused entry, the settle.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_tower::StarMask;
 use open_shen_feature_tower::progress::{
-    EnterTowerLevel, SelectTowerBuff, SurrenderTowerLevel, on_enter_failed,
+    self, EnterTowerLevel, SelectTowerBuff, SurrenderTowerLevel, on_enter_failed,
 };
 use open_shen_feature_tower::settle::{LevelOutcome, TowerSettle, on_dungeon_settled};
 use open_shen_player_core::team::lock;
 use open_shen_proto::game::dungeon_settle_notify::Detail;
+use open_shen_proto::game::{TowerEnterLevelReq, TowerEnterLevelRsp};
 use open_shen_resources::TowerTables;
-use open_shen_types::{PointId, SceneId};
+use open_shen_types::{PointId, Retcode, SceneId};
 use open_shen_world_combat::BuffId;
 use open_shen_world_dungeon::{
     DungeonLeft, DungeonOutcome, DungeonSettled, StarCond, TowerEnterFailed, TowerLevelPlan,
@@ -19,7 +20,7 @@ use open_shen_world_scene::enter::ScenePresence;
 use tracing::{debug, warn};
 
 pub(super) fn register(r: &mut Registrar) {
-    r.on_intent(enter_tower_level);
+    r.on_request(tower_enter_level);
     r.on_intent(select_tower_buff);
     r.on_intent(surrender_tower_level);
     r.on_event(tower_enter_failed);
@@ -70,14 +71,29 @@ fn entry_point(world: &World, player: Entity, point_id: u32) -> Option<(SceneId,
     Some((presence.scene_id, PointId(point_id)))
 }
 
+/// Official `enterTowerLevelDungeon`: 070's checks, then 050's entry, whose refusal is the Rsp's.
+fn tower_enter_level(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: TowerEnterLevelReq,
+) -> TowerEnterLevelRsp {
+    let entered = progress::enter_level(world, ctx.player, req.enter_point_id)
+        .and_then(|(rsp, intent)| enter_tower_level(world, ctx.player, &intent).map(|()| rsp));
+    entered.unwrap_or_else(|retcode| TowerEnterLevelRsp {
+        retcode: retcode.0,
+        ..TowerEnterLevelRsp::default()
+    })
+}
+
 /// The first chosen team leads into the level; a quest lock already held is left alone.
-fn enter_tower_level(world: &mut World, intent: EnterTowerLevel) {
-    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
-        return;
-    };
+fn enter_tower_level(
+    world: &mut World,
+    player: Entity,
+    intent: &EnterTowerLevel,
+) -> Result<(), Retcode> {
     let entry_point = entry_point(world, player, intent.enter_point_id);
     let data = world.resource::<GameData>().0.clone();
-    let plan = level_plan(data.tower(), &intent, entry_point);
+    let plan = level_plan(data.tower(), intent, entry_point);
 
     let team = intent.teams.first().cloned().unwrap_or_default();
     let ours = world.get::<TowerTeamLocked>(player).is_some();
@@ -92,12 +108,14 @@ fn enter_tower_level(world: &mut World, intent: EnterTowerLevel) {
             ),
         }
     }
-    if let Err(error) = tower::enter_level(world, player, plan) {
+    tower::enter_level(world, player, plan).map_err(|error| {
         debug!(
             "{} cannot enter tower level {}: {error}",
             intent.uid, intent.level_id
         );
-    }
+        error.retcode()
+    })?;
+    Ok(())
 }
 
 fn select_tower_buff(world: &mut World, intent: SelectTowerBuff) {
@@ -129,9 +147,9 @@ fn tower_enter_failed(world: &mut World, failed: &TowerEnterFailed) {
     let Some(player) = world.resource::<PlayerIndex>().get(failed.uid) else {
         return;
     };
-    on_enter_failed(world, player, failed.attempt);
-    let in_level = dungeon_of(world, player).is_some();
-    if !in_level {
+    on_enter_failed(world, player, failed.attempt, failed.live);
+    // A live level keeps its team; one still standing in a settled level unlocks on leaving.
+    if failed.live.is_none() && dungeon_of(world, player).is_none() {
         unlock_team(world, player);
     }
 }
@@ -240,7 +258,7 @@ mod tests {
     }
 
     #[test]
-    fn tower_settle_is_built_from_settle_result_and_player_stats() {
+    fn tower_settle_is_built_from_the_outcome_and_the_met_conditions() {
         let outcome = TowerOutcome {
             uid: Uid(1),
             attempt: 3,

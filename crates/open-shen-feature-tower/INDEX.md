@@ -26,9 +26,10 @@ record handbook.
   its teams chosen.
 - `src/progress.rs`: `TowerProgress` (official `cur_level_record`, plus the saved
   `reset_pending` and the runtime attempt, offers and level pick) and `RunState`; the intents
-  `EnterTowerLevel`, `SelectTowerBuff`, `SurrenderTowerLevel`; `TowerEnterLevelReq` (official
-  checks, one weighted offer per buff list, the level row's monster level), `TowerBuffSelectReq`,
-  `TowerSurrenderReq` and `on_enter_failed` for 050's `TowerEnterFailed`.
+  `SelectTowerBuff`, `SurrenderTowerLevel`; `enter_level`, the `TowerEnterLevelReq` checks the
+  seam answers with (one weighted offer per buff list, the `EnterTowerLevel` it runs, with the
+  level row's monster level), `TowerBuffSelectReq`, `TowerSurrenderReq` and `on_enter_failed` for
+  050's `TowerEnterFailed` (back to the level still live, else to the chosen teams).
   - [ ] **In-game:** pick teams for a floor and enter chamber 1; the chamber loads with the first
     team and the blessing choice shows the offered blessings.
   - [ ] **In-game:** pick a blessing in a chamber; it applies to the team, and picking again is

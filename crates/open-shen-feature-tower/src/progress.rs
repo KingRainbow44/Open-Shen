@@ -2,8 +2,8 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    TowerBuffSelectReq, TowerBuffSelectRsp, TowerEnterLevelReq, TowerEnterLevelRsp,
-    TowerSurrenderReq, TowerSurrenderRsp,
+    TowerBuffSelectReq, TowerBuffSelectRsp, TowerEnterLevelRsp, TowerSurrenderReq,
+    TowerSurrenderRsp,
 };
 use open_shen_resources::TowerTables;
 use open_shen_types::{DungeonId, Guid, Retcode, Uid, UnixMillis};
@@ -47,7 +47,7 @@ pub enum RunState {
 #[derive(Component, Clone, Copy, Debug, Default)]
 struct Attempts(u32);
 
-/// 032 builds 050's `TowerLevelPlan` from it and calls `enter_level`.
+/// 032 builds 050's `TowerLevelPlan` from it and calls `enter_level` before it answers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EnterTowerLevel {
     pub uid: Uid,
@@ -62,8 +62,6 @@ pub struct EnterTowerLevel {
     pub buffs: Vec<TowerBuffId>,
     pub monster_level: u32,
 }
-
-impl Intent for EnterTowerLevel {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SurrenderTowerLevel {
@@ -120,12 +118,12 @@ pub(crate) fn next_level(tables: &TowerTables, run: &mut TowerProgress) {
     run.offers.clear();
 }
 
-/// Official `enterTowerLevelDungeon`'s checks; the entry itself is 050's, through 032.
+/// Official `enterTowerLevelDungeon`'s checks; 032 answers the request and runs 050's entry.
 pub fn enter_level(
     world: &mut World,
     player: Entity,
     enter_point_id: u32,
-) -> Result<TowerEnterLevelRsp, Retcode> {
+) -> Result<(TowerEnterLevelRsp, EnterTowerLevel), Retcode> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     if world.resource::<WorldOwner>().uid != uid {
         return Err(Retcode::NOT_IN_SELF_SCENE);
@@ -173,8 +171,7 @@ pub fn enter_level(
     };
 
     world.entity_mut(player).insert(run);
-    request(world, enter);
-    Ok(rsp)
+    Ok((rsp, enter))
 }
 
 /// Official `selectTowerBuff`.
@@ -220,27 +217,18 @@ pub fn surrender(world: &mut World, player: Entity) {
     handlers::notify_cur_level(world, player);
 }
 
-/// 050 could not run the attempt; it goes back to the chosen teams.
-pub fn on_enter_failed(world: &mut World, player: Entity, attempt: u32) {
-    if let Some(mut run) = world.get_mut::<TowerProgress>(player)
-        && run.attempt == attempt
-        && run.state == RunState::InLevel
-    {
-        run.state = RunState::TeamsChosen;
+/// 050 could not run the attempt; it goes back to the `live` level, else to the chosen teams.
+pub fn on_enter_failed(world: &mut World, player: Entity, attempt: u32, live: Option<u32>) {
+    let Some(mut run) = world.get_mut::<TowerProgress>(player) else {
+        return;
+    };
+    if run.attempt != attempt || run.state != RunState::InLevel {
+        return;
     }
-}
-
-pub(crate) fn on_enter_level_req(
-    world: &mut World,
-    ctx: &HandlerCtx,
-    req: TowerEnterLevelReq,
-) -> TowerEnterLevelRsp {
-    enter_level(world, ctx.player, req.enter_point_id).unwrap_or_else(|retcode| {
-        TowerEnterLevelRsp {
-            retcode: retcode.0,
-            ..TowerEnterLevelRsp::default()
-        }
-    })
+    match live {
+        Some(live) => run.attempt = live,
+        None => run.state = RunState::TeamsChosen,
+    }
 }
 
 pub(crate) fn on_buff_select(
@@ -273,6 +261,8 @@ mod tests {
     use open_shen_proto::game::TowerCurLevelRecordChangeNotify;
 
     use super::*;
+    use crate::StarMask;
+    use crate::settle::{LevelOutcome, TowerSettle, on_dungeon_settled};
     use crate::testing::*;
 
     #[test]
@@ -318,20 +308,16 @@ mod tests {
     }
 
     #[test]
-    fn entering_pushes_the_level_and_answers_its_offers() {
+    fn entering_answers_the_offers_and_the_level_to_enter() {
         let mut harness = Harness::new();
         harness.choose_teams(FLOOR_1);
 
-        let rsp = enter_level(&mut harness.world, harness.player, 7).unwrap();
-        harness.settle();
+        let (rsp, entered) = enter_level(&mut harness.world, harness.player, 7).unwrap();
 
         assert_eq!(
             (rsp.floor_id, rsp.level_index, rsp.tower_buff_id_list),
             (FLOOR_1, 1, vec![FLOOR_BUFF.0, LEVEL_BUFF.0])
         );
-        let entered = harness.pushed().enters;
-        assert_eq!(entered.len(), 1);
-        let entered = &entered[0];
         assert_eq!((entered.uid, entered.attempt), (UID, 1));
         assert_eq!(entered.dungeon_id, DungeonId(9101));
         assert_eq!((entered.level_id, entered.enter_point_id), (9101, 7));
@@ -347,7 +333,6 @@ mod tests {
         let refused = enter_level(&mut harness.world, harness.player, 0);
 
         assert_eq!(refused.unwrap_err(), Retcode::TOWER_NOT_RECORD);
-        assert!(harness.pushed().enters.is_empty());
     }
 
     #[test]
@@ -380,19 +365,12 @@ mod tests {
     fn a_retry_keeps_the_offers_and_takes_a_new_attempt() {
         let mut harness = Harness::new();
         harness.choose_teams(FLOOR_1);
-        let first = enter_level(&mut harness.world, harness.player, 0).unwrap();
+        let (first, first_entry) = enter_level(&mut harness.world, harness.player, 0).unwrap();
 
-        let again = enter_level(&mut harness.world, harness.player, 0).unwrap();
-        harness.settle();
+        let (again, again_entry) = enter_level(&mut harness.world, harness.player, 0).unwrap();
 
         assert_eq!(first.tower_buff_id_list, again.tower_buff_id_list);
-        let attempts: Vec<u32> = harness
-            .pushed()
-            .enters
-            .iter()
-            .map(|enter| enter.attempt)
-            .collect();
-        assert_eq!(attempts, [1, 2]);
+        assert_eq!((first_entry.attempt, again_entry.attempt), (1, 2));
     }
 
     #[test]
@@ -462,26 +440,46 @@ mod tests {
         enter_level(&mut harness.world, player, 0).unwrap();
         enter_level(&mut harness.world, player, 0).unwrap();
 
-        on_enter_failed(&mut harness.world, player, 1);
+        on_enter_failed(&mut harness.world, player, 1, None);
         let stale = run(&harness).state;
-        on_enter_failed(&mut harness.world, player, 2);
+        on_enter_failed(&mut harness.world, player, 2, None);
 
         assert_eq!(stale, RunState::InLevel);
         assert_eq!(run(&harness).state, RunState::TeamsChosen);
     }
 
     #[test]
+    fn a_failed_entry_from_a_live_level_goes_back_to_that_level() {
+        let mut harness = Harness::new();
+        harness.choose_teams(FLOOR_1);
+        let player = harness.player;
+        enter_level(&mut harness.world, player, 0).unwrap();
+        enter_level(&mut harness.world, player, 0).unwrap();
+
+        on_enter_failed(&mut harness.world, player, 2, Some(1));
+        let back = run(&harness);
+        let settle = TowerSettle {
+            attempt: 1,
+            outcome: LevelOutcome::Success,
+            stars: StarMask(0b1),
+        };
+        let notify = on_dungeon_settled(&mut harness.world, player, &settle);
+
+        assert_eq!((back.state, back.attempt), (RunState::InLevel, 1));
+        assert!(notify.is_success);
+        assert_eq!(run(&harness).level_index, 2);
+    }
+
+    #[test]
     fn the_handlers_answer_with_the_retcodes() {
         let mut harness = Harness::new();
 
-        let enter: TowerEnterLevelRsp = harness.request(TowerEnterLevelReq::default());
         let select: TowerBuffSelectRsp = harness.request(TowerBuffSelectReq {
             tower_buff_id: 4,
             ..TowerBuffSelectReq::default()
         });
         let surrender: TowerSurrenderRsp = harness.request(TowerSurrenderReq::default());
 
-        assert_eq!(enter.retcode, Retcode::TOWER_NOT_RECORD.0);
         assert_eq!(
             (select.retcode, select.tower_buff_id),
             (Retcode::NOT_IN_TOWER_LEVEL.0, 4)

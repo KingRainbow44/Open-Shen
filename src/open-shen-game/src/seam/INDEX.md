@@ -323,17 +323,21 @@ and info hooks, and the moderation callout.
     setup screen refuses a change with the quest lock message until the quest unlocks it.
   - [ ] **In-game:** in co-op, change your co-op team from the party screen; your share of the
     field shows the picked avatars led by the picked lead.
-- `tower.rs`: With feature-tower and world-dungeon, the `EnterTowerLevel` executor (050's
-  `TowerLevelPlan` from 070's intent: star conditions from the level row, buff ids to their
-  `TowerBuffExcelConfigData` buffs, the request's point from the spire and none from a level;
-  the first chosen team through player-core's quest team lock unless a quest lock is held), the
-  `SelectTowerBuff` and `SurrenderTowerLevel` executors, `TowerEnterFailed` to 070's
-  `on_enter_failed`, the unlock on `DungeonLeft`, and `settle_detail`: 070's `TowerSettle` from
+- `tower.rs`: With feature-tower and world-dungeon, `TowerEnterLevelReq` (official
+  `enterTowerLevelDungeon`: 070's checks, then 050's entry from 070's `EnterTowerLevel`, whose
+  refusal retcode the Rsp carries; 050's `TowerLevelPlan` takes star conditions from the level
+  row, buff ids to their `TowerBuffExcelConfigData` buffs, the request's point from the spire and
+  none from a level; the first chosen team through player-core's quest team lock unless a quest
+  lock is held), the `SelectTowerBuff` and `SurrenderTowerLevel` executors, `TowerEnterFailed` to
+  070's `on_enter_failed` (the team stays locked for a level still live), the unlock on
+  `DungeonLeft`, and `settle_detail`: 070's `TowerSettle` from
   `DungeonSettled` and 050's `tower::outcome`, its `TowerLevelEndNotify` in
   `DungeonSettleNotify.tower_level_end_notify`. In-game checks are on world-dungeon's and
   feature-tower's indexes.
   - [ ] **In-game:** pick two teams for floor 9 and enter chamber 1; the first team is on the
     field, and quitting the Abyss gives back the normal party.
+  - [ ] **In-game:** press enter on a chamber twice in quick succession; the chamber loads once,
+    and finishing it still records its stars and opens the next chamber.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; no handler uses it yet.
 - `watcher.rs`: Routes into player-watcher's `feed`: a finished quest or parent quest, a monster
