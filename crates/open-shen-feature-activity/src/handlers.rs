@@ -24,7 +24,7 @@ use crate::score::take_score_reward;
 use crate::send_to;
 use crate::watcher::take_watcher_reward;
 
-/// Rank 2300 of the login burst: what the login settled, then every entry that has not ended.
+/// Rank 2300 of the login burst: what the login settled or removed, then every entry not ended.
 pub(crate) fn notify_schedule(world: &mut World, player: Entity) {
     let finished = world.entity_mut(player).take::<FinishedAtLogin>();
     for activity_info in finished.map(|held| held.0).unwrap_or_default() {
