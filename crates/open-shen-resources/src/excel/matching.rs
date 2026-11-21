@@ -27,7 +27,7 @@ pub struct MpPlayMatchRow {
     pub max_players: u32,
 }
 
-/// `MatchPunishExcelConfigData`: the ban for a player's `times`-th refusal of a general match.
+/// `MatchPunishExcelConfigData`: the ban for a player's `times`-th force quit of a match play.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MatchPunishRow {
