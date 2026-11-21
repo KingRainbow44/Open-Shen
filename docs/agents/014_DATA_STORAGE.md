@@ -171,7 +171,9 @@ nor `ON CONFLICT`.
   and a lock not granted (timeout or error) is `DataError::MySqlMigrationLock`, never a migrate
   without it.
 - A statement is one packet: MariaDB's default `max_allowed_packet` of 16 MiB (MySQL 8's is 64 MiB)
-  refuses a save whose blob is near it with a driver error. SQLite and Postgres take it.
+  refuses a save whose blob is near it with a driver error. SQLite and Postgres take it. Only a
+  multi blob, with the transport payload cap raised, can get near it: dbgate's `verify` caps
+  player, home and block blobs at `BlobKind::max_sealed`.
 
 MongoDB (`src/mongo.rs`, `MongoStore`, the `mongodb` crate 3.10 with `bson-3`, `rustls-tls` and
 `dns-resolver`): the URL must name its database (`mongodb://host/region-dev`); `connect` refuses a
@@ -189,7 +191,9 @@ URL without one and a server whose `hello` shows neither a replica set nor `mong
   forces a look at this mapping.
 - A document holds 16 MiB, so a blob over 16 MiB less 64 KiB (room for the key and summary
   fields) is `DataError::MongoBlobTooLarge` before the write, on every save. SQLite and Postgres
-  take it.
+  take it. Player, home and block blobs stay far below it (dbgate's `verify` caps them at
+  `BlobKind::max_sealed`); only a multi blob, with the transport payload cap raised past 16 MiB,
+  can reach it.
 - `account.id` and `admin_audit.id` come from `find_one_and_update` with `$inc` on a `counter`
   document per table, so a failed insert leaves a gap, as Postgres identities do.
 - Saves are the mapping's upsert; a duplicate key reads the stored version and returns `Stale`
@@ -863,7 +867,9 @@ database path; each test makes its own database). The suite's lists say where ea
 backend (a raw read or write: SQL, or the MongoDB driver), `sql` on the three SQL backends (raw
 SQL, triggers, the migration ledger), `server_sql` on Postgres and MySQL, `mongodb_only` on
 MongoDB. The MongoDB purge's abort when its `purge_after` clear matches nothing has no test:
-only a trigger can reactivate a uid inside the purge, and MongoDB has none.
+only a trigger can reactivate a uid inside the purge, and MongoDB has none. For the same reason
+the MongoDB append's race against an append and its trim has no test: nothing can stall an append
+after it picks its seq.
 
 - `sqlite_and_postgres_url_schemes_select_their_backend`
 - `a_url_without_a_supported_scheme_is_rejected_with_the_url_named`
@@ -1148,3 +1154,5 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
   open task is done. Every new test was seen failing first except the ported ones, which pass on
   the existing code; the MySQL race test fails once the append's mark row lock is removed. No new
   in-game checks.
+- [11-21-2026] (02:13:37) Second review: the untested MongoDB append race, the MySQL test user's
+  privileges in `DEV_SETUP.md` and the blob ceilings' reach are recorded.

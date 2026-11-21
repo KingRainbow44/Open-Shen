@@ -791,7 +791,8 @@ whenever `game` is on, since every plugin sits on them (agent).
 ```toml
 [features]
 default = ["full"]
-full = ["all-servers", "all-logic", "all-scripts", "sqlite", "postgres", "nats"]
+full = ["all-servers", "all-logic", "all-scripts", "sqlite", "postgres", "mysql", "mongodb",
+        "nats"]
 all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate", "multi", "admin"]
 all-logic = ["world-home", "player-quest", "player-watcher", "feature-activity",
              "feature-gacha", "feature-shop", "feature-mail", "feature-social",
@@ -837,6 +838,8 @@ script-player-quest = ["world-group", "player-quest", "open-shen-game/script-pla
 
 sqlite = ["open-shen-data/sqlite"]
 postgres = ["open-shen-data/postgres"]
+mysql = ["open-shen-data/mysql"]
+mongodb = ["open-shen-data/mongodb"]
 nats = ["open-shen-transport/nats"]
 ```
 
@@ -1424,3 +1427,5 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   `serve_listener`, which the tests call with a listener they keep bound, so they connect once.
   No behaviour change. The workspace's other free-port tests (the all-in-one's edge test, the sdk's
   `start` tests, the admin service tests) bound their retries, so a lost port fails them instead.
+- [11-21-2026] (02:13:37) The Cargo features block lists `mysql` and `mongodb`, which `full` now
+  includes (014's review fix).
