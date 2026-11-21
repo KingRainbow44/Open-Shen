@@ -18,3 +18,4 @@ services:
     game: *hub
     gate: *hub
     multi: *hub
+    admin: *hub
