@@ -13,16 +13,19 @@ the roll, the wish request, Epitomized Path, wish records and the history authke
 - `proto/save.proto`: Save messages `GachaCompBin` and `GachaRecordBin`; pinned by
   `proto/schema.lock`.
 - `proto/store.proto`: `BannerOverridesBin`, a `GachaBanner` calendar entry's payload.
-- `src/banner.rs`: `Banner`, `BannerSet` (rows validated once per world), `BannerEntry`,
-  `BannerCond` (3.4 level and quest condition codes), `BannerOverrides`, `BannerWindows`,
-  `RawBannerEntry` and `apply_banner_windows`.
+- `src/banner.rs`: `Banner`, `BannerSet` (rows validated once per world, draws included, so a
+  loaded banner always finishes a pull), `BannerEntry`, `BannerCond` (3.4 level and quest
+  condition codes), `BannerOverrides`, `BannerWindows`, `RawBannerEntry` and
+  `apply_banner_windows`.
   - [ ] **In-game:** add an operator entry for a seeded banner, then open the wish menu; the
     banner shows with its title, featured items and end date.
   - [ ] **In-game:** with the wish menu open, have an operator end a banner early through admin,
     then reopen the menu; the banner is gone without a restart. Set a new window and it returns
     with the new end date.
 - `src/handlers.rs`: `GetGachaInfoReq` (`GachaInfo` with the `{schedule}`, `{type}` and `{banner}`
-  url placeholders filled in), `GachaWishReq`, the open banner lookup and the times limit.
+  url placeholders filled in), `GachaWishReq`, the open banner lookup, the times limit and
+  `record_for` (a wish-2 banner refreshes the shared record against the open 301 schedule; a wish
+  no longer up is cleared).
   - [ ] **In-game:** on a weapon banner, set a wish item in the epitomized path dialog; reopening
     the dialog shows the chosen item and its fate points.
 - `src/history.rs`: The `AppendGachaRecords` and `IssueAuthkey` intents, `GetAuthkeyReq` and
@@ -38,8 +41,9 @@ the roll, the wish request, Epitomized Path, wish records and the history authke
 - `src/state.rs`: `GachaState`, `GachaRecord` with its schedule switch, `DailyCount`.
 - `src/testing.rs`: Test-only gacha tables over made-up items and a `Harness`.
 - `src/types.rs`: `GachaType`, `Rarity`, `GachaItemType` from the resources crate, `PityKey`.
-- `src/wish.rs`: `DoGachaReq`: checks, pay, rolls, grants with duplicate conversion and token
-  items, the record, the append intent, the watcher report and the save request.
+- `src/wish.rs`: `DoGachaReq`: checks (no single pull on the newbie banner), pay, rolls, grants
+  with duplicate conversion and token items, the record, the append intent under the pity key's
+  type, the watcher report and the save request; a refusal still carries the stored random.
   - [ ] **In-game:** make a ten-pull with enough fates; the wish animation plays ten results and
     the bag gains exactly what the result screen showed.
   - [ ] **In-game:** pull an avatar already owned; the result screen shows the constellation item
@@ -48,3 +52,5 @@ the roll, the wish request, Epitomized Path, wish records and the history authke
     shows the Masterless Stella Fortuna and the bag holds it.
   - [ ] **In-game:** on a character event banner, pull until a lost 50/50 turns into a win; the
     client plays the Capturing Radiance animation for that pull.
+  - [ ] **In-game:** with both character event banners open, pull once on each, then open the
+    history from either; it lists both pulls.

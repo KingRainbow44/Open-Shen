@@ -555,7 +555,8 @@ committed set (077). Changing the server's keys needs no patch rebuild.
 The banner's `gacha_record_url` (063's overlay, `{schedule}` and `{type}` substituted) points at
 `{base}/gacha/record`; the client opens it in its web view with `authkey`, `authkey_ver`,
 `sign_type`, `lang` and the banner's gacha type appended. The page reads `authkey`, `gacha_type`
-and `page` (default 1) and ignores the rest.
+and `page` (default 1) and ignores the rest. A wish-2 `gacha_type` (400) asks dbgate for 301,
+under which 063 stores both character event banners' records.
 
 ```toml
 [sdk]
@@ -930,9 +931,9 @@ files:
 - [x] `granter.rs`, `device.rs`, `patch.rs` and `_ts`, tests first.
 - [x] `gacha.rs` and `static/gacha_record.html`: `history_since` and page tests first (after 063,
   the build task's ruling; `R.dbgate.gacha.list` is already on main).
-- [ ] Wire the history page: `[sdk] gacha_history_days` in 023's `SdkConfig`, the broker handed to
-  the router, `HistoryPage::router` merged in `mod.rs`'s `router` and the `static_dir` override
-  of `gacha_record.html`.
+- [x] Wire the history page: `[sdk] gacha_history_days` in 023's `SdkConfig`, the broker handed to
+  the router, `HistoryPage::router` merged beside `http::router` in `lib.rs`'s `start` (agent:
+  `SdkState` stays broker-free) and the `static_dir` override of `gacha_record.html`.
 - [ ] `WeaponRow.rank_level` in 017 under its rule, tests first.
 - [ ] `item_label`, `page_lang` and the `pack_path` load in `start`, tests first (after
   `WeaponRow.rank_level` and 017's `NameIndex::name`); then `static/gacha_details.html` and the
@@ -991,3 +992,7 @@ files:
   column shows ids until `item_label` lands. Not merged into `router` yet: `SdkState` holds no
   broker and `SdkConfig` no `gacha_history_days` (new task above). Open question 1 adopted
   (agent): 063 fills a `{banner}` placeholder.
+- [11-21-2026] (00:21:57) Wired the history page: `gacha_history_days` (default 180) in
+  `SdkConfig`, `HistoryPage` built in `start` with the broker and merged beside `http::router`,
+  `gacha_record.html` in `static_dir` replacing the page; a 400 history query asks for 301, as 063
+  now stores wish-2 records under the character event type.
