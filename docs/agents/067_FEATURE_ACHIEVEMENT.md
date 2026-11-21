@@ -114,12 +114,17 @@ Rules:
   `isDisuse` and has no entry gets `add` with `progress` as the total (official
   `refreshAllAchievement`, minus the entry it creates for each unfinished row). A finished row's
   watcher is not re-added (agent: official keeps it live, but re-adding fires
-  `WatcherProgressed` for every finished row on each move).
+  `WatcherProgressed` for every finished row on each move). A finished chain root's shared watcher
+  is re-added for its open stage; its saved `cur` already meets the root's `progress`, so it fires
+  at once, and the rule below keeps the root out of that notify.
 - `WatcherProgressed` of an `Achievement` watcher (official `onWatcherProgressUpdate`): for every
   achievement on that watcher, ascending, one with no entry and `cur >= progress` gets
   `Finished` at the wall clock's second and loses the watcher when `isDeleteWatcherAfterFinish`
-  (official `finishAchievement`); then one `AchievementUpdateNotify` lists them all, so plain
-  progress is shown too. A disused one with no entry is skipped, as official never adds it.
+  (official `finishAchievement`); then one `AchievementUpdateNotify` lists every one that had no
+  entry before the event, so plain progress is shown too, and none is sent when there is none
+  (agent: official sends a separate notify for each stage it finishes, iterates in no fixed
+  order, and also lists stages already finished, which would replay a finished root on each
+  login). A disused one with no entry is skipped, as official never adds it.
 - `TRIGGER_TARGET_ACHIEVEMENT_PROGRESS` and `TRIGGER_UNLOCK_SCENERY_CODEX` are post-3.4 types with
   no recovered meaning: nothing reports them.
 - Status in the client message: no entry is `STATUS_UNFINISHED` with the live watcher's `cur` (0
@@ -372,6 +377,7 @@ Unit tests:
   `a_finished_watcher_marks_the_achievement_finished_once` (a taken reward stays taken),
   `a_stage_shares_its_chain_root_s_watcher_only_when_the_triggers_match`,
   `a_stage_chain_progresses_on_its_root_s_watcher_and_finishes_stage_by_stage`,
+  `a_restore_re_adding_a_finished_root_s_watcher_reports_only_open_stages`,
   `delete_after_finish_removes_the_watcher`,
   `progress_of_a_non_achievement_watcher_is_ignored`,
   `progress_sends_an_update_with_the_watcher_s_count`,
@@ -410,6 +416,8 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   the reward arrives and the category shows claimed.
 - [ ] **In-game:** obtain 100 of material 101301 (console); achievement 81056 pops up as finished
   and the next stage, 81057, shows 100 towards its 600 in the achievements menu.
+- [ ] **In-game:** after that, log out and back in; no 81056 popup shows again and 81057 still
+  shows 100 towards its 600.
 - [ ] **In-game** (on 032's `seam/INDEX.md`): defeat an Invoker Archdeacon (monster 22100101) for
   the first time; the Archive's living beings page unlocks its entry with a kill count of 1.
 
@@ -437,7 +445,7 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
 
 ## Tasks
 
-- [ ] Report to the lead: the seam rows for 032 (the codex route moves to `BossKilledByHate`);
+- [x] Report to the lead: the seam rows for 032 (the codex route moves to `BossKilledByHate`);
   049 raises `BossKilledByHate` on every non-`Disappear` monster death; the two burst ranks match
   031. This crate registers no `CondKind` (054's table
   names none for it).
@@ -467,3 +475,7 @@ None.
   (a seen animal gates on its creature describe id first); matching stages share their chain
   root's watcher; reward items merge as official; the quest backfill reads `total_finish_count`;
   the plugin is wired into the game with the `BossKilledByHate` codex route.
+- [11-21-2026] (03:43:32) Second review: a watcher's progress notify lists only stages open before
+  the event, so a restore re-adding a finished root's watcher no longer resends it as finished
+  (dormant-restore test, relog in-game check); the merged notify and this rule are marked agent
+  picks; the seam report task is ticked.

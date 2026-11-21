@@ -1088,7 +1088,6 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `a_speed_kick_closes_the_session_and_holds_nothing_for_reconnect`,
   `a_world_full_kick_from_the_spawn_hook_closes_the_entering_session`,
   `watcher_finished_calls_finish_raw_with_the_row_id`,
-  `a_hate_list_kill_records_every_engaged_player_once`,
   `candidate_team_started_reaches_on_team_started`,
   `home_level_changed_reaches_the_owner_in_another_world`,
   `world_joins_and_leaves_update_match_facts_before_the_member_calls`.
@@ -1096,6 +1095,9 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `a_tag_resolved_monster_drop_passes_the_row_drop_count`,
   `an_unknown_or_missing_tag_drops_nothing_from_the_script`. The per-owner rolls, `check_loose`
   and the spawn are wiring over tested 017, 048 and 055 calls, checked in-game.
+- `achievement.rs`: wiring over 067's tested `record`, so the planned
+  `a_hate_list_kill_records_every_engaged_player_once` is not written; checked in-game on its
+  `seam/INDEX.md` entry by a first Invoker Archdeacon (monster 22100101) kill.
 - `scene.rs`: `map_dest_covers_every_player_core_destination`,
   `map_reason_covers_every_player_core_reason`, `revive_passes_the_team_death_from_combat`.
 - `intents.rs` mappings: `map_suite_keeps_the_candidate_list_of_a_random_refresh`,
@@ -1687,3 +1689,5 @@ None.
   feature (in `all-logic`), and `seam/achievement.rs` records `CodexInput::MonsterKilled` for each
   uid of `BossKilledByHate` when world-gadget is present. Wiring only: its in-game check is on
   `seam/INDEX.md`.
+- [11-21-2026] (03:43:32) The unit-test list names `seam/achievement.rs` as wiring with its in-game
+  check, dropping the `routes.rs` hate-list test that 067 never owed.

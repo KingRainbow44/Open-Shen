@@ -30,6 +30,8 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
     and shows as finished in the achievements menu.
   - [ ] **In-game:** obtain 100 of material 101301 (console); achievement 81056 pops up as
     finished and the next stage, 81057, shows 100 towards its 600 in the achievements menu.
+  - [ ] **In-game:** after that, log out and back in; no 81056 popup shows again and 81057
+    still shows 100 towards its 600.
 - `src/codex/handlers.rs`: `QueryCodexMonsterBeKilledNumReq`, `ViewCodexReq`,
   `SetCodexPushtipsReadReq`, `CodexDataFullNotify` (login rank 3500).
   - [ ] **In-game:** open the Archive's Living Beings page on an entry already unlocked; the
@@ -58,6 +60,6 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
 - `src/save.rs`: The `feature-achievement/achievements` and `feature-achievement/codex` save
   parts; codex ids the pack no longer knows are dropped on load.
 - `src/testing.rs`: Test-only achievement and codex tables and `Harness` over a hand-built pack,
-  optionally restored from a save that may carry player-quest's quest book.
+  optionally restored from a save that may carry player-quest's quest book; `save` snapshots it.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 codex index sizes
   per type and the Living Beings entries of a slime, an Invoker Archdeacon and a crane.
