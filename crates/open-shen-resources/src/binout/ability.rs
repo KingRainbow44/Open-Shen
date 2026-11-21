@@ -80,7 +80,7 @@ impl AbilityTables {
             Err(mut failed) => errors.append(&mut failed),
         }
         let gadgets = read_tree::<HashMap<String, ConfigEntity>>(pack, GADGET_CONFIG_DIR)
-            .map(by_gadget_name)
+            .map(first_by_name)
             .unwrap_or_else(|mut failed| {
                 errors.append(&mut failed);
                 HashMap::new()
@@ -183,16 +183,14 @@ fn read_tree<T: serde::de::DeserializeOwned>(
     Ok(files)
 }
 
-fn by_gadget_name(
-    files: Vec<(String, HashMap<String, ConfigEntity>)>,
-) -> HashMap<String, ConfigEntity> {
-    let mut gadgets = HashMap::new();
-    for (_, configs) in files {
-        for (name, config) in configs {
-            gadgets.entry(name).or_insert(config);
+fn first_by_name<T>(files: Vec<(String, HashMap<String, T>)>) -> HashMap<String, T> {
+    let mut configs = HashMap::new();
+    for (_, file) in files {
+        for (name, config) in file {
+            configs.entry(name).or_insert(config);
         }
     }
-    gadgets
+    configs
 }
 
 /// Key as the client sends it: an `AbilityString` is a hash or a string, hashed on arrival.
