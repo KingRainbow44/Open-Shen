@@ -33,7 +33,7 @@ list).
 - `src/daily.rs`: `day_of` (official `getTimeDay`) and `next_week_start`, the next Monday at the
   daily reset hour.
 - `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`,
-  `AranaraStateChanged`, and the
+  `AranaraStateChanged`, `RoutineFinished`, and the
   intents `CityActionRequested` (statue swap, not executed yet) and `NotifyOfferingGroup`.
 - `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `city_explore_percent`
   (sectional or pooled by the first area's ratio) and `GetAreaExplorePointReq`.
@@ -53,13 +53,15 @@ list).
   - [ ] **In-game:** in the handbook's Experience tab, a met target can be claimed.
 - `src/lib.rs`: `PLUGIN` (`feature-exploration`), `CityId` and the burst ranks.
 - `src/offering.rs`: `Offerings` (official `PlayerOfferingComp`), `PlayerOfferingReq`,
-  `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `PlayerOfferingDataNotify` (rank 4400).
+  `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `PlayerOfferingDataNotify` (rank 4400),
+  the routine open and close actions.
   - [ ] **In-game:** offer to a sacred tree once; its level rises and the level reward can be
     claimed from the offering menu.
 - `src/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids, read
   through player-core's `is_open` (a `defaultState` row is open unstored).
 - `src/persist.rs`: Save parts `feature-exploration/blossom` and `/explore` (world owner), `/city`,
-  `/offering`, `/reputation`, `/investigation`, `/tribal`, `/hunting`, `/aranara` and `/fishing`.
+  `/offering`, `/reputation`, `/investigation`, `/tribal`, `/hunting`, `/aranara`, `/fishing` and
+  `/routine`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/reputation.rs`: `Reputation`, `add_exp` and level ups, entrances, `GetCityReputationInfoReq`,
   `GetCityReputationMapInfoReq`, the level, explore and parent quest claims and
@@ -71,9 +73,16 @@ list).
     show, one can be accepted, and finishing its quest pays the request's reward once.
 - `src/reward.rs`: `check`, `pay` and the unchecked `grant`: a reward's city and tribe exp lines
   go to their `add_exp`, the rest through player-core's grant.
+- `src/routine.rs`: `Routines` (official `PlayerRoutineComp`): the snow mountain draw on its
+  weekly policy, open and close from offerings, the kill, gather and challenge feeds, host and
+  guest credit, delayed unloads, `world_notify` and `PlayerRoutineDataNotify` (rank 4600).
+  - [ ] **In-game:** once the seam feeds `on_monster_died` and sends `world_notify` on world
+    entry, raise the Dragonspine tree to its routine level; the routine markers show, clearing
+    one pays its reward and the next 04:00 Monday redraws them.
 - `src/testing.rs`: Test-only `Harness` over a hand-built city, statue, blossom, offering,
-  handbook, tribe, bounty, Aranara and enemy pack, recording this crate's events and intents.
+  handbook, tribe, bounty, Aranara, routine and enemy pack, recording this crate's events and intents.
 - `src/tribal.rs`: `Tribes`, Natlan's recovered tribe reputation: `add_exp` (fed by tribe exp
   items), `finish_num`, the level, explore and parent quest claims and `TribalRules`.
 - `src/watchers.rs`: Leaf reports of `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OFFERING_LEVEL`,
-  `TRIGGER_FINISH_BLOSSOM_PROGRESS` and `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`.
+  `TRIGGER_FINISH_BLOSSOM_PROGRESS`, `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM` and
+  `TRIGGER_FINISH_ROUTINE`.

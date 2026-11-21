@@ -21,10 +21,11 @@ use crate::proto::{
     BlossomRefreshBin, BlossomsCompBin, CitiesCompBin, CityBin, CityReputationBin,
     CityReputationRequestBin, ExploreCompBin, FishingCompBin, HuntingCompBin, HuntingOfferBin,
     HuntingPairBin, InvestigationBin, InvestigationCompBin, OfferingBin, OfferingsCompBin,
-    ReputationCompBin, TribeBin, TribesCompBin,
+    ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin, TribesCompBin,
 };
 use crate::reputation::{CityReputation, Reputation};
 use crate::request::RequestSlot;
+use crate::routine::{RoutineProgress, RoutineTypeRecord, Routines};
 use crate::tribal::{TribeId, TribeReputation, Tribes};
 
 /// The owner's camps, so a guest neither loads nor overwrites them.
@@ -226,6 +227,25 @@ pub const FISHING: PersistEntry = PersistEntry {
         let loaded = FishingRecord {
             last_rod: ItemId(bin.last_fish_rod),
         };
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+pub const ROUTINE: PersistEntry = PersistEntry {
+    tag: "feature-exploration/routine",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<Routines>(cx),
+    save: |cx, out| {
+        let routines = cx.root().get::<Routines>().cloned().unwrap_or_default();
+        routines_to_bin(&routines).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = routines_from_bin(RoutineCompBin::decode(bytes)?);
         cx.world().entity_mut(root).insert(loaded);
         Ok(())
     },
@@ -620,6 +640,52 @@ fn aranara_from_bin(bin: AranaraCompBin) -> AranaraCollections {
     AranaraCollections(suites.collect())
 }
 
+fn routines_to_bin(routines: &Routines) -> RoutineCompBin {
+    let types = routines.0.iter().map(|(&routine_type, record)| {
+        let routines = record
+            .routines
+            .iter()
+            .map(|(&routine_id, routine)| RoutineBin {
+                routine_id,
+                progress: routine.progress,
+                is_finished: routine.finished,
+                ..RoutineBin::default()
+            });
+        RoutineTypeBin {
+            routine_type,
+            finished_num: record.finished_num,
+            last_refresh_time: record.last_refresh,
+            routines: routines.collect(),
+            ..RoutineTypeBin::default()
+        }
+    });
+
+    RoutineCompBin {
+        types: types.collect(),
+        ..RoutineCompBin::default()
+    }
+}
+
+fn routines_from_bin(bin: RoutineCompBin) -> Routines {
+    let types = bin.types.into_iter().map(|kind| {
+        let routines = kind.routines.into_iter().map(|routine| {
+            let progress = RoutineProgress {
+                progress: routine.progress,
+                finished: routine.is_finished,
+            };
+            (routine.routine_id, progress)
+        });
+        let record = RoutineTypeRecord {
+            finished_num: kind.finished_num,
+            last_refresh: kind.last_refresh_time,
+            routines: routines.collect(),
+        };
+        (kind.routine_type, record)
+    });
+
+    Routines(types.collect())
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
@@ -820,6 +886,24 @@ mod tests {
     }
 
     #[test]
+    fn routines_round_trip() {
+        let finished = RoutineProgress {
+            progress: 4,
+            finished: true,
+        };
+        let record = RoutineTypeRecord {
+            finished_num: 1,
+            last_refresh: 1_795_003_200,
+            routines: BTreeMap::from([(10001, finished), (10003, RoutineProgress::default())]),
+        };
+        let routines = Routines(BTreeMap::from([(1, record)]));
+
+        let loaded = routines_from_bin(decode(routines_to_bin(&routines)));
+
+        assert_eq!(loaded, routines);
+    }
+
+    #[test]
     fn only_blossoms_and_area_points_belong_to_the_world_owner() {
         assert_eq!(BLOSSOM.scope, PersistScope::WorldOwner);
         assert_eq!(EXPLORE.scope, PersistScope::WorldOwner);
@@ -831,5 +915,6 @@ mod tests {
         assert_eq!(HUNTING.scope, PersistScope::Player);
         assert_eq!(ARANARA.scope, PersistScope::Player);
         assert_eq!(FISHING.scope, PersistScope::Player);
+        assert_eq!(ROUTINE.scope, PersistScope::Player);
     }
 }

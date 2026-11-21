@@ -158,3 +158,21 @@ message AranaraSuiteBin {
 message FishingCompBin {
   uint32 last_fish_rod = 1;
 }
+
+// The `feature-exploration/routine` part, official `PlayerRoutineCompBin`; unloads not saved.
+message RoutineCompBin {
+  repeated RoutineTypeBin types = 1;
+}
+
+message RoutineTypeBin {
+  uint32 routine_type = 1;
+  uint32 finished_num = 2;
+  uint32 last_refresh_time = 3;
+  repeated RoutineBin routines = 4;
+}
+
+message RoutineBin {
+  uint32 routine_id = 1;
+  uint32 progress = 2;
+  bool is_finished = 3;
+}

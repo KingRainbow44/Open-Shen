@@ -4,7 +4,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::{Step, WatcherConfig, report_with};
 use open_shen_resources::WatcherTriggerType;
 
-use crate::events::{BlossomProgressFinished, CityLevelChanged, OfferingLevelChanged};
+use crate::events::{
+    BlossomProgressFinished, CityLevelChanged, OfferingLevelChanged, RoutineFinished,
+};
 
 pub(crate) fn on_city_level_changed(world: &mut World, event: &CityLevelChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
@@ -33,6 +35,14 @@ pub(crate) fn on_blossom_progress_finished(world: &mut World, event: &BlossomPro
     report_with(world, player, kind, event, finish_blossom_type);
 }
 
+pub(crate) fn on_routine_finished(world: &mut World, event: &RoutineFinished) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let kind = WatcherTriggerType::FinishRoutine;
+    report_with(world, player, kind, event, finish_routine);
+}
+
 /// Official `CityLevelUpWatcher`: city, then the level this step crossed.
 fn city_level_up(config: &WatcherConfig, event: &CityLevelChanged) -> Option<Step> {
     let crossed = config.param(0) == Some(event.city_id.0) && config.param(1) == Some(event.level);
@@ -44,6 +54,11 @@ fn offering_level(config: &WatcherConfig, event: &OfferingLevelChanged) -> Optio
     let reached =
         config.param(0) == Some(event.offering_id) && event.level >= config.param(1).unwrap_or(0);
     reached.then_some(Step::Add(1))
+}
+
+/// Official `FinishRoutineWatcher`: the routine type.
+fn finish_routine(config: &WatcherConfig, event: &RoutineFinished) -> Option<Step> {
+    (config.param(0) == Some(event.routine_type)).then_some(Step::Add(1))
 }
 
 /// Official `FinishBlossomProgressWatcher`: refresh ids as `"1;2;3"`, none for any.

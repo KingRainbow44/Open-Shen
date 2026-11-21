@@ -68,3 +68,13 @@ pub struct AranaraStateChanged {
 }
 
 impl Event for AranaraStateChanged {}
+
+/// Official `RoutineFinishEvent`, once per player credited, guests included.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RoutineFinished {
+    pub uid: Uid,
+    pub routine_type: u32,
+    pub routine_id: u32,
+}
+
+impl Event for RoutineFinished {}

@@ -18,6 +18,7 @@ pub mod proto;
 pub mod reputation;
 pub mod request;
 mod reward;
+pub mod routine;
 #[cfg(test)]
 mod testing;
 pub mod tribal;
@@ -29,13 +30,16 @@ use open_shen_player_quest::event::ParentQuestStateChanged;
 use open_shen_player_watcher::WatcherProgressed;
 use open_shen_proto::Command;
 
-use crate::events::{BlossomProgressFinished, CityLevelChanged, OfferingLevelChanged};
+use crate::events::{
+    BlossomProgressFinished, CityLevelChanged, OfferingLevelChanged, RoutineFinished,
+};
 
 /// The game's burst ranks; a test pins them to its table.
 const RANK_INVESTIGATION: LoginRank = LoginRank(2200);
 const RANK_BLOSSOM: LoginRank = LoginRank(2900);
 const RANK_REPUTATION: LoginRank = LoginRank(3900);
 const RANK_OFFERING: LoginRank = LoginRank(4400);
+const RANK_ROUTINE: LoginRank = LoginRank(4600);
 const RANK_FISHING: LoginRank = LoginRank(5900);
 const RANK_ARANARA_COLLECTION: LoginRank = LoginRank(6700);
 
@@ -61,6 +65,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::HUNTING);
     r.persist(persist::ARANARA);
     r.persist(persist::FISHING);
+    r.persist(persist::ROUTINE);
     r.init_world(|world, _| {
         conds::register(world);
         tribal::warn_unresolved(world);
@@ -72,18 +77,21 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, investigation::on_login);
     r.on_player(PlayerPhase::Login, tribal::on_login);
     r.on_player(PlayerPhase::Login, hunting::on_login);
+    r.on_player(PlayerPhase::Login, routine::on_login);
     r.on_player(PlayerPhase::Leaving, hunting::on_leaving);
     r.on_event::<PlayerEvent>(investigation::on_player_event);
     r.on_event::<PlayerEvent>(blossom::on_player_event);
     r.on_event::<PlayerEvent>(tribal::on_player_event);
     r.on_event::<PlayerEvent>(reputation::on_player_event);
     r.on_event::<PlayerEvent>(hunting::on_player_event);
+    r.on_event::<PlayerEvent>(routine::on_player_event);
     r.on_event::<ParentQuestStateChanged>(request::on_parent_quest_state_changed);
     r.on_event::<WatcherProgressed>(investigation::on_watcher_progressed);
     r.on_event::<CityLevelChanged>(investigation::on_city_level_changed);
     r.on_event::<CityLevelChanged>(watchers::on_city_level_changed);
     r.on_event::<OfferingLevelChanged>(watchers::on_offering_level_changed);
     r.on_event::<BlossomProgressFinished>(watchers::on_blossom_progress_finished);
+    r.on_event::<RoutineFinished>(watchers::on_routine_finished);
     r.on_request(blossom::on_get_brief_info_list);
     r.on_request(city::on_levelup);
     r.on_request(offering::on_offering);
@@ -109,6 +117,7 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_BLOSSOM, blossom::notify_all);
     r.login_notify(RANK_REPUTATION, reputation::notify_all);
     r.login_notify(RANK_OFFERING, offering::notify_all);
+    r.login_notify(RANK_ROUTINE, routine::notify_all);
     r.login_notify(RANK_FISHING, fishing::notify_all);
     r.login_notify(RANK_ARANARA_COLLECTION, aranara::notify_all);
 }
@@ -133,6 +142,7 @@ mod tests {
             ("RANK_BLOSSOM", RANK_BLOSSOM),
             ("RANK_REPUTATION", RANK_REPUTATION),
             ("RANK_OFFERING", RANK_OFFERING),
+            ("RANK_ROUTINE", RANK_ROUTINE),
             ("RANK_FISHING", RANK_FISHING),
             ("RANK_ARANARA_COLLECTION", RANK_ARANARA_COLLECTION),
         ] {

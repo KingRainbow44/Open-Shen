@@ -33,11 +33,13 @@ use open_shen_resources::{
     InvestigationRow, InvestigationTargetRow, ItemTables, MapMarkConditionType,
     MapMarkCreateCondition, MapMarkCreateType, MaterialRow, OfferingAction, OfferingActionType,
     OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow,
-    OpenStateRow, QuestTables, ReputationCityRow, ReputationEntrance, ReputationEntranceRow,
-    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ReputationRequestRow,
-    ResourcePack, ReviseLevelGrowRow, RewardRow, SceneTables, SubQuestRow, Table, TribeExploreRow,
-    TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig, TypeName, WatcherTriggerType,
-    WeaponTables, WorldAreaAction, WorldAreaRow, WorldAreaType,
+    OpenStateRow, QuestTables, RefreshPolicyRow, RefreshType, ReputationCityRow,
+    ReputationEntrance, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
+    ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow,
+    RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,
+    SceneTables, SubQuestRow, Table, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow,
+    TriggerConfig, TypeName, WatcherTriggerType, WeaponTables, WorldAreaAction, WorldAreaRow,
+    WorldAreaType,
 };
 use open_shen_types::{
     DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, QuestId, RewardId, SceneId, Uid,
@@ -47,7 +49,7 @@ use open_shen_types::{
 use crate::blossom::BlossomReads;
 use crate::events::{
     AranaraStateChanged, BlossomProgressFinished, CityActionRequested, CityLevelChanged,
-    NotifyOfferingGroup, OfferingLevelChanged,
+    NotifyOfferingGroup, OfferingLevelChanged, RoutineFinished,
 };
 use crate::groups::GroupRequest;
 use crate::hunting::HuntingReads;
@@ -416,8 +418,14 @@ fn scene_tables() -> SceneTables {
         area_id1: id,
         area_id2: 0,
     };
+    let weekly = RefreshPolicyRow {
+        id: ROUTINE_REFRESH,
+        refresh_type: RefreshType::Weekly,
+        time: vec![14400],
+    };
     SceneTables {
         cities: Table::from_rows("cities", vec![city]).unwrap(),
+        refresh_policies: Table::from_rows("refresh policies", vec![weekly]).unwrap(),
         world_areas: Table::from_rows("world areas", vec![area(AREA_1), area(AREA_2)]).unwrap(),
         ..SceneTables::default()
     }
@@ -573,6 +581,58 @@ fn tribal_tables(tables: &mut ExplorationTables) {
     tables.tribe_levels = Table::from_rows("tribe levels", levels).unwrap();
     tables.tribe_explores = Table::from_rows("tribe explores", vec![explore]).unwrap();
     tables.tribe_quests = Table::from_rows("tribe quests", vec![quest]).unwrap();
+}
+
+/// Draws `ROUTINE_SPECIAL_NUM` of the two tagged, then the normal one, then the backup.
+pub(crate) const ROUTINE_SPECIAL: [u32; 2] = [10001, 10002];
+pub(crate) const ROUTINE_NORMAL: u32 = 10003;
+pub(crate) const ROUTINE_BACKUP: u32 = 10004;
+pub(crate) const ROUTINE_REFRESH_NUM: u32 = 3;
+/// The second finish of a week pays nothing.
+pub(crate) const ROUTINE_REWARD_LIMIT: u32 = 1;
+pub(crate) const ROUTINE_UNLOAD_SECS: u64 = 60;
+pub(crate) const ROUTINE_GEMS: u32 = 6;
+const ROUTINE_REWARD: RewardId = RewardId(8111);
+/// Weekly at Monday 04:00.
+const ROUTINE_REFRESH: u32 = 800001;
+
+/// A routine's group: 133008 then its id's last three digits.
+pub(crate) fn routine_group(routine_id: u32) -> GroupId {
+    GroupId(133_008_000 + routine_id % 1000)
+}
+
+fn routine_tables(tables: &mut ExplorationTables) {
+    let kind = RoutineTypeRow {
+        routine_type: RoutineType::SnowMountain,
+        refresh_num: ROUTINE_REFRESH_NUM,
+        reward_limit_num: ROUTINE_REWARD_LIMIT,
+        refresh_id: ROUTINE_REFRESH,
+        delay_unload_time: ROUTINE_UNLOAD_SECS as u32,
+    };
+    let row = |routine_id, tag, finish_type, progress| RoutineDetailRow {
+        routine_id,
+        routine_type: RoutineType::SnowMountain,
+        group_id: routine_group(routine_id),
+        tag,
+        reward_id: ROUTINE_REWARD,
+        finish_content: RoutineFinishContent {
+            finish_type,
+            progress,
+        },
+        ..RoutineDetailRow::default()
+    };
+    let [special_1, special_2] = ROUTINE_SPECIAL;
+    let details = vec![
+        row(special_1, 209, RoutineFinishType::KillMonster, 2),
+        row(special_2, 209, RoutineFinishType::Gather, 1),
+        row(ROUTINE_NORMAL, 0, RoutineFinishType::ChallengeFinish, 1),
+        RoutineDetailRow {
+            is_backup: true,
+            ..row(ROUTINE_BACKUP, 0, RoutineFinishType::KillMonster, 1)
+        },
+    ];
+    tables.routine_types = Table::from_rows("routine types", vec![kind]).unwrap();
+    tables.routine_details = Table::from_rows("routines", details).unwrap();
 }
 
 /// Two catalog collections and one of type 0.
@@ -770,6 +830,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
     tribal_tables(&mut tables);
     hunting_tables(&mut tables);
     aranara_tables(&mut tables);
+    routine_tables(&mut tables);
     tables
 }
 
@@ -807,9 +868,13 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         name: "CONST_VALUE_HUNTING_REVISE_LEVEL".into(),
         value: ["0", "0", "0", "", "", ""].map(String::from).to_vec(),
     };
+    let routine = ConstValueRow {
+        name: "CONST_VALUE_SNOW_MOUNTAIN_ROUTINE".into(),
+        value: ["209", "1", "", "", "", ""].map(String::from).to_vec(),
+    };
     pack.set_item(ItemTables {
         materials: Table::from_rows("materials", materials).unwrap(),
-        const_values: ConstValues::from_rows("consts", vec![history, revise]).unwrap(),
+        const_values: ConstValues::from_rows("consts", vec![history, revise, routine]).unwrap(),
         ..ItemTables::default()
     });
     pack.set_quest(quest_tables());
@@ -823,6 +888,7 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         reward(CITY_LEVEL_REWARD, &[(GEM, CITY_LEVEL_2_GEMS)]),
         reward(OFFERING_REWARD, &[(GEM, OFFERING_GEMS)]),
         reward(HUNT_REWARD, &[(GEM, HUNT_GEMS)]),
+        reward(ROUTINE_REWARD, &[(GEM, ROUTINE_GEMS)]),
         reward(REQUEST_REWARD, &[(CITY_EXP_ITEM, REQUEST_EXP)]),
         reward(
             TRIBE_EXPLORE_REWARD,
@@ -880,6 +946,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(record_intent::<GroupRequest>);
         registrar.on_event(record_event::<BlossomProgressFinished>);
         registrar.on_event(record_event::<AranaraStateChanged>);
+        registrar.on_event(record_event::<RoutineFinished>);
     },
 };
 

@@ -88,6 +88,17 @@ message OfferingsCompBin
   field 1 offerings OfferingBin repeated
 message ReputationCompBin
   field 1 cities CityReputationBin repeated
+message RoutineBin
+  field 1 routine_id uint32 implicit
+  field 2 progress uint32 implicit
+  field 3 is_finished bool implicit
+message RoutineCompBin
+  field 1 types RoutineTypeBin repeated
+message RoutineTypeBin
+  field 1 routine_type uint32 implicit
+  field 2 finished_num uint32 implicit
+  field 3 last_refresh_time uint32 implicit
+  field 4 routines RoutineBin repeated
 message TribeBin
   field 1 tribe_id uint32 implicit
   field 2 level uint32 implicit

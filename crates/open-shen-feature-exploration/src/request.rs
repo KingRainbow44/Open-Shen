@@ -139,7 +139,7 @@ fn candidates(data: &ResourcePack, group: u32, record: &CityReputation) -> Vec<V
 }
 
 /// Official `randomSelect`: `count` distinct entries in their order, all of them if fewer.
-fn select<T>(world: &mut World, entries: Vec<T>, count: usize) -> Vec<T> {
+pub(crate) fn select<T>(world: &mut World, entries: Vec<T>, count: usize) -> Vec<T> {
     if count >= entries.len() {
         return entries;
     }
