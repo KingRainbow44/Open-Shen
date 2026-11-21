@@ -361,13 +361,13 @@ mod tests {
         EnterSceneReadyReq, MpSettingType, PlayerApplyEnterMpReq, SceneInitFinishReq,
     };
     use open_shen_proto::{MessageKind, Packet};
+    use open_shen_transport::tunnel::TunnelEvent;
     use open_shen_types::{SceneId, Vec3};
     use open_shen_world_scene::enter::{LeavingWorld, set_return_location};
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
     use crate::coop::testing::{self, GUEST, HOST, NOW};
-    use crate::runtime::testing::Sent;
 
     fn host_world() -> (Arc<Registry>, World, Entity) {
         let registry = testing::registry();
@@ -719,18 +719,40 @@ mod tests {
         assert_eq!(joined.len(), 1);
     }
 
-    /// Every chat line's system hint type reaching any session within a second.
-    async fn chat_hints(coop: &mut testing::Coop) -> Vec<u32> {
+    /// Each session and the system hint type of every chat line reaching it within a second.
+    async fn chat_hints(coop: &mut testing::Coop) -> Vec<(u32, u32)> {
         let mut hints = Vec::new();
         let second = Duration::from_secs(1);
-        while let Ok(sent) = tokio::time::timeout(second, coop.gate(9).next_sent()).await {
-            let Sent::Packet(_, Packet::PlayerChatNotify(line), _) = sent else {
+        while let Ok(Some((_, event))) =
+            tokio::time::timeout(second, coop.gate(9).events.recv()).await
+        {
+            let (sessions, kind, body) = match event {
+                TunnelEvent::Frame {
+                    session,
+                    kind,
+                    body,
+                    ..
+                } => (vec![session.get()], kind, body),
+                TunnelEvent::Fanout {
+                    sessions,
+                    kind,
+                    body,
+                    ..
+                } => (
+                    sessions.iter().map(|session| session.get()).collect(),
+                    kind,
+                    body,
+                ),
+                _ => continue,
+            };
+            let Ok(Packet::PlayerChatNotify(line)) = Packet::decode_base(kind, &body) else {
                 continue;
             };
             if let Some(Content::SystemHint(hint)) = line.chat_info.and_then(|info| info.content) {
-                hints.push(hint.r#type);
+                hints.extend(sessions.into_iter().map(|session| (session, hint.r#type)));
             }
         }
+        hints.sort_unstable();
 
         hints
     }
@@ -768,7 +790,7 @@ mod tests {
         };
         coop.gate(9).send_packet(9, init.into(), 4);
 
-        assert_eq!(chat_hints(&mut coop).await, [1]);
+        assert_eq!(chat_hints(&mut coop).await, [(7, 1), (9, 1)]);
         coop.shutdown().await;
     }
 
