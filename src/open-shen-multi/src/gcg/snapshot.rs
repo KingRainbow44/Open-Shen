@@ -9,6 +9,7 @@ use open_shen_protobuf::{DecodeError, Message};
 use open_shen_transport::ServerId;
 use open_shen_transport::proto::{GcgDuelStats, GcgSettle};
 use open_shen_types::Uid;
+use tracing::error;
 
 use super::room::{DuelId, Link, NewRoom, ReplayError, Room, RoomTimes, Seat, Settle, VerifyCode};
 use super::wire::{RoomMeta, SeatShow};
@@ -117,7 +118,7 @@ pub(crate) fn restore(
     now: Instant,
 ) -> Result<Restored, RestoreError> {
     if !bin.pending_settles.is_empty() {
-        return Ok(Restored::Settles(pending_settles(&bin.pending_settles)?));
+        return Ok(Restored::Settles(pending_settles(&bin.pending_settles)));
     }
 
     let running = catalog.fingerprint();
@@ -190,16 +191,20 @@ pub(crate) fn failed_settles(bin: &RoomBin) -> Vec<Settle> {
         .collect()
 }
 
-fn pending_settles(bins: &[SettleBin]) -> Result<Vec<Settle>, DecodeError> {
+/// Skips an undecodable settle alone, so it cannot take its room's other seats down with it.
+fn pending_settles(bins: &[SettleBin]) -> Vec<Settle> {
     let mut settles = Vec::with_capacity(bins.len());
     for bin in bins {
-        settles.push(Settle {
-            uid: Uid(bin.uid),
-            settle: GcgSettle::decode(bin.settle.as_slice())?,
-        });
+        match GcgSettle::decode(bin.settle.as_slice()) {
+            Ok(settle) => settles.push(Settle {
+                uid: Uid(bin.uid),
+                settle,
+            }),
+            Err(error) => error!("stored card game settle for {} dropped: {error}", bin.uid),
+        }
     }
 
-    Ok(settles)
+    settles
 }
 
 fn seat(bin: &SeatBin) -> Result<Seat, RestoreError> {
@@ -292,6 +297,22 @@ mod tests {
         assert_eq!(pending[0].uid, Uid(2));
         assert!(pending[0].settle.is_win);
         assert_eq!(pending[0].settle.end_reason, EndReason::GiveUp.wire());
+    }
+
+    #[test]
+    fn an_undecodable_pending_settle_drops_only_itself() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let (room, settles) = given_up(&catalog, now);
+        let mut bin = pending_bin(room.id, &settles);
+        bin.pending_settles[0].settle = vec![0xFF];
+
+        let restored = restored(bin, &catalog, now);
+
+        let Ok(Restored::Settles(pending)) = restored else {
+            panic!("expected the decodable settle, got {restored:?}");
+        };
+        assert_eq!(pending, settles[1..]);
     }
 
     #[test]

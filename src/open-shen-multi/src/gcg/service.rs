@@ -140,6 +140,8 @@ struct Writes {
     settled: bool,
     /// Settles not yet queued, stored in place of the room so a restart appends them as is.
     pending: Vec<Settle>,
+    /// Held until `pending` is stored, or a restart could replay the room after one seat queued.
+    unsent: Option<Vec<Settle>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -474,6 +476,10 @@ impl Shard {
                 writes.retry_at = Some(now() + backoff);
             }
         }
+        self.send_settles(id);
+        let Some(writes) = self.writes.get_mut(&id) else {
+            return;
+        };
         if writes.settled {
             self.delete_snapshot(id);
             return;
@@ -620,14 +626,28 @@ impl Shard {
         });
     }
 
-    /// Appends each settle through dbgate, as official `sendGameSettle`, then tells the game.
+    /// Stores the settles in the snapshot, then appends them once that write landed.
     fn settle(&mut self, id: DuelId, settles: Vec<Settle>) {
-        self.writes
-            .entry(id)
-            .or_default()
-            .pending
-            .clone_from(&settles);
+        let writes = self.writes.entry(id).or_default();
+        writes.pending.clone_from(&settles);
+        writes.unsent = Some(settles);
+
         self.write(id);
+        self.send_settles(id);
+    }
+
+    /// Appends each settle through dbgate, as official `sendGameSettle`, then tells the game.
+    fn send_settles(&mut self, id: DuelId) {
+        let Some(writes) = self.writes.get_mut(&id) else {
+            return;
+        };
+        let stored = writes.written == Some(WriteKey::Settles(writes.pending.len()));
+        if !(stored || writes.halted || writes.pending.is_empty()) {
+            return;
+        }
+        let Some(settles) = writes.unsent.take() else {
+            return;
+        };
 
         let broker = self.broker.clone();
         let pusher = self.pusher.clone();
@@ -853,7 +873,11 @@ mod tests {
         let mut region = Region::new().await;
         let duel = started(&region).await;
         region.until(|db| db.rows.len() == 1).await;
-        region.db.lock().unwrap().fail_appends = vec![1, 2];
+        {
+            let mut db = region.db.lock().unwrap();
+            db.fail_saves = 3;
+            db.fail_appends = vec![1, 2];
+        }
         let give_up = GcgGiveUpReq {
             duel_id: duel.duel_id,
             verify_code: duel.verify_code,
@@ -864,13 +888,41 @@ mod tests {
         region.call(&multi::GCG_DUEL_GIVE_UP, &give_up).await;
         tokio::time::sleep(Duration::from_secs(120)).await;
 
-        assert!(
-            region.stored(duel.duel_id).is_some(),
-            "kept past the linger"
-        );
+        let (_, stored) = region.stored(duel.duel_id).expect("kept past the linger");
+        assert_eq!(stored.pending_settles.len(), 2);
         region.db.lock().unwrap().fail_appends.clear();
         region.restart().await;
         tokio::time::sleep(Duration::from_secs(200)).await;
+        region
+            .until(|db| db.settles.len() == 2 && db.rows.is_empty())
+            .await;
+        assert!(
+            region
+                .db()
+                .settles
+                .iter()
+                .all(|(_, settle)| settle.end_reason == EndReason::GiveUp.wire())
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_settle_is_appended_only_once_its_pending_write_landed() {
+        let region = Region::new().await;
+        let duel = started(&region).await;
+        region.until(|db| db.rows.len() == 1).await;
+        region.db.lock().unwrap().hold_saves = true;
+        let give_up = GcgGiveUpReq {
+            duel_id: duel.duel_id,
+            verify_code: duel.verify_code,
+            uid: 1,
+            ..GcgGiveUpReq::default()
+        };
+
+        region.call(&multi::GCG_DUEL_GIVE_UP, &give_up).await;
+        tokio::time::sleep(Duration::from_secs(5)).await;
+
+        assert!(region.db().appends.is_empty(), "appended before stored");
+        region.gate.add_permits(10);
         region
             .until(|db| db.appends.len() == 2 && db.rows.is_empty())
             .await;
