@@ -5,7 +5,7 @@ use open_shen_player_core::avatar::mirror;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_quest::event::{QuestGlobalVarChanged, QuestStateChanged};
 use open_shen_player_watcher::{self as watcher, WatcherConfig, WatcherId, WatcherKind};
-use open_shen_proto::game::{ActivityInfoNotify, ActivityScheduleInfoNotify};
+use open_shen_proto::game::{ActivityInfo, ActivityInfoNotify, ActivityScheduleInfoNotify};
 use open_shen_resources::ResourcePack;
 use open_shen_types::{Uid, UnixMillis};
 
@@ -39,7 +39,7 @@ impl Refreshed {
 /// What a refresh tells the client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sends {
-    /// The login: the burst carries the schedule.
+    /// The login: the burst carries the schedule and the infos of what it settled.
     Nothing,
     /// A player's own change: notifies only when a record opened, moved or settled.
     Changes,
@@ -103,11 +103,6 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
     for &activity in &refreshed.settled {
         settle_activity(world, player, activity);
     }
-    if let Some(mut activities) = world.get_mut::<Activities>(player) {
-        for activity in &refreshed.removed {
-            activities.records.remove(activity);
-        }
-    }
 
     // `DAYS_*` and `TIME_*` conds count from the record's begin.
     let notify = if sends == Sends::Nothing {
@@ -123,12 +118,33 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
         || !refreshed.moved.is_empty()
         || !refreshed.settled.is_empty();
     match sends {
-        Sends::Nothing => {}
+        Sends::Nothing => hold_finished(world, player, &refreshed.settled),
         Sends::Changes if !changed => {}
         Sends::Changes | Sends::Schedule => send_changes(world, player, &refreshed),
     }
 
+    // Only after the settle infos: the client drops an activity on nothing but `is_finished`.
+    if let Some(mut activities) = world.get_mut::<Activities>(player) {
+        for activity in &refreshed.removed {
+            activities.records.remove(activity);
+        }
+    }
+
     refreshed
+}
+
+/// Infos of the records a login settled, for the burst to send after the schedule.
+#[derive(Component, Debug)]
+pub(crate) struct FinishedAtLogin(pub(crate) Vec<ActivityInfo>);
+
+fn hold_finished(world: &mut World, player: Entity, settled: &[ActivityId]) {
+    let infos: Vec<ActivityInfo> = settled
+        .iter()
+        .filter_map(|&activity| activity_info(world, player, activity))
+        .collect();
+    if !infos.is_empty() {
+        world.entity_mut(player).insert(FinishedAtLogin(infos));
+    }
 }
 
 /// An operator may edit the window of a live schedule; the record follows it.
@@ -365,12 +381,13 @@ mod tests {
     use open_shen_player_quest::state::QuestBook;
     use open_shen_player_quest::vars::set_global_var;
     use open_shen_player_watcher::progress;
-    use open_shen_proto::MessageKind;
+    use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::NewActivityType;
     use open_shen_types::{Guid, UnixMillis};
 
     use super::*;
     use crate::calendar::apply_calendar;
+    use crate::handlers::notify_schedule;
     use crate::ids::ActivityScheduleId;
     use crate::kind::{ActivityKind, ActivityKinds};
     use crate::record::CondState;
@@ -480,6 +497,55 @@ mod tests {
         harness.apply_next(Vec::new());
 
         assert!(harness.records().get(ActivityId(BANNER)).is_none());
+    }
+
+    fn finished_flags(sent: Vec<Packet>) -> Vec<(u32, bool)> {
+        let infos = sent
+            .into_iter()
+            .filter_map(|packet| ActivityInfoNotify::try_from(packet).ok())
+            .filter_map(|notify| notify.activity_info);
+        infos
+            .map(|info| (info.activity_id, info.is_finished))
+            .collect()
+    }
+
+    fn burst(harness: &mut Harness) -> Vec<Packet> {
+        harness.sent();
+        notify_schedule(&mut harness.world, harness.player);
+        harness.settle();
+        harness.sent()
+    }
+
+    #[test]
+    fn removing_an_open_entry_tells_the_client_it_finished() {
+        let mut harness = Harness::open(BANNER);
+
+        harness.apply_next(Vec::new());
+
+        assert!(harness.records().get(ActivityId(BANNER)).is_none());
+        let sent = harness.sent();
+        let kinds: Vec<MessageKind> = sent.iter().map(|packet| packet.kind()).collect();
+        let schedule = ActivityScheduleInfoNotify::try_from(sent[0].clone()).unwrap();
+        assert!(schedule.activity_schedule_list.is_empty(), "{kinds:?}");
+        assert_eq!(finished_flags(sent), [(BANNER, true)], "{kinds:?}");
+    }
+
+    #[test]
+    fn a_login_after_the_entry_was_removed_tells_the_client_it_finished_once() {
+        let mut harness = Harness::open(BANNER);
+        let envelope = harness.extract();
+        harness.apply_next(Vec::new());
+
+        harness.rejoin(&envelope);
+        let first = burst(&mut harness);
+        harness.relog();
+        let second = burst(&mut harness);
+
+        assert!(harness.records().get(ActivityId(BANNER)).is_none());
+        let kinds: Vec<MessageKind> = first.iter().map(|packet| packet.kind()).collect();
+        assert_eq!(kinds[0], MessageKind::ActivityScheduleInfoNotify);
+        assert_eq!(finished_flags(first), [(BANNER, true)], "{kinds:?}");
+        assert!(finished_flags(second).is_empty());
     }
 
     #[test]
