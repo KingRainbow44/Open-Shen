@@ -4,11 +4,12 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    ActionReasonType, ActivityBannerClearReq, ActivityBannerClearRsp, ActivityPlayOpenAnimNotify,
-    ActivityScheduleInfoNotify, ActivitySelectAvatarCardReq, ActivitySelectAvatarCardRsp,
-    ActivityTakeScoreRewardReq, ActivityTakeScoreRewardRsp, ActivityTakeWatcherRewardBatchReq,
-    ActivityTakeWatcherRewardBatchRsp, ActivityTakeWatcherRewardReq, ActivityTakeWatcherRewardRsp,
-    GetActivityInfoReq, GetActivityInfoRsp, ItemParam,
+    ActionReasonType, ActivityBannerClearReq, ActivityBannerClearRsp, ActivityInfoNotify,
+    ActivityPlayOpenAnimNotify, ActivityScheduleInfoNotify, ActivitySelectAvatarCardReq,
+    ActivitySelectAvatarCardRsp, ActivityTakeScoreRewardReq, ActivityTakeScoreRewardRsp,
+    ActivityTakeWatcherRewardBatchReq, ActivityTakeWatcherRewardBatchRsp,
+    ActivityTakeWatcherRewardReq, ActivityTakeWatcherRewardRsp, GetActivityInfoReq,
+    GetActivityInfoRsp, ItemParam,
 };
 use open_shen_resources::ResourcePack;
 use open_shen_types::{ItemCount, Retcode};
@@ -17,13 +18,23 @@ use tracing::debug;
 use crate::calendar::ActivityCalendar;
 use crate::ids::ActivityId;
 use crate::info::{activity_info, schedule_list};
+use crate::lifecycle::FinishedAtLogin;
 use crate::record::{Activities, ActivityRecord, BannerState, OpenAnim};
 use crate::score::take_score_reward;
 use crate::send_to;
 use crate::watcher::take_watcher_reward;
 
-/// Rank 2300 of the login burst: every entry that has not ended.
+/// Rank 2300 of the login burst: what the login settled or removed, then every entry not ended.
 pub(crate) fn notify_schedule(world: &mut World, player: Entity) {
+    let finished = world.entity_mut(player).take::<FinishedAtLogin>();
+    for activity_info in finished.map(|held| held.0).unwrap_or_default() {
+        let notify = ActivityInfoNotify {
+            activity_info: Some(activity_info),
+            ..ActivityInfoNotify::default()
+        };
+        send_to(world, player, notify);
+    }
+
     let now = world.resource::<WallClock>().now();
     let activity_schedule_list = schedule_list(world.resource::<ActivityCalendar>(), now);
     let notify = ActivityScheduleInfoNotify {

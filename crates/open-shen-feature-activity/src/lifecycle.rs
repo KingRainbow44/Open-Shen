@@ -5,7 +5,7 @@ use open_shen_player_core::avatar::mirror;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_quest::event::{QuestGlobalVarChanged, QuestStateChanged};
 use open_shen_player_watcher::{self as watcher, WatcherConfig, WatcherId, WatcherKind};
-use open_shen_proto::game::{ActivityInfoNotify, ActivityScheduleInfoNotify};
+use open_shen_proto::game::{ActivityInfo, ActivityInfoNotify, ActivityScheduleInfoNotify};
 use open_shen_resources::ResourcePack;
 use open_shen_types::{Uid, UnixMillis};
 
@@ -24,6 +24,7 @@ pub struct Refreshed {
     /// Open records whose live schedule's window was edited.
     pub moved: Vec<ActivityId>,
     pub settled: Vec<ActivityId>,
+    /// Only a login fills it: settled records whose schedule left the calendar.
     pub removed: Vec<ActivityId>,
 }
 
@@ -39,11 +40,11 @@ impl Refreshed {
 /// What a refresh tells the client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sends {
-    /// The login: the burst carries the schedule.
+    /// The login: the burst carries the infos of what it settled or removed, then the schedule.
     Nothing,
     /// A player's own change: notifies only when a record opened, moved or settled.
     Changes,
-    /// A calendar change: the schedule always, then each opened, moved or settled record.
+    /// A calendar change: each settled record, the schedule always, then each opened or moved.
     Schedule,
 }
 
@@ -61,12 +62,16 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
     let mut refreshed = Refreshed::default();
 
     for entry in &open {
+        // Settled before its own end means a removal cut it short, so it opens afresh.
         let held = world
             .get::<Activities>(player)
             .and_then(|all| all.get(entry.activity_id))
-            .filter(|record| record.schedule_id == entry.schedule_id);
+            .filter(|record| record.schedule_id == entry.schedule_id)
+            .filter(|record| record.is_open() || record.end <= now);
         match held {
-            Some(record) if (record.begin, record.end) != (entry.begin, entry.end) => {
+            Some(record)
+                if record.is_open() && (record.begin, record.end) != (entry.begin, entry.end) =>
+            {
                 move_window(world, player, entry);
                 refreshed.moved.push(entry.activity_id);
             }
@@ -96,16 +101,32 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
         if settles {
             refreshed.settled.push(activity);
         }
-        if (settles || !record.is_open()) && !calendar.has_schedule(record.schedule_id) {
+        let gone = (settles || !record.is_open()) && !calendar.has_schedule(record.schedule_id);
+        if sends == Sends::Nothing && gone {
             refreshed.removed.push(activity);
         }
     }
     for &activity in &refreshed.settled {
         settle_activity(world, player, activity);
     }
+    // Only a removal may leave a future end, so the reopen rule above reads it as cut short.
+    let calendar = world.resource::<ActivityCalendar>();
+    let edited: Vec<ActivityId> = refreshed
+        .settled
+        .iter()
+        .copied()
+        .filter(|activity| {
+            world
+                .get::<Activities>(player)
+                .and_then(|all| all.get(*activity))
+                .is_some_and(|record| calendar.has_schedule(record.schedule_id))
+        })
+        .collect();
     if let Some(mut activities) = world.get_mut::<Activities>(player) {
-        for activity in &refreshed.removed {
-            activities.records.remove(activity);
+        for activity in edited {
+            if let Some(record) = activities.records.get_mut(&activity) {
+                record.end = record.end.min(now);
+            }
         }
     }
 
@@ -123,12 +144,37 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
         || !refreshed.moved.is_empty()
         || !refreshed.settled.is_empty();
     match sends {
-        Sends::Nothing => {}
+        Sends::Nothing => hold_finished(world, player, &refreshed),
         Sends::Changes if !changed => {}
         Sends::Changes | Sends::Schedule => send_changes(world, player, &refreshed),
     }
 
+    // Only after the held infos: the client drops an activity on nothing but `is_finished`.
+    if let Some(mut activities) = world.get_mut::<Activities>(player) {
+        for activity in &refreshed.removed {
+            activities.records.remove(activity);
+        }
+    }
+
     refreshed
+}
+
+/// Infos of the records a login settled or removed, for the burst to send before the schedule.
+#[derive(Component, Debug)]
+pub(crate) struct FinishedAtLogin(pub(crate) Vec<ActivityInfo>);
+
+fn hold_finished(world: &mut World, player: Entity, refreshed: &Refreshed) {
+    let mut finished: Vec<ActivityId> = refreshed.settled.clone();
+    finished.extend(&refreshed.removed);
+    finished.sort_unstable();
+    finished.dedup();
+    let infos: Vec<ActivityInfo> = finished
+        .into_iter()
+        .filter_map(|activity| activity_info(world, player, activity))
+        .collect();
+    if !infos.is_empty() {
+        world.entity_mut(player).insert(FinishedAtLogin(infos));
+    }
 }
 
 /// An operator may edit the window of a live schedule; the record follows it.
@@ -330,8 +376,20 @@ fn recheck(world: &mut World, uid: Uid) {
     update_conds(world, player);
 }
 
-/// The schedule once, then each opened, moved or settled record's info, by activity id.
+/// Each settled record's info, the schedule once, then each opened or moved, by activity id.
 fn send_changes(world: &mut World, player: Entity, refreshed: &Refreshed) {
+    let mut settled = refreshed.settled.clone();
+    settled.sort_unstable();
+    for activity in settled {
+        if let Some(activity_info) = activity_info(world, player, activity) {
+            let notify = ActivityInfoNotify {
+                activity_info: Some(activity_info),
+                ..ActivityInfoNotify::default()
+            };
+            send_to(world, player, notify);
+        }
+    }
+
     let now = world.resource::<WallClock>().now();
     let activity_schedule_list = schedule_list(world.resource::<ActivityCalendar>(), now);
     let schedule = ActivityScheduleInfoNotify {
@@ -342,7 +400,6 @@ fn send_changes(world: &mut World, player: Entity, refreshed: &Refreshed) {
 
     let mut changed: Vec<ActivityId> = refreshed.opened.clone();
     changed.extend(&refreshed.moved);
-    changed.extend(&refreshed.settled);
     changed.sort_unstable();
     changed.dedup();
     for activity in changed {
@@ -365,12 +422,13 @@ mod tests {
     use open_shen_player_quest::state::QuestBook;
     use open_shen_player_quest::vars::set_global_var;
     use open_shen_player_watcher::progress;
-    use open_shen_proto::MessageKind;
+    use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::NewActivityType;
     use open_shen_types::{Guid, UnixMillis};
 
     use super::*;
     use crate::calendar::apply_calendar;
+    use crate::handlers::notify_schedule;
     use crate::ids::ActivityScheduleId;
     use crate::kind::{ActivityKind, ActivityKinds};
     use crate::record::CondState;
@@ -470,7 +528,7 @@ mod tests {
     }
 
     #[test]
-    fn a_settled_record_is_removed_when_its_schedule_leaves_the_calendar() {
+    fn a_settled_record_is_removed_at_the_login_after_its_schedule_leaves_the_calendar() {
         let mut harness = Harness::open(BANNER);
         let ended = entry(1, BANNER, BEGIN, UnixMillis(BEGIN.0 + DAY_MS));
         harness.apply_next(vec![ended]);
@@ -478,8 +536,155 @@ mod tests {
         assert_eq!(harness.record(BANNER).phase, ActivityPhase::Settled);
 
         harness.apply_next(Vec::new());
+        assert_eq!(harness.record(BANNER).phase, ActivityPhase::Settled);
+        harness.login();
 
         assert!(harness.records().get(ActivityId(BANNER)).is_none());
+    }
+
+    fn finished_flags(sent: Vec<Packet>) -> Vec<(u32, bool)> {
+        let infos = sent
+            .into_iter()
+            .filter_map(|packet| ActivityInfoNotify::try_from(packet).ok())
+            .filter_map(|notify| notify.activity_info);
+        infos
+            .map(|info| (info.activity_id, info.is_finished))
+            .collect()
+    }
+
+    fn burst(harness: &mut Harness) -> Vec<Packet> {
+        harness.sent();
+        notify_schedule(&mut harness.world, harness.player);
+        harness.settle();
+        harness.sent()
+    }
+
+    #[test]
+    fn removing_an_open_entry_tells_the_client_it_finished() {
+        let mut harness = Harness::open(BANNER);
+
+        harness.apply_next(Vec::new());
+
+        assert_eq!(harness.record(BANNER).phase, ActivityPhase::Settled);
+        let sent = harness.sent();
+        let kinds: Vec<MessageKind> = sent.iter().map(|packet| packet.kind()).collect();
+        assert_eq!(
+            kinds,
+            [
+                MessageKind::ActivityInfoNotify,
+                MessageKind::ActivityScheduleInfoNotify
+            ]
+        );
+        let schedule = ActivityScheduleInfoNotify::try_from(sent[1].clone()).unwrap();
+        assert!(schedule.activity_schedule_list.is_empty());
+        assert_eq!(finished_flags(sent), [(BANNER, true)]);
+    }
+
+    #[test]
+    fn a_finished_info_never_ends_after_now() {
+        let mut harness = Harness::open(BANNER);
+
+        harness.apply_next(Vec::new());
+
+        let sent = harness.sent_of::<ActivityInfoNotify>();
+        let info = sent[0].activity_info.as_ref().unwrap();
+        let now = u32::try_from(NOW.as_secs()).unwrap();
+        assert_eq!((info.is_finished, info.end_time), (true, now));
+    }
+
+    #[test]
+    fn a_login_after_the_entry_was_removed_tells_the_client_it_finished_once() {
+        let mut harness = Harness::open(BANNER);
+        let envelope = harness.extract();
+        harness.apply_next(Vec::new());
+
+        harness.rejoin(&envelope);
+        let first = burst(&mut harness);
+        harness.relog();
+        let second = burst(&mut harness);
+
+        assert!(harness.records().get(ActivityId(BANNER)).is_none());
+        let kinds: Vec<MessageKind> = first.iter().map(|packet| packet.kind()).collect();
+        assert_eq!(
+            kinds,
+            [
+                MessageKind::ActivityInfoNotify,
+                MessageKind::ActivityScheduleInfoNotify
+            ]
+        );
+        assert_eq!(finished_flags(first), [(BANNER, true)]);
+        assert!(finished_flags(second).is_empty());
+    }
+
+    #[test]
+    fn a_removal_while_away_reaches_the_next_login() {
+        let mut harness = Harness::open(BANNER);
+        harness.apply_next(Vec::new());
+        harness.sent();
+
+        harness.login();
+        let first = burst(&mut harness);
+        harness.login();
+        let second = burst(&mut harness);
+
+        assert!(harness.records().get(ActivityId(BANNER)).is_none());
+        assert_eq!(finished_flags(first), [(BANNER, true)]);
+        assert!(finished_flags(second).is_empty());
+    }
+
+    #[test]
+    fn a_removal_while_away_survives_the_save() {
+        let mut harness = Harness::open(BANNER);
+        harness.apply_next(Vec::new());
+        harness.sent();
+
+        harness.relog();
+
+        assert_eq!(finished_flags(burst(&mut harness)), [(BANNER, true)]);
+    }
+
+    #[test]
+    fn an_entry_added_back_after_its_removal_opens_afresh() {
+        let mut harness = Harness::open(BANNER);
+        harness.progress(0);
+        harness.apply_next(Vec::new());
+
+        harness.apply_next(vec![month(1, BANNER)]);
+
+        assert!(harness.record(BANNER).is_open());
+        let id = WatcherId::new(WatcherKind::Activity, WATCHER);
+        let live = progress(&harness.world, harness.player, id);
+        assert_eq!(live.map(|live| live.cur), Some(0));
+        assert_eq!(harness.caught().started.len(), 2);
+    }
+
+    #[test]
+    fn an_ended_record_stays_settled_when_its_window_is_extended() {
+        let mut harness = Harness::open(BANNER);
+        let end = UnixMillis(BEGIN.0 + 30 * DAY_MS);
+        harness.advance_to(UnixMillis(end.0 + 1));
+
+        harness.apply_next(vec![entry(
+            1,
+            BANNER,
+            BEGIN,
+            UnixMillis(end.0 + 30 * DAY_MS),
+        )]);
+        harness.login();
+
+        assert_eq!(harness.record(BANNER).phase, ActivityPhase::Settled);
+        assert_eq!(harness.caught().started.len(), 1);
+    }
+
+    #[test]
+    fn a_window_cut_into_the_past_stays_settled_when_extended_again() {
+        let mut harness = Harness::open(BANNER);
+        harness.apply_next(vec![entry(1, BANNER, BEGIN, UnixMillis(NOW.0 - 1))]);
+
+        harness.apply_next(vec![month(1, BANNER)]);
+
+        assert_eq!(harness.record(BANNER).phase, ActivityPhase::Settled);
+        assert_eq!(harness.caught().started.len(), 1);
     }
 
     #[test]

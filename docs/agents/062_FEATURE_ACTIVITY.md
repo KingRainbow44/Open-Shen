@@ -243,7 +243,7 @@ pub enum BannerState { Shown, Cleared }
             entry opens (new schedule id)          entry closes or leaves the calendar
  (no record) ----------------------------> Open ------------------------------------> Settled
      ^                                       ^                                          |
-     |   schedule id leaves the calendar     |   a newer schedule of the same activity  |
+     |   schedule id gone, at the next login |   a newer schedule of the same activity  |
      +---------------------------------------+------------------------------------------+
 ```
 
@@ -269,7 +269,11 @@ pub struct Refreshed { pub opened: Vec<ActivityId>, pub moved: Vec<ActivityId>,
 2. For each `Open` record whose activity has no open entry: `settle_activity`: call the kind's
    `on_settle`, remove its watchers, release its lent avatars, set `Settled`, emit
    `ActivitySettled`.
-3. Remove each `Settled` record whose schedule id is absent from the calendar.
+3. At login only, remove each `Settled` record whose schedule id is absent from the calendar.
+   A live refresh keeps it, so a player held for reconnect when the entry went still learns at
+   the rebind that it finished (official keeps settled records until `checkAndClearActivity`).
+   A record settled before its own `end` was cut short by a removal; when its schedule id opens
+   again, step 1 treats it as absent and opens it afresh.
 
 A record whose schedule id matches its open entry takes the entry's `begin` and `end`, so an
 operator's edit of a live window reaches `ActivityInfo` and the `DAYS_*` conds (official
@@ -281,8 +285,11 @@ stay `Open` that long, so the claim paths check the window as official `isOpenin
 
 Runs: on `PlayerPhase::Login` (silent stage, no notifies), from `apply_calendar` and the calendar
 timer (notifies go out), and on 054's `DailyRefresh` event for the cond pass. When it runs
-outside login it sends `ActivityScheduleInfoNotify` once, then one `ActivityInfoNotify` per
-opened, moved or settled activity, in activity id order (agent). An entry with no `open_conds`
+outside login it sends one `ActivityInfoNotify` per settled activity, then
+`ActivityScheduleInfoNotify` once, then one `ActivityInfoNotify` per opened or moved activity,
+each in activity id order (agent; official login sends the settled infos ahead of its schedule
+notify). At login the infos of the records it settled or removed are held for the burst, which
+sends them ahead of the schedule. An entry with no `open_conds`
 opens for every player in its window. An entry with conditions opens for a player once they hold, so
 `refresh` also runs on the events that move `update_conds` (`QuestStateChanged`,
 `QuestGlobalVarChanged`, `LevelUp`); a record already open stays open when its entry's conditions
@@ -556,7 +563,8 @@ All `on_request`, so notifies precede the response (020).
   `info::activity_info`: ids, `activity_type` code (from the client code table under Data), times,
   `first_day_start_time` (the reset
   day start of `begin`), `is_starting` (false; official `toClient` leaves it unset and only the
-  `ActivityInfoNotify` sent when a record opens carries true), `is_finished` (`Settled`),
+  `ActivityInfoNotify` sent when a record opens carries true), `is_finished` (`Settled`, with
+  `end_time` capped at now, as official `isFinished` is `isScheduleEnd`),
   `meet_cond_list`,
   `expire_cond_list`, `watcher_info_list` (from 061 progress plus `taken_watchers`), score,
   `taken_reward_list`, `is_play_open_anim`, `is_banner_cleared`, `selected_avatar_reward_id`,
@@ -772,7 +780,10 @@ Unit tests:
 - `lifecycle.rs`: `an_entry_opening_creates_a_record_and_adds_its_watchers`,
   `a_new_schedule_of_the_same_activity_replaces_the_old_record`,
   `a_closed_entry_settles_the_record_once_and_removes_its_watchers`,
-  `a_settled_record_is_removed_when_its_schedule_leaves_the_calendar`,
+  `a_settled_record_is_removed_at_the_login_after_its_schedule_leaves_the_calendar`,
+  `a_removal_while_away_reaches_the_next_login`, `a_removal_while_away_survives_the_save`,
+  `an_entry_added_back_after_its_removal_opens_afresh`,
+  `a_finished_info_never_ends_after_now`,
   `refresh_during_login_sends_nothing`, `refresh_after_login_sends_schedule_before_info`,
   `a_login_before_the_first_calendar_keeps_every_record`,
   `an_edited_window_of_the_same_schedule_moves_the_held_record`,
@@ -936,3 +947,22 @@ None.
   re-checks the record's conds and sends its `ActivityInfoNotify`, the claim and score paths
   check the record's window as official `isOpening`, the batch claim's material merge is tested,
   and the `op.rs` test list matches the code.
+- [11-21-2026] (16:56:23) Removed calendar entries stayed in the client's Events Overview. The
+  client drops an activity only on an `ActivityInfoNotify` with `is_finished` (client static
+  evidence), and official 3.4 `refreshActivity` sends one from every `settle`. `refresh` removed
+  the record before sending, so a removed entry's settle went out as a bare schedule notify.
+  Design of the fix:
+  - `refresh` sends (or holds) the settled records' infos first and removes records after, so a
+    live removal sends the empty schedule, then the activity's info with `is_finished`.
+  - The login stage sends nothing, so `refresh` with `Sends::Nothing` holds the settled infos on
+    the player as `FinishedAtLogin`; the rank 2300 burst sends them after the schedule and
+    drops the hold. A later login holds nothing, as the record is gone.
+  - Unit tests in `lifecycle.rs`: `removing_an_open_entry_tells_the_client_it_finished`,
+    `a_login_after_the_entry_was_removed_tells_the_client_it_finished_once`. The Events Overview
+    itself is an in-game check in the crate index.
+- [11-21-2026] (17:22:47) Review fixes to the removed activity design: settled infos now go
+  ahead of the schedule notify, live and in the login burst, as official `onLogin` does; a live
+  refresh keeps a removed entry's settled record and only a login removes it, after holding its
+  info, so a player held for reconnect or saved during the hold still hears it finished; a record
+  cut short by a removal opens afresh when its schedule comes back; a settled info's `end_time`
+  is capped at now.
