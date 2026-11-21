@@ -31,6 +31,10 @@ macro_rules! part {
                 Ok(())
             },
             load: |cx, bytes| {
+                // Empty for a part never saved, or one whose component was removed.
+                if bytes.is_empty() {
+                    return Ok(());
+                }
                 let root = cx.root();
                 let part = $from(<$bin>::decode(bytes)?);
                 cx.world().entity_mut(root).insert(part);
