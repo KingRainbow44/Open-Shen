@@ -4,13 +4,14 @@ use std::future::Future;
 use std::time::Duration;
 
 use open_shen_common::proto::CalendarEntryBin;
-use open_shen_ecs::prelude::World;
+use open_shen_ecs::prelude::{Resource, World};
 use open_shen_feature_gacha::{BannerWindows, RawBannerEntry, apply_banner_windows};
 use open_shen_transport::catalogue::multi;
 use open_shen_transport::multi::PartitionMap;
 use open_shen_transport::proto::{GetGlobalActivityReq, GetGlobalActivityRsp};
 use open_shen_transport::{Broker, Context};
 use open_shen_types::{Retcode, UnixMillis};
+use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
 use super::ServerCalls;
@@ -21,6 +22,10 @@ const GACHA_BANNER_KIND: u32 = 2;
 
 const RETRY_PAUSE: Duration = Duration::from_secs(1);
 const RETRY_PAUSE_CAP: Duration = Duration::from_secs(60);
+
+/// The world's fetch in flight; the next `refresh` cancels it, so retries never pile up.
+#[derive(Resource)]
+struct CalendarFetch(CancellationToken);
 
 /// The calendar at one revision, as read from multi.
 #[derive(Clone, Debug)]
@@ -106,12 +111,18 @@ pub(crate) async fn fetch_retrying(
     }
 }
 
-/// This world's calendar, fetched off its task until it lands or the world or the game stops.
+/// This world's calendar, fetched off its task until it lands, a stop or the next `refresh`.
 pub(crate) fn refresh(world: &mut World) {
     // Test worlds built without a world task have no `ServerCalls`.
     let Some(calls) = world.get_resource::<ServerCalls>().cloned() else {
         return;
     };
+
+    let superseded = CancellationToken::new();
+    if let Some(CalendarFetch(earlier)) = world.remove_resource::<CalendarFetch>() {
+        earlier.cancel();
+    }
+    world.insert_resource(CalendarFetch(superseded.clone()));
 
     // Deferred for the env: shutdown waits on this task, so it must end on the game's stop.
     defer(world, move |cx| {
@@ -123,6 +134,7 @@ pub(crate) fn refresh(world: &mut World) {
                 tokio::select! {
                     () = handle.finished() => {}
                     () = stopping.cancelled() => {}
+                    () = superseded.cancelled() => {}
                 }
             };
             fetch_retrying(&broker, &context, stop).await
@@ -143,10 +155,11 @@ mod tests {
     use open_shen_common::proto::EntryConditionBin;
     use open_shen_transport::{Delivery, QueueGroup, Request, Service, ServiceKind};
     use tokio::time::Instant;
-    use tokio_util::sync::CancellationToken;
 
     use super::*;
-    use crate::runtime::testing::game_broker;
+    use crate::config::LoginSaveConfig;
+    use crate::runtime::RuntimeConfig;
+    use crate::runtime::testing::{big, empty_registry, env_on, game_broker};
 
     type Fetch = Request<GetGlobalActivityReq, GetGlobalActivityRsp>;
 
@@ -265,5 +278,33 @@ mod tests {
         assert!(retrying.await.unwrap().is_none());
         let again = tokio::time::timeout(Duration::from_secs(120), fetches.next()).await;
         assert!(again.is_err(), "fetched again after the stop");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_refresh_ends_the_world_s_earlier_calendar_retries() {
+        let (_bus, broker) = game_broker();
+        let route = broker.route_part(&multi::ACTIVITY_GLOBAL_GET, PartitionMap::REGION.0);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
+        let mut fetches = broker.serve(&route, group).await.unwrap();
+        let config = (RuntimeConfig::default(), LoginSaveConfig::default());
+        let (env, _saves) = env_on(empty_registry(), config.0, broker, config.1);
+        let world = env.directory.get_or_start(big(7), &env);
+
+        world.run(|cx| refresh(cx.world)).await.unwrap();
+        let fetch = next_fetch(&mut fetches).await;
+        fetch.reply(&answered(Retcode::FAIL, 0)).await.unwrap();
+        world.run(|cx| refresh(cx.world)).await.unwrap();
+        let fetch = next_fetch(&mut fetches).await;
+        fetch.reply(&answered(Retcode::FAIL, 0)).await.unwrap();
+        let refreshed = Instant::now();
+
+        let mut after = Vec::new();
+        for _ in 0..3 {
+            let fetch = next_fetch(&mut fetches).await;
+            after.push(refreshed.elapsed().as_secs());
+            fetch.reply(&answered(Retcode::FAIL, 0)).await.unwrap();
+        }
+
+        assert_eq!(after, [1, 3, 7]);
     }
 }
