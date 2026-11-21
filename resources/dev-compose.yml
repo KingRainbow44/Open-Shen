@@ -139,7 +139,8 @@ services:
             OPEN_SHEN_ADMIN_ENDPOINT: https://admin:22400
             OPEN_SHEN_ADMIN_CA: /admin-tls/cert.pem
             OPEN_SHEN_ADMIN_TOKEN: ${ADMIN_TOKEN:-open-shen-dev-admin-token-0123456789}
-        depends_on: [admin]
+        # Healthy, not just started: admin writes cert.pem before it serves.
+        depends_on: { admin: { condition: service_healthy } }
 
     proxy:
         image: caddy:2.11-alpine
