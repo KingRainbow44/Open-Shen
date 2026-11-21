@@ -6,17 +6,17 @@ use std::time::Instant;
 
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalCodexCountType, AnimalEntity, Area,
-    AvatarIdentityType, BlossomRefreshType, BlossomRewardType, BuffStackType, CombatProperty,
-    ConfigPredicate, CookFoodType, CountRange, DropEntry, DungeonEntryRow, DynamicFloat,
-    ExpeditionOpenCondType, GivingMethod, HuntingDifficulty, HuntingPointType, ItemUseOp,
-    ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType,
-    MixinKind, MixinParams, NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType,
-    OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind, PredicateParams,
-    QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables, RecipeType,
-    RefreshType, ResourcePack, ResourcesConfig, RoutineType, ScenePointKind, SceneRouteType,
-    ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token,
-    TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType,
-    ZONE_AMBUSH_MONSTER, key_hash,
+    AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType, BuffStackType,
+    CombatProperty, ConfigPredicate, CookFoodType, CountRange, DropEntry, DungeonEntryRow,
+    DynamicFloat, ExpeditionOpenCondType, GivingMethod, HuntingDifficulty, HuntingPointType,
+    ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType,
+    MaterialType, MixinKind, MixinParams, NameKind, NameMatch, OfferingActionType, Op,
+    OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind,
+    PredicateParams, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
+    RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, ScenePointKind,
+    SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin,
+    TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaAction,
+    WorldAreaType, ZONE_AMBUSH_MONSTER, key_hash, monster_base_props,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -2011,6 +2011,35 @@ fn every_real_pack_monster_weapon_carries_an_attach_point() {
         })
         .collect();
     assert_eq!(pointless, []);
+}
+
+#[test]
+fn the_real_pack_story_dvalin_keeps_its_flat_bases_at_any_level() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Monster]).unwrap();
+
+    let monster = resources.monster();
+    let curveless: Vec<_> = monster
+        .monsters
+        .iter()
+        .filter(|row| {
+            row.prop_grow_curves
+                .iter()
+                .all(|grow| grow.grow_curve.is_empty())
+        })
+        .map(|row| row.id.0)
+        .collect();
+    assert_eq!(curveless, [29010101, 29010103]);
+    let flat = Some(BaseProps {
+        hp: 200.0,
+        attack: 100.0,
+        defense: 0.0,
+    });
+    assert_eq!(monster_base_props(monster, MonsterId(29010103), 10), flat);
+    assert_eq!(monster_base_props(monster, MonsterId(29010103), 90), flat);
 }
 
 #[test]

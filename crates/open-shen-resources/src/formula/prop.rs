@@ -73,16 +73,19 @@ pub fn weapon_base_props(
     Some(props)
 }
 
-/// `base * curve(level)` for the three bases; `None` when the row, a curve or the level is missing.
+/// `base * curve(level)`, a base without a grow curve kept flat as official; `None` on a gap.
 pub fn monster_base_props(t: &MonsterTables, monster: MonsterId, level: u32) -> Option<BaseProps> {
     let row = t.monsters.get(monster)?;
-    let curve = t.curves.get(level)?;
+    let curve = t.curves.get(level);
     let prop = |prop_type: FightProp, base: f32| {
         let grow = row
             .prop_grow_curves
             .iter()
-            .find(|grow| grow.prop_type == prop_type)?;
-        Some(base * curve.value(&grow.grow_curve)?)
+            .find(|grow| grow.prop_type == prop_type);
+        match grow {
+            Some(grow) => Some(base * curve?.value(&grow.grow_curve)?),
+            None => Some(base),
+        }
     };
     Some(BaseProps {
         hp: prop(FightProp::BaseHp, row.hp_base)?,
@@ -237,6 +240,27 @@ mod tests {
 
         assert_eq!(monster_base_props(&tables, MonsterId(1), 90), None);
         assert_eq!(monster_base_props(&tables, MonsterId(21010101), 91), None);
+    }
+
+    #[test]
+    fn monster_base_props_keep_a_base_without_a_grow_curve_flat() {
+        let dvalin = crate::excel::monster::MonsterRow {
+            id: MonsterId(29010103),
+            hp_base: 200.0,
+            attack_base: 100.0,
+            prop_grow_curves: (0..3).map(|_| PropGrowCurve::default()).collect(),
+            ..Default::default()
+        };
+        let mut tables = hilichurl();
+        tables.monsters = Table::from_rows("monsters", vec![dvalin]).unwrap();
+
+        let flat = Some(BaseProps {
+            hp: 200.0,
+            attack: 100.0,
+            defense: 0.0,
+        });
+        assert_eq!(monster_base_props(&tables, MonsterId(29010103), 90), flat);
+        assert_eq!(monster_base_props(&tables, MonsterId(29010103), 10), flat);
     }
 
     #[test]
