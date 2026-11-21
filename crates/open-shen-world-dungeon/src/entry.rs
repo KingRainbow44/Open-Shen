@@ -66,7 +66,7 @@ pub fn recommend(
         .map(|&(_, dungeon)| dungeon)
 }
 
-/// Unlocked `isDailyRefresh` entrances, official walks `isShowInAdvHandbook`; Err: not an entrance.
+/// Unlocked `isShowInAdvHandbook` entrances in config id order; Err: a point off the scene.
 pub fn daily_entrances(
     data: &ResourcePack,
     scene_id: SceneId,
@@ -76,7 +76,7 @@ pub fn daily_entrances(
 ) -> Result<Vec<DailyEntrance>, PointId> {
     let rows = data.dungeon().entries.iter();
     let mut listed = Vec::new();
-    for row in rows.filter(|row| row.is_daily_refresh && unlocked(row.dungeon_entry_id)) {
+    for row in rows.filter(|row| row.is_show_in_adv_handbook && unlocked(row.dungeon_entry_id)) {
         let point_id = row.dungeon_entry_id;
         let dungeons = dungeons_at(data, scene_id, point_id, week_day).ok_or(point_id)?;
         listed.push(DailyEntrance {
@@ -186,12 +186,12 @@ mod tests {
         daily_pack(&levels, &[], &[17], vec![monday(17, &[3, 1, 2])], entries)
     }
 
-    fn entrance(id: u32, point_id: PointId, is_daily_refresh: bool) -> DungeonEntryRow {
+    fn entrance(id: u32, point_id: PointId, is_show_in_adv_handbook: bool) -> DungeonEntryRow {
         DungeonEntryRow {
             id,
             dungeon_entry_id: point_id,
             scene_id: SCENE,
-            is_daily_refresh,
+            is_show_in_adv_handbook,
             ..DungeonEntryRow::default()
         }
     }
@@ -288,7 +288,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_daily_refresh_entrances_are_listed_in_config_id_order() {
+    fn only_the_handbook_entrances_are_listed_in_config_id_order() {
         let data = handbook(vec![
             entrance(11, DAILY_DOMAIN, true),
             entrance(6, ENTRANCE, false),

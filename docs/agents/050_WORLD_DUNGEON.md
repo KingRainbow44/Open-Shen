@@ -772,25 +772,24 @@ pub fn daily_entrances(
 ) -> Result<Vec<DailyEntrance>, PointId>;
 ```
 
-- Official walks every `DungeonEntryExcelConfigData` row with `isShowInAdvHandbook` (its config
-  check holds those to the main world scene) and skips one whose point the player has not
-  unlocked in the main world scene. 017 does not read `isShowInAdvHandbook`, so the walk takes
-  the rows with 7.2's `isDailyRefresh` (agent: 16 rows, all handbook rows, all scene 3 points
-  carrying a `dungeonRandomList` and no `dungeonIds`) until 017 reads the official column. The
-  rows go in config id order; official's `unordered_map` has none.
+- Official walks every `DungeonEntryExcelConfigData` row with `isShowInAdvHandbook` (017's
+  `is_show_in_adv_handbook`; its config check holds those to the main world scene) and skips one
+  whose point the player has not unlocked in the main world scene. 7.2 marks 51 rows, all in
+  scene 3: talent, weapon and artifact domains and the trial (weekly boss) entrances. The rows go
+  in config id order; official's `unordered_map` has none.
 - Each point's list is `dungeons_at` with the weekday, and `recommend` picks from it by the
   player's level. Official puts the random part before `dungeonIds` here (after it in
   `getDungeonEntryPointInfo`), which changes only `recommend`'s order among equal levels at a
-  point with both; no 7.2 daily point has both. The `prevDungeonId` filter and the roster set
+  point with both; no 7.2 handbook point has both. The `prevDungeonId` filter and the roster set
   wait as in `dungeons_at`.
 - A point that is no `DungeonEntry` of the scene ends the walk as `Err` (official returns
   `NOT_FOUND_CONFIG` there); official's `getRandomDungeonList` failure (`FAIL` on the day's
   first request for a random id with no row or no dungeon that day) has no stateless
   counterpart, so `dungeons_at` ends the random part instead, as for the entrance panel.
-- Tests: fixture entrances (only daily rows, only unlocked points, config id order, the day's
+- Tests: fixture entrances (only handbook rows, only unlocked points, config id order, the day's
   recommendation by level, a point off the scene as `Err`); `tests/pack.rs` on the 7.2 pack
-  (16 daily entrances in scene 3; config 11 at point 131 recommends 5256 at level 40 on Monday).
-  The handler is 032's and checked in game.
+  (51 handbook entrances in scene 3; config 11 at point 131 recommends 5256 at level 40 on
+  Monday). The handler is 032's and checked in game.
 
 Sent here: `DungeonDataNotify` (end time, monster count, level config ids; after
 `PlayerEnterSceneNotify` and before `EnterSceneDoneRsp`, per 041's sequence),
@@ -1147,3 +1146,7 @@ None.
   point 131 recommends 5256 at level 40 on Monday). Agent picks: the 7.2 `isDailyRefresh` rows
   stand in for official's `isShowInAdvHandbook`, which 017 does not read; config id order; a
   refresh failure ends the random part as in `dungeons_at`.
+- [11-21-2026] (05:40:18) Review fixes on `feat/game-daily-dungeon-entry`: `daily_entrances`
+  walks official's `isShowInAdvHandbook` rows (017 reads the column), so the artifact domains and
+  weekly boss entrances list too; the 7.2 pack test counts 51. The 7.2 `isDailyRefresh` stand-in
+  pick is withdrawn.
