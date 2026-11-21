@@ -88,8 +88,8 @@ monster weapons and the monster death pipeline.
     client controls shoots; the guest sees the arrows fly, and they vanish when they land.
   - [ ] **In-game:** in co-op, the guest fires a charged shot with a bow; the host sees the arrow
     fly, and the server log has no `has no client mark, dropped` warning.
-  - [ ] **In-game:** on a 7.2 client, hold the Anemo Traveler's skill until the vortex forms,
-    then place a Portable Waypoint from the gadget slot; both appear and work, and the server log
+  - [ ] **In-game:** solo on a 7.2 client, cast the Anemo Traveler's skill, then fire a charged
+    shot with a bow at a hilichurl; the vortex and the arrow appear and hit, and the server log
     has no `has no client mark, dropped` warning.
   - [ ] **In-game:** fight the Zharptitsa until it raises its ice pillars
     (`Zharptitsa_01_IcePillar_Impulse`, `levelOption` `Creator`, 999 HP); hitting a pillar wears
