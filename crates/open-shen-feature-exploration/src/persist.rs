@@ -1,19 +1,43 @@
-//! The save parts: area points on the world owner, the rest on each player.
+//! The save parts: blossoms and area points on the world owner, the rest on each player.
+
+use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::MainQuestId;
 
 use crate::CityId;
+use crate::blossom::{Blossoms, Camp, RefreshRecord};
 use crate::city::{Cities, CityRecord};
 use crate::explore::{AreaExplore, AreaPoints};
 use crate::investigation::{ChapterRecord, Investigations};
 use crate::offering::{OfferingRecord, Offerings};
 use crate::proto::{
-    AreaBin, CitiesCompBin, CityBin, CityReputationBin, ExploreCompBin, InvestigationBin,
+    AreaBin, BlossomCampBin, BlossomInitialSectionBin, BlossomRefreshBin, BlossomsCompBin,
+    CitiesCompBin, CityBin, CityReputationBin, ExploreCompBin, InvestigationBin,
     InvestigationCompBin, OfferingBin, OfferingsCompBin, ReputationCompBin,
 };
 use crate::reputation::{CityReputation, Reputation};
+
+/// The owner's camps, so a guest neither loads nor overwrites them.
+pub const BLOSSOM: PersistEntry = PersistEntry {
+    tag: "feature-exploration/blossom",
+    scope: PersistScope::WorldOwner,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<Blossoms>(cx),
+    save: |cx, out| {
+        let blossoms = cx.root().get::<Blossoms>().cloned().unwrap_or_default();
+        blossoms_to_bin(&blossoms).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = blossoms_from_bin(BlossomsCompBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
 
 pub const CITY: PersistEntry = PersistEntry {
     tag: "feature-exploration/city",
@@ -111,6 +135,84 @@ pub const INVESTIGATION: PersistEntry = PersistEntry {
         Ok(())
     },
 };
+
+fn blossoms_to_bin(blossoms: &Blossoms) -> BlossomsCompBin {
+    let refreshes = blossoms.refreshes.iter().map(|(&refresh_id, record)| {
+        let camps = record
+            .camps
+            .iter()
+            .map(|(&circle_camp_id, camp)| BlossomCampBin {
+                circle_camp_id,
+                round: camp.round,
+                state: camp.state,
+                progress: camp.progress,
+                is_guide_opened: camp.guide_opened,
+                update_rounds: camp.moved_rounds.iter().copied().collect(),
+                valid_world_level: camp.world_level,
+                ..BlossomCampBin::default()
+            });
+        BlossomRefreshBin {
+            refresh_id,
+            camps: camps.collect(),
+            last_refresh_time: record.last_refresh_time,
+            used_camps: record.used_camps.iter().copied().collect(),
+            ..BlossomRefreshBin::default()
+        }
+    });
+    let initial = blossoms
+        .initial_sections
+        .iter()
+        .map(
+            |(&city_id, &(section_id, timestamp))| BlossomInitialSectionBin {
+                city_id,
+                section_id,
+                timestamp,
+                ..BlossomInitialSectionBin::default()
+            },
+        );
+
+    BlossomsCompBin {
+        refreshes: refreshes.collect(),
+        recent_used_sections: blossoms.recent_sections.clone(),
+        initial_sections: initial.collect(),
+        ..BlossomsCompBin::default()
+    }
+}
+
+fn blossoms_from_bin(bin: BlossomsCompBin) -> Blossoms {
+    let refreshes = bin.refreshes.into_iter().map(|refresh| {
+        let refresh_id = refresh.refresh_id;
+        let camps = refresh.camps.into_iter().map(|camp| {
+            let record = Camp {
+                refresh_id,
+                round: camp.round,
+                state: camp.state,
+                progress: camp.progress,
+                guide_opened: camp.is_guide_opened,
+                moved_rounds: camp.update_rounds.into_iter().collect(),
+                world_level: camp.valid_world_level,
+                delay_unload: BTreeSet::new(),
+            };
+            (camp.circle_camp_id, record)
+        });
+        let record = RefreshRecord {
+            camps: camps.collect(),
+            last_refresh_time: refresh.last_refresh_time,
+            used_camps: refresh.used_camps.into_iter().collect(),
+        };
+        (refresh_id, record)
+    });
+    let initial = bin
+        .initial_sections
+        .into_iter()
+        .map(|section| (section.city_id, (section.section_id, section.timestamp)));
+
+    Blossoms {
+        refreshes: refreshes.collect(),
+        recent_sections: bin.recent_used_sections,
+        initial_sections: initial.collect(),
+    }
+}
 
 fn cities_to_bin(cities: &Cities) -> CitiesCompBin {
     let cities = cities.0.iter().map(|(city, record)| CityBin {
@@ -314,6 +416,37 @@ mod tests {
     }
 
     #[test]
+    fn blossoms_round_trip_without_the_delayed_unloads() {
+        let camp = Camp {
+            refresh_id: 1,
+            round: 3,
+            state: 2,
+            progress: 4,
+            guide_opened: true,
+            moved_rounds: BTreeSet::from([1, 2]),
+            world_level: 5,
+            delay_unload: BTreeSet::new(),
+        };
+        let record = RefreshRecord {
+            camps: BTreeMap::from([(101, camp.clone())]),
+            last_refresh_time: 1_795_003_200,
+            used_camps: BTreeSet::from([100, 101]),
+        };
+        let blossoms = Blossoms {
+            refreshes: BTreeMap::from([(1, record)]),
+            recent_sections: BTreeMap::from([(1001, 1_795_003_200)]),
+            initial_sections: BTreeMap::from([(1, (1001, 1_795_003_200))]),
+        };
+        let mut delayed = blossoms.clone();
+        let live = delayed.refreshes.get_mut(&1).unwrap();
+        live.camps.get_mut(&101).unwrap().delay_unload.insert(100);
+
+        let loaded = blossoms_from_bin(decode(blossoms_to_bin(&delayed)));
+
+        assert_eq!(loaded, blossoms);
+    }
+
+    #[test]
     fn area_points_round_trip() {
         let explore = AreaExplore(BTreeMap::from([
             (
@@ -374,7 +507,8 @@ mod tests {
     }
 
     #[test]
-    fn only_area_points_belong_to_the_world_owner() {
+    fn only_blossoms_and_area_points_belong_to_the_world_owner() {
+        assert_eq!(BLOSSOM.scope, PersistScope::WorldOwner);
         assert_eq!(EXPLORE.scope, PersistScope::WorldOwner);
         assert_eq!(CITY.scope, PersistScope::Player);
         assert_eq!(OFFERING.scope, PersistScope::Player);

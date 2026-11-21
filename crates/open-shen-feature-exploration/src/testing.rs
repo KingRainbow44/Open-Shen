@@ -24,26 +24,36 @@ use open_shen_proto::game::{
     TakeInvestigationTargetRewardReq,
 };
 use open_shen_resources::{
-    AvatarTables, CityLevelupAction, CityLevelupCost, CityLevelupRow, CityRow, DropTables,
-    EntranceCond, EntranceCondType, ExplorationTables, ExploreAreaTotalRow,
-    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, ItemTables,
-    MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MaterialRow, OfferingAction,
-    OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow,
-    OfferingVersionRow, OpenStateRow, ReputationCityRow, ReputationEntrance, ReputationEntranceRow,
-    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ResourcePack, RewardRow,
-    SceneTables, Table, TriggerConfig, TypeName, WatcherTriggerType, WeaponTables, WorldAreaAction,
-    WorldAreaRow, WorldAreaType,
+    AvatarTables, BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,
+    BlossomRefreshCondType, BlossomRefreshRow, BlossomRefreshType, BlossomSectionOrderRow,
+    CityLevelupAction, CityLevelupCost, CityLevelupRow, CityRow, DropTables, EntranceCond,
+    EntranceCondType, ExplorationTables, ExploreAreaTotalRow, InvestigationMonsterRow,
+    InvestigationRow, InvestigationTargetRow, ItemTables, MapMarkConditionType,
+    MapMarkCreateCondition, MapMarkCreateType, MaterialRow, OfferingAction, OfferingActionType,
+    OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow,
+    OpenStateRow, ReputationCityRow, ReputationEntrance, ReputationEntranceRow,
+    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ResourcePack, ReviseLevelGrowRow,
+    RewardRow, SceneTables, Table, TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
+    WorldAreaAction, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
-    ItemCount, ItemId, ItemType, MainQuestId, RewardId, SceneId, Uid, UnixMillis,
+    DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, RewardId, SceneId, Uid, UnixMillis,
+    Vec3,
 };
 
-use crate::events::{CityActionRequested, CityLevelChanged, NotifyOfferingGroup};
+use crate::blossom::BlossomReads;
+use crate::events::{
+    BlossomProgressFinished, CityActionRequested, CityLevelChanged, NotifyOfferingGroup,
+};
+use crate::groups::GroupRequest;
 use crate::{city, investigation, offering, reputation};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
 const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
+/// 2026-11-19 04:00 UTC, the next `"04:00:00"` refresh time under the default daily rules.
+pub(crate) const NEXT_REFRESH: UnixMillis = UnixMillis(NOW.0 + 16 * 3_600_000);
+pub(crate) const DAY_SECS: u32 = 86_400;
 
 /// Made up, as is every id below; its areas total 100 and 25 explore points.
 pub(crate) const CITY: u32 = 1;
@@ -111,6 +121,29 @@ pub(crate) const OFFERING_GEMS: u32 = 3;
 const OFFERING_REWARD: RewardId = RewardId(8107);
 /// `OPEN_STATE_SNOW_MOUNTAIN_ELDER_TREE`, `OPEN_STATE_ORAIONOKAMI`, `OPEN_STATE_LUMEN_STONE`.
 const OFFERING_OPEN_STATES: [u32; 3] = [1406, 2000, 2600];
+
+/// `CITY`'s wealth blossom, one camp moving after every claim.
+pub(crate) const BLOSSOM_WEALTH: u32 = 1;
+/// `CITY`'s exp blossom from `BLOSSOM_LOCKED_LEVEL`.
+pub(crate) const BLOSSOM_LOCKED: u32 = 2;
+pub(crate) const BLOSSOM_LOCKED_LEVEL: u32 = 40;
+/// The wealth blossom's only initial camp, in section 1; it moves to `CAMP_NEXT` in section 2.
+pub(crate) const CAMP_FIRST: u32 = 101;
+pub(crate) const CAMP_NEXT: u32 = 102;
+/// Section 2's initial camp, for exp only.
+pub(crate) const CAMP_SECOND: u32 = 103;
+pub(crate) const CAMP_GROUP: GroupId = GroupId(133001101);
+pub(crate) const CAMP_DECOR: GroupId = GroupId(133001102);
+pub(crate) const NEXT_GROUP: GroupId = GroupId(133001103);
+const SECOND_GROUP: GroupId = GroupId(133001104);
+pub(crate) const CAMP_FINISH: u32 = 3;
+pub(crate) const BLOSSOM_DROP_WL1: DropId = DropId(9101);
+pub(crate) const BLOSSOM_PREVIEW: RewardId = RewardId(9200);
+pub(crate) const BLOSSOM_RESIN: u32 = 20;
+/// Grade at world level 0 of the wealth blossom's revise row.
+pub(crate) const BLOSSOM_REVISE_LEVEL: u32 = 5;
+/// Where the test reads place every group, in `CITY_SCENE`.
+pub(crate) const BLOSSOM_POS: Vec3 = Vec3::new(1.0, 2.0, 3.0);
 
 /// Locked behind `MONSTER_UNLOCK_QUEST`.
 pub(crate) const MONSTER_LOCKED: u32 = 1;
@@ -320,6 +353,109 @@ fn monster(id: u32, create: MapMarkCreateType) -> InvestigationMonsterRow {
     }
 }
 
+fn blossom_refresh(id: u32, refresh_type: BlossomRefreshType, level: u32) -> BlossomRefreshRow {
+    let drop = |drop_id, preview_reward| BlossomDrop {
+        drop_id: DropId(drop_id),
+        preview_reward: RewardId(preview_reward),
+    };
+    BlossomRefreshRow {
+        id,
+        city_id: CITY,
+        refresh_type,
+        refresh_count: 1,
+        refresh_time: 4 * 3600,
+        refresh_cond_vec: vec![BlossomRefreshCond {
+            kind: BlossomRefreshCondType::PlayerLevelEqualGreater,
+            param: vec![level],
+        }],
+        revise_level: 1,
+        blossom_chest_id: 1,
+        camp_update_need_count: 1,
+        drop_vec: vec![
+            drop(9100, BLOSSOM_PREVIEW.0),
+            drop(BLOSSOM_DROP_WL1.0, 9201),
+        ],
+        ..BlossomRefreshRow::default()
+    }
+}
+
+fn blossom_camp(id: u32, section_id: u32, types: &[u32], group: GroupId) -> BlossomCampRow {
+    BlossomCampRow {
+        id,
+        city_id: CITY,
+        section_id,
+        refresh_type_vec: types.to_vec(),
+        new_group_vec: vec![group],
+        finish_progress: CAMP_FINISH,
+        limit_level: 1,
+        ..BlossomCampRow::default()
+    }
+}
+
+fn blossom_camps() -> Vec<BlossomCampRow> {
+    vec![
+        BlossomCampRow {
+            decorate_group_vec: vec![CAMP_DECOR],
+            next_camp_id_vec: vec![CAMP_NEXT],
+            is_initial_refresh: true,
+            is_safe: true,
+            ..blossom_camp(CAMP_FIRST, 1, &[1, 3], CAMP_GROUP)
+        },
+        BlossomCampRow {
+            next_camp_id_vec: vec![CAMP_FIRST],
+            ..blossom_camp(CAMP_NEXT, 2, &[1, 3], NEXT_GROUP)
+        },
+        BlossomCampRow {
+            is_initial_refresh: true,
+            ..blossom_camp(CAMP_SECOND, 2, &[3], SECOND_GROUP)
+        },
+    ]
+}
+
+fn blossom_tables(tables: &mut ExplorationTables) {
+    let refreshes = vec![
+        blossom_refresh(BLOSSOM_WEALTH, BlossomRefreshType::Scoin, 1),
+        blossom_refresh(
+            BLOSSOM_LOCKED,
+            BlossomRefreshType::Exp,
+            BLOSSOM_LOCKED_LEVEL,
+        ),
+    ];
+    let open = BlossomOpenRow {
+        city_id: CITY,
+        open_level: 1,
+    };
+    let order = |id, order| BlossomSectionOrderRow {
+        id,
+        city_id: CITY,
+        section_id: id,
+        order,
+    };
+    let chest = BlossomChestRow {
+        id: 1,
+        resin: BLOSSOM_RESIN,
+    };
+    let revise = ReviseLevelGrowRow {
+        id: 1,
+        grade: vec![BLOSSOM_REVISE_LEVEL, 6],
+    };
+    tables.blossom_refreshes = Table::from_rows("blossoms", refreshes).unwrap();
+    tables.blossom_camps = Table::from_rows("camps", blossom_camps()).unwrap();
+    tables.blossom_opens = Table::from_rows("blossom opens", vec![open]).unwrap();
+    let orders = vec![order(1, 1), order(2, 2)];
+    tables.blossom_section_orders = Table::from_rows("sections", orders).unwrap();
+    tables.blossom_chests = Table::from_rows("chests", vec![chest]).unwrap();
+    tables.revise_level_grows = Table::from_rows("revise", vec![revise]).unwrap();
+}
+
+fn test_reads() -> BlossomReads {
+    BlossomReads {
+        group_place: |_, _| Some((SceneId(CITY_SCENE), BLOSSOM_POS)),
+        can_register: |_, _, _| true,
+        show_level: |_, base, world_level| base + 10 * world_level,
+    }
+}
+
 fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
     let totals = [(AREA_1, 100), (AREA_2, 25)].map(|(area_id, total_exp)| ExploreAreaTotalRow {
         area_id,
@@ -400,7 +536,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
 
     let (offering_open_states, offering_versions) = offering_tables();
 
-    ExplorationTables {
+    let mut tables = ExplorationTables {
         city_levelups: Table::from_rows("city levels", city_levels()).unwrap(),
         offering_levels: Table::from_rows("offering levels", offering_levels()).unwrap(),
         offering_open_states: Table::from_rows("offering opens", offering_open_states).unwrap(),
@@ -418,7 +554,10 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
         investigations: Table::from_rows("investigations", chapters).unwrap(),
         investigation_targets: Table::from_rows("targets", targets).unwrap(),
         investigation_monsters: Table::from_rows("monsters", monsters).unwrap(),
-    }
+        ..ExplorationTables::default()
+    };
+    blossom_tables(&mut tables);
+    tables
 }
 
 fn test_pack(entrances_closed: bool) -> ResourcePack {
@@ -500,12 +639,15 @@ const TEST_PLUGIN: Plugin = Plugin {
     build: |registrar| {
         registrar.add(crate::PLUGIN);
         registrar.init_world(|world, _| {
+            world.insert_resource(test_reads());
             register_cond(world, CondKind::QuestFinished, quest_finished);
             register_cond(world, CondKind::MainQuestFinished, quest_finished);
         });
         registrar.on_event(record_event::<CityLevelChanged>);
         registrar.on_intent(record_intent::<CityActionRequested>);
         registrar.on_intent(record_intent::<NotifyOfferingGroup>);
+        registrar.on_intent(record_intent::<GroupRequest>);
+        registrar.on_event(record_event::<BlossomProgressFinished>);
     },
 };
 
@@ -595,6 +737,15 @@ impl Harness {
             self.player,
             PlayerEventKind::LevelUp { old, new },
         );
+        self.settle();
+    }
+
+    /// Moves the wall clock on and fires the timers then due.
+    pub fn advance_to(&mut self, millis: u64) {
+        self.world
+            .resource_mut::<WallClock>()
+            .set(UnixMillis(millis));
+        fire_due(&mut self.world, &mut |_| {});
         self.settle();
     }
 

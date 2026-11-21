@@ -63,3 +63,33 @@ message OfferingBin {
   uint32 last_version_max_level = 5;
   bool is_first_interact = 6;
 }
+
+// The `feature-exploration/blossom` part on the world owner, official `PlayerBlossomCompBin`.
+message BlossomsCompBin {
+  repeated BlossomRefreshBin refreshes = 1;
+  map<uint32, uint32> recent_used_sections = 2;
+  repeated BlossomInitialSectionBin initial_sections = 3;
+}
+
+message BlossomRefreshBin {
+  uint32 refresh_id = 1;
+  repeated BlossomCampBin camps = 2;
+  uint32 last_refresh_time = 3;
+  repeated uint32 used_camps = 4;
+}
+
+message BlossomCampBin {
+  uint32 circle_camp_id = 1;
+  uint32 round = 2;
+  uint32 state = 3;
+  uint32 progress = 4;
+  bool is_guide_opened = 5;
+  repeated uint32 update_rounds = 6;
+  uint32 valid_world_level = 7;
+}
+
+message BlossomInitialSectionBin {
+  uint32 city_id = 1;
+  uint32 section_id = 2;
+  uint32 timestamp = 3;
+}

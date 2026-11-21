@@ -36,3 +36,14 @@ pub struct NotifyOfferingGroup {
 }
 
 impl Intent for NotifyOfferingGroup {}
+
+/// Official `FinishBlossomProgressEvent`, once per player in the camp owner's world.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BlossomProgressFinished {
+    pub uid: Uid,
+    pub refresh_id: u32,
+    /// A `BlossomRefreshType::code`.
+    pub refresh_type: u32,
+}
+
+impl Event for BlossomProgressFinished {}

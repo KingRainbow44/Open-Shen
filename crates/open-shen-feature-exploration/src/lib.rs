@@ -1,10 +1,12 @@
-//! Open-world exploration, player side: statues, offerings, area points, reputation, the handbook.
+//! Open-world exploration, player side: statues, blossoms, offerings, reputation, the handbook.
 
+pub mod blossom;
 pub mod city;
 mod conds;
 mod daily;
 pub mod events;
 pub mod explore;
+pub mod groups;
 pub mod investigation;
 pub mod offering;
 mod open_state;
@@ -24,6 +26,7 @@ use crate::events::CityLevelChanged;
 
 /// The game's burst ranks; a test pins them to its table.
 const RANK_INVESTIGATION: LoginRank = LoginRank(2200);
+const RANK_BLOSSOM: LoginRank = LoginRank(2900);
 const RANK_REPUTATION: LoginRank = LoginRank(3900);
 const RANK_OFFERING: LoginRank = LoginRank(4400);
 
@@ -39,6 +42,7 @@ pub const PLUGIN: Plugin = Plugin {
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     r.add(open_shen_player_watcher::PLUGIN);
+    r.persist(persist::BLOSSOM);
     r.persist(persist::CITY);
     r.persist(persist::EXPLORE);
     r.persist(persist::OFFERING);
@@ -47,11 +51,14 @@ fn build(r: &mut Registrar) {
     r.init_world(|world, _| conds::register(world));
     r.on_player(PlayerPhase::Login, city::on_login);
     r.on_player(PlayerPhase::Login, offering::on_login);
+    r.on_player(PlayerPhase::Login, blossom::on_login);
     r.on_player(PlayerPhase::Login, reputation::on_login);
     r.on_player(PlayerPhase::Login, investigation::on_login);
     r.on_event::<PlayerEvent>(investigation::on_player_event);
+    r.on_event::<PlayerEvent>(blossom::on_player_event);
     r.on_event::<WatcherProgressed>(investigation::on_watcher_progressed);
     r.on_event::<CityLevelChanged>(investigation::on_city_level_changed);
+    r.on_request(blossom::on_get_brief_info_list);
     r.on_request(city::on_levelup);
     r.on_request(offering::on_offering);
     r.on_request(offering::on_take_level_reward);
@@ -64,8 +71,10 @@ fn build(r: &mut Registrar) {
     r.on_request(reputation::on_take_parent_quest_reward);
     r.on_request(investigation::on_take_reward);
     r.on_request(investigation::on_take_target_reward);
+    r.on_notify(blossom::on_open_guide);
     r.on_notify(investigation::on_mark_target_monster);
     r.login_notify(RANK_INVESTIGATION, investigation::notify_all);
+    r.login_notify(RANK_BLOSSOM, blossom::notify_all);
     r.login_notify(RANK_REPUTATION, reputation::notify_all);
     r.login_notify(RANK_OFFERING, offering::notify_all);
 }
@@ -87,6 +96,7 @@ mod tests {
 
         for (name, rank) in [
             ("RANK_INVESTIGATION", RANK_INVESTIGATION),
+            ("RANK_BLOSSOM", RANK_BLOSSOM),
             ("RANK_REPUTATION", RANK_REPUTATION),
             ("RANK_OFFERING", RANK_OFFERING),
         ] {
