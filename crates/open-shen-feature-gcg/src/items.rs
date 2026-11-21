@@ -75,10 +75,11 @@ pub fn gain(
     }
 }
 
-/// `GCGCardFaceType` by official 3.4's numbering, which stops at gold.
+/// `GCGCardFaceType` as the 7.2 client numbers it.
 pub fn face_type(name: &str) -> Option<u32> {
     match name {
         "GCG_CARD_FACE_GOLD" => Some(1),
+        "GCG_CARD_FACE_PLATINUM" => Some(2),
         _ => None,
     }
 }
@@ -202,6 +203,12 @@ mod tests {
         assert_eq!(field, Some(Gained::Field(3)));
         assert_eq!(again, None);
         assert!(sys.cards[&GcgCardId(1301)].faces.contains(&1));
+    }
+
+    #[test]
+    fn face_types_follow_the_7_2_client_gold_1_and_platinum_2() {
+        assert_eq!(face_type("GCG_CARD_FACE_GOLD"), Some(1));
+        assert_eq!(face_type("GCG_CARD_FACE_PLATINUM"), Some(2));
     }
 
     #[test]
