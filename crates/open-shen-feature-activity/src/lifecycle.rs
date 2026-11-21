@@ -44,9 +44,14 @@ pub enum Sends {
 
 /// Brings one player's records in line with the calendar at `now`; returns what changed.
 pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends) -> Refreshed {
+    let calendar = world.resource::<ActivityCalendar>();
+    // Before the first calendar lands, every record would settle and lose its progress.
+    if calendar.revision().is_none() {
+        return Refreshed::default();
+    }
+
     let data = world.resource::<GameData>().0.clone();
     let rows = &data.activity().activities;
-    let calendar = world.resource::<ActivityCalendar>();
     let open: Vec<ActivityEntry> = calendar.open_at(now).cloned().collect();
     let mut refreshed = Refreshed::default();
 
@@ -392,6 +397,27 @@ mod tests {
         harness.apply_next(Vec::new());
 
         assert!(harness.records().get(ActivityId(BANNER)).is_none());
+    }
+
+    #[test]
+    fn a_login_before_the_first_calendar_keeps_every_record() {
+        let mut before = Harness::open(BANNER);
+        before.progress(0);
+        let held = before.record(BANNER);
+
+        let mut harness = Harness::restored(&before.extract());
+        assert_eq!(harness.record(BANNER), held);
+        assert!(harness.caught().settled.is_empty());
+        let live = |harness: &Harness| {
+            let id = WatcherId::new(WatcherKind::Activity, WATCHER);
+            progress(&harness.world, harness.player, id).map(|live| live.cur)
+        };
+        assert_eq!(live(&harness), Some(1));
+
+        harness.apply_next(vec![month(1, BANNER)]);
+
+        assert_eq!(harness.record(BANNER), held);
+        assert_eq!(live(&harness), Some(1));
     }
 
     #[test]

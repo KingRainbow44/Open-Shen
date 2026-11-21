@@ -239,6 +239,11 @@ pub(crate) struct Harness {
 impl Harness {
     /// A spawned level 30 player, its login notifies dropped.
     pub(crate) fn new() -> Self {
+        Self::restored(&SaveEnvelope::default())
+    }
+
+    /// A fresh world with no calendar; the player restored from `envelope`, level 30, logged in.
+    pub(crate) fn restored(envelope: &SaveEnvelope) -> Self {
         let mut registrar = Registrar::new();
         registrar.add(crate::PLUGIN);
         registrar.add(CATCHER);
@@ -260,12 +265,7 @@ impl Harness {
         };
         harness.player = harness
             .registry
-            .restore_player(
-                &mut harness.world,
-                UID,
-                &SaveEnvelope::default(),
-                WorldRole::Owner,
-            )
+            .restore_player(&mut harness.world, UID, envelope, WorldRole::Owner)
             .unwrap();
         set_prop(
             &mut harness.world,
@@ -303,9 +303,13 @@ impl Harness {
         self.settle();
     }
 
+    pub(crate) fn extract(&mut self) -> SaveEnvelope {
+        self.registry.extract_player(&mut self.world, UID).unwrap()
+    }
+
     /// Extracts the player's save and restores it, so every watcher comes back dormant.
     pub(crate) fn relog(&mut self) {
-        let envelope = self.registry.extract_player(&mut self.world, UID).unwrap();
+        let envelope = self.extract();
         self.player = self
             .registry
             .restore_player(&mut self.world, UID, &envelope, WorldRole::Owner)
