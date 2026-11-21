@@ -28,7 +28,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     look at the activity; the expired part shows as ended, matching the client's own countdown.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged` and
   `ActivityPlaySettled`.
-- `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300), `GetActivityInfoReq`,
+- `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) followed by the finished
+  `ActivityInfoNotify` of each record the login settled, `GetActivityInfoReq`,
   `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
   `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`, `ActivitySelectAvatarCardReq` and the
   client's `ActivityPlayOpenAnimNotify`.
@@ -47,7 +48,15 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations and the burst rank pin.
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against
   the calendar and the open conds once the first calendar arrived, watchers added on open and spawn,
-  refresh on login, level up, daily refresh, quest and quest global var changes.
+  refresh on login, level up, daily refresh, quest and quest global var changes; a settled record's
+  finished info goes out before the record is dropped, held for the burst at login.
+  - [ ] **In-game:** with the player in the world, run `open-shen-cli activity calendar set
+    activity 5357001 5357 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; Events Overview lists
+    Wavebinder. Close the menu, run `open-shen-cli activity calendar remove activity 5357001`,
+    reopen Events Overview; Wavebinder is gone without relogging, and stays gone after a relog.
+  - [ ] **In-game:** run the same `set` command, see Wavebinder in Events Overview, log out to
+    the title screen without closing the client, run the same `remove` command, then log back in;
+    Events Overview does not list Wavebinder.
   - [ ] **In-game:** schedule an activity with an open condition of player level 30 on an account
     below it; the events menu does not list it; level the account past 30 and it appears without
     relogging.
