@@ -28,6 +28,9 @@ the roll, the wish request, Epitomized Path, wish records and the history authke
   rolls with its guarantee rules; a wish no longer up is cleared).
   - [ ] **In-game:** on a weapon banner, set a wish item in the epitomized path dialog; reopening
     the dialog shows the chosen item and its fate points.
+  - [ ] **In-game:** with no operator banner entry (the 7.2 packs seed none), open the wish menu
+    from the Paimon menu; it stops loading at once and shows no banner (or says none is open),
+    and closing it returns to the world with the game still responsive, no relog needed.
 - `src/history.rs`: The `AppendGachaRecords` and `IssueAuthkey` intents, `GetAuthkeyReq` and
   `on_authkey_issued`.
   - [ ] **In-game:** after a few pulls, open the history page from the wish menu; it lists the
