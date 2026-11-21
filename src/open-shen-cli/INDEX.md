@@ -62,6 +62,11 @@ and shells on the host.
   - [ ] **In-game:** `open-shen-cli player ban <uid> --reason test` while the player is in the
     world; the client is kicked, and logging in again stops at the black-uid prompt after the
     account login, which shows the ban's end date and reason.
+  - [ ] **In-game:** after `open-shen-cli player ban <uid>`, `player unban <uid>`; logging in
+    again passes the black-uid check and reaches the world.
+  - [ ] **In-game:** `open-shen-cli player delete <uid>`; after the account login, the login is
+    refused as an unknown player; `player reactivate <uid>` inside the grace; the same login
+    reaches the world with its save.
   - [ ] **In-game:** `open-shen-cli account delete <id>`; the login is refused as an unknown
     account; `account reactivate <id>` inside the grace; the same login reaches the world with its
     save.
@@ -89,8 +94,8 @@ and shells on the host.
     `offline-op dead show <uid> <seq>`, and `offline-op dead replay <uid> <seq>` after fixing the
     cause; the next login applies it and the list no longer shows it.
   - [ ] **In-game:** `open-shen-cli server quest-report` prints the live report of the lowest
-    game, and `--json --main 353` prints only main quest 353 as JSON.
+    game, and `--json --main 353` prints only main quest 353 as JSON, after 034's executor.
   - [ ] **In-game:** `open-shen-cli player unlockmap <uid>` on a fresh account in the world; the
-    map shows every waypoint unlocked and every area open.
-- `src/output.rs`: `Reply`, text lines and JSON output (an export without its blobs), the exit
-  code of each gRPC status.
+    map shows every waypoint unlocked and every area open, after 034's executor.
+- `src/output.rs`: `Reply`, text lines and JSON output (an export without its blobs, a full
+  dead-op page ending with the next cursor), the exit code of each gRPC status.

@@ -433,8 +433,11 @@ kick itself. A deleted account's logins are refused at sdk; a banned account sti
 gate refuses its connection with `BLACK_UID`, the ban's end and reason (023#ban-vs-login). A uid ban
 or player delete goes to the region's dbgate, which refuses the uid at token exchange (`BLACK_UID`,
 or `ACCOUNT_NOT_EXIST` while deleted); after a `SUCC` the router also sends
-`R.node.player.kick { uid, reason: ServerKick }`, and `NOT_ONLINE` there is not an error.
-Reactivation works only inside the grace; after it, sdk and dbgate have purged the row and answer
+`R.node.player.kick { uid, reason: ServerKick }`, and `NOT_ONLINE` there is not an error; any
+other kick failure is `Internal("player <uid> banned, but the kick failed: <error>")` (or
+`deleted`), since dbgate already took the change. A uid ban whose `until_ms` is set and already
+past is `BadArgument("the ban ends in the past")` before dbgate. Reactivation works only inside
+the grace; after it, sdk and dbgate have purged the row and answer
 `ACCOUNT_NOT_EXIST`, which is `NotFound`. `until_ms` 0 is permanent.
 
 ```rust
@@ -501,7 +504,8 @@ and id.
 Dead-letter list (015's parked offline ops, served by dbgate):
 
 - list: `R.dbgate.offline_op.dead.list` with the uid filter and the `(after_uid, after_seq)`
-  cursor, printed one line per op: uid, seq, kind, parked time, reason.
+  cursor, printed one line per op: uid, seq, kind, parked time, reason. A `limit` of 0 asks for
+  dbgate's cap of 100; the CLI asks 100 by default and ends a full page with the next cursor.
 - show: read the one row with `dead.list { uid, after_uid: uid, after_seq: seq - 1, limit: 1 }`;
   no row, or a first row with another seq, is `NotFound("dead op <uid>/<seq>")`. The payload is
   decoded as `OfflineOp` and printed through 006's JSON output (`Message::to_json`, unknown fields
@@ -516,6 +520,7 @@ Protocol remaps (026): `proto_op` lists the region's live gates with `R.node.ser
 sends the request to each `R.gate.{id}.proto.<op>` in server id order, so every gate reads the
 same numbering. One gate failing does not stop the rest: each gate gets a line (`gate 1: ok`,
 `gate 2: <error>`, load warnings indented below), and the audit outcome counts the failures.
+When every gate fails, the call is `BadArgument` with the lines joined by `; `.
 Dispatch, which also encodes per version, is not reached; a `RegionInfo` remap belongs in the
 protocol repository.
 
@@ -560,9 +565,11 @@ Import (`uid`, the `ExportedPlayer`, `expected_data_version`), in this order:
 
 1. `export.uid != uid` is `BadArgument`: a sealed blob is opened against its own uid (015), and
    re-sealing for another uid is not offered.
-2. `R.node.player.hold { uid, hold_ms: 30000 }`; refusal is `Unavailable("node")`.
+2. `R.node.player.hold { uid, hold_ms: 30000 }`; node refuses an online, pending or save-wait
+   uid with `ANOTHER_LOGIN`, which is `BadArgument("player must be offline")`; any other refusal
+   is `Unavailable("node")`.
 3. `R.node.player.locate`; anything but absent or `PLAYER_PRESENCE_OFFLINE` is
-   `BadArgument("player must be offline")`.
+   `BadArgument("player must be offline")` (a second guard, since a granted hold means offline).
 4. `R.dbgate.player.import { uid, expected_data_version, nickname, level, blob }`; `STALE` is
    `BadArgument("save changed since export; pass the current version")`; `REJECTED` is
    `BadArgument("blob failed verification")`.
@@ -987,7 +994,7 @@ open-shen-cli [--endpoint URL] [--token TOKEN] [--ca FILE] [--region NAME] [--ou
                                [--payload FILE]
   activity calendar set battle-pass <season_id> <schedule_row> <begin> <end>
   activity calendar remove (activity|banner|battle-pass) <id>
-  offline-op dead list [--uid U] [--limit N]
+  offline-op dead list [--uid U] [--limit N] [--after-uid U --after-seq S]
   offline-op dead show <uid> <seq>
   offline-op dead replay <uid> <seq>
   offline-op dead discard <uid> <seq>
@@ -1074,7 +1081,9 @@ Unit tests:
   `an_online_recharge_goes_to_the_game_and_an_offline_one_is_player_offline`,
   `an_account_ban_goes_to_sdk_and_sends_no_kick`,
   `a_uid_ban_goes_to_dbgate_then_kicks_through_node`,
-  `a_uid_ban_of_an_offline_player_succeeds`, `reactivation_after_the_purge_is_not_found`,
+  `a_uid_ban_of_an_offline_player_succeeds`, `a_uid_ban_that_ends_in_the_past_is_a_bad_argument`,
+  `a_failed_kick_after_a_uid_ban_or_delete_says_the_change_was_stored`,
+  `reactivation_after_the_purge_is_not_found`,
   `global_mail_and_calendar_entries_go_to_partition_zero`,
   `global_mail_without_created_before_gets_the_send_time`,
   `calendar_set_carries_kind_id_ref_window_conditions_and_payload`,
@@ -1087,8 +1096,10 @@ Unit tests:
   `dead_replay_adds_with_the_replay_request_then_deletes`,
   `a_retried_dead_replay_appends_once`, `dead_show_prints_the_payload_as_json`,
   `dead_show_of_a_missing_row_is_not_found`, `dead_discard_deletes_only`,
+  `a_dead_list_without_a_limit_asks_for_the_most_dbgate_lists`,
   `proto_remap_reaches_every_live_gate_and_reports_each`,
   `a_failing_gate_does_not_stop_the_remap_on_the_others`,
+  `a_proto_op_no_gate_took_is_an_error_naming_each_gate`,
   `mail_and_offline_grants_go_to_the_partition_owning_the_uid`,
   `run_command_goes_to_a_game_that_registered_the_command`,
   `run_command_prefers_the_registered_game_holding_the_target`,
@@ -1100,8 +1111,11 @@ Unit tests:
   `set_permissions_is_refused_when_the_caller_does_not_cover_the_current_set`,
   `every_op_appends_one_audit_row_with_its_outcome`,
   `a_frontend_refusal_is_recorded_through_audit`,
+  `a_request_refused_after_the_node_check_is_audited`,
   `an_audit_append_failure_does_not_fail_the_op`.
 - Import: `import_into_another_uid_is_refused`, `import_of_an_online_player_is_refused`,
+  `a_player_located_online_despite_the_hold_is_refused`,
+  `a_hold_refused_for_anything_but_another_login_is_node_unavailable`,
   `import_after_the_save_changed_is_stale`, `imported_blocks_are_written_one_version_up`,
   `an_import_deletes_blocks_absent_from_the_export`,
   `an_import_deletes_more_than_1000_old_blocks_in_several_requests`.
@@ -1126,8 +1140,10 @@ Unit tests:
   `a_plain_http_endpoint_to_a_remote_host_is_a_usage_error`,
   `maintenance_times_parse_as_rfc3339`, `calendar_conditions_parse_as_kind_and_params`,
   `proto_remap_entries_parse_as_message_field_and_number`,
-  `audit_result_parses_kind_content_and_verdict`.
-- `output.rs`: `json_output_is_the_reply_message`, `exit_codes_follow_the_status_table`.
+  `audit_result_parses_kind_content_and_verdict`,
+  `a_dead_list_asks_for_a_full_page_and_takes_a_cursor`.
+- `output.rs`: `json_output_is_the_reply_message`, `exit_codes_follow_the_status_table`,
+  `a_full_dead_page_ends_with_the_next_cursor`.
 - `open-shen-admin/tests/service.rs`:
   `a_full_round_trip_from_client_to_fake_game_returns_its_output`,
   `a_round_trip_over_tls_with_the_generated_certificate_as_ca`.
@@ -1350,13 +1366,24 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   `proto_op`'s failure count). `send_global_mail` returns the mail id the API's reply carries.
   Agent picks: `proto_op` sends to every listed gate, draining ones too; a kick after a uid ban
   or delete that fails for any reason but `NOT_ONLINE` is the call's error, though dbgate already
-  took the change (a rerun is idempotent); a maintenance window that does not end after it
+  took the change (a rerun is idempotent, and since the review round the error says the change
+  was stored); a maintenance window that does not end after it
   begins is `BadArgument` before sdk; an imported block dbgate answers other than `WRITTEN` is
   `Internal`; `SetMaintenance` and `ClearMaintenance` with an empty region act on the admin
   server's own; the CLI's `mail global send` takes `--end` (multi refuses an empty window) and
   defaults `--begin` to the send time, and `--output json` on `player export` prints the export
   without its blobs. `a_failed_ban_is_a_bad_argument_with_its_reason` sits in `router.rs`, where
   the mapping is. Not built: `GrantProduct` (waits on 064); the game's `UnlockMap` executor and its
-  uid 0 `QuestReport` answer (034), so both reach the game's `WrongServer` arm until then; the
-  API's `PlayerExport` has no `was_online`, so the CLI cannot say an export missed unsaved
-  changes.
+  uid 0 `QuestReport` answer (034): until then `UnlockMap` gets the game's `WrongServer`, and
+  `QuestReport` gets `NotHere` from `serve.rs`'s world lookup for uid 0, shown as an `Internal`
+  error; the API's `PlayerExport` has no `was_online`, so the CLI cannot say an export missed
+  unsaved changes.
+- [11-21-2026] (00:16:36) Review fixes on `feat/transport-admin-router-ops`: node's
+  `ANOTHER_LOGIN` hold refusal is "player must be offline" (import step 2); a dead list without a
+  limit asks for 100 and the CLI pages with `--after-uid`/`--after-seq`; a uid ban ending in the
+  past is refused before dbgate; a kick failing after a uid ban or delete says the change was
+  stored; a proto op no gate took is `BadArgument`; the audit log line names the region; an
+  import's bad export format and a maintenance window's bad `allow_ips` are audited. Agent picks:
+  the all-gates-failed error is `BadArgument` with the gate lines joined, and the kick failure is
+  `Internal`. Not taken: mapping `QuestReport`'s `NotHere` to `Unavailable("game")` before 034,
+  which would read as an outage.

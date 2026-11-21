@@ -24,10 +24,11 @@ sets, each call checked and handed to `AdminRouter`.
     `open-shen-cli --endpoint https://localhost:22400 --ca <dir>/cert.pem server list` lists
     the region's servers with admin among them.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
-- `src/service.rs`: `Admin`, the `AdminService` methods: the token's node check (refusals
-  audited), then the router call.
+- `src/service.rs`: `Admin`, the `AdminService` methods: the token's node check, then the router
+  call; a refusal before the router (a missing node, a bad export or maintenance window) is
+  audited.
 - `src/status.rs`: `AdminError` to `tonic::Status`.
 - `src/tls.rs`: The loopback-only plaintext rule, loading or generating `cert.pem` and `key.pem`
   (ECDSA P-256, key mode 0600).
 - `tests/service.rs`: Client to fake game round trips, plaintext and over TLS with the generated
-  certificate, and the token refusals.
+  certificate, the token refusals and the audit rows of refused calls.
