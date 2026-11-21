@@ -201,7 +201,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and `RefreshType` with `next_refresh` (official `getNextRefreshTimeAndRefreshInterval`).
 - `excel/shop.rs`: `ShopTables` (`Area::Shop`): `ShopRow` keyed by shop type code (official
   `ShopType` and shop open state names to codes, unknown names dropped), `ShopGoodsRow` with its
-  optional window, `ShopRotateRow` with `rotate_list`, the battle pass schedule, level (level 0
+  optional window, `ShopmallEntranceRow` (the mall tabs), `ShopRotateRow` with `rotate_list`, the battle pass schedule, level (level 0
   kept), mission and 3.4-named reward rows, the product id (`product_id`), mcoin and card rows.
 - `excel/talk.rs`: `TalkRow` (owning main quest, finish execs without padding), `TalkExec`,
   `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.

@@ -13,6 +13,7 @@ use crate::table::{MultiTable, Row, Table};
 
 const SHOP_EXCEL: &str = "ExcelBinOutput/ShopExcelConfigData.json";
 const SHOP_GOODS_EXCEL: &str = "ExcelBinOutput/ShopGoodsExcelConfigData.json";
+const SHOPMALL_ENTRANCE_EXCEL: &str = "ExcelBinOutput/ShopmallEntranceExcelConfigData.json";
 const SHOP_ROTATE_EXCEL: &str = "ExcelBinOutput/ShopRotateExcelConfigData.json";
 const BATTLE_PASS_SCHEDULE_EXCEL: &str = "ExcelBinOutput/BattlePassScheduleExcelConfigData.json";
 const BATTLE_PASS_LEVEL_EXCEL: &str = "ExcelBinOutput/BattlePassLevelExcelConfigData.json";
@@ -325,6 +326,22 @@ impl Row for ShopGoodsRow {
     }
 }
 
+/// A tab of the mall, keyed by its shop type code; ids repeat across the two malls.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ShopmallEntranceRow {
+    #[serde(deserialize_with = "shop_type_code")]
+    pub shop_type: u32,
+}
+
+impl Row for ShopmallEntranceRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.shop_type
+    }
+}
+
 /// One item of a rotating goods row's list, keyed by `rotate_id`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -505,6 +522,7 @@ impl Row for ProductCardRow {
 pub struct ShopTables {
     pub shops: Table<ShopRow>,
     pub goods: Table<ShopGoodsRow>,
+    pub mall_entrances: Table<ShopmallEntranceRow>,
     pub rotates: MultiTable<ShopRotateRow>,
     pub battle_pass_schedules: Table<BattlePassScheduleRow>,
     pub battle_pass_levels: Table<BattlePassLevelRow>,
@@ -521,6 +539,7 @@ impl ShopTables {
         let tables = Self {
             shops: table(pack, SHOP_EXCEL, &mut errors),
             goods: table(pack, SHOP_GOODS_EXCEL, &mut errors),
+            mall_entrances: table(pack, SHOPMALL_ENTRANCE_EXCEL, &mut errors),
             rotates: MultiTable::from_rows(
                 SHOP_ROTATE_EXCEL,
                 rows(pack, SHOP_ROTATE_EXCEL, &mut errors),
@@ -550,6 +569,7 @@ impl ShopTables {
         vec![
             self.shops.len(),
             self.goods.len(),
+            self.mall_entrances.len(),
             self.rotates.len(),
             self.battle_pass_schedules.len(),
             self.battle_pass_levels.len(),
@@ -654,6 +674,15 @@ mod tests {
         assert_eq!((row.shop_type, row.open_state), (1001, 1001));
         assert_eq!(row.refresh_type, ShopRefreshType::Monthly);
         assert_eq!(row.refresh_param, 1);
+    }
+
+    #[test]
+    fn a_mall_entrance_reads_its_shop_type_code() {
+        let json = r#"{"id": 4, "order": 2, "shopType": "SHOP_TYPE_PAIMON", "subTabList": [2, 3]}"#;
+
+        let row: ShopmallEntranceRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.shop_type, 1001);
     }
 
     #[test]

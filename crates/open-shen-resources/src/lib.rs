@@ -150,6 +150,7 @@ pub use excel::shop::{
     BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow,
     BattlePassScheduleRow, CardProductType, ProductCardRow, ProductIdRow, ProductMcoinRow,
     ShopGoodsRow, ShopPrecondition, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables,
+    ShopmallEntranceRow,
 };
 pub use excel::talk::{TalkExec, TalkExecType, TalkRow, TalkTables};
 pub use excel::tower::{
