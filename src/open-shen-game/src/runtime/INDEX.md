@@ -47,7 +47,7 @@ packets to it, dispatch, settle and the flush back to the gates.
   - [ ] **In-game:** log out, then log back in within ten seconds; the avatar appears where it
     stood, with the same team and HP.
 - `testing.rs`: Test-only: `RuntimeEnv` builders, `test_pack`, `fixture_pack` (the resources
-  crate's `pack-minimal`), `scene_three_preset`, `unlaid_preset`, in-process gate tunnels (`Link`, `Gate`), fake
+  crate's `pack-minimal`), `copy_dir` (to patch a copy of it), `scene_three_preset`, `unlaid_preset`, in-process gate tunnels (`Link`, `Gate`), fake
   `Dbgate` (offline op lists answered from its queue unless held until `release_lists`, rows held
   until the next list answered, parks, trims and appends left to the test, block rows written at
   once unless held and loaded a row a page, `block.load` requests counted), `Node` (a server list
