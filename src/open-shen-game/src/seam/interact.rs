@@ -8,22 +8,28 @@ use open_shen_player_core::item::{
     grant_with_stack_limit, pay,
 };
 use open_shen_proto::game::{
-    ActionReasonType, DropHintNotify, GadgetInteractReq, GadgetInteractRsp, InteractType, Retcode,
+    ActionReasonType, DropHintNotify, GadgetInteractReq, GadgetInteractRsp, InteractType,
+    ResinCostType, Retcode,
 };
 use open_shen_resources::{ResourcePack, drop};
 use open_shen_types::{EntityId, ItemCount, ItemId, Uid, Vec3};
 use open_shen_world_combat::use_energy_item;
+use open_shen_world_dungeon::statue;
+use open_shen_world_gadget::Interactable;
 use open_shen_world_gadget::chest::Chest;
 use open_shen_world_gadget::interact::{
-    self, InteractKind, InteractOp, InteractPlan, InteractReward,
+    self, InteractKind, InteractOp, InteractPlan, InteractReward, ItemLimit,
 };
 use open_shen_world_gadget::trifle::{
     self, DropConfig, Landed, Landing, Trifle, bag_items, drop_origin, landing, split_drops,
 };
+use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::Transform;
+use open_shen_world_scene::ids::entity_by_id;
 use tracing::{debug, warn};
 
 const COST_REASON: ActionReasonType = ActionReasonType::GADGET_INTERACT;
+const STATUE_REASON: ActionReasonType = ActionReasonType::DUNGEON_STATUE_DROP;
 
 /// Official 3.4's LunaRite and Treasure Seelie coins, virtual items `classify` refuses.
 const ACTIVITY_COINS: [ItemId; 2] = [ItemId(131), ItemId(145)];
@@ -38,7 +44,22 @@ fn gadget_interact(
     req: GadgetInteractReq,
 ) -> GadgetInteractRsp {
     let id = EntityId::from_raw(req.gadget_entity_id);
-    let planned = interact::plan(world, ctx.player, id, InteractOp::from_proto(req.op_type));
+    let op = InteractOp::from_proto(req.op_type);
+    if let Some(gadget) = statue_at(world, ctx.player, id) {
+        interact::record_distance(world, ctx.player, id);
+        let claimed = claim_statue(world, ctx.player, gadget, op, req.resin_cost_type);
+        let retcode = claimed.err().unwrap_or(Retcode::SUCC);
+        return GadgetInteractRsp {
+            gadget_entity_id: req.gadget_entity_id,
+            interact_type: InteractType::OPEN_STATUE,
+            gadget_id: req.gadget_id,
+            retcode: retcode.0,
+            op_type: req.op_type,
+            ..GadgetInteractRsp::default()
+        };
+    }
+
+    let planned = interact::plan(world, ctx.player, id, op);
     interact::record_distance(world, ctx.player, id);
     let (retcode, interact_type) = match planned {
         Ok(plan) => {
@@ -56,6 +77,52 @@ fn gadget_interact(
         op_type: req.op_type,
         ..GadgetInteractRsp::default()
     }
+}
+
+/// A dungeon's reward statue in the player's scene, which world-dungeon claims.
+fn statue_at(world: &World, player: Entity, id: EntityId) -> Option<Entity> {
+    let scene = world.get::<ScenePresence>(player)?.scene;
+    entity_by_id(world, scene, id).filter(|gadget| statue::is_statue(world, *gadget))
+}
+
+/// Official `StatueComp`: the roll goes straight to the bag, as `addItemBatch`; Start only checks.
+fn claim_statue(
+    world: &mut World,
+    player: Entity,
+    gadget: Entity,
+    op: InteractOp,
+    cost_type: ResinCostType,
+) -> Result<(), Retcode> {
+    let enabled = world
+        .get::<Interactable>(gadget)
+        .is_some_and(|interact| interact.is_enabled());
+    if !enabled {
+        return Err(Retcode::GADGET_NOT_INTERACTIVE);
+    }
+    let plan = statue::plan(world, player, gadget, cost_type)?;
+    let token = check_cost(world, player, &Cost(vec![plan.cost]), STATUE_REASON)?;
+    if op == InteractOp::Start {
+        return Ok(());
+    }
+
+    let roll = InteractReward::Drop {
+        drop: plan.drop,
+        count: plan.drop_count,
+        owner_items: ItemLimit::Chest,
+    };
+    let items = reward_items(world, player, &roll)?;
+    if items.is_empty() {
+        return Err(Retcode::FAIL);
+    }
+    let reason = ActionReason::new(STATUE_REASON);
+    check_loose(world, player, &items, reason)?;
+
+    pay(world, token);
+    grant(world, player, &items, reason);
+    flush_item_notifies(world, player);
+    statue::apply(world, &plan);
+
+    Ok(())
 }
 
 /// A full bag answers before `apply`, so a chest stays closed until there is room.
@@ -300,15 +367,19 @@ mod tests {
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::GadgetBornType;
     use open_shen_resources::{
-        CountRange, DropEntry, DropRow, DropTables, FurnitureRow, ItemTables, MaterialRow,
-        ReliquaryMainPropRow, ReliquaryRow, ResourcePack, Table, WeaponTables,
+        CountRange, DropEntry, DropRow, DropTables, DungeonRow, DungeonTables, FurnitureRow,
+        ItemTables, MaterialRow, ReliquaryMainPropRow, ReliquaryRow, ResourcePack, Table,
+        WeaponTables,
     };
-    use open_shen_types::{DropId, FightProp, GadgetId, ItemId, ItemType, Uid};
+    use open_shen_types::{DropId, DungeonId, FightProp, GadgetId, ItemId, ItemType, SceneId, Uid};
+    use open_shen_world_dungeon::{DungeonDef, DungeonScene, StatueClaims};
     use open_shen_world_gadget::chest::ChestKind;
     use open_shen_world_gadget::gather::Gather;
-    use open_shen_world_gadget::interact::{InteractEffect, ItemLimit};
+    use open_shen_world_gadget::interact::InteractEffect;
     use open_shen_world_gadget::{Gadget, GadgetType};
+    use open_shen_world_gadget::{GadgetState, GadgetStateComp};
     use open_shen_world_scene::entity::Transform;
+    use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
 
@@ -335,7 +406,12 @@ mod tests {
     const RARELY_A_COIN: DropId = DropId(9_000_006);
 
     fn world_at(level: u32) -> (World, Entity) {
+        world_with_dungeons(level, DungeonTables::default())
+    }
+
+    fn world_with_dungeons(level: u32, dungeons: DungeonTables) -> (World, Entity) {
         let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_dungeon(dungeons);
         let ore = MaterialRow {
             id: ORE,
             item_type: ItemType::Material,
@@ -845,6 +921,119 @@ mod tests {
             MessageKind::DropHintNotify,
         ];
         assert_eq!(sent, expected);
+    }
+
+    const STATUE_DUNGEON: DungeonId = DungeonId(6);
+    const STATUE_UID: Uid = Uid(100_000_001);
+
+    /// In a dungeon run whose statue costs one `ONE_PER_STACK`, held, and drops two ore.
+    fn statue_world() -> (World, Entity, Entity) {
+        let row = DungeonRow {
+            id: STATUE_DUNGEON,
+            scene_id: SceneId(20_007),
+            statue_cost_id: ONE_PER_STACK,
+            statue_cost_count: 1,
+            statue_drop: LEVEL_30_CHEST,
+            ..DungeonRow::default()
+        };
+        let dungeons = DungeonTables {
+            dungeons: Table::from_rows("dungeons", vec![row]).unwrap(),
+            ..DungeonTables::default()
+        };
+        let (mut world, _) = world_with_dungeons(30, dungeons);
+        world.init_resource::<Outbox>();
+        world.init_resource::<SignalQueue>();
+        let player = spawn_player(&mut world, STATUE_UID).unwrap();
+        world.entity_mut(player).insert(PlayerLevel(30));
+        let reason = ActionReason::new(ActionReasonType::GM);
+        grant(&mut world, player, &[line(ONE_PER_STACK, 1)], reason);
+
+        let def = DungeonDef::resolve(world.resource::<GameData>(), STATUE_DUNGEON).unwrap();
+        let scene = world.spawn(DungeonScene::new(def, STATUE_UID, None)).id();
+        let presence = ScenePresence {
+            scene,
+            scene_id: SceneId(20_007),
+            kind: SceneKind::Dungeon,
+        };
+        world.entity_mut(player).insert(presence);
+        let gadget = Gadget {
+            gadget_id: GadgetId(70_350_001),
+            kind: GadgetType::RewardStatue,
+            born: GadgetBornType::NONE,
+            owner: None,
+            mark_flag: 0,
+            interact_id: None,
+        };
+        let active = GadgetStateComp(GadgetState::STATUE_ACTIVE);
+        let statue = world.spawn((gadget, active, Interactable::Enabled)).id();
+
+        (world, player, statue)
+    }
+
+    fn held(world: &World, player: Entity, item: ItemId) -> u32 {
+        open_shen_player_core::item::count(world, player, item)
+    }
+
+    #[test]
+    fn a_statue_claim_pays_its_cost_then_grants_the_roll_once() {
+        let (mut world, player, statue) = statue_world();
+
+        let claimed = claim_statue(
+            &mut world,
+            player,
+            statue,
+            InteractOp::Finish,
+            ResinCostType::NORMAL,
+        );
+        let again = claim_statue(
+            &mut world,
+            player,
+            statue,
+            InteractOp::Finish,
+            ResinCostType::NORMAL,
+        );
+
+        assert_eq!(claimed, Ok(()));
+        assert_eq!(held(&world, player, ONE_PER_STACK), 0);
+        assert_eq!(held(&world, player, ORE), 2);
+        let claims = world.get::<StatueClaims>(statue).unwrap();
+        assert!(claims.0.contains(&STATUE_UID));
+        assert_eq!(again, Err(Retcode::GADGET_STATUE_OPENED));
+    }
+
+    #[test]
+    fn a_statue_claim_into_a_full_bag_charges_nothing() {
+        let (mut world, player, statue) = statue_world();
+        world.resource_mut::<BagLimits>().material_kinds.soft = 1;
+
+        let refused = claim_statue(
+            &mut world,
+            player,
+            statue,
+            InteractOp::Finish,
+            ResinCostType::NORMAL,
+        );
+
+        assert_eq!(refused, Err(Retcode::ITEM_EXCEED_LIMIT));
+        assert_eq!(held(&world, player, ONE_PER_STACK), 1);
+        assert!(world.get::<StatueClaims>(statue).is_none());
+    }
+
+    #[test]
+    fn a_statue_start_op_only_checks() {
+        let (mut world, player, statue) = statue_world();
+
+        let started = claim_statue(
+            &mut world,
+            player,
+            statue,
+            InteractOp::Start,
+            ResinCostType::NORMAL,
+        );
+
+        assert_eq!(started, Ok(()));
+        assert_eq!(held(&world, player, ONE_PER_STACK), 1);
+        assert!(world.get::<StatueClaims>(statue).is_none());
     }
 
     #[test]

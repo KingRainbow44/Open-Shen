@@ -91,7 +91,10 @@ and info hooks, and the moderation callout.
   hint. A failed roll answers `FAIL`, and a drop that can reach an item `classify` refuses answers
   `GADGET_INTERACT_COND_NOT_MEET`, unless it is a `useOnGain` material or coin 131 or 145 landing
   on the ground, which opens the chest and waits there. A picked `useOnGain` material is used,
-  not granted: an energy particle or orb goes to world-combat's `use_energy_item`.
+  not granted: an energy particle or orb goes to world-combat's `use_energy_item`. A reward statue
+  takes world-dungeon's statue path first (`OPEN_STATUE`): `statue::plan`, `check_cost`, the
+  statue's drop rolled once (twice for condensed resin), `FAIL` on an empty roll, `check_loose`,
+  then `pay`, `grant` under `DUNGEON_STATUE_DROP` and `statue::apply`; a `Start` op only checks.
   - [ ] **In-game:** with a full team, pick up an energy particle a monster dropped; the on-field
     avatar's burst bar rises more than the off-field ones, and the particle is not in the bag.
   - [ ] **In-game:** on the 7.2.0 pack (drop and reliquary weight overlays seeded), open a
