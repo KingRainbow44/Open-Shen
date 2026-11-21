@@ -10,8 +10,8 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AchievementGoalRow, AchievementRow, AchievementTables, AvatarTables, DropTables, ItemTables,
-    MaterialRow, ResourcePack, RewardRow, Table, TriggerConfig, TypeName, WatcherTables,
-    WatcherTriggerType, WeaponRow, WeaponTables,
+    MaterialRow, QuestTables, ResourcePack, RewardRow, Table, TriggerConfig, TypeName,
+    WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables,
 };
 use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
 
@@ -153,10 +153,18 @@ fn test_pack() -> ResourcePack {
         ..DropTables::default()
     });
     pack.set_monster(monster_tables());
+    pack.set_quest(QuestTables::default());
     pack.set_watcher(WatcherTables::default());
     pack.set_achievement(achievement_tables());
     pack
 }
+
+/// Loads player-quest's save part alone, so a test can seed a `QuestBook`.
+const QUEST_BOOK_PART: Plugin = Plugin {
+    name: "quest-book-part",
+    api: 1,
+    build: |r| r.persist(open_shen_player_quest::QUEST_BOOK),
+};
 
 pub(crate) struct Harness {
     pub registry: Arc<Registry>,
@@ -168,8 +176,13 @@ pub(crate) struct Harness {
 impl Harness {
     /// A first spawn with an empty save, its notifies dropped.
     pub fn new() -> Self {
+        Self::with_save(&SaveEnvelope::default())
+    }
+
+    pub fn with_save(save: &SaveEnvelope) -> Self {
         let mut registrar = Registrar::new();
         registrar.add(crate::PLUGIN);
+        registrar.add(QUEST_BOOK_PART);
         let registry = Arc::new(registrar.finish().unwrap());
         let init = WorldInit {
             owner: UID,
@@ -187,12 +200,7 @@ impl Harness {
         };
         harness.player = harness
             .registry
-            .restore_player(
-                &mut harness.world,
-                UID,
-                &SaveEnvelope::default(),
-                WorldRole::Owner,
-            )
+            .restore_player(&mut harness.world, UID, save, WorldRole::Owner)
             .unwrap();
         harness.settle();
         harness.sent();

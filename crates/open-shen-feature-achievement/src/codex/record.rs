@@ -1,11 +1,10 @@
 //! Official `recordCodex` and its callers: unlocks, kill counts, weapon promote levels, backfill.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::basic::cond::{self, CondKey, CondKind};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{ItemHistory, Weapon};
 use open_shen_player_quest::event::ParentQuestStateChanged;
-use open_shen_player_quest::state::ParentQuestState;
+use open_shen_player_quest::state::{ParentQuestState, QuestBook};
 use open_shen_player_watcher::push_tips::PushTipsState;
 use open_shen_player_watcher::{PushTipsChanged, Step, WatcherConfig, report_with};
 use open_shen_proto::game::{CodexDataUpdateNotify, CodexType as ProtoCodexType};
@@ -115,15 +114,13 @@ fn raise_promote(world: &mut World, player: Entity, codex_id: u32, promote_level
     send_to(world, player, message);
 }
 
-/// Official `recordQuestCodexOnLogin` and `recordMaterialCodexOnLogin`, on every spawn.
+/// Official `recordQuestCodexOnLogin` (finished at least once) and `recordMaterialCodexOnLogin`.
 pub(crate) fn backfill(world: &mut World, player: Entity) {
     let index = world.resource::<CodexIndex>();
-    let finished = |main: open_shen_types::MainQuestId| {
-        let key = CondKey {
-            kind: CondKind::MainQuestFinished,
-            params: [main.0, 0],
-        };
-        cond::eval(world, player, key)
+    let book = world.get::<QuestBook>(player);
+    let finished = |main| {
+        book.and_then(|book| book.parent(main))
+            .is_some_and(|parent| parent.total_finish_count > 0)
     };
     let mut quests: Vec<u32> = index
         .main_quests()
@@ -223,11 +220,13 @@ fn same_count_type(config: &WatcherConfig, code: &u32) -> Option<Step> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_player_core::basic::cond::{CondKind, register_cond};
     use open_shen_player_core::item::Weapon;
+    use open_shen_player_quest::QUEST_BOOK;
+    use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
     use open_shen_player_quest::state::ParentQuestState;
     use open_shen_player_watcher::push_tips::PushTipsState;
     use open_shen_proto::game::{CodexDataUpdateNotify, CodexType as ProtoCodexType};
+    use open_shen_protobuf::Message;
     use open_shen_resources::{TriggerConfig, TypeName, WatcherTriggerType};
 
     use super::*;
@@ -419,16 +418,32 @@ mod tests {
         assert!(state.is_unlocked(CodexType::Pushtips, TIP_CODEX));
     }
 
+    /// A save whose `MAIN_QUEST` was finished once and has since been restarted.
+    fn restarted_main_quest() -> SaveEnvelope {
+        let parent = ParentQuestBin {
+            main_id: MAIN_QUEST.0,
+            state: ParentQuestState::None.code(),
+            total_finish_count: 1,
+            ..Default::default()
+        };
+        let book = QuestCompBin {
+            parents: vec![parent],
+            ..Default::default()
+        };
+        let blob = StoredBlob {
+            schema: QUEST_BOOK.schema,
+            data: book.encode_to_vec().into(),
+        };
+        SaveEnvelope {
+            components: [(QUEST_BOOK.tag.to_owned(), blob)].into(),
+        }
+    }
+
     #[test]
     fn backfill_unlocks_finished_quests_and_held_materials() {
-        let mut harness = Harness::new();
+        let mut harness = Harness::with_save(&restarted_main_quest());
         harness.grant(ORE, 1);
         harness.world.entity_mut(harness.player).remove::<Codex>();
-        register_cond(
-            &mut harness.world,
-            CondKind::MainQuestFinished,
-            |_, _, params| params[0] == MAIN_QUEST.0,
-        );
         harness.sent();
 
         harness.respawn();
