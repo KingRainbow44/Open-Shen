@@ -213,6 +213,8 @@ mod tests {
             "feature-social",
             #[cfg(feature = "feature-tower")]
             "feature-tower",
+            #[cfg(feature = "feature-ugc")]
+            "feature-ugc",
             #[cfg(feature = "feature-widget")]
             "feature-widget",
             "game-login",

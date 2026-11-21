@@ -98,6 +98,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `open_shen::feature::widget`: widget slots, the quick slot list, cooldown groups, the lunch
   box, widget reports and background toggles, with `AllWidgetDataNotify` and the fireworks
   notifies in the login burst.
+- The `feature-ugc` Cargo feature (in `full` through `all-logic`) and plugin, and
+  `open_shen::feature::ugc`: stub answers for the UGC beatmap and UGC dungeon requests the
+  protocol can route, with `UgcNotify` (publishing and share links closed) in the login burst.
 - The `admin` Cargo feature (in `all-servers`) and `open_shen::servers::admin`; the all-in-one
   does not start admin yet. `[admin]` with `listen` (`127.0.0.1:22400`), `max_message_bytes`
   (64 MiB, refused at 0) and `[[admin.tokens]]` (`name`, `token` or `token_env`, `permissions`);
