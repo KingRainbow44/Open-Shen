@@ -46,6 +46,9 @@ pub struct SdkConfig {
     /// 0 keeps audit rows forever.
     #[serde(default = "defaults::audit_keep_days")]
     pub audit_keep_days: u32,
+    /// How far back the wish history lists; 0 lists every record.
+    #[serde(default = "defaults::gacha_history_days")]
+    pub gacha_history_days: u32,
     /// Required when `registration = "open"`.
     pub turnstile: Option<TurnstileConfig>,
     /// The last fallback for every country a response names.
@@ -239,6 +242,11 @@ mod defaults {
     pub(super) fn audit_keep_days() -> u32 {
         365
     }
+
+    /// The six months the official history page shows.
+    pub(super) fn gacha_history_days() -> u32 {
+        180
+    }
 }
 
 #[cfg(test)]
@@ -287,6 +295,7 @@ kind = "in_process"
         assert_eq!(config.delete_grace_secs, 604_800);
         assert_eq!(config.login_failures_per_account, 5);
         assert_eq!(config.login_failures_per_address, 20);
+        assert_eq!(config.gacha_history_days, 180);
         assert!(config.http.trusted_proxies.is_empty());
         assert_eq!(config.http.trusted_proxy_count.get(), 1);
         assert!(!config.http.trust_cf_connecting_ip);

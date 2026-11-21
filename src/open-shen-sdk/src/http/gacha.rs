@@ -1,5 +1,7 @@
 //! The wish history page behind a banner's `gacha_record_url`.
 
+use std::io;
+use std::path::Path;
 use std::sync::Arc;
 
 use axum::Router;
@@ -16,8 +18,10 @@ use tracing::warn;
 
 use crate::accounts::Accounts;
 use crate::http::announce::board_time;
+use crate::http::stubs::StubError;
 
 const PAGE: &str = include_str!("../../static/gacha_record.html");
+const PAGE_FILE: &str = "gacha_record.html";
 /// dbgate clamps a page to 20 records.
 const PAGE_SIZE: u32 = 20;
 const DAY_MS: u64 = 86_400_000;
@@ -33,6 +37,22 @@ pub(crate) fn history_since(now: UnixMillis, days: u32) -> u64 {
         return 0;
     }
     now.0.saturating_sub(u64::from(days) * DAY_MS)
+}
+
+/// `<static_dir>/gacha_record.html`, which replaces the compiled-in page; `None` without one.
+pub fn page_override(static_dir: Option<&Path>) -> Result<Option<String>, StubError> {
+    let Some(dir) = static_dir else {
+        return Ok(None);
+    };
+    let path = dir.join(PAGE_FILE);
+    match std::fs::read_to_string(&path) {
+        Ok(page) => Ok(Some(page)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(StubError::Read {
+            path: path.display().to_string(),
+            source,
+        }),
+    }
 }
 
 /// The client appends `authkey_ver`, `sign_type` and `lang` too; the page ignores them.
@@ -259,6 +279,21 @@ mod tests {
     #[test]
     fn history_since_is_zero_for_zero_days() {
         assert_eq!(history_since(UnixMillis(200 * DAY_MS), 0), 0);
+    }
+
+    #[test]
+    fn a_page_in_static_dir_replaces_the_compiled_in_one() {
+        let dir = std::env::temp_dir().join(format!("open-shen-gacha-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let before = page_override(Some(&dir)).unwrap();
+        std::fs::write(dir.join(PAGE_FILE), "{{rows}}").unwrap();
+
+        let after = page_override(Some(&dir)).unwrap();
+
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(before, None);
+        assert_eq!(after.as_deref(), Some("{{rows}}"));
+        assert_eq!(page_override(None).unwrap(), None);
     }
 
     #[test]

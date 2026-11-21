@@ -23,6 +23,7 @@ use crate::accounts::{Accounts, run_sweep};
 use crate::audit::Audit;
 use crate::broker::{ListenerEnded, Sdk};
 use crate::config::{PasswordTransport, load_password_key};
+use crate::http::gacha::{HistoryPage, page_override};
 use crate::http::register::Register;
 use crate::http::turnstile::{SITEVERIFY_URL, Turnstile};
 use crate::http::{SdkState, StateError};
@@ -67,6 +68,9 @@ pub async fn start(
         audit: Audit::new(store, config.audit_keep_days),
     };
     let accounts = services.accounts.clone();
+    let page = page_override(config.static_dir.as_deref()).map_err(StateError::from)?;
+    let days = config.gacha_history_days;
+    let history = HistoryPage::new(accounts.clone(), broker.clone(), days, page.as_deref());
     let shared = Arc::new(config.clone());
     let state = SdkState::load(shared, accounts, key.as_deref(), client)?;
     let served = broker::serve(&broker, services.clone(), stopping.clone()).await?;
@@ -96,7 +100,10 @@ pub async fn start(
     let register = Register::new(services.accounts, turnstile, config.http.clone());
     Ok(HttpService {
         listen: config.http.listen,
-        router: register.router().merge(http::router(state)),
+        router: register
+            .router()
+            .merge(http::router(state))
+            .merge(history.router()),
         background,
     })
 }

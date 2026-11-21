@@ -57,7 +57,8 @@ and the registration page.
   - [ ] **In-game:** log in on an existing account with every server up; the avatar reaches the
     world, so gate's token verify and game's account lookup pass the caller check.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.http]`
-  as bootstrap's `HttpConfig`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`),
+  as bootstrap's `HttpConfig`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`,
+  `gacha_history_days`),
   `load_config` and its checks (it also takes `[crypto] keys_dir` and
   `[broker] heartbeat_interval_ms`, and loads the stub overrides and announcement files),
   `load_password_key`.
@@ -73,8 +74,8 @@ and the registration page.
 - `src/http/envelope.rs`: `Api<T>` (`retcode`, `message`, `data`), `ApiRetcode` and
   `PassportRetcode` with the `AccountError` mapping, the ban and throttle answer texts.
 - `src/http/gacha.rs`: `HistoryPage` and its `GET /gacha/record` router (authkey verify, then
-  that region's `R.dbgate.gacha.list`, 20 per page, newest first), `history_since`; not yet
-  merged into `http::router`.
+  that region's `R.dbgate.gacha.list`, 20 per page, newest first, a wish-2 query asking for the
+  character event's records), `history_since`, `page_override` (`<static_dir>/gacha_record.html`).
   - [ ] **In-game:** with more than 20 pulls on one banner, open the history from the wish menu;
     it lists the newest 20 with their UTC times, and Next shows the older ones.
 - `src/http/geoip.rs`: `[sdk.geoip]` (`GeoIpConfig`), `GeoIp` (ip-api lookup, per-address cache
@@ -124,8 +125,9 @@ and the registration page.
     `sdk.static_dir`, restart sdk; the client's login screen shows the new name.
 - `src/http/turnstile.rs`: `Turnstile` siteverify client, `TurnstileError`, `read_siteverify`.
 - `src/lib.rs`: `SdkError`, `start` (store, broker listeners, sweep, one node `Presence` per
-  `sdk.regions` entry, the registration router and `http::router`; a failing task stops only
-  these) and `run` (`start` plus `health()`, then `http::unknown` for every route's wrong methods).
+  `sdk.regions` entry, the registration router, `http::router` and the wish history page; a
+  failing task stops only these) and `run` (`start` plus `health()`, then `http::unknown` for
+  every route's wrong methods).
 - `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
 - `src/settings.rs`: `SettingKey`, `Settings` over the `setting` table (JSON values, 16 KiB).
 - `static/gacha_record.html`: The wish history page, with `{{message}}`, `{{rows}}` and
