@@ -36,7 +36,7 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
   - [ ] **In-game:** place a coop picture frame, save, and choose a picture for it; the picture
     stays after leaving and re-entering the realm.
 - `src/handlers.rs`: The edit mode, arrangement, scene jump, transfer, kick, weed and picture
-  frame requests, and `notify_after_init` (plant then picture frame notify).
+  frame requests, `notify_after_init` (plant then picture frame notify) and `notify_field`.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
   numbered module wide, `change_room`), `choose_first_module`, `change_module` (old scenes
@@ -62,7 +62,8 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
     returns to the door outside.
 - `src/shop.rs`: `HomeLimitedShop`, `HomeWeekClock`, `HomeShopPools`, `shop_time`,
   `check_refresh` (goods roll and merchant spot), the open and close timer, `check_open`,
-  `check_buy`, `apply_buy` (goods notify to the other players).
+  `check_buy`, `apply_buy` (goods notify to the other players), `shop_info` and `goods_infos`
+  for the seam's notifies and answers.
   - [ ] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor;
     the goods count matches the trust rank's shop slots, a buy lowers the remaining count for
     both, and a visitor cannot open it before Saturday 04:00.

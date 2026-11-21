@@ -28,7 +28,7 @@ pub use events::{
     HomeArrangementChanged, HomeComfortChanged, HomeLevelChanged, HomeShopRefreshed,
     HomeVisitorEntered, HomeVisitorKicked, HomeVisitorLeft, ModuleComfort,
 };
-pub use handlers::notify_after_init;
+pub use handlers::{notify_after_init, notify_field};
 pub use root::{HomeExpReason, HomeLevel, add_home_exp, home_root, restore_home};
 pub use shop::{HomeShopPools, HomeWeekClock};
 pub use validate::ArrangementFacts;
