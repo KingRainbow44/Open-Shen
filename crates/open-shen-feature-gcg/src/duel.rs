@@ -142,7 +142,6 @@ pub fn plan_start(
     })
 }
 
-/// Not registered: the base protocol gives `GCGStartChallengeReq` no command id.
 pub fn on_start(world: &mut World, ctx: &HandlerCtx, req: GCGStartChallengeReq) {
     let data = world.resource::<GameData>().0.clone();
     let limits = DeckLimits::load(data.gcg(), &data.item().const_values);
@@ -252,7 +251,6 @@ pub fn on_created(world: &mut World, uid: Uid, created: Created) {
     request(world, enter);
 }
 
-/// Not registered: the base protocol gives `GCGInitFinishReq` no command id.
 pub fn on_init_finish(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -276,7 +274,6 @@ pub fn on_init_finish(
     GCGInitFinishRsp::default()
 }
 
-/// Not registered: the base protocol gives `GCGAskDuelReq` no command id.
 pub fn on_ask(world: &mut World, ctx: &HandlerCtx, _: GCGAskDuelReq) {
     let Some(active) = world.get::<GcgActiveDuel>(ctx.player).cloned() else {
         debug!("{} asked for a duel outside one", ctx.uid);
@@ -308,7 +305,6 @@ pub fn on_ask_reply(world: &mut World, uid: Uid, packet: Packet) {
     }
 }
 
-/// Not registered: the base protocol gives `GCGBackToDuelReq` no command id.
 pub fn on_back(world: &mut World, ctx: &HandlerCtx, _: GCGBackToDuelReq) {
     let Some(active) = world.get::<GcgActiveDuel>(ctx.player).cloned() else {
         debug!("{} asked to go back to no duel", ctx.uid);
@@ -510,7 +506,7 @@ fn gain_proficiency(
     }
 }
 
-/// Official `onGCGSettleOptionReq`, `Exit` only; unregistered, the 7.2 client has no id for it.
+/// Official `onGCGSettleOptionReq`, `Exit` only.
 pub fn on_settle_option(
     world: &mut World,
     ctx: &HandlerCtx,
