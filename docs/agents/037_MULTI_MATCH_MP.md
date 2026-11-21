@@ -610,12 +610,15 @@ Room life:
    `sendGameSettle` uses `SendGCGOfflineOpReq`. The settle survives a game server crash and is
    applied once: its request id is the duel id and verify code, the same on every retry and
    restart, and dbgate queues a request id once per uid. The appends of one room run in one child
-   task; the snapshot is deleted only once every seat's append answered queued (and a write in
-   flight landed), so a restart never replays a finished duel. A multi crash before then, or an
-   append still refused after its tries (`error!`), keeps the snapshot and the duel id: the next
-   start restores the room as it was before its last move, with every player away, so it settles
-   again under the same request ids (a seat already queued keeps its first settle) (agent). The
-   room lingers 60 s so late `ask` or `back` calls get the final state, then is dropped.
+   task. Each seat's computed settle is written into the room's snapshot as it starts
+   (`RoomBin.pending_settles`, replacing the replay fields) and dropped from it once its append
+   answered queued; once every seat's has, the snapshot is deleted (after a write in flight
+   landed), so a restart never replays a finished duel. An append still refused after its tries
+   (`error!`) keeps that seat's settle and the duel id: the next start appends exactly the stored
+   settles under the same request ids, without replaying (human ruling 2026-11-21). A multi crash
+   before the pending write lands still restores the room as it was before its last move, with
+   every player away (agent: the appends do not wait for that write). The room lingers 60 s so
+   late `ask` or `back` calls get the final state, then is dropped.
 
 Snapshots (`gcg/snapshot.rs`). A running room is written to `multi_blob` as
 `BlobKind::GcgRoom` (owner the partition, key the duel id) after create and after every change of
@@ -637,10 +640,20 @@ message RoomBin {               // store.proto, BlobKind::GcgRoom
   repeated uint32 server_seq = 10;
   uint64 started_at_ms = 11;
   uint64 rules_fingerprint = 12; // 076's CardCatalog::fingerprint when the room was created
+  repeated SettleBin pending_settles = 13; // a finished room: only these and duel_id are set
 }
 message SeatBin { uint32 uid = 1; uint32 game = 2; uint32 ai_deck = 3; }
 message OpBin { uint32 controller = 1; bytes op = 2; }   // op: OperationBin, Operation::to_bin
+message SettleBin { uint32 uid = 1; bytes settle = 2; } // settle: transport's GcgSettle
 ```
+
+`snapshot::pending_bin(id, &[Settle]) -> RoomBin` writes a finished room; `snapshot::restore`
+returns `Restored::Room(Room)` for a running room and `Restored::Settles(Vec<Settle>)` for one
+with pending settles, checked before the rules fingerprint, so a stored settle is appended as it
+was computed even under other rules. Unit tests: the pending settles' round trip through
+`pending_bin` and `restore`, the replay choice (pending settles over a replay or a disconnect
+settle), the `SettleBin` golden bytes. Service test: one seat's append refused, its settle alone
+stays in the snapshot, and after a restart it is appended with the duel's real result.
 
 At start, each gcg partition loads its `GcgRoom` blobs (`load_all`), replays each with 076's
 engine (`DuelSetup::from_bin`, `Duel::new` with the seed, then `Duel::apply` for every logged
