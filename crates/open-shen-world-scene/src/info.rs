@@ -11,6 +11,7 @@ use crate::entity::{BornPos, EntityKind, Motion, Transform};
 use crate::ids::InScene;
 use crate::peer::Peer;
 use crate::team::OnField;
+use crate::team::notify::scene_team_update;
 
 pub type EntityInfoFn = fn(&World, Entity, &mut SceneEntityInfo);
 
@@ -144,6 +145,42 @@ type LookQuery = (
     Has<InScene>,
 );
 type LookFilter = Changed<AvatarSceneInfo>;
+
+/// On every avatar whose resonance list was seen: the ids the scene was last told about.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ShownResonances(Vec<u32>);
+
+/// React schedule; resends the scene team, as 7.2 trims official `TeamResonanceChangeNotify`.
+pub(crate) fn sync_team_resonance(
+    world: &mut World,
+    avatars: &mut QueryState<ResonanceQuery, LookFilter>,
+) {
+    let changed: Vec<(Entity, Vec<u32>, bool)> = avatars
+        .iter(world)
+        .filter(|(_, info, shown, _)| {
+            shown.map_or(&[][..], |shown| &shown.0) != info.0.team_resonance_list
+        })
+        .map(|(avatar, info, _, on_field)| (avatar, info.0.team_resonance_list.clone(), on_field))
+        .collect();
+    let mut resend = false;
+    for (avatar, list, on_field) in changed {
+        world.entity_mut(avatar).insert(ShownResonances(list));
+        resend |= on_field;
+    }
+    if !resend {
+        return;
+    }
+
+    let notify = scene_team_update(world);
+    send(world, Recipient::World { except: None }, notify);
+}
+
+type ResonanceQuery = (
+    Entity,
+    &'static AvatarSceneInfo,
+    Option<&'static ShownResonances>,
+    Has<InScene>,
+);
 
 #[cfg(test)]
 mod tests {
@@ -381,5 +418,58 @@ mod tests {
                 trace_effect_id: 801
             })
         );
+    }
+
+    fn resonances(world: &mut World, avatar: Entity, ids: &[u32]) {
+        let mut info = world.get_mut::<AvatarSceneInfo>(avatar).unwrap();
+        info.0.team_resonance_list = ids.to_vec();
+    }
+
+    #[test]
+    fn a_field_avatars_resonance_change_resends_the_scene_team() {
+        use open_shen_proto::game::SceneTeamUpdateNotify;
+
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.settle();
+        harness.sent::<SceneTeamUpdateNotify>();
+
+        resonances(&mut harness.world, avatar, &[10301]);
+        harness.settle();
+        let sent = harness.sent::<SceneTeamUpdateNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::World { except: None });
+        let shown = sent[0].1.scene_team_avatar_list[0]
+            .scene_entity_info
+            .clone();
+        let Some(scene_entity_info::Entity::Avatar(info)) = shown.unwrap().entity else {
+            panic!("no avatar member");
+        };
+        assert_eq!(info.team_resonance_list, [10301]);
+
+        harness
+            .world
+            .get_mut::<AvatarSceneInfo>(avatar)
+            .unwrap()
+            .0
+            .costume_id = 203;
+        harness.settle();
+        assert!(harness.sent::<SceneTeamUpdateNotify>().is_empty());
+    }
+
+    #[test]
+    fn an_off_field_resonance_change_sends_nothing() {
+        use open_shen_proto::game::SceneTeamUpdateNotify;
+
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.settle();
+        harness.world.entity_mut(avatar).remove::<InScene>();
+
+        resonances(&mut harness.world, avatar, &[10301]);
+        harness.settle();
+        assert!(harness.sent::<SceneTeamUpdateNotify>().is_empty());
     }
 }
