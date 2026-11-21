@@ -15,7 +15,7 @@ use tracing::error;
 use crate::banner::{Banner, BannerSet, BannerWindows};
 use crate::handlers::{find_open, record_for, store_record, times_limit};
 use crate::history::AppendGachaRecords;
-use crate::roll::{Pulled, UpResult, roll_one};
+use crate::roll::{Pulled, RollTables, UpResult, roll_one};
 use crate::state::GachaState;
 use crate::types::{GachaItemType, GachaType, PityKey};
 
@@ -76,7 +76,7 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
         return Err(Retcode::GACHA_RANDOM_NOT_MATCH);
     }
 
-    let mut record = record_for(world, player, &banner);
+    let (mut record, rules) = record_for(world, player, &banner);
     let (limit, _) = times_limit(&banner, &record);
     if record.pity.total.saturating_add(times) > limit {
         return Err(Retcode::GACHA_TIMES_LIMIT);
@@ -87,11 +87,15 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
         check_cost(world, player, &cost, GACHA).map_err(|_| Retcode::GACHA_COST_ITEM_NOT_ENOUGH)?;
     check_weapon_room(world, player, &banner, times)?;
 
+    let tables = RollTables {
+        guarantees: &rules,
+        ..banner.tables()
+    };
     let mut pity = record.pity.clone();
     let mut pulls = Vec::with_capacity(times as usize);
     for _ in 0..times {
         let mut below = |bound| world.resource_mut::<WorldRng>().below(bound);
-        match roll_one(&banner.tables(), &mut pity, &mut below) {
+        match roll_one(&tables, &mut pity, &mut below) {
             Ok(pulled) => pulls.push(pulled),
             Err(roll) => {
                 let (row, schedule) = (banner.row.id, banner.schedule_id);
@@ -390,7 +394,8 @@ mod tests {
 
         let record = &harness.state().records[&PityKey(GachaType::ActivityAvatar)];
         assert_eq!(record.schedule_id, SCHEDULE);
-        assert_eq!(record.pity.guarantees[&FIVE_STAR_RULE], 3);
+        let rules: Vec<(u32, u32)> = record.pity.guarantees.clone().into_iter().collect();
+        assert_eq!(rules, [(FIVE_STAR_RULE, 3)]);
         assert_eq!(record.schedule_total, 3);
     }
 

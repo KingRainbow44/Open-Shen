@@ -55,11 +55,13 @@ pub(crate) fn constellation(avatar: ItemId) -> ItemId {
 
 /// The character event banner, published rates and fan-made radiance.
 pub(crate) const CHARACTER: u32 = 1001;
-/// Character event wish-2, sharing `CHARACTER`'s pity and guarantee rule.
+/// Character event wish-2, sharing `CHARACTER`'s pity, its own rule under `SPECIAL_RULE`.
 pub(crate) const SPECIAL: u32 = 1002;
 pub(crate) const NEWBIE: u32 = 1004;
-/// The five-star guarantee rule of `CHARACTER` and `SPECIAL`, reset on a schedule change.
+/// The five-star guarantee rule of `CHARACTER`, reset on a schedule change.
 pub(crate) const FIVE_STAR_RULE: u32 = 1;
+/// `SPECIAL`'s copy of the five-star rule under another id; with a 301 open it never counts.
+pub(crate) const SPECIAL_RULE: u32 = 2;
 pub(crate) const WEAPON: u32 = 2001;
 pub(crate) const STANDARD: u32 = 3001;
 /// Always the promotional five-star, won.
@@ -223,11 +225,12 @@ fn gacha_tables() -> GachaTables {
         }],
         ..banner(CHARACTER, GachaType::ActivityAvatar, 1, 1)
     };
-    let special = GachaBannerRow {
+    let mut special = GachaBannerRow {
         id: SPECIAL,
         gacha_type: GachaType::SpecialActivityAvatar,
         ..character.clone()
     };
+    special.guarantees[0].id = SPECIAL_RULE;
     let weapon = GachaBannerRow {
         up: vec![up(Rarity::S5, 7500, &WEAPON_UP)],
         wish_max_progress: 1,

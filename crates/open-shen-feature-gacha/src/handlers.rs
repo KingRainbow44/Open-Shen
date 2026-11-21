@@ -8,7 +8,7 @@ use open_shen_proto::game::{
 use open_shen_types::{ItemId, Retcode, UnixMillis};
 
 use crate::banner::{Banner, BannerCond, BannerSet, BannerWindows};
-use crate::roll::Wish;
+use crate::roll::{GuaranteeRule, Wish};
 use crate::state::{GachaRecord, GachaState};
 use crate::types::{GachaType, PityKey, Rarity};
 
@@ -50,8 +50,12 @@ pub(crate) fn find_open<'a>(
         .ok_or(Retcode::GACHA_SCHEDULE_NOT_MATCH)
 }
 
-/// The record `banner` pulls on, refreshed against its schedule; a wish no longer up is cleared.
-pub(crate) fn record_for(world: &World, player: Entity, banner: &Banner) -> GachaRecord {
+/// The record `banner` pulls on, refreshed against its schedule, and the rules its pulls walk.
+pub(crate) fn record_for(
+    world: &World,
+    player: Entity,
+    banner: &Banner,
+) -> (GachaRecord, Vec<GuaranteeRule>) {
     let key = PityKey::of(banner.gacha_type());
     let state = world.get::<GachaState>(player);
     let mut record = state
@@ -69,10 +73,22 @@ pub(crate) fn record_for(world: &World, player: Entity, banner: &Banner) -> Gach
             .find(|open| open.gacha_type() == GachaType::ActivityAvatar),
         _ => Some(banner),
     };
-    if let Some(owner) = owner {
-        let guarantees = &owner.row.guarantees;
-        record.switch_schedule(owner.schedule_id, guarantees, owner.gacha_type());
-    }
+    let rules = match owner {
+        Some(owner) => {
+            let guarantees = &owner.row.guarantees;
+            record.switch_schedule(owner.schedule_id, guarantees, owner.gacha_type());
+            guarantees.clone()
+        }
+        // No 301 open: official walks the ids the record already counts.
+        None => {
+            let counted = &record.pity.guarantees;
+            let rules = banner.row.guarantees.iter();
+            rules
+                .filter(|rule| counted.contains_key(&rule.id))
+                .copied()
+                .collect()
+        }
+    };
 
     let up5 = banner.up_items(Rarity::S5);
     let stale = record
@@ -82,7 +98,7 @@ pub(crate) fn record_for(world: &World, player: Entity, banner: &Banner) -> Gach
     if stale {
         record.pity.wish = None;
     }
-    record
+    (record, rules)
 }
 
 pub(crate) fn store_record(
@@ -175,7 +191,7 @@ pub(crate) fn on_get_gacha_info(
     let windows = world.resource::<BannerWindows>();
     let infos = open_for(world, ctx.player, set, windows, now)
         .iter()
-        .map(|banner| gacha_info(banner, &record_for(world, ctx.player, banner)))
+        .map(|banner| gacha_info(banner, &record_for(world, ctx.player, banner).0))
         .collect();
     let state = world.get::<GachaState>(ctx.player);
 
@@ -216,7 +232,7 @@ fn set_wish(
     if wish_max == 0 || !banner.up_items(Rarity::S5).contains(&item) {
         return Err(Retcode::GACHA_WISH_INVALID_ITEM);
     }
-    let mut record = record_for(world, player, &banner);
+    let (mut record, _) = record_for(world, player, &banner);
     if record.pity.wish.is_some_and(|wish| wish.item == item) {
         return Err(Retcode::GACHA_WISH_SAME_ITEM);
     }
