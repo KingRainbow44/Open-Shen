@@ -54,9 +54,19 @@ pub enum InitState {
     Finished,
 }
 
+/// An entry of official `target_ability_id_list_`, the server's own list behind the control block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Embryo {
+    pub id: InstancedAbilityId,
+    pub name: AbilityHash,
+    pub override_name: AbilityKey,
+}
+
 #[derive(Component, Clone, Debug, Default)]
 pub struct Abilities {
     instances: BTreeMap<InstancedAbilityId, AbilityInstance>,
+    /// Client add and remove never touch this, so a client edit can't shrink the control block.
+    embryos: Vec<Embryo>,
     next_id: u32,
     pub init: InitState,
     /// The 7.2 client added an ability in a payload its protocol lacks.
@@ -77,6 +87,19 @@ impl Abilities {
         self.instances.values()
     }
 
+    /// In instance id order, whether or not the client still holds each one.
+    pub(crate) fn embryos(&self) -> &[Embryo] {
+        &self.embryos
+    }
+
+    pub(crate) fn embryo(&self, id: InstancedAbilityId) -> Option<&Embryo> {
+        self.embryos.iter().find(|embryo| embryo.id == id)
+    }
+
+    pub(crate) fn drop_embryo(&mut self, id: InstancedAbilityId) {
+        self.embryos.retain(|embryo| embryo.id != id);
+    }
+
     pub fn find_by_hash(&self, name: AbilityHash) -> Option<InstancedAbilityId> {
         self.instances
             .values()
@@ -95,6 +118,14 @@ impl Abilities {
         let next = self.next_id.max(1);
         let id = id.unwrap_or(InstancedAbilityId(next));
         self.next_id = next.max(id.0.saturating_add(1));
+        if origin.is_embryo() {
+            self.embryos.push(Embryo {
+                id,
+                name: config.hash,
+                override_name,
+            });
+        }
+
         let instance = AbilityInstance {
             id,
             config,
