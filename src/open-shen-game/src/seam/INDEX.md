@@ -299,6 +299,10 @@ and info hooks, and the moderation callout.
     the number key of an avatar outside your two on the field; nothing switches.
   - [ ] **In-game:** rename a team on the party setup screen; the new name shows there, also
     after a relog, and a name of seventeen characters is refused.
+  - [ ] **In-game:** reach a quest step that locks the team (11102 step 1110204); the party
+    setup screen refuses a change with the quest lock message until the quest unlocks it.
+  - [ ] **In-game:** in co-op, change your co-op team from the party screen; your share of the
+    field shows the picked avatars led by the picked lead.
 - `watcher.rs`: Routes into player-watcher's `feed`: a finished quest or parent quest, a monster
   death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it, a
   scene entry (dungeon or not), and an avatar death to a monster or a gadget it owns, as the

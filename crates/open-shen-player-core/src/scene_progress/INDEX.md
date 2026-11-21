@@ -9,9 +9,9 @@ map pins a player owns.
 
 ---
 
-- `marks.rs`: `MapMarks`, `MapMark`, `MarkOp`, `mark_map` (official `onMarkMapReq` without the
-  word filter, `MAX_MAP_MARKS` 350), the `MarkMapReq` handler and `notify_all_marks`
-  (`AllMarkPointNotify`).
+- `marks.rs`: `MapMarks`, `MapMark` (positions compared by bits), `MarkOp`, `mark_map` (official
+  `onMarkMapReq` without the word filter, `MAX_MAP_MARKS` 350), the `MarkMapReq` handler and
+  `notify_all_marks` (`AllMarkPointNotify`, which the seam sends on each scene entry).
   - [ ] **In-game:** add, rename and remove a custom map pin; each change shows on the map and the
     pins survive a relog.
 - `mod.rs`: `SceneProgress`, `is_point_unlocked` (official `Scene::isPointUnlocked`),
