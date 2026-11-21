@@ -26,8 +26,9 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   `AchievementUpdateNotify`, `AchievementAllDataNotify` (login rank 3400).
   - [ ] **In-game:** log in fresh and open the Achievements menu; every category lists with its
     count and nothing shows finished.
-  - [ ] **In-game:** open a waypoint for the first time; the achievement it completes pops up
-    and shows as finished in the achievements menu.
+  - [ ] **In-game:** once player-watcher handles `TRIGGER_UNLOCK_TRANS_POINT` (no 7.2 achievement
+    finishes on a single waypoint), unlock Mondstadt waypoints; achievement 80031 counts each one
+    and pops up as finished at 23.
   - [ ] **In-game:** obtain 100 of material 101301 (console); achievement 81056 pops up as
     finished and the next stage, 81057, shows 100 towards its 600 in the achievements menu.
   - [ ] **In-game:** after that, log out and back in; no 81056 popup shows again and 81057

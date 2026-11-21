@@ -20,8 +20,11 @@ admin.
   unrecovered), `buy_levels` (no client command) and `unlock_paid` for the admin grant.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
     claim its points; the pass level bar moves.
-  - [ ] **In-game:** with a season running, claim a free level reward; the items arrive and the
-    reward shows as claimed after a relog.
+  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
+    points): on day one `give 204 1000` (Realm Currency, weekly mission 73017, 675 points) and
+    `give 101001 10` (Iron Chunk, daily mission 72003, 150 points) and claim both, then repeat the
+    Iron Chunk daily on the next two server days. Claim the level 1 free reward; the items arrive
+    and the reward shows as claimed after a relog.
 - `src/battle_pass/mod.rs`: `BattlePass`, `Track`, `RewardTag` and `MissionStatus`.
 - `src/battle_pass/points.rs`: `add_points`, official `addPoint`: leftover points stay at the last
   level, which takes no more.

@@ -886,8 +886,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [ ] **In-game:** on a fresh account, meet monster 20010901 so tip 2009 enters the tips list,
   open it and claim its reward; Primogems rise by one (reward 300001), and after a relog the tip
   shows as claimed and its reward cannot be claimed again.
-- [ ] **In-game:** relog after making progress on a watcher-driven goal (once 067 or 062 exists);
-  the progress is unchanged.
+- [ ] **In-game:** run `give 101301 50` so achievement 81057 (stage two of 81056) counts up, note
+  its count in the achievements menu, then relog; it shows the same count.
 - [ ] **In-game:** for each recovered type, make progress on one goal that uses it (named in its
   catalog note); the goal's counter moves as the client shows it.
 

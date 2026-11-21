@@ -93,8 +93,9 @@ settle and its countdown.
 - `src/settle.rs`: `settle` (the success revive, `DungeonSettled`, then `EVENT_DUNGEON_SETTLE`,
   then the countdown that quits everyone), `SettleResult`, `PlayerSettle`, `PlayerStats`,
   `DungeonOutcome`, `FailReason`.
-  - [ ] **In-game:** clear a domain; the challenge-complete banner and the result screen show,
-    and after the countdown the player stands at the domain entrance.
+  - [ ] **In-game:** at level 25 clear Valley of Remembrance I (dungeon 5008, door at scene 3
+    point 42, `tp 1710 258 -663 3`); the challenge-complete banner and the result screen show,
+    and when the row's 999 s settle countdown ends the player stands at the domain entrance.
   - [ ] **In-game:** let a timed domain's clock run out; the fail screen shows and after the
     countdown the player stands at the domain entrance.
 - `src/statue.rs`: Official `StatueComp`: `is_statue` (a `RewardStatue` gadget), `plan` (the
@@ -128,7 +129,9 @@ settle and its countdown.
   - [ ] **In-game:** surrender in a chamber; the run ends and the player returns to the spire.
   - [ ] **In-game:** pick a blessing in a chamber, then leave the Abyss; the blessing is gone
     from the party.
-  - [ ] **In-game:** with a damaged party, pick a blessing that heals the team at once, then fall
-    off the chamber's edge; the party heals once at the pick and not again after the fall.
+  - [ ] **In-game:** from the Abyss entrance (scene 3 point 45, `tp 1639 197 -2660 3`) run
+    floor 1 to chamber 3, whose offers always include heal blessing 19 (lasting type immediate);
+    with the party hurt, pick it, then fall off the chamber's edge; the party heals at the pick
+    and not again after the fall.
 - `tests/pack.rs`: `entry` on the pack named by `OPEN_SHEN_TEST_PACK` (scene 3 points 42 and
   131, the 51 handbook entrances).

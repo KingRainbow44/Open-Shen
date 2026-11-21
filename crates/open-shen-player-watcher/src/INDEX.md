@@ -14,8 +14,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `report_with` (`Leaf` kinds only), `set_leaf_refresh` (a leaf's refresh for its kind, run on add
   like a server watcher's), `finish`, `finish_raw`, `Step` (`Mark` also records a var), and
   `apply`, which emits `WatcherProgressed` and retires a finished global watcher.
-  - [ ] **In-game:** relog after making progress on a watcher-driven goal (once 067 or 062
-    exists); the progress is unchanged.
+  - [ ] **In-game:** run `give 101301 50` so achievement 81057 (stage two of 81056) counts up,
+    note its count in the achievements menu, then relog; it shows the same count.
 - `client.rs`: `WatcherEventNotify` (client watchers only, every kind with the bare id),
   `WatcherChangeNotify` once the burst has run, `WatcherAllDataNotify` of every live watcher, and
   the `COMBAT_CONFIG_COMMON` ability grant (official `processAbilityGroupOnAddWatcher`): each live

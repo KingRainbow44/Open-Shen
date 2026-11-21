@@ -1403,9 +1403,10 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
     `Ruinup`, which loads); a short loading screen plays, the avatar stands on the same spot
     facing the same way, and the changed terrain shows without a relog.
 - `cutscene.rs`:
-  - [ ] **In-game:** in scene 9, pick option 64 on the worktop of group 199002050 (near x 531,
-    z -92); cutscene 790271301 plays, and when it ends the group adds its quest progress
-    `7902713finished` (the quest moves on).
+  - [ ] **In-game:** at level 25 enter dungeon 2020 (Stormterror, door at scene 3 point 38,
+    `tp 2658 303 123 3`) and walk into the 20 m region of group 220025001 around x 11, z 74;
+    cutscene 200201 plays with its 60 s wait, and when it ends the group spawns Stormterror.
+    (Group 199002050's worktop in scene 9 is `dynamic_load` and nothing in 7.2 registers it.)
   - [ ] **In-game:** needs a level tag admin command first (no stock command changes one; official's
     GM is `LEVEL_TAG CHANGE`): switch the scene 5 level tag from day (1) to night (2); the scene
     reloads in night lighting.

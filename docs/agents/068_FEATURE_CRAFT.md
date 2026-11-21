@@ -708,8 +708,10 @@ Unit tests, next to the code:
 
 In-game checks, recorded on each file in the crate's `INDEX.md`:
 
-- [ ] **In-game:** cook an unlocked dish manually and hit the perfect zone; the dish arrives, the
-  proficiency bar rises by one, and the ingredients drop by the recipe amounts.
+- [ ] **In-game:** run `openstate 9 1`, `give 100064 2`, `give 100012 2` and
+  `tp 2683 200 -1642 3` (scene 3, Mondstadt); at the cooking pot by the Good Hunter, cook Sweet
+  Madame manually and hit the perfect zone; the dish arrives, proficiency rises by one (the code
+  raises it on a perfect cook only) and 2 Fowl and 2 Sweet Flower are taken.
 - [ ] **In-game:** on a recipe at full proficiency, auto-cook five; five dishes arrive with no
   minigame. On a recipe below full, the auto option is refused.
 - [ ] **In-game:** cook a character's specialty recipe with that character selected; at least one
@@ -726,8 +728,12 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [ ] **In-game:** start forging enhancement ores at the blacksmith, log out, wait past the shown
   time, log in; the queue shows finished and claiming grants the ores.
 - [ ] **In-game:** cancel a forge before it finishes; materials and mora come back.
-- [ ] **In-game:** start two forges, wait until both have finished items, use the claim-all
-  button; every finished item arrives in one response and unfinished items keep forging.
+- [ ] **In-game:** with `prop player_level 20`, `openstate 37 1`, `prop player_forge_point
+  100000`, `give 101001 6`, `give 101003 12` and `give 202 1000`, at the Mondstadt blacksmith
+  (`tp 2683 200 -1642 3`, scene 3) forge 3 Enhancement Ore (3 s each) and, in a second queue, 3
+  Mystic Enhancement Ore (180 s each). About 4 minutes in, with one Mystic ore done, press claim
+  all; 3 Enhancement Ore and 1 Mystic Enhancement Ore arrive in one reward popup and the other 2
+  keep forging.
 - [ ] **In-game:** with a fresh account past the forge open state, forge on a row with a
   `forgePoint` cost; the forge point balance drops by the cost and is full again after the next
   daily reset.
@@ -735,7 +741,9 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   recovered rule picks arrives and the matching light effect plays.
 - [ ] **In-game:** combine a material and convert one at the crafting bench; both results arrive
   and the costs are taken.
-- [ ] **In-game:** use a recipe item from the bag; the recipe appears in the cooking menu at once.
+- [ ] **In-game:** with `openstate 9 1`, `give 109303 1` and use Recipe: Mondstadt Hash Brown
+  from the bag, then open a cooking pot without relogging; Mondstadt Hash Brown is listed as
+  learned.
 - [ ] **In-game:** use a forge formula item, then open the blacksmith; the new forge item shows
   with the new mark and can be forged.
 - [ ] **In-game:** use a combine formula item (for example 221001), then open the crafting

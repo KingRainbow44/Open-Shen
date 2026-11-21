@@ -14,9 +14,12 @@ finish and record notifies, the success, fail and pause events, father and child
   `FatherProperty`, `Window`.
 - `father.rs`: `create_father`, `attach_child`, `start_father`, `modify_father`, `ChildPoints`
   and the child settle into the father's points.
-  - [ ] **In-game:** start a father challenge with timed children (a Mondstadt multi-stage
-    puzzle that calls `CreateFatherChallenge`); each child's banner shows under the father's,
-    and the father's banner turns to success once enough children succeed.
+  - [ ] **In-game:** at group 133301278 (scene 3, Sumeru, `tp -1067 342 3991 3`) step into the
+    device's 5 m region; `CreateFatherChallenge` starts father 457 with key child 1457, whose
+    success (break the three keys, gadget 70330245) attaches child 1458 under the same father.
+    Option 770 on worktop 278021 starts father 458 with its 180 s child 1270; the child shows
+    under the father's banner, and father 458's success banner shows when the child succeeds
+    (457 and every child carry `noSuccessHint`).
 - `kind.rs`: `ChallengeType` (official names and codes), `CondKind`, `CondSpec`, `compose` with
   official `buildConditionAndParams`' padding, param indices and `param_list`.
 - `mod.rs`: `ChallengeSlots`, `Challenge`, `begin`, `stop`, `pause`, the progress and duration
@@ -36,8 +39,10 @@ finish and record notifies, the success, fail and pause events, father and child
     of range; the guest's banner goes while the host's challenge keeps counting.
   - [ ] **In-game:** in co-op, the host starts a challenge, then the guest walks into the group;
     the guest's banner appears with the current kill count and time, and goes again on leaving.
-  - [ ] **In-game:** fight the lone monster of group 133003926 (scene 3, near x 2615, z -426),
-    which starts its challenge; killing it shows the success banner, not the fail banner.
+  - [ ] **In-game:** at scene 3 x -3822, z -3096 (`tp -3822 335 -3096 3`), run
+    `quest accept 7215906 --force` and `quest finish 7215906`, which refresh group 133213151 to
+    suite 2 with its lone Kairagi: Dancing Thunder; attacking it starts challenge 180 (one kill
+    in 120 s), and killing it shows the success banner, not the fail banner.
   - [ ] **In-game:** start a challenge that guards a gadget's HP (`CHALLENGE_GUARD_HP`) and let
     the monsters hit it below the limit; the challenge fails.
   - [ ] **In-game:** start a `CHALLENGE_MONSTER_DAMAGE_COUNT` challenge from its group's script
@@ -65,8 +70,9 @@ finish and record notifies, the success, fail and pause events, father and child
   - [ ] **In-game:** at group 133001575's difficulty selector (gadget 575010, scene 3, near
     x 1564, z -1642) pick difficulty 2, which adds group 133001576 suite 3 and father index 506
     (challenge 110151); its `CHALLENGE_DIE_LESS_IN_TIME` child 110154 (index 110254) allows one
-    death, so the first avatar death raises its counter to 1 and the second fails it. Blocked
-    until `EVENT_SELECT_DIFFICULTY` is raised.
+    death, so the first avatar death raises its counter to 1 and the second fails it. Blocked:
+    groups 133001575 and 133001576 are `dynamic_load` with nothing in 7.2 registering them, and
+    the server does not raise `EVENT_SELECT_DIFFICULTY`.
   - [ ] **In-game:** at group 133004441 (scene 3, near x 2566, z -265), add suite 1 by hand
     (its chest 441011 is in no suite, so normal play never adds it), then pick the option on
     gadget 441004 to start its `CHALLENGE_KILL_COUNT_FROZEN_LESS`; each freeze of the active

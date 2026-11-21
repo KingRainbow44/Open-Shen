@@ -587,20 +587,17 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
   character's details; its level, stats, weapon and artifacts match the character screen.
 - [ ] **In-game:** showcase twelve characters and sixteen name cards; the client accepts both and
   offers no thirteenth or seventeenth slot.
-- [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`: set a friend remark
-  of 20 characters, then try 21; the client's own field stops at its limit and the stored remark
-  matches what the client sent. If the client allows more than 20, raise `MAX_REMARK_CHARS` to the
-  client's limit.
-- [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`: with a friend logged
-  out, keep the friend list open; within a few minutes the client re-requests it and the friend
-  shows offline without reopening the list.
-- [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`: with two accounts on
-  one server, A asks B; B's friend list shows A's request (read from `ask_friend_list`), B accepts,
-  and both lists show each other online.
-- [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`: A and B chat both
-  ways; each line appears once on each side, and after a relog the history pulls back in order.
-- [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`: change the signature
-  with a friend online; the friend reopens this profile and sees the new signature.
+- [ ] **In-game:** set a friend remark of 20 characters, then try 21; the client's own field stops
+  at its limit and the stored remark matches what the client sent. If the client allows more than
+  20, raise `MAX_REMARK_CHARS` to the client's limit.
+- [ ] **In-game:** with a friend logged out, keep the friend list open; within a few minutes the
+  client re-requests it and the friend shows offline without reopening the list.
+- [ ] **In-game:** with two accounts on one server, A asks B; B's friend list shows A's request
+  (read from `ask_friend_list`), B accepts, and both lists show each other online.
+- [ ] **In-game:** A and B chat both ways; each line appears once on each side, and after a relog
+  the history pulls back in order.
+- [ ] **In-game:** change the signature with a friend online; the friend reopens this profile and
+  sees the new signature.
 - [ ] **In-game:** change the profile picture with a friend online; the friend's list and this
   profile card show the new picture.
 

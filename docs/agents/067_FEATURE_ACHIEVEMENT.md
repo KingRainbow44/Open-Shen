@@ -402,8 +402,9 @@ Unit tests:
 
 In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
 
-- [ ] **In-game:** open a waypoint for the first time; the achievement it completes pops up and
-  shows as finished in the achievements menu.
+- [ ] **In-game:** once player-watcher handles `TRIGGER_UNLOCK_TRANS_POINT` (no 7.2 achievement
+  finishes on a single waypoint), unlock Mondstadt waypoints; achievement 80031 counts each one
+  and pops up as finished at 23.
 - [ ] **In-game:** claim a finished achievement; the primogems arrive and the entry shows the
   claimed mark; relog and it stays claimed.
 - [ ] **In-game:** kill a monster type never killed before; the Archive's living beings page shows

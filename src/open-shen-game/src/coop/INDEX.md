@@ -88,7 +88,7 @@ the world chat channel.
     shows the search page.
   - [x] **In-game:** with A in B's world, B presses "Return to Single-Player"; A is sent home with
     the host-left message, then B reconnects into single-player as above.
-  - [ ] **In-game:** after A has left B's world, B logs out and in again at once; B's co-op screen
+  - [ ] **In-game:** after A has left B's world, B logs out and straight back in; B's co-op screen
     shows the search page, not the co-op player list.
   - [x] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to
     B's preset members.
@@ -97,7 +97,7 @@ the world chat channel.
   - [x] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into
     A's own world.
   - [ ] **In-game:** with A in B's world, close B's client and wait two minutes; A stays in B's
-    world until then, then sees the host-logout quit and loads into A's own world.
+    world for those two minutes, then sees the host-logout quit and loads into A's own world.
   - [ ] **In-game:** with A in B's world, B logs out; A sees the host-left message and loads into
     A's own world; B logs in again into B's own world alone.
   - [ ] **In-game:** with A in B's world, A's client is killed; B still sees A's avatar for about
@@ -108,11 +108,15 @@ the world chat channel.
 - `matchjoin.rs`: `pre_approve` and `set_world_mp_mode` for match joins, and the executors of
   071's `SetWorldMpMode`, `PreApproveGuests` and `JoinHostWorld` (which answers the guest with
   `REASON_SUCC` or `REASON_SELF_MP_UNAVAILABLE` before the move).
-  - [ ] **In-game:** B starts a domain match from the co-op matching screen and A is matched in;
-    B's screen reloads in place when the match succeeds, A arrives in B's world, and neither is
-    sent into the domain until B opens the candidate team at the entrance.
-  - [ ] **In-game:** A is offered to B's domain match, enters a domain of its own, then accepts;
-    A's prompt closes with the "cannot join" notice and A stays in its domain.
+  - [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` and `PlayerConfirmMatchReq` get
+    cmd ids and the game executes `StartMatch` and `ConfirmMatch` (none of them exists yet): B
+    starts a domain match from the co-op matching screen and A is matched in; B's screen reloads in
+    place when the match succeeds, A arrives in B's world, and neither is sent into the domain
+    until B opens the candidate team at the entrance.
+  - [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` and `PlayerConfirmMatchReq` get
+    cmd ids and the game executes `StartMatch` and `ConfirmMatch` (none of them exists yet): A is
+    offered to B's domain match, enters a domain of its own, then accepts; A's prompt closes with
+    the "cannot join" notice and A stays in its domain.
 - `search.rs`: `GetWorldMpInfoReq` (in co-op from the world mode), and `GetOnlinePlayerInfoReq`
   and `GetOnlinePlayerListReq`, answered from multi's co-op directory (`mp.status.get`,
   `mp.status.list`): the target's retcode in official order and the `OnlinePlayerInfo` card built

@@ -545,8 +545,11 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   opens without a relog and lists its missions.
 - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
   claim its points; the pass level bar moves.
-- [ ] **In-game:** with a season running, claim a free level reward; the items arrive and the
-  reward shows as claimed after a relog.
+- [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
+  points): on day one `give 204 1000` (Realm Currency, weekly mission 73017, 675 points) and
+  `give 101001 10` (Iron Chunk, daily mission 72003, 150 points) and claim both, then repeat the
+  Iron Chunk daily on the next two server days. Claim the level 1 free reward; the items arrive
+  and the reward shows as claimed after a relog.
 - [x] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
 - [ ] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
   on sale match the official rotation for the current month from the 2020-10-01 anchor.
