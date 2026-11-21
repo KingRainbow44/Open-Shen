@@ -599,8 +599,9 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
   - [ ] **In-game:** in a gallery with a revive point, let the whole party fall in combat; the
     party revives at the gallery's revive point, not at a teleport waypoint.
 - `seal.rs`:
-  - [ ] **In-game:** start a seal battle in its world quest; the progress ring appears around the
-    seal, fills while fighting inside it, and the seal opens on completion.
+  - [ ] **In-game:** at scene 3, start the seal battle of group 133001106 from worktop 1817 (x
+    1564, z -1641); the progress ring appears around the seal, fills with kills inside it, and
+    the seal opens on completion.
 - `handlers.rs`:
   - [ ] **In-game:** quit a single-player gallery from its in-UI exit button; it stops at once and
     the result screen shows the interrupt result.
@@ -689,3 +690,5 @@ None.
   and 6, Progress 3 and 13). The seal `ends` in the sketch above is server-clock unix seconds as
   built (`start + kill_time`), not milliseconds: the 7.2 seal UI subtracts its server time in
   whole seconds.
+- [11-21-2026] (15:43:39) Dropped the seal-removed-mid-battle in-game check: no 7.2 seal group
+  removes its seal before `EVENT_SEAL_BATTLE_END`; the despawn loss keeps its unit test.
