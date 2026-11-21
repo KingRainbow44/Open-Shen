@@ -68,6 +68,9 @@ and the save parts.
   replaceable groups (`is_group_replaceable`); `set_group_replaceable` reruns it. The suite pick
   at load picks again once the entry's `refresh_id` policy expired (official
   `findInitSuiteIndex`, 017's `RefreshPolicyRow` in the zone `RefreshZone` names).
+  `OverlayGroups` (049's `WorldSpawns` groups, present only with its switch on) add their own
+  load mesh to the reload and load as `GroupOrigin::Overlay` from their built script, never the
+  `Vm`; validity and the block save read their entry as a scripted group's.
   - [ ] **In-game:** defeat the Electro Hypostasis of group 133001313 (scene 3, near x 1309,
     z -1942, `refresh_id = 1003`, 5 minutes), walk away until the group unloads, return after
     5 minutes; the boss is back.

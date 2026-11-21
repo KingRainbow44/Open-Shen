@@ -48,6 +48,8 @@ pub enum Handling {
 pub enum GroupOrigin {
     Block,
     Dynamic,
+    /// 049's `WorldSpawns` entry standing in for a block whose script the pack lacks.
+    Overlay,
 }
 
 #[derive(Resource, Default, Debug)]

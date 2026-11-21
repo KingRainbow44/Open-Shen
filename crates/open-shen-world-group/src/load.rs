@@ -5,7 +5,7 @@ use std::time::Duration;
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::persist::{needs_save, restore_into, snapshot};
 use open_shen_ecs::prelude::*;
-use open_shen_lua::{ChunkKey, GroupScript, ScriptEvent, load_group_chunk};
+use open_shen_lua::{BlockGroupEntry, ChunkKey, GroupScript, ScriptEvent, load_group_chunk};
 use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
 use open_shen_protobuf::Message;
 use open_shen_types::{BlockId, GroupId, SceneId, Uid, UnixMillis, Vec2, Vec3};
@@ -33,7 +33,7 @@ use crate::persist::{
 use crate::pool_tide::PoolMonsterTides;
 use crate::proto::GroupStateCompBin;
 use crate::records::{GroupRecords, replaceable};
-use crate::scripts::{SceneGroups, SceneScripts};
+use crate::scripts::{GroupLoadMesh, SceneGroups, SceneScripts};
 use crate::spawn::{RemoveMode, remove_member, warn_without_builders};
 use crate::suite::{
     ChestRecords, SuiteState, create, refresh_suite_index, restore_extra, suite_script,
@@ -87,6 +87,22 @@ pub struct GroupLoadHooks {
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct RefreshZone {
     pub utc_offset_minutes: i16,
+}
+
+/// 049's `WorldSpawns` groups by scene, inserted only with `[game.world] world_spawns` on.
+#[derive(Resource, Clone, Default)]
+pub struct OverlayGroups(pub Arc<HashMap<SceneId, OverlayScene>>);
+
+pub struct OverlayScene {
+    pub groups: HashMap<GroupId, OverlayGroup>,
+    pub load_mesh: GroupLoadMesh,
+}
+
+/// A script-less group: its script is built from the spawns, never loaded on the `Vm`.
+pub struct OverlayGroup {
+    pub block: BlockId,
+    pub entry: BlockGroupEntry,
+    pub script: Arc<GroupScript>,
 }
 
 /// Official `last_reload_pos_map_` and `is_need_reload_group_`, per scene entity.
@@ -240,9 +256,16 @@ fn reload_now(world: &mut World, scene: Entity) {
         record.requested = false;
         record.last_pos.values().copied().collect()
     };
+    let overlays = world.get_resource::<OverlayGroups>().cloned();
+    let overlay = overlays
+        .as_ref()
+        .and_then(|overlays| overlays.0.get(&groups.scene.scene));
     let mut candidates = BTreeSet::new();
     for pos in positions {
         candidates.extend(groups.load_mesh.groups_at(pos));
+        if let Some(overlay) = overlay {
+            candidates.extend(overlay.load_mesh.groups_at(pos));
+        }
     }
     let loaded: BTreeSet<GroupId> = world
         .resource::<GroupIndex>()
@@ -265,7 +288,8 @@ fn reload_now(world: &mut World, scene: Entity) {
     for id in wanted.difference(&loaded) {
         let origin = match groups.entries.get(id) {
             Some((_, entry)) if entry.dynamic_load => GroupOrigin::Dynamic,
-            _ => GroupOrigin::Block,
+            Some(_) => GroupOrigin::Block,
+            None => GroupOrigin::Overlay,
         };
         match load_group(world, scene, *id, origin) {
             Ok(group) => unload_replaced(world, scene, &groups, group),
@@ -292,7 +316,7 @@ pub(crate) fn on_reload_scene(world: &mut World, reload: &ReloadScene) {
 
 /// Official `SceneBlockGroupComp::isGroupValid`; a `dynamic_load` group skips the later rules.
 pub(crate) fn is_valid(world: &World, groups: &SceneGroups, id: GroupId) -> bool {
-    let Some((_, entry)) = groups.entries.get(&id) else {
+    let Some((_, entry)) = block_entry(world, groups, id) else {
         return false;
     };
     let scene_id = groups.scene.scene;
@@ -435,6 +459,29 @@ fn unload_replaced(world: &mut World, scene: Entity, groups: &SceneGroups, group
     emit(world, replaced);
 }
 
+/// A scripted group's block and entry, else 049's overlay group's.
+fn block_entry<'a>(
+    world: &'a World,
+    groups: &'a SceneGroups,
+    id: GroupId,
+) -> Option<(BlockId, &'a BlockGroupEntry)> {
+    if let Some((block, entry)) = groups.entries.get(&id) {
+        return Some((*block, entry));
+    }
+
+    let overlay = overlay_group(world, groups.scene.scene, id)?;
+    Some((overlay.block, &overlay.entry))
+}
+
+fn overlay_group(world: &World, scene: SceneId, id: GroupId) -> Option<&OverlayGroup> {
+    world
+        .get_resource::<OverlayGroups>()?
+        .0
+        .get(&scene)?
+        .groups
+        .get(&id)
+}
+
 pub(crate) fn scene_groups(world: &World, scene: Entity) -> Option<Arc<SceneGroups>> {
     let scene_id = world.get::<SceneRoot>(scene)?.id;
     world
@@ -464,18 +511,17 @@ pub fn load_group(
         .get::<SceneRoot>(scene)
         .ok_or(GroupError::NotAGroup(scene))?
         .kind;
-    let (block, entry) = groups
-        .entries
-        .get(&group_id)
-        .cloned()
+    let (block, entry) = block_entry(world, &groups, group_id)
+        .map(|(block, entry)| (block, entry.clone()))
         .ok_or(GroupError::NoScript(group_id, scene_id))?;
     let entry_replaceable = entry.replaceable;
-    let deferred = lua_running(world);
-    let script = if deferred {
-        cached_script(world, scene_id, group_id)?
-    } else {
-        with_vm(world, |vm| vm.load_group(scene_id, group_id))?
-            .map_err(|error| GroupError::Lua(group_id, error))?
+    let scripted = groups.entries.contains_key(&group_id);
+    let deferred = scripted && lua_running(world);
+    let script = match overlay_group(world, scene_id, group_id) {
+        Some(overlay) if !scripted => overlay.script.clone(),
+        _ if deferred => cached_script(world, scene_id, group_id)?,
+        _ => with_vm(world, |vm| vm.load_group(scene_id, group_id))?
+            .map_err(|error| GroupError::Lua(group_id, error))?,
     };
     warn_without_builders(world);
     let group = world
@@ -753,12 +799,12 @@ fn saved_envelope(
             .and_then(|seeds| seeds.0.0.get(&group_id).cloned())
             .unwrap_or_default();
     }
-    let Some((block, _)) = groups.entries.get(&group_id) else {
+    let Some((block, _)) = block_entry(world, groups, group_id) else {
         return SaveEnvelope::default();
     };
     world
         .resource::<BlockStore>()
-        .group(*block, group_id)
+        .group(block, group_id)
         .cloned()
         .unwrap_or_default()
 }
@@ -903,7 +949,8 @@ pub(crate) fn clear_group_bin(world: &mut World, scene_id: SceneId, group: Group
 
     let block = world
         .get_resource::<SceneScripts>()
-        .and_then(|scripts| Some(scripts.0.get(&scene_id)?.entries.get(&group)?.0));
+        .and_then(|scripts| scripts.0.get(&scene_id).cloned())
+        .and_then(|groups| Some(block_entry(world, &groups, group)?.0));
     if let Some(block) = block {
         world.resource_mut::<BlockStore>().remove(block, group);
     }
