@@ -250,8 +250,8 @@ as `GCGDeckSystem::onDeckSystemOpen` does. Open state 3300 (quest 7066521) raise
 level to 1, as official `GCGBasic::onLevelStateOpen`. Deck slots unlock as official
 `tryUnlockDeck`, at login, on the deck system's open and on each level up: the four 7.2
 `GCGDeckStorageExcelConfigData` rows without `unlockCond` at once, the sixteen `DUEL_LEVEL` rows at
-their `unlockParam` level. The 7.2 client has no command id for `GCGDSDeckUnlockNotify`, so a slot
-opened mid-session is sent in a fresh `GCGDSDataNotify` (agent). Since login unlocks those slots
+their `unlockParam` level. A slot opened mid-session is sent in a fresh `GCGDSDataNotify` (agent),
+which predates `GCGDSDeckUnlockNotify`'s 7.2 id (21163). Since login unlocks those slots
 before 3304 opens, a `GCGDSDeckSaveReq` while 3304 is closed answers `OPEN_STATE_NOT_OPEN`, as
 official `onGCGDSDeckSaveReq`; an early saved deck would otherwise stop the initial deck from
 coming. The other deck requests need a saved deck or an owned card, so they are not gated, as
@@ -259,8 +259,7 @@ official.
 
 A rename inside `CONST_VALUE_GCG_DECK_CHANGE_NAME_CD` of the session's last one answers
 `GCG_DS_DECK_CHANGE_NAME_CD`, as official; `is_only_check` checks the name only and starts no
-cooldown (agent). The 7.2 client has no command id for `GCGDSChangeDeckNameReq`, so the handler
-is built but not registered.
+cooldown (agent).
 
 ### Cards from items (`items.rs`)
 
@@ -278,9 +277,8 @@ count }`:
 Shops (064) sell these items; nothing here knows about shops.
 
 Faces are stored and sent as `GCGCardFaceType` values, not face row ids: 7.2 numbers most rows
-`card * 10 + type`. Official 3.4 numbers `GCG_CARD_FACE_GOLD` 1; `GCG_CARD_FACE_PLATINUM` is
-7.2-only and its number is not recovered from the 7.2 client, so a platinum face item unlocks
-nothing yet (client recovery).
+`card * 10 + type`. Official 3.4 numbers `GCG_CARD_FACE_GOLD` 1; the 7.2 client numbers the
+7.2-only `GCG_CARD_FACE_PLATINUM` 2.
 
 ### Progress and challenges
 
@@ -743,3 +741,17 @@ None.
   `onOfflineOpExec`; any other settle is still rewarded without a notify. A deck save while 3304
   is closed answers `OPEN_STATE_NOT_OPEN`, as official, so the initial deck still comes. Both
   tests were seen failing first.
+- [11-21-2026] (12:26:53) 7.2 ids recovered from the 7.2 client and its obfuscated dump (009); base
+  gives the 23 GCG messages that lacked one commands 1741 to 1763. Registered:
+  `GCGStartChallengeReq`, `GCGInitFinishReq`, `GCGAskDuelReq`, `GCGBackToDuelReq`,
+  `GCGSettleOptionReq` and the `GCGDSChangeDeckNameReq`, `GCGDSDeleteDeckReq`,
+  `GCGDSChangeCurDeckReq`, `GCGDSChangeCardBackReq`, `GCGDSChangeFieldReq` and
+  `GCGDSChangeCardFaceReq` handlers; the plugin is still not in the game binary.
+  `GCG_CARD_FACE_PLATINUM` is 2 (test seen failing first), so platinum items unlock their face.
+  Every id the 11-21-2026 (09:19:05) entry listed as unmapped is now mapped; the v72 messages still
+  lack `GCGAskDuelRsp.duel` and `GCGSettleNotify`'s settle details (their types have no 7.2
+  numbering), `GCGGameBriefData`'s `player_brief_list`, `game_uid` and `verify_code`, and
+  `GCGDSDataNotify`'s unlock lists, so the slot resend reaches a 7.2 client without its slots, and
+  `GCGDSCardNumChangeNotify` maps no field at all. Not built (new behaviour, left out): sending
+  `GCGOperationRsp`, the face, back, field and deck unlock notifies and `GCGDSCurDeckChangeNotify`,
+  and `GCGGrowthLevelTakeRewardReq`'s handler.

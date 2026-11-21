@@ -322,7 +322,9 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Res
   `ProductMcoinDetailConfigData` (product id string from `ProductIdConfigData` by config id,
   price tier, `mcoinNonFirst`); for `SHOP_TYPE_PACKAGE`, `card_product_list` from
   `ProductCardDetailConfigData` (Blessing of the Welkin Moon: 300 crystals, 90 primogems a day,
-  30 days, 180 days maximum). The 7.2 client lists a product only when sdk's `listPriceTier` names
+  30 days, 180 days maximum), each with `card_product_type` 1 (`CARD_PRODUCT_TYPE_HCOIN`; 2 is a
+  resin card): at 0 the 7.2 client leaves the card page's crystal and daily counts blank and shows
+  the prefab's "Valid for 00 days!" text. The 7.2 client lists a product only when sdk's `listPriceTier` names
   its price tier; sdk names every tier these two tables use, in USD, when `[sdk] pack_path` is set
   (024), and none otherwise, which empties both tabs.
 - Login burst, rank 2800 (official `PlayerRechargeComp`, construction index 28):
@@ -630,3 +632,6 @@ None.
   the Welkin card's days left. The 7.2 client asks sdk's `listPriceTier` only after it, so the
   Crystal Top-Up and Recommended tabs listed nothing before; 024's `t_price` is now an array for
   the same client. The in-game check is unticked.
+- [11-21-2026] (12:26:53) The Welkin `ShopCardProduct` now carries `card_product_type` 1
+  (`CARD_PRODUCT_TYPE_HCOIN`), read from the 7.2 client's card page; only hcoin rows are listed,
+  and the 7.2 data has no resin card. Test seen failing first; the in-game check is unticked.

@@ -21,30 +21,36 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/deck.rs`: `DeckLimits`, `is_valid`, `check_save`, `check_rename` (the rename cooldown),
   the initial deck, `try_unlock_slots`, `duel_deck` (a game's fixed deck or the valid current
   deck, dressed in the current deck's back, field and faces), `GCGDSDeckSaveReq` (refused before
-  3304); rename, delete, current, back, field and face handlers built but not registered (no 7.2
-  command id).
+  3304) and the rename, delete, current, back, field and face handlers.
   - [ ] **In-game:** finish quest 7066510 of the card game's opening chain; the deck builder opens
     with the initial deck of three characters and 30 cards, marked valid, and slots 1 to 4 open.
   - [ ] **In-game:** reach Invokation level 3; the deck builder's slots for level 3 open without
     a relog.
   - [ ] **In-game:** edit a deck, save it, relog; the deck and its name are as saved.
+  - [ ] **In-game:** once the plugin is in the game binary, in the deck builder give a deck another
+    card back and field, rename it, make another deck current and delete a third, then relog;
+    every change is kept and the deleted deck's slot is empty.
+  - [ ] **In-game:** once the plugin is in the game binary, switch an owned golden card face on
+    and off in the collection; the card shows the chosen face, also after a relog.
 - `src/duel.rs`: `StartError`, `DuelPlan`, `DuelProfile`, `plan_start`, `on_created` (echoes the
   start request), `GCGOperationReq` forwarding, `on_push`, `apply_settle` (notifies and ends only
-  the matching duel); start, init finish, ask, back and settle option (exit only) handlers built
-  but not registered (no 7.2 command id), with their reply calls.
-  - [ ] **In-game:** once the game executors and the start request's command id exist, start a
-    world NPC duel; the start screen shows both players, the duel table loads, and a win shows the
-    settle screen with the challenge rewards in the bag afterwards.
+  the matching duel); the start, init finish, ask, back and settle option (exit only) handlers,
+  with their reply calls.
+  - [ ] **In-game:** once the game executors exist, start a world NPC duel; the start screen
+    shows both players, the duel table loads, and a win shows the settle screen with the
+    challenge rewards in the bag afterwards.
   - [ ] **In-game:** start one duel of each kind (world, character, boss); each loads dungeon 2162
     at point 0 with the right table art.
-  - [ ] **In-game:** once `GCGSettleOptionReq` has a 7.2 command id, after a win pick exit on the
-    settle screen; the player leaves the duel table.
+  - [ ] **In-game:** once the game executors exist, after a win pick exit on the settle screen;
+    the player leaves the duel table.
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (each with the verify code, executed by the
   game against multi) and `LeaveDungeon`.
 - `src/items.rs`: The four `ITEM_USE_GAIN_GCG_*` ops on `ItemUsed`: card counts, faces (as face
   types, `face_type`), backs and fields; `GCGDSCardNumChangeNotify`.
   - [ ] **In-game:** buy a card in the card shop; its count in the collection rises at once.
+  - [ ] **In-game:** use a platinum card face item, then relog; the collection lists the
+    platinum face as unlocked for its card.
 - `src/lib.rs`: `PLUGIN`, the deck system's open state (3304) with the initial deck it grants,
   the level's (3300) with level 1, and the deck slot unlocks.
 - `src/login.rs`: The login burst at rank 6800, after the open checks and slot unlocks: basic,
@@ -63,4 +69,4 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/testing.rs`: Test-only `Harness`: one restored player over a hand-built card game pack,
   `CreateDuel` and `LeaveDungeon` captured.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every 7.2 face row is one
-  face type of its card (gold 1, platinum not recovered), and the 20 deck slots' unlock rules.
+  face type of its card (gold 1, platinum 2), and the 20 deck slots' unlock rules.

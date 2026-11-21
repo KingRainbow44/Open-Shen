@@ -46,6 +46,9 @@ admin.
     selects the pack and nothing else happens).
   - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive,
     and after the next daily reset the daily primogems arrive with the card notice.
+  - [ ] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals
+    at once and 90 primogems a day for 30 days instead of the "Valid for 00 days! 0000" template,
+    which needs `card_product_type` 1.
 - `src/save.rs`: The `feature-shop/shop`, `feature-shop/battle-pass` and `feature-shop/recharge`
   save parts; unknown track and status codes are dropped on load.
 - `src/shop/buy.rs`: `check_buy` (official `checkBuyGoods` order) and `apply_buy` (pay, grant,

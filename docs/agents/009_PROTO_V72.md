@@ -271,6 +271,9 @@ Made by hand under the "Base gaps" rule, with the lock blessed (human):
   the old fields (055); `TakeCompoundOutputReq` gains `is_claim_all` 3 (068);
   `AvatarExtraLevelUpgradeReq` and `AvatarExtraLevelUpgradeRsp` become commands 1738 and 1739
   (056); `DailyTaskFilterCityReq` becomes command 1740 (060).
+- `fix/proto-v72-gcg-home-ids`, owned by 074 and recovered from the 7.2 client: the 23 GCG deck
+  system, duel and growth reward messages base held as plain messages (`GCGAskDuelReq`,
+  `GCGStartChallengeReq`, `GCGDSDeleteDeckReq`, ...) become commands 1741 to 1763 in name order.
 
 ### Entity ids
 
@@ -1155,3 +1158,25 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   (`Tier_05`), a quoted `{{price_tiers}}` override fails start, and the all-in-one defaults
   `[sdk] pack_path` to `[resources] path`. Whether the dump-only field numbers may stay waits on
   the human (Inputs 1).
+- [11-21-2026] (12:26:53) `fix/proto-v72-gcg-home-ids`, from static analysis of the 7.2 client and
+  the 7.2 obfuscated dump; each mapping's evidence is in `overrides.json`, each with a golden test
+  seen failing first. Card game (074), confirmed: `GCGAskDuelRsp` 27205 and
+  `GCGSettleOptionReq`/`Rsp` 27669 and 25780; likely: `GCGSettleNotify` 2722, `GCGAskDuelReq` 21866
+  (28302 and 23793 are the other branches of its sender, picked by a flag not recovered),
+  `GCGInitFinishReq`/`Rsp` 28305 and 6879, `GCGBackToDuelReq`/`Rsp` 1562 and 25883,
+  `GCGOperationRsp` 27313, `GCGGameBriefDataNotify` 8691, `GCGStartChallengeReq` 28796,
+  `GCGDSChangeDeckNameReq` 2004, `GCGDSDeleteDeckReq`/`Rsp` 27455 and 25230,
+  `GCGDSChangeCurDeckReq`/`Rsp` 3159 and 9624, `GCGDSChangeCardBackReq`/`Rsp` 25566 and 22760,
+  `GCGDSChangeFieldReq`/`Rsp` 258 and 4848, `GCGDSCardBackUnlockNotify` 8953,
+  `GCGDSFieldUnlockNotify` 8809, `GCGDSChangeCardFaceReq` 27268, `GCGDSCardFaceUnlockNotify` 25533,
+  `GCGDSCurDeckChangeNotify` 25816, `GCGDSDeckUnlockNotify` 21163,
+  `GCGGrowthLevelTakeRewardReq`/`Rsp` 5850 and 25925, and `GCGDSDeckData`'s `card_back_id` 3 and
+  `field_id` 12. Home (052): `HomeGetGroupRecordReq` 26657 and `HomeClearGroupRecordReq` 25578,
+  `group_id` at 6. Left out: `GCGAskDuelRsp.duel` and `GCGSettleNotify`'s settle oneof (`GCGDuel`,
+  `GCGArenaSettle` and `GCGPVEActivitySettle` have no 7.2 numbering), `GCGGameBriefData`'s
+  `player_brief_list` (same) and `game_uid` and `verify_code` (3 and 15, order not recovered), the
+  new bools of the card back and field requests and replies, `GCGSettleNotify` 13, and
+  `GCGStartChallengeByCheckRewardReq` 834 (no base command). `HomePlantInfoReq` stays unmapped: its
+  reply 26057 has no client handler or sender. Regenerating also reorders fields of `cmd_dungeon`,
+  `cmd_fight` and `cmd_item` with no number change; left out of the commits. Gap summary: 1269 of
+  1761 base commands have a 7.2 cmd id; 1141 base fields absent.
