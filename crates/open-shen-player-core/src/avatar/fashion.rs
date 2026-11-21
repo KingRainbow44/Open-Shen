@@ -60,11 +60,15 @@ fn own_costume(world: &mut World, player: Entity, costume: CostumeId) -> bool {
         warn!("costume {} is not in the pack; not unlocked", costume.0);
         return false;
     }
-    let mut player_entity = world.entity_mut(player);
-    let mut wardrobe = player_entity.entry::<Wardrobe>().or_default().into_mut();
-    if !wardrobe.costumes.insert(costume) {
+    let owned = world
+        .get::<Wardrobe>(player)
+        .is_some_and(|wardrobe| wardrobe.costumes.contains(&costume));
+    if owned {
         return false;
     }
+    let mut player_entity = world.entity_mut(player);
+    let mut wardrobe = player_entity.entry::<Wardrobe>().or_default().into_mut();
+    wardrobe.costumes.insert(costume);
 
     let by_costume = ProfilePictureUnlockType::ByCostume;
     profile::unlock_pictures(world, player, by_costume, costume.0);
@@ -235,6 +239,19 @@ mod tests {
 
         assert_eq!(owned_costumes(&harness.world, player), [AETHER_COSTUME.0]);
         assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_login_with_every_default_costume_owned_leaves_the_wardrobe_unchanged() {
+        let mut harness = Harness::spawned();
+        harness.login();
+        harness.world.clear_trackers();
+
+        harness.login();
+
+        let player = harness.player;
+        let wardrobe = harness.world.entity(player).get_ref::<Wardrobe>().unwrap();
+        assert!(!wardrobe.is_changed());
     }
 
     #[test]
