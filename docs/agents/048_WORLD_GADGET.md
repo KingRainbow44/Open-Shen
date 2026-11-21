@@ -151,7 +151,7 @@ attached for, Open Shen milestone and owner.
 - `StatueComp`, type `RewardStatue` (domain reward): M7, here, settle in 050.
 - `QuestGadgetComp`, type `QuestGadget`: M5, here, quest hooks through the seam.
 - `UIInteractComp`, type `UIInteractGadget`: M5, here.
-- `GadgetViewComp`, type `ViewPoint`: M5, here; exploration progress in 069.
+- `GadgetViewComp`, type `ViewPoint`: M5, here (`view.rs`); official adds no exploration progress.
 - `GadgetEnvAnimalComp`, type `EnvAnimal`: M2 (human, 2026-11-19), here (`env_animal.rs`).
 - `GadgetVehicleComp`, type `Vehicle`: M8, here.
 - `MassiveEntity` (non-component): M8, here.
@@ -753,6 +753,39 @@ enum Leave { Die, Escape }   // LIFE_DEAD then VISION_DIE; VISION_GATHER_ESCAPE 
   spawned (`onWeatherChange`, `onEnvAnimalTimeout`), so neither applies to a group gadget.
 - Not built: the player `EnvAnimalEvent`, the drop hint notify and the item limit output record.
 
+### Viewpoints (`view.rs`)
+
+Official 3.4 `GadgetViewComp`, attached to excel type `ViewPoint` (45) by `addGadgetComp`. 7.2
+has one such gadget, 70800028 (`SceneObj_Gear_Other_ViewPoint`), placed by 279
+`ViewCodexExcelConfigData` rows keyed by scene, group and config; almost every group marks it
+`isOneoff`. An `interact_id` on the script takes the slot first, as for `QuestGadget`.
+
+```rust
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct View;
+
+/// Official `ViewSceneryEvent`, to the viewing player; ids are 0 outside any group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SceneryViewed { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId,
+                           pub config_id: ConfigId }
+```
+
+- Info (official `toClient`): `SceneGadgetInfo.interact_id` is the gadget id.
+- Interact: kind `View`, answering `INTERACT_TYPE_VIEW` (7); `interactCheck` is 0, so only the
+  shared visibility and distance checks run. `Start` plans nothing. `Finish` has no cost or
+  reward and effect `View`.
+- Apply, official `GadgetViewComp::interact` order: `SceneryViewed`, then the group death
+  (`report_death`: out of the members, the one-off record, `ANY_GADGET_DIE` with no killer),
+  then `leave_dead` (`LifeStateChangeNotify` dead, `VISION_DIE`).
+- The seam turns `SceneryViewed` into feature-achievement's `CodexInput::ViewpointUnlocked`
+  (official `PlayerCodexComp::onViewScenery`), whose `CodexDataUpdateNotify` and save carry the
+  entry; the one-off record keeps the gadget gone after a relog.
+- No exploration points (official adds none for a view) and no watcher: 3.4 has no
+  `TRIGGER_UNLOCK_SCENERY_CODEX` watcher, and 7.2 names it only in activity watchers.
+- Tests: the plan's kind, effect and the `Start` no-op; the event's ids; dead then `VISION_DIE`;
+  `ANY_GADGET_DIE`; a one-off viewpoint stays gone after its group reloads; the info's
+  `interact_id`. In-game: view the Starfell Lake viewpoint, then relog.
+
 ### Worktops (`worktop.rs`)
 
 ```rust
@@ -1327,6 +1360,8 @@ Published (mechanism 1), types in this crate:
 - `WorktopSelected { uid, gadget_id, group_id, config_id, option }`: quest and watcher.
 - `GadgetInteracted { uid, gadget_id, group_id, config_id, kind: InteractKind }`: quest content
   `INTERACT_GADGET`; never for a caught env animal, monster or gadget.
+- `SceneryViewed { uid, scene_id, group_id, config_id }`: 067's codex (`ViewpointUnlocked`),
+  through 032.
 
 Consumed: 043's `CreatureDied` for gadgets and for the owners of `ByOwner` client gadgets;
 `LeftScene` for a creator's client gadgets; 041's `OnField` added and removed (weapons).
@@ -2584,3 +2619,12 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   pins the empty name for an undetected session; 003, 007 and 008 name the per-version mark, with
   `ENTITY_CLIENT_MARK` only the fallback. Different non-zero marks per version stay a `Manifest`
   error: `ENTITY_MAX_INDEX` and the gate's id conversion assume one mark (007).
+- [11-21-2026] (15:26:14) Viewpoints built as the `view.rs` design on `feat/world-gadget-viewpoint`
+  (human report: viewpoints did nothing, as a `ViewPoint` gadget had no component and answered
+  `GADGET_INTERACT_COND_NOT_MEET`). Seen failing first, all eight `view::tests` on a `todo!()`
+  `view` with no plan branch. The client sends the existing `GadgetInteractReq` (cmd 1891, in
+  AstaPS's 7.2 table): the 7.2 gadget config has only a UI interact button and an `onKill` reach
+  effect, so no new command or field is used. 156 of the 279 7.2 `ViewCodexExcelConfigData` rows
+  find their group script in the pack, each a `ViewPoint` gadget with no `interact_id`; of the
+  other 123, 117 name a group the pack has no script for and 6 a config their script lacks. In-game checks added to the crate's `INDEX.md`,
+  unticked, not run.
