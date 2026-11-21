@@ -4,6 +4,8 @@ mod create;
 mod room;
 mod service;
 mod snapshot;
+#[cfg(test)]
+mod tests;
 mod wire;
 
 use std::collections::{HashMap, HashSet};
