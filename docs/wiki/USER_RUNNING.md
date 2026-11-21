@@ -166,7 +166,8 @@ region's own database). Run each command from the repository root.
    `DISPATCH_REGIONS` list every region you will run. Use long random hex strings for the token
    and passwords (`openssl rand -hex 32`); other symbols break the URLs they are put into.
 3. Copy `resources/region.env.example` to one file per region, `resources/eu.env` for a region
-   named `eu`, with the same image and NATS token.
+   named `eu`, with the same image and NATS token. `ADMIN_TOKEN` is required: 32 bytes or more
+   (`openssl rand -base64 24`), or the region project refuses to start.
 4. Start the global stack first, since it creates the network the regions join:
 
 ```sh
@@ -221,7 +222,7 @@ token from `OPEN_SHEN_ADMIN_TOKEN`:
 
 ```sh
 docker compose -p open-shen-eu -f resources/region-compose.yml --env-file resources/eu.env \
-    cp admin:/data/cert.pem ./eu-admin.pem
+    cp admin:/admin-tls/cert.pem ./eu-admin.pem
 OPEN_SHEN_ADMIN_TOKEN=<token> open-shen-cli --endpoint https://localhost:22400 \
     --ca eu-admin.pem server list
 ```
