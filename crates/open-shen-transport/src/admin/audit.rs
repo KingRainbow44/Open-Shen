@@ -12,7 +12,12 @@ impl AdminRouter {
     pub async fn audit(&self, entry: AuditEntry) {
         info!(
             target: "audit",
-            "{} ran {} on {}: {}", entry.caller, entry.op, entry.target_uid, entry.outcome
+            "{} ran {} in {} on {}: {}",
+            entry.caller,
+            entry.op,
+            entry.region,
+            entry.target_uid,
+            entry.outcome
         );
         let route = self.broker.route(&sdk::AUDIT_APPEND);
         let request = AppendAuditReq {
