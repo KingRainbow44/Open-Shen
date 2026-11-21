@@ -14,6 +14,11 @@ use crate::setup::{DeckList, PhaseTimers};
 /// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
 pub const RULES_REVISION: u32 = 2;
 
+/// Official `GCGRule` `first_hand_card_num` and `second_hand_card_num`.
+const DEFAULT_OPENING_HAND: u32 = 4;
+/// Official `GCGRule` `hand_zone_max_size`.
+const DEFAULT_HAND_LIMIT: u32 = 99;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CharacterDef {
     pub id: CardId,
@@ -116,6 +121,10 @@ pub struct RuleConfig {
     pub round_limit: u32,
     /// Stays `None` until the rule rows' timer fields are named; `DuelSetup.timers` then holds.
     pub timers: Option<PhaseTimers>,
+    /// The opening hand of the side that acts first.
+    pub first_hand: u32,
+    pub second_hand: u32,
+    pub hand_limit: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -316,6 +325,10 @@ impl CardCatalog {
                 &mut out,
                 &[rule.id.0, rule.draw_per_round, rule.round_limit],
             );
+            put_all(
+                &mut out,
+                &[rule.first_hand, rule.second_hand, rule.hand_limit],
+            );
             put_ids(&mut out, rule.reactions.iter().copied());
         }
         put_len(&mut out, self.decks.len());
@@ -489,6 +502,9 @@ fn rules(tables: &GcgTables) -> BTreeMap<RuleId, RuleConfig> {
         reactions: row.element_reaction_list.clone(),
         round_limit: tables.limits.round_limit,
         timers: None,
+        first_hand: or_default(row.first_draw_num, DEFAULT_OPENING_HAND),
+        second_hand: or_default(row.second_draw_num, DEFAULT_OPENING_HAND),
+        hand_limit: or_default(row.hand_card_limit, DEFAULT_HAND_LIMIT),
     };
 
     tables
@@ -496,6 +512,11 @@ fn rules(tables: &GcgTables) -> BTreeMap<RuleId, RuleConfig> {
         .iter()
         .map(|row| (RuleId(row.id), rule(row)))
         .collect()
+}
+
+/// A rule row without the key keeps official `GCGRule`'s own default.
+fn or_default(value: u32, default: u32) -> u32 {
+    if value == 0 { default } else { value }
 }
 
 fn deck_list(characters: &[u32], cards: &[u32]) -> DeckList {
@@ -646,6 +667,16 @@ mod tests {
 
         assert_eq!(rule.round_limit, 15);
         assert_eq!(rule.draw_per_round, 2);
+        assert_eq!(
+            (rule.first_hand, rule.second_hand, rule.hand_limit),
+            (5, 5, 10)
+        );
+        let unset = CardCatalog::for_tests().hands(0, 0, 0).build();
+        let unset = unset.rule(TestCatalog::RULE).unwrap();
+        assert_eq!(
+            (unset.first_hand, unset.second_hand, unset.hand_limit),
+            (4, 4, 99)
+        );
         assert_eq!(rule.timers, None);
         assert_eq!(
             catalog.limits(),
@@ -697,7 +728,12 @@ mod tests {
             })
         );
         assert_eq!(normal.cost.as_ref().unwrap().dice_count(), 3);
-        assert_eq!(catalog.rule(RuleId(1)).unwrap().reactions.len(), 17);
+        let rule = catalog.rule(RuleId(1)).unwrap();
+        assert_eq!(rule.reactions.len(), 17);
+        assert_eq!(
+            (rule.first_hand, rule.second_hand, rule.hand_limit),
+            (5, 5, 10)
+        );
         let melt = catalog
             .reactions()
             .find(Element::Pyro, Element::Cryo, &[101]);
@@ -706,7 +742,7 @@ mod tests {
         assert!(!catalog.is_playable(CardId(1101)));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0x8a00_bdbe_8165_f60d;
+    const GOLDEN_FINGERPRINT: u64 = 0x204a_dd3b_f5e7_66f6;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {

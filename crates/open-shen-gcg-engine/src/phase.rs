@@ -8,8 +8,6 @@ use crate::output::{ActionKind, Msg, Pack, PerformKind};
 use crate::setup::FirstHand;
 use crate::state::{Deadline, Duel, EndReason, Life};
 
-/// Official `first_hand_card_num`; the 7.2 rule rows hold it under a scrambled key.
-const OPENING_HAND: usize = 5;
 /// Official `init_dice_num`.
 const ROLL_DICE: u8 = 8;
 const REROLLS: u8 = 1;
@@ -111,8 +109,12 @@ impl Duel {
         });
 
         self.change_phase(Phase::Draw, Vec::new());
-        for controller in [self.first, self.first.other()] {
-            self.draw(controller, OPENING_HAND);
+        let hands = [self.rule.first_hand, self.rule.second_hand];
+        for (controller, count) in [self.first, self.first.other()].into_iter().zip(hands) {
+            self.draw(
+                controller,
+                usize::try_from(count).expect("a hand size fits usize"),
+            );
         }
 
         self.open_pack(ActionKind::SpecialPhase, None);
@@ -413,6 +415,58 @@ mod tests {
                 who: Controller::ALL.into_iter().collect()
             }
         );
+    }
+
+    #[test]
+    fn opening_hands_follow_the_rule_for_the_first_and_second_side() {
+        let catalog = CardCatalog::for_tests().hands(3, 4, 10).build();
+        let mut setup = setup();
+        setup.first = FirstHand::Fixed(Controller::B);
+
+        let duel = started(&catalog, setup, 3);
+
+        assert_eq!(duel.field(Controller::B).hand.len(), 3);
+        assert_eq!(duel.field(Controller::A).hand.len(), 4);
+    }
+
+    #[test]
+    fn a_draw_past_the_hand_limit_removes_the_overflow() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        for _ in 0..4 {
+            let guid = duel.add_card(CardId(330_001), Controller::A, Zone::Hand);
+            duel.fields[0].hand.push(guid);
+        }
+        let deck = duel.field(Controller::A).deck.len();
+
+        duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+        let packs = duel
+            .apply(&catalog, Controller::B, Operation::Pass, T0)
+            .unwrap();
+
+        let field = duel.field(Controller::A);
+        assert_eq!(field.hand.len(), 10);
+        assert_eq!(field.deck.len(), deck - 2);
+        let failed: Vec<CardGuid> = msgs(&packs)
+            .into_iter()
+            .find_map(|msg| match msg {
+                Msg::MoveCard {
+                    controller: Controller::A,
+                    to: Zone::Hand,
+                    cards,
+                    failed,
+                    ..
+                } => {
+                    assert_eq!(cards.len(), 2);
+                    Some(failed.clone())
+                }
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(failed.len(), 1);
+        assert_eq!(duel.card(failed[0]).unwrap().zone, Zone::Removed);
+        assert!(!field.hand.contains(&failed[0]));
     }
 
     #[test]

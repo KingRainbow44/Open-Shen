@@ -165,6 +165,8 @@ pub enum Msg {
         from: Zone,
         to: Zone,
         cards: Vec<CardGuid>,
+        /// Those of `cards` that did not fit `to` and left play.
+        failed: Vec<CardGuid>,
         reason: Reason,
     },
     NewCard {

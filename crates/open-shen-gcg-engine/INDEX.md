@@ -42,7 +42,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/setup.rs`: `DuelSetup`, `SeatSetup` with `SeatKind`, `DeckList`, `FirstHand`,
   `PhaseTimers`.
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
-  `Outcome`, `DuelStats`; `Duel::new` checks decks, places characters and shuffles.
+  `Outcome`, `DuelStats`; `Duel::new` checks decks, places characters and shuffles; draws stop at
+  the rule's hand limit and the rest leave play.
+  - [ ] **In-game:** hold 10 cards and end a round; each card drawn past 10 is discarded, the
+    hand stays at 10 and the deck count drops by every card drawn.
 - `src/store.rs`: `DuelSetup` and `Operation` to and from their store messages, and the replay
   tests.
 - `src/testing.rs`: `TestCatalog`, the hand-made catalog builder (tests and the `test-catalog`

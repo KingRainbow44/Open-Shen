@@ -148,6 +148,7 @@ impl Duel {
                 from: Zone::Hand,
                 to: Zone::Deck,
                 cards: cards.clone(),
+                failed: Vec::new(),
                 reason: Reason::Default,
             });
             let picks = self.redraw_picks(who, &cards);
@@ -526,6 +527,7 @@ impl Duel {
             from: Zone::Hand,
             to,
             cards: vec![card],
+            failed: Vec::new(),
             reason: Reason::PlayCard,
         });
     }

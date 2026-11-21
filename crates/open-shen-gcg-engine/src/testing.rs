@@ -215,7 +215,22 @@ impl TestCatalog {
             element_reaction_list: reactions.to_vec(),
             init_time_out: 0,
             disconnect_time_out: 0,
+            first_draw_num: 5,
+            second_draw_num: 5,
+            hand_card_limit: 10,
         });
+
+        self
+    }
+
+    /// The standard rule's opening hands and hand limit.
+    pub fn hands(mut self, first: u32, second: u32, limit: u32) -> Self {
+        for row in &mut self.rules {
+            if row.id == Self::RULE.0 {
+                (row.first_draw_num, row.second_draw_num) = (first, second);
+                row.hand_card_limit = limit;
+            }
+        }
 
         self
     }

@@ -431,16 +431,22 @@ impl Duel {
         self.draw_cards(controller, top);
     }
 
-    /// Moves these deck cards to the hand in order, as one `Draw` pack.
+    /// Moves these deck cards to the hand in order, as one `Draw` pack; past the limit they leave.
     pub(crate) fn draw_cards(&mut self, controller: Controller, drawn: Vec<CardGuid>) {
         if drawn.is_empty() {
             return;
         }
+        let limit = usize::try_from(self.rule.hand_limit).expect("a hand limit fits usize");
         let field = &mut self.fields[controller.index()];
+        let room = limit.saturating_sub(field.hand.len()).min(drawn.len());
+        let (kept, failed) = drawn.split_at(room);
         field.deck.retain(|guid| !drawn.contains(guid));
-        field.hand.extend(&drawn);
-        for guid in &drawn {
+        field.hand.extend(kept);
+        for guid in kept {
             self.cards.get_mut(guid).expect("deck cards exist").zone = Zone::Hand;
+        }
+        for guid in failed {
+            self.cards.get_mut(guid).expect("deck cards exist").zone = Zone::Removed;
         }
 
         self.open_pack(ActionKind::Draw, Some(controller));
@@ -449,10 +455,11 @@ impl Duel {
             from: Zone::Deck,
             to: Zone::Hand,
             cards: drawn.clone(),
+            failed: failed.to_vec(),
             reason: Reason::Default,
         });
-        for guid in drawn {
-            let card = self.snapshot(guid);
+        for guid in kept {
+            let card = self.snapshot(*guid);
             self.emit(Msg::NewCard { card });
         }
     }
