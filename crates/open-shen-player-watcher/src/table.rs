@@ -21,6 +21,7 @@ pub struct Cx<'w> {
 }
 
 pub type StepFn = fn(&Cx, &WatcherConfig, &WatcherEvent) -> Option<Step>;
+/// Also a leaf's refresh, which its owner installs with `set_leaf_refresh`.
 pub type RefreshFn = fn(&Cx, &WatcherConfig) -> Option<Step>;
 
 /// Official: transcribed from the 3.4 class. Recovered: a post-3.4 type, read off the 7.2 client.
@@ -39,7 +40,7 @@ pub enum TriggerMode {
     },
     /// Official `ClientWatcher`: only `WatcherEventNotify` moves it.
     Client,
-    /// A leaf crate moves it through `report` or `report_with`.
+    /// A leaf crate moves it through `report` or `report_with`, and may install a refresh.
     Leaf,
 }
 
@@ -94,6 +95,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     client(T::TakePhoto),
     client(T::GeneralGadget),
     client(T::GeneralGadgetOr),
+    leaf(T::CityLevelUp),
     server(
         T::BattleForMonsterDieOr,
         On::BossKilledByHate,
@@ -155,6 +157,9 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         item::obtain_listed,
         None,
     ),
+    leaf(T::FinishBlossomProgress),
+    leaf(T::FinishSpecifedTypeBlossomNum),
+    leaf(T::FinishRoutine),
     server(
         T::KillGroupMonster,
         On::MonsterKilled,
@@ -199,6 +204,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         scene::killed_by_monster,
         None,
     ),
+    leaf(T::OfferingLevel),
     client(T::FishingKeepBonus),
     client(T::GcgShareDeck),
     server(

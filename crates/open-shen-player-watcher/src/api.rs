@@ -1,5 +1,6 @@
 //! What owners call: add and remove their watchers, read progress, report leaf triggers.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -13,7 +14,7 @@ use crate::state::{
     Announced, Saved, WatcherConfig, WatcherId, WatcherIndex, WatcherKind, WatcherProgress,
     WatcherState, WatcherStatus, Watchers,
 };
-use crate::table::{Cx, TriggerMode, handler};
+use crate::table::{Cx, RefreshFn, TriggerMode, handler};
 
 /// `Add` saturates at `u32::MAX`, not the target: official progress runs past it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,6 +38,16 @@ impl Step {
             Self::Mark { then, .. } => then.unwrap_or(cur),
         }
     }
+}
+
+/// Leaf refreshes by kind; this crate cannot read the leaf's records itself.
+#[derive(Resource, Default)]
+struct LeafRefreshes(BTreeMap<WatcherTriggerType, RefreshFn>);
+
+/// Official `RefreshableServerWatcher` for a `Leaf` kind, run on add while unfinished.
+pub fn set_leaf_refresh(world: &mut World, kind: WatcherTriggerType, refresh: RefreshFn) {
+    let mut refreshes = world.get_resource_or_init::<LeafRefreshes>();
+    refreshes.0.insert(kind, refresh);
 }
 
 /// Idempotent: a second add with the same config keeps progress; another config is ignored.
@@ -96,12 +107,19 @@ pub(crate) fn refresh(world: &mut World, player: Entity, id: WatcherId) {
     let Some(kind) = state.config.trigger.known() else {
         return;
     };
-    let Some(TriggerMode::Server {
-        refresh: Some(refresh),
-        ..
-    }) = handler(kind).map(|handler| &handler.mode)
-    else {
-        return;
+    let refresh = match handler(kind).map(|handler| &handler.mode) {
+        Some(TriggerMode::Server {
+            refresh: Some(refresh),
+            ..
+        }) => *refresh,
+        Some(TriggerMode::Leaf) => {
+            let installed = world.get_resource::<LeafRefreshes>();
+            let Some(&refresh) = installed.and_then(|refreshes| refreshes.0.get(&kind)) else {
+                return;
+            };
+            refresh
+        }
+        _ => return,
     };
     let cx = Cx {
         world,
@@ -449,6 +467,39 @@ mod tests {
 
         assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 0);
         assert_eq!(harness.progress(other).unwrap().cur, 0);
+    }
+
+    /// Official `CityLevelUpWatcher::refreshProgressImpl`, with city 1 reading level 3.
+    fn city_1_at_level_3(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+        let reached = cx.cur == 0 && config.param(0) == Some(1) && config.param(1) <= Some(3);
+        reached.then_some(Step::Add(1))
+    }
+
+    #[test]
+    fn a_leaf_refresh_runs_when_its_watcher_is_added() {
+        let mut harness = Harness::new();
+        let kind = WatcherTriggerType::CityLevelUp;
+        let reached = config(kind, ["1", "2", "", "", ""], 1);
+        let ahead = config(kind, ["1", "4", "", "", ""], 1);
+        let other = WatcherId::new(WatcherKind::Achievement, 81002);
+        harness.run(|world, _| set_leaf_refresh(world, kind, city_1_at_level_3));
+
+        harness.add(ACHIEVEMENT, &reached);
+        harness.add(other, &ahead);
+
+        assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 1);
+        assert_eq!(harness.progress(other).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn a_leaf_with_no_refresh_installed_waits_for_its_report() {
+        let mut harness = Harness::new();
+        let kind = WatcherTriggerType::OfferingLevel;
+        harness.add(ACHIEVEMENT, &config(kind, ["4", "1", "", "", ""], 1));
+
+        assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 0);
+        harness.run(|world, player| report(world, player, kind, 4, 1));
+        assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 1);
     }
 
     #[test]
