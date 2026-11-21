@@ -1113,9 +1113,11 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    `is_true_life_time_by_owner`: its life rule is `life_by_owner_type` (base field 500, AstaPS
    126), not yet seen in a captured packet, so `ByOwner` stays inactive on 7.2 until it is
    mapped.
-4. Not built: the level by the gadget config's `levelOption` (official: 3 the owner creature's
-   level, 1 the dungeon revise level, 2 the world level, else the config's `level`), since 017
-   loads no gadget config `combat.property`; the gadget gets no fight props, so it cannot be hit.
+4. The level by the gadget config's `levelOption` (official: 3 the owner creature's level, 1 the
+   dungeon revise level, 2 the sender's world level, else the config's `level`; no
+   `combat.property` block or a 0 result is 1), then 042's `init_gadget_props` at it, so a client
+   gadget with HP can be hit. `DungeonLevel` keeps the config's `level` until a dungeon revise
+   level exists (049's `SpawnLevelOverride`).
 5. Spawn with `GadgetBornType::PLAYER`, `Gadget { owner, .. }`, `GadgetStateComp(0)`,
    `StateBeginTime`, `ClientGadget`, world-ability's `init_gadget_abilities`, then `SpawnSpec { id:
    SpawnId::FromClient(entity_id), authority: AuthorityRule::Owner(sender), visibility:
@@ -1145,7 +1147,9 @@ is despawned on that player's `LeftScene`, which a disconnect also emits (offici
 and destroy-on-disconnect lists); a scene's teardown despawns the rest. The creator is found by
 scanning `ClientGadget`, not through a `CreatedGadgets` set on the player (agent: the event runs
 after the player may be gone). `EvtDestroyServerGadgetNotify` (client asking to destroy a server
-gadget) is honoured only for gadgets whose config allows it (M3, 044 flag); not built.
+gadget), official `onEvtDestroyServerGadgetNotify`: a gadget in the sender's scene whose config
+sets `canRemoveByClient` is killed with `CHANGE_HP_SUB_KILL_SERVER_GADGET` when alive, then leaves
+with `VISION_DIE`; else dropped with a log. Not built: no 7.2 command id is mapped for it (009).
 
 ### Death (`death.rs`)
 
@@ -1477,7 +1481,10 @@ Unit tests:
 - `weapon.rs`: `changing_equipment_replaces_the_weapon_entity`,
   `a_weapon_entity_appears_with_the_id_041_allocated`,
   `leaving_the_field_despawns_the_weapon`.
-- `client.rs`, once the level is built:
+- `client.rs`: `the_creator_option_takes_the_owners_level`,
+  `the_world_level_option_takes_the_senders_world_level`,
+  `no_option_or_no_property_takes_the_config_level_or_one`,
+  `a_client_gadget_with_hp_spawns_with_its_fight_props`; once a dungeon revise level exists,
   `a_client_gadget_in_a_scene_with_a_level_override_takes_that_level`.
 - `ability.rs`: `create_gadget_spawns_the_configured_gadget_at_the_target`.
 - `persist.rs`: `persistent_gadget_parts_round_trip`, `a_non_persistent_gadget_is_not_saved`,
@@ -1656,11 +1663,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [ ] Rotation along a scene route (017's `rotType`, `rotAngleType` and waypoint rotations, official
   `RoutePoint::simulateTowardsThisPointByPositionAndRotation`).
 - [x] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
-- [ ] `client.rs` remainder: the `levelOption` level and fight props (017 has to load the gadget
-  config's `combat.property`), `sight_group_with_owner` once 7.2 maps the flag, the 7.2
-  `life_by_owner_type` rule once mapped, the owner-left notify for an avatar owner switched out
-  of the field, `EvtDestroyServerGadgetNotify` (044 flag), and the destroy on a same-scene
-  re-entry.
+- [x] `client.rs`: the `levelOption` level and fight props (017 loads the gadget config's
+  `combat.property` `level` and `levelOption`).
+- [ ] `client.rs` remainder: `sight_group_with_owner` once 7.2 maps the flag, the 7.2
+  `life_by_owner_type` rule once mapped, the `DungeonLevel` option's dungeon revise level once
+  050 and 049 model it, the owner-left notify for an avatar owner switched out of the field,
+  `EvtDestroyServerGadgetNotify` (017 to read `canRemoveByClient`; needs a 7.2 command id, 009),
+  and the destroy on a same-scene re-entry.
 - [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
   `interact/check.rs` and `InteractLogRecord`, with their tests.
@@ -2309,3 +2318,34 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `LuaCallHooks::gadget_id` from `Gadget::gadget_id`, captured when a `ServerLuaCall` runs.
   Test `a_group_gadget_resolves_its_lua_call_group_and_gadget_id_through_the_hooks`, seen failing
   first.
+- [11-20-2026] (20:47:10) Design for the `client.rs` levelOption half, official
+  `FightHandler::onEvtCreateGadgetNotify` then `EntityMgr::createClientGadget`:
+  - 017 (`binout/gadget.rs`): `GadgetCombatProperty` gains `level` and `level_option`
+    (`LevelOption`: `None` 0, `DungeonLevel` 1, `WorldLevel` 2, `Creator` 3, official
+    `data::LevelOption` names; an unknown name reads as `None`). The 7.2 pack sets the option on 22
+    configs (`Creator` 12, `DungeonLevel` 10).
+  - World-gadget (`client.rs`): `client_gadget_level(property, creator_level, world_level) -> u32`,
+    official: no `combat.property` block is level 1 (`Creature`'s default, since a 0 level is never
+    set); else the property's `level`, replaced under `Creator` by the owner's level (its
+    `CreatureLevel`, 1 without one) when there is an owner, under `WorldLevel` by the sender's
+    world level; a 0 result reads 1. `DungeonLevel` keeps the property's `level`: official reads
+    `AbilityComp::getDungeonReviseLevel` in a dungeon, which nothing models yet (049's
+    `SpawnLevelOverride` is open). The spawned client gadget then gets 042's `init_gadget_props`
+    at that level, as official `Gadget::init`, so a gadget with HP can be hit and dies through
+    `death.rs`; a gadget with no usable curve still spawns bare.
+  - Tests: resources `a_config_property_reads_its_level_and_level_option`; world-gadget
+    `client.rs` `the_creator_option_takes_the_owners_level`,
+    `the_world_level_option_takes_the_senders_world_level`,
+    `no_option_or_no_property_takes_the_config_level_or_one`,
+    `a_client_gadget_with_hp_spawns_with_its_fight_props`. In-game: unticked on `client.rs`.
+  - Not built: `EvtDestroyServerGadgetNotify`. Official honours it for a living or dead gadget
+    whose `ConfigGadget.canRemoveByClient` is set (129 7.2 configs), killing it with
+    `CHANGE_HP_SUB_KILL_SERVER_GADGET` and leaving with `VISION_DIE`, but the base proto has no
+    command id for it and the 7.2 mapping (009) lacks it, so nothing can route it. The owner-left
+    notify for a switched-out avatar owner and the destroy on a same-scene re-entry stay open.
+- [11-20-2026] (20:52:49) Built the 20:47:10 design: 017's `level` and `LevelOption`, and the client
+  gadget's level and fight props in `client.rs`. Each new test was seen failing first (the
+  resources one with the unknown-name fallback removed, the world-gadget ones on a `todo!()` stub
+  and before the props call). The in-game check (Zharptitsa ice pillars) is on `client.rs`'s
+  `INDEX.md` entry, unticked; not run. `EvtDestroyServerGadgetNotify` stays open with the rest of
+  the split task.
