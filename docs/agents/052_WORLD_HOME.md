@@ -832,25 +832,32 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 
 ## Tasks
 
-- [ ] Crate skeleton, `PLUGIN` depending on world-play; add to `crates/INDEX.md`.
-- [ ] 017 rows for the home tables (`excel/home.rs`) and `HomeTables`.
-- [ ] `arrangement.rs`: round-trip tests, then the stored form and conversions.
-- [ ] `validate.rs` and `comfort.rs`: the test list red, then the checks in order.
-- [ ] `root.rs`, `module.rs`, `persist.rs`: first visit from default saves, restore, tag tests.
-- [ ] `scenes.rs`: live scenes, jump and transfer handlers (needs 039 and 041).
-- [ ] `edit.rs` and the seam transaction for arrangement updates with 075.
-- [ ] `spawn.rs` and `groups.rs`.
-- [ ] `visitors.rs` with 033's admission call (`allowed` from `AllowedGuests`).
-- [ ] `shop.rs`: tests, then `HomeShopPools`, `pool_rows`, refresh, spot and the three crossings;
-  recover the pool counts (`HomeWorldLeastShopExcelConfigData`) from the 7.2 client into the
-  pack, else ship the config default.
+- [x] Crate skeleton, `PLUGIN` depending on world-play; add to `crates/INDEX.md`.
+- [x] 017 rows for the home tables (`excel/home.rs`) and `HomeTables`.
+- [x] `arrangement.rs`: round-trip tests, then the stored form and conversions.
+- [x] `validate.rs` and `comfort.rs`: the test list red, then the checks in order.
+- [x] `root.rs`, `module.rs`, `persist.rs`: first visit from default saves, restore, tag tests.
+- [x] `scenes.rs`: live scenes, jump and transfer handlers (needs 039 and 041).
+- [x] `edit.rs`: edit mode, cooldowns and the world half of the arrangement update check.
+- [ ] The seam transaction for arrangement updates with 075.
+- [x] `spawn.rs`.
+- [ ] `groups.rs`: blocked on the furniture group configs, `079#home-furniture-group-configs`.
+- [x] `visitors.rs`: `admission` for 033's call (`allowed` from `AllowedGuests`).
+- [ ] 033's admission call.
+- [x] `shop.rs`: tests, then `HomeShopPools`, `pool_rows`, refresh, spot and the three crossings;
+  the 7.2 pack carries `HomeWorldLeastShopExcelConfigData`.
 - [ ] Tell 075 to build `HomeSnapshot` from `HomeArrangementChanged` and `HomeComfortChanged`
   instead of `HomeArrangementSaved`, that trust rank level and exp live here (`AddHomeExp`,
   `HomeLevelChanged`), and that the limited shop publishes `HomeShopRefreshed`.
 - [ ] Recover `ConfigHomeBlock` (block bounds) from the 7.2 client, then turn on validation step 12.
-- [ ] `plant.rs` and the sow transaction; `fish.rs`; `frames.rs`.
-- [ ] `galleries.rs` on 051's base.
-- [ ] `INDEX.md` with in-game items; full gate.
+- [x] `plant.rs`: sub field status, sow check and apply, weed, fields following the arrangement.
+- [ ] Plant sprout and gather gadgets, the growth timer and harvest on `Gathered`.
+- [ ] The sow transaction in 032.
+- [ ] `fish.rs`.
+- [x] `frames.rs`: picture frames.
+- [ ] Custom furniture in `frames.rs`.
+- [ ] `galleries.rs` on 051's base: waits on `groups.rs`.
+- [x] `INDEX.md` with in-game items; full gate.
 
 ## Open questions
 
@@ -868,3 +875,12 @@ None.
   because the home `saveGroupToBin` is a no-op.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
   `079#server-group-block-and-scene-lua`.
+- [11-21-2026] (08:50:26) Built on `feat/world-home`: `excel/home.rs` (with the special furniture
+  type) and the crate up to `shop.rs`, `plant.rs` and `frames.rs`. Agent picks: no parent index
+  check (official has none, default saves would fail it); leaving edit mode outside it succeeds
+  and entering inside it is `HOME_IN_EDIT_MODE`, as official; a merchant spot rolls among the
+  unlocked blocks of the live scenes; the home jump uses `TransferReason::TransPoint` until 041
+  has a home reason; the safe-point transfer answers `HOME_NOT_SUPPORT`. Skipped: `groups.rs`
+  and `galleries.rs` (`079#home-furniture-group-configs`), plant gadgets and harvest (no gather
+  row lookup by gather id), fish, custom furniture, `HomeChangeBgmReq`. The 7.2 data has no
+  default save for module 8's scene 2008.
