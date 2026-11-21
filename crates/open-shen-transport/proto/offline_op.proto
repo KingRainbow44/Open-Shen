@@ -56,6 +56,7 @@ message FurnitureMakeHelp {
   uint32 helper_uid = 1;
   string helper_name = 2;
   uint32 helper_icon = 3;
+  fixed32 time_secs = 4;
 }
 
 // An item-carrying system mail; multi inserts it once per seq when the recipient's game relays it.

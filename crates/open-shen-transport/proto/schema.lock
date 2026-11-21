@@ -296,6 +296,7 @@ message FurnitureMakeHelp
   field 1 helper_uid uint32 implicit
   field 2 helper_name string implicit
   field 3 helper_icon uint32 implicit
+  field 4 time_secs fixed32 implicit
 message GachaRecordData
   field 1 gacha_type uint32 implicit
   field 2 seq uint64 implicit
