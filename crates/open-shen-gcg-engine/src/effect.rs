@@ -1054,8 +1054,14 @@ mod tests {
         let waiting = duel.awaiting().clone();
         let phase = duel.phase();
         let reroll = Operation::Reroll { dice: vec![0] };
-        duel.apply(&catalog, Controller::A, reroll, T0).unwrap();
+        let packs = duel.apply(&catalog, Controller::A, reroll, T0).unwrap();
 
+        let premain = Msg::PhaseChange {
+            before: Phase::Reroll,
+            after: Phase::PreMain,
+            allowed: Vec::new(),
+        };
+        assert!(!msgs(&packs).contains(&&premain));
         assert_eq!(phase, Phase::Reroll);
         assert_eq!(
             waiting,
