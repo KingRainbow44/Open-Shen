@@ -24,7 +24,8 @@ Adventurer's Handbook (chapters, targets and the enemy list).
   - [ ] **In-game:** open the handbook's Experience tab; the chapters and their targets show, and
     a met target can be claimed.
 - `src/lib.rs`: `PLUGIN` (`feature-exploration`), `CityId` and the burst ranks.
-- `src/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids.
+- `src/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids, read
+  through player-core's `is_open` (a `defaultState` row is open unstored).
 - `src/persist.rs`: Save parts `feature-exploration/explore` (world owner),
   `feature-exploration/reputation` and `feature-exploration/investigation`.
 - `src/proto.rs`: The generated save messages and the schema lock test.

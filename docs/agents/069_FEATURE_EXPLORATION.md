@@ -216,15 +216,16 @@ pub fn add_points(world: &mut World, owner: Entity, area_id: u32, points: u32);
 pub fn city_explore_percent(world: &World, player: Entity, city: CityId) -> u32;
 ```
 
-As official `Area::addExplorePoint`: zero points add nothing, otherwise the area's points rise
-and its event count (`explore_num`) by one. The seam adds a gadget row's `explore.exp` at its
-`area_id` when a chest is opened or a gadget gathered in the owner's big world (pattern groups
-excluded). `WorldAreaExploreEventConfigData` is not read: official adds the gadget's own value,
-and the table's rows are stale against the 7.2 areas. `city_explore_percent` follows official
-`calculateCityExplorePercent`: when the city's first area has a non-zero `reputationRatio`, each
-area's truncated percent times its ratio, truncated, summed; otherwise `100 * points / totals`
-over the city's areas; capped at 100. `GetAreaExplorePointReq` answers the world owner's points
-of the asked areas that have any.
+As official `Area::addExplorePoint`: zero points add nothing, otherwise the area's points rise and
+its event count (`explore_num`) by one. The seam adds a gadget row's `explore.exp` at its `area_id`
+when the world owner opens a chest or gathers a gadget in their own big world; a guest's chest or
+gather adds nothing, and a chest in a pattern group adds nothing (official `ChestComp` skips them,
+`GatherComp` does not). `WorldAreaExploreEventConfigData` is not read: official adds the gadget's
+own value, and the table's rows are stale against the 7.2 areas. `city_explore_percent` follows
+official `calculateCityExplorePercent`: when the city's first area has a non-zero
+`reputationRatio`, each area's truncated percent times its ratio, truncated, summed; otherwise
+`100 * points / totals` over the city's areas; capped at 100. `GetAreaExplorePointReq` answers the
+world owner's points of the asked areas that have any.
 
 ### `reputation` (stage 2)
 
@@ -241,7 +242,8 @@ pub struct CityReputation {
 pub struct RequestSlot { pub request_id: u32, pub quest: QuestId, pub reward_taken: bool }
 ```
 
-- Daily refresh, as the official `CityReputation::doRefreshRequest`: each open city
+- Weekly refresh (official `next_refresh_time`, Monday at the reset hour), as the official
+  `CityReputation::doRefreshRequest`: each open city
   (`ReputationCity.openState`) whose level row has a non-zero `requestNum` first pushes its
   current request ids onto `history`, dropping from the front while it holds more than the
   history size, the first value of `CONST_VALUE_CITY_REPUTATION_PARAM` (12 in 7.2). When the
@@ -326,7 +328,8 @@ pub struct TribalRules { pub open_when_unresolved: bool }
   guard, and level-ups stop at the last row: exp past it is kept, not dropped.
 - Level rewards: claim per level, reached and not taken (`TribalReputationLevelNotReach`,
   `TribalReputationLevelTaken`), grants the level row's `rewardId`.
-- Explore rewards: `explore::areas_explore_percent(world, player, &row.exploreAreaVec)` at or above
+- Explore rewards: `explore::percent(tables, explore, &row.exploreAreaVec)`, the crate-private
+  formula `city_explore_percent` runs over a city's areas, at or above
   the `TribalReputationExplore.exploreProgress` (20, 40, 60) of the asked `exploreId`
   (`TribalReputationExploreNotReach`, `TribalReputationTakenExploreReward`), grants `rewardId`.
 - Parent quest rewards: each `TribalReputationQuest.parentQuestId` of the tribe must be finished
@@ -384,7 +387,6 @@ pub struct Investigations {
     pub chapters: BTreeMap<u32, ChapterRecord>,  // InvestigationConfig id
     pub targets_finished: BTreeSet<u32>,
     pub targets_rewarded: BTreeSet<u32>,
-    pub daily_notify_acked: bool,
 }
 pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
 ```
@@ -404,7 +406,10 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
 - `GetInvestigationMonsterReq { city_id_list, is_for_mark }` lists enemies from
   `InvestigationMonsterConfigData` with their lock state from the player's records; the live
   "is it refreshed" state is the world's, so the seam answers it with world-group's group state
-  (agent; the request crosses the seam).
+  (agent; the request crosses the seam). As official `getInvestigationMonsterStatus`, an unlocked
+  enemy with no monster in its group scripts is left out of the reply; an enemy in a loaded group
+  is alive unless the group's killed record (`GroupRecords`) names it, as official
+  `isGroupMonsterAlive`, and one in an unloaded group unless the whole group is dead.
 
 ### `routine` (stage 3), world-owner scope
 
@@ -609,7 +614,7 @@ Unit tests per module:
 - `groups.rs`: `a_signal_for_an_unregistered_group_is_ignored`,
   `a_signal_reaches_the_module_that_registered_the_group`.
 - `reputation.rs`: `finishing_a_request_quest_adds_exp_and_levels_up`,
-  `requests_refresh_once_per_day`, `a_request_without_quest_data_is_never_offered`,
+  `requests_refresh_once_per_week`, `a_request_without_quest_data_is_never_offered`,
   `the_draw_leaves_out_the_last_twelve_request_ids`, `a_new_request_group_clears_the_history`,
   `the_accept_limit_counts_requests_accepted_in_every_city`,
   `explore_reward_needs_the_exploration_percent`,
@@ -709,7 +714,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   times the point's `exploreRatio`, to be confirmed), the temple interact and the dungeon item add.
 - [ ] `InvestigationMonsterUpdateNotify` when the tracked enemy dies or its group is replaced,
   boss chest, refresh time and resin fields in the enemy list, and the daily investigation quest
-  notify (its client ack has no 7.2 command).
+  notify with its ack flag in `Investigations` (its client ack has no 7.2 command).
 - [ ] The 7.2 cmd ids of `TakeInvestigationRewardReq`, `TakeInvestigationTargetRewardReq` and
   `GetCityReputationInfoReq` (009's owner); their handlers are built on the base messages.
 - [ ] `tribal.rs`: tribal rows, tests, then implementation and the `TribalReputationFinishNum`
@@ -768,3 +773,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
   hunting and the explore adds listed under Tasks. Agent picks: the 7.2 enemy list carries every
   place of an enemy in `investigation_monster_list`, best first; a reward's city exp item goes
   to `add_exp`, since player-core does not hold those items.
+- [11-21-2026] (05:11:17) Review fixes: explore points come only from the world owner's own chest
+  or gather, and the pattern group exclusion applies to chests; a missing `mapMarkCreateType` reads
+  `AfterUnlock` (official default); chapter open states read through player-core's `is_open`, so a
+  `defaultState` row such as `OPEN_ADVENTURE_MANUAL_CITY_MENGDE` is open unstored; the enemy list
+  leaves out an enemy with no scripted place and reads a loaded group's enemy from its killed
+  record. The request refresh text says weekly, the tribal explore claim names `explore::percent`,
+  and `daily_notify_acked` moved to its unbuilt task. `open_shen::feature::exploration` is in the
+  facade.

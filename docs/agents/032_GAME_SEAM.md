@@ -277,8 +277,7 @@ event that crosses and is not here is a defect, and a new one is added here with
   (world-group): quest content `TRIGGER_FIRE`; 069 `on_group_signal(world, owner,
   GroupSignal::TriggerFired { .. })` when the group is in the owner's `RegisteredGroups`.
 - `GroupMonstersCleared { scene_id, group_id, uid }` (world-group): quest `CLEAR_GROUP_MONSTER`;
-  069 `on_group_signal(.., GroupSignal::MonstersCleared { .. })` for a registered group, and
-  `explore::on_explore_event`.
+  069 `on_group_signal(.., GroupSignal::MonstersCleared { .. })` for a registered group.
 - `GroupsReplaced { scene_id, new, old }` (world-group): quest, watcher.
 - `ChallengeFinished { scene_id, group_id, index, challenge_id, result, .. }` (world-group, 047):
   quest, watcher.
@@ -1760,3 +1759,8 @@ None.
 - [11-21-2026] (04:09:34) 069's first rows: `seam/exploration.rs`, behind `feature-exploration`
   with world-gadget, routes `ChestOpened` and `Gathered` to `explore::add_points` for the big world
   owner and answers `GetInvestigationMonsterReq` from the group scripts and live groups.
+- [11-21-2026] (05:11:17) Review fixes on `seam/exploration.rs`: `ChestOpened` and `Gathered` add
+  explore points only when the world owner did it (official `Scene::getOwnerUid` check), and only a
+  chest skips a pattern group. `GetInvestigationMonsterReq` leaves out an enemy with no scripted
+  place and reads a loaded group's enemy as alive unless `GroupRecords` holds its kill. 069 no
+  longer feeds `GroupMonstersCleared` to explore.

@@ -78,8 +78,10 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
     match the new level and the worn equipment.
 - `exploration.rs`: With feature-exploration and world-gadget, explore points from `ChestOpened`
-  and `Gathered` (the gadget row's `explore.exp` to the big world owner's area), and the
-  `GetInvestigationMonsterReq` handler: each enemy's places from the group scripts, best first.
+  and `Gathered` (the gadget row's `explore.exp` to the area, when the big world owner did it; a
+  chest in a pattern group adds none), and the `GetInvestigationMonsterReq` handler: each enemy's
+  places from the group scripts, best first, alive unless the group's killed record names it; an
+  enemy with no place is left out. Tests on a hand-built camp group.
   - [ ] **In-game:** open the handbook's Enemies tab; the list shows, and tracking an enemy marks
     it on the map.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the

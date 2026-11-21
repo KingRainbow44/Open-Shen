@@ -1268,3 +1268,9 @@ In-game checks:
   equal to `wednesday` on all 64 rows, where the other three obfuscated keys equal `sunday`
   (evidence in 018's row and 050). The minimal pack carries one row. Tests: the alias on a 7.2
   row, the weekday mapping, the scene point's random list and the fixture row.
+- [11-21-2026] (05:11:17) From 069's `feat/feature-exploration-handbook`: `Area::Exploration` (in
+  `ALL`) with `ExplorationTables` in `excel/exploration.rs`, nine excel tables:
+  `ExploreAreaTotalExp`, `ReputationCity`, `ReputationLevel`, `ReputationExplore`,
+  `ReputationQuest` and `ReputationEntrance` (`*ExcelConfigData`), `InvestigationConfigData`,
+  `InvestigationTargetConfigData` and `InvestigationMonsterConfigData`. A missing
+  `mapMarkCreateType` reads `AfterUnlock`. The design listing is the owner's to update.
