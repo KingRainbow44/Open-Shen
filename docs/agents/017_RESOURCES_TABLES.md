@@ -606,7 +606,9 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   table is not read: the unlock item's `ITEM_USE_ADD_WEAPON_SKIN` param lists the skins, and 017's
   `ItemUseOp` gains `AddWeaponSkin`.
 - `DungeonEntryExcelConfigData`: `type` (a `DungeonEntryType` enum with `Unknown`;
-  `DUNGEON_ENTRY_TYPE_TRIAL` names the weekly boss dungeons) (057).
+  `DUNGEON_ENTRY_TYPE_TRIAL` names the weekly boss dungeons) (057);
+  `is_show_in_adv_handbook` (`isShowInAdvHandbook`, 51 7.2 rows, all in scene 3), the entrances
+  official `onGetDailyDungeonEntryInfoReq` lists for 050's `daily_entrances`.
 - `EnvAnimalGatherRow` (`EnvAnimalGatherExcelConfigData`, 64 7.2 rows) in `excel/monster.rs`,
   `MonsterTables::env_animal_gathers`, keyed by (`entity_type`, `animal_id`) as official
   `findEnvAnimalGatherConfig` keys it: `animal_id`, `entity_type` (`entityType`, an
@@ -1268,3 +1270,6 @@ In-game checks:
   equal to `wednesday` on all 64 rows, where the other three obfuscated keys equal `sunday`
   (evidence in 018's row and 050). The minimal pack carries one row. Tests: the alias on a 7.2
   row, the weekday mapping, the scene point's random list and the fixture row.
+- [11-21-2026] (05:37:33) For 050's `daily_entrances`: `DungeonEntryRow.is_show_in_adv_handbook`
+  (`isShowInAdvHandbook`, 51 7.2 rows), official's handbook column, with a row test and the 7.2
+  pack count.
