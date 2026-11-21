@@ -237,7 +237,7 @@ impl AdminRouter {
         self.finish(caller, &op, &scope, None, changed).await
     }
 
-    /// After dbgate's ban the uid's session is kicked through node.
+    /// Kicks the uid through node after dbgate's ban; a ban ending in the past is refused.
     pub async fn ban_uid(
         &self,
         caller: &Caller,
@@ -246,10 +246,16 @@ impl AdminRouter {
     ) -> Result<UidStandingRsp, AdminError> {
         let scope = self.scope(region.as_ref());
         let uid = Uid(request.uid);
-        let kick = Kick::After("banned");
-        let banned = self
-            .uid_standing_call(&scope, &dbgate::PLAYER_BAN, &request, uid, kick)
-            .await;
+        let banned = match request.until_ms {
+            until_ms if until_ms != 0 && until_ms <= UnixMillis::now().0 => Err(
+                AdminError::BadArgument("the ban ends in the past".to_owned()),
+            ),
+            _ => {
+                let kick = Kick::After("banned");
+                self.uid_standing_call(&scope, &dbgate::PLAYER_BAN, &request, uid, kick)
+                    .await
+            }
+        };
 
         self.finish(caller, "ban_player", &scope, Some(uid), banned)
             .await
@@ -3006,16 +3012,17 @@ mod tests {
         let mut bans = fake(dbgate, |dbgate| dbgate.route(&dbgate::PLAYER_BAN), answer).await;
         let mut kicks = kicks(&bus, KickOutcome::KICKED).await;
         let _audits = answered_audits(&bus).await;
+        let until_ms = UnixMillis::now().0 + 3_600_000;
         let ban = BanUidReq {
             uid: UID.0,
-            until_ms: 99,
+            until_ms,
             reason: "cheating".to_owned(),
             ..BanUidReq::default()
         };
 
         let banned = router(&bus).ban_uid(&token(), None, ban.clone()).await;
 
-        assert_eq!(banned.unwrap().banned_until_ms, 99);
+        assert_eq!(banned.unwrap().banned_until_ms, until_ms);
         assert_eq!(bans.recv().await.unwrap(), ban);
         let kick = kicks.recv().await.unwrap();
         assert_eq!(
@@ -3040,6 +3047,26 @@ mod tests {
         let banned = router(&bus).ban_uid(&token(), None, ban).await;
 
         assert!(banned.is_ok(), "{banned:?}");
+    }
+
+    #[tokio::test]
+    async fn a_uid_ban_that_ends_in_the_past_is_a_bad_argument() {
+        let bus = InProcessBus::new();
+        let dbgate = broker(&bus, ServiceKind::Dbgate, 1);
+        let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_BAN);
+        let mut bans = fake(dbgate, pick, |_| UidStandingRsp::default()).await;
+        let _audits = answered_audits(&bus).await;
+        let ban = BanUidReq {
+            uid: UID.0,
+            until_ms: 99,
+            ..BanUidReq::default()
+        };
+
+        let banned = router(&bus).ban_uid(&token(), None, ban).await;
+
+        let past = AdminError::BadArgument("the ban ends in the past".to_owned());
+        assert_eq!(banned, Err(past));
+        assert!(bans.try_recv().is_err());
     }
 
     #[tokio::test]
