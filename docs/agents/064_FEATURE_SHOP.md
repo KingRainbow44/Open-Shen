@@ -43,7 +43,8 @@ those activities).
 - 020_ECS_CORE, 021_ECS_PERSIST_MOVE, 031_GAME_LOGIN_SAVE: `Plugin`, `Registrar`, `HandlerCtx`,
   `Outbox`, `WallClock`, `GameData`, `PersistEntry`, `changed_on_root`, `PlayerPhase::{Spawned,
   Login}`, `Registrar::login_notify`, `LoginRank(3000)` for `BattlePassAllDataNotify`
-  (031's burst table names 062 for it; this plan owns it), `player_core::intent::RequestSave`.
+  (031's burst table names 062 for it; this plan owns it), `LoginRank(2800)` for
+  `PlayerRechargeDataNotify`, `player_core::intent::RequestSave`.
 - 003_TYPES: `Uid`, `ItemId`, `ItemCount { item, count }`, `QuestId`, `RewardId`,
   `UnixMillis`, `Retcode`.
 - 017_RESOURCES_TABLES: `Area::Shop` (rows below), `reward::items`.
@@ -324,6 +325,15 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Res
   30 days, 180 days maximum). The 7.2 client lists a product only when sdk's `listPriceTier` names
   its price tier; sdk names every tier these two tables use, in USD, when `[sdk] pack_path` is set
   (024), and none otherwise, which empties both tabs.
+- Login burst, rank 2800 (official `PlayerRechargeComp`, construction index 28):
+  `PlayerRechargeDataNotify`, official `notifyAllData`. `product_price_tier_list` is official
+  `findDisplayProductTierMap` over the mcoin and card products: each config id's product id (as
+  `GetShopRsp`) with the row's price tier, ordered by product id, the mcoin row first on a shared
+  id. `card_product_remain_days` is the Welkin (`CARD_PRODUCT_TYPE_HCOIN`) card's `remain_days`,
+  0 without one. Without this notify the 7.2 client never asks sdk for prices and both tabs stay
+  empty. The resin card notify official sends first is skipped: 7.2 has no resin card product.
+  The products of the tables 017 does not load (battle pass, gacha ticket, concert) are not
+  listed.
 - `RechargeReq` always answers `RechargeRsp { retcode: FAIL }` and grants nothing; the in-game
   check confirms the client shows a failure for it without hanging.
 - `grant_product(Mcoin)` grants the row's base crystals plus its bonus: the first-purchase bonus
@@ -450,7 +460,8 @@ Handled: `GetShopmallDataReq`, `GetShopReq`, `BuyGoodsReq`, `BatchBuyGoodsReq`,
 `GetBattlePassProductReq`, `RechargeReq`, `TakeResinCardDailyRewardReq` (no resin card product
 exists in 7.2 data: answers `FAIL`).
 
-Sent: `BattlePassAllDataNotify` (login burst, rank 3000), `BattlePassMissionUpdateNotify`,
+Sent: `PlayerRechargeDataNotify` (login burst, rank 2800), `BattlePassAllDataNotify` (login
+burst, rank 3000), `BattlePassMissionUpdateNotify`,
 `BattlePassCurScheduleUpdateNotify`, `BattlePassBuySuccNotify`, `OrderFinishNotify`,
 `CardProductRewardNotify`, the responses.
 
@@ -501,6 +512,8 @@ Unit tests:
 - `battle_pass/handlers.rs`: `a_paid_reward_needs_the_paid_track`,
   `a_reward_above_the_current_level_is_refused`.
 - `recharge.rs`: `recharge_req_is_always_refused`,
+  `the_recharge_data_lists_every_product_by_id_with_its_tier`,
+  `the_recharge_data_carries_the_welkin_days_left`,
   `a_card_grant_past_the_total_limit_is_refused`,
   `the_card_daily_reward_is_granted_once_per_reset_day`,
   `granting_the_paid_pass_unlocks_paid_rewards`.
@@ -517,6 +530,8 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   the limit and nothing is charged.
 - [ ] **In-game:** with `sdk.pack_path` set, open the crystal top-up page; the products show with
   prices, and choosing one shows a failure without charging or hanging.
+- [ ] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD prices,
+  and the Recommended tab lists its products.
 - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive, and
   after the next daily reset the daily primogems arrive with the card notice.
 - [ ] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
@@ -539,7 +554,8 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   (`tryRefreshSchedule`, `tryRefreshMission`, `takeMissionPoint`, `takeBattlePassReward`,
   `tryBuyBattlePassLevel`, `unlockPaidBattlePass`, `internalCheckSendNotifyMail`),
   `gameserver/src/player/recharge/player_recharge_comp.cpp` (`takeMcoinProduct`,
-  `takeCardProduct`, `tryGrantCardProductDailyReward`),
+  `takeCardProduct`, `tryGrantCardProductDailyReward`, `notifyAllData`),
+  `hk4e_data/src/txt_data_manual/ShopmallExcelConfig.cpp` (`findDisplayProductTierMap`),
   `hk4e_data/src/db_data_manual/db_battle_pass_config_mgr.cpp` (schedules from the database),
   `ShopRecordBin`, `BattlePassScheduleBin` and `PlayerRechargeCompBin` in
   `hk4e_proto/src/server_only/bin.server.pb.cc`.
@@ -608,3 +624,8 @@ None.
   lists the tiers of `ProductMcoinDetailConfigData` and `ProductCardDetailConfigData` from
   `[sdk] pack_path`. The 7.2 numbering also maps `ShopGoods` `buy_limit` (11), `single_limit`
   (1983), `disable_type` (8) and `pre_goods_id_list` (14) now (009).
+- [11-21-2026] (10:35:24) Built `PlayerRechargeDataNotify` at login burst rank 2800 (official
+  `PlayerRechargeComp::notifyAllData`): every mcoin and card product id with its price tier, and
+  the Welkin card's days left. The 7.2 client asks sdk's `listPriceTier` only after it, so the
+  Crystal Top-Up and Recommended tabs listed nothing before; 024's `t_price` is now an array for
+  the same client. The in-game check is unticked.

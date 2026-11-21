@@ -110,7 +110,8 @@ and the registration page.
     set other than the committed one; the patch log shows the keys fetched from
     `/starlight/patchConfig` and login succeeds.
 - `src/http/price_tier.rs`: `tier_cents` (`Tier_N` in USD cents), `tier_list` (listPriceTier's
-  `tiers`), `load_tiers` (the mcoin and card products' tiers from `sdk.pack_path`).
+  `tiers`, each `t_price` a one-element array), `load_tiers` (the mcoin and card products' tiers
+  from `sdk.pack_path`).
   - [ ] **In-game:** with `sdk.pack_path` set to the 7.2 pack, open the mall's crystal top-up tab;
     each crystal pack shows its USD price (the 60 crystal pack $0.99) instead of being hidden.
 - `src/http/register.rs`: `GET` and `POST /account/register` (`Register`), 5 attempts per address

@@ -106,7 +106,8 @@ walk; an account ban kicks online sessions.
 - `033_GAME_COOP_TRANSFER`: `coop::admit`, `Admission::Join { world, role, arrival }`, the home
   worlds' `HomeClaim`s for the re-announce (033's struct, sent as 028's `AnnouncedHomeBody`) and
   the unload of the homes it loses (blocked on 033's open questions 1 and 2).
-- `064_FEATURE_SHOP`: `BattlePassAllDataNotify` at rank 3000.
+- `064_FEATURE_SHOP`: `PlayerRechargeDataNotify` at rank 2800, `BattlePassAllDataNotify` at rank
+  3000.
 - 056 `avatar::count(world, player) -> usize`; intent `player_core::intent::RequestSave { uid }`.
 - `046_WORLD_GROUP`: `insert_loaded_blocks`, `collect_dirty_blocks -> Result<Vec<DirtyBlock>,
   GroupError>`, `mark_block_dirty`; 015's `encode_block` and `decode_block`.
@@ -488,6 +489,7 @@ its official slot and the burst keeps the official order. `PlayerDataNotify` com
 | 2300 | Activity | `ActivityScheduleInfoNotify` | 062 |
 | 2400 | Watcher | `PushTipsAllDataNotify` | 061 |
 | 2600 | Tower | `TowerBriefDataNotify` | 070 |
+| 2800 | Recharge | `PlayerRechargeDataNotify` | 064 |
 | 2900 | Blossom | `BlossomBriefInfoNotify` | 069 |
 | 3000 | BattlePass | `BattlePassAllDataNotify` | 064 |
 | 3400 | Achievement | `AchievementAllDataNotify` | 067 |
@@ -1893,3 +1895,5 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   were rewrapped to leave the lines after them as they were.
 - [11-21-2026] (07:47:48) Rank 6300 (`RANK_UGC`, official `PlayerUgcComp`) added for 073's
   `UgcNotify` and `UgcDungeonStarredDungeonAndRoomNotify`.
+- [11-21-2026] (10:35:24) Rank 2800 (`RANK_RECHARGE`, official `PlayerRechargeComp`) added for
+  064's `PlayerRechargeDataNotify`.

@@ -32,12 +32,15 @@ admin.
   spawn, and the reminder mail.
   - [ ] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
     opens without a relog and lists its missions.
-- `src/lib.rs`: `PLUGIN` (`feature-shop`), its registrations and the burst rank pin.
+- `src/lib.rs`: `PLUGIN` (`feature-shop`), its registrations and the burst rank pins.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/recharge.rs`: `Product`, `grant_product` (cards and the paid pass; crystal products are
   refused, and a card grants no crystals, as nothing adds genesis crystals yet), the card daily
-  primogems, the mall product lists, and the refused `RechargeReq` and
+  primogems, the mall product lists, `PlayerRechargeDataNotify` (rank 2800: every product's price
+  tier and the Welkin card's days left), and the refused `RechargeReq` and
   `TakeResinCardDailyRewardReq`.
+  - [ ] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD
+    prices, and the Recommended tab lists its products.
   - [ ] **In-game:** with `sdk.pack_path` set, open the crystal top-up page; the products show
     with prices, and choosing one shows a failure without charging or hanging.
   - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive,
