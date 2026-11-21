@@ -77,12 +77,12 @@ fn world_members(world: &World, uid: Uid) -> Vec<Uid> {
         .map_or_else(|| vec![uid], |facts| facts.world_members.clone())
 }
 
-/// The host side of `GuestAgreed`: the guest may enter for the slot time.
-pub(crate) fn on_guest_agreed(world: &mut World, host: Uid, guest: Uid) {
+/// An agreed guest or a formed team's other members may enter the host's world for the slot time.
+pub(crate) fn pre_approve(world: &mut World, host: Uid, guests: Vec<Uid>) {
     let until = world.resource::<WallClock>().now().saturating_add(SLOT);
     let approval = PreApproveGuests {
         host,
-        guests: vec![guest],
+        guests,
         until,
     };
     request(world, approval);

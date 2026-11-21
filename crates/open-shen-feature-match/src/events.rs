@@ -98,7 +98,7 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
             {
                 guests.insert(guest);
             }
-            join::on_guest_agreed(world, host, guest);
+            join::pre_approve(world, host, vec![guest]);
         }
         (
             MatchState::Queued {
@@ -363,8 +363,7 @@ fn ban(world: &mut World, player: Entity, match_id: u32) {
     );
 }
 
-/// A team that all agreed: the general play starts through the seam; a card game's duel
-/// comes from multi.
+/// A team that all agreed: its first member, the confirm's host, starts a general play.
 fn formed(world: &mut World, player: Entity, uid: Uid, target: MatchTarget, members: Vec<Uid>) {
     match_state::finish_matched(world, player, target);
 
@@ -374,14 +373,18 @@ fn formed(world: &mut World, player: Entity, uid: Uid, target: MatchTarget, memb
         ..PlayerMatchAgreedResultNotify::default()
     };
     send(world, Recipient::Player(uid), result);
-    if let MatchTarget::General { .. } = target {
-        let play = StartMatchedPlay {
-            host: uid,
-            target,
-            members,
-        };
-        request(world, play);
+
+    let general = matches!(target, MatchTarget::General { .. });
+    if !general || members.first() != Some(&uid) {
+        return;
     }
+    join::pre_approve(world, uid, members[1..].to_vec());
+    let play = StartMatchedPlay {
+        host: uid,
+        target,
+        members,
+    };
+    request(world, play);
 }
 
 #[cfg(test)]
@@ -695,15 +698,42 @@ mod tests {
         harness.settle();
 
         assert_eq!(harness.state(), MatchState::Idle);
-        let plays = harness.captured().plays;
+        let captured = harness.captured();
         let expected = StartMatchedPlay {
             host: HOST,
             target: general(),
             members: vec![HOST, OTHER],
         };
-        assert_eq!(plays, [expected]);
+        assert_eq!(captured.plays, [expected]);
+        let approval = PreApproveGuests {
+            host: HOST,
+            guests: vec![OTHER],
+            until: UnixMillis(NOW.0 + 360_000),
+        };
+        assert_eq!(captured.approvals, [approval]);
         let result = harness.sent_of::<open_shen_proto::game::PlayerMatchAgreedResultNotify>();
         assert_eq!(result[0].match_type, MatchType::GENERAL);
+    }
+
+    #[test]
+    fn a_formed_general_team_member_after_the_first_only_gets_the_result() {
+        let mut harness = Harness::alone();
+        harness.set_state(queued_for(general()));
+        on_match_event(&mut harness.world, HOST, team_confirm());
+        harness.settle();
+        harness.sent();
+
+        let formed = MatchEvent::TeamFormed {
+            members: vec![OTHER, HOST],
+        };
+        on_match_event(&mut harness.world, HOST, formed);
+        harness.settle();
+
+        let captured = harness.captured();
+        assert!(captured.plays.is_empty() && captured.approvals.is_empty());
+        let result = harness.sent_of::<open_shen_proto::game::PlayerMatchAgreedResultNotify>();
+        assert_eq!(result.len(), 1);
+        assert_eq!(harness.state(), MatchState::Idle);
     }
 
     #[test]
