@@ -988,6 +988,12 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   monsters, gadgets, items, transmit points and quest vars), and where point names resolve to
   positions (official `rewriteQuestScript` does it at load). Default until answered: `scripts.rs`
   and the game crate's startup reader are not built, and rollback keeps no rewind vars or position.
+- The 7.2 tribal chapter list (Progress 11-21): who adds its two messages to the protocol, after
+  their cmd ids are checked against the 7.2 client, and which rule sends `NOT_OPEN`, `LOCK` and
+  `UNLOCK`. Default until answered: not built. Once a sender exists, its `INDEX.md` entry carries
+  this check: `prop player_level 28`, `quest accept 1500501 --force`, `quest finish 1500501`,
+  `quest finish 1500502`, `quest finish 1500503`, relog, open Quests, Story Quests, Tribal
+  Chronicles; chapter 2055 is listed and shows as finished.
 
 ## Progress
 
@@ -1244,3 +1250,7 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   safe one. The quest book page that once held finished chapters still exists in the 7.2 client,
   but which screen reaches it, and what fills it, is not confirmed, so the "completed tab" and
   "chapter card" checks in `src/INDEX.md` now say blocked instead of naming a screen.
+- [11-21-2026] (17:53:34) Review fixes on `fix/player-quest-forced-main-gate`: the `chapter.rs`
+  check is about `ChapterStateNotify` again, blocked on a confirmed 7.2 screen and naming no cmd
+  id; the Tribal Chronicles check moved to Open questions until the tribal chapter list has a
+  sender.
