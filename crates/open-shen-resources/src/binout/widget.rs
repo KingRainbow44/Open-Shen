@@ -56,6 +56,7 @@ pub struct WidgetRow {
     pub hint_radius: u32,
     pub max_points: u32,
     pub recharge_points: u32,
+    pub shield_max: u32,
     pub revive_materials: Vec<ItemId>,
     pub heal_materials: HealMaterials,
 }
@@ -234,6 +235,17 @@ mod tests {
         assert!(group.is_under_time_scale);
         assert_eq!(tables.cd_group(7).unwrap().fail_s, 0.0);
         assert_eq!(tables.row_counts(), [2, 2]);
+    }
+
+    #[test]
+    fn a_weather_wizard_row_reads_its_shield_max() {
+        let tables = tables(
+            r#"{ "widgetConfigMap": { "220072": { "$type": "GDHOBMCFAHB", "cdGroup": 19,
+                "shieldMax": 3, "tags": ["FlyAttach"] } } }"#,
+            "{}",
+        );
+
+        assert_eq!(tables.widget(ItemId(220072)).unwrap().shield_max, 3);
     }
 
     #[test]
