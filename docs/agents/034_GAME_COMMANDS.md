@@ -165,7 +165,7 @@ pub enum SpecKind {
     /// A builder command: args travel raw as `AdminOp::Custom` and run on the target's world.
     Custom(CustomExec),
     /// Runs on the game process that read the line, with no target: quest-report.
-    Local(LocalExec),
+    Local { check: LocalCheck, exec: LocalExec },
     /// Answered by the frontend itself: help, target.
     Builtin(Builtin),
     /// An account call the frontend makes through the router with the caller's own set.
@@ -175,6 +175,8 @@ pub enum SpecKind {
 pub enum AccountCall { Set(SetPermissionsReq), Replace(ReplacePermissionsReq) }
 
 pub type CustomExec = fn(&mut World, Entity, &[String]) -> Result<Vec<String>, String>;
+/// Runs in `run_line`, so a bad line answers with its usage and leaves no audit row.
+pub type LocalCheck = fn(&mut ArgReader) -> Result<(), ArgError>;
 pub type LocalExec = fn(&RuntimeEnv, &[String]) -> Result<Vec<String>, String>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,9 +189,10 @@ the executor. Building fails with `BuildError::Command(CommandError)` on a dupli
 alias, a name that is not `[a-z0-9_-]`, an alias that is neither that nor one ASCII punctuation
 mark other than `/`, `!`, `@`, `"` and `-` (so `help`'s `?` passes), a node that does not parse,
 is negated or is a wildcard (003's `allows` refuses a wildcard requirement, so the command could
-never run), a node over 56 bytes (`-<node>.others` must still fit 003's 64-byte node), or a
+never run), a node over 56 bytes (`-<node>.others` must still fit 003's 64-byte node), a
 `Custom` spec whose target is `TargetRule::None`, since a custom command runs on
-its target's world (agent).
+its target's world (agent), or a `Local` or `Account` spec whose target is not
+`TargetRule::None` (`CommandError::NoTargetAllowed`), since neither carries one (agent).
 
 ```rust
 pub struct CommandRegistry { specs: Vec<CommandSpec>, by_name: HashMap<&'static str, usize> }
@@ -209,6 +212,10 @@ pub enum CommandError {
     BadNode(&'static str),
     #[error("custom command {0} needs a target")]
     CustomNeedsTarget(&'static str),
+    #[error("command {0} needs a permission node")]
+    MissingNode(&'static str),
+    #[error("local or account command {0} runs without a target")]
+    NoTargetAllowed(&'static str),
 }
 ```
 
@@ -248,8 +255,10 @@ path, so finish execs run and the next step's accept conds see it. The flag adds
 `report_live` over this process's tables and failure counters (one game's view, since each game
 counts its own failures) with `render_text`, or `render_json` with `--json`, limited to one main
 quest with `--main`; `--live` is required, the offline form being the game binary's subcommand
-(058). The same function, `commands::quest_report(env, json, main_id) -> Vec<String>`, answers
-035's `AdminOp::QuestReport` arriving on `R.game.{id}.admin.command` (below). `prop` takes the
+(058). The same function, `commands::quest_report(env, json, Option<MainQuestId>) ->
+Result<Vec<String>, String>`, answers 035's `AdminOp::QuestReport` arriving on
+`R.game.{id}.admin.command` (below); `--main` keeps that main's rows of the live report, and a
+main the pack lacks is an error. `prop` takes the
 `PROP_*` name with or without the prefix, in any case: the parser drops a leading `PROP_` and
 hands the rest to 054's `PlayerProp::from_name`.
 
@@ -342,8 +351,10 @@ Line grammar, the same in every frontend (agent, after Grasscutter's `@uid`):
 line    = [ "/" | "!" ] name { arg } [ "@" uid ] { arg }
 ```
 
-A leading `/` or `!` is dropped. One token of the form `@<digits>` anywhere after the name sets the
-target for this line and is removed before parsing. Without it, the target is the caller's
+A leading `/` or `!` is dropped. For a `Player` or `Online` command, one token of the form
+`@<digits>` anywhere after the name sets the target for this line and is removed before parsing;
+a `TargetRule::None` command keeps it as an ordinary argument, so `announce 30 ask @10001 for
+help` announces all five words (agent). Without it, the target is the caller's
 remembered `target`, else the caller itself (players only). `target <uid>` remembers a target for
 the caller (per player, in that player's chat worker's `TargetMemory`; per process for stdin);
 `target off` forgets it. A stdin line for a `Player` or `Online` command without any target is
@@ -399,11 +410,15 @@ pub struct LineInput<'a> {
 pub enum LineResult {
     /// Needs the router; the frontend awaits it off the world task.
     Route(AdminRequest),
-    /// Answered locally: help text, target changes, parse errors, refusals.
+    /// Answered locally: help text.
     Reply(Vec<String>),
+    Invalid { error: String, usage: Option<&'static str> },
     SetTarget(Option<Uid>),
+    /// Refused before anything was sent; the frontend writes the audit row.
+    Denied { command: String, target: Option<Uid>, node: PermissionNode },
+    Unknown(String),
     /// A `Local` spec: the frontend runs it on this process with `RuntimeEnv`.
-    Local(LocalExec, Vec<String>),
+    Local { command: &'static str, exec: LocalExec, args: Vec<String> },
     /// An `Account` spec: the frontend awaits the router call with `permissions` as `held`.
     Account(AccountCall),
 }
@@ -587,7 +602,7 @@ changes nothing:
 | `Teleport` | `begin_transfer(.., TransferDest::Pos { .. }, TransferReason::Gm)` | `teleported to scene 3 (x, y, z)` |
 | `Spawn` | `spawn_monster` or `spawn_gadget` at the `CurrentAvatar`'s `Transform`, `count` times; a failure despawns the earlier ones, a monster's weapons too | `spawned 3 x 21010101` |
 | `SetProp` | bounds check, then `set_prop`, a currency or debt prop, or a stamina prop (below) | `set PROP_PLAYER_LEVEL to 60`, the value read back |
-| `UnlockMap` | 057 `scene_progress::unlock_all(.., scene)` for every scene of 017's scene table, summing the `UnlockCount`s, then `map_area::open_all` | `unlocked 312 points, 94 areas` |
+| `UnlockMap` | 057 `scene_progress::unlock_all(.., scene)` for every scene of 017's scene table, summing the `UnlockCount`s, then `scene_progress::open_all` | `unlocked 312 points, 94 areas, 40 map areas` |
 | `Godmode { on }` | insert or remove 042's `GmInvincible` on the player entity | `godmode on` |
 | `Quest { force }` | `force_accept(.., Gate::Skip` with `force`, else `Gate::Honour)` or `force_finish` | `finished quest 35104`; a blocked main lists its block reasons |
 | `Heal` | per field avatar of the player (041's `team::on_field`, official GM `REVIVE`'s team): `revive(e, ReviveHp::Ratio(1.0), HpReason::AddGm)` when dead, then `heal(e, HealAmount::MaxHpRatio(1.0), HpReason::AddGm)` | `healed 4 avatars` |
@@ -697,6 +712,7 @@ Unit tests:
 - `registry.rs`: `a_command_is_found_by_any_alias_in_any_case`,
   `a_duplicate_alias_fails_the_build`, `a_command_with_an_unparsable_node_fails_the_build`,
   `a_custom_command_without_a_target_fails_the_build`,
+  `a_local_or_account_command_with_a_target_fails_the_build`,
   `a_custom_command_runs_by_its_name_in_any_case_but_never_by_alias`,
   `help_lists_only_commands_the_caller_may_run`.
 - `frontend.rs`: `a_leading_slash_or_bang_is_ignored`, `an_at_uid_anywhere_sets_the_target`,
@@ -705,12 +721,12 @@ Unit tests:
   `a_stdin_line_without_a_target_for_a_player_command_is_refused`,
   `give_parses_into_a_grant_of_one_item`, `spawn_gadget_parses_into_a_gadget_spawn`,
   `mail_attachments_parse_as_item_and_count_pairs`, `an_unknown_command_suggests_help`,
-  `recharge_parses_into_a_product_grant`, `the_operator_permission_set_parses`,
-  `prop_and_setprop_are_one_command`, `prop_takes_the_name_with_or_without_its_prefix`,
-  `godmode_parses_on_and_off_only`, `permission_set_parses_into_an_account_call`,
-  `an_account_call_passes_the_callers_own_set_as_held`,
-  `a_refusal_and_a_local_run_each_write_one_audit_row` (the refusal half is `handle.rs`'s
-  `a_refusal_writes_one_audit_row`; the local half waits on `SpecKind::Local`),
+  `recharge_parses_into_a_product_grant`, `prop_and_setprop_are_one_command`,
+  `prop_takes_the_name_with_or_without_its_prefix`, `godmode_parses_on_and_off_only`,
+  `permission_set_parses_into_an_account_call` (the parser tests live in `commands.rs`),
+  `a_local_command_with_bad_arguments_answers_its_usage_before_it_runs`,
+  `server_wide_commands_route_without_a_target_or_the_others_node` (an `@uid` stays in
+  `announce`'s text and `permission`'s set),
   `a_negated_node_refuses_what_a_wildcard_grants`, `force_needs_its_own_node`,
   `quest_report_without_live_is_refused`, `a_remote_custom_command_parses_with_its_reported_node`,
   `an_unknown_name_everywhere_suggests_help`.
@@ -732,7 +748,9 @@ Unit tests:
   `a_dead_worker_is_replaced_by_the_next_line`,
   `a_worker_from_an_earlier_login_neither_runs_nor_answers`.
 - `handle.rs`: `unknown_names_fetch_the_command_table_at_most_once_per_gap`,
-  `a_refusal_writes_one_audit_row`, `a_refresh_replaces_the_table` (through `Console::refresh`).
+  `a_refusal_writes_one_audit_row`, `a_local_run_writes_one_audit_row`,
+  `an_account_call_passes_the_callers_own_set_as_held`, `a_refresh_replaces_the_table` (through
+  `Console::refresh`).
 - `exec.rs` (test world built with the real owning plugins and a test resource pack):
   `a_rejected_grant_leaves_the_bag_unchanged`, `heal_restores_every_team_avatar`,
   `a_currency_prop_grants_or_pays_the_difference`,
@@ -819,18 +837,20 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   checks; `GameBuilder::command` and `BuildError::Command` in 022's builder.
 - [x] `commands.rs` and `frontend.rs`: `run_line`, `required`, `render` and parser tests against
   035's `AdminOp`, then the stock `help`, `target`, `give`, `tp`, `spawn` and `prop` specs.
-- [ ] `commands.rs` and `frontend.rs`: `SpecKind::{Local, Account}`, `AccountCall` and the stock
-  `unlockmap`, `godmode`, `quest`, `quest-report`, `heal`, `kick`, `list`, `announce`, `mail`,
-  `recharge` and `permission`, as 035's other ops, 042, 057, 058 and 064 land.
+- [x] `commands.rs` and `frontend.rs`: `SpecKind::{Local, Account}`, `AccountCall` and the stock
+  `unlockmap`, `godmode`, `quest`, `quest-report`, `heal`, `kick`, `list`, `announce`, `mail` and
+  `permission`.
+- [ ] `commands.rs` and `frontend.rs`: the stock `recharge`, once 064's `GrantProduct` op lands.
 - [x] `exec.rs`: dispatch tests on a test world, then `exec` for grants, teleports, monster and
   gadget spawns, `Basic` and `Feature` props and custom ops.
-- [ ] `exec.rs`: the other ops as they land.
+- [x] `exec.rs`: `UnlockMap`.
+- [ ] `exec.rs`: `GrantProduct`, once 064 lands.
 - [x] `exec.rs`: currency, debt and stamina props.
 - [x] `remote.rs`: table tests, then the node fetch and refresh.
 - [x] `serve.rs`: the three subjects and the 30 s refresh, tested by calling the handlers.
 - [x] `serve.rs`: in-process broker test with paused time,
   `an_announcement_reaches_every_online_player_once`.
-- [ ] `serve.rs`: after `quest-report`, `a_quest_report_op_for_uid_zero_returns_the_rendered_report`.
+- [x] `serve.rs`: after `quest-report`, `a_quest_report_op_for_uid_zero_returns_the_rendered_report`.
 - [x] `chat.rs`: split, profile, target memory, language and permission tests, then the
   `ContactMessage` executor and the per-player worker (after 066's M2 contact slice). It reaches
   the console through `RuntimeEnv.console` and runs on `RuntimeEnv.audits`, drained at shutdown.
@@ -1012,3 +1032,37 @@ None.
   world of uid 0 first and answers `NotHere`, so it has to branch on uid 0 before that lookup.
   The `UnlockMap` executor and that branch are still this plan's tasks; `AuditResult` and
   `ChargeBack` never reach a game.
+- [11-21-2026] (02:08:59) The remaining stock commands on `feat/game-console-specs`:
+  `SpecKind::Local(LocalExec)` and `SpecKind::Account(AccountParser)` with `AccountCall`;
+  `run_line` answers `LineResult::Local { command, exec, args }` and `LineResult::Account` after
+  the permission check; `Console` runs a `Local` on `spawn_blocking` inside the audit tracker and
+  writes its row (outcome `ok` or the error), and sends an `Account` call to
+  `AdminRouter::{set_permissions, replace_permissions}` with the caller's own set as `held`,
+  which the router audits. Stock specs added: `unlockmap`, `quest-report` (alias `questreport`,
+  `--live` required, `--json`, `--main <id>`), `kick`, `list` (alias `online`), `announce`
+  (1 to 3600 s, 1 to 500 characters, the rest of the line joined by single spaces), `mail` (title,
+  body, at most 10 `item_id:count` attachments, ids only) and `permission` (alias `perm`).
+  `exec` runs `UnlockMap`, answering `unlocked <n> points, <n> areas, <n> map areas`; `serve.rs`
+  answers a `QuestReport` op before any player lookup, on `spawn_blocking`. Agent picks: the
+  permission set is sent as typed and the router parses it (a bad set answers its parse error),
+  so the parser does not check it; `mail`'s sender is blank, as the CLI's default;
+  `quest-report`'s argument errors surface when it runs, so they write an audit row; the frontend
+  changes live in `handle.rs` (where `Console` is) and the live failures are read through a new
+  `WorldPreset::quest_exec_failures`. `the_operator_permission_set_parses` is covered by
+  `permission_set_parses_into_an_account_call`; `a_refusal_and_a_local_run_each_write_one_audit_row`'s
+  local half is `handle.rs`'s `a_local_run_writes_one_audit_row`. Tests seen failing on `todo!()`
+  stubs first: the parser tests in `commands.rs`, `frontend.rs`'s local, account, server-wide and
+  others-node tests, `handle.rs`'s `a_local_run_writes_one_audit_row` and
+  `an_account_call_passes_the_callers_own_set_as_held`, `exec.rs`'s
+  `unlock_map_unlocks_every_point_of_the_tables` and `serve.rs`'s two quest report tests. Not
+  built: `recharge` and `GrantProduct` (064). In-game checks for `announce`, `mail`, `kick` and
+  `list`, `permission` and `unlockmap` recorded unticked in `console/INDEX.md`, not run.
+- [11-21-2026] (02:44:08) Review fixes: `SpecKind::Local` is `{ check: LocalCheck, exec }` and
+  `run_line` runs the check, so a bad `quest-report` line answers `Invalid` with its usage and
+  writes no audit row, replacing the earlier pick that audited it; the registry refuses a `Local`
+  or `Account` spec with a target (`CommandError::NoTargetAllowed`); an `@uid` word is taken out
+  of the arguments only for a `Player` or `Online` command, so `announce` and `permission` keep
+  it. The CHANGELOG lists the new kinds and reserved names. Tests seen failing first:
+  `a_local_command_with_bad_arguments_answers_its_usage_before_it_runs`,
+  `a_local_or_account_command_with_a_target_fails_the_build` and the announce text in
+  `server_wide_commands_route_without_a_target_or_the_others_node`. No new in-game check.

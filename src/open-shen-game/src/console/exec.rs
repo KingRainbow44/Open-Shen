@@ -1,10 +1,11 @@
 //! `exec`: one admin op on a player entity, handed to the crate that owns it.
 
-use open_shen_ecs::prelude::{Entity, PlayerUid, StaminaValue, World};
+use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, StaminaValue, World};
 use open_shen_player_core::basic::props::{self, PlayerProp, PropOwner, set_prop};
 use open_shen_player_core::item::{
     ActionReason, Cost, Currency, check_cost, check_grant, count, grant, pay, set_debt,
 };
+use open_shen_player_core::scene_progress::{UnlockCount, open_all, unlock_all};
 use open_shen_player_quest::state::QuestState;
 use open_shen_player_quest::{Gate, QuestError, force_accept, force_finish, state};
 use open_shen_proto::game::{
@@ -70,12 +71,12 @@ pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<Strin
         Some(admin_op::Op::Godmode(op)) => godmode(world, player, op),
         Some(admin_op::Op::Quest(op)) => quest(world, player, op),
         Some(admin_op::Op::Heal(_)) => heal_team(world, player),
+        Some(admin_op::Op::UnlockMap(_)) => unlock_map(world, player),
         Some(
             admin_op::Op::Kick(_)
             | admin_op::Op::OnlineCount(_)
             | admin_op::Op::Announce(_)
             | admin_op::Op::SendMail(_)
-            | admin_op::Op::UnlockMap(_)
             | admin_op::Op::QuestReport(_)
             | admin_op::Op::AuditResult(_)
             | admin_op::Op::ChargeBack(_),
@@ -381,6 +382,24 @@ fn heal_team(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError
     Ok(vec![format!("healed {} avatars", team.len())])
 }
 
+/// Official GM `unlockAllPointByGm` and `unlockAllAreaByGm` on every scene, then every map area.
+fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError> {
+    let data = world.resource::<GameData>().0.clone();
+    let mut unlocked = UnlockCount::default();
+    for scene in data.scene().scenes.iter() {
+        let count = unlock_all(world, player, scene.id);
+        unlocked.points += count.points;
+        unlocked.areas += count.areas;
+    }
+
+    let map_areas = open_all(world, player);
+
+    let UnlockCount { points, areas } = unlocked;
+    Ok(vec![format!(
+        "unlocked {points} points, {areas} areas, {map_areas} map areas"
+    )])
+}
+
 /// By canonical name only: on this game the name may be another command's alias.
 fn custom(world: &mut World, player: Entity, op: &CustomOp) -> Result<Vec<String>, ExecError> {
     let registry = world
@@ -405,6 +424,7 @@ impl From<ExecError> for AdminError {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{BTreeMap, HashMap};
     use std::sync::Arc;
 
     use open_shen_ecs::persist::WorldRole;
@@ -415,6 +435,7 @@ mod tests {
     };
     use open_shen_player_core::basic::resin::ResinRules;
     use open_shen_player_core::item::{BagLimits, LegendaryKeyLimit};
+    use open_shen_player_core::scene_progress::{is_area_unlocked, is_point_unlocked};
     use open_shen_proto::Packet;
     use open_shen_proto::game::{ChangeHpReason, MotionState};
     use open_shen_resources::{
@@ -422,11 +443,16 @@ mod tests {
         QuestCondType, QuestContent, QuestContentType, QuestTables, ResourcePack, SubQuestRow,
         Table, TypeName, WeaponTables,
     };
-    use open_shen_transport::admin::HealOp;
+    use open_shen_resources::{
+        MapAreaRow, MapAreaState, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables,
+        WorldAreaRow, WorldAreaType,
+    };
+    use open_shen_transport::admin::{HealOp, UnlockMapOp};
     use open_shen_types::{
         EntityCategory, EntityId, FightProp, Guid, ItemId, MainQuestId, PlayerDieType, Uid,
         UnixMillis,
     };
+    use open_shen_types::{PointId, SceneType};
     use open_shen_world_combat::StaminaRecovery;
     use open_shen_world_combat::stamina::StaminaMotion;
     use open_shen_world_combat::{
@@ -1000,6 +1026,89 @@ mod tests {
         gm_heals.sort_unstable();
         assert_eq!(gm_heals, [id(1), id(2)]);
         assert_eq!(revived, [id(2)]);
+    }
+
+    /// Scenes 3 and 101 with a locked waypoint each and an open one in 3; one closed map area.
+    fn map_pack() -> ResourcePack {
+        let waypoint = |unlocked| ScenePoint {
+            kind: ScenePointKind::SceneTransPoint,
+            unlocked,
+            ..ScenePoint::default()
+        };
+        let teyvat = BTreeMap::from([
+            (PointId(10), waypoint(false)),
+            (PointId(12), waypoint(true)),
+        ]);
+        let other = BTreeMap::from([(PointId(20), waypoint(false))]);
+        let points = HashMap::from([
+            (SceneId(3), ScenePoints { points: teyvat }),
+            (SceneId(101), ScenePoints { points: other }),
+        ]);
+        let scene = |id| SceneRow {
+            id: SceneId(id),
+            scene_type: SceneType::World,
+            ..SceneRow::default()
+        };
+        let area = WorldAreaRow {
+            id: 1,
+            scene_id: SceneId(3),
+            area_type: WorldAreaType::Level1,
+            area_id1: 1,
+            area_id2: 0,
+        };
+        let map_area = |id, map_area_state| MapAreaRow {
+            id,
+            scene_id: SceneId(3),
+            map_area_state,
+        };
+        let map_areas = vec![
+            map_area(1, MapAreaState::MistOpen),
+            map_area(2, MapAreaState::None),
+        ];
+        let tables = SceneTables {
+            scenes: Table::from_rows("scenes", vec![scene(3), scene(101)]).unwrap(),
+            points,
+            world_areas: Table::from_rows("areas", vec![area]).unwrap(),
+            map_areas: Table::from_rows("map areas", map_areas).unwrap(),
+            ..SceneTables::default()
+        };
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_avatar(AvatarTables::default());
+        pack.set_weapon(WeaponTables::default());
+        pack.set_item(ItemTables::default());
+        pack.set_scene(tables);
+        pack
+    }
+
+    #[test]
+    fn unlock_map_unlocks_every_point_of_the_tables() {
+        let mut registrar = Registrar::new();
+        registrar.add(open_shen_player_core::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: QUEST_UID,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(map_pack()),
+            now: UnixMillis(1_795_003_200_000),
+        };
+        let mut world = registry.new_world(&init, &|_| {}).world;
+        let envelope = SaveEnvelope::default();
+        let player = registry
+            .restore_player(&mut world, QUEST_UID, &envelope, WorldRole::Owner)
+            .unwrap();
+        let unlock = op(admin_op::Op::UnlockMap(UnlockMapOp::default()));
+
+        let first = exec(&mut world, player, &unlock);
+        let again = exec(&mut world, player, &unlock);
+
+        assert_eq!(first, reply("unlocked 2 points, 1 areas, 1 map areas"));
+        assert_eq!(again, reply("unlocked 0 points, 0 areas, 0 map areas"));
+        for (scene, point) in [(3, 10), (3, 12), (101, 20)] {
+            let unlocked = is_point_unlocked(&world, player, SceneId(scene), PointId(point));
+            assert!(unlocked, "point {point} of scene {scene}");
+        }
+        assert!(is_area_unlocked(&world, player, SceneId(3), 1));
     }
 
     #[test]

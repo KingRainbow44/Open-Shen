@@ -8,7 +8,10 @@ use open_shen_types::{PermissionNode, PermissionSet, Uid};
 
 use super::args::{ArgError, ArgReader, Names, tokenize};
 use super::remote::RemoteCommands;
-use super::{Builtin, CommandRegistry, CommandSpec, OpParser, SpecKind, TargetRule, registry};
+use super::{
+    AccountCall, Builtin, CommandRegistry, CommandSpec, LocalExec, OpParser, SpecKind, TargetRule,
+    registry,
+};
 
 pub struct LineInput<'a> {
     pub caller: Caller,
@@ -21,6 +24,8 @@ pub struct LineInput<'a> {
     pub line: &'a str,
 }
 
+// Only tests compare results, and never a `Local` by its function.
+#[allow(unpredictable_function_pointer_comparisons)]
 #[derive(Debug, PartialEq)]
 pub enum LineResult {
     /// Needs the router; the frontend awaits it.
@@ -41,6 +46,14 @@ pub enum LineResult {
     },
     /// Neither this game nor the region's table knows the name.
     Unknown(String),
+    /// Runs on this process; the frontend writes its audit row.
+    Local {
+        command: &'static str,
+        exec: LocalExec,
+        args: Vec<String>,
+    },
+    /// The frontend awaits the router with the caller's own set as `held`.
+    Account(AccountCall),
 }
 
 /// Pure: tokenize, find the spec (here, then remote), resolve the target, check, parse.
@@ -49,7 +62,7 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
         Ok(words) => words,
         Err(error) => return invalid(error, None),
     };
-    let Some(line) = split(words) else {
+    let Some(mut line) = split(words) else {
         return LineResult::Reply(vec!["type help for the commands".to_owned()]);
     };
 
@@ -70,7 +83,7 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
     }
 
     let usage = found.usage();
-    let Some(target) = resolve_target(found.rule(), &line, &input) else {
+    let Some(target) = resolve_target(found.rule(), &mut line.args, &input) else {
         return invalid(ArgError::Missing("@uid"), usage);
     };
     let (command, node) = found.guard();
@@ -97,6 +110,29 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
             Ok(op) => op,
             Err(error) => return invalid(error, usage),
         },
+        Found::Local(CommandSpec {
+            name,
+            kind: SpecKind::Local { check, exec },
+            ..
+        }) => {
+            return match read_all(&line.args, *check) {
+                Ok(()) => LineResult::Local {
+                    command: name,
+                    exec: *exec,
+                    args: line.args,
+                },
+                Err(error) => invalid(error, usage),
+            };
+        }
+        Found::Local(CommandSpec {
+            kind: SpecKind::Account(parser),
+            ..
+        }) => {
+            return match read_all(&line.args, *parser) {
+                Ok(call) => LineResult::Account(call),
+                Err(error) => invalid(error, usage),
+            };
+        }
         _ => custom(command, line.args),
     };
     if let Some(node) = refused_flag(&op, input.permissions) {
@@ -142,11 +178,9 @@ pub fn render(result: Result<AdminOutcome, AdminError>) -> Vec<String> {
     }
 }
 
-/// A line split into its command, its arguments and the `@uid` taken out of them.
 struct Line {
     name: String,
     args: Vec<String>,
-    at: Option<Uid>,
 }
 
 #[derive(Clone, Copy)]
@@ -180,18 +214,24 @@ impl<'a> Found<'a> {
     }
 }
 
-/// `None` when a player command has no target: no `@uid`, none remembered, no own uid.
-fn resolve_target(rule: TargetRule, line: &Line, input: &LineInput<'_>) -> Option<Option<Uid>> {
+/// Takes a targeted command's `@uid` out of `args`; `None` if no `@uid`, remembered or own uid.
+fn resolve_target(
+    rule: TargetRule,
+    args: &mut Vec<String>,
+    input: &LineInput<'_>,
+) -> Option<Option<Uid>> {
     if rule == TargetRule::None {
         return Some(None);
     }
 
+    let at = args.iter().position(|word| at_uid(word).is_some());
+    let at = at.and_then(|index| at_uid(&args.remove(index)));
     let own = match &input.caller {
         Caller::Player(uid) => Some(*uid),
         _ => None,
     };
 
-    line.at.or(input.remembered).or(own).map(Some)
+    at.or(input.remembered).or(own).map(Some)
 }
 
 /// A flag's node is known only once the line parsed: `quest accept --force`.
@@ -218,14 +258,7 @@ fn split(mut words: Vec<String>) -> Option<Line> {
         false => name,
     };
 
-    let at = words.iter().position(|word| at_uid(word).is_some());
-    let at = at.and_then(|index| at_uid(&words.remove(index)));
-
-    Some(Line {
-        name,
-        args: words,
-        at,
-    })
+    Some(Line { name, args: words })
 }
 
 fn at_uid(word: &str) -> Option<Uid> {
@@ -241,6 +274,16 @@ fn parse(parser: OpParser, args: &[String], names: &Names<'_>) -> Result<AdminOp
     let op = parser(&mut reader, names)?;
     reader.finish()?;
     Ok(op)
+}
+
+fn read_all<T>(
+    args: &[String],
+    read: impl FnOnce(&mut ArgReader<'_>) -> Result<T, ArgError>,
+) -> Result<T, ArgError> {
+    let mut reader = ArgReader::new(args);
+    let value = read(&mut reader)?;
+    reader.finish()?;
+    Ok(value)
 }
 
 /// The canonical name, never the typed token: node and the target game match names only.
@@ -320,7 +363,7 @@ mod tests {
     use open_shen_transport::ServerId;
     use open_shen_transport::admin::QuestOp;
     use open_shen_transport::proto::{
-        CommandInfo, CommandTargetRule, ListCommandsRsp, RegisteredCommand,
+        CommandInfo, CommandTargetRule, ListCommandsRsp, RegisteredCommand, SetPermissionsReq,
     };
 
     use super::*;
@@ -572,6 +615,107 @@ mod tests {
         assert!(is_denied(&as_me("command.give", "snow 30"), "command.snow"));
         let own = routed(as_me("command.snow", "snow 30"));
         assert_eq!(own.target, Some(ME));
+    }
+
+    #[test]
+    fn a_local_command_runs_here_after_its_permission_check() {
+        assert!(is_denied(
+            &as_me("command.give", "quest-report --live"),
+            "command.questreport"
+        ));
+
+        let local = as_console("questreport --live --json");
+
+        let LineResult::Local { command, args, .. } = local else {
+            panic!("expected a local run, got {local:?}");
+        };
+        assert_eq!(command, "quest-report");
+        assert_eq!(args, ["--live", "--json"]);
+    }
+
+    #[test]
+    fn a_local_command_with_bad_arguments_answers_its_usage_before_it_runs() {
+        let usage = Some("quest-report --live [--json] [--main <id>]");
+        for (line, error) in [
+            ("quest-report", "missing --live"),
+            ("quest-report --live --main", "missing main_id"),
+            ("quest-report --live --verbose", "unexpected --verbose"),
+            ("quest-report --live @100000002", "unexpected @100000002"),
+        ] {
+            let error = error.to_owned();
+            assert_eq!(
+                as_console(line),
+                LineResult::Invalid { error, usage },
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_account_command_needs_the_admin_node_and_parses_its_call() {
+        let admin = "admin.account.permissions";
+        assert!(is_denied(
+            &as_me("command.*", "permission set 7 command.give"),
+            admin
+        ));
+
+        let call = as_me(admin, "perm set 7 command.give");
+
+        let set = SetPermissionsReq {
+            account_id: 7,
+            permissions: "command.give".to_owned(),
+            ..SetPermissionsReq::default()
+        };
+        assert_eq!(call, LineResult::Account(AccountCall::Set(set)));
+        assert_eq!(
+            as_me(admin, "permission set 7"),
+            LineResult::Invalid {
+                error: "missing permissions".to_owned(),
+                usage: Some("permission set <account_id> <P,...> | permission replace <FROM> <TO>"),
+            }
+        );
+    }
+
+    #[test]
+    fn server_wide_commands_route_without_a_target_or_the_others_node() {
+        let list = routed(as_me("command.list", "list"));
+        assert_eq!(list.target, None);
+        assert!(matches!(list.op.op, Some(admin_op::Op::OnlineCount(_))));
+
+        let banner = routed(as_me(
+            "command.announce",
+            "announce 30 ask @100000002 for help",
+        ));
+        assert_eq!(banner.target, None);
+        let Some(admin_op::Op::Announce(announce)) = banner.op.op else {
+            panic!("not an announce");
+        };
+        assert_eq!(announce.text, "ask @100000002 for help");
+
+        let grant = "permission set 7 @5";
+        let set = SetPermissionsReq {
+            account_id: 7,
+            permissions: "@5".to_owned(),
+            ..SetPermissionsReq::default()
+        };
+        assert_eq!(
+            as_console(grant),
+            LineResult::Account(AccountCall::Set(set))
+        );
+    }
+
+    #[test]
+    fn mail_and_kick_for_another_player_need_their_others_nodes() {
+        assert!(is_denied(
+            &as_me("command.mail", "mail hi there @100000002"),
+            "command.mail.others"
+        ));
+        assert!(is_denied(
+            &as_me("command.kick", "kick @100000002"),
+            "command.kick.others"
+        ));
+        let mail = routed(as_me("command.mail", "mail hi there"));
+        assert_eq!(mail.target, Some(ME));
     }
 
     #[test]

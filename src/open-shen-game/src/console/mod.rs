@@ -16,12 +16,15 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::{Entity, Resource, World};
 use open_shen_transport::admin::AdminOp;
+use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 
 pub use handle::{ConsoleHandle, Executed, LineCall, TargetChange};
 pub use registry::{CommandError, CommandRegistry};
 pub use stdin::{run_stdin, serve_with_stdin};
 
 use args::{ArgError, ArgReader, Names};
+
+use crate::runtime::RuntimeEnv;
 
 pub struct CommandSpec {
     /// `[a-z0-9_-]`, unique across every name and alias.
@@ -51,13 +54,30 @@ pub enum SpecKind {
     Op(OpParser),
     /// A builder command: args travel raw as `AdminOp::Custom` and run on the target's world.
     Custom(CustomExec),
+    /// Runs on the game process that read the line, with no target: quest-report.
+    Local { check: LocalCheck, exec: LocalExec },
     /// Answered by the frontend itself.
     Builtin(Builtin),
+    /// An account call the frontend makes through the router, the caller's own set as `held`.
+    Account(AccountParser),
 }
 
 pub type OpParser = fn(&mut ArgReader<'_>, &Names<'_>) -> Result<AdminOp, ArgError>;
 
 pub type CustomExec = fn(&mut World, Entity, &[String]) -> Result<Vec<String>, String>;
+
+/// Runs in `run_line`, so a bad line answers with its usage and leaves no audit row.
+pub type LocalCheck = fn(&mut ArgReader<'_>) -> Result<(), ArgError>;
+
+pub type LocalExec = fn(&RuntimeEnv, &[String]) -> Result<Vec<String>, String>;
+
+pub type AccountParser = fn(&mut ArgReader<'_>) -> Result<AccountCall, ArgError>;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum AccountCall {
+    Set(SetPermissionsReq),
+    Replace(ReplacePermissionsReq),
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Builtin {

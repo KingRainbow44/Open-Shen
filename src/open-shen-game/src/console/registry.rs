@@ -21,6 +21,8 @@ pub enum CommandError {
     CustomNeedsTarget(&'static str),
     #[error("command {0} needs a permission node")]
     MissingNode(&'static str),
+    #[error("local or account command {0} runs without a target")]
+    NoTargetAllowed(&'static str),
 }
 
 impl CommandRegistry {
@@ -76,10 +78,14 @@ fn check(spec: &CommandSpec) -> Result<(), CommandError> {
         (None, SpecKind::Builtin(_)) => {}
         (None, _) => return Err(CommandError::MissingNode(spec.name)),
     }
-    if matches!(spec.kind, SpecKind::Custom(_)) && spec.target == TargetRule::None {
-        return Err(CommandError::CustomNeedsTarget(spec.name));
+    match (&spec.kind, spec.target) {
+        (SpecKind::Custom(_), TargetRule::None) => Err(CommandError::CustomNeedsTarget(spec.name)),
+        (
+            SpecKind::Local { .. } | SpecKind::Account(_),
+            TargetRule::Player | TargetRule::Online,
+        ) => Err(CommandError::NoTargetAllowed(spec.name)),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 fn check_node(node: &'static str) -> Result<(), CommandError> {
@@ -121,8 +127,9 @@ mod tests {
     use open_shen_transport::admin::AdminOp;
 
     use super::*;
-    use crate::console::Builtin;
     use crate::console::args::{ArgError, ArgReader, Names};
+    use crate::console::{AccountCall, Builtin};
+    use crate::runtime::RuntimeEnv;
 
     fn spec(
         name: &'static str,
@@ -233,6 +240,44 @@ mod tests {
         let built = CommandRegistry::new(vec![custom("rain", TargetRule::None)]);
 
         assert_eq!(built.err(), Some(CommandError::CustomNeedsTarget("rain")));
+    }
+
+    fn no_args(_: &mut ArgReader<'_>) -> Result<(), ArgError> {
+        Ok(())
+    }
+
+    fn report(_: &RuntimeEnv, _: &[String]) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+
+    fn grant(_: &mut ArgReader<'_>) -> Result<AccountCall, ArgError> {
+        Err(ArgError::Missing("account_id"))
+    }
+
+    #[test]
+    fn a_local_or_account_command_with_a_target_fails_the_build() {
+        let local = |target| CommandSpec {
+            target,
+            kind: SpecKind::Local {
+                check: no_args,
+                exec: report,
+            },
+            ..spec("report", &[], "command.report")
+        };
+        let account = |target| CommandSpec {
+            target,
+            kind: SpecKind::Account(grant),
+            ..spec("grant", &[], "command.grant")
+        };
+
+        for target in [TargetRule::Player, TargetRule::Online] {
+            let built = CommandRegistry::new(vec![local(target)]);
+            assert_eq!(built.err(), Some(CommandError::NoTargetAllowed("report")));
+            let built = CommandRegistry::new(vec![account(target)]);
+            assert_eq!(built.err(), Some(CommandError::NoTargetAllowed("grant")));
+        }
+        let server_wide = vec![local(TargetRule::None), account(TargetRule::None)];
+        assert!(CommandRegistry::new(server_wide).is_ok());
     }
 
     #[test]

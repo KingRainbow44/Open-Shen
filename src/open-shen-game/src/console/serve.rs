@@ -6,18 +6,19 @@ use std::time::Duration;
 use open_shen_ecs::prelude::{PlayerIndex, Recipient, send};
 use open_shen_proto::game::{AnnounceData, ServerAnnounceNotify};
 use open_shen_transport::admin::{
-    AdminCommandReq, AdminCommandRsp, AdminError, Caller, RunCommandReq, RunCommandRsp,
-    ServerAnnounce,
+    AdminCommandReq, AdminCommandRsp, AdminError, Caller, QuestReportOp, RunCommandReq,
+    RunCommandRsp, ServerAnnounce, admin_op,
 };
 use open_shen_transport::catalogue::game;
 use open_shen_transport::{BrokerError, Delivery, Request, Service, Subscription};
-use open_shen_types::{PermissionSet, Retcode, Uid, UnixMillis};
+use open_shen_types::{MainQuestId, PermissionSet, Retcode, Uid, UnixMillis};
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::debug;
 
+use super::commands;
 use super::exec::exec;
 use super::handle::{Console, LineCall};
 use crate::runtime::{RuntimeEnv, WorldError};
@@ -98,6 +99,10 @@ pub(crate) async fn command(
 ) -> Result<Vec<String>, AdminError> {
     let uid = Uid(request.uid);
     let op = request.op.clone().unwrap_or_default();
+    if let Some(admin_op::Op::QuestReport(report)) = &op.op {
+        return quest_report(env, report).await;
+    }
+
     let world = env.login.locator.world_of(uid).ok_or(AdminError::NotHere)?;
     let ran = world
         .run(move |cx| {
@@ -111,6 +116,18 @@ pub(crate) async fn command(
         Ok(outcome) => outcome,
         Err(WorldError::Gone(_)) => Err(AdminError::NotHere),
         Err(error) => Err(AdminError::Internal(error.to_string())),
+    }
+}
+
+/// Needs no player: the router sends it with uid 0.
+async fn quest_report(env: &RuntimeEnv, op: &QuestReportOp) -> Result<Vec<String>, AdminError> {
+    let main = (op.main_id != 0).then_some(MainQuestId(op.main_id));
+    let (env, json) = (env.clone(), op.json);
+    let report = tokio::task::spawn_blocking(move || commands::quest_report(&env, json, main));
+
+    match report.await {
+        Ok(report) => report.map_err(AdminError::BadArgument),
+        Err(error) => Err(AdminError::Internal(format!("the report task: {error}"))),
     }
 }
 
@@ -193,9 +210,13 @@ pub(crate) fn announce_notify(announce: &ServerAnnounce, now: UnixMillis) -> Ser
 #[cfg(test)]
 mod tests {
     use open_shen_proto::Packet;
-    use open_shen_resources::Lang;
+    use open_shen_resources::{
+        AcceptData, Lang, LogicType, MainQuestRow, OverlaySource, QuestContent, QuestContentType,
+        QuestExecType, QuestTables, ResourcePack, SubQuestRow, Table, TypeName,
+    };
     use open_shen_transport::Context;
     use open_shen_transport::admin::{AdminOp, CallerInfo, GrantItemsOp, admin_op};
+    use open_shen_types::QuestId;
 
     use super::*;
     use crate::config::LoginSaveConfig;
@@ -215,6 +236,108 @@ mod tests {
         };
 
         assert_eq!(command(&env, &request).await, Err(AdminError::NotHere));
+    }
+
+    /// Main 901 runs, main 902 waits on a finish content from a later client.
+    fn quest_pack() -> ResourcePack {
+        let step = |id, main, kind| SubQuestRow {
+            id: QuestId(id),
+            main: MainQuestId(main),
+            order: 1,
+            accept: Some(AcceptData {
+                cond_comb: LogicType::None,
+                conds: Vec::new(),
+                begin_exec: Vec::new(),
+                source: OverlaySource::Curated,
+            }),
+            finish_cond: vec![QuestContent {
+                kind,
+                ..QuestContent::default()
+            }],
+            ..SubQuestRow::default()
+        };
+        let later = TypeName::Unknown("QUEST_CONTENT_FROM_A_LATER_CLIENT".into());
+        let subs = vec![
+            step(90101, 901, TypeName::Known(QuestContentType::FinishPlot)),
+            step(90201, 902, later),
+        ];
+        let main = |id| MainQuestRow {
+            id: MainQuestId(id),
+            ..MainQuestRow::default()
+        };
+        let quests = QuestTables::new(
+            Table::from_rows("mains", vec![main(901), main(902)]).unwrap(),
+            Table::from_rows("subs", subs).unwrap(),
+            Table::default(),
+            Table::default(),
+        );
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_quest(quests);
+        pack
+    }
+
+    fn report_request(json: bool, main_id: u32) -> AdminCommandReq {
+        let report = QuestReportOp {
+            json,
+            main_id,
+            ..QuestReportOp::default()
+        };
+        AdminCommandReq {
+            uid: 0,
+            caller: Some(CallerInfo::default()),
+            op: Some(AdminOp {
+                op: Some(admin_op::Op::QuestReport(report)),
+                ..AdminOp::default()
+            }),
+            ..AdminCommandReq::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_quest_report_op_for_uid_zero_returns_the_rendered_report() {
+        let mut env = env(empty_registry());
+        env.data = Arc::new(quest_pack());
+        let failures = env.preset.quest_exec_failures();
+        failures.record(MainQuestId(901), QuestExecType::SetQuestVar);
+
+        let text = command(&env, &report_request(false, 0)).await.unwrap();
+
+        assert_eq!(
+            text[0],
+            "pack 7.2.0: 2 main quests, 1 startable, 1 blocked, 0 recovered"
+        );
+        let failed = "main 901: exec QUEST_EXEC_SET_QUEST_VAR failed 1 times";
+        assert!(text.iter().any(|line| line == failed), "{text:?}");
+    }
+
+    #[tokio::test]
+    async fn a_quest_report_for_one_main_keeps_only_that_main() {
+        let mut env = env(empty_registry());
+        env.data = Arc::new(quest_pack());
+        let failures = env.preset.quest_exec_failures();
+        failures.record(MainQuestId(901), QuestExecType::SetQuestVar);
+
+        let blocked = command(&env, &report_request(true, 902)).await.unwrap();
+        let running = command(&env, &report_request(false, 901)).await.unwrap();
+        let unknown = command(&env, &report_request(false, 903)).await;
+
+        let [json] = blocked.as_slice() else {
+            panic!("one json line expected, got {blocked:?}");
+        };
+        assert!(json.contains(r#""mains":1"#), "{json}");
+        assert!(json.contains(r#""startable":0"#), "{json}");
+        assert!(json.contains(r#""main":902"#), "{json}");
+        assert!(json.contains(r#""failed_execs":[]"#), "{json}");
+        assert_eq!(
+            running[0],
+            "pack 7.2.0: 1 main quests, 1 startable, 0 blocked, 0 recovered"
+        );
+        assert_eq!(
+            running.last().unwrap(),
+            "main 901: exec QUEST_EXEC_SET_QUEST_VAR failed 1 times"
+        );
+        let missing = "main 903 is not in MainQuestExcelConfigData".to_owned();
+        assert_eq!(unknown, Err(AdminError::BadArgument(missing)));
     }
 
     #[tokio::test]

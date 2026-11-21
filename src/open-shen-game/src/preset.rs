@@ -174,6 +174,11 @@ impl WorldPreset {
         }
     }
 
+    /// Shared with every world, so a live quest report reads the whole process's failures.
+    pub(crate) fn quest_exec_failures(&self) -> &QuestExecFailures {
+        &self.quest_exec_failures
+    }
+
     /// Passed to `Registry::new_world`, so it runs before any plugin's `init_world`.
     pub fn insert(&self, world: &mut World) {
         world.insert_resource(self.scene);

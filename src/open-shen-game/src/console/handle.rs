@@ -13,6 +13,7 @@ use tracing::warn;
 use super::args::Names;
 use super::frontend::{LineInput, LineResult, render, run_line};
 use super::remote::RemoteCommands;
+use super::{AccountCall, LocalExec};
 use crate::runtime::RuntimeEnv;
 
 /// Any player can chat an unknown name, so those fetch node's table at most this often.
@@ -158,6 +159,18 @@ impl Console {
                 let unknown = AdminError::UnknownCommand(format!("{name}; type help"));
                 (Err(unknown), TargetChange::Keep)
             }
+            LineResult::Local {
+                command,
+                exec,
+                args,
+            } => {
+                let ran = self.local(&call.caller, command, exec, args).await;
+                (ran, TargetChange::Keep)
+            }
+            LineResult::Account(account) => {
+                let changed = self.account(&call.caller, call.permissions, account).await;
+                (changed, TargetChange::Keep)
+            }
         }
     }
 
@@ -217,13 +230,80 @@ impl Console {
         run_line(&self.env.commands, input)
     }
 
-    /// On the audit tracker, so a late op still writes its row, at shutdown too.
     async fn route(&self, request: AdminRequest) -> Result<Vec<String>, AdminError> {
-        let (router, audits) = (self.router.clone(), &self.env.audits);
-        let run = audits.spawn(async move { router.run(request).await });
+        let router = self.router.clone();
+        let run = async move { router.run(request).await.map(|outcome| outcome.lines) };
+
+        self.tracked(run).await
+    }
+
+    /// Off the async threads (a quest report walks every main quest); the router never sees it.
+    async fn local(
+        &self,
+        caller: &Caller,
+        command: &'static str,
+        exec: LocalExec,
+        args: Vec<String>,
+    ) -> Result<Vec<String>, AdminError> {
+        let (env, router) = (self.env.clone(), self.router.clone());
+        let region = self.env.broker.scope().as_str().to_owned();
+        let caller = caller.clone();
+
+        self.tracked(async move {
+            let ran = tokio::task::spawn_blocking(move || exec(&env, &args)).await;
+            let ran = match ran {
+                Ok(Ok(lines)) => Ok(lines),
+                Ok(Err(error)) => Err(AdminError::BadArgument(error)),
+                Err(error) => Err(AdminError::Internal(format!("the command task: {error}"))),
+            };
+
+            let outcome = match &ran {
+                Ok(_) => "ok".to_owned(),
+                Err(error) => error.to_string(),
+            };
+            router
+                .audit(audit_entry(&region, &caller, command, None, outcome))
+                .await;
+
+            ran
+        })
+        .await
+    }
+
+    /// The router audits it; `held` keeps a caller from granting a node it lacks.
+    async fn account(
+        &self,
+        caller: &Caller,
+        held: &PermissionSet,
+        call: AccountCall,
+    ) -> Result<Vec<String>, AdminError> {
+        let (router, caller, held) = (self.router.clone(), caller.clone(), held.clone());
+
+        self.tracked(async move {
+            match call {
+                AccountCall::Set(request) => {
+                    let account = router.set_permissions(&caller, &held, request).await?;
+                    let (id, set) = (account.account_id, account.permissions);
+                    Ok(vec![format!("account {id} now holds {set}")])
+                }
+                AccountCall::Replace(request) => {
+                    let changed = router.replace_permissions(&caller, &held, request).await?;
+                    Ok(vec![format!("replaced the set on {changed} accounts")])
+                }
+            }
+        })
+        .await
+    }
+
+    /// On the audit tracker, so a late call still writes its row, at shutdown too.
+    async fn tracked<F>(&self, call: F) -> Result<Vec<String>, AdminError>
+    where
+        F: Future<Output = Result<Vec<String>, AdminError>> + Send + 'static,
+    {
+        let run = self.env.audits.spawn(call);
 
         match tokio::time::timeout(self.reply_timeout, run).await {
-            Ok(Ok(outcome)) => outcome.map(|outcome| outcome.lines),
+            Ok(Ok(outcome)) => outcome,
             Ok(Err(error)) => Err(AdminError::Internal(format!("the command task: {error}"))),
             Err(_) => Err(AdminError::Timeout("the command".to_owned())),
         }
@@ -237,16 +317,27 @@ impl Console {
         target: Option<Uid>,
         refused: &AdminError,
     ) {
-        let entry = AuditEntry {
-            at_ms: UnixMillis::now().0,
-            caller: caller.to_string(),
-            op: command.to_owned(),
-            region: self.env.broker.scope().as_str().to_owned(),
-            target_uid: target.map_or(0, |uid| uid.0),
-            outcome: refused.to_string(),
-            ..AuditEntry::default()
-        };
+        let region = self.env.broker.scope().as_str();
+        let entry = audit_entry(region, caller, command, target, refused.to_string());
         self.router.audit(entry).await;
+    }
+}
+
+fn audit_entry(
+    region: &str,
+    caller: &Caller,
+    command: &str,
+    target: Option<Uid>,
+    outcome: String,
+) -> AuditEntry {
+    AuditEntry {
+        at_ms: UnixMillis::now().0,
+        caller: caller.to_string(),
+        op: command.to_owned(),
+        region: region.to_owned(),
+        target_uid: target.map_or(0, |uid| uid.0),
+        outcome,
+        ..AuditEntry::default()
     }
 }
 
@@ -255,8 +346,8 @@ mod tests {
     use open_shen_transport::admin::{AdminOp, GrantItemsOp, admin_op};
     use open_shen_transport::catalogue::sdk;
     use open_shen_transport::proto::{
-        AppendAuditRsp, CommandInfo, CommandTargetRule, ListCommandsRsp, LocatePlayersRsp,
-        RegisteredCommand,
+        AccountInfo, AppendAuditRsp, CommandInfo, CommandTargetRule, GetAccountRsp,
+        ListCommandsRsp, LocatePlayersRsp, RegisteredCommand, SetPermissionsRsp,
     };
     use open_shen_transport::{
         Broker, BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, Scope,
@@ -356,6 +447,108 @@ mod tests {
         assert_eq!((entry.op.as_str(), entry.target_uid), ("give", 100_000_001));
         let second = tokio::time::timeout(Duration::from_millis(50), audits.next()).await;
         assert!(second.is_err(), "one row only");
+    }
+
+    /// `line` from `caller` holding `held`, on its own task so the test can answer the broker.
+    fn spawn_line(
+        console: &Arc<Console>,
+        caller: Caller,
+        held: &str,
+        line: &'static str,
+    ) -> tokio::task::JoinHandle<Executed> {
+        let (console, held) = (console.clone(), PermissionSet::parse(held).unwrap());
+        tokio::spawn(async move {
+            let call = LineCall {
+                caller,
+                permissions: &held,
+                remembered: None,
+                lang: None,
+                line,
+            };
+            console.execute(call).await
+        })
+    }
+
+    #[tokio::test]
+    async fn a_local_run_writes_one_audit_row() {
+        let (bus, game) = game_broker();
+        let sdk_broker = broker(&bus, Scope::Global, ServiceKind::Sdk);
+        let append = sdk_broker.route(&sdk::AUDIT_APPEND);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Sdk));
+        let mut audits = sdk_broker.serve(&append, group).await.unwrap();
+        let login_save = LoginSaveConfig::default();
+        let (env, _saves) = env_on(empty_registry(), RuntimeConfig::default(), game, login_save);
+        let console = Arc::new(Console::new(env, Lang::En, Duration::from_secs(10)));
+        let operator = Caller::Console { server: GAME };
+
+        let ran = spawn_line(&console, operator, "*", "quest-report --live");
+        let audit = within(audits.next()).await.unwrap();
+        let entry = audit.message.entry.clone().unwrap();
+        audit.reply(&AppendAuditRsp::default()).await.unwrap();
+
+        let executed = within(ran).await.unwrap();
+        assert!(
+            executed.lines[0].starts_with("pack 7.2.0: 0 main quests"),
+            "{:?}",
+            executed.lines
+        );
+        assert_eq!(
+            (entry.op.as_str(), entry.target_uid, entry.outcome.as_str()),
+            ("quest-report", 0, "ok")
+        );
+        let second = tokio::time::timeout(Duration::from_millis(50), audits.next()).await;
+        assert!(second.is_err(), "one row only");
+    }
+
+    #[tokio::test]
+    async fn an_account_call_passes_the_callers_own_set_as_held() {
+        let (bus, game) = game_broker();
+        let sdk_broker = broker(&bus, Scope::Global, ServiceKind::Sdk);
+        let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Sdk));
+        let get = sdk_broker.route(&sdk::ACCOUNT_GET);
+        let mut gets = sdk_broker.serve(&get, group()).await.unwrap();
+        let set = sdk_broker.route(&sdk::ACCOUNT_SET_PERMISSIONS);
+        let mut sets = sdk_broker.serve(&set, group()).await.unwrap();
+        let append = sdk_broker.route(&sdk::AUDIT_APPEND);
+        let mut audits = sdk_broker.serve(&append, group()).await.unwrap();
+        let login_save = LoginSaveConfig::default();
+        let (env, _saves) = env_on(empty_registry(), RuntimeConfig::default(), game, login_save);
+        let console = Arc::new(Console::new(env, Lang::En, Duration::from_secs(10)));
+        let account = |permissions: &str| AccountInfo {
+            account_id: 7,
+            permissions: permissions.to_owned(),
+            ..AccountInfo::default()
+        };
+        let player = Caller::Player(Uid(100_000_001));
+        let held = "admin.account.permissions,command.give";
+
+        let refused = spawn_line(&console, player, held, "permission set 7 command.*");
+        let asked = within(gets.next()).await.unwrap();
+        let current = GetAccountRsp {
+            account: Some(account("")),
+            ..GetAccountRsp::default()
+        };
+        asked.reply(&current).await.unwrap();
+        let audit = within(audits.next()).await.unwrap();
+        audit.reply(&AppendAuditRsp::default()).await.unwrap();
+        let refused = within(refused).await.unwrap();
+
+        let operator = Caller::Console { server: GAME };
+        let granted = spawn_line(&console, operator, "*", "permission set 7 command.*");
+        let asked = within(gets.next()).await.unwrap();
+        asked.reply(&current).await.unwrap();
+        let written = within(sets.next()).await.unwrap();
+        let rsp = SetPermissionsRsp {
+            account: Some(account(&written.message.permissions)),
+            ..SetPermissionsRsp::default()
+        };
+        written.reply(&rsp).await.unwrap();
+        let audit = within(audits.next()).await.unwrap();
+        audit.reply(&AppendAuditRsp::default()).await.unwrap();
+        let granted = within(granted).await.unwrap();
+
+        assert_eq!(refused.lines, ["error: no permission: command.*"]);
+        assert_eq!(granted.lines, ["account 7 now holds command.*"]);
     }
 
     fn listing(names: &[&str]) -> ListCommandsRsp {
