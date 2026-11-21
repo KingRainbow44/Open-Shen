@@ -61,8 +61,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   monster or gadget config (with `lightWeightRemove`), its `combat.property` HP guards
   (`CombatProperty`) and its `move` type (`ConfigMove`).
 - `binout/gadget.rs`: `GadgetConfigs`, the `combat.property` block (`GadgetCombatProperty`: hp,
-  attack, defense, lock HP, invincible, creator property) of each `BinOutput/Gadget` config by
-  name; an absent folder loads none, a name in two files keeps the first.
+  attack, defense, lock HP, invincible, creator property, `level` and `LevelOption`) and the
+  `equipment.attachTo` point (`attach_point`, a monster weapon's part) of each `BinOutput/Gadget`
+  config by name; an absent folder loads none, a name in two files keeps the first.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` by the
   names the pack gives them (`monterEliteAbilityName` as spelt; `nonHumanoidMoveAbilities` `None`
   while the pack lacks it); `ElementReactions`, its attack tag reaction and amplify tables.
@@ -81,8 +82,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/scene_point_array.rs`: `ScenePointArrays`, `PointArray` and `PlatformPoint` (the
   fields official `initByPointArray` reads) from
   `BinOutput/Scene/PointArray/scene<N>_point_array.json`, read into `SceneTables` when present.
-- `binout/scene_route.rs`: `SceneRoutes`, `SceneRoute`, `SceneRouteType` and `RouteWaypoint` (the
-  `ConfigRoute` fields official `PlatformRoute::init` reads) from every block file of
+- `binout/scene_route.rs`: `SceneRoutes`, `SceneRoute`, `SceneRouteType`, `RotType`,
+  `RotAngleType` and `RouteWaypoint` (the `ConfigRoute` fields official `PlatformRoute::init`
+  reads, the `rotType` turns included) from every block file of
   `BinOutput/LevelDesign/Routes`, by the file's `sceneId` and `localId`; a route id twice in one
   scene fails, and the folder is read into `SceneTables` when present.
 - `binout/talent.rs`: `OpenConfigTable`, the `BinOutput/Talent/**` open configs by name (a name in

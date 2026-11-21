@@ -12,13 +12,13 @@ use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
     AbilityTables, AnimalEntity, AvatarCurveRow, ChestDropFixRow, ChestDropFixes, ChestDropRow,
     ChestDrops, ConstValueRow, ConstValues, CurveInfo, DropTables, DungeonChallengeRow,
-    DungeonTables, EnvAnimalGatherRow, GadgetCombatProperty, GadgetCurveInfo, GadgetCurveRow,
-    GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop, InteractAction,
-    InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MonsterMultiPlayerRow,
-    MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PlatformPoint, PointArray,
-    PropGrowCurve, ReliquaryRow, ResourcePack, RouteFile, RouteWaypoint, ScenePointArrays,
-    SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable, WeaponRow,
-    WeaponTables, WorldLevelRow,
+    DungeonTables, EnvAnimalGatherRow, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo,
+    GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop,
+    InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType,
+    MonsterMultiPlayerRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables,
+    PlatformPoint, PointArray, PropGrowCurve, ReliquaryRow, ResourcePack, RotType, RouteFile,
+    RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
+    Table as ResourceTable, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,
@@ -77,6 +77,8 @@ pub(crate) const LEVELED: GadgetId = GadgetId(70000010);
 pub(crate) const HALF_BUILT_ROUTE: u32 = 10;
 /// A route with no points, half built as well.
 pub(crate) const EMPTY_ROUTE: u32 = 11;
+/// `ROT_ROUND`, one way along x from 150 to 170 at 2 m/s, the end point facing y 90.
+pub(crate) const ROUND_ROUTE: u32 = 12;
 /// Group 8's config 1 opens with tag `low chest` from `Server/ChestDropFix`.
 pub(crate) const FIXED_GROUP: u32 = 8;
 pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
@@ -87,7 +89,10 @@ pub(crate) const HP_CHEST: GadgetId = GadgetId(70210103);
 /// A `GatherObject` whose config gives it 99999 HP, like 7.2's ore vein; gather point 7002.
 pub(crate) const ORE_VEIN: GadgetId = GadgetId(70520005);
 pub(crate) const ORE_VEIN_POINT: u32 = 7002;
+/// Attaches to `equip01`, by its config's `equipment.attachTo`.
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
+/// Attaches to `equip03`, like 7.2's Cryo Hilichurl spear.
+pub(crate) const MONSTER_SPEAR: GadgetId = GadgetId(42101019);
 /// Typed `EnvAnimal`: 60 s alive, a 4 m escape radius, 1 s to escape, one `BUTTERFLY_WING`.
 pub(crate) const BUTTERFLY: GadgetId = GadgetId(70590006);
 pub(crate) const BUTTERFLY_WING: ItemId = ItemId(100072);
@@ -292,7 +297,8 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(WORKTOP, "Worktop", ""),
         gadget_row(PLATFORM, "Platform", ""),
         gadget_row(QUEST_HARP, "QuestGadget", ""),
-        gadget_row(MONSTER_WEAPON, "MonsterEquip", ""),
+        hp_row(MONSTER_WEAPON, "MonsterEquip", "MonEquip_Club"),
+        hp_row(MONSTER_SPEAR, "MonsterEquip", "MonEquip_Spear"),
         gadget_row(BUTTERFLY, "EnvAnimal", ""),
         gadget_row(ROWLESS_BUTTERFLY, "EnvAnimal", ""),
         gadget_row(FIREFLY, "EnvAnimal", ""),
@@ -389,7 +395,9 @@ fn gadget_tables() -> GadgetTables {
                 };
                 (name.to_owned(), property)
             })
-            .collect(),
+            .collect::<GadgetConfigs>()
+            .with_attach_point("MonEquip_Club", "equip01")
+            .with_attach_point("MonEquip_Spear", "equip03"),
         props: ResourceTable::from_rows("GadgetPropExcelConfigData.json", vec![leveled_prop()])
             .unwrap(),
         curves: ResourceTable::from_rows("GadgetCurveExcelConfigData.json", vec![level_1_curve()])
@@ -731,6 +739,9 @@ fn routes() -> SceneRoutes {
     seelie[2].reach_stop = true;
     seelie[4].reach_stop = true;
     seelie[4].has_reach_event = true;
+    let mut round = vec![point(150.0, 150.0, 2.0), point(170.0, 150.0, 2.0)];
+    round[1].rot_round_reach_dir = Vec3::new(0.0, 90.0, 0.0);
+    round[1].rot_round_leave_dir = Vec3::new(0.0, 90.0, 0.0);
     let file = RouteFile {
         scene_id: BIG_WORLD,
         routes: vec![
@@ -752,6 +763,10 @@ fn routes() -> SceneRoutes {
                 ],
             ),
             route(EMPTY_ROUTE, Vec::new()),
+            SceneRoute {
+                rot_type: RotType::Round,
+                ..route(ROUND_ROUTE, round)
+            },
         ],
     };
     SceneRoutes::from_files(

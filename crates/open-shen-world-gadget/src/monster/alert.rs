@@ -1,4 +1,4 @@
-//! The alert set: the avatars a monster's AI has noticed, as its authority client reports them.
+//! The alert set: who a monster's AI has noticed, as the clients report it.
 
 use std::collections::BTreeSet;
 
@@ -8,6 +8,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::MonsterAlertChangeNotify;
 use open_shen_types::{EntityCategory, EntityId, Uid};
+use open_shen_world_combat::AiSyncAlerts;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
@@ -20,7 +21,7 @@ use tracing::debug;
 
 use crate::monster::Monster;
 
-/// Official `alert_player_set_`, keyed by the alerted avatar as the 3.4 notify path passes it.
+/// Official `alert_player_set_`: avatars from the alert notify, the player from the AI sync.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 #[component(on_discard = clear_alert_avatar)]
 pub struct MonsterAlert(pub BTreeSet<Entity>);
@@ -71,6 +72,41 @@ pub(crate) fn on_alert_change(
         }
         set_alert(world, monster, avatar, is_alert);
         set_player_alert(world, owner, monster, is_alert);
+    }
+}
+
+/// Official `onEntityAiSyncNotify`: no authority check, keyed by the player as official's uid.
+pub(crate) fn on_ai_sync_alerts(world: &mut World, sync: &AiSyncAlerts) {
+    let at = world.get::<ScenePresence>(sync.player).map(|at| at.scene);
+    if at != Some(sync.scene) {
+        return;
+    }
+
+    let mut listed = BTreeSet::new();
+    for id in &sync.monsters {
+        let monster = entity_by_id(world, sync.scene, *id)
+            .filter(|monster| world.get::<Monster>(*monster).is_some());
+        let Some(monster) = monster else {
+            debug!("ai sync names no monster {id:?}");
+            continue;
+        };
+        set_alert(world, monster, sync.player, true);
+        set_player_alert(world, sync.player, monster, true);
+        listed.insert(monster);
+    }
+
+    let held = world
+        .get::<AlertMonsters>(sync.player)
+        .map(|alert| alert.0.clone())
+        .unwrap_or_default();
+    for monster in held.difference(&listed) {
+        set_player_alert(world, sync.player, *monster, false);
+        let alerted = world
+            .get::<MonsterAlert>(*monster)
+            .is_some_and(|alert| alert.0.contains(&sync.player));
+        if alerted {
+            set_alert(world, *monster, sync.player, false);
+        }
     }
 }
 
@@ -228,6 +264,96 @@ mod tests {
             ..MonsterAlertChangeNotify::default()
         };
         harness.notify(from, notify);
+    }
+
+    fn ai_sync(harness: &mut Harness, from: Uid, monsters: &[Entity]) {
+        let player = harness.player(from);
+        let scene = harness.big_world();
+        let monsters = monsters
+            .iter()
+            .map(|monster| harness.entity_id(*monster))
+            .collect();
+        let sync = AiSyncAlerts {
+            player,
+            scene,
+            monsters,
+        };
+        emit(&mut harness.world, sync);
+        harness.settle();
+    }
+
+    #[test]
+    fn an_ai_sync_alert_adds_the_monster_to_both_sets_and_raises_monster_battle_once() {
+        let (mut harness, _, monster) = camp();
+        let owner = harness.player(OWNER);
+
+        ai_sync(&mut harness, OWNER, &[monster]);
+        ai_sync(&mut harness, OWNER, &[monster]);
+
+        assert_eq!(harness.log(), ["7 battle 1 1"]);
+        assert!(player_in_alert(&harness.world, owner));
+        let alerted = &harness.world.get::<MonsterAlert>(monster).unwrap().0;
+        assert_eq!(alerted, &BTreeSet::from([owner]));
+    }
+
+    #[test]
+    fn a_monster_missing_from_the_next_ai_sync_leaves_both_sets() {
+        let (mut harness, _, monster) = camp();
+        let owner = harness.player(OWNER);
+        ai_sync(&mut harness, OWNER, &[monster]);
+
+        ai_sync(&mut harness, OWNER, &[]);
+
+        assert!(!player_in_alert(&harness.world, owner));
+        assert!(
+            harness
+                .world
+                .get::<MonsterAlert>(monster)
+                .unwrap()
+                .0
+                .is_empty()
+        );
+        ai_sync(&mut harness, OWNER, &[monster]);
+        assert_eq!(harness.log(), ["7 battle 1 1", "7 battle 1 1"]);
+    }
+
+    #[test]
+    fn an_ai_sync_needs_no_authority_over_the_monster() {
+        let (mut harness, _, monster) = camp();
+        harness.add_guest();
+        let scene = harness.big_world();
+        harness.enter(GUEST, scene, AT);
+        let guest = harness.player(GUEST);
+
+        ai_sync(&mut harness, GUEST, &[monster]);
+
+        assert!(player_in_alert(&harness.world, guest));
+        assert_eq!(harness.log(), ["7 battle 1 1"]);
+    }
+
+    #[test]
+    fn an_ai_sync_drops_a_monster_the_notify_path_added() {
+        let (mut harness, avatar, monster) = camp();
+        let owner = harness.player(OWNER);
+        alert(&mut harness, OWNER, avatar, monster, true);
+
+        ai_sync(&mut harness, OWNER, &[]);
+
+        assert!(!player_in_alert(&harness.world, owner));
+        let alerted = &harness.world.get::<MonsterAlert>(monster).unwrap().0;
+        assert_eq!(alerted, &BTreeSet::from([avatar]));
+    }
+
+    #[test]
+    fn engaged_players_include_a_player_alerted_through_ai_sync() {
+        let (mut harness, _, monster) = camp();
+        harness.add_guest();
+        let scene = harness.big_world();
+        harness.enter(GUEST, scene, AT);
+
+        ai_sync(&mut harness, GUEST, &[monster]);
+
+        assert_eq!(engaged_players(&harness.world, monster), [GUEST]);
     }
 
     #[test]

@@ -30,6 +30,8 @@ pub struct SceneRoute {
     pub is_forward: bool,
     pub points: Vec<RouteWaypoint>,
     pub is_simulate_temp_route_by_time: bool,
+    pub rot_type: RotType,
+    pub rot_angle_type: RotAngleType,
 }
 
 impl Default for SceneRoute {
@@ -40,6 +42,8 @@ impl Default for SceneRoute {
             is_forward: true,
             points: Vec::new(),
             is_simulate_temp_route_by_time: false,
+            rot_type: RotType::default(),
+            rot_angle_type: RotAngleType::default(),
         }
     }
 }
@@ -52,7 +56,31 @@ pub enum SceneRouteType {
     Loop,
 }
 
-/// Official `ConfigWaypoint`.
+/// Official `RotType`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum RotType {
+    #[default]
+    #[serde(rename = "ROT_NONE")]
+    None,
+    #[serde(rename = "ROT_ANGLE")]
+    Angle,
+    #[serde(rename = "ROT_ROUND")]
+    Round,
+}
+
+/// Official `RotAngleType`, the axis a `ROT_ANGLE` route turns about.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum RotAngleType {
+    #[default]
+    #[serde(rename = "ROT_ANGLE_X")]
+    X,
+    #[serde(rename = "ROT_ANGLE_Y")]
+    Y,
+    #[serde(rename = "ROT_ANGLE_Z")]
+    Z,
+}
+
+/// Official `ConfigWaypoint`; turn speeds are degrees a second, dirs euler degrees.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RouteWaypoint {
@@ -62,6 +90,12 @@ pub struct RouteWaypoint {
     pub target_velocity: f32,
     pub has_reach_event: bool,
     pub reach_stop: bool,
+    pub rot_round_reach_dir: Vec3,
+    pub rot_round_leave_dir: Vec3,
+    pub rot_angle_wait_speed: f32,
+    pub rot_angle_move_speed: f32,
+    pub rot_round_reach_rounds: i32,
+    pub rot_round_wait_rounds: i32,
 }
 
 impl Row for SceneRoute {
@@ -149,6 +183,48 @@ mod tests {
         assert_eq!(looped.route_type, SceneRouteType::Loop);
         assert!(!looped.is_forward);
         assert!(looped.is_simulate_temp_route_by_time);
+    }
+
+    #[test]
+    fn a_route_reads_its_rotation_type_axis_and_waypoint_turns() {
+        let angled = file(
+            r#"{"sceneId": 3, "routes": [
+            {"localId": 3003233, "type": "Reciprocate", "rotType": "ROT_ANGLE",
+             "rotAngleType": "ROT_ANGLE_Y", "points": [
+                {"pos": {"x": 1.0}, "targetVelocity": 2.0, "waitTime": 1.0,
+                 "rotAngleWaitSpeed": 45.0, "rotAngleMoveSpeed": 90.0},
+                {"pos": {"x": 5.0}, "targetVelocity": 2.0, "rotRoundReachRounds": 1,
+                 "rotRoundWaitRounds": -2, "rotRoundLeaveDir": {"x": 10.0, "y": 20.0}}
+             ]}]}"#,
+        );
+        let routes = SceneRoutes::from_files("Routes", vec![file(BLOCK), angled]).unwrap();
+
+        let seelie = routes.get(SceneId(3), 310600152).unwrap();
+        assert_eq!(seelie.rot_type, RotType::Round);
+        assert_eq!(seelie.rot_angle_type, RotAngleType::X);
+        assert_eq!(
+            seelie.points[1].rot_round_reach_dir,
+            Vec3::new(0.0, 177.0, 0.0)
+        );
+        assert_eq!(seelie.points[0].rot_round_reach_dir, Vec3::ZERO);
+        let plain = routes.get(SceneId(3), 310600153).unwrap();
+        assert_eq!(plain.rot_type, RotType::None);
+
+        let target = routes.get(SceneId(3), 3003233).unwrap();
+        assert_eq!(target.rot_type, RotType::Angle);
+        assert_eq!(target.rot_angle_type, RotAngleType::Y);
+        let [first, second] = target.points.as_slice() else {
+            panic!("two points");
+        };
+        assert_eq!(
+            (first.rot_angle_wait_speed, first.rot_angle_move_speed),
+            (45.0, 90.0)
+        );
+        assert_eq!(
+            (second.rot_round_reach_rounds, second.rot_round_wait_rounds),
+            (1, -2)
+        );
+        assert_eq!(second.rot_round_leave_dir, Vec3::new(10.0, 20.0, 0.0));
     }
 
     #[test]

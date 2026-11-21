@@ -68,7 +68,7 @@ pub struct AcceptedHit {
     pub element: ElementType,
 }
 
-/// An accepted hit that reached a living creature; 049's hate list and 047 read it.
+/// An accepted hit that reached a living creature; 047's challenges read it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CreatureDamaged {
     pub target: Entity,
@@ -307,7 +307,7 @@ pub(crate) fn apply_pending_hits(world: &mut World) {
             continue;
         }
 
-        // Ahead of the HP change, so the killing hit is on the hate list before the death runs.
+        // Ahead of the HP change, so a challenge counts the killing hit before the death runs.
         let damaged = CreatureDamaged {
             target: hit.defender,
             attacker: hit.attacker,

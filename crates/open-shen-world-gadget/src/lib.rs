@@ -1,11 +1,13 @@
 //! Gadgets: the entity kind, its state machine, interactions, chests, gather points, worktops.
 
+pub mod ability;
 pub mod chest;
 pub mod client;
 pub mod consts;
 pub mod death;
 mod elem_ball;
 pub mod env_animal;
+pub mod equip_parts;
 pub mod error;
 pub mod gadget;
 pub mod gather;
@@ -22,6 +24,7 @@ mod route;
 pub mod state;
 pub mod subfield;
 pub mod trifle;
+pub mod weapon;
 pub mod worktop;
 pub mod world_spawns;
 
@@ -29,11 +32,11 @@ pub mod world_spawns;
 mod testing;
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::ActionKind;
+use open_shen_resources::{ActionKind, MixinKind};
 use open_shen_types::LifeState;
-use open_shen_world_ability::Executors;
 use open_shen_world_ability::exec::lua::LuaCallHooks;
-use open_shen_world_combat::{KillHooks, Life, StaminaHooks};
+use open_shen_world_ability::{Executors, MixinHooks};
+use open_shen_world_combat::{CombatSet, KillHooks, Life, StaminaHooks};
 use open_shen_world_group::VmInstallers;
 use open_shen_world_group::load::GroupLoadHooks;
 use open_shen_world_group::spawn::{
@@ -43,9 +46,11 @@ use open_shen_world_scene::aoi::ViewHooks;
 use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
 use tracing::debug;
 
+pub use ability::{AbilityGadget, SubCreature, spawn_at_avatar};
 pub use client::{ClientGadget, ClientGadgetLife};
 pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
 pub use death::{DieDrop, GadgetDieHooks, GadgetDied};
+pub use equip_parts::EquipPart;
 pub use error::{GadgetError, NoEnvAnimalRefresh, SpawnError, SubfieldError};
 pub use gadget::{
     Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, TalkState, spawn_gadget,
@@ -53,7 +58,7 @@ pub use gadget::{
 pub use gear::{Gear, GearSet, GearTicked, GearValue, gear_value, set_gear_value};
 pub use monster::alert::MonsterAlert;
 pub use monster::death::{BossKilledByHate, MonsterDied, kill_monster};
-pub use monster::hate::{HateList, engaged_players};
+pub use monster::hate::engaged_players;
 pub use monster::hp_drop::{DroppedHpPercent, MonsterHpDropped};
 pub use monster::level::{DungeonWorldLevel, rescale_monsters};
 pub use monster::route::{MonsterRoute, set_monster_route};
@@ -71,6 +76,7 @@ pub use state::{
     set_talk_state, state_begin_time,
 };
 pub use subfield::{SubfieldDropCount, SubfieldDropped, drop_subfield};
+pub use weapon::WeaponGadget;
 pub use worktop::{del_option, set_options};
 
 pub const PLUGIN: Plugin = Plugin {
@@ -84,14 +90,22 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_world_combat::PLUGIN);
     r.add(open_shen_world_group::PLUGIN);
     r.init_world(init);
+    r.react(|schedule| {
+        schedule.add_systems(
+            weapon::sync_field_weapons
+                .in_set(Phase::World)
+                .before(CombatSet::Recalc),
+        );
+    });
     r.on_request(worktop::select_option);
     r.on_notify(client::on_create);
     r.on_notify(client::on_destroy);
     r.on_notify(monster::alert::on_alert_change);
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
+    r.on_event(monster::alert::on_ai_sync_alerts);
     r.on_event(monster::alert::on_left_scene);
     r.on_event(monster::alert::on_scene_init_finished);
-    r.on_event(monster::hate::on_damaged);
+    r.on_event(ability::on_creature_died);
     r.on_event(monster::death::on_creature_died);
     r.on_event(death::on_creature_died);
     r.on_event(client::on_owner_died);
@@ -132,6 +146,7 @@ fn init(world: &mut World, _: &WorldInit) {
     let mut info_hooks = world.resource_mut::<InfoHooks>();
     info_hooks.entity.extend([
         gadget::scene_gadget_info as EntityInfoFn,
+        ability::ability_gadget_info,
         monster::scene_monster_info,
         npc::scene_npc_info,
     ]);
@@ -163,6 +178,18 @@ fn init(world: &mut World, _: &WorldInit) {
         .action(ActionKind::ChangeGadgetState, state::change_gadget_state)
         .expect("one executor per ability action kind");
     executors
+        .action(ActionKind::CreateGadget, ability::create_gadget)
+        .expect("one executor per ability action kind");
+    executors
+        .action(
+            ActionKind::CreateMovingPlatform,
+            ability::create_moving_platform,
+        )
+        .expect("one executor per ability action kind");
+    executors
+        .action(ActionKind::KillServerGadget, ability::kill_server_gadget)
+        .expect("one executor per ability action kind");
+    executors
         .action(ActionKind::GenerateElemBall, elem_ball::generate_elem_ball)
         .expect("one executor per ability action kind");
     executors
@@ -171,6 +198,31 @@ fn init(world: &mut World, _: &WorldInit) {
     executors
         .action(ActionKind::DropSubfield, subfield::drop_subfield_action)
         .expect("one executor per ability action kind");
+    executors
+        .action(
+            ActionKind::TriggerDropEquipParts,
+            equip_parts::drop_equip_parts,
+        )
+        .expect("one executor per ability action kind");
+    executors
+        .action(
+            ActionKind::TriggerThrowEquipPart,
+            equip_parts::throw_equip_part,
+        )
+        .expect("one executor per ability action kind");
+    executors
+        .action(
+            ActionKind::TriggerCreateGadgetToEquipPart,
+            equip_parts::create_gadget_to_equip_part,
+        )
+        .expect("one executor per ability action kind");
+    let on_kill = MixinHooks {
+        on_owner_killed: Some(ability::create_on_kill),
+        ..MixinHooks::default()
+    };
+    executors
+        .mixin(MixinKind::ServerCreateGadgetOnKill, on_kill)
+        .expect("one executor per ability mixin kind");
 }
 
 fn build_member(world: &mut World, spec: &SpawnSpec) -> Result<Entity, GroupSpawnError> {

@@ -26,11 +26,13 @@ use crate::route::{Pose, SimRoute, Simulated, next_check_ms, simulate, temp_dela
 /// Official `PlatformRoute::MAX_ROUTE_POINT_NUM`.
 const MAX_ROUTE_POINTS: usize = 1000;
 
-/// Official `MovingPlatformType` `USE_CONFIG` and `ROUTE`; `ABILITY` platforms are 044's.
+/// Official `MovingPlatformType` `USE_CONFIG`, `ROUTE` and `ABILITY`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformKind {
     Config,
     PointArray,
+    /// `CreateMovingPlatform`'s; official routes it by its config's `move.route`, not read here.
+    Ability,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,6 +145,13 @@ pub struct PointArraySetup {
     pub record_mode: RecordMode,
 }
 
+/// Official `PlatformParam` offsets of an `Ability` platform; `rot` is None for the identity.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct PlatformOffset {
+    pub pos: Vec3,
+    pub rot: Option<Vec3>,
+}
+
 /// A saved platform, official `GadgetPlatformBin`; on the entity only until its spawn.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlatformPart {
@@ -185,6 +194,29 @@ impl Platform {
             entered_sight: false,
             reach_timer: None,
         })
+    }
+
+    /// Official `createMovingPlatformHandler`'s `PlatformParam`: stopped, no route.
+    pub(crate) fn ability(at: Vec3, rot: Vec3) -> Self {
+        Self {
+            kind: PlatformKind::Ability,
+            route_id: 0,
+            start_route: false,
+            run: PlatformRun::Stopped,
+            start_index: 0,
+            route_time_ms: 0,
+            start_scene_ms: 0,
+            last_update_ms: 0,
+            temp_start_ms: 0,
+            from: at,
+            from_rot: rot,
+            point_id: 0,
+            first_trigger_remains: true,
+            stop_scene_ms: 0,
+            point_array: None,
+            entered_sight: false,
+            reach_timer: None,
+        }
     }
 }
 
@@ -244,11 +276,12 @@ pub(crate) fn last_point(world: &World, scene: Entity, platform: &mut Platform) 
     }
 
     let scene = world.get::<SceneRoot>(scene)?.id;
-    let route = scene_route(&world.resource::<GameData>().0, scene, platform.route_id)?;
+    let data = &world.resource::<GameData>().0;
+    let route = scene_route(data, scene, platform.route_id, platform.from_rot)?;
     if route.half_built {
         return None;
     }
-    // Official also turns to the point on a `ROT_ROUND` route, a field 017 does not read.
+    // Official also turns to the point on a `ROT_ROUND` route; the spawn keeps the script's.
     let at = route.position(platform.start_index)?;
     platform.from = at;
     Some(at)
@@ -308,7 +341,7 @@ pub fn stop(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
     }
     let timer = platform.reach_timer.take();
     if !simulated.failed {
-        move_to(world, gadget, &route, &simulated);
+        move_to(world, gadget, &simulated);
     }
     if let Some(timer) = timer {
         cancel(world, timer);
@@ -327,7 +360,7 @@ pub fn set_route(world: &mut World, gadget: Entity, route_id: u32) -> Result<(),
     if platform.route_id == route_id {
         return Ok(());
     }
-    if platform.kind == PlatformKind::PointArray {
+    if platform.kind != PlatformKind::Config {
         return Err(GadgetError::FixedRoute(gadget));
     }
     if route_id == 0 {
@@ -416,11 +449,14 @@ fn route(world: &World, gadget: Entity) -> Result<SimRoute, GadgetError> {
     }
 
     let scene = scene_id(world, gadget).ok_or(GadgetError::NotAPlatform(gadget))?;
-    scene_route(&world.resource::<GameData>().0, scene, platform.route_id).ok_or(unknown)
+    let data = &world.resource::<GameData>().0;
+    scene_route(data, scene, platform.route_id, pose(world, gadget).rot).ok_or(unknown)
 }
 
-fn scene_route(data: &ResourcePack, scene: SceneId, route_id: u32) -> Option<SimRoute> {
-    data.scene().routes.get(scene, route_id).map(SimRoute::new)
+/// Rebuilt on each use, so `rot` is the gadget's current rotation, not official's at init.
+fn scene_route(data: &ResourcePack, scene: SceneId, route_id: u32, rot: Vec3) -> Option<SimRoute> {
+    let route = data.scene().routes.get(scene, route_id)?;
+    Some(SimRoute::new(route, rot))
 }
 
 fn start_temp_route(platform: &mut Platform, route: &SimRoute, at: Pose, now: u32) {
@@ -454,7 +490,7 @@ fn update(world: &mut World, gadget: Entity, route: &SimRoute) -> Simulated {
     };
     platform.point_id = simulated.point_id;
     let arm = platform.run == PlatformRun::Running && platform.reach_timer.is_none();
-    move_to(world, gadget, route, &simulated);
+    move_to(world, gadget, &simulated);
 
     if arm && let Some(delay) = next_check_ms(route, &simulated) {
         arm_reach_timer(world, gadget, delay);
@@ -582,15 +618,15 @@ fn pose(world: &World, gadget: Entity) -> Pose {
         })
 }
 
-/// Official `entityMoveTo` and `setRotation`; a scene route's rotation is not simulated.
-fn move_to(world: &mut World, gadget: Entity, route: &SimRoute, simulated: &Simulated) {
+/// Official `entityMoveTo` and `setRotation`.
+fn move_to(world: &mut World, gadget: Entity, simulated: &Simulated) {
     let Some(mut transform) = world.get_mut::<Transform>(gadget) else {
         return;
     };
     if transform.pos != simulated.pos {
         transform.pos = simulated.pos;
     }
-    if route.array_id.is_some() && transform.rot != simulated.rot {
+    if transform.rot != simulated.rot {
         transform.rot = simulated.rot;
     }
 }
@@ -769,6 +805,18 @@ pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInf
         }
         PlatformKind::Config => (MovingPlatformType::USE_CONFIG, 0),
         PlatformKind::PointArray => (MovingPlatformType::ROUTE, 0),
+        PlatformKind::Ability => (MovingPlatformType::ABILITY, 0),
+    };
+
+    let offset = world.get::<PlatformOffset>(gadget);
+    // Official's `PlatformParam` default, `w` 0 included, not the identity.
+    let rot_offset = match offset {
+        None => MathQuaternion::default(),
+        Some(PlatformOffset { rot: Some(rot), .. }) => quaternion(*rot),
+        Some(PlatformOffset { rot: None, .. }) => MathQuaternion {
+            w: 1.0,
+            ..MathQuaternion::default()
+        },
     };
 
     Some(PlatformInfo {
@@ -779,11 +827,10 @@ pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInf
         is_started: platform.run == PlatformRun::Running,
         start_rot: Some(quaternion(rot)),
         stop_scene_time: platform.stop_scene_ms,
-        pos_offset: Some(to_vector(Vec3::ZERO)),
-        // Official's `PlatformParam` default, `w` 0 included, not the identity.
-        rot_offset: Some(MathQuaternion::default()),
+        pos_offset: Some(to_vector(offset.map_or(Vec3::ZERO, |offset| offset.pos))),
+        rot_offset: Some(rot_offset),
         moving_platform_type,
-        is_active: true,
+        is_active: platform.kind != PlatformKind::Ability,
         route: platform
             .point_array
             .as_ref()
@@ -928,7 +975,7 @@ mod tests {
     use crate::state::revert_to_script;
     use crate::testing::{
         ALONG_X, ALONG_Z, EMPTY_ROUTE, HALF_BUILT_ROUTE, Harness, OWNER, PLAIN, PLATFORM,
-        POINT_ARRAY, SEELIE_ROUTE, gadget_script,
+        POINT_ARRAY, ROUND_ROUTE, SEELIE_ROUTE, gadget_script,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -1050,6 +1097,29 @@ mod tests {
     fn a_point_array_gadget_gets_a_point_array_platform_whatever_its_type() {
         let (harness, gadget) = loaded(&point_array_platform());
         assert_eq!(platform(&harness, gadget).kind, PlatformKind::PointArray);
+    }
+
+    #[test]
+    fn an_ability_platform_has_no_route_to_start() {
+        let (mut harness, gadget) = loaded(&format!("gadget_id = {PLAIN}"));
+        let ability = Platform::ability(AT, Vec3::ZERO);
+        harness.world.entity_mut(gadget).insert(ability);
+        let world = &mut harness.world;
+
+        assert!(matches!(
+            start(world, gadget),
+            Err(GadgetError::UnknownRoute(0))
+        ));
+        assert!(matches!(
+            stop(world, gadget),
+            Err(GadgetError::UnknownRoute(0))
+        ));
+        assert!(matches!(
+            set_route(world, gadget, ALONG_X),
+            Err(GadgetError::FixedRoute(_))
+        ));
+        assert_eq!(platform(&harness, gadget).run, PlatformRun::Stopped);
+        assert_eq!(part(&harness.world, gadget), None);
     }
 
     #[test]
@@ -1277,6 +1347,27 @@ mod tests {
 
     fn route_of(harness: &Harness, gadget: Entity) -> SimRoute {
         route(&harness.world, gadget).unwrap()
+    }
+
+    #[test]
+    fn an_updated_rot_round_platform_turns_its_transform() {
+        let route =
+            format!("gadget_id = {PLATFORM}, route_id = {ROUND_ROUTE}, start_route = false");
+        let (mut harness, gadget) = watched(&route);
+        start(&mut harness.world, gadget).unwrap();
+        let yaw = |harness: &Harness| harness.world.get::<Transform>(gadget).unwrap().rot.y;
+
+        harness.advance(Duration::from_secs(5));
+        let route = route_of(&harness, gadget);
+        update_and_check(&mut harness.world, gadget, &route);
+        assert_eq!(pos(&harness, gadget), Vec3::new(160.0, 0.0, 150.0));
+        assert!((yaw(&harness) - 45.0).abs() < 1e-2, "{}", yaw(&harness));
+
+        harness.advance(Duration::from_secs(10));
+        stop(&mut harness.world, gadget).unwrap();
+        assert!((yaw(&harness) - 90.0).abs() < 1e-2, "{}", yaw(&harness));
+        let info = platform_info(&harness.world, gadget).unwrap();
+        assert_eq!(info.start_rot, Some(quaternion(Vec3::new(0.0, 90.0, 0.0))));
     }
 
     #[test]

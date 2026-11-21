@@ -1080,7 +1080,7 @@ None.
   - Hit reasons follow `getAttackerChangeHpReason`: a gadget owned by a player is `SubAvatar`,
     any other gadget `SubGear`, not `SubAbility`. The type 39 `SubEnvir` case is not built.
   - Kill events carry 042's `HpReason`; there is no separate `DieReason`.
-  - Drop owners are the engaged players, else the killer, else the world owner. Official drops to
+  - Drop owners are the engaged players and the killer, else the world owner. Official drops to
     the players around the death within `KillDropSightRange`, which is not recovered.
   - Official `dropDie` rolls the excel `kill_drop_id` on top of the script `drop_id`; both are
     rolled.

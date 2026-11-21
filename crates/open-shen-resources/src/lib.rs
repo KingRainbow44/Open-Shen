@@ -54,12 +54,14 @@ pub use binout::ability::{
 };
 pub use binout::ability_group::{AbilityGroup, AbilityGroupTable};
 pub use binout::entity::{CombatProperty, ConfigCombat, ConfigEntity, ConfigMove, EntityAbility};
-pub use binout::gadget::{GadgetCombatProperty, GadgetConfigs};
+pub use binout::gadget::{GadgetCombatProperty, GadgetConfigs, LevelOption};
 pub use binout::global_combat::{DefaultAbilities, ElementReactions};
 pub use binout::quest::SubQuestRow;
 pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints, TransPointType};
 pub use binout::scene_point_array::{PlatformPoint, PointArray, ScenePointArrays};
-pub use binout::scene_route::{RouteFile, RouteWaypoint, SceneRoute, SceneRouteType, SceneRoutes};
+pub use binout::scene_route::{
+    RotAngleType, RotType, RouteFile, RouteWaypoint, SceneRoute, SceneRouteType, SceneRoutes,
+};
 pub use binout::talent::{OpenConfigTable, TalentMixin, TalentType};
 pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
 pub use config::ResourcesConfig;

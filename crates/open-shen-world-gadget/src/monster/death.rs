@@ -203,8 +203,9 @@ fn kill_summons(world: &mut World, summoner: Entity) {
     }
 }
 
+/// Stand-in for official `getDropSurroundPlayers`, whose range is unrecovered.
 pub(crate) fn drop_owners(world: &World, monster: Entity, killer: Option<Uid>) -> Vec<Uid> {
-    let engaged = engaged_players(world, monster);
+    let engaged = hated_by(world, monster, killer);
     if !engaged.is_empty() {
         return engaged;
     }
@@ -234,7 +235,7 @@ mod tests {
 
     use super::*;
     use crate::monster::Summoned;
-    use crate::monster::hate::HateList;
+    use crate::monster::alert::MonsterAlert;
     use crate::testing::{GUEST, HILI, HILI_KILL_DROP, Harness, OWNER, WEAPON_HILI};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -506,20 +507,19 @@ mod tests {
     }
 
     #[test]
-    fn drop_owners_are_the_hate_list_in_the_scene_before_the_killer() {
+    fn drop_owners_are_the_engaged_players_and_the_killer_in_the_scene() {
         let (mut harness, _, monster) = loaded(HILI);
         harness.add_guest();
         let scene = harness.big_world();
-        harness.enter(GUEST, scene, AT);
-        let mut list = HateList::default();
-        list.0.insert(GUEST, 1.0);
-        harness.world.entity_mut(monster).insert(list);
+        let guest_avatar = harness.enter(GUEST, scene, AT);
+        let alert = MonsterAlert(BTreeSet::from([guest_avatar]));
+        harness.world.entity_mut(monster).insert(alert);
 
         kill_monster(&mut harness.world, monster, Some(OWNER));
         harness.settle();
 
         let died = harness.events::<MonsterDied>();
-        assert_eq!(died[0].owners, [GUEST]);
+        assert_eq!(died[0].owners, [OWNER, GUEST]);
     }
 
     #[test]
@@ -618,10 +618,9 @@ mod tests {
         let (mut harness, _, monster) = loaded(HILI);
         harness.add_guest();
         let scene = harness.big_world();
-        harness.enter(GUEST, scene, AT);
-        let mut list = HateList::default();
-        list.0.insert(GUEST, 1.0);
-        harness.world.entity_mut(monster).insert(list);
+        let guest_avatar = harness.enter(GUEST, scene, AT);
+        let alert = MonsterAlert(BTreeSet::from([guest_avatar]));
+        harness.world.entity_mut(monster).insert(alert);
 
         kill_monster(&mut harness.world, monster, Some(OWNER));
         harness.settle();

@@ -1929,6 +1929,35 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
 }
 
 #[test]
+fn every_real_pack_monster_weapon_carries_an_attach_point() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Monster, Area::Gadget]).unwrap();
+
+    let gadget = resources.gadget();
+    let mut weapons: Vec<GadgetId> = resources
+        .monster()
+        .monsters
+        .iter()
+        .flat_map(|row| row.equips.iter().copied())
+        .filter(|id| id.0 != 0)
+        .collect();
+    weapons.sort();
+    weapons.dedup();
+    assert_eq!(weapons.len(), 170);
+    let pointless: Vec<GadgetId> = weapons
+        .into_iter()
+        .filter(|id| {
+            let row = gadget.gadgets.get(*id).unwrap();
+            gadget.configs.attach_point(&row.json_name).is_none()
+        })
+        .collect();
+    assert_eq!(pointless, []);
+}
+
+#[test]
 fn the_real_pack_monster_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;

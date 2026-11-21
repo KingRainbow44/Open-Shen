@@ -66,8 +66,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/forward.rs`: The combat notifies official only forwards (`EvtFaceToDirNotify`, bullets,
   focus, rush move, animator, forced air move, renderers, attack target (cached on its monster
   first), die end, `EvtDoSkillSuccNotify` about an avatar caster): dropped on a non-finite
-  vector, else sent to the viewers of the entity named with the fields its version maps. `EntityAiSyncNotify` goes to
-  the rest of the sender's scene; `EvtAvatarSitDownNotify` and `EvtAvatarStandUpNotify` to the
+  vector, else sent to the viewers of the entity named with the fields its version maps. `EntityAiSyncNotify` hands its
+  alert list to world-gadget as `AiSyncAlerts` and goes to the rest of the sender's scene; `EvtAvatarSitDownNotify` and `EvtAvatarStandUpNotify` to the
   whole scene, sender included.
   - [ ] **In-game:** in co-op, the host aims a bow (focus), fires charged shots and uses a dash
     skill near the guest; the guest sees the host aim, the arrows fly and hit, and the dash move.

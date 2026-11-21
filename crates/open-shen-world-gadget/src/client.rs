@@ -10,9 +10,10 @@ use open_shen_proto::game::{
     ForwardType, GadgetBornType, Vector, VisionType,
 };
 use open_shen_proto::{Command, ENTITY_CLIENT_MARK};
+use open_shen_resources::{GadgetCombatProperty, LevelOption};
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, SceneId, Uid, Vec3};
 use open_shen_world_ability::init_gadget_abilities;
-use open_shen_world_combat::{CreatureDied, Life};
+use open_shen_world_combat::{CreatureDied, CreatureLevel, Life, init_gadget_props};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::ScenePresence;
@@ -127,6 +128,7 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
     let entity = world
         .spawn((gadget, GadgetStateComp(0), begin, client))
         .id();
+    init_props(world, entity, gadget_id, ctx.player, owner);
     init_gadget_abilities(world, entity, gadget_id);
 
     let spec = SpawnSpec {
@@ -236,6 +238,45 @@ fn gadget_row(world: &World, gadget_id: GadgetId) -> Option<(GadgetType, VisionL
     ))
 }
 
+/// Official `onEvtCreateGadgetNotify`'s level; `creator_level` is set only when there is an owner.
+fn client_gadget_level(
+    property: Option<&GadgetCombatProperty>,
+    creator_level: Option<u32>,
+    world_level: Option<u32>,
+) -> u32 {
+    let Some(property) = property else {
+        return 1;
+    };
+    let level = match property.level_option {
+        LevelOption::Creator => creator_level.unwrap_or(property.level),
+        LevelOption::WorldLevel => world_level.unwrap_or(property.level),
+        LevelOption::DungeonLevel | LevelOption::None => property.level,
+    };
+    level.max(1)
+}
+
+/// Official `Gadget::init` at the level `onEvtCreateGadgetNotify` picks for the sender.
+fn init_props(
+    world: &mut World,
+    gadget: Entity,
+    gadget_id: GadgetId,
+    sender: Entity,
+    owner: Option<Entity>,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.gadget().gadgets.get(gadget_id) else {
+        return;
+    };
+
+    let property = data.gadget().configs.property(&row.json_name);
+    let creator_level =
+        owner.map(|owner| world.get::<CreatureLevel>(owner).map_or(1, |level| level.0));
+    let world_level = world.get::<WorldLevel>(sender).map(|level| level.0);
+    let level = client_gadget_level(property, creator_level, world_level);
+
+    init_gadget_props(world, gadget, row, level);
+}
+
 /// Official refuses an id whose peer is 0; while no mark is recovered (0) any id passes.
 fn carries_client_mark(raw_id: u32, mark: u32) -> bool {
     mark == 0 || EntityId::from_raw(raw_id).is_client_allocated(mark)
@@ -313,7 +354,7 @@ mod tests {
 
     use super::*;
     use crate::gadget::Gadget;
-    use crate::testing::{BIG_WORLD, GUEST, HILI, Harness, OWNER, PLAIN};
+    use crate::testing::{BIG_WORLD, CRATE, GUEST, HILI, Harness, OWNER, PLAIN};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     /// A 7.2 arrow's id as the client sends it: category 4 under the client's top bit.
@@ -915,5 +956,60 @@ mod tests {
             [(scene, left)]
         );
         assert!(field.gadget(ARROW).is_some());
+    }
+
+    fn property(level: u32, level_option: LevelOption) -> GadgetCombatProperty {
+        GadgetCombatProperty {
+            level,
+            level_option,
+            ..GadgetCombatProperty::default()
+        }
+    }
+
+    #[test]
+    fn the_creator_option_takes_the_owners_level() {
+        let creator = property(90, LevelOption::Creator);
+
+        assert_eq!(client_gadget_level(Some(&creator), Some(36), Some(8)), 36);
+        assert_eq!(client_gadget_level(Some(&creator), None, Some(8)), 90);
+    }
+
+    #[test]
+    fn the_world_level_option_takes_the_senders_world_level() {
+        let world = property(90, LevelOption::WorldLevel);
+
+        assert_eq!(client_gadget_level(Some(&world), Some(36), Some(8)), 8);
+        assert_eq!(client_gadget_level(Some(&world), Some(36), Some(0)), 1);
+    }
+
+    #[test]
+    fn no_option_or_no_property_takes_the_config_level_or_one() {
+        let plain = property(90, LevelOption::None);
+        let dungeon = property(70, LevelOption::DungeonLevel);
+        let unset = property(0, LevelOption::None);
+
+        assert_eq!(client_gadget_level(Some(&plain), Some(36), Some(8)), 90);
+        assert_eq!(client_gadget_level(Some(&dungeon), Some(36), Some(8)), 70);
+        assert_eq!(client_gadget_level(Some(&unset), Some(36), Some(8)), 1);
+        assert_eq!(client_gadget_level(None, Some(36), Some(8)), 1);
+    }
+
+    #[test]
+    fn a_client_gadget_with_hp_spawns_with_its_fight_props() {
+        let mut field = field();
+        let mut crate_gadget = field.arrow(ARROW);
+        crate_gadget.config_id = CRATE.0;
+
+        field.harness.notify(OWNER, crate_gadget);
+
+        let spawned = field.gadget(ARROW).expect("the crate is in the scene");
+        let world = &field.harness.world;
+        let hp = world.get::<FightProps>(spawned).map(FightProps::cur_hp);
+        assert_eq!(hp, Some(100.0));
+        assert_eq!(world.get::<CreatureLevel>(spawned), Some(&CreatureLevel(1)));
+        assert_eq!(
+            world.get::<Life>(spawned).map(|life| life.state),
+            Some(LifeState::Alive)
+        );
     }
 }

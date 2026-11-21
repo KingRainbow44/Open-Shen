@@ -364,6 +364,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   7.2 ore veins reach them through their `SubfieldDrop_*` controller's `OnDie`. A recording also
   gives `maxCount`: the breaks or hits after which an entity stops dropping. Still missing: the
   per-player `dailyMaxCount` (the day's drops before one player stops getting any).
+- `[11-20-2026]` 049: the daily count is not built yet. `dailyMaxCount` would join
+  `Server/EntityDropSubfield.json` rows, 0 taking the 7.2 client's
+  `CONST_VALUE_DROP_SUBFIELD_PARAM` (9999, slot unconfirmed). To record it, one player breaks the
+  same entity kind (for example ore vein 70520001) across one server day, counting the breaks
+  whose `DropHintNotify` (down, 24196) still names items; the count where drops stop is the row's
+  value, and none stopping by a few hundred means the const.
 
 ### Drop landing and spread constants
 

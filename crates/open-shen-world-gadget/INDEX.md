@@ -18,6 +18,23 @@ monster weapons and the monster death pipeline.
   counts each script that fails to load; stops on a Lua memory failure.
 - `proto/save.proto`: Save parts `GroupGadgetsCompBin` and `GroupMonstersCompBin`; pinned by
   `proto/schema.lock`.
+- `src/ability.rs`: The gadget ability executors registered in `lib.rs`, official 3.4
+  `AbilityComp` handlers: `CreateGadget` (`byServer` only, at the payload's pose, owned by the
+  source or target, `AbilityGadget` filling `SceneGadgetInfo.ability_gadget`),
+  `CreateMovingPlatform` (an `Ability` platform at the source, with `AbilityGadget` too),
+  `KillServerGadget` (the target's `SubCreature` gadgets of one id) and
+  `ServerCreateGadgetOnKillMixin`'s kill hook. Every created gadget is `Viewer`; `CreateGadget`
+  and `CreateMovingPlatform` ones are first held by their owner's authority peer
+  (`force_authority`) and move on when that peer leaves. Its
+  `on_creature_died`, subscribed before the death handlers, kills alive-by-owner sub creatures and
+  runs world-ability's `owner_killed`. `spawn_at_avatar` (`ITEM_USE_MAKE_GADGET`) has no caller.
+  - [ ] **In-game:** cast Albedo's elemental skill; the Solar Isotoma platform appears for both
+    co-op players and lifts the avatar standing on it. Cast it again; the first one vanishes.
+  - [ ] **In-game:** defeat a Cryo Abyss Mage; its on-kill gadget (44000606) appears where it
+    died, for a co-op partner too.
+  - [ ] **In-game:** in co-op, the guest stands nearer a monster that casts a `byServer`
+    `CreateGadget` while the host is closer to where the gadget lands; the gadget acts for the
+    guest's client. When the guest leaves, it keeps acting on the host's client.
 - `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
   `ChestOpened`, the chest check (boss and blossom chests refuse), the `Finish` reward (the script's nonzero `chest_drop_id` once, else the `drop_tag`
   row of 017's `ChestDrops` at the script level, else `FAIL`) and open in official `ChestComp`
@@ -59,7 +76,9 @@ monster weapons and the monster death pipeline.
   `EvtDestroyGadgetNotify` from the creator only (forwarded even once gone, official), the
   creator's `LeftScene`, and a `ByOwner` gadget's owner dying despawn them. `LocalGadgetOwner`
   marks a `ByOwner` gadget's owner; its death, its despawn or an avatar owner leaving the scene
-  sends the scene `EvtLocalGadgetOwnerLeaveSceneNotify`.
+  sends the scene `EvtLocalGadgetOwnerLeaveSceneNotify`. The gadget gets its fight props at the
+  config's `levelOption` level (`client_gadget_level`: owner's `CreatureLevel`, which an avatar
+  lacks so it reads 1, sender's world level or config).
   - [ ] **In-game:** stand in a hilichurl archer's line of fire; each arrow that hits takes HP
     off the avatar, and the server log has no `client gadget` drop warning.
   - [ ] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner
@@ -68,6 +87,9 @@ monster weapons and the monster death pipeline.
     client controls shoots; the guest sees the arrows fly, and they vanish when they land.
   - [ ] **In-game:** in co-op, the guest fires a charged shot with a bow; the host sees the arrow
     fly, and the server log has no `has no client mark, dropped` warning.
+  - [ ] **In-game:** fight the Zharptitsa until it raises its ice pillars
+    (`Zharptitsa_01_IcePillar_Impulse`, `levelOption` `Creator`, 999 HP); hitting a pillar wears
+    it down and it breaks, and the server log has no `client gadget` drop warning.
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState`,
   `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
   tables and `SANDBOX_TABLES`.
@@ -119,6 +141,16 @@ monster weapons and the monster death pipeline.
     without a death.
   - [ ] **In-game:** spawn a butterfly more than 4 m from the avatar (a script spawn, not the
     console) and step within 4 m of it; it flies off and is gone within 3 s.
+- `src/equip_parts.rs`: The monster equip part actions `TriggerDropEquipParts`,
+  `TriggerThrowEquipPart` and `TriggerCreateGadgetToEquipPart` (official `Monster`'s weapon gadget
+  map, here `Monster.weapons`): a part is a weapon's `EquipPart`, else its gadget config's
+  `equipment.attachTo`; a dropped or thrown weapon leaves the monster's info but stays in the
+  scene, and a created one (hidden, `Viewer`, first held by the monster's authority peer) joins
+  with `TriggerCreateGadgetToEquipPartNotify` to the viewers.
+  - [ ] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest
+    join and walk up; the guest sees the Mitachurl without its shield.
+  - [ ] **In-game:** fight a Cryo Hilichurl until it raises its ice spear (gadget 42101019 on
+    `equip03`); the spear shows in its hand for a co-op partner too.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `SubfieldError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
@@ -197,18 +229,24 @@ monster weapons and the monster death pipeline.
   `KillHooks` and `LuaCallHooks` gadget hooks) and the `MemberBuilders` dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive).
 - `src/monster/alert.rs`: `MonsterAlert`, the alerted avatars, and `on_alert_change`, official
   `onMonsterAlertChangeNotify`: only the monster's authority client changes the set, and an add to
-  an empty set raises `MONSTER_BATTLE` to the group; `AlertMonsters`, the player's alert set
+  an empty set raises `MONSTER_BATTLE` to the group; `on_ai_sync_alerts`, official
+  `onEntityAiSyncNotify` from world-combat's `AiSyncAlerts`: the sender's player joins each listed
+  monster's set with no authority check and leaves the monsters missing since its last list;
+  `AlertMonsters`, the player's alert set
   (official `alert_monster_set_`, cleared on leaving or re-entering the scene and as a monster
   despawns), read by `player_in_alert` for world-combat's `StaminaHooks`.
   - [ ] **In-game:** walk into a camp whose script watches `EVENT_MONSTER_BATTLE` (the server log
     shows the trigger); it fires once as the hilichurls notice the avatar.
   - [ ] **In-game:** in co-op, the guest stands where the hilichurls notice them but never hits;
     the host kills the hilichurl and the guest gets its drops too.
+  - [ ] **In-game:** in co-op, the guest walks into a camp the host's client controls until the
+    hilichurls notice the guest, then walks away until they calm; while noticed the guest's sprint
+    counts as in combat, and once calm it no longer does.
 - `src/monster/death.rs`: `kill_monster` (official `killSuiteEntity`: a monster with HP goes to
   zero through world-combat's `kill` with `SubScript`, a one-off recorded dead at once; one without
   runs the pipeline), the official
   `Monster::onDie` order (the challenge kill counts before the despawn), `MonsterDied` (script
-  `drop` and `drop_tag`, monster level, excel `kill_drop`, drop owners: engaged players, else the
+  `drop` and `drop_tag`, monster level, excel `kill_drop`, drop owners: engaged players and the
   killer, else the world owner), `BossKilledByHate` (engaged players and the killer, skipped on a
   `Disappear` kill-self), summons alive by their owner killed with `SubSummon`, and
   `on_creature_died`, world-combat's `CreatureDied` subscriber; its `kill_self_type` is
@@ -235,9 +273,12 @@ monster weapons and the monster death pipeline.
     is still gone.
   - [ ] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
     the second player too and leaves nothing standing where it was.
-- `src/monster/hate.rs`: `HateList` (damage per player, from world-combat's `CreatureDamaged`) and
-  `engaged_players`, the hate list (a stand-in for official's uid alerts) and the owners of the
-  alerted avatars, less players outside the monster's scene.
+- `src/monster/hate.rs`: `engaged_players`, official `getEngagedPlayerOnScene`: the owners of the
+  alerted entities and the players whose `LastDeath` names this monster, less players outside the
+  monster's scene. Damage alone engages nobody, as official never reads its hurt map there.
+  - [ ] **In-game:** in co-op, the host never hits a hilichurl, dies to it, and revives at a
+    waypoint in the same scene outside its camp's alert range; then the guest kills it. The host
+    still gets its drop.
 - `src/monster/hp_drop.rs`: Official `Monster::dropChangeHp`: `DroppedHpPercent` and, on
   world-combat's `HpRatioChanged`, `MonsterHpDropped` for each excel `hpDrops` threshold crossed
   for the first time, owned like `MonsterDied`'s drops with no killer; saved by `persist.rs`.
@@ -309,7 +350,9 @@ monster weapons and the monster death pipeline.
     (`CreateGadget`), change the gadget's state, leave until the group unloads and return; the
     gadget is there in the changed state.
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
-  `set_point_array`, `build_route`, `platform_info` and the first sight start. A `Config` platform's
+  `set_point_array`, `build_route`, `platform_info` and the first sight start. An `Ability`
+  platform (`CreateMovingPlatform`) has no route (official reads its config's `move.route`, not
+  modelled) and reports its `PlatformOffset`, inactive. A `Config` platform's
   route is 017's `SceneRoutes` row (an undefined one is `UnknownRoute`, one failing official init
   is kept half built), simulated on the scene
   clock as official `PlatformComp`: the gadget moves with it, a reach timer raises
@@ -323,7 +366,8 @@ monster weapons and the monster death pipeline.
   `platform_point_array` back the two script calls. `part` saves a route platform simulated to the
   save, only past point 0 and off its temp route, and a point array platform's point id by its
   `record_mode` (official `toBin`, `getPointIdToSave`). A restored platform, or a flow disk's `MOVING_PLATFORM_USE_CONFIG` one, spawns at its
-  route index.
+  route index, in its script rotation. Every update writes the simulated rotation to the gadget,
+  so a `ROT_ANGLE` or `ROT_ROUND` scene route turns it and `platform_info`'s `start_rot` follows.
   - [ ] **In-game:** walk into a seelie's region (scene 3 group 131061695); its region enter sets
     the second route, and walking up to the waiting seelie raises `AVATAR_NEAR_PLATFORM`, whose
     `StartPlatform` moves it on to its next waiting point.
@@ -350,13 +394,23 @@ monster weapons and the monster death pipeline.
     110001; it runs route 321000060 from its first point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
-  `turn_towards` (official `calcQuaternion`) and `spin` about an axis.
+  `turn_towards` (official `calcQuaternion`), `spin` about an axis, and for scene routes
+  `AxisAngle`, `round_turn` (official `calcAxisAngle` with rounds), `angle_axis` and `turned`.
 - `src/route.rs`: `SimRoute` (official `PlatformRoute::init` from a scene route, half built on a
-  failed init: reversed, reciprocated, leg times by the next point's velocity;
+  failed init: reversed, reciprocated, leg times by the next point's velocity, each point's
+  `rotType` reach and leave rotations and its wait and move turns;
   `from_point_array`, official `ArrayRoutePoint::initByPointArray`, with pace and turn) and the
   pure simulation: `simulate`
-  (official `simulatePlatformFromStartTime`, temp route then `simulateRoute`), `temp_delay_ms` and
+  (official `simulatePlatformFromStartTime`, temp route then `simulateRoute`, turning a
+  `ROT_ANGLE` or `ROT_ROUND` route as official `simulateTowardsThisPointByTime`, its target-point
+  and whole-span wait quirks kept), `temp_delay_ms` and
   `next_check_ms` (official `checkNextReachTriggerPoint`, its current-wait formula and 10 s cap).
+  - [ ] **In-game:** at scene 3 group 133003439, watch the moving target (config 3834, gadget
+    70380002, `ROT_ANGLE` route 3003233) run, walk out of its sight and back; it reappears turned
+    as the client keeps turning it, with no snap.
+  - [ ] **In-game:** follow the seelie on `ROT_ROUND` route 310600152 (scene 3 group 131061695)
+    to its first `reachStop`, then have a co-op partner join; the partner sees it at that point
+    facing as the host does.
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
   `state_begin_time`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on a
   change), `revert_to_script`, `GadgetStateChanged`, the `GadgetStateNotify` send and the
@@ -392,6 +446,14 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** open a chest that can drop an energy particle (material 2024); it opens, the
     particle lies on the ground and touching it removes it (no energy until 042).
   - [ ] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
+- `src/weapon.rs`: `WeaponGadget` and `sync_field_weapons`, official `AvatarWeaponGadget`: a
+  hidden `Weapon` entity, `ChildOf` the avatar, under 041's `OnField.weapon_id` for each field
+  avatar whose weapon has an excel row; replaced on a weapon change (same id) and despawned off the
+  field. `AvatarEquipChangeNotify` is the game seam's; the weapon's scene info is player-core's.
+  - [ ] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
+    hand changes for the player and for a co-op partner.
+  - [ ] **In-game:** hit a hilichurl with a catalyst or bow normal attack whose hit names the
+    weapon entity; the hilichurl takes damage and the server log has no unknown attacker line.
 - `src/worktop.rs`: `Worktop`, `set_options`, `del_option`, the `SelectWorktopOptionReq` handler
   and `WorktopSelected`. Options start as the script's `worktop_config.init_options`, and are
   saved only when the gadget is `persistent` and the config `is_persistent`.

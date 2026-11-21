@@ -68,7 +68,7 @@ gadgets owned by plays and activities (`051_WORLD_PLAY`, feature plans); home ga
   `CreatureDied { entity, scene, killer, killer_entity, reason, attack_tag }`.
 - `044_WORLD_ABILITY_RUNTIME` and `045_WORLD_ABILITY_ACTIONS`: `Executors`, `ActionCtx`,
   `MixinCtx`, `MixinHooks`, `ActionKind`, `MixinKind`, `ConfigAction`, `ConfigMixin`,
-  `ExecError`, the intent `SpawnTrifles`, `init_creature_abilities`, `AbilitySet`.
+  `ExecError`, `owner_killed`, `init_creature_abilities`, `AbilitySet`.
 - `049_WORLD_MONSTER_NPC` (same crate): `SpawnLevelOverride` on a scene.
 - `022_SERVER_FACADE`: the `[game.world.drop]` config section (`max_split_count`).
 - `003_TYPES`: `EntityId::is_client_allocated(mark)`, given `open_shen_proto::ENTITY_CLIENT_MARK`
@@ -94,11 +94,10 @@ crates/open-shen-world-gadget/src/
   platform.rs      Platform, route start, stop, change; route data
   route.rs         SimRoute and the official scene route simulation
   gear.rs          Gear (official GearComp), gear_value, set_gear_value
-  weapon.rs        WeaponGadget, spawn_field_weapons, respawn_weapon_gadget, despawn_field_weapons,
-                   monster weapons
+  weapon.rs        WeaponGadget, sync_field_weapons (avatar weapon entities)
   client.rs        ClientGadget, EvtCreateGadgetNotify, EvtDestroyGadgetNotify, owner cleanup
   death.rs         gadget death pipeline
-  ability.rs       045 action executors and mixin hooks for gadget kinds, the SpawnTrifles executor
+  ability.rs       045 action executors and mixin hooks for gadget kinds
   persist.rs       GADGET_PARTS entry and payloads
   error.rs         GadgetError, SpawnError
   monster/, npc/   049
@@ -785,9 +784,9 @@ fn select_option(world: &mut World, ctx: &HandlerCtx, req: SelectWorktopOptionRe
 ### Platforms (`platform.rs`)
 
 ```rust
-/// Official `MovingPlatformType`: `USE_CONFIG` 1 and `ROUTE` 3; `ABILITY` 2 is 044's.
+/// Official `MovingPlatformType`: `USE_CONFIG` 1, `ABILITY` 2 (`ability.rs`) and `ROUTE` 3.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PlatformKind { Config, PointArray }
+pub enum PlatformKind { Config, PointArray, Ability }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformRun { Stopped, Running }
 /// The `RouteType` Lua table and `Route.route_type`, official 3.4 values.
@@ -871,7 +870,8 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   route is looked up by the gadget's scene on each use, not kept on `Platform`. `from` starts at
   the script position; a restored platform with a saved route, or a flow disk platform under
   `MOVING_PLATFORM_USE_CONFIG`, spawns at point `route_index` of its scene route (official
-  `initRouteState` with `is_use_last_index`; the `ROT_ROUND` rotation it also sets is not read).
+  `initRouteState` with `is_use_last_index`; the `ROT_ROUND` rotation it also sets is not applied:
+  the spawn keeps the script rotation until `gadget.rs` takes the point's).
 - Simulation state on `Platform` (official `PlatformComp`): `start_index` (`route_index_`, the
   last reached point), `route_time_ms` (time since it), `start_scene_ms`, `last_update_ms`,
   `temp_start_ms`, `from` (`platform_transform_`'s position), `first_trigger_remains` and the reach
@@ -886,8 +886,10 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   end runs the temp route to that point with its reach ignored (`first_trigger_remains` is reset
   only by a route change, never by `start`, as official `is_first_trigger_remains_`), so it stays
   started too, and every later `start` is "already started"; a `Loop` or `Reciprocate`
-  route takes the time modulo `total_ms`; at most 1,000 steps. Positions between points are linear
-  (a scene route's rotation is not simulated, agent; a point array's is, see Reach events).
+  route takes the time modulo `total_ms`; at most 1,000 steps. Positions between points are linear;
+  a scene route turns by its `rotType` as official `simulateTowardsThisPointByTime` (see the
+  21:36:32 progress line), a point array as Reach events says, and every update writes the
+  rotation to the gadget.
 - Update (official `update`): simulate to the scene clock, store index, time and `from`, move the
   gadget's `Transform` to the simulated position, then arm the reach timer (official
   `checkNextReachTriggerPoint`) on the scene clock when the route has a reach point
@@ -1046,27 +1048,36 @@ pub fn set_gear_value(world: &mut World, gadget: Entity, which: GearValue, value
 ### Weapon gadgets (`weapon.rs`)
 
 ```rust
-#[derive(Component, Clone, Copy, Debug)]
-pub struct WeaponGadget { pub weapon_id: ItemId, pub item: Option<Entity>, pub holder: Entity }
+/// Official `AvatarWeaponGadget`: the field avatar's weapon, `ChildOf(holder)`, never saved.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WeaponGadget { pub item: Entity, pub gadget_id: GadgetId, pub holder: Entity }
 
-/// React system on Added<OnField> (041): the weapon under the id 041 allocated.
-pub fn spawn_field_weapons(added: Query<(Entity, &OnField), Added<OnField>>, ..);
-pub fn respawn_weapon_gadget(changed: Query<(Entity, &Equipment), Changed<Equipment>>, ..);
-/// React system on RemovedComponents<OnField>: despawns the avatar's weapon entity.
-pub fn despawn_field_weapons(removed: RemovedComponents<OnField>, ..);
-pub fn weapon_scene_info(world: &World, weapon: Entity) -> Option<SceneWeaponInfo>;
+/// React system: spawns, respawns or despawns field weapons to match `OnField` and `Equipment`.
+pub(crate) fn sync_field_weapons(world: &mut World);
 ```
 
 - A weapon entity has category `Weapon`, `ChildOf(avatar)` (020 rule) and no `ObjectGuid`, so 021
-  skips it; it is rebuilt from `Equipment` and `EquipSummary` on every scene entry.
-  `spawn_field_weapons` spawns it with `SpawnSpec { category: Weapon, visibility:
-  Visibility::Hidden, id: SpawnId::Reserved(on_field.weapon_id), .. }` in the same settle as
-  041's `join_scene`, before the view activates (041 allocates the id so its burst can name it;
-  world-scene never calls this crate).
-- `respawn_weapon_gadget`, react schedule, `Phase::World`, `.before(CombatSet::Recalc)` and
-  before 044's ability sync (032 order): despawn the old weapon entity, spawn the new one under
-  the same reserved id, send `AvatarEquipChangeNotify` to the scene when the avatar is on the
-  field.
+  skips it; it is rebuilt from `Equipment` and `EquipSummary` on every scene entry. One react
+  system, `Phase::World`, `.before(CombatSet::Recalc)`, reconciles every avatar whose `OnField` or
+  `Equipment` changed or whose `OnField` was removed: an avatar on the field (`OnField`, `InScene`)
+  whose `Equipment.weapon` has an `EquipSummary` naming a `WeaponExcelConfigData` row wants a weapon
+  of that row's `gadgetId`; anything else wants none. A weapon of the same item already under
+  `OnField.weapon_id` in the avatar's scene stays (a relic change lands here). Else the old one
+  leaves with `VISION_DIE` (official `leaveScene`) and the new one is spawned with `SpawnSpec {
+  category: Weapon, visibility: Visibility::Hidden, authority: Owner(uid), id:
+  SpawnId::Reserved(on_field.weapon_id), .. }` and `VISION_MEET`, at the avatar's transform. Hidden,
+  as official `addGridlessEntity`, so no appear goes out. A refused spawn (the id taken) logs and
+  leaves no entity. It runs in the same settle as 041's `join_scene`; world-scene never calls this
+  crate.
+- Official `EquipComp::createAndSetWeaponGadget` gives the new weapon a new entity id on each
+  change. Here the reserved id is kept (agent): the seam's `send_equip_change` sends
+  `AvatarEquipChangeNotify` naming `OnField.weapon_id` before the react pass runs, and it is the
+  only sender of that notify, so this crate sends none.
+- `weapon_scene_info` is not built: player-core's `scene_weapon` already fills `SceneWeaponInfo`
+  (gadget, item, guid, level, promote level, affixes) and world-scene's info hook sets its
+  `entity_id` from `OnField.weapon_id`. Not built either: the weapon's own abilities, props and HP
+  (official `WeaponGadget::init` gives every weapon gadget `calcProp` and full HP), as for monster
+  weapons, the equip part ones included (open task).
 - Monster weapons: 049 calls `spawn_monster_weapon(world, monster, gadget_id)` for each excel
   `equips` entry; their entity ids go into `SceneMonsterInfo.weapon_list`.
 
@@ -1113,9 +1124,14 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    `is_true_life_time_by_owner`: its life rule is `life_by_owner_type` (base field 500, AstaPS
    126), not yet seen in a captured packet, so `ByOwner` stays inactive on 7.2 until it is
    mapped.
-4. Not built: the level by the gadget config's `levelOption` (official: 3 the owner creature's
-   level, 1 the dungeon revise level, 2 the world level, else the config's `level`), since 017
-   loads no gadget config `combat.property`; the gadget gets no fight props, so it cannot be hit.
+4. The level by the gadget config's `levelOption` (official: 3 the owner creature's level, 1 the
+   dungeon revise level, 2 the sender's world level, else the config's `level`; no
+   `combat.property` block or a 0 result is 1), then 042's `init_gadget_props` at it, so a client
+   gadget with HP can be hit. `DungeonLevel` keeps the config's `level` until a dungeon revise
+   level exists (049's `SpawnLevelOverride`). The owner's level is its `CreatureLevel`, which only
+   monsters and gadgets carry, so an avatar owner under `Creator` reads 1 where official
+   `Creature::getLevel` gives the avatar's level (agent): the avatar level is player-core's
+   `AvatarCore`, which world-gadget cannot reach until the seam puts a level on field avatars.
 5. Spawn with `GadgetBornType::PLAYER`, `Gadget { owner, .. }`, `GadgetStateComp(0)`,
    `StateBeginTime`, `ClientGadget`, world-ability's `init_gadget_abilities`, then `SpawnSpec { id:
    SpawnId::FromClient(entity_id), authority: AuthorityRule::Owner(sender), visibility:
@@ -1145,7 +1161,9 @@ is despawned on that player's `LeftScene`, which a disconnect also emits (offici
 and destroy-on-disconnect lists); a scene's teardown despawns the rest. The creator is found by
 scanning `ClientGadget`, not through a `CreatedGadgets` set on the player (agent: the event runs
 after the player may be gone). `EvtDestroyServerGadgetNotify` (client asking to destroy a server
-gadget) is honoured only for gadgets whose config allows it (M3, 044 flag); not built.
+gadget), official `onEvtDestroyServerGadgetNotify`: a gadget in the sender's scene whose config
+sets `canRemoveByClient` is killed with `CHANGE_HP_SUB_KILL_SERVER_GADGET` when alive, then leaves
+with `VISION_DIE`; else dropped with a log. Not built: no 7.2 command id is mapped for it (009).
 
 ### Death (`death.rs`)
 
@@ -1186,8 +1204,14 @@ On world-combat's `CreatureDied` for a gadget, in official `Gadget::onDie` order
 `init_world` registers in 045's `Executors`: the actions `CreateGadget`, `Summon`,
 `KillServerGadget`, `ChangeGadgetState`, `CreateMovingPlatform` and `DropSubfield`; the mixin
 hooks `ServerCreateGadgetOnKillMixin` (`on_owner_killed`), `FieldEntityCountChangeMixin`,
-`ScenePropSyncMixin`, `MoveStateMixin` and `WindSeedSpawnerMixin`; and an executor for 045's
-intent `SpawnTrifles`, which calls `spawn_world_drops` with the intent's owners. 060's
+`ScenePropSyncMixin`, `MoveStateMixin` and `WindSeedSpawnerMixin`. There is no `SpawnTrifles`
+intent: `GenerateElemBall` runs here (`elem_ball.rs`) and spawns its trifles itself. What was
+built and what waits is in the 20:59:25 progress line of 11-20-2026, as corrected at 22:26:41:
+a created gadget is `Viewer`, first held by its owner's authority peer (official
+`setAuthorityPeerId` only seeds it), and a moving platform carries `AbilityGadget` as well. An
+`Ability` platform has no route: official `PlatformComp::init` routes it by the gadget config's
+`move.route` with the offsets, which nothing here reads, since nothing server-side starts an
+ability platform (agent). 060's
 `SetGadgetState { uid, group_id, config_id, state }` is executed by 032, which resolves the
 gadget with 046's `find_group` and `member` and calls `set_state`.
 
@@ -1300,10 +1324,10 @@ Published (mechanism 1), types in this crate:
   `INTERACT_GADGET`; never for a caught env animal, monster or gadget.
 
 Consumed: 043's `CreatureDied` for gadgets and for the owners of `ByOwner` client gadgets;
-`LeftScene` for a creator's client gadgets; 041's `OnField` added and removed (weapons); 045's `SpawnTrifles` intent.
+`LeftScene` for a creator's client gadgets; 041's `OnField` added and removed (weapons).
 Transactions (mechanism 5): 032's interact handler calls `plan` and `apply`; 032's item effect
 calls `spawn_at_avatar`. Shared components (mechanism 3): `Equipment`, `EquipSummary` read by
-`respawn_weapon_gadget`.
+`sync_field_weapons`.
 
 ## Packets
 
@@ -1311,7 +1335,7 @@ calls `spawn_at_avatar`. Shared components (mechanism 3): `Equipment`, `EquipSum
   (state change, interactability change), `LifeStateChangeNotify`
   (dead, before a gathered point or opened chest leaves; 042's once built), `WorktopOptionNotify`,
   `PlatformStartRouteNotify`, `PlatformStopRouteNotify`, `PlatformChangeRouteNotify`,
-  `AvatarEquipChangeNotify` (with the weapon respawn), forwarded `EvtCreateGadgetNotify` and
+  forwarded `EvtCreateGadgetNotify` and
   `EvtDestroyGadgetNotify`. Appear and disappear notifies are 040's, carrying
   `scene_gadget_info`.
 - Handled here (`on_request` or `on_notify`): `SelectWorktopOptionReq` -> `SelectWorktopOptionRsp
@@ -1476,8 +1500,12 @@ Unit tests:
   `a_7_2_client_id_holds_its_index_under_every_category`.
 - `weapon.rs`: `changing_equipment_replaces_the_weapon_entity`,
   `a_weapon_entity_appears_with_the_id_041_allocated`,
-  `leaving_the_field_despawns_the_weapon`.
-- `client.rs`, once the level is built:
+  `leaving_the_field_despawns_the_weapon`, `a_relic_change_keeps_the_weapon_entity`,
+  `a_taken_weapon_id_spawns_no_weapon`.
+- `client.rs`: `the_creator_option_takes_the_owners_level`,
+  `the_world_level_option_takes_the_senders_world_level`,
+  `no_option_or_no_property_takes_the_config_level_or_one`,
+  `a_client_gadget_with_hp_spawns_with_its_fight_props`; once a dungeon revise level exists,
   `a_client_gadget_in_a_scene_with_a_level_override_takes_that_level`.
 - `ability.rs`: `create_gadget_spawns_the_configured_gadget_at_the_target`.
 - `persist.rs`: `persistent_gadget_parts_round_trip`, `a_non_persistent_gadget_is_not_saved`,
@@ -1592,6 +1620,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - `weapon.rs`:
   - [ ] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
     hand changes for the player and for a co-op partner.
+  - [ ] **In-game:** hit a hilichurl with a catalyst or bow normal attack whose hit names the
+    weapon entity; the hilichurl takes damage and the server log has no unknown attacker line.
 
 ## References
 
@@ -1633,10 +1663,25 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] 017 rows: `GadgetRow` fields, `GatherRow`, `GadgetInteractRow`, with parse tests.
 - [x] `consts.rs` with its value tests.
 - [x] `gadget.rs` and `state.rs`: tests, then spawn, scene info, the group builder registration.
-- [ ] `weapon.rs` for M1: `spawn_field_weapons`, `despawn_field_weapons`, `weapon_scene_info`;
-  then `respawn_weapon_gadget`.
-- [ ] `ability.rs` (S2 of 045): the six action executors, the five mixin hooks, the
-  `SpawnTrifles` executor; `spawn_at_avatar` for 032.
+- [x] `weapon.rs` for M1: the field weapon entity spawned, respawned on a weapon change and
+  despawned off the field (`sync_field_weapons`); `weapon_scene_info` is player-core's
+  `scene_weapon` and `AvatarEquipChangeNotify` the seam's.
+- [ ] A new weapon entity id on each weapon change, as official `createAndSetWeaponGadget`: the
+  seam has to respawn the weapon before `send_equip_change` and rewrite `OnField.weapon_id`.
+- [x] `ability.rs` (S2 of 045): `CreateGadget`, `CreateMovingPlatform` (an `Ability` platform),
+  `KillServerGadget`, the `ServerCreateGadgetOnKillMixin` kill hook with the `CreatureDied`
+  subscription, and `spawn_at_avatar` for 032. (`ChangeGadgetState` and `DropSubfield` were built
+  earlier; the `SpawnTrifles` intent does not exist, `elem_ball.rs` spawns its trifles itself.)
+- [ ] Weapon props and HP at spawn, official `WeaponGadget::init` (`calcProp`, full HP): the field
+  weapons of `weapon.rs` and 049's monster and equip part weapons through 042's
+  `init_gadget_props`.
+- [ ] `ability.rs` remainder: `Summon` (017 loads no `ConfigMonster` `summonTags`, and 7.2 hides
+  `aliveByOwner`, `hasDrop`, `isElite`, `levelDelta` and `affixList`, client recovery);
+  `FieldEntityCountChangeMixin` and `ScenePropSyncMixin` (recover info, once world-ability has
+  their `MixinState`); `WindSeedSpawnerMixin` with the scene's wind seed play; alive-by-owner sub
+  creatures leaving with their owner (official `onBeforeLeaveScene`, an owner despawn hook in
+  039); the caller of `spawn_at_avatar` (017's `ITEM_USE_MAKE_GADGET` op, 055's item effect).
+  `MoveStateMixin` needs nothing: official has no hook for it.
 - [x] `interact/`: check tests on `&World`, then `plan` and `apply` skeleton.
 - [x] `chest.rs`, `gather.rs`, `worktop.rs`: tests, then each kind; record the in-game items.
 - [x] `persist.rs` and `proto/save.proto`.
@@ -1653,14 +1698,18 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `GetPlatformPointArray` and `SetPlatformRouteIndexToNext`.
 - [x] The view exit update, point array rotation, and moving a restored platform to its saved
   point (official `initRouteState` with `is_use_last_index`).
-- [ ] Rotation along a scene route (017's `rotType`, `rotAngleType` and waypoint rotations, official
-  `RoutePoint::simulateTowardsThisPointByPositionAndRotation`).
+- [x] Rotation along a scene route (017's `rotType`, `rotAngleType` and waypoint rotations, official
+  `RoutePoint::simulateTowardsThisPointByTime`), written to the gadget on every update.
+- [ ] A restored `ROT_ROUND` platform spawns turned to its saved point (official `initRouteState`
+  with `is_use_last_index`): `gadget.rs`'s spawn has to take the point's rotation from `last_point`.
 - [x] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
-- [ ] `client.rs` remainder: the `levelOption` level and fight props (017 has to load the gadget
-  config's `combat.property`), `sight_group_with_owner` once 7.2 maps the flag, the 7.2
-  `life_by_owner_type` rule once mapped, the owner-left notify for an avatar owner switched out
-  of the field, `EvtDestroyServerGadgetNotify` (044 flag), and the destroy on a same-scene
-  re-entry.
+- [x] `client.rs`: the `levelOption` level and fight props (017 loads the gadget config's
+  `combat.property` `level` and `levelOption`).
+- [ ] `client.rs` remainder: `sight_group_with_owner` once 7.2 maps the flag, the 7.2
+  `life_by_owner_type` rule once mapped, the `DungeonLevel` option's dungeon revise level once
+  050 and 049 model it, the owner-left notify for an avatar owner switched out of the field,
+  `EvtDestroyServerGadgetNotify` (017 to read `canRemoveByClient`; needs a 7.2 command id, 009),
+  and the destroy on a same-scene re-entry.
 - [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
   `interact/check.rs` and `InteractLogRecord`, with their tests.
@@ -1700,8 +1749,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] Gear `OnTimer` (official `GearComp::start`): the one-second `GearTicked` timer here, the
   controller call and the context-gadget gear and begin time bindings in 053; tests first.
 - [x] `INDEX.md` with the in-game items; full gate.
-- [ ] `ServerCreateGadgetOnKillMixin`'s `on_owner_killed` is a 045 `KillFn`, handed the
-  `CreatureDied` death; it runs once 045 subscribes `exec::owner_killed` to `CreatureDied`.
+- [x] `ServerCreateGadgetOnKillMixin`'s `on_owner_killed` is a 045 `KillFn`, handed the
+  `CreatureDied` death; `ability::on_creature_died` runs `exec::owner_killed` before the death
+  handlers despawn the actor.
 - [ ] Gadget spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
   a notify, as official `Gadget` init's `changeTag(.., false)`; 044's `ConfigEntity` reads the
   field.
@@ -2311,3 +2361,179 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   first.
 - [11-20-2026] (22:15:12) On `feat/world-group-followups`: the kept-suite saved parts test loads
   plainly, as `a_load_that_keeps_the_saved_suite_keeps_the_saved_parts`.
+- [11-20-2026] (20:47:10) Design for the `client.rs` levelOption half, official
+  `FightHandler::onEvtCreateGadgetNotify` then `EntityMgr::createClientGadget`:
+  - 017 (`binout/gadget.rs`): `GadgetCombatProperty` gains `level` and `level_option`
+    (`LevelOption`: `None` 0, `DungeonLevel` 1, `WorldLevel` 2, `Creator` 3, official
+    `data::LevelOption` names; an unknown name reads as `None`). The 7.2 pack sets the option on 22
+    configs (`Creator` 12, `DungeonLevel` 10).
+  - World-gadget (`client.rs`): `client_gadget_level(property, creator_level, world_level) -> u32`,
+    official: no `combat.property` block is level 1 (`Creature`'s default, since a 0 level is never
+    set); else the property's `level`, replaced under `Creator` by the owner's level (its
+    `CreatureLevel`, 1 without one) when there is an owner, under `WorldLevel` by the sender's
+    world level; a 0 result reads 1. `DungeonLevel` keeps the property's `level`: official reads
+    `AbilityComp::getDungeonReviseLevel` in a dungeon, which nothing models yet (049's
+    `SpawnLevelOverride` is open). The spawned client gadget then gets 042's `init_gadget_props`
+    at that level, as official `Gadget::init`, so a gadget with HP can be hit and dies through
+    `death.rs`; a gadget with no usable curve still spawns bare.
+  - Tests: resources `a_config_property_reads_its_level_and_level_option`; world-gadget
+    `client.rs` `the_creator_option_takes_the_owners_level`,
+    `the_world_level_option_takes_the_senders_world_level`,
+    `no_option_or_no_property_takes_the_config_level_or_one`,
+    `a_client_gadget_with_hp_spawns_with_its_fight_props`. In-game: unticked on `client.rs`.
+  - Not built: `EvtDestroyServerGadgetNotify`. Official honours it for a living or dead gadget
+    whose `ConfigGadget.canRemoveByClient` is set (129 7.2 configs), killing it with
+    `CHANGE_HP_SUB_KILL_SERVER_GADGET` and leaving with `VISION_DIE`, but the base proto has no
+    command id for it and the 7.2 mapping (009) lacks it, so nothing can route it. The owner-left
+    notify for a switched-out avatar owner and the destroy on a same-scene re-entry stay open.
+- [11-20-2026] (20:52:49) Built the 20:47:10 design: 017's `level` and `LevelOption`, and the client
+  gadget's level and fight props in `client.rs`. Each new test was seen failing first (the
+  resources one with the unknown-name fallback removed, the world-gadget ones on a `todo!()` stub
+  and before the props call). The in-game check (Zharptitsa ice pillars) is on `client.rs`'s
+  `INDEX.md` entry, unticked; not run. `EvtDestroyServerGadgetNotify` stays open with the rest of
+  the split task.
+- [11-20-2026] (20:59:25) Design for `ability.rs` (task 1638), official 3.4
+  `AbilityComp::createGadgetHandler`, `createMovingPlatformHandler`, `killServerGadgetHandler`,
+  `AbilityServerCreateGadgetOnKillMixin::onKill`, `Creature::onDie` and
+  `PlayerItemComp::useItemMakeGadget`. `ExecCtx::entity` is official `source_ptr`, `target` is
+  `target_ptr`; no handler status reaches the client, so every refusal is a `debug!`.
+  - `AbilityGadget { camp_id, camp_target_type, target_entity_id }` (official
+    `GadgetAbilityComp`) fills `SceneGadgetInfo.ability_gadget` through an `InfoHooks::entity` hook
+    run after the gadget's; `SubCreature { alive_by_owner }` marks a gadget in its owner's (official
+    `Gadget::owner`) sub creature set.
+  - `CreateGadget`: only `byServer`; the source in a scene, the payload's
+    `AbilityActionCreateGadget` position (`isPosValid`) and rotation (`isValidRot`); owner the
+    target under `ownerIsTarget`, else the source; level 1 (official `GadgetParam`'s, `levelOption`
+    is read only for a client create); born `NONE`; `AbilityGadget` with the target's entity id;
+    `SubCreature`, alive by owner under `lifeByOwnerIsAlive` or `lifeByOwnerV2`; authority the
+    owner's peer (`AuthorityRule::Owner`), `Viewer` without one; appears with `VISION_MEET`.
+    Not read: `sightGroupWithOwner`, the owner's group vision type, `room_id`.
+  - `CreateMovingPlatform`: as `CreateGadget` without the `byServer` check or the payload, at the
+    source's position and rotation, with a `PlatformKind::Ability` platform instead of
+    `AbilityGadget`: `pos_offset` the source position, `rot_offset` the rotation's quaternion under
+    `enableRotationOffset`, else the identity; `is_active` false (official `PlatformComp`
+    constructor); no route, so `start` and `stop` are `UnknownRoute`, `set_route` is `FixedRoute`
+    as for a point array, and nothing is saved.
+  - `KillServerGadget`: every `SubCreature` gadget of the target's with the configured gadget id
+    loses its HP (`CHANGE_HP_SUB_ABILITY`); an HP-less one leaves with `VISION_DIE`.
+  - `ServerCreateGadgetOnKillMixin` (`on_owner_killed`): at the dying actor's position and
+    rotation, owned by it, `AbilityGadget` naming it, one `WorldRng` pick under `randomCreate`
+    (else every listed id), authority `Viewer`, `VISION_MEET`; no `SubCreature`, since 7.2 has no
+    `lifeByOwnerIsAlive` there. `ability::on_creature_died`, subscribed before the monster and
+    gadget death handlers (which despawn the actor), first kills its alive-by-owner sub creatures
+    (`CHANGE_HP_SUB_SUMMON`), then runs 045's `owner_killed`.
+  - `spawn_at_avatar(world, player, gadget_id)`: one metre ahead of the current avatar
+    (`fromEuler(rot)` applied to forward), its rotation, born `GROUND`, no owner, `VISION_MEET`.
+    Nothing calls it yet: resources has no `ITEM_USE_MAKE_GADGET` op.
+  - Not built: `Summon` (no `ConfigMonster` `summonTags` loader, and 7.2 hides `aliveByOwner`,
+    `hasDrop`, `isElite`, `levelDelta`, `affixList`); `FieldEntityCountChangeMixin` and
+    `ScenePropSyncMixin` (their payloads only feed `fillRecoverInfo`, which needs new world-ability
+    `MixinState` variants); `MoveStateMixin` (official has no hook, only the dash anticheat reads
+    its type); `WindSeedSpawnerMixin` (no 7.2 site, and the scene's wind seed play is not built);
+    the `SpawnTrifles` intent (no such intent exists: `GenerateElemBall` spawns its trifles in
+    `elem_ball.rs`); alive-by-owner sub creatures leaving with their owner (official
+    `onBeforeLeaveScene`, needs an owner despawn hook in world-scene).
+  - Tests: `create_gadget_spawns_the_configured_gadget_at_the_target`,
+    `create_gadget_not_run_by_server_spawns_nothing`,
+    `create_gadget_owned_by_its_target_names_the_target_as_owner`,
+    `create_gadget_at_an_invalid_position_spawns_nothing`,
+    `a_created_gadget_takes_its_owners_authority`,
+    `a_created_gadget_alive_by_its_owner_dies_with_it`,
+    `create_moving_platform_spawns_an_ability_platform_at_the_source`,
+    `kill_server_gadget_kills_only_the_targets_created_gadgets_of_that_id`,
+    `a_dying_creature_creates_its_on_kill_gadgets_where_it_died` (through `kill` and the event
+    order), `random_create_makes_one_gadget_of_the_list`,
+    `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`; `platform.rs`
+    `an_ability_platform_has_no_route_to_start`. In-game (unticked, on `ability.rs`): Albedo's
+    Solar Isotoma, and a Cryo Abyss Mage's on-kill gadget.
+- [11-20-2026] (21:10:50) Built `ability.rs` as the 20:59:25 design: `CreateGadget`,
+  `CreateMovingPlatform` (`PlatformKind::Ability` with `PlatformOffset` in `platform.rs`, inactive,
+  no route), `KillServerGadget`, the `ServerCreateGadgetOnKillMixin` kill hook and
+  `spawn_at_avatar`; `ability::on_creature_died` subscribed before both death handlers, and an
+  `InfoHooks::entity` hook after the gadget's for `ability_gadget`. Every new test was seen
+  failing on a `todo!()` stub first; the on-kill test also fails with the subscription moved after
+  the death handlers, which pins the order. Agent picks: ability gadgets are built by hand as client
+  gadgets are, since `spawn_gadget` appears with `VISION_BORN` and `Viewer` authority, so they get
+  no `Interactable`, `TalkState` or kind component; an owner without an authority peer leaves the
+  gadget on `Viewer`; `GadgetError::FixedRoute`'s message still names a point array. Two 7.2 fields
+  read nothing here: `sightGroupWithOwner` (no sight groups) and the action payload's `room_id`.
+  In-game checks unticked on `ability.rs`; not run.
+- [11-20-2026] (21:24:28) Design for `weapon.rs` (M1), official 3.4 `EquipComp::createAndSetWeaponGadget`
+  and `WeaponGadget`: one react system, `sync_field_weapons`, before `CombatSet::Recalc`, keeps a
+  hidden `Weapon` entity with `WeaponGadget` and `ChildOf(avatar)` under `OnField.weapon_id` for
+  each field avatar holding a weapon with an excel row, respawned on a weapon change and despawned
+  off the field (see Weapon gadgets). `AvatarEquipChangeNotify` stays the seam's alone and
+  `weapon_scene_info` is player-core's `scene_weapon`. Agent pick: the reserved id is kept on a
+  change, where official allocates a new one. Unit tests in `weapon.rs` (the Tests list); the
+  in-game check stays the weapon switch.
+- [11-20-2026] (21:34:27) `weapon.rs` built as the 21:24:28 design: `WeaponGadget` and
+  `sync_field_weapons` (react, before `CombatSet::Recalc`), with the five `weapon.rs` tests, each
+  seen failing on a `todo!()` stub first. A weapon id built by hand with the avatar's index (as
+  some harnesses do) is refused by 039 and leaves no weapon, logged. Not run in-game; the weapon
+  switch and a weapon-named hit are unticked on `weapon.rs`.
+- [11-20-2026] (21:36:32) Design for scene route rotation (task "Rotation along a scene route"),
+  official 3.4 `platform_route.cpp`:
+  - 017 (`binout/scene_route.rs`): `SceneRoute.rot_type: RotType` (`ROT_NONE` 0 default,
+    `ROT_ANGLE` 1, `ROT_ROUND` 2) and `rot_angle_type: RotAngleType` (`ROT_ANGLE_X` default,
+    `ROT_ANGLE_Y`, `ROT_ANGLE_Z`); `RouteWaypoint` gains `rot_round_reach_dir`,
+    `rot_round_leave_dir`, `rot_angle_wait_speed`, `rot_angle_move_speed`,
+    `rot_round_reach_rounds`, `rot_round_wait_rounds`, all under their 7.2 names (2,205 `ROT_ROUND`
+    and 28 `ROT_ANGLE` routes in the 7.2.0 pack).
+  - `rotation.rs`: `round_turn(from, to, rounds)` (official `calcAxisAngle` with `round_n`: the short
+    turn, then `360 * (n - 1)` more for `n > 0`, `360 * n` for `n < 0`), `angle_axis(RotAngleType)`
+    (`getAxisByRotAngleType`: Z, Y, else X) and `turned(base, axis, angle)`.
+  - `route.rs`: `SimRoute::new(route, init_rot)`; each point keeps `rot` (the reach dir under a rot
+    type, else `init_rot`, the gadget's rotation, as official's `current_transform`) and `leave_rot`
+    (the leave dir, else `init_rot`); a fully built route gives each point its wait turn
+    (`calcAxisAngleWait`: `ROT_ROUND` the round turn from `rot` to `leave_rot` by the wait rounds,
+    `ROT_ANGLE` the angle axis by `(int)wait_ms * wait_speed / 1000`) and, unless it is its own
+    next, its move turn (`calcAxisAngleMove`: `ROT_ROUND` the round turn from its `leave_rot` to the
+    next point's `rot` by the next's reach rounds, `ROT_ANGLE` `(int)to_next_ms * next move speed /
+    1000`); a half built route keeps both zero. `towards` sets the rotation as official
+    `RoutePoint::simulateTowardsThisPointByTime`: moving, `ROT_ANGLE` turns `rot` of the target by
+    its wait angle plus progress times its own move angle, `ROT_ROUND` turns the target's `leave_rot`
+    by progress of its own move turn, both read from the target point (its next leg), not the leg
+    travelled, as decompiled; arrived with a wait, by `min(time, wait) / wait` of the target's wait
+    turn, the time being the whole span towards the point, not the time since arrival, as
+    decompiled; arrived without a wait, the target's `rot`, every rot type; `ROT_NONE` otherwise
+    keeps the previous rotation. Point arrays are unchanged.
+  - `platform.rs`: the route is built with the gadget's rotation, and `move_to` writes the simulated
+    rotation for every route (official `setRotation`), so `platform_info`'s `start_rot`, the
+    gadget's rotation, follows it. Not built: a restored `ROT_ROUND` platform spawning turned to its
+    saved point (official `initRouteState`), which needs `gadget.rs`'s spawn to take the rotation.
+  - Tests: resources `a_route_reads_its_rotation_type_axis_and_waypoint_turns`; `rotation.rs`
+    `a_round_turn_adds_a_full_turn_for_each_round_past_the_first`,
+    `the_rot_angle_axis_is_x_by_default_and_y_or_z_when_named`; `route.rs`
+    `a_rot_angle_route_spins_about_its_axis_while_moving`,
+    `a_rot_angle_point_turns_by_its_wait_speed_while_waiting`,
+    `a_rot_round_route_turns_from_the_leave_dir_by_the_next_reach_dir`,
+    `a_reached_point_without_a_wait_faces_its_reach_dir`,
+    `a_route_without_a_rot_type_keeps_the_platform_rotation`, `a_half_built_route_has_no_turns`;
+    `platform.rs` `an_updated_rot_round_platform_turns_its_transform`. In-game (unticked, on
+    `src/route.rs`): the `ROT_ANGLE` moving target at scene 3 group 133003439 config 3834 and the
+    seelie on `ROT_ROUND` route 310600152.
+- [11-20-2026] (21:44:59) Scene route rotation built as the 21:36:32 design, with its eleven tests
+  (`rotation.rs` adds `a_turn_applies_its_axis_angle_after_the_base`), each seen failing first:
+  the resources one with the new fields skipped, the platform one without the rotation write, the
+  rest on `todo!()` stubs; the two quirks are pinned: a moving `ROT_ANGLE` platform turns by its target point's own
+  next leg, and a waiting one by `min(time, wait) / wait` of the whole span. A `ROT_NONE` route's
+  reach of a point without a wait sets the rotation the route was built with, the gadget's current
+  one, as official sets the gadget's rotation at init. Open: a restored `ROT_ROUND` platform spawns
+  in its script rotation (`gadget.rs`, outside this change). Not run in-game; both checks are
+  unticked on `src/route.rs`.
+- [11-20-2026] (22:26:41) Review fixes on `feat/world-gadget-monster-gaps`:
+  - Authority: ability-created gadgets and moving platforms spawn `Viewer` and are then forced to
+    the owner's authority peer (world-scene's `force_authority`), as official only seeds the peer
+    and lets a non-client gadget's authority move; equip part weapons spawn `Viewer` like
+    `spawn_monster`'s. Before, `AuthorityRule::Owner` left them with no authority once that peer
+    left. Tests `a_guest_created_gadget_moves_to_another_peer_when_the_guest_leaves` and 049's
+    `a_created_equip_weapon_keeps_an_authority_after_the_monsters_holder_leaves`, both seen
+    failing first.
+  - `CreateMovingPlatform` adds `AbilityGadget` (camp id, camp target type, the target's entity
+    id), as official `createMovingPlatformHandler` fills the same `GadgetParam` fields;
+    the 20:59:25 design's "instead of `AbilityGadget`" was wrong. Its test now asserts the
+    component and the appear's `ability_gadget` beside `platform`, seen failing first.
+  - Agent picks: an `Ability` platform's config route is not modelled (Ability executors); a
+    `Creator` client gadget owned by an avatar reads level 1 (Client-created gadgets step 4).
+  - New open task: weapon props and HP at spawn (`WeaponGadget::init`). The Platforms design
+    block and `PlatformKind::Ability`'s doc comment are corrected.
