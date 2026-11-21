@@ -188,6 +188,8 @@ mod tests {
             "world-group",
             "world-gadget",
             "world-dungeon",
+            #[cfg(feature = "world-play")]
+            "world-play",
             "script",
             #[cfg(feature = "script-world-ability")]
             "script-world-ability",

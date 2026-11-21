@@ -18,6 +18,8 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_world_group::PLUGIN,
         open_shen_world_gadget::PLUGIN,
         open_shen_world_dungeon::PLUGIN,
+        #[cfg(feature = "world-play")]
+        open_shen_world_play::PLUGIN,
         open_shen_script::PLUGIN,
         #[cfg(feature = "script-world-ability")]
         open_shen_script_world_ability::PLUGIN,
