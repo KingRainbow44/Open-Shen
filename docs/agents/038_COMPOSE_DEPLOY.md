@@ -935,14 +935,18 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
 - [x] `resources/deploy-compose.yml` and `resources/region-compose.yml`, each added to the
   `compose` job in `ci.yml` with the dummy variables and overrides it needs.
 - [x] Add the `docker compose config -q` step to CI.
-- [ ] Add `docker compose -f <base> -f <override> config -q` steps for the three key overrides
+- [x] Add `docker compose -f <base> -f <override> config -q` steps for the three key overrides
   and `dev-hub-override.yml` to the `compose` job, with `OPEN_SHEN_KEYS`, `OPEN_SHEN_HUB_DIR` and
   `OPEN_SHEN_GID` dummies.
 - [ ] `.github/workflows/image.yml`, actions pinned by SHA; tag a pre-release on a fork to see it
   push.
 - [x] Create `resources/INDEX.md` (agent-index skill) with every file and the in-game checks.
-- [ ] Write `docs/wiki/DEV_SETUP.md` and `docs/wiki/USER_RUNNING.md` from the outlines; update
-  their entry in `docs/INDEX.md`.
+- [x] Write `docs/wiki/DEV_SETUP.md` and `docs/wiki/USER_RUNNING.md` from the outlines, the
+  admin and CLI items included, with `admin` and `cli` in `dev-compose.yml` and
+  `region-compose.yml`; update their entry in `docs/INDEX.md`.
+- [ ] The rest of the admin slice: `/admin-tls` in the Dockerfile, then the admin mounts moved
+  from `/data` to it; `admin: *hub` in `dev-hub-override.yml`; `ADMIN_TOKEN` and `ADMIN_PORT` in
+  `region.env.example`; the three admin tests in `deploy_files.rs`.
 - [x] Full gate from `rust.md`.
 
 ## Open questions
@@ -1107,3 +1111,21 @@ developer's group (Development), and `DEV_SETUP.md` gains outline item 6.
   check for the four overrides is a task. Gate with `OPEN_SHEN_TEST_PACK` set: fmt, clippy and
   `cargo test --workspace` (6330 passed) passed; the hub override passes `config -q` with the bind
   in long form. In-game checks not run.
+- [11-21-2026] (02:08:59) Admin slice in the compose files, on `feat/game-console-specs`:
+  `dev-compose.yml` and `region-compose.yml` gain `admin` (`open-shen-admin --health`, published
+  on `127.0.0.1:22400`, `ADMIN_PORT` in the region file, `ADMIN_TOKEN` required there and a local
+  default in dev) and the `tools`-profile `cli` (region network only in the region file), with an
+  `admin-tls` volume each. Agent picks: the `ops` token is set with `OPEN_SHEN__ADMIN__TOKENS`
+  in each admin service rather than in `open-shen.compose.toml`, which this change did not own;
+  the image has no `/admin-tls` folder yet (Dockerfile outside this change), so admin mounts
+  `admin-tls` at `/data`, which the image already gives to uid 10001, and sets
+  `OPEN_SHEN__ADMIN__TLS__DIR=/data`; `cli` still mounts it at `/admin-tls`. The `compose` CI
+  job checks the four overrides with their bases (`ADMIN_TOKEN`, `OPEN_SHEN_KEYS`,
+  `OPEN_SHEN_HUB_DIR`, `OPEN_SHEN_GID` dummies); all nine steps pass locally. `USER_RUNNING.md`
+  gains outline item 5's first administrator, permission sets and grant guard, item 6's admin
+  server, its volume and copying `cert.pem` out, and item 8's `cli maintenance` and `cli audit
+  list`. Not done here, held as a task: the Dockerfile folder, `admin: *hub` in
+  `dev-hub-override.yml` (until then the hub override leaves admin on the empty `hub` volume),
+  the env example lines and the three admin tests. The tagged pre-release push of the image task
+  waits for the end of the codebase. In-game checks for the dev and region CLI recorded unticked
+  in `resources/INDEX.md`, not run.

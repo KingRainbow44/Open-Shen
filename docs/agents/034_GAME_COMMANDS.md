@@ -248,8 +248,10 @@ path, so finish execs run and the next step's accept conds see it. The flag adds
 `report_live` over this process's tables and failure counters (one game's view, since each game
 counts its own failures) with `render_text`, or `render_json` with `--json`, limited to one main
 quest with `--main`; `--live` is required, the offline form being the game binary's subcommand
-(058). The same function, `commands::quest_report(env, json, main_id) -> Vec<String>`, answers
-035's `AdminOp::QuestReport` arriving on `R.game.{id}.admin.command` (below). `prop` takes the
+(058). The same function, `commands::quest_report(env, json, Option<MainQuestId>) ->
+Result<Vec<String>, String>`, answers 035's `AdminOp::QuestReport` arriving on
+`R.game.{id}.admin.command` (below); `--main` keeps that main's rows of the live report, and a
+main the pack lacks is an error. `prop` takes the
 `PROP_*` name with or without the prefix, in any case: the parser drops a leading `PROP_` and
 hands the rest to 054's `PlayerProp::from_name`.
 
@@ -399,11 +401,15 @@ pub struct LineInput<'a> {
 pub enum LineResult {
     /// Needs the router; the frontend awaits it off the world task.
     Route(AdminRequest),
-    /// Answered locally: help text, target changes, parse errors, refusals.
+    /// Answered locally: help text.
     Reply(Vec<String>),
+    Invalid { error: String, usage: Option<&'static str> },
     SetTarget(Option<Uid>),
+    /// Refused before anything was sent; the frontend writes the audit row.
+    Denied { command: String, target: Option<Uid>, node: PermissionNode },
+    Unknown(String),
     /// A `Local` spec: the frontend runs it on this process with `RuntimeEnv`.
-    Local(LocalExec, Vec<String>),
+    Local { command: &'static str, exec: LocalExec, args: Vec<String> },
     /// An `Account` spec: the frontend awaits the router call with `permissions` as `held`.
     Account(AccountCall),
 }
@@ -587,7 +593,7 @@ changes nothing:
 | `Teleport` | `begin_transfer(.., TransferDest::Pos { .. }, TransferReason::Gm)` | `teleported to scene 3 (x, y, z)` |
 | `Spawn` | `spawn_monster` or `spawn_gadget` at the `CurrentAvatar`'s `Transform`, `count` times; a failure despawns the earlier ones, a monster's weapons too | `spawned 3 x 21010101` |
 | `SetProp` | bounds check, then `set_prop`, a currency or debt prop, or a stamina prop (below) | `set PROP_PLAYER_LEVEL to 60`, the value read back |
-| `UnlockMap` | 057 `scene_progress::unlock_all(.., scene)` for every scene of 017's scene table, summing the `UnlockCount`s, then `map_area::open_all` | `unlocked 312 points, 94 areas` |
+| `UnlockMap` | 057 `scene_progress::unlock_all(.., scene)` for every scene of 017's scene table, summing the `UnlockCount`s, then `scene_progress::open_all` | `unlocked 312 points, 94 areas, 40 map areas` |
 | `Godmode { on }` | insert or remove 042's `GmInvincible` on the player entity | `godmode on` |
 | `Quest { force }` | `force_accept(.., Gate::Skip` with `force`, else `Gate::Honour)` or `force_finish` | `finished quest 35104`; a blocked main lists its block reasons |
 | `Heal` | per field avatar of the player (041's `team::on_field`, official GM `REVIVE`'s team): `revive(e, ReviveHp::Ratio(1.0), HpReason::AddGm)` when dead, then `heal(e, HealAmount::MaxHpRatio(1.0), HpReason::AddGm)` | `healed 4 avatars` |
@@ -819,18 +825,20 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   checks; `GameBuilder::command` and `BuildError::Command` in 022's builder.
 - [x] `commands.rs` and `frontend.rs`: `run_line`, `required`, `render` and parser tests against
   035's `AdminOp`, then the stock `help`, `target`, `give`, `tp`, `spawn` and `prop` specs.
-- [ ] `commands.rs` and `frontend.rs`: `SpecKind::{Local, Account}`, `AccountCall` and the stock
-  `unlockmap`, `godmode`, `quest`, `quest-report`, `heal`, `kick`, `list`, `announce`, `mail`,
-  `recharge` and `permission`, as 035's other ops, 042, 057, 058 and 064 land.
+- [x] `commands.rs` and `frontend.rs`: `SpecKind::{Local, Account}`, `AccountCall` and the stock
+  `unlockmap`, `godmode`, `quest`, `quest-report`, `heal`, `kick`, `list`, `announce`, `mail` and
+  `permission`.
+- [ ] `commands.rs` and `frontend.rs`: the stock `recharge`, once 064's `GrantProduct` op lands.
 - [x] `exec.rs`: dispatch tests on a test world, then `exec` for grants, teleports, monster and
   gadget spawns, `Basic` and `Feature` props and custom ops.
-- [ ] `exec.rs`: the other ops as they land.
+- [x] `exec.rs`: `UnlockMap`.
+- [ ] `exec.rs`: `GrantProduct`, once 064 lands.
 - [x] `exec.rs`: currency, debt and stamina props.
 - [x] `remote.rs`: table tests, then the node fetch and refresh.
 - [x] `serve.rs`: the three subjects and the 30 s refresh, tested by calling the handlers.
 - [x] `serve.rs`: in-process broker test with paused time,
   `an_announcement_reaches_every_online_player_once`.
-- [ ] `serve.rs`: after `quest-report`, `a_quest_report_op_for_uid_zero_returns_the_rendered_report`.
+- [x] `serve.rs`: after `quest-report`, `a_quest_report_op_for_uid_zero_returns_the_rendered_report`.
 - [x] `chat.rs`: split, profile, target memory, language and permission tests, then the
   `ContactMessage` executor and the per-player worker (after 066's M2 contact slice). It reaches
   the console through `RuntimeEnv.console` and runs on `RuntimeEnv.audits`, drained at shutdown.
@@ -1012,3 +1020,28 @@ None.
   world of uid 0 first and answers `NotHere`, so it has to branch on uid 0 before that lookup.
   The `UnlockMap` executor and that branch are still this plan's tasks; `AuditResult` and
   `ChargeBack` never reach a game.
+- [11-21-2026] (02:08:59) The remaining stock commands on `feat/game-console-specs`:
+  `SpecKind::Local(LocalExec)` and `SpecKind::Account(AccountParser)` with `AccountCall`;
+  `run_line` answers `LineResult::Local { command, exec, args }` and `LineResult::Account` after
+  the permission check; `Console` runs a `Local` on `spawn_blocking` inside the audit tracker and
+  writes its row (outcome `ok` or the error), and sends an `Account` call to
+  `AdminRouter::{set_permissions, replace_permissions}` with the caller's own set as `held`,
+  which the router audits. Stock specs added: `unlockmap`, `quest-report` (alias `questreport`,
+  `--live` required, `--json`, `--main <id>`), `kick`, `list` (alias `online`), `announce`
+  (1 to 3600 s, 1 to 500 characters, the rest of the line joined by single spaces), `mail` (title,
+  body, at most 10 `item_id:count` attachments, ids only) and `permission` (alias `perm`).
+  `exec` runs `UnlockMap`, answering `unlocked <n> points, <n> areas, <n> map areas`; `serve.rs`
+  answers a `QuestReport` op before any player lookup, on `spawn_blocking`. Agent picks: the
+  permission set is sent as typed and the router parses it (a bad set answers its parse error),
+  so the parser does not check it; `mail`'s sender is blank, as the CLI's default;
+  `quest-report`'s argument errors surface when it runs, so they write an audit row; the frontend
+  changes live in `handle.rs` (where `Console` is) and the live failures are read through a new
+  `WorldPreset::quest_exec_failures`. `the_operator_permission_set_parses` is covered by
+  `permission_set_parses_into_an_account_call`; `a_refusal_and_a_local_run_each_write_one_audit_row`'s
+  local half is `handle.rs`'s `a_local_run_writes_one_audit_row`. Tests seen failing on `todo!()`
+  stubs first: the parser tests in `commands.rs`, `frontend.rs`'s local, account, server-wide and
+  others-node tests, `handle.rs`'s `a_local_run_writes_one_audit_row` and
+  `an_account_call_passes_the_callers_own_set_as_held`, `exec.rs`'s
+  `unlock_map_unlocks_every_point_of_the_tables` and `serve.rs`'s two quest report tests. Not
+  built: `recharge` and `GrantProduct` (064). In-game checks for `announce`, `mail`, `kick` and
+  `list`, `permission` and `unlockmap` recorded unticked in `console/INDEX.md`, not run.
