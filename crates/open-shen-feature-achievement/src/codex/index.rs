@@ -21,6 +21,7 @@ pub struct CodexIndex {
     by_main_quest: HashMap<MainQuestId, u32>,
     by_view: HashMap<(SceneId, GroupId, ConfigId), u32>,
     by_push_tip: HashMap<u32, u32>,
+    push_tip_of: HashMap<u32, u32>,
     known: HashSet<(CodexType, u32)>,
 }
 
@@ -79,6 +80,7 @@ impl CodexIndex {
                 key,
                 row.id,
             );
+            index.push_tip_of.insert(row.id, row.push_tip_id);
         }
 
         index
@@ -146,6 +148,11 @@ impl CodexIndex {
     /// Official `isCodexIdValid` minus the disused rows, which official `init` drops too.
     pub fn knows(&self, kind: CodexType, codex_id: u32) -> bool {
         self.known.contains(&(kind, codex_id))
+    }
+
+    /// Official `findPushTipsCodexExcelConfig`: the push tip behind a tutorial entry.
+    pub fn push_tip(&self, codex_id: u32) -> Option<u32> {
+        self.push_tip_of.get(&codex_id).copied()
     }
 
     pub fn main_quests(&self) -> impl Iterator<Item = (MainQuestId, u32)> + '_ {

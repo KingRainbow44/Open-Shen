@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_watcher::push_tips;
 use open_shen_proto::game::{
     CodexDataFullNotify, CodexType as ProtoCodexType, CodexTypeData,
     QueryCodexMonsterBeKilledNumReq, QueryCodexMonsterBeKilledNumRsp, Retcode,
@@ -45,9 +46,44 @@ pub(crate) fn on_query_kills(
     }
 }
 
-/// Echoes each id it newly marks viewed; push tip reads and rewards are not built.
+/// Echoes each id it newly marks viewed, then reads and pays the tutorials among them.
 pub(crate) fn on_view(world: &mut World, ctx: &HandlerCtx, req: ViewCodexReq) -> ViewCodexRsp {
-    let mut entity = world.entity_mut(ctx.player);
+    let mut rsp = mark_viewed(world, ctx.player, req);
+    let tutorials: Vec<u32> = rsp
+        .type_data_list
+        .iter()
+        .filter(|data| data.r#type == ProtoCodexType::PUSHTIPS)
+        .flat_map(|data| data.codex_id_list.iter().copied())
+        .collect();
+    read_and_reward(world, ctx.player, &tutorials, &mut rsp);
+    rsp
+}
+
+/// Official `tryReadPushTipsAndTakeReward`: one tip already finished refuses every reward.
+fn read_and_reward(world: &mut World, player: Entity, codex_ids: &[u32], rsp: &mut ViewCodexRsp) {
+    if codex_ids.is_empty() {
+        return;
+    }
+
+    let index = world.resource::<CodexIndex>();
+    let tips: Vec<u32> = codex_ids
+        .iter()
+        .filter_map(|&codex_id| index.push_tip(codex_id))
+        .collect();
+
+    for &tip in &tips {
+        if push_tips::read_finish(world, player, tip).is_ok() {
+            rsp.push_tips_read_list.push(tip);
+        }
+    }
+
+    if push_tips::take_reward(world, player, &tips).is_ok() {
+        rsp.push_tips_reward_list = tips;
+    }
+}
+
+fn mark_viewed(world: &mut World, player: Entity, req: ViewCodexReq) -> ViewCodexRsp {
+    let mut entity = world.entity_mut(player);
     let mut codex = entity.entry::<Codex>().or_default().into_mut();
     let mut type_data_list = Vec::new();
     for requested in req.type_data_list {
@@ -134,12 +170,14 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use open_shen_player_watcher::push_tips::{PushTips, PushTipsState};
+
     use crate::codex::index::tests::{
         BIRD, BIRD_CODEX, FISH_CODEX, SLIME, SLIME_CODEX, SWORD, SWORD_CODEX, TIP, TIP_CODEX,
     };
     use crate::codex::record::record;
     use crate::codex::types::CodexInput;
-    use crate::testing::Harness;
+    use crate::testing::{GEM, Harness};
 
     fn query(harness: &mut Harness, ids: &[u32]) -> QueryCodexMonsterBeKilledNumRsp {
         let req = QueryCodexMonsterBeKilledNumReq {
@@ -235,6 +273,35 @@ mod tests {
         let codex = harness.world.get::<Codex>(harness.player).unwrap();
         let animal = &codex.types[&CodexType::Animal];
         assert_eq!(animal.viewed.len(), 2);
+    }
+
+    fn tip_state(harness: &Harness) -> PushTipsState {
+        let tips = harness.world.get::<PushTips>(harness.player);
+        tips.map_or(PushTipsState::None, |tips| tips.state(TIP))
+    }
+
+    #[test]
+    fn viewing_an_unread_tutorial_reads_it_and_pays_its_reward() {
+        let mut harness = Harness::new();
+        harness.run(|world, player| push_tips::start(world, player, &[TIP]));
+
+        let first = view(
+            &mut harness,
+            vec![type_data(ProtoCodexType::PUSHTIPS, &[TIP_CODEX])],
+        );
+        let again = view(
+            &mut harness,
+            vec![type_data(ProtoCodexType::PUSHTIPS, &[TIP_CODEX])],
+        );
+
+        assert_eq!(first.type_data_list[0].codex_id_list, [TIP_CODEX]);
+        assert_eq!(first.push_tips_read_list, [TIP]);
+        assert_eq!(first.push_tips_reward_list, [TIP]);
+        assert_eq!(tip_state(&harness), PushTipsState::Finish);
+        assert_eq!(harness.count(GEM), 1);
+        assert!(again.type_data_list[0].codex_id_list.is_empty());
+        assert!(again.push_tips_reward_list.is_empty());
+        assert_eq!(harness.count(GEM), 1);
     }
 
     #[test]
