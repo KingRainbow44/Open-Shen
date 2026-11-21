@@ -1,0 +1,738 @@
+//! The stored home arrangement of one scene and its client and default-save forms.
+
+use std::collections::BTreeMap;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{
+    HomeAnimalData, HomeBlockArrangementInfo, HomeBlockDotPattern, HomeBlockFieldData,
+    HomeBlockPlaceInfo, HomeBlockSubFieldData, HomeFurnitureCustomSuiteData, HomeFurnitureData,
+    HomeFurnitureGroupData, HomeFurnitureSuiteData, HomeNpcData, HomeSceneArrangementInfo, Vector,
+    WeekendDjinnInfo,
+};
+use open_shen_resources::{DefaultArrangement, DefaultFurniture};
+use open_shen_types::{AvatarId, ItemId, Retcode, SceneId, Vec3};
+
+use crate::comfort::{SceneComfort, module_comfort};
+use crate::edit::EditState;
+use crate::error::HomeError;
+use crate::events::{HomeArrangementChanged, HomeComfortChanged, ModuleComfort};
+use crate::frames::{HomePictureFrames, sync_frames};
+use crate::plant::{HomeFields, sync_fields};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Pose {
+    pub pos: Vec3,
+    pub rot: Vec3,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SceneArrangement {
+    pub scene_id: SceneId,
+    pub blocks: BTreeMap<u32, BlockArrangement>,
+    /// `is_set_born_pos` with the born pose.
+    pub born: Option<Pose>,
+    pub djinn_pos: Vec3,
+    pub main_house: Option<Furniture>,
+    pub doors: Vec<Furniture>,
+    pub stairs: Vec<Furniture>,
+    pub bgm_id: u32,
+    pub tmp_version: u32,
+    pub block_places: Vec<Pose>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BlockArrangement {
+    pub block_id: u32,
+    pub unlocked: bool,
+    /// Fixed pieces: their position may change, their count and surface types may not.
+    pub persistent: Vec<Furniture>,
+    pub deployed: Vec<Furniture>,
+    pub suites: Vec<FurnitureSuite>,
+    pub custom_suites: Vec<CustomSuite>,
+    pub groups: Vec<FurnitureGroup>,
+    pub npcs: Vec<PlacedNpc>,
+    pub animals: Vec<PlacedAnimal>,
+    pub fields: Vec<PlacedField>,
+    pub weekend_djinn: Vec<Pose>,
+    pub dot_patterns: Vec<DotPattern>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Furniture {
+    pub furniture_id: ItemId,
+    pub pose: Pose,
+    /// The client's `parent_furniture_index`, kept as sent; official never checks it.
+    pub parent: i32,
+    pub guid: u32,
+    pub version: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FurnitureSuite {
+    pub suite_id: u32,
+    pub guid: u32,
+    pub pos: Vec3,
+    /// Indices into the block's `deployed`.
+    pub included: Vec<i32>,
+    pub allow_summon: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CustomSuite {
+    pub guid: u32,
+    pub pos: Vec3,
+    pub included: Vec<i32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FurnitureGroup {
+    /// Index into the block's `deployed` of the group's root piece.
+    pub group_furniture_index: u32,
+    pub virtual_furniture: Vec<Furniture>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PlacedNpc {
+    pub avatar_id: AvatarId,
+    pub pose: Pose,
+    pub costume_id: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PlacedAnimal {
+    pub furniture_id: ItemId,
+    pub pose: Pose,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PlacedField {
+    pub guid: u32,
+    pub furniture_id: ItemId,
+    pub pose: Pose,
+    pub sub_fields: Vec<Pose>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DotPattern {
+    pub data: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl SceneArrangement {
+    /// The client's `comfort_value` fields are dropped; comfort is always recomputed.
+    pub fn from_client(info: &HomeSceneArrangementInfo) -> Self {
+        let blocks = info
+            .block_arrangement_info_list
+            .iter()
+            .map(|block| (block.block_id, BlockArrangement::from_client(block)))
+            .collect();
+        let born = info.is_set_born_pos.then(|| Pose {
+            pos: vector(info.born_pos.as_ref()),
+            rot: vector(info.born_rot.as_ref()),
+        });
+
+        Self {
+            scene_id: SceneId(info.scene_id),
+            blocks,
+            born,
+            djinn_pos: vector(info.djinn_pos.as_ref()),
+            main_house: info
+                .main_house
+                .as_ref()
+                .filter(|house| house.furniture_id != 0)
+                .map(Furniture::from_client),
+            doors: info.door_list.iter().map(Furniture::from_client).collect(),
+            stairs: info.stair_list.iter().map(Furniture::from_client).collect(),
+            bgm_id: info.bgm_id,
+            tmp_version: info.tmp_version,
+            block_places: info
+                .block_place_pos_list
+                .iter()
+                .map(|place| Pose {
+                    pos: vector(place.pos.as_ref()),
+                    rot: vector(place.rot.as_ref()),
+                })
+                .collect(),
+        }
+    }
+
+    pub fn to_client(&self, comfort: &SceneComfort) -> HomeSceneArrangementInfo {
+        let blocks = self
+            .blocks
+            .values()
+            .map(|block| {
+                let block_comfort = comfort.blocks.get(&block.block_id).copied().unwrap_or(0);
+                block.to_client(block_comfort)
+            })
+            .collect();
+        let born = self.born.unwrap_or_default();
+
+        HomeSceneArrangementInfo {
+            block_arrangement_info_list: blocks,
+            born_pos: Some(to_vector(born.pos)),
+            born_rot: Some(to_vector(born.rot)),
+            djinn_pos: Some(to_vector(self.djinn_pos)),
+            main_house: self.main_house.as_ref().map(Furniture::client_data),
+            stair_list: self.stairs.iter().map(Furniture::client_data).collect(),
+            door_list: self.doors.iter().map(Furniture::client_data).collect(),
+            bgm_id: self.bgm_id,
+            comfort_value: comfort.total,
+            tmp_version: self.tmp_version,
+            scene_id: self.scene_id.0,
+            is_set_born_pos: self.born.is_some(),
+            block_place_pos_list: self
+                .block_places
+                .iter()
+                .map(|place| HomeBlockPlaceInfo {
+                    rot: Some(to_vector(place.rot)),
+                    pos: Some(to_vector(place.pos)),
+                    ..HomeBlockPlaceInfo::default()
+                })
+                .collect(),
+            ..HomeSceneArrangementInfo::default()
+        }
+    }
+
+    /// Official `toDefaultsSettings`: an exterior block unlocks up to the level's outdoor count.
+    pub fn from_default(
+        scene_id: SceneId,
+        save: &DefaultArrangement,
+        exterior: bool,
+        outdoor_unlocked: u32,
+    ) -> Self {
+        let mut blocks = BTreeMap::new();
+        for block in &save.block_arrangement_info_list {
+            let unlocked = !exterior || block.block_id <= outdoor_unlocked;
+            let arrangement = BlockArrangement {
+                block_id: block.block_id,
+                unlocked,
+                persistent: block
+                    .persistent_furniture_list
+                    .iter()
+                    .map(Furniture::from_default)
+                    .collect(),
+                deployed: block
+                    .deploy_furniture_list
+                    .iter()
+                    .map(Furniture::from_default)
+                    .collect(),
+                weekend_djinn: block
+                    .weekend_djinn_info_list
+                    .iter()
+                    .map(|djinn| Pose {
+                        pos: djinn.pos,
+                        rot: djinn.rot,
+                    })
+                    .collect(),
+                ..BlockArrangement::default()
+            };
+            blocks.insert(block.block_id, arrangement);
+        }
+
+        let mut arrangement = Self {
+            scene_id,
+            blocks,
+            born: save.is_set_born_pos.then_some(Pose {
+                pos: save.born_pos,
+                rot: save.born_rot,
+            }),
+            djinn_pos: save.djinn_pos,
+            main_house: (save.main_house.furniture_id.0 != 0)
+                .then(|| Furniture::from_default(&save.main_house)),
+            doors: save.door_list.iter().map(Furniture::from_default).collect(),
+            stairs: save
+                .stair_list
+                .iter()
+                .map(Furniture::from_default)
+                .collect(),
+            bgm_id: 0,
+            tmp_version: save.tmp_version,
+            block_places: Vec::new(),
+        };
+        arrangement.assign_guids();
+        arrangement
+    }
+
+    /// Default saves carry no guids; every piece gets the next free one, from 1.
+    fn assign_guids(&mut self) {
+        let mut next = 1;
+        let mut take = |furniture: &mut Furniture| {
+            furniture.guid = next;
+            next += 1;
+        };
+        for block in self.blocks.values_mut() {
+            block.persistent.iter_mut().for_each(&mut take);
+            block.deployed.iter_mut().for_each(&mut take);
+        }
+        if let Some(house) = &mut self.main_house {
+            take(house);
+        }
+        self.doors.iter_mut().for_each(&mut take);
+        self.stairs.iter_mut().for_each(&mut take);
+    }
+
+    /// Ids and counts of every placed piece, main house, doors and stairs included.
+    pub fn furniture_counts(&self) -> BTreeMap<ItemId, u32> {
+        let mut counts = BTreeMap::new();
+        for furniture in self.all_furniture() {
+            *counts.entry(furniture.furniture_id).or_default() += 1;
+        }
+        for block in self.blocks.values() {
+            for animal in &block.animals {
+                *counts.entry(animal.furniture_id).or_default() += 1;
+            }
+            for field in &block.fields {
+                *counts.entry(field.furniture_id).or_default() += 1;
+            }
+        }
+        counts
+    }
+
+    /// Every furniture piece of the scene: persistent, deployed, virtual, house, doors, stairs.
+    pub fn all_furniture(&self) -> impl Iterator<Item = &Furniture> {
+        let blocks = self.blocks.values().flat_map(|block| {
+            let virtual_pieces = block
+                .groups
+                .iter()
+                .flat_map(|group| group.virtual_furniture.iter());
+            block
+                .persistent
+                .iter()
+                .chain(&block.deployed)
+                .chain(virtual_pieces)
+        });
+        blocks
+            .chain(self.main_house.iter())
+            .chain(&self.doors)
+            .chain(&self.stairs)
+    }
+
+    pub fn placed_avatars(&self) -> Vec<AvatarId> {
+        self.blocks
+            .values()
+            .flat_map(|block| block.npcs.iter().map(|npc| npc.avatar_id))
+            .collect()
+    }
+
+    pub fn unlocked_blocks(&self) -> Vec<u32> {
+        self.blocks
+            .values()
+            .filter(|block| block.unlocked)
+            .map(|block| block.block_id)
+            .collect()
+    }
+
+    /// The field placed with `guid`, with its block.
+    pub fn field(&self, guid: u32) -> Option<(u32, &PlacedField)> {
+        self.blocks.values().find_map(|block| {
+            block
+                .fields
+                .iter()
+                .find(|field| field.guid == guid)
+                .map(|field| (block.block_id, field))
+        })
+    }
+}
+
+impl BlockArrangement {
+    fn from_client(block: &HomeBlockArrangementInfo) -> Self {
+        Self {
+            block_id: block.block_id,
+            unlocked: block.is_unlocked,
+            persistent: furniture_list(&block.persistent_furniture_list),
+            deployed: furniture_list(&block.deploy_furniture_list),
+            suites: block
+                .furniture_suite_list
+                .iter()
+                .map(|suite| FurnitureSuite {
+                    suite_id: suite.suite_id,
+                    guid: suite.guid,
+                    pos: vector(suite.spawn_pos.as_ref()),
+                    included: suite.included_furniture_index_list.clone(),
+                    allow_summon: suite.is_allow_summon,
+                })
+                .collect(),
+            custom_suites: block
+                .furniture_custom_suite_list
+                .iter()
+                .map(|suite| CustomSuite {
+                    guid: suite.guid,
+                    pos: vector(suite.spawn_pos.as_ref()),
+                    included: suite.included_furniture_index_list.clone(),
+                })
+                .collect(),
+            groups: block
+                .furniture_group_list
+                .iter()
+                .map(|group| FurnitureGroup {
+                    group_furniture_index: group.group_furniture_index,
+                    virtual_furniture: furniture_list(&group.virtual_furniture_list),
+                })
+                .collect(),
+            npcs: block
+                .deploy_npc_list
+                .iter()
+                .map(|npc| PlacedNpc {
+                    avatar_id: AvatarId(npc.avatar_id),
+                    pose: pose(npc.spawn_pos.as_ref(), npc.spawn_rot.as_ref()),
+                    costume_id: npc.costume_id,
+                })
+                .collect(),
+            animals: block
+                .deploy_animal_list
+                .iter()
+                .map(|animal| PlacedAnimal {
+                    furniture_id: ItemId(animal.furniture_id),
+                    pose: pose(animal.spawn_pos.as_ref(), animal.spawn_rot.as_ref()),
+                })
+                .collect(),
+            fields: block.field_list.iter().map(field_from_client).collect(),
+            weekend_djinn: block
+                .weekend_djinn_info_list
+                .iter()
+                .map(|djinn| pose(djinn.pos.as_ref(), djinn.rot.as_ref()))
+                .collect(),
+            dot_patterns: block
+                .dot_pattern_list
+                .iter()
+                .map(|pattern| DotPattern {
+                    data: pattern.data.to_vec(),
+                    width: pattern.width,
+                    height: pattern.height,
+                })
+                .collect(),
+        }
+    }
+
+    fn to_client(&self, comfort: u32) -> HomeBlockArrangementInfo {
+        HomeBlockArrangementInfo {
+            weekend_djinn_info_list: self
+                .weekend_djinn
+                .iter()
+                .map(|djinn| WeekendDjinnInfo {
+                    rot: Some(to_vector(djinn.rot)),
+                    pos: Some(to_vector(djinn.pos)),
+                    ..WeekendDjinnInfo::default()
+                })
+                .collect(),
+            furniture_group_list: self
+                .groups
+                .iter()
+                .map(|group| HomeFurnitureGroupData {
+                    virtual_furniture_list: group
+                        .virtual_furniture
+                        .iter()
+                        .map(Furniture::client_data)
+                        .collect(),
+                    group_furniture_index: group.group_furniture_index,
+                    ..HomeFurnitureGroupData::default()
+                })
+                .collect(),
+            persistent_furniture_list: self.persistent.iter().map(Furniture::client_data).collect(),
+            furniture_suite_list: self
+                .suites
+                .iter()
+                .map(|suite| HomeFurnitureSuiteData {
+                    included_furniture_index_list: suite.included.clone(),
+                    spawn_pos: Some(to_vector(suite.pos)),
+                    guid: suite.guid,
+                    is_allow_summon: suite.allow_summon,
+                    suite_id: suite.suite_id,
+                    ..HomeFurnitureSuiteData::default()
+                })
+                .collect(),
+            deploy_npc_list: self
+                .npcs
+                .iter()
+                .map(|npc| HomeNpcData {
+                    spawn_rot: Some(to_vector(npc.pose.rot)),
+                    spawn_pos: Some(to_vector(npc.pose.pos)),
+                    avatar_id: npc.avatar_id.0,
+                    costume_id: npc.costume_id,
+                    ..HomeNpcData::default()
+                })
+                .collect(),
+            dot_pattern_list: self
+                .dot_patterns
+                .iter()
+                .map(|pattern| HomeBlockDotPattern {
+                    data: pattern.data.clone(),
+                    width: pattern.width,
+                    height: pattern.height,
+                    ..HomeBlockDotPattern::default()
+                })
+                .collect(),
+            furniture_custom_suite_list: self
+                .custom_suites
+                .iter()
+                .map(|suite| HomeFurnitureCustomSuiteData {
+                    spawn_pos: Some(to_vector(suite.pos)),
+                    included_furniture_index_list: suite.included.clone(),
+                    guid: suite.guid,
+                    ..HomeFurnitureCustomSuiteData::default()
+                })
+                .collect(),
+            deploy_furniture_list: self.deployed.iter().map(Furniture::client_data).collect(),
+            deploy_animal_list: self
+                .animals
+                .iter()
+                .map(|animal| HomeAnimalData {
+                    spawn_pos: Some(to_vector(animal.pose.pos)),
+                    spawn_rot: Some(to_vector(animal.pose.rot)),
+                    furniture_id: animal.furniture_id.0,
+                    ..HomeAnimalData::default()
+                })
+                .collect(),
+            field_list: self.fields.iter().map(field_to_client).collect(),
+            comfort_value: comfort,
+            block_id: self.block_id,
+            is_unlocked: self.unlocked,
+            ..HomeBlockArrangementInfo::default()
+        }
+    }
+}
+
+impl Furniture {
+    fn from_client(data: &HomeFurnitureData) -> Self {
+        Self {
+            furniture_id: ItemId(data.furniture_id),
+            pose: pose(data.spawn_pos.as_ref(), data.spawn_rot.as_ref()),
+            parent: data.parent_furniture_index,
+            guid: data.guid,
+            version: data.version,
+        }
+    }
+
+    fn client_data(&self) -> HomeFurnitureData {
+        HomeFurnitureData {
+            spawn_pos: Some(to_vector(self.pose.pos)),
+            spawn_rot: Some(to_vector(self.pose.rot)),
+            parent_furniture_index: self.parent,
+            furniture_id: self.furniture_id.0,
+            version: self.version,
+            guid: self.guid,
+            ..HomeFurnitureData::default()
+        }
+    }
+
+    fn from_default(data: &DefaultFurniture) -> Self {
+        Self {
+            furniture_id: data.furniture_id,
+            pose: Pose {
+                pos: data.spawn_pos,
+                rot: data.spawn_rot,
+            },
+            parent: data.parent_furniture_index,
+            guid: 0,
+            version: 0,
+        }
+    }
+}
+
+/// Stores a validated arrangement in the current module and respawns it if live.
+pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), HomeError> {
+    let root = crate::root::home_root(world).ok_or(HomeError::NotHome)?;
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.home();
+    let now = world.resource::<WallClock>().now();
+    let owner = world.resource::<WorldOwner>().uid;
+    let level = world
+        .get::<crate::root::HomeLevel>(root)
+        .map_or(1, |level| level.level);
+    let scene_id = proposed.scene_id;
+
+    let mut modules = world
+        .get_mut::<crate::module::HomeModules>(root)
+        .ok_or(HomeError::NotHome)?;
+    let module_id = modules.current.ok_or(HomeError::Refused(Retcode::FAIL))?;
+    let module = modules
+        .modules
+        .get_mut(&module_id)
+        .ok_or(HomeError::UnknownModule(module_id))?;
+    let comfort_before = module_comfort(tables, module, level).total;
+    let current = module
+        .scenes
+        .get(&scene_id)
+        .ok_or(HomeError::Refused(Retcode::HOME_CLIENT_PARAM_INVALID))?;
+    for (id, block) in &mut proposed.blocks {
+        block.unlocked = current.blocks.get(id).is_some_and(|before| before.unlocked);
+    }
+    proposed.tmp_version = current.tmp_version + 1;
+    module.scenes.insert(scene_id, proposed.clone());
+    let comfort_after = module_comfort(tables, module, level).total;
+    let changed = HomeArrangementChanged {
+        owner,
+        module_id,
+        scene_id,
+        furniture_counts: module.furniture_counts(),
+        placed_avatars: module.placed_avatars(),
+        suites_with_avatar: proposed
+            .blocks
+            .values()
+            .flat_map(|block| &block.suites)
+            .filter(|suite| suite.allow_summon)
+            .map(|suite| suite.suite_id)
+            .collect(),
+        unlocked_blocks: proposed.unlocked_blocks(),
+    };
+
+    let mut entity = world.entity_mut(root);
+    if let Some(mut state) = entity.get_mut::<EditState>() {
+        state.last_update = Some(now);
+    }
+    if let Some(mut fields) = entity.get_mut::<HomeFields>() {
+        sync_fields(&mut fields, module_id, &proposed);
+    }
+    if let Some(mut frames) = entity.get_mut::<HomePictureFrames>() {
+        sync_frames(&mut frames, tables, module_id, &proposed);
+    }
+    crate::spawn::respawn(world, scene_id);
+    emit(world, changed);
+    if comfort_after != comfort_before {
+        let modules = vec![ModuleComfort {
+            module_id,
+            comfort: comfort_after,
+        }];
+        emit(world, HomeComfortChanged { owner, modules });
+    }
+    Ok(())
+}
+
+fn furniture_list(list: &[HomeFurnitureData]) -> Vec<Furniture> {
+    list.iter().map(Furniture::from_client).collect()
+}
+
+fn field_from_client(field: &HomeBlockFieldData) -> PlacedField {
+    PlacedField {
+        guid: field.guid,
+        furniture_id: ItemId(field.furniture_id),
+        pose: pose(field.pos.as_ref(), field.rot.as_ref()),
+        sub_fields: field
+            .sub_field_list
+            .iter()
+            .map(|sub| pose(sub.pos.as_ref(), sub.rot.as_ref()))
+            .collect(),
+    }
+}
+
+fn field_to_client(field: &PlacedField) -> HomeBlockFieldData {
+    HomeBlockFieldData {
+        sub_field_list: field
+            .sub_fields
+            .iter()
+            .map(|sub| HomeBlockSubFieldData {
+                pos: Some(to_vector(sub.pos)),
+                rot: Some(to_vector(sub.rot)),
+                ..HomeBlockSubFieldData::default()
+            })
+            .collect(),
+        rot: Some(to_vector(field.pose.rot)),
+        pos: Some(to_vector(field.pose.pos)),
+        furniture_id: field.furniture_id.0,
+        guid: field.guid,
+        ..HomeBlockFieldData::default()
+    }
+}
+
+fn vector(vector: Option<&Vector>) -> Vec3 {
+    vector.map(from_vector).unwrap_or_default()
+}
+
+fn pose(pos: Option<&Vector>, rot: Option<&Vector>) -> Pose {
+    Pose {
+        pos: vector(pos),
+        rot: vector(rot),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_resources::{DefaultBlock, DefaultDjinn};
+
+    use super::*;
+    use crate::testing::sample;
+
+    #[test]
+    fn a_client_arrangement_round_trips_except_comfort() {
+        let arrangement = sample();
+        let comfort = SceneComfort {
+            blocks: BTreeMap::from([(1, 500)]),
+            total: 900,
+        };
+        let mut info = arrangement.to_client(&comfort);
+        assert_eq!(info.comfort_value, 900);
+        assert_eq!(info.block_arrangement_info_list[0].comfort_value, 500);
+
+        info.comfort_value = 12345;
+        info.block_arrangement_info_list[0].comfort_value = 777;
+
+        assert_eq!(SceneArrangement::from_client(&info), arrangement);
+    }
+
+    #[test]
+    fn furniture_counts_include_doors_stairs_and_the_main_house() {
+        let counts = sample().furniture_counts();
+
+        assert_eq!(counts[&ItemId(370101)], 2);
+        assert_eq!(counts[&ItemId(3750102)], 1);
+        assert_eq!(counts[&ItemId(364302)], 1);
+        assert_eq!(counts[&ItemId(364402)], 1);
+        assert_eq!(counts[&ItemId(376102)], 1);
+        assert_eq!(counts[&ItemId(369101)], 1);
+        assert_eq!(counts[&ItemId(372501)], 1);
+    }
+
+    #[test]
+    fn a_default_save_unlocks_exterior_blocks_up_to_the_outdoor_count_and_numbers_guids() {
+        let block = |block_id| DefaultBlock {
+            block_id,
+            deploy_furniture_list: vec![DefaultFurniture {
+                furniture_id: ItemId(3750102),
+                ..DefaultFurniture::default()
+            }],
+            weekend_djinn_info_list: vec![DefaultDjinn::default()],
+            ..DefaultBlock::default()
+        };
+        let save = DefaultArrangement {
+            block_arrangement_info_list: vec![block(1), block(2)],
+            is_set_born_pos: true,
+            tmp_version: 2,
+            ..DefaultArrangement::default()
+        };
+
+        let exterior = SceneArrangement::from_default(SceneId(2001), &save, true, 1);
+        let room = SceneArrangement::from_default(SceneId(2201), &save, false, 1);
+
+        assert_eq!(exterior.unlocked_blocks(), [1]);
+        assert_eq!(room.unlocked_blocks(), [1, 2]);
+        assert!(exterior.main_house.is_none());
+        let guids: Vec<u32> = exterior.all_furniture().map(|piece| piece.guid).collect();
+        assert_eq!(guids, [1, 2]);
+        assert_eq!(exterior.tmp_version, 2);
+        assert!(exterior.born.is_some());
+    }
+
+    #[test]
+    fn applying_keeps_block_unlocks_and_bumps_the_version() {
+        let mut world = crate::testing::world();
+        crate::module::choose_first_module(&mut world, 1).unwrap();
+        let current = crate::module::current_module(&world).unwrap().scenes
+            [&crate::testing::EXTERIOR]
+            .clone();
+        let mut proposed = current.clone();
+        proposed
+            .blocks
+            .values_mut()
+            .for_each(|block| block.unlocked = true);
+        proposed.tmp_version = 0;
+
+        apply(&mut world, proposed).unwrap();
+
+        let stored =
+            &crate::module::current_module(&world).unwrap().scenes[&crate::testing::EXTERIOR];
+        assert_eq!(stored.unlocked_blocks(), current.unlocked_blocks());
+        assert_eq!(stored.tmp_version, current.tmp_version + 1);
+        assert!(!world.resource::<SignalQueue>().is_empty());
+    }
+}

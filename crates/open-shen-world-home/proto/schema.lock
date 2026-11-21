@@ -1,0 +1,116 @@
+# open_shen.world_home; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message HomeAnimalBin
+  field 1 furniture_id uint32 implicit
+  field 2 pos open_shen.common.VecBin implicit
+  field 3 rot open_shen.common.VecBin implicit
+message HomeBasicCompBin
+  field 1 level uint32 implicit
+  field 2 exp uint64 implicit
+  field 3 home_time_ms uint64 implicit
+  field 4 total_home_time uint32 implicit
+  field 5 owner_nickname string implicit
+  field 6 enter_option uint32 implicit
+message HomeBlockBin
+  field 1 block_id uint32 implicit
+  field 2 is_unlocked bool implicit
+  field 3 persistent HomeFurnitureBin repeated
+  field 4 deployed HomeFurnitureBin repeated
+  field 5 suites HomeSuiteBin repeated
+  field 6 custom_suites HomeCustomSuiteBin repeated
+  field 7 groups HomeFurnitureGroupBin repeated
+  field 8 npcs HomeNpcBin repeated
+  field 9 animals HomeAnimalBin repeated
+  field 10 fields HomeFieldBin repeated
+  field 11 weekend_djinn HomePoseBin repeated
+  field 12 dot_patterns HomeDotPatternBin repeated
+message HomeCustomSuiteBin
+  field 1 guid uint32 implicit
+  field 2 pos open_shen.common.VecBin implicit
+  field 3 included_furniture_index int32 repeated
+message HomeDjinnSpotBin
+  field 1 module_id uint32 implicit
+  field 2 scene_id uint32 implicit
+  field 3 block_id uint32 implicit
+  field 4 index uint32 implicit
+message HomeDotPatternBin
+  field 1 data bytes implicit
+  field 2 width uint32 implicit
+  field 3 height uint32 implicit
+message HomeFieldBin
+  field 1 guid uint32 implicit
+  field 2 furniture_id uint32 implicit
+  field 3 pos open_shen.common.VecBin implicit
+  field 4 rot open_shen.common.VecBin implicit
+  field 5 sub_fields HomePoseBin repeated
+message HomeFurnitureBin
+  field 1 furniture_id uint32 implicit
+  field 2 pos open_shen.common.VecBin implicit
+  field 3 rot open_shen.common.VecBin implicit
+  field 4 parent_furniture_index int32 implicit
+  field 5 guid uint32 implicit
+  field 6 version uint32 implicit
+message HomeFurnitureGroupBin
+  field 1 group_furniture_index uint32 implicit
+  field 2 virtual_furniture HomeFurnitureBin repeated
+message HomeLimitedShopCompBin
+  field 1 last_refresh_ms uint64 implicit
+  field 2 goods open_shen.common.CountBin repeated
+  field 3 pool_records HomeShopPoolRecordBin repeated
+  field 4 djinn HomeDjinnSpotBin repeated
+message HomeModuleBin
+  field 1 module_id uint32 implicit
+  field 2 room_scene_id uint32 implicit
+  field 3 scenes HomeSceneArrangementBin repeated
+  field 4 exterior_scene_id uint32 implicit
+message HomeNpcBin
+  field 1 avatar_id uint32 implicit
+  field 2 pos open_shen.common.VecBin implicit
+  field 3 rot open_shen.common.VecBin implicit
+  field 4 costume_id uint32 implicit
+message HomePictureFrameBin
+  field 1 module_id uint32 implicit
+  field 2 scene_id uint32 implicit
+  field 3 guid uint32 implicit
+  field 4 picture_id uint32 implicit
+message HomePictureFrameCompBin
+  field 1 frames HomePictureFrameBin repeated
+message HomePlantCompBin
+  field 1 fields HomePlantFieldBin repeated
+message HomePlantFieldBin
+  field 1 module_id uint32 implicit
+  field 2 scene_id uint32 implicit
+  field 3 guid uint32 implicit
+  field 4 furniture_id uint32 implicit
+  field 5 subs HomePlantSubFieldBin repeated
+message HomePlantSubFieldBin
+  field 1 seed_id uint32 implicit
+  field 2 planted_at_ms uint64 implicit
+  field 3 home_gather_id uint32 implicit
+message HomePoseBin
+  field 1 pos open_shen.common.VecBin implicit
+  field 2 rot open_shen.common.VecBin implicit
+message HomeSceneArrangementBin
+  field 1 scene_id uint32 implicit
+  field 2 blocks HomeBlockBin repeated
+  field 3 is_set_born_pos bool implicit
+  field 4 born_pos open_shen.common.VecBin implicit
+  field 5 born_rot open_shen.common.VecBin implicit
+  field 6 djinn_pos open_shen.common.VecBin implicit
+  field 7 main_house HomeFurnitureBin implicit
+  field 8 doors HomeFurnitureBin repeated
+  field 9 stairs HomeFurnitureBin repeated
+  field 10 bgm_id uint32 implicit
+  field 11 tmp_version uint32 implicit
+  field 12 block_places HomePoseBin repeated
+message HomeSceneCompBin
+  field 1 cur_module_id uint32 implicit
+  field 2 modules HomeModuleBin repeated
+message HomeShopPoolRecordBin
+  field 1 pool_id uint32 implicit
+  field 2 goods uint32 repeated
+message HomeSuiteBin
+  field 1 suite_id uint32 implicit
+  field 2 guid uint32 implicit
+  field 3 pos open_shen.common.VecBin implicit
+  field 4 included_furniture_index int32 repeated
+  field 5 is_allow_summon bool implicit

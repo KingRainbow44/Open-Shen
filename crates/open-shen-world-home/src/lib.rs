@@ -1,0 +1,69 @@
+//! The home world: arrangement, comfort, edit mode, visitors, plants, frames and the merchant.
+
+pub mod arrangement;
+pub mod comfort;
+pub mod edit;
+pub mod error;
+pub mod events;
+pub mod frames;
+mod handlers;
+pub mod module;
+pub mod persist;
+pub mod plant;
+pub mod proto;
+pub mod root;
+pub mod scenes;
+pub mod shop;
+pub mod spawn;
+pub mod validate;
+pub mod visitors;
+
+#[cfg(test)]
+mod testing;
+
+use open_shen_ecs::prelude::*;
+
+pub use error::{ArrangementError, HomeError};
+pub use events::{
+    HomeArrangementChanged, HomeComfortChanged, HomeLevelChanged, HomeShopRefreshed,
+    HomeVisitorEntered, HomeVisitorKicked, HomeVisitorLeft, ModuleComfort,
+};
+pub use root::{HomeExpReason, HomeLevel, add_home_exp, home_root, restore_home};
+pub use shop::{HomeShopPools, HomeWeekClock};
+pub use validate::ArrangementFacts;
+
+pub const PLUGIN: Plugin = Plugin {
+    name: "world-home",
+    api: 1,
+    build,
+};
+
+fn build(r: &mut Registrar) {
+    r.add(open_shen_world_play::PLUGIN);
+    r.init_world(init);
+    for entry in persist::ENTRIES {
+        r.persist(entry);
+    }
+    r.on_request(handlers::on_change_edit_mode);
+    r.on_request(handlers::on_enter_edit_mode_finish);
+    r.on_request(handlers::on_get_arrangement);
+    r.on_request(handlers::on_kick);
+    r.on_request(handlers::on_plant_weed);
+    r.on_request(handlers::on_scene_jump);
+    r.on_request(handlers::on_transfer);
+    r.on_request(handlers::on_update_picture_frame);
+}
+
+fn init(world: &mut World, init: &WorldInit) {
+    if init.kind != WorldKind::Home {
+        return;
+    }
+    init_resources(world);
+    root::spawn_root(world, init.owner);
+}
+
+/// The game preset may insert these first; a world without them gets the defaults.
+pub(crate) fn init_resources(world: &mut World) {
+    world.init_resource::<HomeWeekClock>();
+    world.init_resource::<HomeShopPools>();
+}

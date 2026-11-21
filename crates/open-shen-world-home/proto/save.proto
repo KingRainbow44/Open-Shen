@@ -1,0 +1,185 @@
+syntax = "proto3";
+package open_shen.world_home;
+
+import "open_shen/common.proto";
+
+// Save parts of this crate, all scope Home on the home root; field numbers never change.
+
+// Tag `world-home/basic`, official `HomeBasicCompBin`.
+message HomeBasicCompBin {
+  uint32 level = 1;
+  uint64 exp = 2;
+  uint64 home_time_ms = 3;
+  uint32 total_home_time = 4;
+  string owner_nickname = 5;
+  // The owner's `FriendEnterHomeOption`, copied from 075.
+  uint32 enter_option = 6;
+}
+
+// Tag `world-home/scene`, official `HomeSceneCompBin` without group state.
+message HomeSceneCompBin {
+  // 0 until the owner chooses a module.
+  uint32 cur_module_id = 1;
+  // Ascending `module_id`.
+  repeated HomeModuleBin modules = 2;
+}
+
+message HomeModuleBin {
+  uint32 module_id = 1;
+  uint32 room_scene_id = 2;
+  // Ascending `scene_id`.
+  repeated HomeSceneArrangementBin scenes = 3;
+  uint32 exterior_scene_id = 4;
+}
+
+message HomeSceneArrangementBin {
+  uint32 scene_id = 1;
+  // Ascending `block_id`.
+  repeated HomeBlockBin blocks = 2;
+  bool is_set_born_pos = 3;
+  open_shen.common.VecBin born_pos = 4;
+  open_shen.common.VecBin born_rot = 5;
+  open_shen.common.VecBin djinn_pos = 6;
+  // Absent in a room.
+  HomeFurnitureBin main_house = 7;
+  repeated HomeFurnitureBin doors = 8;
+  repeated HomeFurnitureBin stairs = 9;
+  uint32 bgm_id = 10;
+  uint32 tmp_version = 11;
+  // The 7.x `block_place_pos_list`, kept as the client sent it.
+  repeated HomePoseBin block_places = 12;
+}
+
+message HomeBlockBin {
+  uint32 block_id = 1;
+  bool is_unlocked = 2;
+  repeated HomeFurnitureBin persistent = 3;
+  repeated HomeFurnitureBin deployed = 4;
+  repeated HomeSuiteBin suites = 5;
+  repeated HomeCustomSuiteBin custom_suites = 6;
+  repeated HomeFurnitureGroupBin groups = 7;
+  repeated HomeNpcBin npcs = 8;
+  repeated HomeAnimalBin animals = 9;
+  repeated HomeFieldBin fields = 10;
+  repeated HomePoseBin weekend_djinn = 11;
+  repeated HomeDotPatternBin dot_patterns = 12;
+}
+
+message HomeFurnitureBin {
+  uint32 furniture_id = 1;
+  open_shen.common.VecBin pos = 2;
+  open_shen.common.VecBin rot = 3;
+  int32 parent_furniture_index = 4;
+  uint32 guid = 5;
+  uint32 version = 6;
+}
+
+message HomeSuiteBin {
+  uint32 suite_id = 1;
+  uint32 guid = 2;
+  open_shen.common.VecBin pos = 3;
+  repeated int32 included_furniture_index = 4;
+  bool is_allow_summon = 5;
+}
+
+message HomeCustomSuiteBin {
+  uint32 guid = 1;
+  open_shen.common.VecBin pos = 2;
+  repeated int32 included_furniture_index = 3;
+}
+
+message HomeFurnitureGroupBin {
+  uint32 group_furniture_index = 1;
+  repeated HomeFurnitureBin virtual_furniture = 2;
+}
+
+message HomeNpcBin {
+  uint32 avatar_id = 1;
+  open_shen.common.VecBin pos = 2;
+  open_shen.common.VecBin rot = 3;
+  uint32 costume_id = 4;
+}
+
+message HomeAnimalBin {
+  uint32 furniture_id = 1;
+  open_shen.common.VecBin pos = 2;
+  open_shen.common.VecBin rot = 3;
+}
+
+message HomeFieldBin {
+  uint32 guid = 1;
+  uint32 furniture_id = 2;
+  open_shen.common.VecBin pos = 3;
+  open_shen.common.VecBin rot = 4;
+  repeated HomePoseBin sub_fields = 5;
+}
+
+message HomePoseBin {
+  open_shen.common.VecBin pos = 1;
+  open_shen.common.VecBin rot = 2;
+}
+
+message HomeDotPatternBin {
+  bytes data = 1;
+  uint32 width = 2;
+  uint32 height = 3;
+}
+
+// Tag `world-home/plant`, official `HomePlantCompBin`.
+message HomePlantCompBin {
+  // Ascending by module, scene and guid.
+  repeated HomePlantFieldBin fields = 1;
+}
+
+message HomePlantFieldBin {
+  uint32 module_id = 1;
+  uint32 scene_id = 2;
+  uint32 guid = 3;
+  uint32 furniture_id = 4;
+  repeated HomePlantSubFieldBin subs = 5;
+}
+
+// Positional: the nth entry is sub field n.
+message HomePlantSubFieldBin {
+  // 0 for an empty sub field.
+  uint32 seed_id = 1;
+  uint64 planted_at_ms = 2;
+  uint32 home_gather_id = 3;
+}
+
+// Tag `world-home/limited-shop`, official `HomeLimitedShopCompBin`.
+message HomeLimitedShopCompBin {
+  uint64 last_refresh_ms = 1;
+  // This period's goods id and bought count, ascending goods id.
+  repeated open_shen.common.CountBin goods = 2;
+  // Ascending `pool_id`.
+  repeated HomeShopPoolRecordBin pool_records = 3;
+  // Ascending `module_id`.
+  repeated HomeDjinnSpotBin djinn = 4;
+}
+
+message HomeShopPoolRecordBin {
+  uint32 pool_id = 1;
+  // Ascending.
+  repeated uint32 goods = 2;
+}
+
+message HomeDjinnSpotBin {
+  uint32 module_id = 1;
+  uint32 scene_id = 2;
+  uint32 block_id = 3;
+  uint32 index = 4;
+}
+
+// Tag `world-home/picture-frame`, official `HomePictureFrameCompBin`.
+message HomePictureFrameCompBin {
+  // Ascending by module, scene and guid.
+  repeated HomePictureFrameBin frames = 1;
+}
+
+message HomePictureFrameBin {
+  uint32 module_id = 1;
+  uint32 scene_id = 2;
+  uint32 guid = 3;
+  uint32 picture_id = 4;
+}
