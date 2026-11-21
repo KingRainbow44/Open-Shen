@@ -172,6 +172,11 @@ fn notify_events(world: &mut World, player: Entity, is_event_trigger: bool) {
     send_to(world, player, notify);
 }
 
+/// Official `notifyHomeAvatarEventData`, sent again once the owner's home scene is ready.
+pub fn notify_event_data(world: &mut World, player: Entity) {
+    notify_events(world, player, false);
+}
+
 fn notify_finished(world: &mut World, player: Entity) {
     let finished = companions(world, player).finished_events;
     let notify = HomeAvatarAllFinishRewardNotify {

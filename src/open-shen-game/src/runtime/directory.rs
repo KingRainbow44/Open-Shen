@@ -3,7 +3,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use open_shen_ecs::prelude::{Registry, WorldKind};
+use open_shen_ecs::prelude::{Registry, World, WorldKind};
 use open_shen_resources::ResourcePack;
 use open_shen_transport::Broker;
 use open_shen_types::Uid;
@@ -44,6 +44,25 @@ pub struct WorldHandle {
     finished: CancellationToken,
 }
 
+/// A call for an owner's home world, run when it next loads.
+pub type HomeCall = Box<dyn FnOnce(&mut World) + Send>;
+
+/// Calls for home worlds not loaded here, in arrival order; in memory, so a restart drops them.
+#[derive(Default)]
+pub struct PendingHomeCalls(Mutex<HashMap<Uid, Vec<HomeCall>>>);
+
+impl PendingHomeCalls {
+    pub fn push(&self, owner: Uid, call: HomeCall) {
+        let mut pending = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        pending.entry(owner).or_default().push(call);
+    }
+
+    pub fn take(&self, owner: Uid) -> Vec<HomeCall> {
+        let mut pending = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        pending.remove(&owner).unwrap_or_default()
+    }
+}
+
 /// What every world task needs from the process.
 #[derive(Clone)]
 pub struct RuntimeEnv {
@@ -66,6 +85,7 @@ pub struct RuntimeEnv {
     /// How a world's chat command reaches `Console::execute`.
     pub console: ConsoleHandle,
     pub shutdown: CancellationToken,
+    pub home_pending: Arc<PendingHomeCalls>,
 }
 
 #[derive(Debug, thiserror::Error)]

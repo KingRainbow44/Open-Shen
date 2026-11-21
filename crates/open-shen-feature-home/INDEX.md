@@ -13,7 +13,8 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_home`.
 - `proto/save.proto`: Save message `HomeCompBin` and its parts; pinned by `proto/schema.lock`.
 - `src/companion.rs`: `Companions`, `HomeAvatarTalkReq` (a deployed companion only), reward
-  events keyed by order and served highest first, `HomeAvatarRewardEventGetReq`, the notifies.
+  events keyed by order and served highest first with the suite's guid,
+  `HomeAvatarRewardEventGetReq`, the notifies (`notify_event_data` for the home's scene init).
   - [ ] **In-game:** place a companion in a suite named by one of their events; the reward icon
     appears and claiming grants it once.
   - [ ] **In-game:** talk to a placed companion, relog; the talk stays finished.

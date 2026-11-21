@@ -66,7 +66,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table.rs`: `TriggerHandler`, `TriggerMode` (`Server` with an optional refresh, `Client`,
   `Leaf`), `Provenance`, `Cx`, the sorted `HANDLERS` and `handler`; `table/` holds the handlers.
   `TRIGGER_GACHA_NUM` is a `Leaf` reported by feature-gacha's wish; the home formula, craft,
-  level, coin, companion talk, reward, fetter and music kinds are feature-home's.
+  level, coin, companion talk, reward, fetter and music kinds are feature-home's, and the home
+  limited shop buy is the game seam's.
 - `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE` and their refreshes.
 - `table/item.rs`: `OBTAIN_MATERIAL_NUM`, `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM`,
   `OBTAIN_RELIQUARY_NUM`, `COST_MATERIAL`, `USE_ITEM`.

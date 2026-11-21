@@ -203,6 +203,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::FurnitureMake),
     leaf(T::HomeLevel),
     leaf(T::HomeCoin),
+    leaf(T::HomeLimitedShopBuy),
     leaf(T::HomeAvatarRewardEventCount),
     leaf(T::HomeAvatarTalkFinishCount),
     leaf(T::HomeAvatarRewardEventAllCount),

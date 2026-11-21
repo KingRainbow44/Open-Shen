@@ -16,7 +16,8 @@ pub(crate) mod testing;
 pub use clock::RuntimeClock;
 pub use config::RuntimeConfig;
 pub use directory::{
-    InboundError, RuntimeEnv, WorldDirectory, WorldError, WorldHandle, WorldKey, WorldTaskId,
+    HomeCall, InboundError, PendingHomeCalls, RuntimeEnv, WorldDirectory, WorldError, WorldHandle,
+    WorldKey, WorldTaskId,
 };
 pub use input::{InboundPacket, WorldCall, WorldCx, WorldInput, defer};
 pub use sessions::{Route, SessionRef, SessionTable, run_tunnel_reader};

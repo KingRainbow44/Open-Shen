@@ -16,6 +16,8 @@ mod facts;
 mod gacha;
 #[cfg(all(feature = "world-home", feature = "feature-home"))]
 pub(crate) mod home;
+#[cfg(all(feature = "world-home", feature = "feature-home"))]
+mod home_world;
 mod intents;
 mod interact;
 mod item;
@@ -32,8 +34,11 @@ mod shop;
 mod team;
 #[cfg(feature = "feature-tower")]
 mod tower;
-// No caller yet: the equip, item and interact handlers move onto it in a later change.
-#[cfg_attr(not(test), expect(dead_code))]
+// Only the home glue calls it yet: the equip, item and interact handlers move onto it later.
+#[cfg_attr(
+    not(any(test, all(feature = "world-home", feature = "feature-home"))),
+    expect(dead_code)
+)]
 mod txn;
 mod watcher;
 
