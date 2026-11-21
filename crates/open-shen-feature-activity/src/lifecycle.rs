@@ -340,17 +340,20 @@ fn send_changes(world: &mut World, player: Entity, refreshed: &Refreshed) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_player_watcher::progress;
-    use open_shen_proto::MessageKind;
-    use open_shen_types::UnixMillis;
-
+    use open_shen_player_core::avatar::mirror::{MirrorAvatar, SnapshotKind};
+    use open_shen_player_core::basic::guid::next_guid;
     use open_shen_player_core::event::emit_player;
     use open_shen_player_quest::state::QuestBook;
     use open_shen_player_quest::vars::set_global_var;
+    use open_shen_player_watcher::progress;
+    use open_shen_proto::MessageKind;
+    use open_shen_resources::NewActivityType;
+    use open_shen_types::{Guid, UnixMillis};
 
     use super::*;
     use crate::calendar::apply_calendar;
     use crate::ids::ActivityScheduleId;
+    use crate::kind::{ActivityKind, ActivityKinds};
     use crate::record::CondState;
     use crate::testing::*;
 
@@ -572,6 +575,44 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    fn lend_a_mirror(harness: &mut Harness) {
+        let player = harness.player;
+        let guid = next_guid(&mut harness.world, player).unwrap();
+        let lent = spawn_object(&mut harness.world, player, guid).unwrap();
+        let mirror = MirrorAvatar {
+            kind: SnapshotKind::ROGUE_ACTIVITY,
+            source: Guid(1),
+        };
+        harness.world.entity_mut(lent).insert(mirror);
+    }
+
+    fn settle_banner(harness: &mut Harness) -> usize {
+        lend_a_mirror(harness);
+        harness.advance_to(UnixMillis(BEGIN.0 + 30 * DAY_MS));
+        assert_eq!(harness.record(BANNER).phase, ActivityPhase::Settled);
+        mirror::mirrors(&harness.world, harness.player).len()
+    }
+
+    #[test]
+    fn settling_a_lending_kind_removes_its_mirrors() {
+        let mut harness = Harness::open(BANNER);
+        let lending = ActivityKind {
+            lends: Some(SnapshotKind::ROGUE_ACTIVITY),
+            ..ActivityKind::base(NewActivityType::GeneralBanner)
+        };
+        let kinds = ActivityKinds::new(vec![lending]).unwrap();
+        harness.world.insert_resource(kinds);
+
+        assert_eq!(settle_banner(&mut harness), 0);
+    }
+
+    #[test]
+    fn a_kind_without_lends_keeps_its_mirrors_at_settle() {
+        let mut harness = Harness::open(BANNER);
+
+        assert_eq!(settle_banner(&mut harness), 1);
     }
 
     #[test]
