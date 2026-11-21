@@ -22,7 +22,7 @@ use tracing::{debug, error, warn};
 
 use super::create::{CreateData, plan, room_times, setup_retcode};
 use super::room::{
-    Delivery, DuelId, NewRoom, Room, RoomTimes, Settle, VerifyCode, seat_decks, seat_faces,
+    Delivery, DuelId, NewRoom, Room, RoomTimes, Seat, Settle, VerifyCode, seat_decks, seat_faces,
 };
 use super::snapshot::{failed_settles, restore, room_bin};
 use super::wire::{self, RoomMeta};
@@ -59,13 +59,30 @@ impl Shared {
         }
     }
 
-    fn unseat(&self, room: &Room) {
+    /// Seats every uid in `id` unless one already sits somewhere, under one lock for all shards.
+    fn claim(&self, uids: &[Uid], id: DuelId) -> bool {
         let mut seated = self.seated.lock().expect("seated lock poisoned");
-        for uid in room.players() {
-            if seated.get(&uid) == Some(&room.id) {
+        if uids.iter().any(|uid| seated.contains_key(uid)) {
+            return false;
+        }
+
+        for uid in uids {
+            seated.insert(*uid, id);
+        }
+        true
+    }
+
+    fn release(&self, uids: impl IntoIterator<Item = Uid>, id: DuelId) {
+        let mut seated = self.seated.lock().expect("seated lock poisoned");
+        for uid in uids {
+            if seated.get(&uid) == Some(&id) {
                 seated.remove(&uid);
             }
         }
+    }
+
+    fn unseat(&self, room: &Room) {
+        self.release(room.players(), room.id);
     }
 }
 
@@ -182,14 +199,15 @@ impl Shard {
             Ok(planned) => planned,
             Err(retcode) => return refused(retcode),
         };
-        let already = {
-            let seated = shared.seated.lock().expect("seated lock poisoned");
-            planned.seats.iter().any(|seat| match seat {
-                super::room::Seat::Player { uid, .. } => seated.contains_key(uid),
-                super::room::Seat::Ai { .. } => false,
+        let uids: Vec<Uid> = planned
+            .seats
+            .iter()
+            .filter_map(|seat| match seat {
+                Seat::Player { uid, .. } => Some(*uid),
+                Seat::Ai { .. } => None,
             })
-        };
-        if already {
+            .collect();
+        if !shared.claim(&uids, id) {
             return refused(Retcode::GCG_ALREADY_IN_DUEL);
         }
 
@@ -216,12 +234,12 @@ impl Shard {
             Ok(room) => room,
             Err(error) => {
                 debug!("duel for game {} refused: {error}", planned.game_id);
+                shared.release(uids, id);
                 return refused(setup_retcode(&error, &planned.seats));
             }
         };
 
         let brief = brief_payload(&room, true);
-        shared.seat(&room);
         self.rooms.insert(id, room);
         self.write(id);
         CreateGcgDuelRsp {
