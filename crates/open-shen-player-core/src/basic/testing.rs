@@ -255,7 +255,7 @@ const EVENT_LOG: Plugin = Plugin {
 /// The two travelers the born screen offers, plus two avatars that are not travelers.
 // Not needless: the hero row has one field today and gains more on other branches.
 #[allow(clippy::needless_update)]
-fn test_pack() -> ResourcePack {
+pub(crate) fn test_pack() -> ResourcePack {
     let hero = |avatar_id: AvatarId| AvatarHeroEntityRow {
         avatar_id,
         ..Default::default()

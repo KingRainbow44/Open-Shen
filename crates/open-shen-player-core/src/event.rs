@@ -1,11 +1,14 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
-use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, PointId, SceneId, SkillId, Uid};
+use open_shen_types::{
+    AvatarId, DungeonId, Guid, ItemCount, ItemId, PointId, SceneId, SkillId, Uid,
+};
 use tracing::error;
 
 use crate::avatar::TalentId;
 use crate::basic::open_state::OpenStateId;
 use crate::basic::props::PlayerProp;
+use crate::dungeon_records::FirstPass;
 use crate::equip::EquipSlot;
 use crate::item::ObtainedItem;
 use crate::scene_progress::ForceState;
@@ -132,6 +135,11 @@ pub enum PlayerEventKind {
         scene_id: SceneId,
         force_id: u32,
         state: ForceState,
+    },
+    /// Official `FinishDungeonEvent`, once per player per successful run.
+    DungeonFinished {
+        dungeon_id: DungeonId,
+        first_pass: FirstPass,
     },
 }
 

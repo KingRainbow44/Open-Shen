@@ -226,3 +226,12 @@ message MapMarkBin {
   uint32 from_type = 8;
   uint32 quest_id = 9;
 }
+
+// Official `PlayerDungeonCompBin`'s passes and daily records, and the weekly boss discount.
+message DungeonRecordsCompBin {
+  repeated uint32 passed = 1;
+  // Dungeon id to its successes since the daily reset.
+  map<uint32, uint32> daily = 2;
+  uint32 weekly_discounts_used = 3;
+  fixed64 last_weekly_discount_ms = 4;
+}
