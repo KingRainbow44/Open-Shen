@@ -64,6 +64,8 @@ pub(crate) const NEARBY_PLANT: GadgetId = GadgetId(70520028);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 pub(crate) const PLATFORM: GadgetId = GadgetId(70310006);
 pub(crate) const QUEST_HARP: GadgetId = GadgetId(70700016);
+/// Typed `ViewPoint`, 7.2's only viewpoint gadget; its config gives it 20 HP.
+pub(crate) const VIEWPOINT: GadgetId = GadgetId(70800028);
 /// Scene 3's point array 900: points 1, 2 and 3 along x, point 3 a reach event.
 pub(crate) const POINT_ARRAY: u32 = 900;
 /// Scene routes 7 and 8: one way from (150, 0, 150), 20 m along x and z at 2 m/s.
@@ -194,6 +196,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::gather::Gathered>);
         r.on_event(record::<crate::worktop::WorktopSelected>);
         r.on_event(record::<crate::interact::GadgetInteracted>);
+        r.on_event(record::<crate::view::SceneryViewed>);
         r.on_event(record::<crate::monster::death::MonsterDied>);
         r.on_event(record::<crate::monster::death::BossKilledByHate>);
         r.on_event(record::<crate::death::GadgetDied>);
@@ -297,6 +300,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(WORKTOP, "Worktop", ""),
         gadget_row(PLATFORM, "Platform", ""),
         gadget_row(QUEST_HARP, "QuestGadget", ""),
+        hp_row(VIEWPOINT, "ViewPoint", "ViewPoint"),
         hp_row(MONSTER_WEAPON, "MonsterEquip", "MonEquip_Club"),
         hp_row(MONSTER_SPEAR, "MonsterEquip", "MonEquip_Spear"),
         gadget_row(BUTTERFLY, "EnvAnimal", ""),
@@ -386,18 +390,23 @@ fn gadget_tables() -> GadgetTables {
         gathers: ResourceTable::from_rows("GatherExcelConfigData.json", gathers).unwrap(),
         interacts: ResourceTable::from_rows("GadgetInteractExcelConfigData.json", interacts)
             .unwrap(),
-        configs: [("Crate", 100.0), ("HpChest", 100.0), ("Ore", 99999.0)]
-            .into_iter()
-            .map(|(name, hp)| {
-                let property = GadgetCombatProperty {
-                    hp,
-                    ..GadgetCombatProperty::default()
-                };
-                (name.to_owned(), property)
-            })
-            .collect::<GadgetConfigs>()
-            .with_attach_point("MonEquip_Club", "equip01")
-            .with_attach_point("MonEquip_Spear", "equip03"),
+        configs: [
+            ("Crate", 100.0),
+            ("HpChest", 100.0),
+            ("Ore", 99999.0),
+            ("ViewPoint", 20.0),
+        ]
+        .into_iter()
+        .map(|(name, hp)| {
+            let property = GadgetCombatProperty {
+                hp,
+                ..GadgetCombatProperty::default()
+            };
+            (name.to_owned(), property)
+        })
+        .collect::<GadgetConfigs>()
+        .with_attach_point("MonEquip_Club", "equip01")
+        .with_attach_point("MonEquip_Spear", "equip03"),
         props: ResourceTable::from_rows("GadgetPropExcelConfigData.json", vec![leveled_prop()])
             .unwrap(),
         curves: ResourceTable::from_rows("GadgetCurveExcelConfigData.json", vec![level_1_curve()])

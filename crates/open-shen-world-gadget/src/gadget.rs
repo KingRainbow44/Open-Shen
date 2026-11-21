@@ -42,6 +42,7 @@ use crate::platform::{
     Platform, PlatformPart, last_point, platform_info, restore as restore_platform,
 };
 use crate::trifle::Trifle;
+use crate::view::View;
 use crate::worktop::Worktop;
 
 #[derive(Component, Clone, Debug)]
@@ -334,6 +335,9 @@ fn insert_kind(
         GadgetType::QuestGadget if script.and_then(|script| script.interact_id).is_none() => {
             world.entity_mut(entity).insert(QuestGadget);
         }
+        GadgetType::ViewPoint if script.and_then(|script| script.interact_id).is_none() => {
+            world.entity_mut(entity).insert(View);
+        }
         _ => {}
     }
 }
@@ -532,7 +536,12 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         is_enable_interact: world
             .get::<Interactable>(entity)
             .is_some_and(|interact| interact.is_enabled()),
-        interact_id: gadget.interact_id.unwrap_or(0),
+        // Official `GadgetViewComp::toClient` sends the gadget id here.
+        interact_id: if world.get::<View>(entity).is_some() {
+            gadget.gadget_id.0
+        } else {
+            gadget.interact_id.unwrap_or(0)
+        },
         mark_flag: gadget.mark_flag,
         platform: platform_info(world, entity),
         content,

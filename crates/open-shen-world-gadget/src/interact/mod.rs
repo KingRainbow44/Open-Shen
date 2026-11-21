@@ -24,6 +24,7 @@ use crate::gather::{self, Gather};
 use crate::monster::{Monster, env_animal};
 use crate::state::set_state;
 use crate::trifle::{self, Trifle};
+use crate::view::View;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InteractOp {
@@ -52,6 +53,7 @@ pub enum InteractKind {
     GadgetEnvAnimal,
     PickItem,
     QuestGadget,
+    View,
 }
 
 impl InteractKind {
@@ -63,6 +65,7 @@ impl InteractKind {
             Self::GadgetEnvAnimal => InteractType::ENV_ANIMAL,
             Self::PickItem => InteractType::PICK_ITEM,
             Self::QuestGadget => InteractType::QUEST_GADGET,
+            Self::View => InteractType::VIEW,
         }
     }
 }
@@ -107,6 +110,7 @@ pub enum InteractEffect {
     Capture,
     PickUp,
     QuestGadget,
+    View,
 }
 
 #[derive(Debug)]
@@ -205,6 +209,8 @@ pub fn plan(
         plan.effect = InteractEffect::Capture;
     } else if world.get::<QuestGadget>(gadget).is_some() {
         plan.effect = InteractEffect::QuestGadget;
+    } else if world.get::<View>(gadget).is_some() {
+        plan.effect = InteractEffect::View;
     } else if held.interact_id.is_none() {
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
@@ -321,6 +327,7 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
             record_left(world, gadget);
             leave_dead(world, gadget);
         }
+        InteractEffect::View => crate::view::view(world, gadget, plan.uid),
     }
     let env_animal = matches!(
         plan.kind,
@@ -348,6 +355,8 @@ pub(crate) fn kind_of(world: &World, gadget: Entity) -> InteractKind {
         InteractKind::GadgetEnvAnimal
     } else if world.get::<QuestGadget>(gadget).is_some() {
         InteractKind::QuestGadget
+    } else if world.get::<View>(gadget).is_some() {
+        InteractKind::View
     } else {
         InteractKind::None
     }

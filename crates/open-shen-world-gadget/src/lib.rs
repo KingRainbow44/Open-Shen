@@ -24,6 +24,7 @@ mod route;
 pub mod state;
 pub mod subfield;
 pub mod trifle;
+pub mod view;
 pub mod weapon;
 pub mod worktop;
 pub mod world_spawns;
@@ -76,6 +77,7 @@ pub use state::{
     set_talk_state, state_begin_time,
 };
 pub use subfield::{SubfieldDropCount, SubfieldDropped, drop_subfield};
+pub use view::{SceneryViewed, View};
 pub use weapon::WeaponGadget;
 pub use worktop::{del_option, set_options};
 
