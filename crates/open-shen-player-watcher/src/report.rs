@@ -34,7 +34,7 @@ pub fn report(pack: &ResourcePack) -> Vec<TypeReport> {
         .collect()
 }
 
-/// A summary line, then `TRIGGER_GACHA_NUM: 55 rows, unsupported` per type.
+/// A summary line, then `TRIGGER_DO_COOK: 24 rows, unsupported` per type.
 pub fn render_text(pack_version: &str, lines: &[TypeReport], out: &mut String) {
     let rows: usize = lines.iter().map(|line| line.rows).sum();
     let stuck: usize = lines
@@ -102,11 +102,11 @@ mod tests {
             .unwrap();
         assert_eq!(obtain.provenance, Some(Provenance::Official));
         assert!(obtain.rows >= 1);
-        let gacha = lines
+        let fetter = lines
             .iter()
-            .find(|line| line.trigger == TypeName::Known(WatcherTriggerType::GachaNum))
+            .find(|line| line.trigger == TypeName::Known(WatcherTriggerType::FetterLevelAvatarNum))
             .unwrap();
-        assert_eq!(gacha.provenance, None);
+        assert_eq!(fetter.provenance, None);
     }
 
     #[test]
@@ -125,7 +125,7 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains("TRIGGER_GACHA_NUM: 1 rows, unsupported"),
+            text.contains("TRIGGER_FETTER_LEVEL_AVATAR_NUM: 1 rows, unsupported"),
             "{text}"
         );
     }
@@ -139,11 +139,11 @@ mod tests {
         assert_eq!(json["pack_version"], "7.2.0");
         let types = json["types"].as_array().unwrap();
         assert_eq!(types.len(), 3);
-        let gacha = types
+        let fetter = types
             .iter()
-            .find(|line| line["trigger"] == "TRIGGER_GACHA_NUM")
+            .find(|line| line["trigger"] == "TRIGGER_FETTER_LEVEL_AVATAR_NUM")
             .unwrap();
-        assert_eq!(gacha["rows"], 1);
-        assert!(gacha["provenance"].is_null());
+        assert_eq!(fetter["rows"], 1);
+        assert!(fetter["provenance"].is_null());
     }
 }

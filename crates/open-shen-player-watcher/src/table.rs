@@ -70,6 +70,14 @@ const fn client(kind: WatcherTriggerType) -> TriggerHandler {
     }
 }
 
+const fn leaf(kind: WatcherTriggerType) -> TriggerHandler {
+    TriggerHandler {
+        kind,
+        provenance: Provenance::Official,
+        mode: TriggerMode::Leaf,
+    }
+}
+
 use EventKind as On;
 use WatcherTriggerType as T;
 
@@ -134,6 +142,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         item::obtain_reliquary,
         None,
     ),
+    leaf(T::GachaNum),
     server(
         T::PossessMaterialNum,
         On::ItemsObtained,
@@ -245,7 +254,7 @@ mod tests {
 
     #[test]
     fn an_unsupported_kind_has_no_handler() {
-        assert!(handler(T::GachaNum).is_none());
+        assert!(handler(T::FetterLevelAvatarNum).is_none());
         assert!(handler(T::FinishQuestAnd).is_some());
     }
 
@@ -257,6 +266,13 @@ mod tests {
             .count();
 
         assert_eq!(clients, 13);
+    }
+
+    #[test]
+    fn gacha_num_is_a_leaf_the_wish_reports() {
+        let mode = handler(T::GachaNum).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
 
     #[test]
