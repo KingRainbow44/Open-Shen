@@ -1,0 +1,20 @@
+[package]
+name = "open-shen-script-feature-exploration"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+open-shen-ecs = { workspace = true }
+open-shen-feature-exploration = { workspace = true }
+open-shen-lua = { workspace = true }
+open-shen-proto = { workspace = true }
+open-shen-script = { workspace = true }
+open-shen-types = { workspace = true }
+open-shen-world-group = { workspace = true }
+
+[dev-dependencies]
+bevy_ecs = { workspace = true }
+open-shen-resources = { workspace = true }
+open-shen-world-scene = { workspace = true }
