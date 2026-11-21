@@ -877,8 +877,9 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `COMBAT_CONFIG_COMMON` client watcher with no ability group); its tip appears in the tips list.
 - [ ] **In-game:** once 067 adds achievements, log in with a team holding an avatar whose
   feature tags include 1055 and one without; achievement 82003's watcher (group
-  `Achievement_Avatar_Shooter`) adds `Avatar_Common_Achievement_Listener` to the first's
-  `AbilityChangeNotify` only.
+  `Achievement_Avatar_Shooter`) puts `Avatar_Common_Achievement_Listener` in the first's
+  scene-entry abilities only (an `AbilityChangeNotify` carries it only for a watcher added
+  mid-session).
 - [ ] **In-game:** on a fresh account, meet monster 20010901 so tip 2009 enters the tips list,
   open it and claim its reward; Primogems rise by one (reward 300001), and after a relog the tip
   shows as claimed and its reward cannot be claimed again.
@@ -1068,3 +1069,6 @@ None.
   no event for it. `watcher-report` over the 7.2 pack: 853 live global watchers in 43 trigger
   types, 168 rows of types with no handler. In-game: tip 2009's reward claim, row 1001's tip, and
   the achievement grant once 067 exists, on `client.rs` and `push_tips.rs`.
+- [11-20-2026] (19:19:46) Review fixes on `feat/player-quest-watcher-tooling`: the all-in-one
+  `open-shen` binary dispatches `watcher-report` beside `quest-report`, and the 82003 check looks
+  for the ability in the scene-entry abilities, since login adds the watcher before avatars enter.

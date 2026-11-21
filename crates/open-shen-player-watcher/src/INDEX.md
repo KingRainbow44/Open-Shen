@@ -26,8 +26,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     list.
   - [ ] **In-game:** once 067 adds achievements, log in with a team holding an avatar whose
     feature tags include 1055 and one without; achievement 82003's watcher (group
-    `Achievement_Avatar_Shooter`) adds `Avatar_Common_Achievement_Listener` to the first's
-    `AbilityChangeNotify` only.
+    `Achievement_Avatar_Shooter`) puts `Avatar_Common_Achievement_Listener` in the first's
+    scene-entry abilities only (an `AbilityChangeNotify` carries it only for a watcher
+    added mid-session).
   - [ ] **In-game:** on a fresh account, meet monster 20010901 for the first time (global row
     2009, a `NEW_MONSTER` client watcher with no predicate); tip 2009 enters the tips list.
 - `event.rs`: `WatcherProgressed`, `PushTipsChanged`.
