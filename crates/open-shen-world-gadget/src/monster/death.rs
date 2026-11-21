@@ -203,8 +203,9 @@ fn kill_summons(world: &mut World, summoner: Entity) {
     }
 }
 
+/// Stand-in for official `getDropSurroundPlayers`, whose range is unrecovered.
 pub(crate) fn drop_owners(world: &World, monster: Entity, killer: Option<Uid>) -> Vec<Uid> {
-    let engaged = engaged_players(world, monster);
+    let engaged = hated_by(world, monster, killer);
     if !engaged.is_empty() {
         return engaged;
     }
@@ -506,7 +507,7 @@ mod tests {
     }
 
     #[test]
-    fn drop_owners_are_the_engaged_players_in_the_scene_before_the_killer() {
+    fn drop_owners_are_the_engaged_players_and_the_killer_in_the_scene() {
         let (mut harness, _, monster) = loaded(HILI);
         harness.add_guest();
         let scene = harness.big_world();
@@ -518,7 +519,7 @@ mod tests {
         harness.settle();
 
         let died = harness.events::<MonsterDied>();
-        assert_eq!(died[0].owners, [GUEST]);
+        assert_eq!(died[0].owners, [OWNER, GUEST]);
     }
 
     #[test]
