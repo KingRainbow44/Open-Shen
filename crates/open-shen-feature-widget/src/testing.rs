@@ -73,6 +73,7 @@ fn widget_tables() -> WidgetTables {
     };
     let detector = WidgetRow {
         hint_radius: 160,
+        is_consume_material: true,
         ..row(
             DETECTOR,
             "ConfigWidgetOneoffGatherPointDetector",

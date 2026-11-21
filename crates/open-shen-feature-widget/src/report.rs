@@ -69,19 +69,19 @@ pub fn on_gather_collected(world: &mut World, player: Entity, group: u32, config
     }
 }
 
-/// Official `onClientReport`, by the material's kind; an unowned widget is not found.
+/// Official `onClientReport`, by the material's kind; only a collect needs the widget owned.
 pub fn report(world: &mut World, player: Entity, req: &WidgetReportReq) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let material = ItemId(req.material_id);
     let config = WidgetConfig::find(&data, material).ok_or(Retcode::INVALID_WIDGET_MATERIAL_ID)?;
     let kind = config.kind.ok_or(Retcode::INVALID_WIDGET_MATERIAL_ID)?;
-    if item::count(world, player, material) == 0 {
-        return Err(Retcode::INVALID_WIDGET_MATERIAL_ID);
-    }
     if req.is_client_collect && kind == WidgetKind::ClientCollector {
         let slots = world.get::<WidgetSlots>(player);
         if slots.and_then(|slots| slots.quick_use) != Some(material) {
             return Err(Retcode::WIDGET_NOT_SET_QUICK_USE);
+        }
+        if item::count(world, player, material) == 0 {
+            return Err(Retcode::INVALID_WIDGET_MATERIAL_ID);
         }
     }
 
@@ -205,10 +205,12 @@ fn notify_sky_crystal(world: &mut World, player: Entity) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::Vec3;
+    use open_shen_proto::game::QuickUseWidgetReq;
+    use open_shen_types::{PermissionSet, SceneId, Vec3};
 
     use super::*;
     use crate::testing::*;
+    use crate::use_plan::{UseContext, apply_use, check_quick_use};
 
     fn hint(group: u32, config: u32) -> DetectorHint {
         DetectorHint {
@@ -259,20 +261,49 @@ mod tests {
     }
 
     #[test]
-    fn a_report_needs_an_owned_widget_and_a_collect_a_slotted_one() {
+    fn a_collect_report_needs_the_collector_slotted_then_owned() {
         let mut harness = Harness::new();
         let collect = WidgetReportReq {
             is_client_collect: true,
             ..report_req(COLLECTOR)
         };
 
-        let unowned = report(&mut harness.world, harness.player, &collect);
-        harness.give(COLLECTOR, 1);
         let unslotted = report(&mut harness.world, harness.player, &collect);
+        harness.slot(COLLECTOR);
+        let unowned = report(&mut harness.world, harness.player, &collect);
 
-        assert_eq!(unowned, Err(Retcode::INVALID_WIDGET_MATERIAL_ID));
         assert_eq!(unslotted, Err(Retcode::WIDGET_NOT_SET_QUICK_USE));
+        assert_eq!(unowned, Err(Retcode::INVALID_WIDGET_MATERIAL_ID));
         assert!(harness.state().collectors.is_empty());
+    }
+
+    #[test]
+    fn a_hint_left_by_the_last_detector_can_still_be_cleared() {
+        let mut harness = Harness::new();
+        harness.give(DETECTOR, 1);
+        harness.slot(DETECTOR);
+        let permissions = PermissionSet::empty();
+        let cx = UseContext {
+            scene: SceneId(3),
+            avatar_pos: Vec3::default(),
+            avatar_rot: Vec3::default(),
+            permissions: &permissions,
+        };
+        let req = QuickUseWidgetReq::default();
+        let plan = check_quick_use(&harness.world, harness.player, &req, &cx).unwrap();
+        apply_use(&mut harness.world, harness.player, plan);
+        let (world, player) = (&mut harness.world, harness.player);
+        on_gather_hint(world, player, DETECTOR, Some(hint(9, 1)));
+        let clear = WidgetReportReq {
+            is_clear_hint: true,
+            ..report_req(DETECTOR)
+        };
+
+        let cleared = report(&mut harness.world, harness.player, &clear);
+
+        assert_eq!(harness.count(DETECTOR), 0);
+        assert_eq!(cleared, Ok(()));
+        assert!(harness.state().detectors.is_empty());
     }
 
     #[test]
