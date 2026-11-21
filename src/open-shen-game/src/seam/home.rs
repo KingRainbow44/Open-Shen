@@ -17,7 +17,7 @@ use open_shen_world_home::{
 };
 use tracing::{debug, warn};
 
-use crate::runtime::{WorldCx, WorldKey, defer};
+use crate::runtime::{HomeFact, WorldCx, WorldKey, defer};
 use crate::save::offline::OfflineOpRejected;
 
 pub(super) fn register(r: &mut Registrar) {
@@ -64,7 +64,7 @@ fn is_home_of(world: &World, owner: Uid) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Unloaded {
     /// Kept for the restore, as 075 copies its facts into the home aggregate.
-    Queue,
+    Queue(HomeFact),
     /// Logged with `warn!`, as official `findMyHome` drops what finds no home.
     Drop,
 }
@@ -86,11 +86,11 @@ fn in_home(
             owner,
         };
         let Some(handle) = cx.env().directory.get(key) else {
-            if unloaded == Unloaded::Drop {
+            let Unloaded::Queue(fact) = unloaded else {
                 return warn!("{what} for {owner} dropped: no home world loaded");
-            }
+            };
             debug!("{what} for {owner} queued until the home loads");
-            return cx.env().home_pending.push(owner, Box::new(f));
+            return cx.env().home_pending.push(owner, fact, Box::new(f));
         };
         cx.env().login.spawn(async move {
             if let Err(error) = handle.run(move |cx| f(cx.world)).await {
@@ -162,7 +162,7 @@ fn home_created(world: &mut World, event: &HomeCreated) {
         world,
         event.uid,
         "first home module",
-        Unloaded::Queue,
+        Unloaded::Queue(HomeFact::FirstModule),
         move |world| {
             if let Err(error) = open_shen_world_home::module::choose_first_module(world, module) {
                 warn!("first home module {module} refused: {error}");
@@ -181,7 +181,7 @@ fn unlocks_changed(world: &mut World, event: &HomeUnlocksChanged) {
         world,
         event.uid,
         "home unlocks",
-        Unloaded::Queue,
+        Unloaded::Queue(HomeFact::Unlocks),
         move |world| {
             if let Some(root) = home_root(world) {
                 world.entity_mut(root).insert(unlocks);
@@ -196,7 +196,7 @@ fn friend_option_changed(world: &mut World, event: &FriendEnterHomeOptionChanged
         world,
         event.owner,
         "home friend option",
-        Unloaded::Queue,
+        Unloaded::Queue(HomeFact::FriendOption),
         move |world| {
             if let Some(root) = home_root(world)
                 && let Some(mut card) = world.get_mut::<HomeOwnerCard>(root)
@@ -255,6 +255,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use open_shen_feature_home::HomeSnapshot;
+    use open_shen_proto::game::FriendEnterHomeOption;
     use open_shen_world_home::HomeLevel;
 
     use super::*;
@@ -335,6 +336,42 @@ mod tests {
         assert_eq!(copied.modules, BTreeSet::from([4]));
         assert_eq!(copied.suites, BTreeSet::from([31]));
         assert!(env.home_pending.take(OWNER).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_fact_changed_twice_while_the_home_is_unloaded_is_kept_once() {
+        let env = env();
+        let big = env.directory.get_or_start(big(OWNER.0), &env);
+        let option = |option| FriendEnterHomeOptionChanged {
+            owner: OWNER,
+            option,
+        };
+        let (first, second) = (
+            option(FriendEnterHomeOption::DIRECT),
+            option(FriendEnterHomeOption::REFUSE),
+        );
+        big.run(move |cx| {
+            emit(cx.world, first);
+            emit(cx.world, second);
+        })
+        .await
+        .unwrap();
+        drained(&big).await;
+
+        let pending = env.home_pending.take(OWNER);
+        let count = pending.len();
+        let home = env.directory.get_or_start(HOME, &env);
+        let kept = home
+            .run(move |cx| {
+                pending.into_iter().for_each(|call| call(cx.world));
+                let root = home_root(cx.world).unwrap();
+                cx.world.get::<HomeOwnerCard>(root).unwrap().enter_option
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(count, 1);
+        assert_eq!(kept, FriendEnterHomeOption::REFUSE.0 as u32);
     }
 
     #[tokio::test(start_paused = true)]

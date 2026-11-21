@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -47,19 +47,28 @@ pub struct WorldHandle {
 /// A call for an owner's home world, run when it next loads.
 pub type HomeCall = Box<dyn FnOnce(&mut World) + Send>;
 
-/// Calls for home worlds not loaded here, in arrival order; in memory, so a restart drops them.
+/// What a pending home call sets; a newer call of the same fact replaces the older one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum HomeFact {
+    FirstModule,
+    Unlocks,
+    FriendOption,
+}
+
+/// The latest call per fact for home worlds not loaded here; in memory, so a restart drops them.
 #[derive(Default)]
-pub struct PendingHomeCalls(Mutex<HashMap<Uid, Vec<HomeCall>>>);
+pub struct PendingHomeCalls(Mutex<HashMap<Uid, BTreeMap<HomeFact, HomeCall>>>);
 
 impl PendingHomeCalls {
-    pub fn push(&self, owner: Uid, call: HomeCall) {
+    pub fn push(&self, owner: Uid, fact: HomeFact, call: HomeCall) {
         let mut pending = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        pending.entry(owner).or_default().push(call);
+        pending.entry(owner).or_default().insert(fact, call);
     }
 
     pub fn take(&self, owner: Uid) -> Vec<HomeCall> {
         let mut pending = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        pending.remove(&owner).unwrap_or_default()
+        let calls = pending.remove(&owner).unwrap_or_default();
+        calls.into_values().collect()
     }
 }
 
