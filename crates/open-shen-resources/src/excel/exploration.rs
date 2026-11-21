@@ -204,8 +204,7 @@ impl Row for BlossomCampRow {
     }
 }
 
-/// `BlossomOpenExcelConfigData`: the player level a city's blossoms need; a city without a row
-/// has none.
+/// `BlossomOpenExcelConfigData`: the player level a city's blossoms need; no row, no blossoms.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BlossomOpenRow {
