@@ -38,6 +38,13 @@ pub enum LevelOption {
 #[serde(default)]
 struct ConfigGadget {
     combat: Combat,
+    equipment: Equipment,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Equipment {
+    attach_to: String,
 }
 
 #[derive(Default, Deserialize)]
@@ -46,9 +53,12 @@ struct Combat {
     property: Option<GadgetCombatProperty>,
 }
 
-/// The configs of `BinOutput/Gadget` that carry a `combat.property` block, by config name.
+/// The `combat.property` blocks and `equipment.attachTo` points of `BinOutput/Gadget`, by name.
 #[derive(Debug, Default)]
-pub struct GadgetConfigs(HashMap<String, GadgetCombatProperty>);
+pub struct GadgetConfigs {
+    properties: HashMap<String, GadgetCombatProperty>,
+    attach_points: HashMap<String, String>,
+}
 
 impl GadgetConfigs {
     /// Each file maps config names to configs; a pack without the folder loads none.
@@ -61,33 +71,56 @@ impl GadgetConfigs {
     }
 
     fn from_files(files: impl IntoIterator<Item = HashMap<String, ConfigGadget>>) -> Self {
-        let mut properties = HashMap::new();
+        let mut configs = Self::default();
         for file in files {
             for (name, config) in file {
+                if !config.equipment.attach_to.is_empty() {
+                    configs
+                        .attach_points
+                        .entry(name.clone())
+                        .or_insert(config.equipment.attach_to);
+                }
                 if let Some(property) = config.combat.property {
-                    properties.entry(name).or_insert(property);
+                    configs.properties.entry(name).or_insert(property);
                 }
             }
         }
-        Self(properties)
+
+        configs
     }
 
     pub fn property(&self, json_name: &str) -> Option<&GadgetCombatProperty> {
-        self.0.get(json_name)
+        self.properties.get(json_name)
     }
 
+    /// A monster weapon's `equipment.attachTo`, official `addWeaponGadget`'s default part.
+    pub fn attach_point(&self, json_name: &str) -> Option<&str> {
+        self.attach_points.get(json_name).map(String::as_str)
+    }
+
+    /// Adds the attach point of `json_name`, for packs built in code.
+    pub fn with_attach_point(mut self, json_name: &str, attach_to: &str) -> Self {
+        self.attach_points
+            .insert(json_name.to_owned(), attach_to.to_owned());
+        self
+    }
+
+    /// The configs carrying a `combat.property` block.
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.properties.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.properties.is_empty()
     }
 }
 
 impl FromIterator<(String, GadgetCombatProperty)> for GadgetConfigs {
     fn from_iter<I: IntoIterator<Item = (String, GadgetCombatProperty)>>(properties: I) -> Self {
-        Self(properties.into_iter().collect())
+        Self {
+            properties: properties.into_iter().collect(),
+            attach_points: HashMap::new(),
+        }
     }
 }
 
@@ -141,6 +174,24 @@ mod tests {
             configs.property("Odd").unwrap().level_option,
             LevelOption::None
         );
+    }
+
+    #[test]
+    fn a_gadget_config_reads_its_equipment_attach_point() {
+        let configs = configs(&[r#"{
+            "MonEquip_Shield_02": { "equipment": { "attachTo": "equip02", "auxToTrans": "",
+                "equipEntityType": "Shield", "subAttachTo": "" } },
+            "MonEquip_Club": { "combat": { "property": { "hp": 1.0 } },
+                "equipment": { "attachTo": "equip01" } },
+            "NoPoint": { "equipment": { "attachTo": "" } },
+            "Plain": { "hasModel": true }
+        }"#]);
+
+        assert_eq!(configs.attach_point("MonEquip_Shield_02"), Some("equip02"));
+        assert_eq!(configs.attach_point("MonEquip_Club"), Some("equip01"));
+        assert_eq!(configs.attach_point("NoPoint"), None);
+        assert_eq!(configs.attach_point("Plain"), None);
+        assert_eq!(configs.len(), 1);
     }
 
     #[test]
