@@ -423,7 +423,8 @@ handler:
    `random`. A refused wish answers its retcode with the stored `random` in `new_gacha_random`
    and today's count in `daily_gacha_times`: official sets both on every response, and a client
    that echoed a 0 would be refused `GACHA_RANDOM_NOT_MATCH` until it refetched the banners.
-5. Push `AppendGachaRecords`, call `report(GachaNum, gacha_type, times)`, push `RequestSave { uid }`
+5. Push `AppendGachaRecords`, call `report_with(GachaNum, &times, gacha_num)` (every pull counts,
+   params unread, as official `GachaNumWatcher`), push `RequestSave { uid }`
    so a wish is not lost to a crash (031's save-on-gacha).
 6. Respond `DoGachaRsp` with `gacha_item_list` (one `GachaItem` per pull: `gacha_item`,
    `transfer_items`, `token_item_list`, `is_gacha_item_new`), the new random, wish fields, costs,

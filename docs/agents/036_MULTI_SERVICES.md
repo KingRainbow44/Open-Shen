@@ -1351,16 +1351,17 @@ impl ServerCalls {
   `ActivityCalendar`, 063's `BannerWindows` and 064's `BattlePassWindows` (one copy per world of
   their kind's entries at the latest revision, filled by the calls above).
 - Calendar glue (agent, as built): `multi/calendar.rs`, behind `feature-gacha` while 063 is the
-  only built owner. A new world (the seam's world init, through its `ServerCalls`) fetches
-  `activity.global.get` on partition 0 as its owner's context and applies the reply to itself;
-  `activity.changed` (`push.rs`) fetches once per game process and applies the reply in each
-  world of a player here. The kind code is a constant pinned by a test to multi's
-  `CalendarKind`, not 032's `ScheduleKind` enum, since only one kind is split. Each world's
-  `apply_banner_windows` drops an older revision, so a late reply never rolls it back. A failed
-  fetch is a `warn!` and the world keeps what it had (a new world opens no banner) until the next
-  change. A world with no player here (asleep before its idle unload) is skipped by the push and
-  keeps its older banners if a player returns before the next change: reaching it needs the
-  runtime to list every world.
+  only built owner. A new world and each player's `PlayerPhase::Spawned` (the seam's world init
+  and spawn hook, through the world's `ServerCalls`) fetch `activity.global.get` on partition 0
+  as the world owner's context and apply the reply to that world; `activity.changed` (`push.rs`)
+  fetches once per game process and applies the reply in each world of a player here. The spawn
+  refetch covers a sleeping world reused for a returning player and a world whose player
+  attached after the push listed the worlds. The kind code is a constant pinned by a test to
+  multi's `CalendarKind`, not 032's `ScheduleKind` enum, since only one kind is split. Each
+  world's `apply_banner_windows` drops an older revision, so a late reply never rolls it back. A
+  failed fetch is retried after pauses doubling from 1 s to 60 s (`warn!` on the first and every
+  power-of-two failure), until it lands, its world stops or the game shuts down; the world keeps
+  what it had meanwhile.
 - Offline queue: the glue's part of 015's runner forwards each `SendMail` handoff to
   `mail.send` and resumes the run on the reply (above).
 - A request handler that waits on multi registers with `on_notify`, keeps the `HandlerCtx`, and
@@ -1665,7 +1666,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [x] `activity/calendar.rs` tests, then `activity/service.rs` with the calendar kinds, operator
   entries, `activity.global.get`, `.calendar.set` and `.calendar.remove`.
 - [x] The glue's `GachaBanner` split into 063's raw entries, `feature_gacha::apply_banner_windows`
-  at world creation and on `activity.changed` (`src/open-shen-game/src/multi/calendar.rs`).
+  at world creation, on each player's spawn and on `activity.changed`
+  (`src/open-shen-game/src/multi/calendar.rs`).
 - [ ] The `ActivitySchedule` pack entries (no `Server/ActivitySchedule` table, no pack in multi).
 - [ ] The glue's `Activity` split into 062's `feature_activity::apply_calendar` and its
   `BattlePassSeason` split into 064's `feature_shop::apply_battle_pass_windows`, beside the
@@ -1938,3 +1940,9 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   test. Left open: the `Activity` and `BattlePassSeason` splits (062 and 064 are not built) and the
   pack entries. In-game checks are recorded unticked on `src/open-shen-game/INDEX.md`'s `src/multi/`
   entry.
+- [11-21-2026] (03:05:43) Calendar glue review fixes: a failed fetch, at world creation, on a
+  spawn or after `activity.changed`, is retried with pauses doubling from 1 s to 60 s until it
+  lands or its world or the game stops (`fetch_retrying`, tested on paused time), and each
+  player's `PlayerPhase::Spawned` refetches, so a sleeping world reused for a returning player
+  and a world attached after the push catch up. 032's calendar glue text now names `CalendarKind`
+  rather than `ScheduleKind`, and 063's wish step 5 names `report_with`.

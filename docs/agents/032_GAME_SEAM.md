@@ -158,7 +158,8 @@ side, which this plan only calls (the world, player and feature plans named per 
   `duel::on_match_formed(world, uid, duel)`, `on_match_refused(progress, punish, match_id, now)`.
 - 036_MULTI_SERVICES: `ServerCalls`, through which the broker-backed executors run, addressing
   each multi call with its `PartitionMap` (partition 0 for 037's `mp` and `match`); the calendar
-  glue, `ScheduleKind { Activity, GachaBanner, BattlePass }`. 037: `MatchPlayerInfo` (fields 6 to
+  glue (`multi/calendar.rs`), split by multi's `CalendarKind` codes (`GachaBanner = 2` as a
+  test-pinned constant; `Activity` and `BattlePassSeason` added with 062 and 064). 037: `MatchPlayerInfo` (fields 6 to
   9: `name_card_id`, `signature`, `head_avatar_id`, `head_costume_id`), `RemoveReason::{Refused,
   ConfirmTimeout}`. 062 `feature_activity::apply_calendar`, 063
   `feature_gacha::apply_banner_windows`, 064 `feature_shop::apply_battle_pass_windows`.
@@ -521,10 +522,11 @@ Each item: intent, who pushes it, what the executor calls.
   a `Gcg` match goes to 074's `on_match_refused` with the `[game.gcg] match_punish_secs`
   fallback; every other match push goes to 071's `on_match_event`.
 - The calendar push from multi (036 glue, `R.game.activity.changed`): after the refetch the
-  glue splits the entries by `ScheduleKind` and calls, on each world,
+  glue (`multi/calendar.rs`) splits the entries by multi's `CalendarKind` codes and calls, on each
+  world,
   `feature_activity::apply_calendar` with the `Activity` entries,
   `feature_gacha::apply_banner_windows` with the `GachaBanner` ones and
-  `feature_shop::apply_battle_pass_windows` with the `BattlePass` ones, each call `#[cfg]`-gated
+  `feature_shop::apply_battle_pass_windows` with the `BattlePassSeason` ones, each call `#[cfg]`-gated
   on its feature. 066's `ContactMessage` is executed by 034,
   which owns the server contact.
 - `IssueAuthkey { uid, ctx, req }` (063): from a `defer` (030), `G.sdk.authkey.issue`
@@ -1272,8 +1274,8 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
   routes, `HomeBasicInfoNotify` and the limited shop handlers, after 052 and 075.
 - [x] `SubmitAudit` executor and the `BornAudit` send over `RuntimeEnv::http`, with their failure
   counter, after 054.
-- [x] The calendar glue's 063 call: `apply_banner_windows` from the seam's world init and the
-  `activity.changed` push (036's Game side).
+- [x] The calendar glue's 063 call: `apply_banner_windows` from the seam's world init, each
+  player's spawn and the `activity.changed` push (036's Game side).
 - [ ] The calendar glue's 062 and 064 calls, after those plans are built.
 - [x] Create `src/open-shen-game/src/seam/INDEX.md` with the in-game items; run the full gate.
 
