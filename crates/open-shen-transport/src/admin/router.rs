@@ -615,7 +615,7 @@ impl AdminRouter {
         let partition = self.partition_of(scope, uid).await?;
         let request = SendMailReq {
             to_uid: uid.0,
-            mail: Some(mail_body_of(op)),
+            mail: Some(text_mail(op)),
             ..SendMailReq::default()
         };
         let route = multi::MAIL_SEND.to(scope, partition.0);
@@ -1510,7 +1510,8 @@ fn answered(account: Option<AccountInfo>) -> Result<AccountInfo, AdminError> {
     account.ok_or_else(|| AdminError::Internal("sdk answered without the account".to_owned()))
 }
 
-fn mail_body_of(op: &SendMailOp) -> MailBody {
+/// The mail multi stores for a `SendMailOp`, and the body of a global mail.
+pub fn text_mail(op: &SendMailOp) -> MailBody {
     let text = MailText {
         title: op.title.clone(),
         content: op.content.clone(),
@@ -3083,7 +3084,7 @@ mod tests {
 
     fn global_mail(created_before_ms: u64) -> SendGlobalMailReq {
         SendGlobalMailReq {
-            mail: Some(mail_body_of(&SendMailOp {
+            mail: Some(text_mail(&SendMailOp {
                 title: "Patch".to_owned(),
                 content: "Compensation".to_owned(),
                 ..SendMailOp::default()

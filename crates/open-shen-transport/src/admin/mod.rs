@@ -15,7 +15,7 @@ pub use crate::proto::{
     SetPropOp, SpawnKind, SpawnOp, TeleportOp, UnlockMapOp, admin_op, caller_info,
 };
 pub use nodes::{AdminNode, check_grant, flag_node, op_node, required_nodes};
-pub use router::{AdminRouter, op_name};
+pub use router::{AdminRouter, op_name, text_mail};
 
 use crate::identity::{Region, ServerId};
 use crate::proto::{ProtoClearRemapsReq, ProtoLoadSchemaReq, ProtoRemapReq};
