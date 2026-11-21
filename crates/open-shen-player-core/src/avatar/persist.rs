@@ -336,13 +336,14 @@ fn depot_from_bin(bin: DepotBin) -> (SkillDepotId, DepotState) {
 mod tests {
     use open_shen_proto::game::ActionReasonType;
 
-    use open_shen_types::SkillId;
+    use open_shen_types::{ElementType, SkillId};
 
     use super::*;
-    use crate::avatar::{AddNotify, by_id, obtain};
+    use crate::avatar::{AddNotify, by_id, change_element, check_change_element_to, obtain};
+    use crate::basic::born::set_born_data;
     use crate::basic::testing::{
-        AETHER, AETHER_COSTUME, AETHER_TRACE, BOW_SKIN, DULL_BLADE, Harness, NOW, OTHER_AVATAR,
-        OTHER_COSTUME, OTHER_TRACE, RELIC_NECKLACE, SWORD_SKIN, UID,
+        AETHER, AETHER_COSTUME, AETHER_TRACE, AETHER_WIND_DEPOT, BOW_SKIN, DULL_BLADE, Harness,
+        NOW, OTHER_AVATAR, OTHER_COSTUME, OTHER_TRACE, RELIC_NECKLACE, SWORD_SKIN, UID,
     };
     use crate::equip::{check_wear, wear};
     use crate::item::{EquipInit, Weapon, grant_equipment};
@@ -639,5 +640,78 @@ mod tests {
         assert_eq!(world.get::<AvatarFashion>(avatar), Some(&fashion));
         let scene = &world.get::<AvatarSceneInfo>(avatar).unwrap().0;
         assert_eq!(scene.costume_id, OTHER_COSTUME.0);
+    }
+
+    #[test]
+    fn equipment_links_survive_a_load_in_either_tag_order() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(&mut harness.world, player, AETHER, reason, AddNotify::Skip);
+        let init = EquipInit::NEW_RELIQUARY;
+        let report = grant_equipment(&mut harness.world, player, RELIC_NECKLACE, init);
+        let necklace = report.obtained[0].guid.unwrap();
+        let plan = check_wear(&harness.world, player, Guid::new(UID, 1), necklace).unwrap();
+        wear(&mut harness.world, plan);
+        let mut envelope = harness.snapshot();
+        let avatars = envelope.components[AVATARS.tag].clone();
+        // Tags load in byte order, so this one loads after the item part.
+        let late = PersistEntry {
+            tag: "player-core/zz-avatars",
+            ..AVATARS
+        };
+        envelope.components.insert(late.tag.to_owned(), avatars);
+
+        for avatars in [AVATARS, late] {
+            let mut registrar = Registrar::new();
+            registrar.persist(avatars);
+            registrar.persist(crate::item::ITEMS);
+            let registry = registrar.finish().unwrap();
+            let mut world = Harness::empty(NOW).world;
+            let role = WorldRole::Owner;
+            let player = registry
+                .restore_player(&mut world, UID, &envelope, role)
+                .unwrap();
+
+            let aether = world
+                .resource::<GuidIndex>()
+                .get(Guid::new(UID, 1))
+                .unwrap();
+            let equipment = world.get::<Equipment>(aether).unwrap();
+            let weapon = equipment.weapon.unwrap();
+            let relic = equipment.relics[1].unwrap();
+            assert_eq!(world.get::<ObjectGuid>(relic), Some(&ObjectGuid(necklace)));
+            assert_eq!(world.get::<EquippedBy>(relic), Some(&EquippedBy(aether)));
+            assert_eq!(world.get::<EquippedBy>(weapon), Some(&EquippedBy(aether)));
+            assert_eq!(world.get::<Weapon>(weapon).unwrap().item_id, DULL_BLADE);
+            assert_eq!(
+                owner_of(&world, relic).map(|(owner, _)| owner),
+                Some(player)
+            );
+        }
+    }
+
+    #[test]
+    fn a_round_trip_keeps_every_depot_of_a_traveler() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
+        harness.settle();
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        let plan = check_change_element_to(&harness.world, player, ElementType::Wind).unwrap();
+        change_element(&mut harness.world, plan);
+        let mut saved = harness.world.get::<AvatarDepots>(aether).unwrap().clone();
+        let wind = saved.depots.get_mut(&AETHER_WIND_DEPOT).unwrap();
+        wind.talents.insert(TalentId(901));
+        harness.world.entity_mut(aether).insert(saved.clone());
+        assert_eq!(saved.depots.len(), 2);
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        let aether = by_id(&restored.world, restored.player, AETHER).unwrap();
+        let depots = restored.world.get::<AvatarDepots>(aether).unwrap();
+        assert_eq!(depots, &saved);
+        assert_eq!(depots.current, AETHER_WIND_DEPOT);
     }
 }
