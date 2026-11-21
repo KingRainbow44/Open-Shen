@@ -40,6 +40,7 @@ open-shen-dbgate = { path = "src/open-shen-dbgate" }
 open-shen-dispatch = { path = "src/open-shen-dispatch" }
 open-shen-ecs = { path = "crates/open-shen-ecs" }
 open-shen-feature-achievement = { path = "crates/open-shen-feature-achievement" }
+open-shen-feature-activity = { path = "crates/open-shen-feature-activity" }
 open-shen-feature-craft = { path = "crates/open-shen-feature-craft" }
 open-shen-feature-exploration = { path = "crates/open-shen-feature-exploration" }
 open-shen-feature-gacha = { path = "crates/open-shen-feature-gacha" }

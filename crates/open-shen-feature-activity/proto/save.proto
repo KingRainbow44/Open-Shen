@@ -1,0 +1,41 @@
+syntax = "proto3";
+package open_shen.feature_activity;
+
+// The `feature-activity/activities` part; modelled on the official `ActivityBin`.
+message ActivitiesCompBin {
+  // Ascending activity id.
+  repeated ActivityRecordBin records = 1;
+}
+
+message ActivityRecordBin {
+  uint32 activity_id = 1;
+  uint32 schedule_id = 2;
+  // 1 open, 2 settled.
+  uint32 phase = 3;
+  uint64 begin_ms = 4;
+  uint64 end_ms = 5;
+  // Ascending cond id.
+  repeated CondStateBin conds = 6;
+  repeated uint32 taken_watchers = 7;
+  uint32 score = 8;
+  repeated uint32 taken_score_rewards = 9;
+  bool open_anim_played = 10;
+  bool banner_cleared = 11;
+  uint32 start_world_level = 12;
+  // 0 is none.
+  uint32 selected_avatar_reward = 13;
+  bytes detail = 14;
+  // Ascending cond id; official `cond_state_map_`.
+  repeated CondOverrideBin cond_overrides = 15;
+}
+
+message CondStateBin {
+  uint32 cond_id = 1;
+  // 1 unmet, 2 met, 3 expired.
+  uint32 state = 2;
+}
+
+message CondOverrideBin {
+  uint32 cond_id = 1;
+  bool active = 2;
+}

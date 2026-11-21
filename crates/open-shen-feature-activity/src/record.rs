@@ -1,0 +1,109 @@
+//! Per-player activity records.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use open_shen_ecs::prelude::*;
+use open_shen_types::UnixMillis;
+
+use crate::ids::{ActivityCondId, ActivityId, ActivityScheduleId};
+
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct Activities {
+    pub(crate) records: BTreeMap<ActivityId, ActivityRecord>,
+}
+
+impl Activities {
+    pub fn get(&self, activity: ActivityId) -> Option<&ActivityRecord> {
+        self.records.get(&activity)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&ActivityId, &ActivityRecord)> {
+        self.records.iter()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ActivityRecord {
+    pub schedule_id: ActivityScheduleId,
+    pub phase: ActivityPhase,
+    /// Copied from the calendar entry at open.
+    pub begin: UnixMillis,
+    pub end: UnixMillis,
+    pub conds: BTreeMap<ActivityCondId, CondState>,
+    pub taken_watchers: BTreeSet<u32>,
+    pub score: u32,
+    /// `NewActivityScoreRewardExcelConfigData` ids.
+    pub taken_score_rewards: BTreeSet<u32>,
+    pub open_anim: OpenAnim,
+    pub banner: BannerState,
+    pub start_world_level: u32,
+    pub selected_avatar_reward: Option<u32>,
+    /// The kind's own bytes; the base never reads them.
+    pub detail: Vec<u8>,
+    /// Official `cond_state_map_`, set by quest execs.
+    pub cond_overrides: BTreeMap<ActivityCondId, CondActive>,
+}
+
+impl ActivityRecord {
+    pub fn new(schedule_id: ActivityScheduleId, begin: UnixMillis, end: UnixMillis) -> Self {
+        Self {
+            schedule_id,
+            phase: ActivityPhase::Open,
+            begin,
+            end,
+            conds: BTreeMap::new(),
+            taken_watchers: BTreeSet::new(),
+            score: 0,
+            taken_score_rewards: BTreeSet::new(),
+            open_anim: OpenAnim::Pending,
+            banner: BannerState::Shown,
+            start_world_level: 0,
+            selected_avatar_reward: None,
+            detail: Vec::new(),
+            cond_overrides: BTreeMap::new(),
+        }
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.phase == ActivityPhase::Open
+    }
+
+    /// Ascending ids of the conds in `state`.
+    pub fn conds_in(&self, state: CondState) -> Vec<u32> {
+        let matching = self.conds.iter().filter(|(_, held)| **held == state);
+        matching.map(|(id, _)| id.0).collect()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActivityPhase {
+    Open,
+    Settled,
+}
+
+/// A cond is only `Expired` after it was `Met`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CondState {
+    Unmet,
+    Met,
+    Expired,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenAnim {
+    Pending,
+    Played,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BannerState {
+    Shown,
+    Cleared,
+}
+
+/// Quest execs `ACTIVE_ACTIVITY_COND_STATE` and `INACTIVE_ACTIVITY_COND_STATE`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CondActive {
+    Active,
+    Inactive,
+}

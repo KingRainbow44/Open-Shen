@@ -1,0 +1,25 @@
+# open_shen.feature_activity; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message ActivitiesCompBin
+  field 1 records ActivityRecordBin repeated
+message ActivityRecordBin
+  field 1 activity_id uint32 implicit
+  field 2 schedule_id uint32 implicit
+  field 3 phase uint32 implicit
+  field 4 begin_ms uint64 implicit
+  field 5 end_ms uint64 implicit
+  field 6 conds CondStateBin repeated
+  field 7 taken_watchers uint32 repeated
+  field 8 score uint32 implicit
+  field 9 taken_score_rewards uint32 repeated
+  field 10 open_anim_played bool implicit
+  field 11 banner_cleared bool implicit
+  field 12 start_world_level uint32 implicit
+  field 13 selected_avatar_reward uint32 implicit
+  field 14 detail bytes implicit
+  field 15 cond_overrides CondOverrideBin repeated
+message CondOverrideBin
+  field 1 cond_id uint32 implicit
+  field 2 active bool implicit
+message CondStateBin
+  field 1 cond_id uint32 implicit
+  field 2 state uint32 implicit

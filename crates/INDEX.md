@@ -22,6 +22,8 @@ in `src/`.
   timers, RNG, seam components, plugin contract, persistence and player moves.
 - `open-shen-feature-achievement/`: Achievements and the Archive: a watcher per achievement,
   achievement and goal rewards, codex unlocks, kill counts and viewed marks.
+- `open-shen-feature-activity/`: Limited-time activities: records opened by operator calendar
+  entries, open and activity conds, activity watchers, score rewards, kind hooks and stubs.
 - `open-shen-feature-craft/`: Crafting: cooking, the cooking pot's compound queues, forging with
   forge points, combine and conversion.
 - `open-shen-feature-exploration/`: Open-world exploration, player side: area explore points,
