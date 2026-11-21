@@ -205,7 +205,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity` and their spawns.
 - `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `on_field`,
   `allowed_avatars`, `field_avatars`, `sync_scene_team` (switches and member changes),
-  `grown_field` and `grow_field` (a field cut for co-op grows back once a player has left).
+  `grown_field` and `grow_field` (a field cut for co-op grows back once a player has left),
+  `resized_field` and `resize_fields` (every other field cut to the player count on an entry).
   - [ ] **In-game:** switch characters with the number keys ten times quickly; each switch shows
     the swap effect and the party bar highlights the new character every time.
   - [ ] **In-game:** change the party in the party setup screen; the field avatar becomes the
@@ -218,6 +219,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** in co-op, the host changes the party in the party setup screen so a different
     character leads; on the guest's client the host's old avatar disappears and the new lead
     stands in its place.
+  - [ ] **In-game:** with B alone in its still-multiplayer world after a guest left, A joins
+    again; B's party bar drops to two avatars at A's arrival.
 - `src/team/notify.rs`: `SceneTeamUpdateNotify` (`is_in_mp` and the avatar infos while a guest
   is in the world or its host is away, official `SceneTeam::isInMpMode`),
   `PlayerEnterSceneInfoNotify`, and the per-receiver `SyncTeamEntityNotify` builders.

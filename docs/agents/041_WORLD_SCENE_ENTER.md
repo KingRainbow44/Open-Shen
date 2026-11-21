@@ -106,7 +106,7 @@ src/enter/membership.rs ScenePresence, join_scene, leave_scene, leave_world, tak
 src/enter/burst.rs      scene_init_burst
 src/enter/points.rs     check_point_reach, announce_point_unlock, revive_destination, nearest_point
 src/team/mod.rs         OnField, CurrentAvatar, TeamOverride, allowed_avatars, field_avatars,
-                        grown_field, grow_field, sync_scene_team
+                        grown_field, grow_field, resized_field, resize_fields, sync_scene_team
 src/team/entities.rs    TeamEntity, MpLevelEntity, spawn_team_entity, ensure_mp_level
 src/team/notify.rs      scene_team_update, player_enter_scene_info, sync_team_entity
 src/players.rs          world_player_info, scene_player_info, host_player
@@ -430,7 +430,12 @@ pub fn leave_world(world: &mut World, player: Entity);
    `InScene` stay as they are and only `Transform` moves (official `Scene::addAvatarAndWeaponEntity`
    allocates an id only for an avatar not already in that scene), but the field is still fitted to
    `ActiveTeam` and the player count: kept avatars keep their ids, new ones get ids, dropped ones
-   leave hidden; `place_player` resets the speed samples.
+   leave hidden; `place_player` resets the speed samples. Then every other player's field past
+   the new `allowed_avatars` is cut (`resize_fields`, official `SceneTeam::resizeAvatarTeam`,
+   which `setPlayerAvatarTeam` runs from `Scene::playerEnter`): `resized_field` keeps the current
+   avatar first and the rest in field order up to the count, the dropped ones leave hidden and
+   `SceneTeamChanged { uid }` is emitted; the burst's `SceneTeamUpdateNotify` to the world carries
+   the cut. A player mid-entry is skipped, since its own entry or post-enter sync fits it.
 4. `set_anchor(world, player, scene, dest.pos)` (040).
 
 `leave_scene`:
@@ -536,6 +541,10 @@ pub fn field_avatars(team: &[Entity], current: Entity, allowed: u32) -> Vec<Enti
 
 /// The field kept in order, topped up from `team` to `allowed`; never shrinks. Pure.
 pub fn grown_field(field: &[Entity], team: &[Entity], allowed: u32) -> Vec<Entity>;
+
+/// Official resizeAvatarTeam: past `allowed`, the current avatar first, then the rest in field
+/// order; a field within `allowed` is kept as it is. Pure.
+pub fn resized_field(field: &[Entity], current: Entity, allowed: u32) -> Vec<Entity>;
 
 /// Official onWorldPlayerChangeEvent after a player left: in multiplayer mode, not mid-entry,
 /// current avatar on the field; joiners as step 2 below, then one SceneTeamUpdateNotify.
@@ -857,7 +866,9 @@ Unit tests:
   `a_pure_switch_sends_no_scene_team_update`, `a_member_change_sends_one_scene_team_update`,
   `removing_the_current_avatar_sends_one_scene_team_update_without_it`,
   `a_team_change_switches_the_current_avatar_without_replace_notifies`,
-  `a_guest_joining_shrinks_the_host_team_to_two`, `weapon_ids_are_allocated_with_avatars`,
+  `a_guest_joining_shrinks_the_host_team_to_two`,
+  `resized_field_leads_with_the_current_avatar_only_past_the_cut`,
+  `a_field_mid_entry_is_left_for_its_own_entry_to_fit`, `weapon_ids_are_allocated_with_avatars`,
   `grown_field_keeps_the_field_order_and_tops_up_from_the_team`,
   `a_cut_field_grows_back_from_the_team_once_the_others_have_left`,
   `a_field_stays_cut_mid_entry_or_outside_multiplayer_mode`,
@@ -1135,3 +1146,12 @@ None.
   `a_same_scene_ready_misses_the_current_avatar_then_the_rest_of_the_view` and
   `the_leaving_player_misses_its_old_view_once` replace the two that asserted no disappear, seen
   failing first. Not run in-game.
+- [11-20-2026] (18:44:50) On `fix/world-scene-coop-field-on-arrival`: a player arriving in a
+  world already multiplayer cut no field, since the only cut ran in the host's jump in place.
+  `join_scene` now runs `resize_fields` after placing the joiner's field (official
+  `resizeAvatarTeam`; new pure `resized_field`, current avatar first), so the host drops to two on
+  any guest's arrival and the burst's one `SceneTeamUpdateNotify` carries it. The joiner's own
+  field was already sized as official `setPlayerAvatarTeam` (team order, current replacing the
+  last kept). Tests `resized_field_leads_with_the_current_avatar_only_past_the_cut`,
+  `a_guest_joining_shrinks_the_host_team_to_two` and
+  `a_field_mid_entry_is_left_for_its_own_entry_to_fit`, seen failing first. Not run in-game.
