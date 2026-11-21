@@ -11,7 +11,7 @@ use tracing::{debug, warn};
 
 use crate::proto::BannerOverridesBin;
 use crate::roll::{PROB_TOTAL, RollTables, UpConfig};
-use crate::types::{GachaType, Rarity};
+use crate::types::{GachaItemType, GachaType, Rarity};
 
 /// 3.4 `NEW_ACTIVITY_COND_QUEST_FINISH`, the code activity entries use too.
 const COND_QUEST_FINISH: u32 = 4;
@@ -222,6 +222,14 @@ pub enum BannerError {
     UnknownPoolItem(ItemId),
     #[error("up item {0} is not a pool item of the up rarity")]
     UpOutsidePool(ItemId),
+    #[error("the {0:?} up list is empty")]
+    EmptyUp(Rarity),
+    #[error("no pool item of {0:?} is outside the up list")]
+    NothingBesideUp(Rarity),
+    #[error("every pool item of {0:?} outside the up list weighs 0")]
+    ZeroWeight(GachaItemType),
+    #[error("the pool weights of {0:?} sum past u32")]
+    WeightsPastLimit(GachaItemType),
     #[error("guarantee rule id {0} is listed twice")]
     DuplicateGuarantee(u32),
     #[error("the row has no {0:?} up list to override")]
@@ -280,7 +288,9 @@ fn read_entry(set: &BannerSet, raw: RawBannerEntry) -> Result<BannerEntry, Banne
 
     let overrides = BannerOverrides::decode(&raw.payload)?;
     let up = with_overrides(&row.up, &overrides)?;
-    check_up(tables.pools.get(row.pool_id), &up)?;
+    let rule = tables.prob_rules.get(row.prob_rule_id);
+    let rule = rule.ok_or(BannerError::MissingRule(row.prob_rule_id))?;
+    check_draws(rule, tables.pools.get(row.pool_id), &up)?;
 
     Ok(BannerEntry {
         banner: raw.ref_id,
@@ -308,8 +318,48 @@ fn with_overrides(
     Ok(up)
 }
 
+/// Every rarity of `rule` can finish a pull, so a loaded banner never fails a wish at random.
+fn check_draws(
+    rule: &GachaProbRuleRow,
+    pool: &[GachaPoolRow],
+    up: &[UpConfig],
+) -> Result<(), BannerError> {
+    check_up(pool, up)?;
+    for rarity in rule.rarities.iter().map(|row| row.key) {
+        let up_items = up.iter().find(|config| config.rarity == rarity);
+        let up_items = up_items.map_or(&[][..], |config| &config.items);
+        let mut drawable = false;
+        for item_type in rule.item_types.iter().map(|row| row.key) {
+            if item_type.rarity() != rarity {
+                continue;
+            }
+            let rest = pool
+                .iter()
+                .filter(|row| row.item_type == item_type && !up_items.contains(&row.item_id));
+            let (count, weight) = rest.fold((0, 0), |(count, weight), row| {
+                (count + 1, weight + u64::from(row.weight))
+            });
+            if weight > u64::from(u32::MAX) {
+                return Err(BannerError::WeightsPastLimit(item_type));
+            }
+            if count > 0 && weight == 0 {
+                return Err(BannerError::ZeroWeight(item_type));
+            }
+            drawable |= count > 0;
+        }
+        if !drawable {
+            return Err(BannerError::NothingBesideUp(rarity));
+        }
+    }
+
+    Ok(())
+}
+
 fn check_up(pool: &[GachaPoolRow], up: &[UpConfig]) -> Result<(), BannerError> {
     for config in up {
+        if config.items.is_empty() {
+            return Err(BannerError::EmptyUp(config.rarity));
+        }
         for &item in &config.items {
             let pooled = pool
                 .iter()
@@ -346,7 +396,7 @@ fn check_row(data: &ResourcePack, row: &GachaBannerRow) -> Result<(), BannerErro
     if let Some(unknown) = pool.iter().find(|pooled| !item_exists(data, pooled)) {
         return Err(BannerError::UnknownPoolItem(unknown.item_id));
     }
-    check_up(pool, &row.up)
+    check_draws(rule, pool, &row.up)
 }
 
 fn item_exists(data: &ResourcePack, row: &GachaPoolRow) -> bool {
@@ -362,7 +412,7 @@ fn item_exists(data: &ResourcePack, row: &GachaPoolRow) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{GuaranteeKind, GuaranteeReset};
+    use open_shen_resources::{GachaProbRow, GuaranteeKind, GuaranteeReset};
 
     use super::*;
     use crate::roll::GuaranteeRule;
@@ -529,6 +579,79 @@ mod tests {
         assert_eq!(banner.up_items(Rarity::S4), [FOUR_UP]);
         assert_eq!(banner.display_up5, [PROMO]);
         assert_eq!(banner.sort_id, 5);
+    }
+
+    fn always<T>(key: T) -> GachaProbRow<T> {
+        GachaProbRow {
+            key,
+            base: 10_000,
+            start: 0,
+            inc: 0,
+        }
+    }
+
+    /// Every pull a five-star avatar.
+    fn five_star_rule() -> GachaProbRuleRow {
+        GachaProbRuleRow {
+            id: 1,
+            rarities: vec![always(Rarity::S5)],
+            item_types: vec![always(GachaItemType::AvatarS5)],
+            radiance: None,
+        }
+    }
+
+    fn pooled(item: ItemId, weight: u32) -> GachaPoolRow {
+        GachaPoolRow {
+            pool_id: 1,
+            item_id: item,
+            item_type: GachaItemType::AvatarS5,
+            weight,
+        }
+    }
+
+    fn up5(items: &[ItemId]) -> Vec<UpConfig> {
+        vec![UpConfig {
+            rarity: Rarity::S5,
+            prob: 5000,
+            items: items.to_vec(),
+        }]
+    }
+
+    #[test]
+    fn draws_need_a_filled_up_list() {
+        let rule = five_star_rule();
+        let pool = [pooled(PROMO, 1), pooled(STANDARD_FIVE, 1)];
+
+        let checked = check_draws(&rule, &pool, &up5(&[]));
+
+        assert!(matches!(checked, Err(BannerError::EmptyUp(Rarity::S5))));
+    }
+
+    #[test]
+    fn draws_need_a_weighted_item_outside_the_up_list_for_each_rarity() {
+        let rule = five_star_rule();
+        let all_up = [pooled(PROMO, 1)];
+        let unweighted = [pooled(PROMO, 1), pooled(STANDARD_FIVE, 0)];
+
+        let none = check_draws(&rule, &all_up, &up5(&[PROMO]));
+        let zero = check_draws(&rule, &unweighted, &up5(&[PROMO]));
+
+        assert!(matches!(
+            none,
+            Err(BannerError::NothingBesideUp(Rarity::S5))
+        ));
+        let zero_type = GachaItemType::AvatarS5;
+        assert!(matches!(zero, Err(BannerError::ZeroWeight(item_type)) if item_type == zero_type));
+    }
+
+    #[test]
+    fn draws_need_each_item_type_weight_sum_to_fit_u32() {
+        let rule = five_star_rule();
+        let pool = [pooled(PROMO, u32::MAX), pooled(STANDARD_FIVE, 1)];
+
+        let checked = check_draws(&rule, &pool, &[]);
+
+        assert!(matches!(checked, Err(BannerError::WeightsPastLimit(_))));
     }
 
     #[test]

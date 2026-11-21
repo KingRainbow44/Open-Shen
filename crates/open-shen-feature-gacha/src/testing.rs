@@ -44,6 +44,7 @@ pub(crate) const FOUR_UP: ItemId = ItemId(10_000_050);
 pub(crate) const FOUR: ItemId = ItemId(10_000_031);
 const BLADE: ItemId = ItemId(11_101);
 pub(crate) const WEAPON_UP: [ItemId; 2] = [ItemId(11_501), ItemId(11_502)];
+const OTHER_FIVE_WEAPON: ItemId = ItemId(11_503);
 const FOUR_WEAPON: ItemId = ItemId(11_401);
 const THREE_WEAPON: ItemId = ItemId(11_301);
 
@@ -136,7 +137,14 @@ fn item_tables() -> ItemTables {
 }
 
 fn weapon_tables() -> WeaponTables {
-    let weapons = [BLADE, WEAPON_UP[0], WEAPON_UP[1], FOUR_WEAPON, THREE_WEAPON];
+    let weapons = [
+        BLADE,
+        WEAPON_UP[0],
+        WEAPON_UP[1],
+        OTHER_FIVE_WEAPON,
+        FOUR_WEAPON,
+        THREE_WEAPON,
+    ];
     let rows = weapons.map(|id| WeaponRow {
         id,
         ..WeaponRow::default()
@@ -255,6 +263,7 @@ fn gacha_tables() -> GachaTables {
         pooled(1, THREE_WEAPON, GachaItemType::WeaponS3),
         pooled(2, WEAPON_UP[0], GachaItemType::WeaponS5),
         pooled(2, WEAPON_UP[1], GachaItemType::WeaponS5),
+        pooled(2, OTHER_FIVE_WEAPON, GachaItemType::WeaponS5),
         pooled(2, FOUR_WEAPON, GachaItemType::WeaponS4),
         pooled(2, THREE_WEAPON, GachaItemType::WeaponS3),
     ];
