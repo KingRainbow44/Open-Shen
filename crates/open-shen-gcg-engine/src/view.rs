@@ -1,0 +1,260 @@
+use crate::dice::DieFace;
+use crate::ids::{CardGuid, CardId, Controller, DuelTime};
+use crate::output::{CardSnapshot, Msg, Pack};
+use crate::phase::{Awaiting, Phase};
+use crate::state::{Duel, Zone};
+
+/// One side's board as a viewer sees it; the opponent's dice show only as a count.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldView {
+    pub controller: Controller,
+    pub deck_count: usize,
+    pub hand: Vec<CardGuid>,
+    pub characters: Vec<CardGuid>,
+    pub active: Option<CardGuid>,
+    pub combat_statuses: Vec<CardGuid>,
+    pub summons: Vec<CardGuid>,
+    pub supports: Vec<CardGuid>,
+    pub dice: Vec<DieFace>,
+    pub dice_count: usize,
+    pub passed: bool,
+    pub card_back: u32,
+    pub field_show: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TimerView {
+    pub controller: Controller,
+    pub begin: DuelTime,
+    pub deadline: DuelTime,
+}
+
+/// What `GCGDuel` needs for one viewer: every card outside the decks, both fields, the waits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DuelView {
+    pub viewer: Controller,
+    pub round: u32,
+    pub phase: Phase,
+    pub current: Controller,
+    pub awaiting: Awaiting,
+    /// Indexed by `Controller::index`.
+    pub fields: [FieldView; 2],
+    pub cards: Vec<CardSnapshot>,
+    pub timers: Vec<TimerView>,
+}
+
+impl Duel {
+    pub fn view(&self, viewer: Controller) -> DuelView {
+        let cards = self
+            .cards
+            .values()
+            .filter(|card| card.zone != Zone::Deck && card.zone != Zone::Removed)
+            .map(|card| redact(self.snapshot(card.guid), viewer))
+            .collect();
+        let timers = Controller::ALL
+            .into_iter()
+            .filter_map(|controller| {
+                let deadline = self.deadlines[controller.index()]?;
+                Some(TimerView {
+                    controller,
+                    begin: deadline.begin,
+                    deadline: deadline.end,
+                })
+            })
+            .collect();
+
+        DuelView {
+            viewer,
+            round: self.round,
+            phase: self.phase,
+            current: self.current,
+            awaiting: self.awaiting.clone(),
+            fields: Controller::ALL.map(|controller| self.field_view(controller, viewer)),
+            cards,
+            timers,
+        }
+    }
+
+    fn field_view(&self, controller: Controller, viewer: Controller) -> FieldView {
+        let field = &self.fields[controller.index()];
+        let seat = &self.seats[controller.index()];
+        let dice = if controller == viewer {
+            field.dice.faces().to_vec()
+        } else {
+            Vec::new()
+        };
+
+        FieldView {
+            controller,
+            deck_count: field.deck.len(),
+            hand: field.hand.clone(),
+            characters: field.characters.clone(),
+            active: self.active(controller),
+            combat_statuses: field.combat_statuses.clone(),
+            summons: field.summons.clone(),
+            supports: field.supports.clone(),
+            dice,
+            dice_count: field.dice.len(),
+            passed: field.passed,
+            card_back: seat.card_back,
+            field_show: seat.field_show,
+        }
+    }
+
+    /// The same pack as `viewer` may see it: the opponent's hidden cards and rolled faces go.
+    pub fn render(&self, pack: &Pack, viewer: Controller) -> Pack {
+        let msgs = pack
+            .msgs
+            .iter()
+            .cloned()
+            .map(|msg| render_msg(msg, viewer))
+            .collect();
+
+        Pack {
+            action: pack.action,
+            controller: pack.controller,
+            msgs,
+        }
+    }
+}
+
+fn render_msg(msg: Msg, viewer: Controller) -> Msg {
+    match msg {
+        Msg::NewCard { card } => Msg::NewCard {
+            card: redact(card, viewer),
+        },
+        Msg::CardUpdate { card } => Msg::CardUpdate {
+            card: redact(card, viewer),
+        },
+        Msg::DiceRoll {
+            controller, count, ..
+        } if controller != viewer => Msg::DiceRoll {
+            controller,
+            faces: Vec::new(),
+            count,
+        },
+        Msg::DiceReroll {
+            controller,
+            selected,
+            ..
+        } if controller != viewer => Msg::DiceReroll {
+            controller,
+            selected,
+            faces: Vec::new(),
+        },
+        other => other,
+    }
+}
+
+/// A card in the opponent's hand or deck shows as a card back.
+fn redact(card: CardSnapshot, viewer: Controller) -> CardSnapshot {
+    let hidden = card.controller != viewer && matches!(card.zone, Zone::Hand | Zone::Deck);
+    if !hidden {
+        return card;
+    }
+
+    CardSnapshot {
+        id: CardId(0),
+        face: 0,
+        tokens: Vec::new(),
+        show: false,
+        ..card
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::CardCatalog;
+    use crate::output::ActionKind;
+    use crate::testing::{in_main, setup, started};
+
+    #[test]
+    fn opponent_hand_cards_render_with_id_zero() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = Duel::new(&catalog, setup(), 1).unwrap();
+        let packs = duel.start(&catalog, crate::testing::T0);
+        let draw_b = packs
+            .iter()
+            .find(|pack| pack.action == ActionKind::Draw && pack.controller == Some(Controller::B))
+            .unwrap();
+
+        let seen_by_a = duel.render(draw_b, Controller::A);
+        let seen_by_b = duel.render(draw_b, Controller::B);
+
+        let cards = |pack: &Pack| -> Vec<CardSnapshot> {
+            pack.msgs
+                .iter()
+                .filter_map(|msg| match msg {
+                    Msg::NewCard { card } => Some(card.clone()),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(cards(&seen_by_a).len(), 5);
+        assert!(
+            cards(&seen_by_a)
+                .iter()
+                .all(|card| card.id == CardId(0) && !card.show)
+        );
+        assert!(
+            cards(&seen_by_b)
+                .iter()
+                .all(|card| card.id != CardId(0) && card.show)
+        );
+        let view = duel.view(Controller::A);
+        let hidden = view
+            .cards
+            .iter()
+            .filter(|card| card.id == CardId(0))
+            .count();
+        assert_eq!(hidden, 5);
+        assert_eq!(view.fields[1].hand.len(), 5);
+    }
+
+    #[test]
+    fn opponent_dice_render_as_a_count() {
+        let catalog = CardCatalog::for_tests().build();
+        let duel = in_main(&catalog, [0, 0]);
+        let roll = Pack {
+            action: ActionKind::Roll,
+            controller: Some(Controller::B),
+            msgs: vec![Msg::DiceRoll {
+                controller: Controller::B,
+                faces: duel.field(Controller::B).dice.faces().to_vec(),
+                count: 8,
+            }],
+        };
+
+        let seen_by_a = duel.render(&roll, Controller::A);
+        let view = duel.view(Controller::A);
+
+        assert_eq!(
+            seen_by_a.msgs,
+            [Msg::DiceRoll {
+                controller: Controller::B,
+                faces: Vec::new(),
+                count: 8
+            }]
+        );
+        assert_eq!(duel.render(&roll, Controller::B), roll);
+        assert!(view.fields[1].dice.is_empty());
+        assert_eq!(view.fields[1].dice_count, 8);
+        assert_eq!(view.fields[0].dice.len(), 8);
+    }
+
+    #[test]
+    fn the_view_places_every_visible_card_and_no_deck_card() {
+        let catalog = CardCatalog::for_tests().build();
+        let duel = started(&catalog, setup(), 2);
+
+        let view = duel.view(Controller::B);
+
+        assert_eq!(view.cards.len(), 6 + 10);
+        assert_eq!(view.fields[0].deck_count, 25);
+        assert!(view.cards.iter().all(|card| card.zone != Zone::Deck));
+        let character = &view.cards[0];
+        assert_eq!(character.zone, Zone::Character);
+        assert!(character.tokens.contains(&(crate::ids::TokenKey::HP, 10)));
+    }
+}

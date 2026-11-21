@@ -84,8 +84,7 @@ impl Dice {
         Self(faces)
     }
 
-    /// Omni first, then `priority` in its order, then the rest by count descending, then by
-    /// `Element` order.
+    /// Omni, then `priority` in order, then the rest by count descending, ties by `Element`.
     pub fn sort(&mut self, priority: &[Element]) {
         let mut counts = [0usize; Element::ALL.len()];
         for face in &self.0 {

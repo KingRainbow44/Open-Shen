@@ -1,0 +1,1011 @@
+use crate::catalog::{CardCatalog, CardKind, SkillRun, SkillTag};
+use crate::dice::{Cost, CostItem, CostKind, DieFace, Payment, pay};
+use crate::error::OpError;
+use crate::ids::{CardGuid, Controller, DuelTime, SkillId};
+use crate::output::{ActionKind, Msg, Pack, Reason};
+use crate::phase::Awaiting;
+use crate::resolve::{Action, SkillUse};
+use crate::state::{Duel, EndReason, Life, Zone};
+
+/// Official `assit_zone_max_size`.
+const SUPPORTS_MAX: usize = 4;
+/// Official `on_stage_change_cost_dice`.
+const SWITCH_DICE: u8 = 1;
+
+/// One client operation (`GCGOperation`); the host logs each applied one for replay.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Operation {
+    Redraw {
+        cards: Vec<CardGuid>,
+    },
+    /// The opening choice, a forced choice after a defeat, or a switch in `Main`.
+    SelectOnStage {
+        character: CardGuid,
+        dice: Vec<u32>,
+    },
+    Reroll {
+        dice: Vec<u32>,
+    },
+    Attack {
+        skill: SkillId,
+        dice: Vec<u32>,
+    },
+    PlayCard {
+        card: CardGuid,
+        dice: Vec<u32>,
+        targets: Vec<CardGuid>,
+        replace: Option<CardGuid>,
+    },
+    /// `GCGOperationReboot`: a hand card turns one die into the active character's element.
+    Tune {
+        card: CardGuid,
+        die: u32,
+    },
+    Pass,
+    Surrender,
+}
+
+/// Where a played card goes once paid.
+enum Placement {
+    Event,
+    Support { replace: Option<CardGuid> },
+    Equip { target: CardGuid },
+}
+
+impl Duel {
+    /// Applies `op` for `who`; an error changes nothing and produces no pack.
+    pub fn apply(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+        op: Operation,
+        now: DuelTime,
+    ) -> Result<Vec<Pack>, OpError> {
+        if self.outcome.is_some() {
+            return Err(OpError::Finished);
+        }
+        self.now = now;
+
+        match self.dispatch(catalog, who, op) {
+            Ok(()) => Ok(self.take_log()),
+            Err(error) => {
+                self.log.clear();
+                Err(error)
+            }
+        }
+    }
+
+    fn dispatch(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+        op: Operation,
+    ) -> Result<(), OpError> {
+        if op == Operation::Surrender {
+            self.finish(Some(who.other()), EndReason::Surrender);
+            return Ok(());
+        }
+        if !self.awaiting.waits_for(who) {
+            return Err(OpError::NotYourTurn);
+        }
+
+        match (&self.awaiting, op) {
+            (Awaiting::Redraw { .. }, Operation::Redraw { cards }) => self.redraw(who, cards),
+            (Awaiting::SelectOnStage { .. }, Operation::SelectOnStage { character, dice }) => {
+                self.choose_opening(who, character, &dice)
+            }
+            (Awaiting::Reroll { .. }, Operation::Reroll { dice }) => self.reroll(who, dice),
+            (Awaiting::DieSelect { .. }, Operation::SelectOnStage { character, dice }) => {
+                self.choose_after_defeat(who, character, &dice)
+            }
+            (Awaiting::Action { .. }, op) => self.main_operation(catalog, who, op),
+            _ => Err(OpError::WrongPhase(self.phase)),
+        }
+    }
+
+    fn main_operation(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+        op: Operation,
+    ) -> Result<(), OpError> {
+        match op {
+            Operation::Attack { skill, dice } => self.attack(catalog, who, skill, &dice),
+            Operation::PlayCard {
+                card,
+                dice,
+                targets,
+                replace,
+            } => self.play_card(catalog, who, card, &dice, &targets, replace),
+            Operation::Tune { card, die } => self.tune(who, card, die),
+            Operation::SelectOnStage { character, dice } => self.switch(who, character, &dice),
+            Operation::Pass => {
+                self.pass(who);
+                Ok(())
+            }
+            Operation::Redraw { .. } | Operation::Reroll { .. } | Operation::Surrender => {
+                Err(OpError::WrongPhase(self.phase))
+            }
+        }
+    }
+
+    fn redraw(&mut self, who: Controller, cards: Vec<CardGuid>) -> Result<(), OpError> {
+        self.check_hand_cards(who, &cards)?;
+
+        if !cards.is_empty() {
+            self.open_pack(ActionKind::Redraw, Some(who));
+            let field = &mut self.fields[who.index()];
+            field.hand.retain(|guid| !cards.contains(guid));
+            field.deck.extend(&cards);
+            self.rng.shuffle(&mut self.fields[who.index()].deck);
+            for guid in &cards {
+                self.cards.get_mut(guid).expect("hand cards exist").zone = Zone::Deck;
+            }
+            self.emit(Msg::MoveCard {
+                controller: who,
+                from: Zone::Hand,
+                to: Zone::Deck,
+                cards: cards.clone(),
+                reason: Reason::Default,
+            });
+            self.draw(who, cards.len());
+        }
+
+        self.done_waiting(who);
+        if !self.awaiting.waits_for(who.other()) {
+            self.finish_redraw();
+        }
+
+        Ok(())
+    }
+
+    fn check_hand_cards(&self, who: Controller, cards: &[CardGuid]) -> Result<(), OpError> {
+        let hand = &self.fields[who.index()].hand;
+        for (index, guid) in cards.iter().enumerate() {
+            if !hand.contains(guid) || cards[..index].contains(guid) {
+                return Err(OpError::BadCard(*guid));
+            }
+        }
+
+        Ok(())
+    }
+
+    fn choose_opening(
+        &mut self,
+        who: Controller,
+        character: CardGuid,
+        dice: &[u32],
+    ) -> Result<(), OpError> {
+        if !dice.is_empty() {
+            return Err(OpError::CannotPay);
+        }
+        let slot = self.living_slot(who, character)?;
+
+        self.opening[who.index()] = Some(slot);
+        self.done_waiting(who);
+        if self.awaiting.waits_for(who.other()) {
+            return Ok(());
+        }
+
+        self.open_pack(ActionKind::SelectOnStage, None);
+        for controller in Controller::ALL {
+            let slot = self.opening[controller.index()].expect("both chose");
+            let field = &mut self.fields[controller.index()];
+            field.active = Some(slot);
+            let card = field.characters[slot];
+            self.emit(Msg::SelectOnStage {
+                controller,
+                card,
+                reason: Reason::InitOnStage,
+            });
+        }
+        self.enter_dice();
+
+        Ok(())
+    }
+
+    /// The character's slot on `who`'s side, if it lives there and is alive.
+    fn living_slot(&self, who: Controller, character: CardGuid) -> Result<usize, OpError> {
+        let field = &self.fields[who.index()];
+        let slot = field
+            .characters
+            .iter()
+            .position(|guid| *guid == character)
+            .ok_or(OpError::BadCard(character))?;
+        if self.life(character) != Some(Life::Alive) {
+            return Err(OpError::Defeated);
+        }
+
+        Ok(slot)
+    }
+
+    fn reroll(&mut self, who: Controller, dice: Vec<u32>) -> Result<(), OpError> {
+        let mut selected = dice;
+        selected.sort_unstable();
+        let count = self.fields[who.index()].dice.len();
+        for (index, die) in selected.iter().enumerate() {
+            if *die as usize >= count || (index > 0 && selected[index - 1] == *die) {
+                return Err(OpError::BadDie(*die));
+            }
+        }
+
+        let mut finished = selected.is_empty();
+        if !finished {
+            self.open_pack(ActionKind::Reroll, Some(who));
+            let rolled = crate::dice::Dice::roll(
+                u8::try_from(selected.len()).expect("a handful of dice"),
+                &mut self.rng,
+            );
+            let mut faces = self.fields[who.index()].dice.faces().to_vec();
+            for (die, face) in selected.iter().zip(rolled.faces()) {
+                faces[*die as usize] = *face;
+            }
+            let mut dice = crate::dice::Dice::new(faces);
+            dice.sort(&self.dice_priority(who));
+            let faces = dice.faces().to_vec();
+            self.fields[who.index()].dice = dice;
+            self.emit(Msg::DiceReroll {
+                controller: who,
+                selected,
+                faces,
+            });
+            if let Awaiting::Reroll { left, .. } = &mut self.awaiting {
+                left[who.index()] = left[who.index()].saturating_sub(1);
+                finished = left[who.index()] == 0;
+            }
+        }
+
+        if finished {
+            self.done_waiting(who);
+            if !self.awaiting.waits_for(who.other()) {
+                self.enter_main();
+            }
+        }
+
+        Ok(())
+    }
+
+    fn choose_after_defeat(
+        &mut self,
+        who: Controller,
+        character: CardGuid,
+        dice: &[u32],
+    ) -> Result<(), OpError> {
+        if !dice.is_empty() {
+            return Err(OpError::CannotPay);
+        }
+        let slot = self.living_slot(who, character)?;
+
+        self.open_pack(ActionKind::SelectOnStage, Some(who));
+        self.fields[who.index()].active = Some(slot);
+        self.emit(Msg::SelectOnStage {
+            controller: who,
+            card: character,
+            reason: Reason::DieOnStage,
+        });
+        self.die_queue.retain(|queued| *queued != who);
+        self.hand_turn();
+
+        Ok(())
+    }
+
+    fn attack(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+        skill: SkillId,
+        dice: &[u32],
+    ) -> Result<(), OpError> {
+        let active = self.active(who).ok_or(OpError::SkillUnavailable(skill))?;
+        let character = self.character(active).ok_or(OpError::Defeated)?;
+        let def = catalog
+            .character(self.cards[&active].id)
+            .ok_or(OpError::SkillUnavailable(skill))?;
+        let skill_def = catalog
+            .skill(skill)
+            .filter(|_| def.skills.contains(&skill))
+            .ok_or(OpError::SkillUnavailable(skill))?;
+        let runnable = matches!(skill_def.run, SkillRun::Generic(_));
+        let (Some(cost), true) = (&skill_def.cost, runnable) else {
+            return Err(OpError::SkillUnavailable(skill));
+        };
+        if skill_def.tag == Some(SkillTag::Passive) {
+            return Err(OpError::SkillUnavailable(skill));
+        }
+        let payment = self.check_payment(who, dice, cost, character.energy)?;
+
+        self.open_pack(ActionKind::Attack, Some(who));
+        self.spend(who, &payment, active);
+        if skill_def.tag == Some(SkillTag::Burst) {
+            self.stats[who.index()].bursts_used += 1;
+        }
+        self.resolve(
+            catalog,
+            vec![Action::UseSkill {
+                source: active,
+                skill,
+                from_seq: 0,
+                use_kind: SkillUse::Active,
+            }],
+        );
+        self.after_combat_action(who);
+
+        Ok(())
+    }
+
+    fn check_payment(
+        &self,
+        who: Controller,
+        dice: &[u32],
+        cost: &Cost,
+        energy: u32,
+    ) -> Result<Payment, OpError> {
+        let field = &self.fields[who.index()];
+        let payment = pay(&field.dice, dice, cost, energy)?;
+        if payment.legend && field.used_legend {
+            return Err(OpError::CannotPay);
+        }
+
+        Ok(payment)
+    }
+
+    /// Takes the paid dice, the energy of `payer` and the legend use.
+    fn spend(&mut self, who: Controller, payment: &Payment, payer: CardGuid) {
+        let field = &mut self.fields[who.index()];
+        field.used_legend |= payment.legend;
+        if !payment.dice.is_empty() {
+            field.dice.remove(&payment.dice);
+            self.emit(Msg::CostDice {
+                controller: who,
+                selected: payment.dice.clone(),
+                reason: Reason::Cost,
+            });
+        }
+
+        if payment.energy == 0 {
+            return;
+        }
+        let character = self
+            .character_mut(payer)
+            .expect("only characters pay energy");
+        let before = character.energy;
+        character.energy -= payment.energy;
+        let after = character.energy;
+        self.emit_token(
+            payer,
+            crate::ids::TokenKey::ENERGY,
+            before,
+            after,
+            Reason::Cost,
+        );
+    }
+
+    fn play_card(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+        card: CardGuid,
+        dice: &[u32],
+        targets: &[CardGuid],
+        replace: Option<CardGuid>,
+    ) -> Result<(), OpError> {
+        self.check_hand_cards(who, &[card])?;
+        let id = self.cards[&card].id;
+        let def = catalog.card(id).ok_or(OpError::BadCard(card))?;
+        let Some(cost) = def.cost.as_ref().filter(|_| catalog.is_playable(id)) else {
+            return Err(OpError::BadCard(card));
+        };
+        let placement = self.placement(who, def.kind, card, targets, replace)?;
+        let payment = self.check_payment(who, dice, cost, 0)?;
+
+        self.open_pack(ActionKind::PlayCard, Some(who));
+        self.spend(who, &payment, card);
+        self.fields[who.index()].hand.retain(|guid| *guid != card);
+        self.place(who, card, placement);
+        self.stats[who.index()].cards_played += 1;
+        self.fields[who.index()].round_vars.plays += 1;
+        let skills = def
+            .skills
+            .iter()
+            .map(|skill| Action::UseSkill {
+                source: card,
+                skill: *skill,
+                from_seq: 0,
+                use_kind: SkillUse::Effect,
+            })
+            .collect();
+        self.resolve(catalog, skills);
+        self.after_fast_action();
+
+        Ok(())
+    }
+
+    fn placement(
+        &self,
+        who: Controller,
+        kind: CardKind,
+        card: CardGuid,
+        targets: &[CardGuid],
+        replace: Option<CardGuid>,
+    ) -> Result<Placement, OpError> {
+        let field = &self.fields[who.index()];
+        match (kind, targets) {
+            (CardKind::Event, []) if replace.is_none() => Ok(Placement::Event),
+            (CardKind::Assist, []) => {
+                let full = field.supports.len() >= SUPPORTS_MAX;
+                match replace {
+                    None if !full => Ok(Placement::Support { replace }),
+                    Some(old) if full && field.supports.contains(&old) => {
+                        Ok(Placement::Support { replace })
+                    }
+                    _ => Err(OpError::BadTarget),
+                }
+            }
+            (CardKind::Modify, [target]) if replace.is_none() => {
+                let own = field.characters.contains(target);
+                if own && self.life(*target) == Some(Life::Alive) {
+                    Ok(Placement::Equip { target: *target })
+                } else {
+                    Err(OpError::BadTarget)
+                }
+            }
+            (CardKind::Event | CardKind::Assist | CardKind::Modify, _) => Err(OpError::BadTarget),
+            _ => Err(OpError::BadCard(card)),
+        }
+    }
+
+    fn place(&mut self, who: Controller, card: CardGuid, placement: Placement) {
+        match placement {
+            Placement::Event => {
+                self.cards.get_mut(&card).expect("played card exists").zone = Zone::Removed;
+                self.emit(Msg::RemoveCards {
+                    controller: who,
+                    zone: Zone::Hand,
+                    cards: vec![card],
+                    reason: Reason::PlayCard,
+                });
+            }
+            Placement::Support { replace } => {
+                if let Some(old) = replace {
+                    self.fields[who.index()]
+                        .supports
+                        .retain(|guid| *guid != old);
+                    self.cards.get_mut(&old).expect("support exists").zone = Zone::Removed;
+                    self.emit(Msg::RemoveCards {
+                        controller: who,
+                        zone: Zone::Assist,
+                        cards: vec![old],
+                        reason: Reason::PlayCard,
+                    });
+                }
+                self.fields[who.index()].supports.push(card);
+                self.move_from_hand(who, card, Zone::Assist);
+            }
+            Placement::Equip { target } => {
+                let state = self.cards.get_mut(&card).expect("played card exists");
+                state.attached_to = Some(target);
+                self.character_mut(target)
+                    .expect("equip target is a character")
+                    .attachments
+                    .push(card);
+                self.move_from_hand(who, card, Zone::Modify);
+                self.emit(Msg::ModifyAdd {
+                    controller: who,
+                    owner: target,
+                    cards: vec![card],
+                    reason: Reason::PlayCard,
+                });
+            }
+        }
+    }
+
+    fn move_from_hand(&mut self, who: Controller, card: CardGuid, to: Zone) {
+        self.cards.get_mut(&card).expect("played card exists").zone = to;
+        self.emit(Msg::MoveCard {
+            controller: who,
+            from: Zone::Hand,
+            to,
+            cards: vec![card],
+            reason: Reason::PlayCard,
+        });
+    }
+
+    fn tune(&mut self, who: Controller, card: CardGuid, die: u32) -> Result<(), OpError> {
+        self.check_hand_cards(who, &[card])?;
+        let field = &self.fields[who.index()];
+        let face = *field
+            .dice
+            .faces()
+            .get(die as usize)
+            .ok_or(OpError::BadDie(die))?;
+        let element = self
+            .active(who)
+            .and_then(|active| self.character_element(active))
+            .ok_or(OpError::BadTarget)?;
+        if face == DieFace::Omni || face == DieFace::Of(element) {
+            return Err(OpError::BadDie(die));
+        }
+
+        self.open_pack(ActionKind::Reboot, Some(who));
+        let field = &mut self.fields[who.index()];
+        field.hand.retain(|guid| *guid != card);
+        field.round_vars.tunes += 1;
+        self.cards.get_mut(&card).expect("hand card exists").zone = Zone::Removed;
+        self.emit(Msg::RemoveCards {
+            controller: who,
+            zone: Zone::Hand,
+            cards: vec![card],
+            reason: Reason::Reboot,
+        });
+        let before = self.fields[who.index()].dice.faces().to_vec();
+        let mut after = before.clone();
+        after[die as usize] = DieFace::Of(element);
+        let mut dice = crate::dice::Dice::new(after);
+        dice.sort(&self.dice_priority(who));
+        let after = dice.faces().to_vec();
+        self.fields[who.index()].dice = dice;
+        self.emit(Msg::AddDice {
+            controller: who,
+            before,
+            after,
+            reason: Reason::Reboot,
+        });
+        self.after_fast_action();
+
+        Ok(())
+    }
+
+    fn switch(
+        &mut self,
+        who: Controller,
+        character: CardGuid,
+        dice: &[u32],
+    ) -> Result<(), OpError> {
+        let slot = self.living_slot(who, character)?;
+        if self.fields[who.index()].active == Some(slot) {
+            return Err(OpError::BadCard(character));
+        }
+        let cost = Cost(vec![CostItem {
+            kind: CostKind::Unaligned,
+            count: SWITCH_DICE,
+        }]);
+        let payment = self.check_payment(who, dice, &cost, 0)?;
+
+        self.open_pack(ActionKind::SelectOnStage, Some(who));
+        self.spend(who, &payment, character);
+        let field = &mut self.fields[who.index()];
+        field.active = Some(slot);
+        field.round_vars.switches += 1;
+        self.emit(Msg::SelectOnStage {
+            controller: who,
+            card: character,
+            reason: Reason::SelectOnStage,
+        });
+        self.after_combat_action(who);
+
+        Ok(())
+    }
+
+    fn pass(&mut self, who: Controller) {
+        self.open_pack(ActionKind::Pass, Some(who));
+        self.fields[who.index()].passed = true;
+        self.first_passer.get_or_insert(who);
+        self.emit(Msg::Pass { controller: who });
+
+        if self.fields[who.other().index()].passed {
+            self.enter_end();
+            return;
+        }
+        self.current = who.other();
+        self.hand_turn();
+    }
+
+    /// The turn goes to the other side unless it already passed.
+    fn after_combat_action(&mut self, who: Controller) {
+        if self.outcome.is_some() {
+            return;
+        }
+        if !self.fields[who.other().index()].passed {
+            self.current = who.other();
+        }
+
+        self.hand_turn();
+    }
+
+    fn after_fast_action(&mut self) {
+        if self.outcome.is_none() {
+            self.hand_turn();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dice::{Dice, Element};
+    use crate::ids::TokenKey;
+    use crate::phase::Phase;
+    use crate::testing::{T0, TestCatalog, give_omni, in_main, msgs};
+
+    /// Puts a fresh card of `id` into `who`'s hand.
+    fn add_to_hand(duel: &mut Duel, who: Controller, id: u32) -> CardGuid {
+        let guid = duel.add_card(crate::ids::CardId(id), who, Zone::Hand);
+        duel.fields[who.index()].hand.push(guid);
+
+        guid
+    }
+
+    #[test]
+    fn an_op_error_changes_nothing_and_emits_no_pack() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 2);
+        let before = duel.clone();
+        let foreign = duel.field(Controller::B).hand[0];
+        let event = duel.field(Controller::A).hand[0];
+
+        let refused = [
+            (Controller::B, Operation::Pass, OpError::NotYourTurn),
+            (
+                Controller::A,
+                Operation::Reroll { dice: Vec::new() },
+                OpError::WrongPhase(Phase::Main),
+            ),
+            (
+                Controller::A,
+                Operation::Attack {
+                    skill: SkillId(11011),
+                    dice: vec![0, 1],
+                },
+                OpError::CannotPay,
+            ),
+            (
+                Controller::A,
+                Operation::Attack {
+                    skill: SkillId(12011),
+                    dice: vec![0, 1],
+                },
+                OpError::SkillUnavailable(SkillId(12011)),
+            ),
+            (
+                Controller::A,
+                Operation::PlayCard {
+                    card: foreign,
+                    dice: vec![0],
+                    targets: Vec::new(),
+                    replace: None,
+                },
+                OpError::BadCard(foreign),
+            ),
+            (
+                Controller::A,
+                Operation::PlayCard {
+                    card: event,
+                    dice: vec![5],
+                    targets: Vec::new(),
+                    replace: None,
+                },
+                OpError::BadDie(5),
+            ),
+            (
+                Controller::A,
+                Operation::PlayCard {
+                    card: event,
+                    dice: vec![0],
+                    targets: vec![event],
+                    replace: None,
+                },
+                OpError::BadTarget,
+            ),
+            (
+                Controller::A,
+                Operation::Tune {
+                    card: event,
+                    die: 0,
+                },
+                OpError::BadDie(0),
+            ),
+        ];
+
+        for (who, op, error) in refused {
+            assert_eq!(
+                duel.apply(&catalog, who, op.clone(), T0),
+                Err(error),
+                "{op:?}"
+            );
+            assert_eq!(
+                duel.view(Controller::A),
+                before.view(Controller::A),
+                "{op:?}"
+            );
+            assert_eq!(
+                duel.view(Controller::B),
+                before.view(Controller::B),
+                "{op:?}"
+            );
+            assert!(duel.log.is_empty());
+        }
+        duel.apply(&catalog, Controller::A, Operation::Surrender, T0)
+            .unwrap();
+        let after = duel.apply(&catalog, Controller::B, Operation::Pass, T0);
+        assert_eq!(after, Err(OpError::Finished));
+    }
+
+    #[test]
+    fn a_fast_action_keeps_the_turn_and_a_combat_action_passes_it() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let event = duel.field(Controller::A).hand[0];
+
+        let play = Operation::PlayCard {
+            card: event,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        duel.apply(&catalog, Controller::A, play, T0).unwrap();
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
+        let attack = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+        duel.apply(&catalog, Controller::A, attack, T0).unwrap();
+
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+        assert_eq!(duel.field(Controller::A).dice.len(), 4);
+    }
+
+    #[test]
+    fn after_the_opponent_passed_a_combat_action_keeps_the_turn() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::B, 8);
+        duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        let attack = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+        duel.apply(&catalog, Controller::B, attack, T0).unwrap();
+
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+    }
+
+    #[test]
+    fn an_attack_pays_its_dice_deals_damage_and_gains_energy() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let attacker = duel.active(Controller::A).unwrap();
+        let target = duel.active(Controller::B).unwrap();
+
+        let attack = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![5, 6, 7],
+        };
+        let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
+
+        assert_eq!(packs[0].action, ActionKind::Attack);
+        let all = msgs(&packs);
+        assert_eq!(
+            all[0],
+            &Msg::CostDice {
+                controller: Controller::A,
+                selected: vec![5, 6, 7],
+                reason: Reason::Cost
+            }
+        );
+        assert_eq!(
+            all[1],
+            &Msg::UseSkill {
+                card: attacker,
+                skill: SkillId(11011)
+            }
+        );
+        assert!(matches!(
+            all[2],
+            Msg::SkillResult { target: t, damage: 2, hp_before: 10, hp_after: 8, .. } if *t == target
+        ));
+        assert_eq!(
+            all[3],
+            &Msg::TokenChange {
+                card: attacker,
+                token: TokenKey::ENERGY,
+                before: 0,
+                after: 1,
+                reason: Reason::Attack
+            }
+        );
+        assert_eq!(
+            all[4],
+            &Msg::UseSkillEnd {
+                card: attacker,
+                skill: SkillId(11011)
+            }
+        );
+        assert_eq!(duel.character(attacker).unwrap().energy, 1);
+        assert_eq!(duel.character(target).unwrap().hp, 8);
+    }
+
+    #[test]
+    fn a_burst_needs_full_energy_and_empties_it() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let attacker = duel.active(Controller::A).unwrap();
+        let burst = Operation::Attack {
+            skill: SkillId(11013),
+            dice: vec![0, 1, 2],
+        };
+
+        let early = duel.apply(&catalog, Controller::A, burst.clone(), T0);
+        duel.character_mut(attacker).unwrap().energy = 2;
+        duel.apply(&catalog, Controller::A, burst, T0).unwrap();
+
+        assert_eq!(early, Err(OpError::CannotPay));
+        assert_eq!(duel.character(attacker).unwrap().energy, 0);
+        assert_eq!(duel.stats[0].bursts_used, 1);
+        let target = duel.active(Controller::B).unwrap();
+        assert_eq!(duel.character(target).unwrap().hp, 5);
+    }
+
+    #[test]
+    fn switching_costs_one_die_and_passes_the_turn() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 3);
+        let next = duel.field(Controller::A).characters[2];
+
+        let switch = Operation::SelectOnStage {
+            character: next,
+            dice: vec![1],
+        };
+        let packs = duel.apply(&catalog, Controller::A, switch, T0).unwrap();
+
+        assert_eq!(duel.active(Controller::A), Some(next));
+        assert_eq!(duel.field(Controller::A).dice.len(), 2);
+        assert!(msgs(&packs).contains(&&Msg::SelectOnStage {
+            controller: Controller::A,
+            card: next,
+            reason: Reason::SelectOnStage
+        }));
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+        let current = duel.field(Controller::B).characters[0];
+        let same = Operation::SelectOnStage {
+            character: current,
+            dice: vec![0],
+        };
+        assert_eq!(
+            duel.apply(&catalog, Controller::B, same, T0),
+            Err(OpError::BadCard(current))
+        );
+    }
+
+    #[test]
+    fn tuning_turns_a_die_into_the_active_element_and_discards_the_card() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let faces = vec![
+            DieFace::Omni,
+            DieFace::Of(Element::Cryo),
+            DieFace::Of(Element::Geo),
+        ];
+        duel.fields[0].dice = Dice::new(faces);
+        let card = duel.field(Controller::A).hand[0];
+
+        let tune = Operation::Tune { card, die: 2 };
+        let packs = duel.apply(&catalog, Controller::A, tune, T0).unwrap();
+
+        assert_eq!(
+            duel.field(Controller::A).dice.faces(),
+            [
+                DieFace::Omni,
+                DieFace::Of(Element::Cryo),
+                DieFace::Of(Element::Cryo)
+            ]
+        );
+        assert!(!duel.field(Controller::A).hand.contains(&card));
+        assert_eq!(duel.card(card).unwrap().zone, Zone::Removed);
+        assert_eq!(packs[0].action, ActionKind::Reboot);
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
+        let again = Operation::Tune {
+            card: duel.field(Controller::A).hand[0],
+            die: 1,
+        };
+        assert_eq!(
+            duel.apply(&catalog, Controller::A, again, T0),
+            Err(OpError::BadDie(1))
+        );
+    }
+
+    #[test]
+    fn a_legend_card_can_be_played_once_per_duel() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let first = add_to_hand(&mut duel, Controller::A, TestCatalog::LEGEND.0);
+        let second = add_to_hand(&mut duel, Controller::A, TestCatalog::LEGEND.0);
+        let play = |card| Operation::PlayCard {
+            card,
+            dice: Vec::new(),
+            targets: Vec::new(),
+            replace: None,
+        };
+
+        duel.apply(&catalog, Controller::A, play(first), T0)
+            .unwrap();
+        let again = duel.apply(&catalog, Controller::A, play(second), T0);
+
+        assert_eq!(again, Err(OpError::CannotPay));
+        assert!(duel.field(Controller::A).used_legend);
+    }
+
+    #[test]
+    fn a_full_support_zone_needs_a_replaced_support() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let play = |card, replace| Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace,
+        };
+        for _ in 0..4 {
+            let card = add_to_hand(&mut duel, Controller::A, TestCatalog::SUPPORT.0);
+            duel.apply(&catalog, Controller::A, play(card, None), T0)
+                .unwrap();
+        }
+        let fifth = add_to_hand(&mut duel, Controller::A, TestCatalog::SUPPORT.0);
+        let oldest = duel.field(Controller::A).supports[0];
+
+        let refused = duel.apply(&catalog, Controller::A, play(fifth, None), T0);
+        duel.apply(&catalog, Controller::A, play(fifth, Some(oldest)), T0)
+            .unwrap();
+
+        assert_eq!(refused, Err(OpError::BadTarget));
+        let supports = &duel.field(Controller::A).supports;
+        assert_eq!(supports.len(), 4);
+        assert!(!supports.contains(&oldest));
+        assert_eq!(supports[3], fifth);
+        assert_eq!(duel.card(oldest).unwrap().zone, Zone::Removed);
+    }
+
+    #[test]
+    fn an_event_card_runs_its_skill_and_leaves_play() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 1);
+        let card = duel.field(Controller::A).hand[0];
+        let target = duel.active(Controller::B).unwrap();
+
+        let play = Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        duel.apply(&catalog, Controller::A, play, T0).unwrap();
+
+        assert_eq!(duel.character(target).unwrap().hp, 9);
+        assert_eq!(duel.card(card).unwrap().zone, Zone::Removed);
+        assert_eq!(duel.stats[0].cards_played, 1);
+        assert_eq!(duel.field(Controller::A).round_vars.plays, 1);
+    }
+
+    #[test]
+    fn surrender_ends_the_duel_for_the_other_side() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+
+        let packs = duel
+            .apply(&catalog, Controller::B, Operation::Surrender, T0)
+            .unwrap();
+
+        let outcome = duel.outcome().unwrap();
+        assert_eq!(outcome.winner, Some(Controller::A));
+        assert_eq!(outcome.reason, EndReason::Surrender);
+        assert_eq!(packs.last().unwrap().action, ActionKind::GameOver);
+    }
+}

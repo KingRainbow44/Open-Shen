@@ -11,3 +11,4 @@ test-catalog = []
 [dependencies]
 open-shen-resources = { workspace = true }
 thiserror = { workspace = true }
+tracing = { workspace = true }

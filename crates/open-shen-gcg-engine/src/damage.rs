@@ -1,8 +1,308 @@
+use crate::catalog::{CardCatalog, Reaction};
 use crate::dice::Element;
+use crate::ids::{CardGuid, SkillId, TokenKey};
+use crate::output::{Msg, Reason};
+use crate::reaction::attach_token;
+use crate::resolve::{Action, SkillUse};
+use crate::state::{Duel, Life};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum DamageElement {
     Physical,
     Piercing,
     Of(Element),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Damage {
+    pub(crate) source: CardGuid,
+    pub(crate) target: CardGuid,
+    pub(crate) element: DamageElement,
+    pub(crate) amount: u32,
+    pub(crate) skill: SkillId,
+    /// The result that set this damage off, 0 for none.
+    pub(crate) from_seq: u32,
+}
+
+impl Duel {
+    /// Reaction, shields, then HP; piercing damage goes straight to HP.
+    pub(crate) fn deal(&mut self, catalog: &CardCatalog, damage: Damage) -> Vec<Action> {
+        if self.life(damage.target) != Some(Life::Alive) {
+            return Vec::new();
+        }
+        let source_side = self.owner(damage.source).index();
+        let target_side = self.owner(damage.target).index();
+
+        let reaction = match damage.element {
+            DamageElement::Of(element) => self.react(catalog, damage.target, element),
+            DamageElement::Physical | DamageElement::Piercing => None,
+        };
+        if reaction.is_some() {
+            self.stats[source_side].reactions += 1;
+        }
+        let amount = match damage.element {
+            DamageElement::Piercing => damage.amount,
+            _ => self.absorb(damage.target, damage.amount),
+        };
+
+        let character = self
+            .character_mut(damage.target)
+            .expect("checked alive above");
+        let hp_before = character.hp;
+        character.hp = hp_before.saturating_sub(amount);
+        let hp_after = character.hp;
+        if hp_after == 0 {
+            character.life = Life::Defeated;
+            self.fresh_defeats.push(damage.target);
+        }
+        let stats = &mut self.stats;
+        stats[target_side].damage_taken += hp_before - hp_after;
+        stats[source_side].max_single_hit = stats[source_side].max_single_hit.max(amount);
+        self.result_seq += 1;
+        let seq = self.result_seq;
+        self.emit(Msg::SkillResult {
+            seq,
+            from_seq: damage.from_seq,
+            source: damage.source,
+            target: damage.target,
+            skill: damage.skill,
+            element: damage.element,
+            damage: amount,
+            hp_before,
+            hp_after,
+        });
+
+        let Some(reaction) = reaction else {
+            return Vec::new();
+        };
+        vec![
+            Action::UseSkill {
+                source: damage.source,
+                skill: reaction.skill,
+                from_seq: seq,
+                use_kind: SkillUse::Effect,
+            },
+            Action::ReactionEnd {
+                skill: reaction.skill,
+            },
+        ]
+    }
+
+    /// Applies `element` to the target's aura; a reaction opens with `ReactionBegin`.
+    fn react(
+        &mut self,
+        catalog: &CardCatalog,
+        target: CardGuid,
+        element: Element,
+    ) -> Option<Reaction> {
+        let enabled = self.rule.reactions.clone();
+        let aura = &mut self.character_mut(target).expect("checked alive").aura;
+        let before = aura.elements().to_vec();
+        let reaction = aura.apply(element, catalog.reactions(), &enabled);
+        let after = aura.elements().to_vec();
+
+        for gone in before.iter().filter(|element| !after.contains(element)) {
+            self.emit_token(target, attach_token(*gone), 1, 0, Reason::EffectDamage);
+        }
+        for added in after.iter().filter(|element| !before.contains(element)) {
+            self.emit_token(target, attach_token(*added), 0, 1, Reason::EffectDamage);
+        }
+        if let Some(reaction) = reaction {
+            self.emit(Msg::ReactionBegin {
+                card: target,
+                skill: reaction.skill,
+            });
+        }
+
+        reaction
+    }
+
+    /// Character statuses first, then combat statuses, each in board order; what is left.
+    fn absorb(&mut self, target: CardGuid, amount: u32) -> u32 {
+        let owner = self.owner(target);
+        let mut shields = self
+            .character(target)
+            .expect("checked alive")
+            .attachments
+            .clone();
+        shields.extend(&self.fields[owner.index()].combat_statuses);
+
+        let mut left = amount;
+        for shield in shields {
+            let points = self.cards[&shield]
+                .tokens
+                .get(&TokenKey::SHIELD)
+                .copied()
+                .unwrap_or(0);
+            let points = u32::try_from(points).unwrap_or(0);
+            if left == 0 || points == 0 {
+                continue;
+            }
+            let absorbed = points.min(left);
+            left -= absorbed;
+            let remaining = i32::try_from(points - absorbed).expect("came from an i32");
+            self.cards
+                .get_mut(&shield)
+                .expect("listed shield")
+                .tokens
+                .insert(TokenKey::SHIELD, remaining);
+            self.emit_token(
+                shield,
+                TokenKey::SHIELD,
+                points,
+                points - absorbed,
+                Reason::EffectDamage,
+            );
+            self.stats[owner.index()].shield_absorbed += absorbed;
+        }
+
+        left
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::SkillTag;
+    use crate::ids::Controller;
+    use crate::ops::Operation;
+    use crate::output::Msg;
+    use crate::state::Zone;
+    use crate::testing::{T0, give_omni, in_main, msgs};
+
+    fn hit(duel: &Duel, element: DamageElement, amount: u32) -> Damage {
+        Damage {
+            source: duel.active(Controller::A).unwrap(),
+            target: duel.active(Controller::B).unwrap(),
+            element,
+            amount,
+            skill: SkillId(1),
+            from_seq: 0,
+        }
+    }
+
+    fn shield(duel: &mut Duel, owner: Controller, points: i32) -> CardGuid {
+        let guid = duel.add_card(crate::ids::CardId(1), owner, Zone::Modify);
+        duel.cards
+            .get_mut(&guid)
+            .unwrap()
+            .tokens
+            .insert(TokenKey::SHIELD, points);
+
+        guid
+    }
+
+    fn cryo_aura(duel: &mut Duel, catalog: &CardCatalog, target: CardGuid) {
+        let aura = &mut duel.character_mut(target).unwrap().aura;
+        aura.apply(Element::Cryo, catalog.reactions(), &[101]);
+    }
+
+    #[test]
+    fn piercing_damage_skips_shields_and_reactions() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let target = duel.active(Controller::B).unwrap();
+        cryo_aura(&mut duel, &catalog, target);
+        let guard = shield(&mut duel, Controller::B, 2);
+        duel.character_mut(target).unwrap().attachments.push(guard);
+
+        let triggered = duel.deal(&catalog, hit(&duel, DamageElement::Piercing, 3));
+
+        assert!(triggered.is_empty());
+        assert_eq!(duel.character(target).unwrap().hp, 7);
+        assert_eq!(
+            duel.character(target).unwrap().aura.elements(),
+            [Element::Cryo]
+        );
+        assert_eq!(duel.cards[&guard].tokens[&TokenKey::SHIELD], 2);
+    }
+
+    #[test]
+    fn shields_absorb_before_hp_in_board_order() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let target = duel.active(Controller::B).unwrap();
+        let combat = shield(&mut duel, Controller::B, 2);
+        duel.fields[1].combat_statuses.push(combat);
+        let status = shield(&mut duel, Controller::B, 1);
+        duel.character_mut(target).unwrap().attachments.push(status);
+
+        duel.deal(&catalog, hit(&duel, DamageElement::Physical, 4));
+
+        assert_eq!(duel.cards[&status].tokens[&TokenKey::SHIELD], 0);
+        assert_eq!(duel.cards[&combat].tokens[&TokenKey::SHIELD], 0);
+        assert_eq!(duel.character(target).unwrap().hp, 9);
+        assert_eq!(duel.stats[1].shield_absorbed, 3);
+        let changed: Vec<CardGuid> = msgs(&duel.take_log())
+            .into_iter()
+            .filter_map(|msg| match msg {
+                Msg::TokenChange { card, token, .. } if *token == TokenKey::SHIELD => Some(*card),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(changed, [status, combat]);
+    }
+
+    #[test]
+    fn elemental_damage_applies_its_element_and_physical_does_not() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let target = duel.active(Controller::B).unwrap();
+
+        duel.deal(&catalog, hit(&duel, DamageElement::Physical, 1));
+        let after_physical = duel.character(target).unwrap().aura.clone();
+        duel.deal(&catalog, hit(&duel, DamageElement::Of(Element::Hydro), 1));
+
+        assert!(after_physical.is_empty());
+        assert_eq!(
+            duel.character(target).unwrap().aura.elements(),
+            [Element::Hydro]
+        );
+    }
+
+    #[test]
+    fn a_reaction_runs_the_reaction_skill_named_by_the_matrix() {
+        let catalog = CardCatalog::for_tests()
+            .skill(101, "Effect_Damage_Physic_1", SkillTag::Passive, &[], 0)
+            .build();
+        let mut duel = in_main(&catalog, [2, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let target = duel.active(Controller::B).unwrap();
+        cryo_aura(&mut duel, &catalog, target);
+
+        let attack = Operation::Attack {
+            skill: SkillId(13012),
+            dice: vec![0, 1, 2],
+        };
+        let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
+
+        let all = msgs(&packs);
+        assert!(all.contains(&&Msg::ReactionBegin {
+            card: target,
+            skill: SkillId(101)
+        }));
+        assert!(all.contains(&&Msg::ReactionEnd {
+            skill: SkillId(101)
+        }));
+        let results: Vec<(SkillId, u32, u32, u32)> = all
+            .iter()
+            .filter_map(|msg| match msg {
+                Msg::SkillResult {
+                    skill,
+                    damage,
+                    seq,
+                    from_seq,
+                    ..
+                } => Some((*skill, *damage, *seq, *from_seq)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            results,
+            [(SkillId(13012), 3, 1, 0), (SkillId(101), 1, 2, 1)]
+        );
+        assert_eq!(duel.character(target).unwrap().hp, 6);
+        assert!(duel.character(target).unwrap().aura.is_empty());
+        assert_eq!(duel.stats[0].reactions, 1);
+    }
 }

@@ -308,3 +308,110 @@ fn tag_name(element: Element) -> &'static str {
         Element::Dendro => "DENDRO",
     }
 }
+
+#[cfg(test)]
+pub(crate) use duels::*;
+
+#[cfg(test)]
+mod duels {
+    use std::collections::BTreeMap;
+
+    use super::TestCatalog;
+    use crate::catalog::CardCatalog;
+    use crate::dice::{Dice, DieFace};
+    use crate::ids::{CardGuid, Controller, DuelTime};
+    use crate::ops::Operation;
+    use crate::output::{Msg, Pack};
+    use crate::setup::{DuelSetup, FirstHand, SeatKind, SeatSetup};
+    use crate::state::{Duel, Life};
+
+    pub(crate) const T0: DuelTime = DuelTime(0);
+
+    /// Two test decks, A first, no timers.
+    pub(crate) fn setup() -> DuelSetup {
+        let seat = SeatSetup {
+            kind: SeatKind::Player,
+            deck: TestCatalog::deck(),
+            card_faces: BTreeMap::new(),
+            card_back: 0,
+            field_show: 0,
+            hp_override: Vec::new(),
+        };
+
+        DuelSetup {
+            rule: TestCatalog::RULE,
+            first: FirstHand::Fixed(Controller::A),
+            seats: [seat.clone(), seat],
+            timers: None,
+        }
+    }
+
+    pub(crate) fn started(catalog: &CardCatalog, setup: DuelSetup, seed: u64) -> Duel {
+        let mut duel = Duel::new(catalog, setup, seed).unwrap();
+        duel.start(catalog, T0);
+
+        duel
+    }
+
+    /// Keeps both hands, puts the characters at `actives` on stage and keeps the dice.
+    pub(crate) fn to_main(catalog: &CardCatalog, duel: &mut Duel, actives: [usize; 2]) {
+        for controller in Controller::ALL {
+            let op = Operation::Redraw { cards: Vec::new() };
+            duel.apply(catalog, controller, op, T0).unwrap();
+        }
+        for controller in Controller::ALL {
+            let character = duel.field(controller).characters[actives[controller.index()]];
+            let op = Operation::SelectOnStage {
+                character,
+                dice: Vec::new(),
+            };
+            duel.apply(catalog, controller, op, T0).unwrap();
+        }
+        for controller in Controller::ALL {
+            let op = Operation::Reroll { dice: Vec::new() };
+            duel.apply(catalog, controller, op, T0).unwrap();
+        }
+    }
+
+    /// A's turn in round 1 of a standard duel with the given actives.
+    pub(crate) fn in_main(catalog: &CardCatalog, actives: [usize; 2]) -> Duel {
+        let mut duel = started(catalog, setup(), 1);
+        to_main(catalog, &mut duel, actives);
+
+        duel
+    }
+
+    pub(crate) fn give_omni(duel: &mut Duel, who: Controller, count: usize) {
+        duel.fields[who.index()].dice = Dice::new(vec![DieFace::Omni; count]);
+    }
+
+    pub(crate) fn set_hp(duel: &mut Duel, character: CardGuid, hp: u32) {
+        let state = duel.character_mut(character).unwrap();
+        state.hp = hp;
+        if hp == 0 {
+            state.life = Life::Defeated;
+        }
+    }
+
+    pub(crate) fn msgs(packs: &[Pack]) -> Vec<&Msg> {
+        packs.iter().flat_map(|pack| &pack.msgs).collect()
+    }
+
+    /// Both sides pass, then both keep their next dice.
+    pub(crate) fn pass_round(catalog: &CardCatalog, duel: &mut Duel) -> Vec<Pack> {
+        let first = duel.current();
+        let mut packs = duel.apply(catalog, first, Operation::Pass, T0).unwrap();
+        packs.extend(
+            duel.apply(catalog, first.other(), Operation::Pass, T0)
+                .unwrap(),
+        );
+        for controller in Controller::ALL {
+            if duel.awaiting().waits_for(controller) {
+                let op = Operation::Reroll { dice: Vec::new() };
+                packs.extend(duel.apply(catalog, controller, op, T0).unwrap());
+            }
+        }
+
+        packs
+    }
+}

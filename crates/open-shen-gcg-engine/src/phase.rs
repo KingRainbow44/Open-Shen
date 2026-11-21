@@ -1,7 +1,20 @@
 use std::collections::BTreeSet;
 
-use crate::ids::Controller;
+use crate::catalog::CardCatalog;
+use crate::dice::Dice;
+use crate::ids::{CardGuid, Controller, DuelTime};
+use crate::ops::Operation;
+use crate::output::{ActionKind, Msg, Pack, PerformKind};
+use crate::setup::FirstHand;
+use crate::state::{Deadline, Duel, EndReason, Life};
 
+/// Official `first_hand_card_num`; the 7.2 rule rows hold it under a scrambled key.
+const OPENING_HAND: usize = 5;
+/// Official `init_dice_num`.
+const ROLL_DICE: u8 = 8;
+const REROLLS: u8 = 1;
+
+/// `GCGPhaseType`; `Redraw`, `Reroll` and `Die` open inside another phase.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Start,
@@ -56,4 +69,556 @@ pub enum Awaiting {
         who: Controller,
     },
     Nothing,
+}
+
+impl Awaiting {
+    pub fn waits_for(&self, controller: Controller) -> bool {
+        match self {
+            Self::Redraw { who } | Self::SelectOnStage { who } | Self::Reroll { who, .. } => {
+                who.contains(&controller)
+            }
+            Self::Action { who } | Self::DieSelect { who } => *who == controller,
+            Self::Nothing => false,
+        }
+    }
+}
+
+fn both() -> BTreeSet<Controller> {
+    Controller::ALL.into_iter().collect()
+}
+
+impl Duel {
+    /// Runs `Start` and `Draw` up to the redraw; a second call returns nothing.
+    pub fn start(&mut self, catalog: &CardCatalog, now: DuelTime) -> Vec<Pack> {
+        let _ = catalog;
+        if self.phase != Phase::Start || self.awaiting != Awaiting::Nothing {
+            return Vec::new();
+        }
+        self.now = now;
+
+        self.change_phase(Phase::Start, Vec::new());
+        self.first = match self.first_hand {
+            FirstHand::Fixed(controller) => controller,
+            FirstHand::Random if self.rng.below(2) == 1 => Controller::A,
+            FirstHand::Random => Controller::B,
+        };
+        self.current = self.first;
+        self.emit(Msg::ClientPerform {
+            kind: PerformKind::FirstHand,
+            params: vec![self.first.wire()],
+        });
+
+        self.change_phase(Phase::Draw, Vec::new());
+        for controller in [self.first, self.first.other()] {
+            self.draw(controller, OPENING_HAND);
+        }
+
+        self.open_pack(ActionKind::SpecialPhase, None);
+        self.change_phase_in_pack(Phase::Redraw, Controller::ALL.to_vec());
+        self.wait(Awaiting::Redraw { who: both() });
+
+        self.take_log()
+    }
+
+    /// Runs the default operation of each expired wait and returns each with its packs, in order.
+    pub fn tick(
+        &mut self,
+        catalog: &CardCatalog,
+        now: DuelTime,
+    ) -> Vec<(Controller, Operation, Vec<Pack>)> {
+        let mut applied = Vec::new();
+        while let Some(who) = self.expired(now) {
+            let op = self.default_operation(who);
+            match self.apply(catalog, who, op.clone(), now) {
+                Ok(packs) => applied.push((who, op, packs)),
+                Err(error) => {
+                    tracing::warn!("default {op:?} for {who:?} refused: {error}");
+                    self.deadlines[who.index()] = None;
+                }
+            }
+        }
+
+        applied
+    }
+
+    fn expired(&self, now: DuelTime) -> Option<Controller> {
+        Controller::ALL.into_iter().find(|controller| {
+            let deadline = self.deadlines[controller.index()];
+            self.awaiting.waits_for(*controller) && deadline.is_some_and(|due| due.end <= now)
+        })
+    }
+
+    /// What official `defaultOperation` plays for `who` in the current wait.
+    pub(crate) fn default_operation(&self, who: Controller) -> Operation {
+        match self.awaiting {
+            Awaiting::Redraw { .. } => Operation::Redraw { cards: Vec::new() },
+            Awaiting::Reroll { .. } => Operation::Reroll { dice: Vec::new() },
+            Awaiting::Action { .. } | Awaiting::Nothing => Operation::Pass,
+            Awaiting::SelectOnStage { .. } | Awaiting::DieSelect { .. } => {
+                Operation::SelectOnStage {
+                    character: self.first_living(who),
+                    dice: Vec::new(),
+                }
+            }
+        }
+    }
+
+    fn first_living(&self, who: Controller) -> CardGuid {
+        let field = &self.fields[who.index()];
+        let active = field.active.map(|index| field.characters[index]);
+        let living = field
+            .characters
+            .iter()
+            .copied()
+            .find(|guid| Some(*guid) != active && self.life(*guid) == Some(Life::Alive));
+
+        living.unwrap_or(field.characters[0])
+    }
+
+    /// Sets the wait and arms a timer for each controller it waits for.
+    pub(crate) fn wait(&mut self, awaiting: Awaiting) {
+        self.awaiting = awaiting;
+        self.deadlines = [None, None];
+        let Some(timers) = self.timers else {
+            return;
+        };
+
+        let (duration, phase) = match self.awaiting {
+            Awaiting::Redraw { .. } | Awaiting::SelectOnStage { .. } => {
+                (timers.init_ms, self.phase)
+            }
+            Awaiting::Reroll { .. } => (timers.reroll_ms, self.phase),
+            Awaiting::Action { .. } => (timers.action_ms, self.phase),
+            Awaiting::DieSelect { .. } => (timers.die_select_ms, self.phase),
+            Awaiting::Nothing => return,
+        };
+        for controller in Controller::ALL {
+            if !self.awaiting.waits_for(controller) {
+                continue;
+            }
+            let deadline = Deadline {
+                begin: self.now,
+                end: DuelTime(self.now.0.saturating_add(duration)),
+            };
+            self.deadlines[controller.index()] = Some(deadline);
+            self.emit(Msg::OpTimer {
+                controller,
+                phase,
+                begin: deadline.begin,
+                deadline: deadline.end,
+            });
+        }
+    }
+
+    /// One controller is done with a simultaneous wait; their timer stops.
+    pub(crate) fn done_waiting(&mut self, who: Controller) {
+        self.deadlines[who.index()] = None;
+        match &mut self.awaiting {
+            Awaiting::Redraw { who: set }
+            | Awaiting::SelectOnStage { who: set }
+            | Awaiting::Reroll { who: set, .. } => {
+                set.remove(&who);
+            }
+            _ => {}
+        }
+    }
+
+    /// A `NextPhase` pack holding the change.
+    pub(crate) fn change_phase(&mut self, after: Phase, allowed: Vec<Controller>) {
+        self.open_pack(ActionKind::NextPhase, None);
+        self.change_phase_in_pack(after, allowed);
+    }
+
+    /// Both opening hands are kept; every opening choice is in.
+    pub(crate) fn finish_redraw(&mut self) {
+        self.open_pack(ActionKind::NextPhase, None);
+        self.change_phase_in_pack(Phase::OnStage, Controller::ALL.to_vec());
+        self.wait(Awaiting::SelectOnStage { who: both() });
+    }
+
+    /// The round's dice: a new round, both rolls, then one reroll each.
+    pub(crate) fn enter_dice(&mut self) {
+        self.round += 1;
+        self.first = self.first_passer.take().unwrap_or(self.first);
+        self.current = self.first;
+        for field in &mut self.fields {
+            field.passed = false;
+            field.round_vars = Default::default();
+        }
+
+        self.open_pack(ActionKind::NextPhase, None);
+        self.change_phase_in_pack(Phase::Dice, Vec::new());
+        self.emit(Msg::DuelDataChange { round: self.round });
+        for controller in Controller::ALL {
+            self.open_pack(ActionKind::Roll, Some(controller));
+            let mut dice = Dice::roll(ROLL_DICE, &mut self.rng);
+            dice.sort(&self.dice_priority(controller));
+            let faces = dice.faces().to_vec();
+            self.fields[controller.index()].dice = dice;
+            self.emit(Msg::DiceRoll {
+                controller,
+                count: u32::try_from(faces.len()).expect("a roll is a handful of dice"),
+                faces,
+            });
+        }
+
+        self.wait(Awaiting::Reroll {
+            who: both(),
+            left: [REROLLS; 2],
+        });
+    }
+
+    /// Round-start triggers would run here; then `current` acts.
+    pub(crate) fn enter_main(&mut self) {
+        self.open_pack(ActionKind::NextPhase, None);
+        self.change_phase_in_pack(Phase::PreMain, Vec::new());
+        self.change_phase_in_pack(Phase::Main, vec![self.current]);
+        self.hand_turn();
+    }
+
+    /// Waits for `current`, or for a forced character choice first.
+    pub(crate) fn hand_turn(&mut self) {
+        if let Some(&who) = self.die_queue.first() {
+            if self.phase != Phase::Die {
+                self.change_phase_in_pack(Phase::Die, vec![who]);
+            }
+            self.wait(Awaiting::DieSelect { who });
+            return;
+        }
+        if self.phase == Phase::Die {
+            self.change_phase_in_pack(Phase::Main, vec![self.current]);
+        }
+
+        self.emit(Msg::UpdateController {
+            allowed: vec![self.current],
+        });
+        self.wait(Awaiting::Action { who: self.current });
+    }
+
+    /// Both passed: end-phase triggers, the round's draws, then the next round or the limit.
+    pub(crate) fn enter_end(&mut self) {
+        self.open_pack(ActionKind::NextPhase, None);
+        self.change_phase_in_pack(Phase::End, Vec::new());
+        let draws = usize::try_from(self.rule.draw_per_round).expect("a draw count fits usize");
+        for controller in [self.first, self.first.other()] {
+            self.draw(controller, draws);
+        }
+
+        if self.round >= self.rule.round_limit {
+            self.finish(None, EndReason::RoundLimit);
+            return;
+        }
+        self.enter_dice();
+    }
+
+    pub(crate) fn change_phase_in_pack(&mut self, after: Phase, allowed: Vec<Controller>) {
+        let before = self.phase;
+        self.phase = after;
+        self.emit(Msg::PhaseChange {
+            before,
+            after,
+            allowed,
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ids::SkillId;
+    use crate::setup::PhaseTimers;
+    use crate::testing::{T0, in_main, msgs, pass_round, setup, started, to_main};
+    use crate::{Operation, Zone};
+
+    fn phase_changes(packs: &[Pack]) -> Vec<Phase> {
+        msgs(packs)
+            .into_iter()
+            .filter_map(|msg| match msg {
+                Msg::PhaseChange { after, .. } => Some(*after),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn phases_run_start_draw_onstage_dice_premain_main_end_then_dice() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = Duel::new(&catalog, setup(), 1).unwrap();
+        let mut packs = duel.start(&catalog, T0);
+
+        for controller in Controller::ALL {
+            let op = Operation::Redraw { cards: Vec::new() };
+            packs.extend(duel.apply(&catalog, controller, op, T0).unwrap());
+        }
+        for controller in Controller::ALL {
+            let character = duel.field(controller).characters[0];
+            let op = Operation::SelectOnStage {
+                character,
+                dice: Vec::new(),
+            };
+            packs.extend(duel.apply(&catalog, controller, op, T0).unwrap());
+        }
+        for controller in Controller::ALL {
+            let op = Operation::Reroll { dice: Vec::new() };
+            packs.extend(duel.apply(&catalog, controller, op, T0).unwrap());
+        }
+        packs.extend(pass_round(&catalog, &mut duel));
+
+        assert_eq!(
+            phase_changes(&packs),
+            [
+                Phase::Start,
+                Phase::Draw,
+                Phase::Redraw,
+                Phase::OnStage,
+                Phase::Dice,
+                Phase::PreMain,
+                Phase::Main,
+                Phase::End,
+                Phase::Dice,
+                Phase::PreMain,
+                Phase::Main
+            ]
+        );
+        assert_eq!(duel.round(), 2);
+    }
+
+    #[test]
+    fn the_opening_deals_five_cards_each_with_the_first_side_first() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut setup = setup();
+        setup.first = FirstHand::Fixed(Controller::B);
+
+        let mut duel = Duel::new(&catalog, setup, 3).unwrap();
+        let packs = duel.start(&catalog, T0);
+
+        let draws: Vec<Option<Controller>> = packs
+            .iter()
+            .filter(|pack| pack.action == ActionKind::Draw)
+            .map(|pack| pack.controller)
+            .collect();
+        assert_eq!(draws, [Some(Controller::B), Some(Controller::A)]);
+        for controller in Controller::ALL {
+            assert_eq!(duel.field(controller).hand.len(), 5);
+            assert_eq!(duel.field(controller).deck.len(), 25);
+        }
+        assert_eq!(duel.current(), Controller::B);
+        assert_eq!(
+            duel.awaiting(),
+            &Awaiting::Redraw {
+                who: Controller::ALL.into_iter().collect()
+            }
+        );
+    }
+
+    #[test]
+    fn a_random_first_hand_follows_the_seed() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut random = setup();
+        random.first = FirstHand::Random;
+
+        let firsts: BTreeSet<Controller> = (0..16)
+            .map(|seed| started(&catalog, random.clone(), seed).current())
+            .collect();
+        let again = started(&catalog, random.clone(), 5).current();
+
+        assert_eq!(firsts.len(), 2);
+        assert_eq!(again, started(&catalog, random, 5).current());
+    }
+
+    #[test]
+    fn redraw_returns_the_chosen_cards_and_draws_as_many() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = started(&catalog, setup(), 1);
+        let returned: Vec<CardGuid> = duel.field(Controller::A).hand[..2].to_vec();
+
+        let op = Operation::Redraw {
+            cards: returned.clone(),
+        };
+        duel.apply(&catalog, Controller::A, op, T0).unwrap();
+
+        let field = duel.field(Controller::A);
+        assert_eq!(field.hand.len(), 5);
+        assert_eq!(field.deck.len(), 25);
+        for guid in returned {
+            let zone = duel.card(guid).unwrap().zone;
+            assert!(zone == Zone::Deck || field.hand.contains(&guid));
+        }
+        assert!(duel.awaiting().waits_for(Controller::B));
+        assert!(!duel.awaiting().waits_for(Controller::A));
+    }
+
+    #[test]
+    fn main_ends_only_after_both_controllers_pass() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+
+        duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        assert_eq!(duel.phase(), Phase::Main);
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+        let packs = duel
+            .apply(&catalog, Controller::B, Operation::Pass, T0)
+            .unwrap();
+        assert!(phase_changes(&packs).starts_with(&[Phase::End, Phase::Dice]));
+        assert_eq!(duel.field(Controller::A).hand.len(), 7);
+    }
+
+    #[test]
+    fn the_first_controller_to_pass_acts_first_next_round() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        crate::testing::give_omni(&mut duel, Controller::B, 8);
+        let attack = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+
+        duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+        duel.apply(&catalog, Controller::B, attack, T0).unwrap();
+        duel.apply(&catalog, Controller::B, Operation::Pass, T0)
+            .unwrap();
+        for controller in Controller::ALL {
+            let op = Operation::Reroll { dice: Vec::new() };
+            duel.apply(&catalog, controller, op, T0).unwrap();
+        }
+
+        assert_eq!(duel.round(), 2);
+        assert_eq!(duel.current(), Controller::A);
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
+    }
+
+    #[test]
+    fn the_second_round_starts_with_whoever_passed_first() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        crate::testing::give_omni(&mut duel, Controller::A, 8);
+        let switch = Operation::SelectOnStage {
+            character: duel.field(Controller::A).characters[1],
+            dice: vec![0],
+        };
+
+        duel.apply(&catalog, Controller::A, switch, T0).unwrap();
+        duel.apply(&catalog, Controller::B, Operation::Pass, T0)
+            .unwrap();
+        duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        assert_eq!(duel.current(), Controller::B);
+    }
+
+    #[test]
+    fn the_duel_ends_without_a_winner_after_the_round_limit() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+
+        for _ in 1..15 {
+            pass_round(&catalog, &mut duel);
+        }
+        assert_eq!(duel.round(), 15);
+        assert!(duel.outcome().is_none());
+        duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+        let packs = duel
+            .apply(&catalog, Controller::B, Operation::Pass, T0)
+            .unwrap();
+
+        let outcome = duel.outcome().unwrap();
+        assert_eq!(outcome.winner, None);
+        assert_eq!(outcome.reason, EndReason::RoundLimit);
+        assert_eq!(outcome.rounds, 15);
+        assert_eq!(
+            packs.last().unwrap().msgs.last(),
+            Some(&Msg::GameOver {
+                winner: None,
+                reason: EndReason::RoundLimit
+            })
+        );
+        assert_eq!(duel.phase(), Phase::Fin);
+    }
+
+    fn timed() -> crate::DuelSetup {
+        let mut setup = setup();
+        setup.timers = Some(PhaseTimers {
+            init_ms: 1000,
+            reroll_ms: 2000,
+            action_ms: 3000,
+            die_select_ms: 4000,
+        });
+
+        setup
+    }
+
+    #[test]
+    fn timeouts_play_the_default_operation_of_each_phase() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = started(&catalog, timed(), 1);
+
+        assert!(duel.tick(&catalog, DuelTime(999)).is_empty());
+        duel.tick(&catalog, DuelTime(1000));
+        assert!(matches!(duel.awaiting(), Awaiting::SelectOnStage { .. }));
+        duel.tick(&catalog, DuelTime(2000));
+        let first = duel.field(Controller::A).characters[0];
+        assert_eq!(duel.field(Controller::A).active, Some(0));
+        assert_eq!(duel.card(first).unwrap().zone, Zone::Character);
+        assert!(matches!(duel.awaiting(), Awaiting::Reroll { .. }));
+        duel.tick(&catalog, DuelTime(4000));
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
+        duel.tick(&catalog, DuelTime(7000));
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+        duel.tick(&catalog, DuelTime(10_000));
+
+        assert_eq!(duel.phase(), Phase::Dice);
+        assert_eq!(duel.round(), 2);
+    }
+
+    #[test]
+    fn tick_returns_each_default_operation_it_applied() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = started(&catalog, timed(), 1);
+
+        let redraws = duel.tick(&catalog, DuelTime(2500));
+        let choices = duel.tick(&catalog, DuelTime(3500));
+
+        let ops = |applied: &[(Controller, Operation, Vec<Pack>)]| -> Vec<(Controller, Operation)> {
+            applied
+                .iter()
+                .map(|(who, op, _)| (*who, op.clone()))
+                .collect()
+        };
+        let keep = Operation::Redraw { cards: Vec::new() };
+        assert_eq!(
+            ops(&redraws),
+            [(Controller::A, keep.clone()), (Controller::B, keep)]
+        );
+        let choose = |controller: Controller| Operation::SelectOnStage {
+            character: duel.field(controller).characters[0],
+            dice: Vec::new(),
+        };
+        assert_eq!(
+            ops(&choices),
+            [
+                (Controller::A, choose(Controller::A)),
+                (Controller::B, choose(Controller::B))
+            ]
+        );
+        let timer = Msg::OpTimer {
+            controller: Controller::B,
+            phase: Phase::Dice,
+            begin: DuelTime(3500),
+            deadline: DuelTime(5500),
+        };
+        assert!(msgs(&choices[1].2).contains(&&timer));
+    }
+
+    #[test]
+    fn a_duel_without_timers_never_times_out() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = started(&catalog, setup(), 1);
+        to_main(&catalog, &mut duel, [0, 0]);
+
+        assert!(duel.tick(&catalog, DuelTime(u64::MAX)).is_empty());
+    }
 }

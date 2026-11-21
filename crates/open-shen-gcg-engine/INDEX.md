@@ -13,16 +13,30 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   with `SkillRun` (generic `Effect_Damage_<Element>_<N>` skills synthesised by `generic_damage`,
   the rest `Unwritten`), `ReactionTable` by unordered pair and rule list, `RuleConfig`,
   `DeckLimits`, NPC decks; `is_playable` and `unplayable`.
-- `src/damage.rs`: `DamageElement`.
+- `src/damage.rs`: `DamageElement` and `Duel::deal`: reaction, shields, HP, then `SkillResult`.
 - `src/dice.rs`: `Element`, `DieFace` (`GCGDiceSideType` values), `Dice` with `roll`, the display
   `sort` and `remove`; `Cost`, `CostKind`, `pay` (exact cover only) and `Payment`.
 - `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`.
 - `src/ids.rs`: `Controller` (`GCGControllerValue`), `CardGuid`, `CardId`, `SkillId`, `RuleId`,
   `DeckId`, `TokenKey` (client `GCGTokenType` values), `DuelTime`.
 - `src/lib.rs`: Re-exports only.
-- `src/phase.rs`: `Phase` (`GCGPhaseType` values) and `Awaiting`.
+- `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack, play
+  card, tune, switch, pass, die select, surrender. A refused operation changes nothing.
+  - [ ] **In-game:** in a duel, pay a skill by selecting specific dice in the client; exactly the
+    selected dice disappear and the rest keep their order.
+- `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof), `ActionKind`, `Reason`, `PerformKind`,
+  `CardSnapshot`.
+- `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
+  the phase steps from opening to round end.
+- `src/reaction.rs`: `Aura`, which element stays or reacts, and the attach tokens.
+- `src/resolve.rs`: The action queue: skills, triggered effects first, defeats and the die queue.
 - `src/rng.rs`: `DuelRng`, xoshiro256** seeded through SplitMix64, with `below` and `shuffle`.
 - `src/setup.rs`: `DuelSetup`, `SeatSetup` with `SeatKind`, `DeckList`, `FirstHand`,
   `PhaseTimers`.
+- `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
+  `Outcome`, `DuelStats`; `Duel::new` checks decks, places characters and shuffles.
 - `src/testing.rs`: `TestCatalog`, the hand-made catalog builder (tests and the `test-catalog`
   feature).
+- `src/view.rs`: `Duel::view` and `Duel::render`, redacted per viewer.
+  - [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and
+    no card face is revealed until played.

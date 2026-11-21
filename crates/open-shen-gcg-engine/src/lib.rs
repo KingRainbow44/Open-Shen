@@ -5,11 +5,17 @@ mod damage;
 mod dice;
 mod error;
 mod ids;
+mod ops;
+mod output;
 mod phase;
+mod reaction;
+mod resolve;
 mod rng;
 mod setup;
+mod state;
 #[cfg(any(test, feature = "test-catalog"))]
 mod testing;
+mod view;
 
 pub use catalog::{
     CardCatalog, CardDef, CardKind, CharacterDef, DeckLimits, GenericDamage, Reaction,
@@ -19,8 +25,15 @@ pub use damage::DamageElement;
 pub use dice::{Cost, CostItem, CostKind, Dice, DieFace, Element, Payment, pay};
 pub use error::{CatalogError, OpError, SetupError, StoreError};
 pub use ids::{CardGuid, CardId, Controller, DeckId, DuelTime, RuleId, SkillId, TokenKey};
+pub use ops::Operation;
+pub use output::{ActionKind, CardSnapshot, Msg, Pack, PerformKind, Reason};
 pub use phase::{Awaiting, Phase};
+pub use reaction::{Aura, attach_token};
 pub use rng::DuelRng;
 pub use setup::{DeckList, DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
+pub use state::{
+    CardState, CharacterState, Duel, DuelStats, EndReason, Field, Life, Outcome, RoundVars, Zone,
+};
 #[cfg(any(test, feature = "test-catalog"))]
 pub use testing::TestCatalog;
+pub use view::{DuelView, FieldView, TimerView};

@@ -1,0 +1,392 @@
+use std::collections::VecDeque;
+
+use tracing::{debug, error};
+
+use crate::catalog::{CardCatalog, SkillRun};
+use crate::damage::Damage;
+use crate::ids::{CardGuid, Controller, SkillId, TokenKey};
+use crate::output::{Msg, Reason};
+use crate::state::{Duel, EndReason, Life, Zone};
+
+/// More actions than this in one resolve is a trigger loop in content; the duel ends.
+pub(crate) const ACTION_CAP: usize = 4096;
+
+/// How a skill came to run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SkillUse {
+    /// A character's own skill: framed by `UseSkill` and `UseSkillEnd`, with its energy gain.
+    Active,
+    /// A card's skill or a reaction's: only its effects.
+    Effect,
+}
+
+/// One step of a resolve, the shape of official `GCGActionMgr::tryLoop`'s queue entries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Action {
+    UseSkill {
+        source: CardGuid,
+        skill: SkillId,
+        from_seq: u32,
+        use_kind: SkillUse,
+    },
+    Damage(Damage),
+    /// A character skill's energy gain and `UseSkillEnd`, after everything it set off.
+    SkillEnd {
+        source: CardGuid,
+        skill: SkillId,
+    },
+    ReactionEnd {
+        skill: SkillId,
+    },
+}
+
+impl Duel {
+    /// Runs `actions` with what each sets off going first, then settles defeats.
+    pub(crate) fn resolve(&mut self, catalog: &CardCatalog, actions: Vec<Action>) {
+        let mut queue: VecDeque<Action> = actions.into();
+        let mut count = 0;
+        while let Some(action) = queue.pop_front() {
+            count += 1;
+            if count > ACTION_CAP {
+                error!("resolve passed {ACTION_CAP} actions at {action:?}; ending the duel");
+                self.finish(None, EndReason::Effect);
+                return;
+            }
+            let triggered = self.run(catalog, action);
+            for action in triggered.into_iter().rev() {
+                queue.push_front(action);
+            }
+        }
+
+        self.settle_defeats();
+    }
+
+    fn run(&mut self, catalog: &CardCatalog, action: Action) -> Vec<Action> {
+        match action {
+            Action::UseSkill {
+                source,
+                skill,
+                from_seq,
+                use_kind,
+            } => self.use_skill(catalog, source, skill, from_seq, use_kind),
+            Action::Damage(damage) => self.deal(catalog, damage),
+            Action::SkillEnd { source, skill } => {
+                self.end_skill(catalog, source, skill);
+                Vec::new()
+            }
+            Action::ReactionEnd { skill } => {
+                self.emit(Msg::ReactionEnd { skill });
+                Vec::new()
+            }
+        }
+    }
+
+    fn use_skill(
+        &mut self,
+        catalog: &CardCatalog,
+        source: CardGuid,
+        skill: SkillId,
+        from_seq: u32,
+        use_kind: SkillUse,
+    ) -> Vec<Action> {
+        if use_kind == SkillUse::Active {
+            self.emit(Msg::UseSkill {
+                card: source,
+                skill,
+            });
+        }
+
+        let mut actions = Vec::new();
+        match catalog.skill(skill).map(|def| def.run) {
+            Some(SkillRun::Generic(generic)) => {
+                let target = self.active(self.owner(source).other());
+                if let Some(target) = target {
+                    actions.push(Action::Damage(Damage {
+                        source,
+                        target,
+                        element: generic.element,
+                        amount: generic.amount,
+                        skill,
+                        from_seq,
+                    }));
+                }
+            }
+            Some(SkillRun::Unwritten) | None => debug!("skill {skill:?} has no runnable effect"),
+        }
+        if use_kind == SkillUse::Active {
+            actions.push(Action::SkillEnd { source, skill });
+        }
+
+        actions
+    }
+
+    fn end_skill(&mut self, catalog: &CardCatalog, source: CardGuid, skill: SkillId) {
+        let recharge = catalog.skill(skill).map_or(0, |def| def.energy_recharge);
+        if let Some(character) = self.character_mut(source)
+            && character.life == Life::Alive
+            && recharge > 0
+        {
+            let before = character.energy;
+            character.energy = (before + recharge).min(character.max_energy);
+            let after = character.energy;
+            if after != before {
+                self.emit_token(source, TokenKey::ENERGY, before, after, Reason::Attack);
+            }
+        }
+
+        self.emit(Msg::UseSkillEnd {
+            card: source,
+            skill,
+        });
+    }
+
+    /// Defeats, then the win check, then whose active character must be replaced.
+    fn settle_defeats(&mut self) {
+        for guid in std::mem::take(&mut self.fresh_defeats) {
+            self.defeat(guid);
+        }
+
+        let beaten: Vec<Controller> = Controller::ALL
+            .into_iter()
+            .filter(|controller| self.all_defeated(*controller))
+            .collect();
+        match beaten.as_slice() {
+            [] => {}
+            [loser] => return self.finish(Some(loser.other()), EndReason::Defeated),
+            _ => return self.finish(None, EndReason::Defeated),
+        }
+
+        for controller in [self.current.other(), self.current] {
+            let fallen = self
+                .active(controller)
+                .is_some_and(|active| self.life(active) == Some(Life::Defeated));
+            if fallen && !self.die_queue.contains(&controller) {
+                self.die_queue.push(controller);
+            }
+        }
+    }
+
+    fn defeat(&mut self, guid: CardGuid) {
+        let owner = self.owner(guid);
+        self.emit(Msg::CharDie { card: guid });
+        self.stats[owner.index()].defeated_characters += 1;
+
+        let character = self
+            .character_mut(guid)
+            .expect("only characters are defeated");
+        character.energy = 0;
+        character.aura.clear();
+        let attachments = std::mem::take(&mut character.attachments);
+        if attachments.is_empty() {
+            return;
+        }
+        for card in &attachments {
+            let state = self.cards.get_mut(card).expect("attachments exist");
+            state.zone = Zone::Removed;
+            state.attached_to = None;
+        }
+        self.emit(Msg::ModifyRemove {
+            controller: owner,
+            owner: guid,
+            cards: attachments,
+            reason: Reason::CharacterDie,
+        });
+    }
+
+    fn all_defeated(&self, controller: Controller) -> bool {
+        self.fields[controller.index()]
+            .characters
+            .iter()
+            .all(|guid| self.life(*guid) == Some(Life::Defeated))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::SkillTag;
+    use crate::damage::DamageElement;
+    use crate::dice::Element;
+    use crate::error::OpError;
+    use crate::ops::Operation;
+    use crate::phase::{Awaiting, Phase};
+    use crate::testing::{T0, give_omni, in_main, msgs, set_hp};
+
+    fn normal_attack() -> Operation {
+        Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        }
+    }
+
+    #[test]
+    fn a_defeated_active_character_forces_a_die_select_before_anything_else() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let victim = duel.active(Controller::B).unwrap();
+        set_hp(&mut duel, victim, 1);
+
+        let packs = duel
+            .apply(&catalog, Controller::A, normal_attack(), T0)
+            .unwrap();
+
+        assert!(msgs(&packs).contains(&&Msg::CharDie { card: victim }));
+        assert_eq!(duel.phase(), Phase::Die);
+        assert_eq!(duel.awaiting(), &Awaiting::DieSelect { who: Controller::B });
+        assert_eq!(
+            duel.apply(&catalog, Controller::B, Operation::Pass, T0),
+            Err(OpError::WrongPhase(Phase::Die))
+        );
+        assert_eq!(
+            duel.apply(&catalog, Controller::A, Operation::Pass, T0),
+            Err(OpError::NotYourTurn)
+        );
+        let pick = Operation::SelectOnStage {
+            character: victim,
+            dice: Vec::new(),
+        };
+        assert_eq!(
+            duel.apply(&catalog, Controller::B, pick, T0),
+            Err(OpError::Defeated)
+        );
+        let next = duel.field(Controller::B).characters[1];
+        let pick = Operation::SelectOnStage {
+            character: next,
+            dice: Vec::new(),
+        };
+        duel.apply(&catalog, Controller::B, pick, T0).unwrap();
+        assert_eq!(duel.active(Controller::B), Some(next));
+        assert_eq!(duel.phase(), Phase::Main);
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+    }
+
+    #[test]
+    fn defeating_all_three_characters_ends_the_duel_with_a_winner() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let characters = duel.field(Controller::B).characters.clone();
+        set_hp(&mut duel, characters[1], 0);
+        set_hp(&mut duel, characters[2], 0);
+        set_hp(&mut duel, characters[0], 2);
+
+        let packs = duel
+            .apply(&catalog, Controller::A, normal_attack(), T0)
+            .unwrap();
+
+        let outcome = duel.outcome().unwrap();
+        assert_eq!(outcome.winner, Some(Controller::A));
+        assert_eq!(outcome.reason, EndReason::Defeated);
+        assert_eq!(
+            packs.last().unwrap().msgs.last(),
+            Some(&Msg::GameOver {
+                winner: Some(Controller::A),
+                reason: EndReason::Defeated
+            })
+        );
+        assert_eq!(duel.awaiting(), &Awaiting::Nothing);
+    }
+
+    #[test]
+    fn an_effect_loop_past_the_action_cap_ends_the_duel_with_effect() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let hit = Action::Damage(Damage {
+            source: duel.active(Controller::A).unwrap(),
+            target: duel.active(Controller::B).unwrap(),
+            element: DamageElement::Physical,
+            amount: 0,
+            skill: SkillId(1),
+            from_seq: 0,
+        });
+
+        duel.resolve(&catalog, vec![hit; ACTION_CAP + 1]);
+
+        let outcome = duel.outcome().unwrap();
+        assert_eq!(outcome.winner, None);
+        assert_eq!(outcome.reason, EndReason::Effect);
+    }
+
+    #[test]
+    fn triggered_effects_resolve_before_the_rest_of_the_skill() {
+        let catalog = CardCatalog::for_tests()
+            .skill(101, "Effect_Damage_Physic_1", SkillTag::Passive, &[], 0)
+            .build();
+        let mut duel = in_main(&catalog, [2, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let target = duel.active(Controller::B).unwrap();
+        let aura = &mut duel.character_mut(target).unwrap().aura;
+        aura.apply(Element::Cryo, catalog.reactions(), &[101]);
+
+        let attack = Operation::Attack {
+            skill: SkillId(13011),
+            dice: vec![0, 1, 2],
+        };
+        let physical = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
+        give_omni(&mut duel, Controller::B, 8);
+        duel.apply(&catalog, Controller::B, Operation::Pass, T0)
+            .unwrap();
+        let elemental = Operation::Attack {
+            skill: SkillId(13012),
+            dice: vec![0, 1, 2],
+        };
+        let packs = duel.apply(&catalog, Controller::A, elemental, T0).unwrap();
+
+        assert!(
+            !msgs(&physical)
+                .iter()
+                .any(|msg| matches!(msg, Msg::ReactionBegin { .. }))
+        );
+        let all = msgs(&packs);
+        let position = |wanted: &dyn Fn(&Msg) -> bool| all.iter().position(|msg| wanted(msg));
+        let reaction_hit = position(
+            &|msg| matches!(msg, Msg::SkillResult { skill, .. } if *skill == SkillId(101)),
+        );
+        let reaction_end = position(&|msg| matches!(msg, Msg::ReactionEnd { .. }));
+        let energy = position(
+            &|msg| matches!(msg, Msg::TokenChange { token, .. } if *token == TokenKey::ENERGY),
+        );
+        let skill_end = position(&|msg| matches!(msg, Msg::UseSkillEnd { .. }));
+        assert!(reaction_hit < reaction_end);
+        assert!(reaction_end < energy);
+        assert!(energy < skill_end);
+    }
+
+    #[test]
+    fn outcome_stats_count_defeats_damage_reactions_and_cards_per_controller() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [2, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let card = duel.field(Controller::A).hand[0];
+        let target = duel.active(Controller::B).unwrap();
+        let aura = &mut duel.character_mut(target).unwrap().aura;
+        aura.apply(Element::Cryo, catalog.reactions(), &[101]);
+        set_hp(&mut duel, target, 4);
+
+        let play = Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        duel.apply(&catalog, Controller::A, play, T0).unwrap();
+        let elemental = Operation::Attack {
+            skill: SkillId(13012),
+            dice: vec![0, 1, 2],
+        };
+        duel.apply(&catalog, Controller::A, elemental, T0).unwrap();
+        duel.apply(&catalog, Controller::A, Operation::Surrender, T0)
+            .unwrap();
+
+        let stats = &duel.outcome().unwrap().stats;
+        assert_eq!(stats[0].cards_played, 1);
+        assert_eq!(stats[0].reactions, 1);
+        assert_eq!(stats[0].max_single_hit, 3);
+        assert_eq!(stats[1].damage_taken, 4);
+        assert_eq!(stats[1].defeated_characters, 1);
+        assert_eq!(stats[1].alive_hp_sum, 20);
+        assert_eq!(stats[0].alive_hp_sum, 30);
+        assert_eq!(stats[0].defeated_characters, 0);
+    }
+}
