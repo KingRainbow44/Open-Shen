@@ -3,6 +3,8 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use bevy_ecs::lifecycle::HookContext;
+use bevy_ecs::world::DeferredWorld;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
@@ -143,11 +145,12 @@ pub fn start(
         .get::<SceneRoot>(at.scene)
         .map_or(SceneId(0), |root| root.id);
 
+    // Owned by the scene: a timer whose owner is gone never fires again.
     let spec = TimerSpec {
         clock: Clock::Wall,
         delay: TICK,
         repeat: Repeat::Every(TICK),
-        owner: gadget,
+        owner: at.scene,
         callback: on_tick,
         payload: gadget.to_bits(),
     };
@@ -177,6 +180,7 @@ pub fn start(
     };
     send(world, Recipient::Players(viewers_of(world, gadget)), begin);
     world.resource_mut::<SealBattles>().0.insert(gadget, battle);
+    world.entity_mut(gadget).insert(SealWatch);
 
     Ok(())
 }
@@ -239,6 +243,18 @@ pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
 }
 
 const TICK: Duration = Duration::from_secs(1);
+
+/// On a seal gadget that ran a battle: its despawn loses a running one, as `onBeforeLeaveScene`.
+#[derive(Component)]
+#[component(on_despawn = lose_on_despawn)]
+struct SealWatch;
+
+fn lose_on_despawn(mut world: DeferredWorld, context: HookContext) {
+    let gadget = context.entity;
+    world
+        .commands()
+        .queue(move |world: &mut World| end(world, gadget, false));
+}
 
 /// What one second did to a battle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -611,6 +627,31 @@ mod tests {
 
         assert!(battle(&harness.world, gadget).is_none());
         assert!(!harness.events::<SealBattleEnded>()[0].win);
+    }
+
+    #[test]
+    fn a_seal_battle_is_lost_at_once_when_its_gadget_despawns() {
+        let mut harness = Harness::new();
+        let gadget = seal(&mut harness);
+        start(&mut harness.world, gadget, OWNER, kill_monster(100)).unwrap();
+        harness.sequence();
+        harness.drain();
+
+        harness.world.despawn(gadget);
+        harness.settle();
+
+        assert!(battle(&harness.world, gadget).is_none());
+        assert!(!harness.events::<SealBattleEnded>()[0].win);
+        assert_eq!(harness.sequence(), ["9 19 91 0"]);
+        let ends = harness.sent::<SealBattleEndNotify>();
+        let scene = harness.scene();
+        assert_eq!(
+            ends[0].0,
+            Recipient::Scene {
+                scene,
+                except: None
+            }
+        );
     }
 
     #[test]
