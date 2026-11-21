@@ -1,11 +1,14 @@
 //! Official `PersistentDungeonScene`: a dungeon whose groups and points outlive its instance.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{DungeonId, GroupId, PointId, SceneId};
-use open_shen_world_group::{GroupSeeds, load_instance_groups, snapshot_groups};
+use open_shen_world_group::scripts::SceneScripts;
+use open_shen_world_group::{
+    GroupSeeds, is_group_dead, load_instance_groups, set_group_dead, snapshot_groups,
+};
 use tracing::warn;
 
 use crate::instance::DungeonScene;
@@ -22,6 +25,8 @@ pub struct PersistentState {
     pub groups: GroupSeeds,
     pub way_points: Vec<PointId>,
     pub slip_points: Vec<PointId>,
+    /// `create` clears the owner's dead set for the scene, so restore puts these back.
+    pub dead_groups: BTreeSet<GroupId>,
 }
 
 /// Dormant while the owner visits as a guest: the host's dungeons are the host's.
@@ -44,7 +49,7 @@ pub fn is_persistent(world: &World, scene_id: SceneId) -> bool {
         .is_some_and(|row| row.subtype == PERSISTENT_SUBTYPE)
 }
 
-/// After `create` started the groups over: the owner's stored groups and points, if any.
+/// After `create` started the groups over: the owner's stored groups, dead set and points.
 pub(crate) fn restore(world: &mut World, scene: Entity) {
     let Some(def) = world
         .get::<DungeonScene>(scene)
@@ -65,6 +70,9 @@ pub(crate) fn restore(world: &mut World, scene: Entity) {
     };
 
     load_instance_groups(world, scene, &state.groups);
+    for group in &state.dead_groups {
+        set_group_dead(world, scene, *group);
+    }
     if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
         instance.way_points = state.way_points;
         instance.slip_points = state.slip_points;
@@ -76,9 +84,9 @@ pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
     let Some(instance) = world.get::<DungeonScene>(scene) else {
         return;
     };
-    let dungeon_id = instance.def.id;
+    let (dungeon_id, scene_id) = (instance.def.id, instance.def.scene_id);
     let points = (instance.way_points.clone(), instance.slip_points.clone());
-    if !is_persistent(world, instance.def.scene_id) {
+    if !is_persistent(world, scene_id) {
         return;
     }
     let Some(owner) = owner(world) else {
@@ -98,10 +106,26 @@ pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
         groups,
         way_points,
         slip_points,
+        dead_groups: dead_groups(world, scene, scene_id),
     };
     let mut owner = world.entity_mut(owner);
     let mut held = owner.entry::<PersistentDungeons>().or_default().into_mut();
     held.0.insert(dungeon_id, state);
+}
+
+fn dead_groups(world: &World, scene: Entity, scene_id: SceneId) -> BTreeSet<GroupId> {
+    let Some(groups) = world
+        .get_resource::<SceneScripts>()
+        .and_then(|scripts| scripts.0.get(&scene_id))
+    else {
+        return BTreeSet::new();
+    };
+    groups
+        .entries
+        .keys()
+        .copied()
+        .filter(|group| is_group_dead(world, scene, *group))
+        .collect()
 }
 
 fn owner(world: &World) -> Option<Entity> {
@@ -126,6 +150,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
                 .collect(),
             way_points: state.way_points.iter().map(|point| point.0).collect(),
             slip_points: state.slip_points.iter().map(|point| point.0).collect(),
+            dead_groups: state.dead_groups.iter().map(|group| group.0).collect(),
             ..PersistentDungeonBin::default()
         })
         .collect();
@@ -168,6 +193,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             groups,
             way_points: dungeon.way_points.into_iter().map(PointId).collect(),
             slip_points: dungeon.slip_points.into_iter().map(PointId).collect(),
+            dead_groups: dungeon.dead_groups.into_iter().map(GroupId).collect(),
         };
         held.0.insert(DungeonId(dungeon.dungeon_id), state);
     }
@@ -196,11 +222,11 @@ mod tests {
 
     use open_shen_ecs::persist::WorldRole;
     use open_shen_proto::game::{DungeonWayPointActivateReq, DungeonWayPointActivateRsp};
-    use open_shen_world_group::{set_variable, variable};
+    use open_shen_world_group::{is_group_dead, set_group_dead, set_variable, variable};
 
     use super::*;
     use crate::enter::{QuitReason, quit};
-    use crate::testing::{FIGHT, GUEST, Harness, OWNER, WAY_POINT};
+    use crate::testing::{FIGHT, GUEST, Harness, OWNER, SETTLE_GROUP_ID, WAY_POINT};
 
     fn state() -> PersistentState {
         let blob = StoredBlob {
@@ -214,6 +240,7 @@ mod tests {
             groups: GroupSeeds([(GroupId(7), envelope)].into()),
             way_points: vec![PointId(3), PointId(1)],
             slip_points: vec![PointId(2)],
+            dead_groups: [GroupId(9)].into(),
         }
     }
 
@@ -311,6 +338,22 @@ mod tests {
         let owner = harness.player(OWNER);
         let held = harness.world.get::<PersistentDungeons>(owner).unwrap();
         assert!(held.0.contains_key(&FIGHT));
+    }
+
+    #[test]
+    fn a_dead_group_stays_dead_across_a_persistent_reentry() {
+        let mut harness = Harness::persistent();
+        let scene = harness.enter(OWNER, FIGHT);
+        harness.load_settle_group();
+        assert!(set_group_dead(&mut harness.world, scene, SETTLE_GROUP_ID));
+        let player = harness.player(OWNER);
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+
+        let scene = harness.enter(OWNER, FIGHT);
+
+        assert!(is_group_dead(&harness.world, scene, SETTLE_GROUP_ID));
     }
 
     #[test]

@@ -9,5 +9,6 @@ message PersistentDungeonBin
   field 2 groups map<uint32,GroupSeedBin> repeated
   field 3 way_points uint32 repeated
   field 4 slip_points uint32 repeated
+  field 5 dead_groups uint32 repeated
 message PersistentDungeonsCompBin
   field 1 dungeons PersistentDungeonBin repeated

@@ -56,6 +56,7 @@ pub(crate) const ENTRANCE: PointId = PointId(10);
 pub(crate) const ENTRANCE_TRAN_POS: Vec3 = Vec3::new(100.0, 0.0, 50.0);
 pub(crate) const WAY_POINT: PointId = PointId(1);
 pub(crate) const SLIP_POINT: PointId = PointId(2);
+pub(crate) const SETTLE_GROUP_ID: GroupId = GroupId(7);
 pub(crate) const ORIGINAL_RESIN: ItemId = ItemId(106);
 pub(crate) const CONDENSED_RESIN: ItemId = ItemId(220_007);
 /// `FIGHT` and `DAILY`'s statue drop; 20 original resin for `FIGHT`, 40 for `DAILY`.
