@@ -463,7 +463,8 @@ Each item: intent, who pushes it, what the executor calls.
   `check_enter`, `enter`. `TransferPlayer` has no dungeon destination; a dungeon is entered only
   through this intent. A dungeon match never pushes it: matched players enter through 050's
   candidate team at the entrance (071).
-- `SelectTowerBuff { uid, buff }` (070, `tower.rs`): `tower::add_buff`.
+- `SelectTowerBuff { uid, buff }` (070, `tower.rs`): `tower::add_buff`, lasting unless the buff
+  row's `lastingType` is `TOWER_BUFF_LASTING_IMMEDIATE`.
   `SurrenderTowerLevel { uid }` (070): `world_dungeon::tower::surrender(world, player)`.
 - `LeaveDungeon { uid }` (074): 050 `quit(world, player, QuitReason::Client)`.
 - `StartGallery { uid, gallery_id }` (062): feature-activity; world-play.
@@ -818,7 +819,8 @@ intents. Lua reads of activity state are mechanism 7.
   through player-core's quest team lock (not over a quest's own lock), then calls
   `tower::enter_level(world, player, plan)`; an `Err` is the Rsp's retcode, and 050's
   `TowerEnterFailed` rolls 070's run back. The entry notifies precede the Rsp.
-  `SurrenderTowerLevel` calls `tower::surrender`, `SelectTowerBuff` `tower::add_buff`. Built in
+  `SurrenderTowerLevel` calls `tower::surrender`, `SelectTowerBuff` `tower::add_buff` with
+  `lasting` false for a `TOWER_BUFF_LASTING_IMMEDIATE` row. Built in
   `tower.rs`, not `dungeon_entry.rs`.
 
 ### Crossing 7: home
@@ -1732,3 +1734,5 @@ None.
   its intents test row is gone. `TowerEnterFailed` names the attempt still live, which 070 goes
   back to and whose team stays locked. Test renamed to
   `tower_settle_is_built_from_the_outcome_and_the_met_conditions`.
+- [11-21-2026] (04:46:56) Tower: `SelectTowerBuff` tells 050's `add_buff` whether the pick lasts,
+  from the buff row's `lastingType`, so an immediate pick goes on once.

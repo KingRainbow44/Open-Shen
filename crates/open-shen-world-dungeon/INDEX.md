@@ -108,9 +108,10 @@ settle and its countdown.
   entry during a transfer, emits `TowerEnterFailed` with the level still live, and a retry refused
   after its scene was reset cancels the old level), `StarCond` and the pure `star_met`, `TowerRun`
   on the level's scene (team buffs cleared and put on again and a forced
-  `TowerLevelStarCondNotify` on each arrival, a 1 s check that notifies on change, challenge left
-  times frozen at finish, every buff cleared at settle), `surrender` (a cancel), `add_buff` (kept
-  for the arrival when picked on the way) and `outcome` (stars at settle).
+  `TowerLevelStarCondNotify` on each arrival before the settle, a 1 s check that notifies on change, challenge left
+  times frozen at finish, every buff cleared at settle), `surrender` (a cancel), `add_buff` (a
+  lasting pick kept for every arrival, an immediate one put on once) and `outcome` (stars at
+  settle).
   - [ ] **In-game:** enter a Spiral Abyss chamber; the star conditions panel shows all three
     stars lit, the monsters show the chamber's level, and the blessing is on the team.
   - [ ] **In-game:** let a chamber's timer run under the first star's time; that star greys out
@@ -120,3 +121,5 @@ settle and its countdown.
   - [ ] **In-game:** surrender in a chamber; the run ends and the player returns to the spire.
   - [ ] **In-game:** pick a blessing in a chamber, then leave the Abyss; the blessing is gone
     from the party.
+  - [ ] **In-game:** with a damaged party, pick a blessing that heals the team at once, then fall
+    off the chamber's edge; the party heals once at the pick and not again after the fall.

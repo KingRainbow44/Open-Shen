@@ -34,6 +34,8 @@ record handbook.
     team and the blessing choice shows the offered blessings.
   - [ ] **In-game:** pick a blessing in a chamber; it applies to the team, and picking again is
     refused.
+  - [ ] **In-game:** pick a blessing in a chamber, fail it and retry; the retry offers the
+    blessing choice again and the old pick is not on the team.
   - [ ] **In-game:** surrender inside a chamber; the run ends and the Abyss menu shows no run in
     progress.
 - `src/proto.rs`: The generated save messages and the schema lock test.

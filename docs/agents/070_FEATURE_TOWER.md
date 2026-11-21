@@ -231,8 +231,8 @@ reset and notified; `teams.len() == teamNum` (`TOWER_TEAM_NUM_ERROR`); each team
 (`FAIL`); each guid an owned formal avatar (`CAN_NOT_FIND_AVATAR`); no avatar in two teams
 (`DUPLICATE_AVATAR`). Ok moves the run to `TeamsChosen` at level 1 of the floor, as official
 `internalCreateCurLevelRecord`. A run `InLevel` gets `IS_IN_DUNGEON` (158) before the reset, as
-official refuses while the tower dungeon is unsettled; the official in-transfer check (170)
-belongs to 050, which refuses a level entry during a transfer.
+official refuses while the tower dungeon is unsettled. Official's in-transfer check (170) for a
+team select is not built: a select during the transfer into a level answers 158.
 
 ### Entering a level (`progress.rs`)
 
@@ -276,7 +276,8 @@ pub fn on_enter_failed(world: &mut World, player: Entity, attempt: u32, live: Op
   `towerBuffConfigStrList` entry (`id:weight` pairs). Official caches them per level for the
   day; here they are kept, runtime only, until the run moves to another level or resets.
 - `TowerProgress` gains runtime `attempt`, `offers` and `level_buff`, the official
-  `cur_tower_buff_id`, which survives a retry of the same level and is cleared on the next one.
+  `cur_tower_buff_id`, which every entry clears, a retry included (official
+  `resetCurLevelMirrorAvatarBeforeEnterLevel`).
 - `TowerBuffSelectReq` (official `selectTowerBuff`): not `InLevel` `NOT_IN_TOWER_LEVEL`, no run
   `TOWER_NOT_RECORD`, a pick already made `ALREADY_HAS_TOWER_BUFF`, an id not offered `FAIL`, no
   `TowerBuffExcelConfigData` row `NOT_FOUND_CONFIG`; else `level_buff` is set and
@@ -451,6 +452,7 @@ Unit tests:
 - `progress.rs`: `each_offer_list_gives_one_weighted_pick`, `an_immediate_pick_is_not_applied_again`,
   `entering_answers_the_offers_and_the_level_to_enter`, `entering_needs_a_run`,
   `a_guest_world_refuses_the_entry`, `a_retry_keeps_the_offers_and_takes_a_new_attempt`,
+  `a_retry_drops_the_pick_and_takes_a_new_one`,
   `a_buff_is_picked_once_per_level_from_the_offers`,
   `surrender_in_a_level_cancels_it_and_resets_the_run`,
   `a_failed_entry_goes_back_to_the_chosen_teams_unless_stale`,
@@ -524,7 +526,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] `settle.rs`: fight statistics into the summary (needs a save change for per-avatar sums),
   the watcher reports once player-watcher has tower leaf handlers, the quest trigger.
 - [x] `team.rs`: the in-dungeon team select check (`IS_IN_DUNGEON`).
-- [x] 032: the `EnterTowerLevel`, `SelectTowerBuff` and `SurrenderTowerLevel` executors, the
+- [x] 032: the `TowerEnterLevelReq` handler, the `SelectTowerBuff` and `SurrenderTowerLevel`
+  executors, the
   `TowerEnterFailed` route and the `TowerSettle` mapping, built in the seam's `tower.rs`.
 - [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
 - [x] `persist.rs` with round trips; handbook handler; login notify through `login_notify` at
@@ -625,3 +628,7 @@ None.
   `EnterTowerLevel` is no longer an intent. The two message order rows corrected: the entry's and
   the cancel settle's notifies precede their Rsp. Plan text: `FightCounters` dropped from the
   layout, the floor override worded as chamber 1's `monsterLevel` + 1.
+- [11-21-2026] (04:46:56) Second review fixes on `feat/feature-tower-abyss`, all official 3.4:
+  every level entry clears `level_buff`, a retry included, so the retry's offers take a new pick;
+  032 tells 050 whether a pick lasts, so an immediate one goes on once and no arrival repeats it.
+  Plan text: a team select during a transfer answers 158, official's 170 for it is not built.

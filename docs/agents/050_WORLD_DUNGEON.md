@@ -600,13 +600,15 @@ pub fn star_met(cond: &StarCond, moment: Moment, left_time: impl Fn(ChallengeInd
 pub fn enter_level(world: &mut World, player: Entity, plan: TowerLevelPlan)
     -> Result<Entity, DungeonError>;
 pub fn surrender(world: &mut World, player: Entity) -> Result<(), DungeonError>;
-pub fn add_buff(world: &mut World, player: Entity, buff: BuffId) -> Result<(), DungeonError>;
+pub fn add_buff(world: &mut World, player: Entity, buff: BuffId, lasting: bool)
+    -> Result<(), DungeonError>;
 pub fn outcome(world: &World, scene: Entity) -> Option<TowerOutcome>;
 ```
 
 - `enter_level` (official `enterTowerLevelDungeon` and `enterDungeon`): a player standing in a
   tower level keeps that level's `ReturnPoint`, so the next level and a retry both still return
-  to the spire. A player in a transfer is refused `IN_TRANSFER` up front. The old instance is
+  to the spire. A player in a transfer is refused `FAIL` up front (official
+  `isDestSceneDungeon`, -1). The old instance is
   taken off its scene for `check_enter`, which refuses a player already in a dungeon, and put
   back if the entry is refused; a same-scene retry refused after `create` reset the scene's groups
   and revise level settles the old one `Cancel` instead. Once in, the old one settles `Cancel`
@@ -619,8 +621,9 @@ pub fn outcome(world: &World, scene: Entity) -> Option<TowerOutcome>;
   `overrideMonsterLevel` equals chamber 1's `monsterLevel` + 1 and the server never reads it. An
   `Err` emits `TowerEnterFailed` with `live`, the attempt of a `TowerRun` not yet settled
   (instance `Created` or `Running`) on the scene the player heads to or stands in.
-- On each arrival: `del_all_buffs`, then the run's team buffs through 043's `add_team_buff`
-  (official `onPostEnterSceneEvent`), a forced
+- On each arrival while the instance is `Created` or `Running` (official checks its result is
+  still none): `del_all_buffs`, then the run's team buffs and any immediate pick made on the way
+  through 043's `add_team_buff` (official `onPostEnterSceneEvent`), a forced
   `TowerLevelStarCondNotify`, and a 1 s game clock timer that re-evaluates live conditions and
   sends the notify when the failed set changes (official `checkStarCondFailAndNotify`, not
   sticky). `cond_data_list` holds each condition's 1-based `star_cond_index` and `is_fail`.
@@ -633,7 +636,9 @@ pub fn outcome(world: &World, scene: Entity) -> Option<TowerOutcome>;
 - `surrender` settles the running level `Cancel` (official `surrenderTowerProgress`), not
   `Fail(Quit)`.
 - `add_buff` (official `addTowerTeamBuff`) takes a level not yet settled, the player in it or on
-  the way: the buff joins `TowerRun.buffs` and goes on now only once arrived, else at the arrival.
+  the way: a lasting buff joins `TowerRun.buffs` and goes on now only once arrived, else at the
+  arrival; an immediate one (`TOWER_BUFF_LASTING_IMMEDIATE`) goes on once, now or at the arrival,
+  as official `getCurrentTowerBuffs` leaves it out of every later arrival.
 - On `DungeonSettled` the star timer stops and `del_all_buffs` clears the team, as official
   `onDungeonSettle` starts.
 - `outcome` evaluates the conditions at settle for 032, which reads it on `DungeonSettled` and
@@ -818,6 +823,9 @@ Unit tests:
   `the_arrival_replaces_the_team_buffs_with_the_runs`, `the_team_buffs_go_at_the_settle`,
   `entering_the_next_level_clears_the_team_buffs`,
   `a_buff_picked_before_the_arrival_is_put_on_at_it`,
+  `an_immediate_pick_after_the_arrival_goes_on_only_once`,
+  `an_immediate_pick_before_the_arrival_goes_on_at_it_once`,
+  `a_transfer_after_the_settle_puts_nothing_back`,
   `the_arrival_sends_every_condition_then_the_tick_only_changes`,
   `the_notify_numbers_conditions_from_one`,
   `the_next_level_keeps_the_spire_return_point_and_cancels_the_old_run`,
@@ -1065,3 +1073,7 @@ None.
   `Cancel`, and one refused after the scene reset cancels it; `outcome` and the settle hook skip a
   scene no longer `Settled`. Plan text: fight statistics marked not built, the tower test list
   replaced with the built tests, the floor override worded as chamber 1's `monsterLevel` + 1.
+- [11-21-2026] (04:46:56) Second tower review fixes, official 3.4: `add_buff` takes `lasting`,
+  and an immediate pick goes on once instead of at every arrival; an arrival after the settle
+  leaves the buffs and the star timer alone; an entry during a transfer is refused `FAIL`, not
+  `IN_TRANSFER`.

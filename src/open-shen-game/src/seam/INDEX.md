@@ -328,7 +328,8 @@ and info hooks, and the moderation callout.
   refusal retcode the Rsp carries; 050's `TowerLevelPlan` takes star conditions from the level
   row, buff ids to their `TowerBuffExcelConfigData` buffs, the request's point from the spire and
   none from a level; the first chosen team through player-core's quest team lock unless a quest
-  lock is held), the `SelectTowerBuff` and `SurrenderTowerLevel` executors, `TowerEnterFailed` to
+  lock is held), the `SelectTowerBuff` (lasting unless the buff row is immediate) and
+  `SurrenderTowerLevel` executors, `TowerEnterFailed` to
   070's `on_enter_failed` (the team stays locked for a level still live), the unlock on
   `DungeonLeft`, and `settle_detail`: 070's `TowerSettle` from
   `DungeonSettled` and 050's `tower::outcome`, its `TowerLevelEndNotify` in
