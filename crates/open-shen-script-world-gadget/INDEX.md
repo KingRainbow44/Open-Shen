@@ -16,8 +16,9 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
 - `src/controller.rs`: `gadget_call` (017's `GadgetController` row), `execute_gadget_lua`
   (`OnClientExecuteReq`), the `ExecuteGadgetLuaReq` handler, the `ExecuteGadgetLua` ability
   action (on the ability's own gadget, the modifier owner as `param3`), the gear `OnTimer` on
-  048's `GearTicked`, `OnDie(context, 0, 0)` from 048's `GadgetDieHooks` with no group, and
-  `ScriptLib.ExecuteGadgetLua` inside a running call. No in-game check
+  048's `GearTicked`, `OnDie(context, 0, 0)` from 048's `GadgetDieHooks` with no group,
+  `OnBeHurt(context, element_type, 0, is_host)` on world-combat's `CreatureHurt` (elemental
+  monuments), and `ScriptLib.ExecuteGadgetLua` inside a running call. No in-game check
   for `ScriptLib.ExecuteGadgetLua` or `GadgetLuaNotifyGroup`: their 7.2 callers (groups 133003554
   to 133003557, `Crucible.lua`) aim at crucible 70330024 and group 305001001, which no 7.2 scene
   places; no gadget is known to send `ExecuteGadgetLuaReq` in 7.2.
@@ -25,6 +26,10 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
     group 133101127 (scene 3, near x 1425, y 213, z 1061) and hit it with an Anemo attack; it
     turns (`GearStart`), and stops by itself about 10 s later as its `OnTimer` resets it. Waits
     on the ability invoke path for gadget abilities, which runs its `ExecuteGadgetLua` action.
+  - [ ] **In-game:** teleport to group 133001146 in Galesong Hill (scene 3, near x 1860, y 202,
+    z -1240); hit Pyro monument 146001 with a Pyro attack, Electro monument 146002 with Electro
+    and Cryo monument 146003 with Cryo. Each lights up (`GearStart`) on its own element only,
+    and once all three are lit chest 146004 appears.
 - `src/gadget.rs`: `SetGadgetStateByConfigId`, `SetGroupGadgetStateByConfigId`,
   `GetGadgetStateByConfigId`, `ChangeGroupGadget`, `CreateGadget`, `SetGadgetEnableInteract`,
   `SetWorktopOptionsByGroupId`, `DelWorktopOptionByGroupId`, `CheckRemainGadgetCountByGroupId`,
@@ -73,7 +78,8 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
     until 504006 dies (`UnlockMonsterHp` on 504005), and 504004 none until 504005 dies. Waits on
     058's quest state, whose quest adds suite 4.
 - `src/lib.rs`: `PLUGIN` (`script-world-gadget`), the installer pushed into 046's
-  `VmInstallers` after the core's, the request handler, the ability action and the gear tick.
+  `VmInstallers` after the core's, the request handler, the ability action, the gear tick and
+  the hurt.
 - `src/monster.rs`: `CreateMonster` (delayed spawns on the scene clock, `DelayedMonsters`),
   `CreateMonsterByConfigIdByPos`, `CreateMonsterByConfigIdByPosByBornType` (all three script
   spawns), `GetGroupMonsterCount`, `GetGroupMonsterCountByGroupId`, `GetGroupAliveMonsterList`,
@@ -129,3 +135,5 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small gadget and monster pack
   with one area 4 ambush zone, controller scripts with their `Server/GadgetController.json` rows, the `Record` probe, the
   clock advance.
+- `tests/pack.rs`: Every elemental monument's `Server/GadgetController.json` row names its
+  element controller, and that script has `OnBeHurt` (needs `OPEN_SHEN_TEST_PACK`).
