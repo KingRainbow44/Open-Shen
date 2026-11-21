@@ -1219,3 +1219,25 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   the server sends stand. Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and
   `cmd_item` with no number change; left out of the commit. Gap summary: 1238 of 1738 base
   commands have a 7.2 cmd id; 1133 base fields absent.
+- [11-21-2026] (14:58:18) `feat/proto-v72-avatar-requests`, from the human answers of 2026-11-21,
+  each 7.2 value read from the 7.2 client and in `overrides.json`, each with a golden test seen
+  failing first:
+  - `StopReminderNotify` is base command 1764 and v72 maps it to 4838 (human: map it now): the
+    cmd id getter returns 4838 and the parser reads one uint32 on field 14. Its client handler
+    shows the reminder by id through the same event as 5471's handler (4838 skips id 0), and no
+    stop handler was found, so the 11-20-2026 (13:44:26) doubt stands; nothing sends it yet (053).
+  - `AvatarExpeditionGetRewardReq.is_claim_all`, base 2, v72 4: the expedition view's two senders
+    send the selected guid at 14 and set the bool at 4 to true and to false. v65, v66 and v70 pair
+    it by name now.
+  - 056's character screen requests return to base as new commands (1736 and 1737 stay
+    reserved): `GetAvatarRecommendationReq` 1765 (9775, `avatar_id_list` 8) and
+    `GetAvatarRecommendationRsp` 1766 (7342, `retcode` 10), both named by the per-topic dump;
+    `GetReliquaryRecommendationReq` 1767 (4111, `avatar_id` 1, `element_type` 7) and
+    `GetReliquaryRecommendationRsp` 1768 (9326, `retcode` 4, `avatar_id` 9, `element_type` 6),
+    Open Shen names in `names.toml`. Their recommendation lists stay out of base.
+  - 066's `GetBeyondPlayerInfoReq` 1769 (25656, `player_uid_list` 5, `reason` 11) and
+    `GetBeyondPlayerInfoRsp` 1770 (22697, `reason` 2, `retcode` 10), from the per-topic dump; the
+    `BeyondPlayerInfo` list stays out.
+  - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
+    change; left out of the commits. Gap summary: 1269 of 1768 base commands have a 7.2 cmd id;
+    1138 base fields absent.

@@ -784,3 +784,9 @@ None.
   `a_show_avatar_info_carries_the_avatar_its_weapon_and_the_max_stamina` (seen failing first on
   a stored `AvatarFetter`). Tests and In-game lists catch up with `showcase.rs` and its index
   entry; the `excel_info` note names the unread `AvatarRow` hashes, with an open task for them.
+- [11-21-2026] (14:58:18) `GetBeyondPlayerInfoReq` (25656), sent by the 7.2 friends list for its
+  friends' Miliastra Wonderland ("Beyond") real-time data, joins the requests answered empty
+  (human answer 2026-11-21: a dull response): `GetBeyondPlayerInfoRsp` (22697) with `SUCC`, the
+  request's `reason` echoed and no player info. Both are new base commands (1769, 1770) with their
+  7.2 numbers from the version dump. Wiring only, no unit test; one unticked in-game check on
+  `friends.rs`: open the friends list, no undecodable frame.

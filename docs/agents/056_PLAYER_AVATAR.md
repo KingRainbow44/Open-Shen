@@ -1776,3 +1776,21 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   level now takes the lowest reached card not yet rewarded (agent pick; 3.4 always names it).
   Seen working: Kaeya at level 10 claimed, voice lines open, claimed after a relog; the costume
   picture check on `basic/profile.rs` passed too. The name card list check stays open.
+- [11-21-2026] (14:58:18) Design for the 7.2 avatar requests (human answers 2026-11-21: 056 owns
+  claim-all and the character screen recommendations):
+  - `AvatarExpeditionGetRewardReq.is_claim_all` (base 2, 7.2 field 4, read from the 7.2 client's
+    expedition view; Starlight-Protocol names it in v66 and v70). Official 3.4 has no claim-all.
+    A pure `reward_targets(asked, claim_all, away) -> Vec<Guid>` picks the avatars: the asked one
+    alone, or with the flag every formal avatar whose expedition waits for its reward (finished
+    or called back), in guid order, ignoring the asked guid. `on_get_reward` takes each in turn
+    with `take_reward`; the first refusal stops the rest, answers its retcode when nothing was
+    taken and is otherwise dropped (agent pick). Claim-all with nothing waiting is `FAIL` (agent
+    pick). The response holds one `item_data_list` entry per avatar taken and every item in
+    `item_list`. Unit tests: `reward_targets`, and the handler taking two finished expeditions.
+    In-game: the claim-all button collects every finished expedition.
+  - `GetAvatarRecommendationReq` (9775) and `GetReliquaryRecommendationReq` (4111), new base
+    commands with their responses (7342, and 9326 under the Open Shen name
+    `GetReliquaryRecommendationRsp`). `avatar/recommend.rs` answers both empty: `SUCC` and no
+    recommendation list, the reliquary answer echoing the avatar id and element type the client
+    caches it under. The recommendation lists stay out of base. Wiring only, no unit test;
+    in-game: the character screen drops no frame as undecodable.
