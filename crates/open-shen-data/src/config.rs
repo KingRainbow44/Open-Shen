@@ -5,18 +5,18 @@ use serde::{Deserialize, Deserializer};
 use crate::DataError;
 
 const SQLITE_POOL: u32 = 4;
-const POSTGRES_POOL: u32 = 16;
+const SERVER_POOL: u32 = 16;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DatabaseConfig {
-    /// `sqlite://data/region-dev.db` or `postgres://user:pass@host/db`.
+    /// `sqlite://data/region-dev.db`, `postgres://` or `mysql://user:pass@host/db`.
     pub url: String,
-    /// `None` is 4 for SQLite and 16 for Postgres; an in-memory SQLite URL always gets 1.
+    /// `None` is 4 for SQLite and 16 for a server; an in-memory SQLite URL always gets 1.
     pub max_connections: Option<u32>,
     #[serde(rename = "acquire_timeout_ms", deserialize_with = "millis")]
     pub acquire_timeout: Duration,
-    /// Ignored by Postgres.
+    /// Ignored by every backend but SQLite.
     #[serde(rename = "sqlite_busy_timeout_ms", deserialize_with = "millis")]
     pub sqlite_busy_timeout: Duration,
 }
@@ -43,7 +43,7 @@ impl DatabaseConfig {
         }
         self.max_connections.unwrap_or(match backend {
             Backend::Sqlite => SQLITE_POOL,
-            Backend::Postgres => POSTGRES_POOL,
+            Backend::Postgres | Backend::MySql => SERVER_POOL,
         })
     }
 }
@@ -52,14 +52,16 @@ impl DatabaseConfig {
 pub enum Backend {
     Sqlite,
     Postgres,
+    MySql,
 }
 
 impl Backend {
-    /// Scheme decides the backend: `sqlite:`, `postgres:` or `postgresql:`.
+    /// Scheme decides the backend: `sqlite:`, `postgres:`, `postgresql:` or `mysql:`.
     pub fn from_url(url: &str) -> Result<Self, DataError> {
         match url.split_once(':').map(|(scheme, _)| scheme) {
             Some("sqlite") => Ok(Self::Sqlite),
             Some("postgres" | "postgresql") => Ok(Self::Postgres),
+            Some("mysql") => Ok(Self::MySql),
             _ => Err(DataError::UnsupportedUrl(url.to_owned())),
         }
     }
@@ -91,9 +93,17 @@ mod tests {
     }
 
     #[test]
+    fn a_mysql_url_scheme_selects_mysql() {
+        assert_eq!(
+            Backend::from_url("mysql://u:p@localhost/db").unwrap(),
+            Backend::MySql
+        );
+    }
+
+    #[test]
     fn a_url_without_a_supported_scheme_is_rejected_with_the_url_named() {
         for url in [
-            "mysql://localhost/db",
+            "mariadb://localhost/db",
             "data/region.db",
             "",
             "sqlitex://a.db",
@@ -135,6 +145,7 @@ mod tests {
             ..postgres
         };
         assert_eq!(sized.pool_size(Backend::Postgres), 3);
+        assert_eq!(DatabaseConfig::default().pool_size(Backend::MySql), 16);
     }
 
     #[test]

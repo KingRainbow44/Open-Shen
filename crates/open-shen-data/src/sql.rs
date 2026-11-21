@@ -1,4 +1,6 @@
 //! Operations shared by the SQLite and Postgres backends; both accept `$n` and `ON CONFLICT`.
+// A MySQL-only build compiles this file for the row readers alone.
+#![cfg_attr(not(any(feature = "sqlite", feature = "postgres")), allow(dead_code))]
 
 use std::fmt::Display;
 use std::num::NonZeroU64;
@@ -1270,7 +1272,7 @@ where
 }
 
 /// Reads typed columns, turning anything that doesn't fit its Rust type into `Corrupt`.
-struct Columns<'r, R> {
+pub(crate) struct Columns<'r, R> {
     row: &'r R,
     table: &'static str,
     key: String,
@@ -1284,7 +1286,7 @@ where
     for<'a> String: Decode<'a, R::Database> + Type<R::Database>,
     for<'a> Vec<u8>: Decode<'a, R::Database> + Type<R::Database>,
 {
-    fn new(row: &'r R, table: &'static str, key: impl Display) -> Self {
+    pub(crate) fn new(row: &'r R, table: &'static str, key: impl Display) -> Self {
         Self {
             row,
             table,
@@ -1292,7 +1294,7 @@ where
         }
     }
 
-    fn corrupt(&self, column: &'static str, detail: impl Display) -> DataError {
+    pub(crate) fn corrupt(&self, column: &'static str, detail: impl Display) -> DataError {
         DataError::Corrupt {
             table: self.table,
             key: self.key.clone(),
@@ -1301,32 +1303,32 @@ where
         }
     }
 
-    fn int(&self, column: &'static str) -> Result<i64, DataError> {
+    pub(crate) fn int(&self, column: &'static str) -> Result<i64, DataError> {
         Ok(self.row.try_get(column)?)
     }
 
-    fn u32(&self, column: &'static str) -> Result<u32, DataError> {
+    pub(crate) fn u32(&self, column: &'static str) -> Result<u32, DataError> {
         let value = self.int(column)?;
         u32::try_from(value).map_err(|_| self.corrupt(column, value))
     }
 
-    fn opt_u32(&self, column: &'static str) -> Result<Option<u32>, DataError> {
+    pub(crate) fn opt_u32(&self, column: &'static str) -> Result<Option<u32>, DataError> {
         let value: Option<i64> = self.row.try_get(column)?;
         value
             .map(|value| u32::try_from(value).map_err(|_| self.corrupt(column, value)))
             .transpose()
     }
 
-    fn u64(&self, column: &'static str) -> Result<u64, DataError> {
+    pub(crate) fn u64(&self, column: &'static str) -> Result<u64, DataError> {
         let value = self.int(column)?;
         u64::try_from(value).map_err(|_| self.corrupt(column, value))
     }
 
-    fn millis(&self, column: &'static str) -> Result<UnixMillis, DataError> {
+    pub(crate) fn millis(&self, column: &'static str) -> Result<UnixMillis, DataError> {
         self.u64(column).map(UnixMillis)
     }
 
-    fn opt_millis(&self, column: &'static str) -> Result<Option<UnixMillis>, DataError> {
+    pub(crate) fn opt_millis(&self, column: &'static str) -> Result<Option<UnixMillis>, DataError> {
         let value: Option<i64> = self.row.try_get(column)?;
         value
             .map(|value| {
@@ -1337,24 +1339,24 @@ where
             .transpose()
     }
 
-    fn text(&self, column: &'static str) -> Result<String, DataError> {
+    pub(crate) fn text(&self, column: &'static str) -> Result<String, DataError> {
         Ok(self.row.try_get(column)?)
     }
 
-    fn opt_text(&self, column: &'static str) -> Result<Option<String>, DataError> {
+    pub(crate) fn opt_text(&self, column: &'static str) -> Result<Option<String>, DataError> {
         Ok(self.row.try_get(column)?)
     }
 
-    fn bytes(&self, column: &'static str) -> Result<Vec<u8>, DataError> {
+    pub(crate) fn bytes(&self, column: &'static str) -> Result<Vec<u8>, DataError> {
         Ok(self.row.try_get(column)?)
     }
 }
 
-fn multi_blob_label(key: MultiBlobKey) -> String {
+pub(crate) fn multi_blob_label(key: MultiBlobKey) -> String {
     format!("{}/{}/{}", key.kind, key.owner, key.key)
 }
 
-fn multi_blob_record<R>(row: &R) -> Result<MultiBlobRecord, DataError>
+pub(crate) fn multi_blob_record<R>(row: &R) -> Result<MultiBlobRecord, DataError>
 where
     R: Row,
     for<'a> &'a str: ColumnIndex<R>,
@@ -1380,7 +1382,7 @@ where
     })
 }
 
-fn account_row<R>(row: &R) -> Result<AccountRow, DataError>
+pub(crate) fn account_row<R>(row: &R) -> Result<AccountRow, DataError>
 where
     R: Row,
     for<'a> &'a str: ColumnIndex<R>,
@@ -1409,7 +1411,7 @@ where
     })
 }
 
-fn uid_row<R>(row: &R, key: impl Display) -> Result<UidRow, DataError>
+pub(crate) fn uid_row<R>(row: &R, key: impl Display) -> Result<UidRow, DataError>
 where
     R: Row,
     for<'a> &'a str: ColumnIndex<R>,
@@ -1428,7 +1430,7 @@ where
     })
 }
 
-fn block_record<R>(row: &R, uid: Uid) -> Result<BlockRecord, DataError>
+pub(crate) fn block_record<R>(row: &R, uid: Uid) -> Result<BlockRecord, DataError>
 where
     R: Row,
     for<'a> &'a str: ColumnIndex<R>,
@@ -1444,7 +1446,7 @@ where
     })
 }
 
-fn offline_op_row<R>(columns: &Columns<'_, R>) -> Result<OfflineOpRow, DataError>
+pub(crate) fn offline_op_row<R>(columns: &Columns<'_, R>) -> Result<OfflineOpRow, DataError>
 where
     R: Row,
     for<'a> &'a str: ColumnIndex<R>,
@@ -1460,7 +1462,7 @@ where
     })
 }
 
-fn is_unique_violation(error: &sqlx::Error) -> bool {
+pub(crate) fn is_unique_violation(error: &sqlx::Error) -> bool {
     matches!(error, sqlx::Error::Database(database) if database.is_unique_violation())
 }
 

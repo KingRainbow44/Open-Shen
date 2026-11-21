@@ -6,9 +6,10 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-default = ["sqlite", "postgres"]
+default = ["sqlite", "postgres", "mysql"]
 sqlite = ["sqlx/sqlite-bundled", "dep:metrics", "dep:rand", "dep:serde", "dep:tracing"]
 postgres = ["sqlx/postgres", "dep:metrics", "dep:rand", "dep:serde", "dep:tracing"]
+mysql = ["sqlx/mysql", "dep:metrics", "dep:rand", "dep:serde", "dep:tracing"]
 
 [dependencies]
 metrics = { workspace = true, optional = true }

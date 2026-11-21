@@ -15,7 +15,10 @@ use open_shen_data::{
 };
 use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
 
+#[cfg(feature = "postgres")]
 const POSTGRES_URL_VAR: &str = "OPEN_SHEN_TEST_POSTGRES_URL";
+#[cfg(feature = "mysql")]
+const MYSQL_URL_VAR: &str = "OPEN_SHEN_TEST_MYSQL_URL";
 const FIRST_UID: Uid = Uid(100_000_000);
 
 static NEXT_DATABASE: AtomicU32 = AtomicU32::new(0);
@@ -33,6 +36,11 @@ enum Cleanup {
     Postgres {
         admin_url: String,
         schema: String,
+    },
+    #[cfg(feature = "mysql")]
+    MySql {
+        admin_url: String,
+        database: String,
     },
 }
 
@@ -55,6 +63,36 @@ async fn on_test_schema(admin_url: &str, schema: &str, statement: &'static str) 
         .await
         .unwrap();
     sqlx::raw_sql(statement).execute(&mut admin).await.unwrap();
+}
+
+#[cfg(feature = "mysql")]
+const CREATE_DATABASE_MYSQL: &str = "SET @s = CONCAT('CREATE DATABASE `', @test_database, '`'); \
+    PREPARE s FROM @s; EXECUTE s; DEALLOCATE PREPARE s";
+#[cfg(feature = "mysql")]
+const DROP_DATABASE_MYSQL: &str = "SET @s = CONCAT('DROP DATABASE `', @test_database, '`'); \
+    PREPARE s FROM @s; EXECUTE s; DEALLOCATE PREPARE s";
+
+/// Identifiers can't be bound, so the database name reaches `PREPARE` through a user variable.
+#[cfg(feature = "mysql")]
+async fn on_test_database(admin_url: &str, database: &str, statement: &'static str) {
+    use sqlx::Connection;
+
+    let mut admin = sqlx::MySqlConnection::connect(admin_url).await.unwrap();
+    sqlx::query("SET @test_database = ?")
+        .bind(database)
+        .execute(&mut admin)
+        .await
+        .unwrap();
+    sqlx::raw_sql(statement).execute(&mut admin).await.unwrap();
+}
+
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+fn test_database_name() -> String {
+    format!(
+        "open_shen_test_{}_{}",
+        std::process::id(),
+        NEXT_DATABASE.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 impl TestDb {
@@ -84,11 +122,7 @@ impl TestDb {
         use sqlx::ConnectOptions;
 
         let admin_url = std::env::var(POSTGRES_URL_VAR).ok()?;
-        let schema = format!(
-            "open_shen_test_{}_{}",
-            std::process::id(),
-            NEXT_DATABASE.fetch_add(1, Ordering::Relaxed)
-        );
+        let schema = test_database_name();
         on_test_schema(&admin_url, &schema, CREATE_SCHEMA).await;
         let options: sqlx::postgres::PgConnectOptions = admin_url.parse().unwrap();
         // `to_url_lossy` drops `options` but always ends in a query string, so append to it.
@@ -97,6 +131,25 @@ impl TestDb {
             url,
             backend: Backend::Postgres,
             cleanup: Cleanup::Postgres { admin_url, schema },
+        })
+    }
+
+    #[cfg(feature = "mysql")]
+    async fn mysql() -> Option<Self> {
+        use sqlx::ConnectOptions;
+
+        let admin_url = std::env::var(MYSQL_URL_VAR).ok()?;
+        let database = test_database_name();
+        on_test_database(&admin_url, &database, CREATE_DATABASE_MYSQL).await;
+        let options: sqlx::mysql::MySqlConnectOptions = admin_url.parse().unwrap();
+        let url = options.database(&database).to_url_lossy().to_string();
+        Some(Self {
+            url,
+            backend: Backend::MySql,
+            cleanup: Cleanup::MySql {
+                admin_url,
+                database,
+            },
         })
     }
 
@@ -115,8 +168,14 @@ impl TestDb {
                 let pool = sqlx::PgPool::connect(&self.url).await.unwrap();
                 sqlx::query_scalar(sql).fetch_one(&pool).await.unwrap()
             }
-            #[cfg(not(feature = "postgres"))]
-            Backend::Postgres => unreachable!("postgres tests need the postgres feature"),
+            #[cfg(feature = "mysql")]
+            Backend::MySql => {
+                let pool = sqlx::MySqlPool::connect(&self.url).await.unwrap();
+                sqlx::query_scalar(sql).fetch_one(&pool).await.unwrap()
+            }
+            // Reachable only in a build with a backend feature off.
+            #[allow(unreachable_patterns)]
+            _ => unreachable!("{:?} runs no sql tests in this build", self.backend),
         }
     }
 
@@ -131,8 +190,14 @@ impl TestDb {
                 let pool = sqlx::PgPool::connect(&self.url).await.unwrap();
                 sqlx::raw_sql(sql).execute(&pool).await.unwrap();
             }
-            #[cfg(not(feature = "postgres"))]
-            Backend::Postgres => unreachable!("postgres tests need the postgres feature"),
+            #[cfg(feature = "mysql")]
+            Backend::MySql => {
+                let pool = sqlx::MySqlPool::connect(&self.url).await.unwrap();
+                sqlx::raw_sql(sql).execute(&pool).await.unwrap();
+            }
+            // Reachable only in a build with a backend feature off.
+            #[allow(unreachable_patterns)]
+            _ => unreachable!("{:?} runs no sql tests in this build", self.backend),
         }
     }
 
@@ -140,6 +205,10 @@ impl TestDb {
         const SQL: &str = "INSERT INTO _sqlx_migrations \
             (version, description, success, checksum, execution_time) \
             VALUES (9999, 'from a newer binary', TRUE, $1, 0)";
+        #[cfg(feature = "mysql")]
+        const MYSQL: &str = "INSERT INTO _sqlx_migrations \
+            (version, description, success, checksum, execution_time) \
+            VALUES (9999, 'from a newer binary', TRUE, ?, 0)";
         match self.backend {
             Backend::Sqlite => {
                 let pool = sqlx::SqlitePool::connect(&self.url).await.unwrap();
@@ -158,8 +227,18 @@ impl TestDb {
                     .await
                     .unwrap();
             }
-            #[cfg(not(feature = "postgres"))]
-            Backend::Postgres => unreachable!("postgres tests need the postgres feature"),
+            #[cfg(feature = "mysql")]
+            Backend::MySql => {
+                let pool = sqlx::MySqlPool::connect(&self.url).await.unwrap();
+                sqlx::query(MYSQL)
+                    .bind(vec![0u8])
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            }
+            // Reachable only in a build with a backend feature off.
+            #[allow(unreachable_patterns)]
+            _ => unreachable!("{:?} runs no sql tests in this build", self.backend),
         }
     }
 
@@ -194,8 +273,16 @@ impl TestDb {
                 sqlx::raw_sql(seed).execute(&pool).await.unwrap();
                 pool.close().await;
             }
-            #[cfg(not(feature = "postgres"))]
-            Backend::Postgres => unreachable!("postgres tests need the postgres feature"),
+            #[cfg(feature = "mysql")]
+            Backend::MySql => {
+                let pool = sqlx::MySqlPool::connect(&self.url).await.unwrap();
+                migrator.run(&pool).await.unwrap();
+                sqlx::raw_sql(seed).execute(&pool).await.unwrap();
+                pool.close().await;
+            }
+            // Reachable only in a build with a backend feature off.
+            #[allow(unreachable_patterns)]
+            _ => unreachable!("{:?} runs no sql tests in this build", self.backend),
         }
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -204,6 +291,7 @@ impl TestDb {
         let name = match self.backend {
             Backend::Sqlite => "sqlite",
             Backend::Postgres => "postgres",
+            Backend::MySql => "mysql",
         };
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("migrations")
@@ -224,12 +312,19 @@ impl TestDb {
             Cleanup::Postgres { admin_url, schema } => {
                 on_test_schema(&admin_url, &schema, DROP_SCHEMA).await;
             }
+            #[cfg(feature = "mysql")]
+            Cleanup::MySql {
+                admin_url,
+                database,
+            } => {
+                on_test_database(&admin_url, &database, DROP_DATABASE_MYSQL).await;
+            }
         }
     }
 }
 
 macro_rules! instantiate {
-    ($fixture:path => $($name:ident),* $(,)?) => {$(
+    ($fixture:path, $url_var:expr => $($name:ident),* $(,)?) => {$(
         #[tokio::test(flavor = "multi_thread")]
         async fn $name() {
             let Some(db) = $fixture().await else {
@@ -241,7 +336,7 @@ macro_rules! instantiate {
                     "skipped, not run: {}::{} ({} is not set)",
                     module_path!(),
                     stringify!($name),
-                    super::POSTGRES_URL_VAR
+                    $url_var
                 );
                 return;
             };
@@ -251,20 +346,30 @@ macro_rules! instantiate {
     )*};
 }
 
+/// `file` needs several connections, `sql` raw SQL, `server_sql` a server that migrates once.
 macro_rules! suite {
     (
         memory: [$($memory:ident),* $(,)?],
         file: [$($file:ident),* $(,)?],
+        sql: [$($sql:ident),* $(,)?],
+        server_sql: [$($server:ident),* $(,)?],
         postgres_only: [$($postgres:ident),* $(,)?] $(,)?
     ) => {
         mod sqlite {
-            instantiate!(super::TestDb::sqlite_memory => $($memory),*);
-            instantiate!(super::TestDb::sqlite_file => $($file),*);
+            instantiate!(super::TestDb::sqlite_memory, "" => $($memory),*);
+            instantiate!(super::TestDb::sqlite_file, "" => $($file,)* $($sql),*);
         }
 
         #[cfg(feature = "postgres")]
         mod postgres {
-            instantiate!(super::TestDb::postgres => $($memory,)* $($file,)* $($postgres),*);
+            instantiate!(super::TestDb::postgres, super::POSTGRES_URL_VAR =>
+                $($memory,)* $($file,)* $($sql,)* $($server,)* $($postgres),*);
+        }
+
+        #[cfg(feature = "mysql")]
+        mod mysql {
+            instantiate!(super::TestDb::mysql, super::MYSQL_URL_VAR =>
+                $($memory,)* $($file,)* $($sql,)* $($server),*);
         }
     };
 }
@@ -332,24 +437,25 @@ suite!(
         a_deleted_multi_blob_loads_as_absent,
     ],
     file: [
-        migrations_apply_to_an_empty_database_and_a_second_connect_applies_none,
-        a_database_with_an_unknown_newer_migration_refuses_to_connect,
+        a_second_connect_keeps_the_stored_rows,
         parallel_uid_allocations_for_different_accounts_never_collide,
         concurrent_appends_stop_at_the_pending_limit,
+        purging_a_player_raises_its_trim_mark_past_every_op,
+        concurrent_creates_never_give_one_name_two_accounts,
+    ],
+    sql: [
+        migrations_apply_to_an_empty_database_and_a_second_connect_applies_none,
+        a_database_with_an_unknown_newer_migration_refuses_to_connect,
         a_permanent_ban_is_stored_as_i64_max,
         a_lower_trim_never_lowers_the_trim_mark,
         a_purge_never_deletes_an_op_appended_after_its_mark,
-        purging_a_player_raises_its_trim_mark_past_every_op,
         a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest,
         a_purge_that_cannot_clear_purge_after_keeps_the_players_data,
-        concurrent_creates_never_give_one_name_two_accounts,
         migration_0009_claims_the_names_of_existing_accounts,
         a_database_migrated_through_0009_without_0003_gains_multi_blob,
     ],
-    postgres_only: [
-        concurrent_connects_to_a_fresh_database_all_migrate_it,
-        an_append_racing_an_append_and_its_trim_never_reuses_their_seq,
-    ],
+    server_sql: [concurrent_connects_to_a_fresh_database_all_migrate_it],
+    postgres_only: [an_append_racing_an_append_and_its_trim_never_reuses_their_seq],
 );
 
 fn config(url: &str) -> DatabaseConfig {
@@ -487,6 +593,15 @@ async fn migrations_apply_to_an_empty_database_and_a_second_connect_applies_none
     again.close().await;
 }
 
+async fn a_second_connect_keeps_the_stored_rows(db: &TestDb) {
+    let store = db.store().await;
+    let id = account(&store, "nahida").await.id;
+    store.close().await;
+    let again = db.store().await;
+    let row = again.account_by_id(id).await.unwrap().unwrap();
+    assert_eq!(row.username, "nahida");
+}
+
 async fn a_database_with_an_unknown_newer_migration_refuses_to_connect(db: &TestDb) {
     db.store().await.close().await;
     db.insert_future_migration().await;
@@ -495,7 +610,7 @@ async fn a_database_with_an_unknown_newer_migration_refuses_to_connect(db: &Test
 }
 
 // Not SQLite: a fresh file's switch to WAL takes a lock sqlite3_busy_timeout can't wait on.
-#[cfg(feature = "postgres")]
+#[cfg(any(feature = "postgres", feature = "mysql"))]
 async fn concurrent_connects_to_a_fresh_database_all_migrate_it(db: &TestDb) {
     let files = migration_files(&db.migration_dir()).len() as i64;
     let mut connects = tokio::task::JoinSet::new();
@@ -1101,8 +1216,11 @@ async fn concurrent_appends_stop_at_the_pending_limit(db: &TestDb) {
         }
     }
     assert_eq!(written, 4);
-    let pending = db.scalar("SELECT COUNT(*) FROM offline_op").await;
-    assert_eq!(pending, 1000);
+    let pending = store
+        .offline_ops_after(FIRST_UID, OfflineOpSeq(0), 2000)
+        .await
+        .unwrap();
+    assert_eq!(pending.len(), 1000);
 }
 
 async fn a_timed_account_ban_is_active_until_it_expires(db: &TestDb) {
@@ -1472,8 +1590,8 @@ async fn a_lower_trim_never_lowers_the_trim_mark(db: &TestDb) {
         .unwrap();
     // A live row under the mark, as a trim that lost its delete to a racing trim leaves one.
     let stray = "INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
-        VALUES (100000000, 2, 1, '', 1) RETURNING seq";
-    assert_eq!(db.scalar(stray).await, 2);
+        VALUES (100000000, 2, 1, '', 1)";
+    db.run(stray).await;
     store
         .trim_offline_ops(FIRST_UID, OfflineOpSeq(2), &[], UnixMillis(6))
         .await
@@ -1489,7 +1607,6 @@ const APPEND_ON_MARK_SQLITE: &str = "CREATE TRIGGER append_on_mark \
     AFTER INSERT ON offline_op_trimmed BEGIN \
     INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
     VALUES (NEW.uid, NEW.seq + 1, 1, '', 1); END";
-#[cfg(feature = "postgres")]
 const APPEND_ON_MARK_POSTGRES: &str = "CREATE FUNCTION append_on_mark() RETURNS trigger \
     LANGUAGE plpgsql AS $$ BEGIN \
     INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
@@ -1497,15 +1614,25 @@ const APPEND_ON_MARK_POSTGRES: &str = "CREATE FUNCTION append_on_mark() RETURNS 
     CREATE TRIGGER append_on_mark AFTER INSERT OR UPDATE ON offline_op_trimmed \
     FOR EACH ROW EXECUTE FUNCTION append_on_mark()";
 
+/// MySQL appends leave a mark row too, so the purge's mark step may be an update.
+const APPEND_ON_MARK_MYSQL: &str = "CREATE TRIGGER append_on_mark \
+    AFTER INSERT ON offline_op_trimmed FOR EACH ROW \
+    INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
+    VALUES (NEW.uid, NEW.seq + 1, 1, '', 1); \
+    CREATE TRIGGER append_on_mark_update \
+    AFTER UPDATE ON offline_op_trimmed FOR EACH ROW \
+    INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
+    VALUES (NEW.uid, NEW.seq + 1, 1, '', 1)";
+
 /// Stands in for an append that commits between a purge's mark and its delete.
 async fn append_on_mark(db: &TestDb) {
-    match db.backend {
-        Backend::Sqlite => db.run(APPEND_ON_MARK_SQLITE).await,
-        #[cfg(feature = "postgres")]
-        Backend::Postgres => db.run(APPEND_ON_MARK_POSTGRES).await,
-        #[cfg(not(feature = "postgres"))]
-        Backend::Postgres => unreachable!("postgres tests need the postgres feature"),
-    }
+    on_backend(
+        db,
+        APPEND_ON_MARK_SQLITE,
+        APPEND_ON_MARK_POSTGRES,
+        APPEND_ON_MARK_MYSQL,
+    )
+    .await;
 }
 
 /// Holds a kind 99 append after it picked its seq, until the test frees advisory lock (7, 1).
@@ -1719,6 +1846,11 @@ const FAIL_PURGE_POSTGRES: &str = "CREATE FUNCTION fail_purge() RETURNS trigger 
 const REACTIVATE_ON_PURGE_SQLITE: &str = "CREATE TRIGGER reactivate_on_purge \
     AFTER DELETE ON gacha_record BEGIN \
     UPDATE player_uid SET deleted_at = NULL, purge_after = NULL WHERE uid = OLD.uid; END";
+const FAIL_PURGE_MYSQL: &str = "CREATE TRIGGER fail_purge BEFORE DELETE ON gacha_record \
+    FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'crash'";
+const REACTIVATE_ON_PURGE_MYSQL: &str = "CREATE TRIGGER reactivate_on_purge \
+    AFTER DELETE ON gacha_record FOR EACH ROW \
+    UPDATE player_uid SET deleted_at = NULL, purge_after = NULL WHERE uid = OLD.uid";
 const REACTIVATE_ON_PURGE_POSTGRES: &str = "CREATE FUNCTION reactivate_on_purge() \
     RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
     UPDATE player_uid SET deleted_at = NULL, purge_after = NULL WHERE uid = OLD.uid; \
@@ -1726,10 +1858,16 @@ const REACTIVATE_ON_PURGE_POSTGRES: &str = "CREATE FUNCTION reactivate_on_purge(
     CREATE TRIGGER reactivate_on_purge AFTER DELETE ON gacha_record \
     FOR EACH ROW EXECUTE FUNCTION reactivate_on_purge()";
 
-async fn on_backend(db: &TestDb, sqlite: &'static str, postgres: &'static str) {
+async fn on_backend(
+    db: &TestDb,
+    sqlite: &'static str,
+    postgres: &'static str,
+    mysql: &'static str,
+) {
     let sql = match db.backend {
         Backend::Sqlite => sqlite,
         Backend::Postgres => postgres,
+        Backend::MySql => mysql,
     };
     db.run(sql).await;
 }
@@ -1804,7 +1942,7 @@ async fn a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest(db
         .mark_player_deleted(later, UnixMillis(10), UnixMillis(150))
         .await
         .unwrap();
-    on_backend(db, FAIL_PURGE_SQLITE, FAIL_PURGE_POSTGRES).await;
+    on_backend(db, FAIL_PURGE_SQLITE, FAIL_PURGE_POSTGRES, FAIL_PURGE_MYSQL).await;
     assert_eq!(
         store.purge_due_players(UnixMillis(200)).await.unwrap(),
         [later]
@@ -1819,6 +1957,7 @@ async fn a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest(db
         db,
         "DROP TRIGGER fail_purge",
         "DROP TRIGGER fail_purge ON gacha_record",
+        "DROP TRIGGER fail_purge",
     )
     .await;
     assert_eq!(
@@ -1832,7 +1971,13 @@ async fn a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest(db
 async fn a_purge_that_cannot_clear_purge_after_keeps_the_players_data(db: &TestDb) {
     let store = db.store().await;
     let uid = deleted_player_with_data(&store).await;
-    on_backend(db, REACTIVATE_ON_PURGE_SQLITE, REACTIVATE_ON_PURGE_POSTGRES).await;
+    on_backend(
+        db,
+        REACTIVATE_ON_PURGE_SQLITE,
+        REACTIVATE_ON_PURGE_POSTGRES,
+        REACTIVATE_ON_PURGE_MYSQL,
+    )
+    .await;
     assert!(
         store
             .purge_due_players(UnixMillis(200))
@@ -2536,10 +2681,12 @@ fn every_migration_file_has_a_row_in_the_migration_ledger() {
 
     let sqlite = migration_files(&root.join("migrations/sqlite"));
     let postgres = migration_files(&root.join("migrations/postgres"));
+    let mysql = migration_files(&root.join("migrations/mysql"));
     assert_eq!(
         sqlite, postgres,
         "both backends ship the same migration files"
     );
+    assert_eq!(sqlite, mysql, "mysql ships the same migration files");
     for file in &sqlite {
         assert!(
             ledger.contains(file),

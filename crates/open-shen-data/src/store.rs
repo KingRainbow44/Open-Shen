@@ -6,6 +6,8 @@ use metrics::{counter, histogram};
 use open_shen_types::{AccountId, BlockId, PermissionSet, Uid, UnixMillis};
 use tracing::{debug, info, warn};
 
+#[cfg(feature = "mysql")]
+use crate::mysql::MySqlStore;
 #[cfg(feature = "postgres")]
 use crate::postgres::PgStore;
 #[cfg(feature = "sqlite")]
@@ -22,6 +24,8 @@ pub enum Store {
     Sqlite(SqliteStore),
     #[cfg(feature = "postgres")]
     Postgres(PgStore),
+    #[cfg(feature = "mysql")]
+    MySql(MySqlStore),
 }
 
 /// Times the call into `db_operation_seconds` and counts its errors in `db_errors_total`.
@@ -33,6 +37,8 @@ macro_rules! forward {
                 Store::Sqlite(store) => store.$operation($($arg),*).await,
                 #[cfg(feature = "postgres")]
                 Store::Postgres(store) => store.$operation($($arg),*).await,
+                #[cfg(feature = "mysql")]
+                Store::MySql(store) => store.$operation($($arg),*).await,
             }
         })
         .await
@@ -54,6 +60,8 @@ impl Store {
             Self::Sqlite(_) => Backend::Sqlite,
             #[cfg(feature = "postgres")]
             Self::Postgres(_) => Backend::Postgres,
+            #[cfg(feature = "mysql")]
+            Self::MySql(_) => Backend::MySql,
         }
     }
 
@@ -63,6 +71,8 @@ impl Store {
             Self::Sqlite(store) => store.close().await,
             #[cfg(feature = "postgres")]
             Self::Postgres(store) => store.close().await,
+            #[cfg(feature = "mysql")]
+            Self::MySql(store) => store.close().await,
         }
     }
 
@@ -434,7 +444,12 @@ async fn open(backend: Backend, config: &DatabaseConfig) -> Result<(Store, usize
             let (store, applied) = PgStore::connect(config).await?;
             Ok((Store::Postgres(store), applied))
         }
-        // Reachable only in a build with one backend feature off.
+        #[cfg(feature = "mysql")]
+        Backend::MySql => {
+            let (store, applied) = MySqlStore::connect(config).await?;
+            Ok((Store::MySql(store), applied))
+        }
+        // Reachable only in a build with a backend feature off.
         #[allow(unreachable_patterns)]
         disabled => Err(DataError::BackendDisabled(disabled)),
     }

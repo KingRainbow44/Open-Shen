@@ -1,20 +1,20 @@
 use open_shen_types::{AccountId, Uid};
 
-#[cfg(any(feature = "sqlite", feature = "postgres"))]
+#[cfg(any(feature = "sqlite", feature = "postgres", feature = "mysql"))]
 use crate::Backend;
 use crate::{BlobError, OfflineOpSeq};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DataError {
-    #[cfg(any(feature = "sqlite", feature = "postgres"))]
+    #[cfg(any(feature = "sqlite", feature = "postgres", feature = "mysql"))]
     #[error("database: {0}")]
     Sql(#[from] sqlx::Error),
-    #[cfg(any(feature = "sqlite", feature = "postgres"))]
+    #[cfg(any(feature = "sqlite", feature = "postgres", feature = "mysql"))]
     #[error("migration: {0}")]
     Migrate(#[from] sqlx::migrate::MigrateError),
     #[error("database url `{0}` has no supported scheme")]
     UnsupportedUrl(String),
-    #[cfg(any(feature = "sqlite", feature = "postgres"))]
+    #[cfg(any(feature = "sqlite", feature = "postgres", feature = "mysql"))]
     #[error("backend {0:?} is not compiled into this binary")]
     BackendDisabled(Backend),
     #[error("username `{0}` is taken")]
