@@ -41,7 +41,8 @@ pub use api::{
     notify_lua, recover_dead_group, remove_by_config, set_group_dead, spawn_by_config,
 };
 pub use dynamic::{
-    Unload, clear_unregistered_dynamic_saves, register_daily_task_groups, register_dynamic_group,
+    PatternScript, PatternScripts, Unload, clear_unregistered_dynamic_saves, create_pattern_group,
+    register_daily_task_groups, register_dynamic_group, remove_pattern_group,
     unregister_daily_task_groups, unregister_dynamic_group,
 };
 pub use error::GroupError;
@@ -102,6 +103,7 @@ fn build(r: &mut Registrar) {
 
 fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<group::GroupIndex>();
+    world.init_resource::<group::PatternGroupIndex>();
     world.init_resource::<load::GroupReload>();
     world.init_resource::<region::ReleasedControls>();
     world.init_resource::<load::GroupLoadConfig>();

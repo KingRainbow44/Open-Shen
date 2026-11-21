@@ -20,11 +20,12 @@ use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::{debug, error};
 
 use crate::consts::EventType;
-use crate::dynamic::DynamicGroups;
+use crate::dynamic::{DynamicGroups, PatternScripts};
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, GroupsReplaced, handle_now, raise};
 use crate::group::{
     Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, GroupViewers, Handling,
+    PatternGroupIndex,
 };
 use crate::persist::{
     BlockStore, DeadGroups, GROUP_STATE, GroupSeeds, InstanceSeeds, SavedMonsters,
@@ -502,7 +503,11 @@ pub fn load_group(
         scene,
         group: group_id,
     };
-    if let Some(loaded) = world.resource::<GroupIndex>().get(key) {
+    let loaded = match origin {
+        GroupOrigin::Pattern { .. } => world.resource::<PatternGroupIndex>().get(key),
+        _ => world.resource::<GroupIndex>().get(key),
+    };
+    if let Some(loaded) = loaded {
         return Ok(loaded);
     }
     let groups = scene_groups(world, scene).ok_or(GroupError::NotAGroup(scene))?;
@@ -511,7 +516,10 @@ pub fn load_group(
         .get::<SceneRoot>(scene)
         .ok_or(GroupError::NotAGroup(scene))?
         .kind;
-    let (block, entry, script, deferred) = block_source(world, &groups, group_id)?;
+    let (block, entry, script, deferred) = match origin {
+        GroupOrigin::Pattern { pattern_id, .. } => pattern_source(world, pattern_id, group_id)?,
+        _ => block_source(world, &groups, group_id)?,
+    };
     let entry_replaceable = entry.replaceable;
     warn_without_builders(world);
     let group = world
@@ -541,7 +549,12 @@ pub fn load_group(
     if deferred {
         load_chunk_in_call(world, group, scene_id, group_id);
     }
-    let envelope = saved_envelope(world, scene, &groups, group_id);
+    // Official saves no pattern group, and its id may equal a block group's.
+    let envelope = if origin.is_pattern() {
+        SaveEnvelope::default()
+    } else {
+        saved_envelope(world, scene, &groups, group_id)
+    };
     let registry = world.resource::<RegistryRef>().0.clone();
     if let Err(error) = restore_into(
         world,
@@ -619,6 +632,24 @@ fn block_source(
     };
 
     Ok((block, entry, script, deferred))
+}
+
+/// A pattern group's script never comes from the `Vm`: no pack holds pattern scripts (079).
+fn pattern_source(
+    world: &World,
+    pattern_id: u32,
+    group_id: GroupId,
+) -> Result<(BlockId, BlockGroupEntry, Arc<GroupScript>, bool), GroupError> {
+    let pattern = world
+        .get_resource::<PatternScripts>()
+        .and_then(|scripts| scripts.0.get(&pattern_id))
+        .ok_or(GroupError::NoPatternScript(pattern_id))?;
+    let entry = BlockGroupEntry {
+        id: group_id,
+        ..pattern.entry.clone()
+    };
+
+    Ok((BlockId(0), entry, pattern.script.clone(), false))
 }
 
 /// The startup load cached every group; keep the path in sync with 019's `Vm::load_group`.
@@ -853,6 +884,8 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
     };
     let (key, scene_id, block) = (held.key, held.scene_id, held.block);
     let has_npcs = !held.script.npcs.is_empty();
+    // Pattern ids are another namespace: a block group's save, chunk and reload are not theirs.
+    let pattern = held.origin.is_pattern();
     if world.get::<UnregisterCleared>(group).is_some() {
         clear_group_bin(world, scene_id, key.group);
     } else if let Err(error) = store_group(world, group, block) {
@@ -873,10 +906,13 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
         };
         send(world, Recipient::Players(viewers), notify);
     }
+    world.despawn(group);
+    if pattern {
+        return;
+    }
     if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&key.scene) {
         record.unload_at.remove(&key.group);
     }
-    world.despawn(group);
     drop_unused_chunk(world, key.group);
     debug!("group {} of scene {scene_id} unloaded", key.group);
     if wanted_again(world, key, scene_id) {
@@ -986,7 +1022,10 @@ pub(crate) fn store_group(
     if needs_save(world, registry.persist(), group) == SaveNeed::Clean {
         return Ok(());
     }
-    let Some(held) = world.get::<Group>(group) else {
+    let Some(held) = world
+        .get::<Group>(group)
+        .filter(|held| !held.origin.is_pattern())
+    else {
         return Ok(());
     };
     let (scene, group_id, kind) = (held.key.scene, held.key.group, held.scene_kind);
@@ -1023,7 +1062,7 @@ pub(crate) fn update_group_loading(world: &mut World, _: Fired) {
         let mut query = world.query::<(Entity, &Group)>();
         query
             .iter(world)
-            .filter(|(_, group)| group.life == GroupLife::Active)
+            .filter(|(_, group)| group.life == GroupLife::Active && !group.origin.is_pattern())
             .map(|(entity, group)| (group.key, entity, group.entry.force_unload_nodelay))
             .collect()
     };

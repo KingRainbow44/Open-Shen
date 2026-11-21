@@ -53,6 +53,12 @@ pub enum GroupError {
     NoSuchConfig { group: GroupId, config: ConfigId },
     #[error("group {group} config {config} is a dead one-off")]
     OneoffDead { group: GroupId, config: ConfigId },
+    #[error("no pattern group script {0}")]
+    NoPatternScript(u32),
+    #[error("{0:?} has 9999 live pattern groups")]
+    PatternIdsExhausted(Entity),
+    #[error("parent quest {parent_quest} already owns a pattern {pattern_id} group here")]
+    PatternGroupExists { parent_quest: u32, pattern_id: u32 },
     #[error("{0:?} is not a group entity")]
     NotAGroup(Entity),
     #[error("{0:?} already runs monster tide {1}")]

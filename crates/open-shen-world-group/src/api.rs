@@ -9,7 +9,10 @@ use crate::consts::EventType;
 use crate::dynamic::DynamicGroups;
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise};
-use crate::group::{Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, MemberKind};
+use crate::group::{
+    Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, MemberKind,
+    PatternGroupIndex,
+};
 use crate::load::{
     UnloadReason, is_dead, is_group_replaceable, load_group, load_strategy_allows, scene_groups,
     unload_group,
@@ -19,10 +22,13 @@ use crate::records::GroupRecords;
 use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member};
 use crate::suite::{SuiteState, suite_script};
 
+/// A block group wins over a pattern group holding the same id.
 pub fn find_group(world: &World, scene: Entity, group: GroupId) -> Option<Entity> {
+    let key = GroupKey { scene, group };
     world
         .resource::<GroupIndex>()
-        .get(GroupKey { scene, group })
+        .get(key)
+        .or_else(|| world.resource::<PatternGroupIndex>().get(key))
 }
 
 /// Official `getActiveGroup`: [`find_group`] without a group already unloading.
