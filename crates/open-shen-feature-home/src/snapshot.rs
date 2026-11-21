@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_types::{AvatarId, SceneId};
 
 use crate::unlock::HomeModuleId;
-use crate::{companion, resource};
+use crate::{companion, resource, watchers};
 
 /// Official `HomeSnapshotBin`, written only by the three calls below.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -86,9 +86,12 @@ pub fn on_comfort(world: &mut World, owner: Entity, modules: Vec<(HomeModuleId, 
 /// Official `HomeResource::onHomeLevelChange`, after accruing at the old caps.
 pub fn on_level(world: &mut World, owner: Entity, level: u32) {
     resource::refresh(world, owner);
-    snapshot_mut(world, owner).trust_level = level;
+    let old = std::mem::replace(&mut snapshot_mut(world, owner).trust_level, level);
     resource::refresh(world, owner);
     resource::notify(world, owner);
+    if level > old {
+        watchers::level_reached(world, owner, level);
+    }
 }
 
 #[cfg(test)]

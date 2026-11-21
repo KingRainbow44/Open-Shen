@@ -46,6 +46,8 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
   - [ ] **In-game:** finish the Serenitea Pot unlock, choose a realm; the realm choice closes.
   - [ ] **In-game:** use a furnishing blueprint; the item is consumed and the furnishing shows
     as craftable at the craft screen.
+- `src/watchers.rs`: The home watcher reports (formula and music counts, crafts, trust rank,
+  realm currency, companion talks, rewards and companionship exp).
 - `src/wood.rs`: `GetHomeExchangeWoodInfoReq`, `HomeExchangeWoodReq`.
   - [ ] **In-game:** exchange pine for another wood at the wood exchange; the costs and gains
     match the row.

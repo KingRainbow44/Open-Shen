@@ -14,8 +14,8 @@ use open_shen_resources::{HomeEventRow, HomeEventType, formula::reward};
 use open_shen_types::{AvatarId, ItemCount};
 use tracing::warn;
 
-use crate::send_to;
 use crate::snapshot::HomeSnapshot;
+use crate::{send_to, watchers};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Companions {
@@ -56,8 +56,12 @@ pub fn talk(
     }
     let mut companions = companions_mut(world, player);
     let talks = companions.talks.entry(avatar_id).or_default();
-    talks.insert(talk_id);
-    Ok(talk_info(avatar_id, talks))
+    let new = talks.insert(talk_id);
+    let info = talk_info(avatar_id, talks);
+    if new {
+        watchers::talk_finished(world, player, avatar_id);
+    }
+    Ok(info)
 }
 
 /// Official `isEventCanReward`; 7.2 rows carry no level or friendship condition.
@@ -131,6 +135,7 @@ pub fn take_reward(
     let finished = companions.finished_events.entry(row.avatar_id).or_default();
     finished.insert(event_id);
     item::grant(world, player, &items, reason);
+    watchers::reward_taken(world, player, row.avatar_id);
     notify_events(world, player, false);
     notify_finished(world, player);
     Ok(items)

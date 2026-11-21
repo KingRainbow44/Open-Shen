@@ -18,7 +18,7 @@ use tracing::warn;
 
 use crate::snapshot::HomeSnapshot;
 use crate::trust::{AddHomeExp, HomeExpReason};
-use crate::{OPEN_STATE, now_secs, return_share, send_to, unlock};
+use crate::{OPEN_STATE, now_secs, return_share, send_to, unlock, watchers};
 
 const ACCELERATE: &str = "CONST_VALUE_HOME_ACCELERATE_PARAM";
 /// Official keeps the last 20 helpers.
@@ -251,6 +251,7 @@ pub fn take(
         ..FunitureMakeMakeInfoChangeNotify::default()
     };
     send_to(world, player, notify);
+    watchers::furniture_made(world, player);
     check_finish(world, player);
     Ok(Taken { output, returned })
 }

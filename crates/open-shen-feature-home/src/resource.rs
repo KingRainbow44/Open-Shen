@@ -16,9 +16,9 @@ use open_shen_types::{ItemCount, ItemId};
 use tracing::warn;
 
 use crate::snapshot::HomeSnapshot;
-use crate::{OPEN_STATE, OPEN_STATE_AVATAR, now_secs, send_to};
+use crate::{OPEN_STATE, OPEN_STATE_AVATAR, now_secs, send_to, watchers};
 
-const REALM_CURRENCY: ItemId = ItemId(204);
+pub(crate) const REALM_CURRENCY: ItemId = ItemId(204);
 const INTERVAL: &str = "CONST_VALUE_HOME_RESOURCE_PRODUCE_INTERVAL";
 const BASE_VALUE: &str = "CONST_VALUE_HOME_RESOURCE_BASE_VALUE";
 
@@ -265,6 +265,7 @@ pub fn take_fetter(world: &mut World, player: Entity) -> Result<HomeResource, Re
     let exp = take_all(&mut res.fetter, terms.cap, now_secs(world));
     world.entity_mut(player).insert(res);
     fetter::add_exp_for(world, player, &deployed, exp);
+    watchers::fetter_taken(world, player);
     refresh(world, player);
     Ok(resource_proto(res.fetter, terms))
 }
@@ -407,6 +408,29 @@ mod tests {
         assert_eq!(taken.store_limit, COIN_CAP[0]);
         let empty = take_coin(&mut harness.world, harness.player);
         assert_eq!(empty, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn obtained_realm_currency_moves_the_home_coin_watcher() {
+        let mut harness = Harness::new();
+        let config = open_shen_player_watcher::WatcherConfig {
+            trigger: open_shen_resources::TypeName::Known(
+                open_shen_resources::WatcherTriggerType::HomeCoin,
+            ),
+            params: ["", "", "", "", ""].map(Box::from),
+            progress: 1000,
+        };
+        let id = open_shen_player_watcher::WatcherId::new(
+            open_shen_player_watcher::WatcherKind::Achievement,
+            1,
+        );
+        open_shen_player_watcher::add(&mut harness.world, harness.player, id, &config);
+
+        harness.give(REALM_CURRENCY, 30);
+        harness.give(PINE, 5);
+
+        let progress = open_shen_player_watcher::progress(&harness.world, harness.player, id);
+        assert_eq!(progress.unwrap().cur, 30);
     }
 
     #[test]

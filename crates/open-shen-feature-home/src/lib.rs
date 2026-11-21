@@ -13,6 +13,7 @@ pub mod snapshot;
 mod testing;
 pub mod trust;
 pub mod unlock;
+mod watchers;
 pub mod wood;
 
 use open_shen_ecs::prelude::*;
@@ -89,6 +90,15 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
             resource::on_open_state(world, event.player, id);
         }
         PlayerEventKind::ItemUsed { item, .. } => unlock::on_item_used(world, event.player, item),
+        PlayerEventKind::ItemsObtained { ref items, .. } => {
+            let coin = items
+                .iter()
+                .filter(|line| line.item_id == resource::REALM_CURRENCY);
+            let count = coin.map(|line| line.count).sum();
+            if count > 0 {
+                watchers::coin_obtained(world, event.player, count);
+            }
+        }
         _ => {}
     }
 }

@@ -19,7 +19,7 @@ use tracing::{debug, warn};
 
 use crate::snapshot::HomeSnapshot;
 use crate::trust::TrustRewards;
-use crate::{OPEN_STATE_ENTER, send_to};
+use crate::{OPEN_STATE_ENTER, send_to, watchers};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct HomeModuleId(pub u32);
@@ -181,6 +181,8 @@ fn unlock_formula(world: &mut World, player: Entity, furniture: ItemId) {
         ..UnlockedFurnitureFormulaDataNotify::default()
     };
     send_to(world, player, notify);
+    let count = unlocks(world, player).formulas.len() as u32;
+    watchers::formulas_unlocked(world, player, count);
 }
 
 fn unlock_suite(world: &mut World, player: Entity, suite: u32) {
@@ -206,6 +208,8 @@ fn unlock_bgm(world: &mut World, player: Entity, bgm: u32) {
     };
     send_to(world, player, notify);
     unlocks_changed(world, player);
+    let count = unlocks(world, player).bgms.len() as u32;
+    watchers::bgms_unlocked(world, player, count);
 }
 
 fn unlocks_changed(world: &mut World, player: Entity) {
