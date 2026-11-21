@@ -111,6 +111,7 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
         caller: input.caller,
         region: None,
         target,
+        server: None,
         op,
     })
 }

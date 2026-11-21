@@ -11,8 +11,10 @@ the `Broker` handle and its NATS, hub and in-process backends.
 
 - `build.rs`: `InternalBuild` over `proto/`, package `open_shen.transport`.
 - `proto/admin.proto`: Admin operations: `CallerInfo`, `AdminOp` (grant, teleport, spawn, set
-  prop, quest, heal, kick, online count, announce, mail, custom, godmode so far),
-  `AdminErrorCode`, `AdminCommandReq/Rsp`, `RunCommandReq/Rsp`, `ServerAnnounce`.
+  prop, quest, quest report, heal, kick, online count, announce, mail, custom, unlock map,
+  godmode, audit result, charge-back; grant product not yet), `AdminErrorCode`,
+  `AdminCommandReq/Rsp`, `RunCommandReq/Rsp`, `ServerAnnounce`, `ExportedPlayer` and
+  `ExportedBlock`.
 - `proto/dbgate.proto`: Dbgate's operations: uid lookup, player, block and home loads and saves,
   offline ops and their dead-letter list, find, uid exists, import, bans and deletes, wish
   history, multi's `MultiBlob` records.
@@ -45,13 +47,17 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `proto/tunnel.proto`: Tunnel negotiation (`TunnelOpenReq`, `TunnelOpenRsp`, `TunnelHello`,
   `TunnelHelloOk`) and session control bodies (`TunnelSessionOpen`; its trace rides the
   frame's `TRACE_ID` flag, field 7 reserved).
-- `src/admin/`: `Caller`, `AdminRequest`, `AdminOutcome`, `AdminError` and its reply codes
-  (`mod.rs`); `op_node`, `flag_node` (a forced quest's `command.quest.force`), `required_nodes`,
-  `AdminNode` and the `check_grant` guard (`nodes.rs`);
-  `AdminRouter` (`router.rs`): `run` (locate, the `NotHere` retry, the names-only check for a
-  custom op, kick and count through node, the announce topic, mail and an offline grant's
-  `offline_op.add` through the uid's multi partition, a named region), `run_command`, the account calls behind the grant guard,
-  `find_players`, `player_status`, `list_servers`; `audit` and the one row each call ends with
+- `src/admin/`: `Caller`, `AdminRequest`, `AdminOutcome`, `AdminError` and its reply codes,
+  `StandingChange`, `ProtoOp` (`mod.rs`); `op_node`, `flag_node` (a forced quest's
+  `command.quest.force`), `required_nodes`, `AdminNode` and the `check_grant` guard
+  (`nodes.rs`); `AdminRouter` (`router.rs`): `run` (locate, the `NotHere` retry, the names-only
+  check for a custom op, kick and count through node, the announce topic, a quest report on the
+  named or lowest live game, mail, an offline grant, audit result and charge-back through the
+  uid's multi partition, a named region), `run_command`, the account calls behind the grant guard
+  (`replace_permissions` too), `find_players`, `player_status`, `list_servers`, export and the
+  whole-player import, account and uid bans, deletes and reactivation, global mail and calendar
+  entries on partition 0, the dead-letter list, show, replay and discard, `proto_op` on every
+  gate, `set_maintenance`, `list_audit`; `audit` and the one row each call ends with
   (`audit.rs`).
 - `src/broker.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
   `serve_ping`, close), the `Backend` enum, `RawSubscription` (a NATS subscriber or a channel);

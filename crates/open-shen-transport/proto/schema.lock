@@ -63,7 +63,11 @@ message AdminOp
   field 9 announce AnnounceOp implicit oneof op
   field 10 send_mail SendMailOp implicit oneof op
   field 11 custom CustomOp implicit oneof op
+  field 13 unlock_map UnlockMapOp implicit oneof op
   field 14 godmode GodmodeOp implicit oneof op
+  field 15 quest_report QuestReportOp implicit oneof op
+  field 16 audit_result AuditResult implicit oneof op
+  field 17 charge_back ChargeBack implicit oneof op
 message AnnounceOp
   field 1 text string implicit
   field 2 seconds uint32 implicit
@@ -244,6 +248,18 @@ message Envelope
   field 6 uid uint32 implicit
   field 7 status ReplyStatus implicit
   field 8 error string implicit
+message ExportedBlock
+  field 1 block_id uint32 implicit
+  field 2 data_version uint32 implicit
+  field 3 blob bytes implicit
+message ExportedPlayer
+  field 1 uid uint32 implicit
+  field 2 data_version uint32 implicit
+  field 3 nickname string implicit
+  field 4 level uint32 implicit
+  field 5 player_blob bytes implicit
+  field 6 blocks ExportedBlock repeated
+  field 7 was_online bool implicit
 message FieldRemapEntry
   field 1 message string implicit
   field 2 field string implicit
@@ -733,6 +749,9 @@ message QuestOp
   field 1 action QuestAction implicit
   field 2 quest_id uint32 implicit
   field 3 force bool implicit
+message QuestReportOp
+  field 1 json bool implicit
+  field 2 main_id uint32 implicit
 message ReadPrivateChatNotify
   field 1 uid uint32 implicit
   field 2 peer uint32 implicit
@@ -986,6 +1005,7 @@ message UidStandingRsp
   field 2 banned_until_ms uint64 implicit
   field 3 deleted_at_ms uint64 implicit
   field 4 purge_after_ms uint64 implicit
+message UnlockMapOp
 message UnregisterServerNotify
 message UpdateMailsReq
   field 1 uid uint32 implicit

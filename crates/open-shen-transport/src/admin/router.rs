@@ -1,27 +1,38 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use open_shen_common::proto::{MailAttachment, MailBody, MailText, mail_body};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
-use open_shen_types::{CloseReason, PermissionSet, Retcode, Uid};
+use open_shen_types::{AccountId, CloseReason, PermissionSet, Retcode, Uid, UnixMillis};
 
 use super::{
-    AdminError, AdminOutcome, AdminRequest, AnnounceOp, Caller, CallerInfo, GrantItemsOp,
-    SendMailOp, admin_op, check_grant,
+    AdminError, AdminOutcome, AdminRequest, AnnounceOp, Caller, CallerInfo, ExportedBlock,
+    ExportedPlayer, GrantItemsOp, ProtoOp, SendMailOp, StandingChange, admin_op, check_grant,
 };
 use crate::broker::Broker;
-use crate::catalogue::{dbgate, game, multi, node, sdk};
+use crate::catalogue::{dbgate, game, gate, multi, node, sdk};
 use crate::envelope::Context;
 use crate::error::BrokerError;
 use crate::identity::{Region, Scope, ServerId, ServiceKind};
 use crate::incoming::FailStatus;
 use crate::multi::{Partition, PartitionMap};
+use crate::presence::ServerState;
 use crate::proto::{
-    AccountInfo, AddOfflineOpReq, AdminCommandReq, CommandServersReq, CreateAccountReq,
-    FindPlayerReq, GetAccountReq, GrantItems, KickOutcome, KickPlayerReq, ListServersReq,
-    LocatePlayersReq, OfflineOp, OnlineCountReq, PlayerLocation, PlayerPresence, PlayerRowSummary,
-    RunCommandReq, SendMailReq, ServerAnnounce, ServerInfo, SetPermissionsReq, find_player_req,
+    AccountIdReq, AccountInfo, AccountRsp, AddOfflineOpReq, AddOfflineOpRsp, AdminCommandReq,
+    AuditEntry, BanAccountReq, BanUidReq, BlockData, CommandServersReq, CreateAccountReq,
+    DeadOfflineOp, DeleteBlocksReq, DeleteDeadOfflineOpReq, FindPlayerReq, GetAccountReq,
+    GrantItems, HoldLoginsReq, ImportPlayerReq, KickOutcome, KickPlayerReq, ListAuditReq,
+    ListDeadOfflineOpsReq, ListServersReq, LoadBlocksReq, LoadPlayerReq, LocatePlayersReq,
+    OfflineOp, OnlineCountReq, PlayerLocation, PlayerPresence, PlayerRowSummary, PutSettingReq,
+    RemoveCalendarEntriesReq, ReplacePermissionsReq, RevokeGlobalMailReq, RunCommandReq,
+    SaveBlocksReq, SaveResult, SendGlobalMailReq, SendMailReq, ServerAnnounce, ServerInfo,
+    SetCalendarEntriesReq, SetPermissionsReq, UidReq, UidStandingRsp, find_player_req,
     get_account_req, offline_op,
 };
-use crate::typed::Route;
+use crate::settings::{StopServerWindow, maintenance_key};
+use crate::typed::{Route, Rpc};
 
 /// Sends each admin op to the server that owns it, and writes one audit row per call.
 #[derive(Clone)]
@@ -157,6 +168,338 @@ impl AdminRouter {
             .await
     }
 
+    /// The last save of a player and every block; an online player's unsaved changes are missing.
+    pub async fn export_player(
+        &self,
+        caller: &Caller,
+        region: Option<Region>,
+        uid: Uid,
+    ) -> Result<ExportedPlayer, AdminError> {
+        let scope = self.scope(region.as_ref());
+        let exported = self.export(&scope, uid).await;
+
+        self.finish(caller, "export_player", &scope, Some(uid), exported)
+            .await
+    }
+
+    /// Replaces the whole stored player with the export; returns the stored version after it.
+    pub async fn import_player(
+        &self,
+        caller: &Caller,
+        region: Option<Region>,
+        uid: Uid,
+        player: ExportedPlayer,
+        expected_data_version: u32,
+    ) -> Result<u32, AdminError> {
+        let scope = self.scope(region.as_ref());
+        let imported = self
+            .import(&scope, uid, player, expected_data_version)
+            .await;
+
+        self.finish(caller, "import_player", &scope, Some(uid), imported)
+            .await
+    }
+
+    /// sdk's `account.changed` kicks the sessions, so the router sends no kick.
+    pub async fn ban_account(
+        &self,
+        caller: &Caller,
+        request: BanAccountReq,
+    ) -> Result<AccountInfo, AdminError> {
+        let id = request.account_id;
+        let op = format!("ban_account {id}");
+        let banned = self.standing(&sdk::ACCOUNT_BAN, &request, id).await;
+        let scope = self.broker.scope().clone();
+
+        self.finish(caller, &op, &scope, None, banned).await
+    }
+
+    pub async fn account_standing(
+        &self,
+        caller: &Caller,
+        change: StandingChange,
+        account: AccountId,
+    ) -> Result<AccountInfo, AdminError> {
+        let (rpc, name) = match change {
+            StandingChange::Unban => (&sdk::ACCOUNT_UNBAN, "unban_account"),
+            StandingChange::Delete => (&sdk::ACCOUNT_DELETE, "delete_account"),
+            StandingChange::Reactivate => (&sdk::ACCOUNT_REACTIVATE, "reactivate_account"),
+        };
+        let op = format!("{name} {}", account.0);
+        let request = AccountIdReq {
+            account_id: account.0,
+            ..AccountIdReq::default()
+        };
+
+        let changed = self.standing(rpc, &request, account.0).await;
+        let scope = self.broker.scope().clone();
+
+        self.finish(caller, &op, &scope, None, changed).await
+    }
+
+    /// After dbgate's ban the uid's session is kicked through node.
+    pub async fn ban_uid(
+        &self,
+        caller: &Caller,
+        region: Option<Region>,
+        request: BanUidReq,
+    ) -> Result<UidStandingRsp, AdminError> {
+        let scope = self.scope(region.as_ref());
+        let uid = Uid(request.uid);
+        let banned = self
+            .uid_standing_call(&scope, &dbgate::PLAYER_BAN, &request, uid, Kick::After)
+            .await;
+
+        self.finish(caller, "ban_player", &scope, Some(uid), banned)
+            .await
+    }
+
+    /// A delete kicks the uid's session like a ban.
+    pub async fn uid_standing(
+        &self,
+        caller: &Caller,
+        region: Option<Region>,
+        change: StandingChange,
+        uid: Uid,
+    ) -> Result<UidStandingRsp, AdminError> {
+        let scope = self.scope(region.as_ref());
+        let (rpc, op, kick) = match change {
+            StandingChange::Unban => (&dbgate::PLAYER_UNBAN, "unban_player", Kick::No),
+            StandingChange::Delete => (&dbgate::PLAYER_DELETE, "delete_player", Kick::After),
+            StandingChange::Reactivate => {
+                (&dbgate::PLAYER_REACTIVATE, "reactivate_player", Kick::No)
+            }
+        };
+        let request = UidReq {
+            uid: uid.0,
+            ..UidReq::default()
+        };
+
+        let changed = self
+            .uid_standing_call(&scope, rpc, &request, uid, kick)
+            .await;
+
+        self.finish(caller, op, &scope, Some(uid), changed).await
+    }
+
+    /// `created_before_ms` 0 becomes the send time; returns the mail's id.
+    pub async fn send_global_mail(
+        &self,
+        caller: &Caller,
+        region: Option<Region>,
+        request: SendGlobalMailReq,
+    ) -> Result<u32, AdminError> {
+        let scope = self.scope(region.as_ref());
+        let created_before_ms = match request.created_before_ms {
+            0 => UnixMillis::now().0,
+            set => set,
+        };
+        let request = SendGlobalMailReq {
+            created_before_ms,
+            ..request
+        };
+
+        let route = multi::MAIL_GLOBAL_SEND.to(&scope, PartitionMap::REGION.0);
+        let sent = self.ask(route, &request, "multi").await;
+        let sent = sent.and_then(|rsp| check(rsp.retcode).map(|()| rsp.id));
+
+        self.finish(caller, "send_global_mail", &scope, None, sent)
+            .await
+    }
+
+    pub async fn revoke_global_mail(
+        &self,
+        caller: &Caller,
+        region: Option<Region>,
+        request: RevokeGlobalMailReq,
+    ) -> Result<(), AdminError> {
+        let scope = self.scope(region.as_ref());
+        let op = format!("revoke_global_mail {}", request.id);
+
+        let route = multi::MAIL_GLOBAL_REVOKE.to(&scope, PartitionMap::REGION.0);
+        let revoked = self.ask(route, &request, "multi").await;
+        let revoked = revoked.and_then(|rsp| check(rsp.retcode));
+
+        self.finish(caller, &op, &scope, None, revoked).await
+    }
+
+    pub async fn set_calendar_entries(
+        &self,
+        caller: &Caller,
+        region: Option<Region>,
+        request: SetCalendarEntriesReq,
+    ) -> Result<(), AdminError> {
+        let scope = self.scope(region.as_ref());
+        let set = self.set_calendar(&scope, &request).await;
+
+        self.finish(caller, "set_calendar_entries", &scope, None, set)
+            .await
+    }
+
+    pub async fn remove_calendar_entries(
+        &self,
+        caller: &Caller,
+        region: Option<Region>,
+        request: RemoveCalendarEntriesReq,
+    ) -> Result<(), AdminError> {
+        let scope = self.scope(region.as_ref());
+
+        let route = multi::ACTIVITY_CALENDAR_REMOVE.to(&scope, PartitionMap::REGION.0);
+        let removed = self.ask(route, &request, "multi").await;
+        let removed = removed.and_then(|rsp| check(rsp.retcode));
+
+        self.finish(caller, "remove_calendar_entries", &scope, None, removed)
+            .await
+    }
+
+    pub async fn list_dead_ops(
+        &self,
+        caller: &Caller,
+        region: Option<Region>,
+        request: ListDeadOfflineOpsReq,
+    ) -> Result<Vec<DeadOfflineOp>, AdminError> {
+        let scope = self.scope(region.as_ref());
+        let target = (request.uid != 0).then_some(Uid(request.uid));
+
+        let route = dbgate::OFFLINE_OP_DEAD_LIST.to(&scope);
+        let listed = self.ask(route, &request, "dbgate").await;
+        let listed = listed.and_then(|rsp| check(rsp.retcode).map(|()| rsp.ops));
+
+        self.finish(caller, "list_dead_ops", &scope, target, listed)
+            .await
+    }
+
+    /// The parked payload as `OfflineOp` JSON, or as base64 with the error when it does not decode.
+    pub async fn show_dead_op(
+        &self,
+        caller: &Caller,
+        region: Option<Region>,
+        uid: Uid,
+        seq: u64,
+    ) -> Result<String, AdminError> {
+        let scope = self.scope(region.as_ref());
+        let op = format!("show_dead_op {seq}");
+
+        let row = self.read_dead(&scope, uid, seq).await;
+        let shown = row.map(|row| match OfflineOp::decode(&row.payload) {
+            Ok(parked) => parked.to_json(),
+            Err(error) => format!("{} (does not decode: {error})", BASE64.encode(&row.payload)),
+        });
+
+        self.finish(caller, &op, &scope, Some(uid), shown).await
+    }
+
+    /// Re-adds the op under its `replay_request`, so a retried replay is queued once.
+    pub async fn replay_dead_op(
+        &self,
+        caller: &Caller,
+        region: Option<Region>,
+        uid: Uid,
+        seq: u64,
+    ) -> Result<(u64, bool), AdminError> {
+        let scope = self.scope(region.as_ref());
+        let op = format!("replay_dead_op {seq}");
+        let replayed = self.replay(&scope, uid, seq).await;
+
+        self.finish(caller, &op, &scope, Some(uid), replayed).await
+    }
+
+    pub async fn discard_dead_op(
+        &self,
+        caller: &Caller,
+        region: Option<Region>,
+        uid: Uid,
+        seq: u64,
+    ) -> Result<(), AdminError> {
+        let scope = self.scope(region.as_ref());
+        let op = format!("discard_dead_op {seq}");
+
+        let deleted = self.delete_dead(&scope, uid, seq).await;
+        let discarded = match deleted {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(dead_missing(uid, seq)),
+            Err(error) => Err(error),
+        };
+
+        self.finish(caller, &op, &scope, Some(uid), discarded).await
+    }
+
+    /// One line per gate in server id order; a failing gate does not stop the rest.
+    pub async fn proto_op(
+        &self,
+        caller: &Caller,
+        region: Option<Region>,
+        op: ProtoOp,
+    ) -> Result<AdminOutcome, AdminError> {
+        let scope = self.scope(region.as_ref());
+        let name = match &op {
+            ProtoOp::Remap(remap) => format!("proto_remap {}", remap.version),
+            ProtoOp::ClearRemaps(clear) => format!("proto_clear_remaps {}", clear.version),
+            ProtoOp::LoadSchema(load) => format!("proto_load_schema {}", load.version),
+        };
+
+        let sent = self.each_gate(&scope, &op).await;
+        let outcome = match &sent {
+            Ok(report) if report.failed > 0 => {
+                format!("{} of {} gates failed", report.failed, report.gates)
+            }
+            Ok(_) => "ok".to_owned(),
+            Err(error) => error.to_string(),
+        };
+        self.record(caller, &name, &scope, None, outcome).await;
+
+        sent.map(|report| AdminOutcome {
+            lines: report.lines,
+        })
+    }
+
+    /// `None` clears the runtime window, so dispatch falls back to its config's.
+    pub async fn set_maintenance(
+        &self,
+        caller: &Caller,
+        region: Region,
+        window: Option<StopServerWindow>,
+    ) -> Result<(), AdminError> {
+        let op = match window {
+            Some(_) => "set_maintenance",
+            None => "clear_maintenance",
+        };
+        let put = self.put_maintenance(caller, &region, window.as_ref()).await;
+        let scope = Scope::Region(region);
+
+        self.finish(caller, op, &scope, None, put).await
+    }
+
+    pub async fn list_audit(
+        &self,
+        caller: &Caller,
+        request: ListAuditReq,
+    ) -> Result<Vec<AuditEntry>, AdminError> {
+        let target = (request.target_uid != 0).then_some(Uid(request.target_uid));
+        let route = sdk::AUDIT_LIST.to(self.broker.scope());
+
+        let listed = self.ask(route, &request, "sdk").await;
+        let listed = listed.and_then(|rsp| check(rsp.retcode).map(|()| rsp.entries));
+        let scope = self.broker.scope().clone();
+
+        self.finish(caller, "list_audit", &scope, target, listed)
+            .await
+    }
+
+    /// `held` must cover both sets; returns how many accounts changed.
+    pub async fn replace_permissions(
+        &self,
+        caller: &Caller,
+        held: &PermissionSet,
+        request: ReplacePermissionsReq,
+    ) -> Result<u32, AdminError> {
+        let op = format!("replace_permissions [{}] [{}]", request.from, request.to);
+        let replaced = self.replace(held, &request).await;
+        let scope = self.broker.scope().clone();
+
+        self.finish(caller, &op, &scope, None, replaced).await
+    }
+
     fn scope(&self, region: Option<&Region>) -> Scope {
         match region {
             Some(region) => Scope::Region(region.clone()),
@@ -188,11 +531,20 @@ impl AdminRouter {
         match (op, request.target) {
             (admin_op::Op::OnlineCount(_), _) => self.online_count(scope).await,
             (admin_op::Op::Announce(announce), _) => self.announce(scope, announce).await,
+            (admin_op::Op::QuestReport(_), _) => self.quest_report(scope, request).await,
             (_, None) => Err(AdminError::BadArgument(
                 "the op needs a target player".to_owned(),
             )),
             (admin_op::Op::Kick(_), Some(uid)) => self.kick(scope, uid).await,
             (admin_op::Op::SendMail(mail), Some(uid)) => self.send_mail(scope, uid, mail).await,
+            (admin_op::Op::AuditResult(verdict), Some(uid)) => {
+                let op = offline_op::Op::AuditResult(verdict.clone());
+                self.queue(scope, uid, op).await
+            }
+            (admin_op::Op::ChargeBack(charge), Some(uid)) => {
+                let op = offline_op::Op::ChargeBack(charge.clone());
+                self.queue(scope, uid, op).await
+            }
             (admin_op::Op::GrantItems(grant), Some(uid)) => {
                 match self.on_game(scope, uid, request).await {
                     Err(AdminError::PlayerOffline(offline)) if offline == uid => {
@@ -276,26 +628,52 @@ impl AdminRouter {
         }
     }
 
-    /// Queued by multi for the next login; a maybe-queued add is resent once under the same id.
+    /// Queued by multi for the next login.
     async fn queue_grant(
         &self,
         scope: &Scope,
         uid: Uid,
         op: &GrantItemsOp,
     ) -> Result<Vec<String>, AdminError> {
-        let partition = self.partition_of(scope, uid).await?;
         let grant = GrantItems {
             items: op.items.clone(),
             reason: GM_REASON,
             ..GrantItems::default()
         };
+        let op = offline_op(offline_op::Op::GrantItems(grant));
+        self.add_offline_op(scope, uid, op, fresh_request_id())
+            .await?;
+
+        Ok(vec!["queued for next login".to_owned()])
+    }
+
+    /// Multi pushes it to the game an online player is on, else it applies at the next login.
+    async fn queue(
+        &self,
+        scope: &Scope,
+        uid: Uid,
+        op: offline_op::Op,
+    ) -> Result<Vec<String>, AdminError> {
+        let added = self
+            .add_offline_op(scope, uid, offline_op(op), fresh_request_id())
+            .await?;
+
+        Ok(vec![format!("queued offline op {} for {uid}", added.seq)])
+    }
+
+    /// A maybe-queued add is resent once under the same request id, which multi queues once.
+    async fn add_offline_op(
+        &self,
+        scope: &Scope,
+        uid: Uid,
+        op: OfflineOp,
+        request_id: u64,
+    ) -> Result<AddOfflineOpRsp, AdminError> {
+        let partition = self.partition_of(scope, uid).await?;
         let request = AddOfflineOpReq {
             uid: uid.0,
-            op: Some(OfflineOp {
-                op: Some(offline_op::Op::GrantItems(grant)),
-                ..OfflineOp::default()
-            }),
-            request_id: rand::random::<u64>().max(1),
+            op: Some(op),
+            request_id,
             ..AddOfflineOpReq::default()
         };
         let route = multi::OFFLINE_OP_ADD.to(scope, partition.0);
@@ -309,7 +687,7 @@ impl AdminRouter {
         let rsp = sent.map_err(|error| broker_error("multi", error))?;
 
         match Retcode(rsp.retcode) {
-            Retcode::SUCC => Ok(vec!["queued for next login".to_owned()]),
+            Retcode::SUCC => Ok(rsp),
             Retcode::PLAYER_NOT_EXIST => Err(AdminError::NotFound(format!("player {uid}"))),
             refused => Err(AdminError::Rejected(refused)),
         }
@@ -561,10 +939,535 @@ impl AdminRouter {
 
         AdminError::from_command_rsp(uid, rsp)
     }
+
+    /// Uid 0 to the named game, else the lowest live one.
+    async fn quest_report(
+        &self,
+        scope: &Scope,
+        request: &AdminRequest,
+    ) -> Result<Vec<String>, AdminError> {
+        let game = match request.server {
+            Some(game) => game,
+            None => self.lowest_live_game(scope).await?,
+        };
+
+        self.send(scope, game, Uid(0), request).await
+    }
+
+    async fn lowest_live_game(&self, scope: &Scope) -> Result<ServerId, AdminError> {
+        let games = self
+            .servers(scope, u32::from(ServiceKind::Game as u8))
+            .await?;
+        let live = games
+            .iter()
+            .filter(|game| ServerState::from_status(game.status) == ServerState::Live)
+            .filter_map(|game| ServerId::new(game.server_id))
+            .min();
+
+        live.ok_or_else(|| AdminError::Unavailable("game".to_owned()))
+    }
+
+    async fn standing<Q: Message>(
+        &self,
+        rpc: &Rpc<Q, AccountRsp>,
+        request: &Q,
+        account_id: u32,
+    ) -> Result<AccountInfo, AdminError> {
+        let rsp = self
+            .ask(rpc.to(self.broker.scope()), request, "sdk")
+            .await?;
+
+        match Retcode(rsp.retcode) {
+            Retcode::SUCC => answered(rsp.account),
+            Retcode::ACCOUNT_NOT_EXIST => {
+                Err(AdminError::NotFound(format!("account {account_id}")))
+            }
+            Retcode::FAIL => Err(AdminError::BadArgument(rsp.reason)),
+            refused => Err(AdminError::Rejected(refused)),
+        }
+    }
+
+    /// Not being online is fine for the kick that follows a ban or a delete.
+    async fn uid_standing_call<Q: Message>(
+        &self,
+        scope: &Scope,
+        rpc: &Rpc<Q, UidStandingRsp>,
+        request: &Q,
+        uid: Uid,
+        kick: Kick,
+    ) -> Result<UidStandingRsp, AdminError> {
+        let rsp = self.ask(rpc.to(scope), request, "dbgate").await?;
+        match Retcode(rsp.retcode) {
+            Retcode::SUCC => {}
+            Retcode::ACCOUNT_NOT_EXIST => {
+                return Err(AdminError::NotFound(format!("player {uid}")));
+            }
+            refused => return Err(AdminError::Rejected(refused)),
+        }
+
+        if kick == Kick::After {
+            match self.kick(scope, uid).await {
+                Ok(_) | Err(AdminError::PlayerOffline(_)) => {}
+                Err(error) => return Err(error),
+            }
+        }
+
+        Ok(rsp)
+    }
+
+    async fn set_calendar(
+        &self,
+        scope: &Scope,
+        request: &SetCalendarEntriesReq,
+    ) -> Result<(), AdminError> {
+        for entry in &request.entries {
+            let (kind, id) = (entry.kind, entry.id);
+            if !CALENDAR_KINDS.contains(&kind) {
+                return Err(AdminError::BadArgument(format!(
+                    "entry {kind}/{id} has an unknown kind"
+                )));
+            }
+            if entry.begin_ms >= entry.end_ms {
+                return Err(AdminError::BadArgument(format!(
+                    "entry {kind}/{id} does not end after it begins"
+                )));
+            }
+        }
+
+        let route = multi::ACTIVITY_CALENDAR_SET.to(scope, PartitionMap::REGION.0);
+        let rsp = self.ask(route, request, "multi").await?;
+
+        check(rsp.retcode)
+    }
+
+    /// The one row at `(uid, seq)`, read through the list's cursor.
+    async fn read_dead(
+        &self,
+        scope: &Scope,
+        uid: Uid,
+        seq: u64,
+    ) -> Result<DeadOfflineOp, AdminError> {
+        let request = ListDeadOfflineOpsReq {
+            uid: uid.0,
+            after_uid: uid.0,
+            after_seq: seq.saturating_sub(1),
+            limit: 1,
+            ..ListDeadOfflineOpsReq::default()
+        };
+        let route = dbgate::OFFLINE_OP_DEAD_LIST.to(scope);
+        let rsp = self.ask(route, &request, "dbgate").await?;
+        check(rsp.retcode)?;
+
+        let row = rsp.ops.into_iter().next();
+        row.filter(|row| row.uid == uid.0 && row.seq == seq)
+            .ok_or_else(|| dead_missing(uid, seq))
+    }
+
+    async fn delete_dead(&self, scope: &Scope, uid: Uid, seq: u64) -> Result<bool, AdminError> {
+        let request = DeleteDeadOfflineOpReq {
+            uid: uid.0,
+            seq,
+            ..DeleteDeadOfflineOpReq::default()
+        };
+        let route = dbgate::OFFLINE_OP_DEAD_DELETE.to(scope);
+        let rsp = self.ask(route, &request, "dbgate").await?;
+        check(rsp.retcode)?;
+
+        Ok(rsp.deleted)
+    }
+
+    /// 015's order: the add, then the delete, nothing in between.
+    async fn replay(&self, scope: &Scope, uid: Uid, seq: u64) -> Result<(u64, bool), AdminError> {
+        let row = self.read_dead(scope, uid, seq).await?;
+        let Ok(op) = OfflineOp::decode(&row.payload) else {
+            return Err(AdminError::BadArgument(
+                "payload does not decode; discard it".to_owned(),
+            ));
+        };
+
+        let added = self
+            .add_offline_op(scope, uid, op, row.replay_request)
+            .await?;
+        self.delete_dead(scope, uid, seq).await?;
+
+        Ok((added.seq, added.duplicate))
+    }
+
+    async fn each_gate(&self, scope: &Scope, op: &ProtoOp) -> Result<GateReport, AdminError> {
+        let mut gates: Vec<ServerId> = self
+            .servers(scope, u32::from(ServiceKind::Gate as u8))
+            .await?
+            .iter()
+            .filter_map(|gate| ServerId::new(gate.server_id))
+            .collect();
+        if gates.is_empty() {
+            return Err(AdminError::Unavailable("gate".to_owned()));
+        }
+        gates.sort();
+
+        let mut report = GateReport {
+            gates: gates.len(),
+            ..GateReport::default()
+        };
+        for gate in gates {
+            let id = gate.get();
+            match self.gate_op(scope, gate, op).await {
+                Ok(warnings) => {
+                    report.lines.push(format!("gate {id}: ok"));
+                    let indented = warnings.iter().map(|warning| format!("  {warning}"));
+                    report.lines.extend(indented);
+                }
+                Err(error) => {
+                    report.failed += 1;
+                    report.lines.push(format!("gate {id}: {error}"));
+                }
+            }
+        }
+
+        Ok(report)
+    }
+
+    /// A schema load's warnings, none for the others.
+    async fn gate_op(
+        &self,
+        scope: &Scope,
+        gate: ServerId,
+        op: &ProtoOp,
+    ) -> Result<Vec<String>, AdminError> {
+        match op {
+            ProtoOp::Remap(remap) => {
+                let route = gate::PROTO_REMAP.to(scope, gate);
+                let rsp = self.ask(route, remap, "gate").await?;
+                gate_answer(rsp.retcode, rsp.error).map(|()| Vec::new())
+            }
+            ProtoOp::ClearRemaps(clear) => {
+                let route = gate::PROTO_CLEAR_REMAPS.to(scope, gate);
+                let rsp = self.ask(route, clear, "gate").await?;
+                gate_answer(rsp.retcode, rsp.error).map(|()| Vec::new())
+            }
+            ProtoOp::LoadSchema(load) => {
+                let route = gate::PROTO_LOAD_SCHEMA.to(scope, gate);
+                let rsp = self.ask(route, load, "gate").await?;
+                gate_answer(rsp.retcode, rsp.error).map(|()| rsp.warnings)
+            }
+        }
+    }
+
+    async fn put_maintenance(
+        &self,
+        caller: &Caller,
+        region: &Region,
+        window: Option<&StopServerWindow>,
+    ) -> Result<(), AdminError> {
+        let value_json = match window {
+            Some(window) if window.begin_unix_secs >= window.end_unix_secs => {
+                return Err(AdminError::BadArgument(
+                    "the window does not end after it begins".to_owned(),
+                ));
+            }
+            Some(window) => serde_json::to_string(window)
+                .map_err(|error| AdminError::Internal(error.to_string()))?,
+            None => String::new(),
+        };
+        let request = PutSettingReq {
+            key: maintenance_key(region),
+            value_json,
+            updated_by: caller.to_string(),
+            ..PutSettingReq::default()
+        };
+        let route = sdk::SETTING_PUT.to(self.broker.scope());
+        let rsp = self.ask(route, &request, "sdk").await?;
+
+        match Retcode(rsp.retcode) {
+            Retcode::SUCC => Ok(()),
+            Retcode::FAIL => Err(AdminError::BadArgument(
+                "sdk refused the maintenance setting".to_owned(),
+            )),
+            refused => Err(AdminError::Rejected(refused)),
+        }
+    }
+
+    async fn replace(
+        &self,
+        held: &PermissionSet,
+        request: &ReplacePermissionsReq,
+    ) -> Result<u32, AdminError> {
+        let from = parse_set(&request.from)?;
+        let to = parse_set(&request.to)?;
+        check_grant(held, &to, &from)?;
+
+        let write = ReplacePermissionsReq {
+            from: from.to_db_string(),
+            to: to.to_db_string(),
+            ..ReplacePermissionsReq::default()
+        };
+        let route = sdk::ACCOUNT_REPLACE_PERMISSIONS.to(self.broker.scope());
+        let rsp = self.ask(route, &write, "sdk").await?;
+
+        match Retcode(rsp.retcode) {
+            Retcode::SUCC => Ok(rsp.changed),
+            Retcode::FAIL => Err(AdminError::BadArgument(
+                "sdk could not read the sets".to_owned(),
+            )),
+            refused => Err(AdminError::Rejected(refused)),
+        }
+    }
+
+    async fn export(&self, scope: &Scope, uid: Uid) -> Result<ExportedPlayer, AdminError> {
+        let request = LoadPlayerReq {
+            uid: uid.0,
+            ..LoadPlayerReq::default()
+        };
+        let rsp = self
+            .ask(dbgate::PLAYER_LOAD.to(scope), &request, "dbgate")
+            .await?;
+        check(rsp.retcode)?;
+        if !rsp.exists {
+            return Err(AdminError::NotFound(format!("player {uid}")));
+        }
+
+        let mut blocks = rsp.blocks;
+        if rsp.next_block_id != 0 {
+            blocks.extend(self.blocks_after(scope, uid, rsp.next_block_id).await?);
+        }
+
+        let located = self.locate_all(scope, &[uid]).await?;
+        let was_online = located.iter().any(|player| {
+            player.uid == uid.0
+                && matches!(
+                    player.presence,
+                    PlayerPresence::ONLINE | PlayerPresence::SAVE_WAIT
+                )
+        });
+
+        Ok(ExportedPlayer {
+            uid: uid.0,
+            data_version: rsp.data_version,
+            nickname: rsp.nickname,
+            level: rsp.level,
+            player_blob: rsp.blob,
+            blocks: blocks.into_iter().map(exported_block).collect(),
+            was_online,
+            ..ExportedPlayer::default()
+        })
+    }
+
+    /// Every stored block past `after`, page by page.
+    async fn blocks_after(
+        &self,
+        scope: &Scope,
+        uid: Uid,
+        mut after: u32,
+    ) -> Result<Vec<BlockData>, AdminError> {
+        let mut blocks = Vec::new();
+        loop {
+            let request = LoadBlocksReq {
+                uid: uid.0,
+                after_block_id: after,
+                ..LoadBlocksReq::default()
+            };
+            let page = self
+                .ask(dbgate::BLOCK_LOAD.to(scope), &request, "dbgate")
+                .await?;
+            check(page.retcode)?;
+            blocks.extend(page.blocks);
+
+            match page.next_block_id {
+                0 => return Ok(blocks),
+                next if next <= after => {
+                    return Err(AdminError::Internal(format!(
+                        "dbgate paged blocks of {uid} backwards"
+                    )));
+                }
+                next => after = next,
+            }
+        }
+    }
+
+    /// 035's import order: hold, check offline, the player row, the blocks, then the old blocks.
+    async fn import(
+        &self,
+        scope: &Scope,
+        uid: Uid,
+        player: ExportedPlayer,
+        expected_data_version: u32,
+    ) -> Result<u32, AdminError> {
+        if player.uid != uid.0 {
+            return Err(AdminError::BadArgument(format!(
+                "the export holds player {}, not {uid}",
+                player.uid
+            )));
+        }
+        self.hold(scope, uid).await?;
+        let located = self.locate_all(scope, &[uid]).await?;
+        let online = located
+            .iter()
+            .any(|row| row.uid == uid.0 && row.presence != PlayerPresence::OFFLINE);
+        if online {
+            return Err(must_be_offline());
+        }
+
+        let request = ImportPlayerReq {
+            uid: uid.0,
+            expected_data_version,
+            nickname: player.nickname,
+            level: player.level,
+            blob: player.player_blob,
+            ..ImportPlayerReq::default()
+        };
+        let rsp = self
+            .ask(dbgate::PLAYER_IMPORT.to(scope), &request, "dbgate")
+            .await?;
+        check(rsp.retcode)?;
+        match rsp.result {
+            SaveResult::WRITTEN => {}
+            SaveResult::STALE => {
+                return Err(AdminError::BadArgument(
+                    "save changed since export; pass the current version".to_owned(),
+                ));
+            }
+            SaveResult::REJECTED => {
+                return Err(AdminError::BadArgument(
+                    "blob failed verification".to_owned(),
+                ));
+            }
+            other => {
+                return Err(AdminError::Internal(format!(
+                    "dbgate answered the import with {other:?}"
+                )));
+            }
+        }
+
+        let stored: BTreeMap<u32, u32> = self
+            .blocks_after(scope, uid, 0)
+            .await?
+            .into_iter()
+            .map(|block| (block.block_id, block.data_version))
+            .collect();
+        self.write_blocks(scope, uid, &player.blocks, &stored)
+            .await?;
+
+        let kept: BTreeSet<u32> = player.blocks.iter().map(|block| block.block_id).collect();
+        let old: Vec<u32> = stored.into_keys().filter(|id| !kept.contains(id)).collect();
+        self.delete_old_blocks(scope, uid, &old).await?;
+
+        Ok(rsp.stored_data_version)
+    }
+
+    async fn hold(&self, scope: &Scope, uid: Uid) -> Result<(), AdminError> {
+        let request = HoldLoginsReq {
+            uid: uid.0,
+            hold_ms: IMPORT_HOLD_MS,
+            ..HoldLoginsReq::default()
+        };
+        let rsp = self
+            .ask(node::PLAYER_HOLD.to(scope), &request, "node")
+            .await?;
+
+        match Retcode(rsp.retcode).is_success() {
+            true => Ok(()),
+            false => Err(AdminError::Unavailable("node".to_owned())),
+        }
+    }
+
+    /// Each block one version above the stored one, 1 when new.
+    async fn write_blocks(
+        &self,
+        scope: &Scope,
+        uid: Uid,
+        blocks: &[ExportedBlock],
+        stored: &BTreeMap<u32, u32>,
+    ) -> Result<(), AdminError> {
+        for group in blocks.chunks(BLOCK_SAVE_GROUP) {
+            let writes = group.iter().map(|block| BlockData {
+                block_id: block.block_id,
+                data_version: stored.get(&block.block_id).map_or(1, |version| version + 1),
+                blob: block.blob.clone(),
+                ..BlockData::default()
+            });
+            let request = SaveBlocksReq {
+                uid: uid.0,
+                blocks: writes.collect(),
+                ..SaveBlocksReq::default()
+            };
+            let rsp = self
+                .ask(dbgate::BLOCK_SAVE.to(scope), &request, "dbgate")
+                .await?;
+            check(rsp.retcode)?;
+
+            let unwritten = rsp
+                .results
+                .iter()
+                .find(|result| result.result != SaveResult::WRITTEN);
+            if let Some(result) = unwritten {
+                return Err(AdminError::Internal(format!(
+                    "block {} of {uid} not written: {:?}",
+                    result.block_id, result.result
+                )));
+            }
+        }
+
+        Ok(())
+    }
+
+    async fn delete_old_blocks(
+        &self,
+        scope: &Scope,
+        uid: Uid,
+        old: &[u32],
+    ) -> Result<(), AdminError> {
+        let mut left = old.len();
+        for group in old.chunks(MAX_BLOCKS_PER_DELETE) {
+            let request = DeleteBlocksReq {
+                uid: uid.0,
+                block_ids: group.to_vec(),
+                ..DeleteBlocksReq::default()
+            };
+            let rsp = self
+                .ask(dbgate::BLOCK_DELETE.to(scope), &request, "dbgate")
+                .await;
+            let stayed = || {
+                AdminError::Internal(format!(
+                    "import wrote the export but left {left} old blocks"
+                ))
+            };
+            match rsp.map(|rsp| Retcode(rsp.retcode)) {
+                Ok(retcode) if retcode.is_success() => left -= group.len(),
+                Ok(Retcode::ANOTHER_LOGIN) => return Err(must_be_offline()),
+                _ => return Err(stayed()),
+            }
+        }
+
+        Ok(())
+    }
 }
 
 /// The first locate and one more after a `NotHere`.
 const LOCATE_ATTEMPTS: usize = 2;
+
+const IMPORT_HOLD_MS: u32 = 30_000;
+
+const BLOCK_SAVE_GROUP: usize = 16;
+
+/// dbgate's default `max_blocks_per_delete`.
+const MAX_BLOCKS_PER_DELETE: usize = 1000;
+
+/// 036's `CalendarKind` codes: activity, gacha banner, battle pass season.
+const CALENDAR_KINDS: [u32; 3] = [1, 2, 3];
+
+/// Whether a uid's session is kicked once dbgate took the change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kick {
+    No,
+    After,
+}
+
+#[derive(Default)]
+struct GateReport {
+    lines: Vec<String>,
+    gates: usize,
+    failed: usize,
+}
 
 const GM_REASON: u32 = ActionReasonType::GM.0.cast_unsigned();
 
@@ -583,6 +1486,10 @@ pub fn op_name(op: Option<&admin_op::Op>) -> &'static str {
         Some(admin_op::Op::SendMail(_)) => "send_mail",
         Some(admin_op::Op::Custom(_)) => "custom",
         Some(admin_op::Op::Godmode(_)) => "godmode",
+        Some(admin_op::Op::UnlockMap(_)) => "unlock_map",
+        Some(admin_op::Op::QuestReport(_)) => "quest_report",
+        Some(admin_op::Op::AuditResult(_)) => "audit_result",
+        Some(admin_op::Op::ChargeBack(_)) => "charge_back",
         None => "none",
     }
 }
@@ -622,6 +1529,43 @@ fn mail_body_of(op: &SendMailOp) -> MailBody {
     }
 }
 
+fn offline_op(op: offline_op::Op) -> OfflineOp {
+    OfflineOp {
+        op: Some(op),
+        ..OfflineOp::default()
+    }
+}
+
+fn fresh_request_id() -> u64 {
+    rand::random::<u64>().max(1)
+}
+
+fn exported_block(block: BlockData) -> ExportedBlock {
+    ExportedBlock {
+        block_id: block.block_id,
+        data_version: block.data_version,
+        blob: block.blob,
+        ..ExportedBlock::default()
+    }
+}
+
+fn must_be_offline() -> AdminError {
+    AdminError::BadArgument("player must be offline".to_owned())
+}
+
+fn dead_missing(uid: Uid, seq: u64) -> AdminError {
+    AdminError::NotFound(format!("dead op {uid}/{seq}"))
+}
+
+/// A gate's refusal carries its own text; one without text names the retcode.
+fn gate_answer(retcode: i32, error: String) -> Result<(), AdminError> {
+    match Retcode(retcode) {
+        retcode if retcode.is_success() => Ok(()),
+        retcode if error.is_empty() => Err(AdminError::Rejected(retcode)),
+        _ => Err(AdminError::BadArgument(error)),
+    }
+}
+
 fn check(retcode: i32) -> Result<(), AdminError> {
     match Retcode(retcode) {
         retcode if retcode.is_success() => Ok(()),
@@ -658,21 +1602,36 @@ fn broker_error(service: &'static str, error: BrokerError) -> AdminError {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::{ItemCount, ItemId};
-    use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use open_shen_common::proto::{CalendarEntryBin, EntryConditionBin};
+    use open_shen_types::{ItemCount, ItemId, UnixMillis};
+    use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
     use tokio::task::JoinHandle;
 
     use super::*;
-    use crate::admin::{CustomOp, KickOp, OnlineCountOp, TeleportOp};
+    use crate::admin::{
+        CustomOp, ExportedBlock, KickOp, OnlineCountOp, QuestReportOp, TeleportOp, UnlockMapOp,
+    };
+    use crate::catalogue::gate;
     use crate::config::BrokerConfig;
     use crate::identity::Identity;
     use crate::in_process::InProcessBus;
     use crate::incoming::Service;
     use crate::proto::{
-        AddOfflineOpRsp, AdminCommandRsp, AdminErrorCode, AdminOp, AppendAuditReq, AppendAuditRsp,
-        CommandServersRsp, CreateAccountRsp, FindPlayerRsp, GetAccountRsp, KickPlayerRsp,
-        ListServersRsp, LocatePlayersRsp, OnlineCountRsp, RunCommandRsp, SendMailRsp,
-        SetPermissionsRsp, online_count_rsp,
+        AccountIdReq, AccountRsp, AddOfflineOpRsp, AdminCommandRsp, AdminErrorCode, AdminOp,
+        AppendAuditReq, AppendAuditRsp, AuditKind, AuditResult, BlockData, BlockSaveResult,
+        CalendarKeyBin, ChargeBack, CommandServersRsp, CreateAccountRsp, DeleteBlocksReq,
+        DeleteBlocksRsp, DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp, FieldRemapEntry,
+        FindPlayerRsp, GetAccountRsp, HoldLoginsReq, HoldLoginsRsp, ImportPlayerReq,
+        ImportPlayerRsp, KickPlayerRsp, ListAuditRsp, ListDeadOfflineOpsRsp, ListServersRsp,
+        LoadBlocksReq, LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp, LocatePlayersRsp,
+        OnlineCountRsp, ProtoLoadSchemaReq, ProtoLoadSchemaRsp, ProtoRemapReq, ProtoRemapRsp,
+        PutSettingReq, PutSettingRsp, RemoveCalendarEntriesRsp, ReplacePermissionsRsp,
+        RevokeGlobalMailRsp, RunCommandRsp, SaveBlocksReq, SaveBlocksRsp, SaveResult,
+        SendGlobalMailRsp, SendMailRsp, ServerStatus, SetCalendarEntriesRsp, SetPermissionsRsp,
+        UidReq, online_count_rsp,
     };
     use crate::subject::{Delivery, QueueGroup};
 
@@ -738,6 +1697,7 @@ mod tests {
             caller: console(),
             region: None,
             target: Some(UID),
+            server: None,
             op: AdminOp {
                 op: Some(op),
                 ..AdminOp::default()
@@ -1782,5 +2742,1403 @@ mod tests {
             AdminError::from_command_rsp(UID, rsp),
             Err(AdminError::Internal("world gone".to_owned()))
         );
+    }
+
+    fn server_info(kind: ServiceKind, id: u32, status: ServerStatus) -> ServerInfo {
+        ServerInfo {
+            kind: u32::from(kind as u8),
+            server_id: id,
+            status,
+            ..ServerInfo::default()
+        }
+    }
+
+    /// Answers `server.list` with the servers of the asked kind.
+    async fn listed(
+        bus: &InProcessBus,
+        servers: Vec<ServerInfo>,
+    ) -> UnboundedReceiver<ListServersReq> {
+        let answer = move |request: &ListServersReq| ListServersRsp {
+            servers: servers
+                .iter()
+                .filter(|server| request.kind == 0 || server.kind == request.kind)
+                .cloned()
+                .collect(),
+            ..ListServersRsp::default()
+        };
+        let node = broker(bus, ServiceKind::Node, 1);
+        fake(node, |node| node.route(&node::SERVER_LIST), answer).await
+    }
+
+    /// Answers every kick with `outcome`, and keeps each one.
+    async fn kicks(bus: &InProcessBus, outcome: KickOutcome) -> UnboundedReceiver<KickPlayerReq> {
+        let answer = move |_: &KickPlayerReq| KickPlayerRsp {
+            outcome,
+            ..KickPlayerRsp::default()
+        };
+        let node = broker(bus, ServiceKind::Node, 1);
+        fake(node, |node| node.route(&node::PLAYER_KICK), answer).await
+    }
+
+    fn quest_report(server: Option<u32>) -> AdminRequest {
+        AdminRequest {
+            target: None,
+            server: server.and_then(ServerId::new),
+            ..request(admin_op::Op::QuestReport(QuestReportOp {
+                json: true,
+                main_id: 353,
+                ..QuestReportOp::default()
+            }))
+        }
+    }
+
+    #[tokio::test]
+    async fn an_online_unlock_map_goes_to_the_game_holding_the_player() {
+        let bus = InProcessBus::new();
+        let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
+        let mut game = game(&bus, 2).await;
+        let _audits = answered_audits(&bus).await;
+        let router = router(&bus);
+        let unlock = request(admin_op::Op::UnlockMap(UnlockMapOp::default()));
+
+        let run = tokio::spawn(async move { router.run(unlock).await });
+        let asked = answer(&mut game, output("unlocked 312 points, 94 areas")).await;
+
+        assert!(matches!(
+            asked.op.unwrap().op,
+            Some(admin_op::Op::UnlockMap(_))
+        ));
+        assert_eq!(
+            run.await.unwrap().unwrap().lines,
+            ["unlocked 312 points, 94 areas"]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_offline_unlock_map_is_player_offline() {
+        let bus = InProcessBus::new();
+        let _node = node(&bus, vec![LocatePlayersRsp::default()]).await;
+        let _audits = answered_audits(&bus).await;
+        let unlock = request(admin_op::Op::UnlockMap(UnlockMapOp::default()));
+        let ran = router(&bus).run(unlock).await;
+        assert_eq!(ran, Err(AdminError::PlayerOffline(UID)));
+    }
+
+    #[tokio::test]
+    async fn quest_report_goes_to_the_named_game_else_the_lowest_live_one() {
+        let bus = InProcessBus::new();
+        let games = vec![
+            server_info(ServiceKind::Game, 4, ServerStatus::LIVE),
+            server_info(ServiceKind::Game, 2, ServerStatus::DRAINING),
+            server_info(ServiceKind::Game, 3, ServerStatus::LIVE),
+            server_info(ServiceKind::Gate, 1, ServerStatus::LIVE),
+        ];
+        let _servers = listed(&bus, games).await;
+        let mut asked = Vec::new();
+        for id in [2, 3, 4] {
+            let game = broker(&bus, ServiceKind::Game, id);
+            let pick = move |game: &Broker| {
+                game.route_to(&game::ADMIN_COMMAND, ServerId::new(id).unwrap())
+            };
+            let answer = move |_: &AdminCommandReq| output(&format!("report of game {id}"));
+            asked.push(fake(game, pick, answer).await);
+        }
+        let _audits = answered_audits(&bus).await;
+
+        let lowest = router(&bus).run(quest_report(None)).await;
+        let named = router(&bus).run(quest_report(Some(4))).await;
+
+        assert_eq!(lowest.unwrap().lines, ["report of game 3"]);
+        assert_eq!(named.unwrap().lines, ["report of game 4"]);
+        let sent = asked[1].recv().await.unwrap();
+        assert_eq!(sent.uid, 0);
+        let Some(admin_op::Op::QuestReport(report)) = sent.op.unwrap().op else {
+            panic!("the game got another op");
+        };
+        assert_eq!((report.json, report.main_id), (true, 353));
+        assert!(asked[0].try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn audit_result_and_charge_back_are_appended_through_the_uids_partition() {
+        let bus = InProcessBus::new();
+        let _servers = multi_servers(&bus, 2).await;
+        let mut adds = offline_adds(&bus, Retcode::SUCC).await;
+        let _audits = answered_audits(&bus).await;
+        let verdict = AuditResult {
+            kind: AuditKind::NICKNAME,
+            content: "Traveler".to_owned(),
+            pass: true,
+            ..AuditResult::default()
+        };
+        let charge = ChargeBack {
+            currency: 201,
+            amount: 100,
+            ..ChargeBack::default()
+        };
+
+        let audited = router(&bus)
+            .run(request(admin_op::Op::AuditResult(verdict.clone())))
+            .await;
+        let charged = router(&bus)
+            .run(request(admin_op::Op::ChargeBack(charge.clone())))
+            .await;
+
+        assert_eq!(
+            audited.unwrap().lines,
+            ["queued offline op 0 for 100000001"]
+        );
+        assert!(charged.is_ok());
+        let first = adds.recv().await.unwrap();
+        assert_eq!(first.uid, UID.0);
+        assert_ne!(first.request_id, 0);
+        assert_eq!(
+            first.op.unwrap().op,
+            Some(offline_op::Op::AuditResult(verdict))
+        );
+        let second = adds.recv().await.unwrap();
+        assert_eq!(
+            second.op.unwrap().op,
+            Some(offline_op::Op::ChargeBack(charge))
+        );
+    }
+
+    #[tokio::test]
+    async fn an_account_ban_goes_to_sdk_and_sends_no_kick() {
+        let bus = InProcessBus::new();
+        let answer = |_: &BanAccountReq| AccountRsp {
+            account: Some(account("")),
+            ..AccountRsp::default()
+        };
+        let sdk = broker(&bus, ServiceKind::Sdk, 1);
+        let mut bans = fake(sdk, |sdk| sdk.route(&sdk::ACCOUNT_BAN), answer).await;
+        let mut kicks = kicks(&bus, KickOutcome::KICKED).await;
+        let _audits = answered_audits(&bus).await;
+        let ban = BanAccountReq {
+            account_id: 7,
+            until_ms: 0,
+            reason: "spam".to_owned(),
+            ..BanAccountReq::default()
+        };
+
+        let banned = router(&bus).ban_account(&token(), ban.clone()).await;
+
+        assert_eq!(banned.unwrap().account_id, 7);
+        assert_eq!(bans.recv().await.unwrap(), ban);
+        assert!(kicks.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_failed_ban_is_a_bad_argument_with_its_reason() {
+        let bus = InProcessBus::new();
+        let answer = |_: &BanAccountReq| AccountRsp {
+            retcode: Retcode::FAIL.0,
+            reason: "the ban ends in the past".to_owned(),
+            ..AccountRsp::default()
+        };
+        let sdk = broker(&bus, ServiceKind::Sdk, 1);
+        let _bans = fake(sdk, |sdk| sdk.route(&sdk::ACCOUNT_BAN), answer).await;
+        let _audits = answered_audits(&bus).await;
+
+        let banned = router(&bus)
+            .ban_account(&token(), BanAccountReq::default())
+            .await;
+
+        let reason = "the ban ends in the past".to_owned();
+        assert_eq!(banned, Err(AdminError::BadArgument(reason)));
+    }
+
+    #[tokio::test]
+    async fn each_account_standing_change_goes_to_its_sdk_subject() {
+        let changes = [
+            (StandingChange::Unban, &sdk::ACCOUNT_UNBAN),
+            (StandingChange::Delete, &sdk::ACCOUNT_DELETE),
+            (StandingChange::Reactivate, &sdk::ACCOUNT_REACTIVATE),
+        ];
+        for (change, subject) in changes {
+            let bus = InProcessBus::new();
+            let answer = |_: &AccountIdReq| AccountRsp {
+                account: Some(account("")),
+                ..AccountRsp::default()
+            };
+            let sdk = broker(&bus, ServiceKind::Sdk, 1);
+            let mut asked = fake(sdk, |sdk| sdk.route(subject), answer).await;
+            let _audits = answered_audits(&bus).await;
+
+            let changed = router(&bus)
+                .account_standing(&token(), change, AccountId(7))
+                .await;
+
+            assert_eq!(changed.unwrap().account_id, 7, "{change:?}");
+            assert_eq!(asked.recv().await.unwrap().account_id, 7);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_uid_ban_goes_to_dbgate_then_kicks_through_node() {
+        let bus = InProcessBus::new();
+        let answer = |request: &BanUidReq| UidStandingRsp {
+            banned_until_ms: request.until_ms,
+            ..UidStandingRsp::default()
+        };
+        let dbgate = broker(&bus, ServiceKind::Dbgate, 1);
+        let mut bans = fake(dbgate, |dbgate| dbgate.route(&dbgate::PLAYER_BAN), answer).await;
+        let mut kicks = kicks(&bus, KickOutcome::KICKED).await;
+        let _audits = answered_audits(&bus).await;
+        let ban = BanUidReq {
+            uid: UID.0,
+            until_ms: 99,
+            reason: "cheating".to_owned(),
+            ..BanUidReq::default()
+        };
+
+        let banned = router(&bus).ban_uid(&token(), None, ban.clone()).await;
+
+        assert_eq!(banned.unwrap().banned_until_ms, 99);
+        assert_eq!(bans.recv().await.unwrap(), ban);
+        let kick = kicks.recv().await.unwrap();
+        assert_eq!(
+            (kick.uid, kick.reason),
+            (UID.0, CloseReason::ServerKick.code())
+        );
+    }
+
+    #[tokio::test]
+    async fn a_uid_ban_of_an_offline_player_succeeds() {
+        let bus = InProcessBus::new();
+        let dbgate = broker(&bus, ServiceKind::Dbgate, 1);
+        let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_BAN);
+        let _bans = fake(dbgate, pick, |_| UidStandingRsp::default()).await;
+        let _kicks = kicks(&bus, KickOutcome::NOT_ONLINE).await;
+        let _audits = answered_audits(&bus).await;
+        let ban = BanUidReq {
+            uid: UID.0,
+            ..BanUidReq::default()
+        };
+
+        let banned = router(&bus).ban_uid(&token(), None, ban).await;
+
+        assert!(banned.is_ok(), "{banned:?}");
+    }
+
+    #[tokio::test]
+    async fn a_player_delete_kicks_and_an_unban_does_not() {
+        let cases = [
+            (StandingChange::Delete, &dbgate::PLAYER_DELETE, true),
+            (StandingChange::Unban, &dbgate::PLAYER_UNBAN, false),
+            (
+                StandingChange::Reactivate,
+                &dbgate::PLAYER_REACTIVATE,
+                false,
+            ),
+        ];
+        for (change, subject, kicked) in cases {
+            let bus = InProcessBus::new();
+            let dbgate = broker(&bus, ServiceKind::Dbgate, 1);
+            let pick = |dbgate: &Broker| dbgate.route(subject);
+            let mut asked = fake(dbgate, pick, |_| UidStandingRsp::default()).await;
+            let mut kicks = kicks(&bus, KickOutcome::KICKED).await;
+            let _audits = answered_audits(&bus).await;
+
+            let changed = router(&bus).uid_standing(&token(), None, change, UID).await;
+
+            assert!(changed.is_ok(), "{change:?}");
+            assert_eq!(asked.recv().await.unwrap().uid, UID.0);
+            assert_eq!(kicks.try_recv().is_ok(), kicked, "{change:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn reactivation_after_the_purge_is_not_found() {
+        let bus = InProcessBus::new();
+        let purged = |_: &AccountIdReq| AccountRsp {
+            retcode: Retcode::ACCOUNT_NOT_EXIST.0,
+            ..AccountRsp::default()
+        };
+        let sdk = broker(&bus, ServiceKind::Sdk, 1);
+        let _accounts = fake(sdk, |sdk| sdk.route(&sdk::ACCOUNT_REACTIVATE), purged).await;
+        let purged = |_: &UidReq| UidStandingRsp {
+            retcode: Retcode::ACCOUNT_NOT_EXIST.0,
+            ..UidStandingRsp::default()
+        };
+        let dbgate = broker(&bus, ServiceKind::Dbgate, 1);
+        let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_REACTIVATE);
+        let _uids = fake(dbgate, pick, purged).await;
+        let _audits = answered_audits(&bus).await;
+        let reactivate = StandingChange::Reactivate;
+
+        let account = router(&bus)
+            .account_standing(&token(), reactivate, AccountId(7))
+            .await;
+        let player = router(&bus)
+            .uid_standing(&token(), None, reactivate, UID)
+            .await;
+
+        assert_eq!(account, Err(AdminError::NotFound("account 7".to_owned())));
+        assert_eq!(
+            player,
+            Err(AdminError::NotFound("player 100000001".to_owned()))
+        );
+    }
+
+    fn global_mail(created_before_ms: u64) -> SendGlobalMailReq {
+        SendGlobalMailReq {
+            mail: Some(mail_body_of(&SendMailOp {
+                title: "Patch".to_owned(),
+                content: "Compensation".to_owned(),
+                ..SendMailOp::default()
+            })),
+            begin_at_ms: 1_000,
+            end_at_ms: 2_000,
+            created_before_ms,
+            ..SendGlobalMailReq::default()
+        }
+    }
+
+    fn calendar_entry(kind: u32, begin_ms: u64, end_ms: u64) -> CalendarEntryBin {
+        CalendarEntryBin {
+            kind,
+            id: 5_072_001,
+            ref_id: 5072,
+            begin_ms,
+            end_ms,
+            conditions: vec![EntryConditionBin {
+                kind: 1,
+                params: vec![20],
+                ..EntryConditionBin::default()
+            }],
+            payload: vec![8, 1],
+            ..CalendarEntryBin::default()
+        }
+    }
+
+    /// Answers `activity.calendar.set` on partition 0, and keeps each request.
+    async fn calendar_sets(bus: &InProcessBus) -> UnboundedReceiver<SetCalendarEntriesReq> {
+        let multi = broker(bus, ServiceKind::Multi, 1);
+        let pick = |multi: &Broker| multi.route_part(&multi::ACTIVITY_CALENDAR_SET, 0);
+        fake(multi, pick, |_| SetCalendarEntriesRsp::default()).await
+    }
+
+    #[tokio::test]
+    async fn global_mail_and_calendar_entries_go_to_partition_zero() {
+        let bus = InProcessBus::new();
+        let multi = broker(&bus, ServiceKind::Multi, 1);
+        let pick = |multi: &Broker| multi.route_part(&multi::MAIL_GLOBAL_SEND, 0);
+        let answer = |_: &SendGlobalMailReq| SendGlobalMailRsp {
+            id: 5,
+            ..SendGlobalMailRsp::default()
+        };
+        let mut sends = fake(multi, pick, answer).await;
+        let multi = broker(&bus, ServiceKind::Multi, 1);
+        let pick = |multi: &Broker| multi.route_part(&multi::MAIL_GLOBAL_REVOKE, 0);
+        let mut revokes = fake(multi, pick, |_| RevokeGlobalMailRsp::default()).await;
+        let mut sets = calendar_sets(&bus).await;
+        let multi = broker(&bus, ServiceKind::Multi, 1);
+        let pick = |multi: &Broker| multi.route_part(&multi::ACTIVITY_CALENDAR_REMOVE, 0);
+        let mut removes = fake(multi, pick, |_| RemoveCalendarEntriesRsp::default()).await;
+        let _audits = answered_audits(&bus).await;
+        let router = router(&bus);
+        let revoke = RevokeGlobalMailReq {
+            id: 5,
+            ..RevokeGlobalMailReq::default()
+        };
+        let set = SetCalendarEntriesReq {
+            entries: vec![calendar_entry(1, 1_000, 2_000)],
+            ..SetCalendarEntriesReq::default()
+        };
+        let remove = RemoveCalendarEntriesReq {
+            keys: vec![CalendarKeyBin {
+                kind: 1,
+                id: 5_072_001,
+                ..CalendarKeyBin::default()
+            }],
+            ..RemoveCalendarEntriesReq::default()
+        };
+
+        let sent = router
+            .send_global_mail(&token(), None, global_mail(9))
+            .await;
+        let revoked = router
+            .revoke_global_mail(&token(), None, revoke.clone())
+            .await;
+        let set_ok = router.set_calendar_entries(&token(), None, set).await;
+        let removed = router
+            .remove_calendar_entries(&token(), None, remove.clone())
+            .await;
+
+        assert_eq!(sent, Ok(5));
+        assert_eq!((revoked, set_ok, removed), (Ok(()), Ok(()), Ok(())));
+        assert_eq!(sends.recv().await.unwrap(), global_mail(9));
+        assert_eq!(revokes.recv().await.unwrap(), revoke);
+        assert_eq!(sets.recv().await.unwrap().entries.len(), 1);
+        assert_eq!(removes.recv().await.unwrap(), remove);
+    }
+
+    #[tokio::test]
+    async fn global_mail_without_created_before_gets_the_send_time() {
+        let bus = InProcessBus::new();
+        let multi = broker(&bus, ServiceKind::Multi, 1);
+        let pick = |multi: &Broker| multi.route_part(&multi::MAIL_GLOBAL_SEND, 0);
+        let mut sends = fake(multi, pick, |_| SendGlobalMailRsp::default()).await;
+        let _audits = answered_audits(&bus).await;
+
+        let before = UnixMillis::now().0;
+        let sent = router(&bus)
+            .send_global_mail(&token(), None, global_mail(0))
+            .await;
+        let after = UnixMillis::now().0;
+
+        assert!(sent.is_ok());
+        let created_before = sends.recv().await.unwrap().created_before_ms;
+        assert!(
+            (before..=after).contains(&created_before),
+            "{created_before}"
+        );
+    }
+
+    #[tokio::test]
+    async fn calendar_set_carries_kind_id_ref_window_conditions_and_payload() {
+        let bus = InProcessBus::new();
+        let mut sets = calendar_sets(&bus).await;
+        let _audits = answered_audits(&bus).await;
+        let set = SetCalendarEntriesReq {
+            entries: vec![calendar_entry(2, 1_000, 2_000)],
+            ..SetCalendarEntriesReq::default()
+        };
+
+        let ran = router(&bus).set_calendar_entries(&token(), None, set).await;
+
+        assert_eq!(ran, Ok(()));
+        let sent = sets.recv().await.unwrap();
+        assert_eq!(sent.entries, [calendar_entry(2, 1_000, 2_000)]);
+    }
+
+    #[tokio::test]
+    async fn a_calendar_entry_with_begin_after_end_is_bad_argument() {
+        let bus = InProcessBus::new();
+        let mut sets = calendar_sets(&bus).await;
+        let _audits = answered_audits(&bus).await;
+        for (begin, end) in [(2_000, 1_000), (1_000, 1_000)] {
+            let set = SetCalendarEntriesReq {
+                entries: vec![calendar_entry(1, 1, 2), calendar_entry(1, begin, end)],
+                ..SetCalendarEntriesReq::default()
+            };
+
+            let ran = router(&bus).set_calendar_entries(&token(), None, set).await;
+
+            assert!(matches!(ran, Err(AdminError::BadArgument(_))), "{ran:?}");
+        }
+        assert!(sets.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn an_unspecified_calendar_kind_is_bad_argument() {
+        let bus = InProcessBus::new();
+        let mut sets = calendar_sets(&bus).await;
+        let _audits = answered_audits(&bus).await;
+        for kind in [0, 4] {
+            let set = SetCalendarEntriesReq {
+                entries: vec![calendar_entry(kind, 1_000, 2_000)],
+                ..SetCalendarEntriesReq::default()
+            };
+
+            let ran = router(&bus).set_calendar_entries(&token(), None, set).await;
+
+            assert!(matches!(ran, Err(AdminError::BadArgument(_))), "{ran:?}");
+        }
+        assert!(sets.try_recv().is_err());
+    }
+
+    fn charge_back_op() -> OfflineOp {
+        OfflineOp {
+            op: Some(offline_op::Op::ChargeBack(ChargeBack {
+                currency: 201,
+                amount: 100,
+                ..ChargeBack::default()
+            })),
+            ..OfflineOp::default()
+        }
+    }
+
+    fn dead(seq: u64, payload: Vec<u8>) -> DeadOfflineOp {
+        DeadOfflineOp {
+            uid: UID.0,
+            seq,
+            kind: 6,
+            payload,
+            reason: "currency gone".to_owned(),
+            replay_request: 77,
+            ..DeadOfflineOp::default()
+        }
+    }
+
+    /// Answers every dead-letter list with `rows`, and keeps each request.
+    async fn dead_rows(
+        bus: &InProcessBus,
+        rows: Vec<DeadOfflineOp>,
+    ) -> UnboundedReceiver<ListDeadOfflineOpsReq> {
+        let answer = move |_: &ListDeadOfflineOpsReq| ListDeadOfflineOpsRsp {
+            ops: rows.clone(),
+            ..ListDeadOfflineOpsRsp::default()
+        };
+        let dbgate = broker(bus, ServiceKind::Dbgate, 1);
+        let pick = |dbgate: &Broker| dbgate.route(&dbgate::OFFLINE_OP_DEAD_LIST);
+        fake(dbgate, pick, answer).await
+    }
+
+    /// Answers every dead-letter delete with `deleted`, and keeps each request.
+    async fn dead_deletes(
+        bus: &InProcessBus,
+        deleted: bool,
+        events: Option<UnboundedSender<&'static str>>,
+    ) -> UnboundedReceiver<DeleteDeadOfflineOpReq> {
+        let answer = move |_: &DeleteDeadOfflineOpReq| {
+            if let Some(events) = &events {
+                events.send("delete").unwrap();
+            }
+            DeleteDeadOfflineOpRsp {
+                deleted,
+                ..DeleteDeadOfflineOpRsp::default()
+            }
+        };
+        let dbgate = broker(bus, ServiceKind::Dbgate, 1);
+        let pick = |dbgate: &Broker| dbgate.route(&dbgate::OFFLINE_OP_DEAD_DELETE);
+        fake(dbgate, pick, answer).await
+    }
+
+    #[tokio::test]
+    async fn list_dead_ops_passes_the_filter_and_cursor() {
+        let bus = InProcessBus::new();
+        let mut lists = dead_rows(&bus, vec![dead(4, Vec::new())]).await;
+        let _audits = answered_audits(&bus).await;
+        let list = ListDeadOfflineOpsReq {
+            uid: UID.0,
+            after_uid: UID.0,
+            after_seq: 3,
+            limit: 20,
+            ..ListDeadOfflineOpsReq::default()
+        };
+
+        let listed = router(&bus)
+            .list_dead_ops(&token(), None, list.clone())
+            .await;
+
+        assert_eq!(listed.unwrap()[0].seq, 4);
+        assert_eq!(lists.recv().await.unwrap(), list);
+    }
+
+    #[tokio::test]
+    async fn dead_show_prints_the_payload_as_json() {
+        let bus = InProcessBus::new();
+        let rows = vec![dead(4, charge_back_op().encode_to_vec())];
+        let mut lists = dead_rows(&bus, rows).await;
+        let _audits = answered_audits(&bus).await;
+
+        let shown = router(&bus).show_dead_op(&token(), None, UID, 4).await;
+
+        assert_eq!(shown.unwrap(), charge_back_op().to_json());
+        let read = lists.recv().await.unwrap();
+        assert_eq!((read.uid, read.after_uid), (UID.0, UID.0));
+        assert_eq!((read.after_seq, read.limit), (3, 1));
+    }
+
+    #[tokio::test]
+    async fn a_dead_payload_that_does_not_decode_shows_as_base64() {
+        let bus = InProcessBus::new();
+        let _lists = dead_rows(&bus, vec![dead(4, vec![0xff])]).await;
+        let _audits = answered_audits(&bus).await;
+
+        let shown = router(&bus)
+            .show_dead_op(&token(), None, UID, 4)
+            .await
+            .unwrap();
+
+        assert!(shown.starts_with("/w== "), "{shown}");
+    }
+
+    #[tokio::test]
+    async fn dead_show_of_a_missing_row_is_not_found() {
+        for rows in [Vec::new(), vec![dead(5, Vec::new())]] {
+            let bus = InProcessBus::new();
+            let _lists = dead_rows(&bus, rows).await;
+            let _audits = answered_audits(&bus).await;
+
+            let shown = router(&bus).show_dead_op(&token(), None, UID, 4).await;
+
+            let missing = AdminError::NotFound("dead op 100000001/4".to_owned());
+            assert_eq!(shown, Err(missing));
+        }
+    }
+
+    #[tokio::test]
+    async fn dead_replay_adds_with_the_replay_request_then_deletes() {
+        let bus = InProcessBus::new();
+        let _lists = dead_rows(&bus, vec![dead(4, charge_back_op().encode_to_vec())]).await;
+        let _servers = multi_servers(&bus, 2).await;
+        let (events, mut order) = unbounded_channel();
+        let added = events.clone();
+        let answer = move |_: &AddOfflineOpReq| {
+            added.send("add").unwrap();
+            AddOfflineOpRsp {
+                seq: 12,
+                ..AddOfflineOpRsp::default()
+            }
+        };
+        let multi = broker(&bus, ServiceKind::Multi, 1);
+        let pick = |multi: &Broker| multi.route_part(&multi::OFFLINE_OP_ADD, owner().0);
+        let mut adds = fake(multi, pick, answer).await;
+        let mut deletes = dead_deletes(&bus, true, Some(events)).await;
+        let _audits = answered_audits(&bus).await;
+
+        let replayed = router(&bus).replay_dead_op(&token(), None, UID, 4).await;
+
+        assert_eq!(replayed, Ok((12, false)));
+        let add = adds.recv().await.unwrap();
+        assert_eq!((add.uid, add.request_id), (UID.0, 77));
+        assert_eq!(add.op, Some(charge_back_op()));
+        let delete = deletes.recv().await.unwrap();
+        assert_eq!((delete.uid, delete.seq), (UID.0, 4));
+        assert_eq!(order.recv().await, Some("add"));
+        assert_eq!(order.recv().await, Some("delete"));
+    }
+
+    #[tokio::test]
+    async fn a_retried_dead_replay_appends_once() {
+        let bus = InProcessBus::new();
+        let _lists = dead_rows(&bus, vec![dead(4, charge_back_op().encode_to_vec())]).await;
+        let _servers = multi_servers(&bus, 2).await;
+        let added = Arc::new(AtomicUsize::new(0));
+        let answer = move |_: &AddOfflineOpReq| AddOfflineOpRsp {
+            seq: 12,
+            duplicate: added.fetch_add(1, Ordering::Relaxed) > 0,
+            ..AddOfflineOpRsp::default()
+        };
+        let multi = broker(&bus, ServiceKind::Multi, 1);
+        let pick = |multi: &Broker| multi.route_part(&multi::OFFLINE_OP_ADD, owner().0);
+        let mut adds = fake(multi, pick, answer).await;
+        let dbgate = broker(&bus, ServiceKind::Dbgate, 1);
+        let route = dbgate.route(&dbgate::OFFLINE_OP_DEAD_DELETE);
+        let mut deletes = dbgate.serve(&route, Delivery::Fanout).await.unwrap();
+        let _audits = answered_audits(&bus).await;
+        let router = router(&bus);
+
+        let deleting = tokio::spawn(async move {
+            let lost = deletes.next().await.unwrap();
+            lost.fail(FailStatus::Internal, "lost").await.unwrap();
+            let second = deletes.next().await.unwrap();
+            let rsp = DeleteDeadOfflineOpRsp {
+                deleted: true,
+                ..DeleteDeadOfflineOpRsp::default()
+            };
+            second.reply(&rsp).await.unwrap();
+        });
+        let first = router.replay_dead_op(&token(), None, UID, 4).await;
+        let second = router.replay_dead_op(&token(), None, UID, 4).await;
+        deleting.await.unwrap();
+
+        assert!(first.is_err());
+        assert_eq!(second, Ok((12, true)));
+        let ids = [adds.recv().await.unwrap(), adds.recv().await.unwrap()];
+        assert_eq!(ids.map(|add| add.request_id), [77, 77]);
+    }
+
+    #[tokio::test]
+    async fn a_dead_payload_that_does_not_decode_is_not_replayed() {
+        let bus = InProcessBus::new();
+        let _lists = dead_rows(&bus, vec![dead(4, vec![0xff])]).await;
+        let mut deletes = dead_deletes(&bus, true, None).await;
+        let _audits = answered_audits(&bus).await;
+
+        let replayed = router(&bus).replay_dead_op(&token(), None, UID, 4).await;
+
+        let refused = "payload does not decode; discard it".to_owned();
+        assert_eq!(replayed, Err(AdminError::BadArgument(refused)));
+        assert!(deletes.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn dead_discard_deletes_only() {
+        let bus = InProcessBus::new();
+        let mut deletes = dead_deletes(&bus, true, None).await;
+        let _audits = answered_audits(&bus).await;
+
+        let discarded = router(&bus).discard_dead_op(&token(), None, UID, 4).await;
+
+        assert_eq!(discarded, Ok(()));
+        let delete = deletes.recv().await.unwrap();
+        assert_eq!((delete.uid, delete.seq), (UID.0, 4));
+
+        let bus = InProcessBus::new();
+        let _deletes = dead_deletes(&bus, false, None).await;
+        let _audits = answered_audits(&bus).await;
+        let discarded = router(&bus).discard_dead_op(&token(), None, UID, 4).await;
+        let missing = AdminError::NotFound("dead op 100000001/4".to_owned());
+        assert_eq!(discarded, Err(missing));
+    }
+
+    /// Answers `proto.remap` on gate `id` with `error` as a failure, or success when empty.
+    async fn remapper(
+        bus: &InProcessBus,
+        id: u32,
+        error: &str,
+    ) -> UnboundedReceiver<ProtoRemapReq> {
+        let error = error.to_owned();
+        let answer = move |_: &ProtoRemapReq| ProtoRemapRsp {
+            retcode: if error.is_empty() { 0 } else { Retcode::FAIL.0 },
+            error: error.clone(),
+            ..ProtoRemapRsp::default()
+        };
+        let gate = broker(bus, ServiceKind::Gate, id);
+        let pick =
+            move |gate: &Broker| gate.route_to(&gate::PROTO_REMAP, ServerId::new(id).unwrap());
+        fake(gate, pick, answer).await
+    }
+
+    fn remap() -> ProtoOp {
+        ProtoOp::Remap(ProtoRemapReq {
+            version: "v72".to_owned(),
+            entries: vec![FieldRemapEntry {
+                message: "SceneEntityInfo".to_owned(),
+                field: "entity_id".to_owned(),
+                number: 9,
+                ..FieldRemapEntry::default()
+            }],
+            ..ProtoRemapReq::default()
+        })
+    }
+
+    #[tokio::test]
+    async fn proto_remap_reaches_every_live_gate_and_reports_each() {
+        let bus = InProcessBus::new();
+        let servers = vec![
+            server_info(ServiceKind::Gate, 2, ServerStatus::LIVE),
+            server_info(ServiceKind::Game, 5, ServerStatus::LIVE),
+            server_info(ServiceKind::Gate, 1, ServerStatus::LIVE),
+        ];
+        let mut lists = listed(&bus, servers).await;
+        let mut first = remapper(&bus, 1, "").await;
+        let mut second = remapper(&bus, 2, "").await;
+        let _audits = answered_audits(&bus).await;
+
+        let ran = router(&bus).proto_op(&token(), None, remap()).await;
+
+        assert_eq!(ran.unwrap().lines, ["gate 1: ok", "gate 2: ok"]);
+        assert_eq!(
+            lists.recv().await.unwrap().kind,
+            u32::from(ServiceKind::Gate as u8)
+        );
+        let ProtoOp::Remap(sent) = remap() else {
+            unreachable!()
+        };
+        assert_eq!(first.recv().await.unwrap(), sent);
+        assert_eq!(second.recv().await.unwrap(), sent);
+    }
+
+    #[tokio::test]
+    async fn a_schema_load_lists_each_gates_warnings_under_it() {
+        let bus = InProcessBus::new();
+        let servers = vec![server_info(ServiceKind::Gate, 1, ServerStatus::LIVE)];
+        let _lists = listed(&bus, servers).await;
+        let answer = |_: &ProtoLoadSchemaReq| ProtoLoadSchemaRsp {
+            warnings: vec!["Foo.bar has no number".to_owned()],
+            ..ProtoLoadSchemaRsp::default()
+        };
+        let gate = broker(&bus, ServiceKind::Gate, 1);
+        let pick =
+            |gate: &Broker| gate.route_to(&gate::PROTO_LOAD_SCHEMA, ServerId::new(1).unwrap());
+        let _loads = fake(gate, pick, answer).await;
+        let _audits = answered_audits(&bus).await;
+        let load = ProtoOp::LoadSchema(ProtoLoadSchemaReq {
+            version: "v72".to_owned(),
+            dir: "/schemas/v72".to_owned(),
+            ..ProtoLoadSchemaReq::default()
+        });
+
+        let ran = router(&bus).proto_op(&token(), None, load).await;
+
+        assert_eq!(
+            ran.unwrap().lines,
+            ["gate 1: ok", "  Foo.bar has no number"]
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failing_gate_does_not_stop_the_remap_on_the_others() {
+        let bus = InProcessBus::new();
+        let servers = vec![
+            server_info(ServiceKind::Gate, 1, ServerStatus::LIVE),
+            server_info(ServiceKind::Gate, 2, ServerStatus::LIVE),
+            server_info(ServiceKind::Gate, 3, ServerStatus::DRAINING),
+        ];
+        let _lists = listed(&bus, servers).await;
+        let _first = remapper(&bus, 1, "no field SceneEntityInfo.entity_id").await;
+        let mut third = remapper(&bus, 3, "").await;
+        let mut audits = audits(&bus).await;
+        let router = router(&bus);
+
+        let run = tokio::spawn(async move { router.proto_op(&token(), None, remap()).await });
+        let append = audits.next().await.unwrap();
+        let outcome = append.message.entry.clone().unwrap().outcome;
+        append.reply(&AppendAuditRsp::default()).await.unwrap();
+
+        let lines = run.await.unwrap().unwrap().lines;
+        assert_eq!(
+            lines,
+            [
+                "gate 1: no field SceneEntityInfo.entity_id",
+                "gate 2: gate is unavailable",
+                "gate 3: ok"
+            ]
+        );
+        assert!(third.recv().await.is_some());
+        assert_eq!(outcome, "2 of 3 gates failed");
+    }
+
+    #[tokio::test]
+    async fn a_region_without_gates_is_unavailable_for_a_proto_op() {
+        let bus = InProcessBus::new();
+        let _lists = listed(&bus, Vec::new()).await;
+        let _audits = answered_audits(&bus).await;
+
+        let ran = router(&bus).proto_op(&token(), None, remap()).await;
+
+        assert_eq!(ran, Err(AdminError::Unavailable("gate".to_owned())));
+    }
+
+    fn window() -> StopServerWindow {
+        StopServerWindow {
+            begin_unix_secs: 1_800_000_000,
+            end_unix_secs: 1_800_003_600,
+            url: "https://status.example".to_owned(),
+            message: "Patch 7.2".to_owned(),
+            allow_ips: vec!["10.0.0.1".parse().unwrap()],
+        }
+    }
+
+    async fn setting_puts(bus: &InProcessBus) -> UnboundedReceiver<PutSettingReq> {
+        let sdk = broker(bus, ServiceKind::Sdk, 1);
+        fake(
+            sdk,
+            |sdk| sdk.route(&sdk::SETTING_PUT),
+            |_| PutSettingRsp::default(),
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn set_maintenance_puts_the_window_under_the_region_key() {
+        let bus = InProcessBus::new();
+        let mut puts = setting_puts(&bus).await;
+        let _audits = answered_audits(&bus).await;
+        let east = Region::new("east").unwrap();
+
+        let set = router(&bus)
+            .set_maintenance(&token(), east, Some(window()))
+            .await;
+
+        assert_eq!(set, Ok(()));
+        let put = puts.recv().await.unwrap();
+        assert_eq!(put.key, "maintenance/east");
+        assert_eq!(put.updated_by, "token ops");
+        let stored: StopServerWindow = serde_json::from_str(&put.value_json).unwrap();
+        assert_eq!(stored, window());
+    }
+
+    #[tokio::test]
+    async fn clear_maintenance_puts_an_empty_value() {
+        let bus = InProcessBus::new();
+        let mut puts = setting_puts(&bus).await;
+        let _audits = answered_audits(&bus).await;
+        let east = Region::new("east").unwrap();
+
+        let cleared = router(&bus).set_maintenance(&token(), east, None).await;
+
+        assert_eq!(cleared, Ok(()));
+        let put = puts.recv().await.unwrap();
+        assert_eq!(
+            (put.key.as_str(), put.value_json.as_str()),
+            ("maintenance/east", "")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_maintenance_window_that_ends_before_it_begins_is_bad_argument() {
+        let bus = InProcessBus::new();
+        let mut puts = setting_puts(&bus).await;
+        let _audits = answered_audits(&bus).await;
+        let backwards = StopServerWindow {
+            end_unix_secs: 1_700_000_000,
+            ..window()
+        };
+
+        let set = router(&bus)
+            .set_maintenance(&token(), Region::new("east").unwrap(), Some(backwards))
+            .await;
+
+        assert!(matches!(set, Err(AdminError::BadArgument(_))), "{set:?}");
+        assert!(puts.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn list_audit_passes_the_filter_to_sdk() {
+        let bus = InProcessBus::new();
+        let answer = |_: &ListAuditReq| ListAuditRsp {
+            entries: vec![AuditEntry {
+                id: 3,
+                op: "kick".to_owned(),
+                ..AuditEntry::default()
+            }],
+            ..ListAuditRsp::default()
+        };
+        let sdk = broker(&bus, ServiceKind::Sdk, 1);
+        let mut lists = fake(sdk, |sdk| sdk.route(&sdk::AUDIT_LIST), answer).await;
+        let _audits = answered_audits(&bus).await;
+        let filter = ListAuditReq {
+            since_ms: 1,
+            until_ms: 2,
+            caller: "token ops".to_owned(),
+            target_uid: UID.0,
+            limit: 10,
+            ..ListAuditReq::default()
+        };
+
+        let rows = router(&bus).list_audit(&token(), filter.clone()).await;
+
+        assert_eq!(rows.unwrap()[0].op, "kick");
+        assert_eq!(lists.recv().await.unwrap(), filter);
+    }
+
+    async fn replacements(bus: &InProcessBus) -> UnboundedReceiver<ReplacePermissionsReq> {
+        let answer = |_: &ReplacePermissionsReq| ReplacePermissionsRsp {
+            changed: 3,
+            ..ReplacePermissionsRsp::default()
+        };
+        let sdk = broker(bus, ServiceKind::Sdk, 1);
+        fake(
+            sdk,
+            |sdk| sdk.route(&sdk::ACCOUNT_REPLACE_PERMISSIONS),
+            answer,
+        )
+        .await
+    }
+
+    fn replace(from: &str, to: &str) -> ReplacePermissionsReq {
+        ReplacePermissionsReq {
+            from: from.to_owned(),
+            to: to.to_owned(),
+            ..ReplacePermissionsReq::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn replace_permissions_sends_both_sets_and_returns_the_count() {
+        let bus = InProcessBus::new();
+        let mut sent = replacements(&bus).await;
+        let _audits = answered_audits(&bus).await;
+
+        let changed = router(&bus)
+            .replace_permissions(
+                &token(),
+                &set("*"),
+                replace("command.give", "command.tp, command.give"),
+            )
+            .await;
+
+        assert_eq!(changed, Ok(3));
+        let request = sent.recv().await.unwrap();
+        assert_eq!(request, replace("command.give", "command.give,command.tp"));
+    }
+
+    #[tokio::test]
+    async fn replace_permissions_is_refused_when_the_caller_does_not_cover_the_new_set() {
+        let bus = InProcessBus::new();
+        let mut sent = replacements(&bus).await;
+        let _audits = answered_audits(&bus).await;
+
+        let changed = router(&bus)
+            .replace_permissions(
+                &token(),
+                &set("command.give"),
+                replace("command.give", "command.*"),
+            )
+            .await;
+
+        assert_eq!(
+            changed,
+            Err(AdminError::PermissionDenied("command.*".to_owned()))
+        );
+        assert!(sent.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn replace_permissions_is_refused_when_the_caller_does_not_cover_from() {
+        let bus = InProcessBus::new();
+        let mut sent = replacements(&bus).await;
+        let _audits = answered_audits(&bus).await;
+
+        let changed = router(&bus)
+            .replace_permissions(&token(), &set("command.*"), replace("admin.*", ""))
+            .await;
+
+        assert_eq!(
+            changed,
+            Err(AdminError::PermissionDenied("admin.*".to_owned()))
+        );
+        assert!(sent.try_recv().is_err());
+    }
+
+    fn block(block_id: u32, data_version: u32) -> BlockData {
+        BlockData {
+            block_id,
+            data_version,
+            blob: block_id.to_le_bytes().to_vec(),
+            ..BlockData::default()
+        }
+    }
+
+    fn exported(uid: Uid, block_ids: impl IntoIterator<Item = u32>) -> ExportedPlayer {
+        let blocks = block_ids.into_iter().map(|block_id| ExportedBlock {
+            block_id,
+            data_version: 9,
+            blob: block_id.to_le_bytes().to_vec(),
+            ..ExportedBlock::default()
+        });
+        ExportedPlayer {
+            uid: uid.0,
+            data_version: 4,
+            nickname: "Traveler".to_owned(),
+            level: 60,
+            player_blob: vec![1, 2, 3],
+            blocks: blocks.collect(),
+            ..ExportedPlayer::default()
+        }
+    }
+
+    /// What an import asked dbgate and node.
+    struct Stored {
+        holds: UnboundedReceiver<HoldLoginsReq>,
+        imports: UnboundedReceiver<ImportPlayerReq>,
+        saves: UnboundedReceiver<SaveBlocksReq>,
+        deletes: UnboundedReceiver<DeleteBlocksReq>,
+    }
+
+    /// A stored player holding `blocks`, whose import answers `result`.
+    async fn stored(bus: &InProcessBus, blocks: Vec<BlockData>, result: SaveResult) -> Stored {
+        let dbgate = || broker(bus, ServiceKind::Dbgate, 1);
+        let pages = move |request: &LoadBlocksReq| LoadBlocksRsp {
+            blocks: blocks
+                .iter()
+                .filter(|block| block.block_id > request.after_block_id)
+                .cloned()
+                .collect(),
+            ..LoadBlocksRsp::default()
+        };
+        let _pages = fake(dbgate(), |dbgate| dbgate.route(&dbgate::BLOCK_LOAD), pages).await;
+        let import = move |request: &ImportPlayerReq| ImportPlayerRsp {
+            result,
+            stored_data_version: request.expected_data_version + 1,
+            ..ImportPlayerRsp::default()
+        };
+        let imports = fake(
+            dbgate(),
+            |dbgate| dbgate.route(&dbgate::PLAYER_IMPORT),
+            import,
+        )
+        .await;
+        let save = |request: &SaveBlocksReq| SaveBlocksRsp {
+            results: request
+                .blocks
+                .iter()
+                .map(|block| BlockSaveResult {
+                    block_id: block.block_id,
+                    result: SaveResult::WRITTEN,
+                    stored_data_version: block.data_version,
+                    ..BlockSaveResult::default()
+                })
+                .collect(),
+            ..SaveBlocksRsp::default()
+        };
+        let saves = fake(dbgate(), |dbgate| dbgate.route(&dbgate::BLOCK_SAVE), save).await;
+        let delete = |request: &DeleteBlocksReq| DeleteBlocksRsp {
+            deleted: u32::try_from(request.block_ids.len()).unwrap(),
+            ..DeleteBlocksRsp::default()
+        };
+        let deletes = fake(
+            dbgate(),
+            |dbgate| dbgate.route(&dbgate::BLOCK_DELETE),
+            delete,
+        )
+        .await;
+        let node = broker(bus, ServiceKind::Node, 1);
+        let holds = fake(
+            node,
+            |node| node.route(&node::PLAYER_HOLD),
+            |_| HoldLoginsRsp::default(),
+        )
+        .await;
+
+        Stored {
+            holds,
+            imports,
+            saves,
+            deletes,
+        }
+    }
+
+    #[tokio::test]
+    async fn export_reads_the_player_and_every_block_page() {
+        let bus = InProcessBus::new();
+        let load = |_: &LoadPlayerReq| LoadPlayerRsp {
+            exists: true,
+            data_version: 4,
+            nickname: "Traveler".to_owned(),
+            level: 60,
+            blob: vec![1, 2, 3],
+            blocks: vec![block(1, 2)],
+            next_block_id: 1,
+            ..LoadPlayerRsp::default()
+        };
+        let dbgate = broker(&bus, ServiceKind::Dbgate, 1);
+        let _loads = fake(dbgate, |dbgate| dbgate.route(&dbgate::PLAYER_LOAD), load).await;
+        let page = |request: &LoadBlocksReq| match request.after_block_id {
+            1 => LoadBlocksRsp {
+                blocks: vec![block(2, 5)],
+                next_block_id: 2,
+                ..LoadBlocksRsp::default()
+            },
+            _ => LoadBlocksRsp {
+                blocks: vec![block(3, 1)],
+                ..LoadBlocksRsp::default()
+            },
+        };
+        let dbgate = broker(&bus, ServiceKind::Dbgate, 1);
+        let _pages = fake(dbgate, |dbgate| dbgate.route(&dbgate::BLOCK_LOAD), page).await;
+        let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
+        let _audits = answered_audits(&bus).await;
+
+        let export = router(&bus)
+            .export_player(&token(), None, UID)
+            .await
+            .unwrap();
+
+        assert_eq!((export.uid, export.data_version), (UID.0, 4));
+        assert_eq!((export.nickname.as_str(), export.level), ("Traveler", 60));
+        assert_eq!(export.player_blob, [1, 2, 3]);
+        let blocks: Vec<_> = export
+            .blocks
+            .iter()
+            .map(|block| (block.block_id, block.data_version))
+            .collect();
+        assert_eq!(blocks, [(1, 2), (2, 5), (3, 1)]);
+        assert_eq!(export.blocks[1].blob, 2_u32.to_le_bytes());
+        assert!(export.was_online);
+    }
+
+    #[tokio::test]
+    async fn exporting_an_unknown_player_is_not_found() {
+        let bus = InProcessBus::new();
+        let dbgate = broker(&bus, ServiceKind::Dbgate, 1);
+        let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_LOAD);
+        let _loads = fake(dbgate, pick, |_| LoadPlayerRsp::default()).await;
+        let _audits = answered_audits(&bus).await;
+
+        let export = router(&bus).export_player(&token(), None, UID).await;
+
+        assert_eq!(
+            export,
+            Err(AdminError::NotFound("player 100000001".to_owned()))
+        );
+    }
+
+    #[tokio::test]
+    async fn import_into_another_uid_is_refused() {
+        let bus = InProcessBus::new();
+        let mut stored = stored(&bus, Vec::new(), SaveResult::WRITTEN).await;
+        let _audits = answered_audits(&bus).await;
+
+        let other = exported(Uid(100_000_002), [1]);
+        let imported = router(&bus)
+            .import_player(&token(), None, UID, other, 4)
+            .await;
+
+        assert!(
+            matches!(imported, Err(AdminError::BadArgument(_))),
+            "{imported:?}"
+        );
+        assert!(stored.holds.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn import_of_an_online_player_is_refused() {
+        for presence in [PlayerPresence::ONLINE, PlayerPresence::SAVE_WAIT] {
+            let bus = InProcessBus::new();
+            let mut stored = stored(&bus, Vec::new(), SaveResult::WRITTEN).await;
+            let _node = node(&bus, vec![located(presence, 2)]).await;
+            let _audits = answered_audits(&bus).await;
+
+            let imported = router(&bus)
+                .import_player(&token(), None, UID, exported(UID, [1]), 4)
+                .await;
+
+            let online = AdminError::BadArgument("player must be offline".to_owned());
+            assert_eq!(imported, Err(online), "{presence:?}");
+            assert_eq!(stored.holds.recv().await.unwrap().hold_ms, 30_000);
+            assert!(stored.imports.try_recv().is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refused_hold_is_node_unavailable() {
+        let bus = InProcessBus::new();
+        let answer = |_: &HoldLoginsReq| HoldLoginsRsp {
+            retcode: Retcode::ANOTHER_LOGIN.0,
+            ..HoldLoginsRsp::default()
+        };
+        let holder = broker(&bus, ServiceKind::Node, 1);
+        let _holds = fake(holder, |node| node.route(&node::PLAYER_HOLD), answer).await;
+        let _audits = answered_audits(&bus).await;
+
+        let imported = router(&bus)
+            .import_player(&token(), None, UID, exported(UID, [1]), 4)
+            .await;
+
+        assert_eq!(imported, Err(AdminError::Unavailable("node".to_owned())));
+    }
+
+    #[tokio::test]
+    async fn import_after_the_save_changed_is_stale() {
+        let bus = InProcessBus::new();
+        let mut stored = stored(&bus, Vec::new(), SaveResult::STALE).await;
+        let _node = node(&bus, vec![LocatePlayersRsp::default()]).await;
+        let _audits = answered_audits(&bus).await;
+
+        let imported = router(&bus)
+            .import_player(&token(), None, UID, exported(UID, [1]), 4)
+            .await;
+
+        let stale = "save changed since export; pass the current version".to_owned();
+        assert_eq!(imported, Err(AdminError::BadArgument(stale)));
+        let import = stored.imports.recv().await.unwrap();
+        assert_eq!((import.uid, import.expected_data_version), (UID.0, 4));
+        assert_eq!((import.nickname.as_str(), import.level), ("Traveler", 60));
+        assert_eq!(import.blob, [1, 2, 3]);
+        assert!(stored.saves.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn imported_blocks_are_written_one_version_up() {
+        let bus = InProcessBus::new();
+        let held = (1..=10).map(|id| block(id, 3)).collect();
+        let mut stored = stored(&bus, held, SaveResult::WRITTEN).await;
+        let _node = node(&bus, vec![located(PlayerPresence::OFFLINE, 0)]).await;
+        let _audits = answered_audits(&bus).await;
+
+        let imported = router(&bus)
+            .import_player(&token(), None, UID, exported(UID, 1..=20), 4)
+            .await;
+
+        assert_eq!(imported, Ok(5));
+        let first = stored.saves.recv().await.unwrap();
+        let second = stored.saves.recv().await.unwrap();
+        assert_eq!((first.blocks.len(), second.blocks.len()), (16, 4));
+        let written: Vec<_> = first
+            .blocks
+            .iter()
+            .chain(&second.blocks)
+            .map(|block| (block.block_id, block.data_version))
+            .collect();
+        let expected: Vec<_> = (1..=20)
+            .map(|id| (id, if id <= 10 { 4 } else { 1 }))
+            .collect();
+        assert_eq!(written, expected);
+        assert_eq!(first.blocks[0].blob, 1_u32.to_le_bytes());
+        assert!(stored.deletes.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn an_import_deletes_blocks_absent_from_the_export() {
+        let bus = InProcessBus::new();
+        let held = vec![block(1, 3), block(2, 3), block(3, 3)];
+        let mut stored = stored(&bus, held, SaveResult::WRITTEN).await;
+        let _node = node(&bus, vec![LocatePlayersRsp::default()]).await;
+        let _audits = answered_audits(&bus).await;
+
+        let imported = router(&bus)
+            .import_player(&token(), None, UID, exported(UID, [2]), 4)
+            .await;
+
+        assert_eq!(imported, Ok(5));
+        let delete = stored.deletes.recv().await.unwrap();
+        assert_eq!((delete.uid, delete.block_ids), (UID.0, vec![1, 3]));
+    }
+
+    #[tokio::test]
+    async fn an_import_deletes_more_than_1000_old_blocks_in_several_requests() {
+        let bus = InProcessBus::new();
+        let held = (1..=1500).map(|id| block(id, 1)).collect();
+        let mut stored = stored(&bus, held, SaveResult::WRITTEN).await;
+        let _node = node(&bus, vec![LocatePlayersRsp::default()]).await;
+        let _audits = answered_audits(&bus).await;
+
+        let imported = router(&bus)
+            .import_player(&token(), None, UID, exported(UID, []), 4)
+            .await;
+
+        assert_eq!(imported, Ok(5));
+        let first = stored.deletes.recv().await.unwrap().block_ids;
+        let second = stored.deletes.recv().await.unwrap().block_ids;
+        assert_eq!((first.len(), second.len()), (1000, 500));
+        assert_eq!((first[0], second[499]), (1, 1500));
+    }
+
+    #[tokio::test]
+    async fn a_refused_block_delete_says_which_blocks_stayed() {
+        let refusals = [
+            (
+                Retcode::ANOTHER_LOGIN,
+                AdminError::BadArgument("player must be offline".to_owned()),
+            ),
+            (
+                Retcode::SVR_ERROR,
+                AdminError::Internal("import wrote the export but left 2 old blocks".to_owned()),
+            ),
+        ];
+        for (retcode, refused) in refusals {
+            let bus = InProcessBus::new();
+            let held = vec![block(1, 3), block(2, 3)];
+            let dbgate = broker(&bus, ServiceKind::Dbgate, 1);
+            let pick = |dbgate: &Broker| dbgate.route(&dbgate::BLOCK_LOAD);
+            let answer = move |_: &LoadBlocksReq| LoadBlocksRsp {
+                blocks: held.clone(),
+                ..LoadBlocksRsp::default()
+            };
+            let _pages = fake(dbgate, pick, answer).await;
+            let dbgate = broker(&bus, ServiceKind::Dbgate, 1);
+            let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_IMPORT);
+            let written = |_: &ImportPlayerReq| ImportPlayerRsp {
+                result: SaveResult::WRITTEN,
+                stored_data_version: 5,
+                ..ImportPlayerRsp::default()
+            };
+            let _imports = fake(dbgate, pick, written).await;
+            let dbgate = broker(&bus, ServiceKind::Dbgate, 1);
+            let pick = |dbgate: &Broker| dbgate.route(&dbgate::BLOCK_DELETE);
+            let answer = move |_: &DeleteBlocksReq| DeleteBlocksRsp {
+                retcode: retcode.0,
+                ..DeleteBlocksRsp::default()
+            };
+            let _deletes = fake(dbgate, pick, answer).await;
+            let holder = broker(&bus, ServiceKind::Node, 1);
+            let pick = |node: &Broker| node.route(&node::PLAYER_HOLD);
+            let _holds = fake(holder, pick, |_| HoldLoginsRsp::default()).await;
+            let _node = node(&bus, vec![LocatePlayersRsp::default()]).await;
+            let _audits = answered_audits(&bus).await;
+
+            let imported = router(&bus)
+                .import_player(&token(), None, UID, exported(UID, []), 4)
+                .await;
+
+            assert_eq!(imported, Err(refused), "{retcode:?}");
+        }
     }
 }

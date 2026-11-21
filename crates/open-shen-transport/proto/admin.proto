@@ -1,6 +1,7 @@
 syntax = "proto3";
 package open_shen.transport;
 
+import "offline_op.proto";
 import "open_shen/common.proto";
 
 // Admin operations; the console, chat commands and the admin server all send them.
@@ -56,6 +57,12 @@ message QuestOp {
   bool force = 3;
 }
 
+// main_id 0: every main quest
+message QuestReportOp {
+  bool json = 1;
+  uint32 main_id = 2;
+}
+
 message HealOp {}
 
 message KickOp {}
@@ -80,11 +87,13 @@ message CustomOp {
   repeated string args = 2;
 }
 
+message UnlockMapOp {}
+
 message GodmodeOp {
   bool on = 1;
 }
 
-// 12, 13 and 15 to 17 belong to ops not built yet; never reuse them.
+// 12 belongs to GrantProduct, not built yet; never reuse it.
 message AdminOp {
   oneof op {
     GrantItemsOp grant_items = 1;
@@ -98,7 +107,11 @@ message AdminOp {
     AnnounceOp announce = 9;
     SendMailOp send_mail = 10;
     CustomOp custom = 11;
+    UnlockMapOp unlock_map = 13;
     GodmodeOp godmode = 14;
+    QuestReportOp quest_report = 15;
+    AuditResult audit_result = 16;   // appended as an offline op
+    ChargeBack charge_back = 17;     // appended as an offline op
   }
 }
 
@@ -152,4 +165,21 @@ message ServerAnnounce {
   string text = 1;
   uint32 seconds = 2;
   uint32 config_id = 3;
+}
+
+// Export and import; the admin server turns it into the API's PlayerExport.
+message ExportedBlock {
+  uint32 block_id = 1;
+  uint32 data_version = 2;
+  bytes blob = 3;
+}
+
+message ExportedPlayer {
+  uint32 uid = 1;
+  uint32 data_version = 2;
+  string nickname = 3;
+  uint32 level = 4;
+  bytes player_blob = 5;   // sealed for this uid, as stored
+  repeated ExportedBlock blocks = 6;
+  bool was_online = 7;     // the last save, so an online player's unsaved changes are missing
 }

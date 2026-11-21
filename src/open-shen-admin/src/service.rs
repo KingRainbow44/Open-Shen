@@ -198,6 +198,7 @@ impl AdminService for Admin {
             caller: call.caller,
             region,
             target,
+            server: None,
             op,
         };
         let ran = self.router.run(run).await.map_err(bad)?;

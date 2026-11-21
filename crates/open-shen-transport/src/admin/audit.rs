@@ -42,6 +42,20 @@ impl AdminRouter {
             Ok(_) => "ok".to_owned(),
             Err(error) => error.to_string(),
         };
+        self.record(caller, op, scope, target, outcome).await;
+
+        result
+    }
+
+    /// For a call whose outcome is more than ok or its error, like a partial proto op.
+    pub(super) async fn record(
+        &self,
+        caller: &Caller,
+        op: &str,
+        scope: &Scope,
+        target: Option<Uid>,
+        outcome: String,
+    ) {
         let entry = AuditEntry {
             at_ms: UnixMillis::now().0,
             caller: caller.to_string(),
@@ -52,7 +66,5 @@ impl AdminRouter {
             ..AuditEntry::default()
         };
         self.audit(entry).await;
-
-        result
     }
 }
