@@ -46,9 +46,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(on_player_event);
     r.login_notify(login::RANK, login::notify_all);
     r.on_request(deck::on_deck_save);
-    r.on_request(deck::on_change_deck_name);
     r.on_notify::<GCGOperationReq>(duel::on_operation);
-    r.on_request(duel::on_settle_option);
 }
 
 fn init(world: &mut World, init: &WorldInit) {

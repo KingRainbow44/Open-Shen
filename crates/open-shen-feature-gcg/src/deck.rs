@@ -310,8 +310,8 @@ pub(crate) fn on_deck_save(
     }
 }
 
-/// `GCGDSChangeDeckNameReq`; `is_only_check` validates without renaming.
-pub(crate) fn on_change_deck_name(
+/// Not registered: the 7.2 client has no command id for `GCGDSChangeDeckNameReq`.
+pub fn on_change_deck_name(
     world: &mut World,
     ctx: &HandlerCtx,
     req: GCGDSChangeDeckNameReq,

@@ -483,8 +483,8 @@ fn gain_proficiency(
     }
 }
 
-/// Official `onGCGSettleOptionReq`: only `Exit` is built; it leaves the duel table.
-pub(crate) fn on_settle_option(
+/// Official `onGCGSettleOptionReq`, `Exit` only; unregistered, the 7.2 client has no id for it.
+pub fn on_settle_option(
     world: &mut World,
     ctx: &HandlerCtx,
     req: GCGSettleOptionReq,
