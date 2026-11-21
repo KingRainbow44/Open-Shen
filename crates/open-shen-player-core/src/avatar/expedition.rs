@@ -667,7 +667,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
-        assert_eq!(rsp.item_list, [ore.clone()]);
+        assert_eq!(rsp.item_list, std::slice::from_ref(&ore));
         let [data] = rsp.item_data_list.as_slice() else {
             panic!("one entry: {:?}", rsp.item_data_list);
         };
