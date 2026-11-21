@@ -2648,6 +2648,7 @@ dependencies = [
  "open-shen-common",
  "open-shen-data",
  "open-shen-ecs",
+ "open-shen-feature-achievement",
  "open-shen-feature-craft",
  "open-shen-feature-gacha",
  "open-shen-feature-mail",
