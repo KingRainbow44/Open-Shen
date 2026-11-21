@@ -789,8 +789,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom shows
   at its camp, and after the next 04:00 it may show at another. (Activating, the resin claim and
   the move after the claim count wait for the blossom world side, Tasks.)
-- [ ] **In-game:** offer to a sacred tree once; its level rises and the level reward can be
-  claimed from the offering menu.
+- [ ] **In-game:** run `openstate 1406 1`, `give 107010 10` and `tp 1291 300 -1049 3` (scene 3,
+  Dragonspine), then `quest accept 7014118 --force` so group 133008191 spawns the Frostbearing
+  Tree (gadget 191001). Offer 10 Crimson Agate; its level rises by one and that level's reward can
+  be claimed from the offering menu, one time only.
 - [ ] **In-game (stage 2):** once player-quest has `QUEST_COND_CITY_REPUTATION_REQUEST` and the
   request cmd ids are in the 7.2 schema, accept a reputation request at the city's bulletin
   board; the quest starts; finishing it pays its reward and raises reputation exp.
@@ -806,15 +808,17 @@ In-game checks, recorded in the crate's `INDEX.md`:
   calls, and the bounty cmd ids are in the 7.2 schema, take a bounty; the clue marker appears;
   following clues reveals the bounty target; defeating it completes the bounty and its reward can
   be claimed.
-- [ ] **In-game (stage 2):** with the same prerequisites, take a bounty and relog; the bounty
-  still shows as taken and its tracker returns.
+- [ ] **In-game (stage 2):** once the seam installs `HuntingReads` and `TakeHuntingOfferReq` has
+  a 7.2 cmd id (the 7.2 schema has only its response), take a bounty and relog; the bounty still
+  shows as taken and its tracker returns.
 - [ ] **In-game (stage 2):** in the handbook, claim an experience target already met; the reward
   arrives once.
 - [ ] **In-game (stage 3):** once the seam feeds the routine kills and sends `world_notify`,
   raise the Dragonspine tree to its routine level; the routine markers show and clearing one pays
   its reward.
-- [ ] **In-game (stage 3):** once player-quest runs `MODIFY_ARANARA_COLLECTION_STATE`, finish a
-  quest that sets a collection; the Aranara catalog shows it after a relogin.
+- [ ] **In-game (stage 3):** run `quest accept 7309002 --force`, then `quest finish 7309002`; its
+  `MODIFY_ARANARA_COLLECTION_STATE` sets Aranara collection 1 to finished. `give 220055 1` and use
+  Aranyaka from the bag; the Aranara catalog shows entry 1, and still does after a relog.
 - [ ] **In-game (stage 3):** once the seam's cast calls `set_last_rod`, cast with a second rod and
   relog; that rod is preselected. (The catch itself is the fish pool's, 048.)
 - [ ] **In-game (stage 3):** once the seam calls `modify_reward_by_talent` on a catch, fish in
