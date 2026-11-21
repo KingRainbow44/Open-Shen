@@ -638,7 +638,7 @@ pub(crate) fn finish(
     }
     if challenge.is_father() {
         for child in &challenge.children {
-            settle_unsettled_child(world, group, *child);
+            settle_unsettled_child(world, group, index, *child);
         }
     }
     if all_indices(world, group).is_empty() {
@@ -648,10 +648,19 @@ pub(crate) fn finish(
 }
 
 /// A child its father outlived goes silently, unless 7.2's flag makes it a success (best guess).
-fn settle_unsettled_child(world: &mut World, group: Entity, child: ChallengeIndex) {
-    let flagged = slots(world, group)
+fn settle_unsettled_child(
+    world: &mut World,
+    group: Entity,
+    father: ChallengeIndex,
+    child: ChallengeIndex,
+) {
+    let Some(flagged) = slots(world, group)
         .and_then(|slots| slots.get(child))
-        .is_some_and(|held| held.success_when_not_settled);
+        .filter(|held| held.is_child() && held.father_index == father.0)
+        .map(|held| held.success_when_not_settled)
+    else {
+        return;
+    };
     if flagged {
         let (result, reason) = (ChallengeResult::Success, FinishReason::None);
         let _ = finish(world, group, child, result, reason, FinishStat::Stop);
@@ -1992,6 +2001,40 @@ function action_tagged(context, evt) return 0 end
             .collect();
         assert_eq!(settled, [(100, ChallengeResult::Success)]);
         assert!(!world.running(101) && !world.running(102));
+    }
+
+    #[test]
+    fn a_father_end_leaves_a_challenge_begun_at_its_settled_child_index() {
+        let mut world = world();
+        let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
+        let needed = ChildPoints {
+            success: 2,
+            fail: 1,
+        };
+        let points = ChildPoints {
+            success: 1,
+            fail: 1,
+        };
+        let w = &mut world.harness.world;
+        create_father(w, world.group, father, ChallengeId(4), 60, needed, false).unwrap();
+        let (id, params) = (ChallengeId(2), vec![7, 1]);
+        attach_child(w, world.group, father, child, id, params, vec![], points).unwrap();
+        start_father(w, world.group, father).unwrap();
+        world.harness.settle();
+        world.kill(1);
+        world.begin(101, 14, &[7, 2]).unwrap();
+        world.finishes();
+
+        stop(&mut world.harness.world, world.group, father, false).unwrap();
+        world.harness.settle();
+
+        let finished: Vec<u32> = world
+            .finishes()
+            .into_iter()
+            .map(|(_, notify)| notify.challenge_index)
+            .collect();
+        assert_eq!(finished, [100]);
+        assert!(world.running(101));
     }
 
     #[test]
