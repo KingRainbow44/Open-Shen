@@ -1873,3 +1873,8 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `client_sequence_id` (v70's 1, now paired) and maps it to 4 on v72 from AstaPS and the dump's
   uint32 there. A first in-game run with only the head stamped still showed no remote movement.
   The co-op walk check is the unticked item on `outbound.rs` in `src/open-shen-gate/INDEX.md`.
+- [11-20-2026] (19:53:13) `fix/gate-combat-invoke-sequence` review fixes: `Outbound`'s debug
+  lines log the head seq each frame went out with, as a pushed body is logged before its stamp.
+  The v72 generator, rerun on the maintainer-supplied 7.2 version dump with AstaPS, emits
+  `client_sequence_id = 4` on its own from AstaPS's tree, so it needs no `overrides.json` entry.
+  026 records the pushed seq rule and how it departs from official 3.4.
