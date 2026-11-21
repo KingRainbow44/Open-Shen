@@ -346,6 +346,10 @@ mod tests {
             without_one_executor::<mail::FetchMailbox>,
             without_one_executor::<mail::UpdateMails>,
             without_one_executor::<mail::ClaimMails>,
+            #[cfg(feature = "feature-gacha")]
+            without_one_executor::<open_shen_feature_gacha::AppendGachaRecords>,
+            #[cfg(feature = "feature-gacha")]
+            without_one_executor::<open_shen_feature_gacha::IssueAuthkey>,
             #[cfg(feature = "feature-social")]
             without_one_executor::<open_shen_feature_social::contact::ContactMessage>,
             #[cfg(feature = "feature-social")]
