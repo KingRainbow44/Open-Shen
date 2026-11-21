@@ -26,6 +26,7 @@ pub const RANK_BLOSSOM: LoginRank = LoginRank(2900);
 pub const RANK_BATTLE_PASS: LoginRank = LoginRank(3000);
 pub const RANK_ACHIEVEMENT: LoginRank = LoginRank(3400);
 pub const RANK_CODEX: LoginRank = LoginRank(3500);
+pub const RANK_HUNTING: LoginRank = LoginRank(3700);
 pub const RANK_REPUTATION: LoginRank = LoginRank(3900);
 pub const RANK_WIDGET: LoginRank = LoginRank(4000);
 pub const RANK_COOP: LoginRank = LoginRank(4100);
@@ -49,7 +50,7 @@ mod tests {
 
     use super::*;
 
-    const ALL: [LoginRank; 36] = [
+    const ALL: [LoginRank; 37] = [
         RANK_BASIC,
         RANK_ITEM,
         RANK_AVATAR,
@@ -71,6 +72,7 @@ mod tests {
         RANK_BATTLE_PASS,
         RANK_ACHIEVEMENT,
         RANK_CODEX,
+        RANK_HUNTING,
         RANK_REPUTATION,
         RANK_WIDGET,
         RANK_COOP,
