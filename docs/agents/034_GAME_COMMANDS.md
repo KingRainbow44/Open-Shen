@@ -165,7 +165,7 @@ pub enum SpecKind {
     /// A builder command: args travel raw as `AdminOp::Custom` and run on the target's world.
     Custom(CustomExec),
     /// Runs on the game process that read the line, with no target: quest-report.
-    Local(LocalExec),
+    Local { check: LocalCheck, exec: LocalExec },
     /// Answered by the frontend itself: help, target.
     Builtin(Builtin),
     /// An account call the frontend makes through the router with the caller's own set.
@@ -175,6 +175,8 @@ pub enum SpecKind {
 pub enum AccountCall { Set(SetPermissionsReq), Replace(ReplacePermissionsReq) }
 
 pub type CustomExec = fn(&mut World, Entity, &[String]) -> Result<Vec<String>, String>;
+/// Runs in `run_line`, so a bad line answers with its usage and leaves no audit row.
+pub type LocalCheck = fn(&mut ArgReader) -> Result<(), ArgError>;
 pub type LocalExec = fn(&RuntimeEnv, &[String]) -> Result<Vec<String>, String>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,9 +189,10 @@ the executor. Building fails with `BuildError::Command(CommandError)` on a dupli
 alias, a name that is not `[a-z0-9_-]`, an alias that is neither that nor one ASCII punctuation
 mark other than `/`, `!`, `@`, `"` and `-` (so `help`'s `?` passes), a node that does not parse,
 is negated or is a wildcard (003's `allows` refuses a wildcard requirement, so the command could
-never run), a node over 56 bytes (`-<node>.others` must still fit 003's 64-byte node), or a
+never run), a node over 56 bytes (`-<node>.others` must still fit 003's 64-byte node), a
 `Custom` spec whose target is `TargetRule::None`, since a custom command runs on
-its target's world (agent).
+its target's world (agent), or a `Local` or `Account` spec whose target is not
+`TargetRule::None` (`CommandError::NoTargetAllowed`), since neither carries one (agent).
 
 ```rust
 pub struct CommandRegistry { specs: Vec<CommandSpec>, by_name: HashMap<&'static str, usize> }
@@ -344,8 +347,10 @@ Line grammar, the same in every frontend (agent, after Grasscutter's `@uid`):
 line    = [ "/" | "!" ] name { arg } [ "@" uid ] { arg }
 ```
 
-A leading `/` or `!` is dropped. One token of the form `@<digits>` anywhere after the name sets the
-target for this line and is removed before parsing. Without it, the target is the caller's
+A leading `/` or `!` is dropped. For a `Player` or `Online` command, one token of the form
+`@<digits>` anywhere after the name sets the target for this line and is removed before parsing;
+a `TargetRule::None` command keeps it as an ordinary argument, so `announce 30 ask @10001 for
+help` announces all five words (agent). Without it, the target is the caller's
 remembered `target`, else the caller itself (players only). `target <uid>` remembers a target for
 the caller (per player, in that player's chat worker's `TargetMemory`; per process for stdin);
 `target off` forgets it. A stdin line for a `Player` or `Online` command without any target is
@@ -703,6 +708,7 @@ Unit tests:
 - `registry.rs`: `a_command_is_found_by_any_alias_in_any_case`,
   `a_duplicate_alias_fails_the_build`, `a_command_with_an_unparsable_node_fails_the_build`,
   `a_custom_command_without_a_target_fails_the_build`,
+  `a_local_or_account_command_with_a_target_fails_the_build`,
   `a_custom_command_runs_by_its_name_in_any_case_but_never_by_alias`,
   `help_lists_only_commands_the_caller_may_run`.
 - `frontend.rs`: `a_leading_slash_or_bang_is_ignored`, `an_at_uid_anywhere_sets_the_target`,
@@ -711,12 +717,12 @@ Unit tests:
   `a_stdin_line_without_a_target_for_a_player_command_is_refused`,
   `give_parses_into_a_grant_of_one_item`, `spawn_gadget_parses_into_a_gadget_spawn`,
   `mail_attachments_parse_as_item_and_count_pairs`, `an_unknown_command_suggests_help`,
-  `recharge_parses_into_a_product_grant`, `the_operator_permission_set_parses`,
-  `prop_and_setprop_are_one_command`, `prop_takes_the_name_with_or_without_its_prefix`,
-  `godmode_parses_on_and_off_only`, `permission_set_parses_into_an_account_call`,
-  `an_account_call_passes_the_callers_own_set_as_held`,
-  `a_refusal_and_a_local_run_each_write_one_audit_row` (the refusal half is `handle.rs`'s
-  `a_refusal_writes_one_audit_row`; the local half waits on `SpecKind::Local`),
+  `recharge_parses_into_a_product_grant`, `prop_and_setprop_are_one_command`,
+  `prop_takes_the_name_with_or_without_its_prefix`, `godmode_parses_on_and_off_only`,
+  `permission_set_parses_into_an_account_call` (the parser tests live in `commands.rs`),
+  `a_local_command_with_bad_arguments_answers_its_usage_before_it_runs`,
+  `server_wide_commands_route_without_a_target_or_the_others_node` (an `@uid` stays in
+  `announce`'s text and `permission`'s set),
   `a_negated_node_refuses_what_a_wildcard_grants`, `force_needs_its_own_node`,
   `quest_report_without_live_is_refused`, `a_remote_custom_command_parses_with_its_reported_node`,
   `an_unknown_name_everywhere_suggests_help`.
@@ -738,7 +744,9 @@ Unit tests:
   `a_dead_worker_is_replaced_by_the_next_line`,
   `a_worker_from_an_earlier_login_neither_runs_nor_answers`.
 - `handle.rs`: `unknown_names_fetch_the_command_table_at_most_once_per_gap`,
-  `a_refusal_writes_one_audit_row`, `a_refresh_replaces_the_table` (through `Console::refresh`).
+  `a_refusal_writes_one_audit_row`, `a_local_run_writes_one_audit_row`,
+  `an_account_call_passes_the_callers_own_set_as_held`, `a_refresh_replaces_the_table` (through
+  `Console::refresh`).
 - `exec.rs` (test world built with the real owning plugins and a test resource pack):
   `a_rejected_grant_leaves_the_bag_unchanged`, `heal_restores_every_team_avatar`,
   `a_currency_prop_grants_or_pays_the_difference`,
@@ -1045,3 +1053,12 @@ None.
   `unlock_map_unlocks_every_point_of_the_tables` and `serve.rs`'s two quest report tests. Not
   built: `recharge` and `GrantProduct` (064). In-game checks for `announce`, `mail`, `kick` and
   `list`, `permission` and `unlockmap` recorded unticked in `console/INDEX.md`, not run.
+- [11-21-2026] (02:44:08) Review fixes: `SpecKind::Local` is `{ check: LocalCheck, exec }` and
+  `run_line` runs the check, so a bad `quest-report` line answers `Invalid` with its usage and
+  writes no audit row, replacing the earlier pick that audited it; the registry refuses a `Local`
+  or `Account` spec with a target (`CommandError::NoTargetAllowed`); an `@uid` word is taken out
+  of the arguments only for a `Player` or `Online` command, so `announce` and `permission` keep
+  it. The CHANGELOG lists the new kinds and reserved names. Tests seen failing first:
+  `a_local_command_with_bad_arguments_answers_its_usage_before_it_runs`,
+  `a_local_or_account_command_with_a_target_fails_the_build` and the announce text in
+  `server_wide_commands_route_without_a_target_or_the_others_node`. No new in-game check.

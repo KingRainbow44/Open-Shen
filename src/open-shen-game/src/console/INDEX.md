@@ -86,17 +86,18 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     the avatar stands at that spot in Teyvat.
   - [x] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin; three hilichurls appear
     at the avatar.
-- `frontend.rs`: `run_line` (line grammar, `@uid`, remembered target, local then remote lookup,
-  permission check with `.others`, parse, then a flag's own node; a `Local` or `Account` spec
-  comes back for the frontend to run), `required`, `render`, `LineInput`, `LineResult`.
+- `frontend.rs`: `run_line` (line grammar, `@uid` for targeted commands only, remembered target,
+  local then remote lookup, permission check with `.others`, parse, then a flag's own node; a
+  `Local` spec's args checked, then it or an `Account` call comes back for the frontend to run),
+  `required`, `render`, `LineInput`, `LineResult`.
 - `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it), `LineCall`,
   `Executed`, `TargetChange`, and `Console`, the one path every frontend awaits (refusal audit
   rows, the node table refresh, at most every 5 s for unknown names, ops routed on `RuntimeEnv.audits`, so shutdown drains one past
   the reply deadline; `Local` specs run off the async threads with their own audit row, `Account`
   calls go to the router with the caller's set as `held`).
 - `mod.rs`: `CommandSpec`, `TargetRule`, `SpecKind` (`Op`, `Custom`, `Local`, `Builtin`,
-  `Account`), `OpParser`, `CustomExec`, `LocalExec`, `AccountParser`, `AccountCall`, `Builtin`, the
-  `Commands` world resource.
+  `Account`), `OpParser`, `CustomExec`, `LocalCheck`, `LocalExec`, `AccountParser`, `AccountCall`,
+  `Builtin`, the `Commands` world resource.
 - `registry.rs`: `CommandRegistry` (lookup by name or alias in any case, `custom`, `visible_to`)
   and the build checks, `CommandError`.
 - `remote.rs`: `RemoteCommands` from node's `ListCommandsRsp`, `command_info`, `reported`, the
