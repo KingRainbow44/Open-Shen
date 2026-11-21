@@ -234,7 +234,7 @@ match_punish_secs = []
 [multi]                       # 036, 037
 [multi.gcg]                   # 076
 # operation_timers unset: no operation timer runs
-[admin]                       # 035
+# [admin]                     # 035, commented: its token comes from OPEN_SHEN_ADMIN_TOKEN
 # [admin.tls]                 # 035, dir; required unless admin listens on loopback
 ```
 
@@ -914,10 +914,11 @@ Behaviour (agent where not named by the human):
 1. Same bootstrap steps 1 to 5 as a single server, then every planned server's `load_config`.
    The planned servers are exactly those whose section is in the file (human); the example file
    lists the section of every server this build can start (sdk, dispatch, gate, node, dbgate,
-   multi and game; admin once it is wired in). A file naming none of them is bad config,
-   exit 2, rather than a process that waits for a signal with nothing running. So is a
-   `[multi]` listing no `services`: multi's own `run` refuses it, but only after `Registry`
-   and `Storage` have started. One recorder
+   multi and game; admin commented, since its token is the operator's). A file naming none of
+   them is bad config, exit 2, rather than a process that waits for a signal with nothing
+   running. So is a `[multi]` listing no `services`: multi's own `run` refuses it, but only
+   after `Registry` and `Storage` have started. So is a non-loopback `[admin] listen` without
+   `[admin.tls]`, which admin's own `load_config` refuses (035). One recorder
    serves the whole process with `process = "all-in-one"`, and every server's metric names
    already carry the server.
 2. Forced settings, each logged at `warn!` when the file says otherwise: the broker is one
@@ -1443,3 +1444,16 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   script binding order test.
 - [11-21-2026] (10:51:39) `script-world-play` and `script-feature-exploration` join `all-scripts`
   with their optional binding crate dependencies (053).
+- [11-21-2026] (12:48:20) Admin in the all-in-one, as the orchestrator decided: `[admin]` plans
+  admin in the `Services` stage from `open_shen_admin::load_config` and `run` on the in-process
+  broker, its ping gating `World` like multi's. Admin's `load_config` now refuses a non-loopback
+  `listen` without `[admin.tls]`, so that is exit 2 before anything starts (035). The example
+  file gains a commented `[admin]` on loopback with one `ops` token read through `token_env`
+  from `OPEN_SHEN_ADMIN_TOKEN`, the CLI's own variable. With every kind startable, the
+  "is ignored" warning in `plan_servers` is gone. Tests added, seen failing first:
+  `plan_servers_starts_admin_in_services_only_when_its_section_is_present`,
+  `a_non_loopback_admin_listen_without_tls_is_bad_config` and
+  `the_example_admin_section_loads_once_uncommented`;
+  `a_file_naming_no_startable_server_is_bad_config` no longer uses `[admin]`. A missing or short
+  token still ends admin's `run`, so that start exits 1. In-game check recorded unticked in
+  `src/open-shen/INDEX.md`.

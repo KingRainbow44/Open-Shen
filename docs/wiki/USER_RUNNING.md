@@ -230,6 +230,11 @@ OPEN_SHEN_ADMIN_TOKEN=<token> open-shen-cli --endpoint https://localhost:22400 \
 From another machine, forward the port over SSH (`ssh -L 22400:127.0.0.1:22400 <host>`) rather
 than publishing it: the certificate names only `localhost` and `admin`.
 
+The all-in-one binary starts admin too when its file has an `[admin]` section; the example file
+holds one, commented out. Left on `127.0.0.1` it needs no certificate, and the CLI reaches it with
+its defaults: set `OPEN_SHEN_ADMIN_TOKEN` to a token of at least 32 bytes for both, then run
+`open-shen-cli server list`. Any other `listen` needs `[admin.tls] dir`, or the binary exits 2.
+
 ## Adding a region, a game or a gate
 
 **A region** is another region project. Add its name to `REGIONS` and `DISPATCH_REGIONS` in

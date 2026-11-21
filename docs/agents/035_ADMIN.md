@@ -886,8 +886,9 @@ when `tls` is set, `Server::builder().tls_config(ServerTlsConfig::new().identity
 TLS (`tls.rs`):
 
 - `listen` on a non-loopback address without `[admin.tls]` is a `Config` error: bearer tokens
-  never cross a network in clear. A loopback listen may be plaintext, and is TLS when `tls` is
-  set.
+  never cross a network in clear. `load_config` refuses it too, so it exits 2 before anything
+  starts, the all-in-one included (022). A loopback listen may be plaintext, and is TLS when
+  `tls` is set.
 - `dir/cert.pem` and `dir/key.pem` (PEM) are loaded when both exist; an operator puts a
   CA-signed pair there. When both are absent, `run` generates a self-signed ECDSA P-256 pair with
   `rcgen` for `names`, valid ten years, writes the key with mode 0600, and logs the certificate's
@@ -1418,3 +1419,8 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   `an_unspecified_product_kind_is_a_bad_argument`. 064 refuses every mcoin product, so the
   `player recharge <uid> mcoin` in-game check above cannot pass yet; a `card 101` check is
   recorded unticked in the CLI's index, not run.
+- [11-21-2026] (12:48:20) The all-in-one starts admin in its `Services` stage when `[admin]` is
+  present (022). `load_config` now refuses a non-loopback `listen` without `[admin.tls]` as
+  `ConfigError::Invalid` on `listen`, so the lone admin exits 2 there instead of 1; `run` keeps
+  its own check. Test added: `a_non_loopback_listen_without_tls_fails_the_config`, seen failing
+  first.
