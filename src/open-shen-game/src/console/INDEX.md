@@ -29,8 +29,18 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     one.
   - [x] **In-game:** with `command.*` and `-command.give.others`, send the server contact
     `give 202 1 @<second uid>`; the reply says no permission, and `give 202 1` to yourself works.
+- `combat.rs`: Custom `killall` (`kill_monsters`: the scene's or one group's monsters but
+  partners, through world-combat's `kill` and the death pipeline) and `energy` (field team full).
+  - [ ] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin, then `killall @<uid>`; the
+    reply says `killed 3 monsters` and the three hilichurls fall and fade out.
+  - [ ] **In-game:** type `tp 1564 255 -1636 3 @<uid>`, pick the worktop option on the seal of
+    group 133001106, and type `killall 133001275 @<uid>` as each wave appears; every kill raises
+    the seal's count, it reaches 10 of 10 and the seal opens.
+  - [ ] **In-game:** use every team member's burst so all four burst icons are empty, then type
+    `energy @<uid>`; the reply says `filled the energy of 4 avatars` and every burst icon is
+    full, the current avatar's burst castable at once.
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
-  `godmode`, `quest`, `quest-report`, `heal`, `kick`, `list`, `announce`, `mail`, `recharge`,
+  `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `kick`, `list`, `announce`, `mail`, `recharge`,
   `permission`, `openstate`, `relog`) and their parsers into `AdminOp` or an `AccountCall`;
   `quest_report`, the live report that both `quest-report` and a uid 0 `QuestReport` op print;
   `openstate` runs as a custom command, `all` as one `OpenStateUpdateNotify` of every stored
