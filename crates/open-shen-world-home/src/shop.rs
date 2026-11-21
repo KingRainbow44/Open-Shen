@@ -168,7 +168,10 @@ pub fn check_buy(
     let bought = *shop(world)
         .and_then(|shop| shop.goods.get(&goods))
         .ok_or(Retcode::FAIL)?;
-    if bought + count > row.buy_limit {
+    if bought
+        .checked_add(count)
+        .is_none_or(|total| total > row.buy_limit)
+    {
         return Err(Retcode::FAIL);
     }
     let conds_met = row.cond.iter().all(|cond| {
@@ -181,14 +184,17 @@ pub fn check_buy(
     if !conds_met {
         return Err(Retcode::FAIL);
     }
+    let cost = row
+        .cost_items
+        .iter()
+        .map(|cost| Some((cost.item, cost.count.checked_mul(count)?)))
+        .collect::<Option<Vec<_>>>()
+        .ok_or(Retcode::FAIL)?;
+
     Ok(BuyPlan {
         goods,
         count,
-        cost: row
-            .cost_items
-            .iter()
-            .map(|cost| (cost.item, cost.count * count))
-            .collect(),
+        cost,
         grant: vec![(row.item_id, count)],
     })
 }
@@ -546,6 +552,22 @@ mod tests {
             Err(Retcode::FAIL)
         );
         assert_eq!(goods_of(&world)[&goods], 2);
+    }
+
+    #[test]
+    fn a_buy_count_that_overflows_is_refused() {
+        let mut world = shop_world();
+        let saturday = at(5 * DAY_MS + 5 * HOUR_MS);
+        check_refresh(&mut world, saturday);
+        let goods = *goods_of(&world).keys().find(|goods| **goods < 200).unwrap();
+        let root = home_root(&world).unwrap();
+        let mut shop = world.get_mut::<HomeLimitedShop>(root).unwrap();
+        shop.goods.insert(goods, 1);
+
+        assert_eq!(
+            check_buy(&world, OWNER, goods, u32::MAX, saturday, &|_| true),
+            Err(Retcode::FAIL)
+        );
     }
 
     #[test]
