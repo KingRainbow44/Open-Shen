@@ -1,4 +1,4 @@
-//! The pack's caps multi reads (const table, dungeon and match rows), with `[multi.social]` overrides.
+//! The pack's caps multi reads (const, dungeon and match rows), with `[multi.social]` overrides.
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
