@@ -81,11 +81,12 @@ crates/open-shen-feature-craft/
   src/life.rs         LifeEffect, gathered from an avatar's proud skills
   src/persist.rs      the three PersistEntry consts and their save/load functions
   src/roll.rs         binomial draws over WorldRng, item map helpers
+  src/unlock.rs       recipe, forge and combine unlocks from used items
   tests/pack.rs       the open state ids against the 7.2 rows
 ```
 
 As built, each module's handlers sit next to its logic, so there is no `handlers.rs`. There is no
-`open.rs` (each craft keeps its own `OPEN_STATE`) and no `unlock.rs` (Unlocks, below).
+`open.rs` (each craft keeps its own `OPEN_STATE`).
 
 ### Components (all on the player entity)
 
@@ -476,13 +477,24 @@ each; an empty cook filter list matches every food type or method, as official.
 ### Unlocks (`unlock.rs`)
 
 - As built, rows marked `isDefaultUnlocked` or `isDefaultShow` count as unlocked without being
-  stored, as official, so nothing is added on login. The item-use unlocks and notifies below are
-  not built (no `ItemUsed` event on main), and there is no `unlock.rs`.
-- `ItemUsed`: the material's `itemUse` op `ITEM_USE_UNLOCK_COOK_RECIPE`, `ITEM_USE_UNLOCK_FORGE`
-  or `ITEM_USE_UNLOCK_COMBINE` with param 0 as the id. An already unlocked id is logged at
-  `debug!` and does nothing (the item is already consumed; the official server does the same).
-- Notifies: `CookRecipeDataNotify`, `ForgeFormulaDataNotify { is_locked: false }`,
-  `CombineFormulaDataNotify { is_locked: false }`, `CompoundUnlockNotify`.
+  stored, as official, so nothing is added on login.
+- `ItemUsed` (official `internalUseItem`): the material's `itemUse` op
+  `ITEM_USE_UNLOCK_COOK_RECIPE`, `ITEM_USE_UNLOCK_FORGE` or `ITEM_USE_UNLOCK_COMBINE`
+  (`ItemUseOp::UnlockCookRecipe`, `UnlockForge`, `UnlockCombine`) with param 0 as the id. The
+  three ops are claimed with player-core's `claim_use_op` at world init, so `check_use` lets the
+  items through. An already unlocked id is logged at `debug!` and does nothing (the item is
+  already consumed; the official server does the same); an unknown id or unparsable param logs at
+  `warn!`. A recipe counts as unlocked when default or stored (`isRecipeUnlocked`); a forge or
+  combine only when stored (`unlockForgeByFormula`, `unlockCombineByFormula`).
+- Notifies, as official: a recipe sends `CookRecipeDataNotify` at proficiency 0; a forge
+  `ForgeFormulaDataNotify { is_locked: false }` then `MarkNewNotify` (`MARK_NEW_TYPE_FORGE`); a
+  combine `CombineFormulaDataNotify { is_locked: false }` then `MarkNewNotify`
+  (`MARK_NEW_TYPE_COMBINE`). `CompoundUnlockNotify` has no item op in 7.2 and is not sent.
+- Not built: the official `unlock_method == FORMULA` check on forge and combine rows (the 7.2
+  rows carry no named unlock method; the obfuscated flag does not match the formula rows), the
+  `UnlockRecipeEvent` quest and watcher reports and `triggerUnlockForge`, and official
+  `checkItemUseConfig`'s refusal of an unlock item whose id names no row (player-core's
+  `check_op`, outside this crate).
 - Quest-gated forge and combine locks (`lockForgeByQuest`) are not built: the 7.2 tables carry no
   named quest field (Data).
 
@@ -623,6 +635,7 @@ Unit tests, next to the code:
   `a_specialty_replaces_dishes_of_every_quality_at_that_qualitys_percent`,
   `a_specialty_with_an_unknown_dish_replaces_nothing`,
   `add_bonus_prob_scales_the_specialty_percent_by_the_largest_ratio`,
+  `add_bonus_prob_counts_team_talents_of_the_team_and_solo_ones_of_the_assist`,
   `the_assists_specialty_is_cooked_by_the_req`, `an_avatar_that_cannot_cook_is_refused`,
   `a_perfect_multi_output_talent_adds_extra_dishes_only_on_perfect`,
   `the_args_ratio_is_zero_without_a_widening_talent`,
@@ -676,6 +689,12 @@ Unit tests, next to the code:
   `cook_can_not_cook_takes_no_params_from_row_522301`), plus
   `cook_add_bonus_prob_reads_its_ratio_filters_and_team_target` and
   `effects_of_other_features_and_malformed_rows_are_skipped`.
+- `unlock.rs`: `using_a_recipe_item_unlocks_its_recipe_at_zero_proficiency`,
+  `an_unlocked_recipe_keeps_its_proficiency_and_sends_nothing`,
+  `a_forge_formula_unlocks_its_forge_once_with_the_formula_and_mark_new_notifies`,
+  `a_forge_unlock_marks_the_forge_new`,
+  `a_combine_formula_unlocks_its_combine_with_the_formula_and_mark_new_notifies`,
+  `an_item_naming_an_unknown_row_unlocks_nothing`.
 - `persist.rs`: `cook_and_compound_state_round_trip`,
   `forge_queues_round_trip_without_the_runtime_timer`,
   `a_forge_queue_with_zero_item_time_is_invalid`.
@@ -717,6 +736,8 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [ ] **In-game:** combine a material and convert one at the crafting bench; both results arrive
   and the costs are taken.
 - [ ] **In-game:** use a recipe item from the bag; the recipe appears in the cooking menu at once.
+- [ ] **In-game:** use a forge formula item, then open the blacksmith; the new forge item shows
+  with the new mark and can be forged.
 
 ## References
 
@@ -761,15 +782,15 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [ ] Recover from the 7.2 client what `RequestEscoffierFood` sends, how the dish is chosen and
   what it costs; record how it was obtained, then implement `ability_cook` and its handler. Report
   what cannot be recovered.
-- [ ] Read the target rule of `LifeEffectCookAddBonusProb` in `modifyBonusPercentProudSkill` and
-  pin it with a golden row test.
+- [x] Read the target rule of `LifeEffectCookAddBonusProb` in `modifyBonusPercentProudSkill` and
+  pin it with a golden row test (a hand-built row: no 7.2 row has the type).
 - [x] `combine.rs`: combine and convert, with tests written alongside them.
-- [ ] `unlock.rs`: default and item-use unlocks with their notifies.
+- [x] `unlock.rs`: default and item-use unlocks with their notifies.
 - [x] `persist.rs` and `proto/save.proto`: the three entries, with round-trip tests written
   alongside them.
 - [x] Login notifies through `login_notify` at ranks 1300, 2100, 4300; record the in-game items in
   `INDEX.md`.
-- [ ] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
+- [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
 - [ ] Full gate from `rust.md`.
 
 ## Open questions
@@ -855,3 +876,15 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   `claiming_all_takes_the_rest_when_one_compound_is_refused` and
   `a_lone_random_take_skips_the_strict_check_past_the_soft_kind_limit`, seen failing first. Open
   questions 1 and 2 added; one more claim-all in-game check on `compound.rs`, unticked.
+- [11-21-2026] (02:10:21) On `feat/feature-craft-social-leftovers`: `LifeEffectCookAddBonusProb`
+  follows official `foreachProudCookConfig` (read in `modifyBonusPercentProudSkill`): a team-target
+  talent counts from any scene team avatar, any other only on the assist, and the filters match
+  the recipe's food type and method, as `cook_effects` already did. Pinned by
+  `add_bonus_prob_counts_team_talents_of_the_team_and_solo_ones_of_the_assist` on hand-built rows
+  (the 7.2 table has no `PROUD_EFFECT_COOK_ADD_BONUS_PROB` row), checked by breaking the target
+  filter. `unlock.rs` built as Unlocks describes, `ItemUseOp` gained the three unlock ops (017),
+  tests seen failing on `todo!()` stubs first; it also sends official's `MarkNewNotify` for forge
+  and combine unlocks, which the first design left out. The 16 craft retcodes are in 003's
+  `retcodes!` list. Two in-game checks on `unlock.rs`, unticked. Still not built: the formula
+  unlock method check, the unlock quest and watcher reports, and the unlock item config check in
+  player-core.
