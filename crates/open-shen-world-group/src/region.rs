@@ -7,17 +7,18 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::{RegionScript, ScriptEvent};
 use open_shen_types::{ConfigId, EntityCategory, Uid, Vec2, Vec3};
 use open_shen_world_scene::aoi::{
-    GroupVisionTypes, add_region_group_vision_types, clear_eye_point,
-    del_region_group_vision_types, eye_point,
+    EyePointSpec, GroupVisionTypes, add_region_group_vision_types, clear_eye_point,
+    del_region_group_vision_types, eye_point, set_eye_point,
 };
 use open_shen_world_scene::entity::{EntityKind, Transform};
+use open_shen_world_scene::error::SceneError;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::team::CurrentAvatar;
 use tracing::debug;
 
 use crate::consts::{EventType, RegionShape};
 use crate::event::{GroupEvent, GroupTarget, PlayerEnteredRegion, RegionMove, raise};
-use crate::group::{FromGroup, Group, GroupIndex, GroupKey};
+use crate::group::{FromGroup, Group};
 use crate::load::GroupReload;
 
 #[derive(Component, Clone, Debug, PartialEq)]
@@ -51,6 +52,13 @@ fn remember_release(mut world: DeferredWorld, context: HookContext) {
     if let (Some(uid), Some(mut released)) = (uid, world.get_resource_mut::<ReleasedControls>()) {
         released.0.push((context.entity, uid));
     }
+}
+
+/// On the player: the big region of the eye point set from region `small`.
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct EyeBigRegion {
+    pub small: Entity,
+    pub shape: ScriptRegion,
 }
 
 /// Entities inside the region.
@@ -149,6 +157,25 @@ pub fn update_regions(
     }
 }
 
+/// Official `setEyePoint` keeping a dummy copy of the big region, so an unload can't strand it.
+pub fn hold_eye_point(
+    world: &mut World,
+    player: Entity,
+    spec: EyePointSpec,
+    big: ScriptRegion,
+) -> Result<Entity, SceneError> {
+    let small = spec.region.entity;
+    let kept = eye_point(world, player).is_some_and(|held| held.spec.region.entity == small);
+    let eye = set_eye_point(world, player, spec)?;
+    if !kept {
+        world
+            .entity_mut(player)
+            .insert(EyeBigRegion { small, shape: big });
+    }
+
+    Ok(eye)
+}
+
 /// Official `Group::createDummyRegion`: the config's shape, never spawned.
 pub fn dummy_region(world: &World, group: Entity, config_id: ConfigId) -> Option<ScriptRegion> {
     let script = &world.get::<Group>(group)?.script;
@@ -168,6 +195,7 @@ fn check_big_region(world: &mut World, candidate: &Candidate) {
         return;
     };
     let Some(held) = eye_point(world, player) else {
+        world.entity_mut(player).remove::<EyeBigRegion>();
         return;
     };
     let (small, group_id, big) = (
@@ -175,21 +203,18 @@ fn check_big_region(world: &mut World, candidate: &Candidate) {
         held.spec.region.group_id,
         held.spec.big_region,
     );
-    let key = GroupKey {
-        scene: candidate.scene,
-        group: group_id,
+    let inside = match world.get::<EyeBigRegion>(player) {
+        Some(region) if region.small == small => region.shape.contains(candidate.pos),
+        _ => return,
     };
-    let Some(group) = world.resource::<GroupIndex>().get(key) else {
-        return;
-    };
-    let inside =
-        dummy_region(world, group, big).is_some_and(|region| region.contains(candidate.pos));
+
     if !inside {
         debug!(
             "{player}'s avatar left big region {} of group {group_id}",
             big.0
         );
         clear_eye_point(world, player, small);
+        world.entity_mut(player).remove::<EyeBigRegion>();
     }
 }
 
@@ -872,12 +897,10 @@ init_config = { suite = 1 }
 suites = { { regions = { 1 }, rand_weight = 100 } }
 "#;
 
-    #[test]
-    fn an_avatar_leaving_the_big_region_clears_the_eye_point() {
+    /// The owner's avatar stands at 500, 500 with an eye point from region 1, big region 2.
+    fn eye_held() -> (Harness, Entity, Entity, Entity) {
         use open_shen_types::{ConfigId, GroupId};
-        use open_shen_world_scene::aoi::{
-            EyePointSpec, EyeRegion, EyeStream, eye_point, set_eye_point,
-        };
+        use open_shen_world_scene::aoi::{EyePointSpec, EyeRegion, EyeStream};
 
         let setup = Setup {
             groups: &[(7, Vec3::new(500.0, 0.0, 500.0), EYE)],
@@ -889,6 +912,7 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         let avatar = harness.avatar(OWNER, scene, Vec3::new(500.0, 0.0, 500.0));
         let group = harness.load(scene, 7);
         harness.tick();
+
         let small = harness.member(group, MemberKind::Region, 1).unwrap();
         let spec = EyePointSpec {
             region: EyeRegion {
@@ -904,10 +928,34 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
             stream: EyeStream::Stream,
             fix_lod_level: -1,
         };
-        set_eye_point(&mut harness.world, player, spec).unwrap();
+        let big = dummy_region(&harness.world, group, ConfigId(2)).unwrap();
+        hold_eye_point(&mut harness.world, player, spec, big).unwrap();
 
+        (harness, player, avatar, group)
+    }
+
+    #[test]
+    fn an_avatar_leaving_the_big_region_clears_the_eye_point() {
+        use open_shen_world_scene::aoi::eye_point;
+
+        let (mut harness, player, avatar, _) = eye_held();
         harness.walk(avatar, Vec3::new(540.0, 0.0, 500.0));
         assert!(eye_point(&harness.world, player).is_some());
+        harness.walk(avatar, Vec3::new(560.0, 0.0, 500.0));
+        assert!(eye_point(&harness.world, player).is_none());
+    }
+
+    #[test]
+    fn leaving_the_big_region_clears_the_eye_point_after_its_group_unloads() {
+        use open_shen_world_scene::aoi::eye_point;
+
+        use crate::load::{UnloadReason, unload_group};
+
+        let (mut harness, player, avatar, group) = eye_held();
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.tick();
+        assert!(eye_point(&harness.world, player).is_some());
+
         harness.walk(avatar, Vec3::new(560.0, 0.0, 500.0));
         assert!(eye_point(&harness.world, player).is_none());
     }
