@@ -38,7 +38,7 @@ message SeatSetupBin
   field 4 card_back uint32 implicit
   field 5 field_show uint32 implicit
   field 6 hp_override uint32 repeated
-  field 7 npc bool implicit
+  field 7 fixed_deck bool implicit
 message SelectOnStageBin
   field 1 character uint32 implicit
   field 2 dice uint32 repeated

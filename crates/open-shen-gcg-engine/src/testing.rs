@@ -330,7 +330,7 @@ mod duels {
     /// Two test decks, A first, no timers.
     pub(crate) fn setup() -> DuelSetup {
         let seat = SeatSetup {
-            kind: SeatKind::Player,
+            kind: SeatKind::Built,
             deck: TestCatalog::deck(),
             card_faces: BTreeMap::new(),
             card_back: 0,

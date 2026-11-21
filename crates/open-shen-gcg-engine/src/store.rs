@@ -69,16 +69,16 @@ fn seat_bin(seat: &SeatSetup) -> proto::SeatSetupBin {
         card_back: seat.card_back,
         field_show: seat.field_show,
         hp_override: seat.hp_override.clone(),
-        npc: seat.kind == SeatKind::Npc,
+        fixed_deck: seat.kind == SeatKind::Fixed,
         ..Default::default()
     }
 }
 
 fn seat_setup(bin: proto::SeatSetupBin) -> SeatSetup {
-    let kind = if bin.npc {
-        SeatKind::Npc
+    let kind = if bin.fixed_deck {
+        SeatKind::Fixed
     } else {
-        SeatKind::Player
+        SeatKind::Built
     };
 
     SeatSetup {
@@ -212,7 +212,7 @@ mod tests {
 
     fn golden_setup() -> DuelSetup {
         let player = SeatSetup {
-            kind: SeatKind::Player,
+            kind: SeatKind::Built,
             deck: DeckList {
                 characters: vec![CardId(1101)],
                 cards: vec![CardId(330_001)],
@@ -222,8 +222,8 @@ mod tests {
             field_show: 3,
             hp_override: Vec::new(),
         };
-        let npc = SeatSetup {
-            kind: SeatKind::Npc,
+        let fixed = SeatSetup {
+            kind: SeatKind::Fixed,
             deck: DeckList {
                 characters: vec![CardId(1201)],
                 cards: Vec::new(),
@@ -237,7 +237,7 @@ mod tests {
         DuelSetup {
             rule: RuleId(1),
             first: FirstHand::Fixed(Controller::B),
-            seats: [player, npc],
+            seats: [player, fixed],
             timers: Some(PhaseTimers {
                 init_ms: 1000,
                 reroll_ms: 0,

@@ -19,7 +19,8 @@ message SeatSetupBin {
   uint32 card_back = 4;
   uint32 field_show = 5;
   repeated uint32 hp_override = 6;
-  bool npc = 7;
+  // A table deck: the deck limits are not checked.
+  bool fixed_deck = 7;
 }
 
 message PhaseTimersBin {

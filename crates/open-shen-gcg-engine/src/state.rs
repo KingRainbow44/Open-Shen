@@ -11,7 +11,7 @@ use crate::rng::DuelRng;
 use crate::setup::{DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
 
 /// Official `character_zone_max_size`.
-const NPC_CHARACTERS_MAX: usize = 4;
+const FIXED_CHARACTERS_MAX: usize = 4;
 
 /// `GCGZoneType`; `Removed` has no zone and is sent as `GCG_ZONE_TYPE_INVALID`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -522,7 +522,7 @@ impl Duel {
     }
 }
 
-/// Deck rules for one seat: sizes and copies for players, known and playable cards for all.
+/// Deck rules for one seat: sizes and copies for built decks, known and playable cards for all.
 fn check_seat(
     catalog: &CardCatalog,
     controller: Controller,
@@ -531,7 +531,7 @@ fn check_seat(
     let limits = catalog.limits();
     let deck = &seat.deck;
     match seat.kind {
-        SeatKind::Player => {
+        SeatKind::Built => {
             if deck.characters.len() != limits.character_count {
                 return Err(SetupError::CharacterCount(
                     controller,
@@ -547,16 +547,16 @@ fn check_seat(
                 ));
             }
         }
-        SeatKind::Npc
-            if deck.characters.is_empty() || deck.characters.len() > NPC_CHARACTERS_MAX =>
+        SeatKind::Fixed
+            if deck.characters.is_empty() || deck.characters.len() > FIXED_CHARACTERS_MAX =>
         {
             return Err(SetupError::CharacterCount(
                 controller,
                 deck.characters.len(),
-                NPC_CHARACTERS_MAX,
+                FIXED_CHARACTERS_MAX,
             ));
         }
-        SeatKind::Npc => {}
+        SeatKind::Fixed => {}
     }
 
     let unknown_character = deck
@@ -568,7 +568,7 @@ fn check_seat(
         return Err(SetupError::UnknownCard(controller, *id));
     }
 
-    if seat.kind == SeatKind::Player {
+    if seat.kind == SeatKind::Built {
         let mut copies: BTreeMap<CardId, usize> = BTreeMap::new();
         for id in &deck.cards {
             *copies.entry(*id).or_default() += 1;
@@ -598,6 +598,7 @@ fn check_seat(
 mod tests {
     use super::*;
     use crate::ops::Operation;
+    use crate::setup::DeckList;
     use crate::testing::{T0, TestCatalog, setup};
 
     #[test]
@@ -636,7 +637,7 @@ mod tests {
     }
 
     #[test]
-    fn player_decks_follow_the_limits_and_npc_decks_skip_them() {
+    fn built_decks_follow_the_limits_and_fixed_decks_skip_them() {
         let catalog = CardCatalog::for_tests().build();
         let refuse = |change: &dyn Fn(&mut DuelSetup)| {
             let mut setup = setup();
@@ -665,11 +666,29 @@ mod tests {
         );
         assert_eq!(unknown, SetupError::UnknownCard(Controller::A, CardId(5)));
         assert_eq!(rule, SetupError::UnknownRule(crate::ids::RuleId(9)));
-        let mut npc = setup();
-        npc.seats[1].kind = SeatKind::Npc;
-        npc.seats[1].deck.characters.pop();
-        npc.seats[1].deck.cards = vec![TestCatalog::EVENT; 3];
-        assert!(Duel::new(&catalog, npc, 1).is_ok());
+        let mut fixed = setup();
+        fixed.seats[1].kind = SeatKind::Fixed;
+        fixed.seats[1].deck.characters.pop();
+        fixed.seats[1].deck.cards = vec![TestCatalog::EVENT; 3];
+        assert!(Duel::new(&catalog, fixed, 1).is_ok());
+    }
+
+    #[test]
+    fn a_fixed_player_deck_of_two_characters_and_no_cards_starts() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut setup = setup();
+        setup.seats[0].kind = SeatKind::Fixed;
+        setup.seats[0].deck = DeckList {
+            characters: vec![CardId(1101), CardId(1201)],
+            cards: Vec::new(),
+        };
+
+        let mut duel = Duel::new(&catalog, setup, 1).unwrap();
+        duel.start(&catalog, T0);
+
+        assert_eq!(duel.field(Controller::A).characters.len(), 2);
+        assert!(duel.field(Controller::A).hand.is_empty());
+        assert!(duel.awaiting().waits_for(Controller::A));
     }
 
     #[test]

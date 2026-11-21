@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::ids::{CardId, Controller, RuleId};
 
-/// Three characters and 30 cards for a player; NPC decks hold one to four characters.
+/// Three characters and 30 cards when built; a fixed deck holds one to four characters.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DeckList {
     pub characters: Vec<CardId>,
@@ -15,11 +15,13 @@ pub enum FirstHand {
     Fixed(Controller),
 }
 
-/// An NPC seat skips the deck size and copy limits; some official NPC decks break them.
+/// A game row's `cardGroupId` deck goes in as `Fixed` even for a player, as an NPC's does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SeatKind {
-    Player,
-    Npc,
+    /// Size, character count and copy limits apply.
+    Built,
+    /// A `GCGDeckExcelConfigData` deck: official ones break the limits, so only 1 to 4 characters.
+    Fixed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,7 +31,7 @@ pub struct SeatSetup {
     pub card_faces: BTreeMap<CardId, u32>,
     pub card_back: u32,
     pub field_show: u32,
-    /// Per character slot, 0 keeps the card's own HP; empty for players.
+    /// Per character slot, 0 keeps the card's own HP; empty for built decks.
     pub hp_override: Vec<u32>,
 }
 
