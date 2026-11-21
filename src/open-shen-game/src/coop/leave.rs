@@ -14,6 +14,7 @@ use open_shen_world_scene::team::grow_field;
 use open_shen_world_scene::world::{WorldMode, WorldState, notify_mp_mode, set_mode};
 use tracing::debug;
 
+use super::admit::take_pre_entered;
 use super::chat::{Hint, hint};
 use super::judge::{Back, QuitMp, can_back, can_kick, quit_mp};
 use super::{PlayerLeftWorld, Target, send_now};
@@ -163,6 +164,11 @@ pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
         }
         return;
     }
+    // Official `playerLeave` follows only a world enter; a guest gone before it never joined.
+    if take_pre_entered(world, uid) {
+        finish_quit(world, key.owner);
+        return;
+    }
 
     emit(
         world,
@@ -282,6 +288,18 @@ mod tests {
         let left_world = testing::emitted::<PlayerLeftWorld>(&mut world, &registry);
         let expected = [GUEST, second].map(|uid| PlayerLeftWorld { host: HOST, uid });
         assert_eq!(left_world, expected);
+    }
+
+    #[test]
+    fn a_guest_gone_before_its_world_enter_raises_nothing_and_posts_no_line() {
+        let (registry, mut world) = host_and_guests(&[GUEST]);
+        crate::coop::arrived(&mut world, GUEST);
+
+        let sent = leave(&mut world, &registry, GUEST);
+
+        assert_eq!(sent, []);
+        let left_world = testing::emitted::<PlayerLeftWorld>(&mut world, &registry);
+        assert_eq!(left_world, []);
     }
 
     #[test]

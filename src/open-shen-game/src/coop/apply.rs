@@ -889,6 +889,7 @@ mod tests {
                 .iter()
                 .any(|packet| matches!(packet, Packet::JoinPlayerFailNotify(_)))
         );
+        coop.placed(9, &packets).await;
         let jumped = coop.on(HOST, |world| testing::host_entering(world)).await;
         assert_eq!(jumped, Some(TransferReason::HostFromSingleToMp));
         assert_eq!(
@@ -910,7 +911,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_guest_whose_session_closes_before_attach_is_held_as_a_joined_guest() {
+    async fn a_guest_whose_session_closes_before_attach_is_held_and_never_turns_the_world_multi() {
         let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
         applied(&mut coop).await;
         let (target, blob, version) = coop.transferred(8, GUEST).await;
@@ -936,10 +937,10 @@ mod tests {
         let saved = coop.harness.dbgate.next_save().await;
         assert_eq!(saved.message.uid, GUEST.0);
         let held = host_world_state(&coop).await;
-        assert_eq!(held, (WorldMode::Multi, true, 0));
+        assert_eq!(held, (WorldMode::Single, true, 0));
         coop.pass(120).await;
         let left = host_world_state(&coop).await;
-        assert_eq!(left, (WorldMode::Multi, false, 0));
+        assert_eq!(left, (WorldMode::Single, false, 0));
         coop.shutdown().await;
     }
 

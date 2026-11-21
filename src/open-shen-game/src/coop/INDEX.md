@@ -13,14 +13,14 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
   transfer login enters: the own world as owner, the host's as guest, else the own world with a
   `JoinPlayerFailNotify` retcode), `host_admits` (rechecks the host, joins a host in a dungeon
   where it left the big world), `rejoin` (a held guest's relogin re-enters its unfinished entry,
-  where it stands, else the host's join), `CoopReason` and `coop_reason`, `arrived` (each guest
-  is announced to the others with `PlayerPreEnterMpNotify`, `WorldPlayerInfoNotify` and the
-  world chat's enter line, the guest's own copy deferred past its login; then the first guest
-  turns the world multiplayer, tells the others with `WorldDataNotify` and jumps the host in
-  place).
+  where it stands, else the host's join), `CoopReason` and `coop_reason`, `arrived` (a guest's
+  slot filled, the others sent `PlayerPreEnterMpNotify`), `entered` (the world-scene joined hook
+  at the guest's `SceneInitFinishReq`, once per arrival: `WorldPlayerInfoNotify` and the world
+  chat's enter line to everyone, then the first guest turns the world multiplayer with
+  `WorldDataNotify` and jumps the host in place, then `PlayerJoinedWorld`), `take_pre_entered`.
   - [ ] **In-game:** with accounts A and B on one game server, A applies to join B from the
-    co-op menu; B sees the request and accepts; B's screen reloads in place as A arrives; A's
-    loading screen clears in B's world next to B, A's client accepts the second
+    co-op menu; B sees the request and accepts; B's screen reloads in place as A's loading
+    ends; A's loading screen clears in B's world next to B, A's client accepts the second
     `PlayerLoginRsp`, and each sees the other's avatar move.
   - [ ] **In-game:** repeat with A and B on two game servers (forced by node's chooser); same
     result, and the gate log shows A's session re-pointed to B's server.
@@ -28,18 +28,19 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
     shows the join failure and A loads into A's own world.
   - [ ] **In-game:** A's client is killed on the loading screen into B's world; A logging in
     again within two minutes loads into B's world next to B.
-  - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B sees "<A> has joined", B's
-    party list shows A, and B's co-op screen shows both players.
-  - [x] **In-game:** with two 7.2 clients, host B accepts guest A; the co-op chat on both clients
+  - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B sees "<A> is trying to join
+    your world" as A starts loading, B's screen reloads in place once A's loading ends, and B sees
+    "<A> has joined the world" only once A's avatar appears in B's world; B's party list shows A.
+  - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; the co-op chat on both clients
     shows A's join line.
-  - [x] **In-game:** with two 7.2 clients, host B accepts guest A; B's HUD co-op button shows the
+  - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B's HUD co-op button shows the
     1P marker (033 open question 3 lists what may drive it).
 - `apply.rs`: `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq` and
   `GetPlayerMpModeAvailabilityReq` handlers, the `JoinPlayerSceneReq` ack, `Applying`,
   `ApplyBook`, the applying window and apply expiry timers, `serve_apply` (`mp.apply` on the
   host's game) and `deliver` (`mp.apply_result` on the guest's game, which starts the guest's
   transfer).
-  - [x] **In-game:** with two 7.2 clients, A presses Request to Join on B's card; B sees the join
+  - [ ] **In-game:** with two 7.2 clients, A presses Request to Join on B's card; B sees the join
     request popup, B accepts, and A loads into B's world next to B.
   - [x] **In-game:** with two 7.2 clients, B accepts A's request; the server log shows A's
     `JoinPlayerSceneReq` answered with `JoinPlayerSceneRsp` retcode 0 or arriving after A left,
@@ -72,8 +73,8 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
   before the host leaves), `to_single` (the host's single mode: at once when alone, with
   `WorldDataNotify`, `PlayerQuitFromMpNotify` and `ClientReconnectNotify`; else every guest is
   kicked first and the quit ends with the last one out), `left` (`PlayerLeftWorld`, the world
-  chat's leave line, then every field grown back; the world stays multiplayer until the host asks
-  or leaves it for good).
+  chat's leave line, then every field grown back, all skipped for a guest gone before its world
+  enter; the world stays multiplayer until the host asks or leaves it for good).
   - [ ] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op
     screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
   - [x] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's
@@ -83,7 +84,7 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
     the host-left message, then B reconnects into single-player as above.
   - [ ] **In-game:** after A has left B's world, B logs out and in again at once; B's co-op screen
     shows the search page, not the co-op player list.
-  - [x] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to
+  - [ ] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to
     B's preset members.
   - [x] **In-game:** as A in B's world, choose to return to your own world; A's client shows the
     quit, loads into A's world where A stood before joining, and B's world shows A gone.
