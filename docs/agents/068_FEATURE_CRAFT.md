@@ -738,6 +738,8 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [ ] **In-game:** use a recipe item from the bag; the recipe appears in the cooking menu at once.
 - [ ] **In-game:** use a forge formula item, then open the blacksmith; the new forge item shows
   with the new mark and can be forged.
+- [ ] **In-game:** use a combine formula item (for example 221001), then open the crafting
+  bench; the new combine shows with the new mark and can be crafted.
 
 ## References
 
@@ -785,7 +787,14 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [x] Read the target rule of `LifeEffectCookAddBonusProb` in `modifyBonusPercentProudSkill` and
   pin it with a golden row test (a hand-built row: no 7.2 row has the type).
 - [x] `combine.rs`: combine and convert, with tests written alongside them.
-- [x] `unlock.rs`: default and item-use unlocks with their notifies.
+- [x] `unlock.rs`: default unlocks, and the recipe, forge and combine unlocks from used items
+  with their data and `MarkNewNotify` notifies.
+- [ ] The rest of official unlocks: `UnlockRecipeEvent` to player-quest for
+  `QUEST_CONTENT_UNLOCKED_RECIPE` (the finish condition of 7.2 quests 40015, subquests 4001503 and
+  4001530, and 77681, subquests 7768109 and 7768110), and the `TRIGGER_UNLOCK_RECIPE` and
+  `triggerUnlockForge` watcher reports; the `unlock_method == FORMULA` check on forge and combine
+  rows once the 7.2 field is named; and player-core's `check_op` refusing an unlock op whose param
+  names no recipe, forge or combine row.
 - [x] `persist.rs` and `proto/save.proto`: the three entries, with round-trip tests written
   alongside them.
 - [x] Login notifies through `login_notify` at ranks 1300, 2100, 4300; record the in-game items in
@@ -888,3 +897,8 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   `retcodes!` list. Two in-game checks on `unlock.rs`, unticked. Still not built: the formula
   unlock method check, the unlock quest and watcher reports, and the unlock item config check in
   player-core.
+- [11-21-2026] (02:44:33) On `feat/feature-craft-social-leftovers`, review fixes: the `unlock.rs` task is split,
+  with an open task for the unlock quest and watcher reports (7.2 quests 40015 and 77681), the
+  formula unlock method check and the unlock item config check; an unticked in-game check for a
+  combine formula item on `unlock.rs`; progress lines for the craft retcodes in 003 and the
+  unlock item ops in 017.
