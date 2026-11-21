@@ -58,7 +58,7 @@ const ACHIEVEMENT_REWARD: RewardId = RewardId(800_001);
 const GOAL_REWARD: RewardId = RewardId(890_001);
 /// Ten of `CAPPED`, its whole stack.
 const CAPPED_REWARD: RewardId = RewardId(800_005);
-/// One gem, `TIP`'s.
+/// One gem, the rewarded test tips'.
 const TIP_REWARD: RewardId = RewardId(300_001);
 
 fn achievement(
