@@ -19,12 +19,13 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::Registry;
 use open_shen_lua::ScriptCache;
-use open_shen_resources::{Area, LoadError, PackDir, PackError, ResourcePack, ResourcesConfig};
+use open_shen_resources::{LoadError, PackDir, PackError, ResourcePack, ResourcesConfig};
 use open_shen_transport::tunnel::{TunnelError, TunnelIdentity, TunnelListener};
 use open_shen_transport::{Broker, BrokerError};
 use open_shen_types::SceneId;
 use open_shen_world_gadget::NoEnvAnimalRefresh;
 use open_shen_world_gadget::env_animal::EnvAnimalRules;
+use open_shen_world_gadget::world_spawns::overlay_groups;
 use open_shen_world_scene::aoi::VisionTable;
 use open_shen_world_scene::scene::SceneLayouts;
 use tokio::task::{JoinError, JoinSet};
@@ -293,9 +294,11 @@ async fn load_pack(
 ) -> Result<LoadedPack, GameError> {
     let limits = game.lua;
     let groups = preset::group_load_config(&game.groups);
+    let areas = preset::pack_areas(&game.world);
+    let world_spawns = game.world.world_spawns;
     tokio::task::spawn_blocking(move || {
         let pack = PackDir::open(&resources)?;
-        let data = ResourcePack::load_from(&pack, &Area::ALL)?;
+        let data = ResourcePack::load_from(&pack, &areas)?;
         EnvAnimalRules::from_const_values(&data.item().const_values)?;
         let vision = preset::vision_table(&data.scene().vision);
         let metas = pack.read_scene_meta_scripts()?;
@@ -305,7 +308,14 @@ async fn load_pack(
         let levels =
             preset::member_levels(data.monster().monsters.iter(), data.gadget().gadgets.iter());
         let scripts = pack.read_scripts()?;
-        let scripts = preset::group_scripts(scripts, &scenes, &levels, &vision, &groups, limits)?;
+        let mut scripts =
+            preset::group_scripts(scripts, &scenes, &levels, &vision, &groups, limits)?;
+        if world_spawns {
+            let rows = &data.world_spawns().spawns;
+            let overlays = overlay_groups(&scripts.scenes, rows, &levels, &vision, &groups);
+            info!("world spawns overlay on: {} scenes", overlays.0.len());
+            scripts.overlays = Some(overlays);
+        }
         Ok((Arc::new(data), layouts, vision, scripts))
     })
     .await?
