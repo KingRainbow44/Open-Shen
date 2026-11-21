@@ -813,8 +813,9 @@ The client reports area entry; the answer follows official `PlayerSceneComp::ent
 `area_id` up among the `LEVEL_2` rows' `areaID2` (none: `FAIL`) and takes that row's `areaID1` as
 level 1; any other `area_type` answers success and records nothing. Then, as official,
 `CurrentArea` is cleared before the level 1 lookup, so a failed lookup leaves the player with no
-area. The level 1 area must be a `LEVEL_1` row's `areaID1` (none: `FAIL`). Official also needs the level 1 area in a city
-(`findAreaCityId`, `CityConfigData`), which no 017 row carries yet, so that check is not made.
+area. The level 1 area must be a `LEVEL_1` row's `areaID1` (none: `FAIL`) and listed in a
+city's `areaIdVec` (official `findAreaCityId` over `CityConfigData`, 017's `CityRow`; none:
+`FAIL`, the area already cleared).
 Then `CurrentArea` is recorded, `WorldAreaEntered` emitted and the request echoed. Official never
 checks the row's scene. With `[game.world] area_polygon_check = true` (off by default; stricter
 than official) the row must be of the player's current scene, and the current avatar's
@@ -1459,7 +1460,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [x] `error.rs`, `kind.rs` with tests.
 - [x] `ids.rs`: tests first (wrap, skip, index move), then `EntityIdAlloc`, `InScene` hooks,
   `EntityIndex`.
-- [ ] `scene.rs` and `world.rs`: tests, then scenes, `SceneLayouts`, `WorldState`, `OwnedWorld`.
+- [x] `scene.rs` and `world.rs`: tests, then scenes, `SceneLayouts`, `WorldState`, `OwnedWorld`.
 - [x] `peer.rs` tests and implementation.
 - [ ] `entity.rs` and `info.rs`: spawn, despawn and look notify tests against a stub sight (040
   lands next), then implementation and `sync_avatar_look`.
@@ -1471,7 +1472,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `ConstValueExcelConfigMgr` (`move_speed_limits_`), else against the enforcement in-game check.
 - [x] `location.rs`, `area.rs`, `weather.rs`, `time.rs`, `tags.rs`: tests, then each.
 - [x] The polygon half of `area_polygon_check`, once 017 loads `BinOutput/Scene/WorldArea`.
-- [ ] Official's city check on area entry (`findAreaCityId`), once 017 reads `CityConfigData`.
+- [x] Official's city check on area entry (`findAreaCityId`), once 017 reads `CityConfigData`.
 - [x] `persist.rs` with `proto/save.proto` importing `open_shen/common.proto`, and
   `proto/schema.lock`: lock, round-trip and dirty tests, then the entries.
 - [x] Report to 032 (the `SceneUnlockFacts` writer from 057's events, the tag op, weather lock and
@@ -1878,3 +1879,11 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   The v72 generator, rerun on the maintainer-supplied 7.2 version dump with AstaPS, emits
   `client_sequence_id = 4` on its own from AstaPS's tree, so it needs no `overrides.json` entry.
   026 records the pushed seq rule and how it departs from official 3.4.
+- [11-20-2026] (22:55:56) On `feat/world-scene-aoi-eye-vision`: `get_or_spawn_scene(world,
+  scene_id)` takes the kind from the `SceneRow` type through `SceneKind::from_type` (official
+  `SceneMgr::createScene`'s switch; an unsupported type is `UnsupportedKind`);
+  `get_or_spawn_scene_of_kind` stays for callers and fixtures that pick the kind. 017's `CityRow`
+  (`ExcelBinOutput/CityConfigData.json`, `cityId` and `areaIdVec`; the 7.2 pack's four obfuscated
+  columns are ignored) and the city check on area entry are built. Official refuses a duplicate area
+  across cities at load; not ported. Tests `get_or_spawn_scene_takes_the_kind_from_the_scene_row`,
+  `a_level_one_area_in_no_city_fails_and_leaves_no_area`, seen failing first. Not run in-game.

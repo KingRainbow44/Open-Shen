@@ -638,8 +638,10 @@ pub(crate) fn on_join_world(world: &mut World, player: Entity);   // from 039's 
 - `ScenePlayerInfoNotify`: per player of the scene: `uid`, `peer_id`, `name` (the card's
   nickname), `scene_id`, `is_connected = true` (agent: a held session is still a member),
   `online_player_info`.
-- `on_join_world` for a guest (official `PlayerWorld::playerEnter`): `WorldPlayerInfoNotify` to the
-  players already present. Their fields are not touched here: the joiner's `join_scene` cuts them
+- `on_join_world` for a guest (official `PlayerWorld::playerEnter`): `WorldPlayerInfoNotify` to
+  every world player, the joiner included (official `World::notifyAllPlayerInfo`). Built by the
+  game's co-op admission (`notify_world_players` at the guest's `SceneInitFinishReq`), so this crate
+  has no `on_join_world`. Their fields are not touched here: the joiner's `join_scene` cuts them
   (`resize_fields`, current avatar kept, no replace notifies) and `grow_field` grows them back on
   a leave. `WorldMode` is set by 033, not here.
 
@@ -1018,10 +1020,11 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [x] `enter/burst.rs` and `enter/handlers.rs`: the burst kinds test and state tests red, then the
   four handlers.
 - [x] `team/mod.rs` `sync_scene_team`: switch and member change tests, then the react system.
-- [ ] `players.rs`: `on_join_world`.
+- [x] `players.rs`: `on_join_world` (the game's co-op admission sends it; see the design).
 - [x] `enter/points.rs`: tests, then reach check and unlock announcement.
 - [x] `enter/points.rs`: revive tests, then `revive_destination` and its types.
-- [ ] `avatar_route.rs` (M5): tests, then `move_avatar_by_point_array`; copy the point list length
+- [ ] `avatar_route.rs` (M5), blocked on the facing rotation (Open questions): tests, then
+  `move_avatar_by_point_array`; copy the point list length
   cap and the start time (it reads the player's round trip time) from
   `internalMoveAvatarByPointArray`, and the route building from `PlatformRoute::initByPointArray`.
   Tell 053 the function (M5).
@@ -1034,7 +1037,13 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 
 ## Open questions
 
-None.
+- Official `internalMoveAvatarByPointArray` puts a lead point before each array point (from the
+  avatar, then from the previous point; velocity 1, arrive range 2) and turns both to face the
+  next point through `directionToRotation(dir, false)`, which returns radians. The decompiled
+  body of `directionToRotation` mixes its axes, so the facing formula is not recovered; the rest
+  (cap 1000 points, `speed` overriding each real point's velocity, start at scene time plus
+  `min(rtt, 999)` ms, `AvatarFollowRouteNotify` to every viewer and the owner) is. Recover the
+  formula (from the 7.2 client or the server's disassembly) before building.
 
 ## Progress
 
@@ -1187,3 +1196,7 @@ None.
   `a_switch_in_another_scene_keeps_a_field_past_the_count` and
   `next_field_keeps_the_held_field_in_multiplayer_and_follows_the_team_solo`, seen failing
   first. Not run in-game.
+- [11-20-2026] (22:55:56) On `feat/world-scene-aoi-eye-vision`: the player count trigger was already
+  dropped; `on_join_world` is ticked against the game's co-op admission, which sends official
+  `notifyAllPlayerInfo` to every world player. `avatar_route.rs` not built: the facing rotation of
+  official's lead points is not recovered (Open questions).

@@ -746,22 +746,26 @@ Per class, how a binding reaches the state and why (001 section 5):
   entity.
 - **Eye points** (M6, official `SetPlayerEyePointImpl`): for the player of the frame's `uid`,
   `SetPlayerEyePoint(context, small_region, big_region)`, `SetPlayerEyePointStream(context,
-  small_region, big_region, is_stream)` and `SetPlayerEyePointLOD(context, small_region,
-  big_region, lod)` build 040's `EyePointSpec { region, big_region, stream, fix_lod_level }` and
-  call `set_eye_point(world, player, spec)`. `SetPlayerEyePoint` is `EyeStream::Stream` with
+  small_region, big_region, is_stream)` and `SetPlayerEyePointLOD(context, small_region, big_region,
+  lod)` build 040's `EyePointSpec { region, big_region, stream, fix_lod_level }` and call
+  `set_eye_point(world, player, spec)`. `SetPlayerEyePoint` is `EyeStream::Stream` with
   `fix_lod_level` -1, `SetPlayerEyePointStream` passes its flag (`Stream` or `NoStream`) with -1,
   and `SetPlayerEyePointLOD` is `Stream` with the given level. `region` is the `EyeRegion`
   (`entity`, `id`, `config_id`, `group_id`, `pos`, `shape`, `size`) of the small region spawned in
   the frame's group, found through 046's `member(.., MemberKind::Region, small_region)`;
   `big_region` is the big region's config id as given, never looked up as an entity (official
   `Group::createDummyRegion` builds a dummy; 046 tests the avatar against it).
-  `ClearPlayerEyePoint(context, region)` calls `clear_eye_point(world, player, region)` with that
-  region's entity. 040 moves the load anchor and recomputes the view. A missing player is
-  `NoPlayer`, a missing small region `NoEntity`.
-- **Group vision types** (M6): `SetPlayerGroupVisionType`, `AddPlayerGroupVisionType` and
-  `DelPlayerGroupVisionType` call 040's `set_group_vision_types`, `add_group_vision_types` and
-  `del_group_vision_types` for the player of the frame's `uid`; `GetPlayerGroupVisionType` reads
-  that player's `GroupVisionTypes::own()`.
+  `ClearPlayerEyePoint(context, region)` calls `clear_eye_point(world, player, region)` with the own
+  group's region of that config id, and answers 0 whether or not a point was cleared (official); a
+  missing region is -1. The big region must exist in the group script (official `createDummyRegion`,
+  world-group's `dummy_region`), else -1. 040 moves the load anchor and recomputes the view. A
+  missing player is `NoPlayer`, a missing small region `NoEntity`.
+- **Group vision types** (M6): `SetPlayerGroupVisionType(context, uid_list, type_list)`,
+  `AddPlayerGroupVisionType` and `DelPlayerGroupVisionType` call 040's `set_group_vision_types`,
+  `add_group_vision_types` and `del_group_vision_types` for each listed uid in the frame's scene
+  (official: an unknown uid is skipped, an empty list is -1, else 0);
+  `GetPlayerGroupVisionType(context, uid)` reads that player's final set
+  (`GroupVisionTypes::final_set()`, official `getGroupVisionTypeSet`).
 - **Skill lock** (M3, official `ScriptLib::SetIsAllowUseSkill`): `SetIsAllowUseSkill` calls 044's
   `set_allow_use_skill(world, player, allowed)` for every player in the frame's scene, and logs
   each player for whom it returns `false` (the value already matched). It returns 0, as official
@@ -1708,7 +1712,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
     quest); the quest advances as soon as the puzzle is solved.
   - [ ] **In-game:** in co-op, the guest solves a puzzle in the host's world that reports quest
     progress; only the host's quest advances.
-- `fns/player.rs`:
+- `fns/vision.rs`:
   - [ ] **In-game:** trigger a group script that sets a player eye point (a camera-led puzzle);
     the view moves to the point and nearby entities load there, and clearing it returns the view
     to the avatar.
@@ -1808,7 +1812,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] Bind the recovered post-3.4 names `CreateGroupVariable` and `GetConfigIdByEntityId` with
   `Origin::Recovered`.
 - [ ] Bind the recovered `GetTeamUidByEntityId` with `Origin::Recovered` (catalogue M6).
-- [ ] Copy 040's eye-prop guard with the eye point bindings.
+- [x] Copy 040's eye-prop guard with the eye point bindings.
 - [x] `CreateGather`, `CreateMonsterByConfigIdByPosByBornType` (and `ByPos` through it, all
   monster creates as script spawns), `ResetGadgetStateByConfigId` on 048's `reset_state`,
   `ChangeGroupGadget`'s gear fields on 048's `Gear`; tests first.
@@ -2327,3 +2331,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
   controller and context gadget from the captured ids, since a later `KillSelf` despawns the
   source of 41 of the 96 `Gadget`-type sites in the 7.2 pack, and the executor task asks for a
   test with the source despawned.
+- [11-20-2026] (22:55:56) On `feat/world-scene-aoi-eye-vision`: the M6 eye point and group vision
+  type bindings in `fns/vision.rs` (`SetPlayerEyePoint`, `SetPlayerEyePointStream`,
+  `SetPlayerEyePointLOD`, `ClearPlayerEyePoint`, `Set`, `Add`, `DelPlayerGroupVisionType`,
+  `GetPlayerGroupVisionType`), official `SetPlayerEyePointImpl` and the uid list forms; the eye-prop
+  guard is 040's single view recompute. `MoveAvatarByPointArray` and its template variant stay
+  stubs: 041's `avatar_route.rs` is blocked on the facing rotation. `ForbidPlayerRegionVision`,
+  `RevertPlayerRegionVision` and `TrySetPlayerEyePoint` stay stubs. Tests seen failing first. Not
+  run in-game.

@@ -467,7 +467,7 @@ that turn these off, `is_forbid_special_vision_type_control_group_load` and
 7. Vision type gate (official `isGroupVisionTypeValid`): a group with `is_load_by_vision_type`
    loads only when `vision_type` is 0 or some player in the scene holds it in 040's final
    `GroupVisionTypes` set (official `Scene::isGroupVisionTypeValidInScene`). Other groups pass.
-   040 has no `GroupVisionTypes` yet, so a non-zero type never passes until it does.
+   A scene without players passes nothing, type 0 included.
 8. `activity_id` or activity conditions: not loaded until a feature plan supplies activity facts
    (agent: loading them would show event content with no event running).
 
@@ -1796,12 +1796,15 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [x] `GroupLoadMesh::fill` reads `MonsterScript.vision_level` before the row level, tests first.
 - [x] Region enter of `is_trigger_reload_group` sets `GroupReload.requested`, with
   `a_reload_region_reloads_on_the_next_anchor_move`.
-- [ ] Region `vision_type_list`: add and remove the player's types through 040's
+- [x] Region `vision_type_list`: add and remove the player's types through 040's
   `add_region_group_vision_types` and `del_region_group_vision_types` (waits on 040).
-- [ ] The big region eye point: `clear_eye_point` when the avatar leaves (waits on 040's
+- [x] The big region eye point: `clear_eye_point` when the avatar leaves (waits on 040's
   `PlayerEyePoint`).
-- [ ] Vision type load gate against 040's `GroupVisionTypes` (waits on 040); until then a
+- [x] Vision type load gate against 040's `GroupVisionTypes` (waits on 040); until then a
   non-zero `vision_type` with `is_load_by_vision_type` never loads.
+- [ ] Insert 040's `GroupVisionType` on a member of a group with a non-zero `vision_type` before
+  it is placed (in `spawn_member` or the member builders); until then 040's filter sees no
+  tagged entity.
 - [x] `weathers` load gate against the climate at the group's `pos`, through 039's `climate_at`,
   with `a_weathers_group_loads_only_where_the_climate_is_listed`.
 - [x] Region sources other than avatars, for regions whose triggers name one.
@@ -2323,3 +2326,14 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [11-20-2026] (22:15:12) Second review fixes on `feat/world-group-followups`: a despawned
   scene's pattern id counter goes with its groups. Test
   `a_despawned_scene_takes_its_pattern_id_counter_with_it`, seen failing first.
+- [11-20-2026] (22:55:56) On `feat/world-scene-aoi-eye-vision`: `ScriptRegion.vision_types` from the
+  script's `vision_type_list`; an avatar's enter or leave adds or drops it for the avatar's player
+  (official `Region::addRegionGroupVisionType`, avatars only), and a despawned region's set is
+  dropped on the next `update_regions`. `dummy_region` builds the big region from the group script
+  (official `createDummyRegion`); `update_regions` clears the eye point when a moved current avatar
+  is outside it, while the group is loaded. The load gate is official
+  `isGroupVisionTypeValidInScene`: some scene player's final set holds the type, 0 needs a player.
+  Tests `a_region_vision_type_list_applies_only_while_inside`,
+  `an_avatar_leaving_the_big_region_clears_the_eye_point`,
+  `a_vision_type_group_loads_only_while_a_scene_player_holds_its_type`,
+  `a_vision_type_change_alone_does_not_reload`, seen failing first. Not run in-game.
