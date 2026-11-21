@@ -24,7 +24,7 @@ use open_shen_world_gadget::gather::GatherConfig;
 use open_shen_world_gadget::interact::InteractLogLimit;
 use open_shen_world_gadget::trifle::DropConfig;
 use open_shen_world_group::ScriptInputs;
-use open_shen_world_group::load::{GroupLoadConfig, OverlayGroups};
+use open_shen_world_group::load::{GroupLoadConfig, OverlayGroups, RefreshZone};
 use open_shen_world_group::pool_tide::{MonsterPools, load_monster_pools};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, SceneScripts, load_scene_scripts};
 use open_shen_world_scene::aoi::{AoiError, VisionLevel, VisionSpec, VisionTable};
@@ -50,6 +50,7 @@ pub struct WorldPreset {
     vision: Option<VisionTable>,
     audit: AuditRules,
     daily: DailyRules,
+    refresh_zone: RefreshZone,
     callout: AuditCallout,
     groups: GroupLoadConfig,
     gather: GatherConfig,
@@ -109,6 +110,9 @@ impl WorldPreset {
             vision: None,
             audit: audit_rules(&game.audit),
             daily: daily_rules(game.daily),
+            refresh_zone: RefreshZone {
+                utc_offset_minutes: game.daily.utc_offset_minutes,
+            },
             callout: AuditCallout::from_section(&game.audit),
             groups: group_load_config(&game.groups),
             gather: GatherConfig {
@@ -179,6 +183,7 @@ impl WorldPreset {
         }
         world.insert_resource(self.audit.clone());
         world.insert_resource(self.daily);
+        world.insert_resource(self.refresh_zone);
         world.insert_resource(self.callout.clone());
         world.insert_resource(self.groups);
         world.insert_resource(self.gather);
@@ -602,6 +607,7 @@ mod tests {
         assert_eq!(audit.auto_pass, Duration::from_secs(3600));
         let daily = resource::<DailyRules>(&preset);
         assert_eq!((daily.reset_hour, daily.utc_offset_minutes), (4, 480));
+        assert_eq!(resource::<RefreshZone>(&preset).utc_offset_minutes, 480);
         assert_eq!(resource::<VisionTable>(&preset), seed_table());
     }
 
