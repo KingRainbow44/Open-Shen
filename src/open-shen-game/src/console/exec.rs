@@ -364,8 +364,9 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
 
         QuestAction::CLEAR => {
             let main = MainQuestId(op.quest_id);
-            clear_parent(world, player, main)
-                .map_err(|_| ExecError::QuestRefused(format!("main quest {main} is not live")))?;
+            clear_parent(world, player, main).map_err(|_| {
+                ExecError::QuestRefused(format!("main quest {main} does not exist"))
+            })?;
             Ok(vec![format!("cleared main quest {main}")])
         }
 
