@@ -417,6 +417,14 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** open a chest that can drop an energy particle (material 2024); it opens, the
     particle lies on the ground and touching it removes it (no energy until 042).
   - [ ] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
+- `src/weapon.rs`: `WeaponGadget` and `sync_field_weapons`, official `AvatarWeaponGadget`: a
+  hidden `Weapon` entity, `ChildOf` the avatar, under 041's `OnField.weapon_id` for each field
+  avatar whose weapon has an excel row; replaced on a weapon change (same id) and despawned off the
+  field. `AvatarEquipChangeNotify` is the game seam's; the weapon's scene info is player-core's.
+  - [ ] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
+    hand changes for the player and for a co-op partner.
+  - [ ] **In-game:** hit a hilichurl with a catalyst or bow normal attack whose hit names the
+    weapon entity; the hilichurl takes damage and the server log has no unknown attacker line.
 - `src/worktop.rs`: `Worktop`, `set_options`, `del_option`, the `SelectWorktopOptionReq` handler
   and `WorktopSelected`. Options start as the script's `worktop_config.init_options`, and are
   saved only when the gadget is `persistent` and the config `is_persistent`.

@@ -24,6 +24,7 @@ mod route;
 pub mod state;
 pub mod subfield;
 pub mod trifle;
+pub mod weapon;
 pub mod worktop;
 
 #[cfg(test)]
@@ -34,7 +35,7 @@ use open_shen_resources::{ActionKind, MixinKind};
 use open_shen_types::LifeState;
 use open_shen_world_ability::exec::lua::LuaCallHooks;
 use open_shen_world_ability::{Executors, MixinHooks};
-use open_shen_world_combat::{KillHooks, Life, StaminaHooks};
+use open_shen_world_combat::{CombatSet, KillHooks, Life, StaminaHooks};
 use open_shen_world_group::VmInstallers;
 use open_shen_world_group::load::GroupLoadHooks;
 use open_shen_world_group::spawn::{
@@ -74,6 +75,7 @@ pub use state::{
     set_talk_state, state_begin_time,
 };
 pub use subfield::{SubfieldDropCount, SubfieldDropped, drop_subfield};
+pub use weapon::WeaponGadget;
 pub use worktop::{del_option, set_options};
 
 pub const PLUGIN: Plugin = Plugin {
@@ -87,6 +89,13 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_world_combat::PLUGIN);
     r.add(open_shen_world_group::PLUGIN);
     r.init_world(init);
+    r.react(|schedule| {
+        schedule.add_systems(
+            weapon::sync_field_weapons
+                .in_set(Phase::World)
+                .before(CombatSet::Recalc),
+        );
+    });
     r.on_request(worktop::select_option);
     r.on_notify(client::on_create);
     r.on_notify(client::on_destroy);
