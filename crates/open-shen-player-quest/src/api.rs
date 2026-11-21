@@ -7,8 +7,8 @@ use tracing::warn;
 use crate::error::QuestError;
 use crate::gate::{Gate, Startability, startability_with};
 use crate::handler::Handlers;
-use crate::lifecycle::check_accept;
-use crate::ops::{AcceptSource, QuestOp, push};
+use crate::lifecycle::{accept_by_cond, check_accept, children_of};
+use crate::ops::{AcceptSource, QuestOp, RemoveKind, Tell, push, push_all};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use crate::{plugins, tables};
 
@@ -81,6 +81,29 @@ pub fn cancel_parent(world: &mut World, player: Entity, main: MainQuestId) -> Re
         return Err(Retcode::QUEST_NOT_EXIST);
     }
     push(world, player, QuestOp::CancelParent { main });
+    Ok(())
+}
+
+/// Official GM `QUEST CLEAR FATHER`: steps and parent dropped, accepts rerun; never mid-drain.
+pub fn clear_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result<(), Retcode> {
+    let Some(book) = world.get::<QuestBook>(player) else {
+        return Err(Retcode::QUEST_NOT_EXIST);
+    };
+    if book.parent(main).is_none() {
+        return Err(Retcode::QUEST_NOT_EXIST);
+    }
+    let removes: Vec<QuestOp> = children_of(book, main)
+        .into_iter()
+        .map(|(quest, _)| QuestOp::Remove {
+            quest,
+            tell: Tell::Client,
+            kind: RemoveKind::ParentEnded,
+        })
+        .chain([QuestOp::RemoveParent { main }])
+        .collect();
+    push_all(world, player, removes);
+
+    accept_by_cond(world, player);
     Ok(())
 }
 

@@ -540,7 +540,7 @@ fn drop_parent(
     Ok(())
 }
 
-fn children_of(book: &QuestBook, main: MainQuestId) -> Vec<(QuestId, QuestState)> {
+pub(crate) fn children_of(book: &QuestBook, main: MainQuestId) -> Vec<(QuestId, QuestState)> {
     book.quests()
         .filter(|quest| quest.main == main)
         .map(|quest| (quest.id, quest.state))
@@ -719,7 +719,7 @@ pub(crate) fn start_all(world: &mut World, player: Entity) {
 }
 
 /// Official `tryAcceptQuestByCond(QUEST_COND_NONE)`: every check runs before any accept.
-fn accept_by_cond(world: &mut World, player: Entity) {
+pub(crate) fn accept_by_cond(world: &mut World, player: Entity) {
     let Some(book) = world.get::<QuestBook>(player) else {
         return;
     };
@@ -802,7 +802,7 @@ mod tests {
     use open_shen_player_core::item;
     use open_shen_proto::MessageKind;
     use open_shen_proto::game as wire;
-    use open_shen_types::ItemCount;
+    use open_shen_types::{ItemCount, Retcode};
 
     use super::*;
     use crate::testing::{
@@ -1326,6 +1326,27 @@ mod tests {
                 (QUEST, QuestState::Unfinished)
             ]
         );
+    }
+
+    #[test]
+    fn clearing_a_parent_removes_its_steps_and_accepts_its_entrance_again() {
+        let mut harness = Harness::with_live_quest();
+        harness.push(QuestOp::Finish { quest: QUEST });
+        harness.sent();
+        let (world, player) = (&mut harness.world, harness.player);
+
+        crate::api::clear_parent(world, player, MAIN).unwrap();
+        harness.settle();
+
+        let book = harness.book();
+        assert!(book.quest(NEXT).is_none());
+        assert_eq!(book.quest(QUEST).unwrap().state, QuestState::Unfinished);
+        let mut gone = deleted(&harness.sent());
+        gone.sort_unstable();
+        assert_eq!(gone, [QUEST.0, NEXT.0]);
+        let missing =
+            crate::api::clear_parent(&mut harness.world, harness.player, MainQuestId(999));
+        assert_eq!(missing, Err(Retcode::QUEST_NOT_EXIST));
     }
 
     #[test]
