@@ -46,7 +46,7 @@ fn dungeon_entry_info(
     let mut player = world.entity_mut(ctx.player);
     let mut window = player.entry::<RequestWindow>().or_default().into_mut();
     if too_frequent(&mut window, now) {
-        return refused(&req, Retcode::FREQUENT);
+        return refused(Retcode::FREQUENT);
     }
 
     // Official then lists `scene_point_id_list`, which 7.2 cannot send.
@@ -54,26 +54,38 @@ fn dungeon_entry_info(
         return DungeonEntryInfoRsp::default();
     }
 
-    match point_info(world, SceneId(req.scene_id), PointId(req.point_id)) {
-        Ok(point) => DungeonEntryInfoRsp {
-            point_id: req.point_id,
-            dungeon_entry_list: point.entries,
-            recommend_dungeon_id: point.recommend.map_or(0, |dungeon| dungeon.0),
-            ..DungeonEntryInfoRsp::default()
-        },
-        Err(retcode) => {
+    let Some((scene_id, owner)) = scene_and_owner(world, SceneId(req.scene_id)) else {
+        debug!(
+            "{} gets no dungeon entry info: scene {} is not live",
+            ctx.uid, req.scene_id
+        );
+        return refused(Retcode::FAIL);
+    };
+
+    let mut rsp = DungeonEntryInfoRsp {
+        point_id: req.point_id,
+        ..DungeonEntryInfoRsp::default()
+    };
+    match point_info(world, scene_id, owner, PointId(req.point_id)) {
+        Some(point) => {
+            rsp.dungeon_entry_list = point.entries;
+            rsp.recommend_dungeon_id = point.recommend.map_or(0, |dungeon| dungeon.0);
+        }
+        None => {
             debug!(
-                "{} gets no dungeon entry info at scene {} point {}: {retcode:?}",
+                "{} gets no dungeon entry info at scene {} point {}: not an entrance",
                 ctx.uid, req.scene_id, req.point_id
             );
-            refused(&req, retcode)
+            rsp.retcode = Retcode::NOT_FOUND_CONFIG.0;
         }
     }
+
+    rsp
 }
 
-fn refused(req: &DungeonEntryInfoReq, retcode: Retcode) -> DungeonEntryInfoRsp {
+/// Official sets `point_id` only once the scene and its owner resolve, so these carry none.
+fn refused(retcode: Retcode) -> DungeonEntryInfoRsp {
     DungeonEntryInfoRsp {
-        point_id: req.point_id,
         retcode: retcode.0,
         ..DungeonEntryInfoRsp::default()
     }
@@ -84,25 +96,32 @@ struct PointInfo {
     recommend: Option<DungeonId>,
 }
 
-/// Filled from the world owner's records and level, as official reads the scene's owner.
-fn point_info(world: &World, scene_id: SceneId, point_id: PointId) -> Result<PointInfo, Retcode> {
+/// Scene 0 is the main scene; the owner is the world owner, as official reads the scene's owner.
+fn scene_and_owner(world: &World, scene_id: SceneId) -> Option<(SceneId, Entity)> {
     let state = world.resource::<WorldState>();
     let scene_id = match scene_id {
-        SceneId(0) => state.main_scene.ok_or(Retcode::FAIL)?,
+        SceneId(0) => state.main_scene?,
         scene_id => scene_id,
     };
-    scene_entity(world, scene_id).ok_or(Retcode::FAIL)?;
-    let owner = world
-        .resource::<PlayerIndex>()
-        .get(state.owner)
-        .ok_or(Retcode::FAIL)?;
+    scene_entity(world, scene_id)?;
+    let owner = world.resource::<PlayerIndex>().get(state.owner)?;
 
+    Some((scene_id, owner))
+}
+
+/// Filled from the owner's records and level; None off an entrance (official `NOT_FOUND_CONFIG`).
+fn point_info(
+    world: &World,
+    scene_id: SceneId,
+    owner: Entity,
+    point_id: PointId,
+) -> Option<PointInfo> {
     let data = &world.resource::<GameData>().0;
-    let dungeons = dungeons_at(data, scene_id, point_id).ok_or(Retcode::NOT_FOUND_CONFIG)?;
+    let dungeons = dungeons_at(data, scene_id, point_id)?;
     let level = world.get::<PlayerLevel>(owner).map_or(0, |level| level.0);
     let rules = WeeklyBossRules::from_pack(data);
 
-    Ok(PointInfo {
+    Some(PointInfo {
         entries: dungeon_records::entry_info(world, owner, &rules, &dungeons),
         recommend: recommend(data, &dungeons, level),
     })
