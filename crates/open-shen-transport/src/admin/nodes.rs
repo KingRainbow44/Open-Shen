@@ -124,6 +124,7 @@ pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
         admin_op::Op::SendMail(_) => "command.mail",
         admin_op::Op::Godmode(_) => "command.godmode",
         admin_op::Op::UnlockMap(_) => "command.unlockmap",
+        admin_op::Op::GrantProduct(_) => "command.recharge",
         admin_op::Op::QuestReport(_) => "command.questreport",
         admin_op::Op::AuditResult(_) => "admin.player.audit",
         admin_op::Op::ChargeBack(_) => "admin.player.chargeback",
@@ -196,8 +197,9 @@ fn single(node: &PermissionNode) -> PermissionSet {
 mod tests {
     use super::*;
     use crate::admin::{
-        AnnounceOp, CustomOp, GodmodeOp, GrantItemsOp, HealOp, KickOp, OnlineCountOp, QuestAction,
-        QuestOp, QuestReportOp, SendMailOp, SetPropOp, SpawnOp, TeleportOp, UnlockMapOp,
+        AnnounceOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp, KickOp,
+        OnlineCountOp, QuestAction, QuestOp, QuestReportOp, SendMailOp, SetPropOp, SpawnOp,
+        TeleportOp, UnlockMapOp,
     };
     use crate::identity::ServerId;
     use crate::proto::{
@@ -241,6 +243,10 @@ mod tests {
             (
                 admin_op::Op::UnlockMap(UnlockMapOp::default()),
                 "command.unlockmap",
+            ),
+            (
+                admin_op::Op::GrantProduct(GrantProductOp::default()),
+                "command.recharge",
             ),
         ]
     }

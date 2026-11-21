@@ -87,13 +87,23 @@ message CustomOp {
   repeated string args = 2;
 }
 
+enum ProductKind {
+  PRODUCT_KIND_NONE = 0;
+  PRODUCT_KIND_MCOIN = 1;
+  PRODUCT_KIND_CARD = 2;
+}
+
+message GrantProductOp {
+  ProductKind kind = 1;
+  uint32 config_id = 2;
+}
+
 message UnlockMapOp {}
 
 message GodmodeOp {
   bool on = 1;
 }
 
-// 12 belongs to GrantProduct, not built yet; never reuse it.
 message AdminOp {
   oneof op {
     GrantItemsOp grant_items = 1;
@@ -107,6 +117,7 @@ message AdminOp {
     AnnounceOp announce = 9;
     SendMailOp send_mail = 10;
     CustomOp custom = 11;
+    GrantProductOp grant_product = 12;
     UnlockMapOp unlock_map = 13;
     GodmodeOp godmode = 14;
     QuestReportOp quest_report = 15;
