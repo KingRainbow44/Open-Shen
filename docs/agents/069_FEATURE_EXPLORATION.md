@@ -83,6 +83,7 @@ crates/open-shen-feature-exploration/
   src/daily.rs          DayClock: server day and week boundaries (from 054's offset)
   src/groups.rs         GroupRequest intents (GroupSignal, RegisteredGroups not built yet)
   src/events.rs         the events this crate publishes
+  src/watchers.rs       those events as player-watcher leaf reports
   src/conds.rs          the three CondKind evaluators
   src/city.rs  src/blossom.rs  src/offering.rs  src/explore.rs  src/reputation.rs  src/tribal.rs
   src/hunting.rs  src/investigation.rs  src/routine.rs  src/region_search.rs  src/group_link.rs
@@ -111,7 +112,7 @@ pub enum GroupSignal {
     TriggerFired { scene: SceneId, group: GroupId, trigger_config_id: u32 },
 }
 
-/// Runtime only: which module registered which group, rebuilt on spawn.
+/// Runtime only: which module registered which group, rebuilt at login.
 #[derive(Component, Debug, Default)]
 pub struct RegisteredGroups(pub BTreeMap<GroupId, GroupReason>);
 
@@ -126,8 +127,8 @@ which hunting, routine, region search and group link still use as designed here:
 modules' requests record the group in `RegisteredGroups`, and 032 routes `GroupMonstersCleared` and
 `GroupTriggerFired` to `on_group_signal` for the world owner; a group not in `RegisteredGroups`
 is ignored, so 046 never learns the reason. Each module below says which signal finishes its
-groups. Every module that registers groups re-registers them on `PlayerPhase::Spawned` in its
-owner's world, because dynamic groups are world runtime state.
+groups. Every module that registers groups registers them again at its owner's `Login` in their
+own world (blossom's `start_all`), because dynamic groups are world runtime state.
 
 Day boundaries: `DayClock::day_start(now)` and `week_start(now)` come from 054's daily refresh
 offset (04:00 server time officially); modules refresh lazily on login, on their requests, and
@@ -136,15 +137,15 @@ from one wall timer per player at the next boundary (agent).
 ### `city` (stage 1)
 
 ```rust
-#[derive(Component, Debug, Default)]
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Cities(pub BTreeMap<CityId, CityRecord>);
-pub struct CityRecord { pub level: u32, pub crystals: u32 }
-pub fn check_levelup(world: &World, player: Entity, req: &LevelupCityReq)
-    -> Result<CityPlan, Retcode>;
-pub fn levelup(world: &mut World, player: Entity, plan: CityPlan) -> LevelupCityRsp;
+pub struct CityRecord { pub level: u32, pub crystals: u32 }   // level 1 at the start
+pub fn level(world: &World, player: Entity, city: CityId) -> Option<u32>;
+pub fn fill_scene_area_rsp(world: &World, player: Entity, rsp: &mut GetSceneAreaRsp);
 ```
 
-`LevelupCityReq { scene_id, area_id, item_num }`, built as official `onLevelupCityReq`, checked
+`LevelupCityReq { scene_id, area_id, item_num }`, the crate's handler, built as official
+`onLevelupCityReq`, checked
 in its order: own world (`NOT_IN_SELF_SCENE`), `item_num` 0 (-1), area unlocked
 (`AREA_LOCKED` 508), the area's city (`CityConfigData.areaIdVec`, -1), a next
 `CityLevelupConfigData` row (`CITY_MAX_LEVEL` 507), the area's level 1 scene is `scene_id`
@@ -157,8 +158,12 @@ scene_id, old_gadget_id }` (official `replaceAmberWindWithNewGadgetId` reads `pa
 Oculi past the last row come back (`CITY_LEVELUP_RETURN`). `GetSceneAreaRsp.city_info_list`
 lists every city (official `getAllUnlockedArea`). The handbook's `TRIGGER_CITY_LEVEL_UP` targets
 finish on `CityLevelChanged` and, for a level already reached, when their watcher is added
-(official `CityLevelUpWatcher`); player-watcher has no leaf for the trigger, so the 8
-achievements on it wait for one (Tasks).
+(official `CityLevelUpWatcher`). `watchers.rs` reports each `CityLevelChanged` as
+`TRIGGER_CITY_LEVEL_UP` (the level that step crossed); player-watcher has no leaf for it yet, so
+the report is dropped and the 8 achievements on it wait (Tasks). Official `onLevelup` also runs
+`tryAcceptQuestByCond(QUEST_COND_CITY_LEVEL_EQUAL_GREATER)` and moves
+`QUEST_CONTENT_CITY_LEVEL_UP`; player-quest has neither, so 7.2's world quests 469 (sub 46902,
+city 1 level 2) and 800 (sub 80013, city 1 level 3) cannot finish yet (Tasks).
 
 ### `blossom` (stage 1), world-owner scope
 
@@ -189,12 +194,17 @@ pub struct Camp { pub refresh_id: u32, pub round: u32, pub state: u32, pub progr
   (`RefreshBlossomGroup`: a camp due by `campUpdateNeedCount` moves along `nextCampIdVec`, else
   the caller refreshes the group and calls `next_round`), `add_progress`, `schedule_state`,
   `set_schedule_state` (`STATE_REWARD` emits `BlossomProgressFinished` for every player in the
-  world), `schedule_info`, `chest_plan` (`CreateBlossomChestByGroupId`'s checks) and
+  world, which `watchers.rs` reports as `TRIGGER_FINISH_BLOSSOM_PROGRESS` and
+  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`), `schedule_info`, `chest_plan`
+  (`CreateBlossomChestByGroupId`'s checks) and
   `refresh_type`.
 - Packets: `BlossomBriefInfoNotify` (login, rank 2900), and on each change that and
   `WorldOwnerBlossomBriefInfoNotify` to every player in the world; `GetBlossomBriefInfoListReq`;
   `OpenBlossomCircleCampGuideNotify`. The world answers through `BlossomReads` (a group's place,
-  the shown monster level, whether groups can register).
+  the shown monster level, and whether groups can register: world-group's `can_register_groups`,
+  official `canRegisterGroups`, asked of each loaded scene holding them).
+- The section day starts at `DailyRules.reset_hour`, standing in for official `TimeOffsetSec`
+  (`079#blossom-day-offset`).
 - Not built (Tasks): the `ScriptLib` binding, the chest gadget and its claim checks, the brief
   info to a guest entering the world, `TO_BAG` rewards, and refreshing on quest finish, activity
   conds and scene tags (the 60 s check covers the first). Activity, scene tag and 7.2's
@@ -207,10 +217,12 @@ pub struct Camp { pub refresh_id: u32, pub round: u32, pub state: u32, pub progr
 ### `offering` (stage 1)
 
 ```rust
-#[derive(Component, Debug, Default)]
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Offerings(pub BTreeMap<u32, OfferingRecord>);
-pub struct OfferingRecord { pub level: u32, pub taken: BTreeSet<u32>, pub first_interact: bool,
-                            pub last_version_max: u32 }
+pub struct OfferingRecord { pub level: u32, pub taken_level_rewards: BTreeSet<u32>,
+                            pub new_max_level: bool, pub last_version_max_level: u32,
+                            pub first_interact: bool }
+pub fn level(world: &World, player: Entity, offering_id: u32) -> u32;
 ```
 
 Built as official `PlayerOfferingComp`. Every request first checks the open state row (-1),
@@ -221,7 +233,9 @@ as reached. `PlayerOfferingReq { offering_id }`: a continuous offering levels wh
 last (none at all still succeeds); otherwise the next `OfferingLevelUp` row's
 `consumeItemConfigVec` is paid for one level, and an `isAutoTakeReward` level grants its reward in
 the reply. A level up runs `NOTIFY_GROUP` (`NotifyOfferingGroup`, `EVENT_OFFERING_LEVELUP` with
-the offering and level) and rechecks `CondKind::OfferingLevel`. `TakeOfferingLevelRewardReq`:
+the offering and level), rechecks `CondKind::OfferingLevel`, then emits `OfferingLevelChanged {
+uid, offering_id, level }` (official `OfferingLevelupEvent`), reported as `TRIGGER_OFFERING_LEVEL`
+(level reached or passed; dropped until player-watcher has the leaf). `TakeOfferingLevelRewardReq`:
 reached and not taken (`OFFERING_LEVEL_NOT_REACH`, `OFFERING_LEVEL_HAS_TAKEN`).
 `OfferingInteractReq`: first talk flag. Login sets a new record to its first level row and flags
 a raised version cap. Not built (Tasks): `SET_GADGET_CHAIN_LEVEL`, the routine actions, 7.2's
@@ -494,14 +508,19 @@ reported.
 
 ```rust
 pub struct CityLevelChanged { pub uid: Uid, pub city_id: CityId, pub level: u32 }
+pub struct OfferingLevelChanged { pub uid: Uid, pub offering_id: u32, pub level: u32 }
+pub struct BlossomProgressFinished { pub uid: Uid, pub refresh_id: u32, pub refresh_type: u32 }
 pub struct ReputationRequestChanged { pub uid: Uid, pub request_id: u32, pub state: RequestState }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RequestState { Accepted, Cleared }
 pub struct AranaraStateChanged { pub uid: Uid, pub id: u32, pub state: u32 }
 ```
 
-032 writes 058's `QuestFacts.city_levels`, `reputation_requests` and `aranara_states` from these
-three. In `init_world` this crate registers `CondKind::OfferingLevel` (params: offering id,
+032 was to write 058's `QuestFacts.city_levels`, `reputation_requests` and `aranara_states` from
+`CityLevelChanged`, `ReputationRequestChanged` and `AranaraStateChanged`; 058's facts are
+superseded by player-quest's `WorldReads`, so each reaches player-quest as a read and an accept
+re-check once its cond and content handlers exist (the city ones under Tasks). In `init_world`
+this crate registers `CondKind::OfferingLevel` (params: offering id,
 level), `CondKind::CityReputationLevel` (city id, level) and
 `CondKind::TribalReputationFinishNum` (city id, count: `tribal::finish_num(city) >= count`), each
 a plain read of its component. The finish-num reading is recovered: 7.2's one use,
@@ -511,13 +530,13 @@ task under Tasks). 054's table names 069 as its registrar.
 
 ### Errors
 
-Modules return retcodes to handlers. Load-time row validation uses:
+Modules return retcodes to handlers. A blossom refresh with no drop at a world level reads its
+last entry, as official `findBlossomDropReward`, so blossoms need no load-time error. The
+reputation requests (Tasks) are to validate their rows with:
 
 ```rust
 #[derive(Debug, thiserror::Error)]
 pub enum ExplorationError {
-    #[error("blossom refresh {0}: no drop for world level {1}")]
-    MissingBlossomDrop(u32, u32),
     #[error("reputation city {0}: level {1} has no request group")]
     MissingRequestGroup(u32, u32),
 }
@@ -553,9 +572,9 @@ relog (`fail_at` is saved); its groups are registered again on spawn.
 
 | Module | Fed by (world events through the seam unless noted) | Publishes |
 |---|---|---|
-| city | none | `CityLevelChanged`, `CityActionRequested` |
-| blossom | `GroupSignal`, `ChestOpened` (Blossom), `WorldLevel` change (player-core) | `GroupRequest`, `SpawnBlossomChest` |
-| offering | hint answer from the world | routine opens (same crate), `recheck(OfferingLevel)` |
+| city | none | `CityLevelChanged`, `CityActionRequested`, watcher reports |
+| blossom | the group scripts' `ScriptLib` calls (binding in Tasks), `PlayerEvent` level up, world level and daily refresh (player-core, direct), its 60 s timer | `GroupRequest`, `BlossomProgressFinished`, watcher reports |
+| offering | hint answer from the world (stage 3) | `NotifyOfferingGroup`, `OfferingLevelChanged`, `recheck(OfferingLevel)`, watcher reports, routine opens (same crate, Tasks) |
 | explore | `ChestOpened`, `Gathered` | none |
 | reputation | `QuestStateChanged` (player-quest, direct) | `CityReputationLevelUp`, `ReputationRequestChanged`, `recheck(CityReputationLevel)` |
 | tribal | `ItemsObtained` (direct) | `recheck(TribalReputationFinishNum)` |
@@ -569,11 +588,11 @@ relog (`fail_at` is saved); its groups are registered again on spawn.
 
 The seam's new routes (reported to the lead for 032): `GroupMonstersCleared` and
 `GroupTriggerFired` to `on_group_signal`; `MonsterDied` to hunting and routine; `Gathered` to
-routine; `ChestOpened` with `ChestKind::Blossom` to blossom; `ChestOpened` and
-`Gathered` to `explore::add_points`; `CityLevelChanged`,
-`ReputationRequestChanged` and `AranaraStateChanged` to the `QuestFacts` writers; executors for
-`GroupRequest`, `SpawnBlossomChest`, `FindOfferingHint`, `CityActionRequested` and 059's
-`SetAranaraCollection` (calls `aranara::set_state`).
+routine; `ChestOpened` and `Gathered` to `explore::add_points`; `CityLevelChanged`,
+`ReputationRequestChanged` and `AranaraStateChanged` to player-quest's accept re-checks (see
+Events and conds); executors for `GroupRequest`, `NotifyOfferingGroup`, `FindOfferingHint`,
+`CityActionRequested` and 059's `SetAranaraCollection` (calls `aranara::set_state`); the
+`BlossomReads` install. The blossom chest is world-gadget's, built from `chest_plan` (Tasks).
 
 ## Packets
 
@@ -628,18 +647,30 @@ tribe level-up notify or `LevelupCityRsp`.
 
 Unit tests per module:
 
-- `city.rs`: `oculi_fill_a_level_and_carry_the_rest`, `a_city_past_its_last_row_is_refused`,
-  `a_level_up_runs_its_stamina_action`, `a_level_up_emits_city_level_changed`.
-- `blossom.rs`: `refresh_picks_sections_not_used_recently`,
-  `a_finished_camp_group_spawns_its_chest`, `a_camp_relocates_after_enough_claims`,
-  `a_guest_at_another_world_level_cannot_claim`, `refresh_registers_new_and_unregisters_old_groups`.
+- `city.rs`: `oculi_fill_a_level_and_carry_the_rest`, `oculi_past_the_last_level_come_back`,
+  `a_city_past_its_last_row_is_refused`, `a_level_up_runs_its_stamina_and_force_actions`,
+  `a_level_up_emits_city_level_changed_and_asks_the_world_to_swap_the_statue`,
+  `the_scene_area_reply_lists_every_city`, and the refusals in official order.
+- `blossom.rs`: `login_places_each_due_refresh_on_an_initial_camp`,
+  `the_days_first_section_is_never_one_used_yesterday`, `a_refresh_lasts_until_its_refresh_time`,
+  `a_camp_moves_once_its_claims_reach_the_count`,
+  `progress_counts_while_in_progress_and_finishes_at_the_camp_total`,
+  `the_reward_state_tells_every_player_the_progress_finished`,
+  `a_chest_needs_the_full_progress_and_drops_at_the_camp_world_level`,
+  `a_world_level_change_reaches_only_camps_not_yet_started`, and the brief info and guide tests.
 - `offering.rs`: `offering_pays_and_raises_one_level`, `the_version_cap_stops_offerings`,
   `an_auto_reward_level_grants_without_a_request`,
-  `the_offering_level_cond_reads_the_offering_record`.
+  `each_level_reached_emits_offering_level_changed`,
+  `the_offering_level_cond_reads_the_offering_record`, and the coop and claim tests.
+- `watchers.rs`: one matcher test per reported trigger, for example
+  `a_city_watcher_steps_only_on_the_level_it_names`.
+- world-group `api.rs` (the seam's `can_register`):
+  `a_set_where_one_group_replaces_another_cannot_register`,
+  `a_registered_replacement_that_is_itself_replaced_refuses_nothing`.
 - `explore.rs`: `points_add_up_per_area_and_zero_adds_nothing`,
   `a_pooled_city_divides_its_points_by_every_area_total`,
   `a_sectional_city_weights_each_area_percent_by_its_ratio`.
-- `groups.rs`: `a_signal_for_an_unregistered_group_is_ignored`,
+- `groups.rs` (with `GroupSignal`, Tasks): `a_signal_for_an_unregistered_group_is_ignored`,
   `a_signal_reaches_the_module_that_registered_the_group`.
 - `reputation.rs`: `finishing_a_request_quest_adds_exp_and_levels_up`,
   `requests_refresh_once_per_week`, `a_request_without_quest_data_is_never_offered`,
@@ -673,9 +704,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
 
 - [ ] **In-game:** offer an oculus at a Statue of the Seven; the statue level rises, max stamina
   rises, and the level reward arrives.
-- [ ] **In-game:** open the map; ley line blossoms show in each unlocked city. Activate one,
-  defeat the monsters, claim with resin; resin drops, the reward arrives, and the blossom moves
-  after its claim count.
+- [ ] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
+  level shows as met.
+- [ ] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom shows
+  at its camp, and after the next 04:00 it may show at another. (Activating, the resin claim and
+  the move after the claim count wait for the blossom world side, Tasks.)
 - [ ] **In-game:** offer to a sacred tree once; its level rises and the level reward can be
   claimed from the offering menu.
 - [ ] **In-game (stage 2):** accept a reputation request at the city's bulletin board; the quest
@@ -730,8 +763,19 @@ In-game checks, recorded in the crate's `INDEX.md`:
   requests that use them.
 - [x] Stage 1 data rows in `open-shen-resources` (city, blossom, offering) with row tests.
 - [x] `city.rs`: tests, then implementation; the handbook's `TRIGGER_CITY_LEVEL_UP` targets.
-- [ ] A player-watcher leaf for `TRIGGER_CITY_LEVEL_UP` (the 8 achievements on it; player-watcher's
-  owner), and the `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`:
+- [ ] Player-watcher leaves (player-watcher's owner) for the triggers `watchers.rs` already
+  reports: `TRIGGER_CITY_LEVEL_UP` (8 achievements; investigation's own finish of its targets can
+  go once it lands), `TRIGGER_OFFERING_LEVEL`, `TRIGGER_FINISH_BLOSSOM_PROGRESS` and
+  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`. Not reported yet: `TRIGGER_OPEN_BLOSSOM_CHEST`
+  (with the chest claim), `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` (climate) and
+  `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` (the group's variable).
+- [ ] Player-quest (058 and 059's owner): `QUEST_COND_CITY_LEVEL_EQUAL_GREATER` and
+  `QUEST_CONTENT_CITY_LEVEL_UP` over `city::level`, a `WorldReads` entry for it, and a seam route
+  from `CityLevelChanged` running the cond's accept re-check and the content update (official
+  `onLevelup`), for 7.2's 46902 and 80013.
+- [ ] `ScriptLib` `GetHostCityLevel` and `GetOfferingLevel` (catalogue stubs today) over
+  `city::level` and `offering::level` (the script binding's owner).
+- [ ] The `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`:
   each loaded gadget of the old id is removed and created again from its config).
 - [x] `blossom.rs`: tests, then refresh, the schedule calls and the brief info; the seam's group
   requests and world reads.
@@ -835,3 +879,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   blossom conds read closed or unmet until recovered. Not built, listed under Tasks: the blossom
   world side, the statue swap executor, the city level-up watcher leaf and the newer offering
   actions.
+- [11-21-2026] (07:54:10) Review fixes on `feat/feature-exploration-city`, each official 3.4:
+  `OfferingLevelChanged` per offering level; `watchers.rs` reports the city, offering and blossom
+  finish triggers to player-watcher (dropped until its leaves land); the seam's `can_register`
+  is world-group's new `can_register_groups` (official `canRegisterGroups`). The blossom day
+  offset is `079#blossom-day-offset`; the city quest cond and content, the script reads and the
+  watcher leaves are Tasks for their owners. Stale design text (city and offering signatures, the
+  login registration, errors, events table, tests, in-game items) now matches the build.
