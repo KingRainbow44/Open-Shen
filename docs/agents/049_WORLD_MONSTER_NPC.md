@@ -22,7 +22,7 @@
 
 Builds `crates/open-shen-world-gadget/src/monster/` and `src/npc/`: the monster entity kind
 (spawn from group scripts and monster tides, level and world-level scaling, affixes, pose and the
-AI-relevant fields sent to the authority client, alert and the hate list the server tracks, the
+AI-relevant fields sent to the authority client, the alert sets the server tracks, the
 death pipeline), the NPC entity kind (group NPCs, quest-scoped visibility through cached facts,
 the hooks quest plans use for talk), environment animals and capture, and the monster equip part
 executors. Every open-world monster comes from a group script, except that with
@@ -76,7 +76,8 @@ world drops); talk content (`060_QUEST_TALK_TASKS`); fishing and fish monsters (
 crates/open-shen-world-gadget/src/monster/
   mod.rs        Monster, MonsterKind, MonsterSpawn, spawn_monster, scene_monster_info, builder
   affix.rs      affix list resolution
-  alert.rs      MonsterAlert, HateList, MonsterAlertChangeNotify handler
+  alert.rs      MonsterAlert, MonsterAlertChangeNotify handler
+  hate.rs       engaged_players (official `getEngagedPlayerOnScene`)
   level.rs      SpawnLevelOverride, spawn level, world level scaling call, co-op scaling
   route.rs      MonsterRoute, set_monster_route (official `Monster::setupMonsterRoute`)
   death.rs      death pipeline, MonsterDied
@@ -136,8 +137,7 @@ pub fn scene_monster_info(world: &World, monster: Entity) -> Option<SceneMonster
 `spawn_monster`:
 
 1. `MonsterRow` must exist (`SpawnError::UnknownMonster`).
-2. Level (`level.rs`, below); spawn the entity with `Monster`, `CreatureLevel`, `HateList`,
-   `MonsterAlert`.
+2. Level (`level.rs`, below); spawn the entity with `Monster`, `CreatureLevel`, `MonsterAlert`.
 3. `spawn_entities(world, vec![(Some(entity), SpawnSpec { category: Monster, visibility:
    Visibility::Range(vision level), authority: AuthorityRule::Viewer, id: SpawnId::Allocate, ..
    })], VisionContext { kind: VISION_BORN, .. })`: 039 allocates the id, picks the nearest viewer
@@ -336,7 +336,7 @@ maps to `MonsterAffixExcelConfigData.abilityName` (7.2: 1,795 rows), hashed with
 `AbilityHash::of`. An unknown affix id is skipped with a counted `warn!`. `SceneMonsterInfo` sends
 the merged id list.
 
-### Alert and hate list (`alert.rs`)
+### Alert and engaged players (`alert.rs`, `hate.rs`)
 
 The client runs monster AI (human ruling). The server keeps what drops and rewards need:
 
@@ -347,11 +347,7 @@ pub struct MonsterAlert(pub BTreeSet<Entity>);      // avatars the monster is al
 #[derive(Component, Default)]
 pub(crate) struct AlertMonsters(pub(crate) BTreeSet<Entity>); // on the player
 
-#[derive(Component, Default)]
-pub struct HateList(pub BTreeMap<Uid, f32>);        // damage per player (hate.rs)
-
 fn on_alert_change(world: &mut World, ctx: &HandlerCtx, notify: MonsterAlertChangeNotify);
-fn on_damaged(world: &mut World, event: &CreatureDamaged);
 pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid>;
 ```
 
@@ -371,12 +367,11 @@ pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid>;
   emits no `LeftScene`; here one step later, at init finish). `MonsterAlert`'s `on_discard` hook
   takes a despawning monster out of its avatars' owners' sets (official `clearAlertAvatar`).
   `player_in_alert`, the set not empty, fills 042's `StaminaHooks`.
-- `CreatureDamaged` adds the attacker uid's damage to the hate list.
-- `engaged_players`: hate list uids, owners of the alerted entities and the players whose
-  `LastDeath.murderer` is this monster, those still in the scene. Used for drop owners and
-  `BossKilledByHate`. Official `getEngagedPlayerOnScene` reads only the alert set (by uid), a
-  player whose avatar this monster killed (`isKilledByEntity`, the murderer's top owner; here one
-  owner hop) and the killer; it never reads the hurt map, which stays as a stand-in.
+- `engaged_players`, official `getEngagedPlayerOnScene`: owners of the alerted entities and the
+  players whose `LastDeath.murderer` is this monster (`isKilledByEntity`, the murderer's top
+  owner; here one owner hop), those still in the scene. Used for drop owners and
+  `BossKilledByHate`, which add the killer. Damage alone engages nobody: official never reads the
+  hurt map there, so the earlier hate list stand-in is gone now that both alert paths exist.
 - `EntityAiSyncNotify` and `EvtAiSyncSkillCdNotify` are forwarded by 043's combat forwarding.
   Official `onEntityAiSyncNotify` also fills the alert sets from
   `local_avatar_alerted_monster_list` with no authority check: world-combat emits
@@ -529,8 +524,10 @@ that has its script never reads the overlay. The switch is read once at world cr
 and `TriggerCreateGadgetToEquipPart` (S2), official `Monster`'s weapon gadget map: a weapon's part
 is its `EquipPart`, else its gadget config's `equipment.attachTo` (017). Drop and throw take the
 part's weapon out of `Monster.weapons` and leave its entity in the scene; create spawns a hidden
-weapon entity on a part not yet held and sends `TriggerCreateGadgetToEquipPartNotify` to the
-monster's viewers. An unknown part logs and does nothing.
+weapon entity on a part not yet held, `Viewer` as `spawn_monster`'s weapons, and sends
+`TriggerCreateGadgetToEquipPartNotify` to the monster's viewers. An unknown part logs and does
+nothing. Like the spawned weapons, a created one gets no props or HP, where official
+`WeaponGadget::init` gives both (048's open weapon props task).
 
 ### NPC kind (`npc/`)
 
@@ -667,7 +664,9 @@ Unit tests:
   `entering_the_same_scene_again_ends_the_players_alert`,
   `a_despawned_monster_ends_the_players_alert`,
   `engaged_players_include_the_owners_of_alerted_avatars`; `hate.rs` (built):
-  `engaged_players_are_the_hate_list_still_in_the_monsters_scene`.
+  `a_player_who_only_hurt_the_monster_is_not_engaged`,
+  `engaged_players_leave_out_an_alerted_player_outside_the_monsters_scene`,
+  `engaged_players_include_a_player_this_monster_killed_last`.
 - `death.rs` (M2, built): `a_killed_monster_raises_die_before_leave_scene_then_any_monster_die`,
   `a_killed_monster_disappears_with_its_weapons_as_a_death`,
   `a_killed_monster_is_recorded_dead_and_the_kill_event_names_its_owners`,
@@ -700,7 +699,8 @@ Unit tests:
   `drop_all_equip_parts_empties_the_monster_weapons`, `throw_equip_part_takes_that_part_out`,
   `an_unknown_part_or_a_non_monster_target_changes_nothing`,
   `create_gadget_to_equip_part_adds_a_weapon_and_tells_the_viewers`,
-  `create_gadget_to_equip_part_on_a_held_part_adds_nothing`.
+  `create_gadget_to_equip_part_on_a_held_part_adds_nothing`,
+  `a_created_equip_weapon_keeps_an_authority_after_the_monsters_holder_leaves`.
 - `npc/scope.rs`: `a_quest_group_npc_spawns_with_quest_visibility`.
 
 In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget/INDEX.md`:
@@ -772,7 +772,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [x] `monster/mod.rs`: spawn and scene info tests, then the builder registered with 048's.
 - [x] `npc/mod.rs`: group NPC spawn.
 - [ ] `npc/scope.rs` test, then quest groups spawning NPCs with `Visibility::Quest` (M5).
-- [x] `alert.rs`: handler tests, then `MonsterAlertChangeNotify` and the hate list.
+- [x] `alert.rs`: handler tests, then `MonsterAlertChangeNotify`.
 - [x] Official's second alert path, `EntityAiSyncNotify.local_avatar_alerted_monster_list`, in
   043's forwarder (world-combat), and the killed-by-this-monster player in `engaged_players`.
 - [ ] Official ignores alerts on both paths for a monster whose AI config is missing or friendly
@@ -780,7 +780,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `aibeta.friendliness`, then `alert.rs` skips such a monster; the test harness monsters need
   configs first.
 - [x] `death.rs` M2: order tests, then the pipeline without drops.
-- [ ] `death.rs` M3: drops, hate list owners, `BossKilledByHate`, summons, challenge input and
+- [ ] `death.rs` M3: drops, engaged player owners, `BossKilledByHate`, summons, challenge input and
   what a `Disappear` kill-self skips, copied from `Monster::onDie`. Built all but step 4's
   controller `OnDie`.
 - [x] Ore subfields (`subfield.rs`, 017's `SubfieldDrops`, the controller `OnDie` and
@@ -799,6 +799,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [x] 046: `PLATFORM_ARRIVAL` from `ClientScriptEventNotify` on a monster with a route.
 - [ ] M8: the scene env animal spawner (`SceneEnvAnimalComp`), once the pack has 7.2 zones.
 - [x] `equip_parts.rs` (S2 of 045): the three executors with their test.
+- [ ] Monster and equip part weapons get their props and HP at spawn (048's weapon props task).
 - [ ] Tell 059 that the kill event is `MonsterDied`.
 - [x] 046's `SpawnSource::ScriptMonster`: script spawns raise `ANY_MONSTER_LIVE` with `param2`
   1 (tides too) and carry their born type; test first.
@@ -1209,3 +1210,14 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   parser to read `guest_ban_drop` (79 7.2 group files set it, on monsters mostly 63 and on 18
   gadgets 63, 1 or 3) and gadget and monster spawn to keep it, both outside world-gadget's
   `subfield.rs`.
+- [11-20-2026] (22:26:41) Review fixes on `feat/world-gadget-monster-gaps`: `engaged_players`
+  drops the hate list, as official `getEngagedPlayerOnScene` never reads the hurt map, and
+  `HateList` with its `CreatureDamaged` subscriber goes, having no other reader; the two death
+  tests that seeded it now seed `MonsterAlert` (`drop_owners_are_the_hate_list_in_the_scene_before_the_killer`
+  renamed `drop_owners_are_the_engaged_players_in_the_scene_before_the_killer`). New test
+  `a_player_who_only_hurt_the_monster_is_not_engaged`, seen failing first. A created equip part
+  weapon spawns `Viewer` like the spawned ones, not on the monster's holder's `Owner` rule, so it
+  keeps an authority when that player leaves (`a_created_equip_weapon_keeps_an_authority_after_the_monsters_holder_leaves`,
+  seen failing first). The `hate.rs` in-game check now needs the host to revive outside the camp's
+  alert range without hitting it, so only the killed-by path can credit the drop. Open task: weapon
+  props and HP at spawn (048).

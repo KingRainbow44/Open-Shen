@@ -784,9 +784,9 @@ fn select_option(world: &mut World, ctx: &HandlerCtx, req: SelectWorktopOptionRe
 ### Platforms (`platform.rs`)
 
 ```rust
-/// Official `MovingPlatformType`: `USE_CONFIG` 1 and `ROUTE` 3; `ABILITY` 2 is 044's.
+/// Official `MovingPlatformType`: `USE_CONFIG` 1, `ABILITY` 2 (`ability.rs`) and `ROUTE` 3.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PlatformKind { Config, PointArray }
+pub enum PlatformKind { Config, PointArray, Ability }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformRun { Stopped, Running }
 /// The `RouteType` Lua table and `Route.route_type`, official 3.4 values.
@@ -1076,7 +1076,8 @@ pub(crate) fn sync_field_weapons(world: &mut World);
 - `weapon_scene_info` is not built: player-core's `scene_weapon` already fills `SceneWeaponInfo`
   (gadget, item, guid, level, promote level, affixes) and world-scene's info hook sets its
   `entity_id` from `OnField.weapon_id`. Not built either: the weapon's own abilities, props and HP
-  (official `WeaponGadget::init`), as for monster weapons.
+  (official `WeaponGadget::init` gives every weapon gadget `calcProp` and full HP), as for monster
+  weapons, the equip part ones included (open task).
 - Monster weapons: 049 calls `spawn_monster_weapon(world, monster, gadget_id)` for each excel
   `equips` entry; their entity ids go into `SceneMonsterInfo.weapon_list`.
 
@@ -1127,7 +1128,10 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    dungeon revise level, 2 the sender's world level, else the config's `level`; no
    `combat.property` block or a 0 result is 1), then 042's `init_gadget_props` at it, so a client
    gadget with HP can be hit. `DungeonLevel` keeps the config's `level` until a dungeon revise
-   level exists (049's `SpawnLevelOverride`).
+   level exists (049's `SpawnLevelOverride`). The owner's level is its `CreatureLevel`, which only
+   monsters and gadgets carry, so an avatar owner under `Creator` reads 1 where official
+   `Creature::getLevel` gives the avatar's level (agent): the avatar level is player-core's
+   `AvatarCore`, which world-gadget cannot reach until the seam puts a level on field avatars.
 5. Spawn with `GadgetBornType::PLAYER`, `Gadget { owner, .. }`, `GadgetStateComp(0)`,
    `StateBeginTime`, `ClientGadget`, world-ability's `init_gadget_abilities`, then `SpawnSpec { id:
    SpawnId::FromClient(entity_id), authority: AuthorityRule::Owner(sender), visibility:
@@ -1202,7 +1206,12 @@ On world-combat's `CreatureDied` for a gadget, in official `Gadget::onDie` order
 hooks `ServerCreateGadgetOnKillMixin` (`on_owner_killed`), `FieldEntityCountChangeMixin`,
 `ScenePropSyncMixin`, `MoveStateMixin` and `WindSeedSpawnerMixin`. There is no `SpawnTrifles`
 intent: `GenerateElemBall` runs here (`elem_ball.rs`) and spawns its trifles itself. What was
-built and what waits is in the 20:59:25 progress line of 11-20-2026. 060's
+built and what waits is in the 20:59:25 progress line of 11-20-2026, as corrected at 22:26:41:
+a created gadget is `Viewer`, first held by its owner's authority peer (official
+`setAuthorityPeerId` only seeds it), and a moving platform carries `AbilityGadget` as well. An
+`Ability` platform has no route: official `PlatformComp::init` routes it by the gadget config's
+`move.route` with the offsets, which nothing here reads, since nothing server-side starts an
+ability platform (agent). 060's
 `SetGadgetState { uid, group_id, config_id, state }` is executed by 032, which resolves the
 gadget with 046's `find_group` and `member` and calls `set_state`.
 
@@ -1663,6 +1672,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `KillServerGadget`, the `ServerCreateGadgetOnKillMixin` kill hook with the `CreatureDied`
   subscription, and `spawn_at_avatar` for 032. (`ChangeGadgetState` and `DropSubfield` were built
   earlier; the `SpawnTrifles` intent does not exist, `elem_ball.rs` spawns its trifles itself.)
+- [ ] Weapon props and HP at spawn, official `WeaponGadget::init` (`calcProp`, full HP): the field
+  weapons of `weapon.rs` and 049's monster and equip part weapons through 042's
+  `init_gadget_props`.
 - [ ] `ability.rs` remainder: `Summon` (017 loads no `ConfigMonster` `summonTags`, and 7.2 hides
   `aliveByOwner`, `hasDrop`, `isElite`, `levelDelta` and `affixList`, client recovery);
   `FieldEntityCountChangeMixin` and `ScenePropSyncMixin` (recover info, once world-ability has
@@ -2507,3 +2519,19 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   one, as official sets the gadget's rotation at init. Open: a restored `ROT_ROUND` platform spawns
   in its script rotation (`gadget.rs`, outside this change). Not run in-game; both checks are
   unticked on `src/route.rs`.
+- [11-20-2026] (22:26:41) Review fixes on `feat/world-gadget-monster-gaps`:
+  - Authority: ability-created gadgets and moving platforms spawn `Viewer` and are then forced to
+    the owner's authority peer (world-scene's `force_authority`), as official only seeds the peer
+    and lets a non-client gadget's authority move; equip part weapons spawn `Viewer` like
+    `spawn_monster`'s. Before, `AuthorityRule::Owner` left them with no authority once that peer
+    left. Tests `a_guest_created_gadget_moves_to_another_peer_when_the_guest_leaves` and 049's
+    `a_created_equip_weapon_keeps_an_authority_after_the_monsters_holder_leaves`, both seen
+    failing first.
+  - `CreateMovingPlatform` adds `AbilityGadget` (camp id, camp target type, the target's entity
+    id), as official `createMovingPlatformHandler` fills the same `GadgetParam` fields;
+    the 20:59:25 design's "instead of `AbilityGadget`" was wrong. Its test now asserts the
+    component and the appear's `ability_gadget` beside `platform`, seen failing first.
+  - Agent picks: an `Ability` platform's config route is not modelled (Ability executors); a
+    `Creator` client gadget owned by an avatar reads level 1 (Client-created gadgets step 4).
+  - New open task: weapon props and HP at spawn (`WeaponGadget::init`). The Platforms design
+    block and `PlatformKind::Ability`'s doc comment are corrected.

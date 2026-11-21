@@ -1251,10 +1251,10 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `AbilityServerFinishWatcherMixin::onKill`: a monster only, not a `Disappear` kill, its
   predicates run on the killer, then `WatcherFinished { uid, watcher_id }` (a 032 seam event)
   for 061; needs the `MixinKind` and its params read.
-- [ ] Subscribe `exec::owner_killed` to world-combat's `CreatureDied` in world-ability's
-  `PLUGIN` (`r.on_event(exec::owner_killed)`). World-ability registers before world-gadget, so
-  the hooks run ahead of its death pipeline and despawn. Until then no `on_owner_killed` hook
-  runs.
+- [x] `exec::owner_killed` runs on world-combat's `CreatureDied` through world-gadget's
+  `ability::on_creature_died`, its sole subscriber, registered before world-gadget's death
+  handlers (which despawn the actor). World-ability must not subscribe `owner_killed` itself, or
+  every `on_owner_killed` hook runs twice per death and each on-kill gadget spawns twice.
 - [ ] S3 `ChangeEnviroWeather` and `RequestEscoffierFood` (`AbilityCookRequested`) here. Tell 053
   the Lua intent (`exec::lua::AbilityLuaCall`, no result type); tell 032 and 068 the
   `AbilityCookRequested` shape.
@@ -2114,3 +2114,6 @@ the design above, official is built:
   first; `server_lua_call_under_an_owner_type_resolves_the_gadget_owner` was seen failing with the
   owner swap moved to the `Gadget` type, since the swap already existed. The `ChangeTag` in-game
   check expects the add notify on the host only. Not run in-game.
+- [11-20-2026] (22:26:41) 048 knock-on from `feat/world-gadget-monster-gaps`: the `owner_killed`
+  subscription task is done by world-gadget's `ability::on_creature_died`, the only subscriber;
+  the task now says world-ability must not subscribe it too.

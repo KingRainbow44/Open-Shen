@@ -73,7 +73,8 @@ monster weapons and the monster death pipeline.
   creator's `LeftScene`, and a `ByOwner` gadget's owner dying despawn them. `LocalGadgetOwner`
   marks a `ByOwner` gadget's owner; its death, its despawn or an avatar owner leaving the scene
   sends the scene `EvtLocalGadgetOwnerLeaveSceneNotify`. The gadget gets its fight props at the
-  config's `levelOption` level (`client_gadget_level`: owner, sender's world level or config).
+  config's `levelOption` level (`client_gadget_level`: owner's `CreatureLevel`, which an avatar
+  lacks so it reads 1, sender's world level or config).
   - [ ] **In-game:** stand in a hilichurl archer's line of fire; each arrow that hits takes HP
     off the avatar, and the server log has no `client gadget` drop warning.
   - [ ] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner
