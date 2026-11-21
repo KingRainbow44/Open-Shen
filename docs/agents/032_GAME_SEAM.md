@@ -187,7 +187,7 @@ src/open-shen-game/src/seam/
   revive.rs     AvatarDieAnimationEndReq, WorldPlayerReviveReq, the die invincible route
   quest.rs      crossing: quest exec, cond, content
   activity.rs   crossing: activity scene halves
-  dungeon_entry.rs  crossing: DungeonEntryInfoReq, tower intents
+  dungeon_entry.rs  crossing: DungeonEntryInfoReq, GetDailyDungeonEntryInfoReq, tower intents
   equip.rs      WearEquipReq, TakeoffEquipReq
   item.rs       WeaponUpgradeReq, CalcWeaponUpgradeReturnItemsReq, WeaponPromoteReq,
                 ReliquaryUpgradeReq, SetEquipLockStateReq, UseItemReq
@@ -815,6 +815,17 @@ intents. Lua reads of activity state are mechanism 7.
   level. Official sets `point_id` only once the scene and its owner resolve, so the `FREQUENT`
   and `FAIL` answers carry none, while success and `NOT_FOUND_CONFIG` echo it. Unit test: the
   request window; the rest is an in-game check.
+- `GetDailyDungeonEntryInfoReq { scene_id }` (`dungeon_entry.rs`, the Adventurer's Handbook
+  Domains tab): read-only, official `onGetDailyDungeonEntryInfoReq`, no request window. Official
+  ignores `scene_id` and reads the requester's own main world scene; the seam takes the world's
+  main scene, `FAIL` when it has none. 050 `entry::daily_entrances` walks the entrances with the
+  requester's level, `dungeon_records::week_day` and player-core's
+  `scene_progress::is_point_unlocked` for the requester; an `Err` is `NOT_FOUND_CONFIG` with an
+  empty list (official keeps the entries before it). Each entrance becomes a
+  `DailyDungeonEntryInfo` with its config id, point and `recommend_dungeon_entry_info` from
+  `dungeon_records::entry_info` for the requester (an empty entry when nothing is recommended,
+  as official always sets it); `recommend_dungeon_id` stays 0, as official never sets it. No
+  unit test of its own (050 tests the walk); an in-game check.
 - `PlayerEnterDungeonReq { point_id, dungeon_id }`: check player-core
   `dungeon_records::check_enter(world, player, dungeon_id)` (level, quest, cost) and 050
   `check_enter(world, &plan)`; apply 050 `enter(world, plan)`; the scene entry notifies precede
@@ -1069,7 +1080,8 @@ Handled here, all with `on_request` so the response follows every notify it caus
 `SceneTransToPointReq`, `PersonalSceneJumpReq`, `UnlockTransPointReq`, `WorldPlayerReviveReq`,
 `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`, `AvatarDieAnimationEndReq`,
 `AvatarUpgradeReq`, `WearEquipReq`, `TakeoffEquipReq`, `UseItemReq`, `GadgetInteractReq`,
-`DungeonEntryInfoReq`, `PlayerEnterDungeonReq`, `HomeLimitedShopInfoReq`,
+`DungeonEntryInfoReq`, `GetDailyDungeonEntryInfoReq`, `PlayerEnterDungeonReq`,
+`HomeLimitedShopInfoReq`,
 `HomeLimitedShopGoodsListReq`, `HomeLimitedShopBuyGoodsReq`. `TowerEnterLevelReq` is 070's
 handler; the seam executes its intent. Sent here: `DungeonSettleNotify`, or for a tower dungeon
 the `TowerLevelEndNotify` 070 returns; `HomeBasicInfoNotify`; `PlayerMatchStopNotify` for an
@@ -1287,6 +1299,8 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [x] `dungeon.rs` after 050 and 057: player-core's `check_enter` before world-dungeon's `enter`,
   and `dungeon_records::settle` per player before `DungeonSettleNotify`.
 - [x] `dungeon_entry.rs`: `DungeonEntryInfoReq` (7.2 id 23010) with its request window test.
+- [ ] `dungeon_entry.rs`: `GetDailyDungeonEntryInfoReq` (7.2 id 6912) over 050's
+  `daily_entrances`, its in-game check on the seam index.
 - [ ] `quest.rs` after 058 and 059; `dungeon_entry.rs`'s tower intents after 070; `activity.rs`
   after 051 and 062.
 - [ ] Ask 046 for `SuiteRef::RandomOf(Vec<u32>)` before the `RefreshGroupSuite` executor.

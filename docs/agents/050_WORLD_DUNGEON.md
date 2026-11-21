@@ -93,7 +93,7 @@ crates/open-shen-world-dungeon/src/
   instance.rs   DungeonScene, DungeonPhase, create(), reset(), destroy_if_empty()
   enter.rs      EnterPlan, DungeonTeam, check_enter(), enter(), quit(), restart(), ReturnPoint
   candidate.rs  CandidateTeam, CandidateMember, slot_count(), the candidate team handlers
-  entry.rs      dungeons_at(), recommend(): the dungeons an entrance lists, for 032
+  entry.rs      dungeons_at(), recommend(), daily_entrances(): what entrances list, for 032
   revive.rs     ReviveState, ReviveRule, DungeonDeath, on_all_dead(), die_option()
   settle.rs     settle(), SettleResult, DungeonOutcome, FailReason, PlayerSettle, PlayerStats
   statue.rs     StatuePlan, StatueKind, ResinChoice, plan(), apply()
@@ -752,6 +752,46 @@ pub fn recommend(data: &ResourcePack, dungeons: &[DungeonId], player_level: u32)
   point 131 lists 5254 to 5257 on Monday, 5262 to 5265 on Saturday and twelve on Sunday). The
   handler is 032's and checked in game.
 
+The world part of `GetDailyDungeonEntryInfoReq` (the Adventurer's Handbook Domains tab) is
+official `onGetDailyDungeonEntryInfoReq`'s config walk, pure over the pack:
+
+```rust
+pub struct DailyEntrance {
+    pub config_id: u32,                // the `DungeonEntryExcelConfigData` id
+    pub point_id: PointId,             // its `dungeonEntryId`
+    pub recommend: Option<DungeonId>,
+}
+
+/// Err names an entrance whose point is no `DungeonEntry` of the scene (official `NOT_FOUND_CONFIG`).
+pub fn daily_entrances(
+    data: &ResourcePack,
+    scene_id: SceneId,
+    week_day: u32,
+    player_level: u32,
+    unlocked: impl Fn(PointId) -> bool,
+) -> Result<Vec<DailyEntrance>, PointId>;
+```
+
+- Official walks every `DungeonEntryExcelConfigData` row with `isShowInAdvHandbook` (its config
+  check holds those to the main world scene) and skips one whose point the player has not
+  unlocked in the main world scene. 017 does not read `isShowInAdvHandbook`, so the walk takes
+  the rows with 7.2's `isDailyRefresh` (agent: 16 rows, all handbook rows, all scene 3 points
+  carrying a `dungeonRandomList` and no `dungeonIds`) until 017 reads the official column. The
+  rows go in config id order; official's `unordered_map` has none.
+- Each point's list is `dungeons_at` with the weekday, and `recommend` picks from it by the
+  player's level. Official puts the random part before `dungeonIds` here (after it in
+  `getDungeonEntryPointInfo`), which changes only `recommend`'s order among equal levels at a
+  point with both; no 7.2 daily point has both. The `prevDungeonId` filter and the roster set
+  wait as in `dungeons_at`.
+- A point that is no `DungeonEntry` of the scene ends the walk as `Err` (official returns
+  `NOT_FOUND_CONFIG` there); official's `getRandomDungeonList` failure (`FAIL` on the day's
+  first request for a random id with no row or no dungeon that day) has no stateless
+  counterpart, so `dungeons_at` ends the random part instead, as for the entrance panel.
+- Tests: fixture entrances (only daily rows, only unlocked points, config id order, the day's
+  recommendation by level, a point off the scene as `Err`); `tests/pack.rs` on the 7.2 pack
+  (16 daily entrances in scene 3; config 11 at point 131 recommends 5256 at level 40 on Monday).
+  The handler is 032's and checked in game.
+
 Sent here: `DungeonDataNotify` (end time, monster count, level config ids; after
 `PlayerEnterSceneNotify` and before `EnterSceneDoneRsp`, per 041's sequence),
 `DungeonPlayerDieNotify`, `DungeonWayPointNotify`, `DungeonReviseLevelNotify`,
@@ -962,6 +1002,8 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   test.
 - [x] `entry.rs`: the `dungeonRandomList` daily domains from `DailyDungeonConfigData` by weekday,
   with fixture and 7.2 pack tests.
+- [ ] `entry.rs`: `daily_entrances` for 032's `GetDailyDungeonEntryInfoReq`, with fixture and
+  7.2 pack tests.
 - [ ] `entry.rs`: official's quest dungeons (after 058 exposes unfinished quests with their
   `QUEST_CONTENT_ENTER_DUNGEON` point) and `dungeonRosterList` (`DungeonRosterConfigData`).
 - [ ] `entry.rs`: the `prevDungeonId` filter once `079#dungeon-previous-difficulty-gates`
