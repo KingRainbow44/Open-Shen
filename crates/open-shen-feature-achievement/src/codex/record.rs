@@ -299,8 +299,9 @@ mod tests {
     use super::*;
     use crate::codex::handlers::on_view;
     use crate::codex::index::tests::{
-        BARE_TIP, BARE_TIP_CODEX, BIRD, MAIN_QUEST, ORE, ORE_CODEX, QUEST_CODEX, SLIME,
-        SLIME_CODEX, SWORD, SWORD_CODEX, TIP, TIP_CODEX,
+        BARE_TIP, BARE_TIP_CODEX, BIRD, MAIN_QUEST, ORE, ORE_CODEX, PAID_TIP, PAID_TIP_CODEX,
+        QUEST_CODEX, SLIME, SLIME_CODEX, SWORD, SWORD_CODEX, TIP, TIP_CODEX, UNREWARDED_TIP,
+        UNREWARDED_TIP_CODEX, UNWATCHED_TIP, UNWATCHED_TIP_CODEX,
     };
     use crate::codex::state::Codex;
     use crate::testing::{GEM, Harness, UID};
@@ -548,11 +549,11 @@ mod tests {
         assert!(updates(&mut harness).is_empty());
     }
 
-    /// Marks both tutorials viewed and sets the codex's data version, as an older save holds them.
-    fn view_tutorials(harness: &mut Harness, data_version: u32) {
+    /// Marks the tutorials viewed and sets the codex's data version, as an older save holds them.
+    fn view_tutorials(harness: &mut Harness, tutorials: &[u32], data_version: u32) {
         let mut codex = harness.world.get_mut::<Codex>(harness.player).unwrap();
-        let tutorials = codex.types.get_mut(&CodexType::Pushtips).unwrap();
-        tutorials.viewed.extend([TIP_CODEX, BARE_TIP_CODEX]);
+        let viewed = &mut codex.types.get_mut(&CodexType::Pushtips).unwrap().viewed;
+        viewed.extend(tutorials);
         codex.data_version = data_version;
     }
 
@@ -563,12 +564,24 @@ mod tests {
 
     #[test]
     fn fix_208001_reopens_viewed_tutorials_whose_tip_is_unpaid() {
+        let tips = [TIP, BARE_TIP, PAID_TIP, UNWATCHED_TIP, UNREWARDED_TIP];
+        let kept = [
+            BARE_TIP_CODEX,
+            PAID_TIP_CODEX,
+            UNWATCHED_TIP_CODEX,
+            UNREWARDED_TIP_CODEX,
+        ];
         let mut older = Harness::new();
-        older.run(|world, player| push_tips::start(world, player, &[TIP, BARE_TIP]));
-        view_tutorials(&mut older, 0);
+        older.run(|world, player| push_tips::start(world, player, &tips));
+        older
+            .run(|world, player| push_tips::take_reward(world, player, &[PAID_TIP]))
+            .unwrap();
+        view_tutorials(&mut older, &[TIP_CODEX], 0);
+        view_tutorials(&mut older, &kept, 0);
 
         let mut harness = Harness::with_save(&older.save());
-        let reopened = viewed_tutorials(&harness);
+        let still_viewed = viewed_tutorials(&harness);
+        let gems = harness.count(GEM);
         let req = ViewCodexReq {
             type_data_list: vec![CodexTypeData {
                 r#type: ProtoCodexType::PUSHTIPS,
@@ -580,17 +593,17 @@ mod tests {
         let ctx = harness.ctx();
         let rsp = harness.run(|world, _| on_view(world, &ctx, req));
 
-        assert_eq!(reopened, [BARE_TIP_CODEX]);
+        assert_eq!(still_viewed, kept);
         assert_eq!(codex(&harness).data_version, 208_001);
         assert_eq!(rsp.push_tips_reward_list, [TIP]);
-        assert_eq!(harness.count(GEM), 1);
+        assert_eq!(harness.count(GEM), gems + 1);
     }
 
     #[test]
     fn fix_208001_runs_once_per_codex() {
         let mut harness = Harness::new();
         harness.run(|world, player| push_tips::start(world, player, &[TIP, BARE_TIP]));
-        view_tutorials(&mut harness, 208_001);
+        view_tutorials(&mut harness, &[TIP_CODEX, BARE_TIP_CODEX], 208_001);
 
         harness.respawn();
         let respawned = viewed_tutorials(&harness);

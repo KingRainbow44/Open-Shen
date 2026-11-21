@@ -230,6 +230,12 @@ pub(crate) mod tests {
     pub(crate) const TIP_CODEX: u32 = 60_100_001;
     pub(crate) const BARE_TIP: u32 = 1003;
     pub(crate) const BARE_TIP_CODEX: u32 = 60_100_002;
+    pub(crate) const PAID_TIP: u32 = 1004;
+    pub(crate) const PAID_TIP_CODEX: u32 = 60_100_003;
+    pub(crate) const UNWATCHED_TIP: u32 = 1005;
+    pub(crate) const UNWATCHED_TIP_CODEX: u32 = 60_100_004;
+    pub(crate) const UNREWARDED_TIP: u32 = 1006;
+    pub(crate) const UNREWARDED_TIP_CODEX: u32 = 60_100_005;
 
     fn animal(id: u32, describe_id: u32, count_type: AnimalCodexCountType) -> AnimalCodexRow {
         AnimalCodexRow {
@@ -285,7 +291,13 @@ pub(crate) mod tests {
             push_tip_id,
             is_disuse: false,
         };
-        let tips = vec![tip(TIP_CODEX, TIP), tip(BARE_TIP_CODEX, BARE_TIP)];
+        let tips = vec![
+            tip(TIP_CODEX, TIP),
+            tip(BARE_TIP_CODEX, BARE_TIP),
+            tip(PAID_TIP_CODEX, PAID_TIP),
+            tip(UNWATCHED_TIP_CODEX, UNWATCHED_TIP),
+            tip(UNREWARDED_TIP_CODEX, UNREWARDED_TIP),
+        ];
         AchievementTables {
             animal_codex: Table::from_rows("animal", animals).unwrap(),
             weapon_codex: Table::from_rows("weapon", vec![weapon]).unwrap(),
