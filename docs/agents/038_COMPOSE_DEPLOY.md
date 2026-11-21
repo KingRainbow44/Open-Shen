@@ -107,10 +107,9 @@ those files.
 - Waits for M6: `deploy-compose.yml`, `region-compose.yml`, `nats.conf` (transport has no NATS
   backend yet), the key overrides, `registration-override.yml`, both env examples, and
   `nats_max_payload_matches_the_broker_payload_limit`.
-- Waits for its binary: multi's `main` is empty and admin and the CLI do not exist, so the dev
-  stack has no `multi`, `admin` or `cli` service, the image no `/admin-tls` folder, and the three
-  admin tests wait with them. `admin`, like any later server that mounts `hub`, gets an
-  `admin: *hub` line in `dev-hub-override.yml` when it joins `dev-compose.yml`.
+- Waited for their binaries, built since: the dev stack's `multi`, `admin` and `cli` services,
+  the image's `/admin-tls` folder and the three admin tests. Any later server that mounts `hub`
+  gets its own `*hub` line in `dev-hub-override.yml`, as `admin` has.
 - Waits for `[sdk] pack_path`: sdk refuses the key today, so its pack mount stays out.
 - Left out: `docs/wiki/DEV_SETUP.md` and `docs/wiki/USER_RUNNING.md`, since `002_ROADMAP`'s M1
   line names only the dev compose and the published image.
@@ -387,15 +386,15 @@ services:
     <<: *server
     command: ["open-shen-admin"]
     ports: ["127.0.0.1:22400:22400"]
-    volumes:                          # the three shared mounts again, plus the TLS folder
+    volumes:                          # config and hub, plus the TLS folder; no `data`
       - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
       - hub:/run/open-shen
-      - data:/data
       - admin-tls:/admin-tls
     environment:
       <<: *env
       OPEN_SHEN__ADMIN__LISTEN: "0.0.0.0:22400"
       OPEN_SHEN__ADMIN__TLS__DIR: /admin-tls
+      OPEN_SHEN__ADMIN__TOKENS: '[{ name = "ops", token_env = "ADMIN_TOKEN", permissions = "*" }]'
       ADMIN_TOKEN: ${ADMIN_TOKEN:-open-shen-dev-admin-token-0123456789}
   cli:                                # docker compose run --rm cli <args>
     image: open-shen:dev
@@ -406,7 +405,7 @@ services:
       OPEN_SHEN_ADMIN_ENDPOINT: https://admin:22400
       OPEN_SHEN_ADMIN_CA: /admin-tls/cert.pem
       OPEN_SHEN_ADMIN_TOKEN: ${ADMIN_TOKEN:-open-shen-dev-admin-token-0123456789}
-    depends_on: [admin]
+    depends_on: { admin: { condition: service_healthy } }   # cert.pem exists once it is healthy
   proxy:
     image: caddy:2.11-alpine
     ports: ["8080:80"]
@@ -429,9 +428,10 @@ Notes for the file's author:
   the gate at load; a host name goes in `OPEN_SHEN__GATE__ADVERTISE_DOMAIN` (026).
 - sdk and dbgate share the `data` volume but different files (`/data/accounts.db`,
   `/data/region-dev.db`), one SQLite file per role (`014_DATA_STORAGE`).
-- `open-shen.compose.toml` declares one admin token, `[[admin.tokens]] name = "ops"`,
-  `token_env = "ADMIN_TOKEN"`, `permissions = "*"`; the dev value of `ADMIN_TOKEN` is a default
-  for a local machine only, and the deployment files require it.
+- Each admin service declares one token through `OPEN_SHEN__ADMIN__TOKENS`, `name = "ops"`,
+  `token_env = "ADMIN_TOKEN"`, `permissions = "*"`, rather than `open-shen.compose.toml`, which
+  every server of every stack mounts (agent); the dev value of `ADMIN_TOKEN` is a default for a
+  local machine only, and the deployment files require it.
 - The admin certificate is generated on the first `up` with the names `localhost` and `admin`
   (035's defaults), so the `cli` container reaches `https://admin:22400` and a CLI on the host
   reaches `https://localhost:22400` after `docker compose cp admin:/admin-tls/cert.pem .`.
@@ -447,7 +447,7 @@ Notes for the file's author:
   of coming back owned by root. A host game listens on the host path and advertises
   `unix:/run/open-shen/game-1.sock`, the gate container's view of it; sdk, dispatch and the gate
   cannot run from the host this way (agent). Every server that mounts `hub` takes a `*hub` line,
-  `admin` too once it joins the dev stack. Rootful Docker on Linux only: rootless Docker and
+  `admin` included. Rootful Docker on Linux only: rootless Docker and
   Podman remap the ids, and Docker Desktop does not pass the sockets through its VM.
 
 ### Deployment, global stack (`resources/deploy-compose.yml`)
@@ -605,10 +605,12 @@ services:
   multi:   open-shen-multi,  id 1 (the region's first uid partition, 036)
   admin:   open-shen-admin,  id 1, ports "127.0.0.1:${ADMIN_PORT:-22400}:22400",
            OPEN_SHEN__ADMIN__LISTEN: 0.0.0.0:22400, OPEN_SHEN__ADMIN__TLS__DIR: /admin-tls,
+           OPEN_SHEN__ADMIN__TOKENS: the dev stack's `ops` token,
            ADMIN_TOKEN: ${ADMIN_TOKEN:?set ADMIN_TOKEN}, volume admin-tls:/admin-tls
   cli:     entrypoint open-shen-cli, profiles ["tools"], network region only,
            admin-tls:/admin-tls:ro, OPEN_SHEN_ADMIN_ENDPOINT https://admin:22400,
-           OPEN_SHEN_ADMIN_CA /admin-tls/cert.pem, OPEN_SHEN_ADMIN_TOKEN ${ADMIN_TOKEN}
+           OPEN_SHEN_ADMIN_CA /admin-tls/cert.pem, OPEN_SHEN_ADMIN_TOKEN ${ADMIN_TOKEN},
+           after admin healthy
 volumes: { region-pg: {}, admin-tls: {} }
 ```
 
@@ -929,7 +931,7 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
 - [ ] `resources/open-shen.compose.toml`, `nats.conf`, `Caddyfile`, `deploy.env.example`,
   `region.env.example`, the three key overrides, `dev-hub-override.yml`,
   `registration-override.yml`.
-- [ ] `src/open-shen/tests/deploy_files.rs` with the tests above, failing against empty files.
+- [x] `src/open-shen/tests/deploy_files.rs` with the tests above, failing against empty files.
 - [x] `src/docker-compose.yml`, then `resources/dev-compose.yml`, until the tests pass and
   `docker compose config -q` is clean.
 - [x] `resources/deploy-compose.yml` and `resources/region-compose.yml`, each added to the
@@ -944,7 +946,7 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
 - [x] Write `docs/wiki/DEV_SETUP.md` and `docs/wiki/USER_RUNNING.md` from the outlines, the
   admin and CLI items included, with `admin` and `cli` in `dev-compose.yml` and
   `region-compose.yml`; update their entry in `docs/INDEX.md`.
-- [ ] The rest of the admin slice: `/admin-tls` in the Dockerfile, then the admin mounts moved
+- [x] The rest of the admin slice: `/admin-tls` in the Dockerfile, then the admin mounts moved
   from `/data` to it; `admin: *hub` in `dev-hub-override.yml`; `ADMIN_TOKEN` and `ADMIN_PORT` in
   `region.env.example`; the three admin tests in `deploy_files.rs`.
 - [x] Full gate from `rust.md`.
@@ -1129,3 +1131,12 @@ developer's group (Development), and `DEV_SETUP.md` gains outline item 6.
   the env example lines and the three admin tests. The tagged pre-release push of the image task
   waits for the end of the codebase. In-game checks for the dev and region CLI recorded unticked
   in `resources/INDEX.md`, not run.
+- [11-21-2026] (02:44:08) Review fixes, the rest of the admin slice: the image creates
+  `/admin-tls` owned by `open-shen`, and admin mounts `admin-tls` there with
+  `OPEN_SHEN__ADMIN__TLS__DIR=/admin-tls` in both stacks, replacing the `/data` pick;
+  `dev-hub-override.yml` gains `admin: *hub`; `cli` waits for admin to be healthy, not just
+  started; `region.env.example` gains `ADMIN_TOKEN` and `ADMIN_PORT`, and `USER_RUNNING.md`'s
+  Deploying step 3 says `ADMIN_TOKEN` is required. `deploy_files.rs` gains
+  `compose_files_publish_the_default_admin_port`, `every_containerised_admin_sets_a_tls_dir` and
+  `admin_and_cli_share_the_admin_tls_volume`; the last failed against the `/data` mount first.
+  All nine `compose` CI steps pass `config -q` locally. No image built; in-game checks not run.

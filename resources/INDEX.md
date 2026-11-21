@@ -12,7 +12,8 @@ Files the servers and their deployments read at run time: config, keys, compose 
   `dispatch:8081`, the rest to `sdk:8080`, `CF-Connecting-IP` stripped; `SITE_ADDRESS` picks the
   address.
 - `Dockerfile`: One image with every `open-shen*` binary, the committed keys as its default
-  `keys_dir`, `OPEN_SHEN_CONFIG=/etc/open-shen/open-shen.toml`, no entrypoint.
+  `keys_dir`, `OPEN_SHEN_CONFIG=/etc/open-shen/open-shen.toml`, no entrypoint; `/data`,
+  `/run/open-shen` and `/admin-tls` belong to its uid 10001 user.
 - `Dockerfile.dockerignore`: Keeps `target/`, `.git`, `docs/`, `pack/`, `data/`, SQLite files and
   a top-level `/keys` out of the build context; `resources/keys/` stays in.
 - `deploy-compose.yml`: The global deployment stack, project `open-shen`: NATS with
