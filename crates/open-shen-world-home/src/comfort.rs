@@ -2,11 +2,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{HomeComfortInfoNotify, HomeModuleComfortInfo};
 use open_shen_resources::HomeTables;
 use open_shen_types::ItemId;
 
 use crate::arrangement::{BlockArrangement, SceneArrangement};
-use crate::module::ModuleState;
+use crate::module::{HomeModules, ModuleState};
+use crate::root::{HomeLevel, home_root};
 
 /// Each block's capped comfort, locked ones included, and the scene total.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -95,6 +98,36 @@ pub fn module_comfort(
         exterior_blocks: exterior.blocks.values().copied().collect(),
         room: room.total,
         total: exterior.total.saturating_add(room.total).min(limit),
+    }
+}
+
+/// Official `notifyHomeComfortInfo`: every module of the home, sent by the seam on entry.
+pub fn info_notify(world: &World) -> HomeComfortInfoNotify {
+    let Some(root) = home_root(world) else {
+        return HomeComfortInfoNotify::default();
+    };
+    let Some(modules) = world.get::<HomeModules>(root) else {
+        return HomeComfortInfoNotify::default();
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let level = world.get::<HomeLevel>(root).map_or(1, |level| level.level);
+
+    HomeComfortInfoNotify {
+        module_info_list: modules
+            .modules
+            .values()
+            .map(|module| module_info(module_comfort(data.home(), module, level)))
+            .collect(),
+        ..HomeComfortInfoNotify::default()
+    }
+}
+
+fn module_info(comfort: ModuleComfortInfo) -> HomeModuleComfortInfo {
+    HomeModuleComfortInfo {
+        world_scene_block_comfort_value_list: comfort.exterior_blocks,
+        room_scene_comfort_value: comfort.room,
+        module_id: comfort.module_id,
+        ..HomeModuleComfortInfo::default()
     }
 }
 
@@ -202,5 +235,19 @@ mod tests {
             scene_comfort(&tables, &read),
             scene_comfort(&tables, &arrangement)
         );
+    }
+
+    #[test]
+    fn the_comfort_notify_lists_each_module_with_its_blocks_and_room() {
+        let mut world = crate::testing::world();
+        crate::module::choose_first_module(&mut world, 1).unwrap();
+
+        let notify = info_notify(&world);
+
+        let info = &notify.module_info_list[0];
+        assert_eq!(notify.module_info_list.len(), 1);
+        assert_eq!(info.module_id, 1);
+        assert_eq!(info.world_scene_block_comfort_value_list, [0, 0]);
+        assert_eq!(info.room_scene_comfort_value, 10 + 20 + 50 + 60);
     }
 }

@@ -5,8 +5,8 @@ use open_shen_proto::game::{
     HomeChangeEditModeReq, HomeChangeEditModeRsp, HomeEnterEditModeFinishReq,
     HomeEnterEditModeFinishRsp, HomeGetArrangementInfoReq, HomeGetArrangementInfoRsp,
     HomeKickPlayerReq, HomeKickPlayerRsp, HomePictureFrameInfoNotify, HomePlantFieldNotify,
-    HomePlantWeedReq, HomePlantWeedRsp, HomeSceneJumpReq, HomeSceneJumpRsp, HomeTransferReq,
-    HomeTransferRsp, HomeUpdatePictureFrameInfoReq, HomeUpdatePictureFrameInfoRsp,
+    HomePlantInfoNotify, HomePlantWeedReq, HomePlantWeedRsp, HomeSceneJumpReq, HomeSceneJumpRsp,
+    HomeTransferReq, HomeTransferRsp, HomeUpdatePictureFrameInfoReq, HomeUpdatePictureFrameInfoRsp,
 };
 use open_shen_types::{Retcode, SceneId, Uid};
 
@@ -161,6 +161,20 @@ pub(crate) fn on_update_picture_frame(
     }
 }
 
+/// This crate's part of official `notifyHomeDataAftereSceneInitFinish`, for the seam's handler.
+pub fn notify_after_init(world: &mut World, uid: Uid) {
+    let plants = HomePlantInfoNotify {
+        field_list: crate::plant::field_list(world),
+        ..HomePlantInfoNotify::default()
+    };
+    let frames = HomePictureFrameInfoNotify {
+        picture_frame_info_list: crate::frames::frame_list(world),
+        ..HomePictureFrameInfoNotify::default()
+    };
+    send(world, Recipient::Player(uid), plants);
+    send(world, Recipient::Player(uid), frames);
+}
+
 /// Official `notifyFieldData`: the changed field to everyone in the home.
 pub(crate) fn notify_field(world: &mut World, field_guid: u32) {
     let field = crate::plant::field_list(world)
@@ -181,6 +195,23 @@ fn retcode<T>(result: Result<T, Retcode>) -> i32 {
 mod tests {
     use super::*;
     use crate::testing::{GUEST, OWNER};
+
+    #[test]
+    fn after_init_sends_the_plant_notify_then_the_frame_notify() {
+        let mut world = crate::testing::world();
+        crate::module::choose_first_module(&mut world, 1).unwrap();
+
+        notify_after_init(&mut world, OWNER);
+
+        let sent = world.resource_mut::<Outbox>().take();
+        assert_eq!(sent.len(), 2);
+        assert!(
+            sent.iter()
+                .all(|entry| entry.to == Recipient::Player(OWNER))
+        );
+        assert!(HomePlantInfoNotify::try_from(sent[0].packet.clone()).is_ok());
+        assert!(HomePictureFrameInfoNotify::try_from(sent[1].packet.clone()).is_ok());
+    }
 
     #[test]
     fn a_kick_outside_a_home_world_is_refused() {
