@@ -10,6 +10,7 @@ pub(crate) mod dungeon;
 pub(crate) mod feature_tag;
 pub(crate) mod gacha;
 pub(crate) mod gadget;
+pub(crate) mod gcg;
 pub(crate) mod giving;
 pub(crate) mod inference;
 pub(crate) mod item;

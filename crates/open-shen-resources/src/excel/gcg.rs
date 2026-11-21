@@ -1,0 +1,1033 @@
+use std::collections::BTreeMap;
+use std::io::ErrorKind;
+
+use open_shen_types::RewardId;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
+use tracing::warn;
+
+use crate::error::PackError;
+use crate::excel::item::{ConstValueRow, ConstValues};
+use crate::json::{Presence, read_rows};
+use crate::pack::{Depth, PackDir, join};
+use crate::table::{Row, Table};
+
+const CHAR_EXCEL: &str = "ExcelBinOutput/GCGCharExcelConfigData.json";
+const CARD_EXCEL: &str = "ExcelBinOutput/GCGCardExcelConfigData.json";
+const SKILL_EXCEL: &str = "ExcelBinOutput/GCGSkillExcelConfigData.json";
+const DECK_EXCEL: &str = "ExcelBinOutput/GCGDeckExcelConfigData.json";
+const RULE_EXCEL: &str = "ExcelBinOutput/GCGRuleExcelConfigData.json";
+const REACTION_EXCEL: &str = "ExcelBinOutput/GCGElementReactionExcelConfigData.json";
+const GAME_EXCEL: &str = "ExcelBinOutput/GCGGameExcelConfigData.json";
+const COST_EXCEL: &str = "ExcelBinOutput/GCGCostExcelConfigData.json";
+const CARD_FACE_EXCEL: &str = "ExcelBinOutput/GCGCardFaceExcelConfigData.json";
+const DECK_BACK_EXCEL: &str = "ExcelBinOutput/GCGDeckBackExcelConfigData.json";
+const DECK_FIELD_EXCEL: &str = "ExcelBinOutput/GCGDeckFieldExcelConfigData.json";
+const DECK_STORAGE_EXCEL: &str = "ExcelBinOutput/GCGDeckStorageExcelConfigData.json";
+const GAME_REWARD_EXCEL: &str = "ExcelBinOutput/GCGGameRewardExcelConfigData.json";
+const CHALLENGE_EXCEL: &str = "ExcelBinOutput/GCGChallengeExcelConfigData.json";
+const WORLD_LEVEL_EXCEL: &str = "ExcelBinOutput/GCGWorldLevelExcelConfigData.json";
+const BOSS_LEVEL_EXCEL: &str = "ExcelBinOutput/GCGBossLevelExcelConfigData.json";
+const CHARACTER_LEVEL_EXCEL: &str = "ExcelBinOutput/GCGCharacterLevelExcelConfigData.json";
+const QUEST_LEVEL_EXCEL: &str = "ExcelBinOutput/GCGQuestLevelExcelConfigData.json";
+const OTHER_LEVEL_EXCEL: &str = "ExcelBinOutput/GcgOtherLevelExcelConfigData.json";
+const LEVEL_EXCEL: &str = "ExcelBinOutput/GCGLevelExcelConfigData.json";
+const PROFICIENCY_REWARD_EXCEL: &str = "ExcelBinOutput/GCGProficiencyRewardExcelConfigData.json";
+const MATCH_EXCEL: &str = "ExcelBinOutput/GCGMatchExcelConfigData.json";
+const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
+const SKILL_SCRIPT_DIR: &str = "Server/Gcg/Skill";
+
+const DECK_SIZE: &str = "CONST_VALUE_GCG_DECK_LIMIT_SIZE";
+const CHARACTER_COUNT: &str = "CONST_VALUE_GCG_CHAR_LIMIT_SIZE";
+const COPY_LIMIT: &str = "CONST_VALUE_GCG_CARD_LIMIT";
+const ROUND_LIMIT: &str = "CONST_VALUE_GCG_ROUND_LIMIT";
+
+/// `GCGCostExcelConfigData` types; the 7.2-only special energy kinds read as `Unknown`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum GcgCostType {
+    #[serde(rename = "GCG_COST_DICE_CRYO")]
+    DiceCryo,
+    #[serde(rename = "GCG_COST_DICE_HYDRO")]
+    DiceHydro,
+    #[serde(rename = "GCG_COST_DICE_PYRO")]
+    DicePyro,
+    #[serde(rename = "GCG_COST_DICE_ELECTRO")]
+    DiceElectro,
+    #[serde(rename = "GCG_COST_DICE_ANEMO")]
+    DiceAnemo,
+    #[serde(rename = "GCG_COST_DICE_GEO")]
+    DiceGeo,
+    #[serde(rename = "GCG_COST_DICE_DENDRO")]
+    DiceDendro,
+    #[serde(rename = "GCG_COST_DICE_SAME")]
+    DiceSame,
+    #[serde(rename = "GCG_COST_DICE_VOID")]
+    DiceVoid,
+    #[serde(rename = "GCG_COST_ENERGY")]
+    Energy,
+    #[serde(rename = "GCG_COST_LEGEND")]
+    Legend,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgCost {
+    pub cost_type: GcgCostType,
+    pub count: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum GcgCardType {
+    #[serde(rename = "GCG_CARD_CHARACTER")]
+    Character,
+    #[serde(rename = "GCG_CARD_EVENT")]
+    Event,
+    #[serde(rename = "GCG_CARD_MODIFY")]
+    Modify,
+    #[serde(rename = "GCG_CARD_ASSIST")]
+    Assist,
+    #[serde(rename = "GCG_CARD_SUMMON")]
+    Summon,
+    #[serde(rename = "GCG_CARD_STATE")]
+    State,
+    #[serde(rename = "GCG_CARD_ONSTAGE")]
+    OnStage,
+    #[serde(rename = "GCG_CARD_ATTACHMENT")]
+    Attachment,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum GcgSkillTag {
+    #[default]
+    #[serde(rename = "GCG_SKILL_TAG_NONE")]
+    None,
+    #[serde(rename = "GCG_SKILL_TAG_A")]
+    Normal,
+    #[serde(rename = "GCG_SKILL_TAG_E")]
+    Elemental,
+    #[serde(rename = "GCG_SKILL_TAG_Q")]
+    Burst,
+    #[serde(rename = "GCG_SKILL_TAG_PASSIVE")]
+    Passive,
+    #[serde(rename = "GCG_SKILL_TAG_VEHICLE")]
+    Vehicle,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+pub enum GcgElement {
+    #[serde(rename = "GCG_ELEMENT_CRYO")]
+    Cryo,
+    #[serde(rename = "GCG_ELEMENT_HYDRO")]
+    Hydro,
+    #[serde(rename = "GCG_ELEMENT_PYRO")]
+    Pyro,
+    #[serde(rename = "GCG_ELEMENT_ELECTRO")]
+    Electro,
+    #[serde(rename = "GCG_ELEMENT_ANEMO")]
+    Anemo,
+    #[serde(rename = "GCG_ELEMENT_GEO")]
+    Geo,
+    #[serde(rename = "GCG_ELEMENT_DENDRO")]
+    Dendro,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+/// `costList` with its `{}` padding dropped.
+fn costs<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<GcgCost>, D::Error> {
+    let costs = Vec::<GcgCost>::deserialize(deserializer)?;
+    Ok(costs.into_iter().filter(|cost| cost.count > 0).collect())
+}
+
+/// A `GCG_TAG_*` list with its `GCG_TAG_NONE` padding dropped.
+fn tags<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+    let tags = Vec::<String>::deserialize(deserializer)?;
+    Ok(tags
+        .into_iter()
+        .filter(|tag| tag != "GCG_TAG_NONE")
+        .collect())
+}
+
+fn skill_tags<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<GcgSkillTag>, D::Error> {
+    let tags = Vec::<GcgSkillTag>::deserialize(deserializer)?;
+    Ok(tags
+        .into_iter()
+        .filter(|tag| *tag != GcgSkillTag::None)
+        .collect())
+}
+
+fn nonzero<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u32>, D::Error> {
+    let values = Vec::<u32>::deserialize(deserializer)?;
+    Ok(values.into_iter().filter(|value| *value != 0).collect())
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgCharRow {
+    pub id: u32,
+    pub hp: u32,
+    pub max_energy: u32,
+    pub skill_list: Vec<u32>,
+    #[serde(deserialize_with = "tags")]
+    pub tag_list: Vec<String>,
+}
+
+impl Row for GcgCharRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgCardRow {
+    pub id: u32,
+    pub card_type: GcgCardType,
+    #[serde(deserialize_with = "costs")]
+    pub cost_list: Vec<GcgCost>,
+    pub skill_list: Vec<u32>,
+    #[serde(deserialize_with = "tags")]
+    pub tag_list: Vec<String>,
+    #[serde(deserialize_with = "nonzero")]
+    pub choose_target_list: Vec<u32>,
+    pub is_can_obtain: bool,
+}
+
+impl Row for GcgCardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgSkillRow {
+    pub id: u32,
+    #[serde(deserialize_with = "costs")]
+    pub cost_list: Vec<GcgCost>,
+    pub energy_recharge: u32,
+    #[serde(deserialize_with = "skill_tags")]
+    pub skill_tag_list: Vec<GcgSkillTag>,
+    /// The server-only config name, as `Effect_Damage_Physic_2` or `Char_Skill_11012`.
+    pub skill_json: String,
+    #[serde(deserialize_with = "nonzero")]
+    pub choose_target_list: Vec<u32>,
+}
+
+impl Row for GcgSkillRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// An NPC deck; 7.2 boss decks hold one to four characters and often no cards.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgDeckRow {
+    pub id: u32,
+    pub character_list: Vec<u32>,
+    pub card_list: Vec<u32>,
+}
+
+impl Row for GcgDeckRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// The named fields only; the timers and hand sizes sit under 7.2's scrambled keys.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgRuleRow {
+    pub id: u32,
+    pub draw_card_num: u32,
+    pub element_reaction_list: Vec<u32>,
+    pub init_time_out: u32,
+    pub disconnect_time_out: u32,
+}
+
+impl Row for GcgRuleRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// The two elements are unordered: either one on the target reacts with the other incoming.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgReactionRow {
+    pub id: u32,
+    pub element_type1: GcgElement,
+    pub element_type2: GcgElement,
+    pub skill_id: u32,
+}
+
+impl Row for GcgReactionRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgGameRow {
+    pub id: u32,
+    pub rule_id: u32,
+    /// The player's fixed deck, 0 when the player brings their own.
+    pub card_group_id: u32,
+    pub enemy_card_group_id: u32,
+    /// `AI`, `PVE` or `PVE_ABC`; empty on player against player games.
+    pub game_type: String,
+    /// `SELF` on every 7.2 row that has one.
+    pub init_hand: String,
+}
+
+impl Row for GcgGameRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgCostRow {
+    pub keyword_id: u32,
+    #[serde(rename = "type")]
+    pub cost_type: GcgCostType,
+}
+
+impl Row for GcgCostRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.keyword_id
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgCardFaceRow {
+    pub id: u32,
+    pub card_id: u32,
+    pub card_face_type: String,
+    pub item_id: u32,
+}
+
+impl Row for GcgCardFaceRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// A card back, or with the same columns a table field; the default one has no id.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgDeckCosmeticRow {
+    pub id: u32,
+    pub item_id: u32,
+    pub order: u32,
+}
+
+impl Row for GcgDeckCosmeticRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgDeckStorageRow {
+    pub id: u32,
+    /// Empty on the slots that start unlocked.
+    pub unlock_cond: String,
+    pub unlock_param: u32,
+}
+
+impl Row for GcgDeckStorageRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// One `condList` entry; `GCG_LEVEL` or `FINISH_LEVEL_CHALLENGE`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgLevelCond {
+    #[serde(rename = "type")]
+    pub cond_type: String,
+    pub param_list: Vec<u32>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgChallengeReward {
+    pub challenge_id: u32,
+    pub reward_id: RewardId,
+}
+
+fn level_conds<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<GcgLevelCond>, D::Error> {
+    let conds = Vec::<GcgLevelCond>::deserialize(deserializer)?;
+    Ok(conds
+        .into_iter()
+        .filter(|cond| !cond.cond_type.is_empty())
+        .collect())
+}
+
+fn challenge_rewards<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<GcgChallengeReward>, D::Error> {
+    let rewards = Vec::<GcgChallengeReward>::deserialize(deserializer)?;
+    Ok(rewards
+        .into_iter()
+        .filter(|reward| reward.challenge_id != 0)
+        .collect())
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgGameRewardRow {
+    pub level_id: u32,
+    /// `PVE_MONSTER` or empty.
+    pub level_type: String,
+    #[serde(deserialize_with = "level_conds")]
+    pub cond_list: Vec<GcgLevelCond>,
+    #[serde(deserialize_with = "challenge_rewards")]
+    pub challenge_reward_list: Vec<GcgChallengeReward>,
+    pub group_id: u32,
+}
+
+impl Row for GcgGameRewardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.level_id
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgChallengeRow {
+    pub id: u32,
+    /// `GCG_CHALLENGE_ROUND_NUM` and the other official `GCGChallengeType` names.
+    #[serde(rename = "type")]
+    pub challenge_type: String,
+    pub param_list: Vec<String>,
+    pub progress: u32,
+    pub is_achieve_fail: bool,
+}
+
+impl Row for GcgChallengeRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgWorldLevelRow {
+    pub id: u32,
+    pub level_id: u32,
+    pub npc_id: u32,
+    pub talk_id: u32,
+    pub unlock_cond: String,
+    pub unlock_param: u32,
+}
+
+impl Row for GcgWorldLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgBossLevelRow {
+    pub id: u32,
+    pub normal_level_id: u32,
+    pub hard_level_id: u32,
+    pub monster_id: u32,
+    pub unlock_cond: String,
+    pub unlock_param: u32,
+}
+
+impl Row for GcgBossLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// One `normalLevelList` entry: the level and the Invokation level that opens it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgGatedLevel {
+    pub gcg_level: u32,
+    pub level_id: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgCharacterLevelRow {
+    pub id: u32,
+    pub avatar_id: u32,
+    pub npc_id: u32,
+    pub normal_level_id: u32,
+    pub hard_level_id: u32,
+    pub normal_level_list: Vec<GcgGatedLevel>,
+    pub is_need_unlock: bool,
+    pub cost_item_id: u32,
+    pub cost_count: u32,
+}
+
+impl Row for GcgCharacterLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgQuestLevelRow {
+    pub level_id: u32,
+    pub quest_id: u32,
+}
+
+impl Row for GcgQuestLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.level_id
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgOtherLevelRow {
+    pub level_id: u32,
+    pub talk_id: Vec<u32>,
+}
+
+impl Row for GcgOtherLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.level_id
+    }
+}
+
+/// Keyed by Invokation level; the top level has no `exp`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgLevelRow {
+    pub level: u32,
+    pub exp: u32,
+    pub reward_id: RewardId,
+}
+
+impl Row for GcgLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.level
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgProficiencyReward {
+    pub proficiency: u32,
+    pub reward_id: RewardId,
+}
+
+fn proficiency_rewards<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<GcgProficiencyReward>, D::Error> {
+    let rewards = Vec::<GcgProficiencyReward>::deserialize(deserializer)?;
+    Ok(rewards
+        .into_iter()
+        .filter(|reward| reward.proficiency != 0)
+        .collect())
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgProficiencyRewardRow {
+    pub card_id: u32,
+    #[serde(deserialize_with = "proficiency_rewards")]
+    pub proficiency_reward_list: Vec<GcgProficiencyReward>,
+}
+
+impl Row for GcgProficiencyRewardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.card_id
+    }
+}
+
+/// The 7.2 rows carry only the id.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgMatchRow {
+    pub id: u32,
+}
+
+impl Row for GcgMatchRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// The `CONST_VALUE_GCG_*` limits a duel's decks and length follow.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GcgLimits {
+    pub deck_size: u32,
+    pub character_count: u32,
+    pub copy_limit: u32,
+    pub round_limit: u32,
+}
+
+impl GcgLimits {
+    pub fn from_const_values(values: &ConstValues) -> Result<Self, String> {
+        let read = |name: &str| values.u32(name).ok_or_else(|| format!("{name} is missing"));
+
+        Ok(Self {
+            deck_size: read(DECK_SIZE)?,
+            character_count: read(CHARACTER_COUNT)?,
+            copy_limit: read(COPY_LIMIT)?,
+            round_limit: read(ROUND_LIMIT)?,
+        })
+    }
+}
+
+/// The card game's tables, loaded on their own so only a duel host pays for them.
+#[derive(Debug, Default)]
+pub struct GcgTables {
+    pub characters: Table<GcgCharRow>,
+    pub cards: Table<GcgCardRow>,
+    pub skills: Table<GcgSkillRow>,
+    pub decks: Table<GcgDeckRow>,
+    pub rules: Table<GcgRuleRow>,
+    pub reactions: Table<GcgReactionRow>,
+    pub games: Table<GcgGameRow>,
+    /// Keyed by keyword id.
+    pub costs: Table<GcgCostRow>,
+    pub card_faces: Table<GcgCardFaceRow>,
+    pub card_backs: Table<GcgDeckCosmeticRow>,
+    pub fields: Table<GcgDeckCosmeticRow>,
+    pub deck_storages: Table<GcgDeckStorageRow>,
+    /// Keyed by level id, which is also a game id.
+    pub game_rewards: Table<GcgGameRewardRow>,
+    pub challenges: Table<GcgChallengeRow>,
+    pub world_levels: Table<GcgWorldLevelRow>,
+    pub boss_levels: Table<GcgBossLevelRow>,
+    pub character_levels: Table<GcgCharacterLevelRow>,
+    pub quest_levels: Table<GcgQuestLevelRow>,
+    pub other_levels: Table<GcgOtherLevelRow>,
+    pub levels: Table<GcgLevelRow>,
+    /// Keyed by character card id.
+    pub proficiency_rewards: Table<GcgProficiencyRewardRow>,
+    pub matches: Table<GcgMatchRow>,
+    pub limits: GcgLimits,
+    /// Raw `Server/Gcg/Skill/<skillJson>.json` files by `skillJson`; empty without the folder.
+    pub scripts: BTreeMap<String, Box<[u8]>>,
+}
+
+impl GcgTables {
+    pub fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = GcgLoad {
+            pack,
+            errors: Vec::new(),
+        };
+        let tables = Self {
+            characters: load.table(CHAR_EXCEL),
+            cards: load.table(CARD_EXCEL),
+            skills: load.table(SKILL_EXCEL),
+            decks: load.table(DECK_EXCEL),
+            rules: load.table(RULE_EXCEL),
+            reactions: load.table(REACTION_EXCEL),
+            games: load.table(GAME_EXCEL),
+            costs: load.table(COST_EXCEL),
+            card_faces: load.table(CARD_FACE_EXCEL),
+            card_backs: load.table(DECK_BACK_EXCEL),
+            fields: load.table(DECK_FIELD_EXCEL),
+            deck_storages: load.table(DECK_STORAGE_EXCEL),
+            game_rewards: load.table(GAME_REWARD_EXCEL),
+            challenges: load.table(CHALLENGE_EXCEL),
+            world_levels: load.table(WORLD_LEVEL_EXCEL),
+            boss_levels: load.table(BOSS_LEVEL_EXCEL),
+            character_levels: load.table(CHARACTER_LEVEL_EXCEL),
+            quest_levels: load.table(QUEST_LEVEL_EXCEL),
+            other_levels: load.table(OTHER_LEVEL_EXCEL),
+            levels: load.table(LEVEL_EXCEL),
+            proficiency_rewards: load.table(PROFICIENCY_REWARD_EXCEL),
+            matches: load.table(MATCH_EXCEL),
+            limits: limits(pack, &mut load.errors),
+            scripts: scripts(pack, &mut load.errors),
+        };
+
+        if load.errors.is_empty() {
+            Ok(tables)
+        } else {
+            Err(load.errors)
+        }
+    }
+
+    /// Every level id the level family tables name, each of which must be a game id.
+    pub fn level_ids(&self) -> Vec<u32> {
+        let mut ids = Vec::new();
+        ids.extend(self.world_levels.iter().map(|row| row.level_id));
+        for row in self.boss_levels.iter() {
+            ids.extend([row.normal_level_id, row.hard_level_id]);
+        }
+        for row in self.character_levels.iter() {
+            ids.extend([row.normal_level_id, row.hard_level_id]);
+            ids.extend(row.normal_level_list.iter().map(|gated| gated.level_id));
+        }
+        ids.extend(self.quest_levels.iter().map(|row| row.level_id));
+        ids.extend(self.other_levels.iter().map(|row| row.level_id));
+        ids.retain(|id| *id != 0);
+        ids.sort_unstable();
+        ids.dedup();
+
+        ids
+    }
+}
+
+struct GcgLoad<'a> {
+    pack: &'a PackDir,
+    errors: Vec<PackError>,
+}
+
+impl GcgLoad<'_> {
+    fn table<R: Row + DeserializeOwned>(&mut self, path: &str) -> Table<R> {
+        let rows = read_rows(self.pack, path, Presence::Required);
+        let table = rows.and_then(|rows| Table::from_rows(path, rows));
+
+        table.unwrap_or_else(|error| {
+            self.errors.push(error);
+            Table::default()
+        })
+    }
+}
+
+fn limits(pack: &PackDir, errors: &mut Vec<PackError>) -> GcgLimits {
+    let values = read_rows::<ConstValueRow>(pack, CONST_VALUE_EXCEL, Presence::Required)
+        .and_then(|rows| ConstValues::from_rows(CONST_VALUE_EXCEL, rows));
+    let limits = values.and_then(|values| {
+        GcgLimits::from_const_values(&values).map_err(|message| PackError::Invalid {
+            path: CONST_VALUE_EXCEL.to_owned(),
+            row: 0,
+            message,
+        })
+    });
+
+    limits.unwrap_or_else(|error| {
+        errors.push(error);
+        GcgLimits::default()
+    })
+}
+
+fn scripts(pack: &PackDir, errors: &mut Vec<PackError>) -> BTreeMap<String, Box<[u8]>> {
+    let names = match pack.list(SKILL_SCRIPT_DIR, ".json", Depth::Top) {
+        Ok(names) => names,
+        Err(PackError::Io { path, source })
+            if path == SKILL_SCRIPT_DIR && source.kind() == ErrorKind::NotFound =>
+        {
+            warn!("the pack has no {SKILL_SCRIPT_DIR}/; no card game skill is scripted");
+            return BTreeMap::new();
+        }
+        Err(error) => {
+            errors.push(error);
+            return BTreeMap::new();
+        }
+    };
+
+    let mut scripts = BTreeMap::new();
+    for name in names {
+        let stem = name.trim_end_matches(".json").to_owned();
+        match pack.read(&join(SKILL_SCRIPT_DIR, &name)) {
+            Ok(bytes) => {
+                scripts.insert(stem, bytes.into_boxed_slice());
+            }
+            Err(error) => errors.push(error),
+        }
+    }
+
+    scripts
+}
+
+#[cfg(test)]
+mod tests {
+    use std::env;
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::config::ResourcesConfig;
+
+    #[test]
+    fn character_rows_drop_their_tag_padding() {
+        let json = r#"{"EKFBGKBAOGG": ["GCG_TAG_NONE"], "cardType": "GCG_CARD_CHARACTER", "hp": 10,
+            "id": 1101, "maxEnergy": 3, "skillList": [11011, 11012, 11013, 11014],
+            "tagList": ["GCG_TAG_ELEMENT_CRYO", "GCG_TAG_WEAPON_BOW", "GCG_TAG_NONE"]}"#;
+
+        let row: GcgCharRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.id, row.hp, row.max_energy), (1101, 10, 3));
+        assert_eq!(row.skill_list, [11011, 11012, 11013, 11014]);
+        assert_eq!(row.tag_list, ["GCG_TAG_ELEMENT_CRYO", "GCG_TAG_WEAPON_BOW"]);
+    }
+
+    #[test]
+    fn skill_rows_read_costs_tags_and_the_script_name_without_padding() {
+        let json = r#"{"chooseTargetList": [0, 0], "costList": [{"costType": "GCG_COST_DICE_CRYO",
+            "count": 3}, {"costType": "GCG_COST_ENERGY", "count": 3}], "id": 11014,
+            "skillJson": "Char_Skill_11014", "skillTagList": ["GCG_SKILL_TAG_Q",
+            "GCG_SKILL_TAG_NONE"]}"#;
+        let basic = r#"{"costList": [{"costType": "GCG_COST_DICE_VOID", "count": 2}, {}],
+            "energyRecharge": 1, "id": 11011, "skillJson": "Effect_Damage_Physic_2",
+            "skillTagList": ["GCG_SKILL_TAG_A", "GCG_SKILL_TAG_NONE"]}"#;
+        let odd = r#"{"costList": [{"costType": "GCG_COST_ABC_CHARGE_UP", "count": 1}],
+            "id": 9, "skillTagList": ["GCG_SKILL_TAG_ABC_CHARGE_UP"]}"#;
+
+        let burst: GcgSkillRow = serde_json::from_str(json).unwrap();
+        let basic: GcgSkillRow = serde_json::from_str(basic).unwrap();
+        let odd: GcgSkillRow = serde_json::from_str(odd).unwrap();
+
+        assert_eq!(
+            burst.cost_list,
+            [
+                GcgCost {
+                    cost_type: GcgCostType::DiceCryo,
+                    count: 3
+                },
+                GcgCost {
+                    cost_type: GcgCostType::Energy,
+                    count: 3
+                }
+            ]
+        );
+        assert_eq!(burst.skill_tag_list, [GcgSkillTag::Burst]);
+        assert_eq!(burst.energy_recharge, 0);
+        assert!(burst.choose_target_list.is_empty());
+        assert_eq!(basic.cost_list.len(), 1);
+        assert_eq!(basic.energy_recharge, 1);
+        assert_eq!(basic.skill_json, "Effect_Damage_Physic_2");
+        assert_eq!(odd.cost_list[0].cost_type, GcgCostType::Unknown);
+        assert_eq!(odd.skill_tag_list, [GcgSkillTag::Unknown]);
+    }
+
+    #[test]
+    fn card_rows_read_type_costs_and_targets() {
+        let json = r#"{"cardType": "GCG_CARD_MODIFY", "chooseTargetList": [111, 0],
+            "costList": [{"costType": "GCG_COST_DICE_SAME", "count": 2}, {}], "id": 311101,
+            "isCanObtain": true, "skillList": [3110001], "tagList": ["GCG_TAG_WEAPON",
+            "GCG_TAG_WEAPON_CATALYST", "GCG_TAG_NONE"], "NAKPOMIPLBH": 3917581988}"#;
+
+        let row: GcgCardRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.card_type, GcgCardType::Modify);
+        assert_eq!(row.cost_list[0].cost_type, GcgCostType::DiceSame);
+        assert_eq!(row.choose_target_list, [111]);
+        assert_eq!(row.skill_list, [3110001]);
+        assert_eq!(row.tag_list, ["GCG_TAG_WEAPON", "GCG_TAG_WEAPON_CATALYST"]);
+        assert!(row.is_can_obtain);
+    }
+
+    #[test]
+    fn rule_reaction_deck_and_game_rows_read_their_named_fields() {
+        let rule: GcgRuleRow = serde_json::from_str(
+            r#"{"AGHKEPGNNDE": 5, "drawCardNum": 2, "elementReactionList": [101, 102],
+                "id": 2, "initTimeOut": 100}"#,
+        )
+        .unwrap();
+        let reaction: GcgReactionRow = serde_json::from_str(
+            r#"{"elementType1": "GCG_ELEMENT_CRYO", "elementType2": "GCG_ELEMENT_PYRO",
+                "id": 101, "skillId": 101}"#,
+        )
+        .unwrap();
+        let deck: GcgDeckRow = serde_json::from_str(
+            r#"{"cardList": [311302, 311302], "characterList": [1301, 1303, 1203], "id": 1,
+                "initHpList": [{"id": 3201}, {}]}"#,
+        )
+        .unwrap();
+        let game: GcgGameRow = serde_json::from_str(
+            r#"{"enemyCardGroupId": 12305, "gameType": "AI", "id": 1255, "initHand": "SELF",
+                "ruleId": 2}"#,
+        )
+        .unwrap();
+
+        assert_eq!(rule.draw_card_num, 2);
+        assert_eq!(rule.element_reaction_list, [101, 102]);
+        assert_eq!(rule.init_time_out, 100);
+        assert_eq!(
+            (reaction.element_type1, reaction.element_type2),
+            (GcgElement::Cryo, GcgElement::Pyro)
+        );
+        assert_eq!(reaction.skill_id, 101);
+        assert_eq!(deck.character_list, [1301, 1303, 1203]);
+        assert_eq!(deck.card_list, [311302, 311302]);
+        assert_eq!((game.rule_id, game.enemy_card_group_id), (2, 12305));
+        assert_eq!(game.card_group_id, 0);
+        assert_eq!(game.game_type, "AI");
+    }
+
+    #[test]
+    fn level_and_reward_rows_drop_their_padding() {
+        let reward: GcgGameRewardRow = serde_json::from_str(
+            r#"{"challengeRewardList": [{"challengeId": 1, "rewardId": 4210001}, {}, {}],
+                "condList": [{"type": "GCG_LEVEL", "paramList": [3, 0]}, {"paramList": [0, 0]}],
+                "levelId": 11001, "levelType": "PVE_MONSTER"}"#,
+        )
+        .unwrap();
+        let character: GcgCharacterLevelRow = serde_json::from_str(
+            r#"{"avatarId": 10000015, "hardLevelId": 110304, "id": 8, "normalLevelId": 110301,
+                "normalLevelList": [{"gcgLevel": 1, "levelId": 110301}, {"gcgLevel": 3,
+                "levelId": 110302}], "npcId": 9511, "isNeedUnlock": true}"#,
+        )
+        .unwrap();
+        let proficiency: GcgProficiencyRewardRow = serde_json::from_str(
+            r#"{"cardId": 1104, "proficiencyRewardList": [{"proficiency": 10,
+                "rewardId": 4202003}, {}]}"#,
+        )
+        .unwrap();
+        let level: GcgLevelRow =
+            serde_json::from_str(r#"{"exp": 1300, "level": 4, "rewardId": 4201004}"#).unwrap();
+
+        assert_eq!(reward.cond_list.len(), 1);
+        assert_eq!(reward.cond_list[0].param_list, [3, 0]);
+        assert_eq!(
+            reward.challenge_reward_list,
+            [GcgChallengeReward {
+                challenge_id: 1,
+                reward_id: RewardId(4210001)
+            }]
+        );
+        assert_eq!(character.normal_level_list[1].level_id, 110302);
+        assert_eq!(character.normal_level_list[1].gcg_level, 3);
+        assert!(character.is_need_unlock);
+        assert_eq!(proficiency.proficiency_reward_list.len(), 1);
+        assert_eq!((level.exp, level.reward_id), (1300, RewardId(4201004)));
+    }
+
+    #[test]
+    fn limits_read_the_four_gcg_constants() {
+        let rows: Vec<ConstValueRow> = serde_json::from_str(
+            r#"[{"name": "CONST_VALUE_GCG_DECK_LIMIT_SIZE", "value": ["30", ""]},
+                {"name": "CONST_VALUE_GCG_CHAR_LIMIT_SIZE", "value": ["3"]},
+                {"name": "CONST_VALUE_GCG_CARD_LIMIT", "value": ["2"]},
+                {"name": "CONST_VALUE_GCG_ROUND_LIMIT", "value": ["15"]}]"#,
+        )
+        .unwrap();
+        let values = ConstValues::from_rows("const", rows).unwrap();
+
+        let limits = GcgLimits::from_const_values(&values).unwrap();
+
+        assert_eq!(
+            limits,
+            GcgLimits {
+                deck_size: 30,
+                character_count: 3,
+                copy_limit: 2,
+                round_limit: 15
+            }
+        );
+        let empty = ConstValues::from_rows("const", Vec::new()).unwrap();
+        assert!(GcgLimits::from_const_values(&empty).is_err());
+    }
+
+    fn test_pack() -> Option<PackDir> {
+        let path = PathBuf::from(env::var_os("OPEN_SHEN_TEST_PACK")?);
+
+        Some(PackDir::open(&ResourcesConfig { path }).unwrap())
+    }
+
+    #[test]
+    fn every_level_id_on_the_test_pack_is_a_game_id() {
+        let Some(pack) = test_pack() else {
+            return;
+        };
+
+        let tables = GcgTables::load(&pack).unwrap();
+
+        let level_ids = tables.level_ids();
+        assert!(level_ids.len() > 600);
+        let missing: Vec<u32> = level_ids
+            .into_iter()
+            .filter(|id| !tables.games.contains(*id))
+            .collect();
+        assert!(missing.is_empty(), "{missing:?}");
+        assert!(
+            tables
+                .game_rewards
+                .iter()
+                .all(|row| tables.games.contains(row.level_id))
+        );
+    }
+
+    #[test]
+    fn the_test_pack_loads_the_7_2_card_game_rows() {
+        let Some(pack) = test_pack() else {
+            return;
+        };
+
+        let tables = GcgTables::load(&pack).unwrap();
+
+        let ganyu = tables.characters.get(1101).unwrap();
+        assert_eq!((ganyu.hp, ganyu.max_energy), (12, 3));
+        assert_eq!(
+            tables.skills.get(11011).unwrap().skill_json,
+            "Effect_Damage_Physic_2"
+        );
+        assert_eq!(tables.reactions.get(101).unwrap().skill_id, 101);
+        assert_eq!(tables.rules.get(2).unwrap().draw_card_num, 2);
+        assert_eq!(
+            tables.limits,
+            GcgLimits {
+                deck_size: 30,
+                character_count: 3,
+                copy_limit: 2,
+                round_limit: 15
+            }
+        );
+        assert_eq!(tables.decks.get(1).unwrap().card_list.len(), 30);
+    }
+}

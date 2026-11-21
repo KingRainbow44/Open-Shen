@@ -149,6 +149,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
   `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves) and
   `GadgetCurveRow` by level with `GadgetCurveInfo`.
+- `excel/gcg.rs`: `GcgTables` with its own `load`, outside `ResourcePack`: the card game's
+  character, card, skill, deck, rule, reaction, game and cost rows (076) and the deck cosmetic,
+  storage, reward, challenge, level family, level, proficiency and match rows (074), padding
+  dropped; `GcgLimits` from the `CONST_VALUE_GCG_*` limits; `level_ids`; the raw
+  `Server/Gcg/Skill/*.json` scripts (none without the folder).
 - `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
 - `excel/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s and
