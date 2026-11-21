@@ -283,7 +283,7 @@ fn set_logic_state_by_group(
 }
 
 /// `{group_id, suite, exclude_prev, is_force_random_suite, refresh_level_revise}`, all optional.
-fn refresh_group(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
+pub fn refresh_group(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let field = |name: &'static str| -> Result<u32, ScriptError> {
         let value: Option<u32> = params.get(name).map_err(|error| bad(name, &error))?;
         Ok(value.unwrap_or_default())
