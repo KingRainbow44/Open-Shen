@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_resources::{
-    GcgCardRow, GcgCardType, GcgCharRow, GcgCost, GcgCostType, GcgElement, GcgLimits, GcgRuleRow,
-    GcgSkillRow, GcgSkillTag, GcgTables,
+    GcgCardRow, GcgCardType, GcgCharRow, GcgCost, GcgCostType, GcgDeclaredValue, GcgElement,
+    GcgLimits, GcgRuleRow, GcgSkillRow, GcgSkillTag, GcgTables,
 };
 use serde::Deserialize;
 
@@ -220,7 +220,7 @@ impl CardCatalog {
             limits: deck_limits(tables.limits),
             scripts,
             script_bytes: tables.scripts.clone(),
-            declared: BTreeMap::new(),
+            declared: declared_values(tables),
         };
 
         Ok(catalog)
@@ -521,6 +521,22 @@ fn parse_scripts(
     scripts
 }
 
+/// The numeric declared values of each file; the other kinds are no `Value`.
+fn declared_values(tables: &GcgTables) -> BTreeMap<String, DeclaredValues> {
+    let numbers = |values: &BTreeMap<i32, GcgDeclaredValue>| {
+        let numbers = values
+            .iter()
+            .filter_map(|(key, value)| Some((*key, value.number()?)));
+        DeclaredValues(numbers.collect())
+    };
+
+    tables
+        .declared_values
+        .iter()
+        .map(|(name, values)| (name.clone(), numbers(values)))
+        .collect()
+}
+
 fn skill_def(row: &GcgSkillRow, scripts: &BTreeMap<String, SkillScript>) -> SkillDef {
     let tag = row.skill_tag_list.iter().find_map(|tag| match tag {
         GcgSkillTag::Normal => Some(SkillTag::Normal),
@@ -815,6 +831,9 @@ mod tests {
         assert_eq!(melt.map(|reaction| reaction.skill), Some(SkillId(101)));
         assert_eq!(catalog.deck(DeckId(1)).unwrap().cards.len(), 30);
         assert!(!catalog.is_playable(CardId(1101)));
+        let declared = catalog.declared(SkillId(11012)).unwrap();
+        assert_eq!(declared.get(-2_060_930_438), Some(1));
+        assert_eq!(declared.get(476_224_977), None);
     }
 
     #[test]

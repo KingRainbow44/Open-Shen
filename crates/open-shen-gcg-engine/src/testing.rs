@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use open_shen_resources::{
-    GcgCardRow, GcgCardType, GcgCharRow, GcgCost, GcgCostType, GcgElement, GcgLimits,
-    GcgReactionRow, GcgRuleRow, GcgSkillRow, GcgSkillTag, GcgTables, Row, Table,
+    GcgCardRow, GcgCardType, GcgCharRow, GcgCost, GcgCostType, GcgDeclaredValue, GcgElement,
+    GcgLimits, GcgReactionRow, GcgRuleRow, GcgSkillRow, GcgSkillTag, GcgTables, Row, Table,
 };
 
 use crate::catalog::{CardCatalog, SkillTag};
@@ -20,6 +20,7 @@ pub struct TestCatalog {
     reactions: Vec<GcgReactionRow>,
     rules: Vec<GcgRuleRow>,
     scripts: BTreeMap<String, Box<[u8]>>,
+    declared_values: BTreeMap<String, BTreeMap<i32, GcgDeclaredValue>>,
 }
 
 impl CardCatalog {
@@ -234,6 +235,17 @@ impl TestCatalog {
         self
     }
 
+    /// A `Gcg_DeclaredValueSet/<name>.json` file of damage values by key.
+    pub fn declared(mut self, name: &str, values: &[(i32, i32)]) -> Self {
+        let values = values
+            .iter()
+            .map(|&(key, value)| (key, GcgDeclaredValue::Damage { value }));
+        self.declared_values
+            .insert(name.to_owned(), values.collect());
+
+        self
+    }
+
     /// Replaces the `tagList` of card `id`.
     pub fn tags(mut self, id: u32, tags: &[&str]) -> Self {
         for row in &mut self.cards {
@@ -271,6 +283,7 @@ impl TestCatalog {
                 round_limit: 15,
             },
             scripts: self.scripts,
+            declared_values: self.declared_values,
             ..GcgTables::default()
         }
     }

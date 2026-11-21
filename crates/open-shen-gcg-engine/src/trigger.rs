@@ -502,6 +502,32 @@ mod tests {
     }
 
     #[test]
+    fn a_declared_value_reads_the_skills_file_and_a_missing_key_reads_zero() {
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            CARD,
+            GcgCardType::OnStage,
+            r#""usage": {"count": {"declared": -2060930438}}"#,
+        )
+        .declared("Test_900001", &[(-2_060_930_438, 3), (7, 9)])
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let status = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let ctx = ScriptCtx::new(status, SkillId(CARD * 10));
+        let other = ScriptCtx::new(status, SkillId(0));
+
+        let missing = duel.value(&catalog, &ctx, Value::Declared { declared: 8 });
+        let elsewhere = duel.value(&catalog, &other, Value::Declared { declared: 7 });
+
+        assert_eq!(duel.cards[&status].tokens[&TokenKey::LIFE], 3);
+        assert_eq!(
+            duel.value(&catalog, &ctx, Value::Declared { declared: 7 }),
+            9
+        );
+        assert_eq!((missing, elsewhere), (0, 0));
+    }
+
+    #[test]
     fn board_order_puts_the_acting_side_first_and_statuses_before_equipment() {
         let catalog = with_card(
             with_card(CardCatalog::for_tests(), CARD, GcgCardType::Modify, ""),
