@@ -7,7 +7,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::{RegionScript, ScriptEvent};
 use open_shen_types::{ConfigId, EntityCategory, Uid, Vec2, Vec3};
 use open_shen_world_scene::aoi::{
-    EyePointSpec, GroupVisionTypes, VisionTypeMutex, add_region_group_vision_types,
+    EyePointSpec, GroupVisionTypes, Visibility, VisionTypeMutex, add_region_group_vision_types,
     clear_eye_point, del_region_group_vision_types, eye_point, set_eye_point,
 };
 use open_shen_world_scene::enter::ScenePresence;
@@ -252,9 +252,11 @@ fn regrant_vision_types(world: &mut World) {
         .flat_map(|(region, _, members)| members.iter().map(move |member| (region, member)))
         .collect();
     for (region, member) in inside {
+        // A goto hides the avatar at its old spot until the load ends; wait for it to reappear.
         let avatar = world
             .get::<EntityKind>(member)
-            .is_some_and(|kind| kind.0 == EntityCategory::Avatar);
+            .is_some_and(|kind| kind.0 == EntityCategory::Avatar)
+            && world.get::<Visibility>(member) != Some(&Visibility::Hidden);
         let held = owner_of(world, member)
             .and_then(|(player, _)| world.get::<GroupVisionTypes>(player))
             .is_some_and(|types| types.regions().any(|held| held == region));
@@ -920,7 +922,7 @@ suites = { { regions = { 1, 2 }, rand_weight = 100 } }
 
     #[test]
     fn a_same_scene_goto_inside_a_vision_region_keeps_its_types() {
-        use open_shen_world_scene::aoi::reset_view;
+        use open_shen_world_scene::aoi::{Visibility, reset_view};
 
         let setup = Setup {
             groups: &[(7, Vec3::new(500.0, 0.0, 500.0), VISION)],
@@ -934,7 +936,12 @@ suites = { { regions = { 1, 2 }, rand_weight = 100 } }
         harness.tick();
         harness.walk(avatar, Vec3::new(505.0, 0.0, 500.0));
 
+        harness.world.entity_mut(avatar).insert(Visibility::Hidden);
         reset_view(&mut harness.world, player);
+        harness.tick();
+        assert!(!holds_group_vision_type(&harness.world, player, 9));
+
+        harness.world.entity_mut(avatar).insert(Visibility::Always);
         harness.tick();
 
         assert!(holds_group_vision_type(&harness.world, player, 9));
