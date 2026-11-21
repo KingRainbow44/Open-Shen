@@ -290,7 +290,7 @@ pub fn group_scripts(
     })
 }
 
-/// `Area::WorldSpawns` only with `[game.world] world_spawns` on: once asked for, its file must exist.
+/// Adds `Area::WorldSpawns` only with `world_spawns` on: once asked for, its file must exist.
 pub(crate) fn pack_areas(world: &WorldSection) -> Vec<Area> {
     let mut areas = Area::ALL.to_vec();
     if world.world_spawns {
