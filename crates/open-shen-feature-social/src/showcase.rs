@@ -5,11 +5,15 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
 use open_shen_player_core::basic::profile::Profile;
+use open_shen_player_core::basic::props::{PlayerProp, prop};
+use open_shen_player_core::item::item_proto;
 use open_shen_proto::game::{
+    GetFriendShowAvatarInfoReq, GetFriendShowAvatarInfoRsp, PropValue, ShowAvatarInfo, ShowEquip,
     UpdatePlayerShowAvatarListReq, UpdatePlayerShowAvatarListRsp, UpdatePlayerShowNameCardListReq,
-    UpdatePlayerShowNameCardListRsp,
+    UpdatePlayerShowNameCardListRsp, equip, item, prop_value, show_equip,
 };
 use open_shen_types::{AvatarId, ItemId, Retcode, Uid};
+use tracing::{debug, warn};
 
 /// Official 3.4 reads both limits from the const table; these are the 7.2 client's slots.
 pub const MAX_SHOW_AVATARS: usize = 12;
@@ -149,6 +153,111 @@ pub(crate) fn on_update_show_name_cards(
     }
 }
 
+/// Official `Avatar::toShowAvatarInfo` without `excel_info`; `None` for an avatar not owned.
+pub(crate) fn show_avatar_info(
+    world: &World,
+    player: Entity,
+    avatar_id: AvatarId,
+) -> Option<ShowAvatarInfo> {
+    let avatar = avatar::by_id(world, player, avatar_id)?;
+    let info = avatar::avatar_info(world, avatar)?;
+
+    let max_stamina = PlayerProp::MaxStamina as u32;
+    let stamina = prop(world, player, PlayerProp::MaxStamina);
+    let mut prop_map = info.prop_map;
+    prop_map.insert(
+        max_stamina,
+        PropValue {
+            r#type: max_stamina,
+            val: stamina,
+            value: Some(prop_value::Value::Ival(stamina)),
+            ..PropValue::default()
+        },
+    );
+
+    Some(ShowAvatarInfo {
+        avatar_id: info.avatar_id,
+        prop_map,
+        talent_id_list: info.talent_id_list,
+        fight_prop_map: info.fight_prop_map,
+        skill_depot_id: info.skill_depot_id,
+        core_proud_skill_level: info.core_proud_skill_level,
+        inherent_proud_skill_list: info.inherent_proud_skill_list,
+        skill_level_map: info.skill_level_map,
+        proud_skill_extra_level_map: info.proud_skill_extra_level_map,
+        equip_list: show_equips(world, avatar),
+        fetter_info: info.fetter_info,
+        costume_id: info.costume_id,
+        ..ShowAvatarInfo::default()
+    })
+}
+
+/// Official `EquipComp` order: the five relic slots, then the weapon.
+fn show_equips(world: &World, avatar: Entity) -> Vec<ShowEquip> {
+    let equipment = world.get::<Equipment>(avatar).copied().unwrap_or_default();
+    equipment
+        .relics
+        .into_iter()
+        .chain([equipment.weapon])
+        .flatten()
+        .filter_map(|worn| show_equip(world, worn))
+        .collect()
+}
+
+fn show_equip(world: &World, worn: Entity) -> Option<ShowEquip> {
+    let proto = item_proto(world, worn)?;
+    let Some(item::Detail::Equip(equip)) = proto.detail else {
+        return None;
+    };
+    let detail = match equip.detail? {
+        equip::Detail::Weapon(weapon) => show_equip::Detail::Weapon(weapon),
+        equip::Detail::Reliquary(relic) => show_equip::Detail::Reliquary(relic),
+    };
+
+    Some(ShowEquip {
+        item_id: proto.item_id,
+        detail: Some(detail),
+        ..ShowEquip::default()
+    })
+}
+
+/// Official `onGetFriendShowAvatarInfoReq` for the own uid; another player's needs multi.
+pub(crate) fn on_get_show_avatar_info(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GetFriendShowAvatarInfoReq,
+) -> GetFriendShowAvatarInfoRsp {
+    if req.uid != ctx.uid.0 {
+        debug!(
+            "show avatar details of {} refused: multi's path is not built",
+            req.uid
+        );
+        return GetFriendShowAvatarInfoRsp {
+            retcode: Retcode::FAIL.0,
+            ..GetFriendShowAvatarInfoRsp::default()
+        };
+    }
+
+    let shown = world
+        .get::<Showcase>(ctx.player)
+        .map(|showcase| showcase.avatars.clone())
+        .unwrap_or_default();
+    let mut rsp = GetFriendShowAvatarInfoRsp {
+        uid: req.uid,
+        ..GetFriendShowAvatarInfoRsp::default()
+    };
+    for avatar_id in shown {
+        let Some(info) = show_avatar_info(world, ctx.player, avatar_id) else {
+            warn!("shown avatar {} has no show info", avatar_id.0);
+            rsp.retcode = Retcode::FAIL.0;
+            break;
+        };
+        rsp.show_avatar_info_list.push(info);
+    }
+
+    rsp
+}
+
 fn showcase_mut(world: &mut World, player: Entity) -> Mut<'_, Showcase> {
     if world.get::<Showcase>(player).is_none() {
         world.entity_mut(player).insert(Showcase::default());
@@ -158,9 +267,15 @@ fn showcase_mut(world: &mut World, player: Entity) -> Mut<'_, Showcase> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::basic::props::{PlayerProp, prop};
+    use open_shen_proto::game::show_equip;
+
     use super::*;
-    use crate::contact::tests::world_with_player;
-    use crate::testing::ctx;
+    use crate::contact::tests::{UID, world_with_player};
+    use crate::testing::{calls, ctx, world_with_avatars};
+
+    const AMBER: AvatarId = AvatarId(10_000_021);
+    const KAEYA: AvatarId = AvatarId(10_000_015);
 
     fn avatars(ids: &[u32]) -> Vec<AvatarId> {
         ids.iter().copied().map(AvatarId).collect()
@@ -261,5 +376,86 @@ mod tests {
         assert_eq!(showcase.name_cards, [ItemId(210_002), ItemId(210_001)]);
         assert_eq!(showcase.avatar_details, Visibility::Hidden);
         assert_eq!(changes(&mut world), 1);
+    }
+
+    #[test]
+    fn a_show_avatar_info_carries_the_avatar_its_weapon_and_the_max_stamina() {
+        let (world, player) = world_with_avatars(&[AMBER]);
+
+        let info = show_avatar_info(&world, player, AMBER).unwrap();
+
+        let avatar = avatar::by_id(&world, player, AMBER).unwrap();
+        let full = avatar::avatar_info(&world, avatar).unwrap();
+        assert_eq!(info.avatar_id, AMBER.0);
+        assert_eq!(info.skill_depot_id, full.skill_depot_id);
+        assert_eq!(info.fight_prop_map, full.fight_prop_map);
+        assert_eq!(info.prop_map[&4001], full.prop_map[&4001]);
+        let max_stamina = prop(&world, player, PlayerProp::MaxStamina);
+        let stamina = &info.prop_map[&10010];
+        assert_eq!((stamina.r#type, stamina.val), (10010, max_stamina));
+        let [equip] = info.equip_list.as_slice() else {
+            panic!("one worn weapon expected: {:?}", info.equip_list);
+        };
+        assert_eq!(equip.item_id, 11_101);
+        assert!(matches!(equip.detail, Some(show_equip::Detail::Weapon(_))));
+        assert!(info.fetter_info.is_some());
+        assert_eq!(show_avatar_info(&world, player, KAEYA), None);
+    }
+
+    #[test]
+    fn the_own_showcase_details_list_the_shown_avatars_in_order() {
+        let (mut world, player) = world_with_avatars(&[AMBER, KAEYA]);
+        let showcase = Showcase {
+            avatars: vec![KAEYA, AMBER],
+            ..Showcase::default()
+        };
+        world.entity_mut(player).insert(showcase);
+        let req = GetFriendShowAvatarInfoReq {
+            uid: UID.0,
+            ..GetFriendShowAvatarInfoReq::default()
+        };
+
+        let rsp = on_get_show_avatar_info(&mut world, &ctx(player), req);
+
+        let shown: Vec<u32> = rsp
+            .show_avatar_info_list
+            .iter()
+            .map(|info| info.avatar_id)
+            .collect();
+        assert_eq!((rsp.retcode, rsp.uid), (0, UID.0));
+        assert_eq!(shown, [KAEYA.0, AMBER.0]);
+    }
+
+    #[test]
+    fn a_shown_avatar_that_cannot_be_filled_fails_the_own_details() {
+        let (mut world, player) = world_with_avatars(&[AMBER]);
+        let showcase = Showcase {
+            avatars: vec![KAEYA],
+            ..Showcase::default()
+        };
+        world.entity_mut(player).insert(showcase);
+        let req = GetFriendShowAvatarInfoReq {
+            uid: UID.0,
+            ..GetFriendShowAvatarInfoReq::default()
+        };
+
+        let rsp = on_get_show_avatar_info(&mut world, &ctx(player), req);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+    }
+
+    #[test]
+    fn another_players_details_fail_without_asking_multi() {
+        let (mut world, player) = world_with_player();
+        let req = GetFriendShowAvatarInfoReq {
+            uid: 100_000_002,
+            ..GetFriendShowAvatarInfoReq::default()
+        };
+
+        let rsp = on_get_show_avatar_info(&mut world, &ctx(player), req);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert!(rsp.show_avatar_info_list.is_empty());
+        assert!(calls(&mut world).is_empty());
     }
 }

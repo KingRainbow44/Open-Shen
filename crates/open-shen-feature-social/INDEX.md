@@ -100,11 +100,15 @@ game's chat commands talk through.
 - `src/save.rs`: `SHOWCASE`, the `feature-social/showcase` save part.
 - `src/showcase.rs`: `Showcase`, `Visibility`, `MAX_SHOW_AVATARS`, `MAX_SHOW_NAME_CARDS`, the
   official 3.4 checks, `UpdatePlayerShowAvatarListReq` and `UpdatePlayerShowNameCardListReq`,
-  the `ShowcaseChanged` event.
+  the `ShowcaseChanged` event; `show_avatar_info` (a shown avatar's `ShowAvatarInfo`, no
+  `excel_info`) and `GetFriendShowAvatarInfoReq` for the own uid (another uid is `FAIL`).
+  - [ ] **In-game:** showcase two characters, open your own profile card and open a showcased
+    character's details; its level, stats, weapon and artifacts match the character screen.
   - [ ] **In-game:** show sixteen name cards, relog; the profile card shows them in the chosen
     order and the client offers no seventeenth slot.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `UpdatePlayerShowAvatarListReq`,
     choose four showcase characters; another player opening this profile sees them in that order.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `UpdatePlayerShowAvatarListReq`,
     showcase twelve characters; the client accepts them and offers no thirteenth slot.
-- `src/testing.rs`: Test-only helpers: the pushed calls, a filled cache, briefs, the packets sent.
+- `src/testing.rs`: Test-only helpers: the pushed calls, a filled cache, briefs, the packets sent,
+  a registry world whose player owns given avatars.
