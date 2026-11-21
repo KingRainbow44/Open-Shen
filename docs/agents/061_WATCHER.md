@@ -349,6 +349,11 @@ predicate stopped holding at login) keeps its progress dormant for a later enabl
 pub enum PushTipsState { None = 0, Start = 1, Read = 2, Finish = 3 }
 #[derive(Component, Default)]
 pub struct PushTips(BTreeMap<u32, PushTipsState>);
+impl PushTips {
+    pub fn state(&self, push_tips_id: u32) -> PushTipsState;
+    /// Every held tip and its state, ascending id.
+    pub fn iter(&self) -> impl Iterator<Item = (u32, PushTipsState)> + '_;
+}
 ```
 
 ### Stat collectors and records (`stats.rs`)
@@ -1099,3 +1104,5 @@ None.
   `Finish` turns `Read`, emits `PushTipsChanged` and sends a one-tip `PushTipsChangeNotify`
   once announced; an unheld tip is `PUSH_TIPS_NOT_FOUND` and a finished one `FAIL`. `start`
   and `take_reward` are public so 067's `ViewCodexReq` can read and pay tutorials.
+- [11-21-2026] (17:59:29) `PushTips::iter` (every held tip and its state, ascending id) is public
+  for 067's spawn tutorial backfill.
