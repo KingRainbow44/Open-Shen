@@ -113,6 +113,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/achievement.rs`: `AchievementRow`, `AchievementGoalRow` (goal 0 kept), `AnimalCodexRow`
   with `AnimalCodexCountType` and its official codes, and the weapon, material, quest, view and push
   tip codex rows.
+- `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
+  reading `type` under the dump's scrambled key too.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
   level caps), costume, proud skill (with its life effect type and params), talent (with `addProps`), 7.2 trace
   effect and 7.2 weapon skin (`AvatarWeaponSkinRow` by `weaponSkinId`, its scrambled key read too) rows; the trial avatar (client columns), trial template and trial reliquary rows;

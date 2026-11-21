@@ -20,6 +20,7 @@ use crate::excel::achievement::{
     AchievementGoalRow, AchievementRow, AnimalCodexRow, MaterialCodexRow, PushTipsCodexRow,
     QuestCodexRow, ViewCodexRow, WeaponCodexRow,
 };
+use crate::excel::aranara::AranaraCollectionRow;
 use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow,
@@ -184,6 +185,7 @@ const FETTER_EXCELS: [&str; 5] = [
     "ExcelBinOutput/PhotographPosenameExcelConfigData.json",
     "ExcelBinOutput/PhotographExpressionExcelConfigData.json",
 ];
+const ARANARA_COLLECTION_EXCEL: &str = "ExcelBinOutput/AranaraCollectionExcelConfigData.json";
 const BLOSSOM_CAMP_EXCEL: &str = "ExcelBinOutput/BlossomGroupsExcelConfigData.json";
 const BLOSSOM_CHEST_EXCEL: &str = "ExcelBinOutput/BlossomChestExcelConfigData.json";
 const BLOSSOM_OPEN_EXCEL: &str = "ExcelBinOutput/BlossomOpenExcelConfigData.json";
@@ -516,6 +518,7 @@ pub struct TowerTables {
 /// Statues, offerings, explore points, city reputation and the handbook (plan 069).
 #[derive(Debug, Default)]
 pub struct ExplorationTables {
+    pub aranara_collections: Table<AranaraCollectionRow>,
     pub blossom_camps: Table<BlossomCampRow>,
     pub blossom_chests: Table<BlossomChestRow>,
     /// Keyed by city id.
@@ -1226,6 +1229,7 @@ impl ExplorationTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
         let tables = Self {
+            aranara_collections: load.read_table(ARANARA_COLLECTION_EXCEL),
             blossom_camps: load.read_table(BLOSSOM_CAMP_EXCEL),
             blossom_chests: load.read_table(BLOSSOM_CHEST_EXCEL),
             blossom_opens: load.read_table(BLOSSOM_OPEN_EXCEL),
@@ -1260,6 +1264,7 @@ impl ExplorationTables {
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![
+            self.aranara_collections.len(),
             self.blossom_camps.len(),
             self.blossom_chests.len(),
             self.blossom_opens.len(),

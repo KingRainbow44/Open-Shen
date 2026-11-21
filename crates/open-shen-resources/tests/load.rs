@@ -2941,6 +2941,10 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
     assert_eq!(region.certain_final_monster_id.len(), 4);
     let final_group = tables.hunting_groups.get(GroupId(133003613)).unwrap();
     assert_eq!(final_group.point_type, HuntingPointType::Final);
+
+    assert_eq!(tables.aranara_collections.len(), 15);
+    let catalog = tables.aranara_collections.get(15).unwrap();
+    assert_eq!(catalog.kind.code(), Some(1));
 }
 
 #[test]
