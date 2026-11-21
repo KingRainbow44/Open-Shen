@@ -248,13 +248,17 @@ fn live_level(world: &World, player: Entity, uid: Uid) -> Option<Entity> {
         let ours = world
             .get::<TowerRun>(*scene)
             .is_some_and(|run| run.uid == uid);
-        let open = world.get::<DungeonScene>(*scene).is_some_and(|instance| {
-            matches!(
-                instance.phase,
-                DungeonPhase::Created | DungeonPhase::Running
-            )
-        });
-        ours && open
+        ours && is_open(world, *scene)
+    })
+}
+
+/// Official `getDungeonResult() == DUNGEON_RESULT_NONE`.
+fn is_open(world: &World, scene: Entity) -> bool {
+    world.get::<DungeonScene>(scene).is_some_and(|instance| {
+        matches!(
+            instance.phase,
+            DungeonPhase::Created | DungeonPhase::Running
+        )
     })
 }
 
@@ -442,15 +446,18 @@ pub fn outcome(world: &World, scene: Entity) -> Option<TowerOutcome> {
     })
 }
 
-/// Official `onPostEnterSceneEvent`: the buffs again, a forced star notify, the check timer.
+/// Official `onPostEnterSceneEvent` while unsettled: the buffs again, a star notify, the timer.
 pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinished) {
     let Some(scene) = scene_entity(world, finished.scene_id) else {
         return;
     };
-    let Some(run) = world.get::<TowerRun>(scene) else {
+    if !is_open(world, scene) {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(finished.uid) else {
         return;
     };
-    let Some(player) = world.resource::<PlayerIndex>().get(finished.uid) else {
+    let Some(run) = world.get::<TowerRun>(scene) else {
         return;
     };
     if run.uid != finished.uid {
@@ -622,6 +629,7 @@ mod tests {
     use open_shen_world_group::challenge::cond::InitCx;
     use open_shen_world_group::challenge::kind::{CondKind, CondSpec};
     use open_shen_world_group::challenge::{ChallengeId, ChallengeResult};
+    use open_shen_world_scene::enter::TransferReason;
 
     use super::*;
     use crate::testing::*;
@@ -834,6 +842,33 @@ mod tests {
         assert_eq!(team_buffs(&harness), [BLESSING]);
         let run = harness.world.get::<TowerRun>(scene).unwrap();
         assert_eq!(run.buffs, [BLESSING]);
+    }
+
+    fn transfer_within(harness: &mut Harness, scene_id: SceneId) {
+        let finished = TransferFinished {
+            uid: OWNER,
+            scene_id,
+            reason: TransferReason::ForceDragBack,
+        };
+        on_transfer_finished(&mut harness.world, &finished);
+    }
+
+    #[test]
+    fn a_transfer_after_the_settle_puts_nothing_back() {
+        let mut harness = Harness::new();
+        let blessed = TowerLevelPlan {
+            buffs: vec![BLESSING],
+            ..plan(TOWER, vec![LEFT_TIME])
+        };
+        let scene = enter_tower(&mut harness, blessed);
+        let player = harness.player(OWNER);
+        surrender(&mut harness.world, player).unwrap();
+        harness.settle();
+
+        transfer_within(&mut harness, DUNGEON_SCENE);
+
+        assert!(team_buffs(&harness).is_empty());
+        assert_eq!(harness.world.get::<TowerRun>(scene).unwrap().timer, None);
     }
 
     #[test]
