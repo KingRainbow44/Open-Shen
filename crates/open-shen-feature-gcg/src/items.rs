@@ -1,0 +1,195 @@
+//! Cards, faces, backs and fields from `useOnGain` items.
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::item::claim_use_op;
+use open_shen_proto::game::GCGDSCardNumChangeNotify;
+use open_shen_resources::{GcgTables, ItemUseOp};
+use open_shen_types::ItemId;
+use tracing::warn;
+
+use crate::model::{GcgCardId, GcgDeckSystem};
+
+pub const OPS: [ItemUseOp; 4] = [
+    ItemUseOp::GainGcgCard,
+    ItemUseOp::GainGcgCardFace,
+    ItemUseOp::GainGcgCardBack,
+    ItemUseOp::GainGcgCardField,
+];
+
+pub(crate) fn claim(world: &mut World, _: &WorldInit) {
+    for op in OPS {
+        claim_use_op(world, op);
+    }
+}
+
+/// What one gain changed, for the notify.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gained {
+    /// The card and its new total.
+    Card(GcgCardId, u32),
+    Face(GcgCardId, u32),
+    Back(u32),
+    Field(u32),
+}
+
+/// One `itemUse` line of a used item; `None` when it unlocks nothing.
+pub fn gain(
+    sys: &mut GcgDeckSystem,
+    tables: &GcgTables,
+    item: ItemId,
+    op: ItemUseOp,
+    param: Option<u32>,
+    count: u32,
+) -> Option<Gained> {
+    match op {
+        ItemUseOp::GainGcgCard => {
+            let card = GcgCardId(param?);
+            let owned = sys.cards.entry(card).or_default();
+            owned.count = owned.count.saturating_add(count);
+            Some(Gained::Card(card, owned.count))
+        }
+        ItemUseOp::GainGcgCardFace => {
+            let row = tables.card_faces.iter().find(|row| row.item_id == item.0)?;
+            let card = GcgCardId(row.card_id);
+            let owned = sys.cards.get_mut(&card)?;
+            owned
+                .faces
+                .insert(row.id)
+                .then_some(Gained::Face(card, row.id))
+        }
+        ItemUseOp::GainGcgCardBack => {
+            let row = tables.card_backs.iter().find(|row| row.item_id == item.0)?;
+            sys.card_backs
+                .insert(row.id)
+                .then_some(Gained::Back(row.id))
+        }
+        ItemUseOp::GainGcgCardField => {
+            let row = tables.fields.iter().find(|row| row.item_id == item.0)?;
+            sys.fields.insert(row.id).then_some(Gained::Field(row.id))
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    let PlayerEventKind::ItemUsed { item, count } = event.kind else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.item().materials.get(item) else {
+        return;
+    };
+    let uses = row
+        .item_use
+        .iter()
+        .filter(|line| OPS.contains(&line.use_op));
+    let mut gains = Vec::new();
+    {
+        let mut entity = world.entity_mut(event.player);
+        let mut sys = entity.entry::<GcgDeckSystem>().or_default().into_mut();
+        for line in uses {
+            let param = line.use_param.first().and_then(|id| id.parse().ok());
+            match gain(&mut sys, data.gcg(), item, line.use_op, param, count) {
+                Some(gained) => gains.push(gained),
+                None => warn!("item {item} unlocked nothing for {}", event.uid),
+            }
+        }
+    }
+
+    for gained in gains {
+        // The face, back and field unlock notifies have no command id in the base protocol.
+        if let Gained::Card(card, num) = gained {
+            let notify = GCGDSCardNumChangeNotify {
+                num,
+                card_id: card.0,
+                ..GCGDSCardNumChangeNotify::default()
+            };
+            send(world, Recipient::Player(event.uid), notify);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_resources::{GcgCardFaceRow, GcgDeckCosmeticRow, Table};
+
+    use super::*;
+    use crate::model::OwnedCard;
+
+    fn tables() -> GcgTables {
+        let face = GcgCardFaceRow {
+            id: 130101,
+            card_id: 1301,
+            item_id: 334001,
+            ..GcgCardFaceRow::default()
+        };
+        let cosmetic = |id, item_id| GcgDeckCosmeticRow {
+            id,
+            item_id,
+            ..GcgDeckCosmeticRow::default()
+        };
+
+        GcgTables {
+            card_faces: Table::from_rows("faces", vec![face]).unwrap(),
+            card_backs: Table::from_rows("backs", vec![cosmetic(2, 339001)]).unwrap(),
+            fields: Table::from_rows("fields", vec![cosmetic(3, 339501)]).unwrap(),
+            ..GcgTables::default()
+        }
+    }
+
+    #[test]
+    fn gain_card_ops_add_counts_and_unlock_faces_backs_and_fields() {
+        let mut sys = GcgDeckSystem::default();
+        sys.cards.insert(GcgCardId(1301), OwnedCard::default());
+        let t = tables();
+
+        let card = gain(
+            &mut sys,
+            &t,
+            ItemId(330000),
+            ItemUseOp::GainGcgCard,
+            Some(1301),
+            2,
+        );
+        let face = gain(
+            &mut sys,
+            &t,
+            ItemId(334001),
+            ItemUseOp::GainGcgCardFace,
+            Some(1301),
+            1,
+        );
+        let back = gain(
+            &mut sys,
+            &t,
+            ItemId(339001),
+            ItemUseOp::GainGcgCardBack,
+            Some(0),
+            1,
+        );
+        let field = gain(
+            &mut sys,
+            &t,
+            ItemId(339501),
+            ItemUseOp::GainGcgCardField,
+            Some(0),
+            1,
+        );
+        let again = gain(
+            &mut sys,
+            &t,
+            ItemId(339001),
+            ItemUseOp::GainGcgCardBack,
+            Some(0),
+            1,
+        );
+
+        assert_eq!(card, Some(Gained::Card(GcgCardId(1301), 2)));
+        assert_eq!(face, Some(Gained::Face(GcgCardId(1301), 130101)));
+        assert_eq!(back, Some(Gained::Back(2)));
+        assert_eq!(field, Some(Gained::Field(3)));
+        assert_eq!(again, None);
+        assert!(sys.cards[&GcgCardId(1301)].faces.contains(&130101));
+    }
+}

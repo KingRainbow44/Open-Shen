@@ -1,0 +1,65 @@
+//! Intents the game executes against multi, and `LeaveDungeon` for the duel table exit.
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::GCGOperationReq;
+use open_shen_types::Uid;
+
+use crate::duel::DuelPlan;
+
+/// Calls `gcg.duel.create`; the reply comes back through `duel::on_created`.
+#[derive(Clone, Debug)]
+pub struct CreateDuel {
+    pub uid: Uid,
+    pub plan: DuelPlan,
+}
+
+/// Publishes `gcg.duel.init`.
+#[derive(Clone, Copy, Debug)]
+pub struct ForwardDuelInit {
+    pub uid: Uid,
+    pub duel_id: u32,
+    pub verify_code: u32,
+}
+
+/// Calls `gcg.duel.ask`; the reply's packet goes to the oldest queued ask.
+#[derive(Clone, Copy, Debug)]
+pub struct AskDuel {
+    pub uid: Uid,
+    pub duel_id: u32,
+}
+
+/// Publishes `gcg.duel.operate` with the request as its payload.
+#[derive(Clone, Debug)]
+pub struct ForwardDuelOperation {
+    pub uid: Uid,
+    pub duel_id: u32,
+    pub verify_code: u32,
+    pub request: GCGOperationReq,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct GiveUpDuel {
+    pub uid: Uid,
+    pub duel_id: u32,
+}
+
+/// Calls `gcg.duel.back`; the reply comes back through `duel::on_back_reply`.
+#[derive(Clone, Copy, Debug)]
+pub struct BackToDuel {
+    pub uid: Uid,
+    pub duel_id: u32,
+}
+
+/// Leaves the duel table dungeon the way a client quit does.
+#[derive(Clone, Copy, Debug)]
+pub struct LeaveDungeon {
+    pub uid: Uid,
+}
+
+impl Intent for CreateDuel {}
+impl Intent for ForwardDuelInit {}
+impl Intent for AskDuel {}
+impl Intent for ForwardDuelOperation {}
+impl Intent for GiveUpDuel {}
+impl Intent for BackToDuel {}
+impl Intent for LeaveDungeon {}

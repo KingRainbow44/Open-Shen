@@ -1,0 +1,407 @@
+//! The five `feature-gcg/*` save parts; `GcgDuelLink` is never saved.
+
+use std::collections::BTreeSet;
+
+use open_shen_ecs::prelude::*;
+use open_shen_protobuf::Message;
+use open_shen_types::UnixMillis;
+
+use crate::model::{
+    BusinessType, ChallengeId, Deck, DeckSlot, GameId, GcgActiveDuel, GcgCardId, GcgChallenges,
+    GcgDeckSystem, GcgProgress, GcgTavern, MatchRecord, OwnedCard,
+};
+use crate::proto::{
+    GcgActiveDuelCompBin, GcgBossBin, GcgCardBin, GcgChallengeCompBin, GcgDeckBin,
+    GcgDeckSystemCompBin, GcgGuideBin, GcgLevelBin, GcgMatchRecordBin, GcgProgressCompBin,
+    GcgTavernCharacterBin, GcgTavernCompBin,
+};
+
+macro_rules! part {
+    ($name:ident, $tag:literal, $component:ty, $bin:ty, $to:ident, $from:ident) => {
+        pub const $name: PersistEntry = PersistEntry {
+            tag: $tag,
+            scope: PersistScope::Player,
+            schema: SchemaVersion(1),
+            steps: &[],
+            changed: changed_on_root::<$component>,
+            save: |cx, out| {
+                if let Some(part) = cx.root().get::<$component>() {
+                    $to(part).encode(out);
+                }
+                Ok(())
+            },
+            load: |cx, bytes| {
+                let root = cx.root();
+                let part = $from(<$bin>::decode(bytes)?);
+                cx.world().entity_mut(root).insert(part);
+                Ok(())
+            },
+        };
+    };
+}
+
+part!(
+    DECK_SYSTEM,
+    "feature-gcg/deck-system",
+    GcgDeckSystem,
+    GcgDeckSystemCompBin,
+    deck_system_bin,
+    deck_system
+);
+part!(
+    PROGRESS,
+    "feature-gcg/progress",
+    GcgProgress,
+    GcgProgressCompBin,
+    progress_bin,
+    progress
+);
+part!(
+    CHALLENGES,
+    "feature-gcg/challenges",
+    GcgChallenges,
+    GcgChallengeCompBin,
+    challenges_bin,
+    challenges
+);
+part!(
+    TAVERN,
+    "feature-gcg/tavern",
+    GcgTavern,
+    GcgTavernCompBin,
+    tavern_bin,
+    tavern
+);
+part!(
+    ACTIVE_DUEL,
+    "feature-gcg/active-duel",
+    GcgActiveDuel,
+    GcgActiveDuelCompBin,
+    active_duel_bin,
+    active_duel
+);
+
+fn deck_system_bin(sys: &GcgDeckSystem) -> GcgDeckSystemCompBin {
+    let cards = sys.cards.iter().map(|(id, owned)| GcgCardBin {
+        card_id: id.0,
+        num: owned.count,
+        unlocked_faces: owned.faces.iter().copied().collect(),
+        face: owned.face,
+        proficiency: owned.proficiency,
+        proficiency_rewards_taken: owned.proficiency_rewards.iter().copied().collect(),
+        ..GcgCardBin::default()
+    });
+    let decks = sys.decks.iter().map(|(slot, deck)| GcgDeckBin {
+        deck_id: slot.0,
+        name: deck.name.clone(),
+        character_cards: ids(&deck.characters),
+        cards: ids(&deck.cards),
+        card_back_id: deck.card_back,
+        field_id: deck.field,
+        create_time_ms: deck.created_at.0,
+        save_time_ms: deck.saved_at.0,
+        ..GcgDeckBin::default()
+    });
+
+    GcgDeckSystemCompBin {
+        cards: cards.collect(),
+        decks: decks.collect(),
+        cur_deck_id: sys.current.map_or(0, |slot| slot.0),
+        unlocked_deck_ids: sys.unlocked_slots.iter().map(|slot| slot.0).collect(),
+        card_back_ids: sys.card_backs.iter().copied().collect(),
+        field_ids: sys.fields.iter().copied().collect(),
+        ..GcgDeckSystemCompBin::default()
+    }
+}
+
+fn ids(cards: &[GcgCardId]) -> Vec<u32> {
+    cards.iter().map(|card| card.0).collect()
+}
+
+fn cards(ids: Vec<u32>) -> Vec<GcgCardId> {
+    ids.into_iter().map(GcgCardId).collect()
+}
+
+fn deck_system(bin: GcgDeckSystemCompBin) -> GcgDeckSystem {
+    let owned = bin.cards.into_iter().map(|card| {
+        let owned = OwnedCard {
+            count: card.num,
+            faces: card.unlocked_faces.into_iter().collect(),
+            face: card.face,
+            proficiency: card.proficiency,
+            proficiency_rewards: card.proficiency_rewards_taken.into_iter().collect(),
+        };
+        (GcgCardId(card.card_id), owned)
+    });
+    let decks = bin.decks.into_iter().map(|deck| {
+        let slot = DeckSlot(deck.deck_id);
+        let deck = Deck {
+            name: deck.name,
+            characters: cards(deck.character_cards),
+            cards: cards(deck.cards),
+            card_back: deck.card_back_id,
+            field: deck.field_id,
+            created_at: UnixMillis(deck.create_time_ms),
+            saved_at: UnixMillis(deck.save_time_ms),
+        };
+        (slot, deck)
+    });
+
+    GcgDeckSystem {
+        cards: owned.collect(),
+        decks: decks.collect(),
+        current: (bin.cur_deck_id != 0).then_some(DeckSlot(bin.cur_deck_id)),
+        unlocked_slots: bin.unlocked_deck_ids.into_iter().map(DeckSlot).collect(),
+        card_backs: bin.card_back_ids.into_iter().collect(),
+        fields: bin.field_ids.into_iter().collect(),
+    }
+}
+
+fn progress_bin(progress: &GcgProgress) -> GcgProgressCompBin {
+    let matches = progress
+        .matches
+        .iter()
+        .map(|(&match_id, record)| GcgMatchRecordBin {
+            match_id,
+            refuse_count: record.refuse_count,
+            punish_end_ms: record.punish_end.0,
+            ..GcgMatchRecordBin::default()
+        });
+
+    GcgProgressCompBin {
+        level: progress.level,
+        exp: progress.exp,
+        level_rewards_taken: progress.level_rewards.iter().copied().collect(),
+        matches: matches.collect(),
+        ban_match_until_ms: progress.ban_match_until.0,
+        ..GcgProgressCompBin::default()
+    }
+}
+
+fn progress(bin: GcgProgressCompBin) -> GcgProgress {
+    let matches = bin.matches.into_iter().map(|record| {
+        let kept = MatchRecord {
+            refuse_count: record.refuse_count,
+            punish_end: UnixMillis(record.punish_end_ms),
+        };
+        (record.match_id, kept)
+    });
+
+    GcgProgress {
+        level: bin.level,
+        exp: bin.exp,
+        level_rewards: bin.level_rewards_taken.into_iter().collect(),
+        matches: matches.collect(),
+        ban_match_until: UnixMillis(bin.ban_match_until_ms),
+    }
+}
+
+fn levels(levels: &BTreeSet<GameId>) -> Vec<u32> {
+    levels.iter().map(|level| level.0).collect()
+}
+
+fn game_ids(ids: Vec<u32>) -> BTreeSet<GameId> {
+    ids.into_iter().map(GameId).collect()
+}
+
+fn challenges_bin(ch: &GcgChallenges) -> GcgChallengeCompBin {
+    let finished = ch.finished.iter().map(|(level, done)| GcgLevelBin {
+        level_id: level.0,
+        finished_challenges: done.iter().map(|id| id.0).collect(),
+        ..GcgLevelBin::default()
+    });
+    let bosses = ch
+        .boss_unlocked
+        .iter()
+        .map(|(&boss_id, unlocked)| GcgBossBin {
+            boss_id,
+            unlocked_levels: levels(unlocked),
+            ..GcgBossBin::default()
+        });
+    let guides = ch
+        .guide_progress
+        .iter()
+        .map(|(&group_id, &progress)| GcgGuideBin {
+            group_id,
+            progress,
+            ..GcgGuideBin::default()
+        });
+
+    GcgChallengeCompBin {
+        levels: finished.collect(),
+        won_levels: levels(&ch.won),
+        unlocked_world_levels: ch.world_unlocked.iter().copied().collect(),
+        bosses: bosses.collect(),
+        guides: guides.collect(),
+        ..GcgChallengeCompBin::default()
+    }
+}
+
+fn challenges(bin: GcgChallengeCompBin) -> GcgChallenges {
+    let finished = bin.levels.into_iter().map(|level| {
+        let done = level.finished_challenges.into_iter().map(ChallengeId);
+        (GameId(level.level_id), done.collect())
+    });
+    let bosses = bin
+        .bosses
+        .into_iter()
+        .map(|boss| (boss.boss_id, game_ids(boss.unlocked_levels)));
+
+    GcgChallenges {
+        finished: finished.collect(),
+        won: game_ids(bin.won_levels),
+        world_unlocked: bin.unlocked_world_levels.into_iter().collect(),
+        boss_unlocked: bosses.collect(),
+        guide_progress: bin
+            .guides
+            .into_iter()
+            .map(|guide| (guide.group_id, guide.progress))
+            .collect(),
+    }
+}
+
+fn tavern_bin(tavern: &GcgTavern) -> GcgTavernCompBin {
+    let characters =
+        tavern
+            .characters
+            .iter()
+            .map(|(&character_id, unlocked)| GcgTavernCharacterBin {
+                character_id,
+                unlocked_levels: levels(unlocked),
+                ..GcgTavernCharacterBin::default()
+            });
+
+    GcgTavernCompBin {
+        characters: characters.collect(),
+        last_duel_won: tavern.last_duel_won,
+        ..GcgTavernCompBin::default()
+    }
+}
+
+fn tavern(bin: GcgTavernCompBin) -> GcgTavern {
+    let characters = bin
+        .characters
+        .into_iter()
+        .map(|character| (character.character_id, game_ids(character.unlocked_levels)));
+
+    GcgTavern {
+        characters: characters.collect(),
+        last_duel_won: bin.last_duel_won,
+    }
+}
+
+fn active_duel_bin(duel: &GcgActiveDuel) -> GcgActiveDuelCompBin {
+    GcgActiveDuelCompBin {
+        duel_id: duel.duel_id,
+        verify_code: duel.verify_code,
+        business_type: u32::try_from(duel.business.wire().0).unwrap_or_default(),
+        game_id: duel.game_id.0,
+        custom_params: duel.custom_params.clone(),
+        ..GcgActiveDuelCompBin::default()
+    }
+}
+
+/// An unknown business type loads as `Other`; the settle still names the real one.
+fn active_duel(bin: GcgActiveDuelCompBin) -> GcgActiveDuel {
+    GcgActiveDuel {
+        duel_id: bin.duel_id,
+        verify_code: bin.verify_code,
+        business: BusinessType::from_wire(bin.business_type).unwrap_or(BusinessType::Other),
+        game_id: GameId(bin.game_id),
+        custom_params: bin.custom_params,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    fn round_trip<C, B>(part: &C, to: fn(&C) -> B, from: fn(B) -> C, golden: &[u8])
+    where
+        C: PartialEq + std::fmt::Debug,
+        B: Message + Default,
+    {
+        let bytes = to(part).encode_to_vec();
+        assert_eq!(bytes, golden);
+        assert_eq!(&from(B::decode(golden).unwrap()), part);
+    }
+
+    #[test]
+    fn every_gcg_save_message_encoding_matches_the_golden_bytes() {
+        let card = OwnedCard {
+            count: 1,
+            ..OwnedCard::default()
+        };
+        let deck = Deck {
+            name: "a".into(),
+            characters: vec![GcgCardId(1301)],
+            created_at: UnixMillis(1000),
+            ..Deck::default()
+        };
+        let sys = GcgDeckSystem {
+            cards: BTreeMap::from([(GcgCardId(1301), card)]),
+            decks: BTreeMap::from([(DeckSlot(1), deck)]),
+            current: Some(DeckSlot(1)),
+            unlocked_slots: BTreeSet::from([DeckSlot(1)]),
+            ..GcgDeckSystem::default()
+        };
+        round_trip(
+            &sys,
+            deck_system_bin,
+            deck_system,
+            &[
+                0x0A, 0x05, 0x08, 0x95, 0x0A, 0x10, 0x01, 0x12, 0x0C, 0x08, 0x01, 0x12, 0x01, 0x61,
+                0x1A, 0x02, 0x95, 0x0A, 0x38, 0xE8, 0x07, 0x18, 0x01, 0x22, 0x01, 0x01,
+            ],
+        );
+
+        let record = MatchRecord {
+            refuse_count: 1,
+            punish_end: UnixMillis(0),
+        };
+        let progress_part = GcgProgress {
+            level: 2,
+            exp: 5,
+            level_rewards: BTreeSet::from([1]),
+            matches: BTreeMap::from([(1, record)]),
+            ban_match_until: UnixMillis(0),
+        };
+        let golden = [
+            0x08, 0x02, 0x10, 0x05, 0x1A, 0x01, 0x01, 0x22, 0x04, 0x08, 0x01, 0x10, 0x01,
+        ];
+        round_trip(&progress_part, progress_bin, progress, &golden);
+
+        let ch = GcgChallenges {
+            finished: BTreeMap::from([(GameId(5), BTreeSet::from([ChallengeId(1)]))]),
+            won: BTreeSet::from([GameId(5)]),
+            boss_unlocked: BTreeMap::from([(2, BTreeSet::from([GameId(7)]))]),
+            ..GcgChallenges::default()
+        };
+        let golden = [
+            0x0A, 0x05, 0x08, 0x05, 0x12, 0x01, 0x01, 0x12, 0x01, 0x05, 0x22, 0x05, 0x08, 0x02,
+            0x12, 0x01, 0x07,
+        ];
+        round_trip(&ch, challenges_bin, challenges, &golden);
+
+        let tavern_part = GcgTavern {
+            characters: BTreeMap::from([(3, BTreeSet::from([GameId(8)]))]),
+            last_duel_won: true,
+        };
+        let golden = [0x0A, 0x05, 0x08, 0x03, 0x12, 0x01, 0x08, 0x10, 0x01];
+        round_trip(&tavern_part, tavern_bin, tavern, &golden);
+
+        let duel = GcgActiveDuel {
+            duel_id: 3,
+            verify_code: 4,
+            business: BusinessType::WorldChallenge,
+            game_id: GameId(11002),
+            custom_params: vec![1],
+        };
+        let golden = [
+            0x08, 0x03, 0x10, 0x04, 0x18, 0x06, 0x20, 0xFA, 0x55, 0x2A, 0x01, 0x01,
+        ];
+        round_trip(&duel, active_duel_bin, active_duel, &golden);
+    }
+}
