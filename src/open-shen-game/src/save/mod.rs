@@ -400,6 +400,9 @@ fn hold(cx: &mut WorldCx<'_>, uid: Uid, player: Entity) {
     if cx.registry.plugins().contains(&crate::seam::PLUGIN.name) {
         crate::seam::destroy_created(cx.world, player);
     }
+    if cx.registry.plugins().contains(&open_shen_world_dungeon::PLUGIN.name) {
+        open_shen_world_dungeon::candidate::on_disconnect(cx.world, uid);
+    }
     detach_and_hold(cx, uid);
     debug!("player {} disconnected, held for reconnect", uid.0);
 }
