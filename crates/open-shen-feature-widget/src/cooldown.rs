@@ -12,7 +12,7 @@ use tracing::debug;
 use crate::config::CdGroupId;
 use crate::send_to;
 
-/// Lets `is_force_ignore_cd` skip the check; 034's `help` lists it under other nodes.
+/// Lets `is_force_ignore_cd` skip the cooldown check.
 pub const IGNORE_CD_NODE: &str = "testing.widget.ignore_cd";
 
 /// Official defaults for a group with no config row.

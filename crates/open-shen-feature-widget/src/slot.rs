@@ -46,7 +46,7 @@ pub struct SlotChange {
     pub material: ItemId,
 }
 
-/// Official `commonCheckWidgetBeforeUse`, minus the activity gate every 7.2 widget passes.
+/// Official `commonCheckWidgetBeforeUse`; an `Activity` kind stands in for the active check.
 pub fn check_usable(
     world: &World,
     player: Entity,
