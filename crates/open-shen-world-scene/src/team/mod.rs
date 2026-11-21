@@ -88,11 +88,22 @@ pub fn resized_field(field: &[Entity], current: Entity, allowed: u32) -> Vec<Ent
     lead.chain(rest).take(allowed).collect()
 }
 
-/// A co-op cut field keeps its members while it still fits: official mp only moves the lead.
-fn next_field(held: &[Entity], team: &[Entity], current: Entity, allowed: u32) -> Vec<Entity> {
-    let cut =
-        held.len() == usize::try_from(allowed).unwrap_or(usize::MAX) && held.len() < team.len();
-    if cut && held.contains(&current) && held.iter().all(|avatar| team.contains(avatar)) {
+/// In mp the held field survives a switch: official mp switches only move the lead.
+fn next_field(
+    held: &[Entity],
+    team: &[Entity],
+    current: Entity,
+    allowed: u32,
+    in_mp: bool,
+) -> Vec<Entity> {
+    let full = usize::try_from(allowed)
+        .unwrap_or(usize::MAX)
+        .min(team.len());
+    let keep = in_mp
+        && held.len() >= full
+        && held.contains(&current)
+        && held.iter().all(|avatar| team.contains(avatar));
+    if keep {
         return held.to_vec();
     }
     field_avatars(team, current, allowed)
@@ -153,9 +164,11 @@ pub(crate) fn sync_player_team(world: &mut World, player: Entity) {
         first
     };
     let players = u32::try_from(world.resource::<PlayerIndex>().len()).unwrap_or(u32::MAX);
-    let allowed = allowed_avatars(players, world_host(world, uid));
+    let host = world_host(world, uid);
+    let in_mp = host == Host::No || world.resource::<WorldState>().mode == WorldMode::Multi;
+    let allowed = allowed_avatars(players, host);
     let held = on_field(world, player);
-    let desired = next_field(&held, &team.avatars, current, allowed);
+    let desired = next_field(&held, &team.avatars, current, allowed, in_mp);
     let old_current = current_avatar(world, player);
     if held == desired && old_current == Some(current) {
         return;
@@ -596,15 +609,90 @@ mod tests {
     }
 
     #[test]
-    fn next_field_keeps_a_cut_field_and_follows_the_team_otherwise() {
+    fn a_switch_in_a_grown_field_keeps_its_order() {
+        let mut harness = testing::harness();
+        let (owner, team) = four_avatar_owner(&mut harness);
+        set_mode(&mut harness.world, WorldMode::Multi);
+        let guest = harness.add_player(Uid(20));
+        harness.arrive_until_init(Uid(20));
+        harness.done_and_post(Uid(20));
+        crate::enter::leave_world(&mut harness.world, guest);
+        harness.world.despawn(guest);
+        grow_field(&mut harness.world, owner);
+        let grown = [team[2], team[0], team[1], team[3]];
+        assert_eq!(on_field(&harness.world, owner), grown);
+        harness.clear_sent();
+
+        harness.world.get_mut::<ActiveTeam>(owner).unwrap().current = team[0];
+        harness.settle();
+
+        assert_eq!(on_field(&harness.world, owner), grown);
+        assert!(harness.world.get::<CurrentAvatar>(team[0]).is_some());
+        assert!(harness.sent::<SceneTeamUpdateNotify>().is_empty());
+        assert_replace_pair(&mut harness);
+    }
+
+    #[test]
+    fn a_switch_in_another_scene_keeps_a_field_past_the_count() {
+        let mut harness = testing::harness();
+        let (owner, team) = four_avatar_owner(&mut harness);
+        set_mode(&mut harness.world, WorldMode::Multi);
+        let dungeon = crate::enter::TransferDest::Pos {
+            scene_id: testing::DUNGEON,
+            pos: open_shen_types::Vec3::ZERO,
+            rot: None,
+        };
+        harness.transfer(owner, dungeon, crate::enter::TransferReason::DungeonEnter);
+        harness.add_player(Uid(20));
+        harness.arrive_until_init(Uid(20));
+        harness.done_and_post(Uid(20));
+        harness.clear_sent();
+
+        harness.world.get_mut::<ActiveTeam>(owner).unwrap().current = team[0];
+        harness.settle();
+
+        assert_eq!(on_field(&harness.world, owner), team);
+        assert!(harness.world.get::<CurrentAvatar>(team[0]).is_some());
+        assert!(harness.sent::<SceneTeamUpdateNotify>().is_empty());
+        assert_replace_pair(&mut harness);
+    }
+
+    fn assert_replace_pair(harness: &mut testing::Harness) {
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert!(!gone.is_empty());
+        assert!(
+            gone.iter()
+                .all(|(_, n)| n.disappear_type == VisionType::REPLACE)
+        );
+        let shown = harness.sent::<SceneEntityAppearNotify>();
+        assert!(!shown.is_empty());
+        assert!(
+            shown
+                .iter()
+                .all(|(_, n)| n.appear_type == VisionType::REPLACE)
+        );
+    }
+
+    #[test]
+    fn next_field_keeps_the_held_field_in_multiplayer_and_follows_the_team_solo() {
         let team = entities(4);
         let cut = [team[2], team[0]];
-        assert_eq!(next_field(&cut, &team, team[0], 2), cut);
-        assert_eq!(next_field(&cut, &team, team[1], 2), [team[0], team[1]]);
-        assert_eq!(next_field(&cut, &team[1..], team[2], 2), [team[1], team[2]]);
-        assert_eq!(next_field(&cut, &team, team[0], 4), team);
+        assert_eq!(next_field(&cut, &team, team[0], 2, true), cut);
+        assert_eq!(
+            next_field(&cut, &team, team[1], 2, true),
+            [team[0], team[1]]
+        );
+        assert_eq!(
+            next_field(&cut, &team[1..], team[2], 2, true),
+            [team[1], team[2]]
+        );
+        assert_eq!(next_field(&cut, &team, team[0], 4, true), team);
+        let grown = [team[2], team[0], team[1], team[3]];
+        assert_eq!(next_field(&grown, &team, team[1], 4, true), grown);
+        assert_eq!(next_field(&team, &team, team[3], 2, true), team);
         let reordered = [team[1], team[0], team[2], team[3]];
-        assert_eq!(next_field(&team, &reordered, team[0], 4), reordered);
+        assert_eq!(next_field(&team, &reordered, team[0], 4, true), team);
+        assert_eq!(next_field(&team, &reordered, team[0], 4, false), reordered);
     }
 
     #[test]
