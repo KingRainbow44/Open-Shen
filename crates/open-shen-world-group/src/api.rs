@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_types::{ConfigId, GroupId};
@@ -19,6 +21,7 @@ use crate::load::{
 };
 use crate::persist::DeadGroups;
 use crate::records::GroupRecords;
+use crate::scripts::SceneGroups;
 use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member};
 use crate::suite::{SuiteState, suite_script};
 
@@ -255,6 +258,79 @@ pub fn is_group_registered(world: &World, scene: Entity, group: GroupId) -> bool
         .is_some_and(|root| world.resource::<DynamicGroups>().holds(root.id, group))
 }
 
+/// Official `canRegisterGroups`: no group replaces another, none ends replaced by a registered one.
+pub fn can_register_groups(world: &World, scene: Entity, groups: &[GroupId]) -> bool {
+    let Some(scripts) = scene_groups(world, scene) else {
+        return true;
+    };
+    let replaces = |group: &GroupId| scripts.replaces.get(group).into_iter().flatten();
+    if groups
+        .iter()
+        .any(|group| replaces(group).any(|old| groups.contains(old)))
+    {
+        return false;
+    }
+
+    let mut nodes: Vec<GroupId> = world
+        .resource::<DynamicGroups>()
+        .in_scene(scripts.scene.scene)
+        .collect();
+    for group in groups {
+        if !nodes.contains(group) {
+            nodes.push(*group);
+        }
+    }
+
+    let replaced = replaced_groups(world, scene, &scripts, &nodes);
+    !groups.iter().any(|group| replaced.contains(group))
+}
+
+/// Official `ReplaceInfoMgr::adjustByKahns`: a group replaced only by replaced groups stays.
+fn replaced_groups(
+    world: &World,
+    scene: Entity,
+    scripts: &SceneGroups,
+    nodes: &[GroupId],
+) -> BTreeSet<GroupId> {
+    let mut incoming: BTreeMap<GroupId, usize> = nodes.iter().map(|group| (*group, 0)).collect();
+    let mut edges: BTreeMap<GroupId, Vec<GroupId>> = BTreeMap::new();
+    for new in nodes {
+        for old in scripts.replaces.get(new).into_iter().flatten() {
+            let Some(count) = incoming.get_mut(old) else {
+                continue;
+            };
+            if is_group_replaceable(world, scene, scripts, *old) {
+                *count += 1;
+                edges.entry(*new).or_default().push(*old);
+            }
+        }
+    }
+
+    let mut open: Vec<GroupId> = incoming
+        .iter()
+        .filter(|(_, count)| **count == 0)
+        .map(|(group, _)| *group)
+        .collect();
+    let mut replaced = BTreeSet::new();
+    while let Some(group) = open.pop() {
+        let stays = !replaced.contains(&group);
+        for old in edges.get(&group).into_iter().flatten() {
+            if stays {
+                replaced.insert(*old);
+            }
+            let Some(count) = incoming.get_mut(old) else {
+                continue;
+            };
+            *count -= 1;
+            if *count == 0 {
+                open.push(*old);
+            }
+        }
+    }
+
+    replaced
+}
+
 /// Official `Scene::findGroup`: a loaded group, else one loaded now, even while Lua runs.
 pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> Option<Entity> {
     if let Some(loaded) = find_group(world, scene, group) {
@@ -411,6 +487,66 @@ end
             let ten = find_or_load_group(&mut harness.world, scene, GroupId(10));
             assert_eq!(ten.is_some(), found);
         }
+    }
+
+    const CHAIN: &str = "replacements = { { id = 11, replace_groups = { 10 } }, \
+        { id = 12, replace_groups = { 11 } } }";
+    const REPLACEABLE: &str =
+        "is_replaceable = { value = true, version = 0, new_bin_only = false }";
+    const DYNAMIC: &str = "dynamic_load = true";
+    const DYNAMIC_REPLACEABLE: &str = "dynamic_load = true, \
+        is_replaceable = { value = true, version = 0, new_bin_only = false }";
+
+    fn chain(entry_keys: &[(u32, &str)], registered: &[u32]) -> (Harness, Entity) {
+        let groups = [(10, POS, PLAIN), (11, POS, PLAIN), (12, POS, PLAIN)];
+        let setup = Setup {
+            groups: &groups,
+            entry_keys,
+            replacements: CHAIN,
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        for group in registered {
+            register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(*group), 0)
+                .unwrap();
+        }
+
+        (harness, scene)
+    }
+
+    #[test]
+    fn a_set_where_one_group_replaces_another_cannot_register() {
+        let (harness, scene) = chain(&[(10, REPLACEABLE), (11, DYNAMIC)], &[]);
+
+        let ids = |groups: &[u32]| groups.iter().copied().map(GroupId).collect::<Vec<_>>();
+        assert!(!can_register_groups(&harness.world, scene, &ids(&[10, 11])));
+        assert!(can_register_groups(&harness.world, scene, &ids(&[10])));
+    }
+
+    #[test]
+    fn a_registered_replacement_refuses_only_a_replaceable_group() {
+        let (harness, scene) = chain(&[(10, REPLACEABLE), (11, DYNAMIC)], &[11]);
+        assert!(!can_register_groups(&harness.world, scene, &[GroupId(10)]));
+
+        let (harness, scene) = chain(&[(11, DYNAMIC)], &[11]);
+        assert!(can_register_groups(&harness.world, scene, &[GroupId(10)]));
+    }
+
+    #[test]
+    fn a_registered_replacement_that_is_itself_replaced_refuses_nothing() {
+        let keys = [(10, REPLACEABLE), (11, DYNAMIC_REPLACEABLE), (12, DYNAMIC)];
+        let (harness, scene) = chain(&keys, &[11, 12]);
+
+        assert!(can_register_groups(&harness.world, scene, &[GroupId(10)]));
+        assert!(!can_register_groups(&harness.world, scene, &[GroupId(11)]));
+    }
+
+    #[test]
+    fn an_unregistered_replacement_refuses_nothing() {
+        let (harness, scene) = chain(&[(10, REPLACEABLE), (11, DYNAMIC)], &[]);
+
+        assert!(can_register_groups(&harness.world, scene, &[GroupId(10)]));
     }
 
     const MONSTERS: &str = r#"
