@@ -53,7 +53,7 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_BATTLE_PASS, battle_pass::handlers::notify_all);
 }
 
-/// The game replaces `ShopRules` with the configured one after every plugin's init.
+/// The default rotation anchor stays: no config section sets `rotate_anchor` yet.
 fn init(world: &mut World, _: &WorldInit) {
     world.insert_resource(ShopRules::default());
 }
