@@ -126,10 +126,10 @@ pub use excel::gallery::GalleryRow;
 pub use excel::gcg::{
     GcgBossLevelRow, GcgCardFaceRow, GcgCardRow, GcgCardType, GcgChallengeReward, GcgChallengeRow,
     GcgCharRow, GcgCharacterLevelRow, GcgCost, GcgCostRow, GcgCostType, GcgDeckCosmeticRow,
-    GcgDeckRow, GcgDeckStorageRow, GcgElement, GcgGameRewardRow, GcgGameRow, GcgGatedLevel,
-    GcgLevelCond, GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgProficiencyReward,
-    GcgProficiencyRewardRow, GcgQuestLevelRow, GcgReactionRow, GcgRuleRow, GcgSkillRow,
-    GcgSkillTag, GcgTables, GcgWorldLevelRow,
+    GcgDeckRow, GcgDeckStorageRow, GcgDeclaredValue, GcgElement, GcgGameRewardRow, GcgGameRow,
+    GcgGatedLevel, GcgLevelCond, GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow,
+    GcgProficiencyReward, GcgProficiencyRewardRow, GcgQuestLevelRow, GcgReactionRow, GcgRuleRow,
+    GcgSkillRow, GcgSkillTag, GcgTables, GcgWorldLevelRow,
 };
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
 pub use excel::inference::{
