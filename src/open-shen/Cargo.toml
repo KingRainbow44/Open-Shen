@@ -33,7 +33,7 @@ admin = ["dep:open-shen-admin"]
 world-group = ["game", "open-shen-game/world-group"]
 world-gadget = ["world-group", "open-shen-game/world-gadget"]
 world-dungeon = ["world-gadget", "open-shen-game/world-dungeon"]
-world-play = ["world-dungeon", "open-shen-game/world-play"]
+world-play = ["world-dungeon", "open-shen-game/world-play", "dep:open-shen-world-play"]
 world-ability = ["game", "open-shen-game/world-ability"]
 player-quest = ["game", "open-shen-game/player-quest"]
 feature-achievement = [
@@ -96,6 +96,7 @@ open-shen-script-world-gadget = { workspace = true, optional = true }
 open-shen-sdk = { workspace = true, optional = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
+open-shen-world-play = { workspace = true, optional = true }
 open-shen-world-scene = { workspace = true, optional = true }
 percent-encoding = { workspace = true }
 thiserror = { workspace = true }

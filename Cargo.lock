@@ -2726,6 +2726,7 @@ dependencies = [
  "open-shen-sdk",
  "open-shen-transport",
  "open-shen-types",
+ "open-shen-world-play",
  "open-shen-world-scene",
  "percent-encoding",
  "reqwest",

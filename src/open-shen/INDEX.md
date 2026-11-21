@@ -38,7 +38,7 @@ the all-in-one `open-shen` binary.
     game's online player gauge reads 1 and its input counter rises between two fetches while the
     avatar walks.
 - `src/lib.rs`: Re-exports: `bootstrap`, `crypto`, `data`, `ecs`, `proto`, `protobuf`,
-  `resources`, `transport`, `types`, `game`, `feature` and `servers`; tests pinning the features and the
-  changelog.
+  `resources`, `transport`, `types`, `game`, `feature`, `world` and `servers`; tests pinning the
+  features and the changelog.
 - `tests/deploy_files.rs`: Values the Dockerfile ignore list, compose files, `Caddyfile` and
   image workflow must share with the code: ports, health checks, grace period, dispatch paths.
