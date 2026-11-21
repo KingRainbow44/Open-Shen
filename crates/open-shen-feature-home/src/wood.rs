@@ -1,4 +1,4 @@
-//! Wood exchange: other woods traded for one by the row's cost and gain, with no 7.2 limit.
+//! Wood exchange: exchange materials (ores) traded for a wood by the row's cost and gain.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason, Cost};

@@ -49,6 +49,6 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
 - `src/watchers.rs`: The home watcher reports (formula and music counts, crafts, trust rank,
   realm currency, companion talks, rewards and companionship exp).
 - `src/wood.rs`: `GetHomeExchangeWoodInfoReq`, `HomeExchangeWoodReq`.
-  - [ ] **In-game:** exchange pine for another wood at the wood exchange; the costs and gains
-    match the row.
+  - [ ] **In-game:** at the wood exchange, trade exchange materials (ores) for a wood; the costs
+    and gains match the row.
 - `tests/pack.rs`: The open state ids, slot counts and constants against the 7.2 pack.
