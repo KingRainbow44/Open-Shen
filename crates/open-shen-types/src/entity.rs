@@ -116,7 +116,7 @@ impl EntityId {
         ))
     }
 
-    /// `index & mark != 0`; `mark` is the protocol's `ENTITY_CLIENT_MARK`, an any-bit mask.
+    /// `index & mark != 0`; `mark` is a version's `client_entity_mark`, an any-bit mask.
     pub const fn is_client_allocated(self, mark: u32) -> bool {
         self.index() & mark != 0
     }
