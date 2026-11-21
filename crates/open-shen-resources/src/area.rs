@@ -26,7 +26,9 @@ use crate::excel::craft::{
     CombineRow, CompoundBoostRow, CompoundRow, CookBonusRow, CookRecipeRow, ForgeRow,
     ForgeUpdateRow,
 };
-use crate::excel::dungeon::{DungeonChallengeRow, DungeonEntryRow, DungeonPassRow, DungeonRow};
+use crate::excel::dungeon::{
+    DungeonChallengeRow, DungeonEntryRow, DungeonPassRow, DungeonRow, DungeonSerialRow,
+};
 use crate::excel::gacha::{GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaTokenDropRow};
 use crate::excel::gadget::{
     GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
@@ -210,6 +212,7 @@ const DUNGEON_CHALLENGE_EXCEL: &str = "ExcelBinOutput/DungeonChallengeConfigData
 const DUNGEON_EXCEL: &str = "ExcelBinOutput/DungeonExcelConfigData.json";
 const DUNGEON_ENTRY_EXCEL: &str = "ExcelBinOutput/DungeonEntryExcelConfigData.json";
 const DUNGEON_PASS_EXCEL: &str = "ExcelBinOutput/DungeonPassExcelConfigData.json";
+const DUNGEON_SERIAL_EXCEL: &str = "ExcelBinOutput/DungeonSerialConfigData.json";
 const MATCH_EXCEL: &str = "ExcelBinOutput/MatchExcelConfigData.json";
 const MP_PLAY_MATCH_EXCEL: &str = "ExcelBinOutput/MpPlayMatchExcelConfigData.json";
 const COOK_RECIPE_EXCEL: &str = "ExcelBinOutput/CookRecipeExcelConfigData.json";
@@ -379,6 +382,7 @@ pub struct DungeonTables {
     pub dungeons: Table<DungeonRow>,
     pub entries: Table<DungeonEntryRow>,
     pub passes: Table<DungeonPassRow>,
+    pub serials: Table<DungeonSerialRow>,
     /// General match teams; with the mp plays, beside the dungeons multi's pools size from.
     pub matches: Table<MatchRow>,
     pub mp_play_matches: Table<MpPlayMatchRow>,
@@ -1099,6 +1103,7 @@ impl DungeonTables {
             dungeons: load.read_table(DUNGEON_EXCEL),
             entries: load.read_table(DUNGEON_ENTRY_EXCEL),
             passes: load.read_table(DUNGEON_PASS_EXCEL),
+            serials: load.read_table(DUNGEON_SERIAL_EXCEL),
             matches: load.read_table(MATCH_EXCEL),
             mp_play_matches: load.read_table(MP_PLAY_MATCH_EXCEL),
         };
@@ -1111,6 +1116,7 @@ impl DungeonTables {
             self.dungeons.len(),
             self.entries.len(),
             self.passes.len(),
+            self.serials.len(),
             self.matches.len(),
             self.mp_play_matches.len(),
         ]

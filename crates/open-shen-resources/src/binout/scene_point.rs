@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use open_shen_types::{GadgetId, PointId, SceneId, Vec3};
+use open_shen_types::{DungeonId, GadgetId, PointId, SceneId, Vec3};
 use serde::Deserialize;
 
 /// `BinOutput/Scene/Point/scene<N>_point.json`: `{"points": {"<id>": {"$type": ...}}}`.
@@ -29,6 +29,8 @@ pub struct ScenePoint {
     pub forbid_simple_unlock: bool,
     #[serde(rename = "type")]
     pub trans_type: TransPointType,
+    /// On a `DungeonEntry`: the dungeons its panel lists, in panel order.
+    pub dungeon_ids: Vec<DungeonId>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -87,7 +89,7 @@ mod tests {
                   "tranPos": {"x": 9617.5, "y": -323.0, "z": 4350.75}, "tranRot": {"y": 154.0},
                   "tranSceneId": 3, "unlocked": true},
             "3": {"$type": "SceneTransPoint", "type": "TOWER"},
-            "5": {"$type": "DungeonEntry", "type": "PORTAL"},
+            "5": {"$type": "DungeonEntry", "type": "PORTAL", "dungeonIds": [5010, 5008]},
             "7": {"$type": "DungeonQuitPoint", "pos": {"x": 1.0}},
             "8": {"$type": "SceneTransPoint", "areaId": 42, "gadgetId": 70110009,
                   "type": "TOWER", "forbidSimpleUnlock": true},
@@ -172,6 +174,15 @@ mod tests {
         assert!(!ScenePointKind::PersonalSceneJumpPoint.is_trans_point());
         assert!(!ScenePointKind::DungeonExit.is_trans_point());
         assert!(!ScenePointKind::Other.is_trans_point());
+    }
+
+    #[test]
+    fn a_dungeon_entry_reads_its_dungeons_in_order() {
+        let points: ScenePoints = serde_json::from_str(POINTS).unwrap();
+
+        let entry = points.get(PointId(5)).unwrap();
+        assert_eq!(entry.dungeon_ids, [DungeonId(5010), DungeonId(5008)]);
+        assert!(points.get(PointId(1)).unwrap().dungeon_ids.is_empty());
     }
 
     #[test]

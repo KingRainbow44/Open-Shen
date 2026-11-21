@@ -45,6 +45,12 @@ pub struct DungeonRow {
     /// 3.4's `first_pass_reward_id`; on 36 7.2 rows, none of them in `RewardExcelConfigData`.
     #[serde(rename = "firstPassRewardPreviewID")]
     pub first_pass_reward_preview_id: RewardId,
+    /// A `DungeonSerialConfigData` id; official reads it on `DUNGEON_BOSS` rows only.
+    pub serial_id: u32,
+}
+
+impl DungeonRow {
+    pub const BOSS: &str = "DUNGEON_BOSS";
 }
 
 impl Row for DungeonRow {
@@ -76,6 +82,23 @@ impl DungeonEntryRow {
 }
 
 impl Row for DungeonEntryRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// A boss dungeon series: its boss chest claims and their resin.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DungeonSerialRow {
+    pub id: u32,
+    pub max_take_num: u32,
+    /// Original resin a boss chest claim costs; absent on series that charge none.
+    pub take_cost: u32,
+}
+
+impl Row for DungeonSerialRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.id
@@ -212,6 +235,24 @@ mod tests {
         );
         assert!(row.is_default_open);
         assert!(!row.is_daily_refresh);
+    }
+
+    #[test]
+    fn a_boss_row_reads_its_serial_and_a_serial_row_its_claims_and_cost() {
+        let dungeons: Vec<DungeonRow> = serde_json::from_str(
+            r#"[{"id": 103, "type": "DUNGEON_BOSS", "serialId": 1003}, {"id": 5}]"#,
+        )
+        .unwrap();
+        let serials: Vec<DungeonSerialRow> = serde_json::from_str(
+            r#"[{"id": 1003, "maxTakeNum": 1, "takeCost": 60}, {"id": 1002, "maxTakeNum": 5}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(dungeons[0].dungeon_type, DungeonRow::BOSS);
+        assert_eq!((dungeons[0].serial_id, dungeons[1].serial_id), (1003, 0));
+        assert_eq!(serials[0].key(), 1003);
+        assert_eq!((serials[0].max_take_num, serials[0].take_cost), (1, 60));
+        assert_eq!((serials[1].max_take_num, serials[1].take_cost), (5, 0));
     }
 
     #[test]
