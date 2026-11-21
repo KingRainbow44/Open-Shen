@@ -405,10 +405,7 @@ fn add_new_ability(
 
     let id = (ability.instanced_ability_id != 0)
         .then_some(InstancedAbilityId(ability.instanced_ability_id));
-    if let Some(echoed) = id.and_then(|id| held_embryo(world, entity, id, name.0, override_name)) {
-        for (key, value) in overrides {
-            echoed.overrides.set(key, value);
-        }
+    if held_embryo(world, entity, id, name.0, override_name) {
         return Ok(());
     }
     if let Some(id) = id {
@@ -425,16 +422,18 @@ fn add_new_ability(
     Ok(())
 }
 
-/// The 7.2 client echoes every embryo after init; replacing them would empty the control block.
+/// The 7.2 client echoes every embryo after init; official answers each with a fail.
 fn held_embryo(
-    world: &mut World,
+    world: &World,
     entity: Entity,
-    id: InstancedAbilityId,
+    id: Option<InstancedAbilityId>,
     name: AbilityHash,
     override_name: AbilityKey,
-) -> Option<&mut AbilityInstance> {
-    let abilities = world.get_mut::<Abilities>(entity)?.into_inner();
-    abilities.get_mut(id).filter(|instance| {
+) -> bool {
+    let Some(abilities) = world.get::<Abilities>(entity) else {
+        return false;
+    };
+    id.and_then(|id| abilities.get(id)).is_some_and(|instance| {
         instance.origin.is_embryo()
             && instance.config.hash == name
             && instance.override_name == override_name
@@ -1058,7 +1057,7 @@ mod tests {
         let instance = meta.instance(1);
         assert_eq!(instance.origin, embryo.origin);
         assert_eq!(instance.server_overrides.get(key_hash("Talent")), Some(1.0));
-        assert_eq!(instance.overrides.get(key_hash("Range")), Some(2.0));
+        assert_eq!(instance.overrides.get(key_hash("Range")), None);
         let block = ability_control_block(&meta.harness.world, meta.avatar);
         assert_eq!(block.ability_embryo_list[0].ability_id, 1);
     }
