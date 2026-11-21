@@ -118,10 +118,10 @@ provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `wor
 | `open-shen-script-world-ability` | `open-shen-world-ability` (044) | `skill.rs`, `values.rs` |
 | `open-shen-script-world-gadget` | `open-shen-world-gadget` (048, 049) | `gadget.rs`, `hp.rs`, `monster.rs`, `platform.rs` |
 | `open-shen-script-world-dungeon` | `open-shen-world-dungeon` (050) | `dungeon.rs`, tower functions included |
-| `open-shen-script-world-play` | `open-shen-world-play` (051) | `play.rs` |
+| `open-shen-script-world-play` | `open-shen-world-play` (051) | `gallery.rs`, `seal.rs` |
 | `open-shen-script-world-home` | `open-shen-world-home` (052) | `home.rs` |
 | `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`; `ActiveGadgetItemGiving` waits on 060's gadget givings |
-| `open-shen-script-feature-exploration` | `open-shen-feature-exploration` (069) | `exploration.rs`: blossom, hunting, aranara |
+| `open-shen-script-feature-exploration` | `open-shen-feature-exploration` (069) | `blossom.rs`; `owner.rs`: city, offering, aranara |
 | `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the framework's schedule and open state functions |
 | `open-shen-script-feature-widget` | `open-shen-feature-widget` (072) | `widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown` |
 
@@ -1616,6 +1616,127 @@ adds the core's and `open_shen_world_dungeon::PLUGIN`, and `init_world` pushes i
   (030).
 - In-game, on `dungeon.rs`'s entry in the crate's `INDEX.md`: dungeon 1336's success on its boss
   kill (group 220368001) and dungeon 1111's fail (group 220035005).
+
+### M8 play bindings (`open-shen-script-world-play`, `gallery.rs`, `seal.rs`)
+
+The binding crate for world-play (051), shaped as the dungeon one: `PLUGIN` (`script-world-play`)
+adds the core's and `open_shen_world_play::PLUGIN`. Every gallery call finds its gallery by id in
+the frame's scene (official `SceneGalleryComp::findGallery` on the context's scene, 051's
+`gallery::find`); each is checked against official 3.4 `script_lib.cpp`.
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `StartGallery` | `(gallery_id)` | `gallery::start` on the frame's scene | 0; -1 on any refusal |
+| `StopGallery` | `(gallery_id, is_fail)` | `gallery::stop`, reason `LuaFail` or `LuaSuccess`, interrupt `is_fail` | 0; -1 without the gallery |
+| `StopGalleryByReason` | `(gallery_id, reason)` | `gallery::stop`, interrupt `reason != LuaSuccess` | 0; -1 without the gallery or for a code past the enum |
+| `IsGalleryStart` | `(gallery_id)` | the gallery's stage, a prepare included (`isStart`) | `true`; `false` without it |
+| `InitGalleryProgressScore` | `(key, gallery_id, {stages}, ui_form, progress_type)` | `gallery::init_progress`, init 0 | 0; -1 |
+| `InitGalleryProgressWithScore` | `(key, gallery_id, {stages}, init_score, ui_form, progress_type)` | `gallery::init_progress` | 0; -1 |
+| `AddGalleryProgressScore` | `(key, gallery_id, delta)` | `gallery::add_progress_score` | 0; -1 |
+| `SetGalleryProgressScore` | `(key, gallery_id, score)` | `gallery::set_progress_score` | 0; -1 |
+| `GetGalleryProgressScore` | `(key, gallery_id)` | the progress value | the value; 0 on any miss (`OrZero`) |
+| `SetGalleryRevivePoint` | `(gallery_id, group_id, config_id)` | `gallery::set_revive_point` | 0; -1 |
+| `UpdatePlayerGalleryScore` | `(gallery_id, {key = value, ...})` | `gallery::update_player_score` | 0; -1 |
+| `GetGalleryUidList` | `(gallery_id)` | `Gallery::players` | the uids; `{}` |
+| `GetGalleryTransaction` | `(gallery_id)` | `Gallery::transaction` | the string; `""` |
+| `StartSealBattle` | `(config_id, {battle_type, radius, ...})` | `seal::start` | 0; -1 |
+
+- A stage table entry that is not an unsigned integer is -1, as official
+  `getTableValueAsVector<unsigned int>`. `progress_type` goes through 051's `ScoreType::from_code`.
+- `UpdatePlayerGalleryScore` hands the kind every string key with an integer value as 051's
+  `ScoreUpdate`; other entries are skipped (agent: the kinds read the keys they know, official
+  `getTableValue` per key). A kind without a score update, or a gallery not started, is -1.
+- `StartSealBattle`: the gadget is a member of the frame's own group (official
+  `Group::findEntityByConfigId<Gadget>`), the starter the frame's `uid` (official
+  `findOnlinePlayer(context.uid)`, so no uid is -1). Official `SealBattleBase::createBattle`:
+  `battle_type` reads 0 (keep alive) when missing; keep alive needs `radius`, `max_progress`,
+  `in_add`, `out_sub` and `fail_time`, kill monster `radius`, `max_progress`, `kill_time` and
+  `monster_group_id`, every one an unsigned integer, else -1; energy charge (2) reaches 051's
+  refusal (-1, an agent pick of 051); any other type is -1.
+- Not bound, each a stub until its provider exists: `SetPlayerStartGallery` (official starts the
+  gallery for a uid set of at most four; 051's `start` takes every scene player), the gallery
+  ability group calls (044's `attach_ability_group`), the kind calls of kinds 051 has no module
+  for (handball, hide and seek, char amusement, coin collect, fleur fair, ...), multistage, gadget
+  play and scene play battles, and `StartHomeGallery` (`open-shen-script-world-home`, 052).
+- Tests (`gallery.rs` and `seal.rs`, through Lua on a world from the real plugins, a control
+  group holding a seal gadget and a revive point, the owner standing in the scene):
+  `start_gallery_starts_a_row_of_the_frames_scene_once`,
+  `stop_gallery_passes_is_fail_as_the_interrupt_flag`,
+  `stop_gallery_by_reason_refuses_a_code_past_the_enum`,
+  `every_gallery_call_on_a_missing_gallery_answers_its_failure`,
+  `gallery_progress_inits_adds_sets_and_reads_by_key`,
+  `a_stage_table_with_a_non_integer_entry_is_minus_one`,
+  `gallery_uid_list_and_transaction_read_the_running_gallery`,
+  `set_gallery_revive_point_needs_a_point_of_the_loaded_group`,
+  `update_player_gallery_score_reaches_the_kind_and_refuses_a_kind_without_scores`;
+  `start_seal_battle_starts_a_kill_monster_battle_on_the_own_groups_seal`,
+  `start_seal_battle_reads_a_missing_battle_type_as_keep_alive`,
+  `start_seal_battle_refuses_a_missing_field_a_non_seal_and_no_uid`.
+- In-game, on the files' entries in the crate's `INDEX.md`: the seal of group 133001106 (scene 3)
+  and gallery 9001 of group 133217160 (scene 3, quest 72210).
+
+### M8 exploration bindings (`open-shen-script-feature-exploration`, `blossom.rs`, `owner.rs`)
+
+The binding crate for feature-exploration (069). Its `PLUGIN` (`script-feature-exploration`) adds
+the core's and `open_shen_feature_exploration::PLUGIN`. Every function acts on the scene owner's
+records (official `Scene::getOwnPlayer` and `Group::getOwnerPlayer`, both the frame's
+`owner_uid` here), -1 (or 0 where official returns 0) when the owner is not in this world.
+
+Blossoms (`blossom.rs`): the group is `group_id` through `Scene::findGroup`
+(`load_group_or_own`, 0 the frame's group), as official.
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `GetBlossomScheduleStateByGroupId` | `(group_id)` | `blossom::schedule_state` | the state; 0 on any miss (`OrZero`) |
+| `GetBlossomRefreshTypeByGroupId` | `(group_id)` | `blossom::refresh_type` | the code; 0 on any miss (`OrZero`) |
+| `SetBlossomScheduleStateByGroupId` | `(group_id, state)` | `blossom::set_schedule_state`, then the schedule notify | 0; -1 |
+| `AddBlossomScheduleProgressByGroupId` | `(group_id)` | `blossom::add_progress`, the schedule notify, then `EVENT_BLOSSOM_PROGRESS_FINISH` at the total | 0; -1 |
+| `RefreshBlossomDropRewardByGroupId` | `(group_id)` | whether the group has a live camp (`schedule_state`) | 0; -1 |
+| `RefreshBlossomGroup` | `{group_id, suite, exclude_prev, is_delay_unload, ...}` | `blossom::refresh_camp`; on `RefreshGroup` the core's `RefreshGroup` with the same table, then `blossom::next_round` | 0; -1 |
+
+- The schedule notify is official `broadcastBlossomScheduleInfo`:
+  `WorldOwnerBlossomScheduleInfoNotify` with `blossom::schedule_info` to the group's viewers
+  (046's `GroupViewers`, official `Group::notifyAllPlayer`).
+- `EVENT_BLOSSOM_PROGRESS_FINISH` goes to the group: `param1` the refresh id, `param2` the camp
+  id, `param3` the round, `uid` the owner. Official `tryGrantBagReward` (`TO_BAG` rewards) is
+  069's open task.
+- `RefreshBlossomGroup` reads `is_delay_unload` (false when missing) and answers 0 after a move;
+  official runs `ScriptLib::RefreshGroup` on the same table, so the core exports its
+  `refresh_group` binding for this one caller.
+- Not bound: `CreateBlossomChestByGroupId` (069's chest gadget, `BlossomChestCreateNotify` and
+  claim checks), `RefreshHuntingClueGroup` and `GetHuntingMonsterExtraSuiteIndexVec` (069's
+  `ScriptLib` clue spawning).
+
+Owner records (`owner.rs`):
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `GetHostCityLevel` | `(scene_id, city_id)` | `city::level`; `scene_id` only logged, as official `findCity(city_id)` | the level; -1 without the city |
+| `GetOfferingLevel` | `(offering_id)` | `offering::level` | the level; 0 on any miss (`OrZero`) |
+| `GetAranaraCollectableCountByTypeAndState` | `(collection_type, state)` | `aranara::count` | the count; -1 without the owner |
+| `RecieveAllAranaraCollectionByType` | `(group_id, collection_type)` | `aranara::receive_all`, then `EVENT_ARANARA_COLLECTION_COLLECTED` | 0; -1 |
+
+- `RecieveAllAranaraCollectionByType` finds `group_id` as official `getActiveGroup`: active and
+  never loaded, and 0 is no group (official passes the id on unchanged). The event goes to that
+  group with `param1` the type, `param2` the number collected and `uid` the frame's uid, raised
+  whether or not anything changed, as official.
+- Official logs an invalid collection type or state and carries on; so do these.
+- Catalogue: `GetHostCityLevel` and `GetOfferingLevel` move from `stub only` to this crate.
+- Tests (`blossom.rs` and `owner.rs`, through Lua on a world from the real plugins, a camp of
+  group 7 set on the owner's `Blossoms`):
+  `blossom_reads_answer_the_owners_camp_and_0_for_a_group_without_one`,
+  `set_blossom_schedule_state_sets_the_camp_and_sends_the_schedule`,
+  `add_blossom_schedule_progress_raises_progress_finish_at_the_total`,
+  `add_blossom_schedule_progress_outside_the_in_progress_state_is_minus_one`,
+  `refresh_blossom_group_refreshes_the_group_and_starts_the_next_round`,
+  `refresh_blossom_drop_reward_and_refresh_group_are_minus_one_without_a_camp`;
+  `get_host_city_level_reads_the_owners_city_and_minus_one_without_it`,
+  `get_offering_level_reads_the_owners_offering_and_0_without_a_record`,
+  `aranara_count_reads_the_owners_states`,
+  `recieve_all_aranara_collects_and_raises_the_collected_event_on_an_active_group`.
+- In-game, on the files' entries in the crate's `INDEX.md`: the Mondstadt blossom camp of group
+  133001375 (scene 3), the Aranara mailbox of group 133301087 (scene 3, `V3_0/AranaraCollection`)
+  and the offering-level gadget of group 133008191 (scene 3).
 
 ### Staging
 
