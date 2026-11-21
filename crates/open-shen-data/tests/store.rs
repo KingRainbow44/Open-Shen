@@ -276,6 +276,13 @@ impl TestDb {
                     .await
                     .unwrap();
             }
+            #[cfg(feature = "mongodb")]
+            Backend::MongoDb => {
+                let counter = self.mongo().await.collection::<Document>("counter");
+                let newer = doc! { "$set": { "version": 9999_i64 } };
+                let schema = counter.update_one(doc! { "_id": "schema" }, newer);
+                schema.upsert(true).await.unwrap();
+            }
             // MongoDB, or a backend this build leaves out.
             #[allow(unreachable_patterns)]
             _ => unreachable!("{:?} runs no sql tests in this build", self.backend),
@@ -499,13 +506,13 @@ suite!(
         concurrent_creates_never_give_one_name_two_accounts,
     ],
     raw: [
+        a_database_with_an_unknown_newer_migration_refuses_to_connect,
         a_permanent_ban_is_stored_as_i64_max,
         a_lower_trim_never_lowers_the_trim_mark,
         a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest,
     ],
     sql: [
         migrations_apply_to_an_empty_database_and_a_second_connect_applies_none,
-        a_database_with_an_unknown_newer_migration_refuses_to_connect,
         a_purge_never_deletes_an_op_appended_after_its_mark,
         a_purge_that_cannot_clear_purge_after_keeps_the_players_data,
         migration_0009_claims_the_names_of_existing_accounts,
@@ -665,8 +672,21 @@ async fn a_second_connect_keeps_the_stored_rows(db: &TestDb) {
 async fn a_database_with_an_unknown_newer_migration_refuses_to_connect(db: &TestDb) {
     db.store().await.close().await;
     db.insert_future_migration().await;
-    let refused = Store::connect(&config(&db.url)).await;
-    assert!(matches!(refused, Err(DataError::Migrate(_))));
+    let refused = Store::connect(&config(&db.url)).await.err();
+    match db.backend {
+        #[cfg(feature = "mongodb")]
+        Backend::MongoDb => assert!(
+            matches!(
+                refused,
+                Some(DataError::MongoSchemaTooNew { stored: 9999, .. })
+            ),
+            "{refused:?}"
+        ),
+        _ => assert!(
+            matches!(refused, Some(DataError::Migrate(_))),
+            "{refused:?}"
+        ),
+    }
 }
 
 // Not SQLite: a fresh file's switch to WAL takes a lock sqlite3_busy_timeout can't wait on.
@@ -3116,6 +3136,13 @@ fn every_migration_file_has_a_row_in_the_migration_ledger() {
             "{file} has no row in the migration ledger"
         );
     }
+
+    let highest: u32 = ledger.last().unwrap()[..4].parse().unwrap();
+    let pinned = format!("const SCHEMA_VERSION: i64 = {highest};");
+    assert!(
+        include_str!("../src/mongo.rs").contains(&pinned),
+        "map migration {highest} onto mongodb, then raise its `SCHEMA_VERSION`"
+    );
 }
 
 async fn multi_blobs_load_all_keys_of_one_owner_in_key_order(db: &TestDb) {

@@ -26,6 +26,9 @@ pub enum DataError {
     #[cfg(feature = "mongodb")]
     #[error("mongodb is a standalone server; the store needs a replica set or mongos")]
     MongoStandalone,
+    #[cfg(feature = "mongodb")]
+    #[error("the mongodb database is at schema {stored}, newer than this binary's {known}")]
+    MongoSchemaTooNew { stored: i64, known: i64 },
     #[cfg(feature = "mysql")]
     #[error("the mysql migration lock was not granted (GET_LOCK returned {0:?})")]
     MySqlMigrationLock(Option<i64>),

@@ -24,6 +24,10 @@ use crate::{
 };
 
 const DUPLICATE_KEY: i32 = 11000;
+/// The last migration ledger number mapped here; a database stamped higher is refused.
+const SCHEMA_VERSION: i64 = 10;
+/// `_id` of the `counter` document holding the stamped version, beside the per-table id counters.
+const SCHEMA: &str = "schema";
 
 const ACCOUNT: &str = "account";
 const ACCOUNT_TOKEN: &str = "account_token";
@@ -67,10 +71,36 @@ impl MongoStore {
             return Err(DataError::MongoStandalone);
         }
 
+        let store = Self { client, db };
+        store.claim_schema().await?;
         for (table, index) in indexes() {
-            db.collection::<Document>(table).create_index(index).await?;
+            store.table(table).create_index(index).await?;
         }
-        Ok((Self { client, db }, 0))
+        Ok((store, 0))
+    }
+
+    /// Stamps `SCHEMA_VERSION`, never lowering it, so an older binary refuses a reshaped database.
+    async fn claim_schema(&self) -> Result<(), DataError> {
+        let schema = doc! { "_id": SCHEMA };
+        let claim = doc! { "$max": { "version": SCHEMA_VERSION } };
+        let before = self
+            .table(COUNTER)
+            .find_one_and_update(schema, claim)
+            .upsert(true)
+            .return_document(ReturnDocument::Before)
+            .await?;
+        let Some(before) = before else {
+            return Ok(());
+        };
+
+        let stored = Fields::new(&before, COUNTER, SCHEMA).int("version")?;
+        if stored > SCHEMA_VERSION {
+            return Err(DataError::MongoSchemaTooNew {
+                stored,
+                known: SCHEMA_VERSION,
+            });
+        }
+        Ok(())
     }
 
     pub async fn close(&self) {
