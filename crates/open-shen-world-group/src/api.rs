@@ -14,8 +14,8 @@ use crate::group::{
     PatternGroupIndex,
 };
 use crate::load::{
-    UnloadReason, is_dead, is_group_replaceable, load_group, load_strategy_allows, scene_groups,
-    unload_group,
+    UnloadReason, block_entry, is_dead, is_group_replaceable, load_group, load_strategy_allows,
+    scene_groups, unload_group,
 };
 use crate::persist::DeadGroups;
 use crate::records::GroupRecords;
@@ -262,7 +262,7 @@ pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> O
     }
 
     let groups = scene_groups(world, scene)?;
-    let (_, entry) = groups.entries.get(&group)?;
+    let (_, entry) = block_entry(world, &groups, group)?;
     let scene_id = groups.scene.scene;
     if is_dead(world, scene_id, group) {
         return None;
@@ -290,8 +290,10 @@ pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> O
 
     let origin = if entry.dynamic_load {
         GroupOrigin::Dynamic
-    } else {
+    } else if groups.entries.contains_key(&group) {
         GroupOrigin::Block
+    } else {
+        GroupOrigin::Overlay
     };
 
     match load_group(world, scene, group, origin) {

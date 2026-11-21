@@ -461,7 +461,7 @@ fn unload_replaced(world: &mut World, scene: Entity, groups: &SceneGroups, group
 }
 
 /// A scripted group's block and entry, else 049's overlay group's.
-fn block_entry<'a>(
+pub(crate) fn block_entry<'a>(
     world: &'a World,
     groups: &'a SceneGroups,
     id: GroupId,

@@ -293,6 +293,25 @@ mod tests {
     }
 
     #[test]
+    fn find_or_load_loads_an_overlay_group_out_of_range() {
+        let far = Vec3::new(1550.0, 0.0, 1550.0);
+        let mut distant = row(2, 900);
+        distant.pos = far;
+        for spawn in &mut distant.spawns {
+            spawn.pos = far;
+        }
+        let (mut harness, scene) = entered(Some(vec![distant]));
+        assert!(harness.group(scene, 900).is_none());
+
+        let found =
+            open_shen_world_group::find_or_load_group(&mut harness.world, scene, GroupId(900));
+
+        let group = found.expect("the overlay group loads on a find");
+        let origin = harness.world.get::<Group>(group).unwrap().origin;
+        assert_eq!(origin, GroupOrigin::Overlay);
+    }
+
+    #[test]
     fn the_overlay_is_ignored_when_disabled_or_when_the_block_has_a_script() {
         let (harness, scene) = entered(None);
         assert!(harness.group(scene, 7).is_some());
