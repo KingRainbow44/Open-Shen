@@ -8,7 +8,7 @@ use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_quest::report::{QuestReport, render_json, render_text, report_live};
 use open_shen_proto::game::{ActionReasonType, ClientReconnectNotify};
-use open_shen_resources::NameKind;
+use open_shen_resources::{Lang, NameKind};
 use open_shen_transport::admin::{
     AdminOp, AnnounceOp, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp, KickOp, OnlineCountOp,
     ProductKind, QuestAction, QuestOp, SendMailOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp,
@@ -260,13 +260,24 @@ fn relog(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Strin
 /// Official GM `AVATAR ADD`: an owned id is refused, not turned into constellation items.
 fn avatar(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let usage = || "usage: avatar add <avatar_id>".to_owned();
-    let [add, id] = args else {
+    let [add, _] = args else {
         return Err(usage());
     };
     if !add.eq_ignore_ascii_case("add") {
         return Err(usage());
     }
-    let id = AvatarId(id.parse().map_err(|_| usage())?);
+
+    let data = world.resource::<GameData>().0.clone();
+    // The world never learns the caller's language, so names are English.
+    let names = Names {
+        index: data.names(),
+        lang: Lang::En,
+        quests: data.quest(),
+    };
+    let id = ArgReader::new(&args[1..])
+        .id("avatar_id", NameKind::Avatar, &names)
+        .map_err(|error| error.to_string())?;
+    let id = AvatarId(id);
 
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     // The born request refuses a player who already has an avatar.
@@ -274,7 +285,6 @@ fn avatar(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
         return Err(format!("{uid} has not chosen a traveler yet"));
     }
 
-    let data = world.resource::<GameData>().0.clone();
     if data.avatar().avatars.get(id).is_none() {
         return Err(format!("no avatar {}", id.0));
     }
@@ -1124,6 +1134,18 @@ mod tests {
     }
 
     #[test]
+    fn avatar_add_takes_an_english_avatar_name() {
+        let (mut world, player) = avatar_world();
+
+        let added = add(&mut world, player, "add xingqiu");
+        let owned = add(&mut world, player, "add \"Fixture Traveller\"");
+
+        assert_eq!(added, Ok(vec!["added avatar 10000025".to_owned()]));
+        assert_eq!(added_notify(&mut world), Some(XINGQIU));
+        assert_eq!(owned, Err("avatar 10000901 is already owned".to_owned()));
+    }
+
+    #[test]
     fn avatar_add_refuses_a_player_still_on_the_born_screen() {
         let (mut world, player) = unborn_world();
 
@@ -1147,7 +1169,10 @@ mod tests {
                 Err("avatar 10000901 is already owned".to_owned()),
             ),
             ("add 10000002", Err("no avatar 10000002".to_owned())),
-            ("add xingqiu", usage.clone()),
+            (
+                "add nobody",
+                Err("no avatar_id is called nobody".to_owned()),
+            ),
             ("add", usage.clone()),
             ("add 10000025 90", usage.clone()),
             ("del 10000025", usage.clone()),
