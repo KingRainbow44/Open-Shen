@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# Gate nothing yet: the world-* crates and player-quest still link unconditionally.
+# Gate nothing yet: world-group, -ability, -gadget, -dungeon and player-quest still link anyway.
 world-group = []
 world-ability = []
 world-gadget = ["world-group"]
