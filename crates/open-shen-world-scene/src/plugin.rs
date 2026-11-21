@@ -38,7 +38,7 @@ pub const PLUGIN: Plugin = Plugin {
 };
 
 /// Official default main scene of a big world.
-const BIG_WORLD_MAIN_SCENE: SceneId = SceneId(3);
+pub const BIG_WORLD_MAIN_SCENE: SceneId = SceneId(3);
 
 fn build(r: &mut Registrar) {
     r.init_world(init);

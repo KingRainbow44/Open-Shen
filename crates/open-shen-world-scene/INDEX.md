@@ -180,7 +180,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** use the Anemo Traveler's elemental skill on a hilichurl; Anemo particles
     drop, each adds 3 energy, and the burst becomes usable.
 - `src/kind.rs`: `SceneKind` with its `sight` mode, `SceneLifetime`, the scene kind markers.
-- `src/lib.rs`: Module list and `PLUGIN`.
+- `src/lib.rs`: Module list, `PLUGIN` and `BIG_WORLD_MAIN_SCENE`.
 - `src/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s location
   broadcast and its world and scene builders.
 - `src/movement.rs`: Entity move, sync transform and forced position handlers, `place_player`,
@@ -202,7 +202,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   are never saved.
 - `src/players.rs`: World and scene player lists: `WorldPlayerInfoNotify`,
   `ScenePlayerInfoNotify`, `HostPlayerNotify`.
-- `src/plugin.rs`: `PLUGIN`: world init, timers, handlers, player hooks, persist entries.
+- `src/plugin.rs`: `PLUGIN`: world init, timers, handlers, player hooks, persist entries;
+  `BIG_WORLD_MAIN_SCENE`, scene 3, which the game seam also reads.
 - `src/proto.rs`: Generated `open_shen.world_scene` messages.
 - `src/scene.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
   `SceneLayout(s)`, `SceneDummyPoints` and `dummy_point`, `get_or_spawn_scene` (kind from the

@@ -31,4 +31,4 @@ mod plugin;
 #[cfg(test)]
 mod testing;
 
-pub use plugin::PLUGIN;
+pub use plugin::{BIG_WORLD_MAIN_SCENE, PLUGIN};
