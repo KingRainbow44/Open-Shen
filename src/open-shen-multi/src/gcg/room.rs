@@ -302,6 +302,25 @@ impl Room {
         true
     }
 
+    /// An init or operation from a seat away since a restart is that player back.
+    pub(crate) fn rejoin(&mut self, uid: Uid, game: Option<ServerId>) {
+        let Some(controller) = self.controller_of(uid) else {
+            return;
+        };
+
+        if let Seat::Player {
+            game: seated, link, ..
+        } = &mut self.seats[controller.index()]
+        {
+            if let Some(game) = game {
+                *seated = game;
+            }
+            if matches!(link, Link::Disconnected { .. }) {
+                *link = Link::Ready;
+            }
+        }
+    }
+
     pub(crate) fn give_up(&mut self, uid: Uid, now: Instant) -> Vec<Delivery> {
         let Some(loser) = self.controller_of(uid) else {
             return Vec::new();
@@ -919,6 +938,25 @@ pub(crate) mod tests {
         assert_eq!(notify_seqs(&back, 2), [2]);
         let asked = room.ask(Uid(2), &catalog).unwrap();
         assert_eq!(asked.duel.unwrap().server_seq, 2);
+    }
+
+    #[test]
+    fn an_operation_from_a_seat_away_since_a_restore_is_that_player_back() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+        room.disconnected(Uid(2), now);
+        let moved = ServerId::new(9).unwrap();
+
+        room.rejoin(Uid(2), Some(moved));
+        room.rejoin(Uid(1), None);
+        room.operate(Uid(1), 1, &redraw(), &catalog, now);
+        let back = room.operate(Uid(2), 1, &redraw(), &catalog, now);
+
+        let to_two = back.iter().find(|delivery| delivery.uid == Uid(2)).unwrap();
+        assert_eq!(to_two.game, moved);
+        room.tick(&catalog, now + Duration::from_secs(120));
+        assert!(room.outcome().is_none());
     }
 
     #[test]

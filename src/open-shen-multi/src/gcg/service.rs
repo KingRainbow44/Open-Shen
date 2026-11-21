@@ -256,6 +256,7 @@ impl Shard {
             return;
         };
 
+        room.rejoin(Uid(notify.uid), ServerId::new(notify.game));
         let deliveries = room.init_finished(Uid(notify.uid), catalog, now());
         let id = room.id;
         self.after_change(id, deliveries).await;
@@ -276,6 +277,7 @@ impl Shard {
         };
 
         let op = request.op.clone().unwrap_or_default();
+        room.rejoin(Uid(notify.uid), ServerId::new(notify.game));
         let deliveries = room.operate(Uid(notify.uid), request.op_seq, &op, catalog, now());
         let id = room.id;
         self.after_change(id, deliveries).await;
