@@ -15,7 +15,7 @@ use crate::watcher::watcher_info;
 
 const DAY: Duration = Duration::from_secs(86_400);
 
-/// `None` for an activity the player holds no record of.
+/// `None` for an activity the player holds no record of; `is_starting` is the start notify's.
 pub(crate) fn activity_info(
     world: &World,
     player: Entity,
@@ -46,7 +46,6 @@ pub(crate) fn activity_info(
         begin_time: secs(record.begin),
         end_time: secs(record.end),
         first_day_start_time: secs(first_day_start(record.begin, rules)),
-        is_starting: !finished,
         is_finished: finished,
         meet_cond_list: record.conds_in(CondState::Met),
         expire_cond_list: record.conds_in(CondState::Expired),

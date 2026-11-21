@@ -166,7 +166,7 @@ mod tests {
         let info = &rsp.activity_info_list[..];
         assert_eq!(info.len(), 1);
         assert_eq!((info[0].activity_id, info[0].activity_type), (BANNER, 2100));
-        assert!(info[0].is_starting && !info[0].is_finished);
+        assert!(!info[0].is_starting && !info[0].is_finished);
         assert_eq!(info[0].watcher_info_list.len(), 2);
     }
 

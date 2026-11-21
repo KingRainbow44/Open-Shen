@@ -327,7 +327,8 @@ fn send_changes(world: &mut World, player: Entity, refreshed: &Refreshed) {
     changed.sort_unstable();
     changed.dedup();
     for activity in changed {
-        if let Some(activity_info) = activity_info(world, player, activity) {
+        if let Some(mut activity_info) = activity_info(world, player, activity) {
+            activity_info.is_starting = refreshed.opened.contains(&activity);
             let notify = ActivityInfoNotify {
                 activity_info: Some(activity_info),
                 ..ActivityInfoNotify::default()
@@ -502,6 +503,23 @@ mod tests {
             .iter()
             .position(|kind| *kind == MessageKind::ActivityInfoNotify);
         assert!(schedule.is_some() && schedule < info, "{kinds:?}");
+    }
+
+    #[test]
+    fn only_the_start_notify_marks_the_activity_starting() {
+        let mut harness = Harness::new();
+        harness.apply_next(vec![month(1, BANNER)]);
+        let started = harness.sent_of::<ActivityInfoNotify>();
+
+        harness.advance_to(UnixMillis(BEGIN.0 + 30 * DAY_MS));
+        let settled = harness.sent_of::<ActivityInfoNotify>();
+
+        let starting = |sent: &[ActivityInfoNotify]| {
+            let info = sent[0].activity_info.as_ref().unwrap();
+            (info.is_starting, info.is_finished)
+        };
+        assert_eq!(starting(&started), (true, false));
+        assert_eq!(starting(&settled), (false, true));
     }
 
     #[test]
