@@ -385,14 +385,15 @@ pub fn on_push(world: &mut World, uid: Uid, packets: Vec<Packet>, answer: Option
     }
 }
 
-/// Applied whatever duel it names: multi is the authority and the offline queue runs it once.
+/// Rewards whatever duel it names (multi is the authority); only its own duel's link ends.
 pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         debug!("dropped the duel {} settle for {uid}, gone", settle.duel_id);
         return;
     };
     let active = world.get::<GcgActiveDuel>(player).map(|duel| duel.duel_id);
-    if active != Some(settle.duel_id) {
+    let ends_active = active == Some(settle.duel_id);
+    if !ends_active {
         debug!(
             "{uid} settles duel {}, active is {active:?}",
             settle.duel_id
@@ -426,9 +427,11 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         .u32(PROFICIENCY_LIMIT)
         .unwrap_or(u32::MAX);
     gain_proficiency(world, player, uid, &result.proficiency, limit);
-    world
-        .entity_mut(player)
-        .remove::<(GcgActiveDuel, GcgDuelLink)>();
+    if ends_active {
+        world
+            .entity_mut(player)
+            .remove::<(GcgActiveDuel, GcgDuelLink)>();
+    }
 
     let notify = GCGSettleNotify {
         finished_challenge_id_list: result.newly_finished.iter().map(|id| id.0).collect(),
