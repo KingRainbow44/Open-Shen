@@ -605,7 +605,9 @@ pub enum ExpeditionState { Doing = 1, FinishWaitReward = 2, CallbackWaitReward =
   formal avatar whose reward waits, in guid order, and each is taken in turn; a refusal keeps
   that reward waiting, goes into `retcode_list` (7.2 field 5) and the rest are still taken. The
   answer is `SUCC` when anything was taken, else the first refusal's retcode, or `FAIL` when
-  nothing waits (agent picks, as 068's claim-all). The response fills the 3.4 `item_list` and,
+  nothing waits (agent picks; unlike 068, which answers 0 with the list even when every take is
+  refused, an all-refused claim-all answers the first refusal's retcode alone). The response
+  fills the 3.4 `item_list` and,
   since the 7.2 client maps only `item_data_list`, one
   `AvatarExpeditionItemData { item_list, basic_info { exp_id, hour_time } }` per avatar taken;
   `extra_item_list` stays empty until the extra output proud skills are built.
@@ -1794,9 +1796,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
     alone, or with the flag every formal avatar whose expedition waits for its reward (finished
     or called back), in guid order, ignoring the asked guid. `on_get_reward` takes each in turn
     with `take_reward`; a refusal goes into `retcode_list` and the rest are still taken, and the
-    answer carries the first refusal's retcode only when nothing was taken (agent pick, as 068).
-    Claim-all with nothing waiting is `FAIL` (agent pick). The response holds one `item_data_list` entry per avatar taken and every item in
-    `item_list`. Unit tests: `reward_targets`, and the handler taking two finished expeditions.
+    answer carries the first refusal's retcode only when nothing was taken (agent pick; 068
+    answers 0 with the list instead). Claim-all with nothing waiting is `FAIL` (agent pick). The
+    response holds one `item_data_list` entry per avatar taken and every item in `item_list`. Unit tests: `reward_targets`, and the handler taking two finished expeditions.
     In-game: the claim-all button collects every finished expedition.
   - `GetAvatarRecommendationReq` (9775) and `GetReliquaryRecommendationReq` (4111), new base
     commands with their responses (7342, and 9326 under the Open Shen name
