@@ -283,9 +283,9 @@ impl TestDb {
                 let schema = counter.update_one(doc! { "_id": "schema" }, newer);
                 schema.upsert(true).await.unwrap();
             }
-            // MongoDB, or a backend this build leaves out.
+            // A backend this build leaves out.
             #[allow(unreachable_patterns)]
-            _ => unreachable!("{:?} runs no sql tests in this build", self.backend),
+            _ => unreachable!("{:?} is not in this build", self.backend),
         }
     }
 
@@ -399,8 +399,7 @@ macro_rules! instantiate {
     )*};
 }
 
-/// `file` needs several connections, `raw` raw reads and writes, `sql` raw SQL, `server_sql` a
-/// server that migrates once and holds named locks.
+/// `file` needs several connections, `raw` driver access, `sql` raw SQL, `server_sql` a server.
 macro_rules! suite {
     (
         memory: [$($memory:ident),* $(,)?],
@@ -1767,7 +1766,7 @@ const WAITING_PID: &str = "SELECT pid FROM pg_locks WHERE locktype = 'advisory' 
 const BLOCKED_BY: &str =
     "SELECT COUNT(*) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))";
 
-/// The Postgres stalls on named locks `stall_append.<database>` and `stall_mark.<database>`.
+/// Mirrors the Postgres stall on locks `stall_append.<database>` and `stall_mark.<database>`.
 #[cfg(feature = "mysql")]
 const STALL_APPEND_MYSQL: &str = "CREATE TRIGGER stall_append BEFORE INSERT ON offline_op \
     FOR EACH ROW BEGIN IF NEW.kind = 99 THEN \
