@@ -292,7 +292,8 @@ pub(super) fn map_dest(dest: intent::TransferDest) -> TransferDest {
 
 pub(super) fn map_reason(reason: intent::TransferReason) -> TransferReason {
     match reason {
-        intent::TransferReason::Quest => TransferReason::Lua,
+        // Official `movePosAfterRollbackQuest` enters with `QUEST_ROLLBACK`, not `LUA`.
+        intent::TransferReason::Quest => TransferReason::QuestRollback,
         intent::TransferReason::Waypoint => TransferReason::TransPoint,
         intent::TransferReason::Command => TransferReason::Gm,
         intent::TransferReason::ItemUse => TransferReason::ClientTransmit,
@@ -362,7 +363,7 @@ mod tests {
         use intent::TransferReason as Pushed;
 
         let reasons = [
-            (Pushed::Quest, TransferReason::Lua),
+            (Pushed::Quest, TransferReason::QuestRollback),
             (Pushed::Waypoint, TransferReason::TransPoint),
             (Pushed::Command, TransferReason::Gm),
             (Pushed::ItemUse, TransferReason::ClientTransmit),
