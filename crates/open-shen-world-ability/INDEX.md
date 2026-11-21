@@ -179,8 +179,11 @@ authorities read.
 - `src/init.rs`: `ClientAbilityInitFinishNotify`, `ClientAbilitiesInitFinishCombineNotify` and
   `ClientAbilityChangeNotify` handlers with official's caps; each dispatches, finishes init and
   forwards the notify once to the other players official's `getCreatureNotifyPlayerUid` names
-  (every other scene player for a change notify); `clear_abilities`, official's
-  `clearAbilityComp` on `InfoHooks::avatar_left`.
+  (every other scene player for a change notify), dropped for the sender's own entities while
+  its entry is still `Notified`; `clear_abilities`, official's `clearAbilityComp` on
+  `InfoHooks::avatar_left`.
+  - [ ] **In-game:** B alone in its world, A asks to join and B accepts; after B's reload, B's
+    Kaeya normal attacks and casts his skill, and so does B's Traveler after a switch.
   - [ ] **In-game:** in co-op, the guest walks up to a hilichurl camp the host already sees; the
     guest's monsters play their idle and attack abilities in sync with the host's.
   - [ ] **In-game:** put up a shield (Zhongli or Noelle skill), then teleport to a waypoint in a

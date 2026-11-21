@@ -1415,3 +1415,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   the 17:43:52 entry (`feat/world-ability-actions-rest` review fix).
 - [11-20-2026] (19:29:00) Open task: `ConfigEntity` reads `entityTags.initTags`, the field 048's
   and 049's spawn tasks insert into `EntityTags` (`feat/world-ability-actions-rest` review fix).
+- [11-21-2026] (00:55:00) Fix from an in-game report: when a guest joined, the host's client
+  reloaded its own world and first sent `ABILITY_META_REMOVE_ABILITY` for every ability of its
+  avatars; the server applied them, so the host's avatars came back with no abilities and could
+  not attack. The init and change handlers now drop notifies for the sender's own entities while
+  its entry is still `Notified`, where official has those avatars out of the scene
+  (`removals_sent_while_a_reload_begins_leave_the_avatar_whole`, seen failing first).
