@@ -72,6 +72,10 @@ pub fn walk_exp(
 
 /// True when the level or exp moved; sends nothing, the caller batches the notify.
 pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> bool {
+    // A mirror carries its source's friendship for display; it stays frozen.
+    if !is_formal(world, avatar) {
+        return false;
+    }
     let Some(fetter) = world.get::<AvatarFetter>(avatar).cloned() else {
         return false;
     };
@@ -419,6 +423,28 @@ mod tests {
         let avatar = crate::avatar::by_guid_with_trials(&harness.world, player, trial).unwrap();
         assert!(harness.world.get::<AvatarFetter>(avatar).is_none());
         assert!(!add_exp(&mut harness.world, avatar, 5000));
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_mirror_in_the_active_team_gains_no_fetter_exp() {
+        let (mut harness, _, guid) = with_avatar();
+        let player = harness.player;
+        let kind = crate::avatar::mirror::SnapshotKind::ROGUE_ACTIVITY;
+        let copy = crate::avatar::mirror::snapshot(&mut harness.world, player, guid, kind).unwrap();
+        let mirror = harness.world.resource::<GuidIndex>().get(copy).unwrap();
+        let team = ActiveTeam {
+            avatars: vec![mirror],
+            current: mirror,
+        };
+        harness.world.entity_mut(player).insert(team);
+        harness.sent();
+
+        add_team_exp(&mut harness.world, player, 5000);
+
+        let fetter = harness.world.get::<AvatarFetter>(mirror).unwrap();
+        assert_eq!((fetter.level, fetter.exp), (1, 0));
+        assert!(!add_exp(&mut harness.world, mirror, 5000));
         assert!(harness.sent().is_empty());
     }
 
