@@ -65,24 +65,22 @@ fn get_entity_type(_: &mut ScriptCx, entity_id: u32) -> Result<i64, ScriptError>
 
 /// Any kind in the own group; 0 when none.
 fn get_entity_id_by_config_id(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
-    let Ok(group) = cx.group() else {
-        return Ok(0);
-    };
-    let Some(members) = cx.world.get::<GroupMembers>(group) else {
-        return Ok(0);
-    };
-    let member = [
+    Ok(own_member(cx, ConfigId(config_id))
+        .and_then(|member| cx.entity_id(member))
+        .map_or(0, |id| id.raw().into()))
+}
+
+/// Official `Group::findEntityByConfigId`: a member of the own group, any kind.
+pub(super) fn own_member(cx: &ScriptCx, config_id: ConfigId) -> Option<Entity> {
+    let members = cx.world.get::<GroupMembers>(cx.group().ok()?)?;
+    [
         MemberKind::Monster,
         MemberKind::Gadget,
         MemberKind::Npc,
         MemberKind::Region,
     ]
     .into_iter()
-    .find_map(|kind| members.get(kind, ConfigId(config_id)));
-
-    Ok(member
-        .and_then(|member| cx.entity_id(member))
-        .map_or(0, |id| id.raw().into()))
+    .find_map(|kind| members.get(kind, config_id))
 }
 
 /// Post-3.4, recovered: any group member of the scene; 0 when none.

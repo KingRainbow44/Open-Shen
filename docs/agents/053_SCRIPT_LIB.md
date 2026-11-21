@@ -617,7 +617,8 @@ pub const CATALOGUE: &[CatalogueEntry];   // all 465 names, sorted by name
 Post-3.4 names called by the 7.1-era scripts have no official source, so their behaviour is
 recovered from their call sites and marked `Recovered`: `CreateGroupVariable` (declares a group
 variable, 046), `GetConfigIdByEntityId` and `GetTeamUidByEntityId` read as their names say at
-every call site and are bound. `EnterCurve` (one call) and `TrySetPlayerEyePoint` are
+every call site and are bound (`GetTeamUidByEntityId` as `GetUidByTeamEntityId`, under "M6 uid
+and entity getters"). `EnterCurve` (one call) and `TrySetPlayerEyePoint` are
 `Unrecovered`: they stay stubs, and `tests/catalogue.rs` lists them, until their call sites or the
 7.2 client make their meaning unambiguous; their meaning is never guessed.
 
@@ -1445,6 +1446,37 @@ frame's `owner_uid` while that player is in this world; a missing owner is -1 (f
   `scene_progress` tests for `set_point_hidden`, `lock_point`, `unfreeze_group_limit` and their
   saved sets. In-game: on the file entries in `crates/open-shen-script/INDEX.md`.
 
+### M6 uid and entity getters (`fns/player.rs`)
+
+As official 3.4 `script_lib.cpp` writes each. Every id getter is official's `uint32_t`, 0 on any
+miss (`OrZero`), not the catalogue's -1. "In the scene" is official `Scene::findPlayer`: a player
+whose `ScenePresence` is the frame's scene (`scene_player`). Entity ids are 003's neutral
+`EntityId` value, read through `ScriptCx::scene_entity` and `InScene`.
+
+| Name | Lua arguments | Reads | Returns |
+|---|---|---|---|
+| `GetAvatarEntityIdByUid` | `(uid)` | official `findOnlinePlayer` then `getCurAvatar`: world-scene's `current_avatar` of the player of `uid` in this world, any scene | its entity id; 0 for no such player or no current avatar |
+| `GetTeamEntityIdByUid` | `(uid)` | the `TeamEntity` of the player of `uid` in the scene, `InScene` the frame's scene | its entity id; 0 otherwise |
+| `GetUidByAvatarEntityId` | `(entity_id)` | official `SceneTeam::foreachAvatar`: an `OnField` avatar of the frame's scene with that id | its owner's uid; 0 otherwise |
+| `GetUidByTeamEntityId`, `GetTeamUidByEntityId` | `(entity_id)` | official `Scene::foreachPlayer` and `getTeamEntity`: a `TeamEntity` of the frame's scene with that id whose owner is in the scene | the owner's uid; 0 otherwise |
+| `CheckIsInMpMode` | `()` | official `Scene::isInMpMode`, the world's flag: `WorldState::mode` | true for `WorldMode::Multi` |
+| `GetSurroundUidList` | `(config_id, radius)` | the own group's member of `config_id`, any kind, as `GetEntityIdByConfigId` (official `Group::findEntityByConfigId`), then each player in the scene whose current avatar is closer than `radius` to it | uids in `players_in_scene` order; `{}` with no group or member |
+
+- `GetTeamUidByEntityId` is `Recovered` and bound to `GetUidByTeamEntityId`'s function, so it
+  answers for a team entity only and 0 for an avatar. The binding rests on the name: its one live
+  call (`ElemForce_Base.lua` `OnClientExecuteReq`; `Crucible.lua`'s sits in a block comment)
+  passes the undefined global `entity_id`, a nil, which fails the argument read and answers 0.
+- `CheckIsInMpMode` in a dungeon: official `DungeonScene::isInMpMode` also asks the dungeon's own
+  scene team. A dungeon here is a scene of the entering world, whose mode carries co-op; a
+  matched dungeon world is not built (037, 050), so the world flag is the whole answer.
+- `GetSurroundUidList` compares the 3D distance (official `getDistance`) strictly below the
+  integer `radius` as a float; a player with no current avatar is left out.
+- Tests (`fns/player.rs`): `uid_and_entity_getters_map_avatars_and_team_entities_both_ways`
+  (misses answer 0, the nil argument included),
+  `the_team_entity_getters_need_the_player_in_the_frames_scene`,
+  `check_is_in_mp_mode_follows_the_world_mode`,
+  `get_surround_uid_list_lists_the_players_whose_avatar_is_within_the_radius`.
+
 ### Level tag cooldown, face avatars and reminder follow-ups
 
 The queued audit's three follow-ups (human, answers recorded under Open questions), each as
@@ -1811,7 +1843,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   stay stubs.
 - [x] Bind the recovered post-3.4 names `CreateGroupVariable` and `GetConfigIdByEntityId` with
   `Origin::Recovered`.
-- [ ] Bind the recovered `GetTeamUidByEntityId` with `Origin::Recovered` (catalogue M6).
+- [x] Bind the recovered `GetTeamUidByEntityId` with `Origin::Recovered` (catalogue M6).
+- [x] Stage 4's M6 uid and entity getters, `CheckIsInMpMode` and `GetSurroundUidList` in
+  `fns/player.rs`, as designed under "M6 uid and entity getters"; tests first.
 - [x] Copy 040's eye-prop guard with the eye point bindings.
 - [x] `CreateGather`, `CreateMonsterByConfigIdByPosByBornType` (and `ByPos` through it, all
   monster creates as script spawns), `ResetGadgetStateByConfigId` on 048's `reset_state`,
@@ -2344,3 +2378,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `move_avatar_by_point_array`, now built; `SetPlayerEyePoint` and its variants set the point
   through 046's `hold_eye_point`, which keeps the big region's copy. Tests seen failing first; one
   unticked in-game check on `fns/avatar_route.rs`. Not run in-game.
+- [11-21-2026] (01:49:44) On `feat/script-coop-quest-getters`: `GetAvatarEntityIdByUid`,
+  `GetTeamEntityIdByUid`, `GetUidByAvatarEntityId`, `GetUidByTeamEntityId`, the recovered
+  `GetTeamUidByEntityId` (bound to `GetUidByTeamEntityId`'s function), `CheckIsInMpMode` and
+  `GetSurroundUidList` in `fns/player.rs`, as designed under "M6 uid and entity getters"; the id
+  getters answer official's 0 on a miss. Tests seen failing on `todo!()` first; two unticked
+  in-game checks on `fns/player.rs`. Not run in-game. Stage 4 still leaves
+  `AssignPlayerUidOpNotify`, `ForbidPlayerRegionVision`, `RevertPlayerRegionVision`,
+  `ShowReminderByUid` and `TrySetPlayerEyePoint` unbound.

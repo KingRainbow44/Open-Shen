@@ -37,6 +37,7 @@ use open_shen_world_scene::peer::assign_peer;
 use open_shen_world_scene::scene::{
     SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
 };
+use open_shen_world_scene::team::entities::TeamEntity;
 use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
 pub(crate) const OWNER: Uid = Uid(1);
@@ -493,6 +494,24 @@ impl Harness {
             id: SpawnId::Allocate,
         };
         spawn_entities(&mut self.world, vec![(None, spec)], MEET).unwrap()[0]
+    }
+
+    /// The team entity of `uid` in the scene, as world-scene spawns one on entry.
+    pub fn team_of(&mut self, uid: Uid) -> Entity {
+        let spec = SceneSpawnSpec {
+            scene: self.scene,
+            category: EntityCategory::Team,
+            transform: Transform::default(),
+            visibility: Visibility::Hidden,
+            authority: AuthorityRule::Owner(uid),
+            id: SpawnId::Allocate,
+        };
+        let team = spawn_entities(&mut self.world, vec![(None, spec)], MEET).unwrap()[0];
+        self.world
+            .entity_mut(team)
+            .insert(TeamEntity { owner: uid });
+
+        team
     }
 
     pub fn walk(&mut self, entity: Entity, pos: Vec3) {

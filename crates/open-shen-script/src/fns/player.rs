@@ -1,21 +1,25 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, MultiValue, Table};
 use open_shen_player_core::item;
-use open_shen_types::{ItemId, LifeState, SceneId, SceneType, Uid, Vec3};
+use open_shen_types::{ConfigId, EntityId, ItemId, LifeState, SceneId, SceneType, Uid, Vec3};
 use open_shen_world_combat::Life;
 use open_shen_world_scene::enter::{
     ScenePresence, TransferDest, TransferReason, begin_transfer, is_entering,
 };
+use open_shen_world_scene::entity::Transform;
+use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::movement::set_last_valid;
-use open_shen_world_scene::scene::{SceneLayouts, SceneRoot, scene_entity};
-use open_shen_world_scene::team::OnField;
-use open_shen_world_scene::world::{WorldState, owned_world};
+use open_shen_world_scene::scene::{SceneLayouts, SceneRoot, players_in_scene, scene_entity};
+use open_shen_world_scene::team::entities::TeamEntity;
+use open_shen_world_scene::team::{OnField, current_avatar};
+use open_shen_world_scene::world::{WorldMode, WorldState, owned_world};
 use tracing::{debug, trace};
 
+use super::entity::own_member;
 use super::scene::frame_scene_id;
 use super::{bad, owner_player};
-use crate::bind::bind;
+use crate::bind::{OrZero, bind};
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
@@ -28,7 +32,109 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetPlayerVehicleType", get_player_vehicle_type)?;
     bind(lua, lib, "UpdatePlayerValidPos", update_player_valid_pos)?;
     bind(lua, lib, "TransPlayerToPos", trans_player_to_pos)?;
-    bind(lua, lib, "MovePlayerToPos", trans_player_to_pos)
+    bind(lua, lib, "MovePlayerToPos", trans_player_to_pos)?;
+    bind(
+        lua,
+        lib,
+        "GetAvatarEntityIdByUid",
+        get_avatar_entity_id_by_uid,
+    )?;
+    bind(lua, lib, "GetTeamEntityIdByUid", get_team_entity_id_by_uid)?;
+    bind(
+        lua,
+        lib,
+        "GetUidByAvatarEntityId",
+        get_uid_by_avatar_entity_id,
+    )?;
+    bind(lua, lib, "GetUidByTeamEntityId", get_uid_by_team_entity_id)?;
+    bind(lua, lib, "GetTeamUidByEntityId", get_uid_by_team_entity_id)?;
+    bind(lua, lib, "CheckIsInMpMode", check_is_in_mp_mode)?;
+    bind(lua, lib, "GetSurroundUidList", get_surround_uid_list)
+}
+
+/// Official `findOnlinePlayer`: a player anywhere in this world, not only the frame's scene.
+fn get_avatar_entity_id_by_uid(cx: &mut ScriptCx, uid: u32) -> Result<OrZero, ScriptError> {
+    let id = cx
+        .world
+        .resource::<PlayerIndex>()
+        .get(Uid(uid))
+        .and_then(|player| current_avatar(cx.world, player))
+        .and_then(|avatar| cx.entity_id(avatar));
+    Ok(raw_or_zero(id))
+}
+
+fn get_team_entity_id_by_uid(cx: &mut ScriptCx, uid: u32) -> Result<OrZero, ScriptError> {
+    let world: &World = cx.world;
+    let scene = cx.frame.scene;
+    if scene_player(cx, uid).is_none() {
+        return Ok(OrZero(0));
+    }
+    let Some(mut teams) = world.try_query::<(&TeamEntity, &InScene)>() else {
+        return Ok(OrZero(0));
+    };
+    let id = teams
+        .iter(world)
+        .find(|(team, in_scene)| team.owner == Uid(uid) && in_scene.scene == scene)
+        .map(|(_, in_scene)| in_scene.id);
+
+    Ok(raw_or_zero(id))
+}
+
+/// Official `SceneTeam::foreachAvatar`: any on-field avatar of the frame's scene.
+fn get_uid_by_avatar_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<OrZero, ScriptError> {
+    let uid = cx
+        .scene_entity(EntityId::from_raw(entity_id))
+        .filter(|avatar| cx.world.get::<OnField>(*avatar).is_some())
+        .and_then(|avatar| owner_of(cx.world, avatar))
+        .map(|(_, uid)| uid);
+    Ok(OrZero(uid.map_or(0, |uid| uid.0.into())))
+}
+
+/// Also `GetTeamUidByEntityId`, recovered by name: its one live call passes nil.
+fn get_uid_by_team_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<OrZero, ScriptError> {
+    let uid = cx
+        .scene_entity(EntityId::from_raw(entity_id))
+        .and_then(|team| cx.world.get::<TeamEntity>(team))
+        .map(|team| team.owner)
+        .filter(|owner| scene_player(cx, owner.0).is_some());
+    Ok(OrZero(uid.map_or(0, |uid| uid.0.into())))
+}
+
+fn raw_or_zero(id: Option<EntityId>) -> OrZero {
+    OrZero(id.map_or(0, |id| id.raw().into()))
+}
+
+/// Official `Scene::isInMpMode` is the world's flag; a matched dungeon world is not built.
+fn check_is_in_mp_mode(cx: &mut ScriptCx, (): ()) -> Result<bool, ScriptError> {
+    Ok(cx.world.resource::<WorldState>().mode == WorldMode::Multi)
+}
+
+/// Official: players of the frame's scene whose current avatar is closer than `radius`.
+fn get_surround_uid_list(
+    cx: &mut ScriptCx,
+    (config_id, radius): (u32, u32),
+) -> Result<Vec<u32>, ScriptError> {
+    let center = own_member(cx, ConfigId(config_id))
+        .and_then(|member| cx.world.get::<Transform>(member))
+        .ok_or(ScriptError::NoEntity {
+            group_id: cx.frame.group_id,
+            config_id: ConfigId(config_id),
+        })?
+        .pos;
+    let index = cx.world.resource::<PlayerIndex>();
+    let near = |uid: &Uid| {
+        index
+            .get(*uid)
+            .and_then(|player| current_avatar(cx.world, player))
+            .and_then(|avatar| cx.world.get::<Transform>(avatar))
+            .is_some_and(|at| at.pos.distance(center) < radius as f32)
+    };
+
+    Ok(players_in_scene(cx.world, cx.frame.scene)
+        .into_iter()
+        .filter(near)
+        .map(|uid| uid.0)
+        .collect())
 }
 
 /// Official `Scene::findPlayer`: an online player standing in the frame's scene.
@@ -276,15 +382,18 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_ecs::prelude::*;
+    use open_shen_lua::ScriptEvent;
     use open_shen_resources::{SceneRow, SceneTables, Table as ResourceTable};
     use open_shen_types::{LifeState, SceneId, SceneType, Uid, Vec3};
     use open_shen_world_combat::Life;
-    use open_shen_world_scene::enter::{Entering, LeavingWorld, TransferReason};
+    use open_shen_world_group::consts::EventType;
+    use open_shen_world_scene::enter::{Entering, LeavingWorld, ScenePresence, TransferReason};
+    use open_shen_world_scene::ids::InScene;
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::location::PlayerLocation;
     use open_shen_world_scene::movement::place_player;
     use open_shen_world_scene::scene::{SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind};
-    use open_shen_world_scene::world::{OwnedScene, WorldState, owned_world_mut};
+    use open_shen_world_scene::world::{OwnedScene, WorldMode, WorldState, owned_world_mut};
 
     use crate::testing::{Harness, OWNER, group_script};
 
@@ -536,6 +645,134 @@ mod tests {
         harness.notify(group);
 
         assert_eq!(harness.log(), ["7 -1", "7 -1", "7 0", "7 -1"]);
+    }
+
+    fn entity_id(harness: &Harness, entity: Entity) -> String {
+        format!(
+            "7 {}",
+            harness.world.get::<InScene>(entity).unwrap().id.raw()
+        )
+    }
+
+    #[test]
+    fn uid_and_entity_getters_map_avatars_and_team_entities_both_ways() {
+        let script = calls(
+            "local avatar = ScriptLib.GetAvatarEntityIdByUid(context, 2)\n\
+             local team = ScriptLib.GetTeamEntityIdByUid(context, 2)\n\
+             Record(context, avatar)\n\
+             Record(context, team)\n\
+             Record(context, ScriptLib.GetUidByAvatarEntityId(context, avatar))\n\
+             Record(context, ScriptLib.GetUidByTeamEntityId(context, team))\n\
+             Record(context, ScriptLib.GetTeamUidByEntityId(context, team))\n\
+             Record(context, ScriptLib.GetUidByAvatarEntityId(context, team))\n\
+             Record(context, ScriptLib.GetUidByTeamEntityId(context, avatar))\n\
+             Record(context, ScriptLib.GetAvatarEntityIdByUid(context, 99))\n\
+             Record(context, ScriptLib.GetTeamEntityIdByUid(context, 99))\n\
+             Record(context, ScriptLib.GetTeamUidByEntityId(context, entity_id))",
+        );
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        harness.enter_owner();
+        harness.enter_guest(GUEST);
+        harness.avatar(Vec3::ZERO);
+        let avatar = harness.avatar_of(GUEST, Vec3::ZERO);
+        harness.team_of(OWNER);
+        let team = harness.team_of(GUEST);
+        harness.notify(group);
+
+        let (avatar, team) = (entity_id(&harness, avatar), entity_id(&harness, team));
+        assert_eq!(
+            harness.log(),
+            [
+                avatar.as_str(),
+                team.as_str(),
+                "7 2",
+                "7 2",
+                "7 2",
+                "7 0",
+                "7 0",
+                "7 0",
+                "7 0",
+                "7 0"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_team_entity_getters_need_the_player_in_the_frames_scene() {
+        let script = calls(
+            "Record(context, ScriptLib.GetTeamEntityIdByUid(context, 2))\n\
+             Record(context, ScriptLib.GetUidByTeamEntityId(context, evt.param1))\n\
+             Record(context, ScriptLib.GetAvatarEntityIdByUid(context, 2))",
+        );
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        let guest = harness.enter_guest(GUEST);
+        let avatar = harness.avatar_of(GUEST, Vec3::ZERO);
+        let team = harness.team_of(GUEST);
+        let team_id = harness.world.get::<InScene>(team).unwrap().id.raw();
+        let evt = ScriptEvent {
+            param1: team_id.into(),
+            ..ScriptEvent::default()
+        };
+        harness.raise(group, EventType::LuaNotify, evt.clone());
+        harness.world.entity_mut(guest).remove::<ScenePresence>();
+        harness.raise(group, EventType::LuaNotify, evt);
+
+        let (avatar, team) = (entity_id(&harness, avatar), entity_id(&harness, team));
+        assert_eq!(
+            harness.log(),
+            [
+                team.as_str(),
+                "7 2",
+                avatar.as_str(),
+                "7 0",
+                "7 0",
+                avatar.as_str()
+            ]
+        );
+    }
+
+    #[test]
+    fn check_is_in_mp_mode_follows_the_world_mode() {
+        let script = calls("Record(context, ScriptLib.CheckIsInMpMode(context))");
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        harness.notify(group);
+        harness.world.resource_mut::<WorldState>().mode = WorldMode::Multi;
+        harness.notify(group);
+
+        assert_eq!(harness.log(), ["7 false", "7 true"]);
+    }
+
+    #[test]
+    fn get_surround_uid_list_lists_the_players_whose_avatar_is_within_the_radius() {
+        let surround = |config_id: u32, radius: u32| {
+            format!(
+                "Record(context, table.concat(\
+                 ScriptLib.GetSurroundUidList(context, {config_id}, {radius}), \",\"))"
+            )
+        };
+        let body = [surround(1, 10), surround(1, 11), surround(9, 50)].join("\n");
+        let script = group_script(
+            &[],
+            &[("EVENT_LUA_NOTIFY", "action_call")],
+            &format!(
+                "gadgets = {{ {{ config_id = 1, gadget_id = 1, pos = {{ x = 150, y = 0, z = 150 }}, \
+                 level = 1 }} }}\nfunction action_call(context, evt)\n{body}\nend"
+            ),
+        )
+        .replace("{ triggers = {", "{ gadgets = { 1 }, triggers = {");
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        harness.enter_owner();
+        harness.enter_guest(GUEST);
+        harness.enter_guest(Uid(3));
+        harness.avatar(Vec3::new(155.0, 0.0, 150.0));
+        harness.avatar_of(GUEST, Vec3::new(150.0, 6.0, 158.0));
+        harness.notify(group);
+
+        assert_eq!(harness.log(), ["7 1", "7 1,2", "7 "]);
     }
 
     #[test]
