@@ -180,8 +180,8 @@ fn test_pack() -> ResourcePack {
     pack.set_quest(QuestTables::default());
     let tip = PushTipsRow {
         push_tips_id: TIP,
+        watcher_id: TIP,
         reward_id: TIP_REWARD.0,
-        ..PushTipsRow::default()
     };
     let bare_tip = PushTipsRow {
         push_tips_id: BARE_TIP,
