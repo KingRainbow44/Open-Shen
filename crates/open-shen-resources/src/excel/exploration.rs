@@ -1,8 +1,195 @@
-use open_shen_types::{GroupId, ItemId, MainQuestId, MonsterId, QuestId, RewardId};
+use open_shen_types::{
+    GroupId, ItemCount, ItemId, MainQuestId, MonsterId, QuestId, RewardId, SceneId,
+};
 use serde::{Deserialize, Deserializer};
 
+use super::item_counts;
 use super::watcher::TriggerConfig;
 use crate::table::Row;
+
+/// `CityLevelupConfigData`: what reaching `level` costs and pays; level 1 is the start.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CityLevelupRow {
+    pub city_id: u32,
+    pub level: u32,
+    pub scene_id: SceneId,
+    pub consume_item: CityLevelupCost,
+    /// Padding dropped.
+    #[serde(deserialize_with = "city_actions")]
+    pub action_vec: Vec<CityLevelupAction>,
+    #[serde(rename = "rewardID")]
+    pub reward_id: RewardId,
+}
+
+impl Row for CityLevelupRow {
+    type Key = (u32, u32);
+
+    fn key(&self) -> (u32, u32) {
+        (self.city_id, self.level)
+    }
+}
+
+/// Oculi offered towards the level: crystals, in official terms.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CityLevelupCost {
+    pub item_id: ItemId,
+    pub item_num: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CityLevelupAction {
+    #[serde(rename = "type")]
+    pub kind: WorldAreaAction,
+    pub param1_vec: Vec<u32>,
+    pub param2_vec: Vec<u32>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum WorldAreaAction {
+    #[default]
+    #[serde(rename = "WORLD_AREA_ACTION_NONE")]
+    None,
+    /// Stamina points, not the hundredths the stamina props hold.
+    #[serde(rename = "WORLD_AREA_ACTION_IMPROVE_STAMINA")]
+    ImproveStamina,
+    #[serde(rename = "WORLD_AREA_ACTION_UNLOCK_FORCE")]
+    UnlockForce,
+    #[serde(rename = "WORLD_AREA_ACTION_UNLOCK_DUNGEON_ENTRANCE")]
+    UnlockDungeonEntrance,
+    /// `param1Vec` the old gadget, `param2Vec` the new one, in the city's scene.
+    #[serde(rename = "WORLD_AREA_ACTION_ACTIVATE_ITEM")]
+    ActivateItem,
+    #[serde(rename = "WORLD_AREA_ACTION_UNLOCK_DYNAMIC_HARD")]
+    UnlockDynamicHard,
+    #[serde(rename = "WORLD_AREA_ACTION_UNLOCK_AIR_PORTAL")]
+    UnlockAirPortal,
+    #[serde(rename = "WORLD_AREA_ACTION_NOTIFY_GROUP")]
+    NotifyGroup,
+    #[serde(other)]
+    Unknown,
+}
+
+fn city_actions<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<CityLevelupAction>, D::Error> {
+    let actions = Vec::<CityLevelupAction>::deserialize(deserializer)?;
+    Ok(actions
+        .into_iter()
+        .filter(|action| action.kind != WorldAreaAction::None)
+        .collect())
+}
+
+/// `OfferingLevelUpExcelConfigData`; the pack omits a zero `level`, so a starting row reads 0.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OfferingLevelRow {
+    pub offering_id: u32,
+    pub level: u32,
+    #[serde(deserialize_with = "item_counts")]
+    pub consume_item_config_vec: Vec<ItemCount>,
+    /// Padding dropped.
+    #[serde(deserialize_with = "offering_actions")]
+    pub action_vec: Vec<OfferingAction>,
+    pub reward_id: RewardId,
+    pub is_auto_take_reward: bool,
+}
+
+impl Row for OfferingLevelRow {
+    type Key = (u32, u32);
+
+    fn key(&self) -> (u32, u32) {
+        (self.offering_id, self.level)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OfferingAction {
+    pub action_type: OfferingActionType,
+    /// `"133008191"` for a group, `"100003,1"` for a chain and its level.
+    pub param: String,
+}
+
+/// The 3.4 action types; later ones (unique items, quest vars, stamina) read as `Unknown`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum OfferingActionType {
+    #[default]
+    #[serde(rename = "OFFERING_ACTION_NONE")]
+    None,
+    #[serde(rename = "OFFERING_ACTION_NOTIFY_GROUP")]
+    NotifyGroup,
+    #[serde(rename = "OFFERING_ACTION_OPEN_ROUTINE")]
+    OpenRoutine,
+    #[serde(rename = "OFFERING_ACTION_CLOSE_ROUTINE")]
+    CloseRoutine,
+    #[serde(rename = "OFFERING_ACTION_SET_GADGET_CHAIN_LEVEL")]
+    SetGadgetChainLevel,
+    #[serde(other)]
+    Unknown,
+}
+
+fn offering_actions<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<OfferingAction>, D::Error> {
+    let actions = Vec::<OfferingAction>::deserialize(deserializer)?;
+    Ok(actions
+        .into_iter()
+        .filter(|action| action.action_type != OfferingActionType::None)
+        .collect())
+}
+
+/// `OfferingVersionExcelConfigData`: one version's level cap; the highest cap of an offering wins.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OfferingVersionRow {
+    pub id: u32,
+    pub offering_id: u32,
+    pub level_limit: u32,
+}
+
+impl Row for OfferingVersionRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `OfferingOpenStateConfigData`: who may offer, and how the level cap is read.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OfferingOpenStateRow {
+    pub offering_id: u32,
+    /// An official `OpenStateType` name.
+    pub open_state: String,
+    pub is_continuous_level_up: bool,
+    pub is_allow_host_in_mp_mode: bool,
+    pub activity_id: u32,
+    pub max_level_limit_type: OfferingMaxLevelLimit,
+}
+
+impl Row for OfferingOpenStateRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.offering_id
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum OfferingMaxLevelLimit {
+    #[default]
+    #[serde(rename = "OFFERING_MAX_LEVEL_LIMIT_NORMAL")]
+    Normal,
+    /// Capped by the Michiae Matsuri activity.
+    #[serde(rename = "OFFERING_MAX_LEVEL_LIMIT_MICHIAE")]
+    Michiae,
+    #[serde(other)]
+    Unknown,
+}
 
 /// `ExploreAreaTotalExpExcelConfigData`: the points that make a level 1 area 100%.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -269,6 +456,103 @@ fn entrance_conds<'de, D: Deserializer<'de>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_city_levelup_row_reads_its_7_2_keys_without_action_padding() {
+        let row: CityLevelupRow = serde_json::from_str(
+            r#"{"actionVec": [{"param1Vec": [7], "type": "WORLD_AREA_ACTION_IMPROVE_STAMINA"},
+                {"param1Vec": [1], "type": "WORLD_AREA_ACTION_UNLOCK_FORCE"},
+                {"param1Vec": [70220012], "param2Vec": [70220011],
+                 "type": "WORLD_AREA_ACTION_ACTIVATE_ITEM"}, {}, {}],
+                "cityId": 1, "consumeItem": {"itemId": 107001, "itemNum": 1}, "level": 2,
+                "rewardID": 210312, "sceneId": 3}"#,
+        )
+        .unwrap();
+        let start: CityLevelupRow = serde_json::from_str(
+            r#"{"actionVec": [{}, {}], "cityId": 3, "consumeItem": {}, "level": 1, "sceneId": 3}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.key(), (1, 2));
+        assert_eq!(row.scene_id, SceneId(3));
+        assert_eq!(row.consume_item.item_id, ItemId(107001));
+        assert_eq!(row.consume_item.item_num, 1);
+        assert_eq!(row.reward_id, RewardId(210312));
+        let kinds: Vec<_> = row.action_vec.iter().map(|action| action.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                WorldAreaAction::ImproveStamina,
+                WorldAreaAction::UnlockForce,
+                WorldAreaAction::ActivateItem
+            ]
+        );
+        assert_eq!(row.action_vec[2].param2_vec, [70220011]);
+        assert!(start.action_vec.is_empty());
+        assert_eq!(start.consume_item.item_num, 0);
+        assert_eq!(start.reward_id, RewardId(0));
+    }
+
+    #[test]
+    fn an_offering_level_row_without_a_level_reads_level_zero() {
+        let first: OfferingLevelRow = serde_json::from_str(
+            r#"{"actionVec": [{}, {}], "consumeItemConfigVec": [{}, {}], "offeringId": 2,
+                "rewardId": 311201}"#,
+        )
+        .unwrap();
+        let row: OfferingLevelRow = serde_json::from_str(
+            r#"{"actionVec": [{"actionType": "OFFERING_ACTION_SET_GADGET_CHAIN_LEVEL",
+                "param": "100003,2"}, {"actionType": "OFFERING_ACTION_GRANT_UNIQUE_ITEM"}],
+                "consumeItemConfigVec": [{"count": 8, "id": 107016}, {"count": 1, "id": 101644}],
+                "isAutoTakeReward": true, "level": 2, "offeringId": 3, "rewardId": 312002}"#,
+        )
+        .unwrap();
+
+        assert_eq!(first.key(), (2, 0));
+        assert!(first.consume_item_config_vec.is_empty() && first.action_vec.is_empty());
+        assert_eq!(row.key(), (3, 2));
+        assert!(row.is_auto_take_reward);
+        let cost = [(107016, 8), (101644, 1)].map(|(id, count)| ItemCount {
+            item: ItemId(id),
+            count,
+        });
+        assert_eq!(row.consume_item_config_vec, cost);
+        assert_eq!(
+            row.action_vec[0].action_type,
+            OfferingActionType::SetGadgetChainLevel
+        );
+        assert_eq!(row.action_vec[0].param, "100003,2");
+        assert_eq!(row.action_vec[1].action_type, OfferingActionType::Unknown);
+    }
+
+    #[test]
+    fn offering_version_and_open_state_rows_read_their_7_2_keys() {
+        let version: OfferingVersionRow =
+            serde_json::from_str(r#"{"id": 2, "levelLimit": 30, "offeringId": 2}"#).unwrap();
+        let open: OfferingOpenStateRow = serde_json::from_str(
+            r#"{"activityId": 2011, "isAllowHostInMpMode": true,
+                "itemLimit": "ITEM_LIMIT_ACTIVITY_MICHIAE_MATSURI",
+                "maxLevelLimitType": "OFFERING_MAX_LEVEL_LIMIT_MICHIAE", "offeringId": 4,
+                "openState": "OPEN_STATE_MICHIAE_CASKET"}"#,
+        )
+        .unwrap();
+        let tree: OfferingOpenStateRow = serde_json::from_str(
+            r#"{"isContinuousLevelUp": true, "offeringId": 2,
+                "maxLevelLimitType": "OFFERING_MAX_LEVEL_LIMIT_NORMAL",
+                "openState": "OPEN_STATE_ORAIONOKAMI"}"#,
+        )
+        .unwrap();
+
+        assert_eq!((version.key(), version.offering_id), (2, 2));
+        assert_eq!(version.level_limit, 30);
+        assert_eq!(open.key(), 4);
+        assert_eq!(open.open_state, "OPEN_STATE_MICHIAE_CASKET");
+        assert!(open.is_allow_host_in_mp_mode && !open.is_continuous_level_up);
+        assert_eq!(open.activity_id, 2011);
+        assert_eq!(open.max_level_limit_type, OfferingMaxLevelLimit::Michiae);
+        assert!(tree.is_continuous_level_up);
+        assert_eq!(tree.max_level_limit_type, OfferingMaxLevelLimit::Normal);
+    }
 
     #[test]
     fn an_explore_total_reads_its_reputation_ratio() {

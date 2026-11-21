@@ -1,0 +1,4 @@
+[
+  {"actionVec": [{}], "cityId": 1, "consumeItem": {}, "level": 1, "rewardID": 1001, "sceneId": 3},
+  {"actionVec": [{"param1Vec": [5], "type": "WORLD_AREA_ACTION_IMPROVE_STAMINA"}], "cityId": 1, "consumeItem": {"itemId": 101, "itemNum": 1}, "level": 2, "rewardID": 1002, "sceneId": 3}
+]

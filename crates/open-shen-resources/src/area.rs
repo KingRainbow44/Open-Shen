@@ -35,7 +35,8 @@ use crate::excel::dungeon::{
     DungeonSerialRow,
 };
 use crate::excel::exploration::{
-    ExploreAreaTotalRow, InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow,
+    CityLevelupRow, ExploreAreaTotalRow, InvestigationMonsterRow, InvestigationRow,
+    InvestigationTargetRow, OfferingLevelRow, OfferingOpenStateRow, OfferingVersionRow,
     ReputationCityRow, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
     ReputationQuestRow,
 };
@@ -177,7 +178,11 @@ const FETTER_EXCELS: [&str; 5] = [
     "ExcelBinOutput/PhotographPosenameExcelConfigData.json",
     "ExcelBinOutput/PhotographExpressionExcelConfigData.json",
 ];
+const CITY_LEVELUP_EXCEL: &str = "ExcelBinOutput/CityLevelupConfigData.json";
 const EXPLORE_AREA_TOTAL_EXCEL: &str = "ExcelBinOutput/ExploreAreaTotalExpExcelConfigData.json";
+const OFFERING_LEVEL_EXCEL: &str = "ExcelBinOutput/OfferingLevelUpExcelConfigData.json";
+const OFFERING_OPEN_STATE_EXCEL: &str = "ExcelBinOutput/OfferingOpenStateConfigData.json";
+const OFFERING_VERSION_EXCEL: &str = "ExcelBinOutput/OfferingVersionExcelConfigData.json";
 const REPUTATION_CITY_EXCEL: &str = "ExcelBinOutput/ReputationCityExcelConfigData.json";
 const REPUTATION_LEVEL_EXCEL: &str = "ExcelBinOutput/ReputationLevelExcelConfigData.json";
 const REPUTATION_EXPLORE_EXCEL: &str = "ExcelBinOutput/ReputationExploreExcelConfigData.json";
@@ -484,9 +489,11 @@ pub struct TowerTables {
     pub overrides: Table<TowerScheduleOverride>,
 }
 
-/// Explore points, city reputation and the handbook (plan 069 stage 2).
+/// Statues, offerings, explore points, city reputation and the handbook (plan 069).
 #[derive(Debug, Default)]
 pub struct ExplorationTables {
+    /// Keyed by city and level.
+    pub city_levelups: Table<CityLevelupRow>,
     pub explore_totals: Table<ExploreAreaTotalRow>,
     pub reputation_cities: Table<ReputationCityRow>,
     /// Keyed by city and level.
@@ -498,6 +505,10 @@ pub struct ExplorationTables {
     pub investigations: Table<InvestigationRow>,
     pub investigation_targets: Table<InvestigationTargetRow>,
     pub investigation_monsters: Table<InvestigationMonsterRow>,
+    /// Keyed by offering and level.
+    pub offering_levels: Table<OfferingLevelRow>,
+    pub offering_open_states: Table<OfferingOpenStateRow>,
+    pub offering_versions: Table<OfferingVersionRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1174,6 +1185,7 @@ impl ExplorationTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
         let tables = Self {
+            city_levelups: load.read_table(CITY_LEVELUP_EXCEL),
             explore_totals: load.read_table(EXPLORE_AREA_TOTAL_EXCEL),
             reputation_cities: load.read_table(REPUTATION_CITY_EXCEL),
             reputation_levels: load.read_table(REPUTATION_LEVEL_EXCEL),
@@ -1183,12 +1195,16 @@ impl ExplorationTables {
             investigations: load.read_table(INVESTIGATION_EXCEL),
             investigation_targets: load.read_table(INVESTIGATION_TARGET_EXCEL),
             investigation_monsters: load.read_table(INVESTIGATION_MONSTER_EXCEL),
+            offering_levels: load.read_table(OFFERING_LEVEL_EXCEL),
+            offering_open_states: load.read_table(OFFERING_OPEN_STATE_EXCEL),
+            offering_versions: load.read_table(OFFERING_VERSION_EXCEL),
         };
         load.finish(tables)
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![
+            self.city_levelups.len(),
             self.explore_totals.len(),
             self.reputation_cities.len(),
             self.reputation_levels.len(),
@@ -1198,6 +1214,9 @@ impl ExplorationTables {
             self.investigations.len(),
             self.investigation_targets.len(),
             self.investigation_monsters.len(),
+            self.offering_levels.len(),
+            self.offering_open_states.len(),
+            self.offering_versions.len(),
         ]
     }
 }

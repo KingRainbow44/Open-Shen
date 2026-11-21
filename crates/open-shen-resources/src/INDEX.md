@@ -140,7 +140,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   its padded `DungeonPassCond`s, `DungeonSerialRow` (boss chest claims and resin) and
   `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
   `CHGDPBMNDEF`).
-- `excel/exploration.rs`: 069's stage 2 rows: `ExploreAreaTotalRow` (with `reputationRatio`),
+- `excel/exploration.rs`: 069's rows: `CityLevelupRow` (`WorldAreaAction`s without padding),
+  `OfferingLevelRow` (`OfferingActionType`), `OfferingVersionRow`, `OfferingOpenStateRow`
+  (`OfferingMaxLevelLimit`), `ExploreAreaTotalRow` (with `reputationRatio`),
   `ReputationCityRow`, `ReputationLevelRow`, `ReputationExploreRow`, `ReputationQuestRow`,
   `ReputationEntranceRow` (`ReputationEntrance`, `EntranceCond` without padding),
   `InvestigationRow`, `InvestigationTargetRow` (a watcher `TriggerConfig`) and

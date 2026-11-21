@@ -9,12 +9,13 @@ use open_shen_resources::{
     AvatarIdentityType, BuffStackType, CombatProperty, ConfigPredicate, CookFoodType, CountRange,
     DropEntry, DungeonEntryRow, DynamicFloat, ExpeditionOpenCondType, GivingMethod, ItemUseOp,
     ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType,
-    MixinKind, MixinParams, NameKind, NameMatch, Op, OpenStateCondType, OverlaySource, PackDir,
-    PackError, PathHash, PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType,
-    QuestContentType, QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack,
-    ResourcesConfig, ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType,
-    SubfieldEntityType, TalentMixin, TalentType, Token, TypeName, WatcherPredicateType,
-    WatcherTriggerType, WorldAreaType, ZONE_AMBUSH_MONSTER, key_hash,
+    MixinKind, MixinParams, NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType,
+    OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind, PredicateParams,
+    QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables, RecipeType,
+    RefreshType, ResourcePack, ResourcesConfig, ScenePointKind, SceneRouteType, ServerBuffType,
+    Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
+    WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER,
+    key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -2837,5 +2838,37 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
     assert_eq!(
         target.trigger_config.trigger,
         TypeName::Known(WatcherTriggerType::UnlockArea)
+    );
+
+    let stage_1 = (
+        tables.city_levelups.len(),
+        tables.offering_levels.len(),
+        tables.offering_versions.len(),
+        tables.offering_open_states.len(),
+    );
+    assert_eq!(stage_1, (80, 360, 18, 24));
+    let statue = tables.city_levelups.get((1, 2)).unwrap();
+    assert_eq!(statue.consume_item.item_id, ItemId(107001));
+    assert_eq!(statue.reward_id, RewardId(210312));
+    assert_eq!(statue.action_vec.len(), 3);
+    assert_eq!(statue.action_vec[0].kind, WorldAreaAction::ImproveStamina);
+    assert_eq!(statue.action_vec[0].param1_vec, [7]);
+    let tree = tables.offering_levels.get((1, 2)).unwrap();
+    let fruit = ItemCount {
+        item: ItemId(107010),
+        count: 10,
+    };
+    assert_eq!(tree.consume_item_config_vec, [fruit]);
+    assert_eq!(
+        tree.action_vec[0].action_type,
+        OfferingActionType::NotifyGroup
+    );
+    assert_eq!(tree.action_vec[0].param, "133008191");
+    assert!(
+        tables
+            .offering_open_states
+            .get(2)
+            .unwrap()
+            .is_continuous_level_up
     );
 }
