@@ -54,15 +54,24 @@ fn lines(pairs: &[(ItemId, u32)]) -> Vec<ItemCount> {
     lines.collect()
 }
 
-/// Official `Home::notifyAllDataToPlayer`, 052's order: basic info, then comfort.
+/// On a player told the home's data on their first home scene of this world.
+#[derive(Component)]
+struct EntryNotified;
+
+/// Official `Home::notifyAllDataToPlayer` from `playerEnter`, so a scene jump sends nothing.
 fn entered_home_scene(world: &mut World, event: &EnteredScene) {
     let Some(root) = home_root(world) else {
         return;
     };
-    let owner = world.resource::<WorldOwner>().uid;
-    if event.uid == owner
-        && let Some(player) = world.resource::<PlayerIndex>().get(owner)
-    {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    if world.get::<EntryNotified>(player).is_some() {
+        return;
+    }
+
+    world.entity_mut(player).insert(EntryNotified);
+    if event.uid == world.resource::<WorldOwner>().uid {
         sync_owner_facts(world, root, player);
     }
     let Some(info) = basic_info(world) else {
@@ -472,6 +481,26 @@ mod tests {
             kind: SceneKind::HomeWorld,
             owner_uid: OWNER,
         }
+    }
+
+    fn basic_infos_sent(world: &mut World) -> usize {
+        let sent = world.resource_mut::<Outbox>().take();
+        let infos = sent
+            .into_iter()
+            .filter(|outbound| HomeBasicInfoNotify::try_from(outbound.packet.clone()).is_ok());
+        infos.count()
+    }
+
+    #[test]
+    fn a_move_between_home_scenes_sends_no_second_basic_info() {
+        let (mut world, _) = home(shop_pack(), SATURDAY, &[OWNER]);
+
+        entered_home_scene(&mut world, &entered(OWNER));
+        let first = basic_infos_sent(&mut world);
+        entered_home_scene(&mut world, &entered(OWNER));
+        let second = basic_infos_sent(&mut world);
+
+        assert_eq!((first, second), (1, 0));
     }
 
     #[test]
