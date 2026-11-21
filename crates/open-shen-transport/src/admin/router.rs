@@ -246,8 +246,9 @@ impl AdminRouter {
     ) -> Result<UidStandingRsp, AdminError> {
         let scope = self.scope(region.as_ref());
         let uid = Uid(request.uid);
+        let kick = Kick::After("banned");
         let banned = self
-            .uid_standing_call(&scope, &dbgate::PLAYER_BAN, &request, uid, Kick::After)
+            .uid_standing_call(&scope, &dbgate::PLAYER_BAN, &request, uid, kick)
             .await;
 
         self.finish(caller, "ban_player", &scope, Some(uid), banned)
@@ -265,7 +266,11 @@ impl AdminRouter {
         let scope = self.scope(region.as_ref());
         let (rpc, op, kick) = match change {
             StandingChange::Unban => (&dbgate::PLAYER_UNBAN, "unban_player", Kick::No),
-            StandingChange::Delete => (&dbgate::PLAYER_DELETE, "delete_player", Kick::After),
+            StandingChange::Delete => (
+                &dbgate::PLAYER_DELETE,
+                "delete_player",
+                Kick::After("deleted"),
+            ),
             StandingChange::Reactivate => {
                 (&dbgate::PLAYER_REACTIVATE, "reactivate_player", Kick::No)
             }
@@ -1012,10 +1017,14 @@ impl AdminRouter {
             refused => return Err(AdminError::Rejected(refused)),
         }
 
-        if kick == Kick::After {
+        if let Kick::After(done) = kick {
             match self.kick(scope, uid).await {
                 Ok(_) | Err(AdminError::PlayerOffline(_)) => {}
-                Err(error) => return Err(error),
+                Err(error) => {
+                    return Err(AdminError::Internal(format!(
+                        "player {uid} {done}, but the kick failed: {error}"
+                    )));
+                }
             }
         }
 
@@ -1466,11 +1475,11 @@ const MAX_BLOCKS_PER_DELETE: usize = 1000;
 /// 036's `CalendarKind` codes: activity, gacha banner, battle pass season.
 const CALENDAR_KINDS: [u32; 3] = [1, 2, 3];
 
-/// Whether a uid's session is kicked once dbgate took the change.
+/// Whether a uid's session is kicked once dbgate took the change; `After` names the change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kick {
     No,
-    After,
+    After(&'static str),
 }
 
 #[derive(Default)]
@@ -3031,6 +3040,37 @@ mod tests {
         let banned = router(&bus).ban_uid(&token(), None, ban).await;
 
         assert!(banned.is_ok(), "{banned:?}");
+    }
+
+    #[tokio::test]
+    async fn a_failed_kick_after_a_uid_ban_or_delete_says_the_change_was_stored() {
+        let bus = InProcessBus::new();
+        let dbgate = || broker(&bus, ServiceKind::Dbgate, 1);
+        let ban = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_BAN);
+        let _bans = fake(dbgate(), ban, |_| UidStandingRsp::default()).await;
+        let delete = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_DELETE);
+        let _deletes = fake(dbgate(), delete, |_| UidStandingRsp::default()).await;
+        let refused = |_: &KickPlayerReq| KickPlayerRsp {
+            retcode: Retcode::FAIL.0,
+            ..KickPlayerRsp::default()
+        };
+        let node = broker(&bus, ServiceKind::Node, 1);
+        let _kicks = fake(node, |node| node.route(&node::PLAYER_KICK), refused).await;
+        let _audits = answered_audits(&bus).await;
+        let router = router(&bus);
+
+        let ban = BanUidReq {
+            uid: UID.0,
+            ..BanUidReq::default()
+        };
+        let banned = router.ban_uid(&token(), None, ban).await;
+        let delete = StandingChange::Delete;
+        let deleted = router.uid_standing(&token(), None, delete, UID).await;
+
+        let kick = AdminError::Rejected(Retcode::FAIL);
+        let stored = |done| format!("player {UID} {done}, but the kick failed: {kick}");
+        assert_eq!(banned, Err(AdminError::Internal(stored("banned"))));
+        assert_eq!(deleted, Err(AdminError::Internal(stored("deleted"))));
     }
 
     #[tokio::test]
