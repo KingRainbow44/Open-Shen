@@ -27,7 +27,7 @@ Builds `src/open-shen-game/src/console/`, the game server's side of admin operat
 - the region-wide command table: each game server reports the commands it registered to node, and
   a command runs only on a game server that registered it;
 - names in commands: item, monster, gadget, avatar, quest and scene arguments accept a name from
-  the resource pack's name index as well as an id;
+  the resource pack's name index as well as an id (`avatar add` in English only);
 - the chat frontend: a built-in server contact in every friend list, private messages to it
   parsed as commands, replies sent back as chat messages;
 - the stdin frontend for the game server and the all-in-one binary;
@@ -241,6 +241,7 @@ pub enum CommandError {
 | `recharge` | | `recharge mcoin\|card <config_id>` | `command.recharge` | Online | `GrantProduct` | 064 |
 | `openstate` | | `openstate <id> [value] \| openstate all` | `command.openstate` | Online | custom | 054 |
 | `relog` | `reconnect` | `relog` | `command.relog` | Online | custom | the target's game |
+| `avatar` | | `avatar add <avatar_id>` | `command.avatar` | Online | custom | 056 |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
 
 Limits checked by the parsers (agent): `count` 1 to 1,000,000 for items and 1 to 50 for spawns;
@@ -270,6 +271,21 @@ stored state, as official GM `OPENSTATE all`. `relog` sends the target a
 `ClientReconnectNotify` with reason `NONE`, official GM `RECONNECT`; the client drops to the
 login screen and logs back in by itself. Named `relog` as requested, with official's
 `reconnect` as an alias (agent).
+
+`avatar add <avatar_id>` is official GM `AVATAR ADD` (`procAvatar`): 056's `obtain` with
+`ActionReasonType::GM` and `AddNotify::Send`, official `addFormalAvatar` with `is_notify` set, so
+the avatar arrives with its initial weapon and `AvatarAddNotify`, and joins the current team of
+three or fewer outside co-op, all without a relog. A player still on the born screen (no avatar
+yet) is refused (`<uid> has not chosen a traveler yet`), since the born request then fails on
+`REPEAT_SET_PLAYER_BORN_DATA`. An id with no `AvatarExcelConfigData` row is
+refused (`no avatar <id>`), and so is an avatar already owned (`avatar <id> is already owned`),
+as official `addFormalAvatar` fails on `hasAvatar` rather than converting the duplicate to
+constellation items as a card does. Official has no level argument, so none is taken. Official
+`ADD` grants a trial avatar for a `TrialAvatarExcelConfigData` id first; 7.2's trial ids never
+collide with avatar ids, so they are refused as unknown, and the other `AVATAR` subcommands
+(`ADD_BATCH`, `DEL`, `CHANGE`, `ELEM` and the trial and slot ones) are not built. A name
+resolves through the pack's name index (`NameKind::Avatar`, `ArgReader::id`) in English only, as
+the world running a custom command does not know the caller's language (agent).
 
 Other plans' permission nodes, checked by their own code and listed by `help` under
 "other nodes": `testing.widget.ignore_cd` (072, the widget cooldown bypass).
@@ -352,7 +368,8 @@ pub struct Names<'a> { pub index: &'a NameIndex, pub lang: Lang, pub quests: &'a
   `PlayerLoginReq.language_type` and `PlayerSetLanguageReq`), else `[game.console] language`
   (default `EN`, parsed into a `Lang` at startup, an unknown name failing the config load).
   The stdin operator and token callers use the config language.
-- `give`, `spawn`, `quest` and `tp`'s scene take names; ids keep working unchanged.
+- `give`, `spawn`, `quest`, `tp`'s scene and `avatar add` take names; ids keep working
+  unchanged.
 
 Line grammar, the same in every frontend (agent, after Grasscutter's `@uid`):
 
@@ -760,6 +777,11 @@ Unit tests:
   `a_refusal_writes_one_audit_row`, `a_local_run_writes_one_audit_row`,
   `an_account_call_passes_the_callers_own_set_as_held`, `a_refresh_replaces_the_table` (through
   `Console::refresh`).
+- `commands.rs` (test world over the fixture pack plus a Xingqiu row and name):
+  `avatar_add_obtains_a_new_avatar` (the `AvatarAddNotify` included),
+  `avatar_add_takes_an_english_avatar_name`,
+  `avatar_add_refuses_a_player_still_on_the_born_screen`,
+  `avatar_add_refuses_an_owned_or_unknown_avatar_and_a_bad_line`.
 - `exec.rs` (test world built with the real owning plugins and a test resource pack):
   `a_rejected_grant_leaves_the_bag_unchanged`, `heal_restores_every_team_avatar`,
   `a_currency_prop_grants_or_pays_the_difference`,
@@ -809,6 +831,8 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   `granted product 101 to <uid>` and the Welkin card's first 90 Primogems arrive.
 - [ ] **In-game:** type `relog @<uid>` on stdin; the client returns to the login screen,
   reconnects by itself and enters the world again.
+- [ ] **In-game:** type `avatar add 10000025 @<uid>` on stdin (Xingqiu), then open Party Setup
+  without a relog; Xingqiu is listed and can be put in the team.
 - [ ] **In-game:** type `permission set <account_id> command.give` on stdin; that account's
   `give 202 1` to the Server contact then works without a relog. From a player holding only
   `admin.account.permissions` and `command.give`, `permission set <id> command.*` replies no
@@ -1104,3 +1128,21 @@ None.
   official name as its alias, and no unit test for `relog`, a single send whose effect only shows
   on a client. `openstate` and `relog` added to the stock table. The `openstate all` check in
   `console/INDEX.md` is unticked and the `relog` check recorded unticked; neither run.
+- [11-21-2026] (15:25:09) Human request (2026-11-21, testers need a character of a given element)
+  on `feat/game-console-avatar-add`: new stock `avatar add <avatar_id>` (node `command.avatar`,
+  Online, custom), official GM `AVATAR ADD` through 056's `obtain` with `AddNotify::Send`,
+  refusing an id without an avatar row and an avatar already owned. Agent picks: no alias, since
+  `avatar add` is already official's own spelling; no level argument, as official has none; ids
+  only, no names, since a custom command's args reach the world raw; official's trial branch and
+  the other `AVATAR` subcommands not built. Tests seen failing on a `todo!()` stub first:
+  `avatar_add_obtains_a_new_avatar` and
+  `avatar_add_refuses_an_owned_or_unknown_id_and_a_bad_line`. The in-game check is recorded
+  unticked in `console/INDEX.md`, not run.
+- [11-21-2026] (16:42:54) Review fixes on `feat/game-console-avatar-add`: `avatar add` refuses a
+  player still on the born screen (no avatar yet), whose born request would then fail; and a
+  non-numeric argument resolves as an English avatar name through the pack's name index,
+  replacing the earlier ids-only pick. Tests seen failing first:
+  `avatar_add_refuses_a_player_still_on_the_born_screen`,
+  `avatar_add_takes_an_english_avatar_name` and the unknown-name case of
+  `avatar_add_refuses_an_owned_or_unknown_avatar_and_a_bad_line`. In-game check still unticked,
+  not run.

@@ -3,18 +3,19 @@
 use std::ops::RangeInclusive;
 
 use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, Recipient, World, send};
+use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, by_id, count, obtain};
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_quest::report::{QuestReport, render_json, render_text, report_live};
-use open_shen_proto::game::ClientReconnectNotify;
-use open_shen_resources::NameKind;
+use open_shen_proto::game::{ActionReasonType, ClientReconnectNotify};
+use open_shen_resources::{Lang, NameKind};
 use open_shen_transport::admin::{
     AdminOp, AnnounceOp, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp, KickOp, OnlineCountOp,
     ProductKind, QuestAction, QuestOp, SendMailOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp,
     UnlockMapOp, admin_op,
 };
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
-use open_shen_types::{ItemCount, ItemId, MainQuestId};
+use open_shen_types::{AvatarId, ItemCount, ItemId, MainQuestId};
 
 use super::args::{ArgError, ArgReader, Names};
 use super::{AccountCall, Builtin, CommandSpec, SpecKind, TargetRule};
@@ -206,6 +207,15 @@ pub fn stock() -> Vec<CommandSpec> {
             target: TargetRule::Online,
             kind: SpecKind::Custom(relog),
         },
+        CommandSpec {
+            name: "avatar",
+            aliases: &[],
+            usage: "avatar add <avatar_id>",
+            summary: "give the player an avatar",
+            node: Some("command.avatar"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(avatar),
+        },
     ]
 }
 
@@ -245,6 +255,47 @@ fn relog(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Strin
         ClientReconnectNotify::default(),
     );
     Ok(vec![format!("sent {uid} back to log in")])
+}
+
+/// Official GM `AVATAR ADD`: an owned id is refused, not turned into constellation items.
+fn avatar(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let usage = || "usage: avatar add <avatar_id>".to_owned();
+    let [add, _] = args else {
+        return Err(usage());
+    };
+    if !add.eq_ignore_ascii_case("add") {
+        return Err(usage());
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    // The world never learns the caller's language, so names are English.
+    let names = Names {
+        index: data.names(),
+        lang: Lang::En,
+        quests: data.quest(),
+    };
+    let id = ArgReader::new(&args[1..])
+        .id("avatar_id", NameKind::Avatar, &names)
+        .map_err(|error| error.to_string())?;
+    let id = AvatarId(id);
+
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    // The born request refuses a player who already has an avatar.
+    if count(world, player) == 0 {
+        return Err(format!("{uid} has not chosen a traveler yet"));
+    }
+
+    if data.avatar().avatars.get(id).is_none() {
+        return Err(format!("no avatar {}", id.0));
+    }
+    if by_id(world, player, id).is_some() {
+        return Err(format!("avatar {} is already owned", id.0));
+    }
+
+    match obtain(world, player, id, ActionReasonType::GM, AddNotify::Send) {
+        ObtainOutcome::Created { .. } => Ok(vec![format!("added avatar {}", id.0)]),
+        outcome => Err(format!("avatar {} not added: {outcome:?}", id.0)),
+    }
 }
 
 fn op(op: admin_op::Op) -> AdminOp {
@@ -566,10 +617,20 @@ fn strip_prefix_ignoring_case<'a>(word: &'a str, prefix: &str) -> &'a str {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::path::Path;
+    use std::sync::Arc;
+    use std::{env, fs, process, thread};
 
-    use open_shen_resources::{Lang, NameIndex, NameRow, QuestTables};
+    use open_shen_ecs::prelude::{Outbox, PlayerIndex, SignalQueue, WallClock, spawn_player};
+    use open_shen_player_core::item::BagLimits;
+    use open_shen_proto::Packet;
+    use open_shen_resources::{
+        Area, Lang, NameIndex, NameRow, PackDir, QuestTables, ResourcePack, ResourcesConfig,
+    };
+    use open_shen_types::{Uid, UnixMillis};
 
     use super::*;
+    use crate::runtime::testing::copy_dir;
 
     fn index() -> NameIndex {
         let row = |kind, id, name: &str| NameRow {
@@ -981,6 +1042,145 @@ mod tests {
             args(&["--live", "--verbose"]),
             Err(ArgError::TrailingArgs("--verbose".to_owned()))
         );
+    }
+
+    /// The fixture pack plus Xingqiu, a copy of its traveller, so a born player has one to add.
+    fn avatar_pack() -> ResourcePack {
+        let fixture = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../crates/open-shen-resources/tests/fixtures/pack-minimal"
+        );
+        let root = env::temp_dir().join(format!(
+            "open-shen-game-avatar-{}-{}",
+            process::id(),
+            thread::current().name().unwrap_or("main").replace(':', "-")
+        ));
+        copy_dir(Path::new(fixture), &root);
+
+        let append = |file: &str, row: &dyn Fn(&mut serde_json::Value)| {
+            let path = root.join(file);
+            let mut rows: Vec<serde_json::Value> =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            let mut copy = rows[0].clone();
+            row(&mut copy);
+            rows.push(copy);
+            fs::write(&path, serde_json::to_vec(&rows).unwrap()).unwrap();
+        };
+        append("ExcelBinOutput/AvatarExcelConfigData.json", &|row| {
+            row["id"] = XINGQIU.into();
+        });
+        append("Index/Names/EN.json", &|row| {
+            *row = serde_json::json!({ "kind": "AVATAR", "id": XINGQIU, "name": "Xingqiu" });
+        });
+
+        let config = ResourcesConfig { path: root.clone() };
+        let pack = ResourcePack::load_from(&PackDir::open(&config).unwrap(), &Area::ALL).unwrap();
+        fs::remove_dir_all(&root).unwrap();
+        pack
+    }
+
+    const TRAVELLER: u32 = 10000901;
+    const XINGQIU: u32 = 10000025;
+
+    /// A player still on the born screen: no avatar yet.
+    fn unborn_world() -> (World, Entity) {
+        let mut world = World::new();
+        world.init_resource::<PlayerIndex>();
+        world.insert_resource(GameData(Arc::new(avatar_pack())));
+        world.insert_resource(BagLimits::default());
+        world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
+        world.init_resource::<Outbox>();
+        world.init_resource::<SignalQueue>();
+        let player = spawn_player(&mut world, Uid(100_000_001)).unwrap();
+        (world, player)
+    }
+
+    fn avatar_world() -> (World, Entity) {
+        let (mut world, player) = unborn_world();
+        let born = obtain(
+            &mut world,
+            player,
+            AvatarId(TRAVELLER),
+            ActionReasonType::GM,
+            AddNotify::Skip,
+        );
+        assert!(matches!(born, ObtainOutcome::Created { .. }), "{born:?}");
+        world.resource_mut::<Outbox>().take();
+        (world, player)
+    }
+
+    fn add(world: &mut World, player: Entity, line: &str) -> Result<Vec<String>, String> {
+        let words = super::super::args::tokenize(line).unwrap();
+        avatar(world, player, &words)
+    }
+
+    fn added_notify(world: &mut World) -> Option<u32> {
+        let sent = world.resource_mut::<Outbox>().take();
+        sent.into_iter().find_map(|sent| match sent.packet {
+            Packet::AvatarAddNotify(notify) => notify.avatar.map(|avatar| avatar.avatar_id),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn avatar_add_obtains_a_new_avatar() {
+        let (mut world, player) = avatar_world();
+
+        let added = add(&mut world, player, "add 10000025");
+
+        assert_eq!(added, Ok(vec!["added avatar 10000025".to_owned()]));
+        assert!(by_id(&world, player, AvatarId(XINGQIU)).is_some());
+        assert_eq!(added_notify(&mut world), Some(XINGQIU));
+    }
+
+    #[test]
+    fn avatar_add_takes_an_english_avatar_name() {
+        let (mut world, player) = avatar_world();
+
+        let added = add(&mut world, player, "add xingqiu");
+        let owned = add(&mut world, player, "add \"Fixture Traveller\"");
+
+        assert_eq!(added, Ok(vec!["added avatar 10000025".to_owned()]));
+        assert_eq!(added_notify(&mut world), Some(XINGQIU));
+        assert_eq!(owned, Err("avatar 10000901 is already owned".to_owned()));
+    }
+
+    #[test]
+    fn avatar_add_refuses_a_player_still_on_the_born_screen() {
+        let (mut world, player) = unborn_world();
+
+        let refused = add(&mut world, player, "add 10000025");
+
+        assert_eq!(
+            refused,
+            Err("100000001 has not chosen a traveler yet".to_owned())
+        );
+        assert_eq!(count(&world, player), 0);
+    }
+
+    #[test]
+    fn avatar_add_refuses_an_owned_or_unknown_avatar_and_a_bad_line() {
+        let (mut world, player) = avatar_world();
+        let usage = Err("usage: avatar add <avatar_id>".to_owned());
+
+        let cases = [
+            (
+                "add 10000901",
+                Err("avatar 10000901 is already owned".to_owned()),
+            ),
+            ("add 10000002", Err("no avatar 10000002".to_owned())),
+            (
+                "add nobody",
+                Err("no avatar_id is called nobody".to_owned()),
+            ),
+            ("add", usage.clone()),
+            ("add 10000025 90", usage.clone()),
+            ("del 10000025", usage.clone()),
+        ];
+        for (line, expected) in cases {
+            assert_eq!(add(&mut world, player, line), expected, "{line}");
+        }
+        assert_eq!(count(&world, player), 1);
     }
 
     #[test]
