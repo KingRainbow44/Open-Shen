@@ -261,16 +261,15 @@ pub fn effect_of(
         (WidgetKind::OneoffGatherPointDetector, _) => WidgetEffect::FindGatherPoint { material },
         (WidgetKind::LightStone, _) => WidgetEffect::FindSkyCrystal { material },
         (WidgetKind::TreasureMapDetector, _) => WidgetEffect::DetectTreasureSpots { material },
-        (WidgetKind::AttachAvatar | WidgetKind::AbilityGroupGenerator, _) => {
-            WidgetEffect::AttachAbility {
-                group: config
-                    .ability_group
-                    .clone()
-                    .ok_or(Retcode::NOT_FOUND_CONFIG)?,
-            }
-        }
+        (WidgetKind::AbilityGroupGenerator, _) => WidgetEffect::AttachAbility {
+            group: config
+                .ability_group
+                .clone()
+                .ok_or(Retcode::NOT_FOUND_CONFIG)?,
+        },
         (
-            WidgetKind::ClientCollector
+            WidgetKind::GadgetCreator
+            | WidgetKind::ClientCollector
             | WidgetKind::CaptureAnimal
             | WidgetKind::AttachAbilityGroup
             | WidgetKind::UseAttachAbilityTrigger

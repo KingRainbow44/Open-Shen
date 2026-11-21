@@ -50,7 +50,7 @@ fn the_legacy_names_resolve_25_of_the_7_2_widgets() {
     );
     let kind_of = |material| WidgetConfig::find(&data, ItemId(material)).unwrap().kind;
     assert_eq!(kind_of(220001), Some(WidgetKind::OneoffGatherPointDetector));
-    assert_eq!(kind_of(220014), Some(WidgetKind::AttachAvatar));
+    assert_eq!(kind_of(220014), Some(WidgetKind::AbilityGroupGenerator));
     assert_eq!(kind_of(220021), Some(WidgetKind::Activity));
     assert_eq!(kind_of(220029), Some(WidgetKind::AttachAbilityGroup));
 }

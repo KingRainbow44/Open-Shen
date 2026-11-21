@@ -8,7 +8,7 @@ pub enum WidgetKind {
     AnchorPoint,
     Bonfire,
     LunchBox,
-    AttachAvatar,
+    GadgetCreator,
     GadgetBuilder,
     OpenPage,
     ToyInstrument,
@@ -44,7 +44,7 @@ pub fn kind_of_type(name: &str) -> Option<WidgetKind> {
         "AnchorPoint" => WidgetKind::AnchorPoint,
         "Bonfire" => WidgetKind::Bonfire,
         "LunchBox" => WidgetKind::LunchBox,
-        "AttachAvatar" => WidgetKind::AttachAvatar,
+        "AdeptiAbode" => WidgetKind::GadgetCreator,
         "GadgetBuilder" => WidgetKind::GadgetBuilder,
         "OpenPage" => WidgetKind::OpenPage,
         "Instrument" => WidgetKind::ToyInstrument,
@@ -61,7 +61,8 @@ pub fn kind_of_type(name: &str) -> Option<WidgetKind> {
         "ScanCamera" => WidgetKind::ScanCamera,
         "TakePhoto" => WidgetKind::TakePhoto,
         "CaptureAnimal" => WidgetKind::CaptureAnimal,
-        "AbilityGroupGenerator" => WidgetKind::AbilityGroupGenerator,
+        // 3.4 has no attach avatar class: the generator took its rows.
+        "AbilityGroupGenerator" | "AttachAvatar" => WidgetKind::AbilityGroupGenerator,
         "UseAttachAbilityGroup" | "UseAttachAbilityGroupToy" => WidgetKind::AttachAbilityGroup,
         "UseAttachAbilityTrigger" => WidgetKind::UseAttachAbilityTrigger,
         "Feather" => WidgetKind::ThunderBirdFeather,
@@ -136,10 +137,10 @@ mod tests {
 
     #[test]
     fn a_recovered_name_that_disagrees_with_the_old_config_has_no_kind() {
-        let attach = row(
-            220014,
-            "ConfigWidgetToyAbilityGroupGenerator",
-            Some("ConfigWidgetAttachAvatar"),
+        let conflicting = row(
+            220017,
+            "ConfigWidgetToyGadgetBuilder",
+            Some("ConfigWidgetTakePhoto"),
         );
         let agreeing = row(
             220004,
@@ -147,14 +148,37 @@ mod tests {
             Some("ConfigWidgetClientCollector"),
         );
 
-        assert_eq!(kind_of(&attach), None);
+        assert_eq!(kind_of(&conflicting), None);
         assert_eq!(kind_of(&agreeing), Some(WidgetKind::ClientCollector));
+    }
+
+    #[test]
+    fn the_legacy_attach_avatar_is_the_ability_group_generator() {
+        let seelie = row(
+            220014,
+            "ConfigWidgetToyAbilityGroupGenerator",
+            Some("ConfigWidgetAttachAvatar"),
+        );
+        let legacy_only = row(220015, "DBDDDDGMNND", Some("ConfigWidgetAttachAvatar"));
+
+        assert_eq!(kind_of(&seelie), Some(WidgetKind::AbilityGroupGenerator));
+        assert_eq!(
+            kind_of(&legacy_only),
+            Some(WidgetKind::AbilityGroupGenerator)
+        );
+    }
+
+    #[test]
+    fn the_adepti_abode_is_a_gadget_creator() {
+        let abode = row(220040, "ConfigWidgetToyAdeptiAbode", None);
+
+        assert_eq!(kind_of(&abode), Some(WidgetKind::GadgetCreator));
     }
 
     #[test]
     fn a_material_with_no_known_kind_has_no_kind() {
         let obfuscated = row(220005, "MJDPJJBINAD", None);
-        let unknown_class = row(220040, "ConfigWidgetToyAdeptiAbode", None);
+        let unknown_class = row(220019, "JPOOPJPKPOC", Some("ConfigWidgetBlessingCamera"));
         let tables: WidgetTables = [obfuscated.clone(), unknown_class.clone()]
             .into_iter()
             .chain([row(
@@ -166,6 +190,6 @@ mod tests {
 
         assert_eq!(kind_of(&obfuscated), None);
         assert_eq!(kind_of(&unknown_class), None);
-        assert_eq!(unresolved(&tables), [ItemId(220005), ItemId(220040)]);
+        assert_eq!(unresolved(&tables), [ItemId(220005), ItemId(220019)]);
     }
 }
