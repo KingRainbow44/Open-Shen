@@ -176,6 +176,8 @@ fn write(
         entity.insert(TeamResonances(active.to_vec()));
     }
     write_scene_info(world, avatar);
+    // World-scene resends the list in `Phase::World`, which ran before this pass's rebuild.
+    world.resource_mut::<SignalQueue>().rerun_react();
 }
 
 #[cfg(test)]
