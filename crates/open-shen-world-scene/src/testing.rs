@@ -11,7 +11,7 @@ use open_shen_proto::game::{
     SceneInitFinishReq, VisionType, combat_invoke_entry::CombatData,
 };
 use open_shen_resources::{
-    AreaPolygon, ConstValueRow, ConstValues, ItemTables, LevelTagGroup, LevelTagGroupsRow,
+    AreaPolygon, CityRow, ConstValueRow, ConstValues, ItemTables, LevelTagGroup, LevelTagGroupsRow,
     LevelTagRow, ResourcePack, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables,
     SceneTagCond, SceneTagRow, Table, TransPointType, WeatherAreaShape, WeatherAreaShapes,
     WeatherRow, WorldAreaRow, WorldAreaShapes, WorldAreaType,
@@ -84,6 +84,8 @@ pub(crate) const SUB_AREA: u32 = 5;
 pub(crate) const LOCKED_WORLD_AREA: u32 = 9;
 /// Scene 3's level 1 area with no polygon; `AREA`'s is a 20 m square around the born point.
 pub(crate) const UNSHAPED_AREA: u32 = 7;
+/// Scene 3's level 1 area in no city; every other level 1 area is in one.
+pub(crate) const CITYLESS_AREA: u32 = 8;
 /// Scene 3, raining and closed by default; `LOCKED_WORLD_WEATHER` is scene 5's.
 pub(crate) const RAINY: WeatherAreaId = WeatherAreaId(1);
 pub(crate) const LOCKED_WORLD_WEATHER: WeatherAreaId = WeatherAreaId(2);
@@ -266,6 +268,17 @@ fn pack() -> ResourcePack {
         area(2, SceneId(3), WorldAreaType::Level2, AREA, SUB_AREA),
         area(3, LOCKED_WORLD, WorldAreaType::Level1, LOCKED_WORLD_AREA, 0),
         area(4, SceneId(3), WorldAreaType::Level1, UNSHAPED_AREA, 0),
+        area(5, SceneId(3), WorldAreaType::Level1, CITYLESS_AREA, 0),
+    ];
+    let cities = vec![
+        CityRow {
+            city_id: 1,
+            area_id_vec: vec![AREA, UNSHAPED_AREA],
+        },
+        CityRow {
+            city_id: 2,
+            area_id_vec: vec![LOCKED_WORLD_AREA],
+        },
     ];
     let square = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
     let road_points = square.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec();
@@ -343,6 +356,7 @@ fn pack() -> ResourcePack {
         scenes: Table::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
         points: [(SceneId(3), points), (DUNGEON, dungeon_points)].into(),
         world_areas: Table::from_rows("WorldAreaConfigData.json", areas).unwrap(),
+        cities: Table::from_rows("CityConfigData.json", cities).unwrap(),
         scene_tags: Table::from_rows("SceneTagConfigData.json", tags).unwrap(),
         level_tags: Table::from_rows("LevelTagExcelConfigData.json", level_tags).unwrap(),
         level_tag_groups: Table::from_rows("LevelTagGroupsExcelConfigData.json", level_tag_groups)
