@@ -28,6 +28,7 @@ use super::snapshot::{failed_settles, restore, room_bin};
 use super::wire::{self, RoomMeta};
 use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
 use crate::config::GcgConfig;
+use crate::metrics;
 use crate::offline::{self, Appended};
 use crate::proto::RoomBin;
 use crate::push::Pusher;
@@ -135,7 +136,7 @@ struct Writes {
     failures: u32,
     /// After a version conflict or an oversized room, since no later write would land.
     halted: bool,
-    /// The settles are queued, so the snapshot goes once no write is in flight.
+    /// Every settle is queued, so the snapshot goes once no write is in flight.
     settled: bool,
 }
 
@@ -143,6 +144,9 @@ struct Writes {
 type WriteKey = (usize, [u32; 2]);
 
 type WriteDone = (DuelId, Result<DataVersion, StoreError>, WriteKey);
+
+/// Whether every seat's settle of the duel is queued.
+type SettleDone = (DuelId, bool);
 
 /// One shard's rooms, run by one actor task so every room change is atomic.
 pub(super) struct Shard {
@@ -155,6 +159,7 @@ pub(super) struct Shard {
     rooms: BTreeMap<DuelId, Room>,
     writes: HashMap<DuelId, Writes>,
     pub(super) write_tasks: JoinSet<WriteDone>,
+    pub(super) settle_tasks: JoinSet<SettleDone>,
     side_tasks: JoinSet<()>,
 }
 
@@ -175,6 +180,7 @@ impl Shard {
             rooms: BTreeMap::new(),
             writes: HashMap::new(),
             write_tasks: JoinSet::new(),
+            settle_tasks: JoinSet::new(),
             side_tasks: JoinSet::new(),
         }
     }
@@ -403,11 +409,9 @@ impl Shard {
                 }
                 Err(error) => {
                     error!("duel {key} not restored, settled as disconnected: {error}");
-                    self.settle(failed);
                     if let Some(id) = self::key(key) {
-                        self.free(id);
+                        self.settle(id, failed);
                     }
-                    self.delete(key);
                 }
             }
         }
@@ -449,10 +453,27 @@ impl Shard {
             }
         }
         if writes.settled {
-            self.delete(id.0.get());
+            self.delete_snapshot(id);
             return;
         }
         self.write(id);
+    }
+
+    /// Every seat's settle is queued, so the snapshot goes; otherwise the next start settles again.
+    pub(super) fn settled(&mut self, (id, queued): SettleDone) {
+        if !queued {
+            error!(
+                "duel {} keeps its snapshot, a restart settles it again",
+                id.0
+            );
+            return;
+        }
+
+        let writes = self.writes.entry(id).or_default();
+        writes.settled = true;
+        if !writes.in_flight {
+            self.delete_snapshot(id);
+        }
     }
 
     async fn after_change(&mut self, id: DuelId, deliveries: Vec<Delivery>) {
@@ -467,20 +488,10 @@ impl Shard {
             if let Some(room) = self.rooms.get(&id) {
                 self.shared.unseat(room);
             }
-            self.settle(settles);
-            self.forget_snapshot(id);
+            self.settle(id, settles);
             return;
         }
         self.write(id);
-    }
-
-    /// A restart must not replay a settled room; a write still in flight deletes on landing.
-    fn forget_snapshot(&mut self, id: DuelId) {
-        let writes = self.writes.entry(id).or_default();
-        writes.settled = true;
-        if !writes.in_flight {
-            self.delete(id.0.get());
-        }
     }
 
     /// Publishes in order from this one actor, so each viewer's packets stay in client order.
@@ -533,15 +544,29 @@ impl Shard {
         });
     }
 
+    /// The id stays taken while the snapshot does, so no new room overwrites an unsettled one.
     fn drop_room(&mut self, id: DuelId) {
         let Some(room) = self.rooms.remove(&id) else {
             return;
         };
 
         self.shared.unseat(&room);
-        self.writes.remove(&id);
-        self.free(id);
+        let deleted = self
+            .writes
+            .get(&id)
+            .is_none_or(|writes| writes.settled && !writes.in_flight);
+        if deleted {
+            self.writes.remove(&id);
+            self.free(id);
+        }
+    }
+
+    fn delete_snapshot(&mut self, id: DuelId) {
         self.delete(id.0.get());
+        if !self.rooms.contains_key(&id) {
+            self.writes.remove(&id);
+            self.free(id);
+        }
     }
 
     fn free(&self, id: DuelId) {
@@ -560,36 +585,49 @@ impl Shard {
     }
 
     /// Appends each settle through dbgate, as official `sendGameSettle`, then tells the game.
-    fn settle(&mut self, settles: Vec<Settle>) {
-        for Settle { uid, settle } in settles {
-            let broker = self.broker.clone();
-            let pusher = self.pusher.clone();
-            let tag = (MultiService::Gcg, self.partition);
-            self.side_tasks.spawn(async move {
-                let request = settle_request(&settle);
-                let op = OfflineOp {
-                    op: Some(offline_op::Op::GcgSettle(settle)),
-                    ..OfflineOp::default()
-                };
-                let seq = match offline::append(&broker, tag, uid, request, &op, SETTLE_TRIES).await
-                {
-                    Appended::Queued(seq) => seq,
-                    Appended::Refused(reason) | Appended::Unsettled(reason) => {
-                        error!("card game settle for {uid} not queued: {reason}");
-                        return;
-                    }
-                };
-                let notify = OfflineOpNotify {
-                    uid: uid.0,
-                    seq,
-                    ..OfflineOpNotify::default()
-                };
-                if let Err(error) = pusher.push(&game::PUSH_OFFLINE_OP, uid, &notify).await {
-                    debug!("settle notify to {uid} failed: {error}");
-                }
-            });
-        }
+    fn settle(&mut self, id: DuelId, settles: Vec<Settle>) {
+        let broker = self.broker.clone();
+        let pusher = self.pusher.clone();
+        let tag = (MultiService::Gcg, self.partition);
+        self.settle_tasks.spawn(async move {
+            let mut queued = true;
+            for settle in settles {
+                queued &= append_settle(&broker, &pusher, tag, settle).await;
+            }
+
+            (id, queued)
+        });
     }
+}
+
+async fn append_settle(
+    broker: &Broker,
+    pusher: &Pusher,
+    tag: metrics::Tag,
+    Settle { uid, settle }: Settle,
+) -> bool {
+    let request = settle_request(&settle);
+    let op = OfflineOp {
+        op: Some(offline_op::Op::GcgSettle(settle)),
+        ..OfflineOp::default()
+    };
+    let seq = match offline::append(broker, tag, uid, request, &op, SETTLE_TRIES).await {
+        Appended::Queued(seq) => seq,
+        Appended::Refused(reason) | Appended::Unsettled(reason) => {
+            error!("card game settle for {uid} not queued: {reason}");
+            return false;
+        }
+    };
+
+    let notify = OfflineOpNotify {
+        uid: uid.0,
+        seq,
+        ..OfflineOpNotify::default()
+    };
+    if let Err(error) = pusher.push(&game::PUSH_OFFLINE_OP, uid, &notify).await {
+        debug!("settle notify to {uid} failed: {error}");
+    }
+    true
 }
 
 /// The same for every append of one seat's settle, so dbgate queues it once.
@@ -761,6 +799,34 @@ mod tests {
 
         assert_eq!(region.db().appends.len(), 2);
         assert!(region.db().rows.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_settle_that_is_not_queued_keeps_the_snapshot_for_the_next_start() {
+        let mut region = Region::new().await;
+        let duel = started(&region).await;
+        region.until(|db| db.rows.len() == 1).await;
+        region.db.lock().unwrap().fail_appends = true;
+        let give_up = GcgGiveUpReq {
+            duel_id: duel.duel_id,
+            verify_code: duel.verify_code,
+            uid: 1,
+            ..GcgGiveUpReq::default()
+        };
+
+        region.call(&multi::GCG_DUEL_GIVE_UP, &give_up).await;
+        tokio::time::sleep(Duration::from_secs(120)).await;
+
+        assert!(
+            region.stored(duel.duel_id).is_some(),
+            "kept past the linger"
+        );
+        region.db.lock().unwrap().fail_appends = false;
+        region.restart().await;
+        tokio::time::sleep(Duration::from_secs(200)).await;
+        region
+            .until(|db| db.appends.len() == 2 && db.rows.is_empty())
+            .await;
     }
 
     #[tokio::test(start_paused = true)]

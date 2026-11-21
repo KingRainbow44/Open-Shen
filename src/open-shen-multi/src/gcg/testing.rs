@@ -47,6 +47,8 @@ pub(super) struct Db {
     pub(super) saves: u32,
     pub(super) fail_saves: u32,
     pub(super) hold_saves: bool,
+    /// Answers every append with a failed retcode, recording none.
+    pub(super) fail_appends: bool,
     /// `(uid, request_id)` of every append.
     pub(super) appends: Vec<(u32, u64)>,
     queued: BTreeMap<(u32, u64), u64>,
@@ -342,6 +344,15 @@ async fn fake_dbgate(
     fakes.spawn(async move {
         while let Some(request) = append.next().await {
             let (uid, id) = (request.message.uid, request.message.request_id);
+            if state.lock().unwrap().fail_appends {
+                let failed = AppendOfflineOpRsp {
+                    retcode: Retcode::FAIL.0,
+                    ..AppendOfflineOpRsp::default()
+                };
+                request.reply(&failed).await.unwrap();
+                continue;
+            }
+
             let reply = {
                 let mut db = state.lock().unwrap();
                 db.appends.push((uid, id));

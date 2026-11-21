@@ -333,6 +333,7 @@ async fn run_shard(
                 handle(&mut shard, command).await;
             }
             Some(Ok(done)) = shard.write_tasks.join_next() => shard.written(done),
+            Some(Ok(done)) = shard.settle_tasks.join_next() => shard.settled(done),
             _ = pass.tick() => shard.tick().await,
         }
     }
