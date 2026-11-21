@@ -4,7 +4,7 @@ use serde::Deserialize;
 use crate::excel::item_counts;
 use crate::table::Row;
 
-/// Official `GachaType`; the 7.2 chronicled wish has no 3.4 code, so its rows fail to load.
+/// Official `GachaType`; the 7.2 chronicled wish has no 3.4 code, so it reads as `Unknown`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 pub enum GachaType {
     #[serde(rename = "GACHA_TYPE_NEWBIE")]
@@ -23,6 +23,9 @@ pub enum GachaType {
     ActivityWeapon,
     #[serde(rename = "GACHA_TYPE_SPECIAL_ACTIVITY_AVATAR")]
     SpecialActivityAvatar,
+    /// Any other name; the gacha crate drops such a banner with `warn!`.
+    #[serde(other)]
+    Unknown,
 }
 
 impl GachaType {
@@ -47,9 +50,11 @@ impl GachaType {
             Self::ActivityAvatar => 301,
             Self::ActivityWeapon => 302,
             Self::SpecialActivityAvatar => 400,
+            Self::Unknown => 0,
         }
     }
 
+    /// Never returns `Unknown`.
     pub fn from_code(code: u32) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.code() == code)
     }
@@ -325,6 +330,14 @@ mod tests {
         assert_eq!(row.up[0].items, [ItemId(10000089)]);
         assert_eq!(row.guarantees[0].kind, GuaranteeKind::SpecifiedCount);
         assert_eq!(row.guarantees[0].rarity, GachaItemParentType::S4);
+    }
+
+    #[test]
+    fn an_unknown_gacha_type_reads_as_unknown() {
+        let kind: GachaType = serde_json::from_str("\"GACHA_TYPE_CHRONICLED\"").unwrap();
+
+        assert_eq!(kind, GachaType::Unknown);
+        assert_eq!(GachaType::from_code(0), None);
     }
 
     #[test]
