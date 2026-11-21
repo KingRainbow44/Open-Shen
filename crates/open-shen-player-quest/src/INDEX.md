@@ -44,8 +44,6 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   back, checked by the last queued `QuestOp::CondMeet` after the cond, quest var and post quest
   accepts and at login, `ServerCondMeetQuestListUpdateNotify` deltas and the whole set in the
   quest burst.
-  - [ ] **In-game:** with a quest that a talk accepts and whose other conds hold, walk up to its
-    NPC; the NPC offers the quest's talk, and finishing the talk accepts the quest.
 - `config_time.rs`: Excel time strings (`"2021-03-16 00:00:00"`) read in the region's offset,
   `has_passed` (blank or unparsable has passed).
 - `content.rs`: `ContentHandler` (update and refresh), `ContentCx`, `Step`, `ContentEvent`, the
@@ -127,8 +125,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     daily reset; the first refresh's four commissions show in the handbook and on the map.
   - [ ] **In-game:** defeat a monster commission's monsters; its counter ticks with each kill, the
     commission completes and its reward lands in the bag.
-  - [ ] **In-game:** with four commissions done, claim the daily bonus from Katheryne; the bonus
-    is granted once and a second claim is refused.
+  - [ ] **In-game:** with four of today's commissions done, from waypoint 6 (scene 3, x 2683,
+    z -1642) walk to Katheryne (NPC 1512) at the Adventurers' Guild and finish her reward talk
+    2010137; the daily bonus lands in the bag, and talking to her again offers no reward talk.
   - [ ] **In-game:** on the day after the first commissions, open the commission list; it is
     empty and the menu does not hang.
   - [ ] **In-game:** with two cities' commissions open, pick a city in the commission screen's
@@ -166,8 +165,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     skill bar shows the Anemo skill and burst, and the attributes page shows Anemo energy.
   - [ ] **In-game:** in 2001, finish step 200102; the traveler's skill bar shows the Anemo skill
     and burst of candidate depot 504.
-  - [ ] **In-game:** finish step 7514807 of 75148, which unlocks world scene 101; once the seam
-    writes the scene unlock facts, the way into scene 101 opens and stays open after a relog.
+  - [ ] **In-game:** blocked on the game copying player-core's `SceneUnlocked` into world-scene's
+    `SceneUnlockFacts` (nothing writes them yet): `quest accept 7514807 --force`, then
+    `quest finish 7514807`; the way into world scene 101 opens and stays open after a relog.
 - `exec/quest.rs`: `ADD_QUEST_PROGRESS`, `ROLLBACK_QUEST`, `ROLLBACK_PARENT_QUEST` (official
   `tryResetParentQuest`), `UPDATE_PARENT_QUEST_REWARD_INDEX`, the quest var and global var
   execs (`change_global_var` shared with the talk execs), `RANDOM_QUEST_VAR` (max excluded),
@@ -186,9 +186,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `checkAndClearInvalidTrialAvatar`: a trial avatar stays while its granting step is finished in
   a running main, or unfinished when its begin exec granted it), run with notifies after each
   quest op drain and silently at `Login`.
-  - [ ] **In-game:** on a fresh account, reach the domain of main quest 306; the trial character
-    the quest grants is in the party, and once the quest removes it the party is back to the
-    traveler.
+  - [ ] **In-game:** on an account that owns only the traveler, `quest accept 30602 --force` and
+    enter domain 1001 at scene 3 x 2137, z -1172 (`tp 2137 214 -1172 3`); trial Amber (trial
+    avatar 1) is in the party. `quest accept 30610 --force`, then `quest finish 30610`; she
+    leaves and the party is the traveler alone.
   - [ ] **In-game:** in Act II's 20101, once the step that brings Diluc into the party starts,
     log out and back in; Diluc is still in the party, with the same weapon, until the quest
     removes him.
@@ -269,9 +270,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     log lists the Prologue's first quest with its objective shown.
   - [ ] **In-game:** on a fresh account, play Prologue Act I from the first quest; each step
     advances to the next through 357's domain (306 to 308 wait on trial avatars).
-  - [ ] **In-game:** on a fresh account play Act I to 354 and finish the talk with Amber (35402);
-    Amber joins the current team as slot 2, so 35404's "switch to Amber" tutorial can be played
-    with her.
+  - [ ] **In-game:** on an account that does not own Amber, `quest accept 35402 --force`, go to
+    scene 3 x 2283, z -1135 (`tp 2283 212 -1135 3`) and finish talk 35404 with Amber (NPC
+    1002); her card (item 1021) puts her in the current team as slot 2, so sub quest 35404's
+    "switch to Amber" tutorial can be played with her.
   - [ ] **In-game:** below a chapter's required adventure rank, accept its first quest; it waits
     in the quest log unstarted; reach the rank and, with no relog, the quest starts.
   - [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at
@@ -342,8 +344,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     the game time; the group's quest gadgets change, or the sky jumps to the new hour.
   - [ ] **In-game:** with a quest step that waits on an NPC talk, talk to the NPC; the dialogue
     plays to its end and the objective moves to the next step.
-  - [ ] **In-game:** once main 10003 is startable, finish its talk 1000312; a loading screen
-    plays and the avatar stands in scene 3 near x 1748, z 474, turned as the point says.
+  - [ ] **In-game:** `quest accept 1000308 --force` and `quest finish 1000308` (unlocks scene
+    3 point 1766), enter domain 1277 (scene 20299) at that door, x 1745, z 465
+    (`tp 1744 277 464 3`), then
+    `quest accept 1000312 --force` and `tp 1637 202 9716 20299`; finish talk 1000312 with the
+    NPCs there. Its `TRANS_SCENE_DUMMY_POINT` exec plays a loading screen and the avatar stands
+    in scene 3 near x 1748, z 474, facing west.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table, two trial avatar rows and a step whose begin exec grants one, a
   step accepted by the Lua notify key `42`, a city level and an Aranara step, a stand-in
