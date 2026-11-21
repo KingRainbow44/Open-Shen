@@ -30,7 +30,7 @@ settle and its countdown.
   - [ ] **In-game:** clear a daily domain (talent books or weapon materials) and press challenge
     again on the result screen; a fresh run starts with the objective reset.
 - `src/error.rs`: `DungeonError` and its retcodes.
-- `src/events.rs`: `DungeonStarted`, `DungeonLeft`.
+- `src/events.rs`: `DungeonStarted`, `DungeonLeft`, `DungeonStatueClaimed`.
 - `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (a daily restart) and
   `DungeonDieOptionReq` handlers.
 - `src/instance.rs`: `DungeonScene` on the scene entity, `DungeonPhase`, `create` (a dynamic level
@@ -59,5 +59,13 @@ settle and its countdown.
     and after the countdown the player stands at the domain entrance.
   - [ ] **In-game:** let a timed domain's clock run out; the fail screen shows and after the
     countdown the player stands at the domain entrance.
+- `src/statue.rs`: Official `StatueComp`: `is_statue` (a `RewardStatue` gadget), `plan` (the
+  statue active state 401, one claim per player, the row's statue cost for one roll or one
+  condensed resin for two where it replaces exactly 20 original resin), `apply` (`StatueClaims`
+  on the gadget, `EVENT_DUNGEON_REWARD_GET` with the uid, `DungeonStatueClaimed`), `StatuePlan`.
+  - [ ] **In-game:** clear a domain and claim the reward tree with original resin; the reward
+    list shows, resin drops by the cost, and claiming again is refused.
+  - [ ] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
+    resin is spent and the reward list shows double.
 - `src/testing.rs`: The test world: the real plugins, a big world and a dungeon scene, players
   entering through the handshake, a Lua probe on the settle event.

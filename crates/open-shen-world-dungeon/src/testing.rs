@@ -13,14 +13,14 @@ use open_shen_proto::game::{
     PostEnterSceneReq, PostEnterSceneRsp, SceneAvatarInfo, SceneInitFinishReq, SceneInitFinishRsp,
 };
 use open_shen_resources::{
-    AbilityTables, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, DropTables, DungeonPassCond,
-    DungeonPassRow, DungeonRow, DungeonTables, GadgetTables, ItemTables, MonsterTables, NpcTables,
-    ResourcePack, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables,
-    Table as ResourceTable, WeaponTables,
+    AbilityTables, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues,
+    DropTables, DungeonPassCond, DungeonPassRow, DungeonRow, DungeonTables, GadgetTables,
+    ItemTables, MonsterTables, NpcTables, ResourcePack, ScenePoint, ScenePointKind, ScenePoints,
+    SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, DungeonId, ElementType, FightProp, GroupId, Guid, LifeState, PointId, QuestId,
-    SceneId, SceneType, SkillDepotId, SkillId, Uid, UnixMillis, Vec2, Vec3,
+    AvatarId, DropId, DungeonId, ElementType, FightProp, GroupId, Guid, ItemId, LifeState, PointId,
+    QuestId, SceneId, SceneType, SkillDepotId, SkillId, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::{DieInfo, FightProps, HpGuards, Life, refresh, set_life_state};
 use open_shen_world_group::group::GroupOrigin;
@@ -54,20 +54,26 @@ pub(crate) const ENTRANCE: PointId = PointId(10);
 pub(crate) const ENTRANCE_TRAN_POS: Vec3 = Vec3::new(100.0, 0.0, 50.0);
 pub(crate) const WAY_POINT: PointId = PointId(1);
 pub(crate) const SLIP_POINT: PointId = PointId(2);
+pub(crate) const ORIGINAL_RESIN: ItemId = ItemId(106);
+pub(crate) const CONDENSED_RESIN: ItemId = ItemId(220_007);
+/// `FIGHT` and `DAILY`'s statue drop; 20 original resin for `FIGHT`, 40 for `DAILY`.
+pub(crate) const STATUE_DROP: DropId = DropId(3001);
 pub(crate) const FIRE_DEPOT: SkillDepotId = SkillDepotId(301);
 pub(crate) const ICE_DEPOT: SkillDepotId = SkillDepotId(302);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 pub(crate) const AVATAR_HP: f32 = 1000.0;
 
-/// Group 7 of the dungeon scene records `settle <param1>` on `EVENT_DUNGEON_SETTLE`.
+/// Group 7 records `settle <param1>` on `EVENT_DUNGEON_SETTLE`, `statue <param1>` on a claim.
 const SETTLE_GROUP: &str = r#"
 variables = { { config_id = 1, name = "x", value = 0 } }
 triggers = {
     { config_id = 1, name = "settle", event = EventType.EVENT_DUNGEON_SETTLE, source = "", action = "action_settle", trigger_count = 0 },
+    { config_id = 2, name = "statue", event = EventType.EVENT_DUNGEON_REWARD_GET, source = "", action = "action_statue", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { triggers = { "settle" }, rand_weight = 100 } }
+suites = { { triggers = { "settle", "statue" }, rand_weight = 100 } }
 function action_settle(context, evt) Record(context, "settle " .. evt.param1) end
+function action_statue(context, evt) Record(context, "statue " .. evt.param1) end
 "#;
 
 const DUNGEON_SCRIPT: &str = "
@@ -108,6 +114,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::DungeonSettled>);
         r.on_event(record::<crate::DungeonStarted>);
         r.on_event(record::<crate::DungeonLeft>);
+        r.on_event(record::<crate::DungeonStatueClaimed>);
     },
 };
 
@@ -229,10 +236,16 @@ fn dungeon_tables() -> DungeonTables {
         DungeonRow {
             revive_max_count: 5,
             revive_interval_time: 10,
+            statue_cost_id: ORIGINAL_RESIN,
+            statue_cost_count: 20,
+            statue_drop: STATUE_DROP,
             ..dungeon(FIGHT, "DUNGEON_FIGHT", "INVOLVE_ONLY_SINGLE")
         },
         DungeonRow {
             forbidden_restart: true,
+            statue_cost_id: ORIGINAL_RESIN,
+            statue_cost_count: 40,
+            statue_drop: STATUE_DROP,
             ..dungeon(DAILY, "DUNGEON_DAILY_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
         },
         DungeonRow {
@@ -256,6 +269,15 @@ fn dungeon_tables() -> DungeonTables {
         passes: ResourceTable::from_rows("DungeonPassExcelConfigData.json", passes).unwrap(),
         ..DungeonTables::default()
     }
+}
+
+/// The 7.2 condensed resin row: item 220007 stands in for 20 original resin.
+fn const_values() -> ConstValues {
+    let row = ConstValueRow {
+        name: "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT".to_owned(),
+        value: vec![CONDENSED_RESIN.0.to_string(), "20".to_owned()],
+    };
+    ConstValues::from_rows("ConstValueExcelConfigData.json", vec![row]).unwrap()
 }
 
 fn avatar_tables() -> AvatarTables {
@@ -290,7 +312,10 @@ fn pack() -> ResourcePack {
     pack.set_ability(AbilityTables::default());
     pack.set_avatar(avatar_tables());
     pack.set_weapon(WeaponTables::default());
-    pack.set_item(ItemTables::default());
+    pack.set_item(ItemTables {
+        const_values: const_values(),
+        ..ItemTables::default()
+    });
     pack.set_scene(scene_tables());
     pack.set_gadget(GadgetTables::default());
     pack.set_monster(MonsterTables::default());

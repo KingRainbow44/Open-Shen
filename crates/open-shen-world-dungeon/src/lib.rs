@@ -11,6 +11,7 @@ pub mod pass;
 pub mod points;
 pub mod revive;
 pub mod settle;
+pub mod statue;
 
 #[cfg(test)]
 mod testing;
@@ -24,7 +25,7 @@ pub use enter::{
     EnterPlan, QuitReason, RestartReason, ReturnPoint, check_enter, enter, quit, restart,
 };
 pub use error::DungeonError;
-pub use events::{DungeonLeft, DungeonStarted};
+pub use events::{DungeonLeft, DungeonStarted, DungeonStatueClaimed};
 pub use instance::{DungeonPhase, DungeonScene, dungeon_of, pass_input};
 pub use pass::{PassCond, PassInput, PassLogic, PassRule, PassState, PassTracker};
 pub use revive::{
@@ -33,6 +34,7 @@ pub use revive::{
 pub use settle::{
     DungeonOutcome, DungeonSettled, FailReason, PlayerSettle, PlayerStats, SettleResult, settle,
 };
+pub use statue::{StatueClaims, StatuePlan};
 
 pub const PLUGIN: Plugin = Plugin {
     name: "world-dungeon",

@@ -1,0 +1,276 @@
+//! Official `StatueComp`: a dungeon's reward statue, claimed once per player for resin.
+
+use std::collections::BTreeSet;
+
+use open_shen_ecs::prelude::*;
+use open_shen_lua::ScriptEvent;
+use open_shen_proto::game::{ResinCostType, Retcode};
+use open_shen_types::{DropId, DungeonId, ItemCount, ItemId, Uid};
+use open_shen_world_gadget::{Gadget, GadgetState, GadgetStateComp, GadgetType};
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+
+use crate::def::StatueDef;
+use crate::events::DungeonStatueClaimed;
+use crate::instance::{DungeonScene, dungeon_of};
+
+/// `220007, 20`: the condensed resin item, and the original resin cost it stands in for.
+const CONDENSE_PARAM: &str = "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT";
+
+const ORIGINAL_RESIN: ItemId = ItemId(106);
+
+/// On the statue gadget: who claimed it, official `opened_statue_uid_set_`.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct StatueClaims(pub BTreeSet<Uid>);
+
+/// The seam pays `cost`, rolls `drop` `drop_count` times and checks the bag before `apply`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StatuePlan {
+    pub gadget: Entity,
+    pub scene: Entity,
+    pub uid: Uid,
+    pub dungeon_id: DungeonId,
+    pub cost: ItemCount,
+    pub drop: DropId,
+    pub drop_count: u32,
+}
+
+/// Whether the seam takes the statue path for this gadget instead of world-gadget's interact.
+pub fn is_statue(world: &World, gadget: Entity) -> bool {
+    world
+        .get::<Gadget>(gadget)
+        .is_some_and(|held| held.kind == GadgetType::RewardStatue)
+}
+
+/// Official `interactCheck` up to the bag check; read-only.
+pub fn plan(
+    world: &World,
+    player: Entity,
+    gadget: Entity,
+    cost_type: ResinCostType,
+) -> Result<StatuePlan, Retcode> {
+    let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
+    let state = world
+        .get::<GadgetStateComp>(gadget)
+        .map_or(0, |state| state.0);
+    if state != GadgetState::STATUE_ACTIVE {
+        return Err(Retcode::GADGET_STATUE_NOT_ACTIVE);
+    }
+    let claimed = world.get::<StatueClaims>(gadget);
+    if claimed.is_some_and(|claims| claims.0.contains(&uid)) {
+        return Err(Retcode::GADGET_STATUE_OPENED);
+    }
+    let scene = dungeon_of(world, player).ok_or(Retcode::FAIL)?;
+    let instance = world.get::<DungeonScene>(scene).ok_or(Retcode::FAIL)?;
+    let statue = instance.def.statue.ok_or(Retcode::FAIL)?;
+
+    let (cost, drop_count) = match cost_type {
+        ResinCostType::NORMAL => {
+            let cost = ItemCount {
+                item: statue.cost_item,
+                count: statue.cost_count,
+            };
+            (cost, 1)
+        }
+        ResinCostType::CONDENSE => (condensed_cost(world, statue)?, 2),
+        // Reunion privileges and op activity bonuses are not built.
+        ResinCostType::REUNION_PRIVILEGE | ResinCostType::OP_ACTIVITY => {
+            return Err(Retcode::FAIL);
+        }
+        _ => return Err(Retcode::GADGET_INTERACT_PARAM_ERROR),
+    };
+
+    Ok(StatuePlan {
+        gadget,
+        scene,
+        uid,
+        dungeon_id: instance.def.id,
+        cost,
+        drop: statue.drop,
+        drop_count,
+    })
+}
+
+/// Official `getCostItemParam`: one condensed resin, only where it replaces the exact resin cost.
+fn condensed_cost(world: &World, statue: StatueDef) -> Result<ItemCount, Retcode> {
+    let consts = &world.resource::<GameData>().0.item().const_values;
+    let item = consts.u32_at(CONDENSE_PARAM, 0);
+    let replaces = consts.u32_at(CONDENSE_PARAM, 1);
+    let original = (statue.cost_item == ORIGINAL_RESIN).then_some(statue.cost_count);
+    match (item, replaces) {
+        (Some(item), Some(replaces)) if original == Some(replaces) => Ok(ItemCount {
+            item: ItemId(item),
+            count: 1,
+        }),
+        _ => Err(Retcode::INVALID_REPLACE_RESIN_COUNT),
+    }
+}
+
+/// Official `interact` after the items: the claim, `EVENT_DUNGEON_REWARD_GET`, the claim event.
+pub fn apply(world: &mut World, plan: &StatuePlan) {
+    let mut gadget = world.entity_mut(plan.gadget);
+    let mut claims = gadget.entry::<StatueClaims>().or_default().into_mut();
+    claims.0.insert(plan.uid);
+
+    let evt = ScriptEvent {
+        param1: i64::from(plan.uid.0),
+        ..ScriptEvent::default()
+    };
+    let event = GroupEvent::new(
+        EventType::DungeonRewardGet,
+        GroupTarget::Scene(plan.scene),
+        evt,
+    );
+    raise(world, event);
+
+    let claimed = DungeonStatueClaimed {
+        uid: plan.uid,
+        dungeon_id: plan.dungeon_id,
+    };
+    emit(world, claimed);
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::GadgetBornType;
+    use open_shen_types::GadgetId;
+
+    use super::*;
+    use crate::testing::{CONDENSED_RESIN, DAILY, FIGHT, Harness, OWNER, STATUE_DROP};
+
+    fn statue(harness: &mut Harness, state: u32) -> Entity {
+        let gadget = Gadget {
+            gadget_id: GadgetId(70_350_001),
+            kind: GadgetType::RewardStatue,
+            born: GadgetBornType::NONE,
+            owner: None,
+            mark_flag: 0,
+            interact_id: None,
+        };
+        harness.world.spawn((gadget, GadgetStateComp(state))).id()
+    }
+
+    fn claim(
+        harness: &mut Harness,
+        dungeon: DungeonId,
+        cost_type: ResinCostType,
+    ) -> Result<StatuePlan, Retcode> {
+        harness.enter(OWNER, dungeon);
+        let gadget = statue(harness, GadgetState::STATUE_ACTIVE);
+        plan(&harness.world, harness.player(OWNER), gadget, cost_type)
+    }
+
+    #[test]
+    fn original_resin_pays_the_row_cost_for_one_roll() {
+        let mut harness = Harness::new();
+
+        let plan = claim(&mut harness, FIGHT, ResinCostType::NORMAL).unwrap();
+
+        let cost = ItemCount {
+            item: ORIGINAL_RESIN,
+            count: 20,
+        };
+        assert_eq!(
+            (plan.cost, plan.drop, plan.drop_count),
+            (cost, STATUE_DROP, 1)
+        );
+        assert_eq!((plan.uid, plan.dungeon_id), (OWNER, FIGHT));
+    }
+
+    #[test]
+    fn condensed_resin_pays_one_condensed_resin_for_two_rolls() {
+        let mut harness = Harness::new();
+
+        let plan = claim(&mut harness, FIGHT, ResinCostType::CONDENSE).unwrap();
+
+        let cost = ItemCount {
+            item: CONDENSED_RESIN,
+            count: 1,
+        };
+        assert_eq!((plan.cost, plan.drop_count), (cost, 2));
+    }
+
+    #[test]
+    fn condensed_resin_is_refused_when_the_cost_is_not_twenty_original_resin() {
+        let mut harness = Harness::new();
+
+        let refused = claim(&mut harness, DAILY, ResinCostType::CONDENSE);
+
+        assert_eq!(refused, Err(Retcode::INVALID_REPLACE_RESIN_COUNT));
+    }
+
+    #[test]
+    fn a_cost_type_without_a_resin_is_a_param_error() {
+        for cost_type in [ResinCostType::NONE, ResinCostType::MATERIAL] {
+            let mut harness = Harness::new();
+
+            let refused = claim(&mut harness, FIGHT, cost_type);
+
+            assert_eq!(
+                refused,
+                Err(Retcode::GADGET_INTERACT_PARAM_ERROR),
+                "{cost_type:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_statue_cannot_be_claimed_before_it_is_active() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let gadget = statue(&mut harness, GadgetState::DEFAULT);
+
+        let refused = plan(
+            &harness.world,
+            harness.player(OWNER),
+            gadget,
+            ResinCostType::NORMAL,
+        );
+
+        assert_eq!(refused, Err(Retcode::GADGET_STATUE_NOT_ACTIVE));
+    }
+
+    #[test]
+    fn a_statue_outside_a_dungeon_is_refused() {
+        let mut harness = Harness::new();
+        let gadget = statue(&mut harness, GadgetState::STATUE_ACTIVE);
+
+        let refused = plan(
+            &harness.world,
+            harness.player(OWNER),
+            gadget,
+            ResinCostType::NORMAL,
+        );
+
+        assert_eq!(refused, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_statue_cannot_be_claimed_twice_by_one_player() {
+        let mut harness = Harness::new();
+        let first = claim(&mut harness, FIGHT, ResinCostType::NORMAL).unwrap();
+        harness.load_settle_group();
+        harness.sequence();
+
+        apply(&mut harness.world, &first);
+        harness.settle();
+        let again = plan(
+            &harness.world,
+            harness.player(OWNER),
+            first.gadget,
+            ResinCostType::NORMAL,
+        );
+
+        assert_eq!(again, Err(Retcode::GADGET_STATUE_OPENED));
+        let claimed = DungeonStatueClaimed {
+            uid: OWNER,
+            dungeon_id: FIGHT,
+        };
+        assert_eq!(harness.events::<DungeonStatueClaimed>(), [claimed]);
+        assert!(
+            harness
+                .sequence()
+                .contains(&format!("7 statue {}", OWNER.0))
+        );
+    }
+}
