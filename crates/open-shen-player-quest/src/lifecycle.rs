@@ -83,6 +83,20 @@ pub(crate) fn check_accept(
     if book.quest(quest).is_some() {
         return Err(QuestError::Exists(quest));
     }
+    check_accept_again(world, player, quest, source, gate)
+}
+
+/// `check_accept` for a quest that may still be live, as a rollback target about to be removed.
+fn check_accept_again(
+    world: &World,
+    player: Entity,
+    quest: QuestId,
+    source: AcceptSource,
+    gate: Gate,
+) -> Result<(), QuestError> {
+    let book = world
+        .get::<QuestBook>(player)
+        .ok_or(QuestError::NotLive(quest))?;
     let data = tables(world);
     let row = data
         .quest()
@@ -590,8 +604,13 @@ fn rollback_parent(
     });
     push_all(world, player, removes);
 
-    // Official only zeroes a target with no begin exec; ours lack the server-only field.
     if target.is_none_or(|state| state == QuestState::Unstarted) {
+        return Ok(());
+    }
+    // Official re-accepts only targets with a begin exec; we do whenever its accept would pass.
+    if let Err(error) = check_accept_again(world, player, to, AcceptSource::Exec, Gate::Honour) {
+        warn!("rollback target {to} cannot be accepted again ({error}); only its progress resets");
+        reset_progress(world, player, to);
         return Ok(());
     }
     let again = [
@@ -608,6 +627,20 @@ fn rollback_parent(
     ];
     push_all(world, player, again);
     Ok(())
+}
+
+/// Official `Quest::resetProgress`; its `QuestProgressUpdateNotify` lacks a 7.2 fail list.
+fn reset_progress(world: &mut World, player: Entity, quest: QuestId) {
+    let Some(mut book) = world.get_mut::<QuestBook>(player) else {
+        return;
+    };
+    let Some(live) = book.quests.get_mut(&quest) else {
+        return;
+    };
+    live.finish_progress.fill(0);
+    live.fail_progress.fill(0);
+
+    notify::send_list_update(world, player, quest);
 }
 
 /// Official `Quest::checkAndUpdateState` on a live quest whose counters moved.
@@ -808,8 +841,9 @@ mod tests {
     use crate::testing::{
         AFTER_FAIL, BLOCKED_QUEST, CHAPTER, ENTRANCE, GAIN_QUEST, HIGH_CHAPTER, HIGH_LEVEL,
         HIGH_QUEST, Harness, MAIN, MAIN_PICTURE, MATERIAL, MIDDLE, NEXT, PARALLEL, QUEST,
-        REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT, SINGLE, SINGLE_QUEST, STEP, TestHandlers,
-        UID, WATCH_REWIND, WATCH_SINGLE, kinds, of,
+        REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT, ROLLBACK_ENTRANCE, ROLLBACK_FIGHT,
+        ROLLBACK_MAIN, ROLLBACK_VAR, SINGLE, SINGLE_QUEST, STEP, TestHandlers, UID, WATCH_REWIND,
+        WATCH_SINGLE, kinds, of,
     };
 
     fn accept_op(quest: QuestId, source: AcceptSource) -> QuestOp {
@@ -1297,7 +1331,6 @@ mod tests {
         assert!(book.quest(WATCH_REWIND).is_none());
     }
 
-    // 357's shape: 35721 (hidden, rewind, no begin exec) finished, 35722 live and failing.
     #[test]
     fn rollback_to_a_finished_step_with_no_begin_exec_accepts_it_again() {
         let mut harness = Harness::with_live_quest();
@@ -1326,6 +1359,73 @@ mod tests {
                 (QUEST, QuestState::Unfinished)
             ]
         );
+    }
+
+    /// `ROLLBACK_ENTRANCE` finished with progress 1 and `ROLLBACK_FIGHT` running, real handlers.
+    fn rollback_harness() -> Harness {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(Handlers {
+            conds: crate::cond::CONDS,
+            contents: crate::content::CONTENTS,
+            execs: crate::exec::EXECS,
+        });
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.global_vars.insert(ROLLBACK_VAR, 1);
+
+        harness.push(accept_op(ROLLBACK_ENTRANCE, AcceptSource::Cond));
+        harness.push(QuestOp::Finish {
+            quest: ROLLBACK_ENTRANCE,
+        });
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.quests
+            .get_mut(&ROLLBACK_ENTRANCE)
+            .unwrap()
+            .finish_progress = vec![1];
+        assert!(harness.book().quest(ROLLBACK_FIGHT).is_some());
+
+        harness.sent();
+        harness
+    }
+
+    #[test]
+    fn a_step_failing_into_a_rollback_accepts_its_rewind_entrance_again() {
+        let mut harness = rollback_harness();
+
+        harness.push(QuestOp::Fail {
+            quest: ROLLBACK_FIGHT,
+        });
+
+        let book = harness.book();
+        assert!(book.quest(ROLLBACK_FIGHT).is_none());
+        let entrance = book.quest(ROLLBACK_ENTRANCE).unwrap();
+        assert_eq!(entrance.state, QuestState::Unfinished);
+        assert!(book.parent(ROLLBACK_MAIN).is_some());
+        let sent = harness.sent();
+        assert_eq!(deleted(&sent), [ROLLBACK_FIGHT.0, ROLLBACK_ENTRANCE.0]);
+    }
+
+    #[test]
+    fn a_rollback_target_its_conds_refuse_again_stays_with_its_progress_reset() {
+        let mut harness = rollback_harness();
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.global_vars.remove(&ROLLBACK_VAR);
+
+        harness.push(QuestOp::Fail {
+            quest: ROLLBACK_FIGHT,
+        });
+
+        let book = harness.book();
+        assert!(book.quest(ROLLBACK_FIGHT).is_none());
+        let entrance = book.quest(ROLLBACK_ENTRANCE).unwrap();
+        assert_eq!(
+            (entrance.state, &entrance.finish_progress[..]),
+            (QuestState::Finished, &[0][..])
+        );
+        let sent = harness.sent();
+        assert_eq!(deleted(&sent), [ROLLBACK_FIGHT.0]);
+        assert_eq!(updates(&sent).last(), Some(&(ROLLBACK_ENTRANCE.0, 3)));
     }
 
     #[test]

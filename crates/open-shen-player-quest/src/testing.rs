@@ -126,6 +126,12 @@ const PRESENT_MAIN: MainQuestId = MainQuestId(919);
 /// Accepted while a group script raises the key `42`.
 pub(crate) const LUA_QUEST: QuestId = QuestId(92001);
 const LUA_MAIN: MainQuestId = MainQuestId(920);
+/// 357's shape: a rewind entrance with no begin exec, accepted while `ROLLBACK_VAR` is 1.
+pub(crate) const ROLLBACK_ENTRANCE: QuestId = QuestId(92101);
+/// Its fail exec rolls `ROLLBACK_MAIN` back to `ROLLBACK_ENTRANCE`.
+pub(crate) const ROLLBACK_FIGHT: QuestId = QuestId(92102);
+pub(crate) const ROLLBACK_MAIN: MainQuestId = MainQuestId(921);
+pub(crate) const ROLLBACK_VAR: u32 = 9003;
 /// Accepted only by a GM: finishes once `TIME_MAIN`'s time var 0 is an hour old.
 pub(crate) const TIME_QUEST: QuestId = QuestId(91701);
 pub(crate) const TIME_MAIN: MainQuestId = MainQuestId(917);
@@ -413,6 +419,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.extend(dungeon_subs(&state, &level));
     subs.extend(begin_trial_subs(&state));
     subs.extend(task_subs(&state, &level));
+    subs.extend(rollback_subs(&state));
     let mut city = sub(
         CITY_QUEST,
         CITY_MAIN,
@@ -450,6 +457,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(GAIN_MAIN, PlayMode::All),
         main_row(PRESENT_MAIN, PlayMode::All),
         main_row(LUA_MAIN, PlayMode::All),
+        main_row(ROLLBACK_MAIN, PlayMode::All),
         main_row(TIME_MAIN, PlayMode::All),
         main_row(DAILY_MAIN, PlayMode::All),
         main_row(DAILY_CITY_MAIN, PlayMode::All),
@@ -995,6 +1003,24 @@ fn dungeon_subs(
     let mut after = sub(DUNGEON_AFTER, DUNGEON_AFTER_MAIN, 1, conds);
     after.finish_cond = vec![finished_1001];
     vec![gm_only, after]
+}
+
+fn rollback_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let var_set = vec![cond(
+        QuestCondType::QuestGlobalVarEqual,
+        &[i64::from(ROLLBACK_VAR), 1],
+    )];
+    let mut entrance = sub(ROLLBACK_ENTRANCE, ROLLBACK_MAIN, 1, var_set);
+    entrance.is_rewind = true;
+
+    let finished = state(ROLLBACK_ENTRANCE, QuestState::Finished);
+    let mut fight = sub(ROLLBACK_FIGHT, ROLLBACK_MAIN, 2, finished);
+    fight.fail_exec = vec![QuestExec {
+        kind: TypeName::Known(QuestExecType::RollbackQuest),
+        params: vec![ROLLBACK_ENTRANCE.0.to_string().into()],
+    }];
+
+    vec![entrance, fight]
 }
 
 fn begin_trial_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
