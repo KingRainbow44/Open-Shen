@@ -86,7 +86,7 @@ fn setting<'a>(service: &'a str, key: &str) -> Option<&'a str> {
     Some(value.trim_matches('"'))
 }
 
-/// The admin service's TLS folder, which 035 requires for its `0.0.0.0` listen.
+/// The admin service's TLS folder; admin refuses a `0.0.0.0` listen without one.
 fn admin_tls_dir<'a>(name: &str, admin: &'a str) -> &'a str {
     setting(admin, "OPEN_SHEN__ADMIN__TLS__DIR").unwrap_or_else(|| panic!("{name}: no TLS dir"))
 }
