@@ -484,19 +484,22 @@ condition (`LHFOOPMJHBN` special proud skills) are offered without it until 018 
 
 - `AvatarChangeCostumeReq { avatar_guid, costume_id }`: 0 resets to default; otherwise owned and
   `characterId == avatar_id` (`COSTUME_AVATAR_ERROR`). Updates `AvatarFashion`,
-  `AvatarSceneInfo.costume_id`, the head image if it shows this avatar (054), emits
-  `CostumeChanged`. world-scene sends `AvatarChangeCostumeNotify` with the entity info to
+  `AvatarSceneInfo.costume_id`, the head image if it shows this avatar (054); `CostumeChanged`
+  is not emitted yet (an event outside this module). world-scene sends `AvatarChangeCostumeNotify` with the entity info to
   `Recipient::World` when the avatar is on the field (it reacts to `Changed<AvatarSceneInfo>`;
   official `FashionComp::notifyCostumeChange` uses `World::notifyAllPlayer`), so co-op partners
   see it; off the field only the response tells the client (agent, in-game check).
 - `AvatarWearFlycloakReq { avatar_guid, flycloak_id }`: owned; sends
   `AvatarFlycloakChangeNotify` to `Recipient::World` so co-op partners see it.
 - `unlock_costume` and `unlock_flycloak` (055 use ops) add to `Wardrobe` and send
-  `AvatarGainCostumeNotify` or `AvatarGainFlycloakNotify`; emit `CostumeObtained` or
-  `FlycloakObtained`. An owned costume leaves `Wardrobe` untouched, so nothing is re-saved.
-- Each `Login` unlocks every `isDefaultUnlock` costume not yet owned through `unlock_costume`, so
-  each new one sends `AvatarGainCostumeNotify` once (official `tryAddDefaultUnlockCostume` calls
-  `addCostume`); the login burst's `owned_costume_list` lists them too.
+  `AvatarGainCostumeNotify` or `AvatarGainFlycloakNotify`; `CostumeObtained` and
+  `FlycloakObtained` are not emitted yet. An owned costume leaves `Wardrobe` untouched, so
+  nothing is re-saved.
+- Each `Login` unlocks every `isDefaultUnlock` costume not yet owned through `unlock_costume`
+  (official `tryAddDefaultUnlockCostume` calls `addCostume`). The game's login drops every packet
+  the login hooks push, so on a fresh login the client learns of them only from the burst's
+  `owned_costume_list`; a rebind has nothing new to send. Sending the notify after the burst is a
+  game login change outside this plan.
 
 ### Weapon skins and trace effects (`skin.rs`)
 
@@ -554,8 +557,8 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
 - `level(world, avatar) -> u32`: the fetter level, 0 for an entity that is not an avatar.
 - `add_exp(world, avatar, exp)`: walks `AvatarFettersLevelExcelConfigData.needExp` to level 10;
   trial avatars, mirrors (their copied friendship stays frozen) and the traveler gain nothing.
-  Each level emits `FetterLevelUp` and sends `AvatarFetterDataNotify { fetter_info_map }` once per
-  settle round.
+  Each level sends `AvatarFetterDataNotify { fetter_info_map }` once per settle round;
+  `FetterLevelUp` is not emitted yet.
 - `AvatarFetterLevelRewardReq { avatar_guid, fetter_level }`: level 10 grants
   `FetterCharacterCardExcelConfigData.rewardId` (the name card) once
   (`FETTER_REWARD_ALREADY_GOT`, `FETTER_REWARD_LEVEL_NOT_ENOUGH`).
@@ -868,7 +871,9 @@ New fields get their lines in the crate's lock file (007, 010).
 Publishes `PlayerEvent` variants `AvatarObtained`, `AvatarRemoved`, `AvatarLevelUp`,
 `AvatarPromoted`, `SkillUpgraded`, `TalentUnlocked`, `SkillDepotChanged`, `CostumeObtained`,
 `FlycloakObtained`, `CostumeChanged`, `FetterLevelUp`, `ExpeditionStarted`, `ExpeditionFinished`,
-`EquipChanged` (mechanism 1). Writes shared `Avatar`, `AvatarSceneInfo`, `Equipment`,
+`EquipChanged` (mechanism 1). `event.rs` has none of `AvatarRemoved`, `SkillDepotChanged`,
+`CostumeObtained`, `FlycloakObtained`, `CostumeChanged`, `FetterLevelUp`, `ExpeditionStarted` or
+`ExpeditionFinished` yet, so nothing emits them. Writes shared `Avatar`, `AvatarSceneInfo`, `Equipment`,
 `EquippedBy`, `PropSources`, `GrantedAbilities`, `GrantedTalents` (mechanism 3). `check_wear`,
 `wear`, `check_upgrade`, `upgrade`, `upgrade_in_order` are steps of 032 transactions (mechanism 5). Reads 057's
 `WorldFacts` (mechanism 6) and world fields only through `WorldAvatarView`. Pushes no intents.
@@ -1184,7 +1189,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [ ] Flycloaks (`AvatarWearFlycloakReq`, `unlock_flycloak`, `AvatarGainFlycloakNotify`, the
     owned list, blocked on 018's name map); the expedition shorten ratio, extra output proud
     skills and the dead avatar (152) check; the friendship refresh on quest, point and promote
-    changes.
+    changes; the `PlayerEventKind` variants `FetterLevelUp`, `CostumeObtained`, `CostumeChanged`,
+    `ExpeditionStarted`, `ExpeditionFinished` (`event.rs`, outside this branch's scope).
 - [ ] `trial.rs`: tests, then grants and removal.
 - [ ] M4: the 7.2-only messages into base with stable command ids (008); 018 name map entries for
   the extra level keys; `skin.rs` and the extra level: tests, then code and handlers.
@@ -1759,3 +1765,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   costume worn on obtain, `MirrorBin` gear, the save messages, the five fetter files), the file
   task is split into done and open parts, and the photograph pose cond joined Open questions.
   One in-game check added unticked, not run.
+- [11-20-2026] (22:37:42) `feat/player-core-avatar-rest` second review fixes: the default unlock
+  costume notify is reworded, since the game's login drops what the login hooks push and the
+  burst's `owned_costume_list` carries them (sending it after the burst is a game login follow-up);
+  `CostumeObtained`, `CostumeChanged`, `FetterLevelUp`, `ExpeditionStarted` and
+  `ExpeditionFinished` are marked not emitted, and the missing variants joined the open file task.
+  One doc comment and the docs change, no behaviour.
