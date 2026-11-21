@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     AvatarFetterLevelRewardRsp, FetterData, Retcode,
 };
 use open_shen_resources::{AvatarIdentityType, FetterCond, FetterCondType, FetterRow, reward};
-use open_shen_types::{Guid, PointId, RewardId, SceneId};
+use open_shen_types::{AvatarId, Guid, PointId, RewardId, SceneId};
 
 use super::{AvatarCore, by_guid, is_formal};
 use crate::basic::cond::{self, CondKey, CondKind};
@@ -108,6 +108,19 @@ pub fn add_team_exp(world: &mut World, player: Entity, exp: u32) {
             .and_then(|avatar| data.avatar().avatars.get(avatar.avatar_id))
             .is_none_or(|row| row.avatar_identity_type == AvatarIdentityType::Master);
         if !master && add_exp(world, avatar, exp) {
+            changed.push(avatar);
+        }
+    }
+    send_fetter_data(world, player, &changed);
+}
+
+/// Official `addMyAvatarFetterExpForIds`: each listed avatar gets the full `exp`, one notify.
+pub fn add_exp_for(world: &mut World, player: Entity, avatars: &[AvatarId], exp: u32) {
+    let mut changed = Vec::new();
+    for &avatar_id in avatars {
+        if let Some(avatar) = super::by_id(world, player, avatar_id)
+            && add_exp(world, avatar, exp)
+        {
             changed.push(avatar);
         }
     }
