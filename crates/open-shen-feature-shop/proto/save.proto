@@ -31,6 +31,8 @@ message BattlePassCompBin {
   bool mail_sent = 10;
   uint64 last_refresh_ms = 11;
   uint64 weekly_refresh_ms = 12;
+  // Ascending; the cross-schedule watchers restarted each week, as official.
+  repeated uint32 cross_watchers = 13;
 }
 
 message RewardTakenBin {

@@ -88,8 +88,10 @@ pub struct BattlePass {
     pub missions: BTreeMap<u32, MissionStatus>,
     /// The daily and cycle missions' last refresh.
     pub last_refresh: UnixMillis,
-    /// The week start the cross-schedule missions were last refreshed for.
+    /// The week start the cross-schedule watchers were last restarted for.
     pub weekly_refresh: UnixMillis,
+    /// Official `cross_schedule_weekly_watcher_set_`: restarted weekly, season or not.
+    pub cross_watchers: BTreeSet<u32>,
 }
 
 /// Official `BattlePassMissionRefreshType` codes, also the client's `mission_type`.

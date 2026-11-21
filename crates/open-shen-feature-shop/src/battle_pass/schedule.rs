@@ -1,6 +1,6 @@
 //! Seasons from the calendar, and official `tryRefreshSchedule` and `tryRefreshMission`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
@@ -163,7 +163,12 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     let Some(pass) = world.get::<BattlePass>(player) else {
         return;
     };
-    let ids: Vec<_> = pass.missions.keys().copied().collect();
+    let ids: BTreeSet<_> = pass
+        .missions
+        .keys()
+        .chain(&pass.cross_watchers)
+        .copied()
+        .collect();
     let data = world.resource::<GameData>().0.clone();
     for id in ids {
         if let Some(row) = data.shop().battle_pass_missions.get(id) {
@@ -238,15 +243,10 @@ pub(crate) fn refresh(world: &mut World, player: Entity, notify: bool) {
         return;
     }
 
+    let cross_watchers = pass.cross_watchers.clone();
     world.entity_mut(player).insert(pass);
-    for &id in &changes.removed {
-        watcher::remove(world, player, watcher_id(id));
-    }
-    for &id in &changes.added {
-        if let Some(row) = data.shop().battle_pass_missions.get(id) {
-            add_watcher(world, player, row);
-        }
-    }
+    apply_watchers(world, player, &data, &changes, &cross_watchers);
+    finish_reached(world, player, &changes.added);
     if let Some(mail) = mail {
         request(world, mail);
     }
@@ -269,21 +269,85 @@ pub(crate) fn refresh(world: &mut World, player: Entity, notify: bool) {
 struct Changes {
     removed: Vec<u32>,
     added: Vec<u32>,
+    /// The cross watchers a weekly restart dropped, when one ran.
+    cross_reset: Option<BTreeSet<u32>>,
 }
 
 impl Changes {
-    /// Official delete-then-add: the ids of `set` restart, whatever their status was.
-    fn replace(&mut self, pass: &mut BattlePass, set: Vec<u32>) {
-        for id in &set {
+    fn remove(&mut self, pass: &mut BattlePass, ids: &[u32]) {
+        for id in ids {
             if pass.missions.remove(id).is_some() {
                 self.removed.push(*id);
             }
         }
-        for id in set {
+    }
+
+    fn add(&mut self, pass: &mut BattlePass, ids: Vec<u32>) {
+        for id in ids {
             pass.missions.insert(id, MissionStatus::Unfinished);
             self.added.push(id);
         }
     }
+
+    /// Official delete-then-add: the ids of `set` restart, whatever their status was.
+    fn replace(&mut self, pass: &mut BattlePass, set: Vec<u32>) {
+        self.remove(pass, &set);
+        self.add(pass, set);
+    }
+}
+
+/// Official `delMission` and `addMission`: a cross mission's watcher belongs to the weekly set.
+fn apply_watchers(
+    world: &mut World,
+    player: Entity,
+    data: &ResourcePack,
+    changes: &Changes,
+    cross_watchers: &BTreeSet<u32>,
+) {
+    for &id in &changes.removed {
+        if !is_cross(data, id) {
+            watcher::remove(world, player, watcher_id(id));
+        }
+    }
+    if let Some(dropped) = &changes.cross_reset {
+        for &id in dropped {
+            watcher::remove(world, player, watcher_id(id));
+        }
+        for &id in cross_watchers {
+            if let Some(row) = data.shop().battle_pass_missions.get(id) {
+                add_watcher(world, player, row);
+            }
+        }
+    }
+    for &id in &changes.added {
+        if let Some(row) = data.shop().battle_pass_missions.get(id) {
+            add_watcher(world, player, row);
+        }
+    }
+}
+
+/// Official `tryRefreshMission`'s last sweep: a cross watcher may be done before its mission.
+fn finish_reached(world: &mut World, player: Entity, added: &[u32]) {
+    let done = |id: &&u32| {
+        let progress = watcher::progress(world, player, watcher_id(**id));
+        progress.is_some_and(|progress| progress.status == WatcherStatus::Finished)
+    };
+    let reached: Vec<u32> = added.iter().filter(done).copied().collect();
+    let Some(mut pass) = world.get_mut::<BattlePass>(player) else {
+        return;
+    };
+    for id in reached {
+        if let Some(status) = pass.missions.get_mut(&id)
+            && *status == MissionStatus::Unfinished
+        {
+            *status = MissionStatus::Finished;
+        }
+    }
+}
+
+fn is_cross(data: &ResourcePack, id: u32) -> bool {
+    let row = data.shop().battle_pass_missions.get(id);
+    row.is_some_and(|row| row.refresh_type == BattlePassMissionRefresh::CycleCrossSchedule)
 }
 
 /// Official `tryRefreshSchedule`: a pass keeps its season's level, track and claims while closed.
@@ -295,7 +359,7 @@ fn refresh_schedule(
 ) {
     let open = current.map(|(id, _)| id);
     if pass.schedule_id.is_some() && pass.season_id != open {
-        finish(data, pass, changes);
+        finish(pass, changes);
     }
     if let Some((id, season)) = current
         && pass.schedule_id.is_none()
@@ -304,19 +368,10 @@ fn refresh_schedule(
     }
 }
 
-/// Official `finishSchedule`; the cross-schedule missions live on, as their name says.
-fn finish(data: &ResourcePack, pass: &mut BattlePass, changes: &mut Changes) {
-    let rows = &data.shop().battle_pass_missions;
-    let cross = |id: &u32| {
-        rows.get(*id)
-            .is_some_and(|row| row.refresh_type == BattlePassMissionRefresh::CycleCrossSchedule)
-    };
-    let (kept, dropped): (BTreeMap<_, _>, BTreeMap<_, _>) = std::mem::take(&mut pass.missions)
-        .into_iter()
-        .partition(|(id, _)| cross(id));
-    changes.removed.extend(dropped.into_keys());
-
-    pass.missions = kept;
+/// Official `finishSchedule`: every mission goes, the cross watchers stay.
+fn finish(pass: &mut BattlePass, changes: &mut Changes) {
+    let missions = std::mem::take(&mut pass.missions);
+    changes.removed.extend(missions.into_keys());
     pass.schedule_id = None;
     pass.last_refresh = UnixMillis(0);
 }
@@ -332,8 +387,8 @@ fn start(
     if pass.season_id != Some(id) {
         *pass = BattlePass {
             season_id: Some(id),
-            missions: std::mem::take(&mut pass.missions),
             weekly_refresh: pass.weekly_refresh,
+            cross_watchers: std::mem::take(&mut pass.cross_watchers),
             ..BattlePass::default()
         };
     }
@@ -346,7 +401,7 @@ fn start(
     changes.replace(pass, set);
 }
 
-/// Official `tryRefreshMission`: cross missions weekly, then daily and cycle ones on a new day.
+/// Official `tryRefreshMission`: cross watchers weekly, then daily and cycle missions on a new day.
 fn refresh_missions(
     data: &ResourcePack,
     pass: &mut BattlePass,
@@ -357,10 +412,11 @@ fn refresh_missions(
 ) {
     let week = refresh::week_start(now, rules);
     if pass.weekly_refresh < week {
-        changes.replace(
-            pass,
-            mission_set(data, BattlePassMissionRefresh::CycleCrossSchedule, None),
-        );
+        let cross = mission_set(data, BattlePassMissionRefresh::CycleCrossSchedule, None);
+        changes.cross_reset = Some(std::mem::replace(
+            &mut pass.cross_watchers,
+            cross.into_iter().collect(),
+        ));
         pass.weekly_refresh = week;
     }
 
@@ -381,7 +437,9 @@ fn refresh_missions(
         .map_or(&[][..], |row| &row.cycle_list);
     let old = cycle_at(season, cycle_list, pass.last_refresh, rules);
     if old.idx != cycle_at(season, cycle_list, now, rules).idx {
-        changes.replace(pass, cycle_missions(data, schedule_id));
+        let (pool, picked) = cycle_missions(data, schedule_id);
+        changes.remove(pass, &pool);
+        changes.add(pass, picked);
         pass.cycle_points = 0;
     }
     pass.last_refresh = now;
@@ -403,17 +461,22 @@ fn mission_set(
         .collect()
 }
 
-/// The forced cycle missions and the rest up to the const; official draws the rest at random.
-fn cycle_missions(data: &ResourcePack, schedule_id: u32) -> Vec<u32> {
+/// The pool, schedule cycle plus cross missions, and its forced ones plus the rest up to the const.
+fn cycle_missions(data: &ResourcePack, schedule_id: u32) -> (Vec<u32>, Vec<u32>) {
     let limit = data.item().const_values.get(CYCLE_MISSION_LIMIT);
     let limit = limit
         .and_then(|slots| slots.first()?.parse().ok())
         .unwrap_or(usize::MAX);
+    let mut pool = mission_set(data, BattlePassMissionRefresh::Cycle, Some(schedule_id));
+    pool.extend(mission_set(
+        data,
+        BattlePassMissionRefresh::CycleCrossSchedule,
+        None,
+    ));
     let rows = &data.shop().battle_pass_missions;
-    let (forced, rest): (Vec<_>, Vec<_>) =
-        mission_set(data, BattlePassMissionRefresh::Cycle, Some(schedule_id))
-            .into_iter()
-            .partition(|id| rows.get(*id).is_some_and(|row| row.is_force));
+    let (forced, rest): (Vec<u32>, Vec<u32>) = pool
+        .iter()
+        .partition(|id| rows.get(**id).is_some_and(|row| row.is_force));
     if rest.len() > limit {
         warn!(
             "schedule {schedule_id} has {} cycle missions past the limit of {limit}; the first are kept",
@@ -421,10 +484,9 @@ fn cycle_missions(data: &ResourcePack, schedule_id: u32) -> Vec<u32> {
         );
     }
 
-    forced
-        .into_iter()
-        .chain(rest.into_iter().take(limit))
-        .collect()
+    // Official draws the rest at random; no 7.2 schedule has more than the const allows.
+    let picked = forced.into_iter().chain(rest.into_iter().take(limit));
+    (pool, picked.collect())
 }
 
 /// Official `internalCheckSendNotifyMail`: once, `mailDayCount` days into the season.
@@ -653,10 +715,7 @@ mod tests {
             (pass.season_id, pass.schedule_id, pass.level, pass.track),
             (Some(SEASON), None, 2, Track::Paid)
         );
-        assert_eq!(
-            pass.missions.keys().copied().collect::<Vec<_>>(),
-            [CROSS_MISSION]
-        );
+        assert!(pass.missions.is_empty());
     }
 
     #[test]
@@ -685,6 +744,59 @@ mod tests {
             pass.missions.get(&SCHEDULE_MISSION),
             Some(&MissionStatus::Unfinished)
         );
+    }
+
+    #[test]
+    fn without_a_season_the_cross_watchers_restart_weekly_and_add_no_missions() {
+        let mut harness = Harness::new();
+        apply_battle_pass_windows(&mut harness.world, 1, []);
+        harness.settle();
+        harness.progress_missions();
+        let player = harness.player;
+        let cross = |harness: &Harness| {
+            let progress = watcher::progress(&harness.world, player, watcher_id(CROSS_MISSION));
+            progress.map(|progress| progress.cur)
+        };
+        assert_eq!(cross(&harness), Some(1));
+
+        harness.set_now(at("2026-11-23 04:00:00"));
+        daily_refresh(&mut harness);
+
+        assert_eq!(cross(&harness), Some(0));
+        let pass = harness.pass();
+        assert!(pass.missions.is_empty());
+        assert_eq!(pass.cross_watchers, BTreeSet::from([CROSS_MISSION]));
+    }
+
+    #[test]
+    fn a_season_opening_mid_week_gets_fresh_cross_missions() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness
+            .pass_mut()
+            .missions
+            .insert(CROSS_MISSION, MissionStatus::PointTaken);
+
+        harness.open_season(SEASON + 1, SCHEDULE);
+
+        assert_eq!(
+            harness.pass().missions[&CROSS_MISSION],
+            MissionStatus::Unfinished
+        );
+    }
+
+    #[test]
+    fn a_cross_mission_whose_watcher_is_done_this_week_starts_finished() {
+        let mut harness = Harness::new();
+        apply_battle_pass_windows(&mut harness.world, 1, []);
+        harness.settle();
+        harness.progress_missions();
+
+        harness.open_season(SEASON, SCHEDULE);
+
+        let missions = harness.pass().missions;
+        assert_eq!(missions[&CROSS_MISSION], MissionStatus::Finished);
+        assert_eq!(missions[&DAILY_MISSION], MissionStatus::Unfinished);
     }
 
     #[test]

@@ -131,6 +131,7 @@ fn pass_to_bin(state: &BattlePass) -> BattlePassCompBin {
         mail_sent: state.mail_sent,
         last_refresh_ms: state.last_refresh.0,
         weekly_refresh_ms: state.weekly_refresh.0,
+        cross_watchers: state.cross_watchers.iter().copied().collect(),
         ..BattlePassCompBin::default()
     }
 }
@@ -148,6 +149,7 @@ fn pass_from_bin(bin: BattlePassCompBin) -> BattlePass {
         mail_sent: bin.mail_sent,
         last_refresh: UnixMillis(bin.last_refresh_ms),
         weekly_refresh: UnixMillis(bin.weekly_refresh_ms),
+        cross_watchers: bin.cross_watchers.into_iter().collect(),
         ..BattlePass::default()
     };
     for tag in bin.taken {
@@ -253,6 +255,7 @@ mod tests {
         state.cycle_points = 700;
         state.viewed = true;
         state.weekly_refresh = UnixMillis(5000);
+        state.cross_watchers = BTreeSet::from([1004, 1007]);
         state.missions.insert(1002, MissionStatus::PointTaken);
         state.missions.insert(1004, MissionStatus::Unfinished);
         state
