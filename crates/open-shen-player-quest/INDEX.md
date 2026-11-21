@@ -18,6 +18,6 @@ deduction pages, the quest notifies and the quest save part.
 - `tests/pack.rs`: Against the real pack (`OPEN_SHEN_TEST_PACK`): a new player's first login
   accepts the opening quest 35104, still held after the born step; Prologue Act I's mains, the
   trial avatar temples included, and 394 are startable, and 20101 waits only on
-  `INTERACT_GADGET`.
+  `INTERACT_GADGET`; forcing 1000501 and finishing it accepts 1000502 on its own.
 - `tests/quest_flow.rs`: A two step main quest walked to its end, the second step accepted on the
   first's finish, the player extracted and restored, and the login notifies carry the parent.

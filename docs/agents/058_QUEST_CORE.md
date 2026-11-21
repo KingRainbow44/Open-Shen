@@ -991,6 +991,12 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   monsters, gadgets, items, transmit points and quest vars), and where point names resolve to
   positions (official `rewriteQuestScript` does it at load). Default until answered: `scripts.rs`
   and the game crate's startup reader are not built, and rollback keeps no rewind vars or position.
+- The 7.2 tribal chapter list (Progress 11-21): who adds its two messages to the protocol, after
+  their cmd ids are checked against the 7.2 client, and which rule sends `NOT_OPEN`, `LOCK` and
+  `UNLOCK`. Default until answered: not built. Once a sender exists, its `INDEX.md` entry carries
+  this check: `prop player_level 28`, `quest accept 1500501 --force`, `quest finish 1500501`,
+  `quest finish 1500502`, `quest finish 1500503`, relog, open Quests, Story Quests, Tribal
+  Chronicles; chapter 2055 is listed and shows as finished.
 
 ## Progress
 
@@ -1263,3 +1269,37 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
     shape on a new fixture main (921: a rewind entrance with no begin exec, a step whose fail
     exec rolls back to it): `a_step_failing_into_a_rollback_accepts_its_rewind_entrance_again`,
     driven by a `Fail`, passing as built.
+- [11-21-2026] (17:24:27) Rule on `fix/player-quest-forced-main-gate` (not this plan's owner):
+  the startability gate holds only a main with no live parent. Once a parent is live, made by a
+  gated accept or by `quest accept --force`, each of its steps is checked as official 3.4
+  `canAcceptQuest` checks it: its own accept conds, no main-wide gate (official has none). A step
+  with no accept row still never accepts on its own (`CondsNotMet`). Reason: after `quest accept
+  1000501 --force` and its finish, 1000502 (its own row, `STATE_EQUAL [1000501, 3]`) stayed
+  unaccepted because 1000501 has none, so every forced main stalled at its second step. Design:
+  `check_accept` skips the gate for a live parent; the login accept and the talk offer
+  (`cond_meet.rs`) try the steps of a live parent whatever the gate says. Tests:
+  `a_forced_main_accepts_its_next_step_on_its_own`, `login_accepts_the_steps_of_a_forced_main`
+  (`lifecycle.rs`), `a_step_of_a_forced_main_is_offered` (`cond_meet.rs`),
+  `a_forced_main_s_next_step_accepts_on_its_own` (`tests/pack.rs`, 1000501 to 1000502); a blocked
+  main with no parent stays refused.
+- [11-21-2026] (17:35:39) Finished quests in the 7.2 quest UI (not this plan's owner), from
+  client static evidence: Story Quests, Tribal Chronicles lists the 18
+  `TribalQuestChapterExcelConfigData` rows by a per-chapter state the server pushes, not by
+  `ChapterStateNotify` or the quest codex. 7.2 cmd 27792 carries `repeated` info at field 1, cmd
+  20150 one info at field 8; the info is `state` at field 14 (`TRIBAL_CHAPTER_NONE`, `NOT_OPEN`,
+  `LOCK`, `UNLOCK`, `FINISH`, 0 to 4), the tribal chapter row id at field 2 (the client looks the
+  row up by it) and a `uint32` at field 9 (Starlight-Protocol 7.0 names its counterpart
+  `start_time`; unverified for 7.2). Every field number above is checked in the client's
+  parsers; the two cmd ids are not yet checked against the client. The all-data handler replaces
+  the client's whole list. This server sends neither, so the page stays empty even
+  after chapter 2055's `ChapterStateNotify` END, its finished parent and quest codex 10880001
+  (`TRIBAL`). Not built: it needs both messages in the protocol submodule, the tribal chapter
+  rows in resources, and a rule for `NOT_OPEN`, `LOCK` and `UNLOCK` that no reachable source
+  states (official 3.4 predates the feature); `FINISH` once the row's chapter ended is the only
+  safe one. The quest book page that once held finished chapters still exists in the 7.2 client,
+  but which screen reaches it, and what fills it, is not confirmed, so the "completed tab" and
+  "chapter card" checks in `src/INDEX.md` now say blocked instead of naming a screen.
+- [11-21-2026] (17:53:34) Review fixes on `fix/player-quest-forced-main-gate`: the `chapter.rs`
+  check is about `ChapterStateNotify` again, blocked on a confirmed 7.2 screen and naming no cmd
+  id; the Tribal Chronicles check moved to Open questions until the tribal chapter list has a
+  sender.

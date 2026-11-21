@@ -4,7 +4,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::basic::set_born_data;
 use open_shen_player_quest::state::{QuestBook, QuestState};
-use open_shen_player_quest::{PLUGIN, Startability, startability};
+use open_shen_player_quest::{
+    Gate, PLUGIN, Startability, force_accept, force_finish, startability,
+};
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
 use open_shen_types::{AvatarId, MainQuestId, QuestId, Uid, UnixMillis};
 
@@ -114,4 +116,39 @@ fn main_388_is_startable() {
     let found = startability(data.quest(), MainQuestId(388), &[]);
 
     assert_eq!(found, Startability::Startable);
+}
+
+#[test]
+fn a_forced_main_s_next_step_accepts_on_its_own() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let mut registrar = Registrar::new();
+    registrar.add(PLUGIN);
+    let registry = Arc::new(registrar.finish().unwrap());
+    let init = WorldInit {
+        owner: UID,
+        kind: WorldKind::Big,
+        seed: 1,
+        data,
+        now: UnixMillis(1_795_003_200_000),
+    };
+    let parts = registry.new_world(&init, &|_| {});
+    let (mut world, mut react) = (parts.world, parts.react);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    // 1000501 has no accept row, so only a forced accept starts main 10005.
+    let (entrance, next) = (QuestId(1000501), QuestId(1000502));
+
+    force_accept(&mut world, player, entrance, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    force_finish(&mut world, player, entrance).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    assert_eq!(
+        book.quest(next).map(|quest| quest.state),
+        Some(QuestState::Unfinished)
+    );
 }

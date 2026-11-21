@@ -22,8 +22,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `chapter.rs`: `set_state` (official `setChapterStateByParentQuestId`, a backward move warns),
   `chapter_of`, `begun_by_main`, `begun_by_quest`, `can_start_parent` (the chapter's level gate),
   `notify_unsent` (begun chapters only) and `ChapterStateNotify`, sent once per state.
-  - [ ] **In-game:** log in with an account that finished a whole chapter, open the quest log;
-    the chapter card shows the chapter as done.
+  - [ ] **In-game:** blocked: no 7.2 screen that shows `ChapterStateNotify` is confirmed from the
+    client yet (Tribal Chronicles reads the tribal chapter list instead, 058 Open questions); once
+    one is, `prop player_level 28`, `quest accept 1500501 --force`, `quest finish 1500501`, `quest
+    finish 1500502`, `quest finish 1500503`, relog and open it; chapter 2055 shows as ended.
 - `cond.rs`: `CondHandler`, `CondCx` (with the accepting quest), the official 3.4 `CONDS` table, `cond_handler`, `eval_conds`
   (an unknown or unsupported cond is false), the `LUA_NOTIFY` cond and its runtime
   `LuaNotifyParam` (the raised key as a number, 0 while none is raised).
@@ -42,8 +44,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `cond/vars.rs`: `QUEST_VAR_*` on the accepting quest's parent, `QUEST_GLOBAL_VAR_*`.
 - `cond_meet.rs`: Official `updateServerCondMeetStatus`: `CondMeet`, the quests only a talk holds
   back, checked by the last queued `QuestOp::CondMeet` after the cond, quest var and post quest
-  accepts and at login, `ServerCondMeetQuestListUpdateNotify` deltas and the whole set in the
-  quest burst.
+  accepts and at login (the gate skipped for a live parent), `ServerCondMeetQuestListUpdateNotify`
+  deltas and the whole set in the quest burst.
 - `config_time.rs`: Excel time strings (`"2021-03-16 00:00:00"`) read in the region's offset,
   `has_passed` (blank or unparsable has passed).
 - `content.rs`: `ContentHandler` (update and refresh), `ContentCx`, `Step`, `ContentEvent`, the
@@ -221,7 +223,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     and the others hurt; the fallen one stands up and every field member's HP bar is full.
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
-  needs a plugin this build lacks; a talk the main owns counts its finish execs.
+  needs a plugin this build lacks; a talk the main owns counts its finish execs. The gate holds
+  only a main with no live parent: once a parent is live, forced or not, each step answers to its
+  own accept conds, as official `canAcceptQuest`.
 - `giving.rs`: Quest givings after official `PlayerGivingComp`: `Givings`, `activate`,
   `deactivate`, pure `check_offer` (exact, group and vague group), `ItemGivingReq` in official
   order (each item line checked for a repeat, then a zero count), the `ITEM_GIVING_ACTIVED` and
@@ -254,7 +258,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   quest refresh), refresh and picture repair, the daily reset of `today_finish_count` and the daily task refresh, the level up
   and quest finish rechecks of personal lines and coop chapters, `QuestUpdateQuestVarReq`,
   `AddQuestContentProgressReq`.
-- `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held
+- `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`, the gate skipped
+  for a live parent), start (held
   `Unstarted` under the chapter's level; scene ranges, the content refresh and the parent's var
   update), finish (the step's gain items as `QUEST_ITEM`, clipped at their stack limit, before
   its finish execs) and fail with
@@ -283,14 +288,22 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** in Act I's 357, enter the domain, then relog in the middle of the fight; the
     player spawns outside, 357 stays in the quest log and the domain entry at the Mondstadt
     fountain shows again.
+  - [ ] **In-game:** `quest accept 1000501 --force`, then `quest finish 1000501`; 1000502 shows
+    in the quest log at once with no second force, and `quest finish 1000502` answers
+    `finished quest 1000502`.
+  - [ ] **In-game:** `prop player_level 28`, `quest accept 1500501 --force`, `quest finish
+    1500501`; 1500502 shows in the quest log with no force; `quest finish 1500502` brings
+    1500503 the same way.
 - `notify.rs`: `quest_proto`, `parent_proto` (with its time vars), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
   `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters).
   - [ ] **In-game:** with the first Archon quest accepted, open the quest log; it lists the quest
     with its current step, and still does after a relog.
-  - [ ] **In-game:** finish a short quest, relog and open the quest log; it sits under the
-    completed tab.
+  - [ ] **In-game:** blocked: the 7.2 quest log has no completed tab and no 7.2 screen that lists
+    finished world quests is confirmed from the client yet; once one is, `quest accept 1000501
+    --force`, `quest finish 1000501`, `quest finish 1000502`, relog and open it; "Old Friends and
+    New Knowledge" (main 10005) shows as completed.
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
   `QuestOps`, `push` and `push_all` (the trial cleanup once the outermost drain ends, official
   `afterQuestOpProcessed`), `guarded`, `is_queued`, the official `QuestOperator` queue and guard

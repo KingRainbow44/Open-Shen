@@ -10,7 +10,7 @@ use open_shen_types::QuestId;
 use crate::cond::CondCx;
 use crate::gate::{Startability, startability_with};
 use crate::handler::Handlers;
-use crate::lifecycle::finished_once;
+use crate::lifecycle::{finished_once, parent_live};
 use crate::notify::{audience, uid};
 use crate::ops::{QuestOp, is_queued, push};
 use crate::state::QuestBook;
@@ -107,7 +107,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
 
 const COMPLETE_TALK: TypeName<QuestCondType> = TypeName::Known(QuestCondType::CompleteTalk);
 
-/// Not live, its main open to it and gate passing, and only `COMPLETE_TALK` decides its conds.
+/// Not live, its main open to it and not gated, and only `COMPLETE_TALK` decides its conds.
 fn offered(world: &World, player: Entity, quest: QuestId) -> bool {
     let data = tables(world);
     let quests = data.quest();
@@ -123,8 +123,10 @@ fn offered(world: &World, player: Entity, quest: QuestId) -> bool {
     if book.quest(quest).is_some() || !main.repeatable && finished_once(book, row.main) {
         return false;
     }
-    let startable = startability_with(quests, row.main, &plugins(world), &Handlers::of(world));
-    if startable != Startability::Startable {
+    if !parent_live(book, row.main)
+        && startability_with(quests, row.main, &plugins(world), &Handlers::of(world))
+            != Startability::Startable
+    {
         return false;
     }
 
@@ -159,10 +161,13 @@ fn holds(cx: &CondCx, accept: &AcceptData, talked: bool) -> bool {
 mod tests {
     use super::*;
     use crate::cond::CONDS;
-    use crate::ops::push_with;
+    use crate::gate::Gate;
+    use crate::ops::{AcceptSource, push_with};
     use crate::state::{ParentQuest, QuestState, SubQuest};
     use crate::talk::on_talk;
-    use crate::testing::{Harness, TALK_UNOFFERED, TALK_WAITED, TALKED_INTO, of};
+    use crate::testing::{
+        FORCED_ENTRANCE, FORCED_TALKED, Harness, TALK_UNOFFERED, TALK_WAITED, TALKED_INTO, of,
+    };
     use open_shen_types::MainQuestId;
 
     fn with_built_conds() -> Harness {
@@ -195,7 +200,25 @@ mod tests {
         let sent = updates(&mut harness);
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].add_quest_id_list, [TALKED_INTO.0]);
-        assert_eq!(sent[0].del_quest_id_list, [TALK_UNOFFERED.0]);
+        assert_eq!(
+            sent[0].del_quest_id_list,
+            [TALK_UNOFFERED.0, FORCED_TALKED.0]
+        );
+    }
+
+    #[test]
+    fn a_step_of_a_forced_main_is_offered() {
+        let mut harness = with_built_conds();
+        harness.push(QuestOp::Accept {
+            quest: FORCED_ENTRANCE,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+
+        check_all(&mut harness.world, harness.player);
+        harness.settle();
+
+        assert_eq!(offered(&harness), [TALKED_INTO, FORCED_TALKED]);
     }
 
     #[test]
@@ -210,10 +233,14 @@ mod tests {
 
         assert!(offered(&harness).is_empty());
         let sent = updates(&mut harness);
-        assert!(!sent.is_empty());
-        for update in sent {
-            assert_eq!(update.del_quest_id_list, [TALKED_INTO.0, TALK_UNOFFERED.0]);
-        }
+        let talked = [TALKED_INTO.0, TALK_UNOFFERED.0];
+        let every = [TALKED_INTO.0, TALK_UNOFFERED.0, FORCED_TALKED.0];
+        let dropped: Vec<&[u32]> = sent.iter().map(|u| &u.del_quest_id_list[..]).collect();
+        assert_eq!(dropped, [&talked[..], &every[..]]);
+        assert!(
+            sent.iter()
+                .all(|update| update.add_quest_id_list.is_empty())
+        );
     }
 
     const ROUNDS: QuestOp = QuestOp::RemoveParent {
