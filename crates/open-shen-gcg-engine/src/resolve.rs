@@ -37,6 +37,11 @@ pub(crate) enum Action {
         source: CardGuid,
         skill: SkillId,
     },
+    /// Queued just before the reaction skill (official `GCGSkill::doElementReaction`).
+    ReactionBegin {
+        card: CardGuid,
+        skill: SkillId,
+    },
     ReactionEnd {
         skill: SkillId,
     },
@@ -101,6 +106,10 @@ impl Duel {
             Action::Damage(damage) => self.deal(catalog, damage),
             Action::SkillEnd { source, skill } => {
                 self.end_skill(catalog, source, skill);
+                Vec::new()
+            }
+            Action::ReactionBegin { card, skill } => {
+                self.emit(Msg::ReactionBegin { card, skill });
                 Vec::new()
             }
             Action::ReactionEnd { skill } => {

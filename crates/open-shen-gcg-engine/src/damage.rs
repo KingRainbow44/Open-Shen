@@ -98,6 +98,10 @@ impl Duel {
         );
         if let Some(reaction) = reaction {
             actions.extend([
+                Action::ReactionBegin {
+                    card: damage.target,
+                    skill: reaction.skill,
+                },
                 Action::UseSkill {
                     source: damage.source,
                     skill: reaction.skill,
@@ -160,7 +164,7 @@ impl Duel {
             .any(|script| script.adds_shield())
     }
 
-    /// Applies `element` to the target's aura; a reaction opens with `ReactionBegin`.
+    /// Applies `element` to the target's aura; the caller queues the reaction it returns.
     pub(crate) fn react(
         &mut self,
         catalog: &CardCatalog,
@@ -178,12 +182,6 @@ impl Duel {
         }
         for added in after.iter().filter(|element| !before.contains(element)) {
             self.emit_token(target, attach_token(*added), 0, 1, Reason::EffectDamage);
-        }
-        if let Some(reaction) = reaction {
-            self.emit(Msg::ReactionBegin {
-                card: target,
-                skill: reaction.skill,
-            });
         }
 
         reaction
@@ -368,6 +366,38 @@ mod tests {
             .collect();
         assert_eq!(hits, [(SkillId(13012), 5)]);
         assert_eq!(duel.character(target).unwrap().hp, 5);
+    }
+
+    #[test]
+    fn a_reaction_opens_after_the_hit_that_set_it_off_and_wraps_its_own_hit() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [2, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let target = duel.active(Controller::B).unwrap();
+        cryo_aura(&mut duel, &catalog, target);
+
+        let attack = Operation::Attack {
+            skill: SkillId(13012),
+            dice: vec![0, 1, 2],
+        };
+        let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
+
+        let all = msgs(&packs);
+        let position = |wanted: &dyn Fn(&Msg) -> bool| {
+            all.iter()
+                .position(|msg| wanted(msg))
+                .expect("every ordered message is sent")
+        };
+        let hit_by = |id| {
+            move |msg: &Msg| matches!(msg, Msg::SkillResult { skill, .. } if *skill == SkillId(id))
+        };
+        let hit = position(&hit_by(13012));
+        let begin = position(&|msg| matches!(msg, Msg::ReactionBegin { .. }));
+        let reaction_hit = position(&hit_by(101));
+        let end = position(&|msg| matches!(msg, Msg::ReactionEnd { .. }));
+        assert!(hit < begin, "{all:?}");
+        assert!(begin < reaction_hit, "{all:?}");
+        assert!(reaction_hit < end, "{all:?}");
     }
 
     #[test]

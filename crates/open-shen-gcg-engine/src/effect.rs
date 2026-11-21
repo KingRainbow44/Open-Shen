@@ -77,6 +77,10 @@ impl Duel {
                     };
                     self.stats[owner.index()].reactions += 1;
                     actions.extend([
+                        Action::ReactionBegin {
+                            card: target,
+                            skill: reaction.skill,
+                        },
                         Action::UseSkill {
                             source: ctx.this,
                             skill: reaction.skill,
@@ -855,6 +859,37 @@ mod tests {
         assert!(duel.character(b).unwrap().aura.is_empty());
         assert_eq!(hp(&duel, &[b]), [9]);
         assert_eq!(duel.stats[0].reactions, 1);
+    }
+
+    #[test]
+    fn each_attach_reaction_opens_just_before_its_own_reaction_skill() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let foes = duel.field(Controller::B).characters.clone();
+        for foe in &foes[..2] {
+            let aura = &mut duel.character_mut(*foe).unwrap().aura;
+            aura.apply(Element::Cryo, catalog.reactions(), &[101]);
+        }
+        duel.take_log();
+
+        let attach = Effect::AttachElement {
+            element: Element::Pyro,
+            target: Target::OpponentCharacters,
+        };
+        run(&mut duel, &catalog, a, attach);
+
+        let log = duel.take_log();
+        let order: Vec<&str> = msgs(&log)
+            .into_iter()
+            .filter_map(|msg| match msg {
+                Msg::ReactionBegin { .. } => Some("begin"),
+                Msg::SkillResult { .. } => Some("hit"),
+                Msg::ReactionEnd { .. } => Some("end"),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(order, ["begin", "hit", "end", "begin", "hit", "end"]);
     }
 
     #[test]
