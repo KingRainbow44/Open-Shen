@@ -58,11 +58,18 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
     for entry in &open {
         let held = world
             .get::<Activities>(player)
-            .and_then(|all| all.get(entry.activity_id));
-        let same = held.is_some_and(|record| record.schedule_id == entry.schedule_id);
-        if !same && open_conds_hold(world, player, entry) {
-            open_activity(world, player, entry);
-            refreshed.opened.push(entry.activity_id);
+            .and_then(|all| all.get(entry.activity_id))
+            .filter(|record| record.schedule_id == entry.schedule_id);
+        match held {
+            Some(record) if (record.begin, record.end) != (entry.begin, entry.end) => {
+                move_window(world, player, entry);
+            }
+            Some(_) => {}
+            None if open_conds_hold(world, player, entry) => {
+                open_activity(world, player, entry);
+                refreshed.opened.push(entry.activity_id);
+            }
+            None => {}
         }
     }
 
@@ -104,6 +111,16 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
     }
 
     refreshed
+}
+
+/// An operator may edit the window of a live schedule; the record follows it.
+fn move_window(world: &mut World, player: Entity, entry: &ActivityEntry) {
+    let Some(mut activities) = world.get_mut::<Activities>(player) else {
+        return;
+    };
+    if let Some(record) = activities.records.get_mut(&entry.activity_id) {
+        (record.begin, record.end) = (entry.begin, entry.end);
+    }
 }
 
 /// Every player of the world, after a calendar change.
@@ -382,6 +399,20 @@ mod tests {
             WatcherId::new(WatcherKind::Activity, WATCHER),
         );
         assert_eq!(live.map(|live| live.cur), Some(0));
+    }
+
+    #[test]
+    fn an_edited_window_of_the_same_schedule_moves_the_held_record() {
+        let mut harness = Harness::open(BANNER);
+        harness.progress(0);
+        let later = UnixMillis(BEGIN.0 + 40 * DAY_MS);
+
+        harness.apply_next(vec![entry(1, BANNER, BEGIN, later)]);
+
+        let record = harness.record(BANNER);
+        assert_eq!((record.begin, record.end), (BEGIN, later));
+        assert!(watcher_live(&harness, WATCHER));
+        assert_eq!(harness.caught().started.len(), 1);
     }
 
     #[test]

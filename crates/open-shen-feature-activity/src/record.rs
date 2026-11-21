@@ -26,7 +26,7 @@ impl Activities {
 pub struct ActivityRecord {
     pub schedule_id: ActivityScheduleId,
     pub phase: ActivityPhase,
-    /// Copied from the calendar entry at open.
+    /// The calendar entry's window, kept in step while its schedule stays open.
     pub begin: UnixMillis,
     pub end: UnixMillis,
     pub conds: BTreeMap<ActivityCondId, CondState>,
