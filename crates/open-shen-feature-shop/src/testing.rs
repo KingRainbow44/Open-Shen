@@ -398,6 +398,13 @@ impl Harness {
         harness
     }
 
+    pub(crate) fn login(&mut self) {
+        let player = self.player;
+        self.registry
+            .run_player_hooks(&mut self.world, PlayerPhase::Login, player);
+        self.settle();
+    }
+
     pub(crate) fn ctx(&self) -> HandlerCtx {
         HandlerCtx {
             uid: UID,

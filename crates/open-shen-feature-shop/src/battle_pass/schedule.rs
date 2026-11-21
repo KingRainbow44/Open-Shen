@@ -37,11 +37,16 @@ pub struct Season {
 /// The calendar's battle pass entries by season id; one copy per world.
 #[derive(Resource, Debug, Default)]
 pub struct BattlePassWindows {
-    revision: u64,
+    /// `None` until the first calendar arrives, which world start fetches off-task.
+    revision: Option<u64>,
     by_season: BTreeMap<u32, Season>,
 }
 
 impl BattlePassWindows {
+    pub fn is_loaded(&self) -> bool {
+        self.revision.is_some()
+    }
+
     /// The entry open at `now`; of overlapping ones, the later begin.
     pub fn current(&self, now: UnixMillis) -> Option<(u32, Season)> {
         let open = self
@@ -71,7 +76,7 @@ pub fn apply_battle_pass_windows(
     entries: impl IntoIterator<Item = RawSeasonEntry>,
 ) {
     let current = world.resource::<BattlePassWindows>().revision;
-    if revision < current {
+    if let Some(current) = current.filter(|&current| revision < current) {
         return debug!("battle pass windows revision {revision} dropped, {current} is newer");
     }
 
@@ -99,7 +104,7 @@ pub fn apply_battle_pass_windows(
         }
     }
     *world.resource_mut::<BattlePassWindows>() = BattlePassWindows {
-        revision,
+        revision: Some(revision),
         by_season,
     };
 
@@ -210,7 +215,8 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
 
 /// Ends a season that closed, starts the open one, refreshes the missions and the mail.
 pub(crate) fn refresh(world: &mut World, player: Entity, notify: bool) {
-    if !props::is_open(world, player, OPEN_STATE_BATTLE_PASS) {
+    let windows = world.resource::<BattlePassWindows>();
+    if !windows.is_loaded() || !props::is_open(world, player, OPEN_STATE_BATTLE_PASS) {
         return;
     }
     let data = world.resource::<GameData>().0.clone();
@@ -221,12 +227,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity, notify: bool) {
 
     let mut pass = before.clone();
     let mut changes = Changes::default();
-    if pass.season_id != current.map(|(id, _)| id) {
-        finish(&data, &mut pass, &mut changes);
-        if let Some((id, season)) = current {
-            start(&data, &mut pass, id, season, &mut changes);
-        }
-    }
+    refresh_schedule(&data, &mut pass, current, &mut changes);
     refresh_missions(
         &data,
         &mut pass,
@@ -288,6 +289,24 @@ impl Changes {
     }
 }
 
+/// Official `tryRefreshSchedule`: a pass keeps its season's level, track and claims while closed.
+fn refresh_schedule(
+    data: &ResourcePack,
+    pass: &mut BattlePass,
+    current: Option<(u32, Season)>,
+    changes: &mut Changes,
+) {
+    let open = current.map(|(id, _)| id);
+    if pass.schedule_id.is_some() && pass.season_id != open {
+        finish(data, pass, changes);
+    }
+    if let Some((id, season)) = current
+        && pass.schedule_id.is_none()
+    {
+        start(data, pass, id, season, changes);
+    }
+}
+
 /// Official `finishSchedule`; the cross-schedule missions live on, as their name says.
 fn finish(data: &ResourcePack, pass: &mut BattlePass, changes: &mut Changes) {
     let rows = &data.shop().battle_pass_missions;
@@ -300,14 +319,12 @@ fn finish(data: &ResourcePack, pass: &mut BattlePass, changes: &mut Changes) {
         .partition(|(id, _)| cross(id));
     changes.removed.extend(dropped.into_keys());
 
-    *pass = BattlePass {
-        missions: kept,
-        weekly_refresh: pass.weekly_refresh,
-        ..BattlePass::default()
-    };
+    pass.missions = kept;
+    pass.schedule_id = None;
+    pass.last_refresh = UnixMillis(0);
 }
 
-/// Official `startSchedule`.
+/// Official `startSchedule`; only another season id starts the pass over.
 fn start(
     data: &ResourcePack,
     pass: &mut BattlePass,
@@ -315,7 +332,14 @@ fn start(
     season: Season,
     changes: &mut Changes,
 ) {
-    pass.season_id = Some(id);
+    if pass.season_id != Some(id) {
+        *pass = BattlePass {
+            season_id: Some(id),
+            missions: std::mem::take(&mut pass.missions),
+            weekly_refresh: pass.weekly_refresh,
+            ..BattlePass::default()
+        };
+    }
     pass.schedule_id = Some(season.schedule_id);
     let set = mission_set(
         data,
@@ -465,6 +489,7 @@ mod tests {
     use open_shen_player_core::intent::MailContent;
 
     use super::*;
+    use crate::battle_pass::Track;
     use crate::testing::*;
 
     fn entry(id: u32, ref_id: u32, begin: &str, end: &str) -> RawSeasonEntry {
@@ -556,7 +581,7 @@ mod tests {
     #[test]
     fn of_overlapping_entries_the_later_begin_runs() {
         let windows = BattlePassWindows {
-            revision: 1,
+            revision: Some(1),
             by_season: BTreeMap::from([
                 (
                     1,
@@ -597,22 +622,71 @@ mod tests {
     }
 
     #[test]
-    fn a_closed_season_ends_the_pass_but_keeps_cross_schedule_missions() {
+    fn a_login_before_the_first_calendar_leaves_the_pass_alone() {
+        let mut harness = Harness::new();
+        let saved = BattlePass {
+            season_id: Some(SEASON),
+            schedule_id: Some(SCHEDULE),
+            level: 2,
+            track: Track::Paid,
+            missions: BTreeMap::from([(SCHEDULE_MISSION, MissionStatus::PointTaken)]),
+            mail_sent: true,
+            ..BattlePass::default()
+        };
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(saved.clone());
+
+        harness.login();
+
+        assert_eq!(harness.pass(), saved);
+    }
+
+    #[test]
+    fn a_closed_season_drops_its_missions_but_keeps_the_pass() {
         let mut harness = Harness::new();
         harness.open_season(SEASON, SCHEDULE);
         harness.pass_mut().level = 2;
+        harness.pass_mut().track = Track::Paid;
 
         apply_battle_pass_windows(&mut harness.world, 100, []);
         harness.settle();
 
         let pass = harness.pass();
         assert_eq!(
-            (pass.season_id, pass.schedule_id, pass.level),
-            (None, None, 0)
+            (pass.season_id, pass.schedule_id, pass.level, pass.track),
+            (Some(SEASON), None, 2, Track::Paid)
         );
         assert_eq!(
             pass.missions.keys().copied().collect::<Vec<_>>(),
             [CROSS_MISSION]
+        );
+    }
+
+    #[test]
+    fn a_season_reopened_after_a_gap_keeps_its_level_and_regains_its_missions() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.pass_mut().level = 2;
+        apply_battle_pass_windows(&mut harness.world, 100, []);
+        harness.settle();
+
+        let reopened = entry(
+            SEASON,
+            SCHEDULE,
+            "2026-11-16 04:00:00",
+            "2026-12-28 04:00:00",
+        );
+        apply_battle_pass_windows(&mut harness.world, 101, [reopened]);
+        harness.settle();
+
+        let pass = harness.pass();
+        assert_eq!(
+            (pass.season_id, pass.schedule_id, pass.level),
+            (Some(SEASON), Some(SCHEDULE), 2)
+        );
+        assert_eq!(
+            pass.missions.get(&SCHEDULE_MISSION),
+            Some(&MissionStatus::Unfinished)
         );
     }
 
