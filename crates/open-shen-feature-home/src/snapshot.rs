@@ -12,14 +12,14 @@ use crate::{companion, resource};
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct HomeSnapshot {
     pub cur_module: Option<HomeModuleId>,
-    /// The current realm's comfort.
-    pub comfort: u32,
+    /// Every realm's comfort; the jar reads the best, as official `getMaxModuleComfortValue`.
+    pub comfort: BTreeMap<HomeModuleId, u32>,
     /// 0 until 052's first `HomeLevelChanged`; read through `level`.
     pub trust_level: u32,
     /// Companions placed anywhere in the current realm.
     pub deployed: Vec<AvatarId>,
-    /// The current realm's suites that may hold a companion, by scene.
-    pub suites: BTreeMap<SceneId, Vec<u32>>,
+    /// The current realm's suites that may hold a companion, by scene: suite id and guid.
+    pub suites: BTreeMap<SceneId, Vec<(u32, u32)>>,
 }
 
 impl HomeSnapshot {
@@ -32,9 +32,19 @@ impl HomeSnapshot {
         self.trust_level.max(1)
     }
 
+    pub fn max_comfort(&self) -> u32 {
+        self.comfort.values().copied().max().unwrap_or(0)
+    }
+
     /// Official `isFurnitureSuitShowInModule` over the snapshot.
     pub fn shows_suite(&self, suite: u32) -> bool {
-        self.suites.values().any(|suites| suites.contains(&suite))
+        self.suite_guid(suite).is_some()
+    }
+
+    /// Official `getSuiteGuidCanSummonAvatar`: the first placed copy of `suite`.
+    pub fn suite_guid(&self, suite: u32) -> Option<u32> {
+        let mut placed = self.suites.values().flatten();
+        placed.find(|(id, _)| *id == suite).map(|&(_, guid)| guid)
     }
 }
 
@@ -44,7 +54,8 @@ pub struct ArrangementFacts {
     pub module: HomeModuleId,
     pub scene: SceneId,
     pub deployed: Vec<AvatarId>,
-    pub suites: Vec<u32>,
+    /// Suite id and guid.
+    pub suites: Vec<(u32, u32)>,
 }
 
 fn snapshot_mut(world: &mut World, player: Entity) -> Mut<'_, HomeSnapshot> {
@@ -64,12 +75,10 @@ pub fn on_arrangement(world: &mut World, owner: Entity, facts: ArrangementFacts)
     companion::refresh_rewards(world, owner);
 }
 
-/// The current realm's comfort, picked by 032 from `HomeComfortChanged.modules`.
-pub fn on_comfort(world: &mut World, owner: Entity, module: HomeModuleId, comfort: u32) {
+/// Each module of 052's `HomeComfortChanged`, copied by 032.
+pub fn on_comfort(world: &mut World, owner: Entity, modules: Vec<(HomeModuleId, u32)>) {
     resource::refresh(world, owner);
-    let mut snapshot = snapshot_mut(world, owner);
-    snapshot.cur_module = Some(module);
-    snapshot.comfort = comfort;
+    snapshot_mut(world, owner).comfort.extend(modules);
     resource::refresh(world, owner);
     resource::notify(world, owner);
 }
@@ -94,7 +103,7 @@ mod tests {
             module: HomeModuleId(FREE_MODULE),
             scene: SceneId(2001),
             deployed,
-            suites: vec![SUITE],
+            suites: vec![(SUITE, SUITE_GUID)],
         }
     }
 
@@ -131,17 +140,34 @@ mod tests {
         harness.open(crate::OPEN_STATE);
         harness.advance_secs(2 * HOUR_SECS);
 
-        on_comfort(
-            &mut harness.world,
-            harness.player,
-            HomeModuleId(FREE_MODULE),
-            1000,
-        );
+        let comfort = vec![(HomeModuleId(FREE_MODULE), 1000)];
+        on_comfort(&mut harness.world, harness.player, comfort);
         harness.advance_secs(HOUR_SECS);
         resource::refresh(&mut harness.world, harness.player);
 
         let coin = resource::resources(&harness.world, harness.player).coin;
         assert_eq!(coin.stored, COIN_BASE + 2 * COIN_RATE[0] + COIN_RATE[1]);
+    }
+
+    #[test]
+    fn the_rates_follow_the_most_comfortable_realm() {
+        let mut harness = Harness::new();
+        harness.open(crate::OPEN_STATE);
+        on_arrangement(&mut harness.world, harness.player, facts(vec![]));
+        let comfort = vec![
+            (HomeModuleId(FREE_MODULE), 1000),
+            (HomeModuleId(OTHER_FREE_MODULE), 0),
+        ];
+        on_comfort(&mut harness.world, harness.player, comfort);
+
+        let other = ArrangementFacts {
+            module: HomeModuleId(OTHER_FREE_MODULE),
+            ..facts(vec![])
+        };
+        on_arrangement(&mut harness.world, harness.player, other);
+
+        let (coin, _) = resource::terms(&harness.world, harness.player);
+        assert_eq!(coin.rate, COIN_RATE[1]);
     }
 
     #[test]

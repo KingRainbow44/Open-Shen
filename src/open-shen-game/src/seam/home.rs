@@ -5,7 +5,7 @@ use open_shen_feature_home::shop::{self, DjinnSpot};
 use open_shen_feature_home::unlock::HomeModuleId;
 use open_shen_feature_home::{
     AddHomeExp, ArrangementFacts, EnterHome, FriendEnterHomeOptionChanged, HomeCreated,
-    HomeExpReason, HomeSnapshot, HomeUnlocksChanged, snapshot,
+    HomeExpReason, HomeUnlocksChanged, snapshot,
 };
 use open_shen_proto::game::{Retcode, TryEnterHomeRsp};
 use open_shen_types::Uid;
@@ -89,27 +89,21 @@ fn arrangement_changed(world: &mut World, event: &HomeArrangementChanged) {
         module: HomeModuleId(event.module_id),
         scene: event.scene_id,
         deployed: event.placed_avatars.clone(),
-        suites: event
-            .suites_with_avatar
-            .iter()
-            .map(|&(suite, _)| suite)
-            .collect(),
+        suites: event.suites_with_avatar.clone(),
     };
     on_owner(world, event.owner, move |world, player| {
         snapshot::on_arrangement(world, player, facts);
     });
 }
 
-/// The owner's current realm picks its entry; before any layout is known nothing is stored.
 fn comfort_changed(world: &mut World, event: &HomeComfortChanged) {
-    let modules = event.modules.clone();
+    let modules = event
+        .modules
+        .iter()
+        .map(|entry| (HomeModuleId(entry.module_id), entry.comfort))
+        .collect();
     on_owner(world, event.owner, move |world, player| {
-        let Some(module) = HomeSnapshot::of(world, player).cur_module else {
-            return debug!("comfort before any home layout, dropped");
-        };
-        if let Some(entry) = modules.iter().find(|entry| entry.module_id == module.0) {
-            snapshot::on_comfort(world, player, module, entry.comfort);
-        }
+        snapshot::on_comfort(world, player, modules);
     });
 }
 

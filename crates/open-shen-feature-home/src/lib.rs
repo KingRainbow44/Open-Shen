@@ -67,7 +67,8 @@ fn build(r: &mut Registrar) {
 }
 
 /// Official `PlayerHomeComp::onLogin`: the currency timer and the craft finish check.
-fn on_spawned(world: &mut World, player: Entity) {
+pub(crate) fn on_spawned(world: &mut World, player: Entity) {
+    resource::start_open(world, player);
     resource::refresh(world, player);
     make::check_finish(world, player);
 }
@@ -88,7 +89,6 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
             resource::on_open_state(world, event.player, id);
         }
         PlayerEventKind::ItemUsed { item, .. } => unlock::on_item_used(world, event.player, item),
-        PlayerEventKind::DailyRefresh { .. } => make::on_daily_refresh(world, event.player),
         _ => {}
     }
 }

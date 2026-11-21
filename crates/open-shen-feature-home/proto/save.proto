@@ -75,13 +75,21 @@ message RewardEventBin {
 // The cached home facts, after official `HomeSnapshotBin`.
 message HomeSnapshotBin {
   uint32 cur_module = 1;
-  uint32 comfort = 2;
+  reserved 2;
   uint32 trust_level = 3;
   repeated uint32 deployed = 4;
   repeated SceneSuitesBin suites = 5;
+  // Module id to comfort, every module 052 reported.
+  map<uint32, uint32> module_comfort = 6;
 }
 
 message SceneSuitesBin {
   uint32 scene = 1;
-  repeated uint32 suites = 2;
+  reserved 2;
+  repeated SuiteBin summon_suites = 3;
+}
+
+message SuiteBin {
+  uint32 suite_id = 1;
+  uint32 guid = 2;
 }

@@ -30,6 +30,7 @@ pub struct FurnitureMaking {
     pub slots: Vec<MakeSlot>,
     /// Furniture item id to times made; only zero against nonzero matters.
     pub make_times: BTreeMap<ItemId, u32>,
+    /// Official `helped_data_deq_`: never cleared by the day start, only capped.
     pub helped_by: Vec<HelpRecord>,
 }
 
@@ -272,8 +273,9 @@ pub fn cancel_make(
     let Some(row) = data.home().furniture_makes.get(make_id) else {
         return Err(Retcode::NOT_FOUND_CONFIG);
     };
-    making_mut(world, player).slots.remove(index as usize);
     let reason = ActionReason::new(ActionReasonType::FURNITURE_MAKE_CANCEL);
+    item::check_grant(world, player, &row.material_items, reason)?;
+    making_mut(world, player).slots.remove(index as usize);
     item::grant(world, player, &row.material_items, reason);
     check_finish(world, player);
     Ok(())
@@ -339,13 +341,6 @@ pub(crate) fn check_finish(world: &mut World, player: Entity) {
             world.entity_mut(player).insert(FinishTimer(id));
         }
         Err(error) => warn!("furniture finish timer not scheduled: {error}"),
-    }
-}
-
-/// Official `clearPlayerHelpData` at the day start.
-pub(crate) fn on_daily_refresh(world: &mut World, player: Entity) {
-    if let Some(mut making) = world.get_mut::<FurnitureMaking>(player) {
-        making.helped_by.clear();
     }
 }
 
@@ -474,6 +469,8 @@ pub(crate) fn on_cancel(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+
     use super::*;
     use crate::testing::*;
 
@@ -668,6 +665,40 @@ mod tests {
 
         assert_eq!((harness.count(ORE), harness.count(PINE)), (16, 8));
         assert!(making(&harness.world, harness.player).slots.is_empty());
+    }
+
+    #[test]
+    fn cancelling_into_a_full_stack_is_refused_and_keeps_the_slot() {
+        let mut harness = crafting();
+        start_chair(&mut harness).unwrap();
+        harness.give(ORE, 9999 - 8);
+
+        let result = cancel_make(&mut harness.world, harness.player, CHAIR_MAKE, 0);
+
+        assert!(result.is_err());
+        assert_eq!(harness.count(ORE), 9999);
+        assert_eq!(making(&harness.world, harness.player).slots.len(), 1);
+    }
+
+    #[test]
+    fn a_new_day_keeps_the_friends_who_helped() {
+        let mut harness = crafting();
+        let helper = HelpRecord {
+            uid: Uid(10002),
+            name: "Friend".to_owned(),
+            icon: 1,
+            time_secs: harness.now_secs(),
+        };
+        apply_help(&mut harness.world, harness.player, helper);
+
+        let refresh = PlayerEvent {
+            uid: UID,
+            player: harness.player,
+            kind: PlayerEventKind::DailyRefresh { boundaries: 1 },
+        };
+        crate::on_player_event(&mut harness.world, &refresh);
+
+        assert_eq!(making(&harness.world, harness.player).helped_by.len(), 1);
     }
 
     #[test]

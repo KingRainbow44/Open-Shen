@@ -50,6 +50,7 @@ pub(crate) const FREE_MODULE: u32 = 1;
 pub(crate) const OTHER_FREE_MODULE: u32 = 2;
 pub(crate) const PAID_MODULE: u32 = 4;
 pub(crate) const SUITE: u32 = 31;
+pub(crate) const SUITE_GUID: u32 = 4411;
 pub(crate) const BGM: u32 = 101;
 
 pub(crate) const CHAIR_MAKE: u32 = 38;

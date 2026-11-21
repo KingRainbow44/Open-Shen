@@ -29,7 +29,7 @@ pub struct Companions {
 pub struct RewardEvent {
     pub event_id: u32,
     pub random_position: u32,
-    /// The suite's guid in the home; 052 names none, so it stays 0.
+    /// The guid of the placed suite the event shows on.
     pub guid: u32,
 }
 
@@ -89,7 +89,7 @@ pub(crate) fn refresh_rewards(world: &mut World, player: Entity) {
             let event = RewardEvent {
                 event_id: row.event_id,
                 random_position: rng.range(1..=100),
-                guid: 0,
+                guid: snapshot.suite_guid(row.suite_id).unwrap_or(0),
             };
             companions.pending.insert(row.order, event);
         }
@@ -255,7 +255,10 @@ mod tests {
             module: HomeModuleId(FREE_MODULE),
             scene: SceneId(2001),
             deployed,
-            suites,
+            suites: suites
+                .into_iter()
+                .map(|suite| (suite, SUITE_GUID))
+                .collect(),
         };
         snapshot::on_arrangement(&mut harness.world, harness.player, facts);
     }
@@ -289,7 +292,8 @@ mod tests {
             .try_into()
             .unwrap();
         assert!(notify.is_event_trigger);
-        assert_eq!(notify.reward_event.unwrap().event_id, SECOND_EVENT);
+        let head = notify.reward_event.unwrap();
+        assert_eq!((head.event_id, head.guid), (SECOND_EVENT, SUITE_GUID));
         assert_eq!(notify.pending_list[0].event_id, FIRST_EVENT);
     }
 

@@ -11,7 +11,7 @@ use crate::companion::{Companions, RewardEvent};
 use crate::make::{FurnitureMaking, HelpRecord, MakeSlot};
 use crate::proto::{
     AccrualBin, CompanionBin, DjinnSpotBin, HelpRecordBin, HomeCompBin, HomeSnapshotBin,
-    LimitedShopInfoBin, MakeSlotBin, RewardEventBin, SceneSuitesBin,
+    LimitedShopInfoBin, MakeSlotBin, RewardEventBin, SceneSuitesBin, SuiteBin,
 };
 use crate::resource::{Accrual, RealmResources};
 use crate::shop::{DjinnSpot, LimitedShopInfo};
@@ -100,6 +100,11 @@ fn accrual(bin: Option<AccrualBin>) -> Accrual {
     })
 }
 
+fn suite_pairs(suites: Vec<SuiteBin>) -> Vec<(u32, u32)> {
+    let pairs = suites.into_iter().map(|suite| (suite.suite_id, suite.guid));
+    pairs.collect()
+}
+
 fn to_bin(parts: &HomeParts) -> HomeCompBin {
     let HomeParts {
         unlock,
@@ -166,12 +171,23 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         .iter()
         .map(|(scene, suites)| SceneSuitesBin {
             scene: scene.0,
-            suites: suites.clone(),
+            summon_suites: suites
+                .iter()
+                .map(|&(suite_id, guid)| SuiteBin {
+                    suite_id,
+                    guid,
+                    ..SuiteBin::default()
+                })
+                .collect(),
             ..SceneSuitesBin::default()
         });
     let snapshot_bin = HomeSnapshotBin {
         cur_module: snapshot.cur_module.map_or(0, |module| module.0),
-        comfort: snapshot.comfort,
+        module_comfort: snapshot
+            .comfort
+            .iter()
+            .map(|(module, &comfort)| (module.0, comfort))
+            .collect(),
         trust_level: snapshot.trust_level,
         deployed: snapshot.deployed.iter().map(|avatar| avatar.0).collect(),
         suites: suites.collect(),
@@ -275,10 +291,14 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
     let suites = snapshot_bin
         .suites
         .into_iter()
-        .map(|scene| (SceneId(scene.scene), scene.suites));
+        .map(|scene| (SceneId(scene.scene), suite_pairs(scene.summon_suites)));
     let snapshot = HomeSnapshot {
         cur_module: module(snapshot_bin.cur_module),
-        comfort: snapshot_bin.comfort,
+        comfort: snapshot_bin
+            .module_comfort
+            .into_iter()
+            .map(|(module, comfort)| (HomeModuleId(module), comfort))
+            .collect(),
         trust_level: snapshot_bin.trust_level,
         deployed: snapshot_bin.deployed.into_iter().map(AvatarId).collect(),
         suites: suites.collect(),
@@ -341,7 +361,7 @@ mod tests {
         let event = RewardEvent {
             event_id: 2,
             random_position: 40,
-            guid: 0,
+            guid: 4411,
         };
         let companion = AvatarId(10000003);
         HomeParts {
@@ -375,10 +395,10 @@ mod tests {
             },
             snapshot: HomeSnapshot {
                 cur_module: Some(HomeModuleId(1)),
-                comfort: 1200,
+                comfort: BTreeMap::from([(HomeModuleId(1), 1200), (HomeModuleId(4), 30)]),
                 trust_level: 3,
                 deployed: vec![companion],
-                suites: BTreeMap::from([(SceneId(2001), vec![31])]),
+                suites: BTreeMap::from([(SceneId(2001), vec![(31, 4411)])]),
             },
         }
     }

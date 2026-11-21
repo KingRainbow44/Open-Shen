@@ -99,7 +99,7 @@ pub fn terms(world: &World, player: Entity) -> (Terms, Terms) {
     let comfort = home
         .comfort_levels
         .iter()
-        .filter(|row| row.comfort <= snapshot.comfort)
+        .filter(|row| row.comfort <= snapshot.max_comfort())
         .max_by_key(|row| row.comfort);
     let level = home.levels.get(snapshot.level());
     let coin = Terms {
@@ -144,12 +144,13 @@ fn arm_timer(
         .map(|(acc, terms)| next_refresh(&acc, terms))
         .min()
         .unwrap_or(u32::MAX);
-    if next == u32::MAX {
+    // Official arms only when now < next; a zero interval would otherwise fire every second.
+    if next == u32::MAX || next <= now {
         return;
     }
     let spec = TimerSpec {
         clock: Clock::Wall,
-        delay: Duration::from_secs(u64::from(next.saturating_sub(now).max(1))),
+        delay: Duration::from_secs(u64::from(next - now)),
         repeat: Repeat::Once,
         owner: player,
         callback: timer_fired,
@@ -216,6 +217,15 @@ pub(crate) fn on_open_state(world: &mut World, player: Entity, id: OpenStateId) 
     notify(world, player);
 }
 
+/// A pot opened while this plugin was off never saw its open state change.
+pub(crate) fn start_open(world: &mut World, player: Entity) {
+    for id in [OPEN_STATE, OPEN_STATE_AVATAR] {
+        if basic::is_open(world, player, id) {
+            on_open_state(world, player, id);
+        }
+    }
+}
+
 /// Official `onTakeHomeCoin`: all or nothing, as `checkAddItem` refuses a partial grant.
 pub fn take_coin(world: &mut World, player: Entity) -> Result<HomeResource, Retcode> {
     if !basic::is_open(world, player, OPEN_STATE) {
@@ -240,7 +250,7 @@ pub fn take_coin(world: &mut World, player: Entity) -> Result<HomeResource, Retc
     Ok(resource_proto(res.coin, terms))
 }
 
-/// Official `onTakeFetterExp`: every deployed companion gets the whole store.
+/// Official `onTakeFetterExp`: every deployed companion gets the whole store, none loses it.
 pub fn take_fetter(world: &mut World, player: Entity) -> Result<HomeResource, Retcode> {
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
@@ -251,9 +261,6 @@ pub fn take_fetter(world: &mut World, player: Entity) -> Result<HomeResource, Re
         return Err(Retcode::FAIL);
     }
     let deployed = HomeSnapshot::of(world, player).deployed;
-    if deployed.is_empty() {
-        return Err(Retcode::HOME_AVATAR_NOT_SHOW);
-    }
     let (_, terms) = terms(world, player);
     let exp = take_all(&mut res.fetter, terms.cap, now_secs(world));
     world.entity_mut(player).insert(res);
@@ -441,18 +448,56 @@ mod tests {
     }
 
     #[test]
-    fn taking_fetter_exp_with_nobody_deployed_keeps_the_store() {
+    fn taking_fetter_exp_with_nobody_deployed_loses_the_store() {
         let mut harness = Harness::new();
         harness.open(crate::OPEN_STATE);
         harness.open(crate::OPEN_STATE_AVATAR);
         harness.advance_secs(HOUR_SECS);
 
-        let result = take_fetter(&mut harness.world, harness.player);
+        let taken = take_fetter(&mut harness.world, harness.player).unwrap();
 
-        assert_eq!(result, Err(Retcode::HOME_AVATAR_NOT_SHOW));
-        assert_eq!(
-            resources(&harness.world, harness.player).fetter.stored,
-            FETTER_RATE
+        assert_eq!(taken.store_value, 0);
+        assert_eq!(resources(&harness.world, harness.player).fetter.stored, 0);
+    }
+
+    #[test]
+    fn a_pot_opened_without_its_jar_starts_it_on_spawn() {
+        let mut harness = Harness::new();
+        harness.open(crate::OPEN_STATE);
+        harness.open(crate::OPEN_STATE_AVATAR);
+        harness
+            .world
+            .entity_mut(harness.player)
+            .remove::<RealmResources>();
+
+        crate::on_spawned(&mut harness.world, harness.player);
+
+        let res = resources(&harness.world, harness.player);
+        assert_eq!(res.coin, started(COIN_BASE, harness.now_secs()));
+        assert_eq!(res.fetter, started(0, harness.now_secs()));
+    }
+
+    #[test]
+    fn a_refresh_already_due_arms_no_timer() {
+        let mut harness = Harness::new();
+        let res = RealmResources {
+            coin: started(0, harness.now_secs()),
+            ..RealmResources::default()
+        };
+        let no_interval = Terms {
+            interval: 0,
+            ..TERMS
+        };
+
+        let now = harness.now_secs();
+        arm_timer(
+            &mut harness.world,
+            harness.player,
+            res,
+            (no_interval, no_interval),
+            now,
         );
+
+        assert!(harness.world.get::<ResourceTimer>(harness.player).is_none());
     }
 }
