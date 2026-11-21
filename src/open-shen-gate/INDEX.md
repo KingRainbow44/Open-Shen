@@ -167,7 +167,7 @@ detection, the per-version decode and encode, limits and the operator protocol c
   else the session's next pushed seq from 1, which a pushed `CombatInvocationsNotify` also gets
   appended as its body `client_sequence_id`), frame, seal, queue on the session for
   `flush_queued`; `count_left_out` for `Raw` invoke entries another version cannot read.
-  - [ ] **In-game:** with two 7.2 clients in one co-op world, B walks; on A's client B's avatar
+  - [x] **In-game:** with two 7.2 clients in one co-op world, B walks; on A's client B's avatar
     walks to the same spot, and the reverse.
 - `src/table.rs`: `SessionTable` (with the `load` watch), `SessionLease` (drop removes the
   entry) and `SessionHandle` (session id from 1 skipping live ids, the current peer, version,
