@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+#[cfg(feature = "mongodb")]
+use ::mongodb::bson::{Binary, Document, doc, spec::BinarySubtype};
 use metrics_util::debugging::{DebugValue, DebuggingRecorder};
 use open_shen_data::{
     AccountRow, AuditFilter, AuditRow, BAN_PERMANENT, Backend, BlobKind, BlockWrite, DataError,
@@ -183,6 +185,12 @@ impl TestDb {
 
     async fn store(&self) -> Store {
         Store::connect(&config(&self.url)).await.unwrap()
+    }
+
+    #[cfg(feature = "mongodb")]
+    async fn mongo(&self) -> ::mongodb::Database {
+        let client = ::mongodb::Client::with_uri_str(&self.url).await.unwrap();
+        client.default_database().unwrap()
     }
 
     async fn scalar(&self, sql: &'static str) -> i64 {
@@ -380,36 +388,38 @@ macro_rules! instantiate {
     )*};
 }
 
-/// `file` needs several connections, `sql` raw SQL, `server_sql` a server that migrates once and
-/// holds named locks.
+/// `file` needs several connections, `raw` raw reads and writes, `sql` raw SQL, `server_sql` a
+/// server that migrates once and holds named locks.
 macro_rules! suite {
     (
         memory: [$($memory:ident),* $(,)?],
         file: [$($file:ident),* $(,)?],
+        raw: [$($raw:ident),* $(,)?],
         sql: [$($sql:ident),* $(,)?],
-        server_sql: [$($server:ident),* $(,)?] $(,)?
+        server_sql: [$($server:ident),* $(,)?],
+        mongodb_only: [$($mongodb:ident),* $(,)?] $(,)?
     ) => {
         mod sqlite {
             instantiate!(super::TestDb::sqlite_memory, "" => $($memory),*);
-            instantiate!(super::TestDb::sqlite_file, "" => $($file,)* $($sql),*);
+            instantiate!(super::TestDb::sqlite_file, "" => $($file,)* $($raw,)* $($sql),*);
         }
 
         #[cfg(feature = "postgres")]
         mod postgres {
             instantiate!(super::TestDb::postgres, super::POSTGRES_URL_VAR =>
-                $($memory,)* $($file,)* $($sql,)* $($server),*);
+                $($memory,)* $($file,)* $($raw,)* $($sql,)* $($server),*);
         }
 
         #[cfg(feature = "mysql")]
         mod mysql {
             instantiate!(super::TestDb::mysql, super::MYSQL_URL_VAR =>
-                $($memory,)* $($file,)* $($sql,)* $($server),*);
+                $($memory,)* $($file,)* $($raw,)* $($sql,)* $($server),*);
         }
 
         #[cfg(feature = "mongodb")]
         mod mongodb {
             instantiate!(super::TestDb::mongodb, super::MONGODB_URL_VAR =>
-                $($memory,)* $($file),*);
+                $($memory,)* $($file,)* $($raw,)* $($mongodb),*);
         }
     };
 }
@@ -484,13 +494,15 @@ suite!(
         purging_a_player_raises_its_trim_mark_past_every_op,
         concurrent_creates_never_give_one_name_two_accounts,
     ],
+    raw: [
+        a_permanent_ban_is_stored_as_i64_max,
+        a_lower_trim_never_lowers_the_trim_mark,
+        a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest,
+    ],
     sql: [
         migrations_apply_to_an_empty_database_and_a_second_connect_applies_none,
         a_database_with_an_unknown_newer_migration_refuses_to_connect,
-        a_permanent_ban_is_stored_as_i64_max,
-        a_lower_trim_never_lowers_the_trim_mark,
         a_purge_never_deletes_an_op_appended_after_its_mark,
-        a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest,
         a_purge_that_cannot_clear_purge_after_keeps_the_players_data,
         migration_0009_claims_the_names_of_existing_accounts,
         a_database_migrated_through_0009_without_0003_gains_multi_blob,
@@ -499,6 +511,7 @@ suite!(
         concurrent_connects_to_a_fresh_database_all_migrate_it,
         an_append_racing_an_append_and_its_trim_never_reuses_their_seq,
     ],
+    mongodb_only: [],
 );
 
 fn config(url: &str) -> DatabaseConfig {
@@ -1292,7 +1305,15 @@ async fn a_permanent_ban_is_stored_as_i64_max(db: &TestDb) {
     let row = store.account_by_id(id).await.unwrap().unwrap();
     assert_eq!(row.banned_until, Some(BAN_PERMANENT));
     store.close().await;
-    let raw = db.scalar("SELECT banned_until FROM account").await;
+    let raw = match db.backend {
+        #[cfg(feature = "mongodb")]
+        Backend::MongoDb => {
+            let accounts = db.mongo().await.collection::<Document>("account");
+            let found = accounts.find_one(doc! {}).await.unwrap().unwrap();
+            found.get_i64("banned_until").unwrap()
+        }
+        _ => db.scalar("SELECT banned_until FROM account").await,
+    };
     assert_eq!(raw, i64::MAX);
 }
 
@@ -1632,9 +1653,29 @@ async fn a_lower_trim_never_lowers_the_trim_mark(db: &TestDb) {
         .await
         .unwrap();
     // A live row under the mark, as a trim that lost its delete to a racing trim leaves one.
-    let stray = "INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
-        VALUES (100000000, 2, 1, '', 1)";
-    db.run(stray).await;
+    match db.backend {
+        #[cfg(feature = "mongodb")]
+        Backend::MongoDb => {
+            let payload = Binary {
+                subtype: BinarySubtype::Generic,
+                bytes: Vec::new(),
+            };
+            let stray = doc! {
+                "uid": i64::from(FIRST_UID.0),
+                "seq": 2_i64,
+                "kind": 1_i64,
+                "payload": payload,
+                "created_at": 1_i64,
+            };
+            let ops = db.mongo().await.collection::<Document>("offline_op");
+            ops.insert_one(stray).await.unwrap();
+        }
+        _ => {
+            let stray = "INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
+                VALUES (100000000, 2, 1, '', 1)";
+            db.run(stray).await;
+        }
+    }
     store
         .trim_offline_ops(FIRST_UID, OfflineOpSeq(2), &[], UnixMillis(6))
         .await
@@ -2118,6 +2159,41 @@ async fn on_backend(
     db.run(sql).await;
 }
 
+/// Fails the purge of `FIRST_UID`: its gacha delete on SQL, its `purge_after` clear on MongoDB.
+async fn fail_purge(db: &TestDb) {
+    match db.backend {
+        #[cfg(feature = "mongodb")]
+        Backend::MongoDb => {
+            let kept = doc! { "$or": [
+                { "_id": { "$ne": i64::from(FIRST_UID.0) } },
+                { "purge_after": { "$ne": null } },
+            ] };
+            let validate = doc! { "collMod": "player_uid", "validator": kept };
+            db.mongo().await.run_command(validate).await.unwrap();
+        }
+        _ => on_backend(db, FAIL_PURGE_SQLITE, FAIL_PURGE_POSTGRES, FAIL_PURGE_MYSQL).await,
+    }
+}
+
+async fn allow_purge(db: &TestDb) {
+    match db.backend {
+        #[cfg(feature = "mongodb")]
+        Backend::MongoDb => {
+            let validate = doc! { "collMod": "player_uid", "validator": {} };
+            db.mongo().await.run_command(validate).await.unwrap();
+        }
+        _ => {
+            on_backend(
+                db,
+                "DROP TRIGGER fail_purge",
+                "DROP TRIGGER fail_purge ON gacha_record",
+                "DROP TRIGGER fail_purge",
+            )
+            .await
+        }
+    }
+}
+
 /// A deleted player holding a row in every table the purge clears.
 async fn deleted_player_with_data(store: &Store) -> Uid {
     let uid = store
@@ -2188,7 +2264,7 @@ async fn a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest(db
         .mark_player_deleted(later, UnixMillis(10), UnixMillis(150))
         .await
         .unwrap();
-    on_backend(db, FAIL_PURGE_SQLITE, FAIL_PURGE_POSTGRES, FAIL_PURGE_MYSQL).await;
+    fail_purge(db).await;
     assert_eq!(
         store.purge_due_players(UnixMillis(200)).await.unwrap(),
         [later]
@@ -2199,13 +2275,7 @@ async fn a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest(db
     let row = store.uid_row(uid).await.unwrap().unwrap();
     assert_eq!(row.purge_after, Some(UnixMillis(100)));
 
-    on_backend(
-        db,
-        "DROP TRIGGER fail_purge",
-        "DROP TRIGGER fail_purge ON gacha_record",
-        "DROP TRIGGER fail_purge",
-    )
-    .await;
+    allow_purge(db).await;
     assert_eq!(
         store.purge_due_players(UnixMillis(200)).await.unwrap(),
         [uid]
