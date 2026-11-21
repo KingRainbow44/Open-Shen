@@ -1220,7 +1220,7 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   feature-exploration, `CondCx` carries the accepting quest, and `QuestTrigger` gains
   `CityLevelUp` and `AranaraState`. The `QuestFacts` fields `city_levels`, `reputation_requests`
   and `aranara_states` stay unbuilt with the rest of the struct.
-- [11-21-2026] (17:24:27) Rule on `fix/player-quest-forced-main-steps` (not this plan's owner):
+- [11-21-2026] (17:24:27) Rule on `fix/player-quest-forced-main-gate` (not this plan's owner):
   the startability gate holds only a main with no live parent. Once a parent is live, made by a
   gated accept or by `quest accept --force`, each of its steps is checked as official 3.4
   `canAcceptQuest` checks it: its own accept conds, no main-wide gate (official has none). A step
