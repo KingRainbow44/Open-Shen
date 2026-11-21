@@ -441,7 +441,9 @@ item is `GACHA_WISH_SAME_ITEM`; changing it resets progress to 0.
 left times
 and limit, the record and details URLs (from the overlay, with `{schedule}`, `{type}` and
 `{banner}` substituted, written to both the plain and the `_oversea` fields), sort id; plus `daily_gacha_times` and `gacha_random`. Restrictions
-(`is_under_general_restrict`, `is_under_minors_restrict`) are always false (agent).
+(`is_under_general_restrict`, `is_under_minors_restrict`) are always false (agent). With no
+banner open it answers only `GACHA_INAVAILABLE` (1401), no list and no random, as official
+`onGetGachaInfoReq`.
 
 ### History
 
@@ -609,8 +611,8 @@ adopted (agent): seed `http://localhost:8080/gacha/details?banner={banner}`, and
 placeholder (the `GachaBanner` row id) is part of the substitution above.
 
 The feature is blocked until the pack repository seeds these tables, and a banner opens only
-once an operator adds its calendar entry; until then `GetGachaInfoReq` answers an empty list and
-the wish menu shows no banner.
+once an operator adds its calendar entry; until then `GetGachaInfoReq` answers
+`GACHA_INAVAILABLE` and the client shows its wish-unavailable result.
 
 ## Tests
 
@@ -788,3 +790,7 @@ None.
   gate dropped it and the menu waited forever. 009 maps it now; the handler already answers with
   an empty `gacha_info_list` when no banner is open, which is the answer while no pack seeds a
   banner.
+- [11-21-2026] (17:21:56) Review fix: with no banner open `GetGachaInfoReq` now answers
+  `GACHA_INAVAILABLE` (1401) and nothing else, as official `onGetGachaInfoReq` does, replacing
+  the empty list of the entry above. Official's `OPEN_STATE_GACHA` check before it (141) is not
+  built; this plan never listed it.
