@@ -501,7 +501,7 @@ fn deck_limits(limits: GcgLimits) -> DeckLimits {
     }
 }
 
-/// `Some` for the 94 generic damage names the catalog synthesises instead of a script.
+/// `Some` for an `Effect_Damage_<Element>_<N>` name, synthesised instead of a script.
 pub fn generic_damage(name: &str) -> Option<GenericDamage> {
     let rest = name.strip_prefix("Effect_Damage_")?;
     let (element, amount) = rest.split_once('_')?;

@@ -459,7 +459,7 @@ script needs it, each named after its official class, with a unit test.
 
 Generic damage skills need no file: a `skillJson` matching `Effect_Damage_<Element>_<N>`
 (`Physic`, `Ice`, `Water`, `Fire`, `Elec`, `Wind`, `Rock`, `Grass`) is synthesised by the catalog
-as one `Damage` effect of `N` on the opposing active character (agent; 94 names follow it).
+as one `Damage` effect of `N` on the opposing active character (agent).
 
 ### Catalog
 
