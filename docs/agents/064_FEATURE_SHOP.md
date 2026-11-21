@@ -324,9 +324,9 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Res
   `ProductCardDetailConfigData` (Blessing of the Welkin Moon: 300 crystals, 90 primogems a day,
   30 days, 180 days maximum), each with `card_product_type` 1 (`CARD_PRODUCT_TYPE_HCOIN`; 2 is a
   resin card): at 0 the 7.2 client leaves the card page's crystal and daily counts blank and shows
-  the prefab's "Valid for 00 days!" text. The 7.2 client lists a product only when sdk's `listPriceTier` names
-  its price tier; sdk names every tier these two tables use, in USD, when `[sdk] pack_path` is set
-  (024), and none otherwise, which empties both tabs.
+  the prefab's "Valid for 00 days!" text. The 7.2 client lists a product only when sdk's
+  `listPriceTier` names its price tier; sdk names every tier these two tables use, in USD, when
+  `[sdk] pack_path` is set (024), and none otherwise, which empties both tabs.
 - Login burst, rank 2800 (official `PlayerRechargeComp`, construction index 28):
   `PlayerRechargeDataNotify`, official `notifyAllData`. `product_price_tier_list` is official
   `findDisplayProductTierMap` over the mcoin and card products: each config id's product id (as
@@ -517,6 +517,7 @@ Unit tests:
   `the_recharge_data_lists_every_product_by_id_with_its_tier`,
   `product_tiers_skip_rows_without_an_id_and_keep_the_first_of_a_shared_one`,
   `the_recharge_data_carries_the_welkin_days_left`,
+  `the_welkin_card_is_listed_as_an_hcoin_card`,
   `a_card_grant_past_the_total_limit_is_refused`,
   `the_card_daily_reward_is_granted_once_per_reset_day`,
   `granting_the_paid_pass_unlocks_paid_rewards`.
@@ -533,10 +534,13 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   the limit and nothing is charged.
 - [ ] **In-game:** with `sdk.pack_path` set, open the crystal top-up page; the products show with
   prices, and choosing one shows a failure without charging or hanging.
-- [x] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD prices,
+- [ ] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD prices,
   and the Recommended tab lists its products.
 - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive, and
   after the next daily reset the daily primogems arrive with the card notice.
+- [ ] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals at
+  once and 90 primogems a day for 30 days instead of the "Valid for 00 days! 0000" template, which
+  needs `card_product_type` 1.
 - [ ] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
   opens without a relog and lists its missions.
 - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
@@ -635,3 +639,6 @@ None.
 - [11-21-2026] (12:26:53) The Welkin `ShopCardProduct` now carries `card_product_type` 1
   (`CARD_PRODUCT_TYPE_HCOIN`), read from the 7.2 client's card page; only hcoin rows are listed,
   and the 7.2 data has no resin card. Test seen failing first; the in-game check is unticked.
+- [11-21-2026] (13:07:53) Review fixes: the ticked Crystal Top-Up check is unticked, since the card
+  products it lists now carry `card_product_type`; the Tests list names the Welkin hcoin test and
+  carries the Welkin page check.

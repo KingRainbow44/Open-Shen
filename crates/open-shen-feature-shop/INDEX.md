@@ -39,7 +39,7 @@ admin.
   primogems, the mall product lists, `PlayerRechargeDataNotify` (rank 2800: every product's price
   tier and the Welkin card's days left), and the refused `RechargeReq` and
   `TakeResinCardDailyRewardReq`.
-  - [x] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD
+  - [ ] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD
     prices, and the Recommended tab lists its products.
   - [ ] **In-game:** with `sdk.pack_path` set, open the crystal top-up page; the products show
     with prices, and choosing one shows a failure without charging or hanging (seen: a click
