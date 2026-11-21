@@ -373,7 +373,7 @@ pub fn change_field(sys: &mut GcgDeckSystem, slot: DeckSlot, field: u32) -> Resu
     Ok(())
 }
 
-/// Face 0 is the plain face and always allowed.
+/// `face` is a face type; 0 is the plain face and always allowed.
 pub fn change_card_face(
     sys: &mut GcgDeckSystem,
     card: GcgCardId,
@@ -465,8 +465,9 @@ pub fn on_change_card_face(
     req: GCGDSChangeCardFaceReq,
 ) -> GCGDSChangeCardFaceRsp {
     let card = GcgCardId(req.card_id);
-    let face = crate::login::face_id(card, req.face_type);
-    let done = edit(world, ctx.player, |sys| change_card_face(sys, card, face));
+    let done = edit(world, ctx.player, |sys| {
+        change_card_face(sys, card, req.face_type)
+    });
     GCGDSChangeCardFaceRsp {
         card_id: req.card_id,
         face_type: req.face_type,

@@ -28,6 +28,7 @@ pub(crate) fn claim(world: &mut World, _: &WorldInit) {
 pub enum Gained {
     /// The card and its new total.
     Card(GcgCardId, u32),
+    /// The card and the face type it now shows.
     Face(GcgCardId, u32),
     Back(u32),
     Field(u32),
@@ -51,12 +52,14 @@ pub fn gain(
         }
         ItemUseOp::GainGcgCardFace => {
             let row = tables.card_faces.iter().find(|row| row.item_id == item.0)?;
+            let face = face_type(&row.card_face_type)?;
             let card = GcgCardId(row.card_id);
-            let owned = sys.cards.get_mut(&card)?;
-            owned
-                .faces
-                .insert(row.id)
-                .then_some(Gained::Face(card, row.id))
+            let owned = sys.cards.entry(card).or_default();
+            if !owned.faces.insert(face) {
+                return None;
+            }
+            owned.face = face;
+            Some(Gained::Face(card, face))
         }
         ItemUseOp::GainGcgCardBack => {
             let row = tables.card_backs.iter().find(|row| row.item_id == item.0)?;
@@ -68,6 +71,14 @@ pub fn gain(
             let row = tables.fields.iter().find(|row| row.item_id == item.0)?;
             sys.fields.insert(row.id).then_some(Gained::Field(row.id))
         }
+        _ => None,
+    }
+}
+
+/// `GCGCardFaceType` by official 3.4's numbering, which stops at gold.
+pub fn face_type(name: &str) -> Option<u32> {
+    match name {
+        "GCG_CARD_FACE_GOLD" => Some(1),
         _ => None,
     }
 }
@@ -121,8 +132,8 @@ mod tests {
         let face = GcgCardFaceRow {
             id: 130101,
             card_id: 1301,
+            card_face_type: "GCG_CARD_FACE_GOLD".into(),
             item_id: 334001,
-            ..GcgCardFaceRow::default()
         };
         let cosmetic = |id, item_id| GcgDeckCosmeticRow {
             id,
@@ -186,10 +197,27 @@ mod tests {
         );
 
         assert_eq!(card, Some(Gained::Card(GcgCardId(1301), 2)));
-        assert_eq!(face, Some(Gained::Face(GcgCardId(1301), 130101)));
+        assert_eq!(face, Some(Gained::Face(GcgCardId(1301), 1)));
         assert_eq!(back, Some(Gained::Back(2)));
         assert_eq!(field, Some(Gained::Field(3)));
         assert_eq!(again, None);
-        assert!(sys.cards[&GcgCardId(1301)].faces.contains(&130101));
+        assert!(sys.cards[&GcgCardId(1301)].faces.contains(&1));
+    }
+
+    #[test]
+    fn a_face_item_creates_the_card_and_wears_the_face_once() {
+        let mut sys = GcgDeckSystem::default();
+        let face = |sys: &mut GcgDeckSystem| {
+            let op = ItemUseOp::GainGcgCardFace;
+            gain(sys, &tables(), ItemId(334001), op, Some(1301), 1)
+        };
+
+        let first = face(&mut sys);
+        let again = face(&mut sys);
+
+        assert_eq!(first, Some(Gained::Face(GcgCardId(1301), 1)));
+        assert_eq!(again, None);
+        let owned = &sys.cards[&GcgCardId(1301)];
+        assert_eq!((owned.count, owned.face), (0, 1));
     }
 }

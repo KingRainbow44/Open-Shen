@@ -1,0 +1,35 @@
+use std::collections::BTreeSet;
+
+use open_shen_feature_gcg::items::face_type;
+use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
+
+fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return None;
+    };
+    let config = ResourcesConfig { path: pack.into() };
+    Some(ResourcePack::load(&config, areas).unwrap())
+}
+
+#[test]
+fn every_7_2_face_row_is_one_face_type_of_its_card_and_gold_is_type_1() {
+    let Some(data) = real_pack(&[Area::Gcg]) else {
+        return;
+    };
+    let faces = &data.gcg().card_faces;
+
+    let mut seen = BTreeSet::new();
+    for row in faces.iter() {
+        assert!(
+            seen.insert((row.card_id, row.card_face_type.as_str())),
+            "{row:?}"
+        );
+        match row.card_face_type.as_str() {
+            "GCG_CARD_FACE_GOLD" => assert_eq!(face_type(&row.card_face_type), Some(1)),
+            "GCG_CARD_FACE_PLATINUM" => assert_eq!(face_type(&row.card_face_type), None),
+            other => panic!("face row {} has type {other}", row.id),
+        }
+    }
+    assert_eq!(seen.len(), 1274);
+}

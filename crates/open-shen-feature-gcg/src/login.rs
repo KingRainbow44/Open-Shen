@@ -9,26 +9,11 @@ use open_shen_proto::game::{
 use open_shen_resources::GcgTables;
 
 use crate::deck::{self, DeckLimits};
-use crate::model::{
-    GcgActiveDuel, GcgCardId, GcgChallenges, GcgDeckSystem, GcgProgress, GcgTavern,
-};
+use crate::model::{GcgActiveDuel, GcgChallenges, GcgDeckSystem, GcgProgress, GcgTavern};
 use crate::progress;
 
 /// The official GCG component's slot, after the open state notify.
 pub const RANK: LoginRank = LoginRank(6800);
-
-/// A face row id is its card id times 100 plus the face type.
-pub fn face_type(face_id: u32) -> u32 {
-    face_id % 100
-}
-
-pub fn face_id(card: GcgCardId, face_type: u32) -> u32 {
-    if face_type == 0 {
-        0
-    } else {
-        card.0 * 100 + face_type
-    }
-}
 
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     crate::open_if_due(world, player);
@@ -94,12 +79,12 @@ pub(crate) fn ds_data_notify(
         ..GCGDSDeckData::default()
     });
     let cards = sys.cards.iter().map(|(id, owned)| GCGDSCardData {
-        unlock_face_type_list: owned.faces.iter().map(|face| face_type(*face)).collect(),
+        unlock_face_type_list: owned.faces.iter().copied().collect(),
         proficiency_reward_taken_idx_list: owned.proficiency_rewards.iter().copied().collect(),
         card_id: id.0,
         proficiency: owned.proficiency,
         num: owned.count,
-        face_type: face_type(owned.face),
+        face_type: owned.face,
         ..GCGDSCardData::default()
     });
 
@@ -144,18 +129,5 @@ fn brief_notify(active: &GcgActiveDuel) -> GCGGameBriefDataNotify {
         gcg_brief_data: Some(brief),
         is_new_game: false,
         ..GCGGameBriefDataNotify::default()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_face_type_round_trips_through_its_row_id() {
-        assert_eq!(face_type(130101), 1);
-        assert_eq!(face_id(GcgCardId(1301), 1), 130101);
-        assert_eq!(face_id(GcgCardId(1301), 0), 0);
-        assert_eq!(face_type(0), 0);
     }
 }

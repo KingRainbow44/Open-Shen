@@ -48,9 +48,9 @@ impl GcgDeckSystem {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OwnedCard {
     pub count: u32,
-    /// Unlocked `GCGCardFaceExcelConfigData` ids.
+    /// Unlocked `GCGCardFaceType` values, as the client lists them.
     pub faces: BTreeSet<u32>,
-    /// The chosen face's id, 0 for the plain face.
+    /// The chosen face type, 0 for the plain face.
     pub face: u32,
     pub proficiency: u32,
     pub proficiency_rewards: BTreeSet<u32>,
