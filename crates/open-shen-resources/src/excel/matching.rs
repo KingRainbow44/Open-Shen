@@ -45,7 +45,7 @@ pub struct DraftRow {
     pub exec: String,
     /// `DRAFT_EXEC_SUB_ISLAND_PARTY` on the autostart galleries, empty elsewhere.
     pub exec_sub_type: String,
-    /// Scrambled in 7.2; read from `MMAEHAEJPDE`, true on galleries 1001-2004 only (unconfirmed).
+    /// Scrambled in 7.2; read from `MMAEHAEJPDE`, set on eight 1001-2004 galleries (unconfirmed).
     #[serde(rename = "isNeedTwiceConfirm", alias = "MMAEHAEJPDE")]
     pub need_twice_confirm: bool,
     pub param: u32,
