@@ -48,6 +48,10 @@ pub(crate) const NO_COOK: AvatarId = AvatarId(10000902);
 /// Holds a certain `CookPerfectMultiOutput`, a 50% `ForgeReduceTime` and certain combine talents.
 pub(crate) const DOUBLER: AvatarId = AvatarId(10000903);
 
+/// Proud skills no avatar starts with: `CookAddBonusProb` at 0.5 for the team, 1 for its holder.
+pub(crate) const ADD_BONUS_TEAM: u32 = 7;
+pub(crate) const ADD_BONUS_SOLO: u32 = 8;
+
 pub(crate) const RECIPE: u32 = 901;
 pub(crate) const RECIPE_MAX_PROFICIENCY: u32 = 3;
 pub(crate) const LOCKED_RECIPE: u32 = 902;
@@ -130,6 +134,16 @@ fn avatar_tables() -> AvatarTables {
             6,
             "PROUD_EFFECT_COMBINE_MULTIPLY_OUTPUT",
             &["5000", "1", "1"],
+        ),
+        proud(
+            ADD_BONUS_TEAM,
+            "PROUD_EFFECT_COOK_ADD_BONUS_PROB",
+            &["0.5", "", "", "EFFECT_TARGET_TEAM"],
+        ),
+        proud(
+            ADD_BONUS_SOLO,
+            "PROUD_EFFECT_COOK_ADD_BONUS_PROB",
+            &["1", "", "", "EFFECT_TARGET_SOLO"],
         ),
     ];
     let closed = |id: OpenStateId| OpenStateRow {
@@ -486,7 +500,7 @@ impl Harness {
     }
 }
 
-fn add_proud_skill(world: &mut World, avatar: Entity, skill: u32) {
+pub(crate) fn add_proud_skill(world: &mut World, avatar: Entity, skill: u32) {
     let mut depots = world.get_mut::<AvatarDepots>(avatar).unwrap();
     let current = depots.current;
     let state = depots.depots.entry(current).or_default();
