@@ -142,3 +142,14 @@ message HuntingOfferBin {
   uint32 difficulty = 3;
   uint32 state = 4;
 }
+
+// The `feature-exploration/aranara` part, official `PlayerAranaraCollectionCompBin`.
+message AranaraCompBin {
+  repeated AranaraSuiteBin suites = 1;
+}
+
+// `states` maps a collection id to its state; state 0 is never saved.
+message AranaraSuiteBin {
+  uint32 collection_type = 1;
+  map<uint32, uint32> states = 2;
+}

@@ -13,6 +13,11 @@ list).
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_exploration`.
 - `proto/save.proto`: Save messages `BlossomsCompBin`, `CitiesCompBin`, `OfferingsCompBin`, `ExploreCompBin`,
   `ReputationCompBin` and `InvestigationCompBin`; pinned by `proto/schema.lock`.
+- `src/aranara.rs`: `AranaraCollections` (official `PlayerAranaraCollectionComp`): `set_state`,
+  the script count and receive-all calls, `AranaraCollectionDataNotify` (rank 6700).
+  - [ ] **In-game:** once player-quest runs `MODIFY_ARANARA_COLLECTION_STATE` through
+    `set_state`, finish a Sumeru quest that sets a collection; the Aranara catalog shows it, and
+    still does after a relogin.
 - `src/blossom.rs`: `Blossoms` (official `PlayerBlossomComp`), `BlossomReads`,
   `BlossomBriefInfoNotify` (rank 2900), `GetBlossomBriefInfoListReq`, the script schedule calls.
   - [ ] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom
@@ -27,7 +32,8 @@ list).
   state conds, and the quest conds asked of player-quest through player-core.
 - `src/daily.rs`: `day_of` (official `getTimeDay`) and `next_week_start`, the next Monday at the
   daily reset hour.
-- `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`, and the
+- `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`,
+  `AranaraStateChanged`, and the
   intents `CityActionRequested` (statue swap, not executed yet) and `NotifyOfferingGroup`.
 - `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `city_explore_percent`
   (sectional or pooled by the first area's ratio) and `GetAreaExplorePointReq`.
@@ -49,7 +55,7 @@ list).
 - `src/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids, read
   through player-core's `is_open` (a `defaultState` row is open unstored).
 - `src/persist.rs`: Save parts `feature-exploration/blossom` and `/explore` (world owner), `/city`,
-  `/offering`, `/reputation`, `/investigation`, `/tribal` and `/hunting`.
+  `/offering`, `/reputation`, `/investigation`, `/tribal`, `/hunting` and `/aranara`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/reputation.rs`: `Reputation`, `add_exp` and level ups, entrances, `GetCityReputationInfoReq`,
   `GetCityReputationMapInfoReq`, the level, explore and parent quest claims and
@@ -62,7 +68,7 @@ list).
 - `src/reward.rs`: `check`, `pay` and the unchecked `grant`: a reward's city and tribe exp lines
   go to their `add_exp`, the rest through player-core's grant.
 - `src/testing.rs`: Test-only `Harness` over a hand-built city, statue, blossom, offering,
-  handbook, tribe, bounty and enemy pack, recording this crate's events and intents.
+  handbook, tribe, bounty, Aranara and enemy pack, recording this crate's events and intents.
 - `src/tribal.rs`: `Tribes`, Natlan's recovered tribe reputation: `add_exp` (fed by tribe exp
   items), `finish_num`, the level, explore and parent quest claims and `TribalRules`.
 - `src/watchers.rs`: Leaf reports of `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OFFERING_LEVEL`,

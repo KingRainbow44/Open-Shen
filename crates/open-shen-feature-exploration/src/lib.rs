@@ -1,5 +1,6 @@
 //! Open-world exploration, player side: statues, blossoms, offerings, reputation, the handbook.
 
+pub mod aranara;
 pub mod blossom;
 pub mod city;
 mod conds;
@@ -34,6 +35,7 @@ const RANK_INVESTIGATION: LoginRank = LoginRank(2200);
 const RANK_BLOSSOM: LoginRank = LoginRank(2900);
 const RANK_REPUTATION: LoginRank = LoginRank(3900);
 const RANK_OFFERING: LoginRank = LoginRank(4400);
+const RANK_ARANARA_COLLECTION: LoginRank = LoginRank(6700);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CityId(pub u32);
@@ -55,6 +57,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::INVESTIGATION);
     r.persist(persist::TRIBAL);
     r.persist(persist::HUNTING);
+    r.persist(persist::ARANARA);
     r.init_world(|world, _| {
         conds::register(world);
         tribal::warn_unresolved(world);
@@ -103,6 +106,7 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_BLOSSOM, blossom::notify_all);
     r.login_notify(RANK_REPUTATION, reputation::notify_all);
     r.login_notify(RANK_OFFERING, offering::notify_all);
+    r.login_notify(RANK_ARANARA_COLLECTION, aranara::notify_all);
 }
 
 pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {
@@ -125,6 +129,7 @@ mod tests {
             ("RANK_BLOSSOM", RANK_BLOSSOM),
             ("RANK_REPUTATION", RANK_REPUTATION),
             ("RANK_OFFERING", RANK_OFFERING),
+            ("RANK_ARANARA_COLLECTION", RANK_ARANARA_COLLECTION),
         ] {
             let line = format!("pub const {name}: LoginRank = LoginRank({});", rank.0);
             assert!(burst.contains(&line), "{line}");

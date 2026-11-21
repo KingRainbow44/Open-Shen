@@ -24,20 +24,20 @@ use open_shen_proto::game::{
     TakeInvestigationTargetRewardReq,
 };
 use open_shen_resources::{
-    AvatarTables, BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,
-    BlossomRefreshCondType, BlossomRefreshRow, BlossomRefreshType, BlossomSectionOrderRow,
-    CityLevelupAction, CityLevelupCost, CityLevelupRow, CityRow, ConstValueRow, ConstValues,
-    DropTables, EntranceCond, EntranceCondType, ExplorationTables, ExploreAreaTotalRow,
-    HuntingDifficulty, HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingRefreshRow,
-    HuntingRegionRow, InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow,
-    ItemTables, MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MaterialRow,
-    OfferingAction, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
-    OfferingOpenStateRow, OfferingVersionRow, OpenStateRow, QuestTables, ReputationCityRow,
-    ReputationEntrance, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
-    ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow,
-    SceneTables, SubQuestRow, Table, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow,
-    TriggerConfig, TypeName, WatcherTriggerType, WeaponTables, WorldAreaAction, WorldAreaRow,
-    WorldAreaType,
+    AranaraCollectionRow, AranaraCollectionType, AvatarTables, BlossomCampRow, BlossomChestRow,
+    BlossomDrop, BlossomOpenRow, BlossomRefreshCond, BlossomRefreshCondType, BlossomRefreshRow,
+    BlossomRefreshType, BlossomSectionOrderRow, CityLevelupAction, CityLevelupCost, CityLevelupRow,
+    CityRow, ConstValueRow, ConstValues, DropTables, EntranceCond, EntranceCondType,
+    ExplorationTables, ExploreAreaTotalRow, HuntingDifficulty, HuntingGroupRow, HuntingMonsterRow,
+    HuntingPointType, HuntingRefreshRow, HuntingRegionRow, InvestigationMonsterRow,
+    InvestigationRow, InvestigationTargetRow, ItemTables, MapMarkConditionType,
+    MapMarkCreateCondition, MapMarkCreateType, MaterialRow, OfferingAction, OfferingActionType,
+    OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow,
+    OpenStateRow, QuestTables, ReputationCityRow, ReputationEntrance, ReputationEntranceRow,
+    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ReputationRequestRow,
+    ResourcePack, ReviseLevelGrowRow, RewardRow, SceneTables, SubQuestRow, Table, TribeExploreRow,
+    TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig, TypeName, WatcherTriggerType,
+    WeaponTables, WorldAreaAction, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, QuestId, RewardId, SceneId, Uid,
@@ -46,8 +46,8 @@ use open_shen_types::{
 
 use crate::blossom::BlossomReads;
 use crate::events::{
-    BlossomProgressFinished, CityActionRequested, CityLevelChanged, NotifyOfferingGroup,
-    OfferingLevelChanged,
+    AranaraStateChanged, BlossomProgressFinished, CityActionRequested, CityLevelChanged,
+    NotifyOfferingGroup, OfferingLevelChanged,
 };
 use crate::groups::GroupRequest;
 use crate::hunting::HuntingReads;
@@ -575,6 +575,21 @@ fn tribal_tables(tables: &mut ExplorationTables) {
     tables.tribe_quests = Table::from_rows("tribe quests", vec![quest]).unwrap();
 }
 
+/// Two catalog collections and one of type 0.
+pub(crate) const ARANARA_1: u32 = 1;
+pub(crate) const ARANARA_2: u32 = 2;
+pub(crate) const ARANARA_UNTYPED: u32 = 3;
+
+fn aranara_tables(tables: &mut ExplorationTables) {
+    let row = |id, kind| AranaraCollectionRow { id, kind };
+    let rows = vec![
+        row(ARANARA_1, AranaraCollectionType::CatalogV1),
+        row(ARANARA_2, AranaraCollectionType::CatalogV1),
+        row(ARANARA_UNTYPED, AranaraCollectionType::None),
+    ];
+    tables.aranara_collections = Table::from_rows("aranara", rows).unwrap();
+}
+
 /// One region of two monster clues and a final group; one clue before the final.
 fn hunting_tables(tables: &mut ExplorationTables) {
     let difficulties = HuntingDifficulty::ALL;
@@ -754,6 +769,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
     blossom_tables(&mut tables);
     tribal_tables(&mut tables);
     hunting_tables(&mut tables);
+    aranara_tables(&mut tables);
     tables
 }
 
@@ -863,6 +879,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_event(record_event::<OfferingLevelChanged>);
         registrar.on_intent(record_intent::<GroupRequest>);
         registrar.on_event(record_event::<BlossomProgressFinished>);
+        registrar.on_event(record_event::<AranaraStateChanged>);
     },
 };
 

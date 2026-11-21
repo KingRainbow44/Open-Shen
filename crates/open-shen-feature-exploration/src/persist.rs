@@ -8,6 +8,7 @@ use open_shen_resources::HuntingDifficulty;
 use open_shen_types::{MainQuestId, QuestId};
 
 use crate::CityId;
+use crate::aranara::AranaraCollections;
 use crate::blossom::{Blossoms, Camp, RefreshRecord};
 use crate::city::{Cities, CityRecord};
 use crate::explore::{AreaExplore, AreaPoints};
@@ -15,10 +16,11 @@ use crate::hunting::{Hunting, HuntingOffer, HuntingPair, OfferState};
 use crate::investigation::{ChapterRecord, Investigations};
 use crate::offering::{OfferingRecord, Offerings};
 use crate::proto::{
-    AreaBin, BlossomCampBin, BlossomInitialSectionBin, BlossomRefreshBin, BlossomsCompBin,
-    CitiesCompBin, CityBin, CityReputationBin, CityReputationRequestBin, ExploreCompBin,
-    HuntingCompBin, HuntingOfferBin, HuntingPairBin, InvestigationBin, InvestigationCompBin,
-    OfferingBin, OfferingsCompBin, ReputationCompBin, TribeBin, TribesCompBin,
+    AranaraCompBin, AranaraSuiteBin, AreaBin, BlossomCampBin, BlossomInitialSectionBin,
+    BlossomRefreshBin, BlossomsCompBin, CitiesCompBin, CityBin, CityReputationBin,
+    CityReputationRequestBin, ExploreCompBin, HuntingCompBin, HuntingOfferBin, HuntingPairBin,
+    InvestigationBin, InvestigationCompBin, OfferingBin, OfferingsCompBin, ReputationCompBin,
+    TribeBin, TribesCompBin,
 };
 use crate::reputation::{CityReputation, Reputation};
 use crate::request::RequestSlot;
@@ -174,6 +176,25 @@ pub const HUNTING: PersistEntry = PersistEntry {
     load: |cx, bytes| {
         let root = cx.root();
         let loaded = hunting_from_bin(HuntingCompBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+pub const ARANARA: PersistEntry = PersistEntry {
+    tag: "feature-exploration/aranara",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<AranaraCollections>(cx),
+    save: |cx, out| {
+        let record = cx.root().get::<AranaraCollections>().cloned();
+        aranara_to_bin(&record.unwrap_or_default()).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = aranara_from_bin(AranaraCompBin::decode(bytes)?);
         cx.world().entity_mut(root).insert(loaded);
         Ok(())
     },
@@ -543,6 +564,31 @@ fn hunting_from_bin(bin: HuntingCompBin) -> Hunting {
     }
 }
 
+fn aranara_to_bin(record: &AranaraCollections) -> AranaraCompBin {
+    let suites = record
+        .0
+        .iter()
+        .map(|(&collection_type, states)| AranaraSuiteBin {
+            collection_type,
+            states: states.clone(),
+            ..AranaraSuiteBin::default()
+        });
+
+    AranaraCompBin {
+        suites: suites.collect(),
+        ..AranaraCompBin::default()
+    }
+}
+
+fn aranara_from_bin(bin: AranaraCompBin) -> AranaraCollections {
+    let suites = bin.suites.into_iter().map(|suite| {
+        let states = suite.states.into_iter().filter(|&(_, state)| state != 0);
+        (suite.collection_type, states.collect())
+    });
+
+    AranaraCollections(suites.collect())
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
@@ -734,6 +780,15 @@ mod tests {
     }
 
     #[test]
+    fn aranara_states_round_trip() {
+        let record = AranaraCollections(BTreeMap::from([(1, BTreeMap::from([(1, 1), (15, 3)]))]));
+
+        let loaded = aranara_from_bin(decode(aranara_to_bin(&record)));
+
+        assert_eq!(loaded, record);
+    }
+
+    #[test]
     fn only_blossoms_and_area_points_belong_to_the_world_owner() {
         assert_eq!(BLOSSOM.scope, PersistScope::WorldOwner);
         assert_eq!(EXPLORE.scope, PersistScope::WorldOwner);
@@ -743,5 +798,6 @@ mod tests {
         assert_eq!(INVESTIGATION.scope, PersistScope::Player);
         assert_eq!(TRIBAL.scope, PersistScope::Player);
         assert_eq!(HUNTING.scope, PersistScope::Player);
+        assert_eq!(ARANARA.scope, PersistScope::Player);
     }
 }

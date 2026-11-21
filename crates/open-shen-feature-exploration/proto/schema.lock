@@ -1,4 +1,9 @@
 # open_shen.feature_exploration; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message AranaraCompBin
+  field 1 suites AranaraSuiteBin repeated
+message AranaraSuiteBin
+  field 1 collection_type uint32 implicit
+  field 2 states map<uint32,uint32> repeated
 message AreaBin
   field 1 area_id uint32 implicit
   field 2 points uint32 implicit
