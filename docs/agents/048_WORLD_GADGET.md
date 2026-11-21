@@ -2577,6 +2577,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `the_player_carries_its_sessions_protocol_version` (no component),
   `each_sender_version_has_its_own_client_mark` on a `todo!()` stub and
   `a_peerless_id_is_judged_by_its_senders_version` on its v70 sender. Passed from the start, as
-  intended: `a_7_2_marked_id_is_accepted_from_either_version`. The protocol repository's test
-  sits on its own branch, `feat/proto-client-entity-mark`. In-game check for a 7.2 client's own
-  skill gadget and arrow added to the crate's `INDEX.md`, unticked, not run.
+  intended: `a_7_2_marked_id_is_accepted_from_either_version`. In-game check for a 7.2 client's
+  own skill gadget and arrow added to the crate's `INDEX.md`, unticked, not run.
+- [11-21-2026] (14:19:46) Review fixes: the protocol repository's client mark test is rebased onto
+  its main and the submodule points at it; `session_open_leaves_an_undetected_protocol_version_empty`
+  pins the empty name for an undetected session; 003, 007 and 008 name the per-version mark, with
+  `ENTITY_CLIENT_MARK` only the fallback. Different non-zero marks per version stay a `Manifest`
+  error: `ENTITY_MAX_INDEX` and the gate's id conversion assume one mark (007).

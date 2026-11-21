@@ -50,7 +50,8 @@ schemas (010_INTERNAL_MESSAGES).
 - 007_PROTOBUF_COMPILER: `ProtocolBuild`, `Part`, `emit_cargo`, `lock::check`, the bundled
   options, and every generated name re-stated below (`MessageKind`, `Packet`, `Command`,
   `Version`, `ProtoError`, `StandaloneRef`, `EncodeDrops`, `ENTITY_MAX_INDEX`,
-  `ENTITY_CLIENT_MARK`, `SCHEMA_LOCK`, the `game` module, the version crate entry points).
+  `ENTITY_CLIENT_MARK`, `client_entity_mark`, `SCHEMA_LOCK`, the `game` module, the version crate
+  entry points).
 - 009_PROTO_V72 for the contents of `v72/`; until it lands, the default feature has nothing to
   build, so the port lands with `default = []` and 009 switches it to `["v72"]`.
 - Names assumed from plans not yet written: 025_DISPATCH puts the client version in the gate
