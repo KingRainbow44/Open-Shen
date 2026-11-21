@@ -1,14 +1,16 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_resources::{
     GcgCardRow, GcgCardType, GcgCharRow, GcgCost, GcgCostType, GcgElement, GcgLimits, GcgRuleRow,
     GcgSkillRow, GcgSkillTag, GcgTables,
 };
+use serde::Deserialize;
 
 use crate::damage::DamageElement;
 use crate::dice::{Cost, CostItem, CostKind, Element};
 use crate::error::CatalogError;
 use crate::ids::{CardId, DeckId, RuleId, SkillId};
+use crate::script::{CardTag, DeclaredValues, SkillScript};
 use crate::setup::DeckList;
 
 /// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
@@ -29,7 +31,7 @@ pub struct CharacterDef {
     pub skills: Vec<SkillId>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum CardKind {
     Event,
     /// Equipment and talents, attached to a character.
@@ -49,9 +51,10 @@ pub struct CardDef {
     /// `None` when a cost kind is one this engine cannot pay.
     pub cost: Option<Cost>,
     pub skills: Vec<SkillId>,
+    pub tags: Vec<CardTag>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
 pub enum SkillTag {
     Normal,
     Elemental,
@@ -67,10 +70,12 @@ pub struct GenericDamage {
     pub amount: u32,
 }
 
-/// How a skill runs; a script stays `Unwritten` until the stage 2 interpreter reads it.
+/// How a skill runs; a skill with neither a script nor a generic name is `Unwritten`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SkillRun {
     Generic(GenericDamage),
+    /// The parsed `Server/Gcg/Skill/` file named by `SkillDef::script`.
+    Script,
     Unwritten,
 }
 
@@ -144,17 +149,20 @@ pub struct CardCatalog {
     rules: BTreeMap<RuleId, RuleConfig>,
     decks: BTreeMap<DeckId, DeckList>,
     limits: DeckLimits,
-    scripts: BTreeMap<String, Box<[u8]>>,
+    scripts: BTreeMap<String, SkillScript>,
+    script_bytes: BTreeMap<String, Box<[u8]>>,
+    declared: BTreeMap<String, DeclaredValues>,
 }
 
 impl CardCatalog {
     pub fn load(tables: &GcgTables) -> Result<Self, Vec<CatalogError>> {
         let mut errors = Vec::new();
 
+        let scripts = parse_scripts(&tables.scripts, &mut errors);
         let skills: BTreeMap<SkillId, SkillDef> = tables
             .skills
             .iter()
-            .map(|row| (SkillId(row.id), skill_def(row)))
+            .map(|row| (SkillId(row.id), skill_def(row, &scripts)))
             .collect();
         let mut check = |owner: CardId, list: &[u32]| {
             let missing = list
@@ -182,6 +190,13 @@ impl CardCatalog {
             };
             reactions.insert(first, second, Reaction { id: row.id, skill });
         }
+        for (name, script) in &scripts {
+            let unknown = script
+                .created_cards()
+                .into_iter()
+                .filter(|card| tables.cards.get(card.0).is_none());
+            errors.extend(unknown.map(|card| CatalogError::UnknownCreatedCard(name.clone(), card)));
+        }
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -203,21 +218,41 @@ impl CardCatalog {
                 })
                 .collect(),
             limits: deck_limits(tables.limits),
-            scripts: tables.scripts.clone(),
+            scripts,
+            script_bytes: tables.scripts.clone(),
+            declared: BTreeMap::new(),
         };
 
         Ok(catalog)
     }
 
-    /// True when the card is known and every skill of it can run.
+    /// True when the card is known, every skill of it can run and every card it creates is too.
     pub fn is_playable(&self, card: CardId) -> bool {
+        self.playable_within(card, &mut BTreeSet::new())
+    }
+
+    /// `seen` breaks a script that creates its own card, which is a refresh.
+    fn playable_within(&self, card: CardId, seen: &mut BTreeSet<CardId>) -> bool {
+        if !seen.insert(card) {
+            return true;
+        }
         let (cost_known, skills) = match (self.characters.get(&card), self.cards.get(&card)) {
             (Some(character), _) => (true, &character.skills),
             (None, Some(card)) => (card.cost.is_some(), &card.skills),
             (None, None) => return false,
         };
+        if !cost_known || !skills.iter().all(|skill| self.can_run(*skill)) {
+            return false;
+        }
 
-        cost_known && skills.iter().all(|skill| self.can_run(*skill))
+        let created: Vec<CardId> = skills
+            .iter()
+            .filter_map(|skill| self.script(*skill))
+            .flat_map(SkillScript::created_cards)
+            .collect();
+        created
+            .into_iter()
+            .all(|created| self.playable_within(created, seen))
     }
 
     /// Characters and cards of `deck` that are not playable, sorted, each once.
@@ -252,7 +287,21 @@ impl CardCatalog {
     fn can_run(&self, skill: SkillId) -> bool {
         self.skills
             .get(&skill)
-            .is_some_and(|skill| skill.cost.is_some() && matches!(skill.run, SkillRun::Generic(_)))
+            .is_some_and(|skill| skill.cost.is_some() && skill.run != SkillRun::Unwritten)
+    }
+
+    /// The parsed script a `SkillRun::Script` skill runs.
+    pub fn script(&self, skill: SkillId) -> Option<&SkillScript> {
+        let def = self.skills.get(&skill)?;
+
+        self.scripts.get(&def.script)
+    }
+
+    /// The skill's `Gcg_DeclaredValueSet` numbers, by its `skillJson` name.
+    pub fn declared(&self, skill: SkillId) -> Option<&DeclaredValues> {
+        let def = self.skills.get(&skill)?;
+
+        self.declared.get(&def.script)
     }
 
     pub fn character(&self, id: CardId) -> Option<&CharacterDef> {
@@ -302,6 +351,10 @@ impl CardCatalog {
             put_all(&mut out, &[def.id.0, def.kind as u32]);
             put_cost(&mut out, def.cost.as_ref());
             put_ids(&mut out, def.skills.iter().map(|id| id.0));
+            put_len(&mut out, def.tags.len());
+            for tag in &def.tags {
+                put_bytes(&mut out, tag.0.as_bytes());
+            }
         }
         put_len(&mut out, self.skills.len());
         for def in self.skills.values() {
@@ -341,8 +394,8 @@ impl CardCatalog {
         put_len(&mut out, limits.deck_size);
         put_len(&mut out, limits.character_count);
         put_len(&mut out, limits.copy_limit);
-        put_len(&mut out, self.scripts.len());
-        for (name, script) in &self.scripts {
+        put_len(&mut out, self.script_bytes.len());
+        for (name, script) in &self.script_bytes {
             put_bytes(&mut out, name.as_bytes());
             put_bytes(&mut out, script);
         }
@@ -445,12 +498,30 @@ fn card_def(row: &GcgCardRow) -> (CardId, CardDef) {
         kind,
         cost: convert_cost(&row.cost_list),
         skills: row.skill_list.iter().copied().map(SkillId).collect(),
+        tags: row.tag_list.iter().cloned().map(CardTag).collect(),
     };
 
     (def.id, def)
 }
 
-fn skill_def(row: &GcgSkillRow) -> SkillDef {
+fn parse_scripts(
+    files: &BTreeMap<String, Box<[u8]>>,
+    errors: &mut Vec<CatalogError>,
+) -> BTreeMap<String, SkillScript> {
+    let mut scripts = BTreeMap::new();
+    for (name, bytes) in files {
+        match serde_json::from_slice::<SkillScript>(bytes) {
+            Ok(script) => {
+                scripts.insert(name.clone(), script);
+            }
+            Err(error) => errors.push(CatalogError::BadScript(name.clone(), error.to_string())),
+        }
+    }
+
+    scripts
+}
+
+fn skill_def(row: &GcgSkillRow, scripts: &BTreeMap<String, SkillScript>) -> SkillDef {
     let tag = row.skill_tag_list.iter().find_map(|tag| match tag {
         GcgSkillTag::Normal => Some(SkillTag::Normal),
         GcgSkillTag::Elemental => Some(SkillTag::Elemental),
@@ -459,7 +530,11 @@ fn skill_def(row: &GcgSkillRow) -> SkillDef {
         GcgSkillTag::Vehicle => Some(SkillTag::Vehicle),
         GcgSkillTag::None | GcgSkillTag::Unknown => None,
     });
-    let run = generic_damage(&row.skill_json).map_or(SkillRun::Unwritten, SkillRun::Generic);
+    let run = if scripts.contains_key(&row.skill_json) {
+        SkillRun::Script
+    } else {
+        generic_damage(&row.skill_json).map_or(SkillRun::Unwritten, SkillRun::Generic)
+    };
 
     SkillDef {
         id: SkillId(row.id),
@@ -742,7 +817,78 @@ mod tests {
         assert!(!catalog.is_playable(CardId(1101)));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0x204a_dd3b_f5e7_66f6;
+    #[test]
+    fn a_script_that_does_not_parse_or_creates_an_unknown_card_fails_the_load() {
+        let creates = r#"{"name": "Card_Event_332001", "on_use": [{"type": "CreateCard",
+            "card": 424242, "place": {"type": "CombatStatus", "side": "Own"}}]}"#;
+
+        let broken = CardCatalog::for_tests()
+            .script("Card_Event_332001", r#"{"name": 1}"#)
+            .try_build()
+            .unwrap_err();
+        let unknown = CardCatalog::for_tests()
+            .script("Card_Event_332001", creates)
+            .try_build()
+            .unwrap_err();
+
+        assert!(
+            matches!(&broken[..], [CatalogError::BadScript(name, _)] if name == "Card_Event_332001")
+        );
+        assert_eq!(
+            unknown,
+            [CatalogError::UnknownCreatedCard(
+                "Card_Event_332001".into(),
+                CardId(424242)
+            )]
+        );
+    }
+
+    #[test]
+    fn a_script_runs_its_skill_and_wins_over_a_generic_name() {
+        let catalog = CardCatalog::for_tests()
+            .script("Card_Event_332001", r#"{"name": "Card_Event_332001"}"#)
+            .script(
+                "Effect_Damage_Physic_1",
+                r#"{"name": "Effect_Damage_Physic_1"}"#,
+            )
+            .build();
+
+        assert!(catalog.is_playable(TestCatalog::UNWRITTEN));
+        assert_eq!(
+            catalog.skill(SkillId(3_320_011)).unwrap().run,
+            SkillRun::Script
+        );
+        let event_skill = SkillId(TestCatalog::EVENT_SKILL);
+        assert_eq!(catalog.skill(event_skill).unwrap().run, SkillRun::Script);
+        assert!(catalog.script(event_skill).is_some());
+    }
+
+    #[test]
+    fn a_card_is_playable_only_when_every_card_it_creates_is() {
+        let creates = |card: u32| {
+            format!(
+                r#"{{"name": "Card_Event_332001", "on_use": [{{"type": "CreateCard",
+                    "card": {card}, "place": {{"type": "CombatStatus", "side": "Own"}}}}]}}"#
+            )
+        };
+        let creating = |card: u32| {
+            CardCatalog::for_tests()
+                .skill(9_000_011, "Status_Unwritten", SkillTag::Passive, &[], 0)
+                .card(900_001, GcgCardType::State, &[], &[9_000_011])
+                .script("Card_Event_332001", &creates(card))
+                .build()
+        };
+
+        let unwritten = creating(900_001);
+        let itself = creating(TestCatalog::UNWRITTEN.0);
+        let support = creating(TestCatalog::SUPPORT.0);
+
+        assert!(!unwritten.is_playable(TestCatalog::UNWRITTEN));
+        assert!(itself.is_playable(TestCatalog::UNWRITTEN));
+        assert!(support.is_playable(TestCatalog::UNWRITTEN));
+    }
+
+    const GOLDEN_FINGERPRINT: u64 = 0x5091_cbd3_a157_9833;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {
@@ -760,9 +906,10 @@ mod tests {
             .character(1101, 11, 2, Element::Cryo, &[11011, 11012, 11013])
             .build();
         let mut tables = CardCatalog::for_tests().tables();
-        tables
-            .scripts
-            .insert("Card_Event_330001".into(), Box::from(&b"{}"[..]));
+        tables.scripts.insert(
+            "Card_Event_330001".into(),
+            Box::from(&br#"{"name": "x"}"#[..]),
+        );
         let script = CardCatalog::load(&tables).unwrap();
 
         let fingerprints = [

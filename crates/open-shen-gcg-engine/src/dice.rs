@@ -1,7 +1,9 @@
+use serde::Deserialize;
+
 use crate::error::OpError;
 use crate::rng::DuelRng;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
 pub enum Element {
     Cryo,
     Hydro,
@@ -37,7 +39,7 @@ impl Element {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
 pub enum DieFace {
     /// `GCG_DICE_SIDE_TYPE_PAIMON`.
     Omni,

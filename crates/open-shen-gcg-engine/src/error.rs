@@ -49,6 +49,10 @@ pub enum CatalogError {
     MissingSkill(CardId, SkillId),
     #[error("reaction {0} references missing skill {1:?}")]
     MissingReactionSkill(u32, SkillId),
+    #[error("skill script {0} does not parse: {1}")]
+    BadScript(String, String),
+    #[error("skill script {0} creates unknown card {1:?}")]
+    UnknownCreatedCard(String, CardId),
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

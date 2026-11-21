@@ -5,8 +5,11 @@ use crate::dice::Dice;
 use crate::ids::{CardGuid, Controller, DuelTime};
 use crate::ops::Operation;
 use crate::output::{ActionKind, Msg, Pack, PerformKind};
+use crate::resolve::Action;
+use crate::script::TriggerPoint;
 use crate::setup::{FirstHand, PhaseTimers};
 use crate::state::{Clock, Deadline, Duel, EndReason, Life};
+use crate::trigger::Event;
 
 /// Official `init_dice_num`.
 const ROLL_DICE: u8 = 8;
@@ -277,7 +280,7 @@ impl Duel {
     }
 
     /// The round's dice: both rolls, then one reroll each.
-    pub(crate) fn enter_dice(&mut self) {
+    pub(crate) fn enter_dice(&mut self, catalog: &CardCatalog) {
         self.first = self.first_passer.take().unwrap_or(self.first);
         self.current = self.first;
         for field in &mut self.fields {
@@ -289,7 +292,11 @@ impl Duel {
         self.change_phase_in_pack(Phase::Dice, Vec::new());
         for controller in Controller::ALL {
             self.open_pack(ActionKind::Roll, Some(controller));
-            let mut dice = Dice::roll(ROLL_DICE, &mut self.rng);
+            let mut faces = Dice::roll(ROLL_DICE, &mut self.rng).faces().to_vec();
+            for (face, fixed) in faces.iter_mut().zip(self.fixed_faces(catalog, controller)) {
+                *face = fixed;
+            }
+            let mut dice = Dice::new(faces);
             dice.sort(&self.dice_priority(controller));
             let faces = dice.faces().to_vec();
             self.fields[controller.index()].dice = dice;
@@ -307,16 +314,22 @@ impl Duel {
         });
     }
 
-    /// Round-start triggers would run here; then `current` acts.
-    pub(crate) fn enter_main(&mut self) {
+    /// Round-start triggers, first side then the other; then `current` acts.
+    pub(crate) fn enter_main(&mut self, catalog: &CardCatalog) {
         self.open_pack(ActionKind::NextPhase, None);
         self.change_phase_in_pack(Phase::PreMain, Vec::new());
+        if self.run_phase_triggers(catalog, TriggerPoint::RoundStart) {
+            if self.outcome.is_some() {
+                return;
+            }
+            self.open_pack(ActionKind::NextPhase, None);
+        }
         self.change_phase_in_pack(Phase::Main, vec![self.current]);
         self.set_clocks(|timers| timers.round_bonus_ms);
         self.hand_turn();
     }
 
-    /// Waits for `current`, or first for every forced character choice.
+    /// Waits for `current`, or first for every forced character choice, then granted rerolls.
     pub(crate) fn hand_turn(&mut self) {
         if !self.die_queue.is_empty() {
             if self.phase != Phase::Die {
@@ -326,7 +339,20 @@ impl Duel {
             self.wait(Awaiting::DieSelect { who });
             return;
         }
-        if self.phase == Phase::Die {
+        let granted = Controller::ALL
+            .into_iter()
+            .find(|side| self.pending_rerolls[side.index()] > 0);
+        if let Some(side) = granted {
+            let mut left = [0; 2];
+            left[side.index()] = std::mem::take(&mut self.pending_rerolls[side.index()]);
+            self.change_phase_in_pack(Phase::Reroll, vec![side]);
+            self.wait(Awaiting::Reroll {
+                who: BTreeSet::from([side]),
+                left,
+            });
+            return;
+        }
+        if matches!(self.phase, Phase::Die | Phase::Reroll) {
             self.change_phase_in_pack(Phase::Main, vec![self.current]);
         }
 
@@ -337,9 +363,13 @@ impl Duel {
     }
 
     /// Both passed: end-phase triggers, the round's draws, then the next round or the limit.
-    pub(crate) fn enter_end(&mut self) {
+    pub(crate) fn enter_end(&mut self, catalog: &CardCatalog) {
         self.open_pack(ActionKind::NextPhase, None);
         self.change_phase_in_pack(Phase::End, Vec::new());
+        self.run_phase_triggers(catalog, TriggerPoint::EndPhase);
+        if self.outcome.is_some() {
+            return;
+        }
         let draws = usize::try_from(self.rule.draw_per_round).expect("a draw count fits usize");
         for controller in [self.first, self.first.other()] {
             self.draw(controller, draws);
@@ -352,7 +382,26 @@ impl Duel {
             self.finish(None, EndReason::RoundLimit);
             return;
         }
-        self.enter_dice();
+        self.enter_dice(catalog);
+    }
+
+    /// Runs `point` for `first`, then the other side, in a `Trigger` pack; false when none fired.
+    fn run_phase_triggers(&mut self, catalog: &CardCatalog, point: TriggerPoint) -> bool {
+        let sides = [self.first, self.first.other()];
+        let any = sides
+            .iter()
+            .any(|side| !self.collect(catalog, &Event::at(point, *side)).is_empty());
+        if !any {
+            return false;
+        }
+
+        self.open_pack(ActionKind::Trigger, None);
+        let fires = sides
+            .map(|side| Action::Fire(Event::at(point, side)))
+            .to_vec();
+        self.resolve(catalog, fires);
+
+        true
     }
 
     pub(crate) fn change_phase_in_pack(&mut self, after: Phase, allowed: Vec<Controller>) {

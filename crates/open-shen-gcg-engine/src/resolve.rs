@@ -6,7 +6,9 @@ use crate::catalog::{CardCatalog, SkillRun};
 use crate::damage::Damage;
 use crate::ids::{CardGuid, Controller, SkillId, TokenKey};
 use crate::output::{Msg, Reason};
+use crate::script::{Effect, TriggerPoint};
 use crate::state::{Duel, EndReason, Life, Zone};
+use crate::trigger::{Event, ScriptCtx};
 
 /// More actions than this in one resolve is a trigger loop in content; the duel ends.
 pub(crate) const ACTION_CAP: usize = 4096;
@@ -38,14 +40,39 @@ pub(crate) enum Action {
     ReactionEnd {
         skill: SkillId,
     },
+    Effect {
+        ctx: ScriptCtx,
+        effect: Effect,
+    },
+    /// One trigger collected when its event was raised; its condition is read as it runs.
+    Trigger {
+        card: CardGuid,
+        skill: SkillId,
+        index: usize,
+        event: Event,
+    },
+    /// Collects the event's triggers as it runs, so they see the board as it is then.
+    Fire(Event),
+    Consume {
+        card: CardGuid,
+        count: u8,
+    },
 }
 
 impl Duel {
-    /// Runs `actions` with what each sets off going first, then settles defeats.
+    /// Runs `actions` with what each sets off going first, then defeats and their triggers.
     pub(crate) fn resolve(&mut self, catalog: &CardCatalog, actions: Vec<Action>) {
         let mut queue: VecDeque<Action> = actions.into();
         let mut count = 0;
-        while let Some(action) = queue.pop_front() {
+        while self.outcome.is_none() {
+            let Some(action) = queue.pop_front() else {
+                let fired = self.defeat_fresh(catalog);
+                if fired.is_empty() {
+                    break;
+                }
+                queue.extend(fired);
+                continue;
+            };
             count += 1;
             if count > ACTION_CAP {
                 error!("resolve passed {ACTION_CAP} actions at {action:?}; ending the duel");
@@ -58,7 +85,9 @@ impl Duel {
             }
         }
 
-        self.settle_defeats();
+        if self.outcome.is_none() {
+            self.settle_defeats();
+        }
     }
 
     fn run(&mut self, catalog: &CardCatalog, action: Action) -> Vec<Action> {
@@ -78,6 +107,15 @@ impl Duel {
                 self.emit(Msg::ReactionEnd { skill });
                 Vec::new()
             }
+            Action::Effect { ctx, effect } => self.run_effect(catalog, &ctx, &effect),
+            Action::Trigger {
+                card,
+                skill,
+                index,
+                event,
+            } => self.run_trigger(catalog, card, skill, index, event),
+            Action::Fire(event) => self.collect(catalog, &event),
+            Action::Consume { card, count } => self.consume(catalog, card, count),
         }
     }
 
@@ -96,7 +134,16 @@ impl Duel {
             });
         }
 
+        let owner = self.owner(source);
+        let skill_event = |point| Event {
+            character: Some(source),
+            skill: Some(skill),
+            ..Event::at(point, owner)
+        };
         let mut actions = Vec::new();
+        if use_kind == SkillUse::Active {
+            actions.extend(self.collect(catalog, &skill_event(TriggerPoint::BeforeSkill)));
+        }
         match catalog.skill(skill).map(|def| def.run) {
             Some(SkillRun::Generic(generic)) => {
                 let target = self.active(self.owner(source).other());
@@ -111,9 +158,23 @@ impl Duel {
                     }));
                 }
             }
+            Some(SkillRun::Script) => {
+                let script = catalog
+                    .script(skill)
+                    .expect("a script skill has its script");
+                let ctx = ScriptCtx {
+                    from_seq,
+                    ..ScriptCtx::new(source, skill)
+                };
+                actions.extend(script.on_use.iter().map(|effect| Action::Effect {
+                    ctx: ctx.clone(),
+                    effect: effect.clone(),
+                }));
+            }
             Some(SkillRun::Unwritten) | None => debug!("skill {skill:?} has no runnable effect"),
         }
         if use_kind == SkillUse::Active {
+            actions.push(Action::Fire(skill_event(TriggerPoint::AfterSkill)));
             actions.push(Action::SkillEnd { source, skill });
         }
 
@@ -140,12 +201,26 @@ impl Duel {
         });
     }
 
-    /// Defeats, then the win check, then whose active character must be replaced.
-    fn settle_defeats(&mut self) {
+    /// Processes fresh defeats and returns their `CharacterDefeated` triggers.
+    fn defeat_fresh(&mut self, catalog: &CardCatalog) -> Vec<Action> {
+        let mut fired = Vec::new();
         for guid in std::mem::take(&mut self.fresh_defeats) {
+            if self.life(guid) != Some(Life::Defeated) {
+                continue;
+            }
             self.defeat(guid);
+            let event = Event {
+                character: Some(guid),
+                ..Event::at(TriggerPoint::CharacterDefeated, self.owner(guid))
+            };
+            fired.extend(self.collect(catalog, &event));
         }
 
+        fired
+    }
+
+    /// The win check, then whose active character must be replaced.
+    fn settle_defeats(&mut self) {
         let beaten: Vec<Controller> = Controller::ALL
             .into_iter()
             .filter(|controller| self.all_defeated(*controller))
@@ -170,6 +245,7 @@ impl Duel {
         let owner = self.owner(guid);
         self.emit(Msg::CharDie { card: guid });
         self.stats[owner.index()].defeated_characters += 1;
+        self.fields[owner.index()].round_vars.defeats += 1;
 
         let character = self
             .character_mut(guid)

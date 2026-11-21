@@ -1,12 +1,16 @@
+use serde::Deserialize;
+
 use crate::catalog::{CardCatalog, Reaction};
 use crate::dice::Element;
 use crate::ids::{CardGuid, SkillId, TokenKey};
 use crate::output::{Msg, Reason};
 use crate::reaction::attach_token;
 use crate::resolve::{Action, SkillUse};
+use crate::script::TriggerPoint;
 use crate::state::{Duel, Life};
+use crate::trigger::Event;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
 pub enum DamageElement {
     Physical,
     Piercing,
@@ -25,14 +29,19 @@ pub(crate) struct Damage {
 }
 
 impl Duel {
-    /// Reaction, shields, then HP; piercing damage goes straight to HP.
-    pub(crate) fn deal(&mut self, catalog: &CardCatalog, damage: Damage) -> Vec<Action> {
+    /// Element modifiers, reaction, revisions, shields, then HP; piercing goes straight to HP.
+    pub(crate) fn deal(&mut self, catalog: &CardCatalog, mut damage: Damage) -> Vec<Action> {
         if self.life(damage.target) != Some(Life::Alive) {
             return Vec::new();
         }
         let source_side = self.owner(damage.source).index();
         let target_side = self.owner(damage.target).index();
+        let piercing = damage.element == DamageElement::Piercing;
 
+        let mut used = Vec::new();
+        if !piercing {
+            used.extend(self.convert_element(catalog, &mut damage));
+        }
         let reaction = match damage.element {
             DamageElement::Of(element) => self.react(catalog, damage.target, element),
             DamageElement::Physical | DamageElement::Piercing => None,
@@ -40,9 +49,18 @@ impl Duel {
         if reaction.is_some() {
             self.stats[source_side].reactions += 1;
         }
-        let amount = match damage.element {
-            DamageElement::Piercing => damage.amount,
-            _ => self.absorb(damage.target, damage.amount),
+        let mut actions = Vec::new();
+        let amount = if piercing {
+            damage.amount
+        } else {
+            used.extend(self.revise_damage(catalog, &mut damage));
+            let (left, emptied) = self.absorb(damage.target, damage.amount);
+            for shield in emptied {
+                if self.adds_shield(catalog, shield) {
+                    actions.extend(self.leave_play(catalog, shield, Reason::EffectDamage));
+                }
+            }
+            left
         };
 
         let character = self
@@ -72,24 +90,56 @@ impl Duel {
             hp_after,
         });
 
-        let Some(reaction) = reaction else {
-            return Vec::new();
+        actions.extend(
+            used.into_iter()
+                .map(|card| Action::Consume { card, count: 1 }),
+        );
+        if let Some(reaction) = reaction {
+            actions.extend([
+                Action::UseSkill {
+                    source: damage.source,
+                    skill: reaction.skill,
+                    from_seq: seq,
+                    use_kind: SkillUse::Effect,
+                },
+                Action::ReactionEnd {
+                    skill: reaction.skill,
+                },
+            ]);
+        }
+        let event = |point, side| Event {
+            skill: Some(damage.skill),
+            ..Event::at(point, side)
         };
-        vec![
-            Action::UseSkill {
-                source: damage.source,
-                skill: reaction.skill,
-                from_seq: seq,
-                use_kind: SkillUse::Effect,
-            },
-            Action::ReactionEnd {
-                skill: reaction.skill,
-            },
-        ]
+        let source = self.owner(damage.source);
+        actions.push(Action::Fire(Event {
+            character: Some(damage.source),
+            ..event(TriggerPoint::DealDamage, source)
+        }));
+        actions.push(Action::Fire(Event {
+            character: Some(damage.target),
+            ..event(TriggerPoint::TakeDamage, self.owner(damage.target))
+        }));
+        if let Some(reaction) = reaction {
+            actions.push(Action::Fire(Event {
+                character: Some(damage.source),
+                skill: Some(reaction.skill),
+                ..Event::at(TriggerPoint::Reaction, source)
+            }));
+        }
+
+        actions
+    }
+
+    fn adds_shield(&self, catalog: &CardCatalog, card: CardGuid) -> bool {
+        self.scripted_skills(catalog, card)
+            .into_iter()
+            .filter_map(|skill| catalog.script(skill))
+            .any(|script| script.adds_shield())
     }
 
     /// Applies `element` to the target's aura; a reaction opens with `ReactionBegin`.
-    fn react(
+    pub(crate) fn react(
         &mut self,
         catalog: &CardCatalog,
         target: CardGuid,
@@ -117,8 +167,8 @@ impl Duel {
         reaction
     }
 
-    /// Character statuses first, then combat statuses, each in board order; what is left.
-    fn absorb(&mut self, target: CardGuid, amount: u32) -> u32 {
+    /// Character statuses, then combat statuses; the damage left and the shields it emptied.
+    fn absorb(&mut self, target: CardGuid, amount: u32) -> (u32, Vec<CardGuid>) {
         let owner = self.owner(target);
         let mut shields = self
             .character(target)
@@ -128,6 +178,7 @@ impl Duel {
         shields.extend(&self.fields[owner.index()].combat_statuses);
 
         let mut left = amount;
+        let mut emptied = Vec::new();
         for shield in shields {
             let points = self.cards[&shield]
                 .tokens
@@ -154,9 +205,12 @@ impl Duel {
                 Reason::EffectDamage,
             );
             self.stats[owner.index()].shield_absorbed += absorbed;
+            if absorbed == points {
+                emptied.push(shield);
+            }
         }
 
-        left
+        (left, emptied)
     }
 }
 
@@ -208,7 +262,8 @@ mod tests {
 
         let triggered = duel.deal(&catalog, hit(&duel, DamageElement::Piercing, 3));
 
-        assert!(triggered.is_empty());
+        let reacted = |action: &Action| matches!(action, Action::UseSkill { .. });
+        assert!(!triggered.iter().any(reacted));
         assert_eq!(duel.character(target).unwrap().hp, 7);
         assert_eq!(
             duel.character(target).unwrap().aura.elements(),

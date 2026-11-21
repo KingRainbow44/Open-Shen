@@ -3,8 +3,10 @@
 mod catalog;
 mod damage;
 mod dice;
+mod effect;
 mod error;
 mod ids;
+mod modifier;
 mod ops;
 mod output;
 mod phase;
@@ -12,11 +14,13 @@ pub mod proto;
 mod reaction;
 mod resolve;
 mod rng;
+mod script;
 mod setup;
 mod state;
 mod store;
 #[cfg(any(test, feature = "test-catalog"))]
 mod testing;
+mod trigger;
 mod view;
 
 pub use catalog::{
@@ -32,6 +36,11 @@ pub use output::{ActionKind, CardSnapshot, Msg, Pack, PerformKind, Reason};
 pub use phase::{Awaiting, Phase};
 pub use reaction::{Aura, attach_token};
 pub use rng::DuelRng;
+pub use script::{
+    CardFilter, CardTag, Cmp, Condition, CostDelta, Count, DeclaredValues, DiceGen, Effect,
+    Modifier, Parity, Place, Side, SkillScript, SwitchTo, Target, Trigger, TriggerPoint, Usage,
+    Value, VarOp,
+};
 pub use setup::{DeckList, DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
 pub use state::{
     CardState, CharacterState, Duel, DuelStats, EndReason, Field, Life, Outcome, RoundVars, Zone,

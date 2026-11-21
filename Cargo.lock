@@ -3191,6 +3191,8 @@ dependencies = [
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",
  "open-shen-resources",
+ "serde",
+ "serde_json",
  "thiserror",
  "tracing",
  "xxhash-rust",
