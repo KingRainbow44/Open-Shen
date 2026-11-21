@@ -43,12 +43,12 @@ pub fn unlock_costume(world: &mut World, player: Entity, costume: CostumeId) -> 
     true
 }
 
-/// Official `tryAddDefaultUnlockCostume` on every login; silent, the burst lists them.
+/// Official `tryAddDefaultUnlockCostume` on every login, each new one through `addCostume`.
 pub(super) fn unlock_default_costumes(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     for row in data.avatar().costumes.iter() {
         if row.is_default_unlock {
-            own_costume(world, player, CostumeId(row.skin_id));
+            unlock_costume(world, player, CostumeId(row.skin_id));
         }
     }
 }
@@ -232,12 +232,19 @@ mod tests {
     }
 
     #[test]
-    fn the_default_unlock_costumes_are_owned_from_login() {
+    fn the_default_unlock_costumes_are_owned_from_login_and_notified_once() {
         let mut harness = Harness::spawned();
         harness.login();
         let player = harness.player;
 
         assert_eq!(owned_costumes(&harness.world, player), [AETHER_COSTUME.0]);
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+        assert_eq!(kinds, [MessageKind::AvatarGainCostumeNotify]);
+        let gain = AvatarGainCostumeNotify::try_from(sent[0].clone()).unwrap();
+        assert_eq!(gain.costume_id, AETHER_COSTUME.0);
+
+        harness.login();
         assert!(harness.sent().is_empty());
     }
 
