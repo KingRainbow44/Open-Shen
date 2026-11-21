@@ -1136,6 +1136,32 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_halted_room_appends_its_settles_at_once() {
+        let region = Region::new().await;
+        let stale = (BlobKind::GcgRoom as u32, 0, 1);
+        region
+            .db
+            .lock()
+            .unwrap()
+            .rows
+            .insert(stale, (50, Vec::new()));
+        let duel = started(&region).await;
+        assert_eq!(duel.duel_id, 1);
+        region.until(|db| db.saves == 1).await;
+        let give_up = GcgGiveUpReq {
+            duel_id: duel.duel_id,
+            verify_code: duel.verify_code,
+            uid: 1,
+            ..GcgGiveUpReq::default()
+        };
+
+        region.call(&multi::GCG_DUEL_GIVE_UP, &give_up).await;
+
+        region.until(|db| db.appends.len() == 2).await;
+        assert_eq!(region.db().saves, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn operation_with_a_wrong_verify_code_is_ignored() {
         let region = Region::new().await;
         let mut pushes = region.pushes().await;
