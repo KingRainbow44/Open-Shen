@@ -143,16 +143,16 @@ pub enum GcgElement {
     Unknown,
 }
 
-/// One `Gcg_DeclaredValueSet` entry; only the numeric kinds keep their number, an absent one 0.
+/// One `Gcg_DeclaredValueSet` entry; numeric kinds, 7.2's scrambled names too, keep their number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "$type")]
 pub enum GcgDeclaredValue {
-    #[serde(rename = "GCGDeclaredValueDamage")]
+    #[serde(rename = "GCGDeclaredValueDamage", alias = "BFOANHFKJJE")]
     Damage {
         #[serde(default)]
         value: i32,
     },
-    #[serde(rename = "GCGDeclaredValueEffectAmount")]
+    #[serde(rename = "GCGDeclaredValueEffectAmount", alias = "LLKJNJCJEOJ")]
     EffectAmount {
         #[serde(default)]
         value: i32,
@@ -162,12 +162,12 @@ pub enum GcgDeclaredValue {
         #[serde(default)]
         value: i32,
     },
-    #[serde(rename = "GCGDeclaredValueIndirectDamage")]
+    #[serde(rename = "GCGDeclaredValueIndirectDamage", alias = "LLMGIPEGLEJ")]
     IndirectDamage {
         #[serde(default)]
         value: i32,
     },
-    /// Elements, tokens and the 7.2-only ratio kinds.
+    /// Elements, tokens and card lists.
     #[serde(other)]
     Other,
 }
@@ -1109,7 +1109,11 @@ mod tests {
             "476224977": {"$type": "GCGDeclaredValueElement", "type": "Element",
                 "value": "GCG_ELEMENT_CRYO"},
             "12": {"$type": "GCGDeclaredValueEffectAmount", "type": "EffectNum"},
-            "13": {"$type": "GLNALENCACK", "type": "TokenValue", "value": "GCG_TOKEN_COUNTER"}
+            "13": {"$type": "GLNALENCACK", "type": "TokenValue", "value": "GCG_TOKEN_COUNTER"},
+            "21": {"$type": "BFOANHFKJJE", "value": 2},
+            "22": {"$type": "LLKJNJCJEOJ", "damageRatio": "EffectNum", "value": 4},
+            "23": {"$type": "LLMGIPEGLEJ", "damageRatio": "IndirectDamage", "value": 1},
+            "24": {"$type": "JOCDHBEMLFP", "damageRatio": "Element", "ratio": "GCG_ELEMENT_PYRO"}
         }, "name": "Char_Skill_11012"}"#;
 
         let file: GcgDeclaredValueFile = serde_json::from_str(json).unwrap();
@@ -1125,6 +1129,10 @@ mod tests {
                 (-2_060_930_438, Some(3)),
                 (12, Some(0)),
                 (13, None),
+                (21, Some(2)),
+                (22, Some(4)),
+                (23, Some(1)),
+                (24, None),
                 (476_224_977, None)
             ]
         );
@@ -1196,6 +1204,10 @@ mod tests {
         assert_eq!(tables.decks.get(1).unwrap().card_list.len(), 30);
         let ganyu_skill = &tables.declared_values["Char_Skill_11012"];
         assert_eq!(ganyu_skill[&-2_060_930_438].number(), Some(1));
+        let scrambled = |name: &str, key: i32| tables.declared_values[name][&key].number();
+        assert_eq!(scrambled("Char_Skill_13022_Ex_1", -2_060_930_438), Some(2));
+        assert_eq!(scrambled("Char_Skill_11115", -1_197_212_178), Some(1));
+        assert_eq!(scrambled("Char_Skill_23027", -1_131_128_448), Some(1));
         assert!(tables.declared_values.len() > 900);
     }
 }
