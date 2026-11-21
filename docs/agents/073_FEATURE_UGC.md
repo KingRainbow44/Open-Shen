@@ -172,14 +172,28 @@ In-game checks, recorded on `src/lib.rs` in the crate's `INDEX.md`:
 
 ## Tasks
 
-- [ ] Create the crate with `PLUGIN` and add it to the workspace and `crates/INDEX.md`.
-- [ ] Write `tests/answers.rs` against `todo!()` handlers; watch it fail.
-- [ ] Implement the handlers in `music.rs`, `custom.rs`, `dungeon.rs` and the login notifies.
+- [x] Create the crate with `PLUGIN` and add it to the workspace and `crates/INDEX.md`.
+- [x] Write `tests/answers.rs` against `todo!()` handlers; watch it fail.
+- [x] Implement the handlers in `music.rs` and `dungeon.rs` for the six requests the schema
+  routes, and the login notifies.
+- [ ] Give the other requests in the table and their responses a base `command`, then answer
+  them by the two rules: the rest of `music.rs` and `dungeon.rs`, `custom.rs`, and
+  `every_read_request_answers_success_with_empty_contents`.
 - [ ] Add each 7.2-only request the in-game checks find to base (009's "Base gaps"), then answer
   it by the two rules.
-- [ ] Record the in-game items in the crate's `INDEX.md`; full gate.
-- [ ] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
+- [x] Record the in-game items in the crate's `INDEX.md`; full gate.
+- [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-21-2026] (07:47:48) Built `crates/open-shen-feature-ugc` (plugin `feature-ugc`, Cargo
+  feature `feature-ugc` in `all-logic`): `GetUgcReq`, `SaveUgcReq`, the two starred ops, the
+  candidate team and the shop buy answered by the two rules, `UgcNotify` and an empty
+  `UgcDungeonStarredDungeonAndRoomNotify` at burst rank 6300 (`RANK_UGC` in 031), retcodes
+  `UGC_DATA_NOT_FOUND` (11152) and `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN` (13151). The other
+  requests have no base `command`, so they and `custom.rs` wait on the new task 4. In-game
+  checks recorded unticked.

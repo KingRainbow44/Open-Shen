@@ -1891,3 +1891,5 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 - [11-20-2026] (01:29:08) Auto born review fixes: its born and preset tests and its in-game
   check joined the Tests lists, the key joined the `open-shen` changelog, and the index edits
   were rewrapped to leave the lines after them as they were.
+- [11-21-2026] (07:47:48) Rank 6300 (`RANK_UGC`, official `PlayerUgcComp`) added for 073's
+  `UgcNotify` and `UgcDungeonStarredDungeonAndRoomNotify`.
