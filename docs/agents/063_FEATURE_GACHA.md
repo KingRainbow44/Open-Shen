@@ -784,3 +784,7 @@ None.
 - [11-21-2026] (03:20:56) Calendar glue review fixes: wish step 5 names `report_with`; the game
   refetches `BannerWindows` on each player's `PlayerPhase::Spawned` as well as at world creation and
   on `ActivityChangedNotify`, and retries a failed fetch with backoff.
+- [11-21-2026] (17:00:37) Wish menu hang on 7.2: the client's `GetGachaInfoReq` (1481) had no 7.2 cmd id, so the
+  gate dropped it and the menu waited forever. 009 maps it now; the handler already answers with
+  an empty `gacha_info_list` when no banner is open, which is the answer while no pack seeds a
+  banner.
