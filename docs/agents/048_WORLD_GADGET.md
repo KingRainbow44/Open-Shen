@@ -1486,7 +1486,7 @@ Unit tests:
   `a_saved_gadget_no_suite_holds_spawns_at_load_with_its_part`,
   `a_saved_part_of_a_dead_one_off_is_dropped_at_load`,
   `a_load_that_picks_another_suite_drops_the_saved_parts`,
-  `a_load_that_picks_the_saved_suite_again_keeps_the_saved_parts`,
+  `a_load_that_keeps_the_saved_suite_keeps_the_saved_parts`,
   `a_load_whose_saved_suite_the_script_lacks_drops_the_saved_parts`.
 - `platform.rs`: `a_platform_type_gadget_gets_a_config_platform_with_its_route_id`,
   `a_point_array_gadget_gets_a_point_array_platform_whatever_its_type`,
@@ -2309,3 +2309,5 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `LuaCallHooks::gadget_id` from `Gadget::gadget_id`, captured when a `ServerLuaCall` runs.
   Test `a_group_gadget_resolves_its_lua_call_group_and_gadget_id_through_the_hooks`, seen failing
   first.
+- [11-20-2026] (22:15:12) On `feat/world-group-followups`: the kept-suite saved parts test loads
+  plainly, as `a_load_that_keeps_the_saved_suite_keeps_the_saved_parts`.

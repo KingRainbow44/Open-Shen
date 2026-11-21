@@ -15,7 +15,7 @@ use open_shen_player_core::basic::notify::RegionId;
 use open_shen_player_core::item::{BagOverrides, LegendaryKeyLimit, Limit};
 use open_shen_player_core::team::TeamLimits;
 use open_shen_player_quest::QuestExecFailures;
-use open_shen_resources::{GadgetRow, MonsterRow, SceneMetaScript, VisionRows};
+use open_shen_resources::{Area, GadgetRow, MonsterRow, SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
 use open_shen_world_ability::AbilityConfig;
 use open_shen_world_combat::{CombatConfig, CombatLimits};
@@ -24,7 +24,7 @@ use open_shen_world_gadget::gather::GatherConfig;
 use open_shen_world_gadget::interact::InteractLogLimit;
 use open_shen_world_gadget::trifle::DropConfig;
 use open_shen_world_group::ScriptInputs;
-use open_shen_world_group::load::GroupLoadConfig;
+use open_shen_world_group::load::{GroupLoadConfig, OverlayGroups, RefreshZone};
 use open_shen_world_group::pool_tide::{MonsterPools, load_monster_pools};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, SceneScripts, load_scene_scripts};
 use open_shen_world_scene::aoi::{AoiError, VisionLevel, VisionSpec, VisionTable};
@@ -50,6 +50,7 @@ pub struct WorldPreset {
     vision: Option<VisionTable>,
     audit: AuditRules,
     daily: DailyRules,
+    refresh_zone: RefreshZone,
     callout: AuditCallout,
     groups: GroupLoadConfig,
     gather: GatherConfig,
@@ -83,6 +84,8 @@ pub struct GroupScripts {
     pub scenes: SceneScripts,
     pub pools: MonsterPools,
     pub dummy_points: SceneDummyPoints,
+    /// 049's `WorldSpawns` groups, built only with `[game.world] world_spawns` on.
+    pub overlays: Option<OverlayGroups>,
 }
 
 impl WorldPreset {
@@ -107,6 +110,9 @@ impl WorldPreset {
             vision: None,
             audit: audit_rules(&game.audit),
             daily: daily_rules(game.daily),
+            refresh_zone: RefreshZone {
+                utc_offset_minutes: game.daily.utc_offset_minutes,
+            },
             callout: AuditCallout::from_section(&game.audit),
             groups: group_load_config(&game.groups),
             gather: GatherConfig {
@@ -177,6 +183,7 @@ impl WorldPreset {
         }
         world.insert_resource(self.audit.clone());
         world.insert_resource(self.daily);
+        world.insert_resource(self.refresh_zone);
         world.insert_resource(self.callout.clone());
         world.insert_resource(self.groups);
         world.insert_resource(self.gather);
@@ -187,6 +194,9 @@ impl WorldPreset {
             world.insert_resource(scripts.scenes.clone());
             world.insert_resource(scripts.pools.clone());
             world.insert_resource(scripts.dummy_points.clone());
+            if let Some(overlays) = &scripts.overlays {
+                world.insert_resource(overlays.clone());
+            }
         }
         world.insert_resource(self.region);
         world.insert_resource(self.bag);
@@ -276,7 +286,17 @@ pub fn group_scripts(
         scenes,
         pools,
         dummy_points,
+        overlays: None,
     })
+}
+
+/// Adds `Area::WorldSpawns` only with `world_spawns` on: once asked for, its file must exist.
+pub(crate) fn pack_areas(world: &WorldSection) -> Vec<Area> {
+    let mut areas = Area::ALL.to_vec();
+    if world.world_spawns {
+        areas.push(Area::WorldSpawns);
+    }
+    areas
 }
 
 /// Official `loadAllDummyPointsScript`: a scene may have none, but a broken file stops the start.
@@ -539,6 +559,7 @@ mod tests {
             scenes: SceneScripts::default(),
             pools: MonsterPools::default(),
             dummy_points: SceneDummyPoints::default(),
+            overlays: None,
         }
     }
 
@@ -586,7 +607,18 @@ mod tests {
         assert_eq!(audit.auto_pass, Duration::from_secs(3600));
         let daily = resource::<DailyRules>(&preset);
         assert_eq!((daily.reset_hour, daily.utc_offset_minutes), (4, 480));
+        assert_eq!(resource::<RefreshZone>(&preset).utc_offset_minutes, 480);
         assert_eq!(resource::<VisionTable>(&preset), seed_table());
+    }
+
+    #[test]
+    fn the_pack_load_asks_for_world_spawns_only_with_the_switch_on() {
+        let off = pack_areas(&sections("").world);
+        assert_eq!(off, Area::ALL);
+
+        let on = pack_areas(&sections("[world]\nworld_spawns = true\n").world);
+        assert_eq!(on[..Area::ALL.len()], Area::ALL);
+        assert_eq!(on[Area::ALL.len()..], [Area::WorldSpawns]);
     }
 
     #[test]

@@ -1,13 +1,16 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
+use open_shen_lua::{BlockGroupEntry, GroupScript};
 use open_shen_types::{GroupId, SceneId, Uid};
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::error::GroupError;
-use crate::group::{GroupIndex, GroupKey};
+use crate::group::{Group, GroupIndex, GroupKey, GroupLife, GroupOrigin, PatternGroupIndex};
 use crate::load::{
-    GroupReload, UnloadReason, UnregisterCleared, clear_group_bin, reload_scene, unload_group,
+    GroupReload, UnloadReason, UnregisterCleared, clear_group_bin, load_group, reload_scene,
+    unload_group,
 };
 use crate::persist::BlockStore;
 use crate::scripts::SceneScripts;
@@ -199,6 +202,101 @@ pub fn unregister_daily_task_groups(
     for group in groups {
         unregister_dynamic_group(world, uid, scene, *group, Unload::Now);
     }
+}
+
+/// Pattern group scripts by pattern id: server-only (079), so only test fixtures fill it yet.
+#[derive(Resource, Clone, Default)]
+pub struct PatternScripts(pub Arc<HashMap<u32, PatternScript>>);
+
+pub struct PatternScript {
+    pub entry: BlockGroupEntry,
+    pub script: Arc<GroupScript>,
+}
+
+const LAST_PATTERN_GROUP_ID: u32 = 9999;
+
+/// Official `createPatternGroup`; a parent quest of 0 owns nothing, so it is never refused.
+pub fn create_pattern_group(
+    world: &mut World,
+    scene: Entity,
+    pattern_id: u32,
+    parent_quest: u32,
+) -> Result<GroupId, GroupError> {
+    let known = world
+        .get_resource::<PatternScripts>()
+        .is_some_and(|scripts| scripts.0.contains_key(&pattern_id));
+    if !known {
+        return Err(GroupError::NoPatternScript(pattern_id));
+    }
+    if parent_quest != 0 && owns_pattern_group(world, scene, pattern_id, parent_quest) {
+        warn!("parent quest {parent_quest} already has a pattern {pattern_id} group, refused");
+        return Err(GroupError::PatternGroupExists {
+            parent_quest,
+            pattern_id,
+        });
+    }
+
+    let index = world.resource::<PatternGroupIndex>();
+    let last = index.last_id.get(&scene).copied().unwrap_or_default();
+    let live = |id| {
+        index
+            .get(GroupKey {
+                scene,
+                group: GroupId(id),
+            })
+            .is_some()
+    };
+    let id = next_pattern_id(last, live).ok_or(GroupError::PatternIdsExhausted(scene))?;
+    let mut index = world.resource_mut::<PatternGroupIndex>();
+    index.last_id.insert(scene, id);
+
+    let origin = GroupOrigin::Pattern {
+        pattern_id,
+        parent_quest,
+    };
+    load_group(world, scene, GroupId(id), origin)?;
+
+    Ok(GroupId(id))
+}
+
+/// Official `findPatternGroupByParentQuest`: one live group per parent quest and pattern.
+fn owns_pattern_group(world: &World, scene: Entity, pattern_id: u32, parent_quest: u32) -> bool {
+    let owned = GroupOrigin::Pattern {
+        pattern_id,
+        parent_quest,
+    };
+    world
+        .resource::<PatternGroupIndex>()
+        .of_scene(scene)
+        .filter_map(|group| world.get::<Group>(group))
+        .any(|held| held.origin == owned && held.life == GroupLife::Active)
+}
+
+/// Official `removePatternGroup`; the id is free again once the unload finishes.
+pub fn remove_pattern_group(world: &mut World, scene: Entity, group: GroupId) {
+    let key = GroupKey { scene, group };
+    let Some(loaded) = world.resource::<PatternGroupIndex>().get(key) else {
+        debug!("no pattern group {group} to remove");
+        return;
+    };
+    unload_group(world, loaded, UnloadReason::Unregistered);
+}
+
+/// Official `genPatternGroupId`: one past `last`, 9999 wrapping to 1, skipping live ids.
+fn next_pattern_id(last: u32, live: impl Fn(u32) -> bool) -> Option<u32> {
+    let mut id = last;
+    for _ in 0..LAST_PATTERN_GROUP_ID {
+        id = if id >= LAST_PATTERN_GROUP_ID {
+            1
+        } else {
+            id + 1
+        };
+        if !live(id) {
+            return Some(id);
+        }
+    }
+
+    None
 }
 
 #[cfg(test)]
@@ -395,5 +493,116 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
         harness.settle();
         assert!(harness.group(scene, 3).is_none());
         assert!(!saved(&harness));
+    }
+
+    const PATTERN: &str = r#"
+monsters = { { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 } } }
+init_config = { suite = 1 }
+suites = { { monsters = { 1 }, rand_weight = 100 } }
+"#;
+
+    /// Pattern 40 is block group 9's script, which sits out of range and never loads.
+    fn patterned() -> (Harness, Entity) {
+        let setup = Setup {
+            groups: &[(9, FAR, PATTERN)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let groups = harness.world.resource::<SceneScripts>().0[&BIG_WORLD].clone();
+        let entry = groups.entries[&GroupId(9)].1.clone();
+        let path = format!("Scene/{BIG_WORLD}/scene{BIG_WORLD}_group9.lua");
+        let script = harness
+            .world
+            .resource::<crate::vm::ScriptInputs>()
+            .cache
+            .group(&path)
+            .unwrap();
+        let patterns = [(40, PatternScript { entry, script })].into();
+        harness
+            .world
+            .insert_resource(PatternScripts(Arc::new(patterns)));
+        (harness, scene)
+    }
+
+    fn pattern_group(harness: &Harness, scene: Entity, id: GroupId) -> Option<Entity> {
+        let key = GroupKey { scene, group: id };
+        harness.world.resource::<PatternGroupIndex>().get(key)
+    }
+
+    #[test]
+    fn a_removed_pattern_group_unloads_and_frees_its_id() {
+        let (mut harness, scene) = patterned();
+        let id = create_pattern_group(&mut harness.world, scene, 40, 500).unwrap();
+        harness.settle();
+        let group = pattern_group(&harness, scene, id).unwrap();
+        let monster = harness.member(group, MemberKind::Monster, 1).unwrap();
+        assert_eq!(id, GroupId(1));
+        assert!(harness.group(scene, 1).is_none());
+
+        remove_pattern_group(&mut harness.world, scene, id);
+        harness.settle();
+
+        assert!(pattern_group(&harness, scene, id).is_none());
+        assert!(harness.world.get_entity(monster).is_err());
+        let index = harness.world.resource::<PatternGroupIndex>();
+        assert_eq!(index.last_id[&scene], 1);
+        harness
+            .world
+            .resource_mut::<PatternGroupIndex>()
+            .last_id
+            .insert(scene, LAST_PATTERN_GROUP_ID);
+        let again = create_pattern_group(&mut harness.world, scene, 40, 500).unwrap();
+        assert_eq!(again, GroupId(1));
+    }
+
+    #[test]
+    fn a_despawned_scene_takes_its_pattern_id_counter_with_it() {
+        let (mut harness, _) = patterned();
+        let dungeon = harness.dungeon();
+        let id = create_pattern_group(&mut harness.world, dungeon, 40, 0).unwrap();
+
+        open_shen_world_scene::scene::despawn_scene(&mut harness.world, dungeon);
+
+        assert!(pattern_group(&harness, dungeon, id).is_none());
+        let index = harness.world.resource::<PatternGroupIndex>();
+        assert!(!index.last_id.contains_key(&dungeon));
+    }
+
+    #[test]
+    fn pattern_ids_wrap_after_9999_and_skip_live_ones() {
+        assert_eq!(next_pattern_id(0, |_| false), Some(1));
+        assert_eq!(next_pattern_id(9998, |id| id == 9999 || id == 1), Some(2));
+        assert_eq!(next_pattern_id(9999, |_| false), Some(1));
+        assert_eq!(next_pattern_id(5, |_| true), None);
+    }
+
+    #[test]
+    fn a_second_pattern_group_for_one_parent_quest_is_refused() {
+        let (mut harness, scene) = patterned();
+        create_pattern_group(&mut harness.world, scene, 40, 500).unwrap();
+
+        let second = create_pattern_group(&mut harness.world, scene, 40, 500);
+        assert!(matches!(
+            second,
+            Err(GroupError::PatternGroupExists {
+                parent_quest: 500,
+                pattern_id: 40
+            })
+        ));
+        let unowned = [0, 0].map(|_| create_pattern_group(&mut harness.world, scene, 40, 0));
+        assert!(unowned.iter().all(Result::is_ok));
+        let unknown = create_pattern_group(&mut harness.world, scene, 41, 600);
+        assert!(matches!(unknown, Err(GroupError::NoPatternScript(41))));
+    }
+
+    #[test]
+    fn find_group_looks_in_the_pattern_groups_second() {
+        let (mut harness, scene) = patterned();
+        let id = create_pattern_group(&mut harness.world, scene, 40, 0).unwrap();
+
+        let found = crate::api::find_group(&harness.world, scene, id);
+        assert_eq!(found, pattern_group(&harness, scene, id));
+        assert!(found.is_some());
     }
 }

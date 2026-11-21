@@ -23,6 +23,7 @@ pub mod state;
 pub mod subfield;
 pub mod trifle;
 pub mod worktop;
+pub mod world_spawns;
 
 #[cfg(test)]
 mod testing;

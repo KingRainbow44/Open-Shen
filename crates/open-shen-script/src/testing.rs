@@ -8,8 +8,8 @@ use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    DungeonChallengeRow, DungeonTables, ItemTables, MaterialRow, ResourcePack, SceneRow,
-    SceneTables, Table as ResourceTable, WeaponTables, WeatherRow,
+    AbilityTables, AvatarTables, DungeonChallengeRow, DungeonTables, ItemTables, MaterialRow,
+    ResourcePack, SceneRow, SceneTables, Table as ResourceTable, WeaponTables, WeatherRow,
 };
 use open_shen_types::{
     EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemId, ItemType, MonsterId, SceneId,
@@ -250,6 +250,8 @@ fn pack() -> ResourcePack {
         item_type: ItemType::Virtual,
         ..MaterialRow::default()
     };
+    pack.set_ability(AbilityTables::default());
+    pack.set_avatar(AvatarTables::default());
     pack.set_item(ItemTables {
         materials: ResourceTable::from_rows("MaterialExcelConfigData.json", vec![mora]).unwrap(),
         ..ItemTables::default()

@@ -507,7 +507,7 @@ Initial tables:
 | `ReliquaryPowerupWeight` | `multiple` | Grasscutter's 90, 9, 1 per hundred (fan-made) | seeded (pack format 2.3) | 055, M4 |
 | `ReliquaryMainStatWeight` | `mainPropId` | AstaPS-Resource `ExcelBinOutput/ReliquaryMainPropExcelConfigData.json` `weight` (older client; `id` written as `mainPropId`) | seeded | 055, M2 |
 | `MaterialDelete` | `id` | rows recovered from the 7.2 client under the 3.4 columns, marked recovered; the 3.4 table was server-side | blocked: recovered | 055, M4 |
-| `WorldSpawns` | `sceneId`, `groupId` | Grasscutter `Spawns.json` (fan-made); `GadgetSpawns.json` left out, its spawns carrying `gatherItemId` and `gadgetState`, which 017's `WorldSpawn` lacks, and no `blockId` | seeded (pack format 2.5, 3,194 entries); read only behind 049's switch, off by default, and no reader exists yet | 046, 049 |
+| `WorldSpawns` | `sceneId`, `groupId` | Grasscutter `Spawns.json` (fan-made); `GadgetSpawns.json` left out, its spawns carrying `gatherItemId` and `gadgetState`, which 017's `WorldSpawn` lacks, and no `blockId` | seeded (pack format 2.5, 3,194 entries); read only behind 049's switch, off by default; an entry may carry `refreshId` (046's refresh policy), which the seed lacks, so seeded kills never come back | 046, 049 |
 | `GachaBanner`, `GachaPool`, `GachaProbRule`, `GachaTokenDrop` | `scheduleId`; `poolId` and `itemId`; `id`; `id` | none; Grasscutter's hand-authored banner file is the nearest | blocked, seedable; rows carry no window, banner windows are operator calendar entries (063, 036) | 063 |
 | `ShopStock` | `shopId` | only for shops absent from `ShopGoodsExcelConfigData` | not needed yet | 064 |
 | `ActivitySchedule` | `scheduleId` | none | blocked | 062, read by multi (036) |
@@ -1066,3 +1066,6 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   opposite naming recorded), read by 037 through aliases. The name map is unchanged.
 - [11-20-2026] (19:42:52) On `feat/multi-coop-listing-match-tables`: the `MatchExcelConfigData`
   entries row names the in-game check that settles its naming (general match 103801).
+- [11-20-2026] (21:50:02) On `feat/world-group-followups`: `Server/WorldSpawns` has its reader, 049's
+  `overlay_groups`, which the game builds into each world with `[game.world] world_spawns` on,
+  asking for `Area::WorldSpawns` only then. An entry may name a `refreshId`; the seed names none.

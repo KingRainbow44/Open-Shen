@@ -48,10 +48,43 @@ pub enum Handling {
 pub enum GroupOrigin {
     Block,
     Dynamic,
+    /// 049's `WorldSpawns` entry standing in for a block whose script the pack lacks.
+    Overlay,
+    /// Official `createPatternGroup`: the id is the scene's counter, never a block group's.
+    Pattern {
+        pattern_id: u32,
+        parent_quest: u32,
+    },
+}
+
+impl GroupOrigin {
+    pub fn is_pattern(self) -> bool {
+        matches!(self, Self::Pattern { .. })
+    }
 }
 
 #[derive(Resource, Default, Debug)]
 pub struct GroupIndex(HashMap<GroupKey, Entity>);
+
+/// Official `pattern_group_map_`: ids 1 to 9999 per scene, a namespace apart from `GroupIndex`.
+#[derive(Resource, Default, Debug)]
+pub struct PatternGroupIndex {
+    groups: HashMap<GroupKey, Entity>,
+    pub(crate) last_id: HashMap<Entity, u32>,
+}
+
+impl PatternGroupIndex {
+    pub fn get(&self, key: GroupKey) -> Option<Entity> {
+        self.groups.get(&key).copied()
+    }
+
+    pub(crate) fn of_scene(&self, scene: Entity) -> impl Iterator<Item = Entity> + '_ {
+        self.groups
+            .iter()
+            .filter(move |(key, _)| key.scene == scene)
+            .map(|(_, group)| *group)
+    }
+}
 
 impl GroupIndex {
     pub fn get(&self, key: GroupKey) -> Option<Entity> {
@@ -77,24 +110,34 @@ impl GroupIndex {
 }
 
 fn index_group(mut world: DeferredWorld, context: HookContext) {
-    let key = world
+    let held = world
         .get::<Group>(context.entity)
-        .expect("on_insert runs with the component present")
-        .key;
-    world
-        .resource_mut::<GroupIndex>()
-        .0
-        .insert(key, context.entity);
+        .expect("on_insert runs with the component present");
+    let (key, pattern) = (held.key, held.origin.is_pattern());
+    if pattern {
+        let mut index = world.resource_mut::<PatternGroupIndex>();
+        index.groups.insert(key, context.entity);
+    } else {
+        let mut index = world.resource_mut::<GroupIndex>();
+        index.0.insert(key, context.entity);
+    }
 }
 
 fn unindex_group(mut world: DeferredWorld, context: HookContext) {
-    let key = world
+    let held = world
         .get::<Group>(context.entity)
-        .expect("on_discard runs before the component is gone")
-        .key;
-    let mut index = world.resource_mut::<GroupIndex>();
-    if index.0.get(&key) == Some(&context.entity) {
-        index.0.remove(&key);
+        .expect("on_discard runs before the component is gone");
+    let (key, pattern) = (held.key, held.origin.is_pattern());
+    let groups = if pattern {
+        &mut world
+            .resource_mut::<PatternGroupIndex>()
+            .into_inner()
+            .groups
+    } else {
+        &mut world.resource_mut::<GroupIndex>().into_inner().0
+    };
+    if groups.get(&key) == Some(&context.entity) {
+        groups.remove(&key);
     }
 }
 

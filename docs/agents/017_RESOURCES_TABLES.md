@@ -482,8 +482,19 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   and `destroy_return_material_count` (the two lists pair by position); 7.2 has no `initialLevel`.
   `gadget_id` (`gadgetId`, set on every 7.2 row, 50011101 for 11101), the field weapon's
   `SceneWeaponInfo.gadget_id` (055).
+- `RefreshPolicyRow` (`RefreshPolicyExcelConfigData`, area `Scene`, in `excel/scene.rs`, 046's
+  `refresh_id` step): `id`, `type` (a `RefreshType`, which keeps 7.2's `REFRESH_WEEKlY` spelling;
+  an unknown string is `Unknown`), `time` (`"14400;360000"`, parsed into sorted points as official
+  `rewriteConfig`), and `RefreshPolicyRow::next_refresh(last, utc_offset_minutes)`, official
+  `getNextRefreshTimeAndRefreshInterval`. Tests: `refresh_policy_rows_read_their_time_points_sorted`,
+  `an_interval_policy_refreshes_its_period_after_the_last_refresh`,
+  `a_daily_policy_refreshes_at_the_next_time_point_of_the_local_day`,
+  `a_weekly_policy_counts_its_points_from_monday`,
+  `a_day_begin_interval_counts_whole_days_from_local_midnight`,
+  `a_policy_without_a_known_type_or_points_never_refreshes`.
 - `WorldSpawnRow` (`Server/WorldSpawns`, 018's overlay of Grasscutter's `Spawns.json` shape,
-  key `(SceneId, GroupId)`): `scene_id`, `group_id`, `block_id`, `pos` and `spawns` of
+  key `(SceneId, GroupId)`): `scene_id`, `group_id`, `block_id`, `pos`, an optional `refresh_id`
+  (`refreshId`, 046's policy for the group; none means its kills never come back) and `spawns` of
   `WorldSpawn { monster_id: Option<MonsterId>, gadget_id: Option<GadgetId>, config_id, level,
   pose_id, pos, rot }` (049; 046 reads it). The seed is `Spawns.json` only, `GadgetSpawns.json`
   left out for the fields `WorldSpawn` lacks (018). It is read only with 049's `[game.world]
@@ -1231,3 +1242,6 @@ In-game checks:
   failing first. The `WorldSpawnRow` note matches 018's `Spawns.json`-only seed. The merge order
   is recorded on the M3 task: this branch waits for the pack branch to merge and `packs/7.2.0` to
   be rebuilt.
+- [11-20-2026] (21:50:02) On `feat/world-group-followups` (review fixes): "Rows and fields other plans declare"
+  names 046's `RefreshPolicyRow` and its tests, and `WorldSpawnRow`'s optional `refreshId`, test
+  extended in `world_spawn_rows_are_keyed_by_scene_and_group` and seen failing first.

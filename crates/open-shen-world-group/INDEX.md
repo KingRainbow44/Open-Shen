@@ -14,8 +14,14 @@ and the save parts.
 - `build.rs`: Compiles `proto/` into package `open_shen.world_group` with `InternalBuild`.
 - `proto/save.proto`: Save parts `GroupStateCompBin`, `SceneGroupsCompBin` and
   `ChallengeRecordsCompBin`; pinned by `proto/schema.lock`.
-- `src/api.rs`: `find_group`, `find_active_group` (official `getActiveGroup`),
-  `find_or_load_group`, `member`, `spawn_by_config`,
+- `src/ability.rs`: 045's `ServerLuaTriggerEvent` executor (official
+  `handleAbilityLuaTriggerEvent`): `EVENT_LUA_NOTIFY` with the action's `sourceName` on the
+  source's group (`FromGroup`, `OwnerFromGroup`, and `Gadget` types on a gadget with a
+  controller) or the listed groups (`SpecificGroup`); gallery, challenge and play types reach none.
+  - [ ] **In-game:** at group 133301278 (scene 3, near x -1067, z 3990) pick the worktop option
+    and charge the device; the server log shows the group's `ChargePhase01` `LUA_NOTIFY` trigger.
+- `src/api.rs`: `find_group` (block groups, then pattern groups), `find_active_group` (official
+  `getActiveGroup`), `find_or_load_group` (overlay groups too), `member`, `spawn_by_config`,
   `refresh_all_monsters` (official `refreshAllMonsterInGroup`: full HP, the first dead suite
   monster back, the monsters outside the suite spawned), `remove_by_config`, `notify_lua`, the dead group calls, `is_group_registered`, the functions
   053 and 032 call.
@@ -34,18 +40,27 @@ and the save parts.
   `clear_unregistered_dynamic_saves` (official `afterPlayerLogin`) drops the block save of every
   `dynamic_load` group no registration holds. `drop_registrations` (`PlayerPhase::Leaving`) takes
   the leaving player off every registration and keeps the saves, so a world reused for their next
-  login starts with none, as official's per-login map does.
+  login starts with none, as official's per-login map does. Pattern groups (official
+  `createPatternGroup`): `create_pattern_group` takes the script from `PatternScripts` (keyed by
+  pattern id, filled only by tests until 079's recovery), refuses a second live group of one
+  parent quest and pattern and allocates the scene's next id from 1 to 9999;
+  `remove_pattern_group` unloads it, freeing the id. They are never saved and never unload by
+  range.
   - [ ] **In-game:** finish a monster commission after killing its monsters, then wait for a day
     whose commissions include it again; its monsters are all back, at the revise level of the
     adventure rank band that day.
-- `src/error.rs`: `GroupError`.
+- `src/error.rs`: `GroupError`, with the pattern group errors `NoPatternScript`,
+  `PatternIdsExhausted` and `PatternGroupExists`.
 - `src/event.rs`: `GroupEvent`, `GroupTarget`, `raise` and the queued dispatch, `raise_now`
   (at once outside Lua), and the published events `GroupTriggerFired`, `GroupMonstersCleared`, `GroupsReplaced`, `PlayerEnteredRegion`.
-- `src/group.rs`: `Group`, `GroupKey`, `GroupIndex` kept by hooks, `FromGroup`, `GroupMembers`,
+- `src/group.rs`: `Group`, `GroupKey`, `GroupOrigin` (`Pattern` for pattern groups),
+  `GroupIndex` and `PatternGroupIndex` (pattern groups and each scene's last id) kept by hooks,
+  `FromGroup`, `GroupMembers`,
   `GroupViewers` counted through 040's `ViewHooks`, and `lua_member`, 045's
   `LuaCallHooks::group_member` (a member's group and config id from `FromGroup`).
-- `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-group`; its init installs
-  `LuaCallHooks::group_member`).
+- `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-group`; its build adds
+  world-ability's plugin first, and its init installs `LuaCallHooks::group_member` and the
+  `ServerLuaTriggerEvent` executor into world-ability's `Executors`).
 - `src/load.rs`: `GroupLoadConfig`, `GroupLoadHooks` (048's steps after the restore, after a
   suite pick that changes the saved suite and after the suites), `GroupReload`,
   `load_around_anchors`, validity, `load_group` (with official `cleanBin` when the suite pick
@@ -58,7 +73,21 @@ and the save parts.
   `weathers` gate asks 039's `climate_at` with the group's Normal mesh cell and the scene's
   `scene_weather_areas`; `weather_cell` is 039's `WeatherCells` hook, which `PLUGIN`'s init
   installs, so a player's position weather needs it. Replacement takes only
-  replaceable groups (`is_group_replaceable`); `set_group_replaceable` reruns it.
+  replaceable groups (`is_group_replaceable`); `set_group_replaceable` reruns it. The suite pick
+  at load picks again once the entry's `refresh_id` policy expired (official
+  `findInitSuiteIndex`, 017's `RefreshPolicyRow` in the zone `RefreshZone` names; a stored suite
+  with a target waits for the expiry too), and `GROUP_LOAD` carries that expiry in `param1`.
+  A pattern group loads from `PatternScripts` with no save, stores none and stays out of the
+  unload pass.
+  `OverlayGroups` (049's `WorldSpawns` groups, present only with its switch on) add their own
+  load mesh to the reload and load as `GroupOrigin::Overlay` from their built script, never the
+  `Vm`; validity and the block save read their entry as a scripted group's.
+  - [ ] **In-game:** defeat the Electro Hypostasis of group 133001313 (scene 3, near x 1309,
+    z -1942, `refresh_id = 1003`, 5 minutes), walk away until the group unloads, return after
+    5 minutes; the boss is back.
+  - [ ] **In-game:** at group 133008064 (scene 3, near x 1213, z -885, `refresh_id = 101000`,
+    daily at 04:00) walk away until it unloads, return the same day; its `EVENT_GROUP_LOAD`
+    trigger 64003 does not fire. Return after the next 04:00; the server log shows it firing.
   - [ ] **In-game:** at scene 3 group 133001090, once its script has called
     `SetGroupReplaceable` and its quest registers group 133001297, the 133001090 entities go and
     the 133001297 ones appear, as official.

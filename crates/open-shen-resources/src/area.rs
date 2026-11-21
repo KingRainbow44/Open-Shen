@@ -47,8 +47,9 @@ use crate::excel::player::{
 };
 use crate::excel::reward::RewardRow;
 use crate::excel::scene::{
-    HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, SceneRow, SceneTagRow,
-    TeamResonanceRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
+    HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, RefreshPolicyRow, SceneRow,
+    SceneTagRow, TeamResonanceRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType,
+    WorldLevelRow,
 };
 use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
@@ -67,6 +68,7 @@ use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_pow
 use crate::server::subfield::SubfieldDrops;
 use crate::server::tower_override::TowerScheduleOverride;
 use crate::server::vision::VisionRows;
+use crate::server::world_spawn::WorldSpawnRow;
 use crate::table::{MultiTable, Row, Table};
 use crate::weather_area::WeatherAreaShapes;
 
@@ -93,6 +95,8 @@ pub enum Area {
     Names,
     Craft,
     Watcher,
+    /// Not in `ALL`: the game asks for it only with `[game.world] world_spawns` on.
+    WorldSpawns,
 }
 
 impl Area {
@@ -177,6 +181,7 @@ const MAP_AREA_EXCEL: &str = "ExcelBinOutput/MapAreaConfigData.json";
 const WORLD_LEVEL_EXCEL: &str = "ExcelBinOutput/WorldLevelExcelConfigData.json";
 const TEAM_RESONANCE_EXCEL: &str = "ExcelBinOutput/TeamResonanceExcelConfigData.json";
 const HEXENZIRKEL_TOPIC_EXCEL: &str = "ExcelBinOutput/HexenzirkelTopicExcelConfigData.json";
+const REFRESH_POLICY_EXCEL: &str = "ExcelBinOutput/RefreshPolicyExcelConfigData.json";
 const TRIGGER_EXCEL: &str = "ExcelBinOutput/TriggerExcelConfigData.json";
 const MONSTER_EXCEL: &str = "ExcelBinOutput/MonsterExcelConfigData.json";
 const MONSTER_CURVE_EXCEL: &str = "ExcelBinOutput/MonsterCurveExcelConfigData.json";
@@ -230,6 +235,7 @@ const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
 const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
 const POWERUP_WEIGHT_OVERLAY: &str = "Server/ReliquaryPowerupWeight.json";
 const TOWER_SCHEDULE_OVERLAY: &str = "Server/TowerScheduleOverride.json";
+const WORLD_SPAWNS_OVERLAY: &str = "Server/WorldSpawns.json";
 
 #[derive(Debug, Default)]
 pub struct AvatarTables {
@@ -363,6 +369,12 @@ pub struct CraftTables {
     pub combines: Table<CombineRow>,
 }
 
+/// 049's overlay of the groups a pack's block scripts lack, keyed by scene and group.
+#[derive(Debug, Default)]
+pub struct WorldSpawnTables {
+    pub spawns: Table<WorldSpawnRow>,
+}
+
 #[derive(Debug, Default)]
 pub struct WatcherTables {
     pub globals: Table<GlobalWatcherRow>,
@@ -410,6 +422,8 @@ pub struct SceneTables {
     pub team_resonances: Table<TeamResonanceRow>,
     /// Keyed by the member's avatar id.
     pub hexenzirkel_topics: Table<HexenzirkelTopicRow>,
+    /// Keyed by a block entry's `refresh_id`.
+    pub refresh_policies: Table<RefreshPolicyRow>,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -909,6 +923,20 @@ impl CraftTables {
     }
 }
 
+impl WorldSpawnTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let tables = Self {
+            spawns: load.read_table(WORLD_SPAWNS_OVERLAY),
+        };
+        load.finish(tables)
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![self.spawns.len()]
+    }
+}
+
 impl WatcherTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
@@ -1019,6 +1047,7 @@ impl SceneTables {
         let world_levels = load.read_table(WORLD_LEVEL_EXCEL);
         let team_resonances = load.read_table(TEAM_RESONANCE_EXCEL);
         let hexenzirkel_topics = load.read_table(HEXENZIRKEL_TOPIC_EXCEL);
+        let refresh_policies = load.read_table(REFRESH_POLICY_EXCEL);
         let vision_rows = read_rows(pack, VISION_OVERLAY, Presence::Optional)
             .and_then(|rows| VisionRows::from_rows(VISION_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -1073,6 +1102,7 @@ impl SceneTables {
             environment_zones,
             team_resonances,
             hexenzirkel_topics,
+            refresh_policies,
         })
     }
 
@@ -1112,6 +1142,7 @@ impl SceneTables {
             zones,
             self.team_resonances.len(),
             self.hexenzirkel_topics.len(),
+            self.refresh_policies.len(),
         ]
     }
 }

@@ -403,8 +403,8 @@ pub struct UnregisterDynamicGroup { pub uid: Uid, pub scene_id: SceneId, pub gro
 pub enum GroupUnload { Now, WhenOutOfRange }   // official is_force_unload true or false
 pub struct RefreshWorldQuestFlowSuite { pub uid: Uid, pub scene_id: SceneId,
                                         pub group_id: GroupId, pub suite: u32 }
-pub struct CreatePatternGroup { pub uid: Uid, pub scene_id: SceneId, pub template: GroupId,
-                                pub main: MainQuestId }
+pub struct CreatePatternGroup { pub uid: Uid, pub scene_id: SceneId, pub pattern_id: u32,
+                                pub main: MainQuestId }   // official passes a pattern id
 pub struct RemovePatternGroup { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId }
 pub struct NotifyGroupLua { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId,
                             pub event: QuestLuaEvent }
@@ -672,7 +672,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `ADD_CUR_AVATAR_ENERGY` | 1 | none | intent `AddAvatarEnergy` (full) on the current avatar | M5 | GA |
 | `SET_IS_FLYABLE` | 1 | 0 or 1 | 054 `set_prop(IsFlyable)` | M5 | GA |
 | `SET_IS_WEATHER_LOCKED` | 1 | 0 or 1 | 054 `set_prop(IsWeatherLocked)`; intent `LockWeather` | M5 | A |
-| `CREATE_PATTERN_GROUP` | 0 | scene id, template group | intent `CreatePatternGroup` | M5 | - |
+| `CREATE_PATTERN_GROUP` | 0 | scene id, pattern id | intent `CreatePatternGroup` (046 `create_pattern_group`) | M5 | - |
 | `DEC_QUEST_GLOBAL_VAR` | 0 | key, delta | internal | M5 | GA |
 | `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM` | 0 | trial avatar ids, force flag | 056 `trial::grant`, 057 `team::lock::lock_guids` | M5 | - |
 | `LOCK_FORCE` | 0 | scene id, force ids | 057 `scene_progress::set_forces` | M5 | - |
@@ -1733,3 +1733,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   `CHANGE_SKILL_DEPOT` `['3']` in 2001 names the traveler's fourth candidate, depot 504 (Anemo),
   so the index counts from 0. A grant that keeps the formal avatar locks the formal one. Catalog
   rows corrected above. The parent cancel unlock is still not built.
+- [11-20-2026] (21:50:02) From 046 on `feat/world-group-followups`: `CreatePatternGroup` names a pattern id, not
+  a template group (official `SceneBlockGroupComp::createPatternGroup(pattern_id, ..)` looks the
+  script up with `LuaConfigMgr::findPatternGroupInfoConfig(pattern_id)`); world-group's
+  `create_pattern_group` and `remove_pattern_group` are built, scripts from fixtures only (079).

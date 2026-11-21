@@ -5,7 +5,7 @@ use std::time::Duration;
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::persist::{needs_save, restore_into, snapshot};
 use open_shen_ecs::prelude::*;
-use open_shen_lua::{ChunkKey, GroupScript, ScriptEvent, load_group_chunk};
+use open_shen_lua::{BlockGroupEntry, ChunkKey, GroupScript, ScriptEvent, load_group_chunk};
 use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
 use open_shen_protobuf::Message;
 use open_shen_types::{BlockId, GroupId, SceneId, Uid, UnixMillis, Vec2, Vec3};
@@ -20,11 +20,12 @@ use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::{debug, error};
 
 use crate::consts::EventType;
-use crate::dynamic::DynamicGroups;
+use crate::dynamic::{DynamicGroups, PatternScripts};
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, GroupsReplaced, handle_now, raise};
 use crate::group::{
     Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, GroupViewers, Handling,
+    PatternGroupIndex,
 };
 use crate::persist::{
     BlockStore, DeadGroups, GROUP_STATE, GroupSeeds, InstanceSeeds, SavedMonsters,
@@ -33,7 +34,7 @@ use crate::persist::{
 use crate::pool_tide::PoolMonsterTides;
 use crate::proto::GroupStateCompBin;
 use crate::records::{GroupRecords, replaceable};
-use crate::scripts::{SceneGroups, SceneScripts};
+use crate::scripts::{GroupLoadMesh, SceneGroups, SceneScripts};
 use crate::spawn::{RemoveMode, remove_member, warn_without_builders};
 use crate::suite::{
     ChestRecords, SuiteState, create, refresh_suite_index, restore_extra, suite_script,
@@ -81,6 +82,28 @@ pub struct GroupLoadHooks {
     pub created: Vec<fn(&mut World, Entity)>,
     /// Official `cleanBin`'s last step: a load whose pick changes the saved suite, any flow load.
     pub cleaned: Vec<fn(&mut World, Entity)>,
+}
+
+/// Official `TimeUtils::gmtoff`: the zone daily and weekly refresh policies count days in.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct RefreshZone {
+    pub utc_offset_minutes: i16,
+}
+
+/// 049's `WorldSpawns` groups by scene, inserted only with `[game.world] world_spawns` on.
+#[derive(Resource, Clone, Default)]
+pub struct OverlayGroups(pub Arc<HashMap<SceneId, OverlayScene>>);
+
+pub struct OverlayScene {
+    pub groups: HashMap<GroupId, OverlayGroup>,
+    pub load_mesh: GroupLoadMesh,
+}
+
+/// A script-less group: its script is built from the spawns, never loaded on the `Vm`.
+pub struct OverlayGroup {
+    pub block: BlockId,
+    pub entry: BlockGroupEntry,
+    pub script: Arc<GroupScript>,
 }
 
 /// Official `last_reload_pos_map_` and `is_need_reload_group_`, per scene entity.
@@ -234,9 +257,16 @@ fn reload_now(world: &mut World, scene: Entity) {
         record.requested = false;
         record.last_pos.values().copied().collect()
     };
+    let overlays = world.get_resource::<OverlayGroups>().cloned();
+    let overlay = overlays
+        .as_ref()
+        .and_then(|overlays| overlays.0.get(&groups.scene.scene));
     let mut candidates = BTreeSet::new();
     for pos in positions {
         candidates.extend(groups.load_mesh.groups_at(pos));
+        if let Some(overlay) = overlay {
+            candidates.extend(overlay.load_mesh.groups_at(pos));
+        }
     }
     let loaded: BTreeSet<GroupId> = world
         .resource::<GroupIndex>()
@@ -259,7 +289,8 @@ fn reload_now(world: &mut World, scene: Entity) {
     for id in wanted.difference(&loaded) {
         let origin = match groups.entries.get(id) {
             Some((_, entry)) if entry.dynamic_load => GroupOrigin::Dynamic,
-            _ => GroupOrigin::Block,
+            Some(_) => GroupOrigin::Block,
+            None => GroupOrigin::Overlay,
         };
         match load_group(world, scene, *id, origin) {
             Ok(group) => unload_replaced(world, scene, &groups, group),
@@ -286,7 +317,7 @@ pub(crate) fn on_reload_scene(world: &mut World, reload: &ReloadScene) {
 
 /// Official `SceneBlockGroupComp::isGroupValid`; a `dynamic_load` group skips the later rules.
 pub(crate) fn is_valid(world: &World, groups: &SceneGroups, id: GroupId) -> bool {
-    let Some((_, entry)) = groups.entries.get(&id) else {
+    let Some((_, entry)) = block_entry(world, groups, id) else {
         return false;
     };
     let scene_id = groups.scene.scene;
@@ -429,6 +460,29 @@ fn unload_replaced(world: &mut World, scene: Entity, groups: &SceneGroups, group
     emit(world, replaced);
 }
 
+/// A scripted group's block and entry, else 049's overlay group's.
+pub(crate) fn block_entry<'a>(
+    world: &'a World,
+    groups: &'a SceneGroups,
+    id: GroupId,
+) -> Option<(BlockId, &'a BlockGroupEntry)> {
+    if let Some((block, entry)) = groups.entries.get(&id) {
+        return Some((*block, entry));
+    }
+
+    let overlay = overlay_group(world, groups.scene.scene, id)?;
+    Some((overlay.block, &overlay.entry))
+}
+
+fn overlay_group(world: &World, scene: SceneId, id: GroupId) -> Option<&OverlayGroup> {
+    world
+        .get_resource::<OverlayGroups>()?
+        .0
+        .get(&scene)?
+        .groups
+        .get(&id)
+}
+
 pub(crate) fn scene_groups(world: &World, scene: Entity) -> Option<Arc<SceneGroups>> {
     let scene_id = world.get::<SceneRoot>(scene)?.id;
     world
@@ -449,7 +503,11 @@ pub fn load_group(
         scene,
         group: group_id,
     };
-    if let Some(loaded) = world.resource::<GroupIndex>().get(key) {
+    let loaded = match origin {
+        GroupOrigin::Pattern { .. } => world.resource::<PatternGroupIndex>().get(key),
+        _ => world.resource::<GroupIndex>().get(key),
+    };
+    if let Some(loaded) = loaded {
         return Ok(loaded);
     }
     let groups = scene_groups(world, scene).ok_or(GroupError::NotAGroup(scene))?;
@@ -458,19 +516,11 @@ pub fn load_group(
         .get::<SceneRoot>(scene)
         .ok_or(GroupError::NotAGroup(scene))?
         .kind;
-    let (block, entry) = groups
-        .entries
-        .get(&group_id)
-        .cloned()
-        .ok_or(GroupError::NoScript(group_id, scene_id))?;
-    let entry_replaceable = entry.replaceable;
-    let deferred = lua_running(world);
-    let script = if deferred {
-        cached_script(world, scene_id, group_id)?
-    } else {
-        with_vm(world, |vm| vm.load_group(scene_id, group_id))?
-            .map_err(|error| GroupError::Lua(group_id, error))?
+    let (block, entry, script, deferred) = match origin {
+        GroupOrigin::Pattern { pattern_id, .. } => pattern_source(world, pattern_id, group_id)?,
+        _ => block_source(world, &groups, group_id)?,
     };
+    let entry_replaceable = entry.replaceable;
     warn_without_builders(world);
     let group = world
         .spawn((
@@ -499,7 +549,12 @@ pub fn load_group(
     if deferred {
         load_chunk_in_call(world, group, scene_id, group_id);
     }
-    let envelope = saved_envelope(world, scene, &groups, group_id);
+    // Official saves no pattern group, and its id may equal a block group's.
+    let envelope = if origin.is_pattern() {
+        SaveEnvelope::default()
+    } else {
+        saved_envelope(world, scene, &groups, group_id)
+    };
     let registry = world.resource::<RegistryRef>().0.clone();
     if let Err(error) = restore_into(
         world,
@@ -531,7 +586,7 @@ pub fn load_group(
     for hook in restored {
         hook(world, group);
     }
-    pick_load_suite(world, group);
+    let expired = pick_load_suite(world, group);
     if let Some(mut variables) = world.get_mut::<Variables>(group) {
         variables.fill_defaults(&script);
     }
@@ -545,14 +600,56 @@ pub fn load_group(
     for hook in created {
         hook(world, group);
     }
-    let loaded = GroupEvent::new(
-        EventType::GroupLoad,
-        GroupTarget::Group(group),
-        ScriptEvent::default(),
+    let loaded = ScriptEvent {
+        param1: i64::from(expired),
+        ..ScriptEvent::default()
+    };
+    raise(
+        world,
+        GroupEvent::new(EventType::GroupLoad, GroupTarget::Group(group), loaded),
     );
-    raise(world, loaded);
     notify_suite(world, group);
     Ok(group)
+}
+
+/// A block or overlay group's entry and script; true when a running Lua call defers its chunk.
+fn block_source(
+    world: &mut World,
+    groups: &SceneGroups,
+    group_id: GroupId,
+) -> Result<(BlockId, BlockGroupEntry, Arc<GroupScript>, bool), GroupError> {
+    let scene_id = groups.scene.scene;
+    let (block, entry) = block_entry(world, groups, group_id)
+        .map(|(block, entry)| (block, entry.clone()))
+        .ok_or(GroupError::NoScript(group_id, scene_id))?;
+    let scripted = groups.entries.contains_key(&group_id);
+    let deferred = scripted && lua_running(world);
+    let script = match overlay_group(world, scene_id, group_id) {
+        Some(overlay) if !scripted => overlay.script.clone(),
+        _ if deferred => cached_script(world, scene_id, group_id)?,
+        _ => with_vm(world, |vm| vm.load_group(scene_id, group_id))?
+            .map_err(|error| GroupError::Lua(group_id, error))?,
+    };
+
+    Ok((block, entry, script, deferred))
+}
+
+/// A pattern group's script never comes from the `Vm`: no pack holds pattern scripts (079).
+fn pattern_source(
+    world: &World,
+    pattern_id: u32,
+    group_id: GroupId,
+) -> Result<(BlockId, BlockGroupEntry, Arc<GroupScript>, bool), GroupError> {
+    let pattern = world
+        .get_resource::<PatternScripts>()
+        .and_then(|scripts| scripts.0.get(&pattern_id))
+        .ok_or(GroupError::NoPatternScript(pattern_id))?;
+    let entry = BlockGroupEntry {
+        id: group_id,
+        ..pattern.entry.clone()
+    };
+
+    Ok((BlockId(0), entry, pattern.script.clone(), false))
 }
 
 /// The startup load cached every group; keep the path in sync with 019's `Vm::load_group`.
@@ -602,45 +699,105 @@ fn entry_version(world: &World, group: Entity) -> u32 {
         .map_or(0, |replaceable| replaceable.version)
 }
 
-/// A stored suite stays; none stored (or a target) picks by `refresh_suite_index`.
-fn pick_load_suite(world: &mut World, group: Entity) {
+/// A stored suite, target or not, stays until its policy expires: `GROUP_LOAD`'s param1.
+fn pick_load_suite(world: &mut World, group: Entity) -> bool {
     let Some(held) = world.get::<Group>(group) else {
-        return;
+        return false;
     };
     let script = held.script.clone();
     let mut state = world.get::<SuiteState>(group).cloned().unwrap_or_default();
+    let expired = refresh_due(world, group, &script, &state);
     if script.init_config.is_flow() {
-        pick_flow_suite(world, group, &script, state);
-        return;
+        pick_flow_suite(world, group, &script, state, expired);
+        return expired;
     }
 
     let restored = state.main;
-    if restored == 0 || state.target != 0 {
-        let mut rng = world.resource_mut::<WorldRng>();
-        state.main = refresh_suite_index(&script, &mut state, 0, &mut rng);
-        if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
-            records.dead.clear();
-        }
+    if restored == 0 || expired {
+        state.main = pick_refreshed(world, group, &script, &mut state);
     } else if suite_script(&script, restored).is_none() {
         state.main = 0;
     } else {
-        return;
+        return false;
     }
 
     let changed = state.main != restored;
     if let Some(mut held) = world.get_mut::<SuiteState>(group) {
         *held = state;
     }
-    if changed {
+    if changed || expired {
         clean_bin(world, group);
+    }
+
+    expired
+}
+
+/// Official `findInitSuiteIndex`'s refresh: the last refresh moves to now and `dead` empties.
+fn pick_refreshed(
+    world: &mut World,
+    group: Entity,
+    script: &GroupScript,
+    state: &mut SuiteState,
+) -> u32 {
+    let now = world.resource::<WallClock>().now();
+    let mut rng = world.resource_mut::<WorldRng>();
+    let suite = refresh_suite_index(script, state, 0, &mut rng);
+    if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
+        records.dead.clear();
+        records.last_refresh = now;
+    }
+
+    suite
+}
+
+/// Official `findInitSuiteIndex`: a stored suite that is missing or `ban_refresh` never expires.
+fn refresh_due(world: &World, group: Entity, script: &GroupScript, state: &SuiteState) -> bool {
+    let stored = (state.main != 0 && state.target == 0).then(|| suite_script(script, state.main));
+    match stored {
+        Some(None) => false,
+        Some(Some(suite)) if suite.ban_refresh => false,
+        _ => refresh_expired(world, group),
     }
 }
 
+/// Official `isTimeToRefresh` on the entry's `refresh_id`; an id without a row never expires.
+fn refresh_expired(world: &World, group: Entity) -> bool {
+    let Some(refresh_id) = world
+        .get::<Group>(group)
+        .and_then(|held| held.entry.refresh_id)
+    else {
+        return false;
+    };
+    let data = &world.resource::<GameData>().0;
+    let Some(policy) = data.scene().refresh_policies.get(refresh_id) else {
+        return false;
+    };
+
+    let secs = |at: UnixMillis| i64::try_from(at.0 / 1000).unwrap_or(i64::MAX);
+    let last = world
+        .get::<GroupRecords>(group)
+        .map_or(0, |records| secs(records.last_refresh));
+    let now = secs(world.resource::<WallClock>().now());
+    let zone = world
+        .get_resource::<RefreshZone>()
+        .copied()
+        .unwrap_or_default();
+
+    policy
+        .next_refresh(last, zone.utc_offset_minutes)
+        .is_some_and(|next| now >= next)
+}
+
 /// Official `initFlowGroup`: a saved suite the disk lacks stays unentered, not replaced.
-fn pick_flow_suite(world: &mut World, group: Entity, script: &GroupScript, mut state: SuiteState) {
-    if state.main == 0 || state.target != 0 {
-        let mut rng = world.resource_mut::<WorldRng>();
-        state.main = refresh_suite_index(script, &mut state, 0, &mut rng);
+fn pick_flow_suite(
+    world: &mut World,
+    group: Entity,
+    script: &GroupScript,
+    mut state: SuiteState,
+    expired: bool,
+) {
+    if state.main == 0 || expired {
+        state.main = pick_refreshed(world, group, script, &mut state);
     } else if !script.suite_disk.contains_key(&state.main) {
         state.main = 0;
     }
@@ -689,12 +846,12 @@ fn saved_envelope(
             .and_then(|seeds| seeds.0.0.get(&group_id).cloned())
             .unwrap_or_default();
     }
-    let Some((block, _)) = groups.entries.get(&group_id) else {
+    let Some((block, _)) = block_entry(world, groups, group_id) else {
         return SaveEnvelope::default();
     };
     world
         .resource::<BlockStore>()
-        .group(*block, group_id)
+        .group(block, group_id)
         .cloned()
         .unwrap_or_default()
 }
@@ -727,6 +884,8 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
     };
     let (key, scene_id, block) = (held.key, held.scene_id, held.block);
     let has_npcs = !held.script.npcs.is_empty();
+    // Pattern ids are another namespace: a block group's save, chunk and reload are not theirs.
+    let pattern = held.origin.is_pattern();
     if world.get::<UnregisterCleared>(group).is_some() {
         clear_group_bin(world, scene_id, key.group);
     } else if let Err(error) = store_group(world, group, block) {
@@ -747,10 +906,13 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
         };
         send(world, Recipient::Players(viewers), notify);
     }
+    world.despawn(group);
+    if pattern {
+        return;
+    }
     if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&key.scene) {
         record.unload_at.remove(&key.group);
     }
-    world.despawn(group);
     drop_unused_chunk(world, key.group);
     debug!("group {} of scene {scene_id} unloaded", key.group);
     if wanted_again(world, key, scene_id) {
@@ -804,6 +966,9 @@ fn drop_groups(world: &mut World, gone: impl Fn(&World, Entity) -> bool) {
     world.resource_scope(|world, mut reloads: Mut<GroupReload>| {
         reloads.0.retain(|scene, _| !gone(world, *scene));
     });
+    world.resource_scope(|world, mut patterns: Mut<PatternGroupIndex>| {
+        patterns.last_id.retain(|scene, _| !gone(world, *scene));
+    });
 }
 
 /// 039's despawning hook: members still exist, so a room group saves its gadget parts.
@@ -839,7 +1004,8 @@ pub(crate) fn clear_group_bin(world: &mut World, scene_id: SceneId, group: Group
 
     let block = world
         .get_resource::<SceneScripts>()
-        .and_then(|scripts| Some(scripts.0.get(&scene_id)?.entries.get(&group)?.0));
+        .and_then(|scripts| scripts.0.get(&scene_id).cloned())
+        .and_then(|groups| Some(block_entry(world, &groups, group)?.0));
     if let Some(block) = block {
         world.resource_mut::<BlockStore>().remove(block, group);
     }
@@ -859,7 +1025,10 @@ pub(crate) fn store_group(
     if needs_save(world, registry.persist(), group) == SaveNeed::Clean {
         return Ok(());
     }
-    let Some(held) = world.get::<Group>(group) else {
+    let Some(held) = world
+        .get::<Group>(group)
+        .filter(|held| !held.origin.is_pattern())
+    else {
         return Ok(());
     };
     let (scene, group_id, kind) = (held.key.scene, held.key.group, held.scene_kind);
@@ -896,7 +1065,7 @@ pub(crate) fn update_group_loading(world: &mut World, _: Fired) {
         let mut query = world.query::<(Entity, &Group)>();
         query
             .iter(world)
-            .filter(|(_, group)| group.life == GroupLife::Active)
+            .filter(|(_, group)| group.life == GroupLife::Active && !group.origin.is_pattern())
             .map(|(entity, group)| (group.key, entity, group.entry.force_unload_nodelay))
             .collect()
     };
@@ -1637,8 +1806,12 @@ suites = { { rand_weight = 100 }, { rand_weight = 100 } }
 
     /// Group 1 saved in suite 2 with both variables at 5, a chest record and a trigger count.
     fn saved_in_suite_two() -> (Harness, Entity) {
-        let groups = [(1, NEAR, REFRESHED)];
-        let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
+        saved_in_suite_two_of(REFRESHED, &[])
+    }
+
+    fn saved_in_suite_two_of(script: &str, keys: &[(u32, &str)]) -> (Harness, Entity) {
+        let groups = [(1, NEAR, script)];
+        let (mut harness, scene) = harness(&groups, keys, GroupLoadConfig::default());
         let group = harness.load(scene, 1);
         set_suite(&mut harness.world, group, 2, ChestRecords::Keep).unwrap();
         harness.settle();
@@ -1667,13 +1840,31 @@ suites = { { rand_weight = 100 }, { rand_weight = 100 } }
 
     #[test]
     fn a_load_that_picks_another_suite_cleans_the_saved_state() {
-        let (mut harness, scene) = saved_in_suite_two();
+        let (mut harness, scene) = saved_in_suite_two_of(REFRESHED, &EVERY_FIVE_MINUTES);
+        harness.advance(secs(301));
         let mut hooks = harness.world.resource_mut::<GroupLoadHooks>();
         hooks.restored.push(target_suite_one);
 
         let group = harness.load(scene, 1);
         assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 1);
         assert_cleaned(&harness, group);
+    }
+
+    #[test]
+    fn a_target_inside_the_refresh_period_keeps_the_saved_suite_and_its_last_refresh() {
+        let (mut harness, scene) = saved_in_suite_two_of(REFRESHED, &EVERY_FIVE_MINUTES);
+        let last_refresh = harness.world.resource::<WallClock>().now();
+        harness.advance(secs(299));
+        let mut hooks = harness.world.resource_mut::<GroupLoadHooks>();
+        hooks.restored.push(target_suite_one);
+
+        let group = harness.load(scene, 1);
+
+        let state = harness.world.get::<SuiteState>(group).unwrap();
+        assert_eq!((state.main, state.target), (2, 1));
+        assert_eq!(variable(&harness.world, group, "x"), Some(5));
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert_eq!(records.last_refresh, last_refresh);
     }
 
     fn lose_the_saved_suite(world: &mut World, group: Entity) {
@@ -1689,6 +1880,104 @@ suites = { { rand_weight = 100 }, { rand_weight = 100 } }
         let group = harness.load(scene, 1);
         assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 0);
         assert_cleaned(&harness, group);
+    }
+
+    /// Policy 1 of the test pack: `REFRESH_INTERVAL` every 300 s.
+    const EVERY_FIVE_MINUTES: [(u32, &str); 1] = [(1, "refresh_id = 1")];
+
+    const BANNED: &str = r#"
+variables = {
+    { config_id = 1, name = "x", value = 0 },
+    { config_id = 2, name = "kept", value = 0, no_refresh = true },
+}
+init_config = { suite = 1 }
+suites = { { rand_weight = 100 }, { rand_weight = 100, ban_refresh = true } }
+"#;
+
+    #[test]
+    fn a_saved_suite_past_its_refresh_period_is_picked_again_and_cleaned() {
+        let (mut harness, scene) = saved_in_suite_two_of(REFRESHED, &EVERY_FIVE_MINUTES);
+        harness.advance(secs(301));
+
+        let group = harness.load(scene, 1);
+
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 1);
+        assert_cleaned(&harness, group);
+        let now = harness.world.resource::<WallClock>().now();
+        assert_eq!(
+            harness
+                .world
+                .get::<GroupRecords>(group)
+                .unwrap()
+                .last_refresh,
+            now
+        );
+    }
+
+    #[test]
+    fn a_saved_suite_inside_its_refresh_period_is_kept() {
+        let (mut harness, scene) = saved_in_suite_two_of(REFRESHED, &EVERY_FIVE_MINUTES);
+        harness.advance(secs(299));
+
+        let group = harness.load(scene, 1);
+
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
+        assert_eq!(variable(&harness.world, group, "x"), Some(5));
+    }
+
+    #[test]
+    fn a_ban_refresh_suite_outlives_its_refresh_period() {
+        let (mut harness, scene) = saved_in_suite_two_of(BANNED, &EVERY_FIVE_MINUTES);
+        harness.advance(secs(301));
+
+        let group = harness.load(scene, 1);
+
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
+        assert_eq!(variable(&harness.world, group, "x"), Some(5));
+    }
+
+    #[test]
+    fn a_refresh_id_without_a_policy_row_never_expires() {
+        let keys = [(1, "refresh_id = 999")];
+        let (mut harness, scene) = saved_in_suite_two_of(REFRESHED, &keys);
+        harness.advance(secs(301));
+
+        let group = harness.load(scene, 1);
+
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
+    }
+
+    const LOAD_PARAM: &str = r#"
+variables = {
+    { config_id = 1, name = "x", value = 0 },
+    { config_id = 2, name = "kept", value = 0, no_refresh = true },
+}
+triggers = {
+    { config_id = 1, name = "loaded", event = EventType.EVENT_GROUP_LOAD, source = "", action = "action_loaded", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { triggers = { "loaded" }, rand_weight = 100 }, { triggers = { "loaded" }, rand_weight = 100 } }
+function action_loaded(context, evt) Record(context, "loaded " .. evt.param1) end
+"#;
+
+    #[test]
+    fn a_load_past_the_refresh_period_raises_group_load_with_param1_set() {
+        let (mut harness, scene) = saved_in_suite_two_of(LOAD_PARAM, &EVERY_FIVE_MINUTES);
+        harness.advance(secs(301));
+        harness.log();
+
+        harness.load(scene, 1);
+        assert_eq!(harness.log(), ["1 loaded 1"]);
+    }
+
+    #[test]
+    fn a_load_inside_the_refresh_period_raises_group_load_with_param1_clear() {
+        let (mut harness, scene) = saved_in_suite_two_of(LOAD_PARAM, &EVERY_FIVE_MINUTES);
+        harness.advance(secs(299));
+        harness.log();
+
+        harness.load(scene, 1);
+        assert_eq!(harness.log(), ["1 loaded 0"]);
     }
 
     #[test]

@@ -22,6 +22,7 @@ pub mod trigger;
 pub mod variable;
 pub mod vm;
 
+mod ability;
 mod packet;
 #[cfg(test)]
 mod testing;
@@ -40,7 +41,8 @@ pub use api::{
     notify_lua, recover_dead_group, remove_by_config, set_group_dead, spawn_by_config,
 };
 pub use dynamic::{
-    Unload, clear_unregistered_dynamic_saves, register_daily_task_groups, register_dynamic_group,
+    PatternScript, PatternScripts, Unload, clear_unregistered_dynamic_saves, create_pattern_group,
+    register_daily_task_groups, register_dynamic_group, remove_pattern_group,
     unregister_daily_task_groups, unregister_dynamic_group,
 };
 pub use error::GroupError;
@@ -70,6 +72,7 @@ pub const PLUGIN: Plugin = Plugin {
 };
 
 fn build(r: &mut Registrar) {
+    r.add(open_shen_world_ability::PLUGIN);
     r.add(open_shen_world_scene::PLUGIN);
     r.init_world(init);
     r.tick(|schedule| {
@@ -100,6 +103,7 @@ fn build(r: &mut Registrar) {
 
 fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<group::GroupIndex>();
+    world.init_resource::<group::PatternGroupIndex>();
     world.init_resource::<load::GroupReload>();
     world.init_resource::<region::ReleasedControls>();
     world.init_resource::<load::GroupLoadConfig>();
@@ -114,6 +118,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.insert_resource(WeatherCells(Some(load::weather_cell)));
     world.init_resource::<LuaCallHooks>();
     world.resource_mut::<LuaCallHooks>().group_member = Some(group::lua_member);
+    ability::install(world);
     if !world.contains_resource::<ScriptInputs>() {
         warn!("no ScriptInputs were preset, group scripts never run in this world");
     }

@@ -1,0 +1,4 @@
+[
+  {"id": 1, "time": "300", "type": "REFRESH_INTERVAL"},
+  {"id": 2, "time": "14400", "type": "REFRESH_DAILY"}
+]

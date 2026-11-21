@@ -16,7 +16,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   buff, share cooldown, gadget, gather, interact, material, reliquary, reliquary main prop, affix, level, set and power
   up, equip affix, avatar level, trace effect, weapon skin, trial avatar, trial template, trial reliquary,
   weapon level and furniture tables, the monster, env animal
-  gather, npc, dungeon, dungeon pass, general match, mp play match and world level tables, two map area rows, two scene trigger rows, scene 3's points, level 1 area polygon,
+  gather, npc, dungeon, dungeon pass, general match, mp play match and world level tables, two map area rows, two scene trigger rows, two refresh policy rows, scene 3's points, level 1 area polygon,
   weather areas and one ambush environment zone, a level tag series,
   `Index/PathHash.json` with the two binout files it names, `Index/Names/EN.json`, a two-row
   `Server/VisionLevel.json`, one row each in `Server/DropTable.json`, `Server/DropSubTable.json`,
@@ -34,6 +34,6 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   gather rows, material, reliquary, main prop, affix, artifact level, set, equip affix and
   furniture rows, the vision, drop and drop material overlay seeds, the 7.2 quest rows (daily task, coop and
   personal line counts among them) with the quest accept seed and, on a format 2.2 pack, its
-  gain items, the 7.2 craft rows, the 7.2 global watcher and push tip rows, the 7.2 tower rows, the Anemo Traveler skill's invoke
+  gain items, the 7.2 craft rows, the 7.2 global watcher and push tip rows, the world spawn seed, the 7.2 tower rows, the Anemo Traveler skill's invoke
   sites, the 7.2 heal tags and the other-player revive), skipped
   unless `OPEN_SHEN_TEST_PACK` names a pack.

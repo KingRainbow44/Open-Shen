@@ -10,10 +10,10 @@ use open_shen_resources::{
     ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType,
     MixinKind, MixinParams, NameKind, NameMatch, Op, OpenStateCondType, OverlaySource, PackDir,
     PackError, PathHash, PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType,
-    QuestContentType, QuestExecType, QuestTables, RecipeType, ResourcePack, ResourcesConfig,
-    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType,
-    TalentMixin, TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType,
-    WorldAreaType, ZONE_AMBUSH_MONSTER, key_hash,
+    QuestContentType, QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack,
+    ResourcesConfig, ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType,
+    SubfieldEntityType, TalentMixin, TalentType, Token, TypeName, WatcherPredicateType,
+    WatcherTriggerType, WorldAreaType, ZONE_AMBUSH_MONSTER, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -203,6 +203,7 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     let const_values = &resources.item().const_values;
     assert_eq!(const_values.u32("CONST_VALUE_GAME_TIME_PER_DAY"), Some(24));
     assert_eq!(resources.scene().scenes.len(), 2);
+    assert_eq!(resources.scene().refresh_policies.len(), 2);
     let points = &resources.scene().points[&SceneId(3)];
     assert_eq!(
         points.get(PointId(1)).unwrap().kind,
@@ -1975,6 +1976,13 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
     assert_eq!(world_levels.len(), 9);
     assert_eq!(world_levels.get(1).unwrap().monster_level, 26);
     assert_eq!(world_levels.get(9).unwrap().monster_level, 100);
+    let refresh_policies = &resources.scene().refresh_policies;
+    assert_eq!(refresh_policies.len(), 20);
+    let daily = refresh_policies.get(1002).unwrap();
+    assert_eq!(
+        (daily.refresh_type, &daily.time[..]),
+        (RefreshType::Daily, &[14400][..])
+    );
 }
 
 #[test]
@@ -2514,6 +2522,20 @@ fn the_real_pack_vision_rows_match_the_seed() {
             "{level}"
         );
     }
+}
+
+#[test]
+fn the_real_pack_world_spawn_seed_loads_its_monster_spawns() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::WorldSpawns]).unwrap();
+
+    let spawns = &resources.world_spawns().spawns;
+    assert_eq!(spawns.len(), 3194);
+    let camp = spawns.get((SceneId(1), GroupId(111101012))).unwrap();
+    assert_eq!(camp.spawns[0].monster_id, Some(MonsterId(21010101)));
 }
 
 #[test]
