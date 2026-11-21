@@ -21,7 +21,7 @@ use crate::kind::WidgetKind;
 use crate::slot::{self, WidgetSlots};
 use crate::state::WidgetState;
 use crate::use_plan::WidgetEffect;
-use crate::{ApplyWidgetEffect, anchor, fireworks, report, send_to};
+use crate::{ApplyWidgetEffect, anchor, report, send_to};
 
 pub(crate) fn on_get_slot(
     world: &mut World,
@@ -209,7 +209,7 @@ pub(crate) fn on_change_background(
     }
 }
 
-/// Official `notifyAllData` at rank `RANK_WIDGET`, then the fireworks part's own.
+/// Official `notifyAllData` at rank `RANK_WIDGET`.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.widget();
@@ -252,12 +252,11 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         ..AllWidgetDataNotify::default()
     };
     send_to(world, player, notify);
-
-    fireworks::notify_all(world, player);
 }
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::Packet;
     use open_shen_proto::game::{FireworksLaunchDataNotify, FireworksReformDataNotify};
 
     use super::*;
@@ -350,7 +349,7 @@ mod tests {
     }
 
     #[test]
-    fn the_login_burst_sends_all_widget_data_then_fireworks() {
+    fn the_login_burst_sends_all_widget_data_and_fireworks_at_their_own_ranks() {
         let mut harness = Harness::new();
         harness.give(BUILDER, 1);
         harness.slot(BUILDER);
@@ -364,12 +363,19 @@ mod tests {
         harness.sent();
 
         notify_all(&mut harness.world, harness.player);
+        let alone = harness.sent();
+        let registry = harness.registry.clone();
+        registry.run_login_burst(&mut harness.world, harness.player);
 
-        let sent = harness.sent();
-        let all = AllWidgetDataNotify::try_from(sent[0].clone()).unwrap();
+        assert_eq!(alone.len(), 1);
+        let all = AllWidgetDataNotify::try_from(alone[0].clone()).unwrap();
         assert_eq!(all.slot_list[0].material_id, BUILDER.0);
         assert_eq!(all.cool_down_group_data_list[0].id, BUILDER_GROUP);
-        assert!(FireworksReformDataNotify::try_from(sent[1].clone()).is_ok());
-        assert!(FireworksLaunchDataNotify::try_from(sent[2].clone()).is_ok());
+        let sent = harness.sent();
+        let at = |found: fn(&Packet) -> bool| sent.iter().position(found).unwrap();
+        let widget = at(|packet| AllWidgetDataNotify::try_from(packet.clone()).is_ok());
+        let reform = at(|packet| FireworksReformDataNotify::try_from(packet.clone()).is_ok());
+        let launch = at(|packet| FireworksLaunchDataNotify::try_from(packet.clone()).is_ok());
+        assert!(widget < reform && reform + 1 == launch, "{sent:?}");
     }
 }

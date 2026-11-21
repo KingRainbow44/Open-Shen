@@ -22,8 +22,9 @@ use open_shen_types::Uid;
 
 use crate::use_plan::WidgetEffect;
 
-/// The game's burst rank; a test pins it to its table.
+/// The game's burst ranks; a test pins them to its table.
 const RANK_WIDGET: LoginRank = LoginRank(4000);
+const RANK_FIREWORKS: LoginRank = LoginRank(6000);
 
 pub const PLUGIN: Plugin = Plugin {
     name: "feature-widget",
@@ -62,6 +63,7 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_report);
     r.on_request(handlers::on_change_background);
     r.login_notify(RANK_WIDGET, handlers::notify_all);
+    r.login_notify(RANK_FIREWORKS, fireworks::notify_all);
 }
 
 pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {
@@ -76,13 +78,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_burst_rank_matches_the_game_table() {
+    fn the_burst_ranks_match_the_game_table() {
         let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
 
-        let line = format!(
-            "pub const RANK_WIDGET: LoginRank = LoginRank({});",
-            RANK_WIDGET.0
-        );
-        assert!(burst.contains(&line), "{line}");
+        for (name, rank) in [
+            ("RANK_WIDGET", RANK_WIDGET),
+            ("RANK_FIREWORKS", RANK_FIREWORKS),
+        ] {
+            let line = format!("pub const {name}: LoginRank = LoginRank({});", rank.0);
+            assert!(burst.contains(&line), "{line}");
+        }
     }
 }
