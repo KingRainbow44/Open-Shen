@@ -377,10 +377,11 @@ NPC duel (world, boss, character, quest, guide levels):
    proficiency, removes `GcgActiveDuel` and the link, reports the settle watcher kinds
    (`GCG_CHALLENGE_PROGRESS`, `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM`, `GCG_FINISH_*_CHALLENGE`),
    calls `player_quest::trigger(QuestTrigger::GcgLevelWin { level_id })` on a win, and sends
-   `GCGSettleNotify`. A settle whose `duel_id` does not match the active duel is still applied
-   (rewards, unlocks, proficiency), since multi is the authority and the offline op queue makes
-   it exactly once, and logged at `debug!`; only a settle naming the active duel removes
-   `GcgActiveDuel` and the link.
+   `GCGSettleNotify`. As official `onOfflineOpExec`, a settle matches the active duel only on
+   its `duel_id`, `verify_code` and business type together (multi reuses duel ids after a
+   restart). A settle that does not match is still applied (rewards, unlocks, proficiency),
+   since multi is the authority and the offline op queue makes it exactly once, and logged at
+   `debug!`, but sends no `GCGSettleNotify` and keeps `GcgActiveDuel` and the link.
 10. `GCGSettleOptionReq`: `Exit` pushes this crate's `LeaveDungeon { uid }`, which 032 executes
     with 050's `quit(world, player, QuitReason::Client)`; `Restart` and `Continue` run step 1
     again for the same or the next level.

@@ -28,9 +28,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     a relog.
   - [ ] **In-game:** edit a deck, save it, relog; the deck and its name are as saved.
 - `src/duel.rs`: `StartError`, `DuelPlan`, `DuelProfile`, `plan_start`, `on_created` (echoes the
-  start request), `GCGOperationReq` forwarding, `on_push`, `apply_settle` (ends only its own
-  duel); start, init finish, ask, back and settle option (exit only) handlers built but not
-  registered (no 7.2 command id), with their reply calls.
+  start request), `GCGOperationReq` forwarding, `on_push`, `apply_settle` (notifies and ends only
+  the matching duel); start, init finish, ask, back and settle option (exit only) handlers built
+  but not registered (no 7.2 command id), with their reply calls.
   - [ ] **In-game:** once the game executors and the start request's command id exist, start a
     world NPC duel; the start screen shows both players, the duel table loads, and a win shows the
     settle screen with the challenge rewards in the bag afterwards.
