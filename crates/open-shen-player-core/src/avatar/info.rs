@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    AbilitySyncStateInfo, AvatarDataNotify, AvatarFetterInfo, AvatarInfo, AvatarPropNotify,
-    AvatarSkillInfo, AvatarType, EntityRendererChangedInfo, PropPair, PropValue, SceneAvatarInfo,
-    SceneReliquaryInfo, SceneWeaponInfo, prop_value,
+    AbilitySyncStateInfo, AvatarDataNotify, AvatarExpeditionState, AvatarFetterInfo, AvatarInfo,
+    AvatarPropNotify, AvatarSkillInfo, AvatarType, EntityRendererChangedInfo, PropPair, PropValue,
+    SceneAvatarInfo, SceneReliquaryInfo, SceneWeaponInfo, prop_value,
 };
 use open_shen_types::{EntityId, LifeState, SkillDepotId};
 
@@ -111,6 +111,10 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
             ..Default::default()
         })),
         avatar_type: avatar_type(world, avatar).0 as u32,
+        expedition_state: world
+            .get::<super::expedition::AvatarExpedition>(avatar)
+            .map(|expedition| AvatarExpeditionState(expedition.state as i32))
+            .unwrap_or_default(),
         trial_avatar_info: super::trial::trial_info(world, avatar),
         wearing_flycloak_id: DEFAULT_FLYCLOAK,
         born_time: born_secs(core),
@@ -204,6 +208,9 @@ pub fn notify_all(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), data);
     let skins = super::skin::weapon_skin_data(world, player);
     send(world, Recipient::Player(uid), skins);
+    if let Some(expeditions) = super::expedition::all_data_notify(world, player) {
+        send(world, Recipient::Player(uid), expeditions);
+    }
 }
 
 /// `AvatarSceneInfo` from the player-owned avatar components.
@@ -492,7 +499,7 @@ mod tests {
     }
 
     #[test]
-    fn the_burst_sends_one_avatar_data_notify_with_the_roster_then_the_weapon_skins() {
+    fn the_burst_sends_the_avatar_data_then_the_weapon_skins_then_the_expeditions() {
         let mut harness = Harness::spawned();
         obtain_other(&mut harness);
         let player = harness.player;
@@ -502,6 +509,7 @@ mod tests {
         let burst = [
             MessageKind::AvatarDataNotify,
             MessageKind::AvatarWeaponSkinDataNotify,
+            MessageKind::AvatarExpeditionDataNotify,
         ];
         assert_eq!(kinds, burst);
         let data = AvatarDataNotify::try_from(sent[0].clone()).unwrap();

@@ -3,13 +3,14 @@ use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, Guid, QuestId, SkillDepotId, SkillId, UnixMillis};
 use tracing::warn;
 
+use super::expedition::{AvatarExpedition, ExpeditionState};
 use super::{
     AvatarCore, AvatarDepots, AvatarFashion, AvatarFetter, ChooseAvatar, CostumeId, DepotState,
     ProudSkillId, TakenPromoteRewards, TalentId, TraceEffectId, TrialAvatar, TrialGrant, TrialId,
     Wardrobe, WeaponSkinId,
 };
 use crate::equip::EquipSlot;
-use crate::proto::{AvatarBin, AvatarCompBin, DepotBin, FetterBin, TrialAvatarBin};
+use crate::proto::{AvatarBin, AvatarCompBin, DepotBin, ExpeditionBin, FetterBin, TrialAvatarBin};
 
 pub const AVATARS: PersistEntry = PersistEntry {
     tag: "player-core/avatars",
@@ -31,6 +32,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_objects::<TrialAvatar>(cx)
         || changed_on_objects::<TakenPromoteRewards>(cx)
         || changed_on_objects::<AvatarFetter>(cx)
+        || changed_on_objects::<AvatarExpedition>(cx)
 }
 
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -117,6 +119,20 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
                 rewarded: fetter.rewarded_levels.into_iter().collect(),
             };
             cx.world().entity_mut(entity).insert(fetter);
+        }
+        if let Some(bin) = avatar.expedition {
+            match ExpeditionState::from_code(bin.state) {
+                Some(state) => {
+                    let expedition = AvatarExpedition {
+                        state,
+                        id: bin.exp_id,
+                        hours: bin.hour_time,
+                        started: UnixMillis(bin.start_ms),
+                    };
+                    cx.world().entity_mut(entity).insert(expedition);
+                }
+                None => warn!("avatar {guid} has expedition state {}", bin.state),
+            }
         }
         if !avatar.taken_promote_rewards.is_empty() {
             let taken = TakenPromoteRewards(avatar.taken_promote_rewards.into_iter().collect());
@@ -272,6 +288,15 @@ fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin
             rewarded_levels: fetter.rewarded.iter().copied().collect(),
             ..Default::default()
         }),
+        expedition: object
+            .get::<AvatarExpedition>()
+            .map(|expedition| ExpeditionBin {
+                state: expedition.state as u32,
+                exp_id: expedition.id,
+                hour_time: expedition.hours,
+                start_ms: expedition.started.0,
+                ..Default::default()
+            }),
         taken_promote_rewards: object
             .get::<TakenPromoteRewards>()
             .map(|taken| taken.0.iter().copied().collect())

@@ -1,6 +1,7 @@
 //! The avatar roster: obtaining avatars, the `Roster` index, the avatar save part and notifies.
 
 mod depot;
+pub mod expedition;
 mod fashion;
 pub mod fetter;
 pub mod force;
@@ -147,6 +148,10 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(level::on_avatar_promote_get_reward);
     registrar.on_request(skill::on_avatar_skill_upgrade);
     registrar.on_request(skill::on_unlock_avatar_talent);
+    registrar.on_request(expedition::on_all_data);
+    registrar.on_request(expedition::on_call_back);
+    registrar.on_request(expedition::on_get_reward);
+    registrar.on_request(expedition::on_start);
     registrar.on_request(fashion::on_avatar_change_costume);
     registrar.on_request(fetter::on_avatar_fetter_level_reward);
     registrar.on_request(skin::on_avatar_change_trace_effect);
@@ -176,6 +181,7 @@ fn on_spawned(world: &mut World, player: Entity) {
         if world.get::<AvatarFetter>(avatar).is_none() {
             world.entity_mut(avatar).insert(AvatarFetter::default());
         }
+        expedition::resume(world, avatar);
         open_depots(world, avatar, data.avatar());
         props::rebuild_base(world, avatar);
         props::rebuild_equip(world, avatar);

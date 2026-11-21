@@ -1,0 +1,735 @@
+//! Expeditions: sending avatars out, their timers, calling them back and the rewards.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{
+    ActionReasonType, AvatarExpeditionAllDataReq, AvatarExpeditionAllDataRsp,
+    AvatarExpeditionCallBackReq, AvatarExpeditionCallBackRsp, AvatarExpeditionDataNotify,
+    AvatarExpeditionGetRewardReq, AvatarExpeditionGetRewardRsp, AvatarExpeditionInfo,
+    AvatarExpeditionStartReq, AvatarExpeditionStartRsp, AvatarExpeditionState, ItemParam, Retcode,
+};
+use open_shen_resources::{ExpeditionOpenCondType, ExpeditionRow, drop};
+use open_shen_types::{Guid, ItemCount, PointId, SceneId, UnixMillis};
+use tracing::{error, warn};
+
+use super::{avatars, by_guid, choose_avatar, is_formal};
+use crate::basic::cond::{self, CondKey, CondKind};
+use crate::basic::open_state::OpenStateId;
+use crate::item::{ActionReason, check_loose, grant};
+
+const OPEN_STATE_EXPEDITION: OpenStateId = OpenStateId(39);
+const INIT_LIMIT: &str = "CONST_VALUE_EXPEDITION_INIT_LIMIT";
+const HOUR: Duration = Duration::from_secs(3600);
+
+/// Formal avatars away or back from one; absent is the client's `NONE`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AvatarExpedition {
+    pub state: ExpeditionState,
+    pub id: u32,
+    pub hours: u32,
+    pub started: UnixMillis,
+}
+
+/// The client's `AvatarExpeditionState` past `NONE`; official never sets `LOCKED`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum ExpeditionState {
+    Doing = 1,
+    FinishWaitReward = 2,
+    CallbackWaitReward = 3,
+}
+
+impl ExpeditionState {
+    pub const fn from_code(code: u32) -> Option<Self> {
+        match code {
+            1 => Some(Self::Doing),
+            2 => Some(Self::FinishWaitReward),
+            3 => Some(Self::CallbackWaitReward),
+            _ => None,
+        }
+    }
+}
+
+impl AvatarExpedition {
+    /// No shorten ratio: the proud skill life effects that set one are not built.
+    fn ends(&self) -> UnixMillis {
+        self.started.saturating_add(HOUR.saturating_mul(self.hours))
+    }
+
+    fn info(&self) -> AvatarExpeditionInfo {
+        AvatarExpeditionInfo {
+            state: AvatarExpeditionState(self.state as i32),
+            exp_id: self.id,
+            hour_time: self.hours,
+            start_time: self.started.as_secs() as u32,
+            ..Default::default()
+        }
+    }
+}
+
+/// Built only by `check_start`.
+#[derive(Debug)]
+pub struct StartPlan {
+    avatar: Entity,
+    id: u32,
+    hours: u32,
+}
+
+/// Official `getAvatarExpeditionCountLimit`: `init` plus each `adds` entry at or below `level`.
+pub fn expedition_slots(init: u32, adds: impl IntoIterator<Item = (u32, u32)>, level: u32) -> u32 {
+    adds.into_iter()
+        .filter(|(at, _)| *at <= level)
+        .fold(init, |slots, (_, add)| slots.saturating_add(add))
+}
+
+fn slot_limit(world: &World, player: Entity) -> u32 {
+    let data = &world.resource::<GameData>().0;
+    let init = data
+        .item()
+        .const_values
+        .get(INIT_LIMIT)
+        .and_then(|values| values.first()?.parse().ok())
+        .unwrap_or(0);
+    let adds = data
+        .avatar()
+        .player_levels
+        .iter()
+        .map(|row| (row.level, row.expedition_limit_add));
+
+    expedition_slots(init, adds, crate::basic::level(world, player))
+}
+
+/// Official `isExpeditionOpened`: every cond with a non-zero `para` holds.
+fn is_opened(world: &World, player: Entity, row: &ExpeditionRow) -> bool {
+    row.open_condition_vec
+        .iter()
+        .filter(|cond| cond.para != 0)
+        .all(|cond| match cond.cond_type {
+            ExpeditionOpenCondType::Level => crate::basic::level(world, player) >= cond.para,
+            ExpeditionOpenCondType::Point => crate::scene_progress::is_point_unlocked(
+                world,
+                player,
+                SceneId(cond.para2),
+                PointId(cond.para),
+            ),
+            ExpeditionOpenCondType::Quest => {
+                let key = CondKey {
+                    kind: CondKind::QuestFinished,
+                    params: [cond.para, 0],
+                };
+                cond::eval(world, player, key)
+            }
+            ExpeditionOpenCondType::Unknown => false,
+        })
+}
+
+fn away(world: &World, player: Entity) -> impl Iterator<Item = (Entity, AvatarExpedition)> + '_ {
+    avatars(world, player).into_iter().filter_map(|avatar| {
+        let expedition = world.get::<AvatarExpedition>(avatar)?;
+        Some((avatar, *expedition))
+    })
+}
+
+/// Official `onAvatarExpeditionStartReq`; a dead avatar (152) is not refused, life is world's.
+pub fn check_start(
+    world: &World,
+    player: Entity,
+    guid: Guid,
+    id: u32,
+    hours: u32,
+) -> Result<StartPlan, Retcode> {
+    if !crate::basic::is_open(world, player, OPEN_STATE_EXPEDITION) {
+        return Err(Retcode::OPEN_STATE_NOT_OPEN);
+    }
+    if away(world, player).count() >= slot_limit(world, player) as usize {
+        return Err(Retcode::AVATAR_EXPEDITION_COUNT_LIMIT);
+    }
+    if away(world, player).any(|(_, expedition)| expedition.id == id) {
+        return Err(Retcode::FAIL);
+    }
+    let avatar = by_guid(world, player, guid)
+        .filter(|avatar| is_formal(world, *avatar))
+        .ok_or(Retcode::FAIL)?;
+    if choose_avatar(world, player) == Some(guid) {
+        return Err(Retcode::AVATAR_EXPEDITION_MAIN_FORBID);
+    }
+
+    if world.get::<AvatarExpedition>(avatar).is_some() {
+        return Err(Retcode::FAIL);
+    }
+    let data = &world.resource::<GameData>().0;
+    let row = data.avatar().expeditions.get(id).ok_or(Retcode::FAIL)?;
+    if !is_opened(world, player, row) {
+        return Err(Retcode::FAIL);
+    }
+    if !row
+        .time_reward_vec
+        .iter()
+        .any(|reward| reward.htime == hours)
+    {
+        return Err(Retcode::FAIL);
+    }
+    Ok(StartPlan { avatar, id, hours })
+}
+
+pub fn start(world: &mut World, plan: StartPlan) {
+    let started = world.resource::<WallClock>().now();
+    let expedition = AvatarExpedition {
+        state: ExpeditionState::Doing,
+        id: plan.id,
+        hours: plan.hours,
+        started,
+    };
+    world.entity_mut(plan.avatar).insert(expedition);
+    schedule_finish(world, plan.avatar, expedition.ends());
+}
+
+fn schedule_finish(world: &mut World, avatar: Entity, ends: UnixMillis) {
+    let now = world.resource::<WallClock>().now();
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: ends.saturating_since(now),
+        repeat: Repeat::Once,
+        owner: avatar,
+        callback: on_finish,
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, spec) {
+        error!("expedition timer for {avatar} not scheduled: {error}");
+    }
+}
+
+/// A timer left by an expedition since called back finds nothing due and does nothing.
+fn on_finish(world: &mut World, fired: Fired) {
+    let avatar = fired.owner;
+    if !finish_if_due(world, avatar) {
+        return;
+    }
+    let (Some((_, uid)), Some(guid)) = (owner_of(world, avatar), world.get::<ObjectGuid>(avatar))
+    else {
+        return;
+    };
+    let guid = guid.0;
+    let Some(expedition) = world.get::<AvatarExpedition>(avatar) else {
+        return;
+    };
+
+    let notify = AvatarExpeditionDataNotify {
+        expedition_info_map: BTreeMap::from([(guid.0, expedition.info())]),
+        ..Default::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
+fn finish_if_due(world: &mut World, avatar: Entity) -> bool {
+    let now = world.resource::<WallClock>().now();
+    let Some(mut expedition) = world.get_mut::<AvatarExpedition>(avatar) else {
+        return false;
+    };
+    if expedition.state != ExpeditionState::Doing || expedition.ends() > now {
+        return false;
+    }
+    expedition.state = ExpeditionState::FinishWaitReward;
+    true
+}
+
+/// `Spawned`: a finished expedition waits for its reward silently, a running one is rescheduled.
+pub(super) fn resume(world: &mut World, avatar: Entity) {
+    if finish_if_due(world, avatar) {
+        return;
+    }
+    let Some(expedition) = world.get::<AvatarExpedition>(avatar).copied() else {
+        return;
+    };
+    if expedition.state == ExpeditionState::Doing {
+        schedule_finish(world, avatar, expedition.ends());
+    }
+}
+
+/// Official `callBack` on each avatar; an unknown or idle one is skipped.
+pub fn call_back(world: &mut World, player: Entity, guids: &[Guid]) {
+    for guid in guids {
+        let Some(avatar) = by_guid(world, player, *guid).filter(|avatar| is_formal(world, *avatar))
+        else {
+            continue;
+        };
+        let Some(expedition) = world.get::<AvatarExpedition>(avatar).copied() else {
+            continue;
+        };
+        match expedition.state {
+            ExpeditionState::Doing => {
+                world.entity_mut(avatar).remove::<AvatarExpedition>();
+            }
+            ExpeditionState::FinishWaitReward => {
+                let back = AvatarExpedition {
+                    state: ExpeditionState::CallbackWaitReward,
+                    ..expedition
+                };
+                world.entity_mut(avatar).insert(back);
+            }
+            ExpeditionState::CallbackWaitReward => {}
+        }
+    }
+}
+
+/// Official `takeReward`: one roll of the hours' drop, then the avatar is free.
+pub fn take_reward(
+    world: &mut World,
+    player: Entity,
+    guid: Guid,
+) -> Result<Vec<ItemCount>, Retcode> {
+    let avatar = by_guid(world, player, guid)
+        .filter(|avatar| is_formal(world, *avatar))
+        .ok_or(Retcode::FAIL)?;
+    let expedition = world
+        .get::<AvatarExpedition>(avatar)
+        .copied()
+        .filter(|expedition| expedition.state != ExpeditionState::Doing)
+        .ok_or(Retcode::FAIL)?;
+    let data = world.resource::<GameData>().0.clone();
+    let row = data
+        .avatar()
+        .expeditions
+        .get(expedition.id)
+        .ok_or(Retcode::FAIL)?;
+    let reward = row
+        .time_reward_vec
+        .iter()
+        .find(|reward| reward.htime == expedition.hours)
+        .ok_or(Retcode::FAIL)?;
+
+    let level = crate::basic::level(world, player);
+    let mut rng = world.resource_mut::<WorldRng>();
+    let rolled = drop::roll(&data, reward.reward_drop_id, 1, level, &mut |bound| {
+        rng.below(bound)
+    });
+    let items = rolled.map_err(|error| {
+        warn!("{error}; expedition {} keeps its reward", expedition.id);
+        Retcode::FAIL
+    })?;
+    let reason = ActionReason::new(ActionReasonType::EXPEDITION);
+    check_loose(world, player, &items, reason)?;
+    grant(world, player, &items, reason);
+    world.entity_mut(avatar).remove::<AvatarExpedition>();
+    Ok(items)
+}
+
+/// Every formal avatar with an expedition, the map each response carries.
+fn busy_map(world: &World, player: Entity) -> BTreeMap<u64, AvatarExpeditionInfo> {
+    away(world, player)
+        .filter(|(avatar, _)| is_formal(world, *avatar))
+        .filter_map(|(avatar, expedition)| {
+            Some((world.get::<ObjectGuid>(avatar)?.0.0, expedition.info()))
+        })
+        .collect()
+}
+
+/// Every formal avatar, idle ones included: the login burst's notify, after the avatar data.
+pub(super) fn all_data_notify(world: &World, player: Entity) -> Option<AvatarExpeditionDataNotify> {
+    let expedition_info_map: BTreeMap<_, _> = avatars(world, player)
+        .into_iter()
+        .filter(|avatar| is_formal(world, *avatar))
+        .filter_map(|avatar| {
+            let guid = world.get::<ObjectGuid>(avatar)?.0.0;
+            let info = world
+                .get::<AvatarExpedition>(avatar)
+                .map(AvatarExpedition::info)
+                .unwrap_or_default();
+            Some((guid, info))
+        })
+        .collect();
+
+    (!expedition_info_map.is_empty()).then(|| AvatarExpeditionDataNotify {
+        expedition_info_map,
+        ..Default::default()
+    })
+}
+
+pub(crate) fn on_all_data(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: AvatarExpeditionAllDataReq,
+) -> AvatarExpeditionAllDataRsp {
+    let player = ctx.player;
+    let data = world.resource::<GameData>().0.clone();
+    let open_expedition_list = data
+        .avatar()
+        .expeditions
+        .iter()
+        .filter(|row| is_opened(world, player, row))
+        .map(|row| row.id)
+        .collect();
+    AvatarExpeditionAllDataRsp {
+        open_expedition_list,
+        expedition_info_map: busy_map(world, player),
+        expedition_count_limit: slot_limit(world, player),
+        ..Default::default()
+    }
+}
+
+pub(crate) fn on_start(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: AvatarExpeditionStartReq,
+) -> AvatarExpeditionStartRsp {
+    let guid = Guid(req.avatar_guid);
+    match check_start(world, ctx.player, guid, req.exp_id, req.hour_time) {
+        Ok(plan) => start(world, plan),
+        Err(retcode) => {
+            return AvatarExpeditionStartRsp {
+                retcode: retcode.0,
+                ..Default::default()
+            };
+        }
+    }
+    AvatarExpeditionStartRsp {
+        expedition_info_map: busy_map(world, ctx.player),
+        ..Default::default()
+    }
+}
+
+pub(crate) fn on_call_back(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: AvatarExpeditionCallBackReq,
+) -> AvatarExpeditionCallBackRsp {
+    let guids: Vec<Guid> = req.avatar_guid.into_iter().map(Guid).collect();
+    call_back(world, ctx.player, &guids);
+    AvatarExpeditionCallBackRsp {
+        expedition_info_map: busy_map(world, ctx.player),
+        ..Default::default()
+    }
+}
+
+pub(crate) fn on_get_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: AvatarExpeditionGetRewardReq,
+) -> AvatarExpeditionGetRewardRsp {
+    match take_reward(world, ctx.player, Guid(req.avatar_guid)) {
+        Ok(items) => AvatarExpeditionGetRewardRsp {
+            item_list: items
+                .into_iter()
+                .map(|line| ItemParam {
+                    item_id: line.item.0,
+                    count: line.count,
+                    ..Default::default()
+                })
+                .collect(),
+            expedition_info_map: busy_map(world, ctx.player),
+            ..Default::default()
+        },
+        Err(retcode) => AvatarExpeditionGetRewardRsp {
+            retcode: retcode.0,
+            ..Default::default()
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::avatar::{AddNotify, ObtainOutcome, by_id, obtain};
+    use crate::basic::props::{PlayerProp, set_prop};
+    use crate::basic::testing::{
+        EXPEDITION, Harness, LUMINE, NOW, ORE, OTHER_AVATAR, WAYPOINT_EXPEDITION,
+    };
+    use crate::item::count;
+    use crate::scene_progress::tests::{TEYVAT, WAYPOINT};
+    use crate::team::tests::born;
+
+    const FOUR_HOURS: u64 = 4 * 3_600_000;
+
+    fn at_rank(harness: &mut Harness, level: u32) {
+        let player = harness.player;
+        set_prop(
+            &mut harness.world,
+            player,
+            PlayerProp::PlayerLevel,
+            i64::from(level),
+        );
+        crate::basic::open_state::recheck_all(&mut harness.world, player);
+        harness.settle();
+        harness.sent();
+    }
+
+    fn obtained(harness: &mut Harness, avatar_id: open_shen_types::AvatarId) -> (Entity, Guid) {
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        let outcome = obtain(
+            &mut harness.world,
+            player,
+            avatar_id,
+            reason,
+            AddNotify::Skip,
+        );
+        let ObtainOutcome::Created { guid } = outcome else {
+            panic!("no avatar: {outcome:?}");
+        };
+        harness.sent();
+        (by_id(&harness.world, player, avatar_id).unwrap(), guid)
+    }
+
+    fn sent_out(harness: &mut Harness, guid: Guid, id: u32) -> Result<(), Retcode> {
+        let player = harness.player;
+        let plan = check_start(&harness.world, player, guid, id, 4)?;
+        start(&mut harness.world, plan);
+        Ok(())
+    }
+
+    #[test]
+    fn expedition_slots_are_five_from_rank_thirty_six() {
+        let adds = [(26, 1), (31, 1), (36, 1), (40, 0)];
+        assert_eq!(expedition_slots(2, adds, 25), 2);
+        assert_eq!(expedition_slots(2, adds, 26), 3);
+        assert_eq!(expedition_slots(2, adds, 35), 4);
+        assert_eq!(expedition_slots(2, adds, 36), 5);
+        assert_eq!(expedition_slots(2, adds, 60), 5);
+    }
+
+    #[test]
+    fn an_expedition_finishes_after_its_hours_even_across_a_relog() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let (avatar, guid) = obtained(&mut harness, OTHER_AVATAR);
+        sent_out(&mut harness, guid, EXPEDITION).unwrap();
+        let away = harness.world.get::<AvatarExpedition>(avatar).copied();
+        assert_eq!(away.map(|away| away.state), Some(ExpeditionState::Doing));
+
+        harness.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
+        fire_due(&mut harness.world, &mut |_| {});
+        let back = harness.world.get::<AvatarExpedition>(avatar).copied();
+        assert_eq!(
+            back.map(|back| back.state),
+            Some(ExpeditionState::FinishWaitReward)
+        );
+        let sent = harness.sent();
+        assert_eq!(sent.len(), 1);
+        let notify = AvatarExpeditionDataNotify::try_from(sent[0].clone()).unwrap();
+        let info = &notify.expedition_info_map[&guid.0];
+        assert_eq!(info.state, AvatarExpeditionState::FINISH_WAIT_REWARD);
+
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let (_, guid) = obtained(&mut harness, OTHER_AVATAR);
+        sent_out(&mut harness, guid, EXPEDITION).unwrap();
+        let envelope = harness.snapshot();
+        let later = UnixMillis(NOW.0 + FOUR_HOURS);
+        let restored = Harness::restored(&envelope, later, false);
+        let avatar = by_id(&restored.world, restored.player, OTHER_AVATAR).unwrap();
+        let back = restored.world.get::<AvatarExpedition>(avatar).copied();
+        assert_eq!(
+            back.map(|back| back.state),
+            Some(ExpeditionState::FinishWaitReward)
+        );
+        assert_eq!(
+            back.map(|back| (back.id, back.hours)),
+            Some((EXPEDITION, 4))
+        );
+    }
+
+    #[test]
+    fn a_running_expedition_is_rescheduled_on_load() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let (_, guid) = obtained(&mut harness, OTHER_AVATAR);
+        sent_out(&mut harness, guid, EXPEDITION).unwrap();
+        let envelope = harness.snapshot();
+
+        let mut restored = Harness::restored(&envelope, UnixMillis(NOW.0 + 1000), false);
+        let avatar = by_id(&restored.world, restored.player, OTHER_AVATAR).unwrap();
+        let away = restored.world.get::<AvatarExpedition>(avatar).copied();
+        assert_eq!(away.map(|away| away.state), Some(ExpeditionState::Doing));
+        restored.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
+        fire_due(&mut restored.world, &mut |_| {});
+        let back = restored.world.get::<AvatarExpedition>(avatar).copied();
+        assert_eq!(
+            back.map(|back| back.state),
+            Some(ExpeditionState::FinishWaitReward)
+        );
+    }
+
+    #[test]
+    fn calling_back_gives_no_reward() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let player = harness.player;
+        let (avatar, guid) = obtained(&mut harness, OTHER_AVATAR);
+        sent_out(&mut harness, guid, EXPEDITION).unwrap();
+
+        call_back(&mut harness.world, player, &[guid, Guid(9)]);
+
+        assert!(harness.world.get::<AvatarExpedition>(avatar).is_none());
+        assert_eq!(count(&harness.world, player, ORE), 0);
+        harness.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
+        fire_due(&mut harness.world, &mut |_| {});
+        assert!(harness.world.get::<AvatarExpedition>(avatar).is_none());
+        assert_eq!(
+            take_reward(&mut harness.world, player, guid),
+            Err(Retcode::FAIL)
+        );
+    }
+
+    #[test]
+    fn calling_back_a_finished_expedition_keeps_its_reward() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let player = harness.player;
+        let (avatar, guid) = obtained(&mut harness, OTHER_AVATAR);
+        sent_out(&mut harness, guid, EXPEDITION).unwrap();
+        harness.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
+        fire_due(&mut harness.world, &mut |_| {});
+
+        call_back(&mut harness.world, player, &[guid]);
+
+        let back = harness.world.get::<AvatarExpedition>(avatar).copied();
+        assert_eq!(
+            back.map(|back| back.state),
+            Some(ExpeditionState::CallbackWaitReward)
+        );
+        assert_eq!(
+            take_reward(&mut harness.world, player, guid).unwrap().len(),
+            1
+        );
+    }
+
+    #[test]
+    fn taking_the_reward_rolls_its_drop_and_frees_the_avatar() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let player = harness.player;
+        let (avatar, guid) = obtained(&mut harness, OTHER_AVATAR);
+        sent_out(&mut harness, guid, EXPEDITION).unwrap();
+        assert_eq!(
+            take_reward(&mut harness.world, player, guid),
+            Err(Retcode::FAIL)
+        );
+        harness.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
+        fire_due(&mut harness.world, &mut |_| {});
+
+        let items = take_reward(&mut harness.world, player, guid).unwrap();
+
+        assert_eq!(
+            items,
+            [ItemCount {
+                item: ORE,
+                count: 2
+            }]
+        );
+        assert_eq!(count(&harness.world, player, ORE), 2);
+        assert!(harness.world.get::<AvatarExpedition>(avatar).is_none());
+        assert!(check_start(&harness.world, player, guid, EXPEDITION, 4).is_ok());
+    }
+
+    #[test]
+    fn the_traveler_cannot_go_on_an_expedition() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let player = harness.player;
+        let traveler = born(&mut harness);
+
+        let refused = check_start(&harness.world, player, traveler, EXPEDITION, 4);
+
+        assert_eq!(refused.unwrap_err(), Retcode::AVATAR_EXPEDITION_MAIN_FORBID);
+    }
+
+    #[test]
+    fn starting_past_the_slot_limit_is_refused() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let player = harness.player;
+        crate::scene_progress::unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
+        let third = born(&mut harness);
+        let (_, first) = obtained(&mut harness, OTHER_AVATAR);
+        let (_, second) = obtained(&mut harness, LUMINE);
+        sent_out(&mut harness, first, EXPEDITION).unwrap();
+        sent_out(&mut harness, second, WAYPOINT_EXPEDITION).unwrap();
+
+        let refused = sent_out(&mut harness, third, EXPEDITION);
+
+        assert_eq!(refused, Err(Retcode::AVATAR_EXPEDITION_COUNT_LIMIT));
+    }
+
+    #[test]
+    fn an_expedition_needs_its_open_state_conds_hours_and_a_free_avatar() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let (_, guid) = obtained(&mut harness, OTHER_AVATAR);
+        let (_, other) = obtained(&mut harness, LUMINE);
+        let shut = check_start(&harness.world, player, guid, EXPEDITION, 4);
+        assert_eq!(shut.unwrap_err(), Retcode::OPEN_STATE_NOT_OPEN);
+        at_rank(&mut harness, 14);
+        let world = &harness.world;
+
+        let locked = check_start(world, player, guid, WAYPOINT_EXPEDITION, 4);
+        assert_eq!(locked.unwrap_err(), Retcode::FAIL);
+        let hours = check_start(world, player, guid, EXPEDITION, 5);
+        assert_eq!(hours.unwrap_err(), Retcode::FAIL);
+        let unknown = check_start(world, player, guid, 999, 4);
+        assert_eq!(unknown.unwrap_err(), Retcode::FAIL);
+        let stranger = check_start(world, player, Guid(9), EXPEDITION, 4);
+        assert_eq!(stranger.unwrap_err(), Retcode::FAIL);
+
+        sent_out(&mut harness, guid, EXPEDITION).unwrap();
+        assert_eq!(
+            sent_out(&mut harness, other, EXPEDITION),
+            Err(Retcode::FAIL)
+        );
+        crate::scene_progress::unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
+        assert_eq!(
+            sent_out(&mut harness, guid, WAYPOINT_EXPEDITION),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(sent_out(&mut harness, other, WAYPOINT_EXPEDITION), Ok(()));
+    }
+
+    #[test]
+    fn the_all_data_answer_lists_the_open_expeditions_the_limit_and_the_busy_avatars() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let (_, guid) = obtained(&mut harness, OTHER_AVATAR);
+        let (_, idle) = obtained(&mut harness, LUMINE);
+        sent_out(&mut harness, guid, EXPEDITION).unwrap();
+        let ctx = harness.ctx();
+
+        let rsp = on_all_data(
+            &mut harness.world,
+            &ctx,
+            AvatarExpeditionAllDataReq::default(),
+        );
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.open_expedition_list, [EXPEDITION]);
+        assert_eq!(rsp.expedition_count_limit, 2);
+        let busy: Vec<_> = rsp.expedition_info_map.keys().copied().collect();
+        assert_eq!(busy, [guid.0]);
+        let info = &rsp.expedition_info_map[&guid.0];
+        assert_eq!((info.exp_id, info.hour_time), (EXPEDITION, 4));
+        assert_eq!(info.start_time, (NOW.0 / 1000) as u32);
+        assert!(!rsp.expedition_info_map.contains_key(&idle.0));
+    }
+
+    #[test]
+    fn the_burst_lists_every_formal_avatar_s_expedition_state() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let (_, guid) = obtained(&mut harness, OTHER_AVATAR);
+        let (_, idle) = obtained(&mut harness, LUMINE);
+        sent_out(&mut harness, guid, EXPEDITION).unwrap();
+
+        let notify = all_data_notify(&harness.world, harness.player).unwrap();
+
+        let states: Vec<_> = notify
+            .expedition_info_map
+            .iter()
+            .map(|(guid, info)| (*guid, info.state))
+            .collect();
+        let none = AvatarExpeditionState::NONE;
+        let doing = AvatarExpeditionState::DOING;
+        assert_eq!(states, [(guid.0, doing), (idle.0, none)]);
+        let fresh = Harness::spawned();
+        assert!(all_data_notify(&fresh.world, fresh.player).is_none());
+    }
+}

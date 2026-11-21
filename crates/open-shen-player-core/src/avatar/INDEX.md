@@ -14,6 +14,16 @@ the avatar save part and the avatar login notifies.
   element, its state opened, the base, talent and depot sources rebuilt,
   `AvatarSkillDepotChangeNotify` to the avatar's scene, else its owner), `DepotPlan` (the caller
   zeroes the energy first); the 7.2 unlocked depot list is not built.
+- `expedition.rs`: `AvatarExpedition` (official `AvatarExpeditionComp`: absent is `NONE`),
+  `expedition_slots` (official `getAvatarExpeditionCountLimit`), `check_start` and `start` (official
+  `onAvatarExpeditionStartReq` order and retcodes, a wall timer to `FINISH_WAIT_REWARD` with a
+  one-avatar `AvatarExpeditionDataNotify`, caught up silently on `Spawned`), `call_back` (a running
+  one ends with no reward), `take_reward` (one roll of the hours' drop, reason `EXPEDITION`), the
+  four expedition handlers and the login burst notify listing every formal avatar.
+  - [ ] **In-game:** reach rank 14 by command, open the expedition screen at a Mondstadt
+    statue and send an avatar out for 4 hours; after them, a relog in between, the avatar shows
+    as done, the reward is collected and the avatar is free again. Call back a second one early; it
+    returns with no reward. Both states hold after a relog.
 - `fashion.rs`: `CostumeId`, `unlock_costume` (official `addCostume`: `AvatarGainCostumeNotify`,
   the 7.2 `ByCostume` pictures), the `isDefaultUnlock` costumes owned at each login,
   `check_change_costume` and `change_costume` with the `AvatarChangeCostumeReq` handler (official
@@ -41,7 +51,7 @@ the avatar save part and the avatar login notifies.
   `team_resonance_list` of team's `TeamResonances`, then the game's
   `WorldAvatarView` fill of the world-owned fields), `avatar_data_notify` (team fields from
   `team::fill_avatar_data`), `notify_all` (the `AvatarDataNotify` burst part, trial avatars after
-  the roster, then `AvatarWeaponSkinDataNotify`), the trial type and `trial_avatar_info`, `write_scene_info` for `AvatarSceneInfo` with its artifacts and
+  the roster, then `AvatarWeaponSkinDataNotify`, then `AvatarExpeditionDataNotify`), the trial type and `trial_avatar_info`, `write_scene_info` for `AvatarSceneInfo` with its artifacts and
   its weapon (gadget id from the weapon row, empty ability and renderer blocks),
   `level_prop_pair` (the `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props`
   (`AvatarPropNotify` with the level, exp and promote level that changed), `WorldAvatarView` (the
