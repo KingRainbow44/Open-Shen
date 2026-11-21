@@ -120,11 +120,33 @@ fn on_do_skill_succ(world: &mut World, ctx: &HandlerCtx, msg: EvtDoSkillSuccNoti
     forward_send(world, ctx, about, msg.forward_type, &[], msg);
 }
 
-/// Official `onEntityAiSyncNotify`: whole to the rest of the scene; nothing reads its alert sets.
+/// Official `onEntityAiSyncNotify`'s alert list, ids unresolved; an empty list ends every alert.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AiSyncAlerts {
+    pub player: Entity,
+    pub scene: Entity,
+    pub monsters: Vec<EntityId>,
+}
+
+impl Event for AiSyncAlerts {}
+
+/// Official `onEntityAiSyncNotify`: the alert list to world-gadget, whole to the rest of the scene.
 fn on_entity_ai_sync(world: &mut World, ctx: &HandlerCtx, msg: EntityAiSyncNotify) {
     let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
         return;
     };
+    let monsters = msg
+        .local_avatar_alerted_monster_list
+        .iter()
+        .map(|raw| EntityId::from_raw(*raw))
+        .collect();
+    let alerts = AiSyncAlerts {
+        player: ctx.player,
+        scene,
+        monsters,
+    };
+    emit(world, alerts);
+
     let mut others = players_in_scene(world, scene);
     others.retain(|uid| *uid != ctx.uid);
 
@@ -548,6 +570,24 @@ mod tests {
     }
 
     #[test]
+    fn an_ai_sync_hands_its_alert_list_to_subscribers() {
+        let (mut scene, ctx) = setup();
+        let sync = EntityAiSyncNotify {
+            local_avatar_alerted_monster_list: vec![7, 9],
+            ..EntityAiSyncNotify::default()
+        };
+
+        on_entity_ai_sync(&mut scene.world, &ctx, sync);
+
+        let alerts = AiSyncAlerts {
+            player: scene.player,
+            scene: scene.scene,
+            monsters: vec![EntityId::from_raw(7), EntityId::from_raw(9)],
+        };
+        assert_eq!(scene.events::<AiSyncAlerts>(), [alerts]);
+    }
+
+    #[test]
     fn a_sit_down_and_a_stand_up_go_to_the_whole_scene_sender_included() {
         let (mut scene, ctx) = setup();
         let sit = EvtAvatarSitDownNotify {
@@ -585,6 +625,7 @@ mod tests {
 
         assert!(scene.sent::<EvtEntityStartDieEndNotify>().is_empty());
         assert!(scene.sent::<EntityAiSyncNotify>().is_empty());
+        assert!(scene.events::<AiSyncAlerts>().is_empty());
         assert!(scene.sent::<EvtAvatarSitDownNotify>().is_empty());
     }
 }
