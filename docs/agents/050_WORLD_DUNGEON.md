@@ -93,6 +93,7 @@ crates/open-shen-world-dungeon/src/
   instance.rs   DungeonScene, DungeonPhase, create(), reset(), destroy_if_empty()
   enter.rs      EnterPlan, DungeonTeam, check_enter(), enter(), quit(), restart(), ReturnPoint
   candidate.rs  CandidateTeam, CandidateMember, slot_count(), the candidate team handlers
+  entry.rs      dungeons_at(), recommend(): the dungeons an entrance lists, for 032
   revive.rs     ReviveState, ReviveRule, DungeonDeath, on_all_dead(), die_option()
   settle.rs     settle(), SettleResult, DungeonOutcome, FailReason, PlayerSettle, PlayerStats
   statue.rs     StatuePlan, StatueKind, ResinChoice, plan(), apply()
@@ -699,10 +700,37 @@ the candidate team requests: `DungeonCandidateTeamCreateReq`, `DungeonCandidateT
 `DungeonCandidateTeamLeaveReq`, `DungeonCandidateTeamSetReadyReq`,
 `DungeonCandidateTeamChangeAvatarReq`, `DungeonCandidateTeamSetChangingAvatarReq`.
 
-Handled by 032 with this crate's checks: `DungeonEntryInfoReq` (world part:
-`entry::dungeons_at(data, scene_id, point_id) -> Vec<DungeonId>` from the scene point's
-`dungeonIds`), `PlayerEnterDungeonReq`, `GadgetInteractReq` on statues. `TowerEnterLevelReq` is
-070's.
+Handled by 032 with this crate's checks: `DungeonEntryInfoReq` (world part, below),
+`PlayerEnterDungeonReq`, `GadgetInteractReq` on statues. `TowerEnterLevelReq` is 070's.
+
+The world part of `DungeonEntryInfoReq` is official `getDungeonEntryPointInfo`'s point list,
+pure over the pack:
+
+```rust
+/// None when no `DungeonEntry` point stands at the scene and point (official `NOT_FOUND_CONFIG`).
+pub fn dungeons_at(data: &ResourcePack, scene_id: SceneId, point_id: PointId)
+    -> Option<Vec<DungeonId>>;
+/// Official `getLevelDungeonRecommendDungeonId`.
+pub fn recommend(data: &ResourcePack, dungeons: &[DungeonId], player_level: u32)
+    -> Option<DungeonId>;
+```
+
+- `dungeons_at` keeps the point's `dungeonIds` order and drops an id with no
+  `DungeonExcelConfigData` row, as official logs and skips it. Official also skips a dungeon
+  whose `prevDungeonId` is not passed; no 3.4 or 7.2 row carries that key, so there is no such
+  filter. `DungeonEntryExcelConfigData` is not consulted, as official.
+- `recommend` sorts the list by `limitLevel`, keeping the list order among equal levels (the
+  official multimap): the last dungeon at or below the level, else the first one. An empty list
+  recommends nothing.
+- Not built: official's quest dungeons (unfinished quests whose `QUEST_CONTENT_ENTER_DUNGEON`
+  names the point, first by accept time, the first of them recommended), the
+  `dungeonRandomList` dungeons (server-held random records) and the `dungeonRosterList`
+  dungeons (`DungeonRosterConfigData` by open time and cycle); 16 7.2 points carry a random list
+  and one a roster list.
+- Tests: `dungeons_at` on fixture points (order, a missing row, a point that is not an entrance,
+  an unknown scene); `recommend` at, between, above and below the levels and among equal levels;
+  `tests/pack.rs` on the 7.2 pack (scene 3 point 42 lists 5008 to 5012). The handler is 032's
+  and checked in game.
 
 Sent here: `DungeonDataNotify` (end time, monster count, level config ids; after
 `PlayerEnterSceneNotify` and before `EnterSceneDoneRsp`, per 041's sequence),
@@ -728,7 +756,7 @@ Orderings:
 |---|---|---|
 | `DungeonExcelConfigData` | defs (2,426 rows) | present; some fields still obfuscated |
 | `DungeonPassExcelConfigData` | pass rules (405 rows) | present |
-| `DungeonEntryExcelConfigData`, `BinOutput/Scene/Point` | entry points | present |
+| `DungeonEntryExcelConfigData`, `BinOutput/Scene/Point` | entry points; a point's `dungeonIds` for `entry.rs` | present |
 | `DungeonChallengeConfigData` | 047 | present |
 | `TowerLevelExcelConfigData`, `TowerFloorExcelConfigData` | tower levels | present |
 | `TowerBuffExcelConfigData` | tower buffs | present |
@@ -909,6 +937,11 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   reason), the activity and gallery checks; 032 routes `CandidateTeamStarted` to 071 once 071
   exists.
 - [x] `enter.rs`: insert 047's `SceneDungeonType` once 047 defines it.
+- [x] `entry.rs`: `dungeons_at` and `recommend` for 032's `DungeonEntryInfoReq`, with a 7.2 pack
+  test.
+- [ ] `entry.rs`: official's quest dungeons (after 058 exposes unfinished quests with their
+  `QUEST_CONTENT_ENTER_DUNGEON` point), `dungeonRandomList` (server-held random records) and
+  `dungeonRosterList` (`DungeonRosterConfigData`).
 - [ ] `INDEX.md` with the in-game items; full gate.
 
 ## Open questions
@@ -1019,3 +1052,8 @@ None.
   plot-in-MP before `MP_IN_MP_MODE` for a guest; the game calls `on_disconnect` on every
   disconnect, so a zero reconnect grace still sends the disconnect reasons; a three-player test
   covers the normal member leave.
+- [11-21-2026] (03:05:43) `entry.rs` built: `dungeons_at` (the entrance point's `dungeonIds` with a row; 017's
+  `ScenePoint` now reads `dungeonIds`) and `recommend` (official
+  `getLevelDungeonRecommendDungeonId`), unit tests on fixture points and `tests/pack.rs` on the
+  7.2 pack (scene 3 point 42 lists 5008 to 5012). No `prevDungeonId` filter: neither 3.4 nor 7.2
+  rows carry the key. Quest, random and roster dungeons stay an open task.

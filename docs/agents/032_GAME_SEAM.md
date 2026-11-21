@@ -186,11 +186,11 @@ src/open-shen-game/src/seam/
   revive.rs     AvatarDieAnimationEndReq, WorldPlayerReviveReq, the die invincible route
   quest.rs      crossing: quest exec, cond, content
   activity.rs   crossing: activity scene halves
-  dungeon_entry.rs  crossing: DungeonEntryInfoReq, PlayerEnterDungeonReq, tower intents
+  dungeon_entry.rs  crossing: DungeonEntryInfoReq, tower intents
   equip.rs      WearEquipReq, TakeoffEquipReq
   item.rs       WeaponUpgradeReq, CalcWeaponUpgradeReturnItemsReq, WeaponPromoteReq,
                 ReliquaryUpgradeReq, SetEquipLockStateReq, UseItemReq
-  dungeon.rs    dungeon settle
+  dungeon.rs    PlayerEnterDungeonReq, EnterDungeon, dungeon settle
   interact.rs   GadgetInteractReq with a cost
   home.rs       crossing: home exp and level, HomeBasicInfoNotify, the limited shop handlers
 ```
@@ -802,9 +802,14 @@ intents. Lua reads of activity state are mechanism 7.
 
 ### Crossing 6: dungeon entry
 
-- `DungeonEntryInfoReq { scene_id, point_id }`: read-only; 050 `entry::dungeons_at(data,
-  scene_id, point_id)` lists the dungeons, player-core `dungeon_records` fills pass and record
-  state per dungeon.
+- `DungeonEntryInfoReq { scene_id, point_id }` (`dungeon_entry.rs`): read-only, official
+  `onDungeonEntryInfoReq`. A third request within a second of the first is `FREQUENT` (a
+  per-player window, not saved). Point 0 answers success with nothing (official then fills the
+  `scene_point_id_list` 7.2 cannot send). Scene 0 is the world's main scene; a scene not live in
+  the world is `FAIL`. 050 `entry::dungeons_at(data, scene_id, point_id)` lists the dungeons
+  (`NOT_FOUND_CONFIG` off an entrance), player-core `dungeon_records::entry_info` fills each from
+  the world owner's records, and 050 `entry::recommend` picks by the owner's level. The response
+  echoes `point_id`. Unit test: the request window; the rest is an in-game check.
 - `PlayerEnterDungeonReq { point_id, dungeon_id }`: check player-core
   `dungeon_records::check_enter(world, player, dungeon_id)` (level, quest, cost) and 050
   `check_enter(world, &plan)`; apply 050 `enter(world, plan)`; the scene entry notifies precede
@@ -1274,8 +1279,9 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
     official prices only boss chests with the weekly discount, never a statue.
 - [x] `dungeon.rs` after 050 and 057: player-core's `check_enter` before world-dungeon's `enter`,
   and `dungeon_records::settle` per player before `DungeonSettleNotify`.
-- [ ] `quest.rs` after 058 and 059; `dungeon_entry.rs` once `DungeonEntryInfoReq` has a 7.2 id,
-  and after 070; `activity.rs` after 051 and 062.
+- [x] `dungeon_entry.rs`: `DungeonEntryInfoReq` (7.2 id 23010) with its request window test.
+- [ ] `quest.rs` after 058 and 059; `dungeon_entry.rs`'s tower intents after 070; `activity.rs`
+  after 051 and 062.
 - [ ] Ask 046 for `SuiteRef::RandomOf(Vec<u32>)` before the `RefreshGroupSuite` executor.
 - [ ] Leaf rows (066, 067, 068, 069, 070, 071, 072, 074, 075) in `routes.rs` and `intents.rs`,
   each behind its feature, as those plans land: 071's match intents and member routes, 074's
@@ -1709,3 +1715,9 @@ None.
   `MP_IN_MP_MODE`, as official; every disconnect, held or not, takes the player off the candidate
   team in `save::leave`. The player-core dependency list, the `DungeonStatueClaimed` route (none)
   and the chest worked example now name the built dungeon records API.
+- [11-21-2026] (03:05:43) `dungeon_entry.rs` answers `DungeonEntryInfoReq` (7.2 cmd 23010, `point_id` 9,
+  `scene_id` 10) as official `onDungeonEntryInfoReq`: the request window, the point list from
+  050's `entry::dungeons_at`, the entries from 057's `entry_info` and the recommendation from
+  050's `recommend`, all from the world owner. The response carries no `left_times`, times or
+  boss chest numbers: 7.2's `DungeonEntryInfo` has none. Not built: official's quest, random
+  and roster dungeons (050). In-game check on the seam index.

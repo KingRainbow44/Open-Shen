@@ -86,6 +86,7 @@ src/scene_progress/marks.rs  MapMarks, mark_map
 src/scene_progress/map_area.rs  MapAreas, set_map_area, open_all
 src/scene_progress/persist.rs   SCENE_PROGRESS entry
 src/dungeon_records/mod.rs   DungeonRecords, check_enter, can_multi_enter, settle, weekly boss
+src/dungeon_records/entry.rs entry_info
 src/dungeon_records/persist.rs  DUNGEON_RECORDS entry
 ```
 
@@ -454,8 +455,8 @@ pub struct WeeklyBossCost { pub resin: u32, pub discounted: bool }
 pub fn weekly_boss_cost(world: &World, player: Entity, rules: &WeeklyBossRules,
     original_resin: u32) -> WeeklyBossCost;
 pub fn count_weekly_discount(world: &mut World, player: Entity);
-// Not built: needs `DungeonEntryInfoReq`'s 7.2 id.
-pub fn entry_info(world: &World, player: Entity, dungeons: &[DungeonId])
+/// Official `fillDungeonEntryInfo` for each dungeon, in order.
+pub fn entry_info(world: &World, player: Entity, rules: &WeeklyBossRules, dungeons: &[DungeonId])
     -> Vec<DungeonEntryInfo>;
 ```
 
@@ -475,8 +476,17 @@ pub fn entry_info(world: &World, player: Entity, dungeons: &[DungeonId])
   `DUNGEON_ENTRY_TYPE_TRIAL` entry (`isWeeklyBossDungeon`), or, outside dungeons, when its scene and
   group are in that list: `is_weekly_boss_chest`, which 050 and 048 call through the seam for their
   boss chests. The week starts Monday at the daily reset time (`DailyRules`).
-- `entry_info` fills `DungeonEntryInfoRsp` per dungeon: `is_passed`, `left_times`, and the
-  weekly discount info; the world part (which dungeons sit at the point) is 050's.
+- `entry_info` fills `DungeonEntryInfoRsp` per dungeon; the world part (which dungeons sit at the
+  point) is 050's. 7.2's `DungeonEntryInfo` keeps only `dungeon_id`, `is_passed`,
+  `next_refresh_time` and `weekly_boss_resin_discount_info`, so `left_times`, the start and end
+  times and the boss chest numbers are not sent. As official: every entry carries its id and
+  `is_passed`; a `DUNGEON_BOSS` row whose `serialId` names a `DungeonSerialConfigData` row adds
+  `next_refresh_time` (the next Monday daily reset, in seconds); a weekly boss dungeon
+  (`WeeklyBossRules::dungeons`) adds the discount info: the week's claims used, the claim limit,
+  `ceil(takeCost * ratio)` (even once the claims run out) and `takeCost`. The seam passes the
+  world owner, as official fills from the scene's owner. Unit tests on fixture rows: a passed and
+  an unpassed dungeon, a boss dungeon's refresh time, a weekly boss's discount after one claim,
+  a boss row without a serial row and a non-boss row (neither refreshes).
 
 ### Collection hooks
 
@@ -566,9 +576,10 @@ Rows for 017, named in the 7.2 dump unless marked:
 - `DungeonEntryExcelConfigData` `type` (`DUNGEON_ENTRY_TYPE_TRIAL` names the weekly boss
   dungeons).
 - `DungeonExcelConfigData` (2,426 rows): `id`, `sceneId`, `type`, `involveType`, `limitLevel`,
-  `passCond`, `dayEnterCount`, `enterCostItems`, `firstPassRewardPreviewID`,
+  `passCond`, `dayEnterCount`, `enterCostItems`, `firstPassRewardPreviewID`, `serialId`,
   `passRewardPreviewID`, `statueCostID`, `statueCostCount`; about 25 obfuscated keys not read.
 - `DungeonPassExcelConfigData`, `DungeonEntryExcelConfigData` (`isDefaultOpen`, `satisfiedCond`).
+- `DungeonSerialConfigData`: `maxTakeNum`, `takeCost` (the weekly boss original resin).
 - Scene point configs (`BinOutput/Scene/Point`, 017's scene point table) for `areaId`, `tranPos`
   and `forbidSimpleUnlock` (present in 7.2).
 - `ConstValueExcelConfigData`: `CONST_VALUE_TEAMNAME_MAX_LENGTH`, `CONST_VALUE_INIT_TEAM_AVATAR`,
@@ -712,8 +723,11 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
   teleports included (official `playerEnterScene`; the seam's `scene.rs` on `SceneInitFinished`).
 - [x] `dungeon_records/`: tests, then records, `settle`, weekly boss with `WeeklyBossRules` and
   `is_weekly_boss_chest`; the predicate and `weekly_boss_cost` are public for 048.
-- [ ] `dungeon_records/`: `entry_info` once `DungeonEntryInfoReq` has a 7.2 id; 048 calls the
-  weekly boss predicate and cost once its boss chest is built.
+- [x] `dungeon_records/`: `entry_info` for 032's `DungeonEntryInfoReq`, with 017's
+  `DungeonSerialConfigData` rows and `DungeonRow::serial_id`.
+- [ ] `dungeon_records/`: 048 calls the weekly boss predicate and cost once its boss chest is
+  built.
+- [ ] `dungeon_records/`: `can_multi_enter` for 071.
 - [ ] Persist entries with golden tests; record the in-game items; run the full gate.
 
 ## Open questions
@@ -1075,3 +1089,8 @@ None.
   `entry_info`); the weekly boss in-game check is on `weekly_boss.rs` in the dungeon records index.
 - [11-21-2026] (02:25:57) The sketch keeps the unbuilt `can_multi_enter` (071) and `entry_info`
   (waits for `DungeonEntryInfoReq`'s 7.2 id) signatures, each marked not built.
+- [11-21-2026] (03:05:43) `dungeon_records/entry.rs` built: `entry_info(world, player, rules, dungeons)` takes the
+  `WeeklyBossRules` like `weekly_boss_cost`; tests on fixture rows for the pass flag, a boss
+  dungeon's next Monday reset, a weekly boss's discount after one claim and the rows that
+  refresh nothing. `can_multi_enter` stays unbuilt: 071 does not exist yet, so what it needs is
+  not settled.

@@ -1252,3 +1252,7 @@ In-game checks:
   fallback kind map), and the lunch box revive and heal sets. Either file absent loads empty; the
   7.2 pack holds 104 widgets and 44 cooldown groups. `$type` stays as the pack spells it until
   018's name map renames the hashes.
+- [11-21-2026] (03:05:43) For 050 and 057's `DungeonEntryInfoReq`: `ScenePoint.dungeon_ids`
+  (an entrance's `dungeonIds`), `DungeonRow.serial_id` with `DungeonRow::BOSS`, and
+  `DungeonSerialRow` (`maxTakeNum`, `takeCost`) in `DungeonTables.serials`; the minimal pack
+  carries one serial row.
