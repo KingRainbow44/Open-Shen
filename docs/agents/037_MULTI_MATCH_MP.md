@@ -612,9 +612,11 @@ Room life:
    restart, and dbgate queues a request id once per uid. The appends of one room run in one child
    task. Every seat's computed settle is first written into the room's snapshot
    (`RoomBin.pending_settles`, replacing the replay fields), and the appends start only once that
-   write landed (at once if the room's writes stopped, agent), so a restart never replays a room
-   after one of its seats was queued. Once the room's appends have finished, the snapshot keeps
-   only the unqueued settles, or is deleted when none are left (after a write in flight landed).
+   write landed (at once if the room's writes stopped, or once that write failed `SETTLE_TRIES`
+   times in a row, agent), so, unless the room's writes stopped or kept failing, a restart never
+   replays a room after one of its seats was queued. Once the room's appends have finished, the
+   snapshot keeps only the unqueued settles, or is deleted when none are left (after a write in
+   flight landed).
    An append still refused after its tries (`error!`) keeps that seat's settle and the duel id:
    the next start appends exactly the stored settles under the same request ids, without
    replaying (human ruling 2026-11-21). A multi crash before the pending write lands restores the
@@ -882,6 +884,8 @@ Service tests on the in-process broker, time paused:
 - `a_settle_that_is_not_queued_keeps_the_snapshot_for_the_next_start`
 - `a_seat_whose_settle_is_not_queued_gets_its_own_result_after_a_restart`
 - `a_settle_is_appended_only_once_its_pending_write_landed`
+- `a_settle_is_appended_once_its_pending_write_failed_every_try`
+- `a_halted_room_appends_its_settles_at_once`
 - `node_offline_status_removes_queued_units_and_directory_listings`
 - `pushes_for_one_viewer_arrive_in_order_across_many_operations`
 - `a_restarted_partition_restores_its_rooms_and_answers_back`
@@ -1152,3 +1156,9 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `an_undecodable_pending_settle_drops_only_itself` were seen failing first;
   `a_settle_that_is_not_queued_keeps_the_snapshot_for_the_next_start` now also fails three writes
   and checks both stored results.
+- [11-21-2026] (15:16:23) Second review fixes on `fix/gcg-persist-pending-settles`: a room's
+  settle appends also go out once its pending write failed `SETTLE_TRIES` times in a row, so a
+  dbgate refusing every save no longer holds the settles and the duel id forever.
+  `a_settle_is_appended_once_its_pending_write_failed_every_try` was seen failing first;
+  `a_halted_room_appends_its_settles_at_once` covers the stopped-writes case and fails without
+  it.
