@@ -1248,8 +1248,8 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
     relog inside 357's domain.
 - [11-21-2026] (17:22:19) Review fixes on `fix/player-quest-rollback-reaccept` (the branch
   above, rebuilt without a stray trailer):
-  - A rollback target the accept checks would refuse (no accept row: about 400 targets only a GM
-    accept makes live; conds not met; a gate-blocked main) keeps the official `resetProgress`
+  - A rollback target the accept checks would refuse (no accept row: 458 of the 1,996 targets,
+    only a GM accept makes them live; conds not met; a gate-blocked main) keeps the official `resetProgress`
     in place with a warn, so it never leaves the book. `check_accept_again` is `check_accept`
     without the already-live refusal; `reset_progress` is back.
   - `clear_parent` refuses `QUEST_NOT_EXIST` only for a main with no row, as official; with no
