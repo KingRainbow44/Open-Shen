@@ -79,6 +79,7 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
         proud_skill_extra_level_map: avatar_info.proud_skill_extra_level_map,
         talent_id_list: avatar_info.talent_id_list,
         core_proud_skill_level: avatar_info.core_proud_skill_level,
+        unlocked_skill_depot_id_list: avatar_info.unlocked_skill_depot_id_list,
         ..Default::default()
     };
     let to = match info::scene_of(world, avatar) {
@@ -181,6 +182,26 @@ mod tests {
         assert_eq!(notifies[0].0, Recipient::Player(UID));
         assert_eq!(notifies[0].1.skill_depot_id, AETHER_WIND_DEPOT.0);
         assert_eq!(again, Err(Retcode::SKILL_DEPOT_IS_THE_SAME));
+    }
+
+    #[test]
+    fn the_unlocked_depot_list_names_every_depot_the_avatar_has_used() {
+        let (mut harness, avatar) = born();
+        let first = harness.world.get::<AvatarDepots>(avatar).unwrap().current;
+        let born_info = super::info::avatar_info(&harness.world, avatar).unwrap();
+        assert_eq!(born_info.unlocked_skill_depot_id_list, [first.0]);
+
+        let plan = check_change_element_to(&harness.world, harness.player, ElementType::Wind);
+        change_element(&mut harness.world, plan.unwrap());
+
+        let mut both = [first.0, AETHER_WIND_DEPOT.0];
+        both.sort_unstable();
+        let info = super::info::avatar_info(&harness.world, avatar).unwrap();
+        assert_eq!(info.unlocked_skill_depot_id_list, both);
+        let scene = harness.world.get::<AvatarSceneInfo>(avatar).unwrap();
+        assert_eq!(scene.0.unlocked_skill_depot_id_list, both);
+        let notifies = depot_notifies(&mut harness);
+        assert_eq!(notifies[0].1.unlocked_skill_depot_id_list, both);
     }
 
     #[test]

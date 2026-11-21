@@ -101,6 +101,9 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
         proud_skill_extra_level_map: depots
             .map(|depots| extra_level_map(world, depots))
             .unwrap_or_default(),
+        unlocked_skill_depot_id_list: depots
+            .map(|depots| depots.depots.keys().map(|depot| depot.0).collect())
+            .unwrap_or_default(),
         equip_guid_list: worn(world, avatar)
             .filter(|item| world.get::<EquipSummary>(*item).is_some())
             .filter_map(|item| world.get::<ObjectGuid>(item))
@@ -235,6 +238,7 @@ pub(crate) fn write_scene_info(world: &mut World, avatar: Entity) {
         inherent_proud_skill_list: info.inherent_proud_skill_list,
         skill_level_map: info.skill_level_map,
         proud_skill_extra_level_map: info.proud_skill_extra_level_map,
+        unlocked_skill_depot_id_list: info.unlocked_skill_depot_id_list,
         team_resonance_list: info.team_resonance_list,
         costume_id: info.costume_id,
         trace_effect_id: info.trace_effect_id,

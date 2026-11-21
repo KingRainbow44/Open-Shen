@@ -13,7 +13,11 @@ the avatar save part and the avatar login notifies.
   `changeSkillDepotId` on the current avatar: the candidate depot whose energy skill costs the
   element, its state opened, the base, talent and depot sources rebuilt,
   `AvatarSkillDepotChangeNotify` to the avatar's scene, else its owner), `DepotPlan` (the caller
-  zeroes the energy first); the 7.2 unlocked depot list is not built.
+  zeroes the energy first); the 7.2 `unlocked_skill_depot_id_list` in the notify, `AvatarInfo` and
+  `AvatarSceneInfo` names every depot the avatar has used.
+  - [ ] **In-game:** resonate the traveler with a second element at a statue, then open the
+    talents page; both elements' talents can be viewed and the second keeps its levels after a
+    relog.
 - `expedition.rs`: `AvatarExpedition` (official `AvatarExpeditionComp`: absent is `NONE`),
   `expedition_slots` (official `getAvatarExpeditionCountLimit`), `check_start` and `start` (official
   `onAvatarExpeditionStartReq` order and retcodes, a wall timer to `FINISH_WAIT_REWARD` with a
