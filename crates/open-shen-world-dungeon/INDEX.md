@@ -54,11 +54,13 @@ settle and its countdown.
 - `src/events.rs`: `DungeonStarted`, `DungeonLeft`, `DungeonStatueClaimed`.
 - `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (a daily restart) and
   `DungeonDieOptionReq` handlers.
-- `src/instance.rs`: `DungeonScene` on the scene entity, `DungeonPhase`, `create` (a dynamic level
-  dungeon's `DungeonWorldLevel`, a persistent dungeon's stored groups and points), `reset` (world-group's `reset_instance_groups`), the start on
+- `src/instance.rs`: `DungeonScene` on the scene entity, `DungeonPhase`, `create` (world-gadget's
+  `SceneReviseLevel` from the row's `levelRevise`, a dynamic level dungeon's `DungeonWorldLevel`,
+  a persistent dungeon's stored groups and points), `reset` (world-group's `reset_instance_groups`), the start on
   the first `TransferFinished` with the `InTime` timer, an arrival into a closing run sent out,
   the pass inputs (`MonsterDied`, `GroupMonstersCleared`, `ChallengeFinished`, `pass_input`),
   and 039's despawning hook cancelling a run nobody finished.
+  - [ ] **In-game:** enter Valley of Remembrance I (5008); its monsters show Lv. 47.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-dungeon`), its save entry and
   despawning hooks.
 - `src/pass.rs`: `PassRule` from a pass row, `PassCond`, `PassInput`, `PassTracker`, official
@@ -98,7 +100,7 @@ settle and its countdown.
   - [ ] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
     resin is spent and the reward list shows double.
 - `src/testing.rs`: The test world: the real plugins, a big world, a dungeon scene and a second
-  tower level scene, players entering through the handshake, a Lua probe on the settle event, a
+  one with a slime group (a tower level and a revised daily domain), players entering through the handshake, a Lua probe on the settle event, a
   persistent dungeon variant, and snapshot and restore of a player.
 - `src/tower.rs`: Official `PlayerTowerComp`'s world half: `TowerLevelPlan`, `enter_level` (the
   next level or a retry keeps the spire `ReturnPoint`, the old level settles as a cancel, the

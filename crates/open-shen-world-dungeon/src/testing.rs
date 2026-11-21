@@ -16,12 +16,13 @@ use open_shen_proto::game::{
 use open_shen_resources::{
     AbilityTables, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues,
     DropTables, DungeonPassCond, DungeonPassRow, DungeonRow, DungeonTables, GadgetTables,
-    ItemTables, MonsterTables, NpcTables, ResourcePack, ScenePoint, ScenePointKind, ScenePoints,
-    SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
+    ItemTables, MonsterRow, MonsterTables, NpcTables, ResourcePack, ScenePoint, ScenePointKind,
+    ScenePoints, SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, DropId, DungeonId, ElementType, FightProp, GroupId, Guid, ItemId, LifeState, PointId,
-    QuestId, SceneId, SceneType, SkillDepotId, SkillId, Uid, UnixMillis, Vec2, Vec3,
+    AvatarId, DropId, DungeonId, ElementType, FightProp, GadgetId, GroupId, Guid, ItemId,
+    LifeState, MonsterId, PointId, QuestId, SceneId, SceneType, SkillDepotId, SkillId, Uid,
+    UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::{DieInfo, FightProps, HpGuards, Life, refresh, set_life_state};
 use open_shen_world_group::group::GroupOrigin;
@@ -39,7 +40,7 @@ pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
 pub(crate) const BIG_WORLD: SceneId = SceneId(3);
 pub(crate) const DUNGEON_SCENE: SceneId = SceneId(20007);
-pub(crate) const TOWER_SCENE: SceneId = SceneId(20008);
+pub(crate) const SECOND_SCENE: SceneId = SceneId(20008);
 pub(crate) const QUEST: QuestId = QuestId(99902);
 /// Single player, passed by `QUEST`, five revives ten seconds apart, 20 s fail countdown.
 pub(crate) const FIGHT: DungeonId = DungeonId(6);
@@ -55,8 +56,13 @@ pub(crate) const COOP: DungeonId = DungeonId(10);
 pub(crate) const CHESS: DungeonId = DungeonId(11);
 /// A tower level in `DUNGEON_SCENE`, passed by `QUEST`.
 pub(crate) const TOWER: DungeonId = DungeonId(12);
-/// The next tower level, in its own scene `TOWER_SCENE`, passed by `QUEST`.
+/// The next tower level, in its own scene `SECOND_SCENE`, passed by `QUEST`.
 pub(crate) const TOWER_NEXT: DungeonId = DungeonId(13);
+/// A daily domain in `SECOND_SCENE` with a level revise of 46, passed by `QUEST`.
+pub(crate) const REVISED: DungeonId = DungeonId(14);
+/// `SECOND_SCENE`'s group: one `SLIME` at script level 1, config id 1.
+pub(crate) const MONSTER_GROUP_ID: GroupId = GroupId(8);
+pub(crate) const SLIME: MonsterId = MonsterId(20010101);
 /// Scene 3's dungeon entrance, its `tranPos` at (100, 0, 50) facing 90.
 pub(crate) const ENTRANCE: PointId = PointId(10);
 pub(crate) const ENTRANCE_TRAN_POS: Vec3 = Vec3::new(100.0, 0.0, 50.0);
@@ -84,6 +90,12 @@ suites = { { triggers = { "settle", "statue" }, rand_weight = 100 } }
 function action_settle(context, evt) Record(context, "settle " .. evt.param1) end
 function action_statue(context, evt) Record(context, "statue " .. evt.param1) end
 "#;
+
+const MONSTER_GROUP: &str = "
+monsters = { { config_id = 1, monster_id = 20010101, pos = { x = 10, y = 0, z = 10 }, level = 1 } }
+init_config = { suite = 1 }
+suites = { { monsters = { 1 }, rand_weight = 100 } }
+";
 
 const DUNGEON_SCRIPT: &str = "
 scene_config = {
@@ -194,7 +206,7 @@ fn scene_tables(dungeon_subtype: &str) -> SceneTables {
             ..SceneRow::default()
         },
         SceneRow {
-            id: TOWER_SCENE,
+            id: SECOND_SCENE,
             scene_type: SceneType::Dungeon,
             ..SceneRow::default()
         },
@@ -289,10 +301,18 @@ fn dungeon_tables() -> DungeonTables {
             ..dungeon(COOP, "DUNGEON_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
         },
         dungeon(CHESS, "DUNGEON_CHESS", "INVOLVE_SINGLE_MULTIPLE"),
-        dungeon(TOWER, "DUNGEON_TOWER", "INVOLVE_ONLY_SINGLE"),
         DungeonRow {
-            scene_id: TOWER_SCENE,
+            level_revise: 23,
+            ..dungeon(TOWER, "DUNGEON_TOWER", "INVOLVE_ONLY_SINGLE")
+        },
+        DungeonRow {
+            scene_id: SECOND_SCENE,
             ..dungeon(TOWER_NEXT, "DUNGEON_TOWER", "INVOLVE_ONLY_SINGLE")
+        },
+        DungeonRow {
+            scene_id: SECOND_SCENE,
+            level_revise: 46,
+            ..dungeon(REVISED, "DUNGEON_DAILY_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
         },
     ];
     DungeonTables {
@@ -349,7 +369,16 @@ fn pack(dungeon_subtype: &str) -> ResourcePack {
     });
     pack.set_scene(scene_tables(dungeon_subtype));
     pack.set_gadget(GadgetTables::default());
-    pack.set_monster(MonsterTables::default());
+    let slime = MonsterRow {
+        id: SLIME,
+        monster_type: "MONSTER_ORDINARY".to_owned(),
+        equips: vec![GadgetId(0), GadgetId(0)],
+        ..MonsterRow::default()
+    };
+    pack.set_monster(MonsterTables {
+        monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", vec![slime]).unwrap(),
+        ..MonsterTables::default()
+    });
     pack.set_npc(NpcTables::default());
     pack.set_drops(DropTables::default());
     pack.set_dungeon(dungeon_tables());
@@ -358,7 +387,7 @@ fn pack(dungeon_subtype: &str) -> ResourcePack {
 
 fn sources() -> Vec<(String, Vec<u8>)> {
     let scene = DUNGEON_SCENE.0;
-    let tower = TOWER_SCENE.0;
+    let tower = SECOND_SCENE.0;
     let files = [
         (
             format!("Scene/{tower}/scene{tower}.lua"),
@@ -366,7 +395,11 @@ fn sources() -> Vec<(String, Vec<u8>)> {
         ),
         (
             format!("Scene/{tower}/scene{tower}_block1.lua"),
-            "groups = {}".to_owned(),
+            "groups = { { id = 8, pos = { x = 10, y = 0, z = 10 } } }".to_owned(),
+        ),
+        (
+            format!("Scene/{tower}/scene{tower}_group8.lua"),
+            MONSTER_GROUP.to_owned(),
         ),
         (
             format!("Scene/{scene}/scene{scene}.lua"),
@@ -432,7 +465,7 @@ impl Harness {
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(
             &mut startup,
-            &[DUNGEON_SCENE, TOWER_SCENE],
+            &[DUNGEON_SCENE, SECOND_SCENE],
             &MemberLevels::default(),
             &vision_table(),
             &config,
@@ -454,7 +487,7 @@ impl Harness {
         let layouts = [
             (BIG_WORLD, layout(2000.0)),
             (DUNGEON_SCENE, layout(1000.0)),
-            (TOWER_SCENE, layout(1000.0)),
+            (SECOND_SCENE, layout(1000.0)),
         ];
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(vision_table());
@@ -645,6 +678,16 @@ impl Harness {
         let packet = handler(&mut self.world, &ctx, req.into());
         self.settle();
         P::try_from(packet).unwrap_or_else(|_| panic!("the response is not the one asked for"))
+    }
+
+    /// `group` of `scene`, loading it when the arrival did not.
+    pub fn group(&mut self, scene: Entity, group: GroupId) -> Entity {
+        if let Some(loaded) = open_shen_world_group::find_group(&self.world, scene, group) {
+            return loaded;
+        }
+        let loaded = load_group(&mut self.world, scene, group, GroupOrigin::Block).unwrap();
+        self.settle();
+        loaded
     }
 
     pub fn load_settle_group(&mut self) -> Entity {
