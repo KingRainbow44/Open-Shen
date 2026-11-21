@@ -250,22 +250,22 @@ pub fn grow_field(world: &mut World, player: Entity) {
     emit(world, SceneTeamChanged { uid });
 }
 
-/// Official `resizeAvatarTeam` on a scene entry: fields past the player count are cut.
-pub(crate) fn resize_fields(world: &mut World) {
+/// Official `resizeAvatarTeam` on an entry into `scene`: fields there past the count are cut.
+pub(crate) fn resize_fields(world: &mut World, scene: Entity) {
     let mut players: Vec<(Uid, Entity)> = world.resource::<PlayerIndex>().iter().collect();
     players.sort_unstable();
     let count = u32::try_from(players.len()).unwrap_or(u32::MAX);
     for (uid, player) in players {
-        resize_field(world, uid, player, count);
+        resize_field(world, scene, uid, player, count);
     }
 }
 
-/// Mid-entry is skipped: the player's own `join_scene` or post-enter sync fits it.
-fn resize_field(world: &mut World, uid: Uid, player: Entity, players: u32) {
+/// Mid-entry or elsewhere is skipped: the player's own `join_scene` or post-enter sync fits it.
+fn resize_field(world: &mut World, scene: Entity, uid: Uid, player: Entity, players: u32) {
     let Some(presence) = world.get::<ScenePresence>(player).copied() else {
         return;
     };
-    if world.get::<Entering>(player).is_some() {
+    if presence.scene != scene || world.get::<Entering>(player).is_some() {
         return;
     }
     let Some(current) = current_avatar(world, player) else {
@@ -529,6 +529,28 @@ mod tests {
         let owner_uid = harness.owner;
         let events = harness.events::<SceneTeamChanged>();
         assert_eq!(events[changed..], [SceneTeamChanged { uid: owner_uid }]);
+    }
+
+    #[test]
+    fn a_field_in_another_scene_is_left_for_its_own_entry_to_fit() {
+        let mut harness = testing::harness();
+        let (owner, team) = four_avatar_owner(&mut harness);
+        set_mode(&mut harness.world, WorldMode::Multi);
+        let dungeon = crate::enter::TransferDest::Pos {
+            scene_id: testing::DUNGEON,
+            pos: open_shen_types::Vec3::ZERO,
+            rot: None,
+        };
+        harness.transfer(owner, dungeon, crate::enter::TransferReason::DungeonEnter);
+        harness.add_player(Uid(20));
+        let changed = harness.events::<SceneTeamChanged>().len();
+
+        harness.arrive_until_init(Uid(20));
+
+        assert_eq!(on_field(&harness.world, owner), team);
+        let owner_uid = harness.owner;
+        let events = harness.events::<SceneTeamChanged>();
+        assert!(!events[changed..].contains(&SceneTeamChanged { uid: owner_uid }));
     }
 
     #[test]

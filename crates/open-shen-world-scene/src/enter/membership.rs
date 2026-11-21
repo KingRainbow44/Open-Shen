@@ -52,7 +52,7 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
         SameScene::No => spawn_scene_team(world, player, scene, &dest)?,
         SameScene::Yes => place_field_avatars(world, player, scene, &dest)?,
     }
-    resize_fields(world);
+    resize_fields(world, scene);
     let before = world.get::<PlayerLocation>(player).copied();
     world
         .entity_mut(player)
