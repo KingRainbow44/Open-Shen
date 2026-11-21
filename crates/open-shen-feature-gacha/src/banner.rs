@@ -232,6 +232,8 @@ pub enum BannerError {
     WeightsPastLimit(GachaItemType),
     #[error("guarantee rule id {0} is listed twice")]
     DuplicateGuarantee(u32),
+    #[error("guarantee rule id {0} names a rarity its prob rule does not draw")]
+    UndrawnGuarantee(u32),
     #[error("the row has no {0:?} up list to override")]
     NoUpToOverride(Rarity),
     #[error("banner row {0} does not exist or was dropped")]
@@ -390,6 +392,14 @@ fn check_row(data: &ResourcePack, row: &GachaBannerRow) -> Result<(), BannerErro
     let mut ids = BTreeSet::new();
     if let Some(twice) = row.guarantees.iter().find(|rule| !ids.insert(rule.id)) {
         return Err(BannerError::DuplicateGuarantee(twice.id));
+    }
+    let drawn = |rarity| rule.rarities.iter().any(|at| at.key == rarity);
+    if let Some(undrawn) = row
+        .guarantees
+        .iter()
+        .find(|guarantee| !drawn(guarantee.rarity))
+    {
+        return Err(BannerError::UndrawnGuarantee(undrawn.id));
     }
 
     let pool = tables.pools.get(row.pool_id);
@@ -670,6 +680,23 @@ mod tests {
         let checked = check_row(&data, &row);
 
         assert!(matches!(checked, Err(BannerError::DuplicateGuarantee(3))));
+    }
+
+    #[test]
+    fn a_guarantee_on_a_rarity_its_prob_rule_never_draws_is_refused() {
+        let data = test_pack();
+        let mut row = data.gacha().banners.get(SURE_PROMO).unwrap().clone();
+        row.guarantees = vec![GuaranteeRule {
+            id: 3,
+            kind: GuaranteeKind::NCount,
+            count: 10,
+            rarity: Rarity::S4,
+            reset: GuaranteeReset::Never,
+        }];
+
+        let checked = check_row(&data, &row);
+
+        assert!(matches!(checked, Err(BannerError::UndrawnGuarantee(3))));
     }
 
     #[test]
