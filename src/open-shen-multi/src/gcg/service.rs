@@ -13,7 +13,7 @@ use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
     CreateGcgDuelReq, CreateGcgDuelRsp, GamePayload, GcgAskDuelReq, GcgAskDuelRsp,
     GcgBackToDuelReq, GcgBackToDuelRsp, GcgGiveUpReq, GcgGiveUpRsp, GcgInitFinishNotify,
-    GcgOperateNotify, GcgPushNotify, OfflineOp, OfflineOpNotify, offline_op,
+    GcgOperateNotify, GcgPushNotify, GcgSettle, OfflineOp, OfflineOpNotify, offline_op,
 };
 use open_shen_transport::{Broker, Context, ServerId};
 use open_shen_types::{Retcode, Uid, UnixMillis};
@@ -520,12 +520,11 @@ impl Shard {
             let pusher = self.pusher.clone();
             let tag = (MultiService::Gcg, self.partition);
             self.side_tasks.spawn(async move {
+                let request = settle_request(&settle);
                 let op = OfflineOp {
                     op: Some(offline_op::Op::GcgSettle(settle)),
                     ..OfflineOp::default()
                 };
-                let drawn = NonZeroU64::new(rand::random::<u64>().max(1));
-                let request = OfflineOpRequestId(drawn.expect("drawn ids are at least 1"));
                 let seq = match offline::append(&broker, tag, uid, request, &op, SETTLE_TRIES).await
                 {
                     Appended::Queued(seq) => seq,
@@ -545,6 +544,12 @@ impl Shard {
             });
         }
     }
+}
+
+/// The same for every append of one seat's settle, so dbgate queues it once.
+fn settle_request(settle: &GcgSettle) -> OfflineOpRequestId {
+    let id = (u64::from(settle.duel_id) << 32) | u64::from(settle.verify_code);
+    OfflineOpRequestId(NonZeroU64::new(id).unwrap_or(NonZeroU64::MIN))
 }
 
 /// A finished room keeps no snapshot worth replaying; its settle is already on its way.
