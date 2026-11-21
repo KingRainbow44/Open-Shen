@@ -180,8 +180,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   answer judged queued, refused or unsettled; `OfflineService` and `start`: `offline_op.add` (a
   drawn request id for 0, one dbgate try, retcodes for a full queue or a missing player, the
   detached `OfflineOpNotify` push).
-  - [ ] **In-game:** with the player logged out, grant items through admin; at the next login
-    they are in the bag, once.
+  - [ ] **In-game:** with the player logged out, grant items through admin; at the next login they
+    are in the bag exactly one time.
   - [ ] **In-game:** with content audit on and the player online, change the signature, then send
     a passing `AuditResult` for that text through admin; the new signature shows without
     relogging.
