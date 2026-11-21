@@ -1259,3 +1259,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   on 0x50 (10); the 25656 writer puts its repeated uint32 codec on 0x2A (5) and its uint32 on
   0x58 (11); 22697's parser reads 0x10 (2) and 0x50 (10). Open question 6 records the 4838
   doubt. Gap summary: 1137 base fields absent.
+- [11-21-2026] (17:00:37) `fix/proto-v72-gacha-info-codex-read`, from static analysis of the 7.2 client; each
+  mapping's evidence is in `overrides.json`, each with a golden test seen failing first.
+  `GetGachaInfoReq` 1481 (empty; sent by the wish module) and `SetCodexPushtipsReadReq` 594
+  with `type_id` 14 and `codex_id` 5 (its writer's tags; a logged request carried a tutorial
+  codex id at 5). AstaPS's opcode table agrees on both ids. `ViewCodexRsp`'s lists at 12 and 3
+  are `push_tips_reward_list` and `push_tips_read_list` in some order: the client's handler
+  only checks that the two match, so they stay unmapped. Regenerating also reorders fields of
+  `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number change; left out of the commits.

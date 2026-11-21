@@ -52,7 +52,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   its vars, tips the pack lost are dropped, an unknown tip state loads `Finish`.
 - `proto.rs`: Generated `open_shen.player_watcher` messages and the lock test.
 - `push_tips.rs`: `PushTipsState`, `PushTips`, `start` (official `internalAddPushTips` and its
-  change notify), `PushTipsAllDataNotify`, `GetPushTipsRewardReq` (official `takePushTipsReward`:
+  change notify), `read_finish` (official `onPushTipsReadFinish`: a held tip not finished turns
+  `Read` with a change notify), `PushTipsAllDataNotify`, `take_reward` and its
+  `GetPushTipsRewardReq` (official `takePushTipsReward`:
   every tip known, started and not finished or the batch is refused, the rewards checked together
   under `PUSH_TIPS_REWARD`, then every tip `Finish`, the grant, one change notify; the response
   echoes the list).

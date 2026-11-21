@@ -21,6 +21,7 @@ pub struct CodexIndex {
     by_main_quest: HashMap<MainQuestId, u32>,
     by_view: HashMap<(SceneId, GroupId, ConfigId), u32>,
     by_push_tip: HashMap<u32, u32>,
+    push_tip_of: HashMap<u32, u32>,
     known: HashSet<(CodexType, u32)>,
 }
 
@@ -79,6 +80,7 @@ impl CodexIndex {
                 key,
                 row.id,
             );
+            index.push_tip_of.insert(row.id, row.push_tip_id);
         }
 
         index
@@ -146,6 +148,11 @@ impl CodexIndex {
     /// Official `isCodexIdValid` minus the disused rows, which official `init` drops too.
     pub fn knows(&self, kind: CodexType, codex_id: u32) -> bool {
         self.known.contains(&(kind, codex_id))
+    }
+
+    /// Official `findPushTipsCodexExcelConfig`: the push tip behind a tutorial entry.
+    pub fn push_tip(&self, codex_id: u32) -> Option<u32> {
+        self.push_tip_of.get(&codex_id).copied()
     }
 
     pub fn main_quests(&self) -> impl Iterator<Item = (MainQuestId, u32)> + '_ {
@@ -217,6 +224,8 @@ pub(crate) mod tests {
     pub(crate) const VIEW_CODEX: u32 = 70_100_001;
     pub(crate) const TIP: u32 = 1002;
     pub(crate) const TIP_CODEX: u32 = 60_100_001;
+    pub(crate) const BARE_TIP: u32 = 1003;
+    pub(crate) const BARE_TIP_CODEX: u32 = 60_100_002;
 
     fn animal(id: u32, describe_id: u32, count_type: AnimalCodexCountType) -> AnimalCodexRow {
         AnimalCodexRow {
@@ -267,18 +276,19 @@ pub(crate) mod tests {
             config_id: VIEW.2,
             is_disuse: false,
         };
-        let tip = PushTipsCodexRow {
-            id: TIP_CODEX,
-            push_tip_id: TIP,
+        let tip = |id, push_tip_id| PushTipsCodexRow {
+            id,
+            push_tip_id,
             is_disuse: false,
         };
+        let tips = vec![tip(TIP_CODEX, TIP), tip(BARE_TIP_CODEX, BARE_TIP)];
         AchievementTables {
             animal_codex: Table::from_rows("animal", animals).unwrap(),
             weapon_codex: Table::from_rows("weapon", vec![weapon]).unwrap(),
             material_codex: Table::from_rows("material", vec![material]).unwrap(),
             quest_codex: Table::from_rows("quest", vec![quest]).unwrap(),
             view_codex: Table::from_rows("view", vec![view]).unwrap(),
-            push_tips_codex: Table::from_rows("tips", vec![tip]).unwrap(),
+            push_tips_codex: Table::from_rows("tips", tips).unwrap(),
             ..AchievementTables::default()
         }
     }

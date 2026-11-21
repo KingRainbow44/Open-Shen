@@ -54,7 +54,7 @@ impl PushTips {
 }
 
 /// Official `internalAddPushTips` for each, then one `PushTipsChangeNotify` naming them all.
-pub(crate) fn start(world: &mut World, player: Entity, tips: &[u32]) {
+pub fn start(world: &mut World, player: Entity, tips: &[u32]) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -107,8 +107,42 @@ pub(crate) fn on_get_reward(
     }
 }
 
+/// Official `onPushTipsReadFinish`: a started tip becomes read and is notified.
+pub fn read_finish(world: &mut World, player: Entity, tip: u32) -> Result<(), Retcode> {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return Err(Retcode::PUSH_TIPS_NOT_FOUND);
+    };
+
+    let mut entity = world.entity_mut(player);
+    let mut held = entity.entry::<PushTips>().or_default().into_mut();
+    match held.0.get_mut(&tip) {
+        None => return Err(Retcode::PUSH_TIPS_NOT_FOUND),
+        Some(PushTipsState::Finish) => return Err(Retcode::FAIL),
+        Some(state) => *state = PushTipsState::Read,
+    }
+
+    let state = PushTipsState::Read;
+    emit(
+        world,
+        PushTipsChanged {
+            uid,
+            push_tips_id: tip,
+            state,
+        },
+    );
+    if is_announced(world, player) {
+        let notify = PushTipsChangeNotify {
+            push_tips_list: vec![tip_data(tip, state)],
+            ..Default::default()
+        };
+        send(world, Recipient::Player(uid), notify);
+    }
+
+    Ok(())
+}
+
 /// Official `takePushTipsReward`: all or nothing; a tip listed twice pays its reward twice.
-fn take_reward(world: &mut World, player: Entity, tips: &[u32]) -> Result<(), Retcode> {
+pub fn take_reward(world: &mut World, player: Entity, tips: &[u32]) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let held = world.get::<PushTips>(player);
     let mut rewards = Vec::new();
@@ -223,6 +257,12 @@ mod tests {
             .map_or(PushTipsState::None, |tips| tips.state(tip))
     }
 
+    fn read(harness: &mut Harness, tip: u32) -> Result<(), Retcode> {
+        let read = read_finish(&mut harness.world, harness.player, tip);
+        harness.settle();
+        read
+    }
+
     fn held(harness: &Harness) -> u32 {
         item::count(&harness.world, harness.player, OTHER_ITEM)
     }
@@ -271,6 +311,41 @@ mod tests {
         assert_eq!(never_started.retcode, Retcode::PUSH_TIPS_NOT_FOUND.0);
         assert_eq!(state(&harness, REWARD_TIP), PushTipsState::Start);
         assert_eq!(held(&harness), 0);
+        assert!(of::<PushTipsChangeNotify>(&harness.sent()).is_empty());
+    }
+
+    #[test]
+    fn reading_a_started_tip_marks_it_read_and_notifies() {
+        let mut harness = Harness::new();
+        harness.login();
+        harness.set_tip(REWARD_TIP, PushTipsState::Start);
+        harness.sent();
+
+        let read = read(&mut harness, REWARD_TIP);
+
+        assert_eq!(read, Ok(()));
+        assert_eq!(state(&harness, REWARD_TIP), PushTipsState::Read);
+        assert_eq!(held(&harness), 0);
+        let changes: Vec<PushTipsChangeNotify> = of(&harness.sent());
+        assert_eq!(changes.len(), 1);
+        let read_tip = [tip_data(REWARD_TIP, PushTipsState::Read)];
+        assert_eq!(changes[0].push_tips_list, read_tip);
+    }
+
+    #[test]
+    fn reading_an_unknown_or_finished_tip_fails_silently() {
+        let mut harness = Harness::new();
+        harness.login();
+        harness.set_tip(REWARD_TIP, PushTipsState::Finish);
+        harness.sent();
+
+        let finished = read(&mut harness, REWARD_TIP);
+        let unknown = read(&mut harness, TIP);
+
+        assert_eq!(finished, Err(Retcode::FAIL));
+        assert_eq!(unknown, Err(Retcode::PUSH_TIPS_NOT_FOUND));
+        assert_eq!(state(&harness, REWARD_TIP), PushTipsState::Finish);
+        assert_eq!(state(&harness, TIP), PushTipsState::None);
         assert!(of::<PushTipsChangeNotify>(&harness.sent()).is_empty());
     }
 

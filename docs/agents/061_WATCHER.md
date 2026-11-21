@@ -1095,3 +1095,7 @@ None.
 - [11-21-2026] (13:08:44) Review fixes: the Owner API, `TriggerMode::Leaf` and the event table name
   `set_leaf_refresh`; the city level achievement check now asks for level 10 (80032), since every
   7.2 `TRIGGER_CITY_LEVEL_UP` achievement wants it; 059's Aranara quest list is complete.
+- [11-21-2026] (17:00:37) `push_tips::read_finish` (official `onPushTipsReadFinish`): a held tip not yet
+  `Finish` turns `Read`, emits `PushTipsChanged` and sends a one-tip `PushTipsChangeNotify`
+  once announced; an unheld tip is `PUSH_TIPS_NOT_FOUND` and a finished one `FAIL`. `start`
+  and `take_reward` are public so 067's `ViewCodexReq` can read and pay tutorials.

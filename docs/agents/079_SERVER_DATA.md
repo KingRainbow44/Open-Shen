@@ -796,8 +796,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GachaTokenDropData`, `GachaWish` and the database `t_gacha_schedule_config` and
   `t_gacha_newbie_url_config`: banners, their windows, record and probability urls, pools, pity
   rules, starglitter and stardust drops. All four overlays are blocked, so `GetGachaInfoReq`
-  answers an empty list and the wish details page reads "Wish details are unavailable on this
-  server." The Capturing Radiance `chanceByStreak` values are fan-made.
+  answers `GACHA_INAVAILABLE` (1401) as official does with no active schedule, and the wish
+  details page reads "Wish details are unavailable on this server." The Capturing Radiance `chanceByStreak` values are fan-made.
 - **Why server-side:** server excel and ops database; the client is shown only the banner and
   the published rates page.
 - **Packets:**

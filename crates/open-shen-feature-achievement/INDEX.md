@@ -33,14 +33,20 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
     finished and the next stage, 81057, shows 100 towards its 600 in the achievements menu.
   - [ ] **In-game:** after that, log out and back in; no 81056 popup shows again and 81057
     still shows 100 towards its 600.
-- `src/codex/handlers.rs`: `QueryCodexMonsterBeKilledNumReq`, `ViewCodexReq`,
-  `SetCodexPushtipsReadReq`, `CodexDataFullNotify` (login rank 3500).
+- `src/codex/handlers.rs`: `QueryCodexMonsterBeKilledNumReq`, `ViewCodexReq` (newly viewed
+  tutorials are read and their push tips rewarded together, official
+  `tryReadPushTipsAndTakeReward`), `SetCodexPushtipsReadReq`, `CodexDataFullNotify` (login rank
+  3500).
+  - [ ] **In-game:** open the Archive's Tutorials, click a tutorial never opened before (it has
+    the new-entry dot), then leave the Archive; Primogems rise by one for each such tutorial
+    (reward 300001) and the dot is gone. Open the same tutorial again and leave; no more
+    Primogems. Relog; it still shows read and pays nothing.
   - [ ] **In-game:** open the Archive's Living Beings page on an entry already unlocked; the
     defeated count shows and the new-entry dot clears and stays cleared after a relog.
   - [ ] **In-game:** read a tutorial in the Archive, relog and open the tutorials page; the last
     read tutorial is selected.
-- `src/codex/index.rs`: `CodexIndex`, the live codex rows keyed by what unlocks them; a kill
-  goes through the monster row's `describeId`.
+- `src/codex/index.rs`: `CodexIndex`, the live codex rows keyed by what unlocks them, and each
+  tutorial entry's push tip; a kill goes through the monster row's `describeId`.
 - `src/codex/record.rs`: `record` (the producers' entry point), `CodexDataUpdateNotify`, kill
   counts, weapon max promote, the spawn backfill and the item, weapon, quest and push tip hooks.
   - [ ] **In-game:** pick up a material never held before; it appears in the Archive's materials

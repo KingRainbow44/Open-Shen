@@ -10,14 +10,14 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AchievementGoalRow, AchievementRow, AchievementTables, AvatarTables, DropTables, ItemTables,
-    MaterialRow, QuestTables, ResourcePack, RewardRow, Table, TriggerConfig, TypeName,
+    MaterialRow, PushTipsRow, QuestTables, ResourcePack, RewardRow, Table, TriggerConfig, TypeName,
     WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables,
 };
 use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
 
 use crate::achievement::state::{AchievementId, Achievements, Entry, GoalId, Status};
 use crate::achievement::watch::watcher_id;
-use crate::codex::index::tests::{ORE, SWORD, codex_tables, monster_tables};
+use crate::codex::index::tests::{BARE_TIP, ORE, SWORD, TIP, codex_tables, monster_tables};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -55,6 +55,8 @@ const ACHIEVEMENT_REWARD: RewardId = RewardId(800_001);
 const GOAL_REWARD: RewardId = RewardId(890_001);
 /// Ten of `CAPPED`, its whole stack.
 const CAPPED_REWARD: RewardId = RewardId(800_005);
+/// One gem, `TIP`'s.
+const TIP_REWARD: RewardId = RewardId(300_001);
 
 fn achievement(
     id: AchievementId,
@@ -168,6 +170,7 @@ fn test_pack() -> ResourcePack {
         reward(ACHIEVEMENT_REWARD, GEM, 5),
         reward(GOAL_REWARD, GEM, 50),
         reward(CAPPED_REWARD, CAPPED, 10),
+        reward(TIP_REWARD, GEM, 1),
     ];
     pack.set_drops(DropTables {
         rewards: Table::from_rows("rewards", rewards).unwrap(),
@@ -175,7 +178,19 @@ fn test_pack() -> ResourcePack {
     });
     pack.set_monster(monster_tables());
     pack.set_quest(QuestTables::default());
-    pack.set_watcher(WatcherTables::default());
+    let tip = PushTipsRow {
+        push_tips_id: TIP,
+        reward_id: TIP_REWARD.0,
+        ..PushTipsRow::default()
+    };
+    let bare_tip = PushTipsRow {
+        push_tips_id: BARE_TIP,
+        ..PushTipsRow::default()
+    };
+    pack.set_watcher(WatcherTables {
+        push_tips: Table::from_rows("push tips", vec![tip, bare_tip]).unwrap(),
+        ..WatcherTables::default()
+    });
     pack.set_achievement(achievement_tables());
     pack
 }
