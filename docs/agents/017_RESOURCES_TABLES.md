@@ -1252,3 +1252,7 @@ In-game checks:
   fallback kind map), and the lunch box revive and heal sets. Either file absent loads empty; the
   7.2 pack holds 104 widgets and 44 cooldown groups. `$type` stays as the pack spells it until
   018's name map renames the hashes.
+- [11-21-2026] (02:44:33) From 068's `feat/feature-craft-social-leftovers`: `ItemUseOp` gains
+  `UnlockCookRecipe`, `UnlockForge` and `UnlockCombine` (`ITEM_USE_UNLOCK_COOK_RECIPE`,
+  `ITEM_USE_UNLOCK_FORGE`, `ITEM_USE_UNLOCK_COMBINE`, param 0 the row id), pinned by
+  `recipe_and_formula_items_read_their_unlock_ops`.

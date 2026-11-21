@@ -133,6 +133,15 @@ pub enum ItemUseOp {
     /// 7.2 only; the avatar id whose constellation material it turns into.
     #[serde(rename = "ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL")]
     GainAvatarTalentMaterial,
+    /// The cook recipe id.
+    #[serde(rename = "ITEM_USE_UNLOCK_COOK_RECIPE")]
+    UnlockCookRecipe,
+    /// The forge id.
+    #[serde(rename = "ITEM_USE_UNLOCK_FORGE")]
+    UnlockForge,
+    /// The combine id.
+    #[serde(rename = "ITEM_USE_UNLOCK_COMBINE")]
+    UnlockCombine,
     #[serde(other)]
     Other,
 }
@@ -798,6 +807,30 @@ mod tests {
         assert_eq!(row.item_use.len(), 1);
         assert_eq!(row.item_use[0].use_op, ItemUseOp::AddWeaponSkin);
         assert_eq!(row.item_use[0].use_param[0], "380001");
+    }
+
+    #[test]
+    fn recipe_and_formula_items_read_their_unlock_ops() {
+        let rows: Vec<MaterialRow> = serde_json::from_str(
+            r#"[{"id": 109101, "itemUse": [{"useOp": "ITEM_USE_UNLOCK_COOK_RECIPE",
+                                            "useParam": ["1001", "", "", "", ""]}]},
+                {"id": 100865, "itemUse": [{"useOp": "ITEM_USE_UNLOCK_FORGE",
+                                            "useParam": ["15004", "", "", "", ""]}]},
+                {"id": 221001, "itemUse": [{"useOp": "ITEM_USE_UNLOCK_COMBINE",
+                                            "useParam": ["22001", "", "", "", ""]}]}]"#,
+        )
+        .unwrap();
+
+        let ops: Vec<ItemUseOp> = rows.iter().map(|row| row.item_use[0].use_op).collect();
+        assert_eq!(
+            ops,
+            [
+                ItemUseOp::UnlockCookRecipe,
+                ItemUseOp::UnlockForge,
+                ItemUseOp::UnlockCombine
+            ]
+        );
+        assert_eq!(rows[1].item_use[0].use_param[0], "15004");
     }
 
     #[test]

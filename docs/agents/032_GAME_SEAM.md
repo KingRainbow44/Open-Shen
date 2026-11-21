@@ -1280,7 +1280,7 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [ ] Leaf rows (066, 067, 068, 069, 070, 071, 072, 074, 075) in `routes.rs` and `intents.rs`,
   each behind its feature, as those plans land: 071's match intents and member routes, 074's
   match glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 067's codex row, 068's
-  ability cook row.
+  ability cook row (blocked: 068 has not recovered the 7.2 ability cook rule).
 - [ ] `home.rs`: tests, then `AddHomeExp`, the `HomeLevelChanged` and `HomeShopRefreshed`
   routes, `HomeBasicInfoNotify` and the limited shop handlers, after 052 and 075.
 - [x] `SubmitAudit` executor and the `BornAudit` send over `RuntimeEnv::http`, with their failure
@@ -1709,3 +1709,7 @@ None.
   `MP_IN_MP_MODE`, as official; every disconnect, held or not, takes the player off the candidate
   team in `save::leave`. The player-core dependency list, the `DungeonStatueClaimed` route (none)
   and the chest worked example now name the built dungeon records API.
+- [11-21-2026] (02:10:21) From 068 (`feat/feature-craft-social-leftovers`): craft needs no new
+  seam row for its item unlocks; `unlock.rs` subscribes to `PlayerEvent::ItemUsed` in its own
+  crate and claims its three use ops at world init. 068's one seam row, `AbilityCookRequested`
+  to `cook::ability_cook`, stays blocked on the unrecovered 7.2 ability cook rule.

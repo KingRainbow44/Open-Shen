@@ -413,9 +413,20 @@ without any presence push or node subscription.
   `mp_available`, as that function reads it. No entry is `PLAYER_NOT_EXIST`. `is_show_avatar` rides in the
   brief as a `BriefStat` of kind 1 (`SHOW_AVATAR_DETAILS`, value 1 when shown, agent), so
   multi's schema stays as built.
-- `GetFriendShowAvatarInfoReq`: not built. Its answer is the full `ShowAvatarInfo` of each shown
-  avatar (props, equipment), which the brief does not carry, and the request has no 7.2 command
-  id.
+- `GetFriendShowAvatarInfoReq` (7.2 5651), official `onGetFriendShowAvatarInfoReq`: the own uid
+  answers from this world, each showcase avatar in order through `showcase::show_avatar_info`
+  (official `Avatar::toShowAvatarInfo`: `avatar_info`'s avatar id, props, talents, fight props,
+  depot, proud skills, skill and extra levels and costume, plus `MAX_STAMINA` (10010) from the
+  player's prop, and each worn relic then the weapon as a `ShowEquip`). Its `fetter_info` carries
+  only `exp_level`, as official `FetterComp::toShowAvatarInfo`. A shown avatar that cannot be
+  filled stops the list with `FAIL`, as official. `excel_info` is left out: `AvatarRow` reads only
+  `combatConfigHash`; the 7.2 rows also carry the prefab and controller path hashes, which 017 does
+  not read yet (see Tasks). Another uid answers `FAIL`, not
+  built: official rate-limits it by `ReqFriendAvatarTimeLimit` (retcode 7042), then asks multi,
+  which answers `PLAYER_NOT_EXIST` without a brief, 7034 when the brief hides the details, else
+  the `ShowAvatarInfo` list the game published beside the brief (`notifyShowAvatarInfo`, sent with
+  every brief publish). That path needs the blob in multi's `BriefBin`, its field on the brief
+  update, a new multi call in the transport catalogue and the game glue; see Tasks.
 - `GetFriendShowNameCardInfoReq`: not built; the base protocol gives it no command, so no
   handler can register.
 
@@ -485,10 +496,10 @@ the brief publish. Called by the game: `on_social_reply`, `on_social_push`, `con
 Handled: `GetPlayerFriendListReq`, `AskAddFriendReq`, `DealAddFriendReq`, `DeleteFriendReq`,
 `AddBlacklistReq`, `RemoveBlacklistReq`, `GetPlayerBlacklistReq`, `SetFriendRemarkNameReq`,
 `GetPlayerSocialDetailReq`, `UpdatePlayerShowAvatarListReq`, `UpdatePlayerShowNameCardListReq`,
-`PrivateChatReq`, `PullPrivateChatReq`, `PullRecentChatReq`, `ReadPrivateChatReq`, and the four
-answered empty. The profile requests (signature, name card, birthday, unlocked name cards) are
-054's. Not handled: `GetPlayerAskFriendListReq`, `GetFriendShowAvatarInfoReq` and
-`GetFriendShowNameCardInfoReq` (above). The 7.2 protocol maps no command id for
+`PrivateChatReq`, `PullPrivateChatReq`, `PullRecentChatReq`, `ReadPrivateChatReq`,
+`GetFriendShowAvatarInfoReq` (the own uid; another answers `FAIL`), and the four answered empty.
+The profile requests (signature, name card, birthday, unlocked name cards) are 054's. Not
+handled: `GetPlayerAskFriendListReq` and `GetFriendShowNameCardInfoReq` (above). The 7.2 protocol maps no command id for
 `AskAddFriendReq`, `DeleteFriendReq`, `AddBlacklistReq`, `RemoveBlacklistReq`,
 `GetPlayerBlacklistReq`, `UpdatePlayerShowAvatarListReq`, `GetChatEmojiCollectionReq`,
 `GetRecentMpPlayerListReq` and `PlayerReportReq`, so a 7.2 client reaches their handlers only
@@ -522,7 +533,11 @@ Unit tests:
 - `showcase.rs`: `show_avatars_reject_unowned_avatars_then_repeats`,
   `show_avatars_over_the_limit_are_refused`, `a_seventeenth_name_card_is_refused`,
   `a_repeated_or_locked_name_card_cannot_be_shown`,
-  `a_stored_showcase_is_echoed_and_announced`.
+  `a_stored_showcase_is_echoed_and_announced`,
+  `a_show_avatar_info_carries_the_avatar_its_weapon_and_the_max_stamina`,
+  `the_own_showcase_details_list_the_shown_avatars_in_order`,
+  `a_shown_avatar_that_cannot_be_filled_fails_the_own_details`,
+  `another_players_details_fail_without_asking_multi`.
 - `profile.rs`: `the_brief_carries_the_showcase_in_display_order`,
   `a_detail_is_filled_from_the_brief_and_the_viewers_relation`,
   `the_contacts_detail_comes_from_its_profile`,
@@ -568,6 +583,8 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
   command and the answer arrives as a chat message from it.
 - [ ] **In-game:** choose four showcase characters; another player opening this profile sees
   them in that order.
+- [ ] **In-game:** showcase two characters, open your own profile card and open a showcased
+  character's details; its level, stats, weapon and artifacts match the character screen.
 - [ ] **In-game:** showcase twelve characters and sixteen name cards; the client accepts both and
   offers no thirteenth or seventeenth slot.
 - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`: set a friend remark
@@ -615,8 +632,15 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
   `friends.rs`.
 - [x] Social detail handlers; `chat.rs` tests, then implementation.
 - [x] Create `crates/open-shen-feature-social/INDEX.md` with the in-game items; full gate.
-- [ ] `GetFriendShowAvatarInfoReq` (needs each shown avatar's `ShowAvatarInfo`, which the brief
-  does not carry) and `GetFriendShowNameCardInfoReq` (needs a base command).
+- [x] `GetFriendShowAvatarInfoReq` for the own uid, with the `ShowAvatarInfo` carrier
+  `showcase::show_avatar_info`.
+- [ ] `GetFriendShowAvatarInfoReq` for another uid: the show avatar blob beside multi's brief
+  (published with the brief by the game glue, a transport catalogue call to fetch it, multi's
+  store and answer), the 7042 rate limit and the 7034 hidden-details refusal; and
+  `GetFriendShowNameCardInfoReq` (needs a base command).
+- [ ] `ShowAvatarInfo.excel_info`: read `prefabPathHash`, `prefabPathRemoteHash`,
+  `controllerPathHash` and `controllerPathRemoteHash` into 017's `AvatarRow`, then fill it in
+  `showcase::show_avatar_info`.
 - [ ] The 7.2 command ids of `AskAddFriendReq`, `DeleteFriendReq`, `AddBlacklistReq`,
   `RemoveBlacklistReq`, `GetPlayerBlacklistReq`, `UpdatePlayerShowAvatarListReq`,
   `GetChatEmojiCollectionReq`, `GetRecentMpPlayerListReq` and `PlayerReportReq`, in the
@@ -750,3 +774,13 @@ None.
   Tests `the_contacts_detail_comes_from_its_profile` (extended) and
   `the_contacts_picture_is_zero_when_its_avatar_has_none`, seen failing on a `todo!()` stub
   first. The friend list brief is unchanged. Not run in-game.
+- [11-21-2026] (02:10:21) On `feat/feature-craft-social-leftovers`: `GetFriendShowAvatarInfoReq`
+  answers the own uid (Profiles of others), test-first on `todo!()` stubs. The other-uid path stays
+  open: it crosses `open-shen-common` or the transport's multi protocol and catalogue and the game's
+  social glue, none of which this branch could touch. Agent pick: another uid answers `FAIL`
+  until then. In-game check on `src/showcase.rs`, unticked.
+- [11-21-2026] (02:44:33) On `feat/feature-craft-social-leftovers`, review fixes: `show_avatar_info` sends only
+  the friendship `exp_level`, as official `FetterComp::toShowAvatarInfo`, pinned in
+  `a_show_avatar_info_carries_the_avatar_its_weapon_and_the_max_stamina` (seen failing first on
+  a stored `AvatarFetter`). Tests and In-game lists catch up with `showcase.rs` and its index
+  entry; the `excel_info` note names the unread `AvatarRow` hashes, with an open task for them.

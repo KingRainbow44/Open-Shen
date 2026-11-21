@@ -56,5 +56,13 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/roll.rs`: Binomial draws over `WorldRng` and item map helpers.
 - `src/testing.rs`: Test-only `Harness` over a hand-built craft pack.
+- `src/unlock.rs`: The recipe, forge and combine unlock item ops, claimed at world init and run on
+  `ItemUsed`, with `CookRecipeDataNotify`, `ForgeFormulaDataNotify`, `CombineFormulaDataNotify`
+  and `MarkNewNotify`.
+  - [ ] **In-game:** use a recipe item from the bag; the recipe appears in the cooking menu at once.
+  - [ ] **In-game:** use a forge formula item, then open the blacksmith; the new forge item shows
+    with the new mark and can be forged.
+  - [ ] **In-game:** use a combine formula item (for example 221001), then open the crafting
+    bench; the new combine shows with the new mark and can be crafted.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the cook, combine and
   forge open state ids against the 7.2 `OpenStateConfigData` rows.

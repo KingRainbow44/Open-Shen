@@ -10,6 +10,7 @@ pub mod proto;
 mod roll;
 #[cfg(test)]
 mod testing;
+mod unlock;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
@@ -30,6 +31,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::COOK);
     r.persist(persist::FORGE);
     r.persist(persist::COMBINE);
+    r.init_world(unlock::claim_ops);
     r.on_player(PlayerPhase::Spawned, forge::on_spawned);
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_request(cook::on_player_cook);
@@ -60,6 +62,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::OpenStateChanged { id, .. } if id == forge::OPEN_STATE => {
             forge::try_refresh_points(world, event.player);
         }
+        PlayerEventKind::ItemUsed { item, .. } => unlock::on_item_used(world, event.player, item),
         _ => {}
     }
 }

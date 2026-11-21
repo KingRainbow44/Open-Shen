@@ -719,6 +719,36 @@ mod tests {
     }
 
     #[test]
+    fn add_bonus_prob_counts_team_talents_of_the_team_and_solo_ones_of_the_assist() {
+        let mut harness = Harness::new();
+        let cook_avatar = avatar::by_id(&harness.world, harness.player, COOK).unwrap();
+        let no_cook = avatar::by_id(&harness.world, harness.player, NO_COOK).unwrap();
+        let doubler = avatar::by_id(&harness.world, harness.player, DOUBLER).unwrap();
+
+        add_proud_skill(&mut harness.world, no_cook, ADD_BONUS_TEAM);
+        add_proud_skill(&mut harness.world, doubler, ADD_BONUS_SOLO);
+
+        let data = harness.world.resource::<GameData>().0.clone();
+        let recipe = data.craft().recipes.get(RECIPE).unwrap();
+        let percent = |world: &World, assist| {
+            bonus_percent(10, &cook_effects(world, harness.player, assist, recipe))
+        };
+
+        let off_team = percent(&harness.world, cook_avatar);
+        let team = ActiveTeam {
+            avatars: vec![no_cook, doubler],
+            current: no_cook,
+        };
+        harness.world.entity_mut(harness.player).insert(team);
+        let in_team = percent(&harness.world, cook_avatar);
+        let solo_on_assist = percent(&harness.world, doubler);
+
+        assert_eq!(off_team, 10);
+        assert_eq!(in_team, 15);
+        assert_eq!(solo_on_assist, 20);
+    }
+
+    #[test]
     fn the_assists_specialty_is_cooked_by_the_req() {
         let mut harness = Harness::new();
         harness.give(RICE, 10);
