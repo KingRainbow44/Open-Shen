@@ -1,0 +1,38 @@
+use open_shen_ecs::prelude::*;
+use open_shen_types::{ConfigId, GroupId, SceneId, Uid};
+
+use crate::gallery::{GalleryId, GalleryResult};
+
+/// Official `GalleryStartEvent`, once the gallery is past its prepare.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GalleryStarted {
+    pub scene: Entity,
+    pub gallery_id: GalleryId,
+    pub owner: Uid,
+    pub players: Vec<Uid>,
+}
+
+impl Event for GalleryStarted {}
+
+/// One per gallery player still in the world; 032 builds 062's `PlaySettle` from it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GallerySettled {
+    pub scene: Entity,
+    pub gallery_id: GalleryId,
+    pub uid: Uid,
+    pub result: GalleryResult,
+}
+
+impl Event for GallerySettled {}
+
+/// Official `SealBattleEndEvent` to the starter; quests read it as `SEAL_BATTLE_RESULT`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SealBattleEnded {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub group_id: GroupId,
+    pub config_id: ConfigId,
+    pub win: bool,
+}
+
+impl Event for SealBattleEnded {}

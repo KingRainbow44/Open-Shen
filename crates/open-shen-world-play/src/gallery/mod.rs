@@ -1,0 +1,1080 @@
+//! Official `BaseGallery` and `SceneGalleryComp`: a gallery's start, prepare, stop and progress.
+
+pub mod kinds;
+pub mod luminance;
+pub mod progress;
+mod revive;
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_lua::ScriptEvent;
+use open_shen_proto::game::{
+    GalleryPreStartNotify, GalleryStageType, GalleryStartNotify, GalleryStopNotify,
+    GalleryStopReason, LuminanceStoneChallengeGallerySettleInfo, SceneGalleryInfo,
+    SceneGalleryInfoNotify, SceneGalleryProgressInfo,
+};
+use open_shen_types::{ConfigId, GroupId, Retcode, Uid};
+use open_shen_world_combat::AvatarDied;
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::find_group;
+use open_shen_world_scene::enter::{Entering, ScenePresence};
+use open_shen_world_scene::events::LeftScene;
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::scene::{SceneRoot, players_in_scene, scene_entity};
+use open_shen_world_scene::world::{WorldMode, WorldState};
+use tracing::warn;
+
+use crate::error::PlayError;
+use crate::events::{GallerySettled, GalleryStarted};
+use crate::gallery::kinds::{GalleryKind, ScoreUpdate};
+use crate::gallery::progress::{GalleryProgress, ProgressStep, ScoreType};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct GalleryId(pub u32);
+
+#[derive(Component, Clone, Debug)]
+pub struct Gallery {
+    pub id: GalleryId,
+    pub kind: GalleryKind,
+    pub scene: Entity,
+    pub owner: Uid,
+    /// Every player of the scene at the start, by uid; one who leaves stays listed.
+    pub players: Vec<Uid>,
+    pub stage: GalleryStage,
+    pub control_group: GroupId,
+    pub can_interrupt: bool,
+    pub progress: BTreeMap<String, GalleryProgress>,
+    pub revive_point: Option<(GroupId, ConfigId)>,
+    /// `"<owner uid>-<gallery id>-<unix seconds>-<n>"`, `param_str1` of its group events.
+    pub transaction: String,
+    duration_s: u32,
+    timer: Option<TimerId>,
+}
+
+/// Times are the scene clock's seconds, as the client reads them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GalleryStage {
+    Init,
+    PreStart { ends_s: u32 },
+    Started { start_s: u32, end_s: u32 },
+    Stopped(StopReason),
+}
+
+impl GalleryStage {
+    pub const fn is_running(self) -> bool {
+        matches!(self, Self::PreStart { .. } | Self::Started { .. })
+    }
+}
+
+/// Base `GalleryStopReason`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StopReason {
+    TimeUp,
+    ClientInterrupt,
+    LuaSuccess,
+    LuaFail,
+    OwnerLeaveScene,
+    InitFailed,
+    OtherPlayerEnter,
+    AvatarDie,
+    Finished,
+    FungusAllDie,
+    LifeCountZero,
+    ActivityClosed,
+    LeaveRegionFail,
+    HeartBloodUsedOut,
+    GuardianStoneDie,
+}
+
+impl StopReason {
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::TimeUp => 1,
+            Self::ClientInterrupt => 2,
+            Self::LuaSuccess => 3,
+            Self::LuaFail => 4,
+            Self::OwnerLeaveScene => 5,
+            Self::InitFailed => 6,
+            Self::OtherPlayerEnter => 7,
+            Self::AvatarDie => 8,
+            Self::Finished => 9,
+            Self::FungusAllDie => 10,
+            Self::LifeCountZero => 11,
+            Self::ActivityClosed => 12,
+            Self::LeaveRegionFail => 13,
+            Self::HeartBloodUsedOut => 14,
+            Self::GuardianStoneDie => 15,
+        }
+    }
+
+    /// Lua `StopGalleryByReason`; 0 and unknown codes are refused, as official.
+    pub const fn from_code(code: u32) -> Option<Self> {
+        let reason = match code {
+            1 => Self::TimeUp,
+            2 => Self::ClientInterrupt,
+            3 => Self::LuaSuccess,
+            4 => Self::LuaFail,
+            5 => Self::OwnerLeaveScene,
+            6 => Self::InitFailed,
+            7 => Self::OtherPlayerEnter,
+            8 => Self::AvatarDie,
+            9 => Self::Finished,
+            10 => Self::FungusAllDie,
+            11 => Self::LifeCountZero,
+            12 => Self::ActivityClosed,
+            13 => Self::LeaveRegionFail,
+            14 => Self::HeartBloodUsedOut,
+            15 => Self::GuardianStoneDie,
+            _ => return None,
+        };
+        Some(reason)
+    }
+
+    /// `EVENT_GALLERY_STOP`'s `param2`, as official's callers pass it.
+    pub const fn is_interrupt(self) -> bool {
+        !matches!(
+            self,
+            Self::TimeUp | Self::ClientInterrupt | Self::LuaSuccess
+        )
+    }
+}
+
+/// On the scene entity.
+#[derive(Component, Clone, Debug, Default)]
+pub struct SceneGalleries(pub BTreeMap<GalleryId, Entity>);
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct GalleryResult {
+    pub reason: StopReason,
+    pub success: bool,
+    /// The kind's final score; 0 for a kind without one.
+    pub score: u32,
+    pub duration: Duration,
+    pub detail: SettleDetail,
+}
+
+/// A kind's settle payload, for the activity's settle notify.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum SettleDetail {
+    #[default]
+    None,
+    LuminanceStone(LuminanceStoneChallengeGallerySettleInfo),
+}
+
+impl SettleDetail {
+    pub const fn score(&self) -> u32 {
+        match self {
+            Self::None => 0,
+            Self::LuminanceStone(info) => info.final_score,
+        }
+    }
+}
+
+/// Official `StartGallery`: every player of `scene` joins, the scene's owner owns it.
+pub fn start(world: &mut World, scene: Entity, id: GalleryId) -> Result<Entity, PlayError> {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data
+        .dungeon()
+        .galleries
+        .get(id.0)
+        .ok_or(PlayError::UnknownGallery(id))?;
+    let refused = |code| PlayError::GalleryRefused { id, code };
+    let root = *world
+        .get::<SceneRoot>(scene)
+        .ok_or(refused(Retcode::FAIL))?;
+    if matches!(root.kind, SceneKind::HomeWorld | SceneKind::HomeRoom) {
+        return Err(refused(Retcode::FAIL));
+    }
+    if find(world, scene, id).is_some() {
+        return Err(refused(Retcode::GALLERY_REPEAT_START));
+    }
+    let players = players_in_scene(world, scene);
+    if players
+        .iter()
+        .any(|uid| in_running_gallery(world, scene, *uid))
+    {
+        return Err(refused(Retcode::FAIL));
+    }
+    if row.scene_id != root.id {
+        return Err(refused(Retcode::GALLERY_SCENE_NOT_MEET));
+    }
+
+    let kind = GalleryKind::from_name(&row.gallery_type);
+    let held = Gallery {
+        id,
+        kind,
+        scene,
+        owner: root.owner,
+        players,
+        stage: GalleryStage::Init,
+        control_group: row.control_group_id,
+        can_interrupt: row.can_interrupt_by_client,
+        progress: BTreeMap::new(),
+        revive_point: revive_point_of(row.revive_point_group_id, row.revive_point_config_id),
+        transaction: transaction(world, root.owner, id),
+        duration_s: row.duration_secs,
+        timer: None,
+    };
+    let gallery = world.spawn(held).id();
+    let mut scene_entity = world.entity_mut(scene);
+    let mut galleries = scene_entity
+        .entry::<SceneGalleries>()
+        .or_default()
+        .into_mut();
+    galleries.0.insert(id, gallery);
+
+    let def = kinds::def_or_warn(world, kind, &row.gallery_type);
+    if let Some(def) = def
+        && let Err(code) = (def.init)(world, gallery)
+    {
+        remove(world, gallery);
+        return Err(refused(code));
+    }
+
+    let alone = world.resource::<WorldState>().mode == WorldMode::Single;
+    if !(alone && row.is_enable_single_prepare) {
+        do_start(world, gallery);
+    } else if row.single_prepare_secs == 0 {
+        // Official `preStart` refuses a zero prepare time, so the start fails.
+        remove(world, gallery);
+        return Err(refused(Retcode::FAIL));
+    } else {
+        pre_start(world, gallery, row.single_prepare_secs);
+    }
+
+    Ok(gallery)
+}
+
+/// Idempotent: a gallery already stopping or gone is left alone.
+pub fn stop(world: &mut World, gallery: Entity, reason: StopReason) {
+    let Some(mut held) = world.get_mut::<Gallery>(gallery) else {
+        return;
+    };
+    if matches!(held.stage, GalleryStage::Stopped(_)) {
+        return;
+    }
+    let was = held.stage;
+    held.stage = GalleryStage::Stopped(reason);
+    let timer = held.timer.take();
+    let (id, scene, kind) = (held.id, held.scene, held.kind);
+    if let Some(timer) = timer {
+        cancel(world, timer);
+    }
+
+    let def = kinds::def_of(world, kind);
+    if let Some(on_stop) = def.and_then(|def| def.on_stop) {
+        on_stop(world, gallery, reason);
+    }
+    let evt = ScriptEvent {
+        param1: id.0.into(),
+        param2: i64::from(reason.is_interrupt()),
+        param3: reason.code().into(),
+        param_str1: transaction_of(world, gallery),
+        ..ScriptEvent::default()
+    };
+    raise_on_control_group(world, gallery, EventType::GalleryStop, evt);
+    let notify = GalleryStopNotify {
+        gallery_id: id.0,
+        reason: GalleryStopReason(reason.code() as i32),
+        ..GalleryStopNotify::default()
+    };
+    send(
+        world,
+        Recipient::Players(recipients(world, gallery)),
+        notify,
+    );
+    emit_settled(world, gallery, was, reason);
+
+    remove(world, gallery);
+    revive::refresh(world, scene);
+}
+
+pub fn find(world: &World, scene: Entity, id: GalleryId) -> Option<Entity> {
+    world.get::<SceneGalleries>(scene)?.0.get(&id).copied()
+}
+
+/// Lua `InitGalleryProgressScore` (`init` 0) and `InitGalleryProgressWithScore`.
+pub fn init_progress(
+    world: &mut World,
+    gallery: Entity,
+    key: &str,
+    stages: Vec<u32>,
+    init: u32,
+    ui_form: u32,
+    score_type: ScoreType,
+) -> Result<(), Retcode> {
+    let progress = GalleryProgress::new(key.to_owned(), stages, ui_form, score_type);
+    let mut held = world.get_mut::<Gallery>(gallery).ok_or(Retcode::FAIL)?;
+    let Some(progress) = progress.filter(|_| !held.progress.contains_key(key)) else {
+        return Err(Retcode::FAIL);
+    };
+    held.progress.insert(key.to_owned(), progress);
+
+    if init != 0 {
+        return set_progress_score(world, gallery, key, init);
+    }
+    if ui_form != 0 {
+        mark_info(world, gallery);
+    }
+
+    Ok(())
+}
+
+/// Lua `AddGalleryProgressScore`: a negative delta subtracts.
+pub fn add_progress_score(
+    world: &mut World,
+    gallery: Entity,
+    key: &str,
+    delta: i64,
+) -> Result<(), Retcode> {
+    change_progress(world, gallery, key, |progress| progress.add(delta))
+}
+
+pub fn set_progress_score(
+    world: &mut World,
+    gallery: Entity,
+    key: &str,
+    value: u32,
+) -> Result<(), Retcode> {
+    change_progress(world, gallery, key, |progress| progress.set(value))
+}
+
+/// Lua `SetGalleryRevivePoint`; the point must be in the loaded group's script `points`.
+pub fn set_revive_point(
+    world: &mut World,
+    gallery: Entity,
+    group: GroupId,
+    config: ConfigId,
+) -> Result<(), Retcode> {
+    let scene = world.get::<Gallery>(gallery).ok_or(Retcode::FAIL)?.scene;
+    if revive::point(world, scene, group, config).is_none() {
+        return Err(Retcode::FAIL);
+    }
+
+    let mut held = world.get_mut::<Gallery>(gallery).expect("checked above");
+    held.revive_point = Some((group, config));
+    revive::refresh(world, scene);
+
+    Ok(())
+}
+
+/// Lua `UpdatePlayerGalleryScore`, for a started gallery whose kind keeps a score.
+pub fn update_player_score(
+    world: &mut World,
+    gallery: Entity,
+    update: &ScoreUpdate,
+) -> Result<(), Retcode> {
+    let held = world.get::<Gallery>(gallery).ok_or(Retcode::FAIL)?;
+    if !matches!(held.stage, GalleryStage::Started { .. }) {
+        return Err(Retcode::FAIL);
+    }
+    let def = kinds::def_of(world, held.kind);
+    let update_score = def.and_then(|def| def.update_score).ok_or(Retcode::FAIL)?;
+
+    update_score(world, gallery, update)
+}
+
+/// Official `toClient`.
+pub fn scene_info(world: &World, gallery: Entity) -> Option<SceneGalleryInfo> {
+    let held = world.get::<Gallery>(gallery)?;
+    let progress_info_list = held
+        .progress
+        .values()
+        .map(|progress| SceneGalleryProgressInfo {
+            progress_stage_list: progress.stages().to_vec(),
+            key: progress.key.clone(),
+            ui_form: progress.ui_form,
+            progress: progress.value,
+            ..SceneGalleryProgressInfo::default()
+        })
+        .collect();
+    let mut info = SceneGalleryInfo {
+        progress_info_list,
+        gallery_id: held.id.0,
+        player_count: held.players.len() as u32,
+        owner_uid: held.owner.0,
+        ..SceneGalleryInfo::default()
+    };
+    match held.stage {
+        GalleryStage::PreStart { ends_s } => {
+            info.stage = GalleryStageType::PRESTART;
+            info.pre_start_end_time = ends_s;
+        }
+        GalleryStage::Started { start_s, end_s } => {
+            info.stage = GalleryStageType::START;
+            info.start_time = start_s;
+            info.end_time = end_s;
+        }
+        GalleryStage::Init | GalleryStage::Stopped(_) => {}
+    }
+
+    if let Some(fill_info) = kinds::def_of(world, held.kind).and_then(|def| def.fill_info) {
+        fill_info(world, gallery, &mut info);
+    }
+
+    Some(info)
+}
+
+/// Queues the gallery's `SceneGalleryInfoNotify` for the end of the settle.
+pub(crate) fn mark_info(world: &mut World, gallery: Entity) {
+    if let Ok(mut entity) = world.get_entity_mut(gallery) {
+        entity.insert(InfoPending);
+    }
+}
+
+/// React schedule, `Phase::World`: one info notify per changed gallery, as Lua scores in bursts.
+pub(crate) fn send_info_notifies(world: &mut World) {
+    let mut pending = world.query_filtered::<Entity, With<InfoPending>>();
+    let galleries: Vec<Entity> = pending.iter(world).collect();
+    for gallery in galleries {
+        world.entity_mut(gallery).remove::<InfoPending>();
+        let Some(info) = scene_info(world, gallery) else {
+            continue;
+        };
+        let notify = SceneGalleryInfoNotify {
+            gallery_info: Some(info),
+            ..SceneGalleryInfoNotify::default()
+        };
+        send(
+            world,
+            Recipient::Players(recipients(world, gallery)),
+            notify,
+        );
+    }
+}
+
+/// The gallery's players standing in its scene, the receivers of every gallery notify.
+pub(crate) fn recipients(world: &World, gallery: Entity) -> Vec<Uid> {
+    let Some(held) = world.get::<Gallery>(gallery) else {
+        return Vec::new();
+    };
+    let index = world.resource::<PlayerIndex>();
+    held.players
+        .iter()
+        .copied()
+        .filter(|uid| {
+            index
+                .get(*uid)
+                .and_then(|player| world.get::<ScenePresence>(player))
+                .is_some_and(|presence| presence.scene == held.scene)
+        })
+        .collect()
+}
+
+/// Running galleries of `scene` that hold `uid`, by id.
+pub(crate) fn running_with(world: &World, scene: Entity, uid: Uid) -> Vec<Entity> {
+    let Some(galleries) = world.get::<SceneGalleries>(scene) else {
+        return Vec::new();
+    };
+    galleries
+        .0
+        .values()
+        .copied()
+        .filter(|gallery| {
+            world
+                .get::<Gallery>(*gallery)
+                .is_some_and(|held| held.stage.is_running() && held.players.contains(&uid))
+        })
+        .collect()
+}
+
+#[derive(Component)]
+struct InfoPending;
+
+/// Official `gallery_uid_set_`: a player plays one gallery of a scene at a time.
+fn in_running_gallery(world: &World, scene: Entity, uid: Uid) -> bool {
+    !running_with(world, scene, uid).is_empty()
+}
+
+fn revive_point_of(group: GroupId, config: ConfigId) -> Option<(GroupId, ConfigId)> {
+    (group.0 != 0).then_some((group, config))
+}
+
+/// A counter per world task stands in for official's process-wide one.
+#[derive(Resource, Default)]
+pub(crate) struct TransactionCounter(u32);
+
+fn transaction(world: &mut World, owner: Uid, id: GalleryId) -> String {
+    let unix_s = world.resource::<WallClock>().now().0 / 1000;
+    let mut counter = world.resource_mut::<TransactionCounter>();
+    counter.0 += 1;
+    format!("{}-{}-{unix_s}-{}", owner.0, id.0, counter.0)
+}
+
+fn transaction_of(world: &World, gallery: Entity) -> String {
+    world
+        .get::<Gallery>(gallery)
+        .map(|held| held.transaction.clone())
+        .unwrap_or_default()
+}
+
+pub(crate) fn scene_s(world: &World, scene: Entity) -> u32 {
+    let ms = world
+        .get::<PausableClock>(scene)
+        .map_or(0, PausableClock::now_ms);
+    u32::try_from(ms / 1000).unwrap_or(u32::MAX)
+}
+
+fn pre_start(world: &mut World, gallery: Entity, secs: u32) {
+    let held = world.get::<Gallery>(gallery).expect("start spawned it");
+    let (id, scene) = (held.id, held.scene);
+    let ends_s = scene_s(world, scene).saturating_add(secs);
+    let timer = schedule_timer(world, gallery, secs, on_prepared);
+    let mut held = world.get_mut::<Gallery>(gallery).expect("start spawned it");
+    held.timer = timer;
+    held.stage = GalleryStage::PreStart { ends_s };
+
+    let evt = ScriptEvent {
+        param1: id.0.into(),
+        param_str1: transaction_of(world, gallery),
+        ..ScriptEvent::default()
+    };
+    raise_on_control_group(world, gallery, EventType::GalleryPreStart, evt);
+    let notify = GalleryPreStartNotify {
+        pre_start_end_time: ends_s,
+        gallery_id: id.0,
+        ..GalleryPreStartNotify::default()
+    };
+    send(
+        world,
+        Recipient::Players(recipients(world, gallery)),
+        notify,
+    );
+}
+
+fn on_prepared(world: &mut World, fired: Fired) {
+    let gallery = Entity::from_bits(fired.payload);
+    let Some(mut held) = world.get_mut::<Gallery>(gallery) else {
+        return;
+    };
+    held.timer = None;
+    if matches!(held.stage, GalleryStage::PreStart { .. }) {
+        do_start(world, gallery);
+    }
+}
+
+fn do_start(world: &mut World, gallery: Entity) {
+    let held = world.get::<Gallery>(gallery).expect("start spawned it");
+    let (id, scene, kind, owner) = (held.id, held.scene, held.kind, held.owner);
+    let (players, duration_s) = (held.players.clone(), held.duration_s);
+    let start_s = scene_s(world, scene);
+    let end_s = start_s.saturating_add(duration_s);
+    let timer = if duration_s == 0 {
+        None
+    } else {
+        schedule_timer(world, gallery, duration_s, on_time_up)
+    };
+    let mut held = world.get_mut::<Gallery>(gallery).expect("start spawned it");
+    held.timer = timer;
+    held.stage = GalleryStage::Started { start_s, end_s };
+
+    if let Some(on_start) = kinds::def_of(world, kind).and_then(|def| def.on_start) {
+        on_start(world, gallery);
+    }
+    let started = GalleryStarted {
+        scene,
+        gallery_id: id,
+        owner,
+        players: players.clone(),
+    };
+    emit(world, started);
+    let evt = ScriptEvent {
+        param1: id.0.into(),
+        param_str1: transaction_of(world, gallery),
+        ..ScriptEvent::default()
+    };
+    raise_on_control_group(world, gallery, EventType::GalleryStart, evt);
+    let notify = GalleryStartNotify {
+        gallery_id: id.0,
+        player_count: players.len() as u32,
+        start_time: start_s,
+        owner_uid: owner.0,
+        end_time: end_s,
+        ..GalleryStartNotify::default()
+    };
+    send(
+        world,
+        Recipient::Players(recipients(world, gallery)),
+        notify,
+    );
+    mark_info(world, gallery);
+
+    revive::refresh(world, scene);
+}
+
+fn on_time_up(world: &mut World, fired: Fired) {
+    let gallery = Entity::from_bits(fired.payload);
+    if let Some(mut held) = world.get_mut::<Gallery>(gallery) {
+        held.timer = None;
+        stop(world, gallery, StopReason::TimeUp);
+    }
+}
+
+/// On the scene clock, as official's `SceneTimer`.
+fn schedule_timer(
+    world: &mut World,
+    gallery: Entity,
+    secs: u32,
+    callback: TimerFn,
+) -> Option<TimerId> {
+    let scene = world.get::<Gallery>(gallery)?.scene;
+    let spec = TimerSpec {
+        clock: Clock::Game(scene),
+        delay: Duration::from_secs(secs.into()),
+        repeat: Repeat::Once,
+        owner: gallery,
+        callback,
+        payload: gallery.to_bits(),
+    };
+    match schedule(world, spec) {
+        Ok(timer) => Some(timer),
+        Err(error) => {
+            warn!("gallery timer not scheduled, it never fires: {error}");
+            None
+        }
+    }
+}
+
+/// Official `notifyGroupEvent`: the row's control group only, when it is loaded.
+pub(crate) fn raise_on_control_group(
+    world: &mut World,
+    gallery: Entity,
+    kind: EventType,
+    evt: ScriptEvent,
+) {
+    let Some(held) = world.get::<Gallery>(gallery) else {
+        return;
+    };
+    let Some(group) = find_group(world, held.scene, held.control_group) else {
+        return;
+    };
+    raise(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
+}
+
+fn change_progress(
+    world: &mut World,
+    gallery: Entity,
+    key: &str,
+    change: impl FnOnce(&mut GalleryProgress) -> Option<ProgressStep>,
+) -> Result<(), Retcode> {
+    let mut held = world.get_mut::<Gallery>(gallery).ok_or(Retcode::FAIL)?;
+    let owner = held.owner;
+    let progress = held.progress.get_mut(key).ok_or(Retcode::FAIL)?;
+    let ui_form = progress.ui_form;
+    let Some(step) = change(progress) else {
+        return Ok(());
+    };
+
+    if ui_form != 0 {
+        mark_info(world, gallery);
+    }
+    let evt = ScriptEvent {
+        uid: Some(owner),
+        source_name: key.to_owned(),
+        ..ScriptEvent::default()
+    };
+    if step.value == 0 {
+        raise_on_control_group(world, gallery, EventType::GalleryProgressEmpty, evt.clone());
+    } else if step.full {
+        raise_on_control_group(world, gallery, EventType::GalleryProgressFull, evt.clone());
+    }
+    if step.old_stage != step.new_stage {
+        let pass = ScriptEvent {
+            param1: step.new_stage as i64,
+            param2: i64::from(step.new_stage >= step.old_stage),
+            param3: step.old_stage as i64,
+            ..evt
+        };
+        raise_on_control_group(world, gallery, EventType::GalleryProgressPass, pass);
+    }
+
+    Ok(())
+}
+
+/// Official base settles nothing; this is the crossing to the activity side.
+fn emit_settled(world: &mut World, gallery: Entity, was: GalleryStage, reason: StopReason) {
+    let Some(held) = world.get::<Gallery>(gallery) else {
+        return;
+    };
+    let (id, scene, players) = (held.id, held.scene, held.players.clone());
+    let def = kinds::def_of(world, held.kind);
+    let detail = def
+        .and_then(|def| def.settle_detail)
+        .map_or_else(SettleDetail::default, |settle| {
+            settle(world, gallery, reason)
+        });
+    let elapsed_s = match was {
+        GalleryStage::Started { start_s, .. } => scene_s(world, scene).saturating_sub(start_s),
+        _ => 0,
+    };
+    let result = GalleryResult {
+        reason,
+        success: matches!(reason, StopReason::LuaSuccess | StopReason::Finished),
+        score: detail.score(),
+        duration: Duration::from_secs(elapsed_s.into()),
+        detail,
+    };
+
+    let index = world.resource::<PlayerIndex>();
+    let online: Vec<Uid> = players
+        .into_iter()
+        .filter(|uid| index.get(*uid).is_some())
+        .collect();
+    for uid in online {
+        let settled = GallerySettled {
+            scene,
+            gallery_id: id,
+            uid,
+            result: result.clone(),
+        };
+        emit(world, settled);
+    }
+}
+
+fn remove(world: &mut World, gallery: Entity) {
+    let Some(held) = world.get::<Gallery>(gallery) else {
+        return;
+    };
+    let (id, scene) = (held.id, held.scene);
+    if let Some(mut galleries) = world.get_mut::<SceneGalleries>(scene) {
+        galleries.0.remove(&id);
+    }
+    world.despawn(gallery);
+}
+
+/// Official `onPlayerLeaveScene`: the leave event for any gallery player, a stop for the owner.
+pub(crate) fn on_left_scene(world: &mut World, event: &LeftScene) {
+    let Some(scene) = scene_entity(world, event.scene_id) else {
+        return;
+    };
+    let dest_id = world
+        .resource::<PlayerIndex>()
+        .get(event.uid)
+        .and_then(|player| world.get::<Entering>(player))
+        .map_or(0, |entering| entering.dest.scene_id.0);
+    let in_dungeon = world
+        .get::<SceneRoot>(scene)
+        .is_some_and(|root| root.kind == SceneKind::Dungeon);
+
+    for gallery in running_with(world, scene, event.uid) {
+        let evt = ScriptEvent {
+            param1: event.scene_id.0.into(),
+            param2: dest_id.into(),
+            uid: Some(event.uid),
+            ..ScriptEvent::default()
+        };
+        raise_on_control_group(world, gallery, EventType::GalleryPlayerLeaveScene, evt);
+        let owner = world.get::<Gallery>(gallery).map(|held| held.owner);
+        if owner == Some(event.uid) && dest_id != event.scene_id.0 && !in_dungeon {
+            stop(world, gallery, StopReason::OwnerLeaveScene);
+        }
+    }
+}
+
+/// Official `onAvatarDie` reaches started galleries only; the base does nothing with it.
+pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
+    for gallery in running_with(world, event.scene, event.uid) {
+        let Some(held) = world.get::<Gallery>(gallery) else {
+            continue;
+        };
+        if !matches!(held.stage, GalleryStage::Started { .. }) {
+            continue;
+        }
+        if let Some(on_avatar_died) =
+            kinds::def_of(world, held.kind).and_then(|def| def.on_avatar_died)
+        {
+            on_avatar_died(world, gallery, event.uid);
+        }
+    }
+}
+
+/// 039's `despawning` hook: the scene takes its galleries along with no events, as official.
+pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
+    let Some(galleries) = world.get::<SceneGalleries>(scene).cloned() else {
+        return;
+    };
+    for gallery in galleries.0.into_values() {
+        let timer = world
+            .get_mut::<Gallery>(gallery)
+            .and_then(|mut held| held.timer.take());
+        if let Some(timer) = timer {
+            cancel(world, timer);
+        }
+        world.despawn(gallery);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use open_shen_proto::game::{
+        GalleryPreStartNotify, GalleryStartNotify, GalleryStopNotify, SceneGalleryInfoNotify,
+    };
+    use open_shen_world_scene::enter::ReviveOverride;
+
+    use super::*;
+    use crate::testing::*;
+    use crate::{GallerySettled, GalleryStarted};
+
+    fn started(harness: &mut Harness, id: GalleryId) -> Entity {
+        harness.load_control_group();
+        let scene = harness.scene();
+        let gallery = start(&mut harness.world, scene, id).unwrap();
+        harness.settle();
+        gallery
+    }
+
+    #[test]
+    fn a_gallery_starts_for_every_scene_player_and_tells_its_control_group() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        harness.sequence();
+
+        let gallery = started(&mut harness, TIMED);
+
+        let held = harness.world.get::<Gallery>(gallery).unwrap();
+        assert_eq!(held.players, [OWNER, GUEST]);
+        assert_eq!(held.owner, OWNER);
+        assert!(matches!(held.stage, GalleryStage::Started { .. }));
+        assert!(held.transaction.starts_with("1-1001-"));
+        let notifies = harness.sent::<GalleryStartNotify>();
+        assert_eq!(notifies.len(), 1);
+        let (to, notify) = &notifies[0];
+        assert_eq!(*to, Recipient::Players(vec![OWNER, GUEST]));
+        assert_eq!(notify.end_time, notify.start_time + 60);
+        assert_eq!((notify.player_count, notify.owner_uid), (2, OWNER.0));
+        assert_eq!(harness.sent::<SceneGalleryInfoNotify>().len(), 1);
+        assert_eq!(harness.sequence(), ["9 70 1001 0"]);
+        assert_eq!(harness.events::<GalleryStarted>().len(), 1);
+    }
+
+    #[test]
+    fn a_gallery_cannot_start_twice_in_one_scene() {
+        let mut harness = Harness::new();
+        started(&mut harness, TIMED);
+        let scene = harness.scene();
+
+        let again = start(&mut harness.world, scene, TIMED).unwrap_err();
+
+        assert_eq!(again.retcode(), Retcode::GALLERY_REPEAT_START);
+    }
+
+    #[test]
+    fn a_player_in_one_gallery_cannot_join_another() {
+        let mut harness = Harness::new();
+        started(&mut harness, TIMED);
+        let scene = harness.scene();
+
+        let other = start(&mut harness.world, scene, PREPARED).unwrap_err();
+
+        assert_eq!(other.retcode(), Retcode::FAIL);
+    }
+
+    #[test]
+    fn a_gallery_in_the_wrong_scene_is_refused() {
+        let mut harness = Harness::new();
+        let scene = harness.scene();
+
+        let refused = start(&mut harness.world, scene, ELSEWHERE).unwrap_err();
+
+        assert_eq!(refused.retcode(), Retcode::GALLERY_SCENE_NOT_MEET);
+        assert!(find(&harness.world, scene, ELSEWHERE).is_none());
+    }
+
+    #[test]
+    fn prestart_moves_to_started_when_its_timer_fires() {
+        let mut harness = Harness::new();
+        let gallery = started(&mut harness, PREPARED);
+        let pre = harness.sent::<GalleryPreStartNotify>();
+        assert_eq!(pre.len(), 1);
+        assert!(harness.sent::<GalleryStartNotify>().is_empty());
+        assert_eq!(harness.sequence(), ["9 3300 1002 0"]);
+
+        harness.advance(Duration::from_secs(10));
+
+        let stage = harness.world.get::<Gallery>(gallery).unwrap().stage;
+        let GalleryStage::Started { start_s, end_s } = stage else {
+            panic!("{stage:?}");
+        };
+        assert_eq!(start_s, pre[0].1.pre_start_end_time);
+        assert_eq!(end_s, start_s);
+        assert_eq!(harness.sent::<GalleryStartNotify>().len(), 1);
+    }
+
+    #[test]
+    fn a_co_op_start_does_not_prepare() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+
+        let gallery = started(&mut harness, PREPARED);
+
+        let stage = harness.world.get::<Gallery>(gallery).unwrap().stage;
+        assert!(matches!(stage, GalleryStage::Started { .. }));
+    }
+
+    #[test]
+    fn the_duration_timer_stops_it_as_time_up() {
+        let mut harness = Harness::new();
+        let gallery = started(&mut harness, TIMED);
+        harness.sequence();
+
+        harness.advance(Duration::from_secs(60));
+
+        assert!(harness.world.get_entity(gallery).is_err());
+        let stops = harness.sent::<GalleryStopNotify>();
+        assert_eq!(stops[0].1.reason.0, StopReason::TimeUp.code() as i32);
+        assert_eq!(harness.sequence(), ["9 71 1001 0"]);
+    }
+
+    #[test]
+    fn stop_is_idempotent() {
+        let mut harness = Harness::new();
+        let gallery = started(&mut harness, TIMED);
+
+        stop(&mut harness.world, gallery, StopReason::LuaFail);
+        stop(&mut harness.world, gallery, StopReason::LuaFail);
+        harness.settle();
+
+        assert_eq!(harness.sent::<GalleryStopNotify>().len(), 1);
+        assert_eq!(harness.events::<GallerySettled>().len(), 1);
+        assert!(find(&harness.world, harness.scene(), TIMED).is_none());
+    }
+
+    #[test]
+    fn a_lua_fail_is_an_interrupt_on_the_stop_event() {
+        let mut harness = Harness::new();
+        let gallery = started(&mut harness, TIMED);
+        harness.sequence();
+
+        stop(&mut harness.world, gallery, StopReason::LuaFail);
+        harness.settle();
+
+        assert_eq!(harness.sequence(), ["9 71 1001 1"]);
+    }
+
+    #[test]
+    fn stopping_emits_one_settled_event_per_player() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        let gallery = started(&mut harness, TIMED);
+
+        stop(&mut harness.world, gallery, StopReason::LuaSuccess);
+        harness.settle();
+
+        let settled = harness.events::<GallerySettled>();
+        let uids: Vec<Uid> = settled.iter().map(|event| event.uid).collect();
+        assert_eq!(uids, [OWNER, GUEST]);
+        assert!(settled[0].result.success);
+        assert_eq!(settled[0].gallery_id, TIMED);
+    }
+
+    #[test]
+    fn the_owner_leaving_the_scene_stops_the_gallery() {
+        let mut harness = Harness::new();
+        let gallery = started(&mut harness, TIMED);
+        harness.sequence();
+
+        harness.transfer(OWNER, OTHER_SCENE);
+
+        assert!(harness.world.get_entity(gallery).is_err());
+        let sequence = harness.sequence();
+        assert_eq!(sequence[0], "9 120 3 5");
+        let stops = harness.sent::<GalleryStopNotify>();
+        assert_eq!(
+            stops[0].1.reason.0,
+            StopReason::OwnerLeaveScene.code() as i32
+        );
+    }
+
+    #[test]
+    fn a_guest_leaving_the_scene_only_raises_the_leave_event() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        let gallery = started(&mut harness, TIMED);
+        harness.sequence();
+
+        harness.transfer(GUEST, OTHER_SCENE);
+
+        assert!(harness.world.get_entity(gallery).is_ok());
+        assert_eq!(harness.sequence(), ["9 120 3 5"]);
+    }
+
+    #[test]
+    fn a_type_without_a_kind_module_runs_on_the_base() {
+        let mut harness = Harness::new();
+
+        let gallery = started(&mut harness, TIMED);
+
+        let held = harness.world.get::<Gallery>(gallery).unwrap();
+        assert_eq!(held.kind, GalleryKind::General);
+        assert!(matches!(held.stage, GalleryStage::Started { .. }));
+    }
+
+    #[test]
+    fn a_started_gallery_with_a_revive_point_sets_an_after_last_valid_override() {
+        let mut harness = Harness::new();
+
+        started(&mut harness, TIMED);
+
+        let scene = harness.scene();
+        let over = *harness.world.get::<ReviveOverride>(scene).unwrap();
+        assert_eq!((over.pos, over.rot), (REVIVE_POS, REVIVE_ROT));
+        assert_eq!(
+            over.slot,
+            open_shen_world_scene::enter::ReviveSlot::AfterLastValid
+        );
+    }
+
+    #[test]
+    fn stop_removes_the_revive_override() {
+        let mut harness = Harness::new();
+        let gallery = started(&mut harness, TIMED);
+
+        stop(&mut harness.world, gallery, StopReason::LuaSuccess);
+
+        assert!(
+            harness
+                .world
+                .get::<ReviveOverride>(harness.scene())
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn progress_events_reach_the_control_group_and_coalesce_the_info_notify() {
+        let mut harness = Harness::new();
+        let gallery = started(&mut harness, TIMED);
+        harness.sequence();
+        harness.drain();
+        let stages = vec![0, 10, 20];
+        let world = &mut harness.world;
+        init_progress(world, gallery, "score", stages, 0, 1, ScoreType::Degrade).unwrap();
+
+        add_progress_score(&mut harness.world, gallery, "score", 15).unwrap();
+        add_progress_score(&mut harness.world, gallery, "score", 10).unwrap();
+        harness.settle();
+
+        assert_eq!(harness.sequence(), ["9 79 1 1", "9 81 0 0"]);
+        let infos = harness.sent::<SceneGalleryInfoNotify>();
+        assert_eq!(infos.len(), 1);
+        let info = infos[0].1.gallery_info.clone().unwrap();
+        assert_eq!(info.progress_info_list[0].progress, 20);
+        assert_eq!(info.progress_info_list[0].progress_stage_list, [0, 10, 20]);
+    }
+
+    #[test]
+    fn a_second_progress_with_the_same_key_is_refused() {
+        let mut harness = Harness::new();
+        let gallery = started(&mut harness, TIMED);
+        let world = &mut harness.world;
+        init_progress(world, gallery, "k", vec![0, 5], 0, 0, ScoreType::Degrade).unwrap();
+
+        let again = init_progress(world, gallery, "k", vec![0, 5], 0, 0, ScoreType::Degrade);
+
+        assert_eq!(again, Err(Retcode::FAIL));
+    }
+}
