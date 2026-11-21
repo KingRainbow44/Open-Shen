@@ -98,7 +98,7 @@ guests (`050_WORLD_DUNGEON`).
 - `071_FEATURE_MATCH` and `037_MULTI_MATCH_MP`: 071 (a leaf, which cannot name a game type)
   defines the intents `SetWorldMpMode { host }`, `PreApproveGuests { host, guests, until }` (one
   per agreed guest, `until = now + 360 s`, multi's slot for that guest) and `JoinHostWorld { uid,
-  host }`; this plan executes them (mechanism 2) with `coop::set_world_mp_mode`,
+  host, match_type }`; this plan executes them (mechanism 2) with `coop::set_world_mp_mode`,
   `coop::pre_approve(&mut World, host: Uid, guests: &[Uid], until: UnixMillis)` and
   `CoopReason::MatchJoin`. The world events `PlayerJoinedWorld
   { host, uid }` and `PlayerLeftWorld { host, uid }` are defined here; their game-side subscriber
@@ -531,9 +531,14 @@ pub fn pre_approve(world: &mut World, host: Uid, guests: &[Uid], until: UnixMill
   the `AllowedGuests` entry until `until` instead of `enter_ttl`; a refusal is logged at `warn!`
   and the guest's admission then falls back (`RET_MP_PLAYER_NOT_ALLOW_ENTER`).
 - `JoinHostWorld` is executed on the guest's world: `guest_can_apply` without the in-flight check,
-  then `leave_world(uid, Transfer(player_uid = host))` with `CoopReason::MatchJoin`. The
+  then 071's `join::agreed_result` (`PlayerMatchAgreedResultNotify`: `REASON_SUCC`, or
+  `REASON_SELF_MP_UNAVAILABLE` when the check refuses and the guest stays home), then
+  `leave_world(uid, Transfer(player_uid = host))` with `CoopReason::MatchJoin`. The
   reason picks the enter reason 041 uses; admission on the host is the same `AllowedGuests` check
-  as an accepted apply.
+  as an accepted apply. Official sends `REASON_SUCC` from the host after its own checks
+  (`onPlayerApplyEnterMpAfterMatchAgreedNotify`, `REASON_TARGET_SCENE_CANNOT_ENTER` on a refusal);
+  that host-side answer, and `PreApproveGuests` reaching the host before the guest does (multi
+  pushes `GuestAgreed` to both worlds at once), are open follow-ups for 033 and 037.
 
 When a guest is admitted or leaves, 033 publishes the world's co-op entry to multi
 (`R.multi.mp.status.update` with the player count, `R.multi.mp.status.remove` when the host
@@ -1078,6 +1083,8 @@ Unit tests:
   `set_world_mp_mode_leaves_a_multiplayer_world_alone`,
   `set_world_mp_mode_outside_the_own_world_does_nothing`,
   `a_guest_after_set_world_mp_mode_does_not_jump_the_host_again`,
+  `a_matched_guest_free_to_leave_is_told_its_join_succeeded`,
+  `a_matched_guest_that_may_not_leave_is_told_its_mp_is_unavailable`,
   `the_first_guest_switches_the_world_to_multi_and_jumps_the_host_in_place`,
   `the_host_is_not_jumped_while_entering_a_scene`,
   `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`,
@@ -1641,3 +1648,7 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `warn!`) and `JoinHostWorld` (`guest_can_apply` with `InFlight::Ignored`, then the deferred
   `leave_world` to the host's world, whose admission picks `TeamJoin` as `CoopReason::MatchJoin`
   would); registered by the co-op plugin, so the game links `open-shen-feature-match`.
+- [11-21-2026] (04:27:22) On `feat/feature-match`, after review: `JoinHostWorld` carries the match
+  type and its executor answers the guest with 071's `agreed_result` (`REASON_SUCC` before the
+  move, `REASON_SELF_MP_UNAVAILABLE` when `guest_can_apply` refuses). The host-side answer and the
+  pre-approval ordering stay open.

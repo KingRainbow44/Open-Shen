@@ -12,16 +12,20 @@ pushes, general match bans, drafts and the mp play and scene play records.
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_match`.
 - `proto/save.proto`: Save messages `MatchCompBin`, `PunishBin`, `PlayRecordBin`; pinned by
   `proto/schema.lock`.
-- `src/draft.rs`: `DraftOwnerStartInviteReq` (official start checks, activity execs refused as
-  closed), `guest_reply` for both rounds (not registered: the base requests carry no command id),
-  the result notifies, `RunDraftExec` and `DraftExec`.
+- `src/draft.rs`: `DraftOwnerStartInviteReq` (official start checks, activity and island party
+  execs refused as closed, a lone owner's draft run at once), `guest_reply` for both rounds (not
+  registered: the base requests carry no command id), the second round only for flagged rows, the
+  result notifies, `RunDraftExec` and `DraftExec`.
   - [ ] **In-game:** once the protocol maps the draft guest replies, as host with a guest in the
     world start a gallery draft at its NPC; the guest gets the invite, both confirm twice, and
     the gallery starts (or the seam's failure notice while 051 is not built).
   - [ ] **In-game:** as host with a guest in the world, start a draft whose exec is an activity
     minigame; the start is refused and no invite reaches the guest.
+  - [ ] **In-game:** alone in the own world, start a gallery draft at its NPC; no invite shows and
+    the gallery starts at once (or the seam's failure notice while 051 is not built).
 - `src/events.rs`: `MatchEvent` and `on_match_event`: multi's pushes into state, the confirm
-  prompts, the general and card game confirm and dismiss notifies, bans for general refusers.
+  prompts, the general and card game confirm and dismiss notifies, a formed team's play started
+  by its first member.
   - [ ] **In-game:** two accounts match the same domain; the single player sees the confirm
     prompt and accepts; the guest loads into the host's world, the host opens the domain team at
     the entrance and both enter together.
@@ -31,9 +35,10 @@ pushes, general match bans, drafts and the mp play and scene play records.
     prompt, both accept, and both load into one duel table.
 - `src/facts.rs`: `MatchFacts`, the world facts the checks read; written by the seam only.
 - `src/invite.rs`: `InviteFlow`, `InviteOutcome`, `ActiveInvite`, `Stage`, the deadline timer and
-  a leaving guest's refusal.
+  a leaving guest's refusal, whatever it answered.
 - `src/join.rs`: The intents `SetWorldMpMode`, `PreApproveGuests` (360 s `SLOT`),
-  `JoinHostWorld`, `StartMatchedPlay`; membership reports and the 10 s unit sync timer.
+  `JoinHostWorld`, `StartMatchedPlay`; `agreed_result` for 033's join executor; membership reports
+  and the 10 s unit sync timer.
 - `src/lib.rs`: `PLUGIN` (`feature-match`), `MAX_WORLD_PLAYERS`, the logout cancel.
 - `src/match_state.rs`: `MatchState`, `MatchTarget`, `MatchReply`, `RemoveReason`, the info and
   stop notifies, the co-op setting, `on_member_joined`, `on_member_left`, `on_team_started`.
@@ -42,9 +47,10 @@ pushes, general match bans, drafts and the mp play and scene play records.
 - `src/persist.rs`: The `feature-match/match` save part: bans and play records.
 - `src/play.rs`: `PlayRecords`, `PlayRecord`, `PlayKind`, `on_play_opened`, `on_play_closed`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
-- `src/punish.rs`: `MatchPunish`, `punish`, `ban_end`, `refresh`, `DAILY_RECOVER`,
-  `PlayerGetForceQuitBanInfoReq`.
-- `src/request.rs`: `check_start`, `PlayerStartMatchReq` (answered after multi),
+- `src/punish.rs`: `MatchPunish`, `punish` (the force quit hook for the plays), `ban_end`,
+  `refresh`, `DAILY_RECOVER`, `PlayerGetForceQuitBanInfoReq` (answered empty while hide and seek
+  is stub-only).
+- `src/request.rs`: `check_start`, `PlayerStartMatchReq` (answered before multi is called),
   `PlayerCancelMatchReq`, `PlayerConfirmMatchReq`, the intents `StartMatch`, `CancelMatch`,
   `ConfirmMatch`, `ReportMatchMember`, `SyncMatchUnit`, `MatchPlayer`, `MultiReply` and
   `on_match_reply`.
@@ -56,4 +62,4 @@ pushes, general match bans, drafts and the mp play and scene play records.
     cancelling. Start card game matching; the setting does not change.
 - `src/testing.rs`: Test-only `Harness` over a hand-built pack, with every intent captured.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 punish rows and the
-  148 drafts, 17 of them galleries.
+  148 drafts, 11 of them galleries.
