@@ -1,0 +1,860 @@
+//! Engine packs, views and operations as the base client's GCG messages.
+
+use std::collections::BTreeMap;
+
+use open_shen_gcg_engine::{
+    CardCatalog, CardGuid, CardSnapshot, Controller, DamageElement, DieFace, Duel, DuelTime, Msg,
+    Operation, Pack, Phase, SkillId, Zone,
+};
+use open_shen_proto::game::{
+    GCGActionType, GCGCard, GCGClientPerformType, GCGControllerShowInfo, GCGDiceSideType, GCGDuel,
+    GCGEndReason, GCGGameBriefData, GCGGameBusinessType, GCGMessage, GCGMessagePack,
+    GCGMessagePackNotify, GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardUpdate, GCGMsgCharDie,
+    GCGMsgClientPerform, GCGMsgCostDice, GCGMsgDiceReroll, GCGMsgDiceRoll, GCGMsgDuelDataChange,
+    GCGMsgGameOver, GCGMsgModifyAdd, GCGMsgModifyRemove, GCGMsgMoveCard, GCGMsgNewCard,
+    GCGMsgOpTimer, GCGMsgPass, GCGMsgPhaseChange, GCGMsgReactionBegin, GCGMsgReactionEnd,
+    GCGMsgRemoveCards, GCGMsgSelectOnStage, GCGMsgSkillResult, GCGMsgTokenChange,
+    GCGMsgUpdateController, GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPhase,
+    GCGPhaseType, GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGToken, GCGZone, GCGZoneType,
+    ProfilePicture, gcg_message, gcg_operation,
+};
+
+/// Who sits in a seat, as the brief and the duel's show info name them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SeatShow {
+    pub(crate) uid: u32,
+    pub(crate) nickname: String,
+    pub(crate) head_avatar_id: u32,
+    pub(crate) head_costume_id: u32,
+}
+
+/// What `GCGGameBriefData` and `GCGDuel` say about the room rather than the board.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RoomMeta {
+    pub(crate) duel_id: u32,
+    pub(crate) verify_code: u32,
+    pub(crate) business: u32,
+    pub(crate) game_id: u32,
+    /// Indexed by `Controller::index`; an AI seat shows uid 0.
+    pub(crate) seats: [SeatShow; 2],
+    /// Wall clock milliseconds at `DuelTime(0)`; the client's timers read wall time.
+    pub(crate) epoch_ms: u64,
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub(crate) enum WireError {
+    #[error("operation has no op set")]
+    Empty,
+    #[error("operation {0} is not supported")]
+    Unsupported(&'static str),
+    #[error("card guid 0")]
+    ZeroGuid,
+}
+
+/// One notify for `packs`, already rendered for its viewer.
+pub(crate) fn pack_notify(packs: &[Pack], epoch_ms: u64, server_seq: u32) -> GCGMessagePackNotify {
+    GCGMessagePackNotify {
+        msg_pack_list: packs
+            .iter()
+            .map(|pack| message_pack(pack, epoch_ms))
+            .collect(),
+        server_seq,
+        ..GCGMessagePackNotify::default()
+    }
+}
+
+fn message_pack(pack: &Pack, epoch_ms: u64) -> GCGMessagePack {
+    GCGMessagePack {
+        msg_list: pack
+            .msgs
+            .iter()
+            .map(|msg| GCGMessage {
+                message: Some(message(msg, epoch_ms)),
+                ..GCGMessage::default()
+            })
+            .collect(),
+        action_type: GCGActionType(enum_value(pack.action.wire())),
+        controller_id: pack.controller.map_or(0, Controller::wire),
+        ..GCGMessagePack::default()
+    }
+}
+
+fn message(msg: &Msg, epoch_ms: u64) -> gcg_message::Message {
+    use gcg_message::Message as Out;
+
+    match msg {
+        Msg::PhaseChange {
+            before,
+            after,
+            allowed,
+        } => Out::PhaseChange(GCGMsgPhaseChange {
+            before_phase: phase(*before),
+            after_phase: phase(*after),
+            allow_controller_map: allowed_map(allowed),
+            ..GCGMsgPhaseChange::default()
+        }),
+        Msg::AddCards {
+            controller,
+            zone,
+            cards,
+            reason,
+        } => Out::AddCards(GCGMsgAddCards {
+            card_guid_list: guids(cards),
+            zone: zone_type(*zone),
+            controller_id: controller.wire(),
+            reason: GCGReason(enum_value(reason.wire())),
+            ..GCGMsgAddCards::default()
+        }),
+        Msg::RemoveCards {
+            controller,
+            zone,
+            cards,
+            reason,
+        } => Out::RemoveCards(GCGMsgRemoveCards {
+            card_guid_list: guids(cards),
+            controller_id: controller.wire(),
+            reason: GCGReason(enum_value(reason.wire())),
+            zone: zone_type(*zone),
+            ..GCGMsgRemoveCards::default()
+        }),
+        Msg::MoveCard {
+            controller,
+            from,
+            to,
+            cards,
+            failed,
+            reason,
+        } => Out::MoveCard(GCGMsgMoveCard {
+            fail_guid_list: guids(failed),
+            card_guid_list: guids(cards),
+            to: zone_type(*to),
+            reason: GCGReason(enum_value(reason.wire())),
+            controller_id: controller.wire(),
+            from: zone_type(*from),
+            ..GCGMsgMoveCard::default()
+        }),
+        Msg::NewCard { card } => Out::NewCard(GCGMsgNewCard {
+            card: Some(bare_card(card)),
+            ..GCGMsgNewCard::default()
+        }),
+        Msg::CardUpdate { card } => Out::CardUpdate(GCGMsgCardUpdate {
+            card: Some(bare_card(card)),
+            ..GCGMsgCardUpdate::default()
+        }),
+        Msg::SelectOnStage {
+            controller,
+            card,
+            reason,
+        } => Out::SelectOnStage(GCGMsgSelectOnStage {
+            reason: GCGReason(enum_value(reason.wire())),
+            controller_id: controller.wire(),
+            card_guid: card.get(),
+            ..GCGMsgSelectOnStage::default()
+        }),
+        Msg::DiceRoll {
+            controller,
+            faces,
+            count,
+        } => Out::DiceRoll(GCGMsgDiceRoll {
+            dice_side_list: sides(faces),
+            controller_id: controller.wire(),
+            dice_num: *count,
+            ..GCGMsgDiceRoll::default()
+        }),
+        Msg::DiceReroll {
+            controller,
+            selected,
+            faces,
+        } => Out::DiceReroll(GCGMsgDiceReroll {
+            dice_side_list: sides(faces),
+            select_dice_index_list: selected.clone(),
+            controller_id: controller.wire(),
+            ..GCGMsgDiceReroll::default()
+        }),
+        Msg::CostDice {
+            controller,
+            selected,
+            reason,
+        } => Out::CostDice(GCGMsgCostDice {
+            select_dice_index_list: selected.clone(),
+            controller_id: controller.wire(),
+            reason: GCGReason(enum_value(reason.wire())),
+            ..GCGMsgCostDice::default()
+        }),
+        Msg::AddDice {
+            controller,
+            before,
+            after,
+            reason,
+        } => Out::AddDice(GCGMsgAddDice {
+            before_dice_map: side_map(before),
+            dice_map: side_map(after),
+            change_count: count_change(before.len(), after.len()),
+            controller_id: controller.wire(),
+            reason: GCGReason(enum_value(reason.wire())),
+            ..GCGMsgAddDice::default()
+        }),
+        Msg::TokenChange {
+            card,
+            token,
+            before,
+            after,
+            reason,
+        } => Out::TokenChange(GCGMsgTokenChange {
+            before: token_value(*before),
+            card_guid: card.get(),
+            reason: GCGReason(enum_value(reason.wire())),
+            after: token_value(*after),
+            token_type: token.0,
+            ..GCGMsgTokenChange::default()
+        }),
+        Msg::UseSkill { card, skill } => Out::UseSkill(GCGMsgUseSkill {
+            skill_id: skill.0,
+            card_guid: card.get(),
+            ..GCGMsgUseSkill::default()
+        }),
+        Msg::UseSkillEnd { card, skill } => Out::UseSkillEnd(GCGMsgUseSkillEnd {
+            card_guid: card.get(),
+            skill_id: skill.0,
+            ..GCGMsgUseSkillEnd::default()
+        }),
+        Msg::SkillResult {
+            seq,
+            from_seq,
+            source,
+            target,
+            skill,
+            element,
+            damage,
+            hp_before,
+            hp_after,
+        } => Out::SkillResult(GCGMsgSkillResult {
+            from_result_seq: *from_seq,
+            last_hp: *hp_after,
+            result_seq: *seq,
+            before_hp: *hp_before,
+            skill_id: skill.0,
+            target_card_guid: target.get(),
+            damage: *damage,
+            effect_element: damage_element(*element),
+            src_card_guid: source.get(),
+            ..GCGMsgSkillResult::default()
+        }),
+        Msg::ReactionBegin { card, skill } => Out::ReactionBegin(GCGMsgReactionBegin {
+            skill_id: skill.0,
+            card_guid: card.get(),
+            ..GCGMsgReactionBegin::default()
+        }),
+        Msg::ReactionEnd { skill } => Out::ReactionEnd(GCGMsgReactionEnd {
+            skill_id: skill.0,
+            ..GCGMsgReactionEnd::default()
+        }),
+        Msg::ModifyAdd {
+            controller,
+            owner,
+            cards,
+            reason,
+        } => Out::ModifyAdd(GCGMsgModifyAdd {
+            card_guid_list: guids(cards),
+            controller_id: controller.wire(),
+            reason: GCGReason(enum_value(reason.wire())),
+            owner_card_guid: owner.get(),
+            ..GCGMsgModifyAdd::default()
+        }),
+        Msg::ModifyRemove {
+            controller,
+            owner,
+            cards,
+            reason,
+        } => Out::ModifyRemove(GCGMsgModifyRemove {
+            card_guid_list: guids(cards),
+            reason: GCGReason(enum_value(reason.wire())),
+            controller_id: controller.wire(),
+            owner_card_guid: owner.get(),
+            ..GCGMsgModifyRemove::default()
+        }),
+        Msg::Pass { controller } => Out::Pass(GCGMsgPass {
+            controller_id: controller.wire(),
+            ..GCGMsgPass::default()
+        }),
+        Msg::UpdateController { allowed } => Out::UpdateController(GCGMsgUpdateController {
+            allow_controller_map: allowed_map(allowed),
+            ..GCGMsgUpdateController::default()
+        }),
+        Msg::DuelDataChange { round } => Out::DuelDataChange(GCGMsgDuelDataChange {
+            round: *round,
+            ..GCGMsgDuelDataChange::default()
+        }),
+        Msg::ClientPerform { kind, params } => Out::ClientPerform(GCGMsgClientPerform {
+            param_list: params.clone(),
+            perform_type: GCGClientPerformType(enum_value(kind.wire())),
+            ..GCGMsgClientPerform::default()
+        }),
+        Msg::CharDie { card } => Out::CharDie(GCGMsgCharDie {
+            card_guid: card.get(),
+            ..GCGMsgCharDie::default()
+        }),
+        Msg::OpTimer {
+            controller,
+            phase: timed,
+            begin,
+            deadline,
+        } => Out::OpTimer(op_timer(*controller, *timed, *begin, *deadline, epoch_ms)),
+        Msg::GameOver { winner, reason } => Out::GameOver(GCGMsgGameOver {
+            end_reason: GCGEndReason(enum_value(reason.wire())),
+            win_controller_id: winner.map_or(0, Controller::wire),
+            ..GCGMsgGameOver::default()
+        }),
+    }
+}
+
+/// A stop (official `tryStop`) carries only its controller and a zero deadline.
+fn op_timer(
+    controller: Controller,
+    timed: Phase,
+    begin: DuelTime,
+    deadline: DuelTime,
+    epoch_ms: u64,
+) -> GCGMsgOpTimer {
+    if deadline == DuelTime(0) {
+        return GCGMsgOpTimer {
+            controller_id: controller.wire(),
+            ..GCGMsgOpTimer::default()
+        };
+    }
+
+    GCGMsgOpTimer {
+        time_stamp: epoch_ms + deadline.0,
+        controller_id: controller.wire(),
+        phase: phase(timed),
+        begin_time: epoch_ms + begin.0,
+        ..GCGMsgOpTimer::default()
+    }
+}
+
+/// The opponent's duel as `viewer` sees it, for `GCGAskDuelRsp`.
+pub(crate) fn duel_snapshot(
+    duel: &Duel,
+    catalog: &CardCatalog,
+    viewer: Controller,
+    meta: &RoomMeta,
+    server_seq: u32,
+) -> GCGDuel {
+    let view = duel.view(viewer);
+    let field_list = view
+        .fields
+        .iter()
+        .map(|field| GCGPlayerField {
+            hand_zone: Some(zone(&field.hand)),
+            on_stage_zone: Some(zone(&field.combat_statuses)),
+            summon_zone: Some(zone(&field.summons)),
+            character_zone: Some(zone(&field.characters)),
+            modify_zone_map: modify_zones(duel, &field.characters),
+            dice_side_list: sides(&field.dice),
+            assist_zone: Some(zone(&field.supports)),
+            controller_id: field.controller.wire(),
+            deck_card_num: count(field.deck_count),
+            field_show_id: field.field_show,
+            card_back_show_id: field.card_back,
+            is_passed: field.passed,
+            dice_count: count(field.dice_count),
+            on_stage_character_guid: field.active.map_or(0, CardGuid::get),
+            ..GCGPlayerField::default()
+        })
+        .collect();
+    let op_timer_list = view
+        .timers
+        .iter()
+        .map(|timer| GCGOpTimer {
+            begin_time: meta.epoch_ms + timer.begin.0,
+            time_stamp: meta.epoch_ms + timer.deadline.0,
+            controller_id: timer.controller.wire(),
+            ..GCGOpTimer::default()
+        })
+        .collect();
+    let allowed: Vec<Controller> = Controller::ALL
+        .into_iter()
+        .filter(|controller| view.awaiting.waits_for(*controller))
+        .collect();
+    let phase_info = GCGPhase {
+        allow_controller_map: allowed_map(&allowed),
+        phase_type: phase(view.phase),
+        ..GCGPhase::default()
+    };
+
+    GCGDuel {
+        card_list: view
+            .cards
+            .iter()
+            .map(|card| card_with_skills(card, catalog))
+            .collect(),
+        show_info_list: show_infos(meta),
+        phase: Some(phase_info),
+        field_list,
+        op_timer_list,
+        round: view.round,
+        game_id: meta.game_id,
+        server_seq,
+        cur_controller_id: view.current.wire(),
+        controller_id: viewer.wire(),
+        business_type: GCGGameBusinessType(enum_value(meta.business)),
+        ..GCGDuel::default()
+    }
+}
+
+fn show_infos(meta: &RoomMeta) -> Vec<GCGControllerShowInfo> {
+    Controller::ALL
+        .into_iter()
+        .map(|controller| {
+            let seat = &meta.seats[controller.index()];
+            GCGControllerShowInfo {
+                profile_picture: Some(picture(seat)),
+                nick_name: seat.nickname.clone(),
+                controller_id: controller.wire(),
+                ..GCGControllerShowInfo::default()
+            }
+        })
+        .collect()
+}
+
+/// `GCGGameBriefData` for the create reply and a relog; `faces` holds each seat's card faces.
+pub(crate) fn brief(
+    meta: &RoomMeta,
+    decks: [&[u32]; 2],
+    faces: [&BTreeMap<u32, u32>; 2],
+) -> GCGGameBriefData {
+    let player_brief_list = Controller::ALL
+        .into_iter()
+        .map(|controller| {
+            let seat = &meta.seats[controller.index()];
+            GCGPlayerBriefData {
+                profile_picture: Some(picture(seat)),
+                card_id_list: decks[controller.index()].to_vec(),
+                card_face_map: faces[controller.index()].clone(),
+                nick_name: seat.nickname.clone(),
+                controller_id: controller.wire(),
+                uid: seat.uid,
+                ..GCGPlayerBriefData::default()
+            }
+        })
+        .collect();
+
+    GCGGameBriefData {
+        player_brief_list,
+        game_uid: meta.duel_id,
+        verify_code: meta.verify_code,
+        business_type: GCGGameBusinessType(enum_value(meta.business)),
+        game_id: meta.game_id,
+        ..GCGGameBriefData::default()
+    }
+}
+
+/// The client's operation as the engine's; vehicle and discover operations are not built.
+pub(crate) fn operation_from(op: &GCGOperation) -> Result<Operation, WireError> {
+    use gcg_operation::Op;
+
+    let Some(op) = &op.op else {
+        return Err(WireError::Empty);
+    };
+
+    let operation = match op {
+        Op::OpRedraw(redraw) => Operation::Redraw {
+            cards: card_guids(&redraw.card_list)?,
+        },
+        Op::OpSelectOnStage(select) => Operation::SelectOnStage {
+            character: card_guid(select.card_guid)?,
+            dice: select.cost_dice_index_list.clone(),
+        },
+        Op::OpReroll(reroll) => Operation::Reroll {
+            dice: reroll.dice_index_list.clone(),
+        },
+        Op::OpAttack(attack) => Operation::Attack {
+            skill: SkillId(attack.skill_id),
+            dice: attack.cost_dice_index_list.clone(),
+        },
+        Op::OpPass(_) => Operation::Pass,
+        Op::OpPlayCard(play) => Operation::PlayCard {
+            card: card_guid(play.card_guid)?,
+            dice: play.cost_dice_index_list.clone(),
+            targets: card_guids(&play.target_card_guid_list)?,
+            replace: CardGuid::new(play.replace_card_guid),
+        },
+        Op::OpReboot(reboot) => tune(&reboot.cost_card_guid_list, &reboot.dice_index_list)?,
+        Op::OpSurrender(_) => Operation::Surrender,
+        Op::OpVehicle(_) => return Err(WireError::Unsupported("vehicle")),
+        Op::OpDiscover(_) => return Err(WireError::Unsupported("discover")),
+        Op::OpDiscoverRefresh(_) => return Err(WireError::Unsupported("discover refresh")),
+        Op::OpChangeCharacterIndex(_) => {
+            return Err(WireError::Unsupported("change character index"));
+        }
+    };
+
+    Ok(operation)
+}
+
+/// `GCGOperationReboot` carries lists; tuning spends exactly one card on exactly one die.
+fn tune(cards: &[u32], dice: &[u32]) -> Result<Operation, WireError> {
+    match (cards, dice) {
+        ([card], [die]) => Ok(Operation::Tune {
+            card: card_guid(*card)?,
+            die: *die,
+        }),
+        _ => Err(WireError::Unsupported("reboot of several cards or dice")),
+    }
+}
+
+fn card_guid(raw: u32) -> Result<CardGuid, WireError> {
+    CardGuid::new(raw).ok_or(WireError::ZeroGuid)
+}
+
+fn card_guids(raw: &[u32]) -> Result<Vec<CardGuid>, WireError> {
+    raw.iter().map(|guid| card_guid(*guid)).collect()
+}
+
+fn bare_card(card: &CardSnapshot) -> GCGCard {
+    GCGCard {
+        token_list: card
+            .tokens
+            .iter()
+            .map(|(key, value)| GCGToken {
+                key: key.0,
+                value: token_value(*value),
+                ..GCGToken::default()
+            })
+            .collect(),
+        id: card.id.0,
+        controller_id: card.controller.wire(),
+        face_type: card.face,
+        guid: card.guid.get(),
+        is_show: card.show,
+        ..GCGCard::default()
+    }
+}
+
+/// A shown card lists its skills, as official `GCGCard::toClient` does for the snapshot.
+fn card_with_skills(card: &CardSnapshot, catalog: &CardCatalog) -> GCGCard {
+    let skills = catalog
+        .character(card.id)
+        .map(|character| character.skills.as_slice())
+        .or_else(|| catalog.card(card.id).map(|def| def.skills.as_slice()))
+        .unwrap_or_default();
+
+    GCGCard {
+        skill_id_list: skills.iter().map(|skill| skill.0).collect(),
+        ..bare_card(card)
+    }
+}
+
+fn modify_zones(duel: &Duel, characters: &[CardGuid]) -> BTreeMap<u32, GCGZone> {
+    let mut zones = BTreeMap::new();
+    for guid in characters {
+        let attached = duel
+            .card(*guid)
+            .and_then(|card| card.character.as_ref())
+            .map(|character| character.attachments.as_slice())
+            .unwrap_or_default();
+        if !attached.is_empty() {
+            zones.insert(guid.get(), zone(attached));
+        }
+    }
+
+    zones
+}
+
+fn zone(cards: &[CardGuid]) -> GCGZone {
+    GCGZone {
+        card_list: guids(cards),
+        ..GCGZone::default()
+    }
+}
+
+fn picture(seat: &SeatShow) -> ProfilePicture {
+    ProfilePicture {
+        avatar_id: seat.head_avatar_id,
+        costume_id: seat.head_costume_id,
+        ..ProfilePicture::default()
+    }
+}
+
+fn guids(cards: &[CardGuid]) -> Vec<u32> {
+    cards.iter().map(|card| card.get()).collect()
+}
+
+fn sides(faces: &[DieFace]) -> Vec<GCGDiceSideType> {
+    faces
+        .iter()
+        .map(|face| GCGDiceSideType(enum_value(face.wire())))
+        .collect()
+}
+
+fn side_map(faces: &[DieFace]) -> BTreeMap<u32, GCGDiceSideType> {
+    (0u32..)
+        .zip(faces)
+        .map(|(index, face)| (index, GCGDiceSideType(enum_value(face.wire()))))
+        .collect()
+}
+
+/// Allowed controllers map to 1; official `isAllowController` reads a missing key as 0.
+fn allowed_map(allowed: &[Controller]) -> BTreeMap<u32, u32> {
+    allowed
+        .iter()
+        .map(|controller| (controller.wire(), 1))
+        .collect()
+}
+
+fn phase(phase: Phase) -> GCGPhaseType {
+    GCGPhaseType(enum_value(phase.wire()))
+}
+
+fn zone_type(zone: Zone) -> GCGZoneType {
+    GCGZoneType(enum_value(zone.wire()))
+}
+
+/// `GCGElement`, whose element order matches `GCGDiceSideType`; piercing has no value of its own.
+fn damage_element(element: DamageElement) -> u32 {
+    match element {
+        DamageElement::Physical | DamageElement::Piercing => 0,
+        DamageElement::Of(element) => element.die_side(),
+    }
+}
+
+fn count_change(before: usize, after: usize) -> i32 {
+    let signed = |len: usize| i64::try_from(len).unwrap_or(i64::MAX);
+    i32::try_from(signed(after) - signed(before)).unwrap_or(0)
+}
+
+/// A negative token value never reaches the client; official tokens are unsigned.
+fn token_value(value: i32) -> u32 {
+    u32::try_from(value).unwrap_or(0)
+}
+
+fn count(len: usize) -> u32 {
+    u32::try_from(len).unwrap_or(u32::MAX)
+}
+
+fn enum_value(wire: u32) -> i32 {
+    i32::try_from(wire).expect("client enum values fit an i32")
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_gcg_engine::{ActionKind, CardId, Reason, TokenKey};
+    use open_shen_proto::game::{
+        GCGOperationAttack, GCGOperationPlayCard, GCGOperationReboot, GCGOperationVehicle,
+    };
+    use open_shen_protobuf::Message;
+
+    use super::*;
+
+    fn guid(raw: u32) -> CardGuid {
+        CardGuid::new(raw).unwrap()
+    }
+
+    fn operation(op: gcg_operation::Op) -> GCGOperation {
+        GCGOperation {
+            op: Some(op),
+            ..GCGOperation::default()
+        }
+    }
+
+    #[test]
+    fn pack_notify_encoding_matches_the_golden_bytes() {
+        let pack = Pack {
+            action: ActionKind::Pass,
+            controller: Some(Controller::B),
+            msgs: vec![Msg::Pass {
+                controller: Controller::B,
+            }],
+        };
+
+        let notify = pack_notify(&[pack], 0, 3);
+
+        // msg_pack_list { msg_list { pass { controller_id 2 } } action_type 10 controller_id 2 }
+        let golden = [
+            0x0A, 0x0A, 0x0A, 0x04, 0x42, 0x02, 0x08, 0x02, 0x18, 0x0A, 0x20, 0x02, 0x10, 0x03,
+        ];
+        assert_eq!(notify.encode_to_vec(), golden);
+    }
+
+    #[test]
+    fn a_stopped_timer_maps_to_a_zero_time_stamp_without_phase_or_begin() {
+        let stop = Msg::OpTimer {
+            controller: Controller::A,
+            phase: Phase::Main,
+            begin: DuelTime(0),
+            deadline: DuelTime(0),
+        };
+        let running = Msg::OpTimer {
+            controller: Controller::B,
+            phase: Phase::Main,
+            begin: DuelTime(1_000),
+            deadline: DuelTime(26_000),
+        };
+
+        let gcg_message::Message::OpTimer(stopped) = message(&stop, 1_700_000_000_000) else {
+            panic!("an op timer");
+        };
+        let gcg_message::Message::OpTimer(armed) = message(&running, 1_700_000_000_000) else {
+            panic!("an op timer");
+        };
+
+        assert_eq!(stopped.encode_to_vec(), [0x10, 0x01]);
+        assert_eq!(
+            (armed.begin_time, armed.time_stamp),
+            (1_700_000_001_000, 1_700_000_026_000)
+        );
+        assert_eq!((armed.controller_id, armed.phase), (2, GCGPhaseType::MAIN));
+    }
+
+    #[test]
+    fn a_hidden_card_keeps_its_guid_and_shows_id_zero() {
+        let hidden = CardSnapshot {
+            guid: guid(9),
+            id: CardId(0),
+            controller: Controller::B,
+            zone: Zone::Hand,
+            face: 0,
+            tokens: Vec::new(),
+            show: false,
+            revealed: false,
+        };
+        let shown = CardSnapshot {
+            id: CardId(311101),
+            tokens: vec![(TokenKey::HP, 10)],
+            show: true,
+            ..hidden.clone()
+        };
+
+        let gcg_message::Message::NewCard(hidden) = message(&Msg::NewCard { card: hidden }, 0)
+        else {
+            panic!("a new card");
+        };
+        let gcg_message::Message::CardUpdate(shown) = message(&Msg::CardUpdate { card: shown }, 0)
+        else {
+            panic!("a card update");
+        };
+
+        let hidden = hidden.card.unwrap();
+        assert_eq!((hidden.guid, hidden.id, hidden.is_show), (9, 0, false));
+        let shown = shown.card.unwrap();
+        assert_eq!(
+            (shown.id, shown.is_show, shown.controller_id),
+            (311101, true, 2)
+        );
+        assert_eq!(
+            (shown.token_list[0].key, shown.token_list[0].value),
+            (1, 10)
+        );
+    }
+
+    #[test]
+    fn add_dice_maps_faces_by_index_and_counts_the_change() {
+        let add = Msg::AddDice {
+            controller: Controller::A,
+            before: vec![DieFace::Omni],
+            after: vec![
+                DieFace::Omni,
+                DieFace::Of(open_shen_gcg_engine::Element::Pyro),
+            ],
+            reason: Reason::Reboot,
+        };
+
+        let gcg_message::Message::AddDice(add) = message(&add, 0) else {
+            panic!("add dice");
+        };
+
+        assert_eq!(add.change_count, 1);
+        assert_eq!(add.dice_map[&1], GCGDiceSideType::PYRO);
+        assert_eq!(add.before_dice_map[&0], GCGDiceSideType::PAIMON);
+        assert_eq!(add.reason, GCGReason::REBOOT);
+    }
+
+    #[test]
+    fn operations_map_onto_the_engines_and_vehicles_are_unsupported() {
+        let attack = GCGOperationAttack {
+            cost_dice_index_list: vec![0, 2],
+            skill_id: 11011,
+            ..GCGOperationAttack::default()
+        };
+        let play = GCGOperationPlayCard {
+            cost_dice_index_list: vec![1],
+            target_card_guid_list: vec![3],
+            card_guid: 12,
+            ..GCGOperationPlayCard::default()
+        };
+        let reboot = GCGOperationReboot {
+            dice_index_list: vec![4],
+            cost_card_guid_list: vec![12],
+            ..GCGOperationReboot::default()
+        };
+
+        assert_eq!(
+            operation_from(&operation(gcg_operation::Op::OpAttack(attack))),
+            Ok(Operation::Attack {
+                skill: SkillId(11011),
+                dice: vec![0, 2],
+            })
+        );
+        assert_eq!(
+            operation_from(&operation(gcg_operation::Op::OpPlayCard(play))),
+            Ok(Operation::PlayCard {
+                card: guid(12),
+                dice: vec![1],
+                targets: vec![guid(3)],
+                replace: None,
+            })
+        );
+        assert_eq!(
+            operation_from(&operation(gcg_operation::Op::OpReboot(reboot))),
+            Ok(Operation::Tune {
+                card: guid(12),
+                die: 4,
+            })
+        );
+        let vehicle = gcg_operation::Op::OpVehicle(GCGOperationVehicle::default());
+        assert_eq!(
+            operation_from(&operation(vehicle)),
+            Err(WireError::Unsupported("vehicle"))
+        );
+        assert_eq!(
+            operation_from(&GCGOperation::default()),
+            Err(WireError::Empty)
+        );
+    }
+
+    #[test]
+    fn the_brief_names_both_seats_with_their_decks_and_the_rooms_verify_code() {
+        let meta = RoomMeta {
+            duel_id: 5,
+            verify_code: 77,
+            business: 6,
+            game_id: 1101,
+            seats: [
+                SeatShow {
+                    uid: 10001,
+                    nickname: "Traveler".to_owned(),
+                    head_avatar_id: 10000007,
+                    head_costume_id: 0,
+                },
+                SeatShow::default(),
+            ],
+            epoch_ms: 0,
+        };
+        let faces = BTreeMap::from([(1101, 1)]);
+        let empty = BTreeMap::new();
+
+        let brief = brief(&meta, [&[1101, 311101], &[]], [&faces, &empty]);
+
+        assert_eq!(
+            (brief.game_uid, brief.verify_code, brief.game_id),
+            (5, 77, 1101)
+        );
+        assert_eq!(brief.business_type, GCGGameBusinessType::WORLD_CHALLENGE);
+        let first = &brief.player_brief_list[0];
+        assert_eq!((first.uid, first.controller_id), (10001, 1));
+        assert_eq!(first.card_id_list, [1101, 311101]);
+        assert_eq!(first.card_face_map, faces);
+        assert_eq!(first.profile_picture.as_ref().unwrap().avatar_id, 10000007);
+        assert_eq!(brief.player_brief_list[1].controller_id, 2);
+    }
+}

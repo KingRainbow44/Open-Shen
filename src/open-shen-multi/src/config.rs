@@ -23,6 +23,7 @@ pub struct MultiConfig {
     pub mail: MailConfig,
     pub social: SocialConfig,
     pub r#match: MatchConfig,
+    pub gcg: GcgConfig,
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
     #[serde(skip)]
     pub heartbeat_interval: Duration,
@@ -42,6 +43,7 @@ impl Default for MultiConfig {
             mail: MailConfig::default(),
             social: SocialConfig::default(),
             r#match: MatchConfig::default(),
+            gcg: GcgConfig::default(),
             heartbeat_interval: Duration::from_secs(5),
             resources: ResourcesConfig {
                 path: PathBuf::new(),
@@ -142,6 +144,46 @@ impl Default for MatchConfig {
     }
 }
 
+/// `[multi.gcg]`: card duel hosting.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GcgConfig {
+    /// Room actors per partition.
+    pub shards: usize,
+    /// Only for a rule row without `disconnectTimeOut`.
+    pub reconnect_window_ms: u64,
+    /// The 7.2 rule rows carry no think time this matches, so it is ours.
+    pub ai_think_ms: u64,
+    pub heartbeat_ms: u64,
+    /// How long a finished room still answers `ask` and `back`.
+    pub linger_ms: u64,
+    /// Copied into every duel; none runs no operation timer.
+    pub operation_timers: Option<OperationTimers>,
+}
+
+impl Default for GcgConfig {
+    fn default() -> Self {
+        Self {
+            shards: 4,
+            reconnect_window_ms: 180_000,
+            ai_think_ms: 1000,
+            heartbeat_ms: 10_000,
+            linger_ms: 60_000,
+            operation_timers: None,
+        }
+    }
+}
+
+/// `[multi.gcg.operation_timers]`: the official `turnTime` and its three bonus pools.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct OperationTimers {
+    pub turn_ms: u64,
+    pub start_bonus_ms: u64,
+    pub roll_bonus_ms: u64,
+    pub round_bonus_ms: u64,
+}
+
 /// Reads `[multi]` and `[broker]`.
 pub fn load_config(doc: &ConfigDoc) -> Result<MultiConfig, ConfigError> {
     let mut config: MultiConfig = doc.section_or_default("multi")?;
@@ -193,6 +235,8 @@ fn validate(config: &MultiConfig) -> Result<(), (&'static str, String)> {
             "match.gcg_team_confirm_ms",
             config.r#match.gcg_team_confirm_ms == 0,
         ),
+        ("gcg.shards", config.gcg.shards == 0),
+        ("gcg.heartbeat_ms", config.gcg.heartbeat_ms == 0),
     ];
     if let Some((key, _)) = zero.into_iter().find(|&(_, is_zero)| is_zero) {
         return Err((key, "must be above 0".into()));
@@ -358,6 +402,26 @@ mod tests {
             matches!(missing, Err(ConfigError::MissingSection(_))),
             "{missing:?}"
         );
+    }
+
+    #[test]
+    fn the_gcg_section_runs_no_operation_timer_by_default_and_refuses_zero() {
+        let gcg = load("").unwrap().gcg;
+        assert_eq!((gcg.shards, gcg.reconnect_window_ms), (4, 180_000));
+        assert_eq!(
+            (gcg.ai_think_ms, gcg.heartbeat_ms, gcg.linger_ms),
+            (1000, 10_000, 60_000)
+        );
+        assert_eq!(gcg.operation_timers, None);
+
+        let set = load("[multi.gcg.operation_timers]\nturn_ms = 25000\nround_bonus_ms = 60000");
+        let timers = set.unwrap().gcg.operation_timers.unwrap();
+        assert_eq!((timers.turn_ms, timers.round_bonus_ms), (25_000, 60_000));
+        assert_eq!((timers.start_bonus_ms, timers.roll_bonus_ms), (0, 0));
+        for key in ["shards", "heartbeat_ms"] {
+            let zero = load(&format!("[multi.gcg]\n{key} = 0"));
+            assert_eq!(rejected_key(zero), format!("gcg.{key}"));
+        }
     }
 
     #[test]

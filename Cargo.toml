@@ -50,6 +50,7 @@ open-shen-feature-tower = { path = "crates/open-shen-feature-tower" }
 open-shen-feature-widget = { path = "crates/open-shen-feature-widget" }
 open-shen-game = { path = "src/open-shen-game" }
 open-shen-gate = { path = "src/open-shen-gate" }
+open-shen-gcg-engine = { path = "crates/open-shen-gcg-engine" }
 open-shen-kcp = { path = "crates/open-shen-kcp" }
 open-shen-lua = { path = "crates/open-shen-lua" }
 open-shen-multi = { path = "src/open-shen-multi" }

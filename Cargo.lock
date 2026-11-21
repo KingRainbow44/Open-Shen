@@ -3178,6 +3178,8 @@ dependencies = [
  "open-shen-bootstrap",
  "open-shen-common",
  "open-shen-data",
+ "open-shen-gcg-engine",
+ "open-shen-proto",
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",
  "open-shen-resources",
