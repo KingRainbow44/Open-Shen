@@ -19,7 +19,7 @@ use open_shen_world_scene::enter::{
     ScenePresence, TransferDest, TransferReason, announce_point_unlock, begin_transfer,
     check_point_reach,
 };
-use open_shen_world_scene::events::EnteredScene;
+use open_shen_world_scene::events::SceneInitFinished;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::world::WorldState;
@@ -34,8 +34,8 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(send_marks);
 }
 
-/// Official `playerEnterScene` sends every map pin on each scene entry, login included.
-fn send_marks(world: &mut World, event: &EnteredScene) {
+/// Official `playerEnterScene` sends every map pin on each entry, same-scene teleports included.
+fn send_marks(world: &mut World, event: &SceneInitFinished) {
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         notify_all_marks(world, player);
     }
@@ -294,7 +294,10 @@ pub(super) fn retcode(result: Result<(), Retcode>) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::MessageKind;
+
     use super::*;
+    use crate::coop::testing::{self, HOST};
 
     #[test]
     fn a_teleport_to_another_scene_needs_a_world_or_a_room() {
@@ -315,5 +318,28 @@ mod tests {
         assert_eq!(far, Retcode::DISTANCE_LONG);
         let unknown = reach_retcode(SceneRetcode::NOT_FOUND_CONFIG);
         assert_eq!(unknown, Retcode::NOT_FOUND_CONFIG);
+    }
+
+    #[test]
+    fn a_same_scene_entry_sends_every_map_pin() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        testing::emitted::<SceneInitFinished>(&mut world, &registry);
+        world.resource_mut::<Outbox>().take();
+
+        let finished = SceneInitFinished {
+            uid: HOST,
+            scene_id: SceneId(3),
+        };
+        emit(&mut world, finished);
+        testing::emitted::<SceneInitFinished>(&mut world, &registry);
+
+        let sent = world.resource_mut::<Outbox>().take();
+        let marks = sent.iter().filter(|outbound| {
+            outbound.to == Recipient::Player(HOST)
+                && outbound.packet.kind() == MessageKind::AllMarkPointNotify
+        });
+        assert_eq!(marks.count(), 1);
     }
 }
