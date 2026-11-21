@@ -88,8 +88,9 @@ The game server: world tasks, login and save, offline operations.
     nothing; once A switches to "enter freely", B's next refresh shows A.
   - [ ] **In-game:** A, listed and entering freely, takes three guests; client E's co-op list no
     longer shows A, and shows it again after one guest leaves.
-  - [ ] **In-game:** logged in with the wish menu showing no banner, set an operator
-    `GachaBanner` calendar entry for a seeded banner through admin, then reopen the wish menu;
+  - [ ] **In-game:** logged in with no wish banner open (the wish menu gives the wish-unavailable
+    result), set an operator `GachaBanner` calendar entry for a seeded banner through admin, then
+    reopen the wish menu;
     the banner shows with the entry's end date, without a relog.
   - [ ] **In-game:** with an operator `GachaBanner` entry set, restart the game server and log in
     fresh; the first open of the wish menu shows the banner.
