@@ -15,6 +15,7 @@ pub mod proto;
 pub mod revive;
 pub mod settle;
 pub mod statue;
+pub mod tower;
 
 #[cfg(test)]
 mod testing;
@@ -40,6 +41,10 @@ pub use settle::{
     DungeonOutcome, DungeonSettled, FailReason, PlayerSettle, PlayerStats, SettleResult, settle,
 };
 pub use statue::{StatueClaims, StatuePlan};
+pub use tower::{
+    Moment, StarCond, TowerEnterFailed, TowerLevelPlan, TowerOutcome, TowerRun, add_buff,
+    enter_level, outcome, star_met, surrender,
+};
 
 pub const PLUGIN: Plugin = Plugin {
     name: "world-dungeon",
@@ -56,6 +61,10 @@ fn build(r: &mut Registrar) {
     r.on_event(instance::on_left_scene);
     r.on_event(instance::on_monster_died);
     r.on_event(instance::on_transfer_finished);
+    r.on_event(tower::on_challenge_finished);
+    r.on_event(tower::on_challenge_started);
+    r.on_event(tower::on_settled);
+    r.on_event(tower::on_transfer_finished);
     r.on_event(candidate::on_avatar_died);
     r.on_event(candidate::on_left_scene);
     r.on_event(candidate::on_member_left);

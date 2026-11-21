@@ -39,6 +39,7 @@ pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
 pub(crate) const BIG_WORLD: SceneId = SceneId(3);
 pub(crate) const DUNGEON_SCENE: SceneId = SceneId(20007);
+pub(crate) const TOWER_SCENE: SceneId = SceneId(20008);
 pub(crate) const QUEST: QuestId = QuestId(99902);
 /// Single player, passed by `QUEST`, five revives ten seconds apart, 20 s fail countdown.
 pub(crate) const FIGHT: DungeonId = DungeonId(6);
@@ -52,6 +53,10 @@ pub(crate) const TRIAL: DungeonId = DungeonId(9);
 pub(crate) const COOP: DungeonId = DungeonId(10);
 /// Co-op, and a candidate team of two at most.
 pub(crate) const CHESS: DungeonId = DungeonId(11);
+/// A tower level in `DUNGEON_SCENE`, passed by `QUEST`.
+pub(crate) const TOWER: DungeonId = DungeonId(12);
+/// The next tower level, in its own scene `TOWER_SCENE`, passed by `QUEST`.
+pub(crate) const TOWER_NEXT: DungeonId = DungeonId(13);
 /// Scene 3's dungeon entrance, its `tranPos` at (100, 0, 50) facing 90.
 pub(crate) const ENTRANCE: PointId = PointId(10);
 pub(crate) const ENTRANCE_TRAN_POS: Vec3 = Vec3::new(100.0, 0.0, 50.0);
@@ -120,6 +125,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::DungeonLeft>);
         r.on_event(record::<crate::DungeonStatueClaimed>);
         r.on_event(record::<crate::candidate::CandidateTeamStarted>);
+        r.on_event(record::<crate::TowerEnterFailed>);
         r.on_event(team_info);
     },
 };
@@ -185,6 +191,11 @@ fn scene_tables(dungeon_subtype: &str) -> SceneTables {
             id: DUNGEON_SCENE,
             scene_type: SceneType::Dungeon,
             subtype: dungeon_subtype.into(),
+            ..SceneRow::default()
+        },
+        SceneRow {
+            id: TOWER_SCENE,
+            scene_type: SceneType::Dungeon,
             ..SceneRow::default()
         },
     ];
@@ -278,6 +289,11 @@ fn dungeon_tables() -> DungeonTables {
             ..dungeon(COOP, "DUNGEON_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
         },
         dungeon(CHESS, "DUNGEON_CHESS", "INVOLVE_SINGLE_MULTIPLE"),
+        dungeon(TOWER, "DUNGEON_TOWER", "INVOLVE_ONLY_SINGLE"),
+        DungeonRow {
+            scene_id: TOWER_SCENE,
+            ..dungeon(TOWER_NEXT, "DUNGEON_TOWER", "INVOLVE_ONLY_SINGLE")
+        },
     ];
     DungeonTables {
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", dungeons).unwrap(),
@@ -342,7 +358,16 @@ fn pack(dungeon_subtype: &str) -> ResourcePack {
 
 fn sources() -> Vec<(String, Vec<u8>)> {
     let scene = DUNGEON_SCENE.0;
+    let tower = TOWER_SCENE.0;
     let files = [
+        (
+            format!("Scene/{tower}/scene{tower}.lua"),
+            DUNGEON_SCRIPT.to_owned(),
+        ),
+        (
+            format!("Scene/{tower}/scene{tower}_block1.lua"),
+            "groups = {}".to_owned(),
+        ),
         (
             format!("Scene/{scene}/scene{scene}.lua"),
             DUNGEON_SCRIPT.to_owned(),
@@ -407,7 +432,7 @@ impl Harness {
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(
             &mut startup,
-            &[DUNGEON_SCENE],
+            &[DUNGEON_SCENE, TOWER_SCENE],
             &MemberLevels::default(),
             &vision_table(),
             &config,
@@ -426,7 +451,11 @@ impl Harness {
             data: Arc::new(pack(dungeon_subtype)),
             now: START,
         };
-        let layouts = [(BIG_WORLD, layout(2000.0)), (DUNGEON_SCENE, layout(1000.0))];
+        let layouts = [
+            (BIG_WORLD, layout(2000.0)),
+            (DUNGEON_SCENE, layout(1000.0)),
+            (TOWER_SCENE, layout(1000.0)),
+        ];
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(vision_table());
             world.insert_resource(inputs.clone());

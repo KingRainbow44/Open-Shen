@@ -1,0 +1,863 @@
+//! Tower levels, official `PlayerTowerComp`'s world half: level entry, star conditions, buffs.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{TowerLevelStarCondData, TowerLevelStarCondNotify};
+use open_shen_resources::TowerCond;
+use open_shen_types::{ConfigId, DungeonId, GroupId, PointId, Retcode, SceneId, Uid};
+use open_shen_world_combat::{BuffId, FightProps, TeamBuffs, add_team_buff};
+use open_shen_world_gadget::SceneReviseLevel;
+use open_shen_world_group::challenge::cond::Cond;
+use open_shen_world_group::challenge::{
+    ChallengeFinished, ChallengeIndex, ChallengeSlots, ChallengeStarted, SceneDungeonType,
+};
+use open_shen_world_group::find_group;
+use open_shen_world_group::group::{GroupMembers, MemberKind};
+use open_shen_world_scene::events::TransferFinished;
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::scene::{get_or_spawn_scene_of_kind, scene_entity};
+use tracing::warn;
+
+use crate::def::DungeonDef;
+use crate::enter::{EnterPlan, ReturnPoint, check_enter, enter};
+use crate::error::DungeonError;
+use crate::instance::{DungeonPhase, DungeonScene, dungeon_of, scene_ms};
+use crate::settle::{DungeonOutcome, DungeonSettled, settle};
+
+const TICK: Duration = Duration::from_secs(1);
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TowerLevelPlan {
+    /// 070's counter, echoed back so a stale settle is told apart.
+    pub attempt: u32,
+    pub dungeon_id: DungeonId,
+    pub floor_id: u32,
+    pub level_index: u32,
+    pub entry_point: Option<(SceneId, PointId)>,
+    /// Team buffs put on at each arrival.
+    pub buffs: Vec<BuffId>,
+    pub stars: Vec<StarCond>,
+    /// The level row's `monsterLevel`, added to every group member's level.
+    pub monster_level: u32,
+}
+
+/// Official `TowerCondType`, as `isTowerConditionMeet` reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StarCond {
+    LeftTime {
+        lower: ChallengeIndex,
+        upper: ChallengeIndex,
+        seconds: u32,
+    },
+    GadgetHp {
+        group: GroupId,
+        config: ConfigId,
+        percent: u32,
+    },
+    /// A type or argument count official answers false for.
+    Never,
+}
+
+impl StarCond {
+    pub fn from_row(cond: &TowerCond) -> Self {
+        let (lower, upper) = (&cond.argument_list, &cond.argument_list_upper);
+        match (cond.tower_cond_type.as_str(), lower.as_slice()) {
+            ("TOWER_COND_CHALLENGE_LEFT_TIME_MORE_THAN", &[lower, seconds]) if upper.len() == 2 => {
+                Self::LeftTime {
+                    lower: ChallengeIndex(lower),
+                    upper: ChallengeIndex(upper[0]),
+                    seconds,
+                }
+            }
+            ("TOWER_COND_LEFT_HP_GREATER_THAN", &[group, config, percent]) => Self::GadgetHp {
+                group: GroupId(group),
+                config: ConfigId(config),
+                percent,
+            },
+            _ => Self::Never,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moment {
+    Live,
+    Settle,
+}
+
+/// Official `isTowerConditionMeet`; `left_time` is the scene's smallest for a challenge index.
+pub fn star_met(
+    cond: &StarCond,
+    moment: Moment,
+    left_time: impl Fn(ChallengeIndex) -> Option<u32>,
+    gadget_hp: impl Fn(GroupId, ConfigId) -> Option<f32>,
+) -> bool {
+    match *cond {
+        StarCond::LeftTime {
+            lower,
+            upper,
+            seconds,
+        } => {
+            let left = match moment {
+                Moment::Live => left_time(lower)
+                    .or_else(|| left_time(upper))
+                    .unwrap_or(u32::MAX),
+                Moment::Settle => left_time(lower).unwrap_or(0),
+            };
+            left >= seconds
+        }
+        StarCond::GadgetHp {
+            group,
+            config,
+            percent,
+        } => gadget_hp(group, config)
+            .is_some_and(|ratio| ratio - percent as f32 / 100.0 > -f32::EPSILON),
+        StarCond::Never => false,
+    }
+}
+
+#[derive(Clone, Debug)]
+enum Timing {
+    Live(Cond),
+    Done(u32),
+}
+
+/// On a tower level's scene entity while its run lasts.
+#[derive(Component, Clone, Debug)]
+pub struct TowerRun {
+    pub uid: Uid,
+    pub attempt: u32,
+    pub floor_id: u32,
+    pub level_index: u32,
+    pub buffs: Vec<BuffId>,
+    pub stars: Vec<StarCond>,
+    /// 1-based indices of the conditions failed at the last check.
+    failed: BTreeSet<u32>,
+    timing: BTreeMap<(GroupId, ChallengeIndex), Timing>,
+    timer: Option<TimerId>,
+}
+
+impl TowerRun {
+    fn new(uid: Uid, plan: TowerLevelPlan) -> Self {
+        Self {
+            uid,
+            attempt: plan.attempt,
+            floor_id: plan.floor_id,
+            level_index: plan.level_index,
+            buffs: plan.buffs,
+            stars: plan.stars,
+            failed: BTreeSet::new(),
+            timing: BTreeMap::new(),
+            timer: None,
+        }
+    }
+
+    /// Official `DungeonScene::getChallengeLeftTime`: the smallest over the scene's groups.
+    fn left_time(&self, index: ChallengeIndex, now_ms: u64) -> Option<u32> {
+        self.timing
+            .iter()
+            .filter(|((_, at), _)| *at == index)
+            .filter_map(|(_, timing)| match timing {
+                Timing::Live(cond) => cond.left_time_s(now_ms),
+                Timing::Done(left) => Some(*left),
+            })
+            .min()
+    }
+
+    /// 1-based indices of the conditions met at `moment`.
+    fn met(&self, world: &World, scene: Entity, moment: Moment) -> BTreeSet<u32> {
+        let now_ms = scene_ms(world, scene);
+        let left_time = |index| self.left_time(index, now_ms);
+        let gadget_hp = |group, config| gadget_hp(world, scene, group, config);
+        (1..)
+            .zip(&self.stars)
+            .filter(|(_, cond)| star_met(cond, moment, left_time, gadget_hp))
+            .map(|(index, _)| index)
+            .collect()
+    }
+}
+
+fn gadget_hp(world: &World, scene: Entity, group: GroupId, config: ConfigId) -> Option<f32> {
+    let group = find_group(world, scene, group)?;
+    let gadget = world
+        .get::<GroupMembers>(group)?
+        .get(MemberKind::Gadget, config)?;
+    let props = world.get::<FightProps>(gadget)?;
+    if props.max_hp() <= 0.0 {
+        return Some(0.0);
+    }
+    Some((props.cur_hp() / props.max_hp()).min(1.0))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TowerOutcome {
+    pub uid: Uid,
+    pub attempt: u32,
+    /// 1-based indices of the conditions met at settle.
+    pub finished_conds: Vec<u32>,
+}
+
+/// `enter_level` refused the attempt; 070 puts the run back to its chosen teams.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TowerEnterFailed {
+    pub uid: Uid,
+    pub attempt: u32,
+}
+
+impl Event for TowerEnterFailed {}
+
+/// Official `enterTowerLevelDungeon`; an `Err` also emits `TowerEnterFailed`.
+pub fn enter_level(
+    world: &mut World,
+    player: Entity,
+    plan: TowerLevelPlan,
+) -> Result<Entity, DungeonError> {
+    let id = plan.dungeon_id;
+    let uid = world
+        .get::<PlayerUid>(player)
+        .ok_or(DungeonError::Refused(id, Retcode::FAIL))?
+        .0;
+    let attempt = plan.attempt;
+    let entered = try_enter(world, player, uid, plan);
+    if entered.is_err() {
+        emit(world, TowerEnterFailed { uid, attempt });
+    }
+    entered
+}
+
+/// A level left for the next or a retry, taken off its scene so `check_enter` lets the player go.
+struct Left {
+    scene: Entity,
+    instance: DungeonScene,
+    kind: Option<SceneDungeonType>,
+    back: Option<ReturnPoint>,
+}
+
+fn try_enter(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    plan: TowerLevelPlan,
+) -> Result<Entity, DungeonError> {
+    let left = leave_level(world, player);
+    let entry = EnterPlan {
+        dungeon_id: plan.dungeon_id,
+        entry_point: plan.entry_point,
+        players: vec![player],
+    };
+    let entered = check_enter(world, &entry).and_then(|()| {
+        let def = DungeonDef::resolve(world.resource::<GameData>(), plan.dungeon_id)?;
+        let scene = get_or_spawn_scene_of_kind(world, def.scene_id, SceneKind::Dungeon)
+            .map_err(|error| DungeonError::Refused(plan.dungeon_id, error.retcode()))?;
+        let revise = SceneReviseLevel(plan.monster_level);
+        world.entity_mut(scene).insert(revise);
+        enter(world, entry)
+    });
+    let scene = match entered {
+        Ok(scene) => scene,
+        Err(error) => {
+            if let Some(left) = left {
+                put_back(world, left);
+            }
+            return Err(error);
+        }
+    };
+
+    if let Some(left) = left {
+        if let Some(back) = left.back {
+            world.entity_mut(player).insert(back);
+        }
+        retire(world, left, scene);
+    }
+    world.entity_mut(scene).insert(TowerRun::new(uid, plan));
+    Ok(scene)
+}
+
+fn leave_level(world: &mut World, player: Entity) -> Option<Left> {
+    let scene = dungeon_of(world, player)?;
+    world.get::<TowerRun>(scene)?;
+    let back = world.get::<ReturnPoint>(player).copied();
+    let mut entity = world.entity_mut(scene);
+    let instance = entity.take::<DungeonScene>()?;
+    let kind = entity.take::<SceneDungeonType>();
+    Some(Left {
+        scene,
+        instance,
+        kind,
+        back,
+    })
+}
+
+fn put_back(world: &mut World, left: Left) {
+    let mut entity = world.entity_mut(left.scene);
+    entity.insert(left.instance);
+    if let Some(kind) = left.kind {
+        entity.insert(kind);
+    }
+}
+
+/// Official settles the old level as a cancel; a retry's scene already holds the new instance.
+fn retire(world: &mut World, left: Left, entered: Entity) {
+    let scene = left.scene;
+    if let Some(timer) = world
+        .get_mut::<TowerRun>(scene)
+        .and_then(|mut run| run.timer.take())
+    {
+        cancel(world, timer);
+    }
+    let timers = left.instance.timers;
+    for timer in [timers.time_limit, timers.countdown].into_iter().flatten() {
+        cancel(world, timer);
+    }
+    if scene == entered {
+        return;
+    }
+
+    world.entity_mut(scene).remove::<TowerRun>();
+    put_back(world, left);
+    settle(world, scene, DungeonOutcome::Cancel);
+    let mut entity = world.entity_mut(scene);
+    let countdown = entity
+        .take::<DungeonScene>()
+        .and_then(|instance| instance.timers.countdown);
+    entity.remove::<SceneDungeonType>();
+    if let Some(timer) = countdown {
+        cancel(world, timer);
+    }
+}
+
+/// The scene of the running tower level the player stands in.
+fn running_level(world: &World, player: Entity) -> Result<Entity, DungeonError> {
+    let scene = dungeon_of(world, player).ok_or(DungeonError::NotInDungeon)?;
+    let running = world
+        .get::<DungeonScene>(scene)
+        .is_some_and(|instance| instance.phase == DungeonPhase::Running);
+    if world.get::<TowerRun>(scene).is_none() || !running {
+        return Err(DungeonError::NotInDungeon);
+    }
+    Ok(scene)
+}
+
+/// Official `surrenderTowerProgress`: the running level settles as a cancel.
+pub fn surrender(world: &mut World, player: Entity) -> Result<(), DungeonError> {
+    let scene = running_level(world, player)?;
+    settle(world, scene, DungeonOutcome::Cancel);
+    Ok(())
+}
+
+/// Official `addTowerTeamBuff`, for a buff picked inside the running level.
+pub fn add_buff(world: &mut World, player: Entity, buff: BuffId) -> Result<(), DungeonError> {
+    running_level(world, player)?;
+    put_on(world, player, buff);
+    Ok(())
+}
+
+/// A buff the team already holds is not stacked again; official clears them all first.
+fn put_on(world: &mut World, player: Entity, buff: BuffId) {
+    let held = world
+        .get::<TeamBuffs>(player)
+        .is_some_and(|team| team.iter().any(|held| held.id == buff));
+    if held {
+        return;
+    }
+    if let Err(error) = add_team_buff(world, player, buff, 0) {
+        warn!("tower team buff {buff:?} not added: {error}");
+    }
+}
+
+/// The conditions met at settle; `None` off a tower level.
+pub fn outcome(world: &World, scene: Entity) -> Option<TowerOutcome> {
+    let run = world.get::<TowerRun>(scene)?;
+    Some(TowerOutcome {
+        uid: run.uid,
+        attempt: run.attempt,
+        finished_conds: run.met(world, scene, Moment::Settle).into_iter().collect(),
+    })
+}
+
+/// Official `onPostEnterSceneEvent`: the buffs again, a forced star notify, the check timer.
+pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinished) {
+    let Some(scene) = scene_entity(world, finished.scene_id) else {
+        return;
+    };
+    let Some(run) = world.get::<TowerRun>(scene) else {
+        return;
+    };
+    let Some(player) = world.resource::<PlayerIndex>().get(finished.uid) else {
+        return;
+    };
+    if run.uid != finished.uid {
+        return;
+    }
+    let (buffs, armed) = (run.buffs.clone(), run.timer.is_some());
+
+    for buff in buffs {
+        put_on(world, player, buff);
+    }
+    check_stars(world, scene, true);
+    if !armed {
+        arm(world, scene);
+    }
+}
+
+fn arm(world: &mut World, scene: Entity) {
+    let spec = TimerSpec {
+        clock: Clock::Game(scene),
+        delay: TICK,
+        repeat: Repeat::Every(TICK),
+        owner: scene,
+        callback: on_tick,
+        payload: 0,
+    };
+    match schedule(world, spec) {
+        Ok(timer) => {
+            if let Some(mut run) = world.get_mut::<TowerRun>(scene) {
+                run.timer = Some(timer);
+            }
+        }
+        Err(error) => warn!("tower star timer not scheduled, stars update only at settle: {error}"),
+    }
+}
+
+fn on_tick(world: &mut World, fired: Fired) {
+    let scene = fired.owner;
+    let running = world
+        .get::<DungeonScene>(scene)
+        .is_some_and(|instance| instance.phase == DungeonPhase::Running);
+    if running {
+        refresh_live(world, scene);
+        check_stars(world, scene, false);
+    }
+}
+
+/// Official `checkStarCondFailAndNotify`: a failed condition may recover, nothing is sticky.
+fn check_stars(world: &mut World, scene: Entity, forced: bool) {
+    let Some(run) = world.get::<TowerRun>(scene) else {
+        return;
+    };
+    let met = run.met(world, scene, Moment::Live);
+    let failed: BTreeSet<u32> = (1..=run.stars.len() as u32)
+        .filter(|index| !met.contains(index))
+        .collect();
+    if !forced && failed == run.failed {
+        return;
+    }
+    let notify = TowerLevelStarCondNotify {
+        floor_id: run.floor_id,
+        level_index: run.level_index,
+        cond_data_list: (1..=run.stars.len() as u32)
+            .map(|index| TowerLevelStarCondData {
+                star_cond_index: index,
+                is_fail: failed.contains(&index),
+                ..TowerLevelStarCondData::default()
+            })
+            .collect(),
+        ..TowerLevelStarCondNotify::default()
+    };
+    let uid = run.uid;
+    if let Some(mut run) = world.get_mut::<TowerRun>(scene) {
+        run.failed = failed;
+    }
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// The left time keeping condition of a live challenge, official's `InTime` one.
+fn timed_cond(world: &World, scene: Entity, group: GroupId, index: ChallengeIndex) -> Option<Cond> {
+    let now_ms = scene_ms(world, scene);
+    let group = find_group(world, scene, group)?;
+    let challenge = world.get::<ChallengeSlots>(group)?.get(index)?;
+    challenge
+        .conds
+        .iter()
+        .find(|cond| cond.left_time_s(now_ms).is_some())
+        .cloned()
+}
+
+fn refresh_live(world: &mut World, scene: Entity) {
+    let Some(run) = world.get::<TowerRun>(scene) else {
+        return;
+    };
+    let fresh: Vec<_> = run
+        .timing
+        .iter()
+        .filter(|(_, timing)| matches!(timing, Timing::Live(_)))
+        .filter_map(|(&(group, index), _)| {
+            let cond = timed_cond(world, scene, group, index)?;
+            Some(((group, index), Timing::Live(cond)))
+        })
+        .collect();
+    if let Some(mut run) = world.get_mut::<TowerRun>(scene) {
+        run.timing.extend(fresh);
+    }
+}
+
+pub(crate) fn on_challenge_started(world: &mut World, started: &ChallengeStarted) {
+    let Some(scene) = scene_entity(world, started.scene_id) else {
+        return;
+    };
+    if world.get::<TowerRun>(scene).is_none() {
+        return;
+    }
+    let Some(cond) = timed_cond(world, scene, started.group_id, started.index) else {
+        return;
+    };
+    if let Some(mut run) = world.get_mut::<TowerRun>(scene) {
+        let key = (started.group_id, started.index);
+        run.timing.insert(key, Timing::Live(cond));
+    }
+}
+
+/// The challenge is already out of its slot, so its last copy gives the left time.
+pub(crate) fn on_challenge_finished(world: &mut World, finished: &ChallengeFinished) {
+    let Some(scene) = scene_entity(world, finished.scene_id) else {
+        return;
+    };
+    let now_ms = scene_ms(world, scene);
+    let Some(mut run) = world.get_mut::<TowerRun>(scene) else {
+        return;
+    };
+    let key = (finished.group_id, finished.index);
+    if let Some(Timing::Live(cond)) = run.timing.get(&key) {
+        let left = cond.left_time_s(now_ms).unwrap_or(0);
+        run.timing.insert(key, Timing::Done(left));
+    }
+}
+
+pub(crate) fn on_settled(world: &mut World, settled: &DungeonSettled) {
+    let timer = world
+        .get_mut::<TowerRun>(settled.scene)
+        .and_then(|mut run| run.timer.take());
+    if let Some(timer) = timer {
+        cancel(world, timer);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_world_group::challenge::cond::InitCx;
+    use open_shen_world_group::challenge::kind::{CondKind, CondSpec};
+    use open_shen_world_group::challenge::{ChallengeId, ChallengeResult};
+
+    use super::*;
+    use crate::testing::*;
+
+    const LOWER: ChallengeIndex = ChallengeIndex(1);
+    const UPPER: ChallengeIndex = ChallengeIndex(2);
+    const LEFT_TIME: StarCond = StarCond::LeftTime {
+        lower: LOWER,
+        upper: UPPER,
+        seconds: 90,
+    };
+    const GUARD: StarCond = StarCond::GadgetHp {
+        group: GroupId(7),
+        config: ConfigId(3),
+        percent: 50,
+    };
+
+    fn met_with_left_times(moment: Moment, lower: Option<u32>, upper: Option<u32>) -> bool {
+        let left_time = |index| if index == LOWER { lower } else { upper };
+        star_met(&LEFT_TIME, moment, left_time, |_, _| None)
+    }
+
+    fn met_at_hp(hp: Option<f32>) -> bool {
+        star_met(&GUARD, Moment::Live, |_| None, |_, _| hp)
+    }
+
+    #[test]
+    fn a_live_left_time_reads_the_lower_index_first() {
+        assert!(met_with_left_times(Moment::Live, Some(90), Some(10)));
+        assert!(!met_with_left_times(Moment::Live, Some(89), Some(200)));
+    }
+
+    #[test]
+    fn a_live_left_time_falls_back_to_the_upper_index_then_counts_as_met() {
+        assert!(!met_with_left_times(Moment::Live, None, Some(10)));
+        assert!(met_with_left_times(Moment::Live, None, None));
+    }
+
+    #[test]
+    fn a_settle_left_time_reads_only_the_lower_index() {
+        assert!(met_with_left_times(Moment::Settle, Some(90), None));
+        assert!(!met_with_left_times(Moment::Settle, None, Some(200)));
+        assert!(!met_with_left_times(Moment::Settle, None, None));
+    }
+
+    #[test]
+    fn a_gadget_at_exactly_the_percent_still_meets_it() {
+        assert!(met_at_hp(Some(0.5)));
+        assert!(!met_at_hp(Some(0.49)));
+        assert!(!met_at_hp(None));
+    }
+
+    #[test]
+    fn never_is_never_met() {
+        assert!(!star_met(
+            &StarCond::Never,
+            Moment::Live,
+            |_| None,
+            |_, _| Some(1.0)
+        ));
+    }
+
+    fn row(kind: &str, lower: &[u32], upper: &[u32]) -> TowerCond {
+        TowerCond {
+            tower_cond_type: kind.to_owned(),
+            argument_list: lower.to_vec(),
+            argument_list_upper: upper.to_vec(),
+        }
+    }
+
+    #[test]
+    fn rows_read_their_arguments_as_official() {
+        let left = "TOWER_COND_CHALLENGE_LEFT_TIME_MORE_THAN";
+        let hp = "TOWER_COND_LEFT_HP_GREATER_THAN";
+
+        assert_eq!(
+            StarCond::from_row(&row(left, &[1, 90], &[2, 30])),
+            LEFT_TIME
+        );
+        assert_eq!(StarCond::from_row(&row(hp, &[7, 3, 50], &[])), GUARD);
+        assert_eq!(
+            StarCond::from_row(&row(left, &[1, 90], &[])),
+            StarCond::Never
+        );
+        assert_eq!(
+            StarCond::from_row(&row("TOWER_COND_FINISH_TIME_LESS_THAN", &[60], &[])),
+            StarCond::Never
+        );
+    }
+
+    fn plan(dungeon_id: DungeonId, stars: Vec<StarCond>) -> TowerLevelPlan {
+        TowerLevelPlan {
+            attempt: 1,
+            dungeon_id,
+            floor_id: 1001,
+            level_index: 1,
+            entry_point: Some((BIG_WORLD, ENTRANCE)),
+            buffs: Vec::new(),
+            stars,
+            monster_level: 24,
+        }
+    }
+
+    fn enter_tower(harness: &mut Harness, plan: TowerLevelPlan) -> Entity {
+        let player = harness.player(OWNER);
+        let scene = enter_level(&mut harness.world, player, plan).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+        scene
+    }
+
+    fn star_fails(harness: &mut Harness) -> Vec<Vec<bool>> {
+        harness
+            .sent::<TowerLevelStarCondNotify>()
+            .into_iter()
+            .map(|(_, notify)| {
+                notify
+                    .cond_data_list
+                    .iter()
+                    .map(|cond| cond.is_fail)
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_level_scene_takes_the_monster_level() {
+        let mut harness = Harness::new();
+
+        let scene = enter_tower(&mut harness, plan(TOWER, vec![LEFT_TIME]));
+
+        let revise = harness.world.get::<SceneReviseLevel>(scene).copied();
+        assert_eq!(revise, Some(SceneReviseLevel(24)));
+        assert_eq!(harness.world.get::<TowerRun>(scene).unwrap().attempt, 1);
+    }
+
+    #[test]
+    fn the_arrival_sends_every_condition_then_the_tick_only_changes() {
+        let mut harness = Harness::new();
+
+        enter_tower(&mut harness, plan(TOWER, vec![LEFT_TIME, GUARD]));
+        let first = star_fails(&mut harness);
+        harness.advance(Duration::from_secs(3));
+
+        assert_eq!(first, [vec![false, true]]);
+        assert!(star_fails(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn the_notify_numbers_conditions_from_one() {
+        let mut harness = Harness::new();
+
+        enter_tower(&mut harness, plan(TOWER, vec![LEFT_TIME, GUARD]));
+
+        let (_, notify) = harness.sent::<TowerLevelStarCondNotify>().remove(0);
+        let indices: Vec<u32> = notify
+            .cond_data_list
+            .iter()
+            .map(|cond| cond.star_cond_index)
+            .collect();
+        assert_eq!(indices, [1, 2]);
+        assert_eq!((notify.floor_id, notify.level_index), (1001, 1));
+    }
+
+    #[test]
+    fn the_next_level_keeps_the_spire_return_point_and_cancels_the_old_run() {
+        let mut harness = Harness::new();
+        let first = enter_tower(&mut harness, plan(TOWER, vec![LEFT_TIME]));
+        let next = TowerLevelPlan {
+            attempt: 2,
+            entry_point: None,
+            ..plan(TOWER_NEXT, vec![LEFT_TIME])
+        };
+
+        let second = enter_tower(&mut harness, next);
+
+        let settled = harness.events::<DungeonSettled>();
+        assert_eq!(settled.len(), 1);
+        assert_eq!(settled[0].dungeon_id, TOWER);
+        assert_eq!(settled[0].result.outcome, DungeonOutcome::Cancel);
+        let player = harness.player(OWNER);
+        let back = harness.world.get::<ReturnPoint>(player).copied().unwrap();
+        assert_eq!((back.scene_id, back.pos), (BIG_WORLD, ENTRANCE_TRAN_POS));
+        assert_eq!(dungeon_of(&harness.world, player), Some(second));
+        assert_ne!(first, second);
+        let instance = harness.world.get::<DungeonScene>(second).unwrap();
+        assert_eq!(instance.phase, DungeonPhase::Running);
+    }
+
+    #[test]
+    fn a_retry_in_the_same_scene_starts_a_fresh_run() {
+        let mut harness = Harness::new();
+        let first = enter_tower(&mut harness, plan(TOWER, vec![LEFT_TIME]));
+        let retry = TowerLevelPlan {
+            attempt: 2,
+            entry_point: None,
+            ..plan(TOWER, vec![LEFT_TIME])
+        };
+
+        let again = enter_tower(&mut harness, retry);
+
+        assert_eq!(first, again);
+        let instance = harness.world.get::<DungeonScene>(again).unwrap();
+        assert_eq!(
+            (instance.phase, instance.players.clone()),
+            (DungeonPhase::Running, vec![OWNER])
+        );
+        assert_eq!(harness.world.get::<TowerRun>(again).unwrap().attempt, 2);
+        let player = harness.player(OWNER);
+        let back = harness.world.get::<ReturnPoint>(player).copied().unwrap();
+        assert_eq!(back.scene_id, BIG_WORLD);
+    }
+
+    #[test]
+    fn a_refused_entry_tells_070_and_leaves_the_old_run_running() {
+        let mut harness = Harness::new();
+        let scene = enter_tower(&mut harness, plan(TOWER, vec![LEFT_TIME]));
+        let player = harness.player(OWNER);
+        let unknown = TowerLevelPlan {
+            attempt: 2,
+            ..plan(DungeonId(404), Vec::new())
+        };
+
+        let refused = enter_level(&mut harness.world, player, unknown);
+        harness.settle();
+
+        assert!(matches!(refused, Err(DungeonError::UnknownDungeon(_))));
+        let failed = harness.events::<TowerEnterFailed>();
+        assert_eq!(
+            failed,
+            [TowerEnterFailed {
+                uid: OWNER,
+                attempt: 2
+            }]
+        );
+        assert_eq!(dungeon_of(&harness.world, player), Some(scene));
+        let instance = harness.world.get::<DungeonScene>(scene).unwrap();
+        assert_eq!(instance.phase, DungeonPhase::Running);
+    }
+
+    #[test]
+    fn surrender_settles_the_level_as_a_cancel() {
+        let mut harness = Harness::new();
+        let scene = enter_tower(&mut harness, plan(TOWER, vec![LEFT_TIME]));
+        let player = harness.player(OWNER);
+
+        surrender(&mut harness.world, player).unwrap();
+
+        let instance = harness.world.get::<DungeonScene>(scene).unwrap();
+        let cancelled = DungeonPhase::Settled(DungeonOutcome::Cancel);
+        assert_eq!(instance.phase, cancelled);
+    }
+
+    #[test]
+    fn surrender_off_a_tower_level_is_refused() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+
+        let refused = surrender(&mut harness.world, player);
+
+        assert!(matches!(refused, Err(DungeonError::NotInDungeon)));
+    }
+
+    fn in_time(scene_ms: u64, limit_s: u32) -> Cond {
+        let spec = CondSpec {
+            kind: CondKind::InTime,
+            param_index: 1,
+            params: vec![limit_s],
+        };
+        let cx = InitCx {
+            now_ms: scene_ms,
+            is_child: false,
+            guarded_hp: None,
+        };
+        Cond::new(&spec, cx).unwrap()
+    }
+
+    #[test]
+    fn a_finished_challenge_freezes_its_left_time_for_the_settle() {
+        let mut harness = Harness::new();
+        let lower_only = StarCond::LeftTime {
+            lower: LOWER,
+            upper: LOWER,
+            seconds: 90,
+        };
+        let upper_only = StarCond::LeftTime {
+            lower: UPPER,
+            upper: UPPER,
+            seconds: 90,
+        };
+        let scene = enter_tower(&mut harness, plan(TOWER, vec![lower_only, upper_only]));
+        let started = scene_ms(&harness.world, scene);
+        let mut run = harness.world.get_mut::<TowerRun>(scene).unwrap();
+        let key = (SETTLE_GROUP_ID, LOWER);
+        run.timing.insert(key, Timing::Live(in_time(started, 120)));
+        let finished = ChallengeFinished {
+            scene_id: DUNGEON_SCENE,
+            group_id: SETTLE_GROUP_ID,
+            index: LOWER,
+            challenge_id: ChallengeId(1),
+            result: ChallengeResult::Success,
+            time_cost_s: 0,
+            uids: vec![OWNER],
+        };
+        on_challenge_finished(&mut harness.world, &finished);
+        harness.advance(Duration::from_secs(60));
+
+        let outcome = outcome(&harness.world, scene).unwrap();
+
+        assert_eq!(outcome.finished_conds, [1]);
+        assert_eq!((outcome.uid, outcome.attempt), (OWNER, 1));
+    }
+
+    #[test]
+    fn outcome_is_none_off_a_tower_level() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, FIGHT);
+
+        assert_eq!(outcome(&harness.world, scene), None);
+    }
+}

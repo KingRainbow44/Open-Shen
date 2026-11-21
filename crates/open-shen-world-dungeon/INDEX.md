@@ -97,6 +97,19 @@ settle and its countdown.
     list shows, resin drops by the cost, and claiming again is refused.
   - [ ] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
     resin is spent and the reward list shows double.
-- `src/testing.rs`: The test world: the real plugins, a big world and a dungeon scene, players
-  entering through the handshake, a Lua probe on the settle event, a persistent dungeon variant,
-  and snapshot and restore of a player.
+- `src/testing.rs`: The test world: the real plugins, a big world, a dungeon scene and a second
+  tower level scene, players entering through the handshake, a Lua probe on the settle event, a
+  persistent dungeon variant, and snapshot and restore of a player.
+- `src/tower.rs`: Official `PlayerTowerComp`'s world half: `TowerLevelPlan`, `enter_level` (the
+  next level or a retry keeps the spire `ReturnPoint`, the old level settles as a cancel, the
+  scene takes world-gadget's `SceneReviseLevel`; a refusal emits `TowerEnterFailed`), `StarCond`
+  and the pure `star_met`, `TowerRun` on the level's scene (team buffs and a forced
+  `TowerLevelStarCondNotify` on each arrival, a 1 s check that notifies on change, challenge left
+  times frozen at finish), `surrender` (a cancel), `add_buff` and `outcome` (stars at settle).
+  - [ ] **In-game:** enter a Spiral Abyss chamber; the star conditions panel shows all three
+    stars lit, the monsters show the chamber's level, and the blessing is on the team.
+  - [ ] **In-game:** let a chamber's timer run under the first star's time; that star greys out
+    within about a second.
+  - [ ] **In-game:** clear a chamber and continue to the next; the next chamber loads, and
+    leaving it returns to the spire, not to the cleared chamber.
+  - [ ] **In-game:** surrender in a chamber; the run ends and the player returns to the spire.
