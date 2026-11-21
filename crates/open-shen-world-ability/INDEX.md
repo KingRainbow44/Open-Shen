@@ -88,10 +88,11 @@ authorities read.
     `open_shen_world_combat=debug`, hit a Lloigor or an abyss monster while its
     `DamageShieldBarMixin` or `FrequencyShieldBarMixin` shield holds; the log says "a 7.2 damage
     mixin has no 3.4 hook" and the HP bar moves by the client's numbers.
-  - [ ] **In-game:** with `[game.combat] recompute_damage = true` and
-    `open_shen_world_combat=debug`, hit a monster while
-    `TeamAbility_StarSuperconductor_Buff_AddHurt` is on the active avatar; the log says "a 7.2
-    damage mixin has no 3.4 hook" and the HP bar moves by the client's numbers.
+  - [ ] **In-game:** blocked on a known 7.2 team that puts
+    `TeamAbility_StarSuperconductor_Buff_AddHurt` on the active avatar (none found yet): with
+    `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, hit a monster
+    while it holds; the log says "a 7.2 damage mixin has no 3.4 hook" and the HP bar moves by the
+    client's numbers.
   - [ ] **In-game:** with `[game.combat] recompute_damage = true` and
     `open_shen_world_combat=debug`, hit a monster in The Grey's level 3 gallery, whose team
     ability holds `AreaLevelOverrideMixin`; the log says "the team's area level override is not
