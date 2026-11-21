@@ -508,7 +508,10 @@ mod tests {
     fn a_quest_global_var_change_meets_the_cond_reading_it() {
         let mut harness = Harness::open(OTHER);
         let player = harness.player;
-        harness.world.entity_mut(player).insert(QuestBook::default());
+        harness
+            .world
+            .entity_mut(player)
+            .insert(QuestBook::default());
 
         set_global_var(&mut harness.world, player, VAR_KEY, 2);
         harness.settle();
