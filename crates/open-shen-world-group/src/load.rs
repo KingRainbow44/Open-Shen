@@ -511,18 +511,8 @@ pub fn load_group(
         .get::<SceneRoot>(scene)
         .ok_or(GroupError::NotAGroup(scene))?
         .kind;
-    let (block, entry) = block_entry(world, &groups, group_id)
-        .map(|(block, entry)| (block, entry.clone()))
-        .ok_or(GroupError::NoScript(group_id, scene_id))?;
+    let (block, entry, script, deferred) = block_source(world, &groups, group_id)?;
     let entry_replaceable = entry.replaceable;
-    let scripted = groups.entries.contains_key(&group_id);
-    let deferred = scripted && lua_running(world);
-    let script = match overlay_group(world, scene_id, group_id) {
-        Some(overlay) if !scripted => overlay.script.clone(),
-        _ if deferred => cached_script(world, scene_id, group_id)?,
-        _ => with_vm(world, |vm| vm.load_group(scene_id, group_id))?
-            .map_err(|error| GroupError::Lua(group_id, error))?,
-    };
     warn_without_builders(world);
     let group = world
         .spawn((
@@ -607,6 +597,28 @@ pub fn load_group(
     );
     notify_suite(world, group);
     Ok(group)
+}
+
+/// A block or overlay group's entry and script; true when a running Lua call defers its chunk.
+fn block_source(
+    world: &mut World,
+    groups: &SceneGroups,
+    group_id: GroupId,
+) -> Result<(BlockId, BlockGroupEntry, Arc<GroupScript>, bool), GroupError> {
+    let scene_id = groups.scene.scene;
+    let (block, entry) = block_entry(world, groups, group_id)
+        .map(|(block, entry)| (block, entry.clone()))
+        .ok_or(GroupError::NoScript(group_id, scene_id))?;
+    let scripted = groups.entries.contains_key(&group_id);
+    let deferred = scripted && lua_running(world);
+    let script = match overlay_group(world, scene_id, group_id) {
+        Some(overlay) if !scripted => overlay.script.clone(),
+        _ if deferred => cached_script(world, scene_id, group_id)?,
+        _ => with_vm(world, |vm| vm.load_group(scene_id, group_id))?
+            .map_err(|error| GroupError::Lua(group_id, error))?,
+    };
+
+    Ok((block, entry, script, deferred))
 }
 
 /// The startup load cached every group; keep the path in sync with 019's `Vm::load_group`.
