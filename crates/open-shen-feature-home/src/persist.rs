@@ -1,0 +1,403 @@
+//! The `feature-home/home` save part.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::FriendEnterHomeOption;
+use open_shen_protobuf::Message;
+use open_shen_types::{AvatarId, ItemId, SceneId, Uid, UnixMillis};
+
+use crate::companion::{Companions, RewardEvent};
+use crate::make::{FurnitureMaking, HelpRecord, MakeSlot};
+use crate::proto::{
+    AccrualBin, CompanionBin, DjinnSpotBin, HelpRecordBin, HomeCompBin, HomeSnapshotBin,
+    LimitedShopInfoBin, MakeSlotBin, RewardEventBin, SceneSuitesBin,
+};
+use crate::resource::{Accrual, RealmResources};
+use crate::shop::{DjinnSpot, LimitedShopInfo};
+use crate::snapshot::HomeSnapshot;
+use crate::trust::TrustRewards;
+use crate::unlock::{HomeModuleId, HomeUnlock};
+
+pub const HOME: PersistEntry = PersistEntry {
+    tag: "feature-home/home",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| {
+        changed_on_root::<HomeUnlock>(cx)
+            || changed_on_root::<TrustRewards>(cx)
+            || changed_on_root::<RealmResources>(cx)
+            || changed_on_root::<FurnitureMaking>(cx)
+            || changed_on_root::<LimitedShopInfo>(cx)
+            || changed_on_root::<Companions>(cx)
+            || changed_on_root::<HomeSnapshot>(cx)
+    },
+    save,
+    load,
+};
+
+/// Every component of the part, in one value for the conversions.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct HomeParts {
+    unlock: HomeUnlock,
+    rewards: TrustRewards,
+    resources: RealmResources,
+    making: FurnitureMaking,
+    shop: LimitedShopInfo,
+    companions: Companions,
+    snapshot: HomeSnapshot,
+}
+
+fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let root = cx.root();
+    let parts = HomeParts {
+        unlock: root.get::<HomeUnlock>().cloned().unwrap_or_default(),
+        rewards: root.get::<TrustRewards>().cloned().unwrap_or_default(),
+        resources: root.get::<RealmResources>().copied().unwrap_or_default(),
+        making: root.get::<FurnitureMaking>().cloned().unwrap_or_default(),
+        shop: root.get::<LimitedShopInfo>().cloned().unwrap_or_default(),
+        companions: root.get::<Companions>().cloned().unwrap_or_default(),
+        snapshot: root.get::<HomeSnapshot>().cloned().unwrap_or_default(),
+    };
+    to_bin(&parts).encode(out);
+    Ok(())
+}
+
+fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let parts = from_bin(HomeCompBin::decode(bytes)?);
+    cx.world().entity_mut(root).insert((
+        parts.unlock,
+        parts.rewards,
+        parts.resources,
+        parts.making,
+        parts.shop,
+        parts.companions,
+        parts.snapshot,
+    ));
+    Ok(())
+}
+
+fn ids(modules: &BTreeSet<HomeModuleId>) -> Vec<u32> {
+    modules.iter().map(|module| module.0).collect()
+}
+
+fn accrual_bin(acc: Accrual) -> Option<AccrualBin> {
+    acc.started.then(|| AccrualBin {
+        stored: acc.stored,
+        last_secs: acc.last_secs,
+        started: true,
+        ..AccrualBin::default()
+    })
+}
+
+fn accrual(bin: Option<AccrualBin>) -> Accrual {
+    bin.map_or_else(Accrual::default, |bin| Accrual {
+        stored: bin.stored,
+        last_secs: bin.last_secs,
+        started: bin.started,
+    })
+}
+
+fn to_bin(parts: &HomeParts) -> HomeCompBin {
+    let HomeParts {
+        unlock,
+        rewards,
+        resources,
+        making,
+        shop,
+        companions,
+        snapshot,
+    } = parts;
+    let make_slots = making.slots.iter().map(|slot| MakeSlotBin {
+        make_id: slot.make_id,
+        avatar_id: slot.avatar_id.0,
+        begin_secs: slot.begin_secs,
+        duration_secs: slot.duration_secs,
+        accelerated_secs: slot.accelerated_secs,
+        ..MakeSlotBin::default()
+    });
+    let helped_by = making.helped_by.iter().map(|help| HelpRecordBin {
+        uid: help.uid.0,
+        name: help.name.clone(),
+        icon: help.icon,
+        time_secs: help.time_secs,
+        ..HelpRecordBin::default()
+    });
+    let djinn = shop.djinn.iter().map(|spot| DjinnSpotBin {
+        module: spot.module.0,
+        scene: spot.scene.0,
+        block: spot.block,
+        index: spot.index,
+        ..DjinnSpotBin::default()
+    });
+    let avatars: BTreeSet<AvatarId> = companions
+        .talks
+        .keys()
+        .chain(companions.finished_events.keys())
+        .copied()
+        .collect();
+    let companion_bins = avatars.into_iter().map(|avatar_id| {
+        let listed = |map: &BTreeMap<AvatarId, BTreeSet<u32>>| {
+            map.get(&avatar_id)
+                .map(|ids| ids.iter().copied().collect())
+                .unwrap_or_default()
+        };
+        CompanionBin {
+            avatar_id: avatar_id.0,
+            finished_talks: listed(&companions.talks),
+            finished_events: listed(&companions.finished_events),
+            ..CompanionBin::default()
+        }
+    });
+    let pending_rewards = companions
+        .pending
+        .iter()
+        .map(|(&order, event)| RewardEventBin {
+            order,
+            event_id: event.event_id,
+            random_position: event.random_position,
+            guid: event.guid,
+            ..RewardEventBin::default()
+        });
+    let suites = snapshot
+        .suites
+        .iter()
+        .map(|(scene, suites)| SceneSuitesBin {
+            scene: scene.0,
+            suites: suites.clone(),
+            ..SceneSuitesBin::default()
+        });
+    let snapshot_bin = HomeSnapshotBin {
+        cur_module: snapshot.cur_module.map_or(0, |module| module.0),
+        comfort: snapshot.comfort,
+        trust_level: snapshot.trust_level,
+        deployed: snapshot.deployed.iter().map(|avatar| avatar.0).collect(),
+        suites: suites.collect(),
+        ..HomeSnapshotBin::default()
+    };
+    HomeCompBin {
+        first_module: unlock.first_module.map_or(0, |module| module.0),
+        modules: ids(&unlock.modules),
+        seen_modules: ids(&unlock.seen_modules),
+        formulas: unlock.formulas.iter().map(|item| item.0).collect(),
+        suites: unlock.suites.iter().copied().collect(),
+        bgms: unlock.bgms.iter().copied().collect(),
+        friend_option: unlock.friend_option.0,
+        level_rewards_taken: rewards.taken.iter().copied().collect(),
+        coin: accrual_bin(resources.coin),
+        fetter: accrual_bin(resources.fetter),
+        make_slots: make_slots.collect(),
+        make_times: making
+            .make_times
+            .iter()
+            .map(|(item, &n)| (item.0, n))
+            .collect(),
+        helped_by: helped_by.collect(),
+        shop: Some(LimitedShopInfoBin {
+            last_refresh_ms: shop.last_refresh.0,
+            djinn: djinn.collect(),
+            ..LimitedShopInfoBin::default()
+        }),
+        companions: companion_bins.collect(),
+        pending_rewards: pending_rewards.collect(),
+        snapshot: Some(snapshot_bin),
+        ..HomeCompBin::default()
+    }
+}
+
+fn from_bin(bin: HomeCompBin) -> HomeParts {
+    let module = |id: u32| (id != 0).then_some(HomeModuleId(id));
+    let unlock = HomeUnlock {
+        first_module: module(bin.first_module),
+        modules: bin.modules.into_iter().map(HomeModuleId).collect(),
+        seen_modules: bin.seen_modules.into_iter().map(HomeModuleId).collect(),
+        formulas: bin.formulas.into_iter().map(ItemId).collect(),
+        suites: bin.suites.into_iter().collect(),
+        bgms: bin.bgms.into_iter().collect(),
+        friend_option: FriendEnterHomeOption(bin.friend_option),
+    };
+    let slots = bin.make_slots.into_iter().map(|slot| MakeSlot {
+        make_id: slot.make_id,
+        avatar_id: AvatarId(slot.avatar_id),
+        begin_secs: slot.begin_secs,
+        duration_secs: slot.duration_secs,
+        accelerated_secs: slot.accelerated_secs,
+    });
+    let helped_by = bin.helped_by.into_iter().map(|help| HelpRecord {
+        uid: Uid(help.uid),
+        name: help.name,
+        icon: help.icon,
+        time_secs: help.time_secs,
+    });
+    let making = FurnitureMaking {
+        slots: slots.collect(),
+        make_times: bin
+            .make_times
+            .into_iter()
+            .map(|(item, n)| (ItemId(item), n))
+            .collect(),
+        helped_by: helped_by.collect(),
+    };
+    let shop_bin = bin.shop.unwrap_or_default();
+    let djinn = shop_bin.djinn.into_iter().map(|spot| DjinnSpot {
+        module: HomeModuleId(spot.module),
+        scene: SceneId(spot.scene),
+        block: spot.block,
+        index: spot.index,
+    });
+    let shop = LimitedShopInfo {
+        last_refresh: UnixMillis(shop_bin.last_refresh_ms),
+        djinn: djinn.collect(),
+    };
+    let mut companions = Companions::default();
+    for companion in bin.companions {
+        let avatar_id = AvatarId(companion.avatar_id);
+        if !companion.finished_talks.is_empty() {
+            let talks = companion.finished_talks.into_iter().collect();
+            companions.talks.insert(avatar_id, talks);
+        }
+        if !companion.finished_events.is_empty() {
+            let events = companion.finished_events.into_iter().collect();
+            companions.finished_events.insert(avatar_id, events);
+        }
+    }
+    for event in bin.pending_rewards {
+        let pending = RewardEvent {
+            event_id: event.event_id,
+            random_position: event.random_position,
+            guid: event.guid,
+        };
+        companions.pending.insert(event.order, pending);
+    }
+    let snapshot_bin = bin.snapshot.unwrap_or_default();
+    let suites = snapshot_bin
+        .suites
+        .into_iter()
+        .map(|scene| (SceneId(scene.scene), scene.suites));
+    let snapshot = HomeSnapshot {
+        cur_module: module(snapshot_bin.cur_module),
+        comfort: snapshot_bin.comfort,
+        trust_level: snapshot_bin.trust_level,
+        deployed: snapshot_bin.deployed.into_iter().map(AvatarId).collect(),
+        suites: suites.collect(),
+    };
+    HomeParts {
+        unlock,
+        rewards: TrustRewards {
+            taken: bin.level_rewards_taken.into_iter().collect(),
+        },
+        resources: RealmResources {
+            coin: accrual(bin.coin),
+            fetter: accrual(bin.fetter),
+        },
+        making,
+        shop,
+        companions,
+        snapshot,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn filled() -> HomeParts {
+        let modules = BTreeSet::from([HomeModuleId(1), HomeModuleId(4)]);
+        let unlock = HomeUnlock {
+            first_module: Some(HomeModuleId(1)),
+            seen_modules: BTreeSet::from([HomeModuleId(1)]),
+            modules,
+            formulas: BTreeSet::from([ItemId(360101)]),
+            suites: BTreeSet::from([31]),
+            bgms: BTreeSet::from([101]),
+            friend_option: FriendEnterHomeOption::DIRECT,
+        };
+        let accrual = |stored| Accrual {
+            stored,
+            last_secs: 1_795_000_000,
+            started: true,
+        };
+        let slot = MakeSlot {
+            make_id: 38,
+            avatar_id: AvatarId(10000003),
+            begin_secs: 1_795_000_000,
+            duration_secs: 50400,
+            accelerated_secs: 600,
+        };
+        let help = HelpRecord {
+            uid: Uid(10002),
+            name: "Friend".to_owned(),
+            icon: 1,
+            time_secs: 1_795_000_100,
+        };
+        let spot = DjinnSpot {
+            module: HomeModuleId(1),
+            scene: SceneId(2001),
+            block: 2,
+            index: 3,
+        };
+        let event = RewardEvent {
+            event_id: 2,
+            random_position: 40,
+            guid: 0,
+        };
+        let companion = AvatarId(10000003);
+        HomeParts {
+            unlock,
+            rewards: TrustRewards {
+                taken: BTreeSet::from([2]),
+            },
+            resources: RealmResources {
+                coin: accrual(120),
+                fetter: accrual(6),
+            },
+            making: FurnitureMaking {
+                slots: vec![
+                    slot,
+                    MakeSlot {
+                        make_id: 39,
+                        ..slot
+                    },
+                ],
+                make_times: BTreeMap::from([(ItemId(360101), 2)]),
+                helped_by: vec![help],
+            },
+            shop: LimitedShopInfo {
+                last_refresh: UnixMillis(1_795_003_200_000),
+                djinn: vec![spot],
+            },
+            companions: Companions {
+                talks: BTreeMap::from([(companion, BTreeSet::from([6900301]))]),
+                finished_events: BTreeMap::from([(companion, BTreeSet::from([1]))]),
+                pending: BTreeMap::from([(2, event)]),
+            },
+            snapshot: HomeSnapshot {
+                cur_module: Some(HomeModuleId(1)),
+                comfort: 1200,
+                trust_level: 3,
+                deployed: vec![companion],
+                suites: BTreeMap::from([(SceneId(2001), vec![31])]),
+            },
+        }
+    }
+
+    #[test]
+    fn home_state_round_trips() {
+        let parts = filled();
+
+        let mut bytes = Vec::new();
+        to_bin(&parts).encode(&mut bytes);
+        let loaded = from_bin(HomeCompBin::decode(&bytes[..]).unwrap());
+
+        assert_eq!(loaded, parts);
+    }
+
+    #[test]
+    fn an_empty_save_loads_as_no_home() {
+        let loaded = from_bin(HomeCompBin::default());
+
+        assert_eq!(loaded, HomeParts::default());
+    }
+}

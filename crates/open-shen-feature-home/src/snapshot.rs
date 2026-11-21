@@ -1,0 +1,166 @@
+//! Cached facts from the home world, so currency and companions work with the owner outside it.
+
+use std::collections::BTreeMap;
+
+use open_shen_ecs::prelude::*;
+use open_shen_types::{AvatarId, SceneId};
+
+use crate::unlock::HomeModuleId;
+use crate::{companion, resource};
+
+/// Official `HomeSnapshotBin`, written only by the three calls below.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct HomeSnapshot {
+    pub cur_module: Option<HomeModuleId>,
+    /// The current realm's comfort.
+    pub comfort: u32,
+    /// 0 until 052's first `HomeLevelChanged`; read through `level`.
+    pub trust_level: u32,
+    /// Companions placed anywhere in the current realm.
+    pub deployed: Vec<AvatarId>,
+    /// The current realm's suites that may hold a companion, by scene.
+    pub suites: BTreeMap<SceneId, Vec<u32>>,
+}
+
+impl HomeSnapshot {
+    pub fn of(world: &World, player: Entity) -> Self {
+        world.get::<Self>(player).cloned().unwrap_or_default()
+    }
+
+    /// A home starts at trust rank 1.
+    pub fn level(&self) -> u32 {
+        self.trust_level.max(1)
+    }
+
+    /// Official `isFurnitureSuitShowInModule` over the snapshot.
+    pub fn shows_suite(&self, suite: u32) -> bool {
+        self.suites.values().any(|suites| suites.contains(&suite))
+    }
+}
+
+/// Plain values 032 copies out of 052's `HomeArrangementChanged`; 052's type is never named.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ArrangementFacts {
+    pub module: HomeModuleId,
+    pub scene: SceneId,
+    pub deployed: Vec<AvatarId>,
+    pub suites: Vec<u32>,
+}
+
+fn snapshot_mut(world: &mut World, player: Entity) -> Mut<'_, HomeSnapshot> {
+    crate::part_mut(world, player)
+}
+
+/// Official `HomeAvatar::updateAvatarsInHome` on the saved layout; another realm drops the suites.
+pub fn on_arrangement(world: &mut World, owner: Entity, facts: ArrangementFacts) {
+    resource::refresh(world, owner);
+    let mut snapshot = snapshot_mut(world, owner);
+    if snapshot.cur_module != Some(facts.module) {
+        snapshot.suites.clear();
+    }
+    snapshot.cur_module = Some(facts.module);
+    snapshot.deployed = facts.deployed;
+    snapshot.suites.insert(facts.scene, facts.suites);
+    companion::refresh_rewards(world, owner);
+}
+
+/// The current realm's comfort, picked by 032 from `HomeComfortChanged.modules`.
+pub fn on_comfort(world: &mut World, owner: Entity, module: HomeModuleId, comfort: u32) {
+    resource::refresh(world, owner);
+    let mut snapshot = snapshot_mut(world, owner);
+    snapshot.cur_module = Some(module);
+    snapshot.comfort = comfort;
+    resource::refresh(world, owner);
+    resource::notify(world, owner);
+}
+
+/// Official `HomeResource::onHomeLevelChange`, after accruing at the old caps.
+pub fn on_level(world: &mut World, owner: Entity, level: u32) {
+    resource::refresh(world, owner);
+    snapshot_mut(world, owner).trust_level = level;
+    resource::refresh(world, owner);
+    resource::notify(world, owner);
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::HomeResourceNotify;
+
+    use super::*;
+    use crate::testing::*;
+
+    fn facts(deployed: Vec<AvatarId>) -> ArrangementFacts {
+        ArrangementFacts {
+            module: HomeModuleId(FREE_MODULE),
+            scene: SceneId(2001),
+            deployed,
+            suites: vec![SUITE],
+        }
+    }
+
+    #[test]
+    fn arrangement_facts_replace_the_deployed_avatars() {
+        let mut harness = Harness::new();
+
+        on_arrangement(&mut harness.world, harness.player, facts(vec![COMPANION]));
+        on_arrangement(&mut harness.world, harness.player, facts(vec![RETURNER]));
+
+        let snapshot = HomeSnapshot::of(&harness.world, harness.player);
+        assert_eq!(snapshot.deployed, [RETURNER]);
+        assert!(snapshot.shows_suite(SUITE));
+    }
+
+    #[test]
+    fn another_realm_drops_the_old_realms_suites() {
+        let mut harness = Harness::new();
+        on_arrangement(&mut harness.world, harness.player, facts(vec![]));
+
+        let other = ArrangementFacts {
+            module: HomeModuleId(OTHER_FREE_MODULE),
+            suites: vec![],
+            ..facts(vec![])
+        };
+        on_arrangement(&mut harness.world, harness.player, other);
+
+        assert!(!HomeSnapshot::of(&harness.world, harness.player).shows_suite(SUITE));
+    }
+
+    #[test]
+    fn a_comfort_change_accrues_at_the_old_rate_first() {
+        let mut harness = Harness::new();
+        harness.open(crate::OPEN_STATE);
+        harness.advance_secs(2 * HOUR_SECS);
+
+        on_comfort(
+            &mut harness.world,
+            harness.player,
+            HomeModuleId(FREE_MODULE),
+            1000,
+        );
+        harness.advance_secs(HOUR_SECS);
+        resource::refresh(&mut harness.world, harness.player);
+
+        let coin = resource::resources(&harness.world, harness.player).coin;
+        assert_eq!(coin.stored, COIN_BASE + 2 * COIN_RATE[0] + COIN_RATE[1]);
+    }
+
+    #[test]
+    fn a_level_change_accrues_at_the_old_cap_first() {
+        let mut harness = Harness::new();
+        harness.open(crate::OPEN_STATE);
+        harness.advance_secs(100 * HOUR_SECS);
+        harness.sent();
+
+        on_level(&mut harness.world, harness.player, 2);
+        harness.advance_secs(HOUR_SECS);
+        resource::refresh(&mut harness.world, harness.player);
+
+        let coin = resource::resources(&harness.world, harness.player).coin;
+        assert_eq!(coin.stored, COIN_CAP[0] + COIN_RATE[0]);
+        let notifies = harness.sent_of::<HomeResourceNotify>();
+        assert_eq!(
+            notifies[0].home_coin.as_ref().unwrap().store_limit,
+            COIN_CAP[1]
+        );
+    }
+}

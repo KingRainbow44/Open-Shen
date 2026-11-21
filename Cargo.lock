@@ -3024,6 +3024,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-feature-home"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-player-core",
+ "open-shen-proto",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "open-shen-resources",
+ "open-shen-types",
+ "tracing",
+]
+
+[[package]]
 name = "open-shen-feature-mail"
 version = "0.1.0"
 dependencies = [
@@ -3142,6 +3157,7 @@ dependencies = [
  "open-shen-feature-craft",
  "open-shen-feature-exploration",
  "open-shen-feature-gacha",
+ "open-shen-feature-home",
  "open-shen-feature-mail",
  "open-shen-feature-match",
  "open-shen-feature-shop",
@@ -3169,6 +3185,7 @@ dependencies = [
  "open-shen-world-dungeon",
  "open-shen-world-gadget",
  "open-shen-world-group",
+ "open-shen-world-home",
  "open-shen-world-play",
  "open-shen-world-scene",
  "rand 0.10.4",
