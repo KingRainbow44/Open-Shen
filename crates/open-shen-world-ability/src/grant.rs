@@ -173,9 +173,7 @@ pub(crate) fn sync_granted_abilities(
         })
         .collect();
     for (avatar, existed, talents_changed) in changed {
-        if world.get::<FeatureTags>(avatar).is_none() {
-            insert_avatar_feature_tags(world, avatar);
-        }
+        insert_avatar_inputs(world, avatar);
         let wanted = avatar_wanted(world, avatar);
         let refreshed = reconcile(world, avatar, &wanted);
         if talents_changed {
@@ -189,6 +187,17 @@ pub(crate) fn sync_granted_abilities(
         if existed && (refreshed || talents_changed) && initialized && in_scene {
             send_ability_change(world, avatar);
         }
+    }
+}
+
+/// What predicates in the `Added` hooks read, so it must land before the embryos attach.
+pub(crate) fn insert_avatar_inputs(world: &mut World, avatar: Entity) {
+    if world.get::<FeatureTags>(avatar).is_none() {
+        insert_avatar_feature_tags(world, avatar);
+    }
+    if world.get::<TalentParams>(avatar).is_none() {
+        let params = talent_params(world, avatar);
+        world.entity_mut(avatar).insert(params);
     }
 }
 
@@ -400,13 +409,17 @@ fn seed_talent_specials(world: &mut World, entity: Entity, ids: &[InstancedAbili
     }
 }
 
-/// A talent change: new `TalentParams`, and the server overrides of every held instance refreshed.
-fn refresh_talents(world: &mut World, avatar: Entity) {
+fn talent_params(world: &World, avatar: Entity) -> TalentParams {
     let data = world.resource::<GameData>().0.clone();
-    let params = world
+    world
         .get::<GrantedTalents>(avatar)
         .map(|granted| talent_effects(&data, granted).params)
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+/// A talent change: new `TalentParams`, and the server overrides of every held instance refreshed.
+fn refresh_talents(world: &mut World, avatar: Entity) {
+    let params = talent_params(world, avatar);
     world.entity_mut(avatar).insert(params);
 
     let ids: Vec<InstancedAbilityId> = world
@@ -677,6 +690,35 @@ mod tests {
         set_talents(&mut harness, avatar, Vec::new());
         let params = harness.world.get::<TalentParams>(avatar).unwrap();
         assert!(!params.has(GUARDED, unlock));
+    }
+
+    #[test]
+    fn an_avatar_spawned_before_the_grant_sync_rebuilds_with_its_tags_and_params() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = talented_avatar(&mut harness, Vec::new(), vec![talent("Talent_Unlock", &[])]);
+        harness
+            .world
+            .entity_mut(avatar)
+            .remove::<(FeatureTags, TalentParams)>();
+
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Avatar,
+            transform: Transform::default(),
+            visibility: Visibility::Hidden,
+            authority: AuthorityRule::Owner(OWNER),
+            id: SpawnId::Allocate,
+        };
+        let vision = VisionContext {
+            kind: VisionType::MEET,
+            param: 0,
+        };
+        spawn_entities(&mut harness.world, vec![(Some(avatar), spec)], vision).unwrap();
+
+        assert!(harness.world.get::<FeatureTags>(avatar).is_some());
+        let params = harness.world.get::<TalentParams>(avatar).unwrap();
+        assert!(params.has(GUARDED, key_hash("Unlock_Test")));
     }
 
     #[test]

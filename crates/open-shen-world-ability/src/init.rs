@@ -11,7 +11,7 @@ use open_shen_world_scene::team::entities::TeamEntity;
 use tracing::{debug, trace, warn};
 
 use crate::exec::mixins::detach_ability;
-use crate::grant::{avatar_wanted, reconcile};
+use crate::grant::{avatar_wanted, insert_avatar_inputs, reconcile};
 use crate::ids::InstancedAbilityId;
 use crate::instance::{Abilities, InitState};
 use crate::invoke::{can_handle, dispatch, invoke_ctx, notify_players, resolve};
@@ -212,6 +212,7 @@ pub(crate) fn clear_abilities(world: &mut World, avatar: Entity) {
         .entity_mut(avatar)
         .remove::<PoseParameters>()
         .insert(Abilities::default());
+    insert_avatar_inputs(world, avatar);
     let wanted = avatar_wanted(world, avatar);
     reconcile(world, avatar, &wanted);
 }
