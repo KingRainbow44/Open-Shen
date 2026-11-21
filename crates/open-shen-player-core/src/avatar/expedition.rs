@@ -317,6 +317,24 @@ pub fn take_reward(
     Ok(items)
 }
 
+/// The asked avatar, or with the 7.2 claim-all flag every one waiting for its reward.
+pub fn reward_targets(
+    asked: Guid,
+    claim_all: bool,
+    away: impl IntoIterator<Item = (Guid, ExpeditionState)>,
+) -> Vec<Guid> {
+    if !claim_all {
+        return vec![asked];
+    }
+    let mut waiting: Vec<Guid> = away
+        .into_iter()
+        .filter(|(_, state)| *state != ExpeditionState::Doing)
+        .map(|(guid, _)| guid)
+        .collect();
+    waiting.sort_unstable();
+    waiting
+}
+
 /// Every formal avatar with an expedition, the map each response carries.
 fn busy_map(world: &World, player: Entity) -> BTreeMap<u64, AvatarExpeditionInfo> {
     away(world, player)
@@ -410,42 +428,66 @@ pub(crate) fn on_get_reward(
     ctx: &HandlerCtx,
     req: AvatarExpeditionGetRewardReq,
 ) -> AvatarExpeditionGetRewardRsp {
-    let guid = Guid(req.avatar_guid);
-    let expedition = by_guid(world, ctx.player, guid)
-        .and_then(|avatar| world.get::<AvatarExpedition>(avatar))
-        .copied();
-    let items = match take_reward(world, ctx.player, guid) {
-        Ok(items) => items,
-        Err(retcode) => {
-            return AvatarExpeditionGetRewardRsp {
-                retcode: retcode.0,
-                ..Default::default()
-            };
-        }
-    };
-
-    let item_list: Vec<ItemParam> = items
-        .into_iter()
-        .map(|line| ItemParam {
-            item_id: line.item.0,
-            count: line.count,
-            ..Default::default()
-        })
+    let player = ctx.player;
+    let away: Vec<_> = away(world, player)
+        .filter(|(avatar, _)| is_formal(world, *avatar))
+        .filter_map(|(avatar, expedition)| Some((world.get::<ObjectGuid>(avatar)?.0, expedition)))
         .collect();
-    let item_data = AvatarExpeditionItemData {
-        item_list: item_list.clone(),
-        basic_info: expedition.map(|expedition| AvatarExpeditionBasicInfo {
-            exp_id: expedition.id,
-            hour_time: expedition.hours,
+    let states = away
+        .iter()
+        .map(|(guid, expedition)| (*guid, expedition.state));
+    let targets = reward_targets(Guid(req.avatar_guid), req.is_claim_all, states);
+
+    let mut item_list = Vec::new();
+    let mut item_data_list = Vec::new();
+    let mut retcode_list = Vec::new();
+    for guid in targets {
+        let expedition = away
+            .iter()
+            .find(|(away_guid, _)| *away_guid == guid)
+            .map(|(_, expedition)| *expedition);
+        let items = match take_reward(world, player, guid) {
+            Ok(items) => items,
+            Err(retcode) => {
+                warn!(
+                    "expedition reward of avatar {guid} refused with {}",
+                    retcode.0
+                );
+                retcode_list.push(retcode.0);
+                continue;
+            }
+        };
+        let taken: Vec<ItemParam> = items
+            .into_iter()
+            .map(|line| ItemParam {
+                item_id: line.item.0,
+                count: line.count,
+                ..Default::default()
+            })
+            .collect();
+        item_list.extend(taken.iter().cloned());
+        item_data_list.push(AvatarExpeditionItemData {
+            item_list: taken,
+            basic_info: expedition.map(|expedition| AvatarExpeditionBasicInfo {
+                exp_id: expedition.id,
+                hour_time: expedition.hours,
+                ..Default::default()
+            }),
             ..Default::default()
-        }),
-        ..Default::default()
-    };
+        });
+    }
+    if item_data_list.is_empty() {
+        return AvatarExpeditionGetRewardRsp {
+            retcode: retcode_list.first().copied().unwrap_or(Retcode::FAIL.0),
+            ..Default::default()
+        };
+    }
 
     AvatarExpeditionGetRewardRsp {
         item_list,
-        item_data_list: vec![item_data],
-        expedition_info_map: busy_map(world, ctx.player),
+        item_data_list,
+        retcode_list,
+        expedition_info_map: busy_map(world, player),
         ..Default::default()
     }
 }
@@ -456,13 +498,19 @@ mod tests {
     use crate::avatar::{AddNotify, ObtainOutcome, by_id, obtain};
     use crate::basic::props::{PlayerProp, set_prop};
     use crate::basic::testing::{
-        EXPEDITION, Harness, LUMINE, NOW, ORE, OTHER_AVATAR, WAYPOINT_EXPEDITION,
+        AETHER, EXPEDITION, Harness, LUMINE, NOW, ORE, OTHER_AVATAR, WAYPOINT_EXPEDITION,
     };
     use crate::item::count;
     use crate::scene_progress::tests::{TEYVAT, WAYPOINT};
     use crate::team::tests::born;
 
     const FOUR_HOURS: u64 = 4 * 3_600_000;
+    const NO_ROW: u32 = 9_999_999;
+
+    fn every_item(rsp: &AvatarExpeditionGetRewardRsp) -> Vec<ItemParam> {
+        let lists = rsp.item_data_list.iter();
+        lists.flat_map(|data| data.item_list.clone()).collect()
+    }
 
     fn at_rank(harness: &mut Harness, level: u32) {
         let player = harness.player;
@@ -674,6 +722,122 @@ mod tests {
         assert_eq!(data.item_list, [ore]);
         let basic = data.basic_info.as_ref().unwrap();
         assert_eq!((basic.exp_id, basic.hour_time), (EXPEDITION, 4));
+    }
+
+    #[test]
+    fn claim_all_picks_every_waiting_avatar_in_guid_order() {
+        let away = [
+            (Guid(9), ExpeditionState::CallbackWaitReward),
+            (Guid(3), ExpeditionState::Doing),
+            (Guid(5), ExpeditionState::FinishWaitReward),
+        ];
+
+        assert_eq!(reward_targets(Guid(3), false, away), [Guid(3)]);
+        assert_eq!(reward_targets(Guid(3), true, away), [Guid(5), Guid(9)]);
+        assert!(reward_targets(Guid(3), true, []).is_empty());
+    }
+
+    #[test]
+    fn claim_all_takes_every_finished_expedition_in_one_answer() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let player = harness.player;
+        crate::scene_progress::unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
+        let (first_avatar, first) = obtained(&mut harness, OTHER_AVATAR);
+        let (second_avatar, second) = obtained(&mut harness, LUMINE);
+        sent_out(&mut harness, first, EXPEDITION).unwrap();
+        sent_out(&mut harness, second, WAYPOINT_EXPEDITION).unwrap();
+        harness.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
+        fire_due(&mut harness.world, &mut |_| {});
+        let ctx = harness.ctx();
+        let req = AvatarExpeditionGetRewardReq {
+            avatar_guid: first.0,
+            is_claim_all: true,
+            ..Default::default()
+        };
+
+        let rsp = on_get_reward(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        let taken: Vec<_> = rsp
+            .item_data_list
+            .iter()
+            .filter_map(|data| data.basic_info.as_ref().map(|basic| basic.exp_id))
+            .collect();
+        let mut expected = [(first, EXPEDITION), (second, WAYPOINT_EXPEDITION)];
+        expected.sort_unstable_by_key(|(guid, _)| *guid);
+        assert_eq!(taken, expected.map(|(_, id)| id));
+        assert_eq!(rsp.item_list, every_item(&rsp));
+        assert!(rsp.retcode_list.is_empty());
+        assert!(
+            harness
+                .world
+                .get::<AvatarExpedition>(first_avatar)
+                .is_none()
+        );
+        assert!(
+            harness
+                .world
+                .get::<AvatarExpedition>(second_avatar)
+                .is_none()
+        );
+
+        let ctx = harness.ctx();
+        let req = AvatarExpeditionGetRewardReq {
+            is_claim_all: true,
+            ..Default::default()
+        };
+        let none_left = on_get_reward(&mut harness.world, &ctx, req);
+        assert_eq!(none_left.retcode, Retcode::FAIL.0);
+    }
+
+    #[test]
+    fn claim_all_takes_the_rest_past_a_refused_expedition() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let player = harness.player;
+        crate::scene_progress::unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
+        let (first_avatar, first) = obtained(&mut harness, OTHER_AVATAR);
+        let (broken_avatar, broken) = obtained(&mut harness, AETHER);
+        let (last_avatar, last) = obtained(&mut harness, LUMINE);
+        assert!(first < broken && broken < last);
+        sent_out(&mut harness, first, EXPEDITION).unwrap();
+        sent_out(&mut harness, last, WAYPOINT_EXPEDITION).unwrap();
+        harness
+            .world
+            .entity_mut(broken_avatar)
+            .insert(AvatarExpedition {
+                state: ExpeditionState::FinishWaitReward,
+                id: NO_ROW,
+                hours: 4,
+                started: NOW,
+            });
+        harness.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
+        fire_due(&mut harness.world, &mut |_| {});
+        let ctx = harness.ctx();
+        let req = AvatarExpeditionGetRewardReq {
+            avatar_guid: first.0,
+            is_claim_all: true,
+            ..Default::default()
+        };
+
+        let rsp = on_get_reward(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.retcode_list, [Retcode::FAIL.0]);
+        assert_eq!(rsp.item_data_list.len(), 2);
+        assert_eq!(rsp.item_list, every_item(&rsp));
+        assert!(
+            harness
+                .world
+                .get::<AvatarExpedition>(first_avatar)
+                .is_none()
+        );
+        assert!(harness.world.get::<AvatarExpedition>(last_avatar).is_none());
+        assert_eq!(
+            rsp.expedition_info_map.keys().copied().collect::<Vec<_>>(),
+            [broken.0]
+        );
     }
 
     #[test]

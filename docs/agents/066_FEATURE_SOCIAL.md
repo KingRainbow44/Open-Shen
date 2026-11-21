@@ -459,7 +459,8 @@ time out with 036's 5 s request timeout; the glue answers `SVR_ERROR`.
 
 `GetChatEmojiCollectionReq` (empty), `SetChatEmojiCollectionReq` (`SUCC`, not stored),
 `GetRecentMpPlayerListReq` (empty), `PlayerReportReq` (`SUCC`, logged at `info!` with both uids
-and the reason, agent).
+and the reason, agent), `GetBeyondPlayerInfoReq` (the 7.2 friends list's Miliastra Wonderland
+data: `SUCC`, the request's `reason` echoed, no player info; human answer 2026-11-21).
 
 ## Persistence
 
@@ -497,7 +498,7 @@ Handled: `GetPlayerFriendListReq`, `AskAddFriendReq`, `DealAddFriendReq`, `Delet
 `AddBlacklistReq`, `RemoveBlacklistReq`, `GetPlayerBlacklistReq`, `SetFriendRemarkNameReq`,
 `GetPlayerSocialDetailReq`, `UpdatePlayerShowAvatarListReq`, `UpdatePlayerShowNameCardListReq`,
 `PrivateChatReq`, `PullPrivateChatReq`, `PullRecentChatReq`, `ReadPrivateChatReq`,
-`GetFriendShowAvatarInfoReq` (the own uid; another answers `FAIL`), and the four answered empty.
+`GetFriendShowAvatarInfoReq` (the own uid; another answers `FAIL`), and the five answered empty.
 The profile requests (signature, name card, birthday, unlocked name cards) are 054's. Not
 handled: `GetPlayerAskFriendListReq` and `GetFriendShowNameCardInfoReq` (above). The 7.2 protocol maps no command id for
 `AskAddFriendReq`, `DeleteFriendReq`, `AddBlacklistReq`, `RemoveBlacklistReq`,
@@ -781,3 +782,9 @@ None.
   `a_show_avatar_info_carries_the_avatar_its_weapon_and_the_max_stamina` (seen failing first on
   a stored `AvatarFetter`). Tests and In-game lists catch up with `showcase.rs` and its index
   entry; the `excel_info` note names the unread `AvatarRow` hashes, with an open task for them.
+- [11-21-2026] (14:58:18) `GetBeyondPlayerInfoReq` (25656), sent by the 7.2 friends list for its
+  friends' Miliastra Wonderland ("Beyond") real-time data, joins the requests answered empty
+  (human answer 2026-11-21: a dull response): `GetBeyondPlayerInfoRsp` (22697) with `SUCC`, the
+  request's `reason` echoed and no player info. Both are new base commands (1769, 1770) with their
+  7.2 numbers checked in the 7.2 client (009). Wiring only, no unit test; one unticked in-game
+  check on `friends.rs`: open the friends list, no undecodable frame.

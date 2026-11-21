@@ -22,9 +22,12 @@ the avatar save part and the avatar login notifies.
   `expedition_slots` (official `getAvatarExpeditionCountLimit`), `check_start` and `start` (official
   `onAvatarExpeditionStartReq` order and retcodes, a wall timer to `FINISH_WAIT_REWARD` with a
   one-avatar `AvatarExpeditionDataNotify`, caught up silently on `Spawned`), `call_back` (a running
-  one ends with no reward), `take_reward` (one roll of the hours' drop, reason `EXPEDITION`), the
-  four expedition handlers (the reward answer fills the 3.4 `item_list` and the 7.2
-  `item_data_list`) and the login burst notify listing every formal avatar.
+  one ends with no reward), `take_reward` (one roll of the hours' drop, reason `EXPEDITION`),
+  `reward_targets` (the asked avatar, or with the 7.2 `is_claim_all` every one waiting for its
+  reward, in guid order), the four expedition handlers (the reward answer fills the 3.4
+  `item_list` and the 7.2 `item_data_list`, one entry per avatar taken; a refused avatar keeps
+  its reward and its retcode goes into `retcode_list`) and the login burst notify listing every
+  formal avatar.
   - [ ] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point
     7), then from waypoint 6 (scene 3, x 2683, z -1642) walk to Katheryne at the Adventurers'
     Guild and open Expeditions; send an avatar out for 4 hours; after them, a relog in between,
@@ -32,6 +35,8 @@ the avatar save part and the avatar login notifies.
     second one early; it returns with no reward. Both states hold after a relog.
   - [ ] **In-game:** collect a finished expedition's reward; the reward screen lists the items
     granted.
+  - [ ] **In-game:** with two expeditions finished, press the expedition page's claim-all button;
+    both avatars come back free and the reward screen lists both rewards.
 - `fashion.rs`: `CostumeId`, `unlock_costume` (official `addCostume`: `AvatarGainCostumeNotify`,
   the 7.2 `ByCostume` pictures), the `isDefaultUnlock` costumes unlocked the same way at each
   login (a fresh login drops their notify; the burst's `owned_costume_list` carries them),
@@ -156,6 +161,11 @@ the avatar save part and the avatar login notifies.
     numbers the page shows, without a relog.
   - [x] **In-game:** finish the born screen, log out, wait for the save, log in again; no born
     screen shows and the same traveler is on the field at level 1.
+- `recommend.rs`: The 7.2 character screen's `GetAvatarRecommendationReq` and
+  `GetReliquaryRecommendationReq`, answered `SUCC` with no recommendation, the reliquary answer
+  echoing the avatar id and element type.
+  - [ ] **In-game:** open the character screen and switch between several avatars, the traveler
+    among them; the gate trace shows both requests answered and no undecodable frame.
 - `skill.rs`: `DepotState` (skill levels, unlocked talents, inherent proud skills), `ProudSkillId`,
   `TalentId`, `open_depot` (the skills and inherent proud skills a depot opens, official
   `checkOpenSkillDepot`), `check_skill_upgrade` and `upgrade_skill` (which rebuilds `Talent`)

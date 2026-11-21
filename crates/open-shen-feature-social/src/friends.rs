@@ -6,10 +6,10 @@ use open_shen_proto::game::{
     AddBlacklistReq, AddBlacklistRsp, AddFriendNotify, AskAddFriendNotify, AskAddFriendReq,
     AskAddFriendRsp, DealAddFriendReq, DealAddFriendResultType, DealAddFriendRsp,
     DeleteFriendNotify, DeleteFriendReq, DeleteFriendRsp, FriendBrief, FriendOnlineState,
-    GetPlayerBlacklistReq, GetPlayerBlacklistRsp, GetPlayerFriendListReq, GetPlayerFriendListRsp,
-    GetRecentMpPlayerListReq, GetRecentMpPlayerListRsp, PlayerReportReq, PlayerReportRsp,
-    ProfilePicture, RemoveBlacklistReq, RemoveBlacklistRsp, SetFriendRemarkNameReq,
-    SetFriendRemarkNameRsp,
+    GetBeyondPlayerInfoReq, GetBeyondPlayerInfoRsp, GetPlayerBlacklistReq, GetPlayerBlacklistRsp,
+    GetPlayerFriendListReq, GetPlayerFriendListRsp, GetRecentMpPlayerListReq,
+    GetRecentMpPlayerListRsp, PlayerReportReq, PlayerReportRsp, ProfilePicture, RemoveBlacklistReq,
+    RemoveBlacklistRsp, SetFriendRemarkNameReq, SetFriendRemarkNameRsp,
 };
 use open_shen_types::{Retcode, Uid};
 use tracing::{debug, info};
@@ -479,6 +479,18 @@ pub(crate) fn on_get_recent_mp_players(
     _: GetRecentMpPlayerListReq,
 ) -> GetRecentMpPlayerListRsp {
     GetRecentMpPlayerListRsp::default()
+}
+
+/// The friends list's Miliastra Wonderland data; that mode is not built, so no player has any.
+pub(crate) fn on_get_beyond_player_info(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: GetBeyondPlayerInfoReq,
+) -> GetBeyondPlayerInfoRsp {
+    GetBeyondPlayerInfoRsp {
+        reason: req.reason,
+        ..Default::default()
+    }
 }
 
 /// Reports go nowhere yet; the log keeps them.

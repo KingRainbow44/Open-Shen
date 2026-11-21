@@ -1535,9 +1535,12 @@ The reminders (core `fns/client.rs`, the stateless client notifies):
   (009, field 15).
 - `StopReminder(reminder_id)` and `SetLimitOptimization(uid, is_active)`: not built. Official
   sends `StopReminderNotify { reminder_id }` to the scene and `SetLimitOptimizationNotify {
-  is_active }` to the uid in the scene (-1 without one). From the 7.2 client (009): the
-  `StopReminderNotify` candidate has no 7.2 command id. The `SetLimitOptimizationNotify` one,
-  picked by shape alone, is unconfirmed: 7.0 sent it at command 21715 with `is_active` at 10,
+  is_active }` to the uid in the scene (-1 without one). From the 7.2 client (009):
+  `StopReminderNotify` is mapped to 4838 on the maintainer's 2026-11-21 ruling, but the 7.2
+  handler of 4838 shows a reminder, the opposite of stopping one, so `StopReminder` must not send
+  it to a 7.2 client until 009's open question on 4838 is settled. The
+  `SetLimitOptimizationNotify` one, picked by shape alone, is unconfirmed: 7.0 sent it at command
+  21715 with `is_active` at 10,
   and no 7.2 handler or class name ties either reading to the 7.2 message (Open questions).
 
 Tests, each seen failing on a `todo!()` stub first:
@@ -1807,7 +1810,7 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `EVENT_PLATFORM_REACH_POINT` (an event, no catalogue row) | 048 route simulation; blocks the end of every seelie puzzle | M2 |
 | `SetGadgetTalkByConfigId` | 048's `TalkState` and its notify | M2 |
 | `LockForce`, `UnlockForce` | 057's force record (`set_force`, `ForceState`); official `Scene::lockForce`/`unlockForce` erase from or insert into the scene's unlocked force set, send `SceneForceLockNotify` or `SceneForceUnlockNotify { is_add: true }` to the scene, and are -1 when nothing changes; world-scene's `OwnedSceneBin` reserves fields 4 to 6 for that record; see Open questions | M2 |
-| `StopReminder`, `SetLimitOptimization` | a decision (Open questions): 009's `StopReminderNotify` candidate has no 7.2 command id, and its `SetLimitOptimizationNotify` identification is unconfirmed (7.0 sent it at 21715) | M2 |
+| `StopReminder`, `SetLimitOptimization` | a decision (Open questions): 009 maps `StopReminderNotify` to 4838 (ruling 2026-11-21), whose 7.2 handler shows a reminder, so nothing may send it to 7.2 until 009's 4838 question is settled, and its `SetLimitOptimizationNotify` identification is unconfirmed (7.0 sent it at 21715) | M2 |
 | `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built | M2 |
 | `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue` | server global values (044, 045) | M3 |
 | `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built; 039 needs climate meters no earlier than M5 | M5 |
@@ -2130,9 +2133,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - Answered (human, `053#face-avatar-zonebit`): "recover via client, then bind".
   `CreateMonsterFaceAvatar` built as designed in that section, the zone bits read as 049 says.
 - Answered (human, `053#reminder-msgs`): "recover statically, then bind".
-  `RevokePlayerShowTemplateReminder` built. `StopReminder` and `SetLimitOptimization`: the 7.2
-  client registers no command id for the `StopReminderNotify` candidate, and the
-  `SetLimitOptimizationNotify` identification is unconfirmed (009; 7.0 had it at command 21715).
+  `RevokePlayerShowTemplateReminder` built. `StopReminder` and `SetLimitOptimization`:
+  `StopReminderNotify` is mapped to 4838 on the 2026-11-21 ruling, but the 7.2 client's 4838
+  handler shows a reminder, so `StopReminder` must not send it to 7.2 until 009's open question
+  on 4838 is settled, and the `SetLimitOptimizationNotify` identification is unconfirmed (009;
+  7.0 had it at command 21715).
   Bind them as official's return values with nothing sent on 7.2 (0, and -1 for
   `SetLimitOptimization` without the uid in the scene), or leave both unbound? 2 7.1-era call sites: `EchoConch.lua`
   stops the conch's voice reminder when the player walks off, `V2_8ArenaChallenge.lua` turns the

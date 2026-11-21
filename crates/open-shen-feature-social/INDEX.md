@@ -50,10 +50,12 @@ game's chat commands talk through.
   friends, askers; the contact alone without multi), `AskAddFriendReq`, `DealAddFriendReq`
   (`DealAddFriendRsp` alone), `DeleteFriendReq`, `AddBlacklistReq`, `RemoveBlacklistReq`,
   `GetPlayerBlacklistReq` (`SVR_ERROR` until the cache is filled), `SetFriendRemarkNameReq`
-  (`MAX_REMARK_CHARS`), the friend pushes, `GetRecentMpPlayerListReq` and `PlayerReportReq`
-  answered empty.
+  (`MAX_REMARK_CHARS`), the friend pushes, `GetRecentMpPlayerListReq`, `PlayerReportReq` and
+  the 7.2 `GetBeyondPlayerInfoReq` (`reason` echoed, no player info) answered empty.
   - [x] **In-game:** open the friend list; the server contact is first, online, with the
     `[game.console]` nickname, head icon and name card.
+  - [ ] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq`
+    answered by `GetBeyondPlayerInfoRsp` and no undecodable frame.
   - [ ] **In-game:** with two accounts on one server, A asks B; B gets the request badge and sees A
     in the request list (read from the friend list's `ask_friend_list`), accepts, and both lists
     show each other online.
