@@ -1037,7 +1037,7 @@ Unit tests, in the file they cover:
   `the_roster_round_trips_and_is_rebuilt_on_spawn`,
   `worn_artifacts_round_trip_in_their_slots_with_their_props`,
   `owned_and_worn_weapon_skins_round_trip`,
-  `an_avatar_or_depot_id_of_zero_refuses_the_load`; still to write:
+  `an_avatar_or_depot_id_of_zero_refuses_the_load`,
   `equipment_links_survive_a_load_in_either_tag_order`,
   `a_round_trip_keeps_every_depot_of_a_traveler`, `a_mirror_round_trips_with_its_kind_and_gear`.
 
@@ -1133,12 +1133,14 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   set and affix tables; the `OpenConfigTable` loader over `BinOutput/Talent`.
   - [x] M4: avatar level, promote cost and caps, material use, weapon type, artifact equip type,
     rank and set, artifact level, set and equip affix rows.
+  - [x] Fetter level, card and entry rows (five files), expedition rows, the costume
+    `isDefaultUnlock` column, the avatar identity type, the costume and talent material item ops.
 - [ ] `mod.rs`, `equip/mod.rs` types; `props.rs` pure functions with golden tests first.
   - [x] M4: `EquipSlot`, `WearPlan`, `TakeoffPlan`; `equip_props` (weapon refinement affix,
     artifact main and sub stats, set bonuses), `active_set_affixes`, `rebuild_equip`.
   - [x] The `SkillDepot` source: `depot_abilities`, `rebuild_depot` on obtain and `Spawned`.
-- [ ] `obtain.rs`: tests, then `obtain`, `add_talent_material`; unstub 055's use-on-gain call.
-- [ ] `level.rs`: golden tests, then upgrade, promote, rewards and handlers.
+- [x] `obtain.rs`: tests, then `obtain`, `add_talent_material`; unstub 055's use-on-gain call.
+- [x] `level.rs`: golden tests, then upgrade, promote, rewards and handlers.
   - [x] M4: exp walk, `check_upgrade` and `upgrade`, `check_promote` and `promote`, the
     `AvatarPromoteReq` handler, `ProudSkillChangeNotify` through `WorldAvatarView`.
 - [ ] `skill.rs`: tests, then skill upgrade, talent unlock, extra levels.
@@ -1147,16 +1149,19 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [ ] `equip/mod.rs`: swap tests, then `check_wear`, `wear`, `check_takeoff`, `takeoff`.
   - [x] M4: all four and `equip_change_notify`; trial equipment and the react system on 055
     upgrades are still open.
-- [ ] `depot.rs`, `fashion.rs`, `fetter.rs`, `expedition.rs`: tests, then code and handlers.
+- [x] `depot.rs`, `fashion.rs`, `fetter.rs`, `expedition.rs`: tests, then code and handlers.
 - [ ] `trial.rs`: tests, then grants and removal.
 - [ ] M4: the 7.2-only messages into base with stable command ids (008); 018 name map entries for
   the extra level keys; `skin.rs` and the extra level: tests, then code and handlers.
   - [x] the weapon skin and trace effect messages; trace effects in `skin.rs`.
 - [ ] `mirror.rs`: tests, then `snapshot`, `mirror_of`, `remove_kind` (M5, with the first quest
   that lends one); hand 057 and 062 the contract.
+  - [x] `mirror.rs` and `MirrorBin`: `snapshot`, `mirror_of`, `remove_kind`, saved and redressed
+    on load. Open: the first caller and the 057 and 062 contract.
 - [ ] `info.rs`: `avatar_info`, `avatar_data_notify`, `notify_all`.
 - [ ] `persist.rs`: golden and fix-up tests, then `AVATARS`.
   - [x] M4: worn artifacts in `AvatarBin.relic_guids` (10), linked by `EquipType`.
+  - [x] The equipment link, traveler depot and mirror round trip tests.
 - [ ] Record the in-game items; run the full gate.
 
 ## Open questions
@@ -1682,3 +1687,21 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `talent_sources` and `charge_deltas` take the depot id. Test
   `a_talent_s_extra_levels_pick_the_raised_level_proud_skill`, seen failing first. The weapon
   skin field look is reworded as unverified, and four weapon skin unknowns joined Open questions.
+- [11-20-2026] (21:25:50) `feat/player-core-avatar-rest`: costumes (`fashion.rs`), friendship
+  (`fetter.rs`), expeditions (`expedition.rs`), promote rewards with `AvatarPromoteGetRewardReq`,
+  `add_talent_material` and the costume and talent material on-gain ops, mirror avatars
+  (`mirror.rs`, `MirrorBin`), `unlocked_skill_depot_id_list` and the three persist tests, each
+  seen failing first except the persist tests, which pin existing load code. Agent picks: a
+  costume is worn only when chosen (official, not the design's `isDefault` on obtain); the
+  default unlock costumes are owned silently at each login; the entry list reads all five fetter
+  files; `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL` (not in 3.4) grants the avatar's constellation
+  item, as the 7.2 item 6002 shows; the unlocked depot list is the avatar's saved depots;
+  mirrors follow the trials in `AvatarDataNotify`. Official over the design: the expedition reward
+  reason is `EXPEDITION`, a trial or unknown avatar is `FAIL` (not `TRIAL_FORBID`), the team does
+  not block an expedition, and a call back after the finish keeps the reward. The expedition
+  rewards roll the pack's drop seeds (079 drop trees), so a missing drop id answers `FAIL` and
+  keeps the avatar waiting, as official. Not built: the expedition shorten ratio, extra output and
+  dead avatar check, birthday fetter conds, the fetter refresh on quest or level changes,
+  `ExpeditionFinished` and the other events (outside this run's scope), the mirror keep rules at
+  login, flycloaks and the extra level. The 7.2 `AvatarExpeditionStartReq` has no mapped fields
+  in v72, so the 7.2 client's start cannot decode yet. In-game checks recorded unticked, not run.
