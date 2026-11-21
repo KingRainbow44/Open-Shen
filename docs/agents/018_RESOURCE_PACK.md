@@ -252,6 +252,8 @@ entry exists its consumer runs on its configured fallback.
 | `WidgetNew/ConfigWidgetNew.json` | hashed `$type` values | the class names | value-only entries recovered from the 7.2 client | 072 |
 | `LevelDesign/Routes` | `_name`, `_points`, `_pos` | `name`, `points`, `pos` | located (3.4 `ConfigLevelRoute` field names; 23 7.2 routes already spell them so) | 048 |
 | `GCGWeekRefreshExcelConfigData`, the card game scene distribution tables | obfuscated | the 3.4 names in `gcg_week_challenge.cpp`, `gcg_tavern_scene_builder.cpp` | to locate through the 3.4 names | 074 |
+| `BattlePassScheduleExcelConfigData` | `KJCEFNKLGBO`, `KMGNKDNHNOM` | `cyclePointUpperLimit`, `extraPaidAddPoint` | candidates by value, order unknown: both keys are 10000 on every 7.2 row, as both 3.4 fields are on every AstaPS-Resource row, so the cap reads the same either way; 017 reads `KJCEFNKLGBO` through an alias meanwhile | 064 |
+| `ShopmallRecommendConfigData` | `condVec[].LEEOGLHOKII` | `param1Str` | located by value: the one row's level cond reads `"1"`, as AstaPS-Resource's `param1Str` on the same row; 017 reads it through an alias meanwhile | 064 |
 
 ### Path index
 
@@ -1073,3 +1075,6 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [11-21-2026] (04:10:00) On `feat/game-dungeon-entry-info`: the entries table lists
   `DailyDungeonConfigData` `CHGDPBMNDEF` as `saturday`, located by shape (050 has the evidence).
   The name map itself is unchanged; 017 reads the key through an alias meanwhile.
+- [11-21-2026] (07:06:18) On `feat/feature-shop`: the entries table lists the battle pass cycle
+  point cap keys (`KJCEFNKLGBO`, `KMGNKDNHNOM`, by value) and the recommend cond param
+  (`LEEOGLHOKII`); 017 reads both through aliases meanwhile. The name map itself is unchanged.

@@ -23,10 +23,11 @@ Builds `crates/open-shen-feature-shop` (plugin `feature-shop`) with three module
   buying as one transaction, batch buying.
 - **Battle pass**: seasons from operator entries in multi's calendar, levels and points, missions
   as watchers, the free and paid reward tracks and their claims, buying levels. The paid track is
-  unlocked only by an admin product grant.
+  unlocked only by an admin product grant, which waits on a battle pass kind in 035's
+  `GrantProduct` op and 034's `recharge` command.
 - **Recharge** (stub): products listed in the mall from the `Product*` tables; every client
-  purchase is refused; an admin command grants a product, which applies its effect (crystals,
-  the daily card, the paid battle pass).
+  purchase is refused; an admin command grants a product, which applies its effect (the daily
+  card, the paid battle pass; crystals once a genesis crystal grant exists).
 
 Left to other plans: the admin command and its permission (`034_GAME_COMMANDS`, `035_ADMIN`); the
 calendar service, its `BattlePassSeason` entries and the admin command that sets them
@@ -85,9 +86,9 @@ crates/open-shen-feature-shop/
   src/shop/refresh.rs     RefreshCycle, period_start, next_refresh, periods_passed (pure)
   src/shop/rotate.rs      selling_item (pure)
   src/shop/buy.rs         check_buy, apply_buy, BuyError
-  src/shop/handlers.rs    GetShopmallDataReq, GetShopReq, BuyGoodsReq, BatchBuyGoodsReq,
-                          GetActivityShopSheetInfoReq
-  src/battle_pass/state.rs     BattlePass, Track, MissionStatus
+  src/shop/handlers.rs    GetShopmallDataReq, GetShopReq (the recommend tab too), BuyGoodsReq,
+                          BatchBuyGoodsReq, GetActivityShopSheetInfoReq
+  src/battle_pass/mod.rs       BattlePass, Track, RewardTag, MissionStatus
   src/battle_pass/schedule.rs  BattlePassWindows, apply_battle_pass_windows, current
                                schedule, start and finish, mission refresh
   src/battle_pass/points.rs    add_points, level math (pure)
@@ -204,27 +205,31 @@ client reads itself; prices charged are the row prices (agent).
 ### Battle pass
 
 ```rust
-#[derive(Component, Debug, Default)]
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct BattlePass {
-    pub season_id: Option<u32>,         // the calendar entry's id
-    pub schedule_id: Option<u32>,       // its BattlePassScheduleExcelConfigData row
+    pub season_id: Option<u32>,         // the calendar entry whose level, track and claims these are
+    pub schedule_id: Option<u32>,       // its schedule row while that season runs, else None
     pub level: u32,
     pub point: u32,                     // points inside the current level
     pub cycle_points: u32,
     pub track: Track,
-    pub taken: BTreeSet<(u32, Track)>,  // (level, track) rewards taken
-    pub extra_taken: bool,
+    pub taken: BTreeSet<RewardTag>,
     pub viewed: bool,
-    pub missions: BTreeMap<u32, MissionStatus>,
     pub mail_sent: bool,
+    pub missions: BTreeMap<u32, MissionStatus>,
+    pub last_refresh: UnixMillis,       // daily and cycle missions
+    pub weekly_refresh: UnixMillis,     // the cross watchers
+    pub cross_watchers: BTreeSet<u32>,  // official cross_schedule_weekly_watcher_set_
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Track { #[default] Free, Paid, PaidExtra }
+pub enum Track { #[default] Free, Paid }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RewardTag { pub level: u32, pub track: Track, pub reward_id: RewardId }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MissionStatus { Unfinished, Finished, PointTaken }
 
 /// Pure level math: carries points over level boundaries, stops at the last level.
-pub fn add_points(level: u32, point: u32, amount: u32, levels: &[BattlePassLevelRow])
+pub fn add_points(level: u32, point: u32, amount: u32, need: impl Fn(u32) -> Option<u32>)
     -> (u32, u32);
 ```
 
@@ -239,7 +244,7 @@ seasons), so there are no pack entries and no battle pass runs until an operator
 pub struct Season { pub schedule_id: u32, pub begin: UnixMillis, pub end: UnixMillis }
 /// The calendar's BattlePassSeason entries, by season id; one copy per world.
 #[derive(Resource, Debug, Default)]
-pub struct BattlePassWindows { revision: u64, by_season: BTreeMap<u32, Season> }
+pub struct BattlePassWindows { revision: Option<u64>, by_season: BTreeMap<u32, Season> }
 /// 036's entry fields, as the glue hands them over.
 pub struct RawSeasonEntry { pub id: u32, pub ref_id: u32, pub begin: UnixMillis,
     pub end: UnixMillis, pub conditions: Vec<(u32, Vec<u32>)>, pub payload: Vec<u8> }
@@ -251,27 +256,38 @@ pub fn apply_battle_pass_windows(world: &mut World, revision: u64,
 The current season is the entry open now; an entry naming a schedule row with no excel row, or
 carrying conditions or a payload (a season is region-wide, agent), is skipped with `warn!`;
 overlapping entries keep the one that begins later. A season id is new per run, so an operator can
-rerun one schedule row as a fresh season. On `Login`, `DailyRefresh` and every
-`apply_battle_pass_windows`:
+rerun one schedule row as a fresh season. Nothing refreshes until the first calendar is applied
+(world start fetches it off-task), so a login before it changes no pass. On `Login`,
+`DailyRefresh`, open state 1300 opening and every `apply_battle_pass_windows`, as official
+`tryRefreshSchedule` and `tryRefreshMission`:
 
-1. A different open season than `season_id`: finish the old one (send the end mail once if
-   its row has `mailConfigId` and unclaimed rewards exist, through `SendMail`), reset the
-   component, set the new season and schedule ids, add its missions.
-2. No open season: keep the old state, `have_cur_schedule = false`.
-3. Missions by `refreshType`: `BATTLE_PASS_MISSION_REFRESH_SCHEDULE` added once per schedule;
-   `..._CYCLE` re-added (status reset, watcher removed and added) at each cycle boundary, cycles
-   being the schedule row's `cycleList` day counts from the schedule begin;
-   `..._CYCLE_CROSS_SCHEDULE` the same but kept across schedules; rows with no `refreshType`
-   are daily (agent, verify against `tryRefreshMission`).
+1. The running season (`schedule_id` set) is not the open one: finish it, dropping every mission
+   and clearing `schedule_id` and `last_refresh`; level, points, track and claims stay with
+   `season_id`.
+2. An open season while none runs: a `season_id` other than the open one resets the pass first;
+   then the season's schedule missions are added. A season that closes and reopens under the same
+   id keeps its level, track and claims, and gets its schedule missions back as new.
+3. Each new week the cross-schedule watchers (`..._CYCLE_CROSS_SCHEDULE`, kept in
+   `cross_watchers`) are removed and added again, season or not; the missions are not touched.
+4. Inside a season, on a new day, the daily missions are replaced; when the cycle index moves
+   (cycles of the schedule row's `cycleList` days from the Monday of the season begin), the
+   schedule's cycle missions and every cross mission are dropped and the forced ones plus the
+   rest up to `CONST_VALUE_BATTLE_PASS_MISSION_REFRESH` added, and `cycle_points` resets. An added
+   mission whose watcher is already done (a cross watcher this week) starts `Finished`.
+   Rows with no `refreshType` are daily.
 
 Missions are watchers: `add(world, player, WatcherId::new(WatcherKind::BattlePass, mission.id),
-&mission.trigger_config)`. `WatcherProgressed` for a `BattlePass` watcher id sets `Finished` and
-sends `BattlePassMissionUpdateNotify`.
+&mission.trigger_config)`; a cross mission's watcher belongs to `cross_watchers` and outlives the
+mission. Every mission and cross watcher is added again on spawn, since watchers load dormant.
+`WatcherProgressed` for an unfinished mission at its target sets `Finished`; any other progress
+of a live unfinished mission sends `BattlePassMissionUpdateNotify`.
 
 Requests:
 
 - `TakeBattlePassMissionPointReq { mission_id_list }`: each `Finished` mission adds `addPoint`
   through `add_points` and becomes `PointTaken`; others are skipped; none valid answers `FAIL`.
+  All but schedule missions add at most what is left under the schedule row's
+  `cycle_point_upper_limit` (official `isMissionLimitByCyclePoint`).
   Sends `BattlePassMissionUpdateNotify`, `BattlePassCurScheduleUpdateNotify`, then the response.
 - `TakeBattlePassRewardReq { take_option_list }`: each tag needs `level <= state.level`, its
   track unlocked (`Paid` needs `Paid` or `PaidExtra`), not taken; items are
@@ -283,26 +299,22 @@ Requests:
 - `GetBattlePassProductReq`: answers the product ids from `ProductPlayDetailConfigData` with
   `RETCODE_SUCC`; buying them goes through `RechargeReq`, which is refused (below).
 
-Weekly point caps exist in the schedule row but under obfuscated keys; none is applied until 018
-maps them (Data).
+The cycle point cap sits under two scrambled keys in 7.2, both 10000 in every row, as are 3.4's
+`cyclePointUpperLimit` and `extraPaidAddPoint`; 017 reads it through `KJCEFNKLGBO` (Data).
 
 ### Recharge (stub)
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Product { Mcoin { config_id: u32 }, Card { config_id: u32 }, BattlePass(Track) }
+pub enum Product { Mcoin { config_id: u32 }, Card { config_id: u32 }, BattlePass }
 
-#[derive(Component, Debug, Default)]
-pub struct RechargeState {
-    pub mcoin_bought: BTreeMap<u32, u32>,       // config id to purchase count
-    pub card: Option<CardState>,
-}
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Recharge { pub cards: BTreeMap<u32, Card> }      // by card config id
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CardState { pub config_id: u32, pub remain_days: u32, pub last_reward_day: UnixMillis }
+pub struct Card { pub expire: UnixMillis, pub last_reward: UnixMillis }
 
 /// Admin only: 034 and 035 call this after their permission check.
-pub fn grant_product(world: &mut World, player: Entity, product: Product)
-    -> Result<GrantReport, Retcode>;
+pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Result<(), Retcode>;
 ```
 
 - Listing: `GetShopReq` for `SHOP_TYPE_MCOIN` fills `mcoin_product_list` from
@@ -319,8 +331,9 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product)
 - `grant_product(Card)` grants `mcoinBase` crystals and adds `days` to `remain_days`; refused with
   `FAIL` when it would pass `totalLimitDays`. On `Login` and 054's `DailyRefresh` an active card
   grants `hcoinPerDay` primogems once per reset day and sends `CardProductRewardNotify`.
-- `grant_product(BattlePass(track))` sets `BattlePass.track`, sends `BattlePassBuySuccNotify` and
-  `BattlePassCurScheduleUpdateNotify`.
+- `grant_product(BattlePass)` sets `BattlePass.track` to `Paid`, sends `BattlePassBuySuccNotify`
+  and `BattlePassCurScheduleUpdateNotify`. No admin path names it yet: 035's `GrantProduct` has
+  only `MCOIN` and `CARD`, and 034's `recharge` only `mcoin` and `card`.
 - Every grant pushes `RequestSave`.
 - Reversals: this crate keeps no reversal logic. A recharge reversal, once recharge does anything,
   is 035's admin API appending 055's `ChargeBack { currency, amount }` offline op for the granted
@@ -343,16 +356,23 @@ Official 3.4 over the text above, where they differ:
   7.2 shop type names have no code and their shops answer `FAIL` until the client codes are
   recovered. A product id is the config id's first non-internal row.
 - Battle pass: the 7.2 reward lists sit under scrambled keys whose values AstaPS-Resource's named
-  rows match one for one, so 017 reads them by alias and reward claims work. The cycle point cap keys stay unmapped, so no cap applies; `cycle_points` still
-  counts the daily, cycle and cross-schedule missions. Leftover points stay at the last level,
+  rows match one for one, so 017 reads them by alias and reward claims work. The cycle point cap
+  is read the same way (both scrambled keys and both 3.4 candidates are 10000 in every row) and
+  caps the daily, cycle and cross-schedule points as official. Leftover points stay at the last level,
   which takes no more (official `addPoint`). Reward claims take each option on its own, any taken
   answers success, every refusal is `FAIL` (official `onTakeBattlePassRewardReq`); `option_idx`
   is ignored, so a choice chest arrives whole. Tags are `(level, track, reward_id)`; the extra
   product's track and reward are not modelled.
-- Missions follow official `tryRefreshMission`: cross-schedule missions refresh each week and
-  survive a season change, daily ones on a new day, cycle ones when the cycle index moves (forced
-  ones plus the rest up to `CONST_VALUE_BATTLE_PASS_MISSION_REFRESH`; official draws the rest at
-  random, no 7.2 schedule has more). Cycles count from the Monday of the season begin.
+- Missions follow official `tryRefreshMission` (steps 3 and 4 above): cross watchers restart
+  each week without touching the missions, cross missions join the cycle missions at a cycle
+  change, and a finished season drops every mission. Official draws the non-forced cycle missions
+  at random; no 7.2 schedule has more than the const allows, so all are kept. In 7.2 every
+  `CYCLE` row is disused, so the 12 cross rows are the only weekly missions.
+- A season closing keeps the pass (official keeps the schedule's bin); only another season id
+  starts it over. Official refuses to restart a schedule it already holds; a season reopened
+  under the same id resumes instead, with its schedule missions new.
+- The pass waits for the first calendar: world start fetches it off-task, and a refresh against
+  the empty copy would have ended every running season.
 - The season mail is official `internalCheckSendNotifyMail`: once, `mailDayCount` days after the
   season begin, open state 1301, the season end as its argument; no end-of-season mail.
 - `GetBattlePassProductReq` answers the schedule id only: the product play type codes are
@@ -365,6 +385,11 @@ Official 3.4 over the text above, where they differ:
   products answer `FAIL`. The save keeps cards by config id and no mcoin purchase counts.
 - `[game.shop] rotate_anchor` is not read yet: `ShopRules` keeps the official row begin until
   022's config carries the section.
+- The recommend tab (shop type 900) is official `getShopmallRecommendShop`: each
+  `ShopmallRecommendConfigData` row whose conds hold (level, begin and end time; the rows name
+  no `condComb`, so official's default AND) lists its goods and its products; 7.2 has one row,
+  the Welkin card from level 1. `BuyGoodsReq` for 900 buys through the goods' own shop.
+  Official hides the tab when card products are unsupported; they always are here.
 
 ## Persistence
 
@@ -372,47 +397,44 @@ Official 3.4 over the text above, where they differ:
 |---|---|---|---|
 | `feature-shop/shop` | `ShopRecords` | `ShopCompBin { repeated GoodsRecordBin goods = 1; }` | 1 |
 | `feature-shop/battle-pass` | `BattlePass` | `BattlePassCompBin` | 1 |
-| `feature-shop/recharge` | `RechargeState` | `RechargeCompBin` | 1 |
+| `feature-shop/recharge` | `Recharge` | `RechargeCompBin` | 1 |
 
 ```proto
 // package open_shen.feature_shop
 message GoodsRecordBin { uint32 goods_id = 1; uint32 bought = 2; uint64 last_buy_ms = 3; }
 message BattlePassCompBin {
-  uint32 schedule_id = 1;              // 0 = none
-  uint32 level = 2;
-  uint32 point = 3;
-  uint32 cycle_points = 4;
-  uint32 track = 5;                    // 1 free, 2 paid, 3 paid extra
-  repeated RewardTakenBin taken = 6;
-  bool extra_taken = 7;
+  uint32 season_id = 1;                // 0 = none
+  uint32 schedule_id = 2;              // 0 = no season running
+  uint32 level = 3;
+  uint32 point = 4;
+  uint32 cycle_points = 5;
+  uint32 track = 6;                    // 1 free, 2 paid
+  repeated RewardTakenBin taken = 7;
   bool viewed = 8;
   repeated MissionBin missions = 9;
   bool mail_sent = 10;
-  uint32 season_id = 11;               // 0 = none
+  uint64 last_refresh_ms = 11;
+  uint64 weekly_refresh_ms = 12;
+  repeated uint32 cross_watchers = 13;
 }
-message RewardTakenBin { uint32 level = 1; uint32 track = 2; }
+message RewardTakenBin { uint32 level = 1; uint32 track = 2; uint32 reward_id = 3; }
 message MissionBin { uint32 mission_id = 1; uint32 status = 2; }
-message RechargeCompBin {
-  repeated CountBin mcoin_bought = 1;
-  uint32 card_config_id = 2;           // 0 = none
-  uint32 card_remain_days = 3;
-  uint64 card_last_reward_ms = 4;
-}
+message RechargeCompBin { repeated CardBin cards = 1; }
+message CardBin { uint32 config_id = 1; uint64 expire_ms = 2; uint64 last_reward_ms = 3; }
 ```
 
-`CountBin { key, value }` is the key and count pair of 010's shared package `open_shen.common`:
-`save.proto` writes `import "open_shen/common.proto";` and the crate depends on
-`open-shen-common`. The messages are entered in the crate's own `proto/schema.lock` (one lock per
-package, 010). Goods records for goods
+The messages are entered in the crate's own `proto/schema.lock` (one lock per package, 010).
+Goods records for goods
 ids missing from the pack are kept (agent). Modelled on the official `ShopRecordBin`,
 `BattlePassScheduleBin`, `BattlePassMissionBin` and `PlayerRechargeCompBin`.
 
 ## Events and intents
 
-Consumed: `WatcherProgressed` (061); `PlayerPhase::Login` (031); `DailyRefresh` (054). Called by
+Consumed: `WatcherProgressed` (061); `PlayerPhase::{Spawned, Login}` (031); `DailyRefresh` and
+`OpenStateChanged` (054). Called by
 the game: `apply_battle_pass_windows` (036 glue, with the calendar's `BattlePassSeason` entries,
 at world creation and on every `ActivityChangedNotify`). Pushed:
-`player_core::intent::SendMail` (battle pass end mail), `RequestSave` (031). Watcher reports:
+`player_core::intent::SendMail` (battle pass reminder mail), `RequestSave` (031). Watcher reports:
 `BuyShopGoods`. Published: none (no crate below may depend on a purchase; quests that react to a
 purchase see the item through 055's `ItemsObtained`).
 
@@ -439,13 +461,13 @@ then the response. An admin product grant sends item notifies, then `OrderFinish
 | `ShopExcelConfigData` | present, 200 rows; named `shopId`, `shopType`, `openStateType`, `refreshType`, `refreshParam`, `cityId` | four further keys obfuscated, unused |
 | `ShopGoodsExcelConfigData` | present, 5,282 rows; every field used here is named | three obfuscated keys unused |
 | `ShopRotateExcelConfigData` | present, 22 rows (`rotateId`, `itemId`, `rotateOrder`) | the rotate lists of the 7 rotating goods rows, which are monthly with `beginTime` 2020-10-01 |
-| `BattlePassScheduleExcelConfigData` | present; dates are 1998 placeholders, cap fields obfuscated | the rows a season runs; windows come only from operator `BattlePassSeason` calendar entries, never from an overlay table |
+| `BattlePassScheduleExcelConfigData` | present; dates are 1998 placeholders, the cycle point cap under two scrambled keys (both 10000) | the rows a season runs; windows come only from operator `BattlePassSeason` calendar entries, never from an overlay table; the cap read through `KJCEFNKLGBO` |
 | `BattlePassLevelExcelConfigData`, `BattlePassMissionExcelConfigData` | present, named | |
-| `BattlePassRewardExcelConfigData` | present; the free and paid reward lists are obfuscated keys | reward claims blocked on a 018 name map entry |
+| `BattlePassRewardExcelConfigData` | present; the index and the free and paid reward lists are scrambled keys | read by alias, matched by value against AstaPS-Resource |
+| `ShopmallRecommendConfigData` | present, 1 row; the cond param is a scrambled key | the recommend tab; the param read by alias, matched by value against AstaPS-Resource's `param1Str` |
 | `ProductIdConfigData`, `ProductMcoinDetailConfigData`, `ProductCardDetailConfigData`, `ProductPlayDetailConfigData` | present; mcoin base and first-purchase amounts obfuscated | listing; mcoin grants blocked |
 
-Shop buying works on 7.2 data as it is. The battle pass runs once an operator adds a season; its
-reward claims are blocked on the reward list names.
+Shop buying works on 7.2 data as it is. The battle pass runs once an operator adds a season.
 
 ## Tests
 
@@ -491,10 +513,15 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   the limit and nothing is charged.
 - [ ] **In-game:** open the crystal top-up page; the products show with prices, and choosing one
   shows a failure without charging or hanging.
-- [ ] **In-game:** grant the Welkin card with the admin command; the crystals arrive, and after
-  the next daily reset the daily primogems arrive with the card notice.
+- [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive, and
+  after the next daily reset the daily primogems arrive with the card notice.
+- [ ] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
+  opens without a relog and lists its missions.
 - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
   claim its points; the pass level bar moves.
+- [ ] **In-game:** with a season running, claim a free level reward; the items arrive and the
+  reward shows as claimed after a relog.
+- [ ] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
 - [ ] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
   on sale match the official rotation for the current month from the 2020-10-01 anchor.
 
@@ -536,6 +563,10 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - [ ] The card's crystals and the crystal products, once 055 grants genesis crystals and 018 names
   the mcoin base and first-purchase keys.
 - [ ] `[game.shop] rotate_anchor` into `ShopRules`, once 022's config has the section.
+- [ ] The paid track's admin unlock: `Product::BattlePass` from a `BATTLE_PASS` kind on 035's
+  `GrantProduct` and `GrantProductOp`, and 034's `recharge battle-pass`, once those land.
+- [x] Report to the lead: `grant_product` returns `Result<(), Retcode>`, so 034's `GrantReport`
+  return is stale, and the paid track needs the battle pass kind above in 034 and 035.
 - [x] `save.proto`, `save.rs`, golden tests; login burst hook.
 - [x] Create `crates/open-shen-feature-shop/INDEX.md` with the in-game items; full gate.
 
@@ -560,3 +591,10 @@ None.
   `GetBattlePassProductReq` and `SetBattlePassViewedReq`; their handlers answer the base messages.
   player-watcher has no leaf entry for `TRIGGER_BUY_SHOP_GOODS`, so the purchase report is
   dropped until it gets one. In-game checks are recorded unticked in the crate's `INDEX.md`.
+- [11-21-2026] (07:06:18) Review fixes: the pass waits for the first calendar; a closed season
+  keeps the pass and drops its missions; cross watchers restart weekly in `cross_watchers` (save
+  field 13) and cross missions join the cycle draw; every mission's watcher is re-added on spawn;
+  open state 1300 opening refreshes the pass; the cycle point cap is read by alias and applied; a
+  card runs until its expiry day and pays the day before `OrderFinishNotify`; the recommend tab
+  and its buys; `open_shen::feature::shop`. Design, Persistence, Data and the in-game list follow
+  the build. Open: the paid track's admin unlock (035 and 034 need a battle pass kind).

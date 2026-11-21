@@ -1305,7 +1305,9 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
   counter, after 054.
 - [x] The calendar glue's 063 call: `apply_banner_windows` from the seam's world init, each
   player's spawn and the `activity.changed` push (036's Game side).
-- [ ] The calendar glue's 062 and 064 calls, after those plans are built.
+- [x] The calendar glue's 064 call: `apply_battle_pass_windows` with the `BattlePassSeason`
+  entries (`seam/shop.rs`, `multi/calendar.rs`).
+- [ ] The calendar glue's 062 call, after that plan is built.
 - [x] Create `src/open-shen-game/src/seam/INDEX.md` with the in-game items; run the full gate.
 
 ## Open questions
@@ -1757,3 +1759,6 @@ None.
   `FAIL` answers no longer echo `point_id`, as official sets it after those checks; the point
   list passes `dungeon_records::week_day`, so a daily domain lists the day's dungeons (050). A
   second in-game check on the seam index covers a daily domain entrance.
+- [11-21-2026] (07:06:18) On `feat/feature-shop`: the calendar glue's 064 call is built, the
+  `BattlePassSeason` entries handed to `feature_shop::apply_battle_pass_windows` (`seam/shop.rs`,
+  `multi/calendar.rs`); the task is split and its 062 part stays open.

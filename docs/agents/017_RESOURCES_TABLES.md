@@ -1275,3 +1275,8 @@ In-game checks:
   scrambled keys, matched value for value against AstaPS-Resource; the cycle point cap and the
   mcoin base and first-purchase keys stay unmapped. The minimal pack carries the shop tables
   empty. Tests: shop type and open state codes, goods row fields, the reward aliases.
+- [11-21-2026] (07:06:18) 064 review fixes in `excel/shop.rs`: `BattlePassScheduleRow` reads the
+  cycle point cap through the `KJCEFNKLGBO` alias (both scrambled keys are 10000 on every row),
+  and `ShopmallRecommendConfigData` loads as `ShopmallRecommendRow` with its `RecommendCond`s
+  (the scrambled `LEEOGLHOKII` param by alias, the empty padding cond as `None`); the minimal
+  pack carries it empty.

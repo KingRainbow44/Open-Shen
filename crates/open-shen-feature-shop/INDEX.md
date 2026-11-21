@@ -14,7 +14,8 @@ admin.
 - `proto/save.proto`: Save messages `ShopCompBin`, `BattlePassCompBin` and `RechargeCompBin` with
   their records; pinned by `proto/schema.lock`.
 - `src/battle_pass/handlers.rs`: The login notify (rank 3000), the schedule and mission notifies,
-  `TakeBattlePassMissionPointReq`, `TakeBattlePassRewardReq` (each option on its own),
+  `TakeBattlePassMissionPointReq` (capped at the cycle point limit), `TakeBattlePassRewardReq`
+  (each option on its own),
   `SetBattlePassViewedReq`, `GetBattlePassProductReq` (no product id: play type codes are
   unrecovered), `buy_levels` (no client command) and `unlock_paid` for the admin grant.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
@@ -26,7 +27,9 @@ admin.
   level, which takes no more.
 - `src/battle_pass/schedule.rs`: `BattlePassWindows`, `RawSeasonEntry`,
   `apply_battle_pass_windows`, `cycle_at`, and the season and mission refresh on login, daily
-  refresh and every window change (open state 1300), missions as watchers, and the reminder mail.
+  refresh, open state 1300 opening and every window change, none before the first calendar; a
+  closed season keeps the pass, cross watchers restart weekly, missions are watchers re-added on
+  spawn, and the reminder mail.
   - [ ] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
     opens without a relog and lists its missions.
 - `src/lib.rs`: `PLUGIN` (`feature-shop`), its registrations and the burst rank pin.
