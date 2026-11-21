@@ -49,7 +49,7 @@ pub(crate) fn config_wanted(config: &ConfigEntity, origin: Origin) -> Vec<Wanted
     entries_wanted(&config.abilities, origin)
 }
 
-fn entries_wanted<'a>(
+pub(crate) fn entries_wanted<'a>(
     entries: impl IntoIterator<Item = &'a EntityAbility>,
     origin: Origin,
 ) -> Vec<Wanted> {

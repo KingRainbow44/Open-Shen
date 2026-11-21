@@ -41,8 +41,10 @@ use crate::state::AbilityStateChanged;
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
+/// Level entity config `Level_World` gives its scene entity `LEVEL_SCENE_ABILITY`.
 const BIG_WORLD: SceneId = SceneId(3);
-/// A dungeon whose level entity config `Level_Test` gives avatars `LEVEL_AVATAR_ABILITY`.
+/// Its level entity config `Level_Test` gives avatars `LEVEL_AVATAR_ABILITY`, and the scene
+/// `LEVEL_SCENE_ABILITY`.
 const LEVEL_DUNGEON: SceneId = SceneId(20020);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 const AVATAR: AvatarId = AvatarId(10000007);
@@ -58,6 +60,7 @@ pub(crate) const GUARDED: AbilityHash = AbilityHash::of("Test_Guarded");
 pub(crate) const AVATAR_CONFIG_ABILITY: AbilityHash = AbilityHash::of("Avatar_Test_Config");
 pub(crate) const DEFAULT_AVATAR_ABILITY: AbilityHash = AbilityHash::of("Avatar_Test_Default");
 pub(crate) const LEVEL_AVATAR_ABILITY: AbilityHash = AbilityHash::of("Level_Test_Avatar");
+pub(crate) const LEVEL_SCENE_ABILITY: AbilityHash = AbilityHash::of("Level_Test_Scene");
 pub(crate) const TEAM_ABILITY: AbilityHash = AbilityHash::of("TeamAbility_Test");
 pub(crate) const MP_LEVEL_ABILITY: AbilityHash = AbilityHash::of("SceneAbility_Test");
 /// Element, default, item and server buff lists, one each, in that order.
@@ -86,7 +89,7 @@ pub(crate) const DRIVEN_GADGET: GadgetId = GadgetId(70000003);
 /// Moves by an obfuscated 7.2 type, config `Gadget_Hidden`.
 pub(crate) const HIDDEN_MOVE_GADGET: GadgetId = GadgetId(70000004);
 
-const NAMES: [&str; 22] = [
+const NAMES: [&str; 23] = [
     "Test_Sword",
     "Test_Shield",
     "Test_Granted",
@@ -109,6 +112,7 @@ const NAMES: [&str; 22] = [
     "Gadget_Test_Driven",
     "Gadget_Test_Hidden",
     "Level_Test_Avatar",
+    "Level_Test_Scene",
 ];
 
 fn entity(names: &[(&str, bool)]) -> ConfigEntity {
@@ -210,8 +214,13 @@ pub(crate) fn ability_tables() -> AbilityTables {
             entity(&[("Gadget_Test_Still", false)]),
         ),
     ]);
+    let scene_abilities = entity(&[("Level_Test_Scene", false)]).abilities;
     let level = LevelEntity {
         avatar_abilities: entity(&[("Level_Test_Avatar", false)]).abilities,
+        abilities: scene_abilities.clone(),
+    };
+    let world_level = LevelEntity {
+        abilities: scene_abilities,
         ..LevelEntity::default()
     };
     AbilityTables {
@@ -221,7 +230,10 @@ pub(crate) fn ability_tables() -> AbilityTables {
             (MONSTER_CONFIG.to_owned(), monster),
         ]),
         gadgets,
-        level_entities: HashMap::from([("Level_Test".to_owned(), level)]),
+        level_entities: HashMap::from([
+            ("Level_Test".to_owned(), level),
+            ("Level_World".to_owned(), world_level),
+        ]),
         defaults: DefaultAbilities {
             default_avatar_abilities: names(&["Avatar_Test_Default"]),
             default_team_abilities: names(&["TeamAbility_Test"]),
@@ -311,6 +323,7 @@ pub(crate) fn pack() -> ResourcePack {
     let scene = SceneRow {
         id: BIG_WORLD,
         scene_type: SceneType::World,
+        level_entity_config: "Level_World".to_owned(),
         ..SceneRow::default()
     };
     let dungeon = SceneRow {

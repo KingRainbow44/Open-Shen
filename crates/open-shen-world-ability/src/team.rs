@@ -1,9 +1,13 @@
 use open_shen_ecs::prelude::*;
+use open_shen_resources::ResourcePack;
 use open_shen_world_scene::info::ServerEntity;
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::scene::SceneRoot;
 
-use crate::grant::{default_wanted, reconcile};
+use crate::grant::{Wanted, default_wanted, entries_wanted, reconcile};
+use crate::instance::Origin;
 
-/// `InfoHooks::spawned`: the scene, team and mp level entities' `ConfigGlobalCombat` lists.
+/// `InfoHooks::spawned`: the `ConfigGlobalCombat` lists, then a scene's level `abilities`.
 pub fn init_server_entity_abilities(world: &mut World, entity: Entity, kind: ServerEntity) {
     let data = world.resource::<GameData>().0.clone();
     let defaults = &data.ability().defaults;
@@ -19,7 +23,30 @@ pub fn init_server_entity_abilities(world: &mut World, entity: Entity, kind: Ser
         ServerEntity::Team => defaults.default_team_abilities.iter().collect(),
         ServerEntity::MpLevel => defaults.default_mp_level_abilities.iter().collect(),
     };
-    reconcile(world, entity, &default_wanted(names));
+    let mut wanted = default_wanted(names);
+    if kind == ServerEntity::Scene {
+        wanted.extend(scene_level_wanted(world, entity, &data));
+    }
+
+    reconcile(world, entity, &wanted);
+}
+
+/// Empty in a dungeon: official's dungeon list goes before these, and 7.2's is still unnamed.
+fn scene_level_wanted(world: &World, scene: Entity, data: &ResourcePack) -> Vec<Wanted> {
+    let Some(root) = world.get::<SceneRoot>(scene) else {
+        return Vec::new();
+    };
+    if root.kind == SceneKind::Dungeon {
+        return Vec::new();
+    }
+
+    data.scene()
+        .scenes
+        .get(root.id)
+        .and_then(|row| data.ability().level_entities.get(&row.level_entity_config))
+        .map_or_else(Vec::new, |level| {
+            entries_wanted(&level.abilities, Origin::Default)
+        })
 }
 
 #[cfg(test)]
@@ -27,8 +54,10 @@ mod tests {
     use open_shen_types::AbilityHash;
 
     use super::*;
-    use crate::instance::{Abilities, Origin};
-    use crate::testing::{Harness, LEVEL_ABILITIES, MP_LEVEL_ABILITY, TEAM_ABILITY};
+    use crate::instance::Abilities;
+    use crate::testing::{
+        Harness, LEVEL_ABILITIES, LEVEL_SCENE_ABILITY, MP_LEVEL_ABILITY, TEAM_ABILITY,
+    };
 
     fn held(harness: &mut Harness, entity: Entity) -> Vec<(u32, AbilityHash)> {
         let abilities = harness.world.get::<Abilities>(entity).unwrap();
@@ -43,6 +72,14 @@ mod tests {
             .collect()
     }
 
+    fn level_lists() -> Vec<(u32, AbilityHash)> {
+        LEVEL_ABILITIES
+            .iter()
+            .zip(1..)
+            .map(|(name, id)| (id, *name))
+            .collect()
+    }
+
     #[test]
     fn scene_team_and_mp_level_entities_get_their_default_lists() {
         let mut harness = Harness::new();
@@ -53,11 +90,8 @@ mod tests {
         init_server_entity_abilities(&mut harness.world, team, ServerEntity::Team);
         init_server_entity_abilities(&mut harness.world, mp_level, ServerEntity::MpLevel);
 
-        let level: Vec<_> = LEVEL_ABILITIES
-            .iter()
-            .zip(1..)
-            .map(|(name, id)| (id, *name))
-            .collect();
+        let mut level = level_lists();
+        level.push((5, LEVEL_SCENE_ABILITY));
         assert_eq!(
             held(&mut harness, scene),
             level,
@@ -65,5 +99,14 @@ mod tests {
         );
         assert_eq!(held(&mut harness, team), [(1, TEAM_ABILITY)]);
         assert_eq!(held(&mut harness, mp_level), [(1, MP_LEVEL_ABILITY)]);
+    }
+
+    #[test]
+    fn a_dungeon_scene_leaves_its_level_config_abilities_out() {
+        let mut harness = Harness::new();
+
+        let dungeon = harness.level_dungeon();
+
+        assert_eq!(held(&mut harness, dungeon), level_lists());
     }
 }
