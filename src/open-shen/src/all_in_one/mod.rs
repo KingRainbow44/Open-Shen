@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use metrics::NoopRecorder;
-use open_shen_admin::AdminConfig;
+use open_shen_admin::{AdminConfig, TokenAuth};
 use open_shen_bootstrap::{
     CommonConfig, ConfigDoc, ConfigError, Exit, LoggingConfig, RunMode, ServerArgs, ShutdownSignal,
     init_logging, install_metrics, log_config, parse_args, ping,
@@ -439,7 +439,7 @@ fn load(doc: &ConfigDoc, kind: ServiceKind) -> Result<ServerConfig, ConfigError>
         ServiceKind::Node => ServerConfig::Node(open_shen_node::load_config(doc)?),
         ServiceKind::Dbgate => ServerConfig::Dbgate(open_shen_dbgate::load_config(doc)?),
         ServiceKind::Multi => ServerConfig::Multi(Box::new(load_multi(doc)?)),
-        ServiceKind::Admin => ServerConfig::Admin(open_shen_admin::load_config(doc)?),
+        ServiceKind::Admin => ServerConfig::Admin(load_admin(doc)?),
         ServiceKind::Game => ServerConfig::Game(Box::new(open_shen_game::load_config(doc)?)),
         ServiceKind::Gate => ServerConfig::Gate(open_shen_gate::load_config(doc)?),
         ServiceKind::Sdk => ServerConfig::Sdk(Box::new(open_shen_sdk::load_config(doc)?)),
@@ -457,6 +457,21 @@ fn load_multi(doc: &ConfigDoc) -> Result<MultiConfig, ConfigError> {
             path: "multi".into(),
             key: "services",
             detail: "lists no service".into(),
+        });
+    }
+
+    Ok(config)
+}
+
+/// Admin's own `run` refuses its tokens, but only after node and dbgate have started.
+fn load_admin(doc: &ConfigDoc) -> Result<AdminConfig, ConfigError> {
+    let config = open_shen_admin::load_config(doc)?;
+    let tokens = TokenAuth::from_config(&config.tokens, |name| std::env::var(name).ok());
+    if let Err(error) = tokens {
+        return Err(ConfigError::Invalid {
+            path: "admin".into(),
+            key: "tokens",
+            detail: error.to_string(),
         });
     }
 
@@ -1092,8 +1107,35 @@ mod tests {
                 if path == "admin" && *key == "listen"),
             "{error}"
         );
-        let loopback = "[server]\nregion = \"dev\"\n[admin]\nlisten = \"127.0.0.1:22400\"\n";
-        configure(&mut doc(loopback)).unwrap();
+        let loopback = format!(
+            "[server]\nregion = \"dev\"\n[admin]\nlisten = \"127.0.0.1:22400\"\n{}",
+            admin_token("ops")
+        );
+        configure(&mut doc(&loopback)).unwrap();
+    }
+
+    fn admin_token(name: &str) -> String {
+        let token = name.repeat(32);
+        format!("[[admin.tokens]]\nname = \"{name}\"\ntoken = \"{token}\"\npermissions = \"*\"\n")
+    }
+
+    #[test]
+    fn admin_tokens_that_its_run_would_refuse_are_bad_config() {
+        let base = "[server]\nregion = \"dev\"\n[admin]\nlisten = \"127.0.0.1:22400\"\n";
+        let entry = "[[admin.tokens]]\nname = \"ops\"\npermissions = \"*\"\n";
+        let unset = format!("{entry}token_env = \"OPEN_SHEN_TEST_UNSET_TOKEN\"\n");
+        let short = format!("{entry}token = \"short\"\n");
+        let twice = format!("{}{}", admin_token("ops"), admin_token("ops"));
+        for tokens in ["", &unset, &short, &twice] {
+            let error = configure(&mut doc(&format!("{base}{tokens}")))
+                .err()
+                .expect(tokens);
+            assert!(
+                matches!(&error, ConfigError::Invalid { path, key, .. }
+                    if path == "admin" && *key == "tokens"),
+                "{error}"
+            );
+        }
     }
 
     #[test]
@@ -1104,8 +1146,10 @@ mod tests {
             .take_while(|line| line.starts_with("# "))
             .map(|line| format!("{}\n", &line[2..]))
             .collect();
-        assert!(block.contains("token_env"), "{block}");
-        let text = format!("[server]\nregion = \"dev\"\n{block}");
+        let token = format!("token = \"{}\"", "t".repeat(32));
+        let fixed = block.replace("token_env = \"OPEN_SHEN_ADMIN_TOKEN\"", &token);
+        assert_ne!(fixed, block, "the example reads the CLI's variable");
+        let text = format!("[server]\nregion = \"dev\"\n{fixed}");
         let (_, servers) = configure(&mut doc(&text)).unwrap();
         let ServerConfig::Admin(admin) = &servers[0].config else {
             panic!("admin planned alone");
