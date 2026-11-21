@@ -113,15 +113,14 @@ services:
         <<: *server
         command: ["open-shen-admin"]
         ports: ["127.0.0.1:22400:22400"]
-        # The image has no /admin-tls folder; /data is one uid 10001 already owns.
         volumes:
             - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
             - hub:/run/open-shen
-            - admin-tls:/data
+            - admin-tls:/admin-tls
         environment:
             <<: *env
             OPEN_SHEN__ADMIN__LISTEN: "0.0.0.0:22400"
-            OPEN_SHEN__ADMIN__TLS__DIR: /data
+            OPEN_SHEN__ADMIN__TLS__DIR: /admin-tls
             OPEN_SHEN__ADMIN__TOKENS: '[{ name = "ops", token_env = "ADMIN_TOKEN", permissions = "*" }]'
             # A default for a local machine only; region-compose.yml requires its own.
             ADMIN_TOKEN: ${ADMIN_TOKEN:-open-shen-dev-admin-token-0123456789}

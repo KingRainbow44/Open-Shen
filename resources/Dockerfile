@@ -17,8 +17,8 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 10001 --create-home open-shen \
- && mkdir -p /data /run/open-shen /etc/open-shen \
- && chown open-shen /data /run/open-shen
+ && mkdir -p /data /run/open-shen /etc/open-shen /admin-tls \
+ && chown open-shen /data /run/open-shen /admin-tls
 COPY --from=build /out/ /usr/local/bin/
 COPY --from=build /src/resources/keys/ /usr/share/open-shen/keys/
 USER open-shen
