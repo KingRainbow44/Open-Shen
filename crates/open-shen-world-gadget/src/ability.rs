@@ -99,7 +99,7 @@ pub(crate) fn create_gadget(
     Ok(())
 }
 
-/// Official `createMovingPlatformHandler`: at the source, with an `Ability` platform.
+/// Official `createMovingPlatformHandler`: at the source, an `Ability` platform with camp info.
 pub(crate) fn create_moving_platform(
     world: &mut World,
     ctx: &ExecCtx,
@@ -127,6 +127,11 @@ pub(crate) fn create_moving_platform(
         owner: Some(owner),
         seed: owner_peer(world, owner),
     };
+    let ability = AbilityGadget {
+        camp_id: params.camp_id,
+        camp_target_type: camp_code(params.camp_target_type),
+        target_entity_id: entity_id(world, ctx.target),
+    };
     let offset = PlatformOffset {
         pos: at.pos,
         rot: params.enable_rotation_offset.then_some(at.rot),
@@ -135,7 +140,7 @@ pub(crate) fn create_moving_platform(
         alive_by_owner: params.life_by_owner_is_alive || params.life_by_owner_v2,
     };
     let platform = Platform::ability(at.pos, at.rot);
-    if let Err(error) = create(world, created, (platform, offset, sub)) {
+    if let Err(error) = create(world, created, (ability, platform, offset, sub)) {
         debug!("{}: CreateMovingPlatform failed: {error}", ctx.entity);
     }
 
@@ -793,6 +798,20 @@ mod tests {
 
         let created = fixture.created();
         assert_eq!(created.len(), 2);
+        let appeared = fixture.appeared();
+        assert_eq!(appeared.len(), 2);
+        let ability = AbilityGadgetInfo {
+            camp_id: 7,
+            camp_target_type: 6,
+            target_entity_id: fixture.id(monster).raw(),
+            ..AbilityGadgetInfo::default()
+        };
+        for appear in &appeared {
+            let info = gadget_info(appear);
+            let content = Some(scene_gadget_info::Content::AbilityGadget(ability.clone()));
+            assert_eq!(info.content, content);
+            assert!(info.platform.is_some());
+        }
         let world = &fixture.harness.world;
         let rot = Vec3::new(0.0, 90.0, 0.0);
         let identity = MathQuaternion {
@@ -805,7 +824,6 @@ mod tests {
             assert_eq!((at.pos, at.rot), (AT, rot));
             let platform = world.get::<Platform>(*entity).unwrap();
             assert_eq!(platform.kind, PlatformKind::Ability);
-            assert!(world.get::<AbilityGadget>(*entity).is_none());
             let info = platform_info(world, *entity).unwrap();
             assert_eq!(info.moving_platform_type, MovingPlatformType::ABILITY);
             assert!(!info.is_active && !info.is_started);

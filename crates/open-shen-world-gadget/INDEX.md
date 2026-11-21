@@ -21,10 +21,10 @@ monster weapons and the monster death pipeline.
 - `src/ability.rs`: The gadget ability executors registered in `lib.rs`, official 3.4
   `AbilityComp` handlers: `CreateGadget` (`byServer` only, at the payload's pose, owned by the
   source or target, `AbilityGadget` filling `SceneGadgetInfo.ability_gadget`),
-  `CreateMovingPlatform` (an `Ability` platform at the source), `KillServerGadget` (the target's
-  `SubCreature` gadgets of one id) and `ServerCreateGadgetOnKillMixin`'s kill hook. Created
-  gadgets are `Viewer`, first held by their owner's authority peer (`force_authority`), so they
-  move on when that peer leaves. Its
+  `CreateMovingPlatform` (an `Ability` platform at the source, with `AbilityGadget` too),
+  `KillServerGadget` (the target's `SubCreature` gadgets of one id) and
+  `ServerCreateGadgetOnKillMixin`'s kill hook. Created gadgets are `Viewer`, first held by their
+  owner's authority peer (`force_authority`), so they move on when that peer leaves. Its
   `on_creature_died`, subscribed before the death handlers, kills alive-by-owner sub creatures and
   runs world-ability's `owner_killed`. `spawn_at_avatar` (`ITEM_USE_MAKE_GADGET`) has no caller.
   - [ ] **In-game:** cast Albedo's elemental skill; the Solar Isotoma platform appears for both
