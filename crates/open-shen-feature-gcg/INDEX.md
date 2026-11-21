@@ -18,29 +18,36 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   returns its reward), `is_unlocked` over a level's `condList` (`GCG_LEVEL` only).
   - [ ] **In-game:** after a win, open the challenge list; the level's challenges show as done and
     stay done after a relog.
-- `src/deck.rs`: `DeckLimits`, `is_valid`, `check_save`, the initial deck, `duel_deck` (a game's
-  fixed deck or the valid current deck), `GCGDSDeckSaveReq` and `GCGDSChangeDeckNameReq`; delete,
-  current, back, field and face handlers built but not registered (no base command id).
-  - [ ] **In-game:** finish the card game's opening quest; the deck builder opens with the initial
-    deck of three characters and 30 cards, marked valid.
+- `src/deck.rs`: `DeckLimits`, `is_valid`, `check_save`, `check_rename` (the rename cooldown),
+  the initial deck, `try_unlock_slots`, `duel_deck` (a game's fixed deck or the valid current
+  deck, dressed in the current deck's back, field and faces), `GCGDSDeckSaveReq`; rename, delete,
+  current, back, field and face handlers built but not registered (no 7.2 command id).
+  - [ ] **In-game:** finish quest 7066510 of the card game's opening chain; the deck builder opens
+    with the initial deck of three characters and 30 cards, marked valid, and slots 1 to 4 open.
+  - [ ] **In-game:** reach Invokation level 3; the deck builder's slots for level 3 open without
+    a relog.
   - [ ] **In-game:** edit a deck, save it, relog; the deck and its name are as saved.
-- `src/duel.rs`: `StartError`, `DuelPlan`, `plan_start`, `on_created`, `GCGOperationReq`
-  forwarding, `on_push`, `apply_settle`, `GCGSettleOptionReq` (exit only); start, init finish,
-  ask and back handlers built but not registered (no base command id), with their reply calls.
+- `src/duel.rs`: `StartError`, `DuelPlan`, `DuelProfile`, `plan_start`, `on_created` (echoes the
+  start request), `GCGOperationReq` forwarding, `on_push`, `apply_settle` (ends only its own
+  duel); start, init finish, ask, back and settle option (exit only) handlers built but not
+  registered (no 7.2 command id), with their reply calls.
   - [ ] **In-game:** once the game executors and the start request's command id exist, start a
     world NPC duel; the start screen shows both players, the duel table loads, and a win shows the
     settle screen with the challenge rewards in the bag afterwards.
   - [ ] **In-game:** start one duel of each kind (world, character, boss); each loads dungeon 2162
     at point 0 with the right table art.
-  - [ ] **In-game:** after a win, pick exit on the settle screen; the player leaves the duel table.
-- `src/intent.rs`: `CreateDuel`, `ForwardDuelInit`, `AskDuel`, `ForwardDuelOperation`,
-  `GiveUpDuel`, `BackToDuel` (executed by the game against multi) and `LeaveDungeon`.
-- `src/items.rs`: The four `ITEM_USE_GAIN_GCG_*` ops on `ItemUsed`: card counts, faces, backs and
-  fields; `GCGDSCardNumChangeNotify`.
+  - [ ] **In-game:** once `GCGSettleOptionReq` has a 7.2 command id, after a win pick exit on the
+    settle screen; the player leaves the duel table.
+- `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `ForwardDuelInit`, `AskDuel`,
+  `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (each with the verify code, executed by the
+  game against multi) and `LeaveDungeon`.
+- `src/items.rs`: The four `ITEM_USE_GAIN_GCG_*` ops on `ItemUsed`: card counts, faces (as face
+  types, `face_type`), backs and fields; `GCGDSCardNumChangeNotify`.
   - [ ] **In-game:** buy a card in the card shop; its count in the collection rises at once.
-- `src/lib.rs`: `PLUGIN`, the deck system's open state (3300) and the initial deck it grants.
-- `src/login.rs`: The login burst at rank 6800: basic, level challenge, deck system, tavern, and
-  the brief of an active duel; face type to face row id.
+- `src/lib.rs`: `PLUGIN`, the deck system's open state (3304) with the initial deck it grants,
+  the level's (3300) with level 1, and the deck slot unlocks.
+- `src/login.rs`: The login burst at rank 6800, after the open checks and slot unlocks: basic,
+  level challenge, deck system, tavern, and the brief of an active duel.
   - [ ] **In-game:** log in fresh and watch the data burst; the collection, level and challenge
     screens show correct data without any client error.
   - [ ] **In-game:** unlock a golden card face, relog; the collection shows the face as unlocked.
@@ -52,3 +59,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** win a duel whose challenge reward carries Invokation exp; the level screen's
     exp bar rises by the reward's amount.
 - `src/proto.rs`: The generated save messages and the schema lock test.
+- `src/testing.rs`: Test-only `Harness`: one restored player over a hand-built card game pack,
+  `CreateDuel` and `LeaveDungeon` captured.
+- `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every 7.2 face row is one
+  face type of its card (gold 1, platinum not recovered), and the 20 deck slots' unlock rules.
