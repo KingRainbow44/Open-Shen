@@ -66,7 +66,7 @@ impl From<Retcode> for StartRefusal {
     }
 }
 
-/// Official `startDraftProgress`, `checkDraftExec`, `checkOwnerDraftStart` and the guest checks.
+/// Official `startDraftProgress` and its checks; a lone owner's draft has no guests and no minimum.
 pub fn check_owner_start(
     world: &World,
     player: Entity,
@@ -84,7 +84,8 @@ pub fn check_owner_start(
     if !facts.hosts(uid) {
         return Err(Retcode::DRAFT_NOT_IN_MY_WORLD.into());
     }
-    if facts.world_members.len() < row.min_player_count as usize {
+    let players = facts.world_members.len();
+    if players > 1 && players < row.min_player_count as usize {
         return Err(Retcode::DRAFT_PLAYER_NOT_ENOUGH.into());
     }
     if facts.in_dungeon {
@@ -125,7 +126,12 @@ pub(crate) fn on_owner_start(
         Err(refusal) => return rsp(refusal),
     };
 
-    start(world, ctx.player, ctx.uid, draft_id, guests);
+    if guests.is_empty() {
+        run_exec(world, draft_id, ctx.uid, Vec::new());
+    } else {
+        start(world, ctx.player, ctx.uid, draft_id, guests);
+    }
+
     rsp(Retcode::SUCC.into())
 }
 
@@ -223,6 +229,8 @@ pub(crate) fn on_outcome(world: &mut World, owner: Entity, outcome: InviteOutcom
         return;
     };
     let draft_id = invite.id;
+    let owner_uid = invite.flow.owner;
+    let guests = invite.flow.guests.keys().copied().collect();
     let is_all_agree = outcome == InviteOutcome::AllAgreed;
     let to = Recipient::World { except: None };
 
@@ -237,7 +245,7 @@ pub(crate) fn on_outcome(world: &mut World, owner: Entity, outcome: InviteOutcom
             let twice = row(world, draft_id).is_some_and(|row| row.need_twice_confirm);
             match (is_all_agree, twice) {
                 (true, true) => twice_confirm(world, owner, draft_id, invite.flow),
-                (true, false) => run_exec(world, draft_id, invite.flow),
+                (true, false) => run_exec(world, draft_id, owner_uid, guests),
                 (false, _) => {}
             }
         }
@@ -249,7 +257,7 @@ pub(crate) fn on_outcome(world: &mut World, owner: Entity, outcome: InviteOutcom
             };
             send(world, to, result);
             if is_all_agree {
-                run_exec(world, draft_id, invite.flow);
+                run_exec(world, draft_id, owner_uid, guests);
             }
         }
     }
@@ -278,17 +286,16 @@ fn twice_confirm(world: &mut World, owner: Entity, draft_id: u32, flow: InviteFl
     invite::settle(world, owner, outcome);
 }
 
-fn run_exec(world: &mut World, draft_id: u32, flow: InviteFlow) {
+fn run_exec(world: &mut World, draft_id: u32, host: Uid, guests: Vec<Uid>) {
     let Some(row) = row(world, draft_id) else {
         return;
     };
-    let players = std::iter::once(flow.owner).chain(flow.guests.into_keys());
     let exec = RunDraftExec {
-        host: flow.owner,
+        host,
         draft_id,
         exec: DraftExec::of(row),
         param: row.param,
-        players: players.collect(),
+        players: std::iter::once(host).chain(guests).collect(),
         positions: row.transfer_config.clone(),
     };
     request(world, exec);
@@ -328,12 +335,41 @@ mod tests {
 
     #[test]
     fn a_draft_below_min_players_is_refused() {
+        let mut harness = Harness::host_with_guest();
+
+        let rsp = start_draft(&mut harness, THREE_PLAYER_DRAFT);
+
+        assert_eq!(rsp.retcode, Retcode::DRAFT_PLAYER_NOT_ENOUGH.0);
+        assert!(harness.world.get::<ActiveInvite>(harness.host).is_none());
+    }
+
+    #[test]
+    fn a_lone_owner_runs_the_draft_at_once_without_invites() {
         let mut harness = Harness::alone();
 
         let rsp = start_draft(&mut harness, GALLERY_DRAFT);
 
-        assert_eq!(rsp.retcode, Retcode::DRAFT_PLAYER_NOT_ENOUGH.0);
+        assert_eq!(rsp.retcode, 0);
+        assert!(harness.sent().is_empty());
+        let drafts = harness.captured().drafts;
+        assert_eq!(drafts.len(), 1);
+        assert_eq!(
+            (drafts[0].host, drafts[0].players.clone()),
+            (HOST, vec![HOST])
+        );
+        assert_eq!(drafts[0].positions.len(), 1);
         assert!(harness.world.get::<ActiveInvite>(harness.host).is_none());
+    }
+
+    #[test]
+    fn a_lone_owner_in_a_dungeon_is_refused() {
+        let mut harness = Harness::alone();
+        harness.facts_mut(harness.host).in_dungeon = true;
+
+        let rsp = start_draft(&mut harness, GALLERY_DRAFT);
+
+        assert_eq!(rsp.retcode, Retcode::DRAFT_INCORRECT_SCENE.0);
+        assert!(harness.captured().drafts.is_empty());
     }
 
     #[test]

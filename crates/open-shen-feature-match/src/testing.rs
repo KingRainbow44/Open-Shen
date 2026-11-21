@@ -40,6 +40,7 @@ pub(crate) const DYNAMIC_DUNGEON: DungeonId = DungeonId(5105);
 pub(crate) const GENERAL: u32 = 7;
 pub(crate) const ACTIVITY_MATCH: u32 = 8;
 pub(crate) const GALLERY_DRAFT: u32 = 1001;
+pub(crate) const THREE_PLAYER_DRAFT: u32 = 1002;
 pub(crate) const ACTIVITY_DRAFT: u32 = 2001;
 pub(crate) const ONE_ROUND_DRAFT: u32 = 4001;
 pub(crate) const ISLAND_PARTY_DRAFT: u32 = 5001;
@@ -143,8 +144,13 @@ fn dungeon_tables() -> DungeonTables {
         exec_sub_type: "DRAFT_EXEC_SUB_ISLAND_PARTY".to_owned(),
         ..draft(ISLAND_PARTY_DRAFT, "DRAFT_EXEC_AUTOSTART_GALLERY")
     };
+    let three_players = DraftRow {
+        min_player_count: 3,
+        ..draft(THREE_PLAYER_DRAFT, "DRAFT_EXEC_GALLERY")
+    };
     let drafts = vec![
         draft(GALLERY_DRAFT, "DRAFT_EXEC_GALLERY"),
+        three_players,
         draft(ACTIVITY_DRAFT, "DRAFT_EXEC_BRICK_BREAKER"),
         one_round,
         island_party,
