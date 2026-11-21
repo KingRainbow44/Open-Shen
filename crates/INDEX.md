@@ -28,6 +28,8 @@ in `src/`.
   Capturing Radiance, the wish request, Epitomized Path, wish records and the history authkey.
 - `open-shen-feature-mail/`: Mail: the cached mailbox, the client's mail requests and badge,
   first-login and bag overflow mails.
+- `open-shen-feature-shop/`: Shops and goods limits, the battle pass run by operator calendar
+  entries, and recharge products granted only by admin.
 - `open-shen-feature-social/`: Social: friends, requests, the blacklist, profiles, the
   showcase and private chat through multi, and the server contact in every friend list.
 - `open-shen-feature-tower/`: The Spiral Abyss, player side: schedules, floor records and stars,
