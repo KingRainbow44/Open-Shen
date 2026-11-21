@@ -83,6 +83,12 @@ pub struct GroupLoadHooks {
     pub cleaned: Vec<fn(&mut World, Entity)>,
 }
 
+/// Official `TimeUtils::gmtoff`: the zone daily and weekly refresh policies count days in.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct RefreshZone {
+    pub utc_offset_minutes: i16,
+}
+
 /// Official `last_reload_pos_map_` and `is_need_reload_group_`, per scene entity.
 #[derive(Resource, Debug, Default)]
 pub struct GroupReload(pub(crate) HashMap<Entity, SceneReload>);
@@ -602,25 +608,22 @@ fn entry_version(world: &World, group: Entity) -> u32 {
         .map_or(0, |replaceable| replaceable.version)
 }
 
-/// A stored suite stays; none stored (or a target) picks by `refresh_suite_index`.
+/// A stored suite stays until its refresh policy expires; none stored (or a target) picks anew.
 fn pick_load_suite(world: &mut World, group: Entity) {
     let Some(held) = world.get::<Group>(group) else {
         return;
     };
     let script = held.script.clone();
     let mut state = world.get::<SuiteState>(group).cloned().unwrap_or_default();
+    let expired = refresh_due(world, group, &script, &state);
     if script.init_config.is_flow() {
-        pick_flow_suite(world, group, &script, state);
+        pick_flow_suite(world, group, &script, state, expired);
         return;
     }
 
     let restored = state.main;
-    if restored == 0 || state.target != 0 {
-        let mut rng = world.resource_mut::<WorldRng>();
-        state.main = refresh_suite_index(&script, &mut state, 0, &mut rng);
-        if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
-            records.dead.clear();
-        }
+    if restored == 0 || state.target != 0 || expired {
+        state.main = pick_refreshed(world, group, &script, &mut state);
     } else if suite_script(&script, restored).is_none() {
         state.main = 0;
     } else {
@@ -631,16 +634,77 @@ fn pick_load_suite(world: &mut World, group: Entity) {
     if let Some(mut held) = world.get_mut::<SuiteState>(group) {
         *held = state;
     }
-    if changed {
+    if changed || expired {
         clean_bin(world, group);
     }
 }
 
+/// Official `findInitSuiteIndex`'s refresh: the last refresh moves to now and `dead` empties.
+fn pick_refreshed(
+    world: &mut World,
+    group: Entity,
+    script: &GroupScript,
+    state: &mut SuiteState,
+) -> u32 {
+    let now = world.resource::<WallClock>().now();
+    let mut rng = world.resource_mut::<WorldRng>();
+    let suite = refresh_suite_index(script, state, 0, &mut rng);
+    if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
+        records.dead.clear();
+        records.last_refresh = now;
+    }
+
+    suite
+}
+
+/// Official `findInitSuiteIndex`: a stored suite that is missing or `ban_refresh` never expires.
+fn refresh_due(world: &World, group: Entity, script: &GroupScript, state: &SuiteState) -> bool {
+    let stored = (state.main != 0 && state.target == 0).then(|| suite_script(script, state.main));
+    match stored {
+        Some(None) => false,
+        Some(Some(suite)) if suite.ban_refresh => false,
+        _ => refresh_expired(world, group),
+    }
+}
+
+/// Official `isTimeToRefresh` on the entry's `refresh_id`; an id without a row never expires.
+fn refresh_expired(world: &World, group: Entity) -> bool {
+    let Some(refresh_id) = world
+        .get::<Group>(group)
+        .and_then(|held| held.entry.refresh_id)
+    else {
+        return false;
+    };
+    let data = &world.resource::<GameData>().0;
+    let Some(policy) = data.scene().refresh_policies.get(refresh_id) else {
+        return false;
+    };
+
+    let secs = |at: UnixMillis| i64::try_from(at.0 / 1000).unwrap_or(i64::MAX);
+    let last = world
+        .get::<GroupRecords>(group)
+        .map_or(0, |records| secs(records.last_refresh));
+    let now = secs(world.resource::<WallClock>().now());
+    let zone = world
+        .get_resource::<RefreshZone>()
+        .copied()
+        .unwrap_or_default();
+
+    policy
+        .next_refresh(last, zone.utc_offset_minutes)
+        .is_some_and(|next| now >= next)
+}
+
 /// Official `initFlowGroup`: a saved suite the disk lacks stays unentered, not replaced.
-fn pick_flow_suite(world: &mut World, group: Entity, script: &GroupScript, mut state: SuiteState) {
-    if state.main == 0 || state.target != 0 {
-        let mut rng = world.resource_mut::<WorldRng>();
-        state.main = refresh_suite_index(script, &mut state, 0, &mut rng);
+fn pick_flow_suite(
+    world: &mut World,
+    group: Entity,
+    script: &GroupScript,
+    mut state: SuiteState,
+    expired: bool,
+) {
+    if state.main == 0 || state.target != 0 || expired {
+        state.main = pick_refreshed(world, group, script, &mut state);
     } else if !script.suite_disk.contains_key(&state.main) {
         state.main = 0;
     }
@@ -1637,8 +1701,12 @@ suites = { { rand_weight = 100 }, { rand_weight = 100 } }
 
     /// Group 1 saved in suite 2 with both variables at 5, a chest record and a trigger count.
     fn saved_in_suite_two() -> (Harness, Entity) {
-        let groups = [(1, NEAR, REFRESHED)];
-        let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
+        saved_in_suite_two_of(REFRESHED, &[])
+    }
+
+    fn saved_in_suite_two_of(script: &str, keys: &[(u32, &str)]) -> (Harness, Entity) {
+        let groups = [(1, NEAR, script)];
+        let (mut harness, scene) = harness(&groups, keys, GroupLoadConfig::default());
         let group = harness.load(scene, 1);
         set_suite(&mut harness.world, group, 2, ChestRecords::Keep).unwrap();
         harness.settle();
@@ -1689,6 +1757,71 @@ suites = { { rand_weight = 100 }, { rand_weight = 100 } }
         let group = harness.load(scene, 1);
         assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 0);
         assert_cleaned(&harness, group);
+    }
+
+    /// Policy 1 of the test pack: `REFRESH_INTERVAL` every 300 s.
+    const EVERY_FIVE_MINUTES: [(u32, &str); 1] = [(1, "refresh_id = 1")];
+
+    const BANNED: &str = r#"
+variables = {
+    { config_id = 1, name = "x", value = 0 },
+    { config_id = 2, name = "kept", value = 0, no_refresh = true },
+}
+init_config = { suite = 1 }
+suites = { { rand_weight = 100 }, { rand_weight = 100, ban_refresh = true } }
+"#;
+
+    #[test]
+    fn a_saved_suite_past_its_refresh_period_is_picked_again_and_cleaned() {
+        let (mut harness, scene) = saved_in_suite_two_of(REFRESHED, &EVERY_FIVE_MINUTES);
+        harness.advance(secs(301));
+
+        let group = harness.load(scene, 1);
+
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 1);
+        assert_cleaned(&harness, group);
+        let now = harness.world.resource::<WallClock>().now();
+        assert_eq!(
+            harness
+                .world
+                .get::<GroupRecords>(group)
+                .unwrap()
+                .last_refresh,
+            now
+        );
+    }
+
+    #[test]
+    fn a_saved_suite_inside_its_refresh_period_is_kept() {
+        let (mut harness, scene) = saved_in_suite_two_of(REFRESHED, &EVERY_FIVE_MINUTES);
+        harness.advance(secs(299));
+
+        let group = harness.load(scene, 1);
+
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
+        assert_eq!(variable(&harness.world, group, "x"), Some(5));
+    }
+
+    #[test]
+    fn a_ban_refresh_suite_outlives_its_refresh_period() {
+        let (mut harness, scene) = saved_in_suite_two_of(BANNED, &EVERY_FIVE_MINUTES);
+        harness.advance(secs(301));
+
+        let group = harness.load(scene, 1);
+
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
+        assert_eq!(variable(&harness.world, group, "x"), Some(5));
+    }
+
+    #[test]
+    fn a_refresh_id_without_a_policy_row_never_expires() {
+        let keys = [(1, "refresh_id = 999")];
+        let (mut harness, scene) = saved_in_suite_two_of(REFRESHED, &keys);
+        harness.advance(secs(301));
+
+        let group = harness.load(scene, 1);
+
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
     }
 
     #[test]

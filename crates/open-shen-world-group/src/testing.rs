@@ -9,8 +9,9 @@ use open_shen_lua::{FlowPlatform, LuaError, SandboxSpec, ScriptCache, Vm, VmLimi
 use open_shen_proto::Command;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    AreaPolygon, DungeonChallengeRow, DungeonTables, ItemTables, ResourcePack, SceneRow,
-    SceneTables, Table as ResourceTable, WeatherAreaShape, WeatherAreaShapes, WeatherRow,
+    AreaPolygon, DungeonChallengeRow, DungeonTables, ItemTables, RefreshPolicyRow, RefreshType,
+    ResourcePack, SceneRow, SceneTables, Table as ResourceTable, WeatherAreaShape,
+    WeatherAreaShapes, WeatherRow,
 };
 use open_shen_types::{
     AvatarId, ConfigId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, MonsterId,
@@ -348,7 +349,17 @@ fn pack() -> ResourcePack {
         ..WeatherAreaShape::default()
     };
     let areas = [(RAINY_AREA, shape)].into();
+    let every_five_minutes = RefreshPolicyRow {
+        id: 1,
+        refresh_type: RefreshType::Interval,
+        time: vec![300],
+    };
     pack.set_scene(SceneTables {
+        refresh_policies: ResourceTable::from_rows(
+            "RefreshPolicyExcelConfigData.json",
+            vec![every_five_minutes],
+        )
+        .unwrap(),
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
         weathers: ResourceTable::from_rows("WeatherExcelConfigData.json", vec![rain]).unwrap(),
         weather_areas: [(BIG_WORLD, WeatherAreaShapes { areas })].into(),

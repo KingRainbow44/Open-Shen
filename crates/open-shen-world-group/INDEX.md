@@ -58,7 +58,12 @@ and the save parts.
   `weathers` gate asks 039's `climate_at` with the group's Normal mesh cell and the scene's
   `scene_weather_areas`; `weather_cell` is 039's `WeatherCells` hook, which `PLUGIN`'s init
   installs, so a player's position weather needs it. Replacement takes only
-  replaceable groups (`is_group_replaceable`); `set_group_replaceable` reruns it.
+  replaceable groups (`is_group_replaceable`); `set_group_replaceable` reruns it. The suite pick
+  at load picks again once the entry's `refresh_id` policy expired (official
+  `findInitSuiteIndex`, 017's `RefreshPolicyRow` in the zone `RefreshZone` names).
+  - [ ] **In-game:** defeat the Electro Hypostasis of group 133001313 (scene 3, near x 1309,
+    z -1942, `refresh_id = 1003`, 5 minutes), walk away until the group unloads, return after
+    5 minutes; the boss is back.
   - [ ] **In-game:** at scene 3 group 133001090, once its script has called
     `SetGroupReplaceable` and its quest registers group 133001297, the 133001090 entities go and
     the 133001297 ones appear, as official.
