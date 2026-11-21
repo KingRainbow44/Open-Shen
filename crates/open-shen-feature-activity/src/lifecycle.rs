@@ -69,7 +69,9 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
             .filter(|record| record.schedule_id == entry.schedule_id)
             .filter(|record| record.is_open() || record.end <= now);
         match held {
-            Some(record) if (record.begin, record.end) != (entry.begin, entry.end) => {
+            Some(record)
+                if record.is_open() && (record.begin, record.end) != (entry.begin, entry.end) =>
+            {
                 move_window(world, player, entry);
                 refreshed.moved.push(entry.activity_id);
             }
@@ -106,6 +108,26 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
     }
     for &activity in &refreshed.settled {
         settle_activity(world, player, activity);
+    }
+    // Only a removal may leave a future end, so the reopen rule above reads it as cut short.
+    let calendar = world.resource::<ActivityCalendar>();
+    let edited: Vec<ActivityId> = refreshed
+        .settled
+        .iter()
+        .copied()
+        .filter(|activity| {
+            world
+                .get::<Activities>(player)
+                .and_then(|all| all.get(*activity))
+                .is_some_and(|record| calendar.has_schedule(record.schedule_id))
+        })
+        .collect();
+    if let Some(mut activities) = world.get_mut::<Activities>(player) {
+        for activity in edited {
+            if let Some(record) = activities.records.get_mut(&activity) {
+                record.end = record.end.min(now);
+            }
+        }
     }
 
     // `DAYS_*` and `TIME_*` conds count from the record's begin.
@@ -634,6 +656,35 @@ mod tests {
         let live = progress(&harness.world, harness.player, id);
         assert_eq!(live.map(|live| live.cur), Some(0));
         assert_eq!(harness.caught().started.len(), 2);
+    }
+
+    #[test]
+    fn an_ended_record_stays_settled_when_its_window_is_extended() {
+        let mut harness = Harness::open(BANNER);
+        let end = UnixMillis(BEGIN.0 + 30 * DAY_MS);
+        harness.advance_to(UnixMillis(end.0 + 1));
+
+        harness.apply_next(vec![entry(
+            1,
+            BANNER,
+            BEGIN,
+            UnixMillis(end.0 + 30 * DAY_MS),
+        )]);
+        harness.login();
+
+        assert_eq!(harness.record(BANNER).phase, ActivityPhase::Settled);
+        assert_eq!(harness.caught().started.len(), 1);
+    }
+
+    #[test]
+    fn a_window_cut_into_the_past_stays_settled_when_extended_again() {
+        let mut harness = Harness::open(BANNER);
+        harness.apply_next(vec![entry(1, BANNER, BEGIN, UnixMillis(NOW.0 - 1))]);
+
+        harness.apply_next(vec![month(1, BANNER)]);
+
+        assert_eq!(harness.record(BANNER).phase, ActivityPhase::Settled);
+        assert_eq!(harness.caught().started.len(), 1);
     }
 
     #[test]
