@@ -70,30 +70,31 @@ Crate dependencies: `open-shen-player-core`, `open-shen-player-watcher`,
 
 ## Design
 
+Checked against the official 3.4 `PlayerAchievementComp`, `PlayerCodexComp` and their handlers
+during the build; where the first draft guessed differently, official won and the text below says
+so.
+
 ### Module layout
 
 ```
 crates/open-shen-feature-achievement/
   proto/save.proto          AchievementsCompBin, CodexCompBin
-  src/lib.rs                PLUGIN
-  src/achievement/state.rs  Achievements, AchievementId, GoalId, Status
-  src/achievement/watch.rs  registration, WatcherProgressed subscriber
-  src/achievement/claim.rs  take_rewards, take_goal_rewards (pure checks)
-  src/achievement/handlers.rs
+  src/lib.rs                PLUGIN, the two burst ranks
+  src/achievement/state.rs  Achievements, AchievementId, GoalId, Status, Entry
+  src/achievement/watch.rs  watcher registration, WatcherProgressed subscriber, the notifies
+  src/achievement/claim.rs  the two reward requests, goal_complete (pure)
   src/codex/types.rs        CodexType, CodexInput
-  src/codex/index.rs        CodexIndex, codex_ids_for (pure)
-  src/codex/state.rs        Codex, KillCounts
-  src/codex/record.rs       record, backfill
-  src/codex/handlers.rs
+  src/codex/index.rs        CodexIndex, CodexIndex::unlock (pure)
+  src/codex/state.rs        Codex, TypeData
+  src/codex/record.rs       record, backfill, the player event subscribers
+  src/codex/handlers.rs     the three codex requests, the full notify
   src/save.rs
 ```
 
 ### Achievements
 
 ```rust
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct AchievementId(pub u32);
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GoalId(pub u32);
 
 #[derive(Component, Debug, Default)]
@@ -101,71 +102,70 @@ pub struct Achievements {
     pub entries: BTreeMap<AchievementId, Entry>,   // only finished or taken ones are stored
     pub taken_goals: BTreeSet<GoalId>,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Entry { pub status: Status, pub finished_at: UnixMillis }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Entry { pub status: Status, pub finished_at_secs: u32 }
 pub enum Status { Finished, RewardTaken }          // Unfinished is the absence of an entry
 ```
 
 Rules:
 
-- The watcher of an achievement is `WatcherId::new(WatcherKind::Achievement, id)` (the official
-  `PlayerAchievementComp::addWatcher` keys watchers by achievement id; the kind keeps the id apart
-  from other tables' rows with the same number). On `PlayerPhase::Spawned`, every row that is not
-  `isDisuse` and has no entry gets `add(world, player, watcher, &row.trigger_config)` with
-  `progress` as the total: every unfinished achievement is a live watcher, about 1,900 per player,
-  which costs memory and no time because 061 indexes watchers by trigger type. 061 keeps the
-  progress.
-- `WatcherProgressed` whose `watcher_id.kind` is `Achievement`, with `status ==
-  WatcherStatus::Finished` and no entry
-  inserts `Finished` with `finished_at = now`, removes the watcher when
-  `isDeleteWatcherAfterFinish`, and reports achievement progress to 061 (the trigger
-  `TRIGGER_TARGET_ACHIEVEMENT_PROGRESS` counts finished achievements). Every change sends
-  `AchievementUpdateNotify` with the one achievement.
-- Status in the client message: no entry is `STATUS_UNFINISHED` with the watcher's `cur` and
-  `total`; `Finished` is `STATUS_FINISHED`; `RewardTaken` is `STATUS_REWARD_TAKEN`; both of the
-  latter report `cur = total = progress`.
-- `preStageAchievementId` chains are display only: each stage is its own watcher (agent).
+- The watcher of an achievement is `WatcherId::new(WatcherKind::Achievement, id)`. On
+  `PlayerPhase::Spawned` (agent: 061 says owners re-add on `Login`; `Spawned` also runs before the
+  burst and again after a move, which reloads every watcher dormant), every row that is not
+  `isDisuse` and has no entry gets `add` with `progress` as the total (official
+  `refreshAllAchievement`, minus the entry it creates for each unfinished row). A finished row's
+  watcher is not re-added (agent: official keeps it live, but re-adding fires
+  `WatcherProgressed` for every finished row on each move).
+- `WatcherProgressed` of an `Achievement` watcher (official `onWatcherProgressUpdate`): with no
+  entry and `cur >= progress`, insert `Finished` at the wall clock's second and remove the watcher
+  when `isDeleteWatcherAfterFinish` (official `finishAchievement`); either way send
+  `AchievementUpdateNotify` with that one achievement, so plain progress is shown too.
+- `TRIGGER_TARGET_ACHIEVEMENT_PROGRESS` and `TRIGGER_UNLOCK_SCENERY_CODEX` are post-3.4 types with
+  no recovered meaning: nothing reports them.
+- Status in the client message: no entry is `STATUS_UNFINISHED` with the live watcher's `cur` (0
+  when not live) and `progress`; `Finished` and `RewardTaken` report `cur = total = progress`
+  (agent: official reads the watcher, which a delete-after-finish row no longer has) and the
+  finish second.
+- `preStageAchievementId` chains are display only: each stage is its own watcher (agent; official
+  shares one watcher between matching stages, which counts the same since all are added
+  together).
 
-Claims (`claim.rs`, pure over the component and the tables):
+Claims (`claim.rs`):
 
 ```rust
-pub(crate) fn claimable(state: &Achievements, ids: &[AchievementId]) -> Vec<AchievementId>;
-pub(crate) fn goal_complete(state: &Achievements, goal: GoalId, rows: &AchievementTables) -> bool;
+pub(crate) fn goal_complete(state: &Achievements, goal: GoalId, tables: &AchievementTables) -> bool;
 ```
 
-- `TakeAchievementRewardReq { id_list }`: claims every id whose entry is `Finished`, in request
-  order, grants the `finishRewardId` items in one `grant(.., ActionReason::ACHIEVEMENT_REWARD)`,
-  sets `RewardTaken`. Ids not claimable are skipped; none claimable answers `REWARD_HAS_TAKEN`
-  when all were taken, else `FAIL` (agent: retcode.proto has no achievement code). Response
-  `TakeAchievementRewardRsp { item_list, id_list }` with the claimed ids.
-- `TakeAchievementGoalRewardReq { id_list }`: a goal is complete when every non-disused
-  achievement whose `goalId` is the goal has an entry (agent, verify against `getGoalProgress`);
-  taken goals answer `REWARD_HAS_TAKEN` (the AstaPS 7.1 note shows 629 for this case). Grants the
-  goal's `finishRewardId` with `ActionReason::ACHIEVEMENT_GOAL_REWARD`.
+- `TakeAchievementRewardReq { id_list }` (official `takeAchievementReward`): in request order,
+  each id whose entry is `Finished` and whose `finishRewardId` resolves is checked with
+  `check_grant`, set `RewardTaken` and granted on its own under
+  `ActionReason::ACHIEVEMENT_REWARD`. Other ids are skipped. A refused check stops the loop and is
+  the response's retcode; ids claimed before it stay claimed. Then one `AchievementUpdateNotify`
+  of the claimed ids, and `TakeAchievementRewardRsp { item_list, id_list }` with the claimed ids
+  and their items merged by id. Nothing claimable answers `SUCC` with empty lists, as official.
+- `TakeAchievementGoalRewardReq { id_list }` (official `takeAchievementGoalReward`): an unknown
+  goal is skipped; a taken goal is echoed in `id_list` with no grant; a goal is complete when every
+  non-disused achievement whose `goalId` is the goal has an entry (official `getGoalProgress`,
+  verified); a complete goal with no `finishRewardId` is skipped and stays untaken; otherwise
+  check, mark taken, grant with `ActionReason::ACHIEVEMENT_GOAL_REWARD`. Same stop and response
+  rules.
 - Login burst, rank 3400: `AchievementAllDataNotify { achievement_list, reward_taken_goal_id_list }`
-  with every non-disused achievement (2,073 rows minus 163 disused).
+  with every non-disused row and every row with an entry.
 
 ### Codex types and inputs
 
 ```rust
-code_enum! { pub enum CodexType: u32 {   // define.proto CodexType
-    Quest = 1 => "CODEX_TYPE_QUEST", Weapon = 2 => "CODEX_TYPE_WEAPON",
-    Animal = 3 => "CODEX_TYPE_ANIMAL", Material = 4 => "CODEX_TYPE_MATERIAL",
-    Books = 5 => "CODEX_TYPE_BOOKS", Pushtips = 6 => "CODEX_TYPE_PUSHTIPS",
-    View = 7 => "CODEX_TYPE_VIEW", Reliquary = 8 => "CODEX_TYPE_RELIQUARY",
-}}
+pub enum CodexType { Quest = 1, Weapon = 2, Animal = 3, Material = 4, Books = 5, Pushtips = 6,
+                     View = 7, Reliquary = 8 }   // define.proto CodexType
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CodexInput {
-    MonsterKilled { monster_id: MonsterId },
-    AnimalCaptured { animal_id: u32 },
-    AnimalSeen { animal_id: u32 },
+    MonsterKilled { monster_id: MonsterId },          // official MonsterBeKilledByHateListEvent
+    AnimalCaptured { monster_id: MonsterId },         // official EnvAnimalEvent
+    AnimalSeen { monster_id: MonsterId },             // official SeeAnimalEvent
     ItemObtained { item: ItemId },
     WeaponPromoted { item: ItemId, promote_level: u32 },
     MainQuestFinished { main_quest_id: MainQuestId },
-    ViewpointUnlocked { group_id: GroupId, config_id: ConfigId },
-    PushTipsAdded { push_tip_id: u32 },   // from PushTipsChanged entering PushTipsState::Start
+    ViewpointUnlocked { scene_id: SceneId, group_id: GroupId, config_id: ConfigId },
+    PushTipsAdded { push_tip_id: u32 },               // PushTipsChanged entering Start
 }
 
 /// The single entry point; the seam calls it for world events, subscribers for player events.
@@ -174,46 +174,45 @@ pub fn record(world: &mut World, player: Entity, input: CodexInput);
 
 ### The codex index
 
-Built once per world at `init_world` from `GameData`:
+Built once per world at `init_world` from `GameData`, official `CodexExcelConfigMgr::rewrite*`:
+rows marked `isDisuse` are left out, a repeated key keeps the first row with a `warn!`.
 
 ```rust
 #[derive(Resource, Debug, Default)]
 pub struct CodexIndex {
-    by_describe: HashMap<u32, u32>,           // MonsterDescribe id -> AnimalCodex id
-    monster_describe: HashMap<MonsterId, u32>,
-    by_animal: HashMap<u32, u32>,             // capture and seen ids -> AnimalCodex id
+    by_describe: HashMap<u32, u32>,                    // describe id -> AnimalCodex id
+    count_type: HashMap<u32, AnimalCodexCountType>,    // AnimalCodex id
+    seen_active: HashSet<u32>,                         // AnimalCodex ids with isSeenActive
     by_weapon: HashMap<ItemId, u32>,
-    by_material: HashMap<ItemId, (CodexType, u32)>,   // MaterialCodex or BooksCodex
-    by_relic: HashMap<ItemId, u32>,           // each of a ReliquaryCodex row's five pieces
+    by_material: HashMap<ItemId, u32>,
     by_main_quest: HashMap<MainQuestId, u32>,
-    by_view: HashMap<(GroupId, ConfigId), u32>,
+    by_view: HashMap<(SceneId, GroupId, ConfigId), u32>,
     by_push_tip: HashMap<u32, u32>,
-    count_type: HashMap<u32, CountType>,      // AnimalCodex countType: kill, capture, fish
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CountType { Kill, Capture, Fish }
 
-/// Pure: which codex entries an input unlocks, and which counter it bumps.
-pub fn codex_ids_for(index: &CodexIndex, input: &CodexInput) -> Lookup;
-pub struct Lookup { pub unlock: Option<(CodexType, u32)>, pub count: Option<(u32, CountType)> }
+/// Pure: the entry an input unlocks, or `None`.
+pub fn unlock(&self, monsters: &MonsterTables, input: &CodexInput) -> Option<(CodexType, u32)>;
 ```
 
-Mapping, from the 7.2 tables:
-
-| Input | Table and key | Codex type |
+| Input | Key | Codex type |
 |---|---|---|
-| `MonsterKilled` | `MonsterExcelConfigData.describeId` to `AnimalCodexExcelConfigData.describeId` (`CODEX_MONSTER`, count kill) | Animal |
-| `AnimalCaptured`, `AnimalSeen` | `AnimalCodexExcelConfigData` rows with count capture or fish, or `isSeenActive` | Animal |
-| `ItemObtained` weapon | `WeaponCodexExcelConfigData.weaponId` | Weapon |
-| `ItemObtained` material | `MaterialCodexExcelConfigData.materialId`, else `BooksCodexExcelConfigData.materialId` | Material, Books |
-| `ItemObtained` relic | `ReliquaryCodexExcelConfigData` (`capId`, `cupId`, `flowerId`, `leatherId`, `sandId`) | Reliquary |
-| `WeaponPromoted` | `WeaponCodexExcelConfigData.weaponId` | Weapon (max promote level) |
-| `MainQuestFinished` | `QuestCodexExcelConfigData.parentQuestId` | Quest |
-| `ViewpointUnlocked` | `ViewCodexExcelConfigData` (`groupId`, `configId`) | View |
-| `PushTipsAdded` | `PushTipsCodexExcelConfigData.pushTipId` | Pushtips |
+| `MonsterKilled`, `AnimalCaptured` | `creature_describe_id(monster_id)` to `AnimalCodex.describeId` | Animal |
+| `AnimalSeen` | the same, only when the row has `isSeenActive` | Animal |
+| `ItemObtained` | `MaterialCodex.materialId`, else `WeaponCodex.weaponId` | Material, Weapon |
+| `WeaponPromoted` | `WeaponCodex.weaponId` | Weapon (max promote level) |
+| `MainQuestFinished` | `QuestCodex.parentQuestId` | Quest |
+| `ViewpointUnlocked` | `ViewCodex` (`sceneId`, `groupId`, `configId`) | View |
+| `PushTipsAdded` | `PushTipsCodex.pushTipId` | Pushtips |
 
-A relic unlocks its set's codex entry on any piece (agent, verify against
-`recordReliquaryCodex`). Rows marked `isDisuse` are left out of the index.
+Not built, as official does it differently from the first draft:
+
+- Books: official `onObtainItem` ignores the books type; a book unlocks through the item use op
+  `ITEM_USE_UNLOCK_CODEX` (official `recordBooksCodex`), which 055 does not run yet.
+- Reliquary: official `recordReliquaryCodex` unlocks a set's entry only once
+  `isReliquarySuitActive`, a per-(set, rank) record of the equip types obtained that 055 does not
+  keep. Not "any piece".
+- Fishing and the capture widget (official `onFishingSucc`, `onCaptureSuccEvent`): no input or
+  producer exists.
 
 ### Codex state
 
@@ -221,59 +220,67 @@ A relic unlocks its set's codex entry on any piece (agent, verify against
 #[derive(Component, Debug, Default)]
 pub struct Codex {
     pub types: BTreeMap<CodexType, TypeData>,
-    pub counts: BTreeMap<u32, KillCounts>,     // AnimalCodex id
-    pub recent_push_tips: VecDeque<u32>,       // newest first, at most 10 (agent)
-    pub last_read_push_tip: Option<(u32, u32)>,// (type id, codex id)
+    pub killed: BTreeMap<u32, u32>,                // AnimalCodex id -> kills
+    pub last_read_push_tip: Option<(u32, u32)>,    // (codex id, type id), as official
 }
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TypeData {
     pub unlocked: BTreeSet<u32>,
-    pub viewed: BTreeSet<u32>,
-    pub weapon_max_promote: BTreeMap<u32, u32>,   // codex id -> level, Weapon only
+    pub viewed: BTreeSet<u32>,                     // a subset of unlocked
+    pub weapon_max_promote: BTreeMap<u32, u32>,    // codex id -> level, Weapon only
 }
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct KillCounts { pub killed: u32, pub captured: u32 }
 ```
 
-`record`:
+`record` (official `recordCodex` and its callers):
 
-1. `codex_ids_for`; nothing found returns.
-2. A count bumps `killed` or `captured` (saturating).
-3. An unlock not yet in `unlocked` inserts it and sends `CodexDataUpdateNotify { type, id }`;
-   `View` and `Animal` unlocks also report `TRIGGER_UNLOCK_SCENERY_CODEX` or
-   `TRIGGER_UNLOCK_SPECIFIC_ANIMAL_CODEX` to 061 with the codex id.
-4. `WeaponPromoted` raises `weapon_max_promote` if higher and sends the notify with
-   `weapon_max_promote_level`.
+1. `MonsterKilled` bumps `killed` of its animal entry, saturating (official keeps it per monster id
+   in the scene comp and sums per describe id on query; per entry is the same sum, agent).
+2. `CodexIndex::unlock`; nothing found returns.
+3. An unlock not yet in `unlocked` inserts it and sends `CodexDataUpdateNotify { type, id }`; an
+   `Animal` unlock reports `TRIGGER_UNLOCK_SPECIFIC_ANIMAL_CODEX` to 061 through `report_with`,
+   matching param 0 against the entry's count type code (official `UnlockCodexEvent` and its
+   watcher).
+4. `WeaponPromoted` above zero raises `weapon_max_promote` when higher and sends the notify with
+   `weapon_max_promote_level` (official `tryUpdateWeaponMaxPromoteLevelAndNotify`). An obtained
+   weapon records its own promote level the same way.
 
-Backfill on `PlayerPhase::Spawned` (as the official `recordQuestCodexOnLogin` and
-`recordMaterialCodexOnLogin`): quest entries for finished main quests, and material and book
-entries for items in the bag, are inserted without notifies. This repairs saves made before this
-plugin was enabled.
+Backfill on `PlayerPhase::Spawned` (official `recordQuestCodexOnLogin`,
+`recordMaterialCodexOnLogin`): quest entries for main quests finished at least once
+(`total_finish_count > 0`), with notifies as official; material entries for every id in
+`ItemHistory`, without. The other official login steps (book items, weapon promote records and
+viewed push tips rebuilt from older saves, `removeBookMaterialByBookCodex`) repair data this
+server never wrote and are not built.
 
 Requests:
 
-- `QueryCodexMonsterBeKilledNumReq { codex_id_list }`: the two count lists in request order, 0
-  for unknown ids.
-- `ViewCodexReq { type_data_list }`: marks each listed id viewed when unlocked; answers the
-  viewed state and empty push tip reward lists (push tip rewards are 061's, agent).
-- `SetCodexPushtipsReadReq { type_id, codex_id }`: sets `last_read_push_tip`, pushes the id to
-  the front of `recent_push_tips`.
-- Login burst, rank 3500: `CodexDataFullNotify` with every type's unlocked ids, `have_viewed_list`
-  aligned with `codex_id_list`, weapon promote map, recent and last read push tips.
+- `QueryCodexMonsterBeKilledNumReq { codex_id_list }`: a repeated id answers `FAIL` with empty
+  lists (official set size check); else per id in order the kill count, 0 while the entry is not
+  unlocked, and a captured count of 0.
+- `ViewCodexReq { type_data_list }` (official `viewCodex`): each listed id that is unlocked and not
+  yet viewed becomes viewed and is echoed with `have_viewed` true; the rest are left out. Push tip
+  read and reward (official `tryReadPushTipsAndTakeReward`) and the recent viewed push tips list
+  are not built: the list's limit and push tip groups come from 7.2 fields not recovered.
+- `SetCodexPushtipsReadReq { type_id, codex_id }` (official `setCodexPushtipsLastRead`): a push tip
+  entry the index knows and the player unlocked becomes the last read pair; else `FAIL`. The
+  response echoes both ids.
+- Login burst, rank 3500: `CodexDataFullNotify`, per type the unviewed ids (`have_viewed` false)
+  then the viewed ones, the weapon promote map, the last read pair; ids the index no longer knows
+  are left out.
 
 ### Seam rows (for 032)
 
 - `BossKilledByHate { monster_id, uids, .. }`: `record(MonsterKilled)` for every uid in `uids`,
-  on that player's entity (the official `PlayerCodexComp::onMonsterBeKilledByHateList`
-  credits every engaged player). A `Disappear` kill raises no event and credits nobody. The kill
-  is recorded from this event only, never also from `MonsterDied`, so a killer on the hate list
-  counts once.
-- The env animal capture and seen events (049) and the viewpoint unlock event (048):
-  `record(AnimalCaptured | AnimalSeen | ViewpointUnlocked)`.
+  on that player's entity (official `PlayerCodexComp::onMonsterBeKilledByHateList` and
+  `PlayerSceneComp::onMonsterBeKilledByHateList` credit every engaged player). A `Disappear` kill
+  raises no event and credits nobody. The kill is recorded from this event only, never also from
+  `MonsterDied`, so a killer on the hate list counts once.
+- The env animal catch and seen events (049) and the viewpoint event (048, official
+  `ViewSceneryEvent` with scene, group and config): `record(AnimalCaptured | AnimalSeen |
+  ViewpointUnlocked)`.
 
-Player-side events this crate subscribes to itself: 054's `ItemsObtained` (one input per obtained
-item) and `WeaponPromoted`, 058's `ParentQuestStateChanged` with `Finished`, 061's `PushTipsChanged`
-(filtered to `state == PushTipsState::Start`, recorded as the codex input `PushTipsAdded`) and
+Player-side events this crate subscribes to itself: 054's `ItemsObtained` (one `ItemObtained` per
+obtained item, and a `WeaponPromoted` at the new weapon's promote level) and `WeaponPromoted`
+(the weapon's item id read off its entity by guid), 058's `ParentQuestStateChanged` with
+`Finished`, 061's `PushTipsChanged` (filtered to `state == PushTipsState::Start`) and
 `WatcherProgressed`.
 
 ## Persistence
@@ -289,35 +296,33 @@ message AchievementsCompBin {
   repeated AchievementBin achievements = 1;   // ascending id
   repeated uint32 taken_goals = 2;
 }
-message AchievementBin { uint32 id = 1; uint32 status = 2; uint64 finished_at_ms = 3; }
+message AchievementBin { uint32 id = 1; uint32 status = 2; uint32 finished_at_secs = 3; }
 message CodexCompBin {
   repeated CodexTypeBin types = 1;            // ascending type
-  repeated KillCountBin counts = 2;           // ascending codex id
-  repeated uint32 recent_push_tips = 3;
+  map<uint32, uint32> killed = 2;             // AnimalCodex id -> kills
+  uint32 last_read_codex = 3;
   uint32 last_read_type = 4;
-  uint32 last_read_codex = 5;
 }
 message CodexTypeBin {
   uint32 type = 1;
   repeated uint32 unlocked = 2;
   repeated uint32 viewed = 3;
-  repeated PromoteBin weapon_max_promote = 4;
+  map<uint32, uint32> weapon_max_promote = 4;
 }
-message PromoteBin { uint32 codex_id = 1; uint32 level = 2; }
-message KillCountBin { uint32 codex_id = 1; uint32 killed = 2; uint32 captured = 3; }
 ```
 
-Modelled on the official `AchievementBin`, `PlayerAchievementCompBin`, `CodexTypeDataBin` and
-`PlayerCodexCompBin`. The official kept kill counts in the scene component; they live here
-because only the codex reads them (agent). Watcher progress is 061's part. The messages are
-entered in the crate's own `proto/schema.lock` (010).
+Modelled on the official `AchievementBin` (its `finish_timestamp` is seconds),
+`PlayerAchievementCompBin`, `CodexTypeDataBin` and `PlayerCodexCompBin`. An unknown status code or
+codex type fails the load. On load, official `init`: unlocked and viewed ids the index no longer
+knows (disused or gone) are dropped. Watcher progress is 061's part. The messages are entered in
+the crate's own `proto/schema.lock` (010).
 
 ## Events and intents
 
 Consumed: `WatcherProgressed`, `PushTipsChanged` (061, `Start` only);
 `PlayerEventKind::{ItemsObtained, WeaponPromoted}` (054, 055); `ParentQuestStateChanged` (058);
-`PlayerPhase::Spawned`. Called by the seam: `record` for world events. Watcher reports: achievement
-progress, the two codex triggers. Published: none (no crate below may react; quests that need an
+`PlayerPhase::Spawned`. Called by the seam: `record` for world events. Watcher reports:
+`UNLOCK_SPECIFIC_ANIMAL_CODEX`. Published: none (no crate below may react; quests that need an
 achievement read 061's watcher state).
 
 ## Packets
@@ -339,7 +344,8 @@ watcher follow 061's own `WatcherChangeNotify` when 061 sends one.
 | `AchievementExcelConfigData` | present, 2,073 rows, every used field named (`id`, `goalId`, `triggerConfig`, `progress`, `finishRewardId`, `isDisuse`, `isDeleteWatcherAfterFinish`, `preStageAchievementId`) | 126 trigger types, evaluated by 061 |
 | `AchievementGoalExcelConfigData` | present, 75 rows; the first row omits `id`, so it is goal 0, and 1,149 achievements omit `goalId` (goal 0); goal 17 has no `finishRewardId` | goal 0 is real: this table is exempt from 017 rule 4 (drop id 0 rows), so goal 0 loads under its own number and no goal is renumbered |
 | `AnimalCodexExcelConfigData` | present, 591 rows; four keys obfuscated, the used ones named | |
-| `WeaponCodexExcelConfigData`, `MaterialCodexExcelConfigData`, `BooksCodexExcelConfigData`, `ReliquaryCodexExcelConfigData`, `QuestCodexExcelConfigData`, `ViewCodexExcelConfigData`, `PushTipsCodexExcelConfigData` | present, used fields named | |
+| `WeaponCodexExcelConfigData`, `MaterialCodexExcelConfigData`, `QuestCodexExcelConfigData`, `ViewCodexExcelConfigData`, `PushTipsCodexExcelConfigData` | present, used fields named | |
+| `BooksCodexExcelConfigData`, `ReliquaryCodexExcelConfigData` | present, used fields named | not read: nothing unlocks these types yet (see the codex index) |
 | `MonsterExcelConfigData` (`describeId`), `MonsterDescribeExcelConfigData` | present | already loaded for 049 |
 
 Nothing here is blocked on data. Achievements whose triggers 061 cannot evaluate yet simply never
@@ -349,25 +355,32 @@ finish.
 
 Unit tests:
 
-- `achievement/claim.rs`: `claimable_keeps_only_finished_ids`,
-  `a_goal_is_complete_when_every_active_achievement_of_it_is_finished`,
-  `disused_achievements_do_not_block_a_goal`.
+- `achievement/claim.rs`: `a_goal_is_complete_when_every_active_achievement_of_it_is_finished`,
+  `disused_achievements_do_not_block_a_goal`,
+  `a_claim_grants_each_finished_achievement_and_marks_it_taken`,
+  `claiming_again_answers_succ_with_nothing`, `a_refused_bag_check_stops_at_that_id`,
+  `a_taken_goal_is_echoed_without_a_grant`, `a_goal_without_a_reward_stays_untaken`.
 - `achievement/watch.rs` (in-process world):
   `spawn_adds_a_watcher_for_every_unfinished_achievement`,
   `a_finished_watcher_marks_the_achievement_finished_once`,
   `delete_after_finish_removes_the_watcher`,
-  `progress_of_a_non_achievement_watcher_is_ignored`.
-- `achievement/handlers.rs`: `claiming_twice_answers_reward_has_taken`,
-  `a_claim_grants_every_claimable_reward_in_one_grant`.
+  `progress_of_a_non_achievement_watcher_is_ignored`,
+  `progress_sends_an_update_with_the_watcher_s_count`,
+  `all_data_lists_every_active_row_and_the_taken_goals`.
 - `codex/index.rs`: `a_monster_kill_maps_through_describe_id_to_its_animal_entry`,
-  `a_book_material_maps_to_the_books_type`, `any_relic_piece_maps_to_its_set_entry`,
-  `disused_rows_are_not_indexed`.
-- Seam route (032's, pure part): `a_hate_list_kill_records_every_engaged_player_once`.
+  `a_seen_animal_unlocks_only_a_seen_active_entry`, `a_material_maps_before_a_weapon`,
+  `disused_rows_are_not_indexed`, `a_viewpoint_is_keyed_by_scene_group_and_config`.
 - `codex/record.rs`: `a_new_unlock_notifies_once_and_a_repeat_is_silent`,
-  `kills_count_even_after_the_entry_is_unlocked`,
-  `weapon_promote_only_raises_the_max_level`,
-  `backfill_unlocks_finished_quests_without_notifies`.
-- `save.rs`: `both_parts_round_trip`, `both_parts_match_golden_bytes`.
+  `kills_count_even_after_the_entry_is_unlocked`, `weapon_promote_only_raises_the_max_level`,
+  `an_obtained_weapon_records_its_promote_level`,
+  `backfill_unlocks_finished_quests_and_held_materials`.
+- `codex/handlers.rs`: `kill_counts_answer_0_until_the_entry_is_unlocked`,
+  `a_repeated_codex_id_fails_the_query`, `viewing_marks_only_unlocked_unviewed_ids`,
+  `the_full_notify_lists_unviewed_then_viewed_ids`, `set_read_needs_an_unlocked_push_tip_entry`.
+- `save.rs`: `both_parts_round_trip`, `both_parts_match_golden_bytes`,
+  `ids_the_pack_lost_are_dropped_on_load`.
+- `tests/pack.rs` (real pack): the 7.2 index sizes and a slime kill's entry.
+- Seam route (032's, pure part): `a_hate_list_kill_records_every_engaged_player_once`.
 
 In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
 
@@ -412,13 +425,22 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   049 raises `BossKilledByHate` on every non-`Disappear` monster death; 017 exempts the goal table
   from rule 4; the two burst ranks match 031. This crate registers no `CondKind` (054's table
   names none for it).
-- [ ] 017 rows: achievement, goal and every codex table.
-- [ ] `codex/index.rs`: tests with `todo!()` bodies, then the index.
-- [ ] `codex/state.rs`, `codex/record.rs`: tests, then implementation; codex handlers.
-- [ ] `achievement/claim.rs` and `watch.rs`: tests, then implementation; achievement handlers.
-- [ ] `save.proto`, `save.rs`, golden tests; both login burst hooks.
-- [ ] Create `crates/open-shen-feature-achievement/INDEX.md` with the in-game items; full gate.
+- [x] 017 rows: achievement, goal, animal, weapon, material, quest, view and push tips codex tables.
+- [ ] 017 rows: books and reliquary codex tables (not read; see Data).
+- [x] `codex/index.rs`: tests with `todo!()` bodies, then the index.
+- [x] `codex/state.rs`, `codex/record.rs`: tests, then implementation; codex handlers.
+- [x] `achievement/claim.rs` and `watch.rs`: tests, then implementation; achievement handlers.
+- [x] `save.proto`, `save.rs`, golden tests; both login burst hooks.
+- [x] Create `crates/open-shen-feature-achievement/INDEX.md` with the in-game items; full gate.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-21-2026] (02:55:18) Built `crates/open-shen-feature-achievement` test-first: the codex index,
+  record and handlers, achievement watchers and claims, both save parts and login notifies, a
+  real-pack index test. Not built: books and reliquary codex, fishing and capture inputs, push tip
+  reads and rewards in `ViewCodexReq`, the login migrations. Game wiring (plugin, `BossKilledByHate`
+  route) and the 061 leaf row for `UnlockSpecificAnimalCodex` are left to their owners.
