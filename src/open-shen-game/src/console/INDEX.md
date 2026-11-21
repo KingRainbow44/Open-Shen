@@ -46,11 +46,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     `admin.account.permissions` and `command.give`, `permission set <id> command.*` replies no
     permission.
   - [ ] **In-game:** on a freshly started gate and an account still in the opening quests, run
-    `openstate all`; the session stays open, gate logs at most one `over the rate limit` line and
-    none ending in `closing` (record the frames and elapsed it logs: once measured at 519 in 5.11 s
-    for a burst of 484 empty `GetWidgetQuickSlotListReq`, cmd id 6949), the Paimon menu, chat and
-    the menu's other buttons show at once, and stay after a relog. Since it is one
-    `OpenStateUpdateNotify`, gate's inbound log shows no burst of hundreds of cmd id 6949.
+    `openstate all`; the session stays open, gate logs no `over the rate limit` line and its
+    inbound log no burst of cmd id 6949, and the Paimon menu, chat and the menu's other buttons
+    show at once and stay after a relog.
   - [ ] **In-game:** type `relog @<uid>` on stdin; the reply says `sent <uid> back to log in`,
     the client returns to the login screen, reconnects by itself and enters the world again.
   - [x] **In-game:** with `command.*` granted, send the server contact `help`; the reply lists

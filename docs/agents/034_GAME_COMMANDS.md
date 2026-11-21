@@ -266,7 +266,7 @@ hands the rest to 054's `PlayerProp::from_name`.
 
 `openstate <id> [value]` is 054's `open_state::set`, one `OpenStateChangeNotify`; `openstate all`
 sets every row of the pack to 1 through 054's `set_many`, one `OpenStateUpdateNotify` of every
-stored state, as official GM `OPEN_STATE all`. `relog` sends the target a
+stored state, as official GM `OPENSTATE all`. `relog` sends the target a
 `ClientReconnectNotify` with reason `NONE`, official GM `RECONNECT`; the client drops to the
 login screen and logs back in by itself. Named `relog` as requested, with official's
 `reconnect` as an alias (agent).
@@ -1097,7 +1097,7 @@ None.
   grants them; the `recharge card` check is recorded unticked in `console/INDEX.md`, not run.
 - [11-21-2026] (14:02:22) Human requests (2026-11-21) on `fix/game-console-openstate-relog`:
   `openstate all` now reaches the client as one `OpenStateUpdateNotify` of every stored state
-  through 054's reworked `set_many`, as official GM `OPEN_STATE all`; `openstate <id>` is
+  through 054's reworked `set_many`, as official GM `OPENSTATE all`; `openstate <id>` is
   unchanged. New stock `relog` (alias `reconnect`, node `command.relog`, Online, custom) sends
   the target a `ClientReconnectNotify` with reason `NONE`, as official GM `RECONNECT`
   (hk4e-sources `procReconnect`); it takes no arguments. Agent picks: the name `relog` with the
