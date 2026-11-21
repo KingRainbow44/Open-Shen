@@ -1239,7 +1239,7 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   `RunOpRequest` 14, 15 and 21): their nodes, router rows, `convert.rs` mappings and CLI
   commands. The game's `UnlockMap` executor is 034's; until it lands the game answers
   `WrongServer`.
-- [ ] GrantProduct (recharge) op (`admin.proto` 12; `RunOpRequest` 20): its node, router row,
+- [x] GrantProduct (recharge) op (`admin.proto` 12; `RunOpRequest` 20): its node, router row,
   `convert.rs` mapping and CLI command (after 064's `grant_product`).
 - [ ] A `BATTLE_PASS` kind on `GrantProduct` and `ProductKind`, mapped to 064's
   `Product::BattlePass`, the paid battle pass track's only unlock (with the op above).
@@ -1406,3 +1406,12 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
 - [11-21-2026] (07:06:18) From 064: the paid battle pass track is unlocked only by
   `grant_product(Product::BattlePass)`, which `GrantProduct` cannot name yet; a task adds a
   `BATTLE_PASS` kind.
+- [11-21-2026] (12:17:46) `GrantProductOp` (12, with `ProductKind`) and the API's `GrantProduct`
+  (`RunOpRequest` 20) are built as designed: node `command.recharge`, the generic online route
+  (offline is `PlayerOffline`), audited as `grant_product`, an unspecified API kind answering
+  `BadArgument` in `convert.rs`, and `player recharge <uid> mcoin|card <config_id>` in the CLI.
+  Tests seen failing first: `an_online_recharge_goes_to_the_game_and_an_offline_one_is_player_offline`,
+  the node tests over the new op, `every_run_op_variant_converts_to_the_internal_op` and
+  `an_unspecified_product_kind_is_a_bad_argument`. 064 refuses every mcoin product, so the
+  `player recharge <uid> mcoin` in-game check above cannot pass yet; a `card 101` check is
+  recorded unticked in the CLI's index, not run.

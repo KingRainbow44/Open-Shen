@@ -911,7 +911,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] The seam (032's owner): on each catch the fish pool (048) reports with its pool row's
   `cityId` and reward lines, call `fishing::modify_reward_by_talent` and grant, keeping official
   `tryGrantFishReward`'s fallback to the unmodified reward when the bag check fails.
-- [ ] Login burst (031's owner): `RANK_HUNTING` (3700, `HuntingOngoingNotify`) in `burst.rs` and
+- [x] Login burst (031's owner): `RANK_HUNTING` (3700, `HuntingOngoingNotify`) in `burst.rs` and
   031's table; then this crate's rank pin test takes it.
 - [x] Reputation requests: the weekly refresh, `AcceptCityReputationRequestReq`,
   `CancelCityReputationRequestReq`, the finish feed and `request_info` in the city info.
@@ -1061,3 +1061,6 @@ None.
   plan, open question 1's recommended option. Stale text on requests, events, the seam routes,
   region search, group link and the in-game prerequisites now matches the build, and the Aranara
   type gap in 059 and the script bindings are Tasks.
+- [11-21-2026] (12:17:46) `RANK_HUNTING` (3700) is in the game's `burst.rs` and 031's table, and
+  `the_burst_ranks_match_the_game_table` pins it. The fishing catch feed through the seam is not
+  built: world-gadget has no fish pool yet (048's `FishPoolComp`), so nothing reports a catch.

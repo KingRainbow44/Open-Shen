@@ -840,14 +840,14 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 - [x] `commands.rs` and `frontend.rs`: `SpecKind::{Local, Account}`, `AccountCall` and the stock
   `unlockmap`, `godmode`, `quest`, `quest-report`, `heal`, `kick`, `list`, `announce`, `mail` and
   `permission`.
-- [ ] `commands.rs` and `frontend.rs`: the stock `recharge`, once 064's `GrantProduct` op lands.
+- [x] `commands.rs` and `frontend.rs`: the stock `recharge`, once 064's `GrantProduct` op lands.
 - [ ] `recharge battle-pass` in `commands.rs`, `frontend.rs` and `exec.rs`, granting 064's
   `Product::BattlePass` (the paid track's only unlock), once 035's `GrantProduct` has a battle
   pass kind.
 - [x] `exec.rs`: dispatch tests on a test world, then `exec` for grants, teleports, monster and
   gadget spawns, `Basic` and `Feature` props and custom ops.
 - [x] `exec.rs`: `UnlockMap`.
-- [ ] `exec.rs`: `GrantProduct`, once 064 lands.
+- [x] `exec.rs`: `GrantProduct`, once 064 lands.
 - [x] `exec.rs`: currency, debt and stamina props.
 - [x] `remote.rs`: table tests, then the node fetch and refresh.
 - [x] `serve.rs`: the three subjects and the 30 s refresh, tested by calling the handlers.
@@ -1071,3 +1071,13 @@ None.
   `server_wide_commands_route_without_a_target_or_the_others_node`. No new in-game check.
 - [11-21-2026] (07:06:18) From 064: `grant_product` returns `Result<(), Retcode>` (Depends on
   updated), and the paid battle pass track waits on a `recharge battle-pass` command (task added).
+- [11-21-2026] (12:17:46) `recharge mcoin|card <config_id>` (node `command.recharge`, target
+  Online) parses into 035's `GrantProductOp`, and `exec` runs it through 064's `grant_product`,
+  answering `granted product <config_id> to <uid>` or `Rejected` with the shop's retcode. Agent
+  picks: an unset product kind answers `Custom`, and a game built without `feature-shop` answers
+  `Custom` too rather than `WrongServer`, since the op does belong on a game. Tests seen failing on
+  `todo!()` stubs first: `recharge_parses_into_a_product_grant`, `exec.rs`'s
+  `a_card_product_runs_the_shops_grant` and
+  `a_product_the_shop_refuses_or_an_unset_kind_is_refused`. 064 refuses every mcoin product (7.2
+  hides their crystal amounts), so the `recharge mcoin` in-game check above cannot pass until it
+  grants them; the `recharge card` check is recorded unticked in `console/INDEX.md`, not run.
