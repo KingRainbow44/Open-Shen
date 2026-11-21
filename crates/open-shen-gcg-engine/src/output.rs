@@ -138,6 +138,8 @@ pub struct CardSnapshot {
     pub face: u32,
     pub tokens: Vec<(TokenKey, i32)>,
     pub show: bool,
+    /// Shown to both sides even from a hand, as official `SHOW_STATE_SHOW_BOTH` on a played card.
+    pub revealed: bool,
 }
 
 /// The `GCGMessage` oneof, same names; 037's wire layer maps each to its message.

@@ -4,7 +4,7 @@ use crate::catalog::{CardCatalog, CardKind, SkillRun, SkillTag};
 use crate::dice::{Cost, CostItem, CostKind, DieFace, Payment, pay};
 use crate::error::OpError;
 use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId};
-use crate::output::{ActionKind, Msg, Pack, Reason};
+use crate::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
 use crate::phase::Awaiting;
 use crate::resolve::{Action, SkillUse};
 use crate::state::{Duel, EndReason, Life, Zone};
@@ -484,8 +484,14 @@ impl Duel {
         }
     }
 
-    /// Ends with a `CardUpdate`: the opponent only ever saw the card as a back.
+    /// Opens with a `CardUpdate` from the hand, revealed to both as official `GCGActionPlayCard`.
     fn place(&mut self, who: Controller, card: CardGuid, placement: Placement) {
+        let reveal = CardSnapshot {
+            revealed: true,
+            ..self.snapshot(card)
+        };
+        self.emit(Msg::CardUpdate { card: reveal });
+
         match placement {
             Placement::Event => {
                 self.cards.get_mut(&card).expect("played card exists").zone = Zone::Removed;
@@ -528,9 +534,6 @@ impl Duel {
                 });
             }
         }
-
-        let card = self.snapshot(card);
-        self.emit(Msg::CardUpdate { card });
     }
 
     fn move_from_hand(&mut self, who: Controller, card: CardGuid, to: Zone) {

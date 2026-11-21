@@ -150,9 +150,10 @@ fn render_msg(msg: Msg, viewer: Controller) -> Msg {
     }
 }
 
-/// A card in the opponent's hand or deck shows as a card back.
+/// A card in the opponent's hand or deck shows as a card back unless it was revealed.
 fn redact(card: CardSnapshot, viewer: Controller) -> CardSnapshot {
-    let hidden = card.controller != viewer && matches!(card.zone, Zone::Hand | Zone::Deck);
+    let hidden =
+        card.controller != viewer && !card.revealed && matches!(card.zone, Zone::Hand | Zone::Deck);
     if !hidden {
         return card;
     }
@@ -269,24 +270,33 @@ mod tests {
             packs.extend(duel.apply(&catalog, Controller::A, play, T0).unwrap());
         }
 
-        let seen: Vec<CardSnapshot> = packs
+        let seen: Vec<Msg> = packs
             .iter()
             .flat_map(|pack| duel.render(pack, Controller::B).msgs)
-            .filter_map(|msg| match msg {
-                Msg::CardUpdate { card } => Some(card),
-                _ => None,
-            })
             .collect();
-        let shown = |guid: CardGuid| seen.iter().find(|card| card.guid == guid).cloned();
-        assert_eq!(
-            shown(support).map(|card| card.id),
-            Some(TestCatalog::SUPPORT)
-        );
-        assert_eq!(shown(support).map(|card| card.zone), Some(Zone::Assist));
-        assert_eq!(
-            shown(event).map(|card| card.id),
-            Some(duel.cards[&event].id)
-        );
+        let update = |guid: CardGuid| {
+            seen.iter().position(
+                |msg| matches!(msg, Msg::CardUpdate { card } if card.guid == guid && card.show),
+            )
+        };
+        let leaves = |guid: CardGuid| {
+            seen.iter().position(|msg| match msg {
+                Msg::RemoveCards { cards, .. } | Msg::MoveCard { cards, .. } => {
+                    cards.contains(&guid)
+                }
+                _ => false,
+            })
+        };
+        let shown = |guid: CardGuid| match &seen[update(guid).unwrap()] {
+            Msg::CardUpdate { card } => card.clone(),
+            _ => unreachable!(),
+        };
+        for guid in [support, event] {
+            assert!(update(guid) < leaves(guid), "{guid:?}: {seen:?}");
+            assert_eq!(shown(guid).zone, Zone::Hand);
+        }
+        assert_eq!(shown(support).id, TestCatalog::SUPPORT);
+        assert_eq!(shown(event).id, duel.cards[&event].id);
     }
 
     #[test]

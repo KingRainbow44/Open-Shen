@@ -515,6 +515,7 @@ impl Duel {
                 .unwrap_or(0),
             tokens,
             show: true,
+            revealed: false,
         }
     }
 
