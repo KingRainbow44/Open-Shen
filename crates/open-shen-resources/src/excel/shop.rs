@@ -484,7 +484,7 @@ impl Row for BattlePassMissionRow {
     }
 }
 
-/// 3.4 names; in 7.2 all but `level` are obfuscated, so the rows load with no rewards.
+/// 3.4 names; 7.2 scrambles all but `level`, which the aliases below read.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BattlePassRewardRow {
