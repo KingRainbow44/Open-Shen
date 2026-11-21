@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use open_shen_data::{DataVersion, OfflineOpRequestId};
 use open_shen_gcg_engine::{CardCatalog, DuelSetup};
@@ -34,6 +34,8 @@ use crate::push::Pusher;
 use crate::service::MultiService;
 
 const SETTLE_TRIES: u32 = 3;
+const RETRY_FIRST: Duration = Duration::from_secs(1);
+const RETRY_MAX: Duration = Duration::from_secs(60);
 
 /// What every shard of a process shares: the pack, the config and who sits where.
 pub(super) struct Shared {
@@ -128,6 +130,11 @@ struct Writes {
     in_flight: bool,
     /// What the last finished write held; `None` before the first.
     written: Option<WriteKey>,
+    /// A failed write waits until then before the next try.
+    retry_at: Option<Instant>,
+    failures: u32,
+    /// After a version conflict or an oversized room, since no later write would land.
+    halted: bool,
     /// The settles are queued, so the snapshot goes once no write is in flight.
     settled: bool,
 }
@@ -406,7 +413,7 @@ impl Shard {
         }
     }
 
-    /// A finished write; the next one goes out if the log grew meanwhile.
+    /// A finished write; the next goes out if the room moved on, a failed one after a backoff.
     pub(super) fn written(&mut self, (id, result, key): WriteDone) {
         let Some(writes) = self.writes.get_mut(&id) else {
             return;
@@ -417,8 +424,29 @@ impl Shard {
             Ok(version) => {
                 writes.version = version;
                 writes.written = Some(key);
+                writes.retry_at = None;
+                writes.failures = 0;
             }
-            Err(error) => warn!("snapshot of duel {} not written: {error}", id.0),
+            Err(
+                error @ (StoreError::Stale { .. }
+                | StoreError::TooLarge { .. }
+                | StoreError::VersionExhausted { .. }),
+            ) => {
+                error!(
+                    "snapshot of duel {} stopped, a restart cannot restore it: {error}",
+                    id.0
+                );
+                writes.halted = true;
+            }
+            Err(error) => {
+                writes.failures += 1;
+                let backoff = retry_backoff(writes.failures);
+                warn!(
+                    "snapshot of duel {} not written, again in {backoff:?}: {error}",
+                    id.0
+                );
+                writes.retry_at = Some(now() + backoff);
+            }
         }
         if writes.settled {
             self.delete(id.0.get());
@@ -477,15 +505,16 @@ impl Shard {
         }
     }
 
-    /// Writes the room's snapshot unless one is in flight or nothing changed since the last.
+    /// Writes the room's snapshot unless one is in flight, is due later, or nothing changed.
     fn write(&mut self, id: DuelId) {
         let Some(room) = self.rooms.get(&id) else {
             return;
         };
         let writes = self.writes.entry(id).or_default();
         let key = (room.ops.len(), room.server_seq);
-        let stopped = writes.settled || !room_needs_snapshot(room);
-        if writes.in_flight || stopped || writes.written == Some(key) {
+        let backing_off = writes.retry_at.is_some_and(|at| now() < at);
+        let stopped = writes.halted || writes.settled || !room_needs_snapshot(room);
+        if writes.in_flight || backing_off || stopped || writes.written == Some(key) {
             return;
         }
 
@@ -567,6 +596,11 @@ impl Shard {
 fn settle_request(settle: &GcgSettle) -> OfflineOpRequestId {
     let id = (u64::from(settle.duel_id) << 32) | u64::from(settle.verify_code);
     OfflineOpRequestId(NonZeroU64::new(id).unwrap_or(NonZeroU64::MIN))
+}
+
+fn retry_backoff(failures: u32) -> Duration {
+    let doublings = failures.saturating_sub(1).min(16);
+    RETRY_FIRST.saturating_mul(1 << doublings).min(RETRY_MAX)
 }
 
 /// A finished room keeps no snapshot worth replaying; its settle is already on its way.
