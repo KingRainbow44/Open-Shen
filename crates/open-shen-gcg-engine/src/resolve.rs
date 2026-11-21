@@ -203,6 +203,8 @@ impl Duel {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
     use crate::catalog::SkillTag;
     use crate::damage::DamageElement;
@@ -233,7 +235,12 @@ mod tests {
 
         assert!(msgs(&packs).contains(&&Msg::CharDie { card: victim }));
         assert_eq!(duel.phase(), Phase::Die);
-        assert_eq!(duel.awaiting(), &Awaiting::DieSelect { who: Controller::B });
+        assert_eq!(
+            duel.awaiting(),
+            &Awaiting::DieSelect {
+                who: BTreeSet::from([Controller::B])
+            }
+        );
         assert_eq!(
             duel.apply(&catalog, Controller::B, Operation::Pass, T0),
             Err(OpError::WrongPhase(Phase::Die))
@@ -259,6 +266,57 @@ mod tests {
         assert_eq!(duel.active(Controller::B), Some(next));
         assert_eq!(duel.phase(), Phase::Main);
         assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+    }
+
+    #[test]
+    fn both_sides_choose_at_once_when_both_active_characters_fall() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let [a, b] = Controller::ALL.map(|side| duel.active(side).unwrap());
+        set_hp(&mut duel, a, 1);
+        set_hp(&mut duel, b, 1);
+        let hit = |source, target| {
+            Action::Damage(Damage {
+                source,
+                target,
+                element: DamageElement::Physical,
+                amount: 1,
+                skill: SkillId(1),
+                from_seq: 0,
+            })
+        };
+
+        duel.resolve(&catalog, vec![hit(a, b), hit(b, a)]);
+        duel.hand_turn();
+
+        let both: BTreeSet<Controller> = Controller::ALL.into_iter().collect();
+        assert_eq!(duel.phase(), Phase::Die);
+        assert_eq!(duel.awaiting(), &Awaiting::DieSelect { who: both });
+        let die = msgs(&duel.take_log())
+            .into_iter()
+            .find_map(|msg| match msg {
+                Msg::PhaseChange { after, allowed, .. } if *after == Phase::Die => {
+                    Some(allowed.len())
+                }
+                _ => None,
+            });
+        assert_eq!(die, Some(2));
+        let pick = |duel: &Duel, side: Controller| Operation::SelectOnStage {
+            character: duel.field(side).characters[1],
+            dice: Vec::new(),
+        };
+        duel.apply(&catalog, Controller::A, pick(&duel, Controller::A), T0)
+            .unwrap();
+        assert_eq!(
+            duel.awaiting(),
+            &Awaiting::DieSelect {
+                who: BTreeSet::from([Controller::B])
+            }
+        );
+        duel.apply(&catalog, Controller::B, pick(&duel, Controller::B), T0)
+            .unwrap();
+        assert_eq!(duel.phase(), Phase::Main);
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
     }
 
     #[test]

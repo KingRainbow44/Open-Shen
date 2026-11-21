@@ -297,7 +297,10 @@ impl Duel {
             reason: Reason::DieOnStage,
         });
         self.die_queue.retain(|queued| *queued != who);
-        self.hand_turn();
+        self.done_waiting(who);
+        if self.die_queue.is_empty() {
+            self.hand_turn();
+        }
 
         Ok(())
     }

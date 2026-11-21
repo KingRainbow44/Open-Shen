@@ -65,8 +65,9 @@ pub enum Awaiting {
     Action {
         who: Controller,
     },
+    /// Every side whose active character fell, choosing at once as official `GCGPhaseDie`.
     DieSelect {
-        who: Controller,
+        who: BTreeSet<Controller>,
     },
     Nothing,
 }
@@ -74,10 +75,11 @@ pub enum Awaiting {
 impl Awaiting {
     pub fn waits_for(&self, controller: Controller) -> bool {
         match self {
-            Self::Redraw { who } | Self::SelectOnStage { who } | Self::Reroll { who, .. } => {
-                who.contains(&controller)
-            }
-            Self::Action { who } | Self::DieSelect { who } => *who == controller,
+            Self::Redraw { who }
+            | Self::SelectOnStage { who }
+            | Self::Reroll { who, .. }
+            | Self::DieSelect { who } => who.contains(&controller),
+            Self::Action { who } => *who == controller,
             Self::Nothing => false,
         }
     }
@@ -216,7 +218,8 @@ impl Duel {
         match &mut self.awaiting {
             Awaiting::Redraw { who: set }
             | Awaiting::SelectOnStage { who: set }
-            | Awaiting::Reroll { who: set, .. } => {
+            | Awaiting::Reroll { who: set, .. }
+            | Awaiting::DieSelect { who: set } => {
                 set.remove(&who);
             }
             _ => {}
@@ -274,12 +277,13 @@ impl Duel {
         self.hand_turn();
     }
 
-    /// Waits for `current`, or for a forced character choice first.
+    /// Waits for `current`, or first for every forced character choice.
     pub(crate) fn hand_turn(&mut self) {
-        if let Some(&who) = self.die_queue.first() {
+        if !self.die_queue.is_empty() {
             if self.phase != Phase::Die {
-                self.change_phase_in_pack(Phase::Die, vec![who]);
+                self.change_phase_in_pack(Phase::Die, self.die_queue.clone());
             }
+            let who = self.die_queue.iter().copied().collect();
             self.wait(Awaiting::DieSelect { who });
             return;
         }

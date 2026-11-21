@@ -188,6 +188,7 @@ pub struct Duel {
     pub(crate) awaiting: Awaiting,
     /// The opening choices, revealed together once both are in.
     pub(crate) opening: [Option<usize>; 2],
+    /// Sides still to replace a fallen active character, first fallen first.
     pub(crate) die_queue: Vec<Controller>,
     pub(crate) fresh_defeats: Vec<CardGuid>,
     pub(crate) deadlines: [Option<Deadline>; 2],
