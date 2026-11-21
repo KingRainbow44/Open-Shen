@@ -22,7 +22,9 @@ monster weapons and the monster death pipeline.
   `AbilityComp` handlers: `CreateGadget` (`byServer` only, at the payload's pose, owned by the
   source or target, `AbilityGadget` filling `SceneGadgetInfo.ability_gadget`),
   `CreateMovingPlatform` (an `Ability` platform at the source), `KillServerGadget` (the target's
-  `SubCreature` gadgets of one id) and `ServerCreateGadgetOnKillMixin`'s kill hook. Its
+  `SubCreature` gadgets of one id) and `ServerCreateGadgetOnKillMixin`'s kill hook. Created
+  gadgets are `Viewer`, first held by their owner's authority peer (`force_authority`), so they
+  move on when that peer leaves. Its
   `on_creature_died`, subscribed before the death handlers, kills alive-by-owner sub creatures and
   runs world-ability's `owner_killed`. `spawn_at_avatar` (`ITEM_USE_MAKE_GADGET`) has no caller.
   - [ ] **In-game:** cast Albedo's elemental skill; the Solar Isotoma platform appears for both
@@ -138,7 +140,8 @@ monster weapons and the monster death pipeline.
   `TriggerThrowEquipPart` and `TriggerCreateGadgetToEquipPart` (official `Monster`'s weapon gadget
   map, here `Monster.weapons`): a part is a weapon's `EquipPart`, else its gadget config's
   `equipment.attachTo`; a dropped or thrown weapon leaves the monster's info but stays in the
-  scene, and a created one joins with `TriggerCreateGadgetToEquipPartNotify` to the viewers.
+  scene, and a created one (hidden, `Viewer` as the spawned weapons) joins with
+  `TriggerCreateGadgetToEquipPartNotify` to the viewers.
   - [ ] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest
     join and walk up; the guest sees the Mitachurl without its shield.
   - [ ] **In-game:** fight a Cryo Hilichurl until it raises its ice spear (gadget 42101019 on

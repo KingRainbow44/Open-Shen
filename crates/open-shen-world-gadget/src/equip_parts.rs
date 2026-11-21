@@ -6,11 +6,12 @@ use open_shen_resources::{ActionParams, ConfigAction};
 use open_shen_types::EntityCategory;
 use open_shen_world_ability::{ExecCtx, ExecError};
 use open_shen_world_scene::aoi::{Visibility, viewers_of};
+use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::entity::{SpawnId, SpawnSpec, Transform, spawn_entities};
 use open_shen_world_scene::ids::InScene;
 use tracing::debug;
 
-use crate::ability::{MEET, owner_authority};
+use crate::ability::MEET;
 use crate::monster::{Monster, MonsterWeapon};
 
 /// The part an ability attached a weapon to; a spawned weapon's is its config's attach point.
@@ -102,7 +103,7 @@ pub(crate) fn create_gadget_to_equip_part(
         category: EntityCategory::Weapon,
         transform: world.get::<Transform>(monster).copied().unwrap_or_default(),
         visibility: Visibility::Hidden,
-        authority: owner_authority(world, monster),
+        authority: AuthorityRule::Viewer,
         id: SpawnId::Allocate,
     };
     if let Err(error) = spawn_entities(world, vec![(Some(weapon), spec)], MEET) {
@@ -177,12 +178,17 @@ mod tests {
     use open_shen_resources::{
         ActionKind, ActionTarget, ConfigTypeName, DropEquipPartsParams, EquipPartParams,
     };
-    use open_shen_types::{EntityId, GadgetId, Vec3};
+    use open_shen_types::{AvatarId, EntityId, GadgetId, Vec3};
     use open_shen_world_ability::InstancedAbilityId;
+    use open_shen_world_scene::authority::{Authority, force_authority};
+    use open_shen_world_scene::enter::leave_world;
+    use open_shen_world_scene::peer::peer_of;
 
     use super::*;
     use crate::monster::scene_monster_info;
-    use crate::testing::{Harness, MONSTER_SPEAR, MONSTER_WEAPON, OWNER, PLAIN, WEAPON_HILI};
+    use crate::testing::{
+        GUEST, Harness, MONSTER_SPEAR, MONSTER_WEAPON, OWNER, PLAIN, WEAPON_HILI,
+    };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -355,6 +361,39 @@ mod tests {
                 .sent::<TriggerCreateGadgetToEquipPartNotify>()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_created_equip_weapon_keeps_an_authority_after_the_monsters_holder_leaves() {
+        let mut camp = camp();
+        let monster = camp.monster;
+        camp.harness.add_guest();
+        let scene = camp.harness.big_world();
+        let guest_avatar = camp.harness.enter(GUEST, scene, AT);
+        let world = &mut camp.harness.world;
+        let guest_peer = peer_of(world, GUEST).unwrap();
+        assert!(force_authority(world, monster, guest_peer));
+
+        let spear = equip_part(
+            ActionKind::TriggerCreateGadgetToEquipPart,
+            "",
+            MONSTER_SPEAR,
+        );
+        camp.run(create_gadget_to_equip_part, monster, &spear);
+        let added = camp.weapons()[1];
+
+        let guest = camp.harness.player(GUEST);
+        let world = &mut camp.harness.world;
+        let real_avatar = Avatar {
+            avatar_id: AvatarId(10000007),
+        };
+        world.entity_mut(guest_avatar).insert(real_avatar);
+        leave_world(world, guest);
+        camp.harness.tick();
+
+        let host_peer = peer_of(&camp.harness.world, OWNER).unwrap();
+        let held = camp.harness.world.get::<Authority>(added).copied();
+        assert_eq!(held, Some(Authority(host_peer)));
     }
 
     #[test]

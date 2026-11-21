@@ -10,19 +10,18 @@ use open_shen_proto::game::{
 use open_shen_resources::{
     ActionParams, CampTargetType, ConfigAction, ConfigMixin, CreateGadgetParams, MixinParams,
 };
-use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, Vec3};
+use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, PeerId, Vec3};
 use open_shen_world_ability::exec::owner_killed;
 use open_shen_world_ability::{ExecCtx, ExecError, MixinSlot, init_gadget_abilities};
 use open_shen_world_combat::{CreatureDied, HpOutcome, HpReason, Life, init_gadget_props, kill};
 use open_shen_world_scene::aoi::Visibility;
-use open_shen_world_scene::authority::{Authority, AuthorityRule};
+use open_shen_world_scene::authority::{Authority, AuthorityRule, force_authority};
 use open_shen_world_scene::entity::{
     SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
 };
 use open_shen_world_scene::error::SceneError;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::movement::{valid_pos, valid_rot};
-use open_shen_world_scene::peer::uid_of_peer;
 use open_shen_world_scene::team::current_avatar;
 use tracing::debug;
 
@@ -83,7 +82,7 @@ pub(crate) fn create_gadget(
         rot,
         born: GadgetBornType::NONE,
         owner: Some(owner),
-        authority: owner_authority(world, owner),
+        seed: owner_peer(world, owner),
     };
     let ability = AbilityGadget {
         camp_id: params.camp_id,
@@ -126,7 +125,7 @@ pub(crate) fn create_moving_platform(
         rot: at.rot,
         born: GadgetBornType::NONE,
         owner: Some(owner),
-        authority: owner_authority(world, owner),
+        seed: owner_peer(world, owner),
     };
     let offset = PlatformOffset {
         pos: at.pos,
@@ -201,7 +200,7 @@ pub(crate) fn create_on_kill(
             rot: at.rot,
             born: GadgetBornType::NONE,
             owner: Some(actor),
-            authority: AuthorityRule::Viewer,
+            seed: None,
         };
         if let Err(error) = create(world, created, ability) {
             debug!("{actor}: on-kill gadget failed: {error}");
@@ -243,7 +242,7 @@ pub fn spawn_at_avatar(
         rot: at.rot,
         born: GadgetBornType::GROUND,
         owner: None,
-        authority: AuthorityRule::Viewer,
+        seed: None,
     };
     create(world, created, ())
 }
@@ -261,7 +260,8 @@ struct Created {
     rot: Vec3,
     born: GadgetBornType,
     owner: Option<Entity>,
-    authority: AuthorityRule,
+    /// Official `setAuthorityPeerId`: the first holder only, so it moves on when that peer leaves.
+    seed: Option<PeerId>,
 }
 
 /// Official `EntityMgr::createGadget` then `enterScene` with `VISION_MEET`.
@@ -294,24 +294,24 @@ fn create(world: &mut World, created: Created, extra: impl Bundle) -> Result<Ent
             rot: created.rot,
         },
         visibility: Visibility::Range(vision_level(world, &row.vision_level)),
-        authority: created.authority,
+        authority: AuthorityRule::Viewer,
         id: SpawnId::Allocate,
     };
-    match spawn_entities(world, vec![(Some(entity), spec)], MEET) {
-        Ok(spawned) => Ok(spawned[0]),
-        Err(error) => {
-            world.despawn(entity);
-            Err(error.into())
-        }
+    if let Err(error) = spawn_entities(world, vec![(Some(entity), spec)], MEET) {
+        world.despawn(entity);
+        return Err(error.into());
     }
+
+    if let Some(peer) = created.seed {
+        force_authority(world, entity, peer);
+    }
+
+    Ok(entity)
 }
 
-/// Official: the owner's authority peer, an avatar's own peer; `Viewer` with neither.
-pub(crate) fn owner_authority(world: &World, owner: Entity) -> AuthorityRule {
-    world
-        .get::<Authority>(owner)
-        .and_then(|authority| uid_of_peer(world, authority.0))
-        .map_or(AuthorityRule::Viewer, AuthorityRule::Owner)
+/// Official: the owner's authority peer, an avatar's own peer.
+fn owner_peer(world: &World, owner: Entity) -> Option<PeerId> {
+    world.get::<Authority>(owner).map(|authority| authority.0)
 }
 
 fn sub_creatures(
@@ -409,17 +409,19 @@ mod tests {
         ConfigTypeName, CreateGadgetOnKillParams, KillServerGadgetParams, LocalId, MixinKind,
         MixinParams, Site,
     };
-    use open_shen_types::{AbilityHash, Vec3};
+    use open_shen_types::{AbilityHash, AvatarId, Vec3};
     use open_shen_world_ability::{DEFAULT_OVERRIDE, InstancedAbilityId, Origin, add_ability};
     use open_shen_world_combat::{HpReason, kill};
     use open_shen_world_scene::authority::Authority;
+    use open_shen_world_scene::enter::leave_world;
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::InScene;
+    use open_shen_world_scene::peer::peer_of;
 
     use super::*;
     use crate::gadget::Gadget;
     use crate::platform::{Platform, PlatformKind, platform_info, quaternion};
-    use crate::testing::{CRATE, HILI, Harness, OWNER, PLAIN, pack};
+    use crate::testing::{CRATE, GUEST, HILI, Harness, OWNER, PLAIN, pack};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const AHEAD: Vec3 = Vec3::new(153.0, 1.0, 151.0);
@@ -706,6 +708,41 @@ mod tests {
             world.get::<Authority>(avatar)
         );
         assert!(world.get::<Authority>(gadget).is_some());
+    }
+
+    #[test]
+    fn a_guest_created_gadget_moves_to_another_peer_when_the_guest_leaves() {
+        let mut fixture = fixture();
+        fixture.harness.add_guest();
+        let scene = fixture.harness.big_world();
+        let farther = Vec3::new(140.0, 0.0, 150.0);
+        let guest_avatar = fixture.harness.enter(GUEST, scene, farther);
+        let guest_peer = peer_of(&fixture.harness.world, GUEST).unwrap();
+        let host_peer = peer_of(&fixture.harness.world, OWNER).unwrap();
+
+        let action = create(PLAIN, |_| {});
+        fixture.run(
+            create_gadget,
+            (guest_avatar, guest_avatar),
+            &action,
+            &payload(AHEAD, Vec3::ZERO),
+        );
+        let gadget = fixture.created()[0].0;
+        fixture.harness.tick();
+        let held = fixture.harness.world.get::<Authority>(gadget).copied();
+        assert_eq!(held, Some(Authority(guest_peer)));
+
+        let guest = fixture.harness.player(GUEST);
+        let world = &mut fixture.harness.world;
+        let real_avatar = Avatar {
+            avatar_id: AvatarId(10000007),
+        };
+        world.entity_mut(guest_avatar).insert(real_avatar);
+        leave_world(world, guest);
+        fixture.harness.tick();
+
+        let held = fixture.harness.world.get::<Authority>(gadget).copied();
+        assert_eq!(held, Some(Authority(host_peer)));
     }
 
     #[test]
