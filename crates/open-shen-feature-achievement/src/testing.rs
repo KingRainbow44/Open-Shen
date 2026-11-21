@@ -17,7 +17,7 @@ use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, Uni
 
 use crate::achievement::state::{AchievementId, Achievements, Entry, GoalId, Status};
 use crate::achievement::watch::watcher_id;
-use crate::codex::index::tests::{ORE, SWORD, TIP, codex_tables, monster_tables};
+use crate::codex::index::tests::{BARE_TIP, ORE, SWORD, TIP, codex_tables, monster_tables};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -183,8 +183,12 @@ fn test_pack() -> ResourcePack {
         reward_id: TIP_REWARD.0,
         ..PushTipsRow::default()
     };
+    let bare_tip = PushTipsRow {
+        push_tips_id: BARE_TIP,
+        ..PushTipsRow::default()
+    };
     pack.set_watcher(WatcherTables {
-        push_tips: Table::from_rows("push tips", vec![tip]).unwrap(),
+        push_tips: Table::from_rows("push tips", vec![tip, bare_tip]).unwrap(),
         ..WatcherTables::default()
     });
     pack.set_achievement(achievement_tables());

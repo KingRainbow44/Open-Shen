@@ -173,7 +173,8 @@ mod tests {
     use open_shen_player_watcher::push_tips::{PushTips, PushTipsState};
 
     use crate::codex::index::tests::{
-        BIRD, BIRD_CODEX, FISH_CODEX, SLIME, SLIME_CODEX, SWORD, SWORD_CODEX, TIP, TIP_CODEX,
+        BARE_TIP, BARE_TIP_CODEX, BIRD, BIRD_CODEX, FISH_CODEX, SLIME, SLIME_CODEX, SWORD,
+        SWORD_CODEX, TIP, TIP_CODEX,
     };
     use crate::codex::record::record;
     use crate::codex::types::CodexInput;
@@ -302,6 +303,33 @@ mod tests {
         assert!(again.type_data_list[0].codex_id_list.is_empty());
         assert!(again.push_tips_reward_list.is_empty());
         assert_eq!(harness.count(GEM), 1);
+    }
+
+    #[test]
+    fn one_finished_tutorial_in_a_view_refuses_every_reward_but_still_reads() {
+        let mut harness = Harness::new();
+        harness.run(|world, player| push_tips::start(world, player, &[TIP, BARE_TIP]));
+        harness
+            .run(|world, player| push_tips::take_reward(world, player, &[BARE_TIP]))
+            .unwrap();
+
+        let rsp = view(
+            &mut harness,
+            vec![type_data(
+                ProtoCodexType::PUSHTIPS,
+                &[TIP_CODEX, BARE_TIP_CODEX],
+            )],
+        );
+
+        assert_eq!(
+            rsp.type_data_list[0].codex_id_list,
+            [TIP_CODEX, BARE_TIP_CODEX]
+        );
+        assert_eq!(rsp.type_data_list[0].have_viewed_list, [true, true]);
+        assert_eq!(rsp.push_tips_read_list, [TIP]);
+        assert!(rsp.push_tips_reward_list.is_empty());
+        assert_eq!(tip_state(&harness), PushTipsState::Read);
+        assert_eq!(harness.count(GEM), 0);
     }
 
     #[test]

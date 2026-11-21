@@ -224,6 +224,8 @@ pub(crate) mod tests {
     pub(crate) const VIEW_CODEX: u32 = 70_100_001;
     pub(crate) const TIP: u32 = 1002;
     pub(crate) const TIP_CODEX: u32 = 60_100_001;
+    pub(crate) const BARE_TIP: u32 = 1003;
+    pub(crate) const BARE_TIP_CODEX: u32 = 60_100_002;
 
     fn animal(id: u32, describe_id: u32, count_type: AnimalCodexCountType) -> AnimalCodexRow {
         AnimalCodexRow {
@@ -274,18 +276,19 @@ pub(crate) mod tests {
             config_id: VIEW.2,
             is_disuse: false,
         };
-        let tip = PushTipsCodexRow {
-            id: TIP_CODEX,
-            push_tip_id: TIP,
+        let tip = |id, push_tip_id| PushTipsCodexRow {
+            id,
+            push_tip_id,
             is_disuse: false,
         };
+        let tips = vec![tip(TIP_CODEX, TIP), tip(BARE_TIP_CODEX, BARE_TIP)];
         AchievementTables {
             animal_codex: Table::from_rows("animal", animals).unwrap(),
             weapon_codex: Table::from_rows("weapon", vec![weapon]).unwrap(),
             material_codex: Table::from_rows("material", vec![material]).unwrap(),
             quest_codex: Table::from_rows("quest", vec![quest]).unwrap(),
             view_codex: Table::from_rows("view", vec![view]).unwrap(),
-            push_tips_codex: Table::from_rows("tips", vec![tip]).unwrap(),
+            push_tips_codex: Table::from_rows("tips", tips).unwrap(),
             ..AchievementTables::default()
         }
     }
