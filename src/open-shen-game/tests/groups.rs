@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
-use open_shen_game::console::combat::kill_monsters;
+use open_shen_game::console::combat::{KillScope, kill_monsters};
 use open_shen_game::save::envelope::{open_block, seal_block};
 use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
 use open_shen_resources::{
@@ -320,8 +320,13 @@ fn killall_unlocks_the_camp_chest_through_the_death_pipeline() {
     let camp = owner.load_camp();
     owner.give_hp(camp);
 
-    let other_group = kill_monsters(&mut owner.world, owner.scene, Some(GroupId(CAMP + 1)), None);
-    let killed = kill_monsters(&mut owner.world, owner.scene, None, None);
+    let other_group = kill_monsters(
+        &mut owner.world,
+        owner.scene,
+        KillScope::Group(GroupId(CAMP + 1)),
+        None,
+    );
+    let killed = kill_monsters(&mut owner.world, owner.scene, KillScope::Scene, None);
     owner.settle();
 
     assert_eq!((other_group, killed), (0, 2));
