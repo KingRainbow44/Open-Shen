@@ -414,6 +414,41 @@ mod tests {
     }
 
     #[test]
+    fn completing_the_opening_choice_announces_round_one_before_the_dice() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = started(&catalog, setup(), 1);
+        for controller in Controller::ALL {
+            let op = Operation::Redraw { cards: Vec::new() };
+            duel.apply(&catalog, controller, op, T0).unwrap();
+        }
+
+        let mut packs = Vec::new();
+        for controller in Controller::ALL {
+            let character = duel.field(controller).characters[0];
+            let op = Operation::SelectOnStage {
+                character,
+                dice: Vec::new(),
+            };
+            packs = duel.apply(&catalog, controller, op, T0).unwrap();
+        }
+
+        let all = msgs(&packs);
+        let round = all
+            .iter()
+            .position(|msg| **msg == Msg::DuelDataChange { round: 1 });
+        let dice = all.iter().position(|msg| {
+            matches!(
+                msg,
+                Msg::PhaseChange {
+                    after: Phase::Dice,
+                    ..
+                }
+            )
+        });
+        assert!(round.is_some() && round < dice, "{all:?}");
+    }
+
+    #[test]
     fn the_opening_deals_five_cards_each_with_the_first_side_first() {
         let catalog = CardCatalog::for_tests().build();
         let mut setup = setup();

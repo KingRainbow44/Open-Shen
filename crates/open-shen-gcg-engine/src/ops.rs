@@ -222,6 +222,10 @@ impl Duel {
                 reason: Reason::InitOnStage,
             });
         }
+
+        // Official `GCGPhaseOnStage::onPhaseExit`: round 1 is announced here, later ones in End.
+        self.open_pack(ActionKind::SendMessage, None);
+        self.emit(Msg::DuelDataChange { round: self.round });
         self.enter_dice();
 
         Ok(())
