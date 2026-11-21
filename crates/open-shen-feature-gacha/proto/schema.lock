@@ -1,0 +1,26 @@
+# open_shen.feature_gacha; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message BannerOverridesBin
+  field 1 up5_items uint32 repeated
+  field 2 up4_items uint32 repeated
+  field 3 display_up5_items uint32 repeated
+  field 4 display_up4_items uint32 repeated
+  field 5 sort_id uint32 implicit
+message GachaCompBin
+  field 1 random uint32 implicit
+  field 2 records GachaRecordBin repeated
+  field 3 daily_day_start_ms uint64 implicit
+  field 4 daily_times uint32 implicit
+message GachaRecordBin
+  field 1 pity_key uint32 implicit
+  field 2 schedule_id uint32 implicit
+  field 3 schedule_total uint32 implicit
+  field 4 total uint32 implicit
+  field 5 total_ten uint32 implicit
+  field 6 since_rarity open_shen.common.CountBin repeated
+  field 7 since_item_type open_shen.common.CountBin repeated
+  field 8 up_lost open_shen.common.CountBin repeated
+  field 9 guarantees open_shen.common.CountBin repeated
+  field 10 wish_item_id uint32 implicit
+  field 11 wish_progress uint32 implicit
+  field 12 new_wish bool implicit
+  field 13 radiance_streak uint32 implicit
