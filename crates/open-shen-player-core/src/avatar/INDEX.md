@@ -91,9 +91,9 @@ the avatar save part and the avatar login notifies.
 - `mirror.rs`: Mirror avatars (official `MirrorAvatar::initByAvatar`): `SnapshotKind` (official
   `AvatarSnapshotType`), `MirrorAvatar`, `snapshot` (a copy with the current depot only and its
   gear spawned as `TrialEquip` under fresh guids, `AvatarAddNotify`, replacing an earlier one of
-  the source and kind only once the copy exists), `mirror_of`, `mirrors`, `remove_kind` (off the team, despawned in
-  `Phase::Player` with one `AvatarDelNotify`), the `Spawned` redress of loaded mirrors. No
-  activity or quest takes a snapshot yet.
+  the source and kind only once the copy exists), `mirror_of`, `mirrors`, `remove_kind` (off the
+  team, despawned in `Phase::Player` with one `AvatarDelNotify`), the `Spawned` redress of loaded
+  mirrors. No activity or quest takes a snapshot yet.
   - [ ] **In-game:** once an activity lends mirror avatars, enter it and field one; it shows its
     source's level, talents and gear, levelling the source leaves it unchanged, and it is gone
     from the character list once the activity ends.
