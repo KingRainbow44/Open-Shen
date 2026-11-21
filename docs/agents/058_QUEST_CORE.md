@@ -1263,3 +1263,15 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
     shape on a new fixture main (921: a rewind entrance with no begin exec, a step whose fail
     exec rolls back to it): `a_step_failing_into_a_rollback_accepts_its_rewind_entrance_again`,
     driven by a `Fail`, passing as built.
+- [11-21-2026] (18:04:10) Tribal Chronicles on `feat/player-quest-tribal-chapters`. The 7.2
+  client fills Quests > Story Quests > Tribal Chronicles from a tribal chapter state list 3.4 never
+  had (009's 18:04:10 entry maps it). Deviation, assumed and banked, not official:
+  - `tribal.rs`: `TribalChapterDataNotify` at the end of `notify::notify_all` (after the unsent
+    chapters), one entry per `TribalQuestChapterExcelConfigData` row
+    (`QuestTables::tribal_chapters`, `TribalChapterRow { id, chapter_id }`) whose quest chapter is
+    `Begin` (`UNLOCK`) or `End` (`FINISH`); every other row is left out. `chapter::set_state` sends one
+    `TribalChapterUpdateNotify` per row of a changed chapter with one of those states, silent
+    during the login refresh. `start_time` stays 0. `NOT_OPEN` and `LOCK` are never sent until
+    their rules are known (079#tribal-chapter-states).
+  - Tests, seen failing first (the no-row case passes unbuilt): `tribal.rs`'s four, against a
+    made-up chapter 9005 with row 1. The in-game check is on `tribal.rs`'s index entry.

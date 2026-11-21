@@ -1186,3 +1186,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (the 7.2 response lost the limit and count fields, so the limit comes
   from the refusal point only).
 - **Recorded:** `[11-21-2026]` plan 075, `feat/feature-home`.
+
+### Tribal chapter states
+
+- **Plans:** `058_QUEST_CORE.md` (`open-shen-player-quest`, `tribal.rs`).
+- **Missing:** when official sends a Tribal Chronicles row as `NOT_OPEN` or `LOCK`, and what
+  `TribalChapterInfo.start_time` (field 9) holds. The server sends only `UNLOCK` for a begun quest
+  chapter and `FINISH` for an ended one, `start_time` 0, and leaves every other row out.
+- **Why server-side:** the rule postdates hk4e-sources (3.4); the client only shows the state the
+  server sends, and no client table maps a chapter to `NOT_OPEN` or `LOCK`.
+- **Packets:**
+  - `TribalChapterDataNotify` (down, 27792): login; every entry's row id, state and `start_time`.
+  - `TribalChapterUpdateNotify` (down, 20150): accepting a tribal chapter's first quest, finishing
+    its last, reaching its adventure rank, and opening the next chapter of a tribe.
+- **Derivation:** per row, the state against the account's quest chapter states, adventure rank
+  and tribe progress at login gives the rule; `start_time` against the capture time says whether
+  it is an unlock time. One recording per state seen, on accounts at different tribe progress.
+- **Recoverable:** partial (rows never seen in a state stay a guess).
+- **Recorded:** `[11-21-2026]` plan 058, `feat/player-quest-tribal-chapters`.

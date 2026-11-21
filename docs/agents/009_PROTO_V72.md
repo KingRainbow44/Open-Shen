@@ -1267,3 +1267,15 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   are `push_tips_reward_list` and `push_tips_read_list` in some order: the client's handler
   only checks that the two match, so they stay unmapped. Regenerating also reorders fields of
   `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number change; left out of the commits.
+- [11-21-2026] (18:04:10) `feat/player-quest-tribal-chapters`, from static analysis of the 7.2
+  client; evidence in `overrides.json` and `names.toml`, golden test
+  `v72_tribal_chapter_notifies_take_27792_and_20150` seen failing first. Base gains Open Shen
+  names: `TribalChapterDataNotify` (command 1771, v72 27792, `chapter_list` 1),
+  `TribalChapterUpdateNotify` (1772, v72 20150, `chapter` 8), `TribalChapterInfo`
+  (`tribal_chapter_id` 2, `start_time` 9, `state` 14) and `TribalChapterState` (the client's
+  member names, 0 to 4). Both cmd ids were first seen only in the single-file export; the cmd id
+  getters return them (`mov ax,6C90h`, `mov ax,4EB6h`). Field 2 is looked up by id in the
+  client's `TribalQuestChapterExcelConfigData` table; `start_time` is a guessed name, nothing reads
+  field 9. Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no
+  number change; left out of the commits. Gap summary: 1273 of 1770 base commands have a 7.2 cmd
+  id; 1137 base fields absent.
