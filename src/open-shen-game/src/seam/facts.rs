@@ -322,7 +322,7 @@ mod tests {
     }
 
     #[test]
-    fn a_guest_leaving_the_world_returns_the_host_to_single_player() {
+    fn the_host_stays_in_multiplayer_after_the_last_guest_leaves() {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
@@ -339,8 +339,8 @@ mod tests {
         testing::emitted::<PlayerLeftWorld>(&mut world, &registry);
 
         assert_eq!(facts(&world, host).players, 1);
-        assert!(!facts(&world, host).world_mp);
-        assert!(!facts(&world, host).in_mp());
+        assert!(facts(&world, host).world_mp);
+        assert!(facts(&world, host).in_mp());
     }
 
     #[test]
