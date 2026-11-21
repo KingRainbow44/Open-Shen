@@ -224,7 +224,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** in co-op, the host changes the party in the party setup screen so a different
     character leads; on the guest's client the host's old avatar disappears and the new lead
     stands in its place.
-  - [ ] **In-game:** with B alone in its still-multiplayer world after a guest left, A joins
+  - [x] **In-game:** with B alone in its still-multiplayer world after a guest left, A joins
     again; B's party bar drops to two avatars at A's arrival.
 - `src/team/notify.rs`: `SceneTeamUpdateNotify` (`is_in_mp` and the avatar infos while a guest
   is in the world or its host is away, official `SceneTeam::isInMpMode`),
