@@ -205,6 +205,7 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_eq!(const_values.u32("CONST_VALUE_GAME_TIME_PER_DAY"), Some(24));
     assert_eq!(resources.scene().scenes.len(), 2);
     assert_eq!(resources.scene().refresh_policies.len(), 2);
+    assert_eq!(resources.scene().cities.get(1).unwrap().area_id_vec, [1, 2]);
     let points = &resources.scene().points[&SceneId(3)];
     assert_eq!(
         points.get(PointId(1)).unwrap().kind,

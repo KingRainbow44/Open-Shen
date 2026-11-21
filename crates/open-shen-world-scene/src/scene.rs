@@ -82,7 +82,21 @@ pub fn scene_entity(world: &World, scene_id: SceneId) -> Option<Entity> {
     world.resource::<SceneIndex>().0.get(&scene_id).copied()
 }
 
-/// The kind comes from the caller until `SceneRow` carries the scene type.
+/// The kind from the scene row's type; a type this server does not run is refused.
+pub fn get_or_spawn_scene(world: &mut World, scene_id: SceneId) -> Result<Entity, SceneError> {
+    let scene_type = world
+        .resource::<GameData>()
+        .0
+        .scene()
+        .scenes
+        .get(scene_id)
+        .map(|row| row.scene_type)
+        .ok_or(SceneError::UnknownScene(scene_id))?;
+    let kind = SceneKind::from_type(scene_id, scene_type)?;
+    get_or_spawn_scene_of_kind(world, scene_id, kind)
+}
+
+/// As `get_or_spawn_scene` with the kind given; tests and fixtures pick one the row lacks.
 pub fn get_or_spawn_scene_of_kind(
     world: &mut World,
     scene_id: SceneId,
@@ -223,6 +237,25 @@ mod tests {
         assert!(owned.scenes.contains_key(&testing::DUNGEON));
         assert!(matches!(
             get_or_spawn_scene_of_kind(world, SceneId(404), SceneKind::BigWorld),
+            Err(SceneError::UnknownScene(SceneId(404)))
+        ));
+    }
+
+    #[test]
+    fn get_or_spawn_scene_takes_the_kind_from_the_scene_row() {
+        let mut harness = testing::harness();
+        let world = &mut harness.world;
+
+        let dungeon = get_or_spawn_scene(world, testing::DUNGEON).unwrap();
+        let room = get_or_spawn_scene(world, testing::ROOM).unwrap();
+        assert!(world.get::<SceneDungeon>(dungeon).is_some());
+        assert_eq!(world.get::<SceneRoot>(room).unwrap().kind, SceneKind::Room);
+        assert!(matches!(
+            get_or_spawn_scene(world, testing::HOME),
+            Err(SceneError::OtherWorld(testing::HOME, WorldKind::Home))
+        ));
+        assert!(matches!(
+            get_or_spawn_scene(world, SceneId(404)),
             Err(SceneError::UnknownScene(SceneId(404)))
         ));
     }

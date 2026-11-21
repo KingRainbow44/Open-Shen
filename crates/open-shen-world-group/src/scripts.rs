@@ -7,7 +7,7 @@ use std::{iter, panic, thread};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{BlockGroupEntry, ChunkKey, GroupScript, RegionScript, SceneScript, Vm};
 use open_shen_types::{BlockId, GadgetId, GroupId, MonsterId, SceneId, Vec2, Vec3};
-use open_shen_world_scene::aoi::{Cell, VisionLevel, VisionTable};
+use open_shen_world_scene::aoi::{Cell, VisionLevel, VisionTable, VisionTypeMutex};
 use open_shen_world_scene::weather::MeshCell;
 use tracing::warn;
 
@@ -37,6 +37,8 @@ pub struct SceneGroups {
     pub replaces: HashMap<GroupId, Vec<GroupId>>,
     /// The same edges seen from the replaced group.
     pub replaced_by: HashMap<GroupId, Vec<GroupId>>,
+    /// From `scene<N>_vision_type_mutex.lua`; a missing or broken file is none.
+    pub vision_mutex: VisionTypeMutex,
 }
 
 /// A member row's `visionLevel`; 7.2 gadget rows also name one `VisionLevel` lacks.
@@ -321,6 +323,7 @@ pub fn load_scene_scripts(
             load_mesh,
             replaces,
             replaced_by,
+            vision_mutex: found.vision_mutex,
         };
         loaded.insert(found.id, Arc::new(scene_groups));
     }
@@ -333,6 +336,7 @@ struct FoundScene {
     entries: HashMap<GroupId, (BlockId, BlockGroupEntry)>,
     /// Every block's entries in block order, an id listed twice kept twice.
     listed: Vec<BlockGroupEntry>,
+    vision_mutex: VisionTypeMutex,
 }
 
 fn find_groups(vm: &mut Vm, id: SceneId) -> Option<FoundScene> {
@@ -348,11 +352,13 @@ fn find_groups(vm: &mut Vm, id: SceneId) -> Option<FoundScene> {
             entries.insert(entry.id, (*block, entry));
         }
     }
+    let vision_mutex = vm.load_vision_type_mutex(id).unwrap_or_default();
     Some(FoundScene {
         id,
         scene,
         entries,
         listed,
+        vision_mutex,
     })
 }
 

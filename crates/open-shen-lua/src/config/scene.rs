@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use open_shen_types::{BlockId, GroupId, SceneId, Vec2, Vec3};
 
 use crate::error::LuaError;
@@ -103,6 +105,54 @@ pub(crate) fn extract_dummy_points(root: &TableReader) -> Result<Vec<DummyPointS
     }
 
     Ok(points)
+}
+
+/// A scene's `mutex_table`: each source vision type and the region types it hides.
+pub type VisionTypeMutex = BTreeMap<u32, BTreeSet<u32>>;
+
+/// Official `loadVisionTypeMutex`: a repeated source, a target twice or a cycle fails the load.
+pub(crate) fn extract_vision_type_mutex(root: &TableReader) -> Result<VisionTypeMutex, LuaError> {
+    if root.child("mutex_table")?.is_none() {
+        return Err(root.error("mutex_table", "missing"));
+    }
+
+    let mut mutex = VisionTypeMutex::new();
+    for entry in root.list("mutex_table")? {
+        let source: u32 = entry.req("source")?;
+        if entry.child("target")?.is_none() {
+            return Err(entry.error("target", "missing"));
+        }
+        if mutex.contains_key(&source) {
+            return Err(entry.error("source", format!("{source} is listed twice")));
+        }
+        for target in entry.array::<u32>("target")? {
+            if !mutex.entry(source).or_default().insert(target) {
+                return Err(entry.error("target", format!("{target} is listed twice")));
+            }
+        }
+    }
+    if let Some(source) = cycle_member(&mutex) {
+        return Err(root.error("mutex_table", format!("cycle through {source}")));
+    }
+
+    Ok(mutex)
+}
+
+/// A source that reaches itself through its targets, if any.
+fn cycle_member(mutex: &VisionTypeMutex) -> Option<u32> {
+    mutex.keys().copied().find(|start| {
+        let mut seen = BTreeSet::new();
+        let mut pending: Vec<u32> = mutex[start].iter().copied().collect();
+        while let Some(next) = pending.pop() {
+            if next == *start {
+                return true;
+            }
+            if seen.insert(next) {
+                pending.extend(mutex.get(&next).into_iter().flatten().copied());
+            }
+        }
+        false
+    })
 }
 
 pub(crate) fn extract_block(block: BlockId, root: &TableReader) -> Result<BlockScript, LuaError> {
@@ -260,6 +310,57 @@ dummy_points = {
                 .err()
                 .unwrap();
             assert!(matches!(error, LuaError::Extract { .. }), "{error}");
+        }
+    }
+
+    const MUTEX: &str = r#"
+mutex_table = {
+    { source = 321003, target = { 321004 } },
+    { source = 32130001, target = { 32130003, 32130002 } },
+    { source = 32130002, target = { 32130003 } },
+}
+"#;
+
+    #[test]
+    fn a_vision_type_mutex_maps_each_source_to_its_targets() {
+        let mutex = test_vm(&[("Scene/3/scene3_vision_type_mutex.lua", MUTEX)])
+            .load_vision_type_mutex(SceneId(3))
+            .unwrap();
+
+        let expected = VisionTypeMutex::from([
+            (321003, BTreeSet::from([321004])),
+            (32130001, BTreeSet::from([32130002, 32130003])),
+            (32130002, BTreeSet::from([32130003])),
+        ]);
+        assert_eq!(mutex, expected);
+    }
+
+    #[test]
+    fn a_scene_without_a_vision_type_mutex_file_has_none() {
+        let mutex = test_vm(&[("Scene/3/scene3.lua", SCENE)])
+            .load_vision_type_mutex(SceneId(3))
+            .unwrap();
+
+        assert!(mutex.is_empty());
+    }
+
+    #[test]
+    fn a_repeated_source_a_doubled_target_or_a_cycle_fails_the_mutex_load() {
+        for source in [
+            "",
+            "mutex_table = { { source = 1 } }",
+            "mutex_table = { { source = 1, target = { 2 } }, { source = 1, target = { 3 } } }",
+            "mutex_table = { { source = 1, target = { 2, 2 } } }",
+            "mutex_table = { { source = 1, target = { 2 } }, { source = 2, target = { 3 } }, { source = 3, target = { 1 } } }",
+            "mutex_table = { { source = 1, target = { 1 } } }",
+        ] {
+            let error = test_vm(&[("Scene/3/scene3_vision_type_mutex.lua", source)])
+                .load_vision_type_mutex(SceneId(3))
+                .err();
+            assert!(
+                matches!(error, Some(LuaError::Extract { .. })),
+                "{source}: {error:?}"
+            );
         }
     }
 

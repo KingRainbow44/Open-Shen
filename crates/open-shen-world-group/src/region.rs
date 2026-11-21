@@ -5,15 +5,22 @@ use bevy_ecs::query::QueryState;
 use bevy_ecs::world::DeferredWorld;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{RegionScript, ScriptEvent};
-use open_shen_types::{EntityCategory, Uid, Vec2, Vec3};
+use open_shen_types::{ConfigId, EntityCategory, Uid, Vec2, Vec3};
+use open_shen_world_scene::aoi::{
+    EyePointSpec, GroupVisionTypes, Visibility, VisionTypeMutex, add_region_group_vision_types,
+    clear_eye_point, del_region_group_vision_types, eye_point, set_eye_point,
+};
+use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{EntityKind, Transform};
+use open_shen_world_scene::error::SceneError;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::team::CurrentAvatar;
+use tracing::debug;
 
 use crate::consts::{EventType, RegionShape};
 use crate::event::{GroupEvent, GroupTarget, PlayerEnteredRegion, RegionMove, raise};
 use crate::group::{FromGroup, Group};
-use crate::load::GroupReload;
+use crate::load::{GroupReload, scene_groups};
 
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct ScriptRegion {
@@ -26,6 +33,8 @@ pub struct ScriptRegion {
     pub points: Vec<Vec2>,
     /// The script's `is_trigger_reload_group`: an avatar entering reloads the scene's groups.
     pub reload_groups: bool,
+    /// The script's `vision_type_list`, held by a player while its avatar stands inside.
+    pub vision_types: BTreeSet<u32>,
 }
 
 /// A non-avatar entity a player drives; it enters regions as itself, with the player's uid.
@@ -45,6 +54,15 @@ fn remember_release(mut world: DeferredWorld, context: HookContext) {
         released.0.push((context.entity, uid));
     }
 }
+
+/// On the player: the big region of the eye point set from region `small`.
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct EyeBigRegion {
+    pub small: Entity,
+    pub shape: ScriptRegion,
+}
+
+static NO_MUTEX: VisionTypeMutex = VisionTypeMutex::new();
 
 /// Entities inside the region.
 #[derive(Component, Debug, Default)]
@@ -67,6 +85,7 @@ impl ScriptRegion {
             height: script.height.unwrap_or_default(),
             points: script.point_array.clone(),
             reload_groups: script.is_trigger_reload_group,
+            vision_types: script.vision_type_list.iter().copied().collect(),
         })
     }
 
@@ -126,6 +145,8 @@ pub fn update_regions(
 
     let released = std::mem::take(&mut world.resource_mut::<ReleasedControls>().0);
     drop_departed(world, &released);
+    drop_gone_vision_regions(world);
+    regrant_vision_types(world);
     if candidates.is_empty() {
         return;
     }
@@ -133,6 +154,137 @@ pub fn update_regions(
     let moves = crossings(world, &candidates);
     for (region, candidate, movement) in moves {
         apply_move(world, region, &candidates[candidate], movement);
+    }
+    for candidate in &candidates {
+        check_big_region(world, candidate);
+    }
+}
+
+/// Official `setEyePoint` keeping a dummy copy of the big region, so an unload can't strand it.
+pub fn hold_eye_point(
+    world: &mut World,
+    player: Entity,
+    spec: EyePointSpec,
+    big: ScriptRegion,
+) -> Result<Entity, SceneError> {
+    let small = spec.region.entity;
+    let kept = eye_point(world, player).is_some_and(|held| held.spec.region.entity == small);
+    let eye = set_eye_point(world, player, spec)?;
+    if !kept {
+        world
+            .entity_mut(player)
+            .insert(EyeBigRegion { small, shape: big });
+    }
+
+    Ok(eye)
+}
+
+/// Official `Group::createDummyRegion`: the config's shape, never spawned.
+pub fn dummy_region(world: &World, group: Entity, config_id: ConfigId) -> Option<ScriptRegion> {
+    let script = &world.get::<Group>(group)?.script;
+    let region = script
+        .regions
+        .iter()
+        .find(|region| region.config_id == config_id)?;
+    ScriptRegion::from_script(region)
+}
+
+/// Official `PlayerViewMgr::onTimer`: a current avatar outside the big region ends the eye point.
+fn check_big_region(world: &mut World, candidate: &Candidate) {
+    if candidate.kind != EntityCategory::Avatar {
+        return;
+    }
+    let Some((player, _)) = owner_of(world, candidate.entity) else {
+        return;
+    };
+    let Some(held) = eye_point(world, player) else {
+        world.entity_mut(player).remove::<EyeBigRegion>();
+        return;
+    };
+    let (small, group_id, big) = (
+        held.spec.region.entity,
+        held.spec.region.group_id,
+        held.spec.big_region,
+    );
+    let inside = match world.get::<EyeBigRegion>(player) {
+        Some(region) if region.small == small => region.shape.contains(candidate.pos),
+        _ => return,
+    };
+
+    if !inside {
+        debug!(
+            "{player}'s avatar left big region {} of group {group_id}",
+            big.0
+        );
+        clear_eye_point(world, player, small);
+        world.entity_mut(player).remove::<EyeBigRegion>();
+    }
+}
+
+/// A despawned region's vision types leave every player that held them.
+fn drop_gone_vision_regions(world: &mut World) {
+    let Some(mut holders) = world.try_query::<(Entity, &GroupVisionTypes)>() else {
+        return;
+    };
+    let gone: Vec<(Entity, Entity)> = holders
+        .iter(world)
+        .flat_map(|(player, types)| types.regions().map(move |region| (player, region)))
+        .filter(|(_, region)| world.get::<ScriptRegion>(*region).is_none())
+        .collect();
+    for (player, region) in gone {
+        let scene = world
+            .get::<ScenePresence>(player)
+            .map(|presence| presence.scene);
+        let groups = scene.and_then(|scene| scene_groups(world, scene));
+        let mutex = groups
+            .as_ref()
+            .map_or(&NO_MUTEX, |groups| &groups.vision_mutex);
+        del_region_group_vision_types(world, player, region, mutex);
+    }
+}
+
+/// Official re-grants on a goto's re-entry; here the hidden avatar never leaves `RegionMembers`.
+fn regrant_vision_types(world: &mut World) {
+    let mut regions = world.query::<(Entity, &ScriptRegion, &RegionMembers)>();
+    let inside: Vec<(Entity, Entity)> = regions
+        .iter(world)
+        .filter(|(_, shape, _)| !shape.vision_types.is_empty())
+        .flat_map(|(region, _, members)| members.iter().map(move |member| (region, member)))
+        .collect();
+    for (region, member) in inside {
+        // A goto hides the avatar at its old spot until the load ends; wait for it to reappear.
+        let avatar = world
+            .get::<EntityKind>(member)
+            .is_some_and(|kind| kind.0 == EntityCategory::Avatar)
+            && world.get::<Visibility>(member) != Some(&Visibility::Hidden);
+        let held = owner_of(world, member)
+            .and_then(|(player, _)| world.get::<GroupVisionTypes>(player))
+            .is_some_and(|types| types.regions().any(|held| held == region));
+        if avatar && !held {
+            move_vision_types(world, region, member, RegionMove::Enter);
+        }
+    }
+}
+
+/// Official `Region::addRegionGroupVisionType`: avatars only, keyed by the region.
+fn move_vision_types(world: &mut World, region: Entity, avatar: Entity, movement: RegionMove) {
+    let types = match world.get::<ScriptRegion>(region) {
+        Some(shape) if !shape.vision_types.is_empty() => shape.vision_types.clone(),
+        _ => return,
+    };
+    let Some((player, _)) = owner_of(world, avatar) else {
+        return;
+    };
+    let groups = world
+        .get::<InScene>(region)
+        .and_then(|in_scene| scene_groups(world, in_scene.scene));
+    let mutex = groups
+        .as_ref()
+        .map_or(&NO_MUTEX, |groups| &groups.vision_mutex);
+
+    match movement {
+        RegionMove::Enter => add_region_group_vision_types(world, player, region, types, mutex),
+        RegionMove::Leave => del_region_group_vision_types(world, player, region, mutex),
     }
 }
 
@@ -273,6 +425,9 @@ fn apply_move(world: &mut World, region: Entity, candidate: &Candidate, movement
     }
 
     let avatar = candidate.kind == EntityCategory::Avatar;
+    if avatar {
+        move_vision_types(world, region, candidate.entity, movement);
+    }
     let reloads = world
         .get::<ScriptRegion>(region)
         .is_some_and(|shape| shape.reload_groups);
@@ -345,6 +500,9 @@ fn in_polygon(points: &[Vec2], x: f32, z: f32) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_world_scene::aoi::holds_group_vision_type;
+    use open_shen_world_scene::entity::despawn_entities;
+
     use super::*;
     use crate::group::MemberKind;
     use crate::testing::{Harness, OWNER, Setup};
@@ -363,6 +521,7 @@ mod tests {
                 Vec2::new(0.0, 10.0),
             ],
             reload_groups: false,
+            vision_types: BTreeSet::new(),
         }
     }
 
@@ -689,5 +848,174 @@ function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " ..
                 (RegionMove::Leave, ConfigId(1), GroupId(7)),
             ]
         );
+    }
+
+    const VISION: &str = r#"
+regions = {
+    { config_id = 1, shape = RegionShape.SPHERE, radius = 10, pos = { x = 500, y = 0, z = 500 }, vision_type_list = { 9 } },
+}
+init_config = { suite = 1 }
+suites = { { regions = { 1 }, rand_weight = 100 } }
+"#;
+
+    #[test]
+    fn a_region_vision_type_list_applies_only_while_inside() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(500.0, 0.0, 500.0), VISION)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let player = harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        let avatar = harness.avatar(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        let group = harness.load(scene, 7);
+        harness.tick();
+        let holds = |harness: &Harness| holds_group_vision_type(&harness.world, player, 9);
+        assert!(!holds(&harness));
+
+        harness.walk(avatar, Vec3::new(505.0, 0.0, 500.0));
+        assert!(holds(&harness));
+        harness.walk(avatar, Vec3::new(600.0, 0.0, 500.0));
+        assert!(!holds(&harness));
+
+        harness.walk(avatar, Vec3::new(505.0, 0.0, 500.0));
+        let region = harness.member(group, MemberKind::Region, 1).unwrap();
+        despawn_entities(&mut harness.world, &[region], crate::spawn::MISS);
+        harness.tick();
+        assert!(!holds(&harness));
+    }
+
+    const MUTEX_REGIONS: &str = r#"
+regions = {
+    { config_id = 1, shape = RegionShape.SPHERE, radius = 10, pos = { x = 500, y = 0, z = 500 }, vision_type_list = { 321003 } },
+    { config_id = 2, shape = RegionShape.SPHERE, radius = 10, pos = { x = 505, y = 0, z = 500 }, vision_type_list = { 321004 } },
+}
+init_config = { suite = 1 }
+suites = { { regions = { 1, 2 }, rand_weight = 100 } }
+"#;
+
+    #[test]
+    fn standing_in_a_mutex_source_region_hides_the_target_regions_type() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(500.0, 0.0, 500.0), MUTEX_REGIONS)],
+            vision_mutex: "mutex_table = { { source = 321003, target = { 321004 } } }",
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let player = harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        let avatar = harness.avatar(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        harness.load(scene, 7);
+        harness.tick();
+        let holds = |harness: &Harness, vision_type| {
+            holds_group_vision_type(&harness.world, player, vision_type)
+        };
+
+        harness.walk(avatar, Vec3::new(513.0, 0.0, 500.0));
+        assert!(holds(&harness, 321004));
+        harness.walk(avatar, Vec3::new(503.0, 0.0, 500.0));
+        assert!(holds(&harness, 321003));
+        assert!(!holds(&harness, 321004));
+        harness.walk(avatar, Vec3::new(513.0, 0.0, 500.0));
+        assert!(holds(&harness, 321004));
+    }
+
+    #[test]
+    fn a_same_scene_goto_inside_a_vision_region_keeps_its_types() {
+        use open_shen_world_scene::aoi::{Visibility, reset_view};
+
+        let setup = Setup {
+            groups: &[(7, Vec3::new(500.0, 0.0, 500.0), VISION)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let player = harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        let avatar = harness.avatar(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        harness.load(scene, 7);
+        harness.tick();
+        harness.walk(avatar, Vec3::new(505.0, 0.0, 500.0));
+
+        harness.world.entity_mut(avatar).insert(Visibility::Hidden);
+        reset_view(&mut harness.world, player);
+        harness.tick();
+        assert!(!holds_group_vision_type(&harness.world, player, 9));
+
+        harness.world.entity_mut(avatar).insert(Visibility::Always);
+        harness.tick();
+
+        assert!(holds_group_vision_type(&harness.world, player, 9));
+    }
+
+    const EYE: &str = r#"
+regions = {
+    { config_id = 1, shape = RegionShape.SPHERE, radius = 5, pos = { x = 500, y = 0, z = 500 } },
+    { config_id = 2, shape = RegionShape.SPHERE, radius = 50, pos = { x = 500, y = 0, z = 500 } },
+}
+init_config = { suite = 1 }
+suites = { { regions = { 1 }, rand_weight = 100 } }
+"#;
+
+    /// The owner's avatar stands at 500, 500 with an eye point from region 1, big region 2.
+    fn eye_held() -> (Harness, Entity, Entity, Entity) {
+        use open_shen_types::{ConfigId, GroupId};
+        use open_shen_world_scene::aoi::{EyePointSpec, EyeRegion, EyeStream};
+
+        let setup = Setup {
+            groups: &[(7, Vec3::new(500.0, 0.0, 500.0), EYE)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let player = harness.enter(OWNER, scene, Vec3::new(500.0, 0.0, 500.0));
+        let avatar = harness.avatar(OWNER, scene, Vec3::new(500.0, 0.0, 500.0));
+        let group = harness.load(scene, 7);
+        harness.tick();
+
+        let small = harness.member(group, MemberKind::Region, 1).unwrap();
+        let spec = EyePointSpec {
+            region: EyeRegion {
+                entity: small,
+                id: harness.world.get::<InScene>(small).unwrap().id,
+                config_id: ConfigId(1),
+                group_id: GroupId(7),
+                pos: Vec3::new(500.0, 0.0, 500.0),
+                shape: 1,
+                size: None,
+            },
+            big_region: ConfigId(2),
+            stream: EyeStream::Stream,
+            fix_lod_level: -1,
+        };
+        let big = dummy_region(&harness.world, group, ConfigId(2)).unwrap();
+        hold_eye_point(&mut harness.world, player, spec, big).unwrap();
+
+        (harness, player, avatar, group)
+    }
+
+    #[test]
+    fn an_avatar_leaving_the_big_region_clears_the_eye_point() {
+        use open_shen_world_scene::aoi::eye_point;
+
+        let (mut harness, player, avatar, _) = eye_held();
+        harness.walk(avatar, Vec3::new(540.0, 0.0, 500.0));
+        assert!(eye_point(&harness.world, player).is_some());
+        harness.walk(avatar, Vec3::new(560.0, 0.0, 500.0));
+        assert!(eye_point(&harness.world, player).is_none());
+    }
+
+    #[test]
+    fn leaving_the_big_region_clears_the_eye_point_after_its_group_unloads() {
+        use open_shen_world_scene::aoi::eye_point;
+
+        use crate::load::{UnloadReason, unload_group};
+
+        let (mut harness, player, avatar, group) = eye_held();
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.tick();
+        assert!(eye_point(&harness.world, player).is_some());
+
+        harness.walk(avatar, Vec3::new(560.0, 0.0, 500.0));
+        assert!(eye_point(&harness.world, player).is_none());
     }
 }

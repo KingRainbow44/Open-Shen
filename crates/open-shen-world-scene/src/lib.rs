@@ -3,6 +3,7 @@
 pub mod aoi;
 pub mod area;
 pub mod authority;
+pub mod avatar_route;
 pub mod config;
 pub mod cutscene;
 pub mod enter;

@@ -276,6 +276,8 @@ pub(crate) struct Setup<'a> {
     /// Extra keys of each block entry, by group id, as Lua text.
     pub entry_keys: &'a [(u32, &'a str)],
     pub replacements: &'a str,
+    /// Scene 3's `scene3_vision_type_mutex.lua`; empty is no file.
+    pub vision_mutex: &'a str,
     pub limits: VmLimits,
     pub config: GroupLoadConfig,
     pub levels: MemberLevels,
@@ -299,6 +301,7 @@ impl Default for Setup<'_> {
             groups: &[],
             entry_keys: &[],
             replacements: "replacements = {}",
+            vision_mutex: "",
             limits: VmLimits::default(),
             config: GroupLoadConfig::default(),
             levels,
@@ -429,6 +432,10 @@ fn sources(setup: &Setup) -> Vec<(String, Vec<u8>)> {
             setup.replacements.to_owned(),
         ),
     ];
+    if !setup.vision_mutex.is_empty() {
+        let path = "Scene/3/scene3_vision_type_mutex.lua".to_owned();
+        files.push((path, setup.vision_mutex.to_owned()));
+    }
     for (id, _, source) in setup.groups {
         for scene in [3, 1001] {
             let path = format!("Scene/{scene}/scene{scene}_group{id}.lua");

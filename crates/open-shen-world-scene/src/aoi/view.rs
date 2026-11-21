@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_types::{EntityId, Uid};
 
+use crate::aoi::group_vision::{DEFAULT_TYPE, GroupVisionTypes};
 use crate::aoi::sight::{Eye, SceneSight};
 use crate::aoi::vision::{ActiveParentQuests, Visibility};
 
@@ -51,13 +52,28 @@ pub struct Viewer<'a> {
     pub uid: Uid,
     pub eye: Option<Eye>,
     pub quests: &'a ActiveParentQuests,
+    /// None for a player never given a set, which holds only type 1.
+    pub vision_types: Option<&'a GroupVisionTypes>,
 }
 
-/// The per-player filter over one entity placed in `sight`.
+impl Viewer<'_> {
+    fn holds(&self, vision_type: u32) -> bool {
+        match self.vision_types {
+            Some(types) => types.contains(vision_type),
+            None => vision_type == DEFAULT_TYPE,
+        }
+    }
+}
+
+/// The per-player filter over one entity placed in `sight`; a member's vision type comes first.
 pub fn can_see(viewer: &Viewer, sight: &SceneSight, entity: Entity) -> bool {
     let Some(placement) = sight.placement(entity) else {
         return false;
     };
+    let vision_type = sight.group_vision_type(entity);
+    if vision_type != 0 && !viewer.holds(vision_type) {
+        return false;
+    }
     let in_range = |level| {
         viewer
             .eye
@@ -118,6 +134,7 @@ mod tests {
             uid: Uid(uid),
             eye: Some(sight.eye(anyone, eye_at)),
             quests,
+            vision_types: None,
         }
     }
 
@@ -262,6 +279,35 @@ mod tests {
             &sight,
             shield
         ));
+    }
+
+    #[test]
+    fn a_vision_type_member_is_seen_only_by_a_player_holding_its_type() {
+        let mut sight = sight();
+        let [gadget, follower] = entities(2)[..] else {
+            unreachable!()
+        };
+        sight.place(gadget, id(1), Visibility::Always, at(0.0, 0.0));
+        sight.place(follower, id(2), Visibility::WithOwner(gadget), at(0.0, 0.0));
+        sight.set_group_vision_type(gadget, 9);
+        let quests = ActiveParentQuests::default();
+
+        let plain = viewer(1, &sight, at(0.0, 0.0), &quests);
+        assert!(!can_see(&plain, &sight, gadget));
+        assert!(!can_see(&plain, &sight, follower));
+
+        let mut world = World::new();
+        let player = world.spawn_empty().id();
+        crate::aoi::add_group_vision_types(&mut world, player, &BTreeSet::from([9]));
+        let holder = Viewer {
+            vision_types: world.get::<GroupVisionTypes>(player),
+            ..viewer(1, &sight, at(0.0, 0.0), &quests)
+        };
+        assert!(can_see(&holder, &sight, gadget));
+        assert!(can_see(&holder, &sight, follower));
+
+        sight.set_group_vision_type(gadget, 1);
+        assert!(can_see(&plain, &sight, gadget));
     }
 
     #[test]

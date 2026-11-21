@@ -18,7 +18,9 @@ reader read, and a `Vm` only loads bytecode from memory.
   - [ ] **In-game:** walk to a hilichurl camp whose group writes `monsters = { [94009] = {..} }`
     (scene 1 group 111101094, or scene 3 group 133002118's gadgets); its members spawn.
 - `config/scene.rs`: `SceneScript`, `DummyPointScript` (a `scene<N>_dummy_points.lua` entry),
-  `BlockScript`, `BlockGroupEntry`, `Replaceable`, and the `groups_replacement.lua` reader.
+  `BlockScript`, `BlockGroupEntry`, `Replaceable`, `VisionTypeMutex` (a
+  `scene<N>_vision_type_mutex.lua` `mutex_table`, duplicates and cycles refused), and the
+  `groups_replacement.lua` reader.
 - `context.rs`: `ContextFields`, `ScriptEvent`, the `context` and `evt` tables, `HOST_KEY`, and
   `host` for `ScriptLib` bindings.
 - `error.rs`: `LuaError` and the `mlua::Error` classification (budget, memory, syntax).
@@ -34,7 +36,8 @@ reader read, and a `Vm` only loads bytecode from memory.
   `math.pow`, `os.time`, `os.clock`, `print`, budget-aware `pcall`/`xpcall`, per-environment
   `_G`, and read-only library, constant and installed tables.
 - `vm.rs`: `Vm`, `VmLimits`, `ChunkKey`, `ENVS_REGISTRY`; memory limit, instruction budget,
-  `fork`, chunk environments, `load_dummy_points` (no file is none), `reload_chunk`,
+  `fork`, chunk environments, `load_dummy_points` and `load_vision_type_mutex` (no file is
+  none), `reload_chunk`,
   `load_monster_pools`, `load_group_chunk` and `run_chunk_in_call` for a
   binding's `&Lua`, `seal_globals`, `condition`, `action` and positional `call_with_args` calls.
   - [ ] **In-game:** teleport to a waypoint next to a group whose chest unlocks after its monsters

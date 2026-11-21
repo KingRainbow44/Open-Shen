@@ -10,6 +10,8 @@ use tracing::{debug, trace, warn};
 
 use crate::aoi::anchor::set_anchor;
 use crate::aoi::batch::{push_appear, push_disappear};
+use crate::aoi::eye::{clear_eye_point, drop_eye_point, eye_point};
+use crate::aoi::group_vision::{GroupVisionType, GroupVisionTypes, clear_group_vision_types};
 use crate::aoi::sight::{Eye, SceneSight};
 use crate::aoi::view::{PlayerView, ViewDiff, ViewState, Viewer, can_see, diff_views};
 use crate::aoi::vision::{ActiveParentQuests, Visibility};
@@ -74,9 +76,12 @@ fn active_views(world: &World, scene: Option<Entity>) -> Vec<(Entity, Uid)> {
         .collect()
 }
 
-/// The eye of the player's current avatar, while that avatar is in `scene`.
+/// The eye of the player's eye point, else its current avatar, while that is in `scene`.
 fn eye_of(world: &World, player: Entity, scene: Entity) -> Option<(Eye, Vec3)> {
-    let avatar = crate::team::current_avatar(world, player)?;
+    let avatar = match eye_point(world, player) {
+        Some(held) => held.entity,
+        None => crate::team::current_avatar(world, player)?,
+    };
     if world.get::<InScene>(avatar)?.scene != scene {
         return None;
     }
@@ -93,6 +98,7 @@ fn viewer<'a>(world: &'a World, player: Entity, uid: Uid, eye: Option<Eye>) -> V
         quests: world
             .get::<ActiveParentQuests>(player)
             .unwrap_or(&NO_QUESTS),
+        vision_types: world.get::<GroupVisionTypes>(player),
     }
 }
 
@@ -145,6 +151,32 @@ fn apply_diff(
     push_disappear(world, uid, &diff.disappear, disappear);
     let appearing: Vec<Entity> = ids.into_iter().map(|(entity, _)| entity).collect();
     push_appear(world, uid, &appearing, appear);
+}
+
+/// Takes the eye anew and sends the whole view's difference, as an eye point change needs.
+pub(crate) fn refresh_view(world: &mut World, player: Entity, uid: Uid) {
+    let Some(scene) = world.get::<PlayerView>(player).and_then(|view| view.scene) else {
+        return;
+    };
+    let eye = eye_of(world, player, scene).map(|(eye, _)| eye);
+    if let Some(mut view) = world.get_mut::<PlayerView>(player) {
+        view.eye = eye;
+    }
+    sync_view(world, player, uid);
+}
+
+/// Official `PlayerViewMgr::onTimer`: no current avatar in the scene ends the eye point.
+fn check_eye_point(world: &mut World, player: Entity, scene: Entity) {
+    let Some(region) = eye_point(world, player).map(|held| held.spec.region.entity) else {
+        return;
+    };
+    let placed = crate::team::current_avatar(world, player)
+        .and_then(|avatar| world.get::<InScene>(avatar))
+        .is_some_and(|in_scene| in_scene.scene == scene);
+    if !placed {
+        debug!("{player} lost its current avatar, its eye point goes");
+        clear_eye_point(world, player, region);
+    }
 }
 
 /// Recomputes the player's whole view and sends the difference.
@@ -247,6 +279,8 @@ pub fn activate_view(world: &mut World, player: Entity, first: Option<(Entity, V
 
 /// Misses the whole view, as official; the 7.2 client keeps old entities on a goto otherwise.
 pub fn reset_view(world: &mut World, player: Entity) {
+    drop_eye_point(world, player);
+    clear_group_vision_types(world, player);
     let Some(mut view) = world.get_mut::<PlayerView>(player) else {
         return;
     };
@@ -299,8 +333,12 @@ pub(crate) fn place_spawned(
             .get::<Transform>(*entity)
             .map(|transform| transform.pos)
             .unwrap_or_default();
+        let vision_type = world.get::<GroupVisionType>(*entity).map(|tagged| tagged.0);
         if let Some(mut sight) = world.get_mut::<SceneSight>(in_scene.scene) {
             sight.place(*entity, in_scene.id, visibility, pos);
+            if let Some(vision_type) = vision_type {
+                sight.set_group_vision_type(*entity, vision_type);
+            }
         }
         match by_scene
             .iter_mut()
@@ -347,6 +385,7 @@ pub fn update_sight(
     world: &mut World,
     moved: &mut QueryState<MovedQuery, Changed<Transform>>,
     quests: &mut QueryState<Entity, Changed<ActiveParentQuests>>,
+    vision_types: &mut QueryState<Entity, Changed<GroupVisionTypes>>,
 ) {
     let started = Instant::now();
     let changed: Vec<(Entity, InScene, Vec3)> = moved
@@ -367,7 +406,8 @@ pub fn update_sight(
         listed.extend(followers);
         world.resource_mut::<AoiStats>().relocations += 1;
     }
-    let quests_changed: HashSet<Entity> = quests.iter(world).collect();
+    let mut refilter: HashSet<Entity> = quests.iter(world).collect();
+    refilter.extend(vision_types.iter(world));
     for (player, uid) in active_views(world, None) {
         let Some(view) = world.get::<PlayerView>(player) else {
             continue;
@@ -375,13 +415,16 @@ pub fn update_sight(
         let Some(scene) = view.scene else {
             continue;
         };
-        let held_eye = view.eye;
+        check_eye_point(world, player, scene);
+        let Some(held_eye) = world.get::<PlayerView>(player).map(|view| view.eye) else {
+            continue;
+        };
         let eye = eye_of(world, player, scene);
         let new_eye = eye.map(|(eye, _)| eye);
         if let Some(mut view) = world.get_mut::<PlayerView>(player) {
             view.eye = new_eye;
         }
-        if held_eye != new_eye || quests_changed.contains(&player) {
+        if held_eye != new_eye || refilter.contains(&player) {
             sync_view(world, player, uid);
         } else if let Some(moved) = relocated.get(&scene) {
             let diff = entity_diff(world, player, uid, scene, moved);
@@ -464,6 +507,9 @@ mod tests {
     use super::*;
     use crate::aoi::LoadAnchor;
     use crate::aoi::batch::ViewHooks;
+    use crate::aoi::group_vision::{
+        GroupVisionType, add_group_vision_types, del_group_vision_types, set_group_vision_types,
+    };
     use crate::aoi::vision::VisionLevel;
     use crate::authority::AuthorityRule;
     use crate::entity::{Motion, SpawnId, SpawnSpec, spawn_entities};
@@ -710,6 +756,56 @@ mod tests {
             appeared(&mut harness, testing::OWNER),
             [id_of(&harness, npc)]
         );
+    }
+
+    #[test]
+    fn a_vision_type_member_appears_once_the_player_gains_its_type() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, at(0.0, 0.0));
+        drain(&mut harness);
+        let tagged = harness.world.spawn(GroupVisionType(9)).id();
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Gadget,
+            transform: Transform::default(),
+            visibility: Visibility::Range(VisionLevel::Normal),
+            authority: AuthorityRule::Host,
+            id: SpawnId::Allocate,
+        };
+        let gadget =
+            spawn_entities(&mut harness.world, vec![(Some(tagged), spec)], MEET).unwrap()[0];
+        harness.tick();
+        assert!(appeared(&mut harness, testing::OWNER).is_empty());
+
+        let owner = harness.player(harness.owner);
+        add_group_vision_types(&mut harness.world, owner, &BTreeSet::from([9]));
+        harness.tick();
+        assert_eq!(
+            appeared(&mut harness, testing::OWNER),
+            [id_of(&harness, gadget)]
+        );
+
+        del_group_vision_types(&mut harness.world, owner, &BTreeSet::from([9]));
+        harness.tick();
+        assert_eq!(
+            disappeared(&mut harness, testing::OWNER),
+            [id_of(&harness, gadget)]
+        );
+    }
+
+    #[test]
+    fn a_scene_change_resets_the_vision_types() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, at(0.0, 0.0));
+        let owner = harness.player(harness.owner);
+        set_group_vision_types(&mut harness.world, owner, BTreeSet::from([9]));
+
+        reset_view(&mut harness.world, owner);
+
+        let types = harness.world.get::<GroupVisionTypes>(owner).unwrap();
+        assert_eq!(types.own(), &BTreeSet::from([1]));
     }
 
     #[derive(Resource, Default)]

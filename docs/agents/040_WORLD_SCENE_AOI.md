@@ -421,7 +421,9 @@ pub fn eye_point(world: &World, player: Entity) -> Option<&PlayerEyePoint>;
   block group component).
 - `clear_eye_point` (official `clearEyePoint`): only when the current eye point's region is
   `region`; despawns the eye entity, sends the notify with `is_use_eye_point: false`, and returns
-  eye and anchor to the current avatar. A scene change clears it without a notify.
+  eye and anchor to the current avatar. A view reset (scene change or same-scene goto) drops it
+  with the `is_use_eye_point: false` notify before the view's miss (official
+  `resetPlayerViewMgr`).
 - The eye point is cleared, with the notify, once the player has no current avatar, the current
   avatar is not in the scene, or the avatar stands outside the big region (official
   `PlayerViewMgr::onTimer`, from `Scene::onTimer`). `update_sight` checks the first two for each
@@ -430,8 +432,9 @@ pub fn eye_point(world: &World, player: Entity) -> Option<&PlayerEyePoint>;
   on the avatar while the notify still goes out; Open Shen has the eye point always act as the
   eye, the switch's default.
 - While an official eye change is guarded (`PlayerChangeEyePropGuard`), entities entering view
-  are added without an appear notify; the guard's start and end are copied from
-  `player_view_mgr.cpp` (task).
+  are added without an appear notify and the guard's end sends one disappear, then one appear,
+  of the difference. `set_eye_point` and `clear_eye_point` do the same by recomputing the view
+  once after the change (`refresh_view`), so no intermediate notify exists to suppress.
 
 ### Group vision types (`group_vision.rs`)
 
@@ -444,34 +447,52 @@ the set per player:
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupVisionType(pub u32);
 
+/// A scene's official `mutex_table`: each source vision type and the region types it hides.
+pub type VisionTypeMutex = BTreeMap<u32, BTreeSet<u32>>;
+
 /// On the player: its own set, the sets of the regions it stands in, and their union.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct GroupVisionTypes {
     own: BTreeSet<u32>,                        // default {1}
     regions: BTreeMap<Entity, BTreeSet<u32>>,
+    active: BTreeSet<u32>,                     // region types the mutex table leaves standing
     final_set: BTreeSet<u32>,
 }
 
 impl GroupVisionTypes {
     pub fn own(&self) -> &BTreeSet<u32>;
+    pub fn final_set(&self) -> &BTreeSet<u32>;
     pub fn contains(&self, vision_type: u32) -> bool;   // the final set
+    pub fn regions(&self) -> impl Iterator<Item = Entity> + '_;
 }
 
 pub fn set_group_vision_types(world: &mut World, player: Entity, types: BTreeSet<u32>);
 pub fn add_group_vision_types(world: &mut World, player: Entity, types: &BTreeSet<u32>);
 pub fn del_group_vision_types(world: &mut World, player: Entity, types: &BTreeSet<u32>);
 pub fn reset_group_vision_types(world: &mut World, player: Entity);
-/// 046's regions, while an avatar of the player is inside one with a vision type list.
+/// 046's regions, while an avatar of the player is inside one; `mutex` is the scene's table.
 pub fn add_region_group_vision_types(world: &mut World, player: Entity, region: Entity,
-    types: BTreeSet<u32>);
-pub fn del_region_group_vision_types(world: &mut World, player: Entity, region: Entity);
+    types: BTreeSet<u32>, mutex: &VisionTypeMutex);
+pub fn del_region_group_vision_types(world: &mut World, player: Entity, region: Entity,
+    mutex: &VisionTypeMutex);
 ```
 
 - Official `setGroupVisionTypeSet`, `addGroupVisionTypeSet` (own set union `types`),
   `delGroupVisionTypeSet` (own set minus `types`) and `resetGroupVisionTypeSet` (back to `{1}`);
   053 binds them as `SetPlayerGroupVisionType`, `AddPlayerGroupVisionType`,
-  `DelPlayerGroupVisionType`, and `GetPlayerGroupVisionType` reads `own`.
-- The final set is the own set united with every region set (official
+  `DelPlayerGroupVisionType`, and `GetPlayerGroupVisionType` reads the final set (official
+  `getGroupVisionTypeSet`, `GroupVisionTypes::final_set`).
+- Official `fillActiveRegionGroupVisionTypeSet` drops, from the union of the region sets, every
+  target a held region type excludes through the scene's vision type mutex table
+  (`SceneScriptConfig::loadVisionTypeMutex` and `getRegionVisonTypeExcludeSet`). The table is
+  client-held script data: the global `mutex_table` of `Scene/<id>/scene<id>_vision_type_mutex.lua`,
+  entries `{ source = N, target = { .. } }`; the 7.2 pack ships it for scenes 3 and 5. A repeated
+  source, a target listed twice under one source, or a cycle fails the load (official), and a
+  missing file is no table. 019's `Vm::load_vision_type_mutex` reads it, 046's `SceneGroups`
+  holds it per scene and passes it to the region calls; the own set is never filtered.
+  `ForbidPlayerRegionVision` (official `setRegionGroupVisionActive`) turns region types off; it
+  is not built, no binding asked for the switch.
+- The final set is the own set united with the active region types (official
   `calcFinalGroupVisionTypeSet`). A change to it recomputes that player's view in the next
   `update_sight`, as a changed `ActiveParentQuests` does; an unchanged final set does nothing.
 - The set is runtime state on the player; a scene change resets it and clears the region sets
@@ -723,10 +744,10 @@ spawn command to have entities to see):
 - [x] `view.rs`: `diff_views` and `can_see` tests, then implementation.
 - [x] `batch.rs`: `appear_extras` tests, then the push helpers and `ViewHooks`; switch 039's
   spawn and despawn to them.
-- [ ] `eye.rs`: tests, then eye points, `PlayerEyePointStateNotify` and the `onTimer` clears;
+- [x] `eye.rs`: tests, then eye points, `PlayerEyePointStateNotify` and the `onTimer` clears;
   copy the eye-prop guard from `player_view_mgr.cpp`. Hand 053 the `EyePointSpec` shape and 046
   the big region check (M6).
-- [ ] `group_vision.rs`: tests, then the sets, the `can_see` filter and the recompute trigger;
+- [x] `group_vision.rs`: tests, then the sets, the `can_see` filter and the recompute trigger;
   tell 046 about `GroupVisionType` and the region functions, and 053 about the four bindings (M6).
 - [x] `system.rs`: world-level tests, then `update_sight`, `recompute_view`, `viewers_of`,
   `activate_view`, `reset_view`, `AoiStats` and its metrics. All but the metrics export (030).
@@ -817,3 +838,25 @@ spawn command to have entities to see):
   (both from `disappearInCurScene` and `leaveCurScene`), and the exit hooks run from that push.
   Test `a_view_reset_misses_the_whole_view_then_runs_the_exit_hooks` (was
   `a_view_reset_runs_the_exit_hooks_without_a_disappear`), seen failing first. Not run in-game.
+- [11-20-2026] (22:55:56) M6 eye points and group vision types built on
+  `feat/world-scene-aoi-eye-vision`. `eye.rs`: `set_eye_point` spawns a hidden `EyePoint` entity at
+  the small region, sends `PlayerEyePointStateNotify` (size oneof by shape, region fields left out
+  once the region is despawned), moves `LoadAnchor` and recomputes the view once; the same region
+  again changes nothing; `clear_eye_point` matches the region; `update_sight` clears it once the
+  current avatar is gone from the scene; `reset_view` drops it with a notify (official, corrected
+  from "without a notify"). `group_vision.rs`: own, region and final sets, written only on change,
+  so `Changed<GroupVisionTypes>` re-filters the view in the next `update_sight`; `can_see` skips a
+  member whose `GroupVisionType` the final set lacks (also its sight group followers); `reset_view`
+  restores `{1}` and drops region sets. `GetPlayerGroupVisionType` reads the final set (official).
+  Not built: the vision type mutex exclusion and `ForbidPlayerRegionVision` (above); official
+  `setGroupVisionTypeSet` ignores a player without an eye entity, which these functions do not
+  check. Tagging group members with `GroupVisionType` is the member builders' (046 `spawn_member` or
+  048/049), not done here, so the filter has no tagged entity in game yet. Tests seen failing first.
+  Not run in-game.
+- [11-20-2026] (23:40:00) First review fixes on `feat/world-scene-aoi-eye-vision`. The vision type
+  mutex table is built (the earlier skip said its Lua key was unrecovered; it is `mutex_table`,
+  client-held): region types a held source excludes leave the final set, the own set stays
+  whole (official `fillActiveRegionGroupVisionTypeSet`). 046 re-grants a region's types to an
+  avatar still inside after a same-scene goto, and keeps a copy of the big eye region, so an
+  unloaded group no longer strands an eye point. Tests seen failing first; one new unticked
+  in-game check on `group_vision.rs`. Not run in-game.

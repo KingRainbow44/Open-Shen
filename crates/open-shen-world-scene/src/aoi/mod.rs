@@ -3,6 +3,8 @@
 mod anchor;
 mod batch;
 mod cell;
+mod eye;
+mod group_vision;
 mod sight;
 mod system;
 mod view;
@@ -11,6 +13,14 @@ mod vision;
 pub use anchor::{LoadAnchor, set_anchor};
 pub use batch::{ViewChangeFn, ViewHooks};
 pub use cell::{Cell, CellRect, cell_of};
+pub use eye::{
+    EyePointSpec, EyeRegion, EyeStream, PlayerEyePoint, clear_eye_point, eye_point, set_eye_point,
+};
+pub use group_vision::{
+    GroupVisionType, GroupVisionTypes, VisionTypeMutex, add_group_vision_types,
+    add_region_group_vision_types, del_group_vision_types, del_region_group_vision_types,
+    holds_group_vision_type, reset_group_vision_types, set_group_vision_types,
+};
 pub use sight::{Eye, Placement, SceneSight, SightMode, Slot};
 pub use system::{
     AoiStats, activate_view, move_room, reset_view, set_visibility, update_sight, viewers_of,

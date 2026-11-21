@@ -150,7 +150,12 @@ and the save parts.
     monsters die (a wave camp), kill a wave and let the script add it again; its monsters appear
     again.
 - `src/region.rs`: `ScriptRegion` containment per shape, `RegionMembers`, `PlayerControlled`,
-  `update_regions` for current avatars and player-controlled entities, reload regions.
+  `update_regions` for current avatars and player-controlled entities, reload regions, region
+  vision type lists (re-granted to an avatar still inside after a same-scene goto, filtered by
+  the scene's mutex table), `dummy_region`, `hold_eye_point` and `EyeBigRegion` (the big region
+  copy the eye point check reads, so it outlives the group's unload).
+  - [ ] **In-game:** during an eye point puzzle (group 133304042, scene 3), walk the avatar out of
+    the big region; the view snaps back to the avatar at once.
   - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
   - [ ] **In-game:** in scene 3 near x 2384, z -1749, lure a monster into region 279 of group
     133003345 (source `"2"` triggers); its action does not run: the server log shows no
@@ -160,8 +165,8 @@ and the save parts.
   - [ ] **In-game:** stand in a region whose group logs its ENTER trigger, then change to a team
     without the current avatar; the server log shows no LEAVE or second ENTER for the change.
 - `src/scripts.rs`: `SceneScripts`, `SceneGroups`, `GroupLoadMesh` (the official static group
-  load mesh, `normal_cell` for weather lookups), `MemberLevels`, `load_scene_scripts` on the
-  startup `Vm` and its forks.
+  load mesh, `normal_cell` for weather lookups, the scene's vision type mutex table),
+  `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters included), `MemberBuilders` (048's seam, with gadget state
   get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before
   the appear), `remove_member`; regions are built here. Every spawn drops the member's dead

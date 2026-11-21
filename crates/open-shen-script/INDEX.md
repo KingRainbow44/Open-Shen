@@ -26,6 +26,11 @@ unbound name.
     near x 1990, z -262) and the guest picks option 2902 to start the fight; the guest then walks
     out of region 259008 while the host stays, and the fight carries on for the host without
     the arena freezing.
+- `src/fns/avatar_route.rs`: `MoveAvatarByPointArray` and `MoveAvatarByPointArrayWithTemplate`
+  over world-scene's `move_avatar_by_point_array` (`speed` read leniently from the param table).
+  - [ ] **In-game:** in scene 3 at group 133217262 (near x -4406, z -3807), step into a region
+    whose enter action calls `MoveAvatarByPointArray`; the avatar travels the point array facing
+    its way and stops at the last point.
 - `src/fns/challenge.rs`: The 16 official challenge functions (`ActiveChallenge`,
   `StartChallenge`, `StopChallenge`, the father and child calls, progress, duration, marks and
   the started queries) over 047's `challenge` module.
@@ -170,6 +175,14 @@ unbound name.
   - [ ] **In-game:** from outside the Chasm (area 2004 side), walk into the 15 m ring at its
     entrance (scene 3, group 133103003, near x 600, z 1760); the server sends
     `SceneAreaWeatherNotify` for area 2152 on entering the ring and the lighting shows.
+- `src/fns/vision.rs`: Eye points (`SetPlayerEyePoint`, `SetPlayerEyePointStream`,
+  `SetPlayerEyePointLOD`, `ClearPlayerEyePoint`, official `SetPlayerEyePointImpl`: the own
+  group's small region, the big one by config) and group vision types (`Set`, `Add`,
+  `DelPlayerGroupVisionType` over a uid list, `GetPlayerGroupVisionType` reading the final set).
+  - [ ] **In-game:** in group 133304042 (scene 3, Sumeru, near x -1489, z 2360), start the
+    mechanism whose lua notify runs `SetPlayerEyePoint(context, 42008, 42008)`; the camera holds
+    at region 42008 and the entities there load, and once it notifies 42010 the view returns to
+    the avatar.
 - `src/frame.rs`: `CallFrame` (with the running trigger), `FrameSource` (a controller call's
   gadget among them), `CallStack`,
   `current_frame` over 046's `CurrentCall`.

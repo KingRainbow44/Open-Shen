@@ -9,7 +9,9 @@ use open_shen_lua::{BlockGroupEntry, ChunkKey, GroupScript, ScriptEvent, load_gr
 use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
 use open_shen_protobuf::Message;
 use open_shen_types::{BlockId, GroupId, SceneId, Uid, UnixMillis, Vec2, Vec3};
-use open_shen_world_scene::aoi::{LoadAnchor, PlayerView, ViewState, VisionLevel};
+use open_shen_world_scene::aoi::{
+    LoadAnchor, PlayerView, ViewState, VisionLevel, holds_group_vision_type,
+};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::SceneEnterDone;
 use open_shen_world_scene::kind::SceneKind;
@@ -354,11 +356,24 @@ pub(crate) fn is_valid(world: &World, groups: &SceneGroups, id: GroupId) -> bool
             return false;
         }
     }
-    // No player holds a group vision type until vision type sets exist.
-    if entry.is_load_by_vision_type && entry.vision_type.is_some_and(|vision| vision != 0) {
+    if entry.is_load_by_vision_type
+        && !vision_type_held(world, scene_id, entry.vision_type.unwrap_or_default())
+    {
         return false;
     }
     entry.activity_id.is_none()
+}
+
+/// Official `isGroupVisionTypeValidInScene`: some player of the scene holds it; 0 needs a player.
+fn vision_type_held(world: &World, scene_id: SceneId, vision_type: u32) -> bool {
+    let Some(scene) = scene_entity(world, scene_id) else {
+        return false;
+    };
+    let index = world.resource::<PlayerIndex>();
+    players_in_scene(world, scene)
+        .into_iter()
+        .filter_map(|uid| index.get(uid))
+        .any(|player| vision_type == 0 || holds_group_vision_type(world, player, vision_type))
 }
 
 /// Official `isGroupDelayUnregister`: unregistered, left loaded until it goes out of range.
@@ -1166,7 +1181,7 @@ fn active_viewers(world: &World, scene: Entity) -> Vec<Uid> {
 #[cfg(test)]
 mod tests {
     use open_shen_types::{ConfigId, Vec3};
-    use open_shen_world_scene::aoi::SceneSight;
+    use open_shen_world_scene::aoi::{SceneSight, add_group_vision_types};
     use open_shen_world_scene::events::SceneEnterDone;
     use open_shen_world_scene::scene::despawn_scene;
 
@@ -1752,11 +1767,31 @@ function action_ping(context, evt) Record(context, "ping") end
     }
 
     #[test]
-    fn a_vision_type_group_does_not_load_while_no_player_holds_vision_types() {
+    fn a_vision_type_group_loads_only_while_a_scene_player_holds_its_type() {
+        let groups = [(1, NEAR, PLAIN), (5, NEAR, EMPTY), (6, NEAR, EMPTY)];
+        let keys = [
+            (5, "vision_type = 9, is_load_by_vision_type = true"),
+            (6, "vision_type = 9"),
+        ];
+        let (mut harness, scene) = harness(&groups, &keys, GroupLoadConfig::default());
+        let player = harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        assert_eq!(loaded(&harness, scene), [1, 6]);
+
+        add_group_vision_types(&mut harness.world, player, &BTreeSet::from([9]));
+        reload_now(&mut harness.world, scene);
+        assert_eq!(loaded(&harness, scene), [1, 5, 6]);
+    }
+
+    #[test]
+    fn a_vision_type_change_alone_does_not_reload() {
         let groups = [(1, NEAR, PLAIN), (5, NEAR, EMPTY)];
         let keys = [(5, "vision_type = 9, is_load_by_vision_type = true")];
         let (mut harness, scene) = harness(&groups, &keys, GroupLoadConfig::default());
-        harness.enter(OWNER, scene, NEAR);
+        let player = harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+
+        add_group_vision_types(&mut harness.world, player, &BTreeSet::from([9]));
         harness.tick();
         assert_eq!(loaded(&harness, scene), [1]);
     }

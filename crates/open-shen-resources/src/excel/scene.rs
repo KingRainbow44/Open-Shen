@@ -122,6 +122,14 @@ pub struct TriggerRow {
     pub trigger_name: String,
 }
 
+/// `CityConfigData`: the level 1 areas of one city, official `findAreaCityId`'s map.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CityRow {
+    pub city_id: u32,
+    pub area_id_vec: Vec<u32>,
+}
+
 /// `MapAreaConfigData`: one fog area of the map.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -349,6 +357,13 @@ impl Row for TeamResonanceRow {
     }
 }
 
+impl Row for CityRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.city_id
+    }
+}
+
 impl Row for HexenzirkelTopicRow {
     type Key = AvatarId;
     fn key(&self) -> AvatarId {
@@ -408,6 +423,18 @@ impl Row for WorldLevelRow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_city_row_reads_its_areas_past_the_obfuscated_fields() {
+        let rows: Vec<CityRow> = serde_json::from_str(
+            r#"[{"adventurePointId": 98, "areaIdVec": [1, 2, 3, 4, 10, 77], "cityId": 1,
+                 "openState": "OPEN_ADVENTURE_MANUAL_CITY_MENGDE", "KBHJDHJBDLB": 272562616,
+                 "BDMHNKOAIPC": [201]}]"#,
+        )
+        .unwrap();
+        assert_eq!(rows[0].city_id, 1);
+        assert_eq!(rows[0].area_id_vec, [1, 2, 3, 4, 10, 77]);
+    }
 
     #[test]
     fn a_scene_row_reads_its_type_and_subtype() {

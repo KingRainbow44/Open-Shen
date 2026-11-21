@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use open_shen_lua::mlua::Function;
@@ -29,6 +30,7 @@ fn install_stand_in_constants(vm: &Vm) {
 enum SceneFile {
     Meta,
     DummyPoints,
+    VisionTypeMutex,
     Block(BlockId),
     Group(GroupId),
 }
@@ -47,6 +49,7 @@ fn scene_file_kind(scene: SceneId, name: &str) -> Option<SceneFile> {
     match rest {
         "" => return Some(SceneFile::Meta),
         "_dummy_points" => return Some(SceneFile::DummyPoints),
+        "_vision_type_mutex" => return Some(SceneFile::VisionTypeMutex),
         _ => {}
     }
     if let Some(block) = rest.strip_prefix("_block") {
@@ -60,6 +63,7 @@ fn load(vm: &mut Vm, scene: SceneId, file: SceneFile) -> Result<(), LuaError> {
     match file {
         SceneFile::Meta => vm.load_scene(scene).map(drop),
         SceneFile::DummyPoints => vm.load_dummy_points(scene).map(drop),
+        SceneFile::VisionTypeMutex => vm.load_vision_type_mutex(scene).map(drop),
         SceneFile::Block(block) => vm.load_block(scene, block).map(drop),
         SceneFile::Group(group) => {
             let loaded = vm.load_group(scene, group).map(drop);
@@ -162,4 +166,16 @@ fn the_main_world_monster_pools_extract() {
     eprintln!("{} monster pools", pools.len());
     let pool = pools.iter().find(|pool| pool.pool_id == 1004).unwrap();
     assert!(pool.monsters.iter().all(|monster| monster.tag == 2));
+}
+
+#[test]
+fn the_main_world_vision_type_mutex_hides_321004_behind_321003() {
+    let Some((cache, _)) = preload_pack() else {
+        return;
+    };
+    let mut vm = pack_vm(&cache, &SandboxSpec::default());
+
+    let mutex = vm.load_vision_type_mutex(SceneId(3)).unwrap();
+
+    assert_eq!(mutex.get(&321003), Some(&BTreeSet::from([321004])));
 }

@@ -79,7 +79,7 @@ pub struct SceneUnlockFacts {
 #[derive(Component, Debug, Default)]
 pub(crate) struct ShownForces(BTreeMap<SceneId, BTreeSet<u32>>);
 
-/// Official `PlayerSceneComp::enterArea`, minus its city check (no city rows in the pack yet).
+/// Official `PlayerSceneComp::enterArea`; a level 1 area outside every city fails.
 pub(crate) fn on_enter_world_area(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -112,6 +112,15 @@ pub(crate) fn on_enter_world_area(
     let Some(row) = find_area(rows, WorldAreaType::Level1, level1) else {
         return unknown();
     };
+    let in_city = data
+        .scene()
+        .cities
+        .iter()
+        .any(|city| city.area_id_vec.contains(&level1));
+    if !in_city {
+        debug!("{} entered area {level1}, which is in no city", ctx.uid);
+        return refuse(Retcode::FAIL);
+    }
     let area = CurrentArea {
         scene: row.scene_id,
         level1: AreaId(level1),
@@ -328,6 +337,18 @@ mod tests {
         assert!(harness.world.get::<CurrentArea>(owner).is_some());
 
         let rsp = enter(&mut harness, AREA_TYPE_LEVEL1, testing::SUB_AREA);
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert!(harness.world.get::<CurrentArea>(owner).is_none());
+    }
+
+    #[test]
+    fn a_level_one_area_in_no_city_fails_and_leaves_no_area() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        enter(&mut harness, AREA_TYPE_LEVEL1, testing::AREA);
+
+        let rsp = enter(&mut harness, AREA_TYPE_LEVEL1, testing::CITYLESS_AREA);
+
         assert_eq!(rsp.retcode, Retcode::FAIL.0);
         assert!(harness.world.get::<CurrentArea>(owner).is_none());
     }
