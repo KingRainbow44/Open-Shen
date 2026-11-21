@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use open_shen_admin_api::v1;
 use tonic::Code;
 
@@ -11,6 +13,17 @@ pub enum Reply {
     Status(v1::PlayerStatusReply),
     Op(v1::OpReply),
     Servers(v1::ListServersReply),
+    /// The export as written to the file.
+    Exported(v1::PlayerExport, PathBuf),
+    Imported(u32, v1::ImportPlayerReply),
+    Standing(v1::PlayerStandingReply),
+    Replaced(v1::ReplacePermissionsReply),
+    GlobalMail(v1::GlobalMailReply),
+    DeadOps(v1::ListDeadOpsReply),
+    DeadOp(v1::DeadOpJson),
+    Replayed(v1::ReplayDeadOpReply),
+    Audit(v1::ListAuditReply),
+    Empty(v1::Empty),
 }
 
 /// Usage errors are clap's own exit 2.
@@ -41,6 +54,16 @@ impl Reply {
             Self::Status(reply) => serde_json::to_string_pretty(reply),
             Self::Op(reply) => serde_json::to_string_pretty(reply),
             Self::Servers(reply) => serde_json::to_string_pretty(reply),
+            Self::Exported(export, _) => serde_json::to_string_pretty(&ExportSummary::of(export)),
+            Self::Imported(_, reply) => serde_json::to_string_pretty(reply),
+            Self::Standing(reply) => serde_json::to_string_pretty(reply),
+            Self::Replaced(reply) => serde_json::to_string_pretty(reply),
+            Self::GlobalMail(reply) => serde_json::to_string_pretty(reply),
+            Self::DeadOps(reply) => serde_json::to_string_pretty(reply),
+            Self::DeadOp(reply) => serde_json::to_string_pretty(reply),
+            Self::Replayed(reply) => serde_json::to_string_pretty(reply),
+            Self::Audit(reply) => serde_json::to_string_pretty(reply),
+            Self::Empty(reply) => serde_json::to_string_pretty(reply),
         };
 
         json.expect("generated messages always serialize")
@@ -53,8 +76,106 @@ impl Reply {
             Self::Status(reply) => reply.players.iter().map(presence_line).collect(),
             Self::Op(reply) => reply.output.clone(),
             Self::Servers(reply) => reply.servers.iter().map(server_line).collect(),
+            Self::Exported(export, file) => vec![export_line(export, file)],
+            Self::Imported(uid, reply) => {
+                vec![format!(
+                    "imported {uid}, data version {}",
+                    reply.data_version
+                )]
+            }
+            Self::Standing(reply) => vec![standing_line(reply)],
+            Self::Replaced(reply) => vec![format!("{} accounts changed", reply.changed)],
+            Self::GlobalMail(reply) => vec![format!("global mail {} sent", reply.id)],
+            Self::DeadOps(reply) => reply.ops.iter().map(dead_line).collect(),
+            Self::DeadOp(reply) => vec![reply.json.clone()],
+            Self::Replayed(reply) => vec![replayed_line(reply)],
+            Self::Audit(reply) => reply.rows.iter().map(audit_line).collect(),
+            Self::Empty(_) => vec!["ok".to_owned()],
         }
     }
+}
+
+/// The export without its blobs, which belong in the file and not on a terminal.
+#[derive(serde::Serialize)]
+struct ExportSummary {
+    uid: u32,
+    data_version: u32,
+    nickname: String,
+    level: u32,
+    blocks: usize,
+    exported_at_ms: u64,
+}
+
+impl ExportSummary {
+    fn of(export: &v1::PlayerExport) -> Self {
+        Self {
+            uid: export.uid,
+            data_version: export.data_version,
+            nickname: export.nickname.clone(),
+            level: export.level,
+            blocks: export.blocks.len(),
+            exported_at_ms: export.exported_at_ms,
+        }
+    }
+}
+
+fn export_line(export: &v1::PlayerExport, file: &Path) -> String {
+    let v1::PlayerExport {
+        uid,
+        data_version,
+        blocks,
+        ..
+    } = export;
+    let count = blocks.len();
+    format!(
+        "exported {uid} at data version {data_version} with {count} blocks to {}",
+        file.display()
+    )
+}
+
+fn standing_line(standing: &v1::PlayerStandingReply) -> String {
+    let v1::PlayerStandingReply {
+        uid,
+        banned_until_ms,
+        deleted_at_ms,
+        purge_after_ms,
+    } = standing;
+    format!(
+        "{uid}  banned until {banned_until_ms}  deleted at {deleted_at_ms}  \
+         purge after {purge_after_ms}"
+    )
+}
+
+fn dead_line(op: &v1::DeadOp) -> String {
+    let v1::DeadOp {
+        uid,
+        seq,
+        kind,
+        reason,
+        parked_at_ms,
+        ..
+    } = op;
+    format!("{uid}  {seq}  kind {kind}  parked at {parked_at_ms}  {reason}")
+}
+
+fn replayed_line(reply: &v1::ReplayDeadOpReply) -> String {
+    match reply.duplicate {
+        true => format!("already queued as seq {}", reply.seq),
+        false => format!("queued as seq {}", reply.seq),
+    }
+}
+
+fn audit_line(row: &v1::AuditRow) -> String {
+    let v1::AuditRow {
+        at_ms,
+        caller,
+        op,
+        region,
+        target_uid,
+        outcome,
+        ..
+    } = row;
+    format!("{at_ms}  {caller}  {op}  {region}  {target_uid}  {outcome}")
 }
 
 fn account_line(account: &v1::Account) -> String {
@@ -171,5 +292,49 @@ mod tests {
         for (code, exit) in cases {
             assert_eq!(exit_code(code), exit, "{code:?}");
         }
+    }
+
+    #[test]
+    fn an_export_prints_without_its_blobs() {
+        let export = v1::PlayerExport {
+            format: 1,
+            uid: 100_000_001,
+            data_version: 4,
+            nickname: "Traveler".to_owned(),
+            player_blob: vec![7; 64],
+            blocks: vec![v1::ExportBlock::default(); 3],
+            ..v1::PlayerExport::default()
+        };
+        let reply = Reply::Exported(export, PathBuf::from("save.bin"));
+
+        let text = reply.render(Output::Text);
+        let json: serde_json::Value = serde_json::from_str(&reply.render(Output::Json)).unwrap();
+
+        assert_eq!(
+            text,
+            "exported 100000001 at data version 4 with 3 blocks to save.bin"
+        );
+        assert_eq!(json["blocks"], 3);
+        assert!(json.get("player_blob").is_none());
+    }
+
+    #[test]
+    fn audit_rows_print_one_line_each() {
+        let reply = Reply::Audit(v1::ListAuditReply {
+            rows: vec![v1::AuditRow {
+                id: 3,
+                at_ms: 1_800_000_000_000,
+                caller: "token ops".to_owned(),
+                op: "kick".to_owned(),
+                region: "dev".to_owned(),
+                target_uid: 100_000_001,
+                outcome: "ok".to_owned(),
+            }],
+        });
+
+        assert_eq!(
+            reply.render(Output::Text),
+            "1800000000000  token ops  kick  dev  100000001  ok"
+        );
     }
 }

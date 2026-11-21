@@ -2,6 +2,8 @@ use std::net::IpAddr;
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 use tonic::codegen::http::Uri;
 use tonic::codegen::http::uri::Authority;
 
@@ -45,6 +47,18 @@ pub enum Command {
     Player(PlayerCommand),
     #[command(subcommand)]
     Server(ServerCommand),
+    #[command(subcommand)]
+    Mail(MailCommand),
+    #[command(subcommand)]
+    Activity(ActivityCommand),
+    #[command(subcommand)]
+    OfflineOp(OfflineOpCommand),
+    #[command(subcommand)]
+    Proto(ProtoCommand),
+    #[command(subcommand)]
+    Maintenance(MaintenanceCommand),
+    #[command(subcommand)]
+    Audit(AuditCommand),
     /// Runs a command line on a game that registered it.
     Run {
         #[arg(long)]
@@ -73,6 +87,28 @@ pub enum AccountCommand {
     Permissions {
         account_id: u32,
         permissions: String,
+    },
+    /// Every account holding exactly FROM gets TO.
+    PermissionsReplace {
+        from: String,
+        to: String,
+    },
+    /// Permanent without `--until`.
+    Ban {
+        account_id: u32,
+        #[arg(long, value_parser = parse_time)]
+        until: Option<OffsetDateTime>,
+        #[arg(long, default_value = "")]
+        reason: String,
+    },
+    Unban {
+        account_id: u32,
+    },
+    Delete {
+        account_id: u32,
+    },
+    Reactivate {
+        account_id: u32,
     },
 }
 
@@ -145,6 +181,51 @@ pub enum PlayerCommand {
         uid: u32,
         state: Switch,
     },
+    Unlockmap {
+        uid: u32,
+    },
+    /// A moderation verdict on the nickname or signature the player set.
+    AuditResult {
+        uid: u32,
+        kind: AuditKind,
+        content: String,
+        verdict: Verdict,
+    },
+    /// `currency` is its item id; the balance may go below zero.
+    ChargeBack {
+        uid: u32,
+        currency: u32,
+        amount: u32,
+    },
+    /// Permanent without `--until`.
+    Ban {
+        uid: u32,
+        #[arg(long, value_parser = parse_time)]
+        until: Option<OffsetDateTime>,
+        #[arg(long, default_value = "")]
+        reason: String,
+    },
+    Unban {
+        uid: u32,
+    },
+    Delete {
+        uid: u32,
+    },
+    Reactivate {
+        uid: u32,
+    },
+    /// The last save; an online player's unsaved changes are not in it.
+    Export {
+        uid: u32,
+        file: PathBuf,
+    },
+    /// Replaces the whole stored player; it must be offline.
+    Import {
+        uid: u32,
+        file: PathBuf,
+        #[arg(long)]
+        expected_version: u32,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -172,6 +253,183 @@ pub enum ServerCommand {
         seconds: u32,
         text: String,
     },
+    /// The live quest report of one game, the lowest live one without `--server`.
+    QuestReport {
+        #[arg(long)]
+        server: Option<u32>,
+        #[arg(long)]
+        json: bool,
+        /// One main quest; every one when left out.
+        #[arg(long)]
+        main: Option<u32>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum MailCommand {
+    #[command(subcommand)]
+    Global(GlobalMailCommand),
+}
+
+#[derive(Debug, Subcommand)]
+pub enum GlobalMailCommand {
+    Send {
+        title: String,
+        content: String,
+        #[arg(long = "item", value_parser = parse_item)]
+        items: Vec<ItemArg>,
+        #[arg(long, default_value = "")]
+        sender: String,
+        #[arg(long, default_value_t = 0)]
+        expire_days: u32,
+        /// The send time when left out.
+        #[arg(long, value_parser = parse_time)]
+        begin: Option<OffsetDateTime>,
+        #[arg(long, value_parser = parse_time)]
+        end: OffsetDateTime,
+        /// Accounts created at or after it never get the mail; the send time when left out.
+        #[arg(long, value_parser = parse_time)]
+        created_before: Option<OffsetDateTime>,
+    },
+    Revoke {
+        id: u32,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ActivityCommand {
+    #[command(subcommand)]
+    Calendar(CalendarCommand),
+}
+
+#[derive(Debug, Subcommand)]
+pub enum CalendarCommand {
+    #[command(subcommand)]
+    Set(CalendarSet),
+    Remove {
+        kind: CalendarKind,
+        id: u32,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum CalendarSet {
+    Activity {
+        schedule_id: u32,
+        activity_id: u32,
+        #[arg(value_parser = parse_time)]
+        begin: OffsetDateTime,
+        #[arg(value_parser = parse_time)]
+        end: OffsetDateTime,
+        /// `KIND:P,...`, a `NewActivityCondType` code and its params; every one must hold.
+        #[arg(long = "cond", value_parser = parse_condition)]
+        conditions: Vec<ConditionArg>,
+    },
+    Banner {
+        schedule_id: u32,
+        banner_id: u32,
+        #[arg(value_parser = parse_time)]
+        begin: OffsetDateTime,
+        #[arg(value_parser = parse_time)]
+        end: OffsetDateTime,
+        #[arg(long = "cond", value_parser = parse_condition)]
+        conditions: Vec<ConditionArg>,
+        /// The encoded `BannerOverridesBin`, sent as is; the row's lists without it.
+        #[arg(long)]
+        payload: Option<PathBuf>,
+    },
+    BattlePass {
+        season_id: u32,
+        schedule_row: u32,
+        #[arg(value_parser = parse_time)]
+        begin: OffsetDateTime,
+        #[arg(value_parser = parse_time)]
+        end: OffsetDateTime,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum OfflineOpCommand {
+    #[command(subcommand)]
+    Dead(DeadCommand),
+}
+
+#[derive(Debug, Subcommand)]
+pub enum DeadCommand {
+    List {
+        #[arg(long)]
+        uid: Option<u32>,
+        #[arg(long, default_value_t = 0)]
+        limit: u32,
+    },
+    Show {
+        uid: u32,
+        seq: u64,
+    },
+    Replay {
+        uid: u32,
+        seq: u64,
+    },
+    Discard {
+        uid: u32,
+        seq: u64,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ProtoCommand {
+    /// `<Message>.<field>=<number>`, as in `SceneEntityInfo.entity_id=9`.
+    Remap {
+        version: String,
+        #[arg(required = true, value_parser = parse_remap)]
+        entries: Vec<RemapArg>,
+    },
+    Clear {
+        version: String,
+    },
+    /// `dir` is a path on the gate hosts.
+    Load {
+        version: String,
+        dir: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum MaintenanceCommand {
+    Set {
+        region: String,
+        #[arg(long, value_parser = parse_time)]
+        begin: OffsetDateTime,
+        #[arg(long, value_parser = parse_time)]
+        end: OffsetDateTime,
+        #[arg(long, default_value = "")]
+        message: String,
+        #[arg(long, default_value = "")]
+        url: String,
+        #[arg(long = "allow-ip")]
+        allow_ips: Vec<IpAddr>,
+    },
+    Clear {
+        region: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AuditCommand {
+    /// Newest first.
+    List {
+        #[arg(long, value_parser = parse_time)]
+        since: Option<OffsetDateTime>,
+        #[arg(long, value_parser = parse_time)]
+        until: Option<OffsetDateTime>,
+        /// The audit form, such as `token ops` or `player 100000001`.
+        #[arg(long)]
+        caller: Option<String>,
+        #[arg(long)]
+        uid: Option<u32>,
+        #[arg(long, default_value_t = 0)]
+        limit: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -192,6 +450,38 @@ pub enum Switch {
     Off,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum AuditKind {
+    Nickname,
+    Signature,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Verdict {
+    Pass,
+    Fail,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum CalendarKind {
+    Activity,
+    Banner,
+    BattlePass,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConditionArg {
+    pub kind: u32,
+    pub params: Vec<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemapArg {
+    pub message: String,
+    pub field: String,
+    pub number: u32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ItemArg {
     pub item_id: u32,
@@ -208,6 +498,44 @@ fn parse_item(text: &str) -> Result<ItemArg, String> {
     };
 
     Ok(ItemArg { item_id, count })
+}
+
+/// RFC 3339, as in `2026-11-20T18:00:00Z`.
+fn parse_time(text: &str) -> Result<OffsetDateTime, String> {
+    OffsetDateTime::parse(text, &Rfc3339)
+        .map_err(|error| format!("{text:?} is not RFC 3339: {error}"))
+}
+
+/// `KIND:P,...`, as in `3:20,1`; `KIND:` takes no params.
+fn parse_condition(text: &str) -> Result<ConditionArg, String> {
+    let malformed = || format!("{text:?} is not KIND:P,...");
+    let (kind, params) = text.split_once(':').ok_or_else(malformed)?;
+    let kind = kind.parse().map_err(|_| malformed())?;
+    let params = params
+        .split(',')
+        .filter(|param| !param.is_empty())
+        .map(str::parse)
+        .collect::<Result<Vec<u32>, _>>()
+        .map_err(|_| malformed())?;
+
+    Ok(ConditionArg { kind, params })
+}
+
+/// `<Message>.<field>=<number>`; the message is everything before the last dot.
+fn parse_remap(text: &str) -> Result<RemapArg, String> {
+    let malformed = || format!("{text:?} is not <Message>.<field>=<number>");
+    let (path, number) = text.split_once('=').ok_or_else(malformed)?;
+    let (message, field) = path.rsplit_once('.').ok_or_else(malformed)?;
+    if message.is_empty() || field.is_empty() {
+        return Err(malformed());
+    }
+    let number = number.parse().map_err(|_| malformed())?;
+
+    Ok(RemapArg {
+        message: message.to_owned(),
+        field: field.to_owned(),
+        number,
+    })
 }
 
 /// A token sent over plain `http://` must not leave the host; userinfo would hide the real host.
@@ -438,5 +766,236 @@ mod tests {
             panic!("not a run");
         };
         assert_eq!((uid, line.join(" ")), (Some(7), "give 202".to_owned()));
+    }
+
+    #[test]
+    fn maintenance_times_parse_as_rfc3339() {
+        let args = [
+            "maintenance",
+            "set",
+            "east",
+            "--begin",
+            "2026-11-20T18:00:00Z",
+            "--end",
+            "2026-11-20T20:00:00+01:00",
+            "--allow-ip",
+            "10.0.0.1",
+        ];
+        let Command::Maintenance(MaintenanceCommand::Set {
+            region,
+            begin,
+            end,
+            allow_ips,
+            ..
+        }) = parse(&args).command
+        else {
+            panic!("not a maintenance set");
+        };
+        assert_eq!(region, "east");
+        assert_eq!(begin.unix_timestamp(), 1_795_197_600);
+        assert_eq!(end.unix_timestamp(), 1_795_201_200);
+        assert_eq!(allow_ips, ["10.0.0.1".parse::<IpAddr>().unwrap()]);
+        assert!(parse_time("2026-11-20 18:00").is_err());
+    }
+
+    #[test]
+    fn calendar_conditions_parse_as_kind_and_params() {
+        let args = [
+            "activity",
+            "calendar",
+            "set",
+            "activity",
+            "5072001",
+            "5072",
+            "2026-11-20T18:00:00Z",
+            "2026-11-27T18:00:00Z",
+            "--cond",
+            "3:20,1",
+            "--cond",
+            "7:",
+        ];
+        let Command::Activity(ActivityCommand::Calendar(CalendarCommand::Set(
+            CalendarSet::Activity {
+                schedule_id,
+                activity_id,
+                conditions,
+                ..
+            },
+        ))) = parse(&args).command
+        else {
+            panic!("not a calendar set");
+        };
+        assert_eq!((schedule_id, activity_id), (5_072_001, 5072));
+        let expected = [
+            ConditionArg {
+                kind: 3,
+                params: vec![20, 1],
+            },
+            ConditionArg {
+                kind: 7,
+                params: Vec::new(),
+            },
+        ];
+        assert_eq!(conditions, expected);
+        assert!(parse_condition("3").is_err());
+        assert!(parse_condition("3:x").is_err());
+    }
+
+    #[test]
+    fn proto_remap_entries_parse_as_message_field_and_number() {
+        let args = [
+            "proto",
+            "remap",
+            "v72",
+            "SceneEntityInfo.entity_id=9",
+            "A.B.c=3",
+        ];
+        let Command::Proto(ProtoCommand::Remap { version, entries }) = parse(&args).command else {
+            panic!("not a remap");
+        };
+        assert_eq!(version, "v72");
+        let expected = [
+            RemapArg {
+                message: "SceneEntityInfo".to_owned(),
+                field: "entity_id".to_owned(),
+                number: 9,
+            },
+            RemapArg {
+                message: "A.B".to_owned(),
+                field: "c".to_owned(),
+                number: 3,
+            },
+        ];
+        assert_eq!(entries, expected);
+        for bad in [
+            "entity_id=9",
+            "Scene.entity_id",
+            "Scene.entity_id=x",
+            ".f=1",
+            "M.=1",
+        ] {
+            assert!(parse_remap(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn audit_result_parses_kind_content_and_verdict() {
+        let args = [
+            "player",
+            "audit-result",
+            "100000001",
+            "nickname",
+            "Traveler",
+            "pass",
+        ];
+        let Command::Player(PlayerCommand::AuditResult {
+            uid,
+            kind,
+            content,
+            verdict,
+        }) = parse(&args).command
+        else {
+            panic!("not an audit result");
+        };
+        assert_eq!(
+            (uid, kind, verdict),
+            (100_000_001, AuditKind::Nickname, Verdict::Pass)
+        );
+        assert_eq!(content, "Traveler");
+    }
+
+    #[test]
+    fn a_ban_without_until_is_permanent() {
+        let Command::Player(PlayerCommand::Ban { until, reason, .. }) =
+            parse(&["player", "ban", "100000001", "--reason", "cheating"]).command
+        else {
+            panic!("not a ban");
+        };
+        assert_eq!((until, reason.as_str()), (None, "cheating"));
+
+        let args = ["account", "ban", "7", "--until", "2027-01-01T00:00:00Z"];
+        let Command::Account(AccountCommand::Ban { until, .. }) = parse(&args).command else {
+            panic!("not a ban");
+        };
+        assert_eq!(until.unwrap().unix_timestamp(), 1_798_761_600);
+    }
+
+    #[test]
+    fn import_needs_the_expected_version() {
+        let full = [
+            "open-shen-cli",
+            "--token",
+            "t",
+            "player",
+            "import",
+            "1",
+            "save.bin",
+        ];
+        assert!(Cli::try_parse_from(full).is_err());
+
+        let args = [
+            "player",
+            "import",
+            "1",
+            "save.bin",
+            "--expected-version",
+            "4",
+        ];
+        let Command::Player(PlayerCommand::Import {
+            expected_version, ..
+        }) = parse(&args).command
+        else {
+            panic!("not an import");
+        };
+        assert_eq!(expected_version, 4);
+    }
+
+    #[test]
+    fn a_global_mail_needs_an_end() {
+        let full = [
+            "open-shen-cli",
+            "--token",
+            "t",
+            "mail",
+            "global",
+            "send",
+            "Hi",
+            "Body",
+        ];
+        assert!(Cli::try_parse_from(full).is_err());
+
+        let args = [
+            "mail",
+            "global",
+            "send",
+            "Hi",
+            "Body",
+            "--item",
+            "201:300",
+            "--end",
+            "2027-01-01T00:00:00Z",
+        ];
+        let Command::Mail(MailCommand::Global(GlobalMailCommand::Send {
+            items,
+            begin,
+            created_before,
+            ..
+        })) = parse(&args).command
+        else {
+            panic!("not a global mail");
+        };
+        assert_eq!(items.len(), 1);
+        assert_eq!((begin, created_before), (None, None));
+    }
+
+    #[test]
+    fn a_calendar_remove_names_its_kind() {
+        let args = ["activity", "calendar", "remove", "battle-pass", "12"];
+        let Command::Activity(ActivityCommand::Calendar(CalendarCommand::Remove { kind, id })) =
+            parse(&args).command
+        else {
+            panic!("not a calendar remove");
+        };
+        assert_eq!((kind, id), (CalendarKind::BattlePass, 12));
     }
 }

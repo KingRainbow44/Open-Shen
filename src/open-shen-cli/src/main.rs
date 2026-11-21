@@ -3,18 +3,26 @@
 mod args;
 mod output;
 
+use std::path::Path;
 use std::process::ExitCode;
 
 use clap::Parser;
 use open_shen_admin_api::v1;
 use open_shen_admin_api::v1::admin_service_client::AdminServiceClient;
+use prost::Message;
+use time::OffsetDateTime;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tonic::metadata::MetadataValue;
 use tonic::service::interceptor::InterceptedService;
 use tonic::transport::{Certificate, Channel, ClientTlsConfig, Endpoint};
 use tonic::{Code, Request, Status};
 
-use crate::args::{AccountCommand, Cli, Command, ItemArg, PlayerCommand, ServerCommand, Switch};
+use crate::args::{
+    AccountCommand, ActivityCommand, AuditCommand, CalendarCommand, CalendarKind, CalendarSet, Cli,
+    Command, ConditionArg, DeadCommand, GlobalMailCommand, ItemArg, MailCommand,
+    MaintenanceCommand, OfflineOpCommand, PlayerCommand, ProtoCommand, ServerCommand, Switch,
+    Verdict,
+};
 use crate::output::Reply;
 
 const MAX_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
@@ -89,6 +97,33 @@ async fn run(cli: &Cli) -> Result<Reply, Failure> {
         Command::Account(command) => account(&mut client, command).await?,
         Command::Player(command) => player(&mut client, region, command).await?,
         Command::Server(command) => server(&mut client, region, command).await?,
+        Command::Mail(MailCommand::Global(command)) => {
+            global_mail(&mut client, region, command).await?
+        }
+        Command::Activity(ActivityCommand::Calendar(command)) => {
+            calendar(&mut client, region, command).await?
+        }
+        Command::OfflineOp(OfflineOpCommand::Dead(command)) => {
+            dead_op(&mut client, region, command).await?
+        }
+        Command::Proto(command) => proto(&mut client, region, command).await?,
+        Command::Maintenance(command) => maintenance(&mut client, command).await?,
+        Command::Audit(AuditCommand::List {
+            since,
+            until,
+            caller,
+            uid,
+            limit,
+        }) => {
+            let request = v1::ListAuditRequest {
+                since_ms: optional_millis(*since)?,
+                until_ms: optional_millis(*until)?,
+                caller: caller.clone().unwrap_or_default(),
+                target_uid: uid.unwrap_or_default(),
+                limit: *limit,
+            };
+            Reply::Audit(client.list_audit(request).await?.into_inner())
+        }
         Command::Run { uid, line } => {
             let request = v1::RunCommandRequest {
                 region,
@@ -164,6 +199,40 @@ async fn account(client: &mut Client, command: &AccountCommand) -> Result<Reply,
                 permissions: permissions.clone(),
             };
             client.set_permissions(request).await?
+        }
+        AccountCommand::PermissionsReplace { from, to } => {
+            let request = v1::ReplacePermissionsRequest {
+                from: from.clone(),
+                to: to.clone(),
+            };
+            let reply = client.replace_permissions(request).await?;
+            return Ok(Reply::Replaced(reply.into_inner()));
+        }
+        AccountCommand::Ban {
+            account_id,
+            until,
+            reason,
+        } => {
+            let request = v1::BanAccountRequest {
+                account_id: *account_id,
+                until_ms: optional_millis(*until)?,
+                reason: reason.clone(),
+            };
+            client.ban_account(request).await?
+        }
+        AccountCommand::Unban { account_id } => {
+            client
+                .unban_account(account_id_request(*account_id))
+                .await?
+        }
+        AccountCommand::Delete { account_id } => {
+            client
+                .delete_account(account_id_request(*account_id))
+                .await?
+        }
+        AccountCommand::Reactivate { account_id } => {
+            let request = account_id_request(*account_id);
+            client.reactivate_account(request).await?
         }
     };
 
@@ -308,6 +377,82 @@ async fn player(
             let on = *state == Switch::On;
             (*uid, Op::Godmode(v1::Godmode { on }))
         }
+        PlayerCommand::Unlockmap { uid } => (*uid, Op::UnlockMap(v1::UnlockMap {})),
+        PlayerCommand::AuditResult {
+            uid,
+            kind,
+            content,
+            verdict,
+        } => {
+            let kind = match kind {
+                args::AuditKind::Nickname => v1::audit_result::Kind::Nickname,
+                args::AuditKind::Signature => v1::audit_result::Kind::Signature,
+            };
+            let verdict = v1::AuditResult {
+                kind: kind as i32,
+                content: content.clone(),
+                pass: *verdict == Verdict::Pass,
+            };
+            (*uid, Op::AuditResult(verdict))
+        }
+        PlayerCommand::ChargeBack {
+            uid,
+            currency,
+            amount,
+        } => {
+            let charge = v1::ChargeBack {
+                currency: *currency,
+                amount: *amount,
+            };
+            (*uid, Op::ChargeBack(charge))
+        }
+        PlayerCommand::Ban { uid, until, reason } => {
+            let request = v1::BanPlayerRequest {
+                region,
+                uid: *uid,
+                until_ms: optional_millis(*until)?,
+                reason: reason.clone(),
+            };
+            let reply = client.ban_player(request).await?;
+            return Ok(Reply::Standing(reply.into_inner()));
+        }
+        PlayerCommand::Unban { uid } => {
+            let reply = client.unban_player(player_id(region, *uid)).await?;
+            return Ok(Reply::Standing(reply.into_inner()));
+        }
+        PlayerCommand::Delete { uid } => {
+            let reply = client.delete_player(player_id(region, *uid)).await?;
+            return Ok(Reply::Standing(reply.into_inner()));
+        }
+        PlayerCommand::Reactivate { uid } => {
+            let reply = client.reactivate_player(player_id(region, *uid)).await?;
+            return Ok(Reply::Standing(reply.into_inner()));
+        }
+        PlayerCommand::Export { uid, file } => {
+            let request = v1::ExportPlayerRequest { region, uid: *uid };
+            let export = client.export_player(request).await?.into_inner();
+            let written = std::fs::write(file, export.encode_to_vec());
+            written.map_err(|error| usage_io("writing", file, &error))?;
+            return Ok(Reply::Exported(export, file.clone()));
+        }
+        PlayerCommand::Import {
+            uid,
+            file,
+            expected_version,
+        } => {
+            let bytes = std::fs::read(file).map_err(|error| usage_io("reading", file, &error))?;
+            let export = v1::PlayerExport::decode(bytes.as_slice()).map_err(|error| {
+                Failure::Usage(format!("{} is not an export: {error}", file.display()))
+            })?;
+            let request = v1::ImportPlayerRequest {
+                region,
+                uid: *uid,
+                export: Some(export),
+                expected_data_version: *expected_version,
+            };
+            let reply = client.import_player(request).await?;
+            return Ok(Reply::Imported(*uid, reply.into_inner()));
+        }
     };
 
     let request = v1::RunOpRequest {
@@ -342,14 +487,298 @@ async fn server(
             text: text.clone(),
             seconds: *seconds,
         }),
+        ServerCommand::QuestReport { json, main, .. } => Op::QuestReport(v1::QuestReport {
+            json: *json,
+            main_id: main.unwrap_or_default(),
+        }),
+    };
+    let server_id = match command {
+        ServerCommand::QuestReport { server, .. } => server.unwrap_or_default(),
+        _ => 0,
     };
     let request = v1::RunOpRequest {
         region,
+        server_id,
         op: Some(op),
         ..v1::RunOpRequest::default()
     };
 
     Ok(Reply::Op(client.run_op(request).await?.into_inner()))
+}
+
+async fn global_mail(
+    client: &mut Client,
+    region: String,
+    command: &GlobalMailCommand,
+) -> Result<Reply, Failure> {
+    let reply = match command {
+        GlobalMailCommand::Send {
+            title,
+            content,
+            items,
+            sender,
+            expire_days,
+            begin,
+            end,
+            created_before,
+        } => {
+            let mail = v1::SendMail {
+                title: title.clone(),
+                content: content.clone(),
+                sender: sender.clone(),
+                items: items.iter().copied().map(stack).collect(),
+                expire_days: *expire_days,
+            };
+            let begin = begin.unwrap_or_else(OffsetDateTime::now_utc);
+            let request = v1::SendGlobalMailRequest {
+                region,
+                mail: Some(mail),
+                begin_at_ms: millis(begin)?,
+                end_at_ms: millis(*end)?,
+                created_before_ms: optional_millis(*created_before)?,
+            };
+            Reply::GlobalMail(client.send_global_mail(request).await?.into_inner())
+        }
+        GlobalMailCommand::Revoke { id } => {
+            let request = v1::RevokeGlobalMailRequest { region, id: *id };
+            Reply::Empty(client.revoke_global_mail(request).await?.into_inner())
+        }
+    };
+
+    Ok(reply)
+}
+
+async fn calendar(
+    client: &mut Client,
+    region: String,
+    command: &CalendarCommand,
+) -> Result<Reply, Failure> {
+    let set = match command {
+        CalendarCommand::Remove { kind, id } => {
+            let key = v1::CalendarKey {
+                kind: calendar_kind(*kind) as i32,
+                id: *id,
+            };
+            let request = v1::RemoveCalendarEntriesRequest {
+                region,
+                keys: vec![key],
+            };
+            let reply = client.remove_calendar_entries(request).await?;
+            return Ok(Reply::Empty(reply.into_inner()));
+        }
+        CalendarCommand::Set(set) => set,
+    };
+
+    let entry = calendar_entry(set)?;
+    let request = v1::SetCalendarEntriesRequest {
+        region,
+        entries: vec![entry],
+    };
+    let reply = client.set_calendar_entries(request).await?;
+
+    Ok(Reply::Empty(reply.into_inner()))
+}
+
+fn calendar_entry(set: &CalendarSet) -> Result<v1::CalendarEntry, Failure> {
+    let entry = match set {
+        CalendarSet::Activity {
+            schedule_id,
+            activity_id,
+            begin,
+            end,
+            conditions,
+        } => v1::CalendarEntry {
+            kind: v1::CalendarKind::Activity as i32,
+            id: *schedule_id,
+            ref_id: *activity_id,
+            begin_at_ms: millis(*begin)?,
+            end_at_ms: millis(*end)?,
+            conditions: conditions.iter().map(calendar_condition).collect(),
+            payload: Vec::new(),
+        },
+        CalendarSet::Banner {
+            schedule_id,
+            banner_id,
+            begin,
+            end,
+            conditions,
+            payload,
+        } => {
+            let payload = match payload {
+                Some(path) => {
+                    std::fs::read(path).map_err(|error| usage_io("reading", path, &error))?
+                }
+                None => Vec::new(),
+            };
+            v1::CalendarEntry {
+                kind: v1::CalendarKind::GachaBanner as i32,
+                id: *schedule_id,
+                ref_id: *banner_id,
+                begin_at_ms: millis(*begin)?,
+                end_at_ms: millis(*end)?,
+                conditions: conditions.iter().map(calendar_condition).collect(),
+                payload,
+            }
+        }
+        CalendarSet::BattlePass {
+            season_id,
+            schedule_row,
+            begin,
+            end,
+        } => v1::CalendarEntry {
+            kind: v1::CalendarKind::BattlePassSeason as i32,
+            id: *season_id,
+            ref_id: *schedule_row,
+            begin_at_ms: millis(*begin)?,
+            end_at_ms: millis(*end)?,
+            conditions: Vec::new(),
+            payload: Vec::new(),
+        },
+    };
+
+    Ok(entry)
+}
+
+fn calendar_condition(condition: &ConditionArg) -> v1::CalendarCondition {
+    v1::CalendarCondition {
+        kind: condition.kind,
+        params: condition.params.clone(),
+    }
+}
+
+fn calendar_kind(kind: CalendarKind) -> v1::CalendarKind {
+    match kind {
+        CalendarKind::Activity => v1::CalendarKind::Activity,
+        CalendarKind::Banner => v1::CalendarKind::GachaBanner,
+        CalendarKind::BattlePass => v1::CalendarKind::BattlePassSeason,
+    }
+}
+
+async fn dead_op(
+    client: &mut Client,
+    region: String,
+    command: &DeadCommand,
+) -> Result<Reply, Failure> {
+    let (uid, seq) = match command {
+        DeadCommand::List { uid, limit } => {
+            let request = v1::ListDeadOpsRequest {
+                region,
+                uid: uid.unwrap_or_default(),
+                limit: *limit,
+                ..v1::ListDeadOpsRequest::default()
+            };
+            return Ok(Reply::DeadOps(
+                client.list_dead_ops(request).await?.into_inner(),
+            ));
+        }
+        DeadCommand::Show { uid, seq }
+        | DeadCommand::Replay { uid, seq }
+        | DeadCommand::Discard { uid, seq } => (*uid, *seq),
+    };
+    let request = v1::DeadOpRequest { region, uid, seq };
+
+    let reply = match command {
+        DeadCommand::Show { .. } => Reply::DeadOp(client.show_dead_op(request).await?.into_inner()),
+        DeadCommand::Replay { .. } => {
+            Reply::Replayed(client.replay_dead_op(request).await?.into_inner())
+        }
+        _ => Reply::Empty(client.discard_dead_op(request).await?.into_inner()),
+    };
+
+    Ok(reply)
+}
+
+async fn proto(
+    client: &mut Client,
+    region: String,
+    command: &ProtoCommand,
+) -> Result<Reply, Failure> {
+    let reply = match command {
+        ProtoCommand::Remap { version, entries } => {
+            let entries = entries.iter().map(|entry| v1::ProtoRemapEntry {
+                message: entry.message.clone(),
+                field: entry.field.clone(),
+                number: entry.number,
+            });
+            let request = v1::RemapProtoRequest {
+                region,
+                version: version.clone(),
+                entries: entries.collect(),
+            };
+            client.remap_proto(request).await?
+        }
+        ProtoCommand::Clear { version } => {
+            let request = v1::ProtoVersionRequest {
+                region,
+                version: version.clone(),
+            };
+            client.clear_proto_remaps(request).await?
+        }
+        ProtoCommand::Load { version, dir } => {
+            let request = v1::LoadProtoSchemaRequest {
+                region,
+                version: version.clone(),
+                dir: dir.clone(),
+            };
+            client.load_proto_schema(request).await?
+        }
+    };
+
+    Ok(Reply::Op(reply.into_inner()))
+}
+
+async fn maintenance(client: &mut Client, command: &MaintenanceCommand) -> Result<Reply, Failure> {
+    let reply = match command {
+        MaintenanceCommand::Set {
+            region,
+            begin,
+            end,
+            message,
+            url,
+            allow_ips,
+        } => {
+            let request = v1::SetMaintenanceRequest {
+                region: region.clone(),
+                begin: begin.unix_timestamp(),
+                end: end.unix_timestamp(),
+                url: url.clone(),
+                message: message.clone(),
+                allow_ips: allow_ips.iter().map(ToString::to_string).collect(),
+            };
+            client.set_maintenance(request).await?
+        }
+        MaintenanceCommand::Clear { region } => {
+            let request = v1::RegionRequest {
+                region: region.clone(),
+            };
+            client.clear_maintenance(request).await?
+        }
+    };
+
+    Ok(Reply::Empty(reply.into_inner()))
+}
+
+/// Unix milliseconds; a time before 1970 is a usage error.
+fn millis(time: OffsetDateTime) -> Result<u64, Failure> {
+    let millis = time.unix_timestamp_nanos() / 1_000_000;
+    u64::try_from(millis).map_err(|_| Failure::Usage(format!("{time} is before 1970")))
+}
+
+/// 0 when left out, which every API field reads as unset.
+fn optional_millis(time: Option<OffsetDateTime>) -> Result<u64, Failure> {
+    time.map_or(Ok(0), millis)
+}
+
+fn account_id_request(account_id: u32) -> v1::AccountIdRequest {
+    v1::AccountIdRequest { account_id }
+}
+
+fn player_id(region: String, uid: u32) -> v1::PlayerIdRequest {
+    v1::PlayerIdRequest { region, uid }
+}
+
+fn usage_io(doing: &str, path: &Path, error: &std::io::Error) -> Failure {
+    Failure::Usage(format!("{doing} {}: {error}", path.display()))
 }
 
 /// tonic's own text is only "transport error"; the cause sits further down the chain.
