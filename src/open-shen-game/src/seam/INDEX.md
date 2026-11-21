@@ -37,9 +37,15 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** take fall damage and open the character screen; it shows the avatar's
     current HP, not full. Log out and in again; the character screen shows the same HP.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler and the `EnterDungeon`
-  intent executor (world-dungeon's `enter` from the player's scene and the point, no player-side
-  checks yet) and the `DungeonSettled` route to `DungeonSettleNotify` (result, close and use time, creator, fail
-  conds; no rewards or settle shows). Its in-game checks are on world-dungeon's index.
+  intent executor (player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
+  on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, world-dungeon's candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a candidate team
+  whole and then disbanded), the `CandidateTeamChanged` route to
+  `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
+  `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
+  (result, close and use time, creator, fail conds; no settle shows). Its in-game checks are on
+  world-dungeon's and player-core's dungeon records indexes.
+  - [ ] **In-game:** with an account below a domain's level, open its entrance and press enter;
+    the client shows the level limit and nothing loads.
 - `equip.rs`: The `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq` handlers: official
   `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`) and `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`),
   then player-core's `equip`, and `upgrade_in_order` (the 3.4 pair when its count is set, then
@@ -96,7 +102,10 @@ and info hooks, and the moderation callout.
   hint. A failed roll answers `FAIL`, and a drop that can reach an item `classify` refuses answers
   `GADGET_INTERACT_COND_NOT_MEET`, unless it is a `useOnGain` material or coin 131 or 145 landing
   on the ground, which opens the chest and waits there. A picked `useOnGain` material is used,
-  not granted: an energy particle or orb goes to world-combat's `use_energy_item`.
+  not granted: an energy particle or orb goes to world-combat's `use_energy_item`. A reward statue
+  takes world-dungeon's statue path first (`OPEN_STATUE`): `statue::plan`, `check_cost`, the
+  statue's drop rolled once (twice for condensed resin), `FAIL` on an empty roll, `check_loose`,
+  then `pay`, `grant` under `DUNGEON_STATUE_DROP` and `statue::apply`; a `Start` op only checks.
   - [ ] **In-game:** with a full team, pick up an energy particle a monster dropped; the on-field
     avatar's burst bar rises more than the off-field ones, and the particle is not in the bag.
   - [ ] **In-game:** on the 7.2.0 pack (drop and reliquary weight overlays seeded), open a

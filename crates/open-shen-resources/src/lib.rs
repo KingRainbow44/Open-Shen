@@ -93,7 +93,9 @@ pub use excel::daily_task::{
     CityTaskOpenRow, DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow,
     DailyTaskRow, DailyTaskTables, DailyTaskType,
 };
-pub use excel::dungeon::{DungeonChallengeRow, DungeonPassCond, DungeonPassRow, DungeonRow};
+pub use excel::dungeon::{
+    DungeonChallengeRow, DungeonEntryRow, DungeonPassCond, DungeonPassRow, DungeonRow,
+};
 pub use excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
 pub use excel::gacha::{
     GachaBannerRow, GachaGuaranteeRow, GachaItemParentType, GachaItemType, GachaPoolRow,

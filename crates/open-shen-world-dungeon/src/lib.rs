@@ -1,5 +1,6 @@
 //! The world side of dungeons: instances, pass rules, entering and quitting, revives, settle.
 
+pub mod candidate;
 pub mod config;
 pub mod def;
 pub mod enter;
@@ -8,9 +9,12 @@ pub mod events;
 mod handlers;
 pub mod instance;
 pub mod pass;
+pub mod persistent;
 pub mod points;
+pub mod proto;
 pub mod revive;
 pub mod settle;
+pub mod statue;
 
 #[cfg(test)]
 mod testing;
@@ -18,21 +22,24 @@ mod testing;
 use open_shen_ecs::prelude::*;
 use open_shen_world_scene::info::InfoHooks;
 
+pub use candidate::{CandidateTeam, CandidateTeamChanged, CandidateTeamStarted};
 pub use config::DungeonConfig;
 pub use def::DungeonDef;
 pub use enter::{
     EnterPlan, QuitReason, RestartReason, ReturnPoint, check_enter, enter, quit, restart,
 };
 pub use error::DungeonError;
-pub use events::{DungeonLeft, DungeonStarted};
+pub use events::{DungeonLeft, DungeonStarted, DungeonStatueClaimed};
 pub use instance::{DungeonPhase, DungeonScene, dungeon_of, pass_input};
 pub use pass::{PassCond, PassInput, PassLogic, PassRule, PassState, PassTracker};
+pub use persistent::{PERSISTENT_ENTRY, PersistentDungeons, PersistentState};
 pub use revive::{
     DieOption, DungeonDeath, ReviveState, die_option, on_all_dead, revives_left, revives_used,
 };
 pub use settle::{
     DungeonOutcome, DungeonSettled, FailReason, PlayerSettle, PlayerStats, SettleResult, settle,
 };
+pub use statue::{StatueClaims, StatuePlan};
 
 pub const PLUGIN: Plugin = Plugin {
     name: "world-dungeon",
@@ -43,11 +50,24 @@ pub const PLUGIN: Plugin = Plugin {
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_gadget::PLUGIN);
     r.init_world(init);
+    r.persist(PERSISTENT_ENTRY);
     r.on_event(instance::on_challenge_finished);
     r.on_event(instance::on_group_monsters_cleared);
     r.on_event(instance::on_left_scene);
     r.on_event(instance::on_monster_died);
     r.on_event(instance::on_transfer_finished);
+    r.on_event(candidate::on_avatar_died);
+    r.on_event(candidate::on_left_scene);
+    r.on_event(candidate::on_member_left);
+    r.on_player(PlayerPhase::Leaving, candidate::on_leaving_world);
+    r.on_request(candidate::on_change_avatar);
+    r.on_request(candidate::on_create);
+    r.on_request(candidate::on_invite);
+    r.on_request(candidate::on_kick);
+    r.on_request(candidate::on_leave);
+    r.on_request(candidate::on_reply_invite);
+    r.on_request(candidate::on_set_changing_avatar);
+    r.on_request(candidate::on_set_ready);
     r.on_request(handlers::on_die_option);
     r.on_request(handlers::on_quit);
     r.on_request(handlers::on_restart);
@@ -56,9 +76,10 @@ fn build(r: &mut Registrar) {
 }
 
 fn init(world: &mut World, _: &WorldInit) {
+    world.init_resource::<CandidateTeam>();
     world.init_resource::<DungeonConfig>();
-    world
-        .resource_mut::<InfoHooks>()
-        .despawning
-        .push(instance::on_scene_despawning);
+    let mut hooks = world.resource_mut::<InfoHooks>();
+    hooks.despawning.push(instance::on_scene_despawning);
+    // Ahead of world-group's hook, which drops a dungeon's groups unsaved.
+    hooks.despawning.insert(0, persistent::on_scene_despawning);
 }

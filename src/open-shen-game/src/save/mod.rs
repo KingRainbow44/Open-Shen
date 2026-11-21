@@ -85,6 +85,11 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+    let dungeon = open_shen_world_dungeon::PLUGIN.name;
+    if matches!(reason, LeaveReason::Disconnect(_)) && cx.registry.plugins().contains(&dungeon) {
+        open_shen_world_dungeon::candidate::on_disconnect(cx.world, uid);
+    }
+
     let login = cx.env().login.clone();
     match reason {
         LeaveReason::GraceExpired if cx.is_attached(uid) => return,
@@ -469,16 +474,19 @@ mod tests {
     use std::time::Duration;
 
     use open_shen_ecs::prelude::{
-        PartError, PersistEntry, PersistScope, PlayerPhase, Registrar, Registry, SchemaVersion,
-        changed_on_root,
+        Outbox, PartError, PersistEntry, PersistScope, PlayerPhase, Registrar, Registry,
+        SchemaVersion, changed_on_root,
     };
-    use open_shen_proto::MessageKind;
+    use open_shen_proto::game::DungeonCandidateTeamDismissReason;
+    use open_shen_proto::{MessageKind, Packet};
     use open_shen_transport::proto::{
         CommitOutcome, LoginCommitRsp, SavePlayerReq, SavePlayerRsp, SaveResult,
     };
     use open_shen_transport::tunnel::OutboundBatch;
     use open_shen_transport::{FailStatus, Request};
-    use open_shen_types::{AccountId, Retcode, UnixMillis};
+    use open_shen_types::{AccountId, DungeonId, Retcode, UnixMillis};
+    use open_shen_world_dungeon::CandidateTeam;
+    use open_shen_world_dungeon::candidate::{CandidateMember, MemberState};
     use tokio::time::Instant;
 
     use super::*;
@@ -770,6 +778,59 @@ mod tests {
         };
         assert_eq!(harness.world(UID).run(entered).await.unwrap(), (true, true));
         assert!(harness.env.login.waits.is_empty());
+    }
+
+    fn dismiss_reasons(world: &mut World) -> Vec<DungeonCandidateTeamDismissReason> {
+        let outbox = world.resource_mut::<Outbox>().take();
+        outbox
+            .into_iter()
+            .filter_map(|outbound| match outbound.packet {
+                Packet::DungeonCandidateTeamDismissNotify(notify) => Some(notify.reason),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_disconnect_with_no_grace_leaves_the_candidate_team_as_a_disconnect() {
+        let built = crate::GameBuilder::stock().assemble().unwrap();
+        let config = LoginSaveConfig {
+            reconnect_grace_ms: 0,
+            ..LoginSaveConfig::default()
+        };
+        let preset = scene_three_preset("");
+        let mut harness = Harness::start(
+            built.registry,
+            config,
+            fixture_pack(),
+            preset,
+            built.offline_ops,
+        )
+        .await;
+        harness.log_in_new(7, UID).await;
+
+        let disconnect = |cx: &mut WorldCx<'_>| {
+            let leader = CandidateMember {
+                uid: Uid(UID),
+                avatars: Vec::new(),
+                state: MemberState::Ready,
+            };
+            let team = CandidateTeam {
+                dungeon_id: Some(DungeonId(1)),
+                members: vec![leader],
+                ..CandidateTeam::default()
+            };
+            cx.world.insert_resource(team);
+            let reason = LeaveReason::Disconnect(CloseReason::ClientClose);
+            leave_world(cx, Uid(UID), reason);
+            dismiss_reasons(cx.world)
+        };
+        let reasons = harness.world(UID).run(disconnect).await.unwrap();
+
+        assert_eq!(
+            reasons,
+            [DungeonCandidateTeamDismissReason::TPDR_DISCONNECT]
+        );
     }
 
     #[tokio::test(start_paused = true)]

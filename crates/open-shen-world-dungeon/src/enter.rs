@@ -1,8 +1,11 @@
 //! Entering, quitting and restarting a dungeon, the world half of official `PlayerDungeonComp`.
 
+use std::sync::Arc;
+
 use open_shen_ecs::prelude::*;
 use open_shen_types::{DungeonId, LifeState, PointId, Retcode, SceneId, SceneType, Vec3};
 use open_shen_world_combat::Life;
+use open_shen_world_group::challenge::SceneDungeonType;
 use open_shen_world_scene::enter::{
     Entering, ScenePresence, TransferDest, TransferReason, begin_transfer, can_transfer,
 };
@@ -150,6 +153,7 @@ pub fn enter(world: &mut World, plan: EnterPlan) -> Result<Entity, DungeonError>
             .map(|uid| uid.0)
             .unwrap_or_default();
         create(world, scene, def, creator, plan.entry_point);
+        put_dungeon_type(world, scene, id);
     }
 
     let mut refused = None;
@@ -210,6 +214,15 @@ fn enter_one(
     Ok(())
 }
 
+/// For world-group's challenge rules; the row's name as is, unknown types included.
+fn put_dungeon_type(world: &mut World, scene: Entity, id: DungeonId) {
+    let data = world.resource::<GameData>().0.clone();
+    if let Some(row) = data.dungeon().dungeons.get(id) {
+        let kind = SceneDungeonType(Arc::from(row.dungeon_type.as_str()));
+        world.entity_mut(scene).insert(kind);
+    }
+}
+
 /// The entrance's `tranPos` when given, else where the player stands.
 fn return_point(
     world: &World,
@@ -259,7 +272,9 @@ fn drop_unused(world: &mut World, scene: Entity) {
         .iter(world)
         .any(|entering| entering.dest.scene_id == scene_id);
     if heading || !players_in_scene(world, scene).is_empty() {
-        world.entity_mut(scene).remove::<DungeonScene>();
+        world
+            .entity_mut(scene)
+            .remove::<(DungeonScene, SceneDungeonType)>();
         return;
     }
     despawn_scene(world, scene);
@@ -450,6 +465,16 @@ mod tests {
         assert_eq!(saved.prev_scene, Some(BIG_WORLD));
         assert_eq!(saved.prev_pos, ENTRANCE_TRAN_POS);
         assert!(saved.resume_at_prev);
+    }
+
+    #[test]
+    fn enter_puts_the_dungeon_type_on_the_scene() {
+        let mut harness = Harness::new();
+
+        let scene = harness.enter(OWNER, DAILY);
+
+        let kind = harness.world.get::<SceneDungeonType>(scene).cloned();
+        assert_eq!(kind, Some(SceneDungeonType("DUNGEON_DAILY_FIGHT".into())));
     }
 
     #[test]

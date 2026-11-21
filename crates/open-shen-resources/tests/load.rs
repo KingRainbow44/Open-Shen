@@ -6,15 +6,15 @@ use std::time::Instant;
 
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalEntity, Area, AvatarIdentityType, BuffStackType,
-    CombatProperty, ConfigPredicate, CookFoodType, CountRange, DropEntry, DynamicFloat,
-    ExpeditionOpenCondType, GivingMethod, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams,
-    LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch, Op,
-    OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind,
-    PredicateParams, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
-    RecipeType, RefreshType, ResourcePack, ResourcesConfig, ScenePointKind, SceneRouteType,
-    ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token,
-    TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaType, ZONE_AMBUSH_MONSTER,
-    key_hash,
+    CombatProperty, ConfigPredicate, CookFoodType, CountRange, DropEntry, DungeonEntryRow,
+    DynamicFloat, ExpeditionOpenCondType, GivingMethod, ItemUseOp, ItemUseTarget, Lang,
+    LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams,
+    NameKind, NameMatch, Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash,
+    PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
+    QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack, ResourcesConfig,
+    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType,
+    TalentMixin, TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType,
+    WorldAreaType, ZONE_AMBUSH_MONSTER, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -361,6 +361,8 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
     assert_eq!(dungeon.pass_cond, 1);
     let pass = resources.dungeon().passes.get(1).unwrap();
     assert_eq!(pass.conds[0].param, [1001001, 0, 0]);
+    let entry = resources.dungeon().entries.get(1).unwrap();
+    assert_eq!(entry.cooldown_tips_dungeon_id, [DungeonId(1)]);
     assert_eq!(
         resources.scene().world_levels.get(9).unwrap().monster_level,
         100
@@ -2028,6 +2030,17 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
     assert_eq!(fight.settle_shows[0], "SETTLE_SHOW_TIME_COST");
     let dynamic = dungeon.dungeons.iter().filter(|row| row.is_dynamic_level);
     assert_eq!(dynamic.count(), 401);
+    let first_passes = dungeon
+        .dungeons
+        .iter()
+        .filter(|row| row.first_pass_reward_preview_id.0 != 0);
+    assert_eq!(first_passes.count(), 36);
+    assert_eq!(dungeon.entries.len(), 151);
+    let trials = dungeon
+        .entries
+        .iter()
+        .filter(|row| row.entry_type == DungeonEntryRow::TRIAL);
+    assert_eq!(trials.count(), 13);
     let kill_type = dungeon.passes.get(4).unwrap();
     assert_eq!(
         kill_type.conds[0].cond_type,

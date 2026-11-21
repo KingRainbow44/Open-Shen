@@ -1,0 +1,371 @@
+//! Official `PersistentDungeonScene`: a dungeon whose groups and points outlive its instance.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use open_shen_ecs::prelude::*;
+use open_shen_protobuf::Message;
+use open_shen_types::{DungeonId, GroupId, PointId, SceneId};
+use open_shen_world_group::scripts::SceneScripts;
+use open_shen_world_group::{
+    GroupSeeds, is_group_dead, load_instance_groups, set_group_dead, snapshot_groups,
+};
+use tracing::warn;
+
+use crate::instance::DungeonScene;
+use crate::proto::{GroupSeedBin, PartBin, PersistentDungeonBin, PersistentDungeonsCompBin};
+
+const PERSISTENT_SUBTYPE: &str = "SCENE_SUB_TYPE_PERSISTENT_DUNGEON";
+
+/// On the world owner's player entity.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct PersistentDungeons(pub BTreeMap<DungeonId, PersistentState>);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PersistentState {
+    pub groups: GroupSeeds,
+    pub way_points: Vec<PointId>,
+    pub slip_points: Vec<PointId>,
+    /// `create` clears the owner's dead set for the scene, so restore puts these back.
+    pub dead_groups: BTreeSet<GroupId>,
+}
+
+/// Dormant while the owner visits as a guest: the host's dungeons are the host's.
+pub const PERSISTENT_ENTRY: PersistEntry = PersistEntry {
+    tag: "world-dungeon/persistent",
+    scope: PersistScope::WorldOwner,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: changed_on_root::<PersistentDungeons>,
+    save,
+    load,
+};
+
+/// Official `SceneMgr::createScene` builds a `PersistentDungeonScene` from the scene's subtype.
+pub fn is_persistent(world: &World, scene_id: SceneId) -> bool {
+    let data = &world.resource::<GameData>().0;
+    data.scene()
+        .scenes
+        .get(scene_id)
+        .is_some_and(|row| row.subtype == PERSISTENT_SUBTYPE)
+}
+
+/// After `create` started the groups over: the owner's stored groups, dead set and points.
+pub(crate) fn restore(world: &mut World, scene: Entity) {
+    let Some(def) = world
+        .get::<DungeonScene>(scene)
+        .map(|instance| &instance.def)
+    else {
+        return;
+    };
+    let (dungeon_id, scene_id) = (def.id, def.scene_id);
+    if !is_persistent(world, scene_id) {
+        return;
+    }
+    let Some(state) = owner(world)
+        .and_then(|owner| world.get::<PersistentDungeons>(owner))
+        .and_then(|held| held.0.get(&dungeon_id))
+        .cloned()
+    else {
+        return;
+    };
+
+    load_instance_groups(world, scene, &state.groups);
+    for group in &state.dead_groups {
+        set_group_dead(world, scene, *group);
+    }
+    if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
+        instance.way_points = state.way_points;
+        instance.slip_points = state.slip_points;
+    }
+}
+
+/// 039's despawning hook, while the groups still exist: official `toBin` of the scene.
+pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
+    let Some(instance) = world.get::<DungeonScene>(scene) else {
+        return;
+    };
+    let (dungeon_id, scene_id) = (instance.def.id, instance.def.scene_id);
+    let points = (instance.way_points.clone(), instance.slip_points.clone());
+    if !is_persistent(world, scene_id) {
+        return;
+    }
+    let Some(owner) = owner(world) else {
+        warn!("persistent dungeon {dungeon_id} closed without its owner, not saved");
+        return;
+    };
+    let groups = match snapshot_groups(world, scene) {
+        Ok(groups) => groups,
+        Err(error) => {
+            warn!("persistent dungeon {dungeon_id} groups not saved: {error}");
+            return;
+        }
+    };
+
+    let (way_points, slip_points) = points;
+    let state = PersistentState {
+        groups,
+        way_points,
+        slip_points,
+        dead_groups: dead_groups(world, scene, scene_id),
+    };
+    let mut owner = world.entity_mut(owner);
+    let mut held = owner.entry::<PersistentDungeons>().or_default().into_mut();
+    held.0.insert(dungeon_id, state);
+}
+
+fn dead_groups(world: &World, scene: Entity, scene_id: SceneId) -> BTreeSet<GroupId> {
+    let Some(groups) = world
+        .get_resource::<SceneScripts>()
+        .and_then(|scripts| scripts.0.get(&scene_id))
+    else {
+        return BTreeSet::new();
+    };
+    groups
+        .entries
+        .keys()
+        .copied()
+        .filter(|group| is_group_dead(world, scene, *group))
+        .collect()
+}
+
+fn owner(world: &World) -> Option<Entity> {
+    let uid = world.resource::<WorldOwner>().uid;
+    world.resource::<PlayerIndex>().get(uid)
+}
+
+fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let Some(held) = cx.root().get::<PersistentDungeons>() else {
+        return Ok(());
+    };
+    let dungeons = held
+        .0
+        .iter()
+        .map(|(id, state)| PersistentDungeonBin {
+            dungeon_id: id.0,
+            groups: state
+                .groups
+                .0
+                .iter()
+                .map(|(group, envelope)| (group.0, seed_bin(envelope)))
+                .collect(),
+            way_points: state.way_points.iter().map(|point| point.0).collect(),
+            slip_points: state.slip_points.iter().map(|point| point.0).collect(),
+            dead_groups: state.dead_groups.iter().map(|group| group.0).collect(),
+            ..PersistentDungeonBin::default()
+        })
+        .collect();
+    PersistentDungeonsCompBin {
+        dungeons,
+        ..PersistentDungeonsCompBin::default()
+    }
+    .encode(out);
+    Ok(())
+}
+
+fn seed_bin(envelope: &SaveEnvelope) -> GroupSeedBin {
+    let parts = envelope
+        .components
+        .iter()
+        .map(|(tag, blob)| {
+            let part = PartBin {
+                schema: u32::from(blob.schema.0),
+                data: blob.data.to_vec(),
+                ..PartBin::default()
+            };
+            (tag.clone(), part)
+        })
+        .collect();
+    GroupSeedBin {
+        parts,
+        ..GroupSeedBin::default()
+    }
+}
+
+fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let bin = PersistentDungeonsCompBin::decode(bytes)?;
+    let mut held = PersistentDungeons::default();
+    for dungeon in bin.dungeons {
+        let mut groups = GroupSeeds::default();
+        for (group, seed) in dungeon.groups {
+            groups.0.insert(GroupId(group), envelope_of(seed)?);
+        }
+        let state = PersistentState {
+            groups,
+            way_points: dungeon.way_points.into_iter().map(PointId).collect(),
+            slip_points: dungeon.slip_points.into_iter().map(PointId).collect(),
+            dead_groups: dungeon.dead_groups.into_iter().map(GroupId).collect(),
+        };
+        held.0.insert(DungeonId(dungeon.dungeon_id), state);
+    }
+
+    let root = cx.root();
+    cx.world().entity_mut(root).insert(held);
+    Ok(())
+}
+
+fn envelope_of(seed: GroupSeedBin) -> Result<SaveEnvelope, PartError> {
+    let mut envelope = SaveEnvelope::default();
+    for (tag, part) in seed.parts {
+        let schema = u16::try_from(part.schema).map_err(|_| PartError::Invalid("part schema"))?;
+        let blob = StoredBlob {
+            schema: SchemaVersion(schema),
+            data: part.data.into(),
+        };
+        envelope.components.insert(tag, blob);
+    }
+    Ok(envelope)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use open_shen_ecs::persist::WorldRole;
+    use open_shen_proto::game::{DungeonWayPointActivateReq, DungeonWayPointActivateRsp};
+    use open_shen_world_group::{is_group_dead, set_group_dead, set_variable, variable};
+
+    use super::*;
+    use crate::enter::{QuitReason, quit};
+    use crate::testing::{FIGHT, GUEST, Harness, OWNER, SETTLE_GROUP_ID, WAY_POINT};
+
+    fn state() -> PersistentState {
+        let blob = StoredBlob {
+            schema: SchemaVersion(2),
+            data: b"\x08\x01".as_slice().into(),
+        };
+        let envelope = SaveEnvelope {
+            components: [("world-group/state".to_owned(), blob)].into(),
+        };
+        PersistentState {
+            groups: GroupSeeds([(GroupId(7), envelope)].into()),
+            way_points: vec![PointId(3), PointId(1)],
+            slip_points: vec![PointId(2)],
+            dead_groups: [GroupId(9)].into(),
+        }
+    }
+
+    /// The owner's entry restored onto the guest's uid, as `role`.
+    fn reload(role: WorldRole) -> Option<PersistentDungeons> {
+        let mut harness = Harness::new();
+        let held = PersistentDungeons([(FIGHT, state())].into());
+        let owner = harness.player(OWNER);
+        harness.world.entity_mut(owner).insert(held);
+
+        let mut envelope = harness.snapshot(OWNER);
+        envelope
+            .components
+            .retain(|tag, _| tag == PERSISTENT_ENTRY.tag);
+        harness.restore_saved(GUEST, &envelope, role);
+
+        let guest = harness.player(GUEST);
+        harness.world.get::<PersistentDungeons>(guest).cloned()
+    }
+
+    /// Enters, sets a group variable and a way point, then quits and enters again.
+    fn reenter(harness: &mut Harness) -> Entity {
+        harness.enter(OWNER, FIGHT);
+        let group = harness.load_settle_group();
+        set_variable(&mut harness.world, group, "x", 5).unwrap();
+        let req = DungeonWayPointActivateReq {
+            way_point_id: WAY_POINT.0,
+            ..DungeonWayPointActivateReq::default()
+        };
+        let _: DungeonWayPointActivateRsp = harness.request(OWNER, req);
+        let player = harness.player(OWNER);
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+        assert_eq!(harness.dungeon_scene(), None);
+
+        harness.enter(OWNER, FIGHT);
+        harness.load_settle_group()
+    }
+
+    #[test]
+    fn schema_matches_the_lock_file() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("proto/schema.lock");
+        open_shen_protobuf_compiler::lock::check(&path, crate::proto::SCHEMA_LOCK);
+    }
+
+    #[test]
+    fn persistent_dungeons_comp_bin_encodes_to_the_golden_bytes() {
+        let bytes = b"\x0a\x1a\x08\x06\x12\x10\x08\x07\x12\x0c\x0a\x0a\x0a\x01t\x12\x05\x08\x01\x12\x01\x01\
+                      \x1a\x01\x01\x22\x01\x02";
+        let bin = PersistentDungeonsCompBin::decode(bytes).unwrap();
+
+        let part = PartBin {
+            schema: 1,
+            data: vec![1],
+            ..PartBin::default()
+        };
+        let seed = GroupSeedBin {
+            parts: [("t".to_owned(), part)].into(),
+            ..GroupSeedBin::default()
+        };
+        let dungeon = PersistentDungeonBin {
+            dungeon_id: 6,
+            groups: [(7, seed)].into(),
+            way_points: vec![1],
+            slip_points: vec![2],
+            ..PersistentDungeonBin::default()
+        };
+        assert_eq!(bin.dungeons, [dungeon]);
+        assert_eq!(bin.encode_to_vec(), bytes);
+    }
+
+    #[test]
+    fn persistent_state_round_trips_through_its_entry() {
+        let loaded = reload(WorldRole::Owner);
+
+        assert_eq!(loaded, Some(PersistentDungeons([(FIGHT, state())].into())));
+    }
+
+    #[test]
+    fn a_guest_keeps_persistent_dungeons_dormant() {
+        let loaded = reload(WorldRole::Guest);
+
+        assert_eq!(loaded, None);
+    }
+
+    #[test]
+    fn a_persistent_subtype_scene_makes_a_persistent_dungeon() {
+        let mut harness = Harness::persistent();
+
+        let group = reenter(&mut harness);
+
+        assert_eq!(variable(&harness.world, group, "x"), Some(5));
+        assert_eq!(harness.instance().way_points, [WAY_POINT]);
+        let owner = harness.player(OWNER);
+        let held = harness.world.get::<PersistentDungeons>(owner).unwrap();
+        assert!(held.0.contains_key(&FIGHT));
+    }
+
+    #[test]
+    fn a_dead_group_stays_dead_across_a_persistent_reentry() {
+        let mut harness = Harness::persistent();
+        let scene = harness.enter(OWNER, FIGHT);
+        harness.load_settle_group();
+        assert!(set_group_dead(&mut harness.world, scene, SETTLE_GROUP_ID));
+        let player = harness.player(OWNER);
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+
+        let scene = harness.enter(OWNER, FIGHT);
+
+        assert!(is_group_dead(&harness.world, scene, SETTLE_GROUP_ID));
+    }
+
+    #[test]
+    fn a_dungeon_without_the_subtype_starts_over() {
+        let mut harness = Harness::new();
+
+        let group = reenter(&mut harness);
+
+        assert_eq!(variable(&harness.world, group, "x"), Some(0));
+        assert!(harness.instance().way_points.is_empty());
+        let owner = harness.player(OWNER);
+        let held = harness.world.get::<PersistentDungeons>(owner);
+        assert!(held.is_none_or(|held| held.0.is_empty()));
+    }
+}

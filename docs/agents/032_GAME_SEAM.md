@@ -120,9 +120,10 @@ side, which this plan only calls (the world, player and feature plans named per 
   -> GrantReport, check_grant, check_loose, grant_or_mail, grant_with_stack_limit, CostToken,
   ItemEffect, UsePlan}` (055's official bag checks, one per call site), `avatar::{check_upgrade,
   upgrade, upgrade_in_order}`, `team::{check_setup, set_team, check_switch, switch_current, check_choose}`,
-  `scene_progress::{is_point_unlocked, record_point}`, `dungeon_records::{settle,
-  on_statue_claimed, is_weekly_boss_chest(&WeeklyBossRules, Option<DungeonId>, SceneId, u32),
-  weekly_boss_cost(&World, Entity, &Cost) -> Cost, WeeklyBossRules}`, `team::notify_counters`, `UseTargets`, events `SceneLocked`, `SceneUnlocked`,
+  `scene_progress::{is_point_unlocked, record_point}`, `dungeon_records::{check_enter,
+  settle(world, player, dungeon_id, outcome, mode), is_weekly_boss_chest(&WeeklyBossRules,
+  Option<DungeonId>, SceneId, GroupId), weekly_boss_cost(&World, Entity, &WeeklyBossRules, u32)
+  -> WeeklyBossCost, count_weekly_discount, WeeklyBossRules}`, `team::notify_counters`, `UseTargets`, events `SceneLocked`, `SceneUnlocked`,
   `ForceChanged` (057), facts `WorldFacts`, `FieldAvatars`.
 - 058, 059 player-quest: `is_quest_finished(&World, Entity, QuestId) -> bool` (058, for the
   limited shop's goods condition), `QuestFacts` (with `activity_conds`, `activity_open`,
@@ -315,8 +316,8 @@ event that crosses and is not here is a defect, and a new one is added here with
   ability invoke and has no response of its own.
 - `DungeonStarted { scene, dungeon_id, players }` (050): quest, watcher.
 - `DungeonSettled` (050): `dungeon::on_settled` (worked example below).
-- `DungeonStatueClaimed { uid, dungeon_id, kind }` (050): player-core
-  `dungeon_records::on_statue_claimed`.
+- `DungeonStatueClaimed { uid, dungeon_id }` (050): no route; official counts the weekly boss
+  discount in `BossChestComp` (048 calls `count_weekly_discount`), never on a statue claim.
 - `CandidateTeamStarted { host }` (050, after a successful `DungeonCandidateTeamInviteReq`): 071
   `match_state::on_team_started(world, host)`, which interrupts a host still matching.
 - `TowerEnterFailed { uid }` (050): feature-tower (070), which returns the run to `TeamsChosen`.
@@ -968,8 +969,9 @@ Free chests go through the same handler with `cost: None`.
    `item::check_cost(world, player, &cost, ActionReason::GADGET_INTERACT) -> CostToken`, the
    world-side `InteractCost { items }` turned into player-core's `Cost` here. An open-world boss
    chest (`Chest { kind: ChestKind::Boss }` outside a dungeon) asks 057
-   `is_weekly_boss_chest(rules, None, scene_id, group_id)` first, and when it holds the `Cost`
-   becomes `weekly_boss_cost(world, player, &cost)` before `check_cost`. Then the reward becomes
+   `is_weekly_boss_chest(rules, None, scene_id, group_id)` first, and when it holds the resin
+   becomes `weekly_boss_cost(world, player, rules, resin).resin` before `check_cost`, with
+   `count_weekly_discount` after `pay` when the cost was `discounted`. Then the reward becomes
    items: `InteractReward::Drop { drop, count, owner_items }` through `drop::roll(&data.0, drop,
    count, level, &mut |n| rng.below(n))` with the plan's `count` (the gadget's `drop_count`, 1
    when absent) and the interacting player's `PlayerLevel`, `Items` as is; `Reward(id)` through
@@ -1012,10 +1014,10 @@ Free chests go through the same handler with `cost: None`.
    `DropHintNotify`, then `apply` (official `ChestComp::interact`); otherwise it drops as any
    chest.
    A domain statue or a boss chest inside a dungeon (`Gadget.kind == GadgetType::RewardStatue`,
-   or `Chest { kind: ChestKind::Boss }` in a dungeon scene) takes 050's path instead: `statue::plan(world, player, gadget, choice)`; the seam sets
-   `plan.kind = WeeklyBoss` when 057 `is_weekly_boss_chest(rules, Some(plan.dungeon_id),
-   scene_id, group_id)` holds and prices it with `weekly_boss_cost` on the plan's `base_cost`
-   before `check_cost`; the plan's `drop` is rolled (doubled for `Condensed`) and `check_loose`
+   or `Chest { kind: ChestKind::Boss }` in a dungeon scene) takes 050's path instead: `statue::plan(world, player, gadget, choice)`,
+   priced at the plan's own cost (official never gives a statue the weekly boss discount; a
+   dungeon boss chest takes 057 `is_weekly_boss_chest(rules, Some(dungeon_id), ..)` with 048's
+   boss chest); the plan's `drop` is rolled (doubled for `Condensed`) and `check_loose`
    runs on the result before `pay`; apply is `pay`, `statue::apply`, `grant` (050 "Statue and
    boss chest").
 2. Apply, items first as official: player-core `pay(world, token)` (resin and item notifies);
@@ -1102,7 +1104,10 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `map_tag_op_turns_del_into_remove`, `quest_lock_maps_to_the_time_and_weather_locks`,
   `map_lua_event_turns_quest_finish_into_the_quest_finish_script_event`.
 - `dungeon.rs`: `the_settle_notify_is_flushed_after_the_quest_updates_of_its_settle` (test
-  plugins and 030's runtime harness, asserting outbox order across the deferred flush).
+  plugins and 030's runtime harness, asserting outbox order across the deferred flush),
+  `a_settled_dungeon_grants_rewards_once_per_player` and
+  `a_co_op_dungeon_counts_every_player_but_grants_no_first_pass` (fixture reward rows, calling
+  `dungeon_settled` directly), `a_guest_entering_while_the_host_has_a_team_gets_mp_in_mp_mode`.
 - `activity.rs`: `gallery_settle_builds_a_gallery_play_settle`,
   `dungeon_settle_is_none_for_a_player_not_in_the_dungeon`.
 - `item.rs`: `every_item_effect_maps_to_one_world_call`,
@@ -1148,9 +1153,10 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `a_rejected_chest_interaction_charges_nothing`,
   `a_chest_with_a_full_store_is_refused_by_check_loose_before_paying`,
   `an_open_world_weekly_boss_chest_charges_the_weekly_boss_cost`,
-  `a_weekly_boss_statue_is_priced_with_weekly_boss_cost_and_checked_before_paying`,
-  `wearing_equipment_updates_both_avatars_when_swapping`,
-  `a_settled_dungeon_grants_rewards_once_per_player`.
+  `wearing_equipment_updates_both_avatars_when_swapping`. The settled dungeon rewards case moved
+  to a `dungeon.rs` unit test above, so the `DungeonSettled` route through the real plugins has
+  no integration case; official never prices a statue with the weekly discount, so that case is
+  dropped.
 
 In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 
@@ -1257,12 +1263,19 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
     `a_rejected_item_use_leaves_inventory_and_hp_unchanged`,
     `a_rejected_chest_interaction_charges_nothing` and
     `a_chest_with_a_full_store_is_refused_by_check_loose_before_paying`.
-  - [ ] `an_open_world_weekly_boss_chest_charges_the_weekly_boss_cost` and
-    `a_weekly_boss_statue_is_priced_with_weekly_boss_cost_and_checked_before_paying` wait for
-    the boss chest and statue paths; `a_settled_dungeon_grants_rewards_once_per_player` for the
-    dungeon settle rewards (`dungeon.rs` grants none yet).
-- [ ] `quest.rs` after 058 and 059; `dungeon.rs` and `dungeon_entry.rs` after 050 and 070;
-  `activity.rs` after 051 and 062.
+  - [x] `interact.rs` statue path (050's official `StatueComp`) with unit tests:
+    `a_statue_claim_pays_its_cost_then_grants_the_roll_once`,
+    `a_statue_claim_into_a_full_bag_charges_nothing`, `a_statue_start_op_only_checks`.
+  - [x] `a_settled_dungeon_grants_rewards_once_per_player`, a unit test in `dungeon.rs` on fixture
+    reward rows (no 7.2 first pass reward has a reward row), with
+    `a_co_op_dungeon_counts_every_player_but_grants_no_first_pass`.
+  - [ ] `an_open_world_weekly_boss_chest_charges_the_weekly_boss_cost` waits for 048's boss chest.
+    `a_weekly_boss_statue_is_priced_with_weekly_boss_cost_and_checked_before_paying` is dropped:
+    official prices only boss chests with the weekly discount, never a statue.
+- [x] `dungeon.rs` after 050 and 057: player-core's `check_enter` before world-dungeon's `enter`,
+  and `dungeon_records::settle` per player before `DungeonSettleNotify`.
+- [ ] `quest.rs` after 058 and 059; `dungeon_entry.rs` once `DungeonEntryInfoReq` has a 7.2 id,
+  and after 070; `activity.rs` after 051 and 062.
 - [ ] Ask 046 for `SuiteRef::RandomOf(Vec<u32>)` before the `RefreshGroupSuite` executor.
 - [ ] Leaf rows (066, 067, 068, 069, 070, 071, 072, 074, 075) in `routes.rs` and `intents.rs`,
   each behind its feature, as those plans land: 071's match intents and member routes, 074's
@@ -1682,3 +1695,17 @@ None.
   guid and an unknown one and sees neither land; the exactly-one test also covers mail's,
   social's and the seam's own intents and asserts `DelServerBuff` still unexecuted. The
   `del_avatar_buff` owner is 043 and the secs precedent 045's action, not 042 and 044.
+- [11-21-2026] (00:46:17) `interact.rs` claims reward statues through 050's `statue` (cost check, the roll, a
+  bag check, then pay and grant under `DUNGEON_STATUE_DROP`); `dungeon.rs` runs player-core's
+  level check and 050's candidate team checks before `enter`, settles each player's dungeon
+  records before `DungeonSettleNotify`, and sends `DungeonCandidateTeamInfoNotify` on
+  `CandidateTeamChanged`. `DungeonEntryInfoReq` has no 7.2 id, so `dungeon_entry.rs` waits.
+- [11-21-2026] (02:01:25) `dungeon.rs` refuses a dungeon entry from anyone but the world owner
+  with `MP_IN_MP_MODE` before 050's candidate team checks, as official `enterDungeon`; the
+  reconnect hold takes the player off the candidate team (050's `on_disconnect`). The Tests
+  section now lists the dungeon settle cases where they were built.
+- [11-21-2026] (02:25:57) `dungeon.rs` runs world-dungeon's `check_enter` on the lone requester
+  before the team, so a co-op guest gets `DUNGEON_CANNOT_ENTER_PLOT_IN_MP` before
+  `MP_IN_MP_MODE`, as official; every disconnect, held or not, takes the player off the candidate
+  team in `save::leave`. The player-core dependency list, the `DungeonStatueClaimed` route (none)
+  and the chest worked example now name the built dungeon records API.

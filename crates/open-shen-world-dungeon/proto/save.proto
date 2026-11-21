@@ -1,0 +1,28 @@
+syntax = "proto3";
+package open_shen.world_dungeon;
+
+// Save parts of this crate; field numbers are the save format and never change.
+
+// Tag `world-dungeon/persistent`, scope WorldOwner: official `persistent_dungeon_scene_bin`.
+message PersistentDungeonsCompBin {
+  repeated PersistentDungeonBin dungeons = 1;
+}
+
+message PersistentDungeonBin {
+  uint32 dungeon_id = 1;
+  map<uint32, GroupSeedBin> groups = 2;
+  repeated uint32 way_points = 3;
+  repeated uint32 slip_points = 4;
+  // The owner's dead groups of the scene, official `SceneBlockGroupComp`'s `dead_group_list`.
+  repeated uint32 dead_groups = 5;
+}
+
+// One group's save envelope: its parts by tag.
+message GroupSeedBin {
+  map<string, PartBin> parts = 1;
+}
+
+message PartBin {
+  uint32 schema = 1;
+  bytes data = 2;
+}

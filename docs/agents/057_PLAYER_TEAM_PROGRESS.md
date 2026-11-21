@@ -52,10 +52,9 @@ the codex itself (a leaf, 069 or later).
   021: `PersistEntry`, `changed_on_root`. 015: string tags `player-core/teams`,
   `player-core/scene-progress`, `player-core/dungeon-records`.
 - 032_GAME_SEAM: the team and teleport crossings, the fact writers for `WorldFacts` and
-  `FieldAvatars`, routing of `DungeonStatueClaimed` (050) to `dungeon_records::on_statue_claimed`.
-  032 calls `dungeon_records::settle(world, player, dungeon_id, &result, &stats)`; player-core
-  cannot name 050's types, so the seam converts them to `DungeonOutcome` and `DungeonStats`
-  defined here.
+  `FieldAvatars`. 032 calls `dungeon_records::settle(world, player, dungeon_id, outcome, mode)`;
+  player-core cannot name 050's types, so the seam converts them to `DungeonOutcome` and
+  `RunMode` defined here.
 - 041_WORLD_SCENE_ENTER: reads `ActiveTeam` and truncates it per player count (`allowed_avatars`);
   its `SceneInitFinished` reaches `team::notify_counters` through a 032 route. 034 asks for
   `team::current_avatars`; this plan names it `team::active_avatars`. 034's `unlockmap` calls
@@ -423,38 +422,39 @@ pub struct DungeonRecords {
     pub weekly_boss: WeeklyBoss,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct WeeklyBoss { pub discounts_used: u32, pub week_start: UnixMillis }
+pub struct WeeklyBoss { pub discounts_used: u32, pub last_discount: UnixMillis }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DungeonOutcome { Success, Fail, Quit }
+pub enum DungeonOutcome { Success, Fail, Cancel }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunMode { Single, Multi }                 // official is_mp_mode of the run
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FirstPass { Yes, No }
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct DungeonStats { pub time_secs: u32, pub deaths: u32 }
 #[derive(Debug, Default, PartialEq, Eq)]
-pub struct SettleRewards { pub first_pass: Vec<ItemCount>, pub granted: GrantReport }
+pub struct SettleRewards { pub first_pass: Vec<ItemCount> }
 
 pub fn check_enter(world: &World, player: Entity, dungeon: DungeonId) -> Result<(), Retcode>;
+// Not built: 071's co-op matching calls it.
 pub fn can_multi_enter(world: &World, player: Entity, dungeon: DungeonId) -> Result<(), Retcode>;
-pub fn record_enter(world: &mut World, player: Entity, dungeon: DungeonId);
 pub fn settle(world: &mut World, player: Entity, dungeon: DungeonId, outcome: DungeonOutcome,
-    stats: &DungeonStats) -> SettleRewards;
-pub fn weekly_boss_cost(world: &World, player: Entity, base: &Cost) -> Cost;
+    mode: RunMode) -> SettleRewards;
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WeeklyBossRules {
+    pub discount_claims: u32,                        // [0], 3
+    pub discount_ratio: f32,                         // [1], 0.5
+    pub world_groups: BTreeSet<(SceneId, GroupId)>,  // [2], "3:133002259"
+    pub dungeons: BTreeSet<DungeonId>,               // dungeons of DUNGEON_ENTRY_TYPE_TRIAL entries
+}
+impl WeeklyBossRules { pub fn from_pack(data: &ResourcePack) -> Self; }
 /// Pure: whether a boss chest in `dungeon` (or in the open world at `scene` and `group`) takes
 /// the weekly discount.
 pub fn is_weekly_boss_chest(rules: &WeeklyBossRules, dungeon: Option<DungeonId>, scene: SceneId,
-    group: u32) -> bool;
-#[derive(Resource, Clone, Debug, Default)]
-pub struct WeeklyBossRules {
-    pub discount_claims: u32,                      // [0], 3
-    pub discount_ratio: f32,                       // [1], 0.5
-    pub world_groups: BTreeSet<(SceneId, u32)>,    // [2], "3:133002259"
-    pub dungeons: BTreeSet<DungeonId>,             // dungeons of DUNGEON_ENTRY_TYPE_TRIAL entries
-}
-pub fn on_statue_claimed(world: &mut World, player: Entity, dungeon: DungeonId,
-    claim: StatueClaim);
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StatueClaim { Once, Weekly }
+    group: GroupId) -> bool;
+pub struct WeeklyBossCost { pub resin: u32, pub discounted: bool }
+pub fn weekly_boss_cost(world: &World, player: Entity, rules: &WeeklyBossRules,
+    original_resin: u32) -> WeeklyBossCost;
+pub fn count_weekly_discount(world: &mut World, player: Entity);
+// Not built: needs `DungeonEntryInfoReq`'s 7.2 id.
 pub fn entry_info(world: &World, player: Entity, dungeons: &[DungeonId])
     -> Vec<DungeonEntryInfo>;
 ```
@@ -513,7 +513,7 @@ message MapMarkBin { uint32 scene_id = 1; string name = 2; float x = 3; float y 
   uint32 kind = 6; uint32 monster_id = 7; uint32 from = 8; uint32 quest_id = 9; }
 message DungeonRecordsCompBin {
   repeated uint32 passed = 1;  map<uint32, uint32> daily = 2;
-  uint32 weekly_discounts_used = 3;  fixed64 week_start_ms = 4;
+  uint32 weekly_discounts_used = 3;  fixed64 last_weekly_discount_ms = 4;
 }
 ```
 
@@ -651,7 +651,8 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
   pins survive a relog.
 - [ ] **In-game:** clear a domain for the first time; the first clear reward is shown once and not
   on the second clear.
-- [ ] **In-game:** claim a weekly boss reward; the first three claims of the week cost 30 resin.
+- [ ] **In-game:** claim a weekly boss reward three times in one week; each costs 30 resin, the
+  fourth 60 (needs 048's boss chest).
 - [ ] **In-game:** join a friend's world; your team shrinks to your co-op share and comes back
   whole after leaving.
 - [ ] **In-game:** start a quest that locks the team, open the party setup screen and try to
@@ -693,7 +694,9 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 ## Tasks
 
 - [x] 017 rows for resonance (with the Hexenzirkel topics and `isAllowMapMarkPoint`).
-- [ ] 017 rows for map area, dungeon, dungeon entry and the constants above.
+- [x] 017 rows for dungeon (`dayEnterCount`, `enterCostItems`, `firstPassRewardPreviewID`) and
+  dungeon entry.
+- [ ] 017 rows for map area and the constants above.
 - [x] `team/facts.rs`: `WorldFacts` and `FieldAvatars` are built; hand 032 the fact writer
   contract for both.
 - [ ] `team/presets.rs`: tests, then presets, `init_first_team`, rename and backups; at M4 the
@@ -707,8 +710,10 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
   scene lock.
 - [x] `scene_progress/`: `AllMarkPointNotify` on every scene entry, login and same-scene
   teleports included (official `playerEnterScene`; the seam's `scene.rs` on `SceneInitFinished`).
-- [ ] `dungeon_records/`: tests, then records, `settle`, weekly boss with `WeeklyBossRules` and
-  `is_weekly_boss_chest`, and `entry_info`; hand 050 and 048 the predicate.
+- [x] `dungeon_records/`: tests, then records, `settle`, weekly boss with `WeeklyBossRules` and
+  `is_weekly_boss_chest`; the predicate and `weekly_boss_cost` are public for 048.
+- [ ] `dungeon_records/`: `entry_info` once `DungeonEntryInfoReq` has a 7.2 id; 048 calls the
+  weekly boss predicate and cost once its boss chest is built.
 - [ ] Persist entries with golden tests; record the in-game items; run the full gate.
 
 ## Open questions
@@ -1055,3 +1060,18 @@ None.
     because the 7.2 message is trimmed.
   - Marks: `AllMarkPointNotify` follows `SceneInitFinished`, so same-scene teleports get it too,
     as official `sceneInitFinish` runs `playerEnterScene` on every `SceneInitFinishReq`.
+- [11-21-2026] (00:46:17) `dungeon_records/` built after official 3.4 over the plan: `settle` counts a daily
+  success only, grants the first pass outside co-op only (`RunMode`), and enforces neither
+  `dayEnterCount` nor `enterCostItems` (3.4 reads neither); `check_enter` is the level limit.
+  `WeeklyBossRules::from_pack` builds on demand (the pack cannot say whether the dungeon area is
+  loaded), and `weekly_boss_cost` takes the resin count and returns `WeeklyBossCost`. No 7.2
+  first pass reward has a reward row
+  ([079#dungeon-first-pass-rewards](079_SERVER_DATA.md#dungeon-first-pass-rewards)).
+  `on_statue_claimed` is not built: official counts a weekly discount in `BossChestComp`, never
+  on a statue claim, so 048's boss chest calls `count_weekly_discount`. `can_multi_enter`, the
+  `passCond` conds and `entry_info` are not built.
+- [11-21-2026] (02:01:25) The dungeon records sketch and the `DungeonRecordsCompBin` sketch above
+  now match the built code (`last_discount`, `Cancel`, `RunMode`, no stats, no statue claim or
+  `entry_info`); the weekly boss in-game check is on `weekly_boss.rs` in the dungeon records index.
+- [11-21-2026] (02:25:57) The sketch keeps the unbuilt `can_multi_enter` (071) and `entry_info`
+  (waits for `DungeonEntryInfoReq`'s 7.2 id) signatures, each marked not built.

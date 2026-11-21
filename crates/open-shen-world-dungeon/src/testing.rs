@@ -3,24 +3,25 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use open_shen_ecs::persist::WorldRole;
+use open_shen_ecs::persist::{WorldRole, snapshot};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::Command;
 use open_shen_proto::game::{
-    EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp,
-    PostEnterSceneReq, PostEnterSceneRsp, SceneAvatarInfo, SceneInitFinishReq, SceneInitFinishRsp,
+    DungeonCandidateTeamInfoNotify, EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq,
+    EnterSceneReadyRsp, PostEnterSceneReq, PostEnterSceneRsp, SceneAvatarInfo, SceneInitFinishReq,
+    SceneInitFinishRsp,
 };
 use open_shen_resources::{
-    AbilityTables, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, DropTables, DungeonPassCond,
-    DungeonPassRow, DungeonRow, DungeonTables, GadgetTables, ItemTables, MonsterTables, NpcTables,
-    ResourcePack, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables,
-    Table as ResourceTable, WeaponTables,
+    AbilityTables, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues,
+    DropTables, DungeonPassCond, DungeonPassRow, DungeonRow, DungeonTables, GadgetTables,
+    ItemTables, MonsterTables, NpcTables, ResourcePack, ScenePoint, ScenePointKind, ScenePoints,
+    SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, DungeonId, ElementType, FightProp, GroupId, Guid, LifeState, PointId, QuestId,
-    SceneId, SceneType, SkillDepotId, SkillId, Uid, UnixMillis, Vec2, Vec3,
+    AvatarId, DropId, DungeonId, ElementType, FightProp, GroupId, Guid, ItemId, LifeState, PointId,
+    QuestId, SceneId, SceneType, SkillDepotId, SkillId, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::{DieInfo, FightProps, HpGuards, Life, refresh, set_life_state};
 use open_shen_world_group::group::GroupOrigin;
@@ -47,27 +48,36 @@ pub(crate) const DAILY: DungeonId = DungeonId(7);
 pub(crate) const PLOT: DungeonId = DungeonId(8);
 /// A dynamic level trial avatar dungeon passed by `QUEST`, one revive.
 pub(crate) const TRIAL: DungeonId = DungeonId(9);
-/// Co-op, passed by `QUEST`, three revives.
+/// Co-op from level 10, passed by `QUEST`, three revives.
 pub(crate) const COOP: DungeonId = DungeonId(10);
+/// Co-op, and a candidate team of two at most.
+pub(crate) const CHESS: DungeonId = DungeonId(11);
 /// Scene 3's dungeon entrance, its `tranPos` at (100, 0, 50) facing 90.
 pub(crate) const ENTRANCE: PointId = PointId(10);
 pub(crate) const ENTRANCE_TRAN_POS: Vec3 = Vec3::new(100.0, 0.0, 50.0);
 pub(crate) const WAY_POINT: PointId = PointId(1);
 pub(crate) const SLIP_POINT: PointId = PointId(2);
+pub(crate) const SETTLE_GROUP_ID: GroupId = GroupId(7);
+pub(crate) const ORIGINAL_RESIN: ItemId = ItemId(106);
+pub(crate) const CONDENSED_RESIN: ItemId = ItemId(220_007);
+/// `FIGHT` and `DAILY`'s statue drop; 20 original resin for `FIGHT`, 40 for `DAILY`.
+pub(crate) const STATUE_DROP: DropId = DropId(3001);
 pub(crate) const FIRE_DEPOT: SkillDepotId = SkillDepotId(301);
 pub(crate) const ICE_DEPOT: SkillDepotId = SkillDepotId(302);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 pub(crate) const AVATAR_HP: f32 = 1000.0;
 
-/// Group 7 of the dungeon scene records `settle <param1>` on `EVENT_DUNGEON_SETTLE`.
+/// Group 7 records `settle <param1>` on `EVENT_DUNGEON_SETTLE`, `statue <param1>` on a claim.
 const SETTLE_GROUP: &str = r#"
 variables = { { config_id = 1, name = "x", value = 0 } }
 triggers = {
     { config_id = 1, name = "settle", event = EventType.EVENT_DUNGEON_SETTLE, source = "", action = "action_settle", trigger_count = 0 },
+    { config_id = 2, name = "statue", event = EventType.EVENT_DUNGEON_REWARD_GET, source = "", action = "action_statue", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { triggers = { "settle" }, rand_weight = 100 } }
+suites = { { triggers = { "settle", "statue" }, rand_weight = 100 } }
 function action_settle(context, evt) Record(context, "settle " .. evt.param1) end
+function action_statue(context, evt) Record(context, "statue " .. evt.param1) end
 "#;
 
 const DUNGEON_SCRIPT: &str = "
@@ -108,8 +118,17 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::DungeonSettled>);
         r.on_event(record::<crate::DungeonStarted>);
         r.on_event(record::<crate::DungeonLeft>);
+        r.on_event(record::<crate::DungeonStatueClaimed>);
+        r.on_event(record::<crate::candidate::CandidateTeamStarted>);
+        r.on_event(team_info);
     },
 };
+
+/// The seam's info notify, so tests can see where it lands among the team's packets.
+fn team_info(world: &mut World, _: &crate::CandidateTeamChanged) {
+    let notify = DungeonCandidateTeamInfoNotify::default();
+    send(world, Recipient::Players(Vec::new()), notify);
+}
 
 fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
     let record = vm
@@ -155,7 +174,7 @@ fn point(kind: ScenePointKind, tran_pos: Vec3) -> ScenePoint {
     }
 }
 
-fn scene_tables() -> SceneTables {
+fn scene_tables(dungeon_subtype: &str) -> SceneTables {
     let scenes = vec![
         SceneRow {
             id: BIG_WORLD,
@@ -165,6 +184,7 @@ fn scene_tables() -> SceneTables {
         SceneRow {
             id: DUNGEON_SCENE,
             scene_type: SceneType::Dungeon,
+            subtype: dungeon_subtype.into(),
             ..SceneRow::default()
         },
     ];
@@ -229,10 +249,16 @@ fn dungeon_tables() -> DungeonTables {
         DungeonRow {
             revive_max_count: 5,
             revive_interval_time: 10,
+            statue_cost_id: ORIGINAL_RESIN,
+            statue_cost_count: 20,
+            statue_drop: STATUE_DROP,
             ..dungeon(FIGHT, "DUNGEON_FIGHT", "INVOLVE_ONLY_SINGLE")
         },
         DungeonRow {
             forbidden_restart: true,
+            statue_cost_id: ORIGINAL_RESIN,
+            statue_cost_count: 40,
+            statue_drop: STATUE_DROP,
             ..dungeon(DAILY, "DUNGEON_DAILY_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
         },
         DungeonRow {
@@ -248,14 +274,25 @@ fn dungeon_tables() -> DungeonTables {
         DungeonRow {
             revive_max_count: 3,
             revive_interval_time: 10,
+            limit_level: 10,
             ..dungeon(COOP, "DUNGEON_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
         },
+        dungeon(CHESS, "DUNGEON_CHESS", "INVOLVE_SINGLE_MULTIPLE"),
     ];
     DungeonTables {
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", dungeons).unwrap(),
         passes: ResourceTable::from_rows("DungeonPassExcelConfigData.json", passes).unwrap(),
         ..DungeonTables::default()
     }
+}
+
+/// The 7.2 condensed resin row: item 220007 stands in for 20 original resin.
+fn const_values() -> ConstValues {
+    let row = ConstValueRow {
+        name: "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT".to_owned(),
+        value: vec![CONDENSED_RESIN.0.to_string(), "20".to_owned()],
+    };
+    ConstValues::from_rows("ConstValueExcelConfigData.json", vec![row]).unwrap()
 }
 
 fn avatar_tables() -> AvatarTables {
@@ -285,13 +322,16 @@ fn avatar_tables() -> AvatarTables {
     }
 }
 
-fn pack() -> ResourcePack {
+fn pack(dungeon_subtype: &str) -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(AbilityTables::default());
     pack.set_avatar(avatar_tables());
     pack.set_weapon(WeaponTables::default());
-    pack.set_item(ItemTables::default());
-    pack.set_scene(scene_tables());
+    pack.set_item(ItemTables {
+        const_values: const_values(),
+        ..ItemTables::default()
+    });
+    pack.set_scene(scene_tables(dungeon_subtype));
     pack.set_gadget(GadgetTables::default());
     pack.set_monster(MonsterTables::default());
     pack.set_npc(NpcTables::default());
@@ -346,6 +386,15 @@ pub(crate) struct Harness {
 impl Harness {
     /// The owner logged in at scene 3's born point with a fire and an ice avatar.
     pub fn new() -> Self {
+        Self::with_dungeon_subtype("")
+    }
+
+    /// As `new`, with the dungeon scene's subtype `SCENE_SUB_TYPE_PERSISTENT_DUNGEON`.
+    pub fn persistent() -> Self {
+        Self::with_dungeon_subtype("SCENE_SUB_TYPE_PERSISTENT_DUNGEON")
+    }
+
+    fn with_dungeon_subtype(dungeon_subtype: &str) -> Self {
         let cache = ScriptCache::preload(sources());
         let sandbox = SandboxSpec {
             constants: [
@@ -374,7 +423,7 @@ impl Harness {
             owner: OWNER,
             kind: WorldKind::Big,
             seed: 7,
-            data: Arc::new(pack()),
+            data: Arc::new(pack(dungeon_subtype)),
             now: START,
         };
         let layouts = [(BIG_WORLD, layout(2000.0)), (DUNGEON_SCENE, layout(1000.0))];
@@ -405,16 +454,32 @@ impl Harness {
     }
 
     fn restore(&mut self, uid: Uid, role: WorldRole) {
+        self.restore_saved(uid, &SaveEnvelope::default(), role);
+    }
+
+    pub fn restore_saved(&mut self, uid: Uid, envelope: &SaveEnvelope, role: WorldRole) {
         self.registry
-            .restore_player(&mut self.world, uid, &SaveEnvelope::default(), role)
+            .restore_player(&mut self.world, uid, envelope, role)
             .unwrap();
+    }
+
+    pub fn snapshot(&mut self, uid: Uid) -> SaveEnvelope {
+        let player = self.player(uid);
+        let registry = self.registry.clone();
+        snapshot(&mut self.world, registry.persist(), player)
+            .unwrap()
+            .envelope
     }
 
     /// The guest joined at scene 3's born point.
     pub fn add_guest(&mut self) -> Entity {
-        self.restore(GUEST, WorldRole::Guest);
-        self.give_team(GUEST);
-        let player = self.player(GUEST);
+        self.add_guest_as(GUEST)
+    }
+
+    pub fn add_guest_as(&mut self, uid: Uid) -> Entity {
+        self.restore(uid, WorldRole::Guest);
+        self.give_team(uid);
+        let player = self.player(uid);
         let arrival = Arrival {
             dest: TransferDest::Born {
                 scene_id: BIG_WORLD,
@@ -422,7 +487,7 @@ impl Harness {
             reason: TransferReason::TeamJoin,
         };
         begin_arrival(&mut self.world, player, arrival).unwrap();
-        self.arrive(GUEST);
+        self.arrive(uid);
         player
     }
 

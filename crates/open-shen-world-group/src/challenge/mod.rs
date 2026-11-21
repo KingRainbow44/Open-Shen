@@ -6,6 +6,7 @@ pub mod kind;
 pub mod record;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
@@ -18,8 +19,10 @@ use open_shen_resources::{AbilityState, ResourcePack};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, LifeState, SceneId, Uid};
 use open_shen_world_ability::{AbilityStateChanged, StateChange};
 use open_shen_world_combat::{CreatureDamaged, FightProps, HpRatioChanged, Life, LifeStateChanged};
+use open_shen_world_scene::enter::Entering;
 use open_shen_world_scene::entity::EntityKind;
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::scene::scene_entity;
 use tracing::{debug, warn};
 
 use crate::challenge::cond::{Cond, Effect, FatherProperty, InitCx, RelaxKind};
@@ -39,6 +42,12 @@ pub struct ChallengeIndex(pub u32);
 /// A `DungeonChallengeConfigData` id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ChallengeId(pub u32);
+
+/// On a dungeon scene: the dungeon row's `type` (`DUNGEON_EFFIGY`, ...); world-dungeon puts it on.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct SceneDungeonType(pub Arc<str>);
+
+const KEPT_ON_EXIT_VIEW: [&str; 2] = ["DUNGEON_EFFIGY", "DUNGEON_CHAR_AMUSEMENT"];
 
 /// On a group root: its challenges by index and the 200 ms timer while any exists.
 #[derive(Component, Default)]
@@ -348,7 +357,11 @@ pub(crate) fn on_group_exit_player_view(
         return;
     }
     if viewers == 1 {
-        clear(world, group, FinishReason::ExitView);
+        if keeps_on_exit_view(world, group, uid) {
+            notify_guest_exit(world, group, uid);
+        } else {
+            clear(world, group, FinishReason::ExitView);
+        }
         return;
     }
     let settling: Vec<ChallengeIndex> = slots(world, group)
@@ -371,6 +384,26 @@ pub(crate) fn on_group_exit_player_view(
         let _ = finish(world, group, index, result, reason, FinishStat::ExitSight);
     }
     notify_guest_exit(world, group, uid);
+}
+
+/// Official effigy and amusement dungeons keep running unless the viewer is off to another scene.
+fn keeps_on_exit_view(world: &World, group: Entity, uid: Uid) -> bool {
+    let Some(scene_id) = world.get::<Group>(group).map(|group| group.scene_id) else {
+        return false;
+    };
+    let kept = scene_entity(world, scene_id)
+        .and_then(|scene| world.get::<SceneDungeonType>(scene))
+        .is_some_and(|kind| KEPT_ON_EXIT_VIEW.contains(&&*kind.0));
+    if !kept {
+        return false;
+    }
+
+    let dest = world
+        .resource::<PlayerIndex>()
+        .get(uid)
+        .and_then(|player| world.get::<Entering>(player))
+        .map(|entering| entering.dest.scene_id);
+    dest.is_none_or(|dest| dest == scene_id)
 }
 
 /// Official `notifyOnGuestEnter`, on a player's first sight of the group.
@@ -1514,6 +1547,55 @@ function action_tagged(context, evt) return 0 end
         let slots = world.harness.world.get::<ChallengeSlots>(world.group);
         let viewers = &slots.unwrap().get(ChallengeIndex(1)).unwrap().viewers;
         assert!(!viewers.contains(&GUEST));
+    }
+
+    fn effigy_dungeon(world: &mut World7) {
+        let effigy = SceneDungeonType(Arc::from("DUNGEON_EFFIGY"));
+        world.harness.world.entity_mut(world.scene).insert(effigy);
+        world.begin(1, 2, &[7, 2, 0, 0]).unwrap();
+        world.finishes();
+    }
+
+    #[test]
+    fn an_effigy_dungeon_keeps_its_challenge_when_the_last_viewer_looks_away() {
+        let mut world = world();
+        effigy_dungeon(&mut world);
+
+        world
+            .harness
+            .walk(world.avatar, Vec3::new(1900.0, 0.0, 1900.0));
+
+        assert!(world.running(1));
+        let finished = world.finishes();
+        assert_eq!(finished.len(), 1);
+        assert_eq!(finished[0].0, Recipient::Player(OWNER));
+        assert!(world.harness.log().is_empty());
+    }
+
+    #[test]
+    fn an_effigy_dungeon_fails_its_challenge_when_the_last_viewer_leaves_the_scene() {
+        use open_shen_world_scene::enter::{TransferDest, TransferReason, begin_transfer};
+
+        let mut world = world();
+        effigy_dungeon(&mut world);
+        let owner = world.harness.player(OWNER);
+        let away = TransferDest::Born {
+            scene_id: crate::testing::DUNGEON,
+        };
+        begin_transfer(
+            &mut world.harness.world,
+            owner,
+            away,
+            TransferReason::DungeonEnter,
+        )
+        .unwrap();
+
+        world
+            .harness
+            .walk(world.avatar, Vec3::new(1900.0, 0.0, 1900.0));
+
+        assert!(!world.running(1));
+        assert_eq!(world.harness.log(), ["7 lost 1 2"]);
     }
 
     #[test]

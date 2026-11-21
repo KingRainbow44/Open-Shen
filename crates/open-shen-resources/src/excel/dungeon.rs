@@ -1,6 +1,7 @@
-use open_shen_types::{DropId, DungeonId, ItemId, SceneId};
+use open_shen_types::{DropId, DungeonId, ItemCount, ItemId, PointId, RewardId, SceneId};
 use serde::Deserialize;
 
+use crate::excel::item_counts;
 use crate::table::Row;
 
 /// The 7.2 export drops zero and false values, so every absent field reads as its default.
@@ -36,11 +37,47 @@ pub struct DungeonRow {
     /// `SETTLE_SHOW_TIME_COST` and the other official names, padded with `SETTLE_SHOW_NONE`.
     pub settle_shows: Vec<String>,
     pub is_dynamic_level: bool,
+    /// Official 3.4 only counts successes against it; nothing refuses an entry past it.
+    pub day_enter_count: u32,
+    /// `[{}]` padding on every 7.2 row; the 3.4 server never reads it.
+    #[serde(deserialize_with = "item_counts")]
+    pub enter_cost_items: Vec<ItemCount>,
+    /// 3.4's `first_pass_reward_id`; on 36 7.2 rows, none of them in `RewardExcelConfigData`.
+    #[serde(rename = "firstPassRewardPreviewID")]
+    pub first_pass_reward_preview_id: RewardId,
 }
 
 impl Row for DungeonRow {
     type Key = DungeonId;
     fn key(&self) -> DungeonId {
+        self.id
+    }
+}
+
+/// An entrance at a scene point; keyed by its own id, 151 rows in 7.2.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DungeonEntryRow {
+    pub id: u32,
+    /// The scene point the entrance stands on.
+    pub dungeon_entry_id: PointId,
+    pub scene_id: SceneId,
+    /// `DUNGEON_ENTRY_TYPE_TRIAL` and the other names; three 7.2 names spell it `DUNGEN_`.
+    #[serde(rename = "type")]
+    pub entry_type: String,
+    /// On a `DUNGEON_ENTRY_TYPE_TRIAL` entry, official `trial_dungeon_id_set`: the weekly bosses.
+    pub cooldown_tips_dungeon_id: Vec<DungeonId>,
+    pub is_default_open: bool,
+    pub is_daily_refresh: bool,
+}
+
+impl DungeonEntryRow {
+    pub const TRIAL: &str = "DUNGEON_ENTRY_TYPE_TRIAL";
+}
+
+impl Row for DungeonEntryRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
         self.id
     }
 }
@@ -130,6 +167,51 @@ mod tests {
         assert_eq!(row.statue_drop, DropId(3001));
         assert_eq!(row.pass_jump_dungeon, DungeonId(0));
         assert!(!row.is_dynamic_level);
+    }
+
+    #[test]
+    fn a_dungeon_row_reads_its_enter_and_first_pass_fields() {
+        let rows: Vec<DungeonRow> = serde_json::from_str(
+            r#"[{"id": 4044, "dayEnterCount": 1, "enterCostItems": [{}, {"id": 106, "count": 20}],
+                "firstPassRewardPreviewID": 10311}, {"id": 5, "enterCostItems": [{}]}]"#,
+        )
+        .unwrap();
+        let [first_pass, plain] = &rows[..] else {
+            panic!("two rows");
+        };
+        assert_eq!(first_pass.day_enter_count, 1);
+        let resin = ItemCount {
+            item: ItemId(106),
+            count: 20,
+        };
+        assert_eq!(first_pass.enter_cost_items, [resin]);
+        assert_eq!(first_pass.first_pass_reward_preview_id, RewardId(10311));
+        assert_eq!(plain.day_enter_count, 0);
+        assert!(plain.enter_cost_items.is_empty());
+        assert_eq!(plain.first_pass_reward_preview_id, RewardId(0));
+    }
+
+    #[test]
+    fn an_entry_row_reads_its_point_type_and_weekly_boss_dungeons() {
+        let rows: Vec<DungeonEntryRow> = serde_json::from_str(
+            r#"[{"cooldownTipsDungeonId": [103, 104], "dungeonEntryId": 218, "id": 1016,
+                "isDefaultOpen": true, "sceneId": 3, "type": "DUNGEON_ENTRY_TYPE_TRIAL",
+                "satisfiedCond": [{}, {}], "HPPLFMIGPAN": 456002}]"#,
+        )
+        .unwrap();
+        let row = &rows[0];
+        assert_eq!(row.key(), 1016);
+        assert_eq!(
+            (row.scene_id, row.dungeon_entry_id),
+            (SceneId(3), PointId(218))
+        );
+        assert_eq!(row.entry_type, DungeonEntryRow::TRIAL);
+        assert_eq!(
+            row.cooldown_tips_dungeon_id,
+            [DungeonId(103), DungeonId(104)]
+        );
+        assert!(row.is_default_open);
+        assert!(!row.is_daily_refresh);
     }
 
     #[test]

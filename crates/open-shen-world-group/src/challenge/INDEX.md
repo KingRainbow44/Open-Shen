@@ -20,8 +20,9 @@ finish and record notifies, the success, fail and pause events, father and child
   official `buildConditionAndParams`' padding, param indices and `param_list`.
 - `mod.rs`: `ChallengeSlots`, `Challenge`, `begin`, `stop`, `pause`, the progress and duration
   calls, `finish`, the 200 ms scene-clock timer, the monster death, monster damage, trigger,
-  avatar, frozen and gadget HP inputs, view enters and exits, `ChallengeStarted`,
-  `ChallengeFinished`, `ChallengeError`.
+  avatar, frozen and gadget HP inputs, view enters and exits (an effigy or amusement dungeon's
+  `SceneDungeonType` keeps its challenges unless the last viewer leaves the scene),
+  `ChallengeStarted`, `ChallengeFinished`, `ChallengeError`.
   - [ ] **In-game:** start an open-world "defeat all opponents within the time limit" challenge
     in Mondstadt; the timer banner appears, the kill counter rises with each kill and the
     success banner shows after the last one.

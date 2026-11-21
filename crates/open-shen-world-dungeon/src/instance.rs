@@ -19,6 +19,7 @@ use crate::def::DungeonDef;
 use crate::enter::{QuitReason, ReturnPoint, quit};
 use crate::events::DungeonStarted;
 use crate::pass::{PassInput, PassState, PassTracker};
+use crate::persistent;
 use crate::points::notify_way_points;
 use crate::revive::{ReviveState, revive_dead_avatars};
 use crate::settle::{DungeonOutcome, settle};
@@ -92,7 +93,7 @@ pub(crate) fn scene_ms(world: &World, scene: Entity) -> u64 {
         .map_or(0, PausableClock::now_ms)
 }
 
-/// Fresh groups, and a dynamic level dungeon's groups at the world level it was made at.
+/// Fresh or stored persistent groups; a dynamic level dungeon's at the world level it was made at.
 pub(crate) fn create(
     world: &mut World,
     scene: Entity,
@@ -108,6 +109,7 @@ pub(crate) fn create(
     let instance = DungeonScene::new(def, creator, entry_point);
     world.entity_mut(scene).insert(instance);
     reset_instance_groups(world, scene);
+    persistent::restore(world, scene);
 }
 
 /// Official `getCreatedWorldLevel`: the world's level, which is its owner's.

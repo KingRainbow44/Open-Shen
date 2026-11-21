@@ -10,6 +10,27 @@ settle and its countdown.
 
 ---
 
+- `build.rs`: Compiles `proto/` into the crate's save messages.
+- `proto/save.proto`: `PersistentDungeonsCompBin`, the `world-dungeon/persistent` save part.
+- `proto/schema.lock`: The save schema lock; regenerate with `OPEN_SHEN_BLESS_LOCK=1 cargo test`.
+- `src/candidate.rs`: Official `DungeonCandidateTeam`: `CandidateTeam` (a world resource),
+  `slot_count`, the create, invite, reply, kick, leave, ready, changing-avatar and change-avatar
+  handlers on base messages (only create and ready have 7.2 ids), the leave hooks on `LeftScene`
+  of a world scene, leaving the world from any scene (`PlayerPhase::Leaving`), `on_disconnect`
+  (called from the game's leave on every disconnect) and the current avatar's `AvatarDied`; a leave that
+  leaves the leader alone dismisses the team (a stand-in for the leave request 7.2 cannot send);
+  `team_players` (official `enterDungeon`'s team checks; another dungeon's team is no team, and
+  members gone from the world drop out) and `disband_entered`; `CandidateTeamChanged` for the
+  seam's info notify, then the queued leave notify; `CandidateTeamStarted` after an invite. No
+  move to the entrance on accept and no activity or gallery checks.
+  - [ ] **In-game:** in co-op, the host opens a domain's co-op lobby and closes it, the guest
+    leaves the world, then the host enters another domain; the entry is not refused.
+  - [ ] **In-game:** in co-op, the host opens a co-op domain at its entrance and sends a team
+    invite; the guest's invite prompt shows, accepting puts the guest on the team panel with
+    their avatars, both press ready and the host's challenge button takes both players in (needs
+    the 7.2 ids of the invite and reply requests).
+  - [ ] **In-game:** let a candidate invite sit for more than ten seconds before accepting; the
+    accept is refused as timed out (needs the same ids).
 - `src/config.rs`: `DungeonConfig` (`[game.dungeon]`, both switches stricter than official and
   off by default).
 - `src/def.rs`: `DungeonDef` and `resolve` (017's `DungeonRow` joined with its `DungeonPassRow`),
@@ -18,7 +39,7 @@ settle and its countdown.
   official `isSpecialReplayDungeon`.
 - `src/enter.rs`: `EnterPlan`, `check_enter` (official `enterDungeon`'s world checks: the
   creator's own world, plot dungeons alone, `isCanMulEnter`, no entry into a settled run),
-  `enter`, `quit` (a lone player's running instance is cancelled first, failed on giving up),
+  `enter` (the row's type as world-group's `SceneDungeonType` on the scene), `quit` (a lone player's running instance is cancelled first, failed on giving up),
   `restart` (official `checkRestartDungeon` and `handlePlayerReplayDungeon`'s world checks, every
   member free to transfer, then the reset in place), `ReturnPoint`, `QuitReason`,
   `RestartReason`.
@@ -30,19 +51,28 @@ settle and its countdown.
   - [ ] **In-game:** clear a daily domain (talent books or weapon materials) and press challenge
     again on the result screen; a fresh run starts with the objective reset.
 - `src/error.rs`: `DungeonError` and its retcodes.
-- `src/events.rs`: `DungeonStarted`, `DungeonLeft`.
+- `src/events.rs`: `DungeonStarted`, `DungeonLeft`, `DungeonStatueClaimed`.
 - `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (a daily restart) and
   `DungeonDieOptionReq` handlers.
 - `src/instance.rs`: `DungeonScene` on the scene entity, `DungeonPhase`, `create` (a dynamic level
-  dungeon's `DungeonWorldLevel`), `reset` (world-group's `reset_instance_groups`), the start on
+  dungeon's `DungeonWorldLevel`, a persistent dungeon's stored groups and points), `reset` (world-group's `reset_instance_groups`), the start on
   the first `TransferFinished` with the `InTime` timer, an arrival into a closing run sent out,
   the pass inputs (`MonsterDied`, `GroupMonstersCleared`, `ChallengeFinished`, `pass_input`),
   and 039's despawning hook cancelling a run nobody finished.
-- `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-dungeon`).
+- `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-dungeon`), its save entry and
+  despawning hooks.
 - `src/pass.rs`: `PassRule` from a pass row, `PassCond`, `PassInput`, `PassTracker`, official
   `DungeonCondition` and `checkDungeonResult`.
+- `src/persistent.rs`: Official `PersistentDungeonScene`: `PersistentDungeons` on the world
+  owner (`PERSISTENT_ENTRY`, dormant while a guest), `is_persistent` (the scene's
+  `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` subtype), `restore` on create and the despawning hook that
+  snapshots the groups, the owner's dead groups of the scene and the points back, ahead of
+  world-group's.
+  - [ ] **In-game:** enter a persistent dungeon, open a mechanism, leave and enter again; the
+    mechanism is still open.
 - `src/points.rs`: `DungeonWayPointActivateReq` and `DungeonSlipRevivePointActivateReq`,
   `DungeonWayPointNotify` (an add to the instance, the whole list on arrival).
+- `src/proto.rs`: The generated save messages.
 - `src/revive.rs`: `on_all_dead` (`DungeonPlayerDieNotify` with the revives used and the const
   wait, `EVENT_DUNGEON_ALL_AVATAR_DIE`), `die_option` (revive at the newest way point with the
   hurt revive percent, replay, give up), `revives_used`, `revives_left`, `ReviveState`,
@@ -59,5 +89,14 @@ settle and its countdown.
     and after the countdown the player stands at the domain entrance.
   - [ ] **In-game:** let a timed domain's clock run out; the fail screen shows and after the
     countdown the player stands at the domain entrance.
+- `src/statue.rs`: Official `StatueComp`: `is_statue` (a `RewardStatue` gadget), `plan` (the
+  statue active state 401, one claim per player, the row's statue cost for one roll or one
+  condensed resin for two where it replaces exactly 20 original resin), `apply` (`StatueClaims`
+  on the gadget, `EVENT_DUNGEON_REWARD_GET` with the uid, `DungeonStatueClaimed`), `StatuePlan`.
+  - [ ] **In-game:** clear a domain and claim the reward tree with original resin; the reward
+    list shows, resin drops by the cost, and claiming again is refused.
+  - [ ] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
+    resin is spent and the reward list shows double.
 - `src/testing.rs`: The test world: the real plugins, a big world and a dungeon scene, players
-  entering through the handshake, a Lua probe on the settle event.
+  entering through the handshake, a Lua probe on the settle event, a persistent dungeon variant,
+  and snapshot and restore of a player.

@@ -52,6 +52,11 @@ message DepotBin
   field 2 skill_levels map<uint32,uint32> repeated
   field 3 talents uint32 repeated
   field 4 inherent_proud uint32 repeated
+message DungeonRecordsCompBin
+  field 1 passed uint32 repeated
+  field 2 daily map<uint32,uint32> repeated
+  field 3 weekly_discounts_used uint32 implicit
+  field 4 last_weekly_discount_ms fixed64 implicit
 message ExpeditionBin
   field 1 state uint32 implicit
   field 2 exp_id uint32 implicit
