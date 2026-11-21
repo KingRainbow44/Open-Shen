@@ -430,12 +430,14 @@ pub fn leave_world(world: &mut World, player: Entity);
    `InScene` stay as they are and only `Transform` moves (official `Scene::addAvatarAndWeaponEntity`
    allocates an id only for an avatar not already in that scene), but the field is still fitted to
    `ActiveTeam` and the player count: kept avatars keep their ids, new ones get ids, dropped ones
-   leave hidden; `place_player` resets the speed samples. Then every other player's field past
-   the new `allowed_avatars` is cut (`resize_fields`, official `SceneTeam::resizeAvatarTeam`,
+   leave hidden; `place_player` resets the speed samples. Then every other field in that scene
+   past the new `allowed_avatars` is cut (`resize_fields`, official `SceneTeam::resizeAvatarTeam`,
    which `setPlayerAvatarTeam` runs from `Scene::playerEnter`): `resized_field` keeps the current
    avatar first and the rest in field order up to the count, the dropped ones leave hidden and
    `SceneTeamChanged { uid }` is emitted; the burst's `SceneTeamUpdateNotify` to the world carries
-   the cut. A player mid-entry is skipped, since its own entry or post-enter sync fits it.
+   the cut. A player mid-entry is skipped, since its own entry or post-enter sync fits it, and so
+   is one in another scene (official deletes entities only where `isPlayerSceneTeamIdenticalToThis`
+   holds), which its own next entry fits.
 4. `set_anchor(world, player, scene, dest.pos)` (040).
 
 `leave_scene`:
@@ -558,13 +560,16 @@ The weapon gadget's entity id is allocated here with the avatar (`EntityCategory
 official `Scene::addAvatarAndWeaponEntity` does, so the burst can name it; 048 spawns the gadget
 under that id from `OnField.weapon_id`.
 
-`sync_scene_team` runs for players with `ScenePresence` whose `ActiveTeam` changed, for the
-players of a scene whose `TeamOverride` changed, and for all of them when the world's player
-count changed (`Res<WorldState>` change or a join or leave in this settle):
+`sync_scene_team` runs for players with `ScenePresence` whose `ActiveTeam` changed and for the
+players of a scene whose `TeamOverride` changed. A player count change never runs it: arrivals
+cut fields through `join_scene`'s `resize_fields`, and leaves grow them back through `grow_field`.
 
 1. `team` is the scene's `TeamOverride` entry for the player, else `active.avatars`; `desired =
    field_avatars(team, current, allowed_avatars(..))`, with `current` the first of `team` when
-   `active.current` is not in it.
+   `active.current` is not in it. A field cut by co-op (as long as `allowed`, shorter than
+   `team`) that still holds `current` and only members of `team` stays as it is, so a switch
+   inside it is a pure switch (official `onChangeAvatarReq` only moves the lead, and
+   `setUpAvatarTeam` leaves the scene team alone in multiplayer mode).
 2. Avatars joining: allocate ids, insert `InScene`, `OnField`, `Transform` and `Motion` copied from
    the current avatar, `Visibility::Hidden`.
 3. Current changed: remove the old current from sight, move `CurrentAvatar` and
@@ -632,9 +637,9 @@ pub(crate) fn on_join_world(world: &mut World, player: Entity);   // from 039's 
   nickname), `scene_id`, `is_connected = true` (agent: a held session is still a member),
   `online_player_info`.
 - `on_join_world` for a guest (official `PlayerWorld::playerEnter`): `WorldPlayerInfoNotify` to the
-  players already present. Their scene teams shrink through `sync_scene_team`, which sends
-  `SceneTeamUpdateNotify` and the replace notifies when a current avatar no longer fits.
-  `WorldMode` is set by 033, not here.
+  players already present. Their fields are not touched here: the joiner's `join_scene` cuts them
+  (`resize_fields`, current avatar kept, no replace notifies) and `grow_field` grows them back on
+  a leave. `WorldMode` is set by 033, not here.
 
 ### Trans points and revive (`points.rs`)
 
@@ -868,7 +873,11 @@ Unit tests:
   `a_team_change_switches_the_current_avatar_without_replace_notifies`,
   `a_guest_joining_shrinks_the_host_team_to_two`,
   `resized_field_leads_with_the_current_avatar_only_past_the_cut`,
-  `a_field_mid_entry_is_left_for_its_own_entry_to_fit`, `weapon_ids_are_allocated_with_avatars`,
+  `a_field_mid_entry_is_left_for_its_own_entry_to_fit`,
+  `a_field_in_another_scene_is_left_for_its_own_entry_to_fit`,
+  `a_switch_in_a_cut_field_keeps_its_members_and_order`,
+  `next_field_keeps_a_cut_field_and_follows_the_team_otherwise`,
+  `weapon_ids_are_allocated_with_avatars`,
   `grown_field_keeps_the_field_order_and_tops_up_from_the_team`,
   `a_cut_field_grows_back_from_the_team_once_the_others_have_left`,
   `a_field_stays_cut_mid_entry_or_outside_multiplayer_mode`,
@@ -1005,7 +1014,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [x] `enter/burst.rs` and `enter/handlers.rs`: the burst kinds test and state tests red, then the
   four handlers.
 - [x] `team/mod.rs` `sync_scene_team`: switch and member change tests, then the react system.
-- [ ] `team/mod.rs`: co-op resize tests, then the player count trigger and `on_join_world`.
+- [ ] `players.rs`: `on_join_world`.
 - [x] `enter/points.rs`: tests, then reach check and unlock announcement.
 - [x] `enter/points.rs`: revive tests, then `revive_destination` and its types.
 - [ ] `avatar_route.rs` (M5): tests, then `move_avatar_by_point_array`; copy the point list length
@@ -1155,3 +1164,13 @@ None.
   last kept). Tests `resized_field_leads_with_the_current_avatar_only_past_the_cut`,
   `a_guest_joining_shrinks_the_host_team_to_two` and
   `a_field_mid_entry_is_left_for_its_own_entry_to_fit`, seen failing first. Not run in-game.
+- [11-20-2026] (19:32:57) On `fix/world-scene-coop-field-on-arrival`, review fixes: the
+  count-change cut is `resize_fields` alone, so the `sync_scene_team` count trigger is dropped
+  from the design and the open task narrows to `on_join_world`. `resize_fields` now cuts only
+  fields in the entered scene, so a guest arriving in the big world leaves a dungeon field
+  alone, and `sync_player_team` keeps a cut field's members and order on a switch inside it
+  (private `next_field`), so it goes out as a pure replace pair. Tests
+  `a_field_in_another_scene_is_left_for_its_own_entry_to_fit`,
+  `a_switch_in_a_cut_field_keeps_its_members_and_order` and
+  `next_field_keeps_a_cut_field_and_follows_the_team_otherwise`, seen failing first. Not run
+  in-game.

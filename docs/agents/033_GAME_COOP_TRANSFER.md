@@ -434,9 +434,10 @@ field keeps its field in order and tops it up from `ActiveTeam` to the new `allo
 (official's own bound of 4 included), then `SceneTeamUpdateNotify` goes to the world. It never
 shrinks a field. Official skips the trial avatars and walks the preset; `ActiveTeam` is the preset
 with its trials, so a trial in the team can be added back too. The cut on an arrival does not
-depend on the host's jump in place: each guest's scene entry cuts every present field to the new
-count (041's `resize_fields`, official `SceneTeam::resizeAvatarTeam`), so a guest joining a world
-that stayed multiplayer, or a third or fourth player, still shrinks the fields already there.
+depend on the host's jump in place: each guest's scene entry cuts every field already in that
+scene to the new count (041's `resize_fields`, official `SceneTeam::resizeAvatarTeam`), so a guest
+joining a world that stayed multiplayer, or a third or fourth player, still shrinks the fields
+already there; a player in another scene, such as a dungeon, is fitted by its own next entry.
 
 ```rust
 // coop/mod.rs; world events, pushed on the host's world (mechanism 1)

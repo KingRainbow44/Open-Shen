@@ -206,7 +206,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `on_field`,
   `allowed_avatars`, `field_avatars`, `sync_scene_team` (switches and member changes),
   `grown_field` and `grow_field` (a field cut for co-op grows back once a player has left),
-  `resized_field` and `resize_fields` (every other field cut to the player count on an entry).
+  `resized_field` and `resize_fields` (every other field in the scene cut to the player count on
+  an entry).
   - [ ] **In-game:** switch characters with the number keys ten times quickly; each switch shows
     the swap effect and the party bar highlights the new character every time.
   - [ ] **In-game:** change the party in the party setup screen; the field avatar becomes the
