@@ -17,8 +17,9 @@ use open_shen_resources::InvestigationMonsterRow;
 use open_shen_types::{ConfigId, GroupId, MonsterId, SceneId, Uid, Vec3};
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::gather::Gathered;
-use open_shen_world_group::api::{find_group, is_group_dead, member};
+use open_shen_world_group::api::{find_group, is_group_dead};
 use open_shen_world_group::group::{Group, MemberKind};
+use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::scripts::SceneScripts;
 use open_shen_world_group::vm::ScriptInputs;
 use open_shen_world_scene::kind::SceneKind;
@@ -144,15 +145,19 @@ fn group_script(world: &World, scene_id: SceneId, group_id: GroupId) -> Option<A
     world.get_resource::<ScriptInputs>()?.cache.group(&path)
 }
 
-/// An unloaded group's monster is alive unless the whole group is dead.
+/// Official `isGroupMonsterAlive`: the killed record; an unloaded group's alive unless it died.
 fn is_alive(world: &World, scene_id: SceneId, group_id: GroupId, config: ConfigId) -> bool {
     let Some(scene) = scene_entity(world, scene_id) else {
         return true;
     };
-    match find_group(world, scene, group_id) {
-        Some(group) => member(world, group, MemberKind::Monster, config).is_some(),
-        None => !is_group_dead(world, scene, group_id),
-    }
+    let Some(group) = find_group(world, scene, group_id) else {
+        return !is_group_dead(world, scene, group_id);
+    };
+
+    let key = (MemberKind::Monster, config);
+    world.get::<GroupRecords>(group).is_none_or(|records| {
+        !records.dead.contains(&key) && !records.oneoff_dead.contains_key(&key)
+    })
 }
 
 fn candidates(world: &World, player: Entity, row: &InvestigationMonsterRow) -> Vec<Candidate> {
@@ -280,6 +285,8 @@ mod tests {
         WeaponTables,
     };
     use open_shen_types::{GadgetId, SceneType, UnixMillis, Vec2};
+    use open_shen_world_gadget::kill_monster;
+    use open_shen_world_group::api::member;
     use open_shen_world_group::group::GroupOrigin;
     use open_shen_world_group::load::{GroupLoadConfig, load_group};
     use open_shen_world_group::scripts::{MemberLevels, RowLevel, load_scene_scripts};
@@ -297,6 +304,8 @@ mod tests {
     const CHEST: GadgetId = GadgetId(70210101);
     const CHEST_CONFIG: ConfigId = ConfigId(3);
     const HILI: MonsterId = MonsterId(21010101);
+    /// In the camp's second suite, which the first load leaves unspawned.
+    const LATE_HILI: ConfigId = ConfigId(2);
     const AREA: u32 = 1;
     const CHEST_EXP: u32 = 5;
     const ENEMY_IN_CAMP: u32 = 1;
@@ -554,6 +563,10 @@ suites = {
         fn owner_points(&self) -> Option<u32> {
             explore::area_points(&self.world, self.owner, AREA)
         }
+
+        fn camp_monster_alive(&self, config: ConfigId) -> bool {
+            is_alive(&self.world, BIG_WORLD, CAMP, config)
+        }
     }
 
     #[test]
@@ -581,6 +594,25 @@ suites = {
 
         harness.gather(OWNER);
         assert_eq!(harness.owner_points(), Some(CHEST_EXP));
+    }
+
+    #[test]
+    fn a_loaded_groups_unspawned_monster_is_alive_and_a_killed_one_is_not() {
+        let mut harness = Harness::new();
+        assert!(member(&harness.world, harness.camp, MemberKind::Monster, LATE_HILI).is_none());
+
+        assert!(harness.camp_monster_alive(LATE_HILI));
+
+        let first = member(
+            &harness.world,
+            harness.camp,
+            MemberKind::Monster,
+            ConfigId(1),
+        );
+        kill_monster(&mut harness.world, first.unwrap(), Some(OWNER));
+        harness.settle();
+
+        assert!(!harness.camp_monster_alive(ConfigId(1)));
     }
 
     fn at(x: f32, scene: u32, is_alive: bool, is_area_locked: bool) -> Candidate {
