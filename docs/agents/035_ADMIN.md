@@ -387,8 +387,9 @@ impl AdminRouter {
     /// `R.dbgate.player.unban`, `.delete` or `.reactivate`.
     pub async fn uid_standing(&self, caller: &Caller, region: Option<Region>,
         change: StandingChange, uid: Uid) -> Result<UidStandingRsp, AdminError>;
+    /// Returns the mail's id.
     pub async fn send_global_mail(&self, caller: &Caller, region: Option<Region>,
-        req: SendGlobalMailReq) -> Result<(), AdminError>;
+        req: SendGlobalMailReq) -> Result<u32, AdminError>;
     pub async fn revoke_global_mail(&self, caller: &Caller, region: Option<Region>,
         req: RevokeGlobalMailReq) -> Result<(), AdminError>;
     pub async fn set_calendar_entries(&self, caller: &Caller, region: Option<Region>,
@@ -978,8 +979,8 @@ open-shen-cli [--endpoint URL] [--token TOKEN] [--ca FILE] [--region NAME] [--ou
   server count
   server announce <seconds> <text>
   server quest-report [--server ID] [--json] [--main ID]
-  mail global send <title> <content> [--item ID:COUNT]... [--begin T] [--end T]
-                   [--created-before T]                           default: the send time
+  mail global send <title> <content> [--item ID:COUNT]... [--begin T] --end T
+                   [--created-before T]                           defaults: the send time
   mail global revoke <id>
   activity calendar set activity <schedule_id> <activity_id> <begin> <end> [--cond KIND:P,...]...
   activity calendar set banner <schedule_id> <banner_id> <begin> <end> [--cond KIND:P,...]...
@@ -1208,21 +1209,25 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   (after 003's `covers`).
 - [x] `router.rs`: routing tests with fake services, then `AdminRouter::run` and `run_command`.
 - [x] Router account, find, status and server methods with their tests.
-- [ ] Heal, Quest (accept and finish), GrantProduct (recharge) and UnlockMap ops (`admin.proto`
-  5, 6, 12 and 13; `RunOpRequest` 14, 15, 20 and 21): their nodes, router rows, `convert.rs`
-  mappings and CLI commands (after 034's executors and 064's `grant_product`).
-- [ ] Export and import tests, then both flows (needs 028's hold and 029's block delete).
-- [ ] `audit.rs`, `set_maintenance`, `list_audit` and `replace_permissions`: router tests, then
+- [x] Heal, Quest (accept and finish) and UnlockMap ops (`admin.proto` 5, 6 and 13;
+  `RunOpRequest` 14, 15 and 21): their nodes, router rows, `convert.rs` mappings and CLI
+  commands. The game's `UnlockMap` executor is 034's; until it lands the game answers
+  `WrongServer`.
+- [ ] GrantProduct (recharge) op (`admin.proto` 12; `RunOpRequest` 20): its node, router row,
+  `convert.rs` mapping and CLI command (after 064's `grant_product`).
+- [x] Export and import tests, then both flows (needs 028's hold and 029's block delete).
+- [x] `audit.rs`, `set_maintenance`, `list_audit` and `replace_permissions`: router tests, then
   the methods, rpcs and CLI commands (after 023's settings and audit subjects).
-- [ ] Ban, delete and reactivate router tests, then the methods (after 023's and 029's subjects),
+- [x] Ban, delete and reactivate router tests, then the methods (after 023's and 029's subjects),
   the rpcs and the CLI commands.
-- [ ] Global mail (with `created_before`) and calendar entry methods, rpcs and CLI commands
+- [x] Global mail (with `created_before`) and calendar entry methods, rpcs and CLI commands
   (after 036's calendar subjects).
-- [ ] `QuestOp.force`, `QuestReportOp`, `AuditResult` and `ChargeBack` ops: node and routing
+- [x] `QuestOp.force`, `QuestReportOp`, `AuditResult` and `ChargeBack` ops: node and routing
   tests, then the router rows, rpcs and CLI commands (after 015's ops and 058's `report_live`).
-- [ ] Dead-letter list, show, replay and discard: router tests, then methods, rpcs and CLI
+  The game's answer to a `QuestReport` on uid 0 is 034's.
+- [x] Dead-letter list, show, replay and discard: router tests, then methods, rpcs and CLI
   commands (after 015's and 029's dead-letter subjects).
-- [ ] `proto_op`: router tests with fake gates, then the method, rpcs and CLI commands (after
+- [x] `proto_op`: router tests with fake gates, then the method, rpcs and CLI commands (after
   026's `proto.*` subjects).
 - [x] `crates/open-shen-admin-api`: proto, `build.rs`, crate; workspace dependency lines in
   sorted position.
@@ -1335,3 +1340,23 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   check now uses a quest the startability gate blocks, since a GM accept skips the accept conds
   with or without `force`, and the CLI index gains an unticked check that `--force` is denied
   without `command.quest.force`.
+- [11-20-2026] (23:22:03) On `feat/transport-admin-router-ops`, the router's remaining methods end
+  to end (router tests, the methods, rpcs, `convert.rs` mappings and CLI commands): `UnlockMapOp`
+  (13), `QuestReportOp` (15, `AdminRequest.server`, the lowest live game when unset),
+  `AuditResult` (16) and `ChargeBack` (17) in `admin.proto` with their nodes; export and the
+  whole-player import; account and uid bans, deletes and reactivation; global mail and calendar
+  entries on partition 0; the dead-letter list, show, replay and discard; `proto_op`;
+  `set_maintenance`, `list_audit` and `replace_permissions`; `audit.rs` (the row, and `record` for
+  `proto_op`'s failure count). `send_global_mail` returns the mail id the API's reply carries.
+  Agent picks: `proto_op` sends to every listed gate, draining ones too; a kick after a uid ban
+  or delete that fails for any reason but `NOT_ONLINE` is the call's error, though dbgate already
+  took the change (a rerun is idempotent); a maintenance window that does not end after it
+  begins is `BadArgument` before sdk; an imported block dbgate answers other than `WRITTEN` is
+  `Internal`; `SetMaintenance` and `ClearMaintenance` with an empty region act on the admin
+  server's own; the CLI's `mail global send` takes `--end` (multi refuses an empty window) and
+  defaults `--begin` to the send time, and `--output json` on `player export` prints the export
+  without its blobs. `a_failed_ban_is_a_bad_argument_with_its_reason` sits in `router.rs`, where
+  the mapping is. Not built: `GrantProduct` (waits on 064); the game's `UnlockMap` executor and its
+  uid 0 `QuestReport` answer (034), so both reach the game's `WrongServer` arm until then; the
+  API's `PlayerExport` has no `was_online`, so the CLI cannot say an export missed unsaved
+  changes.

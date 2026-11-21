@@ -1005,3 +1005,8 @@ None.
 - [11-20-2026] (15:40:59) `CUR_PERSIST_STAMINA` now moves through world-combat's `change_avatar_stamina` on
   the current avatar (043), so a swimming team set to 0 drowns; its in-game check in
   `console/INDEX.md` is unticked until it is run again.
+- [11-20-2026] (23:22:03) From 035's `feat/transport-admin-router-ops`: `AdminOp` gained
+  `unlock_map` (13), `quest_report` (15), `audit_result` (16) and `charge_back` (17), and
+  `AdminRequest` a `server` field (the console sets `None`). `exec` answers all four with
+  `WrongServer` for now: the `UnlockMap` executor and `serve.rs`'s uid 0 `QuestReport` answer are
+  still this plan's tasks; the other two never reach a game.
