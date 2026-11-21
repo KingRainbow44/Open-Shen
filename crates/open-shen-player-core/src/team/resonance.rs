@@ -373,6 +373,8 @@ mod tests {
         harness.world.insert_resource(FieldAvatars(field));
         rebuild(&mut harness.world);
         let five = resonance_talents(&harness.world, formal[0]).len();
+        let trial_talents = resonance_talents(&harness.world, trial);
+        let trial_ids = harness.world.get::<TeamResonances>(trial).cloned();
 
         let three_and_a_trial = vec![formal[0], formal[1], formal[2], trial];
         harness
@@ -381,6 +383,8 @@ mod tests {
         rebuild(&mut harness.world);
 
         assert_eq!(five, 1);
+        assert!(trial_talents.is_empty());
+        assert_eq!(trial_ids, None);
         assert!(resonance_talents(&harness.world, formal[0]).is_empty());
         assert!(resonance_talents(&harness.world, trial).is_empty());
     }
