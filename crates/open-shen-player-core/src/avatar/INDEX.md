@@ -47,10 +47,10 @@ the avatar save part and the avatar login notifies.
   `AvatarInfo.fetter_info` entry list from the five fetter files (official
   `checkRefreshFettersInVec` states and 1-based cond indices), `take_level_reward` with the
   `AvatarFetterLevelRewardReq` handler (official `getFetterLevelReward`).
-  - [ ] **In-game:** give an avatar in the team friendship exp (item 105) by command up to level
-    10, open its friendship page and claim the reward; the level and voice lines update, the
-    name card is unlocked and shows in the name card list, and the reward shows as claimed after
-    a relog.
+  - [x] **In-game:** give an avatar in the team friendship exp (item 105) by command up to level
+    10, open its friendship page and claim the reward (the 7.2 claim names no level); the level
+    and voice lines update, and the reward shows as claimed after a relog.
+  - [ ] **In-game:** after that claim, the avatar's name card shows in the name card list.
 - `force.rs`: `ForceParams` (`CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM`'s nine ratios),
   `combat_force` (official `calcAvatarCombatForce` over every prop source, ability included),
   `comparison_factor` (official `calcCombatForceComparisonFactor`), the weight `trial.rs` compares.
