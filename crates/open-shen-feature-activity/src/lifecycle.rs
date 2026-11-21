@@ -21,13 +21,18 @@ use crate::send_to;
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Refreshed {
     pub opened: Vec<ActivityId>,
+    /// Open records whose live schedule's window was edited.
+    pub moved: Vec<ActivityId>,
     pub settled: Vec<ActivityId>,
     pub removed: Vec<ActivityId>,
 }
 
 impl Refreshed {
     pub fn is_empty(&self) -> bool {
-        self.opened.is_empty() && self.settled.is_empty() && self.removed.is_empty()
+        self.opened.is_empty()
+            && self.moved.is_empty()
+            && self.settled.is_empty()
+            && self.removed.is_empty()
     }
 }
 
@@ -36,9 +41,9 @@ impl Refreshed {
 pub enum Sends {
     /// The login: the burst carries the schedule.
     Nothing,
-    /// A player's own change: notifies only when a record opened or settled.
+    /// A player's own change: notifies only when a record opened, moved or settled.
     Changes,
-    /// A calendar change: the schedule always, then each opened or settled record.
+    /// A calendar change: the schedule always, then each opened, moved or settled record.
     Schedule,
 }
 
@@ -63,6 +68,7 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
         match held {
             Some(record) if (record.begin, record.end) != (entry.begin, entry.end) => {
                 move_window(world, player, entry);
+                refreshed.moved.push(entry.activity_id);
             }
             Some(_) => {}
             None if open_conds_hold(world, player, entry) => {
@@ -103,7 +109,19 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
         }
     }
 
-    let changed = !refreshed.opened.is_empty() || !refreshed.settled.is_empty();
+    // `DAYS_*` and `TIME_*` conds count from the record's begin.
+    let notify = if sends == Sends::Nothing {
+        Notify::Silent
+    } else {
+        Notify::Send
+    };
+    for &activity in &refreshed.moved {
+        update_record_conds(world, player, activity, notify);
+    }
+
+    let changed = !refreshed.opened.is_empty()
+        || !refreshed.moved.is_empty()
+        || !refreshed.settled.is_empty();
     match sends {
         Sends::Nothing => {}
         Sends::Changes if !changed => {}
@@ -312,7 +330,7 @@ fn recheck(world: &mut World, uid: Uid) {
     update_conds(world, player);
 }
 
-/// The schedule once, then each opened or settled record's info, by activity id.
+/// The schedule once, then each opened, moved or settled record's info, by activity id.
 fn send_changes(world: &mut World, player: Entity, refreshed: &Refreshed) {
     let now = world.resource::<WallClock>().now();
     let activity_schedule_list = schedule_list(world.resource::<ActivityCalendar>(), now);
@@ -323,6 +341,7 @@ fn send_changes(world: &mut World, player: Entity, refreshed: &Refreshed) {
     send_to(world, player, schedule);
 
     let mut changed: Vec<ActivityId> = refreshed.opened.clone();
+    changed.extend(&refreshed.moved);
     changed.extend(&refreshed.settled);
     changed.sort_unstable();
     changed.dedup();
@@ -409,14 +428,32 @@ mod tests {
     fn an_edited_window_of_the_same_schedule_moves_the_held_record() {
         let mut harness = Harness::open(BANNER);
         harness.progress(0);
+        harness.sent();
+        let earlier = UnixMillis(BEGIN.0 - 2 * DAY_MS);
         let later = UnixMillis(BEGIN.0 + 40 * DAY_MS);
 
-        harness.apply_next(vec![entry(1, BANNER, BEGIN, later)]);
+        harness.apply_next(vec![entry(1, BANNER, earlier, later)]);
 
         let record = harness.record(BANNER);
-        assert_eq!((record.begin, record.end), (BEGIN, later));
+        assert_eq!((record.begin, record.end), (earlier, later));
+        assert_eq!(record.conds_in(CondState::Expired), [COND_EARLY]);
         assert!(watcher_live(&harness, WATCHER));
         assert_eq!(harness.caught().started.len(), 1);
+
+        let sent = harness.sent();
+        let cond_notifies = sent
+            .iter()
+            .filter(|packet| packet.kind() == MessageKind::ActivityCondStateChangeNotify)
+            .count();
+        assert_eq!(cond_notifies, 1);
+        let infos: Vec<(u32, bool)> = sent
+            .into_iter()
+            .filter_map(|packet| ActivityInfoNotify::try_from(packet).ok())
+            .filter_map(|notify| notify.activity_info)
+            .map(|info| (info.end_time, info.is_starting))
+            .collect();
+        let end_time = u32::try_from(later.as_secs()).unwrap();
+        assert_eq!(infos, [(end_time, false)]);
     }
 
     #[test]
