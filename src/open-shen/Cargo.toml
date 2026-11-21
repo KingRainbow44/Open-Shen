@@ -48,7 +48,7 @@ feature-craft = ["game", "open-shen-game/feature-craft", "dep:open-shen-feature-
 feature-exploration = ["game", "open-shen-game/feature-exploration",
                        "dep:open-shen-feature-exploration"]
 feature-gacha = ["game", "open-shen-game/feature-gacha", "dep:open-shen-feature-gacha"]
-feature-home = ["game", "open-shen-game/feature-home"]
+feature-home = ["game", "world-home", "open-shen-game/feature-home"]
 feature-mail = ["game", "open-shen-game/feature-mail", "dep:open-shen-feature-mail"]
 feature-shop = ["game", "open-shen-game/feature-shop", "dep:open-shen-feature-shop"]
 feature-social = ["game", "open-shen-game/feature-social", "dep:open-shen-feature-social"]

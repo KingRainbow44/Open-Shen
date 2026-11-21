@@ -19,7 +19,7 @@ feature-activity = ["dep:open-shen-feature-activity"]
 feature-craft = ["dep:open-shen-feature-craft"]
 feature-exploration = ["dep:open-shen-feature-exploration"]
 feature-gacha = ["dep:open-shen-feature-gacha"]
-feature-home = ["dep:open-shen-feature-home"]
+feature-home = ["world-home", "dep:open-shen-feature-home"]
 # Links the crate either way: the mail glue sends overflow mails with or without the plugin.
 feature-mail = []
 feature-shop = ["dep:open-shen-feature-shop"]
