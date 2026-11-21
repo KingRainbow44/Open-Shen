@@ -1268,3 +1268,10 @@ In-game checks:
   equal to `wednesday` on all 64 rows, where the other three obfuscated keys equal `sunday`
   (evidence in 018's row and 050). The minimal pack carries one row. Tests: the alias on a 7.2
   row, the weekday mapping, the scene point's random list and the fixture row.
+- [11-21-2026] (05:31:07) 064 built `Area::Shop` (`excel/shop.rs`): `ShopTables` with the shop, goods, mall
+  entrance, rotate, battle pass schedule, level, mission and reward, and product id, mcoin and card
+  tables. Shop types and open states are read by name into official codes (an unknown shop type
+  drops its row). The 7.2 battle pass reward lists are read through serde aliases of their
+  scrambled keys, matched value for value against AstaPS-Resource; the cycle point cap and the
+  mcoin base and first-purchase keys stay unmapped. The minimal pack carries the shop tables
+  empty. Tests: shop type and open state codes, goods row fields, the reward aliases.

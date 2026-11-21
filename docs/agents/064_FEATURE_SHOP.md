@@ -327,6 +327,45 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product)
   currency; 055's `charge_back` takes the balance to 0 and keeps the rest as debt, which later
   grants repay first.
 
+### As built
+
+Official 3.4 over the text above, where they differ:
+
+- Refresh cycles: `refreshParam` is the week day or month day of the reset, and a daily cycle
+  counts `refreshParam` days from the row's `beginTime` (official `getPassedDays`, `getPassedWeeks`,
+  `getPassedMonths`); a purchase before the row's begin counts none. `isBuyOnce` is never read by
+  official, so it is not applied. Goods without times stay unbounded (agent; 3.4 has no such row).
+- Buying: the content match compares a coin price only when the client sent one (the 7.2
+  `ShopGoods` lacks two of them); `check_grant`'s own retcode answers a full bag.
+  `BatchBuyGoodsReq` is official: shop 2000 only (`SHOP_BATCH_BUY_SHOP_LIMIT`), fewer entries than
+  `CONST_VALUE_BATCH_BUY_GOODS_COUNT_LIMIT`, entries bought one by one until the first refusal.
+- Shop type codes come from AnimeGameDataModels' table, open state codes from Grasscutter; 16 newer
+  7.2 shop type names have no code and their shops answer `FAIL` until the client codes are
+  recovered. A product id is the config id's first non-internal row.
+- Battle pass: the 7.2 reward lists sit under scrambled keys whose values AstaPS-Resource's named
+  rows match one for one, so 017 reads them by alias and reward claims work. The cycle point cap keys stay unmapped, so no cap applies; `cycle_points` still
+  counts the daily, cycle and cross-schedule missions. Leftover points stay at the last level,
+  which takes no more (official `addPoint`). Reward claims take each option on its own, any taken
+  answers success, every refusal is `FAIL` (official `onTakeBattlePassRewardReq`); `option_idx`
+  is ignored, so a choice chest arrives whole. Tags are `(level, track, reward_id)`; the extra
+  product's track and reward are not modelled.
+- Missions follow official `tryRefreshMission`: cross-schedule missions refresh each week and
+  survive a season change, daily ones on a new day, cycle ones when the cycle index moves (forced
+  ones plus the rest up to `CONST_VALUE_BATTLE_PASS_MISSION_REFRESH`; official draws the rest at
+  random, no 7.2 schedule has more). Cycles count from the Monday of the season begin.
+- The season mail is official `internalCheckSendNotifyMail`: once, `mailDayCount` days after the
+  season begin, open state 1301, the season end as its argument; no end-of-season mail.
+- `GetBattlePassProductReq` answers the schedule id only: the product play type codes are
+  unrecovered. `BuyBattlePassLevelReq` has no command id in any version, so `buy_levels` is
+  logic only.
+- Recharge: cards follow official `takeCardProduct`'s expire time (a run past `totalLimitDays` is
+  refused, as above, since the official crystal replacement cannot be granted). No grant path adds
+  genesis crystals (the bag refuses them as official `addVirtualItem` does; official uses
+  `addMcoin`), so a card grants its days and daily primogems but not its 300 crystals, and crystal
+  products answer `FAIL`. The save keeps cards by config id and no mcoin purchase counts.
+- `[game.shop] rotate_anchor` is not read yet: `ShopRules` keeps the official row begin until
+  022's config carries the section.
+
 ## Persistence
 
 | Tag | Component | Message | Schema |
@@ -485,16 +524,20 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 
 ## Tasks
 
-- [ ] Report to the lead: rank 3000 belongs to 064 (031's table says 062); the name map entries
+- [x] Report to the lead: rank 3000 belongs to 064 (031's table says 062); the name map entries
   for 018; `grant_product` for 034 and 035; the `BattlePassSeason` calendar entries for 036 and
   their admin command for 035; `[game.shop] rotate_anchor` for 022's config.
-- [ ] 017 rows for every table in Data.
-- [ ] `refresh.rs`, `rotate.rs` and `goods.rs`: tests with `todo!()` bodies, then implementation.
-- [ ] `buy.rs` and shop handlers.
-- [ ] `points.rs`, `state.rs`, `schedule.rs` tests, then implementation; battle pass handlers.
-- [ ] `recharge.rs` tests, then implementation.
-- [ ] `save.proto`, `save.rs`, golden tests; login burst hook.
-- [ ] Create `crates/open-shen-feature-shop/INDEX.md` with the in-game items; full gate.
+- [x] 017 rows for every table in Data.
+- [x] `refresh.rs`, `rotate.rs` and `goods.rs`: tests with `todo!()` bodies, then implementation.
+- [x] `buy.rs` and shop handlers.
+- [x] `points.rs`, `state.rs`, `schedule.rs` tests, then implementation; battle pass handlers.
+- [x] `recharge.rs` tests, then implementation: listing, refusals, card runs and daily primogems,
+  the paid pass grant.
+- [ ] The card's crystals and the crystal products, once 055 grants genesis crystals and 018 names
+  the mcoin base and first-purchase keys.
+- [ ] `[game.shop] rotate_anchor` into `ShopRules`, once 022's config has the section.
+- [x] `save.proto`, `save.rs`, golden tests; login burst hook.
+- [x] Create `crates/open-shen-feature-shop/INDEX.md` with the in-game items; full gate.
 
 ## Open questions
 
@@ -504,3 +547,16 @@ None.
 
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
   `079#battle-pass-seasons`.
+- [11-21-2026] (05:31:07) Built `open-shen-feature-shop`: the shop (refresh cycles, rotation, buying, batch
+  buying), the battle pass (calendar seasons, points, missions as watchers, reward claims, the
+  reminder mail, level buying as logic) and recharge (listing, refusals, card runs and daily
+  primogems, the paid pass grant), three save parts and the rank 3000 login notify; 017's
+  `Area::Shop` and the retcodes; the game registers `PLUGIN` behind `feature-shop` and hands the
+  calendar's `BattlePassSeason` entries to `apply_battle_pass_windows`. Deviations from the
+  design are under As built. Not built: the card's crystals and the crystal products (no genesis
+  crystal grant), `[game.shop] rotate_anchor` (022), 034's `recharge` command and 035's
+  `GrantProduct` op. The 7.2 client has no command id for `BatchBuyGoodsReq`,
+  `GetActivityShopSheetInfoReq`, `RechargeReq`, `TakeBattlePassMissionPointReq`,
+  `GetBattlePassProductReq` and `SetBattlePassViewedReq`; their handlers answer the base messages.
+  player-watcher has no leaf entry for `TRIGGER_BUY_SHOP_GOODS`, so the purchase report is
+  dropped until it gets one. In-game checks are recorded unticked in the crate's `INDEX.md`.
