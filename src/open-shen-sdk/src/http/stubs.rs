@@ -15,11 +15,6 @@ pub(crate) const COUNTRY: &str = "{{country_code}}";
 const DISABLE_REGIST: &str = "{{disable_regist}}";
 /// Filled once at start with `price_tier::tier_list`'s array.
 const PRICE_TIERS: &str = "{{price_tiers}}";
-const PLACEHOLDERS: [(&str, &str); 3] = [
-    (COUNTRY, "US"),
-    (DISABLE_REGIST, "false"),
-    (PRICE_TIERS, "[]"),
-];
 
 const GET: MethodFilter = MethodFilter::GET;
 const POST: MethodFilter = MethodFilter::POST;
@@ -201,16 +196,26 @@ impl StubSet {
         price_tiers: &Value,
     ) -> Result<Self, StubError> {
         let price_tiers = price_tiers.to_string();
+        let disable_regist = match registration {
+            Registration::Closed => "true",
+            Registration::Open => "false",
+        };
+        let fills = [
+            (COUNTRY, "US"),
+            (DISABLE_REGIST, disable_regist),
+            (PRICE_TIERS, price_tiers.as_str()),
+        ];
+
         let mut bodies = HashMap::new();
         for stub in STUBS {
             let body = match static_dir {
-                Some(dir) => read_override(dir, stub)?,
+                Some(dir) => read_override(dir, stub, &fills)?,
                 None => None,
             };
-            let body = body.as_deref().unwrap_or(stub.body);
-            let closed = registration == Registration::Closed;
             let body = body
-                .replace(DISABLE_REGIST, if closed { "true" } else { "false" })
+                .as_deref()
+                .unwrap_or(stub.body)
+                .replace(DISABLE_REGIST, disable_regist)
                 .replace(PRICE_TIERS, &price_tiers);
             bodies.insert(stub.name, Arc::from(body));
         }
@@ -229,8 +234,12 @@ impl StubSet {
     }
 }
 
-/// The override for `stub`, checked to keep its placeholders and to parse once they are filled.
-fn read_override(dir: &Path, stub: &Stub) -> Result<Option<String>, StubError> {
+/// The override for `stub`, checked to keep its placeholders and to parse once `fills` fill them.
+fn read_override(
+    dir: &Path,
+    stub: &Stub,
+    fills: &[(&'static str, &str)],
+) -> Result<Option<String>, StubError> {
     let path = dir.join(format!("{}.json", stub.name));
     let file = path.display().to_string();
     let text = match std::fs::read_to_string(&path) {
@@ -239,11 +248,11 @@ fn read_override(dir: &Path, stub: &Stub) -> Result<Option<String>, StubError> {
         Err(source) => return Err(StubError::Read { path: file, source }),
     };
     let mut filled = text.clone();
-    for (placeholder, test_value) in PLACEHOLDERS {
+    for &(placeholder, value) in fills {
         if stub.body.contains(placeholder) && !text.contains(placeholder) {
             return Err(StubError::Placeholder { file, placeholder });
         }
-        filled = filled.replace(placeholder, test_value);
+        filled = filled.replace(placeholder, value);
     }
     if serde_json::from_str::<serde_json::Value>(&filled).is_err() {
         return Err(StubError::NotJson(file));
@@ -364,6 +373,18 @@ mod tests {
         dir.write("guard_ping.json", "{ nope");
         let error = StubSet::load(Some(&dir.0), Registration::Closed, &no_tiers()).unwrap_err();
         assert!(matches!(error, StubError::NotJson(file) if file.ends_with("guard_ping.json")));
+    }
+
+    #[test]
+    fn an_override_quoting_the_price_tiers_fails_to_load() {
+        let dir = ScratchDir::new("quoted-tiers");
+        dir.write(
+            "price_tier.json",
+            r#"{"retcode":0,"data":{"tiers":"{{price_tiers}}"}}"#,
+        );
+        let tiers = serde_json::json!([{ "tier_id": "Tier_5" }]);
+        let error = StubSet::load(Some(&dir.0), Registration::Closed, &tiers).unwrap_err();
+        assert!(matches!(error, StubError::NotJson(file) if file.ends_with("price_tier.json")));
     }
 
     #[test]
