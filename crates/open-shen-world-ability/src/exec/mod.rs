@@ -2,8 +2,12 @@
 
 pub(crate) mod actions;
 mod damage;
+pub mod lua;
 pub(crate) mod mixins;
 pub mod predicates;
+
+pub use actions::EntityTags;
+pub use mixins::owner_killed;
 
 use std::collections::BTreeMap;
 use std::fmt::Display;
@@ -17,9 +21,10 @@ use open_shen_resources::{
     AbilityKey, ActionKind, ConfigAbility, ConfigAction, ConfigMixin, ConfigTypeName, DynamicFloat,
     MixinKind, PredicateKind, Site, key_hash,
 };
-use open_shen_types::{AbilityHash, EntityCategory, FightProp};
-use open_shen_world_combat::{FightProps, Layer};
+use open_shen_types::{AbilityHash, EntityCategory, FightProp, Uid};
+use open_shen_world_combat::{CreatureDied, FightProps, Layer};
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
 use open_shen_world_scene::invoke::InvokeCtx;
 use tracing::debug;
 
@@ -37,6 +42,8 @@ use crate::values::{GlobalValues, ServerGlobalValues};
 pub type ActionFn = fn(&mut World, &ExecCtx, &ConfigAction) -> Result<(), ExecError>;
 /// `slot` names the mixin's state in the actor's `MixinStates`.
 pub type MixinFn = fn(&mut World, &ExecCtx, &ConfigMixin, MixinSlot) -> Result<(), ExecError>;
+pub type KillFn =
+    fn(&mut World, &ExecCtx, &ConfigMixin, MixinSlot, &CreatureDied) -> Result<(), ExecError>;
 
 /// Official `BaseAbilityMixin` hooks the server runs; a mixin has no tick.
 #[derive(Clone, Copy, Debug, Default)]
@@ -45,11 +52,16 @@ pub struct MixinHooks {
     pub on_invoke: Option<MixinFn>,
     pub on_added: Option<MixinFn>,
     pub on_removed: Option<MixinFn>,
+    /// `onKill`, run on every mixin of a creature as it dies; see `owner_killed`.
+    pub on_owner_killed: Option<KillFn>,
 }
 
 impl MixinHooks {
     fn is_unset(&self) -> bool {
-        self.on_invoke.is_none() && self.on_added.is_none() && self.on_removed.is_none()
+        self.on_invoke.is_none()
+            && self.on_added.is_none()
+            && self.on_removed.is_none()
+            && self.on_owner_killed.is_none()
     }
 }
 
@@ -139,6 +151,8 @@ pub struct ExecCtx<'a> {
     pub ability: InstancedAbilityId,
     pub modifier: Option<ModifierKey>,
     pub payload: &'a AbilityData,
+    /// The invoke's sender, official `from_player_ptr`; None from a server hook.
+    pub sender: Option<Uid>,
 }
 
 pub(crate) fn init(world: &mut World) {
@@ -146,10 +160,17 @@ pub(crate) fn init(world: &mut World) {
     actions::register(&mut executors);
     mixins::register(&mut executors);
     predicates::register(&mut executors);
+    executors
+        .action(ActionKind::ServerLuaCall, lua::server_lua_call)
+        .expect("one executor per ability action kind");
     world.insert_resource(executors);
     world.init_resource::<UnimplementedStats>();
+    world.init_resource::<lua::LuaCallHooks>();
     world.insert_resource(HpDebtHooks::COMBAT);
     damage::install(world);
+
+    let mut hooks = world.resource_mut::<InfoHooks>();
+    hooks.entity.push(actions::entity_info as EntityInfoFn);
 }
 
 /// Official `serverCommonInvokeHandler` and `commonInvokeEntryDispatch` for a non-zero `local_id`.
@@ -185,6 +206,7 @@ pub(crate) fn run_site(
         ability,
         modifier,
         payload: &entry.ability_data,
+        sender: Some(sender.uid),
     };
     let executors = world.resource::<Executors>();
     match site {
@@ -302,6 +324,7 @@ pub(crate) fn run_lose_hp(
         ability,
         modifier: Some(key),
         payload: &entry.ability_data,
+        sender: Some(sender.uid),
     };
     match world.resource::<Executors>().actions[ActionKind::LoseHp as usize] {
         Some(run) => run(world, &ctx, action),
@@ -598,13 +621,23 @@ pub(crate) mod testing {
             target: Option<Entity>,
             payload: AbilityData,
         ) {
-            let head = AbilityInvokeEntryHead {
-                instanced_ability_id: ability.0,
-                local_id: site.encode(),
-                target_id: target.map_or(0, |target| self.harness.entity_id(target)),
-                ..AbilityInvokeEntryHead::default()
-            };
+            let head = self.head(ability, site, target);
             self.invoke_head(entity, head, payload);
+        }
+
+        /// `invoke` without the settle, so what it pushed is still queued.
+        pub fn invoke_unsettled(
+            &mut self,
+            entity: Entity,
+            ability: InstancedAbilityId,
+            site: LocalId,
+            target: Option<Entity>,
+            payload: AbilityData,
+        ) {
+            let head = self.head(ability, site, target);
+            let notify = self.notify(entity, head, payload);
+            let ctx = self.harness.ctx(OWNER);
+            crate::invoke::on_ability_invocations(&mut self.harness.world, &ctx, notify);
         }
 
         pub fn invoke_head(
@@ -613,6 +646,30 @@ pub(crate) mod testing {
             head: AbilityInvokeEntryHead,
             payload: AbilityData,
         ) {
+            let notify = self.notify(entity, head, payload);
+            self.harness.ability_invoke(OWNER, notify);
+        }
+
+        fn head(
+            &self,
+            ability: InstancedAbilityId,
+            site: LocalId,
+            target: Option<Entity>,
+        ) -> AbilityInvokeEntryHead {
+            AbilityInvokeEntryHead {
+                instanced_ability_id: ability.0,
+                local_id: site.encode(),
+                target_id: target.map_or(0, |target| self.harness.entity_id(target)),
+                ..AbilityInvokeEntryHead::default()
+            }
+        }
+
+        fn notify(
+            &self,
+            entity: Entity,
+            head: AbilityInvokeEntryHead,
+            payload: AbilityData,
+        ) -> AbilityInvocationsNotify {
             let entry = AbilityInvokeEntry {
                 entity_id: self.harness.entity_id(entity),
                 forward_type: ForwardType::TO_ALL,
@@ -620,11 +677,10 @@ pub(crate) mod testing {
                 ability_data: payload,
                 ..AbilityInvokeEntry::default()
             };
-            let notify = AbilityInvocationsNotify {
+            AbilityInvocationsNotify {
                 invokes: vec![entry],
                 ..AbilityInvocationsNotify::default()
-            };
-            self.harness.ability_invoke(OWNER, notify);
+            }
         }
 
         pub fn hp(&self, entity: Entity) -> f32 {

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use open_shen_types::{FightProp, ItemId};
+use open_shen_types::{FightProp, GadgetId, ItemId, MonsterId};
 use serde::Deserialize;
 use serde_json::Value;
 use tracing::debug;
@@ -27,9 +27,14 @@ impl std::fmt::Display for ConfigTypeName {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ActionKind {
     AddHpDebts,
+    AddServerBuff,
     AttackByEnergy,
+    AvatarShareCdSkillStart,
     AvatarSkillStart,
     ChangeGadgetState,
+    ChangeTag,
+    CreateGadget,
+    CreateMovingPlatform,
     DamageByAttackValue,
     DebugLog,
     DeductStamina,
@@ -41,13 +46,17 @@ pub enum ActionKind {
     GetTeamTotalMaxEnergyToOverrideMap,
     HealHp,
     KillSelf,
+    KillServerGadget,
     LoseHp,
     ReduceHpDebts,
+    RemoveServerBuff,
     ResetAbilitySpecial,
     ReviveAvatar,
     ReviveDeadAvatar,
     ReviveElemEnergy,
     ReviveStamina,
+    ServerLuaCall,
+    ServerLuaTriggerEvent,
     ServerMonsterLog,
     SetCrashDamage,
     SetGlobalValueByTargetDistance,
@@ -56,18 +65,27 @@ pub enum ActionKind {
     SetOverrideMapValue,
     SetRandomOverrideMapValue,
     SetTeamFightPropertyToOverrideMapKey,
+    Summon,
     TriggerAttackEvent,
+    TriggerCreateGadgetToEquipPart,
+    TriggerDropEquipParts,
+    TriggerThrowEquipPart,
     Other,
 }
 
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 31] = [
+    pub const SERVER: [Self; 44] = [
         Self::AddHpDebts,
+        Self::AddServerBuff,
         Self::AttackByEnergy,
+        Self::AvatarShareCdSkillStart,
         Self::AvatarSkillStart,
         Self::ChangeGadgetState,
+        Self::ChangeTag,
+        Self::CreateGadget,
+        Self::CreateMovingPlatform,
         Self::DamageByAttackValue,
         Self::DebugLog,
         Self::DeductStamina,
@@ -79,13 +97,17 @@ impl ActionKind {
         Self::GetTeamTotalMaxEnergyToOverrideMap,
         Self::HealHp,
         Self::KillSelf,
+        Self::KillServerGadget,
         Self::LoseHp,
         Self::ReduceHpDebts,
+        Self::RemoveServerBuff,
         Self::ResetAbilitySpecial,
         Self::ReviveAvatar,
         Self::ReviveDeadAvatar,
         Self::ReviveElemEnergy,
         Self::ReviveStamina,
+        Self::ServerLuaCall,
+        Self::ServerLuaTriggerEvent,
         Self::ServerMonsterLog,
         Self::SetCrashDamage,
         Self::SetGlobalValueByTargetDistance,
@@ -94,7 +116,11 @@ impl ActionKind {
         Self::SetOverrideMapValue,
         Self::SetRandomOverrideMapValue,
         Self::SetTeamFightPropertyToOverrideMapKey,
+        Self::Summon,
         Self::TriggerAttackEvent,
+        Self::TriggerCreateGadgetToEquipPart,
+        Self::TriggerDropEquipParts,
+        Self::TriggerThrowEquipPart,
     ];
 
     pub fn from_type(name: &str) -> Self {
@@ -107,9 +133,14 @@ impl ActionKind {
     pub const fn type_name(self) -> &'static str {
         match self {
             Self::AddHpDebts => "AddHPDebts",
+            Self::AddServerBuff => "AddServerBuff",
             Self::AttackByEnergy => "AttackByEnergy",
+            Self::AvatarShareCdSkillStart => "AvatarShareCDSkillStart",
             Self::AvatarSkillStart => "AvatarSkillStart",
             Self::ChangeGadgetState => "ChangeGadgetState",
+            Self::ChangeTag => "ChangeTag",
+            Self::CreateGadget => "CreateGadget",
+            Self::CreateMovingPlatform => "CreateMovingPlatform",
             Self::DamageByAttackValue => "DamageByAttackValue",
             Self::DebugLog => "DebugLog",
             Self::DeductStamina => "DeductStamina",
@@ -121,13 +152,17 @@ impl ActionKind {
             Self::GetTeamTotalMaxEnergyToOverrideMap => "GetTeamTotalMaxEnergyToOverridemap",
             Self::HealHp => "HealHP",
             Self::KillSelf => "KillSelf",
+            Self::KillServerGadget => "KillServerGadget",
             Self::LoseHp => "LoseHP",
             Self::ReduceHpDebts => "ReduceHPDebts",
+            Self::RemoveServerBuff => "RemoveServerBuff",
             Self::ResetAbilitySpecial => "ResetAbilitySpecial",
             Self::ReviveAvatar => "ReviveAvatar",
             Self::ReviveDeadAvatar => "ReviveDeadAvatar",
             Self::ReviveElemEnergy => "ReviveElemEnergy",
             Self::ReviveStamina => "ReviveStamina",
+            Self::ServerLuaCall => "ServerLuaCall",
+            Self::ServerLuaTriggerEvent => "ServerLuaTriggerEvent",
             Self::ServerMonsterLog => "ServerMonsterLog",
             Self::SetCrashDamage => "SetCrashDamage",
             Self::SetGlobalValueByTargetDistance => "SetGlobalValueByTargetDistance",
@@ -136,7 +171,11 @@ impl ActionKind {
             Self::SetOverrideMapValue => "SetOverrideMapValue",
             Self::SetRandomOverrideMapValue => "SetRandomOverrideMapValue",
             Self::SetTeamFightPropertyToOverrideMapKey => "SetTeamFightPropertyToOverrideMapKey",
+            Self::Summon => "Summon",
             Self::TriggerAttackEvent => "TriggerAttackEvent",
+            Self::TriggerCreateGadgetToEquipPart => "TriggerCreateGadgetToEquipPart",
+            Self::TriggerDropEquipParts => "TriggerDropEquipParts",
+            Self::TriggerThrowEquipPart => "TriggerThrowEquipPart",
             Self::Other => "Other",
         }
     }
@@ -185,6 +224,19 @@ pub enum ActionParams {
     AffixStart(AffixStartParams),
     /// `DamageByAttackValue` and `TriggerAttackEvent`: the attack a hit naming the site deals.
     Attack(Box<AttackInfo>),
+    /// `AddServerBuff` and `RemoveServerBuff`.
+    ServerBuff(ServerBuffParams),
+    ShareCdSkillStart(ShareCdSkillStartParams),
+    Tag(ChangeTagParams),
+    /// `ServerLuaCall` and `ServerLuaTriggerEvent`.
+    Lua(Box<LuaCallParams>),
+    /// `CreateGadget` and `CreateMovingPlatform`.
+    CreateGadget(Box<CreateGadgetParams>),
+    Summon(Box<SummonParams>),
+    KillServerGadget(KillServerGadgetParams),
+    DropEquipParts(DropEquipPartsParams),
+    /// `TriggerThrowEquipPart` and `TriggerCreateGadgetToEquipPart`.
+    EquipPart(EquipPartParams),
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -525,6 +577,156 @@ pub struct AffixStartParams {
     pub cd: DynamicFloat,
 }
 
+/// `AddServerBuff` and `RemoveServerBuff`; a `time` of 0 takes the buff row's own.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ServerBuffParams {
+    #[serde(rename = "sBuffId")]
+    pub buff_id: u32,
+    #[serde(rename = "time")]
+    pub time_s: f32,
+    pub is_team_buff: bool,
+}
+
+/// `shareCDType` is the index into the skill's share cooldown row.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ShareCdSkillStartParams {
+    #[serde(rename = "skillID")]
+    pub skill_id: u32,
+    #[serde(rename = "shareCDType")]
+    pub share_cd_type: u32,
+}
+
+/// 7.2's extra flag `LKDEJCOIJIA` is not read.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ChangeTagParams {
+    pub tag: String,
+    pub is_add: bool,
+}
+
+/// `ServerLuaCall` names its function, `ServerLuaTriggerEvent` its event source.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LuaCallParams {
+    pub func_name: String,
+    pub source_name: String,
+    pub lua_call_type: LuaCallType,
+    pub is_target: bool,
+    /// The groups `SpecificGroup` calls.
+    pub call_param_list: Vec<u32>,
+    pub param_num: u32,
+    pub param1: DynamicFloat,
+    pub param2: DynamicFloat,
+    pub param3: DynamicFloat,
+}
+
+/// Official `LuaCallType`; `Other` holds 7.2's additions.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum LuaCallType {
+    #[default]
+    Gadget,
+    /// Official spells it `OwnerGadegt`.
+    #[serde(rename = "OwnerGadegt", alias = "OwnerGadget")]
+    OwnerGadget,
+    FromGroup,
+    OwnerFromGroup,
+    SpecificGroup,
+    CurScenePlay,
+    CurChallengeGroup,
+    CurGalleryControlGroup,
+    CurRogueBossGroup,
+    AbilityGroupSourceGroup,
+    #[serde(other)]
+    Other,
+}
+
+/// `CreateGadget` and `CreateMovingPlatform`; the born position is the invoke payload's.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CreateGadgetParams {
+    #[serde(rename = "gadgetID")]
+    pub gadget_id: GadgetId,
+    #[serde(rename = "campID")]
+    pub camp_id: u32,
+    pub camp_target_type: CampTargetType,
+    pub by_server: bool,
+    pub owner_is_target: bool,
+    pub life_by_owner_is_alive: bool,
+    #[serde(rename = "lifeByOwnerV2")]
+    pub life_by_owner_v2: bool,
+    pub sight_group_with_owner: bool,
+    pub enable_rotation_offset: bool,
+}
+
+/// Official `TargetType`, the camp a created gadget takes against its owner.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum CampTargetType {
+    #[default]
+    None,
+    Alliance,
+    Enemy,
+    #[serde(rename = "Self")]
+    Self_,
+    SelfCamp,
+    All,
+    AllExceptSelf,
+    AllianceIncludeSelf,
+}
+
+/// 7.2 hides `aliveByOwner`, `hasDrop`, `isElite`, `levelDelta` and `affixList`: all read 0.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SummonParams {
+    #[serde(rename = "monsterID")]
+    pub monster_id: MonsterId,
+    pub summon_tag: u32,
+    pub born_slot_index: u32,
+    pub sight_group_with_owner: bool,
+    pub alive_by_owner: bool,
+    pub has_drop: bool,
+    pub is_elite: bool,
+    pub level_delta: i32,
+    pub affix_list: Vec<u32>,
+}
+
+/// `gadgetInfo.configID`, the gadget id of the target's sub creatures to kill.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KillServerGadgetParams {
+    pub gadget_id: GadgetId,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct KillServerGadgetRaw {
+    #[serde(rename = "gadgetInfo")]
+    gadget_info: GadgetInfo,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct GadgetInfo {
+    #[serde(rename = "configID")]
+    config_id: GadgetId,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DropEquipPartsParams {
+    pub drop_all: bool,
+    pub equip_parts: Vec<String>,
+}
+
+/// `gadgetID` is 0 on `TriggerThrowEquipPart`, whose born position is the payload's.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EquipPartParams {
+    pub equip_part: String,
+    #[serde(rename = "gadgetID")]
+    pub gadget_id: GadgetId,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ValueParams {
@@ -582,6 +784,27 @@ impl ActionParams {
                 let nested = kind == ActionKind::TriggerAttackEvent;
                 attack_info(object, nested).map(|info| Self::Attack(Box::new(info)))
             }
+            ActionKind::AddServerBuff | ActionKind::RemoveServerBuff => {
+                typed(object).map(Self::ServerBuff)
+            }
+            ActionKind::AvatarShareCdSkillStart => typed(object).map(Self::ShareCdSkillStart),
+            ActionKind::ChangeTag => typed(object).map(Self::Tag),
+            ActionKind::ServerLuaCall | ActionKind::ServerLuaTriggerEvent => {
+                typed(object).map(|params| Self::Lua(Box::new(params)))
+            }
+            ActionKind::CreateGadget | ActionKind::CreateMovingPlatform => {
+                typed(object).map(|params| Self::CreateGadget(Box::new(params)))
+            }
+            ActionKind::Summon => typed(object).map(|params| Self::Summon(Box::new(params))),
+            ActionKind::KillServerGadget => typed(object).map(|raw: KillServerGadgetRaw| {
+                Self::KillServerGadget(KillServerGadgetParams {
+                    gadget_id: raw.gadget_info.config_id,
+                })
+            }),
+            ActionKind::TriggerDropEquipParts => typed(object).map(Self::DropEquipParts),
+            ActionKind::TriggerThrowEquipPart | ActionKind::TriggerCreateGadgetToEquipPart => {
+                typed(object).map(Self::EquipPart)
+            }
             ActionKind::DebugLog | ActionKind::ServerMonsterLog | ActionKind::Other => {
                 return Self::None;
             }
@@ -610,6 +833,7 @@ pub enum MixinKind {
     Debug,
     ElementShield,
     EliteShield,
+    FieldEntityCountChange,
     GlobalMainShield,
     GlobalSubShield,
     LimitHpDebtsByTag,
@@ -617,16 +841,20 @@ pub enum MixinKind {
     ModifyDamage,
     ModifyDamageCount,
     MonsterDefend,
+    MoveState,
     ReviveElemEnergy,
+    ScenePropSync,
+    ServerCreateGadgetOnKill,
     ShieldBar,
     SwitchHealToHpDebts,
+    WindSeedSpawner,
     Other,
 }
 
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 17] = [
+    pub const SERVER: [Self; 22] = [
         Self::AvatarCombat,
         Self::AvatarSteerByCamera,
         Self::ClampDamageReceived,
@@ -634,6 +862,7 @@ impl MixinKind {
         Self::Debug,
         Self::ElementShield,
         Self::EliteShield,
+        Self::FieldEntityCountChange,
         Self::GlobalMainShield,
         Self::GlobalSubShield,
         Self::LimitHpDebtsByTag,
@@ -641,9 +870,13 @@ impl MixinKind {
         Self::ModifyDamage,
         Self::ModifyDamageCount,
         Self::MonsterDefend,
+        Self::MoveState,
         Self::ReviveElemEnergy,
+        Self::ScenePropSync,
+        Self::ServerCreateGadgetOnKill,
         Self::ShieldBar,
         Self::SwitchHealToHpDebts,
+        Self::WindSeedSpawner,
     ];
 
     pub fn from_type(name: &str) -> Self {
@@ -662,6 +895,7 @@ impl MixinKind {
             Self::Debug => "DebugMixin",
             Self::ElementShield => "ElementShieldMixin",
             Self::EliteShield => "EliteShieldMixin",
+            Self::FieldEntityCountChange => "FieldEntityCountChangeMixin",
             Self::GlobalMainShield => "GlobalMainShieldMixin",
             Self::GlobalSubShield => "GlobalSubShieldMixin",
             Self::LimitHpDebtsByTag => "LimitHpDebtsByTagMixin",
@@ -669,9 +903,13 @@ impl MixinKind {
             Self::ModifyDamage => "ModifyDamageMixin",
             Self::ModifyDamageCount => "ModifyDamageCountMixin",
             Self::MonsterDefend => "MonsterDefendMixin",
+            Self::MoveState => "MoveStateMixin",
             Self::ReviveElemEnergy => "ReviveElemEnergyMixin",
+            Self::ScenePropSync => "ScenePropSyncMixin",
+            Self::ServerCreateGadgetOnKill => "ServerCreateGadgetOnKillMixin",
             Self::ShieldBar => "ShieldBarMixin",
             Self::SwitchHealToHpDebts => "SwitchHealToHPDebtsMixin",
+            Self::WindSeedSpawner => "WindSeedSpawnerMixin",
             Self::Other => "Other",
         }
     }
@@ -700,6 +938,7 @@ pub enum MixinParams {
     /// `ModifyDamageMixin` and `ModifyBeHitDamageMixin`.
     ModifyDamage(Box<ModifyDamageParams>),
     ClampDamage(ClampDamageParams),
+    CreateGadgetOnKill(CreateGadgetOnKillParams),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -758,6 +997,18 @@ pub struct SwitchHealParams {
     pub ratio: DynamicFloat,
 }
 
+/// `ServerCreateGadgetOnKillMixin`: under `randomCreate` one gadget of the list, else every one.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CreateGadgetOnKillParams {
+    #[serde(rename = "gadgetIDList")]
+    pub gadget_ids: Vec<GadgetId>,
+    #[serde(rename = "campID")]
+    pub camp_id: u32,
+    pub camp_target_type: CampTargetType,
+    pub random_create: bool,
+}
+
 impl MixinParams {
     pub fn parse(kind: MixinKind, object: &Value) -> Self {
         let parsed = match kind {
@@ -773,13 +1024,18 @@ impl MixinParams {
                 modify_damage(object).map(|params| Self::ModifyDamage(Box::new(params)))
             }
             MixinKind::ClampDamageReceived => typed(object).map(Self::ClampDamage),
+            MixinKind::ServerCreateGadgetOnKill => typed(object).map(Self::CreateGadgetOnKill),
             MixinKind::AvatarCombat
             | MixinKind::Debug
             | MixinKind::ElementShield
+            | MixinKind::FieldEntityCountChange
             | MixinKind::GlobalSubShield
             | MixinKind::ModifyDamageCount
             | MixinKind::MonsterDefend
+            | MixinKind::MoveState
+            | MixinKind::ScenePropSync
             | MixinKind::ShieldBar
+            | MixinKind::WindSeedSpawner
             | MixinKind::Other => return Self::None,
         };
         parsed.unwrap_or(Self::Invalid)
@@ -1249,6 +1505,238 @@ mod tests {
                 panic!("{params:?}");
             };
             assert_eq!(heal.heal_tag, "Clorinde_ElementalArt_Heal");
+        }
+    }
+
+    #[test]
+    fn the_buff_share_cd_and_tag_actions_read_their_fields() {
+        let parse = |name: &str, json: &str| {
+            ActionParams::parse(ActionKind::from_type(name), &object(json))
+        };
+
+        let add = parse("AddServerBuff", r#"{ "sBuffId": 500101, "time": 1.5 }"#);
+        let remove = parse(
+            "RemoveServerBuff",
+            r#"{ "isTeamBuff": true, "sBuffId": 500101, "target": "CurTeamAvatars" }"#,
+        );
+        let share = parse(
+            "AvatarShareCDSkillStart",
+            r#"{ "skillID": 20046, "shareCDType": 1 }"#,
+        );
+        let tag = parse(
+            "ChangeTag",
+            r#"{ "tag": "DarkNode", "isAdd": true, "LKDEJCOIJIA": true }"#,
+        );
+        let untag = parse("ChangeTag", r#"{ "tag": "DarkNode" }"#);
+
+        let expected = ServerBuffParams {
+            buff_id: 500101,
+            time_s: 1.5,
+            is_team_buff: false,
+        };
+        assert_eq!(add, ActionParams::ServerBuff(expected));
+        let expected = ServerBuffParams {
+            buff_id: 500101,
+            time_s: 0.0,
+            is_team_buff: true,
+        };
+        assert_eq!(remove, ActionParams::ServerBuff(expected));
+        let expected = ShareCdSkillStartParams {
+            skill_id: 20046,
+            share_cd_type: 1,
+        };
+        assert_eq!(share, ActionParams::ShareCdSkillStart(expected));
+        let expected = |is_add| {
+            ActionParams::Tag(ChangeTagParams {
+                tag: "DarkNode".to_owned(),
+                is_add,
+            })
+        };
+        assert_eq!(tag, expected(true));
+        assert_eq!(untag, expected(false));
+    }
+
+    #[test]
+    fn the_lua_actions_read_their_call_type_and_params() {
+        let parse = |name: &str, json: &str| {
+            let params = ActionParams::parse(ActionKind::from_type(name), &object(json));
+            let ActionParams::Lua(params) = params else {
+                panic!("{params:?}");
+            };
+            *params
+        };
+
+        let call = parse(
+            "ServerLuaCall",
+            r#"{ "funcName": "EnableIntee", "luaCallType": "SpecificGroup", "isTarget": true,
+                 "callParamList": [247501001], "paramNum": 2, "param1": 1.5,
+                 "param2": "Count", "param3": 0.0 }"#,
+        );
+        let bare = parse("ServerLuaCall", r#"{ "funcName": "Go" }"#);
+        let owner = parse("ServerLuaCall", r#"{ "luaCallType": "OwnerGadegt" }"#);
+        let source_group = parse(
+            "ServerLuaCall",
+            r#"{ "luaCallType": "AbilityGroupSourceGroup" }"#,
+        );
+        let hidden = parse(
+            "ServerLuaCall",
+            r#"{ "luaCallType": "LevelBankZoneContainsGroup" }"#,
+        );
+        let event = parse(
+            "ServerLuaTriggerEvent",
+            r#"{ "luaCallType": "FromGroup", "sourceName": "loose", "param1": 2.0 }"#,
+        );
+
+        let expected = LuaCallParams {
+            func_name: "EnableIntee".to_owned(),
+            lua_call_type: LuaCallType::SpecificGroup,
+            is_target: true,
+            call_param_list: vec![247501001],
+            param_num: 2,
+            param1: DynamicFloat::Const(1.5),
+            param2: DynamicFloat::Key(key_hash("Count")),
+            param3: DynamicFloat::Const(0.0),
+            ..LuaCallParams::default()
+        };
+        assert_eq!(call, expected);
+        assert_eq!(bare.lua_call_type, LuaCallType::Gadget);
+        assert_eq!(bare.param_num, 0);
+        assert_eq!(owner.lua_call_type, LuaCallType::OwnerGadget);
+        assert_eq!(
+            source_group.lua_call_type,
+            LuaCallType::AbilityGroupSourceGroup
+        );
+        assert_eq!(hidden.lua_call_type, LuaCallType::Other);
+        assert_eq!(event.source_name, "loose");
+        assert_eq!(event.lua_call_type, LuaCallType::FromGroup);
+        assert_eq!(event.param1, DynamicFloat::Const(2.0));
+    }
+
+    #[test]
+    fn the_gadget_and_equip_part_actions_read_their_fields() {
+        let parse = |name: &str, json: &str| {
+            ActionParams::parse(ActionKind::from_type(name), &object(json))
+        };
+
+        let gadget = parse(
+            "CreateGadget",
+            r#"{ "gadgetID": 42115003, "campID": 1001, "campTargetType": "Enemy",
+                 "byServer": true, "ownerIsTarget": true, "lifeByOwnerIsAlive": true,
+                 "lifeByOwnerV2": true, "sightGroupWithOwner": true,
+                 "born": { "$type": "ConfigBornBySelf" }, "ADADIMJGCNE": true }"#,
+        );
+        let platform = parse(
+            "CreateMovingPlatform",
+            r#"{ "gadgetID": 42005015, "campTargetType": "Self", "enableRotationOffset": true }"#,
+        );
+        let summon = parse(
+            "Summon",
+            r#"{ "monsterID": 24811102, "summonTag": 24811102, "bornSlotIndex": 2,
+                 "sightGroupWithOwner": true, "PJEGBFJJDOB": true, "faceToTarget": "Self" }"#,
+        );
+        let kill = parse(
+            "KillServerGadget",
+            r#"{ "gadgetInfo": { "configID": 73141009, "topLimit": 1 } }"#,
+        );
+        let drop = parse(
+            "TriggerDropEquipParts",
+            r#"{ "dropAll": true, "equipParts": ["equip01"] }"#,
+        );
+        let throw = parse(
+            "TriggerThrowEquipPart",
+            r#"{ "born": { "$type": "ConfigBornBySelf" }, "equipPart": "equip03" }"#,
+        );
+        let swap = parse(
+            "TriggerCreateGadgetToEquipPart",
+            r#"{ "equipPart": "equip02", "gadgetID": 50008006 }"#,
+        );
+
+        let expected = CreateGadgetParams {
+            gadget_id: GadgetId(42115003),
+            camp_id: 1001,
+            camp_target_type: CampTargetType::Enemy,
+            by_server: true,
+            owner_is_target: true,
+            life_by_owner_is_alive: true,
+            life_by_owner_v2: true,
+            sight_group_with_owner: true,
+            enable_rotation_offset: false,
+        };
+        assert_eq!(gadget, ActionParams::CreateGadget(Box::new(expected)));
+        let expected = CreateGadgetParams {
+            gadget_id: GadgetId(42005015),
+            camp_target_type: CampTargetType::Self_,
+            enable_rotation_offset: true,
+            ..CreateGadgetParams::default()
+        };
+        assert_eq!(platform, ActionParams::CreateGadget(Box::new(expected)));
+        let expected = SummonParams {
+            monster_id: MonsterId(24811102),
+            summon_tag: 24811102,
+            born_slot_index: 2,
+            sight_group_with_owner: true,
+            ..SummonParams::default()
+        };
+        assert_eq!(summon, ActionParams::Summon(Box::new(expected)));
+        let expected = KillServerGadgetParams {
+            gadget_id: GadgetId(73141009),
+        };
+        assert_eq!(kill, ActionParams::KillServerGadget(expected));
+        let expected = DropEquipPartsParams {
+            drop_all: true,
+            equip_parts: vec!["equip01".to_owned()],
+        };
+        assert_eq!(drop, ActionParams::DropEquipParts(expected));
+        let expected = EquipPartParams {
+            equip_part: "equip03".to_owned(),
+            gadget_id: GadgetId(0),
+        };
+        assert_eq!(throw, ActionParams::EquipPart(expected));
+        let expected = EquipPartParams {
+            equip_part: "equip02".to_owned(),
+            gadget_id: GadgetId(50008006),
+        };
+        assert_eq!(swap, ActionParams::EquipPart(expected));
+    }
+
+    #[test]
+    fn the_gadget_mixins_read_their_fields() {
+        let parse = |json: &str| {
+            let object = object(json);
+            let kind = MixinKind::from_type(object["$type"].as_str().unwrap());
+            (kind, MixinParams::parse(kind, &object))
+        };
+
+        let on_kill = parse(
+            r#"{ "$type": "ServerCreateGadgetOnKillMixin", "campID": 4001,
+                 "campTargetType": "Alliance", "gadgetIDList": [42005027, 42005028],
+                 "randomCreate": true }"#,
+        );
+
+        let expected = CreateGadgetOnKillParams {
+            gadget_ids: vec![GadgetId(42005027), GadgetId(42005028)],
+            camp_id: 4001,
+            camp_target_type: CampTargetType::Alliance,
+            random_create: true,
+        };
+        assert_eq!(
+            on_kill,
+            (
+                MixinKind::ServerCreateGadgetOnKill,
+                MixinParams::CreateGadgetOnKill(expected)
+            )
+        );
+        for (name, kind) in [
+            (
+                "FieldEntityCountChangeMixin",
+                MixinKind::FieldEntityCountChange,
+            ),
+            ("ScenePropSyncMixin", MixinKind::ScenePropSync),
+            ("MoveStateMixin", MixinKind::MoveState),
+            ("WindSeedSpawnerMixin", MixinKind::WindSeedSpawner),
+        ] {
+            let parsed = parse(&format!(r#"{{ "$type": "{name}", "tileName": "X" }}"#));
+            assert_eq!(parsed, (kind, MixinParams::None));
         }
     }
 }

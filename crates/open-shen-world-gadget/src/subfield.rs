@@ -338,6 +338,7 @@ mod tests {
             ability: InstancedAbilityId(1),
             modifier: None,
             payload: &payload,
+            sender: None,
         };
         drop_subfield_action(&mut harness.world, &ctx, &action).unwrap();
     }

@@ -22,6 +22,7 @@ pub(super) const LIMIT: MixinHooks = MixinHooks {
     on_invoke: None,
     on_added: Some(limit_added),
     on_removed: Some(limit_removed),
+    on_owner_killed: None,
 };
 
 /// `SwitchHealToHPDebtsMixin`: held for `HealHP`, and run on its own invoke.
@@ -29,6 +30,7 @@ pub(super) const SWITCH: MixinHooks = MixinHooks {
     on_invoke: Some(switch_invoke),
     on_added: Some(switch_added),
     on_removed: None,
+    on_owner_killed: None,
 };
 
 fn limit_added(

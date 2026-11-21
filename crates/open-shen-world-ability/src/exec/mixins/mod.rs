@@ -16,6 +16,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
 use open_shen_proto::game::{AbilityMixinRecoverInfo, ability_mixin_recover_info};
 use open_shen_resources::{ConfigAbility, ConfigMixin, DynamicFloat, MixinKind, Site};
+use open_shen_world_combat::CreatureDied;
 use tracing::debug;
 
 use crate::exec::{ExecCtx, Executors, MixinFn, MixinHooks, eval_with};
@@ -53,6 +54,7 @@ const fn invoke_only(on_invoke: MixinFn) -> MixinHooks {
         on_invoke: Some(on_invoke),
         on_added: None,
         on_removed: None,
+        on_owner_killed: None,
     }
 }
 
@@ -246,7 +248,7 @@ static NO_PAYLOAD: AbilityData = AbilityData::Raw {
     bytes: Vec::new(),
 };
 
-/// A server hook's context: the actor is both the entity and the target, with no payload.
+/// A server hook's context: the actor is both the entity and the target, with no payload or sender.
 pub(crate) fn hook_ctx(
     actor: Entity,
     caster: Entity,
@@ -260,6 +262,7 @@ pub(crate) fn hook_ctx(
         ability,
         modifier,
         payload: &NO_PAYLOAD,
+        sender: None,
     }
 }
 
@@ -302,6 +305,75 @@ pub(crate) fn slot_config(
         MixinSource::Modifier(key) => {
             let modifier = world.get::<Modifiers>(holder)?.get(key)?;
             modifier_config(world, modifier)
+        }
+    }
+}
+
+/// Official `Creature::onDie`'s `onKill` on each of the dead creature's mixins.
+pub fn owner_killed(world: &mut World, died: &CreatureDied) {
+    let entity = died.entity;
+    for slot in mixin_slots(world, entity) {
+        let Some(config) = slot_config(world, entity, slot) else {
+            continue;
+        };
+        let Some(Site::Mixin(mixin)) = config.sites.get(slot.local_id) else {
+            continue;
+        };
+        let Some(run) = world
+            .resource::<Executors>()
+            .hooks(mixin.kind)
+            .on_owner_killed
+        else {
+            continue;
+        };
+        let Some(ctx) = slot_ctx(world, entity, slot) else {
+            continue;
+        };
+        if let Err(error) = run(world, &ctx, mixin, slot, died) {
+            debug!(
+                "{entity}: mixin {} kill hook failed: {error}",
+                mixin.type_name
+            );
+        }
+    }
+}
+
+/// Abilities, then server buff modifiers, then ability modifiers, each in list order.
+pub(crate) fn mixin_slots(world: &World, actor: Entity) -> Vec<MixinSlot> {
+    let mut slots = Vec::new();
+    for instance in world
+        .get::<Abilities>(actor)
+        .into_iter()
+        .flat_map(Abilities::iter)
+    {
+        let source = MixinSource::Ability(instance.id);
+        let ids = instance.config.sites.ability_mixins();
+        slots.extend(ids.iter().map(|&local_id| MixinSlot { source, local_id }));
+    }
+    for modifier in world
+        .get::<Modifiers>(actor)
+        .into_iter()
+        .flat_map(Modifiers::iter)
+    {
+        let Some(config) = modifier_config(world, modifier) else {
+            continue;
+        };
+        let source = MixinSource::Modifier(modifier.key());
+        let ids = config.sites.modifier_mixins(modifier.config_index);
+        slots.extend(ids.iter().map(|&local_id| MixinSlot { source, local_id }));
+    }
+    slots.sort_by_key(|slot| slot.source);
+    slots
+}
+
+/// The hook context of the mixin at `slot`: a modifier's values come from its parent.
+pub(crate) fn slot_ctx(world: &World, actor: Entity, slot: MixinSlot) -> Option<ExecCtx<'static>> {
+    match slot.source {
+        MixinSource::Ability(id) => Some(hook_ctx(actor, actor, id, None)),
+        MixinSource::Modifier(key) => {
+            let modifier = world.get::<Modifiers>(actor)?.get(key)?;
+            let caster = modifier.parent_entity.unwrap_or(actor);
+            Some(hook_ctx(actor, caster, modifier.parent_ability, Some(key)))
         }
     }
 }
@@ -382,4 +454,93 @@ fn recover_data(kind: MixinKind, state: MixinState) -> Option<Vec<u32>> {
         _ => return None,
     };
     Some(data)
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_resources::{KillSelfType, LocalId, MixinParams};
+    use open_shen_types::FightProp;
+    use open_shen_world_combat::HpReason;
+    use open_shen_world_scene::ids::InScene;
+
+    use super::*;
+    use crate::exec::testing::{Stage, mixin};
+
+    #[derive(Resource, Default)]
+    struct Killed(Vec<(MixinSlot, KillSelfType)>);
+
+    fn killed(
+        world: &mut World,
+        _: &ExecCtx,
+        _: &ConfigMixin,
+        slot: MixinSlot,
+        died: &CreatureDied,
+    ) -> Result<(), crate::exec::ExecError> {
+        world
+            .resource_mut::<Killed>()
+            .0
+            .push((slot, died.kill_self_type));
+        Ok(())
+    }
+
+    #[test]
+    fn owner_killed_runs_every_held_mixin_hook_in_foreach_order() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let monster = stage.monster;
+        let hooks = MixinHooks {
+            on_owner_killed: Some(killed),
+            ..MixinHooks::default()
+        };
+        let world = &mut stage.harness.world;
+        world.init_resource::<Killed>();
+        world
+            .resource_mut::<Executors>()
+            .mixin(MixinKind::ServerCreateGadgetOnKill, hooks)
+            .unwrap();
+        let on_kill = || mixin(MixinKind::ServerCreateGadgetOnKill, MixinParams::None);
+        let other = || mixin(MixinKind::MoveState, MixinParams::None);
+        let of_ability = |mixin| LocalId::AbilityMixin {
+            mixin,
+            config: 0,
+            action: 0,
+        };
+        let of_modifier = LocalId::ModifierMixin {
+            modifier: 0,
+            mixin: 0,
+            config: 0,
+            action: 0,
+        };
+        let sites = vec![
+            (of_modifier, on_kill()),
+            (of_ability(0), other()),
+            (of_ability(1), on_kill()),
+        ];
+        let id = stage.ability_with(monster, sites, &[], 1);
+        let key = stage.apply(monster, id, 0, 7);
+
+        let scene = stage.harness.world.get::<InScene>(monster).unwrap().scene;
+        let died = CreatureDied {
+            entity: monster,
+            scene,
+            killer: None,
+            killer_entity: None,
+            reason: HpReason::SubKillSelf,
+            attack_tag: None,
+            kill_self_type: KillSelfType::Disappear,
+        };
+
+        owner_killed(&mut stage.harness.world, &died);
+
+        let ability = MixinSlot {
+            source: MixinSource::Ability(id),
+            local_id: of_ability(1).encode(),
+        };
+        let modifier = MixinSlot {
+            source: MixinSource::Modifier(key),
+            local_id: of_modifier.encode(),
+        };
+        let seen = &stage.harness.world.resource::<Killed>().0;
+        let disappear = KillSelfType::Disappear;
+        assert_eq!(seen, &[(ability, disappear), (modifier, disappear)]);
+    }
 }

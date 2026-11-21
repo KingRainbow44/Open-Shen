@@ -11,6 +11,7 @@ pub(super) const HOOKS: MixinHooks = MixinHooks {
     on_invoke: Some(avatar_combat),
     on_added: Some(added),
     on_removed: Some(removed),
+    on_owner_killed: None,
 };
 
 fn added(

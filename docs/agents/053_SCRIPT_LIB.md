@@ -73,9 +73,11 @@ binding calls (their owning plans); constant tables (`EventType`, `GadgetState`,
 - 044_WORLD_ABILITY_RUNTIME: `set_allow_use_skill(&mut World, Entity, bool) -> bool`.
 - 057_PLAYER_TEAM_PROGRESS: `set_point_hidden(world, player, scene, point, PointVisibility)` and
   `lock_point(world, player, scene, point) -> bool` (player-core's `scene_progress`).
-- 045_WORLD_ABILITY_ACTIONS (`exec/lua.rs`): intent `AbilityLuaCall { entity, group_id, function:
-  Arc<str>, param: i64 }`, event `AbilityLuaReturned { entity, function, value: i64 }`; the
-  `Executors` registry, where `script-world-gadget` registers `ExecuteGadgetLua`.
+- 045_WORLD_ABILITY_ACTIONS (`exec/lua.rs`): intent `AbilityLuaCall { call_type, scene, src:
+  Option<LuaCallSrc { entity_id, config, gadget_id, owner_uid }>, source_id, target_id, ability,
+  function, params, param_num, call_param_list, uid }`, resolved when the action runs, since a later
+  `KillSelf` may despawn `src` before the intent settles (no result event); the `Executors`
+  registry, where `script-world-gadget` registers `ExecuteGadgetLua`.
 - 048_WORLD_GADGET: `GearTicked`, the context-gadget providers, 017's `GadgetController` rows.
 - 050, 051, 052: the dungeon, play and home APIs named in the class table.
 - 003_TYPES: `Uid`, `GroupId`, `ConfigId`, `SceneId`, `QuestId`, `EntityId`, `Vec3`, `Retcode`.
@@ -671,10 +673,22 @@ the same controller (`AirflowAgent.lua` rewrites `default_time` in `OnTimer`; `C
 official `Scene::handleAbilityLuaCall`, `handleAbilityLuaTriggerEvent` and
 `getLuaCallScriptAndCtxVec`. Both actions take `src`: the action's target when `is_target`, else
 its source, swapped for its owner under `OwnerGadget`. Under `lua_call_type` `Gadget` (the
-default when `luaCallType` is absent) or `OwnerGadget`, a `src` that is no gadget logs and returns
--1. Otherwise `src` resolves through `script-world-gadget`'s `gadget_call`, and the context holds
-the scene and world owner, `src` as context gadget, `src`'s group and the invoking player's uid
-(0 without one).
+default when `luaCallType` is absent) or `OwnerGadget`, a `src` that is no gadget (no
+`LuaCallSrc::gadget_id`) logs and returns -1. Otherwise the controller is the one of `src`'s
+captured `gadget_id`, and the context holds the scene and world owner, `src` as context gadget,
+`src`'s group and the invoking player's uid (0 without one). 045 resolves `src`, its owner swap
+included, when the action runs and hands it over as `AbilityLuaCall::src` (entity id, group and
+config id, gadget id, ancestry owner uid), with the sender's uid and the source and target
+entity ids; world-group and world-gadget fill the group and gadget id through 045's
+`LuaCallHooks`. A `KillSelf` later in the same action list may despawn `src` before the intent
+settles: in the 7.2 pack, 41 of the 96 `Gadget`-type `ServerLuaCall` sites have one, all sampled
+ones on group scene objects, which leave at once through `remove_member` or
+`despawn_entities`. `script-world-gadget`'s `gadget_call(world, Entity)` reads the live `Gadget`
+and `InScene`, so it cannot serve those calls. The executor builds the context gadget from the
+captured ids instead: its entity id, config id and group come from `LuaCallSrc`, and a
+`ScriptLib` function that looks the context gadget up as a live entity finds none and returns
+its not-found code. Official ran the call synchronously, before the `KillSelf`, so this differs
+from official only on such lookups.
 
 - `ServerLuaCall` runs `funcName(context, p1..p_param_num)` on `src`'s controller
   (`Gadget::getScript`); no controller or no such function logs and skips it. `param_num` is 0
@@ -1606,7 +1620,7 @@ None. Group variables and timers belong to 046; nothing in a call frame outlives
 ## Events and intents
 
 - Executes intents: `AbilityLuaCall` (045). Trigger bodies run in 046.
-- Publishes: `AbilityLuaReturned` (045's event, the result for the pusher).
+- Publishes: nothing for `AbilityLuaCall`; a non-zero return only logs, as official.
 - Subscribes: 048's `GearTicked` (`script-world-gadget`, the controller's `OnTimer`).
 - Registers the `ExecuteGadgetLua` ability action executor (`script-world-gadget`).
 - Through bindings it causes owners' events (quest progress, gadget state changes, dungeon
@@ -1786,7 +1800,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   (`player-quest` at M5, `world-dungeon` at M7): `SetIsAllowUseSkill` on 044 at M3; scene point
   hiding and locks on 057 and point-array moves on 041 at M5; eye points and group vision types
   on 040 at M6; the `AbilityLuaCall` executor with 044, its `Gadget` and `OwnerGadget` calls
-  through `call_gadget`.
+  through `call_gadget` on the captured `LuaCallSrc::gadget_id`, with a test where the source
+  gadget is despawned before the intent settles.
 - [ ] Stage 6: `open-shen-script-world-play`, `-world-home`, `-feature-exploration`,
   `-feature-widget` and the framework functions in `-feature-activity`; other activity functions
   stay stubs.
@@ -2304,3 +2319,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
   crate now depends on `open-shen-world-dungeon`), renamed
   `get_host_quest_state_reads_the_owner_in_a_player_scene_or_a_single_player_dungeon`. In-game on
   the binding crate's `quest.rs`: dungeon 1155's group 220150001 reading quest 300007.
+- [11-20-2026] (18:33:55) 045 knock-on: `AbilityLuaCall` is resolved when the action
+  runs (`LuaCallSrc`, entity ids, ability hash, the sender's uid) and has no result event; the
+  dependency line and the gadget half say so.
+- [11-20-2026] (19:29:42) 045 knock-on: `LuaCallSrc` carries the source's `gadget_id`,
+  captured through 045's `LuaCallHooks` when the action runs; the gadget half builds the
+  controller and context gadget from the captured ids, since a later `KillSelf` despawns the
+  source of 41 of the 96 `Gadget`-type sites in the 7.2 pack, and the executor task asks for a
+  test with the source despawned.

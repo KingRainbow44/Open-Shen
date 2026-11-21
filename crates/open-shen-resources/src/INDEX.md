@@ -30,7 +30,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `predicates`, and their typed params (`HealHpParams` with 7.2's heal tag, `ReviveDeadParams`,
   `ElemBallParams` with `DropElemBallType` for
   `GenerateElemBall`, `SubfieldParams` for `DropSubfield`, the Stage 1 shield, energy, steer and HP debt mixin params, the attack and
-  damage mixin params of `attack.rs`).
+  damage mixin params of `attack.rs`, `ServerBuffParams`, `ShareCdSkillStartParams`,
+  `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
+  `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
+  `EquipPartParams` and `CreateGadgetOnKillParams`).
 - `binout/ability/attack.rs`: `AttackInfo` and `AttackProperty` (the attack a
   `DamageByAttackValue` or `TriggerAttackEvent` site deals, `ModifiedBy`), `ModifyDamageParams`
   (`unread` on an unnamed key or an `actor*` delta), `ClampDamageParams` with `DamageClampType`,

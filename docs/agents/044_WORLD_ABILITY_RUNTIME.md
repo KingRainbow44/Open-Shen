@@ -94,7 +94,7 @@ crates/open-shen-world-ability/src/
                   set_allow_use_skill
   sync.rs         ability_control_block, ability_sync_state, send_ability_change, PoseParameters
 crates/open-shen-resources/src/binout/ability.rs   ConfigAbility, ConfigModifier, LocalId, sites,
-                                                   AbilityState, Stacking, AbilityKey, key_hash
+                                                   AbilityState, AbilityKey, key_hash
 crates/open-shen-resources/src/binout/entity.rs    ConfigEntity
 ```
 
@@ -120,7 +120,6 @@ pub struct ConfigAbility {
 pub struct ConfigModifier {
     pub name: String,
     pub duration: Option<DynamicFloat>,
-    pub stacking: Stacking,
     pub state: Option<AbilityState>,
     pub element: Option<(ElementType, DynamicFloat)>,    // elementType, elementDurability
     pub properties: Vec<(String, DynamicFloat)>,         // Actor_* keys
@@ -140,8 +139,6 @@ pub enum InvokeSite<'a> { Action(&'a ConfigAction), Mixin(&'a ConfigMixin) }
 /// per name in the 7.2 configs, `Other(AbilityHash)` for the rest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum AbilityState { /* 7.2 names */ Other(AbilityHash) }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stacking { Unique, Multiple, RefreshUniqueDurability, /* 7.2 names */ }
 
 /// Key as the client sends it: AbilityString is either a hash or a string, hashed on arrival.
 /// Here, not in world-ability, because 045's `DynamicFloat` (resources) names it.
@@ -985,8 +982,13 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   7.2 data and client; record the key in 018's rename table.
 - [ ] Create `crates/open-shen-world-ability` (Cargo.toml, `lib.rs`), add to `crates/INDEX.md`.
 - [ ] `values.rs` and `key.rs`: tests, then implementation (with 045's `DynamicFloat`).
-- [ ] Resources: `AbilityState`, `Stacking`, `AbilityKey`, `key_hash` in `binout/ability.rs`, and
+- [ ] Resources: `AbilityState`, `AbilityKey`, `key_hash` in `binout/ability.rs`, and
   `ConfigEntity` in `binout/entity.rs` with a fixture per config kind.
+- [ ] Resources: `ConfigEntity` (`binout/entity.rs`) reads `entityTags.initTags` from
+  `ConfigGadget` and `ConfigMonster`, test-first on an inline config, for 048 and 049 to insert
+  into 045's `EntityTags` at spawn without a notify.
+- [x] Resources: `Stacking` is not read. The official 3.4 gameserver reads no modifier `stacking`
+  (only `PileValue`'s stack method), and the client owns stacking (11-20-2026 17:43:52 entry).
 - [ ] `grant.rs` tests on `GrantedAbilities` and `GrantedTalents`, then `sync_granted_abilities`.
 - [ ] `instance.rs`, `modifier.rs`, `state.rs`, `props.rs`: tests, then implementation.
 - [ ] `invoke.rs`, `meta.rs`: tests per row, then the handlers (server-executed path calls 045's
@@ -1402,3 +1404,14 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
     reaction add hurt props, which `FightProp` lacks) keyed by `reaction_type` and
     `source_caster_id`, neither mapped in 7.2, and that value is read only under
     `use_server_dynamic_value` (off).
+- [11-20-2026] (17:43:52) `Stacking` on `feat/world-ability-actions-rest`: not built. No official
+  3.4 gameserver file reads a modifier's `stacking`; the client re-runs it and sends each add and
+  remove, as the Stacking paragraph above says. The 7.2 values, for whoever needs them later:
+  `Unique` 8,651, `Multiple` 1,835, `RefreshUniqueDurability` 518, `MultipleAllRefresh` 199,
+  `MultipleRefresh` 169, `MultipleRefreshNoRemove` 147, `Overlap` 31, `Prolong` 30,
+  `RefreshAndAddDurability` 15, `GlobalUnique` 5, `OverlapRefreshDuration` 4; 3.4's default is
+  `Refresh`.
+- [11-20-2026] (18:33:55) `Stacking` is out of the `ConfigModifier` design, matching
+  the 17:43:52 entry (`feat/world-ability-actions-rest` review fix).
+- [11-20-2026] (19:29:00) Open task: `ConfigEntity` reads `entityTags.initTags`, the field 048's
+  and 049's spawn tasks insert into `EntityTags` (`feat/world-ability-actions-rest` review fix).

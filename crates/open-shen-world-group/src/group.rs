@@ -6,6 +6,7 @@ use bevy_ecs::world::DeferredWorld;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{BlockGroupEntry, GroupScript};
 use open_shen_types::{BlockId, ConfigId, GroupId, SceneId, Uid};
+use open_shen_world_scene::entity::ConfigRef;
 use open_shen_world_scene::kind::SceneKind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -115,6 +116,15 @@ pub struct FromGroup {
     pub group_id: GroupId,
     pub config_id: ConfigId,
     pub kind: MemberKind,
+}
+
+/// 045's `LuaCallHooks::group_member`.
+pub(crate) fn lua_member(world: &World, entity: Entity) -> Option<ConfigRef> {
+    let from = world.get::<FromGroup>(entity)?;
+    Some(ConfigRef {
+        group: from.group_id,
+        config: from.config_id,
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

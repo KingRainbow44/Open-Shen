@@ -384,6 +384,7 @@ mod tests {
             ability: InstancedAbilityId(1),
             modifier: None,
             payload: &payload,
+            sender: None,
         };
         let player = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
 

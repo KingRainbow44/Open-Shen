@@ -793,6 +793,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `zoneBitType` question is answered.
 - [x] Monster and NPC entries in `crates/open-shen-world-gadget/INDEX.md` with the in-game items;
   full gate.
+- [ ] Monster spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
+  a notify, as official `Monster` init's `changeTag(.., false)`; 044's `ConfigEntity` reads the
+  field.
 
 ## Open questions
 
@@ -1120,3 +1123,5 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   rate as `dropChangeHp`, with its `max_hp` guard. `LastHpPercent` is removed. Test
   `a_band_edge_percent_truncates_as_official` (just below 900 of 1000 HP reads 89, where the old
   ratio with its slack read 90), seen failing first. Not run in-game.
+- [11-20-2026] (18:33:55) 045 knock-on, open task: monster spawn inserts the config's
+  `entityTags.initTags` into `EntityTags` without a notify.

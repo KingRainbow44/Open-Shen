@@ -13,14 +13,11 @@ use open_shen_world_scene::ids::InScene;
 use tracing::debug;
 
 use crate::exec::ExecCtx;
-use crate::exec::mixins::{
-    MixinSlot, MixinSource, hook_ctx, hook_eval, modifier_config, slot_config,
-};
+use crate::exec::mixins::{hook_ctx, hook_eval, mixin_slots, slot_config, slot_ctx};
 use crate::exec::predicates::{PredicateCtx, run_predicates, team_of};
 use crate::ids::InstancedAbilityId;
 use crate::instance::Abilities;
 use crate::invoke::resolve;
-use crate::modifier::Modifiers;
 
 /// Hit predicates whose input 7.2 leaves unmapped (`hit_pos_type`, the hit angles).
 const UNREAD_PREDICATES: [&str; 2] = ["ByHitBoxType", "ByTargetForwardAndSelfPosition"];
@@ -237,46 +234,6 @@ fn team_overrides_area_level(world: &World, actor: Entity) -> bool {
     })
 }
 
-/// Abilities, then server buff modifiers, then ability modifiers, each in list order.
-fn mixin_slots(world: &World, actor: Entity) -> Vec<MixinSlot> {
-    let mut slots = Vec::new();
-    for instance in world
-        .get::<Abilities>(actor)
-        .into_iter()
-        .flat_map(Abilities::iter)
-    {
-        let source = MixinSource::Ability(instance.id);
-        let ids = instance.config.sites.ability_mixins();
-        slots.extend(ids.iter().map(|&local_id| MixinSlot { source, local_id }));
-    }
-    for modifier in world
-        .get::<Modifiers>(actor)
-        .into_iter()
-        .flat_map(Modifiers::iter)
-    {
-        let Some(config) = modifier_config(world, modifier) else {
-            continue;
-        };
-        let source = MixinSource::Modifier(modifier.key());
-        let ids = config.sites.modifier_mixins(modifier.config_index);
-        slots.extend(ids.iter().map(|&local_id| MixinSlot { source, local_id }));
-    }
-    slots.sort_by_key(|slot| slot.source);
-    slots
-}
-
-/// The hook context of the mixin at `slot`: a modifier's values come from its parent.
-fn slot_ctx(world: &World, actor: Entity, slot: MixinSlot) -> Option<ExecCtx<'static>> {
-    match slot.source {
-        MixinSource::Ability(id) => Some(hook_ctx(actor, actor, id, None)),
-        MixinSource::Modifier(key) => {
-            let modifier = world.get::<Modifiers>(actor)?.get(key)?;
-            let caster = modifier.parent_entity.unwrap_or(actor);
-            Some(hook_ctx(actor, caster, modifier.parent_ability, Some(key)))
-        }
-    }
-}
-
 /// Official `ModifyDamageMixin::checkConditionAndPredicates`, predicates on `target`.
 fn check(
     world: &World,
@@ -308,6 +265,7 @@ fn check(
         ability: ctx.ability,
         modifier: ctx.modifier,
         payload: ctx.payload,
+        sender: ctx.sender,
     };
     let predicate_ctx = PredicateCtx {
         exec: &exec,

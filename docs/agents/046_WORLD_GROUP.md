@@ -1755,6 +1755,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [x] `RemoveMode::KillIfAlive` with `MemberBuilders::alive`, tests first.
 - [x] `run_lua_call` for 053's gadget controller calls; `lua_running` reads `RunningLua`, which
   trigger calls and `run_lua_call` both insert.
+- [x] Install 045's `LuaCallHooks::group_member` at init (`group::lua_member`, from `FromGroup`),
+  so an ability Lua call keeps its source's group and config id after the source despawns.
 
 ## Open questions
 
@@ -2225,3 +2227,6 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   the lock stays as edited, and the next such change runs
   `OPEN_SHEN_UNRESERVE_LOCK=open_shen.world_group.<Message>.<number> OPEN_SHEN_BLESS_LOCK=1 cargo
   test -p open-shen-world-group` (007's Schema lock files).
+- [11-20-2026] (19:29:00) 045 knock-on from `feat/world-ability-actions-rest`: init installs
+  `LuaCallHooks::group_member`, which reads `FromGroup`; no entity carries world-scene's
+  `ConfigRef`, so this hook is how world-ability learns a member's group.

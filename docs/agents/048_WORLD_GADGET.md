@@ -1700,6 +1700,14 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] Gear `OnTimer` (official `GearComp::start`): the one-second `GearTicked` timer here, the
   controller call and the context-gadget gear and begin time bindings in 053; tests first.
 - [x] `INDEX.md` with the in-game items; full gate.
+- [ ] `ServerCreateGadgetOnKillMixin`'s `on_owner_killed` is a 045 `KillFn`, handed the
+  `CreatureDied` death; it runs once 045 subscribes `exec::owner_killed` to `CreatureDied`.
+- [ ] Gadget spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
+  a notify, as official `Gadget` init's `changeTag(.., false)`; 044's `ConfigEntity` reads the
+  field.
+- [x] Install 045's `LuaCallHooks::gadget_id` at init (`gadget::lua_gadget_id`), so an ability
+  Lua call keeps its source's controller key after a later `KillSelf`; tested with world-group's
+  `group_member` on a group gadget.
 
 ## Open questions
 
@@ -2294,3 +2302,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [11-20-2026] (13:49:12) Review fix: step 2 states that the check uses the common `ENTITY_CLIENT_MARK`, so
   v65/v66/v70 clients' gadgets are refused while v72's mark is set; a per-sender check needs the
   session's protocol version carried from the gate (follow-up).
+- [11-20-2026] (18:33:55) 045 knock-on, two open tasks: gadget spawn inserts the config's
+  `entityTags.initTags` into `EntityTags` without a notify, and `ServerCreateGadgetOnKillMixin`'s
+  hook is a `KillFn` handed the `CreatureDied`.
+- [11-20-2026] (19:29:00) 045 knock-on from `feat/world-ability-actions-rest`: init installs
+  `LuaCallHooks::gadget_id` from `Gadget::gadget_id`, captured when a `ServerLuaCall` runs.
+  Test `a_group_gadget_resolves_its_lua_call_group_and_gadget_id_through_the_hooks`, seen failing
+  first.

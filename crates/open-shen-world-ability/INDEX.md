@@ -24,7 +24,15 @@ authorities read.
   (`HpDebtHooks::COMBAT`), as does `HealHP` on an avatar (`debt.rs`), `ReviveAvatar` and
   `ReviveDeadAvatar` on the `HealHP` amount (`revive.rs`; `ReviveDeadAvatar` reaches every
   player's field avatars under `isReviveOtherPlayerAvatar`, each within `range` of the target's
-  player location).
+  player location), `AddServerBuff` on an avatar target through world-combat's
+  `add_avatar_buff` (`buff.rs`), `ChangeTag` into the target's `EntityTags`, with an
+  `EntityTagChangeNotify` to its whole scene on every change (none off any scene) and the tags
+  in `SceneEntityInfo`'s `tag_list` (`tag.rs`).
+  - [ ] **In-game:** capturing packets, use Columbina's elemental burst, then have a co-op guest
+    join while its field is up; the host receives an `EntityTagChangeNotify` when the tag is
+    added, the field entity in the guest's `SceneEntityAppearNotify` carries `tag_list`
+    `["Columbina_ElementalBurst_MoonField"]`, and both clients receive an `EntityTagChangeNotify`
+    when the tag is removed.
   - [ ] **In-game:** in co-op, let the guest's avatar fall, then have the host, with Qiqi at
     constellation 6, use her burst while its constellation 6 cooldown is ready, standing within
     40 m of the guest; the guest's avatar returns to the field, and one standing farther away
@@ -90,8 +98,16 @@ authorities read.
     modelled" and the HP bar moves by the client's numbers. Waits for a pack defining
     `AbilityGroup_TheGrey_AreaLevelOverride_Team`, or for the server to apply the gallery's
     `teamAbilityGroupList`.
+- `src/exec/lua.rs`: `ServerLuaCall` as the ability half of official `handleAbilityLuaCall`: the
+  `AbilityLuaCall` intent for the script side to run, resolved when the action runs (`LuaCallSrc`:
+  the source or, under `isTarget`, the target, its gadget owner under the `Owner` call types,
+  with its entity id, owner uid, and the group, config and gadget ids from `LuaCallHooks`, which
+  world-group and world-gadget install; the source and target entity ids, the ability hash, the
+  sender's uid; the params evaluated only under a non-zero `paramNum`, none past 3).
 - `src/exec/mixins/`: Stage 1 mixins: `MixinHooks` run on invoke, add and remove
-  (`attach_ability`, `attach_modifier`), `MixinStates` and `recover_infos` (official
+  (`attach_ability`, `attach_modifier`), `owner_killed` (official `onKill` on every mixin of a
+  dying creature, a `KillFn` hook handed the `CreatureDied`; no subscriber yet), `MixinStates`
+  and `recover_infos` (official
   `fillRecoverInfo`), `AvatarCombatMixin` writing world-combat's `InCombat` (`combat.rs`),
   `CostStaminaMixin` (`stamina.rs`), `DebugMixin`, `ReviveElemEnergyMixin` (`energy.rs`), the
   element, shield bar, elite and global shields (`shield.rs`), `AvatarSteerByCameraMixin`'s
@@ -117,7 +133,8 @@ authorities read.
     Ayaka's alternate sprint until stamina runs out; a stamina line naming `Ability` with the cost
     reaches 0, the team drowns and reloads at the shore, with no `AbilityInvocationFailNotify`.
 - `src/exec/mod.rs`: `Executors` (one `ActionFn` per `ActionKind`, `MixinHooks` per `MixinKind`,
-  one `PredicateFn` per `PredicateKind`), `ExecCtx`, `ExecError`, `UnimplementedStats`,
+  one `PredicateFn` per `PredicateKind`), `ExecCtx` (with the invoke's `sender`, none in server
+  hooks), `ExecError`, `UnimplementedStats`,
   `run_site` (invokes with a `local_id`; an unstored modifier or team instance is unseen; a mixin
   invoke runs only on a mixin of its modifier or ability, as official `getMixin`, an ability
   mixin on the ability's caster),

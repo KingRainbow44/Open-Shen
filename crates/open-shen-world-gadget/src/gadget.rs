@@ -64,6 +64,11 @@ pub(crate) fn gadget_type(world: &World, gadget: Entity) -> Option<u32> {
     Some(world.get::<Gadget>(gadget)?.kind.code())
 }
 
+/// 045's `LuaCallHooks::gadget_id`.
+pub(crate) fn lua_gadget_id(world: &World, gadget: Entity) -> Option<GadgetId> {
+    Some(world.get::<Gadget>(gadget)?.gadget_id)
+}
+
 /// Official `QuestGadgetComp`: using it raises quest content `INTERACT_GADGET`, then it dies.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QuestGadget;
@@ -544,9 +549,11 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{AbilitySyncStateInfo, SceneEntityAppearNotify, scene_entity_info};
-    use open_shen_types::Vec3;
+    use open_shen_types::{ConfigId, GroupId, Vec3};
+    use open_shen_world_ability::exec::lua::LuaCallHooks;
     use open_shen_world_combat::FightProps;
     use open_shen_world_group::records::GroupRecords;
+    use open_shen_world_scene::entity::ConfigRef;
 
     use super::*;
     use crate::testing::{
@@ -586,6 +593,26 @@ mod tests {
             Some(&Interactable::Enabled)
         );
         assert!(harness.world.get::<Chest>(gadget).is_some());
+    }
+
+    #[test]
+    fn a_group_gadget_resolves_its_lua_call_group_and_gadget_id_through_the_hooks() {
+        let source = group(&format!(
+            "{{ config_id = 1, gadget_id = {PLAIN}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1 }}"
+        ));
+        let (harness, _, gadget) = loaded(&source);
+        let hooks = *harness.world.resource::<LuaCallHooks>();
+
+        let config = hooks.group_member.unwrap()(&harness.world, gadget);
+        let gadget_id = hooks.gadget_id.unwrap()(&harness.world, gadget);
+
+        let expected = ConfigRef {
+            group: GroupId(7),
+            config: ConfigId(1),
+        };
+        assert_eq!(config, Some(expected));
+        assert_eq!(gadget_id, Some(PLAIN));
     }
 
     #[test]

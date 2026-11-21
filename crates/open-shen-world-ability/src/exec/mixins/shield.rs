@@ -13,6 +13,7 @@ pub(super) const PLAYER_NUM: MixinHooks = MixinHooks {
     on_invoke: Some(player_num),
     on_added: Some(no_players),
     on_removed: None,
+    on_owner_killed: None,
 };
 
 /// Official `AbilityEliteShieldMixin`; its damage side runs with S4.
@@ -20,6 +21,7 @@ pub(super) const ELITE: MixinHooks = MixinHooks {
     on_invoke: None,
     on_added: Some(elite_added),
     on_removed: Some(clear_cost_ratio),
+    on_owner_killed: None,
 };
 
 /// Official `AbilityGlobalMainShieldMixin`; 7.2 does not map the invoke's `max_shield`.
@@ -27,6 +29,7 @@ pub(super) const GLOBAL_MAIN: MixinHooks = MixinHooks {
     on_invoke: None,
     on_added: Some(global_main_added),
     on_removed: Some(clear_cost_ratio),
+    on_owner_killed: None,
 };
 
 /// Held only, for `ByHasShield`; its hits go to the team's main shield with S4.
@@ -34,6 +37,7 @@ pub(super) const GLOBAL_SUB: MixinHooks = MixinHooks {
     on_invoke: None,
     on_added: Some(held),
     on_removed: None,
+    on_owner_killed: None,
 };
 
 fn no_players(

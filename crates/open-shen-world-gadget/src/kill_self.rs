@@ -179,6 +179,7 @@ mod tests {
             ability: InstancedAbilityId(1),
             modifier: None,
             payload: &payload,
+            sender: None,
         };
         kill_self(&mut harness.world, &ctx, &action).unwrap();
     }
