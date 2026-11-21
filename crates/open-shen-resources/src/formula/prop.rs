@@ -78,10 +78,11 @@ pub fn monster_base_props(t: &MonsterTables, monster: MonsterId, level: u32) -> 
     let row = t.monsters.get(monster)?;
     let curve = t.curves.get(level);
     let prop = |prop_type: FightProp, base: f32| {
-        let grow = row
-            .prop_grow_curves
-            .iter()
-            .find(|grow| grow.prop_type == prop_type);
+        let grow = row.prop_grow_curves.iter().find(|grow| {
+            grow.prop_type == prop_type
+                && !grow.grow_curve.is_empty()
+                && grow.grow_curve != "GROW_CURVE_NONE"
+        });
         match grow {
             Some(grow) => Some(base * curve?.value(&grow.grow_curve)?),
             None => Some(base),
@@ -248,7 +249,11 @@ mod tests {
             id: MonsterId(29010103),
             hp_base: 200.0,
             attack_base: 100.0,
-            prop_grow_curves: (0..3).map(|_| PropGrowCurve::default()).collect(),
+            prop_grow_curves: vec![
+                grow(FightProp::BaseHp, ""),
+                grow(FightProp::BaseAttack, "GROW_CURVE_NONE"),
+                PropGrowCurve::default(),
+            ],
             ..Default::default()
         };
         let mut tables = hilichurl();
