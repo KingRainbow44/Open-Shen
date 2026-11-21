@@ -245,8 +245,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetActivityOpenAndCloseTimeByScheduleId" Activity ACTIVITY Official M8 EmptyTable;
     "GetAranaraCollectableCountByTypeAndState" Activity EXPLORATION Official M8 MinusOne;
     "GetAvatarEntityIdByUid" Player CORE Official M6 MinusOne;
-    "GetBlossomRefreshTypeByGroupId" Activity EXPLORATION Official M8 MinusOne;
-    "GetBlossomScheduleStateByGroupId" Activity EXPLORATION Official M8 MinusOne;
+    "GetBlossomRefreshTypeByGroupId" Activity EXPLORATION Official M8 Zero;
+    "GetBlossomScheduleStateByGroupId" Activity EXPLORATION Official M8 Zero;
     "GetBonusTreasureMapSolution" Activity STUB Official M8 EmptyTable;
     "GetChainLevel" Activity STUB Official M8 MinusOne;
     "GetChallengeTransaction" Challenge CORE Official M2 EmptyString;
@@ -298,7 +298,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetGadgetState" Gadget GADGET Official M2 MinusOne;
     "GetGadgetStateBeginTime" Gadget GADGET Official M2 MinusOne;
     "GetGadgetStateByConfigId" Gadget GADGET Official M2 MinusOne;
-    "GetGalleryProgressScore" Play PLAY Official M8 MinusOne;
+    "GetGalleryProgressScore" Play PLAY Official M8 Zero;
     "GetGalleryTransaction" Play PLAY Official M8 EmptyString;
     "GetGalleryUidList" Play PLAY Official M8 EmptyTable;
     "GetGameHour" Scene CORE Official M2 MinusOne;
@@ -342,7 +342,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetMonsterID" Monster GADGET Reference M8 MinusOne;
     "GetMonsterIdByEntityId" Entity GADGET Official M2 MinusOne;
     "GetNpcConfigId" Gadget GADGET Official M2 MinusOne;
-    "GetOfferingLevel" Activity EXPLORATION Official M8 MinusOne;
+    "GetOfferingLevel" Activity EXPLORATION Official M8 Zero;
     "GetOpeningDungeonListByRosterId" Dungeon DUNGEON Official M7 EmptyTable;
     "GetPlatformArrayInfoByPointId" Gadget GADGET Official M2 Nil;
     "GetPlatformPointArray" Gadget GADGET Official M2 EmptyTable;
