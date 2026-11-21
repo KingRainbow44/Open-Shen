@@ -180,7 +180,7 @@ fn gacha_info(banner: &Banner, record: &GachaRecord) -> GachaInfo {
     }
 }
 
-/// Every banner open for the player; restrictions are always off.
+/// Every banner open for the player, or bare `GACHA_INAVAILABLE` as official when none is.
 pub(crate) fn on_get_gacha_info(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -189,7 +189,15 @@ pub(crate) fn on_get_gacha_info(
     let now = world.resource::<WallClock>().now();
     let set = world.resource::<BannerSet>();
     let windows = world.resource::<BannerWindows>();
-    let infos = open_for(world, ctx.player, set, windows, now)
+    let open = open_for(world, ctx.player, set, windows, now);
+    if open.is_empty() {
+        return GetGachaInfoRsp {
+            retcode: Retcode::GACHA_INAVAILABLE.0,
+            ..GetGachaInfoRsp::default()
+        };
+    }
+
+    let infos = open
         .iter()
         .map(|banner| gacha_info(banner, &record_for(world, ctx.player, banner).0))
         .collect();
@@ -299,11 +307,16 @@ mod tests {
     }
 
     #[test]
-    fn gacha_info_is_empty_without_an_open_entry() {
+    fn gacha_info_is_unavailable_without_an_open_entry() {
         let mut harness = Harness::new(CHARACTER);
         apply_banner_windows(&mut harness.world, 2, []);
 
-        assert!(info(&mut harness).gacha_info_list.is_empty());
+        let rsp = info(&mut harness);
+
+        assert_eq!(rsp.retcode, Retcode::GACHA_INAVAILABLE.0);
+        assert!(rsp.gacha_info_list.is_empty());
+        assert_ne!(harness.random(), 0);
+        assert_eq!(rsp.gacha_random, 0);
     }
 
     #[test]
