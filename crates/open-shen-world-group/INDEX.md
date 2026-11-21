@@ -150,7 +150,10 @@ and the save parts.
     monsters die (a wave camp), kill a wave and let the script add it again; its monsters appear
     again.
 - `src/region.rs`: `ScriptRegion` containment per shape, `RegionMembers`, `PlayerControlled`,
-  `update_regions` for current avatars and player-controlled entities, reload regions.
+  `update_regions` for current avatars and player-controlled entities, reload regions, region
+  vision type lists, `dummy_region` and the big region eye point check.
+  - [ ] **In-game:** during an eye point puzzle (group 133304042, scene 3), walk the avatar out of
+    the big region; the view snaps back to the avatar at once.
   - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
   - [ ] **In-game:** in scene 3 near x 2384, z -1749, lure a monster into region 279 of group
     133003345 (source `"2"` triggers); its action does not run: the server log shows no
