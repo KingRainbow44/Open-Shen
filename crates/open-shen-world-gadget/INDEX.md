@@ -402,5 +402,11 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** in co-op, have the guest pick an option on worktop 66016 of group
     133002066 (scene 3, near x 1113, z -437, `is_guest_can_operate = true`); the option runs.
     Waits on its quest: the group is `dynamic_load` (058 calling 046's `register_dynamic_group`).
+- `src/world_spawns.rs`: `overlay_groups`, 049's `WorldSpawns` overlay: each 017
+  `WorldSpawnRow` of a block with no scripted group becomes 046's `OverlayGroup`, one suite
+  holding its monsters and gadgets (a spawn naming both is a monster), with the overlay's own
+  load mesh. Nothing inserts it yet: the game's `[game.world] world_spawns` wiring is unbuilt.
+  - [ ] **In-game:** with `world_spawns = true` and a pack missing one block's script, walk into
+    that block; its overlay monsters stand at their positions and can be killed.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every scene 3 gather point spawns as
   a modelled gadget, none as the `GatherPoint` placeholder.
