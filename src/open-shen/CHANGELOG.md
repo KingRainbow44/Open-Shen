@@ -111,7 +111,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   every multi service.
 - The `open-shen` binary starts admin in its `Services` stage when `[admin]` is present. A
   non-loopback `[admin] listen` without `[admin.tls]` now exits 2 at config load, in the
-  all-in-one and the lone admin alike, instead of 1 once started. The example file holds a
+  all-in-one and the lone admin alike, instead of 1 once started. In the all-in-one, so do
+  tokens admin would refuse. The example file holds a
   commented `[admin]` on loopback with one `token_env` token.
 - `[game.debug]` with `auto_born` (false): a login with no avatar is born as Aether named
   `Traveler`, skipping the born screen.
