@@ -560,8 +560,8 @@ pub struct DeclaredValues(BTreeMap<i32, i32>);           // one Gcg_DeclaredValu
   on a switch or `ChangeOnstage`; `DealDamage` (source's side), `TakeDamage` (target's side) and
   `Reaction` (source's side) after the `SkillResult`; `DealDamage` and `Reaction` are about the
   acting character, the source's own character when a status or equipment deals the damage or
-  attaches the element (agent); `CharacterDefeated` when the queue empties with a fresh defeat, before
-  the win check, so a revive trigger can still save the side.
+  attaches the element (agent); `CharacterDefeated` when the queue empties with a fresh defeat,
+  before the win check, so a revive trigger can still save the side.
 - Board order for triggers and modifiers is the fallback above. Attachments run statuses before
   equipment, each in attach order.
 - Modifiers. A card covers the character it is attached to, a character itself, a summon its own
