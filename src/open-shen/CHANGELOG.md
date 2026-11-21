@@ -102,13 +102,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The `feature-ugc` Cargo feature (in `full` through `all-logic`) and plugin, and
   `open_shen::feature::ugc`: stub answers for the UGC beatmap and UGC dungeon requests the
   protocol can route, with `UgcNotify` (publishing and share links closed) in the login burst.
-- The `admin` Cargo feature (in `all-servers`) and `open_shen::servers::admin`; the all-in-one
-  does not start admin yet. `[admin]` with `listen` (`127.0.0.1:22400`), `max_message_bytes`
-  (64 MiB, refused at 0) and `[[admin.tokens]]` (`name`, `token` or `token_env`, `permissions`);
-  `[admin.tls]` with `dir` and `names`, required unless `listen` is a loopback address.
+- The `admin` Cargo feature (in `all-servers`) and `open_shen::servers::admin`. `[admin]` with
+  `listen` (`127.0.0.1:22400`), `max_message_bytes` (64 MiB, refused at 0) and
+  `[[admin.tokens]]` (`name`, `token` or `token_env`, `permissions`); `[admin.tls]` with `dir`
+  and `names`, required unless `listen` is a loopback address.
 - The `open-shen` binary starts multi in its `Services` stage, after dbgate and before the game,
   when `[multi]` is present; a `[multi]` listing no `services` exits 2. The example file lists
   every multi service.
+- The `open-shen` binary starts admin in its `Services` stage when `[admin]` is present. A
+  non-loopback `[admin] listen` without `[admin.tls]` now exits 2 at config load, in the
+  all-in-one and the lone admin alike, instead of 1 once started. The example file holds a
+  commented `[admin]` on loopback with one `token_env` token.
 - `[game.debug]` with `auto_born` (false): a login with no avatar is born as Aether named
   `Traveler`, skipping the born screen.
 - Broker subject `R.dbgate.player.exists`.
