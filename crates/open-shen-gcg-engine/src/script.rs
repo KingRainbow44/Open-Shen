@@ -65,6 +65,13 @@ impl SkillScript {
             .collect()
     }
 
+    /// True for a `DamageRevise` in a trigger, or in `on_use` of a skill no reaction names.
+    pub(crate) fn misplaces_damage_revise(&self, reaction_skill: bool) -> bool {
+        let revise = |effect: &Effect| matches!(effect, Effect::DamageRevise { .. });
+        let mut triggered = self.triggers.iter().flat_map(|trigger| &trigger.then);
+        triggered.any(revise) || (!reaction_skill && self.on_use.iter().any(revise))
+    }
+
     pub(crate) fn adds_shield(&self) -> bool {
         self.modifiers
             .iter()
@@ -171,7 +178,7 @@ pub enum Effect {
         op: VarOp,
         value: Value,
     },
-    /// A reaction skill's bonus to the hit that set it off; no effect anywhere else.
+    /// A reaction skill's bonus to the hit that set it off; the load refuses it anywhere else.
     DamageRevise {
         delta: Value,
     },

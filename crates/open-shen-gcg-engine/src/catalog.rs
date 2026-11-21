@@ -190,8 +190,17 @@ impl CardCatalog {
             };
             reactions.insert(first, second, Reaction { id: row.id, skill });
         }
+        let reaction_scripts: BTreeSet<&str> = tables
+            .reactions
+            .iter()
+            .filter_map(|row| skills.get(&SkillId(row.skill_id)))
+            .map(|def| def.script.as_str())
+            .collect();
         let declared = declared_values(tables);
         for (name, script) in &scripts {
+            if script.misplaces_damage_revise(reaction_scripts.contains(name.as_str())) {
+                errors.push(CatalogError::MisplacedDamageRevise(name.clone()));
+            }
             let unknown = script
                 .created_cards()
                 .into_iter()
@@ -906,6 +915,39 @@ mod tests {
             ]
         );
         assert!(complete.is_ok());
+    }
+
+    fn with_revise(name: &str, body: &str) -> Result<CardCatalog, Vec<CatalogError>> {
+        let script = format!(r#"{{"name": "{name}", {body}}}"#);
+        CardCatalog::for_tests().script(name, &script).try_build()
+    }
+
+    #[test]
+    fn a_damage_revise_in_a_trigger_fails_the_load_even_for_a_reaction_skill() {
+        let reaction = "Effect_Damage_Physic_1";
+        let body = r#""triggers": [{"point": "EndPhase",
+            "then": [{"type": "DamageRevise", "delta": 1}]}]"#;
+        let loaded = with_revise(reaction, body);
+        assert_eq!(
+            loaded.unwrap_err(),
+            [CatalogError::MisplacedDamageRevise(reaction.into())]
+        );
+    }
+
+    #[test]
+    fn a_damage_revise_in_a_skill_no_reaction_names_fails_the_load() {
+        let body = r#""on_use": [{"type": "DamageRevise", "delta": 1}]"#;
+
+        let event = with_revise("Card_Event_332001", body);
+        let reaction = with_revise("Effect_Damage_Physic_1", body);
+
+        assert_eq!(
+            event.unwrap_err(),
+            [CatalogError::MisplacedDamageRevise(
+                "Card_Event_332001".into()
+            )]
+        );
+        assert!(reaction.is_ok());
     }
 
     #[test]
