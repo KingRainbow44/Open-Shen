@@ -1,6 +1,7 @@
 //! Home glue: 052's home events to the owner's player side, 075's unlocks and exp to the home.
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_home::make::{self, HelpRecord};
 use open_shen_feature_home::shop::{self, DjinnSpot};
 use open_shen_feature_home::unlock::HomeModuleId;
 use open_shen_feature_home::{
@@ -8,6 +9,7 @@ use open_shen_feature_home::{
     HomeExpReason, HomeUnlocksChanged, snapshot,
 };
 use open_shen_proto::game::{Retcode, TryEnterHomeRsp};
+use open_shen_transport::proto::{OfflineOp, offline_op};
 use open_shen_types::Uid;
 use open_shen_world_home::root::{HomeOwnerCard, HomeUnlocks};
 use open_shen_world_home::{
@@ -17,6 +19,7 @@ use open_shen_world_home::{
 use tracing::{debug, warn};
 
 use crate::runtime::{WorldKey, defer};
+use crate::save::offline::OfflineOpRejected;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_event(arrangement_changed);
@@ -186,4 +189,98 @@ fn enter_home(world: &mut World, intent: EnterHome) {
         ..TryEnterHomeRsp::default()
     };
     send(world, Recipient::Player(intent.uid), rsp);
+}
+
+/// Official `FurnitureMake::onOfflineOpExec`: a friend's help speeds up every unfinished craft.
+pub(crate) fn on_furniture_help(
+    world: &mut World,
+    player: Entity,
+    op: &OfflineOp,
+) -> Result<(), OfflineOpRejected> {
+    let Some(offline_op::Op::FurnitureMakeHelp(help)) = &op.op else {
+        return Err(OfflineOpRejected("not a furniture help".to_owned()));
+    };
+    let now = world.resource::<WallClock>().now();
+    let helper = HelpRecord {
+        uid: Uid(help.helper_uid),
+        name: help.helper_name.clone(),
+        icon: help.helper_icon,
+        time_secs: u32::try_from(now.0 / 1000).unwrap_or(u32::MAX),
+    };
+    make::apply_help(world, player, helper);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use open_shen_data::{OfflineOpRow, OfflineOpSeq};
+    use open_shen_protobuf::Message;
+    use open_shen_transport::proto::FurnitureMakeHelp;
+    use open_shen_types::UnixMillis;
+
+    use super::*;
+    use crate::runtime::testing::fixture_pack;
+    use crate::save::offline::{self, OfflineOpHandler, OfflineOpKind, OfflineOpTable, RunStop};
+
+    const OWNER: Uid = Uid(10001);
+    const HELPER: Uid = Uid(10002);
+
+    fn help_op() -> OfflineOp {
+        let help = FurnitureMakeHelp {
+            helper_uid: HELPER.0,
+            helper_name: "Friend".to_owned(),
+            helper_icon: 7,
+            ..FurnitureMakeHelp::default()
+        };
+        OfflineOp {
+            op: Some(offline_op::Op::FurnitureMakeHelp(help)),
+            ..OfflineOp::default()
+        }
+    }
+
+    #[test]
+    fn the_furniture_help_kind_is_three() {
+        let op = help_op();
+
+        let field = op.encode_to_vec()[0] >> 3;
+
+        assert_eq!(field, 3);
+        let kind = OfflineOpKind::of(op.op.as_ref().unwrap());
+        assert_eq!(kind, OfflineOpKind::FurnitureMakeHelp);
+        assert_eq!(kind as u32, 3);
+    }
+
+    #[test]
+    fn the_help_offline_op_applies_once() {
+        let mut world = World::new();
+        world.init_resource::<PlayerIndex>();
+        world.init_resource::<Outbox>();
+        world.insert_resource(GameData(Arc::new(fixture_pack())));
+        world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
+        let player = spawn_player(&mut world, OWNER).unwrap();
+        let table = OfflineOpTable::from([(
+            OfflineOpKind::FurnitureMakeHelp,
+            on_furniture_help as OfflineOpHandler,
+        )]);
+        let rows = [OfflineOpRow {
+            seq: OfflineOpSeq(1),
+            kind: OfflineOpKind::FurnitureMakeHelp as u32,
+            payload: help_op().encode_to_vec(),
+            created_at: UnixMillis(1_000),
+        }];
+
+        let mut apply = |row: &OfflineOpRow| offline::apply(&mut world, player, &table, row);
+        let (cursor, first) = offline::run(OfflineOpSeq(0), &rows, &mut apply);
+        let (again, second) = offline::run(cursor, &rows, &mut apply);
+
+        assert_eq!((first, second), (RunStop::Done, RunStop::Done));
+        assert_eq!((cursor, again), (OfflineOpSeq(1), OfflineOpSeq(1)));
+        let [helped] = make::making(&world, player).helped_by.try_into().unwrap();
+        assert_eq!(
+            (helped.uid, helped.name.as_str(), helped.icon),
+            (HELPER, "Friend", 7)
+        );
+    }
 }

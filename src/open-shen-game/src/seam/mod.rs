@@ -15,7 +15,7 @@ mod facts;
 #[cfg(feature = "feature-gacha")]
 mod gacha;
 #[cfg(all(feature = "world-home", feature = "feature-home"))]
-mod home;
+pub(crate) mod home;
 mod intents;
 mod interact;
 mod item;

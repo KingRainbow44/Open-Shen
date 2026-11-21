@@ -102,6 +102,11 @@ impl GameBuilder {
                 crate::seam::audit::on_audit_result,
             )
             .offline_op(OfflineOpKind::ChargeBack, offline::charge_back);
+        #[cfg(all(feature = "world-home", feature = "feature-home"))]
+        let builder = builder.offline_op(
+            OfflineOpKind::FurnitureMakeHelp,
+            crate::seam::home::on_furniture_help,
+        );
         stock_plugins()
             .into_iter()
             .fold(builder, |builder, plugin| builder.add(plugin))
