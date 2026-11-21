@@ -110,6 +110,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     Two clients start the general match of an open minigame event; both get the confirm prompt,
     and after both accept the team forms.
   - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription.
+    Two clients start general match 103801 (a ley line challenge row); both get the confirm
+    prompt with two players queued, and the team forms without a third or fourth.
+  - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription.
     Clients A, B, C each start co-op matching for the same domain; one becomes the host and the
     other two get the confirm prompt; after they accept, they load into the host's world, the
     host opens the domain team at the entrance, and all three enter together.

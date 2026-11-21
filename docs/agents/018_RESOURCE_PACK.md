@@ -238,7 +238,7 @@ entry exists its consumer runs on its configured fallback.
 | `GCGRuleExcelConfigData` | `NHAGNPBLKNA`, `EGFNJPBJFGM` | `initTimeOut`, `disconnectTimeOut` | located by value: 7.2 rule 1 matches AstaPS-Resource's rule 1 (100, `disconnectTimeOut` 120) | 037, 074 |
 | `GCGRuleExcelConfigData` | not found by value | the monster think time | to locate: the 3.4 names are five `ai_*_think_time` lists, and no 7.2 rule row carries a matching list; 037's 1 s config stands in | 037 |
 | `MatchNewRuleExcelConfigData` | `IOIILDAEIBE`; `AGHPDAGFGBD`, `LLMLEMBBHAE`; `BCMOHBGGMOD` | `isEnable`; `playerLevelBoundary`, `timeBoundary`; `dungeonSubType` | candidates by type and value (the one bool; 55 or 50 beside `minLevel`, and 5; the `DUNGEON_SUB_*` string), to confirm | 037 |
-| `MatchExcelConfigData` | `JNFFFEJOJCH`, `KPJOLGGKMLH` | `maxPlayerNum`, `minPlayerNum` | candidates by value (`JNFFFEJOJCH` is never below `KPJOLGGKMLH`; rows 103801 to 103803 read 4 and 2), to confirm on the 7.2 client: AstaPS-Resource maps the two the other way, which gives a max below the min; 017 reads them through aliases meanwhile | 037 |
+| `MatchExcelConfigData` | `JNFFFEJOJCH`, `KPJOLGGKMLH` | `maxPlayerNum`, `minPlayerNum` | candidates by value (`JNFFFEJOJCH` is never below `KPJOLGGKMLH`; rows 103801 to 103803 read 4 and 2), to confirm on the 7.2 client: AstaPS-Resource maps the two the other way, which gives a max below the min; 017 reads them through aliases meanwhile; the general match 103801 check on `src/matching/service.rs` in `src/open-shen-multi/INDEX.md` confirms it | 037 |
 | `ConstValueExcelConfigData` `CONST_VALUE_SOCIAL_CONFIG` | positional `value` slots | friend cap, request cap, blacklist cap | slot meanings to recover from the 7.2 client; no rename, recorded in `names/SOURCES.md` | 036 |
 | `ReputationLevelExcelConfigData` | `LBPGCPBMBBK`, `OOHICIKJAHN` | `requestNum`, `requestAcceptNum` | through the 3.4 names; both are 3 on all 46 rows, so their order is confirmed from the 7.2 client before it matters | 069 |
 | `AranaraCollectionExcelConfigData` | `PHHOGPAAAPH` | `type` | located (the row's one field besides `id`, `ARANARA_COLLECTION_TYPE_*` values) | 069 |
@@ -1012,3 +1012,5 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [11-20-2026] (19:20:16) On `feat/multi-coop-listing-match-tables`: an entries row for
   `MatchExcelConfigData`'s two scrambled player counts (candidates by value, AstaPS-Resource's
   opposite naming recorded), read by 037 through aliases. The name map is unchanged.
+- [11-20-2026] (19:42:52) On `feat/multi-coop-listing-match-tables`: the `MatchExcelConfigData`
+  entries row names the in-game check that settles its naming (general match 103801).
