@@ -74,8 +74,9 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** as a guest in another player's world, try to change the world level from
     the adventure rank screen; it is refused for co-op.
 - `gacha.rs`: With feature-gacha, the `AppendGachaRecords` executor (dbgate's `gacha.append`,
-  fire and forget with `warn!`) and the `IssueAuthkey` executor (sdk's `authkey.issue` for the
-  player's account and this region, answered on the world through `on_authkey_issued`).
+  fire and forget with `warn!`), the `IssueAuthkey` executor (sdk's `authkey.issue` for the
+  player's account and this region, answered on the world through `on_authkey_issued`) and the
+  world init that fetches multi's calendar into the new world (`multi/calendar.rs`).
   - [ ] **In-game:** with a banner open, make a pull, then open the history from the wish menu;
     the page lists the pull instead of the session expired message.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by

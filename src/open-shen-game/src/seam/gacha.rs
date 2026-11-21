@@ -1,4 +1,4 @@
-//! The gacha glue: the `AppendGachaRecords` and `IssueAuthkey` executors.
+//! The gacha glue: the `AppendGachaRecords` and `IssueAuthkey` executors, the calendar fetch.
 
 use open_shen_ecs::prelude::{Registrar, World};
 use open_shen_feature_gacha::{AppendGachaRecords, IssueAuthkey, on_authkey_issued};
@@ -14,6 +14,7 @@ use crate::runtime::defer;
 pub(super) fn register(r: &mut Registrar) {
     r.on_intent(append_records);
     r.on_intent(issue_authkey);
+    r.init_world(crate::multi::calendar::on_world_created);
 }
 
 /// Fire and forget: the pulls are already in the save, the records only feed the history page.

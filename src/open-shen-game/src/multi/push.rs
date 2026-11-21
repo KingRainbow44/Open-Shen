@@ -1,11 +1,11 @@
-//! Multi's pushes to this game: `push.mail` and `push.social` for a player here, `mail.global`.
+//! Multi's pushes: `push.mail` and `push.social` for a player here, `mail.global`, the calendar.
 
 use open_shen_ecs::prelude::{PlayerIndex, World};
 use open_shen_feature_mail::cache::MailboxCache;
 use open_shen_feature_mail::reply;
 use open_shen_proto::game::MailData;
 use open_shen_transport::catalogue::game;
-use open_shen_transport::proto::{NewMailNotify, SocialPushNotify};
+use open_shen_transport::proto::{ActivityChangedNotify, NewMailNotify, SocialPushNotify};
 use open_shen_transport::{BrokerError, Delivery};
 use open_shen_types::Uid;
 use tokio::task::JoinHandle;
@@ -27,6 +27,8 @@ pub(crate) async fn start(
     let mut globals = broker.subscribe(&globals, Delivery::Fanout).await?;
     let socials = broker.topic_to(&game::PUSH_SOCIAL, broker.identity().id);
     let mut socials = broker.subscribe(&socials, Delivery::Fanout).await?;
+    let calendar = broker.topic(&game::ACTIVITY_CHANGED);
+    let mut calendar = broker.subscribe(&calendar, Delivery::Fanout).await?;
 
     Ok(tokio::spawn(async move {
         loop {
@@ -36,6 +38,7 @@ pub(crate) async fn start(
                 Some(push) = mails.next() => on_new_mail(&env, push.message),
                 Some(_) = globals.next() => on_global_mail(&env),
                 Some(push) = socials.next() => on_social_push(&env, push.message),
+                Some(push) = calendar.next() => on_calendar_changed(&env, push.message),
             }
         }
     }))
@@ -81,6 +84,41 @@ fn worlds_here(env: &RuntimeEnv) -> Vec<WorldHandle> {
     }
 
     worlds
+}
+
+/// One fetch for the game, then each world of a player here; a new world fetches its own.
+#[cfg(feature = "feature-gacha")]
+fn on_calendar_changed(env: &RuntimeEnv, notify: ActivityChangedNotify) {
+    use open_shen_transport::Context;
+    use tracing::warn;
+
+    use super::calendar;
+
+    let revision = notify.revision;
+    let env_here = env.clone();
+    env.login.spawn(async move {
+        let fetched = calendar::fetch(&env_here.broker, &Context::new_trace()).await;
+        let fetched = match fetched {
+            Ok(fetched) => fetched,
+            Err(error) => return warn!("calendar revision {revision} not fetched: {error}"),
+        };
+
+        for world in worlds_here(&env_here) {
+            let fetched = fetched.clone();
+            let ran = world
+                .run(move |cx| calendar::apply(cx.world, fetched))
+                .await;
+            if let Err(error) = ran {
+                debug!("calendar revision {revision} skipped a world: {error}");
+            }
+        }
+    });
+}
+
+/// No calendar kind's owner is built in, so nothing reads the calendar.
+#[cfg(not(feature = "feature-gacha"))]
+fn on_calendar_changed(_: &RuntimeEnv, notify: ActivityChangedNotify) {
+    debug!("calendar revision {} dropped", notify.revision);
 }
 
 #[cfg(feature = "feature-social")]
