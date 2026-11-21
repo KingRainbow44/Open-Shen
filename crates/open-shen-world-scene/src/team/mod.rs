@@ -76,6 +76,18 @@ pub fn grown_field(field: &[Entity], team: &[Entity], allowed: u32) -> Vec<Entit
     grown
 }
 
+/// Official `SceneTeam::resizeAvatarTeam`: past `allowed`, the current avatar leads the rest.
+pub fn resized_field(field: &[Entity], current: Entity, allowed: u32) -> Vec<Entity> {
+    let allowed = usize::try_from(allowed).unwrap_or(usize::MAX);
+    if field.len() <= allowed {
+        return field.to_vec();
+    }
+
+    let lead = field.iter().copied().filter(|avatar| *avatar == current);
+    let rest = field.iter().copied().filter(|avatar| *avatar != current);
+    lead.chain(rest).take(allowed).collect()
+}
+
 pub(crate) fn world_host(world: &World, uid: Uid) -> Host {
     if world.resource::<WorldState>().owner == uid {
         Host::Yes
@@ -235,6 +247,57 @@ pub fn grow_field(world: &mut World, player: Entity) {
 
     let notify = scene_team_update(world);
     send(world, Recipient::World { except: None }, notify);
+    emit(world, SceneTeamChanged { uid });
+}
+
+/// Official `resizeAvatarTeam` on a scene entry: fields past the player count are cut.
+pub(crate) fn resize_fields(world: &mut World) {
+    let mut players: Vec<(Uid, Entity)> = world.resource::<PlayerIndex>().iter().collect();
+    players.sort_unstable();
+    let count = u32::try_from(players.len()).unwrap_or(u32::MAX);
+    for (uid, player) in players {
+        resize_field(world, uid, player, count);
+    }
+}
+
+/// Mid-entry is skipped: the player's own `join_scene` or post-enter sync fits it.
+fn resize_field(world: &mut World, uid: Uid, player: Entity, players: u32) {
+    let Some(presence) = world.get::<ScenePresence>(player).copied() else {
+        return;
+    };
+    if world.get::<Entering>(player).is_some() {
+        return;
+    }
+    let Some(current) = current_avatar(world, player) else {
+        return;
+    };
+
+    let allowed = allowed_avatars(players, world_host(world, uid));
+    let held = on_field(world, player);
+    let kept = resized_field(&held, current, allowed);
+    if kept.len() == held.len() {
+        return;
+    }
+
+    for (slot, avatar) in kept.iter().enumerate() {
+        if let Some(mut field) = world.get_mut::<OnField>(*avatar) {
+            field.slot = u8::try_from(slot).expect("a team holds at most four avatars");
+        }
+    }
+    let leaving: Vec<Entity> = held
+        .iter()
+        .copied()
+        .filter(|avatar| !kept.contains(avatar))
+        .collect();
+    let replace = VisionContext {
+        kind: VisionType::REPLACE,
+        param: 0,
+    };
+    despawn_entities(world, &leaving, replace);
+    for avatar in &leaving {
+        take_off_field(world, *avatar, presence.scene);
+    }
+
     emit(world, SceneTeamChanged { uid });
 }
 
@@ -415,6 +478,71 @@ mod tests {
         grow_field(&mut harness.world, owner);
         assert_eq!(on_field(&harness.world, owner), [team[1]]);
         assert!(harness.sent::<SceneTeamUpdateNotify>().is_empty());
+    }
+
+    #[test]
+    fn resized_field_leads_with_the_current_avatar_only_past_the_cut() {
+        let team = entities(4);
+        assert_eq!(resized_field(&team, team[2], 4), team);
+        assert_eq!(resized_field(&team, team[2], 2), [team[2], team[0]]);
+        assert_eq!(resized_field(&team, team[0], 2), [team[0], team[1]]);
+        assert_eq!(resized_field(&team, team[3], 1), [team[3]]);
+        assert_eq!(resized_field(&team[..2], team[1], 2), team[..2]);
+    }
+
+    /// The owner alone with a four-avatar field, the third avatar current.
+    fn four_avatar_owner(harness: &mut testing::Harness) -> (Entity, Vec<Entity>) {
+        let owner = harness.entered_owner();
+        let mut team = on_field(&harness.world, owner);
+        team.push(harness.team_avatar(harness.owner, 3));
+        team.push(harness.team_avatar(harness.owner, 4));
+        harness.world.entity_mut(owner).insert(ActiveTeam {
+            avatars: team.clone(),
+            current: team[2],
+        });
+        harness.settle();
+        assert_eq!(on_field(&harness.world, owner), team);
+        (owner, team)
+    }
+
+    #[test]
+    fn a_guest_joining_shrinks_the_host_team_to_two() {
+        let mut harness = testing::harness();
+        let (owner, team) = four_avatar_owner(&mut harness);
+        set_mode(&mut harness.world, WorldMode::Multi);
+        harness.add_player(Uid(20));
+        let changed = harness.events::<SceneTeamChanged>().len();
+        harness.clear_sent();
+
+        harness.arrive_until_init(Uid(20));
+
+        assert_eq!(on_field(&harness.world, owner), [team[2], team[0]]);
+        assert!(harness.world.get::<CurrentAvatar>(team[2]).is_some());
+        for cut in [team[1], team[3]] {
+            assert!(harness.world.get::<OnField>(cut).is_none());
+            assert!(harness.world.get::<InScene>(cut).is_none());
+        }
+        let updates = harness.sent::<SceneTeamUpdateNotify>();
+        assert_eq!(updates.len(), 1);
+        assert_eq!(updates[0].0, Recipient::World { except: None });
+        assert_eq!(updates[0].1.scene_team_avatar_list.len(), 4);
+        let owner_uid = harness.owner;
+        let events = harness.events::<SceneTeamChanged>();
+        assert_eq!(events[changed..], [SceneTeamChanged { uid: owner_uid }]);
+    }
+
+    #[test]
+    fn a_field_mid_entry_is_left_for_its_own_entry_to_fit() {
+        let mut harness = testing::harness();
+        let (owner, team) = four_avatar_owner(&mut harness);
+        harness.add_player(Uid(20));
+        crate::enter::jump_in_place(&mut harness.world, owner).unwrap();
+
+        harness.arrive_until_init(Uid(20));
+        assert_eq!(on_field(&harness.world, owner), team);
+
+        harness.ready_and_init(harness.owner);
+        assert_eq!(on_field(&harness.world, owner), [team[0], team[2]]);
     }
 
     #[test]
