@@ -248,7 +248,7 @@ pub fn spawn_at_avatar(
     create(world, created, ())
 }
 
-const MEET: VisionContext = VisionContext {
+pub(crate) const MEET: VisionContext = VisionContext {
     kind: VisionType::MEET,
     param: 0,
 };
@@ -307,7 +307,7 @@ fn create(world: &mut World, created: Created, extra: impl Bundle) -> Result<Ent
 }
 
 /// Official: the owner's authority peer, an avatar's own peer; `Viewer` with neither.
-fn owner_authority(world: &World, owner: Entity) -> AuthorityRule {
+pub(crate) fn owner_authority(world: &World, owner: Entity) -> AuthorityRule {
     world
         .get::<Authority>(owner)
         .and_then(|authority| uid_of_peer(world, authority.0))

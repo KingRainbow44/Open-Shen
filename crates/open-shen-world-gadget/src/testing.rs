@@ -12,13 +12,13 @@ use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
     AbilityTables, AnimalEntity, AvatarCurveRow, ChestDropFixRow, ChestDropFixes, ChestDropRow,
     ChestDrops, ConstValueRow, ConstValues, CurveInfo, DropTables, DungeonChallengeRow,
-    DungeonTables, EnvAnimalGatherRow, GadgetCombatProperty, GadgetCurveInfo, GadgetCurveRow,
-    GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop, InteractAction,
-    InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MonsterMultiPlayerRow,
-    MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PlatformPoint, PointArray,
-    PropGrowCurve, ReliquaryRow, ResourcePack, RouteFile, RouteWaypoint, ScenePointArrays,
-    SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable, WeaponRow,
-    WeaponTables, WorldLevelRow,
+    DungeonTables, EnvAnimalGatherRow, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo,
+    GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop,
+    InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType,
+    MonsterMultiPlayerRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables,
+    PlatformPoint, PointArray, PropGrowCurve, ReliquaryRow, ResourcePack, RouteFile, RouteWaypoint,
+    ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable,
+    WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,
@@ -87,7 +87,10 @@ pub(crate) const HP_CHEST: GadgetId = GadgetId(70210103);
 /// A `GatherObject` whose config gives it 99999 HP, like 7.2's ore vein; gather point 7002.
 pub(crate) const ORE_VEIN: GadgetId = GadgetId(70520005);
 pub(crate) const ORE_VEIN_POINT: u32 = 7002;
+/// Attaches to `equip01`, by its config's `equipment.attachTo`.
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
+/// Attaches to `equip03`, like 7.2's Cryo Hilichurl spear.
+pub(crate) const MONSTER_SPEAR: GadgetId = GadgetId(42101019);
 /// Typed `EnvAnimal`: 60 s alive, a 4 m escape radius, 1 s to escape, one `BUTTERFLY_WING`.
 pub(crate) const BUTTERFLY: GadgetId = GadgetId(70590006);
 pub(crate) const BUTTERFLY_WING: ItemId = ItemId(100072);
@@ -292,7 +295,8 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(WORKTOP, "Worktop", ""),
         gadget_row(PLATFORM, "Platform", ""),
         gadget_row(QUEST_HARP, "QuestGadget", ""),
-        gadget_row(MONSTER_WEAPON, "MonsterEquip", ""),
+        hp_row(MONSTER_WEAPON, "MonsterEquip", "MonEquip_Club"),
+        hp_row(MONSTER_SPEAR, "MonsterEquip", "MonEquip_Spear"),
         gadget_row(BUTTERFLY, "EnvAnimal", ""),
         gadget_row(ROWLESS_BUTTERFLY, "EnvAnimal", ""),
         gadget_row(FIREFLY, "EnvAnimal", ""),
@@ -389,7 +393,9 @@ fn gadget_tables() -> GadgetTables {
                 };
                 (name.to_owned(), property)
             })
-            .collect(),
+            .collect::<GadgetConfigs>()
+            .with_attach_point("MonEquip_Club", "equip01")
+            .with_attach_point("MonEquip_Spear", "equip03"),
         props: ResourceTable::from_rows("GadgetPropExcelConfigData.json", vec![leveled_prop()])
             .unwrap(),
         curves: ResourceTable::from_rows("GadgetCurveExcelConfigData.json", vec![level_1_curve()])

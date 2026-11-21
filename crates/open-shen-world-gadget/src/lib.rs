@@ -7,6 +7,7 @@ pub mod consts;
 pub mod death;
 mod elem_ball;
 pub mod env_animal;
+pub mod equip_parts;
 pub mod error;
 pub mod gadget;
 pub mod gather;
@@ -47,6 +48,7 @@ pub use ability::{AbilityGadget, SubCreature, spawn_at_avatar};
 pub use client::{ClientGadget, ClientGadgetLife};
 pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
 pub use death::{DieDrop, GadgetDieHooks, GadgetDied};
+pub use equip_parts::EquipPart;
 pub use error::{GadgetError, NoEnvAnimalRefresh, SpawnError, SubfieldError};
 pub use gadget::{
     Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, TalkState, spawn_gadget,
@@ -185,6 +187,24 @@ fn init(world: &mut World, _: &WorldInit) {
         .expect("one executor per ability action kind");
     executors
         .action(ActionKind::DropSubfield, subfield::drop_subfield_action)
+        .expect("one executor per ability action kind");
+    executors
+        .action(
+            ActionKind::TriggerDropEquipParts,
+            equip_parts::drop_equip_parts,
+        )
+        .expect("one executor per ability action kind");
+    executors
+        .action(
+            ActionKind::TriggerThrowEquipPart,
+            equip_parts::throw_equip_part,
+        )
+        .expect("one executor per ability action kind");
+    executors
+        .action(
+            ActionKind::TriggerCreateGadgetToEquipPart,
+            equip_parts::create_gadget_to_equip_part,
+        )
         .expect("one executor per ability action kind");
     let on_kill = MixinHooks {
         on_owner_killed: Some(ability::create_on_kill),

@@ -134,6 +134,15 @@ monster weapons and the monster death pipeline.
     without a death.
   - [ ] **In-game:** spawn a butterfly more than 4 m from the avatar (a script spawn, not the
     console) and step within 4 m of it; it flies off and is gone within 3 s.
+- `src/equip_parts.rs`: The monster equip part actions `TriggerDropEquipParts`,
+  `TriggerThrowEquipPart` and `TriggerCreateGadgetToEquipPart` (official `Monster`'s weapon gadget
+  map, here `Monster.weapons`): a part is a weapon's `EquipPart`, else its gadget config's
+  `equipment.attachTo`; a dropped or thrown weapon leaves the monster's info but stays in the
+  scene, and a created one joins with `TriggerCreateGadgetToEquipPartNotify` to the viewers.
+  - [ ] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest
+    join and walk up; the guest sees the Mitachurl without its shield.
+  - [ ] **In-game:** fight a Cryo Hilichurl until it raises its ice spear (gadget 42101019 on
+    `equip03`); the spear shows in its hand for a co-op partner too.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `SubfieldError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
