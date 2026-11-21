@@ -1091,3 +1091,11 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [11-21-2026] (08:59:20) On `feat/feature-exploration-world`: the entries table marks the
   `ReputationLevel` request pair as added (pending its name map merge) and lists `RoutineType`'s
   scrambled pair, read through aliases in an agent-picked order.
+- [11-21-2026] (18:29:37) On `fix/world-ability-stormterror-fight`: `LevelEntity` keys located
+  against AstaPS-Resource's readable 7.2 `BinOutput/LevelEntity` (41 files shared with the pack):
+  `KNNDIKNGIJP` is `avatarAbilities` (all 392 lists equal), `IBCDACLGKLN` `abilities`,
+  `GAKBFMMJCNM` `teamAbilities`, `FIJEAJBEDKI` `monsterAbilities`, and in each entry
+  `FNKFMMKPGBP` is `abilityName` (all 1,273 entries) and `EJPDMBBCLBC` `abilityID`;
+  `GADMKFHCDGB` (`abilityOverride` by position) is empty on every 7.2 entry, so it stays unnamed.
+  017 reads `avatarAbilities` and `abilityName` through aliases meanwhile; the `LevelEntity`
+  table can now be written from these.

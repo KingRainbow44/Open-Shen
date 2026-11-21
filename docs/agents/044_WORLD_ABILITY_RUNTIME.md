@@ -1464,3 +1464,22 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   (`a_client_add_at_an_embryo_id_the_client_removed_is_accepted`, seen failing first). The grant
   reconcile drops an embryo's live instance only when it still has the embryo's name
   (`a_removed_grant_leaves_a_client_instance_at_its_id`, seen failing first).
+- [11-21-2026] (18:21:31) Design for the Stormterror fight (dungeon 2004, scene 20020): left-click
+  plunges instead of firing wind blades because the avatar's embryos never hold
+  `Dvalin_S01_AirGun`, the `avatarAbilities` of the scene's level entity config
+  `Level_Dvalin_S00` (official `getAllDynamicConfigAbilities`, run by `Avatar::initAbility` from
+  `Scene::addAvatarAndWeaponEntity`). 017 gains `SceneRow.level_entity_config`
+  (`levelEntityConfig`, named in 7.2) and `AbilityTables.level_entities: HashMap<String,
+  LevelEntity>` from `BinOutput/LevelEntity` (a name in two files keeps the first in path order),
+  `LevelEntity { avatar_abilities: Vec<EntityAbility> }`. 7.2 hides `avatarAbilities` as
+  `KNNDIKNGIJP` and the entry's `abilityName` as `FNKFMMKPGBP`, read through serde aliases as
+  rule 3 exceptions until 018's `LevelEntity` table names them (located against
+  AstaPS-Resource's readable 7.2 `LevelEntity` files: every list and entry name of the 41 shared
+  files). `avatar_wanted` puts the list of the avatar's current scene after its config abilities
+  (step 2 of the embryo order). World-scene's new `InfoHooks::avatar_entered` runs on each avatar
+  right after `spawn_entities` gives it `InScene`, as official `addAvatarAndWeaponEntity`, and
+  world-ability rebuilds the embryos there through `clear_abilities`, ahead of any appear and of
+  the `SceneInitFinishReq` burst. Unit tests: the reader by plain and 7.2 keys, the folder load,
+  the real pack's scene 20020, and an avatar's embryos from the big world into a level dungeon
+  and back. In-game check on `grant.rs`. The scene's `abilities`, `teamAbilities` and
+  `monsterAbilities` stay unread.

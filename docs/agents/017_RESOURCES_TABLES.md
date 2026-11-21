@@ -1294,3 +1294,10 @@ In-game checks:
 - [11-21-2026] (07:11:03) 051 added `GalleryRow` (`excel/gallery.rs`, `GalleryExcelConfigData`)
   to `DungeonTables::galleries`, named fields only: the 7.2 pack's `isEnableMpPrepare` holds 3.4's
   `isPermitInputInPrepare`, and the real mp prepare switch and `galleryMpType` stay scrambled.
+- [11-21-2026] (18:29:37) 044 added `SceneRow.level_entity_config` (`levelEntityConfig`, named in
+  7.2) and `AbilityTables.level_entities`, every `BinOutput/LevelEntity` config by name (the first
+  in path order kept) as `LevelEntity { avatar_abilities }`. 7.2's `KNNDIKNGIJP`
+  (`avatarAbilities`) and the entry's `FNKFMMKPGBP` (`abilityName`, an alias on `EntityAbility`)
+  are read through serde aliases, rule 3 exceptions with their evidence in 018, until 018's
+  `LevelEntity` table names them. Tests: both keys on a 7.2 shaped config, the folder load, and
+  the real pack's scene 20020 naming `Level_Dvalin_S00` with `Dvalin_S01_AirGun`.
