@@ -16,7 +16,7 @@ use open_shen_resources::{
     RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, ScenePointKind,
     SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin,
     TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaAction,
-    WorldAreaType, ZONE_AMBUSH_MONSTER, key_hash, monster_base_props,
+    WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -372,6 +372,11 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
         .get((AnimalEntity::Monster, 28010201))
         .unwrap();
     assert_eq!(lizard.gather_items[0].item, ItemId(100083));
+    let [firefly] = monster.env_animal_weights.as_slice() else {
+        panic!("one env animal weight row");
+    };
+    assert_eq!(firefly.env_type, "ENVIRONMENT_FIREFLY");
+    assert_eq!(firefly.weights[0].animal_id, 70590008);
     assert!(resources.npc().npcs.contains(NpcId(1)));
     let challenge = resources.dungeon().challenges.get(1).unwrap();
     assert_eq!(challenge.challenge_type, "CHALLENGE_KILL_COUNT");
@@ -1963,6 +1968,17 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         .iter()
         .filter(|zone| zone.zone_bits & ZONE_AMBUSH_MONSTER != 0);
     assert_eq!(ambush.count(), 10);
+    let animals = teyvat_zones
+        .zones
+        .iter()
+        .filter(|zone| zone.zone_bits & ZONE_ANIMAL != 0);
+    assert_eq!(animals.count(), 323);
+    // The butterfly zone the scene env animal check stands in, 2154 282 -282.
+    let meadow = teyvat_zones
+        .find(4, Vec3::new(2154.0, 282.0, -282.0), ZONE_ANIMAL)
+        .unwrap();
+    assert_eq!(meadow.env_type, "ENVIRONMENT_BUTTERFLY");
+    assert_eq!((meadow.animal_max_num, meadow.refresh_time_s), (2, 120));
     let teyvat = &scene.weather_areas[&SceneId(3)];
     assert_eq!(teyvat.areas.len(), 348);
     let area1001 = &teyvat.areas[&1001];
@@ -2168,6 +2184,20 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
     assert_eq!(lizard.gather_items, [tail]);
     let butterfly = (AnimalEntity::Gadget, 70590006);
     assert!(monster.env_animal_gathers.contains(butterfly));
+    let excluded = &monster
+        .env_animal_gathers
+        .get(butterfly)
+        .unwrap()
+        .exclude_weathers;
+    assert_eq!(excluded, "雨,雷雨,雪");
+    assert_eq!(monster.env_animal_weights.len(), 15);
+    let grass = monster
+        .env_animal_weights
+        .iter()
+        .find(|row| row.env_type == "ENVIRONMENT_GRASS")
+        .unwrap();
+    assert_eq!(grass.weights[0].animal_id, 70590008);
+    assert_eq!(grass.weights[0].alive_hours.get(&18), Some(&24));
     assert_eq!(resources.npc().npcs.len(), 15494);
     assert_eq!(resources.dungeon().challenges.len(), 963);
     let dungeon = resources.dungeon();

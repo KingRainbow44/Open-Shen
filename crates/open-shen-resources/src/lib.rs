@@ -67,7 +67,7 @@ pub use binout::talent::{OpenConfigTable, TalentMixin, TalentType};
 pub use binout::widget::{CdGroupRow, HealMaterials, WidgetOccupyTag, WidgetRow, WidgetTables};
 pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
 pub use config::ResourcesConfig;
-pub use environment_zone::{EnvironmentZone, EnvironmentZones, ZONE_AMBUSH_MONSTER};
+pub use environment_zone::{EnvironmentZone, EnvironmentZones, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL};
 pub use error::{LoadError, PackError};
 pub use excel::ability_prop::{AbilityPropRow, AbilityProps};
 pub use excel::achievement::{
@@ -161,8 +161,9 @@ pub use excel::item::{
 };
 pub use excel::matching::{DraftPosition, DraftRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
 pub use excel::monster::{
-    AnimalDescribeRow, AnimalEntity, EnvAnimalGatherRow, HpDrop, MonsterAffixRow, MonsterCurveRow,
-    MonsterDescribeRow, MonsterMultiPlayerRow, MonsterRow, MultiPlayerProp,
+    AnimalDescribeRow, AnimalEntity, EnvAnimalGatherRow, EnvAnimalWeight, EnvAnimalWeightRow,
+    HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterMultiPlayerRow,
+    MonsterRow, MultiPlayerProp,
 };
 pub use excel::npc::NpcRow;
 pub use excel::personal_line::PersonalLineRow;
