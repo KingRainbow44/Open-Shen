@@ -181,7 +181,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `lock_avatar_ids`), `UNLOCK_AVATAR_TEAM` (player-core's `unlock`),
   `GRANT_TRIAL_AVATAR_AND_LOCK_TEAM` and `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM` (the granted
   avatars, or the formal ones a grant kept, are the whole lock team; a refused batch grant takes
-  the others back), and `clear_ended_trials` (official
+  the others back), the recovered `UNLOCK_MIRROR_AVATAR_TEAM` and
+  `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` (`params[0]` the dungeon; both release nothing, since no
+  mirror team is lent while their locks are unrecovered), and `clear_ended_trials` (official
   `checkAndClearInvalidTrialAvatar`: a trial avatar stays while its granting step is finished in
   a running main, or unfinished when its begin exec granted it), run with notifies after each
   quest op drain and silently at `Login`.
@@ -199,6 +201,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     outside with Amber gone from the party, and entering the domain grants her again.
   - [ ] **In-game:** in 306's domain, let the party fall so the domain fails; once outside, Amber
     has left the party, and entering the domain again grants her again.
+  - [ ] **In-game:** main 10011 waits only on its first step's accept row; note the party, then
+    `quest accept 1001115 --force` and `quest finish 1001115`; its only finish exec,
+    `UNLOCK_MIRROR_AVATAR_TEAM`, runs with no exec failure in the server log and the party is
+    unchanged.
 - `exec/world.rs`: The world intents of `REFRESH_GROUP_SUITE`, `REFRESH_GROUP_SUITE_RANDOM` (an
   even draw), `NOTIFY_GROUP_LUA` (the quest's state picks the event), `ADD_SCENE_TAG`,
   `DEL_SCENE_TAG`, `CHANGE_SCENE_LEVEL_TAG`, `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any
