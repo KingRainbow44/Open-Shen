@@ -559,16 +559,20 @@ All `on_request`, so notifies precede the response (020).
 - `GetActivityScheduleReq`: `now_and_future` as `ActivityScheduleInfo { activity_id,
   schedule_id, begin_time, end_time, is_open }` (times in seconds). Not built: the request has no
   7.2 command id yet.
-- `GetActivityInfoReq { activity_id_list }`: one `ActivityInfo` per id with a record, built by
-  `info::activity_info`: ids, `activity_type` code (from the client code table under Data), times,
-  `first_day_start_time` (the reset
-  day start of `begin`), `is_starting` (false; official `toClient` leaves it unset and only the
-  `ActivityInfoNotify` sent when a record opens carries true), `is_finished` (`Settled`, with
-  `end_time` capped at now, as official `isFinished` is `isScheduleEnd`),
-  `meet_cond_list`,
-  `expire_cond_list`, `watcher_info_list` (from 061 progress plus `taken_watchers`), score,
-  `taken_reward_list`, `is_play_open_anim`, `is_banner_cleared`, `selected_avatar_reward_id`,
-  `detail` from the kind. Unknown ids are skipped.
+- `GetActivityInfoReq { activity_id_list }`: one `ActivityInfo` per id whose record is opening
+  (official `isOpening`, as `onGetActivityInfoReq` checks), built by `info::activity_info`: ids,
+  `activity_type` code (from the client code table under Data), times, `first_day_start_time`
+  (the reset day start of `begin`), `is_starting` (false; official `toClient` leaves it unset and
+  only the `ActivityInfoNotify` sent when a record opens carries true), `is_finished`
+  (`Settled`, with `end_time` capped at now, as official `isFinished` is `isScheduleEnd`),
+  `meet_cond_list`, `expire_cond_list`, `watcher_info_list` (from 061 progress plus
+  `taken_watchers`), score, `taken_reward_list`, `is_play_open_anim`, `is_banner_cleared`,
+  `selected_avatar_reward_id`, `detail` from the kind. Unknown, settled and out of window ids are
+  skipped; the 7.2 client sends the request with every open id of each
+  `ActivityScheduleInfoNotify` and rebuilds its list from the response, so an id left out leaves
+  its Events menu. Official runs the per-kind `beforeGetActivityInfoReq` hook on each record
+  first; only the salesman and salesman MP kinds override it (they refresh the day index). Not
+  built: the hook goes on `ActivityKind` with those kinds.
 - `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
   `ActivityTakeScoreRewardReq`, `ActivityTakeAllScoreRewardReq`: above;
   `ActivityTakeAllScoreRewardReq` waits on its 7.2 command id.
@@ -822,7 +826,9 @@ Unit tests:
   `activities_part_matches_the_golden_bytes`.
 - `handlers.rs`: `a_batch_claim_takes_the_finished_watchers_and_merges_their_items`,
   `a_batch_claim_of_a_closed_activity_or_no_watcher_fails`,
-  `a_record_past_its_end_refuses_claims_before_the_first_calendar`.
+  `a_record_past_its_end_refuses_claims_before_the_first_calendar`,
+  `activity_info_leaves_out_a_settled_record`,
+  `activity_info_leaves_out_a_record_past_its_end_before_the_first_calendar`.
 - `op.rs`: `bonus_activity_info_answers_an_empty_list`,
   `sign_in_and_bonus_rewards_answer_not_open`.
 - `stubs.rs`: `every_cmd_activity_request_has_a_handler_or_a_stub`,
@@ -966,3 +972,19 @@ None.
   info, so a player held for reconnect or saved during the hold still hears it finished; a record
   cut short by a removal opens afresh when its schedule comes back; a settled info's `end_time`
   is capped at now.
+- [11-21-2026] (19:23:03) The 7.2 client's `GetActivityInfoReq` (22947) was undecodable, so no
+  activity info was ever answered. Client static evidence, recorded in Open-Shen-Protocol's
+  `scripts/v72/overrides.json`:
+  - 22947 is `GetActivityInfoReq`, `activity_id_list` at 5; the activity module sends it from its
+    `ActivityScheduleInfoNotify` handler with the id of every open schedule entry. The response
+    stays `GetActivityInfoRsp` on 26746 with the 7.2 numbers 2, 3, 4 and 9.
+  - The client rebuilds its activity list from the response: it clears the list, adds each info
+    without `is_finished` and fires the removal for every id it held that did not come back. An
+    `ActivityInfoNotify` with `is_finished` (field 4) removes the activity at once. So 7.2 drops
+    an activity once `is_finished` is set, by either path.
+  - `on_get_activity_info` now answers only records still opening, as official
+    `onGetActivityInfoReq` does; tests `activity_info_leaves_out_a_settled_record` and
+    `activity_info_leaves_out_a_record_past_its_end_before_the_first_calendar`.
+- [11-21-2026] (19:43:57) Review fixes: the `GetActivityInfoReq` bullet names the unbuilt salesman
+  `beforeGetActivityInfoReq` hook, the two new handler tests are listed under Tests, and the
+  7.2 response golden no longer writes `Uint32Pair` bytes whose inner tags are unverified.
