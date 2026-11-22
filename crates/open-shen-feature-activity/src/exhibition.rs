@@ -100,15 +100,6 @@ impl PendingExhibition {
     pub fn uids(&self) -> Vec<Uid> {
         self.0.keys().copied().collect()
     }
-
-    /// Drops `uid`'s held writes, for a play that ended without success.
-    pub fn forget(&mut self, uid: Uid) {
-        self.0.remove(&uid);
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
 }
 
 pub fn lua_key(key: &str) -> Option<ExhibitionId> {
