@@ -308,7 +308,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     1500503 the same way.
   - [ ] **In-game:** finish 370 mid-session; Paimon (NPC 1243) appears for 37102 and her talk
     starts without a relog.
-- `notify.rs`: `quest_proto`, `parent_proto` (with its time vars), the `Refreshing` marker that silences every quest
+- `notify.rs`: `quest_proto`, `parent_proto` (with its time vars and accept time), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
   `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters, the tribal chapter list).
