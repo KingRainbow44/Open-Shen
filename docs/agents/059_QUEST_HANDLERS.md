@@ -1826,3 +1826,41 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   `refresh_group_suite`, `register_dynamic` and `refresh_world_quest_flow` refresh after a
   `GROUP_LOAD` trigger that sets its own suite, as official `Group::enterScene` handles the event
   inside `Scene::findGroup`. A group a dynamic registration reloads itself still queues it.
+- [11-22-2026] (16:40:00) Design for 062's leaf rows on `feat/player-quest-activity-conds`, each
+  official 3.4 `PlayerQuestComp::checkCond` and `execAction`, correcting the catalog rows:
+  - `WorldReads` gains `activity_cond_met` and `activity_cond_expired` (a cond id; an opening
+    record of the player holds it in that state, official `isActivityCondMeet` and
+    `isActivityCondExpired` over `getActivitySetByCondId`), `activity_schedule_cond_met` (a
+    schedule and a cond: the record of the schedule's activity is opening, on that schedule, with
+    the cond met, official `findBaseActivity`, `isOpening`, `getScheduleId` and `isMeetCond`) and
+    `activity_schedule_ended` (the schedule's calendar entry has passed its end), all false until
+    the seam installs them over 062's records and calendar. A schedule the calendar lacks reads
+    not ended, as official reads a schedule with no row (agent pick for schedules nobody entered,
+    `079#activity-schedules-and-conditions`).
+  - Conds in `cond/activity.rs`, each `Needs::Plugin("feature-activity")`: `ACTIVITY_COND`
+    (`params[0]` the cond, `params[1]` 1 for met or 2 for expired, any other mode false),
+    `ACTIVITY_END` (`params[0]` a schedule id, not an activity id: the 7.2 accepts pass 2013001,
+    2005001 and 2003001) and `ACTIVITY_SCHEDULE_OPEN_AND_COND` (schedule, cond). Too few params
+    is false, as official.
+  - Execs `ACTIVE_ACTIVITY_COND_STATE` and `INACTIVE_ACTIVITY_COND_STATE` (`exec/player.rs`):
+    `params[0]` the activity and `params[1]` the cond (7.2: `['2005', '2005005']`), both or the
+    exec fails, as official; they push `SetActivityCondState { uid, activity_id, cond_id, state:
+    CondActive }`, official `ChangeCondStateEvent`. The seam runs it only for an opening record
+    of that activity when the activity lists the cond (official `onQuestChangeCondState` and
+    `setCondDefaultState`), through 062's `set_cond_state`.
+  - `QuestTrigger::ActivityEnded`, from the seam on 062's `ActivitySettled`, only re-checks the
+    `ACTIVITY_END` accepts (official `refreshActivity` after a settle). Official quests hear no
+    cond change, so `ActivityCondChanged` and `ActivityStarted` get no route.
+  - Not built: contents `ACTIVITY_TRIGGER_UPDATE` (activity id and key, plus 1 on official
+    `BaseActivity::updateQuestContent`, refreshed from the record's `quest_content_map`) and
+    `ACTIVITY_TRIGGER_FAILED` (activity id, set to 1 by `DeliveryActivity`'s failed watcher).
+    Their driver is a per-record quest content map in 062 and the fungus fighter, vintage, gacha,
+    gear and delivery calls into it, none built; a handler now would let the 88 7.2 steps that
+    use them start and never move.
+  - 7.2 data: `condGroupId` names cond groups (`201301` for 2013's conds 2013001 to 2013016), not
+    conds, in 243 of its 247 entries, and the group table is server-side (079), so 062's index
+    lists few conds and the cond reads and the exec reach few activities until it is recovered.
+  - Tests: each cond fn on stand-in reads, the exec params and intent, the table rows needing the
+    plugin, and a settle trigger accepting a quest waiting on its schedule's end; the seam's
+    record checks as plain functions. In-game: the settle accept; the cond and exec checks wait on
+    the cond groups.
