@@ -190,9 +190,9 @@ fn apply(world: &mut World, player: Entity, item: ItemId, effect: ItemEffect) {
             return;
         }
         ItemEffect::Relive { avatars } => {
-            // Official leaves HP at 0 for the dish's buff to heal; `revive` keeps at least 1.
+            // Official leaves HP at 0 for the dish's buff to heal.
             for avatar in entities(world, player, &avatars) {
-                let revived = revive(world, avatar, ReviveHp::Flat(0.0), HpReason::AddRevive);
+                let revived = revive(world, avatar, ReviveHp::Kept, HpReason::AddRevive);
                 if let Err(error) = revived {
                     debug!("item {item} revived nobody: {error}");
                 }

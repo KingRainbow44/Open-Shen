@@ -148,8 +148,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   - [ ] **In-game:** walk up to a town NPC; it shows, plays its idle animation and opens its
     dialogue when talked to.
   - [ ] **In-game:** stand next to a town NPC and attack near it; no HP bar shows above the NPC.
-- `src/life.rs`: `Life`, `DieInfo`, `ReviveHp`, `set_life_state`, `revive`, the life state
-  notifies.
+- `src/life.rs`: `Life`, `DieInfo`, `ReviveHp` (`Kept` revives without an HP write),
+  `set_life_state`, `revive`, the life state notifies.
   - [ ] **In-game:** take fall damage until the active avatar dies; the avatar collapses, the
     party bar greys it out and a co-op partner sees the death animation.
   - [ ] **In-game:** in co-op, kill a monster with one hit; the partner sees the hit effect before

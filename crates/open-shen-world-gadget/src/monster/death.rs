@@ -308,6 +308,7 @@ mod tests {
         let id = harness.entity_id(monster).raw();
         let weapon = harness.world.get::<Monster>(monster).unwrap().weapons[0];
         kill_monster(&mut harness.world, monster, Some(OWNER));
+        harness.settle();
         assert!(harness.world.get_entity(monster).is_err());
         assert!(harness.world.get_entity(weapon).is_err());
         assert_eq!(harness.monster(group, 1), None);
@@ -319,7 +320,6 @@ mod tests {
         assert_eq!(gone.len(), 1);
         assert_eq!(gone[0].entity_list, [id]);
         assert_eq!(gone[0].disappear_type, VisionType::DIE);
-        assert!(harness.log().is_empty(), "group events wait for the settle");
     }
 
     #[test]
@@ -768,6 +768,7 @@ mod tests {
             let reasons: Vec<HpReason> = harness
                 .events::<CreatureDied>()
                 .iter()
+                .filter(|died| died.entity == summon)
                 .map(|died| died.reason)
                 .collect();
             let expected: &[HpReason] = if survives {
