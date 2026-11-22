@@ -143,12 +143,18 @@ and info hooks, and the moderation callout.
   per `HomeFact`) for `apply_pending` after a restore, the `AddHomeExp` executor (dropped with no
   home loaded), the `FurnitureMakeHelp` offline op handler (the help's own time), and
   world-scene's `WorldSceneListSent` to every player in the owner's loaded home (skipped with none,
-  a list older than the last sent dropped).
+  a list older than the last sent dropped), and in the login burst outside a home
+  `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`) and the current realm's
+  `HomeComfortInfoNotify`, after 075's own notifies.
   `EnterHome` has no executor until 033's.
   - [ ] **In-game:** needs 033's home entry: with scene 101 locked for both A and B, B visits A's
     Serenitea Pot while A stays in Teyvat; A runs `quest accept 7514807 --force` and
     `quest finish 7514807` (`UNLOCK_PLAYER_WORLD_SCENE` 101); B opens the map in the pot and its
     scene switch now offers world scene 101 (A's list, as official sends it into A's home).
+  - [ ] **In-game:** needs 033's home entry: enter your realm, place a furnishing and save, note
+    the trust rank and adeptal energy on the Tubby menu, leave, then relog in Teyvat (`tp 2683
+    200 -1642 3`, scene 3, Mondstadt); without entering the realm, the client's realm screens show
+    that trust rank, realm and adeptal energy, not trust rank 1 with none.
   - [ ] **In-game:** with a home world hosted, collect the first make of a furniture item; the
     trust rank exp in the Tubby menu rises by the item's exp, and a second make adds none.
   - [ ] **In-game:** needs stage 2's `FurnitureMakeHelpReq` sender: a friend helps a running
