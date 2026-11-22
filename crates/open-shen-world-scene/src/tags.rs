@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{LevelTagDataNotify, SceneDataNotify};
 use open_shen_resources::SceneRow;
-use open_shen_types::{SceneId, SceneType};
+use open_shen_types::{SceneId, SceneType, Vec3};
 use tracing::debug;
 
 use crate::area::broadcast_world_scene_list;
@@ -142,7 +142,7 @@ pub fn set_scene_tag(
             tag: op.tag,
         });
     }
-    apply_scene_tag_ops(world, &[(scene_id, op)]);
+    apply_scene_tag_ops(world, &[(scene_id, op)], None);
     Ok(())
 }
 
@@ -172,11 +172,28 @@ pub fn current_level_tags(world: &World) -> Vec<LevelTagId> {
     current
 }
 
+/// Official `LevelTagChangeParam`: the n-th scene player's reload spot, the last past the end.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TerrainJump {
+    pub positions: Vec<Vec3>,
+    pub rot: Vec3,
+}
+
 /// Official `changeToTargetLevelTag`: its subgroup's tag gives way, a tag in no series drops none.
 pub fn change_level_tag(
     world: &mut World,
     scene_id: SceneId,
     tag: LevelTagId,
+) -> Result<(), SceneError> {
+    change_level_tag_jumping(world, scene_id, tag, None)
+}
+
+/// `change_level_tag`; a `jump` reloads `scene_id`'s terrain even for skip-loading tags.
+pub fn change_level_tag_jumping(
+    world: &mut World,
+    scene_id: SceneId,
+    tag: LevelTagId,
+    jump: Option<&TerrainJump>,
 ) -> Result<(), SceneError> {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.scene();
@@ -233,7 +250,7 @@ pub fn change_level_tag(
     }
     owned.level_tags.insert(tag);
 
-    apply_scene_tag_ops(world, &ops);
+    apply_scene_tag_ops(world, &ops, jump.map(|jump| (scene_id, jump)));
 
     let notify = LevelTagDataNotify {
         level_tag_id_list: current_level_tags(world)
@@ -262,7 +279,11 @@ fn scene_tag_op(tag: u32, op: TagOp) -> SceneTagOp {
 }
 
 /// Records the ops, then one `SceneDataNotify` per scene touched and one world scene list.
-fn apply_scene_tag_ops(world: &mut World, ops: &[(SceneId, SceneTagOp)]) {
+fn apply_scene_tag_ops(
+    world: &mut World,
+    ops: &[(SceneId, SceneTagOp)],
+    jump: Option<(SceneId, &TerrainJump)>,
+) {
     let Some(mut owned) = owned_world_mut(world) else {
         debug!("scene tag ops {ops:?} with the owner away, ignored");
         return;
@@ -276,8 +297,9 @@ fn apply_scene_tag_ops(world: &mut World, ops: &[(SceneId, SceneTagOp)]) {
         let Some(scene) = scene_entity(world, *scene_id) else {
             continue;
         };
-        if loads_terrain(world, *scene_id, ops) {
-            reload_terrain(world, scene);
+        let jump = jump.filter(|(jump_scene, _)| jump_scene == scene_id);
+        if jump.is_some() || loads_terrain(world, *scene_id, ops) {
+            reload_terrain(world, scene, jump.map(|(_, jump)| jump));
         }
         let notify = SceneDataNotify {
             scene_tag_id_list: active_scene_tags(world, *scene_id)
@@ -321,8 +343,9 @@ fn loads_terrain(world: &World, scene_id: SceneId, ops: &[(SceneId, SceneTagOp)]
         .any(|row| !row.is_skip_loading)
 }
 
-/// Official `notifyClientReloadTerrain`: each player jumps to where it stands.
-fn reload_terrain(world: &mut World, scene: Entity) {
+/// Official `notifyClientReloadTerrain`: each player jumps in place, or to its `jump` spot.
+fn reload_terrain(world: &mut World, scene: Entity, jump: Option<&TerrainJump>) {
+    let mut index = 0;
     for uid in players_in_scene(world, scene) {
         let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
             continue;
@@ -335,10 +358,17 @@ fn reload_terrain(world: &mut World, scene: Entity) {
             .get::<PlayerLocation>(player)
             .copied()
             .unwrap_or_default();
+        let spot = jump.and_then(|jump| {
+            let spots = &jump.positions;
+            spots.get(index).or(spots.last()).copied()
+        });
+        index += 1;
+        let pos = spot.unwrap_or(location.pos);
+        let rot = jump.map_or(location.rot, |jump| jump.rot);
         let dest = TransferDest::Pos {
             scene_id: presence.scene_id,
-            pos: location.pos,
-            rot: Some(location.rot),
+            pos,
+            rot: Some(rot),
         };
         if let Err(retcode) = begin_transfer(world, player, dest, TransferReason::ReloadTerrain) {
             debug!(
@@ -620,6 +650,38 @@ mod tests {
             .rposition(|kind| *kind == PlayerEnterSceneNotify::KIND);
         let data = kinds.iter().position(|kind| *kind == SceneDataNotify::KIND);
         assert!(last_enter.unwrap() < data.unwrap(), "{kinds:?}");
+    }
+
+    #[test]
+    fn a_level_tag_jump_puts_each_scene_player_on_its_spot_with_the_rot() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        let scene = harness.big_world();
+        for uid in [20, 30] {
+            let guest = harness.add_player(Uid(uid));
+            harness.join(guest, scene);
+        }
+        let jump = TerrainJump {
+            positions: vec![Vec3::new(1.0, 2.0, 3.0), Vec3::new(4.0, 5.0, 6.0)],
+            rot: Vec3::new(0.0, -82.0, 0.0),
+        };
+
+        change_level_tag_jumping(&mut harness.world, SceneId(3), testing::NIGHT, Some(&jump))
+            .unwrap();
+
+        let uids = players_in_scene(&harness.world, scene);
+        assert_eq!(uids.len(), 3);
+        let spots = [jump.positions[0], jump.positions[1], jump.positions[1]];
+        for (uid, spot) in uids.into_iter().zip(spots) {
+            let player = harness.player(uid);
+            let entering = harness.world.get::<Entering>(player).unwrap();
+            assert_eq!(entering.reason, TransferReason::ReloadTerrain);
+            let dest = entering.dest;
+            assert_eq!(
+                (dest.scene_id, dest.pos, dest.rot),
+                (SceneId(3), spot, jump.rot)
+            );
+        }
     }
 
     #[test]

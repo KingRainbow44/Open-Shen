@@ -229,7 +229,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   no series removes none, and only the new tag's scene tag lists apply) with their
   `SceneDataNotify` and `LevelTagDataNotify`, `current_level_tags` (the changed tags plus each
   untouched subgroup's initial tag), and the terrain reload (each scene player jumps in place)
-  after an op on a tag without `isSkipLoading`.
+  after an op on a tag without `isSkipLoading`; `change_level_tag_jumping` with a `TerrainJump`
+  (official `LevelTagChangeParam`) always reloads the level tag's scene, the n-th player to the
+  n-th spot with the jump's rotation.
   - [ ] **In-game:** log in with a fresh account and open the map; every map layer a fresh
     official account shows is there, those of default tags with a cond included.
   - [ ] **In-game:** needs a level tag admin command first (no stock command changes one; official's

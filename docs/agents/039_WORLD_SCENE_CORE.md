@@ -1972,3 +1972,11 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `meter_inherit_ratio` for each scene player; no climate meter exists. Tests
   `an_area_reads_its_config_type_until_changed_or_closed`, `an_area_with_no_config_is_refused`,
   `a_dungeons_climate_lives_on_its_scene` and the save round trip, seen failing first.
+- [11-21-2026] (22:47:30) `change_level_tag_jumping(world, scene, tag, Option<&TerrainJump>)` for
+  053's `ChangeToTargetLevelTagWithParamTable`; `change_level_tag` passes none. Official
+  `changeToTargetLevelTag` hands its `LevelTagChangeParam` to `processSceneTag` of the level
+  tag's own scene only, which then reloads the terrain whatever `isSkipLoading` says, and
+  `notifyClientReloadTerrain` sends the n-th scene player (the last spot past the end) to that
+  spot with the jump's rotation, as reason `ReloadTerrain`. Test
+  `a_level_tag_jump_puts_each_scene_player_on_its_spot_with_the_rot` (three players, two spots,
+  a skip-loading tag), seen failing first.
