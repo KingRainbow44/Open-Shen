@@ -988,3 +988,14 @@ None.
 - [11-21-2026] (19:43:57) Review fixes: the `GetActivityInfoReq` bullet names the unbuilt salesman
   `beforeGetActivityInfoReq` hook, the two new handler tests are listed under Tests, and the
   7.2 response golden no longer writes `Uint32Pair` bytes whose inner tags are unverified.
+- [11-21-2026] (20:48:28) The 7.2 command ids of the four requests that waited on one, from
+  client static evidence recorded in Open-Shen-Protocol's `scripts/v72/overrides.json`:
+  - `SignInInfoReq` is the empty class on 28108 (base command 1773). The client's sign-in module
+    sends it for each open sign-in entry (op activity type 1) of an `OpActivityStateNotify`, and
+    nothing here sends that notify yet. `SignInInfoRsp` stays on 27018, list at 9, retcode at 6.
+    `op.rs` answers an empty list with retcode 0, as official `getCurOrNextSignInInfo` does with
+    no record or schedule; test `sign_in_info_answers_an_empty_list`.
+  - `GetActivityScheduleReq`, `ActivityTakeAllScoreRewardReq` and `GetOpActivityInfoReq` stay
+    unmapped and unanswered: no client sender could be tied to them. The 7.2 activity module's
+    `GetActivityScheduleRsp` (3417) handler is empty, the op activity module sends no request,
+    and no logged session sent an undecodable id near the Events menu that fits any of them.
