@@ -4,14 +4,17 @@ use std::sync::Arc;
 
 use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::ExhibitionId;
+use open_shen_feature_activity::exhibition::{self, ExhibitionValue};
 use open_shen_feature_activity::{RawActivityEntry, apply_calendar};
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::Packet;
 use open_shen_resources::{
-    AbilityTables, ActivityPushTipsRow, ActivityTables, AvatarTables, DropTables, ItemTables,
-    NewActivityRow, NewActivityType, QuestTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, TreasureSeelieRegionRow, TypeName, WeaponTables,
+    AbilityTables, ActivityPushTipsRow, ActivityTables, AvatarTables, DropTables,
+    DungeonChallengeRow, DungeonTables, GalleryRow, ItemTables, NewActivityRow, NewActivityType,
+    QuestTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
+    TreasureSeelieRegionRow, TypeName, WeaponTables,
 };
 use open_shen_types::{GroupId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3};
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
@@ -20,7 +23,9 @@ use open_shen_world_group::group::GroupOrigin;
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
 use open_shen_world_group::{ScriptInputs, VmInstallers};
+use open_shen_world_play::gallery::{self, GalleryId};
 use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
+use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, get_or_spawn_scene_of_kind};
 
@@ -33,6 +38,10 @@ pub(crate) const BEGIN: UnixMillis = UnixMillis(1_794_970_800_000);
 pub(crate) const HOUR_MS: u64 = 3_600_000;
 /// Group 7's treasure seelie region opens on day 3.
 pub(crate) const SEELIE_DAY: u32 = 3;
+/// A general gallery of scene 3 run by group 7.
+pub(crate) const GALLERY: u32 = 70_001;
+/// `CHALLENGE_KILL_COUNT`.
+const CHALLENGE: u32 = 1;
 const GROUP: GroupId = GroupId(7);
 const SCENE: SceneId = SceneId(3);
 
@@ -65,6 +74,7 @@ const TEST_PLUGIN: Plugin = Plugin {
     api: 1,
     build: |r| {
         r.add(crate::PLUGIN);
+        r.add(open_shen_world_play::PLUGIN);
         r.init_world(|world, _| {
             world.resource_mut::<VmInstallers>().0.push(install_probe);
         });
@@ -127,6 +137,26 @@ fn activities() -> ActivityTables {
     }
 }
 
+fn dungeons() -> DungeonTables {
+    let gallery = GalleryRow {
+        id: GALLERY,
+        gallery_type: "GALLERY_TYPE_GENERAL".to_owned(),
+        scene_id: SCENE,
+        control_group_id: GROUP,
+        ..GalleryRow::default()
+    };
+    let challenge = DungeonChallengeRow {
+        id: CHALLENGE,
+        challenge_type: "CHALLENGE_KILL_COUNT".to_owned(),
+        ..DungeonChallengeRow::default()
+    };
+    DungeonTables {
+        galleries: ResourceTable::from_rows("galleries", vec![gallery]).unwrap(),
+        challenges: ResourceTable::from_rows("challenges", vec![challenge]).unwrap(),
+        ..DungeonTables::default()
+    }
+}
+
 fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(AbilityTables::default());
@@ -136,6 +166,7 @@ fn pack() -> ResourcePack {
     pack.set_quest(QuestTables::default());
     pack.set_drops(DropTables::default());
     pack.set_activity(activities());
+    pack.set_dungeon(dungeons());
     let scene = SceneRow {
         id: SCENE,
         scene_type: SceneType::World,
@@ -168,7 +199,8 @@ pub(crate) struct Harness {
     pub world: World,
     registry: Arc<Registry>,
     react: Schedule,
-    group: Entity,
+    pub scene: Entity,
+    pub group: Entity,
     revision: u64,
 }
 
@@ -229,6 +261,7 @@ impl Harness {
             world,
             registry,
             react: parts.react,
+            scene,
             group,
             revision: 0,
         };
@@ -251,6 +284,36 @@ impl Harness {
         apply_calendar(&mut self.world, self.revision, [entry]);
         self.settle();
         self.world.resource_mut::<Outbox>().take();
+    }
+
+    /// Stands the owner in scene 3, as official `Scene::findPlayer` needs.
+    pub fn enter_scene(&mut self) {
+        let presence = ScenePresence {
+            scene: self.scene,
+            scene_id: SCENE,
+            kind: SceneKind::BigWorld,
+        };
+        let owner = self.owner();
+        self.world.entity_mut(owner).insert(presence);
+    }
+
+    pub fn start_gallery(&mut self) {
+        gallery::start(&mut self.world, self.scene, GalleryId(GALLERY)).unwrap();
+        self.settle();
+        self.world.resource_mut::<Outbox>().take();
+    }
+
+    pub fn emit<E: Event>(&mut self, event: E) {
+        emit(&mut self.world, event);
+        self.settle();
+    }
+
+    pub fn exhibition(&self, id: u32) -> ExhibitionValue {
+        exhibition::value(&self.world, self.owner(), ExhibitionId(id))
+    }
+
+    fn owner(&self) -> Entity {
+        self.world.resource::<PlayerIndex>().get(OWNER).unwrap()
     }
 
     pub fn set_now(&mut self, now: UnixMillis) {
