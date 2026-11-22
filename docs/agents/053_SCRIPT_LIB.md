@@ -1700,6 +1700,11 @@ the frame's scene (official `SceneGalleryComp::findGallery` on the context's sce
 | `GetGalleryUidList` | `(gallery_id)` | `Gallery::players` | the uids; `{}` |
 | `GetGalleryTransaction` | `(gallery_id)` | `Gallery::transaction` | the string; `""` |
 | `StartSealBattle` | `(config_id, {battle_type, radius, ...})` | `seal::start` | 0; -1 |
+| `SetPlayerStartGallery` | `(gallery_id, {uid, ...})` | `gallery::start_for` with the uids as a set | 0; -1 for a home scene, a non-integer entry, more than four uids or any refusal |
+| `SetHandballGalleryBallPosAndRot` | `(gallery_id, {x, y, z}, {x, y, z})` | `handball::set_ball` | 0; -1 without a running handball gallery or an axis |
+| `GetCoinCollectGalleryPlayerSkillInfo` | `(uid, gallery_id)` | the coin collect gallery's choice for `uid`, then its `CoinCollectSkillExcelConfigData` row | `{skill_no, recharge_speed_faster, collect_range_bigger}`, the flags 0 or 1; `{}` on any miss |
+| `InstableSprayRandomBuffs` | `(gallery_id, stage)` | an instable spray gallery of the scene, then official `doBuffGacha` | `{}`: the gacha table is server-only (079#instable-spray-buff-gacha) |
+| `InstableSprayGetSGVByBuffId` | `(buff_id)` | the `InstableSprayBuffExcelConfigData` row's `sgv` | the key; `""` without the row |
 
 - A stage table entry that is not an unsigned integer is -1, as official
   `getTableValueAsVector<unsigned int>`. `progress_type` goes through 051's `ScoreType::from_code`.
@@ -1717,11 +1722,21 @@ the frame's scene (official `SceneGalleryComp::findGallery` on the context's sce
   `in_add`, `out_sub` and `fail_time`, kill monster `radius`, `max_progress`, `kill_time` and
   `monster_group_id`, every one an unsigned integer, else -1; energy charge (2) reaches 051's
   refusal (-1, an agent pick of 051); any other type is -1.
-- Not bound, each a stub until its provider exists: `SetPlayerStartGallery` (official starts the
-  gallery for a uid set of at most four; 051's `start` takes every scene player), the gallery
-  ability group calls (044's `attach_ability_group`), the kind calls of kinds 051 has no module
-  for (handball, hide and seek, char amusement, coin collect, fleur fair, ...), multistage, gadget
-  play and scene play battles, and `StartHomeGallery` (`open-shen-script-world-home`, 052).
+- Batch 5 (`gallery.rs`, `kinds.rs`), read against official `script_lib.cpp`:
+  `SetPlayerStartGallery` refuses a home scene, then reads the table as official
+  `getTableValueAsSet<unsigned int>` (a repeated uid counts once, a non-integer entry is -1), then
+  more than four uids, before 051's `start_for`. `SetHandballGalleryBallPosAndRot` finds the
+  gallery, needs it running and a handball kind, then reads `x`, `y` and `z` of both tables as
+  floats (any missing axis is -1). `GetCoinCollectGalleryPlayerSkillInfo` and
+  `InstableSprayRandomBuffs` find the gallery by kind (official `findGallery<T>`);
+  `InstableSprayRandomBuffs` reads `stage` only into official's log, so the binding ignores it.
+  `InstableSprayGetSGVByBuffId` needs no scene. Catalogue: `SetPlayerStartGallery` and
+  `SetHandballGalleryBallPosAndRot` fall back to -1 (official's failure), the two instable spray
+  names move from `STUB` to `PLAY`.
+- Not bound, each a stub until its provider exists: the gallery ability group calls (044's
+  `attach_ability_group`), the kind calls of kinds 051 has no module for (hide and seek, char
+  amusement, fleur fair, ...), multistage, gadget play and scene play battles, and
+  `StartHomeGallery` (`open-shen-script-world-home`, 052).
 - Tests (`gallery.rs` and `seal.rs`, through Lua on a world from the real plugins, a control
   group holding a seal gadget and a revive point, the owner standing in the scene):
   `start_gallery_starts_a_row_of_the_frames_scene_once`,
@@ -1733,14 +1748,23 @@ the frame's scene (official `SceneGalleryComp::findGallery` on the context's sce
   `gallery_uid_list_and_transaction_read_the_running_gallery`,
   `set_gallery_revive_point_needs_a_point_of_the_loaded_group`,
   `update_player_gallery_score_reaches_the_kind_and_refuses_a_kind_without_scores`,
-  `update_player_gallery_score_takes_whole_floats_as_integers`;
+  `update_player_gallery_score_takes_whole_floats_as_integers`,
+  `set_player_start_gallery_starts_for_the_listed_uids_up_to_four`,
+  `set_player_start_gallery_refuses_a_non_integer_uid`;
+  `set_handball_gallery_ball_pos_and_rot_places_the_ball_of_a_running_handball_gallery`,
+  `set_handball_gallery_ball_pos_and_rot_refuses_another_kind_or_a_missing_axis`,
+  `get_coin_collect_gallery_player_skill_info_reads_the_choice_and_its_skill_row`,
+  `instable_spray_random_buffs_is_empty_without_the_gacha_table`,
+  `instable_spray_get_sgv_by_buff_id_reads_the_buff_row`;
   `start_seal_battle_starts_a_kill_monster_battle_on_the_own_groups_seal`,
   `start_seal_battle_reads_a_missing_battle_type_as_keep_alive`,
   `start_seal_battle_refuses_a_missing_field_a_non_seal_and_no_uid`.
 - In-game, on the files' entries in the crate's `INDEX.md`: the seal of group 133001106 (scene 3)
   and gallery 9001 of group 133217160 (scene 3, quest 72210): the server sends
-  `GalleryStartNotify` and `GalleryStopNotify` for 9001, with no "is not bound" line. Gallery 9001 is a handball target distance marker, which stays unset
-  until `SetHandballGalleryBallPosAndRot` and a handball kind exist.
+  `GalleryStartNotify` and `GalleryStopNotify` for 9001, with no "is not bound" line. Batch 5
+  adds the 9001 target marker on gadget 160001 (`kinds.rs`), which waits on the group reaching
+  suite 2: no 7.2 quest data refreshes it there. `SetPlayerStartGallery`, coin collect and
+  instable spray callers are activity groups and dungeons only, so they get no check.
 
 ### M8 exploration bindings (`open-shen-script-feature-exploration`, `blossom.rs`, `owner.rs`)
 
@@ -2106,7 +2130,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] Stage 6: `open-shen-script-world-play` and `open-shen-script-feature-exploration`, as
   designed under "M8 play bindings" and "M8 exploration bindings", with their facade and game
   features; the core exports `refresh_group`; tests first.
-- [ ] `SetPlayerStartGallery`, once 051's start takes a uid set; `AttachGalleryAbilityGroup`,
+- [x] Batch 5: `SetPlayerStartGallery`, `SetHandballGalleryBallPosAndRot`,
+  `GetCoinCollectGalleryPlayerSkillInfo`, `InstableSprayRandomBuffs` and
+  `InstableSprayGetSGVByBuffId`, as designed under "M8 play bindings"; tests first.
+- [ ] `AttachGalleryAbilityGroup`,
   `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists;
   `CreateBlossomChestByGroupId`, once 069 builds the chest gadget; `RefreshHuntingClueGroup` and
   `GetHuntingMonsterExtraSuiteIndexVec`, once 069 builds its `ScriptLib` clue spawning.
@@ -2772,3 +2799,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
   timing floats, which the 7.2 client reads as the camera template's own timing (0 made every
   template look instant); test `a_template_camera_look_leaves_its_timing_to_the_template`. No Lua
   key overrides them: official 3.4 reads none and no pack call passes one.
+- [11-21-2026] (23:34:53) Batch 5 on `feat/script-gallery-world-kinds`: `SetPlayerStartGallery`
+  (051's `start_for`), `SetHandballGalleryBallPosAndRot` (051's handball kind),
+  `GetCoinCollectGalleryPlayerSkillInfo` (051's coin collect choices and 017's
+  `CoinCollectSkillExcelConfigData`), `InstableSprayGetSGVByBuffId` (017's
+  `InstableSprayBuffExcelConfigData`) and `InstableSprayRandomBuffs`, bound with official's `{}`
+  since its gacha table is server-only (079#instable-spray-buff-gacha). The coin collect choices
+  stay empty: 062 has no coin collect kind and 7.2 gives `CoinCollectChooseSkillReq` no command
+  id, so the name answers `{}` for every uid until one exists.

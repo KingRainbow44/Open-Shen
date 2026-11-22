@@ -466,6 +466,30 @@ Seal battles (official `GadgetSealComp`, `SealBattleBase`):
 
 Tests: as listed under Tests below.
 
+### Stage D kinds a `ScriptLib` name reads (agent, 053 batch 5)
+
+The every-`ScriptLib` priority (human, 2026-11-21) lifts stage D's stub rule for the kinds whose
+state a bound name reads. Each is checked against official 3.4.
+
+- `start_for(world, scene, id, players: Vec<Uid>)`: official `initGallery` and `startGallery`
+  for a given uid set (Lua `SetPlayerStartGallery`); `start` is `start_for` with every scene
+  player. Same refusals as `start`, a uid already in a running gallery of the scene among them.
+  The uids need not stand in the scene (official `player_uid_set_` keeps them all); the notifies
+  reach the ones that do. The cap of four uids is the binding's, as official.
+- `gallery/handball.rs`, official `HandballGallery`: `HandballBall(Option<BallPlace>)`, a
+  `pos` and `rot`, on the gallery from `init`. `set_ball(world, gallery, pos, rot) -> Result<(), Retcode>`
+  for a running handball gallery (a prepare counts, official `isStart`), `FAIL` otherwise; it
+  queues the info notify (official `notifyGalleryInfo`). `fill_info` writes `handball_info`
+  (`is_have_ball`, `ball_place_info`) once a ball is set, nothing before, as official `toClient`.
+- `gallery/coin_collect.rs`, official `CoinCollectGallery`'s `uid_2_choose_skill_no_map_`:
+  `CoinCollectSkills(BTreeMap<Uid, u32>)` on the gallery from `init`. Official fills it at start
+  and on a player entering from each player's `CoinCollectActivity` choice; 062 has no coin
+  collect kind and the 7.2 numbering gives `CoinCollectChooseSkillReq` no command id, so it stays
+  empty and `GetCoinCollectGalleryPlayerSkillInfo` answers `{}` for every uid, as official does
+  for a player with no choice. Abilities, score and settle of the class are not built.
+- `INSTABLE_SPRAY` stays on the base: `InstableSprayRandomBuffs` needs the server-only gacha
+  table (079#instable-spray-buff-gacha) and `InstableSprayGetSGVByBuffId` reads only its excel.
+
 ### Errors
 
 ```rust
@@ -573,6 +597,10 @@ Unit tests:
   `a_team_wipe_stops_it_as_avatar_die_without_the_interrupt_flag`,
   `a_team_wipe_during_the_prepare_stops_it_too`,
   `a_score_for_a_player_outside_the_gallery_is_refused`.
+- `gallery/mod.rs`, uid sets: `a_gallery_started_for_a_uid_set_holds_only_those_players`,
+  `a_uid_set_start_is_refused_when_one_uid_plays_another_gallery`.
+- `gallery/handball.rs`: `a_ball_set_on_a_running_handball_gallery_fills_its_info`,
+  `a_ball_is_refused_on_another_kind`, `a_handball_gallery_sends_no_ball_before_one_is_set`.
 - `handlers.rs`: `interrupt_stops_a_single_player_gallery_before_answering`,
   `interrupt_is_refused_for_a_gallery_not_running`, `interrupt_is_refused_when_the_row_forbids_it`,
   `interrupt_is_refused_in_co_op`, `all_scene_gallery_info_lists_the_requesters_running_galleries`.
@@ -692,3 +720,6 @@ None.
   whole seconds.
 - [11-21-2026] (15:43:39) Dropped the seal-removed-mid-battle in-game check: no 7.2 seal group
   removes its seal before `EVENT_SEAL_BATTLE_END`; the despawn loss keeps its unit test.
+- [11-21-2026] (23:34:53) For 053 batch 5: `start_for` (a uid set), the `HANDBALL` kind
+  (`set_ball`, `handball_info`) and the `COIN_COLLECT` kind's skill choices, as designed under
+  "Stage D kinds a `ScriptLib` name reads". `INSTABLE_SPRAY` stays on the base.

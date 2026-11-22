@@ -1226,3 +1226,31 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   it is an unlock time. One recording per state seen, on accounts at different tribe progress.
 - **Recoverable:** partial (rows never seen in a state stay a guess).
 - **Recorded:** `[11-21-2026]` plan 058, `feat/player-quest-tribal-chapters`.
+
+### Instable spray buff gacha
+
+- **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-world-play`, `kinds.rs`'s
+  `InstableSprayRandomBuffs`), `051_WORLD_PLAY.md` (the base runs `GALLERY_TYPE_INSTABLE_SPRAY`).
+- **Missing:** official `InstableSprayGachaData.txt` (`InstableSprayGachaExcelConfig`): per gacha
+  stage id from 1, `stage_end_time` (seconds since the gallery started; official
+  `getGachaStageByGalleryTime` takes the first stage whose end the time has not passed) and
+  `buff_count_weight_list` (weight of drawing 1, 2, ... buffs). `doBuffGacha` then draws that
+  many of the level's `buffIdList` by `buffWeightList`, without repeats, a buff drawn last time
+  weighted down by the overall row's `weight_down_percent`. Without the table the binding answers
+  `{}` as official does for a missing stage, so `UnstableSpray.lua` sets no buff SGV.
+- **Why server-side:** official loads it from the server's `txt` folder (hk4e-sources
+  `loadInstableSprayGachaExcelConfig`); neither the 7.2 pack nor AstaPS-Resource has the table.
+  The overall row's `weight_down_percent` is scrambled in 7.2 (`PBGEDKGKBDP` 7 is a candidate by
+  position only).
+- **Packets:**
+  - `ServerGlobalValueChangeNotify` (down, 21972): each buff's SGV (the buff row's `sgv`) set to
+    1 on the team after the script's `SLC_TriggerAbility`, during an instable spray level
+    (dungeons 9101 and 9102, scene 35910, under a scheduled activity 5129).
+  - `SceneGalleryInfoNotify` (down, 8663): the `instable_spray_info` buff list, unmapped in the
+    7.2 numbering, so the SGVs are the readable trace.
+- **Derivation:** per draw, the count of buffs set gives one sample of `buff_count_weight_list`
+  for the stage its time falls in; the change of count distribution over the level's time gives
+  the stage ends. Weights need many draws per stage (tens per stage), the down-weight a run of
+  draws with a repeated buff.
+- **Recoverable:** guess only (weights and stage ends from samples).
+- **Recorded:** `[11-21-2026]` plan 053, `feat/script-gallery-world-kinds`.
