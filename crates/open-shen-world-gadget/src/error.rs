@@ -1,6 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_resources::SubfieldEntityType;
-use open_shen_types::{GadgetId, MonsterId, NpcId};
+use open_shen_types::{ConfigId, GadgetId, MonsterId, NpcId};
+use open_shen_world_group::GroupError;
 use open_shen_world_group::spawn::SpawnError as GroupSpawnError;
 use open_shen_world_scene::error::SceneError;
 
@@ -71,3 +72,12 @@ pub enum SubfieldError {
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[error("no readable CONST_VALUE_ENV_ANIMAL_REFRESH slots 1 and 2 in ConstValueExcelConfigData")]
 pub struct NoEnvAnimalRefresh;
+
+/// Why `blossom_chest::create` made no chest, official's -1.
+#[derive(Debug, thiserror::Error)]
+pub enum BlossomChestError {
+    #[error("config {0} already has a live gadget")]
+    Alive(ConfigId),
+    #[error(transparent)]
+    Group(#[from] GroupError),
+}

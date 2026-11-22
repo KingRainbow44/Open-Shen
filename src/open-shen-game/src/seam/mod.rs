@@ -246,6 +246,8 @@ mod tests {
             "feature-achievement",
             #[cfg(feature = "feature-activity")]
             "feature-activity",
+            #[cfg(feature = "script-feature-activity")]
+            "script-feature-activity",
             #[cfg(feature = "feature-craft")]
             "feature-craft",
             #[cfg(feature = "feature-exploration")]
@@ -268,6 +270,8 @@ mod tests {
             "feature-ugc",
             #[cfg(feature = "feature-widget")]
             "feature-widget",
+            #[cfg(feature = "script-feature-widget")]
+            "script-feature-widget",
             "game-login",
             "game-coop",
             "game-seam",

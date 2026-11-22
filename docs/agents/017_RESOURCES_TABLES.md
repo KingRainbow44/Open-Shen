@@ -661,6 +661,16 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   grid_width_m, range_m }` with `deny_unknown_fields`, looked up by the level name string since
   `VisionLevel` is 040's; optional, so a pack without it loads it empty and 040 refuses the world
   (040).
+- `WidgetRow` (072): `capture_tag_array` (`captureTagArray`, named in 7.2 on 220043, 220050
+  and 220073, `[1001, 1002, 1003]`). `CaptureRow` (`CaptureExcelConfigData`, 151 7.2 rows,
+  required) in `MonsterTables::captures` keyed by `monster_id` (`monsterID`), each with
+  `tags: Vec<CaptureTag>` and the tag's `capture_type`: 7.2 spells those two fields `OHMCGGDDLFI`
+  and `EHFBCOGJBMG`, read through serde aliases of AstaPS-Resource's `captureTagConfig` and
+  `captureType` as rule 3 exceptions (evidence in 018's row: its 150 monsters match 7.2 on every
+  tag's type, `dropID` and `itemID`; 7.2 adds 28021603). The tag's `itemID` and
+  `dropID` wait for 072's capture. `MonsterTables::capture_tags(monster)` is official
+  `getMonsterTagsSet`: the row's non-zero capture types (053's
+  `IsInWidgetCaptureMonsterMatchTags`).
 
 ### Formulas
 
@@ -1338,3 +1348,26 @@ In-game checks:
   scene 3 area and the real pack's scene 20114 `ColdMonster`.
 - [11-21-2026] (23:13:00) The climate area files are server data; the pack's 7.1-era set and how to
   record the newer scenes' areas are in `079#scene-climate-areas`.
+- [11-21-2026] (22:54:35) Design, for 062's push tips and 053's activity bindings
+  (`feat/script-activity-schedule-reads`): `ActivityTables` gains `push_tips`
+  (`ActivityPushTipsRow`, `NewActivityPushTipsConfigData`: `pushTipsId`, `activityId`) and
+  `treasure_seelie_regions` (`TreasureSeelieRegionRow`, `TreasureSeelieRegionExcelConfigData`:
+  `id`, `openDay` and `chestGroupId`, the last read through the `BCOAHGHJBDM` alias, 018's
+  evidence), both files optional. Tests: both row shapes, and the real pack's 226 and 6 rows.
+- [11-21-2026] (23:16:38) On `feat/script-widget-bindings`, for 072 and 053: `WidgetRow::capture_tag_array`
+  and `CaptureRow` (`CaptureExcelConfigData`, 151 7.2 rows, required) in `MonsterTables::captures`
+  with `capture_tags`; the minimal pack carries one row. Tests: both spellings of a capture row,
+  a capture widget row, and the fixture and real pack loads.
+- [11-21-2026] (23:35:46) Widget review fix: the two `CaptureRow` aliases are named as rule 3
+  exceptions, with their evidence in 018.
+- [11-21-2026] (23:34:53) On `feat/script-gallery-world-kinds`, for 053's gallery kind calls:
+  `CoinCollectSkillRow` (`CoinCollectSkillExcelConfigData`, 6 7.2 rows) and
+  `InstableSprayBuffRow` (`InstableSprayBuffExcelConfigData`, 23 rows, `sgv`) in
+  `ActivityTables`, both optional. 7.2 scrambles `rechargeSpeedFaster` and 018's map does not
+  name it yet, so by rule 3 `recharge_speed_faster` reads false on a 7.2 pack until the client
+  confirms the key (018's pending line). Tests: the 7.2 key shape, the buff row, and the real
+  pack's six skills and buff 22.
+- [11-21-2026] (23:19:22) `HuntingClueMonsterExcelConfigData` and
+  `HuntingClueGatherExcelConfigData` load into `ExplorationTables` (14 and 4 rows on the real
+  pack); `HuntingMonsterRow` gains `level`, `revise_level_id`, `affix`, `suite_id` and
+  `initial_pose`, and `BlossomChestRow` its `refreshType`.

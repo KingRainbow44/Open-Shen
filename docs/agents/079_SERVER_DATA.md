@@ -348,8 +348,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   empty drop rows and stay shut), and the `take_num` and `life_time` each group script's
   `boss_chest` sets (group Lua fields, see
   [Server group, block and scene Lua](#server-group-block-and-scene-lua)); the tag is resolved at
-  the boss's dead level. Today both are refused until 048's M3
-  (boss) and M8 (blossom) chest components are built.
+  the boss's dead level. Boss chests are refused until 048's M3 boss chest component is built.
+  A blossom chest `CreateBlossomChestByGroupId` makes is claimed through world-gadget's
+  `blossom_chest.rs` (069), rolling the `BlossomRefresh` row's `dropVec` ids from
+  `Server/DropTable`; group blossom chests it did not make still refuse.
 - **Why server-side:** drop trees and the reward choice are server excel and code.
 - **Packets:** `SceneEntityAppearNotify` (down, 4469) with `boss_chest` (`resin`,
   `qualify_uid_list`, `monster_config_id`) or `blossom_chest` (`resin`, `dead_time`,
@@ -791,6 +793,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-21-2026]` `defaultState` now reads inactive on `LOGIC_OR` rows (22 in 7.2) and active on
   the rest (062). A `LOGIC_OR` cond meeting while none of its items holds, seen as its id in an
   `ActivityCondStateChangeNotify` `meet_cond_list`, shows that row's official state was active.
+- `[11-21-2026]` `GetActivityOpenAndCloseTimeByScheduleId` and `GetActivityDayIndexByScheduleId`
+  read official `NewActivityScheduleExcelConfig`; here they read the operator calendar (053).
+  Official held past rows for the schedules 7.2 scripts name, so a schedule nobody entered
+  answers a closed window, `{0, 0}`, and day 0 (agent pick, pending human review). Group
+  133102769 (scene 3) reads schedule 5020001 on every Oceanid fight and takes its closed branch
+  that way.
 
 ### Sign-in, bonus and op activity schedules
 
@@ -1253,3 +1261,32 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (ids and types full; polygon shapes are only bounded by the crossing
   points).
 - **Recorded:** `[11-21-2026]` plans 017, 039 and 053, `feat/script-scene-tips-level-tags`.
+
+### Instable spray buff gacha
+
+- **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-world-play`, `kinds.rs`'s
+  `InstableSprayRandomBuffs`), `051_WORLD_PLAY.md` (the base runs `GALLERY_TYPE_INSTABLE_SPRAY`).
+- **Missing:** official `InstableSprayGachaData.txt` (`InstableSprayGachaExcelConfig`): per gacha
+  stage id from 1, `stage_end_time` (seconds since the gallery started; official
+  `getGachaStageByGalleryTime` takes the first stage whose end the time has not passed) and
+  `buff_count_weight_list` (weight of drawing 1, 2, ... buffs). `doBuffGacha` then draws that
+  many of the level's `buffIdList` by `buffWeightList`, without repeats, a buff drawn last time
+  weighted down by the overall row's `weight_down_percent`. Without the table the binding answers
+  `{}` as official does for a missing stage, so `UnstableSpray.lua` sets no buff SGV.
+- **Why server-side:** official loads it from the server's `txt` folder (hk4e-sources
+  `loadInstableSprayGachaExcelConfig`); neither the 7.2 pack nor AstaPS-Resource has the table.
+  The overall row's `weight_down_percent` is scrambled in 7.2 (`PBGEDKGKBDP` 7 is a candidate by
+  position only).
+- **Packets:**
+  - `ServerGlobalValueChangeNotify` (down, 21972): each buff's SGV (the buff row's `sgv`) set to
+    1 on the team by `SetTeamServerGlobalValue` in the script's `SLC_TriggerAbility`, during an
+    instable spray level (dungeons 9100, 9101 and 9102 on scenes 35910, 35911 and 35912, under a
+    scheduled activity 5129).
+  - `SceneGalleryInfoNotify` (down, 8663): the `instable_spray_info` buff list, unmapped in the
+    7.2 numbering, so the SGVs are the readable trace.
+- **Derivation:** per draw, the count of buffs set gives one sample of `buff_count_weight_list`
+  for the stage its time falls in; the change of count distribution over the level's time gives
+  the stage ends. Weights need many draws per stage (tens per stage), the down-weight a run of
+  draws with a repeated buff.
+- **Recoverable:** guess only (weights and stage ends from samples).
+- **Recorded:** `[11-21-2026]` plan 053, `feat/script-gallery-world-kinds`.

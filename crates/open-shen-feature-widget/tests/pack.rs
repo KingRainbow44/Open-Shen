@@ -1,10 +1,11 @@
 use std::time::Duration;
 
+use open_shen_feature_widget::capture;
 use open_shen_feature_widget::config::{CdGroupId, ConsumeMode, SlotTag, WidgetConfig};
 use open_shen_feature_widget::cooldown::{self, UseOutcome};
 use open_shen_feature_widget::kind::{self, WidgetKind};
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
-use open_shen_types::{GadgetId, ItemId};
+use open_shen_types::{GadgetId, ItemId, MonsterId};
 
 fn real_pack() -> Option<ResourcePack> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
@@ -73,4 +74,25 @@ fn the_7_2_gadget_builder_reads_its_new_config() {
     let detector = WidgetConfig::find(&data, ItemId(220001)).unwrap();
     let fail = cooldown::duration(data.widget(), detector.group, UseOutcome::Fail);
     assert_eq!(fail, Duration::from_secs(5));
+}
+
+#[test]
+fn the_7_2_sumeru_detector_and_capture_nets_wait_on_the_type_recovery() {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+    let config = ResourcesConfig { path: pack.into() };
+    let data = ResourcePack::load(&config, &[Area::Widget, Area::Monster]).unwrap();
+    let kind_of = |material| WidgetConfig::find(&data, ItemId(material)).unwrap().kind;
+
+    for detector in [220003, 220009, 220034] {
+        assert_eq!(kind_of(detector), Some(WidgetKind::ClientDetector));
+    }
+    assert_eq!(kind_of(220058), None);
+    let net = data.widget().widget(ItemId(220043)).unwrap();
+    assert_eq!(net.capture_tag_array, [1001, 1002, 1003]);
+    assert_eq!(kind_of(220043), None);
+    let crab = MonsterId(28030301);
+    assert!(capture::match_tags(&data, ItemId(220043), crab).is_empty());
 }

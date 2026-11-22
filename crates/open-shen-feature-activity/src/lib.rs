@@ -12,6 +12,7 @@ pub mod lifecycle;
 mod op;
 pub mod play;
 pub mod proto;
+pub mod push_tips;
 pub mod record;
 mod save;
 pub mod score;
@@ -26,7 +27,9 @@ use open_shen_player_core::event::PlayerEvent;
 use open_shen_player_quest::event::{QuestGlobalVarChanged, QuestStateChanged};
 use open_shen_proto::Command;
 
-pub use calendar::{ActivityCalendar, ActivityEntry, RawActivityEntry, apply_calendar};
+pub use calendar::{
+    ActivityCalendar, ActivityEntry, RawActivityEntry, apply_calendar, schedule_day_index,
+};
 pub use cond::set_cond_state;
 pub use event::{ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted};
 pub use ids::{ActivityCondId, ActivityId, ActivityScheduleId};

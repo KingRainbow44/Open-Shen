@@ -2,7 +2,9 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, last_boundary};
-use open_shen_proto::game::{ActivityInfo, ActivityScheduleInfo};
+use open_shen_proto::game::{
+    ActivityInfo, ActivityPushTipsData, ActivityPushTipsState, ActivityScheduleInfo,
+};
 use open_shen_types::UnixMillis;
 
 use crate::calendar::ActivityCalendar;
@@ -58,8 +60,17 @@ pub(crate) fn activity_info(
         is_banner_cleared: record.banner == BannerState::Cleared,
         selected_avatar_reward_id: record.selected_avatar_reward.unwrap_or(0),
         detail: (kind_of(world, &row.activity_type).detail)(world, player, activity),
+        activity_push_tips_data_list: record.push_tips.iter().map(started_tip).collect(),
         ..ActivityInfo::default()
     })
+}
+
+fn started_tip(&activity_push_tips_id: &u32) -> ActivityPushTipsData {
+    ActivityPushTipsData {
+        activity_push_tips_id,
+        state: ActivityPushTipsState::START,
+        ..ActivityPushTipsData::default()
+    }
 }
 
 /// Every entry that has not ended, for the schedule notify.

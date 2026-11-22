@@ -1461,3 +1461,6 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   admin's `run` would refuse are exit 2 before `Registry` starts, not exit 1 after it. Test added,
   seen failing first: `admin_tokens_that_its_run_would_refuse_are_bad_config`; the example test
   swaps `token_env` for a literal so it never reads the process environment.
+- [11-21-2026] (23:07:51) `script-feature-activity` joins `all-scripts` with its optional binding crate
+  dependency, needing `world-group` and `feature-activity` (053).
+- [11-21-2026] (23:16:38) `script-feature-widget` joins `all-scripts` (053's widget binding crate).
