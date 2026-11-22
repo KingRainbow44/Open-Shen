@@ -14,7 +14,7 @@ map pins a player owns.
   `notify_all_marks` (`AllMarkPointNotify`, which the seam sends on each scene entry).
   - [ ] **In-game:** add, rename and remove a custom map pin; each change shows on the map and the
     pins survive a relog.
-- `mod.rs`: `SceneProgress`, `is_point_unlocked` (official `Scene::isPointUnlocked`),
+- `mod.rs`: `SceneProgress` (`iter`), `is_point_unlocked` (official `Scene::isPointUnlocked`),
   `is_area_unlocked`, `check_client_unlock`, `unlock_point` with `ScenePointUnlockNotify`,
   `unlock_area` with `SceneAreaUnlockNotify`, `unlock_all`, `set_point_hidden`,
   `set_points_hidden` (one notify for the list), `lock_point`,

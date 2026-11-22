@@ -1102,3 +1102,7 @@ None.
   reset as the time offset, `DailyRules`' UTC offset as `gmtoff`), which picks the day's daily
   domains for 050's `entry::dungeons_at`; tests at the Monday reset, the minute before it, a
   Saturday noon and a UTC+8 region.
+- [11-21-2026] (19:38:25) From 032 (`fix/game-scene-unlock-facts`): the seam's `SceneUnlockFacts`
+  writer, listed above as not built, is built in `seam/facts.rs`. It copies `SceneProgress`
+  through the new `SceneProgress::iter` on `Spawned`, `SceneUnlocked`, `SceneLocked` and
+  `ForceChanged`.

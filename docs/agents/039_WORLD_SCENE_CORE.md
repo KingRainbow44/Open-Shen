@@ -829,13 +829,16 @@ Area and force unlocks and scene locks
 are 057's records (`scene_progress`, which sends `SceneAreaUnlockNotify`). This crate reads
 `SceneUnlockFacts` for `is_locked` in `PlayerWorldSceneInfoListNotify` and for
 `SceneForceUnlockNotify`, both sent in 041's burst and again by a react system on
-`Changed<SceneUnlockFacts>` of the owner, while the owner has a `ScenePresence` (before that the
-burst carries both): the scene list to every world player in a big world (official
-`broadcastPlayerWorldSceneInfoListNotify`), and to the owner, per scene whose forces moved since
-the last change, `SceneForceUnlockNotify` with `is_add` for forces added and `SceneForceLockNotify`
-for forces removed (official quest `unlockForce` and `lockForce`; an unlock without `is_add` is
-the full list sent on entry, so removals never use it). Official sends these to the player
-whichever scene it stands in. `ShownForces`, runtime only, on the owner, holds the last state.
+`Changed<SceneUnlockFacts>` of the owner, wherever the owner is (an owner between scenes is left
+out of the list and gets both from its burst): the scene list to every world player in a big
+world, only when
+`unlocked_scenes` moved since the last change (official `broadcastPlayerWorldSceneInfoListNotify`
+runs after `unlockPlayerWorldScene` and `lockPlayerWorldScene`, never after a force change), and,
+for every force added or removed, one `SceneForceUnlockNotify` with `is_add` or one
+`SceneForceLockNotify` to every player of that scene (official `Scene::unlockForce` and
+`lockForce` through `notifyAllPlayer`; an unlock without `is_add` is the full list sent on entry,
+so removals never use it). A scene not spawned has no players, so its changes send nothing.
+`ShownUnlocks`, runtime only, on the owner, holds the last state.
 
 `GetScenePointReq` and `GetSceneAreaReq` are answered here (official `SceneHandler`), though 057
 owns the records: `belong_uid` must be the sender or a player in this world (official: any online
@@ -1894,3 +1897,14 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-20-2026] (23:40:00) Review fix on `feat/world-scene-aoi-eye-vision`: 041's `join_scene` and
   transfer start now spawn through `get_or_spawn_scene`, so the new function has its callers;
   world-dungeon's dungeon entry is left for 050 (open task above).
+- [11-21-2026] (19:38:25) On `fix/game-scene-unlock-facts`, where 032's `SceneUnlockFacts`
+  writer made `resend_unlock_facts` live: the scene list now goes out only when `unlocked_scenes`
+  moved, and each added or removed force is its own `SceneForceUnlockNotify` or
+  `SceneForceLockNotify` to that scene's players (official `Scene::unlockForce` and `lockForce`),
+  no longer a batch to the owner. `ShownForces` became `ShownUnlocks`. Tests
+  `a_force_only_change_sends_no_scene_list`, `a_force_change_of_an_unspawned_scene_sends_nothing`
+  and the reworked `an_unlock_fact_change_resends_the_scene_list_and_the_force_changes`, seen
+  failing first. Not run in-game.
+- [11-21-2026] (19:50:02) The resend no longer waits for the owner's `ScenePresence`: guests still in a scene get
+  the force notifies while the owner loads elsewhere, and the list skips only that owner. Test
+  `a_force_change_reaches_the_scene_while_the_owner_is_between_scenes`, seen failing first.

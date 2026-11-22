@@ -1882,3 +1882,19 @@ None.
   scene_id, group_id, config_id }` becomes `record(CodexInput::ViewpointUnlocked)` on the
   viewer's entity, in `seam/achievement.rs` with feature-achievement (official
   `PlayerCodexComp::onViewScenery`).
+- [11-21-2026] (19:08:02) Design for the `SceneUnlockFacts` writer on
+  `fix/game-scene-unlock-facts`: `seam/facts.rs` gains `scene_unlock_facts(scenes) ->
+  SceneUnlockFacts` (pure, tested: a scene with `ScenePoints.unlocked` set goes into
+  `unlocked_scenes`, a non-empty force set into `forces`, empty ones are left out) and
+  `write_scene_unlocks(world, player)`, which copies the player's `SceneProgress` (through
+  player-core's new `SceneProgress::iter`) and writes only on change. It runs on `Spawned` and on
+  `PlayerEvent` `SceneUnlocked`, `SceneLocked` and `ForceChanged`; 039's burst and
+  `resend_unlock_facts` then send `PlayerWorldSceneInfoListNotify` when `unlocked_scenes` moved
+  (official `broadcastPlayerWorldSceneInfoListNotify` after `unlockPlayerWorldScene` and
+  `lockPlayerWorldScene`) and one force notify per force moved to that scene's players (official
+  `Scene::unlockForce` and `lockForce`). The send stays an in-game check.
+- [11-21-2026] (19:38:25) Built on `fix/game-scene-unlock-facts`: the `SceneUnlockFacts` writer
+  in `seam/facts.rs` (`scene_unlock_facts`, `write_scene_unlocks`) from `SceneUnlocked`,
+  `SceneLocked`, `ForceChanged` and `Spawned`, with player-core's `SceneProgress::iter`. The
+  Tasks item above that waits on 057's events is done. Its scene 101 check is in
+  `src/open-shen-game/src/seam/INDEX.md`, not run.

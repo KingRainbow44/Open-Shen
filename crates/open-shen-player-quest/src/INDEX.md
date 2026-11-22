@@ -167,9 +167,6 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     skill bar shows the Anemo skill and burst, and the attributes page shows Anemo energy.
   - [ ] **In-game:** in 2001, finish step 200102; the traveler's skill bar shows the Anemo skill
     and burst of candidate depot 504.
-  - [ ] **In-game:** blocked on the game copying player-core's `SceneUnlocked` into world-scene's
-    `SceneUnlockFacts` (nothing writes them yet): `quest accept 7514807 --force`, then
-    `quest finish 7514807`; the way into world scene 101 opens and stays open after a relog.
 - `exec/quest.rs`: `ADD_QUEST_PROGRESS`, `ROLLBACK_QUEST`, `ROLLBACK_PARENT_QUEST` (official
   `tryResetParentQuest`), `UPDATE_PARENT_QUEST_REWARD_INDEX`, the quest var and global var
   execs (`change_global_var` shared with the talk execs), `RANDOM_QUEST_VAR` (max excluded),

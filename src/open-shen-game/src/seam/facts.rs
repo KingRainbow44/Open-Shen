@@ -1,8 +1,11 @@
-//! Fact writers: player-core's `WorldFacts` and `FieldAvatars`, kept true from world state.
+//! Fact writers: player-core's `WorldFacts` and `FieldAvatars`, world-scene's `SceneUnlockFacts`.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::scene_progress::{ScenePoints, SceneProgress};
 use open_shen_player_core::team::facts::{FieldAvatars, WorldFacts};
-use open_shen_types::Uid;
+use open_shen_types::{SceneId, Uid};
+use open_shen_world_scene::area::SceneUnlockFacts;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::{EnteredScene, LeftScene, SceneInitFinished, SceneTeamChanged};
 use open_shen_world_scene::kind::SceneKind;
@@ -20,10 +23,12 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_scene_init_finished);
     r.on_event(on_player_joined_world);
     r.on_event(on_player_left_world);
+    r.on_event(on_player_event);
 }
 
-fn on_spawned(world: &mut World, _: Entity) {
+fn on_spawned(world: &mut World, player: Entity) {
     refresh(world);
+    write_scene_unlocks(world, player);
 }
 
 fn on_entered_scene(world: &mut World, _: &EnteredScene) {
@@ -49,6 +54,45 @@ fn on_player_joined_world(world: &mut World, _: &PlayerJoinedWorld) {
 
 fn on_player_left_world(world: &mut World, _: &PlayerLeftWorld) {
     refresh(world);
+}
+
+fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    if matches!(
+        event.kind,
+        PlayerEventKind::SceneUnlocked { .. }
+            | PlayerEventKind::SceneLocked { .. }
+            | PlayerEventKind::ForceChanged { .. }
+    ) {
+        write_scene_unlocks(world, event.player);
+    }
+}
+
+/// The player's `SceneUnlockFacts` from its `SceneProgress`, written only when it changed.
+fn write_scene_unlocks(world: &mut World, player: Entity) {
+    let Some(progress) = world.get::<SceneProgress>(player) else {
+        return;
+    };
+    let facts = scene_unlock_facts(progress.iter());
+    if world.get::<SceneUnlockFacts>(player) != Some(&facts) {
+        world.entity_mut(player).insert(facts);
+    }
+}
+
+/// Unlocked world scenes and each scene's forces; empty force sets are left out.
+fn scene_unlock_facts<'a>(
+    scenes: impl IntoIterator<Item = (SceneId, &'a ScenePoints)>,
+) -> SceneUnlockFacts {
+    let mut facts = SceneUnlockFacts::default();
+    for (scene, points) in scenes {
+        if points.unlocked {
+            facts.unlocked_scenes.insert(scene);
+        }
+        if !points.forces.is_empty() {
+            facts.forces.insert(scene, points.forces.clone());
+        }
+    }
+
+    facts
 }
 
 /// Every player's `WorldFacts` and the world's `FieldAvatars`, each written only when it changed.
@@ -166,6 +210,31 @@ mod tests {
         world
             .spawn((OnField { slot, weapon_id }, ChildOf(player)))
             .id()
+    }
+
+    #[test]
+    fn scene_unlock_facts_copy_unlocked_scenes_and_non_empty_forces() {
+        let unlocked = ScenePoints {
+            unlocked: true,
+            forces: [4, 5].into(),
+            ..ScenePoints::default()
+        };
+        let locked_with_forces = ScenePoints {
+            forces: [7].into(),
+            ..ScenePoints::default()
+        };
+        let locked = ScenePoints::default();
+        let scenes = [
+            (SceneId(101), &unlocked),
+            (SceneId(3), &locked_with_forces),
+            (SceneId(5), &locked),
+        ];
+
+        let expected = SceneUnlockFacts {
+            unlocked_scenes: [SceneId(101)].into(),
+            forces: [(SceneId(3), [7].into()), (SceneId(101), [4, 5].into())].into(),
+        };
+        assert_eq!(scene_unlock_facts(scenes), expected);
     }
 
     #[test]

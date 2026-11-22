@@ -28,6 +28,13 @@ const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SceneProgress(pub(crate) BTreeMap<SceneId, ScenePoints>);
 
+impl SceneProgress {
+    /// Every scene with progress, ascending id.
+    pub fn iter(&self) -> impl Iterator<Item = (SceneId, &ScenePoints)> {
+        self.0.iter().map(|(&scene, points)| (scene, points))
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ScenePoints {
     pub points: BTreeSet<PointId>,
