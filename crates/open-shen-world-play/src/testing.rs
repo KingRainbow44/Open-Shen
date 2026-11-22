@@ -380,9 +380,11 @@ fn pack() -> ResourcePack {
     pack
 }
 
-fn sources() -> Vec<(String, Vec<u8>)> {
+/// `dynamic` marks group 9 `dynamic_load`, so it loads only while registered.
+fn sources(dynamic: bool) -> Vec<(String, Vec<u8>)> {
     let scene = BIG_WORLD.0;
     let group = CONTROL_GROUP.0;
+    let dynamic_load = if dynamic { ", dynamic_load = true" } else { "" };
     let files = [
         (
             format!("Scene/{scene}/scene{scene}.lua"),
@@ -390,7 +392,9 @@ fn sources() -> Vec<(String, Vec<u8>)> {
         ),
         (
             format!("Scene/{scene}/scene{scene}_block1.lua"),
-            format!("groups = {{ {{ id = {group}, pos = {{ x = 10, y = 0, z = 10 }} }} }}"),
+            format!(
+                "groups = {{ {{ id = {group}, pos = {{ x = 10, y = 0, z = 10 }}{dynamic_load} }} }}"
+            ),
         ),
         (
             format!("Scene/{scene}/scene{scene}_group{group}.lua"),
@@ -427,7 +431,16 @@ pub(crate) struct Harness {
 impl Harness {
     /// The owner logged in at scene 3's born point, (10, 0, 10), with one avatar.
     pub fn new() -> Self {
-        let cache = ScriptCache::preload(sources());
+        Self::build(false)
+    }
+
+    /// As `new`, with group 9 `dynamic_load`.
+    pub fn with_dynamic_control_group() -> Self {
+        Self::build(true)
+    }
+
+    fn build(dynamic: bool) -> Self {
+        let cache = ScriptCache::preload(sources(dynamic));
         let sandbox = SandboxSpec {
             constants: [
                 open_shen_world_group::consts::SANDBOX_TABLES,

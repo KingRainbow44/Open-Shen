@@ -137,14 +137,14 @@ pub fn start(
         ));
     }
     let (scene_id, group) = (map.scene_id, map.group_id);
-    if register_dynamic_group(world, start.owner, scene_id, group, 0).is_err() {
+    if register_dynamic_group(world, start.owner, scene_id, group, 1).is_err() {
         return Err(PlayError::MultistageRefused(
             "hide and seek group not registered",
         ));
     }
     let made = spawn_play(world, scene, play_index, &start, map);
     if made.is_err() {
-        unregister_dynamic_group(world, start.owner, scene_id, group, Unload::WhenOutOfRange);
+        unregister_dynamic_group(world, start.owner, scene_id, group, Unload::Now);
     }
     made
 }
@@ -349,7 +349,7 @@ pub(super) fn on_end(world: &mut World, play: Entity) {
     };
     let (scene, group) = (base.scene, base.group);
     if let Some(scene_id) = scene_id_of(world, scene) {
-        unregister_dynamic_group(world, owner, scene_id, group, Unload::WhenOutOfRange);
+        unregister_dynamic_group(world, owner, scene_id, group, Unload::Now);
     }
     emit(world, HideAndSeekEnded { owner });
 }
@@ -413,6 +413,8 @@ mod tests {
     use open_shen_proto::game::{
         HideAndSeekStageType, MultistagePlayEndNotify, MultistagePlayInfoNotify,
     };
+    use open_shen_world_group::dynamic::DynamicGroups;
+    use open_shen_world_group::find_group;
 
     use super::*;
     use crate::events::HideAndSeekEnded;
@@ -441,6 +443,14 @@ mod tests {
         sent.last().unwrap().1.info.clone().unwrap()
     }
 
+    /// Group 9 neither registered nor loaded: official's forced unload.
+    fn assert_group_released(harness: &Harness) {
+        let scene = harness.scene();
+        let dynamic = harness.world.resource::<DynamicGroups>();
+        assert!(!dynamic.holds(BIG_WORLD, CONTROL_GROUP));
+        assert_eq!(find_group(&harness.world, scene, CONTROL_GROUP), None);
+    }
+
     fn stage_lines(harness: &mut Harness) -> Vec<String> {
         let lines = harness.sequence();
         lines
@@ -451,7 +461,7 @@ mod tests {
 
     #[test]
     fn start_refuses_an_unknown_map_too_few_players_or_a_hunter_outside_them() {
-        let mut harness = Harness::new();
+        let mut harness = Harness::with_dynamic_control_group();
         let world = &mut harness.world;
 
         let unknown = HideAndSeekStart {
@@ -463,8 +473,10 @@ mod tests {
         let five = [OWNER, GUEST, THIRD, Uid(4), Uid(5)];
         assert!(start(world, 1, round(OWNER, &five)).is_err());
         assert!(start(world, 1, round(THIRD, &[OWNER, GUEST])).is_err());
+        harness.settle();
         let scene = harness.scene();
         assert_eq!(find(&harness.world, scene, CONTROL_GROUP, 1), None);
+        assert_group_released(&harness);
     }
 
     #[test]
@@ -589,7 +601,7 @@ mod tests {
 
     #[test]
     fn the_hide_stage_ends_the_play_when_too_few_players_entered() {
-        let mut harness = Harness::new();
+        let mut harness = Harness::with_dynamic_control_group();
         let play = start(&mut harness.world, 1, round(OWNER, &[OWNER, THIRD])).unwrap();
         harness.settle();
         harness.arrive(OWNER);
@@ -600,6 +612,7 @@ mod tests {
         assert_eq!(find(&harness.world, scene, CONTROL_GROUP, 1), None);
         assert!(harness.world.get_entity(play).is_err());
         assert_eq!(harness.events::<HideAndSeekEnded>().len(), 1);
+        assert_group_released(&harness);
     }
 
     #[test]
