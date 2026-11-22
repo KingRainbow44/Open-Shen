@@ -434,7 +434,7 @@ and info hooks, and the moderation callout.
   `replace_current`), world-combat's `KillHooks::monster_is_boss` (a `MONSTER_BOSS` monster
   does not drown), and the `TransferFinished` route starting the die invincibility after an
   all-dead entry.
-  - [ ] **In-game:** let the whole team die to a hilichurl; the death screen names the hilichurl,
+  - [x] **In-game:** let the whole team die to a hilichurl; the death screen names the hilichurl,
     and pressing revive loads the team at the nearest unlocked waypoint, or at the born point when
     none is unlocked, with no error.
   - [ ] **In-game:** after a whole-team revive, stand in a hilichurl camp; for about five seconds
