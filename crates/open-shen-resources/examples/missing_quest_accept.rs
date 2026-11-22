@@ -76,7 +76,7 @@ only some of them.
 `overlay/7.2.0/QuestAccept.json`, the version layer the seed command never rewrites:
 
 ```json
-{{\"subId\": 30302, \"acceptCond\": [{{\"type\": \"QUEST_COND_STATE_EQUAL\", \"param\": [<quest>, 3]}}],
+{{\"subId\": 31801, \"acceptCond\": [{{\"type\": \"QUEST_COND_STATE_EQUAL\", \"param\": [<quest>, 3]}}],
  \"source\": \"Curated\"}}
 ```
 
