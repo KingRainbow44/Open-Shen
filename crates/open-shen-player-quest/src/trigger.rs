@@ -216,7 +216,7 @@ fn accept_all(world: &mut World, player: Entity, quests: Vec<QuestId>) {
     crate::cond_meet::check(world, player, &quests);
 }
 
-/// Its accept would refuse; queued anyway, 303's 63 parallel steps re-queue past `DRAIN_CAP`.
+/// An accept now would refuse; queuing it anyway let 303's 63 parallel starts pass `DRAIN_CAP`.
 fn live_or_queued(world: &World, player: Entity, quest: QuestId) -> bool {
     let live = world
         .get::<QuestBook>(player)
