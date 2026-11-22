@@ -398,6 +398,9 @@ and info hooks, and the moderation callout.
     setup screen refuses a change with the quest lock message until the quest unlocks it.
   - [ ] **In-game:** in co-op, change your co-op team from the party screen; your share of the
     field shows the picked avatars led by the picked lead.
+  - [ ] **In-game:** with a full team, enter room scene 1005 (or 1068) through its quest; the
+    party shows only the traveler, and picking another team on the party setup screen is refused
+    (159) with the field unchanged.
 - `tower.rs`: With feature-tower and world-dungeon, `TowerEnterLevelReq` (official
   `enterTowerLevelDungeon`: 070's checks, then 050's entry from 070's `EnterTowerLevel`, whose
   refusal retcode the Rsp carries; 050's `TowerLevelPlan` takes star conditions from the level
