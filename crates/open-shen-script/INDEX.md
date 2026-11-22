@@ -44,11 +44,10 @@ unbound name.
   `SendServerMessageByLuaKey` (always -1, no lua key map), `ScenePlaySound`,
   `NotifyAllPlayerPerformOperation`,
   `SetPlayerInteractOption`, `SetEnvironmentEffectState` and the two camera looks, a delayed
-  look waiting as `PendingCameraLook` on the scene; the `KeepRotType` Lua global.
+  look waiting as `PendingCameraLook` on the scene, the template look leaving its timing to the
+  template (-1); the `KeepRotType` Lua global.
   - [ ] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
-    axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back. Waits
-    on the 7.2 `BeginCameraSceneLookNotify` `look_pos` and `is_force` fields, which the protocol
-    does not map yet (009).
+    axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back.
   - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (its
     `VARIABLE_CHANGE_4127` trigger); after 1 s the camera turns to gadget 4013 for 4 s.
   - [ ] **In-game:** go to group 133212022 (scene 3, near x -3696, z -1759) before its monster
