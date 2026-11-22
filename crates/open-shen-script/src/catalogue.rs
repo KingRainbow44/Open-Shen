@@ -120,7 +120,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "AddExtraFlowSuite" Group CORE Official M2 Zero;
     "AddExtraGroupSuite" Group CORE Official M2 Zero;
     "AddFleurFairMultistagePlayBuffEnergy" Play PLAY Official M8 Zero;
-    "AddGadgetPlayProgress" Play PLAY Official M8 Zero;
+    "AddGadgetPlayProgress" Play GADGET Official M8 Zero;
     "AddGalleryProgressScore" Play PLAY Official M8 Zero;
     "AddIrodoriChessBuildingPoints" Play PLAY Official M8 Zero;
     "AddIrodoriChessTowerServerGlobalValue" Play PLAY Official M8 Zero;
@@ -291,9 +291,9 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetGadgetConfigId" Gadget GADGET Official M2 MinusOne;
     "GetGadgetHpPercent" Entity GADGET Official M3 MinusOne;
     "GetGadgetIdByEntityId" Entity GADGET Official M2 MinusOne;
-    "GetGadgetPlayProgress" Play PLAY Official M8 MinusOne;
-    "GetGadgetPlayStage" Play PLAY Official M8 MinusOne;
-    "GetGadgetPlayStageBeginProgress" Play PLAY Official M8 MinusOne;
+    "GetGadgetPlayProgress" Play GADGET Official M8 MinusOne;
+    "GetGadgetPlayStage" Play GADGET Official M8 MinusOne;
+    "GetGadgetPlayStageBeginProgress" Play GADGET Official M8 MinusOne;
     "GetGadgetPlayUidValue" Gadget GADGET Official M8 MinusOne;
     "GetGadgetState" Gadget GADGET Official M2 MinusOne;
     "GetGadgetStateBeginTime" Gadget GADGET Official M2 MinusOne;
@@ -526,7 +526,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SkipTeyvatTime" Activity STUB Official M8 Zero;
     "StartChallenge" Challenge CORE Official M2 Zero;
     "StartFatherChallenge" Challenge CORE Official M2 Zero;
-    "StartGadgetPlay" Play PLAY Official M8 Zero;
+    "StartGadgetPlay" Play GADGET Official M8 Zero;
     "StartGallery" Play PLAY Official M8 Zero;
     "StartHomeGallery" Home HOME Official M8 Zero;
     "StartPlatform" Gadget GADGET Official M2 Zero;
@@ -534,7 +534,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "StartSealBattle" Play PLAY Official M5 Zero;
     "StopChallenge" Challenge CORE Official M2 Zero;
     "StopFishing" Activity STUB Official M8 Zero;
-    "StopGadgetPlay" Play PLAY Official M8 Zero;
+    "StopGadgetPlay" Play GADGET Official M8 Zero;
     "StopGallery" Play PLAY Official M8 Zero;
     "StopGalleryByReason" Play PLAY Official M8 Zero;
     "StopPlatform" Gadget GADGET Official M2 Zero;
