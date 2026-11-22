@@ -261,20 +261,17 @@ fn refresh_challenge(world: &mut World, player: Entity, activity: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     let mut rows = data.activity().expedition_challenges.iter();
     let today = rows.find(|row| row.unlock_time / HOURS_PER_DAY == days);
-    let today_group = today.map_or(GroupId(0), |row| row.group_id);
-    if today_group.0 == detail.cur_challenge_group_id {
+    let Some(today) = today.filter(|row| row.group_id.0 != detail.cur_challenge_group_id) else {
         return;
-    }
+    };
 
-    if let Some(row) = today {
-        let challenge = challenge_entry(&mut detail, row.id);
-        if !challenge.is_group_load {
-            challenge.is_group_load = true;
-            register(world, player, row.group_id);
-        }
+    let challenge = challenge_entry(&mut detail, today.id);
+    if !challenge.is_group_load {
+        challenge.is_group_load = true;
+        register(world, player, today.group_id);
     }
-    detail.cur_challenge_id = today.map_or(0, |row| row.id);
-    detail.cur_challenge_group_id = today_group.0;
+    detail.cur_challenge_id = today.id;
+    detail.cur_challenge_group_id = today.group_id.0;
     write(world, player, activity, &detail);
 }
 
@@ -482,7 +479,7 @@ mod tests {
         day(&mut harness, 4);
 
         assert_eq!(registered_groups(&harness), [DAY_ONE, DAY_TWO]);
-        assert_eq!(state(&harness).cur_challenge_id, 0);
+        assert_eq!(state(&harness).cur_challenge_id, 2);
         assert!(harness.caught().unregistered.is_empty());
     }
 
