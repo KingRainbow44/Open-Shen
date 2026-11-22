@@ -7,6 +7,7 @@ use open_shen_resources::GadgetChainRow;
 use open_shen_types::Uid;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::group::{Group, GroupIndex};
 use open_shen_world_scene::scene::SceneRoot;
 use tracing::debug;
 
@@ -75,7 +76,7 @@ fn chain_row(cx: &ScriptCx, chain_id: u32) -> Result<GadgetChainRow, ScriptError
     })
 }
 
-/// Official `EVENT_GADGET_CHAIN_LEVEL_CHANGE` to every listening group of the owner's scenes.
+/// Official `EVENT_GADGET_CHAIN_LEVEL_CHANGE` to each group a block registers for it.
 pub(crate) fn on_chain_level_changed(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::GadgetChainLevelChanged {
         chain_id,
@@ -96,19 +97,36 @@ pub(crate) fn on_chain_level_changed(world: &mut World, event: &PlayerEvent) {
         .collect();
     scenes.sort();
     for (_, scene) in scenes {
-        let evt = ScriptEvent {
-            param1: old_level.into(),
-            param2: level.into(),
-            source_name: chain_id.to_string(),
-            uid: Some(event.uid),
-            ..ScriptEvent::default()
-        };
-        let target = GroupTarget::Scene(scene);
-        raise(
-            world,
-            GroupEvent::new(EventType::GadgetChainLevelChange, target, evt),
-        );
+        for group in registered_groups(world, scene) {
+            let evt = ScriptEvent {
+                param1: old_level.into(),
+                param2: level.into(),
+                source_name: chain_id.to_string(),
+                uid: Some(event.uid),
+                ..ScriptEvent::default()
+            };
+            let target = GroupTarget::Group(group);
+            raise(
+                world,
+                GroupEvent::new(EventType::GadgetChainLevelChange, target, evt),
+            );
+        }
     }
+}
+
+/// The scene's groups whose block entry lists 3101, ascending group id.
+fn registered_groups(world: &World, scene: Entity) -> Vec<Entity> {
+    let code = EventType::GadgetChainLevelChange.code();
+    let groups = world.resource::<GroupIndex>().of_scene(scene);
+
+    groups
+        .into_iter()
+        .map(|(_, group)| group)
+        .filter(|&group| {
+            let held = world.get::<Group>(group);
+            held.is_some_and(|held| held.entry.register_events.contains(&code))
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -120,6 +138,8 @@ mod tests {
     use open_shen_proto::game::GadgetChainLevelChangeNotify;
     use open_shen_resources::{GadgetChainRow, GadgetTables, Table as ResourceTable};
     use open_shen_types::Uid;
+    use open_shen_world_group::consts::EventType;
+    use open_shen_world_group::group::Group;
 
     use crate::testing::{Harness, OWNER, group_script};
 
@@ -127,7 +147,7 @@ mod tests {
     const REVISABLE: u32 = 100004;
     const GUEST: Uid = Uid(2);
 
-    /// Group 7 runs `calls` on a Lua notify; group 8 records each chain change event.
+    /// Group 7 runs `calls` on a Lua notify; 8 and 9 record chain changes, only 8 registers 3101.
     fn harness(calls: &str) -> Harness {
         let caller = group_script(
             &[],
@@ -140,7 +160,7 @@ mod tests {
             "function action_change(context, evt)\n\
              Record(context, evt.source_name .. ' ' .. evt.param1 .. ' ' .. evt.param2)\nend",
         );
-        let mut harness = Harness::new(&[(7, &caller), (8, &listener)]);
+        let mut harness = Harness::new(&[(7, &caller), (8, &listener), (9, &listener)]);
         let row = |chain_id, max_level, is_allow_lua_revise| GadgetChainRow {
             chain_id,
             init_level: 0,
@@ -156,7 +176,10 @@ mod tests {
         let chains = GadgetChains(BTreeMap::from([(SEEDED, 2), (REVISABLE, 1)]));
         harness.world.entity_mut(owner).insert(chains);
         harness.load(7);
-        harness.load(8);
+        let registered = harness.load(8);
+        harness.load(9);
+        let mut group = harness.world.get_mut::<Group>(registered).unwrap();
+        group.entry.register_events = vec![EventType::GadgetChainLevelChange.code()];
         harness
     }
 
@@ -198,7 +221,7 @@ mod tests {
     }
 
     #[test]
-    fn a_chain_level_change_raises_the_change_event_on_listening_groups() {
+    fn a_chain_level_change_raises_the_change_event_only_on_registered_groups() {
         let mut harness = harness("ScriptLib.SetChainLevel(context, 100004, 3, false)");
         let owner = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
         harness.world.resource_mut::<Outbox>().take();
