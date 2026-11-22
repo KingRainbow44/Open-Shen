@@ -559,8 +559,8 @@ fn excludes(names: &str, climate: ClimateType) -> bool;
   and is dropped. With more than `max_in_scene` left, nothing spawns. Otherwise:
   - `group_avatars`: each current avatar, in player order, joins the first group holding an
     avatar strictly within `group_distance_m`, else starts its own.
-  - `count_by_group`: each animal counts for the first group with an avatar strictly within
-    `max_radius_m` (3D).
+  - `count_by_group`: each animal counts for every group with an avatar strictly within
+    `max_radius_m` (3D), as official's `break` leaves only the avatar loop.
   - Each group under `group_max` picks one of its avatars at random and tries one spawn there.
 - Spawn (official `randomAnimal`, `createAnimal`): a whole radius in `[min, max]` and an angle in
   `[0, 360)` that official feeds to `cos`/`sin` as radians; the point keeps the avatar's height.

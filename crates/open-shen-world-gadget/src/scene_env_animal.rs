@@ -360,25 +360,24 @@ fn group_avatars(avatars: &[Vec3], distance_m: f32) -> Vec<Vec<usize>> {
     groups
 }
 
-/// Per group, the animals whose first group with an avatar strictly within `radius_m` it is.
+/// Per group, animals strictly within `radius_m` of its avatars; one counts for every such group.
 fn count_by_group(
     animals: &[Vec3],
     groups: &[Vec<usize>],
     avatars: &[Vec3],
     radius_m: f32,
 ) -> Vec<u32> {
-    let mut counts = vec![0; groups.len()];
-    for animal in animals {
-        let first = groups.iter().position(|group| {
-            group
-                .iter()
-                .any(|&avatar| avatars[avatar].distance(*animal) < radius_m)
-        });
-        if let Some(group) = first {
-            counts[group] += 1;
-        }
-    }
-    counts
+    groups
+        .iter()
+        .map(|group| {
+            let near = |animal: &&Vec3| {
+                group
+                    .iter()
+                    .any(|&avatar| avatars[avatar].distance(**animal) < radius_m)
+            };
+            animals.iter().filter(near).count() as u32
+        })
+        .collect()
 }
 
 /// Official `randomAnimalIdAndType`'s candidates with their weights.
@@ -534,7 +533,7 @@ mod tests {
     }
 
     #[test]
-    fn an_animal_counts_once_for_the_first_group_holding_an_avatar_in_range() {
+    fn an_animal_counts_for_every_group_holding_an_avatar_in_range() {
         let avatars = [
             Vec3::new(0.0, 0.0, 0.0),
             Vec3::new(30.0, 0.0, 0.0),
@@ -550,8 +549,8 @@ mod tests {
 
         let counts = count_by_group(&animals, &groups, &avatars, 40.0);
 
-        // 15 is in range of both, so the first group takes it; height counts, so 40 up is out.
-        assert_eq!(counts, [1, 1, 0]);
+        // 15 is in range of both groups and counts for each; height counts, so 40 up is out.
+        assert_eq!(counts, [1, 2, 0]);
     }
 
     fn weight(id: u32, entity: AnimalEntity, weight: u32, hours: &[(u32, u32)]) -> EnvAnimalWeight {
