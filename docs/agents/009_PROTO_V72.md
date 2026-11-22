@@ -586,7 +586,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 - [ ] Recover the 128 activity type codes and the post-3.4 activity cond type codes
   (`REGISTER_DAYS_LESS_EQUAL`) of 062, and the chronicled wish gacha type code (063), from the 7.2
   client; write each into `v72/client_codes.toml` with how it was read.
-- [ ] Recover the 7.2 `BeginCameraSceneLookNotify` fields the dump leaves out (`look_pos`,
+- [x] Recover the 7.2 `BeginCameraSceneLookNotify` fields the dump leaves out (`look_pos`,
   `follow_pos`, `is_force`, `is_recover_keep_current`, `is_allow_input`, `is_set_follow_pos`,
   `is_force_walk`, `is_change_play_mode`, `screen_x`, `screen_y`, `is_set_screen_xy`,
   `custom_radius`, `is_abs_follow_pos`, `disable_protect`, `blend_type`, `blend_duration`) and
@@ -1279,3 +1279,15 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   field 9. Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no
   number change; left out of the commits. Gap summary: 1273 of 1770 base commands have a 7.2 cmd
   id; 1137 base fields absent.
+- [11-21-2026] (21:36:33) Camera looks recovered from the client (domain 1001 looked at the wrong
+  rooms: the 7.2 body carried only `duration`). `BeginCameraSceneLookNotify` (7050): follow_pos 3,
+  look_pos 4, other_params 12, blend_type 1543, is_allow_input 2, is_set_screen_xy 15,
+  is_abs_follow_pos 2009, is_set_follow_pos 9, keep_rot_type 8, screen_y 10, custom_radius 13,
+  disable_protect 705, screen_x 14, entity_id 1483, is_force 5, is_change_play_mode 6,
+  is_recover_keep_current 7, is_force_walk 1, duration 11, blend_duration 1234, none masked.
+  Read from the class's parser and its handler, which feeds the same look routine as
+  `BaseActor.EnterSceneLookCameraByParam`, whose `EnterCameraLookParam` keeps the real names.
+  `BeginCameraSceneLookWithTemplateNotify` (20452): look_pos 4, follow_pos 11 the same way.
+  Its other 7.2 fields (two messages at 7 and 10, floats 5, 8 and 12, bools 3, 6 and 13) match
+  base's `unknown_2`..`unknown_10` placeholders in count only and stay unmapped. `EndCameraSceneLookNotify`
+  (29293) is empty in 7.2 too. Golden tests `v72_camera_scene_look_*`.
