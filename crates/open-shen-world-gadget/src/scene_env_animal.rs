@@ -323,8 +323,16 @@ fn draw(
     )
 }
 
+/// Official `SwitchSceneEnvAnimal`: 2 enables the spawner, 1 stops it, 0 also clears it.
+pub fn switch_scene_env_animals(world: &mut World, scene: Entity, kind: u32) {
+    enable_scene_env_animals(world, scene, kind == 2);
+    if kind == 0 {
+        clear_scene_env_animals(world, scene);
+    }
+}
+
 /// Official `setIsEnableRefreshEnvAnimal`: a disabled scene skips its whole pass.
-pub fn enable_scene_env_animals(world: &mut World, scene: Entity, enabled: bool) {
+fn enable_scene_env_animals(world: &mut World, scene: Entity, enabled: bool) {
     match world.get_mut::<SceneEnvAnimals>(scene) {
         Some(mut held) => held.disabled = !enabled,
         None => {
@@ -338,7 +346,7 @@ pub fn enable_scene_env_animals(world: &mut World, scene: Entity, enabled: bool)
 }
 
 /// Official `clearEnvAnimals`: every tracked animal leaves with `VISION_MISS`; zone counts stay.
-pub fn clear_scene_env_animals(world: &mut World, scene: Entity) {
+fn clear_scene_env_animals(world: &mut World, scene: Entity) {
     let Some(mut held) = world.get_mut::<SceneEnvAnimals>(scene) else {
         return;
     };
@@ -690,6 +698,39 @@ mod tests {
         enable_scene_env_animals(&mut harness.world, scene, true);
         refresh_scene(&mut harness.world, &RULES, scene);
         assert!(harness.world.get_entity(animal).is_err());
+    }
+
+    #[test]
+    fn switch_type_one_stops_the_pass_zero_clears_and_two_resumes() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let kept = lizard(&mut harness, scene);
+        tracking(&mut harness, &[kept]);
+
+        switch_scene_env_animals(&mut harness.world, scene, 1);
+        refresh_scene(&mut harness.world, &RULES, scene);
+        assert!(harness.world.get_entity(kept).is_ok());
+
+        switch_scene_env_animals(&mut harness.world, scene, 0);
+        harness.settle();
+        assert!(harness.world.get_entity(kept).is_err());
+
+        let timed_out = lizard(&mut harness, scene);
+        harness
+            .world
+            .get_mut::<SceneEnvAnimals>(scene)
+            .unwrap()
+            .animals
+            .push(Tracked {
+                entity: timed_out,
+                far_away_since_s: 1,
+            });
+        refresh_scene(&mut harness.world, &RULES, scene);
+        assert!(harness.world.get_entity(timed_out).is_ok());
+
+        switch_scene_env_animals(&mut harness.world, scene, 2);
+        refresh_scene(&mut harness.world, &RULES, scene);
+        assert!(harness.world.get_entity(timed_out).is_err());
     }
 
     #[test]

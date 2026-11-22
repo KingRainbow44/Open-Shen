@@ -1,6 +1,6 @@
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{ScriptCx, ScriptError, bind};
-use open_shen_world_gadget::{clear_scene_env_animals, enable_scene_env_animals};
+use open_shen_world_gadget::switch_scene_env_animals;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::SceneRoot;
 
@@ -8,7 +8,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "SwitchSceneEnvAnimal", switch_scene_env_animal)
 }
 
-/// Official -1 off the big world or past 2; 2 enables the spawner, 1 stops it, 0 also clears it.
+/// Official -1 off the big world or past 2.
 fn switch_scene_env_animal(cx: &mut ScriptCx, kind: u32) -> Result<i64, ScriptError> {
     let scene = cx.frame.scene;
     let big_world = cx
@@ -22,11 +22,7 @@ fn switch_scene_env_animal(cx: &mut ScriptCx, kind: u32) -> Result<i64, ScriptEr
         });
     }
 
-    enable_scene_env_animals(cx.world, scene, kind == 2);
-    if kind == 0 {
-        clear_scene_env_animals(cx.world, scene);
-    }
-
+    switch_scene_env_animals(cx.world, scene, kind);
     Ok(0)
 }
 
