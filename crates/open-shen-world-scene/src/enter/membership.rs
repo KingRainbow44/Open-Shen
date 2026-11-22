@@ -46,6 +46,9 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
     let dest = entering.dest;
     let scene = get_or_spawn_scene(world, dest.scene_id)?;
     ensure_mp_level(world, scene)?;
+    for hook in world.resource::<InfoHooks>().joining.clone() {
+        hook(world, player, dest.scene_id);
+    }
     match entering.origin.same_scene() {
         SameScene::No => spawn_scene_team(world, player, scene, &dest)?,
         SameScene::Yes => place_field_avatars(world, player, scene, &dest)?,
@@ -760,5 +763,37 @@ mod tests {
         let info = harness.sent::<PlayerEnterSceneInfoNotify>();
         let second_id = harness.world.get::<InScene>(field[1]).unwrap().id.raw();
         assert_eq!(info[0].1.cur_avatar_entity_id, second_id);
+    }
+
+    #[test]
+    fn a_joining_hook_picks_the_field_before_it_is_placed() {
+        #[derive(Resource, Default)]
+        struct Seen(Vec<(usize, SceneId)>);
+
+        fn second_alone(world: &mut World, player: Entity, scene_id: SceneId) {
+            let fielded = on_field(world, player).len();
+            world.resource_mut::<Seen>().0.push((fielded, scene_id));
+            let mut team = world.get_mut::<ActiveTeam>(player).unwrap();
+            team.avatars.remove(0);
+            team.current = team.avatars[0];
+        }
+
+        let mut harness = testing::harness();
+        harness.world.init_resource::<Seen>();
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .joining
+            .push(second_alone);
+
+        let owner = harness.initialized_owner();
+
+        let field = on_field(&harness.world, owner);
+        let team = harness.world.get::<ActiveTeam>(owner).unwrap();
+        assert_eq!(field, team.avatars);
+        assert_eq!(field.len(), 1);
+        assert!(harness.world.get::<CurrentAvatar>(field[0]).is_some());
+        let scene_id = harness.world.get::<ScenePresence>(owner).unwrap().scene_id;
+        assert_eq!(harness.world.resource::<Seen>().0, [(0, scene_id)]);
     }
 }
