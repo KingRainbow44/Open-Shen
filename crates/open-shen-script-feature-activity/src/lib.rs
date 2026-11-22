@@ -1,8 +1,10 @@
 //! The `ScriptLib` bindings whose state lives in feature-activity.
 
 mod activity;
+mod effigy;
 mod exhibition;
 mod expedition;
+mod graven;
 #[cfg(test)]
 mod testing;
 
@@ -19,6 +21,7 @@ pub const PLUGIN: Plugin = Plugin {
 fn build(r: &mut Registrar) {
     r.add(open_shen_script::PLUGIN);
     r.add(open_shen_feature_activity::PLUGIN);
+    r.add(open_shen_world_dungeon::PLUGIN);
     r.init_world(init);
     r.on_event(exhibition::on_challenge_started);
     r.on_event(exhibition::on_challenge_finished);
@@ -37,8 +40,10 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
     open_shen_script::script_lib(lua)
         .and_then(|lib| {
             activity::install(lua, &lib)?;
+            effigy::install(lua, &lib)?;
             exhibition::install(lua, &lib)?;
-            expedition::install(lua, &lib)
+            expedition::install(lua, &lib)?;
+            graven::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {
             path: "ScriptLib".into(),

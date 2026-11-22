@@ -51,13 +51,12 @@ fn refused(refusal: FinishRefusal) -> ScriptError {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ExpeditionChallengeEnterRegionNotify;
-    use open_shen_types::UnixMillis;
 
-    use crate::testing::{BEGIN, EXPEDITION, HOUR_MS, Harness};
+    use crate::testing::{EXPEDITION, Harness};
 
     fn opened(call: &str) -> Harness {
         let mut harness = Harness::new(call);
-        harness.schedule_activity(EXPEDITION, BEGIN, UnixMillis(BEGIN.0 + 168 * HOUR_MS));
+        harness.open(EXPEDITION);
         harness
     }
 

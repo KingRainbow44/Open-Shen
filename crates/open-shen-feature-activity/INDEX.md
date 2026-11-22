@@ -28,6 +28,10 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   for the quest execs; a cond type nobody knows is false and logged once.
   - [ ] **In-game:** schedule an activity whose `DAYS_LESS` cond expires, play past that day, then
     look at the activity; the expired part shows as ended, matching the client's own countdown.
+- `src/dungeon_context.rs`: `ActivityDungeon` (official dungeon extra data, on the scene),
+  `DungeonStart`, `opening_of_type`, the effigy, effigy challenge V2 and slab loop start checks
+  (official's, `ACTIVITY_CLOSE` without the opening activity, else `FAIL`), and the reads 053's
+  bindings answer from: time limits, monster level, affixes by pool, V2 difficulty, camp reward.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged` and
   `ActivityPlaySettled`.
 - `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
@@ -120,7 +124,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/score.rs`: `add_score` (no limit applied), `take_score_reward` and
   `take_all_score_rewards`.
 - `src/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
-  answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete.
+  answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the three activity
+  dungeon starts are the game seam's.
   - [ ] **In-game:** open an undesigned activity's menu and press its buttons; it loads empty, the
     buttons answer with the activity-closed message, and nothing hangs.
 - `src/testing.rs`: The test harness and its fixture pack.

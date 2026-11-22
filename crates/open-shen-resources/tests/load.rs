@@ -243,6 +243,18 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_fixture_item_and_drop_rows(resources);
     assert_fixture_gadget_rows(resources);
     assert_fixture_quest_rows(resources);
+    let bundle = resources
+        .exploration()
+        .group_link_bundles
+        .get(20160112)
+        .unwrap();
+    assert_eq!(bundle.group_list, [GroupId(133001184)]);
+    let reward = resources
+        .exploration()
+        .group_link_rewards
+        .get(200719)
+        .unwrap();
+    assert_eq!(reward.drop_id, DropId(21600002));
 }
 
 fn assert_fixture_gcg_rows(resources: &ResourcePack) {
@@ -3205,6 +3217,33 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
 }
 
 #[test]
+fn the_real_pack_group_link_bundles_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Exploration]).unwrap();
+
+    let tables = resources.exploration();
+    let counts = (
+        tables.group_link_bundles.len(),
+        tables.group_link_rewards.len(),
+    );
+    assert_eq!(counts, (564, 43));
+    let camp = tables.group_link_bundles.get(20160112).unwrap();
+    assert_eq!(camp.group_list, [GroupId(133001184)]);
+    assert_eq!(
+        (camp.hint_group, camp.revise_level),
+        (GroupId(133001184), 27)
+    );
+    assert!(camp.is_default_show_mark);
+    let defaults = tables.group_link_bundles.iter();
+    assert_eq!(defaults.filter(|row| row.is_default_activate).count(), 0);
+    let paid = tables.group_link_rewards.iter();
+    assert_eq!(paid.filter(|row| row.drop_id.0 != 0).count(), 6);
+}
+
+#[test]
 fn the_obfuscated_tribe_field_groups_the_tribe_rows() {
     let Some(config) = real_pack() else {
         return;
@@ -3238,6 +3277,55 @@ fn the_obfuscated_tribe_field_groups_the_tribe_rows() {
     );
     assert_eq!(tables.tribe_levels.get((1, 0)).unwrap().next_level_exp, 500);
     assert_eq!(tables.tribe_levels.get((6, 4)).unwrap().next_level_exp, 0);
+}
+
+#[test]
+fn the_real_pack_effigy_and_slab_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let activity = resources.activity();
+    let (effigy, slab) = (&activity.effigy, &activity.slab);
+    assert_eq!(
+        [
+            effigy.challenges.len(),
+            effigy.difficulties.len(),
+            effigy.conditions.len(),
+            effigy.v2_levels.len(),
+            effigy.v2_difficulties.len(),
+        ],
+        [7, 28, 134, 4, 4]
+    );
+    assert_eq!(
+        [
+            slab.loop_dungeons.len(),
+            slab.loop_difficulties.len(),
+            slab.loop_conditions.len(),
+            slab.camps.len(),
+            slab.oneoff_dungeons.len(),
+        ],
+        [7, 12, 85, 9, 3]
+    );
+    assert_eq!(
+        effigy.challenges.get(1).unwrap().dungeon_id,
+        DungeonId(4030)
+    );
+    assert_eq!(effigy.difficulty(1, 4).unwrap().monster_level, 89);
+    assert_eq!(effigy.conditions.get(21).unwrap().condition_param1, 300);
+    assert_eq!(effigy.v2_highest_difficulty(), 4);
+    let level = effigy
+        .v2_level_of_challenge_dungeon(DungeonId(4050))
+        .unwrap();
+    assert_eq!(level.normal_dungeon_id, DungeonId(4054));
+    assert_eq!(
+        slab.loop_difficulty(5, 1).unwrap().dungeon_id,
+        DungeonId(7223)
+    );
+    let camp = slab.camp_of_group(GroupId(133103293)).unwrap();
+    assert_eq!(camp.reward_id, RewardId(3031008));
 }
 
 #[test]

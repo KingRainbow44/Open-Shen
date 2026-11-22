@@ -6,6 +6,7 @@ use std::sync::Arc;
 use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::blossom::{Blossoms, Camp, RefreshRecord, STATE_IN_PROGRESS};
+use open_shen_feature_exploration::group_link::{GroupLinks, LinkedBundle};
 use open_shen_feature_exploration::hunting::{HuntingPair, OngoingHunt};
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
@@ -17,9 +18,9 @@ use open_shen_resources::{
     AbilityTables, AranaraCollectionRow, AranaraCollectionType, AvatarTables, BlossomCampRow,
     BlossomChestRow, BlossomDrop, BlossomRefreshRow, BlossomRefreshType, ConstValueRow,
     ConstValues, DropTables, ExplorationTables, GadgetRow, GadgetTables, GatherRow,
-    HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow, HuntingMonsterRow,
-    HuntingPointType, ItemTables, MonsterRow, MonsterTables, NpcTables, ResourcePack, SceneRow,
-    SceneTables, Table as ResourceTable, WatcherTables, WeaponTables,
+    GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow,
+    HuntingMonsterRow, HuntingPointType, ItemTables, MonsterRow, MonsterTables, NpcTables,
+    ResourcePack, SceneRow, SceneTables, Table as ResourceTable, WatcherTables, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, DropId, FightProp, GadgetId, GroupId, Guid, MonsterId, SceneId, SceneType,
@@ -44,6 +45,9 @@ pub(crate) const CAMP: u32 = 11;
 pub(crate) const CAMP_GROUP: GroupId = GroupId(7);
 /// Loaded, and no camp's.
 pub(crate) const OTHER_GROUP: GroupId = GroupId(8);
+/// Over groups 7 and 8; `IDLE_BUNDLE` is over group 10, which has no script.
+pub(crate) const LINK_BUNDLE: u32 = 20160112;
+pub(crate) const IDLE_BUNDLE: u32 = 20160113;
 const SCENE: SceneId = SceneId(3);
 const GADGET: GadgetId = GadgetId(70_210_002);
 /// Group 7's blossom chest gadget, config 702, outside every suite.
@@ -238,7 +242,19 @@ fn exploration() -> ExplorationTables {
         kind: AranaraCollectionType::CatalogV1,
     };
     let collections = (1..=4).map(collection).collect();
+    let bundle = |id, group_list: Vec<GroupId>| GroupLinksBundleRow {
+        id,
+        hint_group: group_list[0],
+        group_list,
+        is_default_show_mark: true,
+        ..GroupLinksBundleRow::default()
+    };
+    let bundles = vec![
+        bundle(LINK_BUNDLE, vec![CAMP_GROUP, OTHER_GROUP]),
+        bundle(IDLE_BUNDLE, vec![GroupId(10)]),
+    ];
     ExplorationTables {
+        group_link_bundles: ResourceTable::from_rows("bundles", bundles).unwrap(),
         aranara_collections: ResourceTable::from_rows("aranara", collections).unwrap(),
         blossom_camps: ResourceTable::from_rows("camps", vec![camp]).unwrap(),
         blossom_refreshes: ResourceTable::from_rows("refreshes", vec![refresh]).unwrap(),
@@ -562,6 +578,27 @@ impl Harness {
         };
         let owner = self.owner();
         self.world.entity_mut(owner).insert(blossoms);
+    }
+
+    /// `LINK_BUNDLE` registered on the owner, deactivated, its mark shown.
+    pub fn put_bundle(&mut self) {
+        let bundle = LinkedBundle {
+            activity_id: 2016,
+            schedule_id: 2016001,
+            activated: false,
+            show_mark: true,
+        };
+        let links = GroupLinks {
+            bundles: BTreeMap::from([(LINK_BUNDLE, bundle)]),
+            ..GroupLinks::default()
+        };
+        let owner = self.owner();
+        self.world.entity_mut(owner).insert(links);
+    }
+
+    pub fn links(&self) -> GroupLinks {
+        let links = self.world.get::<GroupLinks>(self.owner());
+        links.cloned().unwrap_or_default()
     }
 
     pub fn camp(&self) -> Camp {

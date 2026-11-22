@@ -54,6 +54,19 @@ message ExploreCompBin
   field 1 areas AreaBin repeated
 message FishingCompBin
   field 1 last_fish_rod uint32 implicit
+message GroupLinkBundleBin
+  field 1 bundle_id uint32 implicit
+  field 2 activity_id uint32 implicit
+  field 3 schedule_id uint32 implicit
+  field 4 is_activated bool implicit
+  field 5 is_show_mark bool implicit
+message GroupLinkCompBin
+  field 1 bundles GroupLinkBundleBin repeated
+  field 2 finished GroupLinkFinishBin repeated
+message GroupLinkFinishBin
+  field 1 activity_id uint32 implicit
+  field 2 schedule_id uint32 implicit
+  field 3 bundle_ids uint32 repeated
 message HuntingCompBin
   field 1 offers HuntingOfferBin repeated
   field 2 week_finished HuntingPairBin repeated

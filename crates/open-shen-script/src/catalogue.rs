@@ -101,8 +101,8 @@ macro_rules! catalogue {
 /// Sorted by name in byte order, so `entry` can binary search it.
 pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "ActivateDungeonCheckPoint" Dungeon DUNGEON Official M7 Zero;
-    "ActivateGroupLinkBundle" Activity STUB Official M8 Zero;
-    "ActivateGroupLinkBundleByBundleId" Activity STUB Official M8 Zero;
+    "ActivateGroupLinkBundle" Activity EXPLORATION Official M8 MinusOne;
+    "ActivateGroupLinkBundleByBundleId" Activity EXPLORATION Official M8 MinusOne;
     "ActiveChallenge" Challenge CORE Official M2 Zero;
     "ActiveGadgetItemGiving" Activity QUEST Official M5 MinusOne;
     "AddBlossomScheduleProgressByGroupId" Activity EXPLORATION Official M8 Zero;
@@ -170,8 +170,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "ContinueTimeAxis" Group CORE Official M2 Zero;
     "CreateAsterMidGeneralRewardGadget" Activity STUB Official M8 Zero;
     "CreateBlossomChestByGroupId" Activity EXPLORATION Official M8 Zero;
-    "CreateChannellerSlabCampRewardGadget" Activity STUB Official M8 Zero;
-    "CreateEffigyChallengeMonster" Activity STUB Official M8 Zero;
+    "CreateChannellerSlabCampRewardGadget" Activity ACTIVITY Official M8 MinusOne;
+    "CreateEffigyChallengeMonster" Activity ACTIVITY Official M8 MinusOne;
     "CreateFatherChallenge" Challenge CORE Official M2 Zero;
     "CreateFoundation" Gadget GADGET Official M8 Zero;
     "CreateFoundations" Gadget GADGET Official M8 Zero;
@@ -195,8 +195,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "CreateVariable" Group CORE Reference M8 Zero;
     "CreateVehicle" Gadget GADGET Official M8 Zero;
     "CrystalLinkDungeonTeamSetUp" Activity STUB Official M8 Zero;
-    "DeactivateGroupLinkBundle" Activity STUB Official M8 Zero;
-    "DeactivateGroupLinkBundleByBundleId" Activity STUB Official M8 Zero;
+    "DeactivateGroupLinkBundle" Activity EXPLORATION Official M8 MinusOne;
+    "DeactivateGroupLinkBundleByBundleId" Activity EXPLORATION Official M8 MinusOne;
     "DelAllSubEntityByOriginOwnerConfigId" Entity CORE Official M3 Zero;
     "DelGalleryAbilityGroup" Play PLAY Official M8 Zero;
     "DelGalleryTeamAbilityGroup" Play PLAY Official M8 Zero;
@@ -232,8 +232,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "FinishExpeditionChallenge" Activity ACTIVITY Official M8 MinusOne;
     "FinishFindHilichurlLevel" Activity STUB Official M8 Zero;
     "FinishFleurFairGalleryStageByUid" Play PLAY Official M8 Zero;
-    "FinishGroupLinkBundle" Activity STUB Official M8 Zero;
-    "FinishGroupLinkBundleByBundleId" Activity STUB Official M8 Zero;
+    "FinishGroupLinkBundle" Activity EXPLORATION Official M8 MinusOne;
+    "FinishGroupLinkBundleByBundleId" Activity EXPLORATION Official M8 MinusOne;
     "FinishRandTask" Quest QUEST Official M5 Zero;
     "FinishRogueDiaryDungeonSingleRoom" Activity STUB Official M8 Zero;
     "ForbidPlayerRegionVision" Player CORE Official M6 Zero;
@@ -250,7 +250,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetBonusTreasureMapSolution" Activity STUB Official M8 EmptyTable;
     "GetChainLevel" Activity CORE Official M8 Zero;
     "GetChallengeTransaction" Challenge CORE Official M2 EmptyString;
-    "GetChannellerSlabLoopDungeonLimitTime" Activity STUB Official M8 MinusOne;
+    "GetChannellerSlabLoopDungeonLimitTime" Activity ACTIVITY Official M8 MinusOne;
     "GetCharAmusementGalleryTarget" Play PLAY Official M8 MinusOne;
     "GetCharAmusementMultistagePlayGalleryIdVec" Play PLAY Official M8 EmptyTable;
     "GetChessBuildingPoints" Play PLAY Official M8 MinusOne;
@@ -274,9 +274,9 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetDungeonId" Dungeon DUNGEON Reference M7 MinusOne;
     "GetDungeonTeamPlayerNum" Dungeon DUNGEON Official M7 MinusOne;
     "GetDungeonTransaction" Dungeon DUNGEON Official M7 EmptyString;
-    "GetEffigyChallengeLimitTime" Activity STUB Official M8 MinusOne;
-    "GetEffigyChallengeMonsterLevel" Activity STUB Official M8 MinusOne;
-    "GetEffigyChallengeV2DungeonDifficulty" Activity STUB Official M8 MinusOne;
+    "GetEffigyChallengeLimitTime" Activity ACTIVITY Official M8 MinusOne;
+    "GetEffigyChallengeMonsterLevel" Activity ACTIVITY Official M8 MinusOne;
+    "GetEffigyChallengeV2DungeonDifficulty" Activity ACTIVITY Official M8 MinusOne;
     "GetEntityIdByConfigId" Entity CORE Official M2 MinusOne;
     "GetEntityType" Entity CORE Official M2 MinusOne;
     "GetExhibitionAccumulableData" Activity ACTIVITY Official M8 Zero;
@@ -394,11 +394,11 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "InitTimeAxis" Group CORE Official M2 Zero;
     "InstableSprayGetSGVByBuffId" Activity PLAY Official M8 EmptyString;
     "InstableSprayRandomBuffs" Activity PLAY Official M8 EmptyTable;
-    "InvaildGravenPhotoBundleMark" Activity STUB Official M8 Nil;
+    "InvaildGravenPhotoBundleMark" Activity ACTIVITY Official M8 Nil;
     "IsChallengeStartedByChallengeId" Challenge CORE Official M2 False;
     "IsChallengeStartedByChallengeIndex" Challenge CORE Official M2 False;
-    "IsChannellerSlabLoopDungeonConditionSelected" Activity STUB Official M8 False;
-    "IsEffigyChallengeConditionSelected" Activity STUB Official M8 False;
+    "IsChannellerSlabLoopDungeonConditionSelected" Activity ACTIVITY Official M8 False;
+    "IsEffigyChallengeConditionSelected" Activity ACTIVITY Official M8 False;
     "IsFungusCaptured" Activity STUB Official M8 MinusOne;
     "IsGalleryStart" Play PLAY Official M8 False;
     "IsGroupDead" Group CORE Official M2 False;
@@ -564,7 +564,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "WinterCampSnowDriftInteract" Activity STUB Official M8 Zero;
     "sendCloseCommonTipsToClient" Scene CORE Official M2 Zero;
     "sendShowCommonTipsToClient" Scene CORE Official M2 Zero;
-    "updateBundleMarkShowStateByGroupId" Activity STUB Official M8 Zero;
+    "updateBundleMarkShowStateByGroupId" Activity EXPLORATION Official M8 MinusOne;
 };
 
 #[cfg(test)]

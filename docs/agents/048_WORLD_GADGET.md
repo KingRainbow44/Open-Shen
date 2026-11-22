@@ -2668,3 +2668,19 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   and blossom chest claims the visibility and distance checks. Other blossom chests still refuse.
 - [11-22-2026] (00:09:02) No gadget gets 051's `GadgetPlayComp`: its config is server-only
   (`079#gadget-play-configs`); the gadget play `ScriptLib` calls answer official's failure (053).
+- [11-21-2026] (23:55:14) Design, for 053's `CreateChannellerSlabCampRewardGadget`
+  (`feat/script-effigy-channeller-bindings`): `reward.rs` holds `GeneralReward` (official
+  `GroupGadgetGeneralRewardParam`: a reward id, the qualified uids, those still to take),
+  inserted on a spawned gadget; `scene_gadget_info` fills `SceneGadgetInfo.general_reward` from
+  it. `GadgetGeneralRewardInfoNotify` (7.2 id 23495) is left to the take, as official. Not
+  built: taking it (`GadgetInteractReq` with `INTERACT_TYPE_GENERAL_REWARD`, the grant,
+  `EVENT_GENERAL_REWARD_TAKEN` and the die at the last taker) and official's world reward points.
+  Test: `a_general_reward_gadget_shows_its_uids_on_its_appear_without_a_notify`.
+- [11-22-2026] (00:35:02) On `feat/script-effigy-channeller-bindings`: `reward.rs` as designed, without a reason
+  field. Test seen failing first. Not run in-game.
+- [11-22-2026] (02:52:35) Review fixes on `feat/script-effigy-channeller-bindings`: `put_general_reward` is gone; the component alone is
+  inserted and the appear carries it, since official sends `GadgetGeneralRewardInfoNotify` only
+  from `GadgetGeneralRewardComp::interact`. For the take path: official
+  `CreateChannellerSlabCampRewardGadget` sets `dead_time` 0, `destroy_cd` 10 and `item_limit_type`
+  1503, which is `ITEM_LIMIT_ACTIVITY_CHANNELLER_SLAB` (hk4e-sources' `ItemLimitType`), not a
+  reason; `GeneralReward` holds none of the three until the take reads them.

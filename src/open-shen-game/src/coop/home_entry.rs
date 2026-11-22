@@ -1,0 +1,697 @@
+//! Entering a home on this game: the `EnterHome` executor, starting the home and its admission.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use open_shen_ecs::prelude::{
+    Component, Entity, GameData, PlayerIndex, PlayerUid, Recipient, Registrar, Resource, WallClock,
+    World, WorldKind, WorldOwner, send,
+};
+use open_shen_feature_home::{EnterHome, EnterTarget};
+use open_shen_feature_match::match_state::MatchState;
+use open_shen_proto::game::{FriendEnterHomeOption, TryEnterHomeRsp};
+use open_shen_types::{PointId, Retcode, Uid, UnixMillis};
+use open_shen_world_combat::InCombat;
+use open_shen_world_home::HomeVisitorKicked;
+use open_shen_world_home::module::current_module;
+use open_shen_world_home::root::{HomeOwnerCard, home_root};
+use open_shen_world_home::scenes::born_dest;
+use open_shen_world_home::visitors::admission;
+use open_shen_world_play::gallery::any_running;
+use open_shen_world_scene::enter::{
+    Arrival, ScenePresence, TransferDest, in_dungeon, in_own_main_world, is_entering,
+    set_return_location,
+};
+use open_shen_world_scene::location::PlayerLocation;
+use open_shen_world_scene::team::current_avatar;
+use open_shen_world_scene::world::WorldState;
+use tracing::debug;
+
+use super::admit::{AllowedGuests, CoopReason, coop_reason};
+use super::judge::{MpRefusal, blocking_quests};
+use super::{CoopTimes, Target};
+use crate::runtime::{RuntimeEnv, WorldCx, WorldHandle, WorldKey, defer};
+use crate::save::{LeaveReason, leave_world};
+use crate::seam::home::apply_pending;
+use crate::seam::home_world::{OwnerFacts, apply_owner_facts, owner_facts};
+
+/// Official `checkTryEnterInfo` forgets a try after 10 s.
+const TRY_ENTER_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Called by the seam's home glue, which only runs with both home plugins.
+pub(crate) fn register(r: &mut Registrar) {
+    r.on_intent(enter_home);
+    r.on_event(visitor_kicked);
+}
+
+pub(crate) fn home_key(owner: Uid) -> WorldKey {
+    WorldKey {
+        kind: WorldKind::Home,
+        owner,
+    }
+}
+
+/// Where each allowed visitor arrives, taken with its allowance by `home_admits`.
+#[derive(Resource, Debug, Default)]
+struct HomeArrivals(BTreeMap<Uid, EnterTarget>);
+
+/// A `TryEnterHomeReq` waiting for its verdict; official `try_enter_home_uid_` and its time.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+struct TryingHome {
+    owner: Uid,
+    until: UnixMillis,
+}
+
+/// 075's intent, on the visitor's world: checks here, the verdict in the home, then the move.
+fn enter_home(world: &mut World, intent: EnterHome) {
+    let EnterHome { uid, owner, target } = intent;
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    if let Err(refusal) = visitor_refusal(world, player, owner) {
+        return answer(world, uid, owner, Err(refusal));
+    }
+
+    let until = world
+        .resource::<WallClock>()
+        .now()
+        .saturating_add(TRY_ENTER_TIMEOUT);
+    world.entity_mut(player).insert(TryingHome { owner, until });
+
+    let facts = (owner == uid).then(|| owner_facts(world, player));
+    defer(world, move |cx| {
+        let env = cx.env().clone();
+        cx.env().login.spawn(async move {
+            let verdict = verdict(&env, uid, owner, target, facts).await;
+            let Some(world) = env.login.locator.world_of(uid) else {
+                return debug!("home verdict for {uid}, who is gone, dropped");
+            };
+            if let Err(error) = world.run(move |cx| conclude(cx, uid, owner, verdict)).await {
+                debug!("home verdict for {uid} not delivered: {error}");
+            }
+        });
+    });
+}
+
+/// Official combat check and `checkEnterHomeAvailability`, a pending try, then the friendship.
+pub(crate) fn visitor_refusal(world: &World, player: Entity, owner: Uid) -> Result<(), MpRefusal> {
+    let refuse = |retcode| {
+        Err(MpRefusal {
+            retcode,
+            params: Vec::new(),
+        })
+    };
+
+    let avatar = current_avatar(world, player);
+    if avatar.is_some_and(|avatar| world.get::<InCombat>(avatar).is_some()) {
+        return refuse(Retcode::HOME_IN_COMBAT);
+    }
+    if world
+        .get::<MatchState>(player)
+        .is_some_and(|state| !state.is_idle())
+    {
+        return refuse(Retcode::HOME_IN_MATCH);
+    }
+    if in_dungeon(world, player) {
+        return refuse(Retcode::HOME_IN_DUNGEON);
+    }
+    if gallery_started(world, player) {
+        return refuse(Retcode::HOME_ANY_GALLERY_STARTED);
+    }
+    let blocking = blocking_quests(world, player);
+    if !blocking.is_empty() {
+        return Err(MpRefusal {
+            retcode: Retcode::HOME_QUEST_BLOCK_HOME,
+            params: blocking,
+        });
+    }
+    let now = world.resource::<WallClock>().now();
+    let trying = world.get::<TryingHome>(player);
+    if trying.is_some_and(|trying| now < trying.until) || is_entering(world, player) {
+        return refuse(Retcode::HOME_IN_TRY_ENTER_PROCESS);
+    }
+    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
+    if uid != Some(owner) && !is_friend(world, player, owner) {
+        return refuse(Retcode::NOT_FRIEND);
+    }
+
+    Ok(())
+}
+
+/// Official `PlayerSceneComp::checkHomeAvailability`: a gallery in a scene of the own world.
+fn gallery_started(world: &World, player: Entity) -> bool {
+    let owner = world.resource::<WorldState>().owner;
+    if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
+        return false;
+    }
+    world.get::<ScenePresence>(player).is_some_and(|presence| {
+        presence.kind.world_kind() != WorldKind::Home && any_running(world, presence.scene)
+    })
+}
+
+#[cfg(feature = "feature-social")]
+fn is_friend(world: &World, player: Entity, other: Uid) -> bool {
+    open_shen_feature_social::cache::is_friend(world, player, other)
+}
+
+#[cfg(not(feature = "feature-social"))]
+fn is_friend(_: &World, _: Entity, _: Uid) -> bool {
+    false
+}
+
+/// Off the world task: the owner's home started here if need be, then its judgement.
+async fn verdict(
+    env: &RuntimeEnv,
+    uid: Uid,
+    owner: Uid,
+    target: EnterTarget,
+    facts: Option<OwnerFacts>,
+) -> Result<(), Retcode> {
+    let facts = match facts {
+        Some(facts) => Some(facts),
+        None if env.directory.get(home_key(owner)).is_some() => None,
+        // Nothing saves a home yet, so only an online owner's facts can build one.
+        None => Some(
+            online_facts(env, owner)
+                .await
+                .ok_or(Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME)?,
+        ),
+    };
+    let home = start_home(env, owner, facts).await?;
+    let online = env.login.locator.world_of(owner).is_some();
+    let judged = home.run(move |cx| judge_entry(cx.world, uid, target, online));
+    judged.await.unwrap_or(Err(Retcode::FAIL))
+}
+
+async fn online_facts(env: &RuntimeEnv, owner: Uid) -> Option<OwnerFacts> {
+    let world = env.login.locator.world_of(owner)?;
+    let facts = world.run(move |cx| {
+        let player = cx.world.resource::<PlayerIndex>().get(owner)?;
+        Some(owner_facts(cx.world, player))
+    });
+    facts.await.ok().flatten()
+}
+
+/// The owner's home world here: `facts` first, so a queued first realm can't shadow them.
+pub(crate) async fn start_home(
+    env: &RuntimeEnv,
+    owner: Uid,
+    facts: Option<OwnerFacts>,
+) -> Result<WorldHandle, Retcode> {
+    let home = env.directory.get_or_start(home_key(owner), env);
+    let started = home.run(move |cx| {
+        if let Some(facts) = facts {
+            apply_owner_facts(cx.world, &facts);
+        }
+        apply_pending(cx);
+    });
+    started.await.map_err(|error| {
+        debug!("home of {owner} did not start: {error}");
+        Retcode::FAIL
+    })?;
+    Ok(home)
+}
+
+/// On the home: official `onServerGetFriendEnterHomeOptionRsp`, then `HomeWorld::canTryEnter`.
+pub(crate) fn judge_entry(
+    world: &mut World,
+    uid: Uid,
+    target: EnterTarget,
+    owner_online: bool,
+) -> Result<(), Retcode> {
+    let owner = world.resource::<WorldOwner>().uid;
+    if uid != owner {
+        let option = home_root(world)
+            .and_then(|root| world.get::<HomeOwnerCard>(root))
+            .map_or(0, |card| card.enter_option);
+        match FriendEnterHomeOption(option as i32) {
+            FriendEnterHomeOption::DIRECT => {}
+            FriendEnterHomeOption::REFUSE => return Err(Retcode::HOME_HOME_REFUSE_GUEST_ENTER),
+            // The 7.2 apply result request has no cmd id, so an online owner cannot be asked.
+            _ if owner_online => return Err(Retcode::HOME_HOME_REFUSE_GUEST_ENTER),
+            _ => return Err(Retcode::HOME_OWNER_OFFLINE),
+        }
+    }
+    if current_module(world).is_none() {
+        return Err(Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME);
+    }
+    let now = world.resource::<WallClock>().now();
+    let allowed = world.get_resource_or_init::<AllowedGuests>().uids(now);
+    admission(world, uid, &allowed)?;
+
+    let ttl = world
+        .get_resource::<CoopTimes>()
+        .copied()
+        .unwrap_or_default();
+    let until = now.saturating_add(ttl.enter_ttl);
+    world.resource_mut::<AllowedGuests>().allow(uid, until);
+    world
+        .get_resource_or_init::<HomeArrivals>()
+        .0
+        .insert(uid, target);
+    Ok(())
+}
+
+/// Back on the visitor's world: the answer, then the move an allowed verdict starts.
+fn conclude(cx: &mut WorldCx<'_>, uid: Uid, owner: Uid, verdict: Result<(), Retcode>) {
+    let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    let Some(outcome) = settle(cx.world, player, owner, verdict) else {
+        return debug!("home verdict for {uid} without its pending try, dropped");
+    };
+    let allowed = outcome.is_ok();
+    answer(cx.world, uid, owner, outcome);
+    if allowed {
+        let home = LeaveReason::Transfer(Target::Home(owner));
+        defer(cx.world, move |cx| leave_world(cx, uid, home));
+    }
+}
+
+/// Official `onServerTryEnterHomeRsp`: only the pending try's verdict, rechecked; `None` drops it.
+fn settle(
+    world: &mut World,
+    player: Entity,
+    owner: Uid,
+    verdict: Result<(), Retcode>,
+) -> Option<Result<(), MpRefusal>> {
+    let pending = world.get::<TryingHome>(player);
+    if pending.is_none_or(|pending| pending.owner != owner) {
+        return None;
+    }
+    world.entity_mut(player).remove::<TryingHome>();
+
+    let outcome = match verdict {
+        Ok(()) => visitor_refusal(world, player, owner),
+        Err(retcode) => Err(MpRefusal {
+            retcode,
+            params: Vec::new(),
+        }),
+    };
+    if outcome.is_ok() {
+        remember_return(world, player);
+    }
+
+    Some(outcome)
+}
+
+/// Official `setMyCurSceneId` before the move, so leaving the home or relogging lands here.
+fn remember_return(world: &mut World, player: Entity) {
+    if !in_own_main_world(world, player) {
+        return;
+    }
+    let Some(scene_id) = world.get::<ScenePresence>(player).map(|at| at.scene_id) else {
+        return;
+    };
+    let location = world
+        .get::<PlayerLocation>(player)
+        .copied()
+        .unwrap_or_default();
+    let (pos, rot) = (location.last_valid_pos, location.last_valid_rot);
+    set_return_location(world, player, scene_id, pos, rot);
+}
+
+fn answer(world: &mut World, uid: Uid, owner: Uid, outcome: Result<(), MpRefusal>) {
+    let (retcode, param_list) = match outcome {
+        Ok(()) => (Retcode::SUCC, Vec::new()),
+        Err(refusal) => (refusal.retcode, refusal.params),
+    };
+    let rsp = TryEnterHomeRsp {
+        retcode: retcode.0,
+        target_uid: owner.0,
+        param_list,
+        ..TryEnterHomeRsp::default()
+    };
+    send(world, Recipient::Player(uid), rsp);
+}
+
+/// The login half of a transfer into `owner`'s home: its world and where the visitor arrives.
+pub(crate) async fn admit_home(
+    env: &RuntimeEnv,
+    uid: Uid,
+    owner: Uid,
+) -> Result<(WorldHandle, Arrival), Retcode> {
+    let home = env.directory.get(home_key(owner)).ok_or(Retcode::FAIL)?;
+    let admitted = home.run(move |cx| home_admits(cx.world, uid)).await;
+    let arrival = admitted.map_err(|error| {
+        debug!("{uid} could not reach the home of {owner}: {error}");
+        Retcode::FAIL
+    })??;
+    Ok((home, arrival))
+}
+
+/// On the home: the visitor's allowance consumed into an arrival at its requested spot.
+pub(crate) fn home_admits(world: &mut World, uid: Uid) -> Result<Arrival, Retcode> {
+    let now = world.resource::<WallClock>().now();
+    let ttl = world
+        .get_resource::<CoopTimes>()
+        .copied()
+        .unwrap_or_default();
+    let until = now.saturating_add(ttl.enter_ttl);
+    let mut allowed = world.get_resource_or_init::<AllowedGuests>();
+    if !allowed.reserve(uid, now, until) {
+        return Err(Retcode::FAIL);
+    }
+    let target = world
+        .get_resource_or_init::<HomeArrivals>()
+        .0
+        .remove(&uid)
+        .unwrap_or(EnterTarget::Default);
+    let dest = arrival_dest(world, target).ok_or(Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME)?;
+    Ok(Arrival {
+        dest,
+        reason: coop_reason(CoopReason::EnterHome, false, None),
+    })
+}
+
+/// The current exterior's born pose, its main house, or one of its scene points.
+fn arrival_dest(world: &World, target: EnterTarget) -> Option<TransferDest> {
+    let module = current_module(world)?;
+    let scene_id = module.exterior;
+    let exterior = module.scenes.get(&scene_id)?;
+    let born = born_dest(exterior);
+    let dest = match target {
+        EnterTarget::MainHouse => match exterior.main_house {
+            Some(house) => TransferDest::Pos {
+                scene_id,
+                pos: house.pose.pos,
+                rot: Some(house.pose.rot),
+            },
+            None => born,
+        },
+        EnterTarget::Point(point) => {
+            let point_id = PointId(point);
+            let data = &world.resource::<GameData>().0;
+            let points = data.scene().points.get(&scene_id);
+            match points.and_then(|points| points.get(point_id)) {
+                Some(_) => TransferDest::Point { scene_id, point_id },
+                None => born,
+            }
+        }
+        EnterTarget::Default | EnterTarget::SafePoint => born,
+    };
+    Some(dest)
+}
+
+/// 052 told the visitor it was kicked; it goes back to its own world.
+fn visitor_kicked(world: &mut World, event: &HomeVisitorKicked) {
+    let uid = event.uid;
+    let own = LeaveReason::Transfer(Target::Player(uid));
+    defer(world, move |cx| leave_world(cx, uid, own));
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use open_shen_ecs::prelude::{Registrar, Registry, SaveEnvelope, WorldInit, WorldRole};
+    use open_shen_feature_match::match_state::MatchTarget;
+    use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
+    use open_shen_types::{DungeonId, SceneId, Vec3};
+    use open_shen_world_dungeon::def::DungeonKind;
+    use open_shen_world_home::module::choose_first_module;
+    use open_shen_world_home::root::HomeLevel;
+    use open_shen_world_scene::enter::{LeavingWorld, TransferReason};
+    use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::location::SavedPresence;
+
+    use super::*;
+    use crate::coop::testing::{self, GUEST, HOST, NOW, into_dungeon};
+    use crate::runtime::HomeFact;
+    use crate::runtime::testing::{LEVEL, env, fixture_pack};
+
+    const OWNER: Uid = HOST;
+
+    fn registry() -> Registry {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(open_shen_world_home::PLUGIN);
+        registrar.add(open_shen_feature_home::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        registrar.persist(LEVEL);
+        registrar.finish().unwrap()
+    }
+
+    fn real_pack() -> Option<ResourcePack> {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+            return None;
+        };
+        let dir = PackDir::open(&ResourcesConfig { path: path.into() }).unwrap();
+        Some(ResourcePack::load_from(&dir, &Area::ALL).unwrap())
+    }
+
+    /// `OWNER`'s home over `pack`, with `players` restored in it.
+    fn home(pack: ResourcePack, players: &[Uid]) -> World {
+        let registry = Arc::new(registry());
+        let init = WorldInit {
+            owner: OWNER,
+            kind: WorldKind::Home,
+            seed: 1,
+            data: Arc::new(pack),
+            now: NOW,
+        };
+        let mut world = registry.new_world(&init, &|_| {}).world;
+        for &uid in players {
+            let role = if uid == OWNER {
+                WorldRole::Owner
+            } else {
+                WorldRole::Guest
+            };
+            let envelope = SaveEnvelope::default();
+            registry
+                .restore_player(&mut world, uid, &envelope, role)
+                .unwrap();
+        }
+        world
+    }
+
+    fn retcode(result: Result<(), MpRefusal>) -> Result<(), Retcode> {
+        result.map_err(|refusal| refusal.retcode)
+    }
+
+    fn trying(world: &mut World, player: Entity, owner: Uid) {
+        let until = NOW.saturating_add(TRY_ENTER_TIMEOUT);
+        world.entity_mut(player).insert(TryingHome { owner, until });
+    }
+
+    fn set_option(world: &mut World, option: FriendEnterHomeOption) {
+        let root = home_root(world).unwrap();
+        world.get_mut::<HomeOwnerCard>(root).unwrap().enter_option = option.0 as u32;
+    }
+
+    #[test]
+    fn a_visitor_in_a_dungeon_or_on_the_move_is_refused() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        assert_eq!(visitor_refusal(&world, player, HOST), Ok(()));
+
+        world.entity_mut(player).insert(LeavingWorld);
+        let moving = retcode(visitor_refusal(&world, player, HOST));
+        world.entity_mut(player).remove::<LeavingWorld>();
+        into_dungeon(&mut world, player, DungeonKind::Fight);
+        let in_dungeon = retcode(visitor_refusal(&world, player, HOST));
+
+        assert_eq!(moving, Err(Retcode::HOME_IN_TRY_ENTER_PROCESS));
+        assert_eq!(in_dungeon, Err(Retcode::HOME_IN_DUNGEON));
+    }
+
+    #[test]
+    fn another_players_home_needs_a_friendship() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+
+        assert_eq!(
+            retcode(visitor_refusal(&world, player, GUEST)),
+            Err(Retcode::NOT_FRIEND)
+        );
+    }
+
+    #[test]
+    fn a_visitor_in_a_match_is_refused_before_its_dungeon() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        into_dungeon(&mut world, player, DungeonKind::Fight);
+        let starting = MatchState::Starting {
+            target: MatchTarget::Dungeon(DungeonId(1)),
+        };
+        world.entity_mut(player).insert(starting);
+
+        let refused = retcode(visitor_refusal(&world, player, HOST));
+
+        assert_eq!(refused, Err(Retcode::HOME_IN_MATCH));
+    }
+
+    #[test]
+    fn a_second_try_waits_for_the_first_until_it_times_out() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        trying(&mut world, player, HOST);
+
+        let pending = retcode(visitor_refusal(&world, player, HOST));
+        let later = NOW.saturating_add(TRY_ENTER_TIMEOUT);
+        world.resource_mut::<WallClock>().set(later);
+        let expired = retcode(visitor_refusal(&world, player, HOST));
+
+        assert_eq!(pending, Err(Retcode::HOME_IN_TRY_ENTER_PROCESS));
+        assert_eq!(expired, Ok(()));
+    }
+
+    #[test]
+    fn a_verdict_without_its_pending_try_is_dropped() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+
+        let untried = settle(&mut world, player, HOST, Ok(()));
+        trying(&mut world, player, GUEST);
+        let other_home = settle(&mut world, player, HOST, Ok(()));
+
+        assert_eq!(untried, None);
+        assert_eq!(other_home, None);
+        assert!(world.get::<TryingHome>(player).is_some());
+    }
+
+    #[test]
+    fn an_allowed_verdict_is_refused_after_the_visitor_went_into_a_dungeon() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        trying(&mut world, player, HOST);
+        into_dungeon(&mut world, player, DungeonKind::Fight);
+
+        let settled = settle(&mut world, player, HOST, Ok(()));
+
+        assert_eq!(settled.map(retcode), Some(Err(Retcode::HOME_IN_DUNGEON)));
+        assert!(world.get::<TryingHome>(player).is_none());
+    }
+
+    #[test]
+    fn an_allowed_verdict_keeps_the_spot_a_resume_from_the_home_comes_back_to() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let location = PlayerLocation {
+            last_valid_pos: Vec3::new(10.0, 20.0, 30.0),
+            last_valid_rot: Vec3::new(0.0, 90.0, 0.0),
+            ..PlayerLocation::default()
+        };
+        world.entity_mut(player).insert(location);
+        trying(&mut world, player, HOST);
+
+        let settled = settle(&mut world, player, HOST, Ok(()));
+
+        let saved = world.get::<SavedPresence>(player).copied().unwrap();
+        assert_eq!(settled, Some(Ok(())));
+        assert_eq!(saved.prev_scene, Some(SceneId(3)));
+        assert_eq!(
+            (saved.prev_pos, saved.prev_rot),
+            (location.last_valid_pos, location.last_valid_rot)
+        );
+        assert!(saved.resume_at_prev);
+    }
+
+    #[test]
+    fn a_friend_is_turned_away_by_the_homes_option() {
+        let mut world = home(fixture_pack(), &[]);
+        let judge =
+            |world: &mut World, online| judge_entry(world, GUEST, EnterTarget::Default, online);
+
+        set_option(&mut world, FriendEnterHomeOption::REFUSE);
+        let refused = judge(&mut world, false);
+        set_option(&mut world, FriendEnterHomeOption::NEED_CONFIRM);
+        let offline = judge(&mut world, false);
+        let online = judge(&mut world, true);
+
+        assert_eq!(refused, Err(Retcode::HOME_HOME_REFUSE_GUEST_ENTER));
+        assert_eq!(offline, Err(Retcode::HOME_OWNER_OFFLINE));
+        assert_eq!(online, Err(Retcode::HOME_HOME_REFUSE_GUEST_ENTER));
+    }
+
+    #[test]
+    fn a_home_without_a_realm_takes_nobody_in() {
+        let mut world = home(fixture_pack(), &[]);
+
+        let judged = judge_entry(&mut world, OWNER, EnterTarget::Default, true);
+
+        assert_eq!(judged, Err(Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME));
+        assert_eq!(home_admits(&mut world, OWNER), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn an_allowed_friend_arrives_once_at_the_exteriors_born_pose() {
+        let Some(pack) = real_pack() else {
+            return;
+        };
+        let mut world = home(pack, &[]);
+        choose_first_module(&mut world, 1).unwrap();
+        set_option(&mut world, FriendEnterHomeOption::DIRECT);
+
+        judge_entry(&mut world, GUEST, EnterTarget::Default, false).unwrap();
+        let first = home_admits(&mut world, GUEST);
+        let again = home_admits(&mut world, GUEST);
+
+        let module = current_module(&world).unwrap();
+        let born = born_dest(&module.scenes[&module.exterior]);
+        let arrival = first.unwrap();
+        assert_eq!(arrival.dest, born);
+        assert_eq!(arrival.reason, TransferReason::EnterHome);
+        assert_eq!(again, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn the_owner_comes_home_past_its_own_refusing_option_to_the_main_house() {
+        let Some(pack) = real_pack() else {
+            return;
+        };
+        let mut world = home(pack, &[]);
+        choose_first_module(&mut world, 1).unwrap();
+        set_option(&mut world, FriendEnterHomeOption::REFUSE);
+
+        judge_entry(&mut world, OWNER, EnterTarget::MainHouse, true).unwrap();
+        let arrival = home_admits(&mut world, OWNER).unwrap();
+
+        let module = current_module(&world).unwrap();
+        let house = module.scenes[&module.exterior].main_house.unwrap();
+        let expected = TransferDest::Pos {
+            scene_id: module.exterior,
+            pos: house.pose.pos,
+            rot: Some(house.pose.rot),
+        };
+        assert_eq!(arrival.dest, expected);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_queued_first_realm_gives_way_to_the_owners_realm_and_trust_rank() {
+        let Some(pack) = real_pack() else {
+            return;
+        };
+        let mut env = env(registry());
+        env.data = Arc::new(pack);
+        let first = |world: &mut World| {
+            choose_first_module(world, 1).ok();
+        };
+        env.home_pending
+            .push(OWNER, HomeFact::FirstModule, Box::new(first));
+        let facts = OwnerFacts {
+            module: Some(2),
+            level: Some(HomeLevel { level: 5, exp: 30 }),
+            ..OwnerFacts::default()
+        };
+
+        let home = start_home(&env, OWNER, Some(facts)).await.unwrap();
+
+        let started = home.run(|cx| {
+            let root = home_root(cx.world).unwrap();
+            let module = current_module(cx.world).map(|module| module.module_id);
+            (module, cx.world.get::<HomeLevel>(root).copied())
+        });
+        let (module, level) = started.await.unwrap();
+        assert_eq!(module, Some(2));
+        assert_eq!(level, Some(HomeLevel { level: 5, exp: 30 }));
+    }
+}

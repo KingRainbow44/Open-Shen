@@ -2,6 +2,7 @@ use open_shen_types::{DungeonId, GroupId, RewardId};
 use serde::Deserialize;
 
 use crate::error::PackError;
+use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::excel::watcher::TriggerConfig;
@@ -443,6 +444,8 @@ pub struct ActivityTables {
     pub coin_collect_skills: Table<CoinCollectSkillRow>,
     pub instable_spray_buffs: Table<InstableSprayBuffRow>,
     pub expedition_challenges: Table<ExpeditionChallengeRow>,
+    pub effigy: EffigyTables,
+    pub slab: SlabTables,
 }
 
 impl ActivityTables {
@@ -458,6 +461,8 @@ impl ActivityTables {
             coin_collect_skills: table(pack, COIN_COLLECT_SKILL_EXCEL, &mut errors),
             instable_spray_buffs: table(pack, INSTABLE_SPRAY_BUFF_EXCEL, &mut errors),
             expedition_challenges: table(pack, EXPEDITION_CHALLENGE_EXCEL, &mut errors),
+            effigy: EffigyTables::load(pack, &mut errors),
+            slab: SlabTables::load(pack, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -467,7 +472,7 @@ impl ActivityTables {
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
-        vec![
+        let mut counts = vec![
             self.activities.len(),
             self.conds.len(),
             self.watchers.len(),
@@ -477,11 +482,14 @@ impl ActivityTables {
             self.coin_collect_skills.len(),
             self.instable_spray_buffs.len(),
             self.expedition_challenges.len(),
-        ]
+        ];
+        counts.extend(self.effigy.row_counts());
+        counts.extend(self.slab.row_counts());
+        counts
     }
 }
 
-fn table<R: Row + for<'de> Deserialize<'de>>(
+pub(super) fn table<R: Row + for<'de> Deserialize<'de>>(
     pack: &PackDir,
     path: &str,
     errors: &mut Vec<PackError>,

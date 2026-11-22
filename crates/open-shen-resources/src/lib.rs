@@ -110,6 +110,12 @@ pub use excel::dungeon::{
     DailyDungeonRow, DungeonChallengeRow, DungeonEntryRow, DungeonPassCond, DungeonPassRow,
     DungeonRosterPool, DungeonRosterRow, DungeonRow, DungeonSerialRow,
 };
+pub use excel::effigy::{
+    ChallengeDifficulty, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
+    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, SlabCampRow,
+    SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabOneoffDungeonRow, SlabTables,
+};
 pub use excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,
     BlossomRefreshCondType, BlossomRefreshRow, BlossomRefreshType, BlossomRewardType,
@@ -141,6 +147,7 @@ pub use excel::gcg::{
     GcgSkillRow, GcgSkillTag, GcgTables, GcgWorldLevelRow,
 };
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
+pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};
 pub use excel::home::{
     DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, FurnitureMakeRow,
     HomeAnimalRow, HomeAreaComfortRow, HomeComfortLevelRow, HomeEventRow, HomeEventType,

@@ -9,6 +9,7 @@ use open_shen_feature_exploration::blossom::BlossomReads;
 use open_shen_feature_exploration::events::{
     AranaraStateChanged, CityLevelChanged, NotifyOfferingGroup,
 };
+use open_shen_feature_exploration::group_link::{self, GroupLinkReads};
 use open_shen_feature_exploration::groups::GroupRequest;
 use open_shen_feature_exploration::investigation::{self, MonsterListing};
 use open_shen_feature_exploration::{CityId, aranara, city, explore, request};
@@ -39,13 +40,24 @@ use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::debug;
 
+use crate::coop::PlayerJoinedWorld;
+
 pub(super) fn register(r: &mut Registrar) {
     r.on_event(chest_opened);
     r.on_event(gathered);
     r.on_request(on_get_investigation_monster);
     r.on_intent(notify_offering_group);
     r.on_intent(group_request);
+    r.on_event(player_joined_world);
     r.init_world(|world, _| world.insert_resource(blossom_reads()));
+    r.init_world(|world, _| world.insert_resource(group_link_reads()));
+    #[cfg(feature = "feature-activity")]
+    if r.has(open_shen_feature_activity::PLUGIN.name) {
+        r.init_world(|world, _| {
+            world.resource_mut::<GroupLinkReads>().open_schedule = activity_schedule;
+        });
+        r.on_event(activity_settled);
+    }
 }
 
 /// The quest crossing: city levels and Aranara states, the Aranara exec and the quest's reads.
@@ -112,6 +124,44 @@ fn blossom_reads() -> BlossomReads {
         can_register,
         show_level,
     }
+}
+
+fn group_link_reads() -> GroupLinkReads {
+    GroupLinkReads {
+        group_place,
+        ..GroupLinkReads::default()
+    }
+}
+
+/// Official `notifyWorldAndOwnerData`: whoever enters gets the owner's bundles.
+fn player_joined_world(world: &mut World, event: &PlayerJoinedWorld) {
+    let Some(host) = world.resource::<PlayerIndex>().get(event.host) else {
+        return;
+    };
+
+    let notify = group_link::world_notify(world, host);
+    send(world, Recipient::Player(event.uid), notify);
+}
+
+/// Official `isActivityOpen` is `isOpening`: a record past its end but not yet settled is shut.
+#[cfg(feature = "feature-activity")]
+fn activity_schedule(world: &World, player: Entity, activity_id: u32) -> Option<u32> {
+    use open_shen_feature_activity::{ActivityId, record::Activities};
+    let record = world
+        .get::<Activities>(player)?
+        .get(ActivityId(activity_id))?;
+    let now = world.resource::<WallClock>().now();
+
+    record.is_opening(now).then_some(record.schedule_id.0)
+}
+
+#[cfg(feature = "feature-activity")]
+fn activity_settled(world: &mut World, event: &open_shen_feature_activity::ActivitySettled) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let (activity_id, schedule_id) = (event.activity_id.0, event.schedule_id.0);
+    group_link::on_activity_settled(world, player, activity_id, schedule_id);
 }
 
 /// Official `findGroupInfoConfig`'s `pos`, from the scene's block list.
@@ -457,11 +507,13 @@ fn on_get_investigation_monster(
 mod tests {
     use open_shen_ecs::persist::WorldRole;
     use open_shen_ecs::world::WorldInit;
+    use open_shen_feature_exploration::group_link::{GroupLinks, LinkedBundle};
     use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
+    use open_shen_proto::game::GroupLinkAllNotify;
     use open_shen_resources::{
         AbilityTables, AvatarTables, DropTables, ExplorationTables, GadgetRow, GadgetTables,
-        ItemTables, MonsterRow, MonsterTables, ResourcePack, SceneRow, SceneTables, Table,
-        WeaponTables,
+        GroupLinksBundleRow, ItemTables, MonsterRow, MonsterTables, ResourcePack, SceneRow,
+        SceneTables, Table, WeaponTables,
     };
     use open_shen_types::{GadgetId, SceneType, UnixMillis, Vec2};
     use open_shen_world_gadget::kill_monster;
@@ -489,6 +541,7 @@ mod tests {
     const CHEST_EXP: u32 = 5;
     const ENEMY_IN_CAMP: u32 = 1;
     const ENEMY_NOWHERE: u32 = 2;
+    const CAMP_BUNDLE: u32 = 20160112;
 
     const SCENE_3: &str = "
 scene_config = {
@@ -579,8 +632,15 @@ suites = {
             ..MonsterTables::default()
         });
         let enemies = vec![enemy(ENEMY_IN_CAMP, CAMP), enemy(ENEMY_NOWHERE, UNSCRIPTED)];
+        let bundle = GroupLinksBundleRow {
+            id: CAMP_BUNDLE,
+            group_list: vec![CAMP],
+            hint_group: CAMP,
+            ..GroupLinksBundleRow::default()
+        };
         pack.set_exploration(ExplorationTables {
             investigation_monsters: Table::from_rows("enemies", enemies).unwrap(),
+            group_link_bundles: Table::from_rows("bundles", vec![bundle]).unwrap(),
             ..ExplorationTables::default()
         });
         pack
@@ -776,6 +836,38 @@ suites = {
 
         harness.open_chest(OWNER);
         assert_eq!(harness.owner_points(), Some(CHEST_EXP));
+    }
+
+    #[test]
+    fn a_guest_joining_the_world_gets_the_owners_group_link_bundles() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(group_link_reads());
+        let links = GroupLinks {
+            bundles: [(CAMP_BUNDLE, LinkedBundle::default())].into(),
+            ..GroupLinks::default()
+        };
+        harness.world.entity_mut(harness.owner).insert(links);
+        harness.world.resource_mut::<Outbox>().take();
+
+        let joined = PlayerJoinedWorld {
+            host: OWNER,
+            uid: GUEST,
+        };
+        player_joined_world(&mut harness.world, &joined);
+
+        let [sent] = harness
+            .world
+            .resource_mut::<Outbox>()
+            .take()
+            .try_into()
+            .unwrap();
+        assert_eq!(sent.to, Recipient::Player(GUEST));
+        let notify = GroupLinkAllNotify::try_from(sent.packet).unwrap();
+        let bundle = &notify.bundle_list[0];
+        assert_eq!(
+            (bundle.bundle_id, bundle.scene_id),
+            (CAMP_BUNDLE, BIG_WORLD.0)
+        );
     }
 
     #[test]

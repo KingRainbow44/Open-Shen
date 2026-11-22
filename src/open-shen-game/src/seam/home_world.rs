@@ -1,6 +1,7 @@
 //! Home requests that need the requester's player side, run in the home world.
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_home::HomeSnapshot;
 use open_shen_feature_home::companion;
 use open_shen_feature_home::unlock::unlocks;
 use open_shen_player_core::item::{self, ActionReason, Cost};
@@ -61,9 +62,9 @@ struct EntryNotified;
 
 /// Official `Home::notifyAllDataToPlayer` from `playerEnter`, so a scene jump sends nothing.
 fn entered_home_scene(world: &mut World, event: &EnteredScene) {
-    let Some(root) = home_root(world) else {
+    if home_root(world).is_none() {
         return;
-    };
+    }
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
@@ -73,7 +74,7 @@ fn entered_home_scene(world: &mut World, event: &EnteredScene) {
 
     world.entity_mut(player).insert(EntryNotified);
     if event.uid == world.resource::<WorldOwner>().uid {
-        sync_owner_facts(world, root, player);
+        sync_owner_facts(world, player);
     }
     notify_basic_info(world, Recipient::Player(event.uid));
     let comfort = comfort::info_notify(world);
@@ -81,29 +82,71 @@ fn entered_home_scene(world: &mut World, event: &EnteredScene) {
 }
 
 /// Official `Home::onOwnerPlayerEnter`; the owner's facts win over the home's copies.
-fn sync_owner_facts(world: &mut World, root: Entity, player: Entity) {
+fn sync_owner_facts(world: &mut World, player: Entity) {
     basic::open_state::set(world, player, open_shen_feature_home::OPEN_STATE, 1);
+    let facts = owner_facts(world, player);
+    apply_owner_facts(world, &facts);
+}
 
+/// What the owner's player side tells its home, read where the owner stands.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct OwnerFacts {
+    /// The current realm, else the first one chosen.
+    pub module: Option<u32>,
+    /// `None` until the owner's snapshot has seen a trust rank.
+    pub level: Option<HomeLevel>,
+    pub unlocks: HomeUnlocks,
+    pub nickname: String,
+    pub enter_option: u32,
+}
+
+pub(crate) fn owner_facts(world: &World, player: Entity) -> OwnerFacts {
     let unlock = unlocks(world, player);
-    let nickname = basic::summary(world, player).nickname;
-    let copied = HomeUnlocks {
-        modules: unlock.modules.iter().map(|module| module.0).collect(),
-        suites: unlock.suites,
-        bgms: unlock.bgms,
+    let snapshot = HomeSnapshot::of(world, player);
+    let level = (snapshot.trust_level > 0).then_some(HomeLevel {
+        level: snapshot.trust_level,
+        exp: snapshot.exp,
+    });
+    OwnerFacts {
+        module: snapshot
+            .cur_module
+            .or(unlock.first_module)
+            .map(|module| module.0),
+        level,
+        unlocks: HomeUnlocks {
+            modules: unlock.modules.iter().map(|module| module.0).collect(),
+            suites: unlock.suites,
+            bgms: unlock.bgms,
+        },
+        nickname: basic::summary(world, player).nickname,
+        enter_option: unlock.friend_option.0 as u32,
+    }
+}
+
+/// A home with no realm yet takes the owner's at the owner's trust rank, from its default save.
+pub(crate) fn apply_owner_facts(world: &mut World, facts: &OwnerFacts) {
+    let Some(root) = home_root(world) else {
+        return;
     };
     let mut entity = world.entity_mut(root);
-    entity.insert(copied);
+    entity.insert(facts.unlocks.clone());
     if let Some(mut card) = entity.get_mut::<HomeOwnerCard>() {
-        card.enter_option = unlock.friend_option.0 as u32;
-        card.nickname = nickname;
+        card.enter_option = facts.enter_option;
+        card.nickname = facts.nickname.clone();
+    }
+    if current_module(world).is_some() {
+        return;
     }
 
-    // `HomeCreated` is sent once, and a restart drops it if the home was not loaded.
-    if let Some(first) = unlock.first_module
-        && current_module(world).is_none()
-        && let Err(error) = choose_first_module(world, first.0)
-    {
-        warn!("first home module {} refused on entry: {error}", first.0);
+    // Nothing saves a home yet, so a new home world starts from the owner's copy.
+    let Some(module) = facts.module else {
+        return;
+    };
+    if let Some(level) = facts.level {
+        world.entity_mut(root).insert(level);
+    }
+    if let Err(error) = choose_first_module(world, module) {
+        warn!("home module {module} refused for the owner's facts: {error}");
     }
 }
 
@@ -519,6 +562,76 @@ mod tests {
 
         let module = current_module(&world).map(|module| module.module_id);
         assert_eq!(module, Some(1));
+    }
+
+    #[test]
+    fn the_owners_facts_name_the_current_realm_over_the_first_one() {
+        let (mut world, players) = home(shop_pack(), MONDAY, &[OWNER]);
+        let first = HomeUnlock {
+            first_module: Some(HomeModuleId(1)),
+            ..HomeUnlock::default()
+        };
+        let snapshot = HomeSnapshot {
+            cur_module: Some(HomeModuleId(3)),
+            trust_level: 4,
+            exp: 120,
+            ..HomeSnapshot::default()
+        };
+        world.entity_mut(players[0]).insert((first, snapshot));
+
+        let facts = owner_facts(&world, players[0]);
+
+        assert_eq!(facts.module, Some(3));
+        assert_eq!(facts.level, Some(HomeLevel { level: 4, exp: 120 }));
+    }
+
+    #[test]
+    fn a_home_without_a_realm_takes_the_owners_realm_and_trust_rank() {
+        let Some(pack) = real_pack() else {
+            return;
+        };
+        let (mut world, _) = home(pack, MONDAY, &[]);
+        let facts = OwnerFacts {
+            module: Some(2),
+            level: Some(HomeLevel { level: 5, exp: 30 }),
+            nickname: "Traveler".to_owned(),
+            ..OwnerFacts::default()
+        };
+
+        apply_owner_facts(&mut world, &facts);
+
+        let root = home_root(&world).unwrap();
+        let module = current_module(&world).map(|module| module.module_id);
+        assert_eq!(module, Some(2));
+        assert_eq!(
+            world.get::<HomeLevel>(root),
+            Some(&HomeLevel { level: 5, exp: 30 })
+        );
+        assert_eq!(
+            world.get::<HomeOwnerCard>(root).unwrap().nickname,
+            "Traveler"
+        );
+    }
+
+    #[test]
+    fn a_home_with_a_realm_keeps_it_and_its_trust_rank() {
+        let Some(pack) = real_pack() else {
+            return;
+        };
+        let (mut world, _) = home(pack, MONDAY, &[]);
+        choose_first_module(&mut world, 1).unwrap();
+        let facts = OwnerFacts {
+            module: Some(2),
+            level: Some(HomeLevel { level: 5, exp: 30 }),
+            ..OwnerFacts::default()
+        };
+
+        apply_owner_facts(&mut world, &facts);
+
+        let root = home_root(&world).unwrap();
+        let module = current_module(&world).map(|module| module.module_id);
+        assert_eq!(module, Some(1));
+        assert_eq!(world.get::<HomeLevel>(root), Some(&HomeLevel::default()));
     }
 
     #[test]

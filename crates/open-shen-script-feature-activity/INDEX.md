@@ -1,7 +1,8 @@
 # Index of `open-shen-script-feature-activity/`
 
 The binding crate for feature-activity (plan 053): the schedule reads, activity push tips, the
-treasure seelie, float signal, exhibition and expedition challenge `ScriptLib` functions.
+treasure seelie and float signal, the effigy and channeller slab, the exhibition, the expedition
+challenge and the Graven Innocence photo mark `ScriptLib` functions.
 
 ## Notes
 
@@ -45,6 +46,35 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     with the 5091001 entry set as above, `tp 55 252 2790 3` and collect an energy orb of group
     133315072; the debug log reads `treasure seelie orbs <n> of 3
     for <uid>, not sent: no command`.
+- `src/effigy.rs`: The effigy reads (`GetEffigyChallengeLimitTime`,
+  `GetEffigyChallengeMonsterLevel`, `IsEffigyChallengeConditionSelected`, true in a dungeon
+  without the context) and
+  `CreateEffigyChallengeMonster` (a random monster of each pool on the first free group point of
+  its tag, its row's affixes and drop id kept, the picked affixes added),
+  `GetEffigyChallengeV2DungeonDifficulty`, the slab loop reads and
+  `CreateChannellerSlabCampRewardGadget` (the camp gadget with world-gadget's `GeneralReward`
+  for the owner), over feature-activity's `ActivityDungeon` on a 050 dungeon scene; -1 or false
+  outside one, without the scene owner or the opening activity, as official.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5014001 5014
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy 1 3 22 66`;
+    dungeon 4030 (scene 40037) loads. Pick the option on the worktop of group 240037001; the
+    challenge timer starts at 3:30 (condition 22) and the boss of pool 15007 spawns on point
+    1002 at Lv. 70 (difficulty 3's level 69 as the scene revise, on the pool row's 1) with
+    affix 5030 (condition 66).
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy2 3 2 3`;
+    challenge dungeon 4050 (scene 40061) loads. Start its challenge at the worktop of group
+    240061001; suite 3 (difficulty 2's) loads. `actdungeon effigy2 3 0` enters normal dungeon
+    4054 instead.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon slab 5 1 201 315`;
+    loop dungeon 7223 (scene 44013) loads. Pick the option on the worktop of group 244013001;
+    the challenge timer starts at 10:00 (condition 201) and the lineup replace branch of
+    condition 315 runs.
+  - [ ] **In-game:** waits on activity-loaded dynamic groups (046's `GroupReason` has no activity
+    reason): with schedule 2004001 open, `tp 234 210 1257 3` to the slab camp of group 133103293
+    and defeat its five monsters; the reward gadget (config 293007) appears with the owner as
+    its qualified taker. Taking it is not built.
 - `src/exhibition.rs`: The eleven exhibition functions over feature-activity's `exhibition`:
   key writes and clears on a scene player (-1 for an unknown key), id writes on the id's player
   (-1 without a recovered series), `ClearPermanentSeriesExhibitionData` (-1 for any series but
@@ -69,12 +99,16 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     `ScriptLib.ExpeditionChallengeEnterRegion` failure and the gate log drops
     `ExpeditionChallengeEnterRegionNotify` for the 7.2 client.
     Finish the challenge, then walk out and in again; nothing more is dropped for it.
+- `src/graven.rs`: `InvaildGravenPhotoBundleMark` on official's no-activity path (nil, nothing
+  changed): the Graven Innocence kind and its photo records are not built (053).
 - `src/lib.rs`: `PLUGIN` (`script-feature-activity`), the installer pushed into 046's
   `VmInstallers` after the core's, `ExhibitionPlays` and the challenge and gallery start and end
   subscribers.
 - `src/testing.rs`: Test harness: the owner restored (stood in or taken out of scene 3 on
   demand), group 7 of scene 3 loaded (reloadable, its `action_call` also run on a challenge
-  fail), group 8 left unloaded, one `SUMMER_TIME_2_8` activity with one push tip, an
-  `EXPEDITION` whose challenge 1 is on group 7, two treasure seelie regions (one on group 7), a
-  general gallery and a kill count challenge, operator calendar entries and the wall clock set by
-  each test, the `Record` probe.
+  fail; three points, a camp gadget in no suite), group 8 left unloaded, one `SUMMER_TIME_2_8`
+  activity with one push tip, an `EXPEDITION` whose challenge 1 is on group 7, two treasure
+  seelie regions (one on group 7), an effigy and a slab activity with their rows, a general
+  gallery and a kill count challenge, five dungeons that can be put on the scene with an
+  `ActivityDungeon`, one monster pool, operator calendar entries and the wall clock set by each
+  test, the `Record` probe.

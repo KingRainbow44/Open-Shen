@@ -13,7 +13,7 @@ list).
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_exploration`.
 - `proto/save.proto`: Save messages `BlossomsCompBin`, `CitiesCompBin`, `OfferingsCompBin`, `ExploreCompBin`,
   `ReputationCompBin`, `InvestigationCompBin`, `TribesCompBin`, `HuntingCompBin`, `AranaraCompBin`,
-  `FishingCompBin` and `RoutineCompBin`; pinned by `proto/schema.lock`.
+  `FishingCompBin`, `RoutineCompBin` and `GroupLinkCompBin`; pinned by `proto/schema.lock`.
 - `src/aranara.rs`: `AranaraCollections` (official `PlayerAranaraCollectionComp`): `set_state`,
   `state` and `is_valid` (the seam's quest reads), the script count and receive-all calls,
   `AranaraCollectionDataNotify` (rank 6700).
@@ -47,6 +47,19 @@ list).
     relog and enter fishing again; that rod is preselected.
   - [ ] **In-game:** once the seam calls `modify_reward_by_talent` on a catch, fish in Inazuma
     with the talent's avatar owned; some catches pay one extra fish.
+- `src/group_link.rs`: `GroupLinks` (the bundle half of official `PlayerGroupLinkComp`) on the
+  world owner: `register`, `unregister`, `activate`, `deactivate`, `finish` (its `FINISH` drop
+  under `GROUP_LINK_BUNDLE_FINISH`), `set_mark_shown`, `on_activity_settled`, `clear`,
+  `bundle_of_group`, the login drop of closed activities' bundles, `GroupLinkReads` and
+  `GroupLinkAllNotify` (rank 5800, `world_notify` for a guest entering the owner's world).
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog, then `grouplink register 20160112 2016
+    @<uid>` (scene 3) and relog again; the Vintage camp mark near `tp 2031 230 -686 3` still
+    shows on the map. The mark shown at register is unverified: it reads the 7.2
+    `isDefaultShowMark`, which AstaPS-Resource names `showAreaOnMap` (017).
+  - [ ] **In-game:** with bundle 20160112 registered as above, run `open-shen-cli activity
+    calendar remove activity 2016001` and relog; the camp mark is gone and group 133001184 no
+    longer loads at `tp 2031 230 -686 3`.
 - `src/groups.rs`: `GroupRequest`, the dynamic groups registered or unregistered for the owner.
 - `src/hunting.rs`: Bounties, official `PlayerHuntingComp` and `HuntingRecord`: the weekly
   offers, the take, claim and give up requests, the clue chase on `HuntingReads` and its feeds,
@@ -74,7 +87,8 @@ list).
     can be claimed from the offering menu, one time only.
 - `src/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids, read
   through player-core's `is_open` (a `defaultState` row is open unstored).
-- `src/persist.rs`: Save parts `feature-exploration/blossom` and `/explore` (world owner), `/city`,
+- `src/persist.rs`: Save parts `feature-exploration/blossom`, `/explore` and `/group-link` (world
+  owner), `/city`,
   `/offering`, `/reputation`, `/investigation`, `/tribal`, `/hunting`, `/aranara`, `/fishing` and
   `/routine`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
@@ -96,7 +110,7 @@ list).
     entry, raise the Dragonspine tree to its routine level; the routine markers show, clearing
     one pays its reward and the next 04:00 Monday redraws them.
 - `src/testing.rs`: Test-only `Harness` over a hand-built city, statue, blossom, offering,
-  handbook, tribe, bounty, Aranara, routine and enemy pack, recording this crate's events and intents.
+  handbook, tribe, bounty, Aranara, routine, group link and enemy pack, recording this crate's events and intents.
 - `src/tribal.rs`: `Tribes`, Natlan's recovered tribe reputation: `add_exp` (fed by tribe exp
   items), `finish_num`, the level, explore and parent quest claims and `TribalRules`.
   - [ ] **In-game:** once the tribal messages are recovered, in Natlan, open an unlocked tribe's

@@ -68,6 +68,17 @@ impl AllowedGuests {
         true
     }
 
+    /// Uids with a valid allowance or an arrival not in yet, as 052's `admission` counts them.
+    #[cfg_attr(
+        not(all(feature = "world-home", feature = "feature-home")),
+        expect(dead_code)
+    )]
+    pub fn uids(&self, now: UnixMillis) -> BTreeSet<Uid> {
+        let allowed = self.allowed.iter().chain(&self.arriving);
+        let valid = allowed.filter(|(_, until)| now < **until);
+        valid.map(|(uid, _)| *uid).collect()
+    }
+
     fn has_allowance(&self, uid: Uid, now: UnixMillis) -> bool {
         self.allowed.get(&uid).is_some_and(|until| now < *until)
     }
@@ -132,7 +143,7 @@ pub(crate) enum Admission {
     },
 }
 
-/// The match, home and cross-world moves that raise the other variants are not built yet.
+/// Match joins, kicks, a host leaving and cross-world moves do not raise their variants yet.
 #[cfg_attr(not(test), expect(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CoopReason {
@@ -165,10 +176,7 @@ pub(crate) async fn admit(env: &RuntimeEnv, uid: Uid, target: Target) -> Admissi
             };
         }
         Target::Player(host) => host,
-        Target::Home(owner) => {
-            warn!("{uid} was sent to the home of {owner}, which this game does not host");
-            return fallback(Retcode::FAIL);
-        }
+        Target::Home(owner) => return admit_home(env, uid, owner, fallback).await,
     };
 
     let Some(world) = env.directory.get(big(host)) else {
@@ -186,6 +194,34 @@ pub(crate) async fn admit(env: &RuntimeEnv, uid: Uid, target: Target) -> Admissi
             fallback(Retcode::MP_OWNER_NOT_ENTER)
         }
     }
+}
+
+#[cfg(all(feature = "world-home", feature = "feature-home"))]
+async fn admit_home(
+    env: &RuntimeEnv,
+    uid: Uid,
+    owner: Uid,
+    fallback: impl FnOnce(Retcode) -> Admission,
+) -> Admission {
+    match super::home_entry::admit_home(env, uid, owner).await {
+        Ok((world, arrival)) => Admission::Join {
+            world,
+            role: WorldRole::Guest,
+            arrival,
+        },
+        Err(retcode) => fallback(retcode),
+    }
+}
+
+#[cfg(not(all(feature = "world-home", feature = "feature-home")))]
+async fn admit_home(
+    _: &RuntimeEnv,
+    uid: Uid,
+    owner: Uid,
+    fallback: impl FnOnce(Retcode) -> Admission,
+) -> Admission {
+    warn!("{uid} was sent to the home of {owner}, which this build cannot host");
+    fallback(Retcode::FAIL)
 }
 
 /// On the host's world: consumes the guest's allowance and holds its slot in one step.
@@ -338,6 +374,13 @@ pub(crate) fn arrived(world: &mut World, guest: Uid) {
         except: Some(guest),
     };
     send(world, others, pre_enter(guest, nickname, State::START));
+}
+
+/// A home visitor's arrival slot freed, so 052's `admission` stops counting it.
+pub(crate) fn arrived_home(world: &mut World, visitor: Uid) {
+    if let Some(mut allowed) = world.get_resource_mut::<AllowedGuests>() {
+        allowed.arriving.remove(&visitor);
+    }
 }
 
 /// Official `playerEnter` at the guest's `SceneInitFinishReq`; the others' enter line waits.

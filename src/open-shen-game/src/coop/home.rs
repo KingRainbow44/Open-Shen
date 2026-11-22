@@ -1,14 +1,16 @@
-//! Home worlds so far: the claim one holds, node's drop of it, and cross-world moves.
+//! Home worlds: the claim one holds, node's drop of it, cross-world moves and leaving a home.
 
 use open_shen_data::DataVersion;
 use open_shen_ecs::prelude::{GameData, PlayerIndex, Registrar, Resource, World, WorldKind};
+use open_shen_proto::game::PlayerQuitFromHomeNotify;
+use open_shen_proto::game::player_quit_from_home_notify::QuitReason;
 use open_shen_transport::proto::DropHomeNotify;
 use open_shen_types::{SceneId, Uid, Vec3};
 use open_shen_world_scene::enter::{LeavingWorld, TransferDest, set_return_location};
 use open_shen_world_scene::events::CrossWorldTransfer;
 use tracing::{debug, warn};
 
-use super::Target;
+use super::{Target, send_now};
 use crate::runtime::{RuntimeEnv, WorldCx, WorldKey, defer};
 use crate::save::{LeaveReason, leave_world};
 
@@ -69,6 +71,22 @@ fn back_to_own_world(cx: &mut WorldCx<'_>, uid: Uid, at: Option<(SceneId, Vec3, 
     if let Some((scene_id, pos, rot)) = at {
         set_return_location(cx.world, player, scene_id, pos, rot);
     }
+    if cx.key().kind == WorldKind::Home {
+        return leave_home(cx, uid);
+    }
+    leave_world(cx, uid, LeaveReason::Transfer(Target::Player(uid)));
+}
+
+/// Official `quitHome`: the quit notify straight onto the session, then the own world.
+pub(crate) fn leave_home(cx: &mut WorldCx<'_>, uid: Uid) {
+    if cx.world.resource::<PlayerIndex>().get(uid).is_none() {
+        return;
+    }
+    let quit = PlayerQuitFromHomeNotify {
+        reason: QuitReason::BACK_TO_MY_WORLD,
+        ..PlayerQuitFromHomeNotify::default()
+    };
+    send_now(cx, uid, quit.into());
     leave_world(cx, uid, LeaveReason::Transfer(Target::Player(uid)));
 }
 
