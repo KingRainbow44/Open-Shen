@@ -5,7 +5,7 @@ use open_shen_player_core::avatar::by_guid_with_trials;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::{
     TeamId, add_backup, change_avatar, choose_team, del_backup, lock, rename, set_mp_team,
-    set_up_team,
+    set_up_team, specified,
 };
 use open_shen_proto::game::{
     AddBackupAvatarTeamReq, AddBackupAvatarTeamRsp, ChangeAvatarReq, ChangeAvatarRsp,
@@ -16,11 +16,16 @@ use open_shen_proto::game::{
 use open_shen_types::{Guid, LifeState};
 use open_shen_world_combat::{Life, saved_view};
 use open_shen_world_scene::enter::{in_dungeon, is_entering};
+use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::team::{Host, OnField, allowed_avatars, current_avatar};
 
 use super::scene::retcode;
 
 pub(super) fn register(r: &mut Registrar) {
+    r.init_world(|world, _| {
+        let mut hooks = world.resource_mut::<InfoHooks>();
+        hooks.joining.push(specified::enter_scene);
+    });
     r.on_request(set_up_avatar_team);
     r.on_request(choose_cur_avatar_team);
     r.on_request(change_avatar_req);
@@ -185,6 +190,9 @@ fn check_safe_state(world: &mut World, player: Entity) -> Result<(), Retcode> {
     let current = current_avatar(world, player).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
     if dead_avatars(world).contains(&current) {
         return Err(Retcode::AVATAR_NOT_ALIVE);
+    }
+    if specified::is_specified(world, player) {
+        return Err(Retcode::IS_IN_LOCK_AVATAR_QUEST);
     }
     Ok(())
 }

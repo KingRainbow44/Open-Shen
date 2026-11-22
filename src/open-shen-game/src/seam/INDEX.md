@@ -375,8 +375,9 @@ and info hooks, and the moderation callout.
   serves both.
 - `team.rs`: The `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`,
   `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: official
-  `checkIsInSafeStateForChangeTeam` (dungeon, transfer, quest lock team, current avatar alive),
-  then player-core's team requests, with avatar life from world-combat.
+  `checkIsInSafeStateForChangeTeam` (dungeon, transfer, quest lock team, current avatar alive, a
+  scene's specified avatars), then player-core's team requests, with avatar life from
+  world-combat. Player-core's `specified::enter_scene` is world-scene's `joining` hook.
   `ChangeMpTeamAvatarReq` goes to player-core's `set_mp_team` with world-scene's
   `allowed_avatars` share. `ChangeAvatarReq` first needs the avatar
   on the field (official `isMyAvatarInSceneTeam`, so only the co-op share, trial avatars
