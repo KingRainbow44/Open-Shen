@@ -149,7 +149,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** walk up to a locked waypoint and unlock it; the unlock animation plays and the
     waypoint is usable from the map at once.
 - `src/enter/state.rs`: `EnterToken`, `EnterState`, `EnterStep`, `advance`, `EnterError`.
-- `src/enter/transfer.rs`: `Entering`, `LeavingWorld`, `begin_transfer`, `begin_login_enter`,
+- `src/enter/transfer.rs`: `Entering`, `LeavingWorld`, `begin_transfer` (`FAIL` once an
+  `InfoHooks::may_enter` hook refuses the destination scene), `begin_login_enter`,
   `begin_arrival`, `jump_in_place`, the transfer guards, `set_return_location`.
   - [ ] **In-game:** a guest joins a host standing in the open world; the host's screen shows a
     short loading screen and the host stays on the same spot facing the same way afterwards
@@ -174,8 +175,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [x] **In-game:** hurt an avatar and eat a Sweet Madame (its heal hangs off the scene entity);
     the HP bar rises and the server log has no "has no ability instance" line.
 - `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar entered and left,
-  scene `despawning`, `joining` and `joined` hooks), `build_entity_info`, `ShownLook` and the avatar
-  costume notify,
+  scene `despawning`, `may_enter`, `joining` and `joined` hooks), `build_entity_info`, `ShownLook`
+  and the avatar costume notify,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
   `team_resonance_list` changes).
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees

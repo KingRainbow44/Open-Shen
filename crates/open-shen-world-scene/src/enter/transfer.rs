@@ -13,6 +13,7 @@ use crate::enter::notify::player_enter_scene_notify;
 use crate::enter::state::{EnterState, EnterToken};
 use crate::entity::VisionContext;
 use crate::events::CrossWorldTransfer;
+use crate::info::InfoHooks;
 use crate::kind::SceneKind;
 use crate::location::{PlayerLocation, SavedPresence};
 use crate::scene::{get_or_spawn_scene, scene_entity};
@@ -112,6 +113,14 @@ pub fn begin_transfer(
             return Ok(TransferStart::OtherWorld);
         }
     };
+    let hooks = &world.resource::<InfoHooks>().may_enter;
+    if !hooks
+        .iter()
+        .all(|may_enter| may_enter(world, player, dest.scene_id))
+    {
+        debug!("{player} may not enter {}", dest.scene_id);
+        return Err(Retcode::FAIL);
+    }
     let presence = *world
         .get::<ScenePresence>(player)
         .expect("can_transfer checked the presence");
@@ -360,6 +369,32 @@ mod tests {
         );
         assert!(is_entering(&harness.world, owner));
         assert!(!is_entering(&harness.world, fresh));
+    }
+
+    #[test]
+    fn a_may_enter_hook_refuses_the_transfer_before_it_starts() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .may_enter
+            .push(|_, _, scene_id| scene_id != testing::ROOM);
+        let reason = TransferReason::TransPoint;
+        let room = TransferDest::Pos {
+            scene_id: testing::ROOM,
+            pos: Vec3::ZERO,
+            rot: None,
+        };
+
+        let refused = begin_transfer(&mut harness.world, owner, room, reason);
+
+        assert_eq!(refused, Err(Retcode::FAIL));
+        assert!(!is_entering(&harness.world, owner));
+
+        let started = begin_transfer(&mut harness.world, owner, waypoint(), reason);
+
+        assert!(matches!(started, Ok(TransferStart::Started(_))));
     }
 
     #[test]

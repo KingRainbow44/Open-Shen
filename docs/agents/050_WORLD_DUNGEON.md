@@ -294,7 +294,9 @@ the stored seeds),
 `set_team_override` per player when a `DungeonTeam` is given, store `ReturnPoint` on each player
 (its current scene position, or the entry point's `tranPos` when given, then also
 `set_return_location` so a logout returns there), then
-`begin_transfer(TransferDest::Dungeon { .. }, DungeonEnter)` for each player. The player-side half (enter counts, tickets, level limits,
+`begin_transfer(TransferDest::Dungeon { .. }, DungeonEnter)` for each player, the requester first:
+its refusal fails the request at once and drops a scene this call created (official
+`enterDungeon`), a later member's is logged and skipped. The player-side half (enter counts, tickets, level limits,
 quest-gated entry) is the seam's check; `PlayerEnterDungeonReq` is a 032 transaction whose world
 check is `check_enter`.
 

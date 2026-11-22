@@ -31,6 +31,8 @@ pub struct InfoHooks {
     pub avatar_left: Vec<fn(&mut World, Entity)>,
     /// Run by `despawn_scene` while the scene and its members still exist.
     pub despawning: Vec<fn(&mut World, Entity)>,
+    /// Asked by `begin_transfer` for the destination scene; one false refuses with `FAIL`.
+    pub may_enter: Vec<fn(&World, Entity, SceneId) -> bool>,
     /// Run on the player at `SceneInitFinishReq` before its field avatars are placed.
     pub joining: Vec<fn(&mut World, Entity, SceneId)>,
     /// Run on the player at `SceneInitFinishReq` after its field avatars are placed.
