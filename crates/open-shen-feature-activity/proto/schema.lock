@@ -24,3 +24,12 @@ message CondOverrideBin
 message CondStateBin
   field 1 cond_id uint32 implicit
   field 2 state uint32 implicit
+message ExpeditionChallengeBin
+  field 1 id uint32 implicit
+  field 2 is_finished bool implicit
+  field 3 is_group_load bool implicit
+message ExpeditionDetailBin
+  field 1 challenges ExpeditionChallengeBin repeated
+  field 2 cur_challenge_id uint32 implicit
+  field 3 cur_challenge_group_id uint32 implicit
+  field 4 is_content_closed bool implicit

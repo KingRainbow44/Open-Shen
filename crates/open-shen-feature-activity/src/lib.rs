@@ -3,6 +3,7 @@
 pub mod calendar;
 pub mod cond;
 pub mod event;
+pub mod expedition;
 mod handlers;
 pub mod ids;
 pub mod index;

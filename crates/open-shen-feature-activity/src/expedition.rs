@@ -1,0 +1,604 @@
+//! Official `ExpeditionActivity`'s daily challenges: a group a day, a reward per finish.
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed, last_boundary};
+use open_shen_player_core::item::{self, ActionReason};
+use open_shen_player_quest::intent::{
+    GroupUnload, InitSuite, RegisterDynamicGroup, UnregisterDynamicGroup,
+};
+use open_shen_proto::game::activity_info::Detail;
+use open_shen_proto::game::{
+    ActionReasonType, ActivityInfoNotify, ExpeditionActivityDetailInfo,
+    ExpeditionChallengeEnterRegionNotify, ExpeditionChallengeInfo, Retcode,
+};
+use open_shen_protobuf::Message;
+use open_shen_resources::{
+    ExpeditionChallengeRow, NewActivityType, ResourcePack, TypeName, reward,
+};
+use open_shen_types::{GroupId, SceneId, UnixMillis};
+use tracing::{debug, warn};
+
+use crate::ids::ActivityId;
+use crate::info::activity_info;
+use crate::kind::ActivityKind;
+use crate::proto::{ExpeditionChallengeBin, ExpeditionDetailBin};
+use crate::record::Activities;
+use crate::send_to;
+
+pub(crate) const KIND: ActivityKind = ActivityKind {
+    on_start,
+    on_settle,
+    on_login,
+    on_daily_refresh,
+    detail,
+    ..ActivityKind::base(NewActivityType::Expedition)
+};
+
+/// Official `getMainWorldScene`: every challenge group registers in the big world.
+const MAIN_WORLD_SCENE: SceneId = SceneId(3);
+const HOUR_MS: u64 = 3_600_000;
+const HOURS_PER_DAY: u32 = 24;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum FinishRefusal {
+    /// No challenge row names the group.
+    NoChallenge(GroupId),
+    /// The record holds no challenge of that id.
+    NotStarted(u32),
+    Finished(u32),
+    Grant(Retcode),
+}
+
+/// Official `findOpenningActivity<ExpeditionActivity>`.
+pub fn opening_expedition(world: &World, player: Entity) -> Option<ActivityId> {
+    let now = world.resource::<WallClock>().now();
+    let data = world.resource::<GameData>().0.clone();
+    let expedition = TypeName::Known(NewActivityType::Expedition);
+    let mut records = world.get::<Activities>(player)?.iter();
+    let (&activity, _) = records.find(|(id, record)| {
+        let row = data.activity().activities.get(id.0);
+        record.is_opening(now) && row.is_some_and(|row| row.activity_type == expedition)
+    })?;
+
+    Some(activity)
+}
+
+/// Official `onExpeditionChallengeEnterRegion`: a challenge not finished yet hears the region.
+pub fn enter_region(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    group: GroupId,
+    is_puzzle_finished: bool,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = challenge_row(&data, group) else {
+        return debug!("expedition {activity:?}: no challenge on group {group}");
+    };
+    let detail = read(world, player, activity).unwrap_or_default();
+    let open = detail
+        .challenges
+        .iter()
+        .any(|challenge| challenge.id == row.id && !challenge.is_finished);
+    if !open {
+        return debug!(
+            "expedition {activity:?}: challenge {} absent or finished",
+            row.id
+        );
+    }
+
+    let notify = ExpeditionChallengeEnterRegionNotify {
+        id: row.id,
+        is_puzzle_finished,
+        ..ExpeditionChallengeEnterRegionNotify::default()
+    };
+    send_to(world, player, notify);
+}
+
+/// Official `onExpeditionChallengeFinished`: finished first, then paid unless past its day.
+pub fn finish_challenge(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    group: GroupId,
+) -> Result<(), FinishRefusal> {
+    let data = world.resource::<GameData>().0.clone();
+    let row = challenge_row(&data, group).ok_or(FinishRefusal::NoChallenge(group))?;
+    let mut detail = read(world, player, activity).unwrap_or_default();
+    let challenge = detail
+        .challenges
+        .iter_mut()
+        .find(|challenge| challenge.id == row.id)
+        .ok_or(FinishRefusal::NotStarted(row.id))?;
+    if challenge.is_finished {
+        return Err(FinishRefusal::Finished(row.id));
+    }
+    challenge.is_finished = true;
+    write(world, player, activity, &detail);
+
+    let now = world.resource::<WallClock>().now();
+    let open = open_time(world, player, activity, row);
+    let rules = *world.resource::<DailyRules>();
+    if now >= open && last_boundary(now, rules) != last_boundary(open, rules) {
+        debug!(
+            "expedition {activity:?}: challenge {} finished past its day",
+            row.id
+        );
+        return Ok(());
+    }
+    let items = reward::items(&data, row.reward_id).unwrap_or_else(|error| {
+        warn!(
+            "expedition challenge {} finished without its reward: {error}",
+            row.id
+        );
+        Vec::new()
+    });
+    let reason = ActionReason::new(ActionReasonType::EXPEDITION_REWARD);
+    item::check_grant(world, player, &items, reason).map_err(FinishRefusal::Grant)?;
+    item::grant(world, player, &items, reason);
+    // Official also sends `ExpeditionChallengeFinishedNotify`, which base gives no command.
+    send_info(world, player, activity);
+
+    Ok(())
+}
+
+/// Official `onPreStart` and `onStart`'s `tryRefresh`.
+fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
+    let data = world.resource::<GameData>().0.clone();
+    let rows = data.activity().expedition_challenges.iter();
+    let challenges = rows.map(|row| ExpeditionChallengeBin {
+        id: row.id,
+        ..ExpeditionChallengeBin::default()
+    });
+    let detail = ExpeditionDetailBin {
+        challenges: challenges.collect(),
+        ..ExpeditionDetailBin::default()
+    };
+    write(world, player, activity, &detail);
+    refresh_challenge(world, player, activity);
+}
+
+/// Official `closeExpeditionContent`; the base's settled info follows, so none is sent here.
+fn on_settle(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(mut detail) = read(world, player, activity) else {
+        return;
+    };
+    if detail.is_content_closed {
+        return;
+    }
+    detail.is_content_closed = true;
+    let data = world.resource::<GameData>().0.clone();
+    let mut groups = Vec::new();
+    for challenge in detail
+        .challenges
+        .iter_mut()
+        .filter(|held| held.is_group_load)
+    {
+        challenge.is_group_load = false;
+        let row = data.activity().expedition_challenges.get(challenge.id);
+        groups.extend(row.map(|row| row.group_id));
+    }
+    write(world, player, activity, &detail);
+
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    let unregister = UnregisterDynamicGroup {
+        uid,
+        scene_id: MAIN_WORLD_SCENE,
+        groups,
+        unload: GroupUnload::Now,
+    };
+    request(world, unregister);
+}
+
+/// Registrations are world runtime state; official keeps them in the scene's save.
+fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
+    let detail = read(world, player, activity).unwrap_or_default();
+    let data = world.resource::<GameData>().0.clone();
+    let loaded = detail.challenges.iter().filter(|held| held.is_group_load);
+    for challenge in loaded {
+        if let Some(row) = data.activity().expedition_challenges.get(challenge.id) {
+            register(world, player, row.group_id);
+        }
+    }
+    refresh_challenge(world, player, activity);
+}
+
+fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
+    refresh_challenge(world, player, activity);
+    send_info(world, player, activity);
+}
+
+/// The challenges, the current one and the close state; no paths, as none are built.
+fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
+    let detail = read(world, player, activity)?;
+    let data = world.resource::<GameData>().0.clone();
+    let rows = &data.activity().expedition_challenges;
+    let infos = detail.challenges.iter().map(|challenge| {
+        let open = rows
+            .get(challenge.id)
+            .map_or(UnixMillis(0), |row| open_time(world, player, activity, row));
+        ExpeditionChallengeInfo {
+            id: challenge.id,
+            open_time: secs(open),
+            is_finished: challenge.is_finished,
+            ..ExpeditionChallengeInfo::default()
+        }
+    });
+    // Official closes the content on a server-only day count; the schedule's end stands in.
+    let end = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity))
+        .map_or(UnixMillis(0), |record| record.end);
+
+    Some(Detail::ExpeditionInfo(ExpeditionActivityDetailInfo {
+        challenge_info_list: infos.collect(),
+        cur_challenge_id: detail.cur_challenge_id,
+        is_content_closed: detail.is_content_closed,
+        content_close_time: secs(end),
+        ..ExpeditionActivityDetailInfo::default()
+    }))
+}
+
+/// Official `tryRefreshChallengeGroup`, which never unregisters a past day's group.
+fn refresh_challenge(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(mut detail) = read(world, player, activity) else {
+        return;
+    };
+    let begin = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity))
+        .map(|record| record.begin);
+    let now = world.resource::<WallClock>().now();
+    let Some(begin) = begin.filter(|begin| *begin <= now) else {
+        return;
+    };
+    if detail.is_content_closed {
+        return;
+    }
+    let days = boundaries_crossed(begin, now, *world.resource::<DailyRules>());
+    let data = world.resource::<GameData>().0.clone();
+    let mut rows = data.activity().expedition_challenges.iter();
+    let today = rows.find(|row| row.unlock_time / HOURS_PER_DAY == days);
+    let today_group = today.map_or(GroupId(0), |row| row.group_id);
+    if today_group.0 == detail.cur_challenge_group_id {
+        return;
+    }
+
+    if let Some(row) = today {
+        let challenge = challenge_entry(&mut detail, row.id);
+        if !challenge.is_group_load {
+            challenge.is_group_load = true;
+            register(world, player, row.group_id);
+        }
+    }
+    detail.cur_challenge_id = today.map_or(0, |row| row.id);
+    detail.cur_challenge_group_id = today_group.0;
+    write(world, player, activity, &detail);
+}
+
+/// Official `std::map::operator[]`: the challenge, added unfinished when the record lacks it.
+fn challenge_entry(detail: &mut ExpeditionDetailBin, id: u32) -> &mut ExpeditionChallengeBin {
+    let at = detail.challenges.partition_point(|held| held.id < id);
+    if detail.challenges.get(at).is_none_or(|held| held.id != id) {
+        let added = ExpeditionChallengeBin {
+            id,
+            ..ExpeditionChallengeBin::default()
+        };
+        detail.challenges.insert(at, added);
+    }
+    &mut detail.challenges[at]
+}
+
+/// Official `registerGroups` with revise level 0, the group's saved suite kept.
+fn register(world: &mut World, player: Entity, group: GroupId) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    let register = RegisterDynamicGroup {
+        uid,
+        scene_id: MAIN_WORLD_SCENE,
+        group_id: group,
+        revise_level: 0,
+        suite: InitSuite::Keep,
+    };
+    request(world, register);
+}
+
+/// Official `findExpeditionChallengeExcelConfigByGroupId`.
+fn challenge_row(data: &ResourcePack, group: GroupId) -> Option<&ExpeditionChallengeRow> {
+    let mut rows = data.activity().expedition_challenges.iter();
+    rows.find(|row| row.group_id == group)
+}
+
+/// Official `getExpeditionChallengeOpenTime`: the begin plus `unlockTime` hours.
+fn open_time(
+    world: &World,
+    player: Entity,
+    activity: ActivityId,
+    row: &ExpeditionChallengeRow,
+) -> UnixMillis {
+    let begin = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity))
+        .map_or(0, |record| record.begin.0);
+    UnixMillis(begin + u64::from(row.unlock_time) * HOUR_MS)
+}
+
+fn read(world: &World, player: Entity, activity: ActivityId) -> Option<ExpeditionDetailBin> {
+    let record = world.get::<Activities>(player)?.get(activity)?;
+    let detail = ExpeditionDetailBin::decode(&record.detail[..]).unwrap_or_else(|error| {
+        warn!("expedition {activity:?}: unreadable detail, read as fresh: {error}");
+        ExpeditionDetailBin::default()
+    });
+    Some(detail)
+}
+
+fn write(world: &mut World, player: Entity, activity: ActivityId, detail: &ExpeditionDetailBin) {
+    let mut bytes = Vec::new();
+    detail.encode(&mut bytes);
+    if let Some(mut activities) = world.get_mut::<Activities>(player)
+        && let Some(record) = activities.records.get_mut(&activity)
+    {
+        record.detail = bytes;
+    }
+}
+
+fn send_info(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(info) = activity_info(world, player, activity) else {
+        return;
+    };
+    let notify = ActivityInfoNotify {
+        activity_info: Some(info),
+        ..ActivityInfoNotify::default()
+    };
+    send_to(world, player, notify);
+}
+
+fn secs(at: UnixMillis) -> u32 {
+    u32::try_from(at.as_secs()).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_player_quest::intent::{GroupUnload, InitSuite, RegisterDynamicGroup};
+    use open_shen_proto::game::{ActivityInfoNotify, ExpeditionChallengeEnterRegionNotify};
+    use open_shen_protobuf::Message;
+    use open_shen_types::{SceneId, UnixMillis};
+
+    use super::*;
+    use crate::info::activity_info;
+    use crate::proto::ExpeditionDetailBin;
+    use crate::testing::*;
+
+    const DAY_ONE: GroupId = CHALLENGE_GROUPS[0];
+    const DAY_TWO: GroupId = CHALLENGE_GROUPS[1];
+
+    fn state(harness: &Harness) -> ExpeditionDetailBin {
+        ExpeditionDetailBin::decode(&harness.record(EXPEDITION).detail[..]).unwrap()
+    }
+
+    /// `(id, is_finished, is_group_load)` of each challenge, by id.
+    fn challenges(harness: &Harness) -> Vec<(u32, bool, bool)> {
+        let held = state(harness).challenges.into_iter();
+        held.map(|held| (held.id, held.is_finished, held.is_group_load))
+            .collect()
+    }
+
+    fn registered_groups(harness: &Harness) -> Vec<GroupId> {
+        let registered = harness.caught().registered.iter();
+        registered.map(|intent| intent.group_id).collect()
+    }
+
+    fn day(harness: &mut Harness, day: u64) {
+        harness.advance_to(UnixMillis(BEGIN.0 + (day - 1) * DAY_MS + 3_600_000));
+    }
+
+    fn finish(harness: &mut Harness, group: GroupId) -> Result<(), FinishRefusal> {
+        let player = harness.player;
+        let finished = finish_challenge(&mut harness.world, player, ActivityId(EXPEDITION), group);
+        harness.settle();
+        finished
+    }
+
+    fn enter(harness: &mut Harness, group: GroupId, is_puzzle_finished: bool) {
+        let player = harness.player;
+        let activity = ActivityId(EXPEDITION);
+        enter_region(
+            &mut harness.world,
+            player,
+            activity,
+            group,
+            is_puzzle_finished,
+        );
+        harness.settle();
+    }
+
+    #[test]
+    fn opening_an_expedition_lists_every_challenge_and_loads_the_first_days_group() {
+        let harness = Harness::open(EXPEDITION);
+
+        let expected = [(1, false, true), (2, false, false), (3, false, false)];
+        assert_eq!(challenges(&harness), expected);
+        assert_eq!(state(&harness).cur_challenge_id, 1);
+        let register = RegisterDynamicGroup {
+            uid: UID,
+            scene_id: SceneId(3),
+            group_id: DAY_ONE,
+            revise_level: 0,
+            suite: InitSuite::Keep,
+        };
+        assert_eq!(harness.caught().registered, [register]);
+        let opening = opening_expedition(&harness.world, harness.player);
+        assert_eq!(opening, Some(ActivityId(EXPEDITION)));
+
+        let info = activity_info(&harness.world, harness.player, ActivityId(EXPEDITION));
+        let Some(Detail::ExpeditionInfo(detail)) = info.unwrap().detail else {
+            panic!("no expedition detail");
+        };
+        let opens: Vec<(u32, u32)> = detail
+            .challenge_info_list
+            .iter()
+            .map(|challenge| (challenge.id, challenge.open_time))
+            .collect();
+        let begin = u32::try_from(BEGIN.as_secs()).unwrap();
+        assert_eq!(
+            opens,
+            [(1, begin), (2, begin + 86_400), (3, begin + 2 * 86_400)]
+        );
+        assert_eq!(
+            (detail.cur_challenge_id, detail.is_content_closed),
+            (1, false)
+        );
+    }
+
+    #[test]
+    fn no_expedition_opens_without_its_schedule() {
+        let harness = Harness::open(BANNER);
+
+        assert_eq!(opening_expedition(&harness.world, harness.player), None);
+    }
+
+    #[test]
+    fn each_reset_day_loads_its_own_challenge_and_keeps_the_past_groups() {
+        let mut harness = Harness::open(EXPEDITION);
+
+        day(&mut harness, 2);
+
+        assert_eq!(registered_groups(&harness), [DAY_ONE, DAY_TWO]);
+        assert_eq!(state(&harness).cur_challenge_id, 2);
+        let infos = harness.sent_of::<ActivityInfoNotify>();
+        assert!(infos.iter().any(|notify| {
+            notify
+                .activity_info
+                .as_ref()
+                .is_some_and(|info| info.activity_id == EXPEDITION)
+        }));
+
+        day(&mut harness, 4);
+
+        assert_eq!(registered_groups(&harness), [DAY_ONE, DAY_TWO]);
+        assert_eq!(state(&harness).cur_challenge_id, 0);
+        assert!(harness.caught().unregistered.is_empty());
+    }
+
+    #[test]
+    fn login_registers_every_loaded_group_again() {
+        let mut harness = Harness::open(EXPEDITION);
+        day(&mut harness, 2);
+        harness.world.resource_mut::<Caught>().registered.clear();
+
+        harness.relog();
+
+        let mut groups = registered_groups(&harness);
+        groups.sort_unstable();
+        assert_eq!(groups, [DAY_TWO, DAY_ONE]);
+    }
+
+    #[test]
+    fn settling_unloads_every_loaded_group_now() {
+        let mut harness = Harness::open(EXPEDITION);
+        day(&mut harness, 2);
+
+        harness.apply_next(Vec::new());
+
+        let unregistered = &harness.caught().unregistered;
+        assert_eq!(unregistered.len(), 1);
+        assert_eq!(unregistered[0].groups, [DAY_ONE, DAY_TWO]);
+        assert_eq!(
+            (unregistered[0].uid, unregistered[0].scene_id),
+            (UID, SceneId(3))
+        );
+        assert_eq!(unregistered[0].unload, GroupUnload::Now);
+        assert!(state(&harness).is_content_closed);
+        assert!(challenges(&harness).iter().all(|(_, _, loaded)| !loaded));
+    }
+
+    #[test]
+    fn entering_a_challenge_region_notifies_until_it_is_finished() {
+        let mut harness = Harness::open(EXPEDITION);
+
+        enter(&mut harness, DAY_ONE, true);
+        enter(&mut harness, GroupId(7), false);
+
+        let sent = harness.sent_of::<ExpeditionChallengeEnterRegionNotify>();
+        let sent: Vec<(u32, bool)> = sent
+            .iter()
+            .map(|notify| (notify.id, notify.is_puzzle_finished))
+            .collect();
+        assert_eq!(sent, [(1, true)]);
+
+        finish(&mut harness, DAY_ONE).unwrap();
+        harness.sent();
+        enter(&mut harness, DAY_ONE, false);
+
+        assert!(
+            harness
+                .sent_of::<ExpeditionChallengeEnterRegionNotify>()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn finishing_a_challenge_pays_its_reward_once() {
+        let mut harness = Harness::open(EXPEDITION);
+
+        assert_eq!(finish(&mut harness, DAY_ONE), Ok(()));
+
+        assert_eq!(harness.count(GEM), 5);
+        assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 1);
+        assert_eq!(challenges(&harness)[0], (1, true, true));
+
+        assert_eq!(
+            finish(&mut harness, DAY_ONE),
+            Err(FinishRefusal::Finished(1))
+        );
+        assert_eq!(
+            finish(&mut harness, GroupId(7)),
+            Err(FinishRefusal::NoChallenge(GroupId(7)))
+        );
+        assert_eq!(harness.count(GEM), 5);
+    }
+
+    #[test]
+    fn finishing_past_the_open_day_pays_nothing_but_finishes() {
+        let mut harness = Harness::open(EXPEDITION);
+        day(&mut harness, 2);
+        harness.sent();
+
+        assert_eq!(finish(&mut harness, DAY_ONE), Ok(()));
+
+        assert_eq!(harness.count(GEM), 0);
+        assert_eq!(challenges(&harness)[0], (1, true, true));
+        assert!(harness.sent_of::<ActivityInfoNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_refused_grant_still_finishes_the_challenge() {
+        let mut harness = Harness::open(EXPEDITION);
+        day(&mut harness, 2);
+
+        assert_eq!(
+            finish(&mut harness, DAY_TWO),
+            Err(FinishRefusal::Grant(Retcode::FAIL))
+        );
+
+        assert_eq!(challenges(&harness)[1], (2, true, true));
+        assert_eq!(
+            finish(&mut harness, DAY_TWO),
+            Err(FinishRefusal::Finished(2))
+        );
+    }
+
+    #[test]
+    fn the_detail_survives_a_relog() {
+        let mut harness = Harness::open(EXPEDITION);
+        finish(&mut harness, DAY_ONE).unwrap();
+        let before = state(&harness);
+
+        harness.relog();
+
+        assert_eq!(state(&harness), before);
+    }
+}

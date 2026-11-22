@@ -8,17 +8,18 @@ use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
 use open_shen_player_core::item;
+use open_shen_player_quest::intent::{RegisterDynamicGroup, UnregisterDynamicGroup};
 use open_shen_player_watcher::report;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     ActivityCondItem, ActivityCondRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
-    AvatarTables, DropTables, ItemTables, LogicType, MaterialRow, NewActivityCondType,
-    NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow, ScoreRewardRow, Table,
-    TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
+    AvatarTables, DropTables, ExpeditionChallengeRow, ItemTables, LogicType, MaterialRow,
+    NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow,
+    ScoreRewardRow, Table, TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{
-    ClientSeq, DungeonId, ItemCount, ItemId, ItemType, Retcode, RewardId, Uid, UnixMillis,
+    ClientSeq, DungeonId, GroupId, ItemCount, ItemId, ItemType, Retcode, RewardId, Uid, UnixMillis,
 };
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
@@ -60,6 +61,14 @@ pub(crate) const SCORE_100: u32 = 5_072_101;
 pub(crate) const SCORE_200: u32 = 5_072_102;
 pub(crate) const PUSH_TIP: u32 = 5_072_001;
 pub(crate) const OTHER_PUSH_TIP: u32 = 5_073_001;
+/// An `EXPEDITION` with three daily challenges, one per `CHALLENGE_GROUPS` entry.
+pub(crate) const EXPEDITION: u32 = 5017;
+/// Days 1 to 3; day 2's reward holds `NOT_MATERIAL`, so no grant check passes it.
+pub(crate) const CHALLENGE_GROUPS: [GroupId; 3] = [
+    GroupId(133_209_058),
+    GroupId(133_209_052),
+    GroupId(133_209_057),
+];
 
 pub(crate) const GEM: ItemId = ItemId(9001);
 /// Above `GEM` and in no material table.
@@ -162,9 +171,25 @@ pub(crate) fn activity_tables() -> ActivityTables {
         activity_id,
     };
     let tips = vec![tip(PUSH_TIP, BANNER), tip(OTHER_PUSH_TIP, OTHER)];
+    let expedition = NewActivityRow {
+        activity_id: EXPEDITION,
+        activity_type: TypeName::Known(NewActivityType::Expedition),
+        ..NewActivityRow::default()
+    };
+    let challenge = |id: u32, reward_id| ExpeditionChallengeRow {
+        id,
+        group_id: CHALLENGE_GROUPS[id as usize - 1],
+        unlock_time: (id - 1) * 24,
+        reward_id,
+    };
+    let challenges = vec![
+        challenge(1, FIVE_GEMS),
+        challenge(2, MIXED_REWARD),
+        challenge(3, FIVE_GEMS),
+    ];
 
     ActivityTables {
-        activities: Table::from_rows("activities", vec![banner, other]).unwrap(),
+        activities: Table::from_rows("activities", vec![banner, other, expedition]).unwrap(),
         conds: Table::from_rows("conds", conds).unwrap(),
         watchers: Table::from_rows("watchers", watchers).unwrap(),
         score_rewards: Table::from_rows(
@@ -176,6 +201,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         )
         .unwrap(),
         push_tips: Table::from_rows("push tips", tips).unwrap(),
+        expedition_challenges: Table::from_rows("challenges", challenges).unwrap(),
         ..ActivityTables::default()
     }
 }
@@ -229,6 +255,8 @@ pub(crate) struct Caught {
     pub settled: Vec<ActivitySettled>,
     pub conds: Vec<ActivityCondChanged>,
     pub plays: Vec<ActivityPlaySettled>,
+    pub registered: Vec<RegisterDynamicGroup>,
+    pub unregistered: Vec<UnregisterDynamicGroup>,
 }
 
 const CATCHER: Plugin = Plugin {
@@ -247,6 +275,12 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_event::<ActivityPlaySettled>(|world, event| {
             world.resource_mut::<Caught>().plays.push(*event)
+        });
+        r.on_intent(|world, intent: RegisterDynamicGroup| {
+            world.resource_mut::<Caught>().registered.push(intent)
+        });
+        r.on_intent(|world, intent: UnregisterDynamicGroup| {
+            world.resource_mut::<Caught>().unregistered.push(intent)
         });
     },
 };

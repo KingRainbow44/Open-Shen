@@ -14,7 +14,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_activity`.
 - `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
-  16), `CondStateBin` and `CondOverrideBin`; pinned by `proto/schema.lock`.
+  16), `CondStateBin`, `CondOverrideBin` and the expedition's `ExpeditionDetailBin` and
+  `ExpeditionChallengeBin`; pinned by `proto/schema.lock`.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
@@ -29,6 +30,20 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     look at the activity; the expired part shows as ended, matching the client's own countdown.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged` and
   `ActivityPlaySettled`.
+- `src/expedition.rs`: The `EXPEDITION` kind's daily challenges (official `ExpeditionActivity`):
+  every challenge row on start, today's challenge group registered through 058's
+  `RegisterDynamicGroup` and kept until the settle unregisters them all, again at each login;
+  `opening_expedition`, `enter_region` and `finish_challenge` (paid once on its own reset day)
+  for 053; the detail's challenge list. Paths and assists are not built.
+  - [ ] **In-game:** on a 22 November server day, run `open-shen-cli activity calendar set
+    activity 5017001 5017 2026-11-22T05:00:00Z 2026-12-22T00:00:00Z` (a begin after that day's
+    04:00 reset and before now), log in, then `tp -2302 225 -4228 3`; group 133209058 (scene 3)
+    loads with its three puzzle gadgets. Turn all three, defeat both monster waves; the reward of
+    3007401 arrives and the server log has no `FinishExpeditionChallenge` failure.
+  - [ ] **In-game:** with the same entry, after the next 04:00 reset, `tp -2612 200 -4089 3`;
+    group 133209052 has loaded, and group 133209058 is still there.
+  - [ ] **In-game:** with the same entry, run `open-shen-cli activity calendar remove activity
+    5017001` while standing at group 133209058; its gadgets go at once.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq`,
   `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
@@ -47,8 +62,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   ids to their activity.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)
   and the schedule list built from a record.
-- `src/kind.rs`: `ActivityKind` (hooks, `base`), `ActivityKinds` from the builder, `KINDS` (none
-  designed yet) and the type code lookup; a type with no 3.4 code runs on the base.
+- `src/kind.rs`: `ActivityKind` (hooks, the login and daily refresh ones included, `base`),
+  `ActivityKinds` from the builder, `KINDS` (the expedition) and the type code lookup; a type
+  with no 3.4 code runs on the base.
   - [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
     activity of that type; the events menu shows it with its own page.
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations and the burst rank pin.
@@ -56,7 +72,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   the calendar and the open conds once the first calendar arrived, watchers added on open and spawn,
   refresh on login, level up, daily refresh, quest and quest global var changes; settled infos go
   out ahead of the schedule, a record whose schedule left the calendar is dropped only at login
-  after its finished info is held for the burst, and one cut short by a removal reopens afresh.
+  after its finished info is held for the burst, and one cut short by a removal reopens afresh;
+  each opening record's kind gets its login and daily refresh hook after the refresh.
   - [ ] **In-game:** with the player in the world, run `open-shen-cli activity calendar set
     activity 5357001 5357 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; Events Overview lists
     Wavebinder. Close the menu, run `open-shen-cli activity calendar remove activity 5357001`,
