@@ -1315,3 +1315,14 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [11-21-2026] (18:30:00) The tribal chapter Open question now keeps only `NOT_OPEN`, `LOCK` and
   `start_time`; the `chapter.rs` check points at `tribal.rs`, which carries the Tribal Chronicles
   check.
+- [11-21-2026] (21:47:50) Statues of The Seven on `fix/resources-statue-quest-accept`. Main 303
+  was blocked with `NoAcceptData` (30302, 30338, 30363, 30364 had no row), so no statue offered
+  its talk. Design, assumed, not official (079's 11-21-2026 entries hold the evidence):
+  - The resource pack's `overlay/7.2.0/QuestAccept.json` gives all 63 steps `Curated` rows that
+    wait only on 35205 finished, so each is an entrance of its own and any statue resonates
+    first. No code change: the login accept pass already walks every main without a parent, so
+    an existing save picks them up at its next login, and 35205's finish accepts them live.
+  - Tests, seen failing on the current pack first: resources' quest load asserts the 63 rows;
+    player-quest's `tests/pack.rs` asserts 303 startable, all 63 accepted at login for a save
+    past 35205, and Starfell Lake's talk finishing 30303 while 30302 waits. They pass only on a
+    pack built with the new overlay. The two statue checks are on `tests/pack.rs`'s index entry.

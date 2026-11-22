@@ -560,6 +560,23 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   5662, reason `QUEST_ITEM`), `StoreItemChangeNotify` (down, 7608) and, for an avatar card,
   `AvatarAddNotify` (down, 3231); recoverable in full. A recording of 35402's finish confirms or
   replaces the seeded `1021`.
+- [11-21-2026] main 303 (the Statues of The Seven, 63 hidden steps 30302 to 30364, each finished
+  by its own statue's talk and unlocking that statue's point and area) had no row for 30302,
+  30338, 30363 and 30364, and the seed chained the rest (each step waiting on the one before), so
+  no statue offered its talk. No source holds official's accept conds: hk4e-sources accepts by
+  data (`tryAcceptQuestByCond`, at login over every unaccepted parent's entrances), Grasscutter
+  and AstaPS force every 303 step at each login, and no 3.4 open state or 7.2 talk cond gates a
+  statue. The resource pack's `overlay/7.2.0/QuestAccept.json` now holds 63 `Curated` rows, each
+  waiting only on 35205 finished, the Act I step that resonates the first statue, which statue
+  talks 31141, 31150 and 31153 also wait on. Recoverable from one fresh account: the
+  `QuestListUpdateNotify` that first carries a 303 step, and what came just before it.
+- [11-21-2026] the seed's accept conds are mostly a generated chain: of the seed's 33,217 rows,
+  27,788 wait on the step before by `order` and 4,942 hold the quest 0 placeholder, 4,285 of
+  those on a main's first step. Of the pack's 4,926 placeholder steps, 4,268 are a main's first
+  step and 658 a later one; 64 mains with a placeholder share 303's shape (every step finished
+  by its own talk). No one rule fills them: a first step's real cond is another main's step, a
+  level or an open state, which the chain never names. Steps of parallel mains like 303 that the
+  chain orders are suspect too.
 
 ### Post-3.4 quest, talk and watcher server types
 
