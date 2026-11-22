@@ -83,6 +83,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `isSuccessWhenNotSettled` best guess (047) and the capture that would settle it.
 - [11-21-2026] (23:12:36) The scene climate areas entry (017, 039 and 053,
   `feat/script-scene-tips-level-tags`).
+- [11-22-2026] (01:40:00) The expedition content duration and summer time float signal order
+  entries (053 and 062, `feat/script-activity-world-event-bindings`).
 
 ## Entries
 
@@ -1290,3 +1292,45 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   draws with a repeated buff.
 - **Recoverable:** guess only (weights and stage ends from samples).
 - **Recorded:** `[11-21-2026]` plan 053, `feat/script-gallery-world-kinds`.
+
+### Expedition content duration
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `expedition.rs`).
+- **Missing:** official `ConstValueExcelConfig`'s `activity_expedition_content_duration_`, the
+  number of days an expedition schedule's content (its daily challenges and paths) stays open.
+  Official sends `content_close_time` as the start of day `duration + 1` of the schedule and its
+  `NEW_ACTIVITY_ACTION_CLOSE_EXPEDITION_CONTENT` exec closes the content. Without it the kind sends
+  the record's end as `content_close_time` and closes the content only at the settle.
+- **Why server-side:** official reads it from the server's const value table; the 7.2
+  `ConstValueExcelConfigData` (1,027 rows) has no expedition entry, nor does AstaPS-Resource.
+- **Packets:**
+  - `ActivityInfoNotify` (down, 3191) and `GetActivityInfoRsp` (down, 26746): the
+    `ExpeditionActivityDetailInfo.content_close_time` (field 5 in 7.2) of activity 5017 or 5044
+    while scheduled, and `is_content_closed` (4) turning true near the end.
+- **Derivation:** `content_close_time` minus the schedule's first reset day start, in days, minus
+  one gives the duration. One recording of either activity.
+- **Recoverable:** full.
+- **Recorded:** `[11-22-2026]` plan 062, `feat/script-activity-world-event-bindings`.
+
+### Summer time float signal order
+
+- **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-activity`'s `UnlockFloatSignal`),
+  `062_FEATURE_ACTIVITY.md` (a `NEW_ACTIVITY_SUMMER_TIME` kind, not built).
+- **Missing:** `ActivitySummerTimeFloatSignalExcelConfig.relative_order`, each float signal's
+  place within its mist zone (unique per zone, official `mist_zone_signal_order_map`). Official
+  `SummerTimeActivity::unlockFloatSignal` disables every earlier signal of the zone by it and
+  `findNextFloatSignal` walks it to the next signal, then the next zone's first. The binding
+  answers -1, official's failure, and the 60 scene 4 groups that call it unlock nothing.
+- **Why server-side:** the 7.2 `ActivitySummerTimeFloatSignalExcelConfigData` and AstaPS-Resource's
+  copy carry `Id`, `configId`, `groupId`, `mistZoneId`, `vehicleConfigId`, `vehicleGadgetId` and
+  `isTransferAnchor` only.
+- **Packets:**
+  - `SummerTimeFloatSignalUpdateNotify` (down, unmapped in 7.2): after each signal's region
+    (`UnlockFloatSignal` in its group, scene 4 under a scheduled activity 2005), its
+    `float_signal_id` is the next signal official picked.
+  - `SummerTimeFloatSignalPositionNotify` (down, unmapped): the same id with its position.
+- **Derivation:** unlocking a zone's signals one by one and reading each next id orders the zone;
+  one recording per mist zone (three in 7.2), walked from its first signal.
+- **Recoverable:** full once the two notifies' 7.2 ids are recovered from the client; until then
+  unknown.
+- **Recorded:** `[11-22-2026]` plan 053, `feat/script-activity-world-event-bindings`.

@@ -1371,3 +1371,9 @@ In-game checks:
   `HuntingClueGatherExcelConfigData` load into `ExplorationTables` (14 and 4 rows on the real
   pack); `HuntingMonsterRow` gains `level`, `revise_level_id`, `affix`, `suite_id` and
   `initial_pose`, and `BlossomChestRow` its `refreshType`.
+- [11-22-2026] (01:40:00) Design, for 062's expedition kind and 053's expedition bindings
+  (`feat/script-activity-world-event-bindings`): `ActivityTables` gains `expedition_challenges`
+  (`ExpeditionChallengeRow`, `ExpeditionChallengeExcelConfigData`: `id`, `groupId`, `unlockTime`
+  in hours and `rewardId`, all named in 7.2), optional like the rest of the area. Tests: the row
+  shape, and the real pack's 7 rows (challenge 1 on group 133209058 at hour 0, challenge 7 at hour
+  144).

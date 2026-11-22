@@ -577,6 +577,93 @@ pub fn record(world: &mut World, player: Entity, push_tips_id: u32) -> Result<()
 - Not built: official also starts a tip when its row's watcher finishes (`watcherId`, scrambled
   in 7.2 and absent from 3.4's 7.2 rows); nothing calls it here.
 
+### Expedition challenges (`expedition.rs`)
+
+For 053's `ExpeditionChallengeEnterRegion` and `FinishExpeditionChallenge` (human, 2026-11-21:
+every `ScriptLib` function, building what each needs; the orchestrator's banked answer lets that
+priority override this plan's no-per-activity-logic scope for calendar batches). The first entry
+of `KINDS`: `NEW_ACTIVITY_EXPEDITION` (1301, activities 5017 and 5044 in 7.2), official
+`ExpeditionActivity`'s daily challenge half. Its expedition paths (official `startExpedition`,
+`recallExpedition`, `takeExpeditionReward`, assists) are not built and stay stubbed.
+
+`ActivityKind` gains two hooks, both no-ops in `base`:
+
+```rust
+/// Official `onLogin` of an opening, unsettled record, run after the login refresh.
+pub on_login: fn(&mut World, Entity, ActivityId),
+/// Official `onDailyRefresh`, run after the daily refresh's record refresh.
+pub on_daily_refresh: fn(&mut World, Entity, ActivityId),
+```
+
+```rust
+// expedition.rs
+pub(crate) const KIND: ActivityKind;
+/// Official `findOpenningActivity<ExpeditionActivity>`: the opening record of that kind.
+pub fn opening_expedition(world: &World, player: Entity) -> Option<ActivityId>;
+/// Official `onExpeditionChallengeEnterRegion`; never fails once the activity is found.
+pub fn enter_region(world: &mut World, player: Entity, activity: ActivityId, group: GroupId,
+    is_puzzle_finished: bool);
+pub enum FinishRefusal { NoChallenge(GroupId), NotStarted(u32), Finished(u32), Grant(Retcode) }
+/// Official `onExpeditionChallengeFinished`.
+pub fn finish_challenge(world: &mut World, player: Entity, activity: ActivityId, group: GroupId)
+    -> Result<(), FinishRefusal>;
+```
+
+State, in `ActivityRecord.detail` as `ExpeditionDetailBin` (this crate's `save.proto`):
+
+```proto
+message ExpeditionDetailBin {
+  repeated ExpeditionChallengeBin challenges = 1;   // ascending id
+  uint32 cur_challenge_id = 2;
+  uint32 cur_challenge_group_id = 3;
+  bool is_content_closed = 4;
+}
+message ExpeditionChallengeBin { uint32 id = 1; bool is_finished = 2; bool is_group_load = 3; }
+```
+
+- `on_start` is official `onPreStart` then `onStart`'s `tryRefresh`: one unfinished challenge per
+  017 `ExpeditionChallengeExcelConfigData` row, then the challenge refresh.
+- The challenge refresh is official `tryRefreshChallengeGroup`, skipped once the content closed
+  or before the begin: today's row is the one whose `unlockTime / 24` equals the reset days
+  crossed since the record's begin (054's `boundaries_crossed`; official counts from the
+  server-only schedule row's begin, the calendar entry's begin here). Same group as the current
+  one: nothing. Else today's challenge, if any, registers its group once (`is_group_load`) through
+  058's `RegisterDynamicGroup` intent (`InitSuite::Keep`, revise level 0, scene 3, official
+  `getMainWorldScene`), and becomes current (0 and 0 past the last row). Official looks the old
+  group up by group id in a map keyed by challenge id, so it never unregisters a past day's group;
+  past groups stay loaded until the content closes, as official.
+- `on_login`: every challenge with `is_group_load` registers again (046's registrations are world
+  runtime state, official keeps them in the scene's save), then the challenge refresh, silent.
+- `on_daily_refresh`: the challenge refresh, then the record's `ActivityInfoNotify`, as official.
+- `on_settle` is official `closeExpeditionContent`: the content closes and every loaded
+  challenge's group goes through `UnregisterDynamicGroup` with `GroupUnload::Now` (official
+  `unregisterGroups(.., true)`). Official also sends the info there; the base's settled info
+  follows anyway, so the kind sends none.
+- `detail`: `ExpeditionActivityDetailInfo` with each challenge by id (`open_time` is the begin
+  plus `unlockTime` hours, official `getExpeditionChallengeOpenTime`), `cur_challenge_id`,
+  `is_content_closed` and `content_close_time`; no paths and `expedition_count` 0. Official's
+  close time is the begin of day `ActivityExpeditionContentDuration + 1`, a server-only const
+  (`079#expedition-content-duration`); the record's end stands in, and nothing closes the
+  content before the settle.
+- `enter_region`: no row for the group, no challenge or a finished one only log; else the player
+  gets `ExpeditionChallengeEnterRegionNotify { id, is_puzzle_finished }` (7.2: unmapped, so the
+  gate drops it).
+- `finish_challenge`: no row for the group, no challenge, or a finished one is refused. The
+  challenge is then finished, before any reward check, as official. Past its open day (now at or
+  after `open_time` and not on its reset day, official `isChallengeExpired`) it pays nothing and
+  succeeds. Else 055's `check_grant` of the row's `rewardId` with `EXPEDITION_REWARD` (a refusal
+  keeps the challenge finished), `grant`, the record's `ActivityInfoNotify`, then
+  `ExpeditionChallengeFinishedNotify { id }` (7.2: unmapped). Not built: official
+  `unlockTopExpeditionPath` (no paths), the stat log.
+- Tests (`expedition.rs`): `opening_an_expedition_lists_every_challenge_and_loads_the_first_days_group`,
+  `each_reset_day_loads_its_own_challenge_and_keeps_the_past_groups`,
+  `login_registers_every_loaded_group_again`, `settling_unloads_every_loaded_group_now`,
+  `entering_a_challenge_region_notifies_until_it_is_finished`,
+  `finishing_a_challenge_pays_its_reward_once`,
+  `finishing_past_the_open_day_pays_nothing_but_finishes`,
+  `a_full_bag_refuses_the_reward_and_still_finishes`, `the_detail_survives_a_relog`. In-game
+  checks on `expedition.rs` (unticked).
+
 ### Stub rule for world-side activity play
 
 051 and 050 cite this rule for the world side of undesigned activities: activity gallery kinds,
@@ -709,6 +796,7 @@ settled.
 | `NewActivityScoreLimitExcelConfigData` | present; the limit field is obfuscated | no limit applied until mapped |
 | `NewActivityPushTipsConfigData` | present, 226 rows; `pushTipsId` and `activityId` named | push tips, `push_tips::record` |
 | `TreasureSeelieRegionExcelConfigData` | present, 6 rows; `chestGroupId` scrambled (`BCOAHGHJBDM`) | 053's `GetTreasureSeelieDayByGroupId` |
+| `ExpeditionChallengeExcelConfigData` | present, 7 rows, named (`id`, `groupId`, `unlockTime`, `rewardId`) | the expedition kind's daily challenges |
 | `Server/ActivitySchedule` | overlay, no source | pack calendar entries, read by multi (036) |
 | `SignInPeriod`, `SignInDay`, `SignInCond`, `OpActivity`, `BonusActivity` excel | present | not read; stubs |
 
@@ -968,6 +1056,9 @@ entry, set through admin):
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
   `push_tips` (save field 16) and the info list, as designed under "Schedule reads and push
   tips"; 017's push tips and treasure seelie rows; tests first.
+- [ ] `expedition.rs`, the first `KINDS` entry, with the `on_login` and `on_daily_refresh`
+  hooks, as designed under "Expedition challenges"; 017's challenge rows; tests first.
+  - [ ] The expedition paths, assists and their requests; still stubbed.
 
 ## Open questions
 
