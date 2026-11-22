@@ -8,18 +8,19 @@ use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
 use open_shen_player_core::item;
+use open_shen_player_quest::intent::{RegisterDynamicGroup, UnregisterDynamicGroup};
 use open_shen_player_watcher::report;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     ActivityCondItem, ActivityCondRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
-    AvatarTables, ChallengeDifficulty, DropTables, EffigyChallengeRow, EffigyConditionRow,
-    EffigyConditionType, EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow,
-    EffigyV2LevelRow, ItemTables, LogicType, MaterialRow, NewActivityCondType, NewActivityRow,
-    NewActivityType, QuestTables, ResourcePack, RewardRow, ScoreRewardRow, SlabCampRow,
-    SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
-    SlabOneoffDungeonRow, SlabTables, Table, TriggerConfig, TypeName, WatcherTriggerType,
-    WeaponTables,
+    AvatarTables, ChallengeDifficulty, ConstValueRow, ConstValues, DropTables, EffigyChallengeRow,
+    EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
+    EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, ItemTables, LogicType,
+    MaterialRow, NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack,
+    RewardRow, ScoreRewardRow, SlabCampRow, SlabConditionRow, SlabConditionType,
+    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabOneoffDungeonRow, SlabTables, Table,
+    TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, DungeonId, GroupId, ItemCount, ItemId, ItemType, Retcode, RewardId, Uid, UnixMillis,
@@ -66,6 +67,17 @@ pub(crate) const SCORE_100: u32 = 5_072_101;
 pub(crate) const SCORE_200: u32 = 5_072_102;
 pub(crate) const PUSH_TIP: u32 = 5_072_001;
 pub(crate) const OTHER_PUSH_TIP: u32 = 5_073_001;
+/// An `EXPEDITION` with three daily challenges, one per `CHALLENGE_GROUPS` entry.
+pub(crate) const EXPEDITION: u32 = 5017;
+/// Days 1 to 3; day 2's reward holds `NOT_MATERIAL`, so no grant check passes it.
+pub(crate) const CHALLENGE_GROUPS: [GroupId; 3] = [
+    GroupId(133_209_058),
+    GroupId(133_209_052),
+    GroupId(133_209_057),
+];
+
+/// Days the expedition's content stays open, as the 7.2 client's const has it.
+pub(crate) const EXPEDITION_DAYS: u64 = 7;
 
 pub(crate) const EFFIGY: u32 = 5014;
 pub(crate) const EFFIGY_V2: u32 = 5107;
@@ -218,6 +230,18 @@ pub(crate) fn activity_tables() -> ActivityTables {
         activity_id,
     };
     let tips = vec![tip(PUSH_TIP, BANNER), tip(OTHER_PUSH_TIP, OTHER)];
+    let challenge = |id: u32, reward_id| ExpeditionChallengeRow {
+        id,
+        group_id: CHALLENGE_GROUPS[id as usize - 1],
+        unlock_time: (id - 1) * 24,
+        reward_id,
+    };
+    let challenges = vec![
+        challenge(1, FIVE_GEMS),
+        challenge(2, MIXED_REWARD),
+        challenge(3, FIVE_GEMS),
+    ];
+
     let kind = |activity_id, activity_type| NewActivityRow {
         activity_id,
         activity_type: TypeName::Known(activity_type),
@@ -230,6 +254,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(EFFIGY, NewActivityType::Effigy),
         kind(EFFIGY_V2, NewActivityType::EffigyChallengeV2),
         kind(SLAB, NewActivityType::ChannelerSlab),
+        kind(EXPEDITION, NewActivityType::Expedition),
     ];
 
     ActivityTables {
@@ -245,6 +270,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         )
         .unwrap(),
         push_tips: Table::from_rows("push tips", tips).unwrap(),
+        expedition_challenges: Table::from_rows("challenges", challenges).unwrap(),
         effigy: effigy_tables(),
         slab: slab_tables(),
         ..ActivityTables::default()
@@ -374,7 +400,7 @@ fn slab_tables() -> SlabTables {
     }
 }
 
-fn test_pack() -> ResourcePack {
+pub(crate) fn test_pack() -> ResourcePack {
     let gem = MaterialRow {
         id: GEM,
         item_type: ItemType::Material,
@@ -399,6 +425,10 @@ fn test_pack() -> ResourcePack {
         ],
     };
     let rewards = vec![reward(WATCHER_REWARD, 10), reward(FIVE_GEMS, 5), mixed];
+    let duration = ConstValueRow {
+        name: "CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION".into(),
+        value: vec![EXPEDITION_DAYS.to_string()],
+    };
 
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(AvatarTables::default());
@@ -406,6 +436,7 @@ fn test_pack() -> ResourcePack {
     pack.set_quest(QuestTables::default());
     pack.set_item(ItemTables {
         materials: Table::from_rows("materials", vec![gem]).unwrap(),
+        const_values: ConstValues::from_rows("const", vec![duration]).unwrap(),
         ..ItemTables::default()
     });
     pack.set_drops(DropTables {
@@ -423,6 +454,8 @@ pub(crate) struct Caught {
     pub settled: Vec<ActivitySettled>,
     pub conds: Vec<ActivityCondChanged>,
     pub plays: Vec<ActivityPlaySettled>,
+    pub registered: Vec<RegisterDynamicGroup>,
+    pub unregistered: Vec<UnregisterDynamicGroup>,
 }
 
 const CATCHER: Plugin = Plugin {
@@ -441,6 +474,12 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_event::<ActivityPlaySettled>(|world, event| {
             world.resource_mut::<Caught>().plays.push(*event)
+        });
+        r.on_intent(|world, intent: RegisterDynamicGroup| {
+            world.resource_mut::<Caught>().registered.push(intent)
+        });
+        r.on_intent(|world, intent: UnregisterDynamicGroup| {
+            world.resource_mut::<Caught>().unregistered.push(intent)
         });
     },
 };

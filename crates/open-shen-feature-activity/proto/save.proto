@@ -53,3 +53,18 @@ message ExhibitionBin {
   uint32 replaceable = 2;
   uint32 accumulable = 3;
 }
+
+// `ActivityRecordBin.detail` of an expedition; official `ExpeditionScheduleBin`'s challenge half.
+message ExpeditionDetailBin {
+  // Ascending challenge id.
+  repeated ExpeditionChallengeBin challenges = 1;
+  uint32 cur_challenge_id = 2;
+  uint32 cur_challenge_group_id = 3;
+  bool is_content_closed = 4;
+}
+
+message ExpeditionChallengeBin {
+  uint32 id = 1;
+  bool is_finished = 2;
+  bool is_group_load = 3;
+}

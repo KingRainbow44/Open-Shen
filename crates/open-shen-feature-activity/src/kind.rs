@@ -22,6 +22,10 @@ pub struct ActivityKind {
     pub activity_type: NewActivityType,
     pub on_start: fn(&mut World, Entity, ActivityId),
     pub on_settle: fn(&mut World, Entity, ActivityId),
+    /// Official `onLogin` of an opening record, after the login's refresh.
+    pub on_login: fn(&mut World, Entity, ActivityId),
+    /// Official `onDailyRefresh` of an opening record, after the day's refresh.
+    pub on_daily_refresh: fn(&mut World, Entity, ActivityId),
     /// Asked for a cond type the base does not know.
     pub cond: fn(&World, Entity, ActivityId, &ActivityCondItem) -> Option<bool>,
     pub on_play: fn(&mut World, Entity, ActivityId, &PlaySettle),
@@ -37,6 +41,8 @@ impl ActivityKind {
             activity_type,
             on_start: |_, _, _| {},
             on_settle: |_, _, _| {},
+            on_login: |_, _, _| {},
+            on_daily_refresh: |_, _, _| {},
             cond: |_, _, _, _| None,
             on_play: |_, _, _, _| {},
             detail: |_, _, _| None,
@@ -46,7 +52,7 @@ impl ActivityKind {
 }
 
 /// Designed kinds of this crate; a plan that designs one adds its module and its entry here.
-pub(crate) const KINDS: &[ActivityKind] = &[];
+pub(crate) const KINDS: &[ActivityKind] = &[crate::expedition::KIND];
 
 /// Kinds a server builder registered, shared by every world of the process.
 #[derive(Resource, Clone, Debug, Default)]

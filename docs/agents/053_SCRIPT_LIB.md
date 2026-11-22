@@ -1951,6 +1951,47 @@ their modules to it. Its `PLUGIN` (`script-feature-activity`) adds the core's an
   (scene 3) under schedule 5020001, the scene 9 push tip region of group 199001071 under a
   `SUMMER_TIME_2_8` schedule, and a treasure seelie region group (waits on its dynamic group
   loading).
+### M8 activity world event bindings (`open-shen-script-feature-activity`, `expedition.rs`, `activity.rs`)
+
+Four names over 062's expedition kind and the scene owner. Each matches official 3.4
+`script_lib.cpp`:
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `ExpeditionChallengeEnterRegion` | `(is_puzzle_finished)` | the frame's group, its owner (official `Group::getOwnerPlayer`, the scene owner here), `opening_expedition`, `enter_region` | 0; -1 without the group, the owner or an opening expedition |
+| `FinishExpeditionChallenge` | `()` | the same lookups, `finish_challenge` | 0; -1 as above or when the finish is refused |
+| `UnlockFloatSignal` | `(group_id, config_id)` | nothing: official `SummerTimeActivity::unlockFloatSignal` orders signals by a server-only `relative_order` (`079#summer-time-float-signal-order`) | -1 |
+| `TreasureSeelieCollectOrbsNotify` | `(current_num, total_num)` | the scene owner (official `Scene::getOwnPlayer`), then a `debug!` line: official sends it `TreasureSeelieCollectOrbsNotify` | nothing (official `void`); only logs without the owner |
+
+- The expedition calls read the group from the frame (`ScriptContext::getGroupPtr`): a frame with
+  no group, or one not loaded, is -1. A challenge already finished, or a group no challenge
+  row names, is still 0 for `ExpeditionChallengeEnterRegion`, as official only logs there.
+- `UnlockFloatSignal` is official's `NEW_ACTIVITY_SUMMER_TIME` (1600, activity 2005, scene 4)
+  play, not `SUMMER_TIME_2_8`. Without `relative_order` the next signal, the zone ordering and
+  the all-unlocked check cannot be computed, so it answers official's failure value and records
+  nothing (skipped, 079).
+- `ExpeditionChallengeEnterRegionNotify` has a base command but no 7.2 id: the server sends it
+  and the 7.2 gate drops it with its warning until the id is recovered (009).
+  `TreasureSeelieCollectOrbsNotify` and `ExpeditionChallengeFinishedNotify` have no base command
+  at all, so nothing sends them; both wait on the protocol repository giving them one and on
+  their 7.2 ids.
+- The core's `bind.rs` gains `Ret` for `()`, the failure of a `void` binding.
+- Catalogue: the four names move from `stub only` to this crate; `ExpeditionChallengeEnterRegion`,
+  `FinishExpeditionChallenge` and `UnlockFloatSignal` fall back to -1 and
+  `TreasureSeelieCollectOrbsNotify` stays `Nil`, official's failure values, when the crate is
+  compiled out.
+- Tests (`expedition.rs` and `activity.rs`, through Lua on the crate's harness with an
+  `EXPEDITION` activity whose challenge 1 is on group 7):
+  `enter_region_is_0_and_notifies_the_owner_while_the_expedition_opens`,
+  `enter_region_and_finish_are_minus_one_without_an_opening_expedition`,
+  `finish_expedition_challenge_is_0_once_and_minus_one_after`,
+  `enter_region_stays_0_once_the_challenge_is_finished`,
+  `unlock_float_signal_answers_minus_one`,
+  `treasure_seelie_collect_orbs_notify_returns_nothing`. A group no challenge row names is
+  covered by 062's `finishing_a_challenge_pays_its_reward_once`.
+- In-game, on `expedition.rs` and `activity.rs` in the crate's `INDEX.md`: group 133209058's
+  challenge under an `EXPEDITION` schedule; the float signal region of group 144004071 and the
+  seelie orbs, both waiting on their dynamic groups.
 ### M8 widget bindings (`open-shen-script-feature-widget`, `widget.rs`)
 
 The binding crate for feature-widget (072), shaped as the exploration one: `PLUGIN`
@@ -3437,3 +3478,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   affixes and drop id, the picked affixes added as a set; `CreateChannellerSlabCampRewardGadget`
   sends no reward notify (official's comes only from a take). Tests changed first and seen
   failing. Not run in-game.
+- [11-22-2026] (02:45:00) `open-shen-script-feature-activity` binds `ExpeditionChallengeEnterRegion`
+  and `FinishExpeditionChallenge` (`expedition.rs`, over 062's expedition kind),
+  `UnlockFloatSignal` (always -1, `079#summer-time-float-signal-order`) and
+  `TreasureSeelieCollectOrbsNotify` (`activity.rs`, the owner found, nothing sent: no base
+  command); the core's `Ret` gains `()`, the catalogue names the crate for the four and falls back
+  to -1 for the first three. Tests seen failing on `todo!()` first. In-game checks recorded
+  unticked; the float signal and orb ones wait on their dynamic groups.

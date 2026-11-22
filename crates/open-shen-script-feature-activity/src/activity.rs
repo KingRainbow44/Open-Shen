@@ -4,6 +4,7 @@ use open_shen_feature_activity::{ActivityCalendar, ActivityScheduleId, schedule_
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::{GroupId, UnixMillis};
+use tracing::debug;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(
@@ -19,6 +20,13 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         lib,
         "GetTreasureSeelieDayByGroupId",
         treasure_seelie_day,
+    )?;
+    bind(lua, lib, "UnlockFloatSignal", unlock_float_signal)?;
+    bind(
+        lua,
+        lib,
+        "TreasureSeelieCollectOrbsNotify",
+        collect_orbs_notify,
     )
 }
 
@@ -64,6 +72,25 @@ fn treasure_seelie_day(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptEr
     })?;
 
     Ok(region.open_day.into())
+}
+
+/// Official orders the signals by a server-only `relative_order` (079), so this always fails.
+fn unlock_float_signal(_: &mut ScriptCx, _: (u32, u32)) -> Result<i64, ScriptError> {
+    Err(ScriptError::BadArgument {
+        name: "group_id",
+        message: "the float signal order is server-only data".into(),
+    })
+}
+
+/// Official `Scene::getOwnPlayer`; the notify has no command in the base schema, so none goes.
+fn collect_orbs_notify(cx: &mut ScriptCx, (current, total): (u32, u32)) -> Result<(), ScriptError> {
+    let uid = cx.frame.owner_uid;
+    if cx.world.resource::<PlayerIndex>().get(uid).is_none() {
+        return Err(ScriptError::NoPlayer(uid));
+    }
+    debug!("treasure seelie orbs {current} of {total} for {uid}, not sent: no command");
+
+    Ok(())
 }
 
 fn no_schedule(schedule_id: u32) -> ScriptError {
@@ -167,6 +194,25 @@ mod tests {
         harness.schedule(after(24), after(48));
 
         assert_eq!(harness.call(), ["-1", "-1"]);
+    }
+
+    #[test]
+    fn unlock_float_signal_answers_minus_one() {
+        let mut harness =
+            Harness::new("Record(context, ScriptLib.UnlockFloatSignal(context, 7, 71001))");
+        harness.schedule(BEGIN, after(24 * 7));
+
+        assert_eq!(harness.call(), ["-1"]);
+    }
+
+    #[test]
+    fn treasure_seelie_collect_orbs_notify_returns_nothing() {
+        let mut harness = Harness::new(
+            "local count = select('#', ScriptLib.TreasureSeelieCollectOrbsNotify(context, 1, 3))
+             Record(context, count)",
+        );
+
+        assert_eq!(harness.call(), ["0"]);
     }
 
     #[test]

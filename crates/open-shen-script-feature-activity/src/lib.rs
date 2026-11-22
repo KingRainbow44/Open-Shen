@@ -3,6 +3,7 @@
 mod activity;
 mod effigy;
 mod exhibition;
+mod expedition;
 mod graven;
 #[cfg(test)]
 mod testing;
@@ -41,6 +42,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
             activity::install(lua, &lib)?;
             effigy::install(lua, &lib)?;
             exhibition::install(lua, &lib)?;
+            expedition::install(lua, &lib)?;
             graven::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {

@@ -5,6 +5,7 @@ pub mod cond;
 pub mod dungeon_context;
 pub mod event;
 pub mod exhibition;
+pub mod expedition;
 mod handlers;
 pub mod ids;
 pub mod index;

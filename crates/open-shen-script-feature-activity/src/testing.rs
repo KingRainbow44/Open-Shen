@@ -15,11 +15,11 @@ use open_shen_resources::{
     AbilityTables, ActivityPushTipsRow, ActivityTables, AvatarTables, ChallengeDifficulty,
     DropTables, DungeonChallengeRow, DungeonRow, DungeonTables, EffigyChallengeRow,
     EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
-    EffigyV2DifficultyRow, EffigyV2LevelRow, GadgetRow, GadgetTables, GalleryRow, ItemTables,
-    MonsterRow, MonsterTables, NewActivityRow, NewActivityType, NpcTables, QuestTables,
-    ResourcePack, SceneRow, SceneTables, SlabCampRow, SlabConditionRow, SlabConditionType,
-    SlabOneoffDungeonRow, SlabTables, Table as ResourceTable, TreasureSeelieRegionRow, TypeName,
-    WeaponTables,
+    EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, GadgetRow, GadgetTables,
+    GalleryRow, ItemTables, MonsterRow, MonsterTables, NewActivityRow, NewActivityType, NpcTables,
+    QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables, SlabCampRow, SlabConditionRow,
+    SlabConditionType, SlabOneoffDungeonRow, SlabTables, Table as ResourceTable,
+    TreasureSeelieRegionRow, TypeName, WeaponTables,
 };
 use open_shen_types::{
     ConfigId, DungeonId, GadgetId, GroupId, MonsterId, RewardId, SceneId, SceneType, Uid,
@@ -45,6 +45,8 @@ use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, get_or_spawn_scene
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const SUMMER: u32 = 2014;
 pub(crate) const SCHEDULE: u32 = 2_014_001;
+/// An `EXPEDITION` whose day 1 challenge, id 1, is on group 7.
+pub(crate) const EXPEDITION: u32 = 5017;
 pub(crate) const PUSH_TIP: u32 = 2_014_001;
 /// 2026-11-18 03:00 UTC, an hour before that day's 04:00 reset.
 pub(crate) const BEGIN: UnixMillis = UnixMillis(1_794_970_800_000);
@@ -56,6 +58,8 @@ pub(crate) const GALLERY: u32 = 70_001;
 /// `CHALLENGE_KILL_COUNT`.
 const CHALLENGE: u32 = 1;
 const GROUP: GroupId = GroupId(7);
+/// The expedition challenge's reward: a row that resolves to nothing.
+const CHALLENGE_REWARD: RewardId = RewardId(1);
 const SCENE: SceneId = SceneId(3);
 
 pub(crate) const EFFIGY: u32 = 5014;
@@ -195,9 +199,17 @@ fn activities() -> ActivityTables {
         summer,
         kind(EFFIGY, NewActivityType::Effigy),
         kind(SLAB, NewActivityType::ChannelerSlab),
+        kind(EXPEDITION, NewActivityType::Expedition),
     ];
+    let challenge = ExpeditionChallengeRow {
+        id: 1,
+        group_id: GROUP,
+        unlock_time: 0,
+        reward_id: CHALLENGE_REWARD,
+    };
     ActivityTables {
         activities: ResourceTable::from_rows("activities", activities).unwrap(),
+        expedition_challenges: ResourceTable::from_rows("challenges", vec![challenge]).unwrap(),
         push_tips: ResourceTable::from_rows("push tips", vec![tip]).unwrap(),
         treasure_seelie_regions: ResourceTable::from_rows("regions", regions).unwrap(),
         effigy: effigy_tables(),
@@ -317,7 +329,14 @@ fn pack() -> ResourcePack {
     pack.set_item(ItemTables::default());
     pack.set_weapon(WeaponTables::default());
     pack.set_quest(QuestTables::default());
-    pack.set_drops(DropTables::default());
+    let reward = RewardRow {
+        reward_id: CHALLENGE_REWARD,
+        reward_item_list: Vec::new(),
+    };
+    pack.set_drops(DropTables {
+        rewards: ResourceTable::from_rows("rewards", vec![reward]).unwrap(),
+        ..DropTables::default()
+    });
     pack.set_activity(activities());
     pack.set_dungeon(dungeon_tables());
     let camp = GadgetRow {
