@@ -175,7 +175,10 @@ pub fn grant(
     };
     send(world, Recipient::Player(uid), add);
     send_temp_team(world, player);
-    team::lead_with(world, player, guid);
+    // Official's activity lending only adds the avatar; its seam fields the team itself.
+    if matches!(grant, TrialGrant::Quest { .. }) {
+        team::lead_with(world, player, guid);
+    }
 
     Ok(Some(guid))
 }
@@ -916,6 +919,29 @@ mod tests {
         let preset = &teams.presets[&teams.current];
         assert_eq!(preset.last_current, Some(traveler));
         assert_ne!(preset.last_current, Some(guid));
+    }
+
+    #[test]
+    fn an_activity_grant_leaves_the_team_and_its_lead_alone() {
+        let mut harness = Harness::spawned();
+        let traveler = born(&mut harness);
+        let player = harness.player;
+
+        let mode = GrantMode::Force;
+        let granted = grant(
+            &mut harness.world,
+            player,
+            TRIAL,
+            TrialGrant::Activity,
+            mode,
+        );
+        harness.settle();
+
+        let guid = granted.unwrap().unwrap();
+        let teams = harness.world.get::<Teams>(player).unwrap();
+        let preset = &teams.presets[&teams.current];
+        assert_eq!(preset.last_current, Some(traveler));
+        assert!(!preset.avatars.contains(&guid));
     }
 
     #[test]
