@@ -2,7 +2,8 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    ChangeGameTimeReq, ChangeGameTimeRsp, PlayerGameTimeNotify, SceneTimeNotify,
+    ChangeGameTimeReq, ChangeGameTimeRsp, PlayerGameTimeByLuaNotify, PlayerGameTimeNotify,
+    SceneTimeNotify,
 };
 use open_shen_resources::ConstValues;
 use open_shen_types::{Retcode, Uid, UnixMillis};
@@ -11,7 +12,7 @@ use tracing::debug;
 use crate::enter::ScenePresence;
 use crate::error::SceneError;
 use crate::events::{GameHourPassed, GameTimeChanged};
-use crate::scene::SceneRoot;
+use crate::scene::{SceneRoot, players_in_scene};
 use crate::weather::WeatherLock;
 use crate::world::{OwnedWorld, WorldMode, WorldState, owned_world, owned_world_mut};
 
@@ -59,6 +60,51 @@ pub fn force_set_game_time(world: &mut World, minute_of_day: u32, extra_days: u3
         requested
     };
     let minutes = base.saturating_add(u64::from(extra_days).saturating_mul(day));
+    move_game_time(world, minutes);
+    notify_game_time(world);
+}
+
+/// Official `SkipTeyvatTime`'s clock half: on by `minutes`, then the Lua notify to `scene`.
+pub fn skip_game_time(
+    world: &mut World,
+    player: Entity,
+    scene: Entity,
+    minutes: u32,
+    sim_speed: u32,
+) -> Result<(), SceneError> {
+    if minutes == 0 || minutes > MINUTES_PER_DAY {
+        return Err(SceneError::GameTimeOutOfRange {
+            game_time: minutes,
+            extra_days: 0,
+        });
+    }
+    let uid = world
+        .get::<PlayerUid>(player)
+        .map(|uid| uid.0)
+        .ok_or(SceneError::NotInScene(player))?;
+    let scene_owner = world.get::<SceneRoot>(scene).map(|root| root.owner);
+    if scene_owner != Some(uid) {
+        return Err(SceneError::NotSceneOwner(uid));
+    }
+
+    advance_clocks(world);
+    let minutes = game_minutes(world) + u64::from(minutes);
+    move_game_time(world, minutes);
+
+    let notify = PlayerGameTimeByLuaNotify {
+        uid: uid.0,
+        game_time: u32::try_from(minutes).unwrap_or(u32::MAX),
+        sim_speed,
+        ..PlayerGameTimeByLuaNotify::default()
+    };
+    for to in players_in_scene(world, scene) {
+        send(world, Recipient::Player(to), notify.clone());
+    }
+    Ok(())
+}
+
+/// Sets the clock to `minutes`, never back inside the current minute, and saves it.
+fn move_game_time(world: &mut World, minutes: u64) {
     let game_ms = minutes
         .saturating_mul(GAME_MS_PER_MINUTE)
         .max(game_clock(world).now_ms());
@@ -66,7 +112,6 @@ pub fn force_set_game_time(world: &mut World, minute_of_day: u32, extra_days: u3
     if let Some(mut owned) = owned_world_mut(world) {
         owned.game_ms = game_ms;
     }
-    notify_game_time(world);
     let owner = world.resource::<WorldState>().owner;
     emit(world, GameTimeChanged { owner, minutes });
 }
@@ -586,6 +631,74 @@ mod tests {
             Retcode::SUCC.0
         );
         assert_eq!(game_minutes(&harness.world), 3 * 1440);
+    }
+
+    fn lua_notifies(harness: &mut testing::Harness) -> Vec<(Recipient, PlayerGameTimeByLuaNotify)> {
+        harness.sent::<PlayerGameTimeByLuaNotify>()
+    }
+
+    #[test]
+    fn skip_game_time_moves_on_and_tells_the_scene_by_lua() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let owner = harness.player(harness.owner);
+        let guest = harness.add_player(Uid(20));
+        harness.join(owner, scene);
+        harness.join(guest, scene);
+        lock_game_time(&mut harness.world, TimeLock::Locked);
+        advance(&mut harness.world, 600_000);
+        harness.sent::<PlayerGameTimeNotify>();
+        harness.settle();
+        let changes = harness.events::<GameTimeChanged>().len();
+
+        skip_game_time(&mut harness.world, owner, scene, 480, 1).unwrap();
+
+        let skipped = game_minutes(&harness.world);
+        assert_eq!(skipped, 480);
+        assert!(harness.sent::<PlayerGameTimeNotify>().is_empty());
+        let sent = lua_notifies(&mut harness);
+        let to: Vec<Recipient> = sent.iter().map(|(to, _)| to.clone()).collect();
+        assert_eq!(
+            to,
+            [
+                Recipient::Player(testing::OWNER),
+                Recipient::Player(Uid(20))
+            ]
+        );
+        let notify = &sent[0].1;
+        assert_eq!(
+            (notify.uid, notify.game_time, notify.sim_speed),
+            (1, 480, 1)
+        );
+        harness.settle();
+        assert_eq!(harness.events::<GameTimeChanged>().len(), changes + 1);
+    }
+
+    #[test]
+    fn skip_game_time_refuses_zero_a_day_and_more_and_a_guest() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let owner = harness.player(harness.owner);
+        let guest = harness.add_player(Uid(20));
+        harness.join(owner, scene);
+        harness.join(guest, scene);
+        let start = game_minutes(&harness.world);
+
+        let zero = skip_game_time(&mut harness.world, owner, scene, 0, 1);
+        let too_long = skip_game_time(&mut harness.world, owner, scene, 1441, 1);
+        let by_guest = skip_game_time(&mut harness.world, guest, scene, 60, 1);
+
+        assert!(matches!(zero, Err(SceneError::GameTimeOutOfRange { .. })));
+        assert!(matches!(
+            too_long,
+            Err(SceneError::GameTimeOutOfRange { .. })
+        ));
+        assert!(matches!(by_guest, Err(SceneError::NotSceneOwner(Uid(20)))));
+        assert_eq!(game_minutes(&harness.world), start);
+        assert!(lua_notifies(&mut harness).is_empty());
+
+        skip_game_time(&mut harness.world, owner, scene, 1440, 0).unwrap();
+        assert_eq!(game_minutes(&harness.world), start + 1440);
     }
 
     #[test]
