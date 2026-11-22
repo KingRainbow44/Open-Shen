@@ -3595,6 +3595,7 @@ dependencies = [
  "open-shen-types",
  "open-shen-world-group",
  "open-shen-world-scene",
+ "tracing",
 ]
 
 [[package]]

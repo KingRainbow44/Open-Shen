@@ -9,11 +9,11 @@ use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::Packet;
 use open_shen_resources::{
-    AbilityTables, ActivityPushTipsRow, ActivityTables, AvatarTables, DropTables, ItemTables,
-    NewActivityRow, NewActivityType, QuestTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, TreasureSeelieRegionRow, TypeName, WeaponTables,
+    AbilityTables, ActivityPushTipsRow, ActivityTables, AvatarTables, DropTables,
+    ExpeditionChallengeRow, ItemTables, NewActivityRow, NewActivityType, QuestTables, ResourcePack,
+    SceneRow, SceneTables, Table as ResourceTable, TreasureSeelieRegionRow, TypeName, WeaponTables,
 };
-use open_shen_types::{GroupId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3};
+use open_shen_types::{GroupId, RewardId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3};
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::GroupOrigin;
@@ -27,6 +27,8 @@ use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, get_or_spawn_scene
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const SUMMER: u32 = 2014;
 pub(crate) const SCHEDULE: u32 = 2_014_001;
+/// An `EXPEDITION` whose day 1 challenge, id 1, is on group 7.
+pub(crate) const EXPEDITION: u32 = 5017;
 pub(crate) const PUSH_TIP: u32 = 2_014_001;
 /// 2026-11-18 03:00 UTC, an hour before that day's 04:00 reset.
 pub(crate) const BEGIN: UnixMillis = UnixMillis(1_794_970_800_000);
@@ -119,8 +121,20 @@ fn activities() -> ActivityTables {
         chest_group_id,
     };
     let regions = vec![region(1, 5, GroupId(99)), region(2, SEELIE_DAY, GROUP)];
+    let expedition = NewActivityRow {
+        activity_id: EXPEDITION,
+        activity_type: TypeName::Known(NewActivityType::Expedition),
+        ..NewActivityRow::default()
+    };
+    let challenge = ExpeditionChallengeRow {
+        id: 1,
+        group_id: GROUP,
+        unlock_time: 0,
+        reward_id: RewardId(0),
+    };
     ActivityTables {
-        activities: ResourceTable::from_rows("activities", vec![summer]).unwrap(),
+        activities: ResourceTable::from_rows("activities", vec![summer, expedition]).unwrap(),
+        expedition_challenges: ResourceTable::from_rows("challenges", vec![challenge]).unwrap(),
         push_tips: ResourceTable::from_rows("push tips", vec![tip]).unwrap(),
         treasure_seelie_regions: ResourceTable::from_rows("regions", regions).unwrap(),
         ..ActivityTables::default()
@@ -239,9 +253,14 @@ impl Harness {
 
     /// Schedule `SCHEDULE` of `SUMMER` from `begin` to `end`, as an operator entry.
     pub fn schedule(&mut self, begin: UnixMillis, end: UnixMillis) {
+        self.schedule_activity(SUMMER, begin, end);
+    }
+
+    /// The calendar holds only `activity`, as schedule `SCHEDULE`.
+    pub fn schedule_activity(&mut self, activity: u32, begin: UnixMillis, end: UnixMillis) {
         let entry = RawActivityEntry {
             id: SCHEDULE,
-            ref_id: SUMMER,
+            ref_id: activity,
             begin,
             end,
             conditions: Vec::new(),
