@@ -1,7 +1,7 @@
 # Index of `open-shen-script-feature-exploration/`
 
 The binding crate for feature-exploration (plan 053): the blossom, city level, offering level and
-Aranara `ScriptLib` functions, each on the scene owner's records.
+Aranara `ScriptLib` functions, each on the scene owner's records, and `StopFishing`.
 
 ## Notes
 
@@ -14,6 +14,8 @@ Aranara `ScriptLib` functions, each on the scene owner's records.
   `WorldOwnerBlossomScheduleInfoNotify` to the group's viewers and `EVENT_BLOSSOM_PROGRESS_FINISH`.
   - [ ] **In-game:** at today's Mondstadt blossom on group 133001375 (scene 3), touch it; the
     monsters spawn, the progress bar fills with each kill, and the last kill ends the round.
+- `src/fishing.rs`: `StopFishing`, 0 for a player in the frame's scene (no fish pool is built,
+  so there is none to leave) and -1 otherwise.
 - `src/lib.rs`: `PLUGIN` (`script-feature-exploration`), the installer pushed into 046's
   `VmInstallers` after the core's.
 - `src/owner.rs`: `GetHostCityLevel`, `GetOfferingLevel`,

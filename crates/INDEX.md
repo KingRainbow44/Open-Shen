@@ -70,7 +70,8 @@ in `src/`.
 - `open-shen-resources/`: Resource pack reader and typed tables: `pack.toml` pin, `Table`,
   `ResourcePack`.
 - `open-shen-script-feature-exploration/`: The feature-exploration binding crate: the blossom,
-  city and offering level and Aranara `ScriptLib` functions on the scene owner's records.
+  city and offering level and Aranara `ScriptLib` functions on the scene owner's records, and
+  `StopFishing`.
 - `open-shen-script-player-quest/`: The player-quest binding crate: the quest state read and
   quest progress `ScriptLib` functions.
 - `open-shen-script-world-ability/`: The world-ability binding crate: the skill lock, server
