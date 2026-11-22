@@ -1792,6 +1792,13 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   Unit tests pin the `transmit_points` reader (by id, `quest_data` only, a missing config an
   error) and the running parent check; `tests/pack.rs` pins 35722 point 1 starting a
   `ClientTransmit` transfer to scene 3 at `Q35707Player` (2308.049, 249.981, -764.204, rot y
-  251.073), and an unlisted point, a parent not running and a quest with no row answering `FAIL`
-  with no transfer. The client sends the request after the Stormterror win and from the quest
-  log's teleport button; both are unticked in-game checks on the seam index.
+  251.073), and an unlisted point and a quest with no row answering `FAIL` with no transfer. The
+  client sends the request after the Stormterror win; that is an unticked in-game check on the
+  seam index.
+- [11-21-2026] (20:10:52) Review fixes. `tests/pack.rs` now pins the running parent check on a
+  listed point: 35722 point 1 answers `FAIL` with no transfer before 357 is accepted and starts
+  the transfer after. A point in a dungeon scene the player is not in answers `FAIL` (official
+  reuses the current scene only by id, and `createPersonalScene` refuses a non-player scene),
+  unit tested on `entered_scene`. The quest log teleport check is dropped: 1001 is
+  `QUEST_HIDDEN`, and no client action besides the Stormterror win is known to send
+  `QuestTransmitReq`.
