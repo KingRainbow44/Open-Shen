@@ -65,7 +65,8 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
 - `src/shop.rs`: `HomeLimitedShop`, `HomeWeekClock`, `HomeShopPools`, `shop_time`,
   `check_refresh` (goods roll and merchant spot), the open and close timer, `check_open`,
   `check_buy`, `apply_buy` (goods notify to the other players), `shop_info` and `goods_infos`
-  for the seam's notifies and answers.
+  for the seam's notifies and answers, `owner_shop_info` for a player outside the home (the
+  copied spot's default save pose until a newer week opens).
   - [ ] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor;
     the goods count matches the trust rank's shop slots, a buy lowers the remaining count for
     both, and a visitor cannot open it before Saturday 04:00.
