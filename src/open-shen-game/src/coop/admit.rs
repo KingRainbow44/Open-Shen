@@ -143,7 +143,7 @@ pub(crate) enum Admission {
     },
 }
 
-/// The match, home and cross-world moves that raise the other variants are not built yet.
+/// Match joins, kicks, a host leaving and cross-world moves do not raise their variants yet.
 #[cfg_attr(not(test), expect(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CoopReason {
