@@ -87,9 +87,9 @@ pub use excel::activity::{
 };
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::avatar::{
-    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarIdentityType, AvatarLevelRow,
-    AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow,
-    AvatarTraceEffectRow, AvatarWeaponSkinRow, CurveInfo, ExpeditionOpenCond,
+    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarExtraLevelRow, AvatarIdentityType,
+    AvatarLevelRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow,
+    AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow, CurveInfo, ExpeditionOpenCond,
     ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, FetterCardRow, FetterCond,
     FetterCondType, FetterLevelRow, FetterRow, InherentProudSkillOpen, PropGrowCurve,
     ProudSkillRow, QualityType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
