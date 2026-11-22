@@ -120,7 +120,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "AddExtraFlowSuite" Group CORE Official M2 Zero;
     "AddExtraGroupSuite" Group CORE Official M2 Zero;
     "AddFleurFairMultistagePlayBuffEnergy" Play PLAY Official M8 Zero;
-    "AddGadgetPlayProgress" Play GADGET Official M8 Zero;
+    "AddGadgetPlayProgress" Play GADGET Official M8 MinusOne;
     "AddGalleryProgressScore" Play PLAY Official M8 Zero;
     "AddIrodoriChessBuildingPoints" Play PLAY Official M8 Zero;
     "AddIrodoriChessTowerServerGlobalValue" Play PLAY Official M8 Zero;
@@ -240,7 +240,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "ForceRefreshAuthorityByConfigId" Entity CORE Official M3 Zero;
     "ForceSetIrodoriFoundationTowers" Activity STUB Official M8 Zero;
     "GadgetLuaNotifyGroup" Group CORE Official M2 Zero;
-    "GadgetPlayUidOp" Gadget GADGET Official M8 Zero;
+    "GadgetPlayUidOp" Gadget GADGET Official M8 MinusOne;
     "GetActivityDayIndexByScheduleId" Activity ACTIVITY Official M8 Zero;
     "GetActivityOpenAndCloseTimeByScheduleId" Activity ACTIVITY Official M8 EmptyTable;
     "GetAranaraCollectableCountByTypeAndState" Activity EXPLORATION Official M8 MinusOne;
@@ -294,7 +294,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetGadgetPlayProgress" Play GADGET Official M8 MinusOne;
     "GetGadgetPlayStage" Play GADGET Official M8 MinusOne;
     "GetGadgetPlayStageBeginProgress" Play GADGET Official M8 MinusOne;
-    "GetGadgetPlayUidValue" Gadget GADGET Official M8 MinusOne;
+    "GetGadgetPlayUidValue" Gadget GADGET Official M8 Zero;
     "GetGadgetState" Gadget GADGET Official M2 MinusOne;
     "GetGadgetStateBeginTime" Gadget GADGET Official M2 MinusOne;
     "GetGadgetStateByConfigId" Gadget GADGET Official M2 MinusOne;
@@ -468,7 +468,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetFlowSuite" Group CORE Official M2 Zero;
     "SetGadgetEnableInteract" Gadget GADGET Official M2 Zero;
     "SetGadgetHp" Entity GADGET Official M3 Zero;
-    "SetGadgetPlayUidValue" Gadget GADGET Official M8 Zero;
+    "SetGadgetPlayUidValue" Gadget GADGET Official M8 MinusOne;
     "SetGadgetState" Gadget GADGET Official M2 Zero;
     "SetGadgetStateByConfigId" Gadget GADGET Official M2 Zero;
     "SetGadgetTalkByConfigId" Gadget GADGET Official M2 Zero;
@@ -526,7 +526,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SkipTeyvatTime" Activity STUB Official M8 Zero;
     "StartChallenge" Challenge CORE Official M2 Zero;
     "StartFatherChallenge" Challenge CORE Official M2 Zero;
-    "StartGadgetPlay" Play GADGET Official M8 Zero;
+    "StartGadgetPlay" Play GADGET Official M8 MinusOne;
     "StartGallery" Play PLAY Official M8 Zero;
     "StartHomeGallery" Home HOME Official M8 Zero;
     "StartPlatform" Gadget GADGET Official M2 Zero;
@@ -534,7 +534,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "StartSealBattle" Play PLAY Official M5 Zero;
     "StopChallenge" Challenge CORE Official M2 Zero;
     "StopFishing" Activity STUB Official M8 Zero;
-    "StopGadgetPlay" Play GADGET Official M8 Zero;
+    "StopGadgetPlay" Play GADGET Official M8 MinusOne;
     "StopGallery" Play PLAY Official M8 Zero;
     "StopGalleryByReason" Play PLAY Official M8 Zero;
     "StopPlatform" Gadget GADGET Official M2 Zero;
