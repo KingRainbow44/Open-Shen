@@ -3202,18 +3202,18 @@ fn the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data
     let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
 
     let tables = resources.activity();
-    let flags: Vec<(u32, bool, bool)> = tables
+    let flags: Vec<(u32, bool)> = tables
         .coin_collect_skills
         .iter()
-        .map(|row| (row.id, row.recharge_speed_faster, row.collect_range_bigger))
+        .map(|row| (row.id, row.collect_range_bigger))
         .collect();
     let expected = [
-        (1, true, false),
-        (2, true, false),
-        (3, true, true),
-        (4, false, true),
-        (5, false, true),
-        (6, true, false),
+        (1, false),
+        (2, false),
+        (3, true),
+        (4, true),
+        (5, true),
+        (6, false),
     ];
     assert_eq!(flags, expected);
     assert_eq!(tables.instable_spray_buffs.len(), 23);

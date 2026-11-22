@@ -123,7 +123,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/activity.rs`: `NewActivityType` and `NewActivityCondType` with their 3.4 codes,
   `NewActivityRow`, `ActivityCondRow` (the 7.2 scrambled `param` key read as an alias),
   `ActivityWatcherRow`, `ScoreRewardRow`, `CoinCollectSkillRow` (7.2's scrambled
-  `rechargeSpeedFaster` read as an alias), `InstableSprayBuffRow` and `ActivityTables`, all six
+  `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow` and `ActivityTables`, all six
   files optional.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.

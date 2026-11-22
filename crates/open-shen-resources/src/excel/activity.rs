@@ -343,8 +343,7 @@ impl Row for ScoreRewardRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct CoinCollectSkillRow {
     pub id: u32,
-    /// Scrambled in 7.2; true on the same rows (1, 2, 3, 6) as AstaPS-Resource's named key.
-    #[serde(alias = "BBMGMBFLGFE")]
+    /// Scrambled in 7.2 and unmapped by 018, so it reads false there.
     pub recharge_speed_faster: bool,
     pub collect_range_bigger: bool,
 }
@@ -362,7 +361,6 @@ impl Row for CoinCollectSkillRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct InstableSprayBuffRow {
     pub id: u32,
-    /// The team server global value the buff's ability reads, `SGV_ELEC_BUFF`.
     pub sgv: String,
 }
 
@@ -468,14 +466,14 @@ mod tests {
     }
 
     #[test]
-    fn a_coin_collect_skill_reads_the_scrambled_recharge_flag() {
+    fn a_coin_collect_skill_leaves_the_unmapped_recharge_flag_false() {
         let json = r#"{"BBMGMBFLGFE": true, "abilityName": ["ActivityAbility_CoinCollect_Range_Eff"],
             "collectRangeBigger": true, "id": 3, "skillDescTextMapHash": 1}"#;
 
         let row: CoinCollectSkillRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.id, 3);
-        assert!(row.recharge_speed_faster);
+        assert!(!row.recharge_speed_faster);
         assert!(row.collect_range_bigger);
     }
 
