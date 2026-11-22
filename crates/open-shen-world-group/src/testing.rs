@@ -117,6 +117,7 @@ const TEST_PLUGIN: Plugin = Plugin {
             });
         });
         r.on_event(record::<crate::challenge::ChallengeFinished>);
+        r.on_event(record::<crate::challenge::ChallengeStarted>);
         r.on_event(record::<GroupTriggerFired>);
         r.on_event(record::<GroupMonstersCleared>);
         r.on_event(record::<GroupsReplaced>);

@@ -5,7 +5,7 @@ use open_shen_protobuf::Message;
 use open_shen_resources::SceneRow;
 use open_shen_types::{PointId, SceneId, Vec3};
 
-use super::{MapAreas, MapMark, MapMarks, ScenePoints, SceneProgress};
+use super::{GadgetChains, MapAreas, MapMark, MapMarks, ScenePoints, SceneProgress};
 use crate::proto::{MapMarkBin, ScenePointsBin, SceneProgressCompBin};
 
 pub const SCENE_PROGRESS: PersistEntry = PersistEntry {
@@ -22,6 +22,7 @@ fn changed(cx: &DirtyCx) -> bool {
     changed_on_root::<SceneProgress>(cx)
         || changed_on_root::<MapAreas>(cx)
         || changed_on_root::<MapMarks>(cx)
+        || changed_on_root::<GadgetChains>(cx)
 }
 
 /// A transient dungeon's points stay out: official keeps them on the instance.
@@ -30,7 +31,8 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let progress = root.get::<SceneProgress>();
     let map_areas = root.get::<MapAreas>();
     let marks = root.get::<MapMarks>();
-    if progress.is_none() && map_areas.is_none() && marks.is_none() {
+    let chains = root.get::<GadgetChains>();
+    if progress.is_none() && map_areas.is_none() && marks.is_none() && chains.is_none() {
         return Ok(());
     }
     let data = &cx.world().resource::<GameData>().0;
@@ -52,6 +54,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .flat_map(|marks| &marks.0)
             .map(mark_to_bin)
             .collect(),
+        gadget_chains: chains.map(|chains| chains.0.clone()).unwrap_or_default(),
         ..Default::default()
     }
     .encode(out);
@@ -74,6 +77,9 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     }
     if !bin.marks.is_empty() {
         entity.insert(MapMarks(bin.marks.into_iter().map(mark_from_bin).collect()));
+    }
+    if !bin.gadget_chains.is_empty() {
+        entity.insert(GadgetChains(bin.gadget_chains));
     }
     Ok(())
 }
@@ -211,6 +217,20 @@ mod tests {
         let restored = Harness::restored(&envelope, NOW, false);
         let world = &restored.world;
         assert_eq!(world.get::<MapMarks>(restored.player), Some(&marks));
+    }
+
+    #[test]
+    fn gadget_chains_round_trip() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let chains = GadgetChains(BTreeMap::from([(100001, 2), (100004, 0)]));
+        harness.world.entity_mut(player).insert(chains.clone());
+
+        let envelope = harness.snapshot();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let world = &restored.world;
+        assert_eq!(world.get::<GadgetChains>(restored.player), Some(&chains));
     }
 
     #[test]

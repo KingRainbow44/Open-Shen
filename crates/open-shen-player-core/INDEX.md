@@ -24,8 +24,8 @@ the shared `PlayerEvent` and the player-to-world intents.
 - `src/event.rs`: `PlayerEvent`, `PlayerEventKind` (basic, `ItemsObtained`, `ItemsLost`,
   `AvatarObtained`, `AvatarLevelUp`, `AvatarPromoted`, `WeaponUpgraded`, `WeaponPromoted`,
   `WeaponRefined`, `RelicUpgraded`, `SkillUpgraded`, `TalentUnlocked`, `EquipChanged`,
-  `PointUnlocked`, `AreaUnlocked`, `SceneUnlocked`, `SceneLocked`, `ForceChanged` and
-  `DungeonFinished`),
+  `PointUnlocked`, `AreaUnlocked`, `SceneUnlocked`, `SceneLocked`, `ForceChanged`,
+  `GadgetChainLevelChanged` and `DungeonFinished`),
   `ProfileField`, `emit_player`.
 - `src/intent.rs`: Shared intents `TransferPlayer`, `HealAvatar`, `AddAvatarEnergy`,
   `ReviveAvatar`, `AddServerBuff`, `DelServerBuff`, `RequestSave`, `SubmitAudit`, `SendMail`,

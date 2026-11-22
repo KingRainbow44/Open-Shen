@@ -123,9 +123,9 @@ provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `wor
 | `open-shen-script-world-dungeon` | `open-shen-world-dungeon` (050) | `dungeon.rs`, tower functions included |
 | `open-shen-script-world-play` | `open-shen-world-play` (051) | `gallery.rs`, `seal.rs` |
 | `open-shen-script-world-home` | `open-shen-world-home` (052) | `home.rs` |
-| `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`, `ActiveGadgetItemGiving` included |
+| `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`; `giving.rs`: `ActiveGadgetItemGiving`, `GetGivingItemList` |
 | `open-shen-script-feature-exploration` | `open-shen-feature-exploration` (069) | `blossom.rs` (chest to come); `owner.rs`: city, offering, aranara; hunting clue calls to come |
-| `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the schedule reads, push tips and the treasure seelie day |
+| `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the schedule reads, push tips and the treasure seelie day; `exhibition.rs`: the exhibition reads and writes |
 | `open-shen-script-feature-widget` | `open-shen-feature-widget` (072) | `widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown` |
 | `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the framework's schedule and open state functions |
 | `open-shen-script-feature-widget` | `open-shen-feature-widget` (072) | `widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown`, `IsInWidgetCaptureMonsterMatchTags` |
@@ -956,8 +956,9 @@ Official 3.4 `script_lib.cpp`, each through player-quest's `state` (the `QuestSt
   finish itself (official `SceneEncounterRandTask::finishRandTask`: the drop, the reward count,
   the task's removal) is not built.
 
-`ActiveGadgetItemGiving` is bound over 060's `activate_gadget` (see "Player vision, sub-entity,
-giving and wave bindings"). `NotifyQuestWorktopSelection` is bound in
+`ActiveGadgetItemGiving` is bound with `GetGivingItemList` in `giving.rs` over 060's
+`activate_gadget` (see "Player vision, sub-entity, giving and wave bindings" and "M8 world record
+bindings"). `NotifyQuestWorktopSelection` is bound in
 script-world-gadget instead (human, 2026-11-19), which reaches world-gadget's `Worktop`: official
 `ScriptLib::NotifyQuestWorktopSelection(group_id, config_id)` is -1 without the context's player
 (`findOnlinePlayer(context.uid)`), a gadget at the config id (group 0 the own group) or its
@@ -1709,6 +1710,11 @@ the frame's scene (official `SceneGalleryComp::findGallery` on the context's sce
 | `GetGalleryUidList` | `(gallery_id)` | `Gallery::players` | the uids; `{}` |
 | `GetGalleryTransaction` | `(gallery_id)` | `Gallery::transaction` | the string; `""` |
 | `StartSealBattle` | `(config_id, {battle_type, radius, ...})` | `seal::start` | 0; -1 |
+| `SetPlayerStartGallery` | `(gallery_id, {uid, ...})` | `gallery::start_for` with the uids as a set | 0; -1 for a home scene, a non-integer entry, more than four uids or any refusal |
+| `SetHandballGalleryBallPosAndRot` | `(gallery_id, {x, y, z}, {x, y, z})` | `handball::set_ball` | 0; -1 without a running handball gallery or an axis |
+| `GetCoinCollectGalleryPlayerSkillInfo` | `(uid, gallery_id)` | the coin collect gallery's choice for `uid`, then its `CoinCollectSkillExcelConfigData` row | `{skill_no, recharge_speed_faster, collect_range_bigger}`, the flags 0 or 1; `{}` on any miss |
+| `InstableSprayRandomBuffs` | `(gallery_id, stage)` | an instable spray gallery of the scene, then official `doBuffGacha` | `{}`: the gacha table is server-only (079#instable-spray-buff-gacha) |
+| `InstableSprayGetSGVByBuffId` | `(buff_id)` | the `InstableSprayBuffExcelConfigData` row's `sgv` | the key; `""` without the row |
 
 - A stage table entry that is not an unsigned integer is -1, as official
   `getTableValueAsVector<unsigned int>`. `progress_type` goes through 051's `ScoreType::from_code`.
@@ -1726,11 +1732,21 @@ the frame's scene (official `SceneGalleryComp::findGallery` on the context's sce
   `in_add`, `out_sub` and `fail_time`, kill monster `radius`, `max_progress`, `kill_time` and
   `monster_group_id`, every one an unsigned integer, else -1; energy charge (2) reaches 051's
   refusal (-1, an agent pick of 051); any other type is -1.
-- Not bound, each a stub until its provider exists: `SetPlayerStartGallery` (official starts the
-  gallery for a uid set of at most four; 051's `start` takes every scene player), the gallery
-  ability group calls (044's `attach_ability_group`), the kind calls of kinds 051 has no module
-  for (handball, hide and seek, char amusement, coin collect, fleur fair, ...), multistage, gadget
-  play and scene play battles, and `StartHomeGallery` (`open-shen-script-world-home`, 052).
+- Batch 5 (`gallery.rs`, `kinds.rs`), read against official `script_lib.cpp`:
+  `SetPlayerStartGallery` refuses a home scene, then reads the table as official
+  `getTableValueAsSet<unsigned int>` (a repeated uid counts once, a non-integer entry is -1), then
+  more than four uids, before 051's `start_for`. `SetHandballGalleryBallPosAndRot` finds the
+  gallery, needs it running and a handball kind, then reads `x`, `y` and `z` of both tables as
+  floats (any missing axis is -1). `GetCoinCollectGalleryPlayerSkillInfo` and
+  `InstableSprayRandomBuffs` find the gallery by kind (official `findGallery<T>`);
+  `InstableSprayRandomBuffs` reads `stage` only into official's log, so the binding ignores it.
+  `InstableSprayGetSGVByBuffId` needs no scene. Catalogue: `SetPlayerStartGallery` and
+  `SetHandballGalleryBallPosAndRot` fall back to -1 (official's failure), the two instable spray
+  names move from `STUB` to `PLAY`.
+- Not bound, each a stub until its provider exists: the gallery ability group calls (044's
+  `attach_ability_group`), the kind calls of kinds 051 has no module for (hide and seek, char
+  amusement, fleur fair, ...), multistage, gadget play and scene play battles, and
+  `StartHomeGallery` (`open-shen-script-world-home`, 052).
 - Tests (`gallery.rs` and `seal.rs`, through Lua on a world from the real plugins, a control
   group holding a seal gadget and a revive point, the owner standing in the scene):
   `start_gallery_starts_a_row_of_the_frames_scene_once`,
@@ -1742,16 +1758,25 @@ the frame's scene (official `SceneGalleryComp::findGallery` on the context's sce
   `gallery_uid_list_and_transaction_read_the_running_gallery`,
   `set_gallery_revive_point_needs_a_point_of_the_loaded_group`,
   `update_player_gallery_score_reaches_the_kind_and_refuses_a_kind_without_scores`,
-  `update_player_gallery_score_takes_whole_floats_as_integers`;
+  `update_player_gallery_score_takes_whole_floats_as_integers`,
+  `set_player_start_gallery_starts_for_the_listed_uids_up_to_four`,
+  `set_player_start_gallery_refuses_a_non_integer_uid`;
+  `set_handball_gallery_ball_pos_and_rot_places_the_ball_of_a_running_handball_gallery`,
+  `set_handball_gallery_ball_pos_and_rot_refuses_another_kind_or_a_missing_axis`,
+  `get_coin_collect_gallery_player_skill_info_reads_the_choice_and_its_skill_row`,
+  `instable_spray_random_buffs_is_empty_without_the_gacha_table`,
+  `instable_spray_get_sgv_by_buff_id_reads_the_buff_row`;
   `start_seal_battle_starts_a_kill_monster_battle_on_the_own_groups_seal`,
   `start_seal_battle_reads_a_missing_battle_type_as_keep_alive`,
   `start_seal_battle_refuses_a_missing_field_a_non_seal_and_no_uid`.
 - In-game, on the files' entries in the crate's `INDEX.md`: the seal of group 133001106 (scene 3)
   and gallery 9001 of group 133217160 (scene 3, quest 72210): the server sends
-  `GalleryStartNotify` and `GalleryStopNotify` for 9001, with no "is not bound" line. Gallery 9001 is a handball target distance marker, which stays unset
-  until `SetHandballGalleryBallPosAndRot` and a handball kind exist.
+  `GalleryStartNotify` and `GalleryStopNotify` for 9001, with no "is not bound" line. Batch 5
+  adds the 9001 target marker on gadget 160001 (`kinds.rs`), which waits on the group reaching
+  suite 2: no 7.2 quest data refreshes it there. `SetPlayerStartGallery`, coin collect and
+  instable spray callers are activity groups and dungeons only, so they get no check.
 
-### M8 exploration bindings (`open-shen-script-feature-exploration`, `blossom.rs`, `owner.rs`)
+### M8 exploration bindings (`open-shen-script-feature-exploration`, `blossom.rs`, `hunting.rs`, `owner.rs`)
 
 The binding crate for feature-exploration (069). Its `PLUGIN` (`script-feature-exploration`) adds
 the core's and `open_shen_feature_exploration::PLUGIN`. Every function acts on the scene owner's
@@ -1769,6 +1794,7 @@ Blossoms (`blossom.rs`): the group is `group_id` through `Scene::findGroup`
 | `AddBlossomScheduleProgressByGroupId` | `(group_id)` | `blossom::add_progress`, the schedule notify, then `EVENT_BLOSSOM_PROGRESS_FINISH` at the total | 0; -1 |
 | `RefreshBlossomDropRewardByGroupId` | `(group_id)` | whether the group has a live camp (`schedule_state`) | 0; -1 |
 | `RefreshBlossomGroup` | `{group_id, suite, exclude_prev, is_delay_unload, ...}` | `blossom::refresh_camp`; on `RefreshGroup` the core's `RefreshGroup` with the same table, then `blossom::next_round` | 0; -1 |
+| `CreateBlossomChestByGroupId` | `(group_id, config_id)` | `blossom::chest_plan`, world-gadget's `blossom_chest::create` for every player in the world, then `BlossomChestCreateNotify` to the group's viewers | 0; -1 |
 
 - The schedule notify is official `broadcastBlossomScheduleInfo`:
   `WorldOwnerBlossomScheduleInfoNotify` with `blossom::schedule_info` to the group's viewers
@@ -1779,9 +1805,26 @@ Blossoms (`blossom.rs`): the group is `group_id` through `Scene::findGroup`
 - `RefreshBlossomGroup` reads `is_delay_unload` (false when missing) and answers 0 after a move;
   official runs `ScriptLib::RefreshGroup` on the same table, so the core exports its
   `refresh_group` binding for this one caller.
-- Not bound: `CreateBlossomChestByGroupId` (069's chest gadget, `BlossomChestCreateNotify` and
-  claim checks), `RefreshHuntingClueGroup` and `GetHuntingMonsterExtraSuiteIndexVec` (069's
-  `ScriptLib` clue spawning).
+
+Bounties (`hunting.rs`): the group is the frame's own (official `getGroupPtr`).
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `RefreshHuntingClueGroup` | `()` | `hunting::clue_spawns` on the group's script points, then each spawn: a monster as a script monster at its point (`spawn_member_with_values`, level, affixes, `pose_id`), a gather as a gadget of the gather row's gadget id with `point_type` the gather id, seen by the owner alone (official `only_vision_uid`) | 0, and 0 with no chase begun; -1 for a refusal or a clue gather without a gather row |
+| `GetHuntingMonsterExtraSuiteIndexVec` | `()` | `hunting::extra_suites` | the suite list; `{}` on any miss |
+
+- Official never checks `createMonster` or `createGatherGadget`: a failed spawn is logged and
+  skipped, and the call still answers 0. Only a missing excel row is -1.
+- The clue gather spawns in range and then turns owner-only (world-scene's `set_visibility`), so
+  another co-op player in range sees one appear and its miss.
+- Tests (`blossom.rs` and `hunting.rs`, the same harness with hunting rows, an `OngoingHunt` set
+  on the owner and points on group 7):
+  `create_blossom_chest_is_minus_one_before_the_camp_finishes_then_creates_the_chest`,
+  `refresh_hunting_clue_group_is_0_without_a_begun_chase_and_minus_one_on_another_group`,
+  `refresh_hunting_clue_group_spawns_the_clue_monsters_on_the_group_points`,
+  `refresh_hunting_clue_group_spawns_the_clue_gather`,
+  `refresh_hunting_clue_group_spawns_past_a_failed_spawn_and_answers_0`,
+  `get_hunting_monster_extra_suite_index_vec_lists_the_bounty_suites_on_the_final_group`.
 
 Owner records (`owner.rs`):
 
@@ -1848,8 +1891,9 @@ Each follows official 3.4 `script_lib.cpp`; failures are -1 unless said.
   (`open-shen-script-player-quest`): the scene owner (official `getOwnPlayer`), a gadget
   `config_id` in group `group_id`'s block script of any scene (official
   `LuaConfigMgr::findGadgetScriptConfig`, 046's `block_group_script`), then 060's
-  `activate_gadget`: 0, or -1 for an unknown giving or a finished one-off. The hand-in raises
-  `EVENT_GADGET_GIVING_FINISHED` on the group (060).
+  `activate_gadget`: 0, or -1 for an unknown giving, a finished one-off or materials not yet
+  taken back. The hand-in raises `EVENT_GADGET_GIVING_FINISHED` on the group (060's
+  `GadgetGivingChanged`, under "M8 world record bindings").
 - `CreateGadgetWave(context, config_id, suite_index, offset_y, bunding_box_size, gadget_size)`
   (`open-shen-script-world-gadget`): -1 without a group, for a box or size missing an axis, no
   own gadget at `config_id`, no suite, more than 80 suite gadgets, an axis under `FLT_EPSILON`,
@@ -1942,6 +1986,174 @@ The binding crate for feature-widget (072), shaped as the exploration one: `PLUG
   `owner_bindings_fail_without_the_scene_owner`.
 - In-game, on `widget.rs`'s entry in the crate's `INDEX.md`: the Liyue detector's cooldown and a
   photo group's Kamera check, both unverified until seen.
+
+### M8 gadget play bindings (`open-shen-script-world-gadget`, `play.rs`)
+
+Official 3.4 `GadgetPlayComp` (051 owns it, 048 lists it). Every call goes through
+`findGadgetComp<GadgetPlayComp>`, and official adds that component only to a gadget whose group
+script entry carries a crucible config (`GadgetScriptConfig.crucible_config`, a non-empty
+`progress_stage_vec`, in `EntityMgr::addGadgetComp`). The Lua key is `crucible_config =
+{ duration, start_cd, progress_stage = { ... }, mp_play_id }` per AnimeGamesLua, but no 7.2 group
+script gadget carries one and no source holds the per-gadget values, so no gadget here can hold a
+play (`079#gadget-play-configs`). The component, its stage table and timers are not built; each
+name is bound to official's answer for a gadget without the component.
+
+| Name | Lua arguments | Official answer without the component |
+|---|---|---|
+| `StartGadgetPlay` | `(group_id, config_id)` | -1 |
+| `StopGadgetPlay` | `(group_id, config_id)` | -1 |
+| `AddGadgetPlayProgress` | `(group_id, config_id, add_progress)` | -1 (also for `add_progress` 0) |
+| `GetGadgetPlayProgress` | `(group_id, config_id)` | -1 |
+| `GetGadgetPlayStage` | `(group_id, config_id)` | -1 |
+| `GetGadgetPlayStageBeginProgress` | `(group_id, config_id)` | -1 |
+| `GetGadgetPlayUidValue` | `(group_id, config_id, uid, key)` | 0 (`OrZero`) |
+| `SetGadgetPlayUidValue` | `(group_id, config_id, uid, key, value)` | -1 |
+| `GadgetPlayUidOp` | `(group_id, config_id, {uid}, op, param_str, {param})` | -1 (also for an empty or unreadable uid list) |
+
+- `config_id` 0 is the context's own gadget, whatever `group_id` says, as official
+  `findGadgetComp` does.
+- A wrong argument answers the same value through `bind`. `ElemForce_Base.lua` passes
+  `GadgetPlayUidOp` six arguments with a number as `param_str`; it is -1 either way.
+- 7.2 callers are controllers only: `Crucible.lua` (gadget 70330024, placed by no 7.2 group),
+  `ElemForce_Base.lua` (no `Server/GadgetController` row) and `BigAster.lua` (70900361, config
+  413001 of the `dynamic_load` group 133001413, Aster 2001). `BigAster.lua` reads
+  `GetGadgetPlayUidValue` 0 and its `GadgetPlayUidOp` "clear_energy" is -1, as official for a
+  gadget without the component.
+- `UploadCrucibleAbnormalPacket` and `UploadCrucibleSubmitPacket` are not bound: post-3.4, no
+  reference binds them, and their only 7.2 call sites sit in Lua comments (the unknown-name
+  stub answers 0 if one ever runs).
+- Catalogue: the six `PLAY` rows move to this crate (`GADGET`), and the nine fall back to the
+  answers above when the crate is compiled out.
+- Tests (`play.rs`, through Lua on group 7 with a plain gadget 1):
+  `every_gadget_play_name_is_bound_before_its_first_call`,
+  `gadget_play_calls_answer_officials_failure_for_a_gadget_without_a_play`,
+  `gadget_play_uid_op_is_minus_one_for_an_empty_uid_list_and_wrong_arguments`.
+- In-game, on `play.rs`'s entry in the crate's `INDEX.md`: `BigAster.lua` on gadget 413001 once
+  something loads group 133001413.
+### M8 exhibition bindings (`open-shen-script-feature-activity`, `exhibition.rs`)
+
+The eleven exhibition functions over 062's `exhibition.rs`, each matching official 3.4
+`script_lib.cpp`. "Scene player" is official `Scene::findPlayer`: an online player whose
+`ScenePresence` is the frame's scene. "Player" is official `getPlayerFromSceneOwnerOrThread`: any
+player of this world by uid.
+
+| Name | Lua arguments | Needs | Returns |
+|---|---|---|---|
+| `AddExhibitionReplaceableData`, `AddExhibitionAccumulableData` | `(uid, key, value)` | the frame's group, `uid` a scene player | 0 after `add_by_key`; -1 for a missing group or player, or an unknown key |
+| `AddExhibitionReplaceableDataById`, `AddExhibitionAccumulableDataById` | `(uid, exhibition_id, value)` | the frame's group, the id's player (below) | 0 after `add`; -1 without them |
+| `ClearExhibitionReplaceableData` | `(uid, key)` | as the key adds | 0 after `clear_replaceable_by_key`; -1 |
+| `ClearExhibitionReplaceableDataById` | `(uid, exhibition_id)` | as the id adds | 0 after `clear_replaceable`; -1 |
+| `ClearPermanentSeriesExhibitionData` | `(uid, series_id)` | `uid` a scene player | 0 after `clear_permanent_series`; -1 for a missing player or a refused series |
+| `GetExhibitionReplaceableData`, `GetExhibitionAccumulableData` | `(uid, exhibition_id)` | `uid` a player | the field's value; 0 without the player or the value (`OrZero`) |
+| `AddExhibitionReplaceableDataAfterSuccess`, `AddExhibitionAccumulableDataAfterSuccess` | `(uid, key, value, play_param)` | a known key, the play `play_param` names | 0 once held; -1 otherwise |
+
+- The id's player (official `getPlayerPtrByExhibitionId`): none for an id of no recovered series,
+  the player for a permanent series, the scene player for any other.
+- `play_param` is `{play_type = ExhibitionPlayType.Challenge, challenge_index = i [, group_id =
+  g]}` or `{play_type = ExhibitionPlayType.Gallery, gallery_id = g}`; a missing or non-number
+  field, another play type, or a challenge (in `group_id`, else the frame's group) or gallery of
+  the frame's scene that does not exist is -1. `group_id` names a loaded group only (official
+  `Scene::findGroup`); an unloaded one is -1 and stays unloaded. The write is held in a
+  `PendingExhibition` per play instance (`ExhibitionPlays`, a world resource keyed by scene,
+  group, index and the running challenge's `trans_no`, or by scene, gallery id and the running
+  gallery's entity), as official keeps it on the `Challenge` or `BaseGallery` object, so every
+  run starts empty. `uid` is not checked, as official; a play already holding 1000 uids refuses
+  any write with -1 (official `player_exhibition_data_map_` cap).
+- The play's end, world-group's `ChallengeFinished` or world-play's `GallerySettled`, acts only
+  on its own instance's entry (the event's `trans_no` or `gallery`), so a run begun by the end's
+  own script handler keeps its writes. A challenge's end takes the whole entry; on success
+  `PendingExhibition::flush` lands the writes of each of its `uids` whose player stands in the
+  play's scene (official `Scene::findPlayer`). A gallery settles once per gallery player, all
+  with the same result: a failed one drops the whole entry, a successful one flushes that
+  player's writes alone (official `flushTemporaryData` over the gallery's `player_uid_set_`), the
+  entry going once empty. Any other end drops them.
+- A play's start (`ChallengeStarted`, `GalleryStarted`) drops the entries of earlier instances
+  at the same place: a play that ended with no event (group unload, scene despawn, a stopped
+  child) or a gallery's writes for uids outside its player set. Its own instance's writes stay:
+  the start event carries the same tag, and every earlier end event is handled before it.
+- The crate now depends on `open-shen-world-play` and `open-shen-world-scene`, but does not add
+  world-play's plugin: without it no gallery exists, so a gallery play is -1.
+- Catalogue: the eleven move from `stub only` to this crate. Failure values become official's:
+  -1 for the adds and clears, 0 for the two reads.
+- Tests (`exhibition.rs`, the same world as "M8 activity bindings" with world-play added, the
+  owner standing in or leaving scene 3 on demand, a general gallery of scene 3 and a kill count
+  challenge;
+  the world-side ends are emitted by hand):
+  `a_key_write_reaches_the_scene_player_and_reads_back_by_id`,
+  `a_key_write_is_minus_one_for_an_unknown_key_or_a_player_outside_the_scene`,
+  `clearing_a_key_zeroes_the_replaceable_value_only`,
+  `an_id_write_needs_a_recovered_series_and_lands_only_while_it_is_active`,
+  `clearing_a_permanent_series_is_0_and_any_other_series_minus_one`,
+  `a_read_for_a_player_outside_the_world_is_0`,
+  `after_success_writes_land_on_a_successful_gallery_settle_only`,
+  `after_success_writes_land_on_a_successful_challenge_finish_only`,
+  `a_play_start_after_a_held_write_keeps_it`,
+  `a_held_uid_outside_the_play_scene_is_not_flushed`,
+  `after_success_is_minus_one_for_a_bad_play_param_or_a_missing_play`,
+  `a_run_begun_by_the_fail_handler_keeps_its_held_writes`,
+  `a_play_ended_with_no_event_leaves_nothing_for_the_next_run`,
+  `a_gallery_settle_flushes_only_the_settled_player`,
+  `after_success_is_minus_one_once_the_play_holds_1000_uids`.
+- In-game, on `exhibition.rs` in the crate's `INDEX.md`: the Sumeru nursery one-line puzzle of
+  group 133301110 (scene 3) writing `Permanent_SumeruNurseryPlay_LevelCount` and reading 11601101
+  back after a relog.
+### M8 world record bindings (`fns/chain.rs`, `fns/scene.rs`, exploration's `fishing.rs`)
+
+Batch 7 of the M8 plan, each checked against official 3.4 `script_lib.cpp`. Catalogue:
+`GetChainLevel`, `SetChainLevel` and `SkipTeyvatTime` move from `stub only` to the core,
+`StopFishing` to `open-shen-script-feature-exploration`, `GetGivingItemList` to
+`open-shen-script-player-quest` (beside `ActiveGadgetItemGiving`, both now in its `giving.rs`);
+their fallbacks become official's failure values (`GetChainLevel` 0, `GetGivingItemList` `{}`, the
+rest -1).
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `GetChainLevel` | `(uid, chain_id)` | 057's `chain_level` on the scene owner when `uid` is the owner, else on `uid`'s player in this world | the level; 0 without the player, a `GadgetChainExcelConfigData` row or a record (`OrZero`) |
+| `SetChainLevel` | `(chain_id, target_level, is_notify)` | 057's `set_chain_level` on the scene owner | 0; -1 without the owner, the row, or the row's `isAllowLuaRevise` |
+| `SkipTeyvatTime` | `(skip_teyvat_minute, sim_speed)` | 039's `skip_game_time` for the context uid's player in the frame's scene | 0; -1 without that player, for 0 or more than 1440 minutes, or a player who does not own the scene |
+| `StopFishing` | `(uid)` | nothing: no fish pool is built (048), so official `exitCurFishPool` has nothing to leave | 0; -1 when `uid` is not in the frame's scene |
+| `ActiveGadgetItemGiving` | `(giving_id, group_id, config_id)` | 060's `activate_gadget` on the scene owner | 0; -1 without the owner, when no block script of group `group_id` lists gadget `config_id`, or when 060 refuses |
+| `GetGivingItemList` | `(giving_id)` | 060's `gadget_items` on the scene owner | the material ids, ascending; `{}` without the owner, the row, a `GIVING_TYPE_GADGET` row or a record |
+
+- `GetChainLevel` reads the official order: the player (official `findOnlinePlayer` for another
+  uid; here only a player in this world, agent), the row, then the record.
+- `SetChainLevel` past the row's `maxLevel` only logs in official and still sets; 057 clamps.
+  `is_notify` is read as a Lua boolean.
+- `EVENT_GADGET_CHAIN_LEVEL_CHANGE` (3101): the core's `on_chain_level_changed` answers 057's
+  `PlayerEventKind::GadgetChainLevelChanged` for the world owner with `source_name` the chain id,
+  `param1` the old level, `param2` the new one and `uid` the owner, to each active group whose
+  block entry lists 3101 in `group_register_event_type_list`, ascending scene then group id.
+  Official sends it only to the groups its server group config lists for the chain (079, "Gadget
+  chain event groups"), checked against those block registrations; the 7.2 blocks register 89
+  groups, the `V3_1/PermissonOperator` ones, each with an empty source, so every chain reaches
+  all 89 (agent). The 9 groups with a 3101 trigger but no block registration (98 trigger users in all) hear nothing.
+- `SkipTeyvatTime`: official's `game_hour_seconds * minute / 60` is the minute count at 039's
+  one game minute a second. The clock moves without `PlayerGameTimeNotify`, and every player in
+  the frame's scene gets `PlayerGameTimeByLuaNotify { uid, game_time, sim_speed }`, as official.
+  Official's set-time cooldown only logs, so it never refuses.
+- `ActiveGadgetItemGiving` keeps the earlier binding's check (above, "Player vision, sub-entity,
+  giving and wave bindings"): the group's block script in any scene, as official
+  `findGadgetScriptConfig`. 060's `GadgetGivingChanged` raises `EVENT_GADGET_GIVING_FINISHED` (113, `param1` the
+  config, `param2` the giving, `uid`) or `EVENT_GADGET_GIVING_TAKEBACK` (115, no `uid`) on the
+  group of that id in the player's current scene, at once, as official `Group::handleEvent`.
+- `CreateVehicle` stays a stub (fallback 0, official's failure): orchestrator pick, vehicles are
+  048's and get their own batch.
+- Tests, through Lua on a world from the real plugins (`fns/chain.rs`, `fns/scene.rs`; the
+  exploration crate's `fishing.rs`):
+  `get_chain_level_reads_the_owners_and_a_guests_records_and_0_on_a_miss`,
+  `set_chain_level_answers_official_codes_and_clamps_to_the_max`,
+  `a_chain_level_change_raises_the_change_event_only_on_registered_groups`,
+  `skip_teyvat_time_moves_the_clock_and_answers_official_codes`,
+  `stop_fishing_needs_the_player_in_the_frames_scene`; in `open-shen-script-player-quest`'s
+  `giving.rs`,
+  `a_gadget_giving_needs_a_scripted_gadget_and_a_restartable_giving`,
+  `active_gadget_item_giving_needs_the_groups_gadget_and_answers_official_codes`,
+  `get_giving_item_list_answers_a_table_and_an_empty_one_on_a_miss`,
+  `a_gadget_giving_change_raises_its_event_on_the_group_in_the_players_scene`.
+- In-game, on the files' entries in `INDEX.md`: the permission operator of group 133307139
+  (scene 3, chain 100004 below level 1), the urn of group 133309500 (scene 3,
+  `V3_1/SetChainLevel`) and the shelter worktop of group 133307451 (scene 3,
+  `V3_4/ShelterWorktopControl`, 8 Teyvat hours).
 
 ### M8 group link bindings (`open-shen-script-feature-exploration`, `group_link.rs`)
 
@@ -2066,6 +2278,7 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `TowerCountTimeStatus`, `TowerMirrorTeamSetUp` | 050's tower runtime (`tower.rs`, `TowerRun`) | M7 |
 | `CreateFoundation`, `CreateFoundations` | 051 multistage play | M8 |
 | `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`) | M8 |
+| `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`: a gadget whose config has a `vehicle.vehicle_type`, owned by the player, answering its gadget id) and their requests, 048 | M8 |
 | `GadgetPlayUidOp`, `GetGadgetPlayUidValue`, `SetGadgetPlayUidValue` | gadget play uid values (official `GadgetPlayComp`, 051) | M8 |
 | `CreateVariable`, `GetVariableValue`, `SetVariableValue` | semantics: the references are unimplemented stubs | M8 |
 | `GetMonsterID` | a source for its meaning: reference-only, never called, both references return 0 | M8 |
@@ -2146,8 +2359,11 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
 - `open-shen-script-world-play` `gallery.rs` and `seal.rs`: the twelve tests under "M8 play
   bindings".
 - `open-shen-script-feature-exploration` `blossom.rs` and `owner.rs`: the ten tests under "M8
-  exploration bindings".
+  exploration bindings"; `fishing.rs` and the core's `fns/chain.rs` and `fns/scene.rs`: the five
+  tests under "M8 world record bindings".
 - `open-shen-script-feature-activity` `activity.rs`: the five tests under "M8 activity
+  bindings".
+- `open-shen-script-feature-activity` `exhibition.rs`: the nine tests under "M8 exhibition
   bindings".
 - Per binding: one test where the binding has logic of its own (argument tables with optional
   fields); pure delegations get none (testing.md).
@@ -2289,10 +2505,24 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `GetActivityDayIndexByScheduleId`, `TryRecordActivityPushTips` and
   `GetTreasureSeelieDayByGroupId`, as designed under "M8 activity bindings", with its facade and
   game features; tests first.
-- [ ] `SetPlayerStartGallery`, once 051's start takes a uid set; `AttachGalleryAbilityGroup`,
+- [x] `exhibition.rs` in `open-shen-script-feature-activity` with the eleven exhibition
+  functions, as designed under "M8 exhibition bindings"; the catalogue rows moved; tests first.
+- [x] Batch 5: `SetPlayerStartGallery`, `SetHandballGalleryBallPosAndRot`,
+  `GetCoinCollectGalleryPlayerSkillInfo`, `InstableSprayRandomBuffs` and
+  `InstableSprayGetSGVByBuffId`, as designed under "M8 play bindings"; tests first.
+- [ ] `AttachGalleryAbilityGroup`,
   `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists;
   `CreateBlossomChestByGroupId`, once 069 builds the chest gadget; `RefreshHuntingClueGroup` and
   `GetHuntingMonsterExtraSuiteIndexVec`, once 069 builds its `ScriptLib` clue spawning.
+- [ ] `SetPlayerStartGallery`, once 051's start takes a uid set; `AttachGalleryAbilityGroup`,
+  `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists.
+- [x] `CreateBlossomChestByGroupId`, `RefreshHuntingClueGroup` and
+  `GetHuntingMonsterExtraSuiteIndexVec` in `open-shen-script-feature-exploration`, tests first.
+- [x] `GetChainLevel`, `SetChainLevel`, `SkipTeyvatTime` and `StopFishing`, as designed under
+  "M8 world record bindings"; tests first.
+- [x] `GetGivingItemList` with `ActiveGadgetItemGiving` over 060's gadget givings, as designed
+  under "M8 world record bindings".
+- [ ] `CreateVehicle`, in its own batch with 048's player vehicles (orchestrator pick).
 - [x] Bind the recovered post-3.4 names `CreateGroupVariable` and `GetConfigIdByEntityId` with
   `Origin::Recovered`.
 - [x] Bind the recovered `GetTeamUidByEntityId` with `Origin::Recovered` (catalogue M6).
@@ -3053,6 +3283,89 @@ unless a binding crate is named; they exercise 046 and 048 too):
   covers the missing owner (-1 and false, no notify; seen failing on a mutant answering 0); the
   Stage 6 task no longer lists `-feature-widget` as unbuilt; 017 and 018 record the capture
   aliases as rule 3 exceptions with their evidence.
+- [11-21-2026] (23:34:53) Batch 5 on `feat/script-gallery-world-kinds`: `SetPlayerStartGallery`
+  (051's `start_for`), `SetHandballGalleryBallPosAndRot` (051's handball kind),
+  `GetCoinCollectGalleryPlayerSkillInfo` (051's coin collect choices and 017's
+  `CoinCollectSkillExcelConfigData`), `InstableSprayGetSGVByBuffId` (017's
+  `InstableSprayBuffExcelConfigData`) and `InstableSprayRandomBuffs`, bound with official's `{}`
+  since its gacha table is server-only (079#instable-spray-buff-gacha). The coin collect choices
+  stay empty: 062 has no coin collect kind and 7.2 gives `CoinCollectChooseSkillReq` no command
+  id, so the name answers `{}` for every uid until one exists.
+- [11-22-2026] (00:05:38) Batch 5 review fixes: 017 drops the unverified `BBMGMBFLGFE` alias, so
+  `GetCoinCollectGalleryPlayerSkillInfo` would send `recharge_speed_faster` as 0 until 018 maps
+  the key from the client; 051's gallery player count counts only the uid set players in the
+  scene at the start (official `getPlayerCount`), interrupt included; the handball ball's running
+  check is tested; 079's instable spray recording names dungeons 9100 to 9102 and scenes 35910
+  to 35912.
+- [11-21-2026] (23:19:22) `open-shen-script-feature-exploration` binds `CreateBlossomChestByGroupId`
+  (`blossom.rs`, over 069's `chest_plan` and world-gadget's `blossom_chest::create`),
+  `RefreshHuntingClueGroup` and `GetHuntingMonsterExtraSuiteIndexVec` (`hunting.rs`, over 069's
+  `clue_spawns` and `extra_suites`); the harness gains a gather and a final hunting group. Their
+  in-game checks are recorded unticked, the hunting ones blocked on the hunt start.
+- [11-22-2026] (00:17:15) `play.rs` in `open-shen-script-world-gadget` on
+  `feat/script-gadget-play-bindings`: the nine gadget play calls, as designed under "M8 gadget
+  play bindings", answer official's failure for a gadget without `GadgetPlayComp`, which no 7.2
+  gadget can get (`079#gadget-play-configs`); the six `PLAY` catalogue rows move to the gadget
+  crate and all nine fall back to official's failure values. `UploadCrucibleAbnormalPacket` and
+  `UploadCrucibleSubmitPacket` stay unbound (commented-out post-3.4 calls). The three tests were
+  seen failing first (unbound, then `todo!()`). One unticked in-game check on `play.rs`, blocked
+  on group 133001413 loading; not run.
+- [11-22-2026] (01:15:26) Review fixes on `feat/script-gadget-play-bindings`: the crucible config's
+  Lua key is AnimeGamesLua's `crucible_config` (only its values are missing, 079 updated, with
+  `mp_play_id` read from `play_info.crucible_info`); `play.rs` words config id 0 as the calling
+  gadget, as official `findGadgetComp` resolves it. Component still unbuilt.
+- [11-22-2026 (00:01:40)] On `feat/script-exhibition-bindings`: the eleven exhibition functions bound in
+  `open-shen-script-feature-activity` `exhibition.rs`, each against official 3.4
+  `script_lib.cpp`, over 062's new `exhibition.rs`; the catalogue rows moved from `stub only`
+  with official failure values (-1 for the adds and clears, 0 for the reads). The crate now
+  depends on world-play and world-scene and subscribes to `ChallengeStarted`,
+  `ChallengeFinished`, `GalleryStarted` and `GallerySettled` for the `AfterSuccess` writes.
+  Agent picks: unknown keys and series refuse as bad arguments, `group_id` in a challenge
+  `play_param` is optional, and a gallery's held writes drop per settled uid. The nine binding
+  tests seen failing on `todo!()` first; one unticked in-game check on `exhibition.rs`, not run.
+- [11-22-2026 (00:18:09)] Review fixes on `feat/script-exhibition-bindings`: the
+  `ChallengeStarted` and `GalleryStarted` handlers are gone, so a held write made in the same
+  call as a play's start (or during a gallery's prepare) survives; the end takes the whole entry
+  and flushes only players standing in the play's scene; `PlayType` replaces the loose play type
+  codes and `PlayKey` is private. New tests for a start after a held write, a failed challenge
+  and a held uid outside the scene, seen failing first; the bad `group_id` case now fails on the
+  group alone. The in-game check now reads the value back on group 133301105, unticked, not run.
+  Known deviations: gallery success is world-play's fixed `LuaSuccess | Finished`, not the row's
+  `success_gallery_stop_reasons` (absent from `GalleryRow`); a flagged child challenge settled
+  at its father's end emits no `ChallengeFinished`, so its held writes are never flushed; the
+  entry of a play that ends with no event stays held.
+- [11-22-2026 (01:18:50)] Second review fixes on `feat/script-exhibition-bindings`: held
+  `AfterSuccess` writes are keyed per run (the challenge's `trans_no`, the gallery's entity, both
+  now on world-group's and world-play's start and end events), so a run begun by an end handler
+  keeps its writes and a run's start drops what an eventless end left; a successful gallery
+  settle flushes only its own player; a challenge `group_id` is found, never loaded; a play
+  holding 1000 uids refuses writes with -1. Four new tests and the group 8 check seen failing
+  first. The flagged child deviation stands; held writes of an eventless end now live only until
+  the next run at the same place starts.
+- [11-21-2026] (23:31:17) On `feat/script-world-records-bindings`: `GetChainLevel`, `SetChainLevel` and
+  `SkipTeyvatTime` in the core (`fns/chain.rs`, `fns/scene.rs`) and `StopFishing` in
+  `open-shen-script-feature-exploration`, as designed under "M8 world record bindings", each
+  against official 3.4 `script_lib.cpp`. Picks (agent): `GetChainLevel` reads a uid's player only
+  in this world, and the chain change event reaches every active 3101 listener (079).
+  `GetGivingItemList` and `CreateVehicle` stay stubs on 060's gadget givings and 048's vehicles.
+  The five binding tests seen failing on `todo!()` first; three unticked in-game checks on
+  `fns/chain.rs` and `fns/scene.rs`, not run.
+- [11-22-2026] (00:17:01) Review fixes on `feat/script-world-records-bindings`: `ActiveGadgetItemGiving` and
+  `GetGivingItemList` bound over 060's new gadget givings (orchestrator pick, with
+  `TakeBackGivingItemReq` on 7.2 cmd 9292) and their group events; the chain change event reaches
+  only the groups a block registers for 3101 (89), read from `group_register_event_type_list`.
+  `CreateVehicle` stays a stub, deferred to 048's vehicle batch (orchestrator pick). The gadget
+  giving tests seen failing on `todo!()` first; the gadget giving in-game checks are blocked on
+  `ItemGivingReq`'s 7.2 mapping.
+- [11-22-2026] (01:13:27) Merged `main` into `feat/script-world-records-bindings`: one
+  `ActiveGadgetItemGiving`, now in `open-shen-script-player-quest`'s `giving.rs` beside
+  `GetGivingItemList`. Kept from `main`: its check of the group's block script in any scene
+  (official `findGadgetScriptConfig`) and 060's refusal as -1. Kept from this branch: one group
+  event hook, `on_gadget_giving_changed`, for both the finish and the take back, raised at once
+  (official `Group::handleEvent`), now warning when the group is not in the scene as `main`'s
+  did. Dropped `main`'s `on_item_giving_finished` with its test
+  `a_gadget_hand_in_raises_gadget_giving_finished_on_its_group_in_the_players_scene`, covered by
+  `a_gadget_giving_change_raises_its_event_on_the_group_in_the_players_scene`.
 - [11-22-2026] (01:10:00) Group link bindings built on `feat/script-group-link-bindings`: the 7
   names in `open-shen-script-feature-exploration` (`group_link.rs`) and
   `InvaildGravenPhotoBundleMark` in `open-shen-script-feature-activity` (`graven.rs`, nil on

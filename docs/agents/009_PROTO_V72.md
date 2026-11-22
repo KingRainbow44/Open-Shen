@@ -1670,3 +1670,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `PlayerEnterDungeonReq`, `DungeonEntryInfoRsp`, `SceneEntityAiInfo`, and the login pair,
     whose strings only login exercises.
     A client-sent class's writer settles its whole numbering at once.
+- [11-22-2026] (00:32:20) `SceneMonsterInfo`, checked in the 7.2 client for the monster
+  placeholder name (`fix/game-monster-title-name`, 049); no change. The writer emits tags 1 to 22
+  (no 18) and 50/51, each from one offset; the static constructor builds the weapon list codec
+  with tag 34, the affix list with packed tag 0x32 and the summon tag map with tag 82. The monster
+  appear handler (entity info oneof case 11) copies 1, 2, 3, 7, 13, 14, 15, 16 and 19 into the
+  client's monster record beside the fish oneof. Not read further: which of the uint32s at 15
+  and 16 the nameplate takes as title and which as special name; the server sent 0 for both, so
+  the fault was the server's (049), not the numbering.

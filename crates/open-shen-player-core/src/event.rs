@@ -136,6 +136,12 @@ pub enum PlayerEventKind {
         force_id: u32,
         state: ForceState,
     },
+    /// Official `GadgetChainSetLevelEvent`, on every set, also when the level stays.
+    GadgetChainLevelChanged {
+        chain_id: u32,
+        old_level: u32,
+        level: u32,
+    },
     /// Official `FinishDungeonEvent`, once per player per successful run.
     DungeonFinished {
         dungeon_id: DungeonId,

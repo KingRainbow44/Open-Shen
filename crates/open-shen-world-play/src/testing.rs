@@ -58,6 +58,8 @@ pub(crate) const HOME: GalleryId = GalleryId(1004);
 pub(crate) const LUMINANCE: GalleryId = GalleryId(19001);
 /// `LUMINANCE` with a ten second single prepare.
 pub(crate) const PREPARED_LUMINANCE: GalleryId = GalleryId(19002);
+/// Scene 3, a handball target marker with no duration, as 7.2's 9001.
+pub(crate) const HANDBALL: GalleryId = GalleryId(9001);
 const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
@@ -210,6 +212,7 @@ fn galleries() -> Vec<GalleryRow> {
             ..luminance(PREPARED_LUMINANCE)
         },
         luminance(LUMINANCE),
+        row(HANDBALL, "GALLERY_TYPE_HANDBALL", BIG_WORLD),
     ]
 }
 

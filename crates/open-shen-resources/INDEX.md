@@ -13,10 +13,10 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   pack: every main quest with sub quests that have no `Server/QuestAccept.json` row.
 - `src/`: The crate source, indexed in `src/INDEX.md`.
 - `tests/fixtures/pack-minimal/`: Hand-written format 2 pack with a few rows per M1 table, the
-  buff, share cooldown, gadget, gather, interact, material, reliquary, reliquary main prop, affix, level, set and power
+  buff, share cooldown, gadget, gadget chain, gather, interact, material, reliquary, reliquary main prop, affix, level, set and power
   up, equip affix, avatar level, trace effect, weapon skin, trial avatar, trial template, trial reliquary,
   friendship level, card and entry (one row per file), expedition,
-  weapon level and furniture tables, the monster, env animal
+  weapon level and furniture tables, the monster, monster special name, env animal
   gather, env animal weight (one firefly row), npc, dungeon, dungeon pass, dungeon roster, general match, mp play match, match punish, draft, gallery and world level tables, two map area rows, two scene trigger rows, two refresh policy rows, scene 3's points, level 1 area polygon,
   weather areas, one climate area and one ambush environment zone, a level tag series,
   `Index/PathHash.json` with the two binout files it names, `Index/Names/EN.json`, a two-row
@@ -46,6 +46,6 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   furniture rows, the card game rows, the vision, drop and drop material overlay seeds, the 7.2 quest rows (daily task, coop and
   personal line counts among them) with the quest accept seed, main 303's curated statue rows
   and, on a format 2.2 pack, its
-  gain items, the 7.2 craft rows, the 7.2 global watcher and push tip rows, the 7.2 achievement and codex rows, the world spawn seed, the 7.2 tower rows, the 7.2 exploration rows (tribes grouped by `tribeId` among them), the Anemo Traveler skill's invoke
+  gain items, the 7.2 craft rows, the 7.2 global watcher and push tip rows, the 7.2 achievement and codex rows, the world spawn seed, the 7.2 tower rows, the 7.2 exploration rows (tribes grouped by `tribeId` among them), the 7.2 coin collect skill and instable spray buff rows, the Anemo Traveler skill's invoke
   sites, the 7.2 heal tags and the other-player revive), skipped
   unless `OPEN_SHEN_TEST_PACK` names a pack.

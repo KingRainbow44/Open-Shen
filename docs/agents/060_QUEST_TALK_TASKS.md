@@ -194,10 +194,11 @@ response `ItemGivingRsp { retcode, giving_id, giving_group_id }`. `TakeBackGivin
 returns recorded materials with `GIVING_TAKE_BACK`. Gadget givings are activated by group Lua:
 053's `ActiveGadgetItemGiving(context, giving_id, group_id, config_id)` binding calls
 `activate_gadget(world, player, id, group_id, config_id)` (mechanism 7; official
-`activeGadgetItemGiving`, a ScriptLib function, not a gadget behaviour). A gadget hand-in's
-`ItemGivingFinished` names the gadget, and `open-shen-script-player-quest` raises
-`EVENT_GADGET_GIVING_FINISHED` (param1 the config id, param2 the giving id, the player's uid) on
-that group in the player's scene (official `onItemGivingReq`).
+`activeGadgetItemGiving`, a ScriptLib function, not a gadget behaviour). A gadget hand-in or
+take back emits `GadgetGivingChanged`, and `open-shen-script-player-quest` raises
+`EVENT_GADGET_GIVING_FINISHED` (param1 the config id, param2 the giving id, the player's uid) or
+`EVENT_GADGET_GIVING_TAKEBACK` (no uid) on that group in the player's scene (official
+`onItemGivingReq` and `onTakeBackGivingItemReq`).
 
 ### Daily commissions (`daily/`)
 
@@ -848,3 +849,46 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   the player's scene (official `onItemGivingReq`). Not built: the offered materials kept on a
   gadget record (official `material_cnt_map`), read only by the unbuilt take-back; the 7.2
   `GivingRecord` field for them is unverified. Tests seen failing first. Not run in-game.
+- [11-22-2026] (00:05:19) Gadget givings design on `feat/script-world-records-bindings` (053's
+  `world-records` batch, orchestrator pick), each after official 3.4 `PlayerGivingComp`:
+  - `GivingRecord` gains `gadget: Option<GadgetGiving>`, `GadgetGiving { group: u32, config: u32,
+    materials: BTreeMap<ItemId, u32> }` (official `is_gadget_giving`, `group_id`, `config_id`,
+    `material_cnt_map`); saved as `GivingRecordBin` fields 4 to 7 and sent on `GivingRecord`
+    (`is_gadget_giving`, `group_id`, `config_id`, `material_count_map`). `GivingRow` reads
+    `isTakeBack`.
+  - `activate_gadget(world, player, giving, group, config) -> Result<(), Retcode>` (official
+    `activeGadgetItemGiving`): no row `FAIL`; a finished record of a non-repeatable row `FAIL`; a
+    finished record of an `isTakeBack` row still holding materials `FAIL` (take back first); else
+    the record restarts unfinished as a gadget giving with the group and config and no materials,
+    `last_group` kept, and `GivingRecordChangeNotify`. No quest accept, unlike `activate`.
+  - `ItemGivingReq`: after the row check, a gadget record whose row is not `GIVING_TYPE_GADGET` is
+    `FAIL`. On success a gadget record keeps the offered item map as its materials, and after
+    `ItemGivingFinished` the event `GadgetGivingChanged { uid, giving_id, group_id, config_id,
+    change: Finished }` is emitted.
+  - `TakeBackGivingItemReq` (7.2 cmd 9292, `Rsp` 29228), `FAIL` in official order: no row, row not
+    `isTakeBack`, no record, record not a gadget giving, row not `GIVING_TYPE_GADGET`, record not
+    finished, no materials, no scene. Then the materials clear, `GadgetGivingChanged { change:
+    TakenBack }`, and they are granted back with the stack limit (`GIVING_TAKE_BACK`). No record
+    notify and the record stays finished, as official.
+  - `gadget_items(world, player, giving) -> Option<Vec<ItemId>>` (official `getGivingItemList`):
+    the material ids, ascending; `None` without the row, for a row not `GIVING_TYPE_GADGET`, or
+    without a record.
+  - 053's `script-player-quest` raises `GadgetGivingChanged` on the group of that id in the
+    player's current scene: `EVENT_GADGET_GIVING_FINISHED` (113, `param1` config, `param2` giving,
+    `uid`) or `EVENT_GADGET_GIVING_TAKEBACK` (115, same without `uid`).
+  - Unit tests: `activate_gadget`'s refusals and restart, the gadget branch filling the materials
+    and emitting the event, the type mismatch refusal, the take back order and refund, the item
+    list, and the save round trip. In-game: echo conch group 199001018 (scene 9), blocked on
+    `ItemGivingReq`'s 7.2 recovery.
+- [11-22-2026] (01:13:27) Merged `main` into `feat/script-world-records-bindings`, one gadget
+  giving left of the two batches, each part checked against official 3.4 `PlayerGivingComp`:
+  - Kept from `feat/script-player-vision-gadget-bindings`: `GivingRecordBin` fields 4
+    (`group_id`) and 5 (`config_id`), a gadget record read back when `group_id` is not 0, and the
+    `GadgetGiving` field names `group_id` and `config_id`.
+  - Kept from this branch: the materials (`GivingRecordBin.materials`, renumbered to field 6),
+    the take-back refusal in `activate_gadget`, `TakeBackGivingItemReq`, `gadget_items`, the
+    deactivate notify without gadget data and `GadgetGivingChanged`.
+  - Dropped: this branch's `GivingRecordBin.gadget` flag (the group id says the same) and
+    `ItemGivingFinished.gadget` (official `FinishItemGivingEvent` carries no gadget; the group
+    hears `GadgetGivingChanged` instead), with its test
+    `a_finished_giving_names_its_gadget_in_the_event`.

@@ -1,7 +1,8 @@
 # Index of `open-shen-script-feature-exploration/`
 
-The binding crate for feature-exploration (plan 053): the blossom, city level, offering level,
-Aranara and group link `ScriptLib` functions, each on the scene owner's records.
+The binding crate for feature-exploration (plan 053): the blossom, bounty, city level, offering
+level, Aranara and group link `ScriptLib` functions, each on the scene owner's records, and
+`StopFishing`.
 
 ## Notes
 
@@ -12,8 +13,17 @@ Aranara and group link `ScriptLib` functions, each on the scene owner's records.
 - `src/blossom.rs`: The blossom schedule reads and writes, `RefreshBlossomDropRewardByGroupId`
   and `RefreshBlossomGroup` (a camp move, or the core's `RefreshGroup` then the next round), the
   `WorldOwnerBlossomScheduleInfoNotify` to the group's viewers and `EVENT_BLOSSOM_PROGRESS_FINISH`.
+  `CreateBlossomChestByGroupId` checks feature-exploration's `chest_plan`, creates the chest
+  through world-gadget's `blossom_chest::create` for every player in the world, and sends
+  `BlossomChestCreateNotify` to the group's viewers.
   - [ ] **In-game:** at today's Mondstadt blossom on group 133001375 (scene 3), touch it; the
     monsters spawn, the progress bar fills with each kill, and the last kill ends the round.
+  - [ ] **In-game:** `tp 1561 268 -1325 3` while group 133001375 holds today's blossom, touch it
+    and kill the wave; the group's finish calls `CreateBlossomChestByGroupId(context, 133001375,
+    375006)` and the chest appears at config 375006 with its resin prompt, as the script's
+    gadget 70210106.
+- `src/fishing.rs`: `StopFishing`, 0 for a player in the frame's scene (no fish pool is built,
+  so there is none to leave) and -1 otherwise.
 - `src/group_link.rs`: `ActivateGroupLinkBundle`, `DeactivateGroupLinkBundle`,
   `FinishGroupLinkBundle`, their `ByBundleId` forms and `updateBundleMarkShowStateByGroupId` on
   069's `group_link` for the scene owner, a group read through `bundle_of_group`.
@@ -23,6 +33,22 @@ Aranara and group link `ScriptLib` functions, each on the scene owner's records.
     camp so its challenge starts and defeat the hilichurls until it succeeds. Its
     `FinishGroupLinkBundle` clears the camp's map mark (`GroupLinkDeleteNotify` for 20160112),
     and `grouplink finish 20160112` afterwards replies that the bundle was refused.
+- `src/hunting.rs`: `RefreshHuntingClueGroup` (feature-exploration's `clue_spawns` on the
+  group's script points: the clue monsters, the clue gather at level 1 for the owner's eyes
+  only, or the bounty; a failed spawn is skipped) and `GetHuntingMonsterExtraSuiteIndexVec`
+  (`extra_suites`).
+  - [ ] **In-game:** blocked until 7.2 has a `TakeHuntingOfferReq` command id and the seam
+    installs `HuntingReads`. Take a Mondstadt bounty whose region is 102, `tp 1445 255 -1470 3`;
+    group 133001445 loads and three of its five points (two for ref index 1004) hold clue
+    monsters, one carrying the clue affix.
+  - [ ] **In-game:** blocked as above. Follow the clues of a region 102 bounty to the final group
+    133001434, `tp 1394 236 -1548 3`; the bounty monster stands on one of its five points.
+  - [ ] **In-game:** blocked as above. Take the Inazuma bounty 33009 or 33010 (region 303), reach
+    final group 133212187 at `tp -3517 202 -2790 3`; the bounty spawns on point 187060 and the
+    group adds suites 5, 6 and 7 (33009) or 2 and 4 (33010).
+  - [ ] **In-game:** blocked as above. In co-op, the host takes a Mondstadt bounty whose region
+    is 101 and follows it to gather clue group 133003626; both players `tp 2777 293 -1573 3`. The
+    clue gather stands on one of the group's three points for the host, and the guest sees none.
 - `src/lib.rs`: `PLUGIN` (`script-feature-exploration`), the installer pushed into 046's
   `VmInstallers` after the core's.
 - `src/owner.rs`: `GetHostCityLevel`, `GetOfferingLevel`,
@@ -39,6 +65,9 @@ Aranara and group link `ScriptLib` functions, each on the scene owner's records.
     Tree (offering 1) up to level 8, then `tp 1934 198 -1266 3` and back so the group reloads; its
     `GetOfferingLevel` puts gadget 191001 in state 902 (903 at level 12).
 - `src/testing.rs`: Test harness: the owner entered into scene 3 through the handshake, groups 7
-  (one camp's and, with 8, one group link bundle's, a gadget at the born point so the owner views it, recording the finish and
-  collected events) and 8, a blossom refresh and camp, four Aranara rows, the owner's records set
-  by each test, the `Record` probe.
+  (one camp's and a monster clue group, a gadget at the born point so the owner views it, a
+  blossom chest config and two points, recording the finish and collected events), 8 (with 7,
+  one group link bundle's), 9 (a gather clue group), 10 (a final group, and a second bundle's)
+  and 11 (a clue group whose clue monster fails to spawn), a blossom refresh, camp and chest,
+  hunting group, clue and bounty rows, four Aranara rows, the owner's records set by each test,
+  the `Record` probe.

@@ -24,3 +24,9 @@ message CondOverrideBin
 message CondStateBin
   field 1 cond_id uint32 implicit
   field 2 state uint32 implicit
+message ExhibitionBin
+  field 1 id uint32 implicit
+  field 2 replaceable uint32 implicit
+  field 3 accumulable uint32 implicit
+message ExhibitionsCompBin
+  field 1 exhibitions ExhibitionBin repeated

@@ -36,6 +36,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_world_group::PLUGIN);
     r.init_world(init);
     r.on_event(fns::on_cut_scene_ended);
+    r.on_event(fns::on_chain_level_changed);
 }
 
 fn init(world: &mut World, _: &WorldInit) {

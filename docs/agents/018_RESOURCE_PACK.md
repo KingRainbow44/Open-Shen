@@ -1106,3 +1106,8 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   `V3_0/Activity_TreasureSeelie`; `FLCEHMHBBLC` holds three config ids of that group
   (`chestConfigIdList`) and `BDFHBDDOOAE` one more (`playRegionConfigId`). Not yet in the map;
   017 reads `chestGroupId` through an alias meanwhile (062, 053).
+- [11-21-2026] (23:34:53) For the "Entries server plans need" table, from 017's batch 5 line:
+  `CoinCollectSkillExcelConfigData`, `BBMGMBFLGFE`, `rechargeSpeedFaster`, a candidate by value
+  only (true on exactly AstaPS-Resource's rows 1, 2, 3 and 6 with the named key). Pending
+  verification from the 7.2 client's deserializer; until then 017 reads the field as false;
+  consumer 053.

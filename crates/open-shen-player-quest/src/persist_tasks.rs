@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::{DailyTaskTables, GivingTables};
-use open_shen_types::{DropId, RewardId, TalkId, UnixMillis};
+use open_shen_types::{DropId, ItemId, RewardId, TalkId, UnixMillis};
 use tracing::warn;
 
 use crate::bargain::Bargains;
@@ -339,17 +339,22 @@ pub(crate) fn talks_from_bin(bin: TalkCompBin) -> TalkBook {
 }
 
 pub(crate) fn givings_to_bin(givings: &Givings) -> GivingCompBin {
-    let records = givings
-        .0
-        .iter()
-        .map(|(&giving_id, record)| GivingRecordBin {
+    let records = givings.0.iter().map(|(&giving_id, record)| {
+        let gadget = record.gadget.clone().unwrap_or_default();
+        GivingRecordBin {
             giving_id,
             finished: record.finished,
             last_group: record.last_group,
-            group_id: record.gadget.map_or(0, |gadget| gadget.group_id),
-            config_id: record.gadget.map_or(0, |gadget| gadget.config_id),
+            group_id: gadget.group_id,
+            config_id: gadget.config_id,
+            materials: gadget
+                .materials
+                .into_iter()
+                .map(|(item, count)| (item.0, count))
+                .collect(),
             ..Default::default()
-        });
+        }
+    });
     GivingCompBin {
         records: records.collect(),
         ..Default::default()
@@ -370,9 +375,14 @@ pub(crate) fn givings_from_bin(bin: GivingCompBin, tables: &GivingTables) -> Giv
         let record = GivingRecord {
             finished: saved.finished,
             last_group: saved.last_group,
-            gadget: (saved.group_id != 0).then_some(GadgetGiving {
+            gadget: (saved.group_id != 0).then(|| GadgetGiving {
                 group_id: saved.group_id,
                 config_id: saved.config_id,
+                materials: saved
+                    .materials
+                    .into_iter()
+                    .map(|(item, count)| (ItemId(item), count))
+                    .collect(),
             }),
         };
         givings.0.insert(saved.giving_id, record);
@@ -386,7 +396,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        DAILY_SCENE, GIVE_EXACT, GIVE_GADGET, GIVE_RESET, TALK_SAVE, test_tables,
+        DAILY_SCENE, GIVE_EXACT, GIVE_GADGET, GIVE_KEEP, GIVE_RESET, TALK_SAVE, test_tables,
     };
 
     #[test]
@@ -415,19 +425,29 @@ mod tests {
         let record = |finished, last_group| GivingRecord {
             finished,
             last_group,
-            ..GivingRecord::default()
+            gadget: None,
         };
         let gadget = GivingRecord {
             gadget: Some(GadgetGiving {
+                group_id: 199001018,
+                config_id: 18001,
+                materials: BTreeMap::from([(ItemId(101935), 1)]),
+            }),
+            ..record(true, 0)
+        };
+        let active = GivingRecord {
+            gadget: Some(GadgetGiving {
                 group_id: 133,
                 config_id: 5,
+                materials: BTreeMap::new(),
             }),
             ..record(false, 3)
         };
         let givings = Givings(BTreeMap::from([
             (GIVE_EXACT, record(true, 12)),
             (GIVE_RESET, record(false, 0)),
-            (GIVE_GADGET, gadget),
+            (GIVE_KEEP, active.clone()),
+            (GIVE_GADGET, gadget.clone()),
             (4242, record(true, 0)),
         ]));
         let mut bytes = Vec::new();
@@ -439,6 +459,7 @@ mod tests {
         let kept = BTreeMap::from([
             (GIVE_EXACT, record(true, 12)),
             (GIVE_RESET, record(false, 0)),
+            (GIVE_KEEP, active),
             (GIVE_GADGET, gadget),
         ]);
         assert_eq!(loaded, Givings(kept));

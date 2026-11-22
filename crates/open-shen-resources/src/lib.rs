@@ -78,7 +78,8 @@ pub use excel::achievement::{
 };
 pub use excel::activity::{
     ActivityCondItem, ActivityCondRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
-    NewActivityCondType, NewActivityRow, NewActivityType, ScoreRewardRow, TreasureSeelieRegionRow,
+    CoinCollectSkillRow, InstableSprayBuffRow, NewActivityCondType, NewActivityRow,
+    NewActivityType, ScoreRewardRow, TreasureSeelieRegionRow,
 };
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::avatar::{
@@ -127,8 +128,8 @@ pub use excel::gacha::{
     GuaranteeKind, GuaranteeReset, TokenOutcome,
 };
 pub use excel::gadget::{
-    GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
-    InteractAction, InteractCond,
+    GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
+    GatherRow, InteractAction, InteractCond,
 };
 pub use excel::gallery::GalleryRow;
 pub use excel::gcg::{
@@ -149,8 +150,8 @@ pub use excel::home::{
     HomeWoodRow, LimitShopCond, WoodMaterial,
 };
 pub use excel::hunting::{
-    HuntingDifficulty, HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingPosType,
-    HuntingRefreshRow, HuntingRegionRow,
+    HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty, HuntingGroupRow,
+    HuntingMonsterRow, HuntingPointType, HuntingPosType, HuntingRefreshRow, HuntingRegionRow,
 };
 pub use excel::inference::{
     InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
@@ -166,7 +167,7 @@ pub use excel::matching::{DraftPosition, DraftRow, MatchPunishRow, MatchRow, MpP
 pub use excel::monster::{
     AnimalDescribeRow, AnimalEntity, CaptureRow, CaptureTag, EnvAnimalGatherRow, EnvAnimalWeight,
     EnvAnimalWeightRow, HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
-    MonsterMultiPlayerRow, MonsterRow, MultiPlayerProp,
+    MonsterMultiPlayerRow, MonsterRow, MonsterSpecialNameRow, MultiPlayerProp,
 };
 pub use excel::npc::NpcRow;
 pub use excel::personal_line::PersonalLineRow;

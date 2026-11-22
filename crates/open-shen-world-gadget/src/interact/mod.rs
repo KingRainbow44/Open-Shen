@@ -146,6 +146,18 @@ impl Event for GadgetInteracted {}
 
 const STATE_ACTION: &str = "INTERACT_ACTION_STATE";
 
+/// Official handler's checks before any comp: unseen is `ENTITY_NOT_EXIST`, far `DISTANCE_LONG`.
+pub fn reachable(
+    world: &World,
+    player: Entity,
+    gadget_entity_id: EntityId,
+) -> Result<Entity, Retcode> {
+    let gadget =
+        visible_gadget(world, player, gadget_entity_id).ok_or(Retcode::ENTITY_NOT_EXIST)?;
+    within_reach(world, player, gadget)?;
+    Ok(gadget)
+}
+
 /// Read-only (032's transaction rule); the first failed check answers.
 pub fn plan(
     world: &World,
@@ -472,6 +484,21 @@ mod tests {
             fixture.plan(4, InteractOp::Finish).unwrap_err(),
             Retcode::ENTITY_NOT_EXIST
         );
+    }
+
+    #[test]
+    fn reachable_hands_back_a_near_gadget_and_refuses_a_far_or_unseen_one() {
+        let mut fixture = fixture();
+        let gadget = fixture.harness.gadget(fixture.group, 4).unwrap();
+        let id = fixture.harness.entity_id(gadget);
+        let player = fixture.harness.player(OWNER);
+        let reach = |fixture: &Fixture| reachable(&fixture.harness.world, player, id);
+
+        assert_eq!(reach(&fixture), Ok(gadget));
+        fixture.stand(200.5);
+        assert_eq!(reach(&fixture), Err(Retcode::DISTANCE_LONG));
+        fixture.stand(1900.0);
+        assert_eq!(reach(&fixture), Err(Retcode::ENTITY_NOT_EXIST));
     }
 
     #[test]
