@@ -19,8 +19,8 @@ level and Aranara `ScriptLib` functions, each on the scene owner's records.
     monsters spawn, the progress bar fills with each kill, and the last kill ends the round.
   - [ ] **In-game:** `tp 1561 268 -1325 3` while group 133001375 holds today's blossom, touch it
     and kill the wave; the group's finish calls `CreateBlossomChestByGroupId(context, 133001375,
-    375006)` and the chest appears at config 375006 with its resin prompt, as gadget 70210109
-    on a Mora blossom or 70210110 on an EXP one (the row's chest gadget, not the script's).
+    375006)` and the chest appears at config 375006 with its resin prompt, as the script's
+    gadget 70210106.
 - `src/hunting.rs`: `RefreshHuntingClueGroup` (feature-exploration's `clue_spawns` on the
   group's script points: the clue monsters, the clue gather at level 1 for the owner's eyes
   only, or the bounty; a failed spawn is skipped) and `GetHuntingMonsterExtraSuiteIndexVec`

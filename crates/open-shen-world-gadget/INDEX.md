@@ -45,7 +45,7 @@ monster weapons and the monster death pipeline.
   pays and grants.
   - [ ] **In-game:** on a day the Mondstadt ley line blossom sits at group 133001375 (scene 3),
     `tp 1561 268 -1325 3`, touch it and defeat its monsters; the chest (config 375006) appears
-    as gadget 70210109 (Mora) or 70210110 (EXP). Open it with at least 20 Original Resin; the
+    as the script's gadget 70210106. Open it with at least 20 Original Resin; the
     resin drops by 20, the rewards reach the bag once and the chest fades.
   - [ ] **In-game:** as above, but `give 220007 1` first and pick Condensed Resin; one condensed
     resin goes, the rewards come twice and the chest fades.

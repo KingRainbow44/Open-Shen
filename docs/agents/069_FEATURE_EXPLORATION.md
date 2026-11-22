@@ -235,8 +235,9 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan);
 ```
 
 - `create`: qualify and remain are every player in the world (official `foreachPlayer`); the
-  gadget is the chest row's `chestGadgetId` (7.2's `KDINCOCNHKF`: 70210109 Mora, 70210110 EXP,
-  70210113 the free ones) in place of the script's, as official `getModifiedCreateGadgetId`; the
+  gadget is the chest row's `chestGadgetId` in place of the script's, as official
+  `getModifiedCreateGadgetId`; 7.2's key for it is a client recovery (Tasks), so until then a 7.2
+  row reads 0 and the chest keeps the script's gadget (70210106 at 133001375's 375006); the
   component rides into the gadget's builder, so the first appear carries `blossom_chest`
   (`resin`, `blossom_refresh_type` from `BlossomChest`, the uid lists, `dead_time`,
   `refresh_id`). The binding sends `BlossomChestCreateNotify` (refresh and camp id) to the
@@ -250,7 +251,8 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan);
   the count it replaces, else `INVALID_REPLACE_RESIN_COUNT` (681); reunion and op activity
   bonuses refuse (`FAIL`), not built.
 - The seam, as the reward statue: world-gadget's `interact::reachable` first (official
-  `onGadgetInteractReq`: `ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` past the check distance),
+  `onGadgetInteractReq`: `ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` past the check distance,
+  either answered with interact type `NONE`),
   then the cost check, any refusal `RESIN_NOT_ENOUGH` (660, official `checkSubItem`, condensed
   resin included), Start stops there; Finish rolls the drop
   `drop_count` times, checks the bag, pays, grants to the bag (official `addItemBatch`), then
@@ -274,7 +276,9 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan);
   `reachable_hands_back_a_near_gadget_and_refuses_a_far_or_unseen_one`. The seam:
   `a_blossom_chest_claim_grants_the_roll_once_and_a_start_only_checks`,
   `a_resin_blossom_chest_claim_pays_the_row_resin_then_grants_the_roll`,
-  `a_blossom_chest_claim_short_of_resin_or_condensed_resin_is_resin_not_enough`. The chest
+  `a_blossom_chest_claim_short_of_resin_or_condensed_resin_is_resin_not_enough`, and on the real
+  pack `a_statue_or_blossom_chest_out_of_reach_answers_with_no_interact_type`; resources'
+  `a_blossom_chest_row_reads_resin_but_not_the_unverified_chest_gadget_key`. The chest
   spawning, its claim and its leaving are in-game checks.
 
 ### `offering` (stage 1)
@@ -798,7 +802,7 @@ construction order. 031's table lists it. A level up sends the item notifies, th
 | Table | Module | 7.2 status |
 |---|---|---|
 | `CityConfigData`, `CityLevelupConfigData` | city | present |
-| `BlossomRefresh`, `BlossomGroups`, `BlossomOpen`, `BlossomSectionOrder`, `BlossomChest` | blossom | present; `BlossomChest` partly obfuscated (chest gadget id) |
+| `BlossomRefresh`, `BlossomGroups`, `BlossomOpen`, `BlossomSectionOrder`, `BlossomChest` | blossom | present; `BlossomChest` partly obfuscated (chest gadget id unverified, a recovery under Tasks) |
 | `OfferingLevelUp`, `OfferingVersion`, `OfferingOpenStateConfigData` | offering | present |
 | `ExploreAreaTotalExpExcelConfigData`, `WorldAreaExploreEventConfigData` | explore | present (73 areas, 78 events) |
 | `ReputationCity`, `ReputationLevel`, `ReputationRequest`, `ReputationQuest`, `ReputationExplore` | reputation | present; `ReputationLevel`'s `requestNum` and `requestAcceptNum` are obfuscated (`LBPGCPBMBBK`, `OOHICIKJAHN`), located through their 3.4 names in 018's name map; both are 3 on all 46 rows, so value matching cannot say which is which: 018 records `LBPGCPBMBBK` as `requestNum` and `OOHICIKJAHN` as `requestAcceptNum`, to be confirmed from the 7.2 client; behaviour does not depend on the order until the values differ |
@@ -1100,6 +1104,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   which retire the `tribal_open_when_unresolved` fallback once resolved, and which requests the
   7.2 client expects to fail with `TRIBAL_REPUTATION_LEVEL_FULL` (7210) and
   `CITY_REPUTATION_NOT_OPEN_TRIBAL` (7203). Verify the fallback in-game until then.
+- [ ] Recovery: `BlossomChest`'s `chestGadgetId`. `KDINCOCNHKF` matches AstaPS-Resource's values
+  by row (70210109 Mora, 70210110 EXP, 70210113 the free ones) but is unverified, so
+  `BlossomChestRow` does not read it; confirm it from the 7.2 client's reader for the table, then
+  map it there and point the blossom chest in-game checks at the row's gadget.
 - [x] `persist.rs` for explore, reputation and investigation; their login notifies at 2200 and
   3900; their in-game items; full gate.
 - [x] `persist.rs` for tribal, hunting, routine, aranara and fishing; their login notifies at 4600,
@@ -1214,3 +1222,7 @@ None.
   `RESIN_NOT_ENOUGH`; the chest spawns as its row's `chestGadgetId`; `RefreshHuntingClueGroup`
   skips a failed spawn and still answers 0, and shows the clue gather to its hunter alone. Tests
   first; in-game checks recorded, not run.
+- [11-22-2026] (00:27:00) Second review fixes: `KDINCOCNHKF` is no longer read as the blossom
+  chest's `chestGadgetId` (matched by value only), so a 7.2 chest keeps the script's gadget until
+  the client recovery under Tasks; a statue or blossom chest claim refused on sight or reach
+  answers interact type `NONE`, as official. Tests first; in-game checks reworded, not run.
