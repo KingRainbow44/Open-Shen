@@ -764,3 +764,7 @@ None.
 - [11-21-2026] (23:34:53) For 053 batch 5: `start_for` (a uid set), the `HANDBALL` kind
   (`set_ball`, `handball_info`) and the `COIN_COLLECT` kind's skill choices, as designed under
   "Stage D kinds a `ScriptLib` name reads". `INSTABLE_SPRAY` stays on the base.
+- [11-22-2026] (01:33:51) For 053 batch 8: `gallery/ability.rs` (`change_selectable_group`),
+  the start lists on start and every list off on stop and on a player leaving the scene, as
+  designed under "Ability groups". Tests seen failing first. The balloon gallery check waits on
+  activity-loaded dynamic groups.

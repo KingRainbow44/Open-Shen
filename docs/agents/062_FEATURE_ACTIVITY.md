@@ -1085,3 +1085,7 @@ None.
   `ActivityInfo.activity_push_tips_data_list`, as designed under "Schedule reads and push tips";
   017's push tips and treasure seelie rows. Tests seen failing on `todo!()` first. Not built: tips
   started by a finished watcher, and `ActivityReadPushTipsReq`, which has no 7.2 command id.
+- [11-22-2026] (01:33:51) For 053 batch 8: `mist_trial.rs` (`opening_schedule`, `level`) over
+  017's `mist_trial_levels`, as designed under "Mist trial reads". Tests seen failing first. Not
+  built: the rest of `MistTrialActivity`, its entry request included, so both in-game checks wait
+  on it.

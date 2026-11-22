@@ -1589,3 +1589,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   alone. Test `a_refused_leader_takes_nobody_in`, seen failing first. The world-scene test
   `a_may_enter_hook_refuses_the_transfer_before_it_starts` now vetoes a scene the player is not
   in, so it shows the destination is the one checked.
+- [11-22-2026] (01:33:51) For 053 batch 8: `group.rs` with `AbilityGroups` on the player,
+  `attach_ability_group` and `detach_ability_group`, read by `avatar_wanted` and the team entity's
+  wanted list under `Origin::Group`, so later avatars and team entities pick them up. Tests seen
+  failing on `todo!()` first. Not built: `markAbilityGroupSource` and the target talents.

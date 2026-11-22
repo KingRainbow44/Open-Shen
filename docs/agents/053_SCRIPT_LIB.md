@@ -2013,7 +2013,7 @@ gallery calls live in `open-shen-script-world-play` (`ability.rs`), the mist tri
 - Catalogue: the four gallery names fall back to -1 (official's failure) when the play crate is
   compiled out; the two mist trial names move from `STUB` to `ACTIVITY` and fall back to -1.
 - Tests (`ability.rs`): `attach_gallery_ability_group_grants_the_indexed_group_to_the_gallery_players`,
-  `the_team_variants_reach_the_team_entity`,
+  `del_gallery_ability_group_takes_the_indexed_group_off`, `the_team_variants_reach_the_team_list`,
   `gallery_ability_group_calls_answer_minus_one_for_a_missing_or_stopped_gallery_or_a_bad_index`;
   (`mist_trial.rs`): `fail_mist_trial_dungeon_challenge_tells_the_players_with_an_opening_mist_trial`,
   `fail_mist_trial_dungeon_challenge_is_minus_one_off_a_dungeon`,
@@ -2342,7 +2342,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `GetHuntingMonsterExtraSuiteIndexVec`, once 069 builds its `ScriptLib` clue spawning.
 - [ ] `SetPlayerStartGallery`, once 051's start takes a uid set; `AttachGalleryAbilityGroup`,
   `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists.
-- [ ] Batch 8: the four gallery ability group calls and `FailMistTrialDungeonChallenge` and
+- [x] Batch 8: the four gallery ability group calls and `FailMistTrialDungeonChallenge` and
   `SetMistTrialServerGlobalValue`, as designed under "M8 gallery ability and mist trial
   bindings"; tests first.
 - [x] `CreateBlossomChestByGroupId`, `RefreshHuntingClueGroup` and
@@ -3126,3 +3126,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `RefreshHuntingClueGroup` and `GetHuntingMonsterExtraSuiteIndexVec` (`hunting.rs`, over 069's
   `clue_spawns` and `extra_suites`); the harness gains a gather and a final hunting group. Their
   in-game checks are recorded unticked, the hunting ones blocked on the hunt start.
+- [11-22-2026] (01:33:51) Batch 8: `open-shen-script-world-play` binds the four gallery ability
+  group calls (`ability.rs`) and `open-shen-script-feature-activity` binds
+  `FailMistTrialDungeonChallenge` and `SetMistTrialServerGlobalValue` (`mist_trial.rs`), over
+  044's `group.rs`, 051's `gallery/ability.rs` and 062's `mist_trial.rs`. The catalogue falls the
+  six back to -1 and names the activity crate for the two mist trial names. Tests seen failing on
+  `todo!()` first; the design's team test checks the player's team list and a delete test was
+  added. Both in-game checks are recorded unticked and wait on 062's mist trial entry request.
