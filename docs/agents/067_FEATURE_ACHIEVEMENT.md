@@ -477,7 +477,7 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
 - [x] Create `crates/open-shen-feature-achievement/INDEX.md` with the in-game items; full gate.
 - [x] Game wiring (032): the `feature-achievement` Cargo feature in `all-logic`, the plugin in
   `stock_plugins`, `seam/achievement.rs` routing `BossKilledByHate` to `record`.
-- [ ] `open_shen::feature::achievement` re-export and the changelog line for the feature.
+- [x] `open_shen::feature::achievement` re-export and the changelog line for the feature.
 
 ## Open questions
 
@@ -537,3 +537,5 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
 - [11-21-2026] (19:18:26) player-watcher handles `TRIGGER_UNLOCK_TRANS_POINT` (061), so the 80031 check is
   runnable: `tp 2381 230 37 3` to waypoint 34, then `unlockmap`, on
   `crates/open-shen-feature-achievement/INDEX.md`.
+- [11-22-2026] (16:45:33) The re-export task is ticked: `open_shen::feature::achievement` and its
+  changelog line were already on main (`src/open-shen/src/lib.rs`, `src/open-shen/CHANGELOG.md`).
