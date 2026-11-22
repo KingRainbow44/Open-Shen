@@ -1,7 +1,7 @@
 # Index of `open-shen-script-feature-exploration/`
 
-The binding crate for feature-exploration (plan 053): the blossom, city level, offering level and
-Aranara `ScriptLib` functions, each on the scene owner's records.
+The binding crate for feature-exploration (plan 053): the blossom, bounty, city level, offering
+level and Aranara `ScriptLib` functions, each on the scene owner's records.
 
 ## Notes
 
@@ -12,8 +12,25 @@ Aranara `ScriptLib` functions, each on the scene owner's records.
 - `src/blossom.rs`: The blossom schedule reads and writes, `RefreshBlossomDropRewardByGroupId`
   and `RefreshBlossomGroup` (a camp move, or the core's `RefreshGroup` then the next round), the
   `WorldOwnerBlossomScheduleInfoNotify` to the group's viewers and `EVENT_BLOSSOM_PROGRESS_FINISH`.
+  `CreateBlossomChestByGroupId` checks feature-exploration's `chest_plan`, creates the chest
+  through world-gadget's `blossom_chest::create` for every player in the world, and sends
+  `BlossomChestCreateNotify` to the group's viewers.
   - [ ] **In-game:** at today's Mondstadt blossom on group 133001375 (scene 3), touch it; the
     monsters spawn, the progress bar fills with each kill, and the last kill ends the round.
+  - [ ] **In-game:** `tp 1561 268 -1325 3` while group 133001375 holds today's blossom, touch it
+    and kill the wave; the group's finish calls `CreateBlossomChestByGroupId(context, 133001375,
+    375006)` and the chest (gadget 70210106) appears at config 375006 with its resin prompt.
+- `src/hunting.rs`: `RefreshHuntingClueGroup` (feature-exploration's `clue_spawns` on the
+  group's script points: the clue monsters, the clue gather at level 1, or the bounty) and
+  `GetHuntingMonsterExtraSuiteIndexVec` (`extra_suites`).
+  - [ ] **In-game:** blocked until 7.2 has a `TakeHuntingOfferReq` command id and the seam
+    installs `HuntingReads`. Take a Mondstadt bounty whose region is 102, `tp 1445 255 -1470 3`;
+    group 133001445 loads and its clue monsters stand on its five points, one with the clue affix.
+  - [ ] **In-game:** blocked as above. Follow the clues of a region 102 bounty to the final group
+    133001434, `tp 1394 236 -1548 3`; the bounty monster stands on one of its five points.
+  - [ ] **In-game:** blocked as above. Take the Inazuma bounty 33009 or 33010 (region 303), reach
+    final group 133212187 at `tp -3517 202 -2790 3`; the bounty spawns on point 187060 and the
+    group adds suites 5, 6 and 7 (33009) or 2 and 4 (33010).
 - `src/lib.rs`: `PLUGIN` (`script-feature-exploration`), the installer pushed into 046's
   `VmInstallers` after the core's.
 - `src/owner.rs`: `GetHostCityLevel`, `GetOfferingLevel`,
@@ -30,6 +47,8 @@ Aranara `ScriptLib` functions, each on the scene owner's records.
     Tree (offering 1) up to level 8, then `tp 1934 198 -1266 3` and back so the group reloads; its
     `GetOfferingLevel` puts gadget 191001 in state 902 (903 at level 12).
 - `src/testing.rs`: Test harness: the owner entered into scene 3 through the handshake, groups 7
-  (one camp's, a gadget at the born point so the owner views it, recording the finish and
-  collected events) and 8, a blossom refresh and camp, four Aranara rows, the owner's records set
-  by each test, the `Record` probe.
+  (one camp's and a monster clue group, a gadget at the born point so the owner views it, a
+  blossom chest config and two points, recording the finish and collected events), 8, 9 (a
+  gather clue group) and 10 (a final group), a blossom refresh, camp and chest, hunting group,
+  clue and bounty rows, four Aranara rows, the owner's records set by each test, the `Record`
+  probe.

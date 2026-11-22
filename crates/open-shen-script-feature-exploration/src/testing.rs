@@ -6,6 +6,7 @@ use std::sync::Arc;
 use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::blossom::{Blossoms, Camp, RefreshRecord, STATE_IN_PROGRESS};
+use open_shen_feature_exploration::hunting::{HuntingPair, OngoingHunt};
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::Command;
@@ -14,17 +15,21 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     AbilityTables, AranaraCollectionRow, AranaraCollectionType, AvatarTables, BlossomCampRow,
-    BlossomRefreshRow, BlossomRefreshType, DropTables, ExplorationTables, GadgetRow, GadgetTables,
-    ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, WatcherTables, WeaponTables,
+    BlossomChestRow, BlossomDrop, BlossomRefreshRow, BlossomRefreshType, ConstValueRow,
+    ConstValues, DropTables, ExplorationTables, GadgetRow, GadgetTables, GatherRow,
+    HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow, HuntingMonsterRow,
+    HuntingPointType, ItemTables, MonsterRow, MonsterTables, NpcTables, ResourcePack, SceneRow,
+    SceneTables, Table as ResourceTable, WatcherTables, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, FightProp, GadgetId, GroupId, Guid, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    AvatarId, ConfigId, DropId, FightProp, GadgetId, GroupId, Guid, MonsterId, SceneId, SceneType,
+    Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::{FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
-use open_shen_world_group::group::GroupOrigin;
+use open_shen_world_group::find_group;
+use open_shen_world_group::group::{GroupMembers, GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
 use open_shen_world_group::{ScriptInputs, VmInstallers};
@@ -41,6 +46,28 @@ pub(crate) const CAMP_GROUP: GroupId = GroupId(7);
 pub(crate) const OTHER_GROUP: GroupId = GroupId(8);
 const SCENE: SceneId = SceneId(3);
 const GADGET: GadgetId = GadgetId(70_210_002);
+/// Group 7's blossom chest gadget, config 702, outside every suite.
+pub(crate) const CHEST_CONFIG: u32 = 702;
+const CHEST_GADGET: GadgetId = GadgetId(70_210_106);
+pub(crate) const BLOSSOM_CHEST: u32 = 1;
+pub(crate) const BLOSSOM_DROP: DropId = DropId(5001);
+/// Group 7 is a monster clue group too, two points for three clue rows.
+pub(crate) const CLUE_POINTS: [Vec3; 2] = [Vec3::new(20.0, 0.0, 20.0), Vec3::new(30.0, 0.0, 20.0)];
+const CLUE_SET: u32 = 1001;
+pub(crate) const CLUE_MONSTER: u32 = 20001;
+pub(crate) const OTHER_CLUE_MONSTERS: [u32; 2] = [20002, 20003];
+const CLUE_MONSTER_ID: MonsterId = MonsterId(21_010_101);
+/// `CONST_VALUE_CITY_REPUTATION_PARAM` slot 3.
+pub(crate) const CLUE_AFFIX: u32 = 4043;
+pub(crate) const GATHER_GROUP: GroupId = GroupId(9);
+pub(crate) const GATHER_POINT: Vec3 = Vec3::new(20.0, 0.0, 30.0);
+const GATHER_SET: u32 = 2001;
+pub(crate) const GATHER_ID: u32 = 9130;
+const GATHER_GADGET: GadgetId = GadgetId(70_520_023);
+pub(crate) const FINAL_GROUP: GroupId = GroupId(10);
+/// The bounty's `HuntingMonster` config id, its config id in the final group too.
+pub(crate) const BOUNTY: u32 = 33009;
+pub(crate) const BOUNTY_MONSTER: u32 = 22_110_301;
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
 const SCENE_3: &str = "
@@ -56,12 +83,19 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
 const BLOCK: &str = "groups = {
     { id = 7, pos = { x = 150, y = 0, z = 150 } },
     { id = 8, pos = { x = 160, y = 0, z = 150 } },
+    { id = 9, pos = { x = 170, y = 0, z = 150 } },
+    { id = 10, pos = { x = 180, y = 0, z = 150 } },
 }";
 
 /// Gadget 701 at the born point makes the owner a viewer; finish and collected get recorded.
 const GROUP_7: &str = r#"
 gadgets = {
     { config_id = 701, gadget_id = 70210002, pos = { x = 10, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
+    { config_id = 702, gadget_id = 70210106, pos = { x = 12, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
+}
+points = {
+    { config_id = 711, pos = { x = 20, y = 0, z = 20 }, rot = { x = 0, y = 0, z = 0 } },
+    { config_id = 712, pos = { x = 30, y = 0, z = 20 }, rot = { x = 0, y = 0, z = 0 } },
 }
 triggers = {
     { config_id = 100, name = "call", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "action_call", trigger_count = 0 },
@@ -82,6 +116,34 @@ end
 "#;
 
 const GROUP_8: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }\n";
+
+/// A hunting group: `param1` 1 records `RefreshHuntingClueGroup`, else the extra suites.
+fn hunting_group(point: Vec3) -> String {
+    format!(
+        r#"
+points = {{
+    {{ config_id = 1, pos = {{ x = {}, y = {}, z = {} }}, rot = {{ x = 0, y = 0, z = 0 }} }},
+}}
+triggers = {{
+    {{ config_id = 100, name = "call", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "action_call", trigger_count = 0 }},
+}}
+init_config = {{ suite = 1 }}
+suites = {{ {{ triggers = {{ "call" }}, rand_weight = 100 }} }}
+function action_call(context, evt)
+    if evt.param1 == 1 then
+        Record(context, ScriptLib.RefreshHuntingClueGroup(context))
+        return 0
+    end
+    local suites = ScriptLib.GetHuntingMonsterExtraSuiteIndexVec(context)
+    Record(context, #suites)
+    for _, suite in ipairs(suites) do
+        Record(context, suite)
+    end
+end
+"#,
+        point.x, point.y, point.z
+    )
+}
 
 /// What `Record(context, value)` wrote, each value through `tostring`.
 #[derive(Resource, Debug, Default)]
@@ -136,7 +198,17 @@ fn exploration() -> ExplorationTables {
         id: REFRESH,
         city_id: 1,
         refresh_type: BlossomRefreshType::Scoin,
+        blossom_chest_id: BLOSSOM_CHEST,
+        drop_vec: vec![BlossomDrop {
+            drop_id: BLOSSOM_DROP,
+            ..BlossomDrop::default()
+        }],
         ..BlossomRefreshRow::default()
+    };
+    let chest = BlossomChestRow {
+        id: BLOSSOM_CHEST,
+        resin: 20,
+        refresh_type: BlossomRefreshType::Scoin,
     };
     let camp = BlossomCampRow {
         id: CAMP,
@@ -155,26 +227,101 @@ fn exploration() -> ExplorationTables {
         aranara_collections: ResourceTable::from_rows("aranara", collections).unwrap(),
         blossom_camps: ResourceTable::from_rows("camps", vec![camp]).unwrap(),
         blossom_refreshes: ResourceTable::from_rows("refreshes", vec![refresh]).unwrap(),
+        blossom_chests: ResourceTable::from_rows("chests", vec![chest]).unwrap(),
+        ..hunting()
+    }
+}
+
+fn hunting() -> ExplorationTables {
+    let group = |group_id, point_type, ref_index| HuntingGroupRow {
+        group_id,
+        point_type,
+        ref_index: vec![ref_index],
+        ..HuntingGroupRow::default()
+    };
+    let groups = vec![
+        group(CAMP_GROUP, HuntingPointType::Monster, CLUE_SET),
+        group(GATHER_GROUP, HuntingPointType::Gather, GATHER_SET),
+        group(FINAL_GROUP, HuntingPointType::Final, 0),
+    ];
+    let clue_monster = |config_id, is_clue_monster| HuntingClueMonsterRow {
+        config_id,
+        monster_group_id: CLUE_SET,
+        monster_id: CLUE_MONSTER_ID,
+        level: 1,
+        is_clue_monster,
+        ..HuntingClueMonsterRow::default()
+    };
+    let clue_monsters = vec![
+        clue_monster(CLUE_MONSTER, true),
+        clue_monster(OTHER_CLUE_MONSTERS[0], false),
+        clue_monster(OTHER_CLUE_MONSTERS[1], false),
+    ];
+    let clue_gather = HuntingClueGatherRow {
+        config_id: 30001,
+        gather_group_id: GATHER_SET,
+        gather_id: GATHER_ID,
+        is_clue_gather: true,
+    };
+    let bounty = HuntingMonsterRow {
+        config_id: BOUNTY,
+        monster_id: MonsterId(BOUNTY_MONSTER),
+        level: 3,
+        suite_id: vec![2, 3],
+        ..HuntingMonsterRow::default()
+    };
+    ExplorationTables {
+        hunting_groups: ResourceTable::from_rows("groups", groups).unwrap(),
+        hunting_clue_monsters: ResourceTable::from_rows("clues", clue_monsters).unwrap(),
+        hunting_clue_gathers: ResourceTable::from_rows("gathers", vec![clue_gather]).unwrap(),
+        hunting_monsters: ResourceTable::from_rows("bounties", vec![bounty]).unwrap(),
         ..ExplorationTables::default()
     }
 }
 
 fn pack() -> ResourcePack {
-    let gadget = GadgetRow {
-        id: GADGET,
-        gadget_type: "Gadget".to_owned(),
+    let gadget = |id, kind: &str| GadgetRow {
+        id,
+        gadget_type: kind.to_owned(),
         ..GadgetRow::default()
+    };
+    let gadgets = vec![
+        gadget(GADGET, "Gadget"),
+        gadget(CHEST_GADGET, "Chest"),
+        gadget(GATHER_GADGET, "GatherObject"),
+    ];
+    let gather = GatherRow {
+        point_type: GATHER_ID,
+        gadget_id: GATHER_GADGET,
+        ..GatherRow::default()
+    };
+    let monster = |id| MonsterRow {
+        id,
+        monster_type: "MONSTER_ORDINARY".to_owned(),
+        ..MonsterRow::default()
+    };
+    let monsters = vec![monster(CLUE_MONSTER_ID), monster(MonsterId(BOUNTY_MONSTER))];
+    let reputation = ConstValueRow {
+        name: "CONST_VALUE_CITY_REPUTATION_PARAM".into(),
+        value: ["2", "3", "", "4043", "", ""].map(String::from).to_vec(),
     };
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(AbilityTables::default());
     pack.set_avatar(AvatarTables::default());
     pack.set_weapon(WeaponTables::default());
-    pack.set_item(ItemTables::default());
+    pack.set_item(ItemTables {
+        const_values: ConstValues::from_rows("consts", vec![reputation]).unwrap(),
+        ..ItemTables::default()
+    });
     pack.set_gadget(GadgetTables {
-        gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", vec![gadget]).unwrap(),
+        gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", gadgets).unwrap(),
+        gathers: ResourceTable::from_rows("GatherExcelConfigData.json", vec![gather]).unwrap(),
         ..GadgetTables::default()
     });
-    pack.set_monster(MonsterTables::default());
+    pack.set_monster(MonsterTables {
+        monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", monsters).unwrap(),
+        ..MonsterTables::default()
+    });
     pack.set_npc(NpcTables::default());
     pack.set_drops(DropTables::default());
     pack.set_watcher(WatcherTables::default());
@@ -202,6 +349,11 @@ fn sources(call: &str) -> Vec<(String, Vec<u8>)> {
         ),
         ("Scene/3/scene3_group7.lua", group),
         ("Scene/3/scene3_group8.lua", GROUP_8.to_owned()),
+        ("Scene/3/scene3_group9.lua", hunting_group(GATHER_POINT)),
+        (
+            "Scene/3/scene3_group10.lua",
+            hunting_group(Vec3::new(30.0, 0.0, 30.0)),
+        ),
     ]
     .into_iter()
     .map(|(path, source)| (path.to_owned(), source.into_bytes()))
@@ -278,7 +430,9 @@ impl Harness {
         let scene = scene_entity(&harness.world, SCENE).unwrap();
         harness.group =
             load_group(&mut harness.world, scene, CAMP_GROUP, GroupOrigin::Block).unwrap();
-        load_group(&mut harness.world, scene, OTHER_GROUP, GroupOrigin::Block).unwrap();
+        for group in [OTHER_GROUP, GATHER_GROUP, FINAL_GROUP] {
+            load_group(&mut harness.world, scene, group, GroupOrigin::Block).unwrap();
+        }
         harness.settle();
         harness.world.resource_mut::<Outbox>().take();
 
@@ -385,13 +539,62 @@ impl Harness {
         blossoms.refreshes[&REFRESH].camps[&CAMP].clone()
     }
 
+    /// A started chase of the bounty `BOUNTY`, the given group loaded for it.
+    pub fn put_hunt(&mut self, group: GroupId) {
+        let ref_index = if group == GATHER_GROUP {
+            GATHER_SET
+        } else {
+            CLUE_SET
+        };
+        let hunt = OngoingHunt {
+            pair: HuntingPair {
+                refresh_id: 1,
+                monster: BOUNTY,
+            },
+            started: true,
+            loaded_group: Some(group),
+            ref_index,
+            ..OngoingHunt::default()
+        };
+        let owner = self.owner();
+        self.world.entity_mut(owner).insert(hunt);
+    }
+
+    pub fn group(&self, group: GroupId) -> Entity {
+        let scene = scene_entity(&self.world, SCENE).unwrap();
+        find_group(&self.world, scene, group).unwrap()
+    }
+
+    pub fn members(&self, group: Entity, kind: MemberKind) -> Vec<(ConfigId, Entity)> {
+        let members = self.world.get::<GroupMembers>(group).unwrap();
+        members.of_kind(kind).collect()
+    }
+
+    pub fn member(&self, group: Entity, kind: MemberKind, config: u32) -> Entity {
+        let members = self.world.get::<GroupMembers>(group).unwrap();
+        members.get(kind, ConfigId(config)).unwrap()
+    }
+
     /// Raises `EVENT_LUA_NOTIFY` on group 7 from the owner and returns what it recorded.
     pub fn call(&mut self) -> Vec<String> {
+        let group = self.group;
+        self.notify(group, 0)
+    }
+
+    /// Runs a hunting group's `action_call`, `name` the binding it records.
+    pub fn call_on(&mut self, group: GroupId, name: &str) -> Vec<String> {
+        let param1 = i64::from(name == "RefreshHuntingClueGroup");
+        let group = self.group(group);
+        self.notify(group, param1)
+    }
+
+    fn notify(&mut self, group: Entity, param1: i64) -> Vec<String> {
         let evt = ScriptEvent {
+            param1,
             uid: Some(OWNER),
             ..ScriptEvent::default()
         };
-        let event = GroupEvent::new(EventType::LuaNotify, GroupTarget::Group(self.group), evt);
+        let event = GroupEvent::new(EventType::LuaNotify, GroupTarget::Group(group), evt);
         raise(&mut self.world, event);
         self.settle();
 
