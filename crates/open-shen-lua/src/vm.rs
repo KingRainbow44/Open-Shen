@@ -214,6 +214,16 @@ impl Vm {
         self.reported(&path, result)
     }
 
+    /// A lookup, not a load: 046's `group_script` outside a call, under a fresh budget.
+    pub fn group_script(
+        &mut self,
+        scene: SceneId,
+        group: GroupId,
+    ) -> Result<Arc<GroupScript>, LuaError> {
+        self.reset_budget();
+        group_script_in_call(&self.lua, scene, group)
+    }
+
     fn load_group_from(
         &mut self,
         key: ChunkKey,
@@ -471,6 +481,31 @@ pub fn load_group_chunk(
                 Ok(env)
             }
         })
+        .and_then(|env| group_script(&loader.cache, group, &path, env));
+    if let Err(error) = &result {
+        loader.cache.report(&path, error);
+    }
+    result
+}
+
+/// The cache's struct, else one from a fresh env nobody keeps, in the call's budget; then cached.
+pub fn group_script_in_call(
+    lua: &Lua,
+    scene: SceneId,
+    group: GroupId,
+) -> Result<Arc<GroupScript>, LuaError> {
+    let path = format!("Scene/{scene}/scene{scene}_group{group}.lua");
+    let Some(loader) = lua
+        .app_data_ref::<ChunkLoader>()
+        .map(|loader| loader.clone())
+    else {
+        return Err(LuaError::NotLoaded(ChunkKey::Group(group)));
+    };
+    if let Some(script) = loader.cache.group(&path) {
+        return Ok(script);
+    }
+
+    let result = run_chunk(lua, &loader, &path)
         .and_then(|env| group_script(&loader.cache, group, &path, env));
     if let Err(error) = &result {
         loader.cache.report(&path, error);
@@ -887,6 +922,49 @@ end";
 
         assert_eq!(suites.unwrap(), 2);
         assert!(vm.cache.group("Scene/1/scene1_group8.lua").is_some());
+    }
+
+    #[test]
+    fn a_group_script_read_after_an_eviction_is_extracted_again_and_left_unkept() {
+        let mut vm = test_vm(&[
+            (
+                "Scene/1/scene1_group7.lua",
+                "function action_call(context, evt) return SuitesOfEight(context) end",
+            ),
+            (
+                "Scene/1/scene1_group8.lua",
+                "suites = { { rand_weight = 100 }, { rand_weight = 100 } }",
+            ),
+        ]);
+        let suites_of_eight = vm
+            .lua()
+            .create_function(|lua, _: Value| {
+                let script = group_script_in_call(lua, SceneId(1), GroupId(8))
+                    .map_err(mlua::Error::external)?;
+                assert!(registered_env(lua, &ChunkKey::Group(GroupId(8)))?.is_none());
+                Ok(script.suites.len())
+            })
+            .unwrap();
+        vm.install_global("SuitesOfEight", Value::Function(suites_of_eight))
+            .unwrap();
+        vm.load_group(SceneId(1), GroupId(7)).unwrap();
+        let path = "Scene/1/scene1_group8.lua";
+        vm.group_script(SceneId(1), GroupId(8)).unwrap();
+        assert_eq!(vm.cache.evict_idle(Duration::ZERO, Instant::now()), 1);
+
+        let outside = vm.group_script(SceneId(1), GroupId(8)).unwrap();
+        assert_eq!(outside.suites.len(), 2);
+        drop(outside);
+        let eight = ChunkKey::Group(GroupId(8));
+        assert!(!vm.chunks.contains_key(&eight));
+        assert!(registered_env(vm.lua(), &eight).unwrap().is_none());
+        assert_eq!(vm.cache.evict_idle(Duration::ZERO, Instant::now()), 1);
+
+        let event = ScriptEvent::default();
+        let inside = vm.action(&KEY, "action_call", &mut (), &context(), &event);
+
+        assert_eq!(inside.unwrap(), 2);
+        assert!(vm.cache.group(path).is_some());
     }
 
     const BUMP: &str = "count = 0\nfunction Bump(context) count = count + 1 return count end";
