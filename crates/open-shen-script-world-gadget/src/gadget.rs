@@ -452,8 +452,10 @@ fn create_gadget_by_config_id_by_pos(
 /// Official: kills the suite's live gadgets, then lays them out round the config's gadget.
 fn create_gadget_wave(
     cx: &mut ScriptCx,
-    (config_id, suite, offset_y, bounding, size): (u32, u32, u32, Table, Table),
+    (config_id, suite, offset_y, bounding, size): (u32, u32, i64, Table, Table),
 ) -> Result<i64, ScriptError> {
+    // Official's `uint32_t` wraps a negative Lua offset, then reads it back signed.
+    let offset_y = offset_y as u32;
     let group = cx.group()?;
     let bounding = vector("bunding_box_size", Some(&bounding))?;
     let size = vector("gadget_size", Some(&size))?;
@@ -1101,6 +1103,22 @@ mod tests {
         assert_eq!(harness.log(), ["0"]);
         assert!(harness.gadget(own, 3).is_some());
         assert!(harness.gadget(own, 4).is_none());
+    }
+
+    #[test]
+    fn a_negative_wave_offset_lowers_the_wave() {
+        let wave = two_gadget_wave(-2);
+        let mut harness = Harness::new(&[(7, wave.as_str())]);
+        let own = harness.load(7);
+
+        harness.notify(own);
+
+        assert_eq!(harness.log(), ["0"]);
+        for config in [3, 4] {
+            let gadget = harness.gadget(own, config).unwrap();
+            let lowered = harness.world.get::<Transform>(gadget).unwrap().pos.y;
+            assert!([-2.0, -1.0].contains(&lowered), "y {lowered}");
+        }
     }
 
     /// Every live entity the group spawned for gadget `config`, in its members or not.
