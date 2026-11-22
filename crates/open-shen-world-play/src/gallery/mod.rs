@@ -44,8 +44,10 @@ pub struct Gallery {
     pub kind: GalleryKind,
     pub scene: Entity,
     pub owner: Uid,
-    /// Every player of the scene at the start, by uid; one who leaves stays listed.
+    /// The uid set it started for, present or not; one who leaves stays listed.
     pub players: Vec<Uid>,
+    /// Official `getPlayerCount`: how many of `players` stood in the scene at the start.
+    pub player_count: u32,
     pub stage: GalleryStage,
     pub control_group: GroupId,
     pub can_interrupt: bool,
@@ -273,12 +275,15 @@ fn launch(
     let id = GalleryId(row.id);
     let refused = |code| PlayError::GalleryRefused { id, code };
     let kind = GalleryKind::from_name(&row.gallery_type);
+    let present = players_in_scene(world, scene);
+    let player_count = players.iter().filter(|uid| present.contains(uid)).count() as u32;
     let held = Gallery {
         id,
         kind,
         scene,
         owner,
         players,
+        player_count,
         stage: GalleryStage::Init,
         control_group: row.control_group_id,
         can_interrupt: row.can_interrupt_by_client,
@@ -470,7 +475,7 @@ pub fn scene_info(world: &World, gallery: Entity) -> Option<SceneGalleryInfo> {
     let mut info = SceneGalleryInfo {
         progress_info_list,
         gallery_id: held.id.0,
-        player_count: held.players.len() as u32,
+        player_count: held.player_count,
         owner_uid: held.owner.0,
         ..SceneGalleryInfo::default()
     };
@@ -637,7 +642,8 @@ fn on_prepared(world: &mut World, fired: Fired) {
 fn do_start(world: &mut World, gallery: Entity) {
     let held = world.get::<Gallery>(gallery).expect("start spawned it");
     let (id, scene, kind, owner) = (held.id, held.scene, held.kind, held.owner);
-    let (players, duration_s) = (held.players.clone(), held.duration_s);
+    let (players, player_count, duration_s) =
+        (held.players.clone(), held.player_count, held.duration_s);
     let start_s = scene_s(world, scene);
     let end_s = start_s.saturating_add(duration_s);
     let timer = if duration_s == 0 {
@@ -667,7 +673,7 @@ fn do_start(world: &mut World, gallery: Entity) {
     raise_on_control_group(world, gallery, EventType::GalleryStart, evt);
     let notify = GalleryStartNotify {
         gallery_id: id.0,
-        player_count: players.len() as u32,
+        player_count,
         start_time: start_s,
         owner_uid: owner.0,
         end_time: end_s,
@@ -992,7 +998,8 @@ mod tests {
         );
         let notifies = harness.sent::<GalleryStartNotify>();
         assert_eq!(notifies[0].0, Recipient::Players(vec![GUEST]));
-        assert_eq!(notifies[0].1.player_count, 2);
+        assert_eq!(notifies[0].1.player_count, 1);
+        assert_eq!(scene_info(&harness.world, gallery).unwrap().player_count, 1);
         assert!(start(&mut harness.world, scene, PREPARED).is_err());
     }
 
