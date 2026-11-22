@@ -27,7 +27,7 @@
 Builds `crates/open-shen-player-core/src/team/`, `src/scene_progress/`, `src/dungeon_records/`
 and `src/team/facts.rs`: team presets with the backup and 7.2 custom teams, and the choice of active
 team (the request side; putting the team
-into a scene is 041's `sync_scene_team`), the co-op team and temporary team overrides, elemental
+into a scene is 041's `sync_scene_team`), the co-op team and scene teams, elemental
 resonance, the scene progression the player owns (unlocked scenes, teleport points, areas, map
 areas, map marks, forces), quest team locks, the team counter notifies, dungeon entry and pass
 records, the cached world facts this side reads, and collection hooks that only emit events.
@@ -72,7 +72,7 @@ the codex itself (a leaf, 069 or later).
 src/team/facts.rs            WorldFacts, FieldAvatars
 src/team/mod.rs              register, TeamId, TeamPreset, Teams, init_first_team
 src/team/presets.rs          check_setup, set_team, rename, add_backup, del_backup
-src/team/active.rs           TeamMode, Override, check_switch, switch_current, choose,
+src/team/active.rs           TeamMode, check_switch, switch_current, choose,
                              active_avatars, current_avatar, write_active, on_avatar_removed,
                              fill_avatar_data
 src/team/lock.rs             TeamLockBy, lock, unlock, is_locked
@@ -132,7 +132,6 @@ pub struct Teams {
     pub current: TeamId,
     pub backup_order: Vec<TeamId>,
     pub mp: Option<TeamPreset>,
-    pub overrides: Vec<Override>,
     pub locks: Vec<TeamLockBy>,
 }
 
@@ -162,7 +161,7 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
   of this player (`CAN_NOT_FIND_AVATAR`); none on an
   expedition (`TEAM_AVATAR_IN_EXPEDITION`); `current` in the list. Trial avatars never go in a
   preset. World checks (switch locked, in a domain) are 032's `can_change_team`.
-- `set_team` replaces the preset. When it is the selected team and no override is active,
+- `set_team` replaces the preset. When it is the selected team and no scene team or lock is active,
   `write_active` runs, so 041's `sync_scene_team` places the avatars. Sends
   `AvatarTeamUpdateNotify { avatar_team_map, temp_avatar_guid_list }`. 032 sends the response
   last.
@@ -185,13 +184,7 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TeamMode { Preset(TeamId), Mp, Override(OverrideSource) }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OverrideSource { Quest(QuestId), Dungeon(DungeonId), Activity(u32), Trial(TrialId) }
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Override { pub source: OverrideSource, pub avatars: Vec<Guid>, pub current: Guid }
+pub enum TeamMode { Preset(TeamId), Mp, QuestLock, Specified }
 
 pub fn mode(world: &World, player: Entity) -> TeamMode;
 pub fn active_avatars(world: &World, player: Entity) -> Vec<Entity>;
@@ -203,17 +196,16 @@ pub fn check_choose(world: &World, player: Entity, team: TeamId) -> Result<Choos
 pub fn choose(world: &mut World, plan: ChoosePlan);
 pub fn set_mp_team(world: &mut World, player: Entity, avatars: &[Guid], current: Guid)
     -> Result<(), Retcode>;
-pub fn push_override(world: &mut World, player: Entity, ov: Override);
-pub fn pop_override(world: &mut World, player: Entity, source: OverrideSource) -> bool;
 pub fn on_avatar_removed(world: &mut World, player: Entity, guid: Guid);
 pub fn fill_avatar_data(world: &World, player: Entity, out: &mut AvatarDataNotify);
 ```
 
-Mode resolution, in priority order (agent, modelled on the official temp and trial teams):
+Mode resolution, in priority order:
 
-1. The last pushed `Override` (quest trial teams, a dungeon's fixed team, activity teams).
-2. `Mp` when `WorldFacts.players > 1` and `Teams.mp` is set.
-3. `Preset(current)`.
+1. `Specified`: the scene team, a scene's specified avatars or a lent team (`specified.rs`).
+2. `QuestLock`: a quest's lock team (`lock.rs`).
+3. `Mp` when `WorldFacts.players > 1` and `Teams.mp` is set.
+4. `Preset(current)`, its trial avatars appended.
 
 `write_active` resolves the mode and writes 020's `ActiveTeam { avatars, current }` with entities
 from 056's `avatar::by_guid` (this player's avatars, those 056 hides left out); it runs after every
@@ -235,14 +227,18 @@ player whose presets already hold an avatar.
   `switch_current` updates `ActiveTeam.current` and the preset's `last_current`; emits
   `CurrentAvatarChanged`; 041 swaps the entity and 032 replies.
 - `ChooseCurAvatarTeamReq { team_id }` is a crossing like `SetUpAvatarTeamReq` (asked of 032;
-  agent): refused while an override is active (`FAIL`); the new current is the preset's
+  agent): the new current is the preset's
   `last_current` or its first avatar. Response `{ cur_team_id }` after the scene team notifies.
 - `ChangeMpTeamAvatarReq { avatar_guid_list, cur_avatar_guid }`: same checks as a preset; stored
   in `Teams.mp`; only allowed in co-op (`FAIL` otherwise; agent).
-- Overrides hold guids; a quest grants its trial avatars (056 `trial::grant`) and pushes
-  `Override { source: Trial(trial_id), .. }`. Popping one restores the mode below it.
-- `on_avatar_removed` (trial removal, 056): drops the guid from presets, the co-op team and
-  overrides; an override left empty is popped; a preset left empty gets the main traveler.
+- No override stack: official 3.4 has none. Trial avatars join the selected team (11-20
+  02:40). Avatars an activity lends are the scene's team: official `Player::initEnterSceneAvatar`
+  takes the dungeon's list (mist trial and team chain `initEnterDungeonAvatar`), and the rogue
+  calls `setSceneTeamAndAddToScene`; here both are `specified::set_scene_team`, which the next
+  scene entry replaces. Nothing is popped when the activity settles: `mirror::remove_kind` takes
+  the mirrors off whatever team holds them.
+- `on_avatar_removed` (trial removal, 056): drops the guid from presets and the co-op team; a
+  preset left empty gets the main traveler.
 
 Events: `TeamEdited { team_id }`, `ActiveTeamChanged { mode }`, `CurrentAvatarChanged`.
 
@@ -290,7 +286,7 @@ them) and on every `ActiveTeamChanged`. `moon_phase_type` is
 levels drive are world-ability's, not set here.
 
 `fill_avatar_data` fills `avatar_team_map`, `cur_avatar_team_id`, `choose_avatar_guid`,
-`backup_avatar_team_order_list`, `temp_avatar_guid_list` (override and trial guids) of 056's
+`backup_avatar_team_order_list`, `temp_avatar_guid_list` (trial guids) of 056's
 `AvatarDataNotify`. `choose_avatar_guid` is 056's `ChooseAvatar`, the born avatar, never the
 current one: official `setChooseAvatarGuid` is called only from `setBornAvatar`. `AvatarTeamAllDataNotify` is not sent at login: the same fields are in
 `AvatarDataNotify` (agent, in-game check).
@@ -560,12 +556,10 @@ official keeps on the dungeon instance.
 message TeamCompBin {
   map<uint32, TeamPresetBin> presets = 1;
   uint32 current = 2;  repeated uint32 backup_order = 3;
-  TeamPresetBin mp = 4;  repeated OverrideBin overrides = 5;
+  TeamPresetBin mp = 4;
   repeated uint32 lock_main_quests = 6;
 }
 message TeamPresetBin { repeated fixed64 avatars = 1; string name = 2; fixed64 last_current = 3; }
-message OverrideBin { uint32 kind = 1; uint32 id = 2; repeated fixed64 avatars = 3;
-  fixed64 current = 4; }
 message SceneProgressCompBin {
   map<uint32, ScenePointsBin> scenes = 1;  repeated uint32 map_areas = 2;
   repeated MapMarkBin marks = 3;
@@ -583,8 +577,7 @@ message DungeonRecordsCompBin {
 
 Official placement differs: points live per scene in the host-owned `SceneBin` inside `WorldBin`.
 Here they belong to the player, since the human chose player-side progression and the guest's
-points must survive visiting a host (agent). Overrides are saved so a relog mid-quest keeps the
-trial team; 058 pops stale ones on `Login`. A guid in a preset that no longer resolves is dropped
+points must survive visiting a host (agent). A guid in a preset that no longer resolves is dropped
 on `Spawned` with a `warn!`. New fields get their lines in the crate's lock file (007, 010).
 
 ## Events and intents
@@ -654,10 +647,8 @@ Rows for 017, named in the 7.2 dump unless marked:
   `the_selected_backup_team_cannot_be_deleted`, `a_team_name_over_sixteen_chars_is_refused`.
 - `team/active.rs`: `editing_the_selected_team_rewrites_active_team`,
   `editing_another_team_leaves_active_team_unchanged`,
-  `an_override_wins_over_the_co_op_team_and_the_preset`,
-  `popping_an_override_restores_the_mode_below`, `the_co_op_team_applies_only_with_two_players`,
+  `the_co_op_team_applies_only_with_two_players`,
   `switching_to_the_current_avatar_is_refused`, `switching_updates_the_preset_last_current`,
-  `removing_a_trial_avatar_empties_and_pops_its_override`,
   `an_equal_active_team_is_not_rewritten`, `current_avatar_is_the_guid_of_the_active_current`,
   `the_avatar_data_notify_carries_every_team_and_the_current_avatar`,
   `the_preset_last_current_is_the_active_current`,
@@ -1203,3 +1194,12 @@ None.
   `TeamCounterAvatars::from_tables` is still never inserted; 048 does not call the weekly boss
   predicate; `can_multi_enter` is not built; the gadget chain consumers (only 053's `fns/chain.rs`
   calls `set_chain_level`); the persist and full gate task. Docs only.
+- [11-22-2026] (17:42:19) On `feat/player-core-team-override-stack`, for 062's settle pop: not
+  built, since official 3.4 has no team override stack. Mist trial and team chain hand their
+  mirrors to `Player::initEnterSceneAvatar` as the dungeon's enter list, the rogue calls
+  `setSceneTeamAndAddToScene`, and settle only deletes the informal avatars
+  (`delInformalAvatarOrSnapshotBatch`). Here that is `specified::set_scene_team` and
+  `mirror::remove_kind`, both built. The design above drops `Override`, `OverrideSource`,
+  `push_override`, `pop_override`, `Teams.overrides`, `OverrideBin` and the three override tests,
+  and gives `TeamMode` and the mode order as built. A kind that fields mirrors must first make
+  `write_active` resolve them, as it resolves trial avatars; nothing fields one yet. Docs only.
