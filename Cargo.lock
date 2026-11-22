@@ -3593,6 +3593,8 @@ dependencies = [
  "open-shen-resources",
  "open-shen-script",
  "open-shen-types",
+ "open-shen-world-ability",
+ "open-shen-world-dungeon",
  "open-shen-world-group",
  "open-shen-world-scene",
 ]

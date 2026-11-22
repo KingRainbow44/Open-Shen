@@ -1,7 +1,7 @@
 # Index of `open-shen-script-feature-activity/`
 
-The binding crate for feature-activity (plan 053): the schedule reads, activity push tips and the
-treasure seelie day `ScriptLib` functions.
+The binding crate for feature-activity (plan 053): the schedule reads, activity push tips, the
+treasure seelie day and the mist trial `ScriptLib` functions.
 
 ## Notes
 
@@ -35,6 +35,20 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     `ActivityTreasureSeelie1` carries `region_order` 1, that region's `openDay`.
 - `src/lib.rs`: `PLUGIN` (`script-feature-activity`), the installer pushed into 046's
   `VmInstallers` after the core's.
+- `src/mist_trial.rs`: `FailMistTrialDungeonChallenge` (`MistTrialDunegonFailNotify` to each
+  player in the dungeon with an opening `MISTTRIAL`, 0 even with none) and
+  `SetMistTrialServerGlobalValue` (the owner's level row key on the owner's team entity, then
+  `MistTrialFloorLevelNotify`), -1 off a dungeon and, for the second, without the activity, the
+  row or the team entity.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5114001 5114
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then enter mist trial dungeon 8301 (scene
+    47201); when group 247201001 raises the floor level, the gate trace shows a
+    `ServerGlobalValueChangeNotify` for `SGV_ABILITY_Mist_Level` on the team entity, and when the
+    whole party falls the client gets `MistTrialDunegonFailNotify` for 8301, with no "is not
+    bound" line for either call. `MistTrialFloorLevelNotify` has no 7.2 mapping, so the gate
+    drops it. Waits on 062's `MistTrialSelectAvatarAndEnterDungeonReq`, a stub.
 - `src/testing.rs`: Test harness: the owner restored, group 7 of scene 3 loaded, one
-  `SUMMER_TIME_2_8` activity with one push tip, two treasure seelie regions (one on group 7),
-  operator calendar entries and the wall clock set by each test, the `Record` probe.
+  `SUMMER_TIME_2_8` activity with one push tip, two treasure seelie regions (one on group 7), a
+  `MISTTRIAL` activity with one level row, dungeons that make group 7's scene an instance, the
+  owner entered with a team entity, operator calendar entries and the wall clock set by each
+  test, the `Record` probe.

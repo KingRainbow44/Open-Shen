@@ -1,4 +1,4 @@
-//! A world from the real plugins, one `SUMMER_TIME_2_8` activity, group 7 loaded, a probe.
+//! A world from the real plugins, a summer and a mist trial activity, group 7 loaded, a probe.
 
 use std::sync::Arc;
 
@@ -8,21 +8,32 @@ use open_shen_feature_activity::{RawActivityEntry, apply_calendar};
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::Packet;
+use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    AbilityTables, ActivityPushTipsRow, ActivityTables, AvatarTables, DropTables, ItemTables,
-    NewActivityRow, NewActivityType, QuestTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, TreasureSeelieRegionRow, TypeName, WeaponTables,
+    AbilityTables, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables, AvatarTables,
+    DropTables, DungeonRow, DungeonTables, ItemTables, NewActivityRow, NewActivityType,
+    QuestTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
+    TreasureSeelieRegionRow, TypeName, WeaponTables,
 };
-use open_shen_types::{GroupId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3};
+use open_shen_types::{
+    DungeonId, EntityCategory, GroupId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+};
+use open_shen_world_dungeon::{DungeonDef, DungeonScene};
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::GroupOrigin;
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
 use open_shen_world_group::{ScriptInputs, VmInstallers};
-use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
+use open_shen_world_scene::aoi::{Visibility, VisionLevel, VisionSpec, VisionTable};
+use open_shen_world_scene::authority::AuthorityRule;
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::entity::{
+    PlayerOwned, SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities,
+};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, get_or_spawn_scene_of_kind};
+use open_shen_world_scene::team::entities::TeamEntity;
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const SUMMER: u32 = 2014;
@@ -33,6 +44,12 @@ pub(crate) const BEGIN: UnixMillis = UnixMillis(1_794_970_800_000);
 pub(crate) const HOUR_MS: u64 = 3_600_000;
 /// Group 7's treasure seelie region opens on day 3.
 pub(crate) const SEELIE_DAY: u32 = 3;
+/// A `MISTTRIAL` whose schedule has a level row for `MIST_DUNGEON` only.
+pub(crate) const MIST_TRIAL: u32 = 5022;
+pub(crate) const MIST_SCHEDULE: u32 = 5_022_001;
+pub(crate) const MIST_DUNGEON: DungeonId = DungeonId(7100);
+pub(crate) const OTHER_DUNGEON: DungeonId = DungeonId(7101);
+pub(crate) const MIST_KEY: &str = "SGV_ABILITY_Mist_Level";
 const GROUP: GroupId = GroupId(7);
 const SCENE: SceneId = SceneId(3);
 
@@ -55,6 +72,11 @@ triggers = { { config_id = 100, name = \"call\", event = EventType.EVENT_LUA_NOT
 init_config = { suite = 1 }
 suites = { { triggers = { \"call\" }, rand_weight = 100 } }
 ";
+
+const MEET: VisionContext = VisionContext {
+    kind: VisionType::MEET,
+    param: 0,
+};
 
 /// What `Record(context, value)` wrote, each value through `tostring`.
 #[derive(Resource, Debug, Default)]
@@ -119,8 +141,20 @@ fn activities() -> ActivityTables {
         chest_group_id,
     };
     let regions = vec![region(1, 5, GroupId(99)), region(2, SEELIE_DAY, GROUP)];
+    let mist_trial = NewActivityRow {
+        activity_id: MIST_TRIAL,
+        activity_type: TypeName::Known(NewActivityType::Misttrial),
+        ..NewActivityRow::default()
+    };
+    let level = ActivityMistTrialLevelRow {
+        id: 16,
+        schedule_id: MIST_SCHEDULE,
+        dungeon_id: MIST_DUNGEON,
+        server_global_value_key: MIST_KEY.to_owned(),
+    };
     ActivityTables {
-        activities: ResourceTable::from_rows("activities", vec![summer]).unwrap(),
+        activities: ResourceTable::from_rows("activities", vec![summer, mist_trial]).unwrap(),
+        mist_trial_levels: ResourceTable::from_rows("mist trial levels", vec![level]).unwrap(),
         push_tips: ResourceTable::from_rows("push tips", vec![tip]).unwrap(),
         treasure_seelie_regions: ResourceTable::from_rows("regions", regions).unwrap(),
         ..ActivityTables::default()
@@ -145,6 +179,16 @@ fn pack() -> ResourcePack {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         ..SceneTables::default()
     });
+    let dungeon = |id| DungeonRow {
+        id,
+        scene_id: SCENE,
+        ..DungeonRow::default()
+    };
+    let dungeons = vec![dungeon(MIST_DUNGEON), dungeon(OTHER_DUNGEON)];
+    pack.set_dungeon(DungeonTables {
+        dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", dungeons).unwrap(),
+        ..DungeonTables::default()
+    });
     pack
 }
 
@@ -168,6 +212,7 @@ pub(crate) struct Harness {
     pub world: World,
     registry: Arc<Registry>,
     react: Schedule,
+    scene: Entity,
     group: Entity,
     revision: u64,
 }
@@ -229,6 +274,7 @@ impl Harness {
             world,
             registry,
             react: parts.react,
+            scene,
             group,
             revision: 0,
         };
@@ -239,9 +285,50 @@ impl Harness {
 
     /// Schedule `SCHEDULE` of `SUMMER` from `begin` to `end`, as an operator entry.
     pub fn schedule(&mut self, begin: UnixMillis, end: UnixMillis) {
+        self.apply_entry(SCHEDULE, SUMMER, begin, end);
+    }
+
+    /// `MIST_SCHEDULE` of `MIST_TRIAL`, opening from `BEGIN` for a day; it replaces any other.
+    pub fn schedule_mist_trial(&mut self) {
+        let end = UnixMillis(BEGIN.0 + 24 * HOUR_MS);
+        self.apply_entry(MIST_SCHEDULE, MIST_TRIAL, BEGIN, end);
+    }
+
+    /// Makes group 7's scene an instance of `dungeon`, owned by the owner.
+    pub fn put_dungeon(&mut self, dungeon: DungeonId) {
+        let def = DungeonDef::resolve(self.world.resource::<GameData>(), dungeon).unwrap();
+        let instance = DungeonScene::new(def, OWNER, None);
+        self.world.entity_mut(self.scene).insert(instance);
+    }
+
+    /// Puts the owner in group 7's scene with a team entity, which it returns.
+    pub fn enter_owner(&mut self) -> Entity {
+        let player = self.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        self.world.entity_mut(player).insert(ScenePresence {
+            scene: self.scene,
+            scene_id: SCENE,
+            kind: SceneKind::BigWorld,
+        });
+        let spec = SpawnSpec {
+            scene: self.scene,
+            category: EntityCategory::Team,
+            transform: Transform::default(),
+            visibility: Visibility::Hidden,
+            authority: AuthorityRule::Owner(OWNER),
+            id: SpawnId::Allocate,
+        };
+        let team = spawn_entities(&mut self.world, vec![(None, spec)], MEET).unwrap()[0];
+        self.world
+            .entity_mut(team)
+            .insert((TeamEntity { owner: OWNER }, PlayerOwned(OWNER)));
+
+        team
+    }
+
+    fn apply_entry(&mut self, id: u32, ref_id: u32, begin: UnixMillis, end: UnixMillis) {
         let entry = RawActivityEntry {
-            id: SCHEDULE,
-            ref_id: SUMMER,
+            id,
+            ref_id,
             begin,
             end,
             conditions: Vec::new(),
