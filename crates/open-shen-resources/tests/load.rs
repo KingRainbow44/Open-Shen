@@ -720,6 +720,7 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     );
     assert!(weather.areas[&9].holds_height(400.0));
     assert!(!weather.areas[&9].holds_height(99.0));
+    assert_eq!(scene.climate_areas[&SceneId(3)].areas, [(2, 1)].into());
     let zones = &scene.environment_zones[&SceneId(3)];
     let ambush = zones.find(4, Vec3::new(100.0, 0.0, 150.0), ZONE_AMBUSH_MONSTER);
     assert_eq!(ambush.map(|zone| zone.zone_bits), Some(ZONE_AMBUSH_MONSTER));
@@ -1979,6 +1980,9 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert!(scene.world_area_shapes[&SceneId(1)].level1.is_empty());
     assert_eq!(scene.weather_areas.len(), 85);
     assert_eq!(scene.environment_zones.len(), 3);
+    assert_eq!(scene.climate_areas.len(), 23);
+    assert_eq!(scene.climate_areas[&SceneId(20114)].areas, [(1, 3)].into());
+    assert_eq!(scene.climate_areas[&SceneId(3)].areas.len(), 15);
     let teyvat_zones = &scene.environment_zones[&SceneId(3)];
     let ambush = teyvat_zones
         .zones

@@ -18,7 +18,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   friendship level, card and entry (one row per file), expedition,
   weapon level and furniture tables, the monster, env animal
   gather, env animal weight (one firefly row), npc, dungeon, dungeon pass, general match, mp play match, match punish, draft, gallery and world level tables, two map area rows, two scene trigger rows, two refresh policy rows, scene 3's points, level 1 area polygon,
-  weather areas and one ambush environment zone, a level tag series,
+  weather areas, one climate area and one ambush environment zone, a level tag series,
   `Index/PathHash.json` with the two binout files it names, `Index/Names/EN.json`, a two-row
   `Server/VisionLevel.json`, one row each in `Server/DropTable.json`, `Server/DropSubTable.json`,
   `Server/DropMaterial.json` and the main and sub stat weight overlays, two band rows in
@@ -38,7 +38,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
   of broken copies, the ability area from written files, and the real pack tests (load, 7.2
   ability tables, the Stormterror scene's level avatar ability and specified avatars, player,
-  scene (weather areas
+  scene (weather and climate areas
   and triggers included), avatar (weapon skins
   included), friendship, expedition and weapon row goldens, gadget, monster and env animal
   gather rows, story Dvalin's flat bases, material, reliquary, main prop, affix, artifact level,
