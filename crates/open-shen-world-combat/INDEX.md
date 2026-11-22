@@ -95,7 +95,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   it resolves, written with `is_crit` into the forwarded hit), `PendingHits` (zero-damage hits
   on lock-HP or prop-less defenders too), `apply_pending_hits`, `CreatureDamaged`, `AvatarBeaten`,
   `CreatureHurt` (official `doHurt`, every hit on a defender not dead).
-  - [ ] **In-game:** hit a hilichurl with normal attacks; its HP bar drops by the damage numbers
+  - [x] **In-game:** hit a hilichurl with normal attacks; its HP bar drops by the damage numbers
     the client shows and it dies when the bar is empty.
   - [ ] **In-game:** in co-op, let the guest hit a monster the host's client controls; both
     clients show the same HP bar and the monster dies on both screens at the same time.
@@ -214,7 +214,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   choice, `OthersAlive` naming the first living field avatar).
   - [ ] **In-game:** die to fall damage with a one-avatar team; the revive screen appears and the
     avatar revives at a statue/waypoint.
-  - [ ] **In-game:** let the whole team die to monsters and press revive; after the loading screen
+  - [x] **In-game:** let the whole team die to monsters and press revive; after the loading screen
     every avatar stands with about a third of its max HP.
   - [ ] **In-game:** drown with a full-HP team; after the loading screen the team stands back at
     the shore, each avatar a tenth of its max HP down.
