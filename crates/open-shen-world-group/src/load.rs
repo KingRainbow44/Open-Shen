@@ -563,7 +563,7 @@ pub fn load_group(
         ))
         .id();
     if deferred {
-        load_chunk_in_call(world, group, scene_id, group_id);
+        emit(world, LoadChunk(group));
     }
     // Official saves no pattern group, and its id may equal a block group's.
     let envelope = if origin.is_pattern() {
@@ -628,7 +628,7 @@ pub fn load_group(
     Ok(group)
 }
 
-/// A block or overlay group's entry and script; true when a running Lua call defers its chunk.
+/// A block or overlay group's entry and script; true when the `Vm` adopts the chunk after a call.
 fn block_source(
     world: &mut World,
     groups: &SceneGroups,
@@ -642,7 +642,7 @@ fn block_source(
     let deferred = scripted && lua_running(world);
     let script = match overlay_group(world, scene_id, group_id) {
         Some(overlay) if !scripted => overlay.script.clone(),
-        _ if deferred => cached_script(world, scene_id, group_id)?,
+        _ if deferred => script_in_call(world, scene_id, group_id)?,
         _ => with_vm(world, |vm| vm.load_group(scene_id, group_id))?
             .map_err(|error| GroupError::Lua(group_id, error))?,
     };
@@ -694,12 +694,16 @@ fn cached_script(
 }
 
 /// Official loads the chunk with the group, so an `ExecuteGroupLua` on it runs in the same call.
-fn load_chunk_in_call(world: &mut World, group: Entity, scene_id: SceneId, group_id: GroupId) {
-    if let Some(RunningLua(lua)) = world.get_resource::<RunningLua>().cloned() {
-        // 019 logs a failed load once per path; `LoadChunk` tries again after the call.
-        let _ = load_group_chunk(&lua, scene_id, group_id);
-    }
-    emit(world, LoadChunk(group));
+fn script_in_call(
+    world: &World,
+    scene: SceneId,
+    group: GroupId,
+) -> Result<Arc<GroupScript>, GroupError> {
+    let RunningLua(lua) = world
+        .get_resource::<RunningLua>()
+        .ok_or(GroupError::LuaRunning)?;
+
+    load_group_chunk(lua, scene, group).map_err(|error| GroupError::Lua(group, error))
 }
 
 /// Private: the `Vm` takes in the chunk of a group loaded while a Lua call held it.

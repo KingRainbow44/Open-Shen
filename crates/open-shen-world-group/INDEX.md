@@ -71,7 +71,7 @@ and the save parts.
   `clearGroupBin`, also what an `UnregisterCleared` group's unload does; no save stores such a
   group), the unload pass, dropping a despawning scene's groups from 039's `despawning` hook
   (the pass sweeps any left over), the seeds or block store choice, the chunk of a group loaded while Lua runs (loaded in
-  that call), the flow suite pick, and the `GroupSuiteNotify` and `GroupUnloadNotify` sends; the
+  that call, its script read from it, not the evictable cache copy), the flow suite pick, and the `GroupSuiteNotify` and `GroupUnloadNotify` sends; the
   `weathers` gate asks 039's `climate_at` with the group's Normal mesh cell and the scene's
   `scene_weather_areas`; `weather_cell` is 039's `WeatherCells` hook, which `PLUGIN`'s init
   installs, so a player's position weather needs it. Replacement takes only
