@@ -39,6 +39,9 @@ const SERIES: &[(u32, SeriesKind)] = &[
     (11601, SeriesKind::Permanent),
 ];
 
+/// Official `player_exhibition_data_map_`'s size limit.
+const MAX_PENDING_UIDS: usize = 1000;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SeriesKind {
     Permanent,
@@ -64,6 +67,8 @@ pub enum ExhibitionRefusal {
     UnknownKey(String),
     UnknownSeries(ExhibitionSeriesId),
     NotPermanent(ExhibitionSeriesId),
+    /// A play's held writes already span 1000 uids.
+    PendingFull,
 }
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -74,9 +79,21 @@ pub struct Exhibitions(BTreeMap<ExhibitionId, ExhibitionValue>);
 pub struct PendingExhibition(BTreeMap<Uid, BTreeMap<ExhibitionId, ExhibitionValue>>);
 
 impl PendingExhibition {
-    pub fn add(&mut self, uid: Uid, id: ExhibitionId, field: ExhibitionField, value: u32) {
+    /// Official checks the cap before the insert, so a held uid is refused at it too.
+    pub fn add(
+        &mut self,
+        uid: Uid,
+        id: ExhibitionId,
+        field: ExhibitionField,
+        value: u32,
+    ) -> Result<(), ExhibitionRefusal> {
+        if self.0.len() >= MAX_PENDING_UIDS {
+            return Err(ExhibitionRefusal::PendingFull);
+        }
+
         let held = self.0.entry(uid).or_default().entry(id).or_default();
         held.add(field, value);
+        Ok(())
     }
 
     /// Adds `uid`'s held writes to `player` through `add`, then forgets them.
@@ -98,8 +115,8 @@ impl PendingExhibition {
         }
     }
 
-    pub fn uids(&self) -> Vec<Uid> {
-        self.0.keys().copied().collect()
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 }
 
@@ -439,11 +456,15 @@ mod tests {
         let mut harness = Harness::new();
         let player = harness.player;
         let mut pending = PendingExhibition::default();
-        pending.add(UID, LEVEL, ExhibitionField::Replaceable, 2);
-        pending.add(UID, LEVEL, ExhibitionField::Replaceable, 2);
-        pending.add(UID, FARM, ExhibitionField::Accumulable, 1);
-        pending.add(Uid(3), LEVEL, ExhibitionField::Replaceable, 7);
-        assert_eq!(pending.uids(), [Uid(3), UID]);
+        let writes = [
+            (UID, LEVEL, ExhibitionField::Replaceable, 2),
+            (UID, LEVEL, ExhibitionField::Replaceable, 2),
+            (UID, FARM, ExhibitionField::Accumulable, 1),
+            (Uid(3), LEVEL, ExhibitionField::Replaceable, 7),
+        ];
+        for (uid, id, field, value) in writes {
+            pending.add(uid, id, field, value).unwrap();
+        }
         assert_eq!(read(&harness, LEVEL), ExhibitionValue::default());
 
         pending.flush(&mut harness.world, Uid(2), player);
@@ -454,7 +475,23 @@ mod tests {
 
         assert_eq!(read(&harness, LEVEL).replaceable, 4);
         assert_eq!(read(&harness, FARM).accumulable, 1);
-        assert_eq!(pending.uids(), [Uid(3)]);
+        assert!(!pending.is_empty());
+        pending.flush(&mut harness.world, Uid(3), player);
+        assert!(pending.is_empty());
+    }
+
+    #[test]
+    fn a_pending_play_holding_1000_uids_refuses_every_write() {
+        let mut pending = PendingExhibition::default();
+        for uid in 1..1000 {
+            pending.add(Uid(uid), LEVEL, ExhibitionField::Replaceable, 1).unwrap();
+        }
+        pending.add(Uid(1000), LEVEL, ExhibitionField::Replaceable, 1).unwrap();
+
+        let refused = pending.add(Uid(1), LEVEL, ExhibitionField::Replaceable, 1);
+        assert_eq!(refused, Err(ExhibitionRefusal::PendingFull));
+        let refused = pending.add(Uid(1001), LEVEL, ExhibitionField::Accumulable, 1);
+        assert_eq!(refused, Err(ExhibitionRefusal::PendingFull));
     }
 
     #[test]
