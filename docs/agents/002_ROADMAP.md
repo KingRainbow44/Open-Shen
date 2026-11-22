@@ -189,3 +189,17 @@ Agents append dated progress lines here, newest last, in the format `docs/agents
 - [11-19-2026] (23:11:12) Human request: a final step after M8, the message catalogue (above), a
   component-by-component multi-agent analysis of the messages the server uses, merged into one
   master artifact for recovering messages from the client.
+- [11-22-2026] (11:33:43) M0 exit seen in-game on the all-in-one with the patched 7.2 client: the
+  patch log names the fetched keys with 9 hooks patched, the server log shows the patch config,
+  region list, SDK login and current region requests, and the door screen shows.
+- [11-22-2026] (11:33:43) M1 regression run seen in-game on uid 100000005: teleported, walked,
+  closed the client and logged back in on the same spot. `/metrics` shows 1 online player and a
+  rising input counter. Fresh-account creation was not re-run (seen 11-18).
+- [11-22-2026] (11:33:43) M2 exit seen in-game: camp 133001073 unloads out of range and loads
+  once on return, `killall` on it makes chest 1761 openable and its loot reaches the bag, and a
+  picked Mint respawns after `respawn_after_ms`. The locked chest was not captured before the
+  kills, so the unlock was seen only from the prompt and the state notify.
+- [11-22-2026] (11:33:43) M3 exit seen in-game: hilichurls take damage and die, Amber's skill and
+  burst work with particles, camp drops land and pick into the bag, the team dies and revives at
+  a waypoint with a third of its HP, and challenge 180 is won and lost. The fail banner was not on
+  screen (the client was loading); the fail was seen in the log and the worktop returning.
