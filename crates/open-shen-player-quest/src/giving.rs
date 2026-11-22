@@ -36,8 +36,8 @@ pub(crate) struct GivingRecord {
 /// Official `is_gadget_giving` with its `group_id`, `config_id` and `material_cnt_map`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct GadgetGiving {
-    pub group: u32,
-    pub config: u32,
+    pub group_id: u32,
+    pub config_id: u32,
     /// What the offer handed over, returned by `TakeBackGivingItemReq`.
     pub materials: BTreeMap<ItemId, u32>,
 }
@@ -69,8 +69,8 @@ pub fn activate_gadget(
     world: &mut World,
     player: Entity,
     giving: u32,
-    group: u32,
-    config: u32,
+    group_id: u32,
+    config_id: u32,
 ) -> Result<(), Retcode> {
     let data = tables(world);
     let row = data
@@ -93,8 +93,8 @@ pub fn activate_gadget(
     let record = givings.0.entry(giving).or_default();
     record.finished = false;
     record.gadget = Some(GadgetGiving {
-        group,
-        config,
+        group_id,
+        config_id,
         materials: BTreeMap::new(),
     });
     let record = record.clone();
@@ -349,8 +349,8 @@ fn gadget_change(
     GadgetGivingChanged {
         uid,
         giving_id: giving,
-        group_id: gadget.group,
-        config_id: gadget.config,
+        group_id: gadget.group_id,
+        config_id: gadget.config_id,
         change,
     }
 }
@@ -382,8 +382,8 @@ fn record_proto(giving: u32, record: &GivingRecord) -> wire::GivingRecord {
             .iter()
             .map(|(item, &count)| (item.0, count));
         proto.is_gadget_giving = true;
-        proto.group_id = gadget.group;
-        proto.config_id = gadget.config;
+        proto.group_id = gadget.group_id;
+        proto.config_id = gadget.config_id;
         proto.material_count_map = materials.clone().collect();
         proto.material_cnt_map = materials.collect();
     }
@@ -563,8 +563,8 @@ mod tests {
             finished: true,
             last_group: 0,
             gadget: Some(GadgetGiving {
-                group: GADGET_GROUP,
-                config: GADGET_CONFIG,
+                group_id: GADGET_GROUP,
+                config_id: GADGET_CONFIG,
                 materials: materials.iter().copied().collect(),
             }),
         }
@@ -695,6 +695,51 @@ mod tests {
 
         assert_eq!(again, Err(Retcode::FAIL));
         assert!(record(&harness, GIVE_EXACT).unwrap().finished);
+    }
+
+    #[test]
+    fn a_gadget_giving_marks_its_gadget_and_refuses_a_finished_one_off() {
+        let mut harness = Harness::new();
+        let refused = activate_gadget(&mut harness.world, harness.player, 4242, 133, 5);
+        assert_eq!(refused, Err(Retcode::FAIL));
+        assert!(harness.sent().is_empty());
+
+        activate_gadget(&mut harness.world, harness.player, GIVE_EXACT, 133, 5).unwrap();
+
+        let notify: wire::GivingRecordChangeNotify = harness.only_sent();
+        let sent = notify.giving_record.unwrap();
+        let told = (sent.giving_id, sent.is_finished, sent.is_gadget_giving);
+        assert_eq!(told, (GIVE_EXACT, false, true));
+        assert_eq!((sent.group_id, sent.config_id), (133, 5));
+        let marked = GadgetGiving {
+            group_id: 133,
+            config_id: 5,
+            materials: BTreeMap::new(),
+        };
+        assert_eq!(gadget(&harness, GIVE_EXACT), Some(marked.clone()));
+        let mut givings = harness.world.get_mut::<Givings>(harness.player).unwrap();
+        givings.0.get_mut(&GIVE_EXACT).unwrap().finished = true;
+
+        let again = activate_gadget(&mut harness.world, harness.player, GIVE_EXACT, 133, 6);
+
+        assert_eq!(again, Err(Retcode::FAIL));
+        assert_eq!(gadget(&harness, GIVE_EXACT), Some(marked));
+    }
+
+    #[test]
+    fn a_gadget_record_on_a_quest_giving_is_refused_and_a_gadget_giving_keeps_its_gadget() {
+        let mut harness = Harness::new();
+        ready(&mut harness, 5);
+        activate_gadget(&mut harness.world, harness.player, GIVE_EXACT, 133, 5).unwrap();
+        activate_gadget(&mut harness.world, harness.player, GIVE_GADGET, 133, 5).unwrap();
+        harness.sent();
+
+        assert_eq!(give(&mut harness, GIVE_EXACT, 2).retcode, Retcode::FAIL.0);
+        assert_eq!(give(&mut harness, GIVE_GADGET, 1).retcode, Retcode::SUCC.0);
+
+        let finished = record(&harness, GIVE_GADGET).unwrap();
+        assert!(finished.finished);
+        assert!(finished.gadget.is_some());
     }
 
     #[test]
@@ -938,8 +983,8 @@ mod tests {
         assert_eq!(
             gadget(&harness, GIVE_GADGET),
             Some(GadgetGiving {
-                group: GADGET_GROUP,
-                config: GADGET_CONFIG,
+                group_id: GADGET_GROUP,
+                config_id: GADGET_CONFIG,
                 materials: BTreeMap::new(),
             })
         );
@@ -966,7 +1011,7 @@ mod tests {
         assert_eq!(restarted, Ok(()));
         assert!(!record(&harness, GIVE_GADGET).unwrap().finished);
         let held = gadget(&harness, GIVE_GADGET).unwrap();
-        assert_eq!((held.group, held.config), (7, 9));
+        assert_eq!((held.group_id, held.config_id), (7, 9));
     }
 
     #[test]

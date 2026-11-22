@@ -10,8 +10,8 @@ use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, obtain};
 use open_shen_player_core::item::{ActionReason, BagLimits, ItemStacks, count, grant};
 use open_shen_proto::Command;
 use open_shen_proto::game::{
-    ActionReasonType, GadgetBornType, GadgetInteractReq, GadgetInteractRsp, Retcode, UseItemReq,
-    UseItemRsp, VisionType, WearEquipReq, WearEquipRsp,
+    ActionReasonType, GadgetBornType, GadgetInteractReq, GadgetInteractRsp, InteractType, Retcode,
+    UseItemReq, UseItemRsp, VisionType, WearEquipReq, WearEquipRsp,
 };
 use open_shen_resources::{
     Area, CountRange, DropEntry, DropRow, DropTables, PackDir, ResourcePack, ResourcesConfig, Table,
@@ -21,7 +21,10 @@ use open_shen_types::{
     ItemId, SceneId, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::FightProps;
-use open_shen_world_gadget::{GadgetSpawn, GadgetState, Interactable, gadget_state, spawn_gadget};
+use open_shen_world_gadget::blossom_chest::BlossomChest;
+use open_shen_world_gadget::{
+    Gadget, GadgetSpawn, GadgetState, GadgetType, Interactable, gadget_state, spawn_gadget,
+};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel, VisionSpec, VisionTable, activate_view};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::ScenePresence;
@@ -436,4 +439,28 @@ fn a_chest_with_a_full_store_is_refused_by_check_loose_before_paying() {
     let opened = field.open(chest);
     assert_eq!(opened.retcode, Retcode::SUCC.0);
     assert_eq!(field.held(COST_ITEM), 0);
+}
+
+#[test]
+fn a_statue_or_blossom_chest_out_of_reach_answers_with_no_interact_type() {
+    let Some(pack) = pack_dir() else { return };
+    let mut field = Field::new(&pack);
+    let far = STAND + Vec3::new(80.0, 0.0, 0.0);
+    let statue = field.spawn_chest(ORE_DROP);
+    field.world.get_mut::<Gadget>(statue).unwrap().kind = GadgetType::RewardStatue;
+    field.world.get_mut::<Transform>(statue).unwrap().pos = far;
+    let blossom = field.spawn_chest(ORE_DROP);
+    field
+        .world
+        .entity_mut(blossom)
+        .insert(BlossomChest::default());
+    field.world.get_mut::<Transform>(blossom).unwrap().pos = far;
+
+    let statue_rsp = field.open(statue);
+    let blossom_rsp = field.open(blossom);
+
+    assert_eq!(statue_rsp.retcode, Retcode::DISTANCE_LONG.0);
+    assert_eq!(statue_rsp.interact_type, InteractType::NONE);
+    assert_eq!(blossom_rsp.retcode, Retcode::DISTANCE_LONG.0);
+    assert_eq!(blossom_rsp.interact_type, InteractType::NONE);
 }

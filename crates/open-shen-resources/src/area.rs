@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use open_shen_types::{
     ElementType, EquipType, FightProp, GroupId, ItemType, MonsterId, SceneId, SceneType, WeaponType,
@@ -14,6 +14,7 @@ use crate::binout::scene_point_array::{PointArray, ScenePointArrays};
 use crate::binout::scene_route::{RouteFile, SceneRoutes};
 use crate::binout::talent::OpenConfigTable;
 use crate::binout::world_area::WorldAreaShapes;
+use crate::climate_area::ClimateAreaTypes;
 use crate::environment_zone::EnvironmentZones;
 use crate::error::PackError;
 use crate::excel::achievement::{
@@ -48,7 +49,8 @@ use crate::excel::gadget::{
 };
 use crate::excel::gallery::GalleryRow;
 use crate::excel::hunting::{
-    HuntingGroupRow, HuntingMonsterRow, HuntingRefreshRow, HuntingRegionRow,
+    HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow, HuntingMonsterRow,
+    HuntingRefreshRow, HuntingRegionRow,
 };
 use crate::excel::item::{
     BuffRow, ConstValues, EquipAffixRow, FurnitureRow, MaterialRow, ReliquaryAffixRow,
@@ -57,8 +59,8 @@ use crate::excel::item::{
 };
 use crate::excel::matching::{DraftRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
 use crate::excel::monster::{
-    AnimalDescribeRow, EnvAnimalGatherRow, EnvAnimalWeightRow, MonsterAffixRow, MonsterCurveRow,
-    MonsterDescribeRow, MonsterMultiPlayerRow, MonsterRow,
+    AnimalDescribeRow, CaptureRow, EnvAnimalGatherRow, EnvAnimalWeightRow, MonsterAffixRow,
+    MonsterCurveRow, MonsterDescribeRow, MonsterMultiPlayerRow, MonsterRow,
 };
 use crate::excel::npc::NpcRow;
 use crate::excel::player::{
@@ -194,6 +196,8 @@ const BLOSSOM_REFRESH_EXCEL: &str = "ExcelBinOutput/BlossomRefreshExcelConfigDat
 const BLOSSOM_SECTION_ORDER_EXCEL: &str = "ExcelBinOutput/BlossomSectionOrderExcelConfigData.json";
 const CITY_LEVELUP_EXCEL: &str = "ExcelBinOutput/CityLevelupConfigData.json";
 const EXPLORE_AREA_TOTAL_EXCEL: &str = "ExcelBinOutput/ExploreAreaTotalExpExcelConfigData.json";
+const HUNTING_CLUE_GATHER_EXCEL: &str = "ExcelBinOutput/HuntingClueGatherExcelConfigData.json";
+const HUNTING_CLUE_MONSTER_EXCEL: &str = "ExcelBinOutput/HuntingClueMonsterExcelConfigData.json";
 const HUNTING_GROUP_EXCEL: &str = "ExcelBinOutput/HuntingGroupInfoExcelConfigData.json";
 const HUNTING_MONSTER_EXCEL: &str = "ExcelBinOutput/HuntingMonsterExcelConfigData.json";
 const HUNTING_REFRESH_EXCEL: &str = "ExcelBinOutput/HuntingRefreshExcelConfigData.json";
@@ -261,6 +265,7 @@ const MONSTER_AFFIX_EXCEL: &str = "ExcelBinOutput/MonsterAffixExcelConfigData.js
 const MONSTER_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/MonsterMultiPlayerExcelConfigData.json";
 const ENV_ANIMAL_GATHER_EXCEL: &str = "ExcelBinOutput/EnvAnimalGatherExcelConfigData.json";
 const ENV_ANIMAL_WEIGHT_EXCEL: &str = "ExcelBinOutput/EnvAnimalWeightExcelConfigData.json";
+const CAPTURE_EXCEL: &str = "ExcelBinOutput/CaptureExcelConfigData.json";
 const NPC_EXCEL: &str = "ExcelBinOutput/NpcExcelConfigData.json";
 const DAILY_DUNGEON_EXCEL: &str = "ExcelBinOutput/DailyDungeonConfigData.json";
 const DUNGEON_CHALLENGE_EXCEL: &str = "ExcelBinOutput/DungeonChallengeConfigData.json";
@@ -305,6 +310,7 @@ const POINT_ARRAY_SUFFIX: &str = "_point_array.json";
 const ROUTE_DIR: &str = "BinOutput/LevelDesign/Routes";
 const SCENE_SCRIPTS_DIR: &str = "Scripts/Scene";
 const WEATHER_AREA_SUFFIX: &str = "_weather_areas.json";
+const CLIMATE_AREA_SUFFIX: &str = "_climate_areas.json";
 const ENVIRONMENT_SUFFIX: &str = "_environment.json";
 const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
@@ -439,6 +445,7 @@ pub struct MonsterTables {
     pub env_animal_gathers: Table<EnvAnimalGatherRow>,
     /// File order; official keeps the first row of an `envType`.
     pub env_animal_weights: Vec<EnvAnimalWeightRow>,
+    pub captures: Table<CaptureRow>,
 }
 
 #[derive(Debug, Default)]
@@ -539,6 +546,8 @@ pub struct ExplorationTables {
     /// Keyed by city and level.
     pub city_levelups: Table<CityLevelupRow>,
     pub explore_totals: Table<ExploreAreaTotalRow>,
+    pub hunting_clue_gathers: Table<HuntingClueGatherRow>,
+    pub hunting_clue_monsters: Table<HuntingClueMonsterRow>,
     pub hunting_groups: Table<HuntingGroupRow>,
     pub hunting_monsters: Table<HuntingMonsterRow>,
     pub hunting_refreshes: Table<HuntingRefreshRow>,
@@ -595,6 +604,8 @@ pub struct SceneTables {
     pub weather_areas: HashMap<SceneId, WeatherAreaShapes>,
     /// Empty when the pack has no `Scripts/Scene`.
     pub environment_zones: HashMap<SceneId, EnvironmentZones>,
+    /// Empty when the pack has no `Scripts/Scene`.
+    pub climate_areas: HashMap<SceneId, ClimateAreaTypes>,
     pub team_resonances: Table<TeamResonanceRow>,
     /// Keyed by the member's avatar id.
     pub hexenzirkel_topics: Table<HexenzirkelTopicRow>,
@@ -1052,6 +1063,7 @@ impl MonsterTables {
             multi_players: load.read_table(MONSTER_MULTI_PLAYER_EXCEL),
             env_animal_gathers: load.read_table(ENV_ANIMAL_GATHER_EXCEL),
             env_animal_weights: load.rows(ENV_ANIMAL_WEIGHT_EXCEL),
+            captures: load.read_table(CAPTURE_EXCEL),
         };
         load.finish(tables)
     }
@@ -1066,6 +1078,15 @@ impl MonsterTables {
         self.describes.contains(type_id).then_some(type_id)
     }
 
+    /// Official `getMonsterTagsSet`: the monster's non-zero capture types.
+    pub fn capture_tags(&self, monster: MonsterId) -> BTreeSet<u32> {
+        let Some(row) = self.captures.get(monster) else {
+            return BTreeSet::new();
+        };
+        let types = row.tags.iter().map(|tag| tag.capture_type);
+        types.filter(|&capture_type| capture_type != 0).collect()
+    }
+
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![
             self.monsters.len(),
@@ -1076,6 +1097,7 @@ impl MonsterTables {
             self.multi_players.len(),
             self.env_animal_gathers.len(),
             self.env_animal_weights.len(),
+            self.captures.len(),
         ]
     }
 }
@@ -1254,6 +1276,8 @@ impl ExplorationTables {
             revise_level_grows: load.read_table(REVISE_LEVEL_GROW_EXCEL),
             city_levelups: load.read_table(CITY_LEVELUP_EXCEL),
             explore_totals: load.read_table(EXPLORE_AREA_TOTAL_EXCEL),
+            hunting_clue_gathers: load.read_table(HUNTING_CLUE_GATHER_EXCEL),
+            hunting_clue_monsters: load.read_table(HUNTING_CLUE_MONSTER_EXCEL),
             hunting_groups: load.read_table(HUNTING_GROUP_EXCEL),
             hunting_monsters: load.read_table(HUNTING_MONSTER_EXCEL),
             hunting_refreshes: load.read_table(HUNTING_REFRESH_EXCEL),
@@ -1291,6 +1315,8 @@ impl ExplorationTables {
             self.revise_level_grows.len(),
             self.city_levelups.len(),
             self.explore_totals.len(),
+            self.hunting_clue_gathers.len(),
+            self.hunting_clue_monsters.len(),
             self.hunting_groups.len(),
             self.hunting_monsters.len(),
             self.hunting_refreshes.len(),
@@ -1436,6 +1462,7 @@ impl SceneTables {
                 zones.retag_animal_areas(shapes);
             }
         }
+        let climate_areas = scene_files(&mut load, CLIMATE_AREA_SUFFIX);
         load.finish(Self {
             scenes,
             points,
@@ -1454,6 +1481,7 @@ impl SceneTables {
             routes,
             weather_areas,
             environment_zones,
+            climate_areas,
             team_resonances,
             hexenzirkel_topics,
             refresh_policies,
@@ -1477,6 +1505,11 @@ impl SceneTables {
             .values()
             .map(|file| file.zones.len())
             .sum();
+        let climate_areas = self
+            .climate_areas
+            .values()
+            .map(|file| file.areas.len())
+            .sum();
         vec![
             self.scenes.len(),
             points,
@@ -1495,6 +1528,7 @@ impl SceneTables {
             self.routes.len(),
             weather_areas,
             zones,
+            climate_areas,
             self.team_resonances.len(),
             self.hexenzirkel_topics.len(),
             self.refresh_policies.len(),

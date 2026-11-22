@@ -1,5 +1,5 @@
 use std::cmp::Reverse;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
@@ -85,13 +85,17 @@ pub struct ForcedClimates(pub HashMap<WeatherAreaId, ClimateType>);
 /// Official looks the weather area up with the climate meter, once a second.
 pub(crate) const WEATHER_CHECK_PERIOD: Duration = Duration::from_secs(1);
 
-/// Official `weather_area_map_` and `closed_weather_area_set_` of one scene.
+/// Official `SceneAllWeatherInfoBin` of one scene: its weather and climate area state.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WeatherAreas {
     /// Height areas, a weather row's `areaID`.
     pub open: BTreeSet<WeatherAreaId>,
     /// A weather row's `weatherAreaId`.
     pub closed: BTreeSet<u32>,
+    /// Official `climate_area_map_`: a climate area's type in place of its config's.
+    pub climate_types: BTreeMap<u32, u32>,
+    /// Official `closed_climate_area_set_`.
+    pub closed_climates: BTreeSet<u32>,
 }
 
 impl WeatherAreas {
@@ -242,7 +246,7 @@ fn stored_weather_areas(world: &World, scene: SceneId) -> Option<WeatherAreas> {
 }
 
 /// A world or room scene with the owner away, or another scene not spawned, keeps nothing.
-fn store_weather_areas(world: &mut World, scene: SceneId, areas: WeatherAreas) {
+pub(crate) fn store_weather_areas(world: &mut World, scene: SceneId, areas: WeatherAreas) {
     if is_player_scene(world, scene) {
         let Some(mut owned) = owned_world_mut(world) else {
             debug!("weather areas of scene {scene} with the owner away, dropped");
@@ -905,6 +909,7 @@ mod tests {
         WeatherAreas {
             open: open.iter().copied().map(WeatherAreaId).collect(),
             closed: closed.iter().copied().collect(),
+            ..WeatherAreas::default()
         }
     }
 

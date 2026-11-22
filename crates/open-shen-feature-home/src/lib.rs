@@ -34,8 +34,9 @@ pub const OPEN_STATE_ENTER: OpenStateId = OpenStateId(1502);
 /// Official `OPEN_STATE_HOME_AVATAR`: companionship exp starts accruing.
 pub const OPEN_STATE_AVATAR: OpenStateId = OpenStateId(1503);
 
-/// The game's `RANK_HOME`; a test pins it to the game's burst table.
+/// The game's `RANK_HOME` and `RANK_HOME_DATA`; a test pins them to the game's burst table.
 const RANK_HOME: LoginRank = LoginRank(5300);
+const RANK_HOME_DATA: LoginRank = LoginRank(5350);
 
 pub const PLUGIN: Plugin = Plugin {
     name: "feature-home",
@@ -64,7 +65,8 @@ fn build(r: &mut Registrar) {
     r.on_request(wood::on_exchange);
     r.on_notify(unlock::on_get_comp_info);
     r.on_notify(enter::on_try_enter);
-    r.login_notify(RANK_HOME, notify_all);
+    r.login_notify(RANK_HOME, unlock::notify_comp_info);
+    r.login_notify(RANK_HOME_DATA, notify_all);
 }
 
 /// Official `PlayerHomeComp::onLogin`: the currency timer and the craft finish check.
@@ -74,9 +76,8 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     make::check_finish(world, player);
 }
 
-/// Official `PlayerHomeComp::notifyAllData`, the parts this side owns, in its order.
+/// Official `PlayerHomeComp::notifyAllData` after the basic and comfort info, in its order.
 fn notify_all(world: &mut World, player: Entity) {
-    unlock::notify_comp_info(world, player);
     snapshot::notify_arrange_counts(world, player);
     unlock::notify_all_formulas(world, player);
     unlock::notify_all_suites(world, player);
@@ -134,13 +135,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_burst_rank_matches_the_game_table() {
+    fn the_burst_ranks_match_the_game_table() {
         let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
 
-        let line = format!(
-            "pub const RANK_HOME: LoginRank = LoginRank({});",
-            RANK_HOME.0
-        );
-        assert!(burst.contains(&line), "{line}");
+        for (name, rank) in [("RANK_HOME", RANK_HOME), ("RANK_HOME_DATA", RANK_HOME_DATA)] {
+            let line = format!("pub const {name}: LoginRank = LoginRank({});", rank.0);
+            assert!(burst.contains(&line), "{line}");
+        }
     }
 }

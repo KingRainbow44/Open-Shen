@@ -24,8 +24,8 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
   is answered here, anything else is the game's.
   - [ ] **In-game:** blocked on recovering `TryEnterHomeReq`'s 7.2 id: before choosing a realm,
     use the pot; the client shows the realm not unlocked.
-- `src/lib.rs`: `PLUGIN`, the open state ids, the login burst at `RANK_HOME`, the player event
-  router.
+- `src/lib.rs`: `PLUGIN`, the open state ids, the login burst (comp info at `RANK_HOME`, the
+  rest at `RANK_HOME_DATA`), the player event router.
 - `src/make.rs`: `FurnitureMaking`, `MakeSlot`, `max_slots`, `MakeSlotFallback`, start, take
   (fast finish, the return talent, first-make `AddHomeExp`), cancel, friend help, the finish timer.
   - [ ] **In-game:** blocked on recovering the 7.2 ids of `FurnitureMakeStartReq` and
@@ -43,8 +43,10 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
     times hours and claiming adds it to the currency.
 - `src/return_share.rs`: The furniture return talent's parser and material share.
 - `src/shop.rs`: `LimitedShopInfo`, `DjinnSpot`, `on_refreshed`.
-- `src/snapshot.rs`: `HomeSnapshot`, `ArrangementFacts`, `on_arrangement`, `on_comfort`,
-  `on_level`, `FurnitureCurModuleArrangeCountNotify` from the snapshot's furniture counts.
+- `src/snapshot.rs`: `HomeSnapshot` (with the trust exp and the current realm's room and comfort
+  parts), `ArrangementFacts`, `on_arrangement`, `on_comfort`, `on_level`,
+  `FurnitureCurModuleArrangeCountNotify` from the snapshot's furniture counts, and `basic_info`
+  and `comfort_info` for a player outside the home.
   - [ ] **In-game:** with home hosting (033), place a furnishing in the realm and save, then log
     in again outside the home; the furnishing inventory shows that piece as placed.
 - `src/testing.rs`: Test-only `Harness` over a hand-built home pack.

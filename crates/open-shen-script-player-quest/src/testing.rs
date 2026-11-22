@@ -61,9 +61,10 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
 
 const BLOCK: &str = "groups = { { id = 7, pos = { x = 150, y = 0, z = 150 } } }";
 
-/// `EVENT_LUA_NOTIFY` runs `action_call`; both gadget giving events record their params.
+/// `EVENT_LUA_NOTIFY` runs `action_call`, both gadget giving events record; no gadget is in a suite.
 const GROUP_7: &str = "\
-gadgets = { { config_id = 701, gadget_id = 70310344, pos = { x = 150, y = 0, z = 150 },
+gadgets = { { config_id = 5, gadget_id = 70500000, pos = { x = 150, y = 0, z = 150 }, level = 1 },
+  { config_id = 701, gadget_id = 70310344, pos = { x = 150, y = 0, z = 150 },
     rot = { x = 0, y = 0, z = 0 }, level = 1 } }
 triggers = { { config_id = 100, name = \"call\", event = EventType.EVENT_LUA_NOTIFY, source = \"\",
     action = \"action_call\", trigger_count = 0 },

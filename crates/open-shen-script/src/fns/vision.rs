@@ -11,7 +11,7 @@ use open_shen_world_group::member;
 use open_shen_world_group::region::{ScriptRegion, dummy_region, hold_eye_point};
 use open_shen_world_scene::aoi::{
     EyePointSpec, EyeRegion, EyeStream, GroupVisionTypes, add_group_vision_types, clear_eye_point,
-    del_group_vision_types, set_group_vision_types,
+    del_group_vision_types, set_group_vision_types, set_region_group_vision,
 };
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
@@ -59,6 +59,18 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         lib,
         "GetPlayerGroupVisionType",
         get_player_group_vision_type,
+    )?;
+    bind(
+        lua,
+        lib,
+        "ForbidPlayerRegionVision",
+        forbid_player_region_vision,
+    )?;
+    bind(
+        lua,
+        lib,
+        "RevertPlayerRegionVision",
+        revert_player_region_vision,
     )
 }
 
@@ -187,6 +199,22 @@ fn get_player_group_vision_type(cx: &mut ScriptCx, uid: u32) -> Result<Vec<u32>,
     };
 
     Ok(types)
+}
+
+fn forbid_player_region_vision(cx: &mut ScriptCx, uid: u32) -> Result<i64, ScriptError> {
+    region_vision(cx, uid, false)
+}
+
+fn revert_player_region_vision(cx: &mut ScriptCx, uid: u32) -> Result<i64, ScriptError> {
+    region_vision(cx, uid, true)
+}
+
+/// Official `setRegionGroupVisionActive` on `uid`'s view in the frame's scene.
+fn region_vision(cx: &mut ScriptCx, uid: u32, active: bool) -> Result<i64, ScriptError> {
+    let player = scene_player(cx, uid).ok_or(ScriptError::NoPlayer(Uid(uid)))?;
+    set_region_group_vision(cx.world, player, active);
+
+    Ok(0)
 }
 
 /// Official `findPlayerViewMgr(context.uid)`.
@@ -363,6 +391,36 @@ suites = { { regions = { 1, 2 }, triggers = { "enter" }, rand_weight = 100 } }
             .map(|notify| notify.is_use_eye_point)
             .collect();
         assert_eq!(used, [true, false]);
+    }
+
+    #[test]
+    fn region_vision_switches_by_uid_and_fail_for_one_not_in_the_scene() {
+        let script = EYE.replace("radius = 10,", "radius = 10, vision_type_list = { 5 },");
+        let body = format!(
+            "local function final() return table.concat(ScriptLib.GetPlayerGroupVisionType(context, {owner}), \",\") end\n\
+             Record(context, ScriptLib.ForbidPlayerRegionVision(context, {owner}))\n\
+             Record(context, final())\n\
+             Record(context, ScriptLib.RevertPlayerRegionVision(context, {owner}))\n\
+             Record(context, final())\n\
+             Record(context, ScriptLib.ForbidPlayerRegionVision(context, 99))\n\
+             Record(context, ScriptLib.RevertPlayerRegionVision(context, 99))",
+            owner = OWNER.0
+        );
+        let mut harness = Harness::new(&[(
+            7,
+            &format!("{script}\nfunction action_enter(context, evt)\n{body}\nend"),
+        )]);
+        harness.load(7);
+        harness.enter_owner();
+        let avatar = harness.avatar(Vec3::new(600.0, 0.0, 600.0));
+        harness.tick();
+        harness.log();
+        harness.walk(avatar, Vec3::new(152.0, 0.0, 150.0));
+
+        assert_eq!(
+            harness.log(),
+            ["7 0", "7 1", "7 0", "7 1,5", "7 -1", "7 -1"]
+        );
     }
 
     #[test]

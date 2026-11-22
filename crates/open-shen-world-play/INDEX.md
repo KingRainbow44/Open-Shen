@@ -12,6 +12,10 @@ battles on seal gadgets.
 - `src/error.rs`: `PlayError` and its retcodes.
 - `src/events.rs`: `GalleryStarted`, `GallerySettled` (one per gallery player still in the world),
   `SealBattleEnded`.
+- `src/gallery/coin_collect.rs`: Official `CoinCollectGallery`'s skill choices only:
+  `CoinCollectSkills` by uid, empty until something routes the 7.2 `CoinCollectChooseSkillReq`.
+- `src/gallery/handball.rs`: Official `HandballGallery`: `HandballBall` and `BallPlace`,
+  `set_ball` on a running handball gallery, its `handball_info` once a ball is set.
 - `src/gallery/kinds.rs`: `GalleryKind` (every 7.2 `GALLERY_TYPE_*`, `Unknown` past them),
   `GalleryKindDef` (hooks including `can_start` and `on_player_enter`), `GalleryKinds`,
   `register_gallery_kind` (052 registers the home kinds), `ScoreUpdate`; a type with no module
@@ -21,7 +25,7 @@ battles on seal gadgets.
   the team falls, the settle detail on a time up or client quit.
 - `src/gallery/mod.rs`: Official `BaseGallery` and `SceneGalleryComp`: `Gallery`, `GalleryId`,
   `GalleryStage`, `StopReason`, `SceneGalleries` on the scene, `start` (every scene player, the
-  scene owner's, official refusal order), `start_home` (052's home galleries), `any_running`,
+  scene owner's, official refusal order), `start_for` (a given uid set), `start_home` (052's home galleries), `any_running`,
   the single prepare, the duration timer on the scene clock, `stop` (the caller's interrupt flag,
   group event, notify, `GallerySettled`), progress `init_progress`, `add_progress_score`,
   `set_progress_score`, `set_revive_point`, `update_player_score`, `scene_info`, the coalesced
@@ -55,7 +59,7 @@ battles on seal gadgets.
     inside it counts, and at 10 of 10 the seal opens and the four chests around it unlock.
 - `src/team.rs`: `all_dead`, every field avatar of a player dead.
 - `src/testing.rs`: The test world: scene 3 with control group 9 (gallery and seal event probes,
-  a seal gadget, revive point 901), a second world scene, six gallery rows (a home one and a
-  prepared luminance one among them), players entering through the handshake, `wipe_team`.
+  a seal gadget, revive point 901), a second world scene, seven gallery rows (a home one, a
+  prepared luminance one and a handball one among them), players entering through the handshake, `wipe_team`.
 - `tests/pack.rs`: Every gallery type of the pack named by `OPEN_SHEN_TEST_PACK` maps to a kind;
   row 19001's luminance stone params parse.

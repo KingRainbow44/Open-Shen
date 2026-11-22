@@ -1,4 +1,5 @@
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig, TypeName};
+use open_shen_types::GroupId;
 
 fn real_pack() -> Option<ResourcePack> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
@@ -24,7 +25,19 @@ fn the_7_2_activity_tables_load_with_their_scrambled_cond_params() {
     assert_eq!(tables.conds.len(), 3063);
     assert_eq!(tables.watchers.len(), 4740);
     assert_eq!(tables.score_rewards.len(), 238);
+    assert_eq!(tables.push_tips.len(), 226);
+    assert_eq!(tables.treasure_seelie_regions.len(), 6);
     assert_eq!(unknown.count(), 183);
+
+    // The scrambled key defaults to group 0 if a later pack renames it.
+    let seelie = tables.treasure_seelie_regions.get(1).unwrap();
+    let regions = tables.treasure_seelie_regions.iter();
+    let ungrouped = regions.filter(|row| row.chest_group_id == GroupId(0));
+    assert_eq!(
+        (seelie.chest_group_id, seelie.open_day),
+        (GroupId(133315072), 1)
+    );
+    assert_eq!(ungrouped.count(), 0);
 
     // Post-3.4 play-level conds carry play names, so only 3.4 types must be numeric.
     let items = tables.conds.iter().flat_map(|row| row.items.iter());

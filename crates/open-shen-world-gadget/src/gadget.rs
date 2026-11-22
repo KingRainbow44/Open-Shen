@@ -15,6 +15,7 @@ use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::load::GroupLoadConfig;
 use open_shen_world_group::member;
+use open_shen_world_group::origin::inherit_origin_owner;
 use open_shen_world_group::records::{
     DeathKind, on_member_died, record_deleted, record_oneoff_death,
 };
@@ -28,6 +29,7 @@ use open_shen_world_scene::entity::{
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::SceneRoot;
 
+use crate::blossom_chest::{chest_gadget, take_pending};
 use crate::chest::{Chest, opened_start};
 use crate::client::ClientGadget;
 use crate::consts::{GadgetState, GadgetType};
@@ -219,6 +221,9 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
     world
         .entity_mut(entity)
         .insert((gadget, GadgetStateComp(spawn.state), begin, spawn.interact));
+    if let Some(owner) = spawn.owner {
+        inherit_origin_owner(world, entity, owner);
+    }
     if world.get::<TalkState>(entity).is_none() {
         let talk = spawn.script.map_or(0, |script| script.talk_state);
         world.entity_mut(entity).insert(TalkState(talk));
@@ -397,7 +402,14 @@ pub(crate) fn build_member(
         }
     }
     let (state, interact) = opened_start(world, spec.group, spec.config_id, (state, interact));
-    let gadget_id = created_gadget_id(&world.resource::<GameData>().0, script);
+    let chest = take_pending(world, spec.group, spec.config_id);
+    let gadget_id = chest
+        .as_ref()
+        .and_then(|chest| chest_gadget(world, chest))
+        .unwrap_or_else(|| created_gadget_id(&world.resource::<GameData>().0, script));
+    if let Some(chest) = chest {
+        world.entity_mut(spec.entity).insert(chest);
+    }
     let spawn = GadgetSpawn {
         entity: Some(spec.entity),
         scene: spec.scene,

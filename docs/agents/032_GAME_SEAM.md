@@ -328,7 +328,7 @@ event that crosses and is not here is a defect, and a new one is added here with
 - `GallerySettled { scene, gallery_id, uid, result }` (world-play, 051):
   `feature_activity::on_play_settled` with a `PlaySettle` built here (crossing 5).
 - `HomeLevelChanged { owner, level, exp }` (052, in the home world): the owner's player side,
-  075 `snapshot::on_level(world, owner, level)`, through `PlayerLocator::world_of(owner)` and
+  075 `snapshot::on_level(world, owner, level, exp)`, through `PlayerLocator::world_of(owner)` and
   `WorldHandle::run` from a `defer` when the owner is in another world; an owner not online here
   is skipped at `debug!` (only the owner's own furniture make raises home exp).
 - `HomeShopRefreshed { owner, refresh, djinn: Vec<(u32, DjinnSpot)> }` (052): 075
@@ -1919,3 +1919,19 @@ None.
   `TowerTeamSetUp` the seam calls 050's `field_team` once it locked the next team, and
   `keep_team` when a quest lock is held, the lock fails or the team is already fielded, so the
   player is never moved without a re-add. Not run in-game.
+- [11-21-2026] (21:17:39) On `fix/game-home-follow-ups`: `seam/home.rs` sends
+  `HomeBasicInfoNotify` and `HomeComfortInfoNotify` in the login burst outside a home (075's
+  snapshot, 052's `owner_shop_info`), after 075's notifies at `RANK_HOME`; `sync_owner_facts`
+  also copies the owner's nickname into the home card, as official `Home::onOwnerPlayerEnter`.
+  `apply_pending` still has no caller: 033's `start_home` and the `EnterHome` executor are not
+  built, so no home world is ever started and the owner facts sync runs only in tests. Tests
+  `the_login_burst_outside_the_home_sends_the_basic_and_comfort_info`,
+  `the_login_burst_in_a_home_leaves_the_basic_and_comfort_info_to_the_entry` and
+  `the_owner_entering_its_home_names_it_after_its_nickname`, seen failing first. Not run in-game.
+- [11-21-2026] (22:59:02) Review fixes on `fix/game-home-follow-ups`: `sync_owner_facts` sets the
+  owner's home open state (`OPEN_STATE`, 1500) to 1 first, as official `Home::onOwnerPlayerEnter`
+  calls `setOpenState(1500, 1)` before copying the nickname. The basic and comfort info outside a
+  home now go between 075's comp info (`RANK_HOME`) and the rest of its burst (`RANK_HOME_DATA`,
+  5350, new in `login/burst.rs`). Tests `the_owner_entering_its_home_opens_the_home_state` and the
+  extended `the_login_burst_outside_the_home_sends_the_basic_and_comfort_info`, seen failing
+  first. Not run in-game.

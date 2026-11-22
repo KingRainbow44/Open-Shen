@@ -345,9 +345,8 @@ pub(crate) fn givings_to_bin(givings: &Givings) -> GivingCompBin {
             giving_id,
             finished: record.finished,
             last_group: record.last_group,
-            gadget: record.gadget.is_some(),
-            group_id: gadget.group,
-            config_id: gadget.config,
+            group_id: gadget.group_id,
+            config_id: gadget.config_id,
             materials: gadget
                 .materials
                 .into_iter()
@@ -376,9 +375,9 @@ pub(crate) fn givings_from_bin(bin: GivingCompBin, tables: &GivingTables) -> Giv
         let record = GivingRecord {
             finished: saved.finished,
             last_group: saved.last_group,
-            gadget: saved.gadget.then(|| GadgetGiving {
-                group: saved.group_id,
-                config: saved.config_id,
+            gadget: (saved.group_id != 0).then(|| GadgetGiving {
+                group_id: saved.group_id,
+                config_id: saved.config_id,
                 materials: saved
                     .materials
                     .into_iter()
@@ -397,7 +396,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        DAILY_SCENE, GIVE_EXACT, GIVE_GADGET, GIVE_RESET, TALK_SAVE, test_tables,
+        DAILY_SCENE, GIVE_EXACT, GIVE_GADGET, GIVE_KEEP, GIVE_RESET, TALK_SAVE, test_tables,
     };
 
     #[test]
@@ -430,15 +429,24 @@ mod tests {
         };
         let gadget = GivingRecord {
             gadget: Some(GadgetGiving {
-                group: 199001018,
-                config: 18001,
+                group_id: 199001018,
+                config_id: 18001,
                 materials: BTreeMap::from([(ItemId(101935), 1)]),
             }),
             ..record(true, 0)
         };
+        let active = GivingRecord {
+            gadget: Some(GadgetGiving {
+                group_id: 133,
+                config_id: 5,
+                materials: BTreeMap::new(),
+            }),
+            ..record(false, 3)
+        };
         let givings = Givings(BTreeMap::from([
             (GIVE_EXACT, record(true, 12)),
             (GIVE_RESET, record(false, 0)),
+            (GIVE_KEEP, active.clone()),
             (GIVE_GADGET, gadget.clone()),
             (4242, record(true, 0)),
         ]));
@@ -451,6 +459,7 @@ mod tests {
         let kept = BTreeMap::from([
             (GIVE_EXACT, record(true, 12)),
             (GIVE_RESET, record(false, 0)),
+            (GIVE_KEEP, active),
             (GIVE_GADGET, gadget),
         ]);
         assert_eq!(loaded, Givings(kept));

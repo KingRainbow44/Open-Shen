@@ -236,7 +236,7 @@ fn trans_player_to_pos(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptEr
 const SPOTS: usize = 4;
 
 /// Official order: plus x, plus z, minus x, minus z.
-fn spots_around(pos: Vec3, radius: f32) -> [Vec3; SPOTS] {
+pub(super) fn spots_around(pos: Vec3, radius: f32) -> [Vec3; SPOTS] {
     [
         Vec3::new(pos.x + radius, pos.y, pos.z),
         Vec3::new(pos.x, pos.y, pos.z + radius),
@@ -287,7 +287,7 @@ fn trans_scene(cx: &ScriptCx, params: &Table) -> Result<SceneId, ScriptError> {
 }
 
 /// `{x, y, z}` with every axis; anything less reads as absent.
-fn vector(params: &Table, key: &str) -> Option<Vec3> {
+pub(super) fn vector(params: &Table, key: &str) -> Option<Vec3> {
     let xyz: Table = params.get::<Option<Table>>(key).ok().flatten()?;
     let axis = |name: &str| xyz.get::<Option<f32>>(name).ok().flatten();
     Some(Vec3::new(axis("x")?, axis("y")?, axis("z")?))

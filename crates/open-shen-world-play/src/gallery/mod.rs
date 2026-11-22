@@ -1,5 +1,7 @@
 //! Official `BaseGallery` and `SceneGalleryComp`: a gallery's start, prepare, stop and progress.
 
+pub mod coin_collect;
+pub mod handball;
 pub mod kinds;
 pub mod luminance;
 pub mod progress;
@@ -42,8 +44,10 @@ pub struct Gallery {
     pub kind: GalleryKind,
     pub scene: Entity,
     pub owner: Uid,
-    /// Every player of the scene at the start, by uid; one who leaves stays listed.
+    /// The uid set it started for, present or not; one who leaves stays listed.
     pub players: Vec<Uid>,
+    /// Official `getPlayerCount`: how many of `players` stood in the scene at the start.
+    pub player_count: u32,
     pub stage: GalleryStage,
     pub control_group: GroupId,
     pub can_interrupt: bool,
@@ -171,6 +175,17 @@ impl SettleDetail {
 
 /// Official `StartGallery`: every player of `scene` joins, the scene's owner owns it.
 pub fn start(world: &mut World, scene: Entity, id: GalleryId) -> Result<Entity, PlayError> {
+    let players = players_in_scene(world, scene);
+    start_for(world, scene, id, players)
+}
+
+/// Official `initGallery` and `startGallery` for `players`, who need not stand in `scene`.
+pub fn start_for(
+    world: &mut World,
+    scene: Entity,
+    id: GalleryId,
+    players: Vec<Uid>,
+) -> Result<Entity, PlayError> {
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .dungeon()
@@ -187,7 +202,6 @@ pub fn start(world: &mut World, scene: Entity, id: GalleryId) -> Result<Entity, 
     if is_home(root.kind) || find(world, scene, id).is_some() {
         return Err(refused);
     }
-    let players = players_in_scene(world, scene);
     if players
         .iter()
         .any(|uid| in_running_gallery(world, scene, *uid))
@@ -261,12 +275,15 @@ fn launch(
     let id = GalleryId(row.id);
     let refused = |code| PlayError::GalleryRefused { id, code };
     let kind = GalleryKind::from_name(&row.gallery_type);
+    let present = players_in_scene(world, scene);
+    let player_count = players.iter().filter(|uid| present.contains(uid)).count() as u32;
     let held = Gallery {
         id,
         kind,
         scene,
         owner,
         players,
+        player_count,
         stage: GalleryStage::Init,
         control_group: row.control_group_id,
         can_interrupt: row.can_interrupt_by_client,
@@ -458,7 +475,7 @@ pub fn scene_info(world: &World, gallery: Entity) -> Option<SceneGalleryInfo> {
     let mut info = SceneGalleryInfo {
         progress_info_list,
         gallery_id: held.id.0,
-        player_count: held.players.len() as u32,
+        player_count: held.player_count,
         owner_uid: held.owner.0,
         ..SceneGalleryInfo::default()
     };
@@ -625,7 +642,8 @@ fn on_prepared(world: &mut World, fired: Fired) {
 fn do_start(world: &mut World, gallery: Entity) {
     let held = world.get::<Gallery>(gallery).expect("start spawned it");
     let (id, scene, kind, owner) = (held.id, held.scene, held.kind, held.owner);
-    let (players, duration_s) = (held.players.clone(), held.duration_s);
+    let (players, player_count, duration_s) =
+        (held.players.clone(), held.player_count, held.duration_s);
     let start_s = scene_s(world, scene);
     let end_s = start_s.saturating_add(duration_s);
     let timer = if duration_s == 0 {
@@ -655,7 +673,7 @@ fn do_start(world: &mut World, gallery: Entity) {
     raise_on_control_group(world, gallery, EventType::GalleryStart, evt);
     let notify = GalleryStartNotify {
         gallery_id: id.0,
-        player_count: players.len() as u32,
+        player_count,
         start_time: start_s,
         owner_uid: owner.0,
         end_time: end_s,
@@ -959,6 +977,45 @@ mod tests {
         let other = start(&mut harness.world, scene, PREPARED).unwrap_err();
 
         assert_eq!(other.retcode(), Retcode::FAIL);
+    }
+
+    #[test]
+    fn a_gallery_started_for_a_uid_set_holds_only_those_players() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        harness.load_control_group();
+        harness.drain();
+        let scene = harness.scene();
+        let absent = Uid(7);
+
+        let gallery = start_for(&mut harness.world, scene, TIMED, vec![GUEST, absent]).unwrap();
+        harness.settle();
+
+        let held = harness.world.get::<Gallery>(gallery).unwrap();
+        assert_eq!(
+            (held.owner, held.players.clone()),
+            (OWNER, vec![GUEST, absent])
+        );
+        let notifies = harness.sent::<GalleryStartNotify>();
+        assert_eq!(notifies[0].0, Recipient::Players(vec![GUEST]));
+        assert_eq!(notifies[0].1.player_count, 1);
+        assert_eq!(scene_info(&harness.world, gallery).unwrap().player_count, 1);
+        assert!(start(&mut harness.world, scene, PREPARED).is_err());
+    }
+
+    #[test]
+    fn a_uid_set_start_is_refused_when_one_uid_plays_another_gallery() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        harness.load_control_group();
+        let scene = harness.scene();
+        start_for(&mut harness.world, scene, TIMED, vec![GUEST]).unwrap();
+
+        let refused = start_for(&mut harness.world, scene, PREPARED, vec![OWNER, GUEST]);
+        let alone = start_for(&mut harness.world, scene, PREPARED, vec![OWNER]);
+
+        assert_eq!(refused.unwrap_err().retcode(), Retcode::FAIL);
+        assert!(alone.is_ok());
     }
 
     #[test]

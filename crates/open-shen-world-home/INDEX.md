@@ -21,8 +21,8 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
   once, the level's comfort limit), `info_notify` (`HomeComfortInfoNotify`).
   - [ ] **In-game:** place several copies of one piece and some doors in a realm; the adeptal
     energy the client shows equals the server's module comfort.
-- `src/edit.rs`: `EditState`, `change_edit_mode` with the pre-change, basic and comfort
-  notifies, `enter_finish`,
+- `src/edit.rs`: `EditState`, `change_edit_mode` (the pre-change notify to every player in the
+  home, the basic and comfort notifies to the owner), `enter_finish`,
   `check_update` (cooldowns from `CONST_VALUE_HOME_CD_LIMIT`, then `validate`).
   - [ ] **In-game:** enter edit mode, place a furniture piece from inventory, save and leave edit
     mode; the piece stays after leaving and re-entering the realm, and the trust rank screen
@@ -30,8 +30,8 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
   - [ ] **In-game:** with a friend visiting, try to enter edit mode; the client reports that a
     guest is present and edit mode does not start.
 - `src/error.rs`: `HomeError` and `ArrangementError` with their retcodes.
-- `src/events.rs`: `HomeArrangementChanged`, `HomeComfortChanged`, `HomeLevelChanged`,
-  `HomeShopRefreshed` and the visitor events.
+- `src/events.rs`: `HomeArrangementChanged` (with the module's room and comfort parts),
+  `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed` and the visitor events.
 - `src/frames.rs`: `HomePictureFrames`, `sync_frames` (deployed `CoopPictureFrame` pieces),
   `update_frame`, `frame_list`.
   - [ ] **In-game:** place a coop picture frame, save, and choose a picture for it; the picture
@@ -65,7 +65,8 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
 - `src/shop.rs`: `HomeLimitedShop`, `HomeWeekClock`, `HomeShopPools`, `shop_time`,
   `check_refresh` (goods roll and merchant spot), the open and close timer, `check_open`,
   `check_buy`, `apply_buy` (goods notify to the other players), `shop_info` and `goods_infos`
-  for the seam's notifies and answers.
+  for the seam's notifies and answers, `owner_shop_info` for a player outside the home (the
+  copied spot's default save pose until a newer week opens).
   - [ ] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor;
     the goods count matches the trust rank's shop slots, a buy lowers the remaining count for
     both, and a visitor cannot open it before Saturday 04:00.

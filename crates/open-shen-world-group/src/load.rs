@@ -668,6 +668,18 @@ fn pattern_source(
     Ok((BlockId(0), entry, pattern.script.clone(), false))
 }
 
+/// Official `LuaConfigMgr` by group id alone: the cached script of any scene's block group.
+pub fn block_group_script(world: &World, group: GroupId) -> Option<Arc<GroupScript>> {
+    let scripts = world.get_resource::<SceneScripts>()?;
+    let scene = scripts
+        .0
+        .iter()
+        .find(|(_, groups)| groups.entries.contains_key(&group))
+        .map(|(scene, _)| *scene)?;
+
+    cached_script(world, scene, group).ok()
+}
+
 /// The startup load cached every group; keep the path in sync with 019's `Vm::load_group`.
 fn cached_script(
     world: &World,

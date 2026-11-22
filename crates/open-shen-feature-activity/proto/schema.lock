@@ -17,6 +17,7 @@ message ActivityRecordBin
   field 13 selected_avatar_reward uint32 implicit
   field 14 detail bytes implicit
   field 15 cond_overrides CondOverrideBin repeated
+  field 16 push_tips uint32 repeated
 message CondOverrideBin
   field 1 cond_id uint32 implicit
   field 2 active bool implicit

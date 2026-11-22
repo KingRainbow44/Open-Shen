@@ -8,8 +8,9 @@ use open_shen_types::{ConfigId, GroupId};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::find_group;
-use open_shen_world_group::group::Group;
+use open_shen_world_group::load::block_group_script;
 use open_shen_world_scene::enter::ScenePresence;
+use tracing::warn;
 
 use crate::quest::scene_owner;
 
@@ -23,33 +24,28 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetGivingItemList", get_giving_item_list)
 }
 
-/// Official -1 without the owner or the group's gadget; here the group must be in this scene.
+/// Official: the scene owner's giving, for a gadget some block group script lists.
 fn active_gadget_item_giving(
     cx: &mut ScriptCx,
     (giving_id, group_id, config_id): (u32, u32, u32),
 ) -> Result<i64, ScriptError> {
     let owner = scene_owner(cx)?;
-    let group = find_group(cx.world, cx.frame.scene, GroupId(group_id));
-    let script = group.and_then(|group| cx.world.get::<Group>(group));
-    let config = ConfigId(config_id);
-    let has_gadget = script.is_some_and(|held| {
-        let gadgets = &held.script.gadgets;
-        gadgets.iter().any(|gadget| gadget.config_id == config)
+    let scripted = block_group_script(cx.world, GroupId(group_id)).is_some_and(|script| {
+        let config = ConfigId(config_id);
+        script
+            .gadgets
+            .iter()
+            .any(|gadget| gadget.config_id == config)
     });
-    if !has_gadget {
+    if !scripted {
         return Err(ScriptError::NoEntity {
             group_id: GroupId(group_id),
-            config_id: config,
+            config_id: ConfigId(config_id),
         });
     }
 
-    activate_gadget(cx.world, owner, giving_id, group_id, config_id).map_err(|code| {
-        ScriptError::BadArgument {
-            name: "giving_id",
-            message: format!("giving {giving_id} not activated: {code:?}"),
-        }
-    })?;
-    Ok(0)
+    let active = activate_gadget(cx.world, owner, giving_id, group_id, config_id);
+    Ok(if active.is_ok() { 0 } else { -1 })
 }
 
 /// Official `{}` without the owner, the row, a gadget row or a record.
@@ -71,6 +67,10 @@ pub(crate) fn on_gadget_giving_changed(world: &mut World, change: &GadgetGivingC
         return;
     };
     let Some(group) = find_group(world, scene, GroupId(change.group_id)) else {
+        warn!(
+            "gadget giving {} changed, but group {} is not in the scene",
+            change.giving_id, change.group_id
+        );
         return;
     };
 
@@ -92,6 +92,7 @@ mod tests {
     use open_shen_ecs::prelude::*;
     use open_shen_player_quest::event::{GadgetGivingChange, GadgetGivingChanged};
     use open_shen_player_quest::giving::gadget_items;
+    use open_shen_proto::game::GivingRecordChangeNotify;
     use open_shen_world_group::consts::EventType;
 
     use crate::testing::{GIVING, Harness, OWNER};
@@ -127,6 +128,32 @@ Record(context, #ScriptLib.GetGivingItemList(context, 4242))";
             gadget_items(&harness.world, owner, GIVING),
             Some(Vec::new())
         );
+    }
+
+    #[test]
+    fn a_gadget_giving_needs_a_scripted_gadget_and_a_restartable_giving() {
+        let mut harness = Harness::new(&format!(
+            "Record(context, ScriptLib.ActiveGadgetItemGiving(context, {GIVING}, 7, 5))\n\
+             Record(context, ScriptLib.ActiveGadgetItemGiving(context, {GIVING}, 7, 6))\n\
+             Record(context, ScriptLib.ActiveGadgetItemGiving(context, {GIVING}, 8, 5))\n\
+             Record(context, ScriptLib.ActiveGadgetItemGiving(context, 4242, 7, 5))"
+        ));
+
+        harness.world.resource_mut::<Outbox>().take();
+        assert_eq!(harness.call(), ["0", "-1", "-1", "-1"]);
+        let sent: Vec<GivingRecordChangeNotify> = harness
+            .world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .filter_map(|sent| GivingRecordChangeNotify::try_from(sent.packet).ok())
+            .collect();
+        let [notify] = &sent[..] else {
+            panic!("one giving notify, got {sent:?}");
+        };
+        let record = notify.giving_record.clone().unwrap();
+        let told = (record.giving_id, record.group_id, record.config_id);
+        assert_eq!(told, (GIVING, 7, 5));
     }
 
     #[test]

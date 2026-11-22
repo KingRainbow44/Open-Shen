@@ -223,10 +223,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   needs a plugin this build lacks; a talk the main owns counts its finish execs. The gate holds
   only a main with no live parent: once a parent is live, forced or not, each step answers to its
   own accept conds, as official `canAcceptQuest`.
-- `giving.rs`: Quest and gadget givings after official `PlayerGivingComp`: `Givings`,
-  `activate`, `activate_gadget` (`ActiveGadgetItemGiving`'s record), `deactivate`, pure
-  `check_offer` (exact, group and vague group), `ItemGivingReq` in official order (each item line
-  checked for a repeat, then a zero count; a gadget giving keeps the offer and emits
+- `giving.rs`: Quest and gadget givings after official `PlayerGivingComp`: `Givings`, `activate`,
+  `activate_gadget` (official `activeGadgetItemGiving`: the record keeps its group and config id,
+  clears its materials and the notify carries them; untaken materials refuse a restart; no quest
+  accept), `deactivate` (told without the gadget data), pure `check_offer` (exact, group and
+  vague group), `ItemGivingReq` in official order (each item line checked for a repeat, then a
+  zero count; a gadget record on a quest giving fails; a gadget giving keeps the offer and emits
   `GadgetGivingChanged`), `TakeBackGivingItemReq`, `gadget_items` (`GetGivingItemList`), the
   `ITEM_GIVING_ACTIVED` and `ITEM_GIVING_FINISHED` conds, the `FINISH_ITEM_GIVING` content, the
   `ACTIVE_ITEM_GIVING` and `DEACTIVE_ITEM_GIVING` execs and `GivingRecordNotify`.

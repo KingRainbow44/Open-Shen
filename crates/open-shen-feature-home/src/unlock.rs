@@ -429,7 +429,7 @@ mod tests {
         .unwrap();
 
         let at_level_1 = choose_module(&mut harness.world, harness.player, other);
-        crate::snapshot::on_level(&mut harness.world, harness.player, 2);
+        crate::snapshot::on_level(&mut harness.world, harness.player, 2, 0);
         let at_level_2 = choose_module(&mut harness.world, harness.player, other);
 
         assert_eq!(at_level_1, Err(Retcode::FAIL));

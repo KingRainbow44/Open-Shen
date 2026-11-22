@@ -36,7 +36,7 @@ message OwnedSceneBin {
   repeated SceneTagOpBin tag_ops = 3;
   // Area, force and lock records, kept by the scene progress of player-core.
   reserved 4, 5, 6;
-  // Absent until a weather area of the scene is opened or closed.
+  // Absent until a weather or climate area of the scene changes.
   SceneWeatherAreasBin weather_areas = 7;
 }
 
@@ -45,6 +45,16 @@ message SceneWeatherAreasBin {
   repeated uint32 open_areas = 1;
   // Closed weather areas, a weather row's `weatherAreaId`, ascending.
   repeated uint32 closed_weather_areas = 2;
+  // Climate areas off their config's type, ascending by area.
+  repeated ClimateAreaBin climate_areas = 3;
+  // Closed climate areas, ascending.
+  repeated uint32 closed_climate_areas = 4;
+}
+
+message ClimateAreaBin {
+  uint32 area_id = 1;
+  // Official `JsonClimateType`.
+  uint32 climate_type = 2;
 }
 
 message SceneTagOpBin {

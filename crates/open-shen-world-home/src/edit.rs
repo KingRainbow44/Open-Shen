@@ -72,7 +72,7 @@ pub fn change_edit_mode(world: &mut World, uid: Uid, enter: bool) -> Result<(), 
         is_enter_edit_mode: enter,
         ..HomePreChangeEditModeNotify::default()
     };
-    send(world, Recipient::Player(uid), notify);
+    send(world, Recipient::World { except: None }, notify);
     crate::root::notify_basic_info(world, Recipient::Player(uid));
     let comfort = crate::comfort::info_notify(world);
     send(world, Recipient::Player(uid), comfort);
@@ -236,13 +236,31 @@ mod tests {
         change_edit_mode(&mut world, OWNER, true).unwrap();
 
         let sent = world.resource_mut::<Outbox>().take();
-        let to_owner = sent.iter().all(|out| out.to == Recipient::Player(OWNER));
+        let to_owner = sent[1..]
+            .iter()
+            .all(|out| out.to == Recipient::Player(OWNER));
         let packets = sent.into_iter().map(|out| out.packet);
         let [_, basic, comfort] = packets.collect::<Vec<_>>().try_into().unwrap();
         let basic = HomeBasicInfoNotify::try_from(basic).unwrap();
         assert!(to_owner);
         assert!(basic.basic_info.unwrap().is_in_edit_mode);
         assert!(HomeComfortInfoNotify::try_from(comfort).is_ok());
+    }
+
+    #[test]
+    fn the_pre_change_notify_goes_to_every_player_in_the_home() {
+        let mut world = edit_world();
+        change_edit_mode(&mut world, OWNER, true).unwrap();
+        enter_finish(&mut world, OWNER).unwrap();
+        spawn_player(&mut world, GUEST).unwrap();
+        world.resource_mut::<Outbox>().take();
+
+        change_edit_mode(&mut world, OWNER, false).unwrap();
+
+        let sent = world.resource_mut::<Outbox>().take();
+        let notify = HomePreChangeEditModeNotify::try_from(sent[0].packet.clone()).unwrap();
+        assert!(!notify.is_enter_edit_mode);
+        assert_eq!(sent[0].to, Recipient::World { except: None });
     }
 
     #[test]

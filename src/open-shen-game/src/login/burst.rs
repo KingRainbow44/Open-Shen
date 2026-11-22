@@ -35,6 +35,8 @@ pub const RANK_OFFERING: LoginRank = LoginRank(4400);
 pub const RANK_ROUTINE: LoginRank = LoginRank(4600);
 pub const RANK_REGION_SEARCH: LoginRank = LoginRank(5200);
 pub const RANK_HOME: LoginRank = LoginRank(5300);
+/// Not a 3.4 rank: the rest of the home burst, after the seam's basic info outside the home.
+pub const RANK_HOME_DATA: LoginRank = LoginRank(5350);
 pub const RANK_GROUP_LINK: LoginRank = LoginRank(5800);
 pub const RANK_FISHING: LoginRank = LoginRank(5900);
 pub const RANK_FIREWORKS: LoginRank = LoginRank(6000);
@@ -50,7 +52,7 @@ mod tests {
 
     use super::*;
 
-    const ALL: [LoginRank; 37] = [
+    const ALL: [LoginRank; 38] = [
         RANK_BASIC,
         RANK_ITEM,
         RANK_AVATAR,
@@ -81,6 +83,7 @@ mod tests {
         RANK_ROUTINE,
         RANK_REGION_SEARCH,
         RANK_HOME,
+        RANK_HOME_DATA,
         RANK_GROUP_LINK,
         RANK_FISHING,
         RANK_FIREWORKS,

@@ -8,8 +8,8 @@ use open_shen_types::{SceneId, Vec3};
 use crate::ids::{LevelTagId, SceneTagId, WeatherAreaId};
 use crate::location::{PlayerLocation, SavedPresence};
 use crate::proto::{
-    LocationBin, OwnedSceneBin, OwnedWorldCompBin, ScenePresenceCompBin, SceneTagOpBin,
-    SceneWeatherAreasBin,
+    ClimateAreaBin, LocationBin, OwnedSceneBin, OwnedWorldCompBin, ScenePresenceCompBin,
+    SceneTagOpBin, SceneWeatherAreasBin,
 };
 use crate::tags::{SceneTagOp, TagOp, is_transient_dungeon};
 use crate::time::TimeLock;
@@ -131,6 +131,12 @@ fn load_owned_world(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         let weather_areas = scene.weather_areas.map(|areas| WeatherAreas {
             open: areas.open_areas.into_iter().map(WeatherAreaId).collect(),
             closed: areas.closed_weather_areas.into_iter().collect(),
+            climate_types: areas
+                .climate_areas
+                .iter()
+                .map(|area| (area.area_id, area.climate_type))
+                .collect(),
+            closed_climates: areas.closed_climate_areas.into_iter().collect(),
         });
         let owned_scene = OwnedScene {
             owner_location,
@@ -184,6 +190,16 @@ fn scene_bin((scene_id, scene): (&SceneId, &OwnedScene)) -> OwnedSceneBin {
         .map(|areas| SceneWeatherAreasBin {
             open_areas: areas.open.iter().map(|area| area.0).collect(),
             closed_weather_areas: areas.closed.iter().copied().collect(),
+            climate_areas: areas
+                .climate_types
+                .iter()
+                .map(|(&area_id, &climate_type)| ClimateAreaBin {
+                    area_id,
+                    climate_type,
+                    ..ClimateAreaBin::default()
+                })
+                .collect(),
+            closed_climate_areas: areas.closed_climates.iter().copied().collect(),
             ..SceneWeatherAreasBin::default()
         });
     OwnedSceneBin {
@@ -254,6 +270,8 @@ mod tests {
                 weather_areas: Some(WeatherAreas {
                     open: [WeatherAreaId(9), WeatherAreaId(2)].into(),
                     closed: [30, 10].into(),
+                    climate_types: [(6, 4), (2, 3)].into(),
+                    closed_climates: [5, 1].into(),
                 }),
             },
         );

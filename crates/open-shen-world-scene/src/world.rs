@@ -47,7 +47,7 @@ pub struct OwnedScene {
     pub owner_location: Option<SceneLocation>,
     /// Applied in order over the defaults.
     pub tag_ops: Vec<SceneTagOp>,
-    /// Absent until a weather area of the scene is opened or closed.
+    /// Absent until a weather or climate area of the scene changes.
     pub weather_areas: Option<WeatherAreas>,
 }
 

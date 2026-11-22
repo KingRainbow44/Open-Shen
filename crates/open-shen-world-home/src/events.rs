@@ -18,6 +18,11 @@ pub struct HomeArrangementChanged {
     /// Suite id and guid of each suite of the scene that may summon a companion.
     pub suites_with_avatar: Vec<(u32, u32)>,
     pub unlocked_blocks: Vec<u32>,
+    /// The module's room, as official `HomeModuleSnapshotBin.cur_room_scene_id`.
+    pub room_scene: SceneId,
+    /// The module's exterior blocks in block order, locked ones included.
+    pub block_comfort: Vec<u32>,
+    pub room_comfort: u32,
 }
 
 impl Event for HomeArrangementChanged {}

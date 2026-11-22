@@ -1,6 +1,7 @@
 //! Gadgets: the entity kind, its state machine, interactions, chests, gather points, worktops.
 
 pub mod ability;
+pub mod blossom_chest;
 pub mod chest;
 pub mod client;
 pub mod consts;
@@ -26,6 +27,7 @@ pub mod state;
 pub mod subfield;
 pub mod trifle;
 pub mod view;
+pub mod wave;
 pub mod weapon;
 pub mod worktop;
 pub mod world_spawns;
@@ -53,7 +55,7 @@ pub use client::{ClientGadget, ClientGadgetLife};
 pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
 pub use death::{DieDrop, GadgetDieHooks, GadgetDied};
 pub use equip_parts::EquipPart;
-pub use error::{GadgetError, NoEnvAnimalRefresh, SpawnError, SubfieldError};
+pub use error::{BlossomChestError, GadgetError, NoEnvAnimalRefresh, SpawnError, SubfieldError};
 pub use gadget::{
     Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, TalkState, spawn_gadget,
 };
@@ -151,6 +153,7 @@ fn init(world: &mut World, _: &WorldInit) {
     info_hooks.entity.extend([
         gadget::scene_gadget_info as EntityInfoFn,
         ability::ability_gadget_info,
+        blossom_chest::blossom_chest_info,
         monster::scene_monster_info,
         npc::scene_npc_info,
     ]);
@@ -173,6 +176,7 @@ fn init(world: &mut World, _: &WorldInit) {
         Err(error) => debug!("{error}; a test world, since the game refuses such a pack at load"),
     }
     world.init_resource::<interact::InteractLogLimit>();
+    world.init_resource::<blossom_chest::PendingBlossomChests>();
     world.init_resource::<gather::GatherConfig>();
     world.init_resource::<trifle::DropConfig>();
     world.init_resource::<death::GadgetDieHooks>();

@@ -43,6 +43,10 @@ message HomeSnapshotBin
   field 5 suites SceneSuitesBin repeated
   field 6 module_comfort map<uint32,uint32> repeated
   field 7 furniture_counts map<uint32,uint32> repeated
+  field 8 exp uint64 implicit
+  field 9 room_scene uint32 implicit
+  field 10 block_comfort uint32 repeated
+  field 11 room_comfort uint32 implicit
 message LimitedShopInfoBin
   field 1 last_refresh_ms fixed64 implicit
   field 2 djinn DjinnSpotBin repeated

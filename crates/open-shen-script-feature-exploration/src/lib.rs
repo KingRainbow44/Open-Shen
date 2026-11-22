@@ -2,6 +2,7 @@
 
 mod blossom;
 mod fishing;
+mod hunting;
 mod owner;
 #[cfg(test)]
 mod testing;
@@ -33,6 +34,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
         .and_then(|lib| {
             blossom::install(lua, &lib)?;
             fishing::install(lua, &lib)?;
+            hunting::install(lua, &lib)?;
             owner::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {

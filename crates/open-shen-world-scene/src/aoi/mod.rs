@@ -20,6 +20,7 @@ pub use group_vision::{
     GroupVisionType, GroupVisionTypes, VisionTypeMutex, add_group_vision_types,
     add_region_group_vision_types, del_group_vision_types, del_region_group_vision_types,
     holds_group_vision_type, reset_group_vision_types, set_group_vision_types,
+    set_region_group_vision,
 };
 pub use sight::{Eye, Placement, SceneSight, SightMode, Slot};
 pub use system::{

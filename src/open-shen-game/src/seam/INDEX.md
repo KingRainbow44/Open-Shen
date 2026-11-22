@@ -148,12 +148,18 @@ and info hooks, and the moderation callout.
   per `HomeFact`) for `apply_pending` after a restore, the `AddHomeExp` executor (dropped with no
   home loaded), the `FurnitureMakeHelp` offline op handler (the help's own time), and
   world-scene's `WorldSceneListSent` to every player in the owner's loaded home (skipped with none,
-  a list older than the last sent dropped).
+  a list older than the last sent dropped), and in the login burst outside a home
+  `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`) and the current realm's
+  `HomeComfortInfoNotify`, between 075's comp info and the rest of its notifies.
   `EnterHome` has no executor until 033's.
   - [ ] **In-game:** needs 033's home entry: with scene 101 locked for both A and B, B visits A's
     Serenitea Pot while A stays in Teyvat; A runs `quest accept 7514807 --force` and
     `quest finish 7514807` (`UNLOCK_PLAYER_WORLD_SCENE` 101); B opens the map in the pot and its
     scene switch now offers world scene 101 (A's list, as official sends it into A's home).
+  - [ ] **In-game:** needs 033's home entry: enter your realm, place a furnishing and save, note
+    the trust rank and adeptal energy on the Tubby menu, leave, then relog in Teyvat (`tp 2683
+    200 -1642 3`, scene 3, Mondstadt); without entering the realm, the client's realm screens show
+    that trust rank, realm and adeptal energy, not trust rank 1 with none.
   - [ ] **In-game:** with a home world hosted, collect the first make of a furniture item; the
     trust rank exp in the Tubby menu rises by the item's exp, and a second make adds none.
   - [ ] **In-game:** needs stage 2's `FurnitureMakeHelpReq` sender: a friend helps a running
@@ -165,8 +171,11 @@ and info hooks, and the moderation callout.
   a cost), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies),
   `HomeLimitedShopGoodsListReq` and `HomeLimitedShopBuyGoodsReq` (watcher
   `HomeLimitedShopBuy` for a buy in another's home); 052's `HomeBasicInfoNotify` and the comfort
-  notify on a player's first home scene of the world (the owner's unlocks, friend option and,
-  for a home without a realm, `first_module` applied first) and after a room change.
+  notify on a player's first home scene of the world (the owner's home open state, unlocks,
+  friend option, nickname and, for a home without a realm, `first_module` applied first) and
+  after a room change.
+  - [ ] **In-game:** needs 033's home entry: A enters A's realm once and leaves, then friend B
+    visits it with A offline; B's client names the realm after A's nickname, not a blank owner.
   - [ ] **In-game:** with home hosting (033), enter edit mode, place an owned furnishing, save;
     the save succeeds, and placing one more than owned is refused.
   - [ ] **In-game:** with home hosting (033), enter the realm; the trust rank, realm and
@@ -197,9 +206,16 @@ and info hooks, and the moderation callout.
   `GADGET_INTERACT_COND_NOT_MEET`, unless it is a `useOnGain` material or coin 131 or 145 landing
   on the ground, which opens the chest and waits there. A picked `useOnGain` material is used,
   not granted: an energy particle or orb goes to world-combat's `use_energy_item`. A reward statue
-  takes world-dungeon's statue path first (`OPEN_STATUE`): `statue::plan`, `check_cost`, the
+  takes world-dungeon's statue path first (`OPEN_STATUE`): world-gadget's `interact::reachable`
+  (`ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` too far, either with interact type `NONE`),
+  `statue::plan`, `check_cost`, the
   statue's drop rolled once (twice for condensed resin), `FAIL` on an empty roll, `check_loose`,
   then `pay`, `grant` under `DUNGEON_STATUE_DROP` and `statue::apply`; a `Start` op only checks.
+  A blossom chest takes world-gadget's `blossom_chest` path the same way (`OPEN_CHEST`):
+  `reachable`, `blossom_chest::plan`, `check_cost` (any refusal `RESIN_NOT_ENOUGH`, as official),
+  the drop rolled once (twice for condensed resin), `FAIL` on an empty roll, `check_loose`, then
+  `pay`, `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
+  `GADGET_NOT_INTERACTIVE`.
   - [ ] **In-game:** with a full team, pick up an energy particle a monster dropped; the on-field
     avatar's burst bar rises more than the off-field ones, and the particle is not in the bag.
   - [ ] **In-game:** on the 7.2.0 pack (drop and reliquary weight overlays seeded), open a
