@@ -1743,8 +1743,8 @@ the frame's scene (official `SceneGalleryComp::findGallery` on the context's sce
   `InstableSprayGetSGVByBuffId` needs no scene. Catalogue: `SetPlayerStartGallery` and
   `SetHandballGalleryBallPosAndRot` fall back to -1 (official's failure), the two instable spray
   names move from `STUB` to `PLAY`.
-- Not bound, each a stub until its provider exists: the gallery ability group calls (044's
-  `attach_ability_group`), the kind calls of kinds 051 has no module for (hide and seek, char
+- Not bound, each a stub until its provider exists (the gallery ability group calls are bound
+  since batch 8): the kind calls of kinds 051 has no module for (hide and seek, char
   amusement, fleur fair, ...), multistage, gadget play and scene play battles, and
   `StartHomeGallery` (`open-shen-script-world-home`, 052).
 - Tests (`gallery.rs` and `seal.rs`, through Lua on a world from the real plugins, a control
@@ -2550,12 +2550,6 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] Batch 5: `SetPlayerStartGallery`, `SetHandballGalleryBallPosAndRot`,
   `GetCoinCollectGalleryPlayerSkillInfo`, `InstableSprayRandomBuffs` and
   `InstableSprayGetSGVByBuffId`, as designed under "M8 play bindings"; tests first.
-- [ ] `AttachGalleryAbilityGroup`,
-  `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists;
-  `CreateBlossomChestByGroupId`, once 069 builds the chest gadget; `RefreshHuntingClueGroup` and
-  `GetHuntingMonsterExtraSuiteIndexVec`, once 069 builds its `ScriptLib` clue spawning.
-- [ ] `SetPlayerStartGallery`, once 051's start takes a uid set; `AttachGalleryAbilityGroup`,
-  `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists.
 - [x] Batch 8: the four gallery ability group calls and `FailMistTrialDungeonChallenge` and
   `SetMistTrialServerGlobalValue`, as designed under "M8 gallery ability and mist trial
   bindings"; tests first.

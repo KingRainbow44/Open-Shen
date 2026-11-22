@@ -46,9 +46,9 @@ crate's base), challenges (047), dungeon pass conditions that wait on a play (05
   `ReviveOverride` and `ReviveSlot::AfterLastValid` on the scene (gallery reborn points).
 - 019_LUA: a group script's `points` entries (`config_id`, `pos`, `rot`) for revive points.
 - 042 and 043 world-combat: events `AllAvatarsDead`, `AvatarDied`, `CreatureDamaged`.
-- 044_WORLD_ABILITY_RUNTIME: `attach_ability_group(world, player: Entity, name: &str)` and
-  `detach_ability_group(world, player, name) -> bool` (044 picks avatars or the team entity from
-  the group's `abilityGroupTargetType`).
+- 044_WORLD_ABILITY_RUNTIME: `attach_ability_groups(world, player, target: GroupTarget, names)`
+  and `detach_ability_groups`, each list followed by one refresh (the caller picks avatars or the
+  team entity, as official).
 - 046_WORLD_GROUP: `raise(world, GroupEvent { kind: EventType, target: GroupTarget, evt })` with
   `EventType::{GalleryStart, GalleryStop, GalleryPreStart, GalleryProgressPass,
   GalleryPlayerLeaveScene, SceneMultistagePlayStageStart, SceneMultistagePlayStageEnd,
@@ -167,10 +167,7 @@ pub fn find(world: &World, scene: Entity, id: GalleryId) -> Option<Entity>;
    test).
 4. The kind's `init` succeeds; a failure stops with `InitFailed` before anything is sent.
 
-Then: spawn the gallery entity, record it in `SceneGalleries`, call
-`attach_ability_group(world, player, name)` once per player for each name of the row's
-`abilityGroupList` and `teamAbilityGroupList` (044 picks the targets) and record `(player,
-name)` in `Gallery.attached`, and either enter
+Then: spawn the gallery entity, record it in `SceneGalleries`, and either enter
 `PreStart` (when `isEnableSinglePrepare` or `isEnableMpPrepare` for the player count; prepare
 time from the row) with `GalleryPreStartNotify`, or start at once.
 
@@ -184,7 +181,7 @@ gallery, gallery_id, owner, players }`.
 `stop` (idempotent: a stopped gallery ignores it):
 
 1. Cancel timers; `stage = Stopped(reason)`; run `on_stop`.
-2. `detach_ability_group` for every recorded `(player, name)`.
+2. The row's ability group lists come off the players in the scene ("Ability groups" below).
 3. Send `GalleryStopNotify { gallery_id, reason }` to the scene.
 4. Raise `EventType::GalleryStop` on the control groups, `param1` = gallery id, `param2` = the
    reason's code.
@@ -414,7 +411,7 @@ Galleries:
   first running gallery (by id, a prepare included) whose revive point resolves in its loaded
   group's `points`, and removes it when none does; run on prepare, start, stop and
   `set_revive_point`.
-- Not built: ability groups (044's `attach_ability_group` does not exist yet), the row's
+- Not built: the row's
   `groupId` registration (no 7.2 gallery group is `dynamic_load`, so official's call is a no-op
   on this data), `BackRebornGalleryReq` (no command id in base or 7.2, and 041 has no
   `GALLERY_BACK` transfer reason), the sword way and vintage hunting start checks (activities),
@@ -496,8 +493,8 @@ state a bound name reads. Each is checked against official 3.4.
 ### Ability groups (agent, 053 batch 8)
 
 Official `BaseGallery::addAbilityGroupToAllPlayer`, `delAbilityGroupToAllPlayer`,
-`dellAllAbilityGroups` and the four selectable group calls, over 044's `attach_ability_group`
-and `detach_ability_group`. 017's `GalleryRow` reads `abilityGroupList`,
+`dellAllAbilityGroups` and the four selectable group calls, over 044's `attach_ability_groups`
+and `detach_ability_groups`. 017's `GalleryRow` reads `abilityGroupList`,
 `teamAbilityGroupList`, `selectableAbilityGroups` and `selectableTeamAbilityGroupList`, all
 named in 7.2.
 
@@ -710,7 +707,7 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] `handlers.rs`: interrupt and info; the gallery `ReviveOverride` in `gallery/revive.rs`.
 - [ ] `BackRebornGalleryReq`, once the request has a command id and 041 a `GALLERY_BACK`
   transfer reason.
-- [ ] Ability groups on start and stop, once 044's `attach_ability_group` exists.
+- [x] Ability groups on start and stop, as built under "Ability groups".
 - [x] `start_home`, the kinds' `can_start` and `on_player_enter`, and `any_running`, for 052
   and 050.
 - [ ] Official `onQuitMpMode`'s stop of every gallery of the scene, once 039 emits a world mode

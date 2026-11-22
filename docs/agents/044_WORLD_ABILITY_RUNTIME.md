@@ -90,7 +90,7 @@ crates/open-shen-world-ability/src/
   init.rs         client init begin, finish, combine, change notifies
   grant.rs        sync_granted_abilities (react system), embryo order, talents
   team.rs         init_server_entity_abilities (scene, team, mp level), team resonance, SGV sync
-  group.rs        AbilityGroups, attach_ability_group, detach_ability_group, SkillLock,
+  group.rs        AbilityGroups, attach_ability_groups, detach_ability_groups, SkillLock,
                   set_allow_use_skill
   sync.rs         ability_control_block, ability_sync_state, send_ability_change, PoseParameters
 crates/open-shen-resources/src/binout/ability.rs   ConfigAbility, ConfigModifier, LocalId, sites,
@@ -236,7 +236,7 @@ pub struct AbilityInstance {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Origin { Config, Default, Granted(AbilitySource), Group(AbilityGroupId), Client }
+pub enum Origin { Config, Default, Granted(AbilitySource), Group, Client }
 
 #[derive(Component, Clone, Debug, Default)]
 pub struct Abilities {
@@ -692,21 +692,10 @@ A remote client learns a peer avatar's instances from these, never from the invo
 `BinOutput/AbilityGroup` (69 files) maps a group name to `abilityGroupTargetType` (team, avatar,
 ...) and `targetAbilities`. Galleries, quests and activities add and remove groups.
 
-```rust
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct AbilityGroupId(pub AbilityHash);
-#[derive(Component, Clone, Debug, Default)]
-pub struct AbilityGroups(BTreeSet<AbilityGroupId>);   // on the player entity, runtime only
-/// Group names as in BinOutput/AbilityGroup and ScriptLib (the names 051 assumed).
-pub fn attach_ability_group(world: &mut World, player: Entity, name: &str)
-    -> Result<(), AbilityError>;
-pub fn detach_ability_group(world: &mut World, player: Entity, name: &str) -> bool;
-```
-
 Adding applies each target ability with `Origin::Group` to the team entity or to every avatar of
-the player's scene team; avatars joining the team later get it through `sync_granted_abilities`
-reading `AbilityGroups`. Callers: 053 (`ScriptLib`), 051 galleries, the seam for activity intents.
-Groups are not saved, as the official `PlayerAbilityGroupComp` has no bin.
+the player; avatars and team entities appearing later read `AbilityGroups`. Callers: 053
+(`ScriptLib`), 051 galleries, the seam for activity intents. Groups are not saved, as the official
+`PlayerAbilityGroupComp` has no bin.
 
 As built for 053 batch 8 (agent), read against official 3.4 `PlayerAbilityGroupComp`. The caller
 picks the target, as official does (`addNoneFilterAbilityGroup` for avatars,
@@ -720,10 +709,12 @@ pub enum GroupTarget { Avatars, Team }
 /// On the player; official's none filter and team filter, by group name.
 #[derive(Component, Clone, Debug, Default)]
 pub struct AbilityGroups { avatars: BTreeSet<String>, team: BTreeSet<String> }
-/// False for an empty or unknown name, or one already held (official's duplicate log).
-pub fn attach_ability_group(world: &mut World, player: Entity, target: GroupTarget, name: &str) -> bool;
-/// False when the group is not held.
-pub fn detach_ability_group(world: &mut World, player: Entity, target: GroupTarget, name: &str) -> bool;
+/// Every name of the list, then one refresh; false when none was added (empty, unknown, held).
+pub fn attach_ability_groups<'a>(world: &mut World, player: Entity, target: GroupTarget,
+    names: impl IntoIterator<Item = &'a str>) -> bool;
+/// Every name of the list, then one refresh; false when none was held.
+pub fn detach_ability_groups<'a>(world: &mut World, player: Entity, target: GroupTarget,
+    names: impl IntoIterator<Item = &'a str>) -> bool;
 ```
 
 - A held set, not official's count: official counts only with `is_allow_duplicate`, which no
@@ -792,8 +783,6 @@ pub enum AbilityError {
     NoSite(AbilityHash, LocalId),
     #[error("modifier id {0} is out of range")]
     ModifierIdRange(u32),
-    #[error("unknown ability group {0:?}")]
-    UnknownGroup(AbilityGroupId),
 }
 ```
 
@@ -810,7 +799,7 @@ recomputed from grants.
 - Consumed: `GrantedAbilities` and `GrantedTalents` changes (mechanism 3, shared components);
   `AddAbilityGroup` and
   `RemoveAbilityGroup` intents (feature-activity and quest, executed by the seam calling
-  `attach_ability_group`).
+  `attach_ability_groups`).
 - Published: `AbilityStateChanged { entity, state: AbilityState, change: StateChange }` with
   `enum StateChange { Added, Removed }`, for 047 challenges (`ElementFrozen` for `FrozenLess`).
 
