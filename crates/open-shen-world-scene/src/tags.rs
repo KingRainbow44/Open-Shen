@@ -292,7 +292,14 @@ fn apply_scene_tag_ops(world: &mut World, ops: &[(SceneId, SceneTagOp)]) {
             notify,
         );
     }
-    if !scenes.is_empty() && world.resource::<WorldOwner>().kind == WorldKind::Big {
+
+    // Official `processSceneTag` broadcasts the list only for a `SCENE_WORLD` scene.
+    let rows = &world.resource::<GameData>().0.scene().scenes;
+    let world_scene = scenes.iter().any(|scene_id| {
+        let row = rows.get(*scene_id);
+        row.is_some_and(|row| row.scene_type == SceneType::World)
+    });
+    if world_scene && world.resource::<WorldOwner>().kind == WorldKind::Big {
         broadcast_world_scene_list(world, None);
     }
     for &(scene_id, op) in ops {
@@ -460,6 +467,24 @@ mod tests {
         despawn_scene(&mut harness.world, dungeon);
 
         assert!(active_scene_tags(&harness.world, testing::DUNGEON).is_empty());
+    }
+
+    #[test]
+    fn a_dungeon_scene_tag_sends_no_scene_list() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
+        harness.join(owner, dungeon);
+        harness.settle();
+        harness.clear_sent();
+
+        let added = op(testing::DUNGEON_TAG.0, TagOp::Add);
+        set_scene_tag(&mut harness.world, testing::DUNGEON, added).unwrap();
+        harness.settle();
+
+        assert_eq!(harness.sent::<SceneDataNotify>().len(), 1);
+        assert!(harness.sent::<PlayerWorldSceneInfoListNotify>().is_empty());
+        assert!(harness.events::<WorldSceneListSent>().is_empty());
     }
 
     #[test]
