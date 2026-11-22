@@ -2110,9 +2110,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   designed under "M8 play bindings" and "M8 exploration bindings", with their facade and game
   features; the core exports `refresh_group`; tests first.
 - [ ] `SetPlayerStartGallery`, once 051's start takes a uid set; `AttachGalleryAbilityGroup`,
-  `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists;
-  `CreateBlossomChestByGroupId`, once 069 builds the chest gadget; `RefreshHuntingClueGroup` and
-  `GetHuntingMonsterExtraSuiteIndexVec`, once 069 builds its `ScriptLib` clue spawning.
+  `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists.
+- [x] `CreateBlossomChestByGroupId`, `RefreshHuntingClueGroup` and
+  `GetHuntingMonsterExtraSuiteIndexVec` in `open-shen-script-feature-exploration`, tests first.
 - [x] Bind the recovered post-3.4 names `CreateGroupVariable` and `GetConfigIdByEntityId` with
   `Origin::Recovered`.
 - [x] Bind the recovered `GetTeamUidByEntityId` with `Origin::Recovered` (catalogue M6).
@@ -2756,3 +2756,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   to 15 and 17 to 21 (16 is never unlocked); blank lines per the whitespace rules; 039 and 041
   name the instance forces. Two more unticked in-game checks (world-dungeon replay, world-scene
   relog).
+- [11-21-2026] (23:19:22) `open-shen-script-feature-exploration` binds `CreateBlossomChestByGroupId`
+  (`blossom.rs`, over 069's `chest_plan` and world-gadget's `blossom_chest::create`),
+  `RefreshHuntingClueGroup` and `GetHuntingMonsterExtraSuiteIndexVec` (`hunting.rs`, over 069's
+  `clue_spawns` and `extra_suites`); the harness gains a gather and a final hunting group. Their
+  in-game checks are recorded unticked, the hunting ones blocked on the hunt start.

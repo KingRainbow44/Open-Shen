@@ -977,10 +977,14 @@ In-game checks, recorded in the crate's `INDEX.md`:
   each loaded gadget of the old id is removed and created again from its config).
 - [x] `blossom.rs`: tests, then refresh, the schedule calls and the brief info; the seam's group
   requests and world reads.
-- [ ] Blossom world side: the `ScriptLib` blossom calls in a script binding crate, the chest gadget
-  from `chest_plan` with `BlossomChestCreateNotify` and its claim checks (814 to 817), the brief
-  info to a guest entering the world, `TO_BAG` rewards, refreshing on quest finish, activity
-  conds and scene tags, and official `onGroupsReplace`.
+- [x] Blossom chest: `CreateBlossomChestByGroupId`, the chest gadget from `chest_plan` with
+  `BlossomChestCreateNotify`, its claim checks (804, 814 to 817), the co-op life and the seam's
+  claim, as designed under "The blossom chest".
+- [ ] Blossom world side not built: the brief info to a guest entering the world, `TO_BAG`
+  rewards, refreshing on quest finish, activity conds and scene tags, official `onGroupsReplace`,
+  and the chest's own not-built list under "The blossom chest".
+- [ ] The 7.2 field numbers of `BlossomChestInfo` (009's owner); the chest's appear sends the base
+  message's 3.4 numbers.
 - [ ] Recovery: what 7.2's `BLOSSOM_REFRESH_COND_UNLOCK_ANY_AREA_IN_CITY` (param: a city id)
   requires; until then cities 3 to 8 show no daily blossoms.
 - [x] `offering.rs`: tests, then implementation (without pari search).
@@ -999,9 +1003,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   and `reputation.rs` without requests, tests first each; the seam's `GetInvestigationMonsterReq`
   and explore point routes.
 - [x] Stage 2 hunting rows and `hunting.rs`, built on the 7.1-era group scripts.
+- [x] `ScriptLib` clue spawning: `clue_spawns` and `extra_suites`, bound by 053.
 - [ ] Hunting not built: the time and weather refresh conds, safe groups on group replacement,
-  `ScriptLib` clue spawning, the ability group, guest events, `HUNTING_FINISH_TYPE_ALL` and
-  watcher triggers 932 and 933.
+  the ability group, guest events, `HUNTING_FINISH_TYPE_ALL`, watcher triggers 932 and 933, and
+  the bounty's `routeId` and `associatedMonsterGroupId`.
 - [ ] The seam (032's owner): install `HuntingReads`, call `hunting::on_clue_finished` and
   `hunting::on_monster_died`, and the routine feeds `on_monster_died`, `on_gathered` and
   `on_challenge_finished`; send `routine::world_notify` to whoever enters a world; call
@@ -1185,3 +1190,10 @@ None.
   reported yet. 7.2's 469, 800 and 73090 stay unstartable on other sub quests' missing accept
   rows, and the request quests have no accept rows at all, so their in-game items wait on the
   pack.
+- [11-21-2026] (23:19:22) Clue spawning and the blossom chest built, tests first:
+  `hunting::clue_spawns` and `extra_suites` over the two clue tables (017), world-gadget's
+  `blossom_chest.rs` with its claim checks and co-op life, the seam's claim in `interact.rs`, and
+  053's `RefreshHuntingClueGroup`, `GetHuntingMonsterExtraSuiteIndexVec` and
+  `CreateBlossomChestByGroupId`. The hunting in-game checks stay blocked on `TakeHuntingOfferReq`'s
+  7.2 cmd id and the seam's `HuntingReads`; the chest's appear waits on 7.2's `BlossomChestInfo`
+  field numbers.
