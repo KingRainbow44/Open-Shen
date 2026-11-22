@@ -1935,3 +1935,10 @@ None.
   5350, new in `login/burst.rs`). Tests `the_owner_entering_its_home_opens_the_home_state` and the
   extended `the_login_burst_outside_the_home_sends_the_basic_and_comfort_info`, seen failing
   first. Not run in-game.
+- [11-22-2026] (00:05:12) On `feat/game-home-entry`: `home_world.rs`'s owner sync is `OwnerFacts`
+  (`owner_facts`, `apply_owner_facts`), shared with 033's `start_home`; a home without a realm takes
+  the owner's current realm (else the first) at the snapshot's trust rank. The seam's home glue
+  registers 033's `EnterHome` executor, and `start_home` runs `apply_pending`. Tests
+  `the_owners_facts_name_the_current_realm_over_the_first_one`,
+  `a_home_without_a_realm_takes_the_owners_realm_and_trust_rank` and
+  `a_home_with_a_realm_keeps_it_and_its_trust_rank`, seen failing first. Not run in-game.

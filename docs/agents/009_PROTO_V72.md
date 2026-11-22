@@ -1591,3 +1591,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `GadgetInteractReq`/`Rsp`, `SelectWorktopOptionReq`/`Rsp`, `NpcTalkReq`/`Rsp`, `PingRsp`,
     `PlayerTimeNotify`, `DungeonEntryInfo`. A cmd id's immediate finds the module's packet switch,
     and the handler shows each offset's use.
+- [11-22-2026] (00:05:12) `feat/proto-v72-home-entry`, from static analysis of the 7.2 client;
+  evidence in `overrides.json`, golden tests seen failing first. `TryEnterHomeReq` 1084 (`mov
+  ax,43Ch`): `target_uid` 10 and `target_point` 8 from the sender's arguments; its two bools at 2
+  and 14 are `is_transfer_to_main_house` and `is_transfer_to_safe_point` in some order (every caller
+  seen passes both false, or one true from twin methods with no context), so they stay unmapped.
+  `HomeSceneJumpReq` 25477 (`mov ax,6385h`) with `is_enter_room_scene` 9, set by one home module
+  sender and cleared by its twin. AstaPS's opcode table agrees on both ids. Gap summary: 1278 of
+  1772 base commands have a 7.2 cmd id.

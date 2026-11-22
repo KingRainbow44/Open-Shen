@@ -839,3 +839,7 @@ None.
   Tests `a_level_change_older_than_the_snapshot_is_ignored` and the extended
   `the_login_burst_outside_the_home_sends_the_basic_and_comfort_info`, seen failing first. Not
   run in-game.
+- [11-22-2026] (00:05:12) `TryEnterHomeReq` is mapped in 7.2 (1084, `target_uid` 10, `target_point`
+  8, from the client; its two flags at 2 and 14 stay unmapped, so `EnterTarget` is `Default` or
+  `Point` from a 7.2 client), and 033's `EnterHome` executor answers every `TryEnterHomeRsp` past
+  the player-side checks on `feat/game-home-entry`. Not run in-game.

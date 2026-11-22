@@ -1659,3 +1659,49 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   pre-approval ordering stay open.
 - [11-21-2026] (05:10:26) From 071's `feat/feature-match`: `PreApproveGuests` also comes once from
   a formed general team's first member, carrying every other member.
+- [11-21-2026] (23:51:58) Design for `feat/game-home-entry` (home entry within one game). The
+  `EnterHome` executor lives in `coop/home_entry.rs`, built with `world-home` and
+  `feature-home` and registered by the seam's home glue:
+  - `visitor_refusal(world, player, owner) -> Result<(), Retcode>` on the visitor's world, in
+    official `checkEnterHomeAvailability` order: entering or leaving `HOME_IN_TRY_ENTER_PROCESS`,
+    a dungeon `HOME_IN_DUNGEON`, the current avatar in combat `HOME_IN_COMBAT`, another's home
+    without the friendship `NOT_FRIEND`. A guest in co-op is not refused (agent pick: official
+    shows no such check), its leave moves it like any transfer.
+  - `start_home(env, owner, Option<OwnerFacts>) -> Result<WorldHandle, Retcode>`: the directory's
+    home world, then 032's `apply_pending` and the owner's facts (`seam::home_world::OwnerFacts`:
+    module, trust rank, unlocks, nickname, friend option). A home with no module takes the
+    owner's current realm (else the first one) at the owner's trust rank, laid out from the
+    default saves. No node claim, dbgate load or save yet: the home lives in memory until its
+    600 s idle unload. A friend's home not hosted takes its online owner's facts; with the owner
+    offline it is `HOME_TARGE_PLAYER_HAS_NO_HOME`.
+  - `judge_entry(world, uid, target, owner_online)` on the home: the friend option (`REFUSE`
+    `HOME_HOME_REFUSE_GUEST_ENTER`; `NEED_CONFIRM` the same while the owner is online, as the
+    owner cannot be asked yet, `HOME_OWNER_OFFLINE` otherwise), a module to stand in, 052's
+    `admission`, then an `AllowedGuests` allowance and the requested target for the arrival.
+  - `TryEnterHomeRsp { retcode, target_uid: owner }` once the verdict is in, then
+    `leave_world(Transfer(Home(owner)))`. `admit` turns `Target::Home` into `home_admits`: the
+    allowance consumed into the arrival, `Guest` role, reason `EnterHome`, the exterior's born
+    pose (the main house for `MainHouse`, a scene point of the exterior for `Point`). A failed
+    admission falls back to the own world with `JoinHomeWorldFailNotify`.
+  - Leaving: `BackMyWorldReq` in a home world and a waypoint to a big-world scene send
+    `PlayerQuitFromHomeNotify { BACK_TO_MY_WORLD }`, then `leave_world(Transfer(own))`; 052's
+    `HomeVisitorKicked` is that leave without the notify (052 sent `KICK_BY_HOST`).
+  - Tests: the visitor refusals, the judge's option and admission, `home_admits` consuming the
+    allowance, the owner facts a fresh home takes, `can_back` in a home, and
+    `JoinHomeWorldFailNotify` for a home fallback. The entry itself (scene, loading, leave) is
+    in-game only.
+- [11-22-2026] (00:05:12) Built on `feat/game-home-entry` as designed above: `coop/home_entry.rs`,
+  `admit`'s home branch, `JoinHomeWorldFailNotify` on a home fallback, the home quit for
+  `BackMyWorldReq` and a waypoint out, `HomeVisitorKicked`, and the retcodes
+  `HOME_IN_TRY_ENTER_PROCESS`, `HOME_IN_COMBAT` and `HOME_IN_DUNGEON`. Tests seen failing first:
+  `a_visitor_in_a_dungeon_or_on_the_move_is_refused`, `another_players_home_needs_a_friendship`,
+  `a_friend_is_turned_away_by_the_homes_option`, `a_home_without_a_realm_takes_nobody_in`,
+  `an_allowed_friend_arrives_once_at_the_exteriors_born_pose`,
+  `the_owner_comes_home_past_its_own_refusing_option_to_the_main_house` (the last two on the test
+  pack), `everyone_in_a_home_quits_it_with_back_my_world_the_owner_too` and
+  `a_home_transfer_that_fell_back_names_the_home_in_its_fail_notify`. Still open in the home task:
+  node's claim and release, the dbgate load and the home save (a home is lost at its idle unload or
+  a restart), a home hosted on another game (`home.enter`), asking an online owner under
+  `NEED_CONFIRM` (no 7.2 id for `PlayerApplyEnterHomeResultReq`), and `ExitHome` as the enter reason
+  back from a home (the return uses `TeamBack`, as the own-world admission does not know where the
+  player came from). Not run in-game.

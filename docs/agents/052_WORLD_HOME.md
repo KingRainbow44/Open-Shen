@@ -955,7 +955,7 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] `spawn.rs`.
 - [ ] `groups.rs`: blocked on the furniture group configs, `079#home-furniture-group-configs`.
 - [x] `visitors.rs`: `admission` for 033's call (`allowed` from `AllowedGuests`).
-- [ ] 033's admission call.
+- [x] 033's admission call.
 - [x] `shop.rs`: tests, then `HomeShopPools`, `pool_rows`, refresh, spot and the three crossings;
   the 7.2 pack carries `HomeWorldLeastShopExcelConfigData`.
 - [ ] Tell 075 to build `HomeSnapshot` from `HomeArrangementChanged` and `HomeComfortChanged`
@@ -1066,3 +1066,8 @@ None.
   `a_copy_refreshed_inside_the_home_stays_fresh_outside_in_the_same_time_zone` (seen failing with
   UTC outside) and `each_arrangement_change_carries_the_modules_room_and_comfort_parts`, which
   now pins the three events. Not run in-game.
+- [11-22-2026] (00:05:12) 033's admission call is built on `feat/game-home-entry`: `judge_entry`
+  passes the uids of the home's `AllowedGuests` to `admission`, and `HomeVisitorKicked` sends the
+  kicked visitor to its own world. A new home world takes its owner's current realm and trust rank
+  (032's `OwnerFacts`), since nothing saves the home yet. `HomeSceneJumpReq` is mapped in 7.2
+  (25477, `is_enter_room_scene` at 9); its response still has no 7.2 id. Not run in-game.
