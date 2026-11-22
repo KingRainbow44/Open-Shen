@@ -534,3 +534,6 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   no watcher and one with no reward stay viewed). Official also runs every data fix on a new
   player (its data version loads 0), so the only deviation is where the marker lives: per codex,
   not per player. References name the fix and its runner.
+- [11-21-2026] (19:18:26) player-watcher handles `TRIGGER_UNLOCK_TRANS_POINT` (061), so the 80031 check is
+  runnable: `tp 2381 230 37 3` to waypoint 34, then `unlockmap`, on
+  `crates/open-shen-feature-achievement/INDEX.md`.

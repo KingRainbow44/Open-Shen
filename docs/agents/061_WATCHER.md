@@ -1117,3 +1117,5 @@ None.
   event reads no scene. Tests: each filter, both kinds kept out, the refresh and its scenes. Unlock
   wiring is unchanged (054's `unlock_point` already emits `PointUnlocked` for
   `UnlockTransPointReq`). In-game: achievement 80031 (23 Mondstadt waypoints).
+- [11-21-2026] (19:18:26) Built as designed above, tests seen failing on a `todo!()` stub first. The
+  `PointUnlocked` emitters are 057's `scene_progress::unlock_point` and `unlock_all`.
