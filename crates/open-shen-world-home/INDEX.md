@@ -21,8 +21,8 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
   once, the level's comfort limit), `info_notify` (`HomeComfortInfoNotify`).
   - [ ] **In-game:** place several copies of one piece and some doors in a realm; the adeptal
     energy the client shows equals the server's module comfort.
-- `src/edit.rs`: `EditState`, `change_edit_mode` with the pre-change, basic and comfort
-  notifies, `enter_finish`,
+- `src/edit.rs`: `EditState`, `change_edit_mode` (the pre-change notify to every player in the
+  home, the basic and comfort notifies to the owner), `enter_finish`,
   `check_update` (cooldowns from `CONST_VALUE_HOME_CD_LIMIT`, then `validate`).
   - [ ] **In-game:** enter edit mode, place a furniture piece from inventory, save and leave edit
     mode; the piece stays after leaving and re-entering the realm, and the trust rank screen
