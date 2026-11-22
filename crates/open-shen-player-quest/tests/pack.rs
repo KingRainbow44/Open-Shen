@@ -234,10 +234,14 @@ fn server(data: Arc<ResourcePack>) -> (Arc<Registry>, World, Schedule) {
 
 /// A save from before main 303 was startable: Act I's 352 finished, no statue step held.
 fn past_first_statue() -> SaveEnvelope {
+    let finished = QuestState::Finished.code();
     let act_one = ParentQuestBin {
         main_id: 352,
         state: ParentQuestState::Finished.code(),
-        children: [(FIRST_STATUE.0, QuestState::Finished.code())].into(),
+        children: (35200..=FIRST_STATUE.0)
+            .map(|quest| (quest, finished))
+            .collect(),
+        total_finish_count: 1,
         ..ParentQuestBin::default()
     };
     let bin = QuestCompBin {
@@ -251,6 +255,7 @@ fn past_first_statue() -> SaveEnvelope {
         schema: QUEST_BOOK.schema,
         data: bytes.into(),
     };
+
     SaveEnvelope {
         components: [(QUEST_BOOK.tag.to_owned(), blob)].into(),
     }
