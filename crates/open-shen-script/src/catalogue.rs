@@ -227,7 +227,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "ExecuteGadgetLua" Gadget GADGET Official M2 Zero;
     "ExecuteGroupLua" Group CORE Official M2 Zero;
     "ExpeditionChallengeEnterRegion" Activity STUB Official M8 Zero;
-    "FailMistTrialDungeonChallenge" Activity STUB Official M8 MinusOne;
+    "FailMistTrialDungeonChallenge" Activity ACTIVITY Official M8 MinusOne;
     "FailScenePlayBattle" Play PLAY Official M8 Zero;
     "FinishExpeditionChallenge" Activity STUB Official M8 Zero;
     "FinishFindHilichurlLevel" Activity STUB Official M8 Zero;
@@ -490,7 +490,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetLimitOptimization" Scene CORE Official M2 MinusOne;
     "SetMechanicusChallengeState" Play PLAY Official M8 Zero;
     "SetMechanicusMonsterPoolVec" Play PLAY Official M8 Zero;
-    "SetMistTrialServerGlobalValue" Activity STUB Official M8 MinusOne;
+    "SetMistTrialServerGlobalValue" Activity ACTIVITY Official M8 MinusOne;
     "SetMonsterBattleByGroup" Monster GADGET Official M2 Zero;
     "SetMonsterHp" Entity GADGET Official M3 Zero;
     "SetPlatformPointArray" Gadget GADGET Official M2 Zero;
