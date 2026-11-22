@@ -46,9 +46,11 @@ unbound name.
   `NotifyAllPlayerPerformOperation`,
   `SetPlayerInteractOption`, `SetEnvironmentEffectState` and the two camera looks, a delayed
   look waiting as `PendingCameraLook` on the scene; the `KeepRotType` Lua global.
-  - [ ] **In-game:** with no Kamera gadget equipped, `tp 2404 313 -1686 3` (group 133003101)
-    and pick the photo worktop's option on gadget 101001; reminder 600158 (equip the Kamera)
-    shows, from `ShowReminderByUid`.
+  - [ ] **In-game:** blocked until something registers group 133003101 (scene 3): it is a
+    `dynamic_load` group of the 3.2 photograph activity (gallery 29011), and no quest or stock
+    command registers it, so `tp 2404 313 -1686 3` loads nothing yet. Once loaded, pick the photo
+    worktop's option on gadget 101001; reminder 600158 shows, from `ShowReminderByUid`.
+    `IsWidgetEquipped` is still an unbound stub reading false, so it shows whatever is equipped.
   - [ ] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
     axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back. Waits
     on the 7.2 `BeginCameraSceneLookNotify` `look_pos` and `is_force` fields, which the protocol
@@ -126,10 +128,12 @@ unbound name.
     `quest accept 7302525 --force` so the stone unlocks (state 201), then use the stone;
     `GetCurrentLevelTagVec` reads series 12's tag 38 (`3.0_Dream`), the change to 39 plays a
     short loading screen and Vanarana shows its reality state.
-  - [ ] **In-game:** `tp 333 120 307 9` (Golden Apple, group 199001071) with scene tag 1015 or
-    1016 active, and use the drum portal (gadget 71016); a short loading screen plays and the
-    avatar lands near x 337.5, z 305.9 facing yaw -82.7, the level tag swapped between 16
-    and 17 (`ChangeToTargetLevelTagWithParamTable`).
+  - [ ] **In-game:** `tp 333 120 307 9` (Golden Apple, group 199001071), run
+    `quest accept 4006809 --force` and `quest finish 4006809` (its exec changes to level tag 16,
+    scene tag 1015), then `quest accept 4007010 --force` and `quest finish 4007010` (the group to
+    suite 3, which holds the drum portal); use the drum portal (gadget 71016); a short loading
+    screen plays and the avatar lands near x 337.5, z 305.9 facing yaw -82.7, the level tag now
+    17 (`ChangeToTargetLevelTagWithParamTable`).
 - `src/fns/log.rs`: `PrintContextLog`, `PrintLog`, `PrintGroupWarning`.
 - `src/fns/mod.rs`: The core's installer list.
 - `src/fns/player.rs`: `MarkPlayerAction`, `MarkGroupLuaAction` (telemetry, `trace!`),
