@@ -91,6 +91,7 @@ fn scene_unlock_facts<'a>(
             facts.forces.insert(scene, points.forces.clone());
         }
     }
+
     facts
 }
 
