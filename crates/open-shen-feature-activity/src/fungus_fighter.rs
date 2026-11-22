@@ -1,0 +1,531 @@
+//! Official `FungusFighterActivity`'s held fungus and its training and plot dungeon entries.
+
+use std::collections::BTreeSet;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::activity_info::Detail;
+use open_shen_proto::game::{
+    ActivityInfoNotify, FungusDetail, FungusFighterDetailInfo, FungusPlotStageDetail,
+    FungusTrainingDungeonDetail,
+};
+use open_shen_protobuf::Message;
+use open_shen_resources::NewActivityType;
+use open_shen_types::{DungeonId, MonsterId, Retcode};
+use tracing::warn;
+
+use crate::calendar::schedule_day_index;
+use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
+use crate::ids::{ActivityId, ActivityScheduleId};
+use crate::info::activity_info;
+use crate::kind::ActivityKind;
+use crate::proto::{FungusBin, FungusFighterDetailBin};
+use crate::record::Activities;
+use crate::send_to;
+
+pub(crate) const KIND: ActivityKind = ActivityKind {
+    detail,
+    ..ActivityKind::base(NewActivityType::FungusFighter)
+};
+
+/// Official `FungusFighterDungeonContext`, for both the training and the plot dungeons.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FungusFighterDungeon {
+    pub fungus_ids: Vec<u32>,
+    pub fungus_config_ids: Vec<u32>,
+    pub candidates: BTreeSet<u32>,
+    pub rand_index: u32,
+    pub monster_pool: Vec<u32>,
+    pub cur_round: u32,
+}
+
+/// Official `isFungusCaptured`: `None` when no fungus row captures as `monster_id`.
+pub fn is_captured(
+    world: &World,
+    player: Entity,
+    activity: ActivityId,
+    monster_id: MonsterId,
+) -> Option<bool> {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.activity().fungus.by_capture_monster(monster_id)?;
+    let detail = read(world, player, activity).unwrap_or_default();
+    Some(find(&detail, row.id).is_some())
+}
+
+/// Official `fungusCapture`, from the capture gallery's score update.
+pub fn capture(world: &mut World, player: Entity, monster_id: MonsterId) -> Result<(), Retcode> {
+    let (activity, schedule) = opening(world, player)?;
+    let data = world.resource::<GameData>().0.clone();
+    let tables = &data.activity().fungus;
+    let row = tables.by_capture_monster(monster_id);
+    let row = row.ok_or(Retcode::FAIL)?;
+    let camp = tables.camps.get(row.camp_id).ok_or(Retcode::FAIL)?;
+    if !is_open(world, schedule, camp.unlock_day) {
+        return Err(Retcode::FAIL);
+    }
+
+    hold(world, player, activity, row.id);
+    Ok(())
+}
+
+/// Official GM `FUNGUS_FIGHTER CAPTURE`: no camp check.
+pub fn capture_by_gm(world: &mut World, player: Entity, fungus_id: u32) -> Result<(), Retcode> {
+    let (activity, _) = opening(world, player)?;
+    let data = world.resource::<GameData>().0.clone();
+    if data.activity().fungus.fungus.get(fungus_id).is_none() {
+        return Err(Retcode::FAIL);
+    }
+
+    hold(world, player, activity, fungus_id);
+    Ok(())
+}
+
+/// Official GM `FUNGUS_FIGHTER CULTIVATE`, by fungus id rather than cultivate row.
+pub fn cultivate_by_gm(world: &mut World, player: Entity, fungus_id: u32) -> Result<(), Retcode> {
+    let (activity, _) = opening(world, player)?;
+    let mut detail = read(world, player, activity).unwrap_or_default();
+    let held = detail.fungus.iter_mut().find(|held| held.id == fungus_id);
+    let held = held.ok_or(Retcode::FAIL)?;
+    if held.is_cultivate {
+        return Ok(());
+    }
+    held.is_cultivate = true;
+    write(world, player, activity, &detail);
+    send_info(world, player, activity);
+
+    Ok(())
+}
+
+/// Official `enterFungusFighterTrainingDungeon`'s checks and `fillTrainingDungeonContext`.
+pub fn start_training(
+    world: &World,
+    player: Entity,
+    dungeon_id: DungeonId,
+) -> Result<DungeonStart, Retcode> {
+    let (activity, schedule) = opening(world, player)?;
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.activity().fungus.training_dungeons.get(dungeon_id);
+    let row = row.ok_or(Retcode::FAIL)?;
+    if !is_open(world, schedule, row.unlock_day) {
+        return Err(Retcode::FUNGUS_FIGHTER_TRAINING_DUNGEON_NOT_OPEN);
+    }
+
+    let detail = read(world, player, activity).unwrap_or_default();
+    let cultivated = |id: &&u32| find(&detail, **id).is_some_and(|held| held.is_cultivate);
+    let valid = row.valid_fungus_id_list.iter().filter(cultivated);
+    let candidates: BTreeSet<u32> = valid.copied().collect();
+    let context = FungusFighterDungeon {
+        cur_round: u32::from(!candidates.is_empty()),
+        candidates,
+        ..FungusFighterDungeon::default()
+    };
+    Ok(DungeonStart {
+        dungeon_id,
+        context: ActivityDungeon::FungusFighter(context),
+        revise_level: None,
+    })
+}
+
+/// Official `enterFungusFighterPlotDungeon`'s checks and context, ids kept in pick order.
+pub fn start_plot(
+    world: &World,
+    player: Entity,
+    dungeon_id: DungeonId,
+    fungus_ids: Vec<u32>,
+) -> Result<DungeonStart, Retcode> {
+    let (activity, schedule) = opening(world, player)?;
+    let data = world.resource::<GameData>().0.clone();
+    let tables = &data.activity().fungus;
+    let base = tables.bases.get(activity.0).ok_or(Retcode::FAIL)?;
+    if fungus_ids.len() != base.fungus_fighter_team_num as usize {
+        return Err(Retcode::FAIL);
+    }
+    let row = tables.plot_dungeons.get(dungeon_id).ok_or(Retcode::FAIL)?;
+    if !is_open(world, schedule, row.unlock_day) {
+        return Err(Retcode::FUNGUS_FIGHTER_PLOT_STAGE_NOT_OPEN);
+    }
+
+    let detail = read(world, player, activity).unwrap_or_default();
+    let mut context = FungusFighterDungeon::default();
+    for &id in &fungus_ids {
+        if !row.valid_fungus_id_list.contains(&id) {
+            return Err(Retcode::FUNGUS_FIGHTER_FUNGUS_ID_CONFIG_NOT_VALID);
+        }
+        let fungus = tables.fungus.get(id).ok_or(Retcode::FAIL)?;
+        let repeated = context.fungus_ids.contains(&id)
+            || context.fungus_config_ids.contains(&fungus.config_id);
+        if repeated {
+            return Err(Retcode::FAIL);
+        }
+        let cultivated = find(&detail, id).is_some_and(|held| held.is_cultivate);
+        if !cultivated && !row.locked_fungus_id_list.contains(&id) {
+            return Err(Retcode::FUNGUS_FIGHTER_FUNGUS_NOT_CULTIVATED);
+        }
+        context.fungus_ids.push(id);
+        context.fungus_config_ids.push(fungus.config_id);
+    }
+    let locked = &row.locked_fungus_id_list;
+    if !locked.iter().all(|id| fungus_ids.contains(id)) {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(DungeonStart {
+        dungeon_id,
+        context: ActivityDungeon::FungusFighter(context),
+        revise_level: None,
+    })
+}
+
+/// The held fungus by id, every plot stage and training dungeon with its open state.
+fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
+    let detail = read(world, player, activity)?;
+    let record = world.get::<Activities>(player)?.get(activity)?;
+    let schedule = record.schedule_id;
+    let data = world.resource::<GameData>().0.clone();
+    let tables = &data.activity().fungus;
+    let fungus = detail.fungus.iter().map(|held| FungusDetail {
+        fungus_id: held.id,
+        is_cultivate: held.is_cultivate,
+        ..FungusDetail::default()
+    });
+    let plots = tables
+        .plot_dungeons
+        .iter()
+        .map(|row| FungusPlotStageDetail {
+            stage_id: row.plot_stage_id,
+            is_open: is_open(world, schedule, row.unlock_day),
+            ..FungusPlotStageDetail::default()
+        });
+    let trainings = tables
+        .training_dungeons
+        .iter()
+        .map(|row| FungusTrainingDungeonDetail {
+            dungeon_id: row.dungeon_id.0,
+            is_open: is_open(world, schedule, row.unlock_day),
+            ..FungusTrainingDungeonDetail::default()
+        });
+
+    Some(Detail::FungusFighterInfo(FungusFighterDetailInfo {
+        fungus_detail_list: fungus.collect(),
+        plot_stage_detail_list: plots.collect(),
+        training_dungeon_detail_list: trainings.collect(),
+        ..FungusFighterDetailInfo::default()
+    }))
+}
+
+fn opening(world: &World, player: Entity) -> Result<(ActivityId, ActivityScheduleId), Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::FungusFighter);
+    opening.ok_or(Retcode::ACTIVITY_CLOSE)
+}
+
+/// Official opens camps and stages by server-only execs; the row's day stands in (079).
+fn is_open(world: &World, schedule: ActivityScheduleId, unlock_day: u32) -> bool {
+    schedule_day_index(world, schedule).is_some_and(|day| day >= unlock_day)
+}
+
+fn find(detail: &FungusFighterDetailBin, fungus_id: u32) -> Option<&FungusBin> {
+    detail.fungus.iter().find(|held| held.id == fungus_id)
+}
+
+/// Holds `fungus_id` with the next capture order unless already held, then the info.
+fn hold(world: &mut World, player: Entity, activity: ActivityId, fungus_id: u32) {
+    let mut detail = read(world, player, activity).unwrap_or_default();
+    let Err(at) = detail
+        .fungus
+        .binary_search_by_key(&fungus_id, |held| held.id)
+    else {
+        return;
+    };
+    detail.capture_order += 1;
+    let held = FungusBin {
+        id: fungus_id,
+        capture_order: detail.capture_order,
+        ..FungusBin::default()
+    };
+    detail.fungus.insert(at, held);
+    write(world, player, activity, &detail);
+    send_info(world, player, activity);
+}
+
+fn read(world: &World, player: Entity, activity: ActivityId) -> Option<FungusFighterDetailBin> {
+    let record = world.get::<Activities>(player)?.get(activity)?;
+    let detail = FungusFighterDetailBin::decode(&record.detail[..]).unwrap_or_else(|error| {
+        warn!("fungus fighter {activity:?}: unreadable detail, read as fresh: {error}");
+        FungusFighterDetailBin::default()
+    });
+    Some(detail)
+}
+
+fn write(world: &mut World, player: Entity, activity: ActivityId, detail: &FungusFighterDetailBin) {
+    let mut bytes = Vec::new();
+    detail.encode(&mut bytes);
+    if let Some(mut activities) = world.get_mut::<Activities>(player)
+        && let Some(record) = activities.records.get_mut(&activity)
+    {
+        record.detail = bytes;
+    }
+}
+
+fn send_info(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(info) = activity_info(world, player, activity) else {
+        return;
+    };
+    let notify = ActivityInfoNotify {
+        activity_info: Some(info),
+        ..ActivityInfoNotify::default()
+    };
+    send_to(world, player, notify);
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::UnixMillis;
+
+    use super::*;
+    use crate::testing::*;
+
+    fn open(harness: &mut Harness) {
+        harness.apply_next(vec![month(1, FUNGUS)]);
+        harness.sent();
+    }
+
+    fn held(harness: &Harness) -> Vec<(u32, bool, u32)> {
+        let detail = FungusFighterDetailBin::decode(&harness.record(FUNGUS).detail[..]).unwrap();
+        let fungus = detail.fungus.into_iter();
+        fungus
+            .map(|held| (held.id, held.is_cultivate, held.capture_order))
+            .collect()
+    }
+
+    fn day(harness: &mut Harness, day: u64) {
+        harness.advance_to(UnixMillis(BEGIN.0 + (day - 1) * DAY_MS + 3_600_000));
+    }
+
+    fn capture_monster(harness: &mut Harness, monster: MonsterId) -> Result<(), Retcode> {
+        let player = harness.player;
+        let captured = capture(&mut harness.world, player, monster);
+        harness.settle();
+        captured
+    }
+
+    fn gm(harness: &mut Harness, fungus: &[u32], cultivate: bool) {
+        let player = harness.player;
+        for &id in fungus {
+            capture_by_gm(&mut harness.world, player, id).unwrap();
+            if cultivate {
+                cultivate_by_gm(&mut harness.world, player, id).unwrap();
+            }
+        }
+        harness.settle();
+        harness.sent();
+    }
+
+    fn context(start: DungeonStart) -> FungusFighterDungeon {
+        match start.context {
+            ActivityDungeon::FungusFighter(context) => context,
+            other => panic!("not a fungus fighter context: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn capture_holds_a_fungus_of_an_open_camp_once() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+
+        assert_eq!(capture_monster(&mut harness, FUNGUS_ONE_MONSTER), Ok(()));
+        assert_eq!(capture_monster(&mut harness, FUNGUS_FIVE_MONSTER), Ok(()));
+        assert_eq!(capture_monster(&mut harness, FUNGUS_ONE_MONSTER), Ok(()));
+
+        assert_eq!(held(&harness), [(1, false, 1), (5, false, 2)]);
+        let infos = harness.sent_of::<ActivityInfoNotify>();
+        assert_eq!(infos.len(), 2, "one info per new fungus");
+    }
+
+    #[test]
+    fn capture_refuses_a_closed_camp_an_unknown_monster_or_no_activity() {
+        let mut closed = Harness::new();
+        let refused = capture_monster(&mut closed, FUNGUS_ONE_MONSTER);
+        assert_eq!(refused, Err(Retcode::ACTIVITY_CLOSE));
+
+        let mut harness = Harness::new();
+        open(&mut harness);
+        let late_camp = capture_monster(&mut harness, FUNGUS_TWO_MONSTER);
+        assert_eq!(late_camp, Err(Retcode::FAIL));
+        let no_camp_row = capture_monster(&mut harness, FUNGUS_NO_CAMP_MONSTER);
+        assert_eq!(no_camp_row, Err(Retcode::FAIL));
+        let unknown = capture_monster(&mut harness, MonsterId(21_010_101));
+        assert_eq!(unknown, Err(Retcode::FAIL));
+        assert_eq!(held(&harness), []);
+
+        day(&mut harness, 2);
+        assert_eq!(capture_monster(&mut harness, FUNGUS_TWO_MONSTER), Ok(()));
+        assert_eq!(held(&harness), [(2, false, 1)]);
+    }
+
+    #[test]
+    fn is_captured_reads_the_record_by_capture_monster() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+        capture_monster(&mut harness, FUNGUS_ONE_MONSTER).unwrap();
+
+        let (world, player) = (&harness.world, harness.player);
+        let activity = ActivityId(FUNGUS);
+        assert_eq!(
+            is_captured(world, player, activity, FUNGUS_ONE_MONSTER),
+            Some(true)
+        );
+        assert_eq!(
+            is_captured(world, player, activity, FUNGUS_FIVE_MONSTER),
+            Some(false)
+        );
+        let unknown = is_captured(world, player, activity, MonsterId(21_010_101));
+        assert_eq!(unknown, None);
+    }
+
+    #[test]
+    fn gm_capture_skips_the_camp_and_cultivate_needs_a_held_fungus() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+        let player = harness.player;
+
+        assert_eq!(capture_by_gm(&mut harness.world, player, 2), Ok(()));
+        assert_eq!(capture_by_gm(&mut harness.world, player, 2), Ok(()));
+        assert_eq!(
+            capture_by_gm(&mut harness.world, player, 404),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(cultivate_by_gm(&mut harness.world, player, 2), Ok(()));
+        assert_eq!(
+            cultivate_by_gm(&mut harness.world, player, 5),
+            Err(Retcode::FAIL)
+        );
+
+        assert_eq!(held(&harness), [(2, true, 1)]);
+    }
+
+    #[test]
+    fn start_training_takes_the_held_cultivated_valid_fungus_as_candidates() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+        let start = |harness: &Harness| {
+            start_training(&harness.world, harness.player, TRAINING_DUNGEON).unwrap()
+        };
+
+        let empty = context(start(&harness));
+        assert_eq!(empty, FungusFighterDungeon::default());
+
+        gm(&mut harness, &[1, 2, 5], true);
+        gm(&mut harness, &[9], false);
+        let started = start(&harness);
+
+        assert_eq!(started.dungeon_id, TRAINING_DUNGEON);
+        assert_eq!(started.revise_level, None);
+        let context = context(started);
+        assert_eq!(context.candidates, BTreeSet::from([1, 5]));
+        assert_eq!(context.cur_round, 1);
+        assert_eq!((context.rand_index, context.monster_pool.len()), (0, 0));
+    }
+
+    #[test]
+    fn start_training_refuses_no_activity_an_unknown_dungeon_or_a_closed_stage() {
+        let closed = Harness::new();
+        let refused = start_training(&closed.world, closed.player, TRAINING_DUNGEON);
+        assert_eq!(refused, Err(Retcode::ACTIVITY_CLOSE));
+
+        let mut harness = Harness::new();
+        open(&mut harness);
+        let start =
+            |harness: &Harness, dungeon| start_training(&harness.world, harness.player, dungeon);
+        assert_eq!(start(&harness, PLOT_DUNGEON), Err(Retcode::FAIL));
+        let not_open = Err(Retcode::FUNGUS_FIGHTER_TRAINING_DUNGEON_NOT_OPEN);
+        assert_eq!(start(&harness, LATE_TRAINING_DUNGEON), not_open);
+
+        day(&mut harness, 2);
+        assert!(start(&harness, LATE_TRAINING_DUNGEON).is_ok());
+    }
+
+    #[test]
+    fn start_plot_keeps_the_picked_fungus_and_their_config_ids() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+        gm(&mut harness, &[5, 9, 10], true);
+
+        let picks = vec![9, 1, 5, 10];
+        let started = start_plot(&harness.world, harness.player, PLOT_DUNGEON, picks).unwrap();
+
+        assert_eq!(started.dungeon_id, PLOT_DUNGEON);
+        let context = context(started);
+        assert_eq!(context.fungus_ids, [9, 1, 5, 10]);
+        assert_eq!(
+            context.fungus_config_ids,
+            [10_001_031, 10_001_023, 10_001_027, 10_001_032]
+        );
+        assert_eq!(context.cur_round, 0);
+    }
+
+    #[test]
+    fn start_plot_refuses_each_bad_pick_with_officials_retcode() {
+        let closed = Harness::new();
+        let refused = start_plot(
+            &closed.world,
+            closed.player,
+            PLOT_DUNGEON,
+            vec![1, 5, 9, 10],
+        );
+        assert_eq!(refused, Err(Retcode::ACTIVITY_CLOSE));
+
+        let mut harness = Harness::new();
+        open(&mut harness);
+        gm(&mut harness, &[2, 5, 9, 10], true);
+        let start = |dungeon, picks: &[u32]| {
+            start_plot(&harness.world, harness.player, dungeon, picks.to_vec())
+        };
+
+        assert_eq!(start(PLOT_DUNGEON, &[1, 5, 9]), Err(Retcode::FAIL));
+        assert_eq!(start(TRAINING_DUNGEON, &[1, 5, 9, 10]), Err(Retcode::FAIL));
+        let stage_closed = Err(Retcode::FUNGUS_FIGHTER_PLOT_STAGE_NOT_OPEN);
+        assert_eq!(start(LATE_PLOT_DUNGEON, &[1, 5, 9, 10]), stage_closed);
+        let not_valid = Err(Retcode::FUNGUS_FIGHTER_FUNGUS_ID_CONFIG_NOT_VALID);
+        assert_eq!(start(PLOT_DUNGEON, &[1, 5, 9, 3]), not_valid);
+        assert_eq!(start(PLOT_DUNGEON, &[1, 5, 5, 10]), Err(Retcode::FAIL));
+        assert_eq!(start(PLOT_DUNGEON, &[1, 5, 9, 12]), Err(Retcode::FAIL));
+        assert_eq!(start(PLOT_DUNGEON, &[2, 5, 9, 10]), Err(Retcode::FAIL));
+        gm(&mut harness, &[1], false);
+        let uncultivated = Err(Retcode::FUNGUS_FIGHTER_FUNGUS_NOT_CULTIVATED);
+        let start = |picks: &[u32]| {
+            start_plot(&harness.world, harness.player, PLOT_DUNGEON, picks.to_vec())
+        };
+        assert!(
+            start(&[1, 5, 9, 10]).is_ok(),
+            "a locked fungus needs no cultivation"
+        );
+        assert_eq!(start(&[11, 5, 9, 10]), uncultivated);
+    }
+
+    #[test]
+    fn the_detail_lists_held_fungus_and_stages() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+        gm(&mut harness, &[5], true);
+        gm(&mut harness, &[1], false);
+
+        let detail = detail(&harness.world, harness.player, ActivityId(FUNGUS));
+
+        let Some(Detail::FungusFighterInfo(info)) = detail else {
+            panic!("no fungus fighter detail: {detail:?}");
+        };
+        let fungus = info.fungus_detail_list.iter();
+        let fungus: Vec<_> = fungus
+            .map(|held| (held.fungus_id, held.is_cultivate))
+            .collect();
+        assert_eq!(fungus, [(1, false), (5, true)]);
+        let plots = info.plot_stage_detail_list.iter();
+        let plots: Vec<_> = plots.map(|stage| (stage.stage_id, stage.is_open)).collect();
+        assert_eq!(plots, [(PLOT_STAGE, true), (LATE_PLOT_STAGE, false)]);
+        let trainings = info.training_dungeon_detail_list.iter();
+        let trainings: Vec<_> = trainings
+            .map(|dungeon| (DungeonId(dungeon.dungeon_id), dungeon.is_open))
+            .collect();
+        let expected = [(TRAINING_DUNGEON, true), (LATE_TRAINING_DUNGEON, false)];
+        assert_eq!(trainings, expected);
+    }
+}

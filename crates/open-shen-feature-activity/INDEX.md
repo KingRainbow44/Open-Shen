@@ -15,7 +15,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_activity`.
 - `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
   16), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`, `ExhibitionBin` and the
-  expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`; pinned by `proto/schema.lock`.
+  expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin` and the fungus fighter's
+  `FungusFighterDetailBin` and `FungusBin`; pinned by `proto/schema.lock`.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
@@ -28,7 +29,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   for the quest execs; a cond type nobody knows is false and logged once.
   - [ ] **In-game:** schedule an activity whose `DAYS_LESS` cond expires, play past that day, then
     look at the activity; the expired part shows as ended, matching the client's own countdown.
-- `src/dungeon_context.rs`: `ActivityDungeon` (official dungeon extra data, on the scene),
+- `src/dungeon_context.rs`: `ActivityDungeon` (official dungeon extra data, on the scene; the
+  fungus fighter's is `fungus_fighter.rs`'s),
   `DungeonStart`, `opening_of_type`, the effigy, effigy challenge V2 and slab loop start checks
   (official's, `ACTIVITY_CLOSE` without the opening activity, else `FAIL`), and the reads 053's
   bindings answer from: time limits, monster level, affixes by pool, V2 difficulty, camp reward.
@@ -58,6 +60,18 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     <end>`, with `<begin>` eight days before today's 04:00 reset and `<end>` a month after it,
     log in, then `tp -2302 225 -4228 3`; group 133209058 does not load and the expedition page
     shows its challenges closed.
+- `src/fungus_fighter.rs`: The `FUNGUS_FIGHTER` kind (official `FungusFighterActivity`, reduced):
+  held fungus with their capture order and cultivation in the record's detail, `is_captured` by
+  capture monster, `capture` (a camp open by its row's `unlockDay`,
+  `079#fungus-fighter-opening-execs`), the GM `capture_by_gm` and `cultivate_by_gm`,
+  `start_training` and `start_plot` with official's checks and the `FungusFighterDungeon`
+  context, and the detail's fungus and stage lists. Cultivation, the training runtime and round
+  settle are not built.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
+    <end>`, `<begin>` four days before now and `<end>` a month later (both like
+    `2026-11-22T05:00:00Z`), log in and open the event page of activity 2017; in chat
+    `fungus capture 1` and `fungus cultivate 1`, then reopen the page; fungus 1 shows as owned
+    and cultivated, still after a relog.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq`,
   `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
@@ -78,7 +92,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)
   and the schedule list built from a record.
 - `src/kind.rs`: `ActivityKind` (hooks, the login and daily refresh ones included, `base`),
-  `ActivityKinds` from the builder, `KINDS` (the expedition) and the type code lookup; a type
+  `ActivityKinds` from the builder, `KINDS` (the expedition and the fungus fighter) and the type code lookup; a type
   with no 3.4 code runs on the base.
   - [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
     activity of that type; the events menu shows it with its own page.
@@ -132,7 +146,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   - [ ] **In-game:** open an undesigned activity's menu and press its buttons; it loads empty, the
     buttons answer with the activity-closed message, and nothing hangs.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
-  trial levels among its rows).
+  trial levels, and a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons among its
+  rows).
 - `src/watcher.rs`: Activity watcher progress to the client, auto-granted watchers and
   `take_watcher_reward`.
   - [ ] **In-game:** schedule an activity with watchers, complete one watcher's goal and claim it

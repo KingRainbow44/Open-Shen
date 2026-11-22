@@ -9,6 +9,7 @@ use open_shen_resources::{
 use open_shen_types::{DungeonId, GroupId, Retcode, RewardId};
 
 use crate::calendar::schedule_day_index;
+use crate::fungus_fighter::FungusFighterDungeon;
 use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::record::Activities;
 
@@ -33,6 +34,7 @@ pub enum ActivityDungeon {
         difficulty: u32,
         conditions: Vec<u32>,
     },
+    FungusFighter(FungusFighterDungeon),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
