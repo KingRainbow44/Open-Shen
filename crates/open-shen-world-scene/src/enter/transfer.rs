@@ -379,14 +379,22 @@ mod tests {
             .world
             .resource_mut::<InfoHooks>()
             .may_enter
-            .push(|_, _, scene_id| scene_id != SceneId(3));
+            .push(|_, _, scene_id| scene_id != testing::ROOM);
         let reason = TransferReason::TransPoint;
+        let room = TransferDest::Pos {
+            scene_id: testing::ROOM,
+            pos: Vec3::ZERO,
+            rot: None,
+        };
 
-        assert_eq!(
-            begin_transfer(&mut harness.world, owner, waypoint(), reason),
-            Err(Retcode::FAIL)
-        );
+        let refused = begin_transfer(&mut harness.world, owner, room, reason);
+
+        assert_eq!(refused, Err(Retcode::FAIL));
         assert!(!is_entering(&harness.world, owner));
+
+        let started = begin_transfer(&mut harness.world, owner, waypoint(), reason);
+
+        assert!(matches!(started, Ok(TransferStart::Started(_))));
     }
 
     #[test]
