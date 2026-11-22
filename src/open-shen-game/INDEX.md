@@ -69,7 +69,9 @@ The game server: world tasks, login and save, offline operations.
   append and offline op relay
   (`mail.rs`), the mailbox executors (`mailbox.rs`), with feature-match registered the match
   intent executors on the region partition (a card game start refused until 074 is in the game),
-  `match.result` into `on_match_event` and the member and candidate team routes (`matching.rs`),
+  `match.result` into `on_match_event` in push order through one forwarding task, `wants_host`
+  from the world's mode and pre-enter slots, blacklists refilled on each sync, and the member and
+  candidate team routes (`matching.rs`),
   the `push.mail`, `mail.global`, `push.social`, `activity.changed` and `match.result`
   subscriptions (`push.rs`), and with `feature-social` the
   `SocialCall` executor,

@@ -8,12 +8,13 @@ use open_shen_transport::catalogue::game;
 use open_shen_transport::proto::{ActivityChangedNotify, NewMailNotify, SocialPushNotify};
 use open_shen_transport::{BrokerError, Delivery};
 use open_shen_types::Uid;
+use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tracing::debug;
 
 use super::mailbox::mail_data;
-use super::matching::on_match_result;
+use super::matching::forward_results;
 use crate::runtime::{RuntimeEnv, WorldHandle};
 
 /// Subscribes before returning, so a push sent once node lists this game is not missed.
@@ -33,6 +34,9 @@ pub(crate) async fn start(
     let matches = broker.topic_to(&game::MATCH_RESULT, broker.identity().id);
     let mut matches = broker.subscribe(&matches, Delivery::Fanout).await?;
 
+    let (match_results, queued) = mpsc::unbounded_channel();
+    env.login.spawn(forward_results(env.clone(), queued));
+
     Ok(tokio::spawn(async move {
         loop {
             tokio::select! {
@@ -42,7 +46,11 @@ pub(crate) async fn start(
                 Some(_) = globals.next() => on_global_mail(&env),
                 Some(push) = socials.next() => on_social_push(&env, push.message),
                 Some(push) = calendar.next() => on_calendar_changed(&env, push.message),
-                Some(push) = matches.next() => on_match_result(&env, push.message),
+                Some(push) = matches.next() => {
+                    if match_results.send(push.message).is_err() {
+                        debug!("match result dropped: its forwarder stopped");
+                    }
+                }
             }
         }
     }))
