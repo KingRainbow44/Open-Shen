@@ -513,7 +513,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetTeamServerGlobalValue" Player ABILITY Official M3 Zero;
     "SetVariableValue" Group CORE Reference M8 Zero;
     "SetWeatherAreaState" Scene CORE Official M5 Zero;
-    "SetWidgetClientDetectorCoolDown" Activity WIDGET Official M8 Zero;
+    "SetWidgetClientDetectorCoolDown" Activity WIDGET Official M8 MinusOne;
     "SetWorktopOptions" Gadget GADGET Official M2 Zero;
     "SetWorktopOptionsByGroupId" Gadget GADGET Official M2 Zero;
     "ShowClientGuide" Player CORE Official M2 Zero;
