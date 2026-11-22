@@ -72,7 +72,7 @@ The `player-core/teams` part: team presets and the active team written into the 
   `initEnterSceneAvatar`'s `specified_avatar_list` pick: each listed id's formal avatar in list
   order, cut to `max_specified_avatar_num`), `set_specified` (the pick leads `ActiveTeam` as
   `TeamMode::Specified`, over a quest lock held at entry; a later lock or unlock drops it; none
-  owned drops the list), `enter_scene` (world-scene's
+  owned drops the list), `may_enter` (official `beginEnterScene`: a listed scene needs one owned), `enter_scene` (world-scene's
   `joining` hook: the entered scene row's list, before the field is placed), `is_specified`.
   - [ ] **In-game:** with quest 35721 running and a full team, `tp 2252 216 -888 3` into dungeon
     2004 of quest 357 (scene 20020); the party shows only the traveler, and after leaving the

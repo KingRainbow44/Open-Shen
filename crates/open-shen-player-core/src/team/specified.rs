@@ -68,6 +68,16 @@ pub fn set_specified(world: &mut World, player: Entity, ids: &[AvatarId], max: u
     held
 }
 
+/// Official `beginEnterScene`: a listed scene refuses a player who owns none of its avatars.
+pub fn may_enter(world: &World, player: Entity, ids: &[AvatarId], max: u32) -> bool {
+    ids.is_empty()
+        || !specified_avatars(ids, max, |id| {
+            let avatar = avatar::by_id(world, player, id)?;
+            world.get::<ObjectGuid>(avatar).map(|guid| guid.0)
+        })
+        .is_empty()
+}
+
 pub fn is_specified(world: &World, player: Entity) -> bool {
     world.get::<SpecifiedTeam>(player).is_some()
 }
@@ -175,6 +185,17 @@ mod tests {
 
         assert!(!is_specified(&harness.world, player));
         assert_eq!(active_avatars(&harness.world, player), [aether, other]);
+    }
+
+    #[test]
+    fn a_listed_scene_admits_only_an_owner_of_a_listed_avatar() {
+        let mut harness = Harness::spawned();
+        full_team(&mut harness);
+        let player = harness.player;
+
+        assert!(may_enter(&harness.world, player, &[], 0));
+        assert!(may_enter(&harness.world, player, &TRAVELERS, 1));
+        assert!(!may_enter(&harness.world, player, &[LUMINE], 1));
     }
 
     #[test]
