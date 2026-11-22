@@ -1,7 +1,7 @@
 # Index of `open-shen-script-world-play/`
 
-The binding crate for world-play (plan 053): the gallery, seal battle and multistage `ScriptLib`
-functions, bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
+The binding crate for world-play (plan 053): the gallery, seal battle, multistage and tower
+defense `ScriptLib` functions, bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
 
 ## Notes
 
@@ -58,9 +58,15 @@ functions, bound into the core's `ScriptLib` through `open-shen-script`'s bindin
     and maximum: the option starts the battle, the begin and progress notifies arrive with max
     10 and radius 18, the monsters spawn, and it ends at its 100 s limit, but the client showed
     no radius, count or timer; kills not tried, the world level had lifted the wave to 84.)
+- `src/tower_defense.rs`: The mechanicus calls over world-play's `multistage::mechanicus` by
+  the key alone: building points, the monster pool, `SetMechanicusChallengeState` (always -1, no
+  card is picked) and `CreateFoundation` (spawns into the frame's group); the chess calls and
+  `CreateFoundations` answer official's failure, as no tower defense play is built. No in-game
+  check: no 7.2 script inits a mechanicus or chess play.
 - `src/testing.rs`: Test harness: the owner in scene 3, control group 9 with a seal gadget, a plain
   gadget and revive point 901, seven gallery rows (general, luminance stone, another scene,
   handball, coin collect, instable spray, char amusement football), the general row's four ability
   group lists and their groups, two coin collect skills and one instable spray buff, char amusement
   stage 1 with its three levels and `put_amusement_context`, the multistage stage event probes and
-  the `Record` probe.
+  the `Record` probe; mechanicus dungeon 7001 on scene 3 (`make_dungeon`) and group 9 gadget 93
+  outside its suite.

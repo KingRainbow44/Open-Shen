@@ -1069,3 +1069,6 @@ None.
   types, `ScoreUpdate` flags, the play's stop reason, stale plays after a group reload, the empty
   first level refused, and `CharAmusementTeamSwitch` with the game seam's lending. Tests seen
   failing first. In-game checks reworded and added unticked; not run.
+- [11-22-2026] (10:22:44) Built the mechanicus kind (`multistage/mechanicus.rs`) for 053 batch 19:
+  init by its param table, building points, the monster pool; `init` takes the init's param
+  table. Tests seen failing first. Chess stays unbuilt (062).

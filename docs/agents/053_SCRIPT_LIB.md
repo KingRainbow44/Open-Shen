@@ -2546,7 +2546,7 @@ foundation calls find `findPlay<SceneMultistagePlay>` and then its `TowerDefense
   unread (the point feeds the foundation part of the gadget, 048's unbuilt `FoundationComp`, and
   official's `onFoundationCreated` only logs without one). AnimeGamesLua binds four.
 - The chess and foundation calls answer their failure without reading the arguments: the play
-  they need cannot exist (051, chess unbuilt). They log at `debug!`.
+  they need cannot exist (051, chess unbuilt). Each logs its failure as any refused call.
 - `InitSceneMultistagePlay` now passes its `param_table` to 051's `init` as string keys with
   whole number values; the mechanicus kind reads `rounds` and `init_building_points`.
 - Catalogue: `CreateFoundation` and `CreateFoundations` move from the gadget crate to this one.
@@ -3816,3 +3816,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-22-2026] (05:25:40) Batch 17 review fixes: a test for the owner-less 0 of the curse, trap
   and gacha names, seen failing against a `NoPlayer` that propagates; 079's roguelike entry
   records the dungeon per level from `PlayerEnterSceneNotify`.
+- [11-22-2026] (10:22:44) Batch 19 built on `feat/script-tower-defense-bindings`: the mechanicus
+  calls and `CreateFoundation` in `tower_defense.rs`, the chess calls and `CreateFoundations` on
+  official's failure, the catalogue's fallbacks. Tests seen failing first. No in-game check: no
+  7.2 script inits a mechanicus or chess play (079#tower-defense-controller-scripts).

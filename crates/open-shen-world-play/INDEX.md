@@ -1,7 +1,7 @@
 # Index of `open-shen-world-play/`
 
 The world side of scene minigames (plan 051): galleries with their progress and kinds, seal
-battles on seal gadgets, and multistage plays with the char amusement kind.
+battles on seal gadgets, and multistage plays with the char amusement and mechanicus kinds.
 
 ## Notes
 
@@ -80,8 +80,13 @@ battles on seal gadgets, and multistage plays with the char amusement kind.
     5311 (scene 51008) loads, the wait screen names the first minigame (level 9, football
     gallery 28009) and lists the lent trial avatars, and after the 40 second preview the
     player is moved into the football room.
+- `src/multistage/mechanicus.rs`: Official `MechanicusMultistagePlay`'s init and points only:
+  `MechanicusPlay` (`rounds`, `init_building_points`, points by uid, the monster pool), its init
+  (a dungeon scene, both params, every uid in the scene), `add_building_points` (official's
+  not-in-battle, overflow and too-few refusals), the pool; its build, kill and card stages are
+  refused.
 - `src/multistage/mod.rs`: Official `SceneMultistagePlay` and `SceneMultistagePlayComp`:
-  `MultistageKind` (type 7 only), `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`
+  `MultistageKind` (types 1 and 7), `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`
   (official refusals), `find`, `start_stage` (the kind's init first, the stage timer on the
   scene clock), `end_stage`, `end`, the play and uid values, `MultistagePlayInfoNotify`, the
   stage end and end notifies, the stage start and end group events and the despawning hook; a
