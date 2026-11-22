@@ -103,6 +103,12 @@ and info hooks, and the moderation callout.
   scene, dungeon, world mp mode) and `FieldAvatars`, rewritten for every player on `Spawned`,
   `EnteredScene`, `LeftScene`, `SceneTeamChanged`, `SceneInitFinished`, `PlayerJoinedWorld`,
   `PlayerLeftWorld` and after `set_world_mp_mode`, written only when changed and never removed.
+  World-scene's `SceneUnlockFacts` (`scene_unlock_facts`: the unlocked world scenes and each
+  scene's forces of player-core's `SceneProgress`), written for the player on `Spawned` and on
+  its `SceneUnlocked`, `SceneLocked` and `ForceChanged`, only when changed.
+  - [ ] **In-game:** `quest accept 7514807 --force`, then `quest finish 7514807` (its finish exec
+    is `UNLOCK_PLAYER_WORLD_SCENE` 101); open the map, and its scene switch offers world scene
+    101, whose map opens. Relog; the map still offers scene 101.
   - [ ] **In-game:** as host, have a co-op match succeed and, before any guest arrives, open the
     Paimon menu; the in-world clock keeps running, and changing the world level is refused for
     co-op.
