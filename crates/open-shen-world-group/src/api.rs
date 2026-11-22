@@ -16,15 +16,15 @@ use crate::group::{
     PatternGroupIndex,
 };
 use crate::load::{
-    FinishUnload, UnloadReason, block_entry, is_dead, is_group_replaceable, load_group,
-    load_strategy_allows, on_finish_unload, scene_groups, unload_group,
+    FinishUnload, UnloadReason, WillUnloadPending, block_entry, is_dead, is_group_replaceable,
+    load_group, load_strategy_allows, on_finish_unload, scene_groups, unload_group,
 };
 use crate::persist::DeadGroups;
 use crate::records::GroupRecords;
 use crate::scripts::SceneGroups;
 use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member};
 use crate::suite::{SuiteState, suite_script};
-use crate::vm::lua_running;
+use crate::vm::{CurrentCall, lua_running};
 
 /// A block group wins over a pattern group holding the same id.
 pub fn find_group(world: &World, scene: Entity, group: GroupId) -> Option<Entity> {
@@ -335,10 +335,7 @@ fn replaced_groups(
 /// Official `Scene::findGroup`: a loaded group, else one loaded now, even while Lua runs.
 pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> Option<Entity> {
     if let Some(loaded) = find_group(world, scene, group) {
-        let unloading = world
-            .get::<Group>(loaded)
-            .is_some_and(|held| held.life == GroupLife::Unloading);
-        if !unloading || lua_running(world) {
+        if !finishes_on_find(world, loaded) {
             return Some(loaded);
         }
 
@@ -393,6 +390,19 @@ pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> O
     }
 }
 
+/// Unloading, unless its own Lua runs or a Lua call holds back its pending will-unload.
+fn finishes_on_find(world: &World, group: Entity) -> bool {
+    let unloading = world
+        .get::<Group>(group)
+        .is_some_and(|held| held.life == GroupLife::Unloading);
+    let own_call = world
+        .get_resource::<CurrentCall>()
+        .is_some_and(|call| call.group == group);
+    let stuck = lua_running(world) && world.get::<WillUnloadPending>(group).is_some();
+
+    unloading && !own_call && !stuck
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, Instant};
@@ -435,6 +445,17 @@ triggers = {
 init_config = { suite = 1 }
 suites = { { triggers = { "will_unload" }, rand_weight = 100 } }
 function action_will_unload(context, evt) Record(context, "will unload") end
+"#;
+
+    const SELF_FINDER: &str = r#"
+triggers = {
+    { config_id = 1, name = "will_unload", event = EventType.EVENT_GROUP_WILL_UNLOAD, source = "", action = "action_will_unload", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { triggers = { "will_unload" }, rand_weight = 100 } }
+function action_will_unload(context, evt)
+    Record(context, "found " .. tostring(FindOrLoad(context, 8)))
+end
 "#;
 
     const POS: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -524,6 +545,38 @@ function action_will_unload(context, evt) Record(context, "will unload") end
 
         assert!(fresh.is_some_and(|fresh| fresh != old));
         assert_eq!(harness.log(), ["7 will unload"]);
+    }
+
+    #[test]
+    fn another_groups_lua_finds_a_fresh_copy_of_a_group_still_unloading() {
+        let (mut harness, scene) = harness(&[(7, POS, FINDER), (8, POS, LOADED)], &[]);
+        let seven = harness.load(scene, 7);
+        let old = harness.load(scene, 8);
+        harness.log();
+        let notify = GroupEvent::new(
+            EventType::LuaNotify,
+            GroupTarget::Group(seven),
+            ScriptEvent::default(),
+        );
+        raise(&mut harness.world, notify);
+
+        unload_group(&mut harness.world, old, UnloadReason::OutOfRange);
+        harness.settle();
+
+        assert_eq!(harness.log(), ["7 found true", "8 loaded"]);
+        assert!(harness.group(scene, 8).is_some_and(|fresh| fresh != old));
+    }
+
+    #[test]
+    fn a_groups_own_will_unload_finds_the_copy_still_unloading() {
+        let (mut harness, scene) = harness(&[(8, POS, SELF_FINDER)], &[]);
+        let old = harness.load(scene, 8);
+
+        unload_group(&mut harness.world, old, UnloadReason::OutOfRange);
+        harness.settle();
+
+        assert_eq!(harness.log(), ["8 found true"]);
+        assert!(harness.group(scene, 8).is_none());
     }
 
     #[test]
