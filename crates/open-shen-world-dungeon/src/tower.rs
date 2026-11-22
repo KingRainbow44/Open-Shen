@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     TowerLevelStarCondData, TowerLevelStarCondNotify, TowerMiddleLevelChangeTeamNotify,
 };
 use open_shen_resources::TowerCond;
-use open_shen_types::{ConfigId, DungeonId, GroupId, Guid, PointId, Retcode, SceneId, Uid};
+use open_shen_types::{ConfigId, DungeonId, GroupId, Guid, PointId, Retcode, SceneId, Uid, Vec3};
 use open_shen_world_combat::{
     BuffId, FightProps, TeamBuffs, add_team_buff, del_all_buffs, del_team_buff_id,
 };
@@ -233,7 +233,7 @@ pub struct TowerEnterFailed {
 
 impl Event for TowerEnterFailed {}
 
-/// `set_up_team` changed the tower team; 032 puts `guids` on the field.
+/// `set_up_team` chose the tower team; the seam fields `guids`, then `field_team` or `keep_team`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TowerTeamSetUp {
     pub uid: Uid,
@@ -519,28 +519,10 @@ pub fn set_up_team(
         return Err(DungeonError::Rejected("the tower team is empty"));
     }
     let immediate = run.immediate;
-    let scene_id = world
-        .get::<DungeonScene>(scene)
-        .ok_or(DungeonError::NotInDungeon)?
-        .def
-        .scene_id;
-    let layout = world
-        .resource::<SceneLayouts>()
-        .0
-        .get(&scene_id)
-        .copied()
-        .ok_or(DungeonError::Rejected("the level scene has no layout"))?;
-    let current = current_avatar(world, player)
+    born_point(world, scene)?;
+    current_avatar(world, player)
         .ok_or(DungeonError::Rejected("the owner has no current avatar"))?;
 
-    if let Some(mut transform) = world.get_mut::<Transform>(current) {
-        transform.pos = layout.born_pos;
-        transform.rot = layout.born_rot;
-    }
-    if let Some(mut location) = world.get_mut::<PlayerLocation>(player) {
-        (location.pos, location.rot) = (layout.born_pos, layout.born_rot);
-        (location.last_valid_pos, location.last_valid_rot) = (layout.born_pos, layout.born_rot);
-    }
     send(
         world,
         Recipient::Player(owner),
@@ -553,6 +535,56 @@ pub fn set_up_team(
     }
     emit(world, TowerTeamSetUp { uid: owner, guids });
     Ok(())
+}
+
+fn born_point(world: &World, scene: Entity) -> Result<(Vec3, Vec3), DungeonError> {
+    let scene_id = world
+        .get::<DungeonScene>(scene)
+        .ok_or(DungeonError::NotInDungeon)?
+        .def
+        .scene_id;
+    world
+        .resource::<SceneLayouts>()
+        .0
+        .get(&scene_id)
+        .map(|layout| (layout.born_pos, layout.born_rot))
+        .ok_or(DungeonError::Rejected("the level scene has no layout"))
+}
+
+/// The seam put the new team on: the current avatar goes to the born point before the field sync.
+pub fn field_team(world: &mut World, player: Entity) -> Result<(), DungeonError> {
+    let scene = dungeon_of(world, player).ok_or(DungeonError::NotInDungeon)?;
+    let (pos, rot) = born_point(world, scene)?;
+    let current = current_avatar(world, player)
+        .ok_or(DungeonError::Rejected("the owner has no current avatar"))?;
+
+    if let Some(mut transform) = world.get_mut::<Transform>(current) {
+        (transform.pos, transform.rot) = (pos, rot);
+    }
+    if let Some(mut location) = world.get_mut::<PlayerLocation>(player) {
+        (location.pos, location.rot) = (pos, rot);
+        (location.last_valid_pos, location.last_valid_rot) = (pos, rot);
+    }
+    Ok(())
+}
+
+/// The seam kept the old team: it stays put, as no re-add tells the client of a move.
+pub fn keep_team(world: &mut World, player: Entity) {
+    let (Some(scene), Some(uid)) = (
+        dungeon_of(world, player),
+        world.get::<PlayerUid>(player).map(|uid| uid.0),
+    ) else {
+        return;
+    };
+    let Some(buff) = world
+        .get_mut::<TowerRun>(scene)
+        .filter(|run| run.uid == uid)
+        .and_then(|mut run| run.rebuff.take())
+    else {
+        return;
+    };
+    del_team_buff_id(world, player, buff);
+    put_on(world, player, buff);
 }
 
 fn owner_player(world: &World) -> Result<(Uid, Entity), DungeonError> {
@@ -1015,6 +1047,29 @@ mod tests {
         set_up(&mut harness, scene, 2).unwrap();
 
         assert_eq!(team_buffs(&harness), [FEAST]);
+    }
+
+    #[test]
+    fn a_kept_team_stays_put_and_takes_the_immediate_pick_at_once() {
+        let mut harness = Harness::new();
+        let level = TowerLevelPlan {
+            teams: teams(),
+            ..plan(TOWER, Vec::new())
+        };
+        let scene = enter_tower(&mut harness, level);
+        let player = harness.player(OWNER);
+        let current = on_field(&harness.world, player)[0];
+        let away = Vec3::new(50.0, 0.0, 50.0);
+        harness.world.get_mut::<Transform>(current).unwrap().pos = away;
+        add_buff(&mut harness.world, player, FEAST, false).unwrap();
+        del_all_buffs(&mut harness.world, player);
+
+        set_up_team(&mut harness.world, scene, 2).unwrap();
+        keep_team(&mut harness.world, player);
+
+        assert_eq!(harness.world.get::<Transform>(current).unwrap().pos, away);
+        assert_eq!(team_buffs(&harness), [FEAST]);
+        assert_eq!(harness.world.get::<TowerRun>(scene).unwrap().rebuff, None);
     }
 
     fn enter_tower(harness: &mut Harness, plan: TowerLevelPlan) -> Entity {

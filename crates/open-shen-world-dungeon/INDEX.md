@@ -126,8 +126,9 @@ settle and its countdown.
   change, challenge left times frozen at finish, every buff cleared at settle), `surrender` (a cancel), `add_buff` (a
   lasting pick kept for every arrival, an immediate one put on once) and `outcome` (stars at
   settle); `count_time` (official `TowerCountTimeStatus`), `set_up_team` (official
-  `forceSetUpTowerTeam`: the born point, `TowerMiddleLevelChangeTeamNotify`, `TowerTeamSetUp` for
-  the seam, the immediate pick again once the later team is on the field).
+  `forceSetUpTowerTeam`: `TowerMiddleLevelChangeTeamNotify`, `TowerTeamSetUp` for the seam), then
+  the seam's `field_team` (the born point, the immediate pick again once the later team is on the
+  field) or `keep_team` (no move, the pick again at once).
   - [ ] **In-game:** enter a Spiral Abyss chamber; the star conditions panel shows all three
     stars lit, the monsters show the chamber's level, and the blessing is on the team.
   - [ ] **In-game:** let a chamber's timer run under the first star's time; that star greys out

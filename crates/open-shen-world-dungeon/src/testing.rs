@@ -161,6 +161,7 @@ fn field_tower_team(world: &mut World, set_up: &crate::TowerTeamSetUp) {
         .collect();
     let player = world.resource::<PlayerIndex>().get(set_up.uid);
     if let (Some(player), Some(&current)) = (player, avatars.first()) {
+        crate::tower::field_team(world, player).unwrap();
         world
             .entity_mut(player)
             .insert(ActiveTeam { avatars, current });
