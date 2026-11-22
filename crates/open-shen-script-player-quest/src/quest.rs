@@ -1,15 +1,21 @@
 use open_shen_ecs::prelude::*;
+use open_shen_lua::ScriptEvent;
 use open_shen_lua::mlua::{self, Lua, Table};
+use open_shen_player_quest::event::ItemGivingFinished;
 use open_shen_player_quest::giving::activate_gadget;
 use open_shen_player_quest::{lua_notify, state};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, QuestId, Uid};
 use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_dungeon::def::Involve;
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::find_group;
 use open_shen_world_group::load::block_group_script;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::SceneRoot;
+use tracing::warn;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetQuestState", get_quest_state)?;
@@ -152,6 +158,36 @@ fn scene_owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
         .ok_or(ScriptError::NoPlayer(uid))
 }
 
+/// Official `onItemGivingReq`: a gadget hand-in fires its group in the player's current scene.
+pub(crate) fn on_item_giving_finished(world: &mut World, finished: &ItemGivingFinished) {
+    let Some(gadget) = finished.gadget else {
+        return;
+    };
+    let player = world.resource::<PlayerIndex>().get(finished.uid);
+    let Some(presence) = player.and_then(|player| world.get::<ScenePresence>(player)) else {
+        return;
+    };
+    let Some(group) = find_group(world, presence.scene, GroupId(gadget.group_id)) else {
+        warn!(
+            "gadget giving {} finished, but group {} is not in the scene",
+            finished.giving_id, gadget.group_id
+        );
+        return;
+    };
+
+    let evt = ScriptEvent {
+        param1: gadget.config_id.into(),
+        param2: finished.giving_id.into(),
+        uid: Some(finished.uid),
+        ..ScriptEvent::default()
+    };
+    let target = GroupTarget::Group(group);
+    raise(
+        world,
+        GroupEvent::new(EventType::GadgetGivingFinished, target, evt),
+    );
+}
+
 fn quest_state(cx: &ScriptCx, player: Entity, quest_id: u32) -> i64 {
     state(cx.world, player, QuestId(quest_id)).code().into()
 }
@@ -162,6 +198,8 @@ mod tests {
 
     use open_shen_ecs::prelude::{GameData, Outbox};
     use open_shen_lua::ScriptEvent;
+    use open_shen_player_quest::event::ItemGivingFinished;
+    use open_shen_player_quest::giving::GadgetGiving;
     use open_shen_player_quest::state::QuestState;
     use open_shen_proto::game::GivingRecordChangeNotify;
     use open_shen_resources::{DungeonRow, DungeonTables, ResourcePack, Table};
@@ -199,6 +237,30 @@ mod tests {
         let record = notify.giving_record.clone().unwrap();
         let told = (record.giving_id, record.group_id, record.config_id);
         assert_eq!(told, (GIVING, 7, 5));
+    }
+
+    #[test]
+    fn a_gadget_hand_in_raises_gadget_giving_finished_on_its_group_in_the_players_scene() {
+        let mut harness = Harness::new("");
+        let gadget = GadgetGiving {
+            group_id: 7,
+            config_id: 5,
+        };
+        let finished = |gadget| ItemGivingFinished {
+            uid: OWNER,
+            giving_id: GIVING,
+            gadget,
+        };
+        let elsewhere = harness.other_scene();
+        harness.enter(OWNER, elsewhere);
+        assert!(harness.finish_giving(finished(Some(gadget))).is_empty());
+
+        let scene = harness.scene();
+        harness.enter(OWNER, scene);
+        assert!(harness.finish_giving(finished(None)).is_empty());
+        let recorded = harness.finish_giving(finished(Some(gadget)));
+
+        assert_eq!(recorded, [format!("5 {GIVING} 1")]);
     }
 
     /// One `INVOLVE_ONLY_SINGLE` dungeon and one `INVOLVE_SINGLE_MULTIPLE`.

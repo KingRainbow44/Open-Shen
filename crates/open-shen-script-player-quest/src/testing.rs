@@ -6,6 +6,7 @@ use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
+use open_shen_player_quest::event::ItemGivingFinished;
 use open_shen_player_quest::state::QuestState;
 use open_shen_player_quest::{Gate, force_accept, state};
 use open_shen_proto::game::VisionType;
@@ -60,13 +61,20 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
 
 const BLOCK: &str = "groups = { { id = 7, pos = { x = 150, y = 0, z = 150 } } }";
 
-/// `EVENT_LUA_NOTIFY` runs `action_call`; gadget 5 is listed in no suite.
+/// `EVENT_LUA_NOTIFY` runs `action_call`, a gadget hand-in is recorded; gadget 5 is in no suite.
 const GROUP_7: &str = "\
 gadgets = { { config_id = 5, gadget_id = 70500000, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
-triggers = { { config_id = 100, name = \"call\", event = EventType.EVENT_LUA_NOTIFY, source = \"\",
-    action = \"action_call\", trigger_count = 0 } }
+triggers = {
+    { config_id = 100, name = \"call\", event = EventType.EVENT_LUA_NOTIFY, source = \"\",
+        action = \"action_call\", trigger_count = 0 },
+    { config_id = 101, name = \"given\", event = EventType.EVENT_GADGET_GIVING_FINISHED,
+        source = \"\", action = \"action_given\", trigger_count = 0 },
+}
 init_config = { suite = 1 }
-suites = { { triggers = { \"call\" }, rand_weight = 100 } }
+suites = { { triggers = { \"call\", \"given\" }, rand_weight = 100 } }
+function action_given(context, evt)
+    Record(context, evt.param1 .. \" \" .. evt.param2 .. \" \" .. evt.uid)
+end
 ";
 
 const MEET: VisionContext = VisionContext {
@@ -278,6 +286,14 @@ impl Harness {
     pub fn call_with(&mut self, evt: ScriptEvent) -> Vec<String> {
         let event = GroupEvent::new(EventType::LuaNotify, GroupTarget::Group(self.group), evt);
         raise(&mut self.world, event);
+        self.settle();
+
+        std::mem::take(&mut self.world.resource_mut::<Log>().0)
+    }
+
+    /// Emits `finished` as player-quest does after a hand-in and returns what it recorded.
+    pub fn finish_giving(&mut self, finished: ItemGivingFinished) -> Vec<String> {
+        emit(&mut self.world, finished);
         self.settle();
 
         std::mem::take(&mut self.world.resource_mut::<Log>().0)
