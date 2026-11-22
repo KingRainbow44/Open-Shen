@@ -149,8 +149,8 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   - [ ] **In-game:** blocked until something loads group 133001413 (scene 3, `dynamic_load`,
     Aster 2001; no bundle or console command loads it). Once loaded, `tp 1883 197 -1553 3` and
     submit Aster energy at BigAster 413001 (gadget 70900361); the server log shows
-    `ScriptLib.GadgetPlayUidOp` answering "has no gadget play", and no "is not bound" line for
-    `GetGadgetPlayUidValue` or `GadgetPlayUidOp`.
+    `ScriptLib.GadgetPlayUidOp` answering "the calling gadget has no gadget play", and no "is
+    not bound" line for `GetGadgetPlayUidValue` or `GadgetPlayUidOp`.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small gadget and monster pack
   with one area 4 ambush zone, controller scripts with their `Server/GadgetController.json` rows, the `Record` probe, the
   clock advance.

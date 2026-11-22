@@ -49,9 +49,15 @@ fn gadget_play_uid_op(
 
 /// Official `findGadgetComp` misses: only a server-only config adds the component.
 fn no_play(group_id: u32, config_id: u32) -> ScriptError {
+    // Config id 0 is the calling gadget in official, whatever the group id says.
+    let message = match config_id {
+        0 => "the calling gadget has no gadget play".to_owned(),
+        _ => format!("gadget {config_id} of group {group_id} has no gadget play"),
+    };
+
     ScriptError::BadArgument {
         name: "config_id",
-        message: format!("gadget {config_id} of group {group_id} has no gadget play"),
+        message,
     }
 }
 
