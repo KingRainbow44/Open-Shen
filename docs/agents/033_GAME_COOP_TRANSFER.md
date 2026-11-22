@@ -326,7 +326,7 @@ Times, in `[game.coop]`:
 | Key | Value | Source |
 |---|---|---|
 | `applying_window_ms` | 10000 | official `mp_apply_timer_` (`startS(10)`) |
-| `apply_ttl_ms` | the 7.2 client's apply prompt timeout; 20000 until recovered | recovered from the 7.2 client (Tasks) |
+| `apply_ttl_ms` | 10000 | the 7.2 client's apply prompt timeout, recovered at runtime: with two 7.2 clients the host's prompt auto-rejects after 10 s (the run-out check in `coop/INDEX.md`, 11-20) |
 | `enter_ttl_ms` | 60000 | official `getValidAllowEnterPlayerNum`: an allowance is valid while `timestamp + 60 > now` |
 
 `enter_ttl` runs from accept to arrival and covers the save and the gate's retries.
@@ -1254,8 +1254,9 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [x] `game.proto` messages per `010_INTERNAL_MESSAGES` and their entries in 010's lock file;
   catalogue constants for `mp.apply`, `mp.apply_result` and `home.enter` (renamed message) in
   011's table.
-- [ ] Recover the 7.2 client's co-op apply prompt timeout by runtime inspection or static analysis
-  of the 7.2 client, record how it was obtained, and set `apply_ttl_ms` from it.
+- [x] Recover the 7.2 client's co-op apply prompt timeout by runtime inspection or static analysis
+  of the 7.2 client, record how it was obtained, and set `apply_ttl_ms` from it. Runtime: 10 s
+  (`src/open-shen-game/src/config.rs`).
 - [x] `judge.rs`: refusal tests with `todo!()` bodies, watch them fail, implement.
 - [x] `admit.rs`: admission and slot tests on a test world, then `admit` and `host_admits`.
 - [x] `apply.rs`: two-world tests on the in-process broker, then the guest and host halves and
@@ -1815,3 +1816,11 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `a_host_disconnect_keeps_the_guests_for_the_120_s_hold` answers saves through the whole hold
   (up to a second before the kick), so no save backs off past `Coop::transferred`'s wait;
   `Coop::pass` sleeps instead of advancing paused time. No in-game check.
+- [11-22-2026] (11:35:07) `apply_ttl_ms` is 10000 on `fix/game-coop-apply-ttl`, recovered at
+  runtime: the run-out check with two 7.2 clients (`coop/INDEX.md`, ticked 11-20) saw the host's
+  prompt auto-reject after 10 s. The expiry timer starts as the notify leaves, so it can now land
+  before the host client's own decline, which is then answered `FAIL`; the run-out check is
+  unticked until a client shows that is harmless. Test: the config default, seen failing first;
+  `a_repeat_apply_does_not_notify_twice` and
+  `a_result_after_the_applying_window_still_reaches_the_guest` now give the host a 20 s
+  `apply_ttl`, since both need an apply that outlasts the 10 s applying window. Not run in-game.
