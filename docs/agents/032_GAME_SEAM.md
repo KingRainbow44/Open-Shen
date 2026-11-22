@@ -1882,3 +1882,13 @@ None.
   scene_id, group_id, config_id }` becomes `record(CodexInput::ViewpointUnlocked)` on the
   viewer's entity, in `seam/achievement.rs` with feature-achievement (official
   `PlayerCodexComp::onViewScenery`).
+- [11-21-2026] (19:08:02) Design for the `SceneUnlockFacts` writer on
+  `fix/game-scene-unlock-facts`: `seam/facts.rs` gains `scene_unlock_facts(scenes) ->
+  SceneUnlockFacts` (pure, tested: a scene with `ScenePoints.unlocked` set goes into
+  `unlocked_scenes`, a non-empty force set into `forces`, empty ones are left out) and
+  `write_scene_unlocks(world, player)`, which copies the player's `SceneProgress` (through
+  player-core's new `SceneProgress::iter`) and writes only on change. It runs on `Spawned` and on
+  `PlayerEvent` `SceneUnlocked`, `SceneLocked` and `ForceChanged`; 039's burst and
+  `resend_unlock_facts` then send `PlayerWorldSceneInfoListNotify` (official
+  `broadcastPlayerWorldSceneInfoListNotify` after `unlockPlayerWorldScene` and
+  `lockPlayerWorldScene`) and the force notifies. The send stays an in-game check.
