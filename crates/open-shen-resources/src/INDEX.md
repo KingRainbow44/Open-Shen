@@ -17,7 +17,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays), `ExplorationTables` for `Area::Exploration`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
-  `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`).
+  `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`) and `capture_tags`
+  (official `getMonsterTagsSet`).
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
   pack path, gadget configs by name (`BinOutput/Gadget/**`, the first in path order kept), level
   entity configs by name (`BinOutput/LevelEntity/**`, the same rule), the
@@ -99,7 +100,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `AvatarTables.open_configs`.
 - `binout/widget.rs`: `WidgetTables` for `Area::Widget`: `ConfigWidgetNew.json`'s `WidgetRow`s by
   material (`$type`, the legacy `ConfigWidget.json` `$type` of the same material, `cdGroup`,
-  `WidgetOccupyTag`s, the kind fields) and `CdGroupRow`s, the lunch box revive and heal sets;
+  `WidgetOccupyTag`s, the kind fields, `captureTagArray`) and `CdGroupRow`s, the lunch box revive and heal sets;
   either file absent loads empty.
 - `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
   and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z, not the 0.001-tolerant
@@ -220,7 +221,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `flat_props` (official base prop map order), `MonsterCurveRow`,
   `MonsterDescribeRow`, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id, `EnvAnimalWeightRow` with
-  `EnvAnimalWeight`; the monster and gather rows keep `exclude_weathers` raw.
+  `EnvAnimalWeight`; the monster and gather rows keep `exclude_weathers` raw; `CaptureRow` with
+  `CaptureTag` (the obfuscated 7.2 spelling read as aliases).
 - `excel/npc.rs`: `NpcRow`, the id alone.
 - `excel/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests, start quest and start time.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,

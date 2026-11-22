@@ -161,9 +161,9 @@ pub use excel::item::{
 };
 pub use excel::matching::{DraftPosition, DraftRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
 pub use excel::monster::{
-    AnimalDescribeRow, AnimalEntity, EnvAnimalGatherRow, EnvAnimalWeight, EnvAnimalWeightRow,
-    HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterMultiPlayerRow,
-    MonsterRow, MultiPlayerProp,
+    AnimalDescribeRow, AnimalEntity, CaptureRow, CaptureTag, EnvAnimalGatherRow, EnvAnimalWeight,
+    EnvAnimalWeightRow, HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
+    MonsterMultiPlayerRow, MonsterRow, MultiPlayerProp,
 };
 pub use excel::npc::NpcRow;
 pub use excel::personal_line::PersonalLineRow;
