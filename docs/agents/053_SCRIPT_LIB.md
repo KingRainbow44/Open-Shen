@@ -1939,8 +1939,9 @@ player of this world by uid.
   world-play's plugin: without it no gallery exists, so a gallery play is -1.
 - Catalogue: the eleven move from `stub only` to this crate. Failure values become official's:
   -1 for the adds and clears, 0 for the two reads.
-- Tests (`exhibition.rs`, the same world as "M8 activity bindings" with the owner standing in
-  scene 3 and one gallery row of scene 3):
+- Tests (`exhibition.rs`, the same world as "M8 activity bindings" with world-play added, the
+  owner standing in scene 3 on demand, a general gallery of scene 3 and a kill count challenge;
+  the world-side ends are emitted by hand):
   `a_key_write_reaches_the_scene_player_and_reads_back_by_id`,
   `a_key_write_is_minus_one_for_an_unknown_key_or_a_player_outside_the_scene`,
   `clearing_a_key_zeroes_the_replaceable_value_only`,
@@ -1948,6 +1949,7 @@ player of this world by uid.
   `clearing_a_permanent_series_is_0_and_any_other_series_minus_one`,
   `a_read_for_a_player_outside_the_world_is_0`,
   `after_success_writes_land_on_a_successful_gallery_settle_only`,
+  `after_success_writes_land_on_a_successful_challenge_finish`,
   `after_success_is_minus_one_for_a_bad_play_param_or_a_missing_play`.
 - In-game, on `exhibition.rs` in the crate's `INDEX.md`: the Sumeru nursery one-line puzzle of
   group 133301110 (scene 3) writing `Permanent_SumeruNurseryPlay_LevelCount` and reading 11601101
@@ -2121,7 +2123,7 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
   exploration bindings".
 - `open-shen-script-feature-activity` `activity.rs`: the five tests under "M8 activity
   bindings".
-- `open-shen-script-feature-activity` `exhibition.rs`: the eight tests under "M8 exhibition
+- `open-shen-script-feature-activity` `exhibition.rs`: the nine tests under "M8 exhibition
   bindings".
 - Per binding: one test where the binding has logic of its own (argument tables with optional
   fields); pure delegations get none (testing.md).
@@ -2261,7 +2263,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `GetActivityDayIndexByScheduleId`, `TryRecordActivityPushTips` and
   `GetTreasureSeelieDayByGroupId`, as designed under "M8 activity bindings", with its facade and
   game features; tests first.
-- [ ] `exhibition.rs` in `open-shen-script-feature-activity` with the eleven exhibition
+- [x] `exhibition.rs` in `open-shen-script-feature-activity` with the eleven exhibition
   functions, as designed under "M8 exhibition bindings"; the catalogue rows moved; tests first.
 - [ ] `SetPlayerStartGallery`, once 051's start takes a uid set; `AttachGalleryAbilityGroup`,
   `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists;
@@ -3015,3 +3017,12 @@ unless a binding crate is named; they exercise 046 and 048 too):
   branch and resets after the kill instead of failing on `{}`; the pack test pins the 7.2
   treasure seelie chest group; the scene 9 push tip check first moves group 199001071 to suite 3
   through quest 4007010. In-game checks still unticked, not run.
+- [11-22-2026 (00:01:40)] On `feat/script-exhibition-bindings`: the eleven exhibition functions bound in
+  `open-shen-script-feature-activity` `exhibition.rs`, each against official 3.4
+  `script_lib.cpp`, over 062's new `exhibition.rs`; the catalogue rows moved from `stub only`
+  with official failure values (-1 for the adds and clears, 0 for the reads). The crate now
+  depends on world-play and world-scene and subscribes to `ChallengeStarted`,
+  `ChallengeFinished`, `GalleryStarted` and `GallerySettled` for the `AfterSuccess` writes.
+  Agent picks: unknown keys and series refuse as bad arguments, `group_id` in a challenge
+  `play_param` is optional, and a gallery's held writes drop per settled uid. The nine binding
+  tests seen failing on `todo!()` first; one unticked in-game check on `exhibition.rs`, not run.

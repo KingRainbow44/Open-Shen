@@ -605,11 +605,12 @@ pub fn clear_replaceable(world: &mut World, player: Entity, id: ExhibitionId);
 pub fn clear_replaceable_by_key(world: &mut World, player: Entity, key: &str) -> Result<(), ExhibitionRefusal>;
 pub fn clear_permanent_series(world: &mut World, player: Entity, series: ExhibitionSeriesId) -> Result<(), ExhibitionRefusal>;
 
-/// Official `ExhibitionTemporaryData`: key writes per uid, held until a play succeeds.
-pub struct PendingExhibition(BTreeMap<Uid, BTreeMap<String, ExhibitionValue>>);
+/// Official `ExhibitionTemporaryData`: writes per uid, held until a play succeeds.
+pub struct PendingExhibition(BTreeMap<Uid, BTreeMap<ExhibitionId, ExhibitionValue>>);
 impl PendingExhibition {
-    pub fn add(&mut self, uid: Uid, key: &str, field: ExhibitionField, value: u32);
-    pub fn flush(&mut self, world: &mut World, uid: Uid);
+    pub fn add(&mut self, uid: Uid, id: ExhibitionId, field: ExhibitionField, value: u32);
+    pub fn flush(&mut self, world: &mut World, uid: Uid, player: Entity);
+    pub fn forget(&mut self, uid: Uid);
 }
 ```
 
@@ -623,9 +624,10 @@ impl PendingExhibition {
 - `clear_permanent_series` refuses a series with no recovered kind (`UnknownSeries`) or one not
   permanent (`NotPermanent`), else erases every value of the series (official
   `clearSeriesExhibitionData`).
-- `PendingExhibition::flush` adds the uid's held writes to that player through `add` (unknown
-  keys dropped with a warning, official's log) and forgets them; the caller drops the rest when
-  its play ends. 053's binding crate keys one per challenge or gallery and flushes on success.
+- `PendingExhibition` holds ids, the caller resolving the key first (official keeps the key and
+  resolves it at the flush; the key table is constant here, so the two agree). `flush` adds the
+  uid's held writes to that player through `add` and forgets them; `forget` drops them for a
+  failed play. 053's binding crate keys one per challenge or gallery and flushes on success.
 - Not built: official's watcher triggers (`TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` and
   `_REPLACEABLE_VALUE_SETTLE_NUM`, both absent from 061's handler table), the server-side writes
   (`ExhibitionServerTriggerType`, monster damage, element reactions) and settle scores, cards and
@@ -909,9 +911,8 @@ Unit tests:
   `an_unknown_series_takes_no_write`, `clearing_a_key_zeroes_only_the_replaceable_value`,
   `clearing_a_permanent_series_erases_its_values_and_refuses_any_other`,
   `the_recovered_keys_name_ids_of_known_series`,
-  `pending_writes_reach_the_player_only_when_flushed`,
-  `exhibitions_round_trip_through_the_save_part`,
-  `exhibitions_part_matches_the_golden_bytes`.
+  `pending_writes_reach_the_player_only_when_flushed_and_never_once_forgotten`,
+  `exhibitions_survive_a_relog`, `exhibitions_part_matches_the_golden_bytes`.
 - `lifecycle.rs`: `an_entry_opening_creates_a_record_and_adds_its_watchers`,
   `a_new_schedule_of_the_same_activity_replaces_the_old_record`,
   `a_closed_entry_settles_the_record_once_and_removes_its_watchers`,
@@ -1058,7 +1059,7 @@ entry, set through admin):
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
   `push_tips` (save field 16) and the info list, as designed under "Schedule reads and push
   tips"; 017's push tips and treasure seelie rows; tests first.
-- [ ] `exhibition.rs` with `Exhibitions`, the recovered key and series constants,
+- [x] `exhibition.rs` with `Exhibitions`, the recovered key and series constants,
   `PendingExhibition` and the `feature-activity/exhibitions` part, as designed under
   "Exhibitions"; tests first.
 
@@ -1152,3 +1153,12 @@ None.
   `ActivityInfo.activity_push_tips_data_list`, as designed under "Schedule reads and push tips";
   017's push tips and treasure seelie rows. Tests seen failing on `todo!()` first. Not built: tips
   started by a finished watcher, and `ActivityReadPushTipsReq`, which has no 7.2 command id.
+- [11-22-2026 (00:01:40)] On `feat/script-exhibition-bindings`, for 053's exhibition bindings (human,
+  2026-11-21: every `ScriptLib` function; orchestrator, pending human review: the component
+  lives here): `exhibition.rs` with `Exhibitions`, `ExhibitionId` and `ExhibitionSeriesId`,
+  the 12 recovered Lua keys and 6 series, `PendingExhibition` and the
+  `feature-activity/exhibitions` part, as designed under "Exhibitions"; the fixture gains the
+  `SUMMER_TIME_2_8` activity 2014. Agent picks: series kinds from the key prefix and the
+  activity watchers, and any group may write a recovered key (079). Tests seen failing on
+  `todo!()` first. Not built: exhibition watcher triggers (not in 061's table), server-side
+  writes, dungeon series, settle cards and scores.
