@@ -39,7 +39,7 @@ granting is player-core (055); teams outside the tower are 057.
   spelled as the generated proto names, `Retcode::NOT_IN_TOWER_LEVEL`), `ItemCount`.
 - 054_PLAYER_BASIC: `basic::is_open(&World, Entity, OpenStateId) -> bool`,
   `PlayerEventKind::OpenStateChanged { id, value }`, `DailyRules { reset_hour,
-  utc_offset_minutes }` for the schedule boundaries.
+  timezone }` for the schedule boundaries.
 - 055_PLAYER_ITEM: `item::grant(&mut World, Entity, &[ItemCount], ActionReason) -> GrantReport`
   with `ActionReason::{TOWER_FIRST_PASS_REWARD, TOWER_FLOOR_STAR_REWARD}`.
 - 056_PLAYER_AVATAR: `avatar::by_guid(&World, Entity, Guid) -> Option<Entity>`,
@@ -157,7 +157,7 @@ pub fn is_finished_entrance_floor(records: &TowerRecords, entrance: &[TowerFloor
   `closeTime`, local time strings). `current` picks the row whose first open time is at or before
   `now` and whose close time is after it, the highest `scheduleId` winning an overlap. Floors are
   the `floorList`s of every detail; the ones of the details already open count as open.
-- The strings carry no zone; 054's `DailyRules::utc_offset_minutes` turns them into instants, so
+- The strings carry no zone; 054's `DailyRules::timezone` turns them into instants, so
   the tower rolls over on the same day boundary as every daily reset. Parsing into zone-less
   times happens once at load in 017's row; the offset is applied per call.
 - The optional overlay `Server/TowerScheduleOverride.json` lets an operator pin one schedule id

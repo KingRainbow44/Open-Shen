@@ -264,8 +264,8 @@ requests (`HomeLimitedShopInfoReq`, `HomeLimitedShopGoodsListReq`, `HomeLimitedS
 run in the home world as crossings, so a visitor buys in another player's home with their own
 items, as officially. The rules 052 follows, from the 3.4 code:
 
-- Window (`HomeLimitedShopCommon::getShopTime`): from the week start, Monday 00:00 at 054's
-  configured UTC offset (`getWeekTime(now, 0)`; the 04:00 hour is inside the offsets),
+- Window (`HomeLimitedShopCommon::getShopTime`): from the week start, Monday 00:00 in 054's
+  configured time zone (`getWeekTime(now, 0)`; the 04:00 hour is inside the offsets),
   `CONST_VALUE_HOME_WEEKEND_DJINN_PARAM` holds the merchant gadget (77015005) and then the open,
   close and guest open offsets: 360000 s (Friday 04:00), 14400 s (Monday 04:00, so the close falls
   in the next week) and 446400 s (Saturday 04:00). This order is the one the official

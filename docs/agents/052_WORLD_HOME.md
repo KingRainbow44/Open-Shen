@@ -517,9 +517,9 @@ pub fn check_refresh(world: &mut World, now: UnixMillis);
 /// scenes (the merchant comes or goes) and schedules the next one.
 pub(crate) fn start_timer(world: &mut World);
 
-/// 030's preset copies `[game.daily] utc_offset_minutes` here; 054's `DailyRules` is player-side.
+/// 030's preset copies `[game.daily] timezone` here; 054's `DailyRules` is player-side.
 #[derive(Resource, Clone, Copy, Debug, Default)]
-pub struct HomeWeekClock { pub utc_offset_minutes: i16 }
+pub struct HomeWeekClock { pub timezone: TimeZone }
 
 /// 030's preset builds this from `[game.home] limited_shop_pools`, for packs without the table.
 #[derive(Resource, Clone, Debug, Default)]
@@ -530,7 +530,7 @@ pub fn pool_rows<'a>(tables: &'a HomeTables, fallback: &'a HomeShopPools)
 
 pub struct ShopTime { pub open: UnixMillis, pub close: UnixMillis, pub guest_open: UnixMillis }
 /// Official getShopTime; `params` is `CONST_VALUE_HOME_WEEKEND_DJINN_PARAM`.
-pub fn shop_time(now: UnixMillis, utc_offset_minutes: i16, params: &[u32]) -> ShopTime;   // pure
+pub fn shop_time(now: UnixMillis, zone: TimeZone, params: &[u32]) -> ShopTime;   // pure
 /// Official isOpen for `uid` (owner or visitor); `Err` is `HomeLimitedShopClose`.
 pub fn check_open(world: &World, uid: Uid, now: UnixMillis) -> Result<ShopTime, Retcode>;
 /// This period's goods id and bought count, all buyers.
