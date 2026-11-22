@@ -130,7 +130,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   scrambled `chestGroupId` read as an alias), `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
   `ActivityMistTrialLevelRow` and
-  `ActivityTables` (with `effigy` and `slab`), all nine files optional.
+  `ActivityTables` (with `effigy`, `slab` and `fungus`), all nine files optional.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
@@ -181,6 +181,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `InvestigationMonsterRow` (`MapMarkCreateType`, `MapMarkCreateCondition`).
 - `excel/feature_tag.rs`: `FeatureTagGroupRow` and `FeatureTagGroups`, tag ids by
   `featureTagGroupID` with the zero padding dropped.
+- `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus, camp, base, training dungeon and plot
+  dungeon rows, every file optional) and `by_capture_monster`.
 - `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows: `GachaBannerRow` (no window),
   `GachaPoolRow`, `GachaProbRuleRow` with the optional Capturing Radiance `GachaRadianceRow`,
   `GachaTokenDropRow`, and the 3.4 `GachaType`, `GachaItemParentType`, `GachaItemType` codes.

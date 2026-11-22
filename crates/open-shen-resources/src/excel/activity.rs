@@ -3,6 +3,7 @@ use serde::Deserialize;
 
 use crate::error::PackError;
 use crate::excel::effigy::{EffigyTables, SlabTables};
+use crate::excel::fungus_fighter::FungusTables;
 use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::excel::watcher::TriggerConfig;
@@ -468,6 +469,7 @@ pub struct ActivityTables {
     pub mist_trial_levels: Table<ActivityMistTrialLevelRow>,
     pub effigy: EffigyTables,
     pub slab: SlabTables,
+    pub fungus: FungusTables,
 }
 
 impl ActivityTables {
@@ -486,6 +488,7 @@ impl ActivityTables {
             mist_trial_levels: table(pack, MIST_TRIAL_LEVEL_EXCEL, &mut errors),
             effigy: EffigyTables::load(pack, &mut errors),
             slab: SlabTables::load(pack, &mut errors),
+            fungus: FungusTables::load(pack, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -509,6 +512,7 @@ impl ActivityTables {
         ];
         counts.extend(self.effigy.row_counts());
         counts.extend(self.slab.row_counts());
+        counts.extend(self.fungus.row_counts());
         counts
     }
 }

@@ -12,6 +12,7 @@ pub(crate) mod dungeon;
 pub(crate) mod effigy;
 pub(crate) mod exploration;
 pub(crate) mod feature_tag;
+pub(crate) mod fungus_fighter;
 pub(crate) mod gacha;
 pub(crate) mod gadget;
 pub(crate) mod gallery;
