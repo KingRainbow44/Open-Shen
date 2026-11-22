@@ -224,14 +224,7 @@ impl Vm {
             Some(env) => env,
             None => self.run(path)?,
         };
-        let script = match self.cache.group(path) {
-            Some(script) => script,
-            None => {
-                let script = Arc::new(extract_group(group, &TableReader::root(env.clone(), path))?);
-                self.cache.set_group(path, script.clone());
-                script
-            }
-        };
+        let script = group_script(&self.cache, group, path, env.clone())?;
         self.keep(key, path, env, Some(script.clone()))?;
         Ok(script)
     }
@@ -453,7 +446,11 @@ pub fn run_chunk_in_call(lua: &Lua, key: &ChunkKey, path: &str) -> Result<Table,
 }
 
 /// A group chunk run from a binding holding `&Lua`, in the call's budget; `load_group` adopts it.
-pub fn load_group_chunk(lua: &Lua, scene: SceneId, group: GroupId) -> Result<(), LuaError> {
+pub fn load_group_chunk(
+    lua: &Lua,
+    scene: SceneId,
+    group: GroupId,
+) -> Result<Arc<GroupScript>, LuaError> {
     let path = format!("Scene/{scene}/scene{scene}_group{group}.lua");
     let key = ChunkKey::Group(group);
     let Some(loader) = lua
@@ -465,18 +462,36 @@ pub fn load_group_chunk(lua: &Lua, scene: SceneId, group: GroupId) -> Result<(),
     let result = registered_env(lua, &key)
         .map_err(|error| loader.load_error(&error, &path))
         .and_then(|env| match env {
-            Some(_) => Ok(()),
+            Some(env) => Ok(env),
             None => {
                 let env = run_chunk(lua, &loader, &path)?;
                 lua.named_registry_value::<Table>(ENVS_REGISTRY)
-                    .and_then(|envs| envs.raw_set(format!("{key:?}"), env))
-                    .map_err(|error| loader.load_error(&error, &path))
+                    .and_then(|envs| envs.raw_set(format!("{key:?}"), env.clone()))
+                    .map_err(|error| loader.load_error(&error, &path))?;
+                Ok(env)
             }
-        });
+        })
+        .and_then(|env| group_script(&loader.cache, group, &path, env));
     if let Err(error) = &result {
         loader.cache.report(&path, error);
     }
     result
+}
+
+/// The cache's struct, else one extracted from `env` and cached: idle structs get evicted.
+fn group_script(
+    cache: &ScriptCache,
+    group: GroupId,
+    path: &str,
+    env: Table,
+) -> Result<Arc<GroupScript>, LuaError> {
+    if let Some(script) = cache.group(path) {
+        return Ok(script);
+    }
+
+    let script = Arc::new(extract_group(group, &TableReader::root(env, path))?);
+    cache.set_group(path, script.clone());
+    Ok(script)
 }
 
 fn registered_env(lua: &Lua, key: &ChunkKey) -> mlua::Result<Option<Table>> {
@@ -599,6 +614,8 @@ fn test_vm_with(files: &[(&str, &str)], limits: VmLimits) -> Vm {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use super::*;
 
     const KEY: ChunkKey = ChunkKey::Group(GroupId(7));
@@ -836,6 +853,40 @@ end";
         vm.load_group(SceneId(1), GroupId(8)).unwrap();
         assert!(vm.has_function(&ChunkKey::Group(GroupId(8)), "Sum"));
         assert_eq!(EIGHT_RUNS.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn a_group_chunk_loaded_from_a_binding_hands_back_its_script_after_an_eviction() {
+        let mut vm = test_vm(&[
+            (
+                "Scene/1/scene1_group7.lua",
+                "function action_call(context, evt) return SuitesOfEight(context) end",
+            ),
+            (
+                "Scene/1/scene1_group8.lua",
+                "suites = { { rand_weight = 100 }, { rand_weight = 100 } }",
+            ),
+        ]);
+        let suites_of_eight = vm
+            .lua()
+            .create_function(|lua, _: Value| {
+                let script =
+                    load_group_chunk(lua, SceneId(1), GroupId(8)).map_err(mlua::Error::external)?;
+                Ok(script.suites.len())
+            })
+            .unwrap();
+        vm.install_global("SuitesOfEight", Value::Function(suites_of_eight))
+            .unwrap();
+        vm.load_group(SceneId(1), GroupId(7)).unwrap();
+        vm.load_group(SceneId(1), GroupId(8)).unwrap();
+        vm.unload(&ChunkKey::Group(GroupId(8)));
+        assert_eq!(vm.cache.evict_idle(Duration::ZERO, Instant::now()), 1);
+
+        let event = ScriptEvent::default();
+        let suites = vm.action(&KEY, "action_call", &mut (), &context(), &event);
+
+        assert_eq!(suites.unwrap(), 2);
+        assert!(vm.cache.group("Scene/1/scene1_group8.lua").is_some());
     }
 
     const BUMP: &str = "count = 0\nfunction Bump(context) count = count + 1 return count end";
