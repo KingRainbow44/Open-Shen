@@ -109,11 +109,7 @@ pub(crate) struct MpRefusal {
 
 /// Official `checkMpModeAvailability` as far as built: the quest check, then the dungeon's.
 pub(crate) fn mp_mode_available(world: &World, player: Entity) -> Result<(), MpRefusal> {
-    let rows = &world.resource::<GameData>().0.quest().subs;
-    let blocking = world
-        .get::<QuestBook>(player)
-        .map(|book| mp_block_quests(book.quests(), rows))
-        .unwrap_or_default();
+    let blocking = blocking_quests(world, player);
     if !blocking.is_empty() {
         return Err(MpRefusal {
             retcode: Retcode::MP_QUEST_BLOCK_MP,
@@ -125,6 +121,15 @@ pub(crate) fn mp_mode_available(world: &World, player: Entity) -> Result<(), MpR
     let refusal = dungeon.and_then(dungeon_refusal);
 
     refusal.map_or(Ok(()), Err)
+}
+
+/// Official `mp_block_quest_set_`, which both the co-op and the home checks refuse on.
+pub(crate) fn blocking_quests(world: &World, player: Entity) -> Vec<u32> {
+    let rows = &world.resource::<GameData>().0.quest().subs;
+    world
+        .get::<QuestBook>(player)
+        .map(|book| mp_block_quests(book.quests(), rows))
+        .unwrap_or_default()
 }
 
 /// Official `PlayerQuestComp::checkMpModeAvailability`: the started `isMpBlock` sub quests.
