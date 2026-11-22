@@ -1639,13 +1639,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     places one) and catch it within 2 s; it vanishes and item 100072 is in the bag. The console
     spawns on the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s
     after the spawn.
-  - [ ] **In-game:** `tp 2154 282 -282 3` in clear weather and stand still until
-    `scene_env_animal.rs` places a butterfly 5 to 40 m away; walk more than 40 m from it and
-    wait 7 s; it disappears.
-  - [ ] **In-game:** `tp 2154 282 -282 3` in clear weather, wait for a spawned butterfly, then
-    stay between 5 m and 40 m from it for 61 s; it flies off (gather escape) without a death.
-  - [ ] **In-game:** `tp 2154 282 -282 3` in clear weather, wait for a spawned butterfly, then
-    step within 4 m of it; it flies off and is gone within 3 s.
+  - [ ] **In-game:** `tp -358 202 -695 3` (a butterfly zone in a sunny weather area) and stand
+    still until `scene_env_animal.rs` places a butterfly 5 to 40 m away; walk more than 40 m
+    from it and wait 7 s; it disappears.
+  - [ ] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then stay between 5 m
+    and 40 m from it for 61 s; it flies off (gather escape) without a death.
+  - [ ] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then step within 4 m
+    of it; it flies off and is gone within 3 s.
 - `interact/`:
   - [ ] **In-game:** walk toward a chest and press interact at the first moment the client offers
     it, from several angles; the server never answers `DISTANCE_LONG` and logs no beyond-distance
@@ -2652,3 +2652,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   that data for scenes 3, 4 and 9, so 049's `scene_env_animal.rs` now builds it. The three
   blocked `env_animal.rs` checks are runnable at `tp 2154 282 -282 3`. In-game checks recorded,
   not run.
+- [11-21-2026] (20:43:15) Env animal review fixes: the alive-time leave is now `Leave::Timeout`,
+  which hands a scene spawn's zone slot back (official `onEnvAnimalTimeout`, which does have a
+  caller in 3.4). The butterfly checks move to `tp -358 202 -695 3`: the old point's zone names
+  level-1 area 4 but lies in 7.2 area 3, which 049 now corrects at load. In-game checks
+  recorded, not run.

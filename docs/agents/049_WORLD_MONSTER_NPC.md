@@ -1404,3 +1404,11 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   slot 4, `GROUP` distance then cap). Nine spawner tests, seen failing first, and pack load
   assertions for the new reads. In-game checks recorded,
   not run.
+- [11-21-2026] (20:43:15) Scene env animal review fixes: each animal counts for every group in
+  range; the rules refuse what official `checkEnvAnimalConfig` refuses; a timed-out gadget frees
+  its zone slot (`EnvAnimalZone`, `release`); 017's load moves animal zones to the 7.2 level-1
+  polygon around them (42 of scene 3's zones disagreed); `enable_scene_env_animals` and
+  `clear_scene_env_animals` back 053's `SwitchSceneEnvAnimal`, now bound in
+  `open-shen-script-world-gadget`. Checks moved to butterfly zone 165 and Inazuma crab zone 260;
+  the rain check waits on a weather command. Tests seen failing first; in-game checks recorded,
+  not run.
