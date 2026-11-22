@@ -833,3 +833,34 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   is not built: no 7.2 command was recovered, so it is open question 1.
 - [11-21-2026] (15:47:09) Dropped the talk-offered quest in-game check from this list and
   `cond_meet.rs`'s entry: no 7.2 `Server/QuestAccept.json` row has a `COMPLETE_TALK` accept cond.
+- [11-22-2026] (00:05:19) Gadget givings design on `feat/script-world-records-bindings` (053's
+  `world-records` batch, orchestrator pick), each after official 3.4 `PlayerGivingComp`:
+  - `GivingRecord` gains `gadget: Option<GadgetGiving>`, `GadgetGiving { group: u32, config: u32,
+    materials: BTreeMap<ItemId, u32> }` (official `is_gadget_giving`, `group_id`, `config_id`,
+    `material_cnt_map`); saved as `GivingRecordBin` fields 4 to 7 and sent on `GivingRecord`
+    (`is_gadget_giving`, `group_id`, `config_id`, `material_count_map`). `GivingRow` reads
+    `isTakeBack`.
+  - `activate_gadget(world, player, giving, group, config) -> Result<(), Retcode>` (official
+    `activeGadgetItemGiving`): no row `FAIL`; a finished record of a non-repeatable row `FAIL`; a
+    finished record of an `isTakeBack` row still holding materials `FAIL` (take back first); else
+    the record restarts unfinished as a gadget giving with the group and config and no materials,
+    `last_group` kept, and `GivingRecordChangeNotify`. No quest accept, unlike `activate`.
+  - `ItemGivingReq`: after the row check, a gadget record whose row is not `GIVING_TYPE_GADGET` is
+    `FAIL`. On success a gadget record keeps the offered item map as its materials, and after
+    `ItemGivingFinished` the event `GadgetGivingChanged { uid, giving_id, group_id, config_id,
+    change: Finished }` is emitted.
+  - `TakeBackGivingItemReq` (7.2 cmd 9292, `Rsp` 29228), `FAIL` in official order: no row, row not
+    `isTakeBack`, no record, record not a gadget giving, row not `GIVING_TYPE_GADGET`, record not
+    finished, no materials, no scene. Then the materials clear, `GadgetGivingChanged { change:
+    TakenBack }`, and they are granted back with the stack limit (`GIVING_TAKE_BACK`). No record
+    notify and the record stays finished, as official.
+  - `gadget_items(world, player, giving) -> Option<Vec<ItemId>>` (official `getGivingItemList`):
+    the material ids, ascending; `None` without the row, for a row not `GIVING_TYPE_GADGET`, or
+    without a record.
+  - 053's `script-player-quest` raises `GadgetGivingChanged` on the group of that id in the
+    player's current scene: `EVENT_GADGET_GIVING_FINISHED` (113, `param1` config, `param2` giving,
+    `uid`) or `EVENT_GADGET_GIVING_TAKEBACK` (115, same without `uid`).
+  - Unit tests: `activate_gadget`'s refusals and restart, the gadget branch filling the materials
+    and emitting the event, the type mismatch refusal, the take back order and refund, the item
+    list, and the save round trip. In-game: echo conch group 199001018 (scene 9), blocked on
+    `ItemGivingReq`'s 7.2 recovery.

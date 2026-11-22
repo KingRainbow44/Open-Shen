@@ -71,6 +71,10 @@ message GivingRecordBin {
   uint32 giving_id = 1;
   bool finished = 2;
   uint32 last_group = 3;
+  bool gadget = 4;
+  uint32 group_id = 5;
+  uint32 config_id = 6;
+  map<uint32, uint32> materials = 7;
 }
 
 // The `player-quest/daily-tasks` part.

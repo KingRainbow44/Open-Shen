@@ -3,33 +3,43 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::item::{Cost, check_cost, pay};
+use open_shen_player_core::item::{ActionReason, Cost, check_cost, grant_with_stack_limit, pay};
 use open_shen_proto::game::{self as wire, ActionReasonType};
 use open_shen_resources::{
     GivingGroupRow, GivingMethod, GivingRow, GivingType, QuestCond, QuestCondType, QuestContent,
     QuestExec, Table,
 };
-use open_shen_types::{ItemCount, ItemId, Retcode};
+use open_shen_types::{ItemCount, ItemId, Retcode, Uid};
 use tracing::debug;
 
 use crate::cond::CondCx;
 use crate::content::{ContentCx, ContentEvent, Step, first_is};
-use crate::event::ItemGivingFinished;
+use crate::event::{GadgetGivingChange, GadgetGivingChanged, ItemGivingFinished};
 use crate::exec::{ExecCx, ExecError, ExecParams};
 use crate::notify::{audience, uid};
 use crate::reads::WorldReads;
 use crate::tables;
 use crate::trigger::{accept_by_cond, update};
 
-/// Giving id to its record; only quest givings, gadget givings are not built.
+/// Giving id to its record, quest and gadget givings alike.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Givings(pub(crate) BTreeMap<u32, GivingRecord>);
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct GivingRecord {
     pub finished: bool,
     /// The group a `VAGUE_GROUP` offer matched, else 0.
     pub last_group: u32,
+    pub gadget: Option<GadgetGiving>,
+}
+
+/// Official `is_gadget_giving` with its `group_id`, `config_id` and `material_cnt_map`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct GadgetGiving {
+    pub group: u32,
+    pub config: u32,
+    /// What the offer handed over, returned by `TakeBackGivingItemReq`.
+    pub materials: BTreeMap<ItemId, u32>,
 }
 
 /// Official `activeItemGiving`: an unknown row or a finished one-off refuses, else it restarts.
@@ -47,11 +57,65 @@ pub fn activate(world: &mut World, player: Entity, giving: u32) -> Result<(), Re
         return Err(Retcode::FAIL);
     }
     record.finished = false;
-    let record = *record;
+    let record = record.clone();
 
-    tell(world, player, giving, record, false);
+    tell(world, player, giving, &record, false);
     accept_by_cond(world, player, QuestCondType::ItemGivingActived, None);
     Ok(())
+}
+
+/// Official `activeGadgetItemGiving`: no quest accept, and untaken materials refuse a restart.
+pub fn activate_gadget(
+    world: &mut World,
+    player: Entity,
+    giving: u32,
+    group: u32,
+    config: u32,
+) -> Result<(), Retcode> {
+    let data = tables(world);
+    let row = data
+        .quest()
+        .giving
+        .givings
+        .get(giving)
+        .ok_or(Retcode::FAIL)?;
+    let mut givings = world.get_mut::<Givings>(player).ok_or(Retcode::FAIL)?;
+    if let Some(held) = givings.0.get(&giving).filter(|held| held.finished) {
+        let untaken = held
+            .gadget
+            .as_ref()
+            .is_some_and(|gadget| !gadget.materials.is_empty());
+        if !row.is_repeatable || (row.is_take_back && untaken) {
+            return Err(Retcode::FAIL);
+        }
+    }
+
+    let record = givings.0.entry(giving).or_default();
+    record.finished = false;
+    record.gadget = Some(GadgetGiving {
+        group,
+        config,
+        materials: BTreeMap::new(),
+    });
+    let record = record.clone();
+
+    tell(world, player, giving, &record, false);
+    Ok(())
+}
+
+/// Official `getGivingItemList`: `None` without the row, for a quest row or without a record.
+pub fn gadget_items(world: &World, player: Entity, giving: u32) -> Option<Vec<ItemId>> {
+    let data = tables(world);
+    let row = data.quest().giving.givings.get(giving)?;
+    if row.giving_type != GivingType::Gadget {
+        return None;
+    }
+
+    let record = world.get::<Givings>(player)?.0.get(&giving)?;
+    let Some(gadget) = &record.gadget else {
+        return Some(Vec::new());
+    };
+    Some(gadget.materials.keys().copied().collect())
 }
 
 /// Official `deactiveItemGiving`.
@@ -68,7 +132,7 @@ pub fn deactivate(world: &mut World, player: Entity, giving: u32) {
         ..record
     };
 
-    tell(world, player, giving, told, true);
+    tell(world, player, giving, &told, true);
 }
 
 /// Official `onItemGivingReq`'s method check; `Ok` holds the matched group, 0 unless vague.
@@ -152,8 +216,8 @@ fn give(
         return Err(Retcode::ITEM_COUNT_NOT_ENOUGH);
     }
     let givings = world.get::<Givings>(player);
-    let record = givings.and_then(|givings| givings.0.get(&giving).copied());
-    let record = record.ok_or(Retcode::GIVING_NOT_ACTIVED)?;
+    let record = givings.and_then(|givings| givings.0.get(&giving).cloned());
+    let mut record = record.ok_or(Retcode::GIVING_NOT_ACTIVED)?;
     if record.finished {
         return Err(Retcode::GIVING_IS_FINISHED);
     }
@@ -163,6 +227,9 @@ fn give(
         .givings
         .get(giving)
         .ok_or(Retcode::NOT_FOUND_CONFIG)?;
+    if record.gadget.is_some() && row.giving_type != GivingType::Gadget {
+        return Err(Retcode::FAIL);
+    }
     if (WorldReads::of(world).location)(world, player).is_none() {
         return Err(Retcode::FAIL);
     }
@@ -179,14 +246,17 @@ fn give(
     } else if row.is_repeatable {
         return Err(Retcode::FAIL);
     }
-    let record = GivingRecord {
-        finished: true,
-        last_group: group,
-    };
-    if let Some(mut givings) = world.get_mut::<Givings>(player) {
-        givings.0.insert(giving, record);
+    record.finished = true;
+    record.last_group = group;
+    if let Some(gadget) = &mut record.gadget {
+        for (&item, &count) in &offer {
+            gadget.materials.entry(item).or_insert(count);
+        }
     }
-    tell(world, player, giving, record, false);
+    if let Some(mut givings) = world.get_mut::<Givings>(player) {
+        givings.0.insert(giving, record.clone());
+    }
+    tell(world, player, giving, &record, false);
     accept_by_cond(world, player, QuestCondType::ItemGivingFinished, None);
     update(world, player, ContentEvent::ItemGiving { giving });
     if let Some(uid) = uid(world, player) {
@@ -197,6 +267,10 @@ fn give(
                 giving_id: giving,
             },
         );
+        if let Some(gadget) = &record.gadget {
+            let change = GadgetGivingChange::Finished;
+            emit(world, gadget_change(uid, giving, gadget, change));
+        }
     }
 
     if row.giving_type == GivingType::Quest && row.is_repeatable && row.is_reset {
@@ -205,8 +279,83 @@ fn give(
     Ok(group)
 }
 
+pub(crate) fn on_take_back(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: wire::TakeBackGivingItemReq,
+) -> wire::TakeBackGivingItemRsp {
+    let taken = take_back(world, ctx.player, req.giving_id);
+
+    wire::TakeBackGivingItemRsp {
+        retcode: taken.err().unwrap_or(Retcode::SUCC).0,
+        giving_id: req.giving_id,
+        ..Default::default()
+    }
+}
+
+/// Official `onTakeBackGivingItemReq`: every refusal is `FAIL`, and the record stays finished.
+fn take_back(world: &mut World, player: Entity, giving: u32) -> Result<(), Retcode> {
+    let data = tables(world);
+    let row = data
+        .quest()
+        .giving
+        .givings
+        .get(giving)
+        .ok_or(Retcode::FAIL)?;
+    if !row.is_take_back {
+        return Err(Retcode::FAIL);
+    }
+    let givings = world.get::<Givings>(player);
+    let record = givings.and_then(|givings| givings.0.get(&giving));
+    let record = record.ok_or(Retcode::FAIL)?;
+    let gadget = record.gadget.as_ref().ok_or(Retcode::FAIL)?;
+    let empty = gadget.materials.is_empty();
+    if row.giving_type != GivingType::Gadget || !record.finished || empty {
+        return Err(Retcode::FAIL);
+    }
+    if (WorldReads::of(world).location)(world, player).is_none() {
+        return Err(Retcode::FAIL);
+    }
+
+    let mut givings = world.get_mut::<Givings>(player).ok_or(Retcode::FAIL)?;
+    let gadget = givings
+        .0
+        .get_mut(&giving)
+        .and_then(|record| record.gadget.as_mut());
+    let gadget = gadget.ok_or(Retcode::FAIL)?;
+    let materials = std::mem::take(&mut gadget.materials);
+    let taken = gadget.clone();
+    if let Some(uid) = uid(world, player) {
+        let change = GadgetGivingChange::TakenBack;
+        emit(world, gadget_change(uid, giving, &taken, change));
+    }
+
+    let items: Vec<ItemCount> = materials
+        .into_iter()
+        .map(|(item, count)| ItemCount { item, count })
+        .collect();
+    let reason = ActionReason::new(ActionReasonType::GIVING_TAKE_BACK);
+    grant_with_stack_limit(world, player, &items, reason);
+    Ok(())
+}
+
+fn gadget_change(
+    uid: Uid,
+    giving: u32,
+    gadget: &GadgetGiving,
+    change: GadgetGivingChange,
+) -> GadgetGivingChanged {
+    GadgetGivingChanged {
+        uid,
+        giving_id: giving,
+        group_id: gadget.group,
+        config_id: gadget.config,
+        change,
+    }
+}
+
 /// Official `notifyGivingRecord`.
-fn tell(world: &mut World, player: Entity, giving: u32, record: GivingRecord, is_deactive: bool) {
+fn tell(world: &mut World, player: Entity, giving: u32, record: &GivingRecord, is_deactive: bool) {
     let Some(uid) = audience(world, player) else {
         return;
     };
@@ -219,19 +368,31 @@ fn tell(world: &mut World, player: Entity, giving: u32, record: GivingRecord, is
     send(world, Recipient::Player(uid), notify);
 }
 
-fn record_proto(giving: u32, record: GivingRecord) -> wire::GivingRecord {
-    wire::GivingRecord {
+fn record_proto(giving: u32, record: &GivingRecord) -> wire::GivingRecord {
+    let mut proto = wire::GivingRecord {
         giving_id: giving,
         is_finished: record.finished,
         last_group_id: record.last_group,
         ..Default::default()
+    };
+    if let Some(gadget) = &record.gadget {
+        let materials = gadget
+            .materials
+            .iter()
+            .map(|(item, &count)| (item.0, count));
+        proto.is_gadget_giving = true;
+        proto.group_id = gadget.group;
+        proto.config_id = gadget.config;
+        proto.material_count_map = materials.clone().collect();
+        proto.material_cnt_map = materials.collect();
     }
+    proto
 }
 
 fn record(cx: &CondCx, cond: &QuestCond) -> Option<GivingRecord> {
     let giving = u32::try_from(*cond.params.first()?).ok()?;
     let givings = cx.world.get::<Givings>(cx.player)?;
-    givings.0.get(&giving).copied()
+    givings.0.get(&giving).cloned()
 }
 
 pub(crate) fn item_giving_actived(cx: &CondCx, cond: &QuestCond) -> bool {
@@ -291,7 +452,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let records = givings.0.iter();
     let notify = wire::GivingRecordNotify {
         giving_record_list: records
-            .map(|(&id, &record)| record_proto(id, record))
+            .map(|(&id, record)| record_proto(id, record))
             .collect(),
         ..Default::default()
     };
@@ -312,9 +473,13 @@ mod tests {
     use crate::handler::Handlers;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
-    use crate::testing::{GIVE_EXACT, GIVE_KEEP, GIVE_QUEST, GIVE_RESET, Harness, MATERIAL, of};
+    use crate::testing::{
+        GIVE_EXACT, GIVE_GADGET, GIVE_KEEP, GIVE_QUEST, GIVE_RESET, Harness, MATERIAL, UID, of,
+    };
 
     const OTHER: ItemId = ItemId(100306);
+    const GADGET_GROUP: u32 = 199001018;
+    const GADGET_CONFIG: u32 = 18001;
 
     fn row(method: GivingMethod, groups: Vec<u32>, count: u32) -> GivingRow {
         GivingRow {
@@ -380,7 +545,51 @@ mod tests {
 
     fn record(harness: &Harness, giving: u32) -> Option<GivingRecord> {
         let givings = harness.world.get::<Givings>(harness.player).unwrap();
-        givings.0.get(&giving).copied()
+        givings.0.get(&giving).cloned()
+    }
+
+    fn gadget(harness: &Harness, giving: u32) -> Option<GadgetGiving> {
+        record(harness, giving).and_then(|record| record.gadget)
+    }
+
+    fn set(harness: &mut Harness, giving: u32, record: GivingRecord) {
+        let mut givings = harness.world.get_mut::<Givings>(harness.player).unwrap();
+        givings.0.insert(giving, record);
+    }
+
+    fn finished_gadget(materials: &[(ItemId, u32)]) -> GivingRecord {
+        GivingRecord {
+            finished: true,
+            last_group: 0,
+            gadget: Some(GadgetGiving {
+                group: GADGET_GROUP,
+                config: GADGET_CONFIG,
+                materials: materials.iter().copied().collect(),
+            }),
+        }
+    }
+
+    fn activate_gadget_here(harness: &mut Harness, giving: u32) -> Result<(), Retcode> {
+        let player = harness.player;
+        activate_gadget(
+            &mut harness.world,
+            player,
+            giving,
+            GADGET_GROUP,
+            GADGET_CONFIG,
+        )
+    }
+
+    fn take(harness: &mut Harness, giving: u32) -> i32 {
+        let req = wire::TakeBackGivingItemReq {
+            giving_id: giving,
+            ..Default::default()
+        };
+        let ctx = harness.ctx();
+        let rsp = on_take_back(&mut harness.world, &ctx, req);
+        harness.settle();
+        assert_eq!(rsp.giving_id, giving);
+        rsp.retcode
     }
 
     #[test]
@@ -477,7 +686,7 @@ mod tests {
                 GIVE_EXACT,
                 GivingRecord {
                     finished: true,
-                    last_group: 0,
+                    ..GivingRecord::default()
                 },
             );
 
@@ -664,6 +873,7 @@ mod tests {
                 GivingRecord {
                     finished: true,
                     last_group: 12,
+                    ..GivingRecord::default()
                 },
             );
 
@@ -710,5 +920,154 @@ mod tests {
         assert!(active_item_giving(&mut cx, &exec(&["x"])).is_err());
         assert!(active_item_giving(&mut cx, &exec(&[])).is_err());
         assert!(deactive_item_giving(&mut cx, &exec(&["9301"])).is_ok());
+    }
+
+    #[test]
+    fn activate_gadget_starts_a_gadget_record_and_says_so() {
+        let mut harness = Harness::new();
+
+        assert_eq!(activate_gadget_here(&mut harness, 4242), Err(Retcode::FAIL));
+        activate_gadget_here(&mut harness, GIVE_GADGET).unwrap();
+
+        let notify: wire::GivingRecordChangeNotify = harness.only_sent();
+        let sent = notify.giving_record.unwrap();
+        assert!(sent.is_gadget_giving && !sent.is_finished);
+        let ids = (sent.giving_id, sent.group_id, sent.config_id);
+        assert_eq!(ids, (GIVE_GADGET, GADGET_GROUP, GADGET_CONFIG));
+        assert_eq!(
+            gadget(&harness, GIVE_GADGET),
+            Some(GadgetGiving {
+                group: GADGET_GROUP,
+                config: GADGET_CONFIG,
+                materials: BTreeMap::new(),
+            })
+        );
+    }
+
+    #[test]
+    fn activate_gadget_refuses_a_finished_one_off_and_materials_not_taken_back() {
+        let mut harness = Harness::new();
+        set(&mut harness, GIVE_EXACT, finished_gadget(&[]));
+        set(&mut harness, GIVE_GADGET, finished_gadget(&[(MATERIAL, 1)]));
+
+        assert_eq!(
+            activate_gadget_here(&mut harness, GIVE_EXACT),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(
+            activate_gadget_here(&mut harness, GIVE_GADGET),
+            Err(Retcode::FAIL)
+        );
+        set(&mut harness, GIVE_GADGET, finished_gadget(&[]));
+        let player = harness.player;
+        let restarted = activate_gadget(&mut harness.world, player, GIVE_GADGET, 7, 9);
+
+        assert_eq!(restarted, Ok(()));
+        assert!(!record(&harness, GIVE_GADGET).unwrap().finished);
+        let held = gadget(&harness, GIVE_GADGET).unwrap();
+        assert_eq!((held.group, held.config), (7, 9));
+    }
+
+    #[test]
+    fn a_gadget_giving_keeps_the_offer_and_tells_its_group() {
+        let mut harness = Harness::new();
+        ready(&mut harness, 5);
+        activate_gadget_here(&mut harness, GIVE_GADGET).unwrap();
+        harness.sent();
+        harness.clear_events();
+
+        let rsp = give(&mut harness, GIVE_GADGET, 1);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        let held = gadget(&harness, GIVE_GADGET).unwrap();
+        assert_eq!(held.materials, BTreeMap::from([(MATERIAL, 1)]));
+        let changes: Vec<wire::GivingRecordChangeNotify> = of(&harness.sent());
+        let sent = changes[0].giving_record.clone().unwrap();
+        assert_eq!(sent.material_count_map.get(&MATERIAL.0), Some(&1));
+        assert_eq!(
+            harness.gadget_givings(),
+            [GadgetGivingChanged {
+                uid: UID,
+                giving_id: GIVE_GADGET,
+                group_id: GADGET_GROUP,
+                config_id: GADGET_CONFIG,
+                change: GadgetGivingChange::Finished,
+            }]
+        );
+    }
+
+    #[test]
+    fn a_gadget_record_on_a_quest_row_is_refused() {
+        let mut harness = Harness::new();
+        ready(&mut harness, 5);
+        activate_gadget_here(&mut harness, GIVE_EXACT).unwrap();
+
+        assert_eq!(give(&mut harness, GIVE_EXACT, 2).retcode, Retcode::FAIL.0);
+        assert!(!record(&harness, GIVE_EXACT).unwrap().finished);
+    }
+
+    #[test]
+    fn take_back_refuses_anything_but_a_finished_gadget_giving_holding_materials() {
+        let mut harness = Harness::new();
+        ready(&mut harness, 5);
+
+        assert_eq!(take(&mut harness, 4242), Retcode::FAIL.0);
+        set(&mut harness, GIVE_EXACT, finished_gadget(&[(MATERIAL, 1)]));
+        assert_eq!(take(&mut harness, GIVE_EXACT), Retcode::FAIL.0);
+        assert_eq!(take(&mut harness, GIVE_GADGET), Retcode::FAIL.0);
+        let quest_record = GivingRecord {
+            finished: true,
+            ..GivingRecord::default()
+        };
+        set(&mut harness, GIVE_GADGET, quest_record);
+        assert_eq!(take(&mut harness, GIVE_GADGET), Retcode::FAIL.0);
+        activate_gadget_here(&mut harness, GIVE_GADGET).unwrap();
+        assert_eq!(take(&mut harness, GIVE_GADGET), Retcode::FAIL.0);
+        set(&mut harness, GIVE_GADGET, finished_gadget(&[]));
+        assert_eq!(take(&mut harness, GIVE_GADGET), Retcode::FAIL.0);
+    }
+
+    #[test]
+    fn take_back_returns_the_materials_and_tells_the_group() {
+        let mut harness = Harness::new();
+        ready(&mut harness, 5);
+        activate_gadget_here(&mut harness, GIVE_GADGET).unwrap();
+        give(&mut harness, GIVE_GADGET, 1);
+        harness.sent();
+        harness.clear_events();
+
+        assert_eq!(take(&mut harness, GIVE_GADGET), Retcode::SUCC.0);
+
+        let count = open_shen_player_core::item::count(&harness.world, harness.player, MATERIAL);
+        assert_eq!(count, 5);
+        assert!(record(&harness, GIVE_GADGET).unwrap().finished);
+        assert!(gadget(&harness, GIVE_GADGET).unwrap().materials.is_empty());
+        let changes: Vec<wire::GivingRecordChangeNotify> = of(&harness.sent());
+        assert!(changes.is_empty());
+        let heard = harness.gadget_givings();
+        assert_eq!(heard.len(), 1);
+        assert_eq!(heard[0].change, GadgetGivingChange::TakenBack);
+        assert_eq!(activate_gadget_here(&mut harness, GIVE_GADGET), Ok(()));
+    }
+
+    #[test]
+    fn gadget_items_lists_a_gadget_rows_materials_in_item_order() {
+        let mut harness = Harness::new();
+        let items =
+            |harness: &Harness, giving| gadget_items(&harness.world, harness.player, giving);
+
+        assert_eq!(items(&harness, 4242), None);
+        assert_eq!(items(&harness, GIVE_GADGET), None);
+        activate_gadget_here(&mut harness, GIVE_EXACT).unwrap();
+        assert_eq!(items(&harness, GIVE_EXACT), None);
+        activate_gadget_here(&mut harness, GIVE_GADGET).unwrap();
+        assert_eq!(items(&harness, GIVE_GADGET), Some(Vec::new()));
+        set(
+            &mut harness,
+            GIVE_GADGET,
+            finished_gadget(&[(OTHER, 1), (MATERIAL, 2)]),
+        );
+
+        assert_eq!(items(&harness, GIVE_GADGET), Some(vec![MATERIAL, OTHER]));
     }
 }

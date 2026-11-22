@@ -3,14 +3,14 @@
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::{DailyTaskTables, GivingTables};
-use open_shen_types::{DropId, RewardId, TalkId, UnixMillis};
+use open_shen_types::{DropId, ItemId, RewardId, TalkId, UnixMillis};
 use tracing::warn;
 
 use crate::bargain::Bargains;
 use crate::cond_meet::CondMeet;
 use crate::coop::{CoopBook, CoopChapter, MainCoop};
 use crate::daily::{DailyTask, DailyTasks};
-use crate::giving::{GivingRecord, Givings};
+use crate::giving::{GadgetGiving, GivingRecord, Givings};
 use crate::personal_line::{Locked, PersonalLines};
 use crate::proto::{
     CoopChapterBin, CoopCompBin, DailyTaskBin, DailyTaskCompBin, DailyTaskVarBin, GivingCompBin,
@@ -339,15 +339,23 @@ pub(crate) fn talks_from_bin(bin: TalkCompBin) -> TalkBook {
 }
 
 pub(crate) fn givings_to_bin(givings: &Givings) -> GivingCompBin {
-    let records = givings
-        .0
-        .iter()
-        .map(|(&giving_id, record)| GivingRecordBin {
+    let records = givings.0.iter().map(|(&giving_id, record)| {
+        let gadget = record.gadget.clone().unwrap_or_default();
+        GivingRecordBin {
             giving_id,
             finished: record.finished,
             last_group: record.last_group,
+            gadget: record.gadget.is_some(),
+            group_id: gadget.group,
+            config_id: gadget.config,
+            materials: gadget
+                .materials
+                .into_iter()
+                .map(|(item, count)| (item.0, count))
+                .collect(),
             ..Default::default()
-        });
+        }
+    });
     GivingCompBin {
         records: records.collect(),
         ..Default::default()
@@ -368,6 +376,15 @@ pub(crate) fn givings_from_bin(bin: GivingCompBin, tables: &GivingTables) -> Giv
         let record = GivingRecord {
             finished: saved.finished,
             last_group: saved.last_group,
+            gadget: saved.gadget.then(|| GadgetGiving {
+                group: saved.group_id,
+                config: saved.config_id,
+                materials: saved
+                    .materials
+                    .into_iter()
+                    .map(|(item, count)| (ItemId(item), count))
+                    .collect(),
+            }),
         };
         givings.0.insert(saved.giving_id, record);
     }
@@ -379,7 +396,9 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
-    use crate::testing::{DAILY_SCENE, GIVE_EXACT, GIVE_RESET, TALK_SAVE, test_tables};
+    use crate::testing::{
+        DAILY_SCENE, GIVE_EXACT, GIVE_GADGET, GIVE_RESET, TALK_SAVE, test_tables,
+    };
 
     #[test]
     fn talks_round_trip_without_the_running_talk() {
@@ -407,10 +426,20 @@ mod tests {
         let record = |finished, last_group| GivingRecord {
             finished,
             last_group,
+            gadget: None,
+        };
+        let gadget = GivingRecord {
+            gadget: Some(GadgetGiving {
+                group: 199001018,
+                config: 18001,
+                materials: BTreeMap::from([(ItemId(101935), 1)]),
+            }),
+            ..record(true, 0)
         };
         let givings = Givings(BTreeMap::from([
             (GIVE_EXACT, record(true, 12)),
             (GIVE_RESET, record(false, 0)),
+            (GIVE_GADGET, gadget.clone()),
             (4242, record(true, 0)),
         ]));
         let mut bytes = Vec::new();
@@ -422,6 +451,7 @@ mod tests {
         let kept = BTreeMap::from([
             (GIVE_EXACT, record(true, 12)),
             (GIVE_RESET, record(false, 0)),
+            (GIVE_GADGET, gadget),
         ]);
         assert_eq!(loaded, Givings(kept));
     }

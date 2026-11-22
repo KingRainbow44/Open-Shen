@@ -43,6 +43,22 @@ pub struct ItemGivingFinished {
     pub giving_id: u32,
 }
 
+/// A gadget giving given or taken back; the group of `group_id` in the player's scene hears it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GadgetGivingChanged {
+    pub uid: Uid,
+    pub giving_id: u32,
+    pub group_id: u32,
+    pub config_id: u32,
+    pub change: GadgetGivingChange,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GadgetGivingChange {
+    Finished,
+    TakenBack,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BargainFinished {
     pub uid: Uid,
@@ -80,6 +96,7 @@ impl Event for QuestGlobalVarChanged {}
 impl Event for ChapterStateChanged {}
 impl Event for TalkFinished {}
 impl Event for ItemGivingFinished {}
+impl Event for GadgetGivingChanged {}
 impl Event for BargainFinished {}
 impl Event for DailyTaskFinished {}
 impl Event for DailyTaskVarChanged {}
