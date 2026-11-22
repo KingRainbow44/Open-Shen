@@ -70,7 +70,7 @@ unlocks; the home blob row and save transport (015, 029, 031).
   source), events `HomeCreated { uid, module }`, `FriendEnterHomeOptionChanged { owner, option }`,
   `HomeUnlocksChanged { uid, modules, suites, bgms }`; the limited shop's window, open and buy
   rules (075 "Limited shop", from the 3.4 code), which `shop.rs` implements.
-- 033_GAME_COOP_TRANSFER: the transfer out of a home, `EnterHomeFailed` (033's event), the
+- 033_GAME_COOP_TRANSFER: the transfer out of a home, `JoinHomeWorldFailNotify` on a failed one, the
   home world's no-player stop, and the uids its `AllowedGuests` holds for this home (passed to
   `admission`).
 
@@ -720,8 +720,8 @@ register. `HomeGetGroupRecordReq` (26657) and `HomeClearGroupRecordReq` (25578) 
 from the 7.2 client (009); their handlers wait on `galleries.rs`. Handled by 032 with this crate:
 the four transactions above and `HomeSceneInitFinishReq` (the seam handler below).
 `TryEnterHomeReq` is 075's (it pushes `EnterHome`, executed by 033);
-`PlayerApplyEnterHomeResultReq` is 033's; `JoinHomeWorldFailNotify` is sent by 033 and 075 on
-033's `EnterHomeFailed`. Sent here: `HomeComfortInfoNotify`,
+`PlayerApplyEnterHomeResultReq` is 033's; `JoinHomeWorldFailNotify` is sent by 033's login when a
+home transfer falls back. Sent here: `HomeComfortInfoNotify`,
 `HomeMarkPointNotify`, `HomePreChangeEditModeNotify`, `HomeChangeBgmNotify`, `HomePlantInfoNotify`,
 `HomePlantFieldNotify`, `HomeFishFarmingInfoNotify`, `HomeScenePointFishFarmingInfoNotify`,
 `HomePictureFrameInfoNotify`, `HomeCustomFurnitureInfoNotify`, `OtherPlayerEnterHomeNotify`,

@@ -16,7 +16,7 @@ the world chat channel.
   host, joins a host in a dungeon where it left the big world), `rejoin` (a held guest's relogin
   re-enters its unfinished entry, where it stands, else the host's join), `CoopReason` and
   `coop_reason`, `arrived` (a guest's slot filled with its nickname, the others sent
-  `PlayerPreEnterMpNotify`), `pre_enter` (that notify's START or TIMEOUT), `entered` (the
+  `PlayerPreEnterMpNotify`), `arrived_home` (a home visitor's arriving slot freed), `pre_enter` (that notify's START or TIMEOUT), `entered` (the
   world-scene joined hook at the guest's `SceneInitFinishReq`, once per arrival:
   `WorldPlayerInfoNotify` to everyone and the world chat's enter line to the guest, then the first
   guest turns the world multiplayer with `WorldDataNotify` and jumps the host in place, then
@@ -72,18 +72,27 @@ the world chat channel.
   - [ ] **In-game:** in your realm, open the map and teleport to a Teyvat waypoint; the realm
     unloads, Teyvat loads and the avatar stands on that waypoint.
 - `home_entry.rs`: With world-home and feature-home: the `EnterHome` executor
-  (`visitor_refusal`, then `start_home` with the owner's facts and `apply_pending`, `judge_entry`
-  on the home, `TryEnterHomeRsp`, the transfer), `admit_home` and `home_admits` (the allowance
-  into an `EnterHome` arrival at the exterior's born pose, main house or point), and
-  `HomeVisitorKicked` sending the visitor home. One game only; nothing saves the home yet.
-  - [ ] **In-game:** on an account past the Serenitea Pot quest (`quest accept 11008 --force`,
+  (`visitor_refusal` in official order: combat, match, dungeon, a gallery in the own world, a
+  started mp-blocking quest with its ids, a pending try or a move, the friendship; then the
+  `TryingHome` marker, `start_home` with the owner's facts before `apply_pending`, `judge_entry`
+  on the home, and `settle` back on the visitor: only the pending try's verdict, rechecked, then
+  `TryEnterHomeRsp`, the big-world spot kept as the return location, the transfer), `admit_home`
+  and `home_admits` (the allowance into an `EnterHome` arrival at the exterior's born pose, main
+  house or point), and `HomeVisitorKicked` sending the visitor home. Nothing saves the home yet,
+  and node makes no home claim, so run these checks on a single game server: with two, a home
+  entry can reach a game without the home.
+  - [ ] **In-game:** on an account past the Serenitea Pot quest (`quest accept 1100801 --force`,
     then its talks with Tubby up to the realm choice; sub quest 1100811 opens state 1502), use
     the Serenitea Pot; the loading screen clears in the chosen realm's exterior at its born
     point, with Tubby and the realm's default furnishings in place.
   - [ ] **In-game:** in your realm, place a furnishing and save, teleport out to a Teyvat
     waypoint and use the pot again within ten minutes; the furnishing is still placed.
-  - [ ] **In-game:** with B's home set to "allow friends directly" and B online in Teyvat, A
-    visits B's Serenitea Pot from the friend list; A loads into B's realm and B's client says A
+  - [ ] **In-game:** use the pot in Teyvat, then leave the realm through Tubby's leave option
+    (`BackMyWorldReq`); Teyvat loads and the avatar stands where it used the pot.
+  - [ ] **In-game:** use the pot, then force-close the client inside the realm and log in again;
+    the login lands in Teyvat where the pot was used, not in the realm and not refused.
+  - [ ] **In-game:** with B standing in B's realm and its home set to "allow friends directly",
+    A visits B's Serenitea Pot from the friend list; A loads into B's realm and B's client says A
     entered.
   - [ ] **In-game:** with A visiting B's realm, B kicks A from the realm's player list; A gets
     the kicked message and loads back into A's own world where A stood before.
@@ -92,7 +101,8 @@ the world chat channel.
   asks for single mode; anyone in a home quits it), `quit_mp` and `QuitMp` (official
   `changeMyWorldToSingleMode`'s checks), `mp_mode_available` and its `MpRefusal` (official
   `checkMpModeAvailability` as far as built: a started `isMpBlock` sub quest refuses with the quest
-  ids, then a plot, dreamland or `isBanMpModeDungeon` dungeon with its id);
+  ids, then a plot, dreamland or `isBanMpModeDungeon` dungeon with its id), `blocking_quests`
+  (those started sub quests, which the home entry refuses on too);
   `OPEN_STATE_MULTIPLAYER`, `MAX_WORLD_PLAYERS`.
 - `leave.rs`: `BackMyWorldReq` (in a home, `home.rs`'s quit) and `SceneKickPlayerReq` handlers,
   `dissolve` (guests sent home before the host leaves), `to_single` (the host's single mode: at

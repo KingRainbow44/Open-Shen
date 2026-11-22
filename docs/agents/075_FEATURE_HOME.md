@@ -70,7 +70,8 @@ stackable items are 055.
   event }`; executor of this crate's `AddHomeExp` intent (`add_home_exp`, in the owner's home
   world). 052 composes `HomeBasicInfoNotify` and owns the limited shop requests.
 - 033_GAME_COOP_TRANSFER: executor for `EnterHome`, which sends every `TryEnterHomeRsp` once the
-  intent is pushed; failure event `EnterHomeFailed { uid, owner, retcode }`.
+  intent is pushed; a transfer that fails falls back to the own world with
+  `JoinHomeWorldFailNotify`.
 - 036_MULTI_SERVICES: the blueprint share-code index (below), reached by intents the game
   executes with `ServerCalls`.
 - 061_WATCHER: `player_watcher::report`.
@@ -453,13 +454,14 @@ is_transfer_to_safe_point }`, registered `on_notify`:
    (028 home map), sends `TryEnterHomeRsp` (at once for the own home; for a friend's home only
    after the home's verdict, with `RET_HOME_HOME_REFUSE_GUEST_ENTER`, `RET_HOME_OWNER_OFFLINE` or
    `RET_HOME_TARGE_PLAYER_HAS_NO_HOME` on a refusal and 0 otherwise, from the home aggregate's
-   friend option), then saves and moves the player into it (same transfer as co-op). A failure
-   arrives as `EnterHomeFailed` and is answered with `JoinHomeWorldFailNotify` only.
-3. Scene, combat or dungeon refusals (`HomeInCombat`, `HomeInDungeon`, `HomeInMatch`) are the
-   world side's, checked by 033 before transferring.
+   friend option), then saves and moves the player into it (same transfer as co-op). A transfer
+   that fails lands in the own world, where the login sends `JoinHomeWorldFailNotify`.
+3. Combat, match, dungeon, gallery and mp-blocking quest refusals (`HOME_IN_COMBAT`,
+   `HOME_IN_MATCH`, `HOME_IN_DUNGEON`, `HOME_ANY_GALLERY_STARTED`, `HOME_QUEST_BLOCK_HOME`) are the
+   world side's, checked by 033 before the verdict and again before transferring.
 
 On arrival in the owner's own home world the game copies the owner-side facts it needs into the
-home (below). Until 033 builds the `EnterHome` executor nothing answers past step 1.
+home (below). 033's `EnterHome` executor (`coop/home_entry.rs`) answers past step 1.
 
 ### What crosses to 052
 
@@ -527,8 +529,7 @@ time when it is 0), and accelerates from the apply time, as official
   052).
 - Consumed: `PlayerEventKind::OpenStateChanged` and `ItemUsed` (`r.on_event::<PlayerEvent>`,
   emitted by 054 and 055); `HomeArrangementChanged`, `HomeComfortChanged`, `HomeLevelChanged`,
-  `HomeShopRefreshed` (052, as calls from 032's routes; 052 has no `HomeSummonFinished` yet);
-  `EnterHomeFailed` (033).
+  `HomeShopRefreshed` (052, as calls from 032's routes; 052 has no `HomeSummonFinished` yet).
 - Watcher reports (`watchers.rs`, player-watcher leaves, the 3.4 `PlayerWatcherComp::trigger*`
   points): `UNLOCK_FURNITURE_COUNT`, `HOME_UNLOCK_BGM_COUNT`, `FURNITURE_MAKE`, `HOME_LEVEL`,
   `HOME_COIN`, `HOME_AVATAR_TALK_FINISH_COUNT` and `_ALL_COUNT`,
@@ -843,3 +844,7 @@ None.
   8, from the client; its two flags at 2 and 14 stay unmapped, so `EnterTarget` is `Default` or
   `Point` from a 7.2 client), and 033's `EnterHome` executor answers every `TryEnterHomeRsp` past
   the player-side checks on `feat/game-home-entry`. Not run in-game.
+- [11-22-2026] (01:18:14) Steps 2 and 3 and the 033 dependency now describe the built executor:
+  no `EnterHomeFailed` event (a failed transfer's own-world login sends `JoinHomeWorldFailNotify`),
+  and 033 checks combat, match, dungeon, gallery and mp-blocking quests before the verdict and
+  again before the move.

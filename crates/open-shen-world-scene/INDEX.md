@@ -118,7 +118,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     (unlocks scene 3 force 1), then relog in Mondstadt; the burst's `SceneForceUnlockNotify`
     lists force 1 with `is_add` unset, and the wind current that level unlocks is still up.
 - `src/enter/dest.rs`: `TransferDest`, `TransferReason`, `resolve` to a scene and position (a
-  dummy point through `SceneDummyPoints`), `enter_type`, `CrossWorldDest`.
+  dummy point through `SceneDummyPoints`; a `Resume` whose saved scene is of the other world
+  kind, as a save made in a home, goes to `prev_*`, else the main scene), `enter_type`,
+  `CrossWorldDest`.
   - [ ] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat;
     both loading screens clear and the avatar stands on the chosen waypoint (`EnterHome` and
     `ExitHome` reasons, 033).
