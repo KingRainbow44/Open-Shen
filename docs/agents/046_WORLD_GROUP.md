@@ -2430,3 +2430,11 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   053 name the types, `src/open-shen-game/src/preset.rs` holds `ScriptInputs`, and
   `crates/open-shen-world-dungeon/src/persistent.rs` calls `snapshot_groups` and
   `load_instance_groups`). Docs only.
+- [11-22-2026] (12:50:39) `find_or_load_group` no longer hands back a copy still unloading.
+  Official `forceUnloadGroup` fires will-unload, stops handling, removes the entities and the group
+  in one call, so a later `SceneBlockGroupComp::findGroup` never sees it and loads a fresh copy.
+  Here the removal waits for `FinishUnload`, so outside a Lua call the find now finishes that
+  unload first and loads afresh; inside one (the group's own will-unload) it still returns the
+  unloading copy, as official's map still holds it then. Test:
+  `find_or_load_swaps_a_copy_still_unloading_for_a_fresh_one`. Plan 059 has the quest execs that
+  now load through it.

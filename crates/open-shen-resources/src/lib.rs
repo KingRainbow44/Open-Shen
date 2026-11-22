@@ -209,7 +209,7 @@ pub use excel::routine::{
 };
 pub use excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
-    MapAreaState, RefreshPolicyRow, RefreshType, SceneRow, SceneTagCond, SceneTagRow,
+    MapAreaState, RefreshPolicyRow, RefreshType, SceneMpType, SceneRow, SceneTagCond, SceneTagRow,
     TeamResonanceCond, TeamResonanceRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType,
     WorldLevelRow,
 };

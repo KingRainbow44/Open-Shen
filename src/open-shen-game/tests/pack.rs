@@ -2,12 +2,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::time::Duration;
 
 use open_shen_ecs::convert::to_vector;
 use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::Table;
 use open_shen_lua::{SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits};
+use open_shen_player_quest::intent::{
+    InitSuite, NotifyGroupLua, QuestLuaEvent, RefreshGroupSuite, RegisterDynamicGroup,
+};
 use open_shen_player_quest::state::QuestState;
 use open_shen_player_quest::{Gate, force_accept, state};
 use open_shen_proto::Command;
@@ -20,18 +24,19 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
 use open_shen_types::{
-    ClientSeq, EntityCategory, EntityId, GroupId, Guid, ItemId, LifeState, MonsterId, QuestId,
-    SceneId, Uid, UnixMillis, Vec2, Vec3,
+    ClientSeq, ConfigId, EntityCategory, EntityId, GroupId, Guid, ItemId, LifeState, MonsterId,
+    QuestId, SceneId, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::Life;
 use open_shen_world_gadget::monster::{MonsterSpawn, spawn_monster};
-use open_shen_world_group::ScriptInputs;
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
-use open_shen_world_group::group::GroupOrigin;
+use open_shen_world_group::group::{GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
+use open_shen_world_group::suite::SuiteState;
 use open_shen_world_group::vm::ScriptVm;
+use open_shen_world_group::{ScriptInputs, find_group, member};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel, VisionSpec, VisionTable, activate_view};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason};
@@ -67,6 +72,23 @@ const STORMTERROR_FIGHT: QuestId = QuestId(35722);
 const STORMTERROR_SHARE: &str = "Quest/Share/Q357ShareConfig.lua";
 const SCENE_3_DUMMY_POINTS: &str = "Scene/3/scene3_dummy_points.lua";
 const Q35707_PLAYER: Vec3 = Vec3::new(2308.049, 249.981, -764.204);
+/// 35404's `NOTIFY_GROUP_LUA` group: the quest start sets a `born` timer that creates 3834.
+const AIRBORNE_SLIMES: GroupId = GroupId(133003439);
+const USE_AMBER: QuestId = QuestId(35404);
+const SLIME_TARGET: ConfigId = ConfigId(3834);
+/// 36001 refreshes it to suite 1 and hilichurl 1442; its init suite 2 is empty.
+const LONE_HILICHURL: GroupId = GroupId(133003435);
+/// 36003 refreshes it from init suite 2's camp to suite 1's hilichurls 623, 1443 and 1444.
+const HILICHURL_CAMP: GroupId = GroupId(133003136);
+/// A `dynamic_load` group of block 3003, about 420 m from where the owner stands.
+const DYNAMIC_CAMP: GroupId = GroupId(133003007);
+/// Groups the quest exec tests load; each sits in block 3003 with the prologue group.
+const QUEST_GROUP_SCRIPTS: [&str; 4] = [
+    "Scene/3/scene3_group133003007.lua",
+    "Scene/3/scene3_group133003136.lua",
+    "Scene/3/scene3_group133003435.lua",
+    "Scene/3/scene3_group133003439.lua",
+];
 
 /// Exactly what the prologue group needs; its block lists groups the cache leaves out.
 const PROLOGUE_SCRIPTS: [&str; 4] = [
@@ -143,6 +165,7 @@ impl Prologue {
         let sources = pack.read_scripts().unwrap().into_iter();
         let cache = ScriptCache::preload(sources.filter(|(name, _)| {
             PROLOGUE_SCRIPTS.contains(&name.as_str())
+                || QUEST_GROUP_SCRIPTS.contains(&name.as_str())
                 || [
                     FOREST_RENDEZVOUS_SHARE,
                     STORMTERROR_SHARE,
@@ -350,6 +373,42 @@ impl Prologue {
 
     fn player(&self) -> Entity {
         self.world.resource::<PlayerIndex>().get(OWNER).unwrap()
+    }
+
+    fn scene(&self) -> Entity {
+        self.world
+            .get::<ScenePresence>(self.player())
+            .unwrap()
+            .scene
+    }
+
+    fn group(&self, group_id: GroupId) -> Option<Entity> {
+        find_group(&self.world, self.scene(), group_id)
+    }
+
+    /// Fires every timer due by then, settling after each.
+    fn advance(&mut self, by: Duration) {
+        let now = self.world.resource::<WallClock>().now().saturating_add(by);
+        self.world.resource_mut::<WallClock>().set(now);
+        advance_clocks(&mut self.world);
+
+        let registry = self.registry.clone();
+        let react = &mut self.react;
+        fire_due(&mut self.world, &mut |world| {
+            settle(world, registry.routes(), react, SettleLimits::default());
+        });
+    }
+
+    /// What player-quest's `REFRESH_GROUP_SUITE` exec requests.
+    fn refresh_group_suite(&mut self, group_id: GroupId, suite: u32) {
+        let refresh = RefreshGroupSuite {
+            uid: OWNER,
+            scene_id: BIG_WORLD,
+            group_id,
+            suite,
+        };
+        request(&mut self.world, refresh);
+        self.settle();
     }
 
     fn settle(&mut self) {
@@ -787,4 +846,130 @@ fn a_drowned_hilichurl_dies_and_a_drowned_boss_lives() {
     let boss = prologue.in_scene(boss).unwrap();
     let life = prologue.world.get::<Life>(boss).unwrap();
     assert_eq!(life.state, LifeState::Alive);
+}
+
+#[test]
+fn the_start_of_35404_creates_its_airborne_target_once_the_born_timer_fires() {
+    let Some(pack) = pack_dir() else {
+        return;
+    };
+    let mut prologue = Prologue::new(&pack);
+    let scene = prologue.scene();
+    let group = load_group(
+        &mut prologue.world,
+        scene,
+        AIRBORNE_SLIMES,
+        GroupOrigin::Block,
+    )
+    .unwrap();
+    prologue.settle();
+
+    let evt = ScriptEvent {
+        param1: USE_AMBER.0.into(),
+        uid: Some(OWNER),
+        source_name: USE_AMBER.0.to_string(),
+        ..ScriptEvent::default()
+    };
+    let started = GroupEvent::new(EventType::QuestStart, GroupTarget::Group(group), evt);
+    raise(&mut prologue.world, started);
+    prologue.settle();
+    let target = |world: &World| member(world, group, MemberKind::Gadget, SLIME_TARGET);
+    assert!(target(&prologue.world).is_none());
+
+    prologue.advance(Duration::from_secs(2));
+    assert!(target(&prologue.world).is_some());
+}
+
+#[test]
+fn notifying_the_start_of_35404_loads_its_group_and_creates_the_target() {
+    let Some(pack) = pack_dir() else {
+        return;
+    };
+    let mut prologue = Prologue::new(&pack);
+    assert!(prologue.group(AIRBORNE_SLIMES).is_none());
+
+    let notify = NotifyGroupLua {
+        uid: OWNER,
+        scene_id: BIG_WORLD,
+        group_id: AIRBORNE_SLIMES,
+        quest: USE_AMBER,
+        event: QuestLuaEvent::Started,
+    };
+    request(&mut prologue.world, notify);
+    prologue.settle();
+    prologue.advance(Duration::from_secs(2));
+
+    let group = prologue
+        .group(AIRBORNE_SLIMES)
+        .expect("the notify loads the group");
+    assert!(member(&prologue.world, group, MemberKind::Gadget, SLIME_TARGET).is_some());
+}
+
+#[test]
+fn refreshing_an_unloaded_group_loads_it_at_the_named_suite() {
+    let Some(pack) = pack_dir() else {
+        return;
+    };
+    let mut prologue = Prologue::new(&pack);
+    assert!(prologue.group(LONE_HILICHURL).is_none());
+
+    prologue.refresh_group_suite(LONE_HILICHURL, 1);
+
+    let group = prologue
+        .group(LONE_HILICHURL)
+        .expect("the refresh loads the group");
+    assert_eq!(prologue.world.get::<SuiteState>(group).unwrap().main, 1);
+    assert!(member(&prologue.world, group, MemberKind::Monster, ConfigId(1442)).is_some());
+}
+
+#[test]
+fn refreshing_the_loaded_camp_to_suite_1_spawns_its_hilichurls() {
+    let Some(pack) = pack_dir() else {
+        return;
+    };
+    let mut prologue = Prologue::new(&pack);
+    let scene = prologue.scene();
+    let group = load_group(
+        &mut prologue.world,
+        scene,
+        HILICHURL_CAMP,
+        GroupOrigin::Block,
+    )
+    .unwrap();
+    prologue.settle();
+    assert_eq!(prologue.world.get::<SuiteState>(group).unwrap().main, 2);
+
+    prologue.refresh_group_suite(HILICHURL_CAMP, 1);
+
+    assert_eq!(prologue.world.get::<SuiteState>(group).unwrap().main, 1);
+    for config in [623, 1443, 1444] {
+        let hilichurl = member(
+            &prologue.world,
+            group,
+            MemberKind::Monster,
+            ConfigId(config),
+        );
+        assert!(hilichurl.is_some(), "hilichurl {config} missing");
+    }
+}
+
+#[test]
+fn registering_a_dynamic_group_at_its_init_suite_loads_it() {
+    let Some(pack) = pack_dir() else {
+        return;
+    };
+    let mut prologue = Prologue::new(&pack);
+    assert!(prologue.group(DYNAMIC_CAMP).is_none());
+
+    let register = RegisterDynamicGroup {
+        uid: OWNER,
+        scene_id: BIG_WORLD,
+        group_id: DYNAMIC_CAMP,
+        revise_level: 0,
+        suite: InitSuite::Refresh,
+    };
+    request(&mut prologue.world, register);
+    prologue.settle();
+
+    assert!(prologue.group(DYNAMIC_CAMP).is_some());
 }
