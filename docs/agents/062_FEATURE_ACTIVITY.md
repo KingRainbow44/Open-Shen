@@ -594,7 +594,7 @@ pub struct Exhibitions(BTreeMap<ExhibitionId, ExhibitionValue>);   // on the pla
 pub struct ExhibitionValue { pub replaceable: u32, pub accumulable: u32 }
 pub enum ExhibitionField { Replaceable, Accumulable }
 pub enum SeriesKind { Permanent, Activity(ActivityId) }
-pub enum ExhibitionRefusal { UnknownKey(String), UnknownSeries(ExhibitionSeriesId), NotPermanent(ExhibitionSeriesId) }
+pub enum ExhibitionRefusal { UnknownKey(String), UnknownSeries(ExhibitionSeriesId), NotPermanent(ExhibitionSeriesId), PendingFull }
 
 pub fn lua_key(key: &str) -> Option<ExhibitionId>;
 pub fn series_kind(id: ExhibitionId) -> Option<SeriesKind>;
@@ -608,9 +608,9 @@ pub fn clear_permanent_series(world: &mut World, player: Entity, series: Exhibit
 /// Official `ExhibitionTemporaryData`: writes per uid, held until a play succeeds.
 pub struct PendingExhibition(BTreeMap<Uid, BTreeMap<ExhibitionId, ExhibitionValue>>);
 impl PendingExhibition {
-    pub fn add(&mut self, uid: Uid, id: ExhibitionId, field: ExhibitionField, value: u32);
+    pub fn add(&mut self, uid: Uid, id: ExhibitionId, field: ExhibitionField, value: u32) -> Result<(), ExhibitionRefusal>;
     pub fn flush(&mut self, world: &mut World, uid: Uid, player: Entity);
-    pub fn uids(&self) -> Vec<Uid>;
+    pub fn is_empty(&self) -> bool;
 }
 ```
 
@@ -626,9 +626,10 @@ impl PendingExhibition {
   `clearSeriesExhibitionData`).
 - `PendingExhibition` holds ids, the caller resolving the key first (official keeps the key and
   resolves it at the flush; the key table is constant here, so the two agree). `flush` adds the
-  uid's held writes to that player through `add` and forgets them; `uids` lists the held uids.
-  053's binding crate keys one per challenge or gallery; the play's end takes the whole entry
-  (official `flushTemporaryData`) and, on success, flushes the players standing in its scene.
+  uid's held writes to that player through `add` and forgets them. `add` refuses any write once
+  1000 uids are held, even for a held uid (`PendingFull`, official's `size <= 999` check before
+  the insert). 053's binding crate keys one per challenge or gallery run; the play's end
+  (official `flushTemporaryData`) flushes, on success, the play's players standing in its scene.
 - Not built: official's watcher triggers (`TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` and
   `_REPLACEABLE_VALUE_SETTLE_NUM`, both absent from 061's handler table), the server-side writes
   (`ExhibitionServerTriggerType`, monster damage, element reactions) and settle scores, cards and

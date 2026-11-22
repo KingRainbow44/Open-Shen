@@ -101,7 +101,8 @@ side, which this plan only calls (the world, player and feature plans named per 
   scene, dungeon_id, result: SettleResult, players }`, `DungeonStatueClaimed`,
   `TowerEnterFailed { uid, attempt, live }`, `CandidateTeamStarted { host }` (after
   every successful `DungeonCandidateTeamInviteReq`).
-- 051 world-play: events `GalleryStarted`, `GallerySettled { scene, gallery_id, uid, result }`.
+- 051 world-play: events `GalleryStarted`, `GallerySettled { scene, gallery, gallery_id, uid,
+  result }`.
 - 052 world-home and 075 feature-home: `HomeLevel { level, exp }`, `add_home_exp(world, exp,
   reason) -> LevelChange`, the limited shop's `shop::{check_refresh, check_open, goods_list,
   check_buy, apply_buy, BuyPlan}` (052 owns the stock), events
@@ -325,7 +326,7 @@ event that crosses and is not here is a defect, and a new one is added here with
   returns that attempt to the `live` one, else to `TeamsChosen`; the tower team lock comes off
   only when nothing is live and the player is in no dungeon.
 - `DungeonLeft` (050): the tower team lock the seam put on comes off.
-- `GallerySettled { scene, gallery_id, uid, result }` (world-play, 051):
+- `GallerySettled { scene, gallery, gallery_id, uid, result }` (world-play, 051):
   `feature_activity::on_play_settled` with a `PlaySettle` built here (crossing 5).
 - `HomeLevelChanged { owner, level, exp }` (052, in the home world): the owner's player side,
   075 `snapshot::on_level(world, owner, level, exp)`, through `PlayerLocator::world_of(owner)` and
@@ -795,9 +796,9 @@ through owners' APIs.
 
 Galleries, multistage plays and activity gadgets are world-play and world-gadget code; the
 activity's progress, rewards and schedule are feature-activity code. They meet only here:
-world-play emits `GalleryStarted` and `GallerySettled { scene, gallery_id, uid, result }`, and
-world-dungeon emits `DungeonSettled`. The seam builds 062's `PlaySettle { source, outcome, score,
-elapsed }` from either (`PlaySource::Gallery` or `PlaySource::Dungeon`) and calls
+world-play emits `GalleryStarted` and `GallerySettled { scene, gallery, gallery_id, uid, result }`,
+and world-dungeon emits `DungeonSettled`. The seam builds 062's `PlaySettle { source, outcome,
+score, elapsed }` from either (`PlaySource::Gallery` or `PlaySource::Dungeon`) and calls
 `feature_activity::on_play_settled(world, player, &settle)`, the replacement for the official
 settle callbacks:
 

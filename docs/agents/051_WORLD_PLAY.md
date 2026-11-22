@@ -179,7 +179,7 @@ owner_uid }` to the scene, `raise(world, GroupEvent { kind: EventType::GallerySt
 GroupTarget::Group(g), evt })` with `param1` = gallery id on every control group `g` (found with
 `find_group`), run
 `on_start`, schedule the duration timer when `duration` is set, emit `GalleryStarted { scene,
-gallery_id, owner, players }`.
+gallery, gallery_id, owner, players }`.
 
 `stop` (idempotent: a stopped gallery ignores it):
 
@@ -188,8 +188,8 @@ gallery_id, owner, players }`.
 3. Send `GalleryStopNotify { gallery_id, reason }` to the scene.
 4. Raise `EventType::GalleryStop` on the control groups, `param1` = gallery id, `param2` = the
    reason's code.
-5. For each player still in the world, emit `GallerySettled { scene, gallery_id, uid, result }`
-   (032 consumes it for feature-activity).
+5. For each player still in the world, emit `GallerySettled { scene, gallery, gallery_id, uid,
+   result }` (032 consumes it for feature-activity).
 6. Despawn the gallery entity and drop it from `SceneGalleries`.
 
 ```rust
@@ -525,11 +525,12 @@ mid-play on the official server. Home gallery records are 052's.
 
 ## Events and intents
 
-Published (mechanism 1): `GalleryStarted { scene, gallery_id, owner, players }`,
-`GallerySettled { scene, gallery_id, uid, result: GalleryResult }` (032 named `{ gallery_id, uid,
-result }`; `scene` added here), `SealBattleEnded { uid, scene_id, group_id, config_id, win }`
-(one, to the starter, as official `SealBattleEndEvent`). `MultistageEnded` comes with the
-multistage task. 032 routes them to 062.
+Published (mechanism 1): `GalleryStarted { scene, gallery, gallery_id, owner, players }`,
+`GallerySettled { scene, gallery, gallery_id, uid, result: GalleryResult }` (032 named
+`{ gallery_id, uid, result }`; `scene` added here, and `gallery`, the run's entity, so 053 tells
+one run's held exhibition writes from the next; a settle's entity is despawned by then),
+`SealBattleEnded { uid, scene_id, group_id, config_id, win }` (one, to the starter, as official
+`SealBattleEndEvent`). `MultistageEnded` comes with the multistage task. 032 routes them to 062.
 
 Consumed, same side: `EnteredScene` (the kinds' `on_player_enter`), `LeftScene`, `MonsterDied`
 (kill-monster seals), `AvatarDied` (the kinds' `on_avatar_died`, a lone starter's seal loss).

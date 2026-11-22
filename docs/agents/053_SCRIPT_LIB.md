@@ -2007,16 +2007,25 @@ player of this world by uid.
 - `play_param` is `{play_type = ExhibitionPlayType.Challenge, challenge_index = i [, group_id =
   g]}` or `{play_type = ExhibitionPlayType.Gallery, gallery_id = g}`; a missing or non-number
   field, another play type, or a challenge (in `group_id`, else the frame's group) or gallery of
-  the frame's scene that does not exist is -1. The write is held in a `PendingExhibition` per
-  play (`ExhibitionPlays`, a world resource keyed by scene, group and index or by scene and
-  gallery id) and `uid` is not checked, as official.
-- The play's end takes its whole entry, as official `flushTemporaryData` clears the whole map:
-  world-group's `ChallengeFinished`, or the first of world-play's `GallerySettled` (one per
-  gallery player, all with the same result). On success `PendingExhibition::flush` lands the
-  writes of each uid (the challenge's `uids`, every held uid for a gallery) whose player stands
-  in the play's scene (official `Scene::findPlayer`); any other end drops them. Nothing clears
-  an entry at a play's start: official creates it lazily on the play and a start event is
-  queued behind the writes of the same call, so it would wipe them.
+  the frame's scene that does not exist is -1. `group_id` names a loaded group only (official
+  `Scene::findGroup`); an unloaded one is -1 and stays unloaded. The write is held in a
+  `PendingExhibition` per play instance (`ExhibitionPlays`, a world resource keyed by scene,
+  group, index and the running challenge's `trans_no`, or by scene, gallery id and the running
+  gallery's entity), as official keeps it on the `Challenge` or `BaseGallery` object, so every
+  run starts empty. `uid` is not checked, as official; a play already holding 1000 uids refuses
+  any write with -1 (official `player_exhibition_data_map_` cap).
+- The play's end, world-group's `ChallengeFinished` or world-play's `GallerySettled`, acts only
+  on its own instance's entry (the event's `trans_no` or `gallery`), so a run begun by the end's
+  own script handler keeps its writes. A challenge's end takes the whole entry; on success
+  `PendingExhibition::flush` lands the writes of each of its `uids` whose player stands in the
+  play's scene (official `Scene::findPlayer`). A gallery settles once per gallery player, all
+  with the same result: a failed one drops the whole entry, a successful one flushes that
+  player's writes alone (official `flushTemporaryData` over the gallery's `player_uid_set_`), the
+  entry going once empty. Any other end drops them.
+- A play's start (`ChallengeStarted`, `GalleryStarted`) drops the entries of earlier instances
+  at the same place: a play that ended with no event (group unload, scene despawn, a stopped
+  child) or a gallery's writes for uids outside its player set. Its own instance's writes stay:
+  the start event carries the same tag, and every earlier end event is handled before it.
 - The crate now depends on `open-shen-world-play` and `open-shen-world-scene`, but does not add
   world-play's plugin: without it no gallery exists, so a gallery play is -1.
 - Catalogue: the eleven move from `stub only` to this crate. Failure values become official's:
@@ -2035,7 +2044,11 @@ player of this world by uid.
   `after_success_writes_land_on_a_successful_challenge_finish_only`,
   `a_play_start_after_a_held_write_keeps_it`,
   `a_held_uid_outside_the_play_scene_is_not_flushed`,
-  `after_success_is_minus_one_for_a_bad_play_param_or_a_missing_play`.
+  `after_success_is_minus_one_for_a_bad_play_param_or_a_missing_play`,
+  `a_run_begun_by_the_fail_handler_keeps_its_held_writes`,
+  `a_play_ended_with_no_event_leaves_nothing_for_the_next_run`,
+  `a_gallery_settle_flushes_only_the_settled_player`,
+  `after_success_is_minus_one_once_the_play_holds_1000_uids`.
 - In-game, on `exhibition.rs` in the crate's `INDEX.md`: the Sumeru nursery one-line puzzle of
   group 133301110 (scene 3) writing `Permanent_SumeruNurseryPlay_LevelCount` and reading 11601101
   back after a relog.
