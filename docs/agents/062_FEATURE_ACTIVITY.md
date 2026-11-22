@@ -545,6 +545,38 @@ needs no change here.
   of this crate removes its rows from the list in the same change.
 - Stubs log the request name once per process at `debug!`.
 
+### Schedule reads and push tips (`calendar.rs`, `push_tips.rs`)
+
+For 053's activity bindings (human, 2026-11-21: every `ScriptLib` function, building what each
+needs). Both are base behaviour, so 062's no-per-activity-logic scope is untouched.
+
+```rust
+impl ActivityCalendar {
+    /// The entry of `schedule`, open, ended or still to come.
+    pub fn schedule(&self, schedule: ActivityScheduleId) -> Option<&ActivityEntry>;
+}
+/// Reset days since the schedule's begin, from 1; 0 before it, `None` without the entry.
+pub fn schedule_day_index(world: &World, schedule: ActivityScheduleId) -> Option<u32>;
+
+// push_tips.rs, official `PlayerActivityComp::tryRecordActivityPushTips`
+pub enum PushTipsRefusal { UnknownTip(u32), NotOpening(ActivityId), Recorded(u32) }
+pub fn record(world: &mut World, player: Entity, push_tips_id: u32) -> Result<(), PushTipsRefusal>;
+```
+
+- `schedule_day_index` is official `getTimeDay(now) - getTimeDay(begin) + 1`, its offset and
+  `gmtoff` being 054's `DailyRules`: `boundaries_crossed(begin, now) + 1`, 0 while `now` is
+  before the begin. Official does not stop at the end, nor does this.
+- `record` finds the `NewActivityPushTipsConfigData` row (017), then the row's activity record,
+  which must be opening and not settled (official `isOpening` and `isSettled`); a tip already recorded is
+  refused (official's duplicate `emplace`). A new tip goes on `ActivityRecord::push_tips` and
+  the player gets the activity's `ActivityInfoNotify`, whose info lists every recorded tip in
+  `activity_push_tips_data_list` with state `START`. Official sends `ActivityPushTipsInfoNotify`
+  instead; 7.2 has no command id for it, nor for `ActivityReadPushTipsReq`, so no tip turns
+  `READ` and only the ids are kept. A record opened afresh starts with none, as official clears
+  the map with the activity.
+- Not built: official also starts a tip when its row's watcher finishes (`watcherId`, scrambled
+  in 7.2 and absent from 3.4's 7.2 rows); nothing calls it here.
+
 ### Stub rule for world-side activity play
 
 051 and 050 cite this rule for the world side of undesigned activities: activity gallery kinds,
@@ -610,6 +642,7 @@ message ActivityRecordBin {
   uint32 selected_avatar_reward = 13;
   bytes detail = 14;
   repeated CondOverrideBin cond_overrides = 15;   // set_cond_state, ascending cond id
+  repeated uint32 push_tips = 16;                  // recorded push tips ids, ascending
 }
 message CondStateBin { uint32 cond_id = 1; uint32 state = 2; }   // 1 unmet, 2 met, 3 expired
 message CondOverrideBin { uint32 cond_id = 1; bool active = 2; }
@@ -674,6 +707,8 @@ settled.
 | `NewActivityWatcherConfigData` | present, named | watchers, 4,740 |
 | `NewActivityScoreRewardExcelConfigData` | present, named | score rewards |
 | `NewActivityScoreLimitExcelConfigData` | present; the limit field is obfuscated | no limit applied until mapped |
+| `NewActivityPushTipsConfigData` | present, 226 rows; `pushTipsId` and `activityId` named | push tips, `push_tips::record` |
+| `TreasureSeelieRegionExcelConfigData` | present, 6 rows; `chestGroupId` scrambled (`BCOAHGHJBDM`) | 053's `GetTreasureSeelieDayByGroupId` |
 | `Server/ActivitySchedule` | overlay, no source | pack calendar entries, read by multi (036) |
 | `SignInPeriod`, `SignInDay`, `SignInCond`, `OpActivity`, `BonusActivity` excel | present | not read; stubs |
 
@@ -781,7 +816,12 @@ Unit tests:
   `an_older_revision_does_not_replace_the_calendar`,
   `overlapping_entries_of_one_activity_keep_the_later_begin`,
   `entries_of_a_type_without_a_client_code_are_rejected`,
-  `next_change_is_the_earliest_begin_or_end_after_now`.
+  `next_change_is_the_earliest_begin_or_end_after_now`,
+  `schedule_finds_an_entry_by_its_id_ended_or_not`,
+  `the_day_index_counts_reset_days_from_the_begin_and_is_0_before_it`.
+- `push_tips.rs`: `a_recorded_push_tip_rides_the_activity_info_as_started`,
+  `a_push_tip_is_recorded_once`,
+  `an_unknown_push_tip_or_one_of_a_closed_activity_is_refused`.
 - `lifecycle.rs`: `an_entry_opening_creates_a_record_and_adds_its_watchers`,
   `a_new_schedule_of_the_same_activity_replaces_the_old_record`,
   `a_closed_entry_settles_the_record_once_and_removes_its_watchers`,
@@ -925,6 +965,9 @@ entry, set through admin):
     `SignInInfoReq`.
 - [x] `stubs.rs`: the pair list from the base schema, the coverage test, then `register_stubs`.
 - [x] Create `crates/open-shen-feature-activity/INDEX.md` with the in-game items; full gate.
+- [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
+  `push_tips` (save field 16) and the info list, as designed under "Schedule reads and push
+  tips"; 017's push tips and treasure seelie rows; tests first.
 
 ## Open questions
 
@@ -1010,3 +1053,9 @@ None.
 - [11-21-2026] (21:04:46) Review fixes: the `SignInInfoReq` bullet, Packets, Tests and Tasks say
   it is answered; a task sends `OpActivityStateNotify` once sign-in schedules exist, and the
   sign-in in-game checks wait on it and expect an empty response body.
+- [11-21-2026] (23:08:42) On `feat/script-activity-schedule-reads`, for 053's activity bindings
+  (human, 2026-11-21: every `ScriptLib` function): `ActivityCalendar::schedule`,
+  `schedule_day_index` and `push_tips::record` with the record's `push_tips` (save field 16) and
+  `ActivityInfo.activity_push_tips_data_list`, as designed under "Schedule reads and push tips";
+  017's push tips and treasure seelie rows. Tests seen failing on `todo!()` first. Not built: tips
+  started by a finished watcher, and `ActivityReadPushTipsReq`, which has no 7.2 command id.

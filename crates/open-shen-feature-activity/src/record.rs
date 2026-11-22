@@ -42,6 +42,8 @@ pub struct ActivityRecord {
     pub detail: Vec<u8>,
     /// Official `cond_state_map_`, set by quest execs.
     pub cond_overrides: BTreeMap<ActivityCondId, CondActive>,
+    /// Recorded push tips ids; all `START`, as 7.2 has no request that reads one.
+    pub push_tips: BTreeSet<u32>,
 }
 
 impl ActivityRecord {
@@ -61,6 +63,7 @@ impl ActivityRecord {
             selected_avatar_reward: None,
             detail: Vec::new(),
             cond_overrides: BTreeMap::new(),
+            push_tips: BTreeSet::new(),
         }
     }
 

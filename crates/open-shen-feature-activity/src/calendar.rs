@@ -1,6 +1,7 @@
 //! The world's copy of the region calendar's `Activity` entries, and a timer at its next change.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
 use open_shen_proto::ClientCode;
 use open_shen_resources::{
     ActivityCondItem, ActivityTables, NewActivityCondType, TypeName, TypeNamed,
@@ -98,9 +99,14 @@ impl ActivityCalendar {
     }
 
     pub fn has_schedule(&self, schedule: ActivityScheduleId) -> bool {
+        self.schedule(schedule).is_some()
+    }
+
+    /// The entry of `schedule`, open, ended or still to come.
+    pub fn schedule(&self, schedule: ActivityScheduleId) -> Option<&ActivityEntry> {
         self.entries
             .iter()
-            .any(|entry| entry.schedule_id == schedule)
+            .find(|entry| entry.schedule_id == schedule)
     }
 
     /// The earliest begin or end strictly after `now`.
@@ -111,6 +117,20 @@ impl ActivityCalendar {
             .flat_map(|entry| [entry.begin, entry.end]);
         edges.filter(|&at| at > now).min()
     }
+}
+
+/// Official `GetActivityDayIndexByScheduleId`: reset days since the begin, from 1; 0 before it.
+pub fn schedule_day_index(world: &World, schedule: ActivityScheduleId) -> Option<u32> {
+    let entry = world.resource::<ActivityCalendar>().schedule(schedule)?;
+    let now = world.resource::<WallClock>().now();
+    Some(day_index(entry.begin, now, *world.resource::<DailyRules>()))
+}
+
+fn day_index(begin: UnixMillis, now: UnixMillis, rules: DailyRules) -> u32 {
+    if now < begin {
+        return 0;
+    }
+    boundaries_crossed(begin, now, rules).saturating_add(1)
 }
 
 /// Replaces the copy when `revision` is newer, then refreshes every player of the world.
@@ -420,6 +440,32 @@ mod tests {
 
         let name = TypeName::Unknown("NEW_ACTIVITY_COND_REGISTER_DAYS_LESS_EQUAL".into());
         assert_eq!(item.cond_type, name);
+    }
+
+    #[test]
+    fn schedule_finds_an_entry_by_its_id_ended_or_not() {
+        let calendar = calendar(vec![raw(1, SEA_LAMP, 100, 200), raw(2, SEA_LAMP, 300, 400)]);
+        let find = |id| {
+            calendar
+                .schedule(ActivityScheduleId(id))
+                .map(|entry| entry.end.0)
+        };
+
+        assert_eq!([find(1), find(2), find(3)], [Some(200), Some(400), None]);
+    }
+
+    #[test]
+    fn the_day_index_counts_reset_days_from_the_begin_and_is_0_before_it() {
+        let rules = DailyRules::default();
+        // 2026-11-18 03:00 UTC, an hour before that day's 04:00 reset.
+        let begin = UnixMillis(1_794_970_800_000);
+        let at = |hours: u64| day_index(begin, UnixMillis(begin.0 + hours * 3_600_000), rules);
+
+        assert_eq!(day_index(begin, UnixMillis(begin.0 - 1), rules), 0);
+        assert_eq!(
+            [at(0), at(1), at(24), at(25), at(24 * 40)],
+            [1, 2, 2, 3, 41]
+        );
     }
 
     #[test]

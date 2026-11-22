@@ -77,8 +77,8 @@ pub use excel::achievement::{
     PushTipsCodexRow, QuestCodexRow, ViewCodexRow, WeaponCodexRow,
 };
 pub use excel::activity::{
-    ActivityCondItem, ActivityCondRow, ActivityTables, ActivityWatcherRow, NewActivityCondType,
-    NewActivityRow, NewActivityType, ScoreRewardRow,
+    ActivityCondItem, ActivityCondRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
+    NewActivityCondType, NewActivityRow, NewActivityType, ScoreRewardRow, TreasureSeelieRegionRow,
 };
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::avatar::{

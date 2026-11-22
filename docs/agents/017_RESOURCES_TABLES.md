@@ -1338,3 +1338,9 @@ In-game checks:
   scene 3 area and the real pack's scene 20114 `ColdMonster`.
 - [11-21-2026] (23:13:00) The climate area files are server data; the pack's 7.1-era set and how to
   record the newer scenes' areas are in `079#scene-climate-areas`.
+- [11-21-2026] (22:54:35) Design, for 062's push tips and 053's activity bindings
+  (`feat/script-activity-schedule-reads`): `ActivityTables` gains `push_tips`
+  (`ActivityPushTipsRow`, `NewActivityPushTipsConfigData`: `pushTipsId`, `activityId`) and
+  `treasure_seelie_regions` (`TreasureSeelieRegionRow`, `TreasureSeelieRegionExcelConfigData`:
+  `id`, `openDay` and `chestGroupId`, the last read through the `BCOAHGHJBDM` alias, 018's
+  evidence), both files optional. Tests: both row shapes, and the real pack's 226 and 6 rows.
