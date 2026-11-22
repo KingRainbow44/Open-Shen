@@ -1479,8 +1479,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 
 - [x] Crate skeleton (`Cargo.toml`, `src/lib.rs`, empty `PLUGIN`), workspace member in sorted
   position, `INDEX.md` from the agent-index template.
-- [ ] 017 rows in `open-shen-resources`: `SceneRow`, `WorldAreaRow`, `SceneTagRow`,
-  `LevelTagRow`, `WeatherRow`, with fixtures.
+- [x] 017 rows in `open-shen-resources`: `SceneRow`, `WorldAreaRow`, `SceneTagRow`,
+  `LevelTagRow`, `WeatherRow`, with fixtures. Built:
+  `crates/open-shen-resources/src/excel/scene.rs`.
 - [x] `error.rs`, `kind.rs` with tests.
 - [x] `ids.rs`: tests first (wrap, skip, index move), then `EntityIdAlloc`, `InScene` hooks,
   `EntityIndex`.
@@ -1489,8 +1490,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `get_or_spawn_scene_of_kind` with `SceneKind::Dungeon` picked there; switch it to
   `get_or_spawn_scene`, which reads the kind from the scene row (041's enter path already does).
 - [x] `peer.rs` tests and implementation.
-- [ ] `entity.rs` and `info.rs`: spawn, despawn and look notify tests against a stub sight (040
-  lands next), then implementation and `sync_avatar_look`.
+- [x] `entity.rs` and `info.rs`: spawn, despawn and look notify tests against a stub sight (040
+  lands next), then implementation and `sync_avatar_look`. Built:
+  `crates/open-shen-world-scene/src/{entity,info}.rs`.
 - [x] `authority.rs`: tests, then rules and `refresh_authority`.
 - [x] `invoke.rs`: `plan_forwards` tests, then routes and the handler.
 - [x] `movement.rs`: `check_move`, `speed_step`, `over_limit` and handler tests, then
@@ -2006,3 +2008,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-21-2026] (23:31:17) On `feat/script-world-records-bindings`: `skip_game_time` (`time.rs`) for 053's
   `SkipTeyvatTime`; `force_set_game_time` shares its clock move. Two tests seen failing on
   `todo!()` first.
+- [11-22-2026] (11:05:53) Task boxes synced with main: the 017 scene rows
+  (`crates/open-shen-resources/src/excel/scene.rs`) and `entity.rs` and `info.rs`
+  (`crates/open-shen-world-scene/src/`) ticked. Left open: the 050 follow-up, since
+  `crates/open-shen-world-dungeon/src/enter.rs` still calls `get_or_spawn_scene_of_kind` with
+  `SceneKind::Dungeon`; the `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` confirmation, which is research.
+  Docs only.
