@@ -1529,9 +1529,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   dungeon is entered: `EnterRogueCell`, `SetRogueCellState`, `EnterRogueDungeonNextLevel` and
   `DoRoguelikeCardGachaByLua` answer -1, `GetRogueCellState` 0, and `TriggerRoguelikeCurseByLua`
   triggers nothing.
-- **Why server-side:** no 7.2 client excel carries it (the `Rogue*` and `Roguelike*` tables
-  in the pack and in AstaPS-Resource have no stage-to-dungeon or pool table), and no reference
-  server loads it.
+- **Why server-side:** no 7.2 client excel carries it: of the `Rogue*` and `Roguelike*` tables
+  in the pack and in AstaPS-Resource, none maps a stage level to its dungeon or a dungeon to its
+  card and curse pools, and no reference server loads it.
 - **Packets:**
   - `EnterRoguelikeDungeonNotify` (down, unmapped in 7.2): sent on entering a stage level
     (`RoguelikeSelectAvatarAndEnterDungeonReq`, 9347, for level 1; the level script's

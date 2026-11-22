@@ -3658,5 +3658,6 @@ unless a binding crate is named; they exercise 046 and 048 too):
   client shows. Tests seen failing first; no in-game check run by this fix.
 - [11-22-2026] (04:50:12) Designed batch 17, the roguelike and rogue diary bindings
   (`roguelike.rs`), on official's no-runtime path (062, `079#roguelike-dungeon-weights`).
-- [11-22-2026] (04:55:32) Built batch 17 on `feat/script-roguelike-rogue-diary-bindings`, tests seen failing
-  first: `roguelike.rs` and the eleven catalogue rows; no in-game check run (none is reachable).
+- [11-22-2026] (04:55:32) Built batch 17 on `feat/script-roguelike-rogue-diary-bindings`,
+  tests seen failing first: `roguelike.rs` and the eleven catalogue rows; no in-game check run
+  (none is reachable).
