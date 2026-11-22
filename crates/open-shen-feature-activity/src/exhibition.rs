@@ -283,8 +283,10 @@ fn from_bin(bin: ExhibitionsCompBin) -> Exhibitions {
 mod tests {
     use std::collections::BTreeSet;
 
+    use open_shen_types::UnixMillis;
+
     use super::*;
-    use crate::testing::{Harness, SUMMER, UID, month};
+    use crate::testing::{BEGIN, DAY_MS, Harness, SUMMER, UID, month};
 
     const LEVEL_KEY: &str = "Permanent_SumeruNurseryPlay_LevelCount";
     const LEVEL: ExhibitionId = ExhibitionId(11_601_101);
@@ -355,6 +357,10 @@ mod tests {
         assert_eq!(read(&harness, KAZUHA_GUIDE).accumulable, 0);
 
         harness.apply_next(vec![month(1, SUMMER)]);
+        write(&mut harness, KAZUHA_GUIDE, ExhibitionField::Accumulable, 1);
+        assert_eq!(read(&harness, KAZUHA_GUIDE).accumulable, 1);
+
+        harness.advance_to(UnixMillis(BEGIN.0 + 30 * DAY_MS));
         write(&mut harness, KAZUHA_GUIDE, ExhibitionField::Accumulable, 1);
 
         assert_eq!(read(&harness, KAZUHA_GUIDE).accumulable, 1);
