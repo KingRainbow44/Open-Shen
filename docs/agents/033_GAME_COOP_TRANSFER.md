@@ -1808,3 +1808,7 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
     `node.home.locate` to the hosting game, or carry the owner's facts in `HomeEnterReq` (a
     protocol change). New unticked in-game check: a visit across two game servers. Not run
     in-game.
+- [11-22-2026] (11:47:09) Flaky-test fix on `fix/game-coop-leave-flake`:
+  `a_host_disconnect_keeps_the_guests_for_the_120_s_hold` answers saves through the whole hold
+  (up to a second before the kick), so no save backs off past `Coop::transferred`'s wait;
+  `Coop::pass` sleeps instead of advancing paused time. No in-game check.

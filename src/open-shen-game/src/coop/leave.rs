@@ -721,7 +721,9 @@ mod tests {
         coop.harness.dbgate.write_saves_for(hold).await;
         assert!(coop.none(9, MessageKind::PlayerQuitFromMpNotify).await);
         assert_eq!(coop.harness.world(GUEST.0).key(), big(HOST));
-        coop.pass(10).await;
+        // Stops a second short of the kick, so `transferred` gets the guest's kick save.
+        let tail = Duration::from_secs(8);
+        coop.harness.dbgate.write_saves_for(tail).await;
         let last = MessageKind::PlayerQuitFromMpNotify;
         let packets = coop.harness.gate.packets_until(9, last).await;
         assert_eq!(quit_reason(&packets), Some(QuitReason::KICK_BY_HOST_LOGOUT));
