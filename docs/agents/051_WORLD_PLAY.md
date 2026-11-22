@@ -731,6 +731,95 @@ pub struct CharAmusementTeamSwitch { pub scene: Entity, pub uids: Vec<Uid> }   /
   `multistage/mod.rs` (a reloaded group's init and timer), `char_amusement.rs` (the empty first
   level, the switch event), the seam's lending, entry and recall, and the binding's booleans.
 
+### Hide and seek kind (agent, 053 batch 14)
+
+Built for 053's hide and seek names, read against official 3.4 `HideAndSeekMultistagePlay`,
+`SceneMultistagePlayComp::createPlay` (the param map overload) and the scene half of
+`HideAndSeekActivity::initHideAndSeekPlay`. Official's Lua path never builds type 3, so
+`InitSceneMultistagePlay` keeps refusing it; only `start` below makes one.
+
+```rust
+// multistage/mod.rs
+pub enum MultistageKind { CharAmusement, HideAndSeek }   // codes 7 and 3
+impl MultistageKind { pub const fn from_lua_code(code: u32) -> Option<Self>; pub const fn code(self) -> u32; }
+
+// multistage/hide_and_seek.rs
+/// Official `proto::HideAndSeekStageType`; a new play sits at `Game` until its first stage.
+pub enum HideAndSeekStage { Prepare = 0, Pick = 1, Game = 2, Hide = 3, Seek = 4, Settle = 5 }
+
+/// What official `initHideAndSeekPlay` hands `createPlay`; `is_record_score` is always false.
+pub struct HideAndSeekStart {
+    pub map_id: u32, pub activity_id: u32, pub owner: Uid, pub hunter: Uid,
+    pub players: BTreeSet<Uid>,
+}
+
+#[derive(Component)]
+pub struct HideAndSeekPlay {
+    pub map_id: u32, pub gallery_id: GalleryId, pub activity_id: u32,
+    pub hunter: Uid,
+    /// Born order: the hunter takes transport point 0, the hiders 1.. in uid order.
+    pub hiders: BTreeMap<Uid, u32>,
+    /// Official `enter_uid_set_`: players whose transfer into the scene finished.
+    pub entered: BTreeSet<Uid>,
+    pub stage: HideAndSeekStage,
+    durations: [u32; 5],
+    owner: Uid,
+}
+impl HideAndSeekPlay {
+    pub fn prey_uids(&self) -> Vec<Uid>;                      // official getPreyUidvec
+    pub fn camp(&self, uid: Uid) -> Option<HideAndSeekCamp>;  // official getPlayerCamp
+}
+
+pub fn start(world: &mut World, play_index: u32, start: HideAndSeekStart) -> Result<Entity, PlayError>;
+/// Official `findPlay<HideAndSeekMultistagePlay>(group, play_index)`.
+pub fn find(world: &World, scene: Entity, group: GroupId, play_index: u32) -> Option<Entity>;
+
+// events.rs: official onEnd's HideAndSeekActivity::onHideAndSeekEnd, for the seam.
+pub struct HideAndSeekEnded { pub owner: Uid }
+```
+
+- `start`: the map row (017's `HideAndSeekMapRow`) or `MultistageRefused`; its scene must be
+  spawned in this world; 2 to 4 players; then 046's `register_dynamic_group` of the map's group
+  for the owner and `find_or_load_group`, refused without the group. Then the play (official
+  `initByParamMap`): the hunter must be a player, the row needs five `durationList` entries, the
+  gallery is the row's `galleryID`; `start_stage(IDLE, 0, "")` follows. Any refusal after the
+  registration unregisters the group again (`Unload::WhenOutOfRange`), as official.
+- `MultistagePlay`'s shared parts (`init`'s key and stale checks, the timer, the notifies) are
+  reused; `init` itself takes Lua codes only through `from_lua_code`.
+- Stage init (official `initStage`): the own stage steps `Game -> Prepare -> Pick -> Hide ->
+  Seek -> Settle`, and the duration becomes that stage's `durationList` entry; past `Settle` it
+  is refused. The Lua event's `param2` and the info's stage are the own stage (official's virtual
+  `getStageType`); char amusement keeps the stage type.
+- Stage start (official `onStageStart`): `Prepare` moves each play player in the world to its
+  born point, the map group's `points` entry at `transportPointList[born index]`, with
+  world-scene's `begin_transfer` and a new `TransferReason::HideAndSeek` (`ENTER_REASON_HIDE_AND_SEEK`,
+  69); a player not in the world or a point not found is skipped and logged. `Hide` starts the
+  map's gallery for the play players (`start_for`), refused starts logged.
+- Stage end (official `onStageEnd`), only on success: `Prepare` and `Pick` start the next stage;
+  `Hide` does so while more than one player entered and the hunter is among them, else the play
+  ends as failed (official's exception settle, whose notify has no 7.2 command id); `Seek` stops
+  the gallery (`StopReason::None`) and starts `Settle`; `Settle` ends the play as a success. The
+  end notify and Lua event of that stage still go out from the copies taken before, as official
+  sends them after `onStageEnd`.
+- `fill` writes `hide_and_seek_info`: stage, hunter uid, hider uids, map id, `is_record_score`
+  false. Battle info (avatars, skills, ready flags, costumes) is not built.
+- A play player's finished transfer into the play's scene (`TransferFinished`, official
+  `onPostEnterScene`) adds them to `entered` and sends the scene the info, except during `Hide`
+  and `Seek`, where official kicks a late player (not built, logged); one already entered gets
+  the info alone.
+- The end (official `onEnd`): the map's gallery stopped if running, the group unregistered
+  (`WhenOutOfRange`), then `HideAndSeekEnded`.
+- Not built: avatar and skill selection, the ready flow, settle notifies and rewards, exhibition
+  writes, hider chat channels, disappear and quit punishments, leave and disconnect handling,
+  the end kick or transfer, the single avatar scene team, `HideAndSeekGallery`'s score kind (the
+  gallery runs on the base) and match ids.
+- Tests (`multistage/hide_and_seek.rs`, on the crate harness with a map row on group 9 and four
+  transport points): the start refusals and the unregister on a late refusal; born order; the
+  first stage is `Prepare` with its duration and moves the owner; the stage chain on each timer
+  with the Lua `param2` of each end; `Hide` refused to continue alone; the gallery started at
+  `Hide` and stopped after `Seek`; `Settle`'s end despawning the play with `HideAndSeekEnded`;
+  `entered`, `prey_uids` and `camp`; the info.
+
 ### Errors
 
 ```rust

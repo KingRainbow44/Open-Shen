@@ -1968,3 +1968,15 @@ None.
 - [11-22-2026] (04:16:06) On `feat/script-fungus-fighter-bindings`: `seam/fungus_fighter.rs` as
   designed, with world-play and feature-activity. Tests seen failing on `todo!()` first. The
   capture through a running gallery is an unticked in-game check, not run.
+- [11-22-2026] (06:07:08) Design, for 051's hide and seek kind and 062's `hide_and_seek.rs`
+  (`feat/script-hide-and-seek-bindings`): `seam/hide_and_seek.rs` with world-play and
+  feature-activity. `start_hide_and_seek(world, player, map_id) -> Result<u32, Retcode>` is
+  official `startHideAndSeekByGm` and `initHideAndSeekPlay`: the player's opening
+  `HIDEANDSEEK` (`ACTIVITY_CLOSE` without), the world owner (`DRAFT_NOT_IN_MY_WORLD`), every
+  world player with the lowest uid as hunter (official the most hider rounds, which only the
+  unbuilt settle counts), not in play, a world scene under the owner, the map row, 2 to 4
+  players (`FAIL` for each), 062's `next_play_index`, 051's `start` (`FAIL` when refused), then
+  `set_in_play`; it answers the play index. `HideAndSeekEnded` calls 062's `end_play` for the
+  owner. Tests: `a_start_counts_a_play_and_runs_its_first_stage`,
+  `a_start_is_refused_without_the_activity_a_guest_or_a_second_player`,
+  `the_end_of_the_play_clears_the_activity`.

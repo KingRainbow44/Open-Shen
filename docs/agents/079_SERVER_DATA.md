@@ -1616,3 +1616,31 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (dungeon ids now; row ids and revise levels once the notify is mapped;
   weights, pools and counts estimates).
 - **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-roguelike-rogue-diary-bindings`.
+
+### Hide and seek skill gallery indexes
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`hide_and_seek.rs`' `skill_gallery_indexes`),
+  `053_SCRIPT_LIB.md` (`GetHideAndSeekPlayerSkillList`), `017_RESOURCES_TABLES.md`
+  (`excel/hide_and_seek.rs`).
+- **Missing:** official `HideAndSeekSkillExcelConfig.gallery_ability_group_index`, the index into
+  the map gallery's `selectableAbilityGroups` each skill attaches (official
+  `skill_to_ability_group_map`, read by `getSkillGalleryIndex`). Without it
+  `GetHideAndSeekPlayerSkillList` answers `{}`, so `HideAndSeek_Gallery_V3.lua`'s
+  `LF_Init_Player_Skill` attaches no skill ability group to anyone.
+- **Why server-side:** the 7.2 `HideAndSeekSkillExcelConfigData` rows and AstaPS-Resource's carry
+  `id`, `skillCategory`, `skillSubCategory`, `isDefault`, `skillID` and `order`, no index; official
+  reads it from its own `txt` copy (hk4e-sources `rewriteHideAndSeekSkillExcelConfig`).
+- **Packets:**
+  - `AbilityChangeNotify` (down, mapped): each avatar's embryos after the hide stage starts
+    (`MultistagePlayInfoNotify` with `hide_and_seek_info.stage_type` 3), one per player of a
+    round.
+  - `MultistagePlayInfoNotify` (down, 23302): `hide_and_seek_info.hunter_uid` and
+    `hider_uid_list` tell each uid's camp; `map_id` names the gallery (017's map row).
+- **Derivation:** the ability names added to a hunter's avatar in that notify, matched against the
+  map gallery's `selectableAbilityGroups` (each group's `targetAbilities` in
+  `BinOutput/AbilityGroup`), give the indexes of the hunter's three default skills, likewise for
+  a prey; one round per camp covers the defaults, and one per selected skill the rest. A weaker
+  derivation without recordings: the `*_SwitchSkill_*` ability of each group names the skill's
+  `skillID` in `ConfigAbility_Activity_HideAndSeek_V3.json` (for some groups only).
+- **Recoverable:** full for the default skills from recordings; partial from the client alone.
+- **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-hide-and-seek-bindings`.
