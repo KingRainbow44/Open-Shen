@@ -109,7 +109,7 @@ mod tests {
         let axes: Vec<f64> = ["x", "y", "z"].map(|axis| pos.get(axis).unwrap()).into();
         assert_eq!(axes, [0.0, 0.0, 0.0]);
         assert!(eval::<bool>(
-            "return ScriptLib.CharAmusementUpdateScore({}, 1, 2, 3) == nil"
+            "return ScriptLib.TreasureSeelieCollectOrbsNotify({}, 1, 2, 3) == nil"
         ));
     }
 
