@@ -658,6 +658,28 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_refreshed_inside_the_home_stays_fresh_outside_in_the_same_time_zone() {
+        let mut world = shop_world();
+        let friday = at(4 * DAY_MS + 5 * HOUR_MS);
+        world.insert_resource(HomeWeekClock {
+            timezone: "Etc/GMT-8".parse().unwrap(),
+        });
+        world.resource_mut::<WallClock>().set(friday);
+        check_refresh(&mut world, friday);
+
+        let spot = DjinnSpot {
+            scene_id: EXTERIOR,
+            block: 2,
+            index: 0,
+        };
+        let last_refresh = shop(&world).unwrap().last_refresh;
+        let info = owner_shop_info(&world, GUEST, last_refresh, Some(spot));
+
+        assert_eq!(last_refresh, UnixMillis(MONDAY.0 - 8 * HOUR_MS));
+        assert!(info.djinn_pos.is_some());
+    }
+
+    #[test]
     fn the_shop_refreshes_once_per_period_after_the_open_time() {
         let mut world = world();
         world.resource_mut::<WallClock>().set(at(2 * DAY_MS));
