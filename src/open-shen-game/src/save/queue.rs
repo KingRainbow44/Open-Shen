@@ -9,7 +9,9 @@ use metrics::{counter, gauge, histogram};
 use open_shen_data::{DataVersion, OfflineOpSeq, SealedBlob};
 use open_shen_ecs::prelude::SaveEnvelope;
 use open_shen_transport::catalogue::dbgate;
-use open_shen_transport::proto::{BlockData, SaveBlocksReq, SavePlayerReq, SaveResult};
+use open_shen_transport::proto::{
+    BlockData, SaveBlocksReq, SaveHomeReq, SavePlayerReq, SaveResult,
+};
 use open_shen_transport::{Broker, BrokerError, Context, FailStatus};
 use open_shen_types::{BlockId, Retcode, Uid};
 use tokio::sync::{Notify, mpsc};
@@ -18,7 +20,7 @@ use tokio::time::{Instant, sleep_until};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, warn};
 
-use super::envelope::{BlockGroups, EnvelopeError, seal_block, seal_player};
+use super::envelope::{BlockGroups, EnvelopeError, seal_block, seal_home, seal_player};
 use super::state::{AggregateState, Backoff, Reply, Settled};
 use crate::runtime::throttle;
 
@@ -32,12 +34,14 @@ const EVENT_CAPACITY: usize = 1024;
 pub enum AggregateKey {
     Player(Uid),
     Block(Uid, BlockId),
+    /// The home of this owner, saved by the home world task.
+    Home(Uid),
 }
 
 impl AggregateKey {
     pub fn uid(self) -> Uid {
         match self {
-            Self::Player(uid) | Self::Block(uid, _) => uid,
+            Self::Player(uid) | Self::Block(uid, _) | Self::Home(uid) => uid,
         }
     }
 
@@ -45,6 +49,7 @@ impl AggregateKey {
         match self {
             Self::Player(_) => "player",
             Self::Block(..) => "blocks",
+            Self::Home(_) => "home",
         }
     }
 }
@@ -72,6 +77,7 @@ pub enum SaveBody {
         summary: ProfileSummary,
     },
     Block(Arc<BlockGroups>),
+    Home(Arc<SaveEnvelope>),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -80,6 +86,8 @@ pub enum AfterAck {
     Nothing,
     /// Every op at or below `upto` was applied or parked before the cursor passed it.
     TrimOfflineOps { upto: OfflineOpSeq },
+    /// The stopped home world's claim, released in node once the save landed.
+    ReleaseHome { epoch: u64 },
 }
 
 /// What dbgate did with an acked save; only `Written` is a write it reported for this send.
@@ -122,6 +130,14 @@ pub enum SaveEvent {
         key: AggregateKey,
         version: DataVersion,
     },
+}
+
+impl SaveEvent {
+    pub fn key(&self) -> AggregateKey {
+        match *self {
+            Self::Acked { key, .. } | Self::Foreign { key, .. } | Self::Failed { key, .. } => key,
+        }
+    }
 }
 
 /// The per-aggregate state map itself: at most one job in flight and one queued per aggregate.
@@ -370,6 +386,9 @@ async fn send(broker: Broker, job: SaveJob) -> Reply {
         (AggregateKey::Block(uid, block), SaveBody::Block(groups)) => {
             send_block(broker, uid, block, job.version, groups).await
         }
+        (AggregateKey::Home(owner), SaveBody::Home(envelope)) => {
+            send_home(broker, owner, job.version, envelope).await
+        }
         (key, _) => {
             error!("save of {key:?} carries the wrong body");
             Reply::Rejected
@@ -447,6 +466,39 @@ async fn send_player(
     let route = broker.route(&dbgate::PLAYER_SAVE);
     let answer = broker
         .request(&route, &request, &Context::for_player(uid))
+        .await
+        .map(|response| {
+            let result = (response.result, response.stored_data_version);
+            (response.retcode, Some(result))
+        });
+
+    answered(answer, &row, version)
+}
+
+async fn send_home(
+    broker: Broker,
+    owner: Uid,
+    version: DataVersion,
+    envelope: Arc<SaveEnvelope>,
+) -> Reply {
+    let row = format!("home of {}", owner.0);
+    let Some(sealed) = seal_off_thread(&row, version, move || seal_home(&envelope)).await else {
+        return Reply::Rejected;
+    };
+
+    histogram!("open_shen_game_save_sealed_bytes", "kind" => "home")
+        .record(sealed.as_bytes().len() as f64);
+
+    let request = SaveHomeReq {
+        owner_uid: owner.0,
+        data_version: version.0,
+        blob: sealed.as_bytes().to_vec(),
+        ..SaveHomeReq::default()
+    };
+
+    let route = broker.route(&dbgate::HOME_SAVE);
+    let answer = broker
+        .request(&route, &request, &Context::for_player(owner))
         .await
         .map(|response| {
             let result = (response.result, response.stored_data_version);
@@ -537,8 +589,8 @@ mod tests {
     use open_shen_transport::proto::{BlockSaveResult, SaveBlocksRsp, SavePlayerRsp};
 
     use super::*;
-    use crate::runtime::testing::{Dbgate, game_broker};
-    use crate::save::envelope::{open_block, open_player};
+    use crate::runtime::testing::{Dbgate, Homes, game_broker};
+    use crate::save::envelope::{open_block, open_home, open_player};
 
     const UID: Uid = Uid(10001);
     const BACKOFF: Backoff = Backoff {
@@ -555,6 +607,46 @@ mod tests {
         ];
         let labels = outcomes.map(AckOutcome::label);
         assert_eq!(labels, ["written", "superseded", "stale"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_home_save_is_sealed_and_acknowledged_with_its_release() {
+        let (bus, broker) = game_broker();
+        let mut homes = Homes::serve(&bus).await;
+        homes.hold_saves();
+        let (queue, mut events, _task) =
+            SaveQueue::start(broker, BACKOFF, CancellationToken::new());
+        let mut home = SaveEnvelope::default();
+        home.components.insert(
+            "world-home/scene".to_owned(),
+            open_shen_ecs::prelude::StoredBlob {
+                schema: open_shen_ecs::prelude::SchemaVersion(1),
+                data: Arc::from(&b"realm"[..]),
+            },
+        );
+        let release = AfterAck::ReleaseHome { epoch: 7 };
+        queue.submit(SaveJob {
+            key: AggregateKey::Home(UID),
+            version: DataVersion(4),
+            body: SaveBody::Home(Arc::new(home.clone())),
+            after_ack: release,
+        });
+
+        let request = homes.next_save().await;
+        let saved = &request.message;
+        assert_eq!((saved.owner_uid, saved.data_version), (UID.0, 4));
+        let blob = open_shen_data::SealedBlob::from_stored(saved.blob.clone());
+        assert_eq!(open_home(UID, &blob).unwrap(), home);
+        homes.write(request).await;
+
+        let acked = SaveEvent::Acked {
+            key: AggregateKey::Home(UID),
+            version: DataVersion(4),
+            outcome: AckOutcome::Written,
+            after_ack: release,
+        };
+        assert_eq!(events.recv().await, Some(acked));
+        queue.drained(Instant::now()).await.unwrap();
     }
 
     fn job(version: u32) -> SaveJob {
