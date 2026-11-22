@@ -150,7 +150,7 @@ and info hooks, and the moderation callout.
   world-scene's `WorldSceneListSent` to every player in the owner's loaded home (skipped with none,
   a list older than the last sent dropped), and in the login burst outside a home
   `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`) and the current realm's
-  `HomeComfortInfoNotify`, after 075's own notifies.
+  `HomeComfortInfoNotify`, between 075's comp info and the rest of its notifies.
   `EnterHome` has no executor until 033's.
   - [ ] **In-game:** needs 033's home entry: with scene 101 locked for both A and B, B visits A's
     Serenitea Pot while A stays in Teyvat; A runs `quest accept 7514807 --force` and

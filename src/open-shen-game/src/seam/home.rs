@@ -344,7 +344,10 @@ mod tests {
     use std::collections::BTreeSet;
 
     use open_shen_ecs::world::WorldInit;
-    use open_shen_proto::game::{FriendEnterHomeOption, HomeComfortInfoNotify};
+    use open_shen_proto::game::{
+        FriendEnterHomeOption, FurnitureCurModuleArrangeCountNotify, HomeComfortInfoNotify,
+        PlayerHomeCompInfoNotify,
+    };
     use open_shen_types::SceneId;
     use open_shen_world_home::{HomeLevel, HomeWeekClock};
 
@@ -444,9 +447,22 @@ mod tests {
             .collect()
     }
 
+    fn position<M: TryFrom<open_shen_proto::Packet>>(sent: &[Outbound]) -> Option<usize> {
+        sent.iter()
+            .position(|out| M::try_from(out.packet.clone()).is_ok())
+    }
+
     #[test]
     fn the_login_burst_outside_the_home_sends_the_basic_and_comfort_info() {
         let sent = login_burst_in(WorldKind::Big);
+        let order = [
+            position::<PlayerHomeCompInfoNotify>(&sent),
+            position::<HomeBasicInfoNotify>(&sent),
+            position::<HomeComfortInfoNotify>(&sent),
+            position::<FurnitureCurModuleArrangeCountNotify>(&sent),
+        ];
+        assert!(order.iter().all(Option::is_some), "{order:?}");
+        assert!(order.is_sorted(), "{order:?}");
 
         let [basic] = of::<HomeBasicInfoNotify>(&sent).try_into().unwrap();
         let [comfort] = of::<HomeComfortInfoNotify>(&sent).try_into().unwrap();
