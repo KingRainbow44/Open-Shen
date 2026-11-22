@@ -1428,3 +1428,14 @@ In-game checks:
   144).
 - [11-22-2026] (02:45:00) Built as designed: `ExpeditionChallengeRow` in
   `ActivityTables::expedition_challenges`; the real pack test seen failing before the file was read.
+- [11-22-2026] (05:10:00) Design, for 062's vintage and luminance kinds and 069's region search
+  lookup (`feat/script-activity-bundle-play-bindings`): `ActivityTables` gains
+  `vintage_presents` (`VintagePresentRow`, `ActivityVintagePresentExcelConfigData`: `presentId`,
+  `openOrder`, `openDay`, `groupIdList`, `rewardId`) and `luminance_stages`
+  (`LuminanceStageRow`, `LuminanceStoneChallengeStageExcelConfigData`: `stageId`, `bundleID`,
+  `dayIndex`), optional like the rest of the area; `ExplorationTables` gains `region_searches`
+  (`RegionSearchRow`, `RegionSearchExcelConfigData`: `id`, `searchGroupId`) and
+  `region_search_conds` (`RegionSearchCondRow`, `RegionSearchCondExcelConfigData`: `id`,
+  `groupId`, `regionList`), both optional. All named in 7.2. Tests: each row's shape, and the real
+  pack's 24 presents (present 1 on group 133002168, stage 1, day 3), 5 stages (stage 1 on bundle
+  50790101) and the region search rows (play 1001 on group 100101, 5 conds).

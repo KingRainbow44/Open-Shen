@@ -2286,6 +2286,52 @@ is a scene with 050's `DungeonScene`. The owner is official `Scene::getOwnPlayer
   (scene 40061, group 240061001), the slab loop dungeon 7223 (scene 44013, group 244013001), and
   the slab camp of group 133103293 (scene 3; waits on activity-loaded dynamic groups, 046).
 
+### M8 activity bundle play bindings (`open-shen-script-feature-activity`, `bundle_play.rs`; exploration's `region_search.rs`)
+
+Batch 13 of the activity bindings. Each matches official 3.4 `script_lib.cpp`; the owner is
+official `Scene::getOwnPlayer` (or `Group::getOwnerPlayer`, the same player): the frame's
+`owner_uid` in the world.
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `GetLanternRiteValue` | `()` | the owner, 062's `opening_lantern_rite`, `lua_use_value` | the value; **0** without the owner or the activity (official `uint32_t`) |
+| `SetLanternRiteValue` | `(value)` | the same lookups, `set_lua_use_value` | 0; -1 without the owner or the activity |
+| `VintageFinishGroupByPresentId` | `(present_id)` | the frame's group (official `getGroupPtr`), the owner, `opening_vintage`, `finish_present` | 0; **-5** without the group; -1 without the owner, the activity, or for a refused present; a refused grant's retcode |
+| `TryFinishLuminanceStoneChallengeStage` | `(group_id)` | the scene, the frame's group, group 0 as the frame's, the owner, `opening_luminance`, 069's `bundle_of_group`, `finish_stage` | 0; -1 without any of them, for a group in no bundle, or a refused stage |
+| `GetLunaRiteSacrificeNum` | `(area_id)` | nothing | 0: official's count of `LunaRiteSacrificeReq` sacrifices, which 7.2 cannot send (no command id), and its failure value |
+| `AddRegionSearchProgress` | `(region_id, progress_add)` | the owner, 069's `plays_of_region` | 0 for a region some region search play names; -1 without the owner or for any other region |
+| `AddRegionRecycleProgress` | `(region_id, progress_add)` | as above | as above |
+
+- `TryFinishLuminanceStoneChallengeStage` looks the bundle up before the stage, both in
+  official's `finishStage`; a closed content and a group in no bundle are both -1.
+- Region search plays are not built: official opens one only through a server-only activity
+  exec (`NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH`, `079#activity-schedules-and-conditions`), so no
+  play is ever open and official's walk over the region's open plays adds nothing. Its
+  `RegionSearchNotify` after a search add would list no play, so none is sent. The two names
+  live in `open-shen-script-feature-exploration` beside 069's tables (agent pick: the plan
+  survey named the activity crate).
+- `TryFinishLuminanceStoneChallengeStage` makes the activity crate depend on
+  `open-shen-feature-exploration` for `bundle_of_group`.
+- Catalogue: the five activity names move from `stub only` to `open-shen-script-feature-activity`,
+  the two region names to `open-shen-script-feature-exploration`. Fallbacks become official's
+  failure values: `GetLanternRiteValue` and `GetLunaRiteSacrificeNum` 0 (was -1), the other five
+  -1 (were 0).
+- Tests (`bundle_play.rs` through Lua on the crate's harness, which gains a `SEA_LAMP_2_4`,
+  `VINTAGE`, `LUMINANCE_STONE_CHALLENGE` and `LUNA_RITE` activity, a present on group 7 and a
+  stage on group 7's bundle): `lantern_rite_value_is_0_until_set_and_needs_the_activity`,
+  `set_lantern_rite_value_is_minus_one_without_the_activity`,
+  `vintage_finish_group_by_present_id_pays_once_then_is_minus_one`,
+  `vintage_finish_group_by_present_id_is_minus_one_without_the_activity_or_for_a_closed_stage`,
+  `try_finish_luminance_stage_moves_the_stage_for_the_frames_group`,
+  `try_finish_luminance_stage_is_minus_one_for_another_stage_or_no_bundle`,
+  `luna_rite_sacrifice_num_is_0`. In exploration's `region_search.rs`:
+  `region_progress_is_0_for_a_searched_region_and_minus_one_otherwise`.
+- In-game, on `bundle_play.rs` in the crate's `INDEX.md`: group 133108201's challenge worktop
+  (scene 3) under a `SEA_LAMP_2_4` schedule with bundle 20104401 registered, the present chest of
+  group 133002168 (scene 3) under a `VINTAGE` schedule open three days, and group 166001606's
+  stage (scene 6) under a `LUMINANCE_STONE_CHALLENGE` schedule with bundle 50790101 registered.
+  The region search and Luna Rite names have no live 7.2 caller and no check.
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -2651,6 +2697,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] `effigy.rs` in `open-shen-script-feature-activity` with the eight names, as designed
   under "M8 effigy and slab bindings", on 062's `dungeon_context.rs`, 048's `GeneralReward` and
   032's entry; tests first.
+- [ ] `bundle_play.rs` in `open-shen-script-feature-activity` and `region_search.rs` in
+  `open-shen-script-feature-exploration` with the seven names, as designed under "M8 activity
+  bundle play bindings", on 062's Lantern Rite, vintage and luminance kinds and 069's
+  `region_search`; tests first.
 
 ## Open questions
 

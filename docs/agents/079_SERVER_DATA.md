@@ -95,6 +95,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   entries (053 and 062, `feat/script-activity-world-event-bindings`).
 - [11-22-2026] (03:10:00) The expedition content duration entry withdrawn: the 7.2 client holds
   the const, so it is client recovery (062).
+- [11-22-2026] (05:10:00) A dated line under the activity schedules entry: the Lantern Rite value
+  is runtime state, and the vintage stage, bundle and region search execs the bundle play kinds
+  stand in for (053, 062 and 069, `feat/script-activity-bundle-play-bindings`).
 
 ## Entries
 
@@ -811,6 +814,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   answers a closed window, `{0, 0}`, and day 0 (agent pick, pending human review). Group
   133102769 (scene 3) reads schedule 5020001 on every Oceanid fight and takes its closed branch
   that way.
+
+- `[11-22-2026]` `GetLanternRiteValue` now reads official's Lua-use value, runtime state of the
+  Lantern Rite activity and never server data (062). Three `meetExec` actions official runs and
+  the kinds here stand in for: `NEW_ACTIVITY_ACTION_OPEN_VINTAGE_PRESENT_STAGE` (vintage present
+  stages open on their rows' `openDay` instead), `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE`
+  (no kind registers its bundles; 034's `grouplink` does by hand) and
+  `NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH` (no region search play opens, so
+  `AddRegionSearchProgress` adds nothing, 053 and 069). A recording of a `VINTAGE` schedule's
+  `ActivityInfoNotify` `VintageActivityDetailInfo.present_stage_map` (field 3) gives each stage's
+  `is_open` day; `GroupLinkChangeNotify` (down) after a cond meets gives the bundle a cond
+  registers; `RegionSearchNotify` (down, 28985) after one gives the play.
 
 ### Sign-in, bonus and op activity schedules
 

@@ -856,6 +856,152 @@ message ExpeditionChallengeBin { uint32 id = 1; bool is_finished = 2; bool is_gr
   `a_new_schedule_unloads_the_replaced_records_groups`, `the_detail_survives_a_relog`. In-game checks
   on `expedition.rs` (unticked).
 
+### Lantern Rite, vintage presents and luminance stone stages
+
+For 053's activity bundle play bindings (human, 2026-11-21: every `ScriptLib` function; the
+orchestrator's banked answer lets that priority override this plan's no-per-activity-logic scope
+for calendar batches). Three `KINDS` entries, each official's class cut to what 053 calls:
+
+- `NEW_ACTIVITY_SEA_LAMP_2_4` (2402, official `LanternRiteActivity`, activity 2010 in 7.2):
+  `lantern_rite.rs`, its Lua-use value.
+- `NEW_ACTIVITY_VINTAGE` (3103, official `VintageActivity`, activity 2016): `vintage.rs`, the
+  present half (seek presents). Hunting, camps, booth and market are not built and stay stubbed.
+- `NEW_ACTIVITY_LUMINANCE_STONE_CHALLENGE` (2702, official `LuminanceStoneChallengeActivity`,
+  activity 5079): `luminance.rs`, the stage track. The final gallery and its score are not built.
+
+`GetLunaRiteSacrificeNum` needs no kind: official counts the area's sacrifices, which only
+`LunaRiteSacrificeReq` adds, and 7.2 gives that request no command id (and drops
+`sacrifice_list` from `LunaRiteAreaInfo`), so every 7.2 answer is official's 0 (053).
+
+```rust
+// lantern_rite.rs
+pub(crate) const KIND: ActivityKind;
+/// Official `LanternRiteActivity::lua_use_val_`: runtime only, 0 when the activity object is made.
+#[derive(Component, Clone, Debug, Default)]
+pub struct LuaUseValues(BTreeMap<ActivityId, u32>);
+pub fn opening_lantern_rite(world: &World, player: Entity) -> Option<ActivityId>;
+pub fn lua_use_value(world: &World, player: Entity, activity: ActivityId) -> u32;
+pub fn set_lua_use_value(world: &mut World, player: Entity, activity: ActivityId, value: u32);
+
+// vintage.rs
+pub(crate) const KIND: ActivityKind;
+pub fn opening_vintage(world: &World, player: Entity) -> Option<ActivityId>;
+pub enum PresentRefusal { NoPresent(u32), NotOpen(u32), Taken(u32), Grant(Retcode) }
+/// Official `VintageActivity::finishGroupsByPresentId`.
+pub fn finish_present(world: &mut World, player: Entity, activity: ActivityId, present_id: u32)
+    -> Result<(), PresentRefusal>;
+
+// luminance.rs
+pub(crate) const KIND: ActivityKind;
+pub fn opening_luminance(world: &World, player: Entity) -> Option<ActivityId>;
+pub enum StageRefusal { Closed, NotCurrent { current: u32, stage: Option<u32> } }
+/// Official `LuminanceStoneChallengeActivity::finishStage`, the bundle already looked up.
+pub fn finish_stage(world: &mut World, player: Entity, activity: ActivityId, bundle_id: u32)
+    -> Result<(), StageRefusal>;
+```
+
+The three `opening_*` are `opening_of_type` of their type (official `findOpenningActivity`).
+
+Lantern Rite:
+
+- The value lives on the player as `LuaUseValues`, never saved: official keeps
+  `lua_use_val_` on the activity object only (no `toScheduleBin` field), so a relog or a new
+  schedule reads 0 again. `on_start` and `on_settle` forget the activity's value; a player
+  without the component reads 0.
+- No 7.2 script calls `SetLanternRiteValue`, so in 7.2 the value is always 0.
+- Not built: salvage, projection, fireworks and every Lantern Rite request (stubbed), and the
+  salvage bundles official registers from `SalvageStageData` (the in-game check registers
+  bundle 20104401 by hand with 034's `grouplink`).
+
+Vintage presents, state in `ActivityRecord.detail` as `VintageDetailBin` (this crate's
+`save.proto`):
+
+```proto
+message VintageDetailBin {
+  repeated uint32 open_stages = 1;      // ascending openOrder
+  repeated uint32 taken_presents = 2;   // ascending presentId
+  bool is_content_closed = 3;
+}
+```
+
+- A present's stage is its 017 row's `openOrder`. Official opens a stage through the server-only
+  exec `NEW_ACTIVITY_ACTION_OPEN_VINTAGE_PRESENT_STAGE` (`079#activity-schedules-and-conditions`);
+  here a stage opens once the record's day index (1 on the begin's reset day) reaches the
+  smallest `openDay` of its rows, the day the 7.2 client shows (agent pick). The stage refresh
+  runs on `on_start`, `on_login` and `on_daily_refresh` (the last sends the record's
+  `ActivityInfoNotify` when a stage opened), skipped once the content closed.
+- Opening a stage registers the groups of each of its presents not taken through 058's
+  `RegisterDynamicGroup` (scene 3, revise level 0, `InitSuite::Keep`, official
+  `registerGroups(groups, 0, 0)`). Official finds each group's scene; every 7.2 present group is
+  in scene 3 except present 14's second group 201004010 (scene 1004), whose registration the
+  seam refuses with a warning (agent pick). `on_login` registers the open stages' untaken
+  presents again, as the expedition does.
+- `finish_present`: no row, a stage not open, or a present taken is refused. Then 055's
+  `check_grant` of the row's `rewardId` with `VINTAGE_PRESENT` (`Grant(retcode)` keeps the
+  present open, as official checks before it marks anything; an unresolved reward is
+  `Grant(FAIL)`), `grant`, the present taken, the record's conds updated when its stage is now
+  all taken (official `updateAllConds`), the record's `ActivityInfoNotify`, then its groups
+  through `UnregisterDynamicGroup` with `GroupUnload::WhenOutOfRange` (official
+  `unregisterGroups(groups, false)`). Not sent: official's `VintagePresentFinishNotify`, which
+  the base schema gives no command.
+- `on_settle` is official `closeContent`: the content closes and every open stage's untaken
+  presents' groups go through `UnregisterDynamicGroup` with `GroupUnload::Now`.
+- `cond`: `NEW_ACTIVITY_COND_FINISH_SEEK_PRESENT_STAGE` (57) holds when the stage in its first
+  param is open and all its presents are taken; other types fall to the base.
+- `detail`: `VintageActivityDetailInfo` with `present_stage_map` (every stage of the rows, keyed
+  by `openOrder`: `stage_id`, `is_open`, `is_finish`, and `present_level_map` keyed by the
+  present's place in its stage, 1 up by present id, official's `present_index`, each with
+  `present_id`, `stage_id`, `is_open`, `is_finish`) and `is_content_closed`; `open_time` 0 and
+  the other maps empty.
+
+Luminance stone stages, state in `ActivityRecord.detail` as `LuminanceDetailBin`:
+
+```proto
+message LuminanceDetailBin {
+  uint32 current_stage_id = 1;
+  bool is_final_gallery_complete = 2;
+  bool is_content_closed = 3;
+}
+```
+
+- `on_start` is official `onPreStart`: the current stage is the lowest 017 stage id
+  (`getInitialStageConfig`), 1 without rows.
+- `finish_stage`: refused once the content closed or outside the window (`Closed`). The stage
+  whose `bundleID` is the bundle must be the current one, else `NotCurrent` (a bundle no stage
+  names compares as none). Then official `tryUpdateLuminanceStage`: at the final stage the final
+  gallery completes once, below it the next stage id becomes current; on a change the record's
+  conds update and its `ActivityInfoNotify` goes out. Official reads the final stage from the
+  overall row's scrambled 7.2 field (`CNHGHCHNFJL`, 5); the highest stage id stands in, equal on
+  the 7.2 rows (agent pick, no client field read).
+- `on_settle`: the content closes. `on_daily_refresh`: the record's `ActivityInfoNotify`, as
+  official.
+- `cond`: `CURRENT_LUMINANCE_STONE_CHALLENGE_STAGE` (49, current equals the first param),
+  `LUMINANCE_STONE_CHALLENGE_STAGE_GREAT_EQUAL` (52, current at or above it),
+  `LUMINANCE_STONE_CHALLENGE_FINAL_GALLERY_COMPLETE` (50).
+- `detail`: `LuminanceStoneChallengeActivityDetailInfo` with `current_stage_id`,
+  `is_final_gallery_complete`, `is_content_closed`, `best_score` 0.
+- Official registers each stage's bundle through server-only execs
+  (`079#activity-schedules-and-conditions`), as does every kind here; the in-game check
+  registers it with 034's `grouplink` (the per-kind task below).
+
+Tests:
+
+- `lantern_rite.rs`: `the_lua_use_value_reads_zero_until_set_and_is_never_saved`,
+  `a_new_schedule_starts_the_lua_use_value_at_zero`.
+- `vintage.rs`: `a_present_stage_opens_on_its_open_day_and_loads_its_groups`,
+  `login_registers_the_open_untaken_presents_again`,
+  `finishing_a_present_pays_it_once_and_unloads_its_groups`,
+  `a_present_of_a_closed_stage_or_no_row_is_refused`,
+  `a_full_bag_refuses_the_present_and_keeps_it_open`,
+  `the_last_present_of_a_stage_meets_its_seek_cond`,
+  `settling_closes_the_content_and_unloads_the_open_presents_now`,
+  `the_detail_lists_every_stage_and_present`.
+- `luminance.rs`: `a_started_record_is_at_the_lowest_stage`,
+  `finishing_the_current_stages_bundle_moves_to_the_next_stage`,
+  `a_bundle_of_another_stage_or_no_stage_is_refused`,
+  `the_final_stage_completes_the_final_gallery_once`,
+  `a_settled_record_refuses_the_finish`, `the_stage_conds_read_the_current_stage`.
+
 ### Stub rule for world-side activity play
 
 051 and 050 cite this rule for the world side of undesigned activities: activity gallery kinds,
@@ -1003,6 +1149,8 @@ settled.
 | `ChannellerSlabLevel`, `ChannellerSlabDungeon` excel | present, 9 camps and 3 one-off dungeons | `slab_camp_reward` |
 | `ExhibitionListExcelConfigData` | present, 84 rows | not read; its `id`/`seriesID` pairs give `exhibition.rs`'s series rule |
 | `ExpeditionChallengeExcelConfigData` | present, 7 rows, named (`id`, `groupId`, `unlockTime`, `rewardId`) | the expedition kind's daily challenges |
+| `ActivityVintagePresentExcelConfigData` | present, 24 rows, named (`presentId`, `openOrder`, `openDay`, `groupIdList`, `rewardId`) | the vintage kind's presents |
+| `LuminanceStoneChallengeStageExcelConfigData` | present, 5 rows, named (`stageId`, `bundleID`, `dayIndex`) | the luminance kind's stage track |
 | `Server/ActivitySchedule` | overlay, no source | pack calendar entries, read by multi (036) |
 | `SignInPeriod`, `SignInDay`, `SignInCond`, `OpActivity`, `BonusActivity` excel | present | not read; stubs |
 
@@ -1288,6 +1436,9 @@ entry, set through admin):
 - [x] `expedition.rs`, the first `KINDS` entry, with the `on_login` and `on_daily_refresh`
   hooks, as designed under "Expedition challenges"; 017's challenge rows; tests first.
   - [ ] The expedition paths, assists and their requests; still stubbed.
+- [ ] `lantern_rite.rs`, `vintage.rs` and `luminance.rs`, three `KINDS` entries, as designed
+  under "Lantern Rite, vintage presents and luminance stone stages"; 017's present and stage
+  rows; tests first.
 - [ ] Group link bundles (069's `group_link`): each kind registering its own bundles from its
   excel (official `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE` and per-kind classes), and the
   `GROUP_BUNDLE_FINISHED` cond reading 069's finished sets through the game seam.
