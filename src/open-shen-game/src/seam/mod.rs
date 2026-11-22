@@ -268,6 +268,8 @@ mod tests {
             "feature-ugc",
             #[cfg(feature = "feature-widget")]
             "feature-widget",
+            #[cfg(feature = "script-feature-widget")]
+            "script-feature-widget",
             "game-login",
             "game-coop",
             "game-seam",

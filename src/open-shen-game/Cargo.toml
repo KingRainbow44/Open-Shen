@@ -32,6 +32,7 @@ script-feature-exploration = [
     "feature-exploration",
     "dep:open-shen-script-feature-exploration",
 ]
+script-feature-widget = ["world-group", "feature-widget", "dep:open-shen-script-feature-widget"]
 script-player-quest = ["world-group", "player-quest", "dep:open-shen-script-player-quest"]
 script-world-ability = ["world-group", "world-ability", "dep:open-shen-script-world-ability"]
 script-world-dungeon = ["world-group", "world-dungeon", "dep:open-shen-script-world-dungeon"]
@@ -68,6 +69,7 @@ open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }
 open-shen-script = { workspace = true }
 open-shen-script-feature-exploration = { workspace = true, optional = true }
+open-shen-script-feature-widget = { workspace = true, optional = true }
 open-shen-script-player-quest = { workspace = true, optional = true }
 open-shen-script-world-ability = { workspace = true, optional = true }
 open-shen-script-world-dungeon = { workspace = true, optional = true }
