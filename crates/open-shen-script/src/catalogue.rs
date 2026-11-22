@@ -241,7 +241,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "ForceSetIrodoriFoundationTowers" Activity STUB Official M8 Zero;
     "GadgetLuaNotifyGroup" Group CORE Official M2 Zero;
     "GadgetPlayUidOp" Gadget GADGET Official M8 Zero;
-    "GetActivityDayIndexByScheduleId" Activity ACTIVITY Official M8 MinusOne;
+    "GetActivityDayIndexByScheduleId" Activity ACTIVITY Official M8 Zero;
     "GetActivityOpenAndCloseTimeByScheduleId" Activity ACTIVITY Official M8 EmptyTable;
     "GetAranaraCollectableCountByTypeAndState" Activity EXPLORATION Official M8 MinusOne;
     "GetAvatarEntityIdByUid" Player CORE Official M6 MinusOne;
@@ -547,7 +547,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "TriggerRoguelikeCurseByLua" Activity STUB Official M8 Zero;
     "TryFinishLuminanceStoneChallengeStage" Activity STUB Official M8 Zero;
     "TryReallocateEntityAuthority" Entity CORE Official M3 Zero;
-    "TryRecordActivityPushTips" Activity ACTIVITY Official M8 Zero;
+    "TryRecordActivityPushTips" Activity ACTIVITY Official M8 MinusOne;
     "TrySetPlayerEyePoint" Player CORE Unrecovered M6 Zero;
     "UnfreezeGroupLimit" Group CORE Official M5 Zero;
     "UnhideScenePoint" Scene CORE Official M5 Zero;
