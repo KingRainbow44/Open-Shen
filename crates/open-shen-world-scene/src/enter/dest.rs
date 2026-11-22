@@ -184,15 +184,20 @@ fn resume(world: &World, player: Entity) -> Result<(SceneId, Vec3, Vec3), Retcod
         .get::<SavedPresence>(player)
         .copied()
         .unwrap_or_default();
-    let current = saved
-        .cur_scene
-        .or(world.resource::<WorldState>().main_scene)
-        .ok_or(Retcode::FAIL)?;
-    let in_dungeon = scene_kind(world, current) == Ok(SceneKind::Dungeon);
+    let main_scene = world.resource::<WorldState>().main_scene;
+    let mut current = saved.cur_scene.or(main_scene).ok_or(Retcode::FAIL)?;
+    let kind = scene_kind(world, current);
+    let in_dungeon = kind == Ok(SceneKind::Dungeon);
+    // A save made inside a home names a home scene, which no big world can resume in.
+    let other_world =
+        kind.is_ok_and(|kind| kind.world_kind() != world.resource::<WorldOwner>().kind);
     if let Some(prev) = saved.prev_scene
         && (saved.resume_at_prev || in_dungeon)
     {
         return Ok((prev, saved.prev_pos, saved.prev_rot));
+    }
+    if other_world {
+        current = main_scene.ok_or(Retcode::FAIL)?;
     }
     let saved_at = live_last_valid(world, player, current)
         .or_else(|| {
@@ -405,6 +410,67 @@ mod tests {
                 Vec3::new(1.0, 2.0, 3.0),
                 Vec3::new(0.0, 45.0, 0.0)
             )
+        );
+    }
+
+    #[test]
+    fn resume_from_a_home_scene_returns_to_the_previous_big_world_point() {
+        let mut harness = testing::harness();
+        let owner = harness.player(harness.owner);
+        harness.world.entity_mut(owner).insert(SavedPresence {
+            cur_scene: Some(testing::HOME),
+            prev_scene: Some(SceneId(3)),
+            prev_pos: Vec3::new(1.0, 2.0, 3.0),
+            prev_rot: Vec3::new(0.0, 45.0, 0.0),
+            resume_at_prev: true,
+        });
+
+        let dest = here(resolve(&harness.world, owner, &TransferDest::Resume).unwrap());
+
+        let expected = (
+            SceneId(3),
+            Vec3::new(1.0, 2.0, 3.0),
+            Vec3::new(0.0, 45.0, 0.0),
+        );
+        assert_eq!((dest.scene_id, dest.pos, dest.rot), expected);
+    }
+
+    #[test]
+    fn resume_from_a_home_scene_without_a_previous_point_goes_to_the_main_scene() {
+        let mut harness = testing::harness();
+        with_layout(&mut harness);
+        let owner = harness.player(harness.owner);
+        harness.world.entity_mut(owner).insert(SavedPresence {
+            cur_scene: Some(testing::HOME),
+            ..SavedPresence::default()
+        });
+
+        let dest = here(resolve(&harness.world, owner, &TransferDest::Resume).unwrap());
+
+        assert_eq!(
+            (dest.scene_id, dest.pos),
+            (SceneId(3), testing::layout().born_pos)
+        );
+    }
+
+    #[test]
+    fn resume_from_a_home_scene_ignores_a_stale_previous_point() {
+        let mut harness = testing::harness();
+        with_layout(&mut harness);
+        let owner = harness.player(harness.owner);
+        harness.world.entity_mut(owner).insert(SavedPresence {
+            cur_scene: Some(testing::HOME),
+            prev_scene: Some(SceneId(3)),
+            prev_pos: Vec3::new(70.0, 8.0, 90.0),
+            prev_rot: Vec3::new(0.0, 45.0, 0.0),
+            resume_at_prev: false,
+        });
+
+        let dest = here(resolve(&harness.world, owner, &TransferDest::Resume).unwrap());
+
+        assert_eq!(
+            (dest.scene_id, dest.pos),
+            (SceneId(3), testing::layout().born_pos)
         );
     }
 

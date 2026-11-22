@@ -92,9 +92,9 @@ guests (`050_WORLD_DUNGEON`).
   kicked visitor out. 052 lists `TryEnterHomeReq` as 033's, but 075 handles it; this plan follows
   075 (reconcile in 052).
 - `075_FEATURE_HOME`: intent `EnterHome { uid, owner, target: EnterTarget }` executed here, which
-  sends every `TryEnterHomeRsp` once the intent is pushed; event
-  `EnterHomeFailed { uid, owner, retcode }` raised here; 075 answers it with
-  `JoinHomeWorldFailNotify` only. The home's friend option is in the home aggregate's copy (075).
+  sends every `TryEnterHomeRsp` once the intent is pushed; a transfer that fails lands in the
+  own world, whose login sends `JoinHomeWorldFailNotify`. The home's friend option is in the
+  home aggregate's copy (075).
 - `071_FEATURE_MATCH` and `037_MULTI_MATCH_MP`: 071 (a leaf, which cannot name a game type)
   defines the intents `SetWorldMpMode { host }`, `PreApproveGuests { host, guests, until }` (one
   per agreed guest of a dungeon or mp play host, and one with every other member from a formed
@@ -613,10 +613,15 @@ guest logs in again later.
 075 handles `TryEnterHomeReq` and pushes `EnterHome { uid, owner, target }`; its executor here
 runs on the visitor's game (A):
 
-1. Checks on A: the visitor is not in co-op as a guest (a host entering its home dissolves
-   through `leave_world`), not in a dungeon, not entering a scene; `owner == uid` or
-   `social::is_friend(uid, owner)`. A refusal sends `TryEnterHomeRsp { retcode, target_uid:
-   owner }` with `Outbox::send`, then raises `EnterHomeFailed { uid, owner, retcode }`.
+1. Checks on A, in official order (`onTryEnterHomeReq`, `checkEnterHomeAvailability`, then
+   `tryEnterHome`): the current avatar in combat (`HOME_IN_COMBAT`), a match not idle
+   (`HOME_IN_MATCH`), a dungeon (`HOME_IN_DUNGEON`), a gallery started in a scene of the own world
+   (`HOME_ANY_GALLERY_STARTED`), a started mp-blocking sub quest (`HOME_QUEST_BLOCK_HOME`, the
+   quest ids in `param_list`), a pending try or a scene move (`HOME_IN_TRY_ENTER_PROCESS`), then
+   `owner == uid` or `social::is_friend(uid, owner)` (`NOT_FRIEND`). A guest in co-op is not
+   refused; its leave moves it like any transfer. A refusal sends `TryEnterHomeRsp { retcode,
+   param_list, target_uid: owner }` with `Outbox::send`; no event is raised. Passing marks the
+   player `TryingHome { owner, until }` for official `checkTryEnterInfo`'s 10 s.
 2. For the own home, send `TryEnterHomeRsp { retcode: 0, target_uid: owner }` with
    `Outbox::send` (intents carry no `HandlerCtx`) and go to step 5. For a friend's home,
    `runtime::defer` the async check; `TryEnterHomeRsp` waits for its verdict, as the official
@@ -977,8 +982,7 @@ runtime only; an apply in flight is lost on a crash and the client times out.
 ## Events and intents
 
 - Publishes `PlayerJoinedWorld` and `PlayerLeftWorld` (mechanism 1, on the host's world; its own
-  subscriber calls 071's `on_member_joined` and `on_member_left`) and `EnterHomeFailed { uid,
-  owner, retcode }`, this plan's event, which 075 answers with `JoinHomeWorldFailNotify`.
+  subscriber calls 071's `on_member_joined` and `on_member_left`).
 - Executes intents `EnterHome` (075), `SetWorldMpMode`, `PreApproveGuests` and `JoinHostWorld`
   (071's types) as
   game-crate executors (mechanism 2); consumes 052's `HomeVisitorKicked` and 041's
@@ -1021,8 +1025,7 @@ guest's `EnterSceneDoneReq`, or a recipient's own when it is mid-entry then; a g
 `PlayerPreEnterMpNotify` `STATE_TIMEOUT` before any field grows back; the host's quit from multiplayer sends `WorldDataNotify`, `PlayerQuitFromMpNotify` and
 `ClientReconnectNotify` before `BackMyWorldRsp`; a leave's `WorldPlayerInfoNotify` before its
 `SceneTeamUpdateNotify` and chat leave line; the guest gets `PlayerApplyEnterMpRsp` before any result notify; a
-friend's `TryEnterHomeRsp` after the home's verdict; on a refusal on the visitor's game,
-`TryEnterHomeRsp` before the `EnterHomeFailed` that 075 answers; the result notify
+friend's `TryEnterHomeRsp` after the home's verdict; the result notify
 before the transfer starts; `PlayerQuitFromMpNotify` before the source server's session transfer,
 so the client shows the reason before its loading screen; `BackMyWorldRsp` before
 `PlayerQuitFromMpNotify` (response first, then the leave runs deferred, after the flush).
@@ -1659,3 +1662,68 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   pre-approval ordering stay open.
 - [11-21-2026] (05:10:26) From 071's `feat/feature-match`: `PreApproveGuests` also comes once from
   a formed general team's first member, carrying every other member.
+- [11-21-2026] (23:51:58) Design for `feat/game-home-entry` (home entry within one game). The
+  `EnterHome` executor lives in `coop/home_entry.rs`, built with `world-home` and
+  `feature-home` and registered by the seam's home glue:
+  - `visitor_refusal(world, player, owner) -> Result<(), MpRefusal>` on the visitor's world, in
+    the official order of step 1 above (corrected by the review fixes below). A guest in co-op is
+    not refused (agent pick: official shows no such check), its leave moves it like any transfer.
+  - `start_home(env, owner, Option<OwnerFacts>) -> Result<WorldHandle, Retcode>`: the directory's
+    home world, then 032's `apply_pending` and the owner's facts (`seam::home_world::OwnerFacts`:
+    module, trust rank, unlocks, nickname, friend option). A home with no module takes the
+    owner's current realm (else the first one) at the owner's trust rank, laid out from the
+    default saves. No node claim, dbgate load or save yet: the home lives in memory until its
+    600 s idle unload. A friend's home not hosted takes its online owner's facts; with the owner
+    offline it is `HOME_TARGE_PLAYER_HAS_NO_HOME`.
+  - `judge_entry(world, uid, target, owner_online)` on the home: the friend option (`REFUSE`
+    `HOME_HOME_REFUSE_GUEST_ENTER`; `NEED_CONFIRM` the same while the owner is online, as the
+    owner cannot be asked yet, `HOME_OWNER_OFFLINE` otherwise), a module to stand in, 052's
+    `admission`, then an `AllowedGuests` allowance and the requested target for the arrival.
+  - `TryEnterHomeRsp { retcode, target_uid: owner }` once the verdict is in, then
+    `leave_world(Transfer(Home(owner)))`. `admit` turns `Target::Home` into `home_admits`: the
+    allowance consumed into the arrival, `Guest` role, reason `EnterHome`, the exterior's born
+    pose (the main house for `MainHouse`, a scene point of the exterior for `Point`). A failed
+    admission falls back to the own world with `JoinHomeWorldFailNotify`.
+  - Leaving: `BackMyWorldReq` in a home world and a waypoint to a big-world scene send
+    `PlayerQuitFromHomeNotify { BACK_TO_MY_WORLD }`, then `leave_world(Transfer(own))`; 052's
+    `HomeVisitorKicked` is that leave without the notify (052 sent `KICK_BY_HOST`).
+  - Tests: the visitor refusals, the judge's option and admission, `home_admits` consuming the
+    allowance, the owner facts a fresh home takes, `can_back` in a home, and
+    `JoinHomeWorldFailNotify` for a home fallback. The entry itself (scene, loading, leave) is
+    in-game only.
+- [11-22-2026] (00:05:12) Built on `feat/game-home-entry` as designed above: `coop/home_entry.rs`,
+  `admit`'s home branch, `JoinHomeWorldFailNotify` on a home fallback, the home quit for
+  `BackMyWorldReq` and a waypoint out, `HomeVisitorKicked`, and the retcodes
+  `HOME_IN_TRY_ENTER_PROCESS`, `HOME_IN_COMBAT` and `HOME_IN_DUNGEON`. Tests seen failing first:
+  `a_visitor_in_a_dungeon_or_on_the_move_is_refused`, `another_players_home_needs_a_friendship`,
+  `a_friend_is_turned_away_by_the_homes_option`, `a_home_without_a_realm_takes_nobody_in`,
+  `an_allowed_friend_arrives_once_at_the_exteriors_born_pose`,
+  `the_owner_comes_home_past_its_own_refusing_option_to_the_main_house` (the last two on the test
+  pack), `everyone_in_a_home_quits_it_with_back_my_world_the_owner_too` and
+  `a_home_transfer_that_fell_back_names_the_home_in_its_fail_notify`. Still open in the home task:
+  node's claim and release, the dbgate load and the home save (a home is lost at its idle unload or
+  a restart), a home hosted on another game (`home.enter`), asking an online owner under
+  `NEED_CONFIRM` (no 7.2 id for `PlayerApplyEnterHomeResultReq`), and `ExitHome` as the enter reason
+  back from a home (the return uses `TeamBack`, as the own-world admission does not know where the
+  player came from). Not run in-game.
+- [11-22-2026] (01:18:14) Review fixes on `feat/game-home-entry`:
+  - `visitor_refusal` checks in official order (combat, match, dungeon, gallery, quest with its
+    ids, pending try or move, friendship), with the retcodes `HOME_IN_MATCH`,
+    `HOME_ANY_GALLERY_STARTED` and `HOME_QUEST_BLOCK_HOME`.
+  - `TryingHome` marks the pending try (9722 for a second one until it times out after 10 s);
+    `settle` drops a verdict without its try, reruns `visitor_refusal` on an allowed one, and
+    keeps the player's big-world spot as the return location (official `setMyCurSceneId`).
+  - world-scene's `Resume` from a saved scene of the other world kind (a save made in a home)
+    goes to `prev_*`, else the main scene, which also rescues saves holding a home scene.
+  - `start_home` applies the owner's facts before `apply_pending`; a home visitor's arriving slot
+    is freed once it enters.
+  - Tests seen failing first: `resume_from_a_home_scene_returns_to_the_previous_big_world_point`,
+    `resume_from_a_home_scene_without_a_previous_point_goes_to_the_main_scene`,
+    `a_visitor_in_a_match_is_refused_before_its_dungeon`,
+    `a_second_try_waits_for_the_first_until_it_times_out`,
+    `a_verdict_without_its_pending_try_is_dropped`,
+    `an_allowed_verdict_is_refused_after_the_visitor_went_into_a_dungeon`,
+    `an_allowed_verdict_keeps_the_spot_a_resume_from_the_home_comes_back_to` and
+    `a_queued_first_realm_gives_way_to_the_owners_realm_and_trust_rank`. Still open: node's home
+    claim (a home entry can reach a game without the home when more than one runs), the home save.
+    Not run in-game.
