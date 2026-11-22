@@ -167,11 +167,12 @@ impl Row for EffigyV2LevelRow {
     }
 }
 
-/// `EffigyChallengeV2DifficultyExcelConfigData`; only the id is read.
+/// `EffigyChallengeV2DifficultyExcelConfigData`.
 #[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default)]
+#[serde(rename_all = "camelCase", default)]
 pub struct EffigyV2DifficultyRow {
     pub id: u32,
+    pub revise_level: u32,
 }
 
 impl Row for EffigyV2DifficultyRow {
