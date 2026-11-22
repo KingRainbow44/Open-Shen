@@ -226,10 +226,10 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "ExecuteActiveGroupLua" Group CORE Official M2 Zero;
     "ExecuteGadgetLua" Gadget GADGET Official M2 Zero;
     "ExecuteGroupLua" Group CORE Official M2 Zero;
-    "ExpeditionChallengeEnterRegion" Activity STUB Official M8 MinusOne;
+    "ExpeditionChallengeEnterRegion" Activity ACTIVITY Official M8 MinusOne;
     "FailMistTrialDungeonChallenge" Activity STUB Official M8 Zero;
     "FailScenePlayBattle" Play PLAY Official M8 Zero;
-    "FinishExpeditionChallenge" Activity STUB Official M8 MinusOne;
+    "FinishExpeditionChallenge" Activity ACTIVITY Official M8 MinusOne;
     "FinishFindHilichurlLevel" Activity STUB Official M8 Zero;
     "FinishFleurFairGalleryStageByUid" Play PLAY Official M8 Zero;
     "FinishGroupLinkBundle" Activity STUB Official M8 Zero;
@@ -543,7 +543,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "TowerCountTimeStatus" Dungeon DUNGEON Official M7 Zero;
     "TowerMirrorTeamSetUp" Dungeon DUNGEON Official M7 Zero;
     "TransPlayerToPos" Player CORE Official M5 Zero;
-    "TreasureSeelieCollectOrbsNotify" Activity STUB Official M8 Nil;
+    "TreasureSeelieCollectOrbsNotify" Activity ACTIVITY Official M8 Nil;
     "TriggerRoguelikeCurseByLua" Activity STUB Official M8 Zero;
     "TryFinishLuminanceStoneChallengeStage" Activity STUB Official M8 Zero;
     "TryReallocateEntityAuthority" Entity CORE Official M3 Zero;
@@ -551,7 +551,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "TrySetPlayerEyePoint" Player CORE Unrecovered M6 Zero;
     "UnfreezeGroupLimit" Group CORE Official M5 Zero;
     "UnhideScenePoint" Scene CORE Official M5 Zero;
-    "UnlockFloatSignal" Activity STUB Official M8 MinusOne;
+    "UnlockFloatSignal" Activity ACTIVITY Official M8 MinusOne;
     "UnlockForce" Player CORE Official M2 Zero;
     "UnlockMonsterHp" Entity GADGET Official M3 Zero;
     "UnlockScenePoint" Scene CORE Official M5 Zero;
