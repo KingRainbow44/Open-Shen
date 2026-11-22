@@ -459,7 +459,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetChallengeDuration" Challenge CORE Official M2 Zero;
     "SetChallengeEventMark" Challenge CORE Official M2 Zero;
     "SetChessMystery" Play PLAY Official M8 Zero;
-    "SetCurFungusFighterTrainingParams" Activity STUB Official M8 Zero;
+    "SetCurFungusFighterTrainingParams" Activity STUB Official M8 MinusOne;
     "SetDarkPressureLevel" Activity STUB Official M8 Zero;
     "SetEntityServerGlobalValueByConfigId" Entity ABILITY Official M3 Zero;
     "SetEntityServerGlobalValueByEntityId" Entity ABILITY Official M3 Zero;
