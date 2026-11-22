@@ -1426,3 +1426,6 @@ None.
   from it, empty before any claim; `instance::scene_dungeon_id` answers 041's
   `InfoHooks::dungeon_id` from `DungeonScene`. The statue paragraph above says so. Test
   `scene_gadget_info_lists_who_opened_a_reward_statue_and_none_before_a_claim`. Not run in-game.
+- [11-22-2026] (16:42:03) On `fix/proto-v72-match-requests` (009): the six candidate team
+  requests have 7.2 ids, so `candidate.rs`'s handlers are reachable from the 7.2 client: invite
+  28226, reply 8475, kick 6833, leave 3442, change avatar 5316, set changing avatar 1274.

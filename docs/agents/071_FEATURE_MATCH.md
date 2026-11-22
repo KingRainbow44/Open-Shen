@@ -719,3 +719,7 @@ None.
 - [11-22-2026] (06:07:08) For 051's hide and seek kind (`feat/script-hide-and-seek-bindings`): plays start
   only from 034's `hideandseek start` (official GM), which records no match id, so
   `PlayerGetForceQuitBanInfoReq` stays answered empty and no draft or match starts one.
+- [11-22-2026] (16:42:03) On `fix/proto-v72-match-requests` (009): the 7.2 client sends
+  `PlayerStartMatchReq` on 20106 and `PlayerConfirmMatchReq` on 8928, both mapped with their
+  fields. `PlayerGetForceQuitBanInfoReq` stays unrecovered (two candidate classes, 009 Progress).
+  The in-game checks above now wait only on the game executing the match intents.

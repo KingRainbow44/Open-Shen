@@ -1704,3 +1704,28 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     names, which still holds; the response's own pair was the swapped one.
   - Still unmapped: `daily_floor_id` and `daily_level_index` are 4 and 13 in some order; neither
     handler reads them (the 23:12:50 entry's reasons stand).
+- [11-22-2026] (16:42:03) `fix/proto-v72-match-requests`, the 7.2 ids of the match and dungeon
+  candidate team requests (071, 050), from static analysis of the 7.2 client; evidence in
+  `overrides.json`, golden tests seen failing first. Each class is named by its cmd id getter, by
+  its sender in the module that handles the matching responses, whose signature and callers match
+  the 6.7 client's sender of the named class, and by field names it shares with mapped messages;
+  fields come from the writers' tags and the list codecs' tags.
+  - `PlayerStartMatchReq` 20106 (AstaPS agrees): `match_param_list` 10 (packed), `match_id` 11,
+    `match_type` 12, `mp_play_id` 1, `dungeon_id` 4. `mechanicus_difficult_level` has no 7.2
+    field; a message at 832 that base lacks stays unmapped.
+  - `PlayerConfirmMatchReq` 8928: `match_type` 4, `is_agreed` 10. The match succeed handler and
+    the confirm dialog send it. A twin class, 3994, with the same two fields is sent instead
+    while another play mode's flag is set, and an unmapped twin of `PlayerConfirmMatchRsp`,
+    20355, answers it; neither enters base.
+  - Candidate team: `DungeonCandidateTeamInviteReq` 28226 (`player_uids` 15, packed),
+    `DungeonCandidateTeamKickReq` 6833 (`player_uid` 5), `DungeonCandidateTeamLeaveReq` 3442
+    (empty), `DungeonCandidateTeamReplyInviteReq` 8475 (`is_accept` 6),
+    `DungeonCandidateTeamChangeAvatarReq` 5316 (`avatar_guid_list` 2, packed),
+    `DungeonCandidateTeamSetChangingAvatarReq` 1274 (`is_changing_avatar` 15).
+  - Unrecovered, client recovery: `PlayerGetForceQuitBanInfoReq`. The 6.7 client sends it from
+    a no-argument method of the match module. Of the 7.2 module's unmapped no-argument empty
+    requests, 26756 and 375 match the 6.7 module's other two by their callers, and 28289 is sent
+    by the `PlayerGetForceQuitBanInfoRsp` handler once no ban is left, so it is the request that
+    follows. That leaves 3385 and 7857, which the static callers do not separate. A gate trace of
+    opening a domain's co-op matching settles it.
+  - Gap summary: 1286 of 1772 base commands have a 7.2 cmd id; 1117 base fields absent.
