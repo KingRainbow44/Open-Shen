@@ -72,6 +72,7 @@ open-shen-protobuf-fixtures-v99 = { path = "crates/open-shen-protobuf-fixtures/v
 open-shen-resources = { path = "crates/open-shen-resources" }
 open-shen-script = { path = "crates/open-shen-script" }
 open-shen-script-feature-exploration = { path = "crates/open-shen-script-feature-exploration" }
+open-shen-script-feature-widget = { path = "crates/open-shen-script-feature-widget" }
 open-shen-script-player-quest = { path = "crates/open-shen-script-player-quest" }
 open-shen-script-world-ability = { path = "crates/open-shen-script-world-ability" }
 open-shen-script-world-dungeon = { path = "crates/open-shen-script-world-dungeon" }
