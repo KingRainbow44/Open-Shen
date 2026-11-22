@@ -235,7 +235,8 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** interact with a chest at the first moment the client offers it; the server
     never answers `DISTANCE_LONG`.
 - `src/interact/mod.rs`: `InteractPlan`, `plan` and `apply`, the two halves of 032's
-  `GadgetInteractReq`, and `GadgetInteracted`; a monster target goes to `monster/env_animal.rs`,
+  `GadgetInteractReq`, `reachable` (the visibility and distance checks alone, for the seam's
+  statue and blossom chest paths) and `GadgetInteracted`; a monster target goes to `monster/env_animal.rs`,
   a gadget env animal to `env_animal.rs`, and a trifle plans its pickup (`PickItem`) with no
   distance check; a quest gadget (`QuestGadget`) dies on a `Finish`, out of its group, and its
   `GadgetInteracted` drives 059's `INTERACT_GADGET`; a viewpoint (`View`) goes to `view.rs`.
