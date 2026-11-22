@@ -1027,8 +1027,9 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
   per-player contexts (human).
 - [x] `offline::list` at login and a failed login's `publish_status` take the login's `Context`
   (`save/offline.rs` belongs to the offline op trim work).
-- [ ] With 022's and 038's owners: `run` skips `serve_ping` for global kinds, and the sdk and
-  dispatch health checks probe `/healthz` instead of `--health`.
+- [x] With 022's and 038's owners: `run` skips `serve_ping` for global kinds, and the sdk and
+  dispatch health checks probe `/healthz` instead of `--health`. Built: no `serve_ping` in
+  `src/open-shen-sdk/src/lib.rs` or dispatch, and `resources/deploy-compose.yml` probes `/healthz`.
 
 ## Open questions
 
@@ -1229,3 +1230,6 @@ the `TRACE_ID` header flag on `SessionOpen`); a kick's leave keeps its per-playe
   has no test: the runtime harness drops a published status's context, and that harness is
   outside this branch. Log check, not run: a failed login's game `login` span and node's status
   line show one `trace`.
+- [11-22-2026] (11:04:15) Task boxes synced with main: the `/healthz` probe task ticked
+  (`resources/deploy-compose.yml` curls `/healthz` on sdk and dispatch, neither serves a ping). Docs
+  only.
