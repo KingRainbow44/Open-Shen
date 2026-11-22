@@ -2407,8 +2407,8 @@ uid value calls, and only the key for the char amusement calls.
 | `GetCharAmusementMultistagePlayGalleryIdVec` | `(group_id, play_index)` | the play's gallery ids; `{}` without a char amusement play |
 
 - `uid_list` is official `getTableValueAsSet<uint32>`: every value a whole number, else -1.
-  `param_table` of the init is unread (official `initByParamTable` ignores it for char
-  amusement). A stage's `param_table` is read as its string keys with whole number values.
+  The init's `param_table` is passed as its string keys with whole number values; only the
+  mechanicus kind reads it (batch 19). A stage's `param_table` is read the same way.
 - Catalogue: the thirteen names already name this crate; their fallbacks move to official's
   failure values (-1 for the status calls, 0 for `GetSceneMultiStagePlayUidValue` and
   `GetCharAmusementGalleryTarget`). `unimplemented.rs`' nil fallback test moves to another nil
@@ -2520,6 +2520,53 @@ official `Scene::getOwnPlayer`, the frame's `owner_uid` in the world; "the rogue
   50055, group 250055016), the only 7.2 placement of a `RogueDungeon_Gadget` trap; it waits on a
   way into that dungeon, as no 7.2 entry point lists it. The other nine names have no 7.2 caller.
 
+### M8 tower defense bindings (batch 19, `open-shen-script-world-play`, `tower_defense.rs`)
+
+Each matches official 3.4 `script_lib.cpp` over 051's mechanicus kind ("Mechanicus kind").
+"The mechanicus play" is official `findPlay<MechanicusMultistagePlay>`: the play keyed
+`(group_id, play_index)` in the frame's scene, of type 1, with no group lookup. The chess and
+foundation calls find `findPlay<SceneMultistagePlay>` and then its `TowerDefensePlay` or
+`TowerDefensePlayBase` part, which only the unbuilt chess and Irodori kinds add.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `AddMechanicusBuildingPoints` | `(group_id, play_index, uid, delta)` | 0; -1 without the mechanicus play, or refused (uid not in it, an overflow, too few points) |
+| `GetMechanicusBuildingPoints` | `(group_id, play_index, uid)` | the uid's points; 0 without the play or the uid |
+| `SetMechanicusMonsterPoolVec` | `(group_id, play_index, pool)` | 0; -1 for a pool that is not a list of whole numbers (read first), or without the play |
+| `GetMechanicusMonsterPoolVec` | `(group_id, play_index)` | the pool; `{}` without the play |
+| `SetMechanicusChallengeState` | `(group_id, play_index, card_id, effect_id, state)` | -1: without the play, and with it, since no card is ever picked |
+| `CreateFoundation` | `(param_list, config_id, point_config_id, main_group_id, play_index)` | 0 once the frame's group spawns `config_id`; -1 without the frame's group, the mechanicus play keyed `(main_group_id, play_index)`, or a spawn (already spawned, a dead one-off, no such config) |
+| `CreateFoundations` | `(config_id_2_point, main_group_id, play_index)` | -1: no built kind has a tower defense part |
+| `AddChessBuildingPoints` | `(group_id, play_index, uid, delta)` | -1, as above |
+| `GetChessBuildingPoints` | `(group_id, play_index, uid)` | 0, as above |
+| `GetChessMonsterPoolIdVecByRound` | `(group_id, play_index, round)` | `{}`: no chess play exists |
+| `SetChessMystery` | `(group_id, play_index, mystery)` | -1, as above |
+
+- `CreateFoundation` follows official's five arguments; `param_list` and `point_config_id` are
+  unread (the point feeds the foundation part of the gadget, 048's unbuilt `FoundationComp`, and
+  official's `onFoundationCreated` only logs without one). AnimeGamesLua binds four.
+- The chess and foundation calls answer their failure without reading the arguments: the play
+  they need cannot exist (051, chess unbuilt). Each logs its failure as any refused call.
+- `InitSceneMultistagePlay` now passes its `param_table` to 051's `init` as string keys with
+  whole number values; the mechanicus kind reads `rounds` and `init_building_points`.
+- Catalogue: `CreateFoundation` and `CreateFoundations` move from the gadget crate to this one.
+  Fallbacks become official's failure values: `GetMechanicusBuildingPoints` and
+  `GetChessBuildingPoints` 0 (were -1); `AddMechanicusBuildingPoints`,
+  `SetMechanicusChallengeState`, `SetMechanicusMonsterPoolVec`, `AddChessBuildingPoints`,
+  `SetChessMystery`, `CreateFoundation` and `CreateFoundations` -1 (were 0); the two pool reads
+  stay `{}`.
+- Tests (`tower_defense.rs`, through Lua on the crate's harness, which gains a dungeon row for
+  scene 3 and a group 9 gadget outside its suite):
+  `mechanicus_init_reads_its_table_and_needs_a_dungeon`,
+  `mechanicus_building_points_are_added_subtracted_and_read`,
+  `the_mechanicus_monster_pool_is_set_and_read_whole`,
+  `set_mechanicus_challenge_state_finds_no_card`,
+  `create_foundation_spawns_into_the_frames_group_under_the_play`,
+  `the_chess_and_foundation_calls_answer_officials_failure`.
+- In-game: none. 7.2 keeps the mechanicus and chess dungeons (7000 to 7013, 57, 7400 to 7411)
+  but their controller module, `Common/V2_0/TowerDefense_Challenge_V2.0`, is empty, so nothing
+  inits type 1 or 5 (079#tower-defense-controller-scripts).
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -2603,7 +2650,6 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `EnterPersistentDungeon` | an arrival position on 050's `EnterPlan` and the seam's player-side entry checks (032) | M7 |
 | `GetOpeningDungeonListByRosterId` | a player-side dungeon roster read (official `PlayerDungeonComp::getDungeonSetByRosterID`) | M7 |
 | `TowerCountTimeStatus`, `TowerMirrorTeamSetUp` | 050's tower runtime (`tower.rs`, `TowerRun`) | M7 |
-| `CreateFoundation`, `CreateFoundations` | 051 multistage play | M8 |
 | `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`) | M8 |
 | `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`: a gadget whose config has a `vehicle.vehicle_type`, owned by the player, answering its gadget id) and their requests, 048 | M8 |
 | `GadgetPlayUidOp`, `GetGadgetPlayUidValue`, `SetGadgetPlayUidValue` | gadget play uid values (official `GadgetPlayComp`, 051) | M8 |
@@ -3770,3 +3816,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-22-2026] (05:25:40) Batch 17 review fixes: a test for the owner-less 0 of the curse, trap
   and gacha names, seen failing against a `NoPlayer` that propagates; 079's roguelike entry
   records the dungeon per level from `PlayerEnterSceneNotify`.
+- [11-22-2026] (10:22:44) Batch 19 built on `feat/script-tower-defense-bindings`: the mechanicus
+  calls and `CreateFoundation` in `tower_defense.rs`, the chess calls and `CreateFoundations` on
+  official's failure, the catalogue's fallbacks. Tests seen failing first. No in-game check: no
+  7.2 script inits a mechanicus or chess play (079#tower-defense-controller-scripts).

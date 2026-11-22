@@ -273,7 +273,7 @@ fn on_time_limit(world: &mut World, fired: Fired) {
 }
 
 /// Feeds a running instance's pass rule and settles it on a final state.
-pub(crate) fn apply_input(world: &mut World, scene: Entity, input: &PassInput) {
+pub fn apply_input(world: &mut World, scene: Entity, input: &PassInput) {
     let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
         return;
     };

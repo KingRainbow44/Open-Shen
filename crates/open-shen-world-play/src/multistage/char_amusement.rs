@@ -522,6 +522,7 @@ mod tests {
             1,
             7,
             BTreeSet::from([OWNER]),
+            &BTreeMap::new(),
         )
         .unwrap();
         harness.drain();
@@ -552,7 +553,16 @@ mod tests {
         let mut harness = Harness::new();
         let scene = harness.scene();
         let uids = BTreeSet::from([OWNER]);
-        let play = multistage::init(&mut harness.world, scene, CONTROL_GROUP, 1, 7, uids).unwrap();
+        let play = multistage::init(
+            &mut harness.world,
+            scene,
+            CONTROL_GROUP,
+            1,
+            7,
+            uids,
+            &BTreeMap::new(),
+        )
+        .unwrap();
 
         assert_eq!(gallery_ids(&harness.world, play), Some(Vec::new()));
     }
