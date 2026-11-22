@@ -52,8 +52,12 @@ impl SpawnRules {
             group_distance_m: group(0)?,
             group_max: group(1)?,
         };
-        // Official refuses such a pack at load; here it only turns the spawner off.
-        (rules.interval_s != 0 && rules.min_radius_m <= rules.max_radius_m).then_some(rules)
+        // Official `checkEnvAnimalConfig` refuses these at load; here only the spawner stays off.
+        let valid = rules.interval_s > 4
+            && rules.far_after_s != 0
+            && rules.max_radius_m > rules.min_radius_m
+            && rules.max_in_scene <= 200;
+        valid.then_some(rules)
     }
 }
 
@@ -482,6 +486,20 @@ mod tests {
             (GROUP, &["50", "6"]),
         ]);
         assert_eq!(SpawnRules::from_const_values(&never), None);
+    }
+
+    #[test]
+    fn rules_official_refuses_at_load_run_no_spawner() {
+        let rules = |refresh: &[&str]| {
+            let values = const_values(&[(REFRESH, refresh), (GROUP, &["50", "6"])]);
+            SpawnRules::from_const_values(&values)
+        };
+
+        assert!(rules(&["5", "6", "1", "5", "200"]).is_some());
+        assert_eq!(rules(&["4", "40", "5", "5", "200"]), None);
+        assert_eq!(rules(&["6", "40", "0", "5", "200"]), None);
+        assert_eq!(rules(&["6", "5", "5", "5", "200"]), None);
+        assert_eq!(rules(&["6", "40", "5", "5", "201"]), None);
     }
 
     #[test]

@@ -549,9 +549,10 @@ fn excludes(names: &str, climate: ClimateType) -> bool;
 - Slots: official reads four `REFRESH` slots in `checkEnvAnimalConfig` in the order interval, max
   radius, far-away time, min radius, and caps the scene count at 200, which 7.2 puts in slot 4
   (`6, 40, 5, 5, 200`). `GROUP` is `50, 6` in 7.2, read as distance then cap from the getter
-  names. A pack missing any slot, or with interval 0 or a min radius over the max (official
-  refuses those at load), runs no spawner (logged at load). `SpawnRules` also keeps slot 2 as
-  `far_after_s` for the monsters' timeout.
+  names. A pack missing any slot, or one official `checkEnvAnimalConfig` refuses at load
+  (interval 4 or less, far-away time 0, a max radius not over the min, a scene cap over 200),
+  runs no spawner (logged at load). `SpawnRules` also keeps slot 2 as `far_after_s` for the
+  monsters' timeout.
 - Pass (official `onTimer`, `refreshEnvAnimal`): every `interval_s`, for each `BigWorld` scene
   with a current avatar in it. First the tracked animals: a gone one is dropped, a monster runs
   `checkAndDisappearOnTime` (048's far-away step with the max radius and `REFRESH` slot 2,
