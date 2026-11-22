@@ -78,12 +78,16 @@ and info hooks, and the moderation callout.
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
   (result, close and use time, creator, fail conds, `tower.rs`'s tower part; no settle shows). Its in-game checks are on
-  world-dungeon's and player-core's dungeon records indexes.
+  world-dungeon's and player-core's dungeon records indexes. With player-quest, a finished sub
+  quest's `QuestStateChanged` to world-dungeon's `pass_input` (`PassInput::QuestFinished`).
   - [ ] **In-game:** with an account below a domain's level, open its entrance and press enter;
     the client shows the level limit and nothing loads.
   - [ ] **In-game:** blocked until an entrance to dungeon 10953 is found (scene 51334 lists only
     avatars 10000134 and 10000135; no console command enters a dungeon): without either avatar,
     try to enter it; the entry is refused and the player stays where they were.
+  - [ ] **In-game:** Quest 306: enter dungeon 1001 from `tp 2137 212 -1170 3`, destroy the wind
+    core, finish Amber's talk 30610; the dungeon settles and returns the player to scene 3,
+    finishing 30604.
 - `dungeon_entry.rs`: The `DungeonEntryInfoReq` handler (official `onDungeonEntryInfoReq`): a
   third request within a second is `FREQUENT`, scene 0 is the main scene, and these and a scene
   not live carry no `point_id`; world-dungeon's `entry::entrance_list` (the owner's unfinished
