@@ -1973,12 +1973,33 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         .iter()
         .filter(|zone| zone.zone_bits & ZONE_ANIMAL != 0);
     assert_eq!(animals.count(), 323);
-    // The butterfly zone the scene env animal check stands in, 2154 282 -282.
-    let meadow = teyvat_zones
-        .find(4, Vec3::new(2154.0, 282.0, -282.0), ZONE_ANIMAL)
-        .unwrap();
+    // Zones 79 and 90 say areas 4 and 5; the 7.2 level-1 polygons around them are 3 and 9.
+    let meadow = Vec3::new(2154.0, 282.0, -282.0);
+    let beach = Vec3::new(434.0, 201.0, -343.0);
+    assert!(teyvat.level1[&3].contains(meadow) && teyvat.level1[&9].contains(beach));
+    let meadow = teyvat_zones.find(3, meadow, ZONE_ANIMAL).unwrap();
     assert_eq!(meadow.env_type, "ENVIRONMENT_BUTTERFLY");
     assert_eq!((meadow.animal_max_num, meadow.refresh_time_s), (2, 120));
+    let crabs = teyvat_zones.find(9, beach, ZONE_ANIMAL).unwrap();
+    assert_eq!(crabs.env_type, "ENVIRONMENT_CRAB");
+    // The points the scene env animal checks stand on, `tp -358 202 -695 3` and
+    // `tp -2785 199 -4618 3`, at least 40 m inside their zone and level-1 polygon.
+    let butterflies = Vec3::new(-358.0, 202.0, -695.0);
+    let inazuma_crabs = Vec3::new(-2785.0, 199.0, -4618.0);
+    assert!(teyvat.level1[&7].contains(butterflies));
+    assert!(teyvat.level1[&11].contains(inazuma_crabs));
+    let found = teyvat_zones.find(7, butterflies, ZONE_ANIMAL).unwrap();
+    assert_eq!(found.env_type, "ENVIRONMENT_BUTTERFLY");
+    assert_eq!((found.animal_max_num, found.refresh_time_s), (5, 600));
+    let found = teyvat_zones.find(11, inazuma_crabs, ZONE_ANIMAL).unwrap();
+    assert_eq!(found.env_type, "ENVIRONMENT_CRAB_INAZUMA");
+    let moved = teyvat_zones.zones.iter().filter(|zone| zone.area_id == 9);
+    assert_eq!(
+        moved
+            .filter(|zone| zone.zone_bits & ZONE_ANIMAL != 0)
+            .count(),
+        33
+    );
     let teyvat = &scene.weather_areas[&SceneId(3)];
     assert_eq!(teyvat.areas.len(), 348);
     let area1001 = &teyvat.areas[&1001];

@@ -1,7 +1,7 @@
 use open_shen_types::Vec3;
 use serde::Deserialize;
 
-use crate::binout::world_area::AreaPolygon;
+use crate::binout::world_area::{AreaPolygon, WorldAreaShapes};
 
 /// `ZONE_AMBUSH_MONSTER`, the bit official `CreateMonsterFaceAvatar` asks for.
 pub const ZONE_AMBUSH_MONSTER: u32 = 8;
@@ -38,6 +38,27 @@ impl EnvironmentZones {
     pub fn find(&self, area_id: u32, pos: Vec3, bits: u32) -> Option<&EnvironmentZone> {
         self.position(area_id, pos, bits)
             .map(|index| &self.zones[index])
+    }
+
+    /// Moves each `ZONE_ANIMAL` zone to the level-1 polygon holding its vertex mean, if any.
+    pub(crate) fn retag_animal_areas(&mut self, shapes: &WorldAreaShapes) {
+        let animal_zones = self
+            .zones
+            .iter_mut()
+            .filter(|zone| zone.zone_bits & ZONE_ANIMAL != 0);
+        for zone in animal_zones {
+            let points = &zone.polygon.road_points;
+            if points.is_empty() {
+                continue;
+            }
+
+            let mean =
+                points.iter().fold(Vec3::ZERO, |sum, &point| sum + point) / points.len() as f32;
+            let around = shapes.level1.iter().find(|(_, area)| area.contains(mean));
+            if let Some((&area_id, _)) = around {
+                zone.area_id = area_id;
+            }
+        }
     }
 
     /// `find`'s zone as its file index, official's `index`.
@@ -159,6 +180,37 @@ mod tests {
         assert_eq!(zones.position(2, inside, ZONE_AMBUSH_MONSTER), Some(1));
         assert_eq!(zones.position(2, inside, ZONE_ANIMAL), Some(0));
         assert_eq!(zones.position(4, inside, ZONE_ANIMAL), None);
+    }
+
+    fn square(low: f32, high: f32) -> AreaPolygon {
+        let corners = [(low, low), (high, low), (high, high), (low, high)];
+        let road_points = corners.iter().map(|&(x, z)| Vec3::new(x, 0.0, z)).collect();
+        AreaPolygon { road_points }
+    }
+
+    #[test]
+    fn animal_zones_take_the_level_one_area_around_their_vertex_mean() {
+        let mut zones = zones();
+        let shapes = WorldAreaShapes {
+            level1: [(9, square(-100.0, 100.0))].into(),
+        };
+
+        zones.retag_animal_areas(&shapes);
+
+        let areas: Vec<u32> = zones.zones.iter().map(|zone| zone.area_id).collect();
+        assert_eq!(areas, [9, 2, 3]);
+    }
+
+    #[test]
+    fn an_animal_zone_outside_every_level_one_polygon_keeps_its_file_area() {
+        let mut zones = zones();
+        let shapes = WorldAreaShapes {
+            level1: [(9, square(6.0, 100.0))].into(),
+        };
+
+        zones.retag_animal_areas(&shapes);
+
+        assert_eq!(zones.zones[0].area_id, 2);
     }
 
     #[test]

@@ -109,7 +109,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `environment_zone.rs`: `EnvironmentZones` from `Scripts/Scene/<N>/scene<N>_environment.json`
   (`EnvironmentZone` with `zone_bits`, the OR of `eventTypeList`, and the animal zone's
   `env_type`, `animal_max_num` and `refresh_time_s`), `find` (official
-  `findConfigEnvironmentZone`) and `position` (its file index), `ZONE_AMBUSH_MONSTER`,
+  `findConfigEnvironmentZone`), `position` (its file index), `retag_animal_areas` (an animal
+  zone takes the 7.2 level-1 polygon around it, run by `area.rs` at load), `ZONE_AMBUSH_MONSTER`,
   `ZONE_ANIMAL`.
 - `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`, `Entry`
   for a bad entry of a keyed file) and `LoadError`.

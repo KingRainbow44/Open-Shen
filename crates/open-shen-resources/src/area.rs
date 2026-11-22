@@ -1421,7 +1421,13 @@ impl SceneTables {
         let point_arrays = point_arrays(&mut load);
         let routes = routes(&mut load);
         let weather_areas = scene_files(&mut load, WEATHER_AREA_SUFFIX);
-        let environment_zones = scene_files(&mut load, ENVIRONMENT_SUFFIX);
+        let mut environment_zones: HashMap<SceneId, EnvironmentZones> =
+            scene_files(&mut load, ENVIRONMENT_SUFFIX);
+        for (scene, zones) in &mut environment_zones {
+            if let Some(shapes) = world_area_shapes.get(scene) {
+                zones.retag_animal_areas(shapes);
+            }
+        }
         load.finish(Self {
             scenes,
             points,
