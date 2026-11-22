@@ -569,12 +569,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   statue. The resource pack's `overlay/7.2.0/QuestAccept.json` now holds 63 `Curated` rows, each
   waiting only on 35205 finished, the Act I step that resonates the first statue, which statue
   talks 31141, 31150 and 31153 also wait on. Recoverable from one fresh account: the
-  `QuestListUpdateNotify` that first carries a 303 step, and what came just before it.
+  `QuestListUpdateNotify` that first carries a 303 step, and what came just before it. The
+  missing accept list is now 5,957 steps in 4,394 mains.
 - [11-21-2026] the seed's accept conds are mostly a generated chain: of the seed's 33,217 rows,
   27,788 wait on the step before by `order` and 4,942 hold the quest 0 placeholder, 4,285 of
   those on a main's first step. Of the pack's 4,926 placeholder steps, 4,268 are a main's first
-  step and 658 a later one; 64 mains with a placeholder share 303's shape (every step finished
-  by its own talk). No one rule fills them: a first step's real cond is another main's step, a
+  step and 658 a later one; 64 multi-step mains with a placeholder share 303's shape (every step
+  finished by its own talk). No one rule fills them: a first step's real cond is another main's step, a
   level or an open state, which the chain never names. Steps of parallel mains like 303 that the
   chain orders are suspect too.
 

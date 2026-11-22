@@ -1326,3 +1326,10 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
     player-quest's `tests/pack.rs` asserts 303 startable, all 63 accepted at login for a save
     past 35205, and Starfell Lake's talk finishing 30303 while 30302 waits. They pass only on a
     pack built with the new overlay. The two statue checks are on `tests/pack.rs`'s index entry.
+- [11-21-2026] (22:09:00) Corrections to the statue entry above. The talk test finishes 30303,
+  the Galesong Hill statue (point 4, area 2), while 30302, the Windwail Highland statue (point 3,
+  area 3), waits; area 1, Starfell Valley, is 35205's tower statue. Not "no code change": 63
+  parallel steps re-queued each other's accepts on every start, past the 2000 op drain cap, so
+  `trigger::accept_all` now skips a quest already live or with an accept queued (test
+  `parallel_steps_accepted_together_leave_the_drain_room_for_other_quests`, seen failing first).
+  `tests/pack.rs` also accepts the statues live on 35205's finish and none before it.
