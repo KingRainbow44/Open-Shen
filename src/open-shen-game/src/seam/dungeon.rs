@@ -4,6 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::avatar_info;
 use open_shen_player_core::dungeon_records::{self, RunMode};
 use open_shen_player_core::intent::EnterDungeon;
+use open_shen_player_core::team::specified;
 use open_shen_proto::game::{
     DungeonCandidateTeamAvatar, DungeonCandidateTeamInfoNotify, DungeonCandidateTeamPlayerState,
     DungeonSettleNotify, PlayerEnterDungeonReq, PlayerEnterDungeonRsp,
@@ -70,6 +71,9 @@ fn player_enter_dungeon(
 /// A candidate team enters whole, then disbands without a notify, as official.
 fn enter_checked(world: &mut World, player: Entity, mut plan: EnterPlan) -> Result<(), Retcode> {
     dungeon_records::check_enter(world, player, plan.dungeon_id).map_err(|code| Retcode(code.0))?;
+    if !may_enter_scene(world, player, plan.dungeon_id) {
+        return Err(Retcode::FAIL);
+    }
     // The lone requester first, so a guest gets official's plot-in-MP before `MP_IN_MP_MODE`.
     check_enter(world, &plan).map_err(|error| error.retcode())?;
 
@@ -84,6 +88,26 @@ fn enter_checked(world: &mut World, player: Entity, mut plan: EnterPlan) -> Resu
         candidate::disband_entered(world);
     }
     Ok(())
+}
+
+/// Official `beginEnterScene`'s specified avatar refusal, for the dungeon's scene.
+fn may_enter_scene(world: &World, player: Entity, dungeon_id: DungeonId) -> bool {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data
+        .dungeon()
+        .dungeons
+        .get(dungeon_id)
+        .and_then(|dungeon| data.scene().scenes.get(dungeon.scene_id))
+    else {
+        return true;
+    };
+
+    specified::may_enter(
+        world,
+        player,
+        &row.specified_avatar_list,
+        row.max_specified_avatar_num,
+    )
 }
 
 fn enter_dungeon(world: &mut World, intent: EnterDungeon) {
