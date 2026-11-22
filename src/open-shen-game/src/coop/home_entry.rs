@@ -501,8 +501,8 @@ mod tests {
     };
     use open_shen_feature_match::match_state::MatchTarget;
     use open_shen_proto::{MessageKind, Packet};
-    use open_shen_transport::proto::transfer_target;
     use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
+    use open_shen_transport::proto::transfer_target;
     use open_shen_types::{AccountId, DungeonId, PermissionSet, SceneId, Vec3};
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_home::arrangement::SceneArrangement;
