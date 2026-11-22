@@ -226,10 +226,10 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "ExecuteActiveGroupLua" Group CORE Official M2 Zero;
     "ExecuteGadgetLua" Gadget GADGET Official M2 Zero;
     "ExecuteGroupLua" Group CORE Official M2 Zero;
-    "ExpeditionChallengeEnterRegion" Activity STUB Official M8 Zero;
+    "ExpeditionChallengeEnterRegion" Activity STUB Official M8 MinusOne;
     "FailMistTrialDungeonChallenge" Activity STUB Official M8 Zero;
     "FailScenePlayBattle" Play PLAY Official M8 Zero;
-    "FinishExpeditionChallenge" Activity STUB Official M8 Zero;
+    "FinishExpeditionChallenge" Activity STUB Official M8 MinusOne;
     "FinishFindHilichurlLevel" Activity STUB Official M8 Zero;
     "FinishFleurFairGalleryStageByUid" Play PLAY Official M8 Zero;
     "FinishGroupLinkBundle" Activity STUB Official M8 Zero;
@@ -551,7 +551,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "TrySetPlayerEyePoint" Player CORE Unrecovered M6 Zero;
     "UnfreezeGroupLimit" Group CORE Official M5 Zero;
     "UnhideScenePoint" Scene CORE Official M5 Zero;
-    "UnlockFloatSignal" Activity STUB Official M8 Zero;
+    "UnlockFloatSignal" Activity STUB Official M8 MinusOne;
     "UnlockForce" Player CORE Official M2 Zero;
     "UnlockMonsterHp" Entity GADGET Official M3 Zero;
     "UnlockScenePoint" Scene CORE Official M5 Zero;
