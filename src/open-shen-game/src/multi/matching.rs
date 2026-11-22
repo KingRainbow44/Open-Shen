@@ -22,11 +22,13 @@ use open_shen_transport::proto::{
 };
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use open_shen_world_dungeon::CandidateTeamStarted;
+use open_shen_world_scene::world::{WorldMode, WorldState};
+use tokio::sync::mpsc::UnboundedReceiver;
 use tracing::{debug, warn};
 
 use super::calls;
 use super::mp::blacklist;
-use crate::coop::{PlayerJoinedWorld, PlayerLeftWorld};
+use crate::coop::{PlayerJoinedWorld, PlayerLeftWorld, has_pre_entered};
 use crate::runtime::RuntimeEnv;
 
 static FAILURES: AtomicU32 = AtomicU32::new(0);
@@ -68,8 +70,20 @@ fn start_match(world: &mut World, intent: StartMatch) {
     }
 
     fill_blacklists(world, &mut players);
-    let request = add_request(target, &players);
+    let request = add_request(target, wants_host(world, target), &players);
     call(world, uid, &multi::MATCH_UNIT_ADD, request, added);
+}
+
+/// Official `startMatch`'s `MATCH_IDENTITY_HOST`: a multiplayer world or a guest on its way in.
+fn wants_host(world: &World, target: MatchTarget) -> bool {
+    let multiplayer = match target {
+        MatchTarget::General { .. } => world.resource::<PlayerIndex>().len() > 1,
+        MatchTarget::Dungeon(_) | MatchTarget::MpPlay(_) | MatchTarget::Gcg { .. } => world
+            .get_resource::<WorldState>()
+            .is_some_and(|state| state.mode == WorldMode::Multi),
+    };
+
+    multiplayer || has_pre_entered(world)
 }
 
 /// 066's blacklist of every player held here, as official `fillMatchPlayer`.
@@ -101,12 +115,19 @@ fn confirm_match(world: &mut World, ConfirmMatch { uid, reply }: ConfirmMatch) {
 }
 
 fn sync_unit(world: &mut World, SyncMatchUnit { uid, players }: SyncMatchUnit) {
-    let request = SyncMatchUnitReq {
+    let request = sync_request(world, uid, players);
+    call(world, uid, &multi::MATCH_UNIT_SYNC, request, synced);
+}
+
+/// Official `updateMatchPlayer` refills each player, since multi replaces the ones it holds.
+fn sync_request(world: &World, uid: Uid, mut players: Vec<MatchPlayer>) -> SyncMatchUnitReq {
+    fill_blacklists(world, &mut players);
+
+    SyncMatchUnitReq {
         uid: uid.0,
         players: players.iter().map(player_info).collect(),
         ..SyncMatchUnitReq::default()
-    };
-    call(world, uid, &multi::MATCH_UNIT_SYNC, request, synced);
+    }
 }
 
 fn report_member(world: &mut World, report: ReportMatchMember) {
@@ -162,8 +183,7 @@ fn failed(what: &str, error: &str) {
     }
 }
 
-/// The client never asks to host, so `wants_host` stays false.
-fn add_request(target: MatchTarget, players: &[MatchPlayer]) -> AddMatchUnitReq {
+fn add_request(target: MatchTarget, wants_host: bool, players: &[MatchPlayer]) -> AddMatchUnitReq {
     let (kind, target_id) = match target {
         MatchTarget::Dungeon(dungeon) => (MatchKindBin::DUNGEON, dungeon.0),
         MatchTarget::MpPlay(id) => (MatchKindBin::MP_PLAY, id),
@@ -174,6 +194,7 @@ fn add_request(target: MatchTarget, players: &[MatchPlayer]) -> AddMatchUnitReq 
         kind,
         target_id,
         players: players.iter().map(player_info).collect(),
+        wants_host,
         ..AddMatchUnitReq::default()
     }
 }
@@ -267,8 +288,17 @@ fn from_remove_reason(reason: MatchRemoveReason) -> Option<RemoveReason> {
     Some(reason)
 }
 
-/// Multi's `match.result` for a player here, run in that player's world.
-pub(crate) fn on_match_result(env: &RuntimeEnv, notify: MatchResultNotify) {
+/// Multi's `match.result` pushes, one at a time, so each world sees them in multi's order.
+pub(crate) async fn forward_results(
+    env: RuntimeEnv,
+    mut results: UnboundedReceiver<MatchResultNotify>,
+) {
+    while let Some(notify) = results.recv().await {
+        on_match_result(&env, notify).await;
+    }
+}
+
+async fn on_match_result(env: &RuntimeEnv, notify: MatchResultNotify) {
     let pushed = notify.uid;
     let Some((uid, event)) = match_event(notify) else {
         return debug!("match result for {pushed} carries no event 071 handles, dropped");
@@ -276,14 +306,13 @@ pub(crate) fn on_match_result(env: &RuntimeEnv, notify: MatchResultNotify) {
     let Some(world) = env.login.locator.world_of(uid) else {
         return debug!("match result for {uid}, who is not here, skipped");
     };
-    env.login.spawn(async move {
-        let ran = world
-            .run(move |cx| on_match_event(cx.world, uid, event))
-            .await;
-        if let Err(error) = ran {
-            debug!("match result for {uid} skipped: {error}");
-        }
-    });
+
+    let ran = world
+        .run(move |cx| on_match_event(cx.world, uid, event))
+        .await;
+    if let Err(error) = ran {
+        debug!("match result for {uid} skipped: {error}");
+    }
 }
 
 /// `None` for a push 071 has no event for: none at all, `Started`, or an unknown reason.
@@ -325,13 +354,20 @@ fn match_event(notify: MatchResultNotify) -> Option<(Uid, MatchEvent)> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use open_shen_ecs::prelude::Registry;
     use open_shen_transport::proto::{
         MatchAgreed, MatchDismissed, MatchGuestAgreed, MatchGuestOffered, MatchHost, MatchRemoved,
         MatchRequeued, MatchStarted, MatchTeamConfirm, MatchTeamFormed,
     };
     use open_shen_types::DungeonId;
+    use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::world::set_mode;
 
     use super::*;
+    use crate::coop::arrived;
+    use crate::coop::testing as coop;
 
     const HOST: Uid = Uid(10001);
     const GUEST: Uid = Uid(10002);
@@ -391,13 +427,83 @@ mod tests {
     #[test]
     fn a_start_becomes_a_unit_of_its_target_with_the_host_first() {
         let target = MatchTarget::Dungeon(DungeonId(5008));
-        let request = add_request(target, &[player(HOST), player(GUEST)]);
+        let request = add_request(target, true, &[player(HOST), player(GUEST)]);
 
         assert_eq!(request.kind, MatchKindBin::DUNGEON);
         assert_eq!(request.target_id, 5008);
         assert_eq!(request.players, [info(HOST), info(GUEST)]);
-        assert!(!request.wants_host);
+        assert!(request.wants_host);
         assert_eq!(request.gcg, None);
+    }
+
+    /// `coop::HOST` alone in its single player big world.
+    fn host_world() -> (Arc<Registry>, World) {
+        let registry = coop::registry();
+        let mut world = coop::world(&registry, coop::HOST);
+        coop::player(&mut world, &registry, coop::HOST, SceneKind::BigWorld);
+        (registry, world)
+    }
+
+    #[test]
+    fn a_dungeon_start_in_a_multiplayer_world_asks_to_host() {
+        let (_, mut world) = host_world();
+        let dungeon = MatchTarget::Dungeon(DungeonId(5008));
+        let general = MatchTarget::General {
+            match_id: 101,
+            param: 0,
+        };
+
+        let single = wants_host(&world, dungeon);
+        set_mode(&mut world, WorldMode::Multi);
+
+        assert!(!single);
+        assert!(wants_host(&world, dungeon));
+        assert!(!wants_host(&world, general));
+    }
+
+    #[test]
+    fn a_start_with_a_guest_on_its_way_in_asks_to_host() {
+        let (registry, mut world) = host_world();
+        let dungeon = MatchTarget::Dungeon(DungeonId(5008));
+        coop::player(&mut world, &registry, coop::GUEST, SceneKind::BigWorld);
+
+        let unannounced = wants_host(&world, dungeon);
+        arrived(&mut world, coop::GUEST);
+
+        assert!(!unannounced);
+        assert!(wants_host(&world, dungeon));
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[test]
+    fn a_sync_carries_each_players_blacklist() {
+        use open_shen_feature_social::call::{
+            FriendRecord, SocialReply, SocialRequest, on_social_reply,
+        };
+
+        let (_, mut world) = host_world();
+        let host = world.resource::<PlayerIndex>().get(coop::HOST).unwrap();
+        let record = FriendRecord {
+            blacklist: vec![Uid(40001)],
+            ..FriendRecord::default()
+        };
+        let fetch = SocialRequest::FetchRecord { generation: 0 };
+        on_social_reply(
+            &mut world,
+            host,
+            None,
+            fetch,
+            Ok(SocialReply::Record(record)),
+        );
+        let unfilled = MatchPlayer {
+            blacklist: Vec::new(),
+            ..player(coop::HOST)
+        };
+
+        let request = sync_request(&world, coop::HOST, vec![unfilled]);
+
+        assert_eq!(request.uid, coop::HOST.0);
+        assert_eq!(request.players[0].blacklist, [40001]);
     }
 
     struct TargetCase {
@@ -435,7 +541,7 @@ mod tests {
             },
         ];
         for case in cases {
-            let request = add_request(case.target, &[player(HOST)]);
+            let request = add_request(case.target, false, &[player(HOST)]);
             assert_eq!(request.kind, case.kind, "{:?}", case.target);
             assert_eq!(request.target_id, case.target_id, "{:?}", case.target);
         }
