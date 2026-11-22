@@ -1686,3 +1686,21 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   client's monster record beside the fish oneof. Not read further: which of the uint32s at 15
   and 16 the nameplate takes as title and which as special name; the server sent 0 for both, so
   the fault was the server's (049), not the numbering.
+- [11-22-2026] (16:17:33) `fix/proto-v72-tower-all-data`, from static analysis of the 7.2 client
+  after a live fault (the Abyss start showed floor open times as a skip floor reward of Stella
+  Fortunas, and the blessing panel 0 days to the reset). The 7.2 `TowerAllDataRsp` handler stores
+  its fields in the order the 6.7 client's handler does, which names each one, and the parser
+  gives each tag's slot; evidence in `overrides.json`, golden tests seen failing first.
+  - `TowerAllDataRsp` (5207): `floor_open_time_map` 3 -> 2 (the map a floor id lookup subtracts
+    the server time from), `skip_floor_granted_reward_item_map` 2 -> 3,
+    `next_schedule_change_time` 257 -> 5 and `schedule_start_time` 5 -> 257 (AstaPS swaps both
+    pairs). Newly mapped: `skip_to_floor_index` 1, `commemorative_reward_id` 15,
+    `valid_tower_record_num` 12. Checked, no change: `cur_level_record` 8,
+    `tower_floor_record_list` 14, `monthly_brief` 11, `last_schedule_monthly_brief` 1725,
+    `is_finished_entrance_floor` 7, `is_first_interact` 10, `tower_schedule_id` 6, `retcode` 9,
+    `skip_floor_state` 662.
+  - `TowerBriefDataNotify` (8853): `schedule_start_time` 7 -> 4 and `next_schedule_change_time`
+    4 -> 7. The 11-19 (23:12:50) entry matched them to the response by their shared 7.2 field
+    names, which still holds; the response's own pair was the swapped one.
+  - Still unmapped: `daily_floor_id` and `daily_level_index` are 4 and 13 in some order; neither
+    handler reads them (the 23:12:50 entry's reasons stand).
