@@ -203,3 +203,10 @@ Agents append dated progress lines here, newest last, in the format `docs/agents
   burst work with particles, camp drops land and pick into the bag, the team dies and revives at
   a waypoint with a third of its HP, and challenge 180 is won and lost. The fail banner was not on
   screen (the client was loading); the fail was seen in the log and the worktop returning.
+- [11-22-2026] (12:00:05) M4 exit seen in-game on uid 100000005 with Amber: Hero's Wit to 20/20
+  and the ascension to 20/40 raise HP, ATK and DEF on the attributes page; the Recurve Bow and
+  two Gladiator pieces take ATK from 85 to 185 with the 2-piece bonus active; normal attacks go
+  from 7 to 32 or more; waypoints 59 and 60 unlock with the toast, the map teleports between
+  them and waypoint 6, and 60 stays unlocked after a relog; Sweet Madame heals exactly 22% plus
+  1200. The equip button first refused with "Cannot equip during combat": the open menu pauses
+  the client's combat checks. Teyvat Fried Egg revives to 101 HP instead of 100, a bug.
