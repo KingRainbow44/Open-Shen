@@ -3418,3 +3418,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   six back to -1 and names the activity crate for the two mist trial names. Tests seen failing on
   `todo!()` first; the design's team test checks the player's team list and a delete test was
   added. Both in-game checks are recorded unticked and wait on 062's mist trial entry request.
+- [11-22-2026] (03:16:01) Batch 8 review fixes, after merging `main`: 044's group calls take a
+  list and refresh each target once per gallery start or stop, warning once per name the pack
+  lacks (`079#gallery-and-activity-ability-groups`); the game seam registers the mist trial
+  gallery kind, whose start sets the floor level to 1 (062's `start_floor_level`, tests seen
+  failing first); stale 044, 051 and 053 plan text matched to the build. The 8301 fail check
+  stands: group 247201001 calls `FailMistTrialDungeonChallenge` on `EVENT_DUNGEON_ALL_AVATAR_DIE`.
