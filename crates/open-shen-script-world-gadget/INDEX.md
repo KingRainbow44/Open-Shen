@@ -42,7 +42,9 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
 - `src/gadget.rs`: `SetGadgetStateByConfigId`, `SetGroupGadgetStateByConfigId`,
   `GetGadgetStateByConfigId`, `ChangeGroupGadget`, `CreateGadget`, `SetGadgetEnableInteract`,
   `SetWorktopOptionsByGroupId`, `DelWorktopOptionByGroupId`, `CheckRemainGadgetCountByGroupId`,
-  `CreateGadgetByConfigIdByPos`, `SetWorktopOptions`, `DelWorktopOption`, `GetGadgetConfigId`,
+  `CreateGadgetByConfigIdByPos`, `CreateGadgetWave` (kills the suite's live gadgets, then creates
+  them on world-gadget's `wave_layout` round the config's gadget, with its rotation; no 7.2 group
+  calls it, so no in-game check), `SetWorktopOptions`, `DelWorktopOption`, `GetGadgetConfigId`,
   `GetNpcConfigId`, `GetGadgetIdByEntityId`, `ResetGadgetStateByConfigId` (restarts the state
   begin time), `CreateGather`, `ChangeGroupGadget`'s gear maxima and last times,
   `SetGadgetTalkByConfigId` (named group only, group id 0 is -1, as official `Scene::findGroup`),
