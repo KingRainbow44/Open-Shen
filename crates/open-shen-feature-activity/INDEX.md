@@ -110,7 +110,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     below it; the events menu does not list it; level the account past 30 and it appears without
     relogging.
 - `src/luminance.rs`: The `LUMINANCE_STONE_CHALLENGE` kind's stage track (official
-  `LuminanceStoneChallengeActivity`): the lowest stage on start, `finish_stage` by the stage's
+  `LuminanceStoneChallengeActivity`): the lowest stage on start (and at login or the daily
+  refresh for a record still at stage 0), `finish_stage` by the stage's
   bundle (the next stage, or the final gallery once at the highest), the three stage conds, the
   content closed on settle; `opening_luminance` for 053.
 - `src/mist_trial.rs`: What 053's mist trial calls read, no kind: `opening_schedule` (official
@@ -143,9 +144,10 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
   trial levels among its rows).
 - `src/vintage.rs`: The `VINTAGE` kind's present stages (official `VintageActivity`): a stage
-  opens on its rows' first `openDay` (079) and registers its untaken presents' groups in scene 3,
-  again at each login; `finish_present` pays a present once and unloads its groups out of range;
-  the seek present cond; settle closes the content and unloads the rest at once;
+  opens on its rows' first `openDay` (079), sent as its open time, and registers its untaken
+  presents' groups each in its own scene (scene 3 when unknown), again at each login;
+  `finish_present` pays a present once and unloads its groups out of range; the seek present
+  cond over every stage it names; settle closes the content and unloads the rest at once;
   `opening_vintage` for 053. Hunting, camps and the market are not built.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin>
     <end>`, with `<begin>` two 04:00 resets before now and `<end>` a month later (both like

@@ -49,20 +49,22 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     for <uid>, not sent: no command`.
 - `src/bundle_play.rs`: `GetLanternRiteValue` and `SetLanternRiteValue` over 062's runtime
   Lantern Rite value, `VintageFinishGroupByPresentId` (-5 without the frame's group, a refused
-  grant's retcode), `TryFinishLuminanceStoneChallengeStage` (group 0 the frame's, its bundle from
-  069's `bundle_of_group`) and `GetLunaRiteSacrificeNum`, always 0 (its request has no 7.2
-  command, 079).
+  grant's retcode), `TryFinishLuminanceStoneChallengeStage` (needs the frame's group; `group_id`
+  only names the bundle, loaded or not, 0 the frame's, through 069's `bundle_of_group`) and
+  `GetLunaRiteSacrificeNum`, always 0 (its request has no 7.2 command, 062).
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2010001 2010 <begin>
     <end>` (`SEA_LAMP_2_4`), with `<begin>` before now and `<end>` a month later (both like
     `2026-11-22T05:00:00Z`), log in, run `grouplink register 20104401 2010` in the console, then
-    `tp 167 201 -900 3`. Entering region 201075 of group 133108201 (scene 3) puts option 175 on
-    worktop 201001; before this branch `GetLanternRiteValue` answered -1 and the option never
-    showed.
+    `tp 167 201 -900 3`. Entering region 201075 of group 133108201 (scene 3) pops the Lantern
+    Rite challenge tutorial and the gate trace shows `WorktopOptionNotify` with `option_list`
+    `[175]` for worktop 201001. The worktop stands in open water at y 200, so summon a Waverider
+    and sail up to it: it offers "Start Challenge" (option 175). Before this branch
+    `GetLanternRiteValue` answered -1 and the option never showed.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin>
     <end>` (`VINTAGE`), with `<begin>` two 04:00 resets before now and `<end>` a month later, log
-    in, then `tp 2006 208 -831 3` and open chest 168001 of group 133002168 (scene 3); reward
-    3057304 arrives, the chest stays open, and the group is gone once you walk out of range and
-    back. Relogging does not bring it back.
+    in, then `tp 2006 208 -831 3` and open chest 168001 of group 133002168 (scene 3); the reward
+    hint of reward 3057304 shows and the chest disappears (gadget 70800272 is one-off). The group
+    does not load again after you walk out of range and back, nor after a relog.
   - [ ] **In-game:** waits on `tp` entering scene 6: run `open-shen-cli activity calendar set
     activity 5079001 5079 <begin> <end>` (`LUMINANCE_STONE_CHALLENGE`), with `<begin>` before
     now, log in, run `grouplink register 50790104 5079`, then `tp 934 726 335 6`, pick option 7
@@ -145,9 +147,11 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   `action_call` also run on a challenge fail; three points, a camp gadget in no suite), group 8
   left unloaded, one `SUMMER_TIME_2_8` activity with one push tip, an `EXPEDITION` whose
   challenge 1 is on group 7, two treasure seelie regions (one on group 7), an effigy, a slab and
-  a `MISTTRIAL` activity with their rows, a `SEA_LAMP_2_4`, a `VINTAGE` with a present on group 7
-  and one on group 8, a `LUMINANCE_STONE_CHALLENGE` whose first stage's bundle is group 7's, a
-  general gallery and a kill count challenge, seven
+  a `MISTTRIAL` activity with their rows, a `SEA_LAMP_2_4`, a `VINTAGE` with two presents on
+  group 7 (one whose reward overflows its material's stack) and one on group 8, a
+  `LUMINANCE_STONE_CHALLENGE` whose first stage's bundle holds group 7 and the never loaded group
+  9, a general gallery and a kill count challenge, seven
   dungeons that can be put on the scene with an
   `ActivityDungeon`, one monster pool, operator calendar entries and the wall clock set by each
-  test, the `Record` probe.
+  test, the `Record` probe, and a `probe` gadget controller running the same call without a
+  group.

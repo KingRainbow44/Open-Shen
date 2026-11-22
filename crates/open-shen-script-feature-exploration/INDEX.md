@@ -66,7 +66,8 @@ records, and `StopFishing`.
     `GetOfferingLevel` puts gadget 191001 in state 902 (903 at level 12).
 - `src/region_search.rs`: `AddRegionSearchProgress` and `AddRegionRecycleProgress`: 0 for a
   region some region search play searches, -1 otherwise or without the owner; no play is ever
-  open (079), so nothing is added and no `RegionSearchNotify` goes out. No 7.2 group calls them.
+  open (079), so nothing is added. A search add then sends the world official's
+  `RegionSearchNotify` with no plays; a recycle add sends nothing. No 7.2 group calls them.
 - `src/testing.rs`: Test harness: the owner entered into scene 3 through the handshake, groups 7
   (one camp's and a monster clue group, a gadget at the born point so the owner views it, a
   blossom chest config and two points, recording the finish and collected events), 8 (with 7,

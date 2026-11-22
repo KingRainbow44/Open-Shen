@@ -3600,3 +3600,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   failing first: `bundle_play.rs` (five names) and exploration's `region_search.rs` (two names),
   the catalogue rows moved off `STUB` with official's failure fallbacks. Three in-game checks
   added, none run; `GetLunaRiteSacrificeNum` and the region names have no 7.2 caller.
+- [11-22-2026] (04:27:56) Batch 13 review fixes: `TryFinishLuminanceStoneChallengeStage` needs
+  only the frame's group and takes `group_id` as a lookup id, `AddRegionSearchProgress` sends
+  official's empty `RegionSearchNotify`, the -5 and refused grant answers are tested from a
+  groupless controller frame, and the Lantern Rite and vintage checks are reworded to what the
+  client shows. Tests seen failing first; no in-game check run by this fix.

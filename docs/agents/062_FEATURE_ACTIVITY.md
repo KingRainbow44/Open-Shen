@@ -1054,7 +1054,8 @@ Tests:
   `a_bundle_of_another_stage_or_no_stage_is_refused`,
   `the_final_stage_completes_the_final_gallery_once`,
   `a_settled_record_refuses_the_finish`, `the_stage_conds_read_the_current_stage`,
-  `a_record_without_a_stage_gets_the_lowest_at_login`.
+  `a_record_without_a_stage_gets_the_lowest_at_login`,
+  `a_record_without_a_stage_gets_the_lowest_at_the_daily_refresh`.
 
 ### Stub rule for world-side activity play
 
@@ -1641,3 +1642,7 @@ None.
   `LuminanceDetailBin` save messages, as designed under "Lantern Rite, vintage presents and
   luminance stone stages". Tests seen failing first. Not built: vintage hunting, camps and market,
   the rest of the Lantern Rite, and per-kind bundle registration (the checks use `grouplink`).
+- [11-22-2026] (04:27:56) Review fixes on `feat/script-activity-bundle-play-bindings`: vintage
+  stages send their open time, present groups register and unregister in their own scene, the
+  seek present cond needs every stage it names, and a luminance record at stage 0 gets the lowest
+  stage at login and the daily refresh. Tests seen failing first.
