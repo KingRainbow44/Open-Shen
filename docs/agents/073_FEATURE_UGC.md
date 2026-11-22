@@ -116,6 +116,17 @@ with the same two rules. A request the base schema lacks (7.2 only) enters base 
 milestone is built, by 009's "Base gaps" hand edit under its recovered name or an Open Shen name
 recorded in 008's `names.toml`, and is then answered the same way.
 
+### Custom dungeon script reads (053 batch 22)
+
+Official `PlayerCustomDungeonComp` keeps the custom dungeon a player is in (`cur_dungeon_ptr_`:
+the stage's rooms and bricks, its setting of time limit, coin limit, lives, arrive-finish,
+forbidden skills and open rooms, the enter and try types), set by entering or trying one. Five
+`ScriptLib` names read it. Nothing here builds it: 073 answers every custom dungeon request "not
+open", the 7.2 numbering maps none of them, and no source holds the custom dungeon tables or
+stages (`079#custom-dungeon-tables-and-stages`), so no player is ever in a custom dungeon. 053's
+`open-shen-script-feature-ugc` answers official's values for that state: `{}`, false, 0, and
+`NOT_IN_CUSTOM_DUNGEON` (11057) from `EnterCustomDungeonOfficialEdit` in a dungeon scene.
+
 ## Persistence
 
 None. The official `PlayerUgcCompBin` (60) and `PlayerCustomDungeonCompBin` (58) are not modelled;
@@ -211,3 +222,6 @@ None.
   `GetUgcRsp.ugc_guid` 8, and `UgcNotify` moved to 27319 with `is_ugc_feature_closed` at 8 (009);
   its other three flags, `SaveUgcRsp`'s brief infos and `LanV5CardBriefInfo.ugc_guid` (5, which
   base lacks) are still unmapped.
+- [11-22-2026] (12:11:18) Custom dungeon play state designed as not built on
+  `feat/script-ugc-home-records`: no request enters a custom dungeon and its tables and stages
+  have no source (079); 053's five custom dungeon reads answer official's values with none.

@@ -635,6 +635,16 @@ pub enum GroupRecord {
 and 25578, see Packets). The settle notifies (`HomeRacingGallerySettleNotify`,
 `HomeBalloonGallerySettleNotify`) are sent by the kind.
 
+The stake record has no gallery: Lua `UpdateStakeHomePlayRecord(uid_list)` adds it (official
+`StakeHomeGroupRecord::addRecord`). Official needs a home scene, 1 to 4 engaged players (the
+listed uids standing in it, duplicates skipped), the group's record (created on first use from `groupRecordType` of the furniture
+that placed the group, `GROUP_RECORD_TYPE_STAKE` on 376161 in the 7.2 table), then pushes a play
+of the current time and the engaged players to the front and trims to
+`CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT` (20 in 7.2). The group to furniture link is
+the server-only group config (`079#home-furniture-group-configs`), so no record can be created;
+053's `open-shen-script-world-home` answers official's -1 until `groups.rs` and this section are
+built.
+
 ### Errors
 
 ```rust
@@ -1080,3 +1090,6 @@ None.
 - [11-22-2026] (04:00:14) Correction to the line above: the owner's facts build any home
   restored with no realm yet, saved or not; a home started without a realm still saves at its
   stop and comes back realm-less.
+- [11-22-2026] (12:11:18) The stake record's official rules written under "Home galleries" on
+  `feat/script-ugc-home-records`; `HomeGroupRecords` stays unbuilt, so 053's
+  `UpdateStakeHomePlayRecord` answers -1 (079 home furniture group configs).
