@@ -173,7 +173,6 @@ async fn verdict(
 ) -> Result<(), Retcode> {
     let facts = match facts {
         Some(facts) => Some(facts),
-        None if env.directory.get(home_key(owner)).is_some() => None,
         None => online_facts(env, owner).await,
     };
     let home = match start_home(env, owner, facts).await {
@@ -234,7 +233,8 @@ fn elsewhere_verdict(rsp: &HomeEnterRsp) -> Result<(), Retcode> {
 /// `home.enter` on the hosting game: the home started here if need be, then `judge_entry`.
 pub(crate) async fn serve_enter(env: &RuntimeEnv, req: HomeEnterReq) -> HomeEnterRsp {
     let (uid, owner) = (Uid(req.visitor_uid), Uid(req.owner_uid));
-    let judged = match start_home(env, owner, None).await {
+    let facts = online_facts(env, owner).await;
+    let judged = match start_home(env, owner, facts).await {
         Ok(home) => {
             let online = env.login.locator.world_of(owner).is_some();
             let judged =
@@ -259,7 +259,12 @@ pub(crate) async fn serve_enter(env: &RuntimeEnv, req: HomeEnterReq) -> HomeEnte
     }
 }
 
+/// The owner's facts when it is online here, for a home not live here; a live one keeps its own.
 async fn online_facts(env: &RuntimeEnv, owner: Uid) -> Option<OwnerFacts> {
+    if env.directory.get(home_key(owner)).is_some() {
+        return None;
+    }
+
     let world = env.login.locator.world_of(owner)?;
     let facts = world.run(move |cx| {
         let player = cx.world.resource::<PlayerIndex>().get(owner)?;
@@ -494,7 +499,7 @@ mod tests {
     use open_shen_ecs::prelude::{Registrar, Registry, SaveEnvelope, WorldInit, WorldRole};
     use open_shen_feature_match::match_state::MatchTarget;
     use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
-    use open_shen_types::{DungeonId, SceneId, Vec3};
+    use open_shen_types::{AccountId, DungeonId, PermissionSet, SceneId, Vec3};
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_home::module::choose_first_module;
     use open_shen_world_home::root::HomeLevel;
@@ -505,7 +510,8 @@ mod tests {
     use super::*;
     use crate::config::LoginSaveConfig;
     use crate::coop::testing::{self, GUEST, HOST, NOW, into_dungeon};
-    use crate::runtime::testing::{Homes, LEVEL, env_on, fixture_pack, game_broker};
+    use crate::login::{LoginEpoch, OnlineEntry};
+    use crate::runtime::testing::{Homes, LEVEL, big, env_on, fixture_pack, game_broker};
     use crate::runtime::{HomeFact, RuntimeConfig};
 
     const OWNER: Uid = HOST;
@@ -843,5 +849,40 @@ mod tests {
         let option = Retcode::HOME_HOME_REFUSE_GUEST_ENTER;
         let expected = enter_rsp(Retcode::SUCC, HomeEnterOutcome::REFUSED, option);
         assert_eq!(refused, expected);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_home_enter_for_an_online_owner_without_a_saved_home_starts_from_its_facts() {
+        let (mut env, _homes) = hosting().await;
+        env.data = Arc::new(fixture_pack());
+        let world = env.directory.get_or_start(big(OWNER.0), &env);
+        let placed = world.run(|cx| {
+            let envelope = SaveEnvelope::default();
+            let role = WorldRole::Owner;
+            let restored = cx.registry.restore_player(cx.world, OWNER, &envelope, role);
+            restored.map(|_| ())
+        });
+        placed.await.unwrap().unwrap();
+        let online = OnlineEntry {
+            world,
+            session: None,
+            epoch: LoginEpoch::new(1).unwrap(),
+            account: AccountId(1),
+            permissions: PermissionSet::empty(),
+            created_at: NOW,
+        };
+        env.login.locator.insert(OWNER, online);
+        let req = HomeEnterReq {
+            visitor_uid: GUEST.0,
+            owner_uid: OWNER.0,
+            visitor_game_id: 2,
+            ..HomeEnterReq::default()
+        };
+
+        let rsp = serve_enter(&env, req).await;
+
+        let no_home = Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME.0;
+        assert_ne!(rsp.enter_retcode, no_home);
+        assert!(env.directory.get(home_key(OWNER)).is_some());
     }
 }
