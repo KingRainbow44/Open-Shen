@@ -9,6 +9,7 @@ publish.workspace = true
 serde = ["dep:serde"]
 
 [dependencies]
+jiff = { workspace = true }
 serde = { workspace = true, optional = true }
 thiserror = { workspace = true }
 
