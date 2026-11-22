@@ -28,7 +28,7 @@ map pins and gadget chain levels a player owns.
   `MapAreaChangeNotify`, `map_areas` (a changed area's state, else the `MapAreaConfigData` row, open when `MistOpen`), `open_all` (one notify), `unlock_scene` and
   `lock_scene` (official `unlockPlayerWorldScene` and `lockPlayerWorldScene`, `SceneUnlocked`
   and `SceneLocked`), `set_forces` (`ForceState`, `ForceChanged` per change).
-  - [ ] **In-game:** walk up to a locked waypoint near Mondstadt and activate it; the unlock
+  - [x] **In-game:** walk up to a locked waypoint near Mondstadt and activate it; the unlock
     animation plays and the map shows it unlocked, also after a relog.
 - `persist.rs`: `SCENE_PROGRESS`, the `player-core/scene-progress` entry with the changed map
   areas, the world scene lock, the unlocked forces, the map pins and the gadget chains; a
