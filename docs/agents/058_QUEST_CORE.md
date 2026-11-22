@@ -297,7 +297,9 @@ kind)` and puts them in a team with 057's `team::push_override` under
 `OverrideSource::Quest(quest)`. When the parent finishes, fails or is cancelled, every override
 whose source is one of its children is popped with `team::pop_override` and the copies are
 released with `mirror::remove_kind`, so no lent avatar outlives its quest. The quest snapshot kind
-is a 7.2 value recovered with those execs (056 lists only the 3.4 activity kinds).
+is a 7.2 value recovered with those execs (056 lists only the 3.4 activity kinds). Not built:
+059 could not recover `LOCK_MIRROR_AVATAR_TEAM` (`079#post-34-quest-talk-and-watcher-server-types`),
+so its two unlocks are entries that release nothing (059 Progress 11-22).
 
 Rollback (`internalRollbackParentQuest`, exec `ROLLBACK_QUEST` and login): refused while the world
 has other players and the main quest is single mode, and when the target is not `isRewind`. Live

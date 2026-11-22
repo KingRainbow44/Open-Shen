@@ -109,6 +109,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   on its 7.2 command id.
 - [11-22-2026] (10:40:55) The death zone and regional play configs entry (053 and 069,
   `feat/script-death-zones-bindings`).
+- [11-22-2026] (11:57:52) A dated line under the post-3.4 quest types entry: the capture that
+  would recover `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`).
 
 ## Entries
 
@@ -639,6 +641,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   to tell parameter roles apart.
 - **Recoverable:** guess only for the code; the observed effects are full.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+- [11-22-2026] `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`): its
+  `;`-split trial avatar lists and two or three trailing numbers are unexplained. Record, on 6016,
+  6036, 15036 and 16011, the step finish that runs it: `AvatarAddNotify` (down, 3231) for each
+  avatar it adds (`avatar_type`, both `mirror_avatar_info` fields, `trial_avatar_info`),
+  `AvatarTeamUpdateNotify` (down, 29481) and `SceneTeamUpdateNotify` (down, 1144) for the team,
+  `MirrorAvatarDataUpdateNotify` (down, unmapped), any request the client sends to pick a team,
+  then the same at the `UNLOCK_MIRROR_AVATAR_TEAM` that ends it (`AvatarDelNotify`, down, 7646).
+  Once with an account that owns the listed avatars and once without tells the numbers apart.
 
 ### Random tasks and encounter quests
 

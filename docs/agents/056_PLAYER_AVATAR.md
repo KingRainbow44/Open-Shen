@@ -1219,7 +1219,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [ ] `mirror.rs`: tests, then `snapshot`, `mirror_of`, `remove_kind` (M5, with the first quest
   that lends one); hand 057 and 062 the contract.
   - [x] `mirror.rs` and `MirrorBin`: `snapshot`, `mirror_of`, `remove_kind`, saved and redressed
-    on load. Open: the first caller and the 057 and 062 contract.
+    on load. Open: the first caller and the 057 and 062 contract. The quest caller waits on
+    059's unrecovered `LOCK_MIRROR_AVATAR_TEAM` (059 Progress 11-22).
 - [x] `info.rs`: `avatar_info`, `avatar_data_notify`, `notify_all`. Built:
   `crates/open-shen-player-core/src/avatar/info.rs`.
 - [x] `persist.rs`: golden and fix-up tests, then `AVATARS`. Built:
