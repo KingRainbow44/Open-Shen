@@ -14,6 +14,7 @@ use crate::binout::scene_point_array::{PointArray, ScenePointArrays};
 use crate::binout::scene_route::{RouteFile, SceneRoutes};
 use crate::binout::talent::OpenConfigTable;
 use crate::binout::world_area::WorldAreaShapes;
+use crate::climate_area::ClimateAreaTypes;
 use crate::environment_zone::EnvironmentZones;
 use crate::error::PackError;
 use crate::excel::achievement::{
@@ -304,6 +305,7 @@ const POINT_ARRAY_SUFFIX: &str = "_point_array.json";
 const ROUTE_DIR: &str = "BinOutput/LevelDesign/Routes";
 const SCENE_SCRIPTS_DIR: &str = "Scripts/Scene";
 const WEATHER_AREA_SUFFIX: &str = "_weather_areas.json";
+const CLIMATE_AREA_SUFFIX: &str = "_climate_areas.json";
 const ENVIRONMENT_SUFFIX: &str = "_environment.json";
 const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
@@ -593,6 +595,8 @@ pub struct SceneTables {
     pub weather_areas: HashMap<SceneId, WeatherAreaShapes>,
     /// Empty when the pack has no `Scripts/Scene`.
     pub environment_zones: HashMap<SceneId, EnvironmentZones>,
+    /// Empty when the pack has no `Scripts/Scene`.
+    pub climate_areas: HashMap<SceneId, ClimateAreaTypes>,
     pub team_resonances: Table<TeamResonanceRow>,
     /// Keyed by the member's avatar id.
     pub hexenzirkel_topics: Table<HexenzirkelTopicRow>,
@@ -1432,6 +1436,7 @@ impl SceneTables {
                 zones.retag_animal_areas(shapes);
             }
         }
+        let climate_areas = scene_files(&mut load, CLIMATE_AREA_SUFFIX);
         load.finish(Self {
             scenes,
             points,
@@ -1450,6 +1455,7 @@ impl SceneTables {
             routes,
             weather_areas,
             environment_zones,
+            climate_areas,
             team_resonances,
             hexenzirkel_topics,
             refresh_policies,
@@ -1473,6 +1479,11 @@ impl SceneTables {
             .values()
             .map(|file| file.zones.len())
             .sum();
+        let climate_areas = self
+            .climate_areas
+            .values()
+            .map(|file| file.areas.len())
+            .sum();
         vec![
             self.scenes.len(),
             points,
@@ -1491,6 +1502,7 @@ impl SceneTables {
             self.routes.len(),
             weather_areas,
             zones,
+            climate_areas,
             self.team_resonances.len(),
             self.hexenzirkel_topics.len(),
             self.refresh_policies.len(),

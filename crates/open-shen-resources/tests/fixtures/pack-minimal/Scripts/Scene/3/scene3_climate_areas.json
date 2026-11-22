@@ -1,0 +1,11 @@
+[
+  {
+    "area_id": 2,
+    "bottom": -10.0,
+    "climateType": "Cold",
+    "isForceClearDifferentClimateMeter": false,
+    "points": [{"x": 0.0, "y": 0.0}, {"x": 50.0, "y": 0.0}, {"x": 50.0, "y": 50.0}],
+    "top": 80.0,
+    "transPoints": []
+  }
+]

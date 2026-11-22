@@ -36,9 +36,10 @@ unbound name.
   the started queries) over 047's `challenge` module.
   - [ ] **In-game:** start a timed open-world challenge (kill the enemies within the time); the
     challenge UI counts kills and time, success spawns the reward chest.
-- `src/fns/client.rs`: `ShowReminder` (`DungeonShowReminderNotify` to the scene) and
-  `ShowReminderRadius` (to players whose current avatar is inside the radius); the common tips
-  and `ShowCommonPlayerTips` (to the owner), `ShowClientGuide`, `ShowClientTutorial`,
+- `src/fns/client.rs`: `ShowReminder` (`DungeonShowReminderNotify` to the scene),
+  `ShowReminderRadius` (to players whose current avatar is inside the radius) and
+  `ShowReminderByUid` (to each listed uid in the scene, -1 for a list that does not read); the
+  common tips and `ShowCommonPlayerTips` (to the owner), `ShowClientGuide`, `ShowClientTutorial`,
   `ShowTemplateReminder`, `AssignPlayerShowTemplateReminder` (to each listed uid in the scene),
   `RevokePlayerShowTemplateReminder` (`is_revoke`; the whole scene without a `uid_vec` key),
   `SendServerMessageByLuaKey` (always -1, no lua key map), `ScenePlaySound`,
@@ -46,6 +47,11 @@ unbound name.
   `SetPlayerInteractOption`, `SetEnvironmentEffectState` and the two camera looks, a delayed
   look waiting as `PendingCameraLook` on the scene, the template look leaving its timing to the
   template (-1); the `KeepRotType` Lua global.
+  - [ ] **In-game:** blocked until something registers group 133003101 (scene 3): it is a
+    `dynamic_load` group of the 3.2 photograph activity (gallery 29011), and no quest or stock
+    command registers it, so `tp 2404 313 -1686 3` loads nothing yet. Once loaded, pick the photo
+    worktop's option on gadget 101001; reminder 600158 shows, from `ShowReminderByUid`.
+    `IsWidgetEquipped` is still an unbound stub reading false, so it shows whatever is equipped.
   - [ ] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
     axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back.
   - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (its
@@ -117,13 +123,24 @@ unbound name.
     when the last step is done.
 - `src/fns/level_tag.rs`: `ChangeToTargetLevelTag` (world-scene's `change_level_tag` on the
   row's scene; 564 for a current tag, a series' untouched initial tag included, 563 in
-  cooldown) and `LevelTagCooldown` (official's per series `changeCd` and the
-  five-changes-in-10-s burst rule, not saved).
+  cooldown), `ChangeToTargetLevelTagWithParamTable` (the same with a `TerrainJump` to the four
+  spots around `pos`, -1 for a missing `pos` or a spot outside the row scene's layout),
+  `GetCurrentLevelTagVec` (the series' current tags, `{}` for no series),
+  `IsLevelTagChangeInCD` (true with no owner or no series) and `LevelTagCooldown` (official's
+  per series `changeCd` and the five-changes-in-10-s burst rule, not saved).
   - [ ] **In-game:** in scene 5, finish quest 7217746 with group 155005017 on suite 2; its
     `QUEST_FINISH_17005` trigger changes level tag 1 (day, series 1's initial tag) to 2 (night),
-    and the scene turns to night lighting. Level tags of other series set earlier stay. The
-    Vanarana dream stone (group 133301306) is not a check yet: it reads
-    `GetCurrentLevelTagVec`, still a catalogue stub, and stops before the change.
+    and the scene turns to night lighting. Level tags of other series set earlier stay.
+  - [ ] **In-game:** `tp -181 236 3471 3` (Vanarana dream stone, group 133301306), run
+    `quest accept 7302525 --force` so the stone unlocks (state 201), then use the stone;
+    `GetCurrentLevelTagVec` reads series 12's tag 38 (`3.0_Dream`), the change to 39 plays a
+    short loading screen and Vanarana shows its reality state.
+  - [ ] **In-game:** `tp 333 120 307 9` (Golden Apple, group 199001071), run
+    `quest accept 4006809 --force` and `quest finish 4006809` (its exec changes to level tag 16,
+    scene tag 1015), then `quest accept 4007010 --force` and `quest finish 4007010` (the group to
+    suite 3, which holds the drum portal); use the drum portal (gadget 71016); a short loading
+    screen plays and the avatar lands near x 337.5, z 305.9 facing yaw -82.7, the level tag now
+    17 (`ChangeToTargetLevelTagWithParamTable`).
 - `src/fns/log.rs`: `PrintContextLog`, `PrintLog`, `PrintGroupWarning`.
 - `src/fns/mod.rs`: The core's installer list.
 - `src/fns/player.rs`: `MarkPlayerAction`, `MarkGroupLuaAction` (telemetry, `trace!`),
@@ -167,6 +184,9 @@ unbound name.
   `GetGameTimePassed`, `GetServerTimeByDate`, `GetServerTimeByWeek`, `GetGmtOffset` (the region
   offset from player-core's `DailyRules`), `GetSceneTimeSeconds`, `GetTimeOffsetSec`,
   `SetWeatherAreaState` (world-scene's open and close on the frame's scene, -1 when unchanged),
+  `CloseClimateArea` and `ModifyClimatePolygonParamTable` (world-scene's climate area types on
+  the frame's scene, -1 for a missing key or an area with no config, 0 when the type already
+  matches; no climate meter reacts yet, so nothing shows in game),
   `EnterWeatherArea` (world-scene's `enter_weather_area` for the context player, -1 when the area
   is not open or the player is offline), `AddSceneTag`, `DelSceneTag`, `CheckSceneTag`
   (world-scene's tags for the owner's world, scene 0 the frame's, -1 or false for a transient

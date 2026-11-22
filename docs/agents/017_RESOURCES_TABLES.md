@@ -1326,3 +1326,15 @@ In-game checks:
   `DungeonRosterRow` (`DungeonRosterConfigData`, 1 7.2 row, required) in `DungeonTables.rosters`,
   `openTimeStr` through the tower's `local_time`; the minimal pack carries one row. Tests: a 7.2
   row and the fixture and real pack loads.
+- [11-21-2026] (22:21:58) `SceneTables::climate_areas` (`feat/script-scene-tips-level-tags`, for
+  053's climate area bindings): `ClimateAreaTypes` from each
+  `Scripts/Scene/<N>/scene<N>_climate_areas.json`, the area's official `JsonClimateType` code
+  (`Normal` 0 to `TsurumiRegionalMist` 13, the 3.4 `enumStrToVal` order) by `area_id`; an
+  unknown name or an id twice fails the file. Only the type is read, as official
+  `findClimateAreaConfig`'s callers in the script lib need nothing else; the polygons, heights
+  and trans points wait for a climate meter. The 7.2 pack holds 23 such files. Tests
+  `climate_areas_read_each_type_name_as_its_official_code`,
+  `an_unknown_type_or_an_area_twice_fails_the_read` (both seen failing first), the fixture's
+  scene 3 area and the real pack's scene 20114 `ColdMonster`.
+- [11-21-2026] (23:13:00) The climate area files are server data; the pack's 7.1-era set and how to
+  record the newer scenes' areas are in `079#scene-climate-areas`.

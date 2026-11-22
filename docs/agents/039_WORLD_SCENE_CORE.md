@@ -1969,3 +1969,29 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `a_forced_climate_replaces_the_default_of_its_height_area_only` and the extended
   `opening_and_closing_moves_the_players_standing_in_the_area`, seen failing first; the forced
   climate test now checks the walk out and back and the re-entry notify.
+- [11-21-2026] (22:27:21) Climate area state (`feat/script-scene-tips-level-tags`, for 053's
+  `CloseClimateArea` and `ModifyClimatePolygonParamTable`): `climate.rs` with
+  `climate_area_type` (official `getClimateTypeByClimateAreaId`: 0 for area 0 or a closed area,
+  else the changed type, else 017's config type, 0 without a config) and `modify_climate_area`
+  (official `modifyClimateAreaType`: `UnknownClimateArea` without a config, type 0 drops the
+  change and closes the area, any other sets it and reopens). The state is official
+  `climate_area_map_` and `closed_climate_area_set_`, kept in `WeatherAreas` beside the weather
+  areas and saved with them (`SceneWeatherAreasBin` fields 3 and 4, as official
+  `SceneAllWeatherInfoBin`), on the owned world for a world or room scene and on the scene
+  otherwise. Not built: official then runs `PlayerBasicComp::onClimateAreaChange` with
+  `meter_inherit_ratio` for each scene player; no climate meter exists. Tests
+  `an_area_reads_its_config_type_until_changed_or_closed`, `an_area_with_no_config_is_refused`,
+  `a_dungeons_climate_lives_on_its_scene` and the save round trip, seen failing first.
+- [11-21-2026] (22:27:34) `change_level_tag_jumping(world, scene, tag, Option<&TerrainJump>)` for
+  053's `ChangeToTargetLevelTagWithParamTable`; `change_level_tag` passes none. Official
+  `changeToTargetLevelTag` hands its `LevelTagChangeParam` to `processSceneTag` of the level
+  tag's own scene only, which then reloads the terrain whatever `isSkipLoading` says, and
+  `notifyClientReloadTerrain` sends the n-th scene player (the last spot past the end) to that
+  spot with the jump's rotation, as reason `ReloadTerrain`. Test
+  `a_level_tag_jump_puts_each_scene_player_on_its_spot_with_the_rot` (three players, two spots,
+  a skip-loading tag), seen failing first.
+- [11-21-2026] (23:13:00) The climate area state now exists (`climate.rs`, above); only the climate
+  meter is missing. 059's `MODIFY_CLIMATE_AREA` exec and this plan's `SetClimateArea` executor
+  can now call `modify_climate_area`, as official's quest exec calls
+  `Scene::modifyClimateAreaType` with a ratio of 0, which no meter reads yet. The climate area
+  files are server data (`079#scene-climate-areas`).

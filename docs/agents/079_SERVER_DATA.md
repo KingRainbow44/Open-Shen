@@ -81,6 +81,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the 7.2.0-next pack, its elemental monument rows (all right) and the post-3.4 tablets it lacks.
 - [11-21-2026] (15:10:12) A dated line under the challenge settle entry records the
   `isSuccessWhenNotSettled` best guess (047) and the capture that would settle it.
+- [11-21-2026] (23:12:36) The scene climate areas entry (017, 039 and 053,
+  `feat/script-scene-tips-level-tags`).
 
 ## Entries
 
@@ -1226,3 +1228,28 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   it is an unlock time. One recording per state seen, on accounts at different tribe progress.
 - **Recoverable:** partial (rows never seen in a state stay a guess).
 - **Recorded:** `[11-21-2026]` plan 058, `feat/player-quest-tribal-chapters`.
+
+### Scene climate areas
+
+- **Plans:** `017_RESOURCES_TABLES.md`, `039_WORLD_SCENE_CORE.md`, `053_SCRIPT_LIB.md`
+  (`open-shen-resources` `climate_area.rs`, `open-shen-world-scene` `climate.rs`, the pack's
+  `Scripts/Scene/<N>/scene<N>_climate_areas.json`).
+- **Missing:** the climate areas of scenes newer than the pack's 7.1-era set, which holds 23
+  files (scene 3, 4, 20114 and a few dungeons). A scene without a file has no climate area, so
+  `CloseClimateArea` and `ModifyClimatePolygonParamTable` there answer -1. Every file's
+  polygons, heights and trans points are unread until a climate meter exists.
+- **Why server-side:** official reads them from the server's script tree
+  (`JsonConfigMgr::findClimateAreaConfig` in hk4e-sources); the client BinOutput carries no
+  climate area file.
+- **Packets:**
+  - `PlayerPropNotify` (down, 22660): walking into and out of each climate area of a scene, and
+    a script closing or changing one (the La Signora fight's phase change in scene 20114);
+    props 10037 `CUR_CLIMATE_AREA_ID` and 10038 `CUR_CLIMATE_AREA_CLIMATE_TYPE`, 10036
+    `CUR_CLIMATE_TYPE` and 10035 `CUR_CLIMATE_METER`.
+  - `CombatInvocationsNotify` (up, 5791): the player's own position at each change above.
+- **Derivation:** each area id seen gives an area and its climate type; the positions at which
+  prop 10037 changes bound its polygon and height range. One recording per area, walked across
+  its edge on several sides.
+- **Recoverable:** partial (ids and types full; polygon shapes are only bounded by the crossing
+  points).
+- **Recorded:** `[11-21-2026]` plans 017, 039 and 053, `feat/script-scene-tips-level-tags`.

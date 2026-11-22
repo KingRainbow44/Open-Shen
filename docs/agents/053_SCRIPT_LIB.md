@@ -1268,6 +1268,7 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
 |---|---|---|---|
 | `sendShowCommonTipsToClient` | `(title, content, close_time)` | `ShowCommonTipsNotify` to the owner | 0 |
 | `sendCloseCommonTipsToClient` | `()` | `CloseCommonTipsNotify` to the owner | 0 |
+| `ShowReminderByUid` | `({uid, ...}, reminder_id)` | `DungeonShowReminderNotify` to each listed uid in the scene, ascending; others logged and skipped | 0, -1 for a list that does not read |
 | `ShowClientGuide` | `(guide_name)` | `ShowClientGuideNotify` to the scene | 0 |
 | `ShowClientTutorial` | `(tutorial_id, {uid, ...})` | `ShowClientTutorialNotify`: an empty set to the owner, else each listed uid in the scene | 0, -1 with no owner |
 | `ShowTemplateReminder` | `(reminder_id, {int, ...})` | `ShowTemplateReminderNotify { template_reminder_id, param_list }` to the scene | 0 |
@@ -1292,6 +1293,8 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
 | `GetTimeOffsetSec` | `()` | 3600 times `DailyRules::reset_hour` (official `next_day_clock`) | seconds |
 | `SetWeatherAreaState` | `(height_area_id, open)` | world-scene `open_weather_area` (any non-zero `open`) or `close_weather_area` on the frame's scene | 0, -1 when already in that state or no weather row |
 | `EnterWeatherArea` | `(height_area_id)` | world-scene `enter_weather_area` for the context player on the frame's scene | 0, -1 when the height area is not open or the context player is offline |
+| `CloseClimateArea` | `(climate_area_id)` | world-scene `modify_climate_area` with type 0 on the frame's scene (official `modifyClimateAreaType`) | 0, -1 for an area with no config |
+| `ModifyClimatePolygonParamTable` | `(climate_area_id, {climate_type, meter_inherit_ratio})`, both required | nothing when `climate_area_type` already reads `climate_type` (0 for a closed or unknown area), else `modify_climate_area` | 0, -1 for a missing key or an area with no config |
 
 - Camera looks read the table as official: `look_configid` first, then `look_pos`; both
   failing is -1. A non-zero `look_configid` names a gadget of the frame's group; found, its
@@ -1426,9 +1429,11 @@ frame's `owner_uid` while that player is in this world; a missing owner is -1 (f
   `param2` 1 for every player finished or 0 for the timer, `source_name` the cutscene id.
   Without a wait, official sends the notify and keeps no state, though a waiting one still
   refuses it.
-- Not built here: `ChangeToTargetLevelTagWithParamTable`, `GetCurrentLevelTagVec` and
-  `IsLevelTagChangeInCD`, outside the follow-up batch that built `ChangeToTargetLevelTag` on
-  017's `LevelTagGroupsExcelConfigData` (below); See Unbuilt names.
+- `ChangeToTargetLevelTagWithParamTable`, `GetCurrentLevelTagVec` and `IsLevelTagChangeInCD`
+  are built beside `ChangeToTargetLevelTag` (below, Progress 2026-11-21 22:20:16).
+- The climate area calls change only the scene's state: official then refreshes each scene
+  player's climate meter (`PlayerBasicComp::onClimateAreaChange` with `meter_inherit_ratio`),
+  which nothing here keeps, so no call shows in game yet.
 - Scene points of a transient dungeon (`UnlockScenePoint` in group 220116001 of dungeon scene
   20116, say) are kept by 057 for the session but never saved; official keeps them on the
   dungeon instance (`unlock_info_`), so a later run in the same login still sees them (057
@@ -1585,6 +1590,8 @@ The reminders (core `fns/client.rs`, the stateless client notifies):
   `SetLimitOptimizationNotify` one, picked by shape alone, is unconfirmed: 7.0 sent it at command
   21715 with `is_active` at 10,
   and no 7.2 handler or class name ties either reading to the 7.2 message (Open questions).
+  Their catalogue fallback is -1 (2026-11-21), official's failure, so a call reads no success
+  that nothing delivered.
 
 Tests, each seen failing on a `todo!()` stub first:
 
@@ -1606,8 +1613,8 @@ Tests, each seen failing on a `todo!()` stub first:
   `is_revoke`, a `uid_vec` of strings is -1).
 - 017's loader tests below.
 - In-game, on the file entries: the level tag change of quest 7217746 in
-  `crates/open-shen-script/INDEX.md` (the Vanarana dream stone reads `GetCurrentLevelTagVec`,
-  unbound, and never reaches the call), the revoked reminder there, and a face avatar spawn in
+  `crates/open-shen-script/INDEX.md`, the Vanarana dream stone and the Golden Apple drum portal
+  there (`GetCurrentLevelTagVec`, `ChangeToTargetLevelTagWithParamTable`), the revoked reminder there, and a face avatar spawn in
   `crates/open-shen-script-world-gadget/INDEX.md`.
 
 ### M7 dungeon bindings (`open-shen-script-world-dungeon`, `dungeon.rs`)
@@ -1868,8 +1875,9 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `SetGadgetTalkByConfigId` | 048's `TalkState` and its notify | M2 |
 | `StopReminder`, `SetLimitOptimization` | a decision (Open questions): 009 maps `StopReminderNotify` to 4838 (ruling 2026-11-21), whose 7.2 handler shows a reminder, so nothing may send it to 7.2 until 009's 4838 question is settled, and its `SetLimitOptimizationNotify` identification is unconfirmed (7.0 sent it at 21715) | M2 |
 | `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built | M2 |
+| `LockForce`, `UnlockForce` | 057's force record (`set_force`, `ForceState`); official `Scene::lockForce`/`unlockForce` erase from or insert into the scene's unlocked force set, send `SceneForceLockNotify` or `SceneForceUnlockNotify { is_add: true }` to the scene, and are -1 when nothing changes; world-scene's `OwnedSceneBin` reserves fields 4 to 6 for that record; see Open questions | M2 |
+| `StopReminder`, `SetLimitOptimization` | a decision (Open questions): 009 maps `StopReminderNotify` to 4838 (ruling 2026-11-21), whose 7.2 handler shows a reminder, so nothing may send it to 7.2 until 009's 4838 question is settled, and no 7.2 command carries `SetLimitOptimizationNotify` (7.0 sent it at 21715). Their stubs answer -1, official's failure, not a success nothing delivered | M2 |
 | `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue` | server global values (044, 045) | M3 |
-| `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built; 039 needs climate meters no earlier than M5 | M5 |
 | `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId`, `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue` | server global values (044, 045) | M3 |
 | `CreateGadgetByParamTable` | server global values (`sgv_key`, `sgv_value`) from the 044 and 045 ability runtime | M3 |
 | `AutoMonsterTide`, `PauseAutoMonsterTide` | a 046 tide API matching official `MonsterTideComp::addMonsterTide` (an existing index refused, total 0 is infinite, the `checkAndAddTideMonster` return) | M3 |
@@ -1889,6 +1897,12 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `GetGadgetAbilityFloatValue`, `GetGadgetAbilityUIntValue`, `GetMonsterAbilityFloatValue` | 044 ability values | M3 |
 | `UnfreezeGroupLimit` | the scene point group limit (official `Scene::unfreezeGroupLimit`: the scene's `group_unlimit_point_set` and `UnfreezeGroupLimitNotify`, 057's scene points) | M5 |
 | `ChangeToTargetLevelTagWithParamTable`, `GetCurrentLevelTagVec`, `IsLevelTagChangeInCD` | their official bodies read against `ChangeToTargetLevelTag`'s cooldown (`fns/level_tag.rs`) and 017's `LevelTagGroupsRow`; outside the follow-up batch | M5 |
+| `ActivateDungeonCheckPoint` | a public 050 activation of a way or slip revive point by scene, with the way point notify (`points.rs`' `activate` is private and keyed by player) | M7 |
+| `GetDungeonTransaction` | 050 keeping official `DungeonScene::transaction_` on the instance | M7 |
+| `GetDungeonTeamPlayerNum` | 050 keeping the entry team uid set (official `team_uid_set_`) apart from `DungeonScene.players` | M7 |
+| `EnterPersistentDungeon` | an arrival position on 050's `EnterPlan` and the seam's player-side entry checks (032) | M7 |
+| `GetOpeningDungeonListByRosterId` | a player-side dungeon roster read (official `PlayerDungeonComp::getDungeonSetByRosterID`) | M7 |
+| `TowerCountTimeStatus`, `TowerMirrorTeamSetUp` | 050's tower runtime (`tower.rs`, `TowerRun`) | M7 |
 | `CreateFoundation`, `CreateFoundations` | 051 multistage play | M8 |
 | `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`) | M8 |
 | `GadgetPlayUidOp`, `GetGadgetPlayUidValue`, `SetGadgetPlayUidValue` | gadget play uid values (official `GadgetPlayComp`, 051) | M8 |
@@ -2185,7 +2199,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   Bind them as official's return values with nothing sent on 7.2 (0, and -1 for
   `SetLimitOptimization` without the uid in the scene), or leave both unbound? 2 7.1-era call sites: `EchoConch.lua`
   stops the conch's voice reminder when the player walks off, `V2_8ArenaChallenge.lua` turns the
-  optimisation off. Built: nothing (agent).
+  optimisation off. Built: nothing; both stubs answer -1 since 2026-11-21 (agent).
 - Answered 2026-11-19, see Progress: the catalogue wins, so platforms and the context-gadget
   functions are M2.
 
@@ -2772,3 +2786,59 @@ unless a binding crate is named; they exercise 046 and 048 too):
   timing floats, which the 7.2 client reads as the camera template's own timing (0 made every
   template look instant); test `a_template_camera_look_leaves_its_timing_to_the_template`. No Lua
   key overrides them: official 3.4 reads none and no pack call passes one.
+- [11-21-2026] (22:20:16) Design for `feat/script-scene-tips-level-tags`, each name as official 3.4
+  `script_lib.cpp` writes it. `sendShowCommonTipsToClient` and `sendCloseCommonTipsToClient` are
+  already bound and match official (no owner is 0, else the notify to the owner and 0); left as
+  they are. Core `fns/level_tag.rs`: `GetCurrentLevelTagVec(series_id)` is 039's
+  `current_level_tags` kept to the tags of that series (official
+  `getCurLevelTagIdVecBySeriesId`), `{}` with no owner or no series row;
+  `IsLevelTagChangeInCD(level_tag_id)` is `LevelTagCooldown::in_cooldown` on the tag's series,
+  true with no owner or no series row (official `isLevelTagChangeInCD`);
+  `ChangeToTargetLevelTagWithParamTable(level_tag_id, {pos, radius, rot})` is -1 with no owner, no
+  level tag row, no layout for the row's scene, no `pos`, or one of the four spots `pos` plus and
+  minus `radius` (0 or absent reads 1) on x and z outside that layout, then runs
+  `ChangeToTargetLevelTag`'s path with a 039 `TerrainJump { positions, rot }`: official
+  `processSceneTag` reloads the terrain of the row's scene whenever the jump is given, and
+  `notifyClientReloadTerrain` puts the n-th scene player on the n-th spot (the last past the
+  end) with `rot`. Core `fns/scene.rs`: `CloseClimateArea(area)` and
+  `ModifyClimatePolygonParamTable(area, {climate_type, meter_inherit_ratio})` over 039's new
+  climate area state (official `climate_area_map_` and `closed_climate_area_set_`, saved with the
+  weather areas as official `SceneAllWeatherInfoBin` does) and 017's new
+  `scene<N>_climate_areas.json` types: -1 for a missing key or an area with no config, 0 when the
+  type already matches (official `getClimateTypeByClimateAreaId`, 0 for a closed or unknown
+  area), else the area takes the type (0 closes it) and 0. The player climate meter official
+  then refreshes (`onClimateAreaChange` with the ratio) is not built. `ShowReminderByUid({uid,
+  ...}, reminder_id)` in `fns/client.rs`: -1 for a list that does not read, else
+  `DungeonShowReminderNotify` to each listed uid in the scene in ascending order, others logged,
+  and 0. `StopReminder` and `SetLimitOptimization` stay unbound on the open questions (009's 4838
+  doubt, no 7.2 `SetLimitOptimizationNotify`); their fallback becomes -1, official's failure,
+  so no call reads a success nothing delivered. Tests first, each seen failing: 017 climate type
+  names and the real pack's areas; 039 climate state, its save round trip and a level tag jump;
+  core harness tests for every return code and argument shape above.
+- [11-21-2026] (22:37:47) Built as designed at 22:20:16 on `feat/script-scene-tips-level-tags`:
+  `GetCurrentLevelTagVec`, `IsLevelTagChangeInCD` and `ChangeToTargetLevelTagWithParamTable` in
+  `fns/level_tag.rs` over 039's new `change_level_tag_jumping`; `CloseClimateArea` and
+  `ModifyClimatePolygonParamTable` in `fns/scene.rs` over 039's new `climate.rs` and 017's
+  `climate_areas`; `ShowReminderByUid` in `fns/client.rs`; `StopReminder` and
+  `SetLimitOptimization` stay stubs with fallback -1. `sendShowCommonTipsToClient` and
+  `sendCloseCommonTipsToClient` were already bound and match official, left as they were.
+  Tests, each seen failing on a `todo!()` stub first:
+  `get_current_level_tag_vec_lists_the_series_tags_in_effect`,
+  `is_level_tag_change_in_cd_follows_the_series_cooldown_and_is_true_without_a_series`,
+  `change_with_param_table_jumps_the_scene_players_and_answers_official_codes`,
+  `modify_climate_polygon_answers_official_codes_and_changes_the_type`,
+  `close_climate_area_closes_a_configured_area_only`,
+  `a_reminder_by_uid_goes_to_each_listed_uid_in_the_scene`. In-game checks (unticked) on the
+  file entries of `crates/open-shen-script/INDEX.md`: the Vanarana dream stone, the Golden Apple
+  drum portal and the photo worktop reminder. Agent picks: `radius` and `rot` are read each on
+  its own, as `TransPlayerToPos` reads them (official reads both in one call whose failure it
+  ignores); `ShowReminderByUid` sends one notify to all listed players in the scene where
+  official sends one per player. Not built: the climate meter (official `onClimateAreaChange`,
+  `updateClimateMeter`, resist mixins, server buffs), so the climate calls change state nothing
+  shows yet.
+- [11-21-2026] (23:16:59) Review fixes on `feat/script-scene-tips-level-tags`: the drum portal check
+  now reaches level tag 16 and suite 3 through quests 4006809 and 4007010; the photo worktop
+  check is marked blocked, as group 133003101 is a dynamic group only the 3.2 photograph
+  activity registers; the climate area files are recorded as server data
+  (`079#scene-climate-areas`); the progress stamps of this branch's lines now match their
+  commits; the level tag jump wording says the reload needs a scene tag op in the tag's scene.

@@ -105,6 +105,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z, not the 0.001-tolerant
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,
   read into `SceneTables` when present.
+- `climate_area.rs`: `ClimateAreaTypes` from `Scripts/Scene/<N>/scene<N>_climate_areas.json`:
+  each area's official `JsonClimateType` code by `area_id`; an unknown name or an id twice fails.
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
 - `environment_zone.rs`: `EnvironmentZones` from `Scripts/Scene/<N>/scene<N>_environment.json`
   (`EnvironmentZone` with `zone_bits`, the OR of `eventTypeList`, and the animal zone's
