@@ -75,9 +75,10 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/op.rs`: The sign-in and bonus requests with a command id, answered as not open or empty.
   - [ ] **In-game:** open the bonus page from the menu; it shows nothing to claim and the client
     does not hang.
-  - [ ] **In-game:** once the server sends `OpActivityStateNotify` with an open sign-in entry, log
-    in; the gate trace shows `SignInInfoReq` on 28108 answered by `SignInInfoRsp` on 27018 with
-    an empty list and retcode 0, and no sign-in page hangs.
+  - [ ] **In-game:** waits on 062's `OpActivityStateNotify` task: with a sign-in schedule open,
+    log in; right after `OpActivityStateNotify` (20380) the gate trace shows `SignInInfoReq` on
+    28108 answered by `SignInInfoRsp` on 27018 with an empty body (retcode 0, empty list), and no
+    sign-in page hangs.
 - `src/play.rs`: `PlaySettle`, `PlaySource`, `PlayOutcome`, `StartGallery` and
   `on_play_settled`, which hands a dungeon settle to its open activity's kind.
 - `src/proto.rs`: The generated save messages and the schema lock test.
