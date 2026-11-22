@@ -17,20 +17,26 @@ fn death_zone_status(cx: &mut ScriptCx, death_zone_id: u32) -> Result<i64, Scrip
     Err(no_zone(death_zone_id))
 }
 
-/// Official skips a table without a boolean `is_open` and answers 0.
+/// Official skips a missing table or `is_open` with 0; a non-boolean one throws in its cast.
 fn change_death_zone(
     cx: &mut ScriptCx,
     (death_zone_id, param): (u32, Value),
 ) -> Result<i64, ScriptError> {
     zone_owner(cx, death_zone_id)?;
+
     let is_open = match param {
-        Value::Table(param) => param.get::<Value>("is_open").ok(),
-        _ => None,
+        Value::Table(param) => param.get::<Value>("is_open").unwrap_or(Value::Nil),
+        _ => Value::Nil,
     };
-    if !matches!(is_open, Some(Value::Boolean(_))) {
-        return Ok(0);
+
+    match is_open {
+        Value::Nil => Ok(0),
+        Value::Boolean(_) => Err(no_zone(death_zone_id)),
+        other => Err(ScriptError::BadArgument {
+            name: "is_open",
+            message: format!("a {} is no boolean", other.type_name()),
+        }),
     }
-    Err(no_zone(death_zone_id))
 }
 
 /// Id 0 is the frame's group's zone, found only through the config; any other needs the owner.
@@ -101,16 +107,17 @@ mod tests {
     }
 
     #[test]
-    fn change_death_zone_is_0_only_for_an_id_without_a_boolean_is_open() {
+    fn change_death_zone_is_0_only_for_an_id_without_is_open() {
         let mut harness = Harness::new(
             "Record(context, ScriptLib.ChangeDeathZone(context, 0, { is_open = false }))
              Record(context, ScriptLib.ChangeDeathZone(context, 0, {}))
              Record(context, ScriptLib.ChangeDeathZone(context, 330111, { is_open = true }))
              Record(context, ScriptLib.ChangeDeathZone(context, 330111, { is_open = 1 }))
-             Record(context, ScriptLib.ChangeDeathZone(context, 330111, {}))",
+             Record(context, ScriptLib.ChangeDeathZone(context, 330111, {}))
+             Record(context, ScriptLib.ChangeDeathZone(context, 330111))",
         );
 
-        assert_eq!(harness.call(), ["-1", "-1", "-1", "0", "0"]);
+        assert_eq!(harness.call(), ["-1", "-1", "-1", "-1", "0", "0"]);
     }
 
     #[test]
