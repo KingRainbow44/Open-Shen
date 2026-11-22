@@ -13,7 +13,7 @@ use open_shen_proto::Packet;
 use open_shen_resources::{
     AbilityTables, ActivityPushTipsRow, ActivityTables, AvatarTables, DropTables,
     DungeonChallengeRow, DungeonTables, ExpeditionChallengeRow, GalleryRow, ItemTables,
-    NewActivityRow, NewActivityType, QuestTables, ResourcePack, SceneRow, SceneTables,
+    NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables,
     Table as ResourceTable, TreasureSeelieRegionRow, TypeName, WeaponTables,
 };
 use open_shen_types::{GroupId, RewardId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3};
@@ -45,6 +45,8 @@ pub(crate) const GALLERY: u32 = 70_001;
 /// `CHALLENGE_KILL_COUNT`.
 const CHALLENGE: u32 = 1;
 const GROUP: GroupId = GroupId(7);
+/// The expedition challenge's reward: a row that resolves to nothing.
+const CHALLENGE_REWARD: RewardId = RewardId(1);
 const SCENE: SceneId = SceneId(3);
 
 const SCENE_3: &str = "
@@ -146,7 +148,7 @@ fn activities() -> ActivityTables {
         id: 1,
         group_id: GROUP,
         unlock_time: 0,
-        reward_id: RewardId(0),
+        reward_id: CHALLENGE_REWARD,
     };
     ActivityTables {
         activities: ResourceTable::from_rows("activities", vec![summer, expedition]).unwrap(),
@@ -184,7 +186,14 @@ fn pack() -> ResourcePack {
     pack.set_item(ItemTables::default());
     pack.set_weapon(WeaponTables::default());
     pack.set_quest(QuestTables::default());
-    pack.set_drops(DropTables::default());
+    let reward = RewardRow {
+        reward_id: CHALLENGE_REWARD,
+        reward_item_list: Vec::new(),
+    };
+    pack.set_drops(DropTables {
+        rewards: ResourceTable::from_rows("rewards", vec![reward]).unwrap(),
+        ..DropTables::default()
+    });
     pack.set_activity(activities());
     pack.set_dungeon(dungeons());
     let scene = SceneRow {
