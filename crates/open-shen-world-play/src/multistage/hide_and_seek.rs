@@ -545,6 +545,7 @@ mod tests {
             1,
             3,
             BTreeSet::from([OWNER, GUEST]),
+            &BTreeMap::new(),
         );
 
         assert!(matches!(made, Err(PlayError::MultistageKind(3))));

@@ -5,7 +5,9 @@ use std::time::Duration;
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::persist::{needs_save, restore_into, snapshot};
 use open_shen_ecs::prelude::*;
-use open_shen_lua::{BlockGroupEntry, ChunkKey, GroupScript, ScriptEvent, load_group_chunk};
+use open_shen_lua::{
+    BlockGroupEntry, ChunkKey, GroupScript, ScriptEvent, group_script_in_call, load_group_chunk,
+};
 use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
 use open_shen_protobuf::Message;
 use open_shen_types::{BlockId, GroupId, SceneId, TimeZone, Uid, UnixMillis, Vec2, Vec3};
@@ -45,7 +47,7 @@ use crate::tide::MonsterTides;
 use crate::timer::cancel_group_timers;
 use crate::trigger::TriggerTable;
 use crate::variable::{TempValues, Variables, reset_variables};
-use crate::vm::{RunningLua, ScriptInputs, ScriptVm, lua_running, with_vm};
+use crate::vm::{RunningLua, ScriptVm, lua_running, with_vm};
 
 /// Official `GroupLoadStrategy` codes, as block scripts write `load_strategy`.
 const GROUP_LOAD_SINGLE: u32 = 1;
@@ -569,7 +571,7 @@ pub fn load_group(
         ))
         .id();
     if deferred {
-        load_chunk_in_call(world, group, scene_id, group_id);
+        emit(world, LoadChunk(group));
     }
     // Official saves no pattern group, and its id may equal a block group's.
     let envelope = if origin.is_pattern() {
@@ -634,7 +636,7 @@ pub fn load_group(
     Ok(group)
 }
 
-/// A block or overlay group's entry and script; true when a running Lua call defers its chunk.
+/// A block or overlay group's entry and script; true when the `Vm` adopts the chunk after a call.
 fn block_source(
     world: &mut World,
     groups: &SceneGroups,
@@ -648,7 +650,7 @@ fn block_source(
     let deferred = scripted && lua_running(world);
     let script = match overlay_group(world, scene_id, group_id) {
         Some(overlay) if !scripted => overlay.script.clone(),
-        _ if deferred => cached_script(world, scene_id, group_id)?,
+        _ if deferred => script_in_call(world, scene_id, group_id)?,
         _ => with_vm(world, |vm| vm.load_group(scene_id, group_id))?
             .map_err(|error| GroupError::Lua(group_id, error))?,
     };
@@ -674,8 +676,8 @@ fn pattern_source(
     Ok((BlockId(0), entry, pattern.script.clone(), false))
 }
 
-/// Official `LuaConfigMgr` by group id alone: the cached script of any scene's block group.
-pub fn block_group_script(world: &World, group: GroupId) -> Option<Arc<GroupScript>> {
+/// Official `LuaConfigMgr` by group id alone: the script of any scene's block group.
+pub fn block_group_script(world: &mut World, group: GroupId) -> Option<Arc<GroupScript>> {
     let scripts = world.get_resource::<SceneScripts>()?;
     let scene = scripts
         .0
@@ -683,29 +685,34 @@ pub fn block_group_script(world: &World, group: GroupId) -> Option<Arc<GroupScri
         .find(|(_, groups)| groups.entries.contains_key(&group))
         .map(|(scene, _)| *scene)?;
 
-    cached_script(world, scene, group).ok()
+    group_script(world, scene, group).ok()
 }
 
-/// The startup load cached every group; keep the path in sync with 019's `Vm::load_group`.
-fn cached_script(
+/// A group's script, not loaded: the cache drops idle ones, so a miss runs the chunk again.
+pub fn group_script(
+    world: &mut World,
+    scene: SceneId,
+    group: GroupId,
+) -> Result<Arc<GroupScript>, GroupError> {
+    let script = match world.get_resource::<RunningLua>() {
+        Some(RunningLua(lua)) => group_script_in_call(lua, scene, group),
+        None => with_vm(world, |vm| vm.group_script(scene, group))?,
+    };
+
+    script.map_err(|error| GroupError::Lua(group, error))
+}
+
+/// Official loads the chunk with the group, so an `ExecuteGroupLua` on it runs in the same call.
+fn script_in_call(
     world: &World,
     scene: SceneId,
     group: GroupId,
 ) -> Result<Arc<GroupScript>, GroupError> {
-    let path = format!("Scene/{scene}/scene{scene}_group{group}.lua");
-    let inputs = world
-        .get_resource::<ScriptInputs>()
-        .ok_or(GroupError::NoScriptInputs)?;
-    inputs.cache.group(&path).ok_or(GroupError::LuaRunning)
-}
+    let RunningLua(lua) = world
+        .get_resource::<RunningLua>()
+        .ok_or(GroupError::LuaRunning)?;
 
-/// Official loads the chunk with the group, so an `ExecuteGroupLua` on it runs in the same call.
-fn load_chunk_in_call(world: &mut World, group: Entity, scene_id: SceneId, group_id: GroupId) {
-    if let Some(RunningLua(lua)) = world.get_resource::<RunningLua>().cloned() {
-        // 019 logs a failed load once per path; `LoadChunk` tries again after the call.
-        let _ = load_group_chunk(&lua, scene_id, group_id);
-    }
-    emit(world, LoadChunk(group));
+    load_group_chunk(lua, scene, group).map_err(|error| GroupError::Lua(group, error))
 }
 
 /// Private: the `Vm` takes in the chunk of a group loaded while a Lua call held it.
@@ -1234,6 +1241,8 @@ fn active_viewers(world: &World, scene: Entity) -> Vec<Uid> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use open_shen_types::{ConfigId, Vec3};
     use open_shen_world_scene::aoi::{SceneSight, add_group_vision_types};
     use open_shen_world_scene::events::SceneEnterDone;
@@ -1248,6 +1257,7 @@ mod tests {
     use crate::suite::set_suite;
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
     use crate::variable::{set_variable, variable};
+    use crate::vm::{ScriptInputs, run_lua_call};
 
     const PLAIN: &str = r#"
 gadgets = { { config_id = 1, gadget_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
@@ -1303,6 +1313,20 @@ suites = { { npcs = { 1 }, rand_weight = 100 } }
 
     fn secs(seconds: u64) -> Duration {
         Duration::from_secs(seconds)
+    }
+
+    #[test]
+    fn a_block_group_script_inside_a_lua_call_survives_an_eviction() {
+        let (mut harness, _) = harness(&[(7, NEAR, PLAIN)], &[], GroupLoadConfig::default());
+        let cache = harness.world.resource::<ScriptInputs>().cache.clone();
+        cache.evict_idle(Duration::ZERO, Instant::now());
+
+        let script = run_lua_call(&mut harness.world, |_, world| {
+            block_group_script(world, GroupId(7))
+        });
+
+        let gadgets = script.unwrap().map(|script| script.gadgets.len());
+        assert_eq!(gadgets, Some(1));
     }
 
     #[test]

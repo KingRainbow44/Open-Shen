@@ -243,6 +243,7 @@ mod tests {
     use open_shen_types::{EntityCategory, EntityId, Guid, UnixMillis};
 
     use std::sync::Arc;
+    use std::time::Duration;
 
     use open_shen_ecs::prelude::Registry;
 
@@ -715,10 +716,14 @@ mod tests {
         let mut batch = OutboundBatch::default();
         batch.session_close(coop.harness.gate.key(7).session, CloseReason::ClientClose);
         coop.harness.gate.tx.send(batch).unwrap();
-        coop.pass(110).await;
+        // Unanswered saves back off up to a minute, and the guest's kick save would wait it out.
+        let hold = Duration::from_secs(110);
+        coop.harness.dbgate.write_saves_for(hold).await;
         assert!(coop.none(9, MessageKind::PlayerQuitFromMpNotify).await);
         assert_eq!(coop.harness.world(GUEST.0).key(), big(HOST));
-        coop.pass(10).await;
+        // Stops a second short of the kick, so `transferred` gets the guest's kick save.
+        let tail = Duration::from_secs(8);
+        coop.harness.dbgate.write_saves_for(tail).await;
         let last = MessageKind::PlayerQuitFromMpNotify;
         let packets = coop.harness.gate.packets_until(9, last).await;
         assert_eq!(quit_reason(&packets), Some(QuitReason::KICK_BY_HOST_LOGOUT));

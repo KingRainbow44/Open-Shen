@@ -960,10 +960,13 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [x] `gate.rs` and `report.rs`: tests, then code; the `quest-report` subcommand in the game
   binary and the all-in-one.
 - [x] `report_live` with 059's counters.
-- [ ] The `quest-report --live` console command (034, needs `SpecKind::Local`) and the
-  `quest.report` admin op (035).
+- [x] The `quest-report --live` console command (034, needs `SpecKind::Local`) and the
+  `quest.report` admin op (035). Built: `src/open-shen-game/src/console/frontend.rs` and the
+  `QuestReport` op in `crates/open-shen-admin-api/proto/admin_api.proto`, converted in
+  `src/open-shen-admin/src/convert.rs`.
 - [x] `force_accept` with `Gate`.
-- [ ] Ask 034 for `--force` and the `command.quest.force` node.
+- [x] Ask 034 for `--force` and the `command.quest.force` node. Built:
+  `src/open-shen-game/src/console/frontend.rs` maps `quest accept --force` to `command.quest.force`.
 - [x] `persist.rs` and `proto/save.proto`: round-trip tests, then the entry.
 - [x] `notify.rs` and the rank 700 burst hook; the `Login` hook and the `DailyRefresh` event
   subscriber.
@@ -1340,3 +1343,8 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   seen failing first); the 2000 op drain cap stays, official's is 1,000,000. `Curated` now means
   a hand-authored `7.2.0` row whose in-game checks stay unticked until run (`OverlaySource`,
   the missing accept page, the overlay README and the Data section).
+- [11-22-2026] (11:13:02) Task boxes synced with main: the `quest-report --live` console command
+  with the `quest.report` admin op, and the `--force` flag with its `command.quest.force` node,
+  ticked (`src/open-shen-game/src/console/frontend.rs`, `src/open-shen-admin/src/convert.rs`). Left
+  open: `random.rs` and `scripts.rs` (open questions 3 and 4), and the `Spawned` hook's dynamic
+  group re-registration. Docs only.

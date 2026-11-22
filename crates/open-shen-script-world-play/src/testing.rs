@@ -15,15 +15,16 @@ use open_shen_proto::game::{
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, ActivityTables, AvatarTables,
     CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, CoinCollectSkillRow,
-    DropTables, DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow,
+    DropTables, DungeonRow, DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow,
     HideAndSeekMapRow, HideAndSeekTables, InstableSprayBuffRow, ItemTables, MonsterTables,
     NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ConfigId, FightProp, GadgetId, GroupId, Guid, SceneId, SceneType, Uid, UnixMillis,
-    Vec2, Vec3,
+    AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, SceneId, SceneType, Uid,
+    UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::{FightProps, HpGuards, Life, refresh};
+use open_shen_world_dungeon::{DungeonDef, DungeonScene};
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::GroupOrigin;
@@ -62,6 +63,10 @@ pub(crate) const INSTABLE_SPRAY: u32 = 46001;
 pub(crate) const FOOTBALL: u32 = 28009;
 /// Map 1001039's row, moved onto group 9 with no transport points.
 pub(crate) const HIDE_MAP: u32 = 1_001_039;
+/// A plain group 9 gadget outside its suite.
+pub(crate) const FOUNDATION: ConfigId = ConfigId(93);
+/// A `DUNGEON_THEATRE_MECHANICUS` row on scene 3, as 7.2's 7001.
+const DUNGEON: DungeonId = DungeonId(7001);
 const BIG_WORLD: SceneId = SceneId(3);
 const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const PLAIN_GADGET: GadgetId = GadgetId(70_210_002);
@@ -72,6 +77,7 @@ const CONTROL_SCRIPT: &str = r#"
 gadgets = {
     { config_id = 91, gadget_id = 70210001, pos = { x = 10, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
     { config_id = 92, gadget_id = 70210002, pos = { x = 12, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
+    { config_id = 93, gadget_id = 70210002, pos = { x = 14, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
 }
 points = { { config_id = 901, pos = { x = 30, y = 5, z = 40 }, rot = { x = 0, y = 180, z = 0 } } }
 triggers = {
@@ -306,8 +312,15 @@ fn pack() -> ResourcePack {
     pack.set_monster(MonsterTables::default());
     pack.set_npc(NpcTables::default());
     pack.set_drops(DropTables::default());
+    let dungeon = DungeonRow {
+        id: DUNGEON,
+        scene_id: BIG_WORLD,
+        dungeon_type: "DUNGEON_THEATRE_MECHANICUS".to_owned(),
+        ..DungeonRow::default()
+    };
     pack.set_dungeon(DungeonTables {
         galleries: ResourceTable::from_rows("GalleryExcelConfigData.json", galleries()).unwrap(),
+        dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", vec![dungeon]).unwrap(),
         ..DungeonTables::default()
     });
     pack.set_activity(activity_tables());
@@ -509,7 +522,16 @@ impl Harness {
         self.world.entity_mut(scene).insert(context);
     }
 
-    /// Group 9's seal gadget, or its plain one for any other config id.
+    /// Scene 3 as the owner's mechanicus dungeon.
+    pub fn make_dungeon(&mut self) {
+        let def = DungeonDef::resolve(self.world.resource::<GameData>(), DUNGEON).unwrap();
+        let scene = self.scene();
+        self.world
+            .entity_mut(scene)
+            .insert(DungeonScene::new(def, OWNER, None));
+    }
+
+    /// Group 9's spawned gadget: 91 the seal, 92 plain, 93 the foundation outside the suite.
     pub fn gadget(&self, config_id: ConfigId) -> Entity {
         open_shen_world_group::member(
             &self.world,

@@ -17,9 +17,9 @@ points, detector hints, collectors, background toggles and fireworks.
 - `src/anchor.rs`: Portable waypoints: `anchor_config`, `check_place` (invalid scene, full of
   unexpired anchors, cooldown), `place`, `expire` at login, `on_anchor_op` for the seam's
   `AnchorPointOpReq` (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`.
-  - [ ] **In-game:** once the seam runs `WidgetDoBagReq` and the portable waypoint's kind is
-    recovered, place a portable waypoint, walk away and teleport to it from the map; the waypoint
-    gadget stands where the character stood and the teleport lands there.
+  - [ ] **In-game:** once the portable waypoint's kind is recovered, place a portable waypoint,
+    walk away and teleport to it from the map; the waypoint gadget stands where the character
+    stood and the teleport lands there.
 - `src/capture.rs`: `match_tags` (official `getWidgetCaptureMonsterMatchTagsSet`): a capture
   widget's non-zero `captureTagArray` tags the monster's capture row also lists.
 - `src/config.rs`: `WidgetConfig` from a `WidgetRow`, `CdGroupId`, `ConsumeMode`, `SlotTag`,
@@ -40,9 +40,9 @@ points, detector hints, collectors, background toggles and fireworks.
   - [ ] **In-game:** once a background widget's kind is recovered, toggle it on; its effect
     appears on the active character and survives a character switch.
 - `src/kind.rs`: `WidgetKind`, `kind_of_type` (3.4 `ConfigWidgetToy*` and legacy `ConfigWidget*`
-  class names; legacy `AttachAvatar` is `AbilityGroupGenerator`, `AdeptiAbode` is
-  `GadgetCreator`), `kind_of` (recovered `$type` first, then the legacy name; a disagreement has
-  no kind), `unresolved`.
+  class names; legacy `AttachAvatar` is `AbilityGroupGenerator`, `AdeptiAbode` and 7.2's teapot
+  `$type` `DIKGGOAFEFN` are `GadgetCreator`), `kind_of` (recovered `$type` first, then the
+  legacy name; a disagreement has no kind), `unresolved`.
 - `src/lib.rs`: `PLUGIN` (`feature-widget`), the burst ranks `RANK_WIDGET` and `RANK_FIREWORKS`,
   the `WidgetSlotsChanged` event, the `ApplyWidgetEffect` intent.
 - `src/persist.rs`: The `feature-widget/widget` and `feature-widget/fireworks` save parts.
@@ -60,16 +60,18 @@ points, detector hints, collectors, background toggles and fireworks.
   `ApplyWidgetEffect`), `slot_list`.
   - [ ] **In-game:** equip a widget from the gadget bag into the quick-use slot; the slot icon
     shows it after a relog.
-  - [ ] **In-game:** once the seam runs `ApplyWidgetEffect`, equip a seelie into the
-    attach-avatar slot; it follows the active character, and unequipping it removes it.
 - `src/state.rs`: `WidgetState`, `AnchorPoint`, `DetectorHint`.
 - `src/testing.rs`: Test-only widget rows, a capture row and `Harness` over a hand-built pack.
-- `src/use_plan.rs`: `check_quick_use`, `check_bag_use` (anchor point, bonfire and buff toy only), `effect_of`,
-  `apply_use`, `on_detect_failed`, `WidgetUsePlan`, `WidgetEffect`, `UseParam`, `UseContext`
-  (scene, current avatar position and rotation, permissions); an anchor point is placed at the
-  avatar, without the group cooldown.
-  - [ ] **In-game:** once the seam runs `QuickUseWidgetReq`, use a gadget with a cooldown twice
-    in a row; the second use is refused and the cooldown ring counts down.
+- `src/use_plan.rs`: `check_quick_use`, `check_bag_use` (anchor point, bonfire, buff toy and
+  gadget creator only), `effect_of`, `apply_use`, `on_detect_failed`, `WidgetUsePlan`,
+  `WidgetEffect`, `Retract`, `CreatorOp`, `UseParam`, `UseContext` (scene, current avatar position
+  and rotation, own world, permissions); an anchor point needs the own world, goes at the
+  avatar without the group cooldown, and its id rides on the `SpawnGadget` effect; a gadget
+  creator (official `doAction`) creates, retracts and creates, or retracts, the last without the
+  group cooldown.
+  - [ ] **In-game:** `give 220017 2`, slot the gadget builder 220017 in quick use and
+    use it twice in a row; the second use is refused and the cooldown ring counts down.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 widget and
-  cooldown group counts, the 25 kinds the legacy names resolve, the gadget builder's config, the
-  Sumeru detector and capture nets left without a kind.
+  cooldown group counts, the 26 kinds the legacy names and the teapot resolve, the gadget
+  builder's config, the Sumeru detector and capture nets left without a kind, the teapot 220026's
+  kind, row and gadget config.

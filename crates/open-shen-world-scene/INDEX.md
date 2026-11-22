@@ -128,7 +128,11 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     minutes; the avatar stands where it was, and doing it again from a second spot lands on that
     second spot, not the first (`Resume` reads the live last valid position).
 - `src/enter/handlers.rs`: The four handshake handlers, `EnterSceneReadyReq` to
-  `PostEnterSceneReq`.
+  `PostEnterSceneReq`; done puts the current avatar back on the destination (official
+  `enterSceneDone`), undoing a stale client move read since init finish.
+  - [x] **In-game:** more than five minutes after server start, open char amusement 5099 and run
+    `actdungeon amusement 1`; after the stage intro the avatar lands in the football room near
+    (200, 0, 199) of scene 51008 and its goals appear, instead of falling from (400, 400).
   - [ ] **In-game:** log in with an existing account; the loading screen clears, the avatar stands
     at its saved position with the party bar showing the team, and the time of day matches the
     clock menu.

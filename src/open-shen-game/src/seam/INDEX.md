@@ -65,7 +65,7 @@ and info hooks, and the moderation callout.
     dungeon 5311 the party shows only the trial avatars 10000048 and 10000029 (level 9).
   - [ ] **In-game:** in the same run, win the football minigame; on the wait screen for level 11
     the party switches to trial avatar 10000020 alone, and the earlier two leave the party list.
-  - [ ] **In-game:** leave dungeon 5311 from its exit; back in the world the party is your own
+  - [x] **In-game:** leave dungeon 5311 from its exit; back in the world the party is your own
     team again and the trial avatars are gone from the character list.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler and the `EnterDungeon`
   intent executor (player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
@@ -115,14 +115,14 @@ and info hooks, and the moderation callout.
   `AvatarEquipChangeNotify` to the world for each avatar whose slot changed, the weapon's entity
   id from world-scene's `OnField`; the upgrade's fight prop maps from player-core's
   `fight_prop_map`.
-  - [ ] **In-game:** equip a weapon and an artifact from the character screen; both show as worn,
+  - [x] **In-game:** equip a weapon and an artifact from the character screen; both show as worn,
     the weapon appears in the avatar's hand on the field, and the response carries retcode 0.
   - [ ] **In-game:** feed Hero's Wit to a level 1 avatar in the character screen; it levels up
     and the books leave the bag.
   - [ ] **In-game:** once 042 sends `AvatarFightPropNotify` before the response, level an avatar
     with exp books; the level-up screen shows the old and new HP, ATK and DEF. The 7.2
     `AvatarUpgradeRsp` has no fight prop maps.
-  - [ ] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
+  - [x] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
     match the new level and the worn equipment.
 - `exploration.rs`: Explore points from `ChestOpened` and `Gathered`, `GetInvestigationMonsterReq`,
   and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads` (`can_register_groups`) wiring;
@@ -440,7 +440,7 @@ and info hooks, and the moderation callout.
   `replace_current`), world-combat's `KillHooks::monster_is_boss` (a `MONSTER_BOSS` monster
   does not drown), and the `TransferFinished` route starting the die invincibility after an
   all-dead entry.
-  - [ ] **In-game:** let the whole team die to a hilichurl; the death screen names the hilichurl,
+  - [x] **In-game:** let the whole team die to a hilichurl; the death screen names the hilichurl,
     and pressing revive loads the team at the nearest unlocked waypoint, or at the born point when
     none is unlocked, with no error.
   - [ ] **In-game:** after a whole-team revive, stand in a hilichurl camp; for about five seconds
@@ -479,7 +479,7 @@ and info hooks, and the moderation callout.
     without adding it again, and it still shows after teleporting into a domain and back out.
   - [ ] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin
     still shows on the map afterwards.
-  - [ ] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
+  - [x] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
     teleport to it from the map; the loading screen clears on the waypoint. Ordinary waypoints
     only: nothing unlocks a Statue of The Seven yet.
   - [ ] **In-game:** open the map and try a waypoint never activated; the client shows it as
@@ -557,3 +557,36 @@ and info hooks, and the moderation callout.
     relog, then kill the rest; achievement 82091 (`BATTLE_FOR_MONSTER_DIE_AND`) completes.
   - [ ] **In-game:** finish quest 7104409 (global row 1138, a `FINISH_QUEST_AND` watcher on it);
     tip 1138 enters the tips list with no relog.
+- `widget.rs`: With feature-widget and world-gadget, `QuickUseWidgetReq`, `WidgetDoBagReq`,
+  `UseWidgetCreateGadgetReq` (a bag create; official 3.4 has no handler) and `AnchorPointOpReq`:
+  a non-finite location or creator location `FLOAT_ERROR`, feature-widget's player-side checks,
+  the world checks (a creator: dungeon, the `gadgetConfigMap` row, player cap, avatar,
+  `distanceDestroyDistance`, combat nearby, its last four restarting the group as `Fail`; a
+  placed gadget: avatar, home scene, and for a gadget builder the default check distance and its
+  caps, refused and never retracted; a retract: the player's creator gadget), `apply_use`, then
+  the effect: `WidgetGadget`s (creator, anchor or placed) spawned in the player's scene,
+  retracted with vision `DIE` (`RETRACT_AND_CREATE` the oldest first), creator gadgets with
+  `WidgetGadgetDataNotify` and `WidgetGadgetDestroyNotify`, the current avatar's buff, ability
+  groups, anchor transfers (reason `AnchorPoint`; the host's anchors outside a home); a paid use
+  whose effect fails answers `SUCC`; a removed or expired anchor takes its gadget; anchor removal
+  needs the own world; the `ApplyWidgetEffect` executor; a player's widget gadgets go with
+  `LeftScene`. Permissions are not in the world, so `is_force_ignore_cd` is ignored.
+  - [ ] **In-game:** on uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab,
+    Serenitea Pot, Place; the teapot appears in front of the avatar; walk to it and press F; the
+    realm choice (or the realm) opens.
+  - [ ] **In-game:** with the teapot placed, walk 20 m away and Place it again after 5 s; the old
+    teapot vanishes and the new one stands in front of the avatar.
+  - [ ] **In-game:** Place the teapot twice within 5 s; the second is refused and the gadget's
+    cooldown ring counts down.
+  - [ ] **In-game:** with the teapot placed, enter a domain and leave it; the teapot is gone, and
+    Place inside the domain is refused.
+  - [ ] **In-game:** `give 220028 1`, then use the buff toy from the gadget bag; the buff icon
+    shows on the current character.
+  - [ ] **In-game:** `give 220017 2`, slot the gadget builder in quick use, use it, wait out the
+    cooldown and use it again; the first gadget is gone and the second stands where aimed.
+  - [ ] **In-game:** once the portable waypoint's kind is recovered, place a portable waypoint,
+    then remove it from the map; the waypoint gadget vanishes with it.
+  - [ ] **In-game:** once a bonfire widget's kind is recovered, place a bonfire; it stands where
+    aimed and burns.
+  - [ ] **In-game:** `give 220014 1`, then equip the seelie into the attach-avatar slot from the
+    gadget bag; the seelie follows the active character, and unequipping it removes it.

@@ -1248,19 +1248,24 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   `ReliquaryMainStatWeight`, seeded from fan-made data, and `MaterialDelete`.
 - [ ] Recover the 7.2 material delete rows from the client by the 3.4 column names; fill the
   overlay, mark them recovered, report any material that cannot be recovered.
-- [ ] `stacks.rs`, `equipment.rs`: tests, then components and `spawn_equipment`.
+- [x] `stacks.rs`, `equipment.rs`: tests, then components and `spawn_equipment`. Built:
+  `crates/open-shen-player-core/src/item/{stacks,equipment}.rs`.
   - [x] M2: `ItemStacks`, `Stack`, `ItemHistory`, `count`, `Currency`.
-- [ ] `weapon.rs` and `relic.rs` pure functions: golden tests red, then green.
+- [x] `weapon.rs` and `relic.rs` pure functions: golden tests red, then green. Built:
+  `crates/open-shen-player-core/src/item/{weapon,relic,relic_upgrade}.rs`; refinement is `refine` in
+  `awaken.rs`.
   - [x] M2: `roll_main`, `roll_append`, `initial_appends` for a new artifact.
   - [x] M4: weapon upgrade math, artifact `apply_exp` and `roll_power_up`
     (`relic_upgrade.rs`); not `refine_level`.
-- [ ] `pay.rs`: tests, then `check_cost`, `check_equipment_cost`, `pay`.
+- [x] `pay.rs`: tests, then `check_cost`, `check_equipment_cost`, `pay`. Built:
+  `crates/open-shen-player-core/src/item/pay.rs`.
   - [x] M2: `Cost`, `CostToken`, `check_cost` and `pay` for currencies.
 - [x] `stacks.rs` debt: tests, then `CurrencyDebt`, `charge_back`, the `ChargeBack` offline op;
   hand 035 the command contract.
-- [ ] `limits.rs`, `grant.rs`: tests, then `grant`, `grant_equipment` (056 calls stubbed with
+- [x] `limits.rs`, `grant.rs`: tests, then `grant`, `grant_equipment` (056 calls stubbed with
   `todo!()` until 056 lands), `check_grant`, `check_loose`, `grant_or_mail`,
-  `grant_with_stack_limit`, `room_for`; hand each calling plan its check.
+  `grant_with_stack_limit`, `room_for`; hand each calling plan its check. Built:
+  `crates/open-shen-player-core/src/item/{limits,grant}.rs`.
   - [x] M2: `BagLimits`, `classify`, `grant`, `check_grant`, `check_loose`, `grant_or_mail` and
     `room_for` for currencies, applied exp and weapons.
   - [x] M2: materials (no `useOnGain`) in `classify`, `grant`, both checks and `room_for`, their
@@ -1274,19 +1279,22 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   - [x] M2: `grant_with_stack_limit`, and the seam's chest bag lines through it.
 - [ ] `expire.rs`: tests, then batches, the timer, `TakeMaterialDeleteReturnReq` and
   `delete_info` in `item_proto`.
-- [ ] `notify.rs`: ordering tests, then `StoreBatch`, `flush_store`, `item_proto`, `notify_all`.
+- [x] `notify.rs`: ordering tests, then `StoreBatch`, `flush_store`, `item_proto`, `notify_all`.
+  Built: `crates/open-shen-player-core/src/item/notify.rs`.
   - [x] M2: `StoreBatch` and `flush_store` with the store change and the hints after the props.
 - [ ] Weapon and artifact handlers; lock, destroy and exchange handlers. `McoinExchangeHcoinReq`,
   `DropItemReq` and `ReliquaryDecomposeReq` have no 7.2 command id and stay out.
   - [x] M4: `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
     `ReliquaryUpgradeReq`, with `check_equipment_cost` and `CostToken::and`.
   - [x] M4: `SetEquipLockStateReq` (`set_lock`).
-- [ ] `use_item.rs`: tests, then `check_use`, `consume`, `UseOpClaims`; hand 032 the signatures.
+- [x] `use_item.rs`: tests, then `check_use`, `consume`, `UseOpClaims`; hand 032 the signatures.
+  Built: `crates/open-shen-player-core/src/item/use_item.rs`.
   - [x] M4: the rules, `ADD_ITEM`, `OPEN_RANDOM_CHEST`, the energy and stamina effects, cooldowns,
     and the seam's `UseItemReq`; the other ops are listed under Item use.
   - [x] Use targets, the satiation filter, `RELIVE_AVATAR` and `ADD_SERVER_BUFF` with 043's buffs
     and satiation.
-- [ ] `persist.rs`: golden and round-trip tests, then `ITEMS`.
+- [x] `persist.rs`: golden and round-trip tests, then `ITEMS`. Built:
+  `crates/open-shen-player-core/src/item/persist.rs`.
   - [x] M2: stacks and history in `ItemCompBin`.
 - [ ] Record the in-game items; run the full gate.
 
@@ -1637,3 +1645,12 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
 - [11-20-2026] (17:21:07) Review fixes on the same branch: a `ChargeBack` op of Resin or the
   Legendary Key with `amount` 0 now parks like any other amount instead of applying (the test
   `a_charge_back_op_of_an_item_that_carries_no_debt_is_rejected` extended and seen failing first).
+- [11-22-2026] (11:10:34) Task boxes synced with main: `stacks.rs` and `equipment.rs`, the weapon
+  and artifact pure functions (refinement in `awaken.rs`), `pay.rs`, `limits.rs` and `grant.rs`,
+  `notify.rs`, `use_item.rs` and `persist.rs` ticked, each under
+  `crates/open-shen-player-core/src/item/`. Left open: the 017 rows, since they are built
+  (`crates/open-shen-resources/src/excel/item.rs`) but nothing reads
+  `CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO`; the 018 overlays, since `MaterialDelete` is not in the
+  pack (the three artifact weight overlays are); the 7.2 material delete recovery; `expire.rs`, not
+  built; the handler task, since `DestroyMaterialReq` is not built; the in-game items and full gate
+  task. Docs only.

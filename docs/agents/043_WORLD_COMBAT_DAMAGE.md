@@ -1046,8 +1046,10 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
   `CombatLimits` field.
 - [ ] `recompute.rs`: capture golden hits from a 7.2 session for
   `server_damage_matches_captured_hits`.
-- [ ] `kill.rs`: tests, then `DieRecords`, `kill`, `on_killed`, `DieInvincible`, `LastDeath`,
-  `team_death`, the events; tell 032 the `team_death` signature.
+- [x] `kill.rs`: tests, then `DieRecords`, `kill`, `on_killed`, `DieInvincible`, `LastDeath`,
+  `team_death`, the events; tell 032 the `team_death` signature. Built:
+  `crates/open-shen-world-combat/src/kill.rs`, with `team_death` in `revive.rs`; 032 lists its
+  signature.
 - [x] `invoke.rs`: handler tests, then `on_set_attack_target` and `on_skill_anchor` registered in
   `init` (rows 0 and 16 left to 039).
 - [x] `forward.rs`: one forwarding test per rule, then the handlers.
@@ -1500,3 +1502,6 @@ None.
 - [11-21-2026] (21:58:07) `del_team_buff_id` (official `delTeamBuff` for one id) added on
   `feat/script-dungeon-tower-bindings` for 050's tower team change, which puts the immediate pick
   on again.
+- [11-22-2026] (11:06:04) Task boxes synced with main: the `kill.rs` task ticked
+  (`crates/open-shen-world-combat/src/kill.rs`, `team_death` in `revive.rs`). Left open: the
+  captured 7.2 golden hits for `server_damage_matches_captured_hits`. Docs only.

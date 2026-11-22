@@ -1,7 +1,8 @@
 # Index of `open-shen-world-play/`
 
 The world side of scene minigames (plan 051): galleries with their progress and kinds, seal
-battles on seal gadgets, and multistage plays with the char amusement and hide and seek kinds.
+battles on seal gadgets, and multistage plays with the char amusement, hide and seek and
+mechanicus kinds.
 
 ## Notes
 
@@ -98,8 +99,14 @@ battles on seal gadgets, and multistage plays with the char amusement and hide a
   - [ ] **In-game:** same setup; during the settle countdown the owner runs `hideandseek end`;
     it replies `hide and seek play is settling` and the play still ends when the countdown runs
     out.
+- `src/multistage/mechanicus.rs`: Official `MechanicusMultistagePlay`'s init, points and end:
+  `MechanicusPlay` (`rounds`, `init_building_points`, points by uid, the monster pool), its init
+  (a dungeon scene, both params, every uid in the scene), `add_building_points` (official's
+  not-in-battle, overflow and too-few refusals), the pool, and `on_end` feeding world-dungeon's
+  `MultistageEnded` to the scene's dungeon; its build, kill and card stages are refused.
 - `src/multistage/mod.rs`: Official `SceneMultistagePlay` and `SceneMultistagePlayComp`:
-  `MultistageKind` (Lua builds type 7 only, type 3 is `hide_and_seek::start`'s), `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`
+  `MultistageKind` (Lua builds types 1 and 7, type 3 is `hide_and_seek::start`'s),
+  `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`
   (official refusals), `find`, `start_stage` (the kind's init first, the stage timer on the
   scene clock), `end_stage`, `end`, the play and uid values, `MultistagePlayInfoNotify`, the
   stage end and end notifies, the stage start and end group events (a kind's own stage as

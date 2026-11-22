@@ -66,12 +66,13 @@ and the save parts.
   suite pick that changes the saved suite and after the suites), `GroupReload`,
   `load_around_anchors`, validity, `load_group` (with official `cleanBin` when the suite pick
   changes the saved suite or finds it gone, which also drops the saved extra suites),
-  `unload_group`, `block_group_script` (any scene's cached block group script by id, official
-  `LuaConfigMgr`), `clear_group_bin` (official
+  `unload_group`, `block_group_script` (any scene's block group script by id, official
+  `LuaConfigMgr`), `group_script` (a group's script without loading it, run again from the
+  chunk once the cache evicted it), `clear_group_bin` (official
   `clearGroupBin`, also what an `UnregisterCleared` group's unload does; no save stores such a
   group), the unload pass, dropping a despawning scene's groups from 039's `despawning` hook
   (the pass sweeps any left over), the seeds or block store choice, the chunk of a group loaded while Lua runs (loaded in
-  that call), the flow suite pick, and the `GroupSuiteNotify` and `GroupUnloadNotify` sends; the
+  that call, its script read from it, not the evictable cache copy), the flow suite pick, and the `GroupSuiteNotify` and `GroupUnloadNotify` sends; the
   `weathers` gate asks 039's `climate_at` with the group's Normal mesh cell and the scene's
   `scene_weather_areas`; `weather_cell` is 039's `WeatherCells` hook, which `PLUGIN`'s init
   installs, so a player's position weather needs it. Replacement takes only
@@ -99,7 +100,7 @@ and the save parts.
   - [ ] **In-game:** walk from Mondstadt city towards Windrise; monsters, chests and puzzle
     gadgets appear as you approach and the server log shows the groups loading, with no group
     loading twice.
-  - [ ] **In-game:** teleport to a waypoint next to a camp; the camp's monsters are there when the
+  - [x] **In-game:** teleport to a waypoint next to a camp; the camp's monsters are there when the
     loading screen clears.
   - [ ] **In-game:** approach Natlan group 133705086 (scene 3, `tp 7820 191 7979 3`), whose
     gadget 73172047 is a `VISION_LEVEL_HALF_REMOTE` row; with the default `half_remote_level` it

@@ -48,14 +48,14 @@ impl IntoLua for Nil {
     }
 }
 
-fn refused(error: PlayError) -> ScriptError {
+pub(crate) fn refused(error: PlayError) -> ScriptError {
     ScriptError::BadArgument {
         name: "play_index",
         message: error.to_string(),
     }
 }
 
-fn no_play(group_id: GroupId, play_index: u32) -> ScriptError {
+pub(crate) fn no_play(group_id: GroupId, play_index: u32) -> ScriptError {
     ScriptError::BadArgument {
         name: "play_index",
         message: format!("group {group_id} runs no multistage play {play_index}"),
@@ -114,15 +114,22 @@ fn whole_numbers(table: &Table) -> (BTreeMap<String, u32>, bool) {
     (numbers, all)
 }
 
-/// Official `initByParamTable` ignores the param table for char amusement.
+/// Official `initByParamTable` reads the table for mechanicus and ignores it for char amusement.
 fn init_play(
     cx: &mut ScriptCx,
-    (play_index, play_type, _params, uids): (u32, u32, Value, Vec<u32>),
+    (play_index, play_type, params, uids): (u32, u32, Value, Vec<u32>),
 ) -> Result<i64, ScriptError> {
     cx.group()?;
     let players = uids.into_iter().map(Uid).collect();
+    let params = match params {
+        Value::Table(table) => whole_numbers(&table).0,
+        _ => BTreeMap::new(),
+    };
     let (scene, group_id) = (cx.frame.scene, cx.frame.group_id);
-    multistage::init(cx.world, scene, group_id, play_index, play_type, players).map_err(refused)?;
+    multistage::init(
+        cx.world, scene, group_id, play_index, play_type, players, &params,
+    )
+    .map_err(refused)?;
     Ok(0)
 }
 
@@ -269,7 +276,7 @@ mod tests {
         let mut harness = Harness::new(
             r#"
             Record(context, ScriptLib.InitSceneMultistagePlay(context, 1, 7, {}, {}))
-            Record(context, ScriptLib.InitSceneMultistagePlay(context, 1, 1, {}, { 1 }))
+            Record(context, ScriptLib.InitSceneMultistagePlay(context, 1, 5, {}, { 1 }))
             Record(context, ScriptLib.InitSceneMultistagePlay(context, 1, 7, {}, { 1 }))
             Record(context, ScriptLib.InitSceneMultistagePlay(context, 1, 7, {}, { 1 }))
             Record(context, ScriptLib.InitSceneMultistagePlay(context, 2, 7, {}, { "x" }))

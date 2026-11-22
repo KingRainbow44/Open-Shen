@@ -5,8 +5,8 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, Cost, CostToken};
 use open_shen_proto::game::{
-    ActionReasonType, QuickUseWidgetReq, WidgetCreateLocationInfo, WidgetDoBagReq,
-    quick_use_widget_req, widget_do_bag_req,
+    ActionReasonType, QuickUseWidgetReq, WidgetCreateLocationInfo, WidgetCreatorInfo,
+    WidgetCreatorOpType, WidgetDoBagReq, quick_use_widget_req, widget_do_bag_req,
 };
 use open_shen_resources::ResourcePack;
 use open_shen_types::{GadgetId, ItemCount, ItemId, PermissionSet, Retcode, SceneId, Vec3};
@@ -29,6 +29,8 @@ pub enum WidgetEffect {
         lasting: Option<Duration>,
         max_in_scene: u32,
         max_by_player: u32,
+        /// The anchor point the gadget stands for; `apply_use` fills it once the anchor is placed.
+        anchor: Option<u32>,
     },
     FindGatherPoint {
         material: ItemId,
@@ -63,14 +65,62 @@ pub enum WidgetEffect {
         pos: Vec3,
         rot: Vec3,
     },
+    CreateGadget {
+        gadget: GadgetId,
+        pos: Vec3,
+        rot: Vec3,
+        retract: Retract,
+    },
+    /// The client's entity id; the seam checks it names the player's own widget gadget.
+    RetractGadget {
+        entity_id: u32,
+    },
+}
+
+/// What a gadget creator retracts before it creates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Retract {
+    /// The player's oldest gadget of the same id, official `findOldestEntityId`.
+    Oldest,
+    Nothing,
+}
+
+/// `WidgetCreatorOpType`; official `doAction` creates on 0, which the proto names `NONE`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CreatorOp {
+    Create,
+    Retract,
+    RetractAndCreate,
+}
+
+impl CreatorOp {
+    pub const fn from_client(op: WidgetCreatorOpType) -> Option<Self> {
+        match op {
+            WidgetCreatorOpType::NONE => Some(Self::Create),
+            WidgetCreatorOpType::RETRACT => Some(Self::Retract),
+            WidgetCreatorOpType::RETRACT_AND_CREATE => Some(Self::RetractAndCreate),
+            _ => None,
+        }
+    }
 }
 
 /// The request's oneof, the same for a quick use and a bag use.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum UseParam {
     None,
-    Location { pos: Vec3, rot: Vec3 },
-    Camera { entity_id: u32 },
+    Location {
+        pos: Vec3,
+        rot: Vec3,
+    },
+    Camera {
+        entity_id: u32,
+    },
+    Creator {
+        op: CreatorOp,
+        entity_id: u32,
+        pos: Vec3,
+        rot: Vec3,
+    },
     Other,
 }
 
@@ -83,6 +133,7 @@ impl UseParam {
             Some(Param::CameraInfo(camera)) => Self::Camera {
                 entity_id: camera.target_entity_id,
             },
+            Some(Param::CreatorInfo(creator)) => creator_of(creator),
             Some(_) => Self::Other,
         }
     }
@@ -92,17 +143,33 @@ impl UseParam {
         match &req.op_info {
             None => Self::None,
             Some(OpInfo::LocationInfo(location)) => location_of(location),
-            Some(_) => Self::Other,
+            Some(OpInfo::WidgetCreatorInfo(creator)) => creator_of(creator),
         }
     }
 }
 
 fn location_of(location: &WidgetCreateLocationInfo) -> UseParam {
-    let read = |vector: &Option<_>| vector.as_ref().map(from_vector).unwrap_or_default();
-    UseParam::Location {
-        pos: read(&location.pos),
-        rot: read(&location.rot),
+    let (pos, rot) = pos_rot(location);
+    UseParam::Location { pos, rot }
+}
+
+fn creator_of(creator: &WidgetCreatorInfo) -> UseParam {
+    let Some(op) = CreatorOp::from_client(creator.op_type) else {
+        return UseParam::Other;
+    };
+    let location = creator.location_info.as_ref();
+    let (pos, rot) = location.map(pos_rot).unwrap_or_default();
+    UseParam::Creator {
+        op,
+        entity_id: creator.entity_id,
+        pos,
+        rot,
     }
+}
+
+fn pos_rot(location: &WidgetCreateLocationInfo) -> (Vec3, Vec3) {
+    let read = |vector: &Option<_>| vector.as_ref().map(from_vector).unwrap_or_default();
+    (read(&location.pos), read(&location.rot))
 }
 
 /// What the seam knows and this crate does not: the scene, the current avatar, the permissions.
@@ -111,6 +178,8 @@ pub struct UseContext<'a> {
     pub scene: SceneId,
     pub avatar_pos: Vec3,
     pub avatar_rot: Vec3,
+    /// Official `isInMyPlayerWorld`: the player's own big world, never a home.
+    pub in_own_world: bool,
     pub permissions: &'a PermissionSet,
 }
 
@@ -165,7 +234,10 @@ pub fn check_bag_use(
     let kind = config.kind.ok_or(Retcode::INVALID_WIDGET_MATERIAL_ID)?;
     let used_from_the_bag = matches!(
         kind,
-        WidgetKind::AnchorPoint | WidgetKind::Bonfire | WidgetKind::AddBuffToy
+        WidgetKind::AnchorPoint
+            | WidgetKind::Bonfire
+            | WidgetKind::AddBuffToy
+            | WidgetKind::GadgetCreator
     );
     if !used_from_the_bag {
         return Err(Retcode::FAIL);
@@ -191,7 +263,15 @@ fn check_use(
         return check_anchor_use(world, player, data, material, cx);
     }
 
-    if !ignore_cd {
+    // Official `doAction` checks the group only before a create.
+    let retract_only = matches!(
+        param,
+        UseParam::Creator {
+            op: CreatorOp::Retract,
+            ..
+        }
+    );
+    if !ignore_cd && !retract_only {
         let now = world.resource::<WallClock>().now();
         let cd = world.get::<Cooldowns>(player).cloned().unwrap_or_default();
         cooldown::check(&cd, data.widget(), config.group, now)?;
@@ -219,6 +299,10 @@ fn check_anchor_use(
     cx: &UseContext,
 ) -> Result<WidgetUsePlan, Retcode> {
     let config = anchor::anchor_config(data).ok_or(Retcode::NOT_FOUND_CONFIG)?;
+    if !cx.in_own_world {
+        return Err(Retcode::NOT_IN_SELF_SCENE);
+    }
+
     let state = world
         .get::<WidgetState>(player)
         .cloned()
@@ -235,6 +319,7 @@ fn check_anchor_use(
         lasting: config.lasting,
         max_in_scene: config.max_in_scene,
         max_by_player: config.max_by_player,
+        anchor: None,
     };
     let group = config.group;
     let anchor = AnchorPlacement {
@@ -273,6 +358,7 @@ pub fn effect_of(
                 lasting: config.lasting,
                 max_in_scene: config.max_in_scene,
                 max_by_player: config.max_by_player,
+                anchor: None,
             }
         }
         (WidgetKind::GadgetBuilder | WidgetKind::Bonfire, _) => {
@@ -300,6 +386,15 @@ pub fn effect_of(
             material,
             gadget: config.gadget,
         },
+        (
+            WidgetKind::GadgetCreator,
+            UseParam::Creator {
+                op,
+                entity_id,
+                pos,
+                rot,
+            },
+        ) => creator_effect(config, op, entity_id, pos, rot)?,
         (WidgetKind::OneoffGatherPointDetector, _) => WidgetEffect::FindGatherPoint { material },
         (WidgetKind::LightStone, _) => WidgetEffect::FindSkyCrystal { material },
         (WidgetKind::TreasureMapDetector, _) => WidgetEffect::DetectTreasureSpots { material },
@@ -319,6 +414,29 @@ pub fn effect_of(
     };
 
     Ok(effect)
+}
+
+/// Official `WidgetGadgetCreator::doAction`; a retract of entity 0 is refused.
+fn creator_effect(
+    config: &WidgetConfig,
+    op: CreatorOp,
+    entity_id: u32,
+    pos: Vec3,
+    rot: Vec3,
+) -> Result<WidgetEffect, Retcode> {
+    let retract = match op {
+        CreatorOp::Retract if entity_id == 0 => return Err(Retcode::FAIL),
+        CreatorOp::Retract => return Ok(WidgetEffect::RetractGadget { entity_id }),
+        CreatorOp::Create => Retract::Nothing,
+        CreatorOp::RetractAndCreate => Retract::Oldest,
+    };
+
+    Ok(WidgetEffect::CreateGadget {
+        gadget: config.gadget.ok_or(Retcode::NOT_FOUND_CONFIG)?,
+        pos,
+        rot,
+        retract,
+    })
 }
 
 fn check_consume(
@@ -354,11 +472,11 @@ fn reason_of(kind: WidgetKind) -> ActionReasonType {
     }
 }
 
-/// Pays, starts the group's cooldown (not an anchor's), keeps the kind's state, returns the effect.
+/// Pays, starts the group (not an anchor's or a retract's), keeps the state, returns the effect.
 pub fn apply_use(world: &mut World, player: Entity, plan: WidgetUsePlan) -> WidgetEffect {
     let WidgetUsePlan {
         group,
-        effect,
+        mut effect,
         cost,
         anchor,
         kind,
@@ -367,7 +485,11 @@ pub fn apply_use(world: &mut World, player: Entity, plan: WidgetUsePlan) -> Widg
     if let Some(cost) = cost {
         item::pay(world, cost);
     }
-    if kind != WidgetKind::AnchorPoint {
+    let starts_group = !matches!(
+        (kind, &effect),
+        (WidgetKind::AnchorPoint, _) | (_, WidgetEffect::RetractGadget { .. })
+    );
+    if starts_group {
         cooldown::start_and_notify(world, player, group, UseOutcome::Success);
     }
 
@@ -379,7 +501,10 @@ pub fn apply_use(world: &mut World, player: Entity, plan: WidgetUsePlan) -> Widg
     }
     if let Some(at) = anchor {
         anchor::expire(&mut state, now);
-        anchor::place(&mut state, &at.config, at.scene, at.pos, at.rot, now);
+        let placed = anchor::place(&mut state, &at.config, at.scene, at.pos, at.rot, now);
+        if let WidgetEffect::SpawnGadget { anchor, .. } = &mut effect {
+            *anchor = Some(placed.id);
+        }
         anchor::notify(world, player);
     }
 
@@ -429,6 +554,7 @@ mod tests {
             scene: SceneId(3),
             avatar_pos: AVATAR_POS,
             avatar_rot: AVATAR_ROT,
+            in_own_world: true,
             permissions,
         }
     }
@@ -448,6 +574,28 @@ mod tests {
         WidgetDoBagReq {
             material_id: material.0,
             op_info: location,
+            ..WidgetDoBagReq::default()
+        }
+    }
+
+    fn creator(op: WidgetCreatorOpType, entity_id: u32, pos: Vec3) -> WidgetCreatorInfo {
+        WidgetCreatorInfo {
+            location_info: Some(WidgetCreateLocationInfo {
+                pos: Some(to_vector(pos)),
+                rot: Some(to_vector(AVATAR_ROT)),
+                ..WidgetCreateLocationInfo::default()
+            }),
+            entity_id,
+            op_type: op,
+            ..WidgetCreatorInfo::default()
+        }
+    }
+
+    fn bag_creator(op: WidgetCreatorOpType, entity_id: u32, pos: Vec3) -> WidgetDoBagReq {
+        let info = creator(op, entity_id, pos);
+        WidgetDoBagReq {
+            material_id: ABODE.0,
+            op_info: Some(widget_do_bag_req::OpInfo::WidgetCreatorInfo(info)),
             ..WidgetDoBagReq::default()
         }
     }
@@ -518,6 +666,7 @@ mod tests {
             lasting: Some(Duration::from_secs(6)),
             max_in_scene: 5,
             max_by_player: 1,
+            anchor: None,
         };
         assert_eq!(effect, spawn);
         assert_eq!(harness.count(BUILDER), 1);
@@ -610,18 +759,38 @@ mod tests {
         let plan = check_bag(&harness, &bag(WAYPOINT, Some(far_off))).unwrap();
         let effect = apply_use(&mut harness.world, harness.player, plan);
 
-        let WidgetEffect::SpawnGadget { pos, rot, .. } = effect else {
+        let WidgetEffect::SpawnGadget {
+            pos, rot, anchor, ..
+        } = effect
+        else {
             panic!("{effect:?}");
         };
         assert_eq!((pos, rot), (AVATAR_POS, AVATAR_ROT));
         let anchors = harness.state().anchors;
         assert_eq!(anchors.len(), 1);
+        assert_eq!(anchor, Some(anchors[0].id));
         assert_eq!(
             (anchors[0].scene, anchors[0].pos, anchors[0].rot),
             (SceneId(3), AVATAR_POS, AVATAR_ROT)
         );
         assert_eq!(harness.count(WAYPOINT), 0);
         assert!(harness.sent_of::<WidgetCoolDownNotify>().is_empty());
+    }
+
+    #[test]
+    fn an_anchor_point_outside_the_players_own_world_is_refused() {
+        let mut harness = Harness::new();
+        harness.give(WAYPOINT, 1);
+        let permissions = PermissionSet::empty();
+        let visiting = UseContext {
+            in_own_world: false,
+            ..context(&permissions)
+        };
+
+        let req = bag(WAYPOINT, None);
+        let checked = check_bag_use(&harness.world, harness.player, &req, &visiting);
+
+        assert_eq!(checked.err(), Some(Retcode::NOT_IN_SELF_SCENE));
     }
 
     #[test]
@@ -657,7 +826,7 @@ mod tests {
     }
 
     #[test]
-    fn only_an_anchor_point_bonfire_or_buff_widget_is_used_from_the_bag() {
+    fn only_an_anchor_point_bonfire_buff_or_creator_widget_is_used_from_the_bag() {
         let mut harness = Harness::new();
         let unowned = check_bag(&harness, &bag(BUILDER, Some(Vec3::default())));
         harness.give(BUILDER, 1);
@@ -684,5 +853,91 @@ mod tests {
             (unowned.err(), owned.err()),
             (Some(Retcode::FAIL), Some(Retcode::FAIL))
         );
+    }
+
+    #[test]
+    fn a_gadget_creator_creates_where_the_request_says_behind_its_group_cooldown() {
+        let mut harness = Harness::new();
+        harness.give(ABODE, 1);
+        let pos = Vec3::new(1.0, 2.0, 3.0);
+        let req = bag_creator(WidgetCreatorOpType::NONE, 0, pos);
+
+        let plan = check_bag(&harness, &req).unwrap();
+        let effect = apply_use(&mut harness.world, harness.player, plan);
+
+        let create = WidgetEffect::CreateGadget {
+            gadget: ABODE_GADGET,
+            pos,
+            rot: AVATAR_ROT,
+            retract: Retract::Nothing,
+        };
+        assert_eq!(effect, create);
+        assert_eq!(harness.count(ABODE), 1);
+        let cooldowns = harness.sent_of::<WidgetCoolDownNotify>();
+        let group = &cooldowns[0].group_cool_down_data_list[0];
+        assert_eq!(
+            (group.id, group.cool_down_time),
+            (ABODE_GROUP, NOW.0 + 5_000)
+        );
+        let again = check_bag(&harness, &req);
+        assert_eq!(again.err(), Some(Retcode::ITEM_IN_COOLDOWN));
+    }
+
+    #[test]
+    fn retract_and_create_asks_to_retract_the_oldest_first() {
+        let mut harness = Harness::new();
+        harness.give(ABODE, 1);
+        let req = bag_creator(WidgetCreatorOpType::RETRACT_AND_CREATE, 0, AVATAR_POS);
+
+        let plan = check_bag(&harness, &req).unwrap();
+
+        let create = WidgetEffect::CreateGadget {
+            gadget: ABODE_GADGET,
+            pos: AVATAR_POS,
+            rot: AVATAR_ROT,
+            retract: Retract::Oldest,
+        };
+        assert_eq!(plan.effect, create);
+    }
+
+    #[test]
+    fn a_creator_retract_needs_an_entity_and_skips_the_group_cooldown() {
+        let mut harness = Harness::new();
+        harness.give(ABODE, 1);
+        let (world, player) = (&mut harness.world, harness.player);
+        cooldown::start_and_notify(world, player, CdGroupId(ABODE_GROUP), UseOutcome::Success);
+        harness.sent();
+
+        let none = check_bag(
+            &harness,
+            &bag_creator(WidgetCreatorOpType::RETRACT, 0, AVATAR_POS),
+        );
+        let req = bag_creator(WidgetCreatorOpType::RETRACT, 77, AVATAR_POS);
+        let plan = check_bag(&harness, &req).unwrap();
+        let effect = apply_use(&mut harness.world, harness.player, plan);
+
+        assert_eq!(none.err(), Some(Retcode::FAIL));
+        assert_eq!(effect, WidgetEffect::RetractGadget { entity_id: 77 });
+        assert!(harness.sent_of::<WidgetCoolDownNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_gadget_creator_without_its_creator_param_fails() {
+        let mut harness = Harness::new();
+        harness.give(ABODE, 1);
+        harness.slot(ABODE);
+        let info = creator(WidgetCreatorOpType::NONE, 0, AVATAR_POS);
+        let creator = quick_use_widget_req::Param::CreatorInfo(info);
+
+        let located = check_bag(&harness, &bag(ABODE, Some(AVATAR_POS)));
+        let bare = check(&harness, &quick(None));
+        let quick_use = check(&harness, &quick(Some(creator)));
+
+        assert_eq!(located.err(), Some(Retcode::FAIL));
+        assert_eq!(bare.err(), Some(Retcode::FAIL));
+        let WidgetEffect::CreateGadget { gadget, .. } = quick_use.unwrap().effect else {
+            panic!("not a create");
+        };
+        assert_eq!(gadget, ABODE_GADGET);
     }
 }

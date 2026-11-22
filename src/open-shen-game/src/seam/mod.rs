@@ -52,6 +52,8 @@ mod tower;
 )]
 mod txn;
 mod watcher;
+#[cfg(feature = "feature-widget")]
+mod widget;
 
 use open_shen_ecs::prelude::{Plugin, Registrar};
 
@@ -159,6 +161,10 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-tower")]
     if r.has(open_shen_feature_tower::PLUGIN.name) && r.has(open_shen_world_dungeon::PLUGIN.name) {
         tower::register(r);
+    }
+    #[cfg(feature = "feature-widget")]
+    if r.has(open_shen_feature_widget::PLUGIN.name) && r.has(open_shen_world_gadget::PLUGIN.name) {
+        widget::register(r);
     }
     #[cfg(feature = "feature-social")]
     if r.has(open_shen_feature_social::PLUGIN.name) {

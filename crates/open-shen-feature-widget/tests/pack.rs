@@ -36,7 +36,7 @@ fn the_7_2_widgets_load_with_every_cooldown_group() {
 }
 
 #[test]
-fn the_legacy_names_resolve_25_of_the_7_2_widgets() {
+fn the_legacy_names_and_the_teapot_resolve_26_of_the_7_2_widgets() {
     let Some(data) = real_pack() else {
         return;
     };
@@ -44,7 +44,7 @@ fn the_legacy_names_resolve_25_of_the_7_2_widgets() {
 
     let unresolved = kind::unresolved(tables);
 
-    assert_eq!(unresolved.len(), 104 - 25);
+    assert_eq!(unresolved.len(), 104 - 26);
     assert!(
         unresolved.contains(&ItemId(220019)),
         "the blessing camera has no kind"
@@ -95,4 +95,24 @@ fn the_7_2_sumeru_detector_and_capture_nets_wait_on_the_type_recovery() {
     assert_eq!(kind_of(220043), None);
     let crab = MonsterId(28030301);
     assert!(capture::match_tags(&data, ItemId(220043), crab).is_empty());
+}
+
+#[test]
+fn the_7_2_teapot_is_a_gadget_creator_with_its_gadget_config() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let pot = WidgetConfig::find(&data, ItemId(220026)).unwrap();
+    let gadget = data.widget().gadget(GadgetId(70500025)).unwrap();
+
+    assert_eq!(pot.kind, Some(WidgetKind::GadgetCreator));
+    assert_eq!(
+        (pot.gadget, pot.group),
+        (Some(GadgetId(70500025)), CdGroupId(15))
+    );
+    assert_eq!(pot.consume, ConsumeMode::Keep);
+    assert_eq!(gadget.max_count_by_player, 1);
+    assert_eq!(gadget.distance_destroy_distance, 80.0);
+    assert!(gadget.is_combat_destroy);
 }

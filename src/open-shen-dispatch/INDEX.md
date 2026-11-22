@@ -50,7 +50,10 @@ region answer with its signed gate ticket.
 - `src/http.rs`: The routes (`/query_region_list`, `/query_cur_region/{region}`,
   `/query_security_file`, `/healthz`); the client address through bootstrap's `HttpConfig`;
   `/query_cur_region` limited per client address (`cur_region_limit_per_minute`, 429 past it),
-  then its sealing capped across clients (`cur_region_max_in_flight`, 503 past it).
+  then its sealing capped across clients (`cur_region_max_in_flight`, 503 past it). Each request
+  logged at debug, path only.
+  - [x] **In-game:** launch the client fresh; the server log shows `GET /query_region_list -> 200`
+    then `GET /query_cur_region/dev -> 200` before the door screen.
   - [ ] **In-game:** with the default limit, log out and back in five times in a row; every
     login reaches the door screen.
 - `src/lib.rs`: `DispatchError`, `DispatchState`, the shared locks and clock, `Failures`

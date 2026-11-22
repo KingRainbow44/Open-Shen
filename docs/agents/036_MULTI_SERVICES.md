@@ -1672,7 +1672,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [x] The glue's `BattlePassSeason` split into 064's `feature_shop::apply_battle_pass_windows`,
   beside the banners in `multi/calendar.rs`'s `split`.
 - [x] The glue's `Activity` split into 062's `feature_activity::apply_calendar`.
-- [ ] `metrics.rs` on the bootstrap registry.
+- [x] `metrics.rs` on the bootstrap registry. Duplicate of the ticked line below; built:
+  `src/open-shen-multi/src/metrics.rs`.
 - [ ] `blueprint/index.rs` tests, then `blueprint/service.rs`; the game executor of 075's
   `BlueprintCall` in the multi glue (032 lists it).
 - [x] Game glue `src/open-shen-game/src/multi/`: `ServerCalls`, push subscriptions (with 031);
@@ -1681,7 +1682,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [x] `blueprint/index.rs` tests, then `blueprint/service.rs`.
   - [ ] The game executor of 075's `BlueprintCall` in the multi glue (032 lists it); waits on
     075's `BlueprintCall`, which is not built.
-- [ ] Game glue `src/open-shen-game/src/multi/`: `ServerCalls`, push subscriptions (with 031).
+- [x] Game glue `src/open-shen-game/src/multi/`: `ServerCalls`, push subscriptions (with 031).
+  Duplicate of the ticked line above; built: `src/open-shen-game/src/multi/mod.rs`.
 - [ ] Create `src/open-shen-multi/INDEX.md` with the in-game items. The file exists with the
   `run` check; each feature's items come with its slice.
 - [ ] Full gate from `rust.md`.
@@ -1955,3 +1957,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [11-21-2026] (08:42:22) On `feat/feature-activity`: the glue's `Activity` split (kind 1) is built in
   `multi/calendar.rs`, with `activity_entries_go_to_the_activity_crate` and
   `the_activity_kind_matches_multi_s_calendar_kind`.
+- [11-22-2026] (11:13:21) Task boxes synced with main: the two stale duplicate lines ticked,
+  `metrics.rs` (`src/open-shen-multi/src/metrics.rs`) and the game glue
+  (`src/open-shen-game/src/multi/mod.rs`), each already ticked in its other copy. Left open: the
+  `ActivitySchedule` pack entries, the unduplicated blueprint line and its sub item (075's
+  `BlueprintCall` executor is not built), the multi `INDEX.md` task and the full gate. Docs only.

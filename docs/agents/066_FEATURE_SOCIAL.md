@@ -639,10 +639,11 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
 - [ ] `ShowAvatarInfo.excel_info`: read `prefabPathHash`, `prefabPathRemoteHash`,
   `controllerPathHash` and `controllerPathRemoteHash` into 017's `AvatarRow`, then fill it in
   `showcase::show_avatar_info`.
-- [ ] The 7.2 command ids of `AskAddFriendReq`, `DeleteFriendReq`, `AddBlacklistReq`,
+- [x] The 7.2 command ids of `AskAddFriendReq`, `DeleteFriendReq`, `AddBlacklistReq`,
   `RemoveBlacklistReq`, `GetPlayerBlacklistReq`, `UpdatePlayerShowAvatarListReq`,
   `GetChatEmojiCollectionReq`, `GetRecentMpPlayerListReq` and `PlayerReportReq`, in the
-  protocol repository.
+  protocol repository. Built: each carries its `cmd_id` in
+  `crates/open-shen-proto/v72/proto/cmd_social.proto`.
 - [x] A head picture id in 036's `PlayerBrief`, so a 7.2 profile picture reaches other players.
 - [x] `FriendBrief.is_mp_mode_available` and `SocialDetail.is_mp_mode_available` of other
   players: from `PlayerBrief.mp_available` (`fillMpBriefData`, `onServerGetSocialDetailReq`).
@@ -799,3 +800,7 @@ None.
   counted. `last_active_time` is the logout publish, as official `fillBasicBriefData`. Agent
   pick: the default stays 0 (official has no offset setting to copy); a region at UTC-5 sets
   -300. One unticked in-game check on `src/profile.rs`; not run in-game.
+- [11-22-2026] (11:13:45) Task boxes synced with main (proto submodule `f8f732e`): the 7.2 command
+  id task ticked; all nine requests carry a `cmd_id` in
+  `crates/open-shen-proto/v72/proto/cmd_social.proto`. Left open: another uid's
+  `GetFriendShowAvatarInfoReq` and `ShowAvatarInfo.excel_info`. Docs only.

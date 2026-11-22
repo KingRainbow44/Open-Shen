@@ -157,7 +157,7 @@ pub enum PassCond {
     InTime { seconds: u32 },
     FinishQuest { quest: QuestId },
     FinishChallenge { index: ChallengeIndex },   // official matches the challenge index
-    EndMultistagePlay { group: GroupId },
+    EndMultistagePlay { group: GroupId, play_index: u32, force_success: bool },
     KillGroupMonster { group: GroupId },
     KillMonster { monster: MonsterId, count: u32 },
     KillMonsterCount { count: u32 },
@@ -170,7 +170,7 @@ pub struct PassRule { pub logic: PassLogic, pub conds: Vec<PassCond> }   // empt
 pub enum PassInput {
     QuestFinished(QuestId),
     ChallengeFinished { index: ChallengeIndex, result: ChallengeResult },
-    MultistageEnded(GroupId),
+    MultistageEnded { group: GroupId, play_index: u32, success: bool },
     GroupMonstersCleared(GroupId),
     MonsterKilled { monster: MonsterId, monster_type: u32 },
     Elapsed { seconds: u32 },
@@ -197,6 +197,10 @@ Rules (agent where the official source is not explicit):
 - `ChallengeFinished { result: Fail }` leaves a `FinishChallenge` condition unmet (official
   `DungeonCondFinishChallenge::onChallengeFinish` only meets on success); the dungeon fails by
   its script or its time.
+- `EndMultistagePlay` reads the row's params as group, play index and force success (7.2 rows
+  name play index 999). Official `DungeonCondEndMultistagePlay::onMultistagePlayEnd`: an end of
+  that group and index meets it on success or force success and turns it unmet otherwise, so a
+  failed end fails an `And` rule (`Failed(TimeOut)` stands in, official settles with no reason).
 - `Unknown` never becomes met and logs `warn!` once per dungeon id; under `Or` the others still
   pass it.
 - `apply` after `Passed` or `Failed` returns the same state and changes nothing.
@@ -754,6 +758,8 @@ official `relaxTimeRestriction`), the statue claim to `statue::plan` and `apply`
 
 ```rust
 pub fn pass_input(world: &mut World, player: Entity, input: PassInput);
+/// The scene's own way in: 051's mechanicus play end feeds `MultistageEnded` through it.
+pub fn apply_input(world: &mut World, scene: Entity, input: &PassInput);
 pub fn relax_time(world: &mut World, player: Entity, seconds: u32);
 ```
 
@@ -909,7 +915,9 @@ Unit tests:
   `in_time_counts_as_met_until_it_expires`, `a_failed_challenge_leaves_its_condition_unmet`,
   `kill_monster_count_passes_at_the_exact_count`,
   `kill_type_monster_counts_only_its_monster_type`, `a_rule_without_conditions_never_passes`,
-  `apply_after_a_final_state_changes_nothing`, `unmet_lists_the_indices_of_unmet_conditions`.
+  `apply_after_a_final_state_changes_nothing`, `unmet_lists_the_indices_of_unmet_conditions`,
+  `an_end_multistage_play_condition_needs_its_group_and_play_index`,
+  `a_pass_row_reads_the_end_multistage_play_params`.
 - `def.rs`: `an_absent_revive_count_allows_no_revive`, `an_absent_countdown_is_zero`,
   `an_unknown_dungeon_type_resolves_to_other`.
 - `instance.rs` (world tests with stub scenes): `settle_runs_once_when_pass_and_fail_race`,
@@ -1311,3 +1319,14 @@ None.
   `keep_team`, which leaves the player where the client has them and puts the armed immediate
   pick on at once; test `a_kept_team_stays_put_and_takes_the_immediate_pick_at_once`. Both seen
   failing first. Not run in-game.
+- [11-22-2026] (11:18:08) From 051's review fixes on `feat/script-tower-defense-bindings`:
+  `PassCond::EndMultistagePlay` carries the row's group, play index and force success, and
+  `PassInput::MultistageEnded` the group, play index and success, as official
+  `DungeonCondEndMultistagePlay`; `apply_input` is public, fed by 051's mechanicus play end.
+  Tests `an_end_multistage_play_condition_needs_its_group_and_play_index` and
+  `a_pass_row_reads_the_end_multistage_play_params`, seen failing first.
+- [11-22-2026] (11:14:15) Task box sync with main, nothing ticked: the `entry.rs` quest dungeon and
+  roster task stays open. Quest dungeons are built (`crates/open-shen-world-dungeon/src/entry.rs`
+  `quest_dungeons`), but no scene point reads `dungeonRosterList` and `entrance_list` never calls
+  player-core's `roster_dungeons` (`crates/open-shen-player-core/src/dungeon_records/roster.rs`), so
+  a roster point lists no roster dungeons. Docs only.
