@@ -60,7 +60,7 @@ use crate::excel::item::{
 use crate::excel::matching::{DraftRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
 use crate::excel::monster::{
     AnimalDescribeRow, CaptureRow, EnvAnimalGatherRow, EnvAnimalWeightRow, MonsterAffixRow,
-    MonsterCurveRow, MonsterDescribeRow, MonsterMultiPlayerRow, MonsterRow,
+    MonsterCurveRow, MonsterDescribeRow, MonsterMultiPlayerRow, MonsterRow, MonsterSpecialNameRow,
 };
 use crate::excel::npc::NpcRow;
 use crate::excel::player::{
@@ -259,6 +259,7 @@ const TRIGGER_EXCEL: &str = "ExcelBinOutput/TriggerExcelConfigData.json";
 const MONSTER_EXCEL: &str = "ExcelBinOutput/MonsterExcelConfigData.json";
 const MONSTER_CURVE_EXCEL: &str = "ExcelBinOutput/MonsterCurveExcelConfigData.json";
 const MONSTER_DESCRIBE_EXCEL: &str = "ExcelBinOutput/MonsterDescribeExcelConfigData.json";
+const MONSTER_SPECIAL_NAME_EXCEL: &str = "ExcelBinOutput/MonsterSpecialNameExcelConfigData.json";
 const ANIMAL_DESCRIBE_EXCEL: &str = "ExcelBinOutput/AnimalDescribeExcelConfigData.json";
 const MONSTER_AFFIX_EXCEL: &str = "ExcelBinOutput/MonsterAffixExcelConfigData.json";
 const MONSTER_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/MonsterMultiPlayerExcelConfigData.json";
@@ -437,6 +438,8 @@ pub struct MonsterTables {
     pub curves: Table<MonsterCurveRow>,
     /// Keyed by `MonsterRow::describe_id`.
     pub describes: Table<MonsterDescribeRow>,
+    /// Keyed by `MonsterDescribeRow::special_name_lab_id`.
+    pub special_names: MultiTable<MonsterSpecialNameRow>,
     pub animal_describes: Table<AnimalDescribeRow>,
     pub affixes: Table<MonsterAffixRow>,
     pub multi_players: Table<MonsterMultiPlayerRow>,
@@ -1054,6 +1057,10 @@ impl MonsterTables {
             monsters: load.table(MONSTER_EXCEL, monsters),
             curves: load.read_table(MONSTER_CURVE_EXCEL),
             describes: load.read_table(MONSTER_DESCRIBE_EXCEL),
+            special_names: MultiTable::from_rows(
+                MONSTER_SPECIAL_NAME_EXCEL,
+                load.rows(MONSTER_SPECIAL_NAME_EXCEL),
+            ),
             animal_describes: load.read_table(ANIMAL_DESCRIBE_EXCEL),
             affixes: load.read_table(MONSTER_AFFIX_EXCEL),
             multi_players: load.read_table(MONSTER_MULTI_PLAYER_EXCEL),
@@ -1069,9 +1076,14 @@ impl MonsterTables {
         if self.animal_describes.contains(monster_id.0) {
             return Some(monster_id.0);
         }
+        self.type_describe(monster_id).map(|row| row.id)
+    }
+
+    /// Official `getMonsterTypeId` then `findMonsterDescribeExcelConfig`; never an animal's.
+    pub fn type_describe(&self, monster_id: MonsterId) -> Option<&MonsterDescribeRow> {
         let digits = monster_id.0.to_string();
         let type_id = digits.get(1..6)?.parse().ok()?;
-        self.describes.contains(type_id).then_some(type_id)
+        self.describes.get(type_id)
     }
 
     /// Official `getMonsterTagsSet`: the monster's non-zero capture types.
@@ -1088,6 +1100,7 @@ impl MonsterTables {
             self.monsters.len(),
             self.curves.len(),
             self.describes.len(),
+            self.special_names.len(),
             self.animal_describes.len(),
             self.affixes.len(),
             self.multi_players.len(),
@@ -1701,6 +1714,44 @@ mod tests {
         assert_eq!(describe(21010101), Some(10101));
         assert_eq!(describe(21010201), None);
         assert_eq!(describe(10101), None);
+    }
+
+    #[test]
+    fn a_type_describe_is_the_row_of_digits_two_to_six_of_the_monster_id() {
+        let tables = MonsterTables {
+            describes: Table::from_rows("describes", parse(r#"[{"id": 201, "titleID": 1201}]"#))
+                .unwrap(),
+            animal_describes: Table::from_rows("animals", parse(r#"[{"id": 28020307}]"#)).unwrap(),
+            ..MonsterTables::default()
+        };
+        let title = |id| tables.type_describe(MonsterId(id)).map(|row| row.title_id);
+
+        assert_eq!(title(20020101), Some(1201));
+        assert_eq!(title(20020102), Some(1201));
+        assert_eq!(title(21010101), None);
+        assert_eq!(title(28020307), None);
+        assert_eq!(title(201), None);
+    }
+
+    #[test]
+    fn special_names_group_by_their_lab() {
+        let rows = parse(
+            r#"[{"specialNameID": 2120101, "specialNameLabID": 1201},
+                {"specialNameID": 10002, "specialNameLabID": 10001},
+                {"specialNameID": 10001, "specialNameLabID": 10001}]"#,
+        );
+        let names: MultiTable<MonsterSpecialNameRow> = MultiTable::from_rows("names", rows);
+        let lab = |id| -> Vec<u32> {
+            names
+                .get(id)
+                .iter()
+                .map(|row| row.special_name_id)
+                .collect()
+        };
+
+        assert_eq!(lab(1201), [2120101]);
+        assert_eq!(lab(10001), [10002, 10001]);
+        assert!(lab(3001).is_empty());
     }
 
     #[test]

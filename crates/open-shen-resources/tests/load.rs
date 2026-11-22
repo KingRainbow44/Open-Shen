@@ -366,6 +366,7 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
         ["MonsterAffix_Fixture"]
     );
     assert_eq!(monster.multi_players.len(), 1);
+    assert_eq!(monster.special_names.get(1001)[0].special_name_id, 100101);
     assert!(monster.animal_describes.contains(28010201));
     let lizard = monster
         .env_animal_gathers
@@ -2228,6 +2229,17 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
         (3001, 3001)
     );
     assert_eq!(monster.animal_describes.len(), 482);
+    let eye_of_the_storm = monster.type_describe(MonsterId(20020101)).unwrap();
+    assert_eq!(
+        (
+            eye_of_the_storm.title_id,
+            eye_of_the_storm.special_name_lab_id
+        ),
+        (1201, 1201)
+    );
+    let lab = monster.special_names.get(1201);
+    assert_eq!(lab.len(), 1);
+    assert_eq!(lab[0].special_name_id, 2120101);
     let describe_id = |id| monster.creature_describe_id(MonsterId(id));
     assert_eq!(describe_id(28020307), Some(28020307));
     assert_eq!(describe_id(21010101), Some(10101));
