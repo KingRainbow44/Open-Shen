@@ -1938,3 +1938,10 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-21-2026] (20:51:30) The owner's first `SceneUnlockFacts` write sends no force notifies either, as official
   sends forces only from `unlockForce` and `lockForce`. The home and force tests now prime the
   facts first, so each covers its own rule (the home test fails with the big-world check removed).
+- [11-21-2026] (21:17:39) On `fix/game-home-follow-ups`: the scene list inside a home is still
+  not built. The home world can see the owner's `SceneUnlockFacts` (032 writes them on the
+  owner's spawn in any world), but not the owner's scene tag ops: the owner enters its home as a
+  `Guest` (20:04:31 above), so its `OwnedWorld` stays dormant there and `active_scene_tags` reads
+  only the defaults. Blocked on carrying the tag ops into the home (a `Player` scope copy, or the
+  owner's big world part decoded in its home), and on 033's home entry for any player to be in a
+  home at all.
