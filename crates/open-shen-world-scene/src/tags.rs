@@ -6,7 +6,7 @@ use open_shen_resources::SceneRow;
 use open_shen_types::{SceneId, SceneType};
 use tracing::debug;
 
-use crate::area::world_scene_info_list;
+use crate::area::broadcast_world_scene_list;
 use crate::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use crate::error::SceneError;
 use crate::events::{LevelTagChanged, SceneTagChanged};
@@ -293,8 +293,7 @@ fn apply_scene_tag_ops(world: &mut World, ops: &[(SceneId, SceneTagOp)]) {
         );
     }
     if !scenes.is_empty() && world.resource::<WorldOwner>().kind == WorldKind::Big {
-        let list = world_scene_info_list(world);
-        send(world, Recipient::World { except: None }, list);
+        broadcast_world_scene_list(world, None);
     }
     for &(scene_id, op) in ops {
         let changed = SceneTagChanged {
@@ -353,6 +352,7 @@ mod tests {
 
     use super::*;
     use crate::enter::Entering;
+    use crate::events::WorldSceneListSent;
     use crate::kind::SceneKind;
     use crate::scene::despawn_scene;
     use crate::testing;
@@ -505,6 +505,11 @@ mod tests {
         assert_eq!(lists[0].0, Recipient::World { except: None });
         assert_eq!(lists[0].1.info_list[0].scene_tag_id_list, all);
         harness.settle();
+        let handed = WorldSceneListSent {
+            owner: harness.owner,
+            list: lists[0].1.clone(),
+        };
+        assert_eq!(harness.events::<WorldSceneListSent>(), [handed]);
         assert_eq!(
             harness.events::<SceneTagChanged>(),
             [SceneTagChanged {

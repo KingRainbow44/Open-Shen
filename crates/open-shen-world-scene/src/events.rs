@@ -1,4 +1,5 @@
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::PlayerWorldSceneInfoListNotify;
 use open_shen_types::{GroupId, Guid, PointId, QuestId, SceneId, Uid};
 
 use crate::cutscene::CutSceneOutcome;
@@ -26,6 +27,15 @@ pub struct SceneTagChanged {
 }
 
 impl Event for SceneTagChanged {}
+
+/// The big world sent its owner's scene list; the game carries it to the owner's loaded home.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WorldSceneListSent {
+    pub owner: Uid,
+    pub list: PlayerWorldSceneInfoListNotify,
+}
+
+impl Event for WorldSceneListSent {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LevelTagChanged {
