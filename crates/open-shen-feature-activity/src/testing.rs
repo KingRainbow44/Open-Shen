@@ -12,10 +12,10 @@ use open_shen_player_watcher::report;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    ActivityCondItem, ActivityCondRow, ActivityTables, ActivityWatcherRow, AvatarTables,
-    DropTables, ItemTables, LogicType, MaterialRow, NewActivityCondType, NewActivityRow,
-    NewActivityType, QuestTables, ResourcePack, RewardRow, ScoreRewardRow, Table, TriggerConfig,
-    TypeName, WatcherTriggerType, WeaponTables,
+    ActivityCondItem, ActivityCondRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
+    AvatarTables, DropTables, ItemTables, LogicType, MaterialRow, NewActivityCondType,
+    NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow, ScoreRewardRow, Table,
+    TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, DungeonId, ItemCount, ItemId, ItemType, Retcode, RewardId, Uid, UnixMillis,
@@ -58,6 +58,8 @@ pub(crate) const VAR_KEY: u32 = 9;
 pub(crate) const DUNGEON: DungeonId = DungeonId(4_501);
 pub(crate) const SCORE_100: u32 = 5_072_101;
 pub(crate) const SCORE_200: u32 = 5_072_102;
+pub(crate) const PUSH_TIP: u32 = 5_072_001;
+pub(crate) const OTHER_PUSH_TIP: u32 = 5_073_001;
 
 pub(crate) const GEM: ItemId = ItemId(9001);
 /// Above `GEM` and in no material table.
@@ -155,6 +157,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
         score,
         reward_id,
     };
+    let tip = |push_tips_id, activity_id| ActivityPushTipsRow {
+        push_tips_id,
+        activity_id,
+    };
+    let tips = vec![tip(PUSH_TIP, BANNER), tip(OTHER_PUSH_TIP, OTHER)];
 
     ActivityTables {
         activities: Table::from_rows("activities", vec![banner, other]).unwrap(),
@@ -168,6 +175,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             ],
         )
         .unwrap(),
+        push_tips: Table::from_rows("push tips", tips).unwrap(),
         ..ActivityTables::default()
     }
 }

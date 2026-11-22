@@ -66,7 +66,8 @@ and the save parts.
   suite pick that changes the saved suite and after the suites), `GroupReload`,
   `load_around_anchors`, validity, `load_group` (with official `cleanBin` when the suite pick
   changes the saved suite or finds it gone, which also drops the saved extra suites),
-  `unload_group`, `clear_group_bin` (official
+  `unload_group`, `block_group_script` (any scene's cached block group script by id, official
+  `LuaConfigMgr`), `clear_group_bin` (official
   `clearGroupBin`, also what an `UnregisterCleared` group's unload does; no save stores such a
   group), the unload pass, dropping a despawning scene's groups from 039's `despawning` hook
   (the pass sweeps any left over), the seeds or block store choice, the chunk of a group loaded while Lua runs (loaded in
@@ -111,6 +112,11 @@ and the save parts.
     unverified.
   - [ ] **In-game:** walk to (-4364, 224, -3816) in scene 3; the debug log shows
     `group 133217118 weathers [0] at climate 1: held back`, as weather area 3118 is sunny there.
+- `src/origin.rs`: `OriginOwner`, `origin_owner` (a member of a `force_clean_sub_entity` group is
+  its own origin), `inherit_origin_owner` (a groupless spawn takes its owner's, first clearing
+  an origin already holding more than 100, official `addSubEntityIdToOriginOwnerMap`) and
+  `del_sub_entities` (official `delSubEntityIdByOriginOwnerConfigId`: despawns that member's
+  live sub-entities, nothing in a group without the flag).
 - `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`, at most once per 5 s
   per member, answered with `ExecuteGroupTriggerRsp`'s retcode) and the
   `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`, and

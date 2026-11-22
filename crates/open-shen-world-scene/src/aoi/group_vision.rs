@@ -19,6 +19,8 @@ pub struct GroupVisionTypes {
     regions: BTreeMap<Entity, BTreeSet<u32>>,
     /// The region types the scene's mutex table leaves standing.
     active: BTreeSet<u32>,
+    /// Official `is_region_group_vision_active_`; a new scene starts with it on.
+    region_vision: bool,
     final_set: BTreeSet<u32>,
 }
 
@@ -28,6 +30,7 @@ impl Default for GroupVisionTypes {
             own: BTreeSet::from([DEFAULT_TYPE]),
             regions: BTreeMap::new(),
             active: BTreeSet::new(),
+            region_vision: true,
             final_set: BTreeSet::from([DEFAULT_TYPE]),
         }
     }
@@ -52,7 +55,10 @@ impl GroupVisionTypes {
     }
 
     fn recalc(&mut self) {
-        self.final_set = self.own.union(&self.active).copied().collect();
+        self.final_set = self.own.clone();
+        if self.region_vision {
+            self.final_set.extend(self.active.iter().copied());
+        }
     }
 }
 
@@ -149,9 +155,19 @@ pub fn del_region_group_vision_types(
     });
 }
 
-/// Official `resetPlayerViewMgr` on a scene change: the default set and no region sets.
+/// Official `setRegionGroupVisionActive`: off, region sets still count but join no final set.
+pub fn set_region_group_vision(world: &mut World, player: Entity, active: bool) {
+    update(world, player, |held| held.region_vision = active);
+}
+
+/// Official `resetPlayerViewMgr` on a goto: the default sets; the region switch stays.
 pub(crate) fn clear_group_vision_types(world: &mut World, player: Entity) {
-    update(world, player, |held| *held = GroupVisionTypes::default());
+    update(world, player, |held| {
+        *held = GroupVisionTypes {
+            region_vision: held.region_vision,
+            ..GroupVisionTypes::default()
+        }
+    });
 }
 
 #[cfg(test)]
@@ -241,6 +257,35 @@ mod tests {
 
         del_region_group_vision_types(&mut world, player, source, &mutex);
         assert!(holds_group_vision_type(&world, player, 321004));
+    }
+
+    #[test]
+    fn forbidding_region_vision_keeps_region_sets_out_until_reverted() {
+        let (mut world, player) = player();
+        let [early, late] = [world.spawn_empty().id(), world.spawn_empty().id()];
+        add_region_group_vision_types(&mut world, player, early, set(&[5]), &NO_MUTEX);
+
+        set_region_group_vision(&mut world, player, false);
+        assert!(!holds_group_vision_type(&world, player, 5));
+        add_region_group_vision_types(&mut world, player, late, set(&[6]), &NO_MUTEX);
+        add_group_vision_types(&mut world, player, &set(&[7]));
+        assert!(!holds_group_vision_type(&world, player, 6));
+        assert!(holds_group_vision_type(&world, player, 7));
+
+        set_region_group_vision(&mut world, player, true);
+        assert!(holds_group_vision_type(&world, player, 5));
+        assert!(holds_group_vision_type(&world, player, 6));
+    }
+
+    #[test]
+    fn a_goto_clear_keeps_region_vision_forbidden() {
+        let (mut world, player) = player();
+        let region = world.spawn_empty().id();
+        set_region_group_vision(&mut world, player, false);
+
+        clear_group_vision_types(&mut world, player);
+        add_region_group_vision_types(&mut world, player, region, set(&[5]), &NO_MUTEX);
+        assert!(!holds_group_vision_type(&world, player, 5));
     }
 
     #[test]

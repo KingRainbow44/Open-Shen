@@ -57,6 +57,8 @@ pub struct BlockGroupEntry {
     pub unload_when_disconnect: bool,
     pub is_ignore_world_level_revise: bool,
     pub is_load_by_vision_type: bool,
+    /// Official `is_force_clean_sub_entity`: the group tracks what its members' summons spawn.
+    pub force_clean_sub_entity: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -197,6 +199,7 @@ fn group_entry(reader: &TableReader) -> Result<BlockGroupEntry, LuaError> {
         unload_when_disconnect: reader.flag("unload_when_disconnect")?,
         is_ignore_world_level_revise: reader.flag("is_ignore_world_level_revise")?,
         is_load_by_vision_type: reader.flag("is_load_by_vision_type")?,
+        force_clean_sub_entity: reader.flag("force_clean_sub_entity")?,
     })
 }
 
@@ -417,7 +420,7 @@ mutex_table = {
             "Scene/3/scene3_block3001.lua",
             r#"
 groups = {
-	{ id = 133001001, area = 2, pos = { x = 1948.522, y = 194.834, z = -1612.977 }, dynamic_load = true, is_replaceable = { value = true, version = 3, new_bin_only = true }, business = { type = 4 } },
+	{ id = 133001001, area = 2, pos = { x = 1948.522, y = 194.834, z = -1612.977 }, dynamic_load = true, force_clean_sub_entity = true, is_replaceable = { value = true, version = 3, new_bin_only = true }, business = { type = 4 } },
 	{ id = 133003124, refresh_id = 1001, area = 1, pos = { x = 2282.443, y = 247.187, z = -1448.715 }, life_cycle = { { from = 0, to = 6 }, { from = 18, to = 24 } }, weathers = { 0, 2 }, rely_start_world_level_limit_activity_id = 5085, vision_type = 32130003, load_strategy = 1, is_load_by_vision_type = true }
 }
 "#,
@@ -438,6 +441,7 @@ groups = {
         );
         assert_eq!(first.business_type, Some(4));
         assert!(first.life_cycle.is_empty());
+        assert!(first.force_clean_sub_entity);
 
         let second = &block.groups[1];
         assert_eq!(second.replaceable, None);
@@ -449,6 +453,7 @@ groups = {
         assert_eq!(second.vision_type, Some(32130003));
         assert_eq!(second.load_strategy, Some(1));
         assert!(second.is_load_by_vision_type);
+        assert!(!second.force_clean_sub_entity);
     }
 
     #[test]

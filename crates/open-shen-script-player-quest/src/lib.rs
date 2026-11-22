@@ -18,6 +18,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_script::PLUGIN);
     r.add(open_shen_player_quest::PLUGIN);
     r.init_world(init);
+    r.on_event(quest::on_item_giving_finished);
 }
 
 /// Runs after the core's `init`, so `ScriptLib` exists when this installer binds into it.

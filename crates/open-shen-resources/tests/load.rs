@@ -377,6 +377,9 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
     };
     assert_eq!(firefly.env_type, "ENVIRONMENT_FIREFLY");
     assert_eq!(firefly.weights[0].animal_id, 70590008);
+    let lizard_tags = monster.capture_tags(MonsterId(28010201));
+    assert_eq!(lizard_tags.into_iter().collect::<Vec<_>>(), [1001, 1002]);
+    assert!(monster.capture_tags(MonsterId(21010101)).is_empty());
     assert!(resources.npc().npcs.contains(NpcId(1)));
     let challenge = resources.dungeon().challenges.get(1).unwrap();
     assert_eq!(challenge.challenge_type, "CHALLENGE_KILL_COUNT");
@@ -725,6 +728,7 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     );
     assert!(weather.areas[&9].holds_height(400.0));
     assert!(!weather.areas[&9].holds_height(99.0));
+    assert_eq!(scene.climate_areas[&SceneId(3)].areas, [(2, 1)].into());
     let zones = &scene.environment_zones[&SceneId(3)];
     let ambush = zones.find(4, Vec3::new(100.0, 0.0, 150.0), ZONE_AMBUSH_MONSTER);
     assert_eq!(ambush.map(|zone| zone.zone_bits), Some(ZONE_AMBUSH_MONSTER));
@@ -2001,6 +2005,9 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert!(scene.world_area_shapes[&SceneId(1)].level1.is_empty());
     assert_eq!(scene.weather_areas.len(), 85);
     assert_eq!(scene.environment_zones.len(), 3);
+    assert_eq!(scene.climate_areas.len(), 23);
+    assert_eq!(scene.climate_areas[&SceneId(20114)].areas, [(1, 3)].into());
+    assert_eq!(scene.climate_areas[&SceneId(3)].areas.len(), 15);
     let teyvat_zones = &scene.environment_zones[&SceneId(3)];
     let ambush = teyvat_zones
         .zones
@@ -2251,6 +2258,12 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
         .exclude_weathers;
     assert_eq!(excluded, "雨,雷雨,雪");
     assert_eq!(monster.env_animal_weights.len(), 15);
+    assert_eq!(monster.captures.len(), 151);
+    let crab_tags = monster.capture_tags(MonsterId(28030301));
+    assert_eq!(
+        crab_tags.into_iter().collect::<Vec<_>>(),
+        [1001, 1002, 1003]
+    );
     let grass = monster
         .env_animal_weights
         .iter()

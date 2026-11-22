@@ -11,7 +11,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 ---
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_scene` with `InternalBuild`.
-- `proto/save.proto`: Save parts `ScenePresenceCompBin` and `OwnedWorldCompBin`; pinned by
+- `proto/save.proto`: Save parts `ScenePresenceCompBin` and `OwnedWorldCompBin` (a scene's
+  weather and climate areas in `SceneWeatherAreasBin`); pinned by
   `proto/schema.lock`.
 - `src/aoi/anchor.rs`: `LoadAnchor` and `set_anchor`, where 046 loads groups for a player.
 - `src/aoi/batch.rs`: Appear and disappear pushes per player, background avatars and last
@@ -31,8 +32,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     of the puzzle area returns the view to the avatar.
 - `src/aoi/group_vision.rs`: `GroupVisionType` on group members, the player's
   `GroupVisionTypes` (own set, region sets, final set), `VisionTypeMutex` (a held region source
-  type hides its targets from the region sets), the set, add, del and reset calls and
-  `holds_group_vision_type`.
+  type hides its targets from the region sets), the set, add, del and reset calls,
+  `set_region_group_vision` (official `setRegionGroupVisionActive`: off keeps region sets out of
+  the final set; a goto keeps the switch, a new scene drops it) and `holds_group_vision_type`.
   - [ ] **In-game:** walk into a region with a `vision_type_list`, then a group with that vision
     type appears; walking out hides it again.
   - [ ] **In-game:** in scene 3 near x -3721, z -3162 (group 133213025), stand inside region
@@ -91,6 +93,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** reach a quest step whose script calls `MoveAvatarByPointArray`; the avatar
     travels along the path facing its way with its effect and ends at the last point, and a
     co-op partner sees the same movement.
+- `src/climate.rs`: `climate_area_type` and `modify_climate_area` (official
+  `getClimateTypeByClimateAreaId` and `modifyClimateAreaType`) over 017's climate area types and
+  the scene's `WeatherAreas` climate state; type 0 closes an area. No climate meter reacts yet.
 - `src/config.rs`: `WorldSceneConfig` and `SpeedCheckConfig`, the `[game.world]` switches.
 - `src/cutscene.rs`: `play_cut_scene` (`CutSceneBeginNotify`), `CutSceneWait` on the scene with
   its timer, the `CutSceneFinishNotify` handler, `player_left` from `leave_scene`,
@@ -139,8 +144,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/enter/membership.rs`: `ScenePresence`, `join_scene` (its `InfoHooks::joining` hooks run
   before the field is placed from `ActiveTeam`, its `joined` hooks last, then the field's current
   avatar follows any `ActiveTeam` change they made),
-  `leave_scene`, `leave_world` (the rest get `WorldPlayerInfoNotify`, then
-  `SceneTeamUpdateNotify` without the leaver), weapon id reservation.
+  `leave_scene` (drops `GroupVisionTypes`, official's new view per scene), `leave_world` (the
+  rest get `WorldPlayerInfoNotify`, then `SceneTeamUpdateNotify` without the leaver), weapon id
+  reservation.
   - [x] **In-game:** in co-op, the guest leaves; the guest's avatar vanishes at once.
   - [x] **In-game:** with two 7.2 clients, B kicks A, then A joins again and returns to its own
     world; each time B's party list drops A's avatars at once.
@@ -234,7 +240,10 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   no series removes none, and only the new tag's scene tag lists apply) with their
   `SceneDataNotify` and `LevelTagDataNotify`, `current_level_tags` (the changed tags plus each
   untouched subgroup's initial tag), and the terrain reload (each scene player jumps in place)
-  after an op on a tag without `isSkipLoading`.
+  after an op on a tag without `isSkipLoading`; `change_level_tag_jumping` with a `TerrainJump`
+  (official `LevelTagChangeParam`) reloads the level tag's scene when the tag adds or removes a
+  scene tag there, even a skip-loading one, the n-th player to the n-th spot with the jump's
+  rotation.
   - [ ] **In-game:** log in with a fresh account and open the map; every map layer a fresh
     official account shows is there, those of default tags with a cond included.
   - [ ] **In-game:** needs a level tag admin command first (no stock command changes one; official's

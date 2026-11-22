@@ -36,16 +36,24 @@ unbound name.
   the started queries) over 047's `challenge` module.
   - [ ] **In-game:** start a timed open-world challenge (kill the enemies within the time); the
     challenge UI counts kills and time, success spawns the reward chest.
-- `src/fns/client.rs`: `ShowReminder` (`DungeonShowReminderNotify` to the scene) and
-  `ShowReminderRadius` (to players whose current avatar is inside the radius); the common tips
-  and `ShowCommonPlayerTips` (to the owner), `ShowClientGuide`, `ShowClientTutorial`,
+- `src/fns/client.rs`: `ShowReminder` (`DungeonShowReminderNotify` to the scene),
+  `ShowReminderRadius` (to players whose current avatar is inside the radius) and
+  `ShowReminderByUid` (to each listed uid in the scene, -1 for a list that does not read); the
+  common tips and `ShowCommonPlayerTips` (to the owner), `ShowClientGuide`, `ShowClientTutorial`,
   `ShowTemplateReminder`, `AssignPlayerShowTemplateReminder` (to each listed uid in the scene),
   `RevokePlayerShowTemplateReminder` (`is_revoke`; the whole scene without a `uid_vec` key),
+  `AssignPlayerUidOpNotify` (`NormalUidOpNotify` to each `target_uid_list` uid in the scene; all
+  five keys required, as official's one `getTableValue`),
   `SendServerMessageByLuaKey` (always -1, no lua key map), `ScenePlaySound`,
   `NotifyAllPlayerPerformOperation`,
   `SetPlayerInteractOption`, `SetEnvironmentEffectState` and the two camera looks, a delayed
   look waiting as `PendingCameraLook` on the scene, the template look leaving its timing to the
   template (-1); the `KeepRotType` Lua global.
+  - [ ] **In-game:** blocked until something registers group 133003101 (scene 3): it is a
+    `dynamic_load` group of the 3.2 photograph activity (gallery 29011), and no quest or stock
+    command registers it, so `tp 2404 313 -1686 3` loads nothing yet. Once loaded, pick the photo
+    worktop's option on gadget 101001; reminder 600158 shows, from `ShowReminderByUid`.
+    `IsWidgetEquipped` is still an unbound stub reading false, so it shows whatever is equipped.
   - [ ] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
     axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back.
   - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (its
@@ -76,6 +84,10 @@ unbound name.
     the reminder shows. Waits on the Lantern Rite salvage bundle 20104102 loading the
     `dynamic_load` group, and on `GetLanternRiteValue` (an M8 stub returning -1, so the start
     condition fails until it is bound).
+  - [ ] **In-game:** in co-op hide and seek at group 133002121 (`tp 2068 235 -447 3`), wait for
+    the `energy` time axis during the hunt (about 80 s in, then about 160 s, each give or take
+    30 s); a new energy orb spawns and every player sees the energy drop tip for 3 s (param
+    index 12). Waits on its activity: the group is `dynamic_load` and runs a gallery.
   - [ ] **In-game:** in the scene 20154 boss dungeon, stand outside region 1008 of group
     220154001 (28 m around x 0, z -1.5) when monster 1001 starts its battle; warning reminder
     214 shows, and walking into region 1008 clears it at once (`RevokePlayerShowTemplateReminder`,
@@ -90,8 +102,13 @@ unbound name.
     away shows nothing: the trigger runs once, at load. Waits on its quest: the group is
     `dynamic_load` (058 calling 046's `register_dynamic_group`).
 - `src/fns/entity.rs`: `KillEntityByConfigId`, `RemoveEntityByConfigId`, `KillGroupEntity`,
+  `DelAllSubEntityByOriginOwnerConfigId` (world-group's `del_sub_entities` on the own group),
   `GetEntityType`, `GetEntityIdByConfigId`, `GetConfigIdByEntityId`, `GetGroupIdByEntityId`,
   `GetPosByEntityId`, `GetRotationByEntityId`.
+  - [ ] **In-game:** `tp 5 1 0 33743` (group 233743007's block anchor), start the monster tide
+    of that `force_clean_sub_entity` group and let monsters 7009, 7011, 7021 and 7022 fire; when
+    the tide's 12th monster dies, every bullet and field those four left in the arena vanishes
+    at once. Waits on scene 33743 loading through `tp` and on its challenge start.
   - [ ] **In-game:** finish the challenge of group 133001047; its `CHALLENGE_SUCCESS` action calls
     `KillGroupEntity` with `GROUP_KILL_MONSTER` and the group's monsters die. Waits on 047's
     challenges, 049's monster builder and its quest: the group is `dynamic_load` (058 calling
@@ -117,13 +134,24 @@ unbound name.
     when the last step is done.
 - `src/fns/level_tag.rs`: `ChangeToTargetLevelTag` (world-scene's `change_level_tag` on the
   row's scene; 564 for a current tag, a series' untouched initial tag included, 563 in
-  cooldown) and `LevelTagCooldown` (official's per series `changeCd` and the
-  five-changes-in-10-s burst rule, not saved).
+  cooldown), `ChangeToTargetLevelTagWithParamTable` (the same with a `TerrainJump` to the four
+  spots around `pos`, -1 for a missing `pos` or a spot outside the row scene's layout),
+  `GetCurrentLevelTagVec` (the series' current tags, `{}` for no series),
+  `IsLevelTagChangeInCD` (true with no owner or no series) and `LevelTagCooldown` (official's
+  per series `changeCd` and the five-changes-in-10-s burst rule, not saved).
   - [ ] **In-game:** in scene 5, finish quest 7217746 with group 155005017 on suite 2; its
     `QUEST_FINISH_17005` trigger changes level tag 1 (day, series 1's initial tag) to 2 (night),
-    and the scene turns to night lighting. Level tags of other series set earlier stay. The
-    Vanarana dream stone (group 133301306) is not a check yet: it reads
-    `GetCurrentLevelTagVec`, still a catalogue stub, and stops before the change.
+    and the scene turns to night lighting. Level tags of other series set earlier stay.
+  - [ ] **In-game:** `tp -181 236 3471 3` (Vanarana dream stone, group 133301306), run
+    `quest accept 7302525 --force` so the stone unlocks (state 201), then use the stone;
+    `GetCurrentLevelTagVec` reads series 12's tag 38 (`3.0_Dream`), the change to 39 plays a
+    short loading screen and Vanarana shows its reality state.
+  - [ ] **In-game:** `tp 333 120 307 9` (Golden Apple, group 199001071), run
+    `quest accept 4006809 --force` and `quest finish 4006809` (its exec changes to level tag 16,
+    scene tag 1015), then `quest accept 4007010 --force` and `quest finish 4007010` (the group to
+    suite 3, which holds the drum portal); use the drum portal (gadget 71016); a short loading
+    screen plays and the avatar lands near x 337.5, z 305.9 facing yaw -82.7, the level tag now
+    17 (`ChangeToTargetLevelTagWithParamTable`).
 - `src/fns/log.rs`: `PrintContextLog`, `PrintLog`, `PrintGroupWarning`.
 - `src/fns/mod.rs`: The core's installer list.
 - `src/fns/player.rs`: `MarkPlayerAction`, `MarkGroupLuaAction` (telemetry, `trace!`),
@@ -167,6 +195,9 @@ unbound name.
   `GetGameTimePassed`, `GetServerTimeByDate`, `GetServerTimeByWeek`, `GetGmtOffset` (the region
   offset from player-core's `DailyRules`), `GetSceneTimeSeconds`, `GetTimeOffsetSec`,
   `SetWeatherAreaState` (world-scene's open and close on the frame's scene, -1 when unchanged),
+  `CloseClimateArea` and `ModifyClimatePolygonParamTable` (world-scene's climate area types on
+  the frame's scene, -1 for a missing key or an area with no config, 0 when the type already
+  matches; no climate meter reacts yet, so nothing shows in game),
   `EnterWeatherArea` (world-scene's `enter_weather_area` for the context player, -1 when the area
   is not open or the player is offline), `AddSceneTag`, `DelSceneTag`, `CheckSceneTag`
   (world-scene's tags for the owner's world, scene 0 the frame's, -1 or false for a transient
@@ -194,11 +225,18 @@ unbound name.
 - `src/fns/vision.rs`: Eye points (`SetPlayerEyePoint`, `SetPlayerEyePointStream`,
   `SetPlayerEyePointLOD`, `ClearPlayerEyePoint`, official `SetPlayerEyePointImpl`: the own
   group's small region, the big one by config) and group vision types (`Set`, `Add`,
-  `DelPlayerGroupVisionType` over a uid list, `GetPlayerGroupVisionType` reading the final set).
+  `DelPlayerGroupVisionType` over a uid list, `GetPlayerGroupVisionType` reading the final set,
+  `ForbidPlayerRegionVision` and `RevertPlayerRegionVision` on one uid, -1 for a uid not in the
+  scene).
   - [ ] **In-game:** in group 133304042 (scene 3, Sumeru, near x -1489, z 2360), start the
     mechanism whose lua notify runs `SetPlayerEyePoint(context, 42008, 42008)`; the camera holds
     at region 42008 and the entities there load, and once it notifies 42010 the view returns to
     the avatar.
+  - [ ] **In-game:** in scene 3 at `tp -810 200 3056 3` (group 133302060), start the parkour at
+    its worktop (option 175); its start calls `ForbidPlayerRegionVision`, so groups shown only
+    inside a vision type region stay hidden along the track, and on finish or fail
+    `RevertPlayerRegionVision` shows them again. Waits on its activity: the group is
+    `dynamic_load` and runs gallery 24005 (`StartGallery`).
 - `src/frame.rs`: `CallFrame` (with the running trigger), `FrameSource` (a controller call's
   gadget among them), `CallStack`,
   `current_frame` over 046's `CurrentCall`.

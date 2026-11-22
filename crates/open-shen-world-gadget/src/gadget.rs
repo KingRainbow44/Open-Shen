@@ -15,6 +15,7 @@ use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::load::GroupLoadConfig;
 use open_shen_world_group::member;
+use open_shen_world_group::origin::inherit_origin_owner;
 use open_shen_world_group::records::{
     DeathKind, on_member_died, record_deleted, record_oneoff_death,
 };
@@ -219,6 +220,9 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
     world
         .entity_mut(entity)
         .insert((gadget, GadgetStateComp(spawn.state), begin, spawn.interact));
+    if let Some(owner) = spawn.owner {
+        inherit_origin_owner(world, entity, owner);
+    }
     if world.get::<TalkState>(entity).is_none() {
         let talk = spawn.script.map_or(0, |script| script.talk_state);
         world.entity_mut(entity).insert(TalkState(talk));

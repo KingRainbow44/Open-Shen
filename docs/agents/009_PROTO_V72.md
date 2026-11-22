@@ -1591,3 +1591,82 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `GadgetInteractReq`/`Rsp`, `SelectWorktopOptionReq`/`Rsp`, `NpcTalkReq`/`Rsp`, `PingRsp`,
     `PlayerTimeNotify`, `DungeonEntryInfo`. A cmd id's immediate finds the module's packet switch,
     and the handler shows each offset's use.
+- [11-21-2026] (23:39:01) `fix/proto-v72-field-audit-2`, the next pass over the 11-21-2026
+  (22:56:41) list, player-facing messages first, all from static analysis of the 7.2 client.
+  - Rechecked first: the `GetScenePointRsp` and `ScenePointUnlockNotify` fix holds. Their
+    parsers read 9 and 7 into the lists both handlers pass to the scene point hide setter with
+    the flag clear, and 14 and 10 into lists only registered as known but locked points.
+  - How a field was settled, besides the parser where it decompiles: a client-sent class's
+    writer emits each tag from its offset; where the parser is virtualized, the static
+    constructor builds each list codec with its tag and the size calc pairs it with an offset;
+    a field's handler use (a table lookup, an enum argument, a state switch, the setter another
+    checked field goes to); the v70 mask constants a consumer unmasks with; and the 7.2 field
+    name, which is the same in every class for one real name.
+  - Fixed, golden test seen failing first: `SceneTeamAvatar` `avatar_ability_info` 6 -> 8 and
+    `weapon_ability_info` 8 -> 6; `AvatarEnterSceneInfo` `avatar_ability_info` 5 -> 8 and
+    `weapon_ability_info` 8 -> 5. Both handlers install 8 on the avatar entity and the other on
+    the weapon entity they look up by the weapon guid, so the server's avatar abilities reached
+    the client's weapon slot. Golden tests `v72_scene_team_avatar_takes_the_avatar_abilities_*`
+    and `v72_avatar_enter_scene_info_takes_the_avatar_abilities_*`.
+  - Now client-checked, no change, pinned in `overrides.json`: `PlayerEnterSceneNotify` (the
+    Vector at 14 pairs with the scene id, 15 with `prev_scene_id`; 1, 2, 10 and 1583 by their
+    v70 masks; the parser is virtualized, so 14 and 15 sit at their offsets by the class's field
+    table), `PlayerEnterSceneInfoNotify`, `ItemAddHintNotify` (the popup reads 9 only),
+    `GetPlayerFriendListRsp`, `GadgetInteractReq`, `GadgetInteractRsp`, `NpcTalkRsp`,
+    `PlayerTimeNotify`, `AvatarDataNotify` (each owned list goes to the set its gain notify adds
+    to), `AvatarEquipChangeNotify`, `AvatarUnlockTalentNotify`, `QuestUpdateQuestVarReq`,
+    `QuestUpdateQuestVarRsp`; with the fix, `AvatarEnterSceneInfo` too.
+  - Partly checked: `SceneTeamAvatar` (5, 3 and 9 checked; 549 and 15 are only read together,
+    and the server sends both as the current avatar flag; 2 not settled), `ParentQuest` (1, 5, 8
+    and 14 checked; `is_random` 13 not, the server leaves it unset), `LifeStateChangeNotify` and
+    `AvatarLifeStateChangeNotify` (life state and killer checked; `move_reliable_seq` not),
+    `ChatInfo` (`time` 2 and `to_uid` 6 checked; `sequence` is 15 or 4), `GetScenePointRsp`
+    (`group_unlimit_point_list` 2, as before), `PingRsp` (the client never reads its fields).
+  - Still unchecked (156): `AbilityAppliedModifier`, `AbilityInvokeEntry`,
+    `AbilityInvokeEntryHead`, `Achievement`, `ActivityInfo`, `ActivityScheduleInfo`,
+    `ActivityWatcherInfo`, `AddAranaraCollectionNotify`, `AddNoGachaAvatarCardNotify`,
+    `AddQuestContentProgressReq`, `AdjustWorldLevelRsp`, `AllWidgetDataNotify`,
+    `AnchorPointData`, `AnnounceData`, `AvatarExpeditionBasicInfo`, `AvatarExpeditionItemData`,
+    `AvatarFetterLevelRewardRsp`, `AvatarPromoteGetRewardRsp`, `AvatarSatiationData`,
+    `AvatarSkillDepotChangeNotify`, `BattlePassCycle`, `BattlePassMission`,
+    `BattlePassRewardTag`, `BattlePassSchedule`, `BlossomBriefInfo`, `BlossomScheduleInfo`,
+    `CardProductRewardNotify`, `CityReputationHuntInfo`, `CityReputationInfo`,
+    `ClientCollectorData`, `ClientScriptEventNotify`, `CodexDataFullNotify`,
+    `CodexDataUpdateNotify`, `CombineReq`, `CombineRsp`, `CoopChapter`, `DailyTaskDataNotify`,
+    `DailyTaskInfo`, `DoGachaReq`, `DoGachaRsp`, `DraftGuestReplyInviteNotify`,
+    `DraftGuestReplyTwiceConfirmNotify`, `DraftOwnerInviteNotify`, `DraftOwnerStartInviteRsp`,
+    `DraftOwnerTwiceConfirmNotify`, `DungeonEntryInfo`, `DungeonEntryInfoRsp`,
+    `EnterScenePeerNotify`, `EnterWorldAreaReq`, `EnterWorldAreaRsp`,
+    `EntityFightPropChangeReasonNotify`, `ExecuteGadgetLuaReq`, `ExecuteGroupTriggerReq`,
+    `FinishMainCoopReq`, `FinishMainCoopRsp`, `ForgeQueueData`, `FriendBrief`,
+    `FurnitureMakeCancelReq`, `FurnitureMakeData`, `FurnitureMakeMakeInfo`, `GachaInfo`,
+    `GachaItem`, `GachaWishRsp`, `GalleryStartNotify`, `GeneralMatchInfo`, `GetAllMailRsp`,
+    `GetAuthkeyReq`, `GetAuthkeyRsp`, `GetBattlePassProductRsp`, `GetCityHuntingOfferRsp`,
+    `GetGachaInfoRsp`, `GetOnlinePlayerInfoReq`, `GetPlayerTokenReq`, `GetPlayerTokenRsp`,
+    `GetSignInRewardReq`, `GivingRecord`, `HomeAnimalData`, `HomeAvatarRewardEventInfo`,
+    `HomeBasicInfo`, `HomeBlockArrangementInfo`, `HomeBlockDotPattern`, `HomeBlockFieldData`,
+    `HomeBlockSubFieldData`, `HomeFurnitureData`, `HomeLimitedShopInfo`,
+    `HomeModuleComfortInfo`, `HomeNpcData`, `HomePlantFieldData`, `HomePlantWeedReq`,
+    `HomeResource`, `HomeResourceNotify`, `HomeSceneArrangementInfo`, `HuntingOngoingNotify`,
+    `HuntingPair`, `HuntingRevealClueNotify`, `Investigation`, `InvestigationMonsterInfo`,
+    `InvestigationTarget`, `ItemGivingRsp`, `LevelupCityReq`, `LockedPersonallineData`,
+    `MainCoop`, `MarkMapReq`, `NpcTalkReq`, `OneoffGatherPointDetectorData`,
+    `PersonalLineAllDataRsp`, `PingReq`, `PlayerApplyEnterMpNotify`, `PlayerCookReq`,
+    `PlayerCookRsp`, `PlayerEnterDungeonReq`, `PlayerEyePointStateNotify`,
+    `PlayerHomeCompInfo`, `PlayerLocationInfo`, `PlayerLoginReq`, `PlayerLoginRsp`,
+    `PlayerMatchInfoNotify`, `PlayerMatchSuccNotify`, `PlayerRoutineInfo`,
+    `PlayerStartMatchRsp`, `ProductPriceTier`, `PullPrivateChatReq`, `PullRecentChatReq`,
+    `QuestDestroyNpcReq`, `QuestDestroyNpcRsp`, `SalesmanTakeRewardReq`,
+    `SalesmanTakeRewardRsp`, `SaveMainCoopReq`, `SceneAreaWeatherNotify`, `SceneEntityAiInfo`,
+    `SealBattleProgressNotify`, `SelectWorktopOptionReq`, `Shop`, `ShopGoods`, `SocialDetail`,
+    `StoreWeightLimitNotify`, `TowerAllDataRsp`, `TowerCurLevelRecord`, `TowerEnterLevelRsp`,
+    `TowerFloorRecord`, `TowerLevelStarCondData`, `TowerLevelStarCondNotify`,
+    `TowerMonthlyBrief`, `UnlockPersonalLineRsp`, `UseItemRsp`, `WatcherEventNotify`,
+    `WeaponAwakenRsp`, `WeekendDjinnInfo`, `WidgetCoolDownNotify`, `WidgetCreateLocationInfo`,
+    `WidgetReportReq`, `WidgetSlotData`, `WorldOwnerDailyTaskNotify`, `WorldPlayerDieNotify`,
+    `WorldRoutineInfo`, `WorldRoutineTypeInfo`
+  - Next pass: `ShopGoods` (twenty uint32s; needs the shop view), `EnterScenePeerNotify`,
+    `AvatarSkillDepotChangeNotify`, `NpcTalkReq`, `SelectWorktopOptionReq`,
+    `PlayerEnterDungeonReq`, `DungeonEntryInfoRsp`, `SceneEntityAiInfo`, and the login pair,
+    whose strings only login exercises.
+    A client-sent class's writer settles its whole numbering at once.

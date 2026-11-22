@@ -3,7 +3,7 @@ use open_shen_proto::game::{DelTeamEntityNotify, VisionType};
 use open_shen_types::{EntityCategory, EntityId, SceneId};
 use tracing::debug;
 
-use crate::aoi::{LoadAnchor, Visibility, reset_view, set_anchor};
+use crate::aoi::{GroupVisionTypes, LoadAnchor, Visibility, reset_view, set_anchor};
 use crate::area::CurrentArea;
 use crate::authority::{AuthorityRule, refresh_authority};
 use crate::cutscene;
@@ -288,7 +288,7 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
     leave_weather(world, player);
     world
         .entity_mut(player)
-        .remove::<(LoadAnchor, ScenePresence)>();
+        .remove::<(LoadAnchor, ScenePresence, GroupVisionTypes)>();
     cutscene::player_left(world, presence.scene, uid);
     if own_world(world, player) == OwnWorld::Yes {
         remember_location(world, player, presence.scene_id);
@@ -424,6 +424,25 @@ mod tests {
         }
         let dungeon_scene = harness.world.get::<ScenePresence>(owner).unwrap().scene;
         assert!(team_entity(&harness.world, harness.owner, dungeon_scene).is_some());
+    }
+
+    #[test]
+    fn a_new_scene_turns_forbidden_region_vision_back_on() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let region = harness.world.spawn_empty().id();
+        crate::aoi::set_region_group_vision(&mut harness.world, owner, false);
+
+        harness.transfer(owner, dungeon(), TransferReason::DungeonEnter);
+
+        let types = [5].into_iter().collect();
+        let mutex = crate::aoi::VisionTypeMutex::new();
+        crate::aoi::add_region_group_vision_types(&mut harness.world, owner, region, types, &mutex);
+        assert!(crate::aoi::holds_group_vision_type(
+            &harness.world,
+            owner,
+            5
+        ));
     }
 
     #[test]

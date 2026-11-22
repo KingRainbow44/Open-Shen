@@ -81,6 +81,7 @@ fn record_bin(activity: ActivityId, record: &ActivityRecord) -> ActivityRecordBi
         selected_avatar_reward: record.selected_avatar_reward.unwrap_or(0),
         detail: record.detail.clone(),
         cond_overrides: overrides.collect(),
+        push_tips: record.push_tips.iter().copied().collect(),
         ..ActivityRecordBin::default()
     }
 }
@@ -143,6 +144,7 @@ fn record_from_bin(bin: ActivityRecordBin) -> ActivityRecord {
             .then_some(bin.selected_avatar_reward),
         detail: bin.detail,
         cond_overrides: overrides.collect(),
+        push_tips: bin.push_tips.into_iter().collect(),
     }
 }
 
@@ -186,6 +188,7 @@ mod tests {
             selected_avatar_reward: Some(31),
             detail: vec![1, 2, 3],
             cond_overrides: BTreeMap::from([(ActivityCondId(2), CondActive::Inactive)]),
+            push_tips: BTreeSet::from([2_014_001, 2_014_003]),
         };
         let mut activities = small();
         activities.records.insert(ActivityId(6001), record);

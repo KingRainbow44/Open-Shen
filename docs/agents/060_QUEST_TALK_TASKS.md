@@ -194,7 +194,10 @@ response `ItemGivingRsp { retcode, giving_id, giving_group_id }`. `TakeBackGivin
 returns recorded materials with `GIVING_TAKE_BACK`. Gadget givings are activated by group Lua:
 053's `ActiveGadgetItemGiving(context, giving_id, group_id, config_id)` binding calls
 `activate_gadget(world, player, id, group_id, config_id)` (mechanism 7; official
-`activeGadgetItemGiving`, a ScriptLib function, not a gadget behaviour).
+`activeGadgetItemGiving`, a ScriptLib function, not a gadget behaviour). A gadget hand-in's
+`ItemGivingFinished` names the gadget, and `open-shen-script-player-quest` raises
+`EVENT_GADGET_GIVING_FINISHED` (param1 the config id, param2 the giving id, the player's uid) on
+that group in the player's scene (official `onItemGivingReq`).
 
 ### Daily commissions (`daily/`)
 
@@ -833,3 +836,15 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   is not built: no 7.2 command was recovered, so it is open question 1.
 - [11-21-2026] (15:47:09) Dropped the talk-offered quest in-game check from this list and
   `cond_meet.rs`'s entry: no 7.2 `Server/QuestAccept.json` row has a `COMPLETE_TALK` accept cond.
+- [11-21-2026] (22:34:34) Gadget givings on `feat/script-player-vision-gadget-bindings`:
+  `activate_gadget` (official `activeGadgetItemGiving`: an unknown row or a finished one-off is
+  `FAIL`, else the record restarts with `is_gadget_giving`, its group and config id, its last
+  group kept, and `GivingRecordChangeNotify` carries them; no quest accept, as official), saved in
+  `GivingRecordBin` fields 4 and 5. `ItemGivingReq` refuses a gadget record on a quest giving
+  (official -1). Not built: the take-back materials, so the "need take back first" refusal never
+  fires, and `TakeBackGivingItemReq`. Tests seen failing on `todo!()` first.
+- [11-21-2026] (23:20:59) A gadget hand-in's `ItemGivingFinished` carries its `GadgetGiving`, and
+  053's `open-shen-script-player-quest` raises `EVENT_GADGET_GIVING_FINISHED` on that group in
+  the player's scene (official `onItemGivingReq`). Not built: the offered materials kept on a
+  gadget record (official `material_cnt_map`), read only by the unbuilt take-back; the 7.2
+  `GivingRecord` field for them is unverified. Tests seen failing first. Not run in-game.

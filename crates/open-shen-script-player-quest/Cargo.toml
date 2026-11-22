@@ -14,6 +14,7 @@ open-shen-types = { workspace = true }
 open-shen-world-dungeon = { workspace = true }
 open-shen-world-group = { workspace = true }
 open-shen-world-scene = { workspace = true }
+tracing = { workspace = true }
 
 [dev-dependencies]
 bevy_ecs = { workspace = true }

@@ -12,8 +12,9 @@ use open_shen_proto::game::scene_player_sound_notify::PlaySoundType;
 use open_shen_proto::game::{
     BeginCameraSceneLookNotify, BeginCameraSceneLookWithTemplateNotify, CloseCommonTipsNotify,
     CommonPlayerTipsNotify, DungeonShowReminderNotify, LuaEnvironmentEffectNotify,
-    LuaSetOptionNotify, PerformOperationNotify, ScenePlayerSoundNotify, ShowClientGuideNotify,
-    ShowClientTutorialNotify, ShowCommonTipsNotify, ShowTemplateReminderNotify,
+    LuaSetOptionNotify, NormalUidOpNotify, PerformOperationNotify, ScenePlayerSoundNotify,
+    ShowClientGuideNotify, ShowClientTutorialNotify, ShowCommonTipsNotify,
+    ShowTemplateReminderNotify,
 };
 use open_shen_types::{ConfigId, Uid, Vec3};
 use open_shen_world_group::group::MemberKind;
@@ -38,6 +39,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
 
     bind(lua, lib, "ShowReminder", show_reminder)?;
     bind(lua, lib, "ShowReminderRadius", show_reminder_radius)?;
+    bind(lua, lib, "ShowReminderByUid", show_reminder_by_uid)?;
     bind(lua, lib, "sendShowCommonTipsToClient", show_common_tips)?;
     bind(lua, lib, "sendCloseCommonTipsToClient", close_common_tips)?;
     bind(lua, lib, "ShowClientGuide", show_client_guide)?;
@@ -54,6 +56,12 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         lib,
         "RevokePlayerShowTemplateReminder",
         revoke_player_show_template_reminder,
+    )?;
+    bind(
+        lua,
+        lib,
+        "AssignPlayerUidOpNotify",
+        assign_player_uid_op_notify,
     )?;
     bind(
         lua,
@@ -190,6 +198,29 @@ fn assign_player_show_template_reminder(
             send(cx.world, Recipient::Player(uid), notify.clone());
         } else {
             debug!("template reminder {template_reminder_id}: player {uid} is not in the scene");
+        }
+    }
+
+    Ok(0)
+}
+
+/// Official reads the five keys in one `getTableValue`; each listed uid in the scene gets it.
+fn assign_player_uid_op_notify(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
+    cx.group()?;
+    let listed = |key| list::<u32>(&params, key).map(Option::unwrap_or_default);
+    let notify = NormalUidOpNotify {
+        param_index: required(&params, "param_index")?,
+        param_list: listed("param_list")?,
+        param_uid_list: listed("param_uid_list")?,
+        duration: required(&params, "duration")?,
+        ..NormalUidOpNotify::default()
+    };
+    let targets = listed("target_uid_list")?;
+
+    let scene = cx.frame.scene;
+    for uid in targets.into_iter().map(Uid) {
+        if in_scene(cx.world, scene, uid) {
+            send(cx.world, Recipient::Player(uid), notify.clone());
         }
     }
 
@@ -612,6 +643,29 @@ fn show_reminder(cx: &mut ScriptCx, reminder_id: i64) -> Result<i64, ScriptError
     Ok(0)
 }
 
+/// Official -1 only for a uid list that does not read; uids outside the scene are skipped.
+fn show_reminder_by_uid(
+    cx: &mut ScriptCx,
+    (uids, reminder_id): (BTreeSet<u32>, u32),
+) -> Result<i64, ScriptError> {
+    let scene = cx.frame.scene;
+    let (here, away): (Vec<Uid>, Vec<Uid>) = uids
+        .into_iter()
+        .map(Uid)
+        .partition(|uid| in_scene(cx.world, scene, *uid));
+    if !away.is_empty() {
+        debug!("reminder {reminder_id} skips {away:?}, not in the scene");
+    }
+    if !here.is_empty() {
+        let notify = DungeonShowReminderNotify {
+            reminder_id,
+            ..DungeonShowReminderNotify::default()
+        };
+        send(cx.world, Recipient::Players(here), notify);
+    }
+    Ok(0)
+}
+
 /// `(reminder_id, {x, y, z}, radius)`: players whose current avatar is closer than `radius`.
 fn show_reminder_radius(
     cx: &mut ScriptCx,
@@ -676,8 +730,9 @@ mod tests {
     use open_shen_proto::game::{
         BeginCameraSceneLookNotify, BeginCameraSceneLookWithTemplateNotify, CloseCommonTipsNotify,
         CommonPlayerTipsNotify, DungeonShowReminderNotify, LuaEnvironmentEffectNotify,
-        LuaSetOptionNotify, PerformOperationNotify, ScenePlayerSoundNotify, ShowClientGuideNotify,
-        ShowClientTutorialNotify, ShowCommonTipsNotify, ShowTemplateReminderNotify,
+        LuaSetOptionNotify, NormalUidOpNotify, PerformOperationNotify, ScenePlayerSoundNotify,
+        ShowClientGuideNotify, ShowClientTutorialNotify, ShowCommonTipsNotify,
+        ShowTemplateReminderNotify,
     };
     use open_shen_types::{ConfigId, Uid, Vec3};
     use open_shen_world_group::group::MemberKind;
@@ -829,6 +884,24 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
     }
 
     #[test]
+    fn a_reminder_by_uid_goes_to_each_listed_uid_in_the_scene() {
+        let (_, log, sent) = sent(
+            "Record(context, ScriptLib.ShowReminderByUid(context, { 3, 2, 1, 2 }, 400046))\n\
+             Record(context, ScriptLib.ShowReminderByUid(context, { 3 }, 400047))\n\
+             Record(context, ScriptLib.ShowReminderByUid(context, 1, 400048))\n\
+             Record(context, ScriptLib.ShowReminderByUid(context, { \"a\" }, 400049))",
+        );
+
+        assert_eq!(log, ["7 0", "7 0", "7 -1", "7 -1"]);
+        let reminder = DungeonShowReminderNotify {
+            reminder_id: 400046,
+            ..DungeonShowReminderNotify::default()
+        };
+        let both = Recipient::Players(vec![OWNER, GUEST]);
+        assert_eq!(sent, [outbound(both, reminder)]);
+    }
+
+    #[test]
     fn the_guide_and_a_template_reminder_go_to_the_whole_scene() {
         let (harness, log, sent) = sent(
             "Record(context, ScriptLib.ShowClientGuide(context, \"GuideAvatarFlyInWind\"))\n\
@@ -900,6 +973,38 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
         };
         assert_eq!(log, ["7 -1", "7 -1", "7 -1", "7 -1", "7 -1", "7 0"]);
         assert_eq!(sent, [to_owner(reminder)]);
+    }
+
+    #[test]
+    fn a_uid_op_notify_goes_to_each_target_in_the_scene_and_needs_all_five_keys() {
+        let (_, log, sent) = sent(
+            "Record(context, ScriptLib.AssignPlayerUidOpNotify(context, { param_index = 11, \
+             param_list = { 4 }, param_uid_list = { 2, 1 }, duration = 3, \
+             target_uid_list = { 3, 2, 1 } }))\n\
+             Record(context, ScriptLib.AssignPlayerUidOpNotify(context, { param_index = 12, \
+             param_list = {}, param_uid_list = {}, target_uid_list = { 1 } }))\n\
+             Record(context, ScriptLib.AssignPlayerUidOpNotify(context, { param_list = {}, \
+             param_uid_list = {}, duration = 3, target_uid_list = { 1 } }))\n\
+             Record(context, ScriptLib.AssignPlayerUidOpNotify(context, { param_index = 12, \
+             param_list = {}, param_uid_list = {}, duration = 3 }))\n\
+             Record(context, ScriptLib.AssignPlayerUidOpNotify(context, { param_index = 12, \
+             param_list = { \"x\" }, param_uid_list = {}, duration = 3, target_uid_list = { 1 } }))",
+        );
+        let notify = NormalUidOpNotify {
+            param_index: 11,
+            param_list: vec![4],
+            param_uid_list: vec![2, 1],
+            duration: 3,
+            ..NormalUidOpNotify::default()
+        };
+        assert_eq!(log, ["7 0", "7 -1", "7 -1", "7 -1", "7 -1"]);
+        assert_eq!(
+            sent,
+            [
+                outbound(Recipient::Player(GUEST), notify.clone()),
+                to_owner(notify),
+            ]
+        );
     }
 
     #[test]

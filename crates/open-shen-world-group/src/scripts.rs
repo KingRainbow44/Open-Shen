@@ -615,6 +615,7 @@ mod tests {
             unload_when_disconnect: false,
             is_ignore_world_level_revise: false,
             is_load_by_vision_type: false,
+            force_clean_sub_entity: false,
         }
     }
 

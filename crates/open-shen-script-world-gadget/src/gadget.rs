@@ -6,6 +6,7 @@ use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_player_quest::{QuestTrigger, trigger};
 use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityId, GroupId, SceneId, Vec3};
+use open_shen_world_gadget::wave::wave_layout;
 use open_shen_world_gadget::worktop::Worktop;
 use open_shen_world_gadget::{
     Gadget, GadgetError, Gear, Interactable, del_option, gadget_state, reset_state,
@@ -13,9 +14,12 @@ use open_shen_world_gadget::{
 };
 use open_shen_world_group::group::{FromGroup, Group, GroupMembers, MemberKind};
 use open_shen_world_group::records::GroupRecords;
-use open_shen_world_group::spawn::{SpawnSource, spawn_member_with_values};
-use open_shen_world_group::{GroupError, member, spawn_by_config};
+use open_shen_world_group::spawn::{RemoveMode, SpawnSource, spawn_member_with_values};
+use open_shen_world_group::suite::suite_script;
+use open_shen_world_group::{GroupError, member, remove_by_config, spawn_by_config};
+use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::scene::SceneRoot;
+use tracing::debug;
 
 use crate::monster::required;
 
@@ -89,6 +93,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "CreateGadgetByConfigIdByPos",
         create_gadget_by_config_id_by_pos,
     )?;
+    bind(lua, lib, "CreateGadgetWave", create_gadget_wave)?;
     bind(lua, lib, "SetWorktopOptions", set_worktop_options)?;
     bind(lua, lib, "DelWorktopOption", del_worktop_option)?;
     bind(
@@ -444,6 +449,68 @@ fn create_gadget_by_config_id_by_pos(
     Ok(0)
 }
 
+/// Official: kills the suite's live gadgets, then lays them out round the config's gadget.
+fn create_gadget_wave(
+    cx: &mut ScriptCx,
+    (config_id, suite, offset_y, bounding, size): (u32, u32, i64, Table, Table),
+) -> Result<i64, ScriptError> {
+    // Official's `uint32_t` wraps a negative Lua offset, then reads it back signed.
+    let offset_y = offset_y as u32;
+    let group = cx.group()?;
+    let bounding = vector("bunding_box_size", Some(&bounding))?;
+    let size = vector("gadget_size", Some(&size))?;
+    let center = member(cx.world, group, MemberKind::Gadget, ConfigId(config_id))
+        .and_then(|gadget| cx.world.get::<Transform>(gadget).copied())
+        .ok_or(ScriptError::NoEntity {
+            group_id: cx.frame.group_id,
+            config_id: ConfigId(config_id),
+        })?;
+    let held = cx
+        .world
+        .get::<Group>(group)
+        .ok_or(ScriptError::NoGroup(cx.frame.group_id))?;
+    let wave: BTreeSet<ConfigId> = suite_script(&held.script, suite)
+        .ok_or_else(|| ScriptError::BadArgument {
+            name: "suite_index",
+            message: format!("no suite {suite}"),
+        })?
+        .gadgets
+        .iter()
+        .copied()
+        .collect();
+    let mut rng = cx.world.resource_mut::<WorldRng>();
+    let layout = wave_layout(bounding, size, center.pos, offset_y, wave.len(), &mut rng)
+        .ok_or_else(|| ScriptError::BadArgument {
+            name: "bunding_box_size",
+            message: format!("{} gadgets do not fit", wave.len()),
+        })?;
+
+    for config in &wave {
+        remove_by_config(
+            cx.world,
+            group,
+            MemberKind::Gadget,
+            *config,
+            RemoveMode::KillIfAlive,
+        );
+    }
+    for (config, pos) in wave.into_iter().zip(layout) {
+        // Official `createGadget` refuses a dead one-off and a config still in the group.
+        if member(cx.world, group, MemberKind::Gadget, config).is_some()
+            || dead_oneoff_gadget(cx.world, group, config)
+        {
+            debug!("gadget wave: gadget {config} not created again");
+            continue;
+        }
+        let place = Some((pos, center.rot));
+        if let Err(error) = spawn_script_gadget(cx.world, group, config, place, &BTreeMap::new()) {
+            debug!("gadget wave: {error}");
+        }
+    }
+
+    Ok(0)
+}
+
 /// The group script's gadget, at `place` (pos, rot) when given, with `values` in its appear.
 fn spawn_script_gadget(
     world: &mut World,
@@ -629,7 +696,7 @@ mod tests {
     use open_shen_world_gadget::worktop::Worktop;
     use open_shen_world_gadget::{Gear, Interactable, TalkState, gadget_state, state_begin_time};
     use open_shen_world_group::consts::EventType;
-    use open_shen_world_group::group::{Group, MemberKind};
+    use open_shen_world_group::group::{FromGroup, Group, MemberKind};
     use open_shen_world_group::records::GroupRecords;
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::InScene;
@@ -956,6 +1023,120 @@ mod tests {
         assert_eq!(transform.pos, Vec3::new(1.0, 2.0, 3.0));
         assert_eq!(transform.rot, Vec3::new(0.0, 90.0, 0.0));
         assert!(harness.gadget(own, 4).is_none());
+    }
+
+    #[test]
+    fn a_gadget_wave_lays_the_suite_out_in_the_box_and_kills_the_last_wave() {
+        let wave = own_group(
+            "Record(context, ScriptLib.CreateGadgetWave(context, 1, 2, 3, \
+               { x = 4, y = 2, z = 4 }, { x = 2, y = 2, z = 2 }))\n\
+             Record(context, ScriptLib.CreateGadgetWave(context, 9, 2, 0, \
+               { x = 4, y = 2, z = 4 }, { x = 2, y = 2, z = 2 }))\n\
+             Record(context, ScriptLib.CreateGadgetWave(context, 1, 9, 0, \
+               { x = 4, y = 2, z = 4 }, { x = 2, y = 2, z = 2 }))\n\
+             Record(context, ScriptLib.CreateGadgetWave(context, 1, 2, 0, \
+               { x = 2, y = 2, z = 2 }, { x = 2, y = 2, z = 2 }))\n\
+             Record(context, ScriptLib.CreateGadgetWave(context, 1, 2, 0, \
+               { x = 4, y = 2 }, { x = 2, y = 2, z = 2 }))",
+        )
+        .replace(
+            "rand_weight = 100 } }",
+            "rand_weight = 100 }, { gadgets = { 3, 5 }, rand_weight = 100 } }",
+        );
+        let mut harness = Harness::new(&[(7, wave.as_str())]);
+        let own = harness.load(7);
+        harness.notify(own);
+        assert_eq!(harness.log(), ["0", "-1", "-1", "-1", "-1"]);
+
+        let mut cells = Vec::new();
+        for config in [3, 5] {
+            let gadget = harness.gadget(own, config).unwrap();
+            let transform = harness.world.get::<Transform>(gadget).unwrap();
+            let (x, z) = (transform.pos.x as i32, transform.pos.z as i32);
+            cells.push((x, z));
+            let lifted = if z == 151 { 4.0 } else { 3.0 };
+            assert_eq!(transform.pos.y, lifted);
+        }
+        assert_ne!(cells[0], cells[1]);
+        let inside = [149, 151];
+        assert!(
+            cells
+                .iter()
+                .all(|(x, z)| inside.contains(x) && inside.contains(z))
+        );
+
+        let plain = harness.gadget(own, 3).unwrap();
+        let first = harness.world.get::<Transform>(plain).unwrap().pos;
+        let gear = harness.gadget(own, 5).unwrap();
+        harness.give_hp(gear, 10.0);
+        harness.notify(own);
+        harness.log();
+        let respawned = harness
+            .gadget(own, 5)
+            .expect("wave respawns the killed gear");
+        assert_ne!(respawned, gear);
+        assert_eq!(members_of(&mut harness, own, 5), 1);
+        assert_eq!(harness.gadget(own, 3), Some(plain));
+        assert_eq!(harness.world.get::<Transform>(plain).unwrap().pos, first);
+        assert_eq!(members_of(&mut harness, own, 3), 1);
+    }
+
+    fn two_gadget_wave(offset_y: i32) -> String {
+        own_group(&format!(
+            "Record(context, ScriptLib.CreateGadgetWave(context, 1, 2, {offset_y}, \
+               {{ x = 4, y = 2, z = 4 }}, {{ x = 2, y = 2, z = 2 }}))"
+        ))
+        .replace(
+            "rand_weight = 100 } }",
+            "rand_weight = 100 }, { gadgets = { 3, 4 }, rand_weight = 100 } }",
+        )
+    }
+
+    #[test]
+    fn a_gadget_wave_skips_a_dead_one_off() {
+        let wave = two_gadget_wave(0);
+        let mut harness = Harness::new(&[(7, wave.as_str())]);
+        let own = harness.load(7);
+        let mut records = harness.world.get_mut::<GroupRecords>(own).unwrap();
+        records
+            .oneoff_dead
+            .insert((MemberKind::Gadget, ConfigId(4)), 0);
+
+        harness.notify(own);
+
+        assert_eq!(harness.log(), ["0"]);
+        assert!(harness.gadget(own, 3).is_some());
+        assert!(harness.gadget(own, 4).is_none());
+    }
+
+    #[test]
+    fn a_negative_wave_offset_lowers_the_wave() {
+        let wave = two_gadget_wave(-2);
+        let mut harness = Harness::new(&[(7, wave.as_str())]);
+        let own = harness.load(7);
+
+        harness.notify(own);
+
+        assert_eq!(harness.log(), ["0"]);
+        for config in [3, 4] {
+            let gadget = harness.gadget(own, config).unwrap();
+            let lowered = harness.world.get::<Transform>(gadget).unwrap().pos.y;
+            assert!([-2.0, -1.0].contains(&lowered), "y {lowered}");
+        }
+    }
+
+    /// Every live entity the group spawned for gadget `config`, in its members or not.
+    fn members_of(harness: &mut Harness, group: Entity, config: u32) -> usize {
+        harness
+            .world
+            .query::<&FromGroup>()
+            .iter(&harness.world)
+            .filter(|from| {
+                from.group == group
+                    && from.kind == MemberKind::Gadget
+                    && from.config_id == ConfigId(config)
+            })
+            .count()
     }
 
     #[test]

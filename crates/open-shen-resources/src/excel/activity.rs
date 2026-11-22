@@ -1,4 +1,4 @@
-use open_shen_types::{DungeonId, RewardId};
+use open_shen_types::{DungeonId, GroupId, RewardId};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -13,6 +13,9 @@ const NEW_ACTIVITY_EXCEL: &str = "ExcelBinOutput/NewActivityExcelConfigData.json
 const COND_EXCEL: &str = "ExcelBinOutput/NewActivityCondExcelConfigData.json";
 const WATCHER_EXCEL: &str = "ExcelBinOutput/NewActivityWatcherConfigData.json";
 const SCORE_REWARD_EXCEL: &str = "ExcelBinOutput/NewActivityScoreRewardExcelConfigData.json";
+const PUSH_TIPS_EXCEL: &str = "ExcelBinOutput/NewActivityPushTipsConfigData.json";
+const TREASURE_SEELIE_REGION_EXCEL: &str =
+    "ExcelBinOutput/TreasureSeelieRegionExcelConfigData.json";
 const COIN_COLLECT_SKILL_EXCEL: &str = "ExcelBinOutput/CoinCollectSkillExcelConfigData.json";
 const INSTABLE_SPRAY_BUFF_EXCEL: &str = "ExcelBinOutput/InstableSprayBuffExcelConfigData.json";
 
@@ -338,6 +341,41 @@ impl Row for ScoreRewardRow {
     }
 }
 
+/// `NewActivityPushTipsConfigData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ActivityPushTipsRow {
+    pub push_tips_id: u32,
+    pub activity_id: u32,
+}
+
+impl Row for ActivityPushTipsRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.push_tips_id
+    }
+}
+
+/// `TreasureSeelieRegionExcelConfigData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TreasureSeelieRegionRow {
+    pub id: u32,
+    pub open_day: u32,
+    /// Scrambled in 7.2; 018 locates it.
+    #[serde(alias = "BCOAHGHJBDM")]
+    pub chest_group_id: GroupId,
+}
+
+impl Row for TreasureSeelieRegionRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `CoinCollectSkillExcelConfigData`, a coin collect player's skill choice.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -379,6 +417,8 @@ pub struct ActivityTables {
     pub conds: Table<ActivityCondRow>,
     pub watchers: Table<ActivityWatcherRow>,
     pub score_rewards: Table<ScoreRewardRow>,
+    pub push_tips: Table<ActivityPushTipsRow>,
+    pub treasure_seelie_regions: Table<TreasureSeelieRegionRow>,
     /// Read by 051's coin collect gallery binding.
     pub coin_collect_skills: Table<CoinCollectSkillRow>,
     pub instable_spray_buffs: Table<InstableSprayBuffRow>,
@@ -392,6 +432,8 @@ impl ActivityTables {
             conds: table(pack, COND_EXCEL, &mut errors),
             watchers: table(pack, WATCHER_EXCEL, &mut errors),
             score_rewards: table(pack, SCORE_REWARD_EXCEL, &mut errors),
+            push_tips: table(pack, PUSH_TIPS_EXCEL, &mut errors),
+            treasure_seelie_regions: table(pack, TREASURE_SEELIE_REGION_EXCEL, &mut errors),
             coin_collect_skills: table(pack, COIN_COLLECT_SKILL_EXCEL, &mut errors),
             instable_spray_buffs: table(pack, INSTABLE_SPRAY_BUFF_EXCEL, &mut errors),
         };
@@ -408,6 +450,8 @@ impl ActivityTables {
             self.conds.len(),
             self.watchers.len(),
             self.score_rewards.len(),
+            self.push_tips.len(),
+            self.treasure_seelie_regions.len(),
             self.coin_collect_skills.len(),
             self.instable_spray_buffs.len(),
         ]
@@ -463,6 +507,26 @@ mod tests {
             (row.cond_group, row.watchers),
             (vec![5343001], vec![15343001])
         );
+    }
+
+    #[test]
+    fn a_push_tips_row_reads_its_id_and_activity() {
+        let json = r#"{"activityId": 2014, "pushTipsId": 2014001, "tutorialId": 1167}"#;
+
+        let row: ActivityPushTipsRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.push_tips_id, row.activity_id), (2014001, 2014));
+    }
+
+    #[test]
+    fn a_treasure_seelie_region_reads_the_scrambled_chest_group_key() {
+        let json = r#"{"BCOAHGHJBDM": 133315072, "BDFHBDDOOAE": 72035, "galleryId": 26001,
+            "id": 1, "openDay": 1, "scheduleId": 5091001}"#;
+
+        let row: TreasureSeelieRegionRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.chest_group_id, GroupId(133315072));
+        assert_eq!((row.id, row.open_day), (1, 1));
     }
 
     #[test]

@@ -17,7 +17,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays), `ExplorationTables` for `Area::Exploration`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
-  `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`).
+  `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`) and `capture_tags`
+  (official `getMonsterTagsSet`).
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
   pack path, gadget configs by name (`BinOutput/Gadget/**`, the first in path order kept), level
   entity configs by name (`BinOutput/LevelEntity/**`, the same rule), the
@@ -99,12 +100,14 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `AvatarTables.open_configs`.
 - `binout/widget.rs`: `WidgetTables` for `Area::Widget`: `ConfigWidgetNew.json`'s `WidgetRow`s by
   material (`$type`, the legacy `ConfigWidget.json` `$type` of the same material, `cdGroup`,
-  `WidgetOccupyTag`s, the kind fields) and `CdGroupRow`s, the lunch box revive and heal sets;
+  `WidgetOccupyTag`s, the kind fields, `captureTagArray`) and `CdGroupRow`s, the lunch box revive and heal sets;
   either file absent loads empty.
 - `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
   and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z, not the 0.001-tolerant
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,
   read into `SceneTables` when present.
+- `climate_area.rs`: `ClimateAreaTypes` from `Scripts/Scene/<N>/scene<N>_climate_areas.json`:
+  each area's official `JsonClimateType` code by `area_id`; an unknown name or an id twice fails.
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
 - `environment_zone.rs`: `EnvironmentZones` from `Scripts/Scene/<N>/scene<N>_environment.json`
   (`EnvironmentZone` with `zone_bits`, the OR of `eventTypeList`, and the animal zone's
@@ -122,8 +125,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   tip codex rows.
 - `excel/activity.rs`: `NewActivityType` and `NewActivityCondType` with their 3.4 codes,
   `NewActivityRow`, `ActivityCondRow` (the 7.2 scrambled `param` key read as an alias),
-  `ActivityWatcherRow`, `ScoreRewardRow`, `CoinCollectSkillRow` (7.2's scrambled
-  `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow` and `ActivityTables`, all six
+  `ActivityWatcherRow`, `ScoreRewardRow`, `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
+  scrambled `chestGroupId` read as an alias), `CoinCollectSkillRow` (7.2's scrambled
+  `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow` and `ActivityTables`, all eight
   files optional.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
@@ -222,7 +226,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `flat_props` (official base prop map order), `MonsterCurveRow`,
   `MonsterDescribeRow`, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id, `EnvAnimalWeightRow` with
-  `EnvAnimalWeight`; the monster and gather rows keep `exclude_weathers` raw.
+  `EnvAnimalWeight`; the monster and gather rows keep `exclude_weathers` raw; `CaptureRow` with
+  `CaptureTag` (the obfuscated 7.2 spelling read as aliases).
 - `excel/npc.rs`: `NpcRow`, the id alone.
 - `excel/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests, start quest and start time.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,
