@@ -51,12 +51,14 @@ settle and its countdown.
     Enter again, log out inside the domain and log in; the player starts at the entrance.
   - [ ] **In-game:** clear a daily domain (talent books or weapon materials) and press challenge
     again on the result screen; a fresh run starts with the objective reset.
-- `src/entry.rs`: Official `getDungeonEntryPointInfo`'s point part: `dungeons_at` (an entrance's
-  `dungeonIds`, then each `dungeonRandomList` id's `DailyDungeonConfigData` dungeons of the
-  weekday, those with a row) and `recommend` (official `getLevelDungeonRecommendDungeonId`), for
-  the game seam's `DungeonEntryInfoReq`; `daily_entrances` (the unlocked
-  `isShowInAdvHandbook` entrances by config id, each with its `recommend` of the day) for its
-  `GetDailyDungeonEntryInfoReq`.
+- `src/entry.rs`: Official `getDungeonEntryPointInfo`: `entrance_list` (the live quest
+  dungeons by start time, the first recommended, then the point part without them) for the game
+  seam's `DungeonEntryInfoReq`, `quest_dungeons` (official `findDungeonQuestConfigMap` over the
+  sub quests' `ENTER_DUNGEON` finish contents), `dungeons_at` (an entrance's `dungeonIds`, then
+  each `dungeonRandomList` id's `DailyDungeonConfigData` dungeons of the weekday, those with a
+  row) and `recommend` (official `getLevelDungeonRecommendDungeonId`); `daily_entrances` (the
+  unlocked `isShowInAdvHandbook` entrances by config id, each with its `recommend` of the day)
+  for its `GetDailyDungeonEntryInfoReq`.
 - `src/error.rs`: `DungeonError` and its retcodes.
 - `src/events.rs`: `DungeonStarted`, `DungeonLeft`, `DungeonStatueClaimed`.
 - `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (a daily restart) and
@@ -135,4 +137,4 @@ settle and its countdown.
     with the party hurt, pick it, then fall off the chamber's edge; the party heals at the pick
     and not again after the fall.
 - `tests/pack.rs`: `entry` on the pack named by `OPEN_SHEN_TEST_PACK` (scene 3 points 42 and
-  131, the 51 handbook entrances).
+  131, the 51 handbook entrances, quest 30602's dungeon 1001 at point 20).
