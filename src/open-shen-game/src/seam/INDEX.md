@@ -104,8 +104,9 @@ and info hooks, and the moderation callout.
   `EnteredScene`, `LeftScene`, `SceneTeamChanged`, `SceneInitFinished`, `PlayerJoinedWorld`,
   `PlayerLeftWorld` and after `set_world_mp_mode`, written only when changed and never removed.
   World-scene's `SceneUnlockFacts` (`scene_unlock_facts`: the unlocked world scenes and each
-  scene's forces of player-core's `SceneProgress`), written for the player on `Spawned` and on
-  its `SceneUnlocked`, `SceneLocked` and `ForceChanged`, only when changed.
+  scene's forces of player-core's `SceneProgress`), written for the player on `Spawned` (empty
+  without `SceneProgress`) and on its `SceneUnlocked`, `SceneLocked` and `ForceChanged`, only when
+  changed.
   - [ ] **In-game:** on an account where scene 101 is still locked, open the map; its scene
     switch shows world scene 101 locked or does not offer it. `quest accept 7514807 --force`, then
     `quest finish 7514807` (its finish exec is `UNLOCK_PLAYER_WORLD_SCENE` 101); open the map, and
@@ -136,7 +137,8 @@ and info hooks, and the moderation callout.
   unlocks and friend option into the loaded home world or `RuntimeEnv::home_pending` (the latest
   per `HomeFact`) for `apply_pending` after a restore, the `AddHomeExp` executor (dropped with no
   home loaded), the `FurnitureMakeHelp` offline op handler (the help's own time), and
-  world-scene's `WorldSceneListSent` to every player in the owner's loaded home (skipped with none).
+  world-scene's `WorldSceneListSent` to every player in the owner's loaded home (skipped with none,
+  a list older than the last sent dropped).
   `EnterHome` has no executor until 033's.
   - [ ] **In-game:** needs 033's home entry: with scene 101 locked for both A and B, B visits A's
     Serenitea Pot while A stays in Teyvat; A runs `quest accept 7514807 --force` and
