@@ -281,7 +281,10 @@ pub fn end(world: &mut World, play: Entity, success: bool) {
     let Some(held) = world.get::<MultistagePlay>(play) else {
         return;
     };
-    let (scene, group, play_index) = (held.scene, held.group, held.play_index);
+    let (kind, scene, group, play_index) = (held.kind, held.scene, held.group, held.play_index);
+    if kind == MultistageKind::Mechanicus {
+        mechanicus::on_end(world, scene, group, play_index, success);
+    }
     let notify = MultistagePlayEndNotify {
         play_index,
         group_id: group.0,

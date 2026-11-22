@@ -80,11 +80,11 @@ battles on seal gadgets, and multistage plays with the char amusement and mechan
     5311 (scene 51008) loads, the wait screen names the first minigame (level 9, football
     gallery 28009) and lists the lent trial avatars, and after the 40 second preview the
     player is moved into the football room.
-- `src/multistage/mechanicus.rs`: Official `MechanicusMultistagePlay`'s init and points only:
+- `src/multistage/mechanicus.rs`: Official `MechanicusMultistagePlay`'s init, points and end:
   `MechanicusPlay` (`rounds`, `init_building_points`, points by uid, the monster pool), its init
   (a dungeon scene, both params, every uid in the scene), `add_building_points` (official's
-  not-in-battle, overflow and too-few refusals), the pool; its build, kill and card stages are
-  refused.
+  not-in-battle, overflow and too-few refusals), the pool, and `on_end` feeding world-dungeon's
+  `MultistageEnded` to the scene's dungeon; its build, kill and card stages are refused.
 - `src/multistage/mod.rs`: Official `SceneMultistagePlay` and `SceneMultistagePlayComp`:
   `MultistageKind` (types 1 and 7), `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`
   (official refusals), `find`, `start_stage` (the kind's init first, the stage timer on the

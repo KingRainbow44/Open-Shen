@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::Uid;
-use open_shen_world_dungeon::DungeonScene;
+use open_shen_types::{GroupId, Uid};
+use open_shen_world_dungeon::{DungeonScene, PassInput, apply_input};
 use open_shen_world_scene::scene::players_in_scene;
 
 use crate::error::PlayError;
@@ -61,6 +61,22 @@ pub(super) fn init_stage(stage_type: u32) -> Result<(), PlayError> {
     }
 }
 
+/// Official `onEnd`: the scene's dungeon hears the end, its `END_MULTISTAGE_PLAY` condition.
+pub(super) fn on_end(
+    world: &mut World,
+    scene: Entity,
+    group: GroupId,
+    play_index: u32,
+    success: bool,
+) {
+    let input = PassInput::MultistageEnded {
+        group,
+        play_index,
+        success,
+    };
+    apply_input(world, scene, &input);
+}
+
 /// 0 for a uid not in the play.
 pub fn building_points(world: &World, play: Entity, uid: Uid) -> u32 {
     world
@@ -110,7 +126,9 @@ pub fn monster_pool(world: &World, play: Entity) -> Option<Vec<u32>> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_world_dungeon::DungeonDef;
+    use open_shen_world_dungeon::{
+        DungeonDef, DungeonOutcome, DungeonPhase, PassCond, PassLogic, PassRule, PassTracker,
+    };
 
     use super::*;
     use crate::multistage::{self, find, start_stage};
@@ -160,6 +178,29 @@ mod tests {
         harness.load_control_group();
         make_dungeon(harness);
         init(harness, &[OWNER], &params(Some(3), Some(400))).unwrap()
+    }
+
+    /// The dungeon runs, waiting only on the end of play 1 of the control group.
+    fn run_dungeon(harness: &mut Harness, force_success: bool) {
+        let scene = harness.scene();
+        let cond = PassCond::EndMultistagePlay {
+            group: CONTROL_GROUP,
+            play_index: 1,
+            force_success,
+        };
+        let rule = PassRule {
+            logic: PassLogic::And,
+            conds: vec![cond],
+        };
+
+        let mut instance = harness.world.get_mut::<DungeonScene>(scene).unwrap();
+        instance.phase = DungeonPhase::Running;
+        instance.pass = PassTracker::new(rule);
+    }
+
+    fn phase(harness: &Harness) -> DungeonPhase {
+        let scene = harness.scene();
+        harness.world.get::<DungeonScene>(scene).unwrap().phase
     }
 
     #[test]
@@ -238,5 +279,38 @@ mod tests {
 
         assert!(build.is_err() && kill.is_err() && flip.is_err());
         assert!(idle.is_ok());
+    }
+
+    #[test]
+    fn ending_the_play_passes_the_dungeons_end_multistage_condition() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        run_dungeon(&mut harness, false);
+
+        multistage::end(&mut harness.world, play, true);
+
+        let passed = DungeonPhase::Settled(DungeonOutcome::Success);
+        assert_eq!(phase(&harness), passed);
+    }
+
+    #[test]
+    fn a_failed_end_fails_the_dungeon_unless_the_condition_forces_success() {
+        let mut plain = Harness::new();
+        let plain_play = play(&mut plain);
+        run_dungeon(&mut plain, false);
+        let mut forced = Harness::new();
+        let forced_play = play(&mut forced);
+        run_dungeon(&mut forced, true);
+
+        multistage::end(&mut plain.world, plain_play, false);
+        multistage::end(&mut forced.world, forced_play, false);
+
+        let failed = matches!(
+            phase(&plain),
+            DungeonPhase::Settled(DungeonOutcome::Fail(_))
+        );
+        assert!(failed);
+        let passed = DungeonPhase::Settled(DungeonOutcome::Success);
+        assert_eq!(phase(&forced), passed);
     }
 }
