@@ -1046,3 +1046,23 @@ None.
   each with `group_id` at 6, from static analysis of the 7.2 client (009). Nothing is registered:
   no handler exists until `galleries.rs` writes records. `HomePlantInfoReq` stays unmapped; its
   reply 26057 has no client handler or sender to tie a request to.
+- [11-21-2026] (21:17:39) On `fix/game-home-follow-ups`: `HomePreChangeEditModeNotify` goes to
+  every player in the home, as official `Home::changeEditMode` sends it through `notifyAllPlayer`;
+  the basic and comfort notifies stay the owner's. `HomeArrangementChanged` now carries the
+  module's room scene, exterior block comfort and room comfort (official `HomeModuleSnapshotBin`)
+  for 075's snapshot, and `shop::owner_shop_info` is official `LimitedShop::fillShopInfo` outside
+  the home: this week's times and the copied spot's default save pose
+  (`findWeekendDjinnPosConfig`), dropped once a newer week has opened (`checkRefreshTime`). Agent
+  picks: a missing or stale spot sends no pose instead of official `randomDjinnPos`; outside a home
+  the week starts at UTC, as `HomeWeekClock` is only in home worlds. Tests
+  `the_pre_change_notify_goes_to_every_player_in_the_home`,
+  `each_arrangement_change_carries_the_modules_room_and_comfort_parts` and
+  `the_owners_copy_puts_the_merchant_at_its_default_spot_until_the_next_open`, seen failing
+  first. Not run in-game.
+- [11-21-2026] (22:59:02) Review fixes on `fix/game-home-follow-ups`, after merging main's region
+  time zone: `owner_shop_info` reads `HomeWeekClock.timezone`, which 030's preset now inserts in
+  every world, so the copy written inside the home and the check outside it start the week in
+  the same zone. The pick above that the week starts at UTC outside a home is withdrawn. Tests
+  `a_copy_refreshed_inside_the_home_stays_fresh_outside_in_the_same_time_zone` (seen failing with
+  UTC outside) and `each_arrangement_change_carries_the_modules_room_and_comfort_parts`, which
+  now pins the three events. Not run in-game.

@@ -1953,6 +1953,13 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   forecast runs here. `ClimateType::name` added for the reply. Tests seen failing on a `todo!()`
   stub first: `a_forced_climate_holds_through_leaving_the_area_until_cleared` and
   `forcing_a_climate_outside_every_weather_area_changes_nothing`.
+- [11-21-2026] (21:17:39) On `fix/game-home-follow-ups`: the scene list inside a home is still
+  not built. The home world can see the owner's `SceneUnlockFacts` (032 writes them on the
+  owner's spawn in any world), but not the owner's scene tag ops: the owner enters its home as a
+  `Guest` (20:04:31 above), so its `OwnedWorld` stays dormant there and `active_scene_tags` reads
+  only the defaults. Blocked on carrying the tag ops into the home (a `Player` scope copy, or the
+  owner's big world part decoded in its home), and on 033's home entry for any player to be in a
+  home at all.
 - [11-21-2026] (21:22:24) Review fixes on `feat/game-weather-command`: `climate_at` takes
   `Option<&ForcedClimates>` and returns the found row's forced climate over its default, as
   official `findWeatherByPosition` returns `WeatherArea::getCurClimateType`; 046's `weathers` load

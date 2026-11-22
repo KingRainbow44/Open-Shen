@@ -3,7 +3,11 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{FurnitureCurModuleArrangeCountNotify, Uint32Pair};
+use open_shen_player_core::basic;
+use open_shen_proto::game::{
+    FurnitureCurModuleArrangeCountNotify, HomeBasicInfo, HomeComfortInfoNotify,
+    HomeModuleComfortInfo, Uint32Pair,
+};
 use open_shen_types::{AvatarId, ItemId, SceneId};
 
 use crate::unlock::HomeModuleId;
@@ -23,6 +27,13 @@ pub struct HomeSnapshot {
     pub suites: BTreeMap<SceneId, Vec<(u32, u32)>>,
     /// The current realm's placed furniture by item, as official `furniture_arrange_count_list`.
     pub furniture_counts: BTreeMap<ItemId, u32>,
+    /// 0 until 052's first `HomeLevelChanged`.
+    pub exp: u64,
+    /// The current realm's room, as official `HomeModuleSnapshotBin.cur_room_scene_id`.
+    pub room_scene: SceneId,
+    /// The current realm's exterior blocks in block order.
+    pub block_comfort: Vec<u32>,
+    pub room_comfort: u32,
 }
 
 impl HomeSnapshot {
@@ -61,6 +72,9 @@ pub struct ArrangementFacts {
     pub suites: Vec<(u32, u32)>,
     /// Across every scene of the module.
     pub furniture_counts: BTreeMap<ItemId, u32>,
+    pub room_scene: SceneId,
+    pub block_comfort: Vec<u32>,
+    pub room_comfort: u32,
 }
 
 fn snapshot_mut(world: &mut World, player: Entity) -> Mut<'_, HomeSnapshot> {
@@ -78,6 +92,9 @@ pub fn on_arrangement(world: &mut World, owner: Entity, facts: ArrangementFacts)
     snapshot.deployed = facts.deployed;
     snapshot.suites.insert(facts.scene, facts.suites);
     snapshot.furniture_counts = facts.furniture_counts;
+    snapshot.room_scene = facts.room_scene;
+    snapshot.block_comfort = facts.block_comfort;
+    snapshot.room_comfort = facts.room_comfort;
     notify_arrange_counts(world, owner);
     companion::refresh_rewards(world, owner);
 }
@@ -105,10 +122,17 @@ pub fn on_comfort(world: &mut World, owner: Entity, modules: Vec<(HomeModuleId, 
     resource::notify(world, owner);
 }
 
-/// Official `HomeResource::onHomeLevelChange`, after accruing at the old caps.
-pub fn on_level(world: &mut World, owner: Entity, level: u32) {
+/// Official `HomeResource::onHomeLevelChange`; an older event delivered late is dropped.
+pub fn on_level(world: &mut World, owner: Entity, level: u32, exp: u64) {
+    let held = world.get::<HomeSnapshot>(owner);
+    if held.is_some_and(|held| (level, exp) < (held.trust_level, held.exp)) {
+        return;
+    }
+
     resource::refresh(world, owner);
-    let old = std::mem::replace(&mut snapshot_mut(world, owner).trust_level, level);
+    let mut snapshot = snapshot_mut(world, owner);
+    snapshot.exp = exp;
+    let old = std::mem::replace(&mut snapshot.trust_level, level);
     resource::refresh(world, owner);
     resource::notify(world, owner);
     if level > old {
@@ -116,8 +140,42 @@ pub fn on_level(world: &mut World, owner: Entity, level: u32) {
     }
 }
 
+/// Official `sendHomeBasicInfoNotify` outside the home, less the shop part, which is 052's.
+pub fn basic_info(world: &World, owner: Entity) -> HomeBasicInfo {
+    let snapshot = HomeSnapshot::of(world, owner);
+    let uid = world.get::<PlayerUid>(owner).map_or(0, |uid| uid.0.0);
+
+    HomeBasicInfo {
+        home_owner_uid: uid,
+        owner_nick_name: basic::summary(world, owner).nickname,
+        cur_module_id: snapshot.cur_module.map_or(0, |module| module.0),
+        cur_room_scene_id: snapshot.room_scene.0,
+        exp: snapshot.exp,
+        level: snapshot.level(),
+        ..HomeBasicInfo::default()
+    }
+}
+
+/// Official `sendHomeComfortInfoNotify` outside the home: the current realm, if there is one.
+pub fn comfort_info(world: &World, owner: Entity) -> Option<HomeComfortInfoNotify> {
+    let snapshot = HomeSnapshot::of(world, owner);
+    let module = snapshot.cur_module?;
+    let info = HomeModuleComfortInfo {
+        module_id: module.0,
+        world_scene_block_comfort_value_list: snapshot.block_comfort,
+        room_scene_comfort_value: snapshot.room_comfort,
+        ..HomeModuleComfortInfo::default()
+    };
+
+    Some(HomeComfortInfoNotify {
+        module_info_list: vec![info],
+        ..HomeComfortInfoNotify::default()
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::basic::profile::Profile;
     use open_shen_proto::game::{FurnitureCurModuleArrangeCountNotify, HomeResourceNotify};
 
     use super::*;
@@ -130,7 +188,82 @@ mod tests {
             deployed,
             suites: vec![(SUITE, SUITE_GUID)],
             furniture_counts: BTreeMap::from([(CHAIR, 2)]),
+            room_scene: ROOM,
+            block_comfort: vec![300, 0],
+            room_comfort: 450,
         }
+    }
+
+    const ROOM: SceneId = SceneId(2201);
+
+    #[test]
+    fn arrangement_facts_keep_the_realms_room_and_comfort_parts() {
+        let mut harness = Harness::new();
+
+        on_arrangement(&mut harness.world, harness.player, facts(vec![]));
+
+        let snapshot = HomeSnapshot::of(&harness.world, harness.player);
+        assert_eq!(snapshot.room_scene, ROOM);
+        assert_eq!(snapshot.block_comfort, [300, 0]);
+        assert_eq!(snapshot.room_comfort, 450);
+    }
+
+    #[test]
+    fn the_basic_info_outside_the_home_comes_from_the_snapshot() {
+        let mut harness = Harness::new();
+        let profile = Profile {
+            nickname: "Traveler".to_owned(),
+            ..Profile::default()
+        };
+        harness.world.entity_mut(harness.player).insert(profile);
+        on_arrangement(&mut harness.world, harness.player, facts(vec![]));
+        on_level(&mut harness.world, harness.player, 3, 120);
+
+        let info = basic_info(&harness.world, harness.player);
+
+        assert_eq!(info.home_owner_uid, UID.0);
+        assert_eq!(info.owner_nick_name, "Traveler");
+        assert_eq!(info.cur_module_id, FREE_MODULE);
+        assert_eq!(info.cur_room_scene_id, ROOM.0);
+        assert_eq!((info.level, info.exp), (3, 120));
+        assert!(!info.is_in_edit_mode);
+    }
+
+    #[test]
+    fn a_level_change_older_than_the_snapshot_is_ignored() {
+        let mut harness = Harness::new();
+        on_level(&mut harness.world, harness.player, 2, 50);
+
+        on_level(&mut harness.world, harness.player, 2, 10);
+        on_level(&mut harness.world, harness.player, 1, 90);
+
+        let snapshot = HomeSnapshot::of(&harness.world, harness.player);
+        assert_eq!((snapshot.trust_level, snapshot.exp), (2, 50));
+    }
+
+    #[test]
+    fn a_home_never_levelled_shows_trust_rank_one() {
+        let harness = Harness::new();
+
+        let info = basic_info(&harness.world, harness.player);
+
+        assert_eq!((info.level, info.exp, info.cur_module_id), (1, 0, 0));
+    }
+
+    #[test]
+    fn the_comfort_info_outside_the_home_names_only_the_current_realm() {
+        let mut harness = Harness::new();
+        assert_eq!(comfort_info(&harness.world, harness.player), None);
+
+        on_arrangement(&mut harness.world, harness.player, facts(vec![]));
+        let comfort = vec![(HomeModuleId(OTHER_FREE_MODULE), 70)];
+        on_comfort(&mut harness.world, harness.player, comfort);
+
+        let notify = comfort_info(&harness.world, harness.player).unwrap();
+        let [module] = notify.module_info_list.try_into().unwrap();
+        assert_eq!(module.module_id, FREE_MODULE);
+        assert_eq!(module.world_scene_block_comfort_value_list, [300, 0]);
+        assert_eq!(module.room_scene_comfort_value, 450);
     }
 
     #[test]
@@ -219,7 +352,7 @@ mod tests {
         harness.advance_secs(100 * HOUR_SECS);
         harness.sent();
 
-        on_level(&mut harness.world, harness.player, 2);
+        on_level(&mut harness.world, harness.player, 2, 0);
         harness.advance_secs(HOUR_SECS);
         resource::refresh(&mut harness.world, harness.player);
 

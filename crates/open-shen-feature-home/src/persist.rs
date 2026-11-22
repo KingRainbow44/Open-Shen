@@ -196,6 +196,10 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
             .iter()
             .map(|(item, &count)| (item.0, count))
             .collect(),
+        exp: snapshot.exp,
+        room_scene: snapshot.room_scene.0,
+        block_comfort: snapshot.block_comfort.clone(),
+        room_comfort: snapshot.room_comfort,
         ..HomeSnapshotBin::default()
     };
     HomeCompBin {
@@ -312,6 +316,10 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
             .into_iter()
             .map(|(item, count)| (ItemId(item), count))
             .collect(),
+        exp: snapshot_bin.exp,
+        room_scene: SceneId(snapshot_bin.room_scene),
+        block_comfort: snapshot_bin.block_comfort,
+        room_comfort: snapshot_bin.room_comfort,
     };
     HomeParts {
         unlock,
@@ -410,6 +418,10 @@ mod tests {
                 deployed: vec![companion],
                 suites: BTreeMap::from([(SceneId(2001), vec![(31, 4411)])]),
                 furniture_counts: BTreeMap::from([(ItemId(360101), 3)]),
+                exp: 640,
+                room_scene: SceneId(2201),
+                block_comfort: vec![1100, 0, 40],
+                room_comfort: 60,
             },
         }
     }

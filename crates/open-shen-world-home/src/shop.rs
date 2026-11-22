@@ -153,9 +153,53 @@ pub fn goods_list(world: &World) -> Vec<(u32, u32)> {
 /// Official `fillShopInfo`: this week's times and, while open, where the merchant stands.
 pub fn shop_info(world: &World) -> HomeLimitedShopInfo {
     let owner = world.resource::<WorldOwner>().uid;
+    let pose = current_module(world).and_then(|module| {
+        let mut live = module.live_scenes().into_iter();
+        live.find_map(|scene| merchant_pose(world, module.scenes.get(&scene)?))
+    });
+
+    fill_info(owner, shop_time_now(world), pose)
+}
+
+/// Official `LimitedShop::fillShopInfo` outside the home, from the owner's copy of the spot.
+pub fn owner_shop_info(
+    world: &World,
+    uid: Uid,
+    last_refresh: UnixMillis,
+    spot: Option<DjinnSpot>,
+) -> HomeLimitedShopInfo {
+    let time = shop_time_now(world);
     let now = world.resource::<WallClock>().now();
     let zone = world.resource::<HomeWeekClock>().timezone;
-    let time = shop_time(now, zone, &params(world));
+    // Official `checkRefreshTime` drops the copied spots once a newer week has opened.
+    let stale = week_start(time.open, zone) > last_refresh && now >= time.open;
+    let pose = spot
+        .filter(|_| !stale)
+        .and_then(|spot| default_djinn_pose(world, spot));
+
+    fill_info(uid, time, pose)
+}
+
+/// Official `findWeekendDjinnPosConfig`: the spot in the scene's default save.
+fn default_djinn_pose(world: &World, spot: DjinnSpot) -> Option<Pose> {
+    let data = world.resource::<GameData>().0.clone();
+    let save = data.home().default_saves.get(&spot.scene_id)?;
+    let blocks = &save.block_arrangement_info_list;
+    let block = blocks.iter().find(|block| block.block_id == spot.block)?;
+    let djinn = block.weekend_djinn_info_list.get(spot.index as usize)?;
+    Some(Pose {
+        pos: djinn.pos,
+        rot: djinn.rot,
+    })
+}
+
+fn shop_time_now(world: &World) -> ShopTime {
+    let now = world.resource::<WallClock>().now();
+    let zone = world.resource::<HomeWeekClock>().timezone;
+    shop_time(now, zone, &params(world))
+}
+
+fn fill_info(uid: Uid, time: ShopTime, pose: Option<Pose>) -> HomeLimitedShopInfo {
     let secs = |at: UnixMillis| u32::try_from(at.0 / 1000).unwrap_or(u32::MAX);
     let vector = |at: Vec3| Vector {
         x: at.x,
@@ -163,10 +207,6 @@ pub fn shop_info(world: &World) -> HomeLimitedShopInfo {
         z: at.z,
         ..Vector::default()
     };
-    let pose = current_module(world).and_then(|module| {
-        let mut live = module.live_scenes().into_iter();
-        live.find_map(|scene| merchant_pose(world, module.scenes.get(&scene)?))
-    });
 
     HomeLimitedShopInfo {
         djinn_pos: pose.map(|pose| vector(pose.pos)),
@@ -174,7 +214,7 @@ pub fn shop_info(world: &World) -> HomeLimitedShopInfo {
         next_guest_open_time: secs(time.guest_open),
         next_open_time: secs(time.open),
         next_close_time: secs(time.close),
-        uid: owner.0,
+        uid: uid.0,
         ..HomeLimitedShopInfo::default()
     }
 }
@@ -585,6 +625,58 @@ mod tests {
         assert_eq!(info.next_close_time, secs(WEEK_MS + 4 * HOUR_MS));
         assert_eq!(goods.len(), goods_of(&world).len());
         assert!(goods.iter().all(|goods| goods.bought_num == 0));
+    }
+
+    #[test]
+    fn the_owners_copy_puts_the_merchant_at_its_default_spot_until_the_next_open() {
+        let mut world = world();
+        let spot = DjinnSpot {
+            scene_id: EXTERIOR,
+            block: 2,
+            index: 0,
+        };
+        world
+            .resource_mut::<WallClock>()
+            .set(at(4 * DAY_MS + 5 * HOUR_MS));
+
+        let fresh = owner_shop_info(&world, GUEST, MONDAY, Some(spot));
+        world
+            .resource_mut::<WallClock>()
+            .set(at(WEEK_MS + 4 * DAY_MS + 5 * HOUR_MS));
+        let stale = owner_shop_info(&world, GUEST, MONDAY, Some(spot));
+
+        let secs = |ms: u64| ((MONDAY.0 + ms) / 1000) as u32;
+        assert_eq!(fresh.uid, GUEST.0);
+        assert_eq!(fresh.next_open_time, secs(4 * DAY_MS + 4 * HOUR_MS));
+        assert_eq!(fresh.djinn_pos.map(|pos| pos.x), Some(2.0));
+        assert!(fresh.djinn_rot.is_some());
+        assert_eq!(
+            stale.next_open_time,
+            secs(WEEK_MS + 4 * DAY_MS + 4 * HOUR_MS)
+        );
+        assert_eq!(stale.djinn_pos, None);
+    }
+
+    #[test]
+    fn a_copy_refreshed_inside_the_home_stays_fresh_outside_in_the_same_time_zone() {
+        let mut world = shop_world();
+        let friday = at(4 * DAY_MS + 5 * HOUR_MS);
+        world.insert_resource(HomeWeekClock {
+            timezone: "Etc/GMT-8".parse().unwrap(),
+        });
+        world.resource_mut::<WallClock>().set(friday);
+        check_refresh(&mut world, friday);
+
+        let spot = DjinnSpot {
+            scene_id: EXTERIOR,
+            block: 2,
+            index: 0,
+        };
+        let last_refresh = shop(&world).unwrap().last_refresh;
+        let info = owner_shop_info(&world, GUEST, last_refresh, Some(spot));
+
+        assert_eq!(last_refresh, UnixMillis(MONDAY.0 - 8 * HOUR_MS));
+        assert!(info.djinn_pos.is_some());
     }
 
     #[test]

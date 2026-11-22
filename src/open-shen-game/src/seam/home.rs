@@ -8,11 +8,13 @@ use open_shen_feature_home::shop::{self, DjinnSpot};
 use open_shen_feature_home::unlock::HomeModuleId;
 use open_shen_feature_home::{
     AddHomeExp, ArrangementFacts, FriendEnterHomeOptionChanged, HomeCreated, HomeExpReason,
-    HomeUnlocksChanged, snapshot,
+    HomeSnapshot, HomeUnlocksChanged, snapshot,
 };
+use open_shen_proto::game::{HomeBasicInfo, HomeBasicInfoNotify};
 use open_shen_transport::proto::{OfflineOp, offline_op};
 use open_shen_types::Uid;
 use open_shen_world_home::root::{HomeOwnerCard, HomeUnlocks};
+use open_shen_world_home::shop::{DjinnSpot as HomeDjinnSpot, owner_shop_info};
 use open_shen_world_home::{
     HomeArrangementChanged, HomeComfortChanged, HomeLevelChanged, HomeShopRefreshed, add_home_exp,
     home_root,
@@ -20,6 +22,7 @@ use open_shen_world_home::{
 use open_shen_world_scene::events::WorldSceneListSent;
 use tracing::{debug, warn};
 
+use crate::login::burst::RANK_HOME;
 use crate::runtime::{HomeFact, WorldCx, WorldKey, defer};
 use crate::save::offline::OfflineOpRejected;
 
@@ -33,6 +36,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(friend_option_changed);
     r.on_event(scene_list_sent);
     r.on_intent(add_exp);
+    r.login_notify(RANK_HOME, notify_outside_home);
     super::home_world::register(r);
 }
 
@@ -124,6 +128,9 @@ fn arrangement_changed(world: &mut World, event: &HomeArrangementChanged) {
         deployed: event.placed_avatars.clone(),
         suites: event.suites_with_avatar.clone(),
         furniture_counts: event.furniture_counts.clone(),
+        room_scene: event.room_scene,
+        block_comfort: event.block_comfort.clone(),
+        room_comfort: event.room_comfort,
     };
     on_owner(world, event.owner, move |world, player| {
         snapshot::on_arrangement(world, player, facts);
@@ -142,9 +149,9 @@ fn comfort_changed(world: &mut World, event: &HomeComfortChanged) {
 }
 
 fn level_changed(world: &mut World, event: &HomeLevelChanged) {
-    let level = event.level;
+    let (level, exp) = (event.level, event.exp);
     on_owner(world, event.owner, move |world, player| {
-        snapshot::on_level(world, player, level);
+        snapshot::on_level(world, player, level, exp);
     });
 }
 
@@ -250,6 +257,40 @@ fn newest_scene_list(world: &mut World, seq: u64) -> bool {
     true
 }
 
+/// Official `PlayerHomeComp::notifyAllData` outside a home: 075's snapshot, 052's shop times.
+fn notify_outside_home(world: &mut World, player: Entity) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    if world.resource::<WorldOwner>().kind == WorldKind::Home {
+        return;
+    }
+
+    let copy = shop::shop_info(world, player);
+    let module = HomeSnapshot::of(world, player).cur_module;
+    let spot = copy.djinn.iter().find(|spot| Some(spot.module) == module);
+    let spot = spot.map(|spot| HomeDjinnSpot {
+        scene_id: spot.scene,
+        block: spot.block,
+        index: spot.index,
+    });
+    let shop_info = owner_shop_info(world, uid, copy.last_refresh, spot);
+
+    let basic = HomeBasicInfo {
+        limited_shop_info: Some(shop_info),
+        ..snapshot::basic_info(world, player)
+    };
+    let notify = HomeBasicInfoNotify {
+        basic_info: Some(basic),
+        ..HomeBasicInfoNotify::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+
+    if let Some(comfort) = snapshot::comfort_info(world, player) {
+        send(world, Recipient::Player(uid), comfort);
+    }
+}
+
 fn add_exp(world: &mut World, intent: AddHomeExp) {
     let reason = match intent.reason {
         HomeExpReason::FurnitureMake => open_shen_world_home::HomeExpReason::FurnitureMake,
@@ -302,9 +343,13 @@ mod tests {
 
     use std::collections::BTreeSet;
 
-    use open_shen_feature_home::HomeSnapshot;
-    use open_shen_proto::game::FriendEnterHomeOption;
-    use open_shen_world_home::HomeLevel;
+    use open_shen_ecs::world::WorldInit;
+    use open_shen_proto::game::{
+        FriendEnterHomeOption, FurnitureCurModuleArrangeCountNotify, HomeComfortInfoNotify,
+        PlayerHomeCompInfoNotify,
+    };
+    use open_shen_types::SceneId;
+    use open_shen_world_home::{HomeLevel, HomeWeekClock};
 
     use super::*;
     use crate::login::{LoginEpoch, OnlineEntry};
@@ -357,6 +402,85 @@ mod tests {
         };
         env.login.locator.insert(OWNER, online);
         world
+    }
+
+    /// What the login burst sends `OWNER` in a world of `kind`, with a realm in the snapshot.
+    fn login_burst_in(kind: WorldKind) -> Vec<Outbound> {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(open_shen_world_home::PLUGIN);
+        registrar.add(open_shen_feature_home::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        registrar.persist(LEVEL);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: OWNER,
+            kind,
+            seed: 1,
+            data: Arc::new(fixture_pack()),
+            now: UnixMillis(1_795_003_200_000),
+        };
+        let preset = |world: &mut World| world.insert_resource(HomeWeekClock::default());
+        let mut world = registry.new_world(&init, &preset).world;
+        let envelope = SaveEnvelope::default();
+        let player = registry
+            .restore_player(&mut world, OWNER, &envelope, WorldRole::Owner)
+            .unwrap();
+        let facts = ArrangementFacts {
+            module: HomeModuleId(1),
+            room_scene: SceneId(2201),
+            block_comfort: vec![300, 0],
+            room_comfort: 450,
+            ..ArrangementFacts::default()
+        };
+        snapshot::on_arrangement(&mut world, player, facts);
+        world.resource_mut::<Outbox>().take();
+
+        registry.run_login_burst(&mut world, player);
+        world.resource_mut::<Outbox>().take()
+    }
+
+    fn of<M: TryFrom<open_shen_proto::Packet>>(sent: &[Outbound]) -> Vec<M> {
+        let packets = sent.iter().map(|out| out.packet.clone());
+        packets
+            .filter_map(|packet| M::try_from(packet).ok())
+            .collect()
+    }
+
+    fn position<M: TryFrom<open_shen_proto::Packet>>(sent: &[Outbound]) -> Option<usize> {
+        sent.iter()
+            .position(|out| M::try_from(out.packet.clone()).is_ok())
+    }
+
+    #[test]
+    fn the_login_burst_outside_the_home_sends_the_basic_and_comfort_info() {
+        let sent = login_burst_in(WorldKind::Big);
+        let order = [
+            position::<PlayerHomeCompInfoNotify>(&sent),
+            position::<HomeBasicInfoNotify>(&sent),
+            position::<HomeComfortInfoNotify>(&sent),
+            position::<FurnitureCurModuleArrangeCountNotify>(&sent),
+        ];
+        assert!(order.iter().all(Option::is_some), "{order:?}");
+        assert!(order.is_sorted(), "{order:?}");
+
+        let [basic] = of::<HomeBasicInfoNotify>(&sent).try_into().unwrap();
+        let [comfort] = of::<HomeComfortInfoNotify>(&sent).try_into().unwrap();
+        let info = basic.basic_info.unwrap();
+        assert_eq!((info.home_owner_uid, info.cur_module_id), (OWNER.0, 1));
+        assert_eq!(info.cur_room_scene_id, 2201);
+        assert_eq!(info.limited_shop_info.unwrap().uid, OWNER.0);
+        let module = &comfort.module_info_list[0];
+        assert_eq!(module.world_scene_block_comfort_value_list, [300, 0]);
+        assert_eq!(module.room_scene_comfort_value, 450);
+    }
+
+    #[test]
+    fn the_login_burst_in_a_home_leaves_the_basic_and_comfort_info_to_the_entry() {
+        let sent = login_burst_in(WorldKind::Home);
+
+        assert!(of::<HomeBasicInfoNotify>(&sent).is_empty());
+        assert!(of::<HomeComfortInfoNotify>(&sent).is_empty());
     }
 
     #[test]

@@ -158,8 +158,9 @@ impl Intent for AddHomeExp {}
   dropped, as the official call does when `findMyHome` finds no home. Making furniture is the
   only exp source: the official reasons are that one and GM, and 3.4 adds no exp on a first
   placement (`HomeBasicComp::addExp` has no other caller, and the furniture rows carry no exp).
-- Level: 052's `HomeLevelChanged { owner, level, exp }` reaches `snapshot::on_level`, which stores
-  the level in `HomeSnapshot.trust_level` (the official `HomeBasicCompSnapshotBin`, kept in the
+- Level: 052's `HomeLevelChanged { owner, level, exp }` reaches `snapshot::on_level`, which drops
+  an event whose `(level, exp)` is below the snapshot's (the seam's deferred runs have no order)
+  and stores the level in `HomeSnapshot.trust_level` (the official `HomeBasicCompSnapshotBin`, kept in the
   player bin for the same reason), accrues at the old caps first, sends `HomeResourceNotify` (store
   caps changed) and reports watcher `HomeLevel`.
 - `GetHomeLevelUpRewardReq { level }`: `level <= HomeSnapshot.trust_level` (`Fail`), not in
@@ -357,8 +358,8 @@ pub struct ArrangementFacts {
 pub fn on_arrangement(world: &mut World, owner: Entity, facts: ArrangementFacts);
 /// Every module of 052's `HomeComfortChanged`.
 pub fn on_comfort(world: &mut World, owner: Entity, modules: Vec<(HomeModuleId, u32)>);
-/// The level of 052's `HomeLevelChanged`.
-pub fn on_level(world: &mut World, owner: Entity, level: u32);
+/// The level and exp of 052's `HomeLevelChanged`; an older one delivered late is dropped.
+pub fn on_level(world: &mut World, owner: Entity, level: u32, exp: u64);
 ```
 
 Mechanism 6 of 001, persisted (the official `HomeSnapshotBin` is in the player bin for the same
@@ -551,19 +552,18 @@ a player-side refusal; 033 sends every other `TryEnterHomeRsp`). `on_notify` wit
 `HomePreviewBlueprintReq`, `HomeSaveBlueprintToSlotReq`. The limited shop requests are 052's
 home world crossings (above).
 
-Login burst (031, `login_notify` at rank 5300), in this order: `PlayerHomeCompInfoNotify`,
-`FurnitureCurModuleArrangeCountNotify` (from the snapshot), `UnlockedFurnitureFormulaDataNotify`, `UnlockedFurnitureSuiteDataNotify`,
+Login burst (031), in this order: `PlayerHomeCompInfoNotify` (rank 5300), outside a home 032's
+`HomeBasicInfoNotify` and `HomeComfortInfoNotify` (also 5300, registered after), then from rank
+5350 `FurnitureCurModuleArrangeCountNotify` (from the snapshot), `UnlockedFurnitureFormulaDataNotify`, `UnlockedFurnitureSuiteDataNotify`,
 `HomeAllUnlockedBgmIdListNotify`, `HomeResourceNotify`, `FurnitureMakeRsp`-shaped slot state through
 `FunitureMakeMakeInfoChangeNotify`, `HomeAvatarTalkFinishInfoNotify`, `HomeAvatarRewardEventNotify`
 (pending ones). `HomeBlueprintInfoNotify` goes in 052's after-init order (blueprint info).
-`HomeBasicInfoNotify` is 052's; the rest of `cmd_home.proto` is 052's too. Not built: official
-`PlayerHomeComp::notifyAllData` also sends `sendHomeBasicInfoNotify` and
-`sendHomeComfortInfoNotify` (`player_home_comp.cpp`) when the player is not in a home world,
-built from `HomeSnapshotBin` (current module, room scene, level and exp, the current module's
-block and room comfort) and `LimitedShop::fillShopInfo` (the owner copy's merchant times and
-pose). The snapshot holds none of the room scene, exp, block comfort or merchant pose yet, so
-outside the home the 7.2 client gets no trust rank, realm or merchant times at login; a
-follow-up adds them to `HomeSnapshot` from 052's events and sends both.
+`HomeBasicInfoNotify` is 052's; the rest of `cmd_home.proto` is 052's too. Outside a home world
+official `PlayerHomeComp::notifyAllData` sends `sendHomeBasicInfoNotify` and
+`sendHomeComfortInfoNotify` (`player_home_comp.cpp`) right after the comp info, built from
+`HomeSnapshotBin` (current module, room scene, level and exp, the current module's block and room
+comfort) and `LimitedShop::fillShopInfo` (the owner copy's merchant times and pose); the seam
+builds them from `snapshot::basic_info`, `snapshot::comfort_info` and 052's `owner_shop_info`.
 
 ## Data
 
@@ -817,3 +817,25 @@ None.
   Realm currency's cap is official `checkAddHomeCoin` (human ruling), already in player-core, so
   the excel-cap pick and its follow-up are dropped. Not built: the basic and comfort notifies at
   login outside the home (Packets above). The Tests list names the current tests.
+- [11-21-2026] (21:17:39) On `fix/game-home-follow-ups`, the login burst outside the home
+  (Packets above) is built. Design: `HomeSnapshot` keeps the trust exp (from `HomeLevelChanged`)
+  and the current realm's room scene, exterior block comfort and room comfort (from 052's
+  `HomeArrangementChanged`), saved as `HomeSnapshotBin` fields 8 to 11; `snapshot::basic_info`
+  and `snapshot::comfort_info` build official `sendHomeBasicInfoNotify` (less the shop part) and
+  `sendHomeComfortInfoNotify` (the current realm only, none without one); 032's seam adds 052's
+  `owner_shop_info` and sends both outside a home world. Agent picks: they go after this crate's
+  own burst, not between the comp info and the arrange counts, since the shop times are 052's;
+  a home never levelled shows trust rank 1, not the raw 0; `HomeMarkPointNotify` outside the
+  home is still not sent. Tests `arrangement_facts_keep_the_realms_room_and_comfort_parts`,
+  `the_basic_info_outside_the_home_comes_from_the_snapshot`,
+  `a_home_never_levelled_shows_trust_rank_one`,
+  `the_comfort_info_outside_the_home_names_only_the_current_realm` and the extended
+  `home_state_round_trips`, seen failing first. Not run in-game.
+- [11-21-2026] (22:59:02) Review fixes on `fix/game-home-follow-ups`: `snapshot::on_level` drops a
+  `HomeLevelChanged` whose `(level, exp)` is below the snapshot's, since the seam's deferred runs
+  to an owner in another world have no order. The burst is split: the comp info stays at
+  `RANK_HOME` and the rest moves to `RANK_HOME_DATA` (5350), so the seam's basic and comfort info
+  land between them as official `notifyAllData` sends them; the order pick above is withdrawn.
+  Tests `a_level_change_older_than_the_snapshot_is_ignored` and the extended
+  `the_login_burst_outside_the_home_sends_the_basic_and_comfort_info`, seen failing first. Not
+  run in-game.
