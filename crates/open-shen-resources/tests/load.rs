@@ -7,10 +7,10 @@ use std::time::Instant;
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalCodexCountType, AnimalEntity, Area,
     AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType, BuffStackType,
-    CombatProperty, ConfigPredicate, CookFoodType, CountRange, DropEntry, DungeonEntryRow,
-    DynamicFloat, ExpeditionOpenCondType, GivingMethod, HuntingDifficulty, HuntingPointType,
-    ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType,
-    MaterialType, MixinKind, MixinParams, NameKind, NameMatch, OfferingActionType, Op,
+    CombatProperty, ConfigPredicate, CookFoodType, CountRange, DestroyRule, DropEntry,
+    DungeonEntryRow, DynamicFloat, ExpeditionOpenCondType, GivingMethod, HuntingDifficulty,
+    HuntingPointType, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime,
+    LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch, OfferingActionType, Op,
     OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind,
     PredicateParams, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
     RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, ScenePointKind,
@@ -2625,6 +2625,44 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
     assert_eq!((first.coin_cost, first.unlock_max_level), (10000, 40));
     assert_eq!(first.required_player_level, 15);
     assert_eq!(first.cost_items.len(), 3);
+}
+
+#[test]
+fn the_real_pack_destroy_rules_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Item, Area::Weapon]).unwrap();
+
+    let returns = |rule: DestroyRule| rule == DestroyRule::ReturnMaterial;
+    let item = resources.item();
+    let materials = item
+        .materials
+        .iter()
+        .filter(|row| returns(row.destroy_rule));
+    assert_eq!(materials.count(), 526);
+    assert!(
+        item.materials
+            .iter()
+            .all(|row| row.destroy_return_material.is_empty())
+    );
+    let weapons = resources.weapon().weapons.iter();
+    assert_eq!(weapons.filter(|row| returns(row.destroy_rule)).count(), 38);
+    assert!(returns(
+        resources
+            .weapon()
+            .weapons
+            .get(ItemId(11101))
+            .unwrap()
+            .destroy_rule
+    ));
+    let relics = item.reliquaries.iter();
+    assert_eq!(relics.filter(|row| returns(row.destroy_rule)).count(), 2525);
+    let relic = item.reliquaries.get(ItemId(51110)).unwrap();
+    assert!(returns(relic.destroy_rule));
+    assert_eq!(relic.destroy_return_material, [ItemId(202)]);
+    assert_eq!(relic.destroy_return_material_count, [420]);
 }
 
 #[test]

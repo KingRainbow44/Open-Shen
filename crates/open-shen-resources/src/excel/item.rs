@@ -34,6 +34,10 @@ pub struct MaterialRow {
     pub cd_time_s: u32,
     /// Non-empty on dishes that fill satiation.
     pub satiation_params: Vec<f32>,
+    pub destroy_rule: DestroyRule,
+    /// Pairs with `destroy_return_material_count` by position; no 7.2 material carries any.
+    pub destroy_return_material: Vec<ItemId>,
+    pub destroy_return_material_count: Vec<u32>,
 }
 
 /// `useTarget`; absent means no target.
@@ -72,6 +76,16 @@ pub enum MaterialType {
     #[default]
     #[serde(other)]
     Other,
+}
+
+/// `destroyRule`; absent or unknown is `None`, since official returns only for the one rule.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum DestroyRule {
+    #[serde(rename = "DESTROY_RETURN_MATERIAL")]
+    ReturnMaterial,
+    #[default]
+    #[serde(other)]
+    None,
 }
 
 /// `{"useOp": "ITEM_USE_ADD_EXP", "useParam": ["1000", "", "", "", ""]}`.
@@ -270,6 +284,10 @@ pub struct ReliquaryRow {
     pub base_conv_exp: u32,
     /// Each level here rolls one sub stat on reaching it.
     pub add_prop_levels: Vec<u32>,
+    pub destroy_rule: DestroyRule,
+    /// Pairs with `destroy_return_material_count` by position.
+    pub destroy_return_material: Vec<ItemId>,
+    pub destroy_return_material_count: Vec<u32>,
 }
 
 /// `ReliquaryLevelExcelConfigData`: main stat values by prop type at one rank and level.

@@ -227,9 +227,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
   `MaterialType`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped, max use
-  count, `ItemUseTarget`, use level, cooldown group and time, satiation params),
+  count, `ItemUseTarget`, use level, cooldown group and time, satiation params, `DestroyRule`
+  and return lists),
   `ReliquaryRow` (main and append depots, `appendPropNum`, drop gadget, equip type, rank, set,
-  max level, food exp, sub stat levels),
+  max level, food exp, sub stat levels, `DestroyRule` and return lists),
   `ReliquaryLevelRow` keyed by rank and level, `ReliquarySetRow`, `EquipAffixRow` keyed by
   `affixId`, `FurnitureRow` (stack limit, `SpecialFurnitureType`), `ReliquaryMainPropRow`,
   `ReliquaryAffixRow` and `ReliquaryPowerupRow` with the overlay weights, `BuffRow`
@@ -297,8 +298,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow`.
 - `excel/watcher_type.rs`: `WatcherTriggerType`, every 7.1 client and 7.2 data `TRIGGER_*` name,
   with the 3.4 enum's code where it has one.
-- `excel/weapon.rs`: Weapon (with its weapon type and `enhanceRule`), weapon curve, weapon
-  promote (cost, cap, player level) and weapon level rows.
+- `excel/weapon.rs`: Weapon (with its weapon type, `enhanceRule` and `DestroyRule`), weapon
+  curve, weapon promote (cost, cap, player level) and weapon level rows.
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
   randomness passed in, so tests script each draw; `DropError` for official's failed rolls,
   `reachable_items`, every item a drop can give, and `cycles`, the ids that close a loop, walked
