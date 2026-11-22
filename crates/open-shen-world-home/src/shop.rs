@@ -93,21 +93,14 @@ pub fn pool_rows(
 
 /// Official `getWeekTime(now, 0)`: Monday 00:00 in the region's time zone.
 pub fn week_start(now: UnixMillis, zone: TimeZone) -> UnixMillis {
-    zone.from_local(local_week_start(zone.to_local(now)))
-}
-
-fn local_week_start(local: i64) -> i64 {
-    let days = local.div_euclid(DAY_MS as i64);
-    // 1970-01-01 was a Thursday, three days after a Monday.
-    let monday = days - (days + 3).rem_euclid(7);
-    monday * DAY_MS as i64
+    zone.day_start(zone.monday(now, 0), 0)
 }
 
 /// Official `getShopTime` after `rewriteHomeLimitedShopTime`; `params` is the const's slots.
 pub fn shop_time(now: UnixMillis, zone: TimeZone, params: &[u32]) -> ShopTime {
+    let week = zone.monday(now, 0) * DAY_MS as i64;
     let now = zone.to_local(now);
     let week_ms = WEEK_MS as i64;
-    let week = local_week_start(now);
     let slot = |index: usize| i64::from(params.get(index).copied().unwrap_or(0)) * 1000;
     let (open, mut close, mut guest_open) = (week + slot(1), week + slot(2), week + slot(3));
     if close < open {

@@ -286,17 +286,15 @@ pub enum RefreshType {
 
 const DAY_SECS: i64 = 86_400;
 const WEEK_SECS: i64 = 604_800;
-/// The epoch was a Thursday; official `getWeekTime` shifts by three days so weeks start Monday.
-const MONDAY_SHIFT_SECS: i64 = 259_200;
 
 impl RefreshPolicyRow {
     /// Official `getNextRefreshTimeAndRefreshInterval`, unix seconds; None never comes.
     pub fn next_refresh(&self, last_secs: i64, zone: TimeZone) -> Option<i64> {
         let first = i64::from(*self.time.first()?);
-        let last_ms = u64::try_from(last_secs).unwrap_or(0).saturating_mul(1000);
-        let local = zone.to_local(UnixMillis(last_ms)).div_euclid(1000);
-        let day_begin = local - local.rem_euclid(DAY_SECS);
-        let week_begin = local - (local + MONDAY_SHIFT_SECS).rem_euclid(WEEK_SECS);
+        let last = UnixMillis(u64::try_from(last_secs).unwrap_or(0).saturating_mul(1000));
+        let local = zone.to_local(last).div_euclid(1000);
+        let day_begin = zone.local_day(last, 0) * DAY_SECS;
+        let week_begin = zone.monday(last, 0) * DAY_SECS;
         let instant = |local_secs: i64| zone.from_local(local_secs * 1000).as_secs() as i64;
 
         match self.refresh_type {

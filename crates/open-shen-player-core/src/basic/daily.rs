@@ -33,8 +33,6 @@ impl Default for DailyRules {
     }
 }
 
-const DAY_MS: i64 = 86_400_000;
-
 /// The first reset boundary strictly after `now`.
 pub fn next_boundary(now: UnixMillis, rules: DailyRules) -> UnixMillis {
     boundary_of(boundary_day(now, rules) + 1, rules)
@@ -53,18 +51,17 @@ pub fn boundaries_crossed(last: UnixMillis, now: UnixMillis, rules: DailyRules) 
 
 /// Calendar month, `year * 12 + month`, of the local date at `at`.
 pub(crate) fn local_month(at: UnixMillis, rules: DailyRules) -> u32 {
-    let days = rules.timezone.to_local(at).div_euclid(DAY_MS);
-    let (year, month) = civil_year_month(days);
+    let (year, month) = civil_year_month(rules.timezone.local_day(at, 0));
     (year * 12 + i64::from(month)).max(0) as u32
 }
 
 /// Index of the last boundary at or before `at`, counted in local days.
 fn boundary_day(at: UnixMillis, rules: DailyRules) -> i64 {
-    (rules.timezone.to_local(at) - reset_ms(rules)).div_euclid(DAY_MS)
+    rules.timezone.local_day(at, reset_ms(rules))
 }
 
 fn boundary_of(day: i64, rules: DailyRules) -> UnixMillis {
-    rules.timezone.from_local(day * DAY_MS + reset_ms(rules))
+    rules.timezone.day_start(day, reset_ms(rules))
 }
 
 fn reset_ms(rules: DailyRules) -> i64 {

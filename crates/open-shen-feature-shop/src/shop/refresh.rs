@@ -5,9 +5,6 @@ use open_shen_resources::ShopRefreshType;
 use open_shen_types::UnixMillis;
 
 const DAY_MS: i64 = 86_400_000;
-const WEEK_MS: i64 = 7 * DAY_MS;
-/// 1970-01-01 was a Thursday, three days after a Monday.
-const EPOCH_TO_MONDAY_MS: i64 = 3 * DAY_MS;
 
 /// A goods row's `refreshType` with its `refreshParam`: days per cycle, week day or month day.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,8 +45,9 @@ pub fn periods_passed(
         RefreshCycle::None => 0,
         RefreshCycle::Daily(_) => end.day - begin.day,
         RefreshCycle::Weekly(week_day @ 1..=7) => {
-            let (from, to) = (begin.week_day(), end.week_day());
-            shift_by_day(end.week() - begin.week(), from, to, week_day)
+            let (from, to) = (begin.week_day, end.week_day);
+            let weeks = (end.monday - begin.monday) / 7;
+            shift_by_day(weeks, from, to, week_day)
         }
         RefreshCycle::Monthly(month_day @ 1..=28) => {
             let (from, to) = (begin.month_day(), end.month_day());
@@ -105,9 +103,8 @@ pub fn next_refresh(
             local.day + i64::from(days - passed % days)
         }
         RefreshCycle::Weekly(week_day) => {
-            let monday = local.day - i64::from(local.week_day() - 1);
-            let this_week = monday + i64::from(week_day - 1);
-            if local.week_day() >= week_day {
+            let this_week = local.monday + i64::from(week_day - 1);
+            if local.week_day >= week_day {
                 this_week + 7
             } else {
                 this_week
@@ -126,30 +123,24 @@ pub fn next_refresh(
     Some(day_start(day, rules))
 }
 
-/// An instant as official `TimeUtils` sees it: shifted so days start at the reset hour.
+/// An instant as official `TimeUtils` sees it: local days turning at the reset hour.
 #[derive(Clone, Copy, Debug)]
 struct Local {
-    shifted: i64,
     day: i64,
+    /// Monday 1 to Sunday 7.
+    week_day: u32,
+    /// The local day of the Monday that opens this week.
+    monday: i64,
 }
 
 impl Local {
     fn of(at: UnixMillis, rules: DailyRules) -> Self {
-        let shifted = rules.timezone.to_local(at) - reset_ms(rules);
+        let (zone, reset) = (rules.timezone, reset_ms(rules));
         Self {
-            shifted,
-            day: shifted.div_euclid(DAY_MS),
+            day: zone.local_day(at, reset),
+            week_day: zone.week_day(at, reset),
+            monday: zone.monday(at, reset),
         }
-    }
-
-    fn week(self) -> i64 {
-        (self.shifted + EPOCH_TO_MONDAY_MS).div_euclid(WEEK_MS)
-    }
-
-    /// Monday 1 to Sunday 7.
-    fn week_day(self) -> u32 {
-        let into_week = (self.shifted + EPOCH_TO_MONDAY_MS).rem_euclid(WEEK_MS);
-        (into_week / DAY_MS) as u32 + 1
     }
 
     /// Months since year 0, `year * 12 + month - 1`.
@@ -186,13 +177,12 @@ pub(crate) fn same_day(a: UnixMillis, b: UnixMillis, rules: DailyRules) -> bool 
 
 /// Official `getWeekTime`: the reset that opens the Monday of `at`'s week.
 pub(crate) fn week_start(at: UnixMillis, rules: DailyRules) -> UnixMillis {
-    let local = Local::of(at, rules);
-    day_start(local.day - i64::from(local.week_day() - 1), rules)
+    day_start(Local::of(at, rules).monday, rules)
 }
 
 /// Official `getCycleBeginTime`: back to the Monday of `at`'s week, keeping the time of day.
 pub(crate) fn back_to_monday(at: UnixMillis, rules: DailyRules) -> UnixMillis {
-    let days = i64::from(Local::of(at, rules).week_day() - 1);
+    let days = i64::from(Local::of(at, rules).week_day - 1);
     rules
         .timezone
         .from_local(rules.timezone.to_local(at) - days * DAY_MS)
@@ -201,7 +191,7 @@ pub(crate) fn back_to_monday(at: UnixMillis, rules: DailyRules) -> UnixMillis {
 /// Official `getStrByTime`: `YYYY-MM-DD HH:MM:SS` on the region's wall clock.
 pub(crate) fn wall_clock_text(at: UnixMillis, rules: DailyRules) -> String {
     let local = rules.timezone.to_local(at);
-    let (year, month, day) = civil_from_days(local.div_euclid(DAY_MS));
+    let (year, month, day) = civil_from_days(rules.timezone.local_day(at, 0));
     let secs = local.rem_euclid(DAY_MS) / 1000;
     let (hour, minute, second) = (secs / 3600, secs / 60 % 60, secs % 60);
     format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}")
@@ -209,7 +199,7 @@ pub(crate) fn wall_clock_text(at: UnixMillis, rules: DailyRules) -> String {
 
 /// Official `getDailyStartTime`: the reset instant that opens local day `day`.
 fn day_start(day: i64, rules: DailyRules) -> UnixMillis {
-    rules.timezone.from_local(day * DAY_MS + reset_ms(rules))
+    rules.timezone.day_start(day, reset_ms(rules))
 }
 
 fn reset_ms(rules: DailyRules) -> i64 {

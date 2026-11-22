@@ -306,8 +306,8 @@ fn get_server_time_by_date(
     (year, month, day): (i32, i32, i32),
 ) -> Result<i64, ScriptError> {
     let zone = time_zone(cx.world);
-    let secs = local_midnight(year, month, day).map_or(0, |local| {
-        let instant = zone.from_local(local * 1000);
+    let secs = civil_day(year, month, day).map_or(0, |day| {
+        let instant = zone.day_start(day, 0);
         u32::try_from(instant.as_secs()).unwrap_or(u32::MAX)
     });
     Ok(secs.into())
@@ -316,18 +316,13 @@ fn get_server_time_by_date(
 /// Official `getTimeWeekDay`: Monday 1 to Sunday 7, local time.
 fn get_server_time_by_week(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let now = cx.world.resource::<WallClock>().now();
-    let local = time_zone(cx.world).to_local(now).div_euclid(1000);
-    // The epoch fell on a Thursday, three days after a Monday.
-    let since_monday = local + 3 * DAY_SECS;
-    Ok(since_monday.rem_euclid(7 * DAY_SECS) / DAY_SECS + 1)
+    Ok(time_zone(cx.world).week_day(now, 0).into())
 }
 
 /// Official returns the offset as `uint32_t`, so west of UTC wraps.
 fn get_gmt_offset(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok((gmt_offset_secs(cx.world) as u32).into())
 }
-
-const DAY_SECS: i64 = 86_400;
 
 /// Official `TimeUtils::gmtoff`: the region's offset now, 0 in a world without `DailyRules`.
 fn gmt_offset_secs(world: &World) -> i64 {
@@ -342,15 +337,15 @@ fn time_zone(world: &World) -> TimeZone {
         .map_or_else(TimeZone::default, |rules| rules.timezone)
 }
 
-/// Local seconds of midnight; a date `timegm` would roll over is `None`, as official.
-fn local_midnight(year: i32, month: i32, day: i32) -> Option<i64> {
+/// Local days since the epoch; a date `timegm` would roll over is `None`, as official.
+fn civil_day(year: i32, month: i32, day: i32) -> Option<i64> {
     let month = u32::try_from(month)
         .ok()
         .filter(|month| (1..=12).contains(month))?;
     let day = u32::try_from(day)
         .ok()
         .filter(|day| (1..=days_in_month(year, month)).contains(day))?;
-    Some(days_from_civil(year.into(), month, day) * DAY_SECS)
+    Some(days_from_civil(year.into(), month, day))
 }
 
 fn days_in_month(year: i32, month: u32) -> u32 {

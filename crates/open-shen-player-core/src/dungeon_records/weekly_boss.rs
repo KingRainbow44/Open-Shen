@@ -13,8 +13,6 @@ use crate::basic::daily::DailyRules;
 /// `"3", "0.5", "3:133002259"`: claims a week, the ratio, then `scene:group;...` world bosses.
 const DISCOUNT_PARAM: &str = "CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM";
 
-const DAY_MS: i64 = 86_400_000;
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WeeklyBossRules {
     pub discount_claims: u32,
@@ -124,9 +122,8 @@ pub(super) fn discount_info(
 pub(super) fn next_week_start(world: &World) -> UnixMillis {
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
-    let day = (week_of(now, rules) + 1) * 7 - 3;
-
-    rules.timezone.from_local(day * DAY_MS + reset_ms(rules))
+    let monday = rules.timezone.monday(now, reset_ms(rules));
+    rules.timezone.day_start(monday + 7, reset_ms(rules))
 }
 
 /// Official `addWeeklyBossResinDiscountNum`.
@@ -149,7 +146,8 @@ fn discounts_used(world: &World, player: Entity) -> u32 {
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
     let weekly = records.weekly_boss;
-    if week_of(weekly.last_discount, rules) == week_of(now, rules) {
+    let monday = |at| rules.timezone.monday(at, reset_ms(rules));
+    if monday(weekly.last_discount) == monday(now) {
         weekly.discounts_used
     } else {
         0
@@ -158,17 +156,7 @@ fn discounts_used(world: &World, player: Entity) -> u32 {
 
 /// Official `getTimeWeekDay(now, time offset)`: Monday 1 to Sunday 7, days start at the reset.
 pub fn week_day(at: UnixMillis, rules: DailyRules) -> u32 {
-    (local_day(at, rules) + 3).rem_euclid(7) as u32 + 1
-}
-
-/// Weeks start on Monday at the daily reset hour; 1970-01-01 was a Thursday.
-fn week_of(at: UnixMillis, rules: DailyRules) -> i64 {
-    (local_day(at, rules) + 3).div_euclid(7)
-}
-
-/// Local days since the epoch, each starting at the daily reset hour.
-fn local_day(at: UnixMillis, rules: DailyRules) -> i64 {
-    (rules.timezone.to_local(at) - reset_ms(rules)).div_euclid(DAY_MS)
+    rules.timezone.week_day(at, reset_ms(rules))
 }
 
 fn reset_ms(rules: DailyRules) -> i64 {
@@ -315,10 +303,7 @@ mod tests {
 
         assert_eq!(from_wednesday, MONDAY_RESET);
         assert_eq!(from_the_last_moment, MONDAY_RESET);
-        assert_eq!(
-            from_the_reset,
-            UnixMillis(MONDAY_RESET.0 + 7 * DAY_MS as u64)
-        );
+        assert_eq!(from_the_reset, UnixMillis(MONDAY_RESET.0 + 7 * 86_400_000));
     }
 
     #[test]
