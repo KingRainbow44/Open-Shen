@@ -87,7 +87,7 @@ pub enum AfterAck {
     /// Every op at or below `upto` was applied or parked before the cursor passed it.
     TrimOfflineOps { upto: OfflineOpSeq },
     /// The stopped home world's claim, released in node once the save landed.
-    ReleaseHome { epoch: u64 },
+    ReleaseHome,
 }
 
 /// What dbgate did with an acked save; only `Written` is a write it reported for this send.
@@ -624,7 +624,7 @@ mod tests {
                 data: Arc::from(&b"realm"[..]),
             },
         );
-        let release = AfterAck::ReleaseHome { epoch: 7 };
+        let release = AfterAck::ReleaseHome;
         queue.submit(SaveJob {
             key: AggregateKey::Home(UID),
             version: DataVersion(4),

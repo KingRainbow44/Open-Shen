@@ -101,6 +101,10 @@ impl HomeHosts {
         }
     }
 
+    pub fn held(&self, owner: Uid) -> Option<u64> {
+        self.claims().get(&owner).copied()
+    }
+
     pub fn claims_held(&self) -> Vec<(Uid, u64)> {
         self.claims()
             .iter()

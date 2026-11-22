@@ -16,7 +16,7 @@ use open_shen_world_home::restore_home;
 use open_shen_world_home::root::home_root;
 use tracing::{debug, error, warn};
 
-use super::home::{HomeClaim, release};
+use super::home::{HomeClaim, home_save_waits, release};
 use super::home_entry::home_key;
 use crate::runtime::{RuntimeEnv, WorldCx, WorldError, WorldHandle, defer};
 use crate::save::envelope::{EnvelopeError, open_home};
@@ -62,7 +62,7 @@ pub(super) async fn host(
     env.homes.claimed(owner, epoch);
 
     let hosted = load_and_restore(env, owner, epoch, has_facts).await;
-    if hosted.is_err() {
+    if hosted.is_err() && !home_save_waits(env, owner) {
         release(env, owner, epoch).await;
     }
 
@@ -213,10 +213,7 @@ pub(crate) fn save_if_dirty(cx: &mut WorldCx<'_>) {
 
 /// The world task's stop: saved whatever its state, node's claim released after the ack.
 pub(crate) fn on_stop(cx: &mut WorldCx<'_>) {
-    let Some(claim) = cx.world.get_resource::<HomeClaim>().copied() else {
-        return;
-    };
-    save_home(cx, AfterAck::ReleaseHome { epoch: claim.epoch });
+    save_home(cx, AfterAck::ReleaseHome);
 }
 
 /// Nothing for a home world never restored, as it holds no claim.
@@ -261,6 +258,7 @@ pub(crate) fn redirty(env: &RuntimeEnv, owner: Uid) {
 mod tests {
     use std::collections::BTreeMap;
 
+    use open_shen_ecs::persist::{SchemaVersion, StoredBlob};
     use open_shen_ecs::prelude::{Registrar, Registry};
     use open_shen_transport::proto::ReleaseHomeNotify;
     use open_shen_types::{ItemId, SceneId, Vec3};
@@ -512,6 +510,57 @@ mod tests {
             "released while a new home world runs"
         );
         assert_eq!(env.homes.claims_held(), [(OWNER, HOME_EPOCH)]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_release_waits_for_the_stop_save_queued_behind_the_acked_one() {
+        let (env, mut homes) = hosting().await;
+        homes.hold_saves();
+        let home = start_home(&env, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+        stop(home).await;
+        let first = homes.next_save().await;
+        let again = start_home(&env, OWNER, None).await.unwrap();
+        stop(again).await;
+
+        homes.write(first).await;
+        let early = homes.no_release().await;
+        let second = homes.next_save().await;
+        homes.write(second).await;
+
+        assert!(early, "released while the newer stop save waited");
+        assert_eq!(homes.next_release().await, release());
+        assert!(env.homes.claims_held().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_queued_stop_save_that_fails_to_restore_keeps_the_claim_until_it_lands() {
+        let (env, mut homes) = hosting().await;
+        homes.hold_saves();
+        let broken = StoredBlob {
+            schema: SchemaVersion(u16::MAX),
+            data: Arc::from([0xff_u8; 4]),
+        };
+        let envelope = SaveEnvelope {
+            components: BTreeMap::from([("world-home/scene".to_owned(), broken)]),
+        };
+        env.saves.submit(SaveJob {
+            key: AggregateKey::Home(OWNER),
+            version: DataVersion(1),
+            body: SaveBody::Home(Arc::new(envelope)),
+            after_ack: AfterAck::ReleaseHome,
+        });
+
+        let started = start_home(&env, OWNER, None).await;
+        let early = homes.no_release().await;
+        let save = homes.next_save().await;
+        homes.write(save).await;
+
+        assert!(matches!(started, Err(HomeError::Restore(_))));
+        assert!(early, "released while the queued stop save waited");
+        assert_eq!(homes.next_release().await, release());
+        assert!(env.homes.claims_held().is_empty());
     }
 
     #[tokio::test(start_paused = true)]

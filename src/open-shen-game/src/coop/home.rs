@@ -16,7 +16,7 @@ use tracing::{debug, error, warn};
 
 use super::{Target, send_now};
 use crate::runtime::{RuntimeEnv, WorldCx, WorldKey, defer};
-use crate::save::queue::{AfterAck, SaveEvent};
+use crate::save::queue::{AfterAck, AggregateKey, SaveEvent, SaveJob};
 use crate::save::{LeaveReason, leave_world};
 
 /// The game's claim on the home its world hosts; not node's `HomeClaim` outcome.
@@ -99,12 +99,12 @@ pub(crate) fn leave_home(cx: &mut WorldCx<'_>, uid: Uid) {
 pub(crate) fn on_home_save_event(env: &RuntimeEnv, owner: Uid, event: SaveEvent) {
     match event {
         SaveEvent::Acked {
-            after_ack: AfterAck::ReleaseHome { epoch },
+            after_ack: AfterAck::ReleaseHome,
             ..
         } => {
             let releasing = env.clone();
             env.login
-                .spawn(async move { release_after_save(&releasing, owner, epoch).await });
+                .spawn(async move { release_after_save(&releasing, owner).await });
         }
         SaveEvent::Acked { .. } => {}
         SaveEvent::Foreign { sent, stored, .. } => error!(
@@ -122,13 +122,24 @@ pub(crate) fn on_home_save_event(env: &RuntimeEnv, owner: Uid, event: SaveEvent)
     }
 }
 
-/// Node's claim, once the stopped world's save landed; kept when a newer home world runs here.
-async fn release_after_save(env: &RuntimeEnv, owner: Uid, epoch: u64) {
+/// Node's claim at any epoch, unless a home world or a later home save of the owner is here.
+async fn release_after_save(env: &RuntimeEnv, owner: Uid) {
     let _start = env.homes.lock(owner).await;
     if hosted(env, owner).is_some() {
         return debug!("home of {owner} runs here again, its claim stays");
     }
-    release(env, owner, epoch).await;
+    if home_save_waits(env, owner) {
+        return debug!("a later save of the home of {owner} waits, its ack releases");
+    }
+    if let Some(epoch) = env.homes.held(owner) {
+        release(env, owner, epoch).await;
+    }
+}
+
+/// A home save of `owner` still queued or in flight, whose own ack releases the claim.
+pub(super) fn home_save_waits(env: &RuntimeEnv, owner: Uid) -> bool {
+    let home = |job: &&SaveJob| matches!(job.key, AggregateKey::Home(_));
+    env.saves.with_latest(owner, |jobs| jobs.iter().any(home))
 }
 
 /// Publishes `R.node.home.release` and forgets the claim; the owner's lock is the caller's.
