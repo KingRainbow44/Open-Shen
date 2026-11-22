@@ -71,7 +71,8 @@ settle and its countdown.
   the first `TransferFinished` with the `InTime` timer, an arrival into a closing run sent out,
   the pass inputs (`MonsterDied`, `GroupMonstersCleared`, `ChallengeFinished`, `pass_input`,
   the scene's `apply_input`),
-  and 039's despawning hook cancelling a run nobody finished.
+  039's despawning hook cancelling a run nobody finished, and `scene_dungeon_id`, 041's
+  `InfoHooks::dungeon_id` (official `getDungeonId`).
   - [ ] **In-game:** enter Valley of Remembrance I (5008); its monsters show Lv. 47.
   - [ ] **In-game:** in domain 1001 (steps under the script crate's `src/fns/force.rs`), light
     the Pyro monument, let the whole team die and pick the replay option; the wind currents are

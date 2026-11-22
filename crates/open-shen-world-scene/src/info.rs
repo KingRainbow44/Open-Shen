@@ -5,7 +5,7 @@ use open_shen_proto::game::{
     MotionInfo, ProtEntityType, SceneEntityInfo, SceneTeamAvatar, TeamEnterSceneInfo,
     scene_entity_info,
 };
-use open_shen_types::{LifeState, SceneId};
+use open_shen_types::{DungeonId, LifeState, SceneId};
 
 use crate::entity::{BornPos, EntityKind, Motion, Transform};
 use crate::ids::InScene;
@@ -37,6 +37,8 @@ pub struct InfoHooks {
     pub joining: Vec<fn(&mut World, Entity, SceneId)>,
     /// Run on the player at `SceneInitFinishReq` after its field avatars are placed.
     pub joined: Vec<fn(&mut World, Entity)>,
+    /// Asked for the dungeon of the destination scene of a `PlayerEnterSceneNotify`.
+    pub dungeon_id: Vec<fn(&World, Entity) -> Option<DungeonId>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
