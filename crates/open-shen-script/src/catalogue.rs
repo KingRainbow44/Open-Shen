@@ -207,8 +207,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "DestroyIrodoriChessTower" Play PLAY Official M8 Zero;
     "DigRetractAllWidget" Activity STUB Official M8 Zero;
     "DigSetSearchingTarget" Activity STUB Official M8 Zero;
-    "DisableRoguelikeTrapBySgv" Activity STUB Official M8 Zero;
-    "DoRoguelikeCardGachaByLua" Activity STUB Official M8 Zero;
+    "DisableRoguelikeTrapBySgv" Activity ACTIVITY Official M8 MinusOne;
+    "DoRoguelikeCardGachaByLua" Activity ACTIVITY Official M8 MinusOne;
     "DropSubfield" Gadget GADGET Official M3 Zero;
     "EndAllTimeAxis" Group CORE Official M2 Zero;
     "EndFatherChallenge" Challenge CORE Official M2 Zero;
@@ -220,8 +220,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "EnterCurve" Player CORE Unrecovered M2 Zero;
     "EnterCustomDungeonOfficialEdit" Activity STUB Official M8 Zero;
     "EnterPersistentDungeon" Dungeon DUNGEON Official M7 Zero;
-    "EnterRogueCell" Activity STUB Official M8 Zero;
-    "EnterRogueDungeonNextLevel" Activity STUB Official M8 Zero;
+    "EnterRogueCell" Activity ACTIVITY Official M8 MinusOne;
+    "EnterRogueDungeonNextLevel" Activity ACTIVITY Official M8 MinusOne;
     "EnterWeatherArea" Scene CORE Official M5 Zero;
     "ExecuteActiveGroupLua" Group CORE Official M2 Zero;
     "ExecuteGadgetLua" Gadget GADGET Official M2 Zero;
@@ -235,7 +235,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "FinishGroupLinkBundle" Activity EXPLORATION Official M8 MinusOne;
     "FinishGroupLinkBundleByBundleId" Activity EXPLORATION Official M8 MinusOne;
     "FinishRandTask" Quest QUEST Official M5 Zero;
-    "FinishRogueDiaryDungeonSingleRoom" Activity STUB Official M8 Zero;
+    "FinishRogueDiaryDungeonSingleRoom" Activity ACTIVITY Official M8 MinusOne;
     "ForbidPlayerRegionVision" Player CORE Official M6 Zero;
     "ForceRefreshAuthorityByConfigId" Entity CORE Official M3 Zero;
     "ForceSetIrodoriFoundationTowers" Activity STUB Official M8 Zero;
@@ -355,9 +355,9 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetRegionConfigId" Region CORE Official M2 MinusOne;
     "GetRegionEntityCount" Region CORE Official M2 MinusOne;
     "GetRegionalPlayVarValue" Activity STUB Official M8 MinusOne;
-    "GetRogueCellState" Activity STUB Official M8 MinusOne;
-    "GetRogueDiaryDungeonStage" Activity STUB Official M8 MinusOne;
-    "GetRogueDiaryRoundAndRoom" Activity STUB Official M8 EmptyTable;
+    "GetRogueCellState" Activity ACTIVITY Official M8 Zero;
+    "GetRogueDiaryDungeonStage" Activity ACTIVITY Official M8 Zero;
+    "GetRogueDiaryRoundAndRoom" Activity ACTIVITY Official M8 EmptyTable;
     "GetRotationByEntityId" Entity CORE Official M2 ZeroVector;
     "GetSceneMultiStagePlayUidValue" Play PLAY Official M8 MinusOne;
     "GetSceneOwnerUid" Scene CORE Official M2 MinusOne;
@@ -408,7 +408,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "IsLevelTagChangeInCD" Scene CORE Official M5 False;
     "IsPlayerAllAvatarDie" Player CORE Official M2 False;
     "IsPlayerTransmittable" Player CORE Official M2 False;
-    "IsRogueBossCellPrevCellFinish" Activity STUB Official M8 False;
+    "IsRogueBossCellPrevCellFinish" Activity ACTIVITY Official M8 False;
     "IsWidgetEquipped" Activity WIDGET Official M8 False;
     "KillEntityByConfigId" Entity CORE Official M2 Zero;
     "KillExtraFlowSuite" Group CORE Official M2 Zero;
@@ -503,7 +503,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetPlayerInteractOption" Player CORE Official M2 Zero;
     "SetPlayerStartGallery" Play PLAY Official M8 MinusOne;
     "SetRegionalPlayVarValue" Activity STUB Official M8 Zero;
-    "SetRogueCellState" Activity STUB Official M8 Zero;
+    "SetRogueCellState" Activity ACTIVITY Official M8 MinusOne;
     "SetSceneMultiStagePlayUidValue" Play PLAY Official M8 Zero;
     "SetSceneMultiStagePlayValue" Play PLAY Official M8 Zero;
     "SetSceneMultiStagePlayValues" Play PLAY Official M8 Zero;
@@ -544,7 +544,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "TowerMirrorTeamSetUp" Dungeon DUNGEON Official M7 Zero;
     "TransPlayerToPos" Player CORE Official M5 Zero;
     "TreasureSeelieCollectOrbsNotify" Activity ACTIVITY Official M8 Nil;
-    "TriggerRoguelikeCurseByLua" Activity STUB Official M8 Zero;
+    "TriggerRoguelikeCurseByLua" Activity ACTIVITY Official M8 MinusOne;
     "TryFinishLuminanceStoneChallengeStage" Activity ACTIVITY Official M8 MinusOne;
     "TryReallocateEntityAuthority" Entity CORE Official M3 Zero;
     "TryRecordActivityPushTips" Activity ACTIVITY Official M8 MinusOne;
