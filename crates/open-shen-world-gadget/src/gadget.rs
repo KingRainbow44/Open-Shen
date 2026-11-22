@@ -42,6 +42,7 @@ use crate::persist::SavedGadgets;
 use crate::platform::{
     Platform, PlatformPart, last_point, platform_info, restore as restore_platform,
 };
+use crate::reward::GeneralReward;
 use crate::trifle::Trifle;
 use crate::view::View;
 use crate::worktop::Worktop;
@@ -513,6 +514,10 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
             target_entity_id: client.target.map_or(0, EntityId::raw),
             ..ClientGadgetInfo::default()
         }))
+    } else if let Some(reward) = world.get::<GeneralReward>(entity) {
+        Some(scene_gadget_info::Content::GeneralReward(
+            crate::reward::info(reward),
+        ))
     } else {
         world.get::<Worktop>(entity).map(|worktop| {
             scene_gadget_info::Content::Worktop(WorktopInfo {

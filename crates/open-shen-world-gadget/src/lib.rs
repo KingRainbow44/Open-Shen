@@ -19,6 +19,7 @@ pub mod npc;
 pub mod persist;
 pub mod platform;
 pub mod proto;
+pub mod reward;
 mod rotation;
 mod route;
 mod scene_env_animal;
@@ -74,6 +75,7 @@ pub use platform::{
     platform_point_array, point_array_point, set_point_array, set_route, set_route_index_to_next,
     start as start_platform, stop as stop_platform,
 };
+pub use reward::{GeneralReward, put_general_reward};
 pub use scene_env_animal::switch_scene_env_animals;
 pub use state::{
     GadgetStateChanged, gadget_state, reset_state, revert_to_script, set_interactable, set_state,
