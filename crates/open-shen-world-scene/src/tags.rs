@@ -6,7 +6,7 @@ use open_shen_resources::SceneRow;
 use open_shen_types::{SceneId, SceneType};
 use tracing::debug;
 
-use crate::area::world_scene_info_list;
+use crate::area::broadcast_world_scene_list;
 use crate::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use crate::error::SceneError;
 use crate::events::{LevelTagChanged, SceneTagChanged};
@@ -292,9 +292,15 @@ fn apply_scene_tag_ops(world: &mut World, ops: &[(SceneId, SceneTagOp)]) {
             notify,
         );
     }
-    if !scenes.is_empty() && world.resource::<WorldOwner>().kind == WorldKind::Big {
-        let list = world_scene_info_list(world);
-        send(world, Recipient::World { except: None }, list);
+
+    // Official `processSceneTag` broadcasts the list only for a `SCENE_WORLD` scene.
+    let rows = &world.resource::<GameData>().0.scene().scenes;
+    let world_scene = scenes.iter().any(|scene_id| {
+        let row = rows.get(*scene_id);
+        row.is_some_and(|row| row.scene_type == SceneType::World)
+    });
+    if world_scene && world.resource::<WorldOwner>().kind == WorldKind::Big {
+        broadcast_world_scene_list(world, None);
     }
     for &(scene_id, op) in ops {
         let changed = SceneTagChanged {
@@ -353,6 +359,7 @@ mod tests {
 
     use super::*;
     use crate::enter::Entering;
+    use crate::events::WorldSceneListSent;
     use crate::kind::SceneKind;
     use crate::scene::despawn_scene;
     use crate::testing;
@@ -463,6 +470,24 @@ mod tests {
     }
 
     #[test]
+    fn a_dungeon_scene_tag_sends_no_scene_list() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
+        harness.join(owner, dungeon);
+        harness.settle();
+        harness.clear_sent();
+
+        let added = op(testing::DUNGEON_TAG.0, TagOp::Add);
+        set_scene_tag(&mut harness.world, testing::DUNGEON, added).unwrap();
+        harness.settle();
+
+        assert_eq!(harness.sent::<SceneDataNotify>().len(), 1);
+        assert!(harness.sent::<PlayerWorldSceneInfoListNotify>().is_empty());
+        assert!(harness.events::<WorldSceneListSent>().is_empty());
+    }
+
+    #[test]
     fn a_persistent_dungeons_tags_need_it_created_in_this_world() {
         let mut harness = testing::harness();
         harness.entered_owner();
@@ -505,6 +530,11 @@ mod tests {
         assert_eq!(lists[0].0, Recipient::World { except: None });
         assert_eq!(lists[0].1.info_list[0].scene_tag_id_list, all);
         harness.settle();
+        let handed = WorldSceneListSent {
+            owner: harness.owner,
+            list: lists[0].1.clone(),
+        };
+        assert_eq!(harness.events::<WorldSceneListSent>(), [handed]);
         assert_eq!(
             harness.events::<SceneTagChanged>(),
             [SceneTagChanged {

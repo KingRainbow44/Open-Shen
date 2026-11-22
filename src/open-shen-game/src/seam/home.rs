@@ -1,5 +1,7 @@
 //! Home glue: 052's home events to the owner's player side, 075's facts and exp to the home.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use open_shen_ecs::prelude::*;
 use open_shen_feature_home::make::{self, HelpRecord};
 use open_shen_feature_home::shop::{self, DjinnSpot};
@@ -15,6 +17,7 @@ use open_shen_world_home::{
     HomeArrangementChanged, HomeComfortChanged, HomeLevelChanged, HomeShopRefreshed, add_home_exp,
     home_root,
 };
+use open_shen_world_scene::events::WorldSceneListSent;
 use tracing::{debug, warn};
 
 use crate::runtime::{HomeFact, WorldCx, WorldKey, defer};
@@ -28,6 +31,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(home_created);
     r.on_event(unlocks_changed);
     r.on_event(friend_option_changed);
+    r.on_event(scene_list_sent);
     r.on_intent(add_exp);
     super::home_world::register(r);
 }
@@ -67,6 +71,8 @@ enum Unloaded {
     Queue(HomeFact),
     /// Logged with `warn!`, as official `findMyHome` drops what finds no home.
     Drop,
+    /// Skipped quietly, as official broadcasts skip a home that is not loaded.
+    Skip,
 }
 
 /// Runs `f` in the owner's loaded home world, else queues or drops it.
@@ -86,8 +92,10 @@ fn in_home(
             owner,
         };
         let Some(handle) = cx.env().directory.get(key) else {
-            let Unloaded::Queue(fact) = unloaded else {
-                return warn!("{what} for {owner} dropped: no home world loaded");
+            let fact = match unloaded {
+                Unloaded::Queue(fact) => fact,
+                Unloaded::Drop => return warn!("{what} for {owner} dropped: no home world loaded"),
+                Unloaded::Skip => return,
             };
             debug!("{what} for {owner} queued until the home loads");
             return cx.env().home_pending.push(owner, fact, Box::new(f));
@@ -208,6 +216,40 @@ fn friend_option_changed(world: &mut World, event: &FriendEnterHomeOptionChanged
     );
 }
 
+/// Stamps each scene list in send order; process-wide, so a restarted big world keeps counting.
+static SCENE_LIST_SEQ: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Resource, Default)]
+struct ShownSceneList(u64);
+
+/// Official `broadcastPlayerWorldSceneInfoListNotify` reaches every player in the owner's home.
+fn scene_list_sent(world: &mut World, event: &WorldSceneListSent) {
+    let seq = SCENE_LIST_SEQ.fetch_add(1, Ordering::Relaxed) + 1;
+    let list = event.list.clone();
+    in_home(
+        world,
+        event.owner,
+        "scene list",
+        Unloaded::Skip,
+        move |world| {
+            if newest_scene_list(world, seq) {
+                send(world, Recipient::World { except: None }, list);
+            }
+        },
+    );
+}
+
+/// Each list reaches the home on its own spawned task, so an older one can land last.
+fn newest_scene_list(world: &mut World, seq: u64) -> bool {
+    let mut shown = world.get_resource_or_init::<ShownSceneList>();
+    if seq <= shown.0 {
+        return false;
+    }
+
+    shown.0 = seq;
+    true
+}
+
 fn add_exp(world: &mut World, intent: AddHomeExp) {
     let reason = match intent.reason {
         HomeExpReason::FurnitureMake => open_shen_world_home::HomeExpReason::FurnitureMake,
@@ -315,6 +357,16 @@ mod tests {
         };
         env.login.locator.insert(OWNER, online);
         world
+    }
+
+    #[test]
+    fn a_home_sends_no_scene_list_older_than_the_last_one() {
+        let mut world = World::new();
+
+        assert!(newest_scene_list(&mut world, 2));
+        assert!(!newest_scene_list(&mut world, 1));
+        assert!(!newest_scene_list(&mut world, 2));
+        assert!(newest_scene_list(&mut world, 3));
     }
 
     #[tokio::test(start_paused = true)]

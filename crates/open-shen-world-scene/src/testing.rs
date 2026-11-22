@@ -38,7 +38,7 @@ use crate::events::{
     AvatarSwitched, CrossWorldTransfer, CutSceneEnded, EnteredScene, GameHourPassed,
     GameTimeChanged, LeftQuestSceneRange, LeftScene, LevelTagChanged, SceneEnterDone,
     SceneInitFinished, SceneTagChanged, SceneTeamChanged, SpeedKick, TransPointUnlocked,
-    TransferFinished, WorldAreaEntered, WorldFullKick,
+    TransferFinished, WorldAreaEntered, WorldFullKick, WorldSceneListSent,
 };
 use crate::ids::{InScene, LevelTagId, SceneTagId, WeatherAreaId};
 use crate::kind::SceneKind;
@@ -159,6 +159,7 @@ const RECORDER: Plugin = Plugin {
         r.on_event(record::<SceneTeamChanged>);
         r.on_event(record::<WorldAreaEntered>);
         r.on_event(record::<SceneTagChanged>);
+        r.on_event(record::<WorldSceneListSent>);
         r.on_event(record::<LevelTagChanged>);
         r.on_event(record::<CutSceneEnded>);
     },

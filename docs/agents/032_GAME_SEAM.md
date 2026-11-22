@@ -341,6 +341,11 @@ event that crosses and is not here is a defect, and a new one is added here with
   `unlocked_blocks`), so 075 never names 052's type. `HomeComfortChanged { owner, modules }`
   (052): `snapshot::on_comfort(world, owner, module, comfort)` for the current realm's entry.
   `HomeSummonFinished { owner, avatar, event }` (052): `companion::on_summon_finished`.
+- `WorldSceneListSent { owner, list }` (039, from a big world): `home::scene_list_sent` sends the
+  list to every player in the owner's loaded home through `in_home`, skipped quietly when none is
+  loaded (official `broadcastPlayerWorldSceneInfoListNotify`'s `getMyHomeWorld` step). Each list
+  is stamped in send order and the home drops one older than the last it sent, since each crosses
+  on its own spawned task.
 - `PlayerJoinedWorld`, `PlayerLeftWorld` (033): `facts::refresh` (`WorldFacts.players`),
   `facts::match_facts` (071's `MatchFacts`: `world_host`, `world_members`), then 071 `match_state::on_member_joined(world, host, uid)` and
   `on_member_left(world, host, uid)`. A separate route in `seam/routes.rs`, registered only with
@@ -849,7 +854,8 @@ intents. Lua reads of activity state are mechanism 7.
 A home is its own world (030), so the owner's player side and the home aggregate are often in
 two world tasks. Home exp and level cross as above: 075's `AddHomeExp` runs in the owner's home
 world, and 052's `HomeLevelChanged` and `HomeShopRefreshed` reach the owner's player side
-wherever the owner is.
+wherever the owner is. 039's `WorldSceneListSent` carries each big-world scene list broadcast into
+the owner's loaded home, as the route list says.
 
 - `HomeBasicInfoNotify` is 052's (`notify_basic_info`, every input a home world component); the
   seam sends it with `comfort::info_notify` on a player's first home scene of the world (official
@@ -1898,3 +1904,9 @@ None.
   `SceneLocked`, `ForceChanged` and `Spawned`, with player-core's `SceneProgress::iter`. The
   Tasks item above that waits on 057's events is done. Its scene 101 check is in
   `src/open-shen-game/src/seam/INDEX.md`, not run.
+- [11-21-2026] (20:34:06) On `fix/world-scene-home-scene-list`: the `WorldSceneListSent` route
+  in `seam/home.rs` (route list and Crossing 7), with the in-order stamp the home checks
+  (`newest_scene_list`), and `write_scene_unlocks` now writes empty facts on spawn when the player
+  has no `SceneProgress`, since 039 sends no list on the first write. Tests
+  `a_home_sends_no_scene_list_older_than_the_last_one` and
+  `a_player_without_scene_progress_gets_empty_unlock_facts`, seen failing first. Not run in-game.

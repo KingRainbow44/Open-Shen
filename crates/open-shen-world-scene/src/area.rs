@@ -7,12 +7,12 @@ use open_shen_proto::game::{
     SceneForceLockNotify, SceneForceUnlockNotify,
 };
 use open_shen_resources::{SceneTables, Table, WorldAreaRow, WorldAreaType};
-use open_shen_types::{Retcode, SceneId, SceneType, Vec3};
+use open_shen_types::{Retcode, SceneId, SceneType, Uid, Vec3};
 use tracing::debug;
 
 use crate::config::WorldSceneConfig;
 use crate::enter::ScenePresence;
-use crate::events::WorldAreaEntered;
+use crate::events::{WorldAreaEntered, WorldSceneListSent};
 use crate::ids::AreaId;
 use crate::location::PlayerLocation;
 use crate::scene::scene_entity;
@@ -67,6 +67,14 @@ pub(crate) fn world_scene_info_list(world: &World) -> PlayerWorldSceneInfoListNo
         info_list,
         ..PlayerWorldSceneInfoListNotify::default()
     }
+}
+
+/// Official `broadcastPlayerWorldSceneInfoListNotify`: this world, then the owner's loaded home.
+pub(crate) fn broadcast_world_scene_list(world: &mut World, except: Option<Uid>) {
+    let list = world_scene_info_list(world);
+    send(world, Recipient::World { except }, list.clone());
+    let owner = world.resource::<WorldState>().owner;
+    emit(world, WorldSceneListSent { owner, list });
 }
 
 /// Cached fact on the owner's player entity, written only by the game from the unlock events.
@@ -216,22 +224,24 @@ pub(crate) fn resend_unlock_facts(
         return;
     };
 
-    let shown = world
-        .entity_mut(player)
-        .take::<ShownUnlocks>()
-        .unwrap_or_default()
-        .0;
+    let shown = world.entity_mut(player).take::<ShownUnlocks>();
+    let first = shown.is_none();
+    let shown = shown.unwrap_or_default().0;
     world.entity_mut(player).insert(ShownUnlocks(now.clone()));
 
-    // Official sends the list only for scene locks and unlocks, never for a force change.
+    // Official sends the list only for scene locks and unlocks, never on entry or force change.
     let big = world.resource::<WorldOwner>().kind == WorldKind::Big;
-    if big && now.unlocked_scenes != shown.unlocked_scenes {
+    if big && !first && now.unlocked_scenes != shown.unlocked_scenes {
         let except = world
             .get::<ScenePresence>(player)
             .is_none()
             .then_some(owner);
-        let list = world_scene_info_list(world);
-        send(world, Recipient::World { except }, list);
+        broadcast_world_scene_list(world, except);
+    }
+
+    // The entering owner's burst carries the forces; official sends them only on a change.
+    if first {
+        return;
     }
 
     let scenes: BTreeSet<SceneId> = now
@@ -288,7 +298,6 @@ mod tests {
     use super::*;
     use crate::kind::SceneKind;
     use crate::testing;
-    use open_shen_types::Uid;
 
     fn enter(harness: &mut testing::Harness, area_type: u32, area_id: u32) -> EnterWorldAreaRsp {
         let ctx = harness.ctx(harness.owner);
@@ -531,6 +540,71 @@ mod tests {
     }
 
     #[test]
+    fn a_scene_list_resend_is_handed_on_for_the_owners_home() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(SceneUnlockFacts::default());
+        harness.settle();
+        harness.clear_sent();
+
+        let mut facts = harness.world.get_mut::<SceneUnlockFacts>(owner).unwrap();
+        facts.unlocked_scenes.insert(testing::LOCKED_WORLD);
+        harness.settle();
+
+        let lists = harness.sent::<PlayerWorldSceneInfoListNotify>();
+        assert_eq!(lists.len(), 1);
+        let handed = WorldSceneListSent {
+            owner: harness.owner,
+            list: lists[0].1.clone(),
+        };
+        assert_eq!(harness.events::<WorldSceneListSent>(), [handed]);
+    }
+
+    #[test]
+    fn the_first_unlock_facts_write_sends_nothing() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let big = harness.big_world();
+        let guest = harness.add_player(Uid(20));
+        harness.join(guest, big);
+        harness.settle();
+        harness.clear_sent();
+
+        let mut facts = SceneUnlockFacts::default();
+        facts.unlocked_scenes.insert(testing::LOCKED_WORLD);
+        facts.forces.insert(SceneId(3), [4].into());
+        harness.world.entity_mut(owner).insert(facts);
+        harness.settle();
+
+        assert!(harness.sent::<PlayerWorldSceneInfoListNotify>().is_empty());
+        assert!(harness.sent::<SceneForceUnlockNotify>().is_empty());
+        assert!(harness.events::<WorldSceneListSent>().is_empty());
+    }
+
+    #[test]
+    fn a_home_world_builds_no_scene_list_on_an_unlock() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(SceneUnlockFacts::default());
+        harness.settle();
+        harness.world.resource_mut::<WorldOwner>().kind = WorldKind::Home;
+        harness.clear_sent();
+
+        let mut facts = harness.world.get_mut::<SceneUnlockFacts>(owner).unwrap();
+        facts.unlocked_scenes.insert(testing::LOCKED_WORLD);
+        harness.settle();
+
+        assert!(harness.sent::<PlayerWorldSceneInfoListNotify>().is_empty());
+        assert!(harness.events::<WorldSceneListSent>().is_empty());
+    }
+
+    #[test]
     fn a_force_only_change_sends_no_scene_list() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
@@ -552,12 +626,15 @@ mod tests {
     fn a_force_change_of_an_unspawned_scene_sends_nothing() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(SceneUnlockFacts::default());
         harness.settle();
         harness.clear_sent();
 
-        let mut facts = SceneUnlockFacts::default();
+        let mut facts = harness.world.get_mut::<SceneUnlockFacts>(owner).unwrap();
         facts.forces.insert(testing::LOCKED_WORLD, [7].into());
-        harness.world.entity_mut(owner).insert(facts);
         harness.settle();
 
         assert!(harness.sent::<SceneForceUnlockNotify>().is_empty());
@@ -570,13 +647,17 @@ mod tests {
         let big = harness.big_world();
         let guest = harness.add_player(Uid(20));
         harness.join(guest, big);
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(SceneUnlockFacts::default());
+        harness.settle();
         harness.world.entity_mut(owner).remove::<ScenePresence>();
         harness.settle();
         harness.clear_sent();
 
-        let mut facts = SceneUnlockFacts::default();
+        let mut facts = harness.world.get_mut::<SceneUnlockFacts>(owner).unwrap();
         facts.forces.insert(SceneId(3), [4].into());
-        harness.world.entity_mut(owner).insert(facts);
         harness.settle();
 
         let sent = harness.sent::<SceneForceUnlockNotify>();
