@@ -639,6 +639,17 @@ mod tests {
     }
 
     #[test]
+    fn a_login_before_the_first_calendar_registers_the_camps_once_it_lands() {
+        let mut before = Harness::open(FUNGUS);
+        let mut harness = Harness::restored(&before.extract());
+        assert_eq!(registered_groups(&harness), []);
+
+        harness.apply_next(vec![month(1, FUNGUS)]);
+
+        assert_eq!(registered_groups(&harness), [CAMP_ONE_GROUP]);
+    }
+
+    #[test]
     fn the_daily_refresh_sends_the_newly_open_stages() {
         let mut harness = Harness::new();
         open(&mut harness);
