@@ -43,7 +43,7 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   `CreateChannellerSlabCampRewardGadget` (the camp gadget with world-gadget's `GeneralReward`
   for the owner), over feature-activity's `ActivityDungeon` on a 050 dungeon scene; -1 or false
   outside one, without the scene owner or the opening activity, as official.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5014001 5014
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5014001 5014
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy 1 3 22 66`;
     dungeon 4030 (scene 40037) loads. Pick the option on the worktop of group 240037001; the
     challenge timer starts at 3:30 (condition 22) and the boss of pool 15007 spawns on point
