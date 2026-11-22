@@ -1787,3 +1787,11 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   Tests: the `transmit_points` reader on a fixture (point by id, `rewind_data` ignored), the parent
   check (no row, parent not running), and a real-pack test: 35722 point 1 starts a transfer to
   scene 3 at `Q35707Player`. The transfer itself is an in-game check.
+- [11-21-2026] (19:58:54) Built `seam/quest_transmit.rs` as designed above, each test seen
+  failing on a `todo!()` stub first; the quest entity reader now shares `share_config` with it.
+  Unit tests pin the `transmit_points` reader (by id, `quest_data` only, a missing config an
+  error) and the running parent check; `tests/pack.rs` pins 35722 point 1 starting a
+  `ClientTransmit` transfer to scene 3 at `Q35707Player` (2308.049, 249.981, -764.204, rot y
+  251.073), and an unlisted point, a parent not running and a quest with no row answering `FAIL`
+  with no transfer. The client sends the request after the Stormterror win and from the quest
+  log's teleport button; both are unticked in-game checks on the seam index.
