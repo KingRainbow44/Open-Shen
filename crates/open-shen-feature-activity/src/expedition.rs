@@ -1,7 +1,9 @@
 //! Official `ExpeditionActivity`'s daily challenges: a group a day, a reward per finish.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed, last_boundary};
+use open_shen_player_core::basic::daily::{
+    DailyRules, boundaries_crossed, last_boundary, next_boundary,
+};
 use open_shen_player_core::item::{self, ActionReason};
 use open_shen_player_quest::intent::{
     GroupUnload, InitSuite, RegisterDynamicGroup, UnregisterDynamicGroup,
@@ -27,7 +29,7 @@ use crate::send_to;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start,
-    on_settle,
+    on_settle: close_content,
     on_login,
     on_daily_refresh,
     detail,
@@ -38,6 +40,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 const HOUR_MS: u64 = 3_600_000;
 const HOURS_PER_DAY: u32 = 24;
+const CONTENT_DURATION: &str = "CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum FinishRefusal {
@@ -158,8 +161,8 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     refresh_challenge(world, player, activity);
 }
 
-/// Official `closeExpeditionContent`; the base's settled info follows, so none is sent here.
-fn on_settle(world: &mut World, player: Entity, activity: ActivityId) {
+/// Official `closeExpeditionContent`; the info goes out with whatever ran it, not from here.
+fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read(world, player, activity) else {
         return;
     };
@@ -194,6 +197,8 @@ fn on_settle(world: &mut World, player: Entity, activity: ActivityId) {
 
 /// Registrations are world runtime state; official keeps them in the scene's save.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
+    close_when_due(world, player, activity);
+
     let detail = read(world, player, activity).unwrap_or_default();
     let data = world.resource::<GameData>().0.clone();
     let loaded = detail.challenges.iter().filter(|held| held.is_group_load);
@@ -226,23 +231,21 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             ..ExpeditionChallengeInfo::default()
         }
     });
-    // Official closes the content on a server-only day count; the schedule's end stands in.
-    let end = world
-        .get::<Activities>(player)
-        .and_then(|all| all.get(activity))
-        .map_or(UnixMillis(0), |record| record.end);
+    let close = content_close_time(world, player, activity);
 
     Some(Detail::ExpeditionInfo(ExpeditionActivityDetailInfo {
         challenge_info_list: infos.collect(),
         cur_challenge_id: detail.cur_challenge_id,
         is_content_closed: detail.is_content_closed,
-        content_close_time: secs(end),
+        content_close_time: close.map_or(0, secs),
         ..ExpeditionActivityDetailInfo::default()
     }))
 }
 
 /// Official `tryRefreshChallengeGroup`, which never unregisters a past day's group.
 fn refresh_challenge(world: &mut World, player: Entity, activity: ActivityId) {
+    close_when_due(world, player, activity);
+
     let Some(mut detail) = read(world, player, activity) else {
         return;
     };
@@ -307,6 +310,25 @@ fn register(world: &mut World, player: Entity, group: GroupId) {
 fn challenge_row(data: &ResourcePack, group: GroupId) -> Option<&ExpeditionChallengeRow> {
     let mut rows = data.activity().expedition_challenges.iter();
     rows.find(|row| row.group_id == group)
+}
+
+/// Official closes through a server-only schedule action; the client's close time stands in.
+fn close_when_due(world: &mut World, player: Entity, activity: ActivityId) {
+    let now = world.resource::<WallClock>().now();
+    if content_close_time(world, player, activity).is_some_and(|close| now >= close) {
+        close_content(world, player, activity);
+    }
+}
+
+/// Official `calExpeditionContentCloseTime`: the reset that ends the content's last day.
+fn content_close_time(world: &World, player: Entity, activity: ActivityId) -> Option<UnixMillis> {
+    let record = world.get::<Activities>(player)?.get(activity)?;
+    let data = world.resource::<GameData>().0.clone();
+    let days = data.item().const_values.u32(CONTENT_DURATION)?;
+    let rules = *world.resource::<DailyRules>();
+    let first = last_boundary(record.begin, rules);
+
+    Some((0..days).fold(first, |at, _| next_boundary(at, rules)))
 }
 
 /// Official `getExpeditionChallengeOpenTime`: the begin plus `unlockTime` hours.
@@ -481,6 +503,43 @@ mod tests {
         assert_eq!(registered_groups(&harness), [DAY_ONE, DAY_TWO]);
         assert_eq!(state(&harness).cur_challenge_id, 2);
         assert!(harness.caught().unregistered.is_empty());
+    }
+
+    #[test]
+    fn the_content_closes_on_the_reset_after_its_last_day() {
+        let mut harness = Harness::open(EXPEDITION);
+        let close = BEGIN.0 + EXPEDITION_DAYS * DAY_MS;
+        let info = activity_info(&harness.world, harness.player, ActivityId(EXPEDITION));
+        let Some(Detail::ExpeditionInfo(detail)) = info.unwrap().detail else {
+            panic!("no expedition detail");
+        };
+        assert_eq!(
+            u64::from(detail.content_close_time),
+            UnixMillis(close).as_secs()
+        );
+
+        day(&mut harness, 2);
+        day(&mut harness, EXPEDITION_DAYS);
+        assert!(harness.caught().unregistered.is_empty());
+        harness.sent();
+
+        day(&mut harness, EXPEDITION_DAYS + 1);
+
+        let unregistered = &harness.caught().unregistered;
+        assert_eq!(unregistered.len(), 1);
+        assert_eq!(unregistered[0].groups, [DAY_ONE, DAY_TWO]);
+        assert_eq!(unregistered[0].unload, GroupUnload::Now);
+        assert!(state(&harness).is_content_closed);
+        assert!(harness.record(EXPEDITION).is_open());
+        let infos = harness.sent_of::<ActivityInfoNotify>();
+        let closed = infos.iter().filter_map(|notify| {
+            let detail = notify.activity_info.as_ref()?.detail.as_ref()?;
+            let Detail::ExpeditionInfo(detail) = detail else {
+                return None;
+            };
+            Some(detail.is_content_closed)
+        });
+        assert_eq!(closed.collect::<Vec<_>>(), [true]);
     }
 
     #[test]

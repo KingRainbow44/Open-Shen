@@ -14,9 +14,10 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     ActivityCondItem, ActivityCondRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
-    AvatarTables, DropTables, ExpeditionChallengeRow, ItemTables, LogicType, MaterialRow,
-    NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow,
-    ScoreRewardRow, Table, TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
+    AvatarTables, ConstValueRow, ConstValues, DropTables, ExpeditionChallengeRow, ItemTables,
+    LogicType, MaterialRow, NewActivityCondType, NewActivityRow, NewActivityType, QuestTables,
+    ResourcePack, RewardRow, ScoreRewardRow, Table, TriggerConfig, TypeName, WatcherTriggerType,
+    WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, DungeonId, GroupId, ItemCount, ItemId, ItemType, Retcode, RewardId, Uid, UnixMillis,
@@ -72,6 +73,8 @@ pub(crate) const CHALLENGE_GROUPS: [GroupId; 3] = [
     GroupId(133_209_057),
 ];
 
+/// Days the expedition's content stays open, as the 7.2 client's const has it.
+pub(crate) const EXPEDITION_DAYS: u64 = 7;
 pub(crate) const GEM: ItemId = ItemId(9001);
 /// Above `GEM` and in no material table.
 pub(crate) const NOT_MATERIAL: ItemId = ItemId(11_101);
@@ -239,6 +242,10 @@ pub(crate) fn test_pack() -> ResourcePack {
         ],
     };
     let rewards = vec![reward(WATCHER_REWARD, 10), reward(FIVE_GEMS, 5), mixed];
+    let duration = ConstValueRow {
+        name: "CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION".into(),
+        value: vec![EXPEDITION_DAYS.to_string()],
+    };
 
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(AvatarTables::default());
@@ -246,6 +253,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_quest(QuestTables::default());
     pack.set_item(ItemTables {
         materials: Table::from_rows("materials", vec![gem]).unwrap(),
+        const_values: ConstValues::from_rows("const", vec![duration]).unwrap(),
         ..ItemTables::default()
     });
     pack.set_drops(DropTables {
