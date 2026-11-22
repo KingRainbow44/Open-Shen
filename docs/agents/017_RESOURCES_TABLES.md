@@ -1436,3 +1436,8 @@ In-game checks:
   `ActivityMistTrialLevelDataExcelConfigData`, optional: `id`, `scheduleId`, `dungeonId`,
   `serverGlobalValueKey`, all named in 7.2, 27 rows). Tests: a 7.2 gallery row with the lists, a
   7.2 level row, and the real pack's gallery 7007 selectable list and level 16's key.
+- [11-22-2026] (04:43:07) On `feat/game-quest-npc-spawn`, for 046: `NpcBornGroups` from
+  `BinOutput/Scene/SceneNpcBorn/scene<N>_npcborn.json` into `SceneTables::npc_born`, empty when
+  the pack has no folder (the 7.2.0-next pack has none). Tests
+  `a_scene_npc_born_file_keeps_each_groups_suites` and
+  `a_file_with_only_its_scene_id_has_no_groups`, seen failing on `todo!()` first.

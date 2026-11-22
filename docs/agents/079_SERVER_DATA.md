@@ -97,6 +97,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the const, so it is client recovery (062).
 - [11-22-2026] (03:06:21) The gallery and activity ability groups entry (044 and 051,
   `feat/script-gallery-ability-bindings`).
+- [11-22-2026] (04:35:02) A dated line under the server group Lua entry: the init suite of NPC
+  groups no block lists, guessed as 1 by 046 (`feat/game-quest-npc-spawn`).
 
 ## Entries
 
@@ -145,6 +147,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   actions, regions and variables are guess only, from the order in which the packets above follow
   each player action.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-22-2026] NPC groups no block lists (75 in scene 3, 301001007 with Madame Ping among them)
+  have client `SceneNpcBorn` members but no init suite; 046 notifies suite 1 as a guess. One
+  `GroupSuiteNotify` (down, 22857) recorded near each such group's NPCs settles its suite.
 
 ### Common Lua module bodies
 

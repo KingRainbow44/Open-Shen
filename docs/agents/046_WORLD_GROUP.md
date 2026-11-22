@@ -2369,3 +2369,24 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [11-21-2026] (23:20:59) `inherit_origin_owner` clears an origin already holding more than 100
   live sub-entities before adding one (official `addSubEntityIdToOriginOwnerMap`). Test
   `a_sub_entity_past_an_origins_hundred_clears_the_earlier_ones_first`, seen failing first.
+- [11-22-2026] (04:35:02) Design on `feat/game-quest-npc-spawn`, for NPCs whose group Lua only
+  official holds (scene 3's 301001007, with Madame Ping 2093, among 75 scene 3 groups
+  no block lists). Official sends a loaded NPC group's suite in `GroupSuiteNotify` and the client
+  spawns the NPCs its own `SceneNpcBorn` data places in that group and suite (hk4e-sources
+  `notifyGroupSuiteToClient`; AstaPS sends the suite of a group it lacks the Lua for and the client
+  shows the NPC). 017 reads `BinOutput/Scene/SceneNpcBorn/scene<N>_npcborn.json` into
+  `SceneTables::npc_born: HashMap<SceneId, NpcBornGroups>` (`suites: BTreeMap<GroupId,
+  BTreeSet<u32>>`, the suites each group's born entries list; entries with no `_groupId` skipped;
+  empty when the pack has no folder). `on_scene_enter_done` adds, for every born group of the
+  scene that no block of `SceneScripts` lists and whose entries list suite 1, `(group, 1)` to the
+  one notify, never over a loaded group's own suite. Suite 1 is a guess: the init suite lives in
+  the missing Lua (079). Groups whose born NPCs only show in a later suite stay hidden, and a
+  quest exec refreshing such a group's suite reaches nothing. Unit tests:
+  `a_scene_npc_born_file_keeps_each_groups_suites` (017) and
+  `scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one` (load.rs, an unlisted group with
+  suite 1 in, one with only suite 2 out, a listed unloaded group out). In-game: on
+  `crates/open-shen-world-group/INDEX.md`'s `load.rs` entry, needs a pack with the folder.
+- [11-22-2026] (04:43:07) Built as designed on `feat/game-quest-npc-spawn`
+  (`unlisted_npc_born_groups` in `load.rs`);
+  `scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one` seen failing on `todo!()` first. Not
+  run in-game: the 7.2.0-next pack has no `BinOutput/Scene/SceneNpcBorn`.
