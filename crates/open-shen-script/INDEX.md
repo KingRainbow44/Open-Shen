@@ -195,11 +195,18 @@ unbound name.
 - `src/fns/vision.rs`: Eye points (`SetPlayerEyePoint`, `SetPlayerEyePointStream`,
   `SetPlayerEyePointLOD`, `ClearPlayerEyePoint`, official `SetPlayerEyePointImpl`: the own
   group's small region, the big one by config) and group vision types (`Set`, `Add`,
-  `DelPlayerGroupVisionType` over a uid list, `GetPlayerGroupVisionType` reading the final set).
+  `DelPlayerGroupVisionType` over a uid list, `GetPlayerGroupVisionType` reading the final set,
+  `ForbidPlayerRegionVision` and `RevertPlayerRegionVision` on one uid, -1 for a uid not in the
+  scene).
   - [ ] **In-game:** in group 133304042 (scene 3, Sumeru, near x -1489, z 2360), start the
     mechanism whose lua notify runs `SetPlayerEyePoint(context, 42008, 42008)`; the camera holds
     at region 42008 and the entities there load, and once it notifies 42010 the view returns to
     the avatar.
+  - [ ] **In-game:** in scene 3 at `tp -810 200 3056 3` (group 133302060), start the parkour at
+    its worktop (option 175); its start calls `ForbidPlayerRegionVision`, so groups shown only
+    inside a vision type region stay hidden along the track, and on finish or fail
+    `RevertPlayerRegionVision` shows them again. Waits on its activity: the group is
+    `dynamic_load` and runs gallery 24005 (`StartGallery`).
 - `src/frame.rs`: `CallFrame` (with the running trigger), `FrameSource` (a controller call's
   gadget among them), `CallStack`,
   `current_frame` over 046's `CurrentCall`.
