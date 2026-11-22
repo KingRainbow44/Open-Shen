@@ -1420,3 +1420,20 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [11-21-2026] (21:22:24) The env animal rain check in `crates/open-shen-world-gadget/INDEX.md`
   now has steps through 034's `weather` command (butterfly zone 165 forced to rain, then
   cleared); 048 has no copy of it. Still unticked, not run.
+- [11-22-2026] (00:20:34) Monster title and special name (`fix/game-monster-title-name`): a group
+  monster whose script sets neither `title_id` nor `special_name_id` reached the client with both
+  0, and the client showed its placeholder name. Official `Group::createMonster` (both overloads)
+  takes `titleID` from the `MonsterDescribeExcelConfigData` row of the monster type id (digits 2
+  to 6 of the monster id, `getMonsterTypeId`), a random `specialNameID` of the describe's
+  `specialNameLabID` (`randSpecialNameId`), then lets a nonzero script value win.
+  - Design: 017 adds `MonsterSpecialNameRow { special_name_id, special_name_lab_id }`, loaded as
+    `MonsterTables::special_names: MultiTable` keyed by lab, and
+    `MonsterTables::type_describe(MonsterId) -> Option<&MonsterDescribeRow>` (official
+    `getMonsterTypeId` then `findMonsterDescribeExcelConfig`; `creature_describe_id` shares the
+    digit rule). `monster::group_names(&MonsterTables, MonsterId, Option<&MonsterScript>, pick)
+    -> MonsterNames` returns the pair, `pick(len)` choosing the lab index from `WorldRng`;
+    `spawn_monster` uses it for group members only, as official. A lab with no names leaves the
+    special name 0 with a warning instead of official's refused spawn.
+  - Unit tests: the describe row by type id, the lab rows, `group_names` (describe title and lab
+    pick, script values winning, no describe giving 0). In-game: the Eye of the Storm at the
+    Windwail Highland statue shows its name.
