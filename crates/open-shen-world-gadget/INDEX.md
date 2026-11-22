@@ -64,12 +64,12 @@ monster weapons and the monster death pipeline.
     `解谜低级蒙德`); it plays the open animation, fades, and its loot falls around it.
   - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`,
     gadget 70210101); its loot falls beside it and can be picked into the bag.
-  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001
+  - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001
     (gadget 70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal (141001,
     `autoPick` in `Server/DropMaterial.json`) goes straight to the bag.
   - [ ] **In-game:** investigate the search point at scene 3 group 133001126 config 1841
     (`drop_tag` `搜刮点解谜通用蒙德`); its sparkle is gone at once.
-  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
+  - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
     has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
   - [ ] **In-game:** open a chest, walk out of range until its group unloads, return; the chest
     is gone and nothing can be opened in its place.
@@ -222,7 +222,7 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** pick an apple; it vanishes at once.
   - [ ] **In-game:** pick a Windwheel Aster; it disappears, one is added to the bag, and a
     script watching `ANY_GADGET_DIE` reacts.
-  - [ ] **In-game:** pick a plant, leave until its group unloads, wait past `respawn_after` and
+  - [x] **In-game:** pick a plant, leave until its group unloads, wait past `respawn_after` and
     return; the plant is there as soon as the group loads.
   - [ ] **In-game:** pick the Anemoculus at scene 3 group 133001801 config 1826 (gadget 70590004,
     `point_type` 4001001); it plays its pickup animation and sound, then is gone, and item 107001

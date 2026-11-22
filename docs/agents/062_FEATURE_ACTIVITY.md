@@ -1254,6 +1254,47 @@ holds or on requests 7.2 cannot send, so 053 binds the names on official's no-ru
   curses, the diary's rounds, rooms, tiredness, repair and revive, and every request (stubbed,
   or unanswered where the base schema gives no response command).
 
+### Hide and seek (`hide_and_seek.rs`, agent, 053 batch 14)
+
+For 053's hide and seek names (batch 14; human, 2026-11-21: every `ScriptLib` function), read
+against official 3.4 `HideAndSeekActivity` and `ActivityHideAndSeekExcelConfigMgr`. The
+`HIDEANDSEEK` kind (1504) keeps the play counter and in-play state its scripts and its start
+read; 051 runs the play itself.
+
+```rust
+pub(crate) const KIND: ActivityKind;   // HIDEANDSEEK: on_start and on_settle clear the state
+
+/// Official `play_index_`, `cur_map_id_` and `is_in_play_`: runtime only, as official.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HideAndSeekState { pub play_index: u32, pub cur_map_id: u32, pub in_play: bool }
+
+pub fn opening_hide_and_seek(world: &World, player: Entity) -> Option<ActivityId>;
+pub fn state(world: &World, player: Entity, activity: ActivityId) -> HideAndSeekState;
+/// Official `initHideAndSeekPlay`'s counter: refused in play, else the next play index.
+pub fn next_play_index(world: &mut World, player: Entity, activity: ActivityId) -> Result<u32, Retcode>;
+pub fn set_in_play(world: &mut World, player: Entity, activity: ActivityId, map_id: u32);
+/// Official `onHideAndSeekEnd` on the opening activity.
+pub fn end_play(world: &mut World, player: Entity);
+/// Official `getPersonal{Hunter,Hider}SkillGalleryIndexVec`; `None` when a slot's skill has no
+/// gallery index, which no 7.2 skill row has (079).
+pub fn skill_gallery_indexes(data: &ResourcePack, activity: ActivityId, camp: HideAndSeekCamp) -> Option<Vec<u32>>;
+```
+
+- `next_play_index` refuses (`FAIL`) while `in_play` or `cur_map_id` is set, else adds 1 and
+  answers it; official counts a play whose start then fails, so the seam calls it after its own
+  checks and before 051's `start`.
+- The personal skills are, per slot `COMMON`, `SKILL1`, `SKILL2`, the activity's default: the
+  first skill of its `ActivityHideAndSeekBasicConfigData.skillList` that is `isDefault` with that
+  camp and slot (official `getDefaultSkillConfigId`). Official prefers a selected skill, which
+  only `HideAndSeekSelectSkillReq` records; that request is not built, so the defaults are all
+  there is.
+- Not built: map unlocks and choices, skill selection, avatar selection, ready, hider counts
+  (the hunter pick uses them; 032 picks the lowest uid), disappear times, the detail info's map
+  and skill lists, the draft and match starts (071 refuses activity draft execs), and the GM
+  sub-commands other than 034's `hideandseek`.
+- Tests: the counter, its refusal in play, the clear on a new schedule; the defaults of 5111's
+  skill list per camp; `None` for a skill without an index.
+
 ### Chess (not built, 053 batch 19)
 
 For 053's chess names (`AddChessBuildingPoints`, `GetChessBuildingPoints`,
@@ -1893,3 +1934,6 @@ None.
   requests have no 7.2 command id), so the bindings take official's no-runtime path.
 - [11-22-2026] (04:55:32) The test harness of `open-shen-script-feature-activity` gains a
   `ROGUELIKE_DUNGEON` and a `ROGUE_DIARY` activity for 053's batch 17; this crate is unchanged.
+- [11-22-2026] (10:50:48) Built `hide_and_seek.rs` on `feat/script-hide-and-seek-bindings` as designed. Its
+  tests were written alongside the code (no compile slot for a failing run first). Not run
+  in-game.

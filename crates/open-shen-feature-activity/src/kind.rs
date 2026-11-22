@@ -55,6 +55,7 @@ impl ActivityKind {
 pub(crate) const KINDS: &[ActivityKind] = &[
     crate::expedition::KIND,
     crate::fungus_fighter::KIND,
+    crate::hide_and_seek::KIND,
     crate::lantern_rite::KIND,
     crate::luminance::KIND,
     crate::vintage::KIND,

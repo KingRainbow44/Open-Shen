@@ -21,11 +21,12 @@ and the save parts.
   - [ ] **In-game:** at group 133301278 (scene 3, near x -1067, z 3990) pick the worktop option
     and charge the device; the server log shows the group's `ChargePhase01` `LUA_NOTIFY` trigger.
 - `src/api.rs`: `find_group` (block groups, then pattern groups), `find_active_group` (official
-  `getActiveGroup`), `find_or_load_group` (overlay groups too), `member`, `spawn_by_config`,
-  `refresh_all_monsters` (official `refreshAllMonsterInGroup`: full HP, the first dead suite
-  monster back, the monsters outside the suite spawned), `remove_by_config`, `notify_lua`, the dead group calls, `is_group_registered`,
-  `can_register_groups` (official `canRegisterGroups` over the registered groups), the functions
-  053 and 032 call.
+  `getActiveGroup`), `find_or_load_group` (overlay groups too; a copy still unloading is finished
+  and loaded afresh), `member`, `spawn_by_config`, `refresh_all_monsters` (official
+  `refreshAllMonsterInGroup`: full HP, the first dead suite monster back, the monsters outside the
+  suite spawned), `remove_by_config`, `notify_lua`, the dead group calls, `is_group_registered`,
+  `can_register_groups` (official `canRegisterGroups` over the registered groups), the functions 053
+  and 032 call.
 - `src/challenge/`: Group challenges (plan 047), official `ChallengeComp`; see its index.
 - `src/consts.rs`: `EventType` (official 3.4 codes), `RegionShape`, `GroupKillPolicy`,
   `FlowSuitePolicy`, the sandbox constant tables (`FatherChallengeProperty`,
@@ -100,7 +101,7 @@ and the save parts.
   - [ ] **In-game:** walk from Mondstadt city towards Windrise; monsters, chests and puzzle
     gadgets appear as you approach and the server log shows the groups loading, with no group
     loading twice.
-  - [ ] **In-game:** teleport to a waypoint next to a camp; the camp's monsters are there when the
+  - [x] **In-game:** teleport to a waypoint next to a camp; the camp's monsters are there when the
     loading screen clears.
   - [ ] **In-game:** approach Natlan group 133705086 (scene 3, `tp 7820 191 7979 3`), whose
     gadget 73172047 is a `VISION_LEVEL_HALF_REMOTE` row; with the default `half_remote_level` it

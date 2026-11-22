@@ -1802,3 +1802,22 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   unit tested on `entered_scene`. The quest log teleport check is dropped: 1001 is
   `QUEST_HIDDEN`, and no client action besides the Stormterror win is known to send
   `QuestTransmitReq`.
+- [11-22-2026] (12:43:00) Design for the quest group execs loading a missing group (35404 of
+  main 354 never spawned its target; 36001's `REFRESH_GROUP_SUITE` was dropped for a group out of
+  range). Official `execNotifyGroupLua`, `execRefreshGroupSuite`, `execRefreshGroupSuiteRandom` and
+  the talk `NOTIFY_GROUP_LUA` keep the scene check (the current dungeon, else the personal scene)
+  and then call `Scene::findGroup`, which loads a missing non-dynamic group. The seam's shared
+  `group_of` keeps its scene check and calls world-group's `find_or_load_group` instead of
+  `find_active_group`, which covers `refresh_group_suite`, `notify_group_lua` and the talk's
+  `reaches_group`; `WorldReads::reaches_group` takes `&mut World` for it. Tests in
+  `src/open-shen-game/tests/pack.rs` on the 7.2 pack: `EVENT_QUEST_START` for 35404 on the loaded
+  group 133003439 creates gadget 3834 once the `born` timer fires; the `NotifyGroupLua` intent
+  loads the unloaded group and does the same; `RefreshGroupSuite` loads the unloaded 133003435 at
+  suite 1 with hilichurl 1442; and refreshes the loaded 133003136 from init suite 2 to suite 1
+  with hilichurls 623, 1443 and 1444. Spawns reaching the client are in-game checks.
+- [11-22-2026] (12:50:39) Same change for `execRefreshWorldQuestFlowGroupSuite` and
+  `execRefreshDynamicGroupsAndSetInitSuite`, which also find through the block group comp's
+  loading `findGroup`: `refresh_world_quest_flow` and `register_dynamic` call
+  `find_or_load_group`. A copy still unloading is finished and loaded afresh (046). Test: a
+  `RegisterDynamicGroup` with `InitSuite::Refresh` for the unloaded dynamic group 133003007 loads
+  it; the flow path has no test (no cheap flow group fixture).

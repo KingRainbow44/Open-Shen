@@ -78,12 +78,16 @@ and info hooks, and the moderation callout.
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
   (result, close and use time, creator, fail conds, `tower.rs`'s tower part; no settle shows). Its in-game checks are on
-  world-dungeon's and player-core's dungeon records indexes.
+  world-dungeon's and player-core's dungeon records indexes. With player-quest, a finished sub
+  quest's `QuestStateChanged` to world-dungeon's `pass_input` (`PassInput::QuestFinished`).
   - [ ] **In-game:** with an account below a domain's level, open its entrance and press enter;
     the client shows the level limit and nothing loads.
   - [ ] **In-game:** blocked until an entrance to dungeon 10953 is found (scene 51334 lists only
     avatars 10000134 and 10000135; no console command enters a dungeon): without either avatar,
     try to enter it; the entry is refused and the player stays where they were.
+  - [ ] **In-game:** Quest 306: enter dungeon 1001 from `tp 2137 212 -1170 3`, destroy the wind
+    core, finish Amber's talk 30610; the dungeon settles and returns the player to scene 3,
+    finishing 30604.
 - `dungeon_entry.rs`: The `DungeonEntryInfoReq` handler (official `onDungeonEntryInfoReq`): a
   third request within a second is `FREQUENT`, scene 0 is the main scene, and these and a scene
   not live carry no `point_id`; world-dungeon's `entry::entrance_list` (the owner's unfinished
@@ -115,14 +119,14 @@ and info hooks, and the moderation callout.
   `AvatarEquipChangeNotify` to the world for each avatar whose slot changed, the weapon's entity
   id from world-scene's `OnField`; the upgrade's fight prop maps from player-core's
   `fight_prop_map`.
-  - [ ] **In-game:** equip a weapon and an artifact from the character screen; both show as worn,
+  - [x] **In-game:** equip a weapon and an artifact from the character screen; both show as worn,
     the weapon appears in the avatar's hand on the field, and the response carries retcode 0.
   - [ ] **In-game:** feed Hero's Wit to a level 1 avatar in the character screen; it levels up
     and the books leave the bag.
   - [ ] **In-game:** once 042 sends `AvatarFightPropNotify` before the response, level an avatar
     with exp books; the level-up screen shows the old and new HP, ATK and DEF. The 7.2
     `AvatarUpgradeRsp` has no fight prop maps.
-  - [ ] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
+  - [x] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
     match the new level and the worn equipment.
 - `exploration.rs`: Explore points from `ChestOpened` and `Gathered`, `GetInvestigationMonsterReq`,
   and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads` (`can_register_groups`) wiring;
@@ -184,6 +188,12 @@ and info hooks, and the moderation callout.
     admin and log back in within 20 s (the world still asleep); the wish menu no longer shows it.
   - [ ] **In-game:** with a banner open, make a pull, then open the history from the wish menu;
     the page lists the pull instead of the session expired message.
+- `hide_and_seek.rs`: With world-play and feature-activity, official `startHideAndSeekByGm`
+  (`start_hide_and_seek`: the opening `HIDEANDSEEK` or `ACTIVITY_CLOSE`, the world owner or
+  `DRAFT_NOT_IN_MY_WORLD`, a big world scene, the map row, 2 to 4 world players with the lowest
+  uid as hunter, else `FAIL`; 062's counter, then 051's `start`), `running_play`, and
+  `HideAndSeekEnded` clearing the owner's activity while it holds that play index and no play of
+  it runs. Its in-game check is on world-play's index.
 - `home.rs`: With world-home and feature-home, 052's arrangement, comfort, level and merchant
   events routed to the owner's player side (here or through the locator), 075's first realm,
   unlocks and friend option into the loaded home world or `RuntimeEnv::home_pending` (the latest
@@ -284,7 +294,7 @@ and info hooks, and the moderation callout.
   `check_use` on the `UseTargets` built from the field, `Life` and `satiation_full`, then
   `consume` with each `ItemEffect` applied through world-combat: `add_energy` (reason
   `ENERGY_BALL`, the item id), `change_stamina`, `heal` (reason `AddItem`) on the living targets,
-  `revive` (reason `AddRevive`, at least 1 HP), `add_team_buff`, `add_avatar_buff` and
+  `revive` (reason `AddRevive`, `ReviveHp::Kept`), `add_team_buff`, `add_avatar_buff` and
   `add_satiation`.
   - [ ] **In-game:** with a Pyro avatar on the field and an empty burst, eat a Pyro energy dish
     (102001); the Pyro avatar's burst gauge rises and the off-field avatars get less or none.
@@ -293,6 +303,9 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** on the quest that hands out 100145, use it from the bag; it leaves the bag
     and the response carries retcode 0 (its heal is 0 HP).
   - [ ] **In-game:** revive a fallen avatar with Teyvat Fried Egg.
+  - [ ] **In-game:** let an avatar fall (godmode off @<uid>, spawn monster 21010101 1 60 @<uid>,
+    killall @<uid> once it falls), eat a Teyvat Fried Egg on it from the bag; its HP reads
+    exactly 100.
 - `mist_trial.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_MIST_TRIAL` kind
   whose `on_start` is official `MistTrialGallery::onStart`: the owner's opening mist trial level
   row (062's `opening_schedule` and `level`) for the gallery's dungeon, its
@@ -382,22 +395,22 @@ and info hooks, and the moderation callout.
     `QuestDestroyNpcRsp` answered with retcode -1 and the server removes no NPC.
   - [ ] **In-game:** during 35101, only one Paimon is visible, and the quest marker shows over her
     when she stops.
-- `quest_exec.rs`: Executors of player-quest's exec intents, each in the player's own world
-  only: group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to an active group (a
-  dungeon the player is in counts too), scene and level tags, weather areas opened and closed on
-  their row's world or room scene, the weather and clock locks, and the forward-only game time
-  set, and the daily task groups registered and unregistered through world-group's dynamic
-  groups with the intent's revise level, the current avatar's energy filled to its max, the
-  element change (world-combat's `zero_energy`, then player-core's `change_element`), the field
-  avatars revived at the hurt revive percent and refilled by `ReviveTeam` in whatever world the
-  player is in, and the talk exec's transfer to a scene point under `TALK_EXEC_TRANSFER`;
-  `reaches_group` and `own_world` give the talk execs the same lookups. `RefreshGroupMonster` alone looks in
-  the player's current scene, whoever owns it, loading the group (world-group's
+- `quest_exec.rs`: Executors of player-quest's exec intents, each in the player's own world only:
+  group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a group, loaded if missing
+  as official `Scene::findGroup` (a dungeon the player is in counts too), scene and level tags,
+  weather areas opened and closed on their row's world or room scene, the weather and clock locks,
+  and the forward-only game time set, and the daily task groups registered and unregistered through
+  world-group's dynamic groups with the intent's revise level, the current avatar's energy filled to
+  its max, the element change (world-combat's `zero_energy`, then player-core's `change_element`),
+  the field avatars revived at the hurt revive percent and refilled by `ReviveTeam` in whatever
+  world the player is in, and the talk exec's transfer to a scene point under `TALK_EXEC_TRANSFER`;
+  `reaches_group` and `own_world` give the talk execs the same lookups. `RefreshGroupMonster` alone
+  looks in the player's current scene, whoever owns it, loading the group (world-group's
   `refresh_all_monsters`). Quest dynamic groups register with their revise level, a
-  `REGISTER_DYNAMIC_GROUP` one then refreshing an active group to its init suite, unregister now
-  or once out of range, and an active world quest flow group takes its forced flow suite. The
-  owner's login, not a relogin, queues world-group's `clear_unregistered_dynamic_saves` behind
-  the registrations its quest rollbacks pushed.
+  `REGISTER_DYNAMIC_GROUP` one then refreshing the group, loaded if missing, to its init suite,
+  unregister now or once out of range, and a world quest flow group, loaded if missing, takes its
+  forced flow suite. The owner's login, not a relogin, queues world-group's
+  `clear_unregistered_dynamic_saves` behind the registrations its quest rollbacks pushed.
   - [ ] **In-game:** on a day whose commissions include a monster commission, travel to its
     marker; its monsters spawn there, and defeating them ticks the commission.
   - [ ] **In-game:** on a quest step whose start refreshes a group suite, accept it; the suite's
@@ -408,6 +421,10 @@ and info hooks, and the moderation callout.
     set hour and the clock in the time menu shows it.
   - [ ] **In-game:** finish sub quest 200931 while standing in scene 3 near x -3579, z -2712; its
     finish exec opens weather area 3137 and rain starts there without a reload.
+  - [ ] **In-game:** `quest clear 354`, play to 35404 at `tp 2291 213 -1124 3`; the airborne
+    slime target spawns and killing it advances 35404.
+  - [ ] **In-game:** `quest clear 360` far from Q360qq1, then `tp 2193 216 -1129 3`; the
+    hilichurl at 2187,-1149 is there and killing it finishes 36001.
   - [ ] **In-game:** in Act III's 388, finish step 38801 (its plot after the 1062 trigger); the
     three monsters of group 133004015 (scene 3, near x 2318, z -71) appear, which its empty suite
     never spawned.
@@ -434,7 +451,7 @@ and info hooks, and the moderation callout.
   `replace_current`), world-combat's `KillHooks::monster_is_boss` (a `MONSTER_BOSS` monster
   does not drown), and the `TransferFinished` route starting the die invincibility after an
   all-dead entry.
-  - [ ] **In-game:** let the whole team die to a hilichurl; the death screen names the hilichurl,
+  - [x] **In-game:** let the whole team die to a hilichurl; the death screen names the hilichurl,
     and pressing revive loads the team at the nearest unlocked waypoint, or at the born point when
     none is unlocked, with no error.
   - [ ] **In-game:** after a whole-team revive, stand in a hilichurl camp; for about five seconds
@@ -473,7 +490,7 @@ and info hooks, and the moderation callout.
     without adding it again, and it still shows after teleporting into a domain and back out.
   - [ ] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin
     still shows on the map afterwards.
-  - [ ] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
+  - [x] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
     teleport to it from the map; the loading screen clears on the waypoint. Ordinary waypoints
     only: nothing unlocks a Statue of The Seven yet.
   - [ ] **In-game:** open the map and try a waypoint never activated; the client shows it as
@@ -517,9 +534,9 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** with a full team, `tp -4.25 -0.3 46.14 1005` (scene 1008's jump point into
     room scene 1005); the party shows only the traveler, and picking another team on the party
     setup screen is refused (159) with the field unchanged.
-  - [ ] **In-game:** on an account with the traveler, `tp -4.25 -0.3 46.14 1005`; the room
+  - [x] **In-game:** on an account with the traveler, `tp -4.25 -0.3 46.14 1005`; the room
     loads and only the traveler fields (the `may_enter` hook lets an owner of a listed avatar in).
-  - [ ] **In-game:** without avatars 10000134 and 10000135, `tp 0 0 0 51334`; the console reports
+  - [x] **In-game:** without avatars 10000134 and 10000135, `tp 0 0 0 51334`; the console reports
     the teleport refused and the player stays where they were.
 - `tower.rs`: With feature-tower and world-dungeon, `TowerEnterLevelReq` (official
   `enterTowerLevelDungeon`: 070's checks, then 050's entry from 070's `EnterTowerLevel`, whose

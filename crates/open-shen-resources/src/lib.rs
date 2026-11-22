@@ -159,6 +159,10 @@ pub use excel::gcg::{
 };
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
 pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};
+pub use excel::hide_and_seek::{
+    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
+    HideAndSeekTables,
+};
 pub use excel::home::{
     DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, FurnitureMakeRow,
     HomeAnimalRow, HomeAreaComfortRow, HomeComfortLevelRow, HomeEventRow, HomeEventType,
@@ -205,7 +209,7 @@ pub use excel::routine::{
 };
 pub use excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
-    MapAreaState, RefreshPolicyRow, RefreshType, SceneRow, SceneTagCond, SceneTagRow,
+    MapAreaState, RefreshPolicyRow, RefreshType, SceneMpType, SceneRow, SceneTagCond, SceneTagRow,
     TeamResonanceCond, TeamResonanceRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType,
     WorldLevelRow,
 };

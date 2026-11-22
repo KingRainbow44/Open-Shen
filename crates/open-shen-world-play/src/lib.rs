@@ -15,7 +15,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_world_scene::info::InfoHooks;
 
 pub use error::PlayError;
-pub use events::{CharAmusementTeamSwitch, GallerySettled, GalleryStarted, SealBattleEnded};
+pub use events::{
+    CharAmusementTeamSwitch, GallerySettled, GalleryStarted, HideAndSeekEnded, SealBattleEnded,
+};
 pub use gallery::kinds::{
     GalleryKind, GalleryKindDef, GalleryKinds, ScoreUpdate, register_gallery_kind,
 };
@@ -42,6 +44,7 @@ fn build(r: &mut Registrar) {
     r.on_event(gallery::on_left_scene);
     r.on_event(multistage::char_amusement::on_left_scene);
     r.on_event(multistage::char_amusement::on_transfer_finished);
+    r.on_event(multistage::hide_and_seek::on_transfer_finished);
     r.on_event(seal::on_avatar_died);
     r.on_event(seal::on_left_scene);
     r.on_event(seal::on_monster_died);
