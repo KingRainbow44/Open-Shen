@@ -104,7 +104,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "ActivateGroupLinkBundle" Activity STUB Official M8 Zero;
     "ActivateGroupLinkBundleByBundleId" Activity STUB Official M8 Zero;
     "ActiveChallenge" Challenge CORE Official M2 Zero;
-    "ActiveGadgetItemGiving" Activity QUEST Official M5 Zero;
+    "ActiveGadgetItemGiving" Activity QUEST Official M5 MinusOne;
     "AddBlossomScheduleProgressByGroupId" Activity EXPLORATION Official M8 Zero;
     "AddChallengeDuration" Challenge CORE Official M2 Zero;
     "AddChallengeProgress" Challenge CORE Official M2 Zero;
@@ -306,7 +306,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetGatherConfigIdList" Gadget GADGET Official M2 EmptyTable;
     "GetGearStartValue" Gadget GADGET Official M2 MinusOne;
     "GetGearStopValue" Gadget GADGET Official M2 MinusOne;
-    "GetGivingItemList" Activity STUB Official M8 EmptyTable;
+    "GetGivingItemList" Activity QUEST Official M8 EmptyTable;
     "GetGmtOffset" Scene CORE Official M2 MinusOne;
     "GetGroupAliveMonsterList" Monster GADGET Official M2 EmptyTable;
     "GetGroupIdByEntityId" Entity CORE Official M2 MinusOne;

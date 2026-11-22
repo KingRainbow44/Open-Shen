@@ -10,9 +10,10 @@ use open_shen_player_quest::state::QuestState;
 use open_shen_player_quest::{Gate, force_accept, state};
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    AbilityTables, AcceptData, AvatarTables, ItemTables, LogicType, MainQuestRow, OverlaySource,
-    QuestContent, QuestContentType, QuestTables, ResourcePack, SceneRow, SceneTables, SubQuestRow,
-    Table as ResourceTable, TypeName, WeaponTables,
+    AbilityTables, AcceptData, AvatarTables, GivingMethod, GivingRow, GivingType, ItemTables,
+    LogicType, MainQuestRow, OverlaySource, QuestContent, QuestContentType, QuestTables,
+    ResourcePack, SceneRow, SceneTables, SubQuestRow, Table as ResourceTable, TypeName,
+    WeaponTables,
 };
 use open_shen_types::{
     EntityCategory, EntityId, GroupId, Guid, MainQuestId, QuestId, SceneId, SceneType, Uid,
@@ -40,6 +41,8 @@ pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
 /// Finished by the Lua notify key `Q90101`.
 pub(crate) const QUEST: QuestId = QuestId(90101);
+/// A gadget giving of one material, taken back.
+pub(crate) const GIVING: u32 = 9304;
 const MAIN: MainQuestId = MainQuestId(901);
 const GROUP: u32 = 7;
 const BIG_WORLD: SceneId = SceneId(3);
@@ -58,12 +61,21 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
 
 const BLOCK: &str = "groups = { { id = 7, pos = { x = 150, y = 0, z = 150 } } }";
 
-/// `EVENT_LUA_NOTIFY` runs `action_call`.
+/// `EVENT_LUA_NOTIFY` runs `action_call`; both gadget giving events record their params.
 const GROUP_7: &str = "\
+gadgets = { { config_id = 701, gadget_id = 70310344, pos = { x = 150, y = 0, z = 150 },
+    rot = { x = 0, y = 0, z = 0 }, level = 1 } }
 triggers = { { config_id = 100, name = \"call\", event = EventType.EVENT_LUA_NOTIFY, source = \"\",
-    action = \"action_call\", trigger_count = 0 } }
+    action = \"action_call\", trigger_count = 0 },
+  { config_id = 101, name = \"given\", event = EventType.EVENT_GADGET_GIVING_FINISHED,
+    source = \"\", action = \"action_giving\", trigger_count = 0 },
+  { config_id = 102, name = \"taken\", event = EventType.EVENT_GADGET_GIVING_TAKEBACK,
+    source = \"\", action = \"action_giving\", trigger_count = 0 } }
 init_config = { suite = 1 }
-suites = { { triggers = { \"call\" }, rand_weight = 100 } }
+suites = { { triggers = { \"call\", \"given\", \"taken\" }, rand_weight = 100 } }
+function action_giving(context, evt)
+    Record(context, evt.type .. ' ' .. evt.param1 .. ' ' .. evt.param2 .. ' ' .. tostring(evt.uid))
+end
 ";
 
 const MEET: VisionContext = VisionContext {
@@ -156,7 +168,18 @@ fn pack() -> ResourcePack {
     pack.set_avatar(AvatarTables::default());
     pack.set_item(ItemTables::default());
     pack.set_weapon(WeaponTables::default());
-    pack.set_quest(quests());
+    let mut quests = quests();
+    let giving = GivingRow {
+        id: GIVING,
+        giving_method: GivingMethod::Exact,
+        giving_type: GivingType::Gadget,
+        is_remove_item: true,
+        is_repeatable: true,
+        is_take_back: true,
+        ..GivingRow::default()
+    };
+    quests.giving.givings = ResourceTable::from_rows("givings", vec![giving]).unwrap();
+    pack.set_quest(quests);
     let scenes = [BIG_WORLD, OTHER_WORLD].map(|id| SceneRow {
         id,
         scene_type: SceneType::World,
@@ -268,8 +291,13 @@ impl Harness {
     pub fn call_with(&mut self, evt: ScriptEvent) -> Vec<String> {
         let event = GroupEvent::new(EventType::LuaNotify, GroupTarget::Group(self.group), evt);
         raise(&mut self.world, event);
-        self.settle();
 
+        self.log()
+    }
+
+    /// Settles, then takes what the groups recorded.
+    pub fn log(&mut self) -> Vec<String> {
+        self.settle();
         std::mem::take(&mut self.world.resource_mut::<Log>().0)
     }
 

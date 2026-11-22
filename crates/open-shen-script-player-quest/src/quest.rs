@@ -112,7 +112,7 @@ fn finish_rand_task(
 }
 
 /// Official `Scene::getOwnPlayer`.
-fn scene_owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
+pub(crate) fn scene_owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
     let uid = cx.frame.owner_uid;
     cx.world
         .resource::<PlayerIndex>()
