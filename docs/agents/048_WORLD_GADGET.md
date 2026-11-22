@@ -715,7 +715,8 @@ impl EnvAnimalRules {
     pub fn from_const_values(values: &ConstValues) -> Result<Self, NoEnvAnimalRefresh>;
 }
 
-enum Leave { Die, Escape }   // LIFE_DEAD then VISION_DIE; VISION_GATHER_ESCAPE alone
+enum Leave { Die, Escape, Timeout }   // LIFE_DEAD then VISION_DIE; VISION_GATHER_ESCAPE alone,
+                                      // Timeout also handing back a scene spawn's zone slot
 ```
 
 - Load: without readable refresh slots 1 and 2, `from_const_values` answers
@@ -738,7 +739,9 @@ enum Leave { Die, Escape }   // LIFE_DEAD then VISION_DIE; VISION_GATHER_ESCAPE 
      avatar back in range resets it to 0 and still compares, so the animal dies at once; that is
      official (`isFarAwayAllPlayers`, then `far_away_start_time_ = 0` with no return). Past
      `after_s` (strictly) it leaves with `Leave::Die`.
-  2. Alive time: `now > disappear_at_s` leaves with `Leave::Escape`.
+  2. Alive time: `now > disappear_at_s` leaves with `Leave::Timeout`, `VISION_GATHER_ESCAPE`
+     after 049's `release_zone` (official `onEnvAnimalTimeout`) for a gadget the scene spawner
+     placed.
   3. Fireworm: 70590008 (hard-coded by official) with `fireworm_blinks` would blink to a point
      `appear_radius` away (`SceneEnvAnimalComp::fireWormEscapeBlink`, a new gadget with
      `VISION_MEET`); not built, so it neither blinks nor escapes here.
@@ -750,8 +753,9 @@ enum Leave { Die, Escape }   // LIFE_DEAD then VISION_DIE; VISION_GATHER_ESCAPE 
   record as 049's `capture`, so it stays gone until its group refreshes.
 - `excludeWeathers` and the zone index are read only by `SceneEnvAnimalComp` for the animals it
   spawned (`onWeatherChange`, `onEnvAnimalTimeout`), so neither applies to a group gadget. Its
-  spawn draw reads `excludeWeathers` (049); `onWeatherChange` is not built and
-  `onEnvAnimalTimeout` has no caller in official 3.4.
+  spawn draw reads `excludeWeathers` (049); `onWeatherChange` is not built. The zone index is
+  049's `EnvAnimalZone`, set by `createAnimal` (`setZoneIndex`) and read on the alive-time
+  leave, which official skips at index 0.
 - Not built: the player `EnvAnimalEvent`, the drop hint notify and the item limit output record.
 
 ### Viewpoints (`view.rs`)

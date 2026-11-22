@@ -274,6 +274,9 @@ fn spawn_near(world: &mut World, rules: &SpawnRules, scene: Entity, player: Enti
             });
         }
     }
+    if let (Some(gadget), Some((AnimalEntity::Gadget, _))) = (entity, animal) {
+        world.entity_mut(gadget).insert(EnvAnimalZone(index));
+    }
 }
 
 /// Official `randomAnimalIdAndType` at the scene owner's hour and climate; `None` without a row.
@@ -320,6 +323,20 @@ pub struct SceneEnvAnimals {
     zones: HashMap<usize, ZoneCount>,
 }
 
+/// On a scene-spawned gadget: the file index of the zone it took a slot of.
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct EnvAnimalZone(usize);
+
+/// A timed-out gadget's slot back to its zone in `scene`; nothing for a group gadget.
+pub(crate) fn release_zone(world: &mut World, gadget: Entity, scene: Entity) {
+    let Some(EnvAnimalZone(index)) = world.get::<EnvAnimalZone>(gadget).copied() else {
+        return;
+    };
+    if let Some(mut held) = world.get_mut::<SceneEnvAnimals>(scene) {
+        release(&mut held.zones, index);
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Tracked {
     entity: Entity,
@@ -344,6 +361,16 @@ impl ZoneCount {
             };
         }
         max == 0 || self.animals < max
+    }
+}
+
+/// Official `onEnvAnimalTimeout`, which a gadget skips at index 0, its unset zone index.
+fn release(zones: &mut HashMap<usize, ZoneCount>, index: usize) {
+    if index == 0 {
+        return;
+    }
+    if let Some(count) = zones.get_mut(&index) {
+        count.animals = count.animals.saturating_sub(1);
     }
 }
 
@@ -531,6 +558,28 @@ mod tests {
         assert!(!zone.admit(1_000_000, 0, 3));
         assert!(zone.admit(1_000_000, 0, 0));
         assert_eq!(zone.animals, 3);
+    }
+
+    #[test]
+    fn a_timed_out_animal_hands_back_one_slot_of_a_zone_past_the_first() {
+        let held = |animals| ZoneCount {
+            last_refresh_s: 1000,
+            animals,
+        };
+        let mut zones = HashMap::from([(0, held(2)), (3, held(2)), (4, held(0))]);
+
+        release(&mut zones, 3);
+        release(&mut zones, 3);
+        release(&mut zones, 3);
+        release(&mut zones, 0);
+        release(&mut zones, 4);
+        release(&mut zones, 9);
+
+        // Official's unset zone index is 0, so the file's first zone never gets one back.
+        assert_eq!(zones[&0], held(2));
+        assert_eq!(zones[&3], held(0));
+        assert_eq!(zones[&4], held(0));
+        assert!(!zones.contains_key(&9));
     }
 
     #[test]

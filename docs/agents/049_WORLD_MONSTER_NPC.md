@@ -535,6 +535,13 @@ impl SpawnRules { pub fn from_const_values(values: &ConstValues) -> Option<Self>
 pub struct SceneEnvAnimals { animals: Vec<Tracked>, zones: HashMap<usize, ZoneCount> }
 struct Tracked { entity: Entity, far_away_since_s: u64 }
 struct ZoneCount { last_refresh_s: u64, animals: u32 }
+/// On a spawned gadget, official `GadgetEnvAnimalComp::zone_index_`.
+#[derive(Component)]
+pub(crate) struct EnvAnimalZone(usize);
+
+/// 048's alive-time leave: official `onEnvAnimalTimeout` on the gadget's zone.
+pub(crate) fn release_zone(world: &mut World, gadget: Entity, scene: Entity);
+fn release(zones: &mut HashMap<usize, ZoneCount>, index: usize);
 
 impl ZoneCount { fn admit(&mut self, now_s: u64, refresh_time_s: u32, max: u32) -> bool; }
 fn group_avatars(avatars: &[Vec3], distance_m: f32) -> Vec<Vec<usize>>;
@@ -579,12 +586,16 @@ fn excludes(names: &str, climate: ClimateType) -> bool;
   for it; an `envType` with no weight row or a failed spawn does not.
 - `excludeWeathers` holds the climates' Chinese names, read as 雨 rain, 雷雨 thunderstorm and 雪
   snow; `CLIMATE_` names are read too and anything else excludes nothing.
+- Timeout (official `setZoneIndex`, `onEnvAnimalTimeout`): a spawned gadget carries its zone's
+  file index (`EnvAnimalZone`). When 048's pass sees its alive time over, `release` takes one off
+  that zone's count (never below 0) before it leaves, so the zone refills before its
+  `refresh_time`. Official skips index 0, its unset value, so the file's first zone never gets a
+  slot back; monsters never do (only `GadgetEnvAnimalComp` has the index).
 - Not built: `onWeatherChange` (a weather change makes a gadget whose climate is now excluded
   escape), the fireworm blink, `SwitchSceneEnvAnimal` (053, the on/off switch), the zone counts'
   save (`SceneEnvAnimalCompBin`), and official's `VISION_MEET` appear (spawns go out as `BORN`).
-  `onEnvAnimalTimeout` and the gadget's zone index have no caller in official 3.4.
-- Tests: the rules' slots, `admit`, `group_avatars`, `count_by_group`, `candidates`,
-  `ring_point` and `excludes` as plain functions. The pass and the spawns are in-game checks.
+- Tests: the rules' slots, `admit`, `release`, `group_avatars`, `count_by_group`,
+  `candidates`, `ring_point` and `excludes` as plain functions. The pass and the spawns are in-game checks.
 
 ### World spawns overlay (`world_spawns.rs`)
 

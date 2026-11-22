@@ -134,7 +134,8 @@ monster weapons and the monster death pipeline.
     drops there and can be picked up.
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
-  one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`).
+  one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`; the
+  alive-time leave hands a scene spawn's zone slot back through `scene_env_animal.rs`).
   - [x] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` (no 7.2 group
     places one) and catch it within 2 s; it vanishes and item 100072 is in the bag. The console
     spawns on the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s
@@ -424,7 +425,9 @@ monster weapons and the monster death pipeline.
   pass every `interval_s` on the world root: groups the avatars, counts their animals, and per
   group under its cap draws a point 5 to 40 m from one avatar, keeps it in a `ZONE_ANIMAL` zone
   of that player's level-1 area, and spawns the zone's weighted animal for the scene owner's hour
-  and climate. Spawned monsters die once every avatar has been far away too long. Not built: the
+  and climate. Spawned monsters die once every avatar has been far away too long; a spawned
+  gadget carries its zone (`EnvAnimalZone`) and frees a slot of it when its alive time ends
+  (`release_zone`, official `onEnvAnimalTimeout`, skipped for the first zone). Not built: the
   weather change escape, the fireworm blink, `SwitchSceneEnvAnimal` and the zone counts' save.
   - [ ] **In-game:** `tp 2154 282 -282 3` (scene 3, a butterfly zone of level-1 area 4) in clear
     weather and stand still for a minute; up to two butterflies appear 5 to 40 m away.
