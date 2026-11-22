@@ -76,14 +76,12 @@ pub fn start_effigy(
     if day < challenge.day_index {
         return Err(Retcode::FAIL);
     }
-    let exclusive = conditions.iter().map(|id| {
-        let row = effigy.conditions.get(*id)?;
-        challenge
-            .conditions
-            .contains(id)
-            .then_some(row.exclusive_id)
+    let picks = conditions.iter().map(|id| {
+        let row = effigy.conditions.get(*id);
+        let offered = row.filter(|_| challenge.conditions.contains(id));
+        (*id, offered.map(|row| row.exclusive_id))
     });
-    check_exclusive(exclusive)?;
+    check_conditions(picks)?;
     let row = effigy.difficulty(challenge_id, difficulty);
     let row = row.ok_or(Retcode::FAIL)?;
 
@@ -148,11 +146,12 @@ pub fn start_slab_loop(
     if day < dungeon.open_day {
         return Err(Retcode::FAIL);
     }
-    let exclusive = conditions.iter().map(|id| {
-        let row = slab.loop_conditions.get(*id)?;
-        dungeon.conditions.contains(id).then_some(row.exclusive_id)
+    let picks = conditions.iter().map(|id| {
+        let row = slab.loop_conditions.get(*id);
+        let offered = row.filter(|_| dungeon.conditions.contains(id));
+        (*id, offered.map(|row| row.exclusive_id))
     });
-    check_exclusive(exclusive)?;
+    check_conditions(picks)?;
     let row = slab.loop_difficulty(dungeon_index, difficulty);
     let row = row.ok_or(Retcode::FAIL)?;
 
@@ -178,12 +177,14 @@ fn opening_day(
     Ok(schedule_day_index(world, schedule).unwrap_or(0))
 }
 
-/// Each pick's exclusive id, `None` when not offered; no two nonzero ids may match.
-fn check_exclusive(exclusive: impl Iterator<Item = Option<u32>>) -> Result<(), Retcode> {
-    let mut seen = BTreeSet::new();
-    for exclusive_id in exclusive {
+/// Each pick with its exclusive id, `None` when not offered; no repeat, no shared nonzero id.
+fn check_conditions(picks: impl Iterator<Item = (u32, Option<u32>)>) -> Result<(), Retcode> {
+    let mut ids = BTreeSet::new();
+    let mut exclusive_ids = BTreeSet::new();
+    for (id, exclusive_id) in picks {
         let exclusive_id = exclusive_id.ok_or(Retcode::FAIL)?;
-        if exclusive_id != 0 && !seen.insert(exclusive_id) {
+        let shared = exclusive_id != 0 && !exclusive_ids.insert(exclusive_id);
+        if !ids.insert(id) || shared {
             return Err(Retcode::FAIL);
         }
     }
@@ -346,6 +347,7 @@ mod tests {
         assert!(refused(LATE_CHALLENGE, HARD, &[]));
         assert!(refused(CHALLENGE, 4, &[]));
         assert!(refused(CHALLENGE, HARD, &[TIME_300, TIME_240]));
+        assert!(refused(CHALLENGE, HARD, &[MONSTER_A, MONSTER_A]));
         assert!(refused(CHALLENGE, HARD, &[OTHER_CHALLENGE_CONDITION]));
         assert!(refused(CHALLENGE, HARD, &[404]));
     }
@@ -402,6 +404,8 @@ mod tests {
         assert_eq!(start(LATE_LOOP_INDEX, PRIMER, &[]), Err(Retcode::FAIL));
         let exclusive = [SLAB_CONFIG_A, SLAB_CONFIG_B];
         assert_eq!(start(LOOP_INDEX, PRIMER, &exclusive), Err(Retcode::FAIL));
+        let repeated = [SLAB_LIMIT, SLAB_LIMIT];
+        assert_eq!(start(LOOP_INDEX, PRIMER, &repeated), Err(Retcode::FAIL));
         assert_eq!(start(LOOP_INDEX, PRIMER, &[404]), Err(Retcode::FAIL));
     }
 

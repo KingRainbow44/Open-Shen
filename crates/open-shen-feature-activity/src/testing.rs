@@ -327,7 +327,7 @@ fn slab_tables() -> SlabTables {
         dungeon_id: LOOP_DUNGEON,
     };
     let conditions = vec![
-        condition(SLAB_LIMIT, SlabConditionType::Limit, 600, 1),
+        condition(SLAB_LIMIT, SlabConditionType::Limit, 600, 0),
         condition(SLAB_CONFIG_A, SlabConditionType::Config, 1401, 2),
         condition(SLAB_CONFIG_B, SlabConditionType::Config, 1402, 2),
     ];
