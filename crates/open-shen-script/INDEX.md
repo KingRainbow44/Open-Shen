@@ -110,13 +110,22 @@ unbound name.
     when the last step is done.
 - `src/fns/level_tag.rs`: `ChangeToTargetLevelTag` (world-scene's `change_level_tag` on the
   row's scene; 564 for a current tag, a series' untouched initial tag included, 563 in
-  cooldown) and `LevelTagCooldown` (official's per series `changeCd` and the
-  five-changes-in-10-s burst rule, not saved).
+  cooldown), `ChangeToTargetLevelTagWithParamTable` (the same with a `TerrainJump` to the four
+  spots around `pos`, -1 for a missing `pos` or a spot outside the row scene's layout),
+  `GetCurrentLevelTagVec` (the series' current tags, `{}` for no series),
+  `IsLevelTagChangeInCD` (true with no owner or no series) and `LevelTagCooldown` (official's
+  per series `changeCd` and the five-changes-in-10-s burst rule, not saved).
   - [ ] **In-game:** in scene 5, finish quest 7217746 with group 155005017 on suite 2; its
     `QUEST_FINISH_17005` trigger changes level tag 1 (day, series 1's initial tag) to 2 (night),
-    and the scene turns to night lighting. Level tags of other series set earlier stay. The
-    Vanarana dream stone (group 133301306) is not a check yet: it reads
-    `GetCurrentLevelTagVec`, still a catalogue stub, and stops before the change.
+    and the scene turns to night lighting. Level tags of other series set earlier stay.
+  - [ ] **In-game:** `tp -181 236 3471 3` (Vanarana dream stone, group 133301306), run
+    `quest accept 7302525 --force` so the stone unlocks (state 201), then use the stone;
+    `GetCurrentLevelTagVec` reads series 12's tag 38 (`3.0_Dream`), the change to 39 plays a
+    short loading screen and Vanarana shows its reality state.
+  - [ ] **In-game:** `tp 333 120 307 9` (Golden Apple, group 199001071) with scene tag 1015 or
+    1016 active, and use the drum portal (gadget 71016); a short loading screen plays and the
+    avatar lands near x 337.5, z 305.9 facing yaw -82.7, the level tag swapped between 16
+    and 17 (`ChangeToTargetLevelTagWithParamTable`).
 - `src/fns/log.rs`: `PrintContextLog`, `PrintLog`, `PrintGroupWarning`.
 - `src/fns/mod.rs`: The core's installer list.
 - `src/fns/player.rs`: `MarkPlayerAction`, `MarkGroupLuaAction` (telemetry, `trace!`),
