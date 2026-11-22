@@ -32,9 +32,10 @@ pub use enter::{
 };
 pub use error::DungeonError;
 pub use events::{DungeonLeft, DungeonStarted, DungeonStatueClaimed};
-pub use instance::{DungeonPhase, DungeonScene, dungeon_of, pass_input};
+pub use instance::{DungeonPhase, DungeonScene, TowerTime, dungeon_of, pass_input};
 pub use pass::{PassCond, PassInput, PassLogic, PassRule, PassState, PassTracker};
 pub use persistent::{PERSISTENT_ENTRY, PersistentDungeons, PersistentState};
+pub use points::activate_check_point;
 pub use revive::{
     DieOption, DungeonDeath, ReviveState, die_option, on_all_dead, revives_left, revives_used,
 };
@@ -43,8 +44,8 @@ pub use settle::{
 };
 pub use statue::{StatueClaims, StatuePlan};
 pub use tower::{
-    Moment, StarCond, TowerEnterFailed, TowerLevelPlan, TowerOutcome, TowerRun, add_buff,
-    enter_level, outcome, star_met, surrender,
+    Moment, StarCond, TowerEnterFailed, TowerLevelPlan, TowerOutcome, TowerRun, TowerTeamSetUp,
+    add_buff, count_time, enter_level, outcome, set_up_team, star_met, surrender,
 };
 
 pub const PLUGIN: Plugin = Plugin {
@@ -65,6 +66,7 @@ fn build(r: &mut Registrar) {
     r.on_event(tower::on_challenge_finished);
     r.on_event(tower::on_challenge_started);
     r.on_event(tower::on_settled);
+    r.on_event(tower::on_team_changed);
     r.on_event(tower::on_transfer_finished);
     r.on_event(candidate::on_avatar_died);
     r.on_event(candidate::on_left_scene);

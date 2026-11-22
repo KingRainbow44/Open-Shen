@@ -1,10 +1,11 @@
 //! One instance per dungeon scene of a world, kept on the scene entity: create, start, reset.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{PointId, SceneId, Uid};
+use open_shen_types::{DungeonId, PointId, SceneId, Uid};
 use open_shen_world_gadget::MonsterDied;
 use open_shen_world_gadget::{DungeonWorldLevel, SceneReviseLevel};
 use open_shen_world_group::challenge::ChallengeFinished;
@@ -45,6 +46,20 @@ pub struct DungeonScene {
     pub timers: InstanceTimers,
     /// More than one player joined the creating entry, official `isMpDungeonMode`.
     pub multi_player: bool,
+    /// Official `transaction_`, made at create; a reset keeps it.
+    pub transaction: String,
+    /// The creating plan's players, official `team_uid_set_`; nobody drops out of it.
+    pub team: BTreeSet<Uid>,
+    /// Official `is_reset_ban_`: a reset blocks script way points until the next arrival.
+    pub reset_ban: bool,
+    pub tower_time: TowerTime,
+}
+
+/// Scene clock ms; 0 is unset, as official.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TowerTime {
+    pub last_ms: u64,
+    pub total_ms: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,8 +92,23 @@ impl DungeonScene {
             kills: 0,
             timers: InstanceTimers::default(),
             multi_player: false,
+            transaction: String::new(),
+            team: BTreeSet::new(),
+            reset_ban: false,
+            tower_time: TowerTime::default(),
         }
     }
+}
+
+/// Official `createTransaction`; the counter is process-wide, as official's static.
+fn transaction(dungeon_id: DungeonId, owner: Uid, now_s: u64) -> String {
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    let counter = COUNTER.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+    transaction_text(dungeon_id, owner, now_s, counter)
+}
+
+fn transaction_text(dungeon_id: DungeonId, owner: Uid, now_s: u64, counter: u32) -> String {
+    format!("{}-{}-{now_s}-{counter}", dungeon_id.0, owner.0)
 }
 
 /// The dungeon scene the player stands in, when it holds an instance.
@@ -108,7 +138,10 @@ pub(crate) fn create(
     debug!("dungeon {} created by {creator}", def.id);
     // Official `DungeonScene` adds the row's `levelRevise` to every group member's level.
     let revise = SceneReviseLevel(def.level_revise);
-    let instance = DungeonScene::new(def, creator, entry_point);
+    let owner = world.resource::<WorldOwner>().uid;
+    let now_s = world.resource::<WallClock>().now().0 / 1000;
+    let mut instance = DungeonScene::new(def, creator, entry_point);
+    instance.transaction = transaction(instance.def.id, owner, now_s);
     world.entity_mut(scene).insert((revise, instance));
     reset_instance_groups(world, scene);
     persistent::restore(world, scene);
@@ -145,6 +178,9 @@ pub(crate) fn reset(world: &mut World, scene: Entity) {
     let mut fresh = DungeonScene::new(old.def, old.creator, old.entry_point);
     fresh.players = old.players;
     fresh.multi_player = old.multi_player;
+    fresh.transaction = old.transaction;
+    fresh.team = old.team;
+    fresh.reset_ban = true;
     debug!("dungeon {} reset in place", fresh.def.id);
     world.entity_mut(scene).insert(fresh);
 }
@@ -154,12 +190,11 @@ pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinishe
     let Some(scene) = scene_entity(world, finished.scene_id) else {
         return;
     };
-    let Some(phase) = world
-        .get::<DungeonScene>(scene)
-        .map(|instance| instance.phase)
-    else {
+    let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
         return;
     };
+    instance.reset_ban = false;
+    let phase = instance.phase;
     if phase == DungeonPhase::Created {
         start(world, scene);
     }
@@ -354,6 +389,7 @@ mod tests {
         let plan = EnterPlan {
             dungeon_id: FIGHT,
             entry_point: None,
+            arrival: None,
             players: vec![harness.player(OWNER)],
         };
 
@@ -551,6 +587,56 @@ mod tests {
         assert_eq!(entering.reason, TransferReason::DungeonQuit);
         let left = harness.events::<DungeonLeft>();
         assert_eq!(left[0].reason, QuitReason::CountdownElapsed);
+    }
+
+    #[test]
+    fn a_transaction_joins_the_dungeon_owner_seconds_and_counter() {
+        let text = transaction_text(DungeonId(6), Uid(1), 1_700_000_000, 7);
+
+        assert_eq!(text, "6-1-1700000000-7");
+    }
+
+    #[test]
+    fn each_transaction_takes_the_next_counter() {
+        let first = transaction(DungeonId(6), Uid(1), 5);
+        let second = transaction(DungeonId(6), Uid(1), 5);
+
+        assert!(first.starts_with("6-1-5-"));
+        assert_ne!(first, second);
+    }
+
+    #[test]
+    fn create_stamps_a_transaction_that_a_reset_keeps() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, DAILY);
+        let stamped = harness.instance().transaction.clone();
+        pass(&mut harness, OWNER);
+        let player = harness.player(OWNER);
+
+        restart(&mut harness.world, player, RestartReason::DailyRestart).unwrap();
+        harness.settle();
+
+        let start_s = START.0 / 1000;
+        assert!(stamped.starts_with(&format!("{}-{}-{start_s}-", DAILY.0, OWNER.0)));
+        assert_eq!(harness.instance().transaction, stamped);
+    }
+
+    #[test]
+    fn the_entry_team_keeps_a_player_who_left_and_survives_a_reset() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        harness.enter_together(&[OWNER, GUEST], DAILY);
+        let guest = harness.player(GUEST);
+
+        quit(&mut harness.world, guest, QuitReason::Client).unwrap();
+        harness.settle();
+        pass(&mut harness, OWNER);
+        let owner = harness.player(OWNER);
+        restart(&mut harness.world, owner, RestartReason::DailyRestart).unwrap();
+        harness.settle();
+
+        assert_eq!(harness.instance().players, [OWNER]);
+        assert_eq!(harness.instance().team, [OWNER, GUEST].into());
     }
 
     #[test]

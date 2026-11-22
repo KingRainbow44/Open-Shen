@@ -57,6 +57,7 @@ fn level_plan(
         buffs,
         stars,
         monster_level: intent.monster_level,
+        teams: Vec::new(),
     }
 }
 
