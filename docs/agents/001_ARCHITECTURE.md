@@ -267,7 +267,7 @@ no other feature: `open-shen-feature-activity`, `-gacha`, `-shop`, `-mail`, `-so
 | Crate | Owns | Depends on |
 |---|---|---|
 | `crates/open-shen-script` | `ScriptLib` core: the binding layer, stubs, the gadget and ability Lua call executors, the bindings of the crates it depends on | lua, ecs, world-scene, world-combat, world-group, player-core |
-| `crates/open-shen-script-<provider>` | `ScriptLib` bindings for one provider: world-ability, world-gadget, world-dungeon, world-play, world-home, player-quest, feature-exploration, feature-activity, feature-widget | open-shen-script, that provider, world-group, world-scene; world-gadget's also player-quest |
+| `crates/open-shen-script-<provider>` | `ScriptLib` bindings for one provider: world-ability, world-gadget, world-dungeon, world-play, world-home, player-quest, feature-exploration, feature-activity, feature-widget | open-shen-script, that provider, world-group, world-scene; world-gadget's also player-quest; world-dungeon's also player-core (pending review) |
 | `crates/open-shen-gcg-engine` | Card duel simulation and AI, hosted by `multi` | types, resources |
 | `crates/open-shen-bootstrap` | Config loading, logging, shutdown and the `main` helper every server shares; the HTTP client address and address limiter helpers sdk and dispatch share | transport |
 | `crates/open-shen-admin-api` | gRPC schema and tonic types shared by `admin` and `cli` | none |
@@ -398,3 +398,7 @@ nothing in it says "None".
 - [11-20-2026] (02:03:32) `open-shen-script-world-gadget` also depends on `open-shen-player-quest`,
   for `NotifyQuestWorktopSelection` (human, 2026-11-19: bind it in that crate, with official's
   checks); the binding crate row names it.
+- [11-21-2026] (22:35:18) `open-shen-script-world-dungeon` also depends on
+  `open-shen-player-core`, for `dungeon_records::check_enter` and `roster_dungeons` (053's
+  `EnterPersistentDungeon` and `GetOpeningDungeonListByRosterId`); the binding crate row names
+  it. An orchestrator pick pending human review, not a human ruling.

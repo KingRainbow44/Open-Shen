@@ -109,7 +109,10 @@ added with the first binding that calls it: stage 1 needs `open-shen-lua`,
 Every other provider crate Lua reaches has its own binding crate, which depends on the core, that
 provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `world-group`),
 `open-shen-world-scene` (always on with `game`) and the infrastructure crates (`open-shen-ecs`,
-`open-shen-lua`, `open-shen-types`, plus `bevy_ecs` for its derive macros and `tracing`) only:
+`open-shen-lua`, `open-shen-types`, plus `bevy_ecs` for its derive macros and `tracing`) only.
+`open-shen-script-world-dungeon` also depends on `open-shen-player-core`, for
+`dungeon_records::check_enter` (`EnterPersistentDungeon`) and `roster_dungeons`
+(`GetOpeningDungeonListByRosterId`): an orchestrator pick pending human review.
 
 | Binding crate | Provider | Modules |
 |---|---|---|
@@ -1621,13 +1624,15 @@ adds the core's and `open_shen_world_dungeon::PLUGIN`, and `init_world` pushes i
   `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled`,
   `get_dungeon_id_reads_the_scenes_instance_and_0_elsewhere`;
   `activate_dungeon_check_point_answers_0_off_a_dungeon_and_minus_1_for_a_bad_point`,
-  `activate_dungeon_check_point_activates_a_way_point_once`,
+  `activate_dungeon_check_point_activates_a_way_point_once_and_a_slip_point`,
   `get_dungeon_transaction_and_team_player_num_read_the_instance`,
   `enter_persistent_dungeon_refuses_with_minus_1_before_entering`,
   `enter_persistent_dungeon_answers_the_entry_retcode`,
+  `enter_persistent_dungeon_answers_0_and_lands_at_the_given_place`,
   `get_opening_dungeon_list_by_roster_id_reads_the_week_pool`,
   `tower_count_time_status_answers_official_codes`,
-  `tower_mirror_team_set_up_is_minus_1_off_a_tower_level`.
+  `tower_mirror_team_set_up_is_minus_1_off_a_tower_level`,
+  `tower_mirror_team_set_up_answers_0_for_a_chosen_team`.
 - The facade feature `script-world-dungeon` (022, in `all-scripts`) turns on the game's feature of
   the same name, which registers this `PLUGIN` after `script-world-gadget` in `stock_plugins`
   (030).
@@ -2697,3 +2702,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
   eight binding tests seen failing on `todo!()` first; three unticked in-game checks on
   `dungeon.rs` (dungeon 103's way point, roster 1's entrance gadget, floor 5's team change), not
   run.
+- [11-21-2026] (22:35:18) Review fixes on `feat/script-dungeon-tower-bindings`: the Crates
+  paragraph now names script-world-dungeon's `open-shen-player-core` dependency, an orchestrator
+  pick pending human review (kept rather than moving `GetOpeningDungeonListByRosterId` to the
+  core, since `EnterPersistentDungeon`'s `check_enter` needs it too). Tests
+  `tower_mirror_team_set_up_answers_0_for_a_chosen_team` and
+  `enter_persistent_dungeon_answers_0_and_lands_at_the_given_place` cover the success answers
+  (seen failing under a broken binding); the test list names the real way point test. The roster
+  in-game check now gives the quest commands that reach suite 2. Not run in-game.

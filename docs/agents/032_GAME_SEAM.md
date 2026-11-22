@@ -1915,3 +1915,7 @@ None.
   `TowerTeamSetUp`, through the same quest team lock as the entry.
   `the_level_plan_takes_the_level_conds_and_the_buff_rows` seen failing first. Not run in-game;
   the floor 5 check is on script-world-dungeon's `dungeon.rs`.
+- [11-21-2026] (22:35:18) Review fix on `feat/script-dungeon-tower-bindings`: on
+  `TowerTeamSetUp` the seam calls 050's `field_team` once it locked the next team, and
+  `keep_team` when a quest lock is held, the lock fails or the team is already fielded, so the
+  player is never moved without a re-add. Not run in-game.

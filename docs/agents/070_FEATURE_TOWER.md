@@ -632,3 +632,8 @@ None.
   every level entry clears `level_buff`, a retry included, so the retry's offers take a new pick;
   032 tells 050 whether a pick lasts, so an immediate one goes on once and no arrival repeats it.
   Plan text: a team select during a transfer answers 158, official's 170 for it is not built.
+- [11-21-2026] (22:35:18) On `feat/script-dungeon-tower-bindings`, 050 does the tower team
+  change for Lua `TowerMirrorTeamSetUp` (`tower::set_up_team`, then 032 locks the next chosen
+  team and 050 moves it to the born point): the half change itself, with real avatars. This
+  plan's `is_upper_part` and current tower team still read team 1, and mirror avatars are not
+  built.

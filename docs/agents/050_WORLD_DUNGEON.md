@@ -264,8 +264,9 @@ so 039's one-entity rule holds. A persistent dungeon (slice B) will load its sto
     increment per instance. A reset keeps it.
   - `team: BTreeSet<Uid>` (`team_uid_set_`): the plan's players when `create` ran; a player who
     leaves stays in it, and a reset keeps it. `players` stays the live list.
-  - `reset_ban: bool` (`is_reset_ban_`): set by `reset`, cleared by the next arrival; a script way
-    point activation is refused while it is set.
+  - `reset_ban: bool` (`is_reset_ban_`): set by `reset`, cleared by the next arrival; a way point
+    activation is refused while it is set, from the client (`DungeonWayPointActivateReq`, `FAIL`)
+    and from a script alike, as official `activateWayPoint` checks it for both.
   - `tower_time: TowerTime { last_ms, total_ms }` (`tower_last_count_time_ms_`,
     `tower_total_count_time_ms_`), on the scene clock, 0 meaning unset as official; a reset clears
     it with the rest of the instance.
@@ -380,9 +381,10 @@ transfer guard and multistage positions, the `AfterLastValid` slot to plays and 
 ### Way points (`points.rs`)
 
 `DungeonWayPointActivateReq { way_point_id }`: the point must exist in the scene's points and be a
-dungeon way point; append it, broadcast `DungeonWayPointNotify { active_way_point_list, is_add }`
-to the instance, respond. `DungeonSlipRevivePointActivateReq` the same for slip points. Persistent
-dungeons keep the list per owner (below).
+dungeon way point, and none is taken while `reset_ban` is set (`FAIL`); append it, broadcast
+`DungeonWayPointNotify { active_way_point_list, is_add }` to the instance, respond.
+`DungeonSlipRevivePointActivateReq` the same for slip points. Persistent dungeons keep the list per
+owner (below).
 
 `activate_check_point(world, scene, point_id) -> Result<(), DungeonError>` is the scene-keyed
 activation Lua `ActivateDungeonCheckPoint` runs (official `activateWayPoint` and
@@ -679,12 +681,17 @@ pub fn outcome(world: &World, scene: Entity) -> Option<TowerOutcome>;
 - `set_up_team(world, scene, tower_team_id) -> Result<(), DungeonError>` (official
   `forceSetUpTowerTeam`, Lua `TowerMirrorTeamSetUp`): refused without a `TowerRun` of the world
   owner on the scene, for team 0 or one past `teams`, an empty team, a scene without a
-  `SceneLayout`, or an owner with no current avatar. Else the current avatar's `Transform` and the
-  owner's `PlayerLocation` go to the scene's born pos and rot, `TowerMiddleLevelChangeTeamNotify`
-  goes to the owner, the immediate pick goes on again for a team past 1 (official
+  `SceneLayout`, or an owner with no current avatar. Else `TowerMiddleLevelChangeTeamNotify`
+  goes to the owner, the immediate pick is armed again for a team past 1 (official
   `delTowerTeamBuff` then `addTowerTeamBuff`), `team` is set, and `TowerTeamSetUp { uid, guids }`
-  tells 032, which locks the team through 057's quest lock as at entry; the new avatars join at
-  the old current avatar's place, now the born point.
+  tells 032, which locks the team through 057's quest lock as at entry and then calls one of:
+  - `field_team(world, player)`: the team was locked, so the current avatar's `Transform` and the
+    owner's `PlayerLocation` go to the scene's born pos and rot before the field sync, the new
+    avatars join there, and the armed pick goes on at `SceneTeamChanged`.
+  - `keep_team(world, player)`: a quest lock was held, the lock failed or the team is already on
+    the field, so no avatar is re-added; the player stays put (ours: official moves and re-adds
+    its mirror avatars, and an unannounced move would split server and client) and the armed
+    pick goes on at once, as official's synchronous re-add.
 - Not built: mirror avatars (official `MirrorAvatar` copies with their own HP and energy; the
   real avatars stand in, as at entry), the combat end, `setIsAllowUseSkill(false)` and the climate
   and move speed resets of `forceSetUpTowerTeam`; 070's `is_upper_part` still reads true after a
@@ -1296,3 +1303,11 @@ None.
   the field at add time. Not built: mirror avatars and the rest of `forceSetUpTowerTeam`; the
   `TowerCountTimeStatus` notify (no 7.2 level has a finish time condition). 16 tests seen failing
   on `todo!()` first. Not run in-game.
+- [11-21-2026] (22:35:18) Review fixes on `feat/script-dungeon-tower-bindings`, official 3.4:
+  `reset_ban` now refuses a client `DungeonWayPointActivateReq` too (`FAIL`), as official
+  `activateWayPoint` checks it for both callers; test
+  `a_client_way_point_after_a_reset_waits_for_an_arrival`. `set_up_team` no longer moves the
+  player: 032 calls `field_team` (the born point) once it locked the next team, else
+  `keep_team`, which leaves the player where the client has them and puts the armed immediate
+  pick on at once; test `a_kept_team_stays_put_and_takes_the_immediate_pick_at_once`. Both seen
+  failing first. Not run in-game.
