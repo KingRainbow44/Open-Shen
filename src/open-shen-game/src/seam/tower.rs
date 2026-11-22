@@ -109,24 +109,39 @@ fn enter_tower_level(
     Ok(())
 }
 
-/// A quest lock already held is left alone, as at entry.
-fn lock_team(world: &mut World, player: Entity, uid: Uid, team: &[Guid]) {
+/// A quest lock already held is left alone, as at entry; false when the team was not locked.
+fn lock_team(world: &mut World, player: Entity, uid: Uid, team: &[Guid]) -> bool {
     let ours = world.get::<TowerTeamLocked>(player).is_some();
     if !ours && lock::is_locked(world, player) {
-        return;
+        return false;
     }
     match lock::lock_guids(world, player, team) {
         Ok(()) => {
             world.entity_mut(player).insert(TowerTeamLocked);
+            true
         }
-        Err(retcode) => warn!("{uid} keeps their own team in the tower: {retcode:?}"),
+        Err(retcode) => {
+            warn!("{uid} keeps their own team in the tower: {retcode:?}");
+            false
+        }
     }
 }
 
-/// 050's `set_up_team` moved the player; the next tower team takes the field.
+/// 050's `set_up_team` chose the next tower team; a team already on the field is kept.
 fn tower_team_set_up(world: &mut World, set_up: &TowerTeamSetUp) {
-    if let Some(player) = world.resource::<PlayerIndex>().get(set_up.uid) {
-        lock_team(world, player, set_up.uid, &set_up.guids);
+    let Some(player) = world.resource::<PlayerIndex>().get(set_up.uid) else {
+        return;
+    };
+    let fielded = lock::locked_guids(world, player) == Some(set_up.guids.as_slice());
+    if fielded || !lock_team(world, player, set_up.uid, &set_up.guids) {
+        tower::keep_team(world, player);
+        return;
+    }
+    if let Err(error) = tower::field_team(world, player) {
+        warn!(
+            "{} takes the next tower team where they stand: {error}",
+            set_up.uid
+        );
     }
 }
 
