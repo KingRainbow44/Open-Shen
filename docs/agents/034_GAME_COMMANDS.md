@@ -245,6 +245,7 @@ pub enum CommandError {
 | `openstate` | | `openstate <id> [value] \| openstate all` | `command.openstate` | Online | custom | 054 |
 | `relog` | `reconnect` | `relog` | `command.relog` | Online | custom | the target's game |
 | `avatar` | | `avatar add <avatar_id>` | `command.avatar` | Online | custom | 056 |
+| `weather` | | `weather sunny\|cloudy\|rain\|thunderstorm\|snow\|mist\|desert\|clear` | `command.weather` | Online | custom | 039 |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
 
 Limits checked by the parsers (agent): `count` 1 to 1,000,000 for items and 1 to 50 for spawns;
@@ -1235,3 +1236,17 @@ None.
   `forceClearParentQuestByGM`; a main with no live parent is cleared (live steps removed, the
   accepts rerun). Repair for the stuck 357 save: `quest clear 357 @<uid>`, then
   `quest accept 35721 @<uid>` only if 35721 did not come back.
+- [11-21-2026] (20:58:10) Request on `feat/game-weather-command`, so in-game checks that need rain
+  can be set up: new stock `weather <climate>|clear` (node `command.weather`, Online, custom),
+  official GM `WEATHER` (hk4e-sources `procWeather`, `setCurrentWeatherTypeByGm`) through 039's
+  new `force_climate`: the climate of the height area the target stands in, for everyone standing
+  in it, replies `forced weather area <id> to CLIMATE_<NAME>` or `cleared weather area <id>`, and
+  refuses a target outside every weather area. Agent picks: exact `ClimateType` names in any
+  case, with or without `CLIMATE_`, in place of official's substring aliases (`HEAT`, `STORM`,
+  `FREEZE` and others); `clear` returns the area to its row's default, which official lacks as
+  its forecast refresh overwrites a GM climate; official's forecast count and `PRINT` not built.
+  Test seen failing on a `todo!()` stub first: `weather_takes_a_climate_name_in_any_case_or_clear`.
+  The in-game check is recorded unticked in `console/INDEX.md`, not run.
+- [11-21-2026] (21:22:24) `weather` review fixes: group weather loads and ScriptLib
+  `GetCurrentGroupWeather` now read the forced climate, and closing a weather area drops it (039).
+  The env animal rain check in `crates/open-shen-world-gadget/INDEX.md` uses the command now.

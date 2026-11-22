@@ -440,9 +440,11 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** `tp -2785 199 -4618 3` (crab zone 260 of level-1 area 11, Inazuma crabs)
     and wait a minute; crabs appear nearby. Walk more than 40 m from all of them and wait 12 s,
     then come back; they are gone.
-  - [ ] **In-game:** in rain or a thunderstorm, stand in a butterfly zone and wait a minute; no
-    butterfly appears. Waits on a weather or climate command: the climate here is the weather
-    area's fixed default, and no 7.2 rain, thunderstorm or snow area holds a butterfly zone.
+  - [ ] **In-game:** `tp -358 202 -695 3 @<uid>` (butterfly zone 165, sunny weather area 2000),
+    then `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN`. Wait
+    over 60 s so butterflies already out end their alive time (the weather change escape is not
+    built), then stand still another minute; no new butterfly appears. `weather clear @<uid>`;
+    butterflies appear within a minute.
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
   `state_begin_time`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on a
   change), `revert_to_script`, `GadgetStateChanged`, the `GadgetStateNotify` send and the

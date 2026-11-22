@@ -165,7 +165,8 @@ fn get_current_group_weather(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptErr
 
     let tables = cx.world.resource::<GameData>().0.scene();
     let areas = weather::scene_weather_areas(cx.world, scene);
-    let climate = weather::climate_at(tables, scene, pos, cell, &areas);
+    let forced = cx.world.get_resource::<weather::ForcedClimates>();
+    let climate = weather::climate_at(tables, scene, pos, cell, &areas, forced);
 
     Ok(climate.0.into())
 }

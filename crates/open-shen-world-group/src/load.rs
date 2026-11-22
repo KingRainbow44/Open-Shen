@@ -396,7 +396,8 @@ fn climate_at(world: &World, groups: &SceneGroups, pos: Vec3) -> ClimateType {
     };
     let tables = world.resource::<GameData>().0.scene();
     let areas = weather::scene_weather_areas(world, groups.scene.scene);
-    weather::climate_at(tables, groups.scene.scene, pos, cell, &areas)
+    let forced = world.get_resource::<weather::ForcedClimates>();
+    weather::climate_at(tables, groups.scene.scene, pos, cell, &areas, forced)
 }
 
 /// Official `getWeatherGridVec`'s cell: the scene script's Normal mesh, none off it.
