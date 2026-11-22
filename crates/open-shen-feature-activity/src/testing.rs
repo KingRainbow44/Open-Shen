@@ -12,10 +12,10 @@ use open_shen_player_watcher::report;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    ActivityCondItem, ActivityCondRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
-    AvatarTables, DropTables, ItemTables, LogicType, MaterialRow, NewActivityCondType,
-    NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow, ScoreRewardRow, Table,
-    TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
+    ActivityCondItem, ActivityCondRow, ActivityMistTrialLevelRow, ActivityPushTipsRow,
+    ActivityTables, ActivityWatcherRow, AvatarTables, DropTables, ItemTables, LogicType,
+    MaterialRow, NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack,
+    RewardRow, ScoreRewardRow, Table, TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, DungeonId, ItemCount, ItemId, ItemType, Retcode, RewardId, Uid, UnixMillis,
@@ -38,6 +38,11 @@ pub(crate) const DAY_MS: u64 = 86_400_000;
 pub(crate) const BANNER: u32 = 5072;
 /// A `DIG` with one watcher of its own.
 pub(crate) const OTHER: u32 = 5073;
+/// A `MISTTRIAL` with nothing else; schedule 1's level row is `MIST_TRIAL_LEVEL`.
+pub(crate) const MIST_TRIAL: u32 = 5022;
+/// Schedule 1's mist trial dungeon.
+pub(crate) const MIST_TRIAL_DUNGEON: DungeonId = DungeonId(7100);
+pub(crate) const MIST_TRIAL_LEVEL: u32 = 16;
 pub(crate) const WATCHER: u32 = 15_072_001;
 /// Auto-grant; moves only on `AUTO_PARAM`.
 pub(crate) const AUTO_WATCHER: u32 = 15_072_002;
@@ -162,9 +167,26 @@ pub(crate) fn activity_tables() -> ActivityTables {
         activity_id,
     };
     let tips = vec![tip(PUSH_TIP, BANNER), tip(OTHER_PUSH_TIP, OTHER)];
+    let mist_trial = NewActivityRow {
+        activity_id: MIST_TRIAL,
+        activity_type: TypeName::Known(NewActivityType::Misttrial),
+        ..NewActivityRow::default()
+    };
+    let level = |id, schedule_id, dungeon_id| ActivityMistTrialLevelRow {
+        id,
+        schedule_id,
+        dungeon_id,
+        server_global_value_key: "SGV_ABILITY_Mist_Level".to_owned(),
+    };
+    let levels = vec![
+        level(MIST_TRIAL_LEVEL, 1, MIST_TRIAL_DUNGEON),
+        level(17, 1, DungeonId(7102)),
+        level(18, 2, MIST_TRIAL_DUNGEON),
+    ];
 
     ActivityTables {
-        activities: Table::from_rows("activities", vec![banner, other]).unwrap(),
+        activities: Table::from_rows("activities", vec![banner, other, mist_trial]).unwrap(),
+        mist_trial_levels: Table::from_rows("mist trial levels", levels).unwrap(),
         conds: Table::from_rows("conds", conds).unwrap(),
         watchers: Table::from_rows("watchers", watchers).unwrap(),
         score_rewards: Table::from_rows(

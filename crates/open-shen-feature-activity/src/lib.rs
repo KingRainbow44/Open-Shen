@@ -9,6 +9,7 @@ pub mod index;
 mod info;
 pub mod kind;
 pub mod lifecycle;
+pub mod mist_trial;
 mod op;
 pub mod play;
 pub mod proto;
