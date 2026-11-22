@@ -36,18 +36,24 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   1000 uids), and the `feature-activity/exhibitions` save part.
 - `src/expedition.rs`: The `EXPEDITION` kind's daily challenges (official `ExpeditionActivity`):
   every challenge row on start, today's challenge group registered through 058's
-  `RegisterDynamicGroup` and kept until the settle unregisters them all, again at each login;
-  `opening_expedition`, `enter_region` and `finish_challenge` (paid once on its own reset day)
-  for 053; the detail's challenge list. Paths and assists are not built.
-  - [ ] **In-game:** on a 22 November server day, run `open-shen-cli activity calendar set
-    activity 5017001 5017 2026-11-22T05:00:00Z 2026-12-22T00:00:00Z` (a begin after that day's
-    04:00 reset and before now), log in, then `tp -2302 225 -4228 3`; group 133209058 (scene 3)
+  `RegisterDynamicGroup` and kept until the content closes (the 7.2 const's 7 days, or the
+  settle, or a new schedule) and unregisters them all, again at each login;
+  `opening_expedition`, `enter_region` and `finish_challenge` (paid once on its own reset day,
+  refused for an unknown reward) for 053; the detail's challenge list and close time. Paths and
+  assists are not built.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5017001 5017 <begin>
+    <end>`, with `<begin>` a time after today's 04:00 reset and before now and `<end>` a month
+    later (both like `2026-11-22T05:00:00Z`), log in, then `tp -2302 225 -4228 3`; group 133209058 (scene 3)
     loads with its three puzzle gadgets. Turn all three, defeat both monster waves; the reward of
     3007401 arrives and the server log has no `FinishExpeditionChallenge` failure.
   - [ ] **In-game:** with the same entry, after the next 04:00 reset, `tp -2612 200 -4089 3`;
     group 133209052 has loaded, and group 133209058 is still there.
   - [ ] **In-game:** with the same entry, run `open-shen-cli activity calendar remove activity
     5017001` while standing at group 133209058; its gadgets go at once.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5017002 5017 <begin>
+    <end>`, with `<begin>` eight days before today's 04:00 reset and `<end>` a month after it,
+    log in, then `tp -2302 225 -4228 3`; group 133209058 does not load and the expedition page
+    shows its challenges closed.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq`,
   `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,

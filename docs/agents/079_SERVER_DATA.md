@@ -87,6 +87,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/script-gadget-play-bindings`).
 - [11-22-2026] (01:40:00) The expedition content duration and summer time float signal order
   entries (053 and 062, `feat/script-activity-world-event-bindings`).
+- [11-22-2026] (03:10:00) The expedition content duration entry withdrawn: the 7.2 client holds
+  the const, so it is client recovery (062).
 
 ## Entries
 
@@ -1400,6 +1402,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   one gives the duration. One recording of either activity.
 - **Recoverable:** full.
 - **Recorded:** `[11-22-2026]` plan 062, `feat/script-activity-world-event-bindings`.
+- [11-22-2026] Withdrawn: the 7.2 `ConstValueExcelConfigData` has
+  `CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION` (7), the name official
+  `getActivityExpeditionContentDuration` reads, so this is client data, not server-only. 062
+  reads it; nothing here needs recording.
 
 ### Summer time float signal order
 

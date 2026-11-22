@@ -32,15 +32,18 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     2014012 is recorded and tutorial 1185 shows. Walking out and in again, also after a relog,
     shows nothing more. If `tp` cannot enter scene 9 yet, this waits on it.
   - [ ] **In-game:** waits on activity-loaded dynamic groups (046's `GroupReason` has no activity
-    reason): with schedule 5091001 of activity 5091 (`TREASURE_SEELIE`) open, collect the energy
-    orbs of group 133315072 (scene 3, near x 55, z 2790); the trace log's `MarkGroupLuaAction`
+    reason): run `open-shen-cli activity calendar set activity 5091001 5091
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (`TREASURE_SEELIE`), `tp 55 252 2790 3` and
+    collect the energy orbs of group 133315072 (scene 3); the trace log's `MarkGroupLuaAction`
     `ActivityTreasureSeelie1` carries `region_order` 1, that region's `openDay`.
   - [ ] **In-game:** waits on a `NEW_ACTIVITY_SUMMER_TIME` kind registering its `dynamic_load`
-    groups: with activity 2005 scheduled, `tp -264 202 -641 4` into region 71003 of group
+    groups: run `open-shen-cli activity calendar set activity 2005001 2005 2026-11-01T00:00:00Z
+    2027-01-01T00:00:00Z`, then `tp -264 202 -641 4` into region 71003 of group
     144004071 (scene 4); the server log shows `ScriptLib.UnlockFloatSignal in group 144004071:
     bad argument group_id: the float signal order is server-only data`.
   - [ ] **In-game:** waits on the same dynamic group loading as the seelie day check above:
-    collect an energy orb of group 133315072; the debug log reads `treasure seelie orbs <n> of 3
+    with the 5091001 entry set as above, `tp 55 252 2790 3` and collect an energy orb of group
+    133315072; the debug log reads `treasure seelie orbs <n> of 3
     for <uid>, not sent: no command`.
 - `src/exhibition.rs`: The eleven exhibition functions over feature-activity's `exhibition`:
   key writes and clears on a scene player (-1 for an unknown key), id writes on the id's player

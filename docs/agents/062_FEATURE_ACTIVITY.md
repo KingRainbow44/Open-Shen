@@ -24,8 +24,10 @@ watchers and their reward claims, scores and score rewards, a table of activity 
 share one base behaviour, the joins to world-side play (galleries, dungeons) through events and
 intents, the builder hook through which a compose-your-own server adds its own kinds, and stubs
 for the operation activities (sign-in, bonus and op activities, login rewards).
-Every official activity type is listed under Data; none gets its own logic here, as the human
-ruled for limited-time activities. A listed activity that is scheduled behaves as the base kind:
+Every official activity type is listed under Data. None gets its own logic here, as the human
+ruled for limited-time activities, except where a `ScriptLib` function needs it: the human's
+every-`ScriptLib` priority (2026-11-21) overrides that scope for calendar batches, and the
+expedition (below) is the first such kind. Any other listed activity that is scheduled behaves as the base kind:
 it shows in the menu with its conds, watchers and score rewards, and its own requests get a stub
 answer (below) so its menus do not hang.
 
@@ -263,8 +265,9 @@ pub struct Refreshed { pub opened: Vec<ActivityId>, pub moved: Vec<ActivityId>,
 
 1. For each `open_at(now)` entry whose `open_conds` hold for the player (`eval_item` over the
    player's `CondCtx` with an empty record; an item the base cannot evaluate is false): no record,
-   or a record with another schedule id, means `open_activity`: drop the old record (removing its
-   watchers and releasing its lent avatars, below), create a record from the entry
+   or a record with another schedule id, means `open_activity`: drop the old record (calling its
+   kind's `on_settle` when it is still open, removing its watchers and releasing its lent avatars,
+   below, with no `ActivitySettled`), create a record from the entry
    with `phase = Open`, `open_anim = Pending`, `start_world_level` from the seam's `WorldLevel`,
    add every watcher of the activity (below), evaluate every cond, call the kind's `on_start`,
    emit `ActivityStarted`.
@@ -422,6 +425,10 @@ pub struct ActivityKind {
     pub activity_type: NewActivityType,
     pub on_start: fn(&mut World, Entity, ActivityId),
     pub on_settle: fn(&mut World, Entity, ActivityId),
+    /// Official `onLogin` of an opening record, after the login's refresh.
+    pub on_login: fn(&mut World, Entity, ActivityId),
+    /// Official `onDailyRefresh` of an opening record, after the day's refresh.
+    pub on_daily_refresh: fn(&mut World, Entity, ActivityId),
     pub cond: fn(&World, Entity, ActivityId, &ActivityCondItem) -> Option<bool>,
     pub on_play: fn(&mut World, Entity, ActivityId, &PlaySettle),
     pub detail: fn(&World, Entity, ActivityId) -> Option<activity_info::Detail>,
@@ -434,8 +441,8 @@ impl ActivityKind {
     pub const fn base(activity_type: NewActivityType) -> Self;
 }
 
-/// Designed kinds of this crate; empty in this plan. A later plan adds one module and one entry.
-pub(crate) const KINDS: &[ActivityKind] = &[];
+/// Designed kinds of this crate; a plan that designs one adds its module and its entry here.
+pub(crate) const KINDS: &[ActivityKind] = &[crate::expedition::KIND];
 
 /// Kinds a server builder registered, inserted into every world as 030's process resource.
 #[derive(Resource, Clone, Debug, Default)]
@@ -705,29 +712,37 @@ message ExpeditionChallengeBin { uint32 id = 1; bool is_finished = 2; bool is_gr
   server-only schedule row's begin, the calendar entry's begin here). Same group as the current
   one: nothing. Else today's challenge, if any, registers its group once (`is_group_load`) through
   058's `RegisterDynamicGroup` intent (`InitSuite::Keep`, revise level 0, scene 3, official
-  `getMainWorldScene`), and becomes current (0 and 0 past the last row). Official looks the old
+  `getMainWorldScene`), and becomes current. Past the last row nothing changes: the last
+  challenge stays current, as official, which returns before touching it. Official looks the old
   group up by group id in a map keyed by challenge id, so it never unregisters a past day's group;
   past groups stay loaded until the content closes, as official.
-- `on_login`: every challenge with `is_group_load` registers again (046's registrations are world
+- The content closes once `now` reaches the close time (below), checked first by the challenge
+  refresh and by `on_login`. Official closes it through a server-only schedule exec
+  (`NEW_ACTIVITY_ACTION_CLOSE_EXPEDITION_CONTENT`); the client's close time stands in.
+- `on_login`: the close check, then every challenge with `is_group_load` registers again (046's registrations are world
   runtime state, official keeps them in the scene's save), then the challenge refresh, silent.
 - `on_daily_refresh`: the challenge refresh, then the record's `ActivityInfoNotify`, as official.
-- `on_settle` is official `closeExpeditionContent`: the content closes and every loaded
-  challenge's group goes through `UnregisterDynamicGroup` with `GroupUnload::Now` (official
-  `unregisterGroups(.., true)`). Official also sends the info there; the base's settled info
-  follows anyway, so the kind sends none.
+- `on_settle` is official `closeExpeditionContent`, which the close check also runs: the content
+  closes and every loaded challenge's group goes through `UnregisterDynamicGroup` with
+  `GroupUnload::Now` (official `unregisterGroups(.., true)`). Official also sends the info there;
+  every caller's own info follows (the settle's, the daily refresh's, the opened record's, the
+  login's `GetActivityInfoRsp`), so the kind sends none. A record a new schedule replaces runs it
+  too, so its groups do not stay registered.
 - `detail`: `ExpeditionActivityDetailInfo` with each challenge by id (`open_time` is the begin
   plus `unlockTime` hours, official `getExpeditionChallengeOpenTime`), `cur_challenge_id`,
-  `is_content_closed` and `content_close_time`; no paths and `expedition_count` 0. Official's
-  close time is the begin of day `ActivityExpeditionContentDuration + 1`, a server-only const
-  (`079#expedition-content-duration`); the record's end stands in, and nothing closes the
-  content before the settle.
+  `is_content_closed` and `content_close_time`; no paths and `expedition_count` 0. The close time
+  is official `calExpeditionContentCloseTime`, the reset that starts day `duration + 1` of the
+  record's begin (`last_boundary` of the begin, then `duration` resets on), with `duration` the
+  7.2 client's `CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION` (7) from 017's const values
+  (client recovery, not 079). A pack without the const sends 0 and never closes early.
 - `enter_region`: no row for the group, no challenge or a finished one only log; else the player
   gets `ExpeditionChallengeEnterRegionNotify { id, is_puzzle_finished }` (7.2: unmapped, so the
   gate drops it).
 - `finish_challenge`: no row for the group, no challenge, or a finished one is refused. The
   challenge is then finished, before any reward check, as official. Past its open day (now at or
   after `open_time` and not on its reset day, official `isChallengeExpired`) it pays nothing and
-  succeeds. Else 055's `check_grant` of the row's `rewardId` with `EXPEDITION_REWARD` (a refusal
+  succeeds. A `rewardId` with no reward row refuses with `Grant(FAIL)`, the challenge kept
+  finished, as official `checkGrantRewards`. Else 055's `check_grant` of the row's `rewardId` with `EXPEDITION_REWARD` (a refusal
   keeps the challenge finished), `grant`, then the record's `ActivityInfoNotify`. Not built:
   official's `ExpeditionChallengeFinishedNotify { id }` after it (the base schema gives it no
   command), `unlockTopExpeditionPath` (no paths), the stat log.
@@ -739,7 +754,10 @@ message ExpeditionChallengeBin { uint32 id = 1; bool is_finished = 2; bool is_gr
   `entering_a_challenge_region_notifies_until_it_is_finished`,
   `finishing_a_challenge_pays_its_reward_once`,
   `finishing_past_the_open_day_pays_nothing_but_finishes`,
-  `a_refused_grant_still_finishes_the_challenge`, `the_detail_survives_a_relog`. In-game checks
+  `a_refused_grant_still_finishes_the_challenge`,
+  `an_unknown_reward_refuses_the_grant_but_finishes`,
+  `the_content_closes_on_the_reset_after_its_last_day`,
+  `a_new_schedule_unloads_the_replaced_records_groups`, `the_detail_survives_a_relog`. In-game checks
   on `expedition.rs` (unticked).
 
 ### Stub rule for world-side activity play
@@ -1274,3 +1292,8 @@ None.
   `ExpeditionDetailBin` in the record's detail. Tests seen failing on `todo!()` first. Not built:
   paths and assists, the content close before the settle (`079#expedition-content-duration`),
   `ExpeditionChallengeFinishedNotify` (no base command).
+- [11-22-2026] (03:10:00) Review fixes on `feat/script-activity-world-event-bindings`: the
+  content closes at the 7.2 client's `CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION` (the 079
+  entry withdrawn) and sends that close time, a record a new schedule replaces runs its kind's
+  `on_settle`, an unresolved `rewardId` refuses the finish, the last challenge stays current past
+  the final row, and the Scope and kind design blocks name the expedition. Tests seen failing first.
