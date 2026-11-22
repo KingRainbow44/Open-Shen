@@ -18,7 +18,11 @@ use open_shen_world_home::root::{HomeOwnerCard, home_root};
 use open_shen_world_home::scenes::born_dest;
 use open_shen_world_home::visitors::admission;
 use open_shen_world_play::gallery::any_running;
-use open_shen_world_scene::enter::{Arrival, ScenePresence, TransferDest, in_dungeon, is_entering};
+use open_shen_world_scene::enter::{
+    Arrival, ScenePresence, TransferDest, in_dungeon, in_own_main_world, is_entering,
+    set_return_location,
+};
+use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
@@ -284,8 +288,27 @@ fn settle(
             params: Vec::new(),
         }),
     };
+    if outcome.is_ok() {
+        remember_return(world, player);
+    }
 
     Some(outcome)
+}
+
+/// Official `setMyCurSceneId` before the move, so leaving the home or relogging lands here.
+fn remember_return(world: &mut World, player: Entity) {
+    if !in_own_main_world(world, player) {
+        return;
+    }
+    let Some(scene_id) = world.get::<ScenePresence>(player).map(|at| at.scene_id) else {
+        return;
+    };
+    let location = world
+        .get::<PlayerLocation>(player)
+        .copied()
+        .unwrap_or_default();
+    let (pos, rot) = (location.last_valid_pos, location.last_valid_rot);
+    set_return_location(world, player, scene_id, pos, rot);
 }
 
 fn answer(world: &mut World, uid: Uid, owner: Uid, outcome: Result<(), MpRefusal>) {
@@ -384,11 +407,12 @@ mod tests {
     use open_shen_ecs::prelude::{Registrar, Registry, SaveEnvelope, WorldInit, WorldRole};
     use open_shen_feature_match::match_state::MatchTarget;
     use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
-    use open_shen_types::DungeonId;
+    use open_shen_types::{DungeonId, SceneId, Vec3};
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_home::module::choose_first_module;
     use open_shen_world_scene::enter::{LeavingWorld, TransferReason};
     use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::location::SavedPresence;
 
     use super::*;
     use crate::coop::testing::{self, GUEST, HOST, NOW, into_dungeon};
@@ -542,6 +566,31 @@ mod tests {
 
         assert_eq!(settled.map(retcode), Some(Err(Retcode::HOME_IN_DUNGEON)));
         assert!(world.get::<TryingHome>(player).is_none());
+    }
+
+    #[test]
+    fn an_allowed_verdict_keeps_the_spot_a_resume_from_the_home_comes_back_to() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let location = PlayerLocation {
+            last_valid_pos: Vec3::new(10.0, 20.0, 30.0),
+            last_valid_rot: Vec3::new(0.0, 90.0, 0.0),
+            ..PlayerLocation::default()
+        };
+        world.entity_mut(player).insert(location);
+        trying(&mut world, player, HOST);
+
+        let settled = settle(&mut world, player, HOST, Ok(()));
+
+        let saved = world.get::<SavedPresence>(player).copied().unwrap();
+        assert_eq!(settled, Some(Ok(())));
+        assert_eq!(saved.prev_scene, Some(SceneId(3)));
+        assert_eq!(
+            (saved.prev_pos, saved.prev_rot),
+            (location.last_valid_pos, location.last_valid_rot)
+        );
+        assert!(saved.resume_at_prev);
     }
 
     #[test]
