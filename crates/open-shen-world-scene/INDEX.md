@@ -32,8 +32,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     of the puzzle area returns the view to the avatar.
 - `src/aoi/group_vision.rs`: `GroupVisionType` on group members, the player's
   `GroupVisionTypes` (own set, region sets, final set), `VisionTypeMutex` (a held region source
-  type hides its targets from the region sets), the set, add, del and reset calls and
-  `holds_group_vision_type`.
+  type hides its targets from the region sets), the set, add, del and reset calls,
+  `set_region_group_vision` (official `setRegionGroupVisionActive`: off keeps region sets out of
+  the final set; a goto keeps the switch, a new scene drops it) and `holds_group_vision_type`.
   - [ ] **In-game:** walk into a region with a `vision_type_list`, then a group with that vision
     type appears; walking out hides it again.
   - [ ] **In-game:** in scene 3 near x -3721, z -3162 (group 133213025), stand inside region
@@ -143,8 +144,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/enter/membership.rs`: `ScenePresence`, `join_scene` (its `InfoHooks::joining` hooks run
   before the field is placed from `ActiveTeam`, its `joined` hooks last, then the field's current
   avatar follows any `ActiveTeam` change they made),
-  `leave_scene`, `leave_world` (the rest get `WorldPlayerInfoNotify`, then
-  `SceneTeamUpdateNotify` without the leaver), weapon id reservation.
+  `leave_scene` (drops `GroupVisionTypes`, official's new view per scene), `leave_world` (the
+  rest get `WorldPlayerInfoNotify`, then `SceneTeamUpdateNotify` without the leaver), weapon id
+  reservation.
   - [x] **In-game:** in co-op, the guest leaves; the guest's avatar vanishes at once.
   - [x] **In-game:** with two 7.2 clients, B kicks A, then A joins again and returns to its own
     world; each time B's party list drops A's avatars at once.

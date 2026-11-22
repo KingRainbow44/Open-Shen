@@ -8,6 +8,7 @@ pub mod error;
 pub mod event;
 pub mod group;
 pub mod load;
+pub mod origin;
 pub mod persist;
 pub mod pool_tide;
 pub mod proto;

@@ -10,7 +10,7 @@ use crate::bargain::Bargains;
 use crate::cond_meet::CondMeet;
 use crate::coop::{CoopBook, CoopChapter, MainCoop};
 use crate::daily::{DailyTask, DailyTasks};
-use crate::giving::{GivingRecord, Givings};
+use crate::giving::{GadgetGiving, GivingRecord, Givings};
 use crate::personal_line::{Locked, PersonalLines};
 use crate::proto::{
     CoopChapterBin, CoopCompBin, DailyTaskBin, DailyTaskCompBin, DailyTaskVarBin, GivingCompBin,
@@ -346,6 +346,8 @@ pub(crate) fn givings_to_bin(givings: &Givings) -> GivingCompBin {
             giving_id,
             finished: record.finished,
             last_group: record.last_group,
+            group_id: record.gadget.map_or(0, |gadget| gadget.group_id),
+            config_id: record.gadget.map_or(0, |gadget| gadget.config_id),
             ..Default::default()
         });
     GivingCompBin {
@@ -368,6 +370,10 @@ pub(crate) fn givings_from_bin(bin: GivingCompBin, tables: &GivingTables) -> Giv
         let record = GivingRecord {
             finished: saved.finished,
             last_group: saved.last_group,
+            gadget: (saved.group_id != 0).then_some(GadgetGiving {
+                group_id: saved.group_id,
+                config_id: saved.config_id,
+            }),
         };
         givings.0.insert(saved.giving_id, record);
     }
@@ -379,7 +385,9 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
-    use crate::testing::{DAILY_SCENE, GIVE_EXACT, GIVE_RESET, TALK_SAVE, test_tables};
+    use crate::testing::{
+        DAILY_SCENE, GIVE_EXACT, GIVE_GADGET, GIVE_RESET, TALK_SAVE, test_tables,
+    };
 
     #[test]
     fn talks_round_trip_without_the_running_talk() {
@@ -407,10 +415,19 @@ mod tests {
         let record = |finished, last_group| GivingRecord {
             finished,
             last_group,
+            ..GivingRecord::default()
+        };
+        let gadget = GivingRecord {
+            gadget: Some(GadgetGiving {
+                group_id: 133,
+                config_id: 5,
+            }),
+            ..record(false, 3)
         };
         let givings = Givings(BTreeMap::from([
             (GIVE_EXACT, record(true, 12)),
             (GIVE_RESET, record(false, 0)),
+            (GIVE_GADGET, gadget),
             (4242, record(true, 0)),
         ]));
         let mut bytes = Vec::new();
@@ -422,6 +439,7 @@ mod tests {
         let kept = BTreeMap::from([
             (GIVE_EXACT, record(true, 12)),
             (GIVE_RESET, record(false, 0)),
+            (GIVE_GADGET, gadget),
         ]);
         assert_eq!(loaded, Givings(kept));
     }

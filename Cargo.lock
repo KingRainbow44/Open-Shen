@@ -3611,6 +3611,7 @@ dependencies = [
  "open-shen-world-dungeon",
  "open-shen-world-group",
  "open-shen-world-scene",
+ "tracing",
 ]
 
 [[package]]

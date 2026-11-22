@@ -39,6 +39,8 @@ message GivingRecordBin
   field 1 giving_id uint32 implicit
   field 2 finished bool implicit
   field 3 last_group uint32 implicit
+  field 4 group_id uint32 implicit
+  field 5 config_id uint32 implicit
 message InferenceWordBin
   field 1 word_id uint32 implicit
   field 2 unlocked_by uint32 implicit

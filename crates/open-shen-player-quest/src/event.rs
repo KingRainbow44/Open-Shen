@@ -1,6 +1,7 @@
 use open_shen_ecs::prelude::Event;
 use open_shen_types::{ChapterId, MainQuestId, QuestId, TalkId, Uid};
 
+use crate::giving::GadgetGiving;
 use crate::state::{ChapterState, ParentQuestState, QuestState};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +42,8 @@ pub struct TalkFinished {
 pub struct ItemGivingFinished {
     pub uid: Uid,
     pub giving_id: u32,
+    /// Official raises `EVENT_GADGET_GIVING_FINISHED` on this gadget's group.
+    pub gadget: Option<GadgetGiving>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

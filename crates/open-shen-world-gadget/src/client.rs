@@ -14,6 +14,7 @@ use open_shen_resources::{GadgetCombatProperty, LevelOption};
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, SceneId, Uid, Vec3};
 use open_shen_world_ability::init_gadget_abilities;
 use open_shen_world_combat::{CreatureDied, CreatureLevel, Life, init_gadget_props};
+use open_shen_world_group::origin::inherit_origin_owner;
 use open_shen_world_scene::aoi::{Visibility, VisionLevel};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::ScenePresence;
@@ -129,6 +130,9 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
     let entity = world
         .spawn((gadget, GadgetStateComp(0), begin, client))
         .id();
+    if let Some(owner) = owner {
+        inherit_origin_owner(world, entity, owner);
+    }
     init_props(world, entity, gadget_id, ctx.player, owner);
     init_gadget_abilities(world, entity, gadget_id);
 
@@ -351,7 +355,7 @@ mod tests {
         SceneEntityAppearNotify, SceneEntityDisappearNotify, Vector, scene_entity_info,
         scene_gadget_info,
     };
-    use open_shen_types::{EntityId, PeerId, Vec3};
+    use open_shen_types::{ConfigId, EntityId, PeerId, Vec3};
     use open_shen_world_combat::{
         AcceptedHit, CombatLimits, FightProps, HitVerdict, HpReason, kill, validate_hit,
     };
@@ -498,6 +502,29 @@ mod tests {
         );
         assert!(field.harness.sent::<SceneEntityAppearNotify>().is_empty());
         assert!(field.harness.sent::<EvtCreateGadgetNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_force_clean_members_client_gadget_is_its_sub_entity() {
+        use open_shen_world_group::group::Group;
+        use open_shen_world_group::origin::{OriginOwner, del_sub_entities};
+
+        let mut field = field();
+        let group = field.harness.group(field.scene, 7).unwrap();
+        let mut held = field.harness.world.get_mut::<Group>(group).unwrap();
+        held.entry.force_clean_sub_entity = true;
+
+        field.harness.notify(OWNER, field.arrow(ARROW));
+
+        let arrow = field.gadget(ARROW).expect("the arrow is in the scene");
+        let origin = OriginOwner {
+            group,
+            config_id: ConfigId(1),
+        };
+        assert_eq!(field.harness.world.get::<OriginOwner>(arrow), Some(&origin));
+        del_sub_entities(&mut field.harness.world, group, ConfigId(1));
+        assert_eq!(field.gadget(ARROW), None);
+        assert!(field.harness.world.get_entity(field.monster).is_ok());
     }
 
     #[test]

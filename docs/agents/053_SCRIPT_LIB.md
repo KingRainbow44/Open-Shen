@@ -123,7 +123,7 @@ provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `wor
 | `open-shen-script-world-dungeon` | `open-shen-world-dungeon` (050) | `dungeon.rs`, tower functions included |
 | `open-shen-script-world-play` | `open-shen-world-play` (051) | `gallery.rs`, `seal.rs` |
 | `open-shen-script-world-home` | `open-shen-world-home` (052) | `home.rs` |
-| `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`; `ActiveGadgetItemGiving` waits on 060's gadget givings |
+| `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`, `ActiveGadgetItemGiving` included |
 | `open-shen-script-feature-exploration` | `open-shen-feature-exploration` (069) | `blossom.rs` (chest to come); `owner.rs`: city, offering, aranara; hunting clue calls to come |
 | `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the framework's schedule and open state functions |
 | `open-shen-script-feature-widget` | `open-shen-feature-widget` (072) | `widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown` |
@@ -954,8 +954,8 @@ Official 3.4 `script_lib.cpp`, each through player-quest's `state` (the `QuestSt
   finish itself (official `SceneEncounterRandTask::finishRandTask`: the drop, the reward count,
   the task's removal) is not built.
 
-Not bound: `ActiveGadgetItemGiving` (060's gadget givings, with their saved group, config and
-take-back materials, are not built). `NotifyQuestWorktopSelection` is bound in
+`ActiveGadgetItemGiving` is bound over 060's `activate_gadget` (see "Player vision, sub-entity,
+giving and wave bindings"). `NotifyQuestWorktopSelection` is bound in
 script-world-gadget instead (human, 2026-11-19), which reaches world-gadget's `Worktop`: official
 `ScriptLib::NotifyQuestWorktopSelection(group_id, config_id)` is -1 without the context's player
 (`findOnlinePlayer(context.uid)`), a gadget at the config id (group 0 the own group) or its
@@ -1242,8 +1242,8 @@ Official 3.4 `script_lib.cpp` for each. "Own", "0 own" and "named" as in the mon
   dead one-off is 0 before `pos` and `rot` are read as `{x, y, z}`; key and value lists of
   different lengths, or more than 100 keys, are -1.
 - Not bound: `DropSubfield` (no subfield drop runtime: official reads the gadget's or monster's
-  ability `subfield` config and its drop tree) and `CreateGadgetWave` (a random grid layout of a
-  suite's gadgets that kills the last wave by HP; no 7.1-era call). The pool tides are bound
+  ability `subfield` config and its drop tree). `CreateGadgetWave` is bound since (see "Player
+  vision, sub-entity, giving and wave bindings"). The pool tides are bound
   over 046's `pool_tide.rs` (human, 2026-11-19: build them now, M3). `AutoPoolMonsterTide` reads
   `fill_time` and `fill_count` (missing is 0): a `fill_time` makes a timer tide, refused with a
   `fill_count` of 0 as official `addMonsterTide`; a nonzero `point_array_id` is -1 (routes
@@ -1818,6 +1818,50 @@ Owner records (`owner.rs`):
   133001375 (scene 3), the Aranara mailbox of group 133301087 (scene 3, `V3_0/AranaraCollection`)
   and the offering-level gadget of group 133008191 (scene 3).
 
+### Player vision, sub-entity, giving and wave bindings
+
+Each follows official 3.4 `script_lib.cpp`; failures are -1 unless said.
+
+- `ForbidPlayerRegionVision(context, uid)` and `RevertPlayerRegionVision(context, uid)`
+  (`fns/vision.rs`): `uid`'s view in the frame's scene (official `findPlayerViewMgr`, -1 for a
+  player not in it), then 040's `set_region_group_vision` off or on, 0. Off keeps the region
+  sets out of the final set while they go on being tracked; on puts them back (official
+  `setRegionGroupVisionActive` and `calcFinalGroupVisionTypeSet`). A goto keeps the switch
+  (official `resetPlayerViewMgr` leaves it), a new scene drops it (official builds a new
+  `PlayerViewMgr` in `setCurScene`).
+- `AssignPlayerUidOpNotify(context, params)` (`fns/client.rs`): -1 without a group; official
+  reads `param_index`, `param_list`, `param_uid_list`, `duration` and `target_uid_list` in one
+  `getTableValue`, so a missing key is -1 (a non-table list reads empty, as the template
+  reminders); `NormalUidOpNotify` to each target uid in the scene, 0.
+- `DelAllSubEntityByOriginOwnerConfigId(context, config_id)` (`fns/entity.rs`): -1 without a
+  group, else 046's `del_sub_entities` on the own group and 0. A member of a group whose block
+  entry sets `force_clean_sub_entity` (019 reads it) is its own origin owner; a groupless gadget
+  spawned with an owner (048's `spawn_gadget` and client gadgets) takes the owner's origin as
+  `OriginOwner`. The delete despawns, with `VISION_MISS`, every live entity holding that origin
+  (official `Scene::delEntity` with the miss context), nothing in a group without the flag.
+  A sub-entity joining an origin that already holds more than 100 clears that origin first
+  (official `addSubEntityIdToOriginOwnerMap`); monster summons take no origin since nothing
+  spawns them yet (049).
+- `ActiveGadgetItemGiving(context, giving_id, group_id, config_id)`
+  (`open-shen-script-player-quest`): the scene owner (official `getOwnPlayer`), a gadget
+  `config_id` in group `group_id`'s block script of any scene (official
+  `LuaConfigMgr::findGadgetScriptConfig`, 046's `block_group_script`), then 060's
+  `activate_gadget`: 0, or -1 for an unknown giving or a finished one-off. The hand-in raises
+  `EVENT_GADGET_GIVING_FINISHED` on the group (060).
+- `CreateGadgetWave(context, config_id, suite_index, offset_y, bunding_box_size, gadget_size)`
+  (`open-shen-script-world-gadget`): -1 without a group, for a box or size missing an axis, no
+  own gadget at `config_id`, no suite, more than 80 suite gadgets, an axis under `FLT_EPSILON`,
+  an empty grid axis or more gadgets than cells. Then each suite gadget is killed if alive
+  (`KillIfAlive`, official `subCurHpToZero`) and created again at 048's `wave_layout` cell, in
+  ascending config order, with the centre gadget's rotation; a failed create only logs. One still
+  in the group (a gadget without HP survives the kill) or a dead one-off is not created again
+  (official `createGadget`). `offset_y` is official's `uint32_t` read back signed, so a negative
+  offset lowers the wave. 0.
+- Left as stubs: `TrySetPlayerEyePoint` and `EnterCurve` (post-3.4, `Unrecovered`: no official
+  body, and the 7.2 call sites leave the int and list arguments of the first and the curve
+  arguments of the second open) and `GetGatherConfigIdList` (the gather point map's loader is
+  still unrecovered; with no map official answers the same empty table the stub does).
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -1832,7 +1876,8 @@ cumulative share of 7.1 calls it covers.
 3. M5 quests, 98.1%: the quest class, scene and level tags, cutscenes, weather areas, scene
    points (057's hiding and locks), point-array moves (041), transfers, seal battles, gallery
    stage A; `ActiveGadgetItemGiving`, though its class
-   is activity, through 060's `giving::activate_gadget` with the player of the frame's `uid`.
+   is activity, through 060's `giving::activate_gadget` with the scene owner (official
+   `getOwnPlayer`).
 4. M6 co-op, 98.1%: `CheckIsInMpMode`, per-uid functions; eye points and group vision types
    through 040's API.
 5. M7 dungeons, 98.5%: the dungeon class, tower functions, gallery stage B.
@@ -1853,7 +1898,8 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 `SetEntityServerGlobalValueByConfigId` and `SetEntityServerGlobalValueByEntityId`,
 `UnfreezeGroupLimit`.
 `StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, `CreateGather`,
-`CreateMonsterByConfigIdByPosByBornType`. `LockForce` and `UnlockForce`.
+`CreateMonsterByConfigIdByPosByBornType`. `LockForce` and `UnlockForce`. `CreateGadgetWave` and
+`DelAllSubEntityByOriginOwnerConfigId`.
 
 | Name | Needs | Milestone |
 |---|---|---|
@@ -1884,14 +1930,10 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `ContinueAutoMonster` | the same tide API, resuming with `checkAndAddTideMonster`'s result; only `AutoMonsterTide` starts a tide it can continue | M3 |
 | `EndMonsterTide` | 046's `finishMonsterTide` with `end_type` | M3 |
 | `KillMonsterTide` | 046's `delMonsterTide` | M3 |
-| `CreateGadgetWave` | official `CreateGadgetWave`'s layout read in full, and the HP kill (042); no 7.1-era call | M3 |
-| `DelAllSubEntityByOriginOwnerConfigId` | official `Group::delSubEntityIdByOriginOwnerConfigId`: the group's `origin_owner_2_eid_set_map_`, filled only under the group's `is_force_clean_sub_entity` when an owned monster or gadget is created (summons, ability-created gadgets); no crate tracks origin owners or reads that flag yet (044, 045, 046) | M3 |
 | `DropSubfield` | 049 drop subfields on the context gadget or monster | M3 |
 | `GetGadgetHpPercent`, `GetMonsterHp`, `GetMonsterHpPercent`, `SetGadgetHp`, `SetMonsterHp` | 042 HP props | M3 |
 | `LockMonsterHp`, `UnlockMonsterHp` | the 042 HP lock | M3 |
 | `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId` | server global values (044, 045) | M3 |
-| `CreateGadgetWave` | official `CreateGadgetWave`'s random grid layout of a suite's gadgets and its kill of the last wave by HP; no 7.1-era call | M3 |
-| `DelAllSubEntityByOriginOwnerConfigId` | sub entities and summons with an origin owner (044, 045) | M3 |
 | `DropSubfield` | a subfield drop runtime: official reads the context gadget's or monster's ability `subfield` config and rolls its drop tree; nothing here holds either | M3 |
 | `ForceRefreshAuthorityByConfigId`, `TryReallocateEntityAuthority` | authority reallocation (039, 043) | M3 |
 | `GetGadgetAbilityFloatValue`, `GetGadgetAbilityUIntValue`, `GetMonsterAbilityFloatValue` | 044 ability values | M3 |
@@ -2149,6 +2191,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `ExecuteGadgetLuaReq`, the `ExecuteGadgetLua` action and ScriptLib function, the gear
   `OnTimer`, `GadgetLuaNotifyGroup` and the context-gadget bindings; tests first.
 - [x] `LockForce` and `UnlockForce` as designed under "Forces"; tests first.
+- [x] `ForbidPlayerRegionVision`, `RevertPlayerRegionVision`, `AssignPlayerUidOpNotify`,
+  `DelAllSubEntityByOriginOwnerConfigId`, `ActiveGadgetItemGiving` and `CreateGadgetWave`, as
+  designed under "Player vision, sub-entity, giving and wave bindings"; tests first.
 - [ ] Pack-gated catalogue test; `crates/open-shen-script/INDEX.md` and each binding crate's
   `INDEX.md`; full gate over the workspace, which builds the core alone and every binding crate.
 
@@ -2842,3 +2887,16 @@ unless a binding crate is named; they exercise 046 and 048 too):
   activity registers; the climate area files are recorded as server data
   (`079#scene-climate-areas`); the progress stamps of this branch's lines now match their
   commits; the level tag jump wording says the reload needs a scene tag op in the tag's scene.
+- [11-21-2026] (22:40:03) On `feat/script-player-vision-gadget-bindings`: `ForbidPlayerRegionVision`, `RevertPlayerRegionVision`,
+  `AssignPlayerUidOpNotify`, `DelAllSubEntityByOriginOwnerConfigId` (core),
+  `ActiveGadgetItemGiving` (`script-player-quest`) and `CreateGadgetWave` (`script-world-gadget`),
+  as designed under "Player vision, sub-entity, giving and wave bindings", over 040's region
+  vision switch, 046's origin owners and `block_group_script`, 060's `activate_gadget` and 048's
+  `wave_layout`. `TrySetPlayerEyePoint`, `EnterCurve` (`Unrecovered`) and
+  `GetGatherConfigIdList` stay stubs. Tests seen failing first; four unticked in-game checks
+  (`fns/vision.rs`, `fns/client.rs`, `fns/entity.rs`, `quest.rs`). Not run in-game.
+- [11-21-2026] (23:20:59) Review fixes on `feat/script-player-vision-gadget-bindings`:
+  `CreateGadgetWave` skips a config still in the group or a dead one-off and takes a negative
+  `offset_y`; 046's origin owners clear an origin past 100 sub-entities; a gadget hand-in raises
+  `EVENT_GADGET_GIVING_FINISHED` (060); the staging text names the scene owner. Tests seen failing
+  first. Not run in-game.

@@ -2657,3 +2657,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   caller in 3.4). The butterfly checks move to `tp -358 202 -695 3`: the old point's zone names
   level-1 area 4 but lies in 7.2 area 3, which 049 now corrects at load. In-game checks
   recorded, not run.
+- [11-21-2026] (22:40:03) On `feat/script-player-vision-gadget-bindings`: `spawn_gadget` with an owner and client gadgets take the
+  owner's origin owner (046's `inherit_origin_owner`); `wave.rs` holds `wave_layout`, official
+  `CreateGadgetWave`'s grid (truncated axes, selection sampling then a shuffle, official's float
+  y), for 053's binding. Tests seen failing first; no 7.2 group calls `CreateGadgetWave`.

@@ -72,7 +72,8 @@ monster weapons and the monster death pipeline.
     weapons adds both.
 - `src/client.rs`: `ClientGadget` and `ClientGadgetLife`, official `GadgetClientComp`: the
   gadgets the client announces with `EvtCreateGadgetNotify` (arrows, bullets, fields), spawned
-  under the client's own entity id with `Gadget::owner` and abilities, seen by every viewer
+  under the client's own entity id with `Gadget::owner` (whose origin owner it inherits) and
+  abilities, seen by every viewer
   with no appear to its creator (official `exclude_uid`), forwarded by `forward_type`;
   `EvtDestroyGadgetNotify` from the creator only (forwarded even once gone, official), the
   creator's `LeftScene`, and a `ByOwner` gadget's owner dying despawn them. `LocalGadgetOwner`
@@ -164,7 +165,8 @@ monster weapons and the monster death pipeline.
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
 - `src/gadget.rs`: `Gadget`, `QuestGadget` (excel type `QuestGadget` with no interact row),
   `GadgetStateComp`, `StateBeginTime` (written at spawn),
-  `Interactable`, `TalkState`, `GadgetSpawn`, `spawn_gadget` (a script gadget whose prop row has
+  `Interactable`, `TalkState`, `GadgetSpawn`, `spawn_gadget` (an owned one inherits the owner's
+  origin owner; a script gadget whose prop row has
   no curve at its level is refused, `NoGadgetCurve`; props from world-combat's
   `init_gadget_props` at its level, `DieDrop`, then world-ability's `init_gadget_abilities`),
   046's spawn and remove builders (a group gadget at `group_spawn_level`; a kill takes a living
@@ -488,6 +490,9 @@ monster weapons and the monster death pipeline.
     prompt; the camera pans and the marker vanishes.
   - [ ] **In-game:** after that, log out and back in, then return to the Starfell Lake viewpoint
     (one-off in its script); the marker is gone.
+- `src/wave.rs`: `wave_layout`, official `CreateGadgetWave`'s grid: cells per axis truncated from
+  the box over the gadget size, official's selection sampling then a shuffle, each cell's centre
+  with official's float y; `MAX_WAVE_GADGETS` (80).
 - `src/weapon.rs`: `WeaponGadget` and `sync_field_weapons`, official `AvatarWeaponGadget`: a
   hidden `Weapon` entity, `ChildOf` the avatar, under 041's `OnField.weapon_id` for each field
   avatar whose weapon has an excel row; replaced on a weapon change (same id) and despawned off the
