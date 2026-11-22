@@ -131,11 +131,11 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   its command id not in the maintainer-supplied 7.2 version dump, fills it) over 062's
   `FungusFighter` context on a fungus fighter dungeon of that type, and `IsFungusCaptured` over the scene owner's opening `FUNGUS_FIGHTER` record (-1 without
   it or for a monster no fungus is captured as).
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
     <end>`, `<begin>` four days before now and `<end>` a month later (both like
     `2026-11-22T05:00:00Z`), log in, then `tp -858 235 3897 3` to group 133301512 (scene 3); its
     two fungus (configs 512001 and 512002) spawn. Without the entry neither spawns.
-  - [ ] **In-game:** with that entry, in chat `fungus capture 4`, then `tp 0 300 0 3` and back
+  - [x] **In-game:** with that entry, in chat `fungus capture 4`, then `tp 0 300 0 3` and back
     with `tp -858 235 3897 3` so the group loads again; fungus 512001 (monster 26090491) no
     longer spawns, 512002 still does.
   - [ ] **In-game:** with that entry, in chat `fungus capture 1`, `fungus cultivate 1`, then
