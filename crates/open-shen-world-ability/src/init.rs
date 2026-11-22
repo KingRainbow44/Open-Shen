@@ -223,13 +223,12 @@ pub(crate) fn rebuild_abilities(world: &mut World, avatar: Entity) {
     reconcile(world, avatar, &wanted);
 }
 
+/// An invoke in the same notify may have killed and despawned the entity.
 fn finish_init(world: &mut World, entity: Entity) {
-    world
-        .entity_mut(entity)
-        .entry::<Abilities>()
-        .or_default()
-        .into_mut()
-        .init = InitState::Finished;
+    let Ok(mut entity) = world.get_entity_mut(entity) else {
+        return;
+    };
+    entity.entry::<Abilities>().or_default().into_mut().init = InitState::Finished;
 }
 
 #[cfg(test)]
@@ -284,6 +283,15 @@ mod tests {
             .world
             .get::<Abilities>(entity)
             .map_or(InitState::Pending, |abilities| abilities.init)
+    }
+
+    #[test]
+    fn finishing_an_entity_an_invoke_despawned_is_a_no_op() {
+        let mut world = World::new();
+        let entity = world.spawn_empty().id();
+        world.despawn(entity);
+
+        finish_init(&mut world, entity);
     }
 
     #[test]
