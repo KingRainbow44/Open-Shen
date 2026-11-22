@@ -51,7 +51,7 @@ list).
   world owner: `register`, `unregister`, `activate`, `deactivate`, `finish` (its `FINISH` drop
   under `GROUP_LINK_BUNDLE_FINISH`), `set_mark_shown`, `on_activity_settled`, `clear`,
   `bundle_of_group`, the login drop of closed activities' bundles, `GroupLinkReads` and
-  `GroupLinkAllNotify` (rank 5800).
+  `GroupLinkAllNotify` (rank 5800, `world_notify` for a guest entering the owner's world).
   - [ ] **In-game:** with the scheduled activity 2016 open, run `grouplink register 20160112 2016`
     (scene 3), then relog; the Vintage camp mark near `tp 2031 230 -686 3` still shows on the
     map after the relog.

@@ -327,15 +327,21 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
 
 /// Official `notifyAllData`.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
-    let links = records(world, player);
+    let notify = world_notify(world, player);
+    send_to(world, player, notify);
+}
+
+/// Official `sendGroupLinkBundleNotify`, for the seam to send whoever enters `owner`'s world.
+pub fn world_notify(world: &World, owner: Entity) -> GroupLinkAllNotify {
+    let links = records(world, owner);
     let bundles = links.bundles.iter();
-    let notify = GroupLinkAllNotify {
+
+    GroupLinkAllNotify {
         bundle_list: bundles
             .map(|(&bundle_id, bundle)| bundle_info(world, bundle_id, bundle))
             .collect(),
         ..GroupLinkAllNotify::default()
-    };
-    send_to(world, player, notify);
+    }
 }
 
 /// Official `fillGroupLinkBundle`; a hint group without a place leaves the bundle empty.
@@ -671,6 +677,19 @@ mod tests {
         notify_all(&mut harness.world, player);
         let [all] = harness.sent_of::<GroupLinkAllNotify>().try_into().unwrap();
         assert_eq!(all.bundle_list.len(), 1);
+    }
+
+    #[test]
+    fn the_world_notify_lists_the_owners_bundles_and_nothing_for_a_player_without_any() {
+        let mut harness = Harness::new();
+        register_open(&mut harness, LINK_BUNDLE);
+        register_open(&mut harness, UNPAID_BUNDLE);
+
+        let notify = world_notify(&harness.world, harness.player);
+        let ids: Vec<u32> = notify.bundle_list.iter().map(|bundle| bundle.bundle_id).collect();
+        assert_eq!(ids, [LINK_BUNDLE, 0]);
+        let stranger = harness.world.spawn_empty().id();
+        assert!(world_notify(&harness.world, stranger).bundle_list.is_empty());
     }
 
     #[test]
