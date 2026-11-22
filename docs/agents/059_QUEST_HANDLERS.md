@@ -1767,3 +1767,38 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   appears once in a talk begin cond of 800, `CITY_LEVEL_UP` finishes 46902 and 80013, and the 31
   Aranara execs sit in 73090 to 73099, 73234, 73269, 73283, 73284, 73288, 73324 and 73325;
   `quest-report` still blocks 469, 800 and 73090 on other sub quests' missing accept rows.
+- [11-21-2026] (19:35:42) Design for `QuestTransmitReq` (7.2 cmd 8227), official 3.4
+  `onQuestTransmitReq`, in a new seam file `seam/quest_transmit.rs`. The response echoes
+  `quest_id` and `point_id`; every refusal is `FAIL`. The parent is the quest row's main (no row
+  answers `FAIL`), and it must be running (`parent_state` is `None`); the quest's own state is not
+  checked. The point is `quest_data[quest].transmit_points` of `Q<main>ShareConfig.lua`, keyed by
+  `point_id` (official `findTransmitPointConfig` reads only `quest_data`, not `rewind_data`); its
+  `pos` names a dummy point of its `scene_id`, which official resolves at load
+  (`rewriteQuestScriptData`) and world-scene's `TransferDest::DummyPoint` resolves here. The move
+  is `begin_transfer` with `TransferReason::ClientTransmit` (official `jumpToScene` with
+  `ENTER_REASON_CLIENT_TRANSMIT`), its retcode passed through; a destination in the other world
+  kind answers `FAIL`, as official only reaches scenes of the current world. Leaving a dungeon
+  needs nothing extra: world-dungeon drops the player on `LeftScene` and cancels the run when the
+  scene empties (official only sets the log quit reason). The 7.2 pack keeps the points in the
+  share configs (`Q357ShareConfig.lua` lists 35722 point 1 at scene 3 `Q35707Player`); the empty
+  obfuscated string keys of `BinOutput/Quest/357.json` hold nothing. `QuestTransmitRsp` is already
+  mapped (3380: `quest_id` 4, `retcode` 3, `point_id` 12) as AstaPS has it; the client's getter
+  returning 3380 is unique and its reader reads tag 3 as int32 and tags 4 and 12 as uint32.
+  Tests: the `transmit_points` reader on a fixture (point by id, `rewind_data` ignored), the parent
+  check (no row, parent not running), and a real-pack test: 35722 point 1 starts a transfer to
+  scene 3 at `Q35707Player`. The transfer itself is an in-game check.
+- [11-21-2026] (19:58:54) Built `seam/quest_transmit.rs` as designed above, each test seen
+  failing on a `todo!()` stub first; the quest entity reader now shares `share_config` with it.
+  Unit tests pin the `transmit_points` reader (by id, `quest_data` only, a missing config an
+  error) and the running parent check; `tests/pack.rs` pins 35722 point 1 starting a
+  `ClientTransmit` transfer to scene 3 at `Q35707Player` (2308.049, 249.981, -764.204, rot y
+  251.073), and an unlisted point and a quest with no row answering `FAIL` with no transfer. The
+  client sends the request after the Stormterror win; that is an unticked in-game check on the
+  seam index.
+- [11-21-2026] (20:10:52) Review fixes. `tests/pack.rs` now pins the running parent check on a
+  listed point: 35722 point 1 answers `FAIL` with no transfer before 357 is accepted and starts
+  the transfer after. A point in a dungeon scene the player is not in answers `FAIL` (official
+  reuses the current scene only by id, and `createPersonalScene` refuses a non-player scene),
+  unit tested on `entered_scene`. The quest log teleport check is dropped: 1001 is
+  `QUEST_HIDDEN`, and no client action besides the Stormterror win is known to send
+  `QuestTransmitReq`.
