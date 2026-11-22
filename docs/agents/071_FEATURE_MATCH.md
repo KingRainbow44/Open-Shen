@@ -475,6 +475,59 @@ whether the owner can start (open record, world host, not in match); `*OwnerStar
 `MpPlayMatchExcelConfigData` row is a past activity (Crucible, Aster, Dragonspine, Water Sprite,
 Winter Camp), so no record opens in practice (agent: build the flow, expect it idle).
 
+### Game glue (`open-shen-game`)
+
+`open_shen_feature_match::PLUGIN` joins `stock_plugins`. While it is registered, the seam adds
+`multi/matching.rs`, which executes the intents against 037's match service on the region
+partition (every `match` subject is partition 0) through `ServerCalls::request_region`, and
+re-enters the world with `on_match_reply`:
+
+```rust
+fn add_request(target: MatchTarget, players: &[MatchPlayer]) -> AddMatchUnitReq;
+fn added(answer: Result<AddMatchUnitRsp, String>) -> MultiReply;     // Started or Failed
+fn removed(answer: Result<RemoveMatchUnitRsp, String>) -> MultiReply; // Cancelled
+fn confirmed(answer: Result<ConfirmMatchRsp, String>) -> MultiReply; // Confirmed
+fn synced(answer: Result<SyncMatchUnitRsp, String>) -> MultiReply;   // Synced
+fn remove_reason(reason: RemoveReason) -> MatchRemoveReason;
+fn match_event(notify: MatchResultNotify) -> Option<(Uid, MatchEvent)>;
+```
+
+- `StartMatch`: each player of this world gets its blacklist (066 through the co-op directory's
+  `blacklist`), then `match.unit.add` with the target's kind and id (`Dungeon` and `MpPlay` their
+  id, `General` and `Gcg` the match id; `wants_host` false, the client asks for no host) and
+  the players host first. A refusal is `Failed(retcode)`, a broker error `Failed(FAIL)`, success
+  `Started` with `estimate_ms`. A `Gcg` target is answered `Failed(FAIL)` without a call: 074's
+  `check_can_match` and the duel deck multi needs are not in the game (agent).
+- `CancelMatch`: `match.unit.remove` with the reason, `Cancelled`; `ConfirmMatch`:
+  `match.unit.confirm` with `agree`, `Confirmed`; `SyncMatchUnit`: `match.unit.sync`,
+  `Synced`. A broker error is `Err(FAIL)` in each, so a cancel multi never answered stops the
+  match here and multi's 20 s sync timeout drops the unit.
+- `ReportMatchMember`: published on `match.unit.member`; a failed publish is logged.
+- Multi's `match.result` pushes reach the uid's world through the game's push subscriptions and
+  become one `on_match_event` call each. `Started` is never pushed (037 answers it in the add) and
+  is dropped with a push carrying no event or a `NONE` reason; a card game team's `duel` is left
+  for 074's `duel::on_match_formed`, not in the game.
+- Routes: 033's `PlayerJoinedWorld` and `PlayerLeftWorld` to `on_member_joined` and
+  `on_member_left`, 050's `CandidateTeamStarted` to `on_team_started`.
+- `MatchFacts` is written beside `WorldFacts` by the seam's fact refresh, on the same triggers:
+  `world_host` is the owner of a big world and `None` in a home (official `isInMyPlayerWorld`),
+  `world_members` the world's players host first then by uid, `in_dungeon` the player's scene.
+
+Not built, as official 3.4 does not: moving matched players into the dungeon. Official
+`onHostUnitMatchSucc` only turns the host's world multiplayer (with a jump in place), the agreed
+guest transfers into it (033), and the players enter through 050's candidate team at the entrance,
+which the host opens; that invite ends the host's match (`on_team_started`). Only the offered
+single player gets `PlayerMatchSuccNotify` and confirms; a host sees the matching banner. Not
+built for want of their owners in the game: the `StartMatchedPlay` and `RunDraftExec` executors
+(051, 062), so a lone owner's gallery draft is answered and then nothing starts.
+
+Tests in `multi/matching.rs`: `a_start_becomes_a_unit_of_its_target_with_the_host_first`,
+`each_target_maps_to_its_match_kind_and_id`, `every_remove_reason_maps_to_its_bin`,
+`an_added_unit_starts_with_its_estimate_and_a_refusal_fails`,
+`a_broker_error_is_a_failure_in_every_reply`, `each_match_result_becomes_its_match_event`,
+`a_push_without_an_event_or_with_a_started_event_is_dropped`; in `seam/facts.rs`:
+`match_facts_list_the_host_first_then_by_uid`, `a_home_has_no_match_host`.
+
 ## Persistence
 
 Tag `feature-match/match`, scope `Player`, schema 1:
@@ -684,6 +737,10 @@ In-game checks (need 037, 033 and 050):
 - [ ] Draft: move the players to the draft positions at the invite all-agree, before the second
   round, as official `onGuestReplyDraftInvite`'s `transferPlayerToDraftPos`.
 - [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
+- [ ] Game glue: register the plugin, the `MatchFacts` writer, the match intent executors over
+  `ServerCalls`, the `match.result` subscription and the member and candidate team routes.
+- [ ] Executors for `StartMatchedPlay` and `RunDraftExec`, with 051 and 062 in the game; a card
+  game start through 074's `check_can_match` and deck.
 
 ## Open questions
 
@@ -719,3 +776,6 @@ None.
 - [11-22-2026] (06:07:08) For 051's hide and seek kind (`feat/script-hide-and-seek-bindings`): plays start
   only from 034's `hideandseek start` (official GM), which records no match id, so
   `PlayerGetForceQuitBanInfoReq` stays answered empty and no draft or match starts one.
+- [11-22-2026] (16:01:37) On `feat/game-match-button`: designed the game glue (above) against
+  official 3.4: the dungeon match ends with the guest in the host's world, and the players enter
+  through the candidate team, so the server moves no one into the dungeon.
