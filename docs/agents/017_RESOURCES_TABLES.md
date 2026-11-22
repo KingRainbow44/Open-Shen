@@ -661,6 +661,15 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   grid_width_m, range_m }` with `deny_unknown_fields`, looked up by the level name string since
   `VisionLevel` is 040's; optional, so a pack without it loads it empty and 040 refuses the world
   (040).
+- `WidgetRow` (072): `capture_tag_array` (`captureTagArray`, named in 7.2 on 220043, 220050
+  and 220073, `[1001, 1002, 1003]`). `CaptureRow` (`CaptureExcelConfigData`, 151 7.2 rows,
+  required) in `MonsterTables::captures` keyed by `monster_id` (`monsterID`), each with
+  `tags: Vec<CaptureTag>` and the tag's `capture_type`: 7.2 spells those two fields `OHMCGGDDLFI`
+  and `EHFBCOGJBMG`, AstaPS-Resource's copy of the same table (same monsters, tags, drops and
+  items) names them `captureTagConfig` and `captureType`, read as aliases. The tag's `itemID` and
+  `dropID` wait for 072's capture. `MonsterTables::capture_tags(monster)` is official
+  `getMonsterTagsSet`: the row's non-zero capture types (053's
+  `IsInWidgetCaptureMonsterMatchTags`).
 
 ### Formulas
 
