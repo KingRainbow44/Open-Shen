@@ -1,4 +1,4 @@
-//! Trial avatars: lent by a quest, rebuilt from the rows on load, never in a preset.
+//! Trial avatars: lent by a quest or an activity, rebuilt from the rows on load, never in a preset.
 
 use std::collections::BTreeMap;
 
@@ -25,21 +25,26 @@ const WORLD_LEVEL_FORMULA: &str = "CONST_VALUE_WORLD_LEVEL_FORMULA";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TrialId(pub u32);
 
-/// Official `TrialAvatarGrantRecord`; activity grants are not built.
+/// Official `TrialAvatarGrantRecord`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrialGrant {
     /// `quest` is the granting sub quest, which the wire record leaves out.
     Quest { main: MainQuestId, quest: QuestId },
+    /// The char amusement dungeon's lending; never saved, as official keeps it in the dungeon.
+    Activity,
 }
 
 impl TrialGrant {
     /// Official `GRANT_REASON_BY_QUEST`.
     const BY_QUEST: u32 = 1;
+    /// The reason official `CharAmusementMultistagePlay` writes.
+    const BY_ACTIVITY: u32 = 13;
 
     /// `(grant_reason, from_parent_quest_id)`, as on the wire and in the save.
     pub const fn record(self) -> (u32, u32) {
         match self {
             Self::Quest { main, .. } => (Self::BY_QUEST, main.0),
+            Self::Activity => (Self::BY_ACTIVITY, 0),
         }
     }
 
@@ -53,9 +58,10 @@ impl TrialGrant {
         }
     }
 
-    pub const fn quest(self) -> QuestId {
+    pub const fn quest(self) -> Option<QuestId> {
         match self {
-            Self::Quest { quest, .. } => quest,
+            Self::Quest { quest, .. } => Some(quest),
+            Self::Activity => None,
         }
     }
 }
@@ -1043,6 +1049,31 @@ mod tests {
                 .values()
                 .all(|preset| preset.last_current != Some(guid))
         );
+    }
+
+    #[test]
+    fn an_activity_trial_avatar_records_reason_13_and_is_never_saved() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+        let player = harness.player;
+        let mode = GrantMode::Force;
+        let lent = grant(
+            &mut harness.world,
+            player,
+            TRIAL,
+            TrialGrant::Activity,
+            mode,
+        );
+        let guid = lent.unwrap().unwrap();
+        harness.settle();
+
+        let avatar = by_guid(&harness.world, player, guid).unwrap();
+        let info = avatar_info(&harness.world, avatar).unwrap();
+        let record = info.trial_avatar_info.unwrap().grant_record.unwrap();
+        assert_eq!((record.grant_reason, record.from_parent_quest_id), (13, 0));
+        let envelope = harness.snapshot();
+        let bin = AvatarCompBin::decode(&envelope.components[AVATARS.tag].data).unwrap();
+        assert!(bin.trials.is_empty());
     }
 
     #[test]
