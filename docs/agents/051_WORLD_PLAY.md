@@ -1108,3 +1108,6 @@ None.
   revise level 1 and unregistered with the forced unload, the end before the end notify, a
   stale play's drop running the end, a re-entry's info sent to the scene. Tests seen failing
   first. In-game check for `hideandseek end` during the settle added unticked; not run.
+- [11-22-2026] (12:29:40) Second review fix on `feat/script-hide-and-seek`, as designed: a stale
+  hide and seek drop no longer runs the end (group kept registered and loaded, no gallery stop)
+  and sends `HideAndSeekEnded` with its play index. Tests seen failing first. Not run in-game.

@@ -1993,3 +1993,5 @@ None.
   the play index, and the seam calls `end_play` only while the owner's activity holds that index
   and `running_play` finds none; a stale play's drop (051) no longer clears a newer play started
   after a login reset the index. Test: `an_end_naming_another_play_leaves_the_activity_in_play`.
+- [11-22-2026] (12:29:40) Built the `HideAndSeekEnded` play index guard as the design change
+  says; the test seen failing first. Not run in-game.
