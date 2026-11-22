@@ -7,7 +7,7 @@ pub mod handball;
 pub mod kinds;
 pub mod luminance;
 pub mod progress;
-mod revive;
+pub(crate) mod revive;
 
 use std::collections::BTreeMap;
 use std::time::Duration;

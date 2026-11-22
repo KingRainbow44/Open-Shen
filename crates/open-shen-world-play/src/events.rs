@@ -49,3 +49,11 @@ pub struct CharAmusementTeamSwitch {
 }
 
 impl Event for CharAmusementTeamSwitch {}
+
+/// Official `onEnd`'s `HideAndSeekActivity::onHideAndSeekEnd`, for the owner's activity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HideAndSeekEnded {
+    pub owner: Uid,
+}
+
+impl Event for HideAndSeekEnded {}
