@@ -784,11 +784,16 @@ pub fn monster_pool(world: &World, play: Entity) -> Option<Vec<u32>>;
   and gear builds (`FoundationReq` on 048's unbuilt `FoundationComp`). Other types run on the
   base. No `mechanicus_info` detail (v72 field 408): its stage, round and building lists come
   from those stages and the play value setters.
+- `end` of a mechanicus play feeds 050's `PassInput::MultistageEnded { group, play_index,
+  success }` to its scene's dungeon through `apply_input`, after the stage end and before
+  `MultistagePlayEndNotify`, as official `endPlay` runs `MechanicusMultistagePlay::onEnd` (its
+  `DungeonScene::onMultistagePlayEnd`). A direct call, not the sketch's `MultistageEnded` event.
+  Char amusement feeds nothing.
 - Official `setChallengeState` looks among the cards the players picked; nothing picks, so the
   binding's lookup always misses and nothing is stored here.
 - Not built: official `regValueSetters` (rounds, monsters, bonus points, stage seconds, so
   `SetSceneMultiStagePlayValue` stays refused), a late player's `onPlayerEnter` (points for a
-  uid outside the init set), the dungeon settle callback and `onMultistagePlayEnd`, foundations,
+  uid outside the init set), the dungeon settle callback, foundations,
   and the card, gear, aura and kill point effects.
 - Chess (type 5) stays unbuilt: its `initByParamTable` reads each team player's opening `CHESS`
   activity level (062 builds no `CHESS` kind) for `ActivityChessLevel.initialBuild`, the card
@@ -797,7 +802,11 @@ pub fn monster_pool(world: &World, play: Entity) -> Option<Vec<u32>>;
   (079#tower-defense-controller-scripts).
 - Tests (`mechanicus.rs`): `init_needs_a_dungeon_both_params_and_every_uid_in_the_scene`,
   `building_points_add_and_subtract_with_officials_refusals`,
-  `the_monster_pool_is_replaced_and_read_whole`, `mechanicus_own_stage_types_are_refused`.
+  `the_monster_pool_is_replaced_and_read_whole`, `mechanicus_own_stage_types_are_refused`,
+  `ending_the_play_passes_the_dungeons_end_multistage_condition`,
+  `a_failed_end_fails_the_dungeon_unless_the_condition_forces_success`. 050's `pass.rs` gains
+  `an_end_multistage_play_condition_needs_its_group_and_play_index` and
+  `a_pass_row_reads_the_end_multistage_play_params`.
 
 ### Errors
 

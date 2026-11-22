@@ -157,7 +157,7 @@ pub enum PassCond {
     InTime { seconds: u32 },
     FinishQuest { quest: QuestId },
     FinishChallenge { index: ChallengeIndex },   // official matches the challenge index
-    EndMultistagePlay { group: GroupId },
+    EndMultistagePlay { group: GroupId, play_index: u32, force_success: bool },
     KillGroupMonster { group: GroupId },
     KillMonster { monster: MonsterId, count: u32 },
     KillMonsterCount { count: u32 },
@@ -170,7 +170,7 @@ pub struct PassRule { pub logic: PassLogic, pub conds: Vec<PassCond> }   // empt
 pub enum PassInput {
     QuestFinished(QuestId),
     ChallengeFinished { index: ChallengeIndex, result: ChallengeResult },
-    MultistageEnded(GroupId),
+    MultistageEnded { group: GroupId, play_index: u32, success: bool },
     GroupMonstersCleared(GroupId),
     MonsterKilled { monster: MonsterId, monster_type: u32 },
     Elapsed { seconds: u32 },
@@ -197,6 +197,10 @@ Rules (agent where the official source is not explicit):
 - `ChallengeFinished { result: Fail }` leaves a `FinishChallenge` condition unmet (official
   `DungeonCondFinishChallenge::onChallengeFinish` only meets on success); the dungeon fails by
   its script or its time.
+- `EndMultistagePlay` reads the row's params as group, play index and force success (7.2 rows
+  name play index 999). Official `DungeonCondEndMultistagePlay::onMultistagePlayEnd`: an end of
+  that group and index meets it on success or force success and turns it unmet otherwise, so a
+  failed end fails an `And` rule (`Failed(TimeOut)` stands in, official settles with no reason).
 - `Unknown` never becomes met and logs `warn!` once per dungeon id; under `Or` the others still
   pass it.
 - `apply` after `Passed` or `Failed` returns the same state and changes nothing.
@@ -754,6 +758,8 @@ official `relaxTimeRestriction`), the statue claim to `statue::plan` and `apply`
 
 ```rust
 pub fn pass_input(world: &mut World, player: Entity, input: PassInput);
+/// The scene's own way in: 051's mechanicus play end feeds `MultistageEnded` through it.
+pub fn apply_input(world: &mut World, scene: Entity, input: &PassInput);
 pub fn relax_time(world: &mut World, player: Entity, seconds: u32);
 ```
 
