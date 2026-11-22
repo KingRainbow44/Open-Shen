@@ -1,4 +1,4 @@
-//! Effigy, effigy challenge V2 and channeller slab dungeons: the picks kept on the dungeon scene.
+//! Effigy, effigy V2, channeller slab and char amusement dungeons: the picks on the dungeon scene.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -33,6 +33,8 @@ pub enum ActivityDungeon {
         difficulty: u32,
         conditions: Vec<u32>,
     },
+    /// World-play's `CharAmusementContext` holds the rest, for its multistage play.
+    CharAmusement { stage_id: u32 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -159,6 +161,42 @@ pub fn start_slab_loop(
             difficulty,
             conditions,
         },
+        revise_level: None,
+    })
+}
+
+/// Official `CharAmusementActivity::createActivityDungeon`'s checks with the draft's stage day.
+pub fn start_char_amusement(
+    world: &World,
+    player: Entity,
+    stage_id: u32,
+) -> Result<DungeonStart, Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::CharAmusement);
+    let (_, schedule) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let day = schedule_day_index(world, schedule).unwrap_or(0);
+    let data = world.resource::<GameData>().0.clone();
+    let tables = &data.activity().char_amusement;
+    tables.overall.get(schedule.0).ok_or(Retcode::FAIL)?;
+    let stage = tables.stages.get(stage_id).ok_or(Retcode::FAIL)?;
+    if day < stage.day_index {
+        return Err(Retcode::FAIL);
+    }
+    let first = stage
+        .level_list
+        .first()
+        .and_then(|id| tables.levels.get(*id));
+    let gallery = first.and_then(|level| data.dungeon().galleries.get(level.gallery_id));
+    let scene = gallery.ok_or(Retcode::FAIL)?.scene_id;
+    // The overall row's `dungeon_id` is server-only, so the gallery's scene picks the dungeon.
+    let dungeon = data
+        .dungeon()
+        .dungeons
+        .iter()
+        .find(|row| row.scene_id == scene && row.dungeon_type == "DUNGEON_CHAR_AMUSEMENT");
+
+    Ok(DungeonStart {
+        dungeon_id: dungeon.ok_or(Retcode::FAIL)?.id,
+        context: ActivityDungeon::CharAmusement { stage_id },
         revise_level: None,
     })
 }
@@ -372,6 +410,40 @@ mod tests {
         assert_eq!(start(V2_LEVEL, 2, 99), Err(Retcode::FAIL));
         assert_eq!(start(V2_LATE_LEVEL, 0, 0), Err(Retcode::FAIL));
         assert_eq!(start(99, 0, 0), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn start_char_amusement_enters_the_dungeon_on_its_first_level_gallery_scene() {
+        let harness = Harness::open(AMUSEMENT);
+        let start = |stage| start_char_amusement(&harness.world, harness.player, stage);
+
+        let started = start(AMUSEMENT_STAGE).unwrap();
+
+        let expected = DungeonStart {
+            dungeon_id: AMUSEMENT_DUNGEON,
+            context: ActivityDungeon::CharAmusement {
+                stage_id: AMUSEMENT_STAGE,
+            },
+            revise_level: None,
+        };
+        assert_eq!(started, expected);
+        assert_eq!(start(LATE_AMUSEMENT_STAGE), Err(Retcode::FAIL));
+        assert_eq!(start(RANDOM_AMUSEMENT_STAGE), Err(Retcode::FAIL));
+        assert_eq!(start(STRAY_AMUSEMENT_STAGE), Err(Retcode::FAIL));
+        assert_eq!(start(99), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn start_char_amusement_needs_the_opening_activity_and_its_overall_row() {
+        let mut harness = Harness::new();
+        let start = |harness: &Harness| {
+            start_char_amusement(&harness.world, harness.player, AMUSEMENT_STAGE)
+        };
+        assert_eq!(start(&harness), Err(Retcode::ACTIVITY_CLOSE));
+
+        harness.apply_next(vec![month(2, AMUSEMENT)]);
+
+        assert_eq!(start(&harness), Err(Retcode::FAIL));
     }
 
     #[test]
