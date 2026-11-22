@@ -240,6 +240,7 @@ Created  --first player finished entering (EnteredScene)--> Running   emit Dunge
 Running  --PassTracker Passed or CauseDungeonSuccess-------> Settled(Success)
 Running  --Failed, CauseDungeonFail, a lone player giving up-----> Settled(Fail)
 Running  --a lone player quitting or logging out----------------> Settled(Cancel)
+Created  --CauseDungeonSuccess or CauseDungeonFail--------> Settled  (no start on arrival)
 Settled  --countdown timer (success, fail or quit length)-> Closing  quit every player
 Running | Settled --restart---------------------------------> Created (reset in place)
 any      --no players left (LeftScene)---------------------> destroy: drop groups, despawn scene
@@ -436,7 +437,9 @@ pub fn settle(world: &mut World, scene: Entity, outcome: DungeonOutcome);
 
 `settle` order, each step pushing its own packets (matches 032's worked example):
 
-1. Phase guard; set `Settled(outcome)`; cancel the time limit timer.
+1. Phase guard (`Created` or `Running`, as official settles any instance without a result, so a
+   script settle before the first arrival counts and that arrival starts nothing); set
+   `Settled(outcome)`; cancel the time limit timer.
 2. On success only, revive every dead avatar in the instance (official `settle` calls
    `reviveAllDeathPlayer` in the success branch).
 3. `finish_scene_challenges(world, scene, result, FinishReason::DungeonSettled)`: 047 sends
@@ -1148,9 +1151,10 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   the daily reset). Built as `entry.rs` `dungeon_exists`, called by 032's `dungeon.rs`; the
   roster leg waits on the `entry.rs` roster task.
 - [ ] `INDEX.md` with the in-game items; full gate.
-- [ ] `settle.rs`: settle a `Created` instance too (official settles any unsettled instance), so a
+- [x] `settle.rs`: settle a `Created` instance too (official settles any unsettled instance), so a
   script `CauseDungeonSuccess` or `CauseDungeonFail` before the first arrival takes effect; 053's
-  `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` flips with it.
+  `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` flips with it (now
+  `cause_dungeon_success_settles_a_created_instance_once` in the script crate's `dungeon.rs`).
 
 ## Open questions
 
@@ -1389,3 +1393,10 @@ None.
   corrected and the roster task names `dungeon_exists`'s roster leg; the seam's in-game check
   states adventure rank 25. Tests `an_entry_from_no_scene_is_not_in_self_scene` and
   `an_entry_to_a_dungeon_without_a_row_fails_before_the_existence_check`, seen failing first.
+- [11-22-2026] (11:58:40) On `fix/world-dungeon-settle-created`: `settle` takes a `Created`
+  instance as well as a `Running` one (official `CauseDungeonSuccess` and `CauseDungeonFail`
+  check only that the scene has no result), so a script settle before the first arrival
+  settles with a zero use time, and that arrival starts nothing. Test
+  `a_created_instance_settles_and_its_first_arrival_does_not_start_it`, seen failing first; 053's
+  test flips to `cause_dungeon_success_settles_a_created_instance_once`. A tower level still
+  `Created` when left or retried now settles as a cancel too. Not run in-game.

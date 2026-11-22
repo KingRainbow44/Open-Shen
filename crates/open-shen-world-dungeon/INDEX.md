@@ -106,9 +106,9 @@ settle and its countdown.
     about a third of their HP.
   - [ ] **In-game:** let the whole party fall in a domain and choose to give up; the player
     returns to the entrance.
-- `src/settle.rs`: `settle` (the success revive, `DungeonSettled`, then `EVENT_DUNGEON_SETTLE`,
-  then the countdown that quits everyone), `SettleResult`, `PlayerSettle`, `PlayerStats`,
-  `DungeonOutcome`, `FailReason`.
+- `src/settle.rs`: `settle` (a `Created` or `Running` instance once; the success revive,
+  `DungeonSettled`, then `EVENT_DUNGEON_SETTLE`, then the countdown that quits everyone),
+  `SettleResult`, `PlayerSettle`, `PlayerStats`, `DungeonOutcome`, `FailReason`.
   - [ ] **In-game:** at level 25 clear Valley of Remembrance I (dungeon 5008, door at scene 3
     point 42, `tp 1710 258 -663 3`); the challenge-complete banner and the result screen show,
     and when the row's 999 s settle countdown ends the player stands at the domain entrance.
