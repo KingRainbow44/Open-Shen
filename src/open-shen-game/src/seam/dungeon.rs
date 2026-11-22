@@ -6,6 +6,8 @@ use open_shen_feature_activity::DungeonStart;
 use open_shen_player_core::avatar::avatar_info;
 use open_shen_player_core::dungeon_records::{self, RunMode};
 use open_shen_player_core::intent::EnterDungeon;
+use open_shen_player_quest::event::QuestStateChanged;
+use open_shen_player_quest::state::QuestState;
 use open_shen_proto::game::{
     DungeonCandidateTeamAvatar, DungeonCandidateTeamInfoNotify, DungeonCandidateTeamPlayerState,
     DungeonSettleNotify, PlayerEnterDungeonReq, PlayerEnterDungeonRsp,
@@ -14,7 +16,7 @@ use open_shen_types::{DungeonId, PointId, Retcode, Uid};
 use open_shen_world_dungeon::candidate::{self, MATCH_TYPE_REQUEST, MemberState};
 use open_shen_world_dungeon::{
     CandidateTeam, CandidateTeamChanged, DungeonOutcome, DungeonScene, DungeonSettled, EnterPlan,
-    check_enter, enter,
+    PassInput, check_enter, enter, pass_input,
 };
 use open_shen_world_scene::enter::ScenePresence;
 use tracing::debug;
@@ -24,6 +26,10 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(enter_dungeon);
     r.on_event(candidate_team_changed);
     r.on_event(dungeon_settled);
+}
+
+pub(super) fn register_quest(r: &mut Registrar) {
+    r.on_event(quest_finished);
 }
 
 /// A lone entry from where the player stands; point 0 means no entrance to return to.
@@ -135,6 +141,18 @@ fn enter_dungeon(world: &mut World, intent: EnterDungeon) {
     }
 }
 
+/// Official `triggerQuestFinishEvent`: a finished sub quest feeds only its player's own dungeon.
+fn quest_finished(world: &mut World, event: &QuestStateChanged) {
+    if event.state != QuestState::Finished {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+
+    pass_input(world, player, PassInput::QuestFinished(event.quest_id));
+}
+
 /// Official `DungeonCandidateTeam::toClient`, to every member; an empty slot has no avatar info.
 fn candidate_team_changed(world: &mut World, _: &CandidateTeamChanged) {
     let team = world.resource::<CandidateTeam>();
@@ -236,9 +254,15 @@ mod tests {
         DropTables, DungeonRow, DungeonTables, ItemTables, MaterialRow, ResourcePack, RewardRow,
         SceneRow, SceneTables, Table, WeaponTables,
     };
-    use open_shen_types::{ItemCount, ItemId, ItemType, RewardId, SceneId, SceneType, UnixMillis};
+    use open_shen_types::{
+        ItemCount, ItemId, ItemType, QuestId, RewardId, SceneId, SceneType, UnixMillis,
+    };
     use open_shen_world_dungeon::candidate::CandidateMember;
-    use open_shen_world_dungeon::{DungeonDef, PlayerSettle, PlayerStats, SettleResult};
+    use open_shen_world_dungeon::def::DungeonKind;
+    use open_shen_world_dungeon::{
+        DungeonDef, DungeonPhase, PassCond, PassLogic, PassRule, PassTracker, PlayerSettle,
+        PlayerStats, SettleResult,
+    };
 
     use super::*;
 
@@ -249,6 +273,7 @@ mod tests {
     const FIRST_PASS: RewardId = RewardId(9_000_000);
     const OWNER: Uid = Uid(1);
     const GUEST: Uid = Uid(2);
+    const PASS_QUEST: QuestId = QuestId(30_610);
 
     fn world() -> World {
         let mut pack = ResourcePack::for_tests("7.2.0");
@@ -417,6 +442,107 @@ mod tests {
             assert_eq!(count(&world, player(&world, uid), ORE), 0, "{uid:?}");
             assert_eq!(daily(&world, uid), Some(1), "{uid:?}");
         }
+    }
+
+    /// The host and a running instance that passes on `PASS_QUEST`, over the real plugins.
+    struct QuestRun {
+        registry: Arc<Registry>,
+        world: World,
+        host: Entity,
+        scene: Entity,
+        outside: ScenePresence,
+    }
+
+    impl QuestRun {
+        /// The host stands in the instance.
+        fn new() -> Self {
+            use open_shen_world_scene::kind::SceneKind;
+
+            use crate::coop::testing::{self, HOST};
+            use crate::runtime::testing::LEVEL;
+
+            let mut registrar = Registrar::new();
+            registrar.add(crate::login::plugin());
+            registrar.add(crate::coop::plugin());
+            registrar.add(open_shen_world_dungeon::PLUGIN);
+            registrar.add(open_shen_player_quest::PLUGIN);
+            registrar.add(crate::seam::PLUGIN);
+            registrar.persist(LEVEL);
+            let registry = Arc::new(registrar.finish().unwrap());
+            let mut world = testing::world(&registry, HOST);
+            let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+            let outside = *world.get::<ScenePresence>(host).unwrap();
+
+            testing::into_dungeon(&mut world, host, DungeonKind::Plot);
+            let scene = world.get::<ScenePresence>(host).unwrap().scene;
+            let rule = PassRule {
+                logic: PassLogic::And,
+                conds: vec![PassCond::FinishQuest { quest: PASS_QUEST }],
+            };
+            let mut instance = world.get_mut::<DungeonScene>(scene).unwrap();
+            instance.pass = PassTracker::new(rule);
+            instance.phase = DungeonPhase::Running;
+
+            Self {
+                registry,
+                world,
+                host,
+                scene,
+                outside,
+            }
+        }
+
+        fn step_outside(&mut self) {
+            self.world.entity_mut(self.host).insert(self.outside);
+        }
+
+        /// The instance's phase once the quest change settled.
+        fn quest(&mut self, quest_id: QuestId, state: QuestState) -> DungeonPhase {
+            let changed = QuestStateChanged {
+                uid: crate::coop::testing::HOST,
+                quest_id,
+                state,
+            };
+            emit(&mut self.world, changed);
+
+            let mut react = self.registry.build_react();
+            let routes = self.registry.routes();
+            settle(&mut self.world, routes, &mut react, SettleLimits::default());
+
+            self.world.get::<DungeonScene>(self.scene).unwrap().phase
+        }
+    }
+
+    #[test]
+    fn finishing_the_pass_quest_in_its_dungeon_passes_the_dungeon() {
+        let mut run = QuestRun::new();
+
+        let phase = run.quest(PASS_QUEST, QuestState::Finished);
+
+        assert_eq!(phase, DungeonPhase::Settled(DungeonOutcome::Success));
+    }
+
+    #[test]
+    fn another_quest_or_a_failed_pass_quest_leaves_the_dungeon_running() {
+        let mut run = QuestRun::new();
+
+        let other = run.quest(QuestId(30_604), QuestState::Finished);
+        let failed = run.quest(PASS_QUEST, QuestState::Failed);
+
+        assert_eq!(
+            (other, failed),
+            (DungeonPhase::Running, DungeonPhase::Running)
+        );
+    }
+
+    #[test]
+    fn the_pass_quest_finished_outside_the_dungeon_leaves_it_running() {
+        let mut run = QuestRun::new();
+        run.step_outside();
+
+        let phase = run.quest(PASS_QUEST, QuestState::Finished);
+
+        assert_eq!(phase, DungeonPhase::Running);
     }
 
     #[cfg(feature = "feature-activity")]

@@ -86,6 +86,9 @@ fn build(r: &mut Registrar) {
     if r.has(open_shen_world_dungeon::PLUGIN.name) {
         dungeon::register(r);
         dungeon_entry::register(r);
+        if r.has(open_shen_player_quest::PLUGIN.name) {
+            dungeon::register_quest(r);
+        }
     }
     if r.has(open_shen_world_gadget::PLUGIN.name) {
         interact::register(r);
