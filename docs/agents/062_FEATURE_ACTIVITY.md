@@ -640,7 +640,9 @@ pub fn slab_camp_reward(tables: &ActivityTables, oneoff_dungeon: Option<DungeonI
   activity (else `ACTIVITY_CLOSE`), then `FAIL` for a difficulty past the highest, for a skill
   with difficulty 0, for no level row, a difficulty whose skill is not in the level's
   `challengeSkillIdList`, or a level whose `dayIndex` is not reached. Difficulty 0 enters
-  `normalDungeonId`, any other `challengeDungeonId`.
+  `normalDungeonId`, any other `challengeDungeonId` with the scene revise level of
+  `EffigyChallengeV2DifficultyExcelConfigData`'s `reviseLevel` for that difficulty (official
+  `getChllangeModeDungeonLevelByDifficulty`; 0 or no row keeps the dungeon's own).
 - `start_slab_loop` is official `enterLoopDungeon` and `checkLoopDungeonCondition`: an opening
   `CHANNELER_SLAB` activity (else `ACTIVITY_CLOSE`), then `FAIL` for no
   `ChannellerSlabLoopDungeonExcelConfigData` row, a condition out of its `limitingConditionVec`,
