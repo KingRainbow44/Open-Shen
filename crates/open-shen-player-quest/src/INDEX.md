@@ -271,7 +271,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   and quest finish rechecks of personal lines and coop chapters, `QuestUpdateQuestVarReq`,
   `AddQuestContentProgressReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`, the gate skipped
-  for a live parent), start (held
+  for a live parent, a new parent told before its first quest), start (held
   `Unstarted` under the chapter's level; scene ranges, the content refresh and the parent's var
   update), finish (the step's gain items as `QUEST_ITEM`, clipped at their stack limit, before
   its finish execs) and fail with
@@ -306,6 +306,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** `prop player_level 28`, `quest accept 1500501 --force`, `quest finish
     1500501`; 1500502 shows in the quest log with no force; `quest finish 1500502` brings
     1500503 the same way.
+  - [ ] **In-game:** finish 370 mid-session; Paimon (NPC 1243) appears for 37102 and her talk
+    starts without a relog.
 - `notify.rs`: `quest_proto`, `parent_proto` (with its time vars), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
