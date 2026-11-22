@@ -5,6 +5,7 @@ pub(crate) mod ability_group;
 pub(crate) mod entity;
 pub(crate) mod gadget;
 pub(crate) mod global_combat;
+pub(crate) mod level_entity;
 pub(crate) mod quest;
 pub(crate) mod scene_point;
 pub(crate) mod scene_point_array;

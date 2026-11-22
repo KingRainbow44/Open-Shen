@@ -328,10 +328,11 @@ player side owns (056).
    `initAllAbilities` runs `initOverrideMapByOwnerAvatar` only when `Creature::getOwner<Avatar>`
    is set, and `Creature::setOwner` is called for gadgets and monsters, never for an avatar, so it
    belongs to the avatar-gadget talents left out below. Official builds every instance anew on
-   scene entry; here `clear_abilities` builds them anew on leave, so a talent change while the
-   avatar is off-scene clears each server map before reseeding it. A 7.2 `ModifyAbility` carrying
-   the unnamed `LFHPNLONGMK` field (80 entries, every one `"Hexenzirkel"`, 49 of them on
-   abilities outside the Hexenzirkel skills) is left out until what it gates is recovered.
+   scene entry, and so does `rebuild_abilities` here; leaving clears them, so a talent change
+   while the avatar is off-scene clears each server map before reseeding it. A 7.2
+   `ModifyAbility` carrying the unnamed `LFHPNLONGMK` field (80 entries, every one
+   `"Hexenzirkel"`, 49 of them on abilities outside the Hexenzirkel skills) is left out until
+   what it gates is recovered.
 4. If the entity has `InScene` and its init is `Finished`, send `AbilityChangeNotify
    { entity_id, ability_control_block }` to `viewers_of` (the official refresh after
    `RefreshAbilityGuard`).
@@ -1464,3 +1465,37 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   (`a_client_add_at_an_embryo_id_the_client_removed_is_accepted`, seen failing first). The grant
   reconcile drops an embryo's live instance only when it still has the embryo's name
   (`a_removed_grant_leaves_a_client_instance_at_its_id`, seen failing first).
+- [11-21-2026] (18:21:31) Design for the Stormterror fight (dungeon 2004, scene 20020): left-click
+  plunges instead of firing wind blades because the avatar's embryos never hold
+  `Dvalin_S01_AirGun`, the `avatarAbilities` of the scene's level entity config
+  `Level_Dvalin_S00` (official `getAllDynamicConfigAbilities`, run by `Avatar::initAbility` from
+  `Scene::addAvatarAndWeaponEntity`). 017 gains `SceneRow.level_entity_config`
+  (`levelEntityConfig`, named in 7.2) and `AbilityTables.level_entities: HashMap<String,
+  LevelEntity>` from `BinOutput/LevelEntity` (a name in two files keeps the first in path order),
+  `LevelEntity { avatar_abilities: Vec<EntityAbility> }`. 7.2 hides `avatarAbilities` as
+  `KNNDIKNGIJP` and the entry's `abilityName` as `FNKFMMKPGBP`, read through serde aliases as
+  rule 3 exceptions until 018's `LevelEntity` table names them (located against
+  AstaPS-Resource's readable 7.2 `LevelEntity` files: every list and entry name of the 41 shared
+  files). `avatar_wanted` puts the list of the avatar's current scene after its config abilities
+  (step 2 of the embryo order). World-scene's new `InfoHooks::avatar_entered` runs on each avatar
+  right after `spawn_entities` gives it `InScene`, as official `addAvatarAndWeaponEntity`, and
+  world-ability rebuilds the embryos there through `clear_abilities`, ahead of any appear and of
+  the `SceneInitFinishReq` burst. Unit tests: the reader by plain and 7.2 keys, the folder load,
+  the real pack's scene 20020, and an avatar's embryos from the big world into a level dungeon
+  and back. In-game check on `grant.rs`. The scene's `abilities`, `teamAbilities` and
+  `monsterAbilities` stay unread.
+- [11-21-2026] (23:55:55) Review fixes on the same branch: `avatar_left` runs `clear_abilities`
+  alone, as official `delAvatarAndWeaponEntity` (no embryos until the next entry, so leaving
+  dungeon 2004 no longer re-adds `Dvalin_S01_AirGun`), and `avatar_entered` runs the new
+  `rebuild_abilities`, which inserts missing `FeatureTags` and `TalentParams` before the embryos
+  attach, as a spawn may beat `sync_granted_abilities` in the same tick. The scene entity now gets
+  its level config `abilities` (`IBCDACLGKLN`, 018's evidence) after the four level lists, as
+  official `getAllStaticConfigAbilities` appends `addInitLevelConfig`'s entries; a dungeon scene
+  keeps the level lists alone, since official's dungeon list goes before those entries and 7.2's
+  is unnamed. Tests: the rebuild with stripped tags and params, an emptied leave, a world scene's
+  level `abilities` and a dungeon's none, the real pack's `Dvalin_S00_ResetSkyBox`, all seen
+  failing first. In-game checks: Level_BigWorld's avatar list (`GrapplingHookSkill_Ability`) on
+  `grant.rs`, and `team.rs`'s big world check unticked. Not built: the scene's
+  `specifiedAvatarList` and `maxSpecifiedAvatarNum` (official `Player` restricts the fielded team
+  to the listed avatars on entering such a scene; scene 20020 lists the two Travelers, max 1), so
+  the Stormterror fight runs with the full team; left to world-scene or player-core.

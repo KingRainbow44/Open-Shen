@@ -19,6 +19,7 @@ use crate::binout::entity::ConfigEntity;
 use crate::binout::global_combat::{
     DefaultAbilities, ElementReactions, GLOBAL_COMBAT, GlobalCombatFile,
 };
+use crate::binout::level_entity::{LEVEL_ENTITY_DIR, LevelEntity};
 use crate::error::PackError;
 use crate::excel::ability_prop::{AbilityPropRow, AbilityProps};
 use crate::excel::combat::{
@@ -45,6 +46,8 @@ pub struct AbilityTables {
     pub entities: HashMap<String, ConfigEntity>,
     /// By the gadget row's `jsonName`; a name in two files keeps the first in path order.
     pub gadgets: HashMap<String, ConfigEntity>,
+    /// By config name; a name in two files keeps the first in path order.
+    pub level_entities: HashMap<String, LevelEntity>,
     pub defaults: DefaultAbilities,
     pub props: AbilityProps,
     /// Read by `ByHasFeatureTag` through an avatar's or monster's `featureTagGroupID`.
@@ -80,7 +83,13 @@ impl AbilityTables {
             Err(mut failed) => errors.append(&mut failed),
         }
         let gadgets = read_tree::<HashMap<String, ConfigEntity>>(pack, GADGET_CONFIG_DIR)
-            .map(by_gadget_name)
+            .map(first_by_name)
+            .unwrap_or_else(|mut failed| {
+                errors.append(&mut failed);
+                HashMap::new()
+            });
+        let level_entities = read_tree::<HashMap<String, LevelEntity>>(pack, LEVEL_ENTITY_DIR)
+            .map(first_by_name)
             .unwrap_or_else(|mut failed| {
                 errors.append(&mut failed);
                 HashMap::new()
@@ -140,6 +149,7 @@ impl AbilityTables {
             configs,
             entities,
             gadgets,
+            level_entities,
             defaults: global_combat.default_abilities,
             props,
             feature_tags,
@@ -183,16 +193,14 @@ fn read_tree<T: serde::de::DeserializeOwned>(
     Ok(files)
 }
 
-fn by_gadget_name(
-    files: Vec<(String, HashMap<String, ConfigEntity>)>,
-) -> HashMap<String, ConfigEntity> {
-    let mut gadgets = HashMap::new();
-    for (_, configs) in files {
-        for (name, config) in configs {
-            gadgets.entry(name).or_insert(config);
+fn first_by_name<T>(files: Vec<(String, HashMap<String, T>)>) -> HashMap<String, T> {
+    let mut configs = HashMap::new();
+    for (_, file) in files {
+        for (name, config) in file {
+            configs.entry(name).or_insert(config);
         }
     }
-    gadgets
+    configs
 }
 
 /// Key as the client sends it: an `AbilityString` is a hash or a string, hashed on arrival.

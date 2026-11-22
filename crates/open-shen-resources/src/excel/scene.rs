@@ -12,6 +12,8 @@ pub struct SceneRow {
     /// `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` and the like; empty on most rows.
     pub subtype: String,
     pub is_allow_map_mark_point: bool,
+    /// A `BinOutput/LevelEntity` config name; empty on most rows.
+    pub level_entity_config: String,
 }
 
 impl SceneRow {

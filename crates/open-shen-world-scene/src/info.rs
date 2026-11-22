@@ -25,6 +25,8 @@ pub struct InfoHooks {
     pub mp_level_enter: Vec<fn(&World, Entity, &mut MPLevelEntityInfo)>,
     /// Run on a copy of the list right after a server-owned entity spawns.
     pub spawned: Vec<fn(&mut World, Entity, ServerEntity)>,
+    /// Run on each avatar right after it gains `InScene`, as official `addAvatarAndWeaponEntity`.
+    pub avatar_entered: Vec<fn(&mut World, Entity)>,
     /// Run on each avatar right before it loses `InScene`, as official `delAvatarAndWeaponEntity`.
     pub avatar_left: Vec<fn(&mut World, Entity)>,
     /// Run by `despawn_scene` while the scene and its members still exist.
@@ -89,6 +91,13 @@ pub(crate) fn run_spawned_hooks(world: &mut World, entity: Entity, kind: ServerE
     let hooks = world.resource::<InfoHooks>().spawned.clone();
     for hook in hooks {
         hook(world, entity, kind);
+    }
+}
+
+pub(crate) fn run_avatar_entered_hooks(world: &mut World, avatar: Entity) {
+    let hooks = world.resource::<InfoHooks>().avatar_entered.clone();
+    for hook in hooks {
+        hook(world, avatar);
     }
 }
 

@@ -19,7 +19,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
   `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`).
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
-  pack path, gadget configs by name (`BinOutput/Gadget/**`, the first in path order kept), the
+  pack path, gadget configs by name (`BinOutput/Gadget/**`, the first in path order kept), level
+  entity configs by name (`BinOutput/LevelEntity/**`, the same rule), the
   global defaults; each part the pack lacks loads empty), `AbilityConfigs` from every
   `BinOutput/Ability/**` file (`"Default"` entries only; a name defined twice keeps the first in
   path order, two names sharing a hash fail), `ConfigAbility` with its name-sorted
@@ -59,7 +60,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   one with it that fails to parse is a `PackError::Entry`, read into
   `AvatarTables.ability_groups`.
 - `binout/entity.rs`: `ConfigEntity` and `EntityAbility`, the `abilities` list of an avatar,
-  monster or gadget config (with `lightWeightRemove`), its `combat.property` HP guards
+  monster or gadget config (with `lightWeightRemove`; 7.2's level entity `abilityName` by alias),
+  its `combat.property` HP guards
   (`CombatProperty`) and its `move` type (`ConfigMove`).
 - `binout/gadget.rs`: `GadgetConfigs`, the `combat.property` block (`GadgetCombatProperty`: hp,
   attack, defense, lock HP, invincible, creator property, `level` and `LevelOption`) and the
@@ -71,6 +73,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   - [ ] **In-game:** on a pack built with 018's 7.2 binout name maps, log in fresh and enter the
     big world; the team entity's ability list holds the six `TeamAbility_*` abilities and the
     server log has no `AbilityInvocationFailNotify` for the team entity.
+- `binout/level_entity.rs`: `LevelEntity`, a level entity config's `avatarAbilities` and
+  `abilities` (7.2's obfuscated keys by alias).
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
 - `binout/quest.rs`: `SubQuestRow` (finish and fail conds and execs, rewind, mp block) from
   `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel, and its gain items
@@ -230,8 +234,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
 - `excel/routine.rs`: 069's `RoutineTypeRow` (its two counts under scrambled keys too),
   `RoutineType` with its 3.4 code, `RoutineDetailRow` and its finish content.
-- `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint` and
-  `is_transient_dungeon`, `WorldAreaRow` and `WorldAreaType`, `CityRow` (`CityConfigData`),
+- `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint`, `levelEntityConfig`
+  and `is_transient_dungeon`, `WorldAreaRow` and `WorldAreaType`, `CityRow` (`CityConfigData`),
   `MapAreaRow` and `MapAreaState`,
   `TeamResonanceRow` with `min_counts` and `TeamResonanceCond`, `HexenzirkelTopicRow` keyed by
   avatar id,

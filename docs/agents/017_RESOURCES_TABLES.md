@@ -1300,3 +1300,13 @@ In-game checks:
   only empty `propGrowCurves` entries in the 7.2 pack, so they spawn with HP 200, ATK 100, DEF 0.
   Tests: `monster_base_props_keep_a_base_without_a_grow_curve_flat` (empty, `GROW_CURVE_NONE` and
   untyped entries) and `the_real_pack_story_dvalin_keeps_its_flat_bases_at_any_level`.
+- [11-21-2026] (18:29:37) 044 added `SceneRow.level_entity_config` (`levelEntityConfig`, named in
+  7.2) and `AbilityTables.level_entities`, every `BinOutput/LevelEntity` config by name (the first
+  in path order kept) as `LevelEntity { avatar_abilities }`. 7.2's `KNNDIKNGIJP`
+  (`avatarAbilities`) and the entry's `FNKFMMKPGBP` (`abilityName`, an alias on `EntityAbility`)
+  are read through serde aliases, rule 3 exceptions with their evidence in 018, until 018's
+  `LevelEntity` table names them. Tests: both keys on a 7.2 shaped config, the folder load, and
+  the real pack's scene 20020 naming `Level_Dvalin_S00` with `Dvalin_S01_AirGun`.
+- [11-21-2026] (23:55:55) `LevelEntity` gains `abilities` (7.2's `IBCDACLGKLN` through an alias,
+  018's evidence), the scene entity's list; tests on both key shapes and the real pack's
+  `Level_Dvalin_S00` (`Dvalin_S00_ResetSkyBox`).

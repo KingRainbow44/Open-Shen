@@ -8,7 +8,7 @@ use crate::aoi::{Visibility, place_spawned, remove_despawned};
 use crate::authority::{Authority, AuthorityRule, initial_authority};
 use crate::error::SceneError;
 use crate::ids::{EntityIdAlloc, EntityIndex, InScene, unmarked};
-use crate::info::run_avatar_left_hooks;
+use crate::info::{run_avatar_entered_hooks, run_avatar_left_hooks};
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Transform {
@@ -113,6 +113,11 @@ fn spawn(
             None => world.spawn(base).id(),
         };
         spawned.push(entity);
+    }
+    for entity in &spawned {
+        if world.get::<Avatar>(*entity).is_some() {
+            run_avatar_entered_hooks(world, *entity);
+        }
     }
     place_spawned(world, &spawned, vision, except);
     // After placing: a viewer-ruled entity goes to whoever sees it.
