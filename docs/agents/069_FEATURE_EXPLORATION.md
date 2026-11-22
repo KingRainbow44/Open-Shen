@@ -214,6 +214,58 @@ pub struct Camp { pub refresh_id: u32, pub round: u32, pub state: u32, pub progr
 - Scope `WorldOwner`: a guest's own blossoms stay dormant in the host's world (021), and the host's
   camps are the ones every player in the world sees, as officially.
 
+#### The blossom chest
+
+`CreateBlossomChestByGroupId` (053) checks `chest_plan`, then world-gadget (048) creates the
+group's chest gadget with official `BlossomChestComp`'s state; the seam claims it:
+
+```rust
+// open-shen-world-gadget, blossom_chest.rs
+#[derive(Component)]
+pub struct BlossomChest { pub blossom_chest_id: u32, pub drop: DropId, pub refresh_id: u32,
+    pub qualify: BTreeSet<Uid>, pub remain: BTreeSet<Uid>, /** unix s, 0 none */ pub dead_time: u32 }
+pub fn create(world: &mut World, group: Entity, config_id: ConfigId, chest: BlossomChest)
+    -> Result<Entity, GroupError>;
+pub struct BlossomChestPlan { pub gadget: Entity, pub uid: Uid, pub cost: Option<ItemCount>,
+    pub drop: DropId, pub drop_count: u32 }
+pub fn is_blossom_chest(world: &World, gadget: Entity) -> bool;
+pub fn plan(world: &World, player: Entity, gadget: Entity, cost_type: ResinCostType)
+    -> Result<BlossomChestPlan, Retcode>;
+pub fn apply(world: &mut World, plan: &BlossomChestPlan);
+```
+
+- `create`: qualify and remain are every player in the world (official `foreachPlayer`); the
+  component rides into the gadget's builder, so the first appear carries `blossom_chest`
+  (`resin`, `blossom_refresh_type` from `BlossomChest`, the uid lists, `dead_time`,
+  `refresh_id`). The binding sends `BlossomChestCreateNotify` (refresh and camp id) to the
+  group's viewers. A live chest of that config is refused.
+- `plan`, official `interactCheck` order: a state other than 0 and 102 `CHEST_IS_LOCKED` (804);
+  past `dead_time` `BLOSSOM_CHEST_LIFE_TIME_OVER` (815); not qualified
+  `BLOSSOM_CHEST_NO_QUALIFICATION` (814); claimed `BLOSSOM_CHEST_HAS_TAKEN` (816); a guest whose
+  own world level is below the host's `BLOSSOM_CHEST_GUEST_WORLD_LEVEL` (817). Cost: original
+  resin (106) times the chest row's `resin` for one roll, none when it is 0; condensed resin
+  (`CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT`) for two rolls only where `resin` equals
+  the count it replaces, else `INVALID_REPLACE_RESIN_COUNT` (681); reunion and op activity
+  bonuses refuse (`FAIL`), not built.
+- The seam, as the reward statue: cost check, Start stops there; Finish rolls the drop
+  `drop_count` times, checks the bag, pays, grants to the bag (official `addItemBatch`), then
+  `apply`: the uid leaves `remain`, state 102. With nobody left, or in single player, the chest
+  goes (`destroy`: interact off, `ANY_GADGET_DIE`, `VISION_DIE`, then `EVENT_BLOSSOM_CHEST_DIE`
+  with `param1` the config id); in co-op the first claim sets `dead_time` 10 s out with a wall
+  timer and sends `BlossomChestInfoNotify` to the viewers.
+- Not built: open state 45 set on the check, `OpenBlossomChestEvent` (watcher
+  `TRIGGER_OPEN_BLOSSOM_CHEST`), the reward point records, the chest's save part (a reloaded
+  group's chest comes back without its state and refuses), and a `BlossomRefresh` item limit
+  type (7.2 rows have none; the grant takes the chest limit).
+- Tests (world-gadget): `a_created_chest_appears_with_its_blossom_info`,
+  `a_claim_checks_lock_life_qualification_and_taken_in_official_order`,
+  `a_guest_below_the_hosts_world_level_is_refused`,
+  `original_resin_pays_the_row_resin_for_one_roll_and_condensed_two`,
+  `a_free_chest_costs_nothing_and_condensed_resin_is_refused_on_it`,
+  `a_single_player_claim_destroys_the_chest_and_raises_blossom_chest_die`,
+  `a_coop_claim_keeps_the_chest_for_ten_seconds_then_it_goes`. The seam's pay and grant: a test
+  beside the statue's. The chest spawning, its claim and its leaving are in-game checks.
+
 ### `offering` (stage 1)
 
 ```rust
@@ -435,6 +487,49 @@ pub fn on_monster_died(world: &mut World, owner: Entity, group: GroupId, config_
 - Not built: the 7.2 time and weather refresh conds (no 7.2 rows use them), safe groups on group
   replacement, `ScriptLib` clue spawning, the ability group, guest events,
   `HUNTING_FINISH_TYPE_ALL`, watcher triggers 932 and 933.
+
+#### `ScriptLib` clue spawning
+
+Official `ScriptLib::RefreshHuntingClueGroup` and `GetHuntingMonsterExtraSuiteIndexVec` read the
+owner's chase; the module answers with what to spawn, the binding (053) spawns it:
+
+```rust
+pub struct ClueSpawn { pub point: ConfigId, pub config_id: ConfigId, pub kind: ClueSpawnKind }
+pub enum ClueSpawnKind {
+    Monster { monster_id: MonsterId, level: u32, affixes: Vec<u32>, pose: u32 },
+    Gather { gather_id: u32 },
+}
+#[derive(Debug)]
+pub enum ClueRefusal { NotTheLoadedGroup, NotAHuntingGroup, NoClueRows, NoPoints, NoBountyRow }
+/// `Ok(None)`: no chase begun, official 0 with nothing spawned.
+pub fn clue_spawns(world: &mut World, owner: Entity, group: GroupId, points: &[ConfigId])
+    -> Result<Option<Vec<ClueSpawn>>, ClueRefusal>;
+/// The bounty row's `suiteId` on its loaded final group, else empty.
+pub fn extra_suites(world: &World, owner: Entity, group: GroupId) -> Vec<u32>;
+```
+
+- A chase counts once begun (`OngoingHunt.started`, official `isStart`); `group` must be the
+  loaded group, and its `HuntingGroupInfo` row says what it spawns.
+- Clue monster and clue gather groups key `HuntingClueMonster.monsterGroupId` and
+  `HuntingClueGather.gatherGroupId` by the chase's `ref_index` (official reads `cur_ref_index` as
+  the clue group id). Count = min(points, rows of that id); the one `isClueMonster` (or
+  `isClueGather`) row first, then `count - 1` drawn without repeats from the rest, one per point
+  in the script's point order (official walks an `unordered_map`; agent). Clue monsters take
+  `level + ReviseLevelGrow[reviseLevelId][owner world level]`; the `isClueMonster` one takes the
+  affixes in `CONST_VALUE_CITY_REPUTATION_PARAM` slot 3 (`4043` in 7.2). No rows, no clue row or
+  no point is -1, as official.
+- The final group puts the bounty monster (config id = the pair's monster, `HuntingMonster`'s
+  `monsterId`, level as above, `affix`, `initialPose`) on one random point. Official's
+  `associatedMonsterGroupId` extras are not built: no 7.2 row has one. `routeId` is not built:
+  scene routes on monsters are not (048).
+- An interact clue group spawns nothing and answers 0, as official.
+- Tests: `a_clue_monster_group_puts_the_clue_monster_on_the_first_point_with_its_affixes`,
+  `a_clue_group_draws_no_more_than_its_points_or_rows`,
+  `a_clue_gather_group_puts_its_clue_gather_on_a_point`,
+  `the_final_group_puts_the_bounty_monster_on_one_point_at_its_revised_level`,
+  `no_begun_chase_spawns_nothing_and_another_group_is_refused`,
+  `extra_suites_are_the_bounty_monsters_on_its_final_group_only`. The spawns and the chase moving
+  on are in-game checks (blocked on `TakeHuntingOfferReq`'s 7.2 cmd id and the seam feeds).
 
 ### `investigation` (stage 2)
 
