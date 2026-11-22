@@ -1087,3 +1087,8 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
   `CommandMatch::NameOrAlias`. 035's router sets it for a `Custom` route, since a game runs a
   received custom command by its name alone; `run_command` keeps matching aliases.
 
+- [11-22-2026] (03:26:23) The game side of the home claim is built on `feat/game-home-save` (033):
+  `home.claim` before a home world loads, `home.release` once its stop save is acknowledged (not
+  while a newer home world of the owner runs on that game), and every claim held in the
+  re-announce as `AnnouncedHomeBody`. `home.enter` is served by the hosting game for a
+  `HOSTED_ELSEWHERE` claim. Not run in-game.

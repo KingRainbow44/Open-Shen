@@ -14,7 +14,9 @@ packets to it, dispatch, settle and the flush back to the gates.
   test on the root `Cargo.toml`.
 - `directory.rs`: `WorldKey`, `WorldTaskId`, `WorldHandle` (`try_packet`, `run`, `shutdown`,
   `finished`), `WorldDirectory` (`get_or_start`), `RuntimeEnv`, `WorldError`, `InboundError`,
-  `PendingHomeCalls` (the latest call per `HomeFact` for an unloaded home, in memory).
+  `PendingHomeCalls` (the latest call per `HomeFact` for an unloaded home, in memory),
+  `HomeHosts` (the per-owner home start lock holding the last home world started, and the
+  epochs node granted here until each is released).
 - `dispatch.rs`: `WorldTask::dispatch`: player lookup, base decode, handler, settle, the response
   pushed behind everything the request caused.
 - `flush.rs`: `resolve` (recipient to attached uids, `Scene` through `players_in_scene`), `group`
@@ -39,7 +41,7 @@ packets to it, dispatch, settle and the flush back to the gates.
   running and sleeping, idle unload, tick and timer wakes, the AOI counter growth after each wake,
   the panic guard and schedule rebuild, deferred calls, `supervise`; a stopping world leaves every
   present player through `leave_stopping_world`, the owner first so its dissolve sends the guests
-  home, a dead one reports them to node.
+  home, then a home world saves its home (`home_save::on_stop`); a dead one reports them to node.
   - [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no
     rubber-banding, and the ping display stays steady.
   - [ ] **In-game:** teleport between two unlocked waypoints ten times in a row; each loading
@@ -53,6 +55,8 @@ packets to it, dispatch, settle and the flush back to the gates.
   once unless held and loaded a row a page, `block.load` requests counted), `Node` (a server list
   naming one multi partition), `Sdk` and `Multi` (partition 0's `mail.send`, `mail.list` and
   `mail.claim`, answered by the test, and the `push.mail`, `push.social` and `mail.global`
-  publishes) services, `MpRemovals` (partition 0's `mp.status.remove`), the login `Harness` (`with_world` for real plugins, `with_offline_ops` for a
+  publishes) services, `MpRemovals` (partition 0's `mp.status.remove`), `Homes` (node's home
+  claim at `HOME_EPOCH` or `HOSTED_ELSEWHERE` and release, dbgate's home rows, saves held on
+  request), the login `Harness` (`with_world` for real plugins, `with_offline_ops` for a
   handler table, `start` for both, `multi` for the fake multi, `mp_removals`, `serve_locate`, `peer` for a second
   game on the bus as `Peer`) and the `LEVEL` saved test component.

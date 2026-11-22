@@ -1904,3 +1904,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `TunnelSessionOpen.protocol_version` into the attempt, and `enter_world` and `rebind` insert it
   on the player as 020's `ProtocolVersion`, so a relogin from another client replaces it. Test
   `the_player_carries_its_sessions_protocol_version` (fresh login, then a rebind).
+- [11-22-2026] (03:26:23) From 033's `feat/game-home-save`: `home_save_interval_ms` (300 s) is
+  read and refused at 0, `AggregateKey::Home`, `SaveBody::Home` and `AfterAck::ReleaseHome` go
+  through the saver as `home.save`, a home save event never touches the save-wait cache or kicks
+  the owner, and the re-announce lists every home claim held here.

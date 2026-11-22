@@ -1071,3 +1071,9 @@ None.
   kicked visitor to its own world. A new home world takes its owner's current realm and trust rank
   (032's `OwnerFacts`), since nothing saves the home yet. `HomeSceneJumpReq` is mapped in 7.2
   (25477, `is_enter_room_scene` at 9); its response still has no 7.2 id. Not run in-game.
+- [11-22-2026] (03:26:23) 033's home save is built on `feat/game-home-save`: `start_home` claims
+  the home in node, loads it (the newest queued save, else dbgate's row) and runs `restore_home`
+  on the new world before the owner's facts and the pending calls, so a realm keeps its layout
+  across the 600 s idle unload and a server restart. The root saves with `needs_save` and
+  `snapshot` every `home_save_interval_ms` (300 s) and always when the world task stops. The
+  owner's facts still build a home that was never saved. Not run in-game.
