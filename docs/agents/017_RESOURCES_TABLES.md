@@ -1508,3 +1508,6 @@ In-game checks:
   (`crates/open-shen-resources/src/formula/prop.rs`) and the M3 `LevelEntity` read
   (`crates/open-shen-resources/src/binout/level_entity.rs`) ticked. Left open: the standing
   later-milestone rows task and the `isDefaultShowMark` client recovery (069). Docs only.
+- [11-22-2026] (17:47:19) `AvatarExtraLevelExcelConfigData` loaded for 056 as
+  `AvatarTables.extra_levels` (`AvatarExtraLevelRow`: `fromLevel` the key, `toLevel`,
+  `costItems`), with a fixture file and the real pack's two rows pinned in `tests/load.rs`.
