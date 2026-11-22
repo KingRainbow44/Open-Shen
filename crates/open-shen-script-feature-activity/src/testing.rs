@@ -297,6 +297,11 @@ impl Harness {
         self.world.entity_mut(owner).insert(presence);
     }
 
+    pub fn leave_scene(&mut self) {
+        let owner = self.owner();
+        self.world.entity_mut(owner).remove::<ScenePresence>();
+    }
+
     pub fn start_gallery(&mut self) {
         gallery::start(&mut self.world, self.scene, GalleryId(GALLERY)).unwrap();
         self.settle();

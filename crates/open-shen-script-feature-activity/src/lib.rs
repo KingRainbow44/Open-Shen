@@ -19,9 +19,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_script::PLUGIN);
     r.add(open_shen_feature_activity::PLUGIN);
     r.init_world(init);
-    r.on_event(exhibition::on_challenge_started);
     r.on_event(exhibition::on_challenge_finished);
-    r.on_event(exhibition::on_gallery_started);
     r.on_event(exhibition::on_gallery_settled);
 }
 
