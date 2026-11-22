@@ -17,7 +17,7 @@ use crate::group::{
 };
 use crate::load::{
     FinishUnload, UnloadReason, WillUnloadPending, block_entry, is_dead, is_group_replaceable,
-    load_group, load_strategy_allows, on_finish_unload, scene_groups, unload_group,
+    load_group_now, load_strategy_allows, on_finish_unload, scene_groups, unload_group,
 };
 use crate::persist::DeadGroups;
 use crate::records::GroupRecords;
@@ -381,7 +381,7 @@ pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> O
         GroupOrigin::Overlay
     };
 
-    match load_group(world, scene, group, origin) {
+    match load_group_now(world, scene, group, origin) {
         Ok(loaded) => Some(loaded),
         Err(error) => {
             debug!("group {group} not loaded on find: {error}");
@@ -545,6 +545,15 @@ end
 
         assert!(fresh.is_some_and(|fresh| fresh != old));
         assert_eq!(harness.log(), ["7 will unload"]);
+    }
+
+    #[test]
+    fn find_or_load_runs_group_load_before_it_returns() {
+        let (mut harness, scene) = harness(&[(7, POS, LOADED)], &[]);
+
+        find_or_load_group(&mut harness.world, scene, GroupId(7)).unwrap();
+
+        assert_eq!(harness.log(), ["7 loaded"]);
     }
 
     #[test]

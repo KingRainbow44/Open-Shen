@@ -26,7 +26,7 @@ use tracing::{debug, error};
 use crate::consts::EventType;
 use crate::dynamic::{DynamicGroups, PatternScripts};
 use crate::error::GroupError;
-use crate::event::{GroupEvent, GroupTarget, GroupsReplaced, dispatch, raise};
+use crate::event::{GroupEvent, GroupTarget, GroupsReplaced, dispatch, raise, raise_now};
 use crate::group::{
     Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, GroupViewers, Handling,
     PatternGroupIndex,
@@ -527,6 +527,26 @@ pub fn load_group(
     group_id: GroupId,
     origin: GroupOrigin,
 ) -> Result<Entity, GroupError> {
+    load_raising(world, scene, group_id, origin, raise)
+}
+
+/// Official `Scene::findGroup` starts the group it loads, so `GROUP_LOAD` runs before it returns.
+pub(crate) fn load_group_now(
+    world: &mut World,
+    scene: Entity,
+    group_id: GroupId,
+    origin: GroupOrigin,
+) -> Result<Entity, GroupError> {
+    load_raising(world, scene, group_id, origin, raise_now)
+}
+
+fn load_raising(
+    world: &mut World,
+    scene: Entity,
+    group_id: GroupId,
+    origin: GroupOrigin,
+    raise_load: fn(&mut World, GroupEvent),
+) -> Result<Entity, GroupError> {
     let key = GroupKey {
         scene,
         group: group_id,
@@ -632,7 +652,7 @@ pub fn load_group(
         param1: i64::from(expired),
         ..ScriptEvent::default()
     };
-    raise(
+    raise_load(
         world,
         GroupEvent::new(EventType::GroupLoad, GroupTarget::Group(group), loaded),
     );
