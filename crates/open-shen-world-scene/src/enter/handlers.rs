@@ -11,12 +11,14 @@ use crate::aoi::{Visibility, activate_view, reset_view, set_visibility};
 use crate::cutscene;
 use crate::enter::ScenePresence;
 use crate::enter::burst::scene_init_burst;
+use crate::enter::dest::Destination;
 use crate::enter::membership::{join_scene, leave_scene};
 use crate::enter::state::{Advanced, EnterError, EnterState, EnterStep, advance};
 use crate::enter::transfer::{Entering, LastEnterToken, SameScene};
-use crate::entity::VisionContext;
+use crate::entity::{Transform, VisionContext};
 use crate::events::{EnteredScene, SceneEnterDone, SceneInitFinished, TransferFinished};
 use crate::location::{scene_locations, world_locations};
+use crate::movement::place_player;
 use crate::peer::{host_peer, peer_of};
 use crate::team::{current_avatar, sync_player_team};
 use crate::weather::weather_notify;
@@ -147,6 +149,9 @@ pub(crate) fn on_enter_scene_done(
         Err((retcode, token)) => return rsp(retcode, token),
     };
     let avatar = current_avatar(world, ctx.player);
+    if let Some(avatar) = avatar {
+        place_at_dest(world, ctx.player, avatar, &entering.dest);
+    }
     activate_view(
         world,
         ctx.player,
@@ -173,6 +178,22 @@ pub(crate) fn on_enter_scene_done(
         },
     );
     rsp(Retcode::SUCC, entering.token.0)
+}
+
+/// Official `enterSceneDone`: a client move read since init finish predates the goto.
+fn place_at_dest(world: &mut World, player: Entity, avatar: Entity, dest: &Destination) {
+    let Some(scene) = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene)
+    else {
+        return;
+    };
+    let transform = Transform {
+        pos: dest.pos,
+        rot: dest.rot,
+    };
+    world.entity_mut(avatar).insert(transform);
+    place_player(world, player, scene, dest.pos, dest.rot);
 }
 
 pub(crate) fn on_post_enter_scene(
@@ -223,7 +244,7 @@ pub(crate) fn on_post_enter_scene(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        PlayerEnterSceneNotify, SceneAreaWeatherNotify, SceneEntityAppearNotify,
+        MotionState, PlayerEnterSceneNotify, SceneAreaWeatherNotify, SceneEntityAppearNotify,
         SceneEntityDisappearNotify,
     };
     use open_shen_types::{SceneId, Uid, Vec3};
@@ -233,6 +254,7 @@ mod tests {
     use crate::entity::Transform;
     use crate::events::LeftScene;
     use crate::ids::InScene;
+    use crate::location::PlayerLocation;
     use crate::team::entities::team_entity;
     use crate::team::{OnField, on_field};
     use crate::testing;
@@ -303,6 +325,35 @@ mod tests {
         assert_eq!(ids(&harness), before);
         let avatar = current_avatar(&harness.world, owner).unwrap();
         assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, to);
+    }
+
+    #[test]
+    fn done_puts_the_current_avatar_back_on_the_destination_after_a_stale_move() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let avatar = current_avatar(&harness.world, owner).unwrap();
+        let from = harness.world.get::<Transform>(avatar).unwrap().pos;
+        let to = Vec3::new(50.0, 0.0, 50.0);
+        let reason = TransferReason::TransPoint;
+        begin_transfer(&mut harness.world, owner, here(to), reason).unwrap();
+        harness.ready_and_init(harness.owner);
+        harness.walk(harness.owner, avatar, from, MotionState::DROP);
+        harness.clear_sent();
+
+        harness.done_and_post(harness.owner);
+
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, to);
+        let location = harness.world.get::<PlayerLocation>(owner).unwrap();
+        assert_eq!((location.pos, location.last_valid_pos), (to, to));
+        let id = harness.world.get::<InScene>(avatar).unwrap().id.raw();
+        let shown = harness.sent::<SceneEntityAppearNotify>();
+        let appeared = shown
+            .iter()
+            .flat_map(|(_, notify)| &notify.entity_list)
+            .find(|info| info.entity_id == id)
+            .unwrap();
+        let pos = appeared.motion_info.as_ref().unwrap().pos.as_ref().unwrap();
+        assert_eq!((pos.x, pos.z), (to.x, to.z));
     }
 
     #[test]
