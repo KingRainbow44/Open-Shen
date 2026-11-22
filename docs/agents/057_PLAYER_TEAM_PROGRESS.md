@@ -763,9 +763,7 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 - [x] 017 rows for resonance (with the Hexenzirkel topics and `isAllowMapMarkPoint`).
 - [x] 017 rows for dungeon (`dayEnterCount`, `enterCostItems`, `firstPassRewardPreviewID`) and
   dungeon entry.
-- [x] 017 rows for map area and the constants above. Built: `MapAreaRow` in
-  `crates/open-shen-resources/src/excel/scene.rs`; the constants are read in
-  `crates/open-shen-player-core/src/team/mod.rs`.
+- [ ] 017 rows for map area and the constants above.
 - [x] `team/facts.rs`: `WorldFacts` and `FieldAvatars` are built; hand 032 the fact writer
   contract for both.
 - [x] `team/presets.rs`: tests, then presets, `init_first_team`, rename and backups; at M4 the
@@ -1198,10 +1196,10 @@ None.
   preset after an empty one.
 - [11-22-2026] (04:36:32) `specified::set_scene_team` built as designed above; its test seen
   failing on `todo!()` first.
-- [11-22-2026] (11:11:42) Task boxes synced with main: the map area rows and constants,
-  `team/presets.rs` and the `team/active.rs` overrides ticked
-  (`crates/open-shen-resources/src/excel/scene.rs`,
-  `crates/open-shen-player-core/src/team/{presets,active}.rs`). Left open:
+- [11-22-2026] (11:11:42) Task boxes synced with main: `team/presets.rs` and the `team/active.rs`
+  overrides ticked (`crates/open-shen-player-core/src/team/{presets,active}.rs`). Left open: the
+  017 task, since `MapAreaRow` is built (`crates/open-shen-resources/src/excel/scene.rs`) but
+  nothing reads `CONST_VALUE_INIT_TEAM_AVATAR`;
   `TeamCounterAvatars::from_tables` is still never inserted; 048 does not call the weekly boss
   predicate; `can_multi_enter` is not built; the gadget chain consumers (only 053's `fns/chain.rs`
   calls `set_chain_level`); the persist and full gate task. Docs only.
