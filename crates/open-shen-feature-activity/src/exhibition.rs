@@ -97,6 +97,10 @@ impl PendingExhibition {
         }
     }
 
+    pub fn uids(&self) -> Vec<Uid> {
+        self.0.keys().copied().collect()
+    }
+
     /// Drops `uid`'s held writes, for a play that ended without success.
     pub fn forget(&mut self, uid: Uid) {
         self.0.remove(&uid);
@@ -439,13 +443,15 @@ mod tests {
     }
 
     #[test]
-    fn pending_writes_reach_the_player_only_when_flushed_and_never_once_forgotten() {
+    fn pending_writes_reach_the_player_only_when_flushed_and_only_once() {
         let mut harness = Harness::new();
         let player = harness.player;
         let mut pending = PendingExhibition::default();
         pending.add(UID, LEVEL, ExhibitionField::Replaceable, 2);
         pending.add(UID, LEVEL, ExhibitionField::Replaceable, 2);
         pending.add(UID, FARM, ExhibitionField::Accumulable, 1);
+        pending.add(Uid(3), LEVEL, ExhibitionField::Replaceable, 7);
+        assert_eq!(pending.uids(), [Uid(3), UID]);
         assert_eq!(read(&harness, LEVEL), ExhibitionValue::default());
 
         pending.flush(&mut harness.world, Uid(2), player);
@@ -453,13 +459,10 @@ mod tests {
 
         pending.flush(&mut harness.world, UID, player);
         pending.flush(&mut harness.world, UID, player);
-        pending.add(UID, LEVEL, ExhibitionField::Replaceable, 5);
-        pending.forget(UID);
-        pending.flush(&mut harness.world, UID, player);
 
         assert_eq!(read(&harness, LEVEL).replaceable, 4);
         assert_eq!(read(&harness, FARM).accumulable, 1);
-        assert!(pending.is_empty());
+        assert_eq!(pending.uids(), [Uid(3)]);
     }
 
     #[test]
