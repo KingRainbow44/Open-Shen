@@ -517,8 +517,8 @@ pub struct MultistagePlay {
     pub players: BTreeSet<Uid>,
     pub stage_type: u32, pub stage_name: String,
     pub begin_s: u32,          // the scene clock's seconds at the stage start
-    pub duration_s: u32,       // 0: no stage timer
-    stage_ended: bool, ended: bool,
+    pub duration_s: u32,       // the last timed stage's, kept by a later untimed one
+    stage_ended: bool,
     uid_values: BTreeMap<Uid, BTreeMap<String, i32>>,
     timer: Option<TimerId>,
 }
@@ -550,8 +550,8 @@ pub fn add_uid_value(world: &mut World, play: Entity, uid: Uid, key: &str, delta
   the kind's stage end, sends `MultistagePlayStageEndNotify` to the scene and raises
   `EVENT_SCENE_MULTISTAGE_PLAY_STAGE_END` (`param3` 1 or 0). The stage timer firing is
   `end_stage(true)`. The binding's stage name is only logged, as official.
-- `end` (official `endPlay`): nothing more once ended; else `end_stage(success)`, the kind's end,
-  `MultistagePlayEndNotify`, then the play is despawned and unkeyed (official erases it).
+- `end` (official `endPlay`): `end_stage(success)`, `MultistagePlayEndNotify`, then the play is
+  despawned and unkeyed (official erases it), so a second end finds no play.
 - `set_value` and `set_values`: official sets only keys a kind registered a setter for; char
   amusement registers none, so a key is always refused (an empty table succeeds). Values are
   never stored. `set_uid_value` always succeeds, `uid_value` is 0 for an unknown uid or key,
@@ -581,12 +581,13 @@ impl CharAmusementContext {
     pub fn next_level(&mut self) -> bool;
     pub fn assign_trial_avatars(&mut self, tables: &CharAmusementTables, rng: &mut WorldRng) -> bool;
 }
-pub fn insert_context(world: &mut World, scene: Entity, stage_id: u32, team: &BTreeSet<Uid>) -> bool;
+/// The team is the scene's `DungeonScene.team`; false without one or a context.
+pub fn insert_context(world: &mut World, scene: Entity, stage_id: u32) -> bool;
 
 #[derive(Component)]
 pub struct CharAmusementPlay { /* official CharAmusementMultistagePlay's fields */ }
-pub fn gallery_ids(world: &World, play: Entity) -> Vec<u32>;
-pub fn add_score(world: &mut World, play: Entity, score: u32);
+pub fn gallery_ids(world: &World, play: Entity) -> Option<Vec<u32>>;
+pub fn add_score(world: &mut World, play: Entity, score: u32) -> bool;
 pub fn switch_team(world: &mut World, play: Entity, preview_index: u32) -> Result<(), PlayError>;
 ```
 
@@ -822,7 +823,11 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [ ] Stage A kinds actually reachable in 7.2 groups; record the in-game items.
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
 - [ ] Stage B `MIST_TRIAL` and `EFFIGY_CHALLENGE_V2`, with 062's activity state and excels.
-- [ ] `multistage/mod.rs` base and `MultistageEnded` (milestone 7, for dungeon pass conditions).
+- [x] `multistage/` base and the char amusement kind, for 053 batch 12.
+- [ ] `MultistageEnded`, with the first kind that calls the dungeon's `onMultistagePlayEnd`
+  (mechanicus, chess, Irodori).
+- [ ] Char amusement's lent trial avatars (`switch_team`), its activity end call and official
+  `onGroupRemove`.
 - [ ] `ScoreUpdate` carries the caller's uid, as official passes `context.uid` to the kind's
   `updatePlayerScore`, once a kind reads it (the luminance stone reads `uid` from the table).
 
@@ -871,3 +876,8 @@ None.
   crucible config in its group script entry, which no 7.2 group carries
   (`079#gadget-play-configs`). The nine gadget play `ScriptLib` calls answer official's failure
   for a gadget without it (053 "M8 gadget play bindings", `feat/script-gadget-play-bindings`).
+- [11-22-2026] (03:46:09) Built `multistage/` (base, `MultistageKind::CharAmusement`, the char
+  amusement context and play) on `feat/script-multistage-char-amusement-bindings`, as designed
+  under "Multistage base and the char amusement kind"; `insert_context` reads the team from the
+  scene's `DungeonScene` instead of taking it. Tests written first and seen failing. In-game
+  checks recorded unticked on the crate's index; not run.

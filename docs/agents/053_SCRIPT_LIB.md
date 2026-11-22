@@ -3482,3 +3482,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   affixes and drop id, the picked affixes added as a set; `CreateChannellerSlabCampRewardGadget`
   sends no reward notify (official's comes only from a take). Tests changed first and seen
   failing. Not run in-game.
+- [11-22-2026] (03:46:09) Batch 12 on `feat/script-multistage-char-amusement-bindings`: the
+  thirteen multistage and char amusement names bound in `open-shen-script-world-play`'s
+  `multistage.rs` over 051's new `multistage` module, as designed under "M8 multistage and char
+  amusement bindings"; catalogue fallbacks moved to official's failure values. Tests written
+  first and seen failing. Not run in-game.

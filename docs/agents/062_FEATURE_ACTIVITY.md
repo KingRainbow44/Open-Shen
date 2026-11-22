@@ -698,7 +698,7 @@ pub fn start_char_amusement(world: &World, player: Entity, stage_id: u32)
   (079#char-amusement-overall-server-fields). Here it is the `DUNGEON_CHAR_AMUSEMENT` dungeon on
   the scene of the stage's first level's gallery (`FAIL` without one): 5311 on 51008 for schedule
   5099's stages, 5312 on 47608 for 5141's, 5313 on 47609 for 5232's.
-- The seam enters it like the effigy starts, then calls 051's `insert_context` with the
+- The seam enters it like the effigy starts, then calls 051's `insert_context`, which reads the
   instance's team. Entry is 034's `actdungeon amusement <stage_id>`; the draft route is not
   built (`RunDraftExec` has no consumer, and the draft refuses activity execs).
 - Not built: the activity's detail info, stage records and `CharAmusementSettleNotify`, the
@@ -1333,3 +1333,7 @@ None.
   picked twice; `start_slab_loop` no longer checks `openDay`, which official never reads there;
   the Scope paragraph names the `ScriptLib` exception and "Not built" the V2 gallery. Tests
   changed first and seen failing.
+- [11-22-2026] (03:46:09) Built `ActivityDungeon::CharAmusement` and `start_char_amusement` on
+  `feat/script-multistage-char-amusement-bindings`, as designed under "Char amusement dungeons",
+  with the console's `actdungeon amusement <stage_id>` and the seam's context insert. Tests
+  written first and seen failing. Not run in-game.
