@@ -168,6 +168,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             ],
         )
         .unwrap(),
+        ..ActivityTables::default()
     }
 }
 
