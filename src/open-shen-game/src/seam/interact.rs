@@ -48,7 +48,8 @@ fn gadget_interact(
     let op = InteractOp::from_proto(req.op_type);
     if let Some(gadget) = statue_at(world, ctx.player, id) {
         interact::record_distance(world, ctx.player, id);
-        let claimed = claim_statue(world, ctx.player, gadget, op, req.resin_cost_type);
+        let claimed = interact::reachable(world, ctx.player, id)
+            .and_then(|_| claim_statue(world, ctx.player, gadget, op, req.resin_cost_type));
         let retcode = claimed.err().unwrap_or(Retcode::SUCC);
         return GadgetInteractRsp {
             gadget_entity_id: req.gadget_entity_id,
@@ -62,7 +63,8 @@ fn gadget_interact(
 
     if let Some(gadget) = blossom_chest_at(world, ctx.player, id) {
         interact::record_distance(world, ctx.player, id);
-        let claimed = claim_blossom_chest(world, ctx.player, gadget, op, req.resin_cost_type);
+        let claimed = interact::reachable(world, ctx.player, id)
+            .and_then(|_| claim_blossom_chest(world, ctx.player, gadget, op, req.resin_cost_type));
         let retcode = claimed.err().unwrap_or(Retcode::SUCC);
         return GadgetInteractRsp {
             gadget_entity_id: req.gadget_entity_id,
