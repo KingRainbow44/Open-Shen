@@ -10,6 +10,7 @@ use open_shen_world_gadget::{DungeonWorldLevel, SceneReviseLevel};
 use open_shen_world_group::challenge::ChallengeFinished;
 use open_shen_world_group::event::GroupMonstersCleared;
 use open_shen_world_group::reset_instance_groups;
+use open_shen_world_scene::area::reset_instance_forces;
 use open_shen_world_scene::enter::{ScenePresence, TransferReason, set_return_location};
 use open_shen_world_scene::events::{LeftScene, TransferFinished};
 use open_shen_world_scene::scene::scene_entity;
@@ -111,6 +112,7 @@ pub(crate) fn create(
     let instance = DungeonScene::new(def, creator, entry_point);
     world.entity_mut(scene).insert((revise, instance));
     reset_instance_groups(world, scene);
+    reset_instance_forces(world, scene);
     persistent::restore(world, scene);
 }
 
@@ -141,6 +143,7 @@ pub(crate) fn reset(world: &mut World, scene: Entity) {
         }
     }
     reset_instance_groups(world, scene);
+    reset_instance_forces(world, scene);
 
     let mut fresh = DungeonScene::new(old.def, old.creator, old.entry_point);
     fresh.players = old.players;
@@ -309,10 +312,12 @@ pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::SceneForceLockNotify;
     use open_shen_types::{ConfigId, GroupId};
     use open_shen_world_gadget::monster::Monster;
     use open_shen_world_group::group::{GroupMembers, MemberKind};
     use open_shen_world_group::{is_group_dead, set_group_dead, set_variable, variable};
+    use open_shen_world_scene::area::{scene_forces, unlock_instance_force};
     use open_shen_world_scene::enter::{TransferDest, begin_transfer};
 
     use super::*;
@@ -508,6 +513,27 @@ mod tests {
         assert!(!is_group_dead(&harness.world, scene, GroupId(7)));
         let group = harness.load_settle_group();
         assert_eq!(variable(&harness.world, group, "x"), Some(0));
+    }
+
+    #[test]
+    fn restart_locks_the_unlocked_forces() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, DAILY);
+        unlock_instance_force(&mut harness.world, scene, 8);
+        pass(&mut harness, OWNER);
+        harness.sent::<SceneForceLockNotify>();
+        let player = harness.player(OWNER);
+
+        restart(&mut harness.world, player, RestartReason::DailyRestart).unwrap();
+        harness.settle();
+
+        assert!(scene_forces(&harness.world, scene).is_empty());
+        let locks: Vec<Vec<u32>> = harness
+            .sent::<SceneForceLockNotify>()
+            .into_iter()
+            .map(|(_, notify)| notify.force_id_list)
+            .collect();
+        assert_eq!(locks, [[8]]);
     }
 
     #[test]

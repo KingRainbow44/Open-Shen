@@ -1341,8 +1341,8 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
   order, duplicates included; a uid not in the frame's scene (official `Scene::findPlayer`) is
   logged and skipped, and the call is still 0. 009 recovered the 7.2 `is_need_cache` (12), so
   the flag reaches the 7.2 wire (two 7.1-era call sites set it).
-- Not built: `LockForce` and `UnlockForce` (official keeps a per-scene unlocked force set; this
-  waits on 057's force record) and the other catalogue-M2 names listed under Unbuilt names.
+- Not built: the catalogue-M2 names listed under Unbuilt names. `LockForce` and `UnlockForce`
+  are built under "Forces".
   `RevokePlayerShowTemplateReminder` is built under "Level tag cooldown, face avatars and
   reminder follow-ups"; it closes the long reminders early: 204, 212 and 214 run 3600 s, revoked
   as 214 by `Boss_Battle_Process_Scaramouche.lua` (scene 20154), 204 by
@@ -1478,6 +1478,44 @@ whose `ScenePresence` is the frame's scene (`scene_player`). Entity ids are 003'
   `the_team_entity_getters_need_the_player_in_the_frames_scene`,
   `check_is_in_mp_mode_follows_the_world_mode`,
   `get_surround_uid_list_lists_the_players_whose_avatar_is_within_the_radius`.
+
+### Forces (`fns/force.rs`)
+
+As official 3.4 `ScriptLib::UnlockForce` and `LockForce`, `(force_id)`: `Scene::unlockForce` or
+`lockForce` on the frame's scene with its notify, 0 when the scene's unlocked force set changed,
+-1 when it did not (a force unlocked twice, or locked while not unlocked) or with no scene or
+owner. Unlike the quest exec's `PlayerSceneComp` path, no airflow config is checked.
+
+- Official keeps one `unlock_info_.unlocked_force_set` per `Scene`. A player scene (official
+  `isPlayerScene`: world and room, world-scene's `SceneKind::is_player_scene`) loads and saves it
+  in the owner's `SceneBin`, so here it is the owner's 057 `ScenePoints::forces` for the frame's
+  scene id, through `set_forces`; its `ForceChanged` reaches world-scene's `resend_unlock_facts`,
+  which sends one notify per force to the scene.
+- Any other scene (a dungeon, a home) starts empty and dies with its instance: world-scene's
+  `InstanceForces` on the scene entity, through `unlock_instance_force` and
+  `lock_instance_force`, which send `SceneForceUnlockNotify { force_id_list: [id], is_add: true }`
+  or `SceneForceLockNotify { force_id_list: [id] }` to the scene's players.
+- Restart: official `restartDungeon` (`DungeonRestartReq`, the die prompt's replay) enters a new
+  `DungeonScene` with an empty set, while world-dungeon restarts in place on the same scene
+  entity, so its `create` and `reset` call world-scene's `reset_instance_forces`: one
+  `SceneForceLockNotify` per unlocked force to the scene, then the set is gone. Without it a
+  relit domain 1001 monument answers -1 and its action stops before the quest progress.
+- Entry: official `notifySceneAndHostData` runs `notifyAllUnlockedForce` for every entering
+  player, so 041's burst row reads world-scene's `scene_forces`: `InstanceForces` for a scene
+  that is not a player scene, the owner's `SceneUnlockFacts` otherwise. That full list leaves
+  `is_add` unset, as official does.
+- 7.2 ids: `SceneForceUnlockNotify` 20389 (`force_id_list` 15, `is_add` 14) and
+  `SceneForceLockNotify` 8403 (`force_id_list` 14), as the maintainer-supplied 7.2 version dump
+  and AstaPS's `PacketOpcodes.java` both have them.
+- Tests (world-scene `area.rs`): `an_instance_force_unlocks_and_notifies_the_scene_once`,
+  `an_instance_force_lock_removes_it_and_notifies_once`,
+  `resetting_instance_forces_locks_each_and_empties_the_set`,
+  `instance_forces_die_with_the_scene`, `scene_forces_read_the_owner_in_a_player_scene`;
+  (`enter/burst.rs`) `a_dungeon_entry_burst_carries_the_instance_forces`; (world-dungeon
+  `instance.rs`) `restart_locks_the_unlocked_forces`; (script `fns/force.rs`)
+  `force_calls_move_the_owners_forces_in_a_player_scene`,
+  `force_calls_move_the_instance_forces_in_a_dungeon`. In-game: domain 1001, its replay, and a
+  big-world relog with a statue force.
 
 ### Level tag cooldown, face avatars and reminder follow-ups
 
@@ -1791,7 +1829,7 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 `SetEntityServerGlobalValueByConfigId` and `SetEntityServerGlobalValueByEntityId`,
 `UnfreezeGroupLimit`.
 `StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, `CreateGather`,
-`CreateMonsterByConfigIdByPosByBornType`.
+`CreateMonsterByConfigIdByPosByBornType`. `LockForce` and `UnlockForce`.
 
 | Name | Needs | Milestone |
 |---|---|---|
@@ -1811,7 +1849,6 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `SetPlatformPointArray` (on a monster) | 049 monster routes (official `Monster::setupMonsterRoute`) | M2 |
 | `EVENT_PLATFORM_REACH_POINT` (an event, no catalogue row) | 048 route simulation; blocks the end of every seelie puzzle | M2 |
 | `SetGadgetTalkByConfigId` | 048's `TalkState` and its notify | M2 |
-| `LockForce`, `UnlockForce` | 057's force record (`set_force`, `ForceState`); official `Scene::lockForce`/`unlockForce` erase from or insert into the scene's unlocked force set, send `SceneForceLockNotify` or `SceneForceUnlockNotify { is_add: true }` to the scene, and are -1 when nothing changes; world-scene's `OwnedSceneBin` reserves fields 4 to 6 for that record; see Open questions | M2 |
 | `StopReminder`, `SetLimitOptimization` | a decision (Open questions): 009 maps `StopReminderNotify` to 4838 (ruling 2026-11-21), whose 7.2 handler shows a reminder, so nothing may send it to 7.2 until 009's 4838 question is settled, and its `SetLimitOptimizationNotify` identification is unconfirmed (7.0 sent it at 21715) | M2 |
 | `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built | M2 |
 | `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue` | server global values (044, 045) | M3 |
@@ -2094,6 +2131,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `run_chunk_in_call` (a fresh environment per call),
   `ExecuteGadgetLuaReq`, the `ExecuteGadgetLua` action and ScriptLib function, the gear
   `OnTimer`, `GadgetLuaNotifyGroup` and the context-gadget bindings; tests first.
+- [x] `LockForce` and `UnlockForce` as designed under "Forces"; tests first.
 - [ ] Pack-gated catalogue test; `crates/open-shen-script/INDEX.md` and each binding crate's
   `INDEX.md`; full gate over the workspace, which builds the core alone and every binding crate.
 
@@ -2107,7 +2145,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   catalogue's -1 fallback? Built: 0 (agent).
 - `LockForce` and `UnlockForce`: build the per-scene unlocked force set now in world-scene
   (official `SceneBin` `unlocked_force_list`, in `OwnedSceneBin`'s fields 4 to 6 reserved for
-  player-core scene progress), or wait for 057's force record (M4)? Built: nothing (agent).
+  player-core scene progress), or wait for 057's force record (M4)? Built: 057's force record for
+  a player scene and world-scene's `InstanceForces` for any other, under "Forces" (agent).
 - Answered (human, 2026-11-19): `SendServerMessageByLuaKey` stays bound with an empty key map,
   always -1; its key source is `ServerMessageExcelConfigData`'s `lua_keys`
   (`079#lua-key-server-messages`).
@@ -2690,3 +2729,16 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `tests/pack.rs` covers every placed monument with a row (`IceControllerActive` and
   `RockController_CYJY` included). In-game check added on `ImmortalFire` torch 360001 of group
   133001360 (`Gather_FireFlower01`'s 70510002 is placed by no 7.2 group or world spawn).
+- [11-21-2026] (21:47:21) `UnlockForce` and `LockForce` built as designed under "Forces":
+  `fns/force.rs` in the core, world-scene's `InstanceForces`, `unlock_instance_force`,
+  `lock_instance_force`, `scene_forces` and `SceneKind::is_player_scene`, and 041's burst row
+  reading `scene_forces`. Tests seen failing first, then green. `CheckRemainGadgetCountByGroupId`
+  and `GetAvatarEntityIdByUid`, also named by the domain 1001 report, were already bound on main
+  (stage 1 gadget bindings and the M6 getters); only older run logs show them unbound. In-game
+  check on domain 1001 added to the core's index, unticked.
+- [11-21-2026] (22:09:24) Review fixes on `feat/script-force-lock-unlock`, tests first: the entry
+  burst's full force list leaves `is_add` unset; a dungeon restart or create clears the instance
+  forces with a lock notify each (`reset_instance_forces`); the domain 1001 check names forces 8
+  to 15 and 17 to 21 (16 is never unlocked); blank lines per the whitespace rules; 039 and 041
+  name the instance forces. Two more unticked in-game checks (world-dungeon replay, world-scene
+  relog).

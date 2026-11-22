@@ -61,7 +61,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `ActiveParentQuests`, `AoiError`.
 - `src/area.rs`: `EnterWorldAreaReq` (official `enterArea`, `CurrentArea`, the city check, the scene
   and level 1 polygon check behind `area_polygon_check`), the `SceneUnlockFacts` cached fact and its
-  resend on change, `world_scene_info_list` (`PlayerWorldSceneInfoListNotify`) and
+  resend on change, `InstanceForces` with `unlock_instance_force`, `lock_instance_force` and
+  `reset_instance_forces` (a dungeon's or home's forces, kept on the scene entity),
+  `scene_forces`, `world_scene_info_list` (`PlayerWorldSceneInfoListNotify`) and
   `broadcast_world_scene_list` (a big world's players, then `WorldSceneListSent` for the home).
   - [ ] **In-game:** log in with a fresh account and open the map; Teyvat's map opens, and a scene
     not yet unlocked (Enkanomiya) stays locked (`PlayerWorldSceneInfoListNotify`).
@@ -107,6 +109,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     (`LevelTagDataNotify` in the burst).
   - [ ] **In-game:** log in with a team holding a Hexenzirkel member and one holding a moonsign
     character; the team counter shows on the party bar (the two counter notifies after row 14).
+  - [ ] **In-game:** offer oculi at Mondstadt's Statue of the Seven until it reaches level 2
+    (unlocks scene 3 force 1), then relog in Mondstadt; the burst's `SceneForceUnlockNotify`
+    lists force 1 with `is_add` unset, and the wind current that level unlocks is still up.
 - `src/enter/dest.rs`: `TransferDest`, `TransferReason`, `resolve` to a scene and position (a
   dummy point through `SceneDummyPoints`), `enter_type`, `CrossWorldDest`.
   - [ ] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat;
@@ -190,7 +195,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `group_receivers`; a golden test that a 7.2 hit's unknown fields echo back byte for byte.
   - [ ] **In-game:** use the Anemo Traveler's elemental skill on a hilichurl; Anemo particles
     drop, each adds 3 energy, and the burst becomes usable.
-- `src/kind.rs`: `SceneKind` with its `sight` mode, `SceneLifetime`, the scene kind markers.
+- `src/kind.rs`: `SceneKind` with its `sight` mode and `is_player_scene`, `SceneLifetime`, the scene
+  kind markers.
 - `src/lib.rs`: Module list, `PLUGIN` and `BIG_WORLD_MAIN_SCENE`.
 - `src/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s location
   broadcast and its world and scene builders.
