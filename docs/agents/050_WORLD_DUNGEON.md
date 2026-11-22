@@ -1421,3 +1421,8 @@ None.
   `a_guests_save_leaves_the_owners_entry_alone` also checks the guest holds no entry, seen
   failing with the owner guard removed; the `persistent.rs` box drops its stale pre-save hook
   clause.
+- [11-22-2026] (16:17:30) On `fix/world-scene-dungeon-id-on-enter`: `StatueClaims` moved to
+  world-gadget, and every `RewardStatue` appear carries `statue_gadget.opened_statue_uid_list`
+  from it, empty before any claim; `instance::scene_dungeon_id` answers 041's
+  `InfoHooks::dungeon_id` from `DungeonScene`. The statue paragraph above says so. Test
+  `scene_gadget_info_lists_who_opened_a_reward_statue_and_none_before_a_claim`. Not run in-game.
