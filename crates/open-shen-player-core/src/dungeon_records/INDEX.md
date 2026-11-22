@@ -22,6 +22,8 @@ weekly boss resin discount.
     the first time alone; the first clear reward shows, and clearing it again grants no first
     clear reward, also after a relog.
 - `persist.rs`: `DUNGEON_RECORDS`, the `player-core/dungeon-records` entry.
+- `roster.rs`: `roster_dungeons` (official `getDungeonSetByRosterID`): a roster's pool for a
+  time, the open time read in `DailyRules`' zone, for 053's `GetOpeningDungeonListByRosterId`.
 - `weekly_boss.rs`: `WeeklyBossRules` (`CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` and the
   `DUNGEON_ENTRY_TYPE_TRIAL` entries' dungeons), `is_weekly_boss_chest`, `weekly_boss_cost`
   (`ceil(original * ratio)` for the week's first claims), `count_weekly_discount`, the entry

@@ -37,7 +37,7 @@ settle and its countdown.
   `DungeonKind` (`Other` for unnamed types), `SubKind`, `PlayType`, `Involve`,
   `SettleCountdowns`, `ReviveRule` (one shared pool, absent is 0), `StatueDef`, `SettleShow`,
   official `isSpecialReplayDungeon`.
-- `src/enter.rs`: `EnterPlan`, `check_enter` (official `enterDungeon`'s world checks: the
+- `src/enter.rs`: `EnterPlan` (with an optional arrival pos and rot), `check_enter` (official `enterDungeon`'s world checks: the
   creator's own world, plot dungeons alone, `isCanMulEnter`, no entry into a settled run),
   `enter` (the row's type as world-group's `SceneDungeonType` on the scene; the requester
   transfers first and its refusal fails the entry, a later member's is skipped), `quit` (a lone player's running instance is cancelled first, failed on giving up),
@@ -63,7 +63,8 @@ settle and its countdown.
 - `src/events.rs`: `DungeonStarted`, `DungeonLeft`, `DungeonStatueClaimed`.
 - `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (a daily restart) and
   `DungeonDieOptionReq` handlers.
-- `src/instance.rs`: `DungeonScene` on the scene entity, `DungeonPhase`, `create` (world-gadget's
+- `src/instance.rs`: `DungeonScene` on the scene entity (with official's `transaction`, entry
+  `team`, `reset_ban` and `TowerTime`), `DungeonPhase`, `create` (world-gadget's
   `SceneReviseLevel` from the row's `levelRevise`, a dynamic level dungeon's `DungeonWorldLevel`,
   a persistent dungeon's stored groups and points), `reset` (world-group's `reset_instance_groups`
   and world-scene's `reset_instance_forces`, as official's restart builds a new scene), the start on
@@ -87,7 +88,9 @@ settle and its countdown.
   - [ ] **In-game:** enter a persistent dungeon, open a mechanism, leave and enter again; the
     mechanism is still open.
 - `src/points.rs`: `DungeonWayPointActivateReq` and `DungeonSlipRevivePointActivateReq`,
-  `DungeonWayPointNotify` (an add to the instance, the whole list on arrival).
+  `DungeonWayPointNotify` (an add to the instance, the whole list on arrival),
+  `activate_check_point` (Lua's scene-keyed activation, repeats made newest); way points from
+  either are held back after a reset until an arrival.
 - `src/proto.rs`: The generated save messages.
 - `src/revive.rs`: `on_all_dead` (`DungeonPlayerDieNotify` with the revives used and the const
   wait, `EVENT_DUNGEON_ALL_AVATAR_DIE`), `die_option` (revive at the newest way point with the
@@ -117,7 +120,7 @@ settle and its countdown.
 - `src/testing.rs`: The test world: the real plugins, a big world, a dungeon scene and a second
   one with a slime group (a tower level and a revised daily domain), players entering through
   the handshake, a Lua probe on the settle event, a persistent dungeon variant, two never-ending
-  team buffs, and snapshot and restore of a player.
+  team buffs, the seam's tower team lock, and snapshot and restore of a player.
 - `src/tower.rs`: Official `PlayerTowerComp`'s world half: `TowerLevelPlan`, `enter_level` (the
   next level or a retry keeps the spire `ReturnPoint`, the old level settles as a cancel, the
   team buffs are cleared, the scene takes world-gadget's `SceneReviseLevel`; a refusal, or an
@@ -127,7 +130,10 @@ settle and its countdown.
   `TowerLevelStarCondNotify` on each arrival before the settle, a 1 s check that notifies on
   change, challenge left times frozen at finish, every buff cleared at settle), `surrender` (a cancel), `add_buff` (a
   lasting pick kept for every arrival, an immediate one put on once) and `outcome` (stars at
-  settle).
+  settle); `count_time` (official `TowerCountTimeStatus`), `set_up_team` (official
+  `forceSetUpTowerTeam`: `TowerMiddleLevelChangeTeamNotify`, `TowerTeamSetUp` for the seam), then
+  the seam's `field_team` (the born point, the immediate pick again once the later team is on the
+  field) or `keep_team` (no move, the pick again at once).
   - [ ] **In-game:** enter a Spiral Abyss chamber; the star conditions panel shows all three
     stars lit, the monsters show the chamber's level, and the blessing is on the team.
   - [ ] **In-game:** let a chamber's timer run under the first star's time; that star greys out

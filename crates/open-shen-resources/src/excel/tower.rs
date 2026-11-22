@@ -68,7 +68,9 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + day_of_era - 719_468
 }
 
-fn local_time<'de, D: Deserializer<'de>>(deserializer: D) -> Result<LocalTime, D::Error> {
+pub(crate) fn local_time<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<LocalTime, D::Error> {
     let text = String::deserialize(deserializer)?;
     LocalTime::parse(&text)
         .ok_or_else(|| serde::de::Error::custom(format!("unparsable time {text:?}")))

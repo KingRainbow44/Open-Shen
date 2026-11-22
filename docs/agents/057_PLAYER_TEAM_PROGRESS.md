@@ -460,7 +460,15 @@ pub fn entry_info(world: &World, player: Entity, rules: &WeeklyBossRules, dungeo
     -> Vec<DungeonEntryInfo>;
 /// Official `getTimeWeekDay(now, time offset)`: Monday 1 to Sunday 7, days start at the reset.
 pub fn week_day(at: UnixMillis, rules: DailyRules) -> u32;
+/// Official `getDungeonSetByRosterID`: the roster's pool for `now`, ascending; empty off a row.
+pub fn roster_dungeons(data: &ResourcePack, roster_id: u32, now: UnixMillis, rules: DailyRules)
+    -> BTreeSet<DungeonId>;
 ```
+
+- `roster_dungeons` (`roster.rs`, for 053's `GetOpeningDungeonListByRosterId`): nothing for a
+  missing row, an empty `rosterPool`, a `cycleTime` of 0 or a `now` before `openTimeStr` (read in
+  `DailyRules`' zone); else pool `(whole cycles of cycleTime minutes since the open) % pools`,
+  every id of it. `cycleType` is not read, as official.
 
 - `check_enter`: the row exists (`FAIL`); `limitLevel` against the player level
   (`DUNGEON_ENTER_LEVEL_LIMIT`); `passCond` conds through 054's `cond::eval`; a positive
@@ -1111,3 +1119,6 @@ None.
   `SceneInitFinishReq` before the field is placed. A quest lock or unlock after entry drops it, as
   official replaces the scene team at once; the seam refuses team changes with 159 while the
   current scene row lists specified avatars.
+- [11-21-2026] (21:58:07) On `feat/script-dungeon-tower-bindings`: `dungeon_records::roster_dungeons`
+  (`roster.rs`, official `getDungeonSetByRosterID`) for 053's `GetOpeningDungeonListByRosterId`;
+  three tests seen failing on `todo!()` first.

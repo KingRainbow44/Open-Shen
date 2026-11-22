@@ -74,6 +74,7 @@ pub(crate) const ENTRANCE: PointId = PointId(10);
 pub(crate) const ENTRANCE_TRAN_POS: Vec3 = Vec3::new(100.0, 0.0, 50.0);
 pub(crate) const WAY_POINT: PointId = PointId(1);
 pub(crate) const SLIP_POINT: PointId = PointId(2);
+pub(crate) const LATER_WAY_POINT: PointId = PointId(3);
 pub(crate) const SETTLE_GROUP_ID: GroupId = GroupId(7);
 pub(crate) const ORIGINAL_RESIN: ItemId = ItemId(106);
 pub(crate) const CONDENSED_RESIN: ItemId = ItemId(220_007);
@@ -81,7 +82,7 @@ pub(crate) const CONDENSED_RESIN: ItemId = ItemId(220_007);
 pub(crate) const STATUE_DROP: DropId = DropId(3001);
 pub(crate) const FIRE_DEPOT: SkillDepotId = SkillDepotId(301);
 pub(crate) const ICE_DEPOT: SkillDepotId = SkillDepotId(302);
-const START: UnixMillis = UnixMillis(1_700_000_000_000);
+pub(crate) const START: UnixMillis = UnixMillis(1_700_000_000_000);
 pub(crate) const AVATAR_HP: f32 = 1000.0;
 
 /// Group 7 records `settle <param1>` on `EVENT_DUNGEON_SETTLE`, `statue <param1>` on a claim.
@@ -144,9 +145,28 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::DungeonStatueClaimed>);
         r.on_event(record::<crate::candidate::CandidateTeamStarted>);
         r.on_event(record::<crate::TowerEnterFailed>);
+        r.on_event(record::<crate::TowerTeamSetUp>);
         r.on_event(team_info);
+        r.on_event(field_tower_team);
     },
 };
+
+/// The seam's quest team lock, so a tower team change reaches the field.
+fn field_tower_team(world: &mut World, set_up: &crate::TowerTeamSetUp) {
+    let index = world.resource::<GuidIndex>();
+    let avatars: Vec<Entity> = set_up
+        .guids
+        .iter()
+        .filter_map(|guid| index.get(*guid))
+        .collect();
+    let player = world.resource::<PlayerIndex>().get(set_up.uid);
+    if let (Some(player), Some(&current)) = (player, avatars.first()) {
+        crate::tower::field_team(world, player).unwrap();
+        world
+            .entity_mut(player)
+            .insert(ActiveTeam { avatars, current });
+    }
+}
 
 /// The seam's info notify, so tests can see where it lands among the team's packets.
 fn team_info(world: &mut World, _: &crate::CandidateTeamChanged) {
@@ -230,6 +250,10 @@ fn scene_tables(dungeon_subtype: &str) -> SceneTables {
             (
                 SLIP_POINT,
                 point(ScenePointKind::DungeonSlipRevivePoint, Vec3::ZERO),
+            ),
+            (
+                LATER_WAY_POINT,
+                point(ScenePointKind::DungeonWayPoint, Vec3::new(80.0, 0.0, 80.0)),
             ),
         ]
         .into(),
@@ -669,6 +693,7 @@ impl Harness {
         let plan = crate::EnterPlan {
             dungeon_id: dungeon,
             entry_point: Some((BIG_WORLD, ENTRANCE)),
+            arrival: None,
             players: uids.iter().map(|uid| self.player(*uid)).collect(),
         };
         let scene = crate::enter(&mut self.world, plan).unwrap();

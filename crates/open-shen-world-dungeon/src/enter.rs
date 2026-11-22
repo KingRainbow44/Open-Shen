@@ -33,6 +33,8 @@ pub struct EnterPlan {
     pub dungeon_id: DungeonId,
     /// The entrance's scene and point; its `tranPos` is where quit and a logout return to.
     pub entry_point: Option<(SceneId, PointId)>,
+    /// Official `EnterDungeonOption`'s pos and rot; else the scene's born point.
+    pub arrival: Option<(Vec3, Vec3)>,
     /// The first is the creator.
     pub players: Vec<Entity>,
 }
@@ -153,6 +155,14 @@ pub fn enter(world: &mut World, plan: EnterPlan) -> Result<Entity, DungeonError>
             .map(|uid| uid.0)
             .unwrap_or_default();
         create(world, scene, def, creator, plan.entry_point);
+        let team = plan
+            .players
+            .iter()
+            .filter_map(|player| world.get::<PlayerUid>(*player).map(|uid| uid.0))
+            .collect();
+        if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
+            instance.team = team;
+        }
         put_dungeon_type(world, scene, id);
     }
 
@@ -196,7 +206,7 @@ fn enter_one(
     let dest = TransferDest::Dungeon {
         scene_id,
         dungeon_id: plan.dungeon_id,
-        at: None,
+        at: plan.arrival,
     };
     begin_transfer(world, player, dest, TransferReason::DungeonEnter)?;
 
@@ -448,8 +458,27 @@ mod tests {
         EnterPlan {
             dungeon_id,
             entry_point: Some((BIG_WORLD, ENTRANCE)),
+            arrival: None,
             players: vec![harness.player(OWNER)],
         }
+    }
+
+    #[test]
+    fn an_entry_with_an_arrival_lands_there() {
+        let mut harness = Harness::new();
+        let at = (Vec3::new(30.0, 1.0, 30.0), Vec3::new(0.0, 90.0, 0.0));
+        let plan = EnterPlan {
+            arrival: Some(at),
+            ..plan(&harness, FIGHT)
+        };
+
+        enter(&mut harness.world, plan).unwrap();
+
+        let dest = harness.entering(OWNER).unwrap().dest;
+        assert_eq!(
+            (dest.scene_id, dest.pos, dest.rot),
+            (DUNGEON_SCENE, at.0, at.1)
+        );
     }
 
     #[test]

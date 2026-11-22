@@ -258,6 +258,18 @@ so 039's one-entity rule holds. A persistent dungeon (slice B) will load its sto
   `DungeonScene::playerLeave` all settle `DUNGEON_RESULT_CANCEL`); only the all-dead prompt's give
   up (`handlePlayerQuitDungeon(DIE_OPTION, 2)`) settles `Fail(Quit)`.
 - Destroying an instance with `Persistent` saves its groups first (below).
+- Script-facing state, all official `DungeonScene` fields:
+  - `transaction: String`, made by `create` as official `createTransaction`:
+    `"<dungeon id>-<world owner uid>-<wall clock seconds>-<counter>"`, the counter one process-wide
+    increment per instance. A reset keeps it.
+  - `team: BTreeSet<Uid>` (`team_uid_set_`): the plan's players when `create` ran; a player who
+    leaves stays in it, and a reset keeps it. `players` stays the live list.
+  - `reset_ban: bool` (`is_reset_ban_`): set by `reset`, cleared by the next arrival; a way point
+    activation is refused while it is set, from the client (`DungeonWayPointActivateReq`, `FAIL`)
+    and from a script alike, as official `activateWayPoint` checks it for both.
+  - `tower_time: TowerTime { last_ms, total_ms }` (`tower_last_count_time_ms_`,
+    `tower_total_count_time_ms_`), on the scene clock, 0 meaning unset as official; a reset clears
+    it with the rest of the instance.
 
 ### Entering, quitting, restarting (`enter.rs`)
 
@@ -265,6 +277,7 @@ so 039's one-entity rule holds. A persistent dungeon (slice B) will load its sto
 pub struct EnterPlan {
     pub dungeon_id: DungeonId,
     pub entry_point: Option<(SceneId, PointId)>,   // where quit returns to
+    pub arrival: Option<(Vec3, Vec3)>,             // official EnterDungeonOption pos and rot
     pub team: Option<DungeonTeam>,                 // None: the player's own ActiveTeam
     pub players: Vec<Entity>,                      // first is the creator
 }
@@ -368,9 +381,17 @@ transfer guard and multistage positions, the `AfterLastValid` slot to plays and 
 ### Way points (`points.rs`)
 
 `DungeonWayPointActivateReq { way_point_id }`: the point must exist in the scene's points and be a
-dungeon way point; append it, broadcast `DungeonWayPointNotify { active_way_point_list, is_add }`
-to the instance, respond. `DungeonSlipRevivePointActivateReq` the same for slip points. Persistent
-dungeons keep the list per owner (below).
+dungeon way point, and none is taken while `reset_ban` is set (`FAIL`); append it, broadcast
+`DungeonWayPointNotify { active_way_point_list, is_add }` to the instance, respond.
+`DungeonSlipRevivePointActivateReq` the same for slip points. Persistent dungeons keep the list per
+owner (below).
+
+`activate_check_point(world, scene, point_id) -> Result<(), DungeonError>` is the scene-keyed
+activation Lua `ActivateDungeonCheckPoint` runs (official `activateWayPoint` and
+`activateSlipRevivePoint` with repeats allowed): a `DungeonWayPoint` of the scene is refused while
+`reset_ban` is set, appended and announced to the instance when new, and moved to newest with no
+notify when known (official stamps it again); else a `DungeonSlipRevivePoint` is appended or moved
+to newest; any other point is `BadPoint`, and a scene without an instance `NotInDungeon`.
 
 ### Settle (`settle.rs`)
 
@@ -648,8 +669,33 @@ pub fn outcome(world: &World, scene: Entity) -> Option<TowerOutcome>;
   hands 070 the met ones; a fail or cancel ignores them. It and the settle hook skip a scene whose
   instance is not `Settled`: a retry's cancel of the old instance arrives after the new run took
   the scene.
-- Not built: mirror levels (Lua `TowerMirrorTeamSetUp`, `TowerMiddleLevelChangeTeamNotify`,
-  041's `TeamOverride`) and `TowerCountTimeStatus` (`is_pause`); the immediate check on the
+- `count_time(world, scene, stop) -> Result<(), DungeonError>` (Lua `TowerCountTimeStatus` past
+  its dungeon check): the world owner must be in the world; a start needs `tower_time.last_ms` 0
+  and sets it to the scene clock, a stop needs it set and not past the clock, adds the span to
+  `total_ms` and clears it. Official then notifies the level's `TOWER_COND_FINISH_TIME_LESS_THAN`
+  conditions only; no 7.2 level has one (its 1305 conditions are left time and left HP), so the
+  notify is not built and `StarCond` keeps such a row `Never`.
+- `TowerLevelPlan.teams: Vec<Vec<Guid>>` carries 070's chosen teams into `TowerRun.teams`, with
+  `TowerRun.team` (official `cur_tower_team_id`, 1 at entry) and `TowerRun.immediate`, the last
+  `TOWER_BUFF_LASTING_IMMEDIATE` pick.
+- `set_up_team(world, scene, tower_team_id) -> Result<(), DungeonError>` (official
+  `forceSetUpTowerTeam`, Lua `TowerMirrorTeamSetUp`): refused without a `TowerRun` of the world
+  owner on the scene, for team 0 or one past `teams`, an empty team, a scene without a
+  `SceneLayout`, or an owner with no current avatar. Else `TowerMiddleLevelChangeTeamNotify`
+  goes to the owner, the immediate pick is armed again for a team past 1 (official
+  `delTowerTeamBuff` then `addTowerTeamBuff`), `team` is set, and `TowerTeamSetUp { uid, guids }`
+  tells 032, which locks the team through 057's quest lock as at entry and then calls one of:
+  - `field_team(world, player)`: the team was locked, so the current avatar's `Transform` and the
+    owner's `PlayerLocation` go to the scene's born pos and rot before the field sync, the new
+    avatars join there, and the armed pick goes on at `SceneTeamChanged`.
+  - `keep_team(world, player)`: a quest lock was held, the lock failed or the team is already on
+    the field, so no avatar is re-added; the player stays put (ours: official moves and re-adds
+    its mirror avatars, and an unannounced move would split server and client) and the armed
+    pick goes on at once, as official's synchronous re-add.
+- Not built: mirror avatars (official `MirrorAvatar` copies with their own HP and energy; the
+  real avatars stand in, as at entry), the combat end, `setIsAllowUseSkill(false)` and the climate
+  and move speed resets of `forceSetUpTowerTeam`; 070's `is_upper_part` still reads true after a
+  team change; the immediate check on the
   guarded gadget's damage (the 1 s tick covers it); the cap at the highest monster curve level;
   the revise level on client gadgets whose config `levelOption` is 1 (official
   `AbilityComp::getDungeonReviseLevel`).
@@ -1023,8 +1069,11 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   path ahead of 048's interact plan.
 - [x] `persistent.rs` entries and round-trip tests.
 - [x] `tower.rs` star logic tests, then `enter_level`, `surrender`, `add_buff` and `outcome`.
-- [ ] `tower.rs`: mirror levels (`TowerMirrorTeamSetUp`, `TowerMiddleLevelChangeTeamNotify`,
-  041's `TeamOverride`), `TowerCountTimeStatus`, and tower fight statistics.
+- [x] `tower.rs`: `count_time` and `set_up_team` (the team change of a mirror level, with
+  `TowerMiddleLevelChangeTeamNotify`); `instance.rs`: `transaction`, `team`, `reset_ban`;
+  `points.rs`: `activate_check_point`; `EnterPlan.arrival`.
+- [ ] `tower.rs`: mirror avatars (official `MirrorAvatar`), the rest of `forceSetUpTowerTeam`
+  (combat end, skill ban, climate and move speed resets), and tower fight statistics.
 - [x] Tell 070 about `surrender`, `TowerEnterFailed` and `tower::outcome`, and 032 about the
   statue check on `GadgetType::RewardStatue` and the `EnterTowerLevel` mapping.
 - [x] `candidate.rs`: `slot_count` and flow tests, then `CandidateTeam` and its eight handlers;
@@ -1243,3 +1292,22 @@ None.
   seam's `live_start` (only an `Unfinished` quest, by start time), tested there; the
   `entrance_list` tests take a fixture `started`. The point 42 and 131 in-game checks are
   unticked, as their handler now goes through `entrance_list`.
+- [11-21-2026] (21:58:07) On `feat/script-dungeon-tower-bindings`, for 053's last seven dungeon
+  names, all official 3.4: `DungeonScene` gains `transaction` (`createTransaction` at create, kept
+  by a reset), the entry `team` (`team_uid_set_`), `reset_ban` (`is_reset_ban_`) and `TowerTime`;
+  `EnterPlan.arrival` reaches `TransferDest::Dungeon.at`; `activate_check_point` is the
+  scene-keyed activation (a known point made newest, as official's new stamp; way points held
+  back after a reset until an arrival); `tower::count_time` and `tower::set_up_team` with
+  `TowerTeamSetUp` for 032 and the immediate pick put on again once the later team is on the
+  field. Pick (agent): the re-add waits for `SceneTeamChanged` because 043's team buffs attach to
+  the field at add time. Not built: mirror avatars and the rest of `forceSetUpTowerTeam`; the
+  `TowerCountTimeStatus` notify (no 7.2 level has a finish time condition). 16 tests seen failing
+  on `todo!()` first. Not run in-game.
+- [11-21-2026] (22:35:18) Review fixes on `feat/script-dungeon-tower-bindings`, official 3.4:
+  `reset_ban` now refuses a client `DungeonWayPointActivateReq` too (`FAIL`), as official
+  `activateWayPoint` checks it for both callers; test
+  `a_client_way_point_after_a_reset_waits_for_an_arrival`. `set_up_team` no longer moves the
+  player: 032 calls `field_team` (the born point) once it locked the next team, else
+  `keep_team`, which leaves the player where the client has them and puts the armed immediate
+  pick on at once; test `a_kept_team_stays_put_and_takes_the_immediate_pick_at_once`. Both seen
+  failing first. Not run in-game.

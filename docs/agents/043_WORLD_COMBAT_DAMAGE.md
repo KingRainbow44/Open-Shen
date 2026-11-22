@@ -546,6 +546,8 @@ pub fn add_avatar_buff(world: &mut World, avatar: Entity, buff: BuffId, duration
 /// Official `PlayerAvatarComp::addTeamBuff`.
 pub fn add_team_buff(world: &mut World, player: Entity, buff: BuffId, duration_ms: u32)
     -> Result<(), BuffError>;
+/// Official `PlayerAvatarComp::delTeamBuff` for one id.
+pub fn del_team_buff_id(world: &mut World, player: Entity, buff: BuffId);
 /// Official `PlayerAvatarComp::delAllBuffs`: the team buffs, then every buff of the field avatars.
 pub fn del_all_buffs(world: &mut World, player: Entity);
 pub fn server_buff_list(world: &World, avatar: Entity) -> Vec<ServerBuff>;
@@ -1495,3 +1497,6 @@ None.
   defender, damages a living one above 0, then emits `CreatureHurt` for 053's `OnBeHurt`.
   Tests `a_guarded_or_prop_less_defender_is_hurt_without_damage` and
   `a_damaging_hit_is_hurt_after_its_damage_and_a_dead_defender_is_not`, each seen failing first.
+- [11-21-2026] (21:58:07) `del_team_buff_id` (official `delTeamBuff` for one id) added on
+  `feat/script-dungeon-tower-bindings` for 050's tower team change, which puts the immediate pick
+  on again.

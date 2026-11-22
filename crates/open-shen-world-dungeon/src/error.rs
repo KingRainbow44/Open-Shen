@@ -10,13 +10,15 @@ pub enum DungeonError {
     Refused(DungeonId, Retcode),
     #[error("point {0} is not a way point of scene {1}")]
     BadPoint(PointId, SceneId),
+    #[error("refused: {0}")]
+    Rejected(&'static str),
 }
 
 impl DungeonError {
     pub fn retcode(&self) -> Retcode {
         match self {
             Self::UnknownDungeon(_) => Retcode::NOT_FOUND_CONFIG,
-            Self::NotInDungeon | Self::BadPoint(..) => Retcode::FAIL,
+            Self::NotInDungeon | Self::BadPoint(..) | Self::Rejected(_) => Retcode::FAIL,
             Self::Refused(_, retcode) => *retcode,
         }
     }

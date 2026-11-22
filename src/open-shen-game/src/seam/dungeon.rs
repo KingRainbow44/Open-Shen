@@ -33,6 +33,7 @@ fn plan_from(world: &World, player: Entity, dungeon_id: DungeonId, point_id: Poi
     EnterPlan {
         dungeon_id,
         entry_point,
+        arrival: None,
         players: vec![player],
     }
 }

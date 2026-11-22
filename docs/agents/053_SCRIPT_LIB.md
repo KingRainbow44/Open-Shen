@@ -109,7 +109,10 @@ added with the first binding that calls it: stage 1 needs `open-shen-lua`,
 Every other provider crate Lua reaches has its own binding crate, which depends on the core, that
 provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `world-group`),
 `open-shen-world-scene` (always on with `game`) and the infrastructure crates (`open-shen-ecs`,
-`open-shen-lua`, `open-shen-types`, plus `bevy_ecs` for its derive macros and `tracing`) only:
+`open-shen-lua`, `open-shen-types`, plus `bevy_ecs` for its derive macros and `tracing`) only.
+`open-shen-script-world-dungeon` also depends on `open-shen-player-core`, for
+`dungeon_records::check_enter` (`EnterPersistentDungeon`) and `roster_dungeons`
+(`GetOpeningDungeonListByRosterId`): an orchestrator pick pending human review.
 
 | Binding crate | Provider | Modules |
 |---|---|---|
@@ -1619,6 +1622,13 @@ adds the core's and `open_shen_world_dungeon::PLUGIN`, and `init_world` pushes i
 | `CauseDungeonSuccess` | `()` | 050's `settle(world, scene, DungeonOutcome::Success)` | 0; -1 outside a dungeon scene |
 | `CauseDungeonFail` | `()` | 050's `settle(world, scene, DungeonOutcome::Fail(FailReason::Script))` | 0; -1 outside a dungeon scene |
 | `GetDungeonId` | `()` | the scene's `DungeonScene.def.id` | the dungeon id; 0 outside a dungeon scene (`OrZero`) |
+| `ActivateDungeonCheckPoint` | `(point_id)` | 050's `activate_check_point` | 0, and 0 outside a dungeon scene; -1 on a refusal |
+| `GetDungeonTransaction` | `()` | `DungeonScene.transaction` | the string; `""` outside a dungeon scene |
+| `GetDungeonTeamPlayerNum` | `()` | `DungeonScene.team` size | the count; 0 outside a dungeon scene (`OrZero`) |
+| `EnterPersistentDungeon` | `(uid, dungeon_id, {pos, rot})` | 057's `dungeon_records::check_enter`, then 050's `enter` with `arrival` | 0, or the entry's retcode; -1 on a pre-check |
+| `GetOpeningDungeonListByRosterId` | `(roster_id)` | 057's `dungeon_records::roster_dungeons` | the ids ascending; `{}` |
+| `TowerCountTimeStatus` | `(is_stop)` | 050's `tower::count_time` | 0, and 0 outside a dungeon scene; -1 on a refusal |
+| `TowerMirrorTeamSetUp` | `(tower_team_id)` | 050's `tower::set_up_team` | 0; -1 on a refusal |
 
 - An instance already settled answers 0 and changes nothing: official logs "dungeon is already
   finished" and still returns 0, and 050's `settle` ignores a second call past `Running`.
@@ -1627,33 +1637,40 @@ adds the core's and `open_shen_world_dungeon::PLUGIN`, and `init_world` pushes i
   (agent, an open 050 task).
 - `GetDungeonId` is `Reference` (AstaPS only, never called by the 7.1-era scripts); its 0 outside
   a dungeon is AstaPS's (agent).
-- Not bound, each waiting on its provider (the "Unbuilt names by milestone" rows):
-  - `ActivateDungeonCheckPoint(context, point_id)` (62 calls): official answers 0 outside a
-    dungeon scene, activates a `DungeonWayPoint` of the scene (with its notify) or else a
-    `DungeonSlipRevivePoint`, else -1. 050's `activate` is private and needs a player in the
-    instance; it waits on a public scene-keyed activation in 050.
-  - `GetDungeonTransaction(context)` (11 calls, each into `MarkGroupLuaAction`): official
-    `DungeonScene::transaction_`, `"<dungeon_id>-<owner_uid>-<now>-<counter>"` made at init, `""`
-    outside a dungeon; 050 keeps no transaction.
-  - `GetDungeonTeamPlayerNum(context)`: official `team_uid_set_` size, the creator and the team
-    fixed at entry, 0 outside a dungeon; 050's `DungeonScene.players` drops a player who leaves,
-    so it waits on 050 keeping the entry set. No 7.1-era call.
-  - `EnterPersistentDungeon(context, uid, dungeon_id, {pos, rot})` (1 call): official needs the
-    uid in the frame's scene and not transferring, a persistent dungeon, a `pos`, then runs the
-    whole `PlayerDungeonComp::enterDungeon` (player-side checks included) with the param position
-    as the arrival; 050's `EnterPlan` has no arrival position and the player half is the seam's
-    (032).
-  - `GetOpeningDungeonListByRosterId(context, roster_id)` (1 call): the scene owner's
-    `PlayerDungeonComp::getDungeonSetByRosterID`, a player-side read no crate holds.
-  - `TowerCountTimeStatus(context, is_stop)`, `TowerMirrorTeamSetUp(context, tower_team_id)`:
-    050's tower runtime (`tower.rs`, `TowerRun`) is not built.
+- The later seven, each checked against official 3.4 `script_lib.cpp`:
+  - `ActivateDungeonCheckPoint` (62 calls): 0 outside a dungeon scene (official logs and returns
+    0), else 050's `activate_check_point`, -1 on its `Err`.
+  - `GetDungeonTransaction` (11 calls, each into `MarkGroupLuaAction`).
+  - `GetDungeonTeamPlayerNum`: the entry team, not the live player list. No 7.2 call.
+  - `EnterPersistentDungeon` (1 call): -1 when the uid is not in the frame's scene or is in a
+    transfer, the dungeon has no row or its scene is not `SCENE_SUB_TYPE_PERSISTENT_DUNGEON`, or
+    the table has no whole `pos`; a missing `rot` is zero. Then official runs the whole
+    `enterDungeon` from the frame's scene with point 0: 057's player check, then 050's `enter`
+    for that player alone with `arrival`, returning the refusal's retcode. The one 7.2 call passes
+    the selected option as the uid and dungeon 0, so it always answers -1.
+  - `GetOpeningDungeonListByRosterId` (1 call): -1's `{}` without the world owner in the world;
+    else official `getDungeonSetByRosterID` over `DungeonRosterConfigData` (017) and the wall
+    clock in `DailyRules`' zone.
+  - `TowerCountTimeStatus` (34 calls): 0 outside a dungeon scene, else `count_time`.
+  - `TowerMirrorTeamSetUp` (234 calls, all team 2): -1 without the world owner in the world, else
+    `set_up_team` on the frame's scene.
 - Tests (`dungeon.rs`, through Lua on a world from the real plugins, a `DungeonScene` on the
   group's scene): `cause_dungeon_success_and_fail_are_minus_one_outside_a_dungeon_scene`,
   `cause_dungeon_success_settles_a_running_instance_once` (a second call and a later fail answer
   0 and leave `Settled(Success)`, one `DungeonSettled`),
   `cause_dungeon_fail_settles_a_running_instance_as_a_script_fail`,
   `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled`,
-  `get_dungeon_id_reads_the_scenes_instance_and_0_elsewhere`.
+  `get_dungeon_id_reads_the_scenes_instance_and_0_elsewhere`;
+  `activate_dungeon_check_point_answers_0_off_a_dungeon_and_minus_1_for_a_bad_point`,
+  `activate_dungeon_check_point_activates_a_way_point_once_and_a_slip_point`,
+  `get_dungeon_transaction_and_team_player_num_read_the_instance`,
+  `enter_persistent_dungeon_refuses_with_minus_1_before_entering`,
+  `enter_persistent_dungeon_answers_the_entry_retcode`,
+  `enter_persistent_dungeon_answers_0_and_lands_at_the_given_place`,
+  `get_opening_dungeon_list_by_roster_id_reads_the_week_pool`,
+  `tower_count_time_status_answers_official_codes`,
+  `tower_mirror_team_set_up_is_minus_1_off_a_tower_level`,
+  `tower_mirror_team_set_up_answers_0_for_a_chosen_team`.
 - The facade feature `script-world-dungeon` (022, in `all-scripts`) turns on the game's feature of
   the same name, which registers this `PLUGIN` after `script-world-gadget` in `stock_plugins`
   (030).
@@ -1872,12 +1889,6 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `GetGadgetAbilityFloatValue`, `GetGadgetAbilityUIntValue`, `GetMonsterAbilityFloatValue` | 044 ability values | M3 |
 | `UnfreezeGroupLimit` | the scene point group limit (official `Scene::unfreezeGroupLimit`: the scene's `group_unlimit_point_set` and `UnfreezeGroupLimitNotify`, 057's scene points) | M5 |
 | `ChangeToTargetLevelTagWithParamTable`, `GetCurrentLevelTagVec`, `IsLevelTagChangeInCD` | their official bodies read against `ChangeToTargetLevelTag`'s cooldown (`fns/level_tag.rs`) and 017's `LevelTagGroupsRow`; outside the follow-up batch | M5 |
-| `ActivateDungeonCheckPoint` | a public 050 activation of a way or slip revive point by scene, with the way point notify (`points.rs`' `activate` is private and keyed by player) | M7 |
-| `GetDungeonTransaction` | 050 keeping official `DungeonScene::transaction_` on the instance | M7 |
-| `GetDungeonTeamPlayerNum` | 050 keeping the entry team uid set (official `team_uid_set_`) apart from `DungeonScene.players` | M7 |
-| `EnterPersistentDungeon` | an arrival position on 050's `EnterPlan` and the seam's player-side entry checks (032) | M7 |
-| `GetOpeningDungeonListByRosterId` | a player-side dungeon roster read (official `PlayerDungeonComp::getDungeonSetByRosterID`) | M7 |
-| `TowerCountTimeStatus`, `TowerMirrorTeamSetUp` | 050's tower runtime (`tower.rs`, `TowerRun`) | M7 |
 | `CreateFoundation`, `CreateFoundations` | 051 multistage play | M8 |
 | `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`) | M8 |
 | `GadgetPlayUidOp`, `GetGadgetPlayUidValue`, `SetGadgetPlayUidValue` | gadget play uid values (official `GadgetPlayComp`, 051) | M8 |
@@ -1956,7 +1967,7 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
   also prints the called names that are `Unrecovered` or not in the catalogue.
 - `open-shen-script-player-quest` `quest.rs`: `add_quest_progress_notifies_only_the_scene_owner`,
   `add_quest_progress_with_an_empty_key_returns_minus_one`.
-- `open-shen-script-world-dungeon` `dungeon.rs`: the five tests under "M7 dungeon bindings".
+- `open-shen-script-world-dungeon` `dungeon.rs`: the thirteen tests under "M7 dungeon bindings".
 - `open-shen-script-world-play` `gallery.rs` and `seal.rs`: the twelve tests under "M8 play
   bindings".
 - `open-shen-script-feature-exploration` `blossom.rs` and `owner.rs`: the ten tests under "M8
@@ -2109,17 +2120,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   as designed under "M7 dungeon bindings"; tests first.
 - [x] The `script-world-dungeon` facade feature in `all-scripts` (022) and the game registering
   `open_shen_script_world_dungeon::PLUGIN` after `script-world-gadget`'s (030).
-- [ ] `ActivateDungeonCheckPoint`, once 050 has a public scene-keyed activation of a way or slip
-  revive point with the way point notify.
-- [ ] `GetDungeonTransaction`, once 050 keeps official `DungeonScene::transaction_` on the
-  instance.
-- [ ] `GetDungeonTeamPlayerNum`, once 050 keeps the entry team uid set apart from
-  `DungeonScene.players`.
-- [ ] `EnterPersistentDungeon`, once 050's `EnterPlan` carries an arrival position and the seam
-  runs the player-side entry checks (032).
-- [ ] `GetOpeningDungeonListByRosterId`, once a crate holds the player-side dungeon roster read.
-- [ ] `TowerCountTimeStatus` and `TowerMirrorTeamSetUp`, once 050's tower runtime (`tower.rs`,
-  `TowerRun`) is built.
+- [x] `ActivateDungeonCheckPoint`, `GetDungeonTransaction`, `GetDungeonTeamPlayerNum`,
+  `EnterPersistentDungeon`, `GetOpeningDungeonListByRosterId`, `TowerCountTimeStatus` and
+  `TowerMirrorTeamSetUp`, as designed under "M7 dungeon bindings"; tests first.
 - [x] Copy 040's eye-prop guard with the eye point bindings.
 - [x] `CreateGather`, `CreateMonsterByConfigIdByPosByBornType` (and `ByPos` through it, all
   monster creates as script spawns), `ResetGadgetStateByConfigId` on 048's `reset_state`,
@@ -2742,3 +2745,20 @@ unless a binding crate is named; they exercise 046 and 048 too):
   to 15 and 17 to 21 (16 is never unlocked); blank lines per the whitespace rules; 039 and 041
   name the instance forces. Two more unticked in-game checks (world-dungeon replay, world-scene
   relog).
+- [11-21-2026] (21:58:07) On `feat/script-dungeon-tower-bindings`: `ActivateDungeonCheckPoint`,
+  `GetDungeonTransaction`, `GetDungeonTeamPlayerNum`, `EnterPersistentDungeon`,
+  `GetOpeningDungeonListByRosterId`, `TowerCountTimeStatus` and `TowerMirrorTeamSetUp` in
+  `open-shen-script-world-dungeon`, as designed under "M7 dungeon bindings", each against
+  official 3.4 `script_lib.cpp`; every M7 dungeon name is now bound. Pick (agent):
+  `EnterPersistentDungeon` enters the player alone, without official's candidate team lookup. The
+  eight binding tests seen failing on `todo!()` first; three unticked in-game checks on
+  `dungeon.rs` (dungeon 103's way point, roster 1's entrance gadget, floor 5's team change), not
+  run.
+- [11-21-2026] (22:35:18) Review fixes on `feat/script-dungeon-tower-bindings`: the Crates
+  paragraph now names script-world-dungeon's `open-shen-player-core` dependency, an orchestrator
+  pick pending human review (kept rather than moving `GetOpeningDungeonListByRosterId` to the
+  core, since `EnterPersistentDungeon`'s `check_enter` needs it too). Tests
+  `tower_mirror_team_set_up_answers_0_for_a_chosen_team` and
+  `enter_persistent_dungeon_answers_0_and_lands_at_the_given_place` cover the success answers
+  (seen failing under a broken binding); the test list names the real way point test. The roster
+  in-game check now gives the quest commands that reach suite 2. Not run in-game.

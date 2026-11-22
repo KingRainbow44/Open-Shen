@@ -2,6 +2,7 @@
 
 mod entry;
 mod persist;
+mod roster;
 mod weekly_boss;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,6 +18,7 @@ use crate::item::{ActionReason, grant_or_mail};
 
 pub use entry::entry_info;
 pub use persist::DUNGEON_RECORDS;
+pub use roster::roster_dungeons;
 pub use weekly_boss::{
     WeeklyBossCost, WeeklyBossRules, count_weekly_discount, is_weekly_boss_chest, week_day,
     weekly_boss_cost,
