@@ -32,10 +32,11 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
 - `src/cook.rs`: `Cooking`, `PlayerCookReq` (open state 9, auto quality, specialty replacement,
   extra dishes, proficiency), `PlayerCookArgsReq`, `CookDataNotify`, and `ability_cook`, which
   answers `FAIL`.
-  - [ ] **In-game:** run `openstate 9 1`, `give 100064 2`, `give 100012 2` and
+  - [ ] **In-game:** run `openstate 9 1`, `give 100064 4`, `give 100012 4` and
     `tp 2683 200 -1642 3` (scene 3, Mondstadt); at the cooking pot by the Good Hunter, cook Sweet
-    Madame manually and hit the perfect zone; the dish arrives, proficiency rises by one (the
-    code raises it on a perfect cook only) and 2 Fowl and 2 Sweet Flower are taken.
+    Madame manually and hit the perfect zone; the dish arrives, proficiency rises by one and 2
+    Fowl and 2 Sweet Flower are taken. Cook it again outside the perfect zone; the dish arrives
+    and proficiency stays put (official 3.4 raises it only on a perfect, quality 3, cook).
   - [ ] **In-game:** on a recipe at full proficiency, auto-cook five; five dishes arrive with no
     minigame. On a recipe below full, the auto option is refused.
   - [ ] **In-game:** cook a character's specialty recipe with that character selected; at least
