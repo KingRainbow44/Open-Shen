@@ -249,6 +249,7 @@ pub enum CommandError {
 | `grouplink` | | `grouplink register <bundle_id> <activity_id> \| grouplink unregister <bundle_id> [force] \| grouplink activate\|finish <bundle_id> \| grouplink clear` | `command.grouplink` | Online | custom | 069 (with `feature-exploration`) |
 | `actdungeon` | | `actdungeon effigy <challenge_id> <difficulty> [condition_id...] \| actdungeon effigy2 <level_id> <difficulty> [skill_no] \| actdungeon slab <dungeon_index> <difficulty> [condition_id...] \| actdungeon fungus <dungeon_id> \| actdungeon fungusplot <dungeon_id> <fungus_id...>` | `command.actdungeon` | Online | custom | 062, 032 |
 | `fungus` | | `fungus capture\|cultivate <fungus_id>` | `command.fungus` | Online | custom | 062 |
+| `hideandseek` | | `hideandseek start <map_id> \| hideandseek endstage \| hideandseek end` | `command.hideandseek` | Online | custom | 062, 051, 032 |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
 
 Limits checked by the parsers (agent): `count` 1 to 1,000,000 for items and 1 to 50 for spawns;
@@ -1295,3 +1296,20 @@ None.
 - [11-22-2026] (04:16:06) On `feat/script-fungus-fighter-bindings`: `actdungeon fungus|fungusplot`
   and `fungus` as designed, behind the game's `feature-activity`. Parser tests seen failing on
   `todo!()` first. Not run in-game.
+- [11-22-2026] (06:07:08) Design, for 051's hide and seek kind (`feat/script-hide-and-seek-bindings`): new
+  stock `hideandseek start <map_id> | hideandseek endstage | hideandseek end` (node
+  `command.hideandseek`, Online, custom, with `feature-activity`), official GM `HIDE_AND_SEEK`
+  `START`, `END_STAGE` and `END`: `start` runs 032's `start_hide_and_seek` and replies
+  `hide and seek play <index> started on map <map_id>`, else `hide and seek refused: <retcode>`;
+  `endstage` ends the target's world's running play's stage as a success and `end` ends the play
+  as failed, both replying `no hide and seek play is running` without one. Test:
+  `hideandseek_parses_each_action_and_refuses_a_bad_line`.
+- [11-22-2026] (10:50:48) Design change, same branch: `hideandseek` needs world-play as well as
+  feature-activity (032's seam module is behind both); `endstage` replies `hide and seek stage
+  ended`, `end` replies `hide and seek play ended`.
+- [11-22-2026] (10:50:48) Built `hideandseek` on `feat/script-hide-and-seek-bindings` as designed, behind
+  world-play and feature-activity; the parser test written alongside the code. Not run in-game.
+- [11-22-2026] (11:14:13) Review fix on `feat/script-hide-and-seek`: `hideandseek end` during the
+  play's `Settle` stage ends nothing and replies `hide and seek play is settling`, as official
+  `handleExceptionQuitSettle` settles only up to the seek. In-game check added unticked on
+  world-play's index; not run.

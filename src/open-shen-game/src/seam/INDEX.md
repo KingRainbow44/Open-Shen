@@ -184,6 +184,12 @@ and info hooks, and the moderation callout.
     admin and log back in within 20 s (the world still asleep); the wish menu no longer shows it.
   - [ ] **In-game:** with a banner open, make a pull, then open the history from the wish menu;
     the page lists the pull instead of the session expired message.
+- `hide_and_seek.rs`: With world-play and feature-activity, official `startHideAndSeekByGm`
+  (`start_hide_and_seek`: the opening `HIDEANDSEEK` or `ACTIVITY_CLOSE`, the world owner or
+  `DRAFT_NOT_IN_MY_WORLD`, a big world scene, the map row, 2 to 4 world players with the lowest
+  uid as hunter, else `FAIL`; 062's counter, then 051's `start`), `running_play`, and
+  `HideAndSeekEnded` clearing the owner's activity while it holds that play index and no play of
+  it runs. Its in-game check is on world-play's index.
 - `home.rs`: With world-home and feature-home, 052's arrangement, comfort, level and merchant
   events routed to the owner's player side (here or through the locator), 075's first realm,
   unlocks and friend option into the loaded home world or `RuntimeEnv::home_pending` (the latest
@@ -284,7 +290,7 @@ and info hooks, and the moderation callout.
   `check_use` on the `UseTargets` built from the field, `Life` and `satiation_full`, then
   `consume` with each `ItemEffect` applied through world-combat: `add_energy` (reason
   `ENERGY_BALL`, the item id), `change_stamina`, `heal` (reason `AddItem`) on the living targets,
-  `revive` (reason `AddRevive`, at least 1 HP), `add_team_buff`, `add_avatar_buff` and
+  `revive` (reason `AddRevive`, `ReviveHp::Kept`), `add_team_buff`, `add_avatar_buff` and
   `add_satiation`.
   - [ ] **In-game:** with a Pyro avatar on the field and an empty burst, eat a Pyro energy dish
     (102001); the Pyro avatar's burst gauge rises and the off-field avatars get less or none.
@@ -293,6 +299,9 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** on the quest that hands out 100145, use it from the bag; it leaves the bag
     and the response carries retcode 0 (its heal is 0 HP).
   - [ ] **In-game:** revive a fallen avatar with Teyvat Fried Egg.
+  - [ ] **In-game:** let an avatar fall (godmode off @<uid>, spawn monster 21010101 1 60 @<uid>,
+    killall @<uid> once it falls), eat a Teyvat Fried Egg on it from the bag; its HP reads
+    exactly 100.
 - `mist_trial.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_MIST_TRIAL` kind
   whose `on_start` is official `MistTrialGallery::onStart`: the owner's opening mist trial level
   row (062's `opening_schedule` and `level`) for the gallery's dungeon, its

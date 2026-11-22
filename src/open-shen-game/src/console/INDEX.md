@@ -45,7 +45,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `kick`, `list`, `announce`,
   `mail`, `recharge`, `permission`, `openstate`, `relog`, `avatar`, `weather`, `grouplink`,
-  `home`, `actdungeon`, `fungus`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
+  `home`, `actdungeon`, `fungus`, `hideandseek`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `openstate` runs as a
   custom command, `all` as one
   `OpenStateUpdateNotify` of every stored state; `relog` (alias `reconnect`) is custom too and
@@ -63,7 +63,10 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   script-feature-activity's index, `amusement`'s on world-play's); `fungus capture|cultivate <fungus_id>`, with
   feature-activity, is custom, official GM `FUNGUS_FIGHTER` over feature-activity's
   `capture_by_gm` and `cultivate_by_gm` (its checks are on feature-activity's and
-  script-feature-activity's indexes).
+  script-feature-activity's indexes); `hideandseek start <map_id>|endstage|end`, with world-play
+  and feature-activity, is custom, official GM `HIDE_AND_SEEK` over the seam's
+  `start_hide_and_seek` and `running_play`, `end` leaving a settling play alone (its checks are
+  on world-play's index).
   - [ ] **In-game:** with two clients logged in, type `announce 30 Restart in five minutes` on
     the game server's stdin; both clients show the text as a banner.
   - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives

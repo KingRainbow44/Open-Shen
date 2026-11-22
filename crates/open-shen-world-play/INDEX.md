@@ -1,7 +1,8 @@
 # Index of `open-shen-world-play/`
 
 The world side of scene minigames (plan 051): galleries with their progress and kinds, seal
-battles on seal gadgets, and multistage plays with the char amusement and mechanicus kinds.
+battles on seal gadgets, and multistage plays with the char amusement, hide and seek and
+mechanicus kinds.
 
 ## Notes
 
@@ -11,7 +12,8 @@ battles on seal gadgets, and multistage plays with the char amusement and mechan
 
 - `src/error.rs`: `PlayError` and its retcodes.
 - `src/events.rs`: `GalleryStarted`, `GallerySettled` (one per gallery player still in the world),
-  `SealBattleEnded`, `CharAmusementTeamSwitch` (the game seam lends the trial avatars).
+  `SealBattleEnded`, `CharAmusementTeamSwitch` (the game seam lends the trial avatars),
+  `HideAndSeekEnded` (the game seam clears the owner's activity for that play index).
 - `src/gallery/ability.rs`: Official `BaseGallery`'s ability groups over world-ability's
   `attach_ability_groups`, one refresh per list: `GroupChange`, `change_selectable_group` (`FAIL` off a running gallery
   or past the row's selectable list; the listed uids, or all, among the gallery's players in its
@@ -61,7 +63,8 @@ battles on seal gadgets, and multistage plays with the char amusement and mechan
 - `src/gallery/progress.rs`: Official `GalleryProgress`: thresholds from 0, the stage rule, clamp
   to full, `NoDegrade`, `ScoreType`, `ProgressStep`.
 - `src/gallery/revive.rs`: The scene's `AfterLastValid` `ReviveOverride` from the first running
-  gallery (a prepare included) whose revive point is a `points` entry of its loaded group.
+  gallery (a prepare included) whose revive point is a `points` entry of its loaded group;
+  `point` also finds hide and seek's born points.
 - `src/handlers.rs`: `InterruptGalleryReq` and `GetAllSceneGalleryInfoReq` (7.2 ids 29535, 346).
   - [ ] **In-game:** quit a single-player gallery from its in-UI exit button; it stops at once and
     the result screen shows the interrupt result.
@@ -80,18 +83,37 @@ battles on seal gadgets, and multistage plays with the char amusement and mechan
     5311 (scene 51008) loads, the wait screen names the first minigame (level 9, football
     gallery 28009) and lists the lent trial avatars, and after the 40 second preview the
     player is moved into the football room.
+- `src/multistage/hide_and_seek.rs`: Official `HideAndSeekMultistagePlay`, reduced: `start` (the
+  map row, 2 to 4 players, the group registered for the owner and unregistered on a refusal),
+  `HideAndSeekPlay` (hunter, born order, entered players, own stage), `prey_uids`, `camp`,
+  `find`, the stage chain prepare, pick, hide, seek, settle on the map's durations, the born
+  point transfers at prepare, the gallery from hide to seek's end, the end when too few entered,
+  the info oneof, `entered` from `TransferFinished` before hide, and `HideAndSeekEnded` (also on
+  a stale drop, which leaves the group registered and loaded).
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5111001 5111
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; with a second player in the owner's world, both
+    `tp 1970 211 -885 3`, then the owner runs `hideandseek start 1001039` in chat; both players
+    are moved onto group 133002118's born points (hunter at x 1970, z -885), the client shows
+    the multistage countdowns 10, 70, 40, 240 and 20 seconds in turn, gallery 7055 starts at the
+    hide stage, and the play ends after the settle countdown.
+  - [ ] **In-game:** same setup; during the settle countdown the owner runs `hideandseek end`;
+    it replies `hide and seek play is settling` and the play still ends when the countdown runs
+    out.
 - `src/multistage/mechanicus.rs`: Official `MechanicusMultistagePlay`'s init, points and end:
   `MechanicusPlay` (`rounds`, `init_building_points`, points by uid, the monster pool), its init
   (a dungeon scene, both params, every uid in the scene), `add_building_points` (official's
   not-in-battle, overflow and too-few refusals), the pool, and `on_end` feeding world-dungeon's
   `MultistageEnded` to the scene's dungeon; its build, kill and card stages are refused.
 - `src/multistage/mod.rs`: Official `SceneMultistagePlay` and `SceneMultistagePlayComp`:
-  `MultistageKind` (types 1 and 7), `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`
+  `MultistageKind` (Lua builds types 1 and 7, type 3 is `hide_and_seek::start`'s),
+  `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`
   (official refusals), `find`, `start_stage` (the kind's init first, the stage timer on the
   scene clock), `end_stage`, `end`, the play and uid values, `MultistagePlayInfoNotify`, the
-  stage end and end notifies, the stage start and end group events and the despawning hook; a
+  stage end and end notifies, the stage start and end group events (a kind's own stage as
+  `param2`, the end's raised after the kind moved on) and the despawning hook; a
   play whose group was loaded again is stale (dropped by the next `init` or its timer, never
-  found, raising nothing), standing in for official `onGroupRemove`.
+  found, raising nothing), standing in for official `onGroupRemove`; custom: a dropped hide and
+  seek one sends `HideAndSeekEnded`, where official only clears it.
   - [ ] **In-game:** after `actdungeon amusement 1` in dungeon 5311, win the first minigame
     (reach its target); the wait screen returns naming level 11 (brick wall gallery 28011) with
     the stage counter at 2.
@@ -112,7 +134,8 @@ battles on seal gadgets, and multistage plays with the char amusement and mechan
   event probes, a seal gadget, revive point 901), a second world scene, eight gallery rows (a
   home one, a prepared luminance one, a handball one and a char amusement football one among
   them; `TIMED` with all four ability group lists), five test ability groups, char amusement
-  stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3, players
-  entering through the handshake, `wipe_team`.
+  stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3, hide and
+  seek map 1001039 on group 9 with born points 902 to 905 and gallery 7055, a variant with
+  group 9 `dynamic_load`, players entering through the handshake, `wipe_team`.
 - `tests/pack.rs`: Every gallery type of the pack named by `OPEN_SHEN_TEST_PACK` maps to a kind;
   row 19001's luminance stone params parse.
