@@ -1980,3 +1980,8 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   spot with the jump's rotation, as reason `ReloadTerrain`. Test
   `a_level_tag_jump_puts_each_scene_player_on_its_spot_with_the_rot` (three players, two spots,
   a skip-loading tag), seen failing first.
+- [11-21-2026] (23:13:00) The climate area state now exists (`climate.rs`, above); only the climate
+  meter is missing. 059's `MODIFY_CLIMATE_AREA` exec and this plan's `SetClimateArea` executor
+  can now call `modify_climate_area`, as official's quest exec calls
+  `Scene::modifyClimateAreaType` with a ratio of 0, which no meter reads yet. The climate area
+  files are server data (`079#scene-climate-areas`).

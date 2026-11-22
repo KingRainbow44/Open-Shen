@@ -1328,3 +1328,5 @@ In-game checks:
   `climate_areas_read_each_type_name_as_its_official_code`,
   `an_unknown_type_or_an_area_twice_fails_the_read` (both seen failing first), the fixture's
   scene 3 area and the real pack's scene 20114 `ColdMonster`.
+- [11-21-2026] (23:13:00) The climate area files are server data; the pack's 7.1-era set and how to
+  record the newer scenes' areas are in `079#scene-climate-areas`.
