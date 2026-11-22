@@ -15,7 +15,7 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
 - `src/achievement/claim.rs`: `TakeAchievementRewardReq` and `TakeAchievementGoalRewardReq`,
   granted per id with a refused bag check ending the loop, `goal_complete`, item lists merged as
   official `getMergedItemParamVec`.
-  - [ ] **In-game:** claim a finished achievement; the primogems arrive and the entry shows the
+  - [x] **In-game:** claim a finished achievement; the primogems arrive and the entry shows the
     claimed mark; relog and it stays claimed.
   - [ ] **In-game:** complete every achievement of a small category and claim the category
     reward; the reward arrives and the category shows claimed.
@@ -30,9 +30,9 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
     (Mondstadt waypoints, of 23) in the achievements menu, run `tp 2381 230 37 3` and step onto
     waypoint 34 (scene 3, x 2376, z 35) until it activates; 80031 shows one more.
   - [ ] **In-game:** after that, run `unlockmap`; achievement 80031 pops up as finished at 23.
-  - [ ] **In-game:** obtain 100 of material 101301 (console); achievement 81056 pops up as
+  - [x] **In-game:** obtain 100 of material 101301 (console); achievement 81056 pops up as
     finished and the next stage, 81057, shows 100 towards its 600 in the achievements menu.
-  - [ ] **In-game:** after that, log out and back in; no 81056 popup shows again and 81057
+  - [x] **In-game:** after that, log out and back in; no 81056 popup shows again and 81057
     still shows 100 towards its 600.
 - `src/codex/handlers.rs`: `QueryCodexMonsterBeKilledNumReq`, `ViewCodexReq` (newly viewed
   tutorials are read and their push tips rewarded together, official
