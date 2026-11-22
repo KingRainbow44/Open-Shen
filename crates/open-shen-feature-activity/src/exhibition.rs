@@ -97,6 +97,11 @@ impl PendingExhibition {
         }
     }
 
+    /// Drops `uid`'s held writes, for a play that ended without success.
+    pub fn forget(&mut self, uid: Uid) {
+        self.0.remove(&uid);
+    }
+
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -428,7 +433,7 @@ mod tests {
     }
 
     #[test]
-    fn pending_writes_reach_the_player_only_when_flushed() {
+    fn pending_writes_reach_the_player_only_when_flushed_and_never_once_forgotten() {
         let mut harness = Harness::new();
         let player = harness.player;
         let mut pending = PendingExhibition::default();
@@ -441,6 +446,9 @@ mod tests {
         assert_eq!(read(&harness, LEVEL), ExhibitionValue::default());
 
         pending.flush(&mut harness.world, UID, player);
+        pending.flush(&mut harness.world, UID, player);
+        pending.add(UID, LEVEL, ExhibitionField::Replaceable, 5);
+        pending.forget(UID);
         pending.flush(&mut harness.world, UID, player);
 
         assert_eq!(read(&harness, LEVEL).replaceable, 4);
