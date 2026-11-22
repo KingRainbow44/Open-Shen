@@ -1411,3 +1411,28 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   group's `Act_GI_Photo_MonsterClear` is 1.
 - **Recoverable:** partial (`isDefaultActivate` full, the drops and the variable name guess only).
 - **Recorded:** `[11-22-2026]` plans 053 and 069, `feat/script-group-link-bindings`.
+
+### Char amusement overall server fields
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`dungeon_context.rs`' `start_char_amusement`),
+  `051_WORLD_PLAY.md` (`multistage/char_amusement.rs`' `CharAmusementContext::new`),
+  `017_RESOURCES_TABLES.md` (`excel/char_amusement.rs`).
+- **Missing:** two columns of official `ActivityCharAmusementOverallExcelConfig`: `dungeon_id`
+  (the dungeon `createActivityDungeon` makes) and `level_list` (the pool a `STAGE_TYPE_RANDOM`
+  stage draws `randomLevelCount` levels from, by each level's `weight`, never two of one gallery
+  type). The 7.2 row and AstaPS-Resource's carry neither; their unnamed list (`DLNEDPNJPCH` in
+  7.2) holds the schedule's stage ids. The dungeon is derived instead (062), and a random stage
+  (5 and 10) is refused, so `CharAmuse_Main.lua` never runs one.
+- **Why server-side:** official reads both from its own `txt` copy of the overall table
+  (hk4e-sources `checkCharAmusementOverallConfig`, `rewriteCharAmusementOverallConfig`); the
+  client only shows the stage list.
+- **Packets:**
+  - `MultistagePlayInfoNotify` (down, 23302): `char_amusement_info.level_id` for each preview of a
+    random stage run (stage 5 of schedule 5099, 10 of 5141), during dungeon 5311 or 5312.
+  - `PlayerEnterSceneNotify` (down): the scene id entered from the draft of each schedule's
+    stages gives `dungeon_id` through `DungeonExcelConfigData.sceneId`.
+- **Derivation:** `dungeon_id` is the `DUNGEON_CHAR_AMUSEMENT` dungeon of the entered scene, one
+  recording per schedule. The pool is the union of every level id seen in random runs, many runs
+  per schedule; the weights stay the level rows' own.
+- **Recoverable:** partial (`dungeon_id` full; the pool only as complete as the runs seen).
+- **Recorded:** `[11-22-2026]` plans 051, 053 and 062, `feat/script-multistage-char-amusement-bindings`.

@@ -1420,3 +1420,13 @@ In-game checks:
 - [11-22-2026] (00:35:02) On `feat/script-effigy-channeller-bindings`: the effigy and slab tables as designed
   above; the V2 difficulty table reads 4 rows, as its key-0 row is dropped. Tests seen failing
   first.
+- [11-22-2026] (03:18:45) Design, for 053's multistage and char amusement bindings
+  (`feat/script-multistage-char-amusement-bindings`): `ActivityTables` gains `char_amusement`
+  (`CharAmusementTables`, `excel/char_amusement.rs`): `ActivityCharAmusementLevelExcelConfigData`
+  `levelId`, `galleryId`, `singleTarget`, `mpTarget`, `trialAvatarList`;
+  `ActivityCharAmusementStageExcelConfigData` `stageId`, `dayIndex`, `levelList`;
+  `ActivityCharAmusementOverallExcelConfigData` `scheduleId` (its `randomLevelCount` only serves
+  the random stages, which need the server-only pool). Lookup
+  `CharAmusementTables::level_of_gallery` (official `findLevelConfigByGalleryId`). The overall
+  row's `dungeon_id` and level pool are server-only (079#char-amusement-overall-server-fields).
+  Tests: the row shapes, and the real pack's counts (52, 14, 3).

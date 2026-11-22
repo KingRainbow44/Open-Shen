@@ -674,6 +674,36 @@ pub fn slab_camp_reward(tables: &ActivityTables, oneoff_dungeon: Option<DungeonI
   configs; 051's stage B `EFFIGY_CHALLENGE_V2` gallery. Each waits on its 7.2 command ids, and
   the 1.x and 2.x pages are gone from 7.2.
 
+### Char amusement dungeons (`dungeon_context.rs`, 053 batch 12)
+
+For 053's char amusement names. Official enters the dungeon from a draft
+(`PlayerDraftComp::onDraftProgressFinish`, `DRAFT_EXEC_CHAR_AMUSEMENT`, the draft row's `param`
+the stage id) through `CharAmusementActivity::createActivityDungeon`, then puts a
+`CharAmusementDungeonContext` on the dungeon. The context is world-play's (051), since its
+multistage play reads it; this crate checks the start and names the dungeon.
+
+```rust
+pub enum ActivityDungeon { /* .. */ CharAmusement { stage_id: u32 } }
+
+/// Official `createActivityDungeon`'s and the draft's checks.
+pub fn start_char_amusement(world: &World, player: Entity, stage_id: u32)
+    -> Result<DungeonStart, Retcode>;
+```
+
+- An opening `CHAR_AMUSEMENT` activity, else `ACTIVITY_CLOSE`; then `FAIL` for no overall row of
+  its schedule, no stage row, a stage whose `dayIndex` the schedule has not reached (official
+  `isOpenByStageId` on the stage data its daily refresh opens), or a stage with no `levelList`
+  (a random stage, whose pool is server-only).
+- The dungeon is the overall row's `dungeon_id` in official, a server-only field
+  (079#char-amusement-overall-server-fields). Here it is the `DUNGEON_CHAR_AMUSEMENT` dungeon on
+  the scene of the stage's first level's gallery (`FAIL` without one): 5311 on 51008 for schedule
+  5099's stages, 5312 on 47608 for 5141's, 5313 on 47609 for 5232's.
+- The seam enters it like the effigy starts, then calls 051's `insert_context` with the
+  instance's team. Entry is 034's `actdungeon amusement <stage_id>`; the draft route is not
+  built (`RunDraftExec` has no consumer, and the draft refuses activity execs).
+- Not built: the activity's detail info, stage records and `CharAmusementSettleNotify`, the
+  finish stage watcher event, and the lent trial avatars (051).
+
 ### Exhibitions (`exhibition.rs`)
 
 Official 3.4 `PlayerExhibitionComp`, for 053's exhibition bindings (human, 2026-11-21: every
