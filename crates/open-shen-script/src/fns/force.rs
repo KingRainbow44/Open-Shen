@@ -48,6 +48,7 @@ fn set_force(cx: &mut ScriptCx, force_id: u32, state: ForceState) -> Result<i64,
     }
 
     set_forces(cx.world, owner, root.id, &[force_id], state);
+
     Ok(status(true))
 }
 
@@ -98,6 +99,7 @@ mod tests {
             .map(|outbound| (outbound.to, outbound.packet))
             .collect();
         let log = harness.log();
+
         (harness, log, sent)
     }
 
