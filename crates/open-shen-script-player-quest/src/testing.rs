@@ -10,9 +10,9 @@ use open_shen_player_quest::state::QuestState;
 use open_shen_player_quest::{Gate, force_accept, state};
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    AbilityTables, AcceptData, AvatarTables, ItemTables, LogicType, MainQuestRow, OverlaySource,
-    QuestContent, QuestContentType, QuestTables, ResourcePack, SceneRow, SceneTables, SubQuestRow,
-    Table as ResourceTable, TypeName, WeaponTables,
+    AbilityTables, AcceptData, AvatarTables, GivingRow, GivingType, ItemTables, LogicType,
+    MainQuestRow, OverlaySource, QuestContent, QuestContentType, QuestTables, ResourcePack,
+    SceneRow, SceneTables, SubQuestRow, Table as ResourceTable, TypeName, WeaponTables,
 };
 use open_shen_types::{
     EntityCategory, EntityId, GroupId, Guid, MainQuestId, QuestId, SceneId, SceneType, Uid,
@@ -40,6 +40,8 @@ pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
 /// Finished by the Lua notify key `Q90101`.
 pub(crate) const QUEST: QuestId = QuestId(90101);
+/// A one-off gadget giving.
+pub(crate) const GIVING: u32 = 9304;
 const MAIN: MainQuestId = MainQuestId(901);
 const GROUP: u32 = 7;
 const BIG_WORLD: SceneId = SceneId(3);
@@ -58,8 +60,9 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
 
 const BLOCK: &str = "groups = { { id = 7, pos = { x = 150, y = 0, z = 150 } } }";
 
-/// `EVENT_LUA_NOTIFY` runs `action_call`.
+/// `EVENT_LUA_NOTIFY` runs `action_call`; gadget 5 is listed in no suite.
 const GROUP_7: &str = "\
+gadgets = { { config_id = 5, gadget_id = 70500000, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
 triggers = { { config_id = 100, name = \"call\", event = EventType.EVENT_LUA_NOTIFY, source = \"\",
     action = \"action_call\", trigger_count = 0 } }
 init_config = { suite = 1 }
@@ -142,12 +145,19 @@ fn quests() -> QuestTables {
         id: MAIN,
         ..MainQuestRow::default()
     };
-    QuestTables::new(
+    let mut tables = QuestTables::new(
         ResourceTable::from_rows("mains", vec![main]).unwrap(),
         ResourceTable::from_rows("subs", vec![sub]).unwrap(),
         ResourceTable::from_rows("chapters", Vec::new()).unwrap(),
         ResourceTable::from_rows("global vars", Vec::new()).unwrap(),
-    )
+    );
+    let giving = GivingRow {
+        id: GIVING,
+        giving_type: GivingType::Gadget,
+        ..GivingRow::default()
+    };
+    tables.giving.givings = ResourceTable::from_rows("givings", vec![giving]).unwrap();
+    tables
 }
 
 fn pack() -> ResourcePack {

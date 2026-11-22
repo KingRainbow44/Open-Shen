@@ -15,7 +15,13 @@ The binding crate for player-quest (plan 053): the quest state reads, `AddQuestP
   player in the frame's scene), `GetHostQuestState` (the scene owner, in the big world, rooms
   and `INVOLVE_ONLY_SINGLE` dungeons) and `AddQuestProgress` (player-quest's `lua_notify` for the
   scene owner only, -1 for an empty key), `FinishRandTask` (-1 without a group or outside the
-  big world, else 0: no rand task spawns, so no group is one's).
+  big world, else 0: no rand task spawns, so no group is one's), `ActiveGadgetItemGiving`
+  (player-quest's `activate_gadget` for the scene owner; -1 unless a block group script lists
+  that gadget config).
+  - [ ] **In-game:** enter dungeon 1139 (scene 20134) and let group 220134001 load near x 499,
+    z -1606; its `GROUP_LOAD` trigger activates gadget giving 10000101 on gadget 1001, and
+    interacting with that gadget opens the item giving panel. Waits on `ItemGivingReq`'s 7.2
+    command for the hand-in itself.
   - [ ] **In-game:** a quest step completed by a group script's quest progress (a puzzle inside
     a quest); the quest advances as soon as the puzzle is solved.
   - [ ] **In-game:** in co-op, the guest solves a puzzle in the host's world that reports quest
