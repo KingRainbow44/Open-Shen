@@ -1948,10 +1948,11 @@ The binding crate for feature-widget (072), shaped as the exploration one: `PLUG
 Official 3.4 `GadgetPlayComp` (051 owns it, 048 lists it). Every call goes through
 `findGadgetComp<GadgetPlayComp>`, and official adds that component only to a gadget whose group
 script entry carries a crucible config (`GadgetScriptConfig.crucible_config`, a non-empty
-`progress_stage_vec`, in `EntityMgr::addGadgetComp`). No 7.2 group script gadget carries one and
-its Lua key is not in the 3.4 decompile (`loadGroupGadgetScriptConfig` has no body), so no gadget
-here can hold a play (079 "Gadget play configs"). The component, its stage table and timers are
-not built; each name is bound to official's answer for a gadget without the component.
+`progress_stage_vec`, in `EntityMgr::addGadgetComp`). The Lua key is `crucible_config =
+{ duration, start_cd, progress_stage = { ... }, mp_play_id }` per AnimeGamesLua, but no 7.2 group
+script gadget carries one and no source holds the per-gadget values, so no gadget here can hold a
+play (`079#gadget-play-configs`). The component, its stage table and timers are not built; each
+name is bound to official's answer for a gadget without the component.
 
 | Name | Lua arguments | Official answer without the component |
 |---|---|---|
@@ -1965,6 +1966,8 @@ not built; each name is bound to official's answer for a gadget without the comp
 | `SetGadgetPlayUidValue` | `(group_id, config_id, uid, key, value)` | -1 |
 | `GadgetPlayUidOp` | `(group_id, config_id, {uid}, op, param_str, {param})` | -1 (also for an empty or unreadable uid list) |
 
+- `config_id` 0 is the context's own gadget, whatever `group_id` says, as official
+  `findGadgetComp` does.
 - A wrong argument answers the same value through `bind`. `ElemForce_Base.lua` passes
   `GadgetPlayUidOp` six arguments with a number as `param_str`; it is -1 either way.
 - 7.2 callers are controllers only: `Crucible.lua` (gadget 70330024, placed by no 7.2 group),
@@ -3058,8 +3061,12 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-22-2026] (00:17:15) `play.rs` in `open-shen-script-world-gadget` on
   `feat/script-gadget-play-bindings`: the nine gadget play calls, as designed under "M8 gadget
   play bindings", answer official's failure for a gadget without `GadgetPlayComp`, which no 7.2
-  gadget can get (079 "Gadget play configs"); the six `PLAY` catalogue rows move to the gadget
+  gadget can get (`079#gadget-play-configs`); the six `PLAY` catalogue rows move to the gadget
   crate and all nine fall back to official's failure values. `UploadCrucibleAbnormalPacket` and
   `UploadCrucibleSubmitPacket` stay unbound (commented-out post-3.4 calls). The three tests were
   seen failing first (unbound, then `todo!()`). One unticked in-game check on `play.rs`, blocked
   on group 133001413 loading; not run.
+- [11-22-2026] (01:15:26) Review fixes on `feat/script-gadget-play-bindings`: the crucible config's
+  Lua key is AnimeGamesLua's `crucible_config` (only its values are missing, 079 updated, with
+  `mp_play_id` read from `play_info.crucible_info`); `play.rs` words config id 0 as the calling
+  gadget, as official `findGadgetComp` resolves it. Component still unbuilt.
