@@ -2720,3 +2720,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `tests/pack.rs` covers every placed monument with a row (`IceControllerActive` and
   `RockController_CYJY` included). In-game check added on `ImmortalFire` torch 360001 of group
   133001360 (`Gather_FireFlower01`'s 70510002 is placed by no 7.2 group or world spawn).
+- [11-21-2026] (21:47:21) `UnlockForce` and `LockForce` built as designed under "Forces":
+  `fns/force.rs` in the core, world-scene's `InstanceForces`, `unlock_instance_force`,
+  `lock_instance_force`, `scene_forces` and `SceneKind::is_player_scene`, and 041's burst row
+  reading `scene_forces`. Tests seen failing first, then green. `CheckRemainGadgetCountByGroupId`
+  and `GetAvatarEntityIdByUid`, also named by the domain 1001 report, were already bound on main
+  (stage 1 gadget bindings and the M6 getters); only older run logs show them unbound. In-game
+  check on domain 1001 added to the core's index, unticked.
