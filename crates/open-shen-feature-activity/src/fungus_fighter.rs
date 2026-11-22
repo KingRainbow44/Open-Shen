@@ -28,7 +28,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start: register_open_camps,
     on_settle: unregister_camps,
     on_login: register_open_camps,
-    on_daily_refresh: register_open_camps,
+    on_daily_refresh,
     detail,
     ..ActivityKind::base(NewActivityType::FungusFighter)
 };
@@ -179,6 +179,12 @@ pub fn start_plot(
         context: ActivityDungeon::FungusFighter(context),
         revise_level: None,
     })
+}
+
+/// Official `onDailyRefresh` sends the info, so a stage opened today shows without a relog.
+fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
+    register_open_camps(world, player, activity);
+    send_info(world, player, activity);
 }
 
 /// Official registers each camp's bundle by a server-only exec; its `unlockDay` stands in (079).
@@ -630,5 +636,26 @@ mod tests {
                 .iter()
                 .all(|intent| intent.unload == GroupUnload::Now)
         );
+    }
+
+    #[test]
+    fn the_daily_refresh_sends_the_newly_open_stages() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+
+        day(&mut harness, 2);
+
+        let infos = harness.sent_of::<ActivityInfoNotify>();
+        let fungus = infos
+            .iter()
+            .filter_map(|notify| notify.activity_info.as_ref());
+        let fungus: Vec<_> = fungus.filter(|info| info.activity_id == FUNGUS).collect();
+        assert_eq!(fungus.len(), 1);
+        let Some(Detail::FungusFighterInfo(detail)) = &fungus[0].detail else {
+            panic!("no fungus fighter detail: {:?}", fungus[0].detail);
+        };
+        let mut trainings = detail.training_dungeon_detail_list.iter();
+        let late = trainings.find(|dungeon| DungeonId(dungeon.dungeon_id) == LATE_TRAINING_DUNGEON);
+        assert!(late.is_some_and(|dungeon| dungeon.is_open));
     }
 }
