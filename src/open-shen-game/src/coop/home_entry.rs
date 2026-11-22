@@ -1,15 +1,16 @@
 //! Entering a home on this game: the `EnterHome` executor, starting the home and its admission.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use open_shen_ecs::prelude::{
-    Entity, GameData, PlayerIndex, PlayerUid, Recipient, Registrar, Resource, WallClock, World,
-    WorldKind, WorldOwner, send,
+    Component, Entity, GameData, PlayerIndex, PlayerUid, Recipient, Registrar, Resource, WallClock,
+    World, WorldKind, WorldOwner, send,
 };
 use open_shen_feature_home::{EnterHome, EnterTarget};
 use open_shen_feature_match::match_state::MatchState;
 use open_shen_proto::game::{FriendEnterHomeOption, TryEnterHomeRsp};
-use open_shen_types::{PointId, Retcode, Uid};
+use open_shen_types::{PointId, Retcode, Uid, UnixMillis};
 use open_shen_world_combat::InCombat;
 use open_shen_world_home::HomeVisitorKicked;
 use open_shen_world_home::module::current_module;
@@ -30,6 +31,9 @@ use crate::save::{LeaveReason, leave_world};
 use crate::seam::home::apply_pending;
 use crate::seam::home_world::{OwnerFacts, apply_owner_facts, owner_facts};
 
+/// Official `checkTryEnterInfo` forgets a try after 10 s.
+const TRY_ENTER_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// Called by the seam's home glue, which only runs with both home plugins.
 pub(crate) fn register(r: &mut Registrar) {
     r.on_intent(enter_home);
@@ -47,6 +51,13 @@ pub(crate) fn home_key(owner: Uid) -> WorldKey {
 #[derive(Resource, Debug, Default)]
 struct HomeArrivals(BTreeMap<Uid, EnterTarget>);
 
+/// A `TryEnterHomeReq` waiting for its verdict; official `try_enter_home_uid_` and its time.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+struct TryingHome {
+    owner: Uid,
+    until: UnixMillis,
+}
+
 /// 075's intent, on the visitor's world: checks here, the verdict in the home, then the move.
 fn enter_home(world: &mut World, intent: EnterHome) {
     let EnterHome { uid, owner, target } = intent;
@@ -56,6 +67,12 @@ fn enter_home(world: &mut World, intent: EnterHome) {
     if let Err(refusal) = visitor_refusal(world, player, owner) {
         return answer(world, uid, owner, Err(refusal));
     }
+
+    let until = world
+        .resource::<WallClock>()
+        .now()
+        .saturating_add(TRY_ENTER_TIMEOUT);
+    world.entity_mut(player).insert(TryingHome { owner, until });
 
     let facts = (owner == uid).then(|| owner_facts(world, player));
     defer(world, move |cx| {
@@ -104,7 +121,9 @@ pub(crate) fn visitor_refusal(world: &World, player: Entity, owner: Uid) -> Resu
             params: blocking,
         });
     }
-    if is_entering(world, player) {
+    let now = world.resource::<WallClock>().now();
+    let trying = world.get::<TryingHome>(player);
+    if trying.is_some_and(|trying| now < trying.until) || is_entering(world, player) {
         return refuse(Retcode::HOME_IN_TRY_ENTER_PROCESS);
     }
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
@@ -231,16 +250,42 @@ pub(crate) fn judge_entry(
 
 /// Back on the visitor's world: the answer, then the move an allowed verdict starts.
 fn conclude(cx: &mut WorldCx<'_>, uid: Uid, owner: Uid, verdict: Result<(), Retcode>) {
-    let allowed = verdict.is_ok();
-    let outcome = verdict.map_err(|retcode| MpRefusal {
-        retcode,
-        params: Vec::new(),
-    });
+    let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    let Some(outcome) = settle(cx.world, player, owner, verdict) else {
+        return debug!("home verdict for {uid} without its pending try, dropped");
+    };
+    let allowed = outcome.is_ok();
     answer(cx.world, uid, owner, outcome);
     if allowed {
         let home = LeaveReason::Transfer(Target::Home(owner));
         defer(cx.world, move |cx| leave_world(cx, uid, home));
     }
+}
+
+/// Official `onServerTryEnterHomeRsp`: only the pending try's verdict, rechecked; `None` drops it.
+fn settle(
+    world: &mut World,
+    player: Entity,
+    owner: Uid,
+    verdict: Result<(), Retcode>,
+) -> Option<Result<(), MpRefusal>> {
+    let pending = world.get::<TryingHome>(player);
+    if pending.is_none_or(|pending| pending.owner != owner) {
+        return None;
+    }
+    world.entity_mut(player).remove::<TryingHome>();
+
+    let outcome = match verdict {
+        Ok(()) => visitor_refusal(world, player, owner),
+        Err(retcode) => Err(MpRefusal {
+            retcode,
+            params: Vec::new(),
+        }),
+    };
+
+    Some(outcome)
 }
 
 fn answer(world: &mut World, uid: Uid, owner: Uid, outcome: Result<(), MpRefusal>) {
@@ -399,6 +444,11 @@ mod tests {
         result.map_err(|refusal| refusal.retcode)
     }
 
+    fn trying(world: &mut World, player: Entity, owner: Uid) {
+        let until = NOW.saturating_add(TRY_ENTER_TIMEOUT);
+        world.entity_mut(player).insert(TryingHome { owner, until });
+    }
+
     fn set_option(world: &mut World, option: FriendEnterHomeOption) {
         let root = home_root(world).unwrap();
         world.get_mut::<HomeOwnerCard>(root).unwrap().enter_option = option.0 as u32;
@@ -447,6 +497,51 @@ mod tests {
         let refused = retcode(visitor_refusal(&world, player, HOST));
 
         assert_eq!(refused, Err(Retcode::HOME_IN_MATCH));
+    }
+
+    #[test]
+    fn a_second_try_waits_for_the_first_until_it_times_out() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        trying(&mut world, player, HOST);
+
+        let pending = retcode(visitor_refusal(&world, player, HOST));
+        let later = NOW.saturating_add(TRY_ENTER_TIMEOUT);
+        world.resource_mut::<WallClock>().set(later);
+        let expired = retcode(visitor_refusal(&world, player, HOST));
+
+        assert_eq!(pending, Err(Retcode::HOME_IN_TRY_ENTER_PROCESS));
+        assert_eq!(expired, Ok(()));
+    }
+
+    #[test]
+    fn a_verdict_without_its_pending_try_is_dropped() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+
+        let untried = settle(&mut world, player, HOST, Ok(()));
+        trying(&mut world, player, GUEST);
+        let other_home = settle(&mut world, player, HOST, Ok(()));
+
+        assert_eq!(untried, None);
+        assert_eq!(other_home, None);
+        assert!(world.get::<TryingHome>(player).is_some());
+    }
+
+    #[test]
+    fn an_allowed_verdict_is_refused_after_the_visitor_went_into_a_dungeon() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        trying(&mut world, player, HOST);
+        into_dungeon(&mut world, player, DungeonKind::Fight);
+
+        let settled = settle(&mut world, player, HOST, Ok(()));
+
+        assert_eq!(settled.map(retcode), Some(Err(Retcode::HOME_IN_DUNGEON)));
+        assert!(world.get::<TryingHome>(player).is_none());
     }
 
     #[test]
