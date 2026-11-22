@@ -232,7 +232,14 @@ fn on_countdown(world: &mut World, fired: Fired) {
     let Some(mut instance) = world.get_mut::<DungeonScene>(fired.owner) else {
         return;
     };
-    instance.phase = DungeonPhase::Closing;
+    let DungeonPhase::Settled(outcome) = instance.phase else {
+        warn!(
+            "dungeon {} countdown fired while {:?}",
+            instance.def.id, instance.phase
+        );
+        return;
+    };
+    instance.phase = DungeonPhase::Closing(outcome);
     instance.timers.countdown = None;
     let players = instance.players.clone();
 
