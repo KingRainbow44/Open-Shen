@@ -27,6 +27,8 @@ message ActivityRecordBin {
   bytes detail = 14;
   // Ascending cond id; official `cond_state_map_`.
   repeated CondOverrideBin cond_overrides = 15;
+  // Ascending push tips id.
+  repeated uint32 push_tips = 16;
 }
 
 message CondStateBin {

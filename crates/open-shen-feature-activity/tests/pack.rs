@@ -24,6 +24,8 @@ fn the_7_2_activity_tables_load_with_their_scrambled_cond_params() {
     assert_eq!(tables.conds.len(), 3063);
     assert_eq!(tables.watchers.len(), 4740);
     assert_eq!(tables.score_rewards.len(), 238);
+    assert_eq!(tables.push_tips.len(), 226);
+    assert_eq!(tables.treasure_seelie_regions.len(), 6);
     assert_eq!(unknown.count(), 183);
 
     // Post-3.4 play-level conds carry play names, so only 3.4 types must be numeric.

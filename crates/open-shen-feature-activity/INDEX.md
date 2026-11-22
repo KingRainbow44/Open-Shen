@@ -13,12 +13,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
 In-game checks need an operator `activity` calendar entry, set through admin.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_activity`.
-- `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin`, `CondStateBin` and
-  `CondOverrideBin`; pinned by `proto/schema.lock`.
+- `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
+  16), `CondStateBin` and `CondOverrideBin`; pinned by `proto/schema.lock`.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
-  older revision is ignored, and one wall timer refreshes every player at the next edge.
+  older revision is ignored, and one wall timer refreshes every player at the next edge;
+  `ActivityCalendar::schedule` and `schedule_day_index` for the `ScriptLib` schedule reads.
   - [ ] **In-game:** with the events menu open, set the scheduled activity's end one minute ahead;
     after it passes the activity shows as ended without relogging.
 - `src/cond.rs`: `CondCtx`, `eval_item` (official base cond types and the post-3.4 ones matched by
@@ -44,8 +45,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId` and `ActivityCondId`.
 - `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher, dungeon, cond and score reward
   ids to their activity.
-- `src/info.rs`: `ActivityInfo` (a finished one never ends after now) and the schedule list
-  built from a record.
+- `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)
+  and the schedule list built from a record.
 - `src/kind.rs`: `ActivityKind` (hooks, `base`), `ActivityKinds` from the builder, `KINDS` (none
   designed yet) and the type code lookup; a type with no 3.4 code runs on the base.
   - [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
@@ -82,8 +83,10 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/play.rs`: `PlaySettle`, `PlaySource`, `PlayOutcome`, `StartGallery` and
   `on_play_settled`, which hands a dungeon settle to its open activity's kind.
 - `src/proto.rs`: The generated save messages and the schema lock test.
+- `src/push_tips.rs`: `record`, official `tryRecordActivityPushTips`: an opening activity's tip
+  recorded once, then its `ActivityInfoNotify` listing every recorded tip as `START`.
 - `src/record.rs`: `Activities`, `ActivityRecord` with `is_opening` (the claim paths' window
-  check), and its phase, cond, anim, banner and override states.
+  check), and its phase, cond, anim, banner and override states and recorded push tips.
 - `src/save.rs`: The `feature-activity/activities` save part; a record of an activity missing
   from the pack is kept as written.
 - `src/score.rs`: `add_score` (no limit applied), `take_score_reward` and
