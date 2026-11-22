@@ -108,7 +108,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "AddBlossomScheduleProgressByGroupId" Activity EXPLORATION Official M8 Zero;
     "AddChallengeDuration" Challenge CORE Official M2 Zero;
     "AddChallengeProgress" Challenge CORE Official M2 Zero;
-    "AddChessBuildingPoints" Play PLAY Official M8 Zero;
+    "AddChessBuildingPoints" Play PLAY Official M8 MinusOne;
     "AddEntityGlobalFloatValueByConfigId" Entity ABILITY Official M3 Zero;
     "AddEntityGlobalFloatValueByEntityId" Entity ABILITY Official M3 Zero;
     "AddExhibitionAccumulableData" Activity ACTIVITY Official M8 MinusOne;
@@ -124,7 +124,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "AddGalleryProgressScore" Play PLAY Official M8 Zero;
     "AddIrodoriChessBuildingPoints" Play PLAY Official M8 Zero;
     "AddIrodoriChessTowerServerGlobalValue" Play PLAY Official M8 Zero;
-    "AddMechanicusBuildingPoints" Play PLAY Official M8 Zero;
+    "AddMechanicusBuildingPoints" Play PLAY Official M8 MinusOne;
     "AddPlayerGroupVisionType" Player CORE Official M6 Zero;
     "AddQuestProgress" Quest QUEST Official M5 Zero;
     "AddRegionRecycleProgress" Activity EXPLORATION Official M8 MinusOne;
@@ -173,8 +173,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "CreateChannellerSlabCampRewardGadget" Activity ACTIVITY Official M8 MinusOne;
     "CreateEffigyChallengeMonster" Activity ACTIVITY Official M8 MinusOne;
     "CreateFatherChallenge" Challenge CORE Official M2 Zero;
-    "CreateFoundation" Gadget GADGET Official M8 Zero;
-    "CreateFoundations" Gadget GADGET Official M8 Zero;
+    "CreateFoundation" Gadget PLAY Official M8 MinusOne;
+    "CreateFoundations" Gadget PLAY Official M8 MinusOne;
     "CreateGadget" Gadget GADGET Official M2 Zero;
     "CreateGadgetByConfigIdByPos" Gadget GADGET Official M2 Zero;
     "CreateGadgetByParamTable" Gadget GADGET Official M3 Zero;
@@ -253,7 +253,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetChannellerSlabLoopDungeonLimitTime" Activity ACTIVITY Official M8 MinusOne;
     "GetCharAmusementGalleryTarget" Play PLAY Official M8 Zero;
     "GetCharAmusementMultistagePlayGalleryIdVec" Play PLAY Official M8 EmptyTable;
-    "GetChessBuildingPoints" Play PLAY Official M8 MinusOne;
+    "GetChessBuildingPoints" Play PLAY Official M8 Zero;
     "GetChessMonsterPoolIdVecByRound" Play PLAY Official M8 EmptyTable;
     "GetCoinCollectGalleryPlayerSkillInfo" Play PLAY Official M8 EmptyTable;
     "GetConfigIdByEntityId" Entity CORE Recovered M2 MinusOne;
@@ -332,7 +332,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetLanternRiteValue" Activity ACTIVITY Official M8 Zero;
     "GetLevelTagNameById" Scene CORE Official M5 EmptyString;
     "GetLunaRiteSacrificeNum" Activity ACTIVITY Official M8 Zero;
-    "GetMechanicusBuildingPoints" Play PLAY Official M8 MinusOne;
+    "GetMechanicusBuildingPoints" Play PLAY Official M8 Zero;
     "GetMechanicusMonsterPoolVec" Play PLAY Official M8 EmptyTable;
     "GetMonsterAbilityFloatValue" Entity ABILITY Official M3 Zero;
     "GetMonsterAffixListByConfigId" Monster GADGET Official M2 EmptyTable;
@@ -458,7 +458,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetChainLevel" Activity CORE Official M8 MinusOne;
     "SetChallengeDuration" Challenge CORE Official M2 Zero;
     "SetChallengeEventMark" Challenge CORE Official M2 Zero;
-    "SetChessMystery" Play PLAY Official M8 Zero;
+    "SetChessMystery" Play PLAY Official M8 MinusOne;
     "SetCurFungusFighterTrainingParams" Activity ACTIVITY Official M8 MinusOne;
     "SetDarkPressureLevel" Activity STUB Official M8 Zero;
     "SetEntityServerGlobalValueByConfigId" Entity ABILITY Official M3 Zero;
@@ -488,8 +488,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetIsAllowUseSkill" Player ABILITY Official M3 Zero;
     "SetLanternRiteValue" Activity ACTIVITY Official M8 MinusOne;
     "SetLimitOptimization" Scene CORE Official M2 MinusOne;
-    "SetMechanicusChallengeState" Play PLAY Official M8 Zero;
-    "SetMechanicusMonsterPoolVec" Play PLAY Official M8 Zero;
+    "SetMechanicusChallengeState" Play PLAY Official M8 MinusOne;
+    "SetMechanicusMonsterPoolVec" Play PLAY Official M8 MinusOne;
     "SetMistTrialServerGlobalValue" Activity ACTIVITY Official M8 MinusOne;
     "SetMonsterBattleByGroup" Monster GADGET Official M2 Zero;
     "SetMonsterHp" Entity GADGET Official M3 Zero;
