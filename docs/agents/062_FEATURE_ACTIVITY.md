@@ -1001,8 +1001,10 @@ official `FungusFighterCaptureGallery::updatePlayerScore`: the update's `group_i
 `config_id` (either missing `FAIL`), the active group in the gallery's scene and its monster of
 that config (else `FAIL`), then `capture` for the gallery owner with the monster's id. Official
 also refuses a caller other than the scene owner; the score update carries no caller, and the
-capture Lua starts the gallery for the owner only. Test (`seam/fungus_fighter.rs`):
-`a_score_update_captures_the_named_monster_for_the_gallery_owner`.
+capture Lua starts the gallery for the owner only. Tests (`seam/fungus_fighter.rs`, the group
+and member lookups need a loaded group and stay an in-game check):
+`the_owner_captures_the_monster_while_the_activity_is_open`,
+`a_score_update_names_its_group_and_config_or_nothing`.
 
 ### Stub rule for world-side activity play
 
@@ -1437,7 +1439,7 @@ entry, set through admin):
 - [x] `expedition.rs`, the first `KINDS` entry, with the `on_login` and `on_daily_refresh`
   hooks, as designed under "Expedition challenges"; 017's challenge rows; tests first.
   - [ ] The expedition paths, assists and their requests; still stubbed.
-- [ ] `fungus_fighter.rs`, a `KINDS` entry, with the `FungusFighter` dungeon context and the
+- [x] `fungus_fighter.rs`, a `KINDS` entry, with the `FungusFighter` dungeon context and the
   capture gallery kind in 032's seam, as designed under "Fungus fighter"; 017's fungus rows;
   tests first.
   - [ ] Cultivation, renaming, the training runtime, round settle and snapshots; stubbed, no 7.2
@@ -1585,3 +1587,10 @@ None.
   017's `mist_trial_levels`, as designed under "Mist trial reads". Tests seen failing first. Not
   built: the rest of `MistTrialActivity`, its entry request included, so both in-game checks wait
   on it.
+- [11-22-2026] (04:16:06) For 053 batch 16 on `feat/script-fungus-fighter-bindings`:
+  `fungus_fighter.rs` (the `FUNGUS_FIGHTER` kind, its record detail, `capture`, the GM capture and
+  cultivate, `start_training`, `start_plot`, the detail lists) and `ActivityDungeon::FungusFighter`,
+  as designed under "Fungus fighter"; 032's seam registers the capture gallery kind and 034's
+  console drives the starts and the GM calls. Tests seen failing on `todo!()` first. Not built:
+  cultivation, renaming, the training runtime, round settle and snapshots (no 7.2 command for
+  their requests). In-game checks recorded unticked, not run.

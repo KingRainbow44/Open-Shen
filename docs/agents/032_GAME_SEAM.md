@@ -1962,5 +1962,9 @@ None.
 - [11-22-2026] (03:56:48) Design, for 062's fungus fighter kind (`feat/script-fungus-fighter-bindings`):
   `seam/fungus_fighter.rs` registers 051's `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose
   `update_score` captures the monster the update's `group_id` and `config_id` name for the
-  gallery owner (062's `capture`), as designed under 062's "Fungus fighter". Test:
-  `a_score_update_captures_the_named_monster_for_the_gallery_owner`.
+  gallery owner (062's `capture`), as designed under 062's "Fungus fighter". Tests:
+  `the_owner_captures_the_monster_while_the_activity_is_open`,
+  `a_score_update_names_its_group_and_config_or_nothing`.
+- [11-22-2026] (04:16:06) On `feat/script-fungus-fighter-bindings`: `seam/fungus_fighter.rs` as
+  designed, with world-play and feature-activity. Tests seen failing on `todo!()` first. The
+  capture through a running gallery is an unticked in-game check, not run.

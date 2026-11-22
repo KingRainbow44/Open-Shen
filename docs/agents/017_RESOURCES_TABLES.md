@@ -1446,3 +1446,5 @@ In-game checks:
   `lockedFungusIdList`) with `FungusTables::by_capture_monster`. Tests: the row shapes, and the
   real pack's 10, 5, 1, 10 and 6 rows (fungus 4 captured as 26090491 in camp 5, dungeon 8101 open
   on day 1 with fungus 1, 5, 9 and 10, plot 8116 locking 1, 3 and 4).
+- [11-22-2026] (04:16:06) Built as designed: `FungusTables` in `ActivityTables::fungus`
+  (`excel/fungus_fighter.rs`); the row and real pack tests seen failing on `todo!()` first.

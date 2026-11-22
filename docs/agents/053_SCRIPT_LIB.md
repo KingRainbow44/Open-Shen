@@ -2358,7 +2358,7 @@ frame's `owner_uid` in the world (official `Scene::getOwnPlayer` and
   `training_params_read_the_context_and_fail_as_three_zeros`,
   `set_training_params_writes_the_index_and_pool_into_the_context`,
   `set_training_params_refuses_a_missing_key_or_a_bad_pool`,
-  `valid_backup_fungus_is_empty_and_needs_the_activity`,
+  `valid_backup_fungus_is_empty_with_or_without_the_context`,
   `is_fungus_captured_reads_the_owners_record_and_is_minus_one_for_an_unknown_monster`.
 - In-game, on `fungus_fighter.rs` in the crate's `INDEX.md`: group 133301512 (scene 3) spawning
   its fungus only while activity 2017 is scheduled and the fungus is not captured, the training
@@ -2727,7 +2727,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] `effigy.rs` in `open-shen-script-feature-activity` with the eight names, as designed
   under "M8 effigy and slab bindings", on 062's `dungeon_context.rs`, 048's `GeneralReward` and
   032's entry; tests first.
-- [ ] `fungus_fighter.rs` in `open-shen-script-feature-activity` with the five names, as designed
+- [x] `fungus_fighter.rs` in `open-shen-script-feature-activity` with the five names, as designed
   under "M8 fungus fighter bindings", on 062's `fungus_fighter.rs`; tests first.
 
 ## Open questions
@@ -3576,3 +3576,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   gallery kind, whose start sets the floor level to 1 (062's `start_floor_level`, tests seen
   failing first); stale 044, 051 and 053 plan text matched to the build. The 8301 fail check
   stands: group 247201001 calls `FailMistTrialDungeonChallenge` on `EVENT_DUNGEON_ALL_AVATAR_DIE`.
+- [11-22-2026] (04:16:06) Batch 16 on `feat/script-fungus-fighter-bindings`: `open-shen-script-feature-activity`
+  binds `GetCurFungusFighterPlotConfigIdList`, `GetCurFungusFighterTrainingParams` (`{0, 0, 0}` on
+  failure through a local `Ret`), `SetCurFungusFighterTrainingParams`,
+  `GetCurFungusFighterTrainingValidBackupFungusIdList` (always empty, no 7.2 select request) and
+  `IsFungusCaptured` (`fungus_fighter.rs`) over 062's fungus fighter kind; the catalogue names the
+  activity crate for the five and falls the setter back to -1. Tests seen failing on `todo!()`
+  first. Four in-game checks recorded unticked, not run.

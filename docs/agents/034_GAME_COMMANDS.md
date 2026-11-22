@@ -1280,3 +1280,6 @@ None.
   `captured fungus <id>` or `cultivated fungus <id>`, else `fungus <id> refused: <retcode>`.
   Tests: `actdungeon_parses_each_kind_and_refuses_a_bad_line` gains both kinds;
   `fungus_parses_capture_and_cultivate_and_refuses_a_bad_line`.
+- [11-22-2026] (04:16:06) On `feat/script-fungus-fighter-bindings`: `actdungeon fungus|fungusplot`
+  and `fungus` as designed, behind the game's `feature-activity`. Parser tests seen failing on
+  `todo!()` first. Not run in-game.
