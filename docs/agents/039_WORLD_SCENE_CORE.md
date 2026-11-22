@@ -829,8 +829,9 @@ Area and force unlocks and scene locks
 are 057's records (`scene_progress`, which sends `SceneAreaUnlockNotify`). This crate reads
 `SceneUnlockFacts` for `is_locked` in `PlayerWorldSceneInfoListNotify` and for
 `SceneForceUnlockNotify`, both sent in 041's burst and again by a react system on
-`Changed<SceneUnlockFacts>` of the owner, while the owner has a `ScenePresence` (before that the
-burst carries both): the scene list to every world player in a big world, only when
+`Changed<SceneUnlockFacts>` of the owner, wherever the owner is (an owner between scenes is left
+out of the list and gets both from its burst): the scene list to every world player in a big
+world, only when
 `unlocked_scenes` moved since the last change (official `broadcastPlayerWorldSceneInfoListNotify`
 runs after `unlockPlayerWorldScene` and `lockPlayerWorldScene`, never after a force change), and,
 for every force added or removed, one `SceneForceUnlockNotify` with `is_add` or one
@@ -1904,3 +1905,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `a_force_only_change_sends_no_scene_list`, `a_force_change_of_an_unspawned_scene_sends_nothing`
   and the reworked `an_unlock_fact_change_resends_the_scene_list_and_the_force_changes`, seen
   failing first. Not run in-game.
+- [11-21-2026] (19:50:02) The resend no longer waits for the owner's `ScenePresence`: guests still in a scene get
+  the force notifies while the owner loads elsewhere, and the list skips only that owner. Test
+  `a_force_change_reaches_the_scene_while_the_owner_is_between_scenes`, seen failing first.
