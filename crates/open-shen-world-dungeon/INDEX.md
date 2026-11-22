@@ -69,7 +69,8 @@ settle and its countdown.
   a persistent dungeon's stored groups and points), `reset` (world-group's `reset_instance_groups`
   and world-scene's `reset_instance_forces`, as official's restart builds a new scene), the start on
   the first `TransferFinished` with the `InTime` timer, an arrival into a closing run sent out,
-  the pass inputs (`MonsterDied`, `GroupMonstersCleared`, `ChallengeFinished`, `pass_input`),
+  the pass inputs (`MonsterDied`, `GroupMonstersCleared`, `ChallengeFinished`, `pass_input`,
+  the scene's `apply_input`),
   and 039's despawning hook cancelling a run nobody finished.
   - [ ] **In-game:** enter Valley of Remembrance I (5008); its monsters show Lv. 47.
   - [ ] **In-game:** in domain 1001 (steps under the script crate's `src/fns/force.rs`), light
@@ -79,7 +80,8 @@ settle and its countdown.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-dungeon`), its save entry and
   despawning hooks.
 - `src/pass.rs`: `PassRule` from a pass row, `PassCond`, `PassInput`, `PassTracker`, official
-  `DungeonCondition` and `checkDungeonResult`.
+  `DungeonCondition` and `checkDungeonResult`; a multistage end matches group and play index, and
+  a failed one leaves its condition unmet unless the row forces success.
 - `src/persistent.rs`: Official `PersistentDungeonScene`: `PersistentDungeons` on the world
   owner (`PERSISTENT_ENTRY`, dormant while a guest), `is_persistent` (the scene's
   `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` subtype), `restore` on create and the despawning hook that
