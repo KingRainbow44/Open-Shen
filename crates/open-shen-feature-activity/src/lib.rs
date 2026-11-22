@@ -2,6 +2,7 @@
 
 pub mod calendar;
 pub mod cond;
+pub mod dungeon_context;
 pub mod event;
 mod handlers;
 pub mod ids;
@@ -31,6 +32,7 @@ pub use calendar::{
     ActivityCalendar, ActivityEntry, RawActivityEntry, apply_calendar, schedule_day_index,
 };
 pub use cond::set_cond_state;
+pub use dungeon_context::{ActivityDungeon, DungeonStart};
 pub use event::{ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted};
 pub use ids::{ActivityCondId, ActivityId, ActivityScheduleId};
 pub use kind::{ActivityKind, ActivityKinds};
