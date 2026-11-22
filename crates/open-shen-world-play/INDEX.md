@@ -94,6 +94,9 @@ battles on seal gadgets, and multistage plays with the char amusement and hide a
     are moved onto group 133002118's born points (hunter at x 1970, z -885), the client shows
     the multistage countdowns 10, 70, 40, 240 and 20 seconds in turn, gallery 7055 starts at the
     hide stage, and the play ends after the settle countdown.
+  - [ ] **In-game:** same setup; during the settle countdown the owner runs `hideandseek end`;
+    it replies `hide and seek play is settling` and the play still ends when the countdown runs
+    out.
 - `src/multistage/mod.rs`: Official `SceneMultistagePlay` and `SceneMultistagePlayComp`:
   `MultistageKind` (Lua builds type 7 only, type 3 is `hide_and_seek::start`'s), `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`
   (official refusals), `find`, `start_stage` (the kind's init first, the stage timer on the
@@ -101,7 +104,8 @@ battles on seal gadgets, and multistage plays with the char amusement and hide a
   stage end and end notifies, the stage start and end group events (a kind's own stage as
   `param2`, the end's raised after the kind moved on) and the despawning hook; a
   play whose group was loaded again is stale (dropped by the next `init` or its timer, never
-  found, raising nothing), standing in for official `onGroupRemove`.
+  found, raising nothing, a hide and seek one still running its end), standing in for official
+  `onGroupRemove`.
   - [ ] **In-game:** after `actdungeon amusement 1` in dungeon 5311, win the first minigame
     (reach its target); the wait screen returns naming level 11 (brick wall gallery 28011) with
     the stage counter at 2.
@@ -123,7 +127,7 @@ battles on seal gadgets, and multistage plays with the char amusement and hide a
   home one, a prepared luminance one, a handball one and a char amusement football one among
   them; `TIMED` with all four ability group lists), five test ability groups, char amusement
   stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3, hide and
-  seek map 1001039 on group 9 with born points 902 to 905 and gallery 7055, players
-  entering through the handshake, `wipe_team`.
+  seek map 1001039 on group 9 with born points 902 to 905 and gallery 7055, a variant with
+  group 9 `dynamic_load`, players entering through the handshake, `wipe_team`.
 - `tests/pack.rs`: Every gallery type of the pack named by `OPEN_SHEN_TEST_PACK` maps to a kind;
   row 19001's luminance stone params parse.

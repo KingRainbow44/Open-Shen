@@ -1309,3 +1309,7 @@ None.
   ended`, `end` replies `hide and seek play ended`.
 - [11-22-2026] (10:50:48) Built `hideandseek` on `feat/script-hide-and-seek-bindings` as designed, behind
   world-play and feature-activity; the parser test written alongside the code. Not run in-game.
+- [11-22-2026] (11:14:13) Review fix on `feat/script-hide-and-seek`: `hideandseek end` during the
+  play's `Settle` stage ends nothing and replies `hide and seek play is settling`, as official
+  `handleExceptionQuitSettle` settles only up to the seek. In-game check added unticked on
+  world-play's index; not run.

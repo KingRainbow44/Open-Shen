@@ -65,7 +65,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `capture_by_gm` and `cultivate_by_gm` (its checks are on feature-activity's and
   script-feature-activity's indexes); `hideandseek start <map_id>|endstage|end`, with world-play
   and feature-activity, is custom, official GM `HIDE_AND_SEEK` over the seam's
-  `start_hide_and_seek` and `running_play` (its check is on world-play's index).
+  `start_hide_and_seek` and `running_play`, `end` leaving a settling play alone (its checks are
+  on world-play's index).
   - [ ] **In-game:** with two clients logged in, type `announce 30 Restart in five minutes` on
     the game server's stdin; both clients show the text as a banner.
   - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives

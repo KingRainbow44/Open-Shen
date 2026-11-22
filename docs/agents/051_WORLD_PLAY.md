@@ -780,10 +780,11 @@ pub struct HideAndSeekEnded { pub owner: Uid }
 
 - `start`: the map row (017's `HideAndSeekMapRow`) or `MultistageRefused`; its scene must be
   spawned in this world; 2 to 4 players; then 046's `register_dynamic_group` of the map's group
-  for the owner and `find_or_load_group`, refused without the group. Then the play (official
-  `initByParamMap`): the hunter must be a player, the row needs five `durationList` entries, the
-  gallery is the row's `galleryID`; `start_stage(IDLE, 0, "")` follows. Any refusal after the
-  registration unregisters the group again (`Unload::WhenOutOfRange`), as official.
+  for the owner at revise level 1 and `find_or_load_group`, refused without the group. Then
+  the play (official `initByParamMap`): the hunter must be a player, the row needs five
+  `durationList` entries, the gallery is the row's `galleryID`; `start_stage(IDLE, 0, "")`
+  follows. Any refusal after the registration unregisters the group again with official's
+  forced unload (`Unload::Now`).
 - `MultistagePlay`'s shared parts (`init`'s key and stale checks, the timer, the notifies) are
   reused; `init` itself takes Lua codes only through `from_lua_code`.
 - Stage init (official `initStage`): the own stage steps `Game -> Prepare -> Pick -> Hide ->
@@ -805,20 +806,24 @@ pub struct HideAndSeekEnded { pub owner: Uid }
   false. Battle info (avatars, skills, ready flags, costumes) is not built.
 - A play player's finished transfer into the play's scene (`TransferFinished`, official
   `onPostEnterScene`) adds them to `entered` and sends the scene the info, except during `Hide`
-  and `Seek`, where official kicks a late player (not built, logged); one already entered gets
-  the info alone.
-- The end (official `onEnd`): the map's gallery stopped if running, the group unregistered
-  (`WhenOutOfRange`), then `HideAndSeekEnded`.
+  and `Seek`, where official kicks a late player (not built, logged); one already entered sends
+  the scene the info again.
+- The end (official `onEnd`, after the stage end and before `MultistagePlayEndNotify`): the
+  map's gallery stopped if running, the group unregistered with the forced unload
+  (`Unload::Now`), then `HideAndSeekEnded`. A stale play dropped by its timer or the next start
+  runs this end too, so the owner's activity never stays in play.
 - Not built: avatar and skill selection, the ready flow, settle notifies and rewards, exhibition
   writes, hider chat channels, disappear and quit punishments, leave and disconnect handling,
   the end kick or transfer, the single avatar scene team, `HideAndSeekGallery`'s score kind (the
   gallery runs on the base) and match ids.
 - Tests (`multistage/hide_and_seek.rs`, on the crate harness with a map row on group 9 and four
-  transport points): the start refusals and the unregister on a late refusal; born order; the
-  first stage is `Prepare` with its duration and moves the owner; the stage chain on each timer
-  with the Lua `param2` of each end; `Hide` refused to continue alone; the gallery started at
+  transport points, group 9 `dynamic_load` where the unregister is checked): the start
+  refusals and the forced unregister on a late refusal; born order; the first stage is
+  `Prepare` with its duration and moves the owner; the stage chain on each timer with the Lua
+  `param2` of each end; `Hide` refused to continue alone; the gallery started at
   `Hide` and stopped after `Seek`; `Settle`'s end despawning the play with `HideAndSeekEnded`;
-  `entered`, `prey_uids` and `camp`; the info.
+  the end when too few entered releasing the group; a stale play's timer still ending it;
+  `entered`, `prey_uids` and `camp`; a re-entry's scene-wide info; the info.
 
 ### Errors
 
@@ -1092,3 +1097,7 @@ None.
   (`multistage/hide_and_seek.rs`, `HideAndSeekEnded`, world-scene's
   `TransferReason::HideAndSeek`); tests seen failing on `todo!()` first. In-game check added
   unticked on the index; not run.
+- [11-22-2026] (11:14:13) Review fixes on `feat/script-hide-and-seek`: the group registered at
+  revise level 1 and unregistered with the forced unload, the end before the end notify, a
+  stale play's drop running the end, a re-entry's info sent to the scene. Tests seen failing
+  first. In-game check for `hideandseek end` during the settle added unticked; not run.
