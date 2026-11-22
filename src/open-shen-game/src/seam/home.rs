@@ -346,7 +346,7 @@ mod tests {
     use open_shen_ecs::world::WorldInit;
     use open_shen_proto::game::{FriendEnterHomeOption, HomeComfortInfoNotify};
     use open_shen_types::SceneId;
-    use open_shen_world_home::HomeLevel;
+    use open_shen_world_home::{HomeLevel, HomeWeekClock};
 
     use super::*;
     use crate::login::{LoginEpoch, OnlineEntry};
@@ -417,7 +417,8 @@ mod tests {
             data: Arc::new(fixture_pack()),
             now: UnixMillis(1_795_003_200_000),
         };
-        let mut world = registry.new_world(&init, &|_| {}).world;
+        let preset = |world: &mut World| world.insert_resource(HomeWeekClock::default());
+        let mut world = registry.new_world(&init, &preset).world;
         let envelope = SaveEnvelope::default();
         let player = registry
             .restore_player(&mut world, OWNER, &envelope, WorldRole::Owner)
