@@ -377,6 +377,9 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
     };
     assert_eq!(firefly.env_type, "ENVIRONMENT_FIREFLY");
     assert_eq!(firefly.weights[0].animal_id, 70590008);
+    let lizard_tags = monster.capture_tags(MonsterId(28010201));
+    assert_eq!(lizard_tags.into_iter().collect::<Vec<_>>(), [1001, 1002]);
+    assert!(monster.capture_tags(MonsterId(21010101)).is_empty());
     assert!(resources.npc().npcs.contains(NpcId(1)));
     let challenge = resources.dungeon().challenges.get(1).unwrap();
     assert_eq!(challenge.challenge_type, "CHALLENGE_KILL_COUNT");
@@ -2255,6 +2258,12 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
         .exclude_weathers;
     assert_eq!(excluded, "雨,雷雨,雪");
     assert_eq!(monster.env_animal_weights.len(), 15);
+    assert_eq!(monster.captures.len(), 151);
+    let crab_tags = monster.capture_tags(MonsterId(28030301));
+    assert_eq!(
+        crab_tags.into_iter().collect::<Vec<_>>(),
+        [1001, 1002, 1003]
+    );
     let grass = monster
         .env_animal_weights
         .iter()

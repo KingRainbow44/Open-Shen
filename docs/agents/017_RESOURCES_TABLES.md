@@ -661,6 +661,16 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   grid_width_m, range_m }` with `deny_unknown_fields`, looked up by the level name string since
   `VisionLevel` is 040's; optional, so a pack without it loads it empty and 040 refuses the world
   (040).
+- `WidgetRow` (072): `capture_tag_array` (`captureTagArray`, named in 7.2 on 220043, 220050
+  and 220073, `[1001, 1002, 1003]`). `CaptureRow` (`CaptureExcelConfigData`, 151 7.2 rows,
+  required) in `MonsterTables::captures` keyed by `monster_id` (`monsterID`), each with
+  `tags: Vec<CaptureTag>` and the tag's `capture_type`: 7.2 spells those two fields `OHMCGGDDLFI`
+  and `EHFBCOGJBMG`, read through serde aliases of AstaPS-Resource's `captureTagConfig` and
+  `captureType` as rule 3 exceptions (evidence in 018's row: its 150 monsters match 7.2 on every
+  tag's type, `dropID` and `itemID`; 7.2 adds 28021603). The tag's `itemID` and
+  `dropID` wait for 072's capture. `MonsterTables::capture_tags(monster)` is official
+  `getMonsterTagsSet`: the row's non-zero capture types (053's
+  `IsInWidgetCaptureMonsterMatchTags`).
 
 ### Formulas
 
@@ -1344,3 +1354,9 @@ In-game checks:
   `treasure_seelie_regions` (`TreasureSeelieRegionRow`, `TreasureSeelieRegionExcelConfigData`:
   `id`, `openDay` and `chestGroupId`, the last read through the `BCOAHGHJBDM` alias, 018's
   evidence), both files optional. Tests: both row shapes, and the real pack's 226 and 6 rows.
+- [11-21-2026] (23:16:38) On `feat/script-widget-bindings`, for 072 and 053: `WidgetRow::capture_tag_array`
+  and `CaptureRow` (`CaptureExcelConfigData`, 151 7.2 rows, required) in `MonsterTables::captures`
+  with `capture_tags`; the minimal pack carries one row. Tests: both spellings of a capture row,
+  a capture widget row, and the fixture and real pack loads.
+- [11-21-2026] (23:35:46) Widget review fix: the two `CaptureRow` aliases are named as rule 3
+  exceptions, with their evidence in 018.

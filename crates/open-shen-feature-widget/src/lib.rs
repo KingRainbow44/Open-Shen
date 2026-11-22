@@ -1,6 +1,7 @@
 //! Gadgets in the bag, player side: slots, cooldown groups, per-kind state and use plans.
 
 pub mod anchor;
+pub mod capture;
 pub mod config;
 pub mod cooldown;
 pub mod fireworks;

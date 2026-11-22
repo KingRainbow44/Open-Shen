@@ -127,6 +127,8 @@ provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `wor
 | `open-shen-script-feature-exploration` | `open-shen-feature-exploration` (069) | `blossom.rs` (chest to come); `owner.rs`: city, offering, aranara; hunting clue calls to come |
 | `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the schedule reads, push tips and the treasure seelie day |
 | `open-shen-script-feature-widget` | `open-shen-feature-widget` (072) | `widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown` |
+| `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the framework's schedule and open state functions |
+| `open-shen-script-feature-widget` | `open-shen-feature-widget` (072) | `widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown`, `IsInWidgetCaptureMonsterMatchTags` |
 
 022 compiles each in with the facade feature `script-<provider>`, which needs both `world-group`
 and the provider, so a binding crate is present exactly when both are. A binding crate's `PLUGIN`
@@ -1905,6 +1907,41 @@ their modules to it. Its `PLUGIN` (`script-feature-activity`) adds the core's an
   (scene 3) under schedule 5020001, the scene 9 push tip region of group 199001071 under a
   `SUMMER_TIME_2_8` schedule, and a treasure seelie region group (waits on its dynamic group
   loading).
+### M8 widget bindings (`open-shen-script-feature-widget`, `widget.rs`)
+
+The binding crate for feature-widget (072), shaped as the exploration one: `PLUGIN`
+(`script-feature-widget`) adds the core's and `open_shen_feature_widget::PLUGIN`; the game's
+`script-feature-widget` feature registers it right after `feature-widget`, and the facade's joins
+`all-scripts`. Each function reads one player's widget records.
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `IsWidgetEquipped` | `(uid, material_id)` | official `Scene::findPlayer(uid)` (a player standing in the frame's scene), then its `WidgetSlots` quick-use slot (official `findSlotWidget(ActionPanel)` and `getMaterialId`) | whether the slot holds `material_id`; false for a player not in the scene |
+| `SetWidgetClientDetectorCoolDown` | `(material_id, is_success)` | the scene owner (official `Scene::getOwnPlayer`), then `cooldown::set_detector_result` | 0; 5 (`NOT_FOUND_CONFIG`) when the material's widget is no client detector; -1 without the owner |
+| `IsInWidgetCaptureMonsterMatchTags` | `(material_id, monster_id, capture_tag)` | the scene owner, then `capture::match_tags` | whether `capture_tag` is in the set; false without the owner |
+
+- `set_detector_result` is official `setClientDetectorCoolDownResult`: the material's kind must
+  be `ClientDetector` (official casts its config to `ConfigWidgetToyClintDetector`), then
+  `start_and_notify` starts its `cdGroup` with the outcome and sends the group's
+  `WidgetCoolDownNotify`, as official `updateWidgetGroupCoolDown`. Official's GM ignore-cd branch
+  (a notify with end time 0, nothing recorded) is not built: no GM value exists here.
+- `match_tags` is official `getWidgetCaptureMonsterMatchTagsSet`: empty unless the material's
+  kind is `CaptureAnimal`, else the row's non-zero `captureTagArray` entries that the monster's
+  capture tags (017's `MonsterTables::capture_tags`, official `getMonsterTagsSet`) also hold.
+- 7.2 gaps, both waiting on 072's `$type` recovery: 220058's row and the three capture rows
+  (220043, 220050, 220073) have no kind, so `SetWidgetClientDetectorCoolDown(220058, ..)` answers
+  5 and `IsInWidgetCaptureMonsterMatchTags` is false for every 7.2 material. No 7.2 ability names
+  a `SetToysCD_*` function, so what calls `Gadget/SetToysCD.lua` in 7.2 is unknown.
+- Catalogue: `IsInWidgetCaptureMonsterMatchTags` moves from `stub only` to this crate.
+- Tests (`widget.rs`, through Lua on a world from the real plugins, the owner and a guest
+  restored, a hand-built widget, cooldown group and capture pack; the cooldown notify is asserted
+  to reach the owner): `is_widget_equipped_reads_the_quick_use_slot_of_a_player_in_the_scene`,
+  `set_widget_client_detector_cool_down_starts_the_group_and_notifies_the_owner`,
+  `set_widget_client_detector_cool_down_is_5_for_a_widget_that_is_no_detector`,
+  `is_in_widget_capture_monster_match_tags_needs_the_tag_on_the_widget_and_the_monster`,
+  `owner_bindings_fail_without_the_scene_owner`.
+- In-game, on `widget.rs`'s entry in the crate's `INDEX.md`: the Liyue detector's cooldown and a
+  photo group's Kamera check, both unverified until seen.
 
 ### Staging
 
@@ -2203,8 +2240,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   on 040 at M6; the `AbilityLuaCall` executor with 044, its `Gadget` and `OwnerGadget` calls
   through `call_gadget` on the captured `LuaCallSrc::gadget_id`, with a test where the source
   gadget is despawned before the intent settles.
-- [ ] Stage 6: `open-shen-script-world-home`, `-feature-widget` and the framework functions in
+- [ ] Stage 6: `open-shen-script-world-home` and the framework functions in
   `-feature-activity`; other activity functions stay stubs.
+- [x] Stage 6: `open-shen-script-feature-widget` with the three widget names, as designed under
+  "M8 widget bindings", with its facade and game features; tests first.
 - [x] Stage 6: `open-shen-script-world-play` and `open-shen-script-feature-exploration`, as
   designed under "M8 play bindings" and "M8 exploration bindings", with their facade and game
   features; the core exports `refresh_group`; tests first.
@@ -2964,3 +3003,15 @@ unless a binding crate is named; they exercise 046 and 048 too):
   branch and resets after the kill instead of failing on `{}`; the pack test pins the 7.2
   treasure seelie chest group; the scene 9 push tip check first moves group 199001071 to suite 3
   through quest 4007010. In-game checks still unticked, not run.
+- [11-21-2026] (23:16:38) `open-shen-script-feature-widget` (`widget.rs`) on `feat/script-widget-bindings`:
+  `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown` and `IsInWidgetCaptureMonsterMatchTags`,
+  as designed under "M8 widget bindings"; `IsInWidgetCaptureMonsterMatchTags` moves from
+  `stub only` to the crate and `SetWidgetClientDetectorCoolDown` falls back to -1, official's
+  failure value. The game's `script-feature-widget` feature registers the plugin after
+  `feature-widget`; the facade's joins `all-scripts`. The four tests were seen failing on
+  `todo!()` first. Both in-game checks are contingent: the photograph groups load only through a
+  group-link bundle, and no 7.2 ability calls `Gadget/SetToysCD.lua`. Not run in-game.
+- [11-21-2026] (23:35:46) Widget review fixes: `owner_bindings_fail_without_the_scene_owner`
+  covers the missing owner (-1 and false, no notify; seen failing on a mutant answering 0); the
+  Stage 6 task no longer lists `-feature-widget` as unbuilt; 017 and 018 record the capture
+  aliases as rule 3 exceptions with their evidence.

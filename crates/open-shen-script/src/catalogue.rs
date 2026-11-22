@@ -404,7 +404,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "IsGroupDead" Group CORE Official M2 False;
     "IsGroupRegisteredInCurScene" Group CORE Official M2 False;
     "IsInRegion" Region CORE Official M2 False;
-    "IsInWidgetCaptureMonsterMatchTags" Activity STUB Official M8 False;
+    "IsInWidgetCaptureMonsterMatchTags" Activity WIDGET Official M8 False;
     "IsLevelTagChangeInCD" Scene CORE Official M5 False;
     "IsPlayerAllAvatarDie" Player CORE Official M2 False;
     "IsPlayerTransmittable" Player CORE Official M2 False;
@@ -513,7 +513,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetTeamServerGlobalValue" Player ABILITY Official M3 Zero;
     "SetVariableValue" Group CORE Reference M8 Zero;
     "SetWeatherAreaState" Scene CORE Official M5 Zero;
-    "SetWidgetClientDetectorCoolDown" Activity WIDGET Official M8 Zero;
+    "SetWidgetClientDetectorCoolDown" Activity WIDGET Official M8 MinusOne;
     "SetWorktopOptions" Gadget GADGET Official M2 Zero;
     "SetWorktopOptionsByGroupId" Gadget GADGET Official M2 Zero;
     "ShowClientGuide" Player CORE Official M2 Zero;

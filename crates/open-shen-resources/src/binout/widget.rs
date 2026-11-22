@@ -59,6 +59,7 @@ pub struct WidgetRow {
     pub recharge_points: u32,
     pub shield_max: u32,
     pub revive_materials: Vec<ItemId>,
+    pub capture_tag_array: Vec<u32>,
     pub heal_materials: HealMaterials,
 }
 
@@ -189,6 +190,19 @@ mod tests {
             serde_json::from_str(new).unwrap(),
             serde_json::from_str(legacy).unwrap(),
         )
+    }
+
+    #[test]
+    fn a_capture_widget_reads_its_capture_tags() {
+        let tables = tables(
+            r#"{ "widgetConfigMap": { "220043": { "$type": "BJDIOFNCDCA", "cdGroup": 22,
+                "captureTagArray": [1001, 1002, 1003], "tags": ["ActionPanel"] } } }"#,
+            r#"{ "widgets": {} }"#,
+        );
+
+        let net = tables.widget(ItemId(220043)).unwrap();
+
+        assert_eq!(net.capture_tag_array, [1001, 1002, 1003]);
     }
 
     #[test]

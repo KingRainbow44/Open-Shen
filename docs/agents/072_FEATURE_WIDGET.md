@@ -223,6 +223,29 @@ seam (`UseContext`), since no `AccountPermissions` component exists (034 keeps t
 locator). The cooldown still starts after the use. `WidgetCoolDownNotify` carries the one group
 that changed, its end time in ms, as official.
 
+### Script reads (`cooldown.rs`, `capture.rs`)
+
+053's `open-shen-script-feature-widget` reads three things here (its "M8 widget bindings"):
+
+```rust
+// cooldown.rs
+pub fn set_detector_result(world: &mut World, player: Entity, material: ItemId,
+    outcome: UseOutcome) -> Result<(), Retcode>;
+// capture.rs
+pub fn match_tags(data: &ResourcePack, material: ItemId, monster: MonsterId) -> BTreeSet<u32>;
+```
+
+- `IsWidgetEquipped` reads `WidgetSlots::get(SlotTag::QuickUse)` directly: official
+  `findSlotWidget` looks up `ActionPanel` (data value 1), the quick-use slot.
+- `set_detector_result` is official `setClientDetectorCoolDownResult`: `NOT_FOUND_CONFIG` unless
+  the material's kind is `ClientDetector`, else `start_and_notify` on its group with the outcome.
+- `match_tags` is official `getWidgetCaptureMonsterMatchTagsSet`: empty unless the material's
+  kind is `CaptureAnimal`; else the row's non-zero `captureTagArray` (017's
+  `WidgetRow::capture_tag_array`) entries in the monster's capture tags (017's
+  `MonsterTables::capture_tags`).
+- Kinds come from `kind_of` as everywhere else: 7.2's 220058 detector and its three capture rows
+  have no kind until the `$type` recovery task, so they read as no detector and no capture widget.
+
 ### Using a widget (`use_plan.rs`)
 
 `QuickUseWidgetReq`, `WidgetDoBagReq`, `UseWidgetCreateGadgetReq`, `UseWidgetRetractGadgetReq`,
@@ -475,6 +498,10 @@ Unit tests:
   `force_ignore_cd_is_ignored_without_the_testing_node`,
   `force_ignore_cd_skips_the_cooldown_for_a_holder_of_the_testing_node`,
   `a_negated_testing_node_withholds_force_ignore_cd`.
+- `cooldown.rs` (script reads): `a_detector_result_starts_the_detector_group_with_its_outcome`,
+  `a_detector_result_for_a_widget_that_is_no_detector_is_not_found`.
+- `capture.rs`: `the_match_tags_are_the_widget_tags_the_monster_also_has`,
+  `a_widget_that_is_no_capture_widget_matches_nothing`.
 - `use_plan.rs`: `a_param_that_does_not_match_the_kind_is_refused`,
   `stock_is_checked_before_the_group_cooldown`,
   `apply_use_returns_the_spawn_effect_for_a_gadget_builder`,
@@ -560,6 +587,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] Stage 2: detectors (`FindGatherPoint`, `FindSkyCrystal`, `DetectNearby`,
   `DetectTreasureSpots`), collector reports, camera scans; `report.rs` with `on_gather_hint` and
   `on_gather_collected`.
+- [x] Script reads for 053's widget bindings: `cooldown::set_detector_result` and
+  `capture::match_tags`, as designed under "Script reads"; tests first.
 - [ ] Stage 2: capture (`WidgetCaptureAnimalReq`, `on_capture`), the treasure spot answer
   (`on_treasure_spots`) and the collector's own quick use.
 - [x] Stage 3: background toggle, `fireworks.rs` with its own tag (state, notifies), remote widget
@@ -614,3 +643,9 @@ None.
   hint left by the last detector can still be cleared; `isTeam` is read into `WidgetRow` and
   carried as `AbilityScope` on `AttachAbility` and `DetachAbility`; the weather wizard's ability
   group follows the attach-avatar slot like the generator's.
+- [11-21-2026] (23:16:38) On `feat/script-widget-bindings`, for 053's widget bindings:
+  `cooldown::set_detector_result` and `capture::match_tags`, as designed under "Script reads";
+  tests seen failing on `todo!()` first. The pack test pins the 7.2 gaps the `$type` recovery task
+  closes: 220058 (the Sumeru detector) and the capture nets 220043, 220050 and 220073 have no
+  kind, so the detector result answers `NOT_FOUND_CONFIG` for 220058 and every 7.2 capture tag
+  match is empty.

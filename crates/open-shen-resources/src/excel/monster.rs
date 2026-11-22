@@ -186,6 +186,24 @@ pub struct EnvAnimalWeight {
     pub alive_hours: BTreeMap<u32, u32>,
 }
 
+/// `CaptureExcelConfigData`; 7.2 obfuscates both lists, AstaPS-Resource's copy names them.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct CaptureRow {
+    #[serde(rename = "monsterID")]
+    pub monster_id: MonsterId,
+    #[serde(rename = "captureTagConfig", alias = "OHMCGGDDLFI")]
+    pub tags: Vec<CaptureTag>,
+}
+
+/// Padding slots come as `{}`, capture type 0.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct CaptureTag {
+    #[serde(rename = "captureType", alias = "EHFBCOGJBMG")]
+    pub capture_type: u32,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 pub enum AnimalEntity {
     Monster,
@@ -205,6 +223,13 @@ impl Row for MonsterRow {
     type Key = MonsterId;
     fn key(&self) -> MonsterId {
         self.id
+    }
+}
+
+impl Row for CaptureRow {
+    type Key = MonsterId;
+    fn key(&self) -> MonsterId {
+        self.monster_id
     }
 }
 
@@ -272,6 +297,24 @@ mod tests {
         let padding = &row.weights[2];
         assert_eq!((padding.animal_id, padding.weight), (0, 0));
         assert_eq!(padding.entity_type, AnimalEntity::Unknown);
+    }
+
+    #[test]
+    fn a_capture_row_reads_the_obfuscated_and_the_named_spelling() {
+        let rows: Vec<CaptureRow> = serde_json::from_str(
+            r#"[{"OHMCGGDDLFI": [{"EHFBCOGJBMG": 1001, "dropID": 21330001}, {}],
+                 "monsterID": 28030301},
+                {"captureTagConfig": [{"captureType": 1003, "itemID": 2800}],
+                 "monsterID": 28010101}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].key(), MonsterId(28030301));
+        let types = |row: &CaptureRow| -> Vec<u32> {
+            row.tags.iter().map(|tag| tag.capture_type).collect()
+        };
+        assert_eq!(types(&rows[0]), [1001, 0]);
+        assert_eq!(types(&rows[1]), [1003]);
     }
 
     #[test]

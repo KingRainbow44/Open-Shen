@@ -20,11 +20,14 @@ points, detector hints, collectors, background toggles and fireworks.
   - [ ] **In-game:** once the seam runs `WidgetDoBagReq` and the portable waypoint's kind is
     recovered, place a portable waypoint, walk away and teleport to it from the map; the waypoint
     gadget stands where the character stood and the teleport lands there.
+- `src/capture.rs`: `match_tags` (official `getWidgetCaptureMonsterMatchTagsSet`): a capture
+  widget's non-zero `captureTagArray` tags the monster's capture row also lists.
 - `src/config.rs`: `WidgetConfig` from a `WidgetRow`, `CdGroupId`, `ConsumeMode`, `SlotTag`,
   `AbilityScope` (`isTeam`).
 - `src/cooldown.rs`: `Cooldowns` by cooldown group (official `checkWidgetGroupCoolDown`, 60 s and
   5 s defaults), `start_and_notify` (`WidgetCoolDownNotify`), `may_ignore` with
-  `IGNORE_CD_NODE` (`testing.widget.ignore_cd`).
+  `IGNORE_CD_NODE` (`testing.widget.ignore_cd`), `set_detector_result` (official
+  `setClientDetectorCoolDownResult`: a client detector's group, else `NOT_FOUND_CONFIG`).
 - `src/fireworks.rs`: `Fireworks`, `reform`, `launch`, `FireworksReformDataNotify` and
   `FireworksLaunchDataNotify`, sent in the login burst at their own rank.
 - `src/handlers.rs`: `GetWidgetSlotReq`, `SetWidgetSlotReq`, `GetWidgetQuickSlotListReq`,
@@ -60,7 +63,7 @@ points, detector hints, collectors, background toggles and fireworks.
   - [ ] **In-game:** once the seam runs `ApplyWidgetEffect`, equip a seelie into the
     attach-avatar slot; it follows the active character, and unequipping it removes it.
 - `src/state.rs`: `WidgetState`, `AnchorPoint`, `DetectorHint`.
-- `src/testing.rs`: Test-only widget rows and `Harness` over a hand-built pack.
+- `src/testing.rs`: Test-only widget rows, a capture row and `Harness` over a hand-built pack.
 - `src/use_plan.rs`: `check_quick_use`, `check_bag_use` (anchor point, bonfire and buff toy only), `effect_of`,
   `apply_use`, `on_detect_failed`, `WidgetUsePlan`, `WidgetEffect`, `UseParam`, `UseContext`
   (scene, current avatar position and rotation, permissions); an anchor point is placed at the
@@ -68,4 +71,5 @@ points, detector hints, collectors, background toggles and fireworks.
   - [ ] **In-game:** once the seam runs `QuickUseWidgetReq`, use a gadget with a cooldown twice
     in a row; the second use is refused and the cooldown ring counts down.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 widget and
-  cooldown group counts, the 25 kinds the legacy names resolve, the gadget builder's config.
+  cooldown group counts, the 25 kinds the legacy names resolve, the gadget builder's config, the
+  Sumeru detector and capture nets left without a kind.
