@@ -35,8 +35,14 @@ pub enum WidgetKind {
     Activity,
 }
 
+/// 7.2's teapot 220026: its Place sends `widget_creator_info`, which only official creators read.
+const TEAPOT_TYPE: &str = "DIKGGOAFEFN";
+
 /// The kind a config class names, in 3.4's `ConfigWidgetToy*` or the legacy `ConfigWidget*` form.
 pub fn kind_of_type(name: &str) -> Option<WidgetKind> {
+    if name == TEAPOT_TYPE {
+        return Some(WidgetKind::GadgetCreator);
+    }
     let core = name
         .strip_prefix("ConfigWidgetToy")
         .or_else(|| name.strip_prefix("ConfigWidget"))?;
@@ -173,6 +179,13 @@ mod tests {
         let abode = row(220040, "ConfigWidgetToyAdeptiAbode", None);
 
         assert_eq!(kind_of(&abode), Some(WidgetKind::GadgetCreator));
+    }
+
+    #[test]
+    fn the_7_2_teapot_type_is_a_gadget_creator() {
+        let teapot = row(220026, "DIKGGOAFEFN", None);
+
+        assert_eq!(kind_of(&teapot), Some(WidgetKind::GadgetCreator));
     }
 
     #[test]

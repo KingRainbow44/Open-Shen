@@ -36,7 +36,7 @@ fn the_7_2_widgets_load_with_every_cooldown_group() {
 }
 
 #[test]
-fn the_legacy_names_resolve_25_of_the_7_2_widgets() {
+fn the_legacy_names_and_the_teapot_resolve_26_of_the_7_2_widgets() {
     let Some(data) = real_pack() else {
         return;
     };
@@ -44,7 +44,7 @@ fn the_legacy_names_resolve_25_of_the_7_2_widgets() {
 
     let unresolved = kind::unresolved(tables);
 
-    assert_eq!(unresolved.len(), 104 - 25);
+    assert_eq!(unresolved.len(), 104 - 26);
     assert!(
         unresolved.contains(&ItemId(220019)),
         "the blessing camera has no kind"
@@ -98,7 +98,7 @@ fn the_7_2_sumeru_detector_and_capture_nets_wait_on_the_type_recovery() {
 }
 
 #[test]
-fn the_7_2_teapot_reads_its_gadget_and_waits_on_the_type_recovery() {
+fn the_7_2_teapot_is_a_gadget_creator_with_its_gadget_config() {
     let Some(data) = real_pack() else {
         return;
     };
@@ -106,7 +106,7 @@ fn the_7_2_teapot_reads_its_gadget_and_waits_on_the_type_recovery() {
     let pot = WidgetConfig::find(&data, ItemId(220026)).unwrap();
     let gadget = data.widget().gadget(GadgetId(70500025)).unwrap();
 
-    assert_eq!(pot.kind, None);
+    assert_eq!(pot.kind, Some(WidgetKind::GadgetCreator));
     assert_eq!(
         (pot.gadget, pot.group),
         (Some(GadgetId(70500025)), CdGroupId(15))

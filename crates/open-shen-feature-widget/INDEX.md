@@ -39,8 +39,8 @@ points, detector hints, collectors, background toggles and fireworks.
   - [ ] **In-game:** once a background widget's kind is recovered, toggle it on; its effect
     appears on the active character and survives a character switch.
 - `src/kind.rs`: `WidgetKind`, `kind_of_type` (3.4 `ConfigWidgetToy*` and legacy `ConfigWidget*`
-  class names; legacy `AttachAvatar` is `AbilityGroupGenerator`, `AdeptiAbode` is
-  `GadgetCreator`), `kind_of` (recovered `$type` first, then the legacy name; a disagreement has
+  class names; legacy `AttachAvatar` is `AbilityGroupGenerator`, `AdeptiAbode` and 7.2's teapot
+  `$type` `DIKGGOAFEFN` are `GadgetCreator`), `kind_of` (recovered `$type` first, then the legacy name; a disagreement has
   no kind), `unresolved`.
 - `src/lib.rs`: `PLUGIN` (`feature-widget`), the burst ranks `RANK_WIDGET` and `RANK_FIREWORKS`,
   the `WidgetSlotsChanged` event, the `ApplyWidgetEffect` intent.
@@ -70,6 +70,6 @@ points, detector hints, collectors, background toggles and fireworks.
   - [ ] **In-game:** `give 220017 2`, slot the gadget builder 220017 in quick use and
     use it twice in a row; the second use is refused and the cooldown ring counts down.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 widget and
-  cooldown group counts, the 25 kinds the legacy names resolve, the gadget builder's config, the
-  Sumeru detector and capture nets left without a kind, the teapot 220026's row and gadget config
-  (no kind until its `$type` is recovered).
+  cooldown group counts, the 26 kinds the legacy names and the teapot resolve, the gadget
+  builder's config, the Sumeru detector and capture nets left without a kind, the teapot 220026's
+  kind, row and gadget config.
