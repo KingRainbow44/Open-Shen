@@ -99,6 +99,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in and open the Events menu; it lists
     Wavebinder with its dates and its page opens, and the gate trace shows `GetActivityInfoReq`
     on 22947 with 5357 answered by `GetActivityInfoRsp` on 26746 holding 5357's info, retcode 0.
+- `src/hide_and_seek.rs`: The `HIDEANDSEEK` kind (official `HideAndSeekActivity`, reduced):
+  the runtime play counter and in-play state (`next_play_index`, `set_in_play`, `end_play`,
+  cleared on a new schedule) and the personal skill gallery indexes, none without 079's data.
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId`, `ActivityCondId`, `ExhibitionId` (its
   series is `id / 1000`) and `ExhibitionSeriesId`.
 - `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher, dungeon, cond and score reward

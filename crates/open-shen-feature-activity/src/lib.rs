@@ -8,6 +8,7 @@ pub mod exhibition;
 pub mod expedition;
 pub mod fungus_fighter;
 mod handlers;
+pub mod hide_and_seek;
 pub mod ids;
 pub mod index;
 mod info;

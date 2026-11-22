@@ -2520,6 +2520,44 @@ official `Scene::getOwnPlayer`, the frame's `owner_uid` in the world; "the rogue
   50055, group 250055016), the only 7.2 placement of a `RogueDungeon_Gadget` trap; it waits on a
   way into that dungeon, as no 7.2 entry point lists it. The other nine names have no 7.2 caller.
 
+### M8 hide and seek bindings (batch 14, `hide_and_seek.rs` in two crates)
+
+Each matches official 3.4 `script_lib.cpp`. The four play reads are in
+`open-shen-script-world-play` over 051's hide and seek kind; the two activity reads are in
+`open-shen-script-feature-activity` over 062's `hide_and_seek.rs`, as they need the activity
+(agent pick: the survey placed all six in the play crate, which has no activity dependency).
+"The frame's play" is official `findPlay<HideAndSeekMultistagePlay>(frame group, play_index)`:
+the frame's group, then the hide and seek play keyed by it and `play_index` in the frame's
+scene. Every name answers its failure value, never raising, as official logs and returns.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `GetHideAndSeekHunter` | `(play_index)` | the hunter's uid; 0 without the frame's group or play |
+| `GetHideAndSeekMap` | `(play_index)` | the play's map id; 0 as above |
+| `GetHideAndSeekPlayGalleryId` | `(play_index)` | the map's gallery id; 0 as above |
+| `GetHideAndSeekPreyUidList` | `(play_index)` | the entered players but the hunter; `{}` as above |
+| `GetHideAndSeekPlayIndex` | `()` | the scene owner's opening `HIDEANDSEEK` play index; 0 without the owner or the activity |
+| `GetHideAndSeekPlayerSkillList` | `(play_index, uid)` | `uid`'s camp's three gallery ability indexes; `{}` without `uid` in the scene, its opening activity, the frame's group or play, a camp, or an index (079) |
+
+- `GetHideAndSeekPlayerSkillList` reads `uid`'s own activity (official `Scene::findPlayer`), not
+  the owner's. Official answers 0 for a skill with no index; no 7.2 skill row has one, so here the
+  whole list is `{}` (agent pick, 079#hide-and-seek-skill-gallery-indexes), and the 7.2 script's
+  `AttachGalleryAbilityGroup` loop attaches nothing instead of index 0 three times.
+- Catalogue: `GetHideAndSeekHunter`, `GetHideAndSeekMap` and `GetHideAndSeekPlayGalleryId` keep
+  this crate with 0 fallbacks (were -1, official is `uint32_t`); `GetHideAndSeekPlayIndex` (0)
+  and `GetHideAndSeekPlayerSkillList` (`{}`) move to `open-shen-script-feature-activity`;
+  `GetHideAndSeekPreyUidList` stays `{}`.
+- Tests (`open-shen-script-world-play`'s `hide_and_seek.rs`, through Lua on the crate harness with
+  a map row on group 9): `the_play_reads_answer_0_and_empty_without_a_play`,
+  `the_play_reads_follow_the_started_play`, `the_prey_list_holds_entered_players_but_the_hunter`;
+  (`open-shen-script-feature-activity`'s `hide_and_seek.rs`, with a `HIDEANDSEEK` activity):
+  `the_play_index_reads_the_owners_activity_counter`,
+  `the_skill_list_is_empty_without_the_activity_play_or_camp`,
+  `the_skill_list_answers_the_camps_indexes_and_empty_without_one`.
+- In-game, on `hide_and_seek.rs` in each crate's `INDEX.md`: group 133002118 (scene 3,
+  `V3_3/HideAndSeek_Gallery_V3`, map 1001039, gallery 7055) run with 034's `hideandseek start`
+  under a scheduled `HIDEANDSEEK` 5111 with two players in one world.
+
 ### M8 tower defense bindings (batch 19, `open-shen-script-world-play`, `tower_defense.rs`)
 
 Each matches official 3.4 `script_lib.cpp` over 051's mechanicus kind ("Mechanicus kind").
@@ -3862,6 +3900,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-22-2026] (05:25:40) Batch 17 review fixes: a test for the owner-less 0 of the curse, trap
   and gacha names, seen failing against a `NoPlayer` that propagates; 079's roguelike entry
   records the dungeon per level from `PlayerEnterSceneNotify`.
+- [11-22-2026] (10:50:48) Batch 14 built on `feat/script-hide-and-seek-bindings`: the four play reads in
+  `open-shen-script-world-play`, `GetHideAndSeekPlayIndex` and `GetHideAndSeekPlayerSkillList`
+  in `open-shen-script-feature-activity`, catalogue rows as designed. Tests written alongside the
+  code, not seen failing first (no compile slot). The skill list answers `{}` on 7.2 data
+  (079). In-game checks added unticked on both crates' indexes; not run.
 - [11-22-2026] (10:22:44) Batch 19 built on `feat/script-tower-defense-bindings`: the mechanicus
   calls and `CreateFoundation` in `tower_defense.rs`, the chess calls and `CreateFoundations` on
   official's failure, the catalogue's fallbacks. Tests seen failing first. No in-game check: no

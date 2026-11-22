@@ -318,11 +318,11 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetGroupTempValue" Group CORE Official M2 MinusOne;
     "GetGroupVariableValue" Group CORE Official M2 MinusOne;
     "GetGroupVariableValueByGroup" Group CORE Official M2 MinusOne;
-    "GetHideAndSeekHunter" Play PLAY Official M8 MinusOne;
-    "GetHideAndSeekMap" Play PLAY Official M8 MinusOne;
-    "GetHideAndSeekPlayGalleryId" Play PLAY Official M8 MinusOne;
-    "GetHideAndSeekPlayIndex" Play PLAY Official M8 MinusOne;
-    "GetHideAndSeekPlayerSkillList" Play PLAY Official M8 EmptyTable;
+    "GetHideAndSeekHunter" Play PLAY Official M8 Zero;
+    "GetHideAndSeekMap" Play PLAY Official M8 Zero;
+    "GetHideAndSeekPlayGalleryId" Play PLAY Official M8 Zero;
+    "GetHideAndSeekPlayIndex" Activity ACTIVITY Official M8 Zero;
+    "GetHideAndSeekPlayerSkillList" Activity ACTIVITY Official M8 EmptyTable;
     "GetHideAndSeekPreyUidList" Play PLAY Official M8 EmptyTable;
     "GetHostCityLevel" Activity EXPLORATION Official M8 MinusOne;
     "GetHostQuestState" Quest QUEST Official M5 MinusOne;

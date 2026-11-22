@@ -289,6 +289,16 @@ pub fn stock() -> Vec<CommandSpec> {
         target: TargetRule::Online,
         kind: SpecKind::Custom(fungus),
     });
+    #[cfg(all(feature = "world-play", feature = "feature-activity"))]
+    specs.push(CommandSpec {
+        name: "hideandseek",
+        aliases: &[],
+        usage: HIDEANDSEEK_USAGE,
+        summary: "start a hide and seek play on a map, or end its stage or the play",
+        node: Some("command.hideandseek"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(hide_and_seek),
+    });
     specs
 }
 
@@ -610,6 +620,70 @@ fn fungus_arg(args: &[String]) -> Result<(bool, u32), String> {
         return Err(usage());
     }
     Ok((cultivate, id))
+}
+
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+const HIDEANDSEEK_USAGE: &str =
+    "hideandseek start <map_id> | hideandseek endstage | hideandseek end";
+
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+#[derive(Debug, PartialEq, Eq)]
+enum HideAndSeekAction {
+    Start(u32),
+    EndStage,
+    End,
+}
+
+/// Official GM `HIDE_AND_SEEK` `START`, `END_STAGE` (a success) and `END`.
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+fn hide_and_seek(
+    world: &mut World,
+    player: Entity,
+    args: &[String],
+) -> Result<Vec<String>, String> {
+    use open_shen_world_play::multistage;
+    use open_shen_world_play::multistage::hide_and_seek::{HideAndSeekPlay, HideAndSeekStage};
+
+    use crate::seam::hide_and_seek::{running_play, start_hide_and_seek};
+
+    let action = hide_and_seek_arg(args)?;
+    if let HideAndSeekAction::Start(map_id) = action {
+        let index = start_hide_and_seek(world, player, map_id)
+            .map_err(|retcode| format!("hide and seek refused: {retcode:?}"))?;
+        return Ok(vec![format!(
+            "hide and seek play {index} started on map {map_id}"
+        )]);
+    }
+    let play = running_play(world, player).ok_or("no hide and seek play is running")?;
+    if action == HideAndSeekAction::EndStage {
+        multistage::end_stage(world, play, true);
+        return Ok(vec!["hide and seek stage ended".to_owned()]);
+    }
+    let stage = world.get::<HideAndSeekPlay>(play).map(|held| held.stage);
+    // Official `handleExceptionQuitSettle` leaves a settling play to finish on its own.
+    if stage == Some(HideAndSeekStage::Settle) {
+        return Ok(vec!["hide and seek play is settling".to_owned()]);
+    }
+    multistage::end(world, play, false);
+    Ok(vec!["hide and seek play ended".to_owned()])
+}
+
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+fn hide_and_seek_arg(args: &[String]) -> Result<HideAndSeekAction, String> {
+    let usage = || format!("usage: {HIDEANDSEEK_USAGE}");
+    let Some((action, rest)) = args.split_first() else {
+        return Err(usage());
+    };
+    match (action.to_ascii_lowercase().as_str(), rest) {
+        ("start", [map_id]) => {
+            let mut reader = ArgReader::new(std::slice::from_ref(map_id));
+            let map_id = reader.u32("map_id").map_err(|error| error.to_string())?;
+            Ok(HideAndSeekAction::Start(map_id))
+        }
+        ("endstage", []) => Ok(HideAndSeekAction::EndStage),
+        ("end", []) => Ok(HideAndSeekAction::End),
+        _ => Err(usage()),
+    }
 }
 
 #[cfg(feature = "feature-activity")]
@@ -1641,6 +1715,24 @@ mod tests {
         for refused in ["capture x", "cultivate 1 2"] {
             assert!(parse(refused).is_err(), "{refused}");
         }
+    }
+
+    #[cfg(all(feature = "world-play", feature = "feature-activity"))]
+    #[test]
+    fn hideandseek_parses_each_action_and_refuses_a_bad_line() {
+        let parse = |line: &str| hide_and_seek_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(
+            parse("start 1001039"),
+            Ok(HideAndSeekAction::Start(1_001_039))
+        );
+        assert_eq!(parse("ENDSTAGE"), Ok(HideAndSeekAction::EndStage));
+        assert_eq!(parse("end"), Ok(HideAndSeekAction::End));
+        let usage = Err(format!("usage: {HIDEANDSEEK_USAGE}"));
+        for refused in ["", "start", "end 1", "endstage 1", "stop", "start 1 2"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+        assert!(parse("start x").is_err());
     }
 
     #[cfg(feature = "feature-home")]

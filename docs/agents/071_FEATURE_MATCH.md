@@ -716,3 +716,6 @@ None.
   before the guest's join.
 - [11-21-2026] (05:10:26) Review round 2 on `feat/feature-match`: a formed team's agreed result
   names the host in `target_uid`; the draft transfer timing against official is an open task.
+- [11-22-2026] (06:07:08) For 051's hide and seek kind (`feat/script-hide-and-seek-bindings`): plays start
+  only from 034's `hideandseek start` (official GM), which records no match id, so
+  `PlayerGetForceQuitBanInfoReq` stays answered empty and no draft or match starts one.
