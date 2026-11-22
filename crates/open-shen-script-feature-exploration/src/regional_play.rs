@@ -17,7 +17,7 @@ fn death_zone_status(cx: &mut ScriptCx, death_zone_id: u32) -> Result<i64, Scrip
     Err(no_zone(death_zone_id))
 }
 
-/// Official skips a missing table or `is_open` with 0; a non-boolean one throws in its cast.
+/// Official skips a nil or non-table param, or no `is_open`, with 0; a non-boolean one throws.
 fn change_death_zone(
     cx: &mut ScriptCx,
     (death_zone_id, param): (u32, Value),
@@ -114,7 +114,7 @@ mod tests {
              Record(context, ScriptLib.ChangeDeathZone(context, 330111, { is_open = true }))
              Record(context, ScriptLib.ChangeDeathZone(context, 330111, { is_open = 1 }))
              Record(context, ScriptLib.ChangeDeathZone(context, 330111, {}))
-             Record(context, ScriptLib.ChangeDeathZone(context, 330111))",
+             Record(context, ScriptLib.ChangeDeathZone(context, 330111, nil))",
         );
 
         assert_eq!(harness.call(), ["-1", "-1", "-1", "-1", "0", "0"]);
