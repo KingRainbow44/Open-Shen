@@ -577,6 +577,32 @@ pub fn record(world: &mut World, player: Entity, push_tips_id: u32) -> Result<()
 - Not built: official also starts a tip when its row's watcher finishes (`watcherId`, scrambled
   in 7.2 and absent from 3.4's 7.2 rows); nothing calls it here.
 
+### Mist trial reads (`mist_trial.rs`, agent, 053 batch 8)
+
+For 053's `FailMistTrialDungeonChallenge` and `SetMistTrialServerGlobalValue` (the
+every-`ScriptLib` priority overrides this plan's no-per-activity-logic scope for calendar batches,
+orchestrator pick pending human review). No `MISTTRIAL` kind: both names read the record only.
+
+```rust
+/// Official `findOpenningActivity<MistTrialActivity>`: an opening `MISTTRIAL` record's schedule.
+pub fn opening_schedule(world: &World, player: Entity) -> Option<ActivityScheduleId>;
+/// Official `findLevelIdByScheduleIdAndDungeonId`, then the level row by its id.
+pub fn level(data: &ResourcePack, schedule: ActivityScheduleId, dungeon: u32)
+    -> Option<&ActivityMistTrialLevelRow>;
+```
+
+- `opening_schedule` walks the player's records in activity id order (official walks an unordered
+  map) and takes the first opening one (`is_opening`) whose `NewActivityExcelConfigData` type is
+  `NEW_ACTIVITY_MISTTRIAL`.
+- `level` is the `ActivityMistTrialLevelDataExcelConfigData` row (017) with that `scheduleId` and
+  `dungeonId`; official keys the pair at load and refuses a repeat, the 7.2 table has none.
+- Not built, the rest of official `MistTrialActivity`: the trial avatar entry request
+  (`MistTrialSelectAvatarAndEnterDungeonReq`, a stub), its watchers, settle and exhibition, and
+  `MistTrialGallery::onStart`, which sets the row's server global value to 1 on the owner's team
+  entity before the scripts change it.
+- Tests (`mist_trial.rs`): `opening_schedule_finds_an_opening_mist_trial_record_only`,
+  `level_reads_the_row_of_the_schedule_and_dungeon`.
+
 ### Stub rule for world-side activity play
 
 051 and 050 cite this rule for the world side of undesigned activities: activity gallery kinds,

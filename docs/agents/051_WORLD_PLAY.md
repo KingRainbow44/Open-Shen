@@ -493,7 +493,43 @@ state a bound name reads. Each is checked against official 3.4.
 - `INSTABLE_SPRAY` stays on the base: `InstableSprayRandomBuffs` needs the server-only gacha
   table (079#instable-spray-buff-gacha) and `InstableSprayGetSGVByBuffId` reads only its excel.
 
-### Errors
+### Ability groups (agent, 053 batch 8)
+
+Official `BaseGallery::addAbilityGroupToAllPlayer`, `delAbilityGroupToAllPlayer`,
+`dellAllAbilityGroups` and the four selectable group calls, over 044's `attach_ability_group`
+and `detach_ability_group`. 017's `GalleryRow` reads `abilityGroupList`,
+`teamAbilityGroupList`, `selectableAbilityGroups` and `selectableTeamAbilityGroupList`, all
+named in 7.2.
+
+```rust
+// gallery/ability.rs
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupChange { Attach, Detach }
+/// Official `attachAbilityGroup`, `delAbilityGroup` and their team twins; `uids` empty is all.
+pub fn change_selectable_group(world: &mut World, gallery: Entity, target: GroupTarget,
+    change: GroupChange, uids: &[Uid], index: u32) -> Result<(), Retcode>;
+```
+
+- `change_selectable_group` is `FAIL` while the gallery is not running (official `isStart`, a
+  prepare counts) or when `index` is past the row's `selectableAbilityGroups` (`Avatars`) or
+  `selectableTeamAbilityGroupList` (`Team`). Otherwise the listed uids that are gallery players
+  (every gallery player for an empty list) and stand in the gallery's scene each get the group,
+  and the answer is `Ok` even when nobody did, as official.
+- Start: in `do_start`, before the kind's `on_start`, every gallery player standing in the
+  scene gets each `abilityGroupList` group on its avatars and each `teamAbilityGroupList` group
+  on its team entity (official `start` adds them after the progress start, before `onStart`; a
+  prepare adds none).
+- Stop: in `stop`, after the kind's `on_stop`, every gallery player standing in the scene loses
+  all four lists (official `dellAllAbilityGroups` removes the selectable groups too).
+- Leave: `on_left_scene` takes all four lists off the leaving player for each running gallery
+  that holds it, before the owner's stop (official `onPlayerLeaveScene`).
+- Tests (`gallery/ability.rs`): `start_adds_the_rows_groups_and_stop_takes_every_list_away`,
+  `a_selectable_group_needs_a_running_gallery_and_an_index_in_the_list`,
+  `a_selectable_group_reaches_the_listed_gallery_players_only`,
+  `leaving_the_scene_takes_the_galleries_groups_off_the_leaver`.
+- In-game, on `gallery/ability.rs`: a mist trial room buff (053's check) and the start lists
+  of a balloon gallery, both waiting on their activity.
+
 
 ```rust
 #[derive(Debug, thiserror::Error)]

@@ -1985,6 +1985,46 @@ The binding crate for feature-widget (072), shaped as the exploration one: `PLUG
 - In-game, on `widget.rs`'s entry in the crate's `INDEX.md`: the Liyue detector's cooldown and a
   photo group's Kamera check, both unverified until seen.
 
+### M8 gallery ability and mist trial bindings (batch 8, `ability.rs`, `mist_trial.rs`)
+
+Read against official 3.4 `script_lib.cpp`, `BaseGallery` and `PlayerAbilityGroupComp`. The
+gallery calls live in `open-shen-script-world-play` (`ability.rs`), the mist trial calls in
+`open-shen-script-feature-activity` (`mist_trial.rs`).
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `AttachGalleryAbilityGroup` | `({uid, ...}, gallery_id, index)` | 051's `change_selectable_group`, `Avatars`, `Attach` | 0; -1 without the gallery in the frame's scene, when it is not running, for a non-integer uid or an index past `selectableAbilityGroups` |
+| `DelGalleryAbilityGroup` | the same | `Avatars`, `Detach` | the same |
+| `AttachGalleryTeamAbilityGroup` | the same | `Team`, `Attach`, over `selectableTeamAbilityGroupList` | the same |
+| `DelGalleryTeamAbilityGroup` | the same | `Team`, `Detach` | the same |
+| `FailMistTrialDungeonChallenge` | `(challenge_index)` | `MistTrialDunegonFailNotify { dungeon_id }` to each player of the frame's scene whose mist trial activity is opening (062's `opening_schedule`); `challenge_index` is unread, as official | 0; -1 off a dungeon scene or without the frame's group |
+| `SetMistTrialServerGlobalValue` | `(floor_level)` | the scene owner's opening mist trial schedule, the dungeon's level row (062's `level`), then the row's `serverGlobalValueKey` set to `floor_level` on the owner's team entity in the frame's scene (as `SetTeamServerGlobalValue`), then `MistTrialFloorLevelNotify { dungeon_scene_id: the row's dungeonId, floor_level }` to the owner | 0; -1 off a dungeon scene, without the owner, its opening activity, the row or the owner's team entity in the scene, or for a key that is no `SGV_` key |
+
+- The uid table reads as official `getTableValueAsVector<unsigned int>`: a non-integer entry is -1.
+  An empty table is every gallery player. Each binding answers 0 once the gallery accepts the
+  index, even when no listed uid is a gallery player standing in the scene.
+- `MistTrialFloorLevelNotify` has no 7.2 command (009 maps only `MistTrialDunegonFailNotify`,
+  22339), so the gate drops it for a 7.2 client with its warning; the server global value, which
+  the floor's abilities read, still lands.
+- 7.2's `MistTrialV3.lua` calls `DelGalleryAbilityGroup(context, {}, gallery_id, 0)` on galleries
+  31001 to 31007, whose rows list no `selectableAbilityGroups` (the V3 revive group sits in
+  `teamAbilityGroupList` and `selectableTeamAbilityGroupList`): official 3.4 answers -1 and
+  removes nothing there, as here; the gallery stop removes the group.
+- Catalogue: the four gallery names fall back to -1 (official's failure) when the play crate is
+  compiled out; the two mist trial names move from `STUB` to `ACTIVITY` and fall back to -1.
+- Tests (`ability.rs`): `attach_gallery_ability_group_grants_the_indexed_group_to_the_gallery_players`,
+  `the_team_variants_reach_the_team_entity`,
+  `gallery_ability_group_calls_answer_minus_one_for_a_missing_or_stopped_gallery_or_a_bad_index`;
+  (`mist_trial.rs`): `fail_mist_trial_dungeon_challenge_tells_the_players_with_an_opening_mist_trial`,
+  `fail_mist_trial_dungeon_challenge_is_minus_one_off_a_dungeon`,
+  `set_mist_trial_server_global_value_writes_the_rows_key_on_the_owners_team`,
+  `set_mist_trial_server_global_value_is_minus_one_without_the_activity_or_the_row`.
+- In-game, on the files' entries: dungeon 7100 (scene 43001, gallery 7007, group 243001008) of
+  schedule 5022001 and dungeon 8301 (scene 47201, group 247201001) of schedule 5114001. Both wait
+  on 062's mist trial entry request: the dungeons are entered only through
+  `MistTrialSelectAvatarAndEnterDungeonReq`, a stub, and `tp` into a dungeon scene makes no
+  instance.
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -2302,6 +2342,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `GetHuntingMonsterExtraSuiteIndexVec`, once 069 builds its `ScriptLib` clue spawning.
 - [ ] `SetPlayerStartGallery`, once 051's start takes a uid set; `AttachGalleryAbilityGroup`,
   `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists.
+- [ ] Batch 8: the four gallery ability group calls and `FailMistTrialDungeonChallenge` and
+  `SetMistTrialServerGlobalValue`, as designed under "M8 gallery ability and mist trial
+  bindings"; tests first.
 - [x] `CreateBlossomChestByGroupId`, `RefreshHuntingClueGroup` and
   `GetHuntingMonsterExtraSuiteIndexVec` in `open-shen-script-feature-exploration`, tests first.
 - [x] Bind the recovered post-3.4 names `CreateGroupVariable` and `GetConfigIdByEntityId` with

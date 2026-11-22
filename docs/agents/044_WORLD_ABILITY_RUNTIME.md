@@ -708,6 +708,43 @@ the player's scene team; avatars joining the team later get it through `sync_gra
 reading `AbilityGroups`. Callers: 053 (`ScriptLib`), 051 galleries, the seam for activity intents.
 Groups are not saved, as the official `PlayerAbilityGroupComp` has no bin.
 
+As built for 053 batch 8 (agent), read against official 3.4 `PlayerAbilityGroupComp`. The caller
+picks the target, as official does (`addNoneFilterAbilityGroup` for avatars,
+`addTeamAbilityGroup` for the team entity); `abilityGroupTargetType` is not read, which matches
+every 7.2 gallery list (selectable groups are `ABILITY_GROUP_TARGET_AVATAR`, team lists
+`ABILITY_GROUP_TARGET_TEAM`).
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupTarget { Avatars, Team }
+/// On the player; official's none filter and team filter, by group name.
+#[derive(Component, Clone, Debug, Default)]
+pub struct AbilityGroups { avatars: BTreeSet<String>, team: BTreeSet<String> }
+/// False for an empty or unknown name, or one already held (official's duplicate log).
+pub fn attach_ability_group(world: &mut World, player: Entity, target: GroupTarget, name: &str) -> bool;
+/// False when the group is not held.
+pub fn detach_ability_group(world: &mut World, player: Entity, target: GroupTarget, name: &str) -> bool;
+```
+
+- A held set, not official's count: official counts only with `is_allow_duplicate`, which no
+  caller here passes, so a second add is refused and one detach removes it.
+- A change refreshes at once, as official `tryRefreshAbilityGroup`: every `Avatar` child of the
+  player that holds `Abilities` is reconciled against `avatar_wanted`, which now ends with the
+  owner's avatar groups (`Origin::Group`, each group's `targetAbilities` in group name order),
+  and every team entity of the player's uid against the team list, the owner's team groups last.
+  An entity that changed and whose client init finished gets `AbilityChangeNotify`, as
+  `sync_granted_abilities` sends it. A team entity spawned later reads the groups in
+  `init_server_entity_abilities`; an avatar entering a scene reads them in `rebuild_abilities`.
+- Not built: `targetTalents` (dynamic talents; only `AbilityGroup_Activity_EnergyDisk` and
+  `AbilityGroup_Activity_Rogue_V2` carry them in 7.2), official's avatar, guid and feature tag
+  filters, and `markAbilityGroupSource` (the source group id official hands to
+  `AbilityGroupSourceGroup`; no 7.2 caller here reads it).
+- Tests (`group.rs`): `attaching_an_avatar_group_adds_its_abilities_to_every_avatar_of_the_player`,
+  `attaching_a_team_group_adds_its_abilities_to_the_team_entity`,
+  `an_unknown_or_held_group_is_refused`, `detaching_removes_the_abilities_and_notifies_the_viewers`,
+  `a_team_entity_spawned_later_holds_the_team_groups`. No in-game item of its own: 051 and 053
+  carry the checks of their callers.
+
 Skill lock, for 053's `SetIsAllowUseSkill` (M3), as the official
 `PlayerAvatarComp::setIsAllowUseSkill`:
 
