@@ -1791,9 +1791,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `GroupOrigin::Pattern`, the three `GroupError` variants; tests first.
 - [ ] Official `createPatternGroup`'s `position` and `revise_level` arguments.
 - [x] `ability.rs`: the `ServerLuaTriggerEvent` executor.
-- [ ] Tell 032 that `PlayerEnteredRegion` is world-group's and that executors call
+- [x] Tell 032 that `PlayerEnteredRegion` is world-group's and that executors call
   `snapshot_groups` and `load_instance_groups`; tell 053 about `CurrentCall` and `VmInstallers`
-  (push one installer, run nothing); tell 030 to insert `ScriptInputs`.
+  (push one installer, run nothing); tell 030 to insert `ScriptInputs`. Done: 032 names
+  `PlayerEnteredRegion`, 053 `CurrentCall` and `VmInstallers`, `src/open-shen-game/src/preset.rs`
+  holds `ScriptInputs`; the group snapshot calls sit in
+  `crates/open-shen-world-dungeon/src/persistent.rs` (050).
 - [x] Packet handler `ExecuteGroupTriggerReq`.
 - [x] Packet handler `ClientScriptEventNotify`; `PLATFORM_ARRIVAL` waits on monster routes.
 - [x] `INDEX.md` with the in-game items; full gate.
@@ -2423,3 +2426,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [11-22-2026] (06:06:03) Built as designed: `group_script` replaces the cache-only
   `cached_script`, and `block_group_script` takes `&mut World`. Both tests and 019's
   `a_group_script_read_after_an_eviction_is_extracted_again_and_left_unkept` seen failing first.
+- [11-22-2026] (11:09:08) Task boxes synced with main: the "Tell 032/053/030" task ticked (032 and
+  053 name the types, `src/open-shen-game/src/preset.rs` holds `ScriptInputs`, and
+  `crates/open-shen-world-dungeon/src/persistent.rs` calls `snapshot_groups` and
+  `load_instance_groups`). Docs only.
