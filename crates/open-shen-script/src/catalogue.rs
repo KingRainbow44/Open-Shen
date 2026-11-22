@@ -260,9 +260,9 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetContextGadgetConfigId" Gadget GADGET Official M2 MinusOne;
     "GetContextGadgetEntityId" Gadget GADGET Official M2 MinusOne;
     "GetContextGroupId" Group CORE Official M2 MinusOne;
-    "GetCurFungusFighterPlotConfigIdList" Activity STUB Official M8 EmptyTable;
-    "GetCurFungusFighterTrainingParams" Activity STUB Official M8 EmptyTable;
-    "GetCurFungusFighterTrainingValidBackupFungusIdList" Activity STUB Official M8 EmptyTable;
+    "GetCurFungusFighterPlotConfigIdList" Activity ACTIVITY Official M8 EmptyTable;
+    "GetCurFungusFighterTrainingParams" Activity ACTIVITY Official M8 EmptyTable;
+    "GetCurFungusFighterTrainingValidBackupFungusIdList" Activity ACTIVITY Official M8 EmptyTable;
     "GetCurTriggerCount" Group CORE Official M2 MinusOne;
     "GetCurrentCustomDungeonForbidSkill" Activity STUB Official M8 False;
     "GetCurrentCustomDungeonParamVec" Activity STUB Official M8 EmptyTable;
@@ -399,7 +399,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "IsChallengeStartedByChallengeIndex" Challenge CORE Official M2 False;
     "IsChannellerSlabLoopDungeonConditionSelected" Activity ACTIVITY Official M8 False;
     "IsEffigyChallengeConditionSelected" Activity ACTIVITY Official M8 False;
-    "IsFungusCaptured" Activity STUB Official M8 MinusOne;
+    "IsFungusCaptured" Activity ACTIVITY Official M8 MinusOne;
     "IsGalleryStart" Play PLAY Official M8 False;
     "IsGroupDead" Group CORE Official M2 False;
     "IsGroupRegisteredInCurScene" Group CORE Official M2 False;
@@ -459,7 +459,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetChallengeDuration" Challenge CORE Official M2 Zero;
     "SetChallengeEventMark" Challenge CORE Official M2 Zero;
     "SetChessMystery" Play PLAY Official M8 Zero;
-    "SetCurFungusFighterTrainingParams" Activity STUB Official M8 MinusOne;
+    "SetCurFungusFighterTrainingParams" Activity ACTIVITY Official M8 MinusOne;
     "SetDarkPressureLevel" Activity STUB Official M8 Zero;
     "SetEntityServerGlobalValueByConfigId" Entity ABILITY Official M3 Zero;
     "SetEntityServerGlobalValueByEntityId" Entity ABILITY Official M3 Zero;
