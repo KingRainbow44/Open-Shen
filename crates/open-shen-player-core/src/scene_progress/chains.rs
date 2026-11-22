@@ -69,8 +69,10 @@ pub(crate) fn init_chains(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let saved = world.get::<GadgetChains>(player);
     let level = |chain_id| saved.and_then(|saved| saved.0.get(&chain_id).copied());
-    let chains: BTreeMap<u32, u32> = data
-        .gadget()
+    let Some(gadget) = data.try_gadget() else {
+        return;
+    };
+    let chains: BTreeMap<u32, u32> = gadget
         .chains
         .iter()
         .map(|row| (row.chain_id, level(row.chain_id).unwrap_or(row.init_level)))
@@ -211,6 +213,18 @@ mod tests {
             .into_iter()
             .any(|kind| matches!(kind, PlayerEventKind::GadgetChainLevelChanged { .. }));
         assert!(!changed);
+    }
+
+    #[test]
+    fn login_on_a_pack_without_gadget_tables_seeds_nothing() {
+        let mut world = World::new();
+        let pack = open_shen_resources::ResourcePack::for_tests("7.2.0");
+        world.insert_resource(GameData(std::sync::Arc::new(pack)));
+        let player = world.spawn_empty().id();
+
+        init_chains(&mut world, player);
+
+        assert!(world.get::<GadgetChains>(player).is_none());
     }
 
     #[test]
