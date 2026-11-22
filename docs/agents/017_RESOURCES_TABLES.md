@@ -908,9 +908,12 @@ In-game checks:
   048's point array platforms).
 - [x] M2 rows: monster (`MonsterTables`: monster, curve, describe, affix, multi player), npc and
   world level (`SceneTables::world_levels`), with parse tests and an ignored real pack test (049).
-- [ ] M2 binout gadget and monster configs (`BinOutput/Gadget`, `BinOutput/Monster`): no M2
-  reader needs them yet; 044 and 048's gadget configs bring them.
-- [ ] `monster_base_props` and its test, with 042.
+- [x] M2 binout gadget and monster configs (`BinOutput/Gadget`, `BinOutput/Monster`): no M2
+  reader needs them yet; 044 and 048's gadget configs bring them. Built:
+  `crates/open-shen-resources/src/binout/gadget.rs` and the monster and gadget config reads in
+  `binout/ability.rs`.
+- [x] `monster_base_props` and its test, with 042. Built:
+  `crates/open-shen-resources/src/formula/prop.rs`.
 - [ ] Each later milestone's rows are added by the plan that consumes them, in its own change,
   including the rows and fields listed under "Rows and fields other plans declare".
 - [x] M3: read `ConfigGlobalCombat` `defaultAbilities` by the names 018's 7.2 binout rename table
@@ -918,8 +921,9 @@ In-game checks:
   merges only after the pack branch `feat/pack-located-names-and-validate` is merged into the
   pack repository's `main` and `packs/7.2.0` is rebuilt from it; on the current `packs/7.2.0`
   monsters lose `Unique_AbilityCrash` and the team entity gets no `TeamAbility_*` list.
-- [ ] M3: read `BinOutput/LevelEntity` once 018's 7.2 binout rename table maps its keys; blocked
-  until then (its keys need 7.2 client evidence).
+- [x] M3: read `BinOutput/LevelEntity` once 018's 7.2 binout rename table maps its keys; blocked
+  until then (its keys need 7.2 client evidence). Built:
+  `crates/open-shen-resources/src/binout/level_entity.rs`.
 - [x] M1 (human answers): `PathHashIndex::from_rows` and the `ResourcePack` slot that
   `load` fills, tests first.
 - [x] M1 (human answers): drop `player_level_for_exp`; 054's `apply_exp` over
@@ -1486,3 +1490,8 @@ In-game checks:
   needing client recovery before a runtime can use them: `RogueSequenceExcelConfigData`'s cell
   type ranges, `RogueMonsterPoolExcelConfigData`'s pools and
   `RogueDiaryRoundRoomExcelConfigData`'s room pools.
+- [11-22-2026] (11:12:43) Task boxes synced with main: the M2 gadget and monster binout configs
+  (`crates/open-shen-resources/src/binout/{gadget,ability}.rs`), `monster_base_props`
+  (`crates/open-shen-resources/src/formula/prop.rs`) and the M3 `LevelEntity` read
+  (`crates/open-shen-resources/src/binout/level_entity.rs`) ticked. Left open: the standing
+  later-milestone rows task and the `isDefaultShowMark` client recovery (069). Docs only.
