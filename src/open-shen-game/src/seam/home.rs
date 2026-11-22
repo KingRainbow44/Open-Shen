@@ -113,7 +113,7 @@ fn in_home(
     });
 }
 
-/// Runs what reached the owner's home while it was unloaded; 033's `start_home` calls it first.
+/// Runs what reached the owner's home while it was unloaded; 033's `start_home` calls it last.
 pub(crate) fn apply_pending(cx: &mut WorldCx<'_>) {
     let owner = cx.world.resource::<WorldOwner>().uid;
     for call in cx.env().home_pending.take(owner) {

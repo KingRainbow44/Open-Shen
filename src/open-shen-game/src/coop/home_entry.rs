@@ -192,7 +192,7 @@ async fn online_facts(env: &RuntimeEnv, owner: Uid) -> Option<OwnerFacts> {
     facts.await.ok().flatten()
 }
 
-/// The owner's home world here, with what reached it unloaded and then `facts` applied.
+/// The owner's home world here: `facts` first, so a queued first realm can't shadow them.
 pub(crate) async fn start_home(
     env: &RuntimeEnv,
     owner: Uid,
@@ -200,10 +200,10 @@ pub(crate) async fn start_home(
 ) -> Result<WorldHandle, Retcode> {
     let home = env.directory.get_or_start(home_key(owner), env);
     let started = home.run(move |cx| {
-        apply_pending(cx);
         if let Some(facts) = facts {
             apply_owner_facts(cx.world, &facts);
         }
+        apply_pending(cx);
     });
     started.await.map_err(|error| {
         debug!("home of {owner} did not start: {error}");
@@ -410,24 +410,26 @@ mod tests {
     use open_shen_types::{DungeonId, SceneId, Vec3};
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_home::module::choose_first_module;
+    use open_shen_world_home::root::HomeLevel;
     use open_shen_world_scene::enter::{LeavingWorld, TransferReason};
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::location::SavedPresence;
 
     use super::*;
     use crate::coop::testing::{self, GUEST, HOST, NOW, into_dungeon};
-    use crate::runtime::testing::{LEVEL, fixture_pack};
+    use crate::runtime::HomeFact;
+    use crate::runtime::testing::{LEVEL, env, fixture_pack};
 
     const OWNER: Uid = HOST;
 
-    fn registry() -> Arc<Registry> {
+    fn registry() -> Registry {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
         registrar.add(open_shen_world_home::PLUGIN);
         registrar.add(open_shen_feature_home::PLUGIN);
         registrar.add(crate::seam::PLUGIN);
         registrar.persist(LEVEL);
-        Arc::new(registrar.finish().unwrap())
+        registrar.finish().unwrap()
     }
 
     fn real_pack() -> Option<ResourcePack> {
@@ -441,7 +443,7 @@ mod tests {
 
     /// `OWNER`'s home over `pack`, with `players` restored in it.
     fn home(pack: ResourcePack, players: &[Uid]) -> World {
-        let registry = registry();
+        let registry = Arc::new(registry());
         let init = WorldInit {
             owner: OWNER,
             kind: WorldKind::Home,
@@ -661,5 +663,35 @@ mod tests {
             rot: Some(house.pose.rot),
         };
         assert_eq!(arrival.dest, expected);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_queued_first_realm_gives_way_to_the_owners_realm_and_trust_rank() {
+        let Some(pack) = real_pack() else {
+            return;
+        };
+        let mut env = env(registry());
+        env.data = Arc::new(pack);
+        let first = |world: &mut World| {
+            choose_first_module(world, 1).ok();
+        };
+        env.home_pending
+            .push(OWNER, HomeFact::FirstModule, Box::new(first));
+        let facts = OwnerFacts {
+            module: Some(2),
+            level: Some(HomeLevel { level: 5, exp: 30 }),
+            ..OwnerFacts::default()
+        };
+
+        let home = start_home(&env, OWNER, Some(facts)).await.unwrap();
+
+        let started = home.run(|cx| {
+            let root = home_root(cx.world).unwrap();
+            let module = current_module(cx.world).map(|module| module.module_id);
+            (module, cx.world.get::<HomeLevel>(root).copied())
+        });
+        let (module, level) = started.await.unwrap();
+        assert_eq!(module, Some(2));
+        assert_eq!(level, Some(HomeLevel { level: 5, exp: 30 }));
     }
 }
