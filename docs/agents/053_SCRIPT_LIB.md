@@ -2396,12 +2396,14 @@ frame's `owner_uid` in the world (official `Scene::getOwnPlayer` and
 |---|---|---|
 | `GetCurFungusFighterPlotConfigIdList` | `()` | the context's `fungus_config_ids`; `{}` outside a dungeon, without the context, or in a dungeon not `DUNGEON_FUNGUS_FIGHTER_PLOT` |
 | `GetCurFungusFighterTrainingParams` | `()` | `{dungeon_id, cur_round, rand_index, pool...}`; `{0, 0, 0}` as the plot list, for a dungeon not `DUNGEON_FUNGUS_FIGHTER_TRAINING` |
-| `SetCurFungusFighterTrainingParams` | `({rand_index = n, monster_pool_list = {...}})` | 0, both written into the context; -1 as the training read, for a missing key, a non-integer, or a pool list that is no table or empty |
+| `SetCurFungusFighterTrainingParams` | `({rand_index = n, monster_pool_list = {...}})` | 0, `rand_index` written and the pool appended to the context's (an empty list too); -1 as the training read, for a missing key, a non-integer, or a pool list that is no table |
 | `GetCurFungusFighterTrainingValidBackupFungusIdList` | `()` | `{}`: after the training read's checks, the owner and its opening `FUNGUS_FIGHTER`, official's running backup list, which only the fungus select request fills (no 7.2 command) |
 | `IsFungusCaptured` | `(uid, monster_id)` | 1 or 0, 062's `is_captured`; -1 without the owner, its opening `FUNGUS_FIGHTER`, or a monster no fungus row captures as. `uid` is unread, as official |
 
 - No activity check for the three context calls, as official. The pool list reads as official
-  `getTableValueAsVector<unsigned int>`; the context changes only when both keys read.
+  `getTableValueAsVector<unsigned int>`, which pushes onto the context copy's pool without
+  clearing it and takes an empty table, so a second call appends; the context changes only when
+  both keys read.
 - `GetCurFungusFighterTrainingParams` fails with `{0, 0, 0}`, official's initial vector, through a
   binding-local `Ret` type; the catalogue's unbound fallback stays `{}`, which the 7.2 callers
   read as too short, as they do `{0, 0, 0}`'s zero dungeon.
@@ -2410,7 +2412,8 @@ frame's `owner_uid` in the world (official `Scene::getOwnPlayer` and
 - Tests (`fungus_fighter.rs`, through Lua on the crate's harness with the training dungeon 8101
   and plot dungeon 8111 rows): `plot_config_ids_read_the_plot_context_only`,
   `training_params_read_the_context_and_fail_as_three_zeros`,
-  `set_training_params_writes_the_index_and_pool_into_the_context`,
+  `set_training_params_writes_the_index_and_appends_the_pool`,
+  `set_training_params_takes_an_empty_pool`,
   `set_training_params_refuses_a_missing_key_or_a_bad_pool`,
   `valid_backup_fungus_is_empty_with_or_without_the_context`,
   `is_fungus_captured_reads_the_owners_record_and_is_minus_one_for_an_unknown_monster`.

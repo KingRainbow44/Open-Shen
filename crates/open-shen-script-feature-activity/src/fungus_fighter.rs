@@ -68,7 +68,7 @@ fn training_params(cx: &mut ScriptCx, (): ()) -> Result<TrainingParams, ScriptEr
     Ok(TrainingParams(params))
 }
 
-/// `{rand_index = n, monster_pool_list = {...}}`; the context changes only when both read.
+/// `{rand_index = n, monster_pool_list = {...}}`, the pool appended as official's; both or nothing.
 fn set_training_params(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let (_, mut context) = context(cx, TRAINING)?;
     let bad = |name, message: String| ScriptError::BadArgument { name, message };
@@ -81,12 +81,9 @@ fn set_training_params(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptEr
         Err(error) => return Err(bad("monster_pool_list", error.to_string())),
     };
     let pool = pool.map_err(|error| bad("monster_pool_list", error.to_string()))?;
-    if pool.is_empty() {
-        return Err(bad("monster_pool_list", "empty".into()));
-    }
 
     context.rand_index = rand_index;
-    context.monster_pool = pool;
+    context.monster_pool.extend(pool);
     let context = ActivityDungeon::FungusFighter(context);
     cx.world.entity_mut(cx.frame.scene).insert(context);
     Ok(0)
@@ -196,7 +193,7 @@ mod tests {
     }
 
     #[test]
-    fn set_training_params_writes_the_index_and_pool_into_the_context() {
+    fn set_training_params_writes_the_index_and_appends_the_pool() {
         let mut harness = Harness::new(&format!(
             "Record(context, ScriptLib.SetCurFungusFighterTrainingParams(context,
                  {{ rand_index = 999, monster_pool_list = {{ 401, 402, 403 }} }}))
@@ -205,9 +202,25 @@ mod tests {
         harness.put_dungeon(FUNGUS_TRAINING_DUNGEON);
         harness.put_context(fungus_context(1));
 
-        assert_eq!(harness.call(), ["0", "8101,1,999,401,402,403"]);
+        assert_eq!(harness.call(), ["0", "8101,1,999,301,302,401,402,403"]);
         let held = held_context(&harness);
         assert_eq!(held.fungus_ids, [4, 1], "the rest of the context is kept");
+
+        let again = harness.call();
+        assert_eq!(again[1], "8101,1,999,301,302,401,402,403,401,402,403");
+    }
+
+    #[test]
+    fn set_training_params_takes_an_empty_pool() {
+        let mut harness = Harness::new(&format!(
+            "Record(context, ScriptLib.SetCurFungusFighterTrainingParams(context,
+                 {{ rand_index = 3, monster_pool_list = {{}} }}))
+             {TRAINING_PARAMS}"
+        ));
+        harness.put_dungeon(FUNGUS_TRAINING_DUNGEON);
+        harness.put_context(fungus_context(1));
+
+        assert_eq!(harness.call(), ["0", "8101,1,3,301,302"]);
     }
 
     #[test]
@@ -218,17 +231,15 @@ mod tests {
              Record(context, ScriptLib.SetCurFungusFighterTrainingParams(context,
                  { rand_index = 3 }))
              Record(context, ScriptLib.SetCurFungusFighterTrainingParams(context,
-                 { rand_index = 3, monster_pool_list = {} }))
-             Record(context, ScriptLib.SetCurFungusFighterTrainingParams(context,
                  { rand_index = 3, monster_pool_list = { 'x' } }))
              Record(context, ScriptLib.SetCurFungusFighterTrainingParams(context,
                  { rand_index = 3, monster_pool_list = 401 }))",
         );
-        assert_eq!(harness.call(), ["-1", "-1", "-1", "-1", "-1"]);
+        assert_eq!(harness.call(), ["-1", "-1", "-1", "-1"]);
 
         harness.put_dungeon(FUNGUS_TRAINING_DUNGEON);
         harness.put_context(fungus_context(1));
-        assert_eq!(harness.call(), ["-1", "-1", "-1", "-1", "-1"]);
+        assert_eq!(harness.call(), ["-1", "-1", "-1", "-1"]);
         assert_eq!(held_context(&harness), {
             let ActivityDungeon::FungusFighter(context) = fungus_context(1) else {
                 unreachable!()
