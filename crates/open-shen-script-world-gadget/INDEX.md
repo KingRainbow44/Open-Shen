@@ -143,6 +143,14 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   sets its route (world-gadget's `set_monster_route`).
   - [ ] **In-game:** ride a moving platform that a group script starts; it follows its route and
     stops at the end.
+- `src/play.rs`: The nine gadget play calls (`StartGadgetPlay` to `GadgetPlayUidOp`), each
+  official's answer for a gadget without `GadgetPlayComp`: -1, 0 for `GetGadgetPlayUidValue`.
+  Official adds the component only from a group script crucible config no 7.2 group carries.
+  - [ ] **In-game:** blocked until something loads group 133001413 (scene 3, `dynamic_load`,
+    Aster 2001; no bundle or console command loads it). Once loaded, `tp 1883 197 -1553 3` and
+    submit Aster energy at BigAster 413001 (gadget 70900361); the server log shows
+    `ScriptLib.GadgetPlayUidOp` answering "the calling gadget has no gadget play", and no "is
+    not bound" line for `GetGadgetPlayUidValue` or `GadgetPlayUidOp`.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small gadget and monster pack
   with one area 4 ambush zone, controller scripts with their `Server/GadgetController.json` rows, the `Record` probe, the
   clock advance.

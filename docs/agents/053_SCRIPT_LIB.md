@@ -1985,6 +1985,50 @@ The binding crate for feature-widget (072), shaped as the exploration one: `PLUG
 - In-game, on `widget.rs`'s entry in the crate's `INDEX.md`: the Liyue detector's cooldown and a
   photo group's Kamera check, both unverified until seen.
 
+### M8 gadget play bindings (`open-shen-script-world-gadget`, `play.rs`)
+
+Official 3.4 `GadgetPlayComp` (051 owns it, 048 lists it). Every call goes through
+`findGadgetComp<GadgetPlayComp>`, and official adds that component only to a gadget whose group
+script entry carries a crucible config (`GadgetScriptConfig.crucible_config`, a non-empty
+`progress_stage_vec`, in `EntityMgr::addGadgetComp`). The Lua key is `crucible_config =
+{ duration, start_cd, progress_stage = { ... }, mp_play_id }` per AnimeGamesLua, but no 7.2 group
+script gadget carries one and no source holds the per-gadget values, so no gadget here can hold a
+play (`079#gadget-play-configs`). The component, its stage table and timers are not built; each
+name is bound to official's answer for a gadget without the component.
+
+| Name | Lua arguments | Official answer without the component |
+|---|---|---|
+| `StartGadgetPlay` | `(group_id, config_id)` | -1 |
+| `StopGadgetPlay` | `(group_id, config_id)` | -1 |
+| `AddGadgetPlayProgress` | `(group_id, config_id, add_progress)` | -1 (also for `add_progress` 0) |
+| `GetGadgetPlayProgress` | `(group_id, config_id)` | -1 |
+| `GetGadgetPlayStage` | `(group_id, config_id)` | -1 |
+| `GetGadgetPlayStageBeginProgress` | `(group_id, config_id)` | -1 |
+| `GetGadgetPlayUidValue` | `(group_id, config_id, uid, key)` | 0 (`OrZero`) |
+| `SetGadgetPlayUidValue` | `(group_id, config_id, uid, key, value)` | -1 |
+| `GadgetPlayUidOp` | `(group_id, config_id, {uid}, op, param_str, {param})` | -1 (also for an empty or unreadable uid list) |
+
+- `config_id` 0 is the context's own gadget, whatever `group_id` says, as official
+  `findGadgetComp` does.
+- A wrong argument answers the same value through `bind`. `ElemForce_Base.lua` passes
+  `GadgetPlayUidOp` six arguments with a number as `param_str`; it is -1 either way.
+- 7.2 callers are controllers only: `Crucible.lua` (gadget 70330024, placed by no 7.2 group),
+  `ElemForce_Base.lua` (no `Server/GadgetController` row) and `BigAster.lua` (70900361, config
+  413001 of the `dynamic_load` group 133001413, Aster 2001). `BigAster.lua` reads
+  `GetGadgetPlayUidValue` 0 and its `GadgetPlayUidOp` "clear_energy" is -1, as official for a
+  gadget without the component.
+- `UploadCrucibleAbnormalPacket` and `UploadCrucibleSubmitPacket` are not bound: post-3.4, no
+  reference binds them, and their only 7.2 call sites sit in Lua comments (the unknown-name
+  stub answers 0 if one ever runs).
+- Catalogue: the six `PLAY` rows move to this crate (`GADGET`), and the nine fall back to the
+  answers above when the crate is compiled out.
+- Tests (`play.rs`, through Lua on group 7 with a plain gadget 1):
+  `every_gadget_play_name_is_bound_before_its_first_call`,
+  `gadget_play_calls_answer_officials_failure_for_a_gadget_without_a_play`,
+  `gadget_play_uid_op_is_minus_one_for_an_empty_uid_list_and_wrong_arguments`.
+- In-game, on `play.rs`'s entry in the crate's `INDEX.md`: `BigAster.lua` on gadget 413001 once
+  something loads group 133001413.
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -2070,7 +2114,6 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `TowerCountTimeStatus`, `TowerMirrorTeamSetUp` | 050's tower runtime (`tower.rs`, `TowerRun`) | M7 |
 | `CreateFoundation`, `CreateFoundations` | 051 multistage play | M8 |
 | `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`) | M8 |
-| `GadgetPlayUidOp`, `GetGadgetPlayUidValue`, `SetGadgetPlayUidValue` | gadget play uid values (official `GadgetPlayComp`, 051) | M8 |
 | `CreateVariable`, `GetVariableValue`, `SetVariableValue` | semantics: the references are unimplemented stubs | M8 |
 | `GetMonsterID` | a source for its meaning: reference-only, never called, both references return 0 | M8 |
 
@@ -3083,3 +3126,15 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `RefreshHuntingClueGroup` and `GetHuntingMonsterExtraSuiteIndexVec` (`hunting.rs`, over 069's
   `clue_spawns` and `extra_suites`); the harness gains a gather and a final hunting group. Their
   in-game checks are recorded unticked, the hunting ones blocked on the hunt start.
+- [11-22-2026] (00:17:15) `play.rs` in `open-shen-script-world-gadget` on
+  `feat/script-gadget-play-bindings`: the nine gadget play calls, as designed under "M8 gadget
+  play bindings", answer official's failure for a gadget without `GadgetPlayComp`, which no 7.2
+  gadget can get (`079#gadget-play-configs`); the six `PLAY` catalogue rows move to the gadget
+  crate and all nine fall back to official's failure values. `UploadCrucibleAbnormalPacket` and
+  `UploadCrucibleSubmitPacket` stay unbound (commented-out post-3.4 calls). The three tests were
+  seen failing first (unbound, then `todo!()`). One unticked in-game check on `play.rs`, blocked
+  on group 133001413 loading; not run.
+- [11-22-2026] (01:15:26) Review fixes on `feat/script-gadget-play-bindings`: the crucible config's
+  Lua key is AnimeGamesLua's `crucible_config` (only its values are missing, 079 updated, with
+  `mp_play_id` read from `play_info.crucible_info`); `play.rs` words config id 0 as the calling
+  gadget, as official `findGadgetComp` resolves it. Component still unbuilt.

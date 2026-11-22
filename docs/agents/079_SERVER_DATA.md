@@ -83,6 +83,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `isSuccessWhenNotSettled` best guess (047) and the capture that would settle it.
 - [11-21-2026] (23:12:36) The scene climate areas entry (017, 039 and 053,
   `feat/script-scene-tips-level-tags`).
+- [11-22-2026] (00:09:02) The gadget play configs entry (051 and 053,
+  `feat/script-gadget-play-bindings`).
 
 ## Entries
 
@@ -1290,3 +1292,32 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   draws with a repeated buff.
 - **Recoverable:** guess only (weights and stage ends from samples).
 - **Recorded:** `[11-21-2026]` plan 053, `feat/script-gallery-world-kinds`.
+### Gadget play configs
+
+- **Plans:** `051_WORLD_PLAY.md`, `053_SCRIPT_LIB.md` (`open-shen-script-world-gadget`
+  `play.rs`; official `GadgetPlayComp`, listed in `048_WORLD_GADGET.md`).
+- **Missing:** the per-gadget values of official's play config
+  (`GadgetScriptConfig.crucible_config`: `duration`, `start_cd`, `progress_stage_vec`,
+  `mp_play_id`). The Lua key is known from
+  AnimeGamesLua, a group script gadget entry's `crucible_config = { duration = 300, start_cd = 3,
+  progress_stage = { 0, 300, 3300 }, mp_play_id = 33 }` (example numbers), but no 7.2 group
+  script, AstaPS-Resource, CustomGCResources, animegamedata2 or Grasscutter carries any values.
+  So no gadget gets a play, and the nine gadget play `ScriptLib` calls answer official's failure
+  (-1, 0 for `GetGadgetPlayUidValue`).
+- **Why server-side:** the server's group scripts hold it; the client gets only the play's state
+  in `SceneGadgetInfo.play_info`.
+- **Packets:**
+  - `SceneEntityAppearNotify` (down, 4469): the gadget appearing; its `SceneGadgetInfo.play_info`
+    (field 100, `GadgetPlayInfo`) with `play_type`, `duration`, `progress_stage_list`,
+    `start_cd`, `start_time`, `progress` and `crucible_info`.
+  - `GadgetPlayStartNotify` (down, 1850), `GadgetPlayDataNotify` (down, 21288) and
+    `GadgetPlayStopNotify` (down, 25600): the play starting, its progress changing and ending.
+  - `GadgetPlayUidOpNotify` (down, 24520): a controller's `GadgetPlayUidOp`, such as
+    `BigAster.lua`'s "clear_energy" when a player submits Aster energy at gadget 70900361
+    (group 133001413). Seeing it at all proves that gadget had a play.
+- **Derivation:** `play_info` gives the config directly (`progress_stage_list` is
+  `progress_stage`, first entry 0), and `mp_play_id` is its `crucible_info.mp_play_id`
+  (`GadgetCrucibleInfo`) in the same `SceneEntityAppearNotify`. One recording per gadget that has
+  a play; the values go under the gadget's `crucible_config` key.
+- **Recoverable:** partial (values from packets, key from AnimeGamesLua).
+- **Recorded:** `[11-22-2026]` plans 051 and 053, `feat/script-gadget-play-bindings`.

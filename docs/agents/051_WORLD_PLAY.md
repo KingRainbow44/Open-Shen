@@ -728,3 +728,7 @@ None.
 - [11-21-2026] (23:34:53) For 053 batch 5: `start_for` (a uid set), the `HANDBALL` kind
   (`set_ball`, `handball_info`) and the `COIN_COLLECT` kind's skill choices, as designed under
   "Stage D kinds a `ScriptLib` name reads". `INSTABLE_SPRAY` stays on the base.
+- [11-22-2026] (00:09:02) `GadgetPlayComp` is not built: official adds it only to a gadget with a
+  crucible config in its group script entry, which no 7.2 group carries
+  (`079#gadget-play-configs`). The nine gadget play `ScriptLib` calls answer official's failure
+  for a gadget without it (053 "M8 gadget play bindings", `feat/script-gadget-play-bindings`).
