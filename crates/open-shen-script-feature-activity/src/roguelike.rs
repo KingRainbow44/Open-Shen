@@ -158,7 +158,9 @@ fn refused(message: &str) -> ScriptError {
 
 #[cfg(test)]
 mod tests {
-    use crate::testing::{Harness, OTHER_DUNGEON, ROGUE_DIARY, ROGUELIKE};
+    use open_shen_ecs::prelude::{PlayerIndex, PlayerUid};
+
+    use crate::testing::{Harness, OTHER_DUNGEON, OWNER, ROGUE_DIARY, ROGUELIKE};
 
     /// `activity` open and group 7's scene a dungeon.
     fn in_dungeon(activity: u32, call: &str) -> Harness {
@@ -218,6 +220,21 @@ mod tests {
 
         let mut closed = in_dungeon(ROGUE_DIARY, CURSE_AND_TRAP);
         assert_eq!(closed.call(), ["-1", "-1"]);
+    }
+
+    #[test]
+    fn curse_trap_and_gacha_answer_0_without_the_scene_owner_where_the_rest_fail() {
+        let calls = format!(
+            "{CURSE_AND_TRAP}
+             Record(context, ScriptLib.DoRoguelikeCardGachaByLua(context, 1))
+             Record(context, ScriptLib.IsRogueBossCellPrevCellFinish(context))
+             Record(context, ScriptLib.FinishRogueDiaryDungeonSingleRoom(context, false))"
+        );
+        let mut harness = in_dungeon(ROGUELIKE, &calls);
+        let owner = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        harness.world.entity_mut(owner).remove::<PlayerUid>();
+
+        assert_eq!(harness.call(), ["0", "0", "0", "false", "-1"]);
     }
 
     #[test]
