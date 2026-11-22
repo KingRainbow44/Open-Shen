@@ -192,7 +192,7 @@ fn resume(world: &World, player: Entity) -> Result<(SceneId, Vec3, Vec3), Retcod
     let other_world =
         kind.is_ok_and(|kind| kind.world_kind() != world.resource::<WorldOwner>().kind);
     if let Some(prev) = saved.prev_scene
-        && (saved.resume_at_prev || in_dungeon || other_world)
+        && (saved.resume_at_prev || in_dungeon)
     {
         return Ok((prev, saved.prev_pos, saved.prev_rot));
     }
@@ -422,7 +422,7 @@ mod tests {
             prev_scene: Some(SceneId(3)),
             prev_pos: Vec3::new(1.0, 2.0, 3.0),
             prev_rot: Vec3::new(0.0, 45.0, 0.0),
-            resume_at_prev: false,
+            resume_at_prev: true,
         });
 
         let dest = here(resolve(&harness.world, owner, &TransferDest::Resume).unwrap());
@@ -443,6 +443,27 @@ mod tests {
         harness.world.entity_mut(owner).insert(SavedPresence {
             cur_scene: Some(testing::HOME),
             ..SavedPresence::default()
+        });
+
+        let dest = here(resolve(&harness.world, owner, &TransferDest::Resume).unwrap());
+
+        assert_eq!(
+            (dest.scene_id, dest.pos),
+            (SceneId(3), testing::layout().born_pos)
+        );
+    }
+
+    #[test]
+    fn resume_from_a_home_scene_ignores_a_stale_previous_point() {
+        let mut harness = testing::harness();
+        with_layout(&mut harness);
+        let owner = harness.player(harness.owner);
+        harness.world.entity_mut(owner).insert(SavedPresence {
+            cur_scene: Some(testing::HOME),
+            prev_scene: Some(SceneId(3)),
+            prev_pos: Vec3::new(70.0, 8.0, 90.0),
+            prev_rot: Vec3::new(0.0, 45.0, 0.0),
+            resume_at_prev: false,
         });
 
         let dest = here(resolve(&harness.world, owner, &TransferDest::Resume).unwrap());
