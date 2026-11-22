@@ -63,9 +63,10 @@ and info hooks, and the moderation callout.
     try to enter it; the entry is refused and the player stays where they were.
 - `dungeon_entry.rs`: The `DungeonEntryInfoReq` handler (official `onDungeonEntryInfoReq`): a
   third request within a second is `FREQUENT`, scene 0 is the main scene, and these and a scene
-  not live carry no `point_id`; world-dungeon's `entry::dungeons_at` (daily domains by
-  player-core's `dungeon_records::week_day`) and `recommend` with player-core's
-  `dungeon_records::entry_info`, both from the world owner. The `GetDailyDungeonEntryInfoReq`
+  not live carry no `point_id`; world-dungeon's `entry::entrance_list` (the owner's unfinished
+  quests by start time, daily domains by player-core's `dungeon_records::week_day`) with
+  player-core's `dungeon_records::entry_info`, both from the world owner. The
+  `GetDailyDungeonEntryInfoReq`
   handler (official `onGetDailyDungeonEntryInfoReq`): world-scene's `BIG_WORLD_MAIN_SCENE` from
   any world, the home included; world-dungeon's `entry::daily_entrances` with the requester's
   level and point unlocks, each recommendation filled by `dungeon_records::entry_info` for the
@@ -74,6 +75,10 @@ and info hooks, and the moderation callout.
     entry panel opens listing its difficulties, and the first one can be entered.
   - [x] **In-game:** press F at a daily domain entrance (scene 3 point 131) on a weekday; the
     panel lists that day's four difficulties.
+  - [ ] **In-game:** with quest 30602 unfinished (`quest accept 30602 --force` if it is not),
+    `tp 2134 208 -1167 3` and press F at Amber's domain door (scene 3 point 20); the panel lists
+    the quest's domain 1001 first and selected, then Explore: Windy Cliff (4010), and entering
+    1001 loads the domain and ticks the quest step.
   - [ ] **In-game:** press F at a daily domain entrance (scene 3 point 131) on a Sunday; the
     panel lists every series.
   - [ ] **In-game:** open the Adventurer's Handbook, Domains tab; the daily domains list with
