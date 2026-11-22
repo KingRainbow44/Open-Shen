@@ -428,9 +428,8 @@ monster weapons and the monster death pipeline.
   and climate. Spawned monsters die once every avatar has been far away too long; a spawned
   gadget carries its zone (`EnvAnimalZone`) and frees a slot of it when its alive time ends
   (`release_zone`, official `onEnvAnimalTimeout`, skipped for the first zone).
-  `enable_scene_env_animals` and `clear_scene_env_animals` (official
-  `setIsEnableRefreshEnvAnimal`, `clearEnvAnimals` with `VISION_MISS`) back 053's
-  `SwitchSceneEnvAnimal`. Not built: the weather change escape, the fireworm blink and the zone
+  `switch_scene_env_animals` backs 053's `SwitchSceneEnvAnimal` (official
+  `setIsEnableRefreshEnvAnimal`, and `clearEnvAnimals` with `VISION_MISS` for type 0). Not built: the weather change escape, the fireworm blink and the zone
   counts' save.
   - [ ] **In-game:** `tp -358 202 -695 3` (scene 3, butterfly zone 165 of level-1 area 7, cap 5,
     in sunny weather area 2000) and stand still for a minute; up to five butterflies appear 5 to

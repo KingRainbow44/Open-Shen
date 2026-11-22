@@ -544,9 +544,10 @@ pub(crate) struct EnvAnimalZone(usize);
 /// 048's alive-time leave: official `onEnvAnimalTimeout` on the gadget's zone.
 pub(crate) fn release_zone(world: &mut World, gadget: Entity, scene: Entity);
 fn release(zones: &mut HashMap<usize, ZoneCount>, index: usize);
-/// Official `setIsEnableRefreshEnvAnimal` and `clearEnvAnimals`, for 053's switch.
-pub fn enable_scene_env_animals(world: &mut World, scene: Entity, enabled: bool);
-pub fn clear_scene_env_animals(world: &mut World, scene: Entity);
+/// Official `SwitchSceneEnvAnimal`: 2 enables, 1 stops, 0 also clears.
+pub fn switch_scene_env_animals(world: &mut World, scene: Entity, kind: u32);
+fn enable_scene_env_animals(world: &mut World, scene: Entity, enabled: bool);
+fn clear_scene_env_animals(world: &mut World, scene: Entity);
 
 impl ZoneCount { fn admit(&mut self, now_s: u64, refresh_time_s: u32, max: u32) -> bool; }
 fn group_avatars(avatars: &[Vec3], distance_m: f32) -> Vec<Vec<usize>>;
@@ -563,7 +564,8 @@ fn excludes(names: &str, climate: ClimateType) -> bool;
   (`6, 40, 5, 5, 200`). `GROUP` is `50, 6` in 7.2, read as distance then cap from the getter
   names. A pack missing any slot, or one official `checkEnvAnimalConfig` refuses at load
   (interval 4 or less, far-away time 0, a max radius not over the min, a scene cap over 200),
-  runs no spawner (logged at load). `SpawnRules` also keeps slot 2 as `far_after_s` for the
+  runs no spawner (logged at load). Official also refuses a missing or zero
+  `CONST_VALUE_FIREWORM_ESCAPE_PARMA` slot 0 or 1; that row is not checked here. `SpawnRules` also keeps slot 2 as `far_after_s` for the
   monsters' timeout.
 - Pass (official `onTimer`, `refreshEnvAnimal`): every `interval_s`, for each `BigWorld` scene
   with a current avatar in it. First the tracked animals: a gone one is dropped, a monster runs
@@ -605,9 +607,10 @@ fn excludes(names: &str, climate: ClimateType) -> bool;
   `refresh_time`. Official skips index 0, its unset value, so the file's first zone never gets a
   slot back; monsters never do (only `GadgetEnvAnimalComp` has the index).
 - Switch (official `setIsEnableRefreshEnvAnimal`, `clearEnvAnimals`, behind 053's
-  `SwitchSceneEnvAnimal`): `enable_scene_env_animals(world, scene, enabled)` sets a flag on
+  `SwitchSceneEnvAnimal`): `switch_scene_env_animals(world, scene, kind)` maps 2 to enabled, 1
+  to disabled and 0 to disabled plus a clear. `enable_scene_env_animals` sets a flag on
   `SceneEnvAnimals` (enabled by default) and a disabled scene skips its whole pass, monster
-  timeouts included. `clear_scene_env_animals(world, scene)` sends every tracked animal still
+  timeouts included. `clear_scene_env_animals` sends every tracked animal still
   there off with `VISION_MISS` (a monster with its weapons and summons) and empties the list;
   the zone counts stay, as official.
 - Not built: `onWeatherChange` (a weather change makes a gadget whose climate is now excluded
@@ -1412,3 +1415,5 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `open-shen-script-world-gadget`. Checks moved to butterfly zone 165 and Inazuma crab zone 260;
   the rain check waits on a weather command. Tests seen failing first; in-game checks recorded,
   not run.
+- [11-21-2026] (22:10:00) The 0/1/2 switch mapping moved into `switch_scene_env_animals` with
+  a test of each type; the unchecked fireworm escape row is noted. Test seen failing first.
