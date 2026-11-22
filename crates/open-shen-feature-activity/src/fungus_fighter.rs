@@ -3,14 +3,15 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_quest::intent::{GroupUnload, InitSuite, RegisterDynamicGroup};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
     ActivityInfoNotify, FungusDetail, FungusFighterDetailInfo, FungusPlotStageDetail,
     FungusTrainingDungeonDetail,
 };
 use open_shen_protobuf::Message;
-use open_shen_resources::NewActivityType;
-use open_shen_types::{DungeonId, MonsterId, Retcode};
+use open_shen_resources::{FungusCampRow, GroupLinksBundleRow, NewActivityType, ResourcePack};
+use open_shen_types::{DungeonId, GroupId, MonsterId, Retcode};
 use tracing::warn;
 
 use crate::calendar::schedule_day_index;
@@ -21,8 +22,13 @@ use crate::kind::ActivityKind;
 use crate::proto::{FungusBin, FungusFighterDetailBin};
 use crate::record::Activities;
 use crate::send_to;
+use crate::vintage::{group_scene, unregister};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
+    on_start: register_open_camps,
+    on_settle: unregister_camps,
+    on_login: register_open_camps,
+    on_daily_refresh: register_open_camps,
     detail,
     ..ActivityKind::base(NewActivityType::FungusFighter)
 };
@@ -175,6 +181,60 @@ pub fn start_plot(
     })
 }
 
+/// Official registers each camp's bundle by a server-only exec; its `unlockDay` stands in (079).
+fn register_open_camps(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    let record = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity));
+    let Some(schedule) = record.map(|record| record.schedule_id) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let camps = data.activity().fungus.camps.iter();
+    let open = camps.filter(|camp| is_open(world, schedule, camp.unlock_day));
+    let bundles = open.filter_map(|camp| camp_bundle(&data, camp));
+    let groups: Vec<(GroupId, u32)> = bundles
+        .flat_map(|bundle| {
+            bundle
+                .group_list
+                .iter()
+                .map(|&group| (group, bundle.revise_level))
+        })
+        .collect();
+
+    for (group_id, revise_level) in groups {
+        let register = RegisterDynamicGroup {
+            uid,
+            scene_id: group_scene(world, group_id),
+            group_id,
+            revise_level,
+            suite: InitSuite::Keep,
+        };
+        request(world, register);
+    }
+}
+
+/// Every camp's groups, open or not, since the schedule may already be gone.
+fn unregister_camps(world: &mut World, player: Entity, _: ActivityId) {
+    let data = world.resource::<GameData>().0.clone();
+    let camps = data.activity().fungus.camps.iter();
+    let bundles = camps.filter_map(|camp| camp_bundle(&data, camp));
+    let groups = bundles.flat_map(|bundle| bundle.group_list.iter().copied());
+    unregister(world, player, groups.collect(), GroupUnload::Now);
+}
+
+fn camp_bundle<'a>(
+    data: &'a ResourcePack,
+    camp: &FungusCampRow,
+) -> Option<&'a GroupLinksBundleRow> {
+    data.exploration()
+        .group_link_bundles
+        .get(camp.group_link_id)
+}
+
 /// The held fungus by id, every plot stage and training dungeon with its open state.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let detail = read(world, player, activity)?;
@@ -278,7 +338,7 @@ fn send_info(world: &mut World, player: Entity, activity: ActivityId) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::UnixMillis;
+    use open_shen_types::{SceneId, UnixMillis};
 
     use super::*;
     use crate::testing::*;
@@ -317,6 +377,11 @@ mod tests {
         }
         harness.settle();
         harness.sent();
+    }
+
+    fn registered_groups(harness: &Harness) -> Vec<GroupId> {
+        let registered = harness.caught().registered.iter();
+        registered.map(|intent| intent.group_id).collect()
     }
 
     fn context(start: DungeonStart) -> FungusFighterDungeon {
@@ -527,5 +592,43 @@ mod tests {
             .collect();
         let expected = [(TRAINING_DUNGEON, true), (LATE_TRAINING_DUNGEON, false)];
         assert_eq!(trainings, expected);
+    }
+
+    #[test]
+    fn the_open_camps_register_their_bundle_groups_until_settle() {
+        let mut harness = Harness::open(FUNGUS);
+
+        let register = RegisterDynamicGroup {
+            uid: UID,
+            scene_id: SceneId(3),
+            group_id: CAMP_ONE_GROUP,
+            revise_level: CAMP_ONE_REVISE,
+            suite: InitSuite::Keep,
+        };
+        assert_eq!(harness.caught().registered, [register]);
+
+        day(&mut harness, 2);
+        let groups = registered_groups(&harness);
+        assert_eq!(groups, [CAMP_ONE_GROUP, CAMP_ONE_GROUP, LATE_CAMP_GROUP]);
+
+        harness.world.resource_mut::<Caught>().registered.clear();
+        harness.relog();
+        assert_eq!(
+            registered_groups(&harness),
+            [CAMP_ONE_GROUP, LATE_CAMP_GROUP]
+        );
+
+        harness.apply_next(Vec::new());
+        let unregistered = &harness.caught().unregistered;
+        let groups: Vec<GroupId> = unregistered
+            .iter()
+            .flat_map(|intent| intent.groups.clone())
+            .collect();
+        assert_eq!(groups, [CAMP_ONE_GROUP, LATE_CAMP_GROUP]);
+        assert!(
+            unregistered
+                .iter()
+                .all(|intent| intent.unload == GroupUnload::Now)
+        );
     }
 }

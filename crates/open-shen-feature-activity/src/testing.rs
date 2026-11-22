@@ -17,12 +17,12 @@ use open_shen_resources::{
     ActivityTables, ActivityWatcherRow, AvatarTables, ChallengeDifficulty, ConstValueRow,
     ConstValues, DropTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
     EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow,
-    ExpeditionChallengeRow, FungusBaseRow, FungusCampRow, FungusPlotDungeonRow, FungusRow,
-    FungusTables, FungusTrainingDungeonRow, ItemTables, LogicType, LuminanceStageRow, MaterialRow,
-    NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow,
-    ScoreRewardRow, SlabCampRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
-    SlabLoopDungeonRow, SlabOneoffDungeonRow, SlabTables, Table, TriggerConfig, TypeName,
-    VintagePresentRow, WatcherTriggerType, WeaponTables,
+    ExpeditionChallengeRow, ExplorationTables, FungusBaseRow, FungusCampRow, FungusPlotDungeonRow,
+    FungusRow, FungusTables, FungusTrainingDungeonRow, GroupLinksBundleRow, ItemTables, LogicType,
+    LuminanceStageRow, MaterialRow, NewActivityCondType, NewActivityRow, NewActivityType,
+    QuestTables, ResourcePack, RewardRow, ScoreRewardRow, SlabCampRow, SlabConditionRow,
+    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabOneoffDungeonRow, SlabTables,
+    Table, TriggerConfig, TypeName, VintagePresentRow, WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, DungeonId, GroupId, ItemCount, ItemId, ItemType, MonsterId, Retcode, RewardId, Uid,
@@ -168,6 +168,11 @@ pub(crate) const PLOT_DUNGEON: DungeonId = DungeonId(8111);
 pub(crate) const PLOT_STAGE: u32 = 1;
 pub(crate) const LATE_PLOT_DUNGEON: DungeonId = DungeonId(8116);
 pub(crate) const LATE_PLOT_STAGE: u32 = 6;
+/// Camp 1's bundle group, at revise level 20.
+pub(crate) const CAMP_ONE_GROUP: GroupId = GroupId(133_302_690);
+pub(crate) const CAMP_ONE_REVISE: u32 = 20;
+/// Camp 3's bundle group, open on day 2.
+pub(crate) const LATE_CAMP_GROUP: GroupId = GroupId(133_315_305);
 pub(crate) const GEM: ItemId = ItemId(9001);
 /// Above `GEM` and in no material table.
 pub(crate) const NOT_MATERIAL: ItemId = ItemId(11_101);
@@ -481,9 +486,10 @@ fn fungus_tables() -> FungusTables {
         fungus(10, 9, FUNGUS_NO_CAMP_MONSTER, 10_001_032),
         fungus(11, 1, MonsterId(26_091_191), 10_001_033),
     ];
-    let camp = |camp_id, unlock_day| FungusCampRow {
+    let camp = |camp_id, unlock_day, group_link_id| FungusCampRow {
         camp_id,
         unlock_day,
+        group_link_id,
     };
     let training = |dungeon_id, unlock_day, valid: &[u32]| FungusTrainingDungeonRow {
         dungeon_id,
@@ -504,7 +510,11 @@ fn fungus_tables() -> FungusTables {
 
     FungusTables {
         fungus: Table::from_rows("fungus", rows).unwrap(),
-        camps: Table::from_rows("camps", vec![camp(1, 1), camp(3, 2)]).unwrap(),
+        camps: Table::from_rows(
+            "camps",
+            vec![camp(1, 1, 20_170_101), camp(3, 2, 20_170_103)],
+        )
+        .unwrap(),
         bases: Table::from_rows("bases", vec![base]).unwrap(),
         training_dungeons: Table::from_rows(
             "training dungeons",
@@ -522,6 +532,25 @@ fn fungus_tables() -> FungusTables {
             ],
         )
         .unwrap(),
+    }
+}
+
+/// The fungus camps' group link bundles.
+fn exploration_tables() -> ExplorationTables {
+    let bundle = |id, group, revise_level| GroupLinksBundleRow {
+        id,
+        group_list: vec![group],
+        revise_level,
+        ..GroupLinksBundleRow::default()
+    };
+    let bundles = vec![
+        bundle(20_170_101, CAMP_ONE_GROUP, CAMP_ONE_REVISE),
+        bundle(20_170_103, LATE_CAMP_GROUP, 0),
+    ];
+
+    ExplorationTables {
+        group_link_bundles: Table::from_rows("bundles", bundles).unwrap(),
+        ..ExplorationTables::default()
     }
 }
 
@@ -622,6 +651,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         ..DropTables::default()
     });
     pack.set_activity(activity_tables());
+    pack.set_exploration(exploration_tables());
     pack
 }
 
