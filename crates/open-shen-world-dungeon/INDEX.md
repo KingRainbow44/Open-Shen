@@ -89,9 +89,14 @@ settle and its countdown.
   owner (`PERSISTENT_ENTRY`, dormant while a guest), `is_persistent` (the scene's
   `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` subtype), `restore` on create and the despawning hook that
   snapshots the groups, the owner's dead groups of the scene and the points back, ahead of
-  world-group's.
+  world-group's; `snapshot_live` (official `PlayerSceneComp::toBin`) does the same for a live
+  instance before each save of the owner, written only on a change.
   - [ ] **In-game:** enter a persistent dungeon, open a mechanism, leave and enter again; the
     mechanism is still open.
+  - [ ] **In-game:** `tp -1888 61 9002 3`, press F at the entrance (scene 3 point 1358) and enter
+    persistent dungeon 1222; open a mechanism, stay inside over a minute (the 60 s save interval),
+    then kill the game server process without a clean stop; after a restart and a login, enter
+    1222 again and the mechanism is still open.
 - `src/points.rs`: `DungeonWayPointActivateReq` and `DungeonSlipRevivePointActivateReq`,
   `DungeonWayPointNotify` (an add to the instance, the whole list on arrival),
   `activate_check_point` (Lua's scene-keyed activation, repeats made newest); way points from
@@ -125,7 +130,7 @@ settle and its countdown.
 - `src/testing.rs`: The test world: the real plugins, a big world, a dungeon scene and a second
   one with a slime group (a tower level and a revised daily domain), players entering through
   the handshake, a Lua probe on the settle event, a persistent dungeon variant, two never-ending
-  team buffs, the seam's tower team lock, and snapshot and restore of a player.
+  team buffs, the seam's tower team lock, snapshot and restore of a player and its save need.
 - `src/tower.rs`: Official `PlayerTowerComp`'s world half: `TowerLevelPlan`, `enter_level` (the
   next level or a retry keeps the spire `ReturnPoint`, the old level settles as a cancel, the
   team buffs are cleared, the scene takes world-gadget's `SceneReviseLevel`; a refusal, or an
