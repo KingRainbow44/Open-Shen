@@ -231,15 +231,10 @@ fn play_param(param: &Table, key: &'static str) -> Result<u32, ScriptError> {
     }
 }
 
-/// Official `Scene::findPlayer`: an online player standing in the frame's scene.
 fn scene_player(cx: &ScriptCx, uid: u32) -> Result<Entity, ScriptError> {
     let uid = Uid(uid);
-    let player = cx.world.resource::<PlayerIndex>().get(uid);
-    let presence = player.and_then(|player| cx.world.get::<ScenePresence>(player));
-    match (player, presence) {
-        (Some(player), Some(presence)) if presence.scene == cx.frame.scene => Ok(player),
-        _ => Err(ScriptError::NoPlayer(uid)),
-    }
+    let player = player_standing(cx.world, uid, |presence| presence.scene == cx.frame.scene);
+    player.ok_or(ScriptError::NoPlayer(uid))
 }
 
 /// Official `getPlayerPtrByExhibitionId`: by uid for a permanent series, else the scene player.
