@@ -490,6 +490,9 @@ monster weapons and the monster death pipeline.
     prompt; the camera pans and the marker vanishes.
   - [ ] **In-game:** after that, log out and back in, then return to the Starfell Lake viewpoint
     (one-off in its script); the marker is gone.
+- `src/wave.rs`: `wave_layout`, official `CreateGadgetWave`'s grid: cells per axis truncated from
+  the box over the gadget size, official's selection sampling then a shuffle, each cell's centre
+  with official's float y; `MAX_WAVE_GADGETS` (80).
 - `src/weapon.rs`: `WeaponGadget` and `sync_field_weapons`, official `AvatarWeaponGadget`: a
   hidden `Weapon` entity, `ChildOf` the avatar, under 041's `OnField.weapon_id` for each field
   avatar whose weapon has an excel row; replaced on a weapon change (same id) and despawned off the
