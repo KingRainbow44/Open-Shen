@@ -3578,6 +3578,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-script-feature-activity"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-feature-activity",
+ "open-shen-lua",
+ "open-shen-proto",
+ "open-shen-resources",
+ "open-shen-script",
+ "open-shen-types",
+ "open-shen-world-group",
+ "open-shen-world-scene",
+]
+
+[[package]]
 name = "open-shen-script-feature-exploration"
 version = "0.1.0"
 dependencies = [
