@@ -1077,3 +1077,6 @@ None.
   across the 600 s idle unload and a server restart. The root saves with `needs_save` and
   `snapshot` every `home_save_interval_ms` (300 s) and always when the world task stops. The
   owner's facts still build a home that was never saved. Not run in-game.
+- [11-22-2026] (04:00:14) Correction to the line above: the owner's facts build any home
+  restored with no realm yet, saved or not; a home started without a realm still saves at its
+  stop and comes back realm-less.

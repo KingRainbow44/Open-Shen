@@ -679,10 +679,12 @@ restore_home(...))` (052), and insert
 `idle_unload` for home worlds, 030: the official `home_no_player_destroy_time`, 600 s by default,
 checked in `Home::onTimer` against `HomeWorld::getLastHasPlayerTime`), its
 `Stopping` step snapshots the home, submits the save, and after the acknowledgement publishes
-`R.node.home.release(owner, epoch)`. Node re-announce includes every `HomeClaim` (028), sent by
-031 with its players as `AnnouncedHomeBody { owner_uid: owner, home_epoch: epoch }`; `version`
-stays here. This `HomeClaim` is the game's struct, not 028's `HomeClaim` enum (the claim
-outcome).
+`R.node.home.release(owner, epoch)` for the epoch the game holds, unless a home world or a later
+home save of the owner is still on this game (that save's own ack releases). Node grants every
+claim at a new epoch (028), so a release sent before a re-claim never matches it. Node
+re-announce includes every `HomeClaim` (028), sent by 031 with its players as
+`AnnouncedHomeBody { owner_uid: owner, home_epoch: epoch }`; `version` stays here. This
+`HomeClaim` is the game's struct, not 028's `HomeClaim` enum (the claim outcome).
 
 A home node gave to another game after a node restart is unloaded here (028, human): node
 publishes `DropHomeNotify { owner_uid, home_epoch }` on `R.game.{id}.home.drop` when another
@@ -1261,8 +1263,12 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [x] `leave.rs`: dissolve and kick tests, then the handlers and `dissolve`; wire `dissolve` into
   031's `leave_world`.
 - [x] `tests/transfer.rs` with a fake gate; make both server layouts pass.
-- [ ] `home.rs`: home tests, then `start_home`, `HomeEnterReq` serve, the stop and release path,
-  home leave, the `EnterHome` executor and `HomeVisitorKicked` route (052 and 075 first).
+- [x] `home.rs`: home tests, then `start_home` (claim, load, restore), `HomeEnterReq` serve, the
+  stop save and release path, home leave, the `EnterHome` executor and `HomeVisitorKicked` route
+  (052 and 075 first).
+- [ ] `home.rs`: the requested `EnterTarget` and the owner's facts over `home.enter`, asking an
+  online owner under `NEED_CONFIRM`, and the owner's home facts reaching a home hosted on another
+  game (Still open below).
 - [x] `home.rs`: the `R.game.{id}.home.drop` subscription and the `conflicting_homes` hand-off
   from 031 as far as matching the home, with `a_home_drop_naming_another_epoch_is_ignored` first.
 - [ ] `home.rs`: unloading a dropped home and its two tests. Blocked by open questions 1 and 2.
@@ -1777,3 +1783,28 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `the_home_saves_every_five_minutes_unless_configured`. Still open: the drop unload (open
   questions 1 and 2), asking an online owner under `NEED_CONFIRM`, and `ExitHome` as the reason
   back. Not run in-game.
+- [11-22-2026] (04:00:14) Review fixes on `feat/game-home-save`:
+  - The release after a home save skips while a home world or a later home save of the owner is
+    on this game, and releases the epoch the game holds; `AfterAck::ReleaseHome` carries none.
+    A failed restore keeps the claim while a queued home save waits, so a stop save under way
+    can't be overtaken by another game loading an older row.
+  - Node grants every home claim at a new epoch, the holder's re-claim included (028), so a
+    release published just before a re-claim can't remove the renewed entry.
+  - A home save meeting a newer row (`SaveEvent::Foreign`) releases the claim the same way, as
+    node has already handed the home on; a refused one still keeps it.
+  - `serve_enter` starts a home not live here from its owner's facts when the owner is online on
+    this game, as the local verdict does.
+  - Tests seen failing first: `a_release_waits_for_the_stop_save_queued_behind_the_acked_one`,
+    `a_queued_stop_save_that_fails_to_restore_keeps_the_claim_until_it_lands`,
+    `a_foreign_stop_save_drops_the_claim`,
+    `a_home_enter_for_an_online_owner_without_a_saved_home_starts_from_its_facts`,
+    `a_claim_by_the_hosting_game_is_granted_at_a_new_epoch` (028), and, against a broken build,
+    `a_home_root_waits_for_the_home_save_interval` (031's name, in `coop/home_save.rs`) and
+    `a_home_claimed_elsewhere_is_entered_there` (two games on one bus through `Coop::apart`).
+  - Still open: a visitor's game may now host the home while the owner is online on another
+    game; the owner's home facts changed there (friend enter option, unlocks, nickname) reach
+    only that game's `home_pending`, so the hosting game judges visitors on stale facts until the
+    home unloads, and `home.enter` carries no owner facts. Either route `HomeFact` calls through
+    `node.home.locate` to the hosting game, or carry the owner's facts in `HomeEnterReq` (a
+    protocol change). New unticked in-game check: a visit across two game servers. Not run
+    in-game.

@@ -1908,3 +1908,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   read and refused at 0, `AggregateKey::Home`, `SaveBody::Home` and `AfterAck::ReleaseHome` go
   through the saver as `home.save`, a home save event never touches the save-wait cache or kicks
   the owner, and the re-announce lists every home claim held here.
+- [11-22-2026] (04:00:14) From 033's `feat/game-home-save` review:
+  `a_home_root_waits_for_the_home_save_interval` is built in `coop/home_save.rs`, beside the
+  home's save timer, not in `save/cadence.rs`. `AfterAck::ReleaseHome` carries no epoch; the
+  release takes the one the game holds.

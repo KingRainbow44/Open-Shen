@@ -68,10 +68,11 @@ and the world chat channel.
 - `home.rs`: `HomeClaim`, the `CrossWorldTransfer` handler (only the own big world is reachable;
   from a home it quits the home), `leave_home` (`PlayerQuitFromHomeNotify` `BACK_TO_MY_WORLD`,
   then the own world), `on_drop` for `home.drop` and `on_conflicting_homes`, which match the
-  claim and log that the unload is not built; `on_home_save_event` (the stop save's ack releases
-  the claim under the owner's lock unless a newer home world runs here, a refused save
-  re-dirties the home, a foreign one is logged), `release` (`node.home.release`),
-  `announced_homes` for the re-announce, and `serve_enter` for `home.enter`.
+  claim and log that the unload is not built; `on_home_save_event` (the stop save's ack, or any
+  home save meeting a newer row, releases the held claim under the owner's lock unless a home
+  world or a later home save of the owner is here; a refused save re-dirties the home),
+  `home_save_waits`, `release` (`node.home.release`), `announced_homes` for the re-announce, and
+  `serve_enter` for `home.enter`.
   - [ ] **In-game:** in your realm, open the map and teleport to a Teyvat waypoint; the realm
     unloads, Teyvat loads and the avatar stands on that waypoint.
 - `home_entry.rs`: With world-home and feature-home: the `EnterHome` executor
@@ -85,7 +86,8 @@ and the world chat channel.
   owner's lock: a live home world is reused, else it waits for the last one to finish and
   `home_save::host` claims, loads and restores it. A home hosted on another game is judged there
   through `home.enter` (`enter_elsewhere`, `serve_enter`, `elsewhere_verdict`), without the
-  requested spot.
+  requested spot; either side starts a home not live there from its owner's facts when the owner
+  is online on that game.
   - [ ] **In-game:** on an account past the Serenitea Pot quest (`quest accept 1100801 --force`,
     then its talks with Tubby up to the realm choice; sub quest 1100811 opens state 1502), use
     the Serenitea Pot; the loading screen clears in the chosen realm's exterior at its born
@@ -101,12 +103,15 @@ and the world chat channel.
     entered.
   - [ ] **In-game:** with A visiting B's realm, B kicks A from the realm's player list; A gets
     the kicked message and loads back into A's own world where A stood before.
+  - [ ] **In-game:** with two game servers, B in B's realm on one, and A on the other with B's
+    home set to "allow friends directly", A visits B's Serenitea Pot from the friend list; A loads
+    into B's realm at the exterior's born point and B's client says A entered.
 - `home_save.rs`: With world-home and feature-home: `HomeError`, `host` (`node.home.claim`, the
   newest queued home save else `dbgate.home.load`, no row and no owner facts is
-  `HOME_TARGE_PLAYER_HAS_NO_HOME`, `restore_home` with `HomeClaim` and the save timer; any
-  failure releases the claim), `save_if_dirty` every `home_save_interval_ms` at the claim's
-  version plus one, `on_stop` (the world task's stop always saves, with `AfterAck::ReleaseHome`),
-  `redirty`.
+  `HOME_TARGE_PLAYER_HAS_NO_HOME`, `restore_home` with `HomeClaim` and the save timer; a failure
+  releases the claim unless a queued home save waits, whose ack releases it), `save_if_dirty`
+  every `home_save_interval_ms` at the claim's version plus one, `on_stop` (the world task's stop
+  always saves, with `AfterAck::ReleaseHome`), `redirty`.
   - [ ] **In-game:** in your realm, place a furnishing and save, teleport out to a Teyvat
     waypoint, wait past ten minutes with nobody in the realm (the server log shows the home world
     stopped), then use the pot again; the furnishing is still placed.
