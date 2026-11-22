@@ -65,6 +65,8 @@ pub struct GroupLoadConfig {
     pub pass_every: Duration,
     /// Stands in for `VISION_LEVEL_HALF_REMOTE` until recovered.
     pub half_remote_level: VisionLevel,
+    /// Off by default: their init suite is a guess, and some may be quest or activity only.
+    pub unlisted_npc_born: bool,
 }
 
 impl Default for GroupLoadConfig {
@@ -74,6 +76,7 @@ impl Default for GroupLoadConfig {
             max_unloads_per_pass: 50,
             pass_every: Duration::from_secs(1),
             half_remote_level: VisionLevel::Normal,
+            unlisted_npc_born: false,
         }
     }
 }
@@ -1174,8 +1177,10 @@ pub(crate) fn on_scene_enter_done(world: &mut World, done: &SceneEnterDone) {
             (id.0, suite)
         })
         .collect();
-    for (group, suite) in unlisted_npc_born_groups(world, scene_id) {
-        group_map.entry(group).or_insert(suite);
+    if world.resource::<GroupLoadConfig>().unlisted_npc_born {
+        for (group, suite) in unlisted_npc_born_groups(world, scene_id) {
+            group_map.entry(group).or_insert(suite);
+        }
     }
     let notify = GroupSuiteNotify {
         group_map,
@@ -1392,11 +1397,11 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         assert_eq!(sent[0].1.group_map, [(2, 1)].into_iter().collect());
     }
 
-    #[test]
-    fn scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one() {
+    fn enter_done_suites(config: GroupLoadConfig) -> BTreeMap<u32, u32> {
         let setup = Setup {
             groups: &[(2, NEAR, NPC), (3, FAR, NPC)],
             npc_born: &[(2, &[1]), (3, &[1]), (7001, &[1, 2]), (7002, &[2])],
+            config,
             ..Setup::default()
         };
         let mut harness = Harness::new(setup);
@@ -1414,8 +1419,25 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         harness.settle();
         let sent = harness.sent::<GroupSuiteNotify>();
         assert_eq!(sent.len(), 1);
+        sent[0].1.group_map.clone()
+    }
+
+    #[test]
+    fn scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_when_switched_on() {
+        let config = GroupLoadConfig {
+            unlisted_npc_born: true,
+            ..GroupLoadConfig::default()
+        };
         let expected = [(2, 1), (7001, 1)].into_iter().collect();
-        assert_eq!(sent[0].1.group_map, expected);
+
+        assert_eq!(enter_done_suites(config), expected);
+    }
+
+    #[test]
+    fn scene_enter_done_leaves_unlisted_npc_born_groups_out_by_default() {
+        let expected = [(2, 1)].into_iter().collect();
+
+        assert_eq!(enter_done_suites(GroupLoadConfig::default()), expected);
     }
 
     #[test]
