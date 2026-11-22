@@ -38,7 +38,7 @@ impl Ret for bool {
     }
 }
 
-/// Official's `float` getters report 0.0, not -1.
+/// Fails with 0.0 as `GetRegionalPlayVarValue` does; `GetGadgetHpPercent` fails with -1.0.
 impl Ret for f32 {
     fn failure() -> Self {
         0.0
