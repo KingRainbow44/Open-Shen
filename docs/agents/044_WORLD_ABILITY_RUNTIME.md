@@ -1515,3 +1515,11 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `IS_IN_LOCK_AVATAR_QUEST`. In-game check on `specified.rs`: dungeon 2004 of quest 357 fields
   only the traveler. Not built: the entry refusal when no listed avatar is owned (the list is
   dropped and the selected team fields instead).
+- [11-21-2026] (19:30:19) Specified avatars built as designed: `SceneRow` reads both keys,
+  player-core's `team/specified.rs` picks and holds `SpecifiedTeam` over the quest lock,
+  world-scene's `InfoHooks::joining` runs before `place_field_avatars`, and the seam registers
+  `specified::enter_scene` there and refuses team changes in such a scene. Unit tests: the real
+  pack's scene 20020 row, the pick (order, unowned ids, max, a repeated id), the traveler alone,
+  the selected team back on a scene without a list, none owned, the list over a quest lock, and a
+  joining hook shaping the field before placement, all seen failing first. In-game check on
+  `specified.rs`, unticked. Not built: the entry refusal when no listed avatar is owned.
