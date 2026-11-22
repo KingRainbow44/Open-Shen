@@ -128,8 +128,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `NewActivityRow`, `ActivityCondRow` (the 7.2 scrambled `param` key read as an alias),
   `ActivityWatcherRow`, `ScoreRewardRow`, `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
   scrambled `chestGroupId` read as an alias), `CoinCollectSkillRow` (7.2's scrambled
-  `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow` and
-  `ActivityTables` (with `effigy` and `slab`), all nine files optional.
+  `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
+  `VintagePresentRow`, `LuminanceStageRow` and `ActivityTables` (with `effigy` and `slab`), all
+  eleven files optional.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
@@ -252,6 +253,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   with its client code; `TypeName`, a known variant or the raw string.
 - `excel/rand_task.rs`: `RandTaskRow`, `RandTaskRewardRow` and `RandTaskTables` with official
   `findDropId`.
+- `excel/region_search.rs`: 069's `RegionSearchRow` and `RegionSearchCondRow`, both files
+  optional.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
 - `excel/routine.rs`: 069's `RoutineTypeRow` (its two counts under scrambled keys too),
