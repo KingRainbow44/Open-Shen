@@ -2566,6 +2566,50 @@ foundation calls find `findPlay<SceneMultistagePlay>` and then its `TowerDefense
 - In-game: none. 7.2 keeps the mechanicus and chess dungeons (7000 to 7013, 57, 7400 to 7411)
   but their controller module, `Common/V2_0/TowerDefense_Challenge_V2.0`, is empty, so nothing
   inits type 1 or 5 (079#tower-defense-controller-scripts).
+### M8 death zone and regional play bindings (`open-shen-script-feature-exploration`, `regional_play.rs`)
+
+Batch 2 of the M8 bindings. Official 3.4 serves all six from `PlayerRegionalPlayComp`, whose
+death zone map, regional plays and play vars are built only from the server JSON configs
+`death_zone/ConfigDeathZone.json` and `regional_play/ConfigRegionalPlay.json`, which no source
+has (`079#death-zone-and-regional-play-configs`). Without them official's death zone map and var
+maps stay empty and no play is ever created, so each name answers what official answers in that
+state, and nothing is built behind them (069, `regional_play`). The owner is official
+`Scene::getOwnPlayer`, the frame's `owner_uid` in the world.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `GetDeathZoneStatus` | `(death_zone_id)` | -1: id 0 is official `findDeathZoneIdByGroupId` on the frame's group, any other id `findDeathZoneData` on the owner, and neither finds a zone |
+| `ChangeDeathZone` | `(death_zone_id, {is_open})` | -1 for id 0 (as above), without the owner, with a boolean `is_open` (`setDeathZoneSwitch` fails on `findDeathZoneConfig`), or with a non-boolean `is_open` (official's throwing cast); **0** for any other id when the param is nil or no table, or has no `is_open`, which official skips |
+| `GetRegionalPlayVarValue` | `(uid, var_type)` | **0.0**, a Lua float: official's `float`, 0.0 for an offline uid and for a var no play set |
+| `SetRegionalPlayVarValue` | `(uid, var_type, value)` | -1: no play owns the var type (`findRegionalPlayVarJsonConfig`) |
+| `AddRegionalPlayVarValue` | `(uid, var_type, value)` | -1, as above; official adds a positive value, subtracts a negative one and refuses 0, all through the same set |
+| `SetDarkPressureLevel` | `(level)` | -1: the context uid's player has no last regional play, so no Michiae Matsuri play |
+
+- The uid arguments are not looked up: official answers the same for an offline uid.
+- `GetRegionalPlayVarValue` returns `f32`. The core's `Ret` gains `f32`, failing with 0.0 as
+  `GetRegionalPlayVarValue` and the ability float getters do; `GetGadgetHpPercent` fails with
+  -1.0, so not through it (test `a_failing_float_getter_returns_0` in `bind.rs`).
+- Nothing is sent: `DeathZoneInfoNotify` lists the owner's death zone map and
+  `PlayerDeathZoneNotify` the zone the player stands in, both empty without the config, and
+  `EVENT_DEATH_ZONE_STATUS_CHANGE` follows only a switch. 7.2 maps no
+  `MichiaeMatsuriDarkPressureLevelUpdateNotify`.
+- Catalogue: the six names move from `stub only` to `open-shen-script-feature-exploration`.
+  Fallbacks become official's failure values: `GetRegionalPlayVarValue` integer 0, the nearest
+  `Fallback` to official's 0.0 float (was -1), `GetDeathZoneStatus` stays -1, the other four -1
+  (were 0).
+- Tests (`regional_play.rs`, through Lua on the crate's harness):
+  `death_zone_status_is_minus_one_for_the_groups_zone_and_any_id`,
+  `change_death_zone_is_0_only_for_an_id_without_is_open`,
+  `change_death_zone_is_minus_one_without_the_scene_owner`,
+  `regional_play_vars_read_a_float_0_and_refuse_every_write`,
+  `set_dark_pressure_level_is_minus_one`.
+- In-game, on `regional_play.rs` in the crate's `INDEX.md`: a `V3_0/DeathFieldStandard` group
+  (133301142, scene 3) loads and logs that it has no death zone; the `V3_0/DeathFieldPlay` group
+  133301302 (scene 3) adds its chest suite 4 when the core is used, and refreshes to its end suite
+  3 only on its next load, with `ChangeDeathZone` refused both times. The Michiae
+  Matsuri var add of group 177007001 (scene 7) waits on its server-only quest register exec.
+  `GetRegionalPlayVarValue`, `SetRegionalPlayVarValue` and `SetDarkPressureLevel` have no live
+  7.2 caller.
 
 ### Staging
 
@@ -3829,3 +3873,12 @@ unless a binding crate is named; they exercise 046 and 048 too):
   blocked (see the M2 notes); the per-provider skeleton task, which runs as each provider is needed;
   the "Unbuilt names by milestone" table is stale for its M5 and M7 rows and is not a task box, so
   it is left to this plan's owner. Docs only.
+- [11-22-2026] (10:40:55) Batch 2 designed on `feat/script-death-zones-bindings`: the six death
+  zone and regional play names bound in `open-shen-script-feature-exploration` with official's
+  values for an empty config, as both configs are server-only (079); `Ret` for `f32`.
+- [11-22-2026] (11:22:12) Batch 2 review fixes: `ChangeDeathZone` answers -1 for a non-boolean
+  `is_open` (official's throwing cast); the float `Ret` comment, the fallback wording and the
+  `DeathFieldPlay` in-game check match official.
+- [11-22-2026] (11:47:01) Batch 2 second review fixes: `ChangeDeathZone` answers 0 for a nil or
+  non-table param (a missing one is luabind's arity mismatch); the `DeathFieldPlay` check kills
+  elite 302016.

@@ -107,6 +107,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] (05:24:10) The roguelike dungeon weights entry records the mapped
   `PlayerEnterSceneNotify` for the dungeon per stage level; `EnterRoguelikeDungeonNotify` waits
   on its 7.2 command id.
+- [11-22-2026] (10:40:55) The death zone and regional play configs entry (053 and 069,
+  `feat/script-death-zones-bindings`).
 
 ## Entries
 
@@ -1647,3 +1649,44 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   recording per map, more for each card and gear branch.
 - **Recoverable:** guess only. The packets show what the module did, never the code.
 - **Recorded:** `[11-22-2026]` plans 051, 053 and 062, `feat/script-tower-defense-bindings`.
+### Death zone and regional play configs
+
+- **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-exploration` `regional_play.rs`),
+  `069_FEATURE_EXPLORATION.md` (`regional_play`, not built).
+- **Missing:** official `death_zone/ConfigDeathZone.json` (per zone `id`, `isDefaultOpen`,
+  `level`, `groupList`, `polygonList`) and `regional_play/ConfigRegionalPlay.json` (per play name
+  `playType` `DeathZone`, `LightStone` or `MichiaeMatsuri`, `modeType`, `bindScene`,
+  `bindPolygonType`, `defaultConfigId`, `varList` of `varType`, `initValue` and
+  `isCanBeResetAfterRespawn`, `playStatusSGV`, `abilityGroupNameList`, `isTeam`, and per type its
+  erosion, dark pressure, crystal or energy SGV names and `offeringID`). Official seeds each
+  player's death zone map from the first, finds a group's zone through `groupList` and the zone a
+  player stands in through `polygonList`, and creates the plays and their vars from the second.
+  Without them `GetDeathZoneStatus` and `ChangeDeathZone` answer -1, `GetRegionalPlayVarValue`
+  0.0, the var writes and `SetDarkPressureLevel` -1, and no death zone notify is sent; the 328
+  scene 3 groups that read or switch a zone act as if none covered them
+  (`V3_0/DeathFieldStandard` logs that its group has no death zone and returns).
+- **Why server-side:** both are server JSON configs, in neither the 7.2 pack nor AstaPS-Resource
+  nor CustomGCResources, and no reference server loads them. The zone ids and `polygonList` are
+  client data, a recovery in 069 (`regional_play`); the client gives no `isDefaultOpen`, `level`,
+  `groupList` or play config, which this entry covers.
+- **Packets:**
+  - `DeathZoneInfoNotify` (down, 6911): `death_zone_info_list` (6) of `id` (5) and `is_open` (6),
+    the owner's whole map, on every scene entry and world join, and to the world after a switch.
+    A login on a fresh account gives every zone id and its default.
+  - `PlayerDeathZoneNotify` (down, 22687): `cur_death_zone_id` (1) each time the player crosses
+    into another polygon's zone (0 outside every zone), while walking the polygons.
+  - `ServerGlobalValueChangeNotify` (down, 21972), if group logic states reach the client this
+    way (unverified): `SGV_DeathZoneState` on a group's monsters and gadgets, the group's zone
+    state, set at its load and after each switch.
+  - `RegionalPlayInfoNotify` (down, 7103): `play_name` (13), `play_type` (9) and `var_list` (4)
+    of `type` (5) and `value` (2), when a play starts in its zone or scene (the Sumeru death zones,
+    Michiae Matsuri's scene 7).
+- **Derivation:** the login `DeathZoneInfoNotify` gives `isDefaultOpen` per zone id.
+  `PlayerDeathZoneNotify` while walking the polygons confirms 069's polygon-to-zone mapping.
+  Clearing a `V3_0/DeathFieldPlay` group shows which id closes, its `groupList` entry; the
+  standard groups of that zone are those whose `SGV_DeathZoneState` follows the switch. `level`
+  (1 to 3, `DeathRegionLevelExcelConfigData`) shows only in erosion values. The play config's names and
+  var types come from `RegionalPlayInfoNotify`; its SGV names and limits stay a guess.
+- **Recoverable:** partial (defaults and group lists from recordings; the play config's SGV
+  names and value limits guess only).
+- **Recorded:** `[11-22-2026]` plans 053 and 069, `feat/script-death-zones-bindings`.

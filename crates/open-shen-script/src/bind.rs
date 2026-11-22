@@ -38,6 +38,13 @@ impl Ret for bool {
     }
 }
 
+/// Fails with 0.0 as `GetRegionalPlayVarValue` does; `GetGadgetHpPercent` fails with -1.0.
+impl Ret for f32 {
+    fn failure() -> Self {
+        0.0
+    }
+}
+
 impl Ret for String {
     fn failure() -> Self {
         String::new()
@@ -249,6 +256,15 @@ mod tests {
             Err(ScriptError::TooDeep(8))
         }
         assert!(!call(&mut in_a_call(), "IsGroupDead", check, Ok(())));
+    }
+
+    #[test]
+    fn a_failing_float_getter_returns_0() {
+        fn float(_: &mut ScriptCx, (): ()) -> Result<f32, ScriptError> {
+            Err(ScriptError::TooDeep(8))
+        }
+        let value = call(&mut in_a_call(), "GetRegionalPlayVarValue", float, Ok(()));
+        assert_eq!(value.to_bits(), 0.0_f32.to_bits());
     }
 
     #[test]
