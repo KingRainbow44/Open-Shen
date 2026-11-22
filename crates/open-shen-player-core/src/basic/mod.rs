@@ -70,6 +70,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(time::on_set_pause);
     registrar.on_request(level::on_adjust_world_level);
     registrar.on_request(level::on_take_level_reward);
+    registrar.on_request(resin::on_buy_resin);
     registrar.on_event::<crate::event::PlayerEvent>(resin::on_player_event);
 }
 
