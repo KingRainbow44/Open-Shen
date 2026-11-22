@@ -376,6 +376,13 @@ pub(crate) fn arrived(world: &mut World, guest: Uid) {
     send(world, others, pre_enter(guest, nickname, State::START));
 }
 
+/// A home visitor's arrival slot freed, so 052's `admission` stops counting it.
+pub(crate) fn arrived_home(world: &mut World, visitor: Uid) {
+    if let Some(mut allowed) = world.get_resource_mut::<AllowedGuests>() {
+        allowed.arriving.remove(&visitor);
+    }
+}
+
 /// Official `playerEnter` at the guest's `SceneInitFinishReq`; the others' enter line waits.
 pub(super) fn entered(world: &mut World, player: Entity) {
     let Some(guest) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {

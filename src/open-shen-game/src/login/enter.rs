@@ -164,8 +164,11 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         cx.env().login.waits.remove_version(input.uid, version);
     }
     // Before attach: a session closed meanwhile holds the guest, and its leave pairs with this.
-    if role == WorldRole::Guest && cx.key().kind == WorldKind::Big {
-        coop::arrived(cx.world, input.uid);
+    if role == WorldRole::Guest {
+        match cx.key().kind {
+            WorldKind::Big => coop::arrived(cx.world, input.uid),
+            WorldKind::Home => coop::arrived_home(cx.world, input.uid),
+        }
     }
     if !attach(cx, &input, online) {
         return Ok(());
