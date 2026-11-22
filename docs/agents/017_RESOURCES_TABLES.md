@@ -1398,3 +1398,25 @@ In-game checks:
   20160112 on group 133001184.
 - [11-22-2026] (02:30:00) Group link review: `GroupLinksBundleRow::is_default_show_mark` keeps the
   7.2 `isDefaultShowMark`; the AstaPS-Resource naming conflict is a recovery task (Tasks).
+- [11-21-2026] (23:55:14) Design, for 062's effigy and slab dungeons and 053's effigy and slab bindings
+  (`feat/script-effigy-channeller-bindings`): `ActivityTables` gains `effigy` (`EffigyTables`:
+  `EffigyChallengeExcelConfigData` `id`, `dayIndex`, `dungeonId`, `limitingConditionVec`;
+  `EffigyDifficultyExcelConfigData` `id`, `challengeId`, `monsterDifficulty`, `monsterLevel`;
+  `EffigyLimitingConditionExcelConfigData` `id`, `conditionType`, `conditionParam1`,
+  `conditionParam2`, `exclusiveId`; `EffigyChallengeV2ExcelConfigData` `id`, `dayIndex`,
+  `normalDungeonId`, `challengeDungeonId`, `challengeSkillIdList`;
+  `EffigyChallengeV2DifficultyExcelConfigData` `id`, its largest id the highest difficulty, as
+  the overall row's scrambled `OMJKCLDNLGK` holds the same 4) and `slab` (`SlabTables`:
+  `ChannellerSlabLoopDungeonExcelConfigData` `id`, `openDay`, `limitingConditionVec`;
+  `ChannellerSlabLoopDungeonDifficultyExcelConfigData` `id`, `stageId`, `difficulty`,
+  `dungeonId`; `ChannellerSlabLoopDungeonConditionExcelConfigData` `id`, `conditionType`,
+  `conditionParam1`, `exclusiveId`; `ChannellerSlabLevelExcelConfigData` `id`, `groupID`,
+  `rewardID`; `ChannellerSlabDungeonExcelConfigData` `dungeonID`, `rewardID`), every file
+  optional. Difficulties read as the 3.4 codes (`NONE` 0 to `EXPERT` 4) from either prefix;
+  condition types as enums with an `Other` for the rest. Lookups `EffigyTables::difficulty`,
+  `v2_highest_difficulty`, `v2_level_of_challenge_dungeon`, `SlabTables::loop_difficulty` and
+  `camp_of_group`. Tests: each row shape, and the real pack's row counts (7, 28, 134, 4, 4, 7,
+  12, 85, 9, 3).
+- [11-22-2026] (00:35:02) On `feat/script-effigy-channeller-bindings`: the effigy and slab tables as designed
+  above; the V2 difficulty table reads 4 rows, as its key-0 row is dropped. Tests seen failing
+  first.

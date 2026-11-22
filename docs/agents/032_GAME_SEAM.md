@@ -1943,3 +1943,19 @@ None.
   `the_owners_facts_name_the_current_realm_over_the_first_one`,
   `a_home_without_a_realm_takes_the_owners_realm_and_trust_rank` and
   `a_home_with_a_realm_keeps_it_and_its_trust_rank`, seen failing first. Not run in-game.
+- [11-21-2026] (23:55:14) Design, for 062's effigy and slab dungeons (`feat/script-effigy-channeller-bindings`):
+  `seam/activity_dungeon.rs` answers `StartEffigyChallengeReq`,
+  `EffigyChallengeV2EnterDungeonReq` and `ChannellerSlabEnterLoopDungeonReq` (base messages, no
+  7.2 command ids): 062's `start_*` check, then `dungeon.rs`'s checked entry from where the
+  player stands (the request's point the entrance), then `ActivityDungeon` and, when given, 049's
+  `SceneReviseLevel` on the returned scene. `enter_activity_dungeon` is shared with 034's
+  `actdungeon`. Test:
+  `an_activity_start_enters_its_dungeon_with_the_picks_and_level_on_the_scene`.
+- [11-22-2026] (00:35:02) On `feat/script-effigy-channeller-bindings`: `seam/activity_dungeon.rs` and `dungeon.rs`'s
+  `enter_activity_dungeon` as designed (V2 enters with point 0, as official); `enter_checked` now
+  gives the entered scene. Test seen failing on `todo!()` first. Not run in-game.
+- [11-22-2026] (02:52:35) Review fixes on `feat/script-effigy-channeller-bindings`: `ChannellerSlabEnterLoopDungeonReq` needs its point
+  to be a `DungeonEntry` of the player's scene (else `NOT_FOUND_CONFIG`, 5) whose `dungeonIds`
+  list the dungeon (else `FAIL`), as official `enterLoopDungeon`; 034's `actdungeon` keeps point 0
+  and skips it. Test `a_slab_loop_entry_is_a_dungeon_entry_point_listing_the_dungeon`, seen
+  failing on `todo!()` first. Not run in-game.

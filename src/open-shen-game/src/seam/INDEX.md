@@ -19,6 +19,13 @@ and info hooks, and the moderation callout.
     page lists Starfell Lake (codex 70100001), still after a relog.
 - `activity.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
   so operator-scheduled activities open; left to gacha's or shop's glue when either is built in.
+- `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
+  `EffigyChallengeV2EnterDungeonReq` (point 0, as official) and
+  `ChannellerSlabEnterLoopDungeonReq`: feature-activity's start checks (the slab request also
+  needs its point to be a `DungeonEntry` of the current scene listing the dungeon, as official),
+  then `dungeon.rs`'s `enter_activity_dungeon`; each answer echoes the request with the retcode. The 7.2 client has
+  no cmd id for them, so the console's `actdungeon` drives the same path; its in-game checks are
+  on script-feature-activity's index.
 - `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language), `http_client` (no
   redirects), the JSON audit body, `submit`, `born_action`, `PostFailure`, the
   `open_shen_game_audit_submit_failures_total` counter; `on_audit_result`, the `AuditResult`
@@ -51,7 +58,8 @@ and info hooks, and the moderation callout.
   on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, world-dungeon's
   candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a
   candidate team whole and then disbanded; `team.rs`'s `may_enter` hook refuses each member's
-  transfer), the `CandidateTeamChanged` route to
+  transfer), `enter_activity_dungeon` (with feature-activity: that entry, then the start's
+  `ActivityDungeon` and `SceneReviseLevel` on the new scene), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
   (result, close and use time, creator, fail conds, `tower.rs`'s tower part; no settle shows). Its in-game checks are on

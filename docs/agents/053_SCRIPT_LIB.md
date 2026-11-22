@@ -2193,6 +2193,58 @@ without one), matching official 3.4 `script_lib.cpp`:
   bundle 20160112 (group 133001184, scene 3, `V3_1/CampChallenge`), registered with the console's
   `grouplink register` under a calendar entry for activity 2016.
 
+### M8 effigy and slab bindings (`open-shen-script-feature-activity`, `effigy.rs`)
+
+Batch 9 of the activity bindings. Each matches official 3.4 `script_lib.cpp`; the reads are
+062's `dungeon_context.rs` over the `ActivityDungeon` context on the frame's scene, and "a dungeon"
+is a scene with 050's `DungeonScene`. The owner is official `Scene::getOwnPlayer` (or
+`Group::getOwnerPlayer`, the same player): the frame's `owner_uid` in the world.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `GetEffigyChallengeLimitTime` | `()` | `effigy_limit_time`; -1 outside a dungeon, without the owner, an opening `EFFIGY` activity or an `Effigy` context |
+| `GetEffigyChallengeMonsterLevel` | `()` | `effigy_monster_level`; -1 as above or without the difficulty row |
+| `IsEffigyChallengeConditionSelected` | `(condition_id)` | whether the context picked it; false outside a dungeon, without the owner or the activity; **true** in a dungeon without the context (official) |
+| `CreateEffigyChallengeMonster` | `(group_id, {pool_id, ...})` | 0; -1 as the limit time, for no group, or a pool list that is no table or empty |
+| `GetEffigyChallengeV2DungeonDifficulty` | `()` | `effigy_v2_difficulty` of the scene's dungeon and its `EffigyV2` context; -1 outside a dungeon or without either (no activity check, as official) |
+| `CreateChannellerSlabCampRewardGadget` | `(config_id)` | 0; -1 without the frame's group, the owner, an opening `CHANNELER_SLAB` activity, in a dungeon other than a one-off, without a reward row, or when the gadget is not made |
+| `GetChannellerSlabLoopDungeonLimitTime` | `()` | `slab_loop_limit_time`; -1 outside a dungeon or without a `SlabLoop` context (no activity check) |
+| `IsChannellerSlabLoopDungeonConditionSelected` | `(condition_id)` | whether the context picked it; false outside a dungeon or without the context |
+
+- `CreateEffigyChallengeMonster`: group 0 is the frame's, another is official `Scene::findGroup`
+  (`load_group_or_own`). For each pool id in order: the pool from 046's `MonsterPools` (a missing
+  or empty one is logged and skipped), one of its monsters picked with `WorldRng`, bound to the
+  first point of the group's script by config id whose `tag` equals the monster's, which no live
+  monster of the group holds (official `isPointOccupied`) and no earlier pool of the call took;
+  a pool with no such point is skipped. The monster keeps the pool row as official
+  `MonsterParam::fromConfig` copies it (level, affixes, drop id; not the drop tag), takes the
+  point's config id, position and rotation, adds `effigy_affixes`' list for its pool to its
+  affixes as official's `std::set` (sorted, no repeat), and spawns as a pool monster
+  (`FromMonsterPool`, never saved, as official's `monster_pool_id`). Still 0 when nothing spawns.
+- `CreateChannellerSlabCampRewardGadget`: the reward is `slab_camp_reward` (the one-off dungeon's
+  row when the scene is one, else the frame group's camp row); the frame group's gadget of that
+  config id is made (`spawn_by_config`) and gets 048's `GeneralReward` for the owner, shown on
+  its appear with no `GadgetGeneralRewardInfoNotify`, as official. Not built:
+  official `PlayerWorld::onCreateRewardPoint`, which keeps the reward point across a group
+  unload.
+- Catalogue: the eight names move from `stub only` to this crate; `CreateEffigyChallengeMonster`
+  and `CreateChannellerSlabCampRewardGadget` fall back to -1, official's failure value.
+- Tests (`effigy.rs`, through Lua on the crate's harness with a dungeon scene variant, the pool
+  monsters and the effigy and slab rows):
+  `effigy_reads_are_minus_one_outside_a_dungeon_and_read_the_context_inside`,
+  `is_effigy_condition_selected_is_true_in_a_dungeon_without_a_context`,
+  `create_effigy_challenge_monster_spawns_one_pool_monster_per_pool_on_a_point_of_its_tag`,
+  `create_effigy_challenge_monster_is_minus_one_for_a_bad_pool_list_or_no_activity`,
+  `effigy_v2_difficulty_reads_the_challenge_dungeon_context_only`,
+  `slab_loop_reads_need_the_context_and_no_activity`,
+  `create_channeller_slab_camp_reward_gadget_makes_the_camp_gadget_with_its_reward`,
+  `create_channeller_slab_camp_reward_gadget_refuses_no_activity_and_a_loop_dungeon`; and
+  the pure `pool_monsters_take_free_points_of_their_tag_once`.
+- In-game, on `effigy.rs` in the crate's `INDEX.md`, each entered with 034's `actdungeon`: the
+  effigy boss of dungeon 4030 (scene 40037, group 240037001), the V2 challenge dungeon 4050
+  (scene 40061, group 240061001), the slab loop dungeon 7223 (scene 44013, group 244013001), and
+  the slab camp of group 133103293 (scene 3; waits on activity-loaded dynamic groups, 046).
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -2362,6 +2414,8 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
   exploration bindings"; `fishing.rs` and the core's `fns/chain.rs` and `fns/scene.rs`: the five
   tests under "M8 world record bindings".
 - `open-shen-script-feature-activity` `activity.rs`: the five tests under "M8 activity
+  bindings".
+- `open-shen-script-feature-activity` `effigy.rs`: the nine tests under "M8 effigy and slab
   bindings".
 - `open-shen-script-feature-activity` `exhibition.rs`: the nine tests under "M8 exhibition
   bindings".
@@ -2553,6 +2607,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   designed under "Player vision, sub-entity, giving and wave bindings"; tests first.
 - [ ] Pack-gated catalogue test; `crates/open-shen-script/INDEX.md` and each binding crate's
   `INDEX.md`; full gate over the workspace, which builds the core alone and every binding crate.
+- [x] `effigy.rs` in `open-shen-script-feature-activity` with the eight names, as designed
+  under "M8 effigy and slab bindings", on 062's `dungeon_context.rs`, 048's `GeneralReward` and
+  032's entry; tests first.
 
 ## Open questions
 
@@ -3371,3 +3428,12 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `InvaildGravenPhotoBundleMark` in `open-shen-script-feature-activity` (`graven.rs`, nil on
   official's no-activity path), all off the catalogue's stub list. Review fix: the missing-owner
   test drops the owner's `PlayerUid`, whose discard hook unindexes it.
+- [11-22-2026] (00:35:02) On `feat/script-effigy-channeller-bindings`: `effigy.rs` binds the eight names as
+  designed under "M8 effigy and slab bindings", the catalogue moves them to the activity crate,
+  both `Create*` falling back to -1. Tests seen failing on `todo!()` first. Four in-game checks
+  added on the crate's `INDEX.md`, unticked, not run; the slab camp one waits on 046's
+  activity-loaded groups. Not built: taking the camp reward and official's reward points.
+- [11-22-2026] (02:52:35) Review fixes on `feat/script-effigy-channeller-bindings`: `CreateEffigyChallengeMonster` keeps the pool row's
+  affixes and drop id, the picked affixes added as a set; `CreateChannellerSlabCampRewardGadget`
+  sends no reward notify (official's comes only from a take). Tests changed first and seen
+  failing. Not run in-game.
