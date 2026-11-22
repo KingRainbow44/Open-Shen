@@ -2406,3 +2406,20 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   working on main 916a042f. Tests `scene_enter_done_leaves_unlisted_npc_born_groups_out_by_default`
   and `a_listed_npc_born_group_without_lua_npcs_is_notified_like_an_npc_group`, seen failing
   first.
+- [11-22-2026] (05:13:48) On `fix/world-group-dungeon-group-load`: a group loaded while a Lua call
+  holds the `Vm` takes its script from 019's `load_group_chunk` on the running state instead of
+  the startup cache copy, which the idle eviction drops five minutes after startup; official
+  `Scene::findGroup` loads the script on demand. Before this, char amusement group 251008007's
+  `GROUP_LOAD` found no 251008011 once the server had run five minutes. Test
+  `find_or_load_inside_a_lua_call_loads_a_group_whose_script_the_cache_dropped`.
+- [11-22-2026] (06:00:12) Review fix on `fix/world-group-dungeon-group-load`, designed: the two
+  readers left on the evictable cache copy go through one path. `group_script(world, scene,
+  group)` in `load.rs` returns the cached struct, else runs the chunk into a fresh, unkept
+  environment and caches the extract: 019's `group_script_in_call` on the running state inside a
+  call, `Vm::group_script` outside one. `block_group_script` (053's `ActiveGadgetItemGiving`) and
+  the seam's investigation monsters (069) call it, so neither misses a group five minutes after
+  its last use. Tests `a_block_group_script_inside_a_lua_call_survives_an_eviction` (world-group)
+  and `an_enemy_in_an_unloaded_group_stays_listed_after_an_eviction` (seam), failing first.
+- [11-22-2026] (06:06:03) Built as designed: `group_script` replaces the cache-only
+  `cached_script`, and `block_group_script` takes `&mut World`. Both tests and 019's
+  `a_group_script_read_after_an_eviction_is_extracted_again_and_left_unkept` seen failing first.

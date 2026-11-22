@@ -65,7 +65,7 @@ and info hooks, and the moderation callout.
     dungeon 5311 the party shows only the trial avatars 10000048 and 10000029 (level 9).
   - [ ] **In-game:** in the same run, win the football minigame; on the wait screen for level 11
     the party switches to trial avatar 10000020 alone, and the earlier two leave the party list.
-  - [ ] **In-game:** leave dungeon 5311 from its exit; back in the world the party is your own
+  - [x] **In-game:** leave dungeon 5311 from its exit; back in the world the party is your own
     team again and the trial avatars are gone from the character list.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler and the `EnterDungeon`
   intent executor (player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`

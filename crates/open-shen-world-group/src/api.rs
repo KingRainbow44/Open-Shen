@@ -383,6 +383,8 @@ pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> O
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use open_shen_types::Vec3;
     use open_shen_world_combat::{FightProps, HpChange, HpReason, Life, change_hp};
     use open_shen_world_scene::world::{WorldMode, WorldState};
@@ -390,6 +392,7 @@ mod tests {
     use super::*;
     use crate::dynamic::register_dynamic_group;
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
+    use crate::vm::ScriptInputs;
 
     const PLAIN: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }";
 
@@ -697,6 +700,20 @@ suites = { { monsters = { 2 }, rand_weight = 100 } }
         let seven = harness.load(scene, 7);
         harness.log();
         harness.raise(seven, EventType::LuaNotify, ScriptEvent::default());
+        assert_eq!(harness.log(), ["7 found true", "8 loaded"]);
+        assert!(harness.group(scene, 8).is_some());
+    }
+
+    #[test]
+    fn find_or_load_inside_a_lua_call_loads_a_group_whose_script_the_cache_dropped() {
+        let (mut harness, scene) = harness(&[(7, POS, FINDER), (8, POS, LOADED)], &[]);
+        let seven = harness.load(scene, 7);
+        harness.log();
+        let cache = harness.world.resource::<ScriptInputs>().cache.clone();
+        cache.evict_idle(Duration::ZERO, Instant::now());
+
+        harness.raise(seven, EventType::LuaNotify, ScriptEvent::default());
+
         assert_eq!(harness.log(), ["7 found true", "8 loaded"]);
         assert!(harness.group(scene, 8).is_some());
     }
