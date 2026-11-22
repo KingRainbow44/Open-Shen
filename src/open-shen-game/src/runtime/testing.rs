@@ -767,9 +767,20 @@ async fn answer_home_saves(
     }
 }
 
+/// `STALE` with the stored version when the row is already at or past the save's.
 fn write_home(rows: &HomeRows, save: &SaveHomeReq) -> SaveHomeRsp {
-    let row = (save.data_version, save.blob.clone());
-    lock(rows).insert(save.owner_uid, row);
+    let mut rows = lock(rows);
+    let stored = rows.get(&save.owner_uid).map(|row| row.0);
+    if let Some(stored) = stored.filter(|&stored| stored >= save.data_version) {
+        return SaveHomeRsp {
+            retcode: Retcode::SUCC.0,
+            result: SaveResult::STALE,
+            stored_data_version: stored,
+            ..SaveHomeRsp::default()
+        };
+    }
+
+    rows.insert(save.owner_uid, (save.data_version, save.blob.clone()));
     SaveHomeRsp {
         retcode: Retcode::SUCC.0,
         result: SaveResult::WRITTEN,

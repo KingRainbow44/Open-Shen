@@ -564,6 +564,20 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_foreign_stop_save_drops_the_claim() {
+        let (env, mut homes) = hosting().await;
+        let home = start_home(&env, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+        homes.set_row(OWNER, 20, Vec::new());
+
+        stop(home).await;
+
+        assert_eq!(homes.next_release().await, release());
+        assert!(env.homes.claims_held().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_saved_home_row_is_restored_at_its_version() {
         let (env, _homes) = hosting().await;
         let level = HomeLevel { level: 6, exp: 2 };

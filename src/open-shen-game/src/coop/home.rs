@@ -95,7 +95,7 @@ pub(crate) fn leave_home(cx: &mut WorldCx<'_>, uid: Uid) {
     leave_world(cx, uid, LeaveReason::Transfer(Target::Player(uid)));
 }
 
-/// A home's save landed, failed or met a newer row; only the stop save's ack releases the claim.
+/// A home's save landed, failed or met a newer row; a stop save's ack or a newer row releases.
 pub(crate) fn on_home_save_event(env: &RuntimeEnv, owner: Uid, event: SaveEvent) {
     match event {
         SaveEvent::Acked {
@@ -107,10 +107,15 @@ pub(crate) fn on_home_save_event(env: &RuntimeEnv, owner: Uid, event: SaveEvent)
                 .spawn(async move { release_after_save(&releasing, owner).await });
         }
         SaveEvent::Acked { .. } => {}
-        SaveEvent::Foreign { sent, stored, .. } => error!(
-            "dbgate holds version {} of the home of {owner}, above our {}",
-            stored.0, sent.0
-        ),
+        SaveEvent::Foreign { sent, stored, .. } => {
+            error!(
+                "dbgate holds version {} of the home of {owner}, above our {}",
+                stored.0, sent.0
+            );
+            let releasing = env.clone();
+            env.login
+                .spawn(async move { release_after_save(&releasing, owner).await });
+        }
         SaveEvent::Failed { version, .. } => {
             error!(
                 "save of the home of {owner} version {} was refused and will not be retried",
