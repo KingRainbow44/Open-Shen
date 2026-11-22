@@ -148,6 +148,15 @@ pub(crate) fn is_accept_queued(world: &World, player: Entity, quest: QuestId) ->
         .is_some_and(|ops| ops.queue.iter().any(accepts))
 }
 
+/// Whether a removal of `quest` still waits in the queue.
+pub(crate) fn is_remove_queued(world: &World, player: Entity, quest: QuestId) -> bool {
+    let removes =
+        |op: &QuestOp| matches!(op, QuestOp::Remove { quest: queued, .. } if *queued == quest);
+    world
+        .get::<QuestOps>(player)
+        .is_some_and(|ops| ops.queue.iter().any(removes))
+}
+
 /// [`push_all`] with the op runner passed in, so the queue is tested on its own.
 pub(crate) fn push_with(
     world: &mut World,

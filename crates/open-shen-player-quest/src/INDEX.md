@@ -303,8 +303,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     New Knowledge" (main 10005) shows as completed.
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
   `QuestOps`, `push` and `push_all` (the trial cleanup once the outermost drain ends, official
-  `afterQuestOpProcessed`), `guarded`, `is_queued`, `is_accept_queued`, the official
-  `QuestOperator` queue and guard with its 2000 op drain cap.
+  `afterQuestOpProcessed`), `guarded`, `is_queued`, `is_accept_queued`, `is_remove_queued`, the
+  official `QuestOperator` queue and guard, with a 2000 op drain cap (official's is 1,000,000).
 - `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with each parent's time vars and
   the last dungeon settles (a
   dungeon still unsettled saved as failed, which the next login refresh reads); quests whose row
@@ -390,8 +390,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ARANARA_COLLECTION_STATE_EQ` accepts), `lua_notify` (official `onLuaNotifyQuest`:
   the content update, then the `LUA_NOTIFY` accepts while the key is held as a number),
   `accept_by_cond` (official `tryAcceptQuestByCond`), `quest_var_changed`
-  (official `onQuestVarUpdate`; both skip a quest already live or with an accept queued), and the
-  player-core events turned into accepts and content events.
+  (official `onQuestVarUpdate`; both skip a quest with an accept queued, or live with no `Remove`
+  queued), and the player-core events turned into accepts and content events.
 - `vars.rs`: `write_quest_vars` (one sequence bump per call), `quest_var`, `parent_var`,
   `quest_global_var`, `set_global_var` (a key with a row re-runs its accepts and contents), the
   var notifies and `QuestUpdateQuestVarReq` (no bump, no notify); every write runs

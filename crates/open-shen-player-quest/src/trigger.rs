@@ -13,7 +13,7 @@ use crate::cond::LuaNotifyParam;
 use crate::content::{ContentEvent, ItemChange};
 use crate::gate::Gate;
 use crate::lifecycle;
-use crate::ops::{AcceptSource, QuestOp, is_accept_queued, push, push_all};
+use crate::ops::{AcceptSource, QuestOp, is_accept_queued, is_remove_queued, push, push_all};
 use crate::state::{DungeonSettle, QuestBook};
 use crate::tables;
 
@@ -216,12 +216,13 @@ fn accept_all(world: &mut World, player: Entity, quests: Vec<QuestId>) {
     crate::cond_meet::check(world, player, &quests);
 }
 
-/// An accept now would refuse; queuing it anyway let 303's 63 parallel starts pass `DRAIN_CAP`.
+/// Live quests, unless a `Remove` is queued, and queued accepts; 303 overflowed `DRAIN_CAP`.
 fn live_or_queued(world: &World, player: Entity, quest: QuestId) -> bool {
     let live = world
         .get::<QuestBook>(player)
         .is_some_and(|book| book.quest(quest).is_some());
-    live || is_accept_queued(world, player, quest)
+    let staying = live && !is_remove_queued(world, player, quest);
+    staying || is_accept_queued(world, player, quest)
 }
 
 /// The player-core events official `PlayerQuestComp` handles, in its handlers' order.
@@ -294,11 +295,12 @@ mod tests {
     use crate::cond::CONDS;
     use crate::cond::LuaNotifyParam;
     use crate::handler::Handlers;
+    use crate::ops::{RemoveKind, Tell, guarded};
     use crate::reads::WorldReads;
     use crate::state::QuestState;
     use crate::testing::{
         ARANARA_QUEST, CITY_QUEST, FAN_FOLLOW, FAN_GATE, FAN_STEPS, HISTORY_QUEST, Harness,
-        LUA_QUEST, MATERIAL, PRESENT_QUEST, TAG_QUEST, fan_step,
+        LUA_QUEST, MATERIAL, PRESENT_QUEST, QUEST, TAG_QUEST, fan_step,
     };
 
     fn with_built_conds() -> Harness {
@@ -484,5 +486,23 @@ mod tests {
             state(&harness.world, harness.player, FAN_FOLLOW),
             QuestState::Unfinished
         );
+    }
+
+    #[test]
+    fn a_live_quest_with_its_removal_queued_is_accepted_again_behind_it() {
+        let mut harness = Harness::with_live_quest();
+        let player = harness.player;
+
+        guarded(&mut harness.world, player, |world| {
+            let remove = QuestOp::Remove {
+                quest: QUEST,
+                tell: Tell::Nobody,
+                kind: RemoveKind::ParentEnded,
+            };
+            push(world, player, remove);
+            accept_all(world, player, vec![QUEST]);
+        });
+
+        assert_eq!(state(&harness.world, player, QUEST), QuestState::Unfinished);
     }
 }
