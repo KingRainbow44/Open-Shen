@@ -16,6 +16,7 @@ use open_shen_transport::admin::{
 };
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 use open_shen_types::{AvatarId, ItemCount, ItemId, MainQuestId};
+use open_shen_world_scene::weather::{ClimateType, force_climate};
 
 use super::args::{ArgError, ArgReader, Names};
 use super::combat;
@@ -235,6 +236,15 @@ pub fn stock() -> Vec<CommandSpec> {
             target: TargetRule::Online,
             kind: SpecKind::Custom(avatar),
         },
+        CommandSpec {
+            name: "weather",
+            aliases: &[],
+            usage: WEATHER_USAGE,
+            summary: "force the climate of the player's weather area, or clear it",
+            node: Some("command.weather"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(weather),
+        },
     ]
 }
 
@@ -314,6 +324,37 @@ fn avatar(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
     match obtain(world, player, id, ActionReasonType::GM, AddNotify::Send) {
         ObtainOutcome::Created { .. } => Ok(vec![format!("added avatar {}", id.0)]),
         outcome => Err(format!("avatar {} not added: {outcome:?}", id.0)),
+    }
+}
+
+const WEATHER_USAGE: &str = "weather sunny|cloudy|rain|thunderstorm|snow|mist|desert|clear";
+
+/// Official GM `WEATHER` with exact names; its forecast count is dropped, as no forecast runs.
+fn weather(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let climate = climate_arg(args)?;
+    let area =
+        force_climate(world, player, climate).ok_or("the player stands in no weather area")?;
+    Ok(vec![match climate.and_then(ClimateType::name) {
+        Some(name) => format!("forced weather area {} to {name}", area.0),
+        None => format!("cleared weather area {}", area.0),
+    }])
+}
+
+/// `None` for `clear`.
+fn climate_arg(args: &[String]) -> Result<Option<ClimateType>, String> {
+    let usage = || format!("usage: {WEATHER_USAGE}");
+    let [word] = args else {
+        return Err(usage());
+    };
+    if word.eq_ignore_ascii_case("clear") {
+        return Ok(None);
+    }
+
+    let bare = strip_prefix_ignoring_case(word, "CLIMATE_");
+    let name = format!("CLIMATE_{}", bare.to_ascii_uppercase());
+    match ClimateType::from_name(&name) {
+        Some(ClimateType::NONE) | None => Err(usage()),
+        climate => Ok(climate),
     }
 }
 
@@ -1214,6 +1255,20 @@ mod tests {
             assert_eq!(add(&mut world, player, line), expected, "{line}");
         }
         assert_eq!(count(&world, player), 1);
+    }
+
+    #[test]
+    fn weather_takes_a_climate_name_in_any_case_or_clear() {
+        let parse = |line: &str| climate_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("rain"), Ok(Some(ClimateType(3))));
+        assert_eq!(parse("Thunderstorm"), Ok(Some(ClimateType(4))));
+        assert_eq!(parse("CLIMATE_SNOW"), Ok(Some(ClimateType(5))));
+        assert_eq!(parse("clear"), Ok(None));
+        let usage = Err(format!("usage: {WEATHER_USAGE}"));
+        for refused in ["", "none", "climate_none", "hail", "rain 3", "3"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
     }
 
     #[test]
