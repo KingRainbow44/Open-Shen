@@ -1842,7 +1842,8 @@ The binding crate for feature-widget (072), shaped as the exploration one: `PLUG
   to reach the owner): `is_widget_equipped_reads_the_quick_use_slot_of_a_player_in_the_scene`,
   `set_widget_client_detector_cool_down_starts_the_group_and_notifies_the_owner`,
   `set_widget_client_detector_cool_down_is_5_for_a_widget_that_is_no_detector`,
-  `is_in_widget_capture_monster_match_tags_needs_the_tag_on_the_widget_and_the_monster`.
+  `is_in_widget_capture_monster_match_tags_needs_the_tag_on_the_widget_and_the_monster`,
+  `owner_bindings_fail_without_the_scene_owner`.
 - In-game, on `widget.rs`'s entry in the crate's `INDEX.md`: the Liyue detector's cooldown and a
   photo group's Kamera check, both unverified until seen.
 
@@ -2136,7 +2137,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   on 040 at M6; the `AbilityLuaCall` executor with 044, its `Gadget` and `OwnerGadget` calls
   through `call_gadget` on the captured `LuaCallSrc::gadget_id`, with a test where the source
   gadget is despawned before the intent settles.
-- [ ] Stage 6: `open-shen-script-world-home`, `-feature-widget` and the framework functions in
+- [ ] Stage 6: `open-shen-script-world-home` and the framework functions in
   `-feature-activity`; other activity functions stay stubs.
 - [x] Stage 6: `open-shen-script-feature-widget` with the three widget names, as designed under
   "M8 widget bindings", with its facade and game features; tests first.
@@ -2817,3 +2818,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `feature-widget`; the facade's joins `all-scripts`. The four tests were seen failing on
   `todo!()` first. Both in-game checks are contingent: the photograph groups load only through a
   group-link bundle, and no 7.2 ability calls `Gadget/SetToysCD.lua`. Not run in-game.
+- [11-21-2026] (23:35:46) Widget review fixes: `owner_bindings_fail_without_the_scene_owner`
+  covers the missing owner (-1 and false, no notify; seen failing on a mutant answering 0); the
+  Stage 6 task no longer lists `-feature-widget` as unbuilt; 017 and 018 record the capture
+  aliases as rule 3 exceptions with their evidence.
