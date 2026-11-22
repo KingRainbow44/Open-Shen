@@ -1,7 +1,7 @@
 # Index of `open-shen-script-feature-activity/`
 
-The binding crate for feature-activity (plan 053): the schedule reads, activity push tips and the
-treasure seelie day `ScriptLib` functions.
+The binding crate for feature-activity (plan 053): the schedule reads, activity push tips, the
+treasure seelie day and the Graven Innocence photo mark `ScriptLib` functions.
 
 ## Notes
 
@@ -33,6 +33,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     reason): with schedule 5091001 of activity 5091 (`TREASURE_SEELIE`) open, collect the energy
     orbs of group 133315072 (scene 3, near x 55, z 2790); the trace log's `MarkGroupLuaAction`
     `ActivityTreasureSeelie1` carries `region_order` 1, that region's `openDay`.
+- `src/graven.rs`: `InvaildGravenPhotoBundleMark` on official's no-activity path (nil, nothing
+  changed): the Graven Innocence kind and its photo records are not built (053).
 - `src/lib.rs`: `PLUGIN` (`script-feature-activity`), the installer pushed into 046's
   `VmInstallers` after the core's.
 - `src/testing.rs`: Test harness: the owner restored, group 7 of scene 3 loaded, one
