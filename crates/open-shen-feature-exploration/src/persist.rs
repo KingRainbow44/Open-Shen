@@ -1,4 +1,4 @@
-//! The save parts: blossoms and area points on the world owner, the rest on each player.
+//! The save parts: blossoms, area points and group links on the world owner, the rest on each player.
 
 use std::collections::BTreeSet;
 
@@ -13,15 +13,17 @@ use crate::blossom::{Blossoms, Camp, RefreshRecord};
 use crate::city::{Cities, CityRecord};
 use crate::explore::{AreaExplore, AreaPoints};
 use crate::fishing::FishingRecord;
+use crate::group_link::{FinishedBundles, GroupLinks, LinkedBundle};
 use crate::hunting::{Hunting, HuntingOffer, HuntingPair, OfferState};
 use crate::investigation::{ChapterRecord, Investigations};
 use crate::offering::{OfferingRecord, Offerings};
 use crate::proto::{
     AranaraCompBin, AranaraSuiteBin, AreaBin, BlossomCampBin, BlossomInitialSectionBin,
     BlossomRefreshBin, BlossomsCompBin, CitiesCompBin, CityBin, CityReputationBin,
-    CityReputationRequestBin, ExploreCompBin, FishingCompBin, HuntingCompBin, HuntingOfferBin,
-    HuntingPairBin, InvestigationBin, InvestigationCompBin, OfferingBin, OfferingsCompBin,
-    ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin, TribesCompBin,
+    CityReputationRequestBin, ExploreCompBin, FishingCompBin, GroupLinkBundleBin, GroupLinkCompBin,
+    GroupLinkFinishBin, HuntingCompBin, HuntingOfferBin, HuntingPairBin, InvestigationBin,
+    InvestigationCompBin, OfferingBin, OfferingsCompBin, ReputationCompBin, RoutineBin,
+    RoutineCompBin, RoutineTypeBin, TribeBin, TribesCompBin,
 };
 use crate::reputation::{CityReputation, Reputation};
 use crate::request::RequestSlot;
@@ -243,6 +245,79 @@ pub const ROUTINE: PersistEntry = PersistEntry {
         Ok(())
     },
 };
+
+/// The owner's bundles, so a guest neither loads nor overwrites them.
+pub const GROUP_LINK: PersistEntry = PersistEntry {
+    tag: "feature-exploration/group-link",
+    scope: PersistScope::WorldOwner,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<GroupLinks>(cx),
+    save: |cx, out| {
+        let links = cx.root().get::<GroupLinks>().cloned().unwrap_or_default();
+        group_links_to_bin(&links).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = group_links_from_bin(GroupLinkCompBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+fn group_links_to_bin(links: &GroupLinks) -> GroupLinkCompBin {
+    let bundles = links
+        .bundles
+        .iter()
+        .map(|(&bundle_id, bundle)| GroupLinkBundleBin {
+            bundle_id,
+            activity_id: bundle.activity_id,
+            schedule_id: bundle.schedule_id,
+            is_activated: bundle.activated,
+            is_show_mark: bundle.show_mark,
+            ..GroupLinkBundleBin::default()
+        });
+    let finished = links
+        .finished
+        .iter()
+        .map(|(&activity_id, finished)| GroupLinkFinishBin {
+            activity_id,
+            schedule_id: finished.schedule_id,
+            bundle_ids: finished.bundles.iter().copied().collect(),
+            ..GroupLinkFinishBin::default()
+        });
+
+    GroupLinkCompBin {
+        bundles: bundles.collect(),
+        finished: finished.collect(),
+        ..GroupLinkCompBin::default()
+    }
+}
+
+fn group_links_from_bin(bin: GroupLinkCompBin) -> GroupLinks {
+    let bundles = bin.bundles.into_iter().map(|bundle| {
+        let record = LinkedBundle {
+            activity_id: bundle.activity_id,
+            schedule_id: bundle.schedule_id,
+            activated: bundle.is_activated,
+            show_mark: bundle.is_show_mark,
+        };
+        (bundle.bundle_id, record)
+    });
+    let finished = bin.finished.into_iter().map(|finished| {
+        let record = FinishedBundles {
+            schedule_id: finished.schedule_id,
+            bundles: finished.bundle_ids.into_iter().collect(),
+        };
+        (finished.activity_id, record)
+    });
+
+    GroupLinks {
+        bundles: bundles.collect(),
+        finished: finished.collect(),
+    }
+}
 
 fn blossoms_to_bin(blossoms: &Blossoms) -> BlossomsCompBin {
     let refreshes = blossoms.refreshes.iter().map(|(&refresh_id, record)| {
@@ -923,9 +998,32 @@ mod tests {
     }
 
     #[test]
-    fn only_blossoms_and_area_points_belong_to_the_world_owner() {
+    fn group_links_round_trip() {
+        let bundle = LinkedBundle {
+            activity_id: 2016,
+            schedule_id: 2016001,
+            activated: true,
+            show_mark: false,
+        };
+        let finished = FinishedBundles {
+            schedule_id: 2016001,
+            bundles: BTreeSet::from([20160107, 20160108]),
+        };
+        let links = GroupLinks {
+            bundles: BTreeMap::from([(20160112, bundle), (20160113, LinkedBundle::default())]),
+            finished: BTreeMap::from([(2016, finished)]),
+        };
+
+        let loaded = group_links_from_bin(decode(group_links_to_bin(&links)));
+
+        assert_eq!(loaded, links);
+    }
+
+    #[test]
+    fn only_blossoms_area_points_and_group_links_belong_to_the_world_owner() {
         assert_eq!(BLOSSOM.scope, PersistScope::WorldOwner);
         assert_eq!(EXPLORE.scope, PersistScope::WorldOwner);
+        assert_eq!(GROUP_LINK.scope, PersistScope::WorldOwner);
         assert_eq!(CITY.scope, PersistScope::Player);
         assert_eq!(OFFERING.scope, PersistScope::Player);
         assert_eq!(REPUTATION.scope, PersistScope::Player);
