@@ -775,7 +775,7 @@ pub fn start(world: &mut World, play_index: u32, start: HideAndSeekStart) -> Res
 pub fn find(world: &World, scene: Entity, group: GroupId, play_index: u32) -> Option<Entity>;
 
 // events.rs: official onEnd's HideAndSeekActivity::onHideAndSeekEnd, for the seam.
-pub struct HideAndSeekEnded { pub owner: Uid }
+pub struct HideAndSeekEnded { pub owner: Uid, pub play_index: u32 }
 ```
 
 - `start`: the map row (017's `HideAndSeekMapRow`) or `MultistageRefused`; its scene must be
@@ -810,8 +810,13 @@ pub struct HideAndSeekEnded { pub owner: Uid }
   the scene the info again.
 - The end (official `onEnd`, after the stage end and before `MultistagePlayEndNotify`): the
   map's gallery stopped if running, the group unregistered with the forced unload
-  (`Unload::Now`), then `HideAndSeekEnded`. A stale play dropped by its timer or the next start
-  runs this end too, so the owner's activity never stays in play.
+  (`Unload::Now`), then `HideAndSeekEnded { owner, play_index }`.
+- A stale play dropped by its timer or the next start does not run this end, as official
+  `onGroupRemove` only calls `onClear`, which hide and seek does not override: no gallery stop,
+  the group stays registered and loaded. Custom: the drop still sends `HideAndSeekEnded` for its
+  `play_index`, so the owner's activity never stays in play; the game seam clears the activity
+  only while it holds that play index and no play of it runs (the index starts over at login,
+  so a new play may carry the stale one's).
 - Not built: avatar and skill selection, the ready flow, settle notifies and rewards, exhibition
   writes, hider chat channels, disappear and quit punishments, leave and disconnect handling,
   the end kick or transfer, the single avatar scene team, `HideAndSeekGallery`'s score kind (the
@@ -822,7 +827,9 @@ pub struct HideAndSeekEnded { pub owner: Uid }
   `Prepare` with its duration and moves the owner; the stage chain on each timer with the Lua
   `param2` of each end; `Hide` refused to continue alone; the gallery started at
   `Hide` and stopped after `Seek`; `Settle`'s end despawning the play with `HideAndSeekEnded`;
-  the end when too few entered releasing the group; a stale play's timer still ending it;
+  the end when too few entered releasing the group; a stale play's timer dropping it with
+  `HideAndSeekEnded` while the group stays registered and loaded; a stale play's timer firing
+  during a new play on the same map leaving the group and the new play alone;
   `entered`, `prey_uids` and `camp`; a re-entry's scene-wide info; the info.
 
 ### Errors

@@ -1989,3 +1989,7 @@ None.
   034's `endstage` and `end`.
 - [11-22-2026] (10:50:48) Built `seam/hide_and_seek.rs` on `feat/script-hide-and-seek-bindings` as the design
   change says; tests written alongside the code, not seen failing first. Not run in-game.
+- [11-22-2026] (11:55:16) Design change, `feat/script-hide-and-seek`: `HideAndSeekEnded` carries
+  the play index, and the seam calls `end_play` only while the owner's activity holds that index
+  and `running_play` finds none; a stale play's drop (051) no longer clears a newer play started
+  after a login reset the index. Test: `an_end_naming_another_play_leaves_the_activity_in_play`.
