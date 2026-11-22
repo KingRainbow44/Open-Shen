@@ -148,8 +148,8 @@ pub struct WidgetConfig {
 ```
 
 Built from 017's `WidgetTables` (`open-shen-resources` `binout/widget.rs`, `Area::Widget`), which
-reads `ConfigWidgetNew.json` (`widgetConfigMap`, `cdGroupConfigMap`; `gadgetConfigMap` is the
-world's, 048) and the older `BinOutput/Widget/ConfigWidget.json`. Official 3.4 already reads
+reads `ConfigWidgetNew.json` (`widgetConfigMap`, `cdGroupConfigMap`, and `gadgetConfigMap` for the
+seam's gadget checks) and the older `BinOutput/Widget/ConfigWidget.json`. Official 3.4 already reads
 `ConfigWidgetNew` (`WidgetJsonNewConfig`): slots come from each row's `tags` (`ActionPanel`,
 `FlyAttach`) and cooldowns from its `cdGroup`, both readable in 7.2, so slots and cooldowns work
 for every material whatever its kind. Only `$type` is obfuscated. Each `$type` hash is resolved to

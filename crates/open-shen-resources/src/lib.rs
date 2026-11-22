@@ -65,7 +65,9 @@ pub use binout::scene_route::{
     RotAngleType, RotType, RouteFile, RouteWaypoint, SceneRoute, SceneRouteType, SceneRoutes,
 };
 pub use binout::talent::{OpenConfigTable, TalentMixin, TalentType};
-pub use binout::widget::{CdGroupRow, HealMaterials, WidgetOccupyTag, WidgetRow, WidgetTables};
+pub use binout::widget::{
+    CdGroupRow, HealMaterials, WidgetGadgetRow, WidgetOccupyTag, WidgetRow, WidgetTables,
+};
 pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
 pub use climate_area::ClimateAreaTypes;
 pub use config::ResourcesConfig;

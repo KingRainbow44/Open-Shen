@@ -101,7 +101,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `AvatarTables.open_configs`.
 - `binout/widget.rs`: `WidgetTables` for `Area::Widget`: `ConfigWidgetNew.json`'s `WidgetRow`s by
   material (`$type`, the legacy `ConfigWidget.json` `$type` of the same material, `cdGroup`,
-  `WidgetOccupyTag`s, the kind fields, `captureTagArray`) and `CdGroupRow`s, the lunch box revive and heal sets;
+  `WidgetOccupyTag`s, the kind fields, `captureTagArray`), `CdGroupRow`s and the `gadgetConfigMap`'s
+  `WidgetGadgetRow`s by gadget, the lunch box revive and heal sets;
   either file absent loads empty.
 - `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
   and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z, not the 0.001-tolerant
