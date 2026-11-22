@@ -3,11 +3,10 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{GadgetGeneralRewardInfo, GadgetGeneralRewardInfoNotify};
+use open_shen_proto::game::GadgetGeneralRewardInfo;
 use open_shen_types::{RewardId, Uid};
-use open_shen_world_scene::ids::InScene;
 
-/// Official `GroupGadgetGeneralRewardParam`; taking it is not built.
+/// Official `GroupGadgetGeneralRewardParam`; the appear carries it, only a take notifies.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct GeneralReward {
     pub reward_id: RewardId,
@@ -26,28 +25,6 @@ impl GeneralReward {
     }
 }
 
-/// Sets the reward on a spawned gadget, then tells its scene with `GadgetGeneralRewardInfoNotify`.
-pub fn put_general_reward(world: &mut World, gadget: Entity, reward: GeneralReward) {
-    let notify = GadgetGeneralRewardInfoNotify {
-        general_reward_info: Some(info(&reward)),
-        ..GadgetGeneralRewardInfoNotify::default()
-    };
-    world.entity_mut(gadget).insert(reward);
-    let Some(in_scene) = world.get::<InScene>(gadget).copied() else {
-        return;
-    };
-
-    let to = Recipient::Scene {
-        scene: in_scene.scene,
-        except: None,
-    };
-    let notify = GadgetGeneralRewardInfoNotify {
-        entity_id: in_scene.id.raw(),
-        ..notify
-    };
-    send(world, to, notify);
-}
-
 pub(crate) fn info(reward: &GeneralReward) -> GadgetGeneralRewardInfo {
     let uids = |set: &BTreeSet<Uid>| set.iter().map(|uid| uid.0).collect();
     GadgetGeneralRewardInfo {
@@ -60,7 +37,8 @@ pub(crate) fn info(reward: &GeneralReward) -> GadgetGeneralRewardInfo {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        GadgetBornType, SceneEntityInfo, scene_entity_info, scene_gadget_info,
+        GadgetBornType, GadgetGeneralRewardInfoNotify, SceneEntityInfo, scene_entity_info,
+        scene_gadget_info,
     };
     use open_shen_types::Vec3;
 
@@ -70,7 +48,7 @@ mod tests {
     use crate::testing::{Harness, WORKTOP};
 
     #[test]
-    fn a_general_reward_gadget_shows_its_qualified_and_remaining_uids() {
+    fn a_general_reward_gadget_shows_its_uids_on_its_appear_without_a_notify() {
         let mut harness = Harness::new(&[]);
         let scene = harness.big_world();
         let spawn = GadgetSpawn {
@@ -87,32 +65,18 @@ mod tests {
             level: 1,
         };
         let gadget = spawn_gadget(&mut harness.world, spawn).unwrap();
-        harness.settle();
-        harness.sent::<GadgetGeneralRewardInfoNotify>();
 
         let players = BTreeSet::from([Uid(1), Uid(2)]);
         let reward = GeneralReward::for_players(RewardId(3_031_008), players);
-        put_general_reward(&mut harness.world, gadget, reward);
+        harness.world.entity_mut(gadget).insert(reward);
         harness.settle();
 
+        assert!(harness.sent::<GadgetGeneralRewardInfoNotify>().is_empty());
         let expected = GadgetGeneralRewardInfo {
             qualify_uid_list: vec![1, 2],
             remain_uid_list: vec![1, 2],
             ..GadgetGeneralRewardInfo::default()
         };
-        let id = harness.world.get::<InScene>(gadget).unwrap().id;
-        let sent = harness.sent::<GadgetGeneralRewardInfoNotify>();
-        assert_eq!(sent.len(), 1);
-        let (to, notify) = &sent[0];
-        assert_eq!(
-            *to,
-            Recipient::Scene {
-                scene,
-                except: None
-            }
-        );
-        assert_eq!(notify.entity_id, id.raw());
-        assert_eq!(notify.general_reward_info, Some(expected.clone()));
         let mut appear = SceneEntityInfo::default();
         scene_gadget_info(&harness.world, gadget, &mut appear);
         let Some(scene_entity_info::Entity::Gadget(shown)) = appear.entity else {
