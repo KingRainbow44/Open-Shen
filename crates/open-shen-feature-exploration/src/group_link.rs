@@ -686,10 +686,12 @@ mod tests {
         register_open(&mut harness, UNPAID_BUNDLE);
 
         let notify = world_notify(&harness.world, harness.player);
-        let ids: Vec<u32> = notify.bundle_list.iter().map(|bundle| bundle.bundle_id).collect();
+        let bundles = notify.bundle_list.iter();
+        let ids: Vec<u32> = bundles.map(|bundle| bundle.bundle_id).collect();
         assert_eq!(ids, [LINK_BUNDLE, 0]);
         let stranger = harness.world.spawn_empty().id();
-        assert!(world_notify(&harness.world, stranger).bundle_list.is_empty());
+        let empty = world_notify(&harness.world, stranger);
+        assert!(empty.bundle_list.is_empty());
     }
 
     #[test]
