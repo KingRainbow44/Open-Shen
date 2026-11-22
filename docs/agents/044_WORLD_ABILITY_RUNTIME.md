@@ -719,7 +719,12 @@ pub fn detach_ability_groups<'a>(world: &mut World, player: Entity, target: Grou
 
 - A held set, not official's count: official counts only with `is_allow_duplicate`, which no
   caller here passes, so a second add is refused and one detach removes it.
-- A change refreshes at once, as official `tryRefreshAbilityGroup`: every `Avatar` child of the
+- A call changes the whole list, then refreshes once, as official queues `add_group_set_` and
+  `del_group_set_` and calls `tryRefreshAbilityGroup` once (051's gallery start and stop pass a
+  row's lists). A name the pack lacks is skipped with a warning once per world (official logs
+  `findAbilityGroupConfig fails` each time); most 7.2 gallery group names have no definition in
+  the pack (`079#gallery-and-activity-ability-groups`).
+- The refresh runs as official `tryRefreshAbilityGroup`: every `Avatar` child of the
   player that holds `Abilities` is reconciled against `avatar_wanted`, which now ends with the
   owner's avatar groups (`Origin::Group`, each group's `targetAbilities` in group name order),
   and every team entity of the player's uid against the team list, the owner's team groups last.
@@ -733,6 +738,7 @@ pub fn detach_ability_groups<'a>(world: &mut World, player: Entity, target: Grou
 - Tests (`group.rs`): `attaching_an_avatar_group_adds_its_abilities_to_every_avatar_of_the_player`,
   `attaching_a_team_group_adds_its_abilities_to_the_team_entity`,
   `an_unknown_or_held_group_is_refused`, `detaching_removes_the_abilities_and_notifies_the_viewers`,
+  `a_list_of_groups_refreshes_each_avatar_once`,
   `a_team_entity_spawned_later_holds_the_team_groups`. No in-game item of its own: 051 and 053
   carry the checks of their callers.
 
@@ -1582,3 +1588,8 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `attach_ability_group` and `detach_ability_group`, read by `avatar_wanted` and the team entity's
   wanted list under `Origin::Group`, so later avatars and team entities pick them up. Tests seen
   failing on `todo!()` first. Not built: `markAbilityGroupSource` and the target talents.
+- [11-22-2026] (03:06:21) Review fixes for 053 batch 8: `attach_ability_groups` and
+  `detach_ability_groups` take a list and refresh once, as official's one
+  `tryRefreshAbilityGroup`; a name the pack lacks warns once per world
+  (`079#gallery-and-activity-ability-groups`). Test `a_list_of_groups_refreshes_each_avatar_once`,
+  seen failing on `todo!()` first.

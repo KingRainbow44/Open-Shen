@@ -518,6 +518,10 @@ pub fn change_selectable_group(world: &mut World, gallery: Entity, target: Group
   prepare adds none).
 - Stop: in `stop`, after the kind's `on_stop`, every gallery player standing in the scene loses
   all four lists (official `dellAllAbilityGroups` removes the selectable groups too).
+- Each list goes to 044 whole, team list then avatar list, so each target refreshes once per
+  start or stop, as official's one `tryRefreshAbilityGroup`. Most 7.2 gallery group names have no
+  definition in the pack and are skipped with a warning
+  (`079#gallery-and-activity-ability-groups`).
 - Leave: `on_left_scene` takes all four lists off the leaving player for each running gallery
   that holds it, before the owner's stop (official `onPlayerLeaveScene`).
 - Tests (`gallery/ability.rs`): `start_adds_the_rows_groups_and_stop_takes_every_list_away`,
