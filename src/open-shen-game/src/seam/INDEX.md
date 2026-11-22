@@ -60,7 +60,7 @@ and info hooks, and the moderation callout.
   `set_scene_team`, the last level's others recalled; lent on `CharAmusementTeamSwitch` (a slot
   once) and on joining the context's scene (after `specified::enter_scene`, the lent ones again
   or the current level's); all recalled on `LeftScene`.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1`; in
     dungeon 5311 the party shows only the trial avatars 10000048 and 10000029 (level 9).
   - [ ] **In-game:** in the same run, win the football minigame; on the wait screen for level 11
