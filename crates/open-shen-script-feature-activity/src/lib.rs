@@ -8,6 +8,7 @@ mod expedition;
 mod fungus_fighter;
 mod graven;
 mod mist_trial;
+mod roguelike;
 #[cfg(test)]
 mod testing;
 
@@ -49,7 +50,8 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
             expedition::install(lua, &lib)?;
             fungus_fighter::install(lua, &lib)?;
             graven::install(lua, &lib)?;
-            mist_trial::install(lua, &lib)
+            mist_trial::install(lua, &lib)?;
+            roguelike::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {
             path: "ScriptLib".into(),

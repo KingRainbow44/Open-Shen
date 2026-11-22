@@ -1480,3 +1480,9 @@ In-game checks:
 - [11-22-2026] (04:52:39) `FungusCampRow` gains `group_link_id` (`groupLinkId`, named in 7.2) for 062's camp
   groups; the row test and the real pack's camp 5 (bundle 20170105, group 133301512) written
   first, seen failing to compile on the missing field.
+- [11-22-2026] (04:50:12) Batch 17 (053, 062) loads no rogue table: the roguelike and rogue diary
+  runtimes are not built, so `RogueDungeonCellExcelConfigData`, `RogueStageExcelConfigData`,
+  `RoguelikeCardExcelConfigData` and the `RogueDiary*` tables stay unread. Scrambled in 7.2 and
+  needing client recovery before a runtime can use them: `RogueSequenceExcelConfigData`'s cell
+  type ranges, `RogueMonsterPoolExcelConfigData`'s pools and
+  `RogueDiaryRoundRoomExcelConfigData`'s room pools.

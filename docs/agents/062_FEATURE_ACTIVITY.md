@@ -1222,6 +1222,37 @@ capture Lua starts the gallery for the owner only. Tests (`seam/fungus_fighter.r
 and member lookups need a loaded group and stay an in-game check):
 `the_owner_captures_the_monster_while_the_activity_is_open`,
 `a_score_update_names_its_group_and_config_or_nothing`.
+### Roguelike dungeon and rogue diary (not built)
+
+For 053's eleven roguelike and rogue diary names (batch 17; human, 2026-11-21: every `ScriptLib`
+function; the orchestrator's banked answer lets calendar batches add per-activity logic). Neither
+kind is built and neither gets a `KINDS` entry: each official runtime stops on data no source
+holds or on requests 7.2 cannot send, so 053 binds the names on official's no-runtime path with
+`opening_of_type` alone (agent pick, pending review: no runtime nothing could construct).
+
+- `NEW_ACTIVITY_ROGUELIKE_DUNGEON` (2201, activity 2008, official `RoguelikeDungeonActivity`
+  with `RogueLikeDungeonRuntimeMgr` and `RoguelikeMiscMgr`). Its entry,
+  `RoguelikeSelectAvatarAndEnterDungeonReq` (7.2 command 9347), picks each level's dungeon with
+  `randomDungeonIdByStageAndLevel` from `RoguelikeDungeonWeightExcelConfig`, and
+  `constructDungeon` refuses without that row; the card pools, the curse pool and the trap and
+  guard counts come from the same table (`079#roguelike-dungeon-weights`). So no dungeon is ever
+  entered by the activity (official `DungeonScene::isEnterByRoguelikeActivity`, its
+  `RogueDungeonContext`) and the runtime is never valid. The readable 7.2 rows
+  (`RogueDungeonCellExcelConfigData`'s cells, `adjacencyCellList`, `mapCoordinate`,
+  `specialType` and `isInitCell`; `RogueStageExcelConfigData`; `RoguelikeCardExcelConfigData`'s
+  effect keys) stay unloaded until a runtime reads them (017). `RogueSequenceExcelConfigData`'s
+  cell type ranges and `RogueMonsterPoolExcelConfigData`'s pools are scrambled in 7.2 (client
+  recovery, 017). The request has no base response command, so it is not in `stubs.rs` either
+  and the 7.2 client gets no answer. Lent avatars (official `enterInitDungeonLevel`'s mirror
+  snapshots) wait on the entry.
+- `NEW_ACTIVITY_ROGUE_DIARY` (2704, activity 2013, official `RogueDiaryActivity` with
+  `RogueDiaryRuntimeMgr`). A play starts only through `StartRogueDiaryPlayReq` and
+  `EnterRogueDiaryDungeonReq`, neither with a 7.2 command id (009), and its rooms come from
+  `RogueDiaryRoundRoomExcelConfigData`'s room pools, scrambled in 7.2 (`CECKCOGFKKI`, client
+  recovery, 017). So no runtime ever runs: official `getIsRunning` is false, `getStageId` 0.
+- Not built, for both: their detail infos, stage records, coins, cards, runes, shikigami and
+  curses, the diary's rounds, rooms, tiredness, repair and revive, and every request (stubbed,
+  or unanswered where the base schema gives no response command).
 
 ### Stub rule for world-side activity play
 
@@ -1669,6 +1700,9 @@ entry, set through admin):
 - [ ] Group link bundles (069's `group_link`): each kind registering its own bundles from its
   excel (official `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE` and per-kind classes), and the
   `GROUP_BUNDLE_FINISHED` cond reading 069's finished sets through the game seam.
+- [ ] The roguelike dungeon and rogue diary kinds, as described under "Roguelike dungeon and
+  rogue diary": the first waits on `079#roguelike-dungeon-weights`, the second on the 7.2
+  command ids of its start requests and its round room pool fields.
 
 ## Open questions
 
@@ -1842,3 +1876,8 @@ None.
   read as closed and group 133301512 never registered. `on_login` hooks now wait for the first
   calendar (`lifecycle::refresh_all`), and world-group logs each new dynamic registration at
   debug. Test seen failing first; the existing camp check stays unticked, not run.
+- [11-22-2026] (04:50:12) Designed "Roguelike dungeon and rogue diary" for 053's batch 17: neither
+  kind is built (server-only dungeon weights, `079#roguelike-dungeon-weights`; the diary's start
+  requests have no 7.2 command id), so the bindings take official's no-runtime path.
+- [11-22-2026] (04:55:32) The test harness of `open-shen-script-feature-activity` gains a
+  `ROGUELIKE_DUNGEON` and a `ROGUE_DIARY` activity for 053's batch 17; this crate is unchanged.
