@@ -1839,7 +1839,7 @@ become official's failure values (`GetChainLevel` 0, `GetGivingItemList` `{}`, t
   Official sends it only to the groups its server group config lists for the chain (079, "Gadget
   chain event groups"), checked against those block registrations; the 7.2 blocks register 89
   groups, the `V3_1/PermissonOperator` ones, each with an empty source, so every chain reaches
-  all 89 (agent). Groups with a 3101 trigger but no registration (98 in all) hear nothing.
+  all 89 (agent). The 9 groups with a 3101 trigger but no block registration (98 trigger users in all) hear nothing.
 - `SkipTeyvatTime`: official's `game_hour_seconds * minute / 60` is the minute count at 039's
   one game minute a second. The clock moves without `PlayerGameTimeNotify`, and every player in
   the frame's scene gets `PlayerGameTimeByLuaNotify { uid, game_time, sim_speed }`, as official.
