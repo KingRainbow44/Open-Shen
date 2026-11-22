@@ -53,8 +53,9 @@ fn vintage_finish_group(cx: &mut ScriptCx, present_id: u32) -> Result<i64, Scrip
     }
 }
 
+/// Official needs only the frame's group; `group_id` is a bundle lookup id, loaded or not.
 fn try_finish_luminance_stage(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
-    cx.group_or_own(GroupId(group_id))?;
+    cx.group()?;
     let group = if group_id == 0 {
         cx.frame.group_id
     } else {
@@ -102,7 +103,11 @@ fn refused(refusal: impl std::fmt::Debug) -> ScriptError {
 
 #[cfg(test)]
 mod tests {
-    use crate::testing::{Harness, LANTERN, LATE_PRESENT, LUMINANCE, PRESENT, VINTAGE};
+    use open_shen_types::Retcode;
+
+    use crate::testing::{
+        FULL_PRESENT, Harness, LANTERN, LATE_PRESENT, LUMINANCE, PRESENT, UNLOADED_GROUP, VINTAGE,
+    };
 
     fn opened(activity: u32, call: &str) -> Harness {
         let mut harness = Harness::new(call);
@@ -156,6 +161,41 @@ mod tests {
             format!("Record(context, ScriptLib.VintageFinishGroupByPresentId(context, {PRESENT}))");
         let mut closed = Harness::new(&call);
         assert_eq!(closed.call(), ["-1"]);
+    }
+
+    #[test]
+    fn vintage_finish_group_by_present_id_is_minus_five_without_the_frames_group() {
+        let call =
+            format!("Record(context, ScriptLib.VintageFinishGroupByPresentId(context, {PRESENT}))");
+        let mut harness = opened(VINTAGE, &call);
+
+        assert_eq!(harness.call_without_group(), ["-5"]);
+    }
+
+    #[test]
+    fn vintage_finish_group_by_present_id_answers_a_refused_grants_retcode() {
+        let call = format!(
+            "Record(context, ScriptLib.VintageFinishGroupByPresentId(context, {FULL_PRESENT}))"
+        );
+        let mut harness = opened(VINTAGE, &call);
+
+        assert_eq!(harness.call(), [Retcode::ITEM_EXCEED_LIMIT.0.to_string()]);
+    }
+
+    #[test]
+    fn try_finish_luminance_stage_takes_an_unloaded_group_of_the_stage_by_id() {
+        let call = format!(
+            "Record(context, ScriptLib.TryFinishLuminanceStoneChallengeStage(context, {UNLOADED_GROUP}))"
+        );
+
+        assert_eq!(opened(LUMINANCE, &call).call(), ["0"]);
+    }
+
+    #[test]
+    fn try_finish_luminance_stage_is_minus_one_without_the_frames_group() {
+        let call = "Record(context, ScriptLib.TryFinishLuminanceStoneChallengeStage(context, 7))";
+
+        assert_eq!(opened(LUMINANCE, call).call_without_group(), ["-1"]);
     }
 
     #[test]
