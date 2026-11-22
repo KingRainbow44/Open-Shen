@@ -511,6 +511,14 @@ pub struct PersistentState { pub groups: GroupSeeds, pub way_points: Vec<PointId
   (official `Scene::toBin` writes `SceneBlockGroupComp`'s `dead_group_list`) into the owner's
   entry. On create: `load_instance_groups` with the stored seeds, then `set_group_dead` for each
   stored dead group, since `reset_instance_groups` clears the scene's dead set.
+- Before each save of the world owner (official `PlayerSceneComp::toBin` writes a live
+  `PersistentDungeonScene` into the bin): `snapshot_live(world, player)` stores every live
+  persistent instance the same way, only when the state differs from the held one, so a save does
+  not leave the owner dirty for the next. A guest's save changes nothing. The game's save calls it
+  as `save::before_save` from `save_now` (explicit, held-disconnect and born saves) and from the
+  cadence `check` before its dirty test, when world-dungeon is registered. Tests: a live instance
+  reaches the owner's saved entry, a guest's save leaves it alone, and an unchanged instance
+  leaves the owner clean after a save. The crash-time keep is an in-game check.
 
 A dungeon is persistent when its scene row's `subtype` is `SCENE_SUB_TYPE_PERSISTENT_DUNGEON`,
 the field the official `SceneMgr::createScene` reads to build a `PersistentDungeonScene`. The 7.2
@@ -1088,8 +1096,10 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   the leader's entry check (`team_players`, called by 032's `dungeon.rs`) and the member-leave
   hooks on `LeftScene` of a world scene, `PlayerPhase::Leaving`, the game's leave on a disconnect
   (`on_disconnect`) and 043's `AvatarDied` for the current avatar.
-- [ ] `persistent.rs`: snapshot a live persistent instance into the owner's entry before each
+- [x] `persistent.rs`: snapshot a live persistent instance into the owner's entry before each
   periodic or crash-time save (official `PlayerSceneComp::toBin`); the seam has no pre-save hook.
+  Built as `snapshot_live`, called by the game's `save::before_save`
+  (`src/open-shen-game/src/save/mod.rs`, `cadence.rs`).
 - [ ] `candidate.rs`: the chosen avatars as each member's dungeon team (041 has no team override),
   the move to the entrance on accept (world-scene has no `DUNGEON_INVITE_ACCEPT` transfer
   reason), the activity and gallery checks; 032 routes `CandidateTeamStarted` to 071 once 071
@@ -1330,3 +1340,11 @@ None.
   `quest_dungeons`), but no scene point reads `dungeonRosterList` and `entrance_list` never calls
   player-core's `roster_dungeons` (`crates/open-shen-player-core/src/dungeon_records/roster.rs`), so
   a roster point lists no roster dungeons. Docs only.
+- [11-22-2026] (12:07:15) On `feat/world-dungeon-persistent-presave`: `persistent::snapshot_live`
+  stores each live persistent instance into the world owner's entry before a save of the owner,
+  only on a change; the despawning hook shares its store. The game's `save::before_save` runs it
+  in `save_now` and in the cadence check before the dirty test. Tests
+  `a_live_persistent_dungeon_reaches_the_owners_save_before_it_closes`,
+  `a_guests_save_leaves_the_owners_entry_alone` and
+  `an_unchanged_live_dungeon_leaves_the_owner_clean_after_a_save`, seen failing first. Not run
+  in-game.
