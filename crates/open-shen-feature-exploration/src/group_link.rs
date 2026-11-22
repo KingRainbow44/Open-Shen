@@ -203,7 +203,7 @@ pub fn finish(world: &mut World, owner: Entity, bundle_id: u32) -> bool {
     true
 }
 
-/// Official `onGroupBundleReward`; a reward the bag refuses is lost, official drops it on the ground.
+/// Official `onGroupBundleReward`; a reward the bag refuses is lost (official drops it).
 fn pay_reward(world: &mut World, owner: Entity, data: &ResourcePack, row: &GroupLinksBundleRow) {
     if row.reward_type != GroupLinkRewardType::Finish || row.reward_id == 0 {
         return;

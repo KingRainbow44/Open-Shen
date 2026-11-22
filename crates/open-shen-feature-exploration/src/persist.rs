@@ -1,4 +1,4 @@
-//! The save parts: blossoms, area points and group links on the world owner, the rest on each player.
+//! The save parts: blossoms, area points and group links on the world owner, the rest per player.
 
 use std::collections::BTreeSet;
 
