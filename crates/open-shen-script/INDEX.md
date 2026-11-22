@@ -103,8 +103,8 @@ unbound name.
   - [ ] **In-game:** at scene 3 `tp 2134 208 -1167 3`, run `quest accept 30602 --force` (quest
     unfinished) and pick the quest domain at Amber's door to enter dungeon 1001 (scene 20009);
     light the Pyro monument (gadget 264 of group 220009011) with Amber's charged attack; the
-    wind currents appear (`SceneForceUnlockNotify` for forces 8 to 21) and gliding into one lifts
-    the player.
+    wind currents appear (13 `SceneForceUnlockNotify`, forces 8 to 15 and 17 to 21) and gliding
+    into one lifts the player.
 - `src/fns/group.rs`: Group variables (own, by group, temp, created, logic state), suites, flow
   suites, `GoBackGroupSuite`, `RefreshGroup`, group timers, time axes, dead groups,
   `CheckIsInGroup`, `GetGroupSuite`, `GetCurTriggerCount`, `CreateGroupTrigger`,

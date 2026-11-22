@@ -109,6 +109,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     (`LevelTagDataNotify` in the burst).
   - [ ] **In-game:** log in with a team holding a Hexenzirkel member and one holding a moonsign
     character; the team counter shows on the party bar (the two counter notifies after row 14).
+  - [ ] **In-game:** offer oculi at Mondstadt's Statue of the Seven until it reaches level 2
+    (unlocks scene 3 force 1), then relog in Mondstadt; the burst's `SceneForceUnlockNotify`
+    lists force 1 with `is_add` unset, and the wind current that level unlocks is still up.
 - `src/enter/dest.rs`: `TransferDest`, `TransferReason`, `resolve` to a scene and position (a
   dummy point through `SceneDummyPoints`), `enter_type`, `CrossWorldDest`.
   - [ ] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat;

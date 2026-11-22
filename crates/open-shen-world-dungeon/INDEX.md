@@ -69,6 +69,10 @@ settle and its countdown.
   the pass inputs (`MonsterDied`, `GroupMonstersCleared`, `ChallengeFinished`, `pass_input`),
   and 039's despawning hook cancelling a run nobody finished.
   - [ ] **In-game:** enter Valley of Remembrance I (5008); its monsters show Lv. 47.
+  - [ ] **In-game:** in domain 1001 (steps under the script crate's `src/fns/force.rs`), light
+    the Pyro monument, let the whole team die and pick the replay option; the wind currents are
+    gone after the restart, and lighting the monument again brings them back and moves the quest
+    on.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-dungeon`), its save entry and
   despawning hooks.
 - `src/pass.rs`: `PassRule` from a pass row, `PassCond`, `PassInput`, `PassTracker`, official
