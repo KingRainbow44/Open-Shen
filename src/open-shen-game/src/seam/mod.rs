@@ -26,6 +26,7 @@ mod pathfinding;
 mod quest;
 mod quest_entity;
 mod quest_exec;
+mod quest_transmit;
 mod revive;
 mod routes;
 mod scene;
@@ -82,6 +83,7 @@ fn build(r: &mut Registrar) {
         quest_exec::register(r);
         if r.has(open_shen_world_group::PLUGIN.name) {
             quest_exec::register_groups(r);
+            quest_transmit::register(r);
             if r.has(open_shen_world_gadget::PLUGIN.name) {
                 quest_entity::register(r);
             }

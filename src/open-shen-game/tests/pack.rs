@@ -14,8 +14,9 @@ use open_shen_proto::Command;
 use open_shen_proto::game::{
     CreateEntityInfo, CreateGadgetInfo, GadgetBornType, GadgetInteractReq, GadgetInteractRsp,
     MonsterBornType, QuestCreateEntityReq, QuestCreateEntityRsp, QuestDestroyEntityReq,
-    QuestDestroyEntityRsp, QuestDestroyNpcReq, QuestDestroyNpcRsp, Retcode, SceneEntityDrownReq,
-    SceneEntityDrownRsp, Vector, VisionType, create_entity_info,
+    QuestDestroyEntityRsp, QuestDestroyNpcReq, QuestDestroyNpcRsp, QuestTransmitReq,
+    QuestTransmitRsp, Retcode, SceneEntityDrownReq, SceneEntityDrownRsp, Vector, VisionType,
+    create_entity_info,
 };
 use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
 use open_shen_types::{
@@ -33,12 +34,12 @@ use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
 use open_shen_world_group::vm::ScriptVm;
 use open_shen_world_scene::aoi::{Visibility, VisionLevel, VisionSpec, VisionTable, activate_view};
 use open_shen_world_scene::authority::AuthorityRule;
-use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason};
 use open_shen_world_scene::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{
-    SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
+    DummyPoint, SceneDummyPoints, SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
 };
 use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
@@ -60,6 +61,12 @@ const HILICHURL: MonsterId = MonsterId(21010101);
 const TEAR_SPOT: Vec3 = Vec3::new(2346.192, 212.284, -1133.123);
 /// Lists the tear under 35503's `quest_data` and 35504's `rewind_data`.
 const FOREST_RENDEZVOUS_SHARE: &str = "Quest/Share/Q355ShareConfig.lua";
+/// The Stormterror fight; its win sends the client's transmit request for point 1.
+const STORMTERROR_FIGHT: QuestId = QuestId(35722);
+/// Lists 35722's transmit point 1 at scene 3's `Q35707Player`.
+const STORMTERROR_SHARE: &str = "Quest/Share/Q357ShareConfig.lua";
+const SCENE_3_DUMMY_POINTS: &str = "Scene/3/scene3_dummy_points.lua";
+const Q35707_PLAYER: Vec3 = Vec3::new(2308.049, 249.981, -764.204);
 
 /// Exactly what the prologue group needs; its block lists groups the cache leaves out.
 const PROLOGUE_SCRIPTS: [&str; 4] = [
@@ -135,13 +142,28 @@ impl Prologue {
         let data = ResourcePack::load_from(pack, &areas).unwrap();
         let sources = pack.read_scripts().unwrap().into_iter();
         let cache = ScriptCache::preload(sources.filter(|(name, _)| {
-            PROLOGUE_SCRIPTS.contains(&name.as_str()) || name == FOREST_RENDEZVOUS_SHARE
+            PROLOGUE_SCRIPTS.contains(&name.as_str())
+                || [
+                    FOREST_RENDEZVOUS_SHARE,
+                    STORMTERROR_SHARE,
+                    SCENE_3_DUMMY_POINTS,
+                ]
+                .contains(&name.as_str())
         }));
         let sandbox = SandboxSpec {
             constants: SANDBOX_TABLES.to_vec(),
         };
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let config = GroupLoadConfig::default();
+        let points = startup.load_dummy_points(BIG_WORLD).unwrap();
+        let points = points.into_iter().map(|point| {
+            let at = DummyPoint {
+                pos: point.pos,
+                rot: point.rot,
+            };
+            (Arc::from(point.name), at)
+        });
+        let dummy_points = SceneDummyPoints(Arc::new([(BIG_WORLD, points.collect())].into()));
         let scripts = load_scene_scripts(
             &mut startup,
             &[BIG_WORLD],
@@ -177,6 +199,7 @@ impl Prologue {
             world.insert_resource(vision_table());
             world.insert_resource(inputs.clone());
             world.insert_resource(scripts.clone());
+            world.insert_resource(dummy_points.clone());
             world.insert_resource(config);
             world.insert_resource(SceneLayouts(Arc::new([(BIG_WORLD, layout)].into())));
         });
@@ -679,6 +702,48 @@ fn destroying_a_created_quest_npc_removes_only_that_parents_one() {
     });
     assert_eq!(own.retcode, Retcode::SUCC.0);
     assert!(prologue.in_scene(created.entity_id).is_none());
+}
+
+#[test]
+fn the_stormterror_win_transmits_to_35722s_point_in_mondstadt() {
+    let Some(pack) = pack_dir() else { return };
+    let mut prologue = Prologue::new(&pack);
+    prologue.accept(STORMTERROR_FIGHT);
+
+    let rsp: QuestTransmitRsp = prologue.request(QuestTransmitReq {
+        point_id: 1,
+        quest_id: STORMTERROR_FIGHT.0,
+        ..QuestTransmitReq::default()
+    });
+    assert_eq!(rsp.retcode, Retcode::SUCC.0);
+    assert_eq!((rsp.quest_id, rsp.point_id), (STORMTERROR_FIGHT.0, 1));
+    let entering = prologue.world.get::<Entering>(prologue.player()).unwrap();
+    assert_eq!(entering.dest.scene_id, BIG_WORLD);
+    assert_eq!(entering.dest.pos, Q35707_PLAYER);
+    assert_eq!(entering.dest.rot, Vec3::new(0.0, 251.073, 0.0));
+    assert_eq!(entering.reason, TransferReason::ClientTransmit);
+}
+
+#[test]
+fn a_transmit_to_an_unlisted_point_or_for_a_parent_not_running_answers_fail() {
+    let Some(pack) = pack_dir() else { return };
+    let mut prologue = Prologue::new(&pack);
+    prologue.accept(STORMTERROR_FIGHT);
+
+    for (quest, point_id) in [(STORMTERROR_FIGHT, 2), (FIND_THE_TEAR, 1), (QuestId(1), 1)] {
+        let rsp: QuestTransmitRsp = prologue.request(QuestTransmitReq {
+            point_id,
+            quest_id: quest.0,
+            ..QuestTransmitReq::default()
+        });
+        assert_eq!(
+            rsp.retcode,
+            Retcode::FAIL.0,
+            "quest {quest} point {point_id}"
+        );
+        assert_eq!((rsp.quest_id, rsp.point_id), (quest.0, point_id));
+    }
+    assert!(prologue.world.get::<Entering>(prologue.player()).is_none());
 }
 
 #[test]
