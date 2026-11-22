@@ -67,12 +67,12 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// The player's `SceneUnlockFacts` from its `SceneProgress`, written only when it changed.
+/// Written on spawn even with no `SceneProgress`, as world-scene's first write sends no list.
 fn write_scene_unlocks(world: &mut World, player: Entity) {
-    let Some(progress) = world.get::<SceneProgress>(player) else {
-        return;
-    };
-    let facts = scene_unlock_facts(progress.iter());
+    let facts = world
+        .get::<SceneProgress>(player)
+        .map(|progress| scene_unlock_facts(progress.iter()))
+        .unwrap_or_default();
     if world.get::<SceneUnlockFacts>(player) != Some(&facts) {
         world.entity_mut(player).insert(facts);
     }
@@ -235,6 +235,16 @@ mod tests {
             forces: [(SceneId(3), [7].into()), (SceneId(101), [4, 5].into())].into(),
         };
         assert_eq!(scene_unlock_facts(scenes), expected);
+    }
+
+    #[test]
+    fn a_player_without_scene_progress_gets_empty_unlock_facts() {
+        let mut world = bare_world();
+        let host = player_in(&mut world, HOST, SceneId(3), SceneKind::BigWorld);
+        write_scene_unlocks(&mut world, host);
+
+        let facts = world.get::<SceneUnlockFacts>(host);
+        assert_eq!(facts, Some(&SceneUnlockFacts::default()));
     }
 
     #[test]
