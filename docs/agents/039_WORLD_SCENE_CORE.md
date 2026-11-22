@@ -832,12 +832,16 @@ are 057's records (`scene_progress`, which sends `SceneAreaUnlockNotify`). This 
 `Changed<SceneUnlockFacts>` of the owner, wherever the owner is (an owner between scenes is left
 out of the list and gets both from its burst): the scene list to every world player in a big
 world, only when
-`unlocked_scenes` moved since the last change (official `broadcastPlayerWorldSceneInfoListNotify`
-runs after `unlockPlayerWorldScene` and `lockPlayerWorldScene`, never after a force change), and,
+`unlocked_scenes` moved since the last change and never on the first write, which 032 makes on
+spawn (official `broadcastPlayerWorldSceneInfoListNotify`
+runs after `unlockPlayerWorldScene` and `lockPlayerWorldScene`, never after a force change), then,
+through `WorldSceneListSent` and 032's seam, to every player in the owner's home when it is loaded
+(the same broadcast's `getMyHomeWorld` step; a tag change in a big world takes the same path), and,
 for every force added or removed, one `SceneForceUnlockNotify` with `is_add` or one
 `SceneForceLockNotify` to every player of that scene (official `Scene::unlockForce` and
 `lockForce` through `notifyAllPlayer`; an unlock without `is_add` is the full list sent on entry,
-so removals never use it). A scene not spawned has no players, so its changes send nothing.
+so removals never use it). A scene not spawned has no players, so its changes send nothing,
+and the first write sends no forces either (the entering owner's burst carries them).
 `ShownUnlocks`, runtime only, on the owner, holds the last state.
 
 `GetScenePointReq` and `GetSceneAreaReq` are answered here (official `SceneHandler`), though 057
@@ -1057,7 +1061,9 @@ pub fn change_level_tag(world: &mut World, scene_id: SceneId, tag: LevelTagId)
   turns them on through the same intent.
 - A tag op from a level tag list goes to the scene of that tag's own row (official keys the lists
   by scene); a tag with no row is skipped. Each scene whose tags changed gets one
-  `SceneDataNotify`, and the world one `PlayerWorldSceneInfoListNotify` (big worlds only).
+  `SceneDataNotify`, and the world one `PlayerWorldSceneInfoListNotify` (big worlds only, and
+  only when a touched scene is `SCENE_WORLD`, as official `processSceneTag`), handed on to the
+  owner's loaded home as above.
 - `current_level_tags` is official `getCurLevelTagIdVec`: `OwnedWorld.level_tags` ascending,
   then, ascending, each `initial_level_tag_id_list` tag of 017's `LevelTagGroupsRow`s whose
   subgroup (017's `level_tag_subgroup`, official `getLevelTagSeriesGroupPair`) none of those
@@ -1187,6 +1193,8 @@ Events emitted (defined in `events.rs`, mechanism 1; 032 routes the ones that cr
 - `WorldAreaEntered { uid, scene_id, area_type, area_id: AreaId }`.
 - `SceneTagChanged { scene_id, tag: SceneTagId, op }`, `LevelTagChanged { scene_id, removed:
   Vec<LevelTagId>, added: LevelTagId, load_groups: Vec<GroupId> }` (046 subscribes, same side).
+- `WorldSceneListSent { owner, list: PlayerWorldSceneInfoListNotify }`: every big-world scene list
+  broadcast (unlock, lock, world scene tag change); 032 sends it into the owner's loaded home.
 - `GameTimeChanged { owner, minutes: u64 }`, `GameHourPassed { owner, hour: u32 }`.
 - `LeftQuestSceneRange { uid, quest: QuestId }` (059 through 032).
 - `SpeedKick { uid }`: 032 kicks the player (only with `kick` enabled, once per player).
@@ -1908,6 +1916,28 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-21-2026] (19:50:02) The resend no longer waits for the owner's `ScenePresence`: guests still in a scene get
   the force notifies while the owner loads elsewhere, and the list skips only that owner. Test
   `a_force_change_reaches_the_scene_while_the_owner_is_between_scenes`, seen failing first.
+- [11-21-2026] (20:04:31) On `fix/world-scene-home-scene-list`: official
+  `broadcastPlayerWorldSceneInfoListNotify` sends the owner's list to its `PlayerWorld` and then to
+  every player in the owner's `HomeWorld` (`getMyHomeWorld`, skipped when null); a big world's
+  broadcast now emits `WorldSceneListSent`, which 032's seam runs in the owner's loaded home
+  (`in_home`, skipped quietly when unloaded). Not built: the list inside a home, on an unlock there
+  or in the home entry burst (official `HomeWorld::notifyWorldData` and `playerEnter` send each
+  entering player its own list). A player in a home is a `Guest`, so its `OwnedWorld` tag ops stay
+  dormant there and a list built in the home would carry only default tags; it needs those tag ops
+  carried into the home (a `Player` scope copy, or the owner's part decoded in its own home). Tests
+  `a_scene_list_resend_is_handed_on_for_the_owners_home` and the extended
+  `setting_a_scene_tag_notifies_the_scene_and_the_world`, seen failing first, and
+  `a_home_world_builds_no_scene_list_on_an_unlock`. Not run in-game (no home entry until 033).
+- [11-21-2026] (20:34:06) Review fixes on `fix/world-scene-home-scene-list`: a scene tag op sends
+  the list only when a touched scene is `SCENE_WORLD` (official `processSceneTag`), so a dungeon
+  tag sends none in either world; the owner's first `SceneUnlockFacts` write (032 writes it on
+  spawn, empty without `SceneProgress`) sends no list, as official broadcasts only after an unlock
+  or lock; the home drops a list older than the last it sent (032). The burst comment names the
+  owner's tag ops as what a home list waits on. Tests `a_dungeon_scene_tag_sends_no_scene_list` and
+  `the_first_unlock_facts_write_sends_nothing`, seen failing first. Not run in-game.
+- [11-21-2026] (20:51:30) The owner's first `SceneUnlockFacts` write sends no force notifies either, as official
+  sends forces only from `unlockForce` and `lockForce`. The home and force tests now prime the
+  facts first, so each covers its own rule (the home test fails with the big-world check removed).
 - [11-21-2026] (20:58:10) For 034's `weather` command: `force_climate(world, player,
   Option<ClimateType>) -> Option<WeatherAreaId>`, official
   `PlayerSceneComp::setCurrentWeatherTypeByGm` and `WeatherArea::setCurrentWeatherTypeByGm`, sets (or with `None` removes) a `ForcedClimates`

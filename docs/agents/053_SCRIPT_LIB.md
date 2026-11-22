@@ -1324,8 +1324,10 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
   or entering one, a position outside the scene layout (official `isPosValid`) or a rotation
   outside -1 to 361; else 039's `set_last_valid` writes the player's last valid location. Official
   also sets the current avatar's, which nothing here keeps apart.
-- `SwitchSceneEnvAnimal` is -1 off the big world (official `PlayerWorldScene`) or past type 2,
-  else 0: no env animal spawner exists to switch (049 provides it in M8).
+- `SwitchSceneEnvAnimal` is bound in `open-shen-script-world-gadget` (catalogue provider
+  `GADGET`, M8) over 049's spawner: -1 off the big world (official `PlayerWorldScene`) or past
+  type 2, else 0. Type 2 enables the scene's env animal pass, 1 disables it, 0 disables it and
+  sends every tracked animal off with `VISION_MISS` (official `clearEnvAnimals`).
 - `SetGroupReplaceable` is true, or false for a group it cannot find, as official's `bool`;
   group 0 is the own group, and a registered group is loaded first. 046's
   `set_group_replaceable` reruns replacement on a change.

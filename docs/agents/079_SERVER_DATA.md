@@ -149,8 +149,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Scene environment zones
 
-- **Plans:** `049_WORLD_MONSTER_NPC.md` (`open-shen-world-group`, the scene environment spawner),
-  listed in `docs/wiki/missing-resources/scene-env-animals.md`.
+- **Plans:** `049_WORLD_MONSTER_NPC.md` (`open-shen-world-gadget`, the scene environment
+  spawner), listed in `docs/wiki/missing-resources/scene-env-animals.md`.
 - **Missing:** `Scripts/Scene/<N>/scene<N>_environment.json` zones (`zoneBitType`, area shapes,
   animal lists) for every scene but 3, 4 and 9, and the scene 3 level-1 areas added after the
   7.1-era set. Official spawns most crabs, lizards, frogs, butterflies and fireflies from these
@@ -170,6 +170,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-20-2026]` 053 and 049: `CreateMonsterFaceAvatar` now reads the zones of scenes 3, 4 and 9
   through 017's `EnvironmentZones`, `zoneBitType` taken as the OR of `eventTypeList` (the 7.2
   client's zone enum has the same four bits). Elsewhere it finds no zone and answers -4.
+- `[11-21-2026]` 049: the scene env animal spawner (`open-shen-world-gadget`) runs on the scene 3,
+  4 and 9 zones. 42 of scene 3's animal zones name a level-1 area other than the 7.2 polygon
+  around them (area 5 to 9 for 33 of them) and would never spawn; the load moves each animal zone
+  to the 7.2 polygon around it. Elsewhere animals still appear only by script or console spawn.
 
 ### Gadget and monster controllers
 

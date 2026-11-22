@@ -691,14 +691,12 @@ Official 3.4 `GadgetEnvAnimalComp`, attached to every gadget of excel type `EnvA
 `addGadgetComp`, after the gather config check. 7.2 has six: butterflies 70590006, 70590007,
 70590038, 70590039 and fireflies 70590008, 70590040, each with a `Gadget` row in
 `EnvAnimalGatherExcelConfigData`. No 7.2 group script places one; official spawns them through
-`SceneEnvAnimalComp` (049, blocked on data), so until then only a script or command spawn reaches
-this. Oculi are not env animals: they are `GatherObject` gadgets (Anemoculus 70590004 and kin,
-gather rows by `point_type`) and stay on the gather path.
-`SceneEnvAnimalComp` (049, M8, blocked on data), so until then only a script or 034's console
-`spawn gadget <id>` reaches this. The console spawns on the avatar, inside the butterfly's 4 m
-escape radius, so the escape clock starts at the first pass and never resets: a console
-butterfly flies off 2 to 3 s later. Only the catch check below runs through the console; the
-far-away, alive-time and escape checks need a script spawn more than 4 m from the avatar.
+`SceneEnvAnimalComp`, built as 049's `scene_env_animal.rs` on the pack's 7.1-era animal zones
+(scenes 3, 4 and 9), which places them 5 to 40 m from an avatar. 034's console
+`spawn gadget <id>` spawns on the avatar, inside the butterfly's 4 m escape radius, so the escape
+clock starts at the first pass and never resets: a console butterfly flies off 2 to 3 s later.
+The catch check below runs through the console; the far-away, alive-time and escape checks use a
+spawned butterfly.
 Crystalflies are not env animals: they are `GatherObject` gadgets (70590004 and kin, gather rows
 by `point_type`) and stay on the gather path.
 
@@ -717,7 +715,8 @@ impl EnvAnimalRules {
     pub fn from_const_values(values: &ConstValues) -> Result<Self, NoEnvAnimalRefresh>;
 }
 
-enum Leave { Die, Escape }   // LIFE_DEAD then VISION_DIE; VISION_GATHER_ESCAPE alone
+enum Leave { Die, Escape, Timeout }   // LIFE_DEAD then VISION_DIE; VISION_GATHER_ESCAPE alone,
+                                      // Timeout also handing back a scene spawn's zone slot
 ```
 
 - Load: without readable refresh slots 1 and 2, `from_const_values` answers
@@ -740,7 +739,9 @@ enum Leave { Die, Escape }   // LIFE_DEAD then VISION_DIE; VISION_GATHER_ESCAPE 
      avatar back in range resets it to 0 and still compares, so the animal dies at once; that is
      official (`isFarAwayAllPlayers`, then `far_away_start_time_ = 0` with no return). Past
      `after_s` (strictly) it leaves with `Leave::Die`.
-  2. Alive time: `now > disappear_at_s` leaves with `Leave::Escape`.
+  2. Alive time: `now > disappear_at_s` leaves with `Leave::Timeout`, `VISION_GATHER_ESCAPE`
+     after 049's `release_zone` (official `onEnvAnimalTimeout`) for a gadget the scene spawner
+     placed.
   3. Fireworm: 70590008 (hard-coded by official) with `fireworm_blinks` would blink to a point
      `appear_radius` away (`SceneEnvAnimalComp::fireWormEscapeBlink`, a new gadget with
      `VISION_MEET`); not built, so it neither blinks nor escapes here.
@@ -751,7 +752,10 @@ enum Leave { Die, Escape }   // LIFE_DEAD then VISION_DIE; VISION_GATHER_ESCAPE 
   members with `DeathKind::Removed` and into `GroupRecords::dead`, with no group event, the same
   record as 049's `capture`, so it stays gone until its group refreshes.
 - `excludeWeathers` and the zone index are read only by `SceneEnvAnimalComp` for the animals it
-  spawned (`onWeatherChange`, `onEnvAnimalTimeout`), so neither applies to a group gadget.
+  spawned (`onWeatherChange`, `onEnvAnimalTimeout`), so neither applies to a group gadget. Its
+  spawn draw reads `excludeWeathers` (049); `onWeatherChange` is not built. The zone index is
+  049's `EnvAnimalZone`, set by `createAnimal` (`setZoneIndex`) and read on the alive-time
+  leave, which official skips at index 0.
 - Not built: the player `EnvAnimalEvent`, the drop hint notify and the item limit output record.
 
 ### Viewpoints (`view.rs`)
@@ -1635,16 +1639,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     places one) and catch it within 2 s; it vanishes and item 100072 is in the bag. The console
     spawns on the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s
     after the spawn.
-  - [ ] **In-game:** blocked until a butterfly can spawn more than 4 m from the avatar (no 7.2
-    group script places an `EnvAnimal` gadget, the scene env animal spawner is not built and the
-    console spawns on the avatar): walk more than 40 m away and wait 7 s; it disappears.
-  - [ ] **In-game:** blocked until a butterfly can spawn more than 4 m from the avatar (no 7.2
-    group script places an `EnvAnimal` gadget, the scene env animal spawner is not built and the
-    console spawns on the avatar): stay between 5 m and 40 m from it for 61 s; it flies off
-    (gather escape) without a death.
-  - [ ] **In-game:** blocked until a butterfly can spawn more than 4 m from the avatar (no 7.2
-    group script places an `EnvAnimal` gadget, the scene env animal spawner is not built and the
-    console spawns on the avatar): step within 4 m of it; it flies off and is gone within 3 s.
+  - [ ] **In-game:** `tp -358 202 -695 3` (a butterfly zone in a sunny weather area) and stand
+    still until `scene_env_animal.rs` places a butterfly 5 to 40 m away; walk more than 40 m
+    from it and wait 7 s; it disappears.
+  - [ ] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then stay between 5 m
+    and 40 m from it for 61 s; it flies off (gather escape) without a death.
+  - [ ] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then step within 4 m
+    of it; it flies off and is gone within 3 s.
 - `interact/`:
   - [ ] **In-game:** walk toward a chest and press interact at the first moment the client offers
     it, from several angles; the server never answers `DISTANCE_LONG` and logs no beyond-distance
@@ -2645,3 +2646,14 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   placements are `isOneoff`; the other 73 stay gone through the group's deleted-entity record,
   as none of their groups refreshes. `view.rs` added to the module layout and test list; the codex
   in-game check moved to the seam's `achievement.rs` entry.
+- [11-21-2026] (19:57:56) Env animal spawn (`feat/world-gadget-env-animal-spawn`): official 3.4
+  spawns butterflies and fireflies server-side from `SceneEnvAnimalComp` (zones of
+  `scene<N>_environment.json`, weights of `EnvAnimalWeightExcelConfigData`), and the pack holds
+  that data for scenes 3, 4 and 9, so 049's `scene_env_animal.rs` now builds it. The three
+  blocked `env_animal.rs` checks are runnable at `tp 2154 282 -282 3`. In-game checks recorded,
+  not run.
+- [11-21-2026] (20:43:15) Env animal review fixes: the alive-time leave is now `Leave::Timeout`,
+  which hands a scene spawn's zone slot back (official `onEnvAnimalTimeout`, which does have a
+  caller in 3.4). The butterfly checks move to `tp -358 202 -695 3`: the old point's zone names
+  level-1 area 4 but lies in 7.2 area 3, which 049 now corrects at load. In-game checks
+  recorded, not run.

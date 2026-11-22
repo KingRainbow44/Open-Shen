@@ -159,7 +159,6 @@ unbound name.
 - `src/fns/scene.rs`: `GetSceneUidList`, `GetServerTime`, `GetSceneOwnerUid`, `GetGameHour`,
   `GetGameTimePassed`, `GetServerTimeByDate`, `GetServerTimeByWeek`, `GetGmtOffset` (the region
   offset from player-core's `DailyRules`), `GetSceneTimeSeconds`, `GetTimeOffsetSec`,
-  `SwitchSceneEnvAnimal` (0 in the big world for types 0 to 2; no spawner exists yet),
   `SetWeatherAreaState` (world-scene's open and close on the frame's scene, -1 when unchanged),
   `EnterWeatherArea` (world-scene's `enter_weather_area` for the context player, -1 when the area
   is not open or the player is offline), `AddSceneTag`, `DelSceneTag`, `CheckSceneTag`

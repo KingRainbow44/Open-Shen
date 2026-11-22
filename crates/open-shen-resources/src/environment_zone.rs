@@ -1,10 +1,13 @@
 use open_shen_types::Vec3;
 use serde::Deserialize;
 
-use crate::binout::world_area::AreaPolygon;
+use crate::binout::world_area::{AreaPolygon, WorldAreaShapes};
 
 /// `ZONE_AMBUSH_MONSTER`, the bit official `CreateMonsterFaceAvatar` asks for.
 pub const ZONE_AMBUSH_MONSTER: u32 = 8;
+
+/// `ZONE_ANIMAL`, the bit official `SceneEnvAnimalComp::randomAnimal` asks for.
+pub const ZONE_ANIMAL: u32 = 1;
 
 /// `Scripts/Scene/<N>/scene<N>_environment.json`, in file order.
 #[derive(Debug, Default, Deserialize)]
@@ -22,12 +25,45 @@ pub struct EnvironmentZone {
     pub is_use_height_range: bool,
     /// Official `zoneBitType`, which the files lack: the OR of their `eventTypeList`.
     pub zone_bits: u32,
+    /// `ENVIRONMENT_GRASS` and the like, an `EnvAnimalWeightExcelConfigData` row.
+    pub env_type: String,
+    /// 0 is no cap.
+    pub animal_max_num: u32,
+    /// 0 never resets the zone's count.
+    pub refresh_time_s: u32,
 }
 
 impl EnvironmentZones {
     /// Official `findConfigEnvironmentZone`: the first zone of `area_id` sharing a bit of `bits`.
     pub fn find(&self, area_id: u32, pos: Vec3, bits: u32) -> Option<&EnvironmentZone> {
-        self.zones.iter().find(|zone| {
+        self.position(area_id, pos, bits)
+            .map(|index| &self.zones[index])
+    }
+
+    /// Moves each `ZONE_ANIMAL` zone to the level-1 polygon holding its vertex mean, if any.
+    pub(crate) fn retag_animal_areas(&mut self, shapes: &WorldAreaShapes) {
+        let animal_zones = self
+            .zones
+            .iter_mut()
+            .filter(|zone| zone.zone_bits & ZONE_ANIMAL != 0);
+        for zone in animal_zones {
+            let points = &zone.polygon.road_points;
+            if points.is_empty() {
+                continue;
+            }
+
+            let mean =
+                points.iter().fold(Vec3::ZERO, |sum, &point| sum + point) / points.len() as f32;
+            let around = shapes.level1.iter().find(|(_, area)| area.contains(mean));
+            if let Some((&area_id, _)) = around {
+                zone.area_id = area_id;
+            }
+        }
+    }
+
+    /// `find`'s zone as its file index, official's `index`.
+    pub fn position(&self, area_id: u32, pos: Vec3, bits: u32) -> Option<usize> {
+        self.zones.iter().position(|zone| {
             zone.area_id == area_id
                 && zone.zone_bits & bits != 0
                 && (!zone.is_use_height_range || (zone.bottom..=zone.top).contains(&pos.y))
@@ -46,6 +82,9 @@ struct ZoneEntry {
     top: f32,
     is_use_height_range: bool,
     event_type_list: Vec<String>,
+    env_type: String,
+    animal_max_num: u32,
+    refresh_time: u32,
 }
 
 /// A map point; its `y` is the world's z.
@@ -76,6 +115,9 @@ impl From<Vec<ZoneEntry>> for EnvironmentZones {
                     .event_type_list
                     .iter()
                     .fold(0, |bits, name| bits | zone_bit(name)),
+                env_type: entry.env_type,
+                animal_max_num: entry.animal_max_num,
+                refresh_time_s: entry.refresh_time,
             })
             .collect();
         Self { zones }
@@ -85,7 +127,7 @@ impl From<Vec<ZoneEntry>> for EnvironmentZones {
 /// Official 3.4 `EnvZoneEventType`; the 7.2 client holds the same values.
 fn zone_bit(name: &str) -> u32 {
     match name {
-        "ZONE_ANIMAL" => 1,
+        "ZONE_ANIMAL" => ZONE_ANIMAL,
         "ZONE_RAND_TASK" => 2,
         "ZONE_RAND_QUEST" => 4,
         "ZONE_AMBUSH_MONSTER" => ZONE_AMBUSH_MONSTER,
@@ -100,7 +142,8 @@ mod tests {
     const FILE: &str = r#"[
         {"areaId": 2, "pointVec": [{"x": 0, "y": 0}, {"x": 10, "y": 0}, {"x": 10, "y": 10},
             {"x": 0, "y": 10}], "bottom": -1000.0, "top": 1000.0,
-            "eventTypeList": ["ZONE_ANIMAL"]},
+            "eventTypeList": ["ZONE_ANIMAL"], "envType": "ENVIRONMENT_CRAB",
+            "animalMaxNum": 3, "refreshTime": 600},
         {"areaId": 2, "pointVec": [{"x": 0, "y": 0}, {"x": 10, "y": 0}, {"x": 10, "y": 10},
             {"x": 0, "y": 10}], "bottom": 5.0, "top": 20.0, "isUseHeightRange": true,
             "eventTypeList": ["ZONE_RAND_TASK", "ZONE_AMBUSH_MONSTER"]},
@@ -117,6 +160,57 @@ mod tests {
         let bits: Vec<u32> = zones().zones.iter().map(|zone| zone.zone_bits).collect();
 
         assert_eq!(bits, [1, 2 | 8, 8]);
+    }
+
+    #[test]
+    fn an_animal_zone_reads_its_env_type_cap_and_refresh_time() {
+        let zones = zones();
+        let zone = &zones.zones[0];
+
+        assert_eq!(zone.env_type, "ENVIRONMENT_CRAB");
+        assert_eq!((zone.animal_max_num, zone.refresh_time_s), (3, 600));
+        assert_eq!(zones.zones[1].env_type, "");
+    }
+
+    #[test]
+    fn position_is_the_file_index_of_the_zone_find_answers() {
+        let zones = zones();
+        let inside = Vec3::new(5.0, 10.0, 5.0);
+
+        assert_eq!(zones.position(2, inside, ZONE_AMBUSH_MONSTER), Some(1));
+        assert_eq!(zones.position(2, inside, ZONE_ANIMAL), Some(0));
+        assert_eq!(zones.position(4, inside, ZONE_ANIMAL), None);
+    }
+
+    fn square(low: f32, high: f32) -> AreaPolygon {
+        let corners = [(low, low), (high, low), (high, high), (low, high)];
+        let road_points = corners.iter().map(|&(x, z)| Vec3::new(x, 0.0, z)).collect();
+        AreaPolygon { road_points }
+    }
+
+    #[test]
+    fn animal_zones_take_the_level_one_area_around_their_vertex_mean() {
+        let mut zones = zones();
+        let shapes = WorldAreaShapes {
+            level1: [(9, square(-100.0, 100.0))].into(),
+        };
+
+        zones.retag_animal_areas(&shapes);
+
+        let areas: Vec<u32> = zones.zones.iter().map(|zone| zone.area_id).collect();
+        assert_eq!(areas, [9, 2, 3]);
+    }
+
+    #[test]
+    fn an_animal_zone_outside_every_level_one_polygon_keeps_its_file_area() {
+        let mut zones = zones();
+        let shapes = WorldAreaShapes {
+            level1: [(9, square(6.0, 100.0))].into(),
+        };
+
+        zones.retag_animal_areas(&shapes);
+
+        assert_eq!(zones.zones[0].area_id, 2);
     }
 
     #[test]

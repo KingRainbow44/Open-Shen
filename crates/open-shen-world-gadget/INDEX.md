@@ -134,21 +134,19 @@ monster weapons and the monster death pipeline.
     drops there and can be picked up.
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
-  one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`).
+  one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`; the
+  alive-time leave hands a scene spawn's zone slot back through `scene_env_animal.rs`).
   - [x] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` (no 7.2 group
     places one) and catch it within 2 s; it vanishes and item 100072 is in the bag. The console
     spawns on the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s
     after the spawn.
-  - [ ] **In-game:** blocked until a butterfly can spawn more than 4 m from the avatar (no 7.2
-    group script places an `EnvAnimal` gadget, the scene env animal spawner is not built and the
-    console spawns on the avatar): walk more than 40 m away and wait 7 s; it disappears.
-  - [ ] **In-game:** blocked until a butterfly can spawn more than 4 m from the avatar (no 7.2
-    group script places an `EnvAnimal` gadget, the scene env animal spawner is not built and the
-    console spawns on the avatar): stay between 5 m and 40 m from it for 61 s; it flies off
-    (gather escape) without a death.
-  - [ ] **In-game:** blocked until a butterfly can spawn more than 4 m from the avatar (no 7.2
-    group script places an `EnvAnimal` gadget, the scene env animal spawner is not built and the
-    console spawns on the avatar): step within 4 m of it; it flies off and is gone within 3 s.
+  - [ ] **In-game:** `tp -358 202 -695 3` (a butterfly zone in a sunny weather area) and stand
+    still until `scene_env_animal.rs` places a butterfly 5 to 40 m away; walk more than 40 m
+    from it and wait 7 s; it disappears.
+  - [ ] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then stay between 5 m
+    and 40 m from it for 61 s; it flies off (gather escape) without a death.
+  - [ ] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then step within 4 m
+    of it; it flies off and is gone within 3 s.
 - `src/equip_parts.rs`: The monster equip part actions `TriggerDropEquipParts`,
   `TriggerThrowEquipPart` and `TriggerCreateGadgetToEquipPart` (official `Monster`'s weapon gadget
   map, here `Monster.weapons`): a part is a weapon's `EquipPart`, else its gadget config's
@@ -422,6 +420,29 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** follow the seelie on `ROT_ROUND` route 310600152 (scene 3 group 131061695)
     to its first `reachStop`, then have a co-op partner join; the partner sees it at that point
     facing as the host does.
+- `src/scene_env_animal.rs`: Official `SceneEnvAnimalComp` on every big world scene: `SpawnRules`
+  from the const table, `SceneEnvAnimals` (tracked animals and zone counts, runtime only) and the
+  pass every `interval_s` on the world root: groups the avatars, counts their animals, and per
+  group under its cap draws a point 5 to 40 m from one avatar, keeps it in a `ZONE_ANIMAL` zone
+  of that player's level-1 area, and spawns the zone's weighted animal for the scene owner's hour
+  and climate. Spawned monsters die once every avatar has been far away too long; a spawned
+  gadget carries its zone (`EnvAnimalZone`) and frees a slot of it when its alive time ends
+  (`release_zone`, official `onEnvAnimalTimeout`, skipped for the first zone).
+  `switch_scene_env_animals` backs 053's `SwitchSceneEnvAnimal` (official
+  `setIsEnableRefreshEnvAnimal`, and `clearEnvAnimals` with `VISION_MISS` for type 0). Not built: the weather change escape, the fireworm blink and the zone
+  counts' save.
+  - [ ] **In-game:** `tp -358 202 -695 3` (scene 3, butterfly zone 165 of level-1 area 7, cap 5,
+    in sunny weather area 2000) and stand still for a minute; up to five butterflies appear 5 to
+    40 m away.
+  - [ ] **In-game:** `tp -358 202 -695 3` and stand still; once the first butterflies fly off at
+    the end of their 60 s alive time, new ones appear within a minute, long before the zone's
+    600 s refresh.
+  - [ ] **In-game:** `tp -2785 199 -4618 3` (crab zone 260 of level-1 area 11, Inazuma crabs)
+    and wait a minute; crabs appear nearby. Walk more than 40 m from all of them and wait 12 s,
+    then come back; they are gone.
+  - [ ] **In-game:** in rain or a thunderstorm, stand in a butterfly zone and wait a minute; no
+    butterfly appears. Waits on a weather or climate command: the climate here is the weather
+    area's fixed default, and no 7.2 rain, thunderstorm or snow area holds a butterfly zone.
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
   `state_begin_time`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on a
   change), `revert_to_script`, `GadgetStateChanged`, the `GadgetStateNotify` send and the

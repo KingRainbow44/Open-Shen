@@ -37,7 +37,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     lists it with its begin and end dates and opens without hanging.
   - [ ] **In-game:** finish two watchers of one scheduled activity and claim them with the page's
     claim-all button, where it has one; both rewards arrive together and both turn claimed.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5357001 5357
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5357001 5357
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in and open the Events menu; it lists
     Wavebinder with its dates and its page opens, and the gate trace shows `GetActivityInfoReq`
     on 22947 with 5357 answered by `GetActivityInfoRsp` on 26746 holding 5357's info, retcode 0.
@@ -75,6 +75,10 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/op.rs`: The sign-in and bonus requests with a command id, answered as not open or empty.
   - [ ] **In-game:** open the bonus page from the menu; it shows nothing to claim and the client
     does not hang.
+  - [ ] **In-game:** waits on 062's `OpActivityStateNotify` task: with a sign-in schedule open,
+    log in; right after `OpActivityStateNotify` (20380) the gate trace shows `SignInInfoReq` on
+    28108 answered by `SignInInfoRsp` on 27018 with an empty body (retcode 0, empty list), and no
+    sign-in page hangs.
 - `src/play.rs`: `PlaySettle`, `PlaySource`, `PlayOutcome`, `StartGallery` and
   `on_play_settled`, which hands a dungeon settle to its open activity's kind.
 - `src/proto.rs`: The generated save messages and the schema lock test.

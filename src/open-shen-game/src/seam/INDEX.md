@@ -109,8 +109,9 @@ and info hooks, and the moderation callout.
   `EnteredScene`, `LeftScene`, `SceneTeamChanged`, `SceneInitFinished`, `PlayerJoinedWorld`,
   `PlayerLeftWorld` and after `set_world_mp_mode`, written only when changed and never removed.
   World-scene's `SceneUnlockFacts` (`scene_unlock_facts`: the unlocked world scenes and each
-  scene's forces of player-core's `SceneProgress`), written for the player on `Spawned` and on
-  its `SceneUnlocked`, `SceneLocked` and `ForceChanged`, only when changed.
+  scene's forces of player-core's `SceneProgress`), written for the player on `Spawned` (empty
+  without `SceneProgress`) and on its `SceneUnlocked`, `SceneLocked` and `ForceChanged`, only when
+  changed.
   - [ ] **In-game:** on an account where scene 101 is still locked, open the map; its scene
     switch shows world scene 101 locked or does not offer it. `quest accept 7514807 --force`, then
     `quest finish 7514807` (its finish exec is `UNLOCK_PLAYER_WORLD_SCENE` 101); open the map, and
@@ -140,8 +141,14 @@ and info hooks, and the moderation callout.
   events routed to the owner's player side (here or through the locator), 075's first realm,
   unlocks and friend option into the loaded home world or `RuntimeEnv::home_pending` (the latest
   per `HomeFact`) for `apply_pending` after a restore, the `AddHomeExp` executor (dropped with no
-  home loaded), and the `FurnitureMakeHelp` offline op handler (the help's own time).
+  home loaded), the `FurnitureMakeHelp` offline op handler (the help's own time), and
+  world-scene's `WorldSceneListSent` to every player in the owner's loaded home (skipped with none,
+  a list older than the last sent dropped).
   `EnterHome` has no executor until 033's.
+  - [ ] **In-game:** needs 033's home entry: with scene 101 locked for both A and B, B visits A's
+    Serenitea Pot while A stays in Teyvat; A runs `quest accept 7514807 --force` and
+    `quest finish 7514807` (`UNLOCK_PLAYER_WORLD_SCENE` 101); B opens the map in the pot and its
+    scene switch now offers world scene 101 (A's list, as official sends it into A's home).
   - [ ] **In-game:** with a home world hosted, collect the first make of a furniture item; the
     trust rank exp in the Tubby menu rises by the item's exp, and a second make adds none.
   - [ ] **In-game:** needs stage 2's `FurnitureMakeHelpReq` sender: a friend helps a running
