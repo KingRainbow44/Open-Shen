@@ -1427,7 +1427,7 @@ frame's `owner_uid` while that player is in this world; a missing owner is -1 (f
   Without a wait, official sends the notify and keeps no state, though a waiting one still
   refuses it.
 - `ChangeToTargetLevelTagWithParamTable`, `GetCurrentLevelTagVec` and `IsLevelTagChangeInCD`
-  are built beside `ChangeToTargetLevelTag` (below, Progress 2026-11-21 22:24:10).
+  are built beside `ChangeToTargetLevelTag` (below, Progress 2026-11-21 22:20:16).
 - The climate area calls change only the scene's state: official then refreshes each scene
   player's climate meter (`PlayerBasicComp::onClimateAreaChange` with `meter_inherit_ratio`),
   which nothing here keeps, so no call shows in game yet.
@@ -2694,7 +2694,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `tests/pack.rs` covers every placed monument with a row (`IceControllerActive` and
   `RockController_CYJY` included). In-game check added on `ImmortalFire` torch 360001 of group
   133001360 (`Gather_FireFlower01`'s 70510002 is placed by no 7.2 group or world spawn).
-- [11-21-2026] (22:24:10) Design for `feat/script-scene-tips-level-tags`, each name as official 3.4
+- [11-21-2026] (22:20:16) Design for `feat/script-scene-tips-level-tags`, each name as official 3.4
   `script_lib.cpp` writes it. `sendShowCommonTipsToClient` and `sendCloseCommonTipsToClient` are
   already bound and match official (no owner is 0, else the notify to the owner and 0); left as
   they are. Core `fns/level_tag.rs`: `GetCurrentLevelTagVec(series_id)` is 039's
@@ -2723,7 +2723,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   so no call reads a success nothing delivered. Tests first, each seen failing: 017 climate type
   names and the real pack's areas; 039 climate state, its save round trip and a level tag jump;
   core harness tests for every return code and argument shape above.
-- [11-21-2026] (23:20:15) Built as designed at 22:24:10 on `feat/script-scene-tips-level-tags`:
+- [11-21-2026] (22:37:47) Built as designed at 22:20:16 on `feat/script-scene-tips-level-tags`:
   `GetCurrentLevelTagVec`, `IsLevelTagChangeInCD` and `ChangeToTargetLevelTagWithParamTable` in
   `fns/level_tag.rs` over 039's new `change_level_tag_jumping`; `CloseClimateArea` and
   `ModifyClimatePolygonParamTable` in `fns/scene.rs` over 039's new `climate.rs` and 017's

@@ -1959,7 +1959,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `a_forced_climate_replaces_the_default_of_its_height_area_only` and the extended
   `opening_and_closing_moves_the_players_standing_in_the_area`, seen failing first; the forced
   climate test now checks the walk out and back and the re-entry notify.
-- [11-21-2026] (22:44:05) Climate area state (`feat/script-scene-tips-level-tags`, for 053's
+- [11-21-2026] (22:27:21) Climate area state (`feat/script-scene-tips-level-tags`, for 053's
   `CloseClimateArea` and `ModifyClimatePolygonParamTable`): `climate.rs` with
   `climate_area_type` (official `getClimateTypeByClimateAreaId`: 0 for area 0 or a closed area,
   else the changed type, else 017's config type, 0 without a config) and `modify_climate_area`
@@ -1972,7 +1972,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `meter_inherit_ratio` for each scene player; no climate meter exists. Tests
   `an_area_reads_its_config_type_until_changed_or_closed`, `an_area_with_no_config_is_refused`,
   `a_dungeons_climate_lives_on_its_scene` and the save round trip, seen failing first.
-- [11-21-2026] (22:47:30) `change_level_tag_jumping(world, scene, tag, Option<&TerrainJump>)` for
+- [11-21-2026] (22:27:34) `change_level_tag_jumping(world, scene, tag, Option<&TerrainJump>)` for
   053's `ChangeToTargetLevelTagWithParamTable`; `change_level_tag` passes none. Official
   `changeToTargetLevelTag` hands its `LevelTagChangeParam` to `processSceneTag` of the level
   tag's own scene only, which then reloads the terrain whatever `isSkipLoading` says, and

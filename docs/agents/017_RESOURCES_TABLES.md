@@ -1318,7 +1318,7 @@ In-game checks:
 - [11-21-2026] (23:55:55) `LevelEntity` gains `abilities` (7.2's `IBCDACLGKLN` through an alias,
   018's evidence), the scene entity's list; tests on both key shapes and the real pack's
   `Level_Dvalin_S00` (`Dvalin_S00_ResetSkyBox`).
-- [11-21-2026] (22:31:40) `SceneTables::climate_areas` (`feat/script-scene-tips-level-tags`, for
+- [11-21-2026] (22:21:58) `SceneTables::climate_areas` (`feat/script-scene-tips-level-tags`, for
   053's climate area bindings): `ClimateAreaTypes` from each
   `Scripts/Scene/<N>/scene<N>_climate_areas.json`, the area's official `JsonClimateType` code
   (`Normal` 0 to `TsurumiRegionalMist` 13, the 3.4 `enumStrToVal` order) by `area_id`; an
