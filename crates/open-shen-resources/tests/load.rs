@@ -1755,6 +1755,7 @@ fn the_real_pack_quest_rows_match_the_7_2_data() {
         Some(ChapterId(1001))
     );
     assert_the_seeded_quest_accept_rows(quest);
+    assert_the_curated_statue_rows(quest);
     let format_minor = PackDir::open(&config).unwrap().manifest().format_minor;
     assert_the_seeded_gain_items(quest, format_minor);
 }
@@ -1782,6 +1783,22 @@ fn assert_the_seeded_quest_accept_rows(quest: &QuestTables) {
     assert_eq!(sub(35100).finish_cond_comb, LogicType::Or);
     assert_eq!(sub(37602).fail_cond_comb, LogicType::Or);
     assert_eq!(sub(35104).finish_cond_comb, LogicType::None);
+}
+
+/// Main 303's steps are the Statues of The Seven; each waits on Act I's first statue alone.
+fn assert_the_curated_statue_rows(quest: &QuestTables) {
+    let steps = quest.subs_of(MainQuestId(303));
+    assert_eq!(steps.len(), 63);
+    for &step in steps {
+        let accept = quest.subs.get(step).unwrap().accept.as_ref().unwrap();
+        assert_eq!(accept.source, OverlaySource::Curated, "step {step}");
+        assert_eq!(accept.cond_comb, LogicType::None);
+        let [cond] = &accept.conds[..] else {
+            panic!("step {step}: {:?}", accept.conds);
+        };
+        assert_eq!(cond.kind, TypeName::Known(QuestCondType::StateEqual));
+        assert_eq!(cond.params, [35205, 3], "step {step}");
+    }
 }
 
 /// Pack format 2.2 added `gainItems`; 35402's Amber card is the one avatar among them.
