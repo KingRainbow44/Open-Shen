@@ -840,7 +840,8 @@ through `WorldSceneListSent` and 032's seam, to every player in the owner's home
 for every force added or removed, one `SceneForceUnlockNotify` with `is_add` or one
 `SceneForceLockNotify` to every player of that scene (official `Scene::unlockForce` and
 `lockForce` through `notifyAllPlayer`; an unlock without `is_add` is the full list sent on entry,
-so removals never use it). A scene not spawned has no players, so its changes send nothing.
+so removals never use it). A scene not spawned has no players, so its changes send nothing,
+and the first write sends no forces either (the entering owner's burst carries them).
 `ShownUnlocks`, runtime only, on the owner, holds the last state.
 
 `GetScenePointReq` and `GetSceneAreaReq` are answered here (official `SceneHandler`), though 057
@@ -1933,4 +1934,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   spawn, empty without `SceneProgress`) sends no list, as official broadcasts only after an unlock
   or lock; the home drops a list older than the last it sent (032). The burst comment names the
   owner's tag ops as what a home list waits on. Tests `a_dungeon_scene_tag_sends_no_scene_list` and
-  `the_first_unlock_facts_write_sends_no_scene_list`, seen failing first. Not run in-game.
+  `the_first_unlock_facts_write_sends_nothing`, seen failing first. Not run in-game.
+- [11-21-2026] (20:51:30) The owner's first `SceneUnlockFacts` write sends no force notifies either, as official
+  sends forces only from `unlockForce` and `lockForce`. The home and force tests now prime the
+  facts first, so each covers its own rule (the home test fails with the big-world check removed).
