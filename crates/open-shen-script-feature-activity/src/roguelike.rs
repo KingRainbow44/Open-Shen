@@ -1,0 +1,232 @@
+use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::dungeon_context::opening_of_type;
+use open_shen_lua::mlua::{self, Lua, Table, Value};
+use open_shen_resources::NewActivityType;
+use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
+use open_shen_world_dungeon::DungeonScene;
+use tracing::debug;
+
+pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
+    bind(lua, lib, "DisableRoguelikeTrapBySgv", disable_trap)?;
+    bind(lua, lib, "DoRoguelikeCardGachaByLua", card_gacha)?;
+    bind(lua, lib, "EnterRogueCell", enter_cell)?;
+    bind(lua, lib, "EnterRogueDungeonNextLevel", enter_next_level)?;
+    bind(
+        lua,
+        lib,
+        "FinishRogueDiaryDungeonSingleRoom",
+        finish_diary_room,
+    )?;
+    bind(lua, lib, "GetRogueCellState", cell_state)?;
+    bind(lua, lib, "GetRogueDiaryDungeonStage", diary_stage)?;
+    bind(lua, lib, "GetRogueDiaryRoundAndRoom", diary_round_and_room)?;
+    bind(
+        lua,
+        lib,
+        "IsRogueBossCellPrevCellFinish",
+        boss_cell_prev_cell_finish,
+    )?;
+    bind(lua, lib, "SetRogueCellState", set_cell_state)?;
+    bind(lua, lib, "TriggerRoguelikeCurseByLua", trigger_curse)
+}
+
+fn enter_cell(cx: &mut ScriptCx, _group_id: u32) -> Result<i64, ScriptError> {
+    Err(not_a_rogue_dungeon(cx))
+}
+
+fn cell_state(cx: &mut ScriptCx, _group_id: u32) -> Result<OrZero, ScriptError> {
+    Err(not_a_rogue_dungeon(cx))
+}
+
+fn set_cell_state(cx: &mut ScriptCx, _args: (u32, u32)) -> Result<i64, ScriptError> {
+    Err(not_a_rogue_dungeon(cx))
+}
+
+fn enter_next_level(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
+    Err(not_a_rogue_dungeon(cx))
+}
+
+fn boss_cell_prev_cell_finish(cx: &mut ScriptCx, (): ()) -> Result<bool, ScriptError> {
+    opening_roguelike(cx)?;
+    Err(no_rogue_runtime())
+}
+
+/// No runtime cell holds the frame's group, so official's draw never starts.
+fn card_gacha(cx: &mut ScriptCx, _uid: Value) -> Result<i64, ScriptError> {
+    cx.group()?;
+    if owner_found(opening_roguelike(cx))? {
+        return Err(no_rogue_runtime());
+    }
+    Ok(0)
+}
+
+/// Official answers 0 even when nothing triggers, as here: the dungeon curse pools are server-only.
+fn trigger_curse(cx: &mut ScriptCx, _uid: Value) -> Result<i64, ScriptError> {
+    if owner_found(opening_roguelike(cx))? {
+        debug!("no roguelike curse triggered: the dungeon curse pools are server-only data");
+    }
+    Ok(0)
+}
+
+/// Official only sends `DisableRoguelikeTrapNotify`, which the base schema gives no command.
+fn disable_trap(cx: &mut ScriptCx, (sgv_key, _uid): (String, Value)) -> Result<i64, ScriptError> {
+    if owner_found(opening_roguelike(cx))? {
+        debug!("roguelike trap disabled by {sgv_key}, not sent: no command");
+    }
+    Ok(0)
+}
+
+fn diary_round_and_room(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError> {
+    opening_diary(cx)?;
+    Err(diary_not_running())
+}
+
+/// Official reads the stage without a running check; a runtime never started holds 0.
+fn diary_stage(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
+    opening_diary(cx)?;
+    Ok(OrZero(0))
+}
+
+fn finish_diary_room(cx: &mut ScriptCx, _is_fail: bool) -> Result<i64, ScriptError> {
+    opening_diary(cx)?;
+    Err(diary_not_running())
+}
+
+/// Official `isEnterByRoguelikeActivity` holds for no dungeon here, as nothing can enter one.
+fn not_a_rogue_dungeon(cx: &ScriptCx) -> ScriptError {
+    match in_dungeon(cx) {
+        Err(error) => error,
+        Ok(()) => {
+            refused("no dungeon is entered by the roguelike activity: its levels are server-only")
+        }
+    }
+}
+
+/// Official's lookups in order: a dungeon scene, its owner, the owner's opening roguelike dungeon.
+fn opening_roguelike(cx: &ScriptCx) -> Result<(), ScriptError> {
+    in_dungeon(cx)?;
+    opening(cx, NewActivityType::RoguelikeDungeon)
+}
+
+/// Official's lookups in order: the frame's group, the owner, the owner's opening rogue diary.
+fn opening_diary(cx: &ScriptCx) -> Result<(), ScriptError> {
+    cx.group()?;
+    opening(cx, NewActivityType::RogueDiary)
+}
+
+/// The owner is official `Scene::getOwnPlayer`, the frame's owner in the world.
+fn opening(cx: &ScriptCx, activity_type: NewActivityType) -> Result<(), ScriptError> {
+    let uid = cx.frame.owner_uid;
+    let owner = cx.world.resource::<PlayerIndex>().get(uid);
+    let owner = owner.ok_or(ScriptError::NoPlayer(uid))?;
+    match opening_of_type(cx.world, owner, activity_type) {
+        Some(_) => Ok(()),
+        None => Err(refused("no such activity is opening for the scene owner")),
+    }
+}
+
+/// `Ok(false)` without the scene owner, which official answers with 0 instead of -1.
+fn owner_found(lookup: Result<(), ScriptError>) -> Result<bool, ScriptError> {
+    match lookup {
+        Ok(()) => Ok(true),
+        Err(ScriptError::NoPlayer(_)) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+fn in_dungeon(cx: &ScriptCx) -> Result<(), ScriptError> {
+    match cx.world.get::<DungeonScene>(cx.frame.scene) {
+        Some(_) => Ok(()),
+        None => Err(refused("not a dungeon scene")),
+    }
+}
+
+fn no_rogue_runtime() -> ScriptError {
+    refused("no roguelike runtime: its dungeons are server-only")
+}
+
+fn diary_not_running() -> ScriptError {
+    refused("no rogue diary play runs: 7.2 has no command to start one")
+}
+
+fn refused(message: &str) -> ScriptError {
+    ScriptError::BadArgument {
+        name: "context",
+        message: message.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::testing::{Harness, OTHER_DUNGEON, ROGUE_DIARY, ROGUELIKE};
+
+    /// `activity` open and group 7's scene a dungeon.
+    fn in_dungeon(activity: u32, call: &str) -> Harness {
+        let mut harness = Harness::new(call);
+        harness.open(activity);
+        harness.put_dungeon(OTHER_DUNGEON);
+        harness
+    }
+
+    const CELL_CALLS: &str = "Record(context, ScriptLib.EnterRogueCell(context, 7))
+         Record(context, ScriptLib.GetRogueCellState(context, 7))
+         Record(context, ScriptLib.SetRogueCellState(context, 7, 2))
+         Record(context, ScriptLib.EnterRogueDungeonNextLevel(context))";
+
+    #[test]
+    fn the_rogue_cell_calls_answer_officials_failure_in_any_dungeon() {
+        let mut harness = in_dungeon(ROGUELIKE, CELL_CALLS);
+        assert_eq!(harness.call(), ["-1", "0", "-1", "-1"]);
+
+        let mut outside = Harness::new(CELL_CALLS);
+        outside.open(ROGUELIKE);
+        assert_eq!(outside.call(), ["-1", "0", "-1", "-1"]);
+    }
+
+    #[test]
+    fn is_rogue_boss_cell_prev_cell_finish_is_false_even_with_the_activity() {
+        let call = "Record(context, ScriptLib.IsRogueBossCellPrevCellFinish(context))";
+        let mut harness = in_dungeon(ROGUELIKE, call);
+
+        assert_eq!(harness.call(), ["false"]);
+    }
+
+    #[test]
+    fn card_gacha_is_minus_one_with_the_activity_and_without_the_frames_group() {
+        let call = "Record(context, ScriptLib.DoRoguelikeCardGachaByLua(context, 1))";
+        let mut harness = in_dungeon(ROGUELIKE, call);
+
+        assert_eq!(harness.call(), ["-1"]);
+        assert_eq!(harness.call_without_group(), ["-1"]);
+    }
+
+    const CURSE_AND_TRAP: &str = "Record(context, ScriptLib.TriggerRoguelikeCurseByLua(context, 1))
+         Record(context, ScriptLib.DisableRoguelikeTrapBySgv(context, \"SGV_ROGUE_TRAPBLOCK\", 1))";
+
+    #[test]
+    fn curse_and_trap_answer_0_with_the_activity_in_a_dungeon() {
+        let mut harness = in_dungeon(ROGUELIKE, CURSE_AND_TRAP);
+
+        assert_eq!(harness.call(), ["0", "0"]);
+    }
+
+    #[test]
+    fn curse_and_trap_are_minus_one_outside_a_dungeon_or_without_the_activity() {
+        let mut outside = Harness::new(CURSE_AND_TRAP);
+        outside.open(ROGUELIKE);
+        assert_eq!(outside.call(), ["-1", "-1"]);
+
+        let mut closed = in_dungeon(ROGUE_DIARY, CURSE_AND_TRAP);
+        assert_eq!(closed.call(), ["-1", "-1"]);
+    }
+
+    #[test]
+    fn the_rogue_diary_calls_answer_the_not_running_values() {
+        let calls = "Record(context, #ScriptLib.GetRogueDiaryRoundAndRoom(context))
+             Record(context, ScriptLib.GetRogueDiaryDungeonStage(context))
+             Record(context, ScriptLib.FinishRogueDiaryDungeonSingleRoom(context, false))";
+        let mut harness = in_dungeon(ROGUE_DIARY, calls);
+
+        assert_eq!(harness.call(), ["0", "0", "-1"]);
+    }
+}

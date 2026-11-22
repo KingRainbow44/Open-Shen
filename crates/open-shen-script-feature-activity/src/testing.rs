@@ -118,6 +118,8 @@ pub(crate) const LUMINANCE: u32 = 5079;
 const STAGE_BUNDLE: u32 = 50_790_101;
 /// No script holds it, so it never loads.
 pub(crate) const UNLOADED_GROUP: u32 = 9;
+pub(crate) const ROGUELIKE: u32 = 2008;
+pub(crate) const ROGUE_DIARY: u32 = 2013;
 
 const SCENE_3: &str = "
 scene_config = {
@@ -239,6 +241,8 @@ fn activities() -> ActivityTables {
         kind(LANTERN, NewActivityType::SeaLamp24),
         kind(VINTAGE, NewActivityType::Vintage),
         kind(LUMINANCE, NewActivityType::LuminanceStoneChallenge),
+        kind(ROGUELIKE, NewActivityType::RoguelikeDungeon),
+        kind(ROGUE_DIARY, NewActivityType::RogueDiary),
     ];
     let challenge = ExpeditionChallengeRow {
         id: 1,
