@@ -900,6 +900,110 @@ fn start_floor_level(world: &mut World, owner: Uid, scene: Entity) -> bool;
 - Tests (`seam/mist_trial.rs`): `the_start_sets_the_floor_level_on_the_owners_team`,
   `the_start_sets_nothing_without_the_activity_or_off_a_dungeon`.
 
+### Fungus fighter (`fungus_fighter.rs`, agent, 053 batch 16)
+
+For 053's five fungus fighter names (the every-`ScriptLib` priority overrides this plan's
+no-per-activity-logic scope for calendar batches, orchestrator pick pending human review). A
+`KINDS` entry for `NEW_ACTIVITY_FUNGUS_FIGHTER` (3201; activities 2017 and 5098 in 7.2, only 2017
+has a `FungusBaseExcelConfigData` row), official `FungusFighterActivity` reduced to what the
+bindings read and what can write it. The 7.2 client has no command for any fungus fighter request
+but `EnterFungusFighterTrainingDungeonRsp` (8054), so official GM `FUNGUS_FIGHTER` and the
+training and plot entries become console commands (034), as for the effigy.
+
+```rust
+// dungeon_context.rs: ActivityDungeon gains
+FungusFighter(FungusFighterDungeon),
+
+// fungus_fighter.rs
+/// Official `FungusFighterDungeonContext`, for both the training and the plot dungeons.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FungusFighterDungeon {
+    pub fungus_ids: Vec<u32>,
+    pub fungus_config_ids: Vec<u32>,
+    pub candidates: BTreeSet<u32>,
+    pub rand_index: u32,
+    pub monster_pool: Vec<u32>,
+    pub cur_round: u32,
+}
+pub(crate) const KIND: ActivityKind; // detail only
+/// Official `isFungusCaptured`: `None` when no fungus row captures as `monster_id`.
+pub fn is_captured(world: &World, player: Entity, activity: ActivityId, monster_id: MonsterId)
+    -> Option<bool>;
+/// Official `fungusCapture`, from the capture gallery's score update.
+pub fn capture(world: &mut World, player: Entity, monster_id: MonsterId) -> Result<(), Retcode>;
+/// Official GM `FUNGUS_FIGHTER CAPTURE` and `CULTIVATE` (by fungus id here).
+pub fn capture_by_gm(world: &mut World, player: Entity, fungus_id: u32) -> Result<(), Retcode>;
+pub fn cultivate_by_gm(world: &mut World, player: Entity, fungus_id: u32) -> Result<(), Retcode>;
+/// Official `enterFungusFighterTrainingDungeon`'s checks and `fillTrainingDungeonContext`.
+pub fn start_training(world: &World, player: Entity, dungeon_id: DungeonId)
+    -> Result<DungeonStart, Retcode>;
+/// Official `enterFungusFighterPlotDungeon`'s checks and context.
+pub fn start_plot(world: &World, player: Entity, dungeon_id: DungeonId, fungus_ids: Vec<u32>)
+    -> Result<DungeonStart, Retcode>;
+```
+
+State, in `ActivityRecord.detail` as `FungusFighterDetailBin` (this crate's `save.proto`), official
+`fungus_id_data_map_` and `capture_order_`:
+
+```proto
+message FungusFighterDetailBin {
+  repeated FungusBin fungus = 1;   // ascending id
+  uint32 capture_order = 2;
+}
+message FungusBin { uint32 id = 1; bool is_cultivate = 2; uint32 capture_order = 3; }
+```
+
+- Opening: `opening_of_type(.., FungusFighter)`. A camp, training stage or plot stage is open when
+  its row's `unlockDay` is at most the schedule's `schedule_day_index` (agent pick): official
+  opens them through `NEW_ACTIVITY_ACTION_OPEN_FUNGUS_FIGHTER_*` execs, server-only
+  (`079#fungus-fighter-opening-execs`).
+- `is_captured`: the `FungusExcelConfigData` row whose `captureMonsterId` is the monster, then
+  whether the record holds its id.
+- `capture`: no opening activity is `ACTIVITY_CLOSE`; no row for the monster, a camp not open or
+  no camp row is `FAIL`; a fungus already held is `SUCC` with nothing changed. Else the fungus is
+  held with the next capture order, then the record's `ActivityInfoNotify`. Not built: the
+  `FungusFighterCaptureFungusEvent` watcher event, the camp finish (its group link bundle, the
+  `FUNGUS_FIGHTER_FINISH_CAMP` cond, the camp's initial names).
+- `capture_by_gm`: as official, no camp check: an unknown fungus id is `FAIL`, a held one `SUCC`.
+  `cultivate_by_gm`: a fungus not held is `FAIL`, else `is_cultivate` (official takes a
+  `FungusCultivateExcelConfigData` id and step; the console takes the fungus id).
+- `start_training`: no opening activity `ACTIVITY_CLOSE`; no `FungusTrainingDungeonExcelConfigData`
+  row `FAIL`; a stage not open `FUNGUS_FIGHTER_TRAINING_DUNGEON_NOT_OPEN` (10414). The context's
+  `candidates` are the row's `validFungusIdList` entries held and cultivated (official
+  `isFungusValidForDungeon`), `cur_round` 1 when there is one, else 0; born at the dungeon's born
+  point. Not built: official's per-dungeon snapshot (written only by a round settle, which needs
+  the fungus select request), so every entry starts afresh.
+- `start_plot`: no opening activity `ACTIVITY_CLOSE`; no base row for the activity id, a list
+  whose length is not the base row's `fungusFighterTeamNum`, or no
+  `FungusPlotDungeonExcelConfigData` row `FAIL`; a stage not open
+  `FUNGUS_FIGHTER_PLOT_STAGE_NOT_OPEN` (10411). Each id in order: not in `validFungusIdList`
+  `FUNGUS_FIGHTER_FUNGUS_ID_CONFIG_NOT_VALID` (10412), no fungus row or a repeated id or
+  `configId` `FAIL`, neither cultivated nor in `lockedFungusIdList`
+  `FUNGUS_FIGHTER_FUNGUS_NOT_CULTIVATED` (10413). Every locked id must be picked, else `FAIL`. The
+  context keeps the ids and their `configId`s in the request's order.
+- `detail`: `FungusFighterDetailInfo` with every held fungus (`fungus_id`, `is_cultivate`,
+  `name_id` 0), every plot stage and training dungeon with its open state; no progress list.
+- Not built: cultivation and renaming, the training runtime (fungus select, backups, monster
+  spawning, round settle and score), coins, watchers and the capture gallery's settle notify.
+  Their requests stay stubbed and have no 7.2 command.
+- Tests (`fungus_fighter.rs`): `capture_holds_a_fungus_of_an_open_camp_once`,
+  `capture_refuses_a_closed_camp_an_unknown_monster_or_no_activity`,
+  `is_captured_reads_the_record_by_capture_monster`, `gm_capture_skips_the_camp_and_cultivate_needs_a_held_fungus`,
+  `start_training_takes_the_held_cultivated_valid_fungus_as_candidates`,
+  `start_training_refuses_no_activity_an_unknown_dungeon_or_a_closed_stage`,
+  `start_plot_keeps_the_picked_fungus_and_their_config_ids`,
+  `start_plot_refuses_each_bad_pick_with_officials_retcode`, `the_detail_lists_held_fungus_and_stages`.
+
+The capture gallery's score update needs world-play's gallery, world-group's members and this
+crate, so the game seam (`seam/fungus_fighter.rs`) registers 051's
+`GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind with an `init` that accepts and an `update_score`,
+official `FungusFighterCaptureGallery::updatePlayerScore`: the update's `group_id` and
+`config_id` (either missing `FAIL`), the active group in the gallery's scene and its monster of
+that config (else `FAIL`), then `capture` for the gallery owner with the monster's id. Official
+also refuses a caller other than the scene owner; the score update carries no caller, and the
+capture Lua starts the gallery for the owner only. Test (`seam/fungus_fighter.rs`):
+`a_score_update_captures_the_named_monster_for_the_gallery_owner`.
+
 ### Stub rule for world-side activity play
 
 051 and 050 cite this rule for the world side of undesigned activities: activity gallery kinds,
@@ -1047,6 +1151,7 @@ settled.
 | `ChannellerSlabLevel`, `ChannellerSlabDungeon` excel | present, 9 camps and 3 one-off dungeons | `slab_camp_reward` |
 | `ExhibitionListExcelConfigData` | present, 84 rows | not read; its `id`/`seriesID` pairs give `exhibition.rs`'s series rule |
 | `ExpeditionChallengeExcelConfigData` | present, 7 rows, named (`id`, `groupId`, `unlockTime`, `rewardId`) | the expedition kind's daily challenges |
+| `Fungus`, `FungusCamp`, `FungusBase`, `FungusTrainingDungeon`, `FungusPlotDungeon` excel | present, 10, 5, 1, 10 and 6 rows, named | the fungus fighter kind (`fungus_fighter.rs`) |
 | `Server/ActivitySchedule` | overlay, no source | pack calendar entries, read by multi (036) |
 | `SignInPeriod`, `SignInDay`, `SignInCond`, `OpActivity`, `BonusActivity` excel | present | not read; stubs |
 
@@ -1332,6 +1437,11 @@ entry, set through admin):
 - [x] `expedition.rs`, the first `KINDS` entry, with the `on_login` and `on_daily_refresh`
   hooks, as designed under "Expedition challenges"; 017's challenge rows; tests first.
   - [ ] The expedition paths, assists and their requests; still stubbed.
+- [ ] `fungus_fighter.rs`, a `KINDS` entry, with the `FungusFighter` dungeon context and the
+  capture gallery kind in 032's seam, as designed under "Fungus fighter"; 017's fungus rows;
+  tests first.
+  - [ ] Cultivation, renaming, the training runtime, round settle and snapshots; stubbed, no 7.2
+    command.
 - [ ] Group link bundles (069's `group_link`): each kind registering its own bundles from its
   excel (official `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE` and per-kind classes), and the
   `GROUP_BUNDLE_FINISHED` cond reading 069's finished sets through the game seam.

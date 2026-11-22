@@ -2329,6 +2329,42 @@ gallery calls live in `open-shen-script-world-play` (`ability.rs`), the mist tri
   `MistTrialSelectAvatarAndEnterDungeonReq`, a stub, and `tp` into a dungeon scene makes no
   instance.
 
+### M8 fungus fighter bindings (batch 16, `fungus_fighter.rs`)
+
+Read against official 3.4 `script_lib.cpp`, `FungusFighterActivity` and
+`FungusFighterRuntimeMgr`; in `open-shen-script-feature-activity` over 062's `fungus_fighter.rs`.
+"The context" is 062's `ActivityDungeon::FungusFighter` on the frame's scene, "a dungeon" a scene
+with 050's `DungeonScene`, its type the row's `type` (`DungeonKind::Other`). The owner is the
+frame's `owner_uid` in the world (official `Scene::getOwnPlayer` and
+`getPlayerFromSceneOwnerOrThread`).
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `GetCurFungusFighterPlotConfigIdList` | `()` | the context's `fungus_config_ids`; `{}` outside a dungeon, without the context, or in a dungeon not `DUNGEON_FUNGUS_FIGHTER_PLOT` |
+| `GetCurFungusFighterTrainingParams` | `()` | `{dungeon_id, cur_round, rand_index, pool...}`; `{0, 0, 0}` as the plot list, for a dungeon not `DUNGEON_FUNGUS_FIGHTER_TRAINING` |
+| `SetCurFungusFighterTrainingParams` | `({rand_index = n, monster_pool_list = {...}})` | 0, both written into the context; -1 as the training read, for a missing key, a non-integer, or a pool list that is no table or empty |
+| `GetCurFungusFighterTrainingValidBackupFungusIdList` | `()` | `{}`: after the training read's checks, the owner and its opening `FUNGUS_FIGHTER`, official's running backup list, which only the fungus select request fills (no 7.2 command) |
+| `IsFungusCaptured` | `(uid, monster_id)` | 1 or 0, 062's `is_captured`; -1 without the owner, its opening `FUNGUS_FIGHTER`, or a monster no fungus row captures as. `uid` is unread, as official |
+
+- No activity check for the three context calls, as official. The pool list reads as official
+  `getTableValueAsVector<unsigned int>`; the context changes only when both keys read.
+- `GetCurFungusFighterTrainingParams` fails with `{0, 0, 0}`, official's initial vector, through a
+  binding-local `Ret` type; the catalogue's unbound fallback stays `{}`, which the 7.2 callers
+  read as too short, as they do `{0, 0, 0}`'s zero dungeon.
+- Catalogue: the five names move from `STUB` to `ACTIVITY`, and
+  `SetCurFungusFighterTrainingParams` falls back to -1, official's failure, instead of 0.
+- Tests (`fungus_fighter.rs`, through Lua on the crate's harness with the training dungeon 8101
+  and plot dungeon 8111 rows): `plot_config_ids_read_the_plot_context_only`,
+  `training_params_read_the_context_and_fail_as_three_zeros`,
+  `set_training_params_writes_the_index_and_pool_into_the_context`,
+  `set_training_params_refuses_a_missing_key_or_a_bad_pool`,
+  `valid_backup_fungus_is_empty_and_needs_the_activity`,
+  `is_fungus_captured_reads_the_owners_record_and_is_minus_one_for_an_unknown_monster`.
+- In-game, on `fungus_fighter.rs` in the crate's `INDEX.md`: group 133301512 (scene 3) spawning
+  its fungus only while activity 2017 is scheduled and the fungus is not captured, the training
+  dungeon 8101 (scene 47101, group 247101001) entered with 034's `actdungeon fungus`, and the plot
+  dungeon 8111 (scene 47103, group 247103001) with its partner fungus on quest 4008206's start.
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -2691,6 +2727,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] `effigy.rs` in `open-shen-script-feature-activity` with the eight names, as designed
   under "M8 effigy and slab bindings", on 062's `dungeon_context.rs`, 048's `GeneralReward` and
   032's entry; tests first.
+- [ ] `fungus_fighter.rs` in `open-shen-script-feature-activity` with the five names, as designed
+  under "M8 fungus fighter bindings", on 062's `fungus_fighter.rs`; tests first.
 
 ## Open questions
 

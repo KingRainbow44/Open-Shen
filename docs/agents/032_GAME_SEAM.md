@@ -1959,3 +1959,8 @@ None.
   list the dungeon (else `FAIL`), as official `enterLoopDungeon`; 034's `actdungeon` keeps point 0
   and skips it. Test `a_slab_loop_entry_is_a_dungeon_entry_point_listing_the_dungeon`, seen
   failing on `todo!()` first. Not run in-game.
+- [11-22-2026] (03:56:48) Design, for 062's fungus fighter kind (`feat/script-fungus-fighter-bindings`):
+  `seam/fungus_fighter.rs` registers 051's `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose
+  `update_score` captures the monster the update's `group_id` and `config_id` name for the
+  gallery owner (062's `capture`), as designed under 062's "Fungus fighter". Test:
+  `a_score_update_captures_the_named_monster_for_the_gallery_owner`.

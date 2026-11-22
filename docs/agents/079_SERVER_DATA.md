@@ -1498,3 +1498,22 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   a guess.
 - **Recoverable:** partial (target abilities whose hashes resolve; talents guess only).
 - **Recorded:** `[11-22-2026]` plans 044 and 051, `feat/script-gallery-ability-bindings`.
+
+### Fungus fighter opening execs
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `fungus_fighter.rs`).
+- **Missing:** the `NewActivityExec` rows of activity 2017 (`FUNGUS_FIGHTER`) whose
+  `NEW_ACTIVITY_ACTION_OPEN_FUNGUS_FIGHTER_FUNGUS_CAMP`, `..._FUNGUS_PLOT`, `..._FUNGUS_TRAINING`
+  and `..._FUNGUS_CALTIVATE` actions open each capture camp, plot stage, training stage and
+  cultivation, and when each runs. Without them a camp or stage opens on its row's `unlockDay` of
+  the schedule (agent pick) and cultivation never opens.
+- **Why server-side:** official `FungusFighterActivity::execAction` runs them from the server's
+  activity exec table; the 7.2 pack has no exec table, only each row's `unlockDay`.
+- **Packets:**
+  - `ActivityInfoNotify` (down, 3191) and `GetActivityInfoRsp` (down, 26746) for activity 2017:
+    `FungusFighterDetailInfo` (field 1343 in 7.2) `plot_stage_detail_list` and
+    `training_dungeon_detail_list` with `is_open`, on each day of the schedule.
+- **Derivation:** the first day each stage's `is_open` turns true is its exec's day; camps show
+  only through captures being accepted. One login per day of a schedule.
+- **Recoverable:** partial (stage days full; camp and cultivation opening guess only).
+- **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-fungus-fighter-bindings`.

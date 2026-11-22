@@ -1436,3 +1436,13 @@ In-game checks:
   `ActivityMistTrialLevelDataExcelConfigData`, optional: `id`, `scheduleId`, `dungeonId`,
   `serverGlobalValueKey`, all named in 7.2, 27 rows). Tests: a 7.2 gallery row with the lists, a
   7.2 level row, and the real pack's gallery 7007 selectable list and level 16's key.
+- [11-22-2026] (03:56:48) Design, on `feat/script-fungus-fighter-bindings`, for 062's fungus fighter
+  kind and 053's fungus fighter bindings: `ActivityTables` gains `fungus` (`FungusTables`, every
+  file optional, all fields named in 7.2: `FungusExcelConfigData` `id`, `campId`,
+  `captureMonsterId`, `configId`; `FungusCampExcelConfigData` `campId`, `unlockDay`;
+  `FungusBaseExcelConfigData` `activityId`, `fungusFighterTeamNum`;
+  `FungusTrainingDungeonExcelConfigData` `dungeonId`, `unlockDay`, `validFungusIdList`;
+  `FungusPlotDungeonExcelConfigData` `dungeonId`, `plotStageId`, `unlockDay`, `validFungusIdList`,
+  `lockedFungusIdList`) with `FungusTables::by_capture_monster`. Tests: the row shapes, and the
+  real pack's 10, 5, 1, 10 and 6 rows (fungus 4 captured as 26090491 in camp 5, dungeon 8101 open
+  on day 1 with fungus 1, 5, 9 and 10, plot 8116 locking 1, 3 and 4).
