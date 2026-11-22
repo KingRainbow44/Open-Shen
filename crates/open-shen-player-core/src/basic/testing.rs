@@ -8,8 +8,8 @@ use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AddProp, AvatarCostumeRow, AvatarCurveRow,
     AvatarHeroEntityRow, AvatarIdentityType, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow,
-    AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CurveInfo, DropEntry, DropRow,
-    DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond, ExpeditionOpenCondType,
+    AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CurveInfo, DestroyRule, DropEntry,
+    DropRow, DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond, ExpeditionOpenCondType,
     ExpeditionRow, ExpeditionTimeReward, FetterCardRow, FetterCond, FetterCondType, FetterLevelRow,
     FetterRow, FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, ItemUseTarget,
     LevelLockRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond,
@@ -621,7 +621,10 @@ fn material_rows() -> Vec<MaterialRow> {
         weapon_ore(FINE_ORE, "2000"),
         weapon_ore(MYSTIC_ORE, "10000"),
         relic_exp(UNCTION, "2500"),
-        material(PROMOTE_ORE, 2000, false),
+        MaterialRow {
+            destroy_rule: DestroyRule::ReturnMaterial,
+            ..material(PROMOTE_ORE, 2000, false)
+        },
         material(AWAKEN_MATERIAL, 9999, false),
         MaterialRow {
             item_use: vec![ItemUse {
@@ -1096,6 +1099,9 @@ fn weapon_tables() -> WeaponTables {
         weapon_promote_id: 11101,
         weapon_prop: vec![attack(23.245, "GROW_CURVE_ATTACK_101")],
         skill_affix: vec![0, 0],
+        destroy_rule: DestroyRule::ReturnMaterial,
+        destroy_return_material: vec![ORE],
+        destroy_return_material_count: vec![1],
         ..Default::default()
     };
     let aquila = WeaponRow {
@@ -1123,6 +1129,9 @@ fn weapon_tables() -> WeaponTables {
         weapon_type: WeaponType::Bow,
         rank_level: 1,
         weapon_promote_id: 11101,
+        destroy_rule: DestroyRule::ReturnMaterial,
+        destroy_return_material: vec![SINGLE],
+        destroy_return_material_count: vec![2],
         ..Default::default()
     };
     let unfeedable = WeaponRow {

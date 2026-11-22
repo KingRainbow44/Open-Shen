@@ -27,6 +27,16 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   login burst's notify that drops the ended ones.
   - [x] **In-game:** eat a stamina dish, log out and back in within five minutes; the dish still
     shows its cooldown in the bag.
+- `destroy.rs`: `DestroyMaterialReq` (no on-scene check), official `destroyItemAndReturnMaterial`:
+  `check_destroy` (official `validDestroyMaterial`: zero counts, guids held short, rows without
+  `DESTROY_RETURN_MATERIAL` or with unequal return lists, then the material and gear checks),
+  `destroy` (pays with `DESTROY_MATERIAL`, then each summed return whole when the bag takes it,
+  else cut to its stack room, no exceed notify) and `on_destroy_material`, whose response lists
+  the returns with a count.
+  - [ ] **In-game:** `give 11301 1 @100000005` (Cool Steel), then destroy it from the bag's
+    weapon page; it leaves the bag and three Enhancement Ore (104011) are added.
+  - [ ] **In-game:** `give 100011 5 @100000005`, then destroy two from the bag's material page;
+    three are left and nothing is added.
 - `equipment.rs`: `Weapon`, `Reliquary`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
