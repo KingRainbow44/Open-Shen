@@ -186,10 +186,10 @@ fn play_of(cx: &mut ScriptCx, param: &Table) -> Result<PlayKey, ScriptError> {
     }
 }
 
-/// `group_id` falls back to the frame's group.
+/// `group_id` falls back to the frame's group; official `Scene::findGroup` never loads one.
 fn challenge_play(cx: &mut ScriptCx, param: &Table) -> Result<PlayKey, ScriptError> {
     let group = match param.get::<Option<u32>>("group_id") {
-        Ok(Some(group_id)) => cx.load_group_in_scene(GroupId(group_id))?,
+        Ok(Some(group_id)) => cx.group_in_scene(GroupId(group_id))?,
         _ => cx.group()?,
     };
 
@@ -325,6 +325,7 @@ fn bad_play(message: String) -> ScriptError {
 mod tests {
     use open_shen_feature_activity::exhibition::ExhibitionValue;
     use open_shen_types::UnixMillis;
+    use open_shen_world_group::api::find_group;
     use open_shen_world_group::challenge::{self, ChallengeId, ChallengeStarted};
     use open_shen_world_play::GalleryStarted;
     use open_shen_world_play::gallery::{GalleryResult, SettleDetail, StopReason};
@@ -594,6 +595,7 @@ mod tests {
             harness.call(),
             ["-1", "-1", "-1", "-1", "-1", "-1", "-1", "-1", "0"]
         );
+        assert!(find_group(&harness.world, harness.scene, GroupId(8)).is_none());
     }
 
     #[test]

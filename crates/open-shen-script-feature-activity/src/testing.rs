@@ -55,7 +55,9 @@ blocks = { 1 }
 block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } } }
 ";
 
-const BLOCK: &str = "groups = { { id = 7, pos = { x = 150, y = 0, z = 150 } } }";
+/// Group 8 stays unloaded.
+const BLOCK: &str = "groups = { { id = 7, pos = { x = 150, y = 0, z = 150 } },
+    { id = 8, pos = { x = 1500, y = 0, z = 1500 } } }";
 
 /// `EVENT_LUA_NOTIFY` runs `action_call`.
 const GROUP_7: &str = "\
@@ -64,6 +66,8 @@ triggers = { { config_id = 100, name = \"call\", event = EventType.EVENT_LUA_NOT
 init_config = { suite = 1 }
 suites = { { triggers = { \"call\" }, rand_weight = 100 } }
 ";
+
+const GROUP_8: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }";
 
 /// What `Record(context, value)` wrote, each value through `tostring`.
 #[derive(Resource, Debug, Default)]
@@ -189,6 +193,7 @@ fn sources(call: &str) -> Vec<(String, Vec<u8>)> {
             "replacements = {}".to_owned(),
         ),
         ("Scene/3/scene3_group7.lua", group),
+        ("Scene/3/scene3_group8.lua", GROUP_8.to_owned()),
     ]
     .into_iter()
     .map(|(path, source)| (path.to_owned(), source.into_bytes()))
