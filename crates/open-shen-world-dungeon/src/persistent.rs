@@ -429,6 +429,7 @@ mod tests {
         let owner = harness.player(OWNER);
         let held = harness.world.get::<PersistentDungeons>(owner);
         assert!(held.is_none_or(|held| held.0.is_empty()));
+        assert!(harness.world.get::<PersistentDungeons>(guest).is_none());
     }
 
     #[test]
