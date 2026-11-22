@@ -464,7 +464,7 @@ fn send_packet(world: &mut World, uid: Uid, packet: Packet) {
         .send_packet(Recipient::Player(uid), packet);
 }
 
-fn after(
+pub(super) fn after(
     world: &mut World,
     owner: Entity,
     delay: Duration,
