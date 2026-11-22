@@ -642,6 +642,7 @@ fn hide_and_seek(
     args: &[String],
 ) -> Result<Vec<String>, String> {
     use open_shen_world_play::multistage;
+    use open_shen_world_play::multistage::hide_and_seek::{HideAndSeekPlay, HideAndSeekStage};
 
     use crate::seam::hide_and_seek::{running_play, start_hide_and_seek};
 
@@ -657,6 +658,11 @@ fn hide_and_seek(
     if action == HideAndSeekAction::EndStage {
         multistage::end_stage(world, play, true);
         return Ok(vec!["hide and seek stage ended".to_owned()]);
+    }
+    let stage = world.get::<HideAndSeekPlay>(play).map(|held| held.stage);
+    // Official `handleExceptionQuitSettle` leaves a settling play to finish on its own.
+    if stage == Some(HideAndSeekStage::Settle) {
+        return Ok(vec!["hide and seek play is settling".to_owned()]);
     }
     multistage::end(world, play, false);
     Ok(vec!["hide and seek play ended".to_owned()])
