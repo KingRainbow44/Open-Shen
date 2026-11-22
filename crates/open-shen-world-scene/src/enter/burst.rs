@@ -104,7 +104,7 @@ fn world_rows(
         world_player_info(world).into(),
         world_data.into(),
     ];
-    // Official sends the visitor's own list in a home too; that needs its big world's unlocks.
+    // Official sends each visitor its own list in a home too; that needs its big world's tag ops.
     if world.resource::<WorldOwner>().kind == WorldKind::Big {
         rows.push(world_scene_info_list(world).into());
         let level_tags = LevelTagDataNotify {
