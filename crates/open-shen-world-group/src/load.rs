@@ -26,7 +26,7 @@ use tracing::{debug, error};
 use crate::consts::EventType;
 use crate::dynamic::{DynamicGroups, PatternScripts};
 use crate::error::GroupError;
-use crate::event::{GroupEvent, GroupTarget, GroupsReplaced, handle_now, raise};
+use crate::event::{GroupEvent, GroupTarget, GroupsReplaced, dispatch, raise};
 use crate::group::{
     Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, GroupViewers, Handling,
     PatternGroupIndex,
@@ -140,6 +140,10 @@ pub enum UnloadReason {
 pub(crate) struct FinishUnload(pub Entity);
 
 impl Event for FinishUnload {}
+
+/// Unloaded inside a Lua call: will-unload runs when the unload finishes, whoever finishes it.
+#[derive(Component, Debug)]
+pub(crate) struct WillUnloadPending;
 
 /// Official "marked unregister cleared": its unload clears the save instead of storing it.
 #[derive(Component, Debug)]
@@ -907,19 +911,35 @@ pub fn unload_group(world: &mut World, group: Entity, reason: UnloadReason) -> b
     }
     held.life = GroupLife::Unloading;
     debug!("group {} unloading: {reason:?}", held.key.group);
-    let will_unload = GroupEvent::new(
-        EventType::GroupWillUnload,
-        GroupTarget::Group(group),
-        ScriptEvent::default(),
-    );
-    handle_now(world, will_unload);
+    if lua_running(world) {
+        world.entity_mut(group).insert(WillUnloadPending);
+    } else {
+        dispatch(world, &will_unload(group));
+    }
     cancel_group_timers(world, group);
     emit(world, FinishUnload(group));
     true
 }
 
+fn will_unload(group: Entity) -> GroupEvent {
+    GroupEvent::new(
+        EventType::GroupWillUnload,
+        GroupTarget::Group(group),
+        ScriptEvent::default(),
+    )
+}
+
+/// Never inside a Lua call while the group's will-unload is still pending.
 pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
     let group = finish.0;
+    let pending = world
+        .get_entity_mut(group)
+        .ok()
+        .and_then(|mut entity| entity.take::<WillUnloadPending>());
+    if pending.is_some() {
+        dispatch(world, &will_unload(group));
+    }
+
     let Some(held) = world.get::<Group>(group) else {
         return;
     };

@@ -404,7 +404,7 @@ mod tests {
     use super::*;
     use crate::dynamic::register_dynamic_group;
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
-    use crate::vm::ScriptInputs;
+    use crate::vm::{ScriptInputs, run_lua_call};
 
     const PLAIN: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }";
 
@@ -426,6 +426,15 @@ suites = { { triggers = { "find" }, rand_weight = 100 } }
 function action_find(context, evt)
     Record(context, "found " .. tostring(FindOrLoad(context, 8)))
 end
+"#;
+
+    const WILL_UNLOAD: &str = r#"
+triggers = {
+    { config_id = 1, name = "will_unload", event = EventType.EVENT_GROUP_WILL_UNLOAD, source = "", action = "action_will_unload", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { triggers = { "will_unload" }, rand_weight = 100 } }
+function action_will_unload(context, evt) Record(context, "will unload") end
 "#;
 
     const POS: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -499,6 +508,22 @@ end
         let life = harness.world.get::<Group>(fresh).map(|held| held.life);
         assert_eq!(life, Some(GroupLife::Active));
         assert_eq!(harness.group(scene, 7), Some(fresh));
+    }
+
+    #[test]
+    fn find_or_load_runs_the_will_unload_a_lua_call_deferred_before_the_fresh_copy() {
+        let (mut harness, scene) = harness(&[(7, POS, WILL_UNLOAD)], &[]);
+        let old = harness.load(scene, 7);
+        run_lua_call(&mut harness.world, |_, world| {
+            unload_group(world, old, UnloadReason::OutOfRange);
+        })
+        .unwrap();
+
+        let fresh = find_or_load_group(&mut harness.world, scene, GroupId(7));
+        harness.settle();
+
+        assert!(fresh.is_some_and(|fresh| fresh != old));
+        assert_eq!(harness.log(), ["7 will unload"]);
     }
 
     #[test]
