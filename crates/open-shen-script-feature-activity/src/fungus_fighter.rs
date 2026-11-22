@@ -89,7 +89,7 @@ fn set_training_params(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptEr
     Ok(0)
 }
 
-/// Official's running backup list, filled only by the fungus select request 7.2 cannot send.
+/// Official's running backup list, filled only by the select request, its 7.2 id unrecovered.
 fn valid_backup_fungus(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError> {
     context(cx, TRAINING)?;
     owner(cx)?;
