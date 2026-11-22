@@ -60,8 +60,9 @@ monster weapons and the monster death pipeline.
     (`ChestRecords::Keep`); the chest comes back opened and cannot be opened again.
   - [ ] **In-game:** open a chest, have its script refresh the group with `ChestRecords::Keep`,
     then with `ChestRecords::Clear` keeping the chest; it opens again.
-  - [ ] **In-game:** try a chest whose `drop_tag` has no `Server/ChestDrop` row at its level;
-    it refuses to open (`FAIL`) and stays closed.
+  - [ ] **In-game:** blocked until a console or test-only setup can give a common chest a
+    `drop_tag` with no `Server/ChestDrop` row at its level (every 7.2 common chest's tag has a
+    row from level 1): try that chest; it refuses to open (`FAIL`) and stays closed.
   - [ ] **In-game:** try to open a world boss chest in Mondstadt after the boss falls (gadget
     70210106, a `boss_chest` table); it refuses (`GADGET_INTERACT_COND_NOT_MEET`) and stays closed.
   - [ ] **In-game:** try to open a chest still locked by its puzzle; the client shows the locked
@@ -138,13 +139,16 @@ monster weapons and the monster death pipeline.
     places one) and catch it within 2 s; it vanishes and item 100072 is in the bag. The console
     spawns on the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s
     after the spawn.
-  - [ ] **In-game:** spawn a butterfly more than 4 m from the avatar (a script spawn, not the
-    console), walk more than 40 m away and wait 7 s; it disappears.
-  - [ ] **In-game:** spawn a butterfly more than 4 m from the avatar (a script spawn, not the
-    console) and stay between 5 m and 40 m from it for 61 s; it flies off (gather escape)
-    without a death.
-  - [ ] **In-game:** spawn a butterfly more than 4 m from the avatar (a script spawn, not the
-    console) and step within 4 m of it; it flies off and is gone within 3 s.
+  - [ ] **In-game:** blocked until a butterfly can spawn more than 4 m from the avatar (no 7.2
+    group script places an `EnvAnimal` gadget, the scene env animal spawner is not built and the
+    console spawns on the avatar): walk more than 40 m away and wait 7 s; it disappears.
+  - [ ] **In-game:** blocked until a butterfly can spawn more than 4 m from the avatar (no 7.2
+    group script places an `EnvAnimal` gadget, the scene env animal spawner is not built and the
+    console spawns on the avatar): stay between 5 m and 40 m from it for 61 s; it flies off
+    (gather escape) without a death.
+  - [ ] **In-game:** blocked until a butterfly can spawn more than 4 m from the avatar (no 7.2
+    group script places an `EnvAnimal` gadget, the scene env animal spawner is not built and the
+    console spawns on the avatar): step within 4 m of it; it flies off and is gone within 3 s.
 - `src/equip_parts.rs`: The monster equip part actions `TriggerDropEquipParts`,
   `TriggerThrowEquipPart` and `TriggerCreateGadgetToEquipPart` (official `Monster`'s weapon gadget
   map, here `Monster.weapons`): a part is a weapon's `EquipPart`, else its gadget config's
@@ -153,8 +157,10 @@ monster weapons and the monster death pipeline.
   with `TriggerCreateGadgetToEquipPartNotify` to the viewers.
   - [ ] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest
     join and walk up; the guest sees the Mitachurl without its shield.
-  - [ ] **In-game:** fight a Cryo Hilichurl until it raises its ice spear (gadget 42101019 on
-    `equip03`); the spear shows in its hand for a co-op partner too.
+  - [ ] **In-game:** with a co-op partner, `tp 1708 302 -920 3` (scene 3 group 133002426) and
+    fight a Cryo Hilichurl Grenadier (monster 21011301) until it lifts a slime bomb to throw
+    (gadget 42101019 on `equip03`, its `Monster_Hili_Ice_CreateBomb` ability); the bomb shows in
+    its hand for the partner too.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `SubfieldError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
