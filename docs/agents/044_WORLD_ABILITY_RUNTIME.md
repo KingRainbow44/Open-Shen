@@ -1541,8 +1541,14 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   runs in `begin_transfer` once the destination resolves here, and the seam's `team.rs` fills it
   with `specified::may_enter` on the destination scene row. The dungeon special case in the
   seam's `dungeon.rs` is gone, since world-dungeon's `enter` transfers each member through the
-  same hook (so a candidate team member owning none is refused alone, as official). Login and a
-  cross-world arrival are not checked. Test
+  same hook (the requester's refusal fails the entry, a later member owning none is refused
+  alone, as official; 20:33:14 line). Login and a cross-world arrival are not checked. Test
   `a_may_enter_hook_refuses_the_transfer_before_it_starts`, seen failing first. In-game checks on
   the seam's `team.rs` (room 1005 still entered with the traveler, `tp` into 51334 refused),
   unticked.
+- [11-21-2026] (20:33:14) Review fixes: world-dungeon's `enter` transfers the requester first
+  and, on a refusal (the `may_enter` hook included), answers it at once with nobody else moved
+  and a scene it created dropped, as official `enterDungeon`; later members are still refused
+  alone. Test `a_refused_leader_takes_nobody_in`, seen failing first. The world-scene test
+  `a_may_enter_hook_refuses_the_transfer_before_it_starts` now vetoes a scene the player is not
+  in, so it shows the destination is the one checked.

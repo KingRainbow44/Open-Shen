@@ -39,7 +39,8 @@ settle and its countdown.
   official `isSpecialReplayDungeon`.
 - `src/enter.rs`: `EnterPlan`, `check_enter` (official `enterDungeon`'s world checks: the
   creator's own world, plot dungeons alone, `isCanMulEnter`, no entry into a settled run),
-  `enter` (the row's type as world-group's `SceneDungeonType` on the scene), `quit` (a lone player's running instance is cancelled first, failed on giving up),
+  `enter` (the row's type as world-group's `SceneDungeonType` on the scene; the requester
+  transfers first and its refusal fails the entry, a later member's is skipped), `quit` (a lone player's running instance is cancelled first, failed on giving up),
   `restart` (official `checkRestartDungeon` and `handlePlayerReplayDungeon`'s world checks, every
   member free to transfer, then the reset in place), `ReturnPoint`, `QuitReason`,
   `RestartReason`.
