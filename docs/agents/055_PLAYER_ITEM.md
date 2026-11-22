@@ -1242,9 +1242,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
 
 ## Tasks
 
-- [x] 017 rows for materials, weapons, artifacts, furniture and the constants above, with
-  `Unknown` enum variants; fixture rows for the tests. Built:
-  `crates/open-shen-resources/src/excel/item.rs`.
+- [ ] 017 rows for materials, weapons, artifacts, furniture and the constants above, with
+  `Unknown` enum variants; fixture rows for the tests.
 - [ ] 018 overlay entries `ReliquarySubStatWeight`, `ReliquaryPowerupWeight`,
   `ReliquaryMainStatWeight`, seeded from fan-made data, and `MaterialDelete`.
 - [ ] Recover the 7.2 material delete rows from the client by the 3.4 column names; fill the
@@ -1646,11 +1645,12 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
 - [11-20-2026] (17:21:07) Review fixes on the same branch: a `ChargeBack` op of Resin or the
   Legendary Key with `amount` 0 now parks like any other amount instead of applying (the test
   `a_charge_back_op_of_an_item_that_carries_no_debt_is_rejected` extended and seen failing first).
-- [11-22-2026] (11:10:34) Task boxes synced with main: the 017 item rows
-  (`crates/open-shen-resources/src/excel/item.rs`), `stacks.rs` and `equipment.rs`, the weapon and
-  artifact pure functions (refinement in `awaken.rs`), `pay.rs`, `limits.rs` and `grant.rs`,
+- [11-22-2026] (11:10:34) Task boxes synced with main: `stacks.rs` and `equipment.rs`, the weapon
+  and artifact pure functions (refinement in `awaken.rs`), `pay.rs`, `limits.rs` and `grant.rs`,
   `notify.rs`, `use_item.rs` and `persist.rs` ticked, each under
-  `crates/open-shen-player-core/src/item/`. Left open: the 018 overlays, since `MaterialDelete` is
-  not in the pack (the three artifact weight overlays are); the 7.2 material delete recovery;
-  `expire.rs`, not built; the handler task, since `DestroyMaterialReq` is not built; the in-game
-  items and full gate task. Docs only.
+  `crates/open-shen-player-core/src/item/`. Left open: the 017 rows, since they are built
+  (`crates/open-shen-resources/src/excel/item.rs`) but nothing reads
+  `CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO`; the 018 overlays, since `MaterialDelete` is not in the
+  pack (the three artifact weight overlays are); the 7.2 material delete recovery; `expire.rs`, not
+  built; the handler task, since `DestroyMaterialReq` is not built; the in-game items and full gate
+  task. Docs only.
