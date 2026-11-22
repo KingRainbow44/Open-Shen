@@ -51,6 +51,8 @@ pub struct WorldPreset {
     audit: AuditRules,
     daily: DailyRules,
     refresh_zone: RefreshZone,
+    #[cfg(feature = "world-home")]
+    home_week: open_shen_world_home::HomeWeekClock,
     callout: AuditCallout,
     groups: GroupLoadConfig,
     gather: GatherConfig,
@@ -113,6 +115,10 @@ impl WorldPreset {
             audit: audit_rules(&game.audit),
             daily: daily_rules(game.daily),
             refresh_zone: RefreshZone {
+                timezone: game.daily.timezone,
+            },
+            #[cfg(feature = "world-home")]
+            home_week: open_shen_world_home::HomeWeekClock {
                 timezone: game.daily.timezone,
             },
             callout: AuditCallout::from_section(&game.audit),
@@ -205,6 +211,8 @@ impl WorldPreset {
         world.insert_resource(self.audit.clone());
         world.insert_resource(self.daily);
         world.insert_resource(self.refresh_zone);
+        #[cfg(feature = "world-home")]
+        world.insert_resource(self.home_week);
         world.insert_resource(self.callout.clone());
         world.insert_resource(self.groups);
         world.insert_resource(self.gather);
@@ -632,6 +640,11 @@ mod tests {
         let shanghai: open_shen_types::TimeZone = "Asia/Shanghai".parse().unwrap();
         assert_eq!((daily.reset_hour, daily.timezone), (4, shanghai));
         assert_eq!(resource::<RefreshZone>(&preset).timezone, shanghai);
+        #[cfg(feature = "world-home")]
+        assert_eq!(
+            resource::<open_shen_world_home::HomeWeekClock>(&preset).timezone,
+            shanghai
+        );
         assert_eq!(resource::<VisionTable>(&preset), seed_table());
     }
 
