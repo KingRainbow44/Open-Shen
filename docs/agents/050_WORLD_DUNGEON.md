@@ -1311,3 +1311,8 @@ None.
   `keep_team`, which leaves the player where the client has them and puts the armed immediate
   pick on at once; test `a_kept_team_stays_put_and_takes_the_immediate_pick_at_once`. Both seen
   failing first. Not run in-game.
+- [11-22-2026] (11:14:15) Task box sync with main, nothing ticked: the `entry.rs` quest dungeon and
+  roster task stays open. Quest dungeons are built (`crates/open-shen-world-dungeon/src/entry.rs`
+  `quest_dungeons`), but no scene point reads `dungeonRosterList` and `entrance_list` never calls
+  player-core's `roster_dungeons` (`crates/open-shen-player-core/src/dungeon_records/roster.rs`), so
+  a roster point lists no roster dungeons. Docs only.
