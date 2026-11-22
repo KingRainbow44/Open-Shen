@@ -700,17 +700,23 @@ pub fn start_char_amusement(world: &World, player: Entity, stage_id: u32)
 
 - An opening `CHAR_AMUSEMENT` activity, else `ACTIVITY_CLOSE`; then `FAIL` for no overall row of
   its schedule, no stage row, a stage whose `dayIndex` the schedule has not reached (official
-  `isOpenByStageId` on the stage data its daily refresh opens), or a stage with no `levelList`
-  (a random stage, whose pool is server-only).
+  `isOpenByStageId` on the stage data its daily refresh opens), a stage with no `levelList`
+  (a random stage, whose pool is server-only), or one whose first level has no
+  `trialAvatarList` (official `onDraftProgressFinish` refuses when `randomAssignTrialAvatar`
+  fails).
 - The dungeon is the overall row's `dungeon_id` in official, a server-only field
   (079#char-amusement-overall-server-fields). Here it is the `DUNGEON_CHAR_AMUSEMENT` dungeon on
   the scene of the stage's first level's gallery (`FAIL` without one): 5311 on 51008 for schedule
-  5099's stages, 5312 on 47608 for 5141's, 5313 on 47609 for 5232's.
+  5099's stages, 5312 on 47608 for 5141's, 5313 on 47609 for 5232's. Scenes 47608 and 47609
+  hold only `scene<id>.lua` in the pack, no block or group
+  (079#server-group-block-and-scene-lua), so 5312 and 5313 load no char amusement main group and
+  no play starts there; in-game checks use 5311.
 - The seam enters it like the effigy starts, then calls 051's `insert_context`, which reads the
   instance's team. Entry is 034's `actdungeon amusement <stage_id>`; the draft route is not
   built (`RunDraftExec` has no consumer, and the draft refuses activity execs).
-- Not built: the activity's detail info, stage records and `CharAmusementSettleNotify`, the
-  finish stage watcher event, and the lent trial avatars (051).
+- Not built: the activity's detail info, stage records and `CharAmusementSettleNotify` (no 7.2
+  command id), and the finish stage watcher event. The trial avatars are lent by the game seam
+  (051, "Batch 12 review fixes"), not by this crate's activity.
 
 ### Exhibitions (`exhibition.rs`)
 

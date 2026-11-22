@@ -596,8 +596,9 @@ pub fn add_uid_value(world: &mut World, play: Entity, uid: Uid, key: &str, delta
   `add_uid_value` is refused unless the uid and key were set before.
 - The scene's despawning hook takes its plays with no events, as galleries.
 - Not built: `MultistagePlayFinishStageReq` (no 7.2 group listens for
-  `EVENT_SCENE_MULTISTAGE_PLAY_END_STAGE_REQ` from a char amusement play), the GM press mode,
-  official `onGroupRemove` (no group unload hook here), and every other kind.
+  `EVENT_SCENE_MULTISTAGE_PLAY_END_STAGE_REQ` from a char amusement play), the GM press mode
+  and every other kind. Official `onGroupRemove` is stood in for by the stale play check under
+  "Batch 12 review fixes".
 
 ```rust
 // multistage/char_amusement.rs
@@ -662,13 +663,73 @@ pub fn switch_team(world: &mut World, play: Entity, preview_index: u32) -> Resul
   `PREVIEW` the event is tried again when they had not entered, and the scene gets the info.
 - `switch_team` is official `switchTeam`: refused unless `preview_index` is the current one, the
   stage is `PREVIEW`, the index is not 1, and the scene holds a context. It then succeeds, as
-  official's `createAvatarsAndSetToScene` returns 0 whatever it does. Not built: lending the trial
-  avatars and putting them in the scene team (official reason 13 trial grants, needing an
-  activity grant in player-core and its recall on leaving), so players keep their own team.
+  official's `createAvatarsAndSetToScene` returns 0 whatever it does (its `-1` paths only end one
+  uid's loop). The lending is under "Batch 12 review fixes".
 - `add_score` is official `addGalleryScore` (saturating); nothing reads the score here but
   official's logs.
 - Not built: the end's `CharAmusementActivity::onMultistagePlayEnd` (the settle notify and stage
-  records), match punish times, avatar death counts and the logs.
+  records; `CharAmusementSettleNotify` has no 7.2 command id), match punish times, avatar death
+  counts, the logs, official `checkJumpToSceneValid` (a team uid's transfer out of the dungeon is
+  refused with 529 but for the reasons it lists) and `checkMpSceneEnterable` (only team uids
+  enter).
+
+### Batch 12 review fixes (agent)
+
+Read against official 3.4 `CharAmusementCommonGallery`, `scene_gallery_comp.cpp`'s kind switch,
+`CharAmusementMultistagePlay::createAvatarsAndSetToScene` and `CharAmusementActivity`'s
+`initEnterSceneAvatar`, `setInDungeonAvatarsAndRecallOld` and `recallInDungeonAvatars`.
+
+```rust
+// gallery/char_amusement.rs
+/// Official `CharAmusementCommonGallery`'s fields, on the gallery from `init`.
+#[derive(Component, Default)]
+pub struct CharAmusementScore { pub cur_score: u32, pub max_score: u32,
+    pub is_last_level: bool, pub is_finish: bool, pub is_success: bool }
+
+// gallery/kinds.rs: the Lua table's whole numbers and booleans, by key
+pub struct ScoreUpdate { pub numbers: BTreeMap<String, i64>, pub flags: BTreeMap<String, bool> }
+
+// multistage/char_amusement.rs
+pub struct CharAmusementPlay { /* .. */ pub stop_reason: StopReason }
+/// `switch_team` past its checks; the seam lends each uid's slot.
+pub struct CharAmusementTeamSwitch { pub scene: Entity, pub uids: Vec<Uid> }   // an Event
+```
+
+- The char amusement gallery kind covers every 7.2 `GALLERY_TYPE_CHAR_AMUSE_*` type. Official
+  3.4 maps seven (`SPIN_BALL`, `PILLAR`, `RUN_ON_WATER`, `BASE_BALL`, `FOOT_BALL`, `BRICK_WALL`,
+  `BATTLE`); `ACE_COMBAT`, `BASKETBALL_SHOOT`, `BROKEN_FLOOR` and `CUSTOM` came later and take
+  the same kind (agent pick). `on_start` zeroes the score (official `onStart`). `update_score` is
+  official `updatePlayerScore`: `add_score` adds (saturating), `max_score` sets, the booleans
+  `is_last_level`, `is_finish` and `is_success` set, then the info notify; it answers 0.
+  `fill_info` writes `char_amusement_info` (official `toClient`). `on_stop` is official `onStop`:
+  the scene's first char amusement play takes the stop reason, and a `GALLERY` stage start puts
+  it back to `None`; official reads it only for its logs.
+- `UpdatePlayerGalleryScore` passes Lua booleans into `flags`; numbers stay in `numbers`.
+- Stale plays: `MultistagePlay` keeps its group's entity from `init`. A play whose group entity
+  is no longer the scene's group of that id (the group unloaded and loaded again) is stale:
+  `init` drops it (timer cancelled, unkeyed, despawned, nothing sent) and goes on, `find` answers
+  none, its stage timer drops it, and no stage or all-enter event reaches the new group. This
+  stands in for official `onGroupRemove`.
+- `insert_context` inserts nothing and answers false when the first level assigns no trial
+  avatar; 062's start refuses such a stage before entry, as official `onDraftProgressFinish`.
+- Lending, in the game seam (`seam/char_amusement.rs`, with player-core):
+  - One uid's slot of the scene's context, skipped once created. Each trial id reuses a trial
+    avatar of its avatar id the player holds, else player-core `grant` with
+    `TrialGrant::Activity` (record `(13, 0)`) and `GrantMode::Force`. A missing row or a refused
+    grant takes back what this call made and leaves the slot. Else the slot is created,
+    player-core's `set_scene_team` fields exactly those guids led by the first, and activity
+    trial avatars not among them are removed (official `setInDungeonAvatarsAndRecallOld`).
+  - Switch: on `CharAmusementTeamSwitch`, each listed uid in the scene. The Lua answer is 0
+    whatever the lending does, as official.
+  - Entry: world-scene's `joining` hook, after player-core's `specified::enter_scene`. Into a
+    scene with a context, a player holding activity trial avatars fields them again (a
+    same-scene transfer runs the hook too); else level 1 is lent (official
+    `initEnterSceneAvatar`). Official refuses the entry when that fails; here it is logged.
+  - Recall: `LeftScene` removes every activity trial avatar and drops the scene team, so the
+    player's own team comes back (official `recallInDungeonAvatars`).
+- Tests: `gallery/char_amusement.rs` (the reset, the update and its info, the stop reason),
+  `multistage/mod.rs` (a reloaded group's init and timer), `char_amusement.rs` (the empty first
+  level, the switch event), the seam's lending, entry and recall, and the binding's booleans.
 
 ### Errors
 
@@ -687,12 +748,22 @@ pub enum PlayError {
     EnergyChargeSeal,
     #[error("player {0:?} is not in this world")]
     NotInWorld(Uid),
+    #[error("a multistage play needs at least one uid")]
+    NoMultistagePlayers,
+    #[error("group {group:?} already runs multistage play {play_index}")]
+    MultistageExists { group: GroupId, play_index: u32 },
+    #[error("multistage play type {0} is not built")]
+    MultistageKind(u32),
+    #[error("multistage play refused: {0}")]
+    MultistageRefused(&'static str),
+    #[error("the multistage play has no setter for {0}")]
+    NoPlayValueSetter(String),
 }
 impl PlayError { pub fn retcode(&self) -> Retcode; }
 ```
 
-`UnknownGallery` answers `FAIL` (official `-1`), `GalleryRefused` its code, the seal errors `FAIL`.
-`NoMultistage` comes with the multistage task.
+`UnknownGallery` answers `FAIL` (official `-1`), `GalleryRefused` its code, the seal errors and
+the five multistage errors `FAIL`.
 
 ## Persistence
 

@@ -2348,7 +2348,7 @@ uid value calls, and only the key for the char amusement calls.
 | `SetSceneMultiStagePlayUidValue` | `(group_id, play_index, name, uid, value)` | 0; -1 without the group or play |
 | `GetSceneMultiStagePlayUidValue` | `(group_id, play_index, name, uid)` | the value; 0 without the group, play, uid or key |
 | `AddSceneMultiStagePlayUidValue` | `(group_id, play_index, name, uid, delta)` | 0; -1 without the group, play, or a value set before |
-| `CharAmusementMultistagePlaySwitchTeam` | `(group_id, play_index, preview_stage_index)` | `switch_team`: 0, or -1 without a char amusement play or when refused |
+| `CharAmusementMultistagePlaySwitchTeam` | `(group_id, play_index, preview_stage_index)` | `switch_team`: 0, or -1 without a char amusement play or when refused; the game seam then lends the level's trial avatars (051) |
 | `CharAmusementUpdateScore` | `(group_id, play_index, score)` | nil, always (official is `void`); adds to the play's score |
 | `GetCharAmusementGalleryTarget` | `(gallery_id, is_mp)` | the level row's `mpTarget` or `singleTarget`; 0 without a level of that gallery |
 | `GetCharAmusementMultistagePlayGalleryIdVec` | `(group_id, play_index)` | the play's gallery ids; `{}` without a char amusement play |
@@ -2360,6 +2360,9 @@ uid value calls, and only the key for the char amusement calls.
   failure values (-1 for the status calls, 0 for `GetSceneMultiStagePlayUidValue` and
   `GetCharAmusementGalleryTarget`). `unimplemented.rs`' nil fallback test moves to another nil
   name.
+- `UpdatePlayerGalleryScore` (batch 1's `gallery.rs`) also passes Lua booleans, which 051's char
+  amusement gallery kind reads as `is_last_level`, `is_finish` and `is_success`; the target
+  `GetCharAmusementGalleryTarget` reads reaches the client through that kind's `max_score`.
 - Tests (`multistage.rs`, through Lua on the crate's harness, with a context on scene 3):
   `init_scene_multistage_play_needs_uids_a_free_key_and_a_built_type`,
   `stage_calls_reach_the_frames_play_and_its_group_events`,

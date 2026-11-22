@@ -145,6 +145,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   actions, regions and variables are guess only, from the order in which the packets above follow
   each player action.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-22-2026]` 062 and 051: scenes 47608 and 47609 (char amusement dungeons 5312 and 5313)
+  hold only `scene<id>.lua`, so their char amusement main group (`V3_2/CharAmuse_Main`, as group
+  251008007 of 51008) is missing and no multistage play starts there
+  (`feat/script-multistage-char-amusement-bindings`).
 
 ### Common Lua module bodies
 

@@ -1182,3 +1182,10 @@ None.
   official `PlayerSceneComp`'s chain map) as designed under "Gadget chains": the `Login` seeding,
   the login burst notify at 600, `set_chain_level` with its notify and `GadgetChainLevelChanged`,
   and `SceneProgressCompBin.gadget_chains`; five tests seen failing on `todo!()` first.
+- [11-22-2026] (04:23:02) Design, for 051's char amusement lending
+  (`feat/script-multistage-char-amusement-bindings`): `specified::set_scene_team(world, player,
+  guids)` is official `setSceneTeamAndAddToScene` for guids already held (trial ones included): a
+  non-empty list becomes `SpecifiedTeam` led by its first guid, an empty one drops it, then
+  `write_active`. World-scene's `joining` hook runs `enter_scene` first, so the seam's own hook
+  sets it again after a char amusement entry. Test: the team holds exactly the list, then the
+  preset after an empty one.

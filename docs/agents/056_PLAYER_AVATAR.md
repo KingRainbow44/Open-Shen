@@ -772,6 +772,10 @@ pub fn remove_by_grant(world: &mut World, player: Entity, grant: TrialGrant) -> 
   its trial gear, sends `AvatarDelNotify`, calls `team::on_avatar_removed`, emits `AvatarRemoved`.
 - Trial avatars are saved with their grant; on load a trial whose grant names a quest the quest
   crate reports as finished is removed by 058 through `remove_by_grant`.
+- (agent, 053 batch 12) `TrialGrant::Activity` is official grant reason 13 (`(13, 0)` on the
+  wire), the char amusement dungeon's lending (051). It is never saved, as official holds those
+  avatars only inside the dungeon, and the quest cleanup leaves it alone. Tests: its record, and a
+  save that drops it.
 
 ### Info and notifies (`info.rs`)
 
