@@ -62,6 +62,13 @@ pub struct HuntingMonsterRow {
     pub limit_time: u32,
     pub search_point_num: u32,
     pub create_pos_type: HuntingPosType,
+    pub level: u32,
+    /// A `ReviseLevelGrowExcelConfigData` id.
+    pub revise_level_id: u32,
+    pub affix: Vec<u32>,
+    /// Suites its final group adds, through `GetHuntingMonsterExtraSuiteIndexVec`.
+    pub suite_id: Vec<u32>,
+    pub initial_pose: u32,
 }
 
 impl Row for HuntingMonsterRow {
@@ -111,6 +118,48 @@ impl Row for HuntingGroupRow {
 
     fn key(&self) -> GroupId {
         self.group_id
+    }
+}
+
+/// `HuntingClueMonsterExcelConfigData`: one monster a clue monster group may spawn.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HuntingClueMonsterRow {
+    pub config_id: u32,
+    /// A clue group's `refIndex` entry.
+    pub monster_group_id: u32,
+    pub monster_id: MonsterId,
+    pub level: u32,
+    pub revise_level_id: u32,
+    /// The one of its group the chase follows; it always spawns.
+    pub is_clue_monster: bool,
+}
+
+impl Row for HuntingClueMonsterRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.config_id
+    }
+}
+
+/// `HuntingClueGatherExcelConfigData`: one gather a clue gather group may spawn.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HuntingClueGatherRow {
+    pub config_id: u32,
+    /// A clue group's `refIndex` entry.
+    pub gather_group_id: u32,
+    /// A `GatherExcelConfigData` `pointType`.
+    pub gather_id: u32,
+    pub is_clue_gather: bool,
+}
+
+impl Row for HuntingClueGatherRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.config_id
     }
 }
 
@@ -175,6 +224,11 @@ mod tests {
         .unwrap();
         let interact: HuntingGroupRow =
             serde_json::from_str(r#"{"groupId": 1, "refIndex": [1001, 1002]}"#).unwrap();
+        let bounty: HuntingMonsterRow = serde_json::from_str(
+            r#"{"affix": [6120, 4056], "configId": 35003, "initialPose": 4, "level": 1,
+                "monsterId": 22110301, "reviseLevelId": 1005, "suiteId": [2]}"#,
+        )
+        .unwrap();
 
         assert_eq!(
             (refresh.key(), refresh.city_id, refresh.region_id),
@@ -197,5 +251,34 @@ mod tests {
         assert_eq!(group.point_type, HuntingPointType::Final);
         assert_eq!(interact.point_type, HuntingPointType::Interact);
         assert_eq!(interact.ref_index, [1001, 1002]);
+        assert_eq!((bounty.level, bounty.revise_level_id), (1, 1005));
+        assert_eq!(bounty.affix, [6120, 4056]);
+        assert_eq!(
+            (bounty.suite_id.as_slice(), bounty.initial_pose),
+            (&[2][..], 4)
+        );
+    }
+
+    #[test]
+    fn hunting_clue_rows_read_their_7_2_keys() {
+        let clue: HuntingClueMonsterRow = serde_json::from_str(
+            r#"{"configId": 10002, "groupType": "HUNTING_GROUP_TYPE_CLUE", "isClueMonster": true,
+                "level": 1, "monsterGroupId": 1001, "monsterId": 21010201, "reviseLevelId": 1000}"#,
+        )
+        .unwrap();
+        let plain: HuntingClueMonsterRow =
+            serde_json::from_str(r#"{"configId": 10000, "monsterGroupId": 1001}"#).unwrap();
+        let gather: HuntingClueGatherRow = serde_json::from_str(
+            r#"{"configId": 10000, "gatherGroupId": 2001, "gatherId": 9130, "isClueGather": true}"#,
+        )
+        .unwrap();
+
+        assert_eq!((clue.key(), clue.monster_group_id), (10002, 1001));
+        assert_eq!(clue.monster_id, MonsterId(21010201));
+        assert_eq!((clue.level, clue.revise_level_id), (1, 1000));
+        assert!(clue.is_clue_monster && !plain.is_clue_monster);
+        assert_eq!((gather.key(), gather.gather_group_id), (10000, 2001));
+        assert_eq!(gather.gather_id, 9130);
+        assert!(gather.is_clue_gather);
     }
 }

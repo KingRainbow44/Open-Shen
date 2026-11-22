@@ -14,11 +14,12 @@ use open_shen_proto::game::{
     TakeHuntingOfferReq, TakeHuntingOfferRsp, Vector,
 };
 use open_shen_resources::{
-    ExplorationTables, HuntingDifficulty, HuntingPointType, HuntingPosType, ReputationEntrance,
-    ResourcePack,
+    ExplorationTables, HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty,
+    HuntingPointType, HuntingPosType, ReputationEntrance, ResourcePack,
 };
-use open_shen_types::{GroupId, Retcode, UnixMillis, Vec3};
+use open_shen_types::{ConfigId, GroupId, MonsterId, Retcode, UnixMillis, Vec3};
 
+use crate::blossom::revise_level;
 use crate::groups::GroupRequest;
 use crate::request::REPUTATION_PARAM;
 use crate::{CityId, daily, reputation, reward, send_to};
@@ -679,6 +680,224 @@ pub fn on_monster_died(world: &mut World, owner: Entity, group: GroupId, config_
     send_to(world, owner, notify);
 }
 
+/// One entity `RefreshHuntingClueGroup` creates, on the group's point `point`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClueSpawn {
+    pub point: ConfigId,
+    pub config_id: ConfigId,
+    pub kind: ClueSpawnKind,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClueSpawnKind {
+    Monster {
+        monster_id: MonsterId,
+        level: u32,
+        affixes: Vec<u32>,
+        pose: u32,
+    },
+    /// A `GatherExcelConfigData` `pointType`.
+    Gather { gather_id: u32 },
+}
+
+/// Official `RefreshHuntingClueGroup`'s -1 cases.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClueRefusal {
+    NotTheLoadedGroup,
+    NotAHuntingGroup,
+    NoClueRows,
+    NoPoints,
+    NoBountyRow,
+}
+
+/// Official `RefreshHuntingClueGroup`'s draw; `None` with no chase begun, official 0.
+pub fn clue_spawns(
+    world: &mut World,
+    owner: Entity,
+    group: GroupId,
+    points: &[ConfigId],
+) -> Result<Option<Vec<ClueSpawn>>, ClueRefusal> {
+    let hunt = world.get::<OngoingHunt>(owner).filter(|hunt| hunt.started);
+    let Some(hunt) = hunt.cloned() else {
+        return Ok(None);
+    };
+    if hunt.loaded_group != Some(group) {
+        return Err(ClueRefusal::NotTheLoadedGroup);
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.exploration();
+    let row = tables
+        .hunting_groups
+        .get(group)
+        .ok_or(ClueRefusal::NotAHuntingGroup)?;
+    let world_level = world.get::<WorldLevel>(owner).map_or(0, |level| level.0);
+
+    let spawns = match row.point_type {
+        HuntingPointType::Monster => {
+            let affixes = clue_affixes(&data);
+            let drawn = clue_monsters(world, tables, hunt.ref_index, points)?;
+            drawn
+                .into_iter()
+                .map(|(point, row)| ClueSpawn {
+                    point,
+                    config_id: ConfigId(row.config_id),
+                    kind: ClueSpawnKind::Monster {
+                        monster_id: row.monster_id,
+                        level: row.level + revise_level(tables, row.revise_level_id, world_level),
+                        affixes: if row.is_clue_monster {
+                            affixes.clone()
+                        } else {
+                            Vec::new()
+                        },
+                        pose: 0,
+                    },
+                })
+                .collect()
+        }
+        HuntingPointType::Gather => clue_gathers(world, tables, hunt.ref_index, points)?,
+        HuntingPointType::Final => {
+            let bounty = bounty(world, tables, hunt.pair.monster, points, world_level)?;
+            vec![bounty]
+        }
+        HuntingPointType::Interact | HuntingPointType::Unknown => Vec::new(),
+    };
+
+    Ok(Some(spawns))
+}
+
+/// Official `getHuntingClueMonsterAffixVec`: `CONST_VALUE_CITY_REPUTATION_PARAM` slot 3.
+fn clue_affixes(data: &ResourcePack) -> Vec<u32> {
+    let slot = data
+        .item()
+        .const_values
+        .get(REPUTATION_PARAM)
+        .and_then(|values| values.get(3));
+    slot.map_or_else(Vec::new, |list| {
+        list.split(',')
+            .filter_map(|affix| affix.trim().parse().ok())
+            .collect()
+    })
+}
+
+fn clue_monsters<'a>(
+    world: &mut World,
+    tables: &'a ExplorationTables,
+    monster_group: u32,
+    points: &[ConfigId],
+) -> Result<Vec<(ConfigId, &'a HuntingClueMonsterRow)>, ClueRefusal> {
+    let rows: Vec<&HuntingClueMonsterRow> = tables
+        .hunting_clue_monsters
+        .iter()
+        .filter(|row| row.monster_group_id == monster_group)
+        .collect();
+    let clue = rows.iter().position(|row| row.is_clue_monster);
+    let drawn = draw_clue_rows(world, rows.len(), clue, points)?;
+
+    Ok(drawn
+        .into_iter()
+        .map(|(point, at)| (point, rows[at]))
+        .collect())
+}
+
+fn clue_gathers(
+    world: &mut World,
+    tables: &ExplorationTables,
+    gather_group: u32,
+    points: &[ConfigId],
+) -> Result<Vec<ClueSpawn>, ClueRefusal> {
+    let rows: Vec<&HuntingClueGatherRow> = tables
+        .hunting_clue_gathers
+        .iter()
+        .filter(|row| row.gather_group_id == gather_group)
+        .collect();
+    let clue = rows.iter().position(|row| row.is_clue_gather);
+    let drawn = draw_clue_rows(world, rows.len(), clue, points)?;
+
+    let spawns = drawn.into_iter().map(|(point, at)| ClueSpawn {
+        point,
+        config_id: ConfigId(rows[at].config_id),
+        kind: ClueSpawnKind::Gather {
+            gather_id: rows[at].gather_id,
+        },
+    });
+    Ok(spawns.collect())
+}
+
+/// The clue row on the first point, then rows drawn without repeats; indexes into the rows.
+fn draw_clue_rows(
+    world: &mut World,
+    rows: usize,
+    clue: Option<usize>,
+    points: &[ConfigId],
+) -> Result<Vec<(ConfigId, usize)>, ClueRefusal> {
+    if rows == 0 {
+        return Err(ClueRefusal::NoClueRows);
+    }
+    if points.is_empty() {
+        return Err(ClueRefusal::NoPoints);
+    }
+    let clue = clue.ok_or(ClueRefusal::NoClueRows)?;
+    let count = points.len().min(rows);
+
+    let mut rest: Vec<usize> = (0..rows).filter(|at| *at != clue).collect();
+    let mut drawn = vec![clue];
+    while drawn.len() < count {
+        let len = u32::try_from(rest.len()).unwrap_or(u32::MAX);
+        let at = world.resource_mut::<WorldRng>().below(len) as usize;
+        drawn.push(rest.swap_remove(at));
+    }
+
+    Ok(points.iter().copied().zip(drawn).collect())
+}
+
+/// Official's final branch without `associatedMonsterGroupId`, which no 7.2 row sets.
+fn bounty(
+    world: &mut World,
+    tables: &ExplorationTables,
+    monster: u32,
+    points: &[ConfigId],
+    world_level: u32,
+) -> Result<ClueSpawn, ClueRefusal> {
+    let row = tables
+        .hunting_monsters
+        .get(monster)
+        .ok_or(ClueRefusal::NoBountyRow)?;
+    let point = *pick(world, points).ok_or(ClueRefusal::NoPoints)?;
+
+    Ok(ClueSpawn {
+        point,
+        config_id: ConfigId(monster),
+        kind: ClueSpawnKind::Monster {
+            monster_id: row.monster_id,
+            level: row.level + revise_level(tables, row.revise_level_id, world_level),
+            affixes: row.affix.clone(),
+            pose: row.initial_pose,
+        },
+    })
+}
+
+/// Official `GetHuntingMonsterExtraSuiteIndexVec`: the bounty's suites on its loaded final group.
+pub fn extra_suites(world: &World, owner: Entity, group: GroupId) -> Vec<u32> {
+    let hunt = world
+        .get::<OngoingHunt>(owner)
+        .filter(|hunt| hunt.started && hunt.loaded_group == Some(group));
+    let Some(hunt) = hunt else {
+        return Vec::new();
+    };
+    let data = &world.resource::<GameData>().0;
+    let tables = data.exploration();
+    let is_final = tables
+        .hunting_groups
+        .get(group)
+        .is_some_and(|row| row.point_type == HuntingPointType::Final);
+    if !is_final {
+        return Vec::new();
+    }
+
+    let bounty = tables.hunting_monsters.get(hunt.pair.monster);
+    bounty.map_or_else(Vec::new, |row| row.suite_id.clone())
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Terminate {
     /// Official `internalTerminateHunting(false)`: the offer goes back, whatever its state.
@@ -963,6 +1182,169 @@ pub(crate) fn on_give_up(
 mod tests {
     use super::*;
     use crate::testing::*;
+
+    fn loaded(harness: &mut Harness, group: GroupId, ref_index: u32) {
+        let hunt = OngoingHunt {
+            pair: HuntingPair {
+                refresh_id: 1,
+                monster: 10001,
+            },
+            city: CityId(CITY),
+            started: true,
+            loaded_group: Some(group),
+            ref_index,
+            destination: Some(HUNT_FINAL_GROUP),
+            ..OngoingHunt::default()
+        };
+        harness.world.entity_mut(harness.player).insert(hunt);
+    }
+
+    fn points(ids: &[u32]) -> Vec<ConfigId> {
+        ids.iter().copied().map(ConfigId).collect()
+    }
+
+    fn spawns(harness: &mut Harness, group: GroupId, ids: &[u32]) -> Vec<ClueSpawn> {
+        let player = harness.player;
+        clue_spawns(&mut harness.world, player, group, &points(ids))
+            .unwrap()
+            .unwrap()
+    }
+
+    fn clue_monster(point: u32, config_id: u32, level: u32, affixes: Vec<u32>) -> ClueSpawn {
+        ClueSpawn {
+            point: ConfigId(point),
+            config_id: ConfigId(config_id),
+            kind: ClueSpawnKind::Monster {
+                monster_id: MonsterId(21010201),
+                level,
+                affixes,
+                pose: 0,
+            },
+        }
+    }
+
+    #[test]
+    fn a_clue_monster_group_puts_the_clue_monster_on_the_first_point_with_its_affixes() {
+        let mut harness = Harness::new();
+        loaded(&mut harness, HUNT_CLUE_GROUPS[0], HUNT_MONSTERS);
+
+        let spawned = spawns(&mut harness, HUNT_CLUE_GROUPS[0], &[1, 2, 3, 4]);
+
+        let revise = BLOSSOM_REVISE_LEVEL;
+        assert_eq!(spawned.len(), 3);
+        assert_eq!(
+            spawned[0],
+            clue_monster(1, HUNT_CLUE_MONSTER, 1 + revise, vec![HUNT_CLUE_AFFIX])
+        );
+        let mut others: Vec<u32> = spawned[1..].iter().map(|spawn| spawn.config_id.0).collect();
+        others.sort_unstable();
+        assert_eq!(others, HUNT_OTHER_MONSTERS);
+        for (spawn, point) in spawned[1..].iter().zip([2, 3]) {
+            let expected = clue_monster(point, spawn.config_id.0, 2 + revise, Vec::new());
+            assert_eq!(*spawn, expected);
+        }
+    }
+
+    #[test]
+    fn a_clue_group_draws_no_more_than_its_points_or_rows() {
+        let mut harness = Harness::new();
+        loaded(&mut harness, HUNT_CLUE_GROUPS[1], HUNT_MONSTERS);
+
+        let spawned = spawns(&mut harness, HUNT_CLUE_GROUPS[1], &[8, 9]);
+
+        assert_eq!(spawned.len(), 2);
+        assert_eq!(spawned[0].config_id, ConfigId(HUNT_CLUE_MONSTER));
+        assert!(HUNT_OTHER_MONSTERS.contains(&spawned[1].config_id.0));
+        assert_eq!(spawned[1].point, ConfigId(9));
+    }
+
+    #[test]
+    fn a_clue_gather_group_puts_its_clue_gather_on_a_point() {
+        let mut harness = Harness::new();
+        loaded(&mut harness, HUNT_GATHER_GROUP, HUNT_GATHERS);
+
+        let spawned = spawns(&mut harness, HUNT_GATHER_GROUP, &[5, 6]);
+
+        let gather = ClueSpawn {
+            point: ConfigId(5),
+            config_id: ConfigId(HUNT_CLUE_GATHER),
+            kind: ClueSpawnKind::Gather {
+                gather_id: HUNT_GATHER_ID,
+            },
+        };
+        assert_eq!(spawned, [gather]);
+    }
+
+    #[test]
+    fn the_final_group_puts_the_bounty_monster_on_one_point_at_its_revised_level() {
+        let mut harness = Harness::new();
+        loaded(&mut harness, HUNT_FINAL_GROUP, 10001);
+
+        let spawned = spawns(&mut harness, HUNT_FINAL_GROUP, &[7, 8, 9]);
+
+        assert_eq!(spawned.len(), 1);
+        assert!([7, 8, 9].contains(&spawned[0].point.0));
+        let bounty = ClueSpawnKind::Monster {
+            monster_id: MonsterId(22110301),
+            level: 3 + BLOSSOM_REVISE_LEVEL,
+            affixes: vec![HUNT_BOUNTY_AFFIX],
+            pose: HUNT_BOUNTY_POSE,
+        };
+        assert_eq!(
+            (spawned[0].config_id, &spawned[0].kind),
+            (ConfigId(10001), &bounty)
+        );
+    }
+
+    #[test]
+    fn no_begun_chase_spawns_nothing_and_another_group_is_refused() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let draw = |harness: &mut Harness, group| {
+            clue_spawns(&mut harness.world, player, group, &points(&[1, 2]))
+        };
+        assert_eq!(draw(&mut harness, HUNT_CLUE_GROUPS[0]), Ok(None));
+
+        loaded(&mut harness, HUNT_CLUE_GROUPS[0], HUNT_MONSTERS);
+        let mut hunt = harness.world.get_mut::<OngoingHunt>(player).unwrap();
+        hunt.started = false;
+        assert_eq!(draw(&mut harness, HUNT_CLUE_GROUPS[0]), Ok(None));
+
+        loaded(&mut harness, HUNT_CLUE_GROUPS[0], HUNT_MONSTERS);
+        let refused = Err(ClueRefusal::NotTheLoadedGroup);
+        assert_eq!(draw(&mut harness, HUNT_CLUE_GROUPS[1]), refused);
+        let none = clue_spawns(&mut harness.world, player, HUNT_CLUE_GROUPS[0], &[]);
+        assert_eq!(none, Err(ClueRefusal::NoPoints));
+
+        loaded(&mut harness, HUNT_CLUE_GROUPS[0], 999);
+        let refused = Err(ClueRefusal::NoClueRows);
+        assert_eq!(draw(&mut harness, HUNT_CLUE_GROUPS[0]), refused);
+
+        loaded(&mut harness, GroupId(1), HUNT_MONSTERS);
+        let refused = Err(ClueRefusal::NotAHuntingGroup);
+        assert_eq!(draw(&mut harness, GroupId(1)), refused);
+
+        loaded(&mut harness, HUNT_INTERACT_GROUP, HUNT_MONSTERS);
+        assert_eq!(
+            draw(&mut harness, HUNT_INTERACT_GROUP),
+            Ok(Some(Vec::new()))
+        );
+    }
+
+    #[test]
+    fn extra_suites_are_the_bounty_monsters_on_its_final_group_only() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        assert!(extra_suites(&harness.world, player, HUNT_FINAL_GROUP).is_empty());
+
+        loaded(&mut harness, HUNT_CLUE_GROUPS[0], HUNT_MONSTERS);
+        assert!(extra_suites(&harness.world, player, HUNT_CLUE_GROUPS[0]).is_empty());
+
+        loaded(&mut harness, HUNT_FINAL_GROUP, 10001);
+        let suites = extra_suites(&harness.world, player, HUNT_FINAL_GROUP);
+        assert_eq!(suites, HUNT_BOUNTY_SUITES);
+        assert!(extra_suites(&harness.world, player, HUNT_CLUE_GROUPS[0]).is_empty());
+    }
 
     fn hunting(harness: &Harness) -> Hunting {
         harness

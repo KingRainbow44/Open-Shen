@@ -35,8 +35,25 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** in co-op, the guest stands nearer a monster that casts a `byServer`
     `CreateGadget` while the host is closer to where the gadget lands; the gadget acts for the
     guest's client. When the guest leaves, it keeps acting on the host's client.
+- `src/blossom_chest.rs`: `BlossomChest` (official `BlossomChestComp`): `create` on a group
+  config (every player in the world qualified, the row's `chest_gadget_id` in place of the
+  script's gadget, the first appear carrying `blossom_chest`), the claim `plan` (804, 815, 814,
+  816 and 817 in official order; original resin times the row's `resin` for one roll, none on a
+  free chest, one condensed resin for two only where it replaces that resin, else 681) and
+  `apply` (the claim, state 102, then gone with `ANY_GADGET_DIE`, `VISION_DIE` and
+  `EVENT_BLOSSOM_CHEST_DIE`, or in co-op a 10 s life with `BlossomChestInfoNotify`). The seam
+  pays and grants.
+  - [ ] **In-game:** on a day the Mondstadt ley line blossom sits at group 133001375 (scene 3),
+    `tp 1561 268 -1325 3`, touch it and defeat its monsters; the chest (config 375006) appears
+    as the script's gadget 70210106. Open it with at least 20 Original Resin; the
+    resin drops by 20, the rewards reach the bag once and the chest fades.
+  - [ ] **In-game:** as above, but `give 220007 1` first and pick Condensed Resin; one condensed
+    resin goes, the rewards come twice and the chest fades.
+  - [ ] **In-game:** in co-op, with the guest at the host's world level, clear the same blossom;
+    each player opens the chest once, and 10 s after the first claim the chest fades for both.
 - `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
-  `ChestOpened`, the chest check (boss and blossom chests refuse), the `Finish` reward (the script's nonzero `chest_drop_id` once, else the `drop_tag`
+  `ChestOpened`, the chest check (boss chests refuse, and so do blossom chests `blossom_chest`
+  did not make), the `Finish` reward (the script's nonzero `chest_drop_id` once, else the `drop_tag`
   row of 017's `ChestDrops` at the script level, else `FAIL`) and open in official `ChestComp`
   order (die event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the
   opened chest record that outranks script and saved state. A `Server/ChestDropFix` row (017's
@@ -161,7 +178,7 @@ monster weapons and the monster death pipeline.
     (gadget 42101019 on `equip03`, its `Monster_Hili_Ice_CreateBomb` ability); the bomb shows in
     its hand for the partner too.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
-  `SubfieldError`,
+  `SubfieldError`, `BlossomChestError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
 - `src/gadget.rs`: `Gadget`, `QuestGadget` (excel type `QuestGadget` with no interact row),
   `GadgetStateComp`, `StateBeginTime` (written at spawn),
@@ -221,7 +238,8 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** interact with a chest at the first moment the client offers it; the server
     never answers `DISTANCE_LONG`.
 - `src/interact/mod.rs`: `InteractPlan`, `plan` and `apply`, the two halves of 032's
-  `GadgetInteractReq`, and `GadgetInteracted`; a monster target goes to `monster/env_animal.rs`,
+  `GadgetInteractReq`, `reachable` (the visibility and distance checks alone, for the seam's
+  statue and blossom chest paths) and `GadgetInteracted`; a monster target goes to `monster/env_animal.rs`,
   a gadget env animal to `env_animal.rs`, and a trifle plans its pickup (`PickItem`) with no
   distance check; a quest gadget (`QuestGadget`) dies on a `Finish`, out of its group, and its
   `GadgetInteracted` drives 059's `INTERACT_GADGET`; a viewpoint (`View`) goes to `view.rs`.

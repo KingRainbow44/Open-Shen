@@ -377,6 +377,9 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
     };
     assert_eq!(firefly.env_type, "ENVIRONMENT_FIREFLY");
     assert_eq!(firefly.weights[0].animal_id, 70590008);
+    let lizard_tags = monster.capture_tags(MonsterId(28010201));
+    assert_eq!(lizard_tags.into_iter().collect::<Vec<_>>(), [1001, 1002]);
+    assert!(monster.capture_tags(MonsterId(21010101)).is_empty());
     assert!(resources.npc().npcs.contains(NpcId(1)));
     let challenge = resources.dungeon().challenges.get(1).unwrap();
     assert_eq!(challenge.challenge_type, "CHALLENGE_KILL_COUNT");
@@ -2255,6 +2258,12 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
         .exclude_weathers;
     assert_eq!(excluded, "雨,雷雨,雪");
     assert_eq!(monster.env_animal_weights.len(), 15);
+    assert_eq!(monster.captures.len(), 151);
+    let crab_tags = monster.capture_tags(MonsterId(28030301));
+    assert_eq!(
+        crab_tags.into_iter().collect::<Vec<_>>(),
+        [1001, 1002, 1003]
+    );
     let grass = monster
         .env_animal_weights
         .iter()
@@ -3112,7 +3121,8 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
     let camp = tables.blossom_camps.get(101001001).unwrap();
     assert_eq!(camp.new_group_vec, [GroupId(133001374)]);
     assert_eq!(camp.refresh_type_vec, [1, 3]);
-    assert_eq!(tables.blossom_chests.get(1).unwrap().resin, 20);
+    let chest = |id| tables.blossom_chests.get(id).unwrap();
+    assert_eq!(chest(1).resin, 20);
     assert_eq!(tables.revise_level_grows.get(1).unwrap().grade.len(), 10);
 
     assert_eq!(tables.reputation_requests.len(), 141);
@@ -3143,6 +3153,22 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
     assert_eq!(region.certain_final_monster_id.len(), 4);
     let final_group = tables.hunting_groups.get(GroupId(133003613)).unwrap();
     assert_eq!(final_group.point_type, HuntingPointType::Final);
+    let clues = (
+        tables.hunting_clue_monsters.len(),
+        tables.hunting_clue_gathers.len(),
+    );
+    assert_eq!(clues, (14, 4));
+    let clue = tables.hunting_clue_monsters.get(10002).unwrap();
+    assert!(clue.is_clue_monster);
+    assert_eq!(
+        tables.hunting_clue_gathers.get(10000).unwrap().gather_id,
+        9130
+    );
+    let stilts = tables.hunting_monsters.get(35003).unwrap();
+    assert_eq!(
+        (stilts.suite_id.as_slice(), stilts.initial_pose),
+        (&[2][..], 4)
+    );
 
     assert_eq!(tables.aranara_collections.len(), 15);
     let catalog = tables.aranara_collections.get(15).unwrap();
@@ -3195,4 +3221,34 @@ fn the_obfuscated_tribe_field_groups_the_tribe_rows() {
     );
     assert_eq!(tables.tribe_levels.get((1, 0)).unwrap().next_level_exp, 500);
     assert_eq!(tables.tribe_levels.get((6, 4)).unwrap().next_level_exp, 0);
+}
+
+#[test]
+fn the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let tables = resources.activity();
+    let flags: Vec<(u32, bool)> = tables
+        .coin_collect_skills
+        .iter()
+        .map(|row| (row.id, row.collect_range_bigger))
+        .collect();
+    let expected = [
+        (1, false),
+        (2, false),
+        (3, true),
+        (4, true),
+        (5, true),
+        (6, false),
+    ];
+    assert_eq!(flags, expected);
+    assert_eq!(tables.instable_spray_buffs.len(), 23);
+    assert_eq!(
+        tables.instable_spray_buffs.get(22).unwrap().sgv,
+        "SGV_ELEC_BUFF"
+    );
 }

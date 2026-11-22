@@ -16,6 +16,8 @@ const SCORE_REWARD_EXCEL: &str = "ExcelBinOutput/NewActivityScoreRewardExcelConf
 const PUSH_TIPS_EXCEL: &str = "ExcelBinOutput/NewActivityPushTipsConfigData.json";
 const TREASURE_SEELIE_REGION_EXCEL: &str =
     "ExcelBinOutput/TreasureSeelieRegionExcelConfigData.json";
+const COIN_COLLECT_SKILL_EXCEL: &str = "ExcelBinOutput/CoinCollectSkillExcelConfigData.json";
+const INSTABLE_SPRAY_BUFF_EXCEL: &str = "ExcelBinOutput/InstableSprayBuffExcelConfigData.json";
 
 macro_rules! new_activity_enum {
     (
@@ -374,6 +376,40 @@ impl Row for TreasureSeelieRegionRow {
     }
 }
 
+/// `CoinCollectSkillExcelConfigData`, a coin collect player's skill choice.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CoinCollectSkillRow {
+    pub id: u32,
+    /// Scrambled in 7.2 and unmapped by 018, so it reads false there.
+    pub recharge_speed_faster: bool,
+    pub collect_range_bigger: bool,
+}
+
+impl Row for CoinCollectSkillRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `InstableSprayBuffExcelConfigData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct InstableSprayBuffRow {
+    pub id: u32,
+    pub sgv: String,
+}
+
+impl Row for InstableSprayBuffRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `Area::Activity`; every file is optional, and a pack without them opens no activity.
 #[derive(Debug, Default)]
 pub struct ActivityTables {
@@ -383,6 +419,9 @@ pub struct ActivityTables {
     pub score_rewards: Table<ScoreRewardRow>,
     pub push_tips: Table<ActivityPushTipsRow>,
     pub treasure_seelie_regions: Table<TreasureSeelieRegionRow>,
+    /// Read by 051's coin collect gallery binding.
+    pub coin_collect_skills: Table<CoinCollectSkillRow>,
+    pub instable_spray_buffs: Table<InstableSprayBuffRow>,
 }
 
 impl ActivityTables {
@@ -395,6 +434,8 @@ impl ActivityTables {
             score_rewards: table(pack, SCORE_REWARD_EXCEL, &mut errors),
             push_tips: table(pack, PUSH_TIPS_EXCEL, &mut errors),
             treasure_seelie_regions: table(pack, TREASURE_SEELIE_REGION_EXCEL, &mut errors),
+            coin_collect_skills: table(pack, COIN_COLLECT_SKILL_EXCEL, &mut errors),
+            instable_spray_buffs: table(pack, INSTABLE_SPRAY_BUFF_EXCEL, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -411,6 +452,8 @@ impl ActivityTables {
             self.score_rewards.len(),
             self.push_tips.len(),
             self.treasure_seelie_regions.len(),
+            self.coin_collect_skills.len(),
+            self.instable_spray_buffs.len(),
         ]
     }
 }
@@ -484,6 +527,28 @@ mod tests {
 
         assert_eq!(row.chest_group_id, GroupId(133315072));
         assert_eq!((row.id, row.open_day), (1, 1));
+    }
+
+    #[test]
+    fn a_coin_collect_skill_leaves_the_unmapped_recharge_flag_false() {
+        let json = r#"{"BBMGMBFLGFE": true, "abilityName": ["ActivityAbility_CoinCollect_Range_Eff"],
+            "collectRangeBigger": true, "id": 3, "skillDescTextMapHash": 1}"#;
+
+        let row: CoinCollectSkillRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.id, 3);
+        assert!(!row.recharge_speed_faster);
+        assert!(row.collect_range_bigger);
+    }
+
+    #[test]
+    fn an_instable_spray_buff_reads_its_sgv() {
+        let json = r#"{"abilityGroupName": "ActivityAbility_InstableSprayV2_ElecDamageUp",
+            "countDownTime": 3.0, "elementType": 2, "id": 22, "sgv": "SGV_ELEC_BUFF"}"#;
+
+        let row: InstableSprayBuffRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.id, row.sgv.as_str()), (22, "SGV_ELEC_BUFF"));
     }
 
     #[test]

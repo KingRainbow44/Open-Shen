@@ -206,9 +206,16 @@ and info hooks, and the moderation callout.
   `GADGET_INTERACT_COND_NOT_MEET`, unless it is a `useOnGain` material or coin 131 or 145 landing
   on the ground, which opens the chest and waits there. A picked `useOnGain` material is used,
   not granted: an energy particle or orb goes to world-combat's `use_energy_item`. A reward statue
-  takes world-dungeon's statue path first (`OPEN_STATUE`): `statue::plan`, `check_cost`, the
+  takes world-dungeon's statue path first (`OPEN_STATUE`): world-gadget's `interact::reachable`
+  (`ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` too far, either with interact type `NONE`),
+  `statue::plan`, `check_cost`, the
   statue's drop rolled once (twice for condensed resin), `FAIL` on an empty roll, `check_loose`,
   then `pay`, `grant` under `DUNGEON_STATUE_DROP` and `statue::apply`; a `Start` op only checks.
+  A blossom chest takes world-gadget's `blossom_chest` path the same way (`OPEN_CHEST`):
+  `reachable`, `blossom_chest::plan`, `check_cost` (any refusal `RESIN_NOT_ENOUGH`, as official),
+  the drop rolled once (twice for condensed resin), `FAIL` on an empty roll, `check_loose`, then
+  `pay`, `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
+  `GADGET_NOT_INTERACTIVE`.
   - [ ] **In-game:** with a full team, pick up an energy particle a monster dropped; the on-field
     avatar's burst bar rises more than the off-field ones, and the particle is not in the bag.
   - [ ] **In-game:** on the 7.2.0 pack (drop and reliquary weight overlays seeded), open a

@@ -1,10 +1,13 @@
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::blossom::{self, CampRefresh};
 use open_shen_lua::ScriptEvent;
 use open_shen_lua::mlua::{self, Lua, Table};
-use open_shen_proto::game::WorldOwnerBlossomScheduleInfoNotify;
+use open_shen_proto::game::{BlossomChestCreateNotify, WorldOwnerBlossomScheduleInfoNotify};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind, refresh_group};
-use open_shen_types::{GroupId, Retcode};
+use open_shen_types::{ConfigId, GroupId, Retcode, Uid};
+use open_shen_world_gadget::blossom_chest::{self, BlossomChest};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::GroupViewers;
@@ -37,7 +40,13 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "RefreshBlossomDropRewardByGroupId",
         refresh_drop_reward,
     )?;
-    bind(lua, lib, "RefreshBlossomGroup", refresh_blossom_group)
+    bind(lua, lib, "RefreshBlossomGroup", refresh_blossom_group)?;
+    bind(
+        lua,
+        lib,
+        "CreateBlossomChestByGroupId",
+        create_blossom_chest,
+    )
 }
 
 fn get_schedule_state(cx: &mut ScriptCx, group_id: u32) -> Result<OrZero, ScriptError> {
@@ -114,6 +123,46 @@ fn refresh_blossom_group(cx: &mut ScriptCx, params: Table) -> Result<i64, Script
     }
 }
 
+fn create_blossom_chest(
+    cx: &mut ScriptCx,
+    (group_id, config_id): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let (group, id, owner) = camp_group(cx, group_id)?;
+    let plan = blossom::chest_plan(cx.world, owner, id).map_err(|code| refused(id, code))?;
+    let players: BTreeSet<Uid> = cx
+        .world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(uid, _)| uid)
+        .collect();
+    let chest = BlossomChest {
+        blossom_chest_id: plan.blossom_chest_id,
+        drop: plan.drop_id,
+        refresh_id: plan.refresh_id,
+        qualify: players.clone(),
+        remain: players,
+        dead_time: 0,
+    };
+    blossom_chest::create(cx.world, group, ConfigId(config_id), chest).map_err(|error| {
+        ScriptError::BadArgument {
+            name: "config_id",
+            message: error.to_string(),
+        }
+    })?;
+
+    let notify = BlossomChestCreateNotify {
+        refresh_id: plan.refresh_id,
+        circle_camp_id: plan.camp_id,
+        ..BlossomChestCreateNotify::default()
+    };
+    send(
+        cx.world,
+        Recipient::Players(viewers(cx.world, group)),
+        notify,
+    );
+    Ok(0)
+}
+
 /// Official `Scene::findGroup`, 0 the context's own, and the group's owner.
 fn camp_group(cx: &mut ScriptCx, group_id: u32) -> Result<(Entity, GroupId, Entity), ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
@@ -131,15 +180,18 @@ fn send_schedule(world: &mut World, group: Entity, owner: Entity, id: GroupId) {
     let Some(info) = blossom::schedule_info(world, owner, id) else {
         return;
     };
-    let viewers = world
-        .get::<GroupViewers>(group)
-        .map(|viewers| viewers.uids().collect())
-        .unwrap_or_default();
     let notify = WorldOwnerBlossomScheduleInfoNotify {
         schedule_info: Some(info),
         ..WorldOwnerBlossomScheduleInfoNotify::default()
     };
-    send(world, Recipient::Players(viewers), notify);
+    send(world, Recipient::Players(viewers(world, group)), notify);
+}
+
+fn viewers(world: &World, group: Entity) -> Vec<Uid> {
+    world
+        .get::<GroupViewers>(group)
+        .map(|viewers| viewers.uids().collect())
+        .unwrap_or_default()
 }
 
 fn no_camp(id: GroupId) -> ScriptError {
@@ -161,7 +213,14 @@ mod tests {
     use open_shen_ecs::prelude::Recipient;
     use open_shen_proto::game::WorldOwnerBlossomScheduleInfoNotify;
 
-    use crate::testing::{CAMP, Harness, OWNER, REFRESH};
+    use open_shen_feature_exploration::blossom::Blossoms;
+    use open_shen_proto::game::BlossomChestCreateNotify;
+    use open_shen_world_gadget::blossom_chest::BlossomChest;
+    use open_shen_world_group::group::MemberKind;
+
+    use crate::testing::{
+        BLOSSOM_CHEST, BLOSSOM_DROP, CAMP, CAMP_GROUP, CHEST_CONFIG, Harness, OWNER, REFRESH,
+    };
 
     #[test]
     fn blossom_reads_answer_the_owners_camp_and_0_for_a_group_without_one() {
@@ -261,5 +320,41 @@ mod tests {
 
         assert_eq!(harness.call(), ["-1", "-1", "-1"]);
         assert_eq!(harness.camp().round, 1);
+    }
+
+    #[test]
+    fn create_blossom_chest_is_minus_one_before_the_camp_finishes_then_creates_the_chest() {
+        let mut harness = Harness::new(&format!(
+            "Record(context, ScriptLib.CreateBlossomChestByGroupId(context, 0, {CHEST_CONFIG}))"
+        ));
+        assert_eq!(harness.call(), ["-1"]);
+        harness.put_camp();
+        assert_eq!(harness.call(), ["-1"]);
+
+        let owner = harness.owner();
+        let mut blossoms = harness.world.get_mut::<Blossoms>(owner).unwrap();
+        let camp = blossoms.refreshes.get_mut(&REFRESH).unwrap();
+        camp.camps.get_mut(&CAMP).unwrap().progress = 2;
+        assert_eq!(harness.call(), ["0"]);
+
+        let group = harness.group(CAMP_GROUP);
+        let gadget = harness.member(group, MemberKind::Gadget, CHEST_CONFIG);
+        let chest = harness.world.get::<BlossomChest>(gadget).unwrap();
+        assert_eq!(
+            (chest.blossom_chest_id, chest.drop),
+            (BLOSSOM_CHEST, BLOSSOM_DROP)
+        );
+        assert_eq!(chest.refresh_id, REFRESH);
+        assert_eq!(chest.qualify, [OWNER].into());
+        assert_eq!(chest.remain, [OWNER].into());
+        let sent = harness.sent::<BlossomChestCreateNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Players(vec![OWNER]));
+        assert_eq!(
+            (sent[0].1.refresh_id, sent[0].1.circle_camp_id),
+            (REFRESH, CAMP)
+        );
+
+        assert_eq!(harness.call(), ["-1"]);
     }
 }

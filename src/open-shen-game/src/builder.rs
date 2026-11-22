@@ -63,6 +63,8 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_feature_ugc::PLUGIN,
         #[cfg(feature = "feature-widget")]
         open_shen_feature_widget::PLUGIN,
+        #[cfg(feature = "script-feature-widget")]
+        open_shen_script_feature_widget::PLUGIN,
     ]
 }
 

@@ -17,7 +17,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays), `ExplorationTables` for `Area::Exploration`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
-  `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`).
+  `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`) and `capture_tags`
+  (official `getMonsterTagsSet`).
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
   pack path, gadget configs by name (`BinOutput/Gadget/**`, the first in path order kept), level
   entity configs by name (`BinOutput/LevelEntity/**`, the same rule), the
@@ -99,7 +100,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `AvatarTables.open_configs`.
 - `binout/widget.rs`: `WidgetTables` for `Area::Widget`: `ConfigWidgetNew.json`'s `WidgetRow`s by
   material (`$type`, the legacy `ConfigWidget.json` `$type` of the same material, `cdGroup`,
-  `WidgetOccupyTag`s, the kind fields) and `CdGroupRow`s, the lunch box revive and heal sets;
+  `WidgetOccupyTag`s, the kind fields, `captureTagArray`) and `CdGroupRow`s, the lunch box revive and heal sets;
   either file absent loads empty.
 - `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
   and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z, not the 0.001-tolerant
@@ -125,7 +126,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/activity.rs`: `NewActivityType` and `NewActivityCondType` with their 3.4 codes,
   `NewActivityRow`, `ActivityCondRow` (the 7.2 scrambled `param` key read as an alias),
   `ActivityWatcherRow`, `ScoreRewardRow`, `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
-  scrambled `chestGroupId` read as an alias) and `ActivityTables`, all six files optional.
+  scrambled `chestGroupId` read as an alias), `CoinCollectSkillRow` (7.2's scrambled
+  `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow` and `ActivityTables`, all eight
+  files optional.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
@@ -159,7 +162,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/exploration.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,
   `BlossomRefreshCond`s without padding, `BlossomRefreshType` with its 3.4 code,
   `BlossomRewardType`), `BlossomCampRow`, `BlossomOpenRow`, `BlossomSectionOrderRow`,
-  `BlossomChestRow` (resin under `FLMNDHDGGPC`), `ReviseLevelGrowRow`,
+  `BlossomChestRow` (resin under `FLMNDHDGGPC`, its refresh type, and a chest gadget left 0
+  until 7.2's key is verified), `ReviseLevelGrowRow`,
   `CityLevelupRow` (`WorldAreaAction`s without padding),
   `OfferingLevelRow` (`OfferingActionType`), `OfferingVersionRow`, `OfferingOpenStateRow`
   (`OfferingMaxLevelLimit`), `ExploreAreaTotalRow` (with `reputationRatio`),
@@ -195,8 +199,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   level row's reward, store caps and craft slot count, comfort levels, furniture types, furniture
   make, event (`HomeEventType`) and wood (`WoodMaterial` triples) rows for 075.
 - `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow`,
-  `HuntingRegionRow`, `HuntingGroupRow` and their `HuntingDifficulty` (with its 3.4 code),
-  `HuntingPointType` and `HuntingPosType`.
+  `HuntingRegionRow`, `HuntingGroupRow`, the clue spawns' `HuntingClueMonsterRow` and
+  `HuntingClueGatherRow`, and their `HuntingDifficulty` (with its 3.4 code), `HuntingPointType`
+  and `HuntingPosType`.
 - `excel/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s and
   the 7.2 associate list), `InferenceConclusionRow`, and `InferenceTables` with official's page,
   word, conclusion and parent lookups.
@@ -223,7 +228,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `flat_props` (official base prop map order), `MonsterCurveRow`,
   `MonsterDescribeRow`, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id, `EnvAnimalWeightRow` with
-  `EnvAnimalWeight`; the monster and gather rows keep `exclude_weathers` raw.
+  `EnvAnimalWeight`; the monster and gather rows keep `exclude_weathers` raw; `CaptureRow` with
+  `CaptureTag` (the obfuscated 7.2 spelling read as aliases).
 - `excel/npc.rs`: `NpcRow`, the id alone.
 - `excel/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests, start quest and start time.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,

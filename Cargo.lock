@@ -2766,6 +2766,7 @@ dependencies = [
  "open-shen-resources",
  "open-shen-script-feature-activity",
  "open-shen-script-feature-exploration",
+ "open-shen-script-feature-widget",
  "open-shen-script-player-quest",
  "open-shen-script-world-ability",
  "open-shen-script-world-dungeon",
@@ -3222,6 +3223,7 @@ dependencies = [
  "open-shen-script",
  "open-shen-script-feature-activity",
  "open-shen-script-feature-exploration",
+ "open-shen-script-feature-widget",
  "open-shen-script-player-quest",
  "open-shen-script-world-ability",
  "open-shen-script-world-dungeon",
@@ -3613,6 +3615,22 @@ dependencies = [
  "open-shen-world-group",
  "open-shen-world-scene",
  "tracing",
+]
+
+[[package]]
+name = "open-shen-script-feature-widget"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-feature-widget",
+ "open-shen-lua",
+ "open-shen-proto",
+ "open-shen-resources",
+ "open-shen-script",
+ "open-shen-types",
+ "open-shen-world-group",
+ "open-shen-world-scene",
 ]
 
 [[package]]

@@ -254,6 +254,7 @@ entry exists its consumer runs on its configured fallback.
 | `TribalReputationExcelConfigData`, `TribalReputationLevelExcelConfigData`, `TribalReputationExploreExcelConfigData`, `TribalReputationQuestExcelConfigData`, `TribalReputationEntranceExcelConfigData` | `APMMIEAGIDA` | `tribeId` | added, located, recovered (the one field every tribal table shares; values 1 to 6 group each tribe's rows; post-3.4, so no 3.4 name) | 069 |
 | `HomeworldLevelExcelConfigData` | `EMPOBPPEDJI`, `MOJLHFEFMBB` | `furnitureMakeSlotCount`, `deployNpcCount` | added, located through the 3.4 names (1 to 9 and 15 at level 10; 1 to 8, which AstaPS-Resource's `deployNpcCount` matches level for level) | 075, 052 |
 | `DailyDungeonConfigData` | `CHGDPBMNDEF` | `saturday` | located by shape: equal to `wednesday` on all 64 7.2 rows, as Monday and Thursday, Tuesday and Friday pair up on every row, while the other three obfuscated keys equal `sunday` on all 64; not yet in the map, 017 reads it through an alias meanwhile | 050 |
+| `CaptureExcelConfigData` | `OHMCGGDDLFI`, `EHFBCOGJBMG` | `captureTagConfig`, `captureType` | located by value: AstaPS-Resource's 150 named rows match 7.2's on every monster, tag type, `dropID` and `itemID` (7.2 adds 28021603); not yet in the map, 017 reads them through aliases meanwhile | 072, 053 |
 | `WidgetNew/ConfigWidgetNew.json` | hashed `$type` values | the class names | value-only entries recovered from the 7.2 client | 072 |
 | `LevelDesign/Routes` | `_name`, `_points`, `_pos` | `name`, `points`, `pos` | located (3.4 `ConfigLevelRoute` field names; 23 7.2 routes already spell them so) | 048 |
 | `GCGWeekRefreshExcelConfigData`, the card game scene distribution tables | obfuscated | the 3.4 names in `gcg_week_challenge.cpp`, `gcg_tavern_scene_builder.cpp` | to locate through the 3.4 names | 074 |
@@ -1105,3 +1106,8 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   `V3_0/Activity_TreasureSeelie`; `FLCEHMHBBLC` holds three config ids of that group
   (`chestConfigIdList`) and `BDFHBDDOOAE` one more (`playRegionConfigId`). Not yet in the map;
   017 reads `chestGroupId` through an alias meanwhile (062, 053).
+- [11-21-2026] (23:34:53) For the "Entries server plans need" table, from 017's batch 5 line:
+  `CoinCollectSkillExcelConfigData`, `BBMGMBFLGFE`, `rechargeSpeedFaster`, a candidate by value
+  only (true on exactly AstaPS-Resource's rows 1, 2, 3 and 6 with the named key). Pending
+  verification from the 7.2 client's deserializer; until then 017 reads the field as false;
+  consumer 053.
