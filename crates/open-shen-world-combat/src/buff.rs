@@ -429,6 +429,11 @@ fn del_team_buff(world: &mut World, player: Entity, doomed: impl Fn(&World, Buff
     }
 }
 
+/// Official `PlayerAvatarComp::delTeamBuff` for one id.
+pub fn del_team_buff_id(world: &mut World, player: Entity, buff: BuffId) {
+    del_team_buff(world, player, |_, id| id == buff);
+}
+
 /// Official `PlayerAvatarComp::delAllBuffs`: the team buffs, then every buff of the field avatars.
 pub fn del_all_buffs(world: &mut World, player: Entity) {
     if let Some(mut team) = world.get_mut::<TeamBuffs>(player) {

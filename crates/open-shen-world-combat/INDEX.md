@@ -15,7 +15,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `StaminaCompBin` and `ShareCdCompBin`; pinned by `proto/schema.lock`.
 - `src/buff.rs`: Server buffs, official `BuffComp` and the team buffs of `PlayerAvatarComp`:
   `ServerBuffs` on each avatar, `TeamBuffs` and the buff uid on the player, `add_avatar_buff`,
-  `add_team_buff` (refresh, extend and stack, the group delete), `del_all_buffs` (official
+  `add_team_buff` (refresh, extend and stack, the group delete), `del_team_buff_id`, `del_all_buffs` (official
   `delAllBuffs`: the team buffs and every buff of the field avatars), expiry on the player's game clock,
   `ServerBuffChangeNotify`, team buffs following `SceneTeamChanged`, paused on `LeftScene` and
   resumed by the `InfoHooks::joined` entry, `server_buff_list` in the appear infos and life state
