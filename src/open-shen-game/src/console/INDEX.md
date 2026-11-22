@@ -36,7 +36,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   - [ ] **In-game:** type `killall @<uid>` on stdin once to clear what is in sight, then
     `spawn monster 21010101 3 @<uid>`, then `killall @<uid>` again without moving; the reply says
     `killed 3 monsters` and the three hilichurls fall and fade out.
-  - [ ] **In-game:** type `tp 1564 255 -1636 3 @<uid>`, pick the worktop option on the seal of
+  - [x] **In-game:** type `tp 1564 255 -1636 3 @<uid>`, pick the worktop option on the seal of
     group 133001106, and type `killall 133001275 @<uid>` as each wave appears; every kill raises
     the seal's count, it reaches 10 of 10 and the seal opens.
   - [ ] **In-game:** use every team member's burst so all four burst icons are empty, then type

@@ -48,7 +48,7 @@ battles on seal gadgets.
   `SealBattleBeginNotify`, `SealBattleProgressNotify`, `SealBattleEndNotify`,
   `EVENT_SEAL_BATTLE_END`, and the losses on leaving, a lone team's death, a missing avatar on
   the scene-owned tick, or the gadget despawning (at once, `SealWatch`).
-  - [ ] **In-game:** `prop player_world_level 0` (the wave of group 133001275 then spawns at
+  - [x] **In-game:** `prop player_world_level 0` (the wave of group 133001275 then spawns at
     its own levels 12 to 18), `tp 1564 254 -1641 3`, and pick "Into the Fray" on worktop 1817 of
     group 133001106 (x 1564, z -1641); the progress ring appears around the seal at its 18 m
     radius with a 0 of 10 count and a timer counting down from 100 seconds, a kill of the wave
