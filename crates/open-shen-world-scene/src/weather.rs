@@ -164,7 +164,7 @@ pub fn open_weather_area(
     Ok(())
 }
 
-/// Official `Scene::removeWeatherArea`: the whole weather area closes, and its players look again.
+/// Official `Scene::removeWeatherArea`: the area closes, drops its GM climate, players look again.
 pub fn close_weather_area(
     world: &mut World,
     scene: SceneId,
@@ -177,6 +177,10 @@ pub fn close_weather_area(
     let weather_area = weather_area_id(world, area)?;
     areas.closed.insert(weather_area);
     store_weather_areas(world, scene, areas);
+
+    if let Some(mut forced) = world.get_resource_mut::<ForcedClimates>() {
+        forced.0.remove(&area);
+    }
 
     let standing = players_in(world, scene).into_iter().filter(|&player| {
         world
@@ -616,6 +620,9 @@ mod tests {
         assert_eq!(harness.world.get::<PlayerWeather>(owner), Some(&rainy));
         assert_eq!(sent_weather(&mut harness), [(testing::RAINY.0, 3, 0)]);
 
+        force_climate(&mut harness.world, owner, Some(ClimateType(5)));
+        harness.clear_sent();
+
         close_weather_area(&mut harness.world, SceneId(3), testing::RAINY).unwrap();
         let outside = PlayerWeather {
             prev: rainy.prev,
@@ -623,6 +630,10 @@ mod tests {
         };
         assert_eq!(harness.world.get::<PlayerWeather>(owner), Some(&outside));
         assert_eq!(sent_weather(&mut harness), [(0, 0, 0)]);
+
+        open_weather_area(&mut harness.world, SceneId(3), testing::RAINY).unwrap();
+        assert_eq!(harness.world.get::<PlayerWeather>(owner), Some(&rainy));
+        assert_eq!(sent_weather(&mut harness), [(testing::RAINY.0, 3, 0)]);
     }
 
     #[test]
