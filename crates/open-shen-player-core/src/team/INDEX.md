@@ -10,9 +10,10 @@ The `player-core/teams` part: team presets and the active team written into the 
 ---
 
 - `active.rs`: `active_avatars`, `fill_avatar_data` (the team fields of `AvatarDataNotify`, the
-  temp list of trial avatars included), `TeamMode` and `mode` (quest lock over co-op team over
-  preset; co-op whenever `WorldFacts::in_mp`), `MpTeam` with its own lead and `set_mp_team`
-  (official `onChangeMpTeamAvatarReq` past its scene checks; co-op starts on a snapshot of the
+  temp list of trial avatars included), `TeamMode` and `mode` (specified over quest lock over
+  co-op team over preset; co-op whenever `WorldFacts::in_mp`), `MpTeam` with its own lead and
+  `set_mp_team` (official `onChangeMpTeamAvatarReq` past its scene checks; co-op starts on a
+  snapshot of the
   selected team, dropped on leaving co-op), `write_active` (the mode's list led by its lead; for
   a preset official `getAvatarTeamWithTempAvatar`: the preset less avatars a trial stands in for,
   then the trial avatars; a lock or co-op list with no avatar left falls back to it),
@@ -66,3 +67,11 @@ The `player-core/teams` part: team presets and the active team written into the 
     screen and Pyro attack rises, and swapping one out removes it.
   - [ ] **In-game:** 2001 step 200102 with the traveler and one Anemo avatar in a team of four;
     the Anemo resonance shows once the traveler turns Anemo.
+- `specified.rs`: `SpecifiedTeam` (unsaved), `specified_avatars` (official
+  `initEnterSceneAvatar`'s `specified_avatar_list` pick: each listed id's formal avatar in list
+  order, cut to `max_specified_avatar_num`), `set_specified` (the pick leads `ActiveTeam` as
+  `TeamMode::Specified`, over a quest lock; none owned drops the list), `enter_scene` (world-scene's
+  `joining` hook: the entered scene row's list, before the field is placed), `is_specified`.
+  - [ ] **In-game:** with quest 35721 running and a full team, `tp 2252 216 -888 3` into dungeon
+    2004 of quest 357 (scene 20020); the party shows only the traveler, and after leaving the
+    domain the full team is back.

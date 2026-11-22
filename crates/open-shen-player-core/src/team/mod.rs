@@ -7,6 +7,7 @@ pub mod lock;
 mod persist;
 mod presets;
 pub mod resonance;
+pub mod specified;
 
 use std::collections::BTreeMap;
 use std::time::Duration;

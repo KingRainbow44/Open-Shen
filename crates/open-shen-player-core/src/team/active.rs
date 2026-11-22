@@ -8,7 +8,7 @@ use tracing::warn;
 
 use super::facts::WorldFacts;
 use super::presets::{check_can_take_field, check_change_current};
-use super::{TeamId, TeamPreset, TeamRules, Teams, lock};
+use super::{TeamId, TeamPreset, TeamRules, Teams, lock, specified};
 use crate::avatar;
 
 /// Which list `ActiveTeam` shows, in priority order from the last.
@@ -17,6 +17,7 @@ pub enum TeamMode {
     Preset(TeamId),
     Mp,
     QuestLock,
+    Specified,
 }
 
 /// Official keeps no co-op team, only the scene team share `ChangeMpTeamAvatarReq` writes.
@@ -27,6 +28,9 @@ pub struct MpTeam {
 }
 
 pub fn mode(world: &World, player: Entity) -> TeamMode {
+    if specified::is_specified(world, player) {
+        return TeamMode::Specified;
+    }
     if lock::is_locked(world, player) {
         return TeamMode::QuestLock;
     }
@@ -169,6 +173,11 @@ pub(crate) fn write_active(world: &mut World, player: Entity) {
     };
 
     let (listed, lead) = match mode(world, player) {
+        TeamMode::Specified => {
+            let team = world.get::<specified::SpecifiedTeam>(player);
+            let guids = team.map_or(&[][..], |team| &team.guids);
+            (resolve(world, player, guids), team.map(|team| team.lead))
+        }
         TeamMode::QuestLock => {
             let lock = world.get::<lock::QuestTeamLock>(player);
             let guids = lock.map_or(&[][..], |lock| &lock.guids);
@@ -259,9 +268,14 @@ pub(crate) fn write_active_without(world: &mut World, player: Entity, gone: &[Gu
     }
 }
 
-/// Official `changeCurAvatar`: the lock or co-op lead, and the preset's when it lists `guid`.
+/// Official `changeCurAvatar`: the mode's own lead, and the preset's when it lists `guid`.
 pub(super) fn set_lead(world: &mut World, player: Entity, guid: Guid) {
     match mode(world, player) {
+        TeamMode::Specified => {
+            if let Some(mut team) = world.get_mut::<specified::SpecifiedTeam>(player) {
+                team.lead = guid;
+            }
+        }
         TeamMode::QuestLock => {
             if let Some(mut lock) = world.get_mut::<lock::QuestTeamLock>(player) {
                 lock.lead = guid;
