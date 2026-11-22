@@ -484,7 +484,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetGroupTempValue" Group CORE Official M2 Zero;
     "SetGroupVariableValue" Group CORE Official M2 Zero;
     "SetGroupVariableValueByGroup" Group CORE Official M2 Zero;
-    "SetHandballGalleryBallPosAndRot" Play PLAY Official M8 Zero;
+    "SetHandballGalleryBallPosAndRot" Play PLAY Official M8 MinusOne;
     "SetIsAllowUseSkill" Player ABILITY Official M3 Zero;
     "SetLanternRiteValue" Activity STUB Official M8 Zero;
     "SetLimitOptimization" Scene CORE Official M2 Zero;
@@ -501,7 +501,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetPlayerEyePointStream" Player CORE Official M6 Zero;
     "SetPlayerGroupVisionType" Player CORE Official M6 Zero;
     "SetPlayerInteractOption" Player CORE Official M2 Zero;
-    "SetPlayerStartGallery" Play PLAY Official M8 Zero;
+    "SetPlayerStartGallery" Play PLAY Official M8 MinusOne;
     "SetRegionalPlayVarValue" Activity STUB Official M8 Zero;
     "SetRogueCellState" Activity STUB Official M8 Zero;
     "SetSceneMultiStagePlayUidValue" Play PLAY Official M8 Zero;
