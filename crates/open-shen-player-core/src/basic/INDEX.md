@@ -104,11 +104,11 @@ daily reset, registration time, guids, born data, the login burst and the save e
   - [ ] **In-game:** with original resin below 200, open the resin menu and wait eight minutes;
     the counter rises by one and its timer restarts. Log out for sixteen minutes and back in; two
     more are added and the menu shows the regen timer at once.
-  - [ ] **In-game:** with resin under 200 (as the 7.2 protocol check), run `give 201 160` if the
+  - [x] **In-game:** with resin under 200 (as the 7.2 protocol check), run `give 201 160` if the
     Primogems are under 50, open the map and click the resin counter, then press Buy; resin rises
     by 60, Primogems drop by 50, and the panel shows 1 purchase made today with 100 as the next
     price.
-  - [ ] **In-game:** buy resin six times in one day (`give 201 1000` first), then press Buy again;
+  - [x] **In-game:** buy resin six times in one day (`give 201 1000` first), then press Buy again;
     the panel shows no purchases left and refuses with the client's own message, and the gate
     trace shows no seventh `BuyResinReq`.
 - `testing.rs`: Test-only `Harness`, a world with the plugin and one restored player, over a
