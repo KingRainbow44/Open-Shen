@@ -15,9 +15,9 @@ use open_shen_proto::game::{
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, ActivityTables, AvatarTables,
     CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, DropTables, DungeonRow,
-    DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow, ItemTables, MonsterTables,
-    NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable, TrialAvatarRow,
-    WeaponTables,
+    DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow, HideAndSeekMapRow,
+    HideAndSeekTables, ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
+    Table as ResourceTable, TrialAvatarRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, LifeState, PlayerDieType,
@@ -66,6 +66,17 @@ pub(crate) const HANDBALL: GalleryId = GalleryId(9001);
 pub(crate) const FOOTBALL: GalleryId = GalleryId(28009);
 /// A `DUNGEON_CHAR_AMUSEMENT` row on scene 3.
 pub(crate) const DUNGEON: DungeonId = DungeonId(5311);
+/// A hide and seek map on group 9, its born points 902 to 905, `HIDE_GALLERY`.
+pub(crate) const HIDE_MAP: u32 = 1_001_039;
+/// Scene 3, a `GALLERY_TYPE_HIDE_AND_SEEK` row with no duration.
+pub(crate) const HIDE_GALLERY: GalleryId = GalleryId(7055);
+/// Group 9's points 902 to 905, `HIDE_MAP`'s transport points.
+pub(crate) const BORN_POINTS: [Vec3; 4] = [
+    Vec3::new(100.0, 0.0, 100.0),
+    Vec3::new(110.0, 0.0, 100.0),
+    Vec3::new(120.0, 0.0, 100.0),
+    Vec3::new(130.0, 0.0, 100.0),
+];
 /// Char amusement stage 3, whose first level 13 lends no trial avatar.
 pub(crate) const NO_TRIAL_STAGE: u32 = 3;
 /// `TIMED`'s `abilityGroupList`.
@@ -82,7 +93,13 @@ const START: UnixMillis = UnixMillis(1_700_000_000_000);
 /// Group 9 records gallery, seal and multistage events with params; holds the seal gadget.
 const CONTROL_SCRIPT: &str = r#"
 gadgets = { { config_id = 91, gadget_id = 70210001, pos = { x = 10, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 } }
-points = { { config_id = 901, pos = { x = 30, y = 5, z = 40 }, rot = { x = 0, y = 180, z = 0 } } }
+points = {
+    { config_id = 901, pos = { x = 30, y = 5, z = 40 }, rot = { x = 0, y = 180, z = 0 } },
+    { config_id = 902, pos = { x = 100, y = 0, z = 100 }, rot = { x = 0, y = 90, z = 0 } },
+    { config_id = 903, pos = { x = 110, y = 0, z = 100 }, rot = { x = 0, y = 90, z = 0 } },
+    { config_id = 904, pos = { x = 120, y = 0, z = 100 }, rot = { x = 0, y = 90, z = 0 } },
+    { config_id = 905, pos = { x = 130, y = 0, z = 100 }, rot = { x = 0, y = 90, z = 0 } },
+}
 triggers = {
     { config_id = 1, name = "start", event = EventType.EVENT_GALLERY_START, source = "", action = "action_record", trigger_count = 0 },
     { config_id = 2, name = "stop", event = EventType.EVENT_GALLERY_STOP, source = "", action = "action_record", trigger_count = 0 },
@@ -138,6 +155,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::CharAmusementTeamSwitch>);
         r.on_event(record::<crate::GalleryStarted>);
         r.on_event(record::<crate::GallerySettled>);
+        r.on_event(record::<crate::HideAndSeekEnded>);
         r.on_event(record::<crate::SealBattleEnded>);
     },
 };
@@ -241,6 +259,7 @@ fn galleries() -> Vec<GalleryRow> {
         luminance(LUMINANCE),
         row(HANDBALL, "GALLERY_TYPE_HANDBALL", BIG_WORLD),
         row(FOOTBALL, "GALLERY_TYPE_CHAR_AMUSE_FOOT_BALL", BIG_WORLD),
+        row(HIDE_GALLERY, "GALLERY_TYPE_HIDE_AND_SEEK", BIG_WORLD),
     ]
 }
 
@@ -288,6 +307,21 @@ pub(crate) fn char_amusement() -> CharAmusementTables {
     }
 }
 
+fn hide_and_seek() -> HideAndSeekTables {
+    let map = HideAndSeekMapRow {
+        id: HIDE_MAP,
+        gallery_id: HIDE_GALLERY.0,
+        group_id: CONTROL_GROUP,
+        scene_id: BIG_WORLD,
+        duration_list: vec![10, 70, 40, 240, 20],
+        transport_point_list: vec![902, 903, 904, 905],
+    };
+    HideAndSeekTables {
+        maps: ResourceTable::from_rows("maps", vec![map]).unwrap(),
+        ..HideAndSeekTables::default()
+    }
+}
+
 /// Every test group, each with one target ability the test pack has no config for.
 fn ability_groups() -> AbilityGroupTable {
     let names = [START_GROUP, TEAM_START_GROUP, PICKS[0], PICKS[1], TEAM_PICK];
@@ -319,6 +353,7 @@ fn pack() -> ResourcePack {
     });
     pack.set_activity(ActivityTables {
         char_amusement: char_amusement(),
+        hide_and_seek: hide_and_seek(),
         ..ActivityTables::default()
     });
     pack.set_weapon(WeaponTables::default());
@@ -345,9 +380,11 @@ fn pack() -> ResourcePack {
     pack
 }
 
-fn sources() -> Vec<(String, Vec<u8>)> {
+/// `dynamic` marks group 9 `dynamic_load`, so it loads only while registered.
+fn sources(dynamic: bool) -> Vec<(String, Vec<u8>)> {
     let scene = BIG_WORLD.0;
     let group = CONTROL_GROUP.0;
+    let dynamic_load = if dynamic { ", dynamic_load = true" } else { "" };
     let files = [
         (
             format!("Scene/{scene}/scene{scene}.lua"),
@@ -355,7 +392,9 @@ fn sources() -> Vec<(String, Vec<u8>)> {
         ),
         (
             format!("Scene/{scene}/scene{scene}_block1.lua"),
-            format!("groups = {{ {{ id = {group}, pos = {{ x = 10, y = 0, z = 10 }} }} }}"),
+            format!(
+                "groups = {{ {{ id = {group}, pos = {{ x = 10, y = 0, z = 10 }}{dynamic_load} }} }}"
+            ),
         ),
         (
             format!("Scene/{scene}/scene{scene}_group{group}.lua"),
@@ -392,7 +431,16 @@ pub(crate) struct Harness {
 impl Harness {
     /// The owner logged in at scene 3's born point, (10, 0, 10), with one avatar.
     pub fn new() -> Self {
-        let cache = ScriptCache::preload(sources());
+        Self::build(false)
+    }
+
+    /// As `new`, with group 9 `dynamic_load`.
+    pub fn with_dynamic_control_group() -> Self {
+        Self::build(true)
+    }
+
+    fn build(dynamic: bool) -> Self {
+        let cache = ScriptCache::preload(sources(dynamic));
         let sandbox = SandboxSpec {
             constants: [
                 open_shen_world_group::consts::SANDBOX_TABLES,

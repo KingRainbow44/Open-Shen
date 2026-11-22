@@ -1,0 +1,176 @@
+//! Official `HideAndSeekActivity`'s play counter and default skills, the parts scripts read.
+
+use std::collections::BTreeMap;
+
+use open_shen_ecs::prelude::*;
+use open_shen_resources::{HideAndSeekCamp, HideAndSeekSlot, NewActivityType, ResourcePack};
+use open_shen_types::Retcode;
+
+use crate::dungeon_context::opening_of_type;
+use crate::ids::ActivityId;
+use crate::kind::ActivityKind;
+
+pub(crate) const KIND: ActivityKind = ActivityKind {
+    on_start: forget,
+    on_settle: forget,
+    ..ActivityKind::base(NewActivityType::Hideandseek)
+};
+
+/// Official `play_index_`, `cur_map_id_` and `is_in_play_`: runtime only, as official.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HideAndSeekState {
+    pub play_index: u32,
+    pub cur_map_id: u32,
+    pub in_play: bool,
+}
+
+#[derive(Component, Clone, Debug, Default)]
+pub struct HideAndSeekStates(BTreeMap<ActivityId, HideAndSeekState>);
+
+/// Official `findOpenningActivity<HideAndSeekActivity>`.
+pub fn opening_hide_and_seek(world: &World, player: Entity) -> Option<ActivityId> {
+    opening_of_type(world, player, NewActivityType::Hideandseek).map(|(activity, _)| activity)
+}
+
+pub fn state(world: &World, player: Entity, activity: ActivityId) -> HideAndSeekState {
+    let states = world.get::<HideAndSeekStates>(player);
+    states
+        .and_then(|states| states.0.get(&activity).copied())
+        .unwrap_or_default()
+}
+
+/// Runs `f` on the activity's state, made on first use; none without the player.
+fn update<R>(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    f: impl FnOnce(&mut HideAndSeekState) -> R,
+) -> Option<R> {
+    let mut entity = world.get_entity_mut(player).ok()?;
+    let mut states = entity.entry::<HideAndSeekStates>().or_default();
+    Some(f(states.get_mut().0.entry(activity).or_default()))
+}
+
+/// Official `initHideAndSeekPlay`'s counter: refused in play, else the next play index.
+pub fn next_play_index(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+) -> Result<u32, Retcode> {
+    let counted = update(world, player, activity, |state| {
+        if state.in_play || state.cur_map_id != 0 {
+            return Err(Retcode::FAIL);
+        }
+        state.play_index += 1;
+        Ok(state.play_index)
+    });
+    counted.unwrap_or(Err(Retcode::FAIL))
+}
+
+pub fn set_in_play(world: &mut World, player: Entity, activity: ActivityId, map_id: u32) {
+    update(world, player, activity, |state| {
+        state.cur_map_id = map_id;
+        state.in_play = true;
+    });
+}
+
+/// Official `onHideAndSeekEnd` on the opening activity.
+pub fn end_play(world: &mut World, player: Entity) {
+    let Some(activity) = opening_hide_and_seek(world, player) else {
+        return;
+    };
+    update(world, player, activity, |state| {
+        state.cur_map_id = 0;
+        state.in_play = false;
+    });
+}
+
+/// Official `getPersonal{Hunter,Hider}SkillGalleryIndexVec`; none for a slot without an index.
+pub fn skill_gallery_indexes(
+    data: &ResourcePack,
+    activity: ActivityId,
+    camp: HideAndSeekCamp,
+) -> Option<Vec<u32>> {
+    if !matches!(camp, HideAndSeekCamp::Hunter | HideAndSeekCamp::Prey) {
+        return None;
+    }
+    let tables = &data.activity().hide_and_seek;
+    let index = |slot| {
+        let skill = tables.default_skill(activity.0, camp, slot)?;
+        tables.skills.get(skill)?.gallery_ability_group_index
+    };
+    HideAndSeekSlot::PERSONAL.into_iter().map(index).collect()
+}
+
+/// Official `onClear`.
+fn forget(world: &mut World, player: Entity, activity: ActivityId) {
+    if let Some(mut states) = world.get_mut::<HideAndSeekStates>(player) {
+        states.0.remove(&activity);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_resources::ActivityTables;
+
+    use super::*;
+    use crate::testing::*;
+
+    fn id() -> ActivityId {
+        ActivityId(HIDE_AND_SEEK)
+    }
+
+    #[test]
+    fn the_counter_counts_each_play_and_refuses_while_one_runs() {
+        let mut harness = Harness::open(HIDE_AND_SEEK);
+        let player = harness.player;
+        let world = &mut harness.world;
+        assert_eq!(opening_hide_and_seek(world, player), Some(id()));
+        assert_eq!(state(world, player, id()), HideAndSeekState::default());
+
+        assert_eq!(next_play_index(world, player, id()), Ok(1));
+        assert_eq!(next_play_index(world, player, id()), Ok(2));
+        set_in_play(world, player, id(), 1_001_039);
+        assert_eq!(next_play_index(world, player, id()), Err(Retcode::FAIL));
+        let held = state(world, player, id());
+        assert_eq!(
+            (held.play_index, held.cur_map_id, held.in_play),
+            (2, 1_001_039, true)
+        );
+
+        end_play(world, player);
+        assert_eq!(next_play_index(world, player, id()), Ok(3));
+    }
+
+    #[test]
+    fn a_new_schedule_starts_the_counter_over() {
+        let mut harness = Harness::open(HIDE_AND_SEEK);
+        let player = harness.player;
+        next_play_index(&mut harness.world, player, id()).unwrap();
+
+        harness.apply_next(vec![month(2, HIDE_AND_SEEK)]);
+
+        let player = harness.player;
+        assert_eq!(state(&harness.world, player, id()).play_index, 0);
+        let banner = Harness::open(BANNER);
+        assert_eq!(opening_hide_and_seek(&banner.world, banner.player), None);
+    }
+
+    #[test]
+    fn the_indexes_follow_each_slot_default_and_none_without_one() {
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_activity(ActivityTables {
+            hide_and_seek: hide_and_seek_tables(),
+            ..ActivityTables::default()
+        });
+
+        let indexes = |activity, camp| skill_gallery_indexes(&pack, ActivityId(activity), camp);
+        assert_eq!(
+            indexes(HIDE_AND_SEEK, HideAndSeekCamp::Hunter),
+            Some(vec![111, 103, 105])
+        );
+        assert_eq!(indexes(HIDE_AND_SEEK, HideAndSeekCamp::Prey), None);
+        assert_eq!(indexes(HIDE_AND_SEEK, HideAndSeekCamp::Ghost), None);
+        assert_eq!(indexes(BANNER, HideAndSeekCamp::Hunter), None);
+    }
+}

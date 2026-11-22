@@ -776,6 +776,31 @@ pub fn modify_reward_by_talent(world: &mut World, player: Entity, pool_city: Cit
   one and `StopFishing` answers official's codes with nothing to leave; the exit waits on the
   fish pool.
 
+### `regional_play`, not built
+
+Official `PlayerRegionalPlayComp` (death zones, regional play vars and the death zone, light
+stone and Michiae Matsuri plays) belongs here, on the world owner for death zones (orchestrator
+answer of 11-22-2026, pending human review). It is not built: every part of it is created from
+two server-only configs (`079#death-zone-and-regional-play-configs`), and without them official
+holds an empty death zone map, no play and empty var maps. 053's six bindings answer official's
+values for that state from `open-shen-script-feature-exploration`, with no record here.
+
+Client recovery, not 079: the zone ids and each zone's `polygonList` are client data. The pack's
+`Scene/3/scene3_common_polygons.json` holds 43 `DeathZone` polygons with height borders (300209,
+330101 to 331506, 7300101 and 7300201), and the client's scene sector volumes carry a
+`deathZoneId` per environment volume (`SECTR_VolumeEnvironmentDeathZoneData`), in scene assets the
+pack does not extract (task under Tasks). The pack alone suggests the mapping: 311 of the 328
+caller groups' block positions lie inside exactly one polygon (height borders applied), 17 inside
+none, and the one id a script names, 330111 (`V3_0/Boss_Marana.lua`), is the polygon holding that
+script's group 133301038, so a zone id likely equals its polygon id. `isDefaultOpen`, `level`,
+`groupList` and the play config stay with 079.
+
+Once 079's entry is settled, build: the death zone map (`id`, `is_open`, seeded from
+`isDefaultOpen`, saved), `DeathZoneInfoNotify` on scene entry and world join,
+`setDeathZoneSwitch` (a world-wide `DeathZoneInfoNotify` and `EVENT_DEATH_ZONE_STATUS_CHANGE` to
+each active group of the zone's `groupList`), `PlayerDeathZoneNotify` on a polygon change, and
+the plays with their vars and SGVs.
+
 ### Events and conds (`events.rs`, `conds.rs`)
 
 ```rust
@@ -1223,6 +1248,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   by row (70210109 Mora, 70210110 EXP, 70210113 the free ones) but is unverified, so
   `BlossomChestRow` does not read it; confirm it from the 7.2 client's reader for the table, then
   map it there and point the blossom chest in-game checks at the row's gadget.
+- [ ] Recovery: the death zone ids and `polygonList` for `regional_play`, from the pack's
+  `scene3_common_polygons.json` and the `deathZoneId` of the client's sector volumes (scene assets
+  the pack does not extract), confirming a zone id equals its polygon id.
 - [x] `persist.rs` for explore, reputation and investigation; their login notifies at 2200 and
   3900; their in-game items; full gate.
 - [x] `persist.rs` for tribal, hunting, routine, aranara and fishing; their login notifies at 4600,
@@ -1355,3 +1383,8 @@ None.
   AstaPS-Resource is a recovery task.
 - [11-22-2026] (03:56:00) `region_search.rs` with `plays_of_region` and its test, seen failing
   first, for 053 batch 13 (`feat/script-activity-bundle-play-bindings`); 017's region search rows.
+- [11-22-2026] (10:40:55) `regional_play` designed as not built on
+  `feat/script-death-zones-bindings`: both of its configs are server-only (079); 053's six
+  bindings answer official's empty-config values.
+- [11-22-2026] (11:22:12) `regional_play` review fixes: the zone ids and polygons are a client
+  recovery (section and Tasks), moved out of 079.

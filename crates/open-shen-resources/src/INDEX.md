@@ -212,6 +212,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
 - `excel/group_link.rs`: 069's `GroupLinksBundleRow` (`GroupLinkRewardType`, the server-only
   `isDefaultActivate` false when absent) and `GroupLinksBundleRewardRow` (`dropID`).
+- `excel/hide_and_seek.rs`: 062's and 051's `HideAndSeekTables` (map, skill and basic rows,
+  `HideAndSeekCamp`, `HideAndSeekSlot`, the server-only gallery index), `basic_of_activity` and
+  `default_skill` (official `getDefaultSkillConfigId`).
 - `excel/home.rs`: `HomeTables` for `Area::Home`: module, level, area comfort, furniture (surface
   and special furniture type, room scene, arrange limit), companion, animal, plant (padding dropped), farm field, limited
   shop and least shop rows, and the `BinOutput/HomeworldDefaultSave` arrangements by scene; the
@@ -270,7 +273,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/routine.rs`: 069's `RoutineTypeRow` (its two counts under scrambled keys too),
   `RoutineType` with its 3.4 code, `RoutineDetailRow` and its finish content.
 - `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint`, `levelEntityConfig`,
-  `specifiedAvatarList`, `maxSpecifiedAvatarNum` and `is_transient_dungeon`, `WorldAreaRow` and
+  `specifiedAvatarList`, `maxSpecifiedAvatarNum`, `mpType` (`SceneMpType`) and
+  `is_transient_dungeon`, `WorldAreaRow` and
   `WorldAreaType`, `CityRow` (`CityConfigData`),
   `MapAreaRow` and `MapAreaState`,
   `TeamResonanceRow` with `min_counts` and `TeamResonanceCond`, `HexenzirkelTopicRow` keyed by
