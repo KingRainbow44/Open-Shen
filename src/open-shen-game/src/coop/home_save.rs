@@ -1,0 +1,548 @@
+//! The home aggregate: node's claim, the dbgate load and restore, the saves and the release.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use open_shen_data::{DataVersion, SealedBlob};
+use open_shen_ecs::persist::{mark_dirty, needs_save, snapshot};
+use open_shen_ecs::prelude::{
+    Clock, Entity, Fired, PersistError, Repeat, SaveEnvelope, SaveNeed, TimerSpec, World, schedule,
+};
+use open_shen_transport::catalogue::{dbgate, node};
+use open_shen_transport::proto::{ClaimHomeReq, HomeClaimOutcome, LoadHomeReq};
+use open_shen_transport::{BrokerError, Context, ServerId};
+use open_shen_types::{Retcode, Uid};
+use open_shen_world_home::restore_home;
+use open_shen_world_home::root::home_root;
+use tracing::{debug, error, warn};
+
+use super::home::{HomeClaim, release};
+use super::home_entry::home_key;
+use crate::runtime::{RuntimeEnv, WorldCx, WorldError, WorldHandle, defer};
+use crate::save::envelope::{EnvelopeError, open_home};
+use crate::save::queue::{AfterAck, AggregateKey, SaveBody, SaveJob};
+
+#[derive(Debug, thiserror::Error)]
+pub enum HomeError {
+    #[error("home of {owner} is hosted on game {game:?}")]
+    HostedElsewhere { owner: Uid, game: ServerId },
+    #[error("{0} has no saved home")]
+    NoHome(Uid),
+    #[error("broker: {0}")]
+    Broker(#[from] BrokerError),
+    #[error("{what} answered retcode {retcode}")]
+    Refused { what: &'static str, retcode: i32 },
+    #[error("home blob: {0}")]
+    Blob(#[from] EnvelopeError),
+    #[error("restore: {0}")]
+    Restore(#[from] PersistError),
+    #[error("world: {0}")]
+    World(#[from] WorldError),
+}
+
+impl HomeError {
+    /// The `TryEnterHomeRsp` retcode this failure answers with.
+    pub(crate) fn retcode(&self) -> Retcode {
+        match self {
+            Self::NoHome(_) => Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME,
+            _ => Retcode::FAIL,
+        }
+    }
+}
+
+type SavedHome = (DataVersion, Arc<SaveEnvelope>);
+
+/// Claims, loads and restores `owner`'s home into a new world; the owner's lock is held.
+pub(super) async fn host(
+    env: &RuntimeEnv,
+    owner: Uid,
+    has_facts: bool,
+) -> Result<WorldHandle, HomeError> {
+    let epoch = claim(env, owner).await?;
+    env.homes.claimed(owner, epoch);
+
+    let hosted = load_and_restore(env, owner, epoch, has_facts).await;
+    if hosted.is_err() {
+        release(env, owner, epoch).await;
+    }
+
+    hosted
+}
+
+/// `R.node.home.claim`: the epoch when granted to this game.
+async fn claim(env: &RuntimeEnv, owner: Uid) -> Result<u64, HomeError> {
+    const WHAT: &str = "node's home claim";
+    let route = env.broker.route(&node::HOME_CLAIM);
+    let request = ClaimHomeReq {
+        owner_uid: owner.0,
+        ..ClaimHomeReq::default()
+    };
+    let context = Context::for_player(owner);
+    let rsp = env.broker.request(&route, &request, &context).await?;
+    if rsp.retcode != Retcode::SUCC.0 {
+        let retcode = rsp.retcode;
+        return Err(HomeError::Refused {
+            what: WHAT,
+            retcode,
+        });
+    }
+
+    let refused = HomeError::Refused {
+        what: WHAT,
+        retcode: Retcode::FAIL.0,
+    };
+    match rsp.outcome {
+        HomeClaimOutcome::GRANTED => Ok(rsp.home_epoch),
+        HomeClaimOutcome::HOSTED_ELSEWHERE => match ServerId::new(rsp.game_id) {
+            Some(game) => Err(HomeError::HostedElsewhere { owner, game }),
+            None => Err(refused),
+        },
+        _ => Err(refused),
+    }
+}
+
+async fn load_and_restore(
+    env: &RuntimeEnv,
+    owner: Uid,
+    epoch: u64,
+    has_facts: bool,
+) -> Result<WorldHandle, HomeError> {
+    let (version, envelope) = match load(env, owner).await? {
+        Some(saved) => saved,
+        None if has_facts => (DataVersion(0), Arc::default()),
+        None => return Err(HomeError::NoHome(owner)),
+    };
+
+    let home = env.directory.get_or_start(home_key(owner), env);
+    let claim = HomeClaim {
+        owner,
+        epoch,
+        version,
+    };
+    let restored = match home.run(move |cx| restore(cx, claim, &envelope)).await {
+        Ok(restored) => restored.map_err(HomeError::from),
+        Err(error) => Err(error.into()),
+    };
+    if let Err(error) = restored {
+        home.shutdown().await;
+        return Err(error);
+    }
+
+    Ok(home)
+}
+
+/// The newest home save still queued here, else dbgate's row; `None` for a home never saved.
+async fn load(env: &RuntimeEnv, owner: Uid) -> Result<Option<SavedHome>, HomeError> {
+    let queued = env.saves.with_latest(owner, |jobs| queued_home(&jobs));
+    if queued.is_some() {
+        return Ok(queued);
+    }
+
+    let route = env.broker.route(&dbgate::HOME_LOAD);
+    let request = LoadHomeReq {
+        owner_uid: owner.0,
+        ..LoadHomeReq::default()
+    };
+    let context = Context::for_player(owner);
+    let rsp = env.broker.request(&route, &request, &context).await?;
+    if rsp.retcode != Retcode::SUCC.0 {
+        let what = "dbgate's home load";
+        return Err(HomeError::Refused {
+            what,
+            retcode: rsp.retcode,
+        });
+    }
+    if !rsp.exists {
+        return Ok(None);
+    }
+
+    let envelope = open_home(owner, &SealedBlob::from_stored(rsp.blob))?;
+
+    Ok(Some((DataVersion(rsp.data_version), Arc::new(envelope))))
+}
+
+fn queued_home(jobs: &[&SaveJob]) -> Option<SavedHome> {
+    jobs.iter().find_map(|job| match (job.key, &job.body) {
+        (AggregateKey::Home(_), SaveBody::Home(envelope)) => Some((job.version, envelope.clone())),
+        _ => None,
+    })
+}
+
+fn restore(
+    cx: &mut WorldCx<'_>,
+    claim: HomeClaim,
+    envelope: &SaveEnvelope,
+) -> Result<(), PersistError> {
+    let root = restore_home(cx.world, cx.registry.persist(), envelope)?;
+    cx.world.insert_resource(claim);
+
+    let every = cx.env().login.config.home_save_interval();
+    schedule_saves(cx.world, root, every);
+
+    Ok(())
+}
+
+/// Repeats until the root goes with the world.
+fn schedule_saves(world: &mut World, root: Entity, every: Duration) {
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: every,
+        repeat: Repeat::Every(every),
+        owner: root,
+        callback: save_fired,
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, spec) {
+        warn!("home save timer not scheduled: {error}");
+    }
+}
+
+fn save_fired(world: &mut World, _: Fired) {
+    defer(world, save_if_dirty);
+}
+
+/// A dirty home at its claim's version plus one, for the save timer.
+pub(crate) fn save_if_dirty(cx: &mut WorldCx<'_>) {
+    let Some(root) = home_root(cx.world) else {
+        return;
+    };
+    if needs_save(cx.world, cx.registry.persist(), root) == SaveNeed::Dirty {
+        save_home(cx, AfterAck::Nothing);
+    }
+}
+
+/// The world task's stop: saved whatever its state, node's claim released after the ack.
+pub(crate) fn on_stop(cx: &mut WorldCx<'_>) {
+    let Some(claim) = cx.world.get_resource::<HomeClaim>().copied() else {
+        return;
+    };
+    save_home(cx, AfterAck::ReleaseHome { epoch: claim.epoch });
+}
+
+/// Nothing for a home world never restored, as it holds no claim.
+fn save_home(cx: &mut WorldCx<'_>, after_ack: AfterAck) {
+    let claim = cx.world.get_resource::<HomeClaim>().copied();
+    let (Some(mut claim), Some(root)) = (claim, home_root(cx.world)) else {
+        return;
+    };
+    let outcome = match snapshot(cx.world, cx.registry.persist(), root) {
+        Ok(outcome) => outcome,
+        Err(error) => return error!("home of {} could not be saved: {error}", claim.owner),
+    };
+
+    claim.version.0 += 1;
+    cx.world.insert_resource(claim);
+    cx.env().saves.submit(SaveJob {
+        key: AggregateKey::Home(claim.owner),
+        version: claim.version,
+        body: SaveBody::Home(Arc::new(outcome.envelope)),
+        after_ack,
+    });
+}
+
+/// A refused save goes out again with the next one, if the home still runs here.
+pub(crate) fn redirty(env: &RuntimeEnv, owner: Uid) {
+    let Some(home) = env.directory.get(home_key(owner)) else {
+        return;
+    };
+    env.login.spawn(async move {
+        let dirtied = home.run(|cx| {
+            if let Some(root) = home_root(cx.world) {
+                mark_dirty(cx.world, root);
+            }
+        });
+        if let Err(error) = dirtied.await {
+            debug!("marking the home of {owner} dirty failed: {error}");
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use open_shen_ecs::prelude::{Registrar, Registry};
+    use open_shen_transport::proto::ReleaseHomeNotify;
+    use open_shen_types::{ItemId, SceneId, Vec3};
+    use open_shen_world_home::arrangement::{BlockArrangement, Furniture, Pose, SceneArrangement};
+    use open_shen_world_home::module::{HomeModules, ModuleState};
+    use open_shen_world_home::root::{HomeLevel, home_root};
+    use tokio::sync::mpsc;
+
+    use super::*;
+    use crate::config::LoginSaveConfig;
+    use crate::coop::home_entry::{home_key, start_home};
+    use crate::runtime::RuntimeConfig;
+    use crate::runtime::testing::{
+        HOME_EPOCH, Homes, LEVEL, env_on, fixture_pack, game_broker, until, within,
+    };
+    use crate::save::envelope::{open_home, seal_home};
+    use crate::save::queue::SaveEvent;
+    use crate::seam::home_world::OwnerFacts;
+
+    const OWNER: Uid = Uid(10001);
+
+    fn registry() -> Registry {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(open_shen_world_home::PLUGIN);
+        registrar.add(open_shen_feature_home::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        registrar.persist(LEVEL);
+        registrar.finish().unwrap()
+    }
+
+    /// A game with node's claims and dbgate's home rows faked, its save events handled.
+    async fn hosting() -> (RuntimeEnv, Homes) {
+        let (bus, broker) = game_broker();
+        let homes = Homes::serve(&bus).await;
+        let config = RuntimeConfig::default();
+        let (mut env, events) = env_on(registry(), config, broker, LoginSaveConfig::default());
+        env.data = Arc::new(fixture_pack());
+        tokio::spawn(handle_save_events(env.clone(), events));
+        (env, homes)
+    }
+
+    async fn handle_save_events(env: RuntimeEnv, events: mpsc::Receiver<SaveEvent>) {
+        crate::login::node::run_save_events(env, events).await;
+    }
+
+    fn release() -> ReleaseHomeNotify {
+        ReleaseHomeNotify {
+            owner_uid: OWNER.0,
+            home_epoch: HOME_EPOCH,
+            ..ReleaseHomeNotify::default()
+        }
+    }
+
+    fn furnished() -> HomeModules {
+        let chair = Furniture {
+            furniture_id: ItemId(363_101),
+            pose: Pose {
+                pos: Vec3::new(10.0, 200.0, -30.0),
+                rot: Vec3::new(0.0, 90.0, 0.0),
+            },
+            guid: 5,
+            ..Furniture::default()
+        };
+        let block = BlockArrangement {
+            block_id: 1,
+            unlocked: true,
+            deployed: vec![chair],
+            ..BlockArrangement::default()
+        };
+        let exterior = SceneArrangement {
+            scene_id: SceneId(2001),
+            blocks: BTreeMap::from([(1, block)]),
+            ..SceneArrangement::default()
+        };
+        let module = ModuleState {
+            module_id: 1,
+            exterior: SceneId(2001),
+            room_scene: SceneId(2002),
+            scenes: BTreeMap::from([(SceneId(2001), exterior)]),
+        };
+        HomeModules {
+            current: Some(1),
+            modules: BTreeMap::from([(1, module)]),
+        }
+    }
+
+    async fn claim_of(home: &WorldHandle) -> Option<HomeClaim> {
+        let claim = home.run(|cx| cx.world.get_resource::<HomeClaim>().copied());
+        claim.await.unwrap()
+    }
+
+    async fn edit(home: &WorldHandle, modules: HomeModules, level: HomeLevel) {
+        let edited = home.run(move |cx| {
+            let root = home_root(cx.world).unwrap();
+            cx.world.entity_mut(root).insert((modules, level));
+        });
+        edited.await.unwrap();
+    }
+
+    async fn stop(home: WorldHandle) {
+        home.shutdown().await;
+        within(home.finished()).await;
+    }
+
+    fn row_version(homes: &Homes) -> Option<u32> {
+        homes.row(OWNER).map(|(version, _)| version)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_new_home_is_claimed_at_version_zero_with_the_owners_facts() {
+        let (env, homes) = hosting().await;
+
+        let home = start_home(&env, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+
+        let expected = HomeClaim {
+            owner: OWNER,
+            epoch: HOME_EPOCH,
+            version: DataVersion(0),
+        };
+        assert_eq!(claim_of(&home).await, Some(expected));
+        assert_eq!(homes.claims(), 1);
+        assert_eq!(env.homes.claims_held(), [(OWNER, HOME_EPOCH)]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_offline_owner_without_a_saved_home_has_none_and_the_claim_is_released() {
+        let (env, mut homes) = hosting().await;
+
+        let started = start_home(&env, OWNER, None).await;
+
+        let Err(error) = started else {
+            panic!("a home with no row and no facts started");
+        };
+        assert!(matches!(error, HomeError::NoHome(owner) if owner == OWNER));
+        assert_eq!(error.retcode(), Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME);
+        assert_eq!(homes.next_release().await, release());
+        assert!(env.homes.claims_held().is_empty());
+        assert!(env.directory.get(home_key(OWNER)).is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_home_hosted_on_another_game_is_not_started_here() {
+        let (env, homes) = hosting().await;
+        homes.hosted_elsewhere(OWNER, 2);
+
+        let started = start_home(&env, OWNER, Some(OwnerFacts::default())).await;
+
+        let game = ServerId::new(2).unwrap();
+        assert!(matches!(
+            started,
+            Err(HomeError::HostedElsewhere { owner, game: host }) if owner == OWNER && host == game
+        ));
+        assert!(env.directory.get(home_key(OWNER)).is_none());
+        assert!(env.homes.claims_held().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_dirty_home_saves_one_version_up_and_a_clean_one_not_at_all() {
+        let (env, homes) = hosting().await;
+        let home = start_home(&env, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+
+        home.run(save_if_dirty).await.unwrap();
+        until(|| row_version(&homes) == Some(1)).await;
+        home.run(save_if_dirty).await.unwrap();
+        let clean = claim_of(&home).await.unwrap().version;
+        edit(&home, furnished(), HomeLevel { level: 4, exp: 9 }).await;
+        home.run(save_if_dirty).await.unwrap();
+        until(|| row_version(&homes) == Some(2)).await;
+
+        assert_eq!(clean, DataVersion(1));
+        assert_eq!(claim_of(&home).await.unwrap().version, DataVersion(2));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_stop_save_releases_the_claim_only_once_acknowledged() {
+        let (env, mut homes) = hosting().await;
+        homes.hold_saves();
+        let home = start_home(&env, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+
+        stop(home).await;
+        let save = homes.next_save().await;
+        let early = homes.no_release().await;
+        homes.write(save).await;
+
+        assert!(early, "released before the save landed");
+        assert_eq!(homes.next_release().await, release());
+        assert!(env.homes.claims_held().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_furnished_realm_saved_at_its_stop_keeps_its_layout_when_loaded_again() {
+        let (env, mut homes) = hosting().await;
+        let home = start_home(&env, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+        let level = HomeLevel { level: 5, exp: 30 };
+        edit(&home, furnished(), level).await;
+
+        stop(home).await;
+        assert_eq!(homes.next_release().await, release());
+        let (version, blob) = homes.row(OWNER).unwrap();
+        let blob = open_shen_data::SealedBlob::from_stored(blob);
+        let saved = open_home(OWNER, &blob).unwrap();
+        let home = start_home(&env, OWNER, None).await.unwrap();
+
+        let loaded = home.run(|cx| {
+            let root = home_root(cx.world).unwrap();
+            let modules = cx.world.get::<HomeModules>(root).cloned();
+            (modules, cx.world.get::<HomeLevel>(root).copied())
+        });
+        let (modules, loaded_level) = loaded.await.unwrap();
+        assert_eq!(version, 1);
+        assert!(saved.components.contains_key("world-home/scene"));
+        assert_eq!(modules, Some(furnished()));
+        assert_eq!(loaded_level, Some(level));
+        assert_eq!(claim_of(&home).await.unwrap().version, DataVersion(1));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_home_started_again_before_its_stop_save_landed_takes_the_queued_save() {
+        let (env, mut homes) = hosting().await;
+        homes.hold_saves();
+        let home = start_home(&env, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+        let level = HomeLevel { level: 3, exp: 1 };
+        edit(&home, furnished(), level).await;
+        stop(home).await;
+
+        let again = start_home(&env, OWNER, None).await.unwrap();
+        let save = homes.next_save().await;
+        homes.write(save).await;
+
+        let loaded = again.run(|cx| {
+            let root = home_root(cx.world).unwrap();
+            cx.world.get::<HomeLevel>(root).copied()
+        });
+        assert_eq!(loaded.await.unwrap(), Some(level));
+        assert_eq!(claim_of(&again).await.unwrap().version, DataVersion(1));
+        assert!(
+            homes.no_release().await,
+            "released while a new home world runs"
+        );
+        assert_eq!(env.homes.claims_held(), [(OWNER, HOME_EPOCH)]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_saved_home_row_is_restored_at_its_version() {
+        let (env, _homes) = hosting().await;
+        let level = HomeLevel { level: 6, exp: 2 };
+        let source = start_home(&env, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+        edit(&source, furnished(), level).await;
+        let envelope = source.run(|cx| {
+            let root = home_root(cx.world).unwrap();
+            let registry = cx.registry.persist();
+            open_shen_ecs::persist::snapshot(cx.world, registry, root).map(|out| out.envelope)
+        });
+        let envelope = envelope.await.unwrap().unwrap();
+        let (other_bus, other_broker) = game_broker();
+        let other_homes = Homes::serve(&other_bus).await;
+        let config = RuntimeConfig::default();
+        let (mut other, _events) =
+            env_on(registry(), config, other_broker, LoginSaveConfig::default());
+        other.data = env.data.clone();
+        other_homes.set_row(OWNER, 9, seal_home(&envelope).unwrap().as_bytes().to_vec());
+
+        let home = start_home(&other, OWNER, None).await.unwrap();
+
+        let loaded = home.run(|cx| {
+            let root = home_root(cx.world).unwrap();
+            cx.world.get::<HomeLevel>(root).copied()
+        });
+        assert_eq!(loaded.await.unwrap(), Some(level));
+        assert_eq!(claim_of(&home).await.unwrap().version, DataVersion(9));
+    }
+}

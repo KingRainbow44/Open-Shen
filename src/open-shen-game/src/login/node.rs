@@ -122,7 +122,7 @@ pub(crate) fn publish_abort(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch, conte
     });
 }
 
-/// Online players with their session, save-wait players without; no homes yet.
+/// Online players with their session, save-wait players without, and each home claimed here.
 pub(crate) fn reannounce_request(env: &RuntimeEnv) -> ReannounceReq {
     let mut players = Vec::new();
     let mut listed = HashSet::new();
@@ -147,6 +147,7 @@ pub(crate) fn reannounce_request(env: &RuntimeEnv) -> ReannounceReq {
     }
     ReannounceReq {
         players,
+        homes: crate::coop::announced_homes(env),
         ..ReannounceReq::default()
     }
 }
@@ -186,6 +187,9 @@ pub(crate) async fn run_save_events(env: RuntimeEnv, mut events: mpsc::Receiver<
 }
 
 fn on_save_event(env: &RuntimeEnv, event: SaveEvent) {
+    if let AggregateKey::Home(owner) = event.key() {
+        return crate::coop::on_home_save_event(env, owner, event);
+    }
     match event {
         SaveEvent::Acked {
             key,
@@ -262,6 +266,7 @@ fn redirty(cx: &mut WorldCx<'_>, key: AggregateKey) {
                 mark_block_dirty(cx.world, block);
             }
         }
+        AggregateKey::Home(_) => {}
     }
 }
 
@@ -397,6 +402,23 @@ mod tests {
     use crate::runtime::WorldHandle;
     use crate::runtime::testing::{Harness, big, login_registry, until};
     use crate::save::wait::SaveWaitEntry;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_node_restart_reannounces_each_home_claimed_here() {
+        let harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        harness.env.homes.claimed(Uid(10003), 9);
+        harness.env.homes.claimed(Uid(10002), 4);
+
+        let request = reannounce_request(&harness.env);
+
+        let homes: Vec<(u32, u64)> = request
+            .homes
+            .iter()
+            .map(|home| (home.owner_uid, home.home_epoch))
+            .collect();
+        assert_eq!(homes, [(10002, 4), (10003, 9)]);
+        harness.shutdown().await;
+    }
 
     #[tokio::test(start_paused = true)]
     async fn a_node_restart_reannounces_online_and_save_wait_players() {

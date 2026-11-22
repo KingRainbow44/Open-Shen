@@ -28,6 +28,7 @@ use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
 use super::admit::{AllowedGuests, CoopReason, coop_reason};
+use super::home_save::{self, HomeError};
 use super::judge::{MpRefusal, blocking_quests};
 use super::{CoopTimes, Target};
 use crate::runtime::{RuntimeEnv, WorldCx, WorldHandle, WorldKey, defer};
@@ -170,14 +171,15 @@ async fn verdict(
     let facts = match facts {
         Some(facts) => Some(facts),
         None if env.directory.get(home_key(owner)).is_some() => None,
-        // Nothing saves a home yet, so only an online owner's facts can build one.
-        None => Some(
-            online_facts(env, owner)
-                .await
-                .ok_or(Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME)?,
-        ),
+        None => online_facts(env, owner).await,
     };
-    let home = start_home(env, owner, facts).await?;
+    let home = match start_home(env, owner, facts).await {
+        Ok(home) => home,
+        Err(error) => {
+            debug!("home of {owner} did not start for {uid}: {error}");
+            return Err(error.retcode());
+        }
+    };
     let online = env.login.locator.world_of(owner).is_some();
     let judged = home.run(move |cx| judge_entry(cx.world, uid, target, online));
     judged.await.unwrap_or(Err(Retcode::FAIL))
@@ -192,23 +194,34 @@ async fn online_facts(env: &RuntimeEnv, owner: Uid) -> Option<OwnerFacts> {
     facts.await.ok().flatten()
 }
 
-/// The owner's home world here: `facts` first, so a queued first realm can't shadow them.
+/// Claimed and loaded first, then `facts`, so a queued first realm can't shadow them.
 pub(crate) async fn start_home(
     env: &RuntimeEnv,
     owner: Uid,
     facts: Option<OwnerFacts>,
-) -> Result<WorldHandle, Retcode> {
-    let home = env.directory.get_or_start(home_key(owner), env);
+) -> Result<WorldHandle, HomeError> {
+    let mut last = env.homes.lock(owner).await;
+    let home = match env.directory.get(home_key(owner)) {
+        Some(home) => home,
+        None => {
+            // Its stop save is queued once it finished, so the load below finds it.
+            if let Some(stopping) = last.take() {
+                stopping.finished().await;
+            }
+            let home = home_save::host(env, owner, facts.is_some()).await?;
+            *last = Some(home.clone());
+            home
+        }
+    };
+
     let started = home.run(move |cx| {
         if let Some(facts) = facts {
             apply_owner_facts(cx.world, &facts);
         }
         apply_pending(cx);
     });
-    started.await.map_err(|error| {
-        debug!("home of {owner} did not start: {error}");
-        Retcode::FAIL
-    })?;
+    started.await?;
+
     Ok(home)
 }
 
@@ -416,9 +429,10 @@ mod tests {
     use open_shen_world_scene::location::SavedPresence;
 
     use super::*;
+    use crate::config::LoginSaveConfig;
     use crate::coop::testing::{self, GUEST, HOST, NOW, into_dungeon};
-    use crate::runtime::HomeFact;
-    use crate::runtime::testing::{LEVEL, env, fixture_pack};
+    use crate::runtime::testing::{Homes, LEVEL, env_on, fixture_pack, game_broker};
+    use crate::runtime::{HomeFact, RuntimeConfig};
 
     const OWNER: Uid = HOST;
 
@@ -670,7 +684,7 @@ mod tests {
         let Some(pack) = real_pack() else {
             return;
         };
-        let mut env = env(registry());
+        let (mut env, _homes) = hosting().await;
         env.data = Arc::new(pack);
         let first = |world: &mut World| {
             choose_first_module(world, 1).ok();
@@ -693,5 +707,13 @@ mod tests {
         let (module, level) = started.await.unwrap();
         assert_eq!(module, Some(2));
         assert_eq!(level, Some(HomeLevel { level: 5, exp: 30 }));
+    }
+
+    async fn hosting() -> (RuntimeEnv, Homes) {
+        let (bus, broker) = game_broker();
+        let homes = Homes::serve(&bus).await;
+        let config = RuntimeConfig::default();
+        let (env, _events) = env_on(registry(), config, broker, LoginSaveConfig::default());
+        (env, homes)
     }
 }

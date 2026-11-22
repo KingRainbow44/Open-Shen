@@ -4,14 +4,17 @@ use open_shen_data::DataVersion;
 use open_shen_ecs::prelude::{GameData, PlayerIndex, Registrar, Resource, World, WorldKind};
 use open_shen_proto::game::PlayerQuitFromHomeNotify;
 use open_shen_proto::game::player_quit_from_home_notify::QuitReason;
-use open_shen_transport::proto::DropHomeNotify;
+use open_shen_transport::Context;
+use open_shen_transport::catalogue::node;
+use open_shen_transport::proto::{AnnouncedHomeBody, DropHomeNotify, ReleaseHomeNotify};
 use open_shen_types::{SceneId, Uid, Vec3};
 use open_shen_world_scene::enter::{LeavingWorld, TransferDest, set_return_location};
 use open_shen_world_scene::events::CrossWorldTransfer;
-use tracing::{debug, warn};
+use tracing::{debug, error, warn};
 
 use super::{Target, send_now};
 use crate::runtime::{RuntimeEnv, WorldCx, WorldKey, defer};
+use crate::save::queue::{AfterAck, SaveEvent};
 use crate::save::{LeaveReason, leave_world};
 
 /// The game's claim on the home its world hosts; not node's `HomeClaim` outcome.
@@ -90,6 +93,70 @@ pub(crate) fn leave_home(cx: &mut WorldCx<'_>, uid: Uid) {
     leave_world(cx, uid, LeaveReason::Transfer(Target::Player(uid)));
 }
 
+/// A home's save landed, failed or met a newer row; only the stop save's ack releases the claim.
+pub(crate) fn on_home_save_event(env: &RuntimeEnv, owner: Uid, event: SaveEvent) {
+    match event {
+        SaveEvent::Acked {
+            after_ack: AfterAck::ReleaseHome { epoch },
+            ..
+        } => {
+            let releasing = env.clone();
+            env.login
+                .spawn(async move { release_after_save(&releasing, owner, epoch).await });
+        }
+        SaveEvent::Acked { .. } => {}
+        SaveEvent::Foreign { sent, stored, .. } => error!(
+            "dbgate holds version {} of the home of {owner}, above our {}",
+            stored.0, sent.0
+        ),
+        SaveEvent::Failed { version, .. } => {
+            error!(
+                "save of the home of {owner} version {} was refused and will not be retried",
+                version.0
+            );
+            #[cfg(all(feature = "world-home", feature = "feature-home"))]
+            super::home_save::redirty(env, owner);
+        }
+    }
+}
+
+/// Node's claim, once the stopped world's save landed; kept when a newer home world runs here.
+async fn release_after_save(env: &RuntimeEnv, owner: Uid, epoch: u64) {
+    let _start = env.homes.lock(owner).await;
+    if hosted(env, owner).is_some() {
+        return debug!("home of {owner} runs here again, its claim stays");
+    }
+    release(env, owner, epoch).await;
+}
+
+/// Publishes `R.node.home.release` and forgets the claim; the owner's lock is the caller's.
+pub(crate) async fn release(env: &RuntimeEnv, owner: Uid, epoch: u64) {
+    env.homes.released(owner, epoch);
+
+    let route = env.broker.topic(&node::HOME_RELEASE);
+    let notify = ReleaseHomeNotify {
+        owner_uid: owner.0,
+        home_epoch: epoch,
+        ..ReleaseHomeNotify::default()
+    };
+    let context = Context::for_player(owner);
+    if let Err(error) = env.broker.publish(&route, &notify, &context).await {
+        warn!("home release for {owner} not published: {error}");
+    }
+}
+
+/// Every claim node granted here and not yet released, for the re-announce.
+pub(crate) fn announced_homes(env: &RuntimeEnv) -> Vec<AnnouncedHomeBody> {
+    let claims = env.homes.claims_held().into_iter();
+    claims
+        .map(|(owner, epoch)| AnnouncedHomeBody {
+            owner_uid: owner.0,
+            home_epoch: epoch,
+            ..AnnouncedHomeBody::default()
+        })
+        .collect()
+}
+
 /// `R.game.{id}.home.drop`: only a home world whose claim names this owner and epoch is picked.
 pub(crate) async fn on_drop(env: &RuntimeEnv, notify: DropHomeNotify) {
     let owner = Uid(notify.owner_uid);
@@ -121,7 +188,7 @@ async fn drop_home(env: &RuntimeEnv, owner: Uid, epoch: Option<u64>) {
     unload_blocked(owner);
 }
 
-fn hosted(env: &RuntimeEnv, owner: Uid) -> Option<crate::runtime::WorldHandle> {
+pub(super) fn hosted(env: &RuntimeEnv, owner: Uid) -> Option<crate::runtime::WorldHandle> {
     let key = WorldKey {
         kind: WorldKind::Home,
         owner,
