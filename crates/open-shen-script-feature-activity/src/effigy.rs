@@ -314,14 +314,15 @@ pub(crate) fn bind_to_points(
             continue;
         };
         let point = free.remove(at);
-        // Official builds a fresh `MonsterParam`: no pool row affix or drop carries over.
+        let picked = affixes.get(&pool_id).into_iter().flatten();
+        let affix: BTreeSet<u32> = monster.affix.iter().chain(picked).copied().collect();
+        // Official `MonsterParam::fromConfig` copies the drop id but not the drop tag.
         bound.push(MonsterScript {
             config_id: point.config_id,
             pos: point.pos,
             rot: point.rot,
-            drop_id: None,
             drop_tag: None,
-            affix: affixes.get(&pool_id).cloned().unwrap_or_default(),
+            affix: affix.into_iter().collect(),
             ..monster
         });
     }
@@ -381,14 +382,14 @@ mod tests {
     #[test]
     fn pool_monsters_take_free_points_of_their_tag_once() {
         let picks = vec![
-            (1, pool_monster(11, 2, &[7])),
+            (1, pool_monster(11, 2, &[4145, 7])),
             (2, pool_monster(12, 2, &[])),
             (3, pool_monster(13, 2, &[])),
             (4, pool_monster(14, 5, &[])),
         ];
         let points = [point(52, 2), point(50, 2), point(51, 3), point(53, 2)];
         let occupied = BTreeSet::from([ConfigId(50)]);
-        let affixes = BTreeMap::from([(1, vec![4145]), (3, vec![1, 2])]);
+        let affixes = BTreeMap::from([(1, vec![4145, 3]), (3, vec![1, 2])]);
 
         let bound = bind_to_points(picks, &points, &occupied, &affixes);
 
@@ -404,11 +405,11 @@ mod tests {
             .collect();
         assert_eq!(
             placed,
-            [(11, 52, vec![4145]), (12, 53, vec![])],
+            [(11, 52, vec![3, 7, 4145]), (12, 53, vec![])],
             "pool 3 finds no free tag 2 point and pool 4 none of its tag"
         );
         assert_eq!(bound[0].pos, Vec3::new(52.0, 0.0, 0.0));
-        assert!(bound.iter().all(|monster| monster.drop_id.is_none()));
+        assert!(bound.iter().all(|monster| monster.drop_id == Some(9)));
         assert!(bound.iter().all(|monster| monster.drop_tag.is_none()));
     }
 
@@ -465,7 +466,7 @@ mod tests {
         let monsters = harness.pool_monsters();
         let configs: Vec<u32> = monsters.iter().map(|(config, _)| config.0).collect();
         assert_eq!(configs, [FIRST_POINT, SECOND_POINT]);
-        assert!(monsters.iter().all(|(_, affix)| affix == &[MONSTER_AFFIX]));
+        assert!(monsters.iter().all(|(_, affix)| affix == &[9, MONSTER_AFFIX]));
     }
 
     #[test]
