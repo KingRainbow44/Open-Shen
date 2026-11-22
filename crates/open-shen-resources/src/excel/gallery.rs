@@ -25,6 +25,11 @@ pub struct GalleryRow {
     pub revive_point_config_id: ConfigId,
     /// Kind-specific; a luminance stone challenge's is `["7:100,9:100", "8:500", "300", ""]`.
     pub param: Vec<String>,
+    /// Ability group names: the first two go on at the start, all four come off at the stop.
+    pub ability_group_list: Vec<String>,
+    pub team_ability_group_list: Vec<String>,
+    pub selectable_ability_groups: Vec<String>,
+    pub selectable_team_ability_group_list: Vec<String>,
 }
 
 impl Row for GalleryRow {
@@ -70,5 +75,34 @@ mod tests {
 
         assert_eq!(row.scene_id, SceneId(0));
         assert_eq!(row.duration_secs, 0);
+        assert!(row.ability_group_list.is_empty());
+    }
+
+    #[test]
+    fn a_gallery_row_reads_its_four_ability_group_lists() {
+        let json = r#"{"id": 31001, "type": "GALLERY_TYPE_MIST_TRIAL",
+            "abilityGroupList": ["ActivityAbility_WindFlora_BalloonShoot"],
+            "teamAbilityGroupList": ["ActivityAbility_MistTrialV3_Level_1"],
+            "selectableAbilityGroups": ["ActivityAbility_SuperTrial_RandomRoomRevive"],
+            "selectableTeamAbilityGroupList": ["ActivityAbility_SuperTrial_RandomRoomRevive_V3"]}"#;
+
+        let row: GalleryRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            row.ability_group_list,
+            ["ActivityAbility_WindFlora_BalloonShoot"]
+        );
+        assert_eq!(
+            row.team_ability_group_list,
+            ["ActivityAbility_MistTrialV3_Level_1"]
+        );
+        assert_eq!(
+            row.selectable_ability_groups,
+            ["ActivityAbility_SuperTrial_RandomRoomRevive"]
+        );
+        assert_eq!(
+            row.selectable_team_ability_group_list,
+            ["ActivityAbility_SuperTrial_RandomRoomRevive_V3"]
+        );
     }
 }

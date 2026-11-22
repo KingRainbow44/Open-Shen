@@ -77,9 +77,10 @@ pub use excel::achievement::{
     PushTipsCodexRow, QuestCodexRow, ViewCodexRow, WeaponCodexRow,
 };
 pub use excel::activity::{
-    ActivityCondItem, ActivityCondRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
-    CoinCollectSkillRow, InstableSprayBuffRow, NewActivityCondType, NewActivityRow,
-    NewActivityType, ScoreRewardRow, TreasureSeelieRegionRow,
+    ActivityCondItem, ActivityCondRow, ActivityMistTrialLevelRow, ActivityPushTipsRow,
+    ActivityTables, ActivityWatcherRow, CoinCollectSkillRow, ExpeditionChallengeRow,
+    InstableSprayBuffRow, NewActivityCondType, NewActivityRow, NewActivityType, ScoreRewardRow,
+    TreasureSeelieRegionRow,
 };
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::avatar::{
@@ -109,6 +110,12 @@ pub use excel::daily_task::{
 pub use excel::dungeon::{
     DailyDungeonRow, DungeonChallengeRow, DungeonEntryRow, DungeonPassCond, DungeonPassRow,
     DungeonRosterPool, DungeonRosterRow, DungeonRow, DungeonSerialRow,
+};
+pub use excel::effigy::{
+    ChallengeDifficulty, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
+    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, SlabCampRow,
+    SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabOneoffDungeonRow, SlabTables,
 };
 pub use excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,

@@ -13,9 +13,9 @@ use open_shen_proto::game::{
     PostEnterSceneReq, PostEnterSceneRsp, SceneAvatarInfo, SceneInitFinishReq, SceneInitFinishRsp,
 };
 use open_shen_resources::{
-    AbilityTables, AvatarTables, DropTables, DungeonTables, GadgetRow, GadgetTables, GalleryRow,
-    ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, WeaponTables,
+    AbilityGroup, AbilityGroupTable, AbilityTables, AvatarTables, DropTables, DungeonTables,
+    EntityAbility, GadgetRow, GadgetTables, GalleryRow, ItemTables, MonsterTables, NpcTables,
+    ResourcePack, SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, FightProp, GadgetId, GroupId, Guid, LifeState, PlayerDieType, SceneId,
@@ -60,6 +60,14 @@ pub(crate) const LUMINANCE: GalleryId = GalleryId(19001);
 pub(crate) const PREPARED_LUMINANCE: GalleryId = GalleryId(19002);
 /// Scene 3, a handball target marker with no duration, as 7.2's 9001.
 pub(crate) const HANDBALL: GalleryId = GalleryId(9001);
+/// `TIMED`'s `abilityGroupList`.
+pub(crate) const START_GROUP: &str = "AbilityGroup_Test_Start";
+/// `TIMED`'s `teamAbilityGroupList`.
+pub(crate) const TEAM_START_GROUP: &str = "AbilityGroup_Test_TeamStart";
+/// `TIMED`'s `selectableAbilityGroups`, by index.
+pub(crate) const PICKS: [&str; 2] = ["AbilityGroup_Test_Pick0", "AbilityGroup_Test_Pick1"];
+/// `TIMED`'s only `selectableTeamAbilityGroupList` entry.
+pub(crate) const TEAM_PICK: &str = "AbilityGroup_Test_TeamPick";
 const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
@@ -195,6 +203,10 @@ fn galleries() -> Vec<GalleryRow> {
             duration_secs: 60,
             revive_point_group_id: CONTROL_GROUP,
             revive_point_config_id: ConfigId(901),
+            ability_group_list: vec![START_GROUP.to_owned()],
+            team_ability_group_list: vec![TEAM_START_GROUP.to_owned()],
+            selectable_ability_groups: PICKS.map(str::to_owned).to_vec(),
+            selectable_team_ability_group_list: vec![TEAM_PICK.to_owned()],
             ..row(TIMED, "GALLERY_TYPE_GENERAL", BIG_WORLD)
         },
         GalleryRow {
@@ -216,6 +228,22 @@ fn galleries() -> Vec<GalleryRow> {
     ]
 }
 
+/// Every test group, each with one target ability the test pack has no config for.
+fn ability_groups() -> AbilityGroupTable {
+    let names = [START_GROUP, TEAM_START_GROUP, PICKS[0], PICKS[1], TEAM_PICK];
+    let groups = names.map(|name| {
+        let group = AbilityGroup {
+            target_type: "ABILITY_GROUP_TARGET_AVATAR".to_owned(),
+            target_abilities: vec![EntityAbility {
+                ability_name: format!("{name}_Ability"),
+                ..EntityAbility::default()
+            }],
+        };
+        (name.to_owned(), group)
+    });
+    AbilityGroupTable::from_files(vec![groups.into_iter().collect()])
+}
+
 fn pack() -> ResourcePack {
     let seal = GadgetRow {
         id: SEAL_GADGET,
@@ -224,7 +252,10 @@ fn pack() -> ResourcePack {
     };
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(AbilityTables::default());
-    pack.set_avatar(AvatarTables::default());
+    pack.set_avatar(AvatarTables {
+        ability_groups: ability_groups(),
+        ..AvatarTables::default()
+    });
     pack.set_weapon(WeaponTables::default());
     pack.set_item(ItemTables::default());
     pack.set_scene(scene_tables());

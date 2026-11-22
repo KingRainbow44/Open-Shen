@@ -23,6 +23,8 @@ pub enum Origin {
     Default,
     /// 020's `GrantedAbilities`.
     Granted,
+    /// A target ability of an ability group the owning player holds (`group.rs`).
+    Group,
     /// `ABILITY_META_ADD_NEW_ABILITY`; never an embryo.
     Client,
 }

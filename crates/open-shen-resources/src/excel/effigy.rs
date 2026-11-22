@@ -1,0 +1,498 @@
+//! The effigy, effigy challenge V2 and channeller slab tables behind their activity dungeons.
+
+use open_shen_types::{DungeonId, GroupId, RewardId};
+use serde::Deserialize;
+
+use crate::error::PackError;
+use crate::pack::PackDir;
+use crate::table::{Row, Table};
+
+const EFFIGY_CHALLENGE_EXCEL: &str = "ExcelBinOutput/EffigyChallengeExcelConfigData.json";
+const EFFIGY_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/EffigyDifficultyExcelConfigData.json";
+const EFFIGY_CONDITION_EXCEL: &str = "ExcelBinOutput/EffigyLimitingConditionExcelConfigData.json";
+const EFFIGY_V2_EXCEL: &str = "ExcelBinOutput/EffigyChallengeV2ExcelConfigData.json";
+const EFFIGY_V2_DIFFICULTY_EXCEL: &str =
+    "ExcelBinOutput/EffigyChallengeV2DifficultyExcelConfigData.json";
+const SLAB_LOOP_EXCEL: &str = "ExcelBinOutput/ChannellerSlabLoopDungeonExcelConfigData.json";
+const SLAB_LOOP_DIFFICULTY_EXCEL: &str =
+    "ExcelBinOutput/ChannellerSlabLoopDungeonDifficultyExcelConfigData.json";
+const SLAB_LOOP_CONDITION_EXCEL: &str =
+    "ExcelBinOutput/ChannellerSlabLoopDungeonConditionExcelConfigData.json";
+const SLAB_CAMP_EXCEL: &str = "ExcelBinOutput/ChannellerSlabLevelExcelConfigData.json";
+const SLAB_ONEOFF_EXCEL: &str = "ExcelBinOutput/ChannellerSlabDungeonExcelConfigData.json";
+
+/// 3.4 `EffigyDifficulty` and `ChannellerSlabDifficulty`, which share their codes.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ChallengeDifficulty {
+    #[default]
+    #[serde(
+        rename = "EFFIGY_DIFFICULTY_NONE",
+        alias = "CHANNELLER_SLAB_DIFFICULTY_NONE"
+    )]
+    None,
+    #[serde(
+        rename = "EFFIGY_DIFFICULTY_PRIMER",
+        alias = "CHANNELLER_SLAB_DIFFICULTY_PRIMER"
+    )]
+    Primer,
+    #[serde(
+        rename = "EFFIGY_DIFFICULTY_NORMAL",
+        alias = "CHANNELLER_SLAB_DIFFICULTY_NORMAL"
+    )]
+    Normal,
+    #[serde(
+        rename = "EFFIGY_DIFFICULTY_HARD",
+        alias = "CHANNELLER_SLAB_DIFFICULTY_HARD"
+    )]
+    Hard,
+    #[serde(
+        rename = "EFFIGY_DIFFICULTY_EXPERT",
+        alias = "CHANNELLER_SLAB_DIFFICULTY_EXPERT"
+    )]
+    Expert,
+}
+
+impl ChallengeDifficulty {
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::None => 0,
+            Self::Primer => 1,
+            Self::Normal => 2,
+            Self::Hard => 3,
+            Self::Expert => 4,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+pub enum EffigyConditionType {
+    #[serde(rename = "EFFIGY_CONDITION_TIME_LIMIT")]
+    TimeLimit,
+    #[serde(rename = "EFFIGY_CONDITION_LEVEL_CONFIG")]
+    LevelConfig,
+    #[serde(rename = "EFFIGY_CONDITION_MONSTER_CONFIG")]
+    MonsterConfig,
+    #[default]
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+pub enum SlabConditionType {
+    #[serde(rename = "CHANNELLER_SLAB_CONDITION_LIMIT")]
+    Limit,
+    #[serde(rename = "CHANNELLER_SLAB_CONDITION_CONFIG")]
+    Config,
+    #[serde(rename = "CHANNELLER_SLAB_LINEUP_REPLACE")]
+    LineupReplace,
+    #[default]
+    #[serde(other)]
+    Other,
+}
+
+/// `EffigyChallengeExcelConfigData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EffigyChallengeRow {
+    pub id: u32,
+    pub day_index: u32,
+    pub dungeon_id: DungeonId,
+    #[serde(rename = "limitingConditionVec")]
+    pub conditions: Vec<u32>,
+}
+
+impl Row for EffigyChallengeRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `EffigyDifficultyExcelConfigData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EffigyDifficultyRow {
+    pub id: u32,
+    pub challenge_id: u32,
+    #[serde(rename = "monsterDifficulty")]
+    pub difficulty: ChallengeDifficulty,
+    pub monster_level: u32,
+}
+
+impl Row for EffigyDifficultyRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `EffigyLimitingConditionExcelConfigData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EffigyConditionRow {
+    pub id: u32,
+    pub condition_type: EffigyConditionType,
+    pub condition_param1: u32,
+    /// Pool ids, on a `MonsterConfig` row.
+    pub condition_param2: Vec<u32>,
+    pub exclusive_id: u32,
+}
+
+impl Row for EffigyConditionRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `EffigyChallengeV2ExcelConfigData`, one row per level.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EffigyV2LevelRow {
+    pub id: u32,
+    pub day_index: u32,
+    pub normal_dungeon_id: DungeonId,
+    pub challenge_dungeon_id: DungeonId,
+    pub challenge_skill_id_list: Vec<u32>,
+}
+
+impl Row for EffigyV2LevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `EffigyChallengeV2DifficultyExcelConfigData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EffigyV2DifficultyRow {
+    pub id: u32,
+    pub revise_level: u32,
+}
+
+impl Row for EffigyV2DifficultyRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ChannellerSlabLoopDungeonExcelConfigData`; the id is the client's dungeon index.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SlabLoopDungeonRow {
+    pub id: u32,
+    pub open_day: u32,
+    #[serde(rename = "limitingConditionVec")]
+    pub conditions: Vec<u32>,
+}
+
+impl Row for SlabLoopDungeonRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ChannellerSlabLoopDungeonDifficultyExcelConfigData`; `stage_id` is the dungeon index.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SlabLoopDifficultyRow {
+    pub id: u32,
+    pub stage_id: u32,
+    pub difficulty: ChallengeDifficulty,
+    pub dungeon_id: DungeonId,
+}
+
+impl Row for SlabLoopDifficultyRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ChannellerSlabLoopDungeonConditionExcelConfigData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SlabConditionRow {
+    pub id: u32,
+    pub condition_type: SlabConditionType,
+    pub condition_param1: u32,
+    pub exclusive_id: u32,
+}
+
+impl Row for SlabConditionRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ChannellerSlabLevelExcelConfigData`, one row per camp group.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct SlabCampRow {
+    pub id: u32,
+    #[serde(rename = "groupID")]
+    pub group_id: GroupId,
+    #[serde(rename = "rewardID")]
+    pub reward_id: RewardId,
+}
+
+impl Row for SlabCampRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ChannellerSlabDungeonExcelConfigData`, by dungeon id.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct SlabOneoffDungeonRow {
+    #[serde(rename = "dungeonID")]
+    pub dungeon_id: DungeonId,
+    #[serde(rename = "rewardID")]
+    pub reward_id: RewardId,
+}
+
+impl Row for SlabOneoffDungeonRow {
+    type Key = DungeonId;
+
+    fn key(&self) -> DungeonId {
+        self.dungeon_id
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct EffigyTables {
+    pub challenges: Table<EffigyChallengeRow>,
+    pub difficulties: Table<EffigyDifficultyRow>,
+    pub conditions: Table<EffigyConditionRow>,
+    pub v2_levels: Table<EffigyV2LevelRow>,
+    pub v2_difficulties: Table<EffigyV2DifficultyRow>,
+}
+
+impl EffigyTables {
+    pub(crate) fn load(pack: &PackDir, errors: &mut Vec<PackError>) -> Self {
+        Self {
+            challenges: super::activity::table(pack, EFFIGY_CHALLENGE_EXCEL, errors),
+            difficulties: super::activity::table(pack, EFFIGY_DIFFICULTY_EXCEL, errors),
+            conditions: super::activity::table(pack, EFFIGY_CONDITION_EXCEL, errors),
+            v2_levels: super::activity::table(pack, EFFIGY_V2_EXCEL, errors),
+            v2_difficulties: super::activity::table(pack, EFFIGY_V2_DIFFICULTY_EXCEL, errors),
+        }
+    }
+
+    pub(crate) fn row_counts(&self) -> [usize; 5] {
+        [
+            self.challenges.len(),
+            self.difficulties.len(),
+            self.conditions.len(),
+            self.v2_levels.len(),
+            self.v2_difficulties.len(),
+        ]
+    }
+
+    /// Official `findEffigyDifficultyConfig`, keyed by challenge and difficulty code.
+    pub fn difficulty(&self, challenge_id: u32, difficulty: u32) -> Option<&EffigyDifficultyRow> {
+        let mut rows = self.difficulties.iter();
+        rows.find(|row| row.challenge_id == challenge_id && row.difficulty.code() == difficulty)
+    }
+
+    /// Official `getChallengeHighestDifficulty`; its overall row's field is scrambled in 7.2.
+    pub fn v2_highest_difficulty(&self) -> u32 {
+        self.v2_difficulties
+            .iter()
+            .map(|row| row.id)
+            .max()
+            .unwrap_or(0)
+    }
+
+    pub fn v2_level_of_challenge_dungeon(
+        &self,
+        dungeon_id: DungeonId,
+    ) -> Option<&EffigyV2LevelRow> {
+        let mut levels = self.v2_levels.iter();
+        levels.find(|level| level.challenge_dungeon_id == dungeon_id)
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct SlabTables {
+    pub loop_dungeons: Table<SlabLoopDungeonRow>,
+    pub loop_difficulties: Table<SlabLoopDifficultyRow>,
+    pub loop_conditions: Table<SlabConditionRow>,
+    pub camps: Table<SlabCampRow>,
+    pub oneoff_dungeons: Table<SlabOneoffDungeonRow>,
+}
+
+impl SlabTables {
+    pub(crate) fn load(pack: &PackDir, errors: &mut Vec<PackError>) -> Self {
+        Self {
+            loop_dungeons: super::activity::table(pack, SLAB_LOOP_EXCEL, errors),
+            loop_difficulties: super::activity::table(pack, SLAB_LOOP_DIFFICULTY_EXCEL, errors),
+            loop_conditions: super::activity::table(pack, SLAB_LOOP_CONDITION_EXCEL, errors),
+            camps: super::activity::table(pack, SLAB_CAMP_EXCEL, errors),
+            oneoff_dungeons: super::activity::table(pack, SLAB_ONEOFF_EXCEL, errors),
+        }
+    }
+
+    pub(crate) fn row_counts(&self) -> [usize; 5] {
+        [
+            self.loop_dungeons.len(),
+            self.loop_difficulties.len(),
+            self.loop_conditions.len(),
+            self.camps.len(),
+            self.oneoff_dungeons.len(),
+        ]
+    }
+
+    /// Official `findLoopDungeonDifficultyConfig`, keyed by dungeon index and difficulty code.
+    pub fn loop_difficulty(
+        &self,
+        dungeon_index: u32,
+        difficulty: u32,
+    ) -> Option<&SlabLoopDifficultyRow> {
+        let mut rows = self.loop_difficulties.iter();
+        rows.find(|row| row.stage_id == dungeon_index && row.difficulty.code() == difficulty)
+    }
+
+    /// Official `findCampGroupInfoByGroupID`.
+    pub fn camp_of_group(&self, group_id: GroupId) -> Option<&SlabCampRow> {
+        self.camps.iter().find(|camp| camp.group_id == group_id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rows<R: Row + for<'de> Deserialize<'de>>(json: &str) -> Table<R> {
+        Table::from_rows("test", serde_json::from_str(json).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn an_effigy_difficulty_is_found_by_challenge_and_difficulty_code() {
+        let tables = EffigyTables {
+            difficulties: rows(
+                r#"[{"challengeId": 1, "id": 1, "monsterDifficulty": "EFFIGY_DIFFICULTY_PRIMER",
+                    "monsterLevel": 29},
+                   {"challengeId": 1, "id": 2, "monsterDifficulty": "EFFIGY_DIFFICULTY_NORMAL",
+                    "monsterLevel": 49},
+                   {"challengeId": 2, "id": 5, "monsterDifficulty": "EFFIGY_DIFFICULTY_PRIMER",
+                    "monsterLevel": 31}]"#,
+            ),
+            ..EffigyTables::default()
+        };
+
+        let level = |challenge, difficulty| {
+            tables
+                .difficulty(challenge, difficulty)
+                .map(|row| row.monster_level)
+        };
+        assert_eq!(level(1, 2), Some(49));
+        assert_eq!(level(2, 1), Some(31));
+        assert_eq!(level(2, 2), None);
+    }
+
+    #[test]
+    fn an_effigy_condition_reads_its_type_params_and_pools() {
+        let json = r#"{"conditionParam1": 5014, "conditionParam2": [15001, 15002],
+            "conditionType": "EFFIGY_CONDITION_MONSTER_CONFIG", "descTextMapHash": 2391348902,
+            "exclusiveId": 11, "id": 58, "isInRow": true, "score": 100}"#;
+
+        let row: EffigyConditionRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.condition_type, EffigyConditionType::MonsterConfig);
+        assert_eq!((row.condition_param1, row.exclusive_id), (5014, 11));
+        assert_eq!(row.condition_param2, [15001, 15002]);
+    }
+
+    #[test]
+    fn the_v2_highest_difficulty_is_the_largest_difficulty_row_and_levels_find_their_dungeon() {
+        let tables = EffigyTables {
+            v2_levels: rows(
+                r#"[{"challengeDungeonId": 4048, "challengeSkillIdList": [11, 12], "dayIndex": 1,
+                    "id": 1, "normalDungeonId": 4052}]"#,
+            ),
+            v2_difficulties: rows(
+                r#"[{"MIGOGNBFAFD": 10}, {"id": 1, "reviseLevel": 39},
+                   {"id": 4, "reviseLevel": 94}, {"id": 2, "reviseLevel": 69}]"#,
+            ),
+            ..EffigyTables::default()
+        };
+
+        assert_eq!(tables.v2_highest_difficulty(), 4);
+        let level = tables
+            .v2_level_of_challenge_dungeon(DungeonId(4048))
+            .unwrap();
+        assert_eq!((level.id, level.normal_dungeon_id), (1, DungeonId(4052)));
+        assert!(
+            tables
+                .v2_level_of_challenge_dungeon(DungeonId(4052))
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_slab_loop_difficulty_is_found_by_stage_and_code_and_a_camp_by_its_group() {
+        let tables = SlabTables {
+            loop_difficulties: rows(
+                r#"[{"difficulty": "CHANNELLER_SLAB_DIFFICULTY_PRIMER", "dungeonId": 7223,
+                    "id": 17, "stageId": 5},
+                   {"difficulty": "CHANNELLER_SLAB_DIFFICULTY_NORMAL", "dungeonId": 7226,
+                    "id": 18, "stageId": 5}]"#,
+            ),
+            camps: rows(
+                r#"[{"groupID": 133103293, "id": 33, "rewardID": 3031008, "stageID": 2,
+                    "waveID": 1}]"#,
+            ),
+            ..SlabTables::default()
+        };
+
+        let dungeon = |index, difficulty| {
+            tables
+                .loop_difficulty(index, difficulty)
+                .map(|row| row.dungeon_id)
+        };
+        assert_eq!(dungeon(5, 2), Some(DungeonId(7226)));
+        assert_eq!(dungeon(6, 1), None);
+        let camp = tables.camp_of_group(GroupId(133103293)).unwrap();
+        assert_eq!(camp.reward_id, RewardId(3031008));
+        assert!(tables.camp_of_group(GroupId(1)).is_none());
+    }
+
+    #[test]
+    fn slab_rows_read_their_condition_type_and_one_off_reward() {
+        let condition: SlabConditionRow = serde_json::from_str(
+            r#"{"conditionParam1": 600, "conditionType": "CHANNELLER_SLAB_CONDITION_LIMIT",
+                "exclusiveId": 1, "id": 1, "score": 150}"#,
+        )
+        .unwrap();
+        let oneoff: SlabOneoffDungeonRow = serde_json::from_str(
+            r#"{"dungeonID": 7201, "pointID": 278, "rewardID": 3015101, "stageID": 1}"#,
+        )
+        .unwrap();
+
+        assert_eq!(condition.condition_type, SlabConditionType::Limit);
+        assert_eq!(
+            (condition.condition_param1, condition.exclusive_id),
+            (600, 1)
+        );
+        assert_eq!(
+            (oneoff.dungeon_id, oneoff.reward_id),
+            (DungeonId(7201), RewardId(3015101))
+        );
+    }
+}

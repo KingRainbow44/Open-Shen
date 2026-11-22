@@ -2,14 +2,17 @@
 
 pub mod calendar;
 pub mod cond;
+pub mod dungeon_context;
 pub mod event;
 pub mod exhibition;
+pub mod expedition;
 mod handlers;
 pub mod ids;
 pub mod index;
 mod info;
 pub mod kind;
 pub mod lifecycle;
+pub mod mist_trial;
 mod op;
 pub mod play;
 pub mod proto;
@@ -32,6 +35,7 @@ pub use calendar::{
     ActivityCalendar, ActivityEntry, RawActivityEntry, apply_calendar, schedule_day_index,
 };
 pub use cond::set_cond_state;
+pub use dungeon_context::{ActivityDungeon, DungeonStart};
 pub use event::{ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted};
 pub use ids::{ActivityCondId, ActivityId, ActivityScheduleId, ExhibitionId, ExhibitionSeriesId};
 pub use kind::{ActivityKind, ActivityKinds};

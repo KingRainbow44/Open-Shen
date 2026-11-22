@@ -9,6 +9,15 @@ bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
 
 ---
 
+- `src/ability.rs`: `AttachGalleryAbilityGroup`, `DelGalleryAbilityGroup` and their team twins:
+  the indexed selectable group onto or off the started gallery's players (`{}` for all), -1 for
+  a missing or stopped gallery or an index past the row's list.
+  - [ ] **In-game:** `activity calendar set activity 5022001 5022 2026-11-01T00:00:00Z
+    2027-01-01T00:00:00Z` through `open-shen-cli`, then enter mist trial dungeon 7100 (scene
+    43001); once group 243001005 starts gallery 7007 and group 243001008's `Gflag` reaches 2,
+    the gate trace shows an `AbilityChangeNotify` adding `selectableAbilityGroups[0]` of gallery
+    7007 to the avatars, with no "ScriptLib.AttachGalleryAbilityGroup is not bound" line. Waits
+    on 062's `MistTrialSelectAvatarAndEnterDungeonReq`, a stub.
 - `src/gallery.rs`: `StartGallery`, `SetPlayerStartGallery` (a uid set of at most four),
   `StopGallery` (`is_fail` the interrupt flag),
   `StopGalleryByReason`, `IsGalleryStart`, the progress inits, add, set and get,
@@ -40,5 +49,5 @@ bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
     no radius, count or timer; kills not tried, the world level had lifted the wave to 84.)
 - `src/testing.rs`: Test harness: the owner in scene 3, control group 9 with a seal gadget, a
   plain gadget and revive point 901, six gallery rows (general, luminance stone, another scene,
-  handball, coin collect, instable spray), two coin collect skills and one instable spray buff,
-  the `Record` probe.
+  handball, coin collect, instable spray), the general row's four ability group lists and their
+  groups, two coin collect skills and one instable spray buff, the `Record` probe.

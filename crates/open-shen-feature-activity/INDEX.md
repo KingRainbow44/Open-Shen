@@ -14,8 +14,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_activity`.
 - `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
-  16), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin` and `ExhibitionBin`; pinned by
-  `proto/schema.lock`.
+  16), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`, `ExhibitionBin` and the
+  expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`; pinned by `proto/schema.lock`.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
@@ -28,12 +28,36 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   for the quest execs; a cond type nobody knows is false and logged once.
   - [ ] **In-game:** schedule an activity whose `DAYS_LESS` cond expires, play past that day, then
     look at the activity; the expired part shows as ended, matching the client's own countdown.
+- `src/dungeon_context.rs`: `ActivityDungeon` (official dungeon extra data, on the scene),
+  `DungeonStart`, `opening_of_type`, the effigy, effigy challenge V2 and slab loop start checks
+  (official's, `ACTIVITY_CLOSE` without the opening activity, else `FAIL`), and the reads 053's
+  bindings answer from: time limits, monster level, affixes by pool, V2 difficulty, camp reward.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged` and
   `ActivityPlaySettled`.
 - `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
   accumulable values by id, written only in an active series, the 12 Lua keys and 6 series
   recovered from 7.2 (079), `PendingExhibition` for writes held until a play succeeds (at most
   1000 uids), and the `feature-activity/exhibitions` save part.
+- `src/expedition.rs`: The `EXPEDITION` kind's daily challenges (official `ExpeditionActivity`):
+  every challenge row on start, today's challenge group registered through 058's
+  `RegisterDynamicGroup` and kept until the content closes (the 7.2 const's 7 days, or the
+  settle, or a new schedule) and unregisters them all, again at each login;
+  `opening_expedition`, `enter_region` and `finish_challenge` (paid once on its own reset day,
+  refused for an unknown reward) for 053; the detail's challenge list and close time. Paths and
+  assists are not built.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5017001 5017 <begin>
+    <end>`, with `<begin>` a time after today's 04:00 reset and before now and `<end>` a month
+    later (both like `2026-11-22T05:00:00Z`), log in, then `tp -2302 225 -4228 3`; group 133209058 (scene 3)
+    loads with its three puzzle gadgets. Turn all three, defeat both monster waves; the reward of
+    3007401 arrives and the server log has no `FinishExpeditionChallenge` failure.
+  - [ ] **In-game:** with the same entry, after the next 04:00 reset, `tp -2612 200 -4089 3`;
+    group 133209052 has loaded, and group 133209058 is still there.
+  - [ ] **In-game:** with the same entry, run `open-shen-cli activity calendar remove activity
+    5017001` while standing at group 133209058; its gadgets go at once.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5017002 5017 <begin>
+    <end>`, with `<begin>` eight days before today's 04:00 reset and `<end>` a month after it,
+    log in, then `tp -2302 225 -4228 3`; group 133209058 does not load and the expedition page
+    shows its challenges closed.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq`,
   `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
@@ -53,8 +77,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   ids to their activity.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)
   and the schedule list built from a record.
-- `src/kind.rs`: `ActivityKind` (hooks, `base`), `ActivityKinds` from the builder, `KINDS` (none
-  designed yet) and the type code lookup; a type with no 3.4 code runs on the base.
+- `src/kind.rs`: `ActivityKind` (hooks, the login and daily refresh ones included, `base`),
+  `ActivityKinds` from the builder, `KINDS` (the expedition) and the type code lookup; a type
+  with no 3.4 code runs on the base.
   - [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
     activity of that type; the events menu shows it with its own page.
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations and the burst rank pin.
@@ -62,7 +87,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   the calendar and the open conds once the first calendar arrived, watchers added on open and spawn,
   refresh on login, level up, daily refresh, quest and quest global var changes; settled infos go
   out ahead of the schedule, a record whose schedule left the calendar is dropped only at login
-  after its finished info is held for the burst, and one cut short by a removal reopens afresh.
+  after its finished info is held for the burst, and one cut short by a removal reopens afresh;
+  each opening record's kind gets its login and daily refresh hook after the refresh.
   - [ ] **In-game:** with the player in the world, run `open-shen-cli activity calendar set
     activity 5357001 5357 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; Events Overview lists
     Wavebinder. Close the menu, run `open-shen-cli activity calendar remove activity 5357001`,
@@ -79,6 +105,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   - [ ] **In-game:** schedule an activity with an open condition of player level 30 on an account
     below it; the events menu does not list it; level the account past 30 and it appears without
     relogging.
+- `src/mist_trial.rs`: What 053's mist trial calls read, no kind: `opening_schedule` (official
+  `findOpenningActivity<MistTrialActivity>`, the first opening `MISTTRIAL` record by activity id)
+  and `level` (the `ActivityMistTrialLevelDataExcelConfigData` row of a schedule and dungeon).
 - `src/op.rs`: The sign-in and bonus requests with a command id, answered as not open or empty.
   - [ ] **In-game:** open the bonus page from the menu; it shows nothing to claim and the client
     does not hang.
@@ -98,10 +127,12 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/score.rs`: `add_score` (no limit applied), `take_score_reward` and
   `take_all_score_rewards`.
 - `src/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
-  answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete.
+  answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the three activity
+  dungeon starts are the game seam's.
   - [ ] **In-game:** open an undesigned activity's menu and press its buttons; it loads empty, the
     buttons answer with the activity-closed message, and nothing hangs.
-- `src/testing.rs`: The test harness and its fixture pack.
+- `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
+  trial levels among its rows).
 - `src/watcher.rs`: Activity watcher progress to the client, auto-granted watchers and
   `take_watcher_reward`.
   - [ ] **In-game:** schedule an activity with watchers, complete one watcher's goal and claim it

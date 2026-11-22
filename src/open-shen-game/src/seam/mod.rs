@@ -4,6 +4,8 @@
 mod achievement;
 #[cfg(feature = "feature-activity")]
 mod activity;
+#[cfg(feature = "feature-activity")]
+mod activity_dungeon;
 pub mod audit;
 mod avatar;
 mod dungeon;
@@ -21,6 +23,8 @@ pub(crate) mod home_world;
 mod intents;
 mod interact;
 mod item;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod mist_trial;
 mod monster_drop;
 mod pathfinding;
 mod quest;
@@ -45,6 +49,8 @@ mod watcher;
 
 use open_shen_ecs::prelude::{Plugin, Registrar};
 
+#[cfg(feature = "feature-activity")]
+pub(crate) use dungeon::enter_activity_dungeon;
 pub(crate) use facts::refresh as refresh_facts;
 pub(crate) use quest_entity::destroy_created;
 
@@ -106,6 +112,13 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-activity")]
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         activity::register(r);
+        if r.has(open_shen_world_dungeon::PLUGIN.name) {
+            activity_dungeon::register(r);
+        }
+    }
+    #[cfg(all(feature = "world-play", feature = "feature-activity"))]
+    if r.has(open_shen_world_play::PLUGIN.name) && r.has(open_shen_feature_activity::PLUGIN.name) {
+        mist_trial::register(r);
     }
     #[cfg(feature = "feature-exploration")]
     if r.has(open_shen_feature_exploration::PLUGIN.name)

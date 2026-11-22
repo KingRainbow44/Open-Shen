@@ -19,6 +19,13 @@ and info hooks, and the moderation callout.
     page lists Starfell Lake (codex 70100001), still after a relog.
 - `activity.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
   so operator-scheduled activities open; left to gacha's or shop's glue when either is built in.
+- `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
+  `EffigyChallengeV2EnterDungeonReq` (point 0, as official) and
+  `ChannellerSlabEnterLoopDungeonReq`: feature-activity's start checks (the slab request also
+  needs its point to be a `DungeonEntry` of the current scene listing the dungeon, as official),
+  then `dungeon.rs`'s `enter_activity_dungeon`; each answer echoes the request with the retcode. The 7.2 client has
+  no cmd id for them, so the console's `actdungeon` drives the same path; its in-game checks are
+  on script-feature-activity's index.
 - `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language), `http_client` (no
   redirects), the JSON audit body, `submit`, `born_action`, `PostFailure`, the
   `open_shen_game_audit_submit_failures_total` counter; `on_audit_result`, the `AuditResult`
@@ -51,7 +58,8 @@ and info hooks, and the moderation callout.
   on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, world-dungeon's
   candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a
   candidate team whole and then disbanded; `team.rs`'s `may_enter` hook refuses each member's
-  transfer), the `CandidateTeamChanged` route to
+  transfer), `enter_activity_dungeon` (with feature-activity: that entry, then the start's
+  `ActivityDungeon` and `SceneReviseLevel` on the new scene), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
   (result, close and use time, creator, fail conds, `tower.rs`'s tower part; no settle shows). Its in-game checks are on
@@ -260,6 +268,16 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** on the quest that hands out 100145, use it from the bag; it leaves the bag
     and the response carries retcode 0 (its heal is 0 HP).
   - [ ] **In-game:** revive a fallen avatar with Teyvat Fried Egg.
+- `mist_trial.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_MIST_TRIAL` kind
+  whose `on_start` is official `MistTrialGallery::onStart`: the owner's opening mist trial level
+  row (062's `opening_schedule` and `level`) for the gallery's dungeon, its
+  `serverGlobalValueKey` set to 1 on the owner's team entity in that scene; nothing without the
+  owner, off a dungeon, or without the activity, the row or the team entity.
+  - [ ] **In-game:** waits on 062's `MistTrialSelectAvatarAndEnterDungeonReq`, a stub: run
+    `open-shen-cli activity calendar set activity 5114001 5114 2026-11-01T00:00:00Z
+    2027-01-01T00:00:00Z`, then enter mist trial dungeon 8301 (scene 47201); when gallery 31001
+    starts, the gate trace shows a `ServerGlobalValueChangeNotify` for `SGV_ABILITY_Mist_Level`
+    with value 1 on the team entity, before any floor level rise.
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
   the script `drop_id` (else its `drop_tag` row from `Server/MonsterDropTag` at the monster's

@@ -1,6 +1,8 @@
 //! The dungeon crossings: `PlayerEnterDungeonReq`, `EnterDungeon`, the settle and team notifies.
 
 use open_shen_ecs::prelude::*;
+#[cfg(feature = "feature-activity")]
+use open_shen_feature_activity::DungeonStart;
 use open_shen_player_core::avatar::avatar_info;
 use open_shen_player_core::dungeon_records::{self, RunMode};
 use open_shen_player_core::intent::EnterDungeon;
@@ -51,7 +53,7 @@ fn player_enter_dungeon(
         PointId(req.point_id),
     );
     let retcode = match enter_checked(world, ctx.player, plan) {
-        Ok(()) => Retcode::SUCC,
+        Ok(_) => Retcode::SUCC,
         Err(retcode) => {
             debug!(
                 "{} cannot enter dungeon {}: {retcode:?}",
@@ -68,8 +70,12 @@ fn player_enter_dungeon(
     }
 }
 
-/// A candidate team enters whole, then disbands without a notify, as official.
-fn enter_checked(world: &mut World, player: Entity, mut plan: EnterPlan) -> Result<(), Retcode> {
+/// A candidate team enters whole, then disbands without a notify, as official; gives the scene.
+fn enter_checked(
+    world: &mut World,
+    player: Entity,
+    mut plan: EnterPlan,
+) -> Result<Entity, Retcode> {
     dungeon_records::check_enter(world, player, plan.dungeon_id).map_err(|code| Retcode(code.0))?;
     // The lone requester first, so a guest gets official's plot-in-MP before `MP_IN_MP_MODE`.
     check_enter(world, &plan).map_err(|error| error.retcode())?;
@@ -80,9 +86,27 @@ fn enter_checked(world: &mut World, player: Entity, mut plan: EnterPlan) -> Resu
         plan.players.clone_from(players);
     }
 
-    enter(world, plan).map_err(|error| error.retcode())?;
+    let scene = enter(world, plan).map_err(|error| error.retcode())?;
     if team.is_some() {
         candidate::disband_entered(world);
+    }
+    Ok(scene)
+}
+
+/// An activity's start entered like a lone request, its picks and monster level on the scene.
+#[cfg(feature = "feature-activity")]
+pub(crate) fn enter_activity_dungeon(
+    world: &mut World,
+    player: Entity,
+    start: DungeonStart,
+    point_id: PointId,
+) -> Result<(), Retcode> {
+    let plan = plan_from(world, player, start.dungeon_id, point_id);
+    let scene = enter_checked(world, player, plan)?;
+    let mut scene = world.entity_mut(scene);
+    scene.insert(start.context);
+    if let Some(level) = start.revise_level {
+        scene.insert(open_shen_world_gadget::SceneReviseLevel(level));
     }
     Ok(())
 }
@@ -386,5 +410,48 @@ mod tests {
             assert_eq!(count(&world, player(&world, uid), ORE), 0, "{uid:?}");
             assert_eq!(daily(&world, uid), Some(1), "{uid:?}");
         }
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn an_activity_start_enters_its_dungeon_with_the_picks_and_level_on_the_scene() {
+        use open_shen_feature_activity::ActivityDungeon;
+        use open_shen_world_gadget::SceneReviseLevel;
+        use open_shen_world_scene::kind::SceneKind;
+        use open_shen_world_scene::scene::SceneLayouts;
+
+        use crate::coop::testing::{self, HOST};
+        use crate::runtime::testing::LEVEL;
+
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(crate::coop::plugin());
+        registrar.add(open_shen_world_dungeon::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        registrar.persist(LEVEL);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let mut layouts = (*world.resource::<SceneLayouts>().0).clone();
+        layouts.insert(SceneId(1001), layouts[&SceneId(3)]);
+        world.insert_resource(SceneLayouts(Arc::new(layouts)));
+        let context = ActivityDungeon::Effigy {
+            challenge_id: 1,
+            difficulty: 3,
+            conditions: vec![22, 66],
+        };
+        let start = DungeonStart {
+            dungeon_id: DungeonId(1),
+            context: context.clone(),
+            revise_level: Some(70),
+        };
+
+        enter_activity_dungeon(&mut world, host, start, PointId(0)).unwrap();
+
+        let mut scenes = world.query::<(&DungeonScene, &ActivityDungeon, &SceneReviseLevel)>();
+        let (instance, shown, level) = scenes.single(&world).unwrap();
+        assert_eq!(instance.def.id, DungeonId(1));
+        assert_eq!(*shown, context);
+        assert_eq!(*level, SceneReviseLevel(70));
     }
 }

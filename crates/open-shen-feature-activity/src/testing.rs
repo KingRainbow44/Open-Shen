@@ -8,17 +8,23 @@ use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
 use open_shen_player_core::item;
+use open_shen_player_quest::intent::{RegisterDynamicGroup, UnregisterDynamicGroup};
 use open_shen_player_watcher::report;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    ActivityCondItem, ActivityCondRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
-    AvatarTables, DropTables, ItemTables, LogicType, MaterialRow, NewActivityCondType,
-    NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow, ScoreRewardRow, Table,
-    TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
+    ActivityCondItem, ActivityCondRow, ActivityMistTrialLevelRow, ActivityPushTipsRow,
+    ActivityTables, ActivityWatcherRow, AvatarTables, ChallengeDifficulty, ConstValueRow,
+    ConstValues, DropTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
+    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow,
+    ExpeditionChallengeRow, ItemTables, LogicType, MaterialRow, NewActivityCondType,
+    NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow, ScoreRewardRow,
+    SlabCampRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabOneoffDungeonRow, SlabTables, Table, TriggerConfig, TypeName, WatcherTriggerType,
+    WeaponTables,
 };
 use open_shen_types::{
-    ClientSeq, DungeonId, ItemCount, ItemId, ItemType, Retcode, RewardId, Uid, UnixMillis,
+    ClientSeq, DungeonId, GroupId, ItemCount, ItemId, ItemType, Retcode, RewardId, Uid, UnixMillis,
 };
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
@@ -40,6 +46,11 @@ pub(crate) const BANNER: u32 = 5072;
 pub(crate) const OTHER: u32 = 5073;
 /// The `SUMMER_TIME_2_8` whose exhibition series `exhibition.rs` recovers.
 pub(crate) const SUMMER: u32 = 2014;
+/// A `MISTTRIAL` with nothing else; schedule 1's level row is `MIST_TRIAL_LEVEL`.
+pub(crate) const MIST_TRIAL: u32 = 5022;
+/// Schedule 1's mist trial dungeon.
+pub(crate) const MIST_TRIAL_DUNGEON: DungeonId = DungeonId(7100);
+pub(crate) const MIST_TRIAL_LEVEL: u32 = 16;
 pub(crate) const WATCHER: u32 = 15_072_001;
 /// Auto-grant; moves only on `AUTO_PARAM`.
 pub(crate) const AUTO_WATCHER: u32 = 15_072_002;
@@ -62,6 +73,62 @@ pub(crate) const SCORE_100: u32 = 5_072_101;
 pub(crate) const SCORE_200: u32 = 5_072_102;
 pub(crate) const PUSH_TIP: u32 = 5_072_001;
 pub(crate) const OTHER_PUSH_TIP: u32 = 5_073_001;
+/// An `EXPEDITION` with three daily challenges, one per `CHALLENGE_GROUPS` entry.
+pub(crate) const EXPEDITION: u32 = 5017;
+/// Days 1 to 3; day 2's reward holds `NOT_MATERIAL`, so no grant check passes it.
+pub(crate) const CHALLENGE_GROUPS: [GroupId; 3] = [
+    GroupId(133_209_058),
+    GroupId(133_209_052),
+    GroupId(133_209_057),
+];
+
+/// Days the expedition's content stays open, as the 7.2 client's const has it.
+pub(crate) const EXPEDITION_DAYS: u64 = 7;
+
+pub(crate) const EFFIGY: u32 = 5014;
+pub(crate) const EFFIGY_V2: u32 = 5107;
+pub(crate) const SLAB: u32 = 2004;
+pub(crate) const PRIMER: u32 = 1;
+pub(crate) const HARD: u32 = 3;
+/// Day 1, in `EFFIGY_DUNGEON`; picks `TIME_300`, `TIME_240`, `MONSTER_A` and `MONSTER_B`.
+pub(crate) const CHALLENGE: u32 = 1;
+/// Day 3.
+pub(crate) const LATE_CHALLENGE: u32 = 2;
+pub(crate) const EFFIGY_DUNGEON: DungeonId = DungeonId(4030);
+/// Exclusive with `TIME_240`.
+pub(crate) const TIME_300: u32 = 21;
+pub(crate) const TIME_240: u32 = 22;
+/// `AFFIX_A` on `POOL_A` and `POOL_B`.
+pub(crate) const MONSTER_A: u32 = 58;
+/// `AFFIX_B` on `POOL_A`.
+pub(crate) const MONSTER_B: u32 = 59;
+/// `LATE_CHALLENGE`'s only.
+pub(crate) const OTHER_CHALLENGE_CONDITION: u32 = 60;
+pub(crate) const POOL_A: u32 = 15_007;
+pub(crate) const POOL_B: u32 = 15_008;
+pub(crate) const AFFIX_A: u32 = 5014;
+pub(crate) const AFFIX_B: u32 = 5016;
+/// Day 1; skill `V2_SKILL`.
+pub(crate) const V2_LEVEL: u32 = 1;
+/// Day 3.
+pub(crate) const V2_LATE_LEVEL: u32 = 2;
+pub(crate) const V2_SKILL: u32 = 11;
+pub(crate) const V2_NORMAL_DUNGEON: DungeonId = DungeonId(4052);
+pub(crate) const V2_CHALLENGE_DUNGEON: DungeonId = DungeonId(4048);
+pub(crate) const V2_REVISE_LEVEL: u32 = 38;
+/// Day 1, primer in `LOOP_DUNGEON`; picks `SLAB_LIMIT`, `SLAB_CONFIG_A` and `SLAB_CONFIG_B`.
+pub(crate) const LOOP_INDEX: u32 = 5;
+/// Day 3.
+pub(crate) const LATE_LOOP_INDEX: u32 = 6;
+pub(crate) const LOOP_DUNGEON: DungeonId = DungeonId(7223);
+pub(crate) const SLAB_LIMIT: u32 = 1;
+/// Exclusive with `SLAB_CONFIG_B`.
+pub(crate) const SLAB_CONFIG_A: u32 = 11;
+pub(crate) const SLAB_CONFIG_B: u32 = 12;
+pub(crate) const CAMP_GROUP: GroupId = GroupId(133_103_293);
+pub(crate) const CAMP_REWARD: RewardId = RewardId(3_031_008);
+pub(crate) const ONEOFF_DUNGEON: DungeonId = DungeonId(7201);
+pub(crate) const ONEOFF_REWARD: RewardId = RewardId(3_015_101);
 
 pub(crate) const GEM: ItemId = ItemId(9001);
 /// Above `GEM` and in no material table.
@@ -169,9 +236,48 @@ pub(crate) fn activity_tables() -> ActivityTables {
         activity_id,
     };
     let tips = vec![tip(PUSH_TIP, BANNER), tip(OTHER_PUSH_TIP, OTHER)];
+    let challenge = |id: u32, reward_id| ExpeditionChallengeRow {
+        id,
+        group_id: CHALLENGE_GROUPS[id as usize - 1],
+        unlock_time: (id - 1) * 24,
+        reward_id,
+    };
+    let challenges = vec![
+        challenge(1, FIVE_GEMS),
+        challenge(2, MIXED_REWARD),
+        challenge(3, FIVE_GEMS),
+    ];
+
+    let kind = |activity_id, activity_type| NewActivityRow {
+        activity_id,
+        activity_type: TypeName::Known(activity_type),
+        ..NewActivityRow::default()
+    };
+    let activities = vec![
+        banner,
+        other,
+        summer,
+        kind(EFFIGY, NewActivityType::Effigy),
+        kind(EFFIGY_V2, NewActivityType::EffigyChallengeV2),
+        kind(SLAB, NewActivityType::ChannelerSlab),
+        kind(EXPEDITION, NewActivityType::Expedition),
+        kind(MIST_TRIAL, NewActivityType::Misttrial),
+    ];
+    let level = |id, schedule_id, dungeon_id| ActivityMistTrialLevelRow {
+        id,
+        schedule_id,
+        dungeon_id,
+        server_global_value_key: "SGV_ABILITY_Mist_Level".to_owned(),
+    };
+    let levels = vec![
+        level(MIST_TRIAL_LEVEL, 1, MIST_TRIAL_DUNGEON),
+        level(17, 1, DungeonId(7102)),
+        level(18, 2, MIST_TRIAL_DUNGEON),
+    ];
 
     ActivityTables {
-        activities: Table::from_rows("activities", vec![banner, other, summer]).unwrap(),
+        activities: Table::from_rows("activities", activities).unwrap(),
+        mist_trial_levels: Table::from_rows("mist trial levels", levels).unwrap(),
         conds: Table::from_rows("conds", conds).unwrap(),
         watchers: Table::from_rows("watchers", watchers).unwrap(),
         score_rewards: Table::from_rows(
@@ -183,11 +289,137 @@ pub(crate) fn activity_tables() -> ActivityTables {
         )
         .unwrap(),
         push_tips: Table::from_rows("push tips", tips).unwrap(),
+        expedition_challenges: Table::from_rows("challenges", challenges).unwrap(),
+        effigy: effigy_tables(),
+        slab: slab_tables(),
         ..ActivityTables::default()
     }
 }
 
-fn test_pack() -> ResourcePack {
+fn effigy_tables() -> EffigyTables {
+    let challenge = |id, day_index, conditions| EffigyChallengeRow {
+        id,
+        day_index,
+        dungeon_id: EFFIGY_DUNGEON,
+        conditions,
+    };
+    let difficulty = |id, difficulty, monster_level| EffigyDifficultyRow {
+        id,
+        challenge_id: CHALLENGE,
+        difficulty,
+        monster_level,
+    };
+    let condition =
+        |id, condition_type, condition_param1, pools: &[u32], exclusive_id| EffigyConditionRow {
+            id,
+            condition_type,
+            condition_param1,
+            condition_param2: pools.to_vec(),
+            exclusive_id,
+        };
+    let level = |id, day_index| EffigyV2LevelRow {
+        id,
+        day_index,
+        normal_dungeon_id: V2_NORMAL_DUNGEON,
+        challenge_dungeon_id: V2_CHALLENGE_DUNGEON,
+        challenge_skill_id_list: vec![V2_SKILL],
+    };
+    let monster = EffigyConditionType::MonsterConfig;
+    let conditions = vec![
+        condition(TIME_300, EffigyConditionType::TimeLimit, 300, &[], 1),
+        condition(TIME_240, EffigyConditionType::TimeLimit, 240, &[], 1),
+        condition(MONSTER_A, monster, AFFIX_A, &[POOL_A, POOL_B], 0),
+        condition(MONSTER_B, monster, AFFIX_B, &[POOL_A], 0),
+        condition(OTHER_CHALLENGE_CONDITION, monster, AFFIX_B, &[], 0),
+    ];
+    let all = vec![TIME_300, TIME_240, MONSTER_A, MONSTER_B];
+    let difficulties = (1..=4).map(|id| EffigyV2DifficultyRow {
+        id,
+        revise_level: V2_REVISE_LEVEL + id,
+    });
+    let difficulties = difficulties.collect();
+
+    EffigyTables {
+        challenges: Table::from_rows(
+            "effigy challenges",
+            vec![
+                challenge(CHALLENGE, 1, all),
+                challenge(LATE_CHALLENGE, 3, vec![OTHER_CHALLENGE_CONDITION]),
+            ],
+        )
+        .unwrap(),
+        difficulties: Table::from_rows(
+            "effigy difficulties",
+            vec![
+                difficulty(1, ChallengeDifficulty::Primer, 29),
+                difficulty(3, ChallengeDifficulty::Hard, 69),
+            ],
+        )
+        .unwrap(),
+        conditions: Table::from_rows("effigy conditions", conditions).unwrap(),
+        v2_levels: Table::from_rows(
+            "v2 levels",
+            vec![level(V2_LEVEL, 1), level(V2_LATE_LEVEL, 3)],
+        )
+        .unwrap(),
+        v2_difficulties: Table::from_rows("v2 difficulties", difficulties).unwrap(),
+    }
+}
+
+fn slab_tables() -> SlabTables {
+    let loop_dungeon = |id, open_day| SlabLoopDungeonRow {
+        id,
+        open_day,
+        conditions: vec![SLAB_LIMIT, SLAB_CONFIG_A, SLAB_CONFIG_B],
+    };
+    let condition = |id, condition_type, condition_param1, exclusive_id| SlabConditionRow {
+        id,
+        condition_type,
+        condition_param1,
+        exclusive_id,
+    };
+    let difficulty = |id, stage_id| SlabLoopDifficultyRow {
+        id,
+        stage_id,
+        difficulty: ChallengeDifficulty::Primer,
+        dungeon_id: LOOP_DUNGEON,
+    };
+    let conditions = vec![
+        condition(SLAB_LIMIT, SlabConditionType::Limit, 600, 0),
+        condition(SLAB_CONFIG_A, SlabConditionType::Config, 1401, 2),
+        condition(SLAB_CONFIG_B, SlabConditionType::Config, 1402, 2),
+    ];
+    let camp = SlabCampRow {
+        id: 33,
+        group_id: CAMP_GROUP,
+        reward_id: CAMP_REWARD,
+    };
+    let oneoff = SlabOneoffDungeonRow {
+        dungeon_id: ONEOFF_DUNGEON,
+        reward_id: ONEOFF_REWARD,
+    };
+
+    SlabTables {
+        loop_dungeons: Table::from_rows(
+            "loop dungeons",
+            vec![
+                loop_dungeon(LOOP_INDEX, 1),
+                loop_dungeon(LATE_LOOP_INDEX, 3),
+            ],
+        )
+        .unwrap(),
+        loop_difficulties: Table::from_rows(
+            "loop difficulties",
+            vec![difficulty(17, LOOP_INDEX), difficulty(21, LATE_LOOP_INDEX)],
+        )
+        .unwrap(),
+        loop_conditions: Table::from_rows("loop conditions", conditions).unwrap(),
+        camps: Table::from_rows("camps", vec![camp]).unwrap(),
+        oneoff_dungeons: Table::from_rows("one-off dungeons", vec![oneoff]).unwrap(),
+    }
+}
+
+pub(crate) fn test_pack() -> ResourcePack {
     let gem = MaterialRow {
         id: GEM,
         item_type: ItemType::Material,
@@ -212,6 +444,10 @@ fn test_pack() -> ResourcePack {
         ],
     };
     let rewards = vec![reward(WATCHER_REWARD, 10), reward(FIVE_GEMS, 5), mixed];
+    let duration = ConstValueRow {
+        name: "CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION".into(),
+        value: vec![EXPEDITION_DAYS.to_string()],
+    };
 
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(AvatarTables::default());
@@ -219,6 +455,7 @@ fn test_pack() -> ResourcePack {
     pack.set_quest(QuestTables::default());
     pack.set_item(ItemTables {
         materials: Table::from_rows("materials", vec![gem]).unwrap(),
+        const_values: ConstValues::from_rows("const", vec![duration]).unwrap(),
         ..ItemTables::default()
     });
     pack.set_drops(DropTables {
@@ -236,6 +473,8 @@ pub(crate) struct Caught {
     pub settled: Vec<ActivitySettled>,
     pub conds: Vec<ActivityCondChanged>,
     pub plays: Vec<ActivityPlaySettled>,
+    pub registered: Vec<RegisterDynamicGroup>,
+    pub unregistered: Vec<UnregisterDynamicGroup>,
 }
 
 const CATCHER: Plugin = Plugin {
@@ -254,6 +493,12 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_event::<ActivityPlaySettled>(|world, event| {
             world.resource_mut::<Caught>().plays.push(*event)
+        });
+        r.on_intent(|world, intent: RegisterDynamicGroup| {
+            world.resource_mut::<Caught>().registered.push(intent)
+        });
+        r.on_intent(|world, intent: UnregisterDynamicGroup| {
+            world.resource_mut::<Caught>().unregistered.push(intent)
         });
     },
 };

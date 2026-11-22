@@ -12,14 +12,12 @@ use open_shen_proto::game::{
     ChannelerSlabLoopDungeonSelectConditionReq, ChannelerSlabLoopDungeonSelectConditionRsp,
     ChannelerSlabLoopDungeonTakeFirstPassRewardReq, ChannelerSlabLoopDungeonTakeFirstPassRewardRsp,
     ChannelerSlabSaveAssistInfoReq, ChannelerSlabSaveAssistInfoRsp,
-    ChannellerSlabEnterLoopDungeonReq, ChannellerSlabEnterLoopDungeonRsp,
     ChannellerSlabLoopDungeonSelectConditionReq, ChannellerSlabLoopDungeonSelectConditionRsp,
     ChannellerSlabLoopDungeonTakeFirstPassRewardReq,
     ChannellerSlabLoopDungeonTakeFirstPassRewardRsp, ChannellerSlabSaveAssistInfoReq,
     ChannellerSlabSaveAssistInfoRsp, CoinCollectChooseSkillReq, CoinCollectChooseSkillRsp,
     CrystalLinkEnterDungeonReq, CrystalLinkEnterDungeonRsp, EchoShellTakeRewardReq,
     EchoShellTakeRewardRsp, EffigyChallengeV2ChooseSkillReq, EffigyChallengeV2ChooseSkillRsp,
-    EffigyChallengeV2EnterDungeonReq, EffigyChallengeV2EnterDungeonRsp,
     ElectroherculesBattleSelectDifficultyReq, ElectroherculesBattleSelectDifficultyRsp,
     EnterChessDungeonReq, EnterChessDungeonRsp, EnterTrialAvatarActivityDungeonReq,
     EnterTrialAvatarActivityDungeonRsp, EquipRoguelikeRuneReq, EquipRoguelikeRuneRsp,
@@ -37,17 +35,16 @@ use open_shen_proto::game::{
     SelectAsterMidDifficultyRsp, SelectEffigyChallengeConditionReq,
     SelectEffigyChallengeConditionRsp, SpiceActivityFinishMakeSpiceReq,
     SpiceActivityFinishMakeSpiceRsp, StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp,
-    StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, StartEffigyChallengeReq,
-    StartEffigyChallengeRsp, StartRogueDiaryPlayReq, StartRogueDiaryPlayRsp, SumoSwitchTeamReq,
-    SumoSwitchTeamRsp, TakeEffigyFirstPassRewardReq, TakeEffigyFirstPassRewardRsp,
-    TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp, UpdateSalvageBundleMarkReq,
-    UpdateSalvageBundleMarkRsp, UpgradeRoguelikeShikigamiReq, UpgradeRoguelikeShikigamiRsp,
-    VintageMarketDeliverItemReq, VintageMarketDeliverItemRsp, VintageMarketFinishStorePlayReq,
-    VintageMarketFinishStorePlayRsp, VintageMarketStartStorePlayReq,
-    VintageMarketStartStorePlayRsp, VintageMarketStoreChooseStrategyReq,
-    VintageMarketStoreChooseStrategyRsp, VintageMarketStoreUnlockSlotReq,
-    VintageMarketStoreUnlockSlotRsp, VintageMarketStoreViewStrategyReq,
-    VintageMarketStoreViewStrategyRsp,
+    StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, StartRogueDiaryPlayReq,
+    StartRogueDiaryPlayRsp, SumoSwitchTeamReq, SumoSwitchTeamRsp, TakeEffigyFirstPassRewardReq,
+    TakeEffigyFirstPassRewardRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
+    UpdateSalvageBundleMarkReq, UpdateSalvageBundleMarkRsp, UpgradeRoguelikeShikigamiReq,
+    UpgradeRoguelikeShikigamiRsp, VintageMarketDeliverItemReq, VintageMarketDeliverItemRsp,
+    VintageMarketFinishStorePlayReq, VintageMarketFinishStorePlayRsp,
+    VintageMarketStartStorePlayReq, VintageMarketStartStorePlayRsp,
+    VintageMarketStoreChooseStrategyReq, VintageMarketStoreChooseStrategyRsp,
+    VintageMarketStoreUnlockSlotReq, VintageMarketStoreUnlockSlotRsp,
+    VintageMarketStoreViewStrategyReq, VintageMarketStoreViewStrategyRsp,
 };
 use open_shen_types::Retcode;
 use tracing::debug;
@@ -83,7 +80,6 @@ activity_stubs! {
     ChannelerSlabLoopDungeonSelectConditionReq => ChannelerSlabLoopDungeonSelectConditionRsp,
     ChannelerSlabLoopDungeonTakeFirstPassRewardReq => ChannelerSlabLoopDungeonTakeFirstPassRewardRsp,
     ChannelerSlabSaveAssistInfoReq => ChannelerSlabSaveAssistInfoRsp,
-    ChannellerSlabEnterLoopDungeonReq => ChannellerSlabEnterLoopDungeonRsp,
     ChannellerSlabLoopDungeonSelectConditionReq => ChannellerSlabLoopDungeonSelectConditionRsp,
     ChannellerSlabLoopDungeonTakeFirstPassRewardReq => ChannellerSlabLoopDungeonTakeFirstPassRewardRsp,
     ChannellerSlabSaveAssistInfoReq => ChannellerSlabSaveAssistInfoRsp,
@@ -91,7 +87,6 @@ activity_stubs! {
     CrystalLinkEnterDungeonReq => CrystalLinkEnterDungeonRsp,
     EchoShellTakeRewardReq => EchoShellTakeRewardRsp,
     EffigyChallengeV2ChooseSkillReq => EffigyChallengeV2ChooseSkillRsp,
-    EffigyChallengeV2EnterDungeonReq => EffigyChallengeV2EnterDungeonRsp,
     ElectroherculesBattleSelectDifficultyReq => ElectroherculesBattleSelectDifficultyRsp,
     EnterChessDungeonReq => EnterChessDungeonRsp,
     EnterTrialAvatarActivityDungeonReq => EnterTrialAvatarActivityDungeonRsp,
@@ -117,7 +112,6 @@ activity_stubs! {
     SpiceActivityFinishMakeSpiceReq => SpiceActivityFinishMakeSpiceRsp,
     StartArenaChallengeLevelReq => StartArenaChallengeLevelRsp,
     StartBuoyantCombatGalleryReq => StartBuoyantCombatGalleryRsp,
-    StartEffigyChallengeReq => StartEffigyChallengeRsp,
     StartRogueDiaryPlayReq => StartRogueDiaryPlayRsp,
     SumoSwitchTeamReq => SumoSwitchTeamRsp,
     TakeEffigyFirstPassRewardReq => TakeEffigyFirstPassRewardRsp,
@@ -147,13 +141,17 @@ mod tests {
     use crate::testing::*;
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
-    const HANDLED: [&str; 6] = [
+    /// The last three are the game seam's, as their starts enter a dungeon.
+    const HANDLED: [&str; 9] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeScoreRewardReq",
         "ActivityTakeWatcherRewardBatchReq",
         "ActivityTakeWatcherRewardReq",
         "GetActivityInfoReq",
+        "ChannellerSlabEnterLoopDungeonReq",
+        "EffigyChallengeV2EnterDungeonReq",
+        "StartEffigyChallengeReq",
     ];
 
     /// Names of the schema's messages that carry a command id.

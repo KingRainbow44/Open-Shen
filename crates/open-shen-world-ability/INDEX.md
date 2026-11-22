@@ -153,7 +153,8 @@ authorities read.
   `FeatureTags` and `GadgetEntityType`.
 - `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` or
   `GrantedTalents` change (config abilities, the `avatarAbilities` of its scene's level entity
-  config, `defaultAvatarAbilities`, then grants in source order;
+  config, `defaultAvatarAbilities`, then grants in source order, then the owner's avatar ability
+  groups;
   talent `ModifyAbility` specials into the server override map, those under 7.2's unnamed
   `Hexenzirkel` condition left out, `UnlockTalentParam` into `TalentParams`),
   `init_monster_abilities` and
@@ -185,7 +186,11 @@ authorities read.
     warning for `GrapplingHookSkill_Ability`, and at a Sumeru grappling point the hook prompt
     appears and works.
 - `src/group.rs`: `SkillLock` and `set_allow_use_skill`, which sends `CanUseSkillNotify` only on
-  a change.
+  a change; `AbilityGroups` on the player (official `PlayerAbilityGroupComp`'s none and team
+  filters as sets), `GroupTarget`, `attach_ability_groups` and `detach_ability_groups`, which
+  change a list of names, then reconcile the player's synced avatars or its team entities once
+  (`Origin::Group`, last in the list) and send `AbilityChangeNotify` for a changed, initialised
+  entity in a scene; a name the pack lacks warns once per world.
 - `src/ids.rs`: `InstancedAbilityId` and `InstancedModifierId`.
 - `src/init.rs`: `ClientAbilityInitFinishNotify`, `ClientAbilitiesInitFinishCombineNotify` and
   `ClientAbilityChangeNotify` handlers with official's caps; each dispatches, finishes init and
@@ -263,7 +268,8 @@ authorities read.
   - [ ] **In-game:** in co-op, the host holds a skill pose (Wanderer hovering in his skill), then
     the guest joins; the guest sees the host's avatar in the same pose.
 - `src/team.rs`: `init_server_entity_abilities`, the scene, team and mp level default lists on
-  `InfoHooks::spawned`, then the scene's level config `abilities` outside dungeons.
+  `InfoHooks::spawned`, then the scene's level config `abilities` outside dungeons, and on a team
+  entity its owner's team ability groups (`server_entity_wanted`).
   - [ ] **In-game:** log in fresh and enter the big world; the scene loads and the server log has
     no `AbilityInvocationFailNotify` for the scene, team or mp level entity.
 - `src/testing.rs`: Test harness with a small ability pack.

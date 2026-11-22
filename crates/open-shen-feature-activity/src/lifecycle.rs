@@ -14,7 +14,7 @@ use crate::cond::{Notify, eval_item, update_conds, update_record_conds, with_ctx
 use crate::event::{ActivitySettled, ActivityStarted};
 use crate::ids::ActivityId;
 use crate::info::{activity_info, schedule_list};
-use crate::kind::kind_of;
+use crate::kind::{ActivityKind, kind_of};
 use crate::record::{Activities, ActivityPhase, ActivityRecord};
 use crate::send_to;
 
@@ -267,17 +267,20 @@ pub(crate) fn settle_activity(world: &mut World, player: Entity, activity: Activ
     }
 }
 
-/// An earlier schedule's record makes way for a new one: no settle, nothing lent left behind.
+/// An earlier schedule's record makes way for a new one: no settle event, nothing left behind.
 fn drop_record(world: &mut World, player: Entity, activity: ActivityId) {
     let held = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity))
-        .is_some();
-    if !held {
+        .map(ActivityRecord::is_open);
+    let Some(open) = held else {
         return;
-    }
+    };
 
     let data = world.resource::<GameData>().0.clone();
+    if open && let Some(row) = data.activity().activities.get(activity.0) {
+        (kind_of(world, &row.activity_type).on_settle)(world, player, activity);
+    }
     release(world, player, &data, activity);
     if let Some(mut activities) = world.get_mut::<Activities>(player) {
         activities.records.remove(&activity);
@@ -340,6 +343,7 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     let now = world.resource::<WallClock>().now();
     refresh(world, player, now, Sends::Nothing);
+    run_opening_hooks(world, player, |kind| kind.on_login);
 }
 
 /// Level and day changes move conds, and an entry's open conds with them.
@@ -354,7 +358,32 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
 
     let now = world.resource::<WallClock>().now();
     refresh(world, event.player, now, Sends::Changes);
+    if matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
+        run_opening_hooks(world, event.player, |kind| kind.on_daily_refresh);
+    }
     update_conds(world, event.player);
+}
+
+type KindHook = fn(&mut World, Entity, ActivityId);
+
+/// The hook `pick` names, of each opening record's kind, by activity id.
+fn run_opening_hooks(world: &mut World, player: Entity, pick: fn(ActivityKind) -> KindHook) {
+    let now = world.resource::<WallClock>().now();
+    let Some(activities) = world.get::<Activities>(player) else {
+        return;
+    };
+    let opening: Vec<ActivityId> = activities
+        .records
+        .iter()
+        .filter(|(_, record)| record.is_opening(now))
+        .map(|(&id, _)| id)
+        .collect();
+    let data = world.resource::<GameData>().0.clone();
+    for activity in opening {
+        if let Some(row) = data.activity().activities.get(activity.0) {
+            pick(kind_of(world, &row.activity_type))(world, player, activity);
+        }
+    }
 }
 
 pub(crate) fn on_quest_state_changed(world: &mut World, event: &QuestStateChanged) {

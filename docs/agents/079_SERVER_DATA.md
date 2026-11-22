@@ -87,6 +87,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/script-gadget-play-bindings`).
 - [11-22-2026] (00:20:00) The group link bundle server fields entry (017, 053 and 069,
   `feat/script-group-link-bindings`).
+- [11-21-2026] (23:55:14) Batch 9 (effigy and channeller slab bindings, 053 and 062) met no
+  server-only data: the effigy, V2 and slab tables, the monster pools and the dungeon level
+  configs are all in the pack. The V2 overall table's scrambled highest difficulty and the 7.2
+  slab loop difficulty rows (loop dungeons 5 to 7 only) are client data, noted in 017 and 062.
+- [11-22-2026] (01:40:00) The expedition content duration and summer time float signal order
+  entries (053 and 062, `feat/script-activity-world-event-bindings`).
+- [11-22-2026] (03:10:00) The expedition content duration entry withdrawn: the 7.2 client holds
+  the const, so it is client recovery (062).
+- [11-22-2026] (03:06:21) The gallery and activity ability groups entry (044 and 051,
+  `feat/script-gallery-ability-bindings`).
 
 ## Entries
 
@@ -1328,6 +1338,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   draws with a repeated buff.
 - **Recoverable:** guess only (weights and stage ends from samples).
 - **Recorded:** `[11-21-2026]` plan 053, `feat/script-gallery-world-kinds`.
+
 ### Gadget play configs
 
 - **Plans:** `051_WORLD_PLAY.md`, `053_SCRIPT_LIB.md` (`open-shen-script-world-gadget`
@@ -1407,3 +1418,83 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   group's `Act_GI_Photo_MonsterClear` is 1.
 - **Recoverable:** partial (`isDefaultActivate` full, the drops and the variable name guess only).
 - **Recorded:** `[11-22-2026]` plans 053 and 069, `feat/script-group-link-bindings`.
+
+### Expedition content duration
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `expedition.rs`).
+- **Missing:** official `ConstValueExcelConfig`'s `activity_expedition_content_duration_`, the
+  number of days an expedition schedule's content (its daily challenges and paths) stays open.
+  Official sends `content_close_time` as the start of day `duration + 1` of the schedule and its
+  `NEW_ACTIVITY_ACTION_CLOSE_EXPEDITION_CONTENT` exec closes the content. Without it the kind sends
+  the record's end as `content_close_time` and closes the content only at the settle.
+- **Why server-side:** official reads it from the server's const value table; the 7.2
+  `ConstValueExcelConfigData` (1,027 rows) has no expedition entry, nor does AstaPS-Resource.
+- **Packets:**
+  - `ActivityInfoNotify` (down, 3191) and `GetActivityInfoRsp` (down, 26746): the
+    `ExpeditionActivityDetailInfo.content_close_time` (field 5 in 7.2) of activity 5017 or 5044
+    while scheduled, and `is_content_closed` (4) turning true near the end.
+- **Derivation:** `content_close_time` minus the schedule's first reset day start, in days, minus
+  one gives the duration. One recording of either activity.
+- **Recoverable:** full.
+- **Recorded:** `[11-22-2026]` plan 062, `feat/script-activity-world-event-bindings`.
+- [11-22-2026] Withdrawn: the 7.2 `ConstValueExcelConfigData` has
+  `CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION` (7), the name official
+  `getActivityExpeditionContentDuration` reads, so this is client data, not server-only. 062
+  reads it; nothing here needs recording.
+
+### Summer time float signal order
+
+- **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-activity`'s `UnlockFloatSignal`),
+  `062_FEATURE_ACTIVITY.md` (a `NEW_ACTIVITY_SUMMER_TIME` kind, not built).
+- **Missing:** `ActivitySummerTimeFloatSignalExcelConfig.relative_order`, each float signal's
+  place within its mist zone (unique per zone, official `mist_zone_signal_order_map`). Official
+  `SummerTimeActivity::unlockFloatSignal` disables every earlier signal of the zone by it and
+  `findNextFloatSignal` walks it to the next signal, then the next zone's first. The binding
+  answers -1, official's failure, and the 60 scene 4 groups that call it unlock nothing.
+- **Why server-side:** the 7.2 `ActivitySummerTimeFloatSignalExcelConfigData` and AstaPS-Resource's
+  copy carry `Id`, `configId`, `groupId`, `mistZoneId`, `vehicleConfigId`, `vehicleGadgetId` and
+  `isTransferAnchor` only.
+- **Packets:**
+  - `SummerTimeFloatSignalUpdateNotify` (down, unmapped in 7.2): after each signal's region
+    (`UnlockFloatSignal` in its group, scene 4 under a scheduled activity 2005), its
+    `float_signal_id` is the next signal official picked.
+  - `SummerTimeFloatSignalPositionNotify` (down, unmapped): the same id with its position.
+- **Derivation:** unlocking a zone's signals one by one and reading each next id orders the zone;
+  one recording per mist zone (three in 7.2), walked from its first signal.
+- **Recoverable:** full once the two notifies' 7.2 ids are recovered from the client; until then
+  unknown.
+- **Recorded:** `[11-22-2026]` plan 053, `feat/script-activity-world-event-bindings`.
+### Gallery and activity ability groups
+
+- **Plans:** `044_WORLD_ABILITY_RUNTIME.md` (`open-shen-world-ability` `group.rs`, the resources
+  `AbilityGroupTable`), `051_WORLD_PLAY.md` (`open-shen-world-play` `gallery/ability.rs`).
+- **Missing:** the `abilityGroupTargetType`, `targetAbilities` and `targetTalents` of most names
+  `GalleryExcelConfigData` lists in `abilityGroupList`, `teamAbilityGroupList`,
+  `selectableAbilityGroups` and `selectableTeamAbilityGroupList`: 406 of its 575 distinct names
+  have no definition in the pack's `BinOutput/AbilityGroup` (e.g. `Team_AbilityGroup_Party_Level5`,
+  `ActivityAbility_EffigyChallenge_V5_AssistBuff_Level1`). `attach_ability_groups` skips each with
+  one warning per world, so those galleries start and stop with only their known groups applied,
+  while the four gallery `ScriptLib` calls still answer 0.
+- **Why server-side:** official resolves each name through the server's ability group configs
+  (`JsonConfigMgr::findAbilityGroupConfig` in hk4e-sources) and sends the client only the
+  resulting abilities; the 7.2 client's `BinOutput/AbilityGroup` set in the pack holds 69 files
+  and none of these names. `unknown` whether another 7.2 client file holds them: search the
+  client's ability group data for one missing name to settle it.
+- **Packets:**
+  - `GalleryStartNotify` (down, 21594) and `GalleryStopNotify` (down, 20042): the `gallery_id`
+    whose row's lists were just added or removed.
+  - `AbilityChangeNotify` (down, 3232): `entity_id` and `ability_control_block`
+    (`ability_embryo_list` of `ability_id`, `ability_name_hash`, `ability_override_name_hash`),
+    sent for the player's team entity and each avatar right after a gallery start, after its stop,
+    and after each Lua `AttachGalleryAbilityGroup`, `DelGalleryAbilityGroup` or team variant.
+  - `SceneTeamUpdateNotify` (down, 1144) `scene_team_avatar_list[].ability_control_block`, as a
+    cross-check when the team changes during the gallery.
+- **Derivation:** diff each entity's embryo list before and after the change: the embryos added on
+  the team entity are the team list's groups' `targetAbilities`, those on the avatars the avatar
+  list's. One gallery whose list has a single name gives that group alone; a list of several
+  needs a gallery or a selectable index that adds one name at a time to split them. Resolve
+  `ability_name_hash` by hashing every ability name in the 7.2 client's `BinOutput/Ability`
+  configs. `targetTalents` (dynamic talents) leaves no direct trace in these packets, so it stays
+  a guess.
+- **Recoverable:** partial (target abilities whose hashes resolve; talents guess only).
+- **Recorded:** `[11-22-2026]` plans 044 and 051, `feat/script-gallery-ability-bindings`.

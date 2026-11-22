@@ -10,9 +10,10 @@ unbound name.
 
 ---
 
-- `src/bind.rs`: `bind`, `Ret`, `OrZero`, `bind_function` (catalogue and double-binding checks),
-  the call path through `host` and `current_frame`, the binding's failure value for a bad context
-  or argument, and the process-wide per-name failure throttle.
+- `src/bind.rs`: `bind`, `Ret` (`()` for a `void` function), `OrZero`, `bind_function`
+  (catalogue and double-binding checks), the call path through `host` and `current_frame`, the
+  binding's failure value for a bad context or argument, and the process-wide per-name failure
+  throttle.
 - `src/catalogue.rs`: `CATALOGUE`, all 465 names with `FnClass`, provider crate, `Origin`,
   `Milestone` and `Fallback`; `entry`.
 - `src/cx.rs`: `ScriptCx`, the lent world and frame, with `context_gadget`, the group lookups bindings share

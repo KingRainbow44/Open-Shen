@@ -1,0 +1,471 @@
+//! Effigy, effigy challenge V2 and channeller slab dungeons: the picks kept on the dungeon scene.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use open_shen_ecs::prelude::*;
+use open_shen_resources::{
+    ActivityTables, EffigyConditionType, NewActivityType, SlabConditionType, TypeName,
+};
+use open_shen_types::{DungeonId, GroupId, Retcode, RewardId};
+
+use crate::calendar::schedule_day_index;
+use crate::ids::{ActivityId, ActivityScheduleId};
+use crate::record::Activities;
+
+/// Official `getDungeonExtraData<T>`: the activity dungeon context, on the dungeon's scene.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub enum ActivityDungeon {
+    /// Official `EffigyActivity::EffigyDungeonContext`.
+    Effigy {
+        challenge_id: u32,
+        difficulty: u32,
+        conditions: Vec<u32>,
+    },
+    /// Official `EffigyChallengeV2DungeonContext`; difficulty 0 is the normal mode.
+    EffigyV2 {
+        level_id: u32,
+        difficulty: u32,
+        skill_no: u32,
+    },
+    /// Official `ChannellerSlabActivity::LoopDungeonContext`.
+    SlabLoop {
+        dungeon_index: u32,
+        difficulty: u32,
+        conditions: Vec<u32>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DungeonStart {
+    pub dungeon_id: DungeonId,
+    pub context: ActivityDungeon,
+    /// Official `setReviseLevel` of effigy `initLevel` and V2 challenge entry, for the scene.
+    pub revise_level: Option<u32>,
+}
+
+/// Official `findOpenningActivity<T>`: the player's opening record of that type.
+pub fn opening_of_type(
+    world: &World,
+    player: Entity,
+    activity_type: NewActivityType,
+) -> Option<(ActivityId, ActivityScheduleId)> {
+    let activities = world.get::<Activities>(player)?;
+    let rows = &world.resource::<GameData>().0.activity().activities;
+    let now = world.resource::<WallClock>().now();
+    let mut opening = activities.iter().filter(|(id, record)| {
+        let row = rows.get(id.0);
+        let of_type = row.is_some_and(|row| row.activity_type == TypeName::Known(activity_type));
+        of_type && record.is_opening(now)
+    });
+
+    opening.next().map(|(id, record)| (*id, record.schedule_id))
+}
+
+/// Official `EffigyActivity::startEffigyChallenge`'s checks.
+pub fn start_effigy(
+    world: &World,
+    player: Entity,
+    challenge_id: u32,
+    difficulty: u32,
+    conditions: Vec<u32>,
+) -> Result<DungeonStart, Retcode> {
+    let day = opening_day(world, player, NewActivityType::Effigy)?;
+    let data = world.resource::<GameData>().0.clone();
+    let effigy = &data.activity().effigy;
+    let challenge = effigy.challenges.get(challenge_id).ok_or(Retcode::FAIL)?;
+    if day < challenge.day_index {
+        return Err(Retcode::FAIL);
+    }
+    let picks = conditions.iter().map(|id| {
+        let row = effigy.conditions.get(*id);
+        let offered = row.filter(|_| challenge.conditions.contains(id));
+        (*id, offered.map(|row| row.exclusive_id))
+    });
+    check_conditions(picks)?;
+    let row = effigy.difficulty(challenge_id, difficulty);
+    let row = row.ok_or(Retcode::FAIL)?;
+
+    Ok(DungeonStart {
+        dungeon_id: challenge.dungeon_id,
+        context: ActivityDungeon::Effigy {
+            challenge_id,
+            difficulty,
+            conditions,
+        },
+        revise_level: Some(row.monster_level),
+    })
+}
+
+/// Official `EffigyChallengeV2Activity::enterEffigyChallengeDungeon`'s checks.
+pub fn start_effigy_v2(
+    world: &World,
+    player: Entity,
+    level_id: u32,
+    difficulty: u32,
+    skill_no: u32,
+) -> Result<DungeonStart, Retcode> {
+    let day = opening_day(world, player, NewActivityType::EffigyChallengeV2)?;
+    let data = world.resource::<GameData>().0.clone();
+    let effigy = &data.activity().effigy;
+    if difficulty > effigy.v2_highest_difficulty() || (difficulty == 0 && skill_no != 0) {
+        return Err(Retcode::FAIL);
+    }
+    let level = effigy.v2_levels.get(level_id).ok_or(Retcode::FAIL)?;
+    let skill_known = level.challenge_skill_id_list.contains(&skill_no);
+    if (difficulty != 0 && !skill_known) || day < level.day_index {
+        return Err(Retcode::FAIL);
+    }
+
+    let dungeon_id = match difficulty {
+        0 => level.normal_dungeon_id,
+        _ => level.challenge_dungeon_id,
+    };
+    // Official `getChllangeModeDungeonLevelByDifficulty`; 0 (no row) leaves the dungeon's own.
+    let revise_level = effigy.v2_difficulties.get(difficulty);
+    let revise_level = revise_level
+        .map(|row| row.revise_level)
+        .filter(|&level| level != 0);
+    Ok(DungeonStart {
+        dungeon_id,
+        context: ActivityDungeon::EffigyV2 {
+            level_id,
+            difficulty,
+            skill_no,
+        },
+        revise_level,
+    })
+}
+
+/// Official `ChannellerSlabActivity::enterLoopDungeon`'s checks; it never reads `openDay`.
+pub fn start_slab_loop(
+    world: &World,
+    player: Entity,
+    dungeon_index: u32,
+    difficulty: u32,
+    conditions: Vec<u32>,
+) -> Result<DungeonStart, Retcode> {
+    opening_day(world, player, NewActivityType::ChannelerSlab)?;
+    let data = world.resource::<GameData>().0.clone();
+    let slab = &data.activity().slab;
+    let dungeon = slab.loop_dungeons.get(dungeon_index).ok_or(Retcode::FAIL)?;
+    let picks = conditions.iter().map(|id| {
+        let row = slab.loop_conditions.get(*id);
+        let offered = row.filter(|_| dungeon.conditions.contains(id));
+        (*id, offered.map(|row| row.exclusive_id))
+    });
+    check_conditions(picks)?;
+    let row = slab.loop_difficulty(dungeon_index, difficulty);
+    let row = row.ok_or(Retcode::FAIL)?;
+
+    Ok(DungeonStart {
+        dungeon_id: row.dungeon_id,
+        context: ActivityDungeon::SlabLoop {
+            dungeon_index,
+            difficulty,
+            conditions,
+        },
+        revise_level: None,
+    })
+}
+
+/// The schedule's day, or `ACTIVITY_CLOSE` without an opening activity of the type.
+fn opening_day(
+    world: &World,
+    player: Entity,
+    activity_type: NewActivityType,
+) -> Result<u32, Retcode> {
+    let (_, schedule) =
+        opening_of_type(world, player, activity_type).ok_or(Retcode::ACTIVITY_CLOSE)?;
+    Ok(schedule_day_index(world, schedule).unwrap_or(0))
+}
+
+/// Each pick with its exclusive id, `None` when not offered; no repeat, no shared nonzero id.
+fn check_conditions(picks: impl Iterator<Item = (u32, Option<u32>)>) -> Result<(), Retcode> {
+    let mut ids = BTreeSet::new();
+    let mut exclusive_ids = BTreeSet::new();
+    for (id, exclusive_id) in picks {
+        let exclusive_id = exclusive_id.ok_or(Retcode::FAIL)?;
+        let shared = exclusive_id != 0 && !exclusive_ids.insert(exclusive_id);
+        if !ids.insert(id) || shared {
+            return Err(Retcode::FAIL);
+        }
+    }
+    Ok(())
+}
+
+/// The first picked time limit's seconds, 0 without one, -1 for an unknown id met before it.
+pub fn effigy_limit_time(tables: &ActivityTables, conditions: &[u32]) -> i64 {
+    for id in conditions {
+        let Some(row) = tables.effigy.conditions.get(*id) else {
+            return -1;
+        };
+        if row.condition_type == EffigyConditionType::TimeLimit {
+            return row.condition_param1.into();
+        }
+    }
+    0
+}
+
+pub fn effigy_monster_level(
+    tables: &ActivityTables,
+    challenge_id: u32,
+    difficulty: u32,
+) -> Option<u32> {
+    let row = tables.effigy.difficulty(challenge_id, difficulty)?;
+    Some(row.monster_level)
+}
+
+/// Official `EffigyDungeonContext::getAffixConditionMap`: affixes by monster pool id.
+pub fn effigy_affixes(tables: &ActivityTables, conditions: &[u32]) -> BTreeMap<u32, Vec<u32>> {
+    let mut affixes: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    let rows = conditions
+        .iter()
+        .filter_map(|id| tables.effigy.conditions.get(*id));
+    for row in rows {
+        if row.condition_type != EffigyConditionType::MonsterConfig {
+            continue;
+        }
+        for pool in &row.condition_param2 {
+            affixes.entry(*pool).or_default().push(row.condition_param1);
+        }
+    }
+    affixes
+}
+
+/// Official `GetEffigyChallengeV2DungeonDifficulty` past its scene checks.
+pub fn effigy_v2_difficulty(
+    tables: &ActivityTables,
+    dungeon_id: DungeonId,
+    difficulty: u32,
+) -> Option<u32> {
+    let effigy = &tables.effigy;
+    effigy.v2_level_of_challenge_dungeon(dungeon_id)?;
+    let in_range = difficulty != 0 && difficulty <= effigy.v2_highest_difficulty();
+
+    in_range.then_some(difficulty)
+}
+
+/// As `effigy_limit_time`, over the slab's loop conditions.
+pub fn slab_loop_limit_time(tables: &ActivityTables, conditions: &[u32]) -> i64 {
+    for id in conditions {
+        let Some(row) = tables.slab.loop_conditions.get(*id) else {
+            return -1;
+        };
+        if row.condition_type == SlabConditionType::Limit {
+            return row.condition_param1.into();
+        }
+    }
+    0
+}
+
+/// A one-off dungeon's reward, else the camp group's.
+pub fn slab_camp_reward(
+    tables: &ActivityTables,
+    oneoff_dungeon: Option<DungeonId>,
+    group_id: GroupId,
+) -> Option<RewardId> {
+    let slab = &tables.slab;
+    match oneoff_dungeon {
+        Some(dungeon) => slab.oneoff_dungeons.get(dungeon).map(|row| row.reward_id),
+        None => slab.camp_of_group(group_id).map(|camp| camp.reward_id),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::*;
+
+    fn effigy_start(
+        harness: &Harness,
+        challenge_id: u32,
+        difficulty: u32,
+        conditions: &[u32],
+    ) -> Result<DungeonStart, Retcode> {
+        start_effigy(
+            &harness.world,
+            harness.player,
+            challenge_id,
+            difficulty,
+            conditions.to_vec(),
+        )
+    }
+
+    #[test]
+    fn opening_of_type_finds_the_opening_record_of_a_type() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        assert_eq!(
+            opening_of_type(&harness.world, player, NewActivityType::Effigy),
+            None
+        );
+
+        harness.apply_next(vec![month(7, EFFIGY), month(8, SLAB)]);
+
+        let opening = |activity_type| opening_of_type(&harness.world, player, activity_type);
+        assert_eq!(
+            opening(NewActivityType::Effigy),
+            Some((ActivityId(EFFIGY), ActivityScheduleId(7)))
+        );
+        assert_eq!(
+            opening(NewActivityType::ChannelerSlab),
+            Some((ActivityId(SLAB), ActivityScheduleId(8)))
+        );
+        assert_eq!(opening(NewActivityType::EffigyChallengeV2), None);
+    }
+
+    #[test]
+    fn start_effigy_takes_a_challenge_its_day_has_reached_with_its_conditions_and_difficulty() {
+        let harness = Harness::open(EFFIGY);
+
+        let start = effigy_start(&harness, CHALLENGE, HARD, &[TIME_300, MONSTER_A]).unwrap();
+
+        let context = ActivityDungeon::Effigy {
+            challenge_id: CHALLENGE,
+            difficulty: HARD,
+            conditions: vec![TIME_300, MONSTER_A],
+        };
+        let expected = DungeonStart {
+            dungeon_id: EFFIGY_DUNGEON,
+            context,
+            revise_level: Some(69),
+        };
+        assert_eq!(start, expected);
+    }
+
+    #[test]
+    fn start_effigy_refuses_a_closed_activity_an_unknown_challenge_or_a_bad_pick() {
+        let closed = Harness::new();
+        assert_eq!(
+            effigy_start(&closed, CHALLENGE, HARD, &[]),
+            Err(Retcode::ACTIVITY_CLOSE)
+        );
+
+        let harness = Harness::open(EFFIGY);
+        let refused = |challenge, difficulty, conditions: &[u32]| {
+            effigy_start(&harness, challenge, difficulty, conditions) == Err(Retcode::FAIL)
+        };
+        assert!(refused(99, HARD, &[]));
+        assert!(refused(LATE_CHALLENGE, HARD, &[]));
+        assert!(refused(CHALLENGE, 4, &[]));
+        assert!(refused(CHALLENGE, HARD, &[TIME_300, TIME_240]));
+        assert!(refused(CHALLENGE, HARD, &[MONSTER_A, MONSTER_A]));
+        assert!(refused(CHALLENGE, HARD, &[OTHER_CHALLENGE_CONDITION]));
+        assert!(refused(CHALLENGE, HARD, &[404]));
+    }
+
+    #[test]
+    fn start_effigy_v2_enters_the_normal_or_the_challenge_dungeon_by_difficulty() {
+        let harness = Harness::open(EFFIGY_V2);
+        let start = |level, difficulty, skill| {
+            start_effigy_v2(&harness.world, harness.player, level, difficulty, skill)
+        };
+
+        let normal = start(V2_LEVEL, 0, 0).unwrap();
+        let challenge = start(V2_LEVEL, 3, V2_SKILL).unwrap();
+
+        assert_eq!(normal.dungeon_id, V2_NORMAL_DUNGEON);
+        assert_eq!(challenge.dungeon_id, V2_CHALLENGE_DUNGEON);
+        let context = ActivityDungeon::EffigyV2 {
+            level_id: V2_LEVEL,
+            difficulty: 3,
+            skill_no: V2_SKILL,
+        };
+        assert_eq!(challenge.context, context);
+        assert_eq!(challenge.revise_level, Some(V2_REVISE_LEVEL + 3));
+        assert_eq!(normal.revise_level, None);
+        assert_eq!(start(V2_LEVEL, 5, V2_SKILL), Err(Retcode::FAIL));
+        assert_eq!(start(V2_LEVEL, 0, V2_SKILL), Err(Retcode::FAIL));
+        assert_eq!(start(V2_LEVEL, 2, 99), Err(Retcode::FAIL));
+        assert_eq!(start(V2_LATE_LEVEL, 0, 0), Err(Retcode::FAIL));
+        assert_eq!(start(99, 0, 0), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn start_slab_loop_maps_the_stage_and_difficulty_to_its_dungeon() {
+        let harness = Harness::open(SLAB);
+        let start = |index, difficulty, conditions: &[u32]| {
+            let conditions = conditions.to_vec();
+            start_slab_loop(
+                &harness.world,
+                harness.player,
+                index,
+                difficulty,
+                conditions,
+            )
+        };
+
+        let started = start(LOOP_INDEX, PRIMER, &[SLAB_LIMIT, SLAB_CONFIG_A]).unwrap();
+
+        let context = ActivityDungeon::SlabLoop {
+            dungeon_index: LOOP_INDEX,
+            difficulty: PRIMER,
+            conditions: vec![SLAB_LIMIT, SLAB_CONFIG_A],
+        };
+        assert_eq!(started.dungeon_id, LOOP_DUNGEON);
+        assert_eq!(started.context, context);
+        assert_eq!(start(LOOP_INDEX, HARD, &[]), Err(Retcode::FAIL));
+        assert!(
+            start(LATE_LOOP_INDEX, PRIMER, &[]).is_ok(),
+            "official never reads openDay"
+        );
+        let exclusive = [SLAB_CONFIG_A, SLAB_CONFIG_B];
+        assert_eq!(start(LOOP_INDEX, PRIMER, &exclusive), Err(Retcode::FAIL));
+        let repeated = [SLAB_LIMIT, SLAB_LIMIT];
+        assert_eq!(start(LOOP_INDEX, PRIMER, &repeated), Err(Retcode::FAIL));
+        assert_eq!(start(LOOP_INDEX, PRIMER, &[404]), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn limit_time_is_the_first_time_condition_0_without_one_and_minus_one_for_an_unknown_id() {
+        let tables = activity_tables();
+
+        assert_eq!(effigy_limit_time(&tables, &[MONSTER_A, TIME_240]), 240);
+        assert_eq!(effigy_limit_time(&tables, &[MONSTER_A]), 0);
+        assert_eq!(effigy_limit_time(&tables, &[404, TIME_240]), -1);
+        assert_eq!(effigy_limit_time(&tables, &[TIME_300, 404]), 300);
+        assert_eq!(
+            slab_loop_limit_time(&tables, &[SLAB_CONFIG_A, SLAB_LIMIT]),
+            600
+        );
+        assert_eq!(slab_loop_limit_time(&tables, &[SLAB_CONFIG_A]), 0);
+        assert_eq!(slab_loop_limit_time(&tables, &[404]), -1);
+    }
+
+    #[test]
+    fn effigy_affixes_map_each_monster_condition_onto_its_pools() {
+        let tables = activity_tables();
+
+        let affixes = effigy_affixes(&tables, &[MONSTER_A, TIME_300, MONSTER_B, 404]);
+
+        let expected = BTreeMap::from([(POOL_A, vec![AFFIX_A, AFFIX_B]), (POOL_B, vec![AFFIX_A])]);
+        assert_eq!(affixes, expected);
+        assert_eq!(effigy_monster_level(&tables, CHALLENGE, PRIMER), Some(29));
+        assert_eq!(effigy_monster_level(&tables, CHALLENGE, 4), None);
+    }
+
+    #[test]
+    fn effigy_v2_difficulty_needs_a_challenge_dungeon_and_a_difficulty_up_to_the_highest() {
+        let tables = activity_tables();
+
+        let difficulty = |dungeon, difficulty| effigy_v2_difficulty(&tables, dungeon, difficulty);
+        assert_eq!(difficulty(V2_CHALLENGE_DUNGEON, 4), Some(4));
+        assert_eq!(difficulty(V2_CHALLENGE_DUNGEON, 5), None);
+        assert_eq!(difficulty(V2_CHALLENGE_DUNGEON, 0), None);
+        assert_eq!(difficulty(V2_NORMAL_DUNGEON, 2), None);
+    }
+
+    #[test]
+    fn slab_camp_reward_reads_the_one_off_dungeon_or_the_camp_group() {
+        let tables = activity_tables();
+
+        let reward = |dungeon, group| slab_camp_reward(&tables, dungeon, group);
+        assert_eq!(reward(None, CAMP_GROUP), Some(CAMP_REWARD));
+        assert_eq!(reward(None, GroupId(1)), None);
+        assert_eq!(
+            reward(Some(ONEOFF_DUNGEON), GroupId(1)),
+            Some(ONEOFF_REWARD)
+        );
+        assert_eq!(reward(Some(LOOP_DUNGEON), CAMP_GROUP), None);
+    }
+}
