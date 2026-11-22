@@ -1100,6 +1100,7 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   017 reads `avatarAbilities` and `abilityName` through aliases meanwhile; the `LevelEntity`
   table can now be written from these.
 - [11-21-2026] (23:34:53) For the "Entries server plans need" table, from 017's batch 5 line:
-  `CoinCollectSkillExcelConfigData`, `BBMGMBFLGFE`, `rechargeSpeedFaster`, located by value (true
-  on exactly AstaPS-Resource's rows 1, 2, 3 and 6 with the named key); not yet in the map, 017
-  reads it through an alias meanwhile; consumer 053.
+  `CoinCollectSkillExcelConfigData`, `BBMGMBFLGFE`, `rechargeSpeedFaster`, a candidate by value
+  only (true on exactly AstaPS-Resource's rows 1, 2, 3 and 6 with the named key). Pending
+  verification from the 7.2 client's deserializer; until then 017 reads the field as false;
+  consumer 053.

@@ -1329,8 +1329,7 @@ In-game checks:
 - [11-21-2026] (23:34:53) On `feat/script-gallery-world-kinds`, for 053's gallery kind calls:
   `CoinCollectSkillRow` (`CoinCollectSkillExcelConfigData`, 6 7.2 rows) and
   `InstableSprayBuffRow` (`InstableSprayBuffExcelConfigData`, 23 rows, `sgv`) in
-  `ActivityTables`, both optional. 7.2 scrambles `rechargeSpeedFaster` as `BBMGMBFLGFE`, read
-  through an alias as a rule 3 exception: located by value, true on exactly the rows (1, 2, 3, 6)
-  where AstaPS-Resource's named key is, and hk4e-sources' 3.4 class has the field
-  (`recharge_speed_faster`, pushed by `GetCoinCollectGalleryPlayerSkillInfo`). Tests: the 7.2
-  key shape, the buff row, and the real pack's six skills and buff 22.
+  `ActivityTables`, both optional. 7.2 scrambles `rechargeSpeedFaster` and 018's map does not
+  name it yet, so by rule 3 `recharge_speed_faster` reads false on a 7.2 pack until the client
+  confirms the key (018's pending line). Tests: the 7.2 key shape, the buff row, and the real
+  pack's six skills and buff 22.

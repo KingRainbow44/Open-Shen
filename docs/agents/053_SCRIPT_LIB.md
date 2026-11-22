@@ -2807,3 +2807,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   since its gacha table is server-only (079#instable-spray-buff-gacha). The coin collect choices
   stay empty: 062 has no coin collect kind and 7.2 gives `CoinCollectChooseSkillReq` no command
   id, so the name answers `{}` for every uid until one exists.
+- [11-22-2026] (00:05:38) Batch 5 review fixes: 017 drops the unverified `BBMGMBFLGFE` alias, so
+  `GetCoinCollectGalleryPlayerSkillInfo` would send `recharge_speed_faster` as 0 until 018 maps
+  the key from the client; 051's gallery player count counts only the uid set players in the
+  scene at the start (official `getPlayerCount`), interrupt included; the handball ball's running
+  check is tested; 079's instable spray recording names dungeons 9100 to 9102 and scenes 35910
+  to 35912.

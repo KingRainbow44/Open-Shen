@@ -475,7 +475,10 @@ state a bound name reads. Each is checked against official 3.4.
   for a given uid set (Lua `SetPlayerStartGallery`); `start` is `start_for` with every scene
   player. Same refusals as `start`, a uid already in a running gallery of the scene among them.
   The uids need not stand in the scene (official `player_uid_set_` keeps them all); the notifies
-  reach the ones that do. The cap of four uids is the binding's, as official.
+  reach the ones that do. `Gallery::player_count` counts only those standing in the scene at the
+  start (official `player_info_map_`, filled by `BaseGallery::init`), and is what the start
+  notify, the scene gallery info and the single-player interrupt check read. The cap of four
+  uids is the binding's, as official.
 - `gallery/handball.rs`, official `HandballGallery`: `HandballBall(Option<BallPlace>)`, a
   `pos` and `rot`, on the gallery from `init`. `set_ball(world, gallery, pos, rot) -> Result<(), Retcode>`
   for a running handball gallery (a prepare counts, official `isStart`), `FAIL` otherwise; it
@@ -600,10 +603,12 @@ Unit tests:
 - `gallery/mod.rs`, uid sets: `a_gallery_started_for_a_uid_set_holds_only_those_players`,
   `a_uid_set_start_is_refused_when_one_uid_plays_another_gallery`.
 - `gallery/handball.rs`: `a_ball_set_on_a_running_handball_gallery_fills_its_info`,
-  `a_ball_is_refused_on_another_kind`, `a_handball_gallery_sends_no_ball_before_one_is_set`.
+  `a_ball_is_refused_on_another_kind`, `a_handball_gallery_sends_no_ball_before_one_is_set`,
+  `a_ball_is_refused_on_a_stopped_handball_gallery`.
 - `handlers.rs`: `interrupt_stops_a_single_player_gallery_before_answering`,
   `interrupt_is_refused_for_a_gallery_not_running`, `interrupt_is_refused_when_the_row_forbids_it`,
-  `interrupt_is_refused_in_co_op`, `all_scene_gallery_info_lists_the_requesters_running_galleries`.
+  `interrupt_is_refused_in_co_op`, `interrupt_ignores_a_uid_absent_at_the_start`,
+  `all_scene_gallery_info_lists_the_requesters_running_galleries`.
 - `seal.rs`: `a_kill_monster_seal_counts_kills_of_its_group_only`,
   `a_seal_battle_is_lost_when_time_runs_out`,
   `a_kill_monster_seal_is_lost_the_first_second_nobody_stands_inside`,

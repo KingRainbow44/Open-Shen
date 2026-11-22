@@ -1244,8 +1244,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   position only).
 - **Packets:**
   - `ServerGlobalValueChangeNotify` (down, 21972): each buff's SGV (the buff row's `sgv`) set to
-    1 on the team after the script's `SLC_TriggerAbility`, during an instable spray level
-    (dungeons 9101 and 9102, scene 35910, under a scheduled activity 5129).
+    1 on the team by `SetTeamServerGlobalValue` in the script's `SLC_TriggerAbility`, during an
+    instable spray level (dungeons 9100, 9101 and 9102 on scenes 35910, 35911 and 35912, under a
+    scheduled activity 5129).
   - `SceneGalleryInfoNotify` (down, 8663): the `instable_spray_info` buff list, unmapped in the
     7.2 numbering, so the SGVs are the readable trace.
 - **Derivation:** per draw, the count of buffs set gives one sample of `buff_count_weight_list`
