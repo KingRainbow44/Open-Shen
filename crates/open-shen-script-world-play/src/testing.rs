@@ -1,5 +1,6 @@
 //! Scene 3 from the real plugins, the owner standing in it, one control group, a probe.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,8 +14,9 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, ActivityTables, AvatarTables,
-    CoinCollectSkillRow, DropTables, DungeonTables, EntityAbility, GadgetRow, GadgetTables,
-    GalleryRow, InstableSprayBuffRow, ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow,
+    CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, CoinCollectSkillRow,
+    DropTables, DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow,
+    InstableSprayBuffRow, ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow,
     SceneTables, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
@@ -28,6 +30,7 @@ use open_shen_world_group::group::GroupOrigin;
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
 use open_shen_world_group::{ScriptInputs, VmInstallers};
+use open_shen_world_play::multistage::char_amusement::CharAmusementContext;
 use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter};
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, scene_entity};
@@ -55,12 +58,14 @@ pub(crate) const HANDBALL: u32 = 9001;
 pub(crate) const COIN_COLLECT: u32 = 33001;
 /// Scene 3, an instable spray level, as 7.2's 46001 (whose own scene is 35910).
 pub(crate) const INSTABLE_SPRAY: u32 = 46001;
+/// Scene 3, char amusement level 9's football gallery.
+pub(crate) const FOOTBALL: u32 = 28009;
 const BIG_WORLD: SceneId = SceneId(3);
 const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const PLAIN_GADGET: GadgetId = GadgetId(70_210_002);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
-/// Group 9: `EVENT_LUA_NOTIFY` runs `action_call`, gallery stops are recorded with their params.
+/// Group 9: `EVENT_LUA_NOTIFY` runs `action_call`; gallery stops and stages are recorded.
 const CONTROL_SCRIPT: &str = r#"
 gadgets = {
     { config_id = 91, gadget_id = 70210001, pos = { x = 10, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
@@ -70,11 +75,16 @@ points = { { config_id = 901, pos = { x = 30, y = 5, z = 40 }, rot = { x = 0, y 
 triggers = {
     { config_id = 1, name = "call", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "action_call", trigger_count = 0 },
     { config_id = 2, name = "stop", event = EventType.EVENT_GALLERY_STOP, source = "", action = "action_stop", trigger_count = 0 },
+    { config_id = 3, name = "stage_start", event = EventType.EVENT_SCENE_MULTISTAGE_PLAY_STAGE_START, source = "", action = "action_stage", trigger_count = 0 },
+    { config_id = 4, name = "stage_end", event = EventType.EVENT_SCENE_MULTISTAGE_PLAY_STAGE_END, source = "", action = "action_stage", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { gadgets = { 91, 92 }, triggers = { "call", "stop" }, rand_weight = 100 } }
+suites = { { gadgets = { 91, 92 }, triggers = { "call", "stop", "stage_start", "stage_end" }, rand_weight = 100 } }
 function action_stop(context, evt)
     Record(context, "stop " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3)
+end
+function action_stage(context, evt)
+    Record(context, "stage " .. evt.type .. " " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.source_name)
 end
 "#;
 
@@ -171,7 +181,34 @@ fn galleries() -> Vec<GalleryRow> {
         row(HANDBALL, "GALLERY_TYPE_HANDBALL", BIG_WORLD),
         row(COIN_COLLECT, "GALLERY_TYPE_COIN_COLLECT", BIG_WORLD),
         row(INSTABLE_SPRAY, "GALLERY_TYPE_INSTABLE_SPRAY", BIG_WORLD),
+        row(FOOTBALL, "GALLERY_TYPE_CHAR_AMUSE_FOOT_BALL", BIG_WORLD),
     ]
+}
+
+/// Stage 1 runs levels 9 (targets 35 and 75), 11 and 13 on galleries 28009, 28011 and 28013.
+fn char_amusement() -> CharAmusementTables {
+    let level = |level_id, gallery_id, trials: &[u32]| CharAmusementLevelRow {
+        level_id,
+        gallery_id,
+        single_target: 35,
+        mp_target: 75,
+        trial_avatar_list: trials.to_vec(),
+    };
+    let stage = CharAmusementStageRow {
+        stage_id: 1,
+        day_index: 1,
+        level_list: vec![9, 11, 13],
+    };
+    let levels = vec![
+        level(9, 28009, &[6003, 6044]),
+        level(11, 28011, &[6035]),
+        level(13, 28013, &[]),
+    ];
+    CharAmusementTables {
+        levels: ResourceTable::from_rows("levels", levels).unwrap(),
+        stages: ResourceTable::from_rows("stages", vec![stage]).unwrap(),
+        ..CharAmusementTables::default()
+    }
 }
 
 /// Coin collect skill 3 (both flags) and 4 (range only), instable spray buff 22.
@@ -196,6 +233,7 @@ fn activity_tables() -> ActivityTables {
             vec![buff],
         )
         .unwrap(),
+        char_amusement: char_amusement(),
         ..ActivityTables::default()
     }
 }
@@ -440,6 +478,17 @@ impl Harness {
 
     pub fn scene(&self) -> Entity {
         scene_entity(&self.world, BIG_WORLD).unwrap()
+    }
+
+    /// Stage 1's char amusement context for the owner on scene 3, as a dungeon entry leaves it.
+    pub fn put_amusement_context(&mut self) {
+        let data = self.world.resource::<GameData>().0.clone();
+        let tables = &data.activity().char_amusement;
+        let team = BTreeSet::from([OWNER]);
+        let mut context = CharAmusementContext::new(tables, 1, &team).unwrap();
+        context.assign_trial_avatars(tables, &mut WorldRng::from_seed(7));
+        let scene = self.scene();
+        self.world.entity_mut(scene).insert(context);
     }
 
     /// Group 9's seal gadget, or its plain one for any other config id.

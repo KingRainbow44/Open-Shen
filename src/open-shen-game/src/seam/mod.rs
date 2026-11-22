@@ -8,6 +8,8 @@ mod activity;
 mod activity_dungeon;
 pub mod audit;
 mod avatar;
+#[cfg(feature = "world-play")]
+mod char_amusement;
 mod dungeon;
 mod dungeon_entry;
 mod equip;
@@ -119,6 +121,10 @@ fn build(r: &mut Registrar) {
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     if r.has(open_shen_world_play::PLUGIN.name) && r.has(open_shen_feature_activity::PLUGIN.name) {
         mist_trial::register(r);
+    }
+    #[cfg(feature = "world-play")]
+    if r.has(open_shen_world_play::PLUGIN.name) {
+        char_amusement::register(r);
     }
     #[cfg(feature = "feature-exploration")]
     if r.has(open_shen_feature_exploration::PLUGIN.name)

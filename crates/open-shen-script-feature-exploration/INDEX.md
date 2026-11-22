@@ -1,8 +1,8 @@
 # Index of `open-shen-script-feature-exploration/`
 
 The binding crate for feature-exploration (plan 053): the blossom, bounty, city level, offering
-level, Aranara and group link `ScriptLib` functions, each on the scene owner's records, and
-`StopFishing`.
+level, Aranara, group link and region search `ScriptLib` functions, each on the scene owner's
+records, and `StopFishing`.
 
 ## Notes
 
@@ -64,10 +64,15 @@ level, Aranara and group link `ScriptLib` functions, each on the scene owner's r
     the group load trigger. With `openstate 1406 1` and `give 107010 70`, offer the Frostbearing
     Tree (offering 1) up to level 8, then `tp 1934 198 -1266 3` and back so the group reloads; its
     `GetOfferingLevel` puts gadget 191001 in state 902 (903 at level 12).
+- `src/region_search.rs`: `AddRegionSearchProgress` and `AddRegionRecycleProgress`: 0 for a
+  region some region search play searches, -1 otherwise or without the owner; no play is ever
+  open (079), so nothing is added. A search add then sends the world official's
+  `RegionSearchNotify` with no plays; a recycle add sends nothing. No 7.2 group calls them.
 - `src/testing.rs`: Test harness: the owner entered into scene 3 through the handshake, groups 7
   (one camp's and a monster clue group, a gadget at the born point so the owner views it, a
   blossom chest config and two points, recording the finish and collected events), 8 (with 7,
   one group link bundle's), 9 (a gather clue group), 10 (a final group, and a second bundle's)
   and 11 (a clue group whose clue monster fails to spawn), a blossom refresh, camp and chest,
-  hunting group, clue and bounty rows, four Aranara rows, the owner's records set by each test,
+  hunting group, clue and bounty rows, four Aranara rows, one region search play and its search,
+  the owner's records set by each test,
   the `Record` probe.

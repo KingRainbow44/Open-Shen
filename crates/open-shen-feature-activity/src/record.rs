@@ -3,7 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
+use open_shen_protobuf::Message;
 use open_shen_types::UnixMillis;
+use tracing::warn;
 
 use crate::ids::{ActivityCondId, ActivityId, ActivityScheduleId};
 
@@ -80,6 +82,33 @@ impl ActivityRecord {
     pub fn conds_in(&self, state: CondState) -> Vec<u32> {
         let matching = self.conds.iter().filter(|(_, held)| **held == state);
         matching.map(|(id, _)| id.0).collect()
+    }
+}
+
+/// A kind's `detail` bytes as `M`; unreadable bytes read as a fresh `M`.
+pub(crate) fn read_detail<M: Message>(
+    world: &World,
+    player: Entity,
+    activity: ActivityId,
+) -> Option<M> {
+    let record = world.get::<Activities>(player)?.get(activity)?;
+    let detail = M::decode(&record.detail[..]).unwrap_or_else(|error| {
+        warn!("activity {activity:?}: unreadable detail, read as fresh: {error}");
+        M::default()
+    });
+    Some(detail)
+}
+
+pub(crate) fn write_detail<M: Message>(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    detail: &M,
+) {
+    if let Some(mut activities) = world.get_mut::<Activities>(player)
+        && let Some(record) = activities.records.get_mut(&activity)
+    {
+        record.detail = detail.encode_to_vec();
     }
 }
 

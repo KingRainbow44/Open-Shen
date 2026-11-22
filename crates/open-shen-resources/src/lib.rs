@@ -80,8 +80,8 @@ pub use excel::achievement::{
 pub use excel::activity::{
     ActivityCondItem, ActivityCondRow, ActivityMistTrialLevelRow, ActivityPushTipsRow,
     ActivityTables, ActivityWatcherRow, CoinCollectSkillRow, ExpeditionChallengeRow,
-    InstableSprayBuffRow, NewActivityCondType, NewActivityRow, NewActivityType, ScoreRewardRow,
-    TreasureSeelieRegionRow,
+    InstableSprayBuffRow, LuminanceStageRow, NewActivityCondType, NewActivityRow, NewActivityType,
+    ScoreRewardRow, TreasureSeelieRegionRow, VintagePresentRow,
 };
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::avatar::{
@@ -93,6 +93,9 @@ pub use excel::avatar::{
     ProudSkillRow, QualityType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
 };
 pub use excel::bargain::BargainRow;
+pub use excel::char_amusement::{
+    CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
+};
 pub use excel::combat::{
     AttackAttenuationRow, AttackAttenuations, LevelSuppress, LevelSuppressRow,
 };
@@ -189,6 +192,7 @@ pub use excel::quest::{
 };
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::rand_task::{RandTaskRewardRow, RandTaskRow, RandTaskTables};
+pub use excel::region_search::{RegionSearchCondRow, RegionSearchRow};
 pub use excel::reward::RewardRow;
 pub use excel::routine::{
     RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,

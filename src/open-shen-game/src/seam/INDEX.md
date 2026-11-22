@@ -53,13 +53,28 @@ and info hooks, and the moderation callout.
     unlocked on the talents page without a relog.
   - [ ] **In-game:** take fall damage and open the character screen; it shows the avatar's
     current HP, not full. Log out and in again; the character screen shows the same HP.
+- `char_amusement.rs`: With world-play, 051's char amusement trial avatars (official
+  `createAvatarsAndSetToScene`, `initEnterSceneAvatar`, `recallInDungeonAvatars`): each slot's
+  trial ids lent through player-core's reason 13 `TrialGrant::Activity` (a held trial avatar of
+  the same avatar reused, a refused grant taking the slot's others back) and fielded alone with
+  `set_scene_team`, the last level's others recalled; lent on `CharAmusementTeamSwitch` (a slot
+  once) and on joining the context's scene (after `specified::enter_scene`, the lent ones again
+  or the current level's); all recalled on `LeftScene`.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1`; in
+    dungeon 5311 the party shows only the trial avatars 10000048 and 10000029 (level 9).
+  - [ ] **In-game:** in the same run, win the football minigame; on the wait screen for level 11
+    the party switches to trial avatar 10000020 alone, and the earlier two leave the party list.
+  - [ ] **In-game:** leave dungeon 5311 from its exit; back in the world the party is your own
+    team again and the trial avatars are gone from the character list.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler and the `EnterDungeon`
   intent executor (player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
   on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, world-dungeon's
   candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a
   candidate team whole and then disbanded; `team.rs`'s `may_enter` hook refuses each member's
   transfer), `enter_activity_dungeon` (with feature-activity: that entry, then the start's
-  `ActivityDungeon` and `SceneReviseLevel` on the new scene), the `CandidateTeamChanged` route to
+  `ActivityDungeon` and `SceneReviseLevel` on the new scene; with world-play too, a char
+  amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
   (result, close and use time, creator, fail conds, `tower.rs`'s tower part; no settle shows). Its in-game checks are on

@@ -274,7 +274,7 @@ pub fn stock() -> Vec<CommandSpec> {
         name: "actdungeon",
         aliases: &[],
         usage: ACTDUNGEON_USAGE,
-        summary: "start an effigy, effigy challenge V2 or channeller slab dungeon",
+        summary: "start an effigy, effigy challenge V2, channeller slab or char amusement dungeon",
         node: Some("command.actdungeon"),
         target: TargetRule::Online,
         kind: SpecKind::Custom(act_dungeon),
@@ -481,14 +481,15 @@ fn climate_arg(args: &[String]) -> Result<Option<ClimateType>, String> {
 #[cfg(feature = "feature-activity")]
 const ACTDUNGEON_USAGE: &str = "actdungeon effigy <challenge_id> <difficulty> [condition_id...] \
     | actdungeon effigy2 <level_id> <difficulty> [skill_no] \
-    | actdungeon slab <dungeon_index> <difficulty> [condition_id...]";
+    | actdungeon slab <dungeon_index> <difficulty> [condition_id...] \
+    | actdungeon amusement <stage_id>";
 
 /// The start requests the client no longer sends: the same checks, then the entry with point 0.
 #[cfg(feature = "feature-activity")]
 fn act_dungeon(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     use open_shen_feature_activity::ActivityDungeon;
     use open_shen_feature_activity::dungeon_context::{
-        start_effigy, start_effigy_v2, start_slab_loop,
+        start_char_amusement, start_effigy, start_effigy_v2, start_slab_loop,
     };
 
     let start = match act_dungeon_arg(args)? {
@@ -507,6 +508,9 @@ fn act_dungeon(world: &mut World, player: Entity, args: &[String]) -> Result<Vec
             difficulty,
             conditions,
         } => start_slab_loop(world, player, dungeon_index, difficulty, conditions),
+        ActivityDungeon::CharAmusement { stage_id } => {
+            start_char_amusement(world, player, stage_id)
+        }
     };
     let start = start.map_err(|retcode| format!("the activity refused: {retcode:?}"))?;
     let dungeon = start.dungeon_id.0;
@@ -526,10 +530,14 @@ fn act_dungeon_arg(args: &[String]) -> Result<open_shen_feature_activity::Activi
         .word("kind")
         .map_err(|_| usage())?
         .to_ascii_lowercase();
-    if !matches!(kind.as_str(), "effigy" | "effigy2" | "slab") {
+    if !matches!(kind.as_str(), "effigy" | "effigy2" | "slab" | "amusement") {
         return Err(usage());
     }
     let id = reader.u32("id").map_err(text)?;
+    if kind == "amusement" {
+        reader.finish().map_err(text)?;
+        return Ok(ActivityDungeon::CharAmusement { stage_id: id });
+    }
     let difficulty = reader.u32("difficulty").map_err(text)?;
     if kind == "effigy2" {
         let skill_no = reader.opt_u32("skill_no", 0, 0..=u32::MAX).map_err(text)?;
@@ -1489,11 +1497,20 @@ mod tests {
             conditions: Vec::new(),
         };
         assert_eq!(parse("slab 5 1"), Ok(slab));
+        let amusement = ActivityDungeon::CharAmusement { stage_id: 1 };
+        assert_eq!(parse("amusement 1"), Ok(amusement));
         let usage = Err(format!("usage: {ACTDUNGEON_USAGE}"));
         for refused in ["", "tower 1 1", "3 1"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
-        for refused in ["effigy 1", "slab 5 1 x", "effigy2 3 2 3 4", "effigy x 1"] {
+        let bad = [
+            "effigy 1",
+            "slab 5 1 x",
+            "effigy2 3 2 3 4",
+            "effigy x 1",
+            "amusement 1 2",
+        ];
+        for refused in bad {
             assert!(parse(refused).is_err(), "{refused}");
         }
     }

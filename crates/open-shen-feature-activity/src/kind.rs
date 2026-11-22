@@ -52,7 +52,12 @@ impl ActivityKind {
 }
 
 /// Designed kinds of this crate; a plan that designs one adds its module and its entry here.
-pub(crate) const KINDS: &[ActivityKind] = &[crate::expedition::KIND];
+pub(crate) const KINDS: &[ActivityKind] = &[
+    crate::expedition::KIND,
+    crate::lantern_rite::KIND,
+    crate::luminance::KIND,
+    crate::vintage::KIND,
+];
 
 /// Kinds a server builder registered, shared by every world of the process.
 #[derive(Resource, Clone, Debug, Default)]

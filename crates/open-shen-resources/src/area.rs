@@ -69,6 +69,7 @@ use crate::excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCondType, OpenStateRow, OverflowTransformRow,
     PlayerLevelRow, ProfilePictureRow,
 };
+use crate::excel::region_search::{RegionSearchCondRow, RegionSearchRow};
 use crate::excel::reward::RewardRow;
 use crate::excel::routine::{RoutineDetailRow, RoutineTypeRow};
 use crate::excel::scene::{
@@ -200,6 +201,8 @@ const CITY_LEVELUP_EXCEL: &str = "ExcelBinOutput/CityLevelupConfigData.json";
 const EXPLORE_AREA_TOTAL_EXCEL: &str = "ExcelBinOutput/ExploreAreaTotalExpExcelConfigData.json";
 const GROUP_LINK_BUNDLE_EXCEL: &str = "ExcelBinOutput/GroupLinksBundleExcelConfigData.json";
 const GROUP_LINK_REWARD_EXCEL: &str = "ExcelBinOutput/GroupLinksBundleRewardExcelConfigData.json";
+const REGION_SEARCH_EXCEL: &str = "ExcelBinOutput/RegionSearchExcelConfigData.json";
+const REGION_SEARCH_COND_EXCEL: &str = "ExcelBinOutput/RegionSearchCondExcelConfigData.json";
 const HUNTING_CLUE_GATHER_EXCEL: &str = "ExcelBinOutput/HuntingClueGatherExcelConfigData.json";
 const HUNTING_CLUE_MONSTER_EXCEL: &str = "ExcelBinOutput/HuntingClueMonsterExcelConfigData.json";
 const HUNTING_GROUP_EXCEL: &str = "ExcelBinOutput/HuntingGroupInfoExcelConfigData.json";
@@ -572,6 +575,9 @@ pub struct ExplorationTables {
     pub reputation_requests: Table<ReputationRequestRow>,
     /// Keyed by city and entrance.
     pub reputation_entrances: Table<ReputationEntranceRow>,
+    /// Optional, as no other table needs it.
+    pub region_searches: Table<RegionSearchRow>,
+    pub region_search_conds: Table<RegionSearchCondRow>,
     pub routine_details: Table<RoutineDetailRow>,
     pub routine_types: Table<RoutineTypeRow>,
     pub investigations: Table<InvestigationRow>,
@@ -664,6 +670,11 @@ impl<'a> AreaLoad<'a> {
 
     fn read_table<R: Row + DeserializeOwned>(&mut self, path: &str) -> Table<R> {
         let rows = self.rows(path);
+        self.table(path, rows)
+    }
+
+    fn optional_table<R: Row + DeserializeOwned>(&mut self, path: &str) -> Table<R> {
+        let rows = self.optional_rows(path);
         self.table(path, rows)
     }
 
@@ -1314,6 +1325,8 @@ impl ExplorationTables {
             reputation_quests: load.read_table(REPUTATION_QUEST_EXCEL),
             reputation_requests: load.read_table(REPUTATION_REQUEST_EXCEL),
             reputation_entrances: load.read_table(REPUTATION_ENTRANCE_EXCEL),
+            region_searches: load.optional_table(REGION_SEARCH_EXCEL),
+            region_search_conds: load.optional_table(REGION_SEARCH_COND_EXCEL),
             routine_details: load.read_table(ROUTINE_DETAIL_EXCEL),
             routine_types: load.read_table(ROUTINE_TYPE_EXCEL),
             investigations: load.read_table(INVESTIGATION_EXCEL),
@@ -1355,6 +1368,8 @@ impl ExplorationTables {
             self.reputation_quests.len(),
             self.reputation_requests.len(),
             self.reputation_entrances.len(),
+            self.region_searches.len(),
+            self.region_search_conds.len(),
             self.routine_details.len(),
             self.routine_types.len(),
             self.investigations.len(),

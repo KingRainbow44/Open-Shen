@@ -3329,6 +3329,32 @@ fn the_real_pack_effigy_and_slab_rows_match_the_7_2_data() {
 }
 
 #[test]
+fn the_real_pack_char_amusement_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let tables = &resources.activity().char_amusement;
+    let counts = [
+        tables.levels.len(),
+        tables.stages.len(),
+        tables.overall.len(),
+    ];
+    assert_eq!(counts, [52, 14, 3]);
+    let level = tables.level_of_gallery(28009).unwrap();
+    assert_eq!(
+        (level.level_id, level.single_target, level.mp_target),
+        (9, 35, 75)
+    );
+    assert_eq!(level.trial_avatar_list, [6003, 6044]);
+    assert_eq!(tables.stages.get(1).unwrap().level_list, [9, 11, 13]);
+    assert!(tables.stages.get(5).unwrap().level_list.is_empty());
+    assert!(tables.overall.get(5099001).is_some());
+}
+
+#[test]
 fn the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;
@@ -3374,6 +3400,50 @@ fn the_real_pack_expedition_challenges_unlock_a_day_apart() {
         (GroupId(133209058), 0, RewardId(3007401))
     );
     assert_eq!(challenges.get(7).unwrap().unlock_time, 144);
+}
+
+#[test]
+fn the_real_pack_vintage_presents_and_luminance_stages_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let tables = resources.activity();
+    assert_eq!(
+        (tables.vintage_presents.len(), tables.luminance_stages.len()),
+        (24, 5)
+    );
+    let present = tables.vintage_presents.get(1).unwrap();
+    assert_eq!(present.group_id_list, [GroupId(133002168)]);
+    assert_eq!(
+        (present.open_order, present.open_day, present.reward_id),
+        (1, 3, RewardId(3057304))
+    );
+    let stage = tables.luminance_stages.get(1).unwrap();
+    assert_eq!((stage.bundle_id, stage.day_index), (50790101, 1));
+}
+
+#[test]
+fn the_real_pack_region_search_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Exploration]).unwrap();
+
+    let tables = resources.exploration();
+    assert_eq!(
+        tables.region_searches.get(1001).unwrap().search_group_id,
+        100101
+    );
+    let conds = tables.region_search_conds.iter();
+    let regions: Vec<(u32, &[u32])> = conds
+        .map(|row| (row.group_id, &row.region_list[..]))
+        .collect();
+    assert_eq!(regions.len(), 5);
+    assert!(regions.contains(&(100101, &[3102001][..])));
 }
 
 #[test]

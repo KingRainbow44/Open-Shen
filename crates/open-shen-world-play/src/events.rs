@@ -40,3 +40,12 @@ pub struct SealBattleEnded {
 }
 
 impl Event for SealBattleEnded {}
+
+/// `switch_team` past its checks: the game seam lends each uid's slot of the scene's context.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CharAmusementTeamSwitch {
+    pub scene: Entity,
+    pub uids: Vec<Uid>,
+}
+
+impl Event for CharAmusementTeamSwitch {}

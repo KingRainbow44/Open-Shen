@@ -14,17 +14,19 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     ActivityCondItem, ActivityCondRow, ActivityMistTrialLevelRow, ActivityPushTipsRow,
-    ActivityTables, ActivityWatcherRow, AvatarTables, ChallengeDifficulty, ConstValueRow,
-    ConstValues, DropTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
-    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow,
-    ExpeditionChallengeRow, ItemTables, LogicType, MaterialRow, NewActivityCondType,
-    NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow, ScoreRewardRow,
-    SlabCampRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
-    SlabOneoffDungeonRow, SlabTables, Table, TriggerConfig, TypeName, WatcherTriggerType,
-    WeaponTables,
+    ActivityTables, ActivityWatcherRow, AvatarTables, ChallengeDifficulty, CharAmusementLevelRow,
+    CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables, ConstValueRow,
+    ConstValues, DropTables, DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow,
+    EffigyConditionType, EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow,
+    EffigyV2LevelRow, ExpeditionChallengeRow, GalleryRow, ItemTables, LogicType, LuminanceStageRow,
+    MaterialRow, NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack,
+    RewardRow, ScoreRewardRow, SlabCampRow, SlabConditionRow, SlabConditionType,
+    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabOneoffDungeonRow, SlabTables, Table,
+    TriggerConfig, TypeName, VintagePresentRow, WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{
-    ClientSeq, DungeonId, GroupId, ItemCount, ItemId, ItemType, Retcode, RewardId, Uid, UnixMillis,
+    ClientSeq, DungeonId, GroupId, ItemCount, ItemId, ItemType, Retcode, RewardId, SceneId, Uid,
+    UnixMillis,
 };
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
@@ -85,6 +87,26 @@ pub(crate) const CHALLENGE_GROUPS: [GroupId; 3] = [
 /// Days the expedition's content stays open, as the 7.2 client's const has it.
 pub(crate) const EXPEDITION_DAYS: u64 = 7;
 
+/// A `SEA_LAMP_2_4`, official's Lantern Rite.
+pub(crate) const LANTERN: u32 = 2010;
+/// A `VINTAGE`: presents 1 and 2 in stage 1 from day 1, present 3 in stage 2 from day 3.
+pub(crate) const VINTAGE: u32 = 2016;
+/// One group per present; present 2's reward holds `NOT_MATERIAL`, so no grant check passes it.
+pub(crate) const PRESENT_GROUPS: [GroupId; 3] = [
+    GroupId(133_002_168),
+    GroupId(133_002_167),
+    GroupId(133_004_075),
+];
+/// The vintage's: stage 2 all taken.
+pub(crate) const COND_SEEK: u32 = 2_016_001;
+/// A `LUMINANCE_STONE_CHALLENGE` with stages 1 to 3, one bundle each.
+pub(crate) const LUMINANCE: u32 = 5079;
+pub(crate) const STAGE_BUNDLES: [u32; 3] = [50_790_101, 50_790_102, 50_790_103];
+/// The luminance's: current stage 2, stage 2 or later, final gallery complete.
+pub(crate) const COND_STAGE_TWO: u32 = 5_079_001;
+pub(crate) const COND_STAGE_TWO_UP: u32 = 5_079_002;
+pub(crate) const COND_FINAL_GALLERY: u32 = 5_079_003;
+
 pub(crate) const EFFIGY: u32 = 5014;
 pub(crate) const EFFIGY_V2: u32 = 5107;
 pub(crate) const SLAB: u32 = 2004;
@@ -125,6 +147,18 @@ pub(crate) const SLAB_LIMIT: u32 = 1;
 /// Exclusive with `SLAB_CONFIG_B`.
 pub(crate) const SLAB_CONFIG_A: u32 = 11;
 pub(crate) const SLAB_CONFIG_B: u32 = 12;
+pub(crate) const AMUSEMENT: u32 = 5099;
+/// Day 1, its first level on gallery 28009 of scene 51008.
+pub(crate) const AMUSEMENT_STAGE: u32 = 1;
+/// Day 2.
+pub(crate) const LATE_AMUSEMENT_STAGE: u32 = 2;
+/// No `levelList`, as 7.2's random stages.
+pub(crate) const RANDOM_AMUSEMENT_STAGE: u32 = 5;
+/// Its first level's gallery is on a scene with no char amusement dungeon.
+pub(crate) const STRAY_AMUSEMENT_STAGE: u32 = 6;
+/// Its first level lends no trial avatar.
+pub(crate) const NO_TRIAL_AMUSEMENT_STAGE: u32 = 7;
+pub(crate) const AMUSEMENT_DUNGEON: DungeonId = DungeonId(5311);
 pub(crate) const CAMP_GROUP: GroupId = GroupId(133_103_293);
 pub(crate) const CAMP_REWARD: RewardId = RewardId(3_031_008);
 pub(crate) const ONEOFF_DUNGEON: DungeonId = DungeonId(7201);
@@ -209,6 +243,34 @@ pub(crate) fn activity_tables() -> ActivityTables {
                 &[&VAR_KEY.to_string(), "2"],
             )],
         ),
+        cond(
+            COND_SEEK,
+            vec![cond_item(
+                NewActivityCondType::FinishSeekPresentStage,
+                &["2"],
+            )],
+        ),
+        cond(
+            COND_STAGE_TWO,
+            vec![cond_item(
+                NewActivityCondType::CurrentLuminanceStoneChallengeStage,
+                &["2"],
+            )],
+        ),
+        cond(
+            COND_STAGE_TWO_UP,
+            vec![cond_item(
+                NewActivityCondType::LuminanceStoneChallengeStageGreatEqual,
+                &["2"],
+            )],
+        ),
+        cond(
+            COND_FINAL_GALLERY,
+            vec![cond_item(
+                NewActivityCondType::LuminanceStoneChallengeFinalGalleryComplete,
+                &[],
+            )],
+        ),
     ];
     let disused = ActivityWatcherRow {
         is_disuse: true,
@@ -248,10 +310,33 @@ pub(crate) fn activity_tables() -> ActivityTables {
         challenge(3, FIVE_GEMS),
     ];
 
+    let present = |present_id: u32, open_order, open_day, reward_id| VintagePresentRow {
+        present_id,
+        open_order,
+        open_day,
+        group_id_list: vec![PRESENT_GROUPS[present_id as usize - 1]],
+        reward_id,
+    };
+    let presents = vec![
+        present(1, 1, 1, FIVE_GEMS),
+        present(2, 1, 1, MIXED_REWARD),
+        present(3, 2, 3, FIVE_GEMS),
+    ];
+    let stage = |stage_id: u32| LuminanceStageRow {
+        stage_id,
+        bundle_id: STAGE_BUNDLES[stage_id as usize - 1],
+        day_index: stage_id,
+    };
+    let stages = vec![stage(1), stage(2), stage(3)];
+
     let kind = |activity_id, activity_type| NewActivityRow {
         activity_id,
         activity_type: TypeName::Known(activity_type),
         ..NewActivityRow::default()
+    };
+    let with_conds = |activity_id, activity_type, cond_group| NewActivityRow {
+        cond_group,
+        ..kind(activity_id, activity_type)
     };
     let activities = vec![
         banner,
@@ -260,7 +345,15 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(EFFIGY, NewActivityType::Effigy),
         kind(EFFIGY_V2, NewActivityType::EffigyChallengeV2),
         kind(SLAB, NewActivityType::ChannelerSlab),
+        kind(AMUSEMENT, NewActivityType::CharAmusement),
         kind(EXPEDITION, NewActivityType::Expedition),
+        kind(LANTERN, NewActivityType::SeaLamp24),
+        with_conds(VINTAGE, NewActivityType::Vintage, vec![COND_SEEK]),
+        with_conds(
+            LUMINANCE,
+            NewActivityType::LuminanceStoneChallenge,
+            vec![COND_STAGE_TWO, COND_STAGE_TWO_UP, COND_FINAL_GALLERY],
+        ),
         kind(MIST_TRIAL, NewActivityType::Misttrial),
     ];
     let level = |id, schedule_id, dungeon_id| ActivityMistTrialLevelRow {
@@ -290,9 +383,78 @@ pub(crate) fn activity_tables() -> ActivityTables {
         .unwrap(),
         push_tips: Table::from_rows("push tips", tips).unwrap(),
         expedition_challenges: Table::from_rows("challenges", challenges).unwrap(),
+        vintage_presents: Table::from_rows("presents", presents).unwrap(),
+        luminance_stages: Table::from_rows("stages", stages).unwrap(),
         effigy: effigy_tables(),
         slab: slab_tables(),
+        char_amusement: char_amusement_tables(),
         ..ActivityTables::default()
+    }
+}
+
+/// Schedule 1's overall row; levels 9 and 1 on scene 51008, level 2 elsewhere; 1 lends nothing.
+fn char_amusement_tables() -> CharAmusementTables {
+    let level = |level_id, gallery_id, trials: &[u32]| CharAmusementLevelRow {
+        level_id,
+        gallery_id,
+        trial_avatar_list: trials.to_vec(),
+        ..CharAmusementLevelRow::default()
+    };
+    let stage = |stage_id, day_index, level_list: &[u32]| CharAmusementStageRow {
+        stage_id,
+        day_index,
+        level_list: level_list.to_vec(),
+    };
+    let stages = vec![
+        stage(AMUSEMENT_STAGE, 1, &[9, 1]),
+        stage(LATE_AMUSEMENT_STAGE, 2, &[1]),
+        stage(RANDOM_AMUSEMENT_STAGE, 1, &[]),
+        stage(STRAY_AMUSEMENT_STAGE, 1, &[2, 9]),
+        stage(NO_TRIAL_AMUSEMENT_STAGE, 1, &[1, 9]),
+    ];
+    let overall = CharAmusementOverallRow { schedule_id: 1 };
+    CharAmusementTables {
+        levels: Table::from_rows(
+            "levels",
+            vec![
+                level(9, 28009, &[6003]),
+                level(1, 28001, &[]),
+                level(2, 1001, &[6003]),
+            ],
+        )
+        .unwrap(),
+        stages: Table::from_rows("stages", stages).unwrap(),
+        overall: Table::from_rows("overall", vec![overall]).unwrap(),
+    }
+}
+
+/// Dungeon 5311 on 51008 among a fight dungeon on the same scene; gallery 1001 on scene 3.
+fn dungeon_tables() -> DungeonTables {
+    let gallery = |id, scene_id| GalleryRow {
+        id,
+        scene_id: SceneId(scene_id),
+        ..GalleryRow::default()
+    };
+    let dungeon = |id, scene_id, dungeon_type: &str| DungeonRow {
+        id: DungeonId(id),
+        scene_id: SceneId(scene_id),
+        dungeon_type: dungeon_type.to_owned(),
+        ..DungeonRow::default()
+    };
+    let galleries = vec![
+        gallery(28009, 51008),
+        gallery(28001, 51008),
+        gallery(1001, 3),
+    ];
+    let dungeons = vec![
+        dungeon(5300, 51008, "DUNGEON_FIGHT"),
+        dungeon(5311, 51008, "DUNGEON_CHAR_AMUSEMENT"),
+        dungeon(5312, 47608, "DUNGEON_CHAR_AMUSEMENT"),
+    ];
+    DungeonTables {
+        galleries: Table::from_rows("galleries", galleries).unwrap(),
+        dungeons: Table::from_rows("dungeons", dungeons).unwrap(),
+        ..DungeonTables::default()
     }
 }
 
@@ -463,6 +625,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         ..DropTables::default()
     });
     pack.set_activity(activity_tables());
+    pack.set_dungeon(dungeon_tables());
     pack
 }
 
