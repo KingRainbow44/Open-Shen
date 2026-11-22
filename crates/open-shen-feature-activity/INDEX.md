@@ -117,7 +117,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   refresh on login, level up, daily refresh, quest and quest global var changes; settled infos go
   out ahead of the schedule, a record whose schedule left the calendar is dropped only at login
   after its finished info is held for the burst, and one cut short by a removal reopens afresh;
-  each opening record's kind gets its login and daily refresh hook after the refresh.
+  each opening record's kind gets its login and daily refresh hook after the refresh; a login
+  before the world's first calendar runs its login hooks when that calendar lands.
   - [ ] **In-game:** with the player in the world, run `open-shen-cli activity calendar set
     activity 5357001 5357 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; Events Overview lists
     Wavebinder. Close the menu, run `open-shen-cli activity calendar remove activity 5357001`,

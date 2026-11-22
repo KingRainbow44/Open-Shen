@@ -288,6 +288,10 @@ login, sends its `ActivityInfoNotify`. Until the world's first calendar arrives 
 `None`), `refresh` changes nothing: the fetch from multi lands after the login, and settling
 against an empty calendar would drop every record's progress. A record past its own `end` can
 stay `Open` that long, so the claim paths check the window as official `isOpening` does (below).
+The kinds' `on_login` hooks wait for it too, since a hook reading the calendar (a schedule's day
+index) would find no schedule: a login with no calendar runs none, and the first `apply_calendar`
+runs them for every player of the world after its refresh, past the records that refresh opened
+(their `on_start` just ran). Official reads its schedule config before any login.
 
 Runs: on `PlayerPhase::Login` (silent stage, no notifies), from `apply_calendar` and the calendar
 timer (notifies go out), and on 054's `DailyRefresh` event for the cond pass. When it runs
@@ -1790,3 +1794,8 @@ None.
   settle (group 133301512 never loaded in-game), the daily refresh sends the info, and the client
   recovery note for the five fungus fighter request ids. Tests seen failing first; two in-game
   checks added, none run.
+- [11-22-2026] (05:17:50) In-game fix on `feat/script-fungus-fighter-bindings`: a relog onto a
+  fresh world ran the kinds' `on_login` before the world's calendar landed, so the fungus camps
+  read as closed and group 133301512 never registered. `on_login` hooks now wait for the first
+  calendar (`lifecycle::refresh_all`), and world-group logs each new dynamic registration at
+  debug. Test seen failing first; the existing camp check stays unticked, not run.
