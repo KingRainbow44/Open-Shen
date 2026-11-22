@@ -530,6 +530,7 @@ pub fn change_selectable_group(world: &mut World, gallery: Entity, target: Group
 - In-game, on `gallery/ability.rs`: a mist trial room buff (053's check) and the start lists
   of a balloon gallery, both waiting on their activity.
 
+### Errors
 
 ```rust
 #[derive(Debug, thiserror::Error)]
