@@ -2422,8 +2422,8 @@ official `Scene::getOwnPlayer`, the frame's `owner_uid` in the world; "the rogue
   `EnterRogueDungeonNextLevel`, `SetRogueCellState`, `TriggerRoguelikeCurseByLua` and
   `FinishRogueDiaryDungeonSingleRoom` -1 (were 0); the other two stay `false` and `{}`.
 - Tests (`roguelike.rs`, through Lua on the crate's harness, which gains a
-  `ROGUELIKE_DUNGEON` (2008) and a `ROGUE_DIARY` (2013) activity and a `DUNGEON_ROGUELIKE`
-  dungeon):
+  `ROGUELIKE_DUNGEON` (2008) and a `ROGUE_DIARY` (2013) activity; any of its dungeons stands in,
+  as official checks no dungeon type):
   `the_rogue_cell_calls_answer_officials_failure_in_any_dungeon`,
   `is_rogue_boss_cell_prev_cell_finish_is_false_even_with_the_activity`,
   `card_gacha_is_minus_one_with_the_activity_and_without_the_frames_group`,
@@ -3658,3 +3658,5 @@ unless a binding crate is named; they exercise 046 and 048 too):
   client shows. Tests seen failing first; no in-game check run by this fix.
 - [11-22-2026] (04:50:12) Designed batch 17, the roguelike and rogue diary bindings
   (`roguelike.rs`), on official's no-runtime path (062, `079#roguelike-dungeon-weights`).
+- [11-22-2026] (04:55:32) Built batch 17 on `feat/script-roguelike-rogue-diary-bindings`, tests seen failing
+  first: `roguelike.rs` and the eleven catalogue rows; no in-game check run (none is reachable).

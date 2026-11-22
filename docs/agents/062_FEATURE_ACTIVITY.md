@@ -1684,3 +1684,5 @@ None.
 - [11-22-2026] (04:50:12) Designed "Roguelike dungeon and rogue diary" for 053's batch 17: neither
   kind is built (server-only dungeon weights, `079#roguelike-dungeon-weights`; the diary's start
   requests have no 7.2 command id), so the bindings take official's no-runtime path.
+- [11-22-2026] (04:55:32) The test harness of `open-shen-script-feature-activity` gains a
+  `ROGUELIKE_DUNGEON` and a `ROGUE_DIARY` activity for 053's batch 17; this crate is unchanged.
