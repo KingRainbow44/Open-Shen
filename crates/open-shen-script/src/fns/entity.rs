@@ -319,7 +319,7 @@ npcs = { { config_id = 4, npc_id = 4, pos = { x = 150, y = 0, z = 150 } } }
             kind: VisionType::BORN,
             param: 0,
         };
-        let specs = vec![(None, spec.clone()), (None, spec)];
+        let specs = vec![(None, spec), (None, spec)];
         let [taken, kept] = spawn_entities(&mut harness.world, specs, born).unwrap()[..] else {
             unreachable!()
         };
