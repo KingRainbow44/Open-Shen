@@ -30,7 +30,7 @@ record handbook.
   seam answers with (one weighted offer per buff list, the `EnterTowerLevel` it runs, with the
   level row's monster level), `TowerBuffSelectReq`, `TowerSurrenderReq` and `on_enter_failed` for
   050's `TowerEnterFailed` (back to the level still live, else to the chosen teams).
-  - [ ] **In-game:** pick teams for a floor and enter chamber 1; the chamber loads with the first
+  - [x] **In-game:** pick teams for a floor and enter chamber 1; the chamber loads with the first
     team and the blessing choice shows the offered blessings.
   - [ ] **In-game:** pick a blessing in a chamber; it applies to the team, and picking again is
     refused.
@@ -51,7 +51,7 @@ record handbook.
 - `src/reward.rs`: `star_reward`, `chamber_reward` (reward group row first, then the floor or
   level row), `TowerGetFloorStarRewardReq` claiming every reached chest at once, progress kept as
   the official chest index 1 to 3.
-  - [ ] **In-game:** with three stars on a floor, open the floor reward chest; the reward arrives
+  - [x] **In-game:** with three stars on a floor, open the floor reward chest; the reward arrives
     and the chest shows claimed after a relog.
   - [ ] **In-game:** claim the 3-star chest, then reach six stars on the same floor and relog;
     the 3-star chest shows claimed, the 6-star chest is claimable, and claiming it grants only
@@ -68,7 +68,7 @@ record handbook.
   - [ ] **In-game:** clear a chamber with three stars; the end screen lists the first-clear
     reward and the floor shows three stars afterwards. Clear it again; no second first-clear
     reward.
-  - [ ] **In-game:** clear chamber 3 of a floor with six stars or more; the end screen offers
+  - [x] **In-game:** clear chamber 3 of a floor with six stars or more; the end screen offers
     the next floor, and the Abyss menu shows it open.
   - [ ] **In-game:** fail a chamber by letting the timer run out; the failure screen shows and the
     chamber can be entered again with the same teams.
