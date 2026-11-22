@@ -474,7 +474,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   Picking the same character in both teams is refused by the client or the server.
 - [ ] **In-game:** clear a chamber with three stars; the end screen lists the first-clear reward
   and the floor shows three stars afterwards. Clear it again; no second first-clear reward.
-- [ ] **In-game:** with three stars on a floor, open the floor reward chest; the reward arrives
+- [x] **In-game:** with three stars on a floor, open the floor reward chest; the reward arrives
   and the chest shows claimed after a relog.
 - [ ] **In-game:** claim the 3-star chest, then reach six stars on the same floor and relog; the
   3-star chest shows claimed, the 6-star chest is claimable, and claiming it grants only the
@@ -637,3 +637,12 @@ None.
   team and 050 moves it to the born point): the half change itself, with real avatars. This
   plan's `is_upper_part` and current tower team still read team 1, and mirror avatars are not
   built.
+- [11-22-2026] (16:17:33) 009 remapped the 7.2 `TowerAllDataRsp` and `TowerBriefDataNotify`
+  (`fix/proto-v72-tower-all-data`): open times and skip rewards, schedule start and next change
+  were swapped, and `skip_to_floor_index`, `commemorative_reward_id` and
+  `valid_tower_record_num` now have numbers. Checked against official 3.4
+  `PlayerTowerComp::requestAllData`: `floor_open_time_map` is keyed by the schedule's floor ids
+  with each detail's open time, as built here; 1134, 1135, 1142 and 1143 are floors 9 to 12 of
+  the 7.2 pack, so the server side is unchanged. Official also sends `valid_tower_record_num`
+  (the monthly summary count) and `daily_floor_id`/`daily_level_index`; this plan fills neither
+  yet.

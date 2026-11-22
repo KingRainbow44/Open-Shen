@@ -466,13 +466,13 @@ mod tests {
     use open_shen_types::{
         DropId, DungeonId, FightProp, GadgetId, ItemId, ItemType, SceneId, Uid, UnixMillis,
     };
-    use open_shen_world_dungeon::{DungeonDef, DungeonScene, StatueClaims};
+    use open_shen_world_dungeon::{DungeonDef, DungeonScene};
     use open_shen_world_gadget::blossom_chest::BlossomChest;
     use open_shen_world_gadget::chest::ChestKind;
     use open_shen_world_gadget::gather::Gather;
     use open_shen_world_gadget::interact::InteractEffect;
     use open_shen_world_gadget::{Gadget, GadgetType};
-    use open_shen_world_gadget::{GadgetState, GadgetStateComp};
+    use open_shen_world_gadget::{GadgetState, GadgetStateComp, StatueClaims};
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::kind::SceneKind;
 

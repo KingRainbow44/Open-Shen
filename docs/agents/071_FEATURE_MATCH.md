@@ -779,3 +779,7 @@ None.
 - [11-22-2026] (16:01:37) On `feat/game-match-button`: designed the game glue (above) against
   official 3.4: the dungeon match ends with the guest in the host's world, and the players enter
   through the candidate team, so the server moves no one into the dungeon.
+- [11-22-2026] (16:42:03) On `fix/proto-v72-match-requests` (009): the 7.2 client sends
+  `PlayerStartMatchReq` on 20106 and `PlayerConfirmMatchReq` on 8928, both mapped with their
+  fields. `PlayerGetForceQuitBanInfoReq` stays unrecovered (two candidate classes, 009 Progress).
+  The in-game checks above now wait only on the game executing the match intents.

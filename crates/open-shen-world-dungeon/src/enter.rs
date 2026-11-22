@@ -446,6 +446,7 @@ pub(crate) fn team_dead(world: &World, player: Entity) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::PlayerEnterSceneNotify;
     use open_shen_world_scene::info::InfoHooks;
     use open_shen_world_scene::location::SavedPresence;
 
@@ -479,6 +480,28 @@ mod tests {
             (dest.scene_id, dest.pos, dest.rot),
             (DUNGEON_SCENE, at.0, at.1)
         );
+    }
+
+    #[test]
+    fn a_teleport_inside_the_dungeon_keeps_its_dungeon_id_in_the_enter_notify() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+        let teleport = TransferDest::Pos {
+            scene_id: DUNGEON_SCENE,
+            pos: Vec3::new(30.0, 1.0, 30.0),
+            rot: None,
+        };
+
+        begin_transfer(&mut harness.world, player, teleport, TransferReason::Gm).unwrap();
+
+        let dungeon_ids: Vec<u32> = harness
+            .sent::<PlayerEnterSceneNotify>()
+            .into_iter()
+            .filter(|(_, notify)| notify.scene_id == DUNGEON_SCENE.0)
+            .map(|(_, notify)| notify.dungeon_id)
+            .collect();
+        assert_eq!(dungeon_ids, [FIGHT.0, FIGHT.0]);
     }
 
     #[test]

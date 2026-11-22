@@ -363,7 +363,8 @@ event that crosses and is not here is a defect, and a new one is added here with
   entity; 039 then sends `PlayerWorldSceneInfoListNotify` and `SceneForceUnlockNotify`.
 - `QuestStateChanged { uid, quest_id, state }` (player-quest, 058): `facts::active_parent_quests`,
   world-group `notify_lua` with `QUEST_START` or `QUEST_FINISH` and quest-gated suite refresh,
-  player-watcher `feed` (finished only, `QuestFinished`).
+  player-watcher `feed` (finished only, `QuestFinished`), world-dungeon `pass_input` (050,
+  `seam/dungeon.rs`; finished only, `PassInput::QuestFinished` into the player's own dungeon).
 - `ParentQuestStateChanged { uid, main_id, state }` (player-quest): player-watcher `feed`
   (finished only, `ParentQuestFinished`).
 - `PlayerEvent { uid, kind: PlayerEventKind::PauseChanged { state } }` (player-core, 054):
@@ -1996,3 +1997,6 @@ None.
   after a login reset the index. Test: `an_end_naming_another_play_leaves_the_activity_in_play`.
 - [11-22-2026] (12:29:40) Built the `HideAndSeekEnded` play index guard as the design change
   says; the test seen failing first. Not run in-game.
+- [11-22-2026] (16:17:49) The `QuestStateChanged` entry names the world-dungeon `pass_input` route
+  that `seam/dungeon.rs` registers with world-dungeon and player-quest (merge of
+  `fix/game-dungeon-quest-pass`). Docs only.

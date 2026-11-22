@@ -43,7 +43,7 @@ fn cause_dungeon_fail(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     cause(cx, DungeonOutcome::Fail(FailReason::Script))
 }
 
-/// 0 even when `settle` ignores the call (settled or `Created`); official settles `Created`.
+/// 0 even when `settle` ignores the call on a settled instance, as official.
 fn cause(cx: &mut ScriptCx, outcome: DungeonOutcome) -> Result<i64, ScriptError> {
     instance(cx)?;
     settle(cx.world, cx.frame.scene, outcome);
@@ -229,13 +229,14 @@ Record(context, ScriptLib.CauseDungeonFail(context))";
     }
 
     #[test]
-    fn cause_dungeon_success_and_fail_leave_a_created_instance_unsettled() {
+    fn cause_dungeon_success_settles_a_created_instance_once() {
         let mut harness = Harness::new(CAUSE_BOTH);
         harness.put_instance(DungeonPhase::Created);
 
         assert_eq!(harness.call(), ["0", "0"]);
-        assert_eq!(harness.phase(), DungeonPhase::Created);
-        assert_eq!(harness.settled(), 0);
+        let success = DungeonPhase::Settled(DungeonOutcome::Success);
+        assert_eq!(harness.phase(), success);
+        assert_eq!(harness.settled(), 1);
     }
 
     #[test]

@@ -1189,6 +1189,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   counts settle it.
 - **Recoverable:** full, once the matched plays run (their minigames are stub-only).
 - **Recorded:** [11-21-2026] 071, `feat/feature-match`.
+- [11-22-2026] `PlayerStartMatchReq` is 20106 and `PlayerGetForceQuitBanInfoRsp` 26490 in 7.2;
+  `PlayerGetForceQuitBanInfoReq` is still unmapped, a client recovery left open in 009.
 
 ### Blossom day offset
 
