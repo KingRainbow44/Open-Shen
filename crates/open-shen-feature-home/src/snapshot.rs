@@ -122,8 +122,13 @@ pub fn on_comfort(world: &mut World, owner: Entity, modules: Vec<(HomeModuleId, 
     resource::notify(world, owner);
 }
 
-/// Official `HomeResource::onHomeLevelChange`, after accruing at the old caps.
+/// Official `HomeResource::onHomeLevelChange`; an older event delivered late is dropped.
 pub fn on_level(world: &mut World, owner: Entity, level: u32, exp: u64) {
+    let held = world.get::<HomeSnapshot>(owner);
+    if held.is_some_and(|held| (level, exp) < (held.trust_level, held.exp)) {
+        return;
+    }
+
     resource::refresh(world, owner);
     let mut snapshot = snapshot_mut(world, owner);
     snapshot.exp = exp;
@@ -222,6 +227,18 @@ mod tests {
         assert_eq!(info.cur_room_scene_id, ROOM.0);
         assert_eq!((info.level, info.exp), (3, 120));
         assert!(!info.is_in_edit_mode);
+    }
+
+    #[test]
+    fn a_level_change_older_than_the_snapshot_is_ignored() {
+        let mut harness = Harness::new();
+        on_level(&mut harness.world, harness.player, 2, 50);
+
+        on_level(&mut harness.world, harness.player, 2, 10);
+        on_level(&mut harness.world, harness.player, 1, 90);
+
+        let snapshot = HomeSnapshot::of(&harness.world, harness.player);
+        assert_eq!((snapshot.trust_level, snapshot.exp), (2, 50));
     }
 
     #[test]
