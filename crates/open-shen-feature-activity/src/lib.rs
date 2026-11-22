@@ -11,7 +11,9 @@ pub mod ids;
 pub mod index;
 mod info;
 pub mod kind;
+pub mod lantern_rite;
 pub mod lifecycle;
+pub mod luminance;
 mod op;
 pub mod play;
 pub mod proto;
@@ -22,6 +24,7 @@ pub mod score;
 mod stubs;
 #[cfg(test)]
 mod testing;
+pub mod vintage;
 mod watcher;
 
 use open_shen_ecs::prelude::*;
