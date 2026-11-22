@@ -13,10 +13,10 @@ use open_shen_resources::{
     MaterialType, MixinKind, MixinParams, NameKind, NameMatch, OfferingActionType, Op,
     OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind,
     PredicateParams, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
-    RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, ScenePointKind,
-    SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin,
-    TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaAction,
-    WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
+    RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, SceneMpType,
+    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType,
+    TalentMixin, TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType,
+    WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -1362,6 +1362,21 @@ fn the_real_pack_loads_without_errors() {
         Some("BinOutput/Quest/7022.json")
     );
     assert!(!scripts.is_empty());
+}
+
+#[test]
+fn the_real_pack_marks_the_bartender_room_single_player() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
+
+    let scenes = &resources.scene().scenes;
+    let room = scenes.get(SceneId(1068)).unwrap();
+    assert_eq!(room.mp_type, SceneMpType::SinglePlayerSingleMode);
+    let teyvat = scenes.get(SceneId(3)).unwrap();
+    assert_eq!(teyvat.mp_type, SceneMpType::Default);
 }
 
 #[test]
