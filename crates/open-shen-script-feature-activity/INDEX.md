@@ -2,7 +2,8 @@
 
 The binding crate for feature-activity (plan 053): the schedule reads, activity push tips, the
 treasure seelie and float signal, the effigy and channeller slab, the exhibition, the expedition
-challenge, the Graven Innocence photo mark and the mist trial `ScriptLib` functions.
+challenge, the Graven Innocence photo mark, the mist trial and the fungus fighter `ScriptLib`
+functions.
 
 ## Notes
 
@@ -100,6 +101,27 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     `ScriptLib.ExpeditionChallengeEnterRegion` failure and the gate log drops
     `ExpeditionChallengeEnterRegionNotify` for the 7.2 client.
     Finish the challenge, then walk out and in again; nothing more is dropped for it.
+- `src/fungus_fighter.rs`: `GetCurFungusFighterPlotConfigIdList`, `GetCurFungusFighterTrainingParams`
+  (`{0, 0, 0}` on failure, official's), `SetCurFungusFighterTrainingParams` and
+  `GetCurFungusFighterTrainingValidBackupFungusIdList` (always empty: only the select request 7.2
+  cannot send fills it) over 062's `FungusFighter` context on a fungus fighter dungeon of that
+  type, and `IsFungusCaptured` over the scene owner's opening `FUNGUS_FIGHTER` record (-1 without
+  it or for a monster no fungus is captured as).
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
+    <end>`, `<begin>` four days before now and `<end>` a month later (both like
+    `2026-11-22T05:00:00Z`), log in, then `tp -858 235 3897 3` to group 133301512 (scene 3); its
+    two fungus (configs 512001 and 512002) spawn. Without the entry neither spawns.
+  - [ ] **In-game:** with that entry, in chat `fungus capture 4`, then `tp 0 300 0 3` and back
+    with `tp -858 235 3897 3` so the group loads again; fungus 512001 (monster 26090491) no
+    longer spawns, 512002 still does.
+  - [ ] **In-game:** with that entry, in chat `fungus capture 1`, `fungus cultivate 1`, then
+    `actdungeon fungus 8101`; dungeon 8101 (scene 47101) loads and the server log has no
+    `ScriptLib.GetCurFungusFighterTrainingParams` or `SetCurFungusFighterTrainingParams` failure
+    for group 247101001, whose load picks the round 1 pools.
+  - [ ] **In-game:** with that entry, in chat `fungus capture 5`, `fungus cultivate 5` and the
+    same for 9 and 10, then `actdungeon fungusplot 8111 1 5 9 10`; dungeon 8111 (scene 47103)
+    loads. In chat `quest accept 4008206 --force`; group 247103001 spawns the four picked fungus
+    as partners.
 - `src/graven.rs`: `InvaildGravenPhotoBundleMark` on official's no-activity path (nil, nothing
   changed): the Graven Innocence kind and its photo records are not built (053).
 - `src/lib.rs`: `PLUGIN` (`script-feature-activity`), the installer pushed into 046's
@@ -122,7 +144,7 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   `action_call` also run on a challenge fail; three points, a camp gadget in no suite), group 8
   left unloaded, one `SUMMER_TIME_2_8` activity with one push tip, an `EXPEDITION` whose
   challenge 1 is on group 7, two treasure seelie regions (one on group 7), an effigy, a slab and
-  a `MISTTRIAL` activity with their rows, a general gallery and a kill count challenge, seven
-  dungeons that can be put on the scene with an
-  `ActivityDungeon`, one monster pool, operator calendar entries and the wall clock set by each
+  a `MISTTRIAL` activity with their rows, a `FUNGUS_FIGHTER` activity with one fungus, a general
+  gallery and a kill count challenge, nine dungeons (two fungus fighter ones) that can be put on
+  the scene with an `ActivityDungeon`, one monster pool, operator calendar entries and the wall clock set by each
   test, the `Record` probe.

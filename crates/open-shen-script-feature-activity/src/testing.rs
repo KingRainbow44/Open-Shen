@@ -16,11 +16,11 @@ use open_shen_resources::{
     AbilityTables, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables, AvatarTables,
     ChallengeDifficulty, DropTables, DungeonChallengeRow, DungeonRow, DungeonTables,
     EffigyChallengeRow, EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
-    EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, GadgetRow, GadgetTables,
-    GalleryRow, ItemTables, MonsterRow, MonsterTables, NewActivityRow, NewActivityType, NpcTables,
-    QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables, SlabCampRow, SlabConditionRow,
-    SlabConditionType, SlabOneoffDungeonRow, SlabTables, Table as ResourceTable,
-    TreasureSeelieRegionRow, TypeName, WeaponTables,
+    EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, FungusRow, FungusTables,
+    GadgetRow, GadgetTables, GalleryRow, ItemTables, MonsterRow, MonsterTables, NewActivityRow,
+    NewActivityType, NpcTables, QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables,
+    SlabCampRow, SlabConditionRow, SlabConditionType, SlabOneoffDungeonRow, SlabTables,
+    Table as ResourceTable, TreasureSeelieRegionRow, TypeName, WeaponTables,
 };
 use open_shen_types::{
     ConfigId, DungeonId, EntityCategory, GadgetId, GroupId, MonsterId, RewardId, SceneId,
@@ -66,6 +66,11 @@ pub(crate) const OTHER_DUNGEON: DungeonId = DungeonId(7101);
 pub(crate) const MIST_KEY: &str = "SGV_ABILITY_Mist_Level";
 /// A general gallery of scene 3 run by group 7.
 pub(crate) const GALLERY: u32 = 70_001;
+pub(crate) const FUNGUS: u32 = 2017;
+pub(crate) const FUNGUS_ID: u32 = 4;
+pub(crate) const FUNGUS_MONSTER: u32 = 26_090_491;
+pub(crate) const FUNGUS_TRAINING_DUNGEON: DungeonId = DungeonId(8101);
+pub(crate) const FUNGUS_PLOT_DUNGEON: DungeonId = DungeonId(8111);
 /// `CHALLENGE_KILL_COUNT`.
 const CHALLENGE: u32 = 1;
 const GROUP: GroupId = GroupId(7);
@@ -217,6 +222,7 @@ fn activities() -> ActivityTables {
         kind(SLAB, NewActivityType::ChannelerSlab),
         kind(EXPEDITION, NewActivityType::Expedition),
         kind(MIST_TRIAL, NewActivityType::Misttrial),
+        kind(FUNGUS, NewActivityType::FungusFighter),
     ];
     let challenge = ExpeditionChallengeRow {
         id: 1,
@@ -230,6 +236,12 @@ fn activities() -> ActivityTables {
         dungeon_id: MIST_DUNGEON,
         server_global_value_key: MIST_KEY.to_owned(),
     };
+    let fungus = FungusRow {
+        id: FUNGUS_ID,
+        camp_id: 5,
+        capture_monster_id: MonsterId(FUNGUS_MONSTER),
+        config_id: 10_001_026,
+    };
     ActivityTables {
         activities: ResourceTable::from_rows("activities", activities).unwrap(),
         expedition_challenges: ResourceTable::from_rows("challenges", vec![challenge]).unwrap(),
@@ -238,6 +250,10 @@ fn activities() -> ActivityTables {
         treasure_seelie_regions: ResourceTable::from_rows("regions", regions).unwrap(),
         effigy: effigy_tables(),
         slab: slab_tables(),
+        fungus: FungusTables {
+            fungus: ResourceTable::from_rows("fungus", vec![fungus]).unwrap(),
+            ..FungusTables::default()
+        },
         ..ActivityTables::default()
     }
 }
@@ -332,6 +348,8 @@ fn dungeon_tables() -> DungeonTables {
         dungeon(LOOP_DUNGEON, "DUNGEON_CHANNELLER_SLAB_LOOP"),
         dungeon(MIST_DUNGEON, ""),
         dungeon(OTHER_DUNGEON, ""),
+        dungeon(FUNGUS_TRAINING_DUNGEON, "DUNGEON_FUNGUS_FIGHTER_TRAINING"),
+        dungeon(FUNGUS_PLOT_DUNGEON, "DUNGEON_FUNGUS_FIGHTER_PLOT"),
     ];
     let gallery = GalleryRow {
         id: GALLERY,
@@ -628,7 +646,7 @@ impl Harness {
         exhibition::value(&self.world, self.owner(), ExhibitionId(id))
     }
 
-    fn owner(&self) -> Entity {
+    pub fn owner(&self) -> Entity {
         self.world.resource::<PlayerIndex>().get(OWNER).unwrap()
     }
 
