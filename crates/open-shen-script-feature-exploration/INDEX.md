@@ -1,7 +1,7 @@
 # Index of `open-shen-script-feature-exploration/`
 
 The binding crate for feature-exploration (plan 053): the blossom, bounty, city level, offering
-level and Aranara `ScriptLib` functions, each on the scene owner's records.
+level and Aranara `ScriptLib` functions, each on the scene owner's records, and `StopFishing`.
 
 ## Notes
 
@@ -21,6 +21,8 @@ level and Aranara `ScriptLib` functions, each on the scene owner's records.
     and kill the wave; the group's finish calls `CreateBlossomChestByGroupId(context, 133001375,
     375006)` and the chest appears at config 375006 with its resin prompt, as the script's
     gadget 70210106.
+- `src/fishing.rs`: `StopFishing`, 0 for a player in the frame's scene (no fish pool is built,
+  so there is none to leave) and -1 otherwise.
 - `src/hunting.rs`: `RefreshHuntingClueGroup` (feature-exploration's `clue_spawns` on the
   group's script points: the clue monsters, the clue gather at level 1 for the owner's eyes
   only, or the bounty; a failed spawn is skipped) and `GetHuntingMonsterExtraSuiteIndexVec`

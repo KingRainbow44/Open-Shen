@@ -180,8 +180,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `GachaTokenDropRow`, and the 3.4 `GachaType`, `GachaItemParentType`, `GachaItemType` codes.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow`
   keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
-  `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves) and
-  `GadgetCurveRow` by level with `GadgetCurveInfo`.
+  `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves),
+  `GadgetCurveRow` by level with `GadgetCurveInfo`, and `GadgetChainRow` by chain id.
 - `excel/gallery.rs`: `GalleryRow` (`GalleryExcelConfigData`: type name, scene, control group,
   client interrupt, duration, single prepare, revive point, `param`); named fields only, as 7.2's
   `isEnableMpPrepare` holds 3.4's `isPermitInputInPrepare`.

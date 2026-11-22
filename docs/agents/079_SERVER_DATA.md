@@ -1022,6 +1022,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   side) to the thresholds; several recordings per character.
 - **Recoverable:** partial (thresholds bound the formula, the exact form stays a fit).
 - **Recorded:** `[11-20-2026]` plan 056, `feat/player-core-trial-avatars`.
+
 ### Scene nav data
 
 - **Plans:** `032_GAME_SEAM.md` (`open-shen-game` `seam/pathfinding.rs`).
@@ -1125,6 +1126,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   client check of `DGINDCCGHIM`, settles whether the candidate is the column; if not, full for
   the entrances a recording account clears through.
 - **Recorded:** `[11-21-2026]` plan 050, `feat/game-dungeon-entry-info`.
+
 ### Match punish daily recover
 
 - **Plans:** `071_FEATURE_MATCH.md` (`open-shen-feature-match`, `punish::DAILY_RECOVER`).
@@ -1353,3 +1355,26 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   a play; the values go under the gadget's `crucible_config` key.
 - **Recoverable:** partial (values from packets, key from AnimeGamesLua).
 - **Recorded:** `[11-22-2026]` plans 051 and 053, `feat/script-gadget-play-bindings`.
+
+### Gadget chain event groups
+
+- **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script`, `fns/chain.rs`), `057_PLAYER_TEAM_PROGRESS.md`
+  (`scene_progress/chains.rs`).
+- **Missing:** the chain ids of official `LuaConfigMgr::gadget_chain_event_chain_to_groupset_map`,
+  which sends `EVENT_GADGET_CHAIN_LEVEL_CHANGE` (3101) for a chain only to the groups whose
+  registered event condition names it. The client block scripts carry the registration without
+  the condition (`group_register_event_type_list = { 3101 }` on 89 scene 3 groups, each a
+  `V3_1/PermissonOperator` user). The server sends the event for every chain to every active
+  group whose block registers 3101 in the owner's scenes instead; groups with a 3101 trigger
+  and no registration (9 of the 98) hear nothing.
+- **Why server-side:** the condition lives in the server's group info config; the client never
+  receives group events.
+- **Packets:** none carries the condition; the effect shows when a chain moves.
+  - `GadgetChainLevelChangeNotify` (down, 21874): raising a chain (the urn of group 133309500).
+  - `WorktopOptionNotify` (down, 5287): the options each loaded `V3_1/PermissonOperator` group
+    sets right after the change.
+- **Derivation:** which loaded listener groups react to a chain's change gives that chain's set;
+  one recording per chain with each listener group loaded.
+- **Recoverable:** partial (every listener re-reads its own chain with `GetChainLevel`, so an
+  extra event only repeats what it shows; the per-chain set stays a guess).
+- **Recorded:** `[11-21-2026]` plan 053, `feat/script-world-records-bindings`.

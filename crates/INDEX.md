@@ -73,7 +73,8 @@ in `src/`.
 - `open-shen-script-feature-activity/`: The feature-activity binding crate: the schedule read,
   activity push tips, treasure seelie day and exhibition `ScriptLib` functions.
 - `open-shen-script-feature-exploration/`: The feature-exploration binding crate: the blossom,
-  city and offering level and Aranara `ScriptLib` functions on the scene owner's records.
+  city and offering level and Aranara `ScriptLib` functions on the scene owner's records, and
+  `StopFishing`.
 - `open-shen-script-feature-widget/`: The feature-widget binding crate: the widget slot, detector
   cooldown and capture tag `ScriptLib` functions.
 - `open-shen-script-player-quest/`: The player-quest binding crate: the quest state read and

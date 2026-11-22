@@ -1031,6 +1031,14 @@ pub(crate) fn on_change_game_time(world: &mut World, ctx: &HandlerCtx, req: Chan
   `forceSetGameTime` calls no world hour change. A wall timer every 10 s pushes
   `PlayerGameTimeNotify` (agent, AstaPS cadence). Every `PlayerGameTimeNotify` carries the world
   owner's uid, whoever receives it (official `notifyGameTime` and `notifyGameTimeChange`).
+- `skip_game_time(world, player, scene, minutes, sim_speed) -> Result<(), SceneError>` is
+  `SkipTeyvatTime`'s clock half (053): `minutes` of 0 or above 1440 is `GameTimeOutOfRange`, a
+  player who does not own `scene` is `NotSceneOwner` (official `forceSetGameTime`'s check on the
+  current scene). Then the clock moves `minutes` past the current total minute, lock or not, with
+  `GameTimeChanged` and no `PlayerGameTimeNotify` (official `is_notify_others` false), and every
+  player present in `scene` gets `PlayerGameTimeByLuaNotify { uid, game_time, sim_speed }` with
+  the skipper's uid. Tests: `skip_game_time_moves_on_and_tells_the_scene_by_lua`,
+  `skip_game_time_refuses_zero_a_day_and_more_and_a_guest`.
 
 ### Scene and level tags (`tags.rs`)
 
@@ -1995,3 +2003,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   can now call `modify_climate_area`, as official's quest exec calls
   `Scene::modifyClimateAreaType` with a ratio of 0, which no meter reads yet. The climate area
   files are server data (`079#scene-climate-areas`).
+- [11-21-2026] (23:31:17) On `feat/script-world-records-bindings`: `skip_game_time` (`time.rs`) for 053's
+  `SkipTeyvatTime`; `force_set_game_time` shares its clock move. Two tests seen failing on
+  `todo!()` first.

@@ -200,6 +200,8 @@ message SceneProgressCompBin {
   // Map area id to open, only for the areas a quest changed.
   map<uint32, bool> map_areas = 2;
   repeated MapMarkBin marks = 3;
+  // Gadget chain id to level.
+  map<uint32, uint32> gadget_chains = 4;
 }
 
 message ScenePointsBin {

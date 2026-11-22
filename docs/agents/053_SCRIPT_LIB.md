@@ -123,7 +123,7 @@ provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `wor
 | `open-shen-script-world-dungeon` | `open-shen-world-dungeon` (050) | `dungeon.rs`, tower functions included |
 | `open-shen-script-world-play` | `open-shen-world-play` (051) | `gallery.rs`, `seal.rs` |
 | `open-shen-script-world-home` | `open-shen-world-home` (052) | `home.rs` |
-| `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`, `ActiveGadgetItemGiving` included |
+| `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`; `giving.rs`: `ActiveGadgetItemGiving`, `GetGivingItemList` |
 | `open-shen-script-feature-exploration` | `open-shen-feature-exploration` (069) | `blossom.rs` (chest to come); `owner.rs`: city, offering, aranara; hunting clue calls to come |
 | `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the schedule reads, push tips and the treasure seelie day; `exhibition.rs`: the exhibition reads and writes |
 | `open-shen-script-feature-widget` | `open-shen-feature-widget` (072) | `widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown` |
@@ -956,8 +956,9 @@ Official 3.4 `script_lib.cpp`, each through player-quest's `state` (the `QuestSt
   finish itself (official `SceneEncounterRandTask::finishRandTask`: the drop, the reward count,
   the task's removal) is not built.
 
-`ActiveGadgetItemGiving` is bound over 060's `activate_gadget` (see "Player vision, sub-entity,
-giving and wave bindings"). `NotifyQuestWorktopSelection` is bound in
+`ActiveGadgetItemGiving` is bound with `GetGivingItemList` in `giving.rs` over 060's
+`activate_gadget` (see "Player vision, sub-entity, giving and wave bindings" and "M8 world record
+bindings"). `NotifyQuestWorktopSelection` is bound in
 script-world-gadget instead (human, 2026-11-19), which reaches world-gadget's `Worktop`: official
 `ScriptLib::NotifyQuestWorktopSelection(group_id, config_id)` is -1 without the context's player
 (`findOnlinePlayer(context.uid)`), a gadget at the config id (group 0 the own group) or its
@@ -1890,8 +1891,9 @@ Each follows official 3.4 `script_lib.cpp`; failures are -1 unless said.
   (`open-shen-script-player-quest`): the scene owner (official `getOwnPlayer`), a gadget
   `config_id` in group `group_id`'s block script of any scene (official
   `LuaConfigMgr::findGadgetScriptConfig`, 046's `block_group_script`), then 060's
-  `activate_gadget`: 0, or -1 for an unknown giving or a finished one-off. The hand-in raises
-  `EVENT_GADGET_GIVING_FINISHED` on the group (060).
+  `activate_gadget`: 0, or -1 for an unknown giving, a finished one-off or materials not yet
+  taken back. The hand-in raises `EVENT_GADGET_GIVING_FINISHED` on the group (060's
+  `GadgetGivingChanged`, under "M8 world record bindings").
 - `CreateGadgetWave(context, config_id, suite_index, offset_y, bunding_box_size, gadget_size)`
   (`open-shen-script-world-gadget`): -1 without a group, for a box or size missing an axis, no
   own gadget at `config_id`, no suite, more than 80 suite gadgets, an axis under `FLT_EPSILON`,
@@ -2095,6 +2097,63 @@ player of this world by uid.
 - In-game, on `exhibition.rs` in the crate's `INDEX.md`: the Sumeru nursery one-line puzzle of
   group 133301110 (scene 3) writing `Permanent_SumeruNurseryPlay_LevelCount` and reading 11601101
   back after a relog.
+### M8 world record bindings (`fns/chain.rs`, `fns/scene.rs`, exploration's `fishing.rs`)
+
+Batch 7 of the M8 plan, each checked against official 3.4 `script_lib.cpp`. Catalogue:
+`GetChainLevel`, `SetChainLevel` and `SkipTeyvatTime` move from `stub only` to the core,
+`StopFishing` to `open-shen-script-feature-exploration`, `GetGivingItemList` to
+`open-shen-script-player-quest` (beside `ActiveGadgetItemGiving`, both now in its `giving.rs`);
+their fallbacks become official's failure values (`GetChainLevel` 0, `GetGivingItemList` `{}`, the
+rest -1).
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `GetChainLevel` | `(uid, chain_id)` | 057's `chain_level` on the scene owner when `uid` is the owner, else on `uid`'s player in this world | the level; 0 without the player, a `GadgetChainExcelConfigData` row or a record (`OrZero`) |
+| `SetChainLevel` | `(chain_id, target_level, is_notify)` | 057's `set_chain_level` on the scene owner | 0; -1 without the owner, the row, or the row's `isAllowLuaRevise` |
+| `SkipTeyvatTime` | `(skip_teyvat_minute, sim_speed)` | 039's `skip_game_time` for the context uid's player in the frame's scene | 0; -1 without that player, for 0 or more than 1440 minutes, or a player who does not own the scene |
+| `StopFishing` | `(uid)` | nothing: no fish pool is built (048), so official `exitCurFishPool` has nothing to leave | 0; -1 when `uid` is not in the frame's scene |
+| `ActiveGadgetItemGiving` | `(giving_id, group_id, config_id)` | 060's `activate_gadget` on the scene owner | 0; -1 without the owner, when no block script of group `group_id` lists gadget `config_id`, or when 060 refuses |
+| `GetGivingItemList` | `(giving_id)` | 060's `gadget_items` on the scene owner | the material ids, ascending; `{}` without the owner, the row, a `GIVING_TYPE_GADGET` row or a record |
+
+- `GetChainLevel` reads the official order: the player (official `findOnlinePlayer` for another
+  uid; here only a player in this world, agent), the row, then the record.
+- `SetChainLevel` past the row's `maxLevel` only logs in official and still sets; 057 clamps.
+  `is_notify` is read as a Lua boolean.
+- `EVENT_GADGET_CHAIN_LEVEL_CHANGE` (3101): the core's `on_chain_level_changed` answers 057's
+  `PlayerEventKind::GadgetChainLevelChanged` for the world owner with `source_name` the chain id,
+  `param1` the old level, `param2` the new one and `uid` the owner, to each active group whose
+  block entry lists 3101 in `group_register_event_type_list`, ascending scene then group id.
+  Official sends it only to the groups its server group config lists for the chain (079, "Gadget
+  chain event groups"), checked against those block registrations; the 7.2 blocks register 89
+  groups, the `V3_1/PermissonOperator` ones, each with an empty source, so every chain reaches
+  all 89 (agent). The 9 groups with a 3101 trigger but no block registration (98 trigger users in all) hear nothing.
+- `SkipTeyvatTime`: official's `game_hour_seconds * minute / 60` is the minute count at 039's
+  one game minute a second. The clock moves without `PlayerGameTimeNotify`, and every player in
+  the frame's scene gets `PlayerGameTimeByLuaNotify { uid, game_time, sim_speed }`, as official.
+  Official's set-time cooldown only logs, so it never refuses.
+- `ActiveGadgetItemGiving` keeps the earlier binding's check (above, "Player vision, sub-entity,
+  giving and wave bindings"): the group's block script in any scene, as official
+  `findGadgetScriptConfig`. 060's `GadgetGivingChanged` raises `EVENT_GADGET_GIVING_FINISHED` (113, `param1` the
+  config, `param2` the giving, `uid`) or `EVENT_GADGET_GIVING_TAKEBACK` (115, no `uid`) on the
+  group of that id in the player's current scene, at once, as official `Group::handleEvent`.
+- `CreateVehicle` stays a stub (fallback 0, official's failure): orchestrator pick, vehicles are
+  048's and get their own batch.
+- Tests, through Lua on a world from the real plugins (`fns/chain.rs`, `fns/scene.rs`; the
+  exploration crate's `fishing.rs`):
+  `get_chain_level_reads_the_owners_and_a_guests_records_and_0_on_a_miss`,
+  `set_chain_level_answers_official_codes_and_clamps_to_the_max`,
+  `a_chain_level_change_raises_the_change_event_only_on_registered_groups`,
+  `skip_teyvat_time_moves_the_clock_and_answers_official_codes`,
+  `stop_fishing_needs_the_player_in_the_frames_scene`; in `open-shen-script-player-quest`'s
+  `giving.rs`,
+  `a_gadget_giving_needs_a_scripted_gadget_and_a_restartable_giving`,
+  `active_gadget_item_giving_needs_the_groups_gadget_and_answers_official_codes`,
+  `get_giving_item_list_answers_a_table_and_an_empty_one_on_a_miss`,
+  `a_gadget_giving_change_raises_its_event_on_the_group_in_the_players_scene`.
+- In-game, on the files' entries in `INDEX.md`: the permission operator of group 133307139
+  (scene 3, chain 100004 below level 1), the urn of group 133309500 (scene 3,
+  `V3_1/SetChainLevel`) and the shelter worktop of group 133307451 (scene 3,
+  `V3_4/ShelterWorktopControl`, 8 Teyvat hours).
 
 ### Staging
 
@@ -2181,6 +2240,8 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `TowerCountTimeStatus`, `TowerMirrorTeamSetUp` | 050's tower runtime (`tower.rs`, `TowerRun`) | M7 |
 | `CreateFoundation`, `CreateFoundations` | 051 multistage play | M8 |
 | `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`) | M8 |
+| `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`: a gadget whose config has a `vehicle.vehicle_type`, owned by the player, answering its gadget id) and their requests, 048 | M8 |
+| `GadgetPlayUidOp`, `GetGadgetPlayUidValue`, `SetGadgetPlayUidValue` | gadget play uid values (official `GadgetPlayComp`, 051) | M8 |
 | `CreateVariable`, `GetVariableValue`, `SetVariableValue` | semantics: the references are unimplemented stubs | M8 |
 | `GetMonsterID` | a source for its meaning: reference-only, never called, both references return 0 | M8 |
 
@@ -2260,7 +2321,8 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
 - `open-shen-script-world-play` `gallery.rs` and `seal.rs`: the twelve tests under "M8 play
   bindings".
 - `open-shen-script-feature-exploration` `blossom.rs` and `owner.rs`: the ten tests under "M8
-  exploration bindings".
+  exploration bindings"; `fishing.rs` and the core's `fns/chain.rs` and `fns/scene.rs`: the five
+  tests under "M8 world record bindings".
 - `open-shen-script-feature-activity` `activity.rs`: the five tests under "M8 activity
   bindings".
 - `open-shen-script-feature-activity` `exhibition.rs`: the nine tests under "M8 exhibition
@@ -2418,6 +2480,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists.
 - [x] `CreateBlossomChestByGroupId`, `RefreshHuntingClueGroup` and
   `GetHuntingMonsterExtraSuiteIndexVec` in `open-shen-script-feature-exploration`, tests first.
+- [x] `GetChainLevel`, `SetChainLevel`, `SkipTeyvatTime` and `StopFishing`, as designed under
+  "M8 world record bindings"; tests first.
+- [x] `GetGivingItemList` with `ActiveGadgetItemGiving` over 060's gadget givings, as designed
+  under "M8 world record bindings".
+- [ ] `CreateVehicle`, in its own batch with 048's player vehicles (orchestrator pick).
 - [x] Bind the recovered post-3.4 names `CreateGroupVariable` and `GetConfigIdByEntityId` with
   `Origin::Recovered`.
 - [x] Bind the recovered `GetTeamUidByEntityId` with `Origin::Recovered` (catalogue M6).
@@ -3237,3 +3304,27 @@ unless a binding crate is named; they exercise 046 and 048 too):
   holding 1000 uids refuses writes with -1. Four new tests and the group 8 check seen failing
   first. The flagged child deviation stands; held writes of an eventless end now live only until
   the next run at the same place starts.
+- [11-21-2026] (23:31:17) On `feat/script-world-records-bindings`: `GetChainLevel`, `SetChainLevel` and
+  `SkipTeyvatTime` in the core (`fns/chain.rs`, `fns/scene.rs`) and `StopFishing` in
+  `open-shen-script-feature-exploration`, as designed under "M8 world record bindings", each
+  against official 3.4 `script_lib.cpp`. Picks (agent): `GetChainLevel` reads a uid's player only
+  in this world, and the chain change event reaches every active 3101 listener (079).
+  `GetGivingItemList` and `CreateVehicle` stay stubs on 060's gadget givings and 048's vehicles.
+  The five binding tests seen failing on `todo!()` first; three unticked in-game checks on
+  `fns/chain.rs` and `fns/scene.rs`, not run.
+- [11-22-2026] (00:17:01) Review fixes on `feat/script-world-records-bindings`: `ActiveGadgetItemGiving` and
+  `GetGivingItemList` bound over 060's new gadget givings (orchestrator pick, with
+  `TakeBackGivingItemReq` on 7.2 cmd 9292) and their group events; the chain change event reaches
+  only the groups a block registers for 3101 (89), read from `group_register_event_type_list`.
+  `CreateVehicle` stays a stub, deferred to 048's vehicle batch (orchestrator pick). The gadget
+  giving tests seen failing on `todo!()` first; the gadget giving in-game checks are blocked on
+  `ItemGivingReq`'s 7.2 mapping.
+- [11-22-2026] (01:13:27) Merged `main` into `feat/script-world-records-bindings`: one
+  `ActiveGadgetItemGiving`, now in `open-shen-script-player-quest`'s `giving.rs` beside
+  `GetGivingItemList`. Kept from `main`: its check of the group's block script in any scene
+  (official `findGadgetScriptConfig`) and 060's refusal as -1. Kept from this branch: one group
+  event hook, `on_gadget_giving_changed`, for both the finish and the take back, raised at once
+  (official `Group::handleEvent`), now warning when the group is not in the scene as `main`'s
+  did. Dropped `main`'s `on_item_giving_finished` with its test
+  `a_gadget_hand_in_raises_gadget_giving_finished_on_its_group_in_the_players_scene`, covered by
+  `a_gadget_giving_change_raises_its_event_on_the_group_in_the_players_scene`.

@@ -82,6 +82,7 @@ fn entry(row: &WorldSpawnRow) -> BlockGroupEntry {
         unload_when_disconnect: false,
         is_ignore_world_level_revise: false,
         is_load_by_vision_type: false,
+        register_events: Vec::new(),
         force_clean_sub_entity: false,
     }
 }

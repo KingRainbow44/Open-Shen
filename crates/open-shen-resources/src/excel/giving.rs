@@ -20,6 +20,7 @@ pub struct GivingRow {
     /// 3.4's `isReset`: AstaPS-Resource names the other scrambled key `isMpEnable`.
     #[serde(rename = "LNHJCHKAFID")]
     pub is_reset: bool,
+    pub is_take_back: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -104,15 +105,15 @@ mod tests {
     }
 
     #[test]
-    fn a_method_3_4_lacks_reads_as_unknown() {
+    fn a_method_3_4_lacks_reads_as_unknown_and_a_gadget_row_its_take_back() {
         let row: GivingRow = serde_json::from_str(
             r#"{"id": 1, "givingMethod": "GIVING_METHOD_FAST",
-            "givingType": "GIVING_TYPE_GADGET"}"#,
+            "givingType": "GIVING_TYPE_GADGET", "isTakeBack": true}"#,
         )
         .unwrap();
 
         assert_eq!(row.giving_method, GivingMethod::Unknown);
         assert_eq!(row.giving_type, GivingType::Gadget);
-        assert!(!row.is_reset);
+        assert!(!row.is_reset && row.is_take_back);
     }
 }

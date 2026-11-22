@@ -8,8 +8,9 @@ use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    AbilityTables, AvatarTables, DungeonChallengeRow, DungeonTables, ItemTables, MaterialRow,
-    ResourcePack, SceneRow, SceneTables, Table as ResourceTable, WeaponTables, WeatherRow,
+    AbilityTables, AvatarTables, DungeonChallengeRow, DungeonTables, GadgetTables, ItemTables,
+    MaterialRow, ResourcePack, SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
+    WeatherRow,
 };
 use open_shen_types::{
     EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemId, ItemType, MonsterId, SceneId,
@@ -385,6 +386,13 @@ impl Harness {
     pub fn set_scene_tables(&mut self, tables: SceneTables) {
         let mut pack = pack();
         pack.set_scene(tables);
+        self.world.insert_resource(GameData(Arc::new(pack)));
+    }
+
+    /// Swaps the pack's gadget tables, the harness pack's other tables kept.
+    pub fn set_gadget_tables(&mut self, tables: GadgetTables) {
+        let mut pack = pack();
+        pack.set_gadget(tables);
         self.world.insert_resource(GameData(Arc::new(pack)));
     }
 
