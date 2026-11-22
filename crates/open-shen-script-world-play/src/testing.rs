@@ -12,9 +12,9 @@ use open_shen_proto::game::{
     EnterSceneDoneReq, EnterSceneReadyReq, PostEnterSceneReq, SceneAvatarInfo, SceneInitFinishReq,
 };
 use open_shen_resources::{
-    AbilityTables, AvatarTables, DropTables, DungeonTables, GadgetRow, GadgetTables, GalleryRow,
-    ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, WeaponTables,
+    AbilityTables, ActivityTables, AvatarTables, CoinCollectSkillRow, DropTables, DungeonTables,
+    GadgetRow, GadgetTables, GalleryRow, InstableSprayBuffRow, ItemTables, MonsterTables,
+    NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, FightProp, GadgetId, GroupId, Guid, SceneId, SceneType, Uid, UnixMillis,
@@ -40,6 +40,12 @@ pub(crate) const GENERAL: u32 = 1001;
 pub(crate) const LUMINANCE: u32 = 19001;
 /// Scene 5 only.
 pub(crate) const ELSEWHERE: u32 = 1003;
+/// Scene 3, a handball target marker, as 7.2's 9001.
+pub(crate) const HANDBALL: u32 = 9001;
+/// Scene 3, a coin collect level, as 7.2's 33001.
+pub(crate) const COIN_COLLECT: u32 = 33001;
+/// Scene 3, an instable spray level, as 7.2's 46001 (whose own scene is 35910).
+pub(crate) const INSTABLE_SPRAY: u32 = 46001;
 const BIG_WORLD: SceneId = SceneId(3);
 const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const PLAIN_GADGET: GadgetId = GadgetId(70_210_002);
@@ -146,7 +152,36 @@ fn galleries() -> Vec<GalleryRow> {
         row(GENERAL, "GALLERY_TYPE_GENERAL", BIG_WORLD),
         row(ELSEWHERE, "GALLERY_TYPE_GENERAL", SceneId(5)),
         luminance,
+        row(HANDBALL, "GALLERY_TYPE_HANDBALL", BIG_WORLD),
+        row(COIN_COLLECT, "GALLERY_TYPE_COIN_COLLECT", BIG_WORLD),
+        row(INSTABLE_SPRAY, "GALLERY_TYPE_INSTABLE_SPRAY", BIG_WORLD),
     ]
+}
+
+/// Coin collect skill 3 (both flags) and 4 (range only), instable spray buff 22.
+fn activity_tables() -> ActivityTables {
+    let skill = |id, recharge_speed_faster| CoinCollectSkillRow {
+        id,
+        recharge_speed_faster,
+        collect_range_bigger: true,
+    };
+    let buff = InstableSprayBuffRow {
+        id: 22,
+        sgv: "SGV_ELEC_BUFF".to_owned(),
+    };
+    ActivityTables {
+        coin_collect_skills: ResourceTable::from_rows(
+            "CoinCollectSkillExcelConfigData.json",
+            vec![skill(3, true), skill(4, false)],
+        )
+        .unwrap(),
+        instable_spray_buffs: ResourceTable::from_rows(
+            "InstableSprayBuffExcelConfigData.json",
+            vec![buff],
+        )
+        .unwrap(),
+        ..ActivityTables::default()
+    }
 }
 
 fn pack() -> ResourcePack {
@@ -184,6 +219,7 @@ fn pack() -> ResourcePack {
         galleries: ResourceTable::from_rows("GalleryExcelConfigData.json", galleries()).unwrap(),
         ..DungeonTables::default()
     });
+    pack.set_activity(activity_tables());
     pack
 }
 

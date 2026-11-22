@@ -17,8 +17,15 @@ bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
   - [ ] **In-game:** start sub-quest 7221003 (quest 72210) by group 133217160 (scene 3, near
     x -4739, z -3708); the server sends `GalleryStartNotify` for gallery 9001 and logs no
     "ScriptLib.StartGallery is not bound" line, and the challenge's success or failure sends
-    `GalleryStopNotify` for 9001 with no "ScriptLib.StopGallery is not bound" line. Its distance
-    marker stays unset until `SetHandballGalleryBallPosAndRot` and a handball kind exist.
+    `GalleryStopNotify` for 9001 with no "ScriptLib.StopGallery is not bound" line.
+- `src/kinds.rs`: The kind calls: `SetHandballGalleryBallPosAndRot`,
+  `GetCoinCollectGalleryPlayerSkillInfo` (`{}` until something fills the choices),
+  `InstableSprayRandomBuffs` (always `{}`, its gacha table is server-only) and
+  `InstableSprayGetSGVByBuffId`.
+  - [ ] **In-game:** `tp -4739 240 -3708 3`, then with group 133217160 on suite 2 run `quest
+    accept 7221003 --force`; the gallery 9001 target marker appears on gadget 160001 (x -4739,
+    y 233, z -3708) and the distance to it counts down as the avatar walks there. Waits on the
+    group reaching suite 2: no 7.2 quest data refreshes it there (079 quest accept data).
 - `src/lib.rs`: `PLUGIN` (`script-world-play`), the installer pushed into 046's `VmInstallers`
   after the core's.
 - `src/seal.rs`: `StartSealBattle` on a seal gadget of the frame's own group, the table read as
@@ -32,5 +39,6 @@ bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
     10 and radius 18, the monsters spawn, and it ends at its 100 s limit, but the client showed
     no radius, count or timer; kills not tried, the world level had lifted the wave to 84.)
 - `src/testing.rs`: Test harness: the owner in scene 3, control group 9 with a seal gadget, a
-  plain gadget and revive point 901, three gallery rows (general, luminance stone, another
-  scene), the `Record` probe.
+  plain gadget and revive point 901, six gallery rows (general, luminance stone, another scene,
+  handball, coin collect, instable spray), two coin collect skills and one instable spray buff,
+  the `Record` probe.
