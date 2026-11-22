@@ -45,8 +45,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `kick`, `list`, `announce`,
   `mail`, `recharge`, `permission`, `openstate`, `relog`, `avatar`, `weather`, `grouplink`,
-  `home`, `actdungeon`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`,
-  the live
+  `home`, `actdungeon`, `fungus`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `openstate` runs as a
   custom command, `all` as one
   `OpenStateUpdateNotify` of every stored state; `relog` (alias `reconnect`) is custom too and
@@ -57,10 +56,14 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `grouplink` (with feature-exploration) is custom, official GM `GROUP_LINK` over 069's
   `group_link`, only for a target in its own world; `home unlock_module <module_id>` (with
   feature-home) is custom, official GM `HOME UNLOCK_MODULE` through 075's `unlock_module`,
-  with no module row check; `actdungeon effigy|effigy2|slab|amusement`, with
+  with no module row check; `actdungeon
+  effigy|effigy2|slab|amusement|fungus|fungusplot`, with
   feature-activity, is custom, feature-activity's start
   checks then the seam's `enter_activity_dungeon` with point 0 (its in-game checks are on
-  script-feature-activity's index, `amusement`'s on world-play's).
+  script-feature-activity's index, `amusement`'s on world-play's); `fungus capture|cultivate <fungus_id>`, with
+  feature-activity, is custom, official GM `FUNGUS_FIGHTER` over feature-activity's
+  `capture_by_gm` and `cultivate_by_gm` (its checks are on feature-activity's and
+  script-feature-activity's indexes).
   - [ ] **In-game:** with two clients logged in, type `announce 30 Restart in five minutes` on
     the game server's stdin; both clients show the text as a banner.
   - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives

@@ -15,8 +15,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_activity`.
 - `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
   16), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`, `ExhibitionBin`, the
-  expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, `VintageDetailBin` and
-  `LuminanceDetailBin`; pinned by `proto/schema.lock`.
+  expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the fungus fighter's
+  `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` and `LuminanceDetailBin`; pinned
+  by `proto/schema.lock`.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
@@ -29,7 +30,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   for the quest execs; a cond type nobody knows is false and logged once.
   - [ ] **In-game:** schedule an activity whose `DAYS_LESS` cond expires, play past that day, then
     look at the activity; the expired part shows as ended, matching the client's own countdown.
-- `src/dungeon_context.rs`: `ActivityDungeon` (official dungeon extra data, on the scene),
+- `src/dungeon_context.rs`: `ActivityDungeon` (official dungeon extra data, on the scene; the
+  fungus fighter's is `fungus_fighter.rs`'s),
   `DungeonStart`, `opening_of_type`, the effigy, effigy challenge V2, slab loop and char
   amusement start checks (official's, `ACTIVITY_CLOSE` without the opening activity, else
   `FAIL`; char amusement's dungeon is the one on its first level's gallery scene, and a first
@@ -62,6 +64,28 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     <end>`, with `<begin>` eight days before today's 04:00 reset and `<end>` a month after it,
     log in, then `tp -2302 225 -4228 3`; group 133209058 does not load and the expedition page
     shows its challenges closed.
+- `src/fungus_fighter.rs`: The `FUNGUS_FIGHTER` kind (official `FungusFighterActivity`, reduced):
+  held fungus with their capture order and cultivation in the record's detail, `is_captured` by
+  capture monster, `capture` (a camp open by its row's `unlockDay`,
+  `079#fungus-fighter-opening-execs`), the GM `capture_by_gm` and `cultivate_by_gm`,
+  `start_training` and `start_plot` with official's checks and the `FungusFighterDungeon`
+  context, and the detail's fungus and stage lists. Each open camp's `groupLinkId` bundle groups
+  register per scene at start, login and each daily refresh (vintage's `unregister` and
+  `group_scene`), all unregistered at once at settle; the daily refresh also sends the info.
+  Cultivation, the training runtime and round settle are not built.
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
+    <end>` with `<begin>` today's 04:00 reset and `<end>` a month later (both like
+    `2026-11-22T04:00:00Z`), log in, then `tp -858 235 3897 3`; group 133301512 (camp 5, open
+    from day 4) does not load. Set `<begin>` four days earlier and relog; it loads with its two
+    fungus.
+  - [ ] **In-game:** with `<begin>` at the last 04:00 reset, log in and open the event page of
+    activity 2017; stay logged in across the next 04:00 reset and reopen the page without a
+    relog; training dungeon 8102 and plot stage 1 now show open.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
+    <end>`, `<begin>` four days before now and `<end>` a month later (both like
+    `2026-11-22T05:00:00Z`), log in and open the event page of activity 2017; in chat
+    `fungus capture 1` and `fungus cultivate 1`, then reopen the page; fungus 1 shows as owned
+    and cultivated, still after a relog.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq`,
   `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
@@ -82,7 +106,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)
   and the schedule list built from a record; `send_info` for a kind's detail change.
 - `src/kind.rs`: `ActivityKind` (hooks, the login and daily refresh ones included, `base`),
-  `ActivityKinds` from the builder, `KINDS` (expedition, Lantern Rite, luminance, vintage) and the type code lookup; a type
+  `ActivityKinds` from the builder, `KINDS` (expedition, fungus fighter, Lantern Rite, luminance,
+  vintage) and the type code lookup; a type
   with no 3.4 code runs on the base.
   - [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
     activity of that type; the events menu shows it with its own page.
@@ -95,7 +120,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   refresh on login, level up, daily refresh, quest and quest global var changes; settled infos go
   out ahead of the schedule, a record whose schedule left the calendar is dropped only at login
   after its finished info is held for the burst, and one cut short by a removal reopens afresh;
-  each opening record's kind gets its login and daily refresh hook after the refresh.
+  each opening record's kind gets its login and daily refresh hook after the refresh; a login
+  before the world's first calendar runs its login hooks when that calendar lands.
   - [ ] **In-game:** with the player in the world, run `open-shen-cli activity calendar set
     activity 5357001 5357 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; Events Overview lists
     Wavebinder. Close the menu, run `open-shen-cli activity calendar remove activity 5357001`,
@@ -145,7 +171,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   - [ ] **In-game:** open an undesigned activity's menu and press its buttons; it loads empty, the
     buttons answer with the activity-closed message, and nothing hangs.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
-  trial levels among its rows).
+  trial levels, and a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons among its
+  rows).
 - `src/vintage.rs`: The `VINTAGE` kind's present stages (official `VintageActivity`): a stage
   opens on its rows' first `openDay` (079), sent as its open time, and registers its untaken
   presents' groups each in its own scene (scene 3 when unknown), again at each login;

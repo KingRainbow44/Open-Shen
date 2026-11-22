@@ -2430,6 +2430,45 @@ uid value calls, and only the key for the char amusement calls.
   251008007, `V3_2/CharAmuse_Main`) entered with 034's `actdungeon amusement <stage_id>` under a
   scheduled `CHAR_AMUSEMENT` activity.
 
+### M8 fungus fighter bindings (batch 16, `fungus_fighter.rs`)
+
+Read against official 3.4 `script_lib.cpp`, `FungusFighterActivity` and
+`FungusFighterRuntimeMgr`; in `open-shen-script-feature-activity` over 062's `fungus_fighter.rs`.
+"The context" is 062's `ActivityDungeon::FungusFighter` on the frame's scene, "a dungeon" a scene
+with 050's `DungeonScene`, its type the row's `type` (`DungeonKind::Other`). The owner is the
+frame's `owner_uid` in the world (official `Scene::getOwnPlayer` and
+`getPlayerFromSceneOwnerOrThread`).
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `GetCurFungusFighterPlotConfigIdList` | `()` | the context's `fungus_config_ids`; `{}` outside a dungeon, without the context, or in a dungeon not `DUNGEON_FUNGUS_FIGHTER_PLOT` |
+| `GetCurFungusFighterTrainingParams` | `()` | `{dungeon_id, cur_round, rand_index, pool...}`; `{0, 0, 0}` as the plot list, for a dungeon not `DUNGEON_FUNGUS_FIGHTER_TRAINING` |
+| `SetCurFungusFighterTrainingParams` | `({rand_index = n, monster_pool_list = {...}})` | 0, `rand_index` written and the pool appended to the context's (an empty list too); -1 as the training read, for a missing key, a non-integer, or a pool list that is no table |
+| `GetCurFungusFighterTrainingValidBackupFungusIdList` | `()` | `{}`: after the training read's checks, the owner and its opening `FUNGUS_FIGHTER`, official's running backup list, which only the fungus select request fills (its command id not in the maintainer-supplied 7.2 version dump) |
+| `IsFungusCaptured` | `(uid, monster_id)` | 1 or 0, 062's `is_captured`; -1 without the owner, its opening `FUNGUS_FIGHTER`, or a monster no fungus row captures as. `uid` is unread, as official |
+
+- No activity check for the three context calls, as official. The pool list reads as official
+  `getTableValueAsVector<unsigned int>`, which pushes onto the context copy's pool without
+  clearing it and takes an empty table, so a second call appends; the context changes only when
+  both keys read.
+- `GetCurFungusFighterTrainingParams` fails with `{0, 0, 0}`, official's initial vector, through a
+  binding-local `Ret` type; the catalogue's unbound fallback stays `{}`, which the 7.2 callers
+  read as too short, as they do `{0, 0, 0}`'s zero dungeon.
+- Catalogue: the five names move from `STUB` to `ACTIVITY`, and
+  `SetCurFungusFighterTrainingParams` falls back to -1, official's failure, instead of 0.
+- Tests (`fungus_fighter.rs`, through Lua on the crate's harness with the training dungeon 8101
+  and plot dungeon 8111 rows): `plot_config_ids_read_the_plot_context_only`,
+  `training_params_read_the_context_and_fail_as_three_zeros`,
+  `set_training_params_writes_the_index_and_appends_the_pool`,
+  `set_training_params_takes_an_empty_pool`,
+  `set_training_params_refuses_a_missing_key_or_a_bad_pool`,
+  `valid_backup_fungus_is_empty_with_or_without_the_context`,
+  `is_fungus_captured_reads_the_owners_record_and_is_minus_one_for_an_unknown_monster`.
+- In-game, on `fungus_fighter.rs` in the crate's `INDEX.md`: group 133301512 (scene 3) spawning
+  its fungus only while activity 2017 is scheduled and the fungus is not captured, the training
+  dungeon 8101 (scene 47101, group 247101001) entered with 034's `actdungeon fungus`, and the plot
+  dungeon 8111 (scene 47103, group 247103001) with its partner fungus on quest 4008206's start.
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -2796,6 +2835,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `open-shen-script-feature-exploration` with the seven names, as designed under "M8 activity
   bundle play bindings", on 062's Lantern Rite, vintage and luminance kinds and 069's
   `region_search`; tests first.
+- [x] `fungus_fighter.rs` in `open-shen-script-feature-activity` with the five names, as designed
+  under "M8 fungus fighter bindings", on 062's `fungus_fighter.rs`; tests first.
 
 ## Open questions
 
@@ -3647,6 +3688,13 @@ unless a binding crate is named; they exercise 046 and 048 too):
   failing first: `bundle_play.rs` (five names) and exploration's `region_search.rs` (two names),
   the catalogue rows moved off `STUB` with official's failure fallbacks. Three in-game checks
   added, none run; `GetLunaRiteSacrificeNum` and the region names have no 7.2 caller.
+- [11-22-2026] (04:16:06) Batch 16 on `feat/script-fungus-fighter-bindings`: `open-shen-script-feature-activity`
+  binds `GetCurFungusFighterPlotConfigIdList`, `GetCurFungusFighterTrainingParams` (`{0, 0, 0}` on
+  failure through a local `Ret`), `SetCurFungusFighterTrainingParams`,
+  `GetCurFungusFighterTrainingValidBackupFungusIdList` (always empty, no 7.2 select request) and
+  `IsFungusCaptured` (`fungus_fighter.rs`) over 062's fungus fighter kind; the catalogue names the
+  activity crate for the five and falls the setter back to -1. Tests seen failing on `todo!()`
+  first. Four in-game checks recorded unticked, not run.
 - [11-22-2026] (04:27:56) Batch 13 review fixes: `TryFinishLuminanceStoneChallengeStage` needs
   only the frame's group and takes `group_id` as a lookup id, `AddRegionSearchProgress` sends
   official's empty `RegionSearchNotify`, the -5 and refused grant answers are tested from a
@@ -3661,3 +3709,5 @@ unless a binding crate is named; they exercise 046 and 048 too):
   051's new char amusement gallery kind sends the target `GetCharAmusementGalleryTarget` reads;
   `CharAmusementMultistagePlaySwitchTeam` now lends the level's trial avatars through the game
   seam (051). Tests seen failing first. Not run in-game.
+- [11-22-2026] (04:52:39) Batch 16 review fix: `SetCurFungusFighterTrainingParams` appends the pool and takes
+  an empty list, as official `getTableValueAsVector`. Tests seen failing first.

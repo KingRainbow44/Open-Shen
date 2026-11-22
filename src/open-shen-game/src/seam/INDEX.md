@@ -166,6 +166,16 @@ and info hooks, and the moderation callout.
     the guest leaves, it stands still again.
   - [ ] **In-game:** as a guest in another player's world, try to change the world level from
     the adventure rank screen; it is refused for co-op.
+- `fungus_fighter.rs`: With world-play and feature-activity, 051's
+  `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
+  `group_id` and `config_id` name for the gallery owner (062's `capture`, official
+  `FungusFighterCaptureGallery::updatePlayerScore`).
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
+    <end>`, `<begin>` four days before now and `<end>` a month later (both like
+    `2026-11-22T05:00:00Z`), log in, `tp -858 235 3897 3` and walk into region 512004 of group
+    133301512 (scene 3); gallery 28025 starts. Startle fungus 512001 until its catch progress
+    fills; the server log has no `UpdatePlayerGalleryScore` failure, and after a relog the
+    fungus no longer spawns there.
 - `gacha.rs`: With feature-gacha, the `AppendGachaRecords` executor (dbgate's `gacha.append`,
   fire and forget with `warn!`), the `IssueAuthkey` executor (sdk's `authkey.issue` for the
   player's account and this region, answered on the world through `on_authkey_issued`) and the

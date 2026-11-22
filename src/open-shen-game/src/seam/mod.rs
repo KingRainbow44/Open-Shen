@@ -16,6 +16,8 @@ mod equip;
 #[cfg(feature = "feature-exploration")]
 mod exploration;
 mod facts;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod fungus_fighter;
 #[cfg(feature = "feature-gacha")]
 mod gacha;
 #[cfg(all(feature = "world-home", feature = "feature-home"))]
@@ -120,6 +122,7 @@ fn build(r: &mut Registrar) {
     }
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     if r.has(open_shen_world_play::PLUGIN.name) && r.has(open_shen_feature_activity::PLUGIN.name) {
+        fungus_fighter::register(r);
         mist_trial::register(r);
     }
     #[cfg(feature = "world-play")]

@@ -133,6 +133,10 @@ pub use excel::exploration::{
     ReputationRequestRow, ReviseLevelGrowRow, WorldAreaAction,
 };
 pub use excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
+pub use excel::fungus_fighter::{
+    FungusBaseRow, FungusCampRow, FungusPlotDungeonRow, FungusRow, FungusTables,
+    FungusTrainingDungeonRow,
+};
 pub use excel::gacha::{
     GachaBannerRow, GachaGuaranteeRow, GachaItemParentType, GachaItemType, GachaPoolRow,
     GachaProbRow, GachaProbRuleRow, GachaRadianceRow, GachaTokenDropRow, GachaType, GachaUpRow,

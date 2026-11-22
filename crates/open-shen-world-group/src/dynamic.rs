@@ -76,6 +76,7 @@ pub fn register_dynamic_group(
         revise_level,
     };
     dynamic.0.insert((scene, group), entry);
+    debug!("group {group} of scene {scene} registered by {uid}");
 
     let Some(scene_entity) = scene_entity(world, scene) else {
         return Ok(());

@@ -69,6 +69,19 @@ message ExpeditionChallengeBin {
   bool is_group_load = 3;
 }
 
+// `ActivityRecordBin.detail` of a fungus fighter; official `FungusFighterActivity`'s fungus.
+message FungusFighterDetailBin {
+  // Ascending fungus id.
+  repeated FungusBin fungus = 1;
+  uint32 capture_order = 2;
+}
+
+message FungusBin {
+  uint32 id = 1;
+  bool is_cultivate = 2;
+  uint32 capture_order = 3;
+}
+
 // `ActivityRecordBin.detail` of a vintage; official `VintageScheduleBin`'s present half.
 message VintageDetailBin {
   // Ascending open order.

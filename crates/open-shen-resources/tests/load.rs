@@ -3355,6 +3355,40 @@ fn the_real_pack_char_amusement_rows_match_the_7_2_data() {
 }
 
 #[test]
+fn the_real_pack_fungus_fighter_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity, Area::Exploration]).unwrap();
+
+    let fungus = &resources.activity().fungus;
+    assert_eq!(
+        [
+            fungus.fungus.len(),
+            fungus.camps.len(),
+            fungus.bases.len(),
+            fungus.training_dungeons.len(),
+            fungus.plot_dungeons.len(),
+        ],
+        [10, 5, 1, 10, 6]
+    );
+    let captured = fungus.by_capture_monster(MonsterId(26090491)).unwrap();
+    assert_eq!((captured.id, captured.camp_id), (4, 5));
+    let camp = fungus.camps.get(5).unwrap();
+    assert_eq!((camp.unlock_day, camp.group_link_id), (4, 20170105));
+    let bundles = &resources.exploration().group_link_bundles;
+    let bundle = bundles.get(camp.group_link_id).unwrap();
+    assert_eq!(bundle.group_list, [GroupId(133301512)]);
+    assert_eq!(fungus.bases.get(2017).unwrap().fungus_fighter_team_num, 4);
+    let training = fungus.training_dungeons.get(DungeonId(8101)).unwrap();
+    assert_eq!(training.unlock_day, 1);
+    assert_eq!(training.valid_fungus_id_list, [1, 5, 9, 10]);
+    let plot = fungus.plot_dungeons.get(DungeonId(8116)).unwrap();
+    assert_eq!(plot.locked_fungus_id_list, [1, 3, 4]);
+}
+
+#[test]
 fn the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;

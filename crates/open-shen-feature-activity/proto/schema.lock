@@ -39,6 +39,13 @@ message ExpeditionDetailBin
   field 2 cur_challenge_id uint32 implicit
   field 3 cur_challenge_group_id uint32 implicit
   field 4 is_content_closed bool implicit
+message FungusBin
+  field 1 id uint32 implicit
+  field 2 is_cultivate bool implicit
+  field 3 capture_order uint32 implicit
+message FungusFighterDetailBin
+  field 1 fungus FungusBin repeated
+  field 2 capture_order uint32 implicit
 message LuminanceDetailBin
   field 1 current_stage_id uint32 implicit
   field 2 is_final_gallery_complete bool implicit

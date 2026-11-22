@@ -187,16 +187,21 @@ fn move_window(world: &mut World, player: Entity, entry: &ActivityEntry) {
     }
 }
 
-/// Every player of the world, after a calendar change.
-pub fn refresh_all(world: &mut World) {
+/// Every player of the world, after a calendar change; `first` runs the login hooks held back.
+pub fn refresh_all(world: &mut World, first: bool) {
     let now = world.resource::<WallClock>().now();
     let players: Vec<Entity> = world
         .resource::<PlayerIndex>()
         .iter()
         .map(|(_, player)| player)
         .collect();
+
     for player in players {
-        refresh(world, player, now, Sends::Schedule);
+        let refreshed = refresh(world, player, now, Sends::Schedule);
+        // A record this calendar opened already ran its start.
+        if first {
+            run_opening_hooks(world, player, &refreshed.opened, |kind| kind.on_login);
+        }
     }
 }
 
@@ -340,10 +345,15 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     }
 }
 
+/// A world's calendar lands after its first login; `refresh_all` runs the hooks then.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
+    if world.resource::<ActivityCalendar>().revision().is_none() {
+        return;
+    }
+
     let now = world.resource::<WallClock>().now();
     refresh(world, player, now, Sends::Nothing);
-    run_opening_hooks(world, player, |kind| kind.on_login);
+    run_opening_hooks(world, player, &[], |kind| kind.on_login);
 }
 
 /// Level and day changes move conds, and an entry's open conds with them.
@@ -359,15 +369,20 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let now = world.resource::<WallClock>().now();
     refresh(world, event.player, now, Sends::Changes);
     if matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
-        run_opening_hooks(world, event.player, |kind| kind.on_daily_refresh);
+        run_opening_hooks(world, event.player, &[], |kind| kind.on_daily_refresh);
     }
     update_conds(world, event.player);
 }
 
 type KindHook = fn(&mut World, Entity, ActivityId);
 
-/// The hook `pick` names, of each opening record's kind, by activity id.
-fn run_opening_hooks(world: &mut World, player: Entity, pick: fn(ActivityKind) -> KindHook) {
+/// The hook `pick` names, of each opening record's kind but `except`, by activity id.
+fn run_opening_hooks(
+    world: &mut World,
+    player: Entity,
+    except: &[ActivityId],
+    pick: fn(ActivityKind) -> KindHook,
+) {
     let now = world.resource::<WallClock>().now();
     let Some(activities) = world.get::<Activities>(player) else {
         return;
@@ -375,7 +390,7 @@ fn run_opening_hooks(world: &mut World, player: Entity, pick: fn(ActivityKind) -
     let opening: Vec<ActivityId> = activities
         .records
         .iter()
-        .filter(|(_, record)| record.is_opening(now))
+        .filter(|(id, record)| record.is_opening(now) && !except.contains(*id))
         .map(|(&id, _)| id)
         .collect();
     let data = world.resource::<GameData>().0.clone();

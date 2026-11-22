@@ -1465,3 +1465,18 @@ In-game checks:
   the pack has no folder (the 7.2.0-next pack has none). Tests
   `a_scene_npc_born_file_keeps_each_groups_suites` and
   `a_file_with_only_its_scene_id_has_no_groups`, seen failing on `todo!()` first.
+- [11-22-2026] (03:56:48) Design, on `feat/script-fungus-fighter-bindings`, for 062's fungus fighter
+  kind and 053's fungus fighter bindings: `ActivityTables` gains `fungus` (`FungusTables`, every
+  file optional, all fields named in 7.2: `FungusExcelConfigData` `id`, `campId`,
+  `captureMonsterId`, `configId`; `FungusCampExcelConfigData` `campId`, `unlockDay`;
+  `FungusBaseExcelConfigData` `activityId`, `fungusFighterTeamNum`;
+  `FungusTrainingDungeonExcelConfigData` `dungeonId`, `unlockDay`, `validFungusIdList`;
+  `FungusPlotDungeonExcelConfigData` `dungeonId`, `plotStageId`, `unlockDay`, `validFungusIdList`,
+  `lockedFungusIdList`) with `FungusTables::by_capture_monster`. Tests: the row shapes, and the
+  real pack's 10, 5, 1, 10 and 6 rows (fungus 4 captured as 26090491 in camp 5, dungeon 8101 open
+  on day 1 with fungus 1, 5, 9 and 10, plot 8116 locking 1, 3 and 4).
+- [11-22-2026] (04:16:06) Built as designed: `FungusTables` in `ActivityTables::fungus`
+  (`excel/fungus_fighter.rs`); the row and real pack tests seen failing on `todo!()` first.
+- [11-22-2026] (04:52:39) `FungusCampRow` gains `group_link_id` (`groupLinkId`, named in 7.2) for 062's camp
+  groups; the row test and the real pack's camp 5 (bundle 20170105, group 133301512) written
+  first, seen failing to compile on the missing field.

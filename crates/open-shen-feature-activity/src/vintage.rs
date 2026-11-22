@@ -295,7 +295,12 @@ fn register(world: &mut World, player: Entity, group: GroupId) {
 }
 
 /// Official `getGroupSceneMap`: one unregistration per scene.
-fn unregister(world: &mut World, player: Entity, groups: Vec<GroupId>, unload: GroupUnload) {
+pub(crate) fn unregister(
+    world: &mut World,
+    player: Entity,
+    groups: Vec<GroupId>,
+    unload: GroupUnload,
+) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
@@ -319,7 +324,7 @@ fn unregister(world: &mut World, player: Entity, groups: Vec<GroupId>, unload: G
 }
 
 /// Official `getSceneIdByGroupId`.
-fn group_scene(world: &World, group: GroupId) -> SceneId {
+pub(crate) fn group_scene(world: &World, group: GroupId) -> SceneId {
     let reads = WorldReads::of(world);
     (reads.group_scene)(world, group).unwrap_or(MAIN_WORLD_SCENE)
 }
