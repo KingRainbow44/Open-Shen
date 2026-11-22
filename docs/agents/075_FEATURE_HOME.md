@@ -856,3 +856,18 @@ None.
 - [11-22-2026] (04:43:07) `unlock_module` sets the first realm and emits `HomeCreated` after its
   notifies; `choose_module` calls it after its checks. The new test failed on the old code first.
   Not run in-game.
+- [11-22-2026] (11:10:40) Design on `fix/feature-home-realm-choice`: with no realm chosen the pot
+  sent `TryEnterHomeReq` and got `HOME_MODULE_NOT_UNLOCKED` instead of opening the realm choice.
+  What the crate sends matches official 3.4 (`PlayerHomeComp::notifyAllData`: an empty comp info
+  and a `HomeBasicInfo` with `cur_module_id` 0 and the owner's uid); the 7.2 numbering is wrong.
+  The 7.2 client's home module keeps the last `HomeBasicInfo` and answers "has a home" with
+  `cur_module_id != 0`, read at field 3, and compares field 13 with the local uid; v72 had the two
+  swapped, so the owner's uid arrived as the realm and the pot skipped the choice.
+  `PlayerHomeCompInfo` is swapped the same way: the client filters field 2 by the module row's
+  `isFree` (the unlocked realms) and checks level rewards against field 15 (the taken levels).
+  Fix in 009's v72 numbering only (`HomeBasicInfo` `cur_module_id` 3, `home_owner_uid` 13;
+  `PlayerHomeCompInfo` `unlocked_module_id_list` 2, `levelup_reward_got_level_list` 15), with
+  golden tests; no crate code changes. `HomeChooseModuleReq` (8792, `module_id` 3),
+  `HomeChooseModuleRsp` (3766, `module_id` 1, `retcode` 3) and `TryEnterHomeRsp` (`param_list`
+  4, `retcode` 7, `target_uid` 11) were checked in the client and are right. The realm choice
+  page itself is opened by client script, not read; the "has a home" check is the only gate seen.
