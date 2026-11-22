@@ -48,9 +48,10 @@ and info hooks, and the moderation callout.
     current HP, not full. Log out and in again; the character screen shows the same HP.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler and the `EnterDungeon`
   intent executor (player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
-  on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, a `FAIL` when the
-  dungeon's scene lists specified avatars and none is owned (player-core's `specified::may_enter`), world-dungeon's candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a candidate team
-  whole and then disbanded), the `CandidateTeamChanged` route to
+  on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, world-dungeon's
+  candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a
+  candidate team whole and then disbanded; `team.rs`'s `may_enter` hook refuses each member's
+  transfer), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
   (result, close and use time, creator, fail conds, `tower.rs`'s tower part; no settle shows). Its in-game checks are on
@@ -388,7 +389,9 @@ and info hooks, and the moderation callout.
   `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: official
   `checkIsInSafeStateForChangeTeam` (dungeon, transfer, quest lock team, current avatar alive, a
   scene row listing specified avatars), then player-core's team requests, with avatar life from
-  world-combat. Player-core's `specified::enter_scene` is world-scene's `joining` hook.
+  world-combat. Player-core's `specified::enter_scene` is world-scene's `joining` hook, and
+  `may_enter_scene` its `may_enter` hook: any transfer into a scene whose row lists specified
+  avatars, none of them owned, fails with `FAIL` (official `beginEnterScene`).
   `ChangeMpTeamAvatarReq` goes to player-core's `set_mp_team` with world-scene's
   `allowed_avatars` share. `ChangeAvatarReq` first needs the avatar
   on the field (official `isMyAvatarInSceneTeam`, so only the co-op share, trial avatars
@@ -412,6 +415,10 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** with a full team, `tp -4.25 -0.3 46.14 1005` (scene 1008's jump point into
     room scene 1005); the party shows only the traveler, and picking another team on the party
     setup screen is refused (159) with the field unchanged.
+  - [ ] **In-game:** on an account with the traveler, `tp -4.25 -0.3 46.14 1005`; the room
+    loads and only the traveler fields (the `may_enter` hook lets an owner of a listed avatar in).
+  - [ ] **In-game:** without avatars 10000134 and 10000135, `tp 0 0 0 51334`; the console reports
+    the teleport refused and the player stays where they were.
 - `tower.rs`: With feature-tower and world-dungeon, `TowerEnterLevelReq` (official
   `enterTowerLevelDungeon`: 070's checks, then 050's entry from 070's `EnterTowerLevel`, whose
   refusal retcode the Rsp carries; 050's `TowerLevelPlan` takes star conditions from the level

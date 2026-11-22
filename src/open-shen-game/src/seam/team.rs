@@ -13,7 +13,7 @@ use open_shen_proto::game::{
     ChooseCurAvatarTeamReq, ChooseCurAvatarTeamRsp, DelBackupAvatarTeamReq, DelBackupAvatarTeamRsp,
     Retcode, SetUpAvatarTeamReq, SetUpAvatarTeamRsp,
 };
-use open_shen_types::{Guid, LifeState};
+use open_shen_types::{Guid, LifeState, SceneId};
 use open_shen_world_combat::{Life, saved_view};
 use open_shen_world_scene::enter::{ScenePresence, in_dungeon, is_entering};
 use open_shen_world_scene::info::InfoHooks;
@@ -24,6 +24,7 @@ use super::scene::retcode;
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
         let mut hooks = world.resource_mut::<InfoHooks>();
+        hooks.may_enter.push(may_enter_scene);
         hooks.joining.push(specified::enter_scene);
     });
     r.on_request(set_up_avatar_team);
@@ -209,6 +210,19 @@ fn in_specified_scene(world: &World, player: Entity) -> bool {
         .scenes
         .get(presence.scene_id)
         .is_some_and(|row| !row.specified_avatar_list.is_empty())
+}
+
+/// Official `beginEnterScene`'s refusal of a listed scene with no listed avatar owned.
+fn may_enter_scene(world: &World, player: Entity, scene_id: SceneId) -> bool {
+    let data = world.resource::<GameData>();
+    data.0.scene().scenes.get(scene_id).is_none_or(|row| {
+        specified::may_enter(
+            world,
+            player,
+            &row.specified_avatar_list,
+            row.max_specified_avatar_num,
+        )
+    })
 }
 
 /// Live life where world-combat has it, else the saved one an off-field avatar keeps.
