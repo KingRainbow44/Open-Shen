@@ -41,6 +41,8 @@ unbound name.
   and `ShowCommonPlayerTips` (to the owner), `ShowClientGuide`, `ShowClientTutorial`,
   `ShowTemplateReminder`, `AssignPlayerShowTemplateReminder` (to each listed uid in the scene),
   `RevokePlayerShowTemplateReminder` (`is_revoke`; the whole scene without a `uid_vec` key),
+  `AssignPlayerUidOpNotify` (`NormalUidOpNotify` to each `target_uid_list` uid in the scene; all
+  five keys required, as official's one `getTableValue`),
   `SendServerMessageByLuaKey` (always -1, no lua key map), `ScenePlaySound`,
   `NotifyAllPlayerPerformOperation`,
   `SetPlayerInteractOption`, `SetEnvironmentEffectState` and the two camera looks, a delayed
@@ -77,6 +79,9 @@ unbound name.
     the reminder shows. Waits on the Lantern Rite salvage bundle 20104102 loading the
     `dynamic_load` group, and on `GetLanternRiteValue` (an M8 stub returning -1, so the start
     condition fails until it is bound).
+  - [ ] **In-game:** in co-op hide and seek at group 133002121 (`tp 2068 235 -447 3`), let the
+    hunter knock energy loose from a prey; every player sees the energy drop tip for 3 s (param
+    index 12). Waits on its activity: the group is `dynamic_load` and runs a gallery.
   - [ ] **In-game:** in the scene 20154 boss dungeon, stand outside region 1008 of group
     220154001 (28 m around x 0, z -1.5) when monster 1001 starts its battle; warning reminder
     214 shows, and walking into region 1008 clears it at once (`RevokePlayerShowTemplateReminder`,

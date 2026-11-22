@@ -12,8 +12,9 @@ use open_shen_proto::game::scene_player_sound_notify::PlaySoundType;
 use open_shen_proto::game::{
     BeginCameraSceneLookNotify, BeginCameraSceneLookWithTemplateNotify, CloseCommonTipsNotify,
     CommonPlayerTipsNotify, DungeonShowReminderNotify, LuaEnvironmentEffectNotify,
-    LuaSetOptionNotify, PerformOperationNotify, ScenePlayerSoundNotify, ShowClientGuideNotify,
-    ShowClientTutorialNotify, ShowCommonTipsNotify, ShowTemplateReminderNotify,
+    LuaSetOptionNotify, NormalUidOpNotify, PerformOperationNotify, ScenePlayerSoundNotify,
+    ShowClientGuideNotify, ShowClientTutorialNotify, ShowCommonTipsNotify,
+    ShowTemplateReminderNotify,
 };
 use open_shen_types::{ConfigId, Uid, Vec3};
 use open_shen_world_group::group::MemberKind;
@@ -54,6 +55,12 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         lib,
         "RevokePlayerShowTemplateReminder",
         revoke_player_show_template_reminder,
+    )?;
+    bind(
+        lua,
+        lib,
+        "AssignPlayerUidOpNotify",
+        assign_player_uid_op_notify,
     )?;
     bind(
         lua,
@@ -190,6 +197,29 @@ fn assign_player_show_template_reminder(
             send(cx.world, Recipient::Player(uid), notify.clone());
         } else {
             debug!("template reminder {template_reminder_id}: player {uid} is not in the scene");
+        }
+    }
+
+    Ok(0)
+}
+
+/// Official reads the five keys in one `getTableValue`; each listed uid in the scene gets it.
+fn assign_player_uid_op_notify(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
+    cx.group()?;
+    let listed = |key| list::<u32>(&params, key).map(Option::unwrap_or_default);
+    let notify = NormalUidOpNotify {
+        param_index: required(&params, "param_index")?,
+        param_list: listed("param_list")?,
+        param_uid_list: listed("param_uid_list")?,
+        duration: required(&params, "duration")?,
+        ..NormalUidOpNotify::default()
+    };
+    let targets = listed("target_uid_list")?;
+
+    let scene = cx.frame.scene;
+    for uid in targets.into_iter().map(Uid) {
+        if in_scene(cx.world, scene, uid) {
+            send(cx.world, Recipient::Player(uid), notify.clone());
         }
     }
 
@@ -670,8 +700,9 @@ mod tests {
     use open_shen_proto::game::{
         BeginCameraSceneLookNotify, BeginCameraSceneLookWithTemplateNotify, CloseCommonTipsNotify,
         CommonPlayerTipsNotify, DungeonShowReminderNotify, LuaEnvironmentEffectNotify,
-        LuaSetOptionNotify, PerformOperationNotify, ScenePlayerSoundNotify, ShowClientGuideNotify,
-        ShowClientTutorialNotify, ShowCommonTipsNotify, ShowTemplateReminderNotify,
+        LuaSetOptionNotify, NormalUidOpNotify, PerformOperationNotify, ScenePlayerSoundNotify,
+        ShowClientGuideNotify, ShowClientTutorialNotify, ShowCommonTipsNotify,
+        ShowTemplateReminderNotify,
     };
     use open_shen_types::{ConfigId, Uid, Vec3};
     use open_shen_world_group::group::MemberKind;
@@ -894,6 +925,38 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
         };
         assert_eq!(log, ["7 -1", "7 -1", "7 -1", "7 -1", "7 -1", "7 0"]);
         assert_eq!(sent, [to_owner(reminder)]);
+    }
+
+    #[test]
+    fn a_uid_op_notify_goes_to_each_target_in_the_scene_and_needs_all_five_keys() {
+        let (_, log, sent) = sent(
+            "Record(context, ScriptLib.AssignPlayerUidOpNotify(context, { param_index = 11, \
+             param_list = { 4 }, param_uid_list = { 2, 1 }, duration = 3, \
+             target_uid_list = { 3, 2, 1 } }))\n\
+             Record(context, ScriptLib.AssignPlayerUidOpNotify(context, { param_index = 12, \
+             param_list = {}, param_uid_list = {}, target_uid_list = { 1 } }))\n\
+             Record(context, ScriptLib.AssignPlayerUidOpNotify(context, { param_list = {}, \
+             param_uid_list = {}, duration = 3, target_uid_list = { 1 } }))\n\
+             Record(context, ScriptLib.AssignPlayerUidOpNotify(context, { param_index = 12, \
+             param_list = {}, param_uid_list = {}, duration = 3 }))\n\
+             Record(context, ScriptLib.AssignPlayerUidOpNotify(context, { param_index = 12, \
+             param_list = { \"x\" }, param_uid_list = {}, duration = 3, target_uid_list = { 1 } }))",
+        );
+        let notify = NormalUidOpNotify {
+            param_index: 11,
+            param_list: vec![4],
+            param_uid_list: vec![2, 1],
+            duration: 3,
+            ..NormalUidOpNotify::default()
+        };
+        assert_eq!(log, ["7 0", "7 -1", "7 -1", "7 -1", "7 -1"]);
+        assert_eq!(
+            sent,
+            [
+                outbound(Recipient::Player(GUEST), notify.clone()),
+                to_owner(notify),
+            ]
+        );
     }
 
     #[test]
