@@ -2,11 +2,13 @@ use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::hunting::{self, ClueSpawn, ClueSpawnKind};
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_lua::{GadgetScript, MonsterScript};
-use open_shen_proto::game::MonsterBornType;
+use open_shen_proto::game::{MonsterBornType, VisionType};
 use open_shen_script::{ScriptCx, ScriptError, bind};
-use open_shen_types::{ConfigId, GadgetId, Vec3};
+use open_shen_types::{ConfigId, GadgetId, Uid, Vec3};
 use open_shen_world_group::group::Group;
 use open_shen_world_group::spawn::{SpawnSource, spawn_member_with_values};
+use open_shen_world_scene::aoi::{Visibility, set_visibility};
+use open_shen_world_scene::entity::VisionContext;
 use tracing::warn;
 
 use crate::owner::scene_owner;
@@ -42,7 +44,14 @@ fn refresh_clue_group(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
         let Some(point) = points.iter().find(|point| point.config_id == spawn.point) else {
             continue;
         };
-        spawn_clue(cx.world, group, &spawn, point.pos, point.rot)?;
+        spawn_clue(
+            cx.world,
+            group,
+            cx.frame.owner_uid,
+            &spawn,
+            point.pos,
+            point.rot,
+        )?;
     }
     Ok(0)
 }
@@ -51,6 +60,7 @@ fn refresh_clue_group(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
 fn spawn_clue(
     world: &mut World,
     group: Entity,
+    owner: Uid,
     spawn: &ClueSpawn,
     pos: Vec3,
     rot: Vec3,
@@ -104,12 +114,25 @@ fn spawn_clue(
                 })?;
             let script = gather_script(spawn.config_id, gadget_id, *gather_id, pos, rot);
             let source = SpawnSource::Gadget(&script);
-            if let Err(error) = spawn_member_with_values(world, group, 1, source, &values) {
-                warn!("clue gather {} not spawned: {error}", spawn.config_id);
+            match spawn_member_with_values(world, group, 1, source, &values) {
+                Ok(gadget) => show_only_to(world, gadget, owner),
+                Err(error) => warn!("clue gather {} not spawned: {error}", spawn.config_id),
             }
         }
     }
     Ok(())
+}
+
+/// Official sets the gather's `only_vision_uid`; others in co-op see its appear then its miss.
+fn show_only_to(world: &mut World, gadget: Entity, uid: Uid) {
+    let Some(&Visibility::Range(level)) = world.get::<Visibility>(gadget) else {
+        return;
+    };
+    let miss = VisionContext {
+        kind: VisionType::MISS,
+        param: 0,
+    };
+    set_visibility(world, gadget, Visibility::OwnerOnly { uid, level }, miss);
 }
 
 /// Official `createGatherGadget` at level 1, the row's gadget at the point.
@@ -167,11 +190,12 @@ mod tests {
     use open_shen_world_gadget::gather::Gather;
     use open_shen_world_gadget::monster::Monster;
     use open_shen_world_group::group::MemberKind;
+    use open_shen_world_scene::aoi::Visibility;
     use open_shen_world_scene::entity::Transform;
 
     use crate::testing::{
         BOUNTY, BOUNTY_MONSTER, BROKEN_GROUP, CAMP_GROUP, CLUE_AFFIX, CLUE_MONSTER, CLUE_POINTS,
-        FINAL_GROUP, GATHER_GROUP, GATHER_ID, GATHER_POINT, Harness, OTHER_CLUE_MONSTERS,
+        FINAL_GROUP, GATHER_GROUP, GATHER_ID, GATHER_POINT, Harness, OTHER_CLUE_MONSTERS, OWNER,
         UNBROKEN_CLUE_MONSTER,
     };
 
@@ -243,6 +267,11 @@ mod tests {
         );
         let pos: Vec3 = GATHER_POINT;
         assert_eq!(harness.world.get::<Transform>(gadget).unwrap().pos, pos);
+        let seen = harness.world.get::<Visibility>(gadget);
+        assert!(matches!(
+            seen,
+            Some(Visibility::OwnerOnly { uid: OWNER, .. })
+        ));
     }
 
     #[test]

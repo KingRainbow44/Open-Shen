@@ -1759,11 +1759,13 @@ Bounties (`hunting.rs`): the group is the frame's own (official `getGroupPtr`).
 
 | Name | Lua arguments | Calls | Returns |
 |---|---|---|---|
-| `RefreshHuntingClueGroup` | `()` | `hunting::clue_spawns` on the group's script points, then each spawn: a monster as a script monster at its point (`spawn_member_with_values`, level, affixes, `pose_id`), a gather as a gadget of the gather row's gadget id with `point_type` the gather id | 0, and 0 with no chase begun; -1 for a refusal or a clue gather without a gather row |
+| `RefreshHuntingClueGroup` | `()` | `hunting::clue_spawns` on the group's script points, then each spawn: a monster as a script monster at its point (`spawn_member_with_values`, level, affixes, `pose_id`), a gather as a gadget of the gather row's gadget id with `point_type` the gather id, seen by the owner alone (official `only_vision_uid`) | 0, and 0 with no chase begun; -1 for a refusal or a clue gather without a gather row |
 | `GetHuntingMonsterExtraSuiteIndexVec` | `()` | `hunting::extra_suites` | the suite list; `{}` on any miss |
 
 - Official never checks `createMonster` or `createGatherGadget`: a failed spawn is logged and
   skipped, and the call still answers 0. Only a missing excel row is -1.
+- The clue gather spawns in range and then turns owner-only (world-scene's `set_visibility`), so
+  another co-op player in range sees one appear and its miss.
 - Tests (`blossom.rs` and `hunting.rs`, the same harness with hunting rows, an `OngoingHunt` set
   on the owner and points on group 7):
   `create_blossom_chest_is_minus_one_before_the_camp_finishes_then_creates_the_chest`,

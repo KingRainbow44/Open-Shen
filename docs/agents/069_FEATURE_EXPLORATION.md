@@ -514,7 +514,8 @@ pub fn extra_suites(world: &World, owner: Entity, group: GroupId) -> Vec<u32>;
   `HuntingClueGather.gatherGroupId` by the chase's `ref_index` (official reads `cur_ref_index` as
   the clue group id). Count = min(points, rows of that id); the one `isClueMonster` (or
   `isClueGather`) row first, then `count - 1` drawn without repeats from the rest, one per point
-  in the script's point order (official walks an `unordered_map`; agent). Clue monsters take
+  in the script's point order (official walks an `unordered_map`; agent). The clue gather is the
+  owner's alone (official writes the owner into `only_vision_uid`). Clue monsters take
   `level + ReviseLevelGrow[reviseLevelId][owner world level]`; the `isClueMonster` one takes the
   affixes in `CONST_VALUE_CITY_REPUTATION_PARAM` slot 3 (`4043` in 7.2). No rows, no clue row or
   no point is -1, as official.
