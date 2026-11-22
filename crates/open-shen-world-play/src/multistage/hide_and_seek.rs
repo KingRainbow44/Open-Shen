@@ -415,6 +415,7 @@ mod tests {
     };
     use open_shen_world_group::dynamic::DynamicGroups;
     use open_shen_world_group::find_group;
+    use open_shen_world_group::load::{UnloadReason, unload_group};
 
     use super::*;
     use crate::events::HideAndSeekEnded;
@@ -612,6 +613,26 @@ mod tests {
         assert_eq!(find(&harness.world, scene, CONTROL_GROUP, 1), None);
         assert!(harness.world.get_entity(play).is_err());
         assert_eq!(harness.events::<HideAndSeekEnded>().len(), 1);
+        assert_group_released(&harness);
+    }
+
+    #[test]
+    fn a_play_whose_group_loaded_again_still_ends_at_its_stage_timer() {
+        let mut harness = Harness::with_dynamic_control_group();
+        let play = start(&mut harness.world, 1, round(OWNER, &[OWNER, GUEST])).unwrap();
+        harness.settle();
+        let group = harness.load_control_group();
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        harness.load_control_group();
+
+        harness.advance(Duration::from_secs(10));
+
+        assert!(harness.world.get_entity(play).is_err());
+        assert_eq!(
+            harness.events::<HideAndSeekEnded>(),
+            [HideAndSeekEnded { owner: OWNER }]
+        );
         assert_group_released(&harness);
     }
 
