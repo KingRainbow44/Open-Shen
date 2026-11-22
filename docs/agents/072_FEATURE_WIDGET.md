@@ -724,3 +724,16 @@ None.
   closes: 220058 (the Sumeru detector) and the capture nets 220043, 220050 and 220073 have no
   kind, so the detector result answers `NOT_FOUND_CONFIG` for 220058 and every 7.2 capture tag
   match is empty.
+- [11-22-2026] (05:40:00) On `feat/game-widget-use`: the seam's `widget.rs` answers
+  `QuickUseWidgetReq`, `WidgetDoBagReq`, `UseWidgetCreateGadgetReq` and `AnchorPointOpReq` and
+  runs `ApplyWidgetEffect`; the `GadgetCreator` kind creates, retracts and creates, or retracts
+  (official `WidgetGadgetCreator::doAction`, `WidgetGadgetMgr::onCreate`), with 017's new
+  `WidgetGadgetRow` from `gadgetConfigMap` for the creator's checks; six retcodes added to 003's
+  list. Tests seen failing on `todo!()` first. Agent picks: `UseWidgetCreateGadgetReq`, which
+  official 3.4 leaves unhandled, is a bag create at its place; permissions are not in the world, so
+  `is_force_ignore_cd` is ignored; widget gadgets spawn at level 1 with no owner entity; a
+  `SpawnGadget` world check is only the home scene and the current avatar. Gap: 7.2's teapot
+  220026 has an obfuscated `$type` (`DIKGGOAFEFN`) with no legacy row and the 7.2 IDA database
+  carries no IL2CPP names, so it has no kind and its Place answers `INVALID_WIDGET_MATERIAL_ID`
+  until the `$type` recovery task names it (ANSWERS 072#1 rules out guessing from fields).
+  `UseWidgetRetractGadgetReq` has no command id in any version and stays unregistered.
