@@ -1815,19 +1815,24 @@ Each follows official 3.4 `script_lib.cpp`; failures are -1 unless said.
   spawned with an owner (048's `spawn_gadget` and client gadgets) takes the owner's origin as
   `OriginOwner`. The delete despawns, with `VISION_MISS`, every live entity holding that origin
   (official `Scene::delEntity` with the miss context), nothing in a group without the flag.
-  Official's 100-entry cap per origin (which clears the set first) is not built (agent); monster
-  summons take no origin since nothing spawns them yet (049).
+  A sub-entity joining an origin that already holds more than 100 clears that origin first
+  (official `addSubEntityIdToOriginOwnerMap`); monster summons take no origin since nothing
+  spawns them yet (049).
 - `ActiveGadgetItemGiving(context, giving_id, group_id, config_id)`
   (`open-shen-script-player-quest`): the scene owner (official `getOwnPlayer`), a gadget
   `config_id` in group `group_id`'s block script of any scene (official
   `LuaConfigMgr::findGadgetScriptConfig`, 046's `block_group_script`), then 060's
-  `activate_gadget`: 0, or -1 for an unknown giving or a finished one-off.
+  `activate_gadget`: 0, or -1 for an unknown giving or a finished one-off. The hand-in raises
+  `EVENT_GADGET_GIVING_FINISHED` on the group (060).
 - `CreateGadgetWave(context, config_id, suite_index, offset_y, bunding_box_size, gadget_size)`
   (`open-shen-script-world-gadget`): -1 without a group, for a box or size missing an axis, no
   own gadget at `config_id`, no suite, more than 80 suite gadgets, an axis under `FLT_EPSILON`,
   an empty grid axis or more gadgets than cells. Then each suite gadget is killed if alive
   (`KillIfAlive`, official `subCurHpToZero`) and created again at 048's `wave_layout` cell, in
-  ascending config order, with the centre gadget's rotation; a failed create only logs. 0.
+  ascending config order, with the centre gadget's rotation; a failed create only logs. One still
+  in the group (a gadget without HP survives the kill) or a dead one-off is not created again
+  (official `createGadget`). `offset_y` is official's `uint32_t` read back signed, so a negative
+  offset lowers the wave. 0.
 - Left as stubs: `TrySetPlayerEyePoint` and `EnterCurve` (post-3.4, `Unrecovered`: no official
   body, and the 7.2 call sites leave the int and list arguments of the first and the curve
   arguments of the second open) and `GetGatherConfigIdList` (the gather point map's loader is
@@ -1847,7 +1852,8 @@ cumulative share of 7.1 calls it covers.
 3. M5 quests, 98.1%: the quest class, scene and level tags, cutscenes, weather areas, scene
    points (057's hiding and locks), point-array moves (041), transfers, seal battles, gallery
    stage A; `ActiveGadgetItemGiving`, though its class
-   is activity, through 060's `giving::activate_gadget` with the player of the frame's `uid`.
+   is activity, through 060's `giving::activate_gadget` with the scene owner (official
+   `getOwnPlayer`).
 4. M6 co-op, 98.1%: `CheckIsInMpMode`, per-uid functions; eye points and group vision types
    through 040's API.
 5. M7 dungeons, 98.5%: the dungeon class, tower functions, gallery stage B.
@@ -2789,3 +2795,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `wave_layout`. `TrySetPlayerEyePoint`, `EnterCurve` (`Unrecovered`) and
   `GetGatherConfigIdList` stay stubs. Tests seen failing first; four unticked in-game checks
   (`fns/vision.rs`, `fns/client.rs`, `fns/entity.rs`, `quest.rs`). Not run in-game.
+- [11-21-2026] (23:20:59) Review fixes on `feat/script-player-vision-gadget-bindings`:
+  `CreateGadgetWave` skips a config still in the group or a dead one-off and takes a negative
+  `offset_y`; 046's origin owners clear an origin past 100 sub-entities; a gadget hand-in raises
+  `EVENT_GADGET_GIVING_FINISHED` (060); the staging text names the scene owner. Tests seen failing
+  first. Not run in-game.

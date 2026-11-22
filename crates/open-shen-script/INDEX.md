@@ -79,8 +79,9 @@ unbound name.
     the reminder shows. Waits on the Lantern Rite salvage bundle 20104102 loading the
     `dynamic_load` group, and on `GetLanternRiteValue` (an M8 stub returning -1, so the start
     condition fails until it is bound).
-  - [ ] **In-game:** in co-op hide and seek at group 133002121 (`tp 2068 235 -447 3`), let the
-    hunter knock energy loose from a prey; every player sees the energy drop tip for 3 s (param
+  - [ ] **In-game:** in co-op hide and seek at group 133002121 (`tp 2068 235 -447 3`), wait for
+    the `energy` time axis during the hunt (about 80 s in, then about 160 s, each give or take
+    30 s); a new energy orb spawns and every player sees the energy drop tip for 3 s (param
     index 12). Waits on its activity: the group is `dynamic_load` and runs a gallery.
   - [ ] **In-game:** in the scene 20154 boss dungeon, stand outside region 1008 of group
     220154001 (28 m around x 0, z -1.5) when monster 1001 starts its battle; warning reminder
@@ -99,10 +100,10 @@ unbound name.
   `DelAllSubEntityByOriginOwnerConfigId` (world-group's `del_sub_entities` on the own group),
   `GetEntityType`, `GetEntityIdByConfigId`, `GetConfigIdByEntityId`, `GetGroupIdByEntityId`,
   `GetPosByEntityId`, `GetRotationByEntityId`.
-  - [ ] **In-game:** in scene 33743, start the monster tide of group 233743007 (a
-    `force_clean_sub_entity` group) and let monsters 7009, 7011, 7021 and 7022 fire; when the
-    tide's 12th monster dies, every bullet and field those four left in the arena vanishes at
-    once. Waits on the way into scene 33743 and its challenge start.
+  - [ ] **In-game:** `tp 5 1 0 33743` (group 233743007's block anchor), start the monster tide
+    of that `force_clean_sub_entity` group and let monsters 7009, 7011, 7021 and 7022 fire; when
+    the tide's 12th monster dies, every bullet and field those four left in the arena vanishes
+    at once. Waits on scene 33743 loading through `tp` and on its challenge start.
   - [ ] **In-game:** finish the challenge of group 133001047; its `CHALLENGE_SUCCESS` action calls
     `KillGroupEntity` with `GROUP_KILL_MONSTER` and the group's monsters die. Waits on 047's
     challenges, 049's monster builder and its quest: the group is `dynamic_load` (058 calling

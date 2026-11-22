@@ -490,13 +490,15 @@ pub fn del_region_group_vision_types(world: &mut World, player: Entity, region: 
   source, a target listed twice under one source, or a cycle fails the load (official), and a
   missing file is no table. 019's `Vm::load_vision_type_mutex` reads it, 046's `SceneGroups`
   holds it per scene and passes it to the region calls; the own set is never filtered.
-  `ForbidPlayerRegionVision` (official `setRegionGroupVisionActive`) turns region types off; it
-  is not built, no binding asked for the switch.
-- The final set is the own set united with the active region types (official
-  `calcFinalGroupVisionTypeSet`). A change to it recomputes that player's view in the next
-  `update_sight`, as a changed `ActiveParentQuests` does; an unchanged final set does nothing.
-- The set is runtime state on the player; a scene change resets it and clears the region sets
-  (official `resetPlayerViewMgr`).
+  `set_region_group_vision` (official `setRegionGroupVisionActive`) is the region switch, bound
+  by 053's `ForbidPlayerRegionVision` (off) and `RevertPlayerRegionVision` (on); it starts on.
+- The final set is the own set united with the active region types while the switch is on, and
+  the own set alone while it is off (official `calcFinalGroupVisionTypeSet`). A change to it
+  recomputes that player's view in the next `update_sight`, as a changed `ActiveParentQuests`
+  does; an unchanged final set does nothing.
+- The set is runtime state on the player. A goto resets the sets and clears the region sets but
+  keeps the switch (official `resetPlayerViewMgr`); a new scene drops `GroupVisionTypes`, so the
+  switch is on again (official builds a new `PlayerViewMgr` in `setCurScene`).
 - Official has a feature switch that ignores these calls
   (`FeatureSwitchMgr::isGroupVisionTypeClosed`); Open Shen applies them, the switch's default.
 
