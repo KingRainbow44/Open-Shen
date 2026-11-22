@@ -562,13 +562,16 @@ mod tests {
              add({{play_type = 1, gallery_id = {GALLERY} + 1}})
              add({{play_type = 0}})
              add({{play_type = 0, challenge_index = 9}})
-             add({{play_type = 0, challenge_index = 4, group_id = 8}})"
+             add({{play_type = 0, challenge_index = 4, group_id = 8}})
+             add({{play_type = 0, challenge_index = 4, group_id = 7}})"
         ));
+        harness.enter_scene();
         harness.start_gallery();
+        begin_challenge(&mut harness);
 
         assert_eq!(
             harness.call(),
-            ["-1", "-1", "-1", "-1", "-1", "-1", "-1", "-1"]
+            ["-1", "-1", "-1", "-1", "-1", "-1", "-1", "-1", "0"]
         );
     }
 }
