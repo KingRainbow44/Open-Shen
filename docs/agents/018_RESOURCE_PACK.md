@@ -1099,7 +1099,7 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   `GADMKFHCDGB` (`abilityOverride` by position) is empty on every 7.2 entry, so it stays unnamed.
   017 reads `avatarAbilities` and `abilityName` through aliases meanwhile; the `LevelEntity`
   table can now be written from these.
-- [11-21-2026 (22:54:35)] `TreasureSeelieRegionExcelConfigData` `BCOAHGHJBDM` is 3.4's `chestGroupId`, located
+- [11-21-2026] (22:54:35) `TreasureSeelieRegionExcelConfigData` `BCOAHGHJBDM` is 3.4's `chestGroupId`, located
   by value: the row's one group id, and the six it holds (133315072, 133301019, 133304053,
   133304231, 133302232, 133303053) are exactly the scene 3 groups whose scripts require
   `V3_0/Activity_TreasureSeelie`; `FLCEHMHBBLC` holds three config ids of that group

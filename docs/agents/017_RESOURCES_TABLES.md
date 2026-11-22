@@ -1326,7 +1326,7 @@ In-game checks:
   `DungeonRosterRow` (`DungeonRosterConfigData`, 1 7.2 row, required) in `DungeonTables.rosters`,
   `openTimeStr` through the tower's `local_time`; the minimal pack carries one row. Tests: a 7.2
   row and the fixture and real pack loads.
-- [11-21-2026 (22:54:35)] Design, for 062's push tips and 053's activity bindings
+- [11-21-2026] (22:54:35) Design, for 062's push tips and 053's activity bindings
   (`feat/script-activity-schedule-reads`): `ActivityTables` gains `push_tips`
   (`ActivityPushTipsRow`, `NewActivityPushTipsConfigData`: `pushTipsId`, `activityId`) and
   `treasure_seelie_regions` (`TreasureSeelieRegionRow`, `TreasureSeelieRegionExcelConfigData`:
