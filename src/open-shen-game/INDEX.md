@@ -155,8 +155,10 @@ The game server: world tasks, login and save, offline operations.
   133003901's Paimon region finishing quest 35100 through the seam, every global constant
   table the pack scripts read being installed in the group VM, 35503's tear request spawning the
   tear that finishes 35504 when picked, its destroy, an unlisted item refused, the quest NPC
-  destroy (Paimon with none created answers `FAIL`), and `SceneEntityDrownReq` killing a
-  hilichurl but not a `MONSTER_BOSS` through the seam's `KillHooks::monster_is_boss`.
+  destroy (Paimon with none created answers `FAIL`), `SceneEntityDrownReq` killing a
+  hilichurl but not a `MONSTER_BOSS` through the seam's `KillHooks::monster_is_boss`, 35404's
+  quest start creating gadget 3834 of group 133003439 after its `born` timer (the notify
+  loading the group), and quest suite refreshes of 133003435 (unloaded) and 133003136 (loaded).
 - `tests/seam.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the seam's equip, item use
   and chest handlers on world state, with fixture drop rows: a weapon swap between two avatars,
   a refused item use, and costed chests refused (a failed roll, a full store) before paying.
