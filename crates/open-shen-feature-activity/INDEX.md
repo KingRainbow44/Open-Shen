@@ -149,10 +149,11 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `finish_present` pays a present once and unloads its groups out of range; the seek present
   cond over every stage it names; settle closes the content and unloads the rest at once;
   `opening_vintage` for 053. Hunting, camps and the market are not built.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin>
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin>
     <end>`, with `<begin>` two 04:00 resets before now and `<end>` a month later (both like
     `2026-11-20T05:00:00Z`), log in, then `tp 2006 208 -831 3`; group 133002168 (scene 3) has
-    loaded its present chest beside you.
+    loaded its present chest beside you. Once that present is taken, `tp 1953 215 -907 3` shows
+    present 2's chest (group 133002167) instead.
 - `src/watcher.rs`: Activity watcher progress to the client, auto-granted watchers and
   `take_watcher_reward`.
   - [ ] **In-game:** schedule an activity with watchers, complete one watcher's goal and claim it
