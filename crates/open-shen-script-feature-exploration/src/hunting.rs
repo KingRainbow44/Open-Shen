@@ -7,6 +7,7 @@ use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, GadgetId, Vec3};
 use open_shen_world_group::group::Group;
 use open_shen_world_group::spawn::{SpawnSource, spawn_member_with_values};
+use tracing::warn;
 
 use crate::owner::scene_owner;
 
@@ -20,7 +21,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Official: 0 with no chase begun, -1 off the chase's loaded group or on a failed spawn.
+/// Official: 0 with no chase begun, -1 off the chase's loaded group; a failed spawn is skipped.
 fn refresh_clue_group(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let owner = scene_owner(cx)?;
@@ -46,6 +47,7 @@ fn refresh_clue_group(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok(0)
 }
 
+/// Official ignores `createMonster` and `createGatherGadget` results; only a missing row is -1.
 fn spawn_clue(
     world: &mut World,
     group: Entity,
@@ -87,7 +89,9 @@ fn spawn_clue(
                 script: &script,
                 born: MonsterBornType::NONE,
             };
-            spawn_member_with_values(world, group, *level, source, &values)?;
+            if let Err(error) = spawn_member_with_values(world, group, *level, source, &values) {
+                warn!("clue monster {} not spawned: {error}", spawn.config_id);
+            }
         }
         ClueSpawnKind::Gather { gather_id } => {
             let data = world.resource::<GameData>().0.clone();
@@ -99,7 +103,10 @@ fn spawn_clue(
                     message: format!("clue gather {gather_id} has no gather row"),
                 })?;
             let script = gather_script(spawn.config_id, gadget_id, *gather_id, pos, rot);
-            spawn_member_with_values(world, group, 1, SpawnSource::Gadget(&script), &values)?;
+            let source = SpawnSource::Gadget(&script);
+            if let Err(error) = spawn_member_with_values(world, group, 1, source, &values) {
+                warn!("clue gather {} not spawned: {error}", spawn.config_id);
+            }
         }
     }
     Ok(())
@@ -156,15 +163,16 @@ fn extra_suite_indexes(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptErro
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::{MonsterId, Vec3};
+    use open_shen_types::{ConfigId, MonsterId, Vec3};
     use open_shen_world_gadget::gather::Gather;
     use open_shen_world_gadget::monster::Monster;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_scene::entity::Transform;
 
     use crate::testing::{
-        BOUNTY, BOUNTY_MONSTER, CAMP_GROUP, CLUE_AFFIX, CLUE_MONSTER, CLUE_POINTS, FINAL_GROUP,
-        GATHER_GROUP, GATHER_ID, GATHER_POINT, Harness, OTHER_CLUE_MONSTERS,
+        BOUNTY, BOUNTY_MONSTER, BROKEN_GROUP, CAMP_GROUP, CLUE_AFFIX, CLUE_MONSTER, CLUE_POINTS,
+        FINAL_GROUP, GATHER_GROUP, GATHER_ID, GATHER_POINT, Harness, OTHER_CLUE_MONSTERS,
+        UNBROKEN_CLUE_MONSTER,
     };
 
     #[test]
@@ -235,6 +243,26 @@ mod tests {
         );
         let pos: Vec3 = GATHER_POINT;
         assert_eq!(harness.world.get::<Transform>(gadget).unwrap().pos, pos);
+    }
+
+    #[test]
+    fn refresh_hunting_clue_group_spawns_past_a_failed_spawn_and_answers_0() {
+        let mut harness = Harness::new("");
+        harness.put_hunt(BROKEN_GROUP);
+
+        assert_eq!(
+            harness.call_on(BROKEN_GROUP, "RefreshHuntingClueGroup"),
+            ["0"]
+        );
+        let group = harness.group(BROKEN_GROUP);
+        let spawned = harness.members(group, MemberKind::Monster);
+        let configs: Vec<ConfigId> = spawned.iter().map(|(config, _)| *config).collect();
+        assert_eq!(configs, [ConfigId(UNBROKEN_CLUE_MONSTER)]);
+        let monster = spawned[0].1;
+        assert_eq!(
+            harness.world.get::<Transform>(monster).unwrap().pos,
+            CLUE_POINTS[1]
+        );
     }
 
     #[test]

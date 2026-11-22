@@ -49,6 +49,6 @@ level and Aranara `ScriptLib` functions, each on the scene owner's records.
 - `src/testing.rs`: Test harness: the owner entered into scene 3 through the handshake, groups 7
   (one camp's and a monster clue group, a gadget at the born point so the owner views it, a
   blossom chest config and two points, recording the finish and collected events), 8, 9 (a
-  gather clue group) and 10 (a final group), a blossom refresh, camp and chest, hunting group,
-  clue and bounty rows, four Aranara rows, the owner's records set by each test, the `Record`
-  probe.
+  gather clue group), 10 (a final group) and 11 (a clue group whose clue monster fails to
+  spawn), a blossom refresh, camp and chest, hunting group, clue and bounty rows, four Aranara
+  rows, the owner's records set by each test, the `Record` probe.

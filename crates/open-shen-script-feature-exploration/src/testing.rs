@@ -65,6 +65,10 @@ const GATHER_SET: u32 = 2001;
 pub(crate) const GATHER_ID: u32 = 9130;
 const GATHER_GADGET: GadgetId = GadgetId(70_520_023);
 pub(crate) const FINAL_GROUP: GroupId = GroupId(10);
+/// A monster clue group whose clue monster has no monster row, so its spawn fails.
+pub(crate) const BROKEN_GROUP: GroupId = GroupId(11);
+const BROKEN_SET: u32 = 1002;
+pub(crate) const UNBROKEN_CLUE_MONSTER: u32 = 20005;
 /// The bounty's `HuntingMonster` config id, its config id in the final group too.
 pub(crate) const BOUNTY: u32 = 33009;
 pub(crate) const BOUNTY_MONSTER: u32 = 22_110_301;
@@ -85,6 +89,7 @@ const BLOCK: &str = "groups = {
     { id = 8, pos = { x = 160, y = 0, z = 150 } },
     { id = 9, pos = { x = 170, y = 0, z = 150 } },
     { id = 10, pos = { x = 180, y = 0, z = 150 } },
+    { id = 11, pos = { x = 190, y = 0, z = 150 } },
 }";
 
 /// Gadget 701 at the born point makes the owner a viewer; finish and collected get recorded.
@@ -118,12 +123,22 @@ end
 const GROUP_8: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }\n";
 
 /// A hunting group: `param1` 1 records `RefreshHuntingClueGroup`, else the extra suites.
-fn hunting_group(point: Vec3) -> String {
+fn hunting_group(points: &[Vec3]) -> String {
+    let points: String = points
+        .iter()
+        .zip(1..)
+        .map(|(point, config_id)| {
+            format!(
+                "    {{ config_id = {config_id}, pos = {{ x = {}, y = {}, z = {} }}, \
+                 rot = {{ x = 0, y = 0, z = 0 }} }},\n",
+                point.x, point.y, point.z
+            )
+        })
+        .collect();
     format!(
         r#"
 points = {{
-    {{ config_id = 1, pos = {{ x = {}, y = {}, z = {} }}, rot = {{ x = 0, y = 0, z = 0 }} }},
-}}
+{points}}}
 triggers = {{
     {{ config_id = 100, name = "call", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "action_call", trigger_count = 0 }},
 }}
@@ -140,8 +155,7 @@ function action_call(context, evt)
         Record(context, suite)
     end
 end
-"#,
-        point.x, point.y, point.z
+"#
     )
 }
 
@@ -244,6 +258,7 @@ fn hunting() -> ExplorationTables {
         group(CAMP_GROUP, HuntingPointType::Monster, CLUE_SET),
         group(GATHER_GROUP, HuntingPointType::Gather, GATHER_SET),
         group(FINAL_GROUP, HuntingPointType::Final, 0),
+        group(BROKEN_GROUP, HuntingPointType::Monster, BROKEN_SET),
     ];
     let clue_monster = |config_id, is_clue_monster| HuntingClueMonsterRow {
         config_id,
@@ -253,11 +268,24 @@ fn hunting() -> ExplorationTables {
         is_clue_monster,
         ..HuntingClueMonsterRow::default()
     };
-    let clue_monsters = vec![
+    let mut clue_monsters = vec![
         clue_monster(CLUE_MONSTER, true),
         clue_monster(OTHER_CLUE_MONSTERS[0], false),
         clue_monster(OTHER_CLUE_MONSTERS[1], false),
     ];
+    clue_monsters.push(HuntingClueMonsterRow {
+        config_id: 20004,
+        monster_group_id: BROKEN_SET,
+        monster_id: MonsterId(21_010_999),
+        level: 1,
+        is_clue_monster: true,
+        ..HuntingClueMonsterRow::default()
+    });
+    clue_monsters.push(HuntingClueMonsterRow {
+        config_id: UNBROKEN_CLUE_MONSTER,
+        monster_group_id: BROKEN_SET,
+        ..clue_monster(UNBROKEN_CLUE_MONSTER, false)
+    });
     let clue_gather = HuntingClueGatherRow {
         config_id: 30001,
         gather_group_id: GATHER_SET,
@@ -350,11 +378,12 @@ fn sources(call: &str) -> Vec<(String, Vec<u8>)> {
         ),
         ("Scene/3/scene3_group7.lua", group),
         ("Scene/3/scene3_group8.lua", GROUP_8.to_owned()),
-        ("Scene/3/scene3_group9.lua", hunting_group(GATHER_POINT)),
+        ("Scene/3/scene3_group9.lua", hunting_group(&[GATHER_POINT])),
         (
             "Scene/3/scene3_group10.lua",
-            hunting_group(Vec3::new(30.0, 0.0, 30.0)),
+            hunting_group(&[Vec3::new(30.0, 0.0, 30.0)]),
         ),
+        ("Scene/3/scene3_group11.lua", hunting_group(&CLUE_POINTS)),
     ]
     .into_iter()
     .map(|(path, source)| (path.to_owned(), source.into_bytes()))
@@ -431,7 +460,7 @@ impl Harness {
         let scene = scene_entity(&harness.world, SCENE).unwrap();
         harness.group =
             load_group(&mut harness.world, scene, CAMP_GROUP, GroupOrigin::Block).unwrap();
-        for group in [OTHER_GROUP, GATHER_GROUP, FINAL_GROUP] {
+        for group in [OTHER_GROUP, GATHER_GROUP, FINAL_GROUP, BROKEN_GROUP] {
             load_group(&mut harness.world, scene, group, GroupOrigin::Block).unwrap();
         }
         harness.settle();
@@ -542,10 +571,10 @@ impl Harness {
 
     /// A started chase of the bounty `BOUNTY`, the given group loaded for it.
     pub fn put_hunt(&mut self, group: GroupId) {
-        let ref_index = if group == GATHER_GROUP {
-            GATHER_SET
-        } else {
-            CLUE_SET
+        let ref_index = match group {
+            GATHER_GROUP => GATHER_SET,
+            BROKEN_GROUP => BROKEN_SET,
+            _ => CLUE_SET,
         };
         let hunt = OngoingHunt {
             pair: HuntingPair {

@@ -1759,16 +1759,18 @@ Bounties (`hunting.rs`): the group is the frame's own (official `getGroupPtr`).
 
 | Name | Lua arguments | Calls | Returns |
 |---|---|---|---|
-| `RefreshHuntingClueGroup` | `()` | `hunting::clue_spawns` on the group's script points, then each spawn: a monster as a script monster at its point (`spawn_member_with_values`, level, affixes, `pose_id`), a gather as a gadget of the gather row's gadget id with `point_type` the gather id | 0, and 0 with no chase begun; -1 for a refusal or a failed spawn |
+| `RefreshHuntingClueGroup` | `()` | `hunting::clue_spawns` on the group's script points, then each spawn: a monster as a script monster at its point (`spawn_member_with_values`, level, affixes, `pose_id`), a gather as a gadget of the gather row's gadget id with `point_type` the gather id | 0, and 0 with no chase begun; -1 for a refusal or a clue gather without a gather row |
 | `GetHuntingMonsterExtraSuiteIndexVec` | `()` | `hunting::extra_suites` | the suite list; `{}` on any miss |
 
-- Official spawns until the first failure and keeps what it made; so does the binding.
+- Official never checks `createMonster` or `createGatherGadget`: a failed spawn is logged and
+  skipped, and the call still answers 0. Only a missing excel row is -1.
 - Tests (`blossom.rs` and `hunting.rs`, the same harness with hunting rows, an `OngoingHunt` set
   on the owner and points on group 7):
   `create_blossom_chest_is_minus_one_before_the_camp_finishes_then_creates_the_chest`,
   `refresh_hunting_clue_group_is_0_without_a_begun_chase_and_minus_one_on_another_group`,
   `refresh_hunting_clue_group_spawns_the_clue_monsters_on_the_group_points`,
   `refresh_hunting_clue_group_spawns_the_clue_gather`,
+  `refresh_hunting_clue_group_spawns_past_a_failed_spawn_and_answers_0`,
   `get_hunting_monster_extra_suite_index_vec_lists_the_bounty_suites_on_the_final_group`.
 
 Owner records (`owner.rs`):
