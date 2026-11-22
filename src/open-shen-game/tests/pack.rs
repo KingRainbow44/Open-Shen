@@ -725,12 +725,12 @@ fn the_stormterror_win_transmits_to_35722s_point_in_mondstadt() {
 }
 
 #[test]
-fn a_transmit_to_an_unlisted_point_or_for_a_parent_not_running_answers_fail() {
+fn a_transmit_to_an_unlisted_point_or_a_quest_with_no_row_answers_fail() {
     let Some(pack) = pack_dir() else { return };
     let mut prologue = Prologue::new(&pack);
     prologue.accept(STORMTERROR_FIGHT);
 
-    for (quest, point_id) in [(STORMTERROR_FIGHT, 2), (FIND_THE_TEAR, 1), (QuestId(1), 1)] {
+    for (quest, point_id) in [(STORMTERROR_FIGHT, 2), (QuestId(1), 1)] {
         let rsp: QuestTransmitRsp = prologue.request(QuestTransmitReq {
             point_id,
             quest_id: quest.0,
@@ -744,6 +744,26 @@ fn a_transmit_to_an_unlisted_point_or_for_a_parent_not_running_answers_fail() {
         assert_eq!((rsp.quest_id, rsp.point_id), (quest.0, point_id));
     }
     assert!(prologue.world.get::<Entering>(prologue.player()).is_none());
+}
+
+#[test]
+fn a_listed_transmit_point_answers_fail_until_its_parent_runs() {
+    let Some(pack) = pack_dir() else { return };
+    let mut prologue = Prologue::new(&pack);
+    let req = QuestTransmitReq {
+        point_id: 1,
+        quest_id: STORMTERROR_FIGHT.0,
+        ..QuestTransmitReq::default()
+    };
+
+    let early: QuestTransmitRsp = prologue.request(req.clone());
+    assert_eq!(early.retcode, Retcode::FAIL.0);
+    assert!(prologue.world.get::<Entering>(prologue.player()).is_none());
+
+    prologue.accept(STORMTERROR_FIGHT);
+    let running: QuestTransmitRsp = prologue.request(req);
+    assert_eq!(running.retcode, Retcode::SUCC.0);
+    assert!(prologue.world.get::<Entering>(prologue.player()).is_some());
 }
 
 #[test]
