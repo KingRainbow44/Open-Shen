@@ -368,6 +368,7 @@ mod tests {
             group_id: GroupId(7),
             index: ChallengeIndex(4),
             challenge_id: ChallengeId(1),
+            trans_no: String::new(),
             uids: vec![OWNER],
         }
     }
@@ -378,6 +379,7 @@ mod tests {
             group_id: GroupId(7),
             index: ChallengeIndex(4),
             challenge_id: ChallengeId(1),
+            trans_no: String::new(),
             result,
             time_cost_s: 1,
             uids: vec![OWNER],
