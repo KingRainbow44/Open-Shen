@@ -842,7 +842,10 @@ for every force added or removed, one `SceneForceUnlockNotify` with `is_add` or 
 `lockForce` through `notifyAllPlayer`; an unlock without `is_add` is the full list sent on entry,
 so removals never use it). A scene not spawned has no players, so its changes send nothing,
 and the first write sends no forces either (the entering owner's burst carries them).
-`ShownUnlocks`, runtime only, on the owner, holds the last state.
+`ShownUnlocks`, runtime only, on the owner, holds the last state. A scene no save keeps (a dungeon,
+a home) holds its forces in `InstanceForces` on the scene entity instead, moved by
+`unlock_instance_force` and `lock_instance_force` and cleared by `reset_instance_forces`
+([053's Forces](053_SCRIPT_LIB.md#forces-fnsforcers)).
 
 `GetScenePointReq` and `GetSceneAreaReq` are answered here (official `SceneHandler`), though 057
 owns the records: `belong_uid` must be the sender or a player in this world (official: any online

@@ -1495,18 +1495,27 @@ owner. Unlike the quest exec's `PlayerSceneComp` path, no airflow config is chec
   `InstanceForces` on the scene entity, through `unlock_instance_force` and
   `lock_instance_force`, which send `SceneForceUnlockNotify { force_id_list: [id], is_add: true }`
   or `SceneForceLockNotify { force_id_list: [id] }` to the scene's players.
+- Restart: official `restartDungeon` (`DungeonRestartReq`, the die prompt's replay) enters a new
+  `DungeonScene` with an empty set, while world-dungeon restarts in place on the same scene
+  entity, so its `create` and `reset` call world-scene's `reset_instance_forces`: one
+  `SceneForceLockNotify` per unlocked force to the scene, then the set is gone. Without it a
+  relit domain 1001 monument answers -1 and its action stops before the quest progress.
 - Entry: official `notifySceneAndHostData` runs `notifyAllUnlockedForce` for every entering
   player, so 041's burst row reads world-scene's `scene_forces`: `InstanceForces` for a scene
-  that is not a player scene, the owner's `SceneUnlockFacts` otherwise.
+  that is not a player scene, the owner's `SceneUnlockFacts` otherwise. That full list leaves
+  `is_add` unset, as official does.
 - 7.2 ids: `SceneForceUnlockNotify` 20389 (`force_id_list` 15, `is_add` 14) and
   `SceneForceLockNotify` 8403 (`force_id_list` 14), as the maintainer-supplied 7.2 version dump
   and AstaPS's `PacketOpcodes.java` both have them.
 - Tests (world-scene `area.rs`): `an_instance_force_unlocks_and_notifies_the_scene_once`,
   `an_instance_force_lock_removes_it_and_notifies_once`,
+  `resetting_instance_forces_locks_each_and_empties_the_set`,
   `instance_forces_die_with_the_scene`, `scene_forces_read_the_owner_in_a_player_scene`;
-  (`enter/burst.rs`) `a_dungeon_entry_burst_carries_the_instance_forces`; (script
-  `fns/force.rs`) `force_calls_move_the_owners_forces_in_a_player_scene`,
-  `force_calls_move_the_instance_forces_in_a_dungeon`. In-game: domain 1001.
+  (`enter/burst.rs`) `a_dungeon_entry_burst_carries_the_instance_forces`; (world-dungeon
+  `instance.rs`) `restart_locks_the_unlocked_forces`; (script `fns/force.rs`)
+  `force_calls_move_the_owners_forces_in_a_player_scene`,
+  `force_calls_move_the_instance_forces_in_a_dungeon`. In-game: domain 1001, its replay, and a
+  big-world relog with a statue force.
 
 ### Level tag cooldown, face avatars and reminder follow-ups
 
@@ -2727,3 +2736,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   and `GetAvatarEntityIdByUid`, also named by the domain 1001 report, were already bound on main
   (stage 1 gadget bindings and the M6 getters); only older run logs show them unbound. In-game
   check on domain 1001 added to the core's index, unticked.
+- [11-21-2026] (22:09:24) Review fixes on `feat/script-force-lock-unlock`, tests first: the entry
+  burst's full force list leaves `is_add` unset; a dungeon restart or create clears the instance
+  forces with a lock notify each (`reset_instance_forces`); the domain 1001 check names forces 8
+  to 15 and 17 to 21 (16 is never unlocked); blank lines per the whitespace rules; 039 and 041
+  name the instance forces. Two more unticked in-game checks (world-dungeon replay, world-scene
+  relog).

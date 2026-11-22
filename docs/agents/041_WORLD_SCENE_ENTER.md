@@ -488,7 +488,7 @@ player unless marked:
 | 3 | `WorldDataNotify` | prop 1 world level, prop 2 multiplayer flag (Grasscutter) |
 | 4 | `PlayerWorldSceneInfoListNotify` | big world only: each big-world scene by id, tags, `is_locked` |
 | 4a | `LevelTagDataNotify` | big world only: 039's `current_level_tags`, the owner's changed level tags then each untouched subgroup's initial tag (official `notifyWorldAndOwnerData`, `getCurLevelTagIdVec`) |
-| 5 | `SceneForceUnlockNotify` | forces from the owner's `SceneUnlockFacts`, `is_add = true` |
+| 5 | `SceneForceUnlockNotify` | world-scene's `scene_forces`: the owner's `SceneUnlockFacts` in a world or room scene, the scene's `InstanceForces` otherwise; `is_add` unset (official `notifyAllUnlockedForce`) |
 | 6 | `HostPlayerNotify` | owner uid, host peer |
 | 7 | `SceneDataNotify` | active scene tags, empty level config names |
 | 8 | `SceneTimeNotify` | scene id, scene clock, paused flag |
@@ -1221,3 +1221,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-21-2026] (20:11:55) `InfoHooks::may_enter` (`fn(&World, Entity, SceneId) -> bool`) runs in
   `begin_transfer` after `resolve` gives a scene in this world; any false refuses with `FAIL` and
   no `Entering`. Player-core's `specified::may_enter` is its first user (044's 20:11:55 line).
+- [11-21-2026] (22:09:24) Row 5 reads world-scene's `scene_forces` (053's "Forces") and leaves
+  `is_add` unset, as official `notifyAllUnlockedForce` does; this closes the 18:30:00 note.
+  `a_dungeon_entry_burst_carries_the_instance_forces` asserts both. In-game check on the big-world
+  relog under `enter/burst.rs`, unticked.
