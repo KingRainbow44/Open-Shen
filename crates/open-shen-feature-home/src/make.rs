@@ -626,7 +626,7 @@ mod tests {
     #[test]
     fn only_the_first_make_of_an_item_grants_trust_exp() {
         let mut harness = crafting();
-        crate::snapshot::on_level(&mut harness.world, harness.player, 2);
+        crate::snapshot::on_level(&mut harness.world, harness.player, 2, 0);
         harness.give(FAST_FINISH, 2);
         start_chair(&mut harness).unwrap();
         start_chair(&mut harness).unwrap();

@@ -43,8 +43,10 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
     times hours and claiming adds it to the currency.
 - `src/return_share.rs`: The furniture return talent's parser and material share.
 - `src/shop.rs`: `LimitedShopInfo`, `DjinnSpot`, `on_refreshed`.
-- `src/snapshot.rs`: `HomeSnapshot`, `ArrangementFacts`, `on_arrangement`, `on_comfort`,
-  `on_level`, `FurnitureCurModuleArrangeCountNotify` from the snapshot's furniture counts.
+- `src/snapshot.rs`: `HomeSnapshot` (with the trust exp and the current realm's room and comfort
+  parts), `ArrangementFacts`, `on_arrangement`, `on_comfort`, `on_level`,
+  `FurnitureCurModuleArrangeCountNotify` from the snapshot's furniture counts, and `basic_info`
+  and `comfort_info` for a player outside the home.
   - [ ] **In-game:** with home hosting (033), place a furnishing in the realm and save, then log
     in again outside the home; the furnishing inventory shows that piece as placed.
 - `src/testing.rs`: Test-only `Harness` over a hand-built home pack.

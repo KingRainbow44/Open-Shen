@@ -124,6 +124,9 @@ fn arrangement_changed(world: &mut World, event: &HomeArrangementChanged) {
         deployed: event.placed_avatars.clone(),
         suites: event.suites_with_avatar.clone(),
         furniture_counts: event.furniture_counts.clone(),
+        room_scene: event.room_scene,
+        block_comfort: event.block_comfort.clone(),
+        room_comfort: event.room_comfort,
     };
     on_owner(world, event.owner, move |world, player| {
         snapshot::on_arrangement(world, player, facts);
@@ -142,9 +145,9 @@ fn comfort_changed(world: &mut World, event: &HomeComfortChanged) {
 }
 
 fn level_changed(world: &mut World, event: &HomeLevelChanged) {
-    let level = event.level;
+    let (level, exp) = (event.level, event.exp);
     on_owner(world, event.owner, move |world, player| {
-        snapshot::on_level(world, player, level);
+        snapshot::on_level(world, player, level, exp);
     });
 }
 

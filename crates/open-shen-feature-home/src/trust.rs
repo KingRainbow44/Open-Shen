@@ -73,7 +73,7 @@ mod tests {
     fn a_level_reward_is_taken_once() {
         let mut harness = Harness::new();
         harness.open(crate::OPEN_STATE);
-        crate::snapshot::on_level(&mut harness.world, harness.player, 2);
+        crate::snapshot::on_level(&mut harness.world, harness.player, 2, 0);
 
         let first = take_level_reward(&mut harness.world, harness.player, 2);
         let again = take_level_reward(&mut harness.world, harness.player, 2);
