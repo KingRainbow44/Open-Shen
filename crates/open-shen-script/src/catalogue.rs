@@ -404,7 +404,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "IsGroupDead" Group CORE Official M2 False;
     "IsGroupRegisteredInCurScene" Group CORE Official M2 False;
     "IsInRegion" Region CORE Official M2 False;
-    "IsInWidgetCaptureMonsterMatchTags" Activity STUB Official M8 False;
+    "IsInWidgetCaptureMonsterMatchTags" Activity WIDGET Official M8 False;
     "IsLevelTagChangeInCD" Scene CORE Official M5 False;
     "IsPlayerAllAvatarDie" Player CORE Official M2 False;
     "IsPlayerTransmittable" Player CORE Official M2 False;
