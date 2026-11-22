@@ -48,7 +48,8 @@ and info hooks, and the moderation callout.
     current HP, not full. Log out and in again; the character screen shows the same HP.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler and the `EnterDungeon`
   intent executor (player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
-  on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, world-dungeon's candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a candidate team
+  on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, a `FAIL` when the
+  dungeon's scene lists specified avatars and none is owned (player-core's `specified::may_enter`), world-dungeon's candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a candidate team
   whole and then disbanded), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
@@ -56,6 +57,9 @@ and info hooks, and the moderation callout.
   world-dungeon's and player-core's dungeon records indexes.
   - [ ] **In-game:** with an account below a domain's level, open its entrance and press enter;
     the client shows the level limit and nothing loads.
+  - [ ] **In-game:** blocked until an entrance to dungeon 10953 is found (scene 51334 lists only
+    avatars 10000134 and 10000135; no console command enters a dungeon): without either avatar,
+    try to enter it; the entry is refused and the player stays where they were.
 - `dungeon_entry.rs`: The `DungeonEntryInfoReq` handler (official `onDungeonEntryInfoReq`): a
   third request within a second is `FREQUENT`, scene 0 is the main scene, and these and a scene
   not live carry no `point_id`; world-dungeon's `entry::dungeons_at` (daily domains by
@@ -398,9 +402,9 @@ and info hooks, and the moderation callout.
     setup screen refuses a change with the quest lock message until the quest unlocks it.
   - [ ] **In-game:** in co-op, change your co-op team from the party screen; your share of the
     field shows the picked avatars led by the picked lead.
-  - [ ] **In-game:** with a full team, enter room scene 1005 (or 1068) through its quest; the
-    party shows only the traveler, and picking another team on the party setup screen is refused
-    (159) with the field unchanged.
+  - [ ] **In-game:** with a full team, `tp -4.25 -0.3 46.14 1005` (scene 1008's jump point into
+    room scene 1005); the party shows only the traveler, and picking another team on the party
+    setup screen is refused (159) with the field unchanged.
 - `tower.rs`: With feature-tower and world-dungeon, `TowerEnterLevelReq` (official
   `enterTowerLevelDungeon`: 070's checks, then 050's entry from 070's `EnterTowerLevel`, whose
   refusal retcode the Rsp carries; 050's `TowerLevelPlan` takes star conditions from the level
