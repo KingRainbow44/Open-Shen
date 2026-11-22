@@ -13,14 +13,13 @@ use open_shen_world_group::group::Group;
 use open_shen_world_scene::cutscene::{self, CutScene, CutSceneOutcome};
 use open_shen_world_scene::events::CutSceneEnded;
 use open_shen_world_scene::ids::{SceneTagId, WeatherAreaId};
-use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
 use open_shen_world_scene::tags::{
     SceneTagOp, TagOp, active_scene_tags, scene_tags_reachable, set_scene_tag,
 };
 use open_shen_world_scene::time::{MINUTES_PER_DAY, game_minutes};
 use open_shen_world_scene::weather::{self, WeatherCells, close_weather_area, open_weather_area};
-use tracing::{debug, trace};
+use tracing::debug;
 
 use super::owner_player;
 use crate::bind::bind;
@@ -51,8 +50,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         get_current_group_weather,
     )?;
     bind(lua, lib, "PlayCutScene", play_cut_scene)?;
-    bind(lua, lib, "PlayCutSceneWithParam", play_cut_scene_with_param)?;
-    bind(lua, lib, "SwitchSceneEnvAnimal", switch_scene_env_animal)
+    bind(lua, lib, "PlayCutSceneWithParam", play_cut_scene_with_param)
 }
 
 /// Official -1 when the area is already in that state or has no weather row.
@@ -260,23 +258,6 @@ pub(super) fn frame_scene_id(cx: &ScriptCx) -> Result<SceneId, ScriptError> {
         })
 }
 
-/// Official -1 off the big world or past type 2; no env animal spawner exists to switch yet.
-fn switch_scene_env_animal(cx: &mut ScriptCx, kind: u32) -> Result<i64, ScriptError> {
-    let big_world = cx
-        .world
-        .get::<SceneRoot>(cx.frame.scene)
-        .is_some_and(|root| root.kind == SceneKind::BigWorld);
-    if !big_world || kind > 2 {
-        return Err(ScriptError::BadArgument {
-            name: "type",
-            message: format!("{kind} off the big world or past 2"),
-        });
-    }
-    trace!("group {} switched env animals to {kind}", cx.frame.group_id);
-
-    Ok(0)
-}
-
 /// Official `Scene::getSceneTimeMs` / 1000, as `uint32_t`.
 fn get_scene_time_seconds(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let ms = cx
@@ -407,8 +388,6 @@ mod tests {
     use open_shen_world_scene::cutscene::CutSceneOutcome;
     use open_shen_world_scene::events::CutSceneEnded;
     use open_shen_world_scene::ids::WeatherAreaId;
-    use open_shen_world_scene::kind::SceneKind;
-    use open_shen_world_scene::scene::SceneRoot;
     use open_shen_world_scene::time::force_set_game_time;
     use open_shen_world_scene::weather::PlayerWeather;
     use open_shen_world_scene::world::owned_world;
@@ -849,20 +828,5 @@ mod tests {
             harness.log(),
             ["7 0 nil".to_owned(), format!("7 1 {}", OWNER.0)]
         );
-    }
-
-    #[test]
-    fn switch_scene_env_animal_takes_types_up_to_two_in_the_big_world_only() {
-        let calls =
-            "for kind = 0, 3 do Record(context, ScriptLib.SwitchSceneEnvAnimal(context, kind)) end";
-        assert_eq!(run(0, |_| {}, calls), ["7 0", "7 0", "7 0", "7 -1"]);
-
-        let dungeon = |world: &mut World| {
-            let mut roots = world.query::<&mut SceneRoot>();
-            for mut root in roots.iter_mut(world) {
-                root.kind = SceneKind::Dungeon;
-            }
-        };
-        assert_eq!(run(0, dungeon, calls), ["7 -1", "7 -1", "7 -1", "7 -1"]);
     }
 }

@@ -565,6 +565,7 @@ fn monster_tables() -> MonsterTables {
         alive_time_s: 60,
         escape_radius_m: 4,
         escape_time_s: 1,
+        ..EnvAnimalGatherRow::default()
     };
     let firefly = EnvAnimalGatherRow {
         animal_id: FIREFLY.0,
@@ -573,6 +574,7 @@ fn monster_tables() -> MonsterTables {
         alive_time_s: 30,
         escape_radius_m: 3,
         escape_time_s: 3,
+        ..EnvAnimalGatherRow::default()
     };
     MonsterTables {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", rows).unwrap(),

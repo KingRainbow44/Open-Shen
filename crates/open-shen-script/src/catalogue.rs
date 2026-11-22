@@ -539,7 +539,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "StopGalleryByReason" Play PLAY Official M8 Zero;
     "StopPlatform" Gadget GADGET Official M2 Zero;
     "StopReminder" Scene CORE Official M2 Zero;
-    "SwitchSceneEnvAnimal" Scene CORE Official M2 Zero;
+    "SwitchSceneEnvAnimal" Scene GADGET Official M8 Zero;
     "TowerCountTimeStatus" Dungeon DUNGEON Official M7 Zero;
     "TowerMirrorTeamSetUp" Dungeon DUNGEON Official M7 Zero;
     "TransPlayerToPos" Player CORE Official M5 Zero;

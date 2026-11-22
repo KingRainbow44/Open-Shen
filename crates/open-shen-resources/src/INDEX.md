@@ -107,8 +107,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   read into `SceneTables` when present.
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
 - `environment_zone.rs`: `EnvironmentZones` from `Scripts/Scene/<N>/scene<N>_environment.json`
-  (`EnvironmentZone` with `zone_bits`, the OR of `eventTypeList`) and `find` (official
-  `findConfigEnvironmentZone`), `ZONE_AMBUSH_MONSTER`.
+  (`EnvironmentZone` with `zone_bits`, the OR of `eventTypeList`, and the animal zone's
+  `env_type`, `animal_max_num` and `refresh_time_s`), `find` (official
+  `findConfigEnvironmentZone`), `position` (its file index), `retag_animal_areas` (an animal
+  zone takes the 7.2 level-1 polygon around it, run by `area.rs` at load), `ZONE_AMBUSH_MONSTER`,
+  `ZONE_ANIMAL`.
 - `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`, `Entry`
   for a bad entry of a keyed file) and `LoadError`.
 - `excel/ability_prop.rs`: `AbilityPropRow` and `AbilityProps` by `propName`, the
@@ -215,7 +218,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `mp_prop_id` and
   `flat_props` (official base prop map order), `MonsterCurveRow`,
   `MonsterDescribeRow`, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
-  `EnvAnimalGatherRow` keyed by `AnimalEntity` and id.
+  `EnvAnimalGatherRow` keyed by `AnimalEntity` and id, `EnvAnimalWeightRow` with
+  `EnvAnimalWeight`; the monster and gather rows keep `exclude_weathers` raw.
 - `excel/npc.rs`: `NpcRow`, the id alone.
 - `excel/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests, start quest and start time.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,

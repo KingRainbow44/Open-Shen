@@ -87,6 +87,8 @@ crates/open-shen-world-gadget/src/monster/
 crates/open-shen-world-gadget/src/npc/
   mod.rs        Npc, spawn_npc, scene_npc_info, builder
   scope.rs      quest-scoped NPC visibility (040's `Visibility::Quest`)
+crates/open-shen-world-gadget/src/scene_env_animal.rs
+                SpawnRules, SceneEnvAnimals, the scene env animal pass
 crates/open-shen-world-gadget/src/world_spawns.rs
                 the `WorldSpawns` overlay builder, behind its switch
 ```
@@ -512,7 +514,111 @@ pub(crate) fn capture(world: &mut World, monster: Entity);
   to 24. `docs/wiki/missing-resources/scene-env-animals.md` lists what is missing and what a fix
   looks like. Until the spawner is built, butterflies and fireflies reach the world only through
   a script or 034's console `spawn gadget <id>`, which spawns on the avatar and so only serves
-  048's catch check (see 048's gadget env animals).
+  048's catch check (see 048's gadget env animals). Built on the zones the pack has (M8, below).
+
+### Scene env animal spawner (`scene_env_animal.rs`)
+
+Official 3.4 `SceneEnvAnimalComp`, on every `PlayerWorldScene` (here a `BigWorld` scene).
+
+```rust
+/// `CONST_VALUE_ENV_ANIMAL_REFRESH` slots 0 (interval), 1 (max radius), 3 (min radius) and
+/// 4 (scene cap), `CONST_VALUE_ENV_ANIMAL_GROUP` slots 0 (group distance) and 1 (group cap).
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpawnRules {
+    pub interval_s: u32, pub min_radius_m: u32, pub max_radius_m: u32, pub far_after_s: u32,
+    pub max_in_scene: u32, pub group_distance_m: u32, pub group_max: u32,
+}
+impl SpawnRules { pub fn from_const_values(values: &ConstValues) -> Option<Self>; }
+
+/// On the scene root: official `env_animal_map_` and `env_zone_info_map_`; runtime only.
+#[derive(Component, Default)]
+pub struct SceneEnvAnimals {
+    animals: Vec<Tracked>, zones: HashMap<usize, ZoneCount>, disabled: bool,
+}
+struct Tracked { entity: Entity, far_away_since_s: u64 }
+struct ZoneCount { last_refresh_s: u64, animals: u32 }
+/// On a spawned gadget, official `GadgetEnvAnimalComp::zone_index_`.
+#[derive(Component)]
+pub(crate) struct EnvAnimalZone(usize);
+
+/// 048's alive-time leave: official `onEnvAnimalTimeout` on the gadget's zone.
+pub(crate) fn release_zone(world: &mut World, gadget: Entity, scene: Entity);
+fn release(zones: &mut HashMap<usize, ZoneCount>, index: usize);
+/// Official `SwitchSceneEnvAnimal`: 2 enables, 1 stops, 0 also clears.
+pub fn switch_scene_env_animals(world: &mut World, scene: Entity, kind: u32);
+fn enable_scene_env_animals(world: &mut World, scene: Entity, enabled: bool);
+fn clear_scene_env_animals(world: &mut World, scene: Entity);
+
+impl ZoneCount { fn admit(&mut self, now_s: u64, refresh_time_s: u32, max: u32) -> bool; }
+fn group_avatars(avatars: &[Vec3], distance_m: f32) -> Vec<Vec<usize>>;
+fn count_by_group(animals: &[Vec3], groups: &[Vec<usize>], avatars: &[Vec3], radius_m: f32)
+    -> Vec<u32>;
+fn candidates(weights: &[EnvAnimalWeight], hour: u32, excluded: impl Fn(&EnvAnimalWeight) -> bool)
+    -> Vec<((AnimalEntity, u32), u32)>;   // then `WorldRng::pick_weighted`
+fn ring_point(center: Vec3, radius_m: u32, angle: f32) -> Vec3;
+fn excludes(names: &str, climate: ClimateType) -> bool;
+```
+
+- Slots: official reads four `REFRESH` slots in `checkEnvAnimalConfig` in the order interval, max
+  radius, far-away time, min radius, and caps the scene count at 200, which 7.2 puts in slot 4
+  (`6, 40, 5, 5, 200`). `GROUP` is `50, 6` in 7.2, read as distance then cap from the getter
+  names. A pack missing any slot, or one official `checkEnvAnimalConfig` refuses at load
+  (interval 4 or less, far-away time 0, a max radius not over the min, a scene cap over 200),
+  runs no spawner (logged at load). Official also refuses a missing or zero
+  `CONST_VALUE_FIREWORM_ESCAPE_PARMA` slot 0 or 1; that row is not checked here. `SpawnRules` also keeps slot 2 as `far_after_s` for the
+  monsters' timeout.
+- Pass (official `onTimer`, `refreshEnvAnimal`): every `interval_s`, for each `BigWorld` scene
+  with a current avatar in it. First the tracked animals: a gone one is dropped, a monster runs
+  `checkAndDisappearOnTime` (048's far-away step with the max radius and `REFRESH` slot 2,
+  official's reset quirk included) and, once due, dies (`LifeStateChangeNotify`, `VISION_DIE`)
+  and is dropped. With more than `max_in_scene` left, nothing spawns. Otherwise:
+  - `group_avatars`: each current avatar, in player order, joins the first group holding an
+    avatar strictly within `group_distance_m`, else starts its own.
+  - `count_by_group`: each animal counts for every group with an avatar strictly within
+    `max_radius_m` (3D), as official's `break` leaves only the avatar loop.
+  - Each group under `group_max` picks one of its avatars at random and tries one spawn there.
+- Spawn (official `randomAnimal`, `createAnimal`): a whole radius in `[min, max]` and an angle in
+  `[0, 360)` that official feeds to `cos`/`sin` as radians; the point keeps the avatar's height.
+  It must lie in the scene's bounds (`isPosValid`) and in a `ZONE_ANIMAL` zone of the avatar's
+  player's level-1 area (018's `EnvironmentZones`, its animal zones re-tagged to the 7.2
+  level-1 polygons, below). The zone's count (`admit`) resets when it was
+  never set or `refresh_time` is non-zero and strictly passed, and allows a spawn while it is
+  under `animalMaxNum` (0 is no cap). The animal is drawn (`candidates`, then `pick_weighted`) from the zone's
+  `envType` row with the scene owner's game hour and climate: a row with no hours and a weight,
+  or with a weight and an hour range `[from, to)` holding the hour, minus any whose id has the
+  climate in its `excludeWeathers` (gadget rows in `EnvAnimalGatherExcelConfigData`, monsters in
+  `MonsterExcelConfigData`; official checks both tables for every id), then weighted. A gadget
+  spawns at level 1 with no script, a monster at level 1 (official `MonsterParam`); a success
+  counts in the zone and joins the tracked animals. An empty draw (no candidate at that hour or
+  weather) also counts in the zone with nothing spawned, as official `createAnimal` answers 0
+  for it; an `envType` with no weight row or a failed spawn does not.
+- `excludeWeathers` holds the climates' Chinese names, read as 雨 rain, 雷雨 thunderstorm and 雪
+  snow; `CLIMATE_` names are read too and anything else excludes nothing.
+- Zone areas (deviation from official, orchestrator's pick on the 7.2 data): the 7.2 client
+  reports the level-1 area from its own polygons (`BinOutput/Scene/WorldArea`), and 42 of scene
+  3's 323 7.1-era animal zones name another area than the 7.2 polygon around them (33 zones of
+  area 5 lie in 7.2 area 9; 4 to 3 five times, 3 to 2 twice, 2 to 1 and 12 to 13 once). Official
+  matches the file's `areaId`, which would leave those zones dead, so 017's load moves every
+  `ZONE_ANIMAL` zone to the level-1 polygon holding its vertex mean and keeps the file's
+  `areaId` only when no polygon holds it. Ambush zones keep the file's area.
+- Timeout (official `setZoneIndex`, `onEnvAnimalTimeout`): a spawned gadget carries its zone's
+  file index (`EnvAnimalZone`). When 048's pass sees its alive time over, `release` takes one off
+  that zone's count (never below 0) before it leaves, so the zone refills before its
+  `refresh_time`. Official skips index 0, its unset value, so the file's first zone never gets a
+  slot back; monsters never do (only `GadgetEnvAnimalComp` has the index).
+- Switch (official `setIsEnableRefreshEnvAnimal`, `clearEnvAnimals`, behind 053's
+  `SwitchSceneEnvAnimal`): `switch_scene_env_animals(world, scene, kind)` maps 2 to enabled, 1
+  to disabled and 0 to disabled plus a clear. `enable_scene_env_animals` sets a flag on
+  `SceneEnvAnimals` (enabled by default) and a disabled scene skips its whole pass, monster
+  timeouts included. `clear_scene_env_animals` sends every tracked animal still
+  there off with `VISION_MISS` (a monster with its weapons and summons) and empties the list;
+  the zone counts stay, as official.
+- Not built: `onWeatherChange` (a weather change makes a gadget whose climate is now excluded
+  escape), the fireworm blink, the zone counts' save (`SceneEnvAnimalCompBin`), and official's
+  `VISION_MEET` appear (spawns go out as `BORN`).
+- Tests: the rules' slots, `admit`, `release`, `group_avatars`, `count_by_group`,
+  `candidates`, `ring_point` and `excludes` as plain functions; the disabled pass and the clear
+  on a test world. The pass and the spawns are in-game checks.
 
 ### World spawns overlay (`world_spawns.rs`)
 
@@ -834,7 +940,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [x] `route.rs`: tests, then `set_monster_route`, the route in both info fields and 053's
   `SetPlatformPointArray` on a monster.
 - [x] 046: `PLATFORM_ARRIVAL` from `ClientScriptEventNotify` on a monster with a route.
-- [ ] M8: the scene env animal spawner (`SceneEnvAnimalComp`), once the pack has 7.2 zones.
+- [x] M8: the scene env animal spawner (`SceneEnvAnimalComp`) on the pack's 7.1-era zones.
+- [x] Scene env animals: the switch behind 053's `SwitchSceneEnvAnimal`.
+- [ ] Scene env animals: `onWeatherChange`, the fireworm blink and the zone counts' save.
 - [x] `equip_parts.rs` (S2 of 045): the three executors with their test.
 - [ ] Monster and equip part weapons get their props and HP at spawn (048's weapon props task).
 - [ ] Weapons follow their monster's authority: `spawn_monster`'s weapons start on the monster's
@@ -1290,3 +1398,22 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [11-21-2026] (04:12:34) Plan text: `MonsterSpawn` shows the built shape with
   `SceneReviseLevel` in place of `LevelPolicy`, the spawn level and overlay prose follow the built
   group spawn level, and the floor override is worded as chamber 1's `monsterLevel` + 1.
+- [11-21-2026] (19:57:56) Scene env animal spawner (`feat/world-gadget-env-animal-spawn`, from
+  048's blocked butterfly checks): `scene_env_animal.rs` builds official `SceneEnvAnimalComp`'s
+  pass on the zones the pack has (scenes 3, 4 and 9, 7.1-era), with 017's
+  `EnvAnimalWeightExcelConfigData` and `excludeWeathers` reads and its zone `envType`, cap and
+  refresh time. Scene-spawned monsters now time out (`checkAndDisappearOnTime`); group-placed
+  ones still never do. The 7.2 const slots are read as the design says (scene cap in `REFRESH`
+  slot 4, `GROUP` distance then cap). Nine spawner tests, seen failing first, and pack load
+  assertions for the new reads. In-game checks recorded,
+  not run.
+- [11-21-2026] (20:43:15) Scene env animal review fixes: each animal counts for every group in
+  range; the rules refuse what official `checkEnvAnimalConfig` refuses; a timed-out gadget frees
+  its zone slot (`EnvAnimalZone`, `release`); 017's load moves animal zones to the 7.2 level-1
+  polygon around them (42 of scene 3's zones disagreed); `enable_scene_env_animals` and
+  `clear_scene_env_animals` back 053's `SwitchSceneEnvAnimal`, now bound in
+  `open-shen-script-world-gadget`. Checks moved to butterfly zone 165 and Inazuma crab zone 260;
+  the rain check waits on a weather command. Tests seen failing first; in-game checks recorded,
+  not run.
+- [11-21-2026] (22:10:00) The 0/1/2 switch mapping moved into `switch_scene_env_animals` with
+  a test of each type; the unchecked fireworm escape row is noted. Test seen failing first.

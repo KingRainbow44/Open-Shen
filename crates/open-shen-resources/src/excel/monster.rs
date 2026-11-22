@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use open_shen_types::{DropId, FightProp, GadgetId, ItemCount, MonsterId};
 use serde::{Deserialize, Deserializer};
 
@@ -57,6 +59,8 @@ pub struct MonsterRow {
     pub element_mastery: f32,
     pub physical_sub_hurt: f32,
     pub physical_add_hurt: f32,
+    /// Climate names split by `,`, Chinese in 7.2 (`雨,雷雨,雪`); empty excludes none.
+    pub exclude_weathers: String,
 }
 
 impl MonsterRow {
@@ -156,6 +160,30 @@ pub struct EnvAnimalGatherRow {
     pub escape_radius_m: u32,
     #[serde(rename = "escapeTime")]
     pub escape_time_s: u32,
+    /// As `MonsterRow::exclude_weathers`.
+    pub exclude_weathers: String,
+}
+
+/// One `envType`'s animals; official keys it by the type, so the first row of a type wins.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EnvAnimalWeightRow {
+    /// `ENVIRONMENT_GRASS` and the like, a scene environment zone's `envType`.
+    pub env_type: String,
+    #[serde(rename = "weightVec")]
+    pub weights: Vec<EnvAnimalWeight>,
+}
+
+/// Padding slots come with no id and weight 0.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EnvAnimalWeight {
+    pub animal_id: u32,
+    pub entity_type: AnimalEntity,
+    pub weight: u32,
+    /// From hour to hour (`{"18": 24}`); empty is any hour.
+    #[serde(rename = "aliveHourMap")]
+    pub alive_hours: BTreeMap<u32, u32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
@@ -218,6 +246,45 @@ impl Row for MonsterMultiPlayerRow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_env_animal_weight_row_reads_its_hours_and_pads_with_empty_slots() {
+        let rows: Vec<EnvAnimalWeightRow> = serde_json::from_str(
+            r#"[{"envType": "ENVIRONMENT_GRASS", "weightVec": [
+                {"aliveHourMap": {"0": 6, "18": 24}, "animalId": 70590008,
+                 "entityType": "Gadget", "weight": 200},
+                {"aliveHourMap": {}, "animalId": 28010201, "entityType": "Monster", "weight": 100},
+                {"aliveHourMap": {}}]}]"#,
+        )
+        .unwrap();
+        let [row] = rows.as_slice() else {
+            panic!("one row");
+        };
+
+        assert_eq!(row.env_type, "ENVIRONMENT_GRASS");
+        let firefly = &row.weights[0];
+        assert_eq!(firefly.alive_hours, BTreeMap::from([(0, 6), (18, 24)]));
+        assert_eq!(
+            (firefly.entity_type, firefly.weight),
+            (AnimalEntity::Gadget, 200)
+        );
+        assert_eq!(row.weights[1].entity_type, AnimalEntity::Monster);
+        let padding = &row.weights[2];
+        assert_eq!((padding.animal_id, padding.weight), (0, 0));
+        assert_eq!(padding.entity_type, AnimalEntity::Unknown);
+    }
+
+    #[test]
+    fn exclude_weathers_stay_the_raw_list() {
+        let rows: Vec<EnvAnimalGatherRow> = serde_json::from_str(
+            r#"[{"animalId": 70590006, "entityType": "Gadget", "excludeWeathers": "雨,雷雨,雪"},
+                {"animalId": 28010101, "entityType": "Monster"}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].exclude_weathers, "雨,雷雨,雪");
+        assert_eq!(rows[1].exclude_weathers, "");
+    }
 
     #[test]
     fn a_monster_row_reads_its_type_equips_and_drops_without_padding() {

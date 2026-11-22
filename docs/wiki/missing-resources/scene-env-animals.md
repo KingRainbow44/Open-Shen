@@ -4,8 +4,9 @@ The official server spawns most crabs, lizards, frogs, butterflies and fireflies
 any group script: every few seconds it picks a random point around each player's avatar and, if
 that point lies in an animal zone of the scene, spawns an animal drawn from the zone's
 environment type. No 7.2 group script places a butterfly or firefly, so without this spawner they
-only appear through a script or the console `spawn` command. Open Shen has not built the spawner
-(plan 049) because the zone data it needs is incomplete.
+only appear through a script or the console `spawn` command. Open Shen runs the spawner on the
+zones the pack has, so animals appear only in the places listed under "What is present"; the
+rest of the map stays empty until the zone data below is filled in.
 
 **Where official reads it:** `JsonConfigMgr::loadSceneEnvironmentZone` loads
 `Scripts/Scene/<scene>/scene<scene>_environment.json` for every scene, a list of zones with
@@ -20,13 +21,22 @@ environment files for scenes 3, 4 and 9 only. Scene 3 has 426 zones, 323 of them
 in level-1 areas 1 to 8, 11 to 14, 17 to 20 and 22 to 24. Every `envType` they use has a 7.2
 `EnvAnimalWeightExcelConfigData` row.
 
+**Areas that moved:** the 7.2 client reports which level-1 area the player stands in from its
+own map polygons (`BinOutput/Scene/WorldArea/scene3_worldArea.json`), and 42 of the 323 animal
+zones lie inside a different 7.2 area than their `areaId` says: 33 zones of area 5 are now in
+area 9, five of area 4 in area 3, two of area 3 in area 2, one of area 2 in area 1 and one of
+area 12 in area 13. Read as written, those zones would never spawn anything. Open Shen moves each
+animal zone at load to the 7.2 area whose polygon holds the middle of the zone, and keeps the
+file's `areaId` only when no 7.2 area holds it.
+
 **What is missing:**
 
-- `ZONE_ANIMAL` zones for the other 7.2 level-1 areas of scene 3 (9, 10, 16, 21 and 25 onwards,
-  `WorldAreaConfigData`). Whether 7.2 has animal zones there at all is not known.
+- `ZONE_ANIMAL` zones for the other 7.2 level-1 areas of scene 3 (10, 16, 21 and 25 onwards,
+  `WorldAreaConfigData`; area 9 has only the moved zones). Whether 7.2 has animal zones there at
+  all is not known.
 - Environment files for every scene other than 3, 4 and 9.
-- Proof that the 7.1-era zones still match the 7.2 map. Nobody has checked a zone against the
-  7.2 client.
+- Proof that the 7.1-era zones still match the 7.2 map beyond their area numbers (see "Areas
+  that moved"). Nobody has checked a zone's outline against the 7.2 client.
 
 **What a fix looks like:** a `scene<scene>_environment.json` per scene, in the shape above, holding
 every 7.2 zone with its polygon, height range, `envType`, `animalMaxNum` and `refreshTime`, taken
