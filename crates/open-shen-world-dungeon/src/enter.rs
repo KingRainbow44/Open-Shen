@@ -156,30 +156,23 @@ pub fn enter(world: &mut World, plan: EnterPlan) -> Result<Entity, DungeonError>
         put_dungeon_type(world, scene, id);
     }
 
-    let mut refused = None;
-    for player in &plan.players {
+    // Official enters the requester alone first; only its refusal fails the request.
+    if let Err(retcode) = enter_one(world, plan.players[0], scene, &plan) {
+        if created {
+            drop_unused(world, scene);
+        }
+        return Err(DungeonError::Refused(id, retcode));
+    }
+
+    for player in &plan.players[1..] {
         if let Err(retcode) = enter_one(world, *player, scene, &plan) {
             debug!("{player} cannot enter dungeon {id}: {retcode:?}");
-            refused = Some(retcode);
         }
     }
     if created && let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
         instance.multi_player = instance.players.len() > 1;
     }
-    let joined = world
-        .get::<DungeonScene>(scene)
-        .is_some_and(|instance| !instance.players.is_empty());
-    if joined {
-        return Ok(scene);
-    }
-
-    if created {
-        drop_unused(world, scene);
-    }
-    Err(DungeonError::Refused(
-        id,
-        refused.unwrap_or(Retcode::DUNGEON_ENTER_FAIL),
-    ))
+    Ok(scene)
 }
 
 fn enter_one(
@@ -437,6 +430,7 @@ pub(crate) fn team_dead(world: &World, player: Entity) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_world_scene::info::InfoHooks;
     use open_shen_world_scene::location::SavedPresence;
 
     use super::*;
@@ -608,6 +602,30 @@ mod tests {
 
         assert_eq!(harness.instance().players, [OWNER]);
         assert!(!harness.instance().multi_player);
+    }
+
+    #[test]
+    fn a_refused_leader_takes_nobody_in() {
+        let mut harness = Harness::new();
+        let guest = harness.add_guest();
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .may_enter
+            .push(|world, player, _| {
+                world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(OWNER)
+            });
+        let plan = EnterPlan {
+            players: vec![harness.player(OWNER), guest],
+            ..plan(&harness, COOP)
+        };
+
+        let entered = enter(&mut harness.world, plan);
+
+        assert_eq!(code_of(entered), Retcode::FAIL);
+        assert!(harness.entering(OWNER).is_none());
+        assert!(harness.entering(GUEST).is_none());
+        assert_eq!(harness.dungeon_scene(), None);
     }
 
     #[test]
