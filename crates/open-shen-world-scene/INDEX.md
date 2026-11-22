@@ -159,7 +159,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/enter/mod.rs`: Enter module list and re-exports.
 - `src/enter/notify.rs`: `PlayerEnterSceneNotify`; `dungeon_id` from `InfoHooks::dungeon_id` on
   the destination scene for every enter into it, else the destination's.
-  - [ ] **In-game:** Domain 5008 from `tp 1699 257 -666 3` (godmode on, `killall all` per wave);
+  - [x] **In-game:** Domain 5008 from `tp 1699 257 -666 3` (godmode on, `killall all` per wave);
     after the challenge, `tp 0 1 -67 40508`, press F at the statue; the resin dialog opens and
     claiming grants the drop and takes 20 resin.
 - `src/enter/points.rs`: `check_point_reach` (any point of the scene's point file), `announce_point_unlock`, and the team revive spot:

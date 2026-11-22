@@ -308,8 +308,8 @@ and info hooks, and the moderation callout.
     level up, so the on-scene check lets a player on the field through.
   - [ ] **In-game:** on the quest that hands out 100145, use it from the bag; it leaves the bag
     and the response carries retcode 0 (its heal is 0 HP).
-  - [ ] **In-game:** revive a fallen avatar with Teyvat Fried Egg.
-  - [ ] **In-game:** let an avatar fall (godmode off @<uid>, spawn monster 21010101 1 60 @<uid>,
+  - [x] **In-game:** revive a fallen avatar with Teyvat Fried Egg.
+  - [x] **In-game:** let an avatar fall (godmode off @<uid>, spawn monster 21010101 1 60 @<uid>,
     killall @<uid> once it falls), eat a Teyvat Fried Egg on it from the bag; its HP reads
     exactly 100.
 - `mist_trial.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_MIST_TRIAL` kind

@@ -213,7 +213,7 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** a plain chest, a Sweet Flower and an investigation point, which get the
     same empty `ability_info` block as the bramble chest, still show their prompt and still
     open, pick or search.
-  - [ ] **In-game:** clear a domain, claim the reward statue, leave its view range and come back
+  - [x] **In-game:** clear a domain, claim the reward statue, leave its view range and come back
     (or relog into the domain); the statue shows as already claimed and pressing F does not
     offer a second claim.
 - `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered`, `created_gadget_id` (the gather row's
