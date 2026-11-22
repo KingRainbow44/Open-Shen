@@ -105,7 +105,7 @@ and info hooks, and the moderation callout.
   and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads` (`can_register_groups`) wiring;
   with player-quest, `CityLevelChanged` and `AranaraStateChanged` as quest triggers, the
   `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`; the
-  `GroupLinkReads` (with feature-activity, an open record's schedule) and `ActivitySettled`
+  `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
   unregistering the settled activity's group link bundles; `PlayerJoinedWorld` sends the guest
   the host's `GroupLinkAllNotify`.
   - [ ] **In-game:** with bundle 20160112 registered on the host (see `console/INDEX.md`'s

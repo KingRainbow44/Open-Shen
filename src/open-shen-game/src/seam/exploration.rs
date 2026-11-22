@@ -143,13 +143,16 @@ fn player_joined_world(world: &mut World, event: &PlayerJoinedWorld) {
     send(world, Recipient::Player(event.uid), notify);
 }
 
+/// Official `isActivityOpen` is `isOpening`: a record past its end but not yet settled is shut.
 #[cfg(feature = "feature-activity")]
 fn activity_schedule(world: &World, player: Entity, activity_id: u32) -> Option<u32> {
     use open_shen_feature_activity::{ActivityId, record::Activities};
     let record = world
         .get::<Activities>(player)?
         .get(ActivityId(activity_id))?;
-    record.is_open().then_some(record.schedule_id.0)
+    let now = world.resource::<WallClock>().now();
+
+    record.is_opening(now).then_some(record.schedule_id.0)
 }
 
 #[cfg(feature = "feature-activity")]
