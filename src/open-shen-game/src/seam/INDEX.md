@@ -115,14 +115,14 @@ and info hooks, and the moderation callout.
   `AvatarEquipChangeNotify` to the world for each avatar whose slot changed, the weapon's entity
   id from world-scene's `OnField`; the upgrade's fight prop maps from player-core's
   `fight_prop_map`.
-  - [ ] **In-game:** equip a weapon and an artifact from the character screen; both show as worn,
+  - [x] **In-game:** equip a weapon and an artifact from the character screen; both show as worn,
     the weapon appears in the avatar's hand on the field, and the response carries retcode 0.
   - [ ] **In-game:** feed Hero's Wit to a level 1 avatar in the character screen; it levels up
     and the books leave the bag.
   - [ ] **In-game:** once 042 sends `AvatarFightPropNotify` before the response, level an avatar
     with exp books; the level-up screen shows the old and new HP, ATK and DEF. The 7.2
     `AvatarUpgradeRsp` has no fight prop maps.
-  - [ ] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
+  - [x] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
     match the new level and the worn equipment.
 - `exploration.rs`: Explore points from `ChestOpened` and `Gathered`, `GetInvestigationMonsterReq`,
   and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads` (`can_register_groups`) wiring;
@@ -473,7 +473,7 @@ and info hooks, and the moderation callout.
     without adding it again, and it still shows after teleporting into a domain and back out.
   - [ ] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin
     still shows on the map afterwards.
-  - [ ] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
+  - [x] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
     teleport to it from the map; the loading screen clears on the waypoint. Ordinary waypoints
     only: nothing unlocks a Statue of The Seven yet.
   - [ ] **In-game:** open the map and try a waypoint never activated; the client shows it as
