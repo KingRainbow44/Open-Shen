@@ -2,6 +2,7 @@ use open_shen_types::{DungeonId, GroupId, RewardId};
 use serde::Deserialize;
 
 use crate::error::PackError;
+use crate::excel::char_amusement::CharAmusementTables;
 use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
@@ -425,6 +426,7 @@ pub struct ActivityTables {
     pub instable_spray_buffs: Table<InstableSprayBuffRow>,
     pub effigy: EffigyTables,
     pub slab: SlabTables,
+    pub char_amusement: CharAmusementTables,
 }
 
 impl ActivityTables {
@@ -441,6 +443,7 @@ impl ActivityTables {
             instable_spray_buffs: table(pack, INSTABLE_SPRAY_BUFF_EXCEL, &mut errors),
             effigy: EffigyTables::load(pack, &mut errors),
             slab: SlabTables::load(pack, &mut errors),
+            char_amusement: CharAmusementTables::load(pack, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -462,6 +465,7 @@ impl ActivityTables {
         ];
         counts.extend(self.effigy.row_counts());
         counts.extend(self.slab.row_counts());
+        counts.extend(self.char_amusement.row_counts());
         counts
     }
 }

@@ -3329,6 +3329,25 @@ fn the_real_pack_effigy_and_slab_rows_match_the_7_2_data() {
 }
 
 #[test]
+fn the_real_pack_char_amusement_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let tables = &resources.activity().char_amusement;
+    let counts = [tables.levels.len(), tables.stages.len(), tables.overall.len()];
+    assert_eq!(counts, [52, 14, 3]);
+    let level = tables.level_of_gallery(28009).unwrap();
+    assert_eq!((level.level_id, level.single_target, level.mp_target), (9, 35, 75));
+    assert_eq!(level.trial_avatar_list, [6003, 6044]);
+    assert_eq!(tables.stages.get(1).unwrap().level_list, [9, 11, 13]);
+    assert!(tables.stages.get(5).unwrap().level_list.is_empty());
+    assert!(tables.overall.get(5099001).is_some());
+}
+
+#[test]
 fn the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;

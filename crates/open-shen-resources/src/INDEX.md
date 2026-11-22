@@ -140,6 +140,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `QualityType`, `AvatarIdentityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read from
   one of 7.2's two scrambled keys, equal on every row.
+- `excel/char_amusement.rs`: 062's and 051's `CharAmusementTables` (level, stage and overall
+  rows, the overall's dungeon and level pool server-only) and `level_of_gallery`.
 - `excel/combat.rs`: `LevelSuppress` (`LevelSuppressExcelConfigData` by level difference) and
   `AttackAttenuations` (`AttackAttenuationExcelConfigData` damage sequences by group).
 - `excel/coop.rs`: `MainCoopRow` (`mainQuestSeries`), `CoopChapterRow` (begin time, unlock
