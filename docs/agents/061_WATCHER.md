@@ -161,6 +161,9 @@ pub fn report(world: &mut World, player: Entity, kind: WatcherTriggerType, param
 /// Leaf entry for anything richer: the leaf supplies the match over its own input type.
 pub fn report_with<T>(world: &mut World, player: Entity, kind: WatcherTriggerType, input: &T,
                       matcher: fn(&WatcherConfig, &T) -> Option<Step>);
+/// `report_with` for a matcher that reads the watcher's vars or progress, as an `_AND` kind does.
+pub fn report_with_cx<T>(world: &mut World, player: Entity, kind: WatcherTriggerType, input: &T,
+                         matcher: fn(&Cx, &WatcherConfig, &T) -> Option<Step>);
 /// A `Leaf` kind's refresh, run on add while unfinished; the leaf owns the records it reads.
 pub fn set_leaf_refresh(world: &mut World, kind: WatcherTriggerType, refresh: RefreshFn);
 
@@ -493,7 +496,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `FinishBlossomProgressEvent` | 23 | `FINISH_SPECIFED_TYPE_BLOSSOM_NUM` 11, `FINISH_BLOSSOM_PROGRESS` 6, `FINISH_BLOSSOM_GROUP_VARIABLE_GT` 4, `FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` 2 | 069 `report` | M8+ |
 | `HomeArrangementFurnitureEvent` | 18 | `ARRANGEMENT_FURNITURE_COUNT` 7, `HOME_COMFORT_LEVEL` 4, `FURNITURE_SUITE_TYPE` 3, `HOME_MODULE_COMFORT_VALUE` 3, `ARRANGEMENT_FURNITURE` 1 | 075 `report` | M8+ |
 | `CityLevelupEvent` | 13 | `CITY_LEVEL_UP` 13 | 069 `report_with`, refresh via `set_leaf_refresh` | M8+ |
-| `PlayerBuyShopEvent` | 11 | `BUY_SHOP_GOODS_COUNT` 6, `BUY_SHOP_GOODS` 3, `BUY_SHOP_GOODS_AND` 1, `BUY_SHOP_ITEM_ID` 1 | 064 `report` | M8+ |
+| `PlayerBuyShopEvent` | 11 | `BUY_SHOP_GOODS_COUNT` 6, `BUY_SHOP_GOODS` 3, `BUY_SHOP_GOODS_AND` 1, `BUY_SHOP_ITEM_ID` 1 | 064 `report_with`, `_AND` through `report_with_cx` | M8+ |
 | `PlayerForgeEvent` | 11 | `DO_FORGE` 9, `FORGE_WEAPON` 2 | 068 `report` | M8+ |
 | `CustomDungeonOfficialCoinEvent` | 10 | `CUSTOM_DUNGEON_OFFICIAL_COIN` 10 | 073 `report` | M8+ |
 | `HomeCoinEvent` | 10 | `HOME_COIN` 10 | 075 `report` | M8+ |
@@ -1119,3 +1122,11 @@ None.
   `UnlockTransPointReq`). In-game: achievement 80031 (23 Mondstadt waypoints).
 - [11-21-2026] (19:18:26) Built as designed above, tests seen failing on a `todo!()` stub first. The
   `PointUnlocked` emitters are 057's `scene_progress::unlock_point` and `unlock_all`.
+- [11-22-2026] (16:46:28) Design for 064's shop leaves, each official 3.4 on `PlayerBuyShopEvent`
+  (`player/watcher/watcher.cpp`): `Leaf` entries for `TRIGGER_BUY_SHOP_GOODS`,
+  `TRIGGER_BUY_SHOP_GOODS_AND`, `TRIGGER_BUY_SHOP_ITEM_ID` and `TRIGGER_BUY_SHOP_GOODS_COUNT`,
+  reported by 064's `shop/watchers.rs` (params and steps in 064's Shop: watcher reports).
+  `BuyShopGoodsAndWatcher` keeps the goods bought in `var_map_`, which a `report_with` matcher
+  cannot read, so `report_with_cx` hands the matcher a `Cx` (world, player, progress, vars) like a
+  server step; both share one loop. `table::id_set` is public for the leaves' id lists. Tests: a
+  `report_with_cx` matcher reads the vars and progress, and the four kinds are leaves.
