@@ -1821,3 +1821,8 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   `find_or_load_group`. A copy still unloading is finished and loaded afresh (046). Test: a
   `RegisterDynamicGroup` with `InitSuite::Refresh` for the unloaded dynamic group 133003007 loads
   it; the flow path has no test (no cheap flow group fixture).
+- [11-22-2026] (16:12:57) The quest group execs that load a missing group now see its
+  `GROUP_LOAD` run first: world-group's `find_or_load_group` runs it before returning (046), so
+  `refresh_group_suite`, `register_dynamic` and `refresh_world_quest_flow` refresh after a
+  `GROUP_LOAD` trigger that sets its own suite, as official `Group::enterScene` handles the event
+  inside `Scene::findGroup`. A group a dynamic registration reloads itself still queues it.
