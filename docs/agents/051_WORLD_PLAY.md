@@ -692,3 +692,7 @@ None.
   whole seconds.
 - [11-21-2026] (15:43:39) Dropped the seal-removed-mid-battle in-game check: no 7.2 seal group
   removes its seal before `EVENT_SEAL_BATTLE_END`; the despawn loss keeps its unit test.
+- [11-22-2026] (00:09:02) `GadgetPlayComp` is not built: official adds it only to a gadget with a
+  crucible config in its group script entry, which no 7.2 group carries (079 "Gadget play
+  configs"). The nine gadget play `ScriptLib` calls answer official's failure for a gadget
+  without it (053 "M8 gadget play bindings", `feat/script-gadget-play-bindings`).

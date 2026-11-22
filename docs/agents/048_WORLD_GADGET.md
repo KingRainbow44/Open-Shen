@@ -2661,3 +2661,5 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   owner's origin owner (046's `inherit_origin_owner`); `wave.rs` holds `wave_layout`, official
   `CreateGadgetWave`'s grid (truncated axes, selection sampling then a shuffle, official's float
   y), for 053's binding. Tests seen failing first; no 7.2 group calls `CreateGadgetWave`.
+- [11-22-2026] (00:09:02) No gadget gets 051's `GadgetPlayComp`: its config is server-only (079
+  "Gadget play configs"); the gadget play `ScriptLib` calls answer official's failure (053).

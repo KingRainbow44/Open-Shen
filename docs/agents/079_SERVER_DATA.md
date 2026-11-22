@@ -83,6 +83,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `isSuccessWhenNotSettled` best guess (047) and the capture that would settle it.
 - [11-21-2026] (23:12:36) The scene climate areas entry (017, 039 and 053,
   `feat/script-scene-tips-level-tags`).
+- [11-22-2026] (00:09:02) The gadget play configs entry (051 and 053,
+  `feat/script-gadget-play-bindings`).
 
 ## Entries
 
@@ -1259,3 +1261,30 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (ids and types full; polygon shapes are only bounded by the crossing
   points).
 - **Recorded:** `[11-21-2026]` plans 017, 039 and 053, `feat/script-scene-tips-level-tags`.
+
+### Gadget play configs
+
+- **Plans:** `051_WORLD_PLAY.md`, `053_SCRIPT_LIB.md` (`open-shen-script-world-gadget`
+  `play.rs`; official `GadgetPlayComp`, listed in `048_WORLD_GADGET.md`).
+- **Missing:** official's per-gadget play config (`GadgetScriptConfig.crucible_config`:
+  `duration`, `start_cd`, `progress_stage_vec`, `mp_play_id`), read from a group script gadget
+  entry under a Lua key the 3.4 decompile does not show (`loadGroupGadgetScriptConfig` has no
+  body). No 7.2 group script gadget carries one, so no gadget gets a play, and the nine gadget
+  play `ScriptLib` calls answer official's failure (-1, 0 for `GetGadgetPlayUidValue`).
+- **Why server-side:** the server's group scripts hold it; the client gets only the play's state
+  in `SceneGadgetInfo.play_info`.
+- **Packets:**
+  - `SceneEntityAppearNotify` (down, 4469): the gadget appearing; its `SceneGadgetInfo.play_info`
+    (field 100, `GadgetPlayInfo`) with `play_type`, `duration`, `progress_stage_list`,
+    `start_cd`, `start_time` and `progress`.
+  - `GadgetPlayStartNotify` (down, 1850), `GadgetPlayDataNotify` (down, 21288) and
+    `GadgetPlayStopNotify` (down, 25600): the play starting, its progress changing and ending.
+  - `GadgetPlayUidOpNotify` (down, 24520): a controller's `GadgetPlayUidOp`, such as
+    `BigAster.lua`'s "clear_energy" when a player submits Aster energy at gadget 70900361
+    (group 133001413). Seeing it at all proves that gadget had a play.
+- **Derivation:** `play_info` gives the config directly (`progress_stage_list` is
+  `progress_stage_vec`, first entry 0); `mp_play_id` is the `MpPlayExcelConfig` row of a
+  `MP_PLAY_CRUCIBLE` play. One recording per gadget that has a play. The Lua key stays a guess
+  unless a server group script with the field is found.
+- **Recoverable:** partial (the config values are full; the Lua key stays unknown).
+- **Recorded:** `[11-22-2026]` plans 051 and 053, `feat/script-gadget-play-bindings`.
