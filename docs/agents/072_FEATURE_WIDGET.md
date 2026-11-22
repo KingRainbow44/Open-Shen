@@ -571,7 +571,7 @@ Unit tests:
   `a_bag_use_places_the_anchor_point_at_the_avatar_whatever_the_request_says`,
   `an_anchor_point_needs_no_location_and_skips_the_group_cooldown`,
   `an_expired_anchor_point_makes_room_for_the_next`,
-  `only_an_anchor_point_bonfire_or_buff_widget_is_used_from_the_bag`,
+  `only_an_anchor_point_bonfire_buff_or_creator_widget_is_used_from_the_bag`,
   `a_bag_use_of_a_material_with_no_widget_row_fails_before_the_use_checks`,
   `a_gadget_creator_creates_where_the_request_says_behind_its_group_cooldown`,
   `retract_and_create_asks_to_retract_the_oldest_first`,
