@@ -29,7 +29,9 @@ use open_shen_types::{
 };
 
 use crate::cond::{CondCx, CondHandler};
-use crate::event::{ParentQuestStateChanged, PersonalLineUnlocked, QuestStateChanged};
+use crate::event::{
+    ItemGivingFinished, ParentQuestStateChanged, PersonalLineUnlocked, QuestStateChanged,
+};
 use crate::exec::{ExecCx, ExecError, ExecHandler};
 use crate::gate::Gate;
 use crate::handler::{Handlers, Needs, Provenance};
@@ -1192,6 +1194,7 @@ struct StateLog {
     cleared_ranges: Vec<QuestId>,
     intents: Vec<String>,
     unlocked_lines: Vec<u32>,
+    givings: Vec<ItemGivingFinished>,
 }
 
 fn log_intent<I: Intent>(world: &mut World, intent: I) {
@@ -1230,6 +1233,10 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_event::<PersonalLineUnlocked>(|world, event| {
             let unlocked = &mut world.get_resource_or_init::<StateLog>().unlocked_lines;
             unlocked.push(event.id);
+        });
+        registrar.on_event::<ItemGivingFinished>(|world, event| {
+            let givings = &mut world.get_resource_or_init::<StateLog>().givings;
+            givings.push(*event);
         });
         registrar.on_intent(log_intent::<RefreshGroupSuite>);
         registrar.on_intent(log_intent::<SetAranaraCollection>);
@@ -1435,6 +1442,11 @@ impl Harness {
     /// Each `PersonalLineUnlocked` since the last `clear_events`, by line id.
     pub fn unlocked_lines(&self) -> Vec<u32> {
         self.world.resource::<StateLog>().unlocked_lines.clone()
+    }
+
+    /// Each `ItemGivingFinished` since the last `clear_events`.
+    pub fn finished_givings(&self) -> Vec<ItemGivingFinished> {
+        self.world.resource::<StateLog>().givings.clone()
     }
 
     /// Every quest whose scene range an `UnregisterQuestSceneRange` cleared, in request order.

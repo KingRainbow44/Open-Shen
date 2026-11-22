@@ -36,7 +36,7 @@ pub(crate) struct GivingRecord {
 
 /// The group gadget whose script activated the giving.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct GadgetGiving {
+pub struct GadgetGiving {
     pub group_id: u32,
     pub config_id: u32,
 }
@@ -239,6 +239,7 @@ fn give(
             ItemGivingFinished {
                 uid,
                 giving_id: giving,
+                gadget: record.gadget,
             },
         );
     }
@@ -583,6 +584,29 @@ mod tests {
         let finished = record(&harness, GIVE_GADGET).unwrap();
         assert!(finished.finished);
         assert!(finished.gadget.is_some());
+    }
+
+    #[test]
+    fn a_finished_giving_names_its_gadget_in_the_event() {
+        let mut harness = Harness::new();
+        ready(&mut harness, 5);
+        activate(&mut harness.world, harness.player, GIVE_EXACT).unwrap();
+        activate_gadget(&mut harness.world, harness.player, GIVE_GADGET, 133, 5).unwrap();
+        harness.clear_events();
+
+        give(&mut harness, GIVE_EXACT, 2);
+        give(&mut harness, GIVE_GADGET, 1);
+
+        let gadget = GadgetGiving {
+            group_id: 133,
+            config_id: 5,
+        };
+        let finished = harness.finished_givings();
+        let named: Vec<_> = finished
+            .iter()
+            .map(|event| (event.giving_id, event.gadget))
+            .collect();
+        assert_eq!(named, [(GIVE_EXACT, None), (GIVE_GADGET, Some(gadget))]);
     }
 
     #[test]
