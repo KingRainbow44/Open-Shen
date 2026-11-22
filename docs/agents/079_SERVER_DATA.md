@@ -107,6 +107,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] (05:24:10) The roguelike dungeon weights entry records the mapped
   `PlayerEnterSceneNotify` for the dungeon per stage level; `EnterRoguelikeDungeonNotify` waits
   on its 7.2 command id.
+- [11-22-2026] (12:08:41) The fleur fair dungeon params and section execs entry, and a dated
+  line under the tower defense controller scripts entry for the Irodori chess modules (051, 053
+  and 062, `feat/script-irodori-fleur-fair`).
 
 ## Entries
 
@@ -1647,3 +1650,49 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   recording per map, more for each card and gear branch.
 - **Recoverable:** guess only. The packets show what the module did, never the code.
 - **Recorded:** `[11-22-2026]` plans 051, 053 and 062, `feat/script-tower-defense-bindings`.
+- `[11-22-2026]` The Irodori chess modules are empty too: `V2_6/TowerDefense_Challenge_V3.0`,
+  `_Gear_V3.0`, `_Monster_V3.0`, `_MonsterWaveConfig_V3.0` and `_SpecialGears_V3.0`, required
+  by the groups of the eight `DUNGEON_IRODORI_CHESS` dungeons (7500 to 7507; scenes 45013 to
+  45020, groups `2450xx001` to `2450xx005`). No script inits type 6 or calls the six Irodori chess names. Record
+  `MultistagePlayInfoNotify` with `play_type` 6 and `irodori_chess_info` (field 1258), and
+  `FoundationNotify`, as above (053 batch 20, `feat/script-irodori-fleur-fair`).
+
+### Fleur fair dungeon params and section execs
+
+- **Plans:** `051_WORLD_PLAY.md` (the unbuilt fleur fair kind), `053_SCRIPT_LIB.md`
+  (`open-shen-script-world-play`'s `fleur_fair.rs`), `062_FEATURE_ACTIVITY.md` (the unbuilt
+  `FLEUR_FAIR` kind).
+- **Missing:**
+  - `FleurFairDungeonExcelConfigData`'s two server columns: the gallery weights (one gallery id
+    to weight map per room, official `getFleurFairDungeonGalleryWeightVec`) and the ability
+    groups (one id list per `energyGradeList` entry, `getFleurFairDungeonAbilityGroupMap`).
+    Official `FleurFairActivity::initDungeonParam` draws a gallery per room and a group per
+    grade from them and refuses without them, so no type 2 play is ever inited here.
+  - The `NewActivityExec` rows of activity 2003 (`NEW_ACTIVITY_FLEUR_FAIR`):
+    `NEW_ACTIVITY_ACTION_UNLOCK_FLEUR_FAIR_DUNGEON` and
+    `NEW_ACTIVITY_ACTION_FLEUR_FAIR_OPEN_DUNGEON_SECTION` (its section id), and when each runs.
+    Without them no section opens, so `GetFleurFairDungeonSectionId` answers 0.
+  - The body of `Common/WindFlora_Main`, required by group 235800001 of dungeon 5310 (scene
+    35800); the pack holds a placeholder line. It is the only script
+    that would init type 2 and call the seven fleur fair names.
+- **Why server-side:** the 7.2 row and AstaPS-Resource's carry only the client columns
+  (`energyGradeList`, `initialEnergy`, `energyLimit`, `miniGameList`, `openDay`); official reads
+  the rest from its own `txt` copy (hk4e-sources `ActivityFleurFairExcelConfigMgr`). The exec
+  table and the shared Lua are server files.
+- **Packets:**
+  - `GetActivityInfoRsp` (down, 26746) and `ActivityInfoNotify` (down, 3191) for activity 2003:
+    `fleur_fair_info` (field 362) `is_dungeon_unlocked` and `dungeon_section_info_map`
+    (`is_open`, `open_time` per section), on each day of a schedule.
+  - `MultistagePlayInfoNotify` (down, 23302) in dungeon 5310: `play_type` 2, each stage's
+    `stage_type` (4 gallery, 5 boss, 6 preview), `stage_index` and `duration`.
+  - `GalleryStartNotify` (down, 21594) in dungeon 5310: the gallery of each gallery stage.
+  - `AbilityChangeNotify` (down, 3232): the ability groups the avatars gain as the buff energy
+    passes each grade (100, 200 and 300 in 7.2).
+- **Derivation:** a section's open day is the first day its `is_open` reads true, the unlock
+  the first day `is_dungeon_unlocked` does; one login per day of a schedule. Each run gives one
+  gallery per room in stage order; the weights need many runs per section. Each grade's group
+  is the one added as it is passed; its pool needs many runs. The module's stage loop follows
+  the stage sequence, its energy rules stay a guess.
+- **Recoverable:** partial (open days and gallery and group pools full; weights estimates; the
+  Lua guess only).
+- **Recorded:** `[11-22-2026]` plans 051, 053 and 062, `feat/script-irodori-fleur-fair`.

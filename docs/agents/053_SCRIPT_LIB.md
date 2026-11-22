@@ -2567,6 +2567,55 @@ foundation calls find `findPlay<SceneMultistagePlay>` and then its `TowerDefense
   but their controller module, `Common/V2_0/TowerDefense_Challenge_V2.0`, is empty, so nothing
   inits type 1 or 5 (079#tower-defense-controller-scripts).
 
+### M8 Irodori chess and fleur fair bindings (batch 20, `open-shen-script-world-play`)
+
+Each matches official 3.4 `script_lib.cpp`. The Irodori chess calls find
+`findPlay<SceneMultistagePlay>` keyed `(group_id, play_index)` (or `main_group_id`) and then its
+`IrodoriTowerDefensePlay` part; the fleur fair calls find `findPlay<FleurFairMultistagePlay>`.
+Neither kind is built (051 "Fleur fair and Irodori chess kinds"), so every call takes official's
+failure for a missing play, without reading its arguments, as batch 19's chess calls do.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `AddIrodoriChessBuildingPoints` | `(group_id, play_index, delta)` | -1: no Irodori chess play exists |
+| `GetIrodoriChessBuildingPoints` | `(group_id, play_index)` | 0, as above |
+| `GetIrodoriChessSelectedCards` | `(main_group_id, play_index)` | `{}`, as above |
+| `DestroyIrodoriChessTower` | `(entity_id, main_group_id, play_index)` | -1, as above |
+| `ForceSetIrodoriFoundationTowers` | `(config_id_to_gear, main_group_id, play_index)` | -1, as above |
+| `AddIrodoriChessTowerServerGlobalValue` | `(main_group_id, play_index, gadget_id, sgv_table)` | -1, as above |
+| `GetFleurFairMultistagePlayGalleryIdVec` | `(group_id, play_index)` | `{}`: no fleur fair play exists |
+| `SetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, value)` | -1, as above |
+| `AddFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, delta)` | -1, as above |
+| `GetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid)` | 0, as above |
+| `FinishFleurFairGalleryStageByUid` | `(group_id, play_index, uid, is_last_player)` | -1, as above |
+| `GetFleurFairMultistagePlayGalleryTempValue` | `(group_id, play_index, key)` | 0, as above |
+| `GetFleurFairDungeonSectionId` | `()` | 0: no section ever opens (062) |
+
+- The Irodori calls go in `tower_defense.rs` beside the chess calls, sharing their no-play
+  failure; the fleur fair calls and `GetFleurFairDungeonSectionId` in a new `fleur_fair.rs`.
+  `GetFleurFairDungeonSectionId` is class `Activity` but reads no activity state, as no section
+  opens (062, 079#fleur-fair-dungeon-params-and-section-execs), so it binds here too.
+- Official's checks before the play (the frame's group, the Irodori tower gadget and ability
+  string checks of `AddIrodoriChessTowerServerGlobalValue`, the dungeon scene of the section
+  read) end in the same values, so none is built.
+- Catalogue: `ForceSetIrodoriFoundationTowers` and `GetFleurFairDungeonSectionId` move from
+  `stub only` to this crate. Fallbacks become official's failure values:
+  `GetFleurFairDungeonSectionId`, `GetFleurFairMultistagePlayBuffEnergy`,
+  `GetFleurFairMultistagePlayGalleryTempValue` and `GetIrodoriChessBuildingPoints` 0 (were -1);
+  `AddFleurFairMultistagePlayBuffEnergy`, `SetFleurFairMultistagePlayBuffEnergy`,
+  `FinishFleurFairGalleryStageByUid`, `AddIrodoriChessBuildingPoints`,
+  `AddIrodoriChessTowerServerGlobalValue`, `DestroyIrodoriChessTower` and
+  `ForceSetIrodoriFoundationTowers` -1 (were 0); the two lists stay `{}`.
+- Tests, through Lua on the crate's harness in the mechanicus dungeon with a mechanicus play
+  keyed `(9, 1)`, so a play of another kind at the key still fails:
+  `the_irodori_chess_calls_answer_officials_failure` (`tower_defense.rs`),
+  `the_fleur_fair_play_calls_answer_officials_failure` and
+  `the_fleur_fair_section_is_0_in_and_out_of_a_dungeon` (`fleur_fair.rs`), and
+  `fleur_fair_and_irodori_chess_plays_are_never_inited` (types 2 and 6 answer -1).
+- In-game: none. No 7.2 script calls the thirteen names or inits type 2 or 6: the fleur fair
+  dungeon's controller is empty (079#fleur-fair-dungeon-params-and-section-execs) and so are
+  the Irodori chess modules (079#tower-defense-controller-scripts).
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -3829,3 +3878,5 @@ unless a binding crate is named; they exercise 046 and 048 too):
   blocked (see the M2 notes); the per-provider skeleton task, which runs as each provider is needed;
   the "Unbuilt names by milestone" table is stale for its M5 and M7 rows and is not a task box, so
   it is left to this plan's owner. Docs only.
+- [11-22-2026] (12:08:41) Designed batch 20, the Irodori chess and fleur fair bindings, on
+  official's no-play failure (051, 062, `079#fleur-fair-dungeon-params-and-section-execs`).

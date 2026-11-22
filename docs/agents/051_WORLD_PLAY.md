@@ -808,6 +808,33 @@ pub fn monster_pool(world: &World, play: Entity) -> Option<Vec<u32>>;
   `an_end_multistage_play_condition_needs_its_group_and_play_index` and
   `a_pass_row_reads_the_end_multistage_play_params`.
 
+### Fleur fair and Irodori chess kinds (not built, 053 batch 20)
+
+Read for 053's fleur fair and Irodori chess names against official 3.4
+`FleurFairMultistagePlay` and `IrodoriChessMultistagePlay` with its `IrodoriTowerDefensePlay`.
+Neither kind is built (agent, pending review): `MultistageKind::from_code` keeps refusing types 2
+and 6, so no play of either exists and the bindings answer official's failure.
+
+- Fleur fair (type 2): official `initByParamTable` takes the scene owner's opening
+  `FleurFairActivity` and its `initDungeonParam`, which draws the room galleries
+  (`getGalleryIdVec`) and the energy grade ability groups from two server-only columns of
+  `FleurFairDungeonExcelConfigData` and refuses without them
+  (079#fleur-fair-dungeon-params-and-section-execs). The player energy (`addPlayerEnergy`,
+  `subPlayerEnergy` floored at 0, `setPlayerEnergy` capped at the row's `energyLimit`), the GM
+  gallery temp values and the preview, gallery and boss stages hang off that init. Its
+  controller, `WindFlora_Main`, is empty in the pack (same entry).
+- Irodori chess (type 6): official `initByParamTable` adds `IrodoriTowerDefensePlay`, whose
+  `init` needs a dungeon scene, the `IrodoriChessMapExcelConfigData` row of its dungeon, a
+  one-player team and the scene's `IrodoriChessDungeonContext` (the selected cards).
+  `IrodoriActivity` sets that context only on `EnterIrodoriChessDungeonReq`, which has no 7.2
+  command id (client recovery, 009), and its controller modules are empty
+  (079#tower-defense-controller-scripts). The building points, selected cards, tower kills,
+  forced foundation towers and tower server global values need that play and 048's unbuilt
+  `FoundationComp`.
+- The client excels both kinds read (`FleurFairDungeonExcelConfigData`'s client columns,
+  `IrodoriChessMapExcelConfigData`, `IrodoriChessGearExcelConfigData` for official
+  `isIrodoriTowerGadget`, the card tables) stay unloaded until a kind reads them (017).
+
 ### Errors
 
 ```rust
@@ -1015,6 +1042,9 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] The mechanicus kind's init, building points and monster pool, for 053 batch 19.
 - [ ] The mechanicus stages, value setters and foundations, and the chess kind with 062's
   `CHESS` activity, once a script inits type 1 or 5 (079#tower-defense-controller-scripts).
+- [ ] The fleur fair kind (type 2), once its dungeon params and controller are recovered
+  (079#fleur-fair-dungeon-params-and-section-execs), and the Irodori chess kind (type 6) with
+  062's `IRODORI` chess state, once `EnterIrodoriChessDungeonReq` has a 7.2 command id.
 - [ ] Char amusement's lent trial avatars (`switch_team`), its activity end call and official
   `onGroupRemove`.
 - [ ] `ScoreUpdate` carries the caller's uid, as official passes `context.uid` to the kind's
@@ -1086,3 +1116,6 @@ None.
   end feeds 050's `MultistageEnded` (group, play index, success; the row's force success) to its
   dungeon, as official `onEnd`. Tests seen failing first. No in-game check: no 7.2 script inits
   type 1.
+- [11-22-2026] (12:08:41) Designed "Fleur fair and Irodori chess kinds" for 053 batch 20 on
+  `feat/script-irodori-fleur-fair`: neither kind is built (server-only dungeon params and an
+  unmapped entry request), so their bindings take official's no-play failure.
