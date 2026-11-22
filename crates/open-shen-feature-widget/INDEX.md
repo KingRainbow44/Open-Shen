@@ -17,8 +17,7 @@ points, detector hints, collectors, background toggles and fireworks.
 - `src/anchor.rs`: Portable waypoints: `anchor_config`, `check_place` (invalid scene, full of
   unexpired anchors, cooldown), `place`, `expire` at login, `on_anchor_op` for the seam's
   `AnchorPointOpReq` (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`.
-  - [ ] **In-game:** once the seam runs `WidgetDoBagReq` and the portable waypoint's kind is
-    recovered, place a portable waypoint, walk away and teleport to it from the map; the waypoint
+  - [ ] **In-game:** once the portable waypoint's kind is recovered, place a portable waypoint, walk away and teleport to it from the map; the waypoint
     gadget stands where the character stood and the teleport lands there.
 - `src/capture.rs`: `match_tags` (official `getWidgetCaptureMonsterMatchTagsSet`): a capture
   widget's non-zero `captureTagArray` tags the monster's capture row also lists.
@@ -60,8 +59,6 @@ points, detector hints, collectors, background toggles and fireworks.
   `ApplyWidgetEffect`), `slot_list`.
   - [ ] **In-game:** equip a widget from the gadget bag into the quick-use slot; the slot icon
     shows it after a relog.
-  - [ ] **In-game:** once the seam runs `ApplyWidgetEffect`, equip a seelie into the
-    attach-avatar slot; it follows the active character, and unequipping it removes it.
 - `src/state.rs`: `WidgetState`, `AnchorPoint`, `DetectorHint`.
 - `src/testing.rs`: Test-only widget rows, a capture row and `Harness` over a hand-built pack.
 - `src/use_plan.rs`: `check_quick_use`, `check_bag_use` (anchor point, bonfire, buff toy and
@@ -70,8 +67,8 @@ points, detector hints, collectors, background toggles and fireworks.
   and rotation, permissions); an anchor point is placed at the avatar, without the group
   cooldown; a gadget creator (official `doAction`) creates, retracts and creates, or retracts, the
   last without the group cooldown.
-  - [ ] **In-game:** once the seam runs `QuickUseWidgetReq`, use a gadget with a cooldown twice
-    in a row; the second use is refused and the cooldown ring counts down.
+  - [ ] **In-game:** `give 220017 2`, slot the gadget builder 220017 in quick use and
+    use it twice in a row; the second use is refused and the cooldown ring counts down.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 widget and
   cooldown group counts, the 25 kinds the legacy names resolve, the gadget builder's config, the
   Sumeru detector and capture nets left without a kind, the teapot 220026's row and gadget config

@@ -580,7 +580,7 @@ Unit tests:
   `a_use_triggers_the_use_widget_quest_trigger` waits on 059.
 - 017 `binout/widget.rs`: `a_widget_gadget_row_reads_its_caps_and_distances`.
 - Game `seam/widget.rs`: `a_non_finite_location_is_a_float_error`,
-  `the_creator_is_refused_outside_world_scenes_and_past_the_player_cap`,
+  `the_creator_is_refused_in_a_dungeon_and_past_the_player_cap`,
   `a_place_beyond_the_destroy_distance_is_too_long`,
   `a_fighting_player_nearby_refuses_a_combat_destroyed_gadget`,
   `the_oldest_widget_gadget_is_the_first_placed`.
