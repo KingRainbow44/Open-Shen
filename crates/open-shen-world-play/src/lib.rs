@@ -1,9 +1,10 @@
-//! Scene-bound minigames: galleries, their kinds and progress, and seal battles.
+//! Scene-bound minigames: galleries, their kinds and progress, seal battles and multistage plays.
 
 pub mod error;
 pub mod events;
 pub mod gallery;
 mod handlers;
+pub mod multistage;
 pub mod seal;
 mod team;
 
@@ -39,6 +40,8 @@ fn build(r: &mut Registrar) {
     r.on_event(gallery::on_avatar_died);
     r.on_event(gallery::on_entered_scene);
     r.on_event(gallery::on_left_scene);
+    r.on_event(multistage::char_amusement::on_left_scene);
+    r.on_event(multistage::char_amusement::on_transfer_finished);
     r.on_event(seal::on_avatar_died);
     r.on_event(seal::on_left_scene);
     r.on_event(seal::on_monster_died);
@@ -56,4 +59,5 @@ fn init(world: &mut World, _: &WorldInit) {
 
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.despawning.push(gallery::on_scene_despawning);
+    hooks.despawning.push(multistage::on_scene_despawning);
 }

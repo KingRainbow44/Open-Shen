@@ -13,9 +13,10 @@ use open_shen_proto::game::{
     PostEnterSceneReq, PostEnterSceneRsp, SceneAvatarInfo, SceneInitFinishReq, SceneInitFinishRsp,
 };
 use open_shen_resources::{
-    AbilityTables, AvatarTables, DropTables, DungeonTables, GadgetRow, GadgetTables, GalleryRow,
+    AbilityTables, ActivityTables, AvatarTables, CharAmusementLevelRow, CharAmusementStageRow,
+    CharAmusementTables, DropTables, DungeonTables, GadgetRow, GadgetTables, GalleryRow,
     ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, WeaponTables,
+    Table as ResourceTable, TrialAvatarRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, FightProp, GadgetId, GroupId, Guid, LifeState, PlayerDieType, SceneId,
@@ -63,7 +64,7 @@ pub(crate) const HANDBALL: GalleryId = GalleryId(9001);
 const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
-/// Group 9 records every gallery and seal event with its params, and holds the seal gadget.
+/// Group 9 records every gallery, seal and multistage event with its params, and holds the seal gadget.
 const CONTROL_SCRIPT: &str = r#"
 gadgets = { { config_id = 91, gadget_id = 70210001, pos = { x = 10, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 } }
 points = { { config_id = 901, pos = { x = 30, y = 5, z = 40 }, rot = { x = 0, y = 180, z = 0 } } }
@@ -76,11 +77,17 @@ triggers = {
     { config_id = 5, name = "leave", event = EventType.EVENT_GALLERY_PLAYER_LEAVE_SCENE, source = "", action = "action_record", trigger_count = 0 },
     { config_id = 6, name = "seal", event = EventType.EVENT_SEAL_BATTLE_END, source = "", action = "action_record", trigger_count = 0 },
     { config_id = 7, name = "decrease", event = EventType.EVENT_SEAL_BATTLE_PROGRESS_DECREASE, source = "", action = "action_record", trigger_count = 0 },
+    { config_id = 10, name = "stage_start", event = EventType.EVENT_SCENE_MULTISTAGE_PLAY_STAGE_START, source = "", action = "action_stage", trigger_count = 0 },
+    { config_id = 11, name = "stage_end", event = EventType.EVENT_SCENE_MULTISTAGE_PLAY_STAGE_END, source = "", action = "action_stage", trigger_count = 0 },
+    { config_id = 12, name = "all_enter", event = EventType.EVENT_CHAR_AMUSEMENT_DUNGEON_ALL_PLAYER_ENTER, source = "", action = "action_stage", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { gadgets = { 91 }, triggers = { "start", "stop", "pre", "pass", "full", "leave", "seal", "decrease" }, rand_weight = 100 } }
+suites = { { gadgets = { 91 }, triggers = { "start", "stop", "pre", "pass", "full", "leave", "seal", "decrease", "stage_start", "stage_end", "all_enter" }, rand_weight = 100 } }
 function action_record(context, evt)
     Record(context, evt.type .. " " .. evt.param1 .. " " .. evt.param2)
+end
+function action_stage(context, evt)
+    Record(context, "stage " .. evt.type .. " " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.source_name)
 end
 "#;
 
@@ -216,6 +223,46 @@ fn galleries() -> Vec<GalleryRow> {
     ]
 }
 
+/// Trial 6003 lends avatar 10000003, 6044 lends 10000044 and 6035 lends 10000035.
+fn trials() -> Vec<TrialAvatarRow> {
+    let trial = |id, avatar_id| TrialAvatarRow {
+        trial_avatar_id: id,
+        trial_avatar_param_list: vec![avatar_id, 90],
+        ..TrialAvatarRow::default()
+    };
+    vec![
+        trial(6003, 10000003),
+        trial(6044, 10000044),
+        trial(6035, 10000035),
+    ]
+}
+
+/// Stage 1 runs levels 9, 11 and 13 on galleries 28009, 28011 and 28013; stage 5 is random.
+pub(crate) fn char_amusement() -> CharAmusementTables {
+    let level = |level_id, gallery_id, trials: &[u32]| CharAmusementLevelRow {
+        level_id,
+        gallery_id,
+        trial_avatar_list: trials.to_vec(),
+        ..CharAmusementLevelRow::default()
+    };
+    let stage = |stage_id, level_list: &[u32]| CharAmusementStageRow {
+        stage_id,
+        level_list: level_list.to_vec(),
+        ..CharAmusementStageRow::default()
+    };
+    let levels = vec![
+        level(9, 28009, &[6003, 6044]),
+        level(11, 28011, &[6035]),
+        level(13, 28013, &[]),
+    ];
+    let stages = vec![stage(1, &[9, 11, 13]), stage(5, &[])];
+    CharAmusementTables {
+        levels: ResourceTable::from_rows("levels", levels).unwrap(),
+        stages: ResourceTable::from_rows("stages", stages).unwrap(),
+        ..CharAmusementTables::default()
+    }
+}
+
 fn pack() -> ResourcePack {
     let seal = GadgetRow {
         id: SEAL_GADGET,
@@ -224,7 +271,14 @@ fn pack() -> ResourcePack {
     };
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(AbilityTables::default());
-    pack.set_avatar(AvatarTables::default());
+    pack.set_avatar(AvatarTables {
+        trials: ResourceTable::from_rows("TrialAvatarExcelConfigData.json", trials()).unwrap(),
+        ..AvatarTables::default()
+    });
+    pack.set_activity(ActivityTables {
+        char_amusement: char_amusement(),
+        ..ActivityTables::default()
+    });
     pack.set_weapon(WeaponTables::default());
     pack.set_item(ItemTables::default());
     pack.set_scene(scene_tables());

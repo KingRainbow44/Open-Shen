@@ -1,7 +1,7 @@
 # Index of `open-shen-world-play/`
 
-The world side of scene minigames (plan 051): galleries with their progress and kinds, and seal
-battles on seal gadgets.
+The world side of scene minigames (plan 051): galleries with their progress and kinds, seal
+battles on seal gadgets, and multistage plays with the char amusement kind.
 
 ## Notes
 
@@ -46,7 +46,27 @@ battles on seal gadgets.
   - [ ] **In-game:** quit a single-player gallery from its in-UI exit button; it stops at once and
     the result screen shows the interrupt result.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-play`, after world-dungeon): the
-  luminance kind, the info notify react system, the subscribers and the despawning hook.
+  luminance kind, the info notify react system, the subscribers and the despawning hooks.
+- `src/multistage/char_amusement.rs`: Official `CharAmusementMultistagePlay` and
+  `CharAmusementDungeonContext`: `CharAmusementContext` on the dungeon scene (`insert_context`
+  from `DungeonScene.team`, `next_level`, `assign_trial_avatars`), `CharAmusementPlay` (levels,
+  galleries, trial avatar ids, preview and gallery counts, cost times, score), the counted
+  stages, the info oneof, `gallery_ids`, `add_score`, `switch_team`'s checks (lending the trial
+  avatars is not built), the all-player-enter event on `TransferFinished` and the
+  `LeftScene` drop.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1`; dungeon
+    5311 (scene 51008) loads, the wait screen names the first minigame (level 9, football
+    gallery 28009) and lists the lent trial avatars, and after the 40 second preview the
+    player is moved into the football room. The trial avatars are not lent yet.
+- `src/multistage/mod.rs`: Official `SceneMultistagePlay` and `SceneMultistagePlayComp`:
+  `MultistageKind` (type 7 only), `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`
+  (official refusals), `find`, `start_stage` (the kind's init first, the stage timer on the
+  scene clock), `end_stage`, `end`, the play and uid values, `MultistagePlayInfoNotify`, the
+  stage end and end notifies, the stage start and end group events and the despawning hook.
+  - [ ] **In-game:** after `actdungeon amusement 1` in dungeon 5311, finish or fail the first
+    minigame; the result shows, the wait screen returns naming level 11 (brick wall gallery
+    28011), and the stage counter on it reads 2.
 - `src/seal.rs`: Official `GadgetSealComp`: `SealBattles` by seal gadget, `start` with
   `SealParams` (keep alive, kill monster; energy charge refused), the one second tick,
   `SealBattleBeginNotify`, `SealBattleProgressNotify`, `SealBattleEndNotify`,
@@ -58,8 +78,9 @@ battles on seal gadgets.
     radius with a 0 of 10 count and a timer counting down from 100 seconds, a kill of the wave
     inside it counts, and at 10 of 10 the seal opens and the four chests around it unlock.
 - `src/team.rs`: `all_dead`, every field avatar of a player dead.
-- `src/testing.rs`: The test world: scene 3 with control group 9 (gallery and seal event probes,
-  a seal gadget, revive point 901), a second world scene, seven gallery rows (a home one, a
-  prepared luminance one and a handball one among them), players entering through the handshake, `wipe_team`.
+- `src/testing.rs`: The test world: scene 3 with control group 9 (gallery, seal and multistage
+  event probes, a seal gadget, revive point 901), a second world scene, seven gallery rows (a
+  home one, a prepared luminance one and a handball one among them), char amusement stages 1
+  and 5 with three trial avatars, players entering through the handshake, `wipe_team`.
 - `tests/pack.rs`: Every gallery type of the pack named by `OPEN_SHEN_TEST_PACK` maps to a kind;
   row 19001's luminance stone params parse.

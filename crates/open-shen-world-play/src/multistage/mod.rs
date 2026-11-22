@@ -1,0 +1,548 @@
+//! Official `SceneMultistagePlayComp` and `SceneMultistagePlay`: plays keyed by group and index.
+
+pub mod char_amusement;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_lua::ScriptEvent;
+use open_shen_proto::game::{
+    MultistagePlayEndNotify, MultistagePlayInfo, MultistagePlayInfoNotify,
+    MultistagePlayStageEndNotify,
+};
+use open_shen_types::{GroupId, Uid};
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::find_group;
+use tracing::warn;
+
+use crate::error::PlayError;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MultistageKind {
+    CharAmusement,
+}
+
+impl MultistageKind {
+    /// Official `createPlay`'s Lua path also builds types 1, 2, 4, 5 and 6, none of them here.
+    pub const fn from_code(code: u32) -> Option<Self> {
+        match code {
+            7 => Some(Self::CharAmusement),
+            _ => None,
+        }
+    }
+
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::CharAmusement => 7,
+        }
+    }
+}
+
+/// On the scene, keyed by group and play index.
+#[derive(Component, Clone, Debug, Default)]
+pub struct SceneMultistagePlays(pub BTreeMap<(GroupId, u32), Entity>);
+
+#[derive(Component, Clone, Debug)]
+pub struct MultistagePlay {
+    pub group: GroupId,
+    pub play_index: u32,
+    pub kind: MultistageKind,
+    pub scene: Entity,
+    pub players: BTreeSet<Uid>,
+    pub stage_type: u32,
+    pub stage_name: String,
+    /// The scene clock's seconds at the stage start.
+    pub begin_s: u32,
+    /// Official keeps the last timed stage's duration while a later stage has none.
+    pub duration_s: u32,
+    stage_ended: bool,
+    uid_values: BTreeMap<Uid, BTreeMap<String, i32>>,
+    timer: Option<TimerId>,
+}
+
+/// Official `initPlay`: refused for no uid, a taken key or a type not built.
+pub fn init(
+    world: &mut World,
+    scene: Entity,
+    group: GroupId,
+    play_index: u32,
+    kind_code: u32,
+    players: BTreeSet<Uid>,
+) -> Result<Entity, PlayError> {
+    if players.is_empty() {
+        return Err(PlayError::NoMultistagePlayers);
+    }
+    if find(world, scene, group, play_index).is_some() {
+        return Err(PlayError::MultistageExists { group, play_index });
+    }
+    let kind = MultistageKind::from_code(kind_code).ok_or(PlayError::MultistageKind(kind_code))?;
+    let play = world
+        .spawn(MultistagePlay {
+            group,
+            play_index,
+            kind,
+            scene,
+            players,
+            stage_type: 0,
+            stage_name: String::new(),
+            begin_s: 0,
+            duration_s: 0,
+            stage_ended: false,
+            uid_values: BTreeMap::new(),
+            timer: None,
+        })
+        .id();
+    world
+        .entity_mut(scene)
+        .entry::<SceneMultistagePlays>()
+        .or_default()
+        .into_mut()
+        .0
+        .insert((group, play_index), play);
+    match kind {
+        MultistageKind::CharAmusement => char_amusement::init(world, play),
+    }
+    Ok(play)
+}
+
+pub fn find(world: &World, scene: Entity, group: GroupId, play_index: u32) -> Option<Entity> {
+    let plays = world.get::<SceneMultistagePlays>(scene)?;
+    plays.0.get(&(group, play_index)).copied()
+}
+
+/// Official `startStage`; `params` are the Lua table's whole number values by key.
+pub fn start_stage(
+    world: &mut World,
+    play: Entity,
+    duration_s: u32,
+    stage_type: u32,
+    name: &str,
+    params: &BTreeMap<String, u32>,
+) -> Result<(), PlayError> {
+    let mut held = world
+        .get_mut::<MultistagePlay>(play)
+        .ok_or(PlayError::MultistageRefused("no play"))?;
+    // Official sets these before the kind's init, so a refused stage keeps them.
+    held.stage_type = stage_type;
+    held.stage_name = name.to_owned();
+    let (kind, scene, old_timer) = (held.kind, held.scene, held.timer);
+    match kind {
+        MultistageKind::CharAmusement => {
+            char_amusement::init_stage(world, play, stage_type, params)?;
+        }
+    }
+    let timer = if duration_s == 0 {
+        old_timer
+    } else {
+        if let Some(old) = old_timer {
+            cancel(world, old);
+        }
+        schedule_stage_timer(world, play, scene, duration_s)
+    };
+    let begin_s = crate::gallery::scene_s(world, scene);
+    let mut held = world
+        .get_mut::<MultistagePlay>(play)
+        .expect("checked above");
+    if timer.is_some() && duration_s != 0 {
+        held.duration_s = duration_s;
+    }
+    held.timer = timer;
+    held.stage_ended = false;
+    held.begin_s = begin_s;
+    match kind {
+        MultistageKind::CharAmusement => char_amusement::on_stage_start(world, play),
+    }
+    notify_stage(world, play);
+    raise_stage_event(world, play, EventType::SceneMultistagePlayStageStart, None);
+    Ok(())
+}
+
+fn schedule_stage_timer(
+    world: &mut World,
+    play: Entity,
+    scene: Entity,
+    secs: u32,
+) -> Option<TimerId> {
+    let spec = TimerSpec {
+        clock: Clock::Game(scene),
+        delay: Duration::from_secs(secs.into()),
+        repeat: Repeat::Once,
+        owner: play,
+        callback: on_stage_timer,
+        payload: play.to_bits(),
+    };
+    schedule(world, spec)
+        .inspect_err(|error| warn!("multistage timer not scheduled, it never fires: {error}"))
+        .ok()
+}
+
+fn on_stage_timer(world: &mut World, fired: Fired) {
+    let play = Entity::from_bits(fired.payload);
+    if let Some(mut held) = world.get_mut::<MultistagePlay>(play) {
+        held.timer = None;
+        end_stage(world, play, true);
+    }
+}
+
+/// Official `endStage`: nothing once the stage ended.
+pub fn end_stage(world: &mut World, play: Entity, success: bool) {
+    let Some(mut held) = world.get_mut::<MultistagePlay>(play) else {
+        return;
+    };
+    if held.stage_ended {
+        return;
+    }
+    held.stage_ended = true;
+    let (kind, scene, group, play_index) = (held.kind, held.scene, held.group, held.play_index);
+    if let Some(timer) = held.timer.take() {
+        cancel(world, timer);
+    }
+    match kind {
+        MultistageKind::CharAmusement => char_amusement::on_stage_end(world, play),
+    }
+    let notify = MultistagePlayStageEndNotify {
+        play_index,
+        group_id: group.0,
+        ..MultistagePlayStageEndNotify::default()
+    };
+    send(
+        world,
+        Recipient::Scene {
+            scene,
+            except: None,
+        },
+        notify,
+    );
+    raise_stage_event(
+        world,
+        play,
+        EventType::SceneMultistagePlayStageEnd,
+        Some(success),
+    );
+}
+
+/// Official `endPlay`: the stage ends, then the play is gone.
+pub fn end(world: &mut World, play: Entity, success: bool) {
+    end_stage(world, play, success);
+    let Some(held) = world.get::<MultistagePlay>(play) else {
+        return;
+    };
+    let (scene, group, play_index) = (held.scene, held.group, held.play_index);
+    let notify = MultistagePlayEndNotify {
+        play_index,
+        group_id: group.0,
+        ..MultistagePlayEndNotify::default()
+    };
+    send(
+        world,
+        Recipient::Scene {
+            scene,
+            except: None,
+        },
+        notify,
+    );
+    if let Some(mut plays) = world.get_mut::<SceneMultistagePlays>(scene) {
+        plays.0.remove(&(group, play_index));
+    }
+    world.despawn(play);
+}
+
+/// Official `setPlayValue`: only a key a kind registered a setter for; char amusement has none.
+pub fn set_value(world: &World, play: Entity, key: &str) -> Result<(), PlayError> {
+    match world.get::<MultistagePlay>(play) {
+        Some(_) => Err(PlayError::NoPlayValueSetter(key.to_owned())),
+        None => Err(PlayError::MultistageRefused("no play")),
+    }
+}
+
+pub fn set_values(
+    world: &World,
+    play: Entity,
+    keys: &BTreeMap<String, u32>,
+) -> Result<(), PlayError> {
+    match keys.keys().next() {
+        Some(key) => set_value(world, play, key),
+        None => Ok(()),
+    }
+}
+
+pub fn set_uid_value(world: &mut World, play: Entity, uid: Uid, key: &str, value: i32) {
+    if let Some(mut held) = world.get_mut::<MultistagePlay>(play) {
+        let values = held.uid_values.entry(uid).or_default();
+        values.insert(key.to_owned(), value);
+    }
+}
+
+/// 0 for a uid or key never set.
+pub fn uid_value(world: &World, play: Entity, uid: Uid, key: &str) -> i32 {
+    world
+        .get::<MultistagePlay>(play)
+        .and_then(|held| held.uid_values.get(&uid)?.get(key).copied())
+        .unwrap_or(0)
+}
+
+/// Refused unless the uid's key was set before.
+pub fn add_uid_value(
+    world: &mut World,
+    play: Entity,
+    uid: Uid,
+    key: &str,
+    delta: i32,
+) -> Result<(), PlayError> {
+    let mut held = world
+        .get_mut::<MultistagePlay>(play)
+        .ok_or(PlayError::MultistageRefused("no play"))?;
+    let value = held
+        .uid_values
+        .get_mut(&uid)
+        .and_then(|values| values.get_mut(key))
+        .ok_or(PlayError::MultistageRefused("uid value never set"))?;
+    *value = value.wrapping_add(delta);
+    Ok(())
+}
+
+/// Official `toClient`.
+fn info(world: &World, play: Entity) -> Option<MultistagePlayInfo> {
+    let held = world.get::<MultistagePlay>(play)?;
+    let mut info = MultistagePlayInfo {
+        play_index: held.play_index,
+        group_id: held.group.0,
+        stage_type: held.stage_type,
+        begin_time: held.begin_s,
+        duration: held.duration_s,
+        play_type: held.kind.code(),
+        ..MultistagePlayInfo::default()
+    };
+    match held.kind {
+        MultistageKind::CharAmusement => char_amusement::fill(world, play, &mut info),
+    }
+    Some(info)
+}
+
+fn notify_stage(world: &mut World, play: Entity) {
+    let Some(scene) = world.get::<MultistagePlay>(play).map(|held| held.scene) else {
+        return;
+    };
+    if let Some(info) = info(world, play) {
+        let notify = MultistagePlayInfoNotify {
+            info: Some(info),
+            ..MultistagePlayInfoNotify::default()
+        };
+        send(
+            world,
+            Recipient::Scene {
+                scene,
+                except: None,
+            },
+            notify,
+        );
+    }
+}
+
+fn notify_player(world: &mut World, play: Entity, uid: Uid) {
+    if let Some(info) = info(world, play) {
+        let notify = MultistagePlayInfoNotify {
+            info: Some(info),
+            ..MultistagePlayInfoNotify::default()
+        };
+        send(world, Recipient::Player(uid), notify);
+    }
+}
+
+/// `param1` the play index, `param2` the stage type, `param3` the success of an end.
+fn raise_stage_event(world: &mut World, play: Entity, kind: EventType, success: Option<bool>) {
+    let Some(held) = world.get::<MultistagePlay>(play) else {
+        return;
+    };
+    let Some(group) = find_group(world, held.scene, held.group) else {
+        return;
+    };
+    let evt = ScriptEvent {
+        param1: held.play_index.into(),
+        param2: held.stage_type.into(),
+        param3: success.map_or(0, i64::from),
+        source_name: held.stage_name.clone(),
+        ..ScriptEvent::default()
+    };
+    raise(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
+}
+
+/// 039's `despawning` hook: the scene takes its plays along with no events.
+pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
+    let Some(plays) = world.get::<SceneMultistagePlays>(scene).cloned() else {
+        return;
+    };
+    for play in plays.0.into_values() {
+        let timer = world
+            .get_mut::<MultistagePlay>(play)
+            .and_then(|mut held| held.timer.take());
+        if let Some(timer) = timer {
+            cancel(world, timer);
+        }
+        world.despawn(play);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::*;
+
+    fn play(harness: &mut Harness) -> Entity {
+        harness.load_control_group();
+        let scene = harness.scene();
+        let players = BTreeSet::from([OWNER]);
+        init(&mut harness.world, scene, CONTROL_GROUP, 1, 7, players).unwrap()
+    }
+
+    #[test]
+    fn init_refuses_no_uid_a_taken_key_and_a_type_not_built() {
+        let mut harness = Harness::new();
+        let scene = harness.scene();
+        let world = &mut harness.world;
+
+        let none = init(world, scene, CONTROL_GROUP, 1, 7, BTreeSet::new());
+        let mechanicus = init(world, scene, CONTROL_GROUP, 1, 1, BTreeSet::from([OWNER]));
+        let made = init(world, scene, CONTROL_GROUP, 1, 7, BTreeSet::from([OWNER])).unwrap();
+        let again = init(world, scene, CONTROL_GROUP, 1, 7, BTreeSet::from([OWNER]));
+        let other = init(world, scene, CONTROL_GROUP, 2, 7, BTreeSet::from([OWNER]));
+
+        assert!(matches!(none, Err(PlayError::NoMultistagePlayers)));
+        assert!(matches!(mechanicus, Err(PlayError::MultistageKind(1))));
+        assert!(matches!(again, Err(PlayError::MultistageExists { .. })));
+        assert!(other.is_ok());
+        assert_eq!(find(world, scene, CONTROL_GROUP, 1), Some(made));
+    }
+
+    #[test]
+    fn a_stage_start_notifies_the_scene_and_raises_the_group_event() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        harness.drain();
+        harness.sequence();
+
+        start_stage(
+            &mut harness.world,
+            play,
+            12,
+            3,
+            "IdleStage_1",
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        harness.settle();
+
+        let sent = harness.sent::<MultistagePlayInfoNotify>();
+        assert_eq!(sent.len(), 1);
+        let scene = harness.scene();
+        assert_eq!(
+            sent[0].0,
+            Recipient::Scene {
+                scene,
+                except: None
+            }
+        );
+        let info = sent[0].1.info.clone().unwrap();
+        assert_eq!(
+            (
+                info.play_index,
+                info.group_id,
+                info.stage_type,
+                info.duration,
+                info.play_type
+            ),
+            (1, CONTROL_GROUP.0, 3, 12, 7)
+        );
+        assert_eq!(harness.sequence(), ["9 stage 78 1 3 0 IdleStage_1"]);
+    }
+
+    #[test]
+    fn the_stage_timer_ends_the_stage_as_a_success_once() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        start_stage(
+            &mut harness.world,
+            play,
+            5,
+            3,
+            "IdleStage_1",
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        harness.settle();
+        harness.drain();
+        harness.sequence();
+
+        harness.advance(Duration::from_secs(6));
+        end_stage(&mut harness.world, play, false);
+        harness.settle();
+
+        assert_eq!(harness.sent::<MultistagePlayStageEndNotify>().len(), 1);
+        assert_eq!(harness.sequence(), ["9 stage 63 1 3 1 IdleStage_1"]);
+    }
+
+    #[test]
+    fn a_later_stage_without_a_duration_keeps_the_last_one() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        let world = &mut harness.world;
+
+        start_stage(world, play, 40, 3, "WaitStage_1", &BTreeMap::new()).unwrap();
+        end_stage(world, play, true);
+        start_stage(world, play, 0, 3, "PlayStage_1", &BTreeMap::new()).unwrap();
+
+        assert_eq!(world.get::<MultistagePlay>(play).unwrap().duration_s, 40);
+    }
+
+    #[test]
+    fn ending_the_play_ends_its_stage_and_unkeys_it() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        start_stage(
+            &mut harness.world,
+            play,
+            0,
+            3,
+            "IdleStage_1",
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        harness.settle();
+        harness.drain();
+        harness.sequence();
+
+        end(&mut harness.world, play, false);
+        harness.settle();
+
+        assert_eq!(harness.sent::<MultistagePlayStageEndNotify>().len(), 1);
+        let ended = harness.sent::<MultistagePlayEndNotify>();
+        assert_eq!(
+            (ended[0].1.play_index, ended[0].1.group_id),
+            (1, CONTROL_GROUP.0)
+        );
+        assert_eq!(harness.sequence(), ["9 stage 63 1 3 0 IdleStage_1"]);
+        let scene = harness.scene();
+        assert_eq!(find(&harness.world, scene, CONTROL_GROUP, 1), None);
+        assert!(harness.world.get_entity(play).is_err());
+    }
+
+    #[test]
+    fn play_values_need_a_setter_and_uid_values_add_only_to_a_set_key() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        let world = &mut harness.world;
+        let keys = BTreeMap::from([("round".to_owned(), 1)]);
+
+        assert!(set_value(world, play, "round").is_err());
+        assert!(set_values(world, play, &keys).is_err());
+        assert!(set_values(world, play, &BTreeMap::new()).is_ok());
+        assert_eq!(uid_value(world, play, OWNER, "coins"), 0);
+        assert!(add_uid_value(world, play, OWNER, "coins", 2).is_err());
+        set_uid_value(world, play, OWNER, "coins", 3);
+        add_uid_value(world, play, OWNER, "coins", -5).unwrap();
+        assert_eq!(uid_value(world, play, OWNER, "coins"), -2);
+        assert!(add_uid_value(world, play, OWNER, "gems", 1).is_err());
+    }
+}
