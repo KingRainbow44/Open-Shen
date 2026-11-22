@@ -38,6 +38,8 @@ pub(crate) const DAY_MS: u64 = 86_400_000;
 pub(crate) const BANNER: u32 = 5072;
 /// A `DIG` with one watcher of its own.
 pub(crate) const OTHER: u32 = 5073;
+/// The `SUMMER_TIME_2_8` whose exhibition series `exhibition.rs` recovers.
+pub(crate) const SUMMER: u32 = 2014;
 pub(crate) const WATCHER: u32 = 15_072_001;
 /// Auto-grant; moves only on `AUTO_PARAM`.
 pub(crate) const AUTO_WATCHER: u32 = 15_072_002;
@@ -106,6 +108,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
         watchers: vec![OTHER_WATCHER],
         ..NewActivityRow::default()
     };
+    let summer = NewActivityRow {
+        activity_id: SUMMER,
+        activity_type: TypeName::Known(NewActivityType::SummerTime28),
+        ..NewActivityRow::default()
+    };
     let cond = |cond_id, items| ActivityCondRow {
         cond_id,
         items,
@@ -164,7 +171,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let tips = vec![tip(PUSH_TIP, BANNER), tip(OTHER_PUSH_TIP, OTHER)];
 
     ActivityTables {
-        activities: Table::from_rows("activities", vec![banner, other]).unwrap(),
+        activities: Table::from_rows("activities", vec![banner, other, summer]).unwrap(),
         conds: Table::from_rows("conds", conds).unwrap(),
         watchers: Table::from_rows("watchers", watchers).unwrap(),
         score_rewards: Table::from_rows(
