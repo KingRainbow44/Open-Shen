@@ -35,7 +35,7 @@ pub fn anchor_config(data: &ResourcePack) -> Option<WidgetConfig> {
         .find(|config| config.kind == Some(WidgetKind::AnchorPoint))
 }
 
-/// Official `checkUseAnchorPoint` past the item check; the seam checks the world is the player's.
+/// Official `checkUseAnchorPoint` past the item check and the own world check of the use.
 pub fn check_place(
     state: &WidgetState,
     config: &WidgetConfig,

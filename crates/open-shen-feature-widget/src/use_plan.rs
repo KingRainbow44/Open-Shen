@@ -29,6 +29,8 @@ pub enum WidgetEffect {
         lasting: Option<Duration>,
         max_in_scene: u32,
         max_by_player: u32,
+        /// The anchor point the gadget stands for; `apply_use` fills it once the anchor is placed.
+        anchor: Option<u32>,
     },
     FindGatherPoint {
         material: ItemId,
@@ -176,6 +178,8 @@ pub struct UseContext<'a> {
     pub scene: SceneId,
     pub avatar_pos: Vec3,
     pub avatar_rot: Vec3,
+    /// Official `isInMyPlayerWorld`: the player's own big world, never a home.
+    pub in_own_world: bool,
     pub permissions: &'a PermissionSet,
 }
 
@@ -295,6 +299,10 @@ fn check_anchor_use(
     cx: &UseContext,
 ) -> Result<WidgetUsePlan, Retcode> {
     let config = anchor::anchor_config(data).ok_or(Retcode::NOT_FOUND_CONFIG)?;
+    if !cx.in_own_world {
+        return Err(Retcode::NOT_IN_SELF_SCENE);
+    }
+
     let state = world
         .get::<WidgetState>(player)
         .cloned()
@@ -311,6 +319,7 @@ fn check_anchor_use(
         lasting: config.lasting,
         max_in_scene: config.max_in_scene,
         max_by_player: config.max_by_player,
+        anchor: None,
     };
     let group = config.group;
     let anchor = AnchorPlacement {
@@ -349,6 +358,7 @@ pub fn effect_of(
                 lasting: config.lasting,
                 max_in_scene: config.max_in_scene,
                 max_by_player: config.max_by_player,
+                anchor: None,
             }
         }
         (WidgetKind::GadgetBuilder | WidgetKind::Bonfire, _) => {
@@ -466,7 +476,7 @@ fn reason_of(kind: WidgetKind) -> ActionReasonType {
 pub fn apply_use(world: &mut World, player: Entity, plan: WidgetUsePlan) -> WidgetEffect {
     let WidgetUsePlan {
         group,
-        effect,
+        mut effect,
         cost,
         anchor,
         kind,
@@ -491,7 +501,10 @@ pub fn apply_use(world: &mut World, player: Entity, plan: WidgetUsePlan) -> Widg
     }
     if let Some(at) = anchor {
         anchor::expire(&mut state, now);
-        anchor::place(&mut state, &at.config, at.scene, at.pos, at.rot, now);
+        let placed = anchor::place(&mut state, &at.config, at.scene, at.pos, at.rot, now);
+        if let WidgetEffect::SpawnGadget { anchor, .. } = &mut effect {
+            *anchor = Some(placed.id);
+        }
         anchor::notify(world, player);
     }
 
@@ -541,6 +554,7 @@ mod tests {
             scene: SceneId(3),
             avatar_pos: AVATAR_POS,
             avatar_rot: AVATAR_ROT,
+            in_own_world: true,
             permissions,
         }
     }
@@ -652,6 +666,7 @@ mod tests {
             lasting: Some(Duration::from_secs(6)),
             max_in_scene: 5,
             max_by_player: 1,
+            anchor: None,
         };
         assert_eq!(effect, spawn);
         assert_eq!(harness.count(BUILDER), 1);
@@ -744,18 +759,38 @@ mod tests {
         let plan = check_bag(&harness, &bag(WAYPOINT, Some(far_off))).unwrap();
         let effect = apply_use(&mut harness.world, harness.player, plan);
 
-        let WidgetEffect::SpawnGadget { pos, rot, .. } = effect else {
+        let WidgetEffect::SpawnGadget {
+            pos, rot, anchor, ..
+        } = effect
+        else {
             panic!("{effect:?}");
         };
         assert_eq!((pos, rot), (AVATAR_POS, AVATAR_ROT));
         let anchors = harness.state().anchors;
         assert_eq!(anchors.len(), 1);
+        assert_eq!(anchor, Some(anchors[0].id));
         assert_eq!(
             (anchors[0].scene, anchors[0].pos, anchors[0].rot),
             (SceneId(3), AVATAR_POS, AVATAR_ROT)
         );
         assert_eq!(harness.count(WAYPOINT), 0);
         assert!(harness.sent_of::<WidgetCoolDownNotify>().is_empty());
+    }
+
+    #[test]
+    fn an_anchor_point_outside_the_players_own_world_is_refused() {
+        let mut harness = Harness::new();
+        harness.give(WAYPOINT, 1);
+        let permissions = PermissionSet::empty();
+        let visiting = UseContext {
+            in_own_world: false,
+            ..context(&permissions)
+        };
+
+        let req = bag(WAYPOINT, None);
+        let checked = check_bag_use(&harness.world, harness.player, &req, &visiting);
+
+        assert_eq!(checked.err(), Some(Retcode::NOT_IN_SELF_SCENE));
     }
 
     #[test]
