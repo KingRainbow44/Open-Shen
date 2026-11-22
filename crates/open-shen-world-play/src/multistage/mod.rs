@@ -307,6 +307,9 @@ pub fn end(world: &mut World, play: Entity, success: bool) {
         return;
     };
     let (scene, group, play_index) = (held.scene, held.group, held.play_index);
+    if held_kind(world, play) == Some(MultistageKind::HideAndSeek) {
+        hide_and_seek::on_end(world, play);
+    }
     let notify = MultistagePlayEndNotify {
         play_index,
         group_id: group.0,
@@ -320,9 +323,6 @@ pub fn end(world: &mut World, play: Entity, success: bool) {
         },
         notify,
     );
-    if held_kind(world, play) == Some(MultistageKind::HideAndSeek) {
-        hide_and_seek::on_end(world, play);
-    }
     if let Some(mut plays) = world.get_mut::<SceneMultistagePlays>(scene) {
         plays.0.remove(&(group, play_index));
     }
