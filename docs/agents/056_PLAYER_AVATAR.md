@@ -1179,13 +1179,16 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 
 ## Tasks
 
-- [ ] 017 rows for avatar, depot, skill, proud skill, talent, costume, fetter, expedition, trial,
-  set and affix tables; the `OpenConfigTable` loader over `BinOutput/Talent`.
+- [x] 017 rows for avatar, depot, skill, proud skill, talent, costume, fetter, expedition, trial,
+  set and affix tables; the `OpenConfigTable` loader over `BinOutput/Talent`. Built:
+  `crates/open-shen-resources/src/excel/{avatar,item}.rs` and `binout/talent.rs`.
   - [x] M4: avatar level, promote cost and caps, material use, weapon type, artifact equip type,
     rank and set, artifact level, set and equip affix rows.
   - [x] Fetter level, card and entry rows (five files), expedition rows, the costume
     `isDefaultUnlock` column, the avatar identity type, the costume and talent material item ops.
-- [ ] `mod.rs`, `equip/mod.rs` types; `props.rs` pure functions with golden tests first.
+- [x] `mod.rs`, `equip/mod.rs` types; `props.rs` pure functions with golden tests first. Built:
+  `crates/open-shen-player-core/src/avatar/{mod,props}.rs`,
+  `crates/open-shen-player-core/src/equip/mod.rs`.
   - [x] M4: `EquipSlot`, `WearPlan`, `TakeoffPlan`; `equip_props` (weapon refinement affix,
     artifact main and sub stats, set bonuses), `active_set_affixes`, `rebuild_equip`.
   - [x] The `SkillDepot` source: `depot_abilities`, `rebuild_depot` on obtain and `Spawned`.
@@ -1193,7 +1196,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [x] `level.rs`: golden tests, then upgrade, promote, rewards and handlers.
   - [x] M4: exp walk, `check_upgrade` and `upgrade`, `check_promote` and `promote`, the
     `AvatarPromoteReq` handler, `ProudSkillChangeNotify` through `WorldAvatarView`.
-- [ ] `skill.rs`: tests, then skill upgrade, talent unlock, extra levels.
+- [x] `skill.rs`: tests, then skill upgrade, talent unlock, extra levels. Built:
+  `crates/open-shen-player-core/src/avatar/skill.rs`.
   - [x] M4: skill upgrade, talent unlock and extra levels in `skill.rs`; the open configs are
     017's `OpenConfigTable`, resolved into the `Talent` source by `props.rs`.
 - [ ] `equip/mod.rs`: swap tests, then `check_wear`, `wear`, `check_takeoff`, `takeoff`.
@@ -1207,7 +1211,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
     skills and the dead avatar (152) check; the friendship refresh on quest, point and promote
     changes; the `PlayerEventKind` variants `FetterLevelUp`, `CostumeObtained`, `CostumeChanged`,
     `ExpeditionStarted`, `ExpeditionFinished` (`event.rs`, outside this branch's scope).
-- [ ] `trial.rs`: tests, then grants and removal.
+- [x] `trial.rs`: tests, then grants and removal. Built:
+  `crates/open-shen-player-core/src/avatar/trial.rs`.
 - [ ] M4: the 7.2-only messages into base with stable command ids (008); 018 name map entries for
   the extra level keys; `skin.rs` and the extra level: tests, then code and handlers.
   - [x] the weapon skin and trace effect messages; trace effects in `skin.rs`.
@@ -1215,8 +1220,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   that lends one); hand 057 and 062 the contract.
   - [x] `mirror.rs` and `MirrorBin`: `snapshot`, `mirror_of`, `remove_kind`, saved and redressed
     on load. Open: the first caller and the 057 and 062 contract.
-- [ ] `info.rs`: `avatar_info`, `avatar_data_notify`, `notify_all`.
-- [ ] `persist.rs`: golden and fix-up tests, then `AVATARS`.
+- [x] `info.rs`: `avatar_info`, `avatar_data_notify`, `notify_all`. Built:
+  `crates/open-shen-player-core/src/avatar/info.rs`.
+- [x] `persist.rs`: golden and fix-up tests, then `AVATARS`. Built:
+  `crates/open-shen-player-core/src/avatar/persist.rs`.
   - [x] M4: worn artifacts in `AvatarBin.relic_guids` (10), linked by `EquipType`.
   - [x] The equipment link, traveler depot and mirror round trip tests.
 - [ ] Record the in-game items; run the full gate.
@@ -1820,3 +1827,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [11-22-2026] (04:36:32) On `feat/script-multistage-char-amusement-bindings`:
   `TrialGrant::Activity` (reason 13) as designed under "Trial avatars", never saved and left
   alone by the quest cleanup. Tests seen failing first.
+- [11-22-2026] (11:10:59) Task boxes synced with main: the 017 avatar rows and `OpenConfigTable`
+  (`crates/open-shen-resources/src/excel/avatar.rs`, `binout/talent.rs`), the types and `props.rs`,
+  `skill.rs`, `trial.rs`, `info.rs` and `persist.rs` ticked, each under
+  `crates/open-shen-player-core/src/avatar/`. Left open: `equip/mod.rs` (trial equipment and the
+  react system on 055 upgrades), the depot and fashion task (flycloaks, expedition extras,
+  friendship refresh, the five events), levels 95 to 100 (the `AvatarInfo` field is unrecovered, 009
+  open question 3), `mirror.rs` (no caller or 057 and 062 contract yet), and the in-game items and
+  full gate task. Docs only.
