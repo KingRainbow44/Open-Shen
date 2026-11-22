@@ -965,7 +965,7 @@ entry, set through admin):
     `SignInInfoReq`.
 - [x] `stubs.rs`: the pair list from the base schema, the coverage test, then `register_stubs`.
 - [x] Create `crates/open-shen-feature-activity/INDEX.md` with the in-game items; full gate.
-- [ ] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
+- [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
   `push_tips` (save field 16) and the info list, as designed under "Schedule reads and push
   tips"; 017's push tips and treasure seelie rows; tests first.
 
@@ -1053,3 +1053,9 @@ None.
 - [11-21-2026] (21:04:46) Review fixes: the `SignInInfoReq` bullet, Packets, Tests and Tasks say
   it is answered; a task sends `OpActivityStateNotify` once sign-in schedules exist, and the
   sign-in in-game checks wait on it and expect an empty response body.
+- [11-21-2026] (23:08:42) On `feat/script-activity-schedule-reads`, for 053's activity bindings
+  (human, 2026-11-21: every `ScriptLib` function): `ActivityCalendar::schedule`,
+  `schedule_day_index` and `push_tips::record` with the record's `push_tips` (save field 16) and
+  `ActivityInfo.activity_push_tips_data_list`, as designed under "Schedule reads and push tips";
+  017's push tips and treasure seelie rows. Tests seen failing on `todo!()` first. Not built: tips
+  started by a finished watcher, and `ActivityReadPushTipsReq`, which has no 7.2 command id.

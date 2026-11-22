@@ -1173,3 +1173,6 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   `open_shen_script_world_play::PLUGIN` after `script-world-dungeon`, and
   `script-feature-exploration` registers its plugin after `feature-exploration`, in
   `stock_plugins`; `the_stock_registry_registers_the_seam_last` lists both under their features.
+- [11-21-2026] (23:07:51) The game's `script-feature-activity` feature registers
+  `open_shen_script_feature_activity::PLUGIN` after `feature-activity` in `stock_plugins`;
+  `the_stock_registry_registers_the_seam_last` lists it under its feature.

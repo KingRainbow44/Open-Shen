@@ -1842,11 +1842,11 @@ their modules to it. Its `PLUGIN` (`script-feature-activity`) adds the core's an
 - Tests (`activity.rs`, through Lua on a world from the real plugins, the owner restored, group 7
   loaded, a calendar with one `SUMMER_TIME_2_8` schedule, one push tip and one seelie region on
   group 7):
-  `get_activity_open_and_close_time_answers_the_schedule_window_in_seconds_and_empty_without_it`,
-  `get_activity_day_index_counts_reset_days_from_the_begin_and_0_before_it_or_without_it`,
+  `open_and_close_time_answers_the_window_in_seconds_and_empty_without_the_schedule`,
+  `day_index_counts_reset_days_from_the_begin_and_0_before_it_or_without_the_schedule`,
   `try_record_activity_push_tips_answers_0_once_and_minus_one_after`,
   `try_record_activity_push_tips_is_minus_one_for_an_unknown_tip_or_a_closed_activity`,
-  `get_treasure_seelie_day_reads_the_row_of_the_group_and_minus_one_for_another`.
+  `treasure_seelie_day_reads_the_row_of_the_group_and_minus_one_for_another`.
 - In-game, on `activity.rs` in the crate's `INDEX.md`: the Oceanid fight of group 133102769
   (scene 3) under schedule 5020001, the scene 9 push tip region of group 199001071 under a
   `SUMMER_TIME_2_8` schedule, and a treasure seelie region group (waits on its dynamic group
@@ -2149,7 +2149,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] Stage 6: `open-shen-script-world-play` and `open-shen-script-feature-exploration`, as
   designed under "M8 play bindings" and "M8 exploration bindings", with their facade and game
   features; the core exports `refresh_group`; tests first.
-- [ ] `open-shen-script-feature-activity` with `GetActivityOpenAndCloseTimeByScheduleId`,
+- [x] `open-shen-script-feature-activity` with `GetActivityOpenAndCloseTimeByScheduleId`,
   `GetActivityDayIndexByScheduleId`, `TryRecordActivityPushTips` and
   `GetTreasureSeelieDayByGroupId`, as designed under "M8 activity bindings", with its facade and
   game features; tests first.
@@ -2819,3 +2819,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
   timing floats, which the 7.2 client reads as the camera template's own timing (0 made every
   template look instant); test `a_template_camera_look_leaves_its_timing_to_the_template`. No Lua
   key overrides them: official 3.4 reads none and no pack call passes one.
+- [11-21-2026] (23:08:42) On `feat/script-activity-schedule-reads`:
+  `open-shen-script-feature-activity` created and `GetActivityOpenAndCloseTimeByScheduleId`,
+  `GetActivityDayIndexByScheduleId`, `TryRecordActivityPushTips` and
+  `GetTreasureSeelieDayByGroupId` bound, as designed under "M8 activity bindings", each against
+  official 3.4 `script_lib.cpp`, with the `script-feature-activity` facade and game features.
+  Agent picks: the schedule reads use 062's operator calendar for the server-only schedule table
+  (079), and a refused push tip or unknown seelie group logs as a bad argument. The five binding
+  tests seen failing on `todo!()` first; three unticked in-game checks on `activity.rs`, not run.
