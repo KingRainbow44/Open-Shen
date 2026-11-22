@@ -1,4 +1,6 @@
-use open_shen_types::{AvatarId, ElementType, GadgetId, GroupId, SceneId, SceneType};
+use open_shen_types::{
+    AvatarId, ElementType, GadgetId, GroupId, SceneId, SceneType, TimeZone, UnixMillis,
+};
 use serde::{Deserialize, Deserializer};
 
 use crate::table::Row;
@@ -284,22 +286,24 @@ pub enum RefreshType {
 
 const DAY_SECS: i64 = 86_400;
 const WEEK_SECS: i64 = 604_800;
-/// The epoch was a Thursday; official `getWeekTime` shifts by three days so weeks start Monday.
-const MONDAY_SHIFT_SECS: i64 = 259_200;
 
 impl RefreshPolicyRow {
     /// Official `getNextRefreshTimeAndRefreshInterval`, unix seconds; None never comes.
-    pub fn next_refresh(&self, last_secs: i64, utc_offset_minutes: i16) -> Option<i64> {
+    pub fn next_refresh(&self, last_secs: i64, zone: TimeZone) -> Option<i64> {
         let first = i64::from(*self.time.first()?);
-        let offset = i64::from(utc_offset_minutes) * 60;
-        let day_begin = last_secs - (offset + last_secs).rem_euclid(DAY_SECS);
-        let week_begin = last_secs - (offset + last_secs + MONDAY_SHIFT_SECS).rem_euclid(WEEK_SECS);
+        let last = UnixMillis(u64::try_from(last_secs).unwrap_or(0).saturating_mul(1000));
+        let local = zone.to_local(last).div_euclid(1000);
+        let day_begin = zone.local_day(last, 0) * DAY_SECS;
+        let week_begin = zone.monday(last, 0) * DAY_SECS;
+        let instant = |local_secs: i64| zone.from_local(local_secs * 1000).as_secs() as i64;
 
         match self.refresh_type {
             RefreshType::Interval => Some(last_secs + first),
-            RefreshType::Daily => Some(next_point(&self.time, last_secs, day_begin, DAY_SECS)),
-            RefreshType::Weekly => Some(next_point(&self.time, last_secs, week_begin, WEEK_SECS)),
-            RefreshType::DayBeginInterval => Some(day_begin + DAY_SECS * first),
+            RefreshType::Daily => Some(instant(next_point(&self.time, local, day_begin, DAY_SECS))),
+            RefreshType::Weekly => Some(instant(next_point(
+                &self.time, local, week_begin, WEEK_SECS,
+            ))),
+            RefreshType::DayBeginInterval => Some(instant(day_begin + DAY_SECS * first)),
             RefreshType::None | RefreshType::Unknown => None,
         }
     }
@@ -591,6 +595,10 @@ mod tests {
         serde_json::from_str(json).unwrap()
     }
 
+    fn shanghai() -> TimeZone {
+        "Asia/Shanghai".parse().unwrap()
+    }
+
     /// 2023-11-14 22:13:20 UTC, a Tuesday.
     const LAST: i64 = 1_700_000_000;
     const MIDNIGHT_UTC: i64 = 1_699_920_000;
@@ -614,7 +622,7 @@ mod tests {
     #[test]
     fn an_interval_policy_refreshes_its_period_after_the_last_refresh() {
         let row = policy(r#"{"id": 1001, "time": "43200", "type": "REFRESH_INTERVAL"}"#);
-        assert_eq!(row.next_refresh(LAST, 480), Some(LAST + 43_200));
+        assert_eq!(row.next_refresh(LAST, shanghai()), Some(LAST + 43_200));
     }
 
     #[test]
@@ -623,12 +631,15 @@ mod tests {
         let early = policy(r#"{"id": 1, "time": "14400;86000", "type": "REFRESH_DAILY"}"#);
 
         assert_eq!(
-            row.next_refresh(LAST, 0),
+            row.next_refresh(LAST, TimeZone::default()),
             Some(MIDNIGHT_UTC + DAY_SECS + 14_400)
         );
-        assert_eq!(early.next_refresh(LAST, 0), Some(MIDNIGHT_UTC + 86_000));
         assert_eq!(
-            row.next_refresh(LAST, 480),
+            early.next_refresh(LAST, TimeZone::default()),
+            Some(MIDNIGHT_UTC + 86_000)
+        );
+        assert_eq!(
+            row.next_refresh(LAST, shanghai()),
             Some(MIDNIGHT_UTC + DAY_SECS - 28_800 + 14_400 + DAY_SECS)
         );
     }
@@ -638,9 +649,12 @@ mod tests {
         let row = policy(r#"{"id": 800001, "time": "14400;360000", "type": "REFRESH_WEEKlY"}"#);
         let after = policy(r#"{"id": 2, "time": "14400", "type": "REFRESH_WEEKlY"}"#);
 
-        assert_eq!(row.next_refresh(LAST, 0), Some(MONDAY_UTC + 360_000));
         assert_eq!(
-            after.next_refresh(LAST, 0),
+            row.next_refresh(LAST, TimeZone::default()),
+            Some(MONDAY_UTC + 360_000)
+        );
+        assert_eq!(
+            after.next_refresh(LAST, TimeZone::default()),
             Some(MONDAY_UTC + WEEK_SECS + 14_400)
         );
     }
@@ -648,7 +662,10 @@ mod tests {
     #[test]
     fn a_day_begin_interval_counts_whole_days_from_local_midnight() {
         let row = policy(r#"{"id": 800002, "time": "3", "type": "REFRESH_DAYBEGIN_INTERVAL"}"#);
-        assert_eq!(row.next_refresh(LAST, 0), Some(MIDNIGHT_UTC + 3 * DAY_SECS));
+        assert_eq!(
+            row.next_refresh(LAST, TimeZone::default()),
+            Some(MIDNIGHT_UTC + 3 * DAY_SECS)
+        );
     }
 
     #[test]
@@ -657,8 +674,8 @@ mod tests {
         let empty = policy(r#"{"id": 3, "time": "", "type": "REFRESH_INTERVAL"}"#);
         let four = policy(r#"{"id": 990110, "time": "1", "type": "REFRESH_DAY_FOUR_INTERVAL"}"#);
 
-        assert_eq!(blank.next_refresh(LAST, 0), None);
-        assert_eq!(empty.next_refresh(LAST, 0), None);
-        assert_eq!(four.next_refresh(LAST, 0), None);
+        assert_eq!(blank.next_refresh(LAST, TimeZone::default()), None);
+        assert_eq!(empty.next_refresh(LAST, TimeZone::default()), None);
+        assert_eq!(four.next_refresh(LAST, TimeZone::default()), None);
     }
 }

@@ -63,17 +63,16 @@ pub fn current(
 
 /// Each detail's open instant, in excel order.
 fn opens(row: &TowerScheduleRow, rules: DailyRules) -> Vec<UnixMillis> {
-    let offset = rules.utc_offset_minutes;
     row.schedules
         .iter()
-        .map(|detail| detail.open_time.at_offset(offset))
+        .map(|detail| detail.open_time.in_zone(rules.timezone))
         .collect()
 }
 
 /// The first detail's open and the close; `None` for a row with no detail.
 fn window(row: &TowerScheduleRow, rules: DailyRules) -> Option<(UnixMillis, UnixMillis)> {
     let start = *opens(row, rules).first()?;
-    Some((start, row.close_time.at_offset(rules.utc_offset_minutes)))
+    Some((start, row.close_time.in_zone(rules.timezone)))
 }
 
 /// `shift` moves every detail's open time with an override's start.
@@ -231,10 +230,7 @@ mod tests {
     use crate::testing::*;
 
     fn utc() -> DailyRules {
-        DailyRules {
-            reset_hour: 4,
-            utc_offset_minutes: 0,
-        }
+        DailyRules::default()
     }
 
     fn floor_ids(sched: &CurrentSchedule) -> Vec<u32> {
@@ -336,11 +332,11 @@ mod tests {
     }
 
     #[test]
-    fn the_daily_rules_offset_shifts_every_window() {
+    fn the_daily_rules_time_zone_shifts_every_window() {
         let tables = tower_tables();
         let east = DailyRules {
             reset_hour: 4,
-            utc_offset_minutes: 480,
+            timezone: "Asia/Shanghai".parse().unwrap(),
         };
         let eight_hours = 8 * 3_600_000;
 

@@ -6,7 +6,7 @@ use open_shen_types::{ItemId, UnixMillis};
 
 use super::refresh::{RefreshCycle, periods_passed};
 
-/// The row's window at the region offset; `None` on a side the row leaves open.
+/// The row's window in the region's time zone; `None` on a side the row leaves open.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Window {
     pub begin: Option<UnixMillis>,
@@ -15,7 +15,7 @@ pub struct Window {
 
 impl Window {
     pub fn of(row: &ShopGoodsRow, rules: DailyRules) -> Self {
-        let instant = |time: LocalTime| time.at_offset(rules.utc_offset_minutes);
+        let instant = |time: LocalTime| time.in_zone(rules.timezone);
         Self {
             begin: row.begin_time.map(instant),
             end: row.end_time.map(instant),
@@ -60,13 +60,14 @@ pub fn selling_item(
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{LocalTime, ShopRefreshType};
+    use open_shen_types::TimeZone;
 
     use super::*;
 
     const LIST: [ItemId; 3] = [ItemId(1020), ItemId(1032), ItemId(1014)];
 
     fn at(text: &str) -> UnixMillis {
-        LocalTime::parse(text).unwrap().at_offset(0)
+        LocalTime::parse(text).unwrap().in_zone(TimeZone::default())
     }
 
     fn monthly() -> ShopGoodsRow {

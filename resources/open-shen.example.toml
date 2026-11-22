@@ -127,7 +127,8 @@ auto_pass_hours = 72
 
 # The region's time zone: 4 am resets and a friend's "Today" or days offline use its midnights.
 [game.daily]
-utc_offset_minutes = 0
+# Any IANA name. Official America regions run UTC-5 all year; use Etc/GMT+5 for that.
+timezone = "UTC"
 
 [game.dungeon]
 single_only_in_co_op = false

@@ -1,6 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ServerTimeNotify;
-use open_shen_types::UnixMillis;
+use open_shen_types::{TimeZone, UnixMillis};
 use tracing::{error, warn};
 
 use super::audit;
@@ -21,25 +21,26 @@ pub struct FirstLoginToday;
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DailyRules {
     pub reset_hour: u8,
-    pub utc_offset_minutes: i16,
+    pub timezone: TimeZone,
 }
 
 impl Default for DailyRules {
     fn default() -> Self {
         Self {
             reset_hour: 4,
-            utc_offset_minutes: 0,
+            timezone: TimeZone::default(),
         }
     }
 }
 
-const DAY_MS: i64 = 86_400_000;
-
 /// The first reset boundary strictly after `now`.
 pub fn next_boundary(now: UnixMillis, rules: DailyRules) -> UnixMillis {
-    let day = boundary_day(now, rules) + 1;
-    let local = day * DAY_MS + reset_ms(rules);
-    UnixMillis((local - offset_ms(rules)).max(0) as u64)
+    boundary_of(boundary_day(now, rules) + 1, rules)
+}
+
+/// The last reset boundary at or before `at`.
+pub fn last_boundary(at: UnixMillis, rules: DailyRules) -> UnixMillis {
+    boundary_of(boundary_day(at, rules), rules)
 }
 
 /// Whole boundaries crossed in `(last, now]`.
@@ -50,18 +51,17 @@ pub fn boundaries_crossed(last: UnixMillis, now: UnixMillis, rules: DailyRules) 
 
 /// Calendar month, `year * 12 + month`, of the local date at `at`.
 pub(crate) fn local_month(at: UnixMillis, rules: DailyRules) -> u32 {
-    let days = (at.0 as i64 + offset_ms(rules)).div_euclid(DAY_MS);
-    let (year, month) = civil_year_month(days);
+    let (year, month) = civil_year_month(rules.timezone.local_day(at, 0));
     (year * 12 + i64::from(month)).max(0) as u32
 }
 
 /// Index of the last boundary at or before `at`, counted in local days.
 fn boundary_day(at: UnixMillis, rules: DailyRules) -> i64 {
-    (at.0 as i64 + offset_ms(rules) - reset_ms(rules)).div_euclid(DAY_MS)
+    rules.timezone.local_day(at, reset_ms(rules))
 }
 
-fn offset_ms(rules: DailyRules) -> i64 {
-    i64::from(rules.utc_offset_minutes) * 60_000
+fn boundary_of(day: i64, rules: DailyRules) -> UnixMillis {
+    rules.timezone.day_start(day, reset_ms(rules))
 }
 
 fn reset_ms(rules: DailyRules) -> i64 {
@@ -100,7 +100,7 @@ fn refresh(world: &mut World, player: Entity) -> u32 {
     let Some(reset) = world.get::<DailyReset>(player).copied() else {
         return 0;
     };
-    let last_boundary = UnixMillis(next_boundary(now, rules).0.saturating_sub(DAY_MS as u64));
+    let last_boundary = last_boundary(now, rules);
     if reset.last_boundary > last_boundary {
         warn!(
             "daily reset of {player} was at {} ms, after now; the clock went back",
@@ -186,7 +186,7 @@ mod tests {
     }
 
     #[test]
-    fn next_boundary_is_four_in_the_morning_at_the_configured_offset() {
+    fn next_boundary_is_four_in_the_morning_in_the_configured_zone() {
         let utc = DailyRules::default();
         assert_eq!(next_boundary(MIDNIGHT, utc), hours(MIDNIGHT, 4));
         assert_eq!(next_boundary(hours(MIDNIGHT, 4), utc), hours(MIDNIGHT, 28));
@@ -194,14 +194,35 @@ mod tests {
 
         let asia = DailyRules {
             reset_hour: 4,
-            utc_offset_minutes: 8 * 60,
+            timezone: "Asia/Shanghai".parse().unwrap(),
         };
         assert_eq!(next_boundary(MIDNIGHT, asia), hours(MIDNIGHT, 20));
         let america = DailyRules {
             reset_hour: 4,
-            utc_offset_minutes: -5 * 60,
+            timezone: "Etc/GMT+5".parse().unwrap(),
         };
         assert_eq!(next_boundary(MIDNIGHT, america), hours(MIDNIGHT, 9));
+    }
+
+    #[test]
+    fn the_reset_stays_at_four_local_across_both_dst_changes() {
+        let new_york = DailyRules {
+            reset_hour: 4,
+            timezone: "America/New_York".parse().unwrap(),
+        };
+        // 2026-03-08 and 2026-11-01, 00:00 UTC; New York springs forward, then falls back.
+        let spring = UnixMillis(1_772_928_000_000);
+        let fall = UnixMillis(1_793_491_200_000);
+
+        assert_eq!(last_boundary(spring, new_york), hours(spring, 9 - 24));
+        assert_eq!(next_boundary(spring, new_york), hours(spring, 8));
+        assert_eq!(next_boundary(hours(spring, 8), new_york), hours(spring, 32));
+        assert_eq!(last_boundary(fall, new_york), hours(fall, 8 - 24));
+        assert_eq!(next_boundary(fall, new_york), hours(fall, 9));
+        assert_eq!(
+            boundaries_crossed(hours(fall, 8 - 24), hours(fall, 9), new_york),
+            1
+        );
     }
 
     #[test]
@@ -371,14 +392,14 @@ mod tests {
     }
 
     #[test]
-    fn local_month_follows_the_offset() {
+    fn local_month_follows_the_zone() {
         let utc = DailyRules::default();
         assert_eq!(local_month(NOW, utc), 2026 * 12 + 11);
         let new_year_utc = UnixMillis(1_798_761_600_000);
         assert_eq!(local_month(new_year_utc, utc), 2027 * 12 + 1);
         let behind = DailyRules {
             reset_hour: 4,
-            utc_offset_minutes: -60,
+            timezone: "Etc/GMT+1".parse().unwrap(),
         };
         assert_eq!(local_month(new_year_utc, behind), 2026 * 12 + 12);
     }

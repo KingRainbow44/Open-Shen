@@ -104,7 +104,7 @@ The game server: world tasks, login and save, offline operations.
   `[game.coop]`, login's `AutoBorn` from `[game.debug]`, `SceneLayouts`, `VisionTable`,
   `GroupScripts` (with every scene's `SceneDummyPoints`, a broken dummy point file refusing the
   start, and world-group's `OverlayGroups` when built), world-group's `RefreshZone` from
-  `[game.daily] utc_offset_minutes`, the process's one `QuestExecFailures` and, with
+  `[game.daily] timezone`, the process's one `QuestExecFailures` and, with
   `feature-activity`, the builder's one `ActivityKinds` cloned into every world), `pack_areas` (`Area::ALL`, plus `Area::WorldSpawns` with `world_spawns` on),
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),

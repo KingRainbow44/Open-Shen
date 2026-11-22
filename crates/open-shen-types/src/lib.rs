@@ -29,4 +29,4 @@ pub use math::{Vec2, Vec3};
 pub use permission::{PermissionError, PermissionNode, PermissionSet};
 pub use retcode::Retcode;
 pub use session::{ClientSeq, CloseReason};
-pub use time::UnixMillis;
+pub use time::{TimeZone, UnixMillis, UnknownTimeZone};

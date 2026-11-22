@@ -1309,7 +1309,7 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
   `SceneTimer::startS`). A scene holds one pending look (official `camera_look_timer_ptr_`,
   a `PendingCameraLook` component here); a second delayed look while one waits is -1. The
   timer clears it when it fires.
-- The region offset is player-core's `DailyRules::utc_offset_minutes` (official
+- The region offset is player-core's `DailyRules::timezone` at the current instant (official
   `TimeUtils::gmtoff`); a world without the resource reads 0.
 - `GetPlayerItemNum` is official's: -1 when `findOnlinePlayer` fails (`NoPlayer`), -1 when
   `ItemExcelConfigMgr::findItemConfig` has no row (`NoItem`: the material, weapon, reliquary

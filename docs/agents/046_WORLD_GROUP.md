@@ -513,7 +513,7 @@ monster never comes back, since only a refresh clears the dead records.
    An expired group picks again as if nothing were stored, sets `last_refresh` to now, and runs
    `cleanBin` even when the pick lands on the same suite (official `Group::init`). A
    `refresh_id` without a row, an empty `time`, and the 7.2-only or unknown types never expire
-   (agent). Daily and weekly points count days in `RefreshZone { utc_offset_minutes }` (official
+   (agent). Daily and weekly points count days in `RefreshZone { timezone }` (official
    `TimeUtils::gmtoff`), read as UTC while the resource is absent (agent).
 4. Initialise variables missing from the store with their script values.
 5. Create the suite (`suite::create`, below), which spawns members and raises their create events.
@@ -1797,7 +1797,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [x] Integration tests against a hand-written pack, in `src/open-shen-game/tests/groups.rs`
   (world-group cannot dev-depend on world-gadget, which depends on it).
 - [x] `RefreshPolicyExcelConfigData` in 017, then the `refresh_id` step of `load_group`.
-- [x] The game inserts `RefreshZone` from its day zone (`[game.daily] utc_offset_minutes`), so
+- [x] The game inserts `RefreshZone` from its day zone (`[game.daily] timezone`), so
   daily and weekly policies count days there and not in UTC.
 - [x] `GroupOrigin::Overlay` and `OverlayGroups` in `load.rs`, the load side of 049's
   `WorldSpawns` overlay (tests in world-gadget's `world_spawns.rs`).

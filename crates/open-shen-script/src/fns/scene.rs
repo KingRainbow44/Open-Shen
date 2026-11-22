@@ -5,7 +5,7 @@ use open_shen_lua::ScriptEvent;
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_proto::game::CutSceneExtraParam;
-use open_shen_types::{SceneId, Uid, Vec2};
+use open_shen_types::{SceneId, TimeZone, Uid, Vec2};
 use open_shen_world_group::api::{find_or_load_group, notify_lua};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::GroupTarget;
@@ -306,17 +306,18 @@ fn get_server_time_by_date(
     cx: &mut ScriptCx,
     (year, month, day): (i32, i32, i32),
 ) -> Result<i64, ScriptError> {
-    let offset = gmt_offset_secs(cx.world);
-    let secs = local_midnight(year, month, day, offset).map_or(0, |secs| secs as u32);
+    let zone = time_zone(cx.world);
+    let secs = civil_day(year, month, day).map_or(0, |day| {
+        let instant = zone.day_start(day, 0);
+        u32::try_from(instant.as_secs()).unwrap_or(u32::MAX)
+    });
     Ok(secs.into())
 }
 
 /// Official `getTimeWeekDay`: Monday 1 to Sunday 7, local time.
 fn get_server_time_by_week(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
-    let now = i64::try_from(cx.world.resource::<WallClock>().now().0 / 1000).unwrap_or(i64::MAX);
-    // The epoch fell on a Thursday, three days after a Monday.
-    let since_monday = now + gmt_offset_secs(cx.world) + 3 * DAY_SECS;
-    Ok(since_monday.rem_euclid(7 * DAY_SECS) / DAY_SECS + 1)
+    let now = cx.world.resource::<WallClock>().now();
+    Ok(time_zone(cx.world).week_day(now, 0).into())
 }
 
 /// Official returns the offset as `uint32_t`, so west of UTC wraps.
@@ -324,24 +325,28 @@ fn get_gmt_offset(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok((gmt_offset_secs(cx.world) as u32).into())
 }
 
-const DAY_SECS: i64 = 86_400;
-
-/// Official `TimeUtils::gmtoff`: the region's offset, 0 in a world without `DailyRules`.
+/// Official `TimeUtils::gmtoff`: the region's offset now, 0 in a world without `DailyRules`.
 fn gmt_offset_secs(world: &World) -> i64 {
-    world
-        .get_resource::<DailyRules>()
-        .map_or(0, |rules| i64::from(rules.utc_offset_minutes) * 60)
+    let now = world.resource::<WallClock>().now();
+    let now_ms = i64::try_from(now.0).unwrap_or(i64::MAX);
+    (time_zone(world).to_local(now) - now_ms) / 1000
 }
 
-/// Unix seconds of local midnight; a date `timegm` would roll over is `None`, as official.
-fn local_midnight(year: i32, month: i32, day: i32, offset_secs: i64) -> Option<i64> {
+fn time_zone(world: &World) -> TimeZone {
+    world
+        .get_resource::<DailyRules>()
+        .map_or_else(TimeZone::default, |rules| rules.timezone)
+}
+
+/// Local days since the epoch; a date `timegm` would roll over is `None`, as official.
+fn civil_day(year: i32, month: i32, day: i32) -> Option<i64> {
     let month = u32::try_from(month)
         .ok()
         .filter(|month| (1..=12).contains(month))?;
     let day = u32::try_from(day)
         .ok()
         .filter(|day| (1..=days_in_month(year, month)).contains(day))?;
-    Some(days_from_civil(year.into(), month, day) * DAY_SECS - offset_secs)
+    Some(days_from_civil(year.into(), month, day))
 }
 
 fn days_in_month(year: i32, month: u32) -> u32 {
@@ -403,8 +408,8 @@ mod tests {
 
     use crate::testing::{Harness, OWNER, group_script};
 
-    /// Runs `call` once after `setup`, offset `utc_offset_minutes`; the log.
-    fn run(utc_offset_minutes: i16, setup: impl FnOnce(&mut World), call: &str) -> Vec<String> {
+    /// Runs `call` once after `setup`, in time zone `zone`; the log.
+    fn run(zone: &str, setup: impl FnOnce(&mut World), call: &str) -> Vec<String> {
         let script = group_script(
             &[],
             &[("EVENT_LUA_NOTIFY", "action_call")],
@@ -414,7 +419,7 @@ mod tests {
         let group = harness.load(7);
         harness.world.insert_resource(DailyRules {
             reset_hour: 4,
-            utc_offset_minutes,
+            timezone: zone.parse().unwrap(),
         });
         setup(&mut harness.world);
         harness.notify(group);
@@ -435,7 +440,7 @@ mod tests {
             unknown.to_owned(),
         ];
 
-        let log = run(0, |_| {}, &calls.join("\n"));
+        let log = run("UTC", |_| {}, &calls.join("\n"));
 
         assert_eq!(log, ["7 -1", "7 0", "7 -1", "7 0", "7 -1", "7 -1"]);
     }
@@ -740,7 +745,7 @@ mod tests {
     #[test]
     fn the_owner_uid_and_the_game_hour_come_from_the_world() {
         let log = run(
-            0,
+            "UTC",
             |world| force_set_game_time(world, 2 * 1440 + 9 * 60 + 30, 0),
             "Record(context, ScriptLib.GetSceneOwnerUid(context))\n\
              Record(context, ScriptLib.GetGameHour(context))\n\
@@ -756,7 +761,7 @@ mod tests {
     #[test]
     fn server_time_by_date_is_local_midnight_and_zero_for_a_date_that_does_not_exist() {
         let log = run(
-            480,
+            "Asia/Shanghai",
             |_| {},
             "Record(context, ScriptLib.GetServerTimeByDate(context, 2024, 1, 1))\n\
              Record(context, ScriptLib.GetServerTimeByDate(context, 2024, 2, 29))\n\
@@ -771,16 +776,22 @@ mod tests {
         let week = "Record(context, ScriptLib.GetServerTimeByWeek(context))";
         // 2024-01-07 is a Sunday; 20:00 UTC is already Monday at UTC+8.
         let sunday_evening = 1_704_657_600_000;
-        assert_eq!(run(0, |world| at(world, 1_704_067_200_000), week), ["7 1"]);
-        assert_eq!(run(0, |world| at(world, sunday_evening), week), ["7 7"]);
-        assert_eq!(run(480, |world| at(world, sunday_evening), week), ["7 1"]);
+        assert_eq!(
+            run("UTC", |world| at(world, 1_704_067_200_000), week),
+            ["7 1"]
+        );
+        assert_eq!(run("UTC", |world| at(world, sunday_evening), week), ["7 7"]);
+        assert_eq!(
+            run("Asia/Shanghai", |world| at(world, sunday_evening), week),
+            ["7 1"]
+        );
     }
 
     #[test]
     fn the_gmt_offset_is_in_seconds_and_wraps_below_zero_as_a_u32() {
         let offset = "Record(context, ScriptLib.GetGmtOffset(context))";
-        assert_eq!(run(480, |_| {}, offset), ["7 28800"]);
-        assert_eq!(run(-60, |_| {}, offset), ["7 4294963696"]);
+        assert_eq!(run("Asia/Shanghai", |_| {}, offset), ["7 28800"]);
+        assert_eq!(run("Etc/GMT+1", |_| {}, offset), ["7 4294963696"]);
     }
 
     #[test]
@@ -802,7 +813,7 @@ mod tests {
             .insert(PausableClock::new(62_999, now));
         harness.world.insert_resource(DailyRules {
             reset_hour: 5,
-            utc_offset_minutes: 0,
+            ..DailyRules::default()
         });
 
         harness.notify(group);

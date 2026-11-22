@@ -485,7 +485,7 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
 - `RefreshPolicyRow` (`RefreshPolicyExcelConfigData`, area `Scene`, in `excel/scene.rs`, 046's
   `refresh_id` step): `id`, `type` (a `RefreshType`, which keeps 7.2's `REFRESH_WEEKlY` spelling;
   an unknown string is `Unknown`), `time` (`"14400;360000"`, parsed into sorted points as official
-  `rewriteConfig`), and `RefreshPolicyRow::next_refresh(last, utc_offset_minutes)`, official
+  `rewriteConfig`), and `RefreshPolicyRow::next_refresh(last, zone)`, official
   `getNextRefreshTimeAndRefreshInterval`. Tests: `refresh_policy_rows_read_their_time_points_sorted`,
   `an_interval_policy_refreshes_its_period_after_the_last_refresh`,
   `a_daily_policy_refreshes_at_the_next_time_point_of_the_local_day`,

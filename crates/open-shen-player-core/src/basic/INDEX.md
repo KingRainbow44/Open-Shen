@@ -20,7 +20,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
   - [ ] **In-game:** log in with a fresh account and finish the born screen with a nickname; the
     paimon menu shows that nickname, adventure rank 1 and world level 0.
 - `cond.rs`: `CondKind`, `CondKey`, `CondTable`, `register_cond`, `eval`.
-- `daily.rs`: `DailyReset`, `DailyRules`, `FirstLoginToday`, `next_boundary`,
+- `daily.rs`: `DailyReset`, `DailyRules`, `FirstLoginToday`, `next_boundary`, `last_boundary`,
   `boundaries_crossed`, the `Spawned` check and the wall timer at each boundary.
 - `guid.rs`: `GuidSeq`, `next_guid`, `raise_past_objects` (object and stack guids).
 - `level.rs`: `apply_exp` and `ExpStep`, the official level walk with its cap and spill;

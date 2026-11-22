@@ -187,8 +187,8 @@ fn now_secs(world: &World) -> u32 {
 fn next_refresh(world: &World, refresh_id: u32, last: u32) -> Option<u32> {
     let data = &world.resource::<GameData>().0;
     let policy = data.scene().refresh_policies.get(refresh_id)?;
-    let offset = world.resource::<DailyRules>().utc_offset_minutes;
-    let next = policy.next_refresh(i64::from(last), offset)?;
+    let zone = world.resource::<DailyRules>().timezone;
+    let next = policy.next_refresh(i64::from(last), zone)?;
 
     u32::try_from(next).ok()
 }

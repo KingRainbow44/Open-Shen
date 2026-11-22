@@ -91,10 +91,10 @@ game's chat commands talk through.
   - [ ] **In-game:** open the profile card of a friend who is offline; it shows their last
     published nickname, levels, signature and name card, and the days since they logged out, as the
     friend list does.
-  - [ ] **In-game:** with `[game.daily] utc_offset_minutes = -300`, log friend B out in the
+  - [ ] **In-game:** with `[game.daily] timezone = "Etc/GMT+5"`, log friend B out in the
     afternoon at UTC-5, then after 00:00 UTC but before midnight at UTC-5 open A's friend list; B
-    reads "Today". With `utc_offset_minutes = 0` the same list reads "Last online 1 day(s) ago".
-    No waiting: log B out, restart the server with an offset that puts a midnight between the
+    reads "Today". With `timezone = "UTC"` the same list reads "Last online 1 day(s) ago".
+    No waiting: log B out, restart the server with a zone that puts a midnight between the
     logout and now (1 day), then with one that doesn't ("Today"); the logout time is stored.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/save.rs`: `SHOWCASE`, the `feature-social/showcase` save part.

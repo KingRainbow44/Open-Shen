@@ -2,18 +2,18 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_types::UnixMillis;
+use open_shen_types::{TimeZone, UnixMillis};
 
 /// Blank or unparsable opens at once, as a time of 0 would.
 pub(crate) fn has_passed(world: &World, text: &str) -> bool {
-    let offset = world
+    let zone = world
         .get_resource::<DailyRules>()
-        .map_or(0, |rules| rules.utc_offset_minutes);
+        .map_or_else(TimeZone::default, |rules| rules.timezone);
     let now = world.resource::<WallClock>().now();
-    parse(text, offset).is_none_or(|at| at <= now)
+    parse(text, zone).is_none_or(|at| at <= now)
 }
 
-pub(crate) fn parse(text: &str, utc_offset_minutes: i16) -> Option<UnixMillis> {
+pub(crate) fn parse(text: &str, zone: TimeZone) -> Option<UnixMillis> {
     let (date, time) = text.trim().split_once(' ')?;
     let mut date = date.split('-').map(str::parse::<u32>);
     let mut time = time.split(':').map(str::parse::<u32>);
@@ -25,8 +25,7 @@ pub(crate) fn parse(text: &str, utc_offset_minutes: i16) -> Option<UnixMillis> {
 
     let days = days_from_civil(i64::from(year), month, day);
     let local = days * 86_400 + i64::from(hour * 3600 + minute * 60 + second);
-    let secs = local - i64::from(utc_offset_minutes) * 60;
-    u64::try_from(secs).ok().map(|secs| UnixMillis(secs * 1000))
+    Some(zone.from_local(local * 1000))
 }
 
 /// Days since 1970-01-01 of a proleptic Gregorian date (Howard Hinnant's algorithm).
@@ -45,9 +44,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_time_string_reads_in_the_region_s_offset() {
-        let utc = parse("2021-03-16 00:00:00", 0);
-        let beijing = parse("2026-06-09 18:00:00", 480);
+    fn a_time_string_reads_in_the_region_s_time_zone() {
+        let utc = parse("2021-03-16 00:00:00", TimeZone::default());
+        let beijing = parse("2026-06-09 18:00:00", "Asia/Shanghai".parse().unwrap());
 
         assert_eq!(utc, Some(UnixMillis(1_615_852_800_000)));
         assert_eq!(beijing, Some(UnixMillis(1_780_999_200_000)));
@@ -55,8 +54,9 @@ mod tests {
 
     #[test]
     fn a_blank_or_malformed_string_has_no_time() {
-        assert_eq!(parse("", 0), None);
-        assert_eq!(parse("2021-13-01 00:00:00", 0), None);
-        assert_eq!(parse("2021-03-16", 0), None);
+        let utc = TimeZone::default();
+        assert_eq!(parse("", utc), None);
+        assert_eq!(parse("2021-13-01 00:00:00", utc), None);
+        assert_eq!(parse("2021-03-16", utc), None);
     }
 }

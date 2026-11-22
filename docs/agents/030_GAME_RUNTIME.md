@@ -226,7 +226,7 @@ off or unset by default where they are stricter than the official server (001 pr
 | `[game.ability]` | `max_instanced_modifier_id = 2000` (official `modifier_id_error_num`, on by default; `4294967295` lifts it), `use_server_override_map = false` | 044, 045 |
 | `[game.groups]` | 046's `GroupLoadConfig`: `unload_delay_ms = 10000`, `max_unloads_per_pass = 50`, `pass_every_ms = 1000`, `half_remote_level = "VISION_LEVEL_NORMAL"` (stands in for `VISION_LEVEL_HALF_REMOTE`, read by 040's `VisionLevel::from_name` names); 019's idle script eviction `script_idle_ms = 300000` (official `lua_script_cache_map_clear_time`) and `script_evict_every_ms = 120000` (official `lua_gc_interval`, 0 refused); 049's `SpawnTableMode` once defined | 046, 019, 049 |
 | `[game.audit]` | `url` unset (audit off), `timeout_ms = 5000`, `language = ""`, `nickname_monthly_limit = 5`, `signature_monthly_limit = 5`, `auto_pass_hours = 72` | 054, 032 |
-| `[game.daily]` | `utc_offset_minutes = 0` | 054 |
+| `[game.daily]` | `timezone = "UTC"` | 054 |
 | `[game.player.bag]` | `weapons`, `relics`, `material_kinds`, `furniture_kinds`, each `{ soft, hard }`; unset takes the pack's 7.2 constants; `legendary_key_limit = 3` (`LegendaryKeyLimit`) | 055 |
 | `[game.shop]` | `rotate_anchor` unset (RFC 3339) | 064 |
 | `[game.gcg]` | `match_punish_secs = []` | 074 |
@@ -286,8 +286,8 @@ in its world adds both here.
 (`CombatLimits`, `GroupLoadConfig`, `SpawnTableMode`, `AuditRules`, `DailyRules`, `BagLimits`,
 `MailSettings` and the rest, each in its owner's type), with `world-group` compiled in 046's
 `ScriptInputs { cache: Arc<ScriptCache>, limits: VmLimits }` (the shared cache and the
-`[game.lua]` section), with `world-home` compiled in 052's `HomeWeekClock { utc_offset_minutes }`
-from `[game.daily] utc_offset_minutes` (world crates cannot name 054's player-side `DailyRules`,
+`[game.lua]` section), with `world-home` compiled in 052's `HomeWeekClock { timezone }`
+from `[game.daily] timezone` (world crates cannot name 054's player-side `DailyRules`,
 and 052's `check_refresh` runs on the home timer), and both process resources. Every world of the
 process therefore shares one `ActivityKinds` map and one `QuestExecFailures` table.
 
