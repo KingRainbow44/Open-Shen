@@ -225,7 +225,7 @@ pub struct DungeonScene {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DungeonPhase { Created, Running, Settled(DungeonOutcome), Closing }
+pub enum DungeonPhase { Created, Running, Settled(DungeonOutcome), Closing(DungeonOutcome) }
 ```
 
 The entity is the scene entity 039's `get_or_spawn_scene(scene_id)` returns; this crate inserts
@@ -452,7 +452,17 @@ pub fn settle(world: &mut World, scene: Entity, outcome: DungeonOutcome);
    emit goes first and 046's queued `GroupDispatch` runs after step 4's subscribers (020 FIFO).
 6. Schedule the countdown timer (`Clock::Wall`, success, fail or quit length) whose callback
    moves to `Closing` and quits every player with `CountdownElapsed`.
-7. `pass_jump` set and success: after the countdown, enter the jump dungeon instead of quitting.
+7. `pass_jump`, official `PlayerDungeonComp::quitToOtherScene`: any quit (the countdown's or
+   the client's) of an `INVOLVE_ONLY_SINGLE` run whose result is success enters the row's
+   `passJumpDungeon` instead of going back. `Closing` keeps the outcome so the countdown's quit
+   still sees it. The player leaves the old instance first (official `delPlayerFromDungeon`), then
+   `enter` takes them in with the old instance's entry point, no arrival (the born point) and
+   `DungeonEnter`; the old `ReturnPoint` is put back, so the jump dungeon's quit and a logout land
+   at the first entrance (official passes `quit_scene_id_` and `enter_point_id_` on). `DungeonLeft`
+   is emitted as for any quit. A refused entry is the quit's error and the player stays in the old
+   scene, as official returns `enterDungeon`'s retcode with no fall back. The first settle is
+   shown as for any settle (the row's `settleUIType` decides on the client). `check_enter`'s
+   "already in a dungeon" asks the instance's player list, as official's per-player dungeon.
 
 The seam's `dungeon::on_settled` grants rewards and sends `DungeonSettleNotify` (032); this crate
 never sends it. First-pass and other settle rewards go through 055's `grant_or_mail`; only statue
@@ -980,7 +990,9 @@ Unit tests:
   `a_single_player_dungeon_takes_no_second_player`, `a_settled_instance_takes_no_new_entry`,
   `replay_is_refused_while_a_co_op_run_has_revives_left`,
   `forbidden_restart_is_refused_only_with_the_switch`,
-  `a_restart_with_a_member_in_transfer_changes_nothing`;
+  `a_restart_with_a_member_in_transfer_changes_nothing`,
+  `a_won_run_with_a_pass_jump_moves_on_to_the_jump_dungeon`,
+  `a_failed_run_with_a_pass_jump_returns_to_the_entrance`;
   `enter_puts_the_dungeon_type_on_the_scene` waits on 047's `SceneDungeonType`.
 - `def.rs`: `special_replay_dungeons_follow_the_official_list`.
 - `settle.rs`: `settle_emits_dungeon_settled_before_raising_the_lua_event`,
@@ -1046,6 +1058,9 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
     with the objective reset.
   - [ ] **In-game:** quit a domain from the pause menu; the player returns to the entrance, and
     logging out inside a domain then logging in starts at the entrance.
+  - [ ] **In-game:** Quest 394: `quest accept 39401 --force @uid`, enter dungeon 2001 at
+    `tp 2658 301 123 3`, `killall all`; the client loads straight into dungeon 2002 (39404
+    finishes) without returning to Teyvat.
 - `settle.rs`:
   - [ ] **In-game:** clear the domain; the challenge-complete banner shows and the reward tree
     appears.
@@ -1429,3 +1444,11 @@ None.
 - [11-22-2026] (16:42:03) On `fix/proto-v72-match-requests` (009): the six candidate team
   requests have 7.2 ids, so `candidate.rs`'s handlers are reachable from the 7.2 client: invite
   28226, reply 8475, kick 6833, leave 3442, change avatar 5316, set changing avatar 1274.
+- [11-22-2026] (16:20:59) On `feat/world-dungeon-pass-jump`, `pass_jump`, official 3.4
+  `PlayerDungeonComp::quitToOtherScene`: the jump happens at the quit, not at the pass, for every
+  quit reason, only for an `INVOLVE_ONLY_SINGLE` row whose result is success (Design step 7 in
+  `settle.rs` corrected in place). `DungeonPhase::Closing` now carries the outcome; `check_enter`
+  refuses only a player on an instance's list. Test
+  `a_won_run_with_a_pass_jump_moves_on_to_the_jump_dungeon` seen failing on `todo!()` first;
+  `a_failed_run_with_a_pass_jump_returns_to_the_entrance` passed before the implementation (it
+  guards the outcome check). Fixes archon quest 394's 2001 to 2002 move. Not run in-game.

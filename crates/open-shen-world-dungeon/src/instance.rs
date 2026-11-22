@@ -68,7 +68,8 @@ pub enum DungeonPhase {
     Created,
     Running,
     Settled(DungeonOutcome),
-    Closing,
+    /// The settle's outcome stays: official `quitToOtherScene` reads it for `passJumpDungeon`.
+    Closing(DungeonOutcome),
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -210,7 +211,7 @@ pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinishe
         keep_return_location(world, finished.uid);
     }
     notify_way_points(world, scene, finished.uid);
-    if phase == DungeonPhase::Closing {
+    if matches!(phase, DungeonPhase::Closing(_)) {
         send_out(world, finished.uid);
     }
 }
@@ -510,7 +511,8 @@ mod tests {
         )
         .unwrap();
         harness.advance(Duration::from_secs(10));
-        assert_eq!(harness.instance().phase, DungeonPhase::Closing);
+        let closing = DungeonPhase::Closing(DungeonOutcome::Success);
+        assert_eq!(harness.instance().phase, closing);
 
         harness.arrive(OWNER);
 
