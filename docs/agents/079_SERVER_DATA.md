@@ -107,6 +107,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] (05:24:10) The roguelike dungeon weights entry records the mapped
   `PlayerEnterSceneNotify` for the dungeon per stage level; `EnterRoguelikeDungeonNotify` waits
   on its 7.2 command id.
+- [11-22-2026] (10:40:55) The death zone and regional play configs entry (053 and 069,
+  `feat/script-death-zones-bindings`).
 
 ## Entries
 
@@ -1616,3 +1618,51 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (dungeon ids now; row ids and revise levels once the notify is mapped;
   weights, pools and counts estimates).
 - **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-roguelike-rogue-diary-bindings`.
+
+### Death zone and regional play configs
+
+- **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-exploration` `regional_play.rs`),
+  `069_FEATURE_EXPLORATION.md` (`regional_play`, not built).
+- **Missing:** official `death_zone/ConfigDeathZone.json` (per zone `id`, `isDefaultOpen`,
+  `level`, `groupList`, `polygonList`) and `regional_play/ConfigRegionalPlay.json` (per play name
+  `playType` `DeathZone`, `LightStone` or `MichiaeMatsuri`, `modeType`, `bindScene`,
+  `bindPolygonType`, `defaultConfigId`, `varList` of `varType`, `initValue` and
+  `isCanBeResetAfterRespawn`, `playStatusSGV`, `abilityGroupNameList`, `isTeam`, and per type its
+  erosion, dark pressure, crystal or energy SGV names and `offeringID`). Official seeds each
+  player's death zone map from the first, finds a group's zone through `groupList` and the zone a
+  player stands in through `polygonList`, and creates the plays and their vars from the second.
+  Without them `GetDeathZoneStatus` and `ChangeDeathZone` answer -1, `GetRegionalPlayVarValue`
+  0.0, the var writes and `SetDarkPressureLevel` -1, and no death zone notify is sent; the 328
+  scene 3 groups that read or switch a zone act as if none covered them
+  (`V3_0/DeathFieldStandard` logs that its group has no death zone and returns).
+- **Why server-side:** both are server JSON configs, in neither the 7.2 pack nor AstaPS-Resource
+  nor CustomGCResources, and no reference server loads them. The client holds parts: the pack's
+  `Scene/3/scene3_common_polygons.json` (43 `DeathZone` polygons with height borders: 300209,
+  330101 to 331506, 7300101 and 7300201), and its scene sector volumes carry a `deathZoneId` per
+  environment volume (`SECTR_VolumeEnvironmentDeathZoneData`), in scene assets the pack does not
+  extract. Neither gives `isDefaultOpen`, `level`, `groupList` or the play config.
+- **Packets:**
+  - `DeathZoneInfoNotify` (down, 6911): `death_zone_info_list` (6) of `id` (5) and `is_open` (6),
+    the owner's whole map, on every scene entry and world join, and to the world after a switch.
+    A login on a fresh account gives every zone id and its default.
+  - `PlayerDeathZoneNotify` (down, 22687): `cur_death_zone_id` (1) each time the player crosses
+    into another polygon's zone (0 outside every zone), while walking the polygons.
+  - `ServerGlobalValueChangeNotify` (down, 21972), if group logic states reach the client this
+    way (unverified): `SGV_DeathZoneState` on a group's monsters and gadgets, the group's zone
+    state, set at its load and after each switch.
+  - `RegionalPlayInfoNotify` (down, 7103): `play_name` (13), `play_type` (9) and `var_list` (4)
+    of `type` (5) and `value` (2), when a play starts in its zone or scene (the Sumeru death zones,
+    Michiae Matsuri's scene 7).
+- **Derivation:** the login `DeathZoneInfoNotify` gives the zone ids and `isDefaultOpen`.
+  Walking into each `DeathZone` polygon and reading `PlayerDeathZoneNotify` gives `polygonList`.
+  Clearing a `V3_0/DeathFieldPlay` group shows which id closes, its `groupList` entry; the
+  standard groups of that zone are those whose `SGV_DeathZoneState` follows the switch. The
+  pack already suggests most of it: 311 of the 328 caller groups' block positions lie inside
+  exactly one polygon (height borders applied), 17 inside none, and the one id a script names,
+  330111 (`V3_0/Boss_Marana.lua`), is the polygon holding that script's group 133301038, so a
+  zone id likely equals its polygon id (a guess until a recording confirms it). `level` (1 to 3,
+  `DeathRegionLevelExcelConfigData`) shows only in erosion values. The play config's names and
+  var types come from `RegionalPlayInfoNotify`; its SGV names and limits stay a guess.
+- **Recoverable:** partial (zone ids, defaults, polygons and group lists from recordings; the
+  play config's SGV names and value limits guess only).
+- **Recorded:** `[11-22-2026]` plans 053 and 069, `feat/script-death-zones-bindings`.

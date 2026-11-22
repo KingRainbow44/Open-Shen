@@ -2520,6 +2520,48 @@ official `Scene::getOwnPlayer`, the frame's `owner_uid` in the world; "the rogue
   50055, group 250055016), the only 7.2 placement of a `RogueDungeon_Gadget` trap; it waits on a
   way into that dungeon, as no 7.2 entry point lists it. The other nine names have no 7.2 caller.
 
+### M8 death zone and regional play bindings (`open-shen-script-feature-exploration`, `regional_play.rs`)
+
+Batch 2 of the M8 bindings. Official 3.4 serves all six from `PlayerRegionalPlayComp`, whose
+death zone map, regional plays and play vars are built only from the server JSON configs
+`death_zone/ConfigDeathZone.json` and `regional_play/ConfigRegionalPlay.json`, which no source
+has (`079#death-zone-and-regional-play-configs`). Without them official's death zone map and var
+maps stay empty and no play is ever created, so each name answers what official answers in that
+state, and nothing is built behind them (069, `regional_play`). The owner is official
+`Scene::getOwnPlayer`, the frame's `owner_uid` in the world.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `GetDeathZoneStatus` | `(death_zone_id)` | -1: id 0 is official `findDeathZoneIdByGroupId` on the frame's group, any other id `findDeathZoneData` on the owner, and neither finds a zone |
+| `ChangeDeathZone` | `(death_zone_id, {is_open})` | -1 for id 0 (as above), without the owner, or with a boolean `is_open` (`setDeathZoneSwitch` fails on `findDeathZoneConfig`); **0** for any other id whose table has no boolean `is_open`, which official skips |
+| `GetRegionalPlayVarValue` | `(uid, var_type)` | **0.0**, a Lua float: official's `float`, 0.0 for an offline uid and for a var no play set |
+| `SetRegionalPlayVarValue` | `(uid, var_type, value)` | -1: no play owns the var type (`findRegionalPlayVarJsonConfig`) |
+| `AddRegionalPlayVarValue` | `(uid, var_type, value)` | -1, as above; official adds a positive value, subtracts a negative one and refuses 0, all through the same set |
+| `SetDarkPressureLevel` | `(level)` | -1: the context uid's player has no last regional play, so no Michiae Matsuri play |
+
+- The uid arguments are not looked up: official answers the same for an offline uid.
+- `GetRegionalPlayVarValue` returns `f32`. The core's `Ret` gains `f32`, failing with 0.0 as
+  official's `float` getters do (test `a_failing_float_getter_returns_0` in `bind.rs`).
+- Nothing is sent: `DeathZoneInfoNotify` lists the owner's death zone map and
+  `PlayerDeathZoneNotify` the zone the player stands in, both empty without the config, and
+  `EVENT_DEATH_ZONE_STATUS_CHANGE` follows only a switch. 7.2 maps no
+  `MichiaeMatsuriDarkPressureLevelUpdateNotify`.
+- Catalogue: the six names move from `stub only` to `open-shen-script-feature-exploration`.
+  Fallbacks become official's failure values: `GetRegionalPlayVarValue` 0 (was -1),
+  `GetDeathZoneStatus` stays -1, the other four -1 (were 0).
+- Tests (`regional_play.rs`, through Lua on the crate's harness):
+  `death_zone_status_is_minus_one_for_the_groups_zone_and_any_id`,
+  `change_death_zone_is_0_only_for_an_id_without_a_boolean_is_open`,
+  `change_death_zone_is_minus_one_without_the_scene_owner`,
+  `regional_play_vars_read_a_float_0_and_refuse_every_write`,
+  `set_dark_pressure_level_is_minus_one`.
+- In-game, on `regional_play.rs` in the crate's `INDEX.md`: a `V3_0/DeathFieldStandard` group
+  (133301142, scene 3) loads and logs that it has no death zone; the `V3_0/DeathFieldPlay` group
+  133301302 (scene 3) still reaches its end suite with `ChangeDeathZone` refused. The Michiae
+  Matsuri var add of group 177007001 (scene 7) waits on its server-only quest register exec.
+  `GetRegionalPlayVarValue`, `SetRegionalPlayVarValue` and `SetDarkPressureLevel` have no live
+  7.2 caller.
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -3770,3 +3812,6 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-22-2026] (05:25:40) Batch 17 review fixes: a test for the owner-less 0 of the curse, trap
   and gacha names, seen failing against a `NoPlayer` that propagates; 079's roguelike entry
   records the dungeon per level from `PlayerEnterSceneNotify`.
+- [11-22-2026] (10:40:55) Batch 2 designed on `feat/script-death-zones-bindings`: the six death
+  zone and regional play names bound in `open-shen-script-feature-exploration` with official's
+  values for an empty config, as both configs are server-only (079); `Ret` for `f32`.

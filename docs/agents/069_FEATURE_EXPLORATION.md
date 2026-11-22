@@ -776,6 +776,21 @@ pub fn modify_reward_by_talent(world: &mut World, player: Entity, pool_city: Cit
   one and `StopFishing` answers official's codes with nothing to leave; the exit waits on the
   fish pool.
 
+### `regional_play`, not built
+
+Official `PlayerRegionalPlayComp` (death zones, regional play vars and the death zone, light
+stone and Michiae Matsuri plays) belongs here, on the world owner for death zones (orchestrator
+answer of 11-22-2026, pending human review). It is not built: every part of it is created from
+two server-only configs (`079#death-zone-and-regional-play-configs`), and without them official
+holds an empty death zone map, no play and empty var maps. 053's six bindings answer official's
+values for that state from `open-shen-script-feature-exploration`, with no record here.
+
+Once 079's entry is settled, build: the death zone map (`id`, `is_open`, seeded from
+`isDefaultOpen`, saved), `DeathZoneInfoNotify` on scene entry and world join,
+`setDeathZoneSwitch` (a world-wide `DeathZoneInfoNotify` and `EVENT_DEATH_ZONE_STATUS_CHANGE` to
+each active group of the zone's `groupList`), `PlayerDeathZoneNotify` on a polygon change, and
+the plays with their vars and SGVs.
+
 ### Events and conds (`events.rs`, `conds.rs`)
 
 ```rust
@@ -1355,3 +1370,6 @@ None.
   AstaPS-Resource is a recovery task.
 - [11-22-2026] (03:56:00) `region_search.rs` with `plays_of_region` and its test, seen failing
   first, for 053 batch 13 (`feat/script-activity-bundle-play-bindings`); 017's region search rows.
+- [11-22-2026] (10:40:55) `regional_play` designed as not built on
+  `feat/script-death-zones-bindings`: both of its configs are server-only (079); 053's six
+  bindings answer official's empty-config values.
