@@ -224,14 +224,16 @@ fn announce_current(world: &mut World) {
         .and_then(|root| world.get::<HomeLevel>(root))
         .map_or(1, |level| level.level);
 
+    let comfort = module_comfort(data.home(), &module, level);
     for scene in module.live_scenes() {
         if let Some(arrangement) = module.scenes.get(&scene) {
-            emit(world, arrangement_changed(owner, &module, arrangement));
+            let changed = arrangement_changed(owner, &module, arrangement, &comfort);
+            emit(world, changed);
         }
     }
     let modules = vec![ModuleComfort {
         module_id: module.module_id,
-        comfort: module_comfort(data.home(), &module, level).total,
+        comfort: comfort.total,
     }];
     emit(world, HomeComfortChanged { owner, modules });
 }

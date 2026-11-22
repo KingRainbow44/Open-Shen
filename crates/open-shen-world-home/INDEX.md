@@ -30,8 +30,8 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
   - [ ] **In-game:** with a friend visiting, try to enter edit mode; the client reports that a
     guest is present and edit mode does not start.
 - `src/error.rs`: `HomeError` and `ArrangementError` with their retcodes.
-- `src/events.rs`: `HomeArrangementChanged`, `HomeComfortChanged`, `HomeLevelChanged`,
-  `HomeShopRefreshed` and the visitor events.
+- `src/events.rs`: `HomeArrangementChanged` (with the module's room and comfort parts),
+  `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed` and the visitor events.
 - `src/frames.rs`: `HomePictureFrames`, `sync_frames` (deployed `CoopPictureFrame` pieces),
   `update_frame`, `frame_list`.
   - [ ] **In-game:** place a coop picture frame, save, and choose a picture for it; the picture

@@ -12,7 +12,7 @@ use open_shen_proto::game::{
 use open_shen_resources::{DefaultArrangement, DefaultFurniture};
 use open_shen_types::{AvatarId, ItemId, Retcode, SceneId, Uid, Vec3};
 
-use crate::comfort::{SceneComfort, module_comfort};
+use crate::comfort::{ModuleComfortInfo, SceneComfort, module_comfort};
 use crate::edit::EditState;
 use crate::error::HomeError;
 use crate::events::{HomeArrangementChanged, HomeComfortChanged, ModuleComfort};
@@ -587,11 +587,11 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
     }
     *module = next;
 
-    let comfort_after = module_comfort(tables, module, level).total;
+    let comfort_after = module_comfort(tables, module, level);
     // A new house also empties the old room and fills the new one, so 075 drops stale suites.
     let changed: Vec<_> = synced
         .iter()
-        .map(|scene| arrangement_changed(owner, module, scene))
+        .map(|scene| arrangement_changed(owner, module, scene, &comfort_after))
         .collect();
 
     let mut entity = world.entity_mut(root);
@@ -617,10 +617,10 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
     for event in changed {
         emit(world, event);
     }
-    if comfort_after != comfort_before {
+    if comfort_after.total != comfort_before {
         let modules = vec![ModuleComfort {
             module_id,
-            comfort: comfort_after,
+            comfort: comfort_after.total,
         }];
         emit(world, HomeComfortChanged { owner, modules });
     }
@@ -632,6 +632,7 @@ pub(crate) fn arrangement_changed(
     owner: Uid,
     module: &ModuleState,
     scene: &SceneArrangement,
+    comfort: &ModuleComfortInfo,
 ) -> HomeArrangementChanged {
     HomeArrangementChanged {
         owner,
@@ -647,6 +648,9 @@ pub(crate) fn arrangement_changed(
             .map(|suite| (suite.suite_id, suite.guid))
             .collect(),
         unlocked_blocks: scene.unlocked_blocks(),
+        room_scene: module.room_scene,
+        block_comfort: comfort.exterior_blocks.clone(),
+        room_comfort: comfort.room,
     }
 }
 
@@ -824,6 +828,31 @@ mod tests {
         assert_eq!(live.exterior, old.exterior);
         assert_eq!(scene_entity(&world, OTHER_ROOM), Some(live.room));
         assert!(world.get_entity(old.room).is_err());
+    }
+
+    #[test]
+    fn each_arrangement_change_carries_the_modules_room_and_comfort_parts() {
+        use crate::testing::{EXTERIOR, OTHER_HOUSE, OTHER_ROOM, drain_events, piece, tables};
+
+        let mut world = crate::testing::world();
+        crate::module::choose_first_module(&mut world, 1).unwrap();
+        drain_events::<HomeArrangementChanged>(&mut world);
+        let mut proposed = crate::module::current_module(&world).unwrap().scenes[&EXTERIOR].clone();
+        let deployed = vec![piece(OTHER_HOUSE, 50), piece(TABLE, 51)];
+        proposed.blocks.get_mut(&1).unwrap().deployed = deployed;
+        proposed.main_house = Some(piece(OTHER_HOUSE, 50));
+
+        apply(&mut world, proposed).unwrap();
+
+        let module = crate::module::current_module(&world).unwrap();
+        let comfort = module_comfort(&tables(), module, 1);
+        let changed = drain_events::<HomeArrangementChanged>(&mut world);
+        assert!(comfort.exterior_blocks.iter().any(|&block| block > 0));
+        for event in &changed {
+            assert_eq!(event.room_scene, OTHER_ROOM);
+            assert_eq!(event.block_comfort, comfort.exterior_blocks);
+            assert_eq!(event.room_comfort, comfort.room);
+        }
     }
 
     #[test]
