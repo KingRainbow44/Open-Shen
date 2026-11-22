@@ -7,6 +7,7 @@ use open_shen_ecs::prelude::{
     WorldKind, WorldOwner, send,
 };
 use open_shen_feature_home::{EnterHome, EnterTarget};
+use open_shen_feature_match::match_state::MatchState;
 use open_shen_proto::game::{FriendEnterHomeOption, TryEnterHomeRsp};
 use open_shen_types::{PointId, Retcode, Uid};
 use open_shen_world_combat::InCombat;
@@ -15,11 +16,14 @@ use open_shen_world_home::module::current_module;
 use open_shen_world_home::root::{HomeOwnerCard, home_root};
 use open_shen_world_home::scenes::born_dest;
 use open_shen_world_home::visitors::admission;
-use open_shen_world_scene::enter::{Arrival, TransferDest, in_dungeon, is_entering};
+use open_shen_world_play::gallery::any_running;
+use open_shen_world_scene::enter::{Arrival, ScenePresence, TransferDest, in_dungeon, is_entering};
 use open_shen_world_scene::team::current_avatar;
+use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
 use super::admit::{AllowedGuests, CoopReason, coop_reason};
+use super::judge::{MpRefusal, blocking_quests};
 use super::{CoopTimes, Target};
 use crate::runtime::{RuntimeEnv, WorldCx, WorldHandle, WorldKey, defer};
 use crate::save::{LeaveReason, leave_world};
@@ -49,8 +53,8 @@ fn enter_home(world: &mut World, intent: EnterHome) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
-    if let Err(retcode) = visitor_refusal(world, player, owner) {
-        return answer(world, uid, owner, retcode);
+    if let Err(refusal) = visitor_refusal(world, player, owner) {
+        return answer(world, uid, owner, Err(refusal));
     }
 
     let facts = (owner == uid).then(|| owner_facts(world, player));
@@ -68,23 +72,58 @@ fn enter_home(world: &mut World, intent: EnterHome) {
     });
 }
 
-/// Official `checkEnterHomeAvailability`, then the friendship `handleTryEnterHomeReq` needs.
-pub(crate) fn visitor_refusal(world: &World, player: Entity, owner: Uid) -> Result<(), Retcode> {
-    if is_entering(world, player) {
-        return Err(Retcode::HOME_IN_TRY_ENTER_PROCESS);
-    }
-    if in_dungeon(world, player) {
-        return Err(Retcode::HOME_IN_DUNGEON);
-    }
+/// Official combat check and `checkEnterHomeAvailability`, a pending try, then the friendship.
+pub(crate) fn visitor_refusal(world: &World, player: Entity, owner: Uid) -> Result<(), MpRefusal> {
+    let refuse = |retcode| {
+        Err(MpRefusal {
+            retcode,
+            params: Vec::new(),
+        })
+    };
+
     let avatar = current_avatar(world, player);
     if avatar.is_some_and(|avatar| world.get::<InCombat>(avatar).is_some()) {
-        return Err(Retcode::HOME_IN_COMBAT);
+        return refuse(Retcode::HOME_IN_COMBAT);
+    }
+    if world
+        .get::<MatchState>(player)
+        .is_some_and(|state| !state.is_idle())
+    {
+        return refuse(Retcode::HOME_IN_MATCH);
+    }
+    if in_dungeon(world, player) {
+        return refuse(Retcode::HOME_IN_DUNGEON);
+    }
+    if gallery_started(world, player) {
+        return refuse(Retcode::HOME_ANY_GALLERY_STARTED);
+    }
+    let blocking = blocking_quests(world, player);
+    if !blocking.is_empty() {
+        return Err(MpRefusal {
+            retcode: Retcode::HOME_QUEST_BLOCK_HOME,
+            params: blocking,
+        });
+    }
+    if is_entering(world, player) {
+        return refuse(Retcode::HOME_IN_TRY_ENTER_PROCESS);
     }
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
     if uid != Some(owner) && !is_friend(world, player, owner) {
-        return Err(Retcode::NOT_FRIEND);
+        return refuse(Retcode::NOT_FRIEND);
     }
+
     Ok(())
+}
+
+/// Official `PlayerSceneComp::checkHomeAvailability`: a gallery in a scene of the own world.
+fn gallery_started(world: &World, player: Entity) -> bool {
+    let owner = world.resource::<WorldState>().owner;
+    if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
+        return false;
+    }
+    world.get::<ScenePresence>(player).is_some_and(|presence| {
+        presence.kind.world_kind() != WorldKind::Home && any_running(world, presence.scene)
+    })
 }
 
 #[cfg(feature = "feature-social")]
@@ -192,18 +231,27 @@ pub(crate) fn judge_entry(
 
 /// Back on the visitor's world: the answer, then the move an allowed verdict starts.
 fn conclude(cx: &mut WorldCx<'_>, uid: Uid, owner: Uid, verdict: Result<(), Retcode>) {
-    let retcode = verdict.err().unwrap_or(Retcode::SUCC);
-    answer(cx.world, uid, owner, retcode);
-    if retcode.is_success() {
+    let allowed = verdict.is_ok();
+    let outcome = verdict.map_err(|retcode| MpRefusal {
+        retcode,
+        params: Vec::new(),
+    });
+    answer(cx.world, uid, owner, outcome);
+    if allowed {
         let home = LeaveReason::Transfer(Target::Home(owner));
         defer(cx.world, move |cx| leave_world(cx, uid, home));
     }
 }
 
-fn answer(world: &mut World, uid: Uid, owner: Uid, retcode: Retcode) {
+fn answer(world: &mut World, uid: Uid, owner: Uid, outcome: Result<(), MpRefusal>) {
+    let (retcode, param_list) = match outcome {
+        Ok(()) => (Retcode::SUCC, Vec::new()),
+        Err(refusal) => (refusal.retcode, refusal.params),
+    };
     let rsp = TryEnterHomeRsp {
         retcode: retcode.0,
         target_uid: owner.0,
+        param_list,
         ..TryEnterHomeRsp::default()
     };
     send(world, Recipient::Player(uid), rsp);
@@ -289,7 +337,9 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_ecs::prelude::{Registrar, Registry, SaveEnvelope, WorldInit, WorldRole};
+    use open_shen_feature_match::match_state::MatchTarget;
     use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
+    use open_shen_types::DungeonId;
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_home::module::choose_first_module;
     use open_shen_world_scene::enter::{LeavingWorld, TransferReason};
@@ -345,6 +395,10 @@ mod tests {
         world
     }
 
+    fn retcode(result: Result<(), MpRefusal>) -> Result<(), Retcode> {
+        result.map_err(|refusal| refusal.retcode)
+    }
+
     fn set_option(world: &mut World, option: FriendEnterHomeOption) {
         let root = home_root(world).unwrap();
         world.get_mut::<HomeOwnerCard>(root).unwrap().enter_option = option.0 as u32;
@@ -358,10 +412,10 @@ mod tests {
         assert_eq!(visitor_refusal(&world, player, HOST), Ok(()));
 
         world.entity_mut(player).insert(LeavingWorld);
-        let moving = visitor_refusal(&world, player, HOST);
+        let moving = retcode(visitor_refusal(&world, player, HOST));
         world.entity_mut(player).remove::<LeavingWorld>();
         into_dungeon(&mut world, player, DungeonKind::Fight);
-        let in_dungeon = visitor_refusal(&world, player, HOST);
+        let in_dungeon = retcode(visitor_refusal(&world, player, HOST));
 
         assert_eq!(moving, Err(Retcode::HOME_IN_TRY_ENTER_PROCESS));
         assert_eq!(in_dungeon, Err(Retcode::HOME_IN_DUNGEON));
@@ -374,9 +428,25 @@ mod tests {
         let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
 
         assert_eq!(
-            visitor_refusal(&world, player, GUEST),
+            retcode(visitor_refusal(&world, player, GUEST)),
             Err(Retcode::NOT_FRIEND)
         );
+    }
+
+    #[test]
+    fn a_visitor_in_a_match_is_refused_before_its_dungeon() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        into_dungeon(&mut world, player, DungeonKind::Fight);
+        let starting = MatchState::Starting {
+            target: MatchTarget::Dungeon(DungeonId(1)),
+        };
+        world.entity_mut(player).insert(starting);
+
+        let refused = retcode(visitor_refusal(&world, player, HOST));
+
+        assert_eq!(refused, Err(Retcode::HOME_IN_MATCH));
     }
 
     #[test]
