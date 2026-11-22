@@ -71,9 +71,9 @@ and info hooks, and the moderation callout.
   any world, the home included; world-dungeon's `entry::daily_entrances` with the requester's
   level and point unlocks, each recommendation filled by `dungeon_records::entry_info` for the
   requester.
-  - [x] **In-game:** press F at a domain entrance (scene 3 point 42, Valley of Remembrance); the
+  - [ ] **In-game:** press F at a domain entrance (scene 3 point 42, Valley of Remembrance); the
     entry panel opens listing its difficulties, and the first one can be entered.
-  - [x] **In-game:** press F at a daily domain entrance (scene 3 point 131) on a weekday; the
+  - [ ] **In-game:** press F at a daily domain entrance (scene 3 point 131) on a weekday; the
     panel lists that day's four difficulties.
   - [ ] **In-game:** with quest 30602 unfinished (`quest accept 30602 --force` if it is not),
     `tp 2134 208 -1167 3` and press F at Amber's domain door (scene 3 point 20); the panel lists

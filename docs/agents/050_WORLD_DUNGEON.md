@@ -1236,3 +1236,10 @@ None.
     start time, a finished or unaccepted quest lists nothing, the point's own list deduplicated,
     a quest at another scene's point or any scene); `quest_dungeons` on the scene parse;
     `tests/pack.rs`: 7.2's scene 3 point 20 maps 1001 to 30602. The listing is an in-game check.
+- [11-21-2026] (21:27:31) Quest dungeon review fixes. Correction to the note above: official 3.4
+  `rewriteEntryPointEnterDungeon` fails the whole quest config load on an unparsable scene;
+  skipping that content is ours. `quest_dungeons` now also requires a non-zero point, so a
+  pointless content lists nowhere. The "finished or unaccepted quest lists nothing" rule is the
+  seam's `live_start` (only an `Unfinished` quest, by start time), tested there; the
+  `entrance_list` tests take a fixture `started`. The point 42 and 131 in-game checks are
+  unticked, as their handler now goes through `entrance_list`.
