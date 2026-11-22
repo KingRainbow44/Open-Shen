@@ -3175,3 +3175,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `success_gallery_stop_reasons` (absent from `GalleryRow`); a flagged child challenge settled
   at its father's end emits no `ChallengeFinished`, so its held writes are never flushed; the
   entry of a play that ends with no event stays held.
+- [11-22-2026 (01:18:50)] Second review fixes on `feat/script-exhibition-bindings`: held
+  `AfterSuccess` writes are keyed per run (the challenge's `trans_no`, the gallery's entity, both
+  now on world-group's and world-play's start and end events), so a run begun by an end handler
+  keeps its writes and a run's start drops what an eventless end left; a successful gallery
+  settle flushes only its own player; a challenge `group_id` is found, never loaded; a play
+  holding 1000 uids refuses writes with -1. Four new tests and the group 8 check seen failing
+  first. The flagged child deviation stands; held writes of an eventless end now live only until
+  the next run at the same place starts.

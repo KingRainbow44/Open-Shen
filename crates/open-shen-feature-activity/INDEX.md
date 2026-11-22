@@ -32,8 +32,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `ActivityPlaySettled`.
 - `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
   accumulable values by id, written only in an active series, the 12 Lua keys and 6 series
-  recovered from 7.2 (079), `PendingExhibition` for writes held until a play succeeds, and the
-  `feature-activity/exhibitions` save part.
+  recovered from 7.2 (079), `PendingExhibition` for writes held until a play succeeds (at most
+  1000 uids), and the `feature-activity/exhibitions` save part.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq`,
   `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
