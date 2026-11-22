@@ -1,4 +1,4 @@
-//! The gadget play calls, official `GadgetPlayComp`, which no 7.2 gadget can hold (079).
+//! The gadget play calls, official `GadgetPlayComp`, which no 7.2 gadget can hold.
 
 use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
