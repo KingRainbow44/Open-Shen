@@ -31,6 +31,18 @@ unbound name.
   - [ ] **In-game:** in scene 3 at group 133217262 (near x -4406, z -3807), step into a region
     whose enter action calls `MoveAvatarByPointArray`; the avatar travels the point array facing
     its way and stops at the last point.
+- `src/fns/chain.rs`: `GetChainLevel` (the owner's record, or a player of this world by uid; 0 on
+  any miss) and `SetChainLevel` over player-core's gadget chains (-1 without the row or its
+  `isAllowLuaRevise`), and `on_chain_level_changed`, which raises
+  `EVENT_GADGET_CHAIN_LEVEL_CHANGE` on every listening group of the owner's scenes.
+  - [ ] **In-game:** on an account whose chain 100004 is still 0, `tp -1952 152 5938 3` (scene 3,
+    group 133307139); its permission operator 139008 needs chain 100004 at level 1, so it offers
+    only the low-permission option 495.
+  - [ ] **In-game:** `tp -2463 -8 5473 3` (scene 3, group 133309500, `V3_1/SetChainLevel`) and
+    light the urn's three torches (the torch routes of groups 133309218, 133309219 and
+    133309220); the urn 500001 turns to `GearStart`, the server log shows chain 100004 raised by
+    one with a `GadgetChainLevelChangeNotify`, and cutscene 109 plays. After `relog` the level
+    holds.
 - `src/fns/challenge.rs`: The 16 official challenge functions (`ActiveChallenge`,
   `StartChallenge`, `StopChallenge`, the father and child calls, progress, duration, marks and
   the started queries) over 047's `challenge` module.
@@ -173,8 +185,9 @@ unbound name.
   dungeon the owner is not in; a loading tag reloads the terrain), `GetLevelTagNameById`,
   `GetCurrentGroupWeather` (world-scene's `climate_at` at the group's block position),
   `PlayCutScene` and `PlayCutSceneWithParam` (world-scene's `play_cut_scene`, a non-zero
-  `wait_time` its wait; -1 while the scene waits), and `on_cut_scene_ended`, which raises
-  `EVENT_CUTSCENE_END` on the group (`param2` 1 when every player finished).
+  `wait_time` its wait; -1 while the scene waits), `on_cut_scene_ended`, which raises
+  `EVENT_CUTSCENE_END` on the group (`param2` 1 when every player finished), and
+  `SkipTeyvatTime` (world-scene's `skip_game_time` for the context uid's player in the scene).
   - [ ] **In-game:** in group 133001090 (scene 3, near x 1267, z -1688), clear the camp until
     gadget 1717 turns to `GearStart`; cutscene 9 plays.
   - [ ] **In-game:** with quest 7303709 finished, load group 133301038 (scene 3, near x -676,
@@ -191,6 +204,10 @@ unbound name.
   - [ ] **In-game:** from outside the Chasm (area 2004 side), walk into the 15 m ring at its
     entrance (scene 3, group 133103003, near x 600, z 1760); the server sends
     `SceneAreaWeatherNotify` for area 2152 on entering the ring and the lighting shows.
+  - [ ] **In-game:** with chain 100005 at level 4 or more (the weather spirit of group 133314001,
+    `V3_4/WeatherWizardControl`) and the sandstorm on, bring the spirit to shelter worktop 451001
+    of group 133307451 (`tp -1358 16 5296 3`, scene 3) and pick option 5100; the sky jumps 8
+    hours ahead (`PlayerGameTimeByLuaNotify`, 480 minutes on) and the sandstorm clears.
 - `src/fns/vision.rs`: Eye points (`SetPlayerEyePoint`, `SetPlayerEyePointStream`,
   `SetPlayerEyePointLOD`, `ClearPlayerEyePoint`, official `SetPlayerEyePointImpl`: the own
   group's small region, the big one by config) and group vision types (`Set`, `Add`,

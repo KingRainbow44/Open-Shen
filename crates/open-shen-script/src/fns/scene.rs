@@ -17,11 +17,12 @@ use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
 use open_shen_world_scene::tags::{
     SceneTagOp, TagOp, active_scene_tags, scene_tags_reachable, set_scene_tag,
 };
-use open_shen_world_scene::time::{MINUTES_PER_DAY, game_minutes};
+use open_shen_world_scene::time::{MINUTES_PER_DAY, game_minutes, skip_game_time};
 use open_shen_world_scene::weather::{self, WeatherCells, close_weather_area, open_weather_area};
 use tracing::debug;
 
 use super::owner_player;
+use super::player::scene_player;
 use crate::bind::bind;
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
@@ -50,7 +51,28 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         get_current_group_weather,
     )?;
     bind(lua, lib, "PlayCutScene", play_cut_scene)?;
-    bind(lua, lib, "PlayCutSceneWithParam", play_cut_scene_with_param)
+    bind(lua, lib, "PlayCutSceneWithParam", play_cut_scene_with_param)?;
+    bind(lua, lib, "SkipTeyvatTime", skip_teyvat_time)
+}
+
+/// Official -1 without the context player in the scene, or when 039's skip refuses.
+fn skip_teyvat_time(
+    cx: &mut ScriptCx,
+    (skip_teyvat_minute, sim_speed): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let uid = cx.frame.uid.ok_or(ScriptError::BadArgument {
+        name: "context",
+        message: "no uid".to_owned(),
+    })?;
+    let player = scene_player(cx, uid.0).ok_or(ScriptError::NoPlayer(uid))?;
+    let scene = cx.frame.scene;
+    skip_game_time(cx.world, player, scene, skip_teyvat_minute, sim_speed).map_err(|error| {
+        ScriptError::BadArgument {
+            name: "skip_teyvat_minute",
+            message: error.to_string(),
+        }
+    })?;
+    Ok(0)
 }
 
 /// Official -1 when the area is already in that state or has no weather row.
@@ -407,6 +429,46 @@ mod tests {
     use open_shen_types::{SceneId, SceneType, Vec3};
 
     use crate::testing::{Harness, OWNER, group_script};
+
+    #[test]
+    fn skip_teyvat_time_moves_the_clock_and_answers_official_codes() {
+        let skip = |minutes: u32| {
+            format!("Record(context, ScriptLib.SkipTeyvatTime(context, {minutes}, 1))")
+        };
+        let calls = [skip(0), skip(1441), skip(480)].join("\n");
+        let script = group_script(
+            &[],
+            &[("EVENT_LUA_NOTIFY", "action_call")],
+            &format!("function action_call(context, evt)\n{calls}\nend"),
+        );
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        let from = |uid| ScriptEvent {
+            uid: Some(uid),
+            ..ScriptEvent::default()
+        };
+        let start = open_shen_world_scene::time::game_minutes(&harness.world);
+
+        harness.notify(group);
+        harness.raise(group, EventType::LuaNotify, from(OWNER));
+        assert_eq!(
+            harness.log(),
+            ["7 -1", "7 -1", "7 -1", "7 -1", "7 -1", "7 -1"]
+        );
+        harness.enter_guest(open_shen_types::Uid(2));
+        harness.raise(group, EventType::LuaNotify, from(open_shen_types::Uid(2)));
+        assert_eq!(harness.log(), ["7 -1", "7 -1", "7 -1"]);
+        assert_eq!(
+            open_shen_world_scene::time::game_minutes(&harness.world),
+            start
+        );
+
+        harness.enter_owner();
+        harness.raise(group, EventType::LuaNotify, from(OWNER));
+        assert_eq!(harness.log(), ["7 -1", "7 -1", "7 0"]);
+        let moved = open_shen_world_scene::time::game_minutes(&harness.world);
+        assert_eq!(moved, start + 480);
+    }
 
     /// Runs `call` once after `setup`, in time zone `zone`; the log.
     fn run(zone: &str, setup: impl FnOnce(&mut World), call: &str) -> Vec<String> {

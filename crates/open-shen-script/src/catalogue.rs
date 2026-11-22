@@ -248,7 +248,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetBlossomRefreshTypeByGroupId" Activity EXPLORATION Official M8 Zero;
     "GetBlossomScheduleStateByGroupId" Activity EXPLORATION Official M8 Zero;
     "GetBonusTreasureMapSolution" Activity STUB Official M8 EmptyTable;
-    "GetChainLevel" Activity STUB Official M8 MinusOne;
+    "GetChainLevel" Activity CORE Official M8 Zero;
     "GetChallengeTransaction" Challenge CORE Official M2 EmptyString;
     "GetChannellerSlabLoopDungeonLimitTime" Activity STUB Official M8 MinusOne;
     "GetCharAmusementGalleryTarget" Play PLAY Official M8 MinusOne;
@@ -455,7 +455,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "ScenePlaySound" Scene CORE Official M2 Zero;
     "SendServerMessageByLuaKey" Player CORE Official M2 Zero;
     "SetBlossomScheduleStateByGroupId" Activity EXPLORATION Official M8 Zero;
-    "SetChainLevel" Activity STUB Official M8 Zero;
+    "SetChainLevel" Activity CORE Official M8 MinusOne;
     "SetChallengeDuration" Challenge CORE Official M2 Zero;
     "SetChallengeEventMark" Challenge CORE Official M2 Zero;
     "SetChessMystery" Play PLAY Official M8 Zero;
@@ -523,7 +523,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "ShowReminderByUid" Scene CORE Official M6 Zero;
     "ShowReminderRadius" Scene CORE Official M2 Zero;
     "ShowTemplateReminder" Scene CORE Official M2 Zero;
-    "SkipTeyvatTime" Activity STUB Official M8 Zero;
+    "SkipTeyvatTime" Activity CORE Official M8 MinusOne;
     "StartChallenge" Challenge CORE Official M2 Zero;
     "StartFatherChallenge" Challenge CORE Official M2 Zero;
     "StartGadgetPlay" Play PLAY Official M8 Zero;
@@ -533,7 +533,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "StartSceneMultiStagePlayStage" Play PLAY Official M8 Zero;
     "StartSealBattle" Play PLAY Official M5 Zero;
     "StopChallenge" Challenge CORE Official M2 Zero;
-    "StopFishing" Activity STUB Official M8 Zero;
+    "StopFishing" Activity EXPLORATION Official M8 MinusOne;
     "StopGadgetPlay" Play PLAY Official M8 Zero;
     "StopGallery" Play PLAY Official M8 Zero;
     "StopGalleryByReason" Play PLAY Official M8 Zero;
