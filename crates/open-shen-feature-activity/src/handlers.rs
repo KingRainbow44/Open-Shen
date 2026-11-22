@@ -44,14 +44,22 @@ pub(crate) fn notify_schedule(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
-/// Ids the player holds no record of are skipped.
+/// Official `onGetActivityInfoReq`: opening records only; the client drops the ids left out.
 pub(crate) fn on_get_activity_info(
     world: &mut World,
     ctx: &HandlerCtx,
     req: GetActivityInfoReq,
 ) -> GetActivityInfoRsp {
+    let now = world.resource::<WallClock>().now();
+    let opening = |activity: &ActivityId| {
+        let record = world
+            .get::<Activities>(ctx.player)
+            .and_then(|activities| activities.get(*activity));
+        record.is_some_and(|record| record.is_opening(now))
+    };
     let ids = req.activity_id_list.into_iter().map(ActivityId);
     let activity_info_list = ids
+        .filter(opening)
         .filter_map(|activity| activity_info(world, ctx.player, activity))
         .collect();
 
@@ -233,6 +241,7 @@ mod tests {
     use open_shen_types::UnixMillis;
 
     use super::*;
+    use crate::record::ActivityPhase;
     use crate::testing::*;
 
     #[test]
@@ -251,6 +260,43 @@ mod tests {
         assert_eq!((info[0].activity_id, info[0].activity_type), (BANNER, 2100));
         assert!(!info[0].is_starting && !info[0].is_finished);
         assert_eq!(info[0].watcher_info_list.len(), 3);
+    }
+
+    #[test]
+    fn activity_info_leaves_out_a_settled_record() {
+        let mut harness = Harness::open(BANNER);
+        harness.apply_next(Vec::new());
+        assert_eq!(harness.record(BANNER).phase, ActivityPhase::Settled);
+        let req = GetActivityInfoReq {
+            activity_id_list: vec![BANNER],
+            ..GetActivityInfoReq::default()
+        };
+
+        let rsp: GetActivityInfoRsp = harness.request(req.into());
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert!(rsp.activity_info_list.is_empty());
+    }
+
+    #[test]
+    fn activity_info_leaves_out_a_record_past_its_end_before_the_first_calendar() {
+        let mut before = Harness::new();
+        let end = UnixMillis(NOW.0 + 3_600_000);
+        before.apply_next(vec![entry(1, BANNER, BEGIN, end)]);
+        let mut harness = Harness::restored(&before.extract());
+        harness
+            .world
+            .resource_mut::<WallClock>()
+            .set(UnixMillis(end.0 + 1));
+        let req = GetActivityInfoReq {
+            activity_id_list: vec![BANNER],
+            ..GetActivityInfoReq::default()
+        };
+
+        let rsp: GetActivityInfoRsp = harness.request(req.into());
+
+        assert!(harness.record(BANNER).is_open());
+        assert!(rsp.activity_info_list.is_empty());
     }
 
     #[test]
