@@ -95,6 +95,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     client(T::TakePhoto),
     client(T::GeneralGadget),
     client(T::GeneralGadgetOr),
+    server(
+        T::UnlockTransPoint,
+        On::PointUnlocked,
+        scene::unlock_trans_point,
+        Some(scene::unlock_trans_point_refresh),
+    ),
     leaf(T::CityLevelUp),
     server(
         T::BattleForMonsterDieOr,
