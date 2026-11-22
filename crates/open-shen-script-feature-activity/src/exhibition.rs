@@ -344,6 +344,7 @@ mod tests {
         };
         GallerySettled {
             scene: harness.scene,
+            gallery: Entity::PLACEHOLDER,
             gallery_id: GalleryId(GALLERY),
             uid: OWNER,
             result: GalleryResult {
@@ -535,6 +536,7 @@ mod tests {
         harness.call();
         let started = GalleryStarted {
             scene: harness.scene,
+            gallery: Entity::PLACEHOLDER,
             gallery_id: GalleryId(GALLERY),
             owner: OWNER,
             players: vec![OWNER],

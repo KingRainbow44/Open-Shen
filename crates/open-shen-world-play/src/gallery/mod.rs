@@ -660,6 +660,7 @@ fn do_start(world: &mut World, gallery: Entity) {
     }
     let started = GalleryStarted {
         scene,
+        gallery,
         gallery_id: id,
         owner,
         players: players.clone(),
@@ -810,6 +811,7 @@ fn emit_settled(world: &mut World, gallery: Entity, was: GalleryStage, reason: S
     for uid in online {
         let settled = GallerySettled {
             scene,
+            gallery,
             gallery_id: id,
             uid,
             result: result.clone(),
@@ -954,7 +956,9 @@ mod tests {
         assert_eq!((notify.player_count, notify.owner_uid), (2, OWNER.0));
         assert_eq!(harness.sent::<SceneGalleryInfoNotify>().len(), 1);
         assert_eq!(harness.sequence(), ["9 70 1001 0"]);
-        assert_eq!(harness.events::<GalleryStarted>().len(), 1);
+        let started = harness.events::<GalleryStarted>();
+        assert_eq!(started.len(), 1);
+        assert_eq!(started[0].gallery, gallery);
     }
 
     #[test]
@@ -1121,6 +1125,7 @@ mod tests {
         assert_eq!(uids, [OWNER, GUEST]);
         assert!(settled[0].result.success);
         assert_eq!(settled[0].gallery_id, TIMED);
+        assert_eq!(settled[0].gallery, gallery);
     }
 
     #[test]
