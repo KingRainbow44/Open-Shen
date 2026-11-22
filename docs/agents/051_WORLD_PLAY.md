@@ -39,7 +39,7 @@ crate's base), challenges (047), dungeon pass conditions that wait on a play (05
 - 003_TYPES: `Uid`, `SceneId`, `GroupId`, `ConfigId`, `GadgetId`, `MonsterId`, `Vec3`,
   `UnixMillis`, `Retcode`, `EntityId`.
 - 050_WORLD_DUNGEON: `DungeonScene` (galleries inside a dungeon stop when it settles),
-  `PassInput::MultistageEnded`, `pass_input`.
+  `PassInput::MultistageEnded`, `apply_input`.
 - 039_WORLD_SCENE_CORE: `InScene { scene, id }`, `players_in_scene(&World, Entity) -> Vec<Uid>`,
   `SceneRoot`, events `EnteredScene`, `LeftScene`.
 - 041_WORLD_SCENE_ENTER: `begin_transfer` with `TransferDest::Pos` (`BackRebornGalleryReq`),
