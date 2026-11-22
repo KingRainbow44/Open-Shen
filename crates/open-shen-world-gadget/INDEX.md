@@ -138,13 +138,16 @@ monster weapons and the monster death pipeline.
     places one) and catch it within 2 s; it vanishes and item 100072 is in the bag. The console
     spawns on the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s
     after the spawn.
-  - [ ] **In-game:** spawn a butterfly more than 4 m from the avatar (a script spawn, not the
-    console), walk more than 40 m away and wait 7 s; it disappears.
-  - [ ] **In-game:** spawn a butterfly more than 4 m from the avatar (a script spawn, not the
-    console) and stay between 5 m and 40 m from it for 61 s; it flies off (gather escape)
-    without a death.
-  - [ ] **In-game:** spawn a butterfly more than 4 m from the avatar (a script spawn, not the
-    console) and step within 4 m of it; it flies off and is gone within 3 s.
+  - [ ] **In-game:** blocked until a butterfly can spawn more than 4 m from the avatar (no 7.2
+    group script places an `EnvAnimal` gadget, the scene env animal spawner is not built and the
+    console spawns on the avatar): walk more than 40 m away and wait 7 s; it disappears.
+  - [ ] **In-game:** blocked until a butterfly can spawn more than 4 m from the avatar (no 7.2
+    group script places an `EnvAnimal` gadget, the scene env animal spawner is not built and the
+    console spawns on the avatar): stay between 5 m and 40 m from it for 61 s; it flies off
+    (gather escape) without a death.
+  - [ ] **In-game:** blocked until a butterfly can spawn more than 4 m from the avatar (no 7.2
+    group script places an `EnvAnimal` gadget, the scene env animal spawner is not built and the
+    console spawns on the avatar): step within 4 m of it; it flies off and is gone within 3 s.
 - `src/equip_parts.rs`: The monster equip part actions `TriggerDropEquipParts`,
   `TriggerThrowEquipPart` and `TriggerCreateGadgetToEquipPart` (official `Monster`'s weapon gadget
   map, here `Monster.weapons`): a part is a weapon's `EquipPart`, else its gadget config's
