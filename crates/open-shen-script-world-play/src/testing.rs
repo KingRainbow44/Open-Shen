@@ -16,8 +16,8 @@ use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, ActivityTables, AvatarTables,
     CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, CoinCollectSkillRow,
     DropTables, DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow,
-    InstableSprayBuffRow, ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow,
-    SceneTables, Table as ResourceTable, WeaponTables,
+    HideAndSeekMapRow, HideAndSeekTables, InstableSprayBuffRow, ItemTables, MonsterTables,
+    NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, FightProp, GadgetId, GroupId, Guid, SceneId, SceneType, Uid, UnixMillis,
@@ -60,6 +60,8 @@ pub(crate) const COIN_COLLECT: u32 = 33001;
 pub(crate) const INSTABLE_SPRAY: u32 = 46001;
 /// Scene 3, char amusement level 9's football gallery.
 pub(crate) const FOOTBALL: u32 = 28009;
+/// Map 1001039's row, moved onto group 9 with no transport points.
+pub(crate) const HIDE_MAP: u32 = 1_001_039;
 const BIG_WORLD: SceneId = SceneId(3);
 const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const PLAIN_GADGET: GadgetId = GadgetId(70_210_002);
@@ -211,6 +213,21 @@ fn char_amusement() -> CharAmusementTables {
     }
 }
 
+fn hide_and_seek() -> HideAndSeekTables {
+    let map = HideAndSeekMapRow {
+        id: HIDE_MAP,
+        gallery_id: 7055,
+        group_id: CONTROL_GROUP,
+        scene_id: BIG_WORLD,
+        duration_list: vec![10, 70, 40, 240, 20],
+        transport_point_list: Vec::new(),
+    };
+    HideAndSeekTables {
+        maps: ResourceTable::from_rows("HideAndSeekMatchExcelConfigData.json", vec![map]).unwrap(),
+        ..HideAndSeekTables::default()
+    }
+}
+
 /// Coin collect skill 3 (both flags) and 4 (range only), instable spray buff 22.
 fn activity_tables() -> ActivityTables {
     let skill = |id, recharge_speed_faster| CoinCollectSkillRow {
@@ -234,6 +251,7 @@ fn activity_tables() -> ActivityTables {
         )
         .unwrap(),
         char_amusement: char_amusement(),
+        hide_and_seek: hide_and_seek(),
         ..ActivityTables::default()
     }
 }

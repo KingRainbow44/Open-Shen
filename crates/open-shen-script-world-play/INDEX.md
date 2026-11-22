@@ -27,6 +27,15 @@ functions, bound into the core's `ScriptLib` through `open-shen-script`'s bindin
     x -4739, z -3708); the server sends `GalleryStartNotify` for gallery 9001 and logs no
     "ScriptLib.StartGallery is not bound" line, and the challenge's success or failure sends
     `GalleryStopNotify` for 9001 with no "ScriptLib.StopGallery is not bound" line.
+- `src/hide_and_seek.rs`: `GetHideAndSeekHunter`, `GetHideAndSeekMap`,
+  `GetHideAndSeekPlayGalleryId` and `GetHideAndSeekPreyUidList` on the frame group's hide and
+  seek play (0 or `{}` without one).
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5111001 5111
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; with a second player in the owner's world, both
+    `tp 1970 211 -885 3`, then the owner runs `hideandseek start 1001039` in chat; group 133002118
+    (`V3_3/HideAndSeek_Gallery_V3`) loads and both players land on its born points; 80 s later,
+    as the hide stage starts, the server log shows `LF_Assign_Character_Card is called` and no
+    "ScriptLib.GetHideAndSeek" line saying "is not bound".
 - `src/kinds.rs`: The kind calls: `SetHandballGalleryBallPosAndRot`,
   `GetCoinCollectGalleryPlayerSkillInfo` (`{}` until something fills the choices),
   `InstableSprayRandomBuffs` (always `{}`, its gacha table is server-only) and
