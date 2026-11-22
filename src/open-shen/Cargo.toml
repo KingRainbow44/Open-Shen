@@ -17,8 +17,8 @@ full = ["all-servers", "all-logic", "all-scripts", "sqlite", "postgres", "mysql"
 all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate", "multi", "admin"]
 all-logic = ["player-quest", "feature-achievement", "feature-activity", "feature-craft",
              "feature-exploration", "feature-gacha", "feature-home", "feature-mail",
-             "feature-shop", "feature-social", "feature-tower", "feature-ugc", "feature-widget",
-             "world-home", "world-play"]
+             "feature-match", "feature-shop", "feature-social", "feature-tower", "feature-ugc",
+             "feature-widget", "world-home", "world-play"]
 all-scripts = ["script-feature-activity", "script-feature-exploration", "script-feature-widget",
                "script-player-quest", "script-world-ability", "script-world-dungeon",
                "script-world-gadget", "script-world-play"]
@@ -51,6 +51,7 @@ feature-exploration = ["game", "open-shen-game/feature-exploration",
 feature-gacha = ["game", "open-shen-game/feature-gacha", "dep:open-shen-feature-gacha"]
 feature-home = ["game", "world-home", "open-shen-game/feature-home"]
 feature-mail = ["game", "open-shen-game/feature-mail", "dep:open-shen-feature-mail"]
+feature-match = ["game", "open-shen-game/feature-match"]
 feature-shop = ["game", "open-shen-game/feature-shop", "dep:open-shen-feature-shop"]
 feature-social = ["game", "open-shen-game/feature-social", "dep:open-shen-feature-social"]
 feature-tower = ["game", "open-shen-game/feature-tower", "dep:open-shen-feature-tower"]

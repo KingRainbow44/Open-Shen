@@ -297,6 +297,7 @@ mod tests {
             "feature-home",
             #[cfg(feature = "feature-mail")]
             "feature-mail",
+            #[cfg(feature = "feature-match")]
             "feature-match",
             #[cfg(feature = "feature-shop")]
             "feature-shop",
