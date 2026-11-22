@@ -1088,3 +1088,7 @@ None.
   types, `ScoreUpdate` flags, the play's stop reason, stale plays after a group reload, the empty
   first level refused, and `CharAmusementTeamSwitch` with the game seam's lending. Tests seen
   failing first. In-game checks reworded and added unticked; not run.
+- [11-22-2026] (10:50:48) Built the hide and seek kind on `feat/script-hide-and-seek-bindings` as designed
+  (`multistage/hide_and_seek.rs`, `HideAndSeekEnded`, world-scene's
+  `TransferReason::HideAndSeek`); tests seen failing on `todo!()` first. In-game check added
+  unticked on the index; not run.

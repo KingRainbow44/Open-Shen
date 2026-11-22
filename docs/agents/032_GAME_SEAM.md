@@ -1980,3 +1980,12 @@ None.
   owner. Tests: `a_start_counts_a_play_and_runs_its_first_stage`,
   `a_start_is_refused_without_the_activity_a_guest_or_a_second_player`,
   `the_end_of_the_play_clears_the_activity`.
+- [11-22-2026] (10:50:48) Design change, same branch: the checks move into a plain
+  `check_start` (testing.md's extracted computation), as a successful start needs scene 3's
+  scripts the seam fixture lacks; `a_start_counts_a_play_and_runs_its_first_stage` becomes
+  `a_start_takes_every_world_player_with_the_lowest_uid_as_hunter`, the play itself staying
+  051's tests and world-play's in-game check. `running_play(world, player)` (official
+  `findCurrentHideAndSeekPlay`: the activity's in-play map's group and play index) is added for
+  034's `endstage` and `end`.
+- [11-22-2026] (10:50:48) Built `seam/hide_and_seek.rs` on `feat/script-hide-and-seek-bindings` as the design
+  change says; tests written alongside the code, not seen failing first. Not run in-game.

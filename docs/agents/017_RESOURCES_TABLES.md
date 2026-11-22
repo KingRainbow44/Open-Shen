@@ -1497,3 +1497,5 @@ In-game checks:
   `skillList`), with `basic_of_activity` and `default_skill` (official
   `getDefaultSkillConfigId`). Tests: the row shapes; the real pack's 27, 14 and 2 rows, map
   1001039 on group 133002118 with gallery 7055, and 5111's defaults.
+- [11-22-2026] (10:50:48) Built on `feat/script-hide-and-seek-bindings` as designed: `excel/hide_and_seek.rs` with its
+  unit tests and the real pack test, all passing.

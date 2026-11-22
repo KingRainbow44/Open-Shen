@@ -3808,3 +3808,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-22-2026] (05:25:40) Batch 17 review fixes: a test for the owner-less 0 of the curse, trap
   and gacha names, seen failing against a `NoPlayer` that propagates; 079's roguelike entry
   records the dungeon per level from `PlayerEnterSceneNotify`.
+- [11-22-2026] (10:50:48) Batch 14 built on `feat/script-hide-and-seek-bindings`: the four play reads in
+  `open-shen-script-world-play`, `GetHideAndSeekPlayIndex` and `GetHideAndSeekPlayerSkillList`
+  in `open-shen-script-feature-activity`, catalogue rows as designed. Tests written alongside the
+  code, not seen failing first (no compile slot). The skill list answers `{}` on 7.2 data
+  (079). In-game checks added unticked on both crates' indexes; not run.

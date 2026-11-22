@@ -1304,3 +1304,8 @@ None.
   `endstage` ends the target's world's running play's stage as a success and `end` ends the play
   as failed, both replying `no hide and seek play is running` without one. Test:
   `hideandseek_parses_each_action_and_refuses_a_bad_line`.
+- [11-22-2026] (10:50:48) Design change, same branch: `hideandseek` needs world-play as well as
+  feature-activity (032's seam module is behind both); `endstage` replies `hide and seek stage
+  ended`, `end` replies `hide and seek play ended`.
+- [11-22-2026] (10:50:48) Built `hideandseek` on `feat/script-hide-and-seek-bindings` as designed, behind
+  world-play and feature-activity; the parser test written alongside the code. Not run in-game.

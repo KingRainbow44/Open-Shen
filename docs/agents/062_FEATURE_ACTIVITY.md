@@ -1922,3 +1922,6 @@ None.
   requests have no 7.2 command id), so the bindings take official's no-runtime path.
 - [11-22-2026] (04:55:32) The test harness of `open-shen-script-feature-activity` gains a
   `ROGUELIKE_DUNGEON` and a `ROGUE_DIARY` activity for 053's batch 17; this crate is unchanged.
+- [11-22-2026] (10:50:48) Built `hide_and_seek.rs` on `feat/script-hide-and-seek-bindings` as designed. Its
+  tests were written alongside the code (no compile slot for a failing run first). Not run
+  in-game.
