@@ -326,7 +326,7 @@ and info hooks, and the moderation callout.
   destination of a `ClientTransmit` transfer, out of a dungeon too; a point in the other world
   kind, in a dungeon scene the player is not in, or any refusal answers `FAIL`, a refused
   transfer its own retcode.
-  - [ ] **In-game:** with quest 35722 running (`quest clear 357 @<uid>`, then
+  - [x] **In-game:** with quest 35722 running (`quest clear 357 @<uid>`, then
     `quest accept 35721 @<uid>` if it did not come back, then enter Stormterror's domain, dungeon
     2004, from the entrance by the Mondstadt fountain), win the Stormterror fight by left-clicking
     wind blades at Dvalin until it leaves; the client sends `QuestTransmitReq` for 35722 point 1,
