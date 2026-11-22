@@ -496,12 +496,17 @@ fn visitor_kicked(world: &mut World, event: &HomeVisitorKicked) {
 mod tests {
     use std::sync::Arc;
 
-    use open_shen_ecs::prelude::{Registrar, Registry, SaveEnvelope, WorldInit, WorldRole};
+    use open_shen_ecs::prelude::{
+        Registrar, Registry, SaveEnvelope, SignalQueue, WorldInit, WorldRole,
+    };
     use open_shen_feature_match::match_state::MatchTarget;
+    use open_shen_proto::{MessageKind, Packet};
+    use open_shen_transport::proto::transfer_target;
     use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
     use open_shen_types::{AccountId, DungeonId, PermissionSet, SceneId, Vec3};
     use open_shen_world_dungeon::def::DungeonKind;
-    use open_shen_world_home::module::choose_first_module;
+    use open_shen_world_home::arrangement::SceneArrangement;
+    use open_shen_world_home::module::{HomeModules, ModuleState, choose_first_module};
     use open_shen_world_home::root::HomeLevel;
     use open_shen_world_scene::enter::{LeavingWorld, TransferReason};
     use open_shen_world_scene::kind::SceneKind;
@@ -509,7 +514,7 @@ mod tests {
 
     use super::*;
     use crate::config::LoginSaveConfig;
-    use crate::coop::testing::{self, GUEST, HOST, NOW, into_dungeon};
+    use crate::coop::testing::{self, Coop, GUEST, HOST, NOW, PEER, into_dungeon};
     use crate::login::{LoginEpoch, OnlineEntry};
     use crate::runtime::testing::{Homes, LEVEL, big, env_on, fixture_pack, game_broker};
     use crate::runtime::{HomeFact, RuntimeConfig};
@@ -797,6 +802,24 @@ mod tests {
         (env, homes)
     }
 
+    /// One module with its exterior laid out bare, enough for `judge_entry`.
+    fn realm() -> HomeModules {
+        let exterior = SceneArrangement {
+            scene_id: SceneId(2001),
+            ..SceneArrangement::default()
+        };
+        let module = ModuleState {
+            module_id: 1,
+            exterior: SceneId(2001),
+            room_scene: SceneId(2002),
+            scenes: BTreeMap::from([(SceneId(2001), exterior)]),
+        };
+        HomeModules {
+            current: Some(1),
+            modules: BTreeMap::from([(1, module)]),
+        }
+    }
+
     fn enter_rsp(retcode: Retcode, outcome: HomeEnterOutcome, enter: Retcode) -> HomeEnterRsp {
         HomeEnterRsp {
             retcode: retcode.0,
@@ -884,5 +907,45 @@ mod tests {
         let no_home = Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME.0;
         assert_ne!(rsp.enter_retcode, no_home);
         assert!(env.directory.get(home_key(OWNER)).is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_home_claimed_elsewhere_is_entered_there() {
+        let mut coop = Coop::apart().await;
+        let homes = coop.harness.homes().await;
+        coop.born(7, OWNER).await;
+        let there = coop.peer.as_ref().unwrap().env.clone();
+        let home = start_home(&there, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+        home.run(|cx| {
+            let root = home_root(cx.world).unwrap();
+            cx.world.entity_mut(root).insert(realm());
+        })
+        .await
+        .unwrap();
+        homes.hosted_elsewhere(OWNER, PEER);
+
+        coop.on(OWNER, |world| {
+            let target = EnterTarget::Default;
+            let enter = EnterHome {
+                uid: OWNER,
+                owner: OWNER,
+                target,
+            };
+            world.resource_mut::<SignalQueue>().intent(enter);
+        })
+        .await;
+        let rsp = coop.next(7, MessageKind::TryEnterHomeRsp).await;
+        let (target, _, _) = coop.transferred(7, OWNER).await;
+
+        let Packet::TryEnterHomeRsp(rsp) = rsp else {
+            unreachable!("next stops at the kind");
+        };
+        assert_eq!((rsp.retcode, rsp.target_uid), (Retcode::SUCC.0, OWNER.0));
+        let home_target = transfer_target::Target::HomeOwnerUid(OWNER.0);
+        assert_eq!(target.target, Some(home_target));
+        assert!(coop.harness.env.directory.get(home_key(OWNER)).is_none());
+        coop.shutdown().await;
     }
 }

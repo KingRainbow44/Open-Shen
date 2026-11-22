@@ -1101,6 +1101,10 @@ impl Harness {
         Multi::serve(&self.bus).await
     }
 
+    pub(crate) async fn homes(&self) -> Homes {
+        Homes::serve(&self.bus).await
+    }
+
     pub(crate) async fn mp_removals(&self) -> MpRemovals {
         MpRemovals::subscribe(&self.bus).await
     }
