@@ -178,7 +178,7 @@ fn remove_entity_by_config_id(
     Ok(0)
 }
 
-/// Official `Group::delSubEntityIdByOriginOwnerConfigId` on the own group: 0 even when it deletes nothing.
+/// Official `delSubEntityIdByOriginOwnerConfigId` on the own group; 0 even if nothing goes.
 fn del_all_sub_entity_by_origin_owner_config_id(
     cx: &mut ScriptCx,
     config_id: u32,
