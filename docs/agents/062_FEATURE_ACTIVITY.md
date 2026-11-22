@@ -1065,6 +1065,9 @@ entry, set through admin):
 - [x] `exhibition.rs` with `Exhibitions`, the recovered key and series constants,
   `PendingExhibition` and the `feature-activity/exhibitions` part, as designed under
   "Exhibitions"; tests first.
+- [ ] Group link bundles (069's `group_link`): each kind registering its own bundles from its
+  excel (official `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE` and per-kind classes), and the
+  `GROUP_BUNDLE_FINISHED` cond reading 069's finished sets through the game seam.
 
 ## Open questions
 
@@ -1174,3 +1177,7 @@ None.
   (absent from `GalleryRow`); a flagged child challenge settled at its father's end emits no
   `ChallengeFinished`, so its held writes are never flushed; the entry of a play that ends with
   no event stays held.
+- [11-22-2026] (01:10:00) 069's `group_link` (`feat/script-group-link-bindings`) reads the
+  schedule of a record inside its window (official `isOpening`) and unregisters a settled
+  activity's bundles through the game seam on `ActivitySettled`; per-kind registration and the
+  `GROUP_BUNDLE_FINISHED` cond are tasks here.

@@ -938,6 +938,15 @@ In-game checks:
   from AstaPS `data/ChestDrop.json` (AstaPS-Resource's `GadgetMapping.json` holds no drop tag),
   tests first.
 - [x] Count drop table cycles in 016's validation for `validate --strict`.
+- [ ] Recovery (069's owner): confirm from the 7.2 client binary which `GroupLinksBundle` column
+  is `isDefaultShowMark`. The 7.2 export names four flags `isDefaultShowMark` (469 rows),
+  `trackShowMarkOnly` (49), `showAreaOnMap` (18) and `alwaysShowArea` (18); AstaPS-Resource names
+  the same columns, row for row, `showAreaOnMap`, `isDefaultShowMark`, `alwaysShowArea` and an
+  obfuscated key. Official 3.4 reads by column position, so it does not settle the names. The
+  7.2 names are kept: the 7.2 `isDefaultShowMark` rows are the ones with a mark `icon` (466 of
+  469), and official 3.4 code shows a hidden mark only for Lantern Rite and Graven Innocence
+  (the one 7.2 script call is commented out), so the AstaPS-Resource reading would leave about
+  410 icon bundles never marked. Switch the serde name if the binary disagrees.
 
 ## Progress
 
@@ -1377,3 +1386,15 @@ In-game checks:
 - [11-21-2026] (23:31:17) On `feat/script-world-records-bindings`: `GadgetChainRow` (`GadgetChainExcelConfigData`,
   11 7.2 rows, required) in `GadgetTables.chains`; the minimal pack carries two rows. Tests: the
   row, the fixture and the real pack loads.
+- [11-22-2026] (00:22:00) Design, for 069's `group_link` and 053's group link bindings
+  (`feat/script-group-link-bindings`): `ExplorationTables` gains `group_link_bundles`
+  (`GroupLinksBundleRow`, `GroupLinksBundleExcelConfigData`: `id`, `groupList`, `hintGroup`,
+  `hintRadius`, `reviseLevel`, `rewardId`, `rewardType` (`NONE` or `FINISH`),
+  `isDefaultShowMark` and the server-only `isDefaultActivate`, false when absent as on every 7.2
+  row, `079#group-link-bundle-server-fields`) and `group_link_rewards`
+  (`GroupLinksBundleRewardRow`, `GroupLinksBundleRewardExcelConfigData`: `rewardId`, `dropID`),
+  both required; the minimal pack carries one row of each. Tests: a 7.2 bundle row and a bare
+  one, a reward row with and without `dropID`, the real pack's 564 and 43 rows and bundle
+  20160112 on group 133001184.
+- [11-22-2026] (02:30:00) Group link review: `GroupLinksBundleRow::is_default_show_mark` keeps the
+  7.2 `isDefaultShowMark`; the AstaPS-Resource naming conflict is a recovery task (Tasks).

@@ -2,6 +2,7 @@
 
 mod activity;
 mod exhibition;
+mod graven;
 #[cfg(test)]
 mod testing;
 
@@ -34,7 +35,11 @@ fn init(world: &mut World, _: &WorldInit) {
 fn install(vm: &mut Vm) -> Result<(), LuaError> {
     let lua = vm.lua();
     open_shen_script::script_lib(lua)
-        .and_then(|lib| activity::install(lua, &lib).and_then(|()| exhibition::install(lua, &lib)))
+        .and_then(|lib| {
+            activity::install(lua, &lib)?;
+            exhibition::install(lua, &lib)?;
+            graven::install(lua, &lib)
+        })
         .map_err(|error| LuaError::Runtime {
             path: "ScriptLib".into(),
             message: error.to_string(),

@@ -2155,6 +2155,44 @@ rest -1).
   `V3_1/SetChainLevel`) and the shelter worktop of group 133307451 (scene 3,
   `V3_4/ShelterWorktopControl`, 8 Teyvat hours).
 
+### M8 group link bindings (`open-shen-script-feature-exploration`, `group_link.rs`)
+
+Seven names on 069's `group_link`, each on the scene owner (official `Scene::getOwnPlayer`; -1
+without one), matching official 3.4 `script_lib.cpp`:
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `ActivateGroupLinkBundle` | `(group_id)` | `bundle_of_group`, then `activate` | 0; -1 for a group in no bundle, a bundle not registered or already active |
+| `DeactivateGroupLinkBundle` | `(group_id)` | `bundle_of_group`, then `deactivate` | 0; -1 likewise |
+| `FinishGroupLinkBundle` | `(group_id)` | `bundle_of_group`, then `finish` | 0; -1 for a group in no bundle or a bundle not registered |
+| `ActivateGroupLinkBundleByBundleId` | `(bundle_id)` | `activate` | 0; -1 |
+| `DeactivateGroupLinkBundleByBundleId` | `(bundle_id)` | `deactivate` | 0; -1 |
+| `FinishGroupLinkBundleByBundleId` | `(bundle_id)` | `finish` | 0; -1 |
+| `updateBundleMarkShowStateByGroupId` | `(group_id, is_show)` | `bundle_of_group`, then `set_mark_shown` | 0, a bundle not registered included; -1 for a group in no bundle |
+
+- Official `ActivateGroupLinkBundle` and `DeactivateGroupLinkBundle` check the bundle is
+  registered before the comp does; `FinishGroupLinkBundle` leaves that to `finishGroupBundle`.
+  Every outcome is -1 or 0, so a bound name answers what official does for each.
+- `InvaildGravenPhotoBundleMark(group_bundle_id)` (official `GravenInnocenceActivity::
+  invaildGravenPhotoBundleMark`, returns nothing) is bound in `open-shen-script-feature-activity`
+  (`graven.rs`) on official's not-opening path: nil, nothing changed. The photo marks it moves
+  need the Graven Innocence kind's photo records and its server-only `photoGroupVarName`
+  (`079#group-link-bundle-server-fields`); neither is built.
+- Catalogue: the seven move from `stub only` to `open-shen-script-feature-exploration` and fall
+  back to -1, official's failure value, when the crate is compiled out;
+  `InvaildGravenPhotoBundleMark` moves to `open-shen-script-feature-activity`, still nil.
+- Tests (`group_link.rs`, through Lua on the harness world, groups 7 and 8 in one hand-built
+  bundle and group 9 in none, an activity open through `GroupLinkReads`):
+  `finish_group_link_bundle_finishes_the_bundle_of_the_group_and_minus_one_otherwise`,
+  `activate_and_deactivate_by_group_need_a_registered_bundle_in_the_other_state`,
+  `the_bundle_id_forms_act_on_the_bundle_itself`,
+  `update_bundle_mark_show_state_is_minus_one_only_for_a_group_in_no_bundle`,
+  `group_link_bindings_fail_without_the_scene_owner`; `graven.rs`:
+  `invaild_graven_photo_bundle_mark_answers_nil`.
+- In-game, on `group_link.rs`'s entry in the crate's `INDEX.md`: the Vintage camp challenge of
+  bundle 20160112 (group 133001184, scene 3, `V3_1/CampChallenge`), registered with the console's
+  `grouplink register` under a calendar entry for activity 2016.
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -3328,3 +3366,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   did. Dropped `main`'s `on_item_giving_finished` with its test
   `a_gadget_hand_in_raises_gadget_giving_finished_on_its_group_in_the_players_scene`, covered by
   `a_gadget_giving_change_raises_its_event_on_the_group_in_the_players_scene`.
+- [11-22-2026] (01:10:00) Group link bindings built on `feat/script-group-link-bindings`: the 7
+  names in `open-shen-script-feature-exploration` (`group_link.rs`) and
+  `InvaildGravenPhotoBundleMark` in `open-shen-script-feature-activity` (`graven.rs`, nil on
+  official's no-activity path), all off the catalogue's stub list. Review fix: the missing-owner
+  test drops the owner's `PlayerUid`, whose discard hook unindexes it.

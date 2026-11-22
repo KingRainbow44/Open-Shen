@@ -87,7 +87,7 @@ crates/open-shen-feature-exploration/
   src/conds.rs          the three CondKind evaluators
   src/city.rs  src/blossom.rs  src/offering.rs  src/explore.rs  src/reputation.rs  src/tribal.rs
   src/hunting.rs  src/request.rs  src/investigation.rs  src/routine.rs  src/aranara.rs
-  src/fishing.rs        (region_search and group_link: not built, see their sections)
+  src/fishing.rs  src/group_link.rs  (region_search: not built, see its section)
   src/persist.rs
 ```
 
@@ -626,10 +626,84 @@ exec and fed by `GroupSignal`, is superseded. The single 7.2 row belongs to an o
 
 ### `group_link` (stage 3), world-owner scope
 
-Not built: in official 3.4 bundles are registered only by activities or GM and finished by
-their Lua, so it waits on the activity system as region search does, and is designed with it as
-official `PlayerGroupLinkComp` (`GroupLinkAllNotify`, `GroupLinkDeleteNotify`). The earlier
-design here, bundles registered at spawn and finished by `GroupSignal`, is superseded.
+Built as the bundle half of official `PlayerGroupLinkComp` (human, 2026-11-21: every
+`ScriptLib` function, with the feature it needs). Its group links (`ActivityGroupLinksExcelConfig`,
+`CIRCLE` bundle chains) are left out: the 7.2 table is empty. The earlier design here, bundles
+registered at spawn and finished by `GroupSignal`, is superseded.
+
+```rust
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct GroupLinks {
+    pub bundles: BTreeMap<u32, LinkedBundle>,
+    /// Activity id to its schedule and the bundles finished under it.
+    pub finished: BTreeMap<u32, FinishedBundles>,
+}
+pub struct LinkedBundle { pub activity_id: u32, pub schedule_id: u32, pub activated: bool, pub show_mark: bool }
+pub struct FinishedBundles { pub schedule_id: u32, pub bundles: BTreeSet<u32> }
+
+/// Mechanism 8; until the seam installs it no activity is open and no group has a place.
+#[derive(Resource, Clone, Copy)]
+pub struct GroupLinkReads {
+    /// Official `isActivityOpen` and `BaseActivity::getScheduleId` on the owner.
+    pub open_schedule: fn(&World, Entity, u32) -> Option<u32>,
+    pub group_place: fn(&World, GroupId) -> Option<(SceneId, Vec3)>,
+}
+
+pub fn bundle_of_group(tables: &ExplorationTables, group: GroupId) -> Option<u32>;
+pub fn is_registered(world: &World, owner: Entity, bundle_id: u32) -> bool;
+pub fn register(world: &mut World, owner: Entity, bundle_id: u32, activity_id: u32) -> bool;
+pub fn unregister(world: &mut World, owner: Entity, bundle_id: u32, force: bool) -> bool;
+pub fn activate(world: &mut World, owner: Entity, bundle_id: u32) -> bool;
+pub fn deactivate(world: &mut World, owner: Entity, bundle_id: u32) -> bool;
+pub fn finish(world: &mut World, owner: Entity, bundle_id: u32) -> bool;
+pub fn set_mark_shown(world: &mut World, owner: Entity, bundle_id: u32, shown: bool);
+pub fn on_activity_settled(world: &mut World, owner: Entity, activity_id: u32, schedule_id: u32);
+pub fn clear(world: &mut World, owner: Entity);
+pub fn world_notify(world: &World, owner: Entity) -> GroupLinkAllNotify;
+```
+
+- `false` is official's -1 everywhere. `register` (official `registerGroupBundle`) needs the
+  bundle row, an open activity (`open_schedule`: official `isActivityOpen`, which is
+  `isOpening`, the record's phase and its time window) and the bundle not yet registered; the new
+  bundle takes the activity's schedule, `isDefaultActivate` (server-only, absent in 7.2, so
+  false: `079#group-link-bundle-server-fields`) and `isDefaultShowMark` (the 7.2 name;
+  AstaPS-Resource names that column `showAreaOnMap`, a recovery task below), sends
+  `GroupLinkChangeNotify` and asks for its `groupList` at its `reviseLevel` (`GroupRequest`).
+- `unregister` (official `unregisterGroupBundle`) needs the bundle registered and its row (a
+  bundle whose row is gone is erased and refused), unregisters its groups (`force` unloads them
+  at once, official `is_force`) and sends `GroupLinkDeleteNotify`.
+- `activate` and `deactivate` need the bundle registered and in the other state; each sends
+  `GroupLinkChangeNotify`. `set_mark_shown` (official `updateBundleMarkShowState`) sends
+  `GroupLinkMarkUpdateNotify` only on a change and never fails: official answers 0 for a bundle
+  it does not hold.
+- `finish` (official `finishGroupBundle`) is `unregister` without force, then the activity's
+  finished set records the bundle (its schedule replaced, official logs a mismatch), then the
+  reward: a `FINISH` row's `rewardId` names a `GroupLinksBundleReward` row whose `dropID` is
+  rolled (`DropUtils::dropItems`) and granted under `GROUP_LINK_BUNDLE_FINISH`. Official drops a
+  reward the bag refuses on the ground at the current avatar; that is not built (logged, lost).
+  7.2 carries `dropID` on 6 of 43 reward rows (`079#group-link-bundle-server-fields`). Official's
+  `GroupBundleFinishEvent` (read only by activity classes) and the `CIRCLE` next bundle are not
+  built.
+- `bundle_of_group` is official `getBundleIdByGroupId`, built from `groupList` (each 7.2 group
+  is in one bundle at most; the lowest bundle id wins otherwise).
+- `on_activity_settled` (official `onActivitySettle`, fed by 062's `ActivitySettled` through the
+  seam) unregisters, without force, every bundle of that activity and schedule and drops the
+  activity's finished set when its schedule matches. `clear` is official `onGMClearAll`: every
+  bundle unregistered with force, the record emptied.
+- Login (official `initAllGroupBundle`, own world only): a bundle without a row or whose
+  activity and schedule are no longer open is dropped (no notify); the rest ask for their groups
+  again; a finished set of a closed activity is dropped. `GroupLinkAllNotify` (5800) lists every
+  bundle; `world_notify` builds it from the owner's record, and the seam sends it to a guest on
+  033's `PlayerJoinedWorld` too (official `notifyWorldAndOwnerData`, at every world enter). The
+  change, mark and delete notifies go to every player in the world (official
+  `notifyPlayerWorldAndSelf`). A bundle's message is official `fillGroupLinkBundle`: `hintGroup`'s
+  scene and `pos` (`group_place`) as `scene_id` and `center`, `hintRadius`, both flags; a hint
+  group without a place sends the bundle empty, as official.
+- Who registers: official 3.4 only activities (`NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE`, whose
+  execs are server-only, and per-activity classes such as Vintage's camp stages) and GM
+  (`GROUP_LINK REGISTER`). Here the console's `grouplink` (034) does what the GM command does;
+  each 062 kind registers its own bundles from its own excel when it is built (orchestrator
+  answer, banked pending review).
 
 ### `aranara` (stage 3)
 
@@ -758,7 +832,7 @@ official, a relog ends the chase and login repairs the offer.
 | investigation | `WatcherProgressed`, `PlayerEvent` open state and level up (direct) | none |
 | routine | `on_monster_died`, `on_gathered`, `on_challenge_finished` (seam calls), offering actions, daily refresh | `GroupRequest`, `RoutineFinished`, watcher reports |
 | region_search | not built (activity system) | none |
-| group_link | not built (activity system) | none |
+| group_link | the group scripts' `ScriptLib` calls, the console, 062's `ActivitySettled` and 033's `PlayerJoinedWorld` (seam) | `GroupRequest` |
 | aranara | script calls (mechanism 7), `SetAranaraCollection` (032) | `AranaraStateChanged` |
 | fishing | `set_last_rod` from the seam's cast, `modify_reward_by_talent` from the seam on the fish pool's reported catch | none |
 
@@ -890,6 +964,18 @@ Unit tests per module:
 - `fishing.rs`: `a_new_rod_is_kept_and_sent`, `the_same_rod_again_sends_nothing`,
   `a_talent_for_the_pool_city_adds_its_count_to_every_line`,
   `the_largest_rolled_count_wins_and_only_in_its_cities`.
+- `group_link.rs`: `register_needs_the_row_an_open_activity_and_no_bundle_held`,
+  `a_registered_bundle_takes_the_row_defaults_and_asks_for_its_groups`,
+  `activate_and_deactivate_need_a_held_bundle_in_the_other_state`,
+  `finish_unregisters_records_and_pays_the_finish_reward`,
+  `finish_and_unregister_refuse_a_bundle_not_held`,
+  `a_mark_change_notifies_once_and_a_bundle_not_held_is_ignored`,
+  `an_activity_settle_drops_its_bundles_and_its_finished_set`,
+  `clear_unregisters_every_bundle_at_once_and_forgets_the_finished_sets`,
+  `login_drops_bundles_of_closed_activities_and_asks_for_the_rest_again`,
+  `bundle_of_group_reads_the_group_lists`,
+  `the_world_notify_lists_the_owners_bundles_and_nothing_for_a_player_without_any`; the seam's
+  `a_guest_joining_the_world_gets_the_owners_group_link_bundles`.
 - `persist.rs`: a round trip per module, `only_blossoms_and_area_points_belong_to_the_world_owner`.
 - resources: `the_obfuscated_type_field_reads_as_the_collection_type`,
   `routine_rows_read_their_7_2_keys`, `hunting_rows_read_their_7_2_keys`,
@@ -1081,9 +1167,15 @@ In-game checks, recorded in the crate's `INDEX.md`:
   once the messages are recovered (below). Report to 018's owner (`tribeId` for `APMMIEAGIDA`)
   and 055's owner (tribe exp items emit `ItemsObtained` only).
 - [x] Stage 3 rows and `routine.rs`, `aranara.rs` and `fishing.rs`.
-- [ ] Stage 3 not built: `region_search.rs` and `group_link.rs` (activity-only in 3.4, wait on the
-  activity system), pari search; the pack validation report lists the groups these stages need
-  whose scripts are missing.
+- [ ] Stage 3 not built: `region_search.rs`, pari search; the pack validation report lists the
+  groups these stages need whose scripts are missing.
+- [x] `group_link.rs`: bundles, finished sets, the reward drop, persist, login and settle, the
+  `GroupLinkReads` seam and the `grouplink` console command.
+- [ ] `group_link.rs` follow-ups: activity kinds registering their own bundles, the reward the bag
+  refuses dropped on the ground, `GroupBundleFinishEvent`, 062's `GROUP_BUNDLE_FINISHED` cond.
+- [ ] Recovery: which `GroupLinksBundle` column is `isDefaultShowMark` (017's task holds the
+  evidence). The 7.2 name is read; AstaPS-Resource's `isDefaultShowMark` is the 7.2
+  `trackShowMarkOnly`. The mark shown at register stays unverified in-game until then.
 - [x] Write `requestNum` (`LBPGCPBMBBK`) and `requestAcceptNum` (`OOHICIKJAHN`) into 018's name
   map on the Open-Shen-Resources branch `feat/pack-reputation-request-names`; the rows read both
   keys meanwhile, and the aranara `type` is already there.
@@ -1233,3 +1325,12 @@ None.
 - [11-21-2026] (23:31:17) On `feat/script-world-records-bindings`: 053's `StopFishing` bound in
   `open-shen-script-feature-exploration` (`fishing.rs`) with official's return codes; the pool exit
   waits on 048's fish pool.
+- [11-22-2026] (01:10:00) `group_link` built on `feat/script-group-link-bindings`: the 7.2 rows
+  (017), the bundle record with world-owner persist, login rebuild and `GroupLinkAllNotify`,
+  the reward drop, settle on 062's `ActivitySettled` through the game seam, and the `grouplink`
+  console command (034). Not built, as tasks: per-kind registration, the ground drop for a full
+  bag, `GroupBundleFinishEvent` and the `GROUP_BUNDLE_FINISHED` cond read.
+- [11-22-2026] (02:30:00) Group link review fixes: a guest joining the owner's world gets the
+  owner's `GroupLinkAllNotify` (`world_notify`, seam on `PlayerJoinedWorld`); `open_schedule`
+  reads `is_opening(now)`, official `isOpening`; the `isDefaultShowMark` naming conflict with
+  AstaPS-Resource is a recovery task.

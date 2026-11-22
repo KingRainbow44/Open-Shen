@@ -1,7 +1,7 @@
 # Index of `open-shen-script-feature-activity/`
 
 The binding crate for feature-activity (plan 053): the schedule reads, activity push tips, the
-treasure seelie day and the exhibition `ScriptLib` functions.
+treasure seelie day, the exhibition and the Graven Innocence photo mark `ScriptLib` functions.
 
 ## Notes
 
@@ -48,6 +48,8 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     `no_refresh` variable, so it never reads the value again and loads its finished suite 13.
     Relog and `tp -918 196 3628 3` into the init region of group 133301105, another puzzle on
     the same exhibition id; its `LF_Exhibition_GetLevelData` reads that same non-zero value.
+- `src/graven.rs`: `InvaildGravenPhotoBundleMark` on official's no-activity path (nil, nothing
+  changed): the Graven Innocence kind and its photo records are not built (053).
 - `src/lib.rs`: `PLUGIN` (`script-feature-activity`), the installer pushed into 046's
   `VmInstallers` after the core's, `ExhibitionPlays` and the challenge and gallery start and end
   subscribers.
