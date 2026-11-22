@@ -1330,3 +1330,9 @@ None.
   `quest_dungeons`), but no scene point reads `dungeonRosterList` and `entrance_list` never calls
   player-core's `roster_dungeons` (`crates/open-shen-player-core/src/dungeon_records/roster.rs`), so
   a roster point lists no roster dungeons. Docs only.
+- [11-22-2026] (13:03:23) On `fix/game-dungeon-quest-pass`, the quest route into `pass_input`,
+  official 3.4 `PlayerQuestComp::triggerQuestFinishEvent`: each finished sub quest (not a failed
+  one, not a parent) reaches the scene of the finishing player's current avatar, so only that
+  player's own dungeon hears it. 032's `dungeon.rs` routes player-quest's `QuestStateChanged`
+  with `Finished` to `pass_input(world, player, PassInput::QuestFinished(quest))`; outside a
+  dungeon it feeds nothing. Every other condition kind already has a production input.
