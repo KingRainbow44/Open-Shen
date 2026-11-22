@@ -21,8 +21,9 @@ and info hooks, and the moderation callout.
   so operator-scheduled activities open; left to gacha's or shop's glue when either is built in.
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` (point 0, as official) and
-  `ChannellerSlabEnterLoopDungeonReq`: feature-activity's start checks, then `dungeon.rs`'s
-  `enter_activity_dungeon`; each answer echoes the request with the retcode. The 7.2 client has
+  `ChannellerSlabEnterLoopDungeonReq`: feature-activity's start checks (the slab request also
+  needs its point to be a `DungeonEntry` of the current scene listing the dungeon, as official),
+  then `dungeon.rs`'s `enter_activity_dungeon`; each answer echoes the request with the retcode. The 7.2 client has
   no cmd id for them, so the console's `actdungeon` drives the same path; its in-game checks are
   on script-feature-activity's index.
 - `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language), `http_client` (no

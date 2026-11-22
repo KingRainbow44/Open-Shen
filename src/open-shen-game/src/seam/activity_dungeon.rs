@@ -8,7 +8,9 @@ use open_shen_proto::game::{
     EffigyChallengeV2EnterDungeonReq, EffigyChallengeV2EnterDungeonRsp, StartEffigyChallengeReq,
     StartEffigyChallengeRsp,
 };
-use open_shen_types::{PointId, Retcode};
+use open_shen_resources::{ScenePoint, ScenePointKind};
+use open_shen_types::{DungeonId, PointId, Retcode};
+use open_shen_world_scene::enter::ScenePresence;
 use tracing::debug;
 
 use super::dungeon::enter_activity_dungeon;
@@ -84,7 +86,12 @@ fn channeller_slab_enter_loop_dungeon(
 ) -> ChannellerSlabEnterLoopDungeonRsp {
     let conditions = req.condition_id_list.clone();
     let index = req.dungeon_index;
-    let start = start_slab_loop(world, ctx.player, index, req.difficulty_id, conditions);
+    let point_id = PointId(req.point_id);
+    let start = start_slab_loop(world, ctx.player, index, req.difficulty_id, conditions)
+        .and_then(|start| {
+            let point = entry_point(world, ctx.player, point_id);
+            check_loop_entry(point, start.dungeon_id).map(|()| start)
+        });
     ChannellerSlabEnterLoopDungeonRsp {
         retcode: enter(world, ctx, start, req.point_id),
         condition_id_list: req.condition_id_list,
@@ -92,5 +99,45 @@ fn channeller_slab_enter_loop_dungeon(
         dungeon_index: index,
         difficulty_id: req.difficulty_id,
         ..ChannellerSlabEnterLoopDungeonRsp::default()
+    }
+}
+
+fn entry_point(world: &World, player: Entity, point_id: PointId) -> Option<&ScenePoint> {
+    let scene_id = world.get::<ScenePresence>(player)?.scene_id;
+    let data = &world.resource::<GameData>().0;
+    data.scene().points.get(&scene_id)?.get(point_id)
+}
+
+/// Official `enterLoopDungeon`: a `DungeonEntry` (else `NOT_FOUND_CONFIG`) listing the dungeon.
+fn check_loop_entry(point: Option<&ScenePoint>, dungeon_id: DungeonId) -> Result<(), Retcode> {
+    let point = point.filter(|point| point.kind == ScenePointKind::DungeonEntry);
+    let point = point.ok_or(Retcode::NOT_FOUND_CONFIG)?;
+    if !point.dungeon_ids.contains(&dungeon_id) {
+        return Err(Retcode::FAIL);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_slab_loop_entry_is_a_dungeon_entry_point_listing_the_dungeon() {
+        let entry = |kind, listed: &[u32]| ScenePoint {
+            kind,
+            dungeon_ids: listed.iter().copied().map(DungeonId).collect(),
+            ..ScenePoint::default()
+        };
+        let dungeon = DungeonId(7223);
+
+        let listing = entry(ScenePointKind::DungeonEntry, &[7204, 7223]);
+        assert_eq!(check_loop_entry(Some(&listing), dungeon), Ok(()));
+        let other = entry(ScenePointKind::DungeonEntry, &[7204]);
+        assert_eq!(check_loop_entry(Some(&other), dungeon), Err(Retcode::FAIL));
+        let trans = entry(ScenePointKind::SceneTransPoint, &[7223]);
+        let not_found = Err(Retcode::NOT_FOUND_CONFIG);
+        assert_eq!(check_loop_entry(Some(&trans), dungeon), not_found);
+        assert_eq!(check_loop_entry(None, dungeon), not_found);
     }
 }
