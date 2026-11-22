@@ -1374,7 +1374,8 @@ fn the_real_pack_gives_the_stormterror_scene_the_two_travelers_alone() {
     let travelers = [AvatarId(10_000_005), AvatarId(10_000_007)];
     assert_eq!(scene.specified_avatar_list, travelers);
     assert_eq!(scene.max_specified_avatar_num, 1);
-    assert!(scenes.get(SceneId(3)).unwrap().specified_avatar_list.is_empty());
+    let teyvat = scenes.get(SceneId(3)).unwrap();
+    assert!(teyvat.specified_avatar_list.is_empty());
 }
 
 #[test]
