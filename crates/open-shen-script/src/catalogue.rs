@@ -101,8 +101,8 @@ macro_rules! catalogue {
 /// Sorted by name in byte order, so `entry` can binary search it.
 pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "ActivateDungeonCheckPoint" Dungeon DUNGEON Official M7 Zero;
-    "ActivateGroupLinkBundle" Activity STUB Official M8 Zero;
-    "ActivateGroupLinkBundleByBundleId" Activity STUB Official M8 Zero;
+    "ActivateGroupLinkBundle" Activity EXPLORATION Official M8 MinusOne;
+    "ActivateGroupLinkBundleByBundleId" Activity EXPLORATION Official M8 MinusOne;
     "ActiveChallenge" Challenge CORE Official M2 Zero;
     "ActiveGadgetItemGiving" Activity QUEST Official M5 Zero;
     "AddBlossomScheduleProgressByGroupId" Activity EXPLORATION Official M8 Zero;
@@ -195,8 +195,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "CreateVariable" Group CORE Reference M8 Zero;
     "CreateVehicle" Gadget GADGET Official M8 Zero;
     "CrystalLinkDungeonTeamSetUp" Activity STUB Official M8 Zero;
-    "DeactivateGroupLinkBundle" Activity STUB Official M8 Zero;
-    "DeactivateGroupLinkBundleByBundleId" Activity STUB Official M8 Zero;
+    "DeactivateGroupLinkBundle" Activity EXPLORATION Official M8 MinusOne;
+    "DeactivateGroupLinkBundleByBundleId" Activity EXPLORATION Official M8 MinusOne;
     "DelAllSubEntityByOriginOwnerConfigId" Entity CORE Official M3 Zero;
     "DelGalleryAbilityGroup" Play PLAY Official M8 Zero;
     "DelGalleryTeamAbilityGroup" Play PLAY Official M8 Zero;
@@ -232,8 +232,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "FinishExpeditionChallenge" Activity STUB Official M8 Zero;
     "FinishFindHilichurlLevel" Activity STUB Official M8 Zero;
     "FinishFleurFairGalleryStageByUid" Play PLAY Official M8 Zero;
-    "FinishGroupLinkBundle" Activity STUB Official M8 Zero;
-    "FinishGroupLinkBundleByBundleId" Activity STUB Official M8 Zero;
+    "FinishGroupLinkBundle" Activity EXPLORATION Official M8 MinusOne;
+    "FinishGroupLinkBundleByBundleId" Activity EXPLORATION Official M8 MinusOne;
     "FinishRandTask" Quest QUEST Official M5 Zero;
     "FinishRogueDiaryDungeonSingleRoom" Activity STUB Official M8 Zero;
     "ForbidPlayerRegionVision" Player CORE Official M6 Zero;
@@ -394,7 +394,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "InitTimeAxis" Group CORE Official M2 Zero;
     "InstableSprayGetSGVByBuffId" Activity STUB Official M8 EmptyString;
     "InstableSprayRandomBuffs" Activity STUB Official M8 EmptyTable;
-    "InvaildGravenPhotoBundleMark" Activity STUB Official M8 Nil;
+    "InvaildGravenPhotoBundleMark" Activity ACTIVITY Official M8 Nil;
     "IsChallengeStartedByChallengeId" Challenge CORE Official M2 False;
     "IsChallengeStartedByChallengeIndex" Challenge CORE Official M2 False;
     "IsChannellerSlabLoopDungeonConditionSelected" Activity STUB Official M8 False;
@@ -564,7 +564,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "WinterCampSnowDriftInteract" Activity STUB Official M8 Zero;
     "sendCloseCommonTipsToClient" Scene CORE Official M2 Zero;
     "sendShowCommonTipsToClient" Scene CORE Official M2 Zero;
-    "updateBundleMarkShowStateByGroupId" Activity STUB Official M8 Zero;
+    "updateBundleMarkShowStateByGroupId" Activity EXPLORATION Official M8 MinusOne;
 };
 
 #[cfg(test)]
