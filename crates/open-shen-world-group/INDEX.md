@@ -113,9 +113,10 @@ and the save parts.
   - [ ] **In-game:** walk to (-4364, 224, -3816) in scene 3; the debug log shows
     `group 133217118 weathers [0] at climate 1: held back`, as weather area 3118 is sunny there.
 - `src/origin.rs`: `OriginOwner`, `origin_owner` (a member of a `force_clean_sub_entity` group is
-  its own origin), `inherit_origin_owner` (a groupless spawn takes its owner's) and
+  its own origin), `inherit_origin_owner` (a groupless spawn takes its owner's, first clearing
+  an origin already holding more than 100, official `addSubEntityIdToOriginOwnerMap`) and
   `del_sub_entities` (official `delSubEntityIdByOriginOwnerConfigId`: despawns that member's
-  live sub-entities, nothing in a group without the flag; no 100-entry cap).
+  live sub-entities, nothing in a group without the flag).
 - `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`, at most once per 5 s
   per member, answered with `ExecuteGroupTriggerRsp`'s retcode) and the
   `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`, and

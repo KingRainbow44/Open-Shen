@@ -4,6 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_types::ConfigId;
 use open_shen_world_scene::entity::despawn_entities;
 use open_shen_world_scene::ids::InScene;
+use tracing::warn;
 
 use crate::group::{FromGroup, Group};
 use crate::spawn::MISS;
@@ -28,14 +29,23 @@ pub fn origin_owner(world: &World, entity: Entity) -> Option<OriginOwner> {
     })
 }
 
+/// Official `addSubEntityIdToOriginOwnerMap` clears an origin holding more than this first.
+const MAX_ORIGIN_SUB_ENTITIES: usize = 100;
+
 /// Official `EntityMgr` create: a groupless entity takes its owner's origin.
 pub fn inherit_origin_owner(world: &mut World, entity: Entity, owner: Entity) {
     if world.get::<FromGroup>(entity).is_some() {
         return;
     }
-    if let Some(origin) = origin_owner(world, owner) {
-        world.entity_mut(entity).insert(origin);
+    let Some(origin) = origin_owner(world, owner) else {
+        return;
+    };
+
+    if sub_entities(world, origin).len() > MAX_ORIGIN_SUB_ENTITIES {
+        warn!("origin {origin:?} holds over {MAX_ORIGIN_SUB_ENTITIES} sub-entities, clearing");
+        del_sub_entities(world, origin.group, origin.config_id);
     }
+    world.entity_mut(entity).insert(origin);
 }
 
 /// Official `delSubEntityIdByOriginOwnerConfigId`; a group without the flag keeps them.
@@ -45,7 +55,12 @@ pub fn del_sub_entities(world: &mut World, group: Entity, config_id: ConfigId) {
         return;
     }
 
-    let origin = OriginOwner { group, config_id };
+    let subs = sub_entities(world, OriginOwner { group, config_id });
+    despawn_entities(world, &subs, MISS);
+}
+
+/// The live entities holding `origin`, in entity id order as official's `std::set`.
+fn sub_entities(world: &mut World, origin: OriginOwner) -> Vec<Entity> {
     let mut subs: Vec<(u32, Entity)> = world
         .query::<(Entity, &OriginOwner, &InScene)>()
         .iter(world)
@@ -53,9 +68,8 @@ pub fn del_sub_entities(world: &mut World, group: Entity, config_id: ConfigId) {
         .map(|(sub, _, in_scene)| (in_scene.id.raw(), sub))
         .collect();
     subs.sort_unstable();
-    let subs: Vec<Entity> = subs.into_iter().map(|(_, sub)| sub).collect();
 
-    despawn_entities(world, &subs, MISS);
+    subs.into_iter().map(|(_, sub)| sub).collect()
 }
 
 #[cfg(test)]
@@ -152,6 +166,29 @@ suites = { { regions = { 3 }, rand_weight = 100 } }
                 .all(|sub| harness.world.get_entity(*sub).is_err())
         );
         assert!(harness.world.get::<InScene>(owner).is_some());
+    }
+
+    #[test]
+    fn a_sub_entity_past_an_origins_hundred_clears_the_earlier_ones_first() {
+        let (mut harness, scene, [clean, _]) = loaded();
+        let owner = member(&harness, clean);
+        let earlier: Vec<Entity> = (0..=MAX_ORIGIN_SUB_ENTITIES)
+            .map(|_| sub_entity(&mut harness, scene, owner))
+            .collect();
+        assert!(
+            earlier
+                .iter()
+                .all(|sub| harness.world.get::<InScene>(*sub).is_some())
+        );
+
+        let last = sub_entity(&mut harness, scene, owner);
+
+        assert!(
+            earlier
+                .iter()
+                .all(|sub| harness.world.get_entity(*sub).is_err())
+        );
+        assert!(harness.world.get::<OriginOwner>(last).is_some());
     }
 
     #[test]
