@@ -8,15 +8,16 @@ use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalCodexCountType, AnimalEntity, Area,
     AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType, BuffStackType,
     CombatProperty, ConfigPredicate, CookFoodType, CountRange, DropEntry, DungeonEntryRow,
-    DynamicFloat, ExpeditionOpenCondType, GivingMethod, HuntingDifficulty, HuntingPointType,
-    ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType,
-    MaterialType, MixinKind, MixinParams, NameKind, NameMatch, OfferingActionType, Op,
-    OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind,
-    PredicateParams, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
-    RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, ScenePointKind,
-    SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin,
-    TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaAction,
-    WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
+    DynamicFloat, ExpeditionOpenCondType, GivingMethod, HideAndSeekCamp, HideAndSeekSlot,
+    HuntingDifficulty, HuntingPointType, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams,
+    LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch,
+    OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash,
+    PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
+    QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack, ResourcesConfig,
+    RoutineType, ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType,
+    SubfieldEntityType, TalentMixin, TalentType, Token, TypeName, WatcherPredicateType,
+    WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash,
+    monster_base_props,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -3386,6 +3387,42 @@ fn the_real_pack_fungus_fighter_rows_match_the_7_2_data() {
     assert_eq!(training.valid_fungus_id_list, [1, 5, 9, 10]);
     let plot = fungus.plot_dungeons.get(DungeonId(8116)).unwrap();
     assert_eq!(plot.locked_fungus_id_list, [1, 3, 4]);
+}
+
+#[test]
+fn the_real_pack_hide_and_seek_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let tables = &resources.activity().hide_and_seek;
+    let counts = [tables.maps.len(), tables.skills.len(), tables.basics.len()];
+    assert_eq!(counts, [27, 14, 2]);
+    let map = tables.maps.get(1001039).unwrap();
+    assert_eq!(
+        (map.gallery_id, map.group_id, map.scene_id),
+        (7055, GroupId(133002118), SceneId(3))
+    );
+    assert_eq!(map.duration_list, [10, 70, 40, 240, 20]);
+    assert_eq!(map.transport_point_list, [118077, 118078, 118079, 118080]);
+    let defaults =
+        |camp| HideAndSeekSlot::PERSONAL.map(|slot| tables.default_skill(5111, camp, slot));
+    assert_eq!(
+        defaults(HideAndSeekCamp::Hunter),
+        [Some(11), Some(3), Some(5)]
+    );
+    assert_eq!(
+        defaults(HideAndSeekCamp::Prey),
+        [Some(7), Some(9), Some(10)]
+    );
+    assert!(
+        tables
+            .skills
+            .iter()
+            .all(|skill| skill.gallery_ability_group_index.is_none())
+    );
 }
 
 #[test]
