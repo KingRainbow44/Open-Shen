@@ -63,7 +63,8 @@ settle and its countdown.
   `DungeonDieOptionReq` handlers.
 - `src/instance.rs`: `DungeonScene` on the scene entity, `DungeonPhase`, `create` (world-gadget's
   `SceneReviseLevel` from the row's `levelRevise`, a dynamic level dungeon's `DungeonWorldLevel`,
-  a persistent dungeon's stored groups and points), `reset` (world-group's `reset_instance_groups`), the start on
+  a persistent dungeon's stored groups and points), `reset` (world-group's `reset_instance_groups`
+  and world-scene's `reset_instance_forces`, as official's restart builds a new scene), the start on
   the first `TransferFinished` with the `InTime` timer, an arrival into a closing run sent out,
   the pass inputs (`MonsterDied`, `GroupMonstersCleared`, `ChallengeFinished`, `pass_input`),
   and 039's despawning hook cancelling a run nobody finished.
