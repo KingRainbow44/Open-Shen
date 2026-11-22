@@ -392,8 +392,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "InitGalleryProgressWithScore" Play PLAY Official M8 Zero;
     "InitSceneMultistagePlay" Play PLAY Official M8 Zero;
     "InitTimeAxis" Group CORE Official M2 Zero;
-    "InstableSprayGetSGVByBuffId" Activity STUB Official M8 EmptyString;
-    "InstableSprayRandomBuffs" Activity STUB Official M8 EmptyTable;
+    "InstableSprayGetSGVByBuffId" Activity PLAY Official M8 EmptyString;
+    "InstableSprayRandomBuffs" Activity PLAY Official M8 EmptyTable;
     "InvaildGravenPhotoBundleMark" Activity STUB Official M8 Nil;
     "IsChallengeStartedByChallengeId" Challenge CORE Official M2 False;
     "IsChallengeStartedByChallengeIndex" Challenge CORE Official M2 False;
@@ -484,7 +484,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetGroupTempValue" Group CORE Official M2 Zero;
     "SetGroupVariableValue" Group CORE Official M2 Zero;
     "SetGroupVariableValueByGroup" Group CORE Official M2 Zero;
-    "SetHandballGalleryBallPosAndRot" Play PLAY Official M8 Zero;
+    "SetHandballGalleryBallPosAndRot" Play PLAY Official M8 MinusOne;
     "SetIsAllowUseSkill" Player ABILITY Official M3 Zero;
     "SetLanternRiteValue" Activity STUB Official M8 Zero;
     "SetLimitOptimization" Scene CORE Official M2 MinusOne;
@@ -501,7 +501,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetPlayerEyePointStream" Player CORE Official M6 Zero;
     "SetPlayerGroupVisionType" Player CORE Official M6 Zero;
     "SetPlayerInteractOption" Player CORE Official M2 Zero;
-    "SetPlayerStartGallery" Play PLAY Official M8 Zero;
+    "SetPlayerStartGallery" Play PLAY Official M8 MinusOne;
     "SetRegionalPlayVarValue" Activity STUB Official M8 Zero;
     "SetRogueCellState" Activity STUB Official M8 Zero;
     "SetSceneMultiStagePlayUidValue" Play PLAY Official M8 Zero;

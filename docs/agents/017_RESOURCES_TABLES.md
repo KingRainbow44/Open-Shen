@@ -1360,3 +1360,10 @@ In-game checks:
   a capture widget row, and the fixture and real pack loads.
 - [11-21-2026] (23:35:46) Widget review fix: the two `CaptureRow` aliases are named as rule 3
   exceptions, with their evidence in 018.
+- [11-21-2026] (23:34:53) On `feat/script-gallery-world-kinds`, for 053's gallery kind calls:
+  `CoinCollectSkillRow` (`CoinCollectSkillExcelConfigData`, 6 7.2 rows) and
+  `InstableSprayBuffRow` (`InstableSprayBuffExcelConfigData`, 23 rows, `sgv`) in
+  `ActivityTables`, both optional. 7.2 scrambles `rechargeSpeedFaster` and 018's map does not
+  name it yet, so by rule 3 `recharge_speed_faster` reads false on a 7.2 pack until the client
+  confirms the key (018's pending line). Tests: the 7.2 key shape, the buff row, and the real
+  pack's six skills and buff 22.

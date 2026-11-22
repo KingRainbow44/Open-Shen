@@ -3205,3 +3205,33 @@ fn the_obfuscated_tribe_field_groups_the_tribe_rows() {
     assert_eq!(tables.tribe_levels.get((1, 0)).unwrap().next_level_exp, 500);
     assert_eq!(tables.tribe_levels.get((6, 4)).unwrap().next_level_exp, 0);
 }
+
+#[test]
+fn the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let tables = resources.activity();
+    let flags: Vec<(u32, bool)> = tables
+        .coin_collect_skills
+        .iter()
+        .map(|row| (row.id, row.collect_range_bigger))
+        .collect();
+    let expected = [
+        (1, false),
+        (2, false),
+        (3, true),
+        (4, true),
+        (5, true),
+        (6, false),
+    ];
+    assert_eq!(flags, expected);
+    assert_eq!(tables.instable_spray_buffs.len(), 23);
+    assert_eq!(
+        tables.instable_spray_buffs.get(22).unwrap().sgv,
+        "SGV_ELEC_BUFF"
+    );
+}

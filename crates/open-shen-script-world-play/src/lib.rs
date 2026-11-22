@@ -1,6 +1,7 @@
 //! The `ScriptLib` bindings whose state lives in world-play.
 
 mod gallery;
+mod kinds;
 mod seal;
 #[cfg(test)]
 mod testing;
@@ -31,6 +32,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
     open_shen_script::script_lib(lua)
         .and_then(|lib| {
             gallery::install(lua, &lib)?;
+            kinds::install(lua, &lib)?;
             seal::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {
