@@ -1860,3 +1860,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   (open question 3 settled: no `AvatarInfo` field, the level travels as `PROP_LEVEL`). The cost
   is paid with reason `AVATAR_EXTRA_LEVEL_UPGRADE` 1214, the client's action reason, added to base.
   The four tests above were seen failing on `todo!()` first. The in-game check stays unticked.
+- [11-22-2026] (18:14:02) `fix/player-core-extra-level-review`: the test pack gains a 35 to 40
+  step below the cap so the extra level cap check has a test of its own; the open question on
+  `AvatarInfo` 30 and the M4 task box now match what was built.

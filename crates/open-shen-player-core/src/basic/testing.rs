@@ -797,7 +797,7 @@ fn promote_rows() -> Vec<AvatarPromoteRow> {
     vec![first, second]
 }
 
-/// Made up past the test cap of 40 like 7.2's 90 to 95 and 95 to 100: one Stella, then two.
+/// Made up like 7.2's 90 to 95 and 95 to 100; the 35 row is below the cap of 40, so refused.
 fn extra_level_rows() -> Vec<AvatarExtraLevelRow> {
     let step = |from_level, count| AvatarExtraLevelRow {
         from_level,
@@ -807,7 +807,7 @@ fn extra_level_rows() -> Vec<AvatarExtraLevelRow> {
             count,
         }],
     };
-    vec![step(40, 1), step(45, 2)]
+    vec![step(35, 1), step(40, 1), step(45, 2)]
 }
 
 /// Made up: every curve is worth its level, so a level up shows in the base props.
