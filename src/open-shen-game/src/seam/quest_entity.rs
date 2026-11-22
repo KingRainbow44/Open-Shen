@@ -338,10 +338,7 @@ fn share_entries(
 }
 
 fn read_share(vm: &mut Vm, main: MainQuestId, quest: QuestId) -> Result<Vec<ShareEntry>, LuaError> {
-    let key = ChunkKey::QuestShare(main);
-    let path = format!("Quest/Share/Q{main}ShareConfig.lua");
-    let root = vm.load_chunk(key.clone(), &path);
-    let entries = root.and_then(|root| {
+    share_config(vm, main, |root| {
         let mut entries = Vec::new();
         for table in ["rewind_data", "quest_data"] {
             let entry = root
@@ -352,10 +349,23 @@ fn read_share(vm: &mut Vm, main: MainQuestId, quest: QuestId) -> Result<Vec<Shar
             }
         }
         Ok(entries)
-    });
+    })
+}
+
+/// Reads `Quest/Share/Q<main>ShareConfig.lua`, unloaded again once `read` is done.
+pub(super) fn share_config<T>(
+    vm: &mut Vm,
+    main: MainQuestId,
+    read: impl FnOnce(&TableReader) -> Result<T, LuaError>,
+) -> Result<T, LuaError> {
+    let key = ChunkKey::QuestShare(main);
+    let path = format!("Quest/Share/Q{main}ShareConfig.lua");
+    let read = vm
+        .load_chunk(key.clone(), &path)
+        .and_then(|root| read(&root));
     vm.unload(&key);
 
-    entries
+    read
 }
 
 fn share_entry(entry: &TableReader) -> Result<ShareEntry, LuaError> {
