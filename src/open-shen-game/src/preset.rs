@@ -113,7 +113,7 @@ impl WorldPreset {
             audit: audit_rules(&game.audit),
             daily: daily_rules(game.daily),
             refresh_zone: RefreshZone {
-                utc_offset_minutes: game.daily.utc_offset_minutes,
+                timezone: game.daily.timezone,
             },
             callout: AuditCallout::from_section(&game.audit),
             groups: group_load_config(&game.groups),
@@ -398,7 +398,7 @@ fn audit_rules(section: &AuditSection) -> AuditRules {
 /// The reset hour is not configurable: 4 am is the official server's.
 fn daily_rules(section: DailySection) -> DailyRules {
     DailyRules {
-        utc_offset_minutes: section.utc_offset_minutes,
+        timezone: section.timezone,
         ..DailyRules::default()
     }
 }
@@ -612,7 +612,7 @@ mod tests {
         let game = sections(
             "[world]\narea_polygon_check = true\n[world.speed_check]\nkick = true\n\
              [audit]\nurl = \"http://audit\"\nnickname_monthly_limit = 2\nauto_pass_hours = 1\n\
-             [daily]\nutc_offset_minutes = 480\n",
+             [daily]\ntimezone = \"Asia/Shanghai\"\n",
         );
         let preset = WorldPreset::new(&game, SceneLayouts::default(), seed_table(), no_scripts());
 
@@ -629,8 +629,9 @@ mod tests {
         assert_eq!(audit.signature_monthly_limit, 5);
         assert_eq!(audit.auto_pass, Duration::from_secs(3600));
         let daily = resource::<DailyRules>(&preset);
-        assert_eq!((daily.reset_hour, daily.utc_offset_minutes), (4, 480));
-        assert_eq!(resource::<RefreshZone>(&preset).utc_offset_minutes, 480);
+        let shanghai: open_shen_types::TimeZone = "Asia/Shanghai".parse().unwrap();
+        assert_eq!((daily.reset_hour, daily.timezone), (4, shanghai));
+        assert_eq!(resource::<RefreshZone>(&preset).timezone, shanghai);
         assert_eq!(resource::<VisionTable>(&preset), seed_table());
     }
 

@@ -14,7 +14,7 @@ use open_shen_resources::{
     TowerScheduleDetail, TowerScheduleRow, TowerTables, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, DungeonId, Guid, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis,
+    AvatarId, DungeonId, Guid, ItemCount, ItemId, ItemType, RewardId, TimeZone, Uid, UnixMillis,
 };
 
 use crate::TowerBuffId;
@@ -59,7 +59,7 @@ pub(crate) const XIANGLING: AvatarId = AvatarId(10000903);
 const BLADE: ItemId = ItemId(11901);
 
 pub(crate) fn at(text: &str) -> UnixMillis {
-    LocalTime::parse(text).unwrap().at_offset(0)
+    LocalTime::parse(text).unwrap().in_zone(TimeZone::default())
 }
 
 fn local(text: &str) -> LocalTime {

@@ -533,7 +533,7 @@ mod tests {
         let last_active = UnixMillis(100 * DAY_MS + 15 * 3_600_000);
         let two_hours_later = UnixMillis(last_active.0 + 2 * 3_600_000);
         let asia = DailyRules {
-            utc_offset_minutes: 8 * 60,
+            timezone: "Asia/Shanghai".parse().unwrap(),
             ..DailyRules::default()
         };
         let utc = DailyRules::default();
@@ -542,6 +542,23 @@ mod tests {
         assert_eq!(days_offline(last_active, two_hours_later, utc), 0);
         let forty_days_later = UnixMillis(last_active.0 + 40 * DAY_MS);
         assert_eq!(days_offline(last_active, forty_days_later, utc), 31);
+    }
+
+    #[test]
+    fn days_offline_turn_at_the_region_midnight_not_utc_midnight() {
+        let america = DailyRules {
+            timezone: "Etc/GMT+5".parse().unwrap(),
+            ..DailyRules::default()
+        };
+        // 2026-11-20 23:30 and 2026-11-21 00:30 at UTC-5, both on 2026-11-21 UTC.
+        let before_midnight = UnixMillis(1_795_235_400_000);
+        let after_midnight = UnixMillis(1_795_239_000_000);
+
+        assert_eq!(days_offline(before_midnight, after_midnight, america), 1);
+        assert_eq!(
+            days_offline(before_midnight, after_midnight, DailyRules::default()),
+            0
+        );
     }
 
     #[test]

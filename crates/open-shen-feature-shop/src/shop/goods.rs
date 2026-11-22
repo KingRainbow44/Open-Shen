@@ -125,13 +125,14 @@ fn precondition_holds(
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{LocalTime, ShopRefreshType};
+    use open_shen_types::TimeZone;
 
     use super::*;
 
     const DONE: QuestId = QuestId(1200608);
 
     fn at(text: &str) -> UnixMillis {
-        LocalTime::parse(text).unwrap().at_offset(0)
+        LocalTime::parse(text).unwrap().in_zone(TimeZone::default())
     }
 
     fn row() -> ShopGoodsRow {

@@ -75,6 +75,9 @@ admin.
 - `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord` and `ShopRules` (the rotation anchor).
 - `src/shop/refresh.rs`: Official day, week and month counts at the reset hour, `same_cycle`,
   `next_refresh` and the day, week and wall clock helpers.
+  - [ ] **In-game:** set `[game.daily] timezone = "America/New_York"`, restart, open a shop of
+    type 1048 holding daily refresh goods; the countdown ends at 04:00 New York time (09:00 UTC
+    in winter, 08:00 UTC in summer), not at 04:00 UTC.
 - `src/shop/rotate.rs`: `Window` and `selling_item`, official `getSellingItemId`.
   - [ ] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
     on sale match the official rotation for the current month from the 2020-10-01 anchor.

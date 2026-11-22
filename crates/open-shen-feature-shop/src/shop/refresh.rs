@@ -135,7 +135,7 @@ struct Local {
 
 impl Local {
     fn of(at: UnixMillis, rules: DailyRules) -> Self {
-        let shifted = at.0 as i64 + offset_ms(rules) - reset_ms(rules);
+        let shifted = rules.timezone.to_local(at) - reset_ms(rules);
         Self {
             shifted,
             day: shifted.div_euclid(DAY_MS),
@@ -192,13 +192,15 @@ pub(crate) fn week_start(at: UnixMillis, rules: DailyRules) -> UnixMillis {
 
 /// Official `getCycleBeginTime`: back to the Monday of `at`'s week, keeping the time of day.
 pub(crate) fn back_to_monday(at: UnixMillis, rules: DailyRules) -> UnixMillis {
-    let days = u64::from(Local::of(at, rules).week_day() - 1);
-    UnixMillis(at.0.saturating_sub(days * DAY_MS as u64))
+    let days = i64::from(Local::of(at, rules).week_day() - 1);
+    rules
+        .timezone
+        .from_local(rules.timezone.to_local(at) - days * DAY_MS)
 }
 
 /// Official `getStrByTime`: `YYYY-MM-DD HH:MM:SS` on the region's wall clock.
 pub(crate) fn wall_clock_text(at: UnixMillis, rules: DailyRules) -> String {
-    let local = at.0 as i64 + offset_ms(rules);
+    let local = rules.timezone.to_local(at);
     let (year, month, day) = civil_from_days(local.div_euclid(DAY_MS));
     let secs = local.rem_euclid(DAY_MS) / 1000;
     let (hour, minute, second) = (secs / 3600, secs / 60 % 60, secs % 60);
@@ -207,12 +209,7 @@ pub(crate) fn wall_clock_text(at: UnixMillis, rules: DailyRules) -> String {
 
 /// Official `getDailyStartTime`: the reset instant that opens local day `day`.
 fn day_start(day: i64, rules: DailyRules) -> UnixMillis {
-    let at = day * DAY_MS + reset_ms(rules) - offset_ms(rules);
-    UnixMillis(u64::try_from(at).unwrap_or(0))
-}
-
-fn offset_ms(rules: DailyRules) -> i64 {
-    i64::from(rules.utc_offset_minutes) * 60_000
+    rules.timezone.from_local(day * DAY_MS + reset_ms(rules))
 }
 
 fn reset_ms(rules: DailyRules) -> i64 {
@@ -241,11 +238,12 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 #[cfg(test)]
 mod tests {
     use open_shen_resources::LocalTime;
+    use open_shen_types::TimeZone;
 
     use super::*;
 
     fn at(text: &str) -> UnixMillis {
-        LocalTime::parse(text).unwrap().at_offset(0)
+        LocalTime::parse(text).unwrap().in_zone(TimeZone::default())
     }
 
     fn utc() -> DailyRules {
@@ -402,7 +400,7 @@ mod tests {
     fn a_region_east_of_utc_resets_earlier() {
         let east = DailyRules {
             reset_hour: 4,
-            utc_offset_minutes: 480,
+            timezone: "Asia/Shanghai".parse().unwrap(),
         };
         let begin = at(BEGIN);
         let saturday = at("2026-11-21 12:00:00");
@@ -434,10 +432,10 @@ mod tests {
     }
 
     #[test]
-    fn the_wall_clock_text_is_on_the_region_offset() {
+    fn the_wall_clock_text_is_on_the_region_time_zone() {
         let east = DailyRules {
             reset_hour: 4,
-            utc_offset_minutes: 480,
+            timezone: "Asia/Shanghai".parse().unwrap(),
         };
 
         let text = wall_clock_text(at("2026-11-21 20:05:09"), east);

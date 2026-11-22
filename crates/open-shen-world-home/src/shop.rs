@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     HomeLimitedShopGoods, HomeLimitedShopInfo, HomeLimitedShopInfoChangeNotify, ItemParam, Vector,
 };
 use open_shen_resources::{HomeLeastShopRow, HomeLimitShopRow, HomeTables};
-use open_shen_types::{GadgetId, ItemId, Retcode, SceneId, Uid, UnixMillis, Vec3};
+use open_shen_types::{GadgetId, ItemId, Retcode, SceneId, TimeZone, Uid, UnixMillis, Vec3};
 use tracing::warn;
 
 use crate::arrangement::{Pose, SceneArrangement};
@@ -44,10 +44,10 @@ pub struct DjinnSpot {
     pub index: u32,
 }
 
-/// 030's preset copies `[game.daily] utc_offset_minutes` here; the week starts with 054's.
+/// 030's preset copies `[game.daily] timezone` here; the week starts with 054's.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct HomeWeekClock {
-    pub utc_offset_minutes: i16,
+    pub timezone: TimeZone,
 }
 
 /// 030's preset builds this from `[game.home] limited_shop_pools`, for packs without the table.
@@ -91,47 +91,52 @@ pub fn pool_rows(
         .collect()
 }
 
-/// Official `getWeekTime(now, 0)`: Monday 00:00 at the configured offset.
-pub fn week_start(now: UnixMillis, utc_offset_minutes: i16) -> UnixMillis {
-    let offset = i64::from(utc_offset_minutes) * 60_000;
-    let local = now.0 as i64 + offset;
+/// Official `getWeekTime(now, 0)`: Monday 00:00 in the region's time zone.
+pub fn week_start(now: UnixMillis, zone: TimeZone) -> UnixMillis {
+    zone.from_local(local_week_start(zone.to_local(now)))
+}
+
+fn local_week_start(local: i64) -> i64 {
     let days = local.div_euclid(DAY_MS as i64);
     // 1970-01-01 was a Thursday, three days after a Monday.
     let monday = days - (days + 3).rem_euclid(7);
-    UnixMillis((monday * DAY_MS as i64 - offset) as u64)
+    monday * DAY_MS as i64
 }
 
 /// Official `getShopTime` after `rewriteHomeLimitedShopTime`; `params` is the const's slots.
-pub fn shop_time(now: UnixMillis, utc_offset_minutes: i16, params: &[u32]) -> ShopTime {
-    let week = week_start(now, utc_offset_minutes).0;
-    let slot = |index: usize| u64::from(params.get(index).copied().unwrap_or(0)) * 1000;
+pub fn shop_time(now: UnixMillis, zone: TimeZone, params: &[u32]) -> ShopTime {
+    let now = zone.to_local(now);
+    let week_ms = WEEK_MS as i64;
+    let week = local_week_start(now);
+    let slot = |index: usize| i64::from(params.get(index).copied().unwrap_or(0)) * 1000;
     let (open, mut close, mut guest_open) = (week + slot(1), week + slot(2), week + slot(3));
     if close < open {
-        close += WEEK_MS;
+        close += week_ms;
     }
     if guest_open < open {
-        guest_open += WEEK_MS;
+        guest_open += week_ms;
     }
-    let shift = |at: u64| {
-        if now.0 >= close {
-            at + WEEK_MS
-        } else if now.0 + WEEK_MS < close {
-            at - WEEK_MS
+    let shift = |at: i64| {
+        let at = if now >= close {
+            at + week_ms
+        } else if now + week_ms < close {
+            at - week_ms
         } else {
             at
-        }
+        };
+        zone.from_local(at)
     };
     ShopTime {
-        open: UnixMillis(shift(open)),
-        close: UnixMillis(shift(close)),
-        guest_open: UnixMillis(shift(guest_open)),
+        open: shift(open),
+        close: shift(close),
+        guest_open: shift(guest_open),
     }
 }
 
 /// Official `isOpen`: the owner from the open time, a visitor from the guest open time.
 pub fn check_open(world: &World, uid: Uid, now: UnixMillis) -> Result<ShopTime, Retcode> {
-    let offset = world.resource::<HomeWeekClock>().utc_offset_minutes;
-    let time = shop_time(now, offset, &params(world));
+    let zone = world.resource::<HomeWeekClock>().timezone;
+    let time = shop_time(now, zone, &params(world));
     let from = match role(world, uid) {
         HomeRole::Owner => time.open,
         HomeRole::Visitor => time.guest_open,
@@ -156,8 +161,8 @@ pub fn goods_list(world: &World) -> Vec<(u32, u32)> {
 pub fn shop_info(world: &World) -> HomeLimitedShopInfo {
     let owner = world.resource::<WorldOwner>().uid;
     let now = world.resource::<WallClock>().now();
-    let offset = world.resource::<HomeWeekClock>().utc_offset_minutes;
-    let time = shop_time(now, offset, &params(world));
+    let zone = world.resource::<HomeWeekClock>().timezone;
+    let time = shop_time(now, zone, &params(world));
     let secs = |at: UnixMillis| u32::try_from(at.0 / 1000).unwrap_or(u32::MAX);
     let vector = |at: Vec3| Vector {
         x: at.x,
@@ -293,9 +298,9 @@ pub fn check_refresh(world: &mut World, now: UnixMillis) {
     let Some(root) = home_root(world) else {
         return;
     };
-    let offset = world.resource::<HomeWeekClock>().utc_offset_minutes;
-    let time = shop_time(now, offset, &params(world));
-    let period = week_start(time.open, offset);
+    let zone = world.resource::<HomeWeekClock>().timezone;
+    let time = shop_time(now, zone, &params(world));
+    let period = week_start(time.open, zone);
     let data = world.resource::<GameData>().0.clone();
     let level = world.get::<HomeLevel>(root).map_or(1, |level| level.level);
     let pools = pool_rows(data.home(), world.resource::<HomeShopPools>(), level);
@@ -349,8 +354,8 @@ pub(crate) fn start_timer(world: &mut World) {
         return;
     };
     let now = world.resource::<WallClock>().now();
-    let offset = world.resource::<HomeWeekClock>().utc_offset_minutes;
-    let time = shop_time(now, offset, &params(world));
+    let zone = world.resource::<HomeWeekClock>().timezone;
+    let time = shop_time(now, zone, &params(world));
     let next = if now < time.open {
         time.open
     } else {
@@ -512,18 +517,19 @@ mod tests {
     }
 
     #[test]
-    fn the_week_starts_on_monday_at_the_configured_offset() {
-        assert_eq!(week_start(at(3 * DAY_MS), 0), MONDAY);
-        assert_eq!(week_start(MONDAY, 0), MONDAY);
+    fn the_week_starts_on_monday_in_the_configured_time_zone() {
+        let utc = TimeZone::default();
+        assert_eq!(week_start(at(3 * DAY_MS), utc), MONDAY);
+        assert_eq!(week_start(MONDAY, utc), MONDAY);
         assert_eq!(
-            week_start(at(3 * DAY_MS), 60),
+            week_start(at(3 * DAY_MS), "Etc/GMT-1".parse().unwrap()),
             UnixMillis(MONDAY.0 - HOUR_MS)
         );
     }
 
     #[test]
     fn shop_time_puts_the_close_in_the_next_week() {
-        let time = shop_time(at(2 * DAY_MS), 0, &PARAMS);
+        let time = shop_time(at(2 * DAY_MS), TimeZone::default(), &PARAMS);
 
         assert_eq!(time.open, at(4 * DAY_MS + 4 * HOUR_MS));
         assert_eq!(time.guest_open, at(5 * DAY_MS + 4 * HOUR_MS));
@@ -536,11 +542,11 @@ mod tests {
         let early_monday = at(WEEK_MS + 2 * HOUR_MS);
 
         assert_eq!(
-            shop_time(next_monday, 0, &PARAMS).open,
+            shop_time(next_monday, TimeZone::default(), &PARAMS).open,
             at(WEEK_MS + 4 * DAY_MS + 4 * HOUR_MS)
         );
         assert_eq!(
-            shop_time(early_monday, 0, &PARAMS).open,
+            shop_time(early_monday, TimeZone::default(), &PARAMS).open,
             at(4 * DAY_MS + 4 * HOUR_MS)
         );
     }

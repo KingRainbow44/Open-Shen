@@ -74,7 +74,7 @@ open-shen-script-world-dungeon = { workspace = true, optional = true }
 open-shen-script-world-gadget = { workspace = true, optional = true }
 open-shen-script-world-play = { workspace = true, optional = true }
 open-shen-transport = { workspace = true }
-open-shen-types = { workspace = true }
+open-shen-types = { workspace = true, features = ["serde"] }
 open-shen-world-ability = { workspace = true }
 open-shen-world-combat = { workspace = true }
 open-shen-world-dungeon = { workspace = true }

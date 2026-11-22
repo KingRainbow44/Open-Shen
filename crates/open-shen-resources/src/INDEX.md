@@ -256,7 +256,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   kept), mission and 3.4-named reward rows, the product id (`product_id`), mcoin and card rows.
 - `excel/talk.rs`: `TalkRow` (owning main quest, finish execs without padding), `TalkExec`,
   `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.
-- `excel/tower.rs`: `LocalTime` (zone-less excel times, `at_offset`), `TowerScheduleRow` with its
+- `excel/tower.rs`: `LocalTime` (zone-less excel times, `in_zone`), `TowerScheduleRow` with its
   `TowerScheduleDetail`s (padding dropped, a bad time fails the load), `TowerFloorRow`,
   `TowerLevelRow` with `TowerCond`s, `TowerRewardRow` (by reward group and floor index),
   `TowerBuffRow`.

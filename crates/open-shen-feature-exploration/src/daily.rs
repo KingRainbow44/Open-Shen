@@ -8,20 +8,20 @@ const WEEK_MS: i64 = 7 * DAY_MS;
 
 /// Official `getWeekTime + 604800`: the next Monday at the reset hour, local time.
 pub(crate) fn next_week_start(now: UnixMillis, rules: DailyRules) -> UnixMillis {
-    let offset = i64::from(rules.utc_offset_minutes) * 60_000;
     let reset = i64::from(rules.reset_hour) * 3_600_000;
-    let day = (now.0 as i64 + offset - reset).div_euclid(DAY_MS);
+    let day = (rules.timezone.to_local(now) - reset).div_euclid(DAY_MS);
     // 1970-01-01 was a Thursday, so day 4 was the first Monday.
     let monday = (day - 4).div_euclid(7) * 7 + 4;
-    let next = monday * DAY_MS + WEEK_MS + reset - offset;
 
-    UnixMillis(u64::try_from(next).unwrap_or(0))
+    rules.timezone.from_local(monday * DAY_MS + WEEK_MS + reset)
 }
 
 /// Official `getTimeDay`: local days since the epoch, each starting `start` seconds in.
 pub(crate) fn day_of(at_secs: u32, start: u32, rules: DailyRules) -> i64 {
-    let offset = i64::from(rules.utc_offset_minutes) * 60;
-    (i64::from(at_secs) + offset - i64::from(start)).div_euclid(DAY_MS / 1000)
+    let local = rules
+        .timezone
+        .to_local(UnixMillis(u64::from(at_secs) * 1000));
+    (local - i64::from(start) * 1000).div_euclid(DAY_MS)
 }
 
 #[cfg(test)]
@@ -31,7 +31,7 @@ mod tests {
     fn rules() -> DailyRules {
         DailyRules {
             reset_hour: 4,
-            utc_offset_minutes: 480,
+            timezone: "Asia/Shanghai".parse().unwrap(),
         }
     }
 

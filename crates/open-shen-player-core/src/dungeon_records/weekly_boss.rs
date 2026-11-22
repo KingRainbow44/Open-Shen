@@ -126,7 +126,7 @@ pub(super) fn next_week_start(world: &World) -> UnixMillis {
     let now = world.resource::<WallClock>().now();
     let day = (week_of(now, rules) + 1) * 7 - 3;
 
-    UnixMillis((day * DAY_MS - reset_shift_ms(rules)) as u64)
+    rules.timezone.from_local(day * DAY_MS + reset_ms(rules))
 }
 
 /// Official `addWeeklyBossResinDiscountNum`.
@@ -158,21 +158,21 @@ fn discounts_used(world: &World, player: Entity) -> u32 {
 
 /// Official `getTimeWeekDay(now, time offset)`: Monday 1 to Sunday 7, days start at the reset.
 pub fn week_day(at: UnixMillis, rules: DailyRules) -> u32 {
-    let day = (at.0 as i64 + reset_shift_ms(rules)).div_euclid(DAY_MS);
-    (day + 3).rem_euclid(7) as u32 + 1
+    (local_day(at, rules) + 3).rem_euclid(7) as u32 + 1
 }
 
 /// Weeks start on Monday at the daily reset hour; 1970-01-01 was a Thursday.
 fn week_of(at: UnixMillis, rules: DailyRules) -> i64 {
-    let day = (at.0 as i64 + reset_shift_ms(rules)).div_euclid(DAY_MS);
-    (day + 3).div_euclid(7)
+    (local_day(at, rules) + 3).div_euclid(7)
 }
 
-/// Shifts UTC so that local days start at the daily reset hour.
-fn reset_shift_ms(rules: DailyRules) -> i64 {
-    let offset = i64::from(rules.utc_offset_minutes) * 60_000;
-    let reset = i64::from(rules.reset_hour) * 3_600_000;
-    offset - reset
+/// Local days since the epoch, each starting at the daily reset hour.
+fn local_day(at: UnixMillis, rules: DailyRules) -> i64 {
+    (rules.timezone.to_local(at) - reset_ms(rules)).div_euclid(DAY_MS)
+}
+
+fn reset_ms(rules: DailyRules) -> i64 {
+    i64::from(rules.reset_hour) * 3_600_000
 }
 
 #[cfg(test)]
@@ -349,10 +349,10 @@ mod tests {
     }
 
     #[test]
-    fn the_week_day_follows_the_region_utc_offset() {
+    fn the_week_day_follows_the_region_time_zone() {
         let rules = DailyRules {
             reset_hour: 4,
-            utc_offset_minutes: 8 * 60,
+            timezone: "Asia/Shanghai".parse().unwrap(),
         };
         let local_monday_reset = UnixMillis(MONDAY_RESET.0 - 8 * 3_600_000);
 

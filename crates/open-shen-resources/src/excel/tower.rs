@@ -1,4 +1,4 @@
-use open_shen_types::{DungeonId, RewardId, UnixMillis};
+use open_shen_types::{DungeonId, RewardId, TimeZone, UnixMillis};
 use serde::{Deserialize, Deserializer};
 
 use crate::table::Row;
@@ -41,10 +41,9 @@ impl LocalTime {
         Some(Self(secs * 1000))
     }
 
-    /// The instant this wall clock time names in a zone `utc_offset_minutes` east of UTC.
-    pub fn at_offset(self, utc_offset_minutes: i16) -> UnixMillis {
-        let instant = self.0 - i64::from(utc_offset_minutes) * 60_000;
-        UnixMillis(u64::try_from(instant).unwrap_or(0))
+    /// The instant this wall clock time names in `zone`.
+    pub fn in_zone(self, zone: TimeZone) -> UnixMillis {
+        zone.from_local(self.0)
     }
 }
 
@@ -258,9 +257,16 @@ mod tests {
     fn a_local_time_east_of_utc_is_an_earlier_instant() {
         let open = LocalTime::parse("2026-11-16 04:00:00").unwrap();
 
-        assert_eq!(open.at_offset(0), UnixMillis(1_794_801_600_000));
-        assert_eq!(open.at_offset(480), UnixMillis(1_794_772_800_000));
-        assert_eq!(open.at_offset(-300), UnixMillis(1_794_819_600_000));
+        let zone = |name: &str| name.parse::<TimeZone>().unwrap();
+        assert_eq!(open.in_zone(zone("UTC")), UnixMillis(1_794_801_600_000));
+        assert_eq!(
+            open.in_zone(zone("Asia/Shanghai")),
+            UnixMillis(1_794_772_800_000)
+        );
+        assert_eq!(
+            open.in_zone(zone("Etc/GMT+5")),
+            UnixMillis(1_794_819_600_000)
+        );
     }
 
     #[test]
