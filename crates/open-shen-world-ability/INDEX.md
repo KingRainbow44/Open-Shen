@@ -175,7 +175,7 @@ authorities read.
   - [ ] **In-game:** unlock a constellation through admin commands while that avatar is on the
     field, then use its skill and burst; both play and hit, and the server log has no
     `AbilityInvocationFailNotify`.
-  - [ ] **In-game:** with quest 35721 running (`quest clear 357 @<uid>`, then
+  - [x] **In-game:** with quest 35721 running (`quest clear 357 @<uid>`, then
     `quest accept 35721 @<uid>` if it did not come back), `tp 2252 216 -888 3` to the domain
     entrance by the Mondstadt fountain (scene 3 point 67), enter Stormterror's domain (dungeon
     2004) and left-click at Dvalin; the Traveler fires wind blades that hit its weak points
