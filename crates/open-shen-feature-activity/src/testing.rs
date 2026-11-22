@@ -136,6 +136,8 @@ pub(crate) const LATE_AMUSEMENT_STAGE: u32 = 2;
 pub(crate) const RANDOM_AMUSEMENT_STAGE: u32 = 5;
 /// Its first level's gallery is on a scene with no char amusement dungeon.
 pub(crate) const STRAY_AMUSEMENT_STAGE: u32 = 6;
+/// Its first level lends no trial avatar.
+pub(crate) const NO_TRIAL_AMUSEMENT_STAGE: u32 = 7;
 pub(crate) const AMUSEMENT_DUNGEON: DungeonId = DungeonId(5311);
 pub(crate) const CAMP_GROUP: GroupId = GroupId(133_103_293);
 pub(crate) const CAMP_REWARD: RewardId = RewardId(3_031_008);
@@ -310,11 +312,12 @@ pub(crate) fn activity_tables() -> ActivityTables {
     }
 }
 
-/// Schedule 1's overall row; levels 9 and 1 on galleries of scene 51008, level 2 elsewhere.
+/// Schedule 1's overall row; levels 9 and 1 on scene 51008, level 2 elsewhere; 1 lends nothing.
 fn char_amusement_tables() -> CharAmusementTables {
-    let level = |level_id, gallery_id| CharAmusementLevelRow {
+    let level = |level_id, gallery_id, trials: &[u32]| CharAmusementLevelRow {
         level_id,
         gallery_id,
+        trial_avatar_list: trials.to_vec(),
         ..CharAmusementLevelRow::default()
     };
     let stage = |stage_id, day_index, level_list: &[u32]| CharAmusementStageRow {
@@ -327,12 +330,17 @@ fn char_amusement_tables() -> CharAmusementTables {
         stage(LATE_AMUSEMENT_STAGE, 2, &[1]),
         stage(RANDOM_AMUSEMENT_STAGE, 1, &[]),
         stage(STRAY_AMUSEMENT_STAGE, 1, &[2, 9]),
+        stage(NO_TRIAL_AMUSEMENT_STAGE, 1, &[1, 9]),
     ];
     let overall = CharAmusementOverallRow { schedule_id: 1 };
     CharAmusementTables {
         levels: Table::from_rows(
             "levels",
-            vec![level(9, 28009), level(1, 28001), level(2, 1001)],
+            vec![
+                level(9, 28009, &[6003]),
+                level(1, 28001, &[]),
+                level(2, 1001, &[6003]),
+            ],
         )
         .unwrap(),
         stages: Table::from_rows("stages", stages).unwrap(),

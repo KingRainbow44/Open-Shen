@@ -190,6 +190,9 @@ pub fn start_char_amusement(
         .level_list
         .first()
         .and_then(|id| tables.levels.get(*id));
+    if first.is_some_and(|level| level.trial_avatar_list.is_empty()) {
+        return Err(Retcode::FAIL);
+    }
     let gallery = first.and_then(|level| data.dungeon().galleries.get(level.gallery_id));
     let scene = gallery.ok_or(Retcode::FAIL)?.scene_id;
     // The overall row's `dungeon_id` is server-only, so the gallery's scene picks the dungeon.
@@ -437,6 +440,7 @@ mod tests {
         assert_eq!(start(LATE_AMUSEMENT_STAGE), Err(Retcode::FAIL));
         assert_eq!(start(RANDOM_AMUSEMENT_STAGE), Err(Retcode::FAIL));
         assert_eq!(start(STRAY_AMUSEMENT_STAGE), Err(Retcode::FAIL));
+        assert_eq!(start(NO_TRIAL_AMUSEMENT_STAGE), Err(Retcode::FAIL));
         assert_eq!(start(99), Err(Retcode::FAIL));
     }
 

@@ -31,7 +31,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/dungeon_context.rs`: `ActivityDungeon` (official dungeon extra data, on the scene),
   `DungeonStart`, `opening_of_type`, the effigy, effigy challenge V2, slab loop and char
   amusement start checks (official's, `ACTIVITY_CLOSE` without the opening activity, else
-  `FAIL`; char amusement's dungeon is the one on its first level's gallery scene), and the
+  `FAIL`; char amusement's dungeon is the one on its first level's gallery scene, and a first
+  level with no trial avatars is refused), and the
   reads 053's bindings answer from: time limits, monster level, affixes by pool, V2 difficulty,
   camp reward.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged` and
