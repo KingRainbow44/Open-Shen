@@ -218,12 +218,13 @@ pub enum TransferDest {
 pub enum TransferReason {
     Login, DungeonReviveOnWaypoint, DungeonEnter, DungeonQuit, Gm, QuestRollback, Revival,
     PersonalScene, TransPoint, ClientTransmit, ForceDragBack, TeamJoin, TeamBack, Lua,
-    HostFromSingleToMp, ReloadTerrain, EnterHome, ExitHome, ChangeHomeModule, TalkExec,
+    HostFromSingleToMp, AnchorPoint, ReloadTerrain, EnterHome, ExitHome, ChangeHomeModule,
+    TalkExec,
 }
 
 impl TransferReason {
-    /// EnterReason wire codes: 1, 12, 13, 14, 21, 31, 32, 41, 42, 43, 44, 52, 53, 56, 58, 62,
-    /// 64, 65, 66, 78.
+    /// EnterReason wire codes: 1, 12, 13, 14, 21, 31, 32, 41, 42, 43, 44, 52, 53, 56, 58, 60,
+    /// 62, 64, 65, 66, 78.
     pub const fn code(self) -> u32;
     /// Vision for the arriving avatar (agent): Login, TeamJoin, TeamBack MEET; Revival,
     /// DungeonReviveOnWaypoint REBORN; everything else TRANSPORT.
@@ -1231,3 +1232,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   goto and read between init finish and done otherwise dragged the avatar back, and the eye and
   load anchor with it, so 046 never loaded the groups at the destination (char amusement 51008).
   Test `done_puts_the_current_avatar_back_on_the_destination_after_a_stale_move`.
+- [11-22-2026] (11:01:28) From 072 (`feat/game-widget-use`): `TransferReason::AnchorPoint`
+  (official `ENTER_REASON_ANCHOR_POINT`, 60, default `VISION_TRANSPORT`) for a teleport to a
+  portable waypoint; `reason_codes_match_the_enter_reason_values` pins 60.

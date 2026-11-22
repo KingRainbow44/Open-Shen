@@ -102,7 +102,7 @@ them while each is built.
 | `Bonfire` | last use time | `SpawnGadget`; nearby bonfires go on combat (world) | 1 |
 | `LunchBox` | slot to food item map | none (eating is item use, 032) | 1 |
 | `AbilityGroupGenerator` (legacy `AttachAvatar`: seelies, Endora) | the attach-avatar slot | `AttachAbility` when the attach-avatar slot takes it, `DetachAbility` when it leaves, on the team when the row's `isTeam` is set and on the avatar alone (official none filter) otherwise; a quick use answers `FAIL` (official `WidgetBase::onQuickUse`) | 1 |
-| `GadgetCreator` (official `WidgetTeapotCreator`, `ConfigWidgetToyAdeptiAbode`) | none | `SpawnGadget` or `RetractGadget` (oldest first past the cap); its use answers `FAIL` until built | 1 |
+| `GadgetCreator` (official `WidgetTeapotCreator`) | none | `CreateGadget` or `RetractGadget` | 1 |
 | `GadgetBuilder` | none | `SpawnGadget` with a lifetime | 1 |
 | `OpenPage` | none | none, the client opens a page | 1 |
 | `ToyInstrument`, `ToyCrystal`, `QuickHitTree`, `AddBuffToy` | cooldown only | `AddAvatarBuff` for the buff toy, else none | 1 |
@@ -148,16 +148,17 @@ pub struct WidgetConfig {
 ```
 
 Built from 017's `WidgetTables` (`open-shen-resources` `binout/widget.rs`, `Area::Widget`), which
-reads `ConfigWidgetNew.json` (`widgetConfigMap`, `cdGroupConfigMap`; `gadgetConfigMap` is the
-world's, 048) and the older `BinOutput/Widget/ConfigWidget.json`. Official 3.4 already reads
+reads `ConfigWidgetNew.json` (`widgetConfigMap`, `cdGroupConfigMap`, and `gadgetConfigMap` for the
+seam's gadget checks) and the older `BinOutput/Widget/ConfigWidget.json`. Official 3.4 already reads
 `ConfigWidgetNew` (`WidgetJsonNewConfig`): slots come from each row's `tags` (`ActionPanel`,
 `FlyAttach`) and cooldowns from its `cdGroup`, both readable in 7.2, so slots and cooldowns work
 for every material whatever its kind. Only `$type` is obfuscated. Each `$type` hash is resolved to
 its config class name by analysis of the 7.2 client, recorded in 018's name map with how it was
 obtained; a kind is never inferred from field shapes. Until then the fallback kind map is the
-legacy `ConfigWidget.json`: the material's named `$type` there (25 of 104 materials resolve; the
-blessing camera's class has no kind). `kind_of_type` reads both the 3.4 `ConfigWidgetToy*` names
-and the legacy `ConfigWidget*` ones. 3.4 has no attach avatar class, and the 7.2 file gives the
+legacy `ConfigWidget.json`: the material's named `$type` there (26 of 104 materials resolve,
+counting the 7.2 teapot's alias in `kind.rs`; the blessing camera's class has no kind).
+`kind_of_type` reads both the 3.4 `ConfigWidgetToy*` names and the legacy `ConfigWidget*` ones.
+3.4 has no attach avatar class, and the 7.2 file gives the
 legacy `ConfigWidgetAttachAvatar` rows the same `$type` hash as the ability group generator, so
 legacy `AttachAvatar` reads as `AbilityGroupGenerator`. A recovered name that disagrees with the
 legacy one leaves the material without a kind (the pack build's own cross-check is 018's). A material with no kind is
@@ -254,7 +255,7 @@ as transactions (032 mechanism 5). This crate gives the player-side halves:
 
 ```rust
 pub struct UseContext<'a> { pub scene: SceneId, pub avatar_pos: Vec3, pub avatar_rot: Vec3,
-                           pub permissions: &'a PermissionSet }
+                           pub in_own_world: bool, pub permissions: &'a PermissionSet }
 pub struct WidgetUsePlan { pub material: ItemId, pub kind: WidgetKind, pub group: CdGroupId,
                            pub effect: WidgetEffect, cost: Option<CostToken>, anchor: .. }
 
@@ -262,7 +263,7 @@ pub struct WidgetUsePlan { pub material: ItemId, pub kind: WidgetKind, pub group
 pub enum WidgetEffect {
     None,
     SpawnGadget { gadget: GadgetId, pos: Vec3, rot: Vec3, lasting: Option<Duration>,
-                  max_in_scene: u32, max_by_player: u32 },
+                  max_in_scene: u32, max_by_player: u32, anchor: Option<u32> },
     FindGatherPoint { material: ItemId },
     FindSkyCrystal { material: ItemId },
     DetectNearby { material: ItemId, gadget: Option<GadgetId> },
@@ -272,7 +273,11 @@ pub enum WidgetEffect {
     DetachAbility { group: String, scope: AbilityScope },
     AddAvatarBuff { buff: u32 },
     Transfer { scene: SceneId, pos: Vec3, rot: Vec3 },
+    CreateGadget { gadget: GadgetId, pos: Vec3, rot: Vec3, retract: Retract },
+    RetractGadget { entity_id: u32 },
 }
+pub enum Retract { Oldest, Nothing }      // RETRACT_AND_CREATE, or a plain create
+pub enum CreatorOp { Create, Retract, RetractAndCreate }   // WidgetCreatorOpType 0, 1, 2
 
 pub fn check_quick_use(world: &World, player: Entity, req: &QuickUseWidgetReq, cx: &UseContext)
     -> Result<WidgetUsePlan, Retcode>;
@@ -288,19 +293,28 @@ and not `Activity` (`WIDGET_NOT_ACTIVE`); the group cooldown; the request's `par
 the kind (`WIDGET_QUICK_USE_REQ_PARAM_ERROR`: location for gadget builder and bonfire, camera
 info for cameras); `ConsumeOne` needs `check_cost` of one. A bag use (official `onWidgetDoBagReq`
 and `doBag`) answers `FAIL` for a material with no widget row, then runs `check_usable`; only an
-anchor point, a bonfire or a buff toy is used from the bag, slot tags or not, with the same checks
-minus the slot. Every other kind answers `FAIL` (official `WidgetBase::onDoBagUse`; the gadget
-creator's own `onDoBagUse` is not built). An anchor point follows official `checkUseAnchorPoint`
-and `useAnchorPoint` instead: no
-param and no group cooldown; the first anchor row's invalid scenes, count of unexpired anchors
-(`WIDGET_ANCHOR_POINT_FULL`) and own `coolDown` decide; it is placed at the current avatar's
-position and rotation from `UseContext`, never at the request's location. The seam adds the world-side checks (in combat
-`WIDGET_IN_COMBAT`, home scene `CANT_USE_WIDGET_IN_HOME_SCENE`, own world, distance and counts)
+anchor point, a bonfire, a buff toy or a gadget creator is used from the bag, slot tags or not,
+with the same checks minus the slot. Every other kind answers `FAIL` (official
+`WidgetBase::onDoBagUse`). A gadget creator (official `WidgetGadgetCreator::onDoBagUse`,
+`onQuickUse` and `doAction`) needs the creator param (`widget_creator_info` from the bag,
+`creator_info` for a quick use), else `FAIL`: op 0 creates at the param's location, op 2
+(`RETRACT_AND_CREATE`) does too after retracting the player's oldest gadget of the row's
+`gadgetId`, both behind the group cooldown; op 1 (`RETRACT`) retracts the param's entity (0 is
+`FAIL`) and checks and starts no cooldown. The row is never consumed. 7.2's teapot 220026 is a
+gadget creator through its `$type` `DIKGGOAFEFN` (018's name map, read through an alias in
+`kind.rs` meanwhile). An anchor point follows official `checkUseAnchorPoint` and
+`useAnchorPoint` instead: outside the player's own big world (`UseContext::in_own_world`, official
+`isInMyPlayerWorld`, never a home) it is `NOT_IN_SELF_SCENE`; no param and no group cooldown; the
+first anchor row's invalid scenes, count of unexpired anchors (`WIDGET_ANCHOR_POINT_FULL`) and
+own `coolDown` decide; it is placed at the current avatar's position and rotation from
+`UseContext`, never at the request's location. The seam adds the world-side checks (below)
 before calling `apply_use`. `apply_use` pays, starts the group as a success, keeps the kind's
-state (expired anchors dropped, then the anchor placed; bonfire time) and returns the effect for
-the seam to execute; an anchor point starts no group cooldown. A detection
-that finds nothing calls `on_detect_failed`, which restarts the group as `Fail`. Kinds whose use is
-not built yet (gadget creator, client collector, capture, attach ability group, attach ability
+state (expired anchors dropped, then the anchor placed and its id written into the
+`SpawnGadget` effect; bonfire time) and returns the effect for the seam to execute; an anchor
+point starts no group cooldown. A detection
+that finds nothing calls `on_detect_failed`, which restarts the group as `Fail`. `apply_use` starts
+no group for `RetractGadget`. Kinds whose use is
+not built yet (client collector, capture, attach ability group, attach ability
 trigger, feather, weather wizard, background, fireworks launcher) answer `FAIL`, and so does an
 ability group generator, whose quick use official refuses. The quest trigger waits on 059's
 `QuestTrigger::UseWidget`.
@@ -352,6 +366,74 @@ pub fn on_gather_collected(world: &mut World, player: Entity, group: u32, config
   (`ClientCollectorDataNotify`), `is_clear_hint` and `is_clear_sky_crystal_hint` clear a hint
   (`WIDGET_DETECTOR_NO_HINT_TO_CLEAR` when none), `weather_wizard_shield_value` sets the shield,
   `FAIL` past the row's `shieldMax`.
+
+### The game seam (`src/open-shen-game/src/seam/widget.rs`)
+
+Registered with feature-widget and world-gadget. Handlers (each answers its Rsp with the retcode):
+
+- `QuickUseWidgetReq` (official `onQuickUseWidgetReq`, `quickUseWidgetNew`): a location, or a
+  creator's location, with a non-finite pos or rot is `FLOAT_ERROR`; the Rsp carries the
+  quick-use material once one is slotted; `check_quick_use`, the world checks, `apply_use`, then
+  the effect.
+- `WidgetDoBagReq` (official `onWidgetDoBagReq`, `doBag`): the same float check, `check_bag_use`,
+  the world checks, `apply_use`, then the effect. The Rsp's `material_id` stays 0, as official.
+- `UseWidgetCreateGadgetReq`: official 3.4 has no handler; answered as a bag use of op 0 at the
+  request's pos and rot (agent). `UseWidgetRetractGadgetReq` has no command id in any version, so
+  it is not registered.
+- `AnchorPointOpReq` (official `onAnchorPointOpReq`): op 1 teleports, op 2 removes, anything else
+  `FAIL`; the Rsp echoes op and id. A remove outside the player's own big world is
+  `NOT_IN_SELF_SCENE` (official `removeAnchorPoint`); a teleport reads the world owner's anchors,
+  or the player's own in a home (official `transferToAnchorPoint`). An anchor gone from the list,
+  removed or expired, takes its gadget with vision `MISS` (official `refreshAnchorPoints`). 7.2
+  maps no id for the request yet.
+- `ApplyWidgetEffect` intent: the effect for the uid's player, refusals logged at `debug!`.
+
+World checks before `apply_use` (pure functions, tested):
+
+- `CreateGadget` (official `WidgetGadgetMgr::onCreate`, `checkBeforeUse`, `checkGadgetCreate`):
+  a dungeon is `NOT_IN_WORLD_SCENE`; the world gadget row (`gadgetConfigMap`, 017's
+  `WidgetGadgetRow`) missing is `NOT_FOUND_CONFIG`; the player's count of the gadget at
+  `maxCountByPlayer` is `GADGET_BUILDER_EXCEED_MAX_COUNT`; no current avatar `CAN_NOT_FIND_AVATAR`;
+  the location farther than `distanceDestroyDistance` from it `DISTANCE_LONG`; with
+  `isCombatDestroy`, any player of the scene within `combatDestroyDistance` of it in combat
+  `WIDGET_IN_COMBAT`. A refusal of these last four restarts the group as `Fail` (official
+  `updateWidgetGroupCoolDown(.., false)`). `RETRACT_AND_CREATE` retracts first, as official, so
+  its own old gadget never counts.
+- `SpawnGadget` (official `WidgetGadgetBuilder::onQuickUse`, `checkGadgetBuilderCount`): no
+  current avatar is `AVATAR_NOT_ON_SCENE`, then a home scene `CANT_USE_WIDGET_IN_HOME_SCENE`; a
+  gadget builder adds the location farther than the default check distance (const
+  `CONST_VALUE_DISTANCE_CHECK`, world-gadget's `InteractDistance::reject_m`) from the avatar,
+  `NaN` included, `DISTANCE_LONG`, and the scene's live gadgets of its id at `max_in_scene` or the
+  player's at `max_by_player` `GADGET_BUILDER_EXCEED_MAX_COUNT`. Nothing is retracted to make
+  room; gadgets past their lasting time go (vision `DIE`) before the count, so a builder's
+  lasting time ends at the next use rather than on a timer. These checks run after the player
+  side's cooldown and stock checks, where official runs them first.
+- `RetractGadget`: only a gadget the player's creator made (official `onRetract` knows no
+  other), else `FAIL`. `AddAvatarBuff`: a current avatar, else `FAIL`.
+- The creator's distance check refuses a `NaN` place too (official `Distance <= max`).
+
+Effects (`execute`): `CreateGadget` and `SpawnGadget` spawn the gadget in the player's scene,
+interactable, tagged `WidgetGadget { owner, scene, placed, end, source }` (`source` a creator,
+an anchor id or a plain placement, as official keeps three lists); a creator's spawn sends
+`WidgetGadgetDataNotify` with the player's creator entities of that gadget (official
+`createGadgetAndEnterScene`). A retract (official `destroyGadgetAndLeaveScene`) despawns with
+vision `DIE` and, for a creator's gadget, sends `WidgetGadgetDestroyNotify` then
+`WidgetGadgetDataNotify`.
+`AddAvatarBuff` goes to the current avatar (world-combat `add_avatar_buff`, the buff's own
+time); `AttachAbility` and `DetachAbility` to world-ability's `attach_ability_groups` and
+`detach_ability_groups` (`Team` or `Avatars`); `Transfer` to `begin_transfer` with reason
+`AnchorPoint` (enter reason 60, official `transferToAnchorPoint`). The detector, scan and none
+effects are not executed here yet. Order: a creator spawns before `apply_use`, so its cooldown
+notify follows the gadget, as official; every other kind pays and starts its group first, and an
+effect that fails after that is logged at `debug!` and the use still answers `SUCC` (official
+`useAnchorPoint` ignores a failed gadget create). The player's widget gadgets in a scene go
+(vision `MISS`, with a creator's notifies) when the player leaves it (official
+`destroyGadgetByScene`).
+
+The teapot gadget (70500025) opens the client's realm page through its `uiInteract`
+(`UI/open_homeworld_page`), with no server interaction; the page sends `TryEnterHomeReq`
+(075's `enter.rs`, 033's `home_entry.rs`), or `HomeChooseModuleReq` (075's `unlock.rs`) before a
+realm is chosen.
 
 ### Side-local requests (`handlers.rs`, `on_request` in this crate)
 
@@ -486,7 +568,8 @@ Unit tests:
   `an_obfuscated_type_falls_back_to_the_legacy_name`,
   `a_recovered_name_that_disagrees_with_the_old_config_has_no_kind`,
   `the_legacy_attach_avatar_is_the_ability_group_generator`,
-  `the_adepti_abode_is_a_gadget_creator`, `a_material_with_no_known_kind_has_no_kind`.
+  `the_adepti_abode_is_a_gadget_creator`, `the_7_2_teapot_type_is_a_gadget_creator`,
+  `a_material_with_no_known_kind_has_no_kind`.
 - `slot.rs`: `setting_quick_use_needs_an_owned_widget_with_a_config`,
   `an_activity_widget_still_takes_its_slot`,
   `a_second_attach_avatar_widget_replaces_the_first_and_its_other_slot`,
@@ -511,9 +594,25 @@ Unit tests:
   `a_bag_use_places_the_anchor_point_at_the_avatar_whatever_the_request_says`,
   `an_anchor_point_needs_no_location_and_skips_the_group_cooldown`,
   `an_expired_anchor_point_makes_room_for_the_next`,
-  `only_an_anchor_point_bonfire_or_buff_widget_is_used_from_the_bag`,
-  `a_bag_use_of_a_material_with_no_widget_row_fails_before_the_use_checks`;
+  `only_an_anchor_point_bonfire_buff_or_creator_widget_is_used_from_the_bag`,
+  `a_bag_use_of_a_material_with_no_widget_row_fails_before_the_use_checks`,
+  `a_gadget_creator_creates_where_the_request_says_behind_its_group_cooldown`,
+  `retract_and_create_asks_to_retract_the_oldest_first`,
+  `a_creator_retract_needs_an_entity_and_skips_the_group_cooldown`,
+  `a_gadget_creator_without_its_creator_param_fails`,
+  `an_anchor_point_outside_the_players_own_world_is_refused`;
   `a_use_triggers_the_use_widget_quest_trigger` waits on 059.
+- 017 `binout/widget.rs`: `a_widget_gadget_row_reads_its_caps_and_distances`.
+- Game `seam/widget.rs`: `a_non_finite_location_is_a_float_error`,
+  `the_creator_is_refused_in_a_dungeon_and_past_the_player_cap`,
+  `a_place_beyond_the_destroy_distance_is_too_long`,
+  `a_fighting_player_nearby_refuses_a_combat_destroyed_gadget`,
+  `the_oldest_widget_gadget_is_the_first_placed`,
+  `a_creator_location_is_float_checked_like_a_plain_one`,
+  `the_avatar_is_checked_before_the_home_scene`,
+  `a_gadget_builder_is_refused_past_its_reach_and_caps_and_retracts_nothing`,
+  `a_remove_needs_the_own_world_and_a_teleport_reads_the_hosts_anchors`,
+  `only_a_gadget_whose_anchor_is_gone_is_orphaned`.
 - `anchor.rs`: `placing_past_the_anchor_cap_is_refused`,
   `an_expired_anchor_no_longer_counts_toward_the_cap`, `expired_anchors_are_dropped_at_login`,
   `using_an_anchor_returns_a_transfer_effect`.
@@ -575,9 +674,15 @@ In-game checks, recorded in the crate's `INDEX.md`:
   capture.
 - [x] Stage 1: `use_plan.rs` for stage 1 kinds and `anchor.rs`; tests first; hand the seam
   handler list to the lead for 032.
-- [ ] Stage 1: `GadgetCreator` (official `WidgetTeapotCreator` from `ConfigWidgetToyAdeptiAbode`,
-  `ConfigWidgetToyCreateGadgetBase`, `UseWidgetCreateGadgetReq`, `UseWidgetRetractGadgetReq`); the
-  kind is mapped and its use answers `FAIL` until the create path exists in the seam.
+- [x] Stage 1: `GadgetCreator` (official `WidgetTeapotCreator` from `ConfigWidgetToyAdeptiAbode`,
+  `ConfigWidgetToyCreateGadgetBase`, `UseWidgetCreateGadgetReq`); tests first.
+  - [x] 7.2's teapot 220026 (`$type` `DIKGGOAFEFN`, no legacy row) is a gadget creator on
+    client behaviour (018's name map entry); read through an alias in `kind.rs` until a pack
+    built with the entry names it.
+- [x] The game seam's widget handlers and the `ApplyWidgetEffect` executor (`seam/widget.rs`).
+- [ ] Widget gadgets: lasting time, distance and combat destruction (official
+  `destroyGadgetFarAway`, `destroyGadgetCombatNearBy`), the login `WidgetGadgetAllDataNotify`, the
+  anchor gadget respawn on scene entry, and the detector and scan effects in the seam.
 - [x] Stage 1: the attach-avatar slot adds and removes an `AbilityGroupGenerator`'s group.
 - [ ] Stage 1: re-add a slotted `AbilityGroupGenerator`'s group at login (official `onLogin`).
 - [ ] Anchor points: drop expired ones on a timer at the next end time (official
@@ -649,3 +754,34 @@ None.
   closes: 220058 (the Sumeru detector) and the capture nets 220043, 220050 and 220073 have no
   kind, so the detector result answers `NOT_FOUND_CONFIG` for 220058 and every 7.2 capture tag
   match is empty.
+- [11-22-2026] (05:40:00) On `feat/game-widget-use`: the seam's `widget.rs` answers
+  `QuickUseWidgetReq`, `WidgetDoBagReq`, `UseWidgetCreateGadgetReq` and `AnchorPointOpReq` and
+  runs `ApplyWidgetEffect`; the `GadgetCreator` kind creates, retracts and creates, or retracts
+  (official `WidgetGadgetCreator::doAction`, `WidgetGadgetMgr::onCreate`), with 017's new
+  `WidgetGadgetRow` from `gadgetConfigMap` for the creator's checks; six retcodes added to 003's
+  list. Tests seen failing on `todo!()` first. Agent picks: `UseWidgetCreateGadgetReq`, which
+  official 3.4 leaves unhandled, is a bag create at its place; permissions are not in the world, so
+  `is_force_ignore_cd` is ignored; widget gadgets spawn at level 1 with no owner entity; a
+  `SpawnGadget` world check is only the home scene and the current avatar. Gap: 7.2's teapot
+  220026 has an obfuscated `$type` (`DIKGGOAFEFN`) with no legacy row and the 7.2 client analysis
+  has no type names yet, so it has no kind and its Place answers `INVALID_WIDGET_MATERIAL_ID`
+  until the `$type` recovery task names it (the human ruling on 072 rules out guessing from
+  fields).
+  `UseWidgetRetractGadgetReq` has no command id in any version and stays unregistered.
+- [11-22-2026] (18:30:00) Review fixes on `feat/game-widget-use`: the teapot's `$type`
+  `DIKGGOAFEFN` is a gadget creator on client behaviour (its Place sends `widget_creator_info`,
+  which official 3.4 reads only in `WidgetGadgetCreator::onDoBagUse`), recorded in 018's name map
+  and read through an alias meanwhile, so the teapot checks are unblocked; a gadget builder
+  follows official (avatar before home, default check distance, `GADGET_BUILDER_EXCEED_MAX_COUNT`
+  past the caps, nothing retracted, lasting time ending at the next use); `NaN` places are
+  `DISTANCE_LONG` and creator locations are float checked; anchors need the own world to place or
+  remove, a teleport reads the host's anchors with enter reason `ANCHOR_POINT`, and a removed or
+  expired anchor takes its gadget; a retract sees creator gadgets only and widget gadget notifies
+  are a creator's only; leaving a scene sends a creator's notifies; a paid use whose effect fails
+  answers `SUCC`. Tests seen failing on `todo!()` first. Agent pick: a creator location that is
+  not finite is `FLOAT_ERROR` before official's `DISTANCE_LONG` would catch it, so a `NaN`
+  rotation never reaches the scene.
+- [11-22-2026] (11:01:28) Second review fixes on `feat/game-widget-use`, docs only: the kind map
+  count says 26 of 104 with the teapot alias, the test lists carry the round's seven new tests,
+  and 041 lists `TransferReason::AnchorPoint` (60). Commit `ed3c39be` alone does not build: its
+  `UseContext::in_own_world` and `SpawnGadget.anchor` reach the seam only in `6b2b79e2`.

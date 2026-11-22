@@ -287,6 +287,7 @@ mod tests {
             scene: SceneId(3),
             avatar_pos: Vec3::default(),
             avatar_rot: Vec3::default(),
+            in_own_world: true,
             permissions: &permissions,
         };
         let req = QuickUseWidgetReq::default();
