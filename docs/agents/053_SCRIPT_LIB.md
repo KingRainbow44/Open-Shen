@@ -2690,3 +2690,13 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `tests/pack.rs` covers every placed monument with a row (`IceControllerActive` and
   `RockController_CYJY` included). In-game check added on `ImmortalFire` torch 360001 of group
   133001360 (`Gather_FireFlower01`'s 70510002 is placed by no 7.2 group or world spawn).
+- [11-21-2026] (22:37:06) Camera looks on 7.2: 009 now maps every 7.2 `BeginCameraSceneLookNotify`
+  field and the template notify's `look_pos`, `follow_pos`, `duration` (5), `blend_duration`
+  (8) and `exit_duration` (12) from client evidence (golden tests `v72_camera_scene_look_*`).
+  The bullet above saying the 7.2 look notify maps only four fields and drops `look_pos`,
+  `is_force`, `follow_pos` and the flags, and the open task waiting on 009 for them, are out of
+  date: the scene 3 look by position check in `crates/open-shen-script/INDEX.md` is no longer
+  blocked and only needs running. `BeginCameraSceneLookWithTemplate` now sends -1 for the three
+  timing floats, which the 7.2 client reads as the camera template's own timing (0 made every
+  template look instant); test `a_template_camera_look_leaves_its_timing_to_the_template`. No Lua
+  key overrides them: official 3.4 reads none and no pack call passes one.

@@ -1288,6 +1288,16 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   Read from the class's parser and its handler, which feeds the same look routine as
   `BaseActor.EnterSceneLookCameraByParam`, whose `EnterCameraLookParam` keeps the real names.
   `BeginCameraSceneLookWithTemplateNotify` (20452): look_pos 4, follow_pos 11 the same way.
-  Its other 7.2 fields (two messages at 7 and 10, floats 5, 8 and 12, bools 3, 6 and 13) match
-  base's `unknown_2`..`unknown_10` placeholders in count only and stay unmapped. `EndCameraSceneLookNotify`
-  (29293) is empty in 7.2 too. Golden tests `v72_camera_scene_look_*`.
+  Its floats 5, 8 and 12 are mapped by the next entry; the two messages at 7 and 10 and the
+  bools 3, 6 and 13 match base's `unknown_2`..`unknown_7` placeholders in count only and stay
+  unmapped. `EndCameraSceneLookNotify` (29293) is empty in 7.2 too. Golden tests
+  `v72_camera_scene_look_*`.
+- [11-21-2026] (22:37:00) Review fix: the template look's floats are its timing. Base's
+  `unknown_8`..`unknown_10` are renamed `duration`, `blend_duration` and `exit_duration` (5005 to
+  5007, names.toml entries) and mapped at 5, 8 and 12 from client evidence: the parser reads tags
+  0x2D, 0x45 and 0x65, and the handler passes them where `EnterCameraLookParam.duration`,
+  `blendDuration` and `exitDuration` go (offsets 0x10, 0x44, 0x48 read back through the Lua
+  getters), taking the camera template's own value for each when it is negative. 0 means an
+  instant look with no input lock, so 053's builder now sends -1 for all three. v65, v66 and v70
+  already name a template `duration`, which now pairs with base too. Golden test
+  `v72_camera_scene_look_with_template_reads_its_timing_at_5_8_and_12`.
