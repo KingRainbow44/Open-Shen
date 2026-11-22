@@ -24,9 +24,10 @@ rewards and first-clear rewards, team setup validation, the monthly reset, the r
 the hand-off of a level entry to the world.
 
 Left to other plans: the tower floor runtime (dungeon scene, the two halves, the challenge timer,
-live star conditions, the mid-level team change, mirror avatars, settle) is 050_WORLD_DUNGEON; the
-crossing glue (route of `DungeonSettled`, the `TowerEnterLevelReq` answer) is 032_GAME_SEAM; reward
-granting is player-core (055); teams outside the tower are 057.
+live star conditions, the mid-level team change, settle) is 050_WORLD_DUNGEON; the crossing glue
+(route of `DungeonSettled`, the `TowerEnterLevelReq` answer, putting the mirror avatar values on
+the real avatars) is 032_GAME_SEAM; reward granting is player-core (055); teams outside the tower
+are 057. The mirror avatars' HP and energy are kept here as state (below), not as 050 entities.
 
 ## Depends on
 
@@ -68,7 +69,8 @@ crates/open-shen-feature-tower/
   src/lib.rs        PLUGIN, TowerError
   src/schedule.rs   current, next_change, open floors (pure over tables)
   src/record.rs     TowerRecords: floors, levels, stars, monthly summaries
-  src/progress.rs   TowerProgress: chosen teams, current level, buffs
+  src/mirror.rs     AvatarState, OverworldAvatars: mirror avatars as state
+  src/progress.rs   TowerProgress: chosen teams, current level, buffs, mirror values
   src/team.rs       team validation (pure)
   src/reward.rs     floor star and first-pass reward ids (pure)
   src/settle.rs     on_dungeon_settled, TowerSettle
@@ -120,6 +122,7 @@ pub struct TowerProgress {
     pub buffs: Vec<TowerBuffId>,
     pub state: RunState,
     pub reset_pending: bool,                  // a rollover found the run inside a level
+    pub mirror: BTreeMap<Guid, AvatarState>,  // official mirror_avatar_prop_map
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -127,10 +130,58 @@ pub enum RunState { #[default] Idle, TeamsChosen, InLevel }
 ```
 
 `TowerRecords` mirrors the official floor and monthly maps; `TowerProgress` mirrors
-`cur_level_record` (named so it does not collide with 050's runtime `TowerRun`). HP and energy carry
-between levels on their own, since the avatars are the player's own entities (050). The official
+`cur_level_record` (named so it does not collide with 050's runtime `TowerRun`). The official
 daily reward fields (`last_daily_reward_time`, `daily_floor_index`) belong to a removed corridor
 reward and are not modelled (agent).
+
+### Mirror avatars (`mirror.rs`)
+
+Official 3.4 copies the chosen teams into `MirrorAvatar`s at team select
+(`PlayerAvatarComp::addMirrorAvatars`), each alive with full HP and energy
+(`MirrorAvatar::initByAvatar`). The copies' current props are saved when the run starts and after
+each passed level but the last (`internalUpdateCurLevelRecord`); every entry, a retry included,
+puts them back and revives an avatar at or above 0.01 HP or kills one below
+(`resetCurLevelMirrorAvatarBeforeEnterLevel`, `resetMirrorAvatarCurProp`). The real avatars are
+never touched. Built as state on the real avatars instead of new entities (agent):
+
+```rust
+/// HP and energy as fractions of their max; a dead avatar holds HP 0.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AvatarState { pub hp: f32, pub energy: f32 }
+impl AvatarState {
+    pub const FULL: Self;                      // official initByAvatar
+    pub fn read(cur_hp: f32, max_hp: f32, alive: bool, energy: Option<(f32, f32)>) -> Self;
+    pub fn alive_at(self, max_hp: f32) -> bool;   // at or above 0.01 HP
+    pub fn energy_at(self, max_energy: f32) -> f32;
+}
+/// Saved: the real avatars' own values while a tower level holds them.
+#[derive(Component, Default)]
+pub struct OverworldAvatars(pub BTreeMap<Guid, AvatarState>);
+impl OverworldAvatars {
+    pub fn keep(&mut self, read: BTreeMap<Guid, AvatarState>);   // only when none are kept
+    pub fn take(&mut self) -> BTreeMap<Guid, AvatarState>;
+}
+pub fn level_start(run: &TowerProgress) -> Vec<(Guid, AvatarState)>;
+```
+
+- `TowerProgress.mirror` holds each team avatar's values at the start of the next level; an avatar
+  missing from it starts `FULL`, so a team select (a new run) starts every avatar full. A pass on
+  a level before the last stores `TowerSettle.avatars`, the team's values 032 read at settle; a
+  fail or cancel keeps it, so a retry starts from the level's start values. Every reset of the
+  run drops it.
+- `EnterTowerLevel.avatars` is `level_start`: every team avatar with its stored or full values.
+- 032, once 050's entry succeeded: the team's real values, read before the entry, go into
+  `OverworldAvatars` unless values are already kept (the next level or a retry from inside a
+  level); then each team avatar takes its level start values, energy first, then its HP, a
+  revive at that HP (`revive` with `ReviveHp::Ratio` and `HpReason::AddRevive`, as the dungeon
+  revive) or a death (`set_life_state`), as official.
+- 032 puts the kept values back the same way and clears them on `DungeonLeft`, on
+  `PlayerPhase::Leaving` (a logout inside a level) and on any arrival outside a tower level (a
+  crash saved the level's values; the next login's arrival restores them). So the real avatars
+  hold the run's values only inside a tower level (agent: the overworld never sees them, closest
+  to official leaving the real avatars alone).
+- Picks (agent): the values are fractions, not official's absolute props, so a blessing that
+  changes max HP does not skew them; of official's current props only HP and energy are kept.
 
 ### Schedule (`schedule.rs`)
 
@@ -258,6 +309,7 @@ pub struct EnterTowerLevel {
     pub teams: Vec<Vec<Guid>>,
     pub buffs: Vec<TowerBuffId>,             // carried floor buffs plus this level's pick
     pub monster_level: u32,                  // the level row's monsterLevel
+    pub avatars: Vec<(Guid, AvatarState)>,   // mirror::level_start
 }
 pub struct SurrenderTowerLevel { pub uid: Uid }
 pub struct SelectTowerBuff { pub uid: Uid, pub buff: TowerBuffId }
@@ -295,7 +347,8 @@ pub fn on_enter_failed(world: &mut World, player: Entity, attempt: u32, live: Op
 ### Settle (`settle.rs`)
 
 ```rust
-pub struct TowerSettle { pub attempt: u32, pub outcome: LevelOutcome, pub stars: StarMask }
+pub struct TowerSettle { pub attempt: u32, pub outcome: LevelOutcome, pub stars: StarMask,
+    pub avatars: BTreeMap<Guid, AvatarState> }   // the team's values at settle, read by 032
 pub enum LevelOutcome { Success, Fail, Cancel }
 pub fn on_dungeon_settled(world: &mut World, player: Entity, settle: &TowerSettle)
     -> TowerLevelEndNotify;
@@ -316,7 +369,8 @@ no separate `TowerLevelEndNotify` is sent. A surrender settles as `Cancel`, as o
    with no record before is a first pass and grants the chamber reward (below) with
    `TOWER_FIRST_PASS_REWARD` through `grant_or_mail` into `reward_item_list`. The last level
    finishes the floor and the run goes `Idle`; otherwise `level_index` moves on, a
-   `TOWER_BUFF_LASTING_FLOOR` pick joins `buffs` and the offers clear. The next floor gets a
+   `TOWER_BUFF_LASTING_FLOOR` pick joins `buffs`, the offers clear and `mirror` takes the
+   settle's `avatars`. The next floor gets a
    record once `check_floor_enterable` passes. `TowerCurLevelRecordChangeNotify` and
    `TowerFloorRecordChangeNotify` (the floor and the next) go out. `continue_state` is 1 inside
    the floor; at its end 2 with `next_floor_id` when the next floor has a record, else 0.
@@ -365,7 +419,9 @@ message TowerCompBin {
   repeated MonthlySummaryBin summaries = 3;
   bool first_interact_done = 4;
   TowerProgressBin progress = 5;
+  repeated AvatarStateBin overworld_avatars = 6;
 }
+message AvatarStateBin { uint64 guid = 1; float hp_ratio = 2; float energy_ratio = 3; }
 message FloorRecordBin { uint32 floor_id = 1; map<uint32, uint32> level_stars = 2;
                          uint32 star_reward_progress = 3; }
 message MonthlySummaryBin { uint32 schedule_id = 1; uint32 best_floor_index = 2;
@@ -373,7 +429,7 @@ message MonthlySummaryBin { uint32 schedule_id = 1; uint32 best_floor_index = 2;
                             FightSummaryBin combat = 5; }
 message TowerProgressBin { uint32 floor_id = 1; uint32 level_index = 2; repeated TeamBin teams = 3;
                            repeated uint32 buffs = 4; reserved 5; uint32 state = 6;
-                           bool reset_pending = 7; }
+                           bool reset_pending = 7; repeated AvatarStateBin mirror_avatars = 8; }
 message TeamBin { repeated uint64 avatar_guids = 1; }
 ```
 
@@ -464,7 +520,16 @@ Unit tests:
   `a_run_a_rollover_marked_resets_on_its_settle`, `a_pass_on_a_schedule_floor_updates_the_summary`.
 - `reward.rs`: `the_reward_group_row_wins_over_the_floor_row`,
   `claiming_star_rewards_drains_every_reached_tier`, `a_claimed_tier_is_never_granted_twice`.
-- `persist.rs`: `tower_records_round_trip`, `a_saved_in_level_run_loads_as_teams_chosen`.
+- `persist.rs`: `tower_records_round_trip`, `a_saved_in_level_run_loads_as_teams_chosen`,
+  `the_kept_overworld_values_round_trip`.
+- `mirror.rs`: `reading_takes_hp_and_energy_as_fractions_of_their_max`,
+  `a_dead_avatar_reads_as_zero_hp`, `an_avatar_below_a_hundredth_of_hp_comes_back_dead`,
+  `the_overworld_values_are_kept_once_and_taken_once`,
+  `the_level_start_lists_every_team_avatar_full_unless_carried`.
+- `progress.rs` and `settle.rs` (mirror): `a_new_run_enters_with_every_team_avatar_full`,
+  `a_pass_carries_the_team_values_into_the_next_level`,
+  `a_retry_after_a_fail_starts_from_the_level_start_values`,
+  `the_last_level_drops_the_carried_values`.
 
 In-game checks, recorded in the crate's `INDEX.md`:
 
@@ -492,6 +557,13 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] **In-game:** pick teams for floor 10 and leave before the rollover (admin-set clock), then
   log in after it; the Abyss menu shows no run in progress. Do the same on floor 5; its picked
   teams are still there.
+- [ ] **In-game:** hurt the team in the overworld, pick it for a floor and enter chamber 1; every
+  avatar starts at full HP and full energy.
+- [ ] **In-game:** take damage in chamber 1 and pass it, then continue to chamber 2; the HP and
+  energy left at the end of chamber 1 carry over. Fail chamber 2 and retry; it starts again from
+  those values.
+- [ ] **In-game:** leave the Abyss after a chamber; the overworld team shows the HP and energy it
+  had before entering.
 
 ## References
 
@@ -499,7 +571,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `isFinishEntranceFloor`, `checkAndRefreshTowerSchedule`,
   `internalStartSchedule`, `internalFinishSchedule`, `selectTowerTeam`, `enterTowerLevelDungeon`,
   `onDungeonSettle`, `updateTowerFloorRecordOnFinishLevel`, `getFloorStarReward`,
-  `composeSettleInfoOnFinishLevel`, `resetMirrorAvatarCurProp`), `gameserver/src/handler/` tower
+  `composeSettleInfoOnFinishLevel`, `internalUpdateCurLevelRecord`,
+  `resetCurLevelMirrorAvatarBeforeEnterLevel`, `resetMirrorAvatarCurProp`),
+  `gameserver/src/player/avatar/mirror_avatar.cpp` (`initByAvatar`), `gameserver/src/handler/` tower
   handler, `hk4e_proto` `bin.server` `PlayerTowerCompBin`, `TowerCurLevelRecordBin`,
   `TowerMonthlySummaryBin`.
 - Grasscutter: `src/main/java/emu/grasscutter/game/tower/TowerManager.java`,
@@ -533,6 +607,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] `persist.rs` with round trips; handbook handler; login notify through `login_notify` at
   rank 2600.
 - [x] Record the in-game items; full gate.
+- [ ] `mirror.rs`: tests, then `AvatarState`, `OverworldAvatars`, `TowerProgress.mirror` and the
+  save fields; 032 keeps, puts on and puts back the values in the seam's `tower.rs`.
 
 ## Open questions
 
