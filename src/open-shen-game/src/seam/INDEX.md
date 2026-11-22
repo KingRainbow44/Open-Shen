@@ -106,7 +106,11 @@ and info hooks, and the moderation callout.
   with player-quest, `CityLevelChanged` and `AranaraStateChanged` as quest triggers, the
   `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`; the
   `GroupLinkReads` (with feature-activity, an open record's schedule) and `ActivitySettled`
-  unregistering the settled activity's group link bundles.
+  unregistering the settled activity's group link bundles; `PlayerJoinedWorld` sends the guest
+  the host's `GroupLinkAllNotify`.
+  - [ ] **In-game:** with bundle 20160112 registered on the host (see `console/INDEX.md`'s
+    `grouplink`), have a second account join the host's world in co-op; the guest's map shows
+    the camp mark near `tp 2031 230 -686 3` (scene 3) before the bundle changes.
   - [ ] **In-game:** with bundle 20160112 registered (see `console/INDEX.md`'s `grouplink`), run
     `open-shen-cli activity calendar remove activity 2016001`; the camp's map mark near
     `tp 2031 230 -686 3` goes away.
