@@ -1499,3 +1499,19 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `specifiedAvatarList` and `maxSpecifiedAvatarNum` (official `Player` restricts the fielded team
   to the listed avatars on entering such a scene; scene 20020 lists the two Travelers, max 1), so
   the Stormterror fight runs with the full team; left to world-scene or player-core.
+- [11-21-2026] (19:20:00) Design for the specified avatars (branch
+  `feat/world-scene-specified-avatars`). Official 3.4 `Player::initEnterSceneAvatar` checks the
+  scene row's `specified_avatar_list` before the quest lock, the tower and the dungeon teams: each
+  listed id's formal avatar in list order (trial avatars never), cut to `max_specified_avatar_num`,
+  the first one appearing; none owned refuses the entry (`beginEnterScene` too). Only the scene
+  team changes, so leaving restores the selected team at the next entry, and
+  `checkIsInSafeStateForChangeTeam` refuses team changes in such a scene with 159. The 7.2 pack
+  keeps the plain keys (`specifiedAvatarList`, `maxSpecifiedAvatarNum`; scene 20020 lists 10000005
+  and 10000007, max 1). Build: resources reads both on `SceneRow`; player-core's new
+  `team/specified.rs` holds `specified_avatars` (the pick, unit tested), `SpecifiedTeam` (unsaved)
+  as `TeamMode::Specified` above the quest lock, `set_specified` and `enter_scene`; world-scene's
+  new `InfoHooks::joining` runs at `SceneInitFinishReq` before the field is placed (unit tested),
+  and the seam registers `enter_scene` there and refuses team changes with
+  `IS_IN_LOCK_AVATAR_QUEST`. In-game check on `specified.rs`: dungeon 2004 of quest 357 fields
+  only the traveler. Not built: the entry refusal when no listed avatar is owned (the list is
+  dropped and the selected team fields instead).
