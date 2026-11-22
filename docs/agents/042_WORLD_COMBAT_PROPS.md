@@ -282,7 +282,8 @@ pub fn set_hp_ratio(world: &mut World, entity: Entity, ratio: f32);   // statue,
    `invincible`, `lock_hp` and `lock_heal` are not read here; their callers check them (HP
    guards, below).
 4. `new = normalise_hp(clamp(cur + delta, 0, max_hp))`; `real_delta = new - cur`. If
-   `|real_delta| <= f32::EPSILON`: `Unchanged(ZeroDelta)`.
+   `|real_delta| <= f32::EPSILON` and `new > 0`: `Unchanged(ZeroDelta)`. An alive creature at 0
+   (a `Kept` revive) falls through and dies, as official, which kills when alive and below 0.01.
 5. Write `CUR_HP`; `send_diff` with that one prop; then `EntityFightPropChangeReasonNotify
    { entity_id, prop_type: CUR_HP, prop_delta: real_delta, reason: PROP_CHANGE_REASON_ABILITY or
    NONE, change_hp_reason }` to the same viewers, for avatars and for any HP change with a reason
@@ -390,9 +391,10 @@ State machine, per creature:
 `revive`: requires `Dead`; sets HP (`Ratio` of max or `Flat`, at least 1), then
 `set_life_state(Alive)`. `Kept` writes no HP and sends no HP notify, so a dead avatar comes back
 at 0: official `Avatar::setLifeAlive` (the revive dish's `ITEM_USE_RELIVE_AVATAR`) only calls
-`changeLifeState(LIFE_ALIVE)`, and the dish's server buff heals it right after. The notify carries `LifeState::Revive` (value 3) while `Life` stores
-`Alive` (agent, Grasscutter's choice; in-game check). The die-invincible window
-(`CONST_VALUE_DIE_INVINCIBLE_CONFIG`, 5000 ms) is 043's, since it guards hits.
+`changeLifeState(LIFE_ALIVE)`, and the dish's server buff heals it right after. The notify
+carries `LifeState::Revive` (value 3) while `Life` stores `Alive` (agent, Grasscutter's choice;
+in-game check). The die-invincible window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`, 5000 ms) is 043's,
+since it guards hits.
 
 Once `Life` exists, 048's `drop_origin` must give a monster whose `Life.state` is `Alive` the
 `MONSTER_HIT` born type, as official `getBornTypeFromSourceEntity`; until then it gives every
@@ -1002,3 +1004,6 @@ None.
 - [11-22-2026] (12:00:00) `fix/game-relive-keeps-hp`: the revive dish left its avatar at 101 HP,
   `revive`'s floor of 1 plus the buff's 100. `ReviveHp::Kept` revives without writing HP, as
   official `setLifeAlive`; the item relive uses it, every other caller keeps the floor.
+- [11-22-2026] (13:00:00) `fix/game-relive-keeps-hp` review: `change_hp` no longer returns
+  `ZeroDelta` for an alive creature at 0 HP, so damage before the dish's heal kills it, as
+  official `changeCurHp`.
