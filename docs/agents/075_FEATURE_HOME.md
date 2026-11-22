@@ -817,3 +817,17 @@ None.
   Realm currency's cap is official `checkAddHomeCoin` (human ruling), already in player-core, so
   the excel-cap pick and its follow-up are dropped. Not built: the basic and comfort notifies at
   login outside the home (Packets above). The Tests list names the current tests.
+- [11-21-2026] (21:17:39) On `fix/game-home-follow-ups`, the login burst outside the home
+  (Packets above) is built. Design: `HomeSnapshot` keeps the trust exp (from `HomeLevelChanged`)
+  and the current realm's room scene, exterior block comfort and room comfort (from 052's
+  `HomeArrangementChanged`), saved as `HomeSnapshotBin` fields 8 to 11; `snapshot::basic_info`
+  and `snapshot::comfort_info` build official `sendHomeBasicInfoNotify` (less the shop part) and
+  `sendHomeComfortInfoNotify` (the current realm only, none without one); 032's seam adds 052's
+  `owner_shop_info` and sends both outside a home world. Agent picks: they go after this crate's
+  own burst, not between the comp info and the arrange counts, since the shop times are 052's;
+  a home never levelled shows trust rank 1, not the raw 0; `HomeMarkPointNotify` outside the
+  home is still not sent. Tests `arrangement_facts_keep_the_realms_room_and_comfort_parts`,
+  `the_basic_info_outside_the_home_comes_from_the_snapshot`,
+  `a_home_never_levelled_shows_trust_rank_one`,
+  `the_comfort_info_outside_the_home_names_only_the_current_realm` and the extended
+  `home_state_round_trips`, seen failing first. Not run in-game.

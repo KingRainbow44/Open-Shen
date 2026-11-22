@@ -1910,3 +1910,12 @@ None.
   has no `SceneProgress`, since 039 sends no list on the first write. Tests
   `a_home_sends_no_scene_list_older_than_the_last_one` and
   `a_player_without_scene_progress_gets_empty_unlock_facts`, seen failing first. Not run in-game.
+- [11-21-2026] (21:17:39) On `fix/game-home-follow-ups`: `seam/home.rs` sends
+  `HomeBasicInfoNotify` and `HomeComfortInfoNotify` in the login burst outside a home (075's
+  snapshot, 052's `owner_shop_info`), after 075's notifies at `RANK_HOME`; `sync_owner_facts`
+  also copies the owner's nickname into the home card, as official `Home::onOwnerPlayerEnter`.
+  `apply_pending` still has no caller: 033's `start_home` and the `EnterHome` executor are not
+  built, so no home world is ever started and the owner facts sync runs only in tests. Tests
+  `the_login_burst_outside_the_home_sends_the_basic_and_comfort_info`,
+  `the_login_burst_in_a_home_leaves_the_basic_and_comfort_info_to_the_entry` and
+  `the_owner_entering_its_home_names_it_after_its_nickname`, seen failing first. Not run in-game.
