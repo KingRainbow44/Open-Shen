@@ -1059,3 +1059,10 @@ None.
   `each_arrangement_change_carries_the_modules_room_and_comfort_parts` and
   `the_owners_copy_puts_the_merchant_at_its_default_spot_until_the_next_open`, seen failing
   first. Not run in-game.
+- [11-21-2026] (22:59:02) Review fixes on `fix/game-home-follow-ups`, after merging main's region
+  time zone: `owner_shop_info` reads `HomeWeekClock.timezone`, which 030's preset now inserts in
+  every world, so the copy written inside the home and the check outside it start the week in
+  the same zone. The pick above that the week starts at UTC outside a home is withdrawn. Tests
+  `a_copy_refreshed_inside_the_home_stays_fresh_outside_in_the_same_time_zone` (seen failing with
+  UTC outside) and `each_arrangement_change_carries_the_modules_room_and_comfort_parts`, which
+  now pins the three events. Not run in-game.
