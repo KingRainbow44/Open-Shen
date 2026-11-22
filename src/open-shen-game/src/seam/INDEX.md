@@ -321,10 +321,6 @@ and info hooks, and the moderation callout.
     wind blades at Dvalin until it leaves; the client sends `QuestTransmitReq` for 35722 point 1,
     gets `QuestTransmitRsp` retcode 0, loads into Mondstadt at `Q35707Player` (2308, 250, -764 in
     scene 3) instead of hanging in the sky, and quest 35725 finishes.
-  - [ ] **In-game:** run a quest step whose share config lists a transmit point (100102, point 1
-    at `Q1001Trans01`, -602 251 411 in scene 3, via `quest accept 100102 @<uid>`), open the
-    quest log on it and press its teleport button; the client sends `QuestTransmitReq`, the
-    response is retcode 0 and the player lands at that point.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team
