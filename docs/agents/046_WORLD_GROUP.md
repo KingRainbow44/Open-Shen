@@ -393,6 +393,8 @@ pub struct GroupLoadConfig {
     pub pass_every: Duration,          // default 1 s (agent)
     /// Stands in for `VISION_LEVEL_HALF_REMOTE` until recovered; default Normal (agent).
     pub half_remote_level: VisionLevel,
+    /// Unlisted `SceneNpcBorn` groups at a guessed suite 1 on scene enter; default off.
+    pub unlisted_npc_born: bool,
 }
 
 pub fn load_group(world: &mut World, scene: Entity, group: GroupId, origin: GroupOrigin)
@@ -519,7 +521,8 @@ monster never comes back, since only a refresh clears the dead records.
 5. Create the suite (`suite::create`, below), which spawns members and raises their create events.
 6. `raise(GROUP_LOAD)` with `param1` 1 when step 3 found the policy expired, else 0 (official
    `is_load_refresh_expire_`; a fresh load of a group with a policy row is expired, its
-   `last_refresh` being 0); for a group whose script has NPCs, send `GroupSuiteNotify { group_map:
+   `last_refresh` being 0); for a group with NPCs (its script's, or a `SceneNpcBorn` entry of its
+   scene naming it, as the 7.1-era Lua lacks some rows), send `GroupSuiteNotify { group_map:
    {id: suite} }` to the scene's players whose `PlayerView` is active (official
    `notifyClientSuite` returns early on an empty `npc_config_map`). A player still entering gets
    every loaded NPC group at once on 041's `SceneEnterDone`: one `GroupSuiteNotify`, sent even
@@ -1853,6 +1856,11 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
    does it request the reload of a `reload_groups` region? It depends on post-3.4 behaviour not
    recovered from the 7.2 client. Built: its own category, no reload (agent). Its release
    raising `LEAVE_REGION` is answered (human, 2026-11-19), see Progress.
+3. The init suite of a `SceneNpcBorn` group no block lists (75 in scene 3, 301001007 with Madame
+   Ping among them) lives in Lua only official holds (079). Built: suite 1 when the group's born
+   entries list it, behind `[game.groups] unlisted_npc_born`, off by default, as some of these
+   groups may load only under a quest or activity (agent). Recommended: keep it off until a
+   `GroupSuiteNotify` capture settles each group's suite.
 
 ## Progress
 
@@ -2390,3 +2398,11 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   (`unlisted_npc_born_groups` in `load.rs`);
   `scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one` seen failing on `todo!()` first. Not
   run in-game: the 7.2.0-next pack has no `BinOutput/Scene/SceneNpcBorn`.
+- [11-22-2026] (05:08:32) Review fixes on `feat/game-quest-npc-spawn`: the unlisted born groups
+  sit behind `[game.groups] unlisted_npc_born`, off by default (Open questions 3); a loaded group
+  a `SceneNpcBorn` entry names counts as an NPC group for the load, scene enter and unload
+  notifies (`has_npcs`); the Ping of quest 11008's 1100811 comes from the quest's own
+  `QuestCreateEntityReq`, so its in-game check moved to the seam's `quest_entity.rs` entry, seen
+  working on main 916a042f. Tests `scene_enter_done_leaves_unlisted_npc_born_groups_out_by_default`
+  and `a_listed_npc_born_group_without_lua_npcs_is_notified_like_an_npc_group`, seen failing
+  first.

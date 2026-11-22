@@ -57,7 +57,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `grouplink` (with feature-exploration) is custom, official GM `GROUP_LINK` over 069's
   `group_link`, only for a target in its own world; `home unlock_module <module_id>` (with
   feature-home) is custom, official GM `HOME UNLOCK_MODULE` through 075's `unlock_module`,
-  refusing an id with no home module row; `actdungeon effigy|effigy2|slab|amusement`, with
+  with no module row check; `actdungeon effigy|effigy2|slab|amusement`, with
   feature-activity, is custom, feature-activity's start
   checks then the seam's `enter_activity_dungeon` with point 0 (its in-game checks are on
   script-feature-activity's index, `amusement`'s on world-play's).

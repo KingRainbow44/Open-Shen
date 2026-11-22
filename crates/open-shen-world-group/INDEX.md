@@ -80,8 +80,10 @@ and the save parts.
   `findInitSuiteIndex`, 017's `RefreshPolicyRow` in the zone `RefreshZone` names; a stored suite
   with a target waits for the expiry too), and `GROUP_LOAD` carries that expiry in `param1`.
   A pattern group loads from `PatternScripts` with no save, stores none and stays out of the
-  unload pass. The scene enter notify also names, at suite 1, every `SceneNpcBorn` group of the
-  scene that no block lists and whose born entries list suite 1, so the client shows their NPCs.
+  unload pass. A group a `SceneNpcBorn` entry of its scene names counts as an NPC group for the
+  suite and unload notifies even when its Lua has no NPCs (`has_npcs`). With `[game.groups]
+  unlisted_npc_born` on (off by default), the scene enter notify also names, at suite 1, every
+  `SceneNpcBorn` group of the scene that no block lists and whose born entries list suite 1.
   `OverlayGroups` (049's `WorldSpawns` groups, present only with its switch on) add their own
   load mesh to the reload and load as `GroupOrigin::Overlay` from their built script, never the
   `Vm`; validity and the block save read their entry as a scripted group's.
@@ -113,12 +115,14 @@ and the save parts.
     unverified.
   - [ ] **In-game:** walk to (-4364, 224, -3816) in scene 3; the debug log shows
     `group 133217118 weathers [0] at climate 1: held back`, as weather area 3118 is sunny there.
+  - [ ] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, with `unlisted_npc_born =
+    true` under `[game.groups]`, type `tp -484 211 364 3 @<uid>` on stdin; the `GroupSuiteNotify`
+    after the scene enter holds `301001007: 1` and Madame Ping (NPC 2093) stands there with her
+    name tag.
   - [ ] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, type
-    `tp -484 211 364 3 @<uid>` on stdin; the `GroupSuiteNotify` after the scene enter holds
-    `301001007: 1` and Madame Ping (NPC 2093) stands there with her name tag.
-  - [ ] **In-game:** on that pack, with quest 11008 at sub 1100811 (`quest accept 1100801 --force
-    @<uid>`, then `quest finish` each running step up to 1100810), `tp -529 249 442 3 @<uid>`;
-    Madame Ping offers the 1100811 talk and its dialogue opens the realm choice.
+    `tp 2005 281 1606 3 @<uid>`; group 133101350 loads, its `GroupSuiteNotify` holds
+    `133101350: 1` and NPC 2326 stands by its gadgets; walking away until it unloads sends a
+    `GroupUnloadNotify` naming it.
 - `src/origin.rs`: `OriginOwner`, `origin_owner` (a member of a `force_clean_sub_entity` group is
   its own origin), `inherit_origin_owner` (a groupless spawn takes its owner's, first clearing
   an origin already holding more than 100, official `addSubEntityIdToOriginOwnerMap`) and

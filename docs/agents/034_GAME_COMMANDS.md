@@ -1280,3 +1280,5 @@ None.
 - [11-22-2026] (04:43:07) `home unlock_module` built as designed, its spec present only with
   `feature-home`; `home_takes_unlock_module_and_an_id` seen failing on `todo!()` first. Not run
   in-game.
+- [11-22-2026] (05:08:32) Review fix: `home unlock_module` no longer refuses an id with no
+  `HomeModuleExcelConfigData` row, matching official GM `unlockModule(id, 0)`.
