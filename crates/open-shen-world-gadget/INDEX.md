@@ -405,7 +405,7 @@ monster weapons and the monster death pipeline.
     110001; it runs route 321000060 from its first point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/reward.rs`: `GeneralReward` (official `GroupGadgetGeneralRewardParam`: reward, qualified
-  and remaining uids, reason) and `put_general_reward`, which sends the scene
+  and remaining uids) and `put_general_reward`, which sends the scene
   `GadgetGeneralRewardInfoNotify`; appear notifies carry it as `general_reward`. Taking it is not
   built.
 - `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,

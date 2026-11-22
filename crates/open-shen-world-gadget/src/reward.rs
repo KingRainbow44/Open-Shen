@@ -13,18 +13,15 @@ pub struct GeneralReward {
     pub reward_id: RewardId,
     pub qualified: BTreeSet<Uid>,
     pub remaining: BTreeSet<Uid>,
-    /// The `ActionReasonType` code of the grant.
-    pub reason: u32,
 }
 
 impl GeneralReward {
     /// Every qualified player still to take it.
-    pub fn for_players(reward_id: RewardId, players: BTreeSet<Uid>, reason: u32) -> Self {
+    pub fn for_players(reward_id: RewardId, players: BTreeSet<Uid>) -> Self {
         Self {
             reward_id,
             remaining: players.clone(),
             qualified: players,
-            reason,
         }
     }
 }
@@ -94,7 +91,7 @@ mod tests {
         harness.sent::<GadgetGeneralRewardInfoNotify>();
 
         let players = BTreeSet::from([Uid(1), Uid(2)]);
-        let reward = GeneralReward::for_players(RewardId(3_031_008), players, 1503);
+        let reward = GeneralReward::for_players(RewardId(3_031_008), players);
         put_general_reward(&mut harness.world, gadget, reward);
         harness.settle();
 
