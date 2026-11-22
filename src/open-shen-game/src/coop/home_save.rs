@@ -540,6 +540,34 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_release_waits_for_an_unlisted_home_to_queue_its_stop_save() {
+        let (env, mut homes) = hosting().await;
+        homes.hold_saves();
+        let home = start_home(&env, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+        stop(home).await;
+        let first = homes.next_save().await;
+        let again = start_home(&env, OWNER, None).await.unwrap();
+        assert!(
+            env.directory
+                .unlist_if(home_key(OWNER), again.id(), |_| true)
+        );
+
+        homes.write(first).await;
+        let early = homes.no_release().await;
+        stop(again).await;
+        let second = homes.next_save().await;
+        homes.write(second).await;
+
+        assert!(
+            early,
+            "released before the unlisted home queued its stop save"
+        );
+        assert_eq!(homes.next_release().await, release());
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_queued_stop_save_that_fails_to_restore_keeps_the_claim_until_it_lands() {
         let (env, mut homes) = hosting().await;
         homes.hold_saves();

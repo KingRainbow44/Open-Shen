@@ -129,9 +129,13 @@ pub(crate) fn on_home_save_event(env: &RuntimeEnv, owner: Uid, event: SaveEvent)
 
 /// Node's claim at any epoch, unless a home world or a later home save of the owner is here.
 async fn release_after_save(env: &RuntimeEnv, owner: Uid) {
-    let _start = env.homes.lock(owner).await;
+    let last = env.homes.lock(owner).await;
     if hosted(env, owner).is_some() {
         return debug!("home of {owner} runs here again, its claim stays");
+    }
+    // An idle home is unlisted before its stop save is queued.
+    if let Some(stopping) = last.as_ref() {
+        stopping.finished().await;
     }
     if home_save_waits(env, owner) {
         return debug!("a later save of the home of {owner} waits, its ack releases");
