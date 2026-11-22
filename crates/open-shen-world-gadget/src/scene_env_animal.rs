@@ -52,7 +52,7 @@ impl SpawnRules {
             group_distance_m: group(0)?,
             group_max: group(1)?,
         };
-        // Official `checkEnvAnimalConfig` refuses these at load; here only the spawner stays off.
+        // Official `checkEnvAnimalConfig` refuses these at load, plus a fireworm escape row unchecked here.
         let valid = rules.interval_s > 4
             && rules.far_after_s != 0
             && rules.max_radius_m > rules.min_radius_m
