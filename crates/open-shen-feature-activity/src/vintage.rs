@@ -3,8 +3,11 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
+use open_shen_player_core::basic::daily::{
+    DailyRules, boundaries_crossed, last_boundary, next_boundary,
+};
 use open_shen_player_core::item::{self, ActionReason};
+use open_shen_player_quest::WorldReads;
 use open_shen_player_quest::intent::{
     GroupUnload, InitSuite, RegisterDynamicGroup, UnregisterDynamicGroup,
 };
@@ -17,7 +20,7 @@ use open_shen_resources::{
     ActivityCondItem, NewActivityCondType, NewActivityType, ResourcePack, TypeName,
     VintagePresentRow, reward,
 };
-use open_shen_types::{GroupId, SceneId};
+use open_shen_types::{GroupId, SceneId, UnixMillis};
 use tracing::warn;
 
 use crate::cond::{Notify, update_record_conds};
@@ -38,7 +41,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Vintage)
 };
 
-/// Official `getGroupSceneMap` finds each group's scene; every 7.2 present group but one is in 3.
+/// A group no loaded scene script lists; every 7.2 present group but one is in 3.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
 #[derive(Debug, PartialEq, Eq)]
@@ -147,14 +150,20 @@ fn cond(
     }
     let detail = read_detail::<VintageDetailBin>(world, player, activity)?;
     let data = world.resource::<GameData>().0.clone();
-    let stage = item.param(0).and_then(|stage| u32::try_from(stage).ok());
+    let taken = |param: &str| {
+        let stage = param.trim().parse::<u32>().ok();
+        stage.is_some_and(|stage| is_stage_taken(&data, &detail, stage))
+    };
+    let mut params = item.params.iter().map(|param| &**param);
 
-    Some(stage.is_some_and(|stage| is_stage_taken(&data, &detail, stage)))
+    Some(!item.params.is_empty() && params.all(taken))
 }
 
 /// Every stage of the rows by open order, its presents keyed by place, 1 up by present id.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let detail = read_detail::<VintageDetailBin>(world, player, activity)?;
+    let begin = world.get::<Activities>(player)?.get(activity)?.begin;
+    let rules = *world.resource::<DailyRules>();
     let data = world.resource::<GameData>().0.clone();
     let mut stages: BTreeMap<u32, VintagePresentStageData> = BTreeMap::new();
     for row in data.activity().vintage_presents.iter() {
@@ -166,6 +175,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
                 stage_id,
                 is_open,
                 is_finish: is_stage_taken(&data, &detail, stage_id),
+                open_time: stage_open_time(&data, stage_id, begin, rules),
                 ..VintagePresentStageData::default()
             });
         let place = u32::try_from(stage.present_level_map.len()).unwrap_or(u32::MAX) + 1;
@@ -236,6 +246,20 @@ fn day_index(world: &World, player: Entity, activity: ActivityId) -> u32 {
     boundaries_crossed(begin, now, *world.resource::<DailyRules>()) + 1
 }
 
+/// Official `getBeginTimeByOpenDay` of the stage's lowest `openDay`, in seconds.
+fn stage_open_time(data: &ResourcePack, stage: u32, begin: UnixMillis, rules: DailyRules) -> u32 {
+    let open_day = stage_rows(data, stage).map(|row| row.open_day).min();
+    let open_day = open_day.unwrap_or(1);
+    let at = if open_day <= 1 {
+        begin
+    } else {
+        let first = last_boundary(begin, rules);
+        (1..open_day).fold(first, |at, _| next_boundary(at, rules))
+    };
+
+    u32::try_from(at.as_secs()).unwrap_or(u32::MAX)
+}
+
 fn stage_rows(data: &ResourcePack, stage: u32) -> impl Iterator<Item = &VintagePresentRow> {
     let rows = data.activity().vintage_presents.iter();
     rows.filter(move |row| row.open_order == stage)
@@ -262,7 +286,7 @@ fn register(world: &mut World, player: Entity, group: GroupId) {
     };
     let register = RegisterDynamicGroup {
         uid,
-        scene_id: MAIN_WORLD_SCENE,
+        scene_id: group_scene(world, group),
         group_id: group,
         revise_level: 0,
         suite: InitSuite::Keep,
@@ -270,17 +294,34 @@ fn register(world: &mut World, player: Entity, group: GroupId) {
     request(world, register);
 }
 
+/// Official `getGroupSceneMap`: one unregistration per scene.
 fn unregister(world: &mut World, player: Entity, groups: Vec<GroupId>, unload: GroupUnload) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
-    let unregister = UnregisterDynamicGroup {
-        uid,
-        scene_id: MAIN_WORLD_SCENE,
-        groups,
-        unload,
-    };
-    request(world, unregister);
+    let mut by_scene: BTreeMap<SceneId, Vec<GroupId>> = BTreeMap::new();
+    for group in groups {
+        by_scene
+            .entry(group_scene(world, group))
+            .or_default()
+            .push(group);
+    }
+
+    for (scene_id, groups) in by_scene {
+        let unregister = UnregisterDynamicGroup {
+            uid,
+            scene_id,
+            groups,
+            unload,
+        };
+        request(world, unregister);
+    }
+}
+
+/// Official `getSceneIdByGroupId`.
+fn group_scene(world: &World, group: GroupId) -> SceneId {
+    let reads = WorldReads::of(world);
+    (reads.group_scene)(world, group).unwrap_or(MAIN_WORLD_SCENE)
 }
 
 fn insert_sorted(ids: &mut Vec<u32>, id: u32) {
@@ -291,6 +332,7 @@ fn insert_sorted(ids: &mut Vec<u32>, id: u32) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_quest::WorldReads;
     use open_shen_player_quest::intent::{GroupUnload, InitSuite, RegisterDynamicGroup};
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_types::{GroupId, SceneId, UnixMillis};
@@ -428,6 +470,66 @@ mod tests {
     }
 
     #[test]
+    fn the_seek_cond_needs_every_stage_it_names_taken() {
+        let mut harness = Harness::open(VINTAGE);
+        let seek = |harness: &Harness, params: &[&str]| {
+            let item = ActivityCondItem {
+                cond_type: TypeName::Known(NewActivityCondType::FinishSeekPresentStage),
+                params: params.iter().map(|param| (*param).into()).collect(),
+            };
+            cond(&harness.world, harness.player, ActivityId(VINTAGE), &item)
+        };
+        day(&mut harness, 3);
+        finish(&mut harness, 3).unwrap();
+
+        assert_eq!(seek(&harness, &["2"]), Some(true));
+        assert_eq!(seek(&harness, &["2", "1"]), Some(false));
+        assert_eq!(seek(&harness, &["2", "9"]), Some(false));
+        assert_eq!(seek(&harness, &["2", "x"]), Some(false));
+        assert_eq!(seek(&harness, &[]), Some(false));
+
+        let mut detail = state(&harness);
+        detail.taken_presents = vec![1, 2, 3];
+        let player = harness.player;
+        write_detail(&mut harness.world, player, ActivityId(VINTAGE), &detail);
+        assert_eq!(seek(&harness, &["2", "1"]), Some(true));
+    }
+
+    #[test]
+    fn a_present_group_of_another_scene_registers_and_unloads_in_that_scene() {
+        let mut harness = Harness::open(VINTAGE);
+        harness.world.insert_resource(WorldReads {
+            group_scene: |_, group| (group == PRESENT_GROUPS[1]).then_some(SceneId(1004)),
+            ..WorldReads::default()
+        });
+        harness.world.resource_mut::<Caught>().registered.clear();
+
+        harness.relog();
+
+        let registered = harness.caught().registered.iter();
+        let registered: Vec<(SceneId, GroupId)> = registered
+            .map(|intent| (intent.scene_id, intent.group_id))
+            .collect();
+        let expected = [
+            (SceneId(3), PRESENT_GROUPS[0]),
+            (SceneId(1004), PRESENT_GROUPS[1]),
+        ];
+        assert_eq!(registered, expected);
+
+        harness.apply_next(Vec::new());
+
+        let unregistered = harness.caught().unregistered.iter();
+        let unregistered: Vec<(SceneId, Vec<GroupId>)> = unregistered
+            .map(|intent| (intent.scene_id, intent.groups.clone()))
+            .collect();
+        let expected = [
+            (SceneId(3), vec![PRESENT_GROUPS[0]]),
+            (SceneId(1004), vec![PRESENT_GROUPS[1]]),
+        ];
+        assert_eq!(unregistered, expected);
+    }
+
+    #[test]
     fn settling_closes_the_content_and_unloads_the_open_presents_now() {
         let mut harness = Harness::open(VINTAGE);
         finish(&mut harness, 1).unwrap();
@@ -458,6 +560,13 @@ mod tests {
             .map(|(key, stage)| (*key, stage.stage_id, stage.is_open, stage.is_finish))
             .collect();
         assert_eq!(stages, [(1, 1, true, false), (2, 2, false, false)]);
+        let begin = u32::try_from(BEGIN.as_secs()).unwrap();
+        let open_times: Vec<u32> = detail
+            .present_stage_map
+            .values()
+            .map(|stage| stage.open_time)
+            .collect();
+        assert_eq!(open_times, [begin, begin + 2 * 86_400]);
         let first = &detail.present_stage_map[&1].present_level_map;
         let presents: Vec<(u32, u32, bool, bool)> = first
             .iter()
