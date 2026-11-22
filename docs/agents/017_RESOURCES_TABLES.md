@@ -1495,3 +1495,9 @@ In-game checks:
   (`crates/open-shen-resources/src/formula/prop.rs`) and the M3 `LevelEntity` read
   (`crates/open-shen-resources/src/binout/level_entity.rs`) ticked. Left open: the standing
   later-milestone rows task and the `isDefaultShowMark` client recovery (069). Docs only.
+- [11-22-2026] (12:08:28) Design, on `feat/script-scene-play-battle`, for 053's
+  `CreateAsterMidGeneralRewardGadget`: `ActivityTables` gains `aster_mid_difficulties`
+  (`AsterMidDifficultyRow` from the optional `AsterMidDifficultyExcelConfigData`, plain keys in
+  7.2: `id`, `dropId`, `rewardId`, `resin`; `monsterLevel`, `recommendLevel` and `worldLevelVec`
+  not read), keyed by id. Tests: the row shape, and the real pack's 9 rows (difficulty 1 drops
+  210010000 with reward 9101 for 20 resin).

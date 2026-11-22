@@ -1086,3 +1086,10 @@ None.
   end feeds 050's `MultistageEnded` (group, play index, success; the row's force success) to its
   dungeon, as official `onEnd`. Tests seen failing first. No in-game check: no 7.2 script inits
   type 1.
+- [11-22-2026] (12:08:28) Design, on `feat/script-scene-play-battle`: scene play battles stay
+  unbuilt. Official keeps a battle on the owner's `PlayerScenePlayComp` play, which only an
+  activity action opens, and enables it only when the owner's invite flow or match ends; the
+  7.2 protocol has no `ScenePlayOwnerCheckReq` or `ScenePlayOwnerStartInviteReq` (client
+  recovery: their command ids, 071), so no battle can start. The thirteen scene play battle
+  `ScriptLib` calls answer official's value for a missing battle (053 "M8 scene play battle and
+  Aster mid bindings"); `SyncScenePlayTeamEntityNotify` stays empty.

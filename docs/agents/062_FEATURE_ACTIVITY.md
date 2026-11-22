@@ -1893,3 +1893,8 @@ None.
   requests have no 7.2 command id), so the bindings take official's no-runtime path.
 - [11-22-2026] (04:55:32) The test harness of `open-shen-script-feature-activity` gains a
   `ROGUELIKE_DUNGEON` and a `ROGUE_DIARY` activity for 053's batch 17; this crate is unchanged.
+- [11-22-2026] (12:08:28) Design, on `feat/script-scene-play-battle`, for 053's
+  `CreateAsterMidGeneralRewardGadget`: no `ASTER` kind. Official reads only
+  `ActivityAsterExcelConfigMgrBase::findAsterMidDifficultyExcelConfig`, with no activity check,
+  so the binding reads 017's Aster mid difficulty rows and gives 048's `GeneralReward`; this
+  crate is unchanged.

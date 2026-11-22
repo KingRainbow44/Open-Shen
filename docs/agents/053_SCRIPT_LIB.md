@@ -2567,6 +2567,65 @@ foundation calls find `findPlay<SceneMultistagePlay>` and then its `TowerDefense
   but their controller module, `Common/V2_0/TowerDefense_Challenge_V2.0`, is empty, so nothing
   inits type 1 or 5 (079#tower-defense-controller-scripts).
 
+### M8 scene play battle and Aster mid bindings (batch 18, `scene_play.rs`, `aster.rs`)
+
+The thirteen scene play battle calls go through official `ScriptLib::findScenePlayBattlePtr`:
+the frame's group (another scene group for a non-zero `group_id`), the scene owner, the
+`MpPlayGroupExcelConfigData` play whose group list holds that group, the owner's
+`PlayerScenePlayComp` play of that id, then its battle. A play only exists once an activity
+action opens it (official `BaseActivity::execAction`), and its battle only once the owner's
+invite flow or match ends (`PlayerScenePlayComp::onInviteFlowEnd`, `startScenePlayMatch`).
+`ScenePlayOwnerCheckReq` and `ScenePlayOwnerStartInviteReq` have no 7.2 command id (071, 051),
+so no battle can exist here. The battle (`BaseScenePlayBattle`: phases, stage progress, uid
+values, the play team entity, settle and rewards) is not built; each call answers official's
+value for a missing battle, in `open-shen-script-world-play`'s `scene_play.rs`.
+
+| Name | Lua arguments | Official answer without a battle |
+|---|---|---|
+| `PrestartScenePlayBattle` | `({ group_id, progress_stage, ... })` | -1 |
+| `FailScenePlayBattle` | `(group_id)` | -1 |
+| `AddScenePlayBattleProgress` | `(group_id, add_progress)` | -1 |
+| `GetScenePlayBattleProgress` | `(group_id)` | -1 |
+| `GetScenePlayBattleStage` | `(group_id)` | -1 |
+| `GetScenePlayBattleStageBeginProgress` | `(group_id)` | -1 |
+| `GetScenePlayBattleType` | `(group_id)` | 0 (`OrZero`) |
+| `GetScenePlayBattleHostUid` | `(group_id)` | 0 (`OrZero`) |
+| `GetScenePlayBattleUidValue` | `(group_id, uid, key)` | -1 |
+| `SetScenePlayBattleUidValue` | `(group_id, uid, key, value)` | -1 |
+| `ScenePlayBattleUidOp` | `(group_id, config_id, {uid}, op, param_str, {param}, {target}, index, duration)` | -1 (also for an empty or unreadable list) |
+| `SetScenePlayBattlePlayTeamEntityGadgetId` | `(group_id, gadget_id)` | -1 |
+| `CreateScenePlayGeneralRewardGadget` | `({ group_id, config_id })` | -1 |
+
+- A wrong argument answers the same value through `bind`. `BigAster.lua` (gadget 70900361,
+  config 413001 of group 133001413) is the only 7.2 caller: `AddScenePlayBattleProgress` with
+  the team's Aster energy, a float; -1 either way.
+- `CreateAsterMidGeneralRewardGadget` (`({ config_id, difficulty_id })`, in
+  `open-shen-script-feature-activity`'s `aster.rs`) needs no battle. In official's order: the
+  frame's group, the scene owner in the world (official `Group::getOwnerPlayer`), both keys whole
+  numbers, then the `AsterMidDifficultyExcelConfigData` row (017); each missing is -1. A dead
+  one-off of that config answers 0 and makes nothing. Otherwise the frame group's gadget of that
+  config is made (`spawn_by_config`; a failed spawn is -1) and gets 048's `GeneralReward` with
+  the row's `reward_id` for every player of the world (official `World::foreachPlayer`), shown on
+  its appear without a notify; 0. No Aster activity check, as official. Not held until the take
+  reads them: the row's `drop_id` (drop num 1 per uid), `resin`, destroy cd 10 and item limit 85;
+  `PlayerWorld::onCreateRewardPoint` is not built, as for the slab camp.
+- Catalogue: `CreateAsterMidGeneralRewardGadget` moves from `stub only` to the activity crate.
+  Fallbacks become official's failure values: `GetScenePlayBattleType` and
+  `GetScenePlayBattleHostUid` 0 (were -1); `PrestartScenePlayBattle`, `FailScenePlayBattle`,
+  `AddScenePlayBattleProgress`, `ScenePlayBattleUidOp`, `SetScenePlayBattleUidValue`,
+  `SetScenePlayBattlePlayTeamEntityGadgetId`, `CreateScenePlayGeneralRewardGadget` and
+  `CreateAsterMidGeneralRewardGadget` -1 (were 0).
+- Tests (`scene_play.rs` through Lua on group 9 of the crate's harness):
+  `every_scene_play_battle_name_is_bound_before_its_first_call`,
+  `scene_play_battle_calls_answer_officials_failure_without_a_battle`,
+  `scene_play_battle_calls_answer_the_same_for_wrong_arguments`. (`aster.rs`, on group 7 of the
+  activity harness with Aster difficulty 1):
+  `create_aster_mid_general_reward_gadget_gives_every_world_player_the_difficulty_reward`,
+  `create_aster_mid_general_reward_gadget_is_minus_one_for_a_bad_table_difficulty_or_config`,
+  `create_aster_mid_general_reward_gadget_is_zero_for_a_dead_one_off`.
+- In-game, on `scene_play.rs`'s entry: `BigAster.lua`'s `AddScenePlayBattleProgress` once
+  something loads group 133001413. `aster.rs` has none: no 7.2 script calls it.
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
