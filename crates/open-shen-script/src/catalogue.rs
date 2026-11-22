@@ -170,8 +170,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "ContinueTimeAxis" Group CORE Official M2 Zero;
     "CreateAsterMidGeneralRewardGadget" Activity STUB Official M8 Zero;
     "CreateBlossomChestByGroupId" Activity EXPLORATION Official M8 Zero;
-    "CreateChannellerSlabCampRewardGadget" Activity STUB Official M8 Zero;
-    "CreateEffigyChallengeMonster" Activity STUB Official M8 Zero;
+    "CreateChannellerSlabCampRewardGadget" Activity ACTIVITY Official M8 MinusOne;
+    "CreateEffigyChallengeMonster" Activity ACTIVITY Official M8 MinusOne;
     "CreateFatherChallenge" Challenge CORE Official M2 Zero;
     "CreateFoundation" Gadget GADGET Official M8 Zero;
     "CreateFoundations" Gadget GADGET Official M8 Zero;
@@ -250,7 +250,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetBonusTreasureMapSolution" Activity STUB Official M8 EmptyTable;
     "GetChainLevel" Activity STUB Official M8 MinusOne;
     "GetChallengeTransaction" Challenge CORE Official M2 EmptyString;
-    "GetChannellerSlabLoopDungeonLimitTime" Activity STUB Official M8 MinusOne;
+    "GetChannellerSlabLoopDungeonLimitTime" Activity ACTIVITY Official M8 MinusOne;
     "GetCharAmusementGalleryTarget" Play PLAY Official M8 MinusOne;
     "GetCharAmusementMultistagePlayGalleryIdVec" Play PLAY Official M8 EmptyTable;
     "GetChessBuildingPoints" Play PLAY Official M8 MinusOne;
@@ -274,9 +274,9 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetDungeonId" Dungeon DUNGEON Reference M7 MinusOne;
     "GetDungeonTeamPlayerNum" Dungeon DUNGEON Official M7 MinusOne;
     "GetDungeonTransaction" Dungeon DUNGEON Official M7 EmptyString;
-    "GetEffigyChallengeLimitTime" Activity STUB Official M8 MinusOne;
-    "GetEffigyChallengeMonsterLevel" Activity STUB Official M8 MinusOne;
-    "GetEffigyChallengeV2DungeonDifficulty" Activity STUB Official M8 MinusOne;
+    "GetEffigyChallengeLimitTime" Activity ACTIVITY Official M8 MinusOne;
+    "GetEffigyChallengeMonsterLevel" Activity ACTIVITY Official M8 MinusOne;
+    "GetEffigyChallengeV2DungeonDifficulty" Activity ACTIVITY Official M8 MinusOne;
     "GetEntityIdByConfigId" Entity CORE Official M2 MinusOne;
     "GetEntityType" Entity CORE Official M2 MinusOne;
     "GetExhibitionAccumulableData" Activity STUB Official M8 MinusOne;
@@ -397,8 +397,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "InvaildGravenPhotoBundleMark" Activity STUB Official M8 Nil;
     "IsChallengeStartedByChallengeId" Challenge CORE Official M2 False;
     "IsChallengeStartedByChallengeIndex" Challenge CORE Official M2 False;
-    "IsChannellerSlabLoopDungeonConditionSelected" Activity STUB Official M8 False;
-    "IsEffigyChallengeConditionSelected" Activity STUB Official M8 False;
+    "IsChannellerSlabLoopDungeonConditionSelected" Activity ACTIVITY Official M8 False;
+    "IsEffigyChallengeConditionSelected" Activity ACTIVITY Official M8 False;
     "IsFungusCaptured" Activity STUB Official M8 MinusOne;
     "IsGalleryStart" Play PLAY Official M8 False;
     "IsGroupDead" Group CORE Official M2 False;
