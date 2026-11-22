@@ -87,11 +87,12 @@ fn channeller_slab_enter_loop_dungeon(
     let conditions = req.condition_id_list.clone();
     let index = req.dungeon_index;
     let point_id = PointId(req.point_id);
-    let start = start_slab_loop(world, ctx.player, index, req.difficulty_id, conditions)
-        .and_then(|start| {
+    let start = start_slab_loop(world, ctx.player, index, req.difficulty_id, conditions).and_then(
+        |start| {
             let point = entry_point(world, ctx.player, point_id);
             check_loop_entry(point, start.dungeon_id).map(|()| start)
-        });
+        },
+    );
     ChannellerSlabEnterLoopDungeonRsp {
         retcode: enter(world, ctx, start, req.point_id),
         condition_id_list: req.condition_id_list,

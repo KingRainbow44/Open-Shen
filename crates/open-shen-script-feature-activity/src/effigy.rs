@@ -463,7 +463,11 @@ mod tests {
         let monsters = harness.pool_monsters();
         let configs: Vec<u32> = monsters.iter().map(|(config, _)| config.0).collect();
         assert_eq!(configs, [FIRST_POINT, SECOND_POINT]);
-        assert!(monsters.iter().all(|(_, affix)| affix == &[9, MONSTER_AFFIX]));
+        assert!(
+            monsters
+                .iter()
+                .all(|(_, affix)| affix == &[9, MONSTER_AFFIX])
+        );
     }
 
     #[test]
@@ -538,7 +542,11 @@ mod tests {
         let owner = BTreeSet::from([Uid(1)]);
         let expected = GeneralReward::for_players(RewardId(CAMP_REWARD), owner);
         assert_eq!(*reward, expected);
-        assert!(harness.sent_of::<GadgetGeneralRewardInfoNotify>().is_empty());
+        assert!(
+            harness
+                .sent_of::<GadgetGeneralRewardInfoNotify>()
+                .is_empty()
+        );
     }
 
     #[test]

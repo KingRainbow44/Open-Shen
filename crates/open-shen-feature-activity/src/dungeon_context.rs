@@ -398,7 +398,10 @@ mod tests {
         assert_eq!(started.dungeon_id, LOOP_DUNGEON);
         assert_eq!(started.context, context);
         assert_eq!(start(LOOP_INDEX, HARD, &[]), Err(Retcode::FAIL));
-        assert!(start(LATE_LOOP_INDEX, PRIMER, &[]).is_ok(), "official never reads openDay");
+        assert!(
+            start(LATE_LOOP_INDEX, PRIMER, &[]).is_ok(),
+            "official never reads openDay"
+        );
         let exclusive = [SLAB_CONFIG_A, SLAB_CONFIG_B];
         assert_eq!(start(LOOP_INDEX, PRIMER, &exclusive), Err(Retcode::FAIL));
         let repeated = [SLAB_LIMIT, SLAB_LIMIT];
