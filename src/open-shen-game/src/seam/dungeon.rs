@@ -79,15 +79,21 @@ fn player_enter_dungeon(
     }
 }
 
-/// Official `checkDungeonExists` on the requester's scene and own quests.
+/// Official `onPlayerEnterDungeonReq`'s scene and row checks, then `checkDungeonExists`.
 fn check_exists(
     world: &World,
     player: Entity,
     dungeon_id: DungeonId,
     point_id: PointId,
 ) -> Result<(), Retcode> {
-    let presence = world.get::<ScenePresence>(player).ok_or(Retcode::FAIL)?;
+    let presence = world
+        .get::<ScenePresence>(player)
+        .ok_or(Retcode::NOT_IN_SELF_SCENE)?;
     let data = &world.resource::<GameData>().0;
+    if data.dungeon().dungeons.get(dungeon_id).is_none() {
+        return Err(Retcode::FAIL);
+    }
+
     let now = world.resource::<WallClock>().now();
     let week_day = dungeon_records::week_day(now, *world.resource::<DailyRules>());
     let book = world.get::<QuestBook>(player);
@@ -457,6 +463,35 @@ mod tests {
         let refused = enter_checked(&mut world, guest, plan);
 
         assert_eq!(refused, Err(Retcode::DUNGEON_CANNOT_ENTER_PLOT_IN_MP));
+    }
+
+    #[test]
+    fn an_entry_from_no_scene_is_not_in_self_scene() {
+        let world = world();
+        let owner = player(&world, OWNER);
+
+        let refused = check_exists(&world, owner, DUNGEON, PointId(1));
+
+        assert_eq!(refused, Err(Retcode::NOT_IN_SELF_SCENE));
+    }
+
+    #[test]
+    fn an_entry_to_a_dungeon_without_a_row_fails_before_the_existence_check() {
+        use open_shen_world_scene::kind::SceneKind;
+
+        let mut world = world();
+        let owner = player(&world, OWNER);
+        let scene = world.spawn_empty().id();
+        let presence = ScenePresence {
+            scene,
+            scene_id: SceneId(3),
+            kind: SceneKind::BigWorld,
+        };
+        world.entity_mut(owner).insert(presence);
+
+        let refused = check_exists(&world, owner, DungeonId(9999), PointId(1));
+
+        assert_eq!(refused, Err(Retcode::FAIL));
     }
 
     #[test]

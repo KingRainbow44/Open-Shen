@@ -67,7 +67,8 @@ and info hooks, and the moderation callout.
     the party switches to trial avatar 10000020 alone, and the earlier two leave the party list.
   - [x] **In-game:** leave dungeon 5311 from its exit; back in the world the party is your own
     team again and the trial avatars are gone from the character list.
-- `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler (first world-dungeon's
+- `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler (first official's
+  `NOT_IN_SELF_SCENE` without a scene and `FAIL` for a dungeon without a row, then world-dungeon's
   `entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene and own
   quests) and the `EnterDungeon`
   intent executor (player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
