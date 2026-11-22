@@ -153,8 +153,10 @@ monster weapons and the monster death pipeline.
   with `TriggerCreateGadgetToEquipPartNotify` to the viewers.
   - [ ] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest
     join and walk up; the guest sees the Mitachurl without its shield.
-  - [ ] **In-game:** fight a Cryo Hilichurl until it raises its ice spear (gadget 42101019 on
-    `equip03`); the spear shows in its hand for a co-op partner too.
+  - [ ] **In-game:** with a co-op partner, `tp 1708 302 -920 3` (scene 3 group 133002426) and
+    fight a Cryo Hilichurl Grenadier (monster 21011301) until it lifts a slime bomb to throw
+    (gadget 42101019 on `equip03`, its `Monster_Hili_Ice_CreateBomb` ability); the bomb shows in
+    its hand for the partner too.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `SubfieldError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
