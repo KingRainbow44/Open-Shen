@@ -1353,3 +1353,7 @@ None.
   `a_guests_save_leaves_the_owners_entry_alone` and
   `an_unchanged_live_dungeon_leaves_the_owner_clean_after_a_save`, seen failing first. Not run
   in-game.
+- [11-22-2026] (16:06:19) Review fixes on `feat/world-dungeon-persistent-presave`:
+  `a_guests_save_leaves_the_owners_entry_alone` also checks the guest holds no entry, seen
+  failing with the owner guard removed; the `persistent.rs` box drops its stale pre-save hook
+  clause.
