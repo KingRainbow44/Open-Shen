@@ -113,8 +113,8 @@ settle and its countdown.
     countdown the player stands at the domain entrance.
 - `src/statue.rs`: Official `StatueComp`: `is_statue` (a `RewardStatue` gadget), `plan` (the
   statue active state 401, one claim per player, the row's statue cost for one roll or one
-  condensed resin for two where it replaces exactly 20 original resin), `apply` (`StatueClaims`
-  on the gadget, `EVENT_DUNGEON_REWARD_GET` with the uid, `DungeonStatueClaimed`), `StatuePlan`.
+  condensed resin for two where it replaces exactly 20 original resin), `apply` (world-gadget's
+  `StatueClaims` on the gadget, `EVENT_DUNGEON_REWARD_GET` with the uid, `DungeonStatueClaimed`), `StatuePlan`.
   - [ ] **In-game:** clear a domain and claim the reward tree with original resin; the reward
     list shows, resin drops by the cost, and claiming again is refused.
   - [ ] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed

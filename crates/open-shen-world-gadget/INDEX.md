@@ -182,7 +182,8 @@ monster weapons and the monster death pipeline.
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
 - `src/gadget.rs`: `Gadget`, `QuestGadget` (excel type `QuestGadget` with no interact row),
   `GadgetStateComp`, `StateBeginTime` (written at spawn),
-  `Interactable`, `TalkState`, `GadgetSpawn`, `spawn_gadget` (an owned one inherits the owner's
+  `Interactable`, `TalkState`, `StatueClaims` (050's reward statue claims), `GadgetSpawn`,
+  `spawn_gadget` (an owned one inherits the owner's
   origin owner; a script gadget whose prop row has
   no curve at its level is refused, `NoGadgetCurve`; props from world-combat's
   `init_gadget_props` at its level, `DieDrop`, then world-ability's `init_gadget_abilities`),

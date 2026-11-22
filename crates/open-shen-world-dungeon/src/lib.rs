@@ -42,7 +42,7 @@ pub use revive::{
 pub use settle::{
     DungeonOutcome, DungeonSettled, FailReason, PlayerSettle, PlayerStats, SettleResult, settle,
 };
-pub use statue::{StatueClaims, StatuePlan};
+pub use statue::StatuePlan;
 pub use tower::{
     Moment, StarCond, TowerEnterFailed, TowerLevelPlan, TowerOutcome, TowerRun, TowerTeamSetUp,
     add_buff, count_time, enter_level, outcome, set_up_team, star_met, surrender,

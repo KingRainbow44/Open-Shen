@@ -1,5 +1,7 @@
 //! The gadget entity: core components, `spawn_gadget`, the group builder and `SceneGadgetInfo`.
 
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::{
@@ -87,6 +89,10 @@ pub struct StateBeginTime(pub u32);
 /// Official `gadget_talk_state_`, from the script's `talk_state` and `SetGadgetTalkByConfigId`.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TalkState(pub u32);
+
+/// On the statue gadget: who claimed it, official `opened_statue_uid_set_`.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct StatueClaims(pub BTreeSet<Uid>);
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Interactable {
