@@ -44,14 +44,17 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     full, the current avatar's burst castable at once.
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `kick`, `list`, `announce`,
-  `mail`, `recharge`, `permission`, `openstate`, `relog`, `avatar`, `weather`) and their parsers
-  into `AdminOp` or an `AccountCall`; `quest_report`, the live report that both `quest-report` and
-  a uid 0 `QuestReport` op print; `openstate` runs as a custom command, `all` as one
+  `mail`, `recharge`, `permission`, `openstate`, `relog`, `avatar`, `weather`, `grouplink`) and
+  their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live report that both
+  `quest-report` and a uid 0 `QuestReport` op print; `openstate` runs as a custom command, `all`
+  as one
   `OpenStateUpdateNotify` of every stored state; `relog` (alias `reconnect`) is custom too and
   sends the target a `ClientReconnectNotify`; `avatar add <id>` is custom, player-core's `obtain`
   with the add notify, taking an English name too, refusing an unknown or already owned avatar
   and a player still on the born screen; `weather <climate>|clear` is custom, official GM
-  `WEATHER` through world-scene's `force_climate` on the weather area the target stands in.
+  `WEATHER` through world-scene's `force_climate` on the weather area the target stands in;
+  `grouplink` (with feature-exploration) is custom, official GM `GROUP_LINK` over 069's
+  `group_link`, only for a target in its own world.
   - [ ] **In-game:** with two clients logged in, type `announce 30 Restart in five minutes` on
     the game server's stdin; both clients show the text as a banner.
   - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives
@@ -75,6 +78,11 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN` and rain
     starts falling. `weather clear @<uid>`; the reply says `cleared weather area 2000` and the sky
     clears again.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog, then `grouplink register 20160112 2016
+    @<uid>`; the reply says `registered bundle 20160112`, and after `tp 2031 230 -686 3 @<uid>`
+    the map marks the camp (scene 3, group 133001184). `grouplink unregister 20160112 force
+    @<uid>`; the mark goes away.
   - [x] **In-game:** with `command.*` granted, send the server contact `help`; the reply lists
     every stock command, split over several messages if long.
   - [x] **In-game:** send the server contact `give "Mystic Enhancement Ore" 10`; the ore count
