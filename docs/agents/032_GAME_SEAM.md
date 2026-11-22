@@ -1889,6 +1889,7 @@ None.
   `write_scene_unlocks(world, player)`, which copies the player's `SceneProgress` (through
   player-core's new `SceneProgress::iter`) and writes only on change. It runs on `Spawned` and on
   `PlayerEvent` `SceneUnlocked`, `SceneLocked` and `ForceChanged`; 039's burst and
-  `resend_unlock_facts` then send `PlayerWorldSceneInfoListNotify` (official
-  `broadcastPlayerWorldSceneInfoListNotify` after `unlockPlayerWorldScene` and
-  `lockPlayerWorldScene`) and the force notifies. The send stays an in-game check.
+  `resend_unlock_facts` then send `PlayerWorldSceneInfoListNotify` when `unlocked_scenes` moved
+  (official `broadcastPlayerWorldSceneInfoListNotify` after `unlockPlayerWorldScene` and
+  `lockPlayerWorldScene`) and one force notify per force moved to that scene's players (official
+  `Scene::unlockForce` and `lockForce`). The send stays an in-game check.
