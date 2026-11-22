@@ -17,9 +17,7 @@ use open_shen_world_combat::{
     EnergyGain, HpReason, Life, ReviveHp, ReviveRules, add_energy, revive, set_hp_ratio,
     zero_energy,
 };
-use open_shen_world_group::api::{
-    find_active_group, find_or_load_group, notify_lua, refresh_all_monsters,
-};
+use open_shen_world_group::api::{find_or_load_group, notify_lua, refresh_all_monsters};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{
     Unload, clear_unregistered_dynamic_saves, register_daily_task_groups, register_dynamic_group,
@@ -116,11 +114,10 @@ fn register_dynamic(world: &mut World, intent: RegisterDynamicGroup) {
         return;
     }
 
-    // An unloading copy is skipped: the fresh one loads later at its init suite anyway.
     let group = scene_entity(world, intent.scene_id)
-        .and_then(|scene| find_active_group(world, scene, intent.group_id));
+        .and_then(|scene| find_or_load_group(world, scene, intent.group_id));
     let Some(group) = group else {
-        debug!("{intent:?}: the group is not loaded, no refresh");
+        debug!("{intent:?}: no group to refresh");
         return;
     };
     let request = RefreshRequest {
@@ -148,16 +145,16 @@ fn unregister_dynamic(world: &mut World, intent: UnregisterDynamicGroup) {
     }
 }
 
-/// Official `execRefreshWorldQuestFlowGroupSuite`: an active group of the own world, forced.
+/// Official `execRefreshWorldQuestFlowGroupSuite`: own world only, loaded if missing, forced.
 fn refresh_world_quest_flow(world: &mut World, intent: RefreshWorldQuestFlowSuite) {
     if !own_world(world, intent.uid) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
     let group = scene_entity(world, intent.scene_id)
-        .and_then(|scene| find_active_group(world, scene, intent.group_id));
+        .and_then(|scene| find_or_load_group(world, scene, intent.group_id));
     let Some(group) = group else {
-        debug!("{intent:?} names no loaded group, ignored");
+        debug!("{intent:?} names no group, ignored");
         return;
     };
 
@@ -214,8 +211,8 @@ fn lua_event(event: QuestLuaEvent) -> (EventType, i64) {
     }
 }
 
-/// Active groups only: a copy a registration is unloading would lose the refresh.
-fn group_of(world: &World, uid: Uid, scene_id: SceneId, group_id: GroupId) -> Option<Entity> {
+/// Official `Scene::findGroup` once the scene check passes: a missing group is loaded now.
+fn group_of(world: &mut World, uid: Uid, scene_id: SceneId, group_id: GroupId) -> Option<Entity> {
     let data = &world.resource::<GameData>().0;
     let kind = data.scene().scenes.get(scene_id)?.scene_type;
     let player = world.resource::<PlayerIndex>().get(uid)?;
@@ -226,18 +223,24 @@ fn group_of(world: &World, uid: Uid, scene_id: SceneId, group_id: GroupId) -> Op
         return None;
     }
 
-    find_active_group(world, scene_entity(world, scene_id)?, group_id)
+    let scene = scene_entity(world, scene_id)?;
+    find_or_load_group(world, scene, group_id)
 }
 
 /// For the talk `NOTIFY_GROUP_LUA`, which fails the talk where this file ignores the intent.
-pub(super) fn reaches_group(world: &World, uid: Uid, scene_id: SceneId, group_id: GroupId) -> bool {
-    // Installed even without the world-group plugin, whose index `find_active_group` reads.
+pub(super) fn reaches_group(
+    world: &mut World,
+    uid: Uid,
+    scene_id: SceneId,
+    group_id: GroupId,
+) -> bool {
+    // Installed even without the world-group plugin, whose index `find_or_load_group` reads.
     world.contains_resource::<GroupIndex>() && group_of(world, uid, scene_id, group_id).is_some()
 }
 
 fn refresh_group_suite(world: &mut World, intent: RefreshGroupSuite) {
     let Some(group) = group_of(world, intent.uid, intent.scene_id, intent.group_id) else {
-        debug!("{intent:?} names no loaded group the player reaches, ignored");
+        debug!("{intent:?} names no group the player reaches, ignored");
         return;
     };
     let suite = match intent.suite {
@@ -278,7 +281,7 @@ fn refresh_group_monster(world: &mut World, intent: RefreshGroupMonster) {
 
 fn notify_group_lua(world: &mut World, intent: NotifyGroupLua) {
     let Some(group) = group_of(world, intent.uid, intent.scene_id, intent.group_id) else {
-        debug!("{intent:?} names no loaded group the player reaches, ignored");
+        debug!("{intent:?} names no group the player reaches, ignored");
         return;
     };
     let (event_type, param2) = lua_event(intent.event);

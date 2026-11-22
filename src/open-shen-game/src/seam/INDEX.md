@@ -391,22 +391,22 @@ and info hooks, and the moderation callout.
     `QuestDestroyNpcRsp` answered with retcode -1 and the server removes no NPC.
   - [ ] **In-game:** during 35101, only one Paimon is visible, and the quest marker shows over her
     when she stops.
-- `quest_exec.rs`: Executors of player-quest's exec intents, each in the player's own world
-  only: group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to an active group (a
-  dungeon the player is in counts too), scene and level tags, weather areas opened and closed on
-  their row's world or room scene, the weather and clock locks, and the forward-only game time
-  set, and the daily task groups registered and unregistered through world-group's dynamic
-  groups with the intent's revise level, the current avatar's energy filled to its max, the
-  element change (world-combat's `zero_energy`, then player-core's `change_element`), the field
-  avatars revived at the hurt revive percent and refilled by `ReviveTeam` in whatever world the
-  player is in, and the talk exec's transfer to a scene point under `TALK_EXEC_TRANSFER`;
-  `reaches_group` and `own_world` give the talk execs the same lookups. `RefreshGroupMonster` alone looks in
-  the player's current scene, whoever owns it, loading the group (world-group's
+- `quest_exec.rs`: Executors of player-quest's exec intents, each in the player's own world only:
+  group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a group, loaded if missing
+  as official `Scene::findGroup` (a dungeon the player is in counts too), scene and level tags,
+  weather areas opened and closed on their row's world or room scene, the weather and clock locks,
+  and the forward-only game time set, and the daily task groups registered and unregistered through
+  world-group's dynamic groups with the intent's revise level, the current avatar's energy filled to
+  its max, the element change (world-combat's `zero_energy`, then player-core's `change_element`),
+  the field avatars revived at the hurt revive percent and refilled by `ReviveTeam` in whatever
+  world the player is in, and the talk exec's transfer to a scene point under `TALK_EXEC_TRANSFER`;
+  `reaches_group` and `own_world` give the talk execs the same lookups. `RefreshGroupMonster` alone
+  looks in the player's current scene, whoever owns it, loading the group (world-group's
   `refresh_all_monsters`). Quest dynamic groups register with their revise level, a
-  `REGISTER_DYNAMIC_GROUP` one then refreshing an active group to its init suite, unregister now
-  or once out of range, and an active world quest flow group takes its forced flow suite. The
-  owner's login, not a relogin, queues world-group's `clear_unregistered_dynamic_saves` behind
-  the registrations its quest rollbacks pushed.
+  `REGISTER_DYNAMIC_GROUP` one then refreshing the group, loaded if missing, to its init suite,
+  unregister now or once out of range, and a world quest flow group, loaded if missing, takes its
+  forced flow suite. The owner's login, not a relogin, queues world-group's
+  `clear_unregistered_dynamic_saves` behind the registrations its quest rollbacks pushed.
   - [ ] **In-game:** on a day whose commissions include a monster commission, travel to its
     marker; its monsters spawn there, and defeating them ticks the commission.
   - [ ] **In-game:** on a quest step whose start refreshes a group suite, accept it; the suite's
@@ -417,6 +417,10 @@ and info hooks, and the moderation callout.
     set hour and the clock in the time menu shows it.
   - [ ] **In-game:** finish sub quest 200931 while standing in scene 3 near x -3579, z -2712; its
     finish exec opens weather area 3137 and rain starts there without a reload.
+  - [ ] **In-game:** `quest clear 354`, play to 35404 at `tp 2291 213 -1124 3`; the airborne
+    slime target spawns and killing it advances 35404.
+  - [ ] **In-game:** `quest clear 360` far from Q360qq1, then `tp 2193 216 -1129 3`; the
+    hilichurl at 2187,-1149 is there and killing it finishes 36001.
   - [ ] **In-game:** in Act III's 388, finish step 38801 (its plot after the 1062 trigger); the
     three monsters of group 133004015 (scene 3, near x 2318, z -71) appear, which its empty suite
     never spawned.
