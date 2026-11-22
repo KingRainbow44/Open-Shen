@@ -1,7 +1,7 @@
 # Index of `open-shen-script-feature-activity/`
 
-The binding crate for feature-activity (plan 053): the schedule reads, activity push tips and the
-treasure seelie day `ScriptLib` functions.
+The binding crate for feature-activity (plan 053): the schedule reads, activity push tips, the
+treasure seelie day, and the effigy and channeller slab `ScriptLib` functions.
 
 ## Notes
 
@@ -33,8 +33,38 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     reason): with schedule 5091001 of activity 5091 (`TREASURE_SEELIE`) open, collect the energy
     orbs of group 133315072 (scene 3, near x 55, z 2790); the trace log's `MarkGroupLuaAction`
     `ActivityTreasureSeelie1` carries `region_order` 1, that region's `openDay`.
+- `src/effigy.rs`: The effigy reads (`GetEffigyChallengeLimitTime`,
+  `GetEffigyChallengeMonsterLevel`, `IsEffigyChallengeConditionSelected`, true in a dungeon
+  without the context) and
+  `CreateEffigyChallengeMonster` (a random monster of each pool on the first free group point of
+  its tag, the picked affixes), `GetEffigyChallengeV2DungeonDifficulty`, the slab loop reads and
+  `CreateChannellerSlabCampRewardGadget` (the camp gadget with world-gadget's `GeneralReward`
+  for the owner), over feature-activity's `ActivityDungeon` on a 050 dungeon scene; -1 or false
+  outside one, without the scene owner or the opening activity, as official.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5014001 5014
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy 1 3 22 66`;
+    dungeon 4030 (scene 40037) loads. Pick the option on the worktop of group 240037001; the
+    challenge timer starts at 3:30 (condition 22) and the boss of pool 15007 spawns on point
+    1002 at Lv. 70 (difficulty 3's level 69 as the scene revise, on the pool row's 1) with
+    affix 5030 (condition 66).
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy2 3 2 3`;
+    challenge dungeon 4050 (scene 40061) loads. Start its challenge at the worktop of group
+    240061001; suite 3 (difficulty 2's) loads. `actdungeon effigy2 3 0` enters normal dungeon
+    4054 instead.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon slab 5 1 201 315`;
+    loop dungeon 7223 (scene 44013) loads. Pick the option on the worktop of group 244013001;
+    the challenge timer starts at 10:00 (condition 201) and the lineup replace branch of
+    condition 315 runs.
+  - [ ] **In-game:** waits on activity-loaded dynamic groups (046's `GroupReason` has no activity
+    reason): with schedule 2004001 open, `tp 234 210 1257 3` to the slab camp of group 133103293
+    and defeat its five monsters; the reward gadget (config 293007) appears with the owner as
+    its qualified taker. Taking it is not built.
 - `src/lib.rs`: `PLUGIN` (`script-feature-activity`), the installer pushed into 046's
   `VmInstallers` after the core's.
-- `src/testing.rs`: Test harness: the owner restored, group 7 of scene 3 loaded, one
-  `SUMMER_TIME_2_8` activity with one push tip, two treasure seelie regions (one on group 7),
-  operator calendar entries and the wall clock set by each test, the `Record` probe.
+- `src/testing.rs`: Test harness: the owner restored, group 7 of scene 3 loaded (three points,
+  a camp gadget in no suite), one `SUMMER_TIME_2_8` activity with one push tip, two treasure
+  seelie regions (one on group 7), an effigy and a slab activity with their rows, five dungeons
+  that can be put on the scene with an `ActivityDungeon`, one monster pool, operator calendar
+  entries and the wall clock set by each test, the `Record` probe.
