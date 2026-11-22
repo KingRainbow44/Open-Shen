@@ -41,7 +41,7 @@ pub enum ActivityDungeon {
 pub struct DungeonStart {
     pub dungeon_id: DungeonId,
     pub context: ActivityDungeon,
-    /// Official `EffigyActivity::initLevel`'s `setReviseLevel`, for the seam to put on the scene.
+    /// Official `setReviseLevel` of effigy `initLevel` and V2 challenge entry, for the scene.
     pub revise_level: Option<u32>,
 }
 
@@ -122,6 +122,11 @@ pub fn start_effigy_v2(
         0 => level.normal_dungeon_id,
         _ => level.challenge_dungeon_id,
     };
+    // Official `getChllangeModeDungeonLevelByDifficulty`; 0 (no row) leaves the dungeon's own.
+    let revise_level = effigy.v2_difficulties.get(difficulty);
+    let revise_level = revise_level
+        .map(|row| row.revise_level)
+        .filter(|&level| level != 0);
     Ok(DungeonStart {
         dungeon_id,
         context: ActivityDungeon::EffigyV2 {
@@ -129,7 +134,7 @@ pub fn start_effigy_v2(
             difficulty,
             skill_no,
         },
-        revise_level: None,
+        revise_level,
     })
 }
 
@@ -404,7 +409,9 @@ mod tests {
             difficulty: 3,
             skill_no: V2_SKILL,
         };
-        assert_eq!((challenge.context, challenge.revise_level), (context, None));
+        assert_eq!(challenge.context, context);
+        assert_eq!(challenge.revise_level, Some(V2_REVISE_LEVEL + 3));
+        assert_eq!(normal.revise_level, None);
         assert_eq!(start(V2_LEVEL, 5, V2_SKILL), Err(Retcode::FAIL));
         assert_eq!(start(V2_LEVEL, 0, V2_SKILL), Err(Retcode::FAIL));
         assert_eq!(start(V2_LEVEL, 2, 99), Err(Retcode::FAIL));

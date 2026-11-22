@@ -128,8 +128,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `NewActivityRow`, `ActivityCondRow` (the 7.2 scrambled `param` key read as an alias),
   `ActivityWatcherRow`, `ScoreRewardRow`, `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
   scrambled `chestGroupId` read as an alias), `CoinCollectSkillRow` (7.2's scrambled
-  `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow` and `ActivityTables` (with
-  `effigy` and `slab`), all eight files optional.
+  `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
+  `ActivityMistTrialLevelRow` and
+  `ActivityTables` (with `effigy` and `slab`), all nine files optional.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
@@ -190,7 +191,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves),
   `GadgetCurveRow` by level with `GadgetCurveInfo`, and `GadgetChainRow` by chain id.
 - `excel/gallery.rs`: `GalleryRow` (`GalleryExcelConfigData`: type name, scene, control group,
-  client interrupt, duration, single prepare, revive point, `param`); named fields only, as 7.2's
+  client interrupt, duration, single prepare, revive point, `param`, the four ability group
+  lists); named fields only, as 7.2's
   `isEnableMpPrepare` holds 3.4's `isPermitInputInPrepare`.
 - `excel/gcg.rs`: `GcgTables`, `Area::Gcg` in `ResourcePack` (its `load` also runs alone): the
   card game's character, card, skill, deck, rule, reaction, game and cost rows (076) and the deck

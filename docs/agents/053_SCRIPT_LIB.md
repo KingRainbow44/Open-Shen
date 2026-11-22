@@ -1743,8 +1743,8 @@ the frame's scene (official `SceneGalleryComp::findGallery` on the context's sce
   `InstableSprayGetSGVByBuffId` needs no scene. Catalogue: `SetPlayerStartGallery` and
   `SetHandballGalleryBallPosAndRot` fall back to -1 (official's failure), the two instable spray
   names move from `STUB` to `PLAY`.
-- Not bound, each a stub until its provider exists: the gallery ability group calls (044's
-  `attach_ability_group`), the kind calls of kinds 051 has no module for (hide and seek, char
+- Not bound, each a stub until its provider exists (the gallery ability group calls are bound
+  since batch 8): the kind calls of kinds 051 has no module for (hide and seek, char
   amusement, fleur fair, ...), multistage, gadget play and scene play battles, and
   `StartHomeGallery` (`open-shen-script-world-home`, 052).
 - Tests (`gallery.rs` and `seal.rs`, through Lua on a world from the real plugins, a control
@@ -1951,6 +1951,47 @@ their modules to it. Its `PLUGIN` (`script-feature-activity`) adds the core's an
   (scene 3) under schedule 5020001, the scene 9 push tip region of group 199001071 under a
   `SUMMER_TIME_2_8` schedule, and a treasure seelie region group (waits on its dynamic group
   loading).
+### M8 activity world event bindings (`open-shen-script-feature-activity`, `expedition.rs`, `activity.rs`)
+
+Four names over 062's expedition kind and the scene owner. Each matches official 3.4
+`script_lib.cpp`:
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `ExpeditionChallengeEnterRegion` | `(is_puzzle_finished)` | the frame's group, its owner (official `Group::getOwnerPlayer`, the scene owner here), `opening_expedition`, `enter_region` | 0; -1 without the group, the owner or an opening expedition |
+| `FinishExpeditionChallenge` | `()` | the same lookups, `finish_challenge` | 0; -1 as above or when the finish is refused |
+| `UnlockFloatSignal` | `(group_id, config_id)` | nothing: official `SummerTimeActivity::unlockFloatSignal` orders signals by a server-only `relative_order` (`079#summer-time-float-signal-order`) | -1 |
+| `TreasureSeelieCollectOrbsNotify` | `(current_num, total_num)` | the scene owner (official `Scene::getOwnPlayer`), then a `debug!` line: official sends it `TreasureSeelieCollectOrbsNotify` | nothing (official `void`); only logs without the owner |
+
+- The expedition calls read the group from the frame (`ScriptContext::getGroupPtr`): a frame with
+  no group, or one not loaded, is -1. A challenge already finished, or a group no challenge
+  row names, is still 0 for `ExpeditionChallengeEnterRegion`, as official only logs there.
+- `UnlockFloatSignal` is official's `NEW_ACTIVITY_SUMMER_TIME` (1600, activity 2005, scene 4)
+  play, not `SUMMER_TIME_2_8`. Without `relative_order` the next signal, the zone ordering and
+  the all-unlocked check cannot be computed, so it answers official's failure value and records
+  nothing (skipped, 079).
+- `ExpeditionChallengeEnterRegionNotify` has a base command but no 7.2 id: the server sends it
+  and the 7.2 gate drops it with its warning until the id is recovered (009).
+  `TreasureSeelieCollectOrbsNotify` and `ExpeditionChallengeFinishedNotify` have no base command
+  at all, so nothing sends them; both wait on the protocol repository giving them one and on
+  their 7.2 ids.
+- The core's `bind.rs` gains `Ret` for `()`, the failure of a `void` binding.
+- Catalogue: the four names move from `stub only` to this crate; `ExpeditionChallengeEnterRegion`,
+  `FinishExpeditionChallenge` and `UnlockFloatSignal` fall back to -1 and
+  `TreasureSeelieCollectOrbsNotify` stays `Nil`, official's failure values, when the crate is
+  compiled out.
+- Tests (`expedition.rs` and `activity.rs`, through Lua on the crate's harness with an
+  `EXPEDITION` activity whose challenge 1 is on group 7):
+  `enter_region_is_0_and_notifies_the_owner_while_the_expedition_opens`,
+  `enter_region_and_finish_are_minus_one_without_an_opening_expedition`,
+  `finish_expedition_challenge_is_0_once_and_minus_one_after`,
+  `enter_region_stays_0_once_the_challenge_is_finished`,
+  `unlock_float_signal_answers_minus_one`,
+  `treasure_seelie_collect_orbs_notify_returns_nothing`. A group no challenge row names is
+  covered by 062's `finishing_a_challenge_pays_its_reward_once`.
+- In-game, on `expedition.rs` and `activity.rs` in the crate's `INDEX.md`: group 133209058's
+  challenge under an `EXPEDITION` schedule; the float signal region of group 144004071 and the
+  seelie orbs, both waiting on their dynamic groups.
 ### M8 widget bindings (`open-shen-script-feature-widget`, `widget.rs`)
 
 The binding crate for feature-widget (072), shaped as the exploration one: `PLUGIN`
@@ -2244,6 +2285,49 @@ is a scene with 050's `DungeonScene`. The owner is official `Scene::getOwnPlayer
   effigy boss of dungeon 4030 (scene 40037, group 240037001), the V2 challenge dungeon 4050
   (scene 40061, group 240061001), the slab loop dungeon 7223 (scene 44013, group 244013001), and
   the slab camp of group 133103293 (scene 3; waits on activity-loaded dynamic groups, 046).
+
+### M8 gallery ability and mist trial bindings (batch 8, `ability.rs`, `mist_trial.rs`)
+
+Read against official 3.4 `script_lib.cpp`, `BaseGallery` and `PlayerAbilityGroupComp`. The
+gallery calls live in `open-shen-script-world-play` (`ability.rs`), the mist trial calls in
+`open-shen-script-feature-activity` (`mist_trial.rs`).
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `AttachGalleryAbilityGroup` | `({uid, ...}, gallery_id, index)` | 051's `change_selectable_group`, `Avatars`, `Attach` | 0; -1 without the gallery in the frame's scene, when it is not running, for a non-integer uid or an index past `selectableAbilityGroups` |
+| `DelGalleryAbilityGroup` | the same | `Avatars`, `Detach` | the same |
+| `AttachGalleryTeamAbilityGroup` | the same | `Team`, `Attach`, over `selectableTeamAbilityGroupList` | the same |
+| `DelGalleryTeamAbilityGroup` | the same | `Team`, `Detach` | the same |
+| `FailMistTrialDungeonChallenge` | `(challenge_index)` | `MistTrialDunegonFailNotify { dungeon_id }` to each player of the frame's scene whose mist trial activity is opening (062's `opening_schedule`); `challenge_index` is unread, as official | 0; -1 off a dungeon scene or without the frame's group |
+| `SetMistTrialServerGlobalValue` | `(floor_level)` | the scene owner's opening mist trial schedule, the dungeon's level row (062's `level`), then the row's `serverGlobalValueKey` set to `floor_level` on the owner's team entity in the frame's scene (as `SetTeamServerGlobalValue`), then `MistTrialFloorLevelNotify { dungeon_scene_id: the row's dungeonId, floor_level }` to the owner | 0; -1 off a dungeon scene, without the owner, its opening activity, the row or the owner's team entity in the scene, or for a key that is no `SGV_` key |
+
+- The uid table reads as official `getTableValueAsVector<unsigned int>`: a non-integer entry is -1.
+  An empty table is every gallery player. Each binding answers 0 once the gallery accepts the
+  index, even when no listed uid is a gallery player standing in the scene.
+- `MistTrialFloorLevelNotify` has no 7.2 command (009 maps only `MistTrialDunegonFailNotify`,
+  22339), so the gate drops it for a 7.2 client with its warning; the server global value, which
+  the floor's abilities read, still lands.
+- The floor level starts at 1 when a mist trial gallery starts (062's `start_floor_level`, the
+  game seam's `on_start` for the kind, as official `MistTrialGallery::onStart`);
+  `SetMistTrialServerGlobalValue` raises it from there.
+- 7.2's `MistTrialV3.lua` calls `DelGalleryAbilityGroup(context, {}, gallery_id, 0)` on galleries
+  31001 to 31007, whose rows list no `selectableAbilityGroups` (the V3 revive group sits in
+  `teamAbilityGroupList` and `selectableTeamAbilityGroupList`): official 3.4 answers -1 and
+  removes nothing there, as here; the gallery stop removes the group.
+- Catalogue: the four gallery names fall back to -1 (official's failure) when the play crate is
+  compiled out; the two mist trial names move from `STUB` to `ACTIVITY` and fall back to -1.
+- Tests (`ability.rs`): `attach_gallery_ability_group_grants_the_indexed_group_to_the_gallery_players`,
+  `del_gallery_ability_group_takes_the_indexed_group_off`, `the_team_variants_reach_the_team_list`,
+  `gallery_ability_group_calls_answer_minus_one_for_a_missing_or_stopped_gallery_or_a_bad_index`;
+  (`mist_trial.rs`): `fail_mist_trial_dungeon_challenge_tells_the_players_with_an_opening_mist_trial`,
+  `fail_mist_trial_dungeon_challenge_is_minus_one_off_a_dungeon`,
+  `set_mist_trial_server_global_value_writes_the_rows_key_on_the_owners_team`,
+  `set_mist_trial_server_global_value_is_minus_one_without_the_activity_or_the_row`.
+- In-game, on the files' entries: dungeon 7100 (scene 43001, gallery 7007, group 243001008) of
+  schedule 5022001 and dungeon 8301 (scene 47201, group 247201001) of schedule 5114001. Both wait
+  on 062's mist trial entry request: the dungeons are entered only through
+  `MistTrialSelectAvatarAndEnterDungeonReq`, a stub, and `tp` into a dungeon scene makes no
+  instance.
 
 ### M8 multistage and char amusement bindings (`open-shen-script-world-play`, `multistage.rs`)
 
@@ -2609,12 +2693,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] Batch 5: `SetPlayerStartGallery`, `SetHandballGalleryBallPosAndRot`,
   `GetCoinCollectGalleryPlayerSkillInfo`, `InstableSprayRandomBuffs` and
   `InstableSprayGetSGVByBuffId`, as designed under "M8 play bindings"; tests first.
-- [ ] `AttachGalleryAbilityGroup`,
-  `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists;
-  `CreateBlossomChestByGroupId`, once 069 builds the chest gadget; `RefreshHuntingClueGroup` and
-  `GetHuntingMonsterExtraSuiteIndexVec`, once 069 builds its `ScriptLib` clue spawning.
-- [ ] `SetPlayerStartGallery`, once 051's start takes a uid set; `AttachGalleryAbilityGroup`,
-  `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists.
+- [x] Batch 8: the four gallery ability group calls and `FailMistTrialDungeonChallenge` and
+  `SetMistTrialServerGlobalValue`, as designed under "M8 gallery ability and mist trial
+  bindings"; tests first.
 - [x] `CreateBlossomChestByGroupId`, `RefreshHuntingClueGroup` and
   `GetHuntingMonsterExtraSuiteIndexVec` in `open-shen-script-feature-exploration`, tests first.
 - [x] `GetChainLevel`, `SetChainLevel`, `SkipTeyvatTime` and `StopFishing`, as designed under
@@ -3482,6 +3563,26 @@ unless a binding crate is named; they exercise 046 and 048 too):
   affixes and drop id, the picked affixes added as a set; `CreateChannellerSlabCampRewardGadget`
   sends no reward notify (official's comes only from a take). Tests changed first and seen
   failing. Not run in-game.
+- [11-22-2026] (02:45:00) `open-shen-script-feature-activity` binds `ExpeditionChallengeEnterRegion`
+  and `FinishExpeditionChallenge` (`expedition.rs`, over 062's expedition kind),
+  `UnlockFloatSignal` (always -1, `079#summer-time-float-signal-order`) and
+  `TreasureSeelieCollectOrbsNotify` (`activity.rs`, the owner found, nothing sent: no base
+  command); the core's `Ret` gains `()`, the catalogue names the crate for the four and falls back
+  to -1 for the first three. Tests seen failing on `todo!()` first. In-game checks recorded
+  unticked; the float signal and orb ones wait on their dynamic groups.
+- [11-22-2026] (01:33:51) Batch 8: `open-shen-script-world-play` binds the four gallery ability
+  group calls (`ability.rs`) and `open-shen-script-feature-activity` binds
+  `FailMistTrialDungeonChallenge` and `SetMistTrialServerGlobalValue` (`mist_trial.rs`), over
+  044's `group.rs`, 051's `gallery/ability.rs` and 062's `mist_trial.rs`. The catalogue falls the
+  six back to -1 and names the activity crate for the two mist trial names. Tests seen failing on
+  `todo!()` first; the design's team test checks the player's team list and a delete test was
+  added. Both in-game checks are recorded unticked and wait on 062's mist trial entry request.
+- [11-22-2026] (03:16:01) Batch 8 review fixes, after merging `main`: 044's group calls take a
+  list and refresh each target once per gallery start or stop, warning once per name the pack
+  lacks (`079#gallery-and-activity-ability-groups`); the game seam registers the mist trial
+  gallery kind, whose start sets the floor level to 1 (062's `start_floor_level`, tests seen
+  failing first); stale 044, 051 and 053 plan text matched to the build. The 8301 fail check
+  stands: group 247201001 calls `FailMistTrialDungeonChallenge` on `EVENT_DUNGEON_ALL_AVATAR_DIE`.
 - [11-22-2026] (03:46:09) Batch 12 on `feat/script-multistage-char-amusement-bindings`: the
   thirteen multistage and char amusement names bound in `open-shen-script-world-play`'s
   `multistage.rs` over 051's new `multistage` module, as designed under "M8 multistage and char

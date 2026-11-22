@@ -3383,3 +3383,53 @@ fn the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data
         "SGV_ELEC_BUFF"
     );
 }
+
+#[test]
+fn the_real_pack_expedition_challenges_unlock_a_day_apart() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let challenges = &resources.activity().expedition_challenges;
+    assert_eq!(challenges.len(), 7);
+    let first = challenges.get(1).unwrap();
+    assert_eq!(
+        (first.group_id, first.unlock_time, first.reward_id),
+        (GroupId(133209058), 0, RewardId(3007401))
+    );
+    assert_eq!(challenges.get(7).unwrap().unlock_time, 144);
+}
+
+#[test]
+fn the_real_pack_gallery_ability_lists_and_mist_trial_levels_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Dungeon, Area::Activity]).unwrap();
+
+    let room = resources.dungeon().galleries.get(7007).unwrap();
+    assert_eq!(room.selectable_ability_groups.len(), 6);
+    assert_eq!(
+        room.selectable_ability_groups[1],
+        "ActivityAbility_SuperTrial_RandomRoomAttackUp"
+    );
+    let v3 = resources.dungeon().galleries.get(31001).unwrap();
+    assert_eq!(
+        v3.team_ability_group_list,
+        [
+            "ActivityAbility_MistTrialV3_Level_1",
+            "ActivityAbility_SuperTrial_RandomRoomRevive_V3"
+        ]
+    );
+    let levels = &resources.activity().mist_trial_levels;
+    assert_eq!(levels.len(), 27);
+    let level = levels.get(16).unwrap();
+    assert_eq!(
+        (level.schedule_id, level.dungeon_id),
+        (5_114_001, DungeonId(8303))
+    );
+    assert_eq!(level.server_global_value_key, "SGV_ABILITY_Mist_Level");
+}

@@ -13,8 +13,9 @@ use open_shen_proto::game::{
     EnterSceneDoneReq, EnterSceneReadyReq, PostEnterSceneReq, SceneAvatarInfo, SceneInitFinishReq,
 };
 use open_shen_resources::{
-    AbilityTables, ActivityTables, AvatarTables, CharAmusementLevelRow, CharAmusementStageRow,
-    CharAmusementTables, CoinCollectSkillRow, DropTables, DungeonTables, GadgetRow, GadgetTables,
+    AbilityGroup, AbilityGroupTable, AbilityTables, ActivityTables, AvatarTables,
+    CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, CoinCollectSkillRow,
+    DropTables, DungeonTables, EntityAbility, GadgetRow, GadgetTables,
     GalleryRow, InstableSprayBuffRow, ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow,
     SceneTables, Table as ResourceTable, WeaponTables,
 };
@@ -37,8 +38,16 @@ use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, scene_entity};
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const CONTROL_GROUP: GroupId = GroupId(9);
 pub(crate) const SEAL: ConfigId = ConfigId(91);
-/// Scene 3, a general gallery with group 9 as its control group.
+/// Scene 3, a general gallery with group 9 as its control group and every ability group list.
 pub(crate) const GENERAL: u32 = 1001;
+/// `GENERAL`'s `abilityGroupList`.
+pub(crate) const START_GROUP: &str = "AbilityGroup_Test_Start";
+/// `GENERAL`'s `teamAbilityGroupList`.
+pub(crate) const TEAM_START_GROUP: &str = "AbilityGroup_Test_TeamStart";
+/// `GENERAL`'s `selectableAbilityGroups`, by index.
+pub(crate) const PICKS: [&str; 2] = ["AbilityGroup_Test_Pick0", "AbilityGroup_Test_Pick1"];
+/// `GENERAL`'s only `selectableTeamAbilityGroupList` entry.
+pub(crate) const TEAM_PICK: &str = "AbilityGroup_Test_TeamPick";
 /// Scene 3, a luminance stone challenge scoring monster 7 at 100.
 pub(crate) const LUMINANCE: u32 = 19001;
 /// Scene 5 only.
@@ -156,8 +165,15 @@ fn galleries() -> Vec<GalleryRow> {
             BIG_WORLD,
         )
     };
+    let general = GalleryRow {
+        ability_group_list: vec![START_GROUP.to_owned()],
+        team_ability_group_list: vec![TEAM_START_GROUP.to_owned()],
+        selectable_ability_groups: PICKS.map(str::to_owned).to_vec(),
+        selectable_team_ability_group_list: vec![TEAM_PICK.to_owned()],
+        ..row(GENERAL, "GALLERY_TYPE_GENERAL", BIG_WORLD)
+    };
     vec![
-        row(GENERAL, "GALLERY_TYPE_GENERAL", BIG_WORLD),
+        general,
         row(ELSEWHERE, "GALLERY_TYPE_GENERAL", SceneId(5)),
         luminance,
         row(HANDBALL, "GALLERY_TYPE_HANDBALL", BIG_WORLD),
@@ -219,6 +235,22 @@ fn activity_tables() -> ActivityTables {
     }
 }
 
+/// Every test group, each with one target ability the test pack has no config for.
+fn ability_groups() -> AbilityGroupTable {
+    let names = [START_GROUP, TEAM_START_GROUP, PICKS[0], PICKS[1], TEAM_PICK];
+    let groups = names.map(|name| {
+        let group = AbilityGroup {
+            target_type: "ABILITY_GROUP_TARGET_AVATAR".to_owned(),
+            target_abilities: vec![EntityAbility {
+                ability_name: format!("{name}_Ability"),
+                ..EntityAbility::default()
+            }],
+        };
+        (name.to_owned(), group)
+    });
+    AbilityGroupTable::from_files(vec![groups.into_iter().collect()])
+}
+
 fn pack() -> ResourcePack {
     let gadget = |id, gadget_type: &str| GadgetRow {
         id,
@@ -236,7 +268,10 @@ fn pack() -> ResourcePack {
     };
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(AbilityTables::default());
-    pack.set_avatar(AvatarTables::default());
+    pack.set_avatar(AvatarTables {
+        ability_groups: ability_groups(),
+        ..AvatarTables::default()
+    });
     pack.set_weapon(WeaponTables::default());
     pack.set_item(ItemTables::default());
     pack.set_scene(SceneTables {

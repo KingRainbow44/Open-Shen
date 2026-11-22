@@ -46,9 +46,9 @@ crate's base), challenges (047), dungeon pass conditions that wait on a play (05
   `ReviveOverride` and `ReviveSlot::AfterLastValid` on the scene (gallery reborn points).
 - 019_LUA: a group script's `points` entries (`config_id`, `pos`, `rot`) for revive points.
 - 042 and 043 world-combat: events `AllAvatarsDead`, `AvatarDied`, `CreatureDamaged`.
-- 044_WORLD_ABILITY_RUNTIME: `attach_ability_group(world, player: Entity, name: &str)` and
-  `detach_ability_group(world, player, name) -> bool` (044 picks avatars or the team entity from
-  the group's `abilityGroupTargetType`).
+- 044_WORLD_ABILITY_RUNTIME: `attach_ability_groups(world, player, target: GroupTarget, names)`
+  and `detach_ability_groups`, each list followed by one refresh (the caller picks avatars or the
+  team entity, as official).
 - 046_WORLD_GROUP: `raise(world, GroupEvent { kind: EventType, target: GroupTarget, evt })` with
   `EventType::{GalleryStart, GalleryStop, GalleryPreStart, GalleryProgressPass,
   GalleryPlayerLeaveScene, SceneMultistagePlayStageStart, SceneMultistagePlayStageEnd,
@@ -167,10 +167,7 @@ pub fn find(world: &World, scene: Entity, id: GalleryId) -> Option<Entity>;
    test).
 4. The kind's `init` succeeds; a failure stops with `InitFailed` before anything is sent.
 
-Then: spawn the gallery entity, record it in `SceneGalleries`, call
-`attach_ability_group(world, player, name)` once per player for each name of the row's
-`abilityGroupList` and `teamAbilityGroupList` (044 picks the targets) and record `(player,
-name)` in `Gallery.attached`, and either enter
+Then: spawn the gallery entity, record it in `SceneGalleries`, and either enter
 `PreStart` (when `isEnableSinglePrepare` or `isEnableMpPrepare` for the player count; prepare
 time from the row) with `GalleryPreStartNotify`, or start at once.
 
@@ -184,7 +181,7 @@ gallery, gallery_id, owner, players }`.
 `stop` (idempotent: a stopped gallery ignores it):
 
 1. Cancel timers; `stage = Stopped(reason)`; run `on_stop`.
-2. `detach_ability_group` for every recorded `(player, name)`.
+2. The row's ability group lists come off the players in the scene ("Ability groups" below).
 3. Send `GalleryStopNotify { gallery_id, reason }` to the scene.
 4. Raise `EventType::GalleryStop` on the control groups, `param1` = gallery id, `param2` = the
    reason's code.
@@ -414,7 +411,7 @@ Galleries:
   first running gallery (by id, a prepare included) whose revive point resolves in its loaded
   group's `points`, and removes it when none does; run on prepare, start, stop and
   `set_revive_point`.
-- Not built: ability groups (044's `attach_ability_group` does not exist yet), the row's
+- Not built: the row's
   `groupId` registration (no 7.2 gallery group is `dynamic_load`, so official's call is a no-op
   on this data), `BackRebornGalleryReq` (no command id in base or 7.2, and 041 has no
   `GALLERY_BACK` transfer reason), the sword way and vintage hunting start checks (activities),
@@ -492,6 +489,47 @@ state a bound name reads. Each is checked against official 3.4.
   for a player with no choice. Abilities, score and settle of the class are not built.
 - `INSTABLE_SPRAY` stays on the base: `InstableSprayRandomBuffs` needs the server-only gacha
   table (079#instable-spray-buff-gacha) and `InstableSprayGetSGVByBuffId` reads only its excel.
+
+### Ability groups (agent, 053 batch 8)
+
+Official `BaseGallery::addAbilityGroupToAllPlayer`, `delAbilityGroupToAllPlayer`,
+`dellAllAbilityGroups` and the four selectable group calls, over 044's `attach_ability_groups`
+and `detach_ability_groups`. 017's `GalleryRow` reads `abilityGroupList`,
+`teamAbilityGroupList`, `selectableAbilityGroups` and `selectableTeamAbilityGroupList`, all
+named in 7.2.
+
+```rust
+// gallery/ability.rs
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupChange { Attach, Detach }
+/// Official `attachAbilityGroup`, `delAbilityGroup` and their team twins; `uids` empty is all.
+pub fn change_selectable_group(world: &mut World, gallery: Entity, target: GroupTarget,
+    change: GroupChange, uids: &[Uid], index: u32) -> Result<(), Retcode>;
+```
+
+- `change_selectable_group` is `FAIL` while the gallery is not running (official `isStart`, a
+  prepare counts) or when `index` is past the row's `selectableAbilityGroups` (`Avatars`) or
+  `selectableTeamAbilityGroupList` (`Team`). Otherwise the listed uids that are gallery players
+  (every gallery player for an empty list) and stand in the gallery's scene each get the group,
+  and the answer is `Ok` even when nobody did, as official.
+- Start: in `do_start`, before the kind's `on_start`, every gallery player standing in the
+  scene gets each `abilityGroupList` group on its avatars and each `teamAbilityGroupList` group
+  on its team entity (official `start` adds them after the progress start, before `onStart`; a
+  prepare adds none).
+- Stop: in `stop`, after the kind's `on_stop`, every gallery player standing in the scene loses
+  all four lists (official `dellAllAbilityGroups` removes the selectable groups too).
+- Each list goes to 044 whole, team list then avatar list, so each target refreshes once per
+  start or stop, as official's one `tryRefreshAbilityGroup`. Most 7.2 gallery group names have no
+  definition in the pack and are skipped with a warning
+  (`079#gallery-and-activity-ability-groups`).
+- Leave: `on_left_scene` takes all four lists off the leaving player for each running gallery
+  that holds it, before the owner's stop (official `onPlayerLeaveScene`).
+- Tests (`gallery/ability.rs`): `start_adds_the_rows_groups_and_stop_takes_every_list_away`,
+  `a_selectable_group_needs_a_running_gallery_and_an_index_in_the_list`,
+  `a_selectable_group_reaches_the_listed_gallery_players_only`,
+  `leaving_the_scene_takes_the_galleries_groups_off_the_leaver`.
+- In-game, on `gallery/ability.rs`: a mist trial room buff (053's check) and the start lists
+  of a balloon gallery, both waiting on their activity.
 
 ### Multistage base and the char amusement kind (agent, 053 batch 12)
 
@@ -812,7 +850,7 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] `handlers.rs`: interrupt and info; the gallery `ReviveOverride` in `gallery/revive.rs`.
 - [ ] `BackRebornGalleryReq`, once the request has a command id and 041 a `GALLERY_BACK`
   transfer reason.
-- [ ] Ability groups on start and stop, once 044's `attach_ability_group` exists.
+- [x] Ability groups on start and stop, as built under "Ability groups".
 - [x] `start_home`, the kinds' `can_start` and `on_player_enter`, and `any_running`, for 052
   and 050.
 - [ ] Official `onQuitMpMode`'s stop of every gallery of the scene, once 039 emits a world mode
@@ -876,6 +914,10 @@ None.
   crucible config in its group script entry, which no 7.2 group carries
   (`079#gadget-play-configs`). The nine gadget play `ScriptLib` calls answer official's failure
   for a gadget without it (053 "M8 gadget play bindings", `feat/script-gadget-play-bindings`).
+- [11-22-2026] (01:33:51) For 053 batch 8: `gallery/ability.rs` (`change_selectable_group`),
+  the start lists on start and every list off on stop and on a player leaving the scene, as
+  designed under "Ability groups". Tests seen failing first. The balloon gallery check waits on
+  activity-loaded dynamic groups.
 - [11-22-2026] (03:46:09) Built `multistage/` (base, `MultistageKind::CharAmusement`, the char
   amusement context and play) on `feat/script-multistage-char-amusement-bindings`, as designed
   under "Multistage base and the char amusement kind"; `insert_context` reads the team from the

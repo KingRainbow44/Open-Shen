@@ -1,5 +1,6 @@
 //! The `ScriptLib` bindings whose state lives in world-play.
 
+mod ability;
 mod gallery;
 mod kinds;
 mod multistage;
@@ -32,6 +33,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
     let lua = vm.lua();
     open_shen_script::script_lib(lua)
         .and_then(|lib| {
+            ability::install(lua, &lib)?;
             gallery::install(lua, &lib)?;
             kinds::install(lua, &lib)?;
             multistage::install(lua, &lib)?;

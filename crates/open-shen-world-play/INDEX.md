@@ -12,14 +12,24 @@ battles on seal gadgets, and multistage plays with the char amusement kind.
 - `src/error.rs`: `PlayError` and its retcodes.
 - `src/events.rs`: `GalleryStarted`, `GallerySettled` (one per gallery player still in the world),
   `SealBattleEnded`.
+- `src/gallery/ability.rs`: Official `BaseGallery`'s ability groups over world-ability's
+  `attach_ability_groups`, one refresh per list: `GroupChange`, `change_selectable_group` (`FAIL` off a running gallery
+  or past the row's selectable list; the listed uids, or all, among the gallery's players in its
+  scene), `add_start_groups` (the row's `abilityGroupList` and `teamAbilityGroupList` at the
+  start) and `remove_all_groups` (all four lists, at the stop and on leaving the scene).
+  - [ ] **In-game:** waits on activity-loaded dynamic groups (046's `GroupReason` has no activity
+    reason): with Windblume's balloon gallery 1001 of group 133003788 started (scene 3,
+    `tp 2887 260 -1841 3`), the gate trace shows an `AbilityChangeNotify` for the current avatar
+    whose embryos include `ActivityAbility_WindFlora_BalloonShoot`, and when the gallery ends
+    another without it.
 - `src/gallery/coin_collect.rs`: Official `CoinCollectGallery`'s skill choices only:
   `CoinCollectSkills` by uid, empty until something routes the 7.2 `CoinCollectChooseSkillReq`.
 - `src/gallery/handball.rs`: Official `HandballGallery`: `HandballBall` and `BallPlace`,
   `set_ball` on a running handball gallery, its `handball_info` once a ball is set.
 - `src/gallery/kinds.rs`: `GalleryKind` (every 7.2 `GALLERY_TYPE_*`, `Unknown` past them),
   `GalleryKindDef` (hooks including `can_start` and `on_player_enter`), `GalleryKinds`,
-  `register_gallery_kind` (052 registers the home kinds), `ScoreUpdate`; a type with no module
-  runs on the base and warns once.
+  `register_gallery_kind` (052 registers the home kinds, the game seam the mist trial kind),
+  `ScoreUpdate`; a type with no module runs on the base and warns once.
 - `src/gallery/luminance.rs`: Official `LuminanceStoneChallengeGallery`: `LuminanceStone` from the
   row's `param`, kill and mud scores through `update_player_score`, its info oneof, the stop when
   the team falls, the settle detail on a time up or client quit.
@@ -30,7 +40,8 @@ battles on seal gadgets, and multistage plays with the char amusement kind.
   group event, notify, `GallerySettled`), progress `init_progress`, `add_progress_score`,
   `set_progress_score`, `set_revive_point`, `update_player_score`, `scene_info`, the coalesced
   `SceneGalleryInfoNotify`, the leave-scene stop, the kinds' avatar death and player enter calls
-  and the despawning hook.
+  and the despawning hook; the row's ability groups go on at the start, before the kind's
+  `on_start`, and come off at the stop and on leaving.
   - [ ] **In-game:** start a world-quest timed minigame; the countdown and score UI appear,
     scoring updates the counter, and when time runs out the result shows and the quest step
     completes.
@@ -80,7 +91,8 @@ battles on seal gadgets, and multistage plays with the char amusement kind.
 - `src/team.rs`: `all_dead`, every field avatar of a player dead.
 - `src/testing.rs`: The test world: scene 3 with control group 9 (gallery, seal and multistage
   event probes, a seal gadget, revive point 901), a second world scene, seven gallery rows (a
-  home one, a prepared luminance one and a handball one among them), char amusement stages 1
-  and 5 with three trial avatars, players entering through the handshake, `wipe_team`.
+  home one, a prepared luminance one and a handball one among them; `TIMED` with all four
+  ability group lists), five test ability groups, char amusement stages 1 and 5 with three trial
+  avatars, players entering through the handshake, `wipe_team`.
 - `tests/pack.rs`: Every gallery type of the pack named by `OPEN_SHEN_TEST_PACK` maps to a kind;
   row 19001's luminance stone params parse.

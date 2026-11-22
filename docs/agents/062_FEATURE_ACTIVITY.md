@@ -26,10 +26,11 @@ intents, the builder hook through which a compose-your-own server adds its own k
 for the operation activities (sign-in, bonus and op activities, login rewards).
 Every official activity type is listed under Data. None gets its own logic here, as the human
 ruled for limited-time activities, except where a `ScriptLib` binding needs it (human,
-2026-11-21: every `ScriptLib` function; see "Effigy, effigy challenge V2 and slab dungeons"). A
-listed activity that is scheduled behaves as the base kind: it shows in the menu with its conds,
-watchers and score rewards, and its own requests get a stub answer (below) so its menus do not
-hang.
+2026-11-21: every `ScriptLib` function; the priority overrides this scope for calendar batches;
+see "Effigy, effigy challenge V2 and slab dungeons" and "Expedition challenges", the expedition
+being the first entry of `KINDS`). Any other listed activity that is scheduled behaves as the
+base kind: it shows in the menu with its conds, watchers and score rewards, and its own requests
+get a stub answer (below) so its menus do not hang.
 
 Left to other plans: the global calendar service and its operator entries
 (`036_MULTI_SERVICES`); watcher progress itself (`061_WATCHER`); gallery and multistage runtime
@@ -265,8 +266,9 @@ pub struct Refreshed { pub opened: Vec<ActivityId>, pub moved: Vec<ActivityId>,
 
 1. For each `open_at(now)` entry whose `open_conds` hold for the player (`eval_item` over the
    player's `CondCtx` with an empty record; an item the base cannot evaluate is false): no record,
-   or a record with another schedule id, means `open_activity`: drop the old record (removing its
-   watchers and releasing its lent avatars, below), create a record from the entry
+   or a record with another schedule id, means `open_activity`: drop the old record (calling its
+   kind's `on_settle` when it is still open, removing its watchers and releasing its lent avatars,
+   below, with no `ActivitySettled`), create a record from the entry
    with `phase = Open`, `open_anim = Pending`, `start_world_level` from the seam's `WorldLevel`,
    add every watcher of the activity (below), evaluate every cond, call the kind's `on_start`,
    emit `ActivityStarted`.
@@ -424,6 +426,10 @@ pub struct ActivityKind {
     pub activity_type: NewActivityType,
     pub on_start: fn(&mut World, Entity, ActivityId),
     pub on_settle: fn(&mut World, Entity, ActivityId),
+    /// Official `onLogin` of an opening record, after the login's refresh.
+    pub on_login: fn(&mut World, Entity, ActivityId),
+    /// Official `onDailyRefresh` of an opening record, after the day's refresh.
+    pub on_daily_refresh: fn(&mut World, Entity, ActivityId),
     pub cond: fn(&World, Entity, ActivityId, &ActivityCondItem) -> Option<bool>,
     pub on_play: fn(&mut World, Entity, ActivityId, &PlaySettle),
     pub detail: fn(&World, Entity, ActivityId) -> Option<activity_info::Detail>,
@@ -436,8 +442,8 @@ impl ActivityKind {
     pub const fn base(activity_type: NewActivityType) -> Self;
 }
 
-/// Designed kinds of this crate; empty in this plan. A later plan adds one module and one entry.
-pub(crate) const KINDS: &[ActivityKind] = &[];
+/// Designed kinds of this crate; a plan that designs one adds its module and its entry here.
+pub(crate) const KINDS: &[ActivityKind] = &[crate::expedition::KIND];
 
 /// Kinds a server builder registered, inserted into every world as 030's process resource.
 #[derive(Resource, Clone, Debug, Default)]
@@ -640,7 +646,9 @@ pub fn slab_camp_reward(tables: &ActivityTables, oneoff_dungeon: Option<DungeonI
   activity (else `ACTIVITY_CLOSE`), then `FAIL` for a difficulty past the highest, for a skill
   with difficulty 0, for no level row, a difficulty whose skill is not in the level's
   `challengeSkillIdList`, or a level whose `dayIndex` is not reached. Difficulty 0 enters
-  `normalDungeonId`, any other `challengeDungeonId`.
+  `normalDungeonId`, any other `challengeDungeonId` with the scene revise level of
+  `EffigyChallengeV2DifficultyExcelConfigData`'s `reviseLevel` for that difficulty (official
+  `getChllangeModeDungeonLevelByDifficulty`; 0 or no row keeps the dungeon's own).
 - `start_slab_loop` is official `enterLoopDungeon` and `checkLoopDungeonCondition`: an opening
   `CHANNELER_SLAB` activity (else `ACTIVITY_CLOSE`), then `FAIL` for no
   `ChannellerSlabLoopDungeonExcelConfigData` row, a condition out of its `limitingConditionVec`,
@@ -777,6 +785,150 @@ holds what 7.2 Lua and the pack recover, as constants:
 - Official also checks that the writing group may write the key (`checkLuaWriteExhibition`, the
   key row's group and group tag lists). Those lists are not recovered, so any group may write a
   recovered key (agent pick).
+
+### Expedition challenges (`expedition.rs`)
+
+For 053's `ExpeditionChallengeEnterRegion` and `FinishExpeditionChallenge` (human, 2026-11-21:
+every `ScriptLib` function, building what each needs; the orchestrator's banked answer lets that
+priority override this plan's no-per-activity-logic scope for calendar batches). The first entry
+of `KINDS`: `NEW_ACTIVITY_EXPEDITION` (1301, activities 5017 and 5044 in 7.2), official
+`ExpeditionActivity`'s daily challenge half. Its expedition paths (official `startExpedition`,
+`recallExpedition`, `takeExpeditionReward`, assists) are not built and stay stubbed.
+
+`ActivityKind` gains two hooks, both no-ops in `base`:
+
+```rust
+/// Official `onLogin` of an opening, unsettled record, run after the login refresh.
+pub on_login: fn(&mut World, Entity, ActivityId),
+/// Official `onDailyRefresh`, run after the daily refresh's record refresh.
+pub on_daily_refresh: fn(&mut World, Entity, ActivityId),
+```
+
+```rust
+// expedition.rs
+pub(crate) const KIND: ActivityKind;
+/// Official `findOpenningActivity<ExpeditionActivity>`: the opening record of that kind.
+pub fn opening_expedition(world: &World, player: Entity) -> Option<ActivityId>;
+/// Official `onExpeditionChallengeEnterRegion`; never fails once the activity is found.
+pub fn enter_region(world: &mut World, player: Entity, activity: ActivityId, group: GroupId,
+    is_puzzle_finished: bool);
+pub enum FinishRefusal { NoChallenge(GroupId), NotStarted(u32), Finished(u32), Grant(Retcode) }
+/// Official `onExpeditionChallengeFinished`.
+pub fn finish_challenge(world: &mut World, player: Entity, activity: ActivityId, group: GroupId)
+    -> Result<(), FinishRefusal>;
+```
+
+State, in `ActivityRecord.detail` as `ExpeditionDetailBin` (this crate's `save.proto`):
+
+```proto
+message ExpeditionDetailBin {
+  repeated ExpeditionChallengeBin challenges = 1;   // ascending id
+  uint32 cur_challenge_id = 2;
+  uint32 cur_challenge_group_id = 3;
+  bool is_content_closed = 4;
+}
+message ExpeditionChallengeBin { uint32 id = 1; bool is_finished = 2; bool is_group_load = 3; }
+```
+
+- `on_start` is official `onPreStart` then `onStart`'s `tryRefresh`: one unfinished challenge per
+  017 `ExpeditionChallengeExcelConfigData` row, then the challenge refresh.
+- The challenge refresh is official `tryRefreshChallengeGroup`, skipped once the content closed
+  or before the begin: today's row is the one whose `unlockTime / 24` equals the reset days
+  crossed since the record's begin (054's `boundaries_crossed`; official counts from the
+  server-only schedule row's begin, the calendar entry's begin here). Same group as the current
+  one: nothing. Else today's challenge, if any, registers its group once (`is_group_load`) through
+  058's `RegisterDynamicGroup` intent (`InitSuite::Keep`, revise level 0, scene 3, official
+  `getMainWorldScene`), and becomes current. Past the last row nothing changes: the last
+  challenge stays current, as official, which returns before touching it. Official looks the old
+  group up by group id in a map keyed by challenge id, so it never unregisters a past day's group;
+  past groups stay loaded until the content closes, as official.
+- The content closes once `now` reaches the close time (below), checked first by the challenge
+  refresh and by `on_login`. Official closes it through a server-only schedule exec
+  (`NEW_ACTIVITY_ACTION_CLOSE_EXPEDITION_CONTENT`); the client's close time stands in.
+- `on_login`: the close check, then every challenge with `is_group_load` registers again (046's registrations are world
+  runtime state, official keeps them in the scene's save), then the challenge refresh, silent.
+- `on_daily_refresh`: the challenge refresh, then the record's `ActivityInfoNotify`, as official.
+- `on_settle` is official `closeExpeditionContent`, which the close check also runs: the content
+  closes and every loaded challenge's group goes through `UnregisterDynamicGroup` with
+  `GroupUnload::Now` (official `unregisterGroups(.., true)`). Official also sends the info there;
+  every caller's own info follows (the settle's, the daily refresh's, the opened record's, the
+  login's `GetActivityInfoRsp`), so the kind sends none. A record a new schedule replaces runs it
+  too, so its groups do not stay registered.
+- `detail`: `ExpeditionActivityDetailInfo` with each challenge by id (`open_time` is the begin
+  plus `unlockTime` hours, official `getExpeditionChallengeOpenTime`), `cur_challenge_id`,
+  `is_content_closed` and `content_close_time`; no paths and `expedition_count` 0. The close time
+  is official `calExpeditionContentCloseTime`, the reset that starts day `duration + 1` of the
+  record's begin (`last_boundary` of the begin, then `duration` resets on), with `duration` the
+  7.2 client's `CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION` (7) from 017's const values
+  (client recovery, not 079). A pack without the const sends 0 and never closes early.
+- `enter_region`: no row for the group, no challenge or a finished one only log; else the player
+  gets `ExpeditionChallengeEnterRegionNotify { id, is_puzzle_finished }` (7.2: unmapped, so the
+  gate drops it).
+- `finish_challenge`: no row for the group, no challenge, or a finished one is refused. The
+  challenge is then finished, before any reward check, as official. Past its open day (now at or
+  after `open_time` and not on its reset day, official `isChallengeExpired`) it pays nothing and
+  succeeds. A `rewardId` with no reward row refuses with `Grant(FAIL)`, the challenge kept
+  finished, as official `checkGrantRewards`. Else 055's `check_grant` of the row's `rewardId` with `EXPEDITION_REWARD` (a refusal
+  keeps the challenge finished), `grant`, then the record's `ActivityInfoNotify`. Not built:
+  official's `ExpeditionChallengeFinishedNotify { id }` after it (the base schema gives it no
+  command), `unlockTopExpeditionPath` (no paths), the stat log.
+- Tests (`expedition.rs`):
+  `opening_an_expedition_lists_every_challenge_and_loads_the_first_days_group`,
+  `no_expedition_opens_without_its_schedule`,
+  `each_reset_day_loads_its_own_challenge_and_keeps_the_past_groups`,
+  `login_registers_every_loaded_group_again`, `settling_unloads_every_loaded_group_now`,
+  `entering_a_challenge_region_notifies_until_it_is_finished`,
+  `finishing_a_challenge_pays_its_reward_once`,
+  `finishing_past_the_open_day_pays_nothing_but_finishes`,
+  `a_refused_grant_still_finishes_the_challenge`,
+  `an_unknown_reward_refuses_the_grant_but_finishes`,
+  `the_content_closes_on_the_reset_after_its_last_day`,
+  `a_new_schedule_unloads_the_replaced_records_groups`, `the_detail_survives_a_relog`. In-game checks
+  on `expedition.rs` (unticked).
+### Mist trial reads (`mist_trial.rs`, agent, 053 batch 8)
+
+For 053's `FailMistTrialDungeonChallenge` and `SetMistTrialServerGlobalValue` (the
+every-`ScriptLib` priority overrides this plan's no-per-activity-logic scope for calendar batches,
+orchestrator pick pending human review). No `MISTTRIAL` kind: both names read the record only.
+
+```rust
+/// Official `findOpenningActivity<MistTrialActivity>`: an opening `MISTTRIAL` record's schedule.
+pub fn opening_schedule(world: &World, player: Entity) -> Option<ActivityScheduleId>;
+/// Official `findLevelIdByScheduleIdAndDungeonId`, then the level row by its id.
+pub fn level(data: &ResourcePack, schedule: ActivityScheduleId, dungeon: u32)
+    -> Option<&ActivityMistTrialLevelRow>;
+```
+
+- `opening_schedule` walks the player's records in activity id order (official walks an unordered
+  map) and takes the first opening one (`is_opening`) whose `NewActivityExcelConfigData` type is
+  `NEW_ACTIVITY_MISTTRIAL`.
+- `level` is the `ActivityMistTrialLevelDataExcelConfigData` row (017) with that `scheduleId` and
+  `dungeonId`; official keys the pair at load and refuses a repeat, the 7.2 table has none.
+- Not built, the rest of official `MistTrialActivity`: the trial avatar entry request
+  (`MistTrialSelectAvatarAndEnterDungeonReq`, a stub), its watchers, settle and exhibition.
+- Tests (`mist_trial.rs`): `opening_schedule_finds_an_opening_mist_trial_record_only`,
+  `level_reads_the_row_of_the_schedule_and_dungeon`.
+
+The floor level at the gallery start (official `MistTrialGallery::onStart`) needs world-play's
+gallery and this crate's record, so the game seam (`seam/mist_trial.rs`) registers 051's
+`GALLERY_TYPE_MIST_TRIAL` kind with an `init` that accepts and an `on_start`:
+
+```rust
+/// Official `MistTrialGallery::onStart`: the level row's key at 1 on the owner's team entity.
+fn start_floor_level(world: &mut World, owner: Uid, scene: Entity) -> bool;
+```
+
+- The owner's opening schedule (`opening_schedule`), the gallery scene's `DungeonScene` dungeon
+  and their `level` row; then the row's `serverGlobalValueKey` set to 1 on the owner's team
+  entity in that scene through 044's `set_server_global_value`, which sends
+  `ServerGlobalValueChangeNotify`. False, with nothing set, without the owner, off a dungeon,
+  without the activity, the row or the team entity, as official logs and returns. It runs after
+  the start lists' ability groups and before the `GalleryStart` group event, so the scripts'
+  `SetMistTrialServerGlobalValue` overwrites it.
+- Not built: official's `gallery_start_time` in the dungeon's mist trial context and its
+  `GalleryMistTrialStartEvent` (watchers), which nothing reads here.
+- Tests (`seam/mist_trial.rs`): `the_start_sets_the_floor_level_on_the_owners_team`,
+  `the_start_sets_nothing_without_the_activity_or_off_a_dungeon`.
 
 ### Stub rule for world-side activity play
 
@@ -924,6 +1076,7 @@ settled.
 | `ChannellerSlabLoopDungeon`, `ChannellerSlabLoopDungeonDifficulty`, `ChannellerSlabLoopDungeonCondition` excel | present, 7, 12 and 85 rows; difficulty rows only for loop dungeons 5 to 7 | `start_slab_loop`, `slab_loop_limit_time` |
 | `ChannellerSlabLevel`, `ChannellerSlabDungeon` excel | present, 9 camps and 3 one-off dungeons | `slab_camp_reward` |
 | `ExhibitionListExcelConfigData` | present, 84 rows | not read; its `id`/`seriesID` pairs give `exhibition.rs`'s series rule |
+| `ExpeditionChallengeExcelConfigData` | present, 7 rows, named (`id`, `groupId`, `unlockTime`, `rewardId`) | the expedition kind's daily challenges |
 | `Server/ActivitySchedule` | overlay, no source | pack calendar entries, read by multi (036) |
 | `SignInPeriod`, `SignInDay`, `SignInCond`, `OpActivity`, `BonusActivity` excel | present | not read; stubs |
 
@@ -1206,6 +1359,9 @@ entry, set through admin):
 - [x] `exhibition.rs` with `Exhibitions`, the recovered key and series constants,
   `PendingExhibition` and the `feature-activity/exhibitions` part, as designed under
   "Exhibitions"; tests first.
+- [x] `expedition.rs`, the first `KINDS` entry, with the `on_login` and `on_daily_refresh`
+  hooks, as designed under "Expedition challenges"; 017's challenge rows; tests first.
+  - [ ] The expedition paths, assists and their requests; still stubbed.
 - [ ] Group link bundles (069's `group_link`): each kind registering its own bundles from its
   excel (official `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE` and per-kind classes), and the
   `GROUP_BUNDLE_FINISHED` cond reading 069's finished sets through the game seam.
@@ -1333,6 +1489,22 @@ None.
   picked twice; `start_slab_loop` no longer checks `openDay`, which official never reads there;
   the Scope paragraph names the `ScriptLib` exception and "Not built" the V2 gallery. Tests
   changed first and seen failing.
+- [11-22-2026] (02:45:00) The expedition kind (`expedition.rs`, the first `KINDS` entry) with
+  `ActivityKind::on_login` and `on_daily_refresh`, as designed under "Expedition challenges":
+  every challenge row on start, today's group registered through `RegisterDynamicGroup` and kept
+  until the settle unregisters all of them, `enter_region` and `finish_challenge` for 053,
+  `ExpeditionDetailBin` in the record's detail. Tests seen failing on `todo!()` first. Not built:
+  paths and assists, the content close before the settle (`079#expedition-content-duration`),
+  `ExpeditionChallengeFinishedNotify` (no base command).
+- [11-22-2026] (03:10:00) Review fixes on `feat/script-activity-world-event-bindings`: the
+  content closes at the 7.2 client's `CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION` (the 079
+  entry withdrawn) and sends that close time, a record a new schedule replaces runs its kind's
+  `on_settle`, an unresolved `rewardId` refuses the finish, the last challenge stays current past
+  the final row, and the Scope and kind design blocks name the expedition. Tests seen failing first.
+- [11-22-2026] (01:33:51) For 053 batch 8: `mist_trial.rs` (`opening_schedule`, `level`) over
+  017's `mist_trial_levels`, as designed under "Mist trial reads". Tests seen failing first. Not
+  built: the rest of `MistTrialActivity`, its entry request included, so both in-game checks wait
+  on it.
 - [11-22-2026] (03:46:09) Built `ActivityDungeon::CharAmusement` and `start_char_amusement` on
   `feat/script-multistage-char-amusement-bindings`, as designed under "Char amusement dungeons",
   with the console's `actdungeon amusement <stage_id>` and the seam's context insert. Tests
