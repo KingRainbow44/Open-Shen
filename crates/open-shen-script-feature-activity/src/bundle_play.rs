@@ -73,7 +73,7 @@ fn try_finish_luminance_stage(cx: &mut ScriptCx, group_id: u32) -> Result<i64, S
     Ok(0)
 }
 
-/// Official counts `LunaRiteSacrificeReq` sacrifices, which a 7.2 client cannot send (079).
+/// Official counts `LunaRiteSacrificeReq` sacrifices, which a 7.2 client cannot send (062).
 fn luna_rite_sacrifice_num(_: &mut ScriptCx, _area_id: u32) -> Result<OrZero, ScriptError> {
     Ok(OrZero(0))
 }
