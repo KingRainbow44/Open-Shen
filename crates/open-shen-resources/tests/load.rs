@@ -610,6 +610,16 @@ fn assert_fixture_avatar_rows(resources: &ResourcePack) {
         (bow_skin.item_id, bow_skin.weapon_type),
         (ItemId(9915), WeaponType::Bow)
     );
+    let first_step = avatar.extra_levels.get(40).unwrap();
+    assert_eq!(first_step.to_level, 45);
+    assert_eq!(
+        first_step.cost_items,
+        [ItemCount {
+            item: ItemId(104300),
+            count: 1
+        }]
+    );
+    assert_eq!(avatar.extra_levels.get(45).unwrap().to_level, 50);
     let skill = avatar.skills.get(SkillId(90102)).unwrap();
     assert_eq!(skill.proud_skill_group_id, 9902);
     assert_eq!(skill.ability_name, "Fixture_ElementalArt");
@@ -2474,6 +2484,18 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         (skin.item_id, skin.weapon_type),
         (ItemId(341101), WeaponType::SwordOneHand)
     );
+    let steps: Vec<_> = avatar
+        .extra_levels
+        .iter()
+        .map(|row| (row.from_level, row.to_level, row.cost_items.clone()))
+        .collect();
+    let stella = |count| {
+        vec![ItemCount {
+            item: ItemId(104300),
+            count,
+        }]
+    };
+    assert_eq!(steps, [(90, 95, stella(1)), (95, 100, stella(2))]);
     let jean_trace = avatar.trace_effects.get(ItemId(215001)).unwrap();
     assert_eq!(jean_trace.avatar_id, AvatarId(10000003));
     let opens: usize = avatar

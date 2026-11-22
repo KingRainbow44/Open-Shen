@@ -140,7 +140,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   reading `type` under the dump's scrambled key too.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
   level caps), costume, proud skill (with its life effect type and params), talent (with `addProps`), 7.2 trace
-  effect and 7.2 weapon skin (`AvatarWeaponSkinRow` by `weaponSkinId`, its scrambled key read too) rows; the trial avatar (client columns), trial template and trial reliquary rows;
+  effect and 7.2 weapon skin (`AvatarWeaponSkinRow` by `weaponSkinId`, its scrambled key read too) and 7.2 extra level (`AvatarExtraLevelRow` by `fromLevel`) rows; the trial avatar (client columns), trial template and trial reliquary rows;
   the friendship level, card and entry rows (`FetterLevelRow`, `FetterCardRow`, `FetterRow` with
   its `FetterCond` open and finish conds) and `ExpeditionRow` (open conds, rewards by hours);
   `QualityType`, `AvatarIdentityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.

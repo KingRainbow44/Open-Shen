@@ -330,7 +330,8 @@ pub struct AvatarExpOutcome { pub old_level: u32, pub new_level: u32 }
   `AvatarInfo.prop_map` also carries `PROP_SATIATION_VAL` 1003 and `PROP_SATIATION_PENALTY_TIME`
   1004 as hundredths (official `Avatar::getAvatarPropMap`), 0 until world-combat's satiation.
 
-Levels 95 to 100 (7.2 only, recovered from the data and AstaPS's working 7.2 handler):
+Levels 95 to 100 (7.2 only; the rule is the 7.2 client's own extra level check, 009 open question
+3):
 
 ```rust
 pub fn check_extra_level(world: &World, player: Entity, guid: Guid)
@@ -340,16 +341,21 @@ pub fn extra_level(world: &mut World, plan: ExtraLevelPlan) -> AvatarExpOutcome;
 
 - `AvatarExtraLevelExcelConfigData` has two rows: 90 to 95 for one Masterless Stella Fortuna and
   95 to 100 for two (`costItems`; the from and to levels sit under obfuscated keys that 018's name
-  map names `fromLevel` and `toLevel`, matched by their values).
-- `check_extra_level`: a formal avatar at promote level 6 whose level equals a row's `fromLevel`
-  (`FAIL` otherwise); `costItems` payable through `check_cost`.
+  map names `fromLevel` and `toLevel`, matched by their values). 017 loads it as
+  `AvatarTables.extra_levels`, `AvatarExtraLevelRow` keyed by `fromLevel`.
+- `check_extra_level`: a roster avatar (`FAIL` otherwise) at its top promote row (no row for the
+  next promote level), at or past that row's `unlockMaxLevel`, with an extra level row for its
+  level (`FAIL` otherwise); `costItems` payable through `check_cost` (its retcode), reason
+  `AVATAR_EXTRA_LEVEL_UPGRADE` (1214, the 7.2 client's action reason enum). The client shows the
+  extra level panel on the same check.
 - `extra_level` pays, sets the level to `toLevel` with exp 0, rebuilds `Base` (017's curves reach
   100; `AvatarLevelExcelConfigData` stops at 90, so these levels are never walked by exp), sends
-  `AvatarPropNotify`, emits `AvatarLevelUp`, and answers `AvatarExtraLevelUpgradeRsp {
-  avatar_guid, old_level, cur_level }`. World-combat recalculates fight props from the changed
-  `Base` source; the order against `AvatarFightPropNotify` is checked in-game.
-- `AvatarInfo` carries the extra level tier and the effective max level (two 7.2 fields named in
-  the 7.2 version dump): tier 0, 1, 2 and max level 90, 95, 100.
+  `AvatarPropNotify`, emits `AvatarLevelUp`, and the handler answers
+  `AvatarExtraLevelUpgradeRsp { retcode, avatar_guid, old_level, cur_level }`, the levels 0 on a
+  refusal. World-combat recalculates fight props from the changed `Base` source; the order
+  against `AvatarFightPropNotify` is checked in-game.
+- `AvatarInfo` carries nothing for it: the 7.2 client reads the extra level from `PROP_LEVEL`
+  alone (009 open question 3).
 
 ### Skills and constellations (`skill.rs`)
 
@@ -1004,9 +1010,11 @@ Unit tests, in the file they cover:
   `a_refused_item_stops_the_rest_and_keeps_what_was_applied`,
   `a_refused_first_item_applies_nothing_and_reports_no_level`,
   `every_item_applied_answers_succ_with_the_last_level`,
-  `a_promote_reward_is_listed_until_taken_and_granted_once`; still to write:
-  `extra_level_takes_a_level_ninety_avatar_to_ninety_five_for_one_stella`,
-  `extra_level_needs_promote_six_and_a_row_for_the_level`.
+  `a_promote_reward_is_listed_until_taken_and_granted_once`,
+  `an_extra_level_pays_the_row_and_raises_the_level_with_the_props_and_the_event`,
+  `an_extra_level_needs_the_top_promote_row_its_cap_and_a_row_for_the_level`,
+  `an_extra_level_short_of_the_cost_answers_the_cost_retcode`,
+  `the_extra_level_handler_answers_both_levels_on_success_and_none_on_a_refusal`.
 - `seam/equip.rs` (032's seam): `the_single_pair_goes_first_then_every_list_entry_in_order`,
   `a_7_2_request_feeds_only_its_list`,
   `an_empty_request_keeps_the_zero_count_pair_for_its_retcode`,
@@ -1216,6 +1224,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [ ] M4: the 7.2-only messages into base with stable command ids (008); 018 name map entries for
   the extra level keys; `skin.rs` and the extra level: tests, then code and handlers.
   - [x] the weapon skin and trace effect messages; trace effects in `skin.rs`.
+  - [x] the extra level: `check_extra_level`, `extra_level` and the `AvatarExtraLevelUpgradeReq`
+    handler in `crates/open-shen-player-core/src/avatar/level.rs`, the rows in 017's
+    `AvatarTables.extra_levels`.
 - [ ] `mirror.rs`: tests, then `snapshot`, `mirror_of`, `remove_kind` (M5, with the first quest
   that lends one); hand 057 and 062 the contract.
   - [x] `mirror.rs` and `MirrorBin`: `snapshot`, `mirror_of`, `remove_kind`, saved and redressed
@@ -1840,3 +1851,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   override stack, as official 3.4 has none, so a mirror reaches a team through 057's
   `specified::set_scene_team`, not `OverrideSource::Activity` or `Quest`; `write_active` does not
   resolve mirrors yet, which the first kind that fields one adds.
+- [11-22-2026] (17:47:19) `feat/player-core-avatar-extra-level`: levels 95 to 100 built in
+  `crates/open-shen-player-core/src/avatar/level.rs` on the rule 009 recovered from the 7.2 client
+  (open question 3 settled: no `AvatarInfo` field, the level travels as `PROP_LEVEL`). The cost
+  is paid with reason `AVATAR_EXTRA_LEVEL_UPGRADE` 1214, the client's action reason, added to base.
+  The four tests above were seen failing on `todo!()` first. The in-game check stays unticked.
