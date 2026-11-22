@@ -39,7 +39,8 @@ pub fn quest_dungeons(
                 "" => Some(0),
                 text => text.parse::<u32>().ok(),
             };
-            let named = param(1) == i64::from(point_id.0)
+            let named = param(1) != 0
+                && param(1) == i64::from(point_id.0)
                 && scene.is_some_and(|scene| scene == 0 || scene == scene_id.0);
             let Ok(dungeon) = u32::try_from(param(0)) else {
                 continue;
@@ -591,15 +592,18 @@ mod tests {
             enter_dungeon(3, 1003, ENTRANCE, "5"),
             enter_dungeon(4, 1004, ENTRANCE, "three"),
             enter_dungeon(5, 1005, WAYPOINT, "3"),
+            enter_dungeon(6, 1006, PointId(0), "3"),
         ];
         let data = quest_pack(&[], subs);
 
         let quests = quest_dungeons(&data, SCENE, ENTRANCE);
+        let pointless = quest_dungeons(&data, SCENE, PointId(0));
 
         let expected = BTreeMap::from([
             (DungeonId(1001), vec![QuestId(1)]),
             (DungeonId(1002), vec![QuestId(2)]),
         ]);
         assert_eq!(quests, expected);
+        assert_eq!(pointless, BTreeMap::new());
     }
 }
