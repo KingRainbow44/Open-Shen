@@ -14,8 +14,8 @@ arbitration, kick routing and the rebuild after a node restart. In memory only.
 - `src/config.rs`: `[node]` as `NodeConfig`, `load_config` and its checks against the broker
   heartbeat interval.
 - `src/epoch.rs`: `LoginEpoch`, `HomeEpoch` and `EpochClock`, seeded from wall-clock microseconds.
-- `src/homes.rs`: `HomeEntry`, `HomeClaim`; `NodeStore::home_claim`, `home_release`,
-  `home_locate`.
+- `src/homes.rs`: `HomeEntry`, `HomeClaim`; `NodeStore::home_claim` (a new epoch on every
+  grant, the holder's own re-claim included), `home_release`, `home_locate`.
 - `src/lib.rs`: Re-exports.
 - `src/main.rs`: `open_shen_bootstrap::main(ServiceKind::Node, load_config, run)`; the bootstrap
   hosts the hub here when `broker.hub.serve` is set.

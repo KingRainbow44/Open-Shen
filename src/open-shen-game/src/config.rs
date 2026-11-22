@@ -564,6 +564,8 @@ pub struct LoginSaveConfig {
     pub check_interval_ms: u64,
     /// The official `timer_save_time_interval`.
     pub save_interval_ms: u64,
+    /// The official `home_timer_save_time_interval`.
+    pub home_save_interval_ms: u64,
     pub retry_base_ms: u64,
     pub retry_cap_ms: u64,
     pub save_drain_timeout_ms: u64,
@@ -583,6 +585,7 @@ impl Default for LoginSaveConfig {
             transfer_timeout_ms: 30_000,
             check_interval_ms: 1_000,
             save_interval_ms: 60_000,
+            home_save_interval_ms: 300_000,
             retry_base_ms: 1_000,
             retry_cap_ms: 60_000,
             save_drain_timeout_ms: 60_000,
@@ -619,6 +622,10 @@ impl LoginSaveConfig {
 
     pub fn save_interval(&self) -> Duration {
         Duration::from_millis(self.save_interval_ms)
+    }
+
+    pub fn home_save_interval(&self) -> Duration {
+        Duration::from_millis(self.home_save_interval_ms)
     }
 
     pub fn backoff(&self) -> Backoff {
@@ -666,6 +673,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
     let login_save = &game.login_save;
     let positive = [
         ("check_interval_ms", login_save.check_interval_ms),
+        ("home_save_interval_ms", login_save.home_save_interval_ms),
         ("retry_base_ms", login_save.retry_base_ms),
     ];
     if let Some((key, _)) = positive.into_iter().find(|&(_, value)| value == 0) {
@@ -1328,6 +1336,23 @@ check_every_ms = 5000
         let config = load("[game.login_save]\nsave_drain_timeout_ms = 5000\n").unwrap();
         assert_eq!(config.game.login_save.save_drain_timeout_ms, 5000);
         assert!(load("[game.login_save]\nshutdown_timeout_ms = 5000\n").is_err());
+    }
+
+    #[test]
+    fn the_home_saves_every_five_minutes_unless_configured() {
+        let default = load("").unwrap().game.login_save;
+        let set = load("[game.login_save]\nhome_save_interval_ms = 1000\n").unwrap();
+        let error = load("[game.login_save]\nhome_save_interval_ms = 0\n").unwrap_err();
+
+        assert_eq!(default.home_save_interval(), Duration::from_secs(300));
+        assert_eq!(
+            set.game.login_save.home_save_interval(),
+            Duration::from_secs(1)
+        );
+        assert!(
+            error.to_string().contains("home_save_interval_ms"),
+            "{error}"
+        );
     }
 
     #[test]

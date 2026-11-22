@@ -138,7 +138,7 @@ pub(crate) fn apply_owner_facts(world: &mut World, facts: &OwnerFacts) {
         return;
     }
 
-    // Nothing saves a home yet, so a new home world starts from the owner's copy.
+    // A home with no realm yet starts from the owner's copy of its realm.
     let Some(module) = facts.module else {
         return;
     };

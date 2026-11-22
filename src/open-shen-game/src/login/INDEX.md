@@ -79,8 +79,9 @@ node bookkeeping, kicks, ping and the client language.
   armed once stopping), the game's own `plugin`.
 - `node.rs`: Presence with node, the `player.kick`, `push.offline_op` and `account.changed`
   subscriptions, player status publishes, `went_offline` (the pending transfer's `SessionTransfer` once the
-  player is offline), re-announce on a node restart (`conflicting_homes` handed to co-op), the save event consumer
-  (a `Written` ack carrying `TrimOfflineOps` trims the queue).
+  player is offline), re-announce on a node restart (every home claim held here as an
+  `AnnouncedHomeBody`, `conflicting_homes` handed to co-op), the save event consumer (a
+  `Written` ack carrying `TrimOfflineOps` trims the queue, home events go to co-op).
   - [ ] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log
     in again; progress from just before the kick is there.
 - `ping.rs`: `PingReq` handler, `LastPing`, `ping_timed_out`, the `PingChecks` resource, the

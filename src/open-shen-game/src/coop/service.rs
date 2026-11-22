@@ -1,7 +1,9 @@
-//! The co-op subjects this game serves: applies to its hosts, results and home drops for it.
+//! The co-op subjects this game serves: applies to its hosts, results, home drops and enters.
 
 use open_shen_transport::catalogue::game;
-use open_shen_transport::proto::{DropHomeNotify, MpApplyReq, MpApplyResultNotify, MpApplyRsp};
+use open_shen_transport::proto::{
+    DropHomeNotify, HomeEnterReq, HomeEnterRsp, MpApplyReq, MpApplyResultNotify, MpApplyRsp,
+};
 use open_shen_transport::{BrokerError, Delivery, Service, Subscription};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -20,6 +22,7 @@ struct Subjects {
     applies: Service<MpApplyReq, MpApplyRsp>,
     results: Subscription<MpApplyResultNotify>,
     drops: Subscription<DropHomeNotify>,
+    enters: Service<HomeEnterReq, HomeEnterRsp>,
 }
 
 /// Subscribes before returning, so an apply sent once it returns is served.
@@ -29,10 +32,12 @@ pub async fn start(env: &RuntimeEnv) -> Result<CoopService, BrokerError> {
     let applies = broker.route_to(&game::MP_APPLY, id);
     let results = broker.topic_to(&game::MP_APPLY_RESULT, id);
     let drops = broker.topic_to(&game::HOME_DROP, id);
+    let enters = broker.route_to(&game::HOME_ENTER, id);
     let subjects = Subjects {
         applies: broker.serve(&applies, Delivery::Fanout).await?,
         results: broker.subscribe(&results, Delivery::Fanout).await?,
         drops: broker.subscribe(&drops, Delivery::Fanout).await?,
+        enters: broker.serve(&enters, Delivery::Fanout).await?,
     };
 
     let stop = CancellationToken::new();
@@ -69,6 +74,14 @@ async fn serve(env: RuntimeEnv, mut subjects: Subjects, stop: CancellationToken)
             }
             Some(drop) = subjects.drops.next() => {
                 tasks.spawn(async move { home::on_drop(&env, drop.message).await });
+            }
+            Some(request) = subjects.enters.next() => {
+                tasks.spawn(async move {
+                    let reply = home::serve_enter(&env, request.message.clone()).await;
+                    if let Err(error) = request.reply(&reply).await {
+                        debug!("home enter reply dropped: {error}");
+                    }
+                });
             }
         }
     }

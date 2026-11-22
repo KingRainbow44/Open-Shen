@@ -24,14 +24,15 @@ use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
     AccountChangedNotify, AccountInfo, AppendOfflineOpReq, AppendOfflineOpRsp, BlockData,
-    BlockSaveResult, ClaimMailsReq, ClaimMailsRsp, CommitOutcome, GetAccountReq, GetAccountRsp,
-    GetMailsReq, GetMailsRsp, GlobalMailNotify, ListOfflineOpsReq, ListOfflineOpsRsp,
-    ListServersReq, ListServersRsp, LoadBlocksReq, LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp,
-    LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp,
-    NewMailNotify, OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus,
-    PlayerStatusNotify, RemoveMpStatusNotify, SaveBlocksReq, SaveBlocksRsp, SavePlayerReq,
-    SavePlayerRsp, SaveResult, SendMailReq, SendMailRsp, ServerInfo, SocialPushNotify,
-    TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
+    BlockSaveResult, ClaimHomeReq, ClaimHomeRsp, ClaimMailsReq, ClaimMailsRsp, CommitOutcome,
+    GetAccountReq, GetAccountRsp, GetMailsReq, GetMailsRsp, GlobalMailNotify, HomeClaimOutcome,
+    ListOfflineOpsReq, ListOfflineOpsRsp, ListServersReq, ListServersRsp, LoadBlocksReq,
+    LoadBlocksRsp, LoadHomeReq, LoadHomeRsp, LoadPlayerReq, LoadPlayerRsp, LocatePlayersReq,
+    LocatePlayersRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp, NewMailNotify,
+    OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus, PlayerStatusNotify,
+    ReleaseHomeNotify, RemoveMpStatusNotify, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq,
+    SaveHomeRsp, SavePlayerReq, SavePlayerRsp, SaveResult, SendMailReq, SendMailRsp, ServerInfo,
+    SocialPushNotify, TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
 };
 use open_shen_transport::tunnel::{
     DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId, SessionKey, Tunnel,
@@ -105,6 +106,7 @@ pub(crate) fn env_on(
         console: crate::console::ConsoleHandle::default(),
         shutdown: CancellationToken::new(),
         home_pending: Arc::default(),
+        homes: Arc::default(),
     };
     (env, events)
 }
@@ -596,6 +598,197 @@ impl Node {
     }
 }
 
+/// The epoch the fake node grants every home claim.
+pub(crate) const HOME_EPOCH: u64 = 7;
+
+type HomeRows = Arc<Mutex<BTreeMap<u32, (u32, Vec<u8>)>>>;
+
+/// Node's home claim and release and dbgate's home rows on `bus`; saves land unless held.
+pub(crate) struct Homes {
+    rows: HomeRows,
+    /// Owners whose claim answers `HOSTED_ELSEWHERE` with this game id.
+    elsewhere: Arc<Mutex<HashMap<u32, u32>>>,
+    claims: Arc<AtomicUsize>,
+    hold: Arc<AtomicBool>,
+    held: mpsc::UnboundedReceiver<Request<SaveHomeReq, SaveHomeRsp>>,
+    releases: Subscription<ReleaseHomeNotify>,
+    tasks: [JoinHandle<()>; 3],
+}
+
+impl Drop for Homes {
+    fn drop(&mut self) {
+        for task in &self.tasks {
+            task.abort();
+        }
+    }
+}
+
+impl Homes {
+    pub(crate) async fn serve(bus: &InProcessBus) -> Self {
+        let node = broker(bus, ServiceKind::Node, 1);
+        let dbgate = broker(bus, ServiceKind::Dbgate, 1);
+        let node_group = || Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        let dbgate_group = || Delivery::Queue(QueueGroup::service(ServiceKind::Dbgate));
+        let claims = node.route(&catalogue::node::HOME_CLAIM);
+        let claims = node.serve(&claims, node_group()).await.unwrap();
+        let releases = node.topic(&catalogue::node::HOME_RELEASE);
+        let releases = node.subscribe(&releases, node_group()).await.unwrap();
+        let loads = dbgate.route(&dbgate::HOME_LOAD);
+        let loads = dbgate.serve(&loads, dbgate_group()).await.unwrap();
+        let saves = dbgate.route(&dbgate::HOME_SAVE);
+        let saves = dbgate.serve(&saves, dbgate_group()).await.unwrap();
+
+        let rows = HomeRows::default();
+        let elsewhere = Arc::<Mutex<HashMap<u32, u32>>>::default();
+        let claimed = Arc::<AtomicUsize>::default();
+        let hold = Arc::new(AtomicBool::new(false));
+        let (held_tx, held) = mpsc::unbounded_channel();
+        let tasks = [
+            tokio::spawn(answer_home_claims(
+                claims,
+                elsewhere.clone(),
+                claimed.clone(),
+            )),
+            tokio::spawn(answer_home_loads(loads, rows.clone())),
+            tokio::spawn(answer_home_saves(
+                saves,
+                rows.clone(),
+                hold.clone(),
+                held_tx,
+            )),
+        ];
+        Self {
+            rows,
+            elsewhere,
+            claims: claimed,
+            hold,
+            held,
+            releases,
+            tasks,
+        }
+    }
+
+    pub(crate) fn hold_saves(&self) {
+        self.hold.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) async fn next_save(&mut self) -> Request<SaveHomeReq, SaveHomeRsp> {
+        within(self.held.recv()).await.unwrap()
+    }
+
+    /// Writes a held save into its row and answers `WRITTEN`.
+    pub(crate) async fn write(&self, request: Request<SaveHomeReq, SaveHomeRsp>) {
+        let reply = write_home(&self.rows, &request.message);
+        request.reply(&reply).await.unwrap();
+    }
+
+    pub(crate) fn row(&self, owner: Uid) -> Option<(u32, Vec<u8>)> {
+        lock(&self.rows).get(&owner.0).cloned()
+    }
+
+    pub(crate) fn set_row(&self, owner: Uid, version: u32, blob: Vec<u8>) {
+        lock(&self.rows).insert(owner.0, (version, blob));
+    }
+
+    pub(crate) fn hosted_elsewhere(&self, owner: Uid, game: u32) {
+        lock(&self.elsewhere).insert(owner.0, game);
+    }
+
+    pub(crate) fn claims(&self) -> usize {
+        self.claims.load(Ordering::Relaxed)
+    }
+
+    pub(crate) async fn next_release(&mut self) -> ReleaseHomeNotify {
+        within(self.releases.next()).await.unwrap().message
+    }
+
+    /// True when no release arrives within a second.
+    pub(crate) async fn no_release(&mut self) -> bool {
+        timeout(Duration::from_secs(1), self.releases.next())
+            .await
+            .is_err()
+    }
+}
+
+async fn answer_home_claims(
+    mut claims: Service<ClaimHomeReq, ClaimHomeRsp>,
+    elsewhere: Arc<Mutex<HashMap<u32, u32>>>,
+    claimed: Arc<AtomicUsize>,
+) {
+    while let Some(request) = claims.next().await {
+        claimed.fetch_add(1, Ordering::Relaxed);
+        let host = lock(&elsewhere).get(&request.message.owner_uid).copied();
+        let reply = match host {
+            Some(game) => ClaimHomeRsp {
+                retcode: Retcode::SUCC.0,
+                outcome: HomeClaimOutcome::HOSTED_ELSEWHERE,
+                game_id: game,
+                ..ClaimHomeRsp::default()
+            },
+            None => ClaimHomeRsp {
+                retcode: Retcode::SUCC.0,
+                outcome: HomeClaimOutcome::GRANTED,
+                game_id: GAME.get(),
+                home_epoch: HOME_EPOCH,
+                ..ClaimHomeRsp::default()
+            },
+        };
+        let _ = request.reply(&reply).await;
+    }
+}
+
+async fn answer_home_loads(mut loads: Service<LoadHomeReq, LoadHomeRsp>, rows: HomeRows) {
+    while let Some(request) = loads.next().await {
+        let row = lock(&rows).get(&request.message.owner_uid).cloned();
+        let reply = LoadHomeRsp {
+            retcode: Retcode::SUCC.0,
+            exists: row.is_some(),
+            data_version: row.as_ref().map_or(0, |row| row.0),
+            blob: row.map(|row| row.1).unwrap_or_default(),
+            ..LoadHomeRsp::default()
+        };
+        let _ = request.reply(&reply).await;
+    }
+}
+
+async fn answer_home_saves(
+    mut saves: Service<SaveHomeReq, SaveHomeRsp>,
+    rows: HomeRows,
+    hold: Arc<AtomicBool>,
+    held: mpsc::UnboundedSender<Request<SaveHomeReq, SaveHomeRsp>>,
+) {
+    while let Some(request) = saves.next().await {
+        if hold.load(Ordering::Relaxed) {
+            let _ = held.send(request);
+            continue;
+        }
+        let reply = write_home(&rows, &request.message);
+        let _ = request.reply(&reply).await;
+    }
+}
+
+/// `STALE` with the stored version when the row is already at or past the save's.
+fn write_home(rows: &HomeRows, save: &SaveHomeReq) -> SaveHomeRsp {
+    let mut rows = lock(rows);
+    let stored = rows.get(&save.owner_uid).map(|row| row.0);
+    if let Some(stored) = stored.filter(|&stored| stored >= save.data_version) {
+        return SaveHomeRsp {
+            retcode: Retcode::SUCC.0,
+            result: SaveResult::STALE,
+            stored_data_version: stored,
+            ..SaveHomeRsp::default()
+        };
+    }
+
+    rows.insert(save.owner_uid, (save.data_version, save.blob.clone()));
+    SaveHomeRsp {
+        retcode: Retcode::SUCC.0,
+        result: SaveResult::WRITTEN,
+        stored_data_version: save.data_version,
+        ..SaveHomeRsp::default()
+    }
+}
+
 /// Serves partition 0's `mail.send`, `mail.list` and `mail.claim` on `bus`, answered by the test.
 pub(crate) struct Multi {
     broker: Broker,
@@ -906,6 +1099,10 @@ impl Harness {
 
     pub(crate) async fn multi(&self) -> Multi {
         Multi::serve(&self.bus).await
+    }
+
+    pub(crate) async fn homes(&self) -> Homes {
+        Homes::serve(&self.bus).await
     }
 
     pub(crate) async fn mp_removals(&self) -> MpRemovals {

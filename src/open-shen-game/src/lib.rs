@@ -170,6 +170,7 @@ impl GameServer {
             console: self.console.clone(),
             shutdown: worlds.clone(),
             home_pending: Arc::default(),
+            homes: Arc::default(),
         };
         let save_events = tokio::spawn(login::run_save_events(env.clone(), save_events));
         let lang = console_config
