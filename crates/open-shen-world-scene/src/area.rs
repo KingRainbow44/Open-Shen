@@ -202,7 +202,7 @@ fn find_area(
     })
 }
 
-/// React: the owner's unlock facts changed while in a scene; before that the burst sends them.
+/// React: the owner's unlock facts changed; an owner between scenes gets them from its burst.
 pub(crate) fn resend_unlock_facts(
     world: &mut World,
     facts: &mut QueryState<FactsQuery, FactsFilter>,
@@ -222,15 +222,16 @@ pub(crate) fn resend_unlock_facts(
         .unwrap_or_default()
         .0;
     world.entity_mut(player).insert(ShownUnlocks(now.clone()));
-    if world.get::<ScenePresence>(player).is_none() {
-        return;
-    }
 
     // Official sends the list only for scene locks and unlocks, never for a force change.
     let big = world.resource::<WorldOwner>().kind == WorldKind::Big;
     if big && now.unlocked_scenes != shown.unlocked_scenes {
+        let except = world
+            .get::<ScenePresence>(player)
+            .is_none()
+            .then_some(owner);
         let list = world_scene_info_list(world);
-        send(world, Recipient::World { except: None }, list);
+        send(world, Recipient::World { except }, list);
     }
 
     let scenes: BTreeSet<SceneId> = now
@@ -287,6 +288,7 @@ mod tests {
     use super::*;
     use crate::kind::SceneKind;
     use crate::testing;
+    use open_shen_types::Uid;
 
     fn enter(harness: &mut testing::Harness, area_type: u32, area_id: u32) -> EnterWorldAreaRsp {
         let ctx = harness.ctx(harness.owner);
@@ -559,6 +561,27 @@ mod tests {
         harness.settle();
 
         assert!(harness.sent::<SceneForceUnlockNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_force_change_reaches_the_scene_while_the_owner_is_between_scenes() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let big = harness.big_world();
+        let guest = harness.add_player(Uid(20));
+        harness.join(guest, big);
+        harness.world.entity_mut(owner).remove::<ScenePresence>();
+        harness.settle();
+        harness.clear_sent();
+
+        let mut facts = SceneUnlockFacts::default();
+        facts.forces.insert(SceneId(3), [4].into());
+        harness.world.entity_mut(owner).insert(facts);
+        harness.settle();
+
+        let sent = harness.sent::<SceneForceUnlockNotify>();
+        assert_eq!(sent.len(), 1);
+        assert!(matches!(sent[0].0, Recipient::Scene { scene, .. } if scene == big));
     }
 
     #[test]
