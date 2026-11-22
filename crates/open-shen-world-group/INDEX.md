@@ -66,8 +66,9 @@ and the save parts.
   suite pick that changes the saved suite and after the suites), `GroupReload`,
   `load_around_anchors`, validity, `load_group` (with official `cleanBin` when the suite pick
   changes the saved suite or finds it gone, which also drops the saved extra suites),
-  `unload_group`, `block_group_script` (any scene's cached block group script by id, official
-  `LuaConfigMgr`), `clear_group_bin` (official
+  `unload_group`, `block_group_script` (any scene's block group script by id, official
+  `LuaConfigMgr`), `group_script` (a group's script without loading it, run again from the
+  chunk once the cache evicted it), `clear_group_bin` (official
   `clearGroupBin`, also what an `UnregisterCleared` group's unload does; no save stores such a
   group), the unload pass, dropping a despawning scene's groups from 039's `despawning` hook
   (the pass sweeps any left over), the seeds or block store choice, the chunk of a group loaded while Lua runs (loaded in
