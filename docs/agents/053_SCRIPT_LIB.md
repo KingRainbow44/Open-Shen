@@ -2533,7 +2533,7 @@ state, and nothing is built behind them (069, `regional_play`). The owner is off
 | Name | Lua arguments | Returns |
 |---|---|---|
 | `GetDeathZoneStatus` | `(death_zone_id)` | -1: id 0 is official `findDeathZoneIdByGroupId` on the frame's group, any other id `findDeathZoneData` on the owner, and neither finds a zone |
-| `ChangeDeathZone` | `(death_zone_id, {is_open})` | -1 for id 0 (as above), without the owner, or with a boolean `is_open` (`setDeathZoneSwitch` fails on `findDeathZoneConfig`); **0** for any other id whose table has no boolean `is_open`, which official skips |
+| `ChangeDeathZone` | `(death_zone_id, {is_open})` | -1 for id 0 (as above), without the owner, with a boolean `is_open` (`setDeathZoneSwitch` fails on `findDeathZoneConfig`), or with a non-boolean `is_open` (official's throwing cast); **0** for any other id when the table is missing or has no `is_open`, which official skips |
 | `GetRegionalPlayVarValue` | `(uid, var_type)` | **0.0**, a Lua float: official's `float`, 0.0 for an offline uid and for a var no play set |
 | `SetRegionalPlayVarValue` | `(uid, var_type, value)` | -1: no play owns the var type (`findRegionalPlayVarJsonConfig`) |
 | `AddRegionalPlayVarValue` | `(uid, var_type, value)` | -1, as above; official adds a positive value, subtracts a negative one and refuses 0, all through the same set |
@@ -2541,23 +2541,26 @@ state, and nothing is built behind them (069, `regional_play`). The owner is off
 
 - The uid arguments are not looked up: official answers the same for an offline uid.
 - `GetRegionalPlayVarValue` returns `f32`. The core's `Ret` gains `f32`, failing with 0.0 as
-  official's `float` getters do (test `a_failing_float_getter_returns_0` in `bind.rs`).
+  `GetRegionalPlayVarValue` and the ability float getters do; `GetGadgetHpPercent` fails with
+  -1.0, so not through it (test `a_failing_float_getter_returns_0` in `bind.rs`).
 - Nothing is sent: `DeathZoneInfoNotify` lists the owner's death zone map and
   `PlayerDeathZoneNotify` the zone the player stands in, both empty without the config, and
   `EVENT_DEATH_ZONE_STATUS_CHANGE` follows only a switch. 7.2 maps no
   `MichiaeMatsuriDarkPressureLevelUpdateNotify`.
 - Catalogue: the six names move from `stub only` to `open-shen-script-feature-exploration`.
-  Fallbacks become official's failure values: `GetRegionalPlayVarValue` 0 (was -1),
-  `GetDeathZoneStatus` stays -1, the other four -1 (were 0).
+  Fallbacks become official's failure values: `GetRegionalPlayVarValue` integer 0, the nearest
+  `Fallback` to official's 0.0 float (was -1), `GetDeathZoneStatus` stays -1, the other four -1
+  (were 0).
 - Tests (`regional_play.rs`, through Lua on the crate's harness):
   `death_zone_status_is_minus_one_for_the_groups_zone_and_any_id`,
-  `change_death_zone_is_0_only_for_an_id_without_a_boolean_is_open`,
+  `change_death_zone_is_0_only_for_an_id_without_is_open`,
   `change_death_zone_is_minus_one_without_the_scene_owner`,
   `regional_play_vars_read_a_float_0_and_refuse_every_write`,
   `set_dark_pressure_level_is_minus_one`.
 - In-game, on `regional_play.rs` in the crate's `INDEX.md`: a `V3_0/DeathFieldStandard` group
   (133301142, scene 3) loads and logs that it has no death zone; the `V3_0/DeathFieldPlay` group
-  133301302 (scene 3) still reaches its end suite with `ChangeDeathZone` refused. The Michiae
+  133301302 (scene 3) adds its chest suite 4 when the core is used, and refreshes to its end suite
+  3 only on its next load, with `ChangeDeathZone` refused both times. The Michiae
   Matsuri var add of group 177007001 (scene 7) waits on its server-only quest register exec.
   `GetRegionalPlayVarValue`, `SetRegionalPlayVarValue` and `SetDarkPressureLevel` have no live
   7.2 caller.
@@ -3815,3 +3818,6 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-22-2026] (10:40:55) Batch 2 designed on `feat/script-death-zones-bindings`: the six death
   zone and regional play names bound in `open-shen-script-feature-exploration` with official's
   values for an empty config, as both configs are server-only (079); `Ret` for `f32`.
+- [11-22-2026] (11:22:12) Batch 2 review fixes: `ChangeDeathZone` answers -1 for a non-boolean
+  `is_open` (official's throwing cast); the float `Ret` comment, the fallback wording and the
+  `DeathFieldPlay` in-game check match official.
