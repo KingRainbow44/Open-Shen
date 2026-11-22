@@ -1097,9 +1097,8 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   hooks on `LeftScene` of a world scene, `PlayerPhase::Leaving`, the game's leave on a disconnect
   (`on_disconnect`) and 043's `AvatarDied` for the current avatar.
 - [x] `persistent.rs`: snapshot a live persistent instance into the owner's entry before each
-  periodic or crash-time save (official `PlayerSceneComp::toBin`); the seam has no pre-save hook.
-  Built as `snapshot_live`, called by the game's `save::before_save`
-  (`src/open-shen-game/src/save/mod.rs`, `cadence.rs`).
+  periodic or crash-time save (official `PlayerSceneComp::toBin`). Built as `snapshot_live`,
+  called by the game's `save::before_save` (`src/open-shen-game/src/save/mod.rs`, `cadence.rs`).
 - [ ] `candidate.rs`: the chosen avatars as each member's dungeon team (041 has no team override),
   the move to the entrance on accept (world-scene has no `DUNGEON_INVITE_ACCEPT` transfer
   reason), the activity and gallery checks; 032 routes `CandidateTeamStarted` to 071 once 071
