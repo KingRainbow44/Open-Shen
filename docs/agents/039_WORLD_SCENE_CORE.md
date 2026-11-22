@@ -833,7 +833,9 @@ are 057's records (`scene_progress`, which sends `SceneAreaUnlockNotify`). This 
 out of the list and gets both from its burst): the scene list to every world player in a big
 world, only when
 `unlocked_scenes` moved since the last change (official `broadcastPlayerWorldSceneInfoListNotify`
-runs after `unlockPlayerWorldScene` and `lockPlayerWorldScene`, never after a force change), and,
+runs after `unlockPlayerWorldScene` and `lockPlayerWorldScene`, never after a force change), then,
+through `WorldSceneListSent` and 032's seam, to every player in the owner's home when it is loaded
+(the same broadcast's `getMyHomeWorld` step; a tag change in a big world takes the same path), and,
 for every force added or removed, one `SceneForceUnlockNotify` with `is_add` or one
 `SceneForceLockNotify` to every player of that scene (official `Scene::unlockForce` and
 `lockForce` through `notifyAllPlayer`; an unlock without `is_add` is the full list sent on entry,
@@ -1057,7 +1059,8 @@ pub fn change_level_tag(world: &mut World, scene_id: SceneId, tag: LevelTagId)
   turns them on through the same intent.
 - A tag op from a level tag list goes to the scene of that tag's own row (official keys the lists
   by scene); a tag with no row is skipped. Each scene whose tags changed gets one
-  `SceneDataNotify`, and the world one `PlayerWorldSceneInfoListNotify` (big worlds only).
+  `SceneDataNotify`, and the world one `PlayerWorldSceneInfoListNotify` (big worlds only), handed
+  on to the owner's loaded home as above.
 - `current_level_tags` is official `getCurLevelTagIdVec`: `OwnedWorld.level_tags` ascending,
   then, ascending, each `initial_level_tag_id_list` tag of 017's `LevelTagGroupsRow`s whose
   subgroup (017's `level_tag_subgroup`, official `getLevelTagSeriesGroupPair`) none of those
@@ -1908,3 +1911,15 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-21-2026] (19:50:02) The resend no longer waits for the owner's `ScenePresence`: guests still in a scene get
   the force notifies while the owner loads elsewhere, and the list skips only that owner. Test
   `a_force_change_reaches_the_scene_while_the_owner_is_between_scenes`, seen failing first.
+- [11-21-2026] (20:04:31) On `fix/world-scene-home-scene-list`: official
+  `broadcastPlayerWorldSceneInfoListNotify` sends the owner's list to its `PlayerWorld` and then to
+  every player in the owner's `HomeWorld` (`getMyHomeWorld`, skipped when null); a big world's
+  broadcast now emits `WorldSceneListSent`, which 032's seam runs in the owner's loaded home
+  (`in_home`, skipped quietly when unloaded). Not built: the list inside a home, on an unlock there
+  or in the home entry burst (official `HomeWorld::notifyWorldData` and `playerEnter` send each
+  entering player its own list). A player in a home is a `Guest`, so its `OwnedWorld` tag ops stay
+  dormant there and a list built in the home would carry only default tags; it needs those tag ops
+  carried into the home (a `Player` scope copy, or the owner's part decoded in its own home). Tests
+  `a_scene_list_resend_is_handed_on_for_the_owners_home` and the extended
+  `setting_a_scene_tag_notifies_the_scene_and_the_world`, seen failing first, and
+  `a_home_world_builds_no_scene_list_on_an_unlock`. Not run in-game (no home entry until 033).
