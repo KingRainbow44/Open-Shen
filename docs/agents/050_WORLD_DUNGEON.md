@@ -878,7 +878,9 @@ pub fn dungeon_exists(data: &ResourcePack, scene_id: SceneId, point_id: PointId,
   weekday lists it. Official reads the random part from the per-player record stored at the day's
   first entry info request; recomputing it differs only across the daily reset. Official's
   roster leg (`getDungeonRosterSet`) waits on the roster task: no 7.2 scene point is read for
-  `dungeonRosterList` yet, and the one roster point (scene 3 point 271) lists nothing either.
+  `dungeonRosterList` yet. Official admits roster 1's weekly pool at the one roster point (scene
+  3 point 271): dungeons 110-125 in pools 0-3, empty only in pools 4-6, so from the 2026-11-30
+  reset. Ours refuses them there with `RETCODE_NOT_FOUND_CONFIG` until the leg is built.
 - The seam (032's `dungeon.rs`) calls it before `dungeon_records::check_enter`, with the
   requester's own `QuestBook` (official `this->player_`, not the world owner), its
   `ScenePresence` scene (none is official's null scene, `RETCODE_FAIL`) and 057's
@@ -1129,7 +1131,8 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 - [x] `entry.rs`: `daily_entrances` for 032's `GetDailyDungeonEntryInfoReq`, with fixture and
   7.2 pack tests.
 - [ ] `entry.rs`: official's quest dungeons (after 058 exposes unfinished quests with their
-  `QUEST_CONTENT_ENTER_DUNGEON` point) and `dungeonRosterList` (`DungeonRosterConfigData`).
+  `QUEST_CONTENT_ENTER_DUNGEON` point) and `dungeonRosterList` (`DungeonRosterConfigData`),
+  and `dungeon_exists`'s roster leg (official `getDungeonRosterSet`).
 - [ ] `entry.rs`: the `prevDungeonId` filter once `079#dungeon-previous-difficulty-gates`
   recovers the values.
 - [x] Enter path: official `checkDungeonExists` on `PlayerEnterDungeonReq`; the dungeon must be
@@ -1363,6 +1366,7 @@ None.
   list with the weekday), run by the seam's `PlayerEnterDungeonReq` before
   `dungeon_records::check_enter` on the requester's scene and own quests; refused
   `NOT_FOUND_CONFIG`, no scene `FAIL`. No roster leg: no scene point reads `dungeonRosterList`
-  yet (the one 7.2 roster point, scene 3 point 271, lists nothing either). Tests in `entry.rs`
-  and `tests/pack.rs`, seen failing first. Seam 101's quest domain check is unticked, as its
-  entry now runs the new check. Not run in-game.
+  yet, so the one 7.2 roster point (scene 3 point 271) lists and admits nothing, while official
+  lists roster 1's weekly pool there (dungeons 110-125, empty only in pools 4-6). Tests in
+  `entry.rs` and `tests/pack.rs`, seen failing first. Seam 101's quest domain check is unticked,
+  as its entry now runs the new check. Not run in-game.
