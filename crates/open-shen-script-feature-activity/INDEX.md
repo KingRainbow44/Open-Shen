@@ -145,7 +145,9 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   `action_call` also run on a challenge fail; three points, a camp gadget in no suite), group 8
   left unloaded, one `SUMMER_TIME_2_8` activity with one push tip, an `EXPEDITION` whose
   challenge 1 is on group 7, two treasure seelie regions (one on group 7), an effigy, a slab and
-  a `MISTTRIAL` activity with their rows, a general gallery and a kill count challenge, seven
+  a `MISTTRIAL` activity with their rows, a `SEA_LAMP_2_4`, a `VINTAGE` with a present on group 7
+  and one on group 8, a `LUMINANCE_STONE_CHALLENGE` whose first stage's bundle is group 7's, a
+  general gallery and a kill count challenge, seven
   dungeons that can be put on the scene with an
   `ActivityDungeon`, one monster pool, operator calendar entries and the wall clock set by each
   test, the `Record` probe.
