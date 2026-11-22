@@ -9,6 +9,7 @@ use open_shen_feature_exploration::blossom::BlossomReads;
 use open_shen_feature_exploration::events::{
     AranaraStateChanged, CityLevelChanged, NotifyOfferingGroup,
 };
+use open_shen_feature_exploration::group_link::{self, GroupLinkReads};
 use open_shen_feature_exploration::groups::GroupRequest;
 use open_shen_feature_exploration::investigation::{self, MonsterListing};
 use open_shen_feature_exploration::{CityId, aranara, city, explore, request};
@@ -46,6 +47,14 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(notify_offering_group);
     r.on_intent(group_request);
     r.init_world(|world, _| world.insert_resource(blossom_reads()));
+    r.init_world(|world, _| world.insert_resource(group_link_reads()));
+    #[cfg(feature = "feature-activity")]
+    if r.has(open_shen_feature_activity::PLUGIN.name) {
+        r.init_world(|world, _| {
+            world.resource_mut::<GroupLinkReads>().open_schedule = activity_schedule;
+        });
+        r.on_event(activity_settled);
+    }
 }
 
 /// The quest crossing: city levels and Aranara states, the Aranara exec and the quest's reads.
@@ -112,6 +121,31 @@ fn blossom_reads() -> BlossomReads {
         can_register,
         show_level,
     }
+}
+
+fn group_link_reads() -> GroupLinkReads {
+    GroupLinkReads {
+        group_place,
+        ..GroupLinkReads::default()
+    }
+}
+
+#[cfg(feature = "feature-activity")]
+fn activity_schedule(world: &World, player: Entity, activity_id: u32) -> Option<u32> {
+    use open_shen_feature_activity::{ActivityId, record::Activities};
+    let record = world
+        .get::<Activities>(player)?
+        .get(ActivityId(activity_id))?;
+    record.is_open().then_some(record.schedule_id.0)
+}
+
+#[cfg(feature = "feature-activity")]
+fn activity_settled(world: &mut World, event: &open_shen_feature_activity::ActivitySettled) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let (activity_id, schedule_id) = (event.activity_id.0, event.schedule_id.0);
+    group_link::on_activity_settled(world, player, activity_id, schedule_id);
 }
 
 /// Official `findGroupInfoConfig`'s `pos`, from the scene's block list.

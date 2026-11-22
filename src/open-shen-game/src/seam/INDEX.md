@@ -104,7 +104,12 @@ and info hooks, and the moderation callout.
 - `exploration.rs`: Explore points from `ChestOpened` and `Gathered`, `GetInvestigationMonsterReq`,
   and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads` (`can_register_groups`) wiring;
   with player-quest, `CityLevelChanged` and `AranaraStateChanged` as quest triggers, the
-  `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`.
+  `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`; the
+  `GroupLinkReads` (with feature-activity, an open record's schedule) and `ActivitySettled`
+  unregistering the settled activity's group link bundles.
+  - [ ] **In-game:** with bundle 20160112 registered (see `console/INDEX.md`'s `grouplink`), run
+    `open-shen-cli activity calendar remove activity 2016001`; the camp's map mark near
+    `tp 2031 230 -686 3` goes away.
   - [x] **In-game:** open the handbook's Enemies tab; the list shows, and tracking an enemy marks
     it on the map.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
