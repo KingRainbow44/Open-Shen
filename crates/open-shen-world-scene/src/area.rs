@@ -272,6 +272,7 @@ pub fn scene_forces(world: &World, scene: Entity) -> BTreeSet<u32> {
     }
 
     let owner = world.resource::<WorldState>().owner;
+
     world
         .resource::<PlayerIndex>()
         .get(owner)
@@ -304,7 +305,6 @@ pub fn lock_instance_force(world: &mut World, scene: Entity, force: u32) -> bool
     if removed {
         send(world, in_scene(scene), lock_notify(force));
     }
-
     removed
 }
 
