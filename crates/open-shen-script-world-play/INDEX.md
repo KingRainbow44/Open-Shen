@@ -1,7 +1,7 @@
 # Index of `open-shen-script-world-play/`
 
-The binding crate for world-play (plan 053): the gallery and seal battle `ScriptLib` functions,
-bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
+The binding crate for world-play (plan 053): the gallery, seal battle and multistage `ScriptLib`
+functions, bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
 
 ## Notes
 
@@ -28,6 +28,17 @@ bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
     group reaching suite 2: no 7.2 quest data refreshes it there (079 quest accept data).
 - `src/lib.rs`: `PLUGIN` (`script-world-play`), the installer pushed into 046's `VmInstallers`
   after the core's.
+- `src/multistage.rs`: The multistage play and char amusement calls over world-play's
+  `multistage`: init, stage start and end, play end and values on the frame group's play; uid
+  values through `Scene::findGroup`; `CharAmusementMultistagePlaySwitchTeam`,
+  `CharAmusementUpdateScore` (always nil), `GetCharAmusementGalleryTarget` and
+  `GetCharAmusementMultistagePlayGalleryIdVec` by the key alone; official failure values.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1`; in
+    dungeon 5311 (scene 51008) group 251008007 inits play 1 with no
+    "ScriptLib.InitSceneMultistagePlay" line in the server log, the wait stage `WaitStage_1`
+    starts with a 40 second countdown, and the football minigame (gallery 28009) target reads
+    35 alone.
 - `src/seal.rs`: `StartSealBattle` on a seal gadget of the frame's own group, the table read as
   official `createBattle` (a missing `battle_type` is keep alive).
   - [ ] **In-game:** `prop player_world_level 0` (the wave of group 133001275 then spawns at
@@ -41,4 +52,5 @@ bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
 - `src/testing.rs`: Test harness: the owner in scene 3, control group 9 with a seal gadget, a
   plain gadget and revive point 901, six gallery rows (general, luminance stone, another scene,
   handball, coin collect, instable spray), two coin collect skills and one instable spray buff,
-  the `Record` probe.
+  char amusement stage 1 with its three levels and `put_amusement_context`, the multistage stage
+  event probes and the `Record` probe.
