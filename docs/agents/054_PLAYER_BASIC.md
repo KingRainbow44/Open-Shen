@@ -805,9 +805,14 @@ state. Rules:
   state, the count, `check_cost` on the primogems, then `check_grant` on the resin
   (`RESIN_EXCEED_LIMIT` past `hard_max`); then pay, count the purchase, grant. `buy` returns the
   resin held after it, which `BuyResinRsp.cur_value` carries on success only (official
-  `onBuyResinReq`). The handler is not registered: the base `BuyResinReq` has no command id and
-  the 7.2 one is unrecovered, so the type is no `Command`; a protocol repository mapping comes
-  first.
+  `onBuyResinReq`); `on_buy_resin` answers `BuyResinReq` (base 1774, 7.2 20545) that way. The
+  7.2 client checks before it sends the empty request (client static): the resin prop under its
+  limit, a purchase left (its price list's length less `cur_buy_count`) and the Primogems (201)
+  covering the price at `cur_buy_count`; each refusal is its own message and sends nothing. Its
+  `BuyResinRsp` handler reads only the retcode. The client prices the next purchase itself, so
+  `ResinChangeNotify.cur_buy_count`, which the login burst already sends, is all the map's resin
+  panel needs; in 7.2 it is field 9 and `next_add_timestamp` field 12 (the dump had them
+  swapped).
 - Gated by open state `OPEN_STATE_RESIN` (45, the official resin proxy's open state; the 7.2 row
   is `defaultState`) when the pack names it (`RESIN_OPENSTATE_OFF`). Regen follows the state too,
   as official `AutoRecoverItemProxy`: `on_changed` starts no deadline while it is closed
@@ -1314,6 +1319,7 @@ Unit tests, in the file they cover:
 - `resin.rs`: `regen_adds_one_per_interval_and_stops_at_the_cap`,
   `regen_after_eight_hours_offline_adds_sixty`, `resin_over_the_cap_never_regens`,
   `spending_below_the_cap_starts_a_deadline`, `buying_charges_the_next_price_in_the_list`,
+  `the_buy_request_answers_the_resin_held_on_success_only`,
   `buying_past_the_daily_limit_is_refused`, `the_regen_timer_adds_a_point_and_sends_the_change`,
   `spawn_catches_up_the_offline_regen_and_schedules_the_timer`,
   `a_grant_to_the_cap_stops_the_timer_and_a_payment_restarts_it`,
@@ -1368,8 +1374,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 - [ ] **In-game:** spend 20 original resin, wait eight minutes; the resin counter goes up by one
   and the timer under it restarts. Log out for sixteen minutes and back in; two more are added
   and the menu shows the regen timer at once.
-- [ ] **In-game:** buy resin with primogems from the resin menu; 60 resin is added and the price
-  shown for the next purchase rises to 100.
+- [ ] **In-game:** run `give 201 160` if the Primogems are under 50, open the map and click the
+  resin counter, then press Buy; resin rises by 60, Primogems drop by 50, and the panel shows 1
+  purchase made today with 100 as the next price.
+- [ ] **In-game:** buy resin six times in one day (`give 201 1000` first), then press Buy again;
+  the panel shows no purchases left and refuses with the client's own message, and the gate
+  trace shows no seventh `BuyResinReq`.
 - [ ] **In-game:** finish the born screen on a fresh account; the resin menu shows 200 original
   resin and no regen timer.
 - [ ] **In-game:** at adventure rank 2 or above, claim the rank 2 reward from the adventure rank
@@ -1448,7 +1458,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 - [ ] `resin.rs`: pure `regen` tests, timer tests on the `WallClock` with `fire_due`, then code
   (needs 055's `grant` and `pay`; stub them with `todo!()` until 055 lands).
   - [x] Regen, the wall timer, `on_changed`, `buy`, and the regen's stop and restart on
-    `OPEN_STATE_RESIN` with the opening gift. The `BuyResinReq` handler waits on its 7.2 id.
+    `OPEN_STATE_RESIN` with the opening gift.
+  - [x] The `BuyResinReq` handler, on its 7.2 id 20545.
 - [ ] `daily.rs`, `time.rs`: tests, then code and handlers.
 - [ ] `persist.rs`: golden test, then `BASIC`; `notify.rs`; `born.rs`.
 - [ ] Record the in-game items; run the full gate.
@@ -1831,3 +1842,13 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   resyncs the client; events still fire only for changed states. The official GM key is
   `OPENSTATE`, now cited so. Test seen failing first: the repeat call in
   `set_many_sends_one_update_notify_of_every_stored_state`.
+- [11-21-2026] (21:51:36) Human request on `feat/player-core-buy-resin`: the 7.2 client's map
+  Buy sent cmd 20545 with an empty body and got nothing. Client static: 20545 is `BuyResinReq`
+  (sent by the module that handles `ResinChangeNotify` and `BuyResinRsp`, after its own cap,
+  purchases-left and Primogem checks), `BuyResinRsp` is 3194 with retcode 6 and the resin 12,
+  and `ResinChangeNotify` reads the buy count at 9 and the deadline at 12, so the login burst
+  had been telling the panel the deadline as the buy count. The protocol repository maps and
+  pins all three; `on_buy_resin` answers with `buy` (test seen failing first:
+  `the_buy_request_answers_the_resin_held_on_success_only`). Cmd 27372 (body `6a 01 47`) is not
+  this flow: a request with a packed `repeated uint32` at 13, sent by another module from a
+  comma-separated id list. In-game checks unticked, not run.
