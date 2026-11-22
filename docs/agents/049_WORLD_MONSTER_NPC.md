@@ -532,7 +532,9 @@ impl SpawnRules { pub fn from_const_values(values: &ConstValues) -> Option<Self>
 
 /// On the scene root: official `env_animal_map_` and `env_zone_info_map_`; runtime only.
 #[derive(Component, Default)]
-pub struct SceneEnvAnimals { animals: Vec<Tracked>, zones: HashMap<usize, ZoneCount> }
+pub struct SceneEnvAnimals {
+    animals: Vec<Tracked>, zones: HashMap<usize, ZoneCount>, disabled: bool,
+}
 struct Tracked { entity: Entity, far_away_since_s: u64 }
 struct ZoneCount { last_refresh_s: u64, animals: u32 }
 /// On a spawned gadget, official `GadgetEnvAnimalComp::zone_index_`.
@@ -542,6 +544,9 @@ pub(crate) struct EnvAnimalZone(usize);
 /// 048's alive-time leave: official `onEnvAnimalTimeout` on the gadget's zone.
 pub(crate) fn release_zone(world: &mut World, gadget: Entity, scene: Entity);
 fn release(zones: &mut HashMap<usize, ZoneCount>, index: usize);
+/// Official `setIsEnableRefreshEnvAnimal` and `clearEnvAnimals`, for 053's switch.
+pub fn enable_scene_env_animals(world: &mut World, scene: Entity, enabled: bool);
+pub fn clear_scene_env_animals(world: &mut World, scene: Entity);
 
 impl ZoneCount { fn admit(&mut self, now_s: u64, refresh_time_s: u32, max: u32) -> bool; }
 fn group_avatars(avatars: &[Vec3], distance_m: f32) -> Vec<Vec<usize>>;
@@ -599,11 +604,18 @@ fn excludes(names: &str, climate: ClimateType) -> bool;
   that zone's count (never below 0) before it leaves, so the zone refills before its
   `refresh_time`. Official skips index 0, its unset value, so the file's first zone never gets a
   slot back; monsters never do (only `GadgetEnvAnimalComp` has the index).
+- Switch (official `setIsEnableRefreshEnvAnimal`, `clearEnvAnimals`, behind 053's
+  `SwitchSceneEnvAnimal`): `enable_scene_env_animals(world, scene, enabled)` sets a flag on
+  `SceneEnvAnimals` (enabled by default) and a disabled scene skips its whole pass, monster
+  timeouts included. `clear_scene_env_animals(world, scene)` sends every tracked animal still
+  there off with `VISION_MISS` (a monster with its weapons and summons) and empties the list;
+  the zone counts stay, as official.
 - Not built: `onWeatherChange` (a weather change makes a gadget whose climate is now excluded
-  escape), the fireworm blink, `SwitchSceneEnvAnimal` (053, the on/off switch), the zone counts'
-  save (`SceneEnvAnimalCompBin`), and official's `VISION_MEET` appear (spawns go out as `BORN`).
+  escape), the fireworm blink, the zone counts' save (`SceneEnvAnimalCompBin`), and official's
+  `VISION_MEET` appear (spawns go out as `BORN`).
 - Tests: the rules' slots, `admit`, `release`, `group_avatars`, `count_by_group`,
-  `candidates`, `ring_point` and `excludes` as plain functions. The pass and the spawns are in-game checks.
+  `candidates`, `ring_point` and `excludes` as plain functions; the disabled pass and the clear
+  on a test world. The pass and the spawns are in-game checks.
 
 ### World spawns overlay (`world_spawns.rs`)
 
@@ -926,8 +938,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `SetPlatformPointArray` on a monster.
 - [x] 046: `PLATFORM_ARRIVAL` from `ClientScriptEventNotify` on a monster with a route.
 - [x] M8: the scene env animal spawner (`SceneEnvAnimalComp`) on the pack's 7.1-era zones.
-- [ ] Scene env animals: `onWeatherChange`, the fireworm blink, 053's `SwitchSceneEnvAnimal`
-  and the zone counts' save.
+- [x] Scene env animals: the switch behind 053's `SwitchSceneEnvAnimal`.
+- [ ] Scene env animals: `onWeatherChange`, the fireworm blink and the zone counts' save.
 - [x] `equip_parts.rs` (S2 of 045): the three executors with their test.
 - [ ] Monster and equip part weapons get their props and HP at spawn (048's weapon props task).
 - [ ] Weapons follow their monster's authority: `spawn_monster`'s weapons start on the monster's

@@ -20,7 +20,7 @@ use tracing::{debug, warn};
 
 use crate::client::in_bounds;
 use crate::env_animal::far_away_due;
-use crate::gadget::{DIE, GadgetSpawn, Interactable, notify_dead, spawn_gadget};
+use crate::gadget::{DIE, GadgetSpawn, Interactable, MISS, notify_dead, spawn_gadget};
 use crate::monster::{Monster, MonsterSpawn, leaving_with, spawn_monster};
 
 const REFRESH: &str = "CONST_VALUE_ENV_ANIMAL_REFRESH";
@@ -100,6 +100,13 @@ fn refresh(world: &mut World, _: Fired) {
 }
 
 fn refresh_scene(world: &mut World, rules: &SpawnRules, scene: Entity) {
+    if world
+        .get::<SceneEnvAnimals>(scene)
+        .is_some_and(|held| held.disabled)
+    {
+        return;
+    }
+
     let players = players_in(world, scene);
     if players.is_empty() {
         return;
@@ -316,11 +323,47 @@ fn draw(
     )
 }
 
+/// Official `setIsEnableRefreshEnvAnimal`: a disabled scene skips its whole pass.
+pub fn enable_scene_env_animals(world: &mut World, scene: Entity, enabled: bool) {
+    match world.get_mut::<SceneEnvAnimals>(scene) {
+        Some(mut held) => held.disabled = !enabled,
+        None => {
+            let held = SceneEnvAnimals {
+                disabled: !enabled,
+                ..SceneEnvAnimals::default()
+            };
+            world.entity_mut(scene).insert(held);
+        }
+    }
+}
+
+/// Official `clearEnvAnimals`: every tracked animal leaves with `VISION_MISS`; zone counts stay.
+pub fn clear_scene_env_animals(world: &mut World, scene: Entity) {
+    let Some(mut held) = world.get_mut::<SceneEnvAnimals>(scene) else {
+        return;
+    };
+    let tracked = std::mem::take(&mut held.animals);
+
+    let mut leaving = Vec::new();
+    for animal in tracked {
+        if world.get_entity(animal.entity).is_err() {
+            continue;
+        }
+        if world.get::<Monster>(animal.entity).is_some() {
+            leaving.extend(leaving_with(world, animal.entity));
+        } else {
+            leaving.push(animal.entity);
+        }
+    }
+    despawn_entities(world, &leaving, MISS);
+}
+
 /// On the scene root: official `env_animal_map_` and `env_zone_info_map_`; runtime only.
 #[derive(Component, Default, Debug)]
 pub struct SceneEnvAnimals {
     animals: Vec<Tracked>,
     zones: HashMap<usize, ZoneCount>,
+    disabled: bool,
 }
 
 /// On a scene-spawned gadget: the file index of the zone it took a slot of.
@@ -458,9 +501,11 @@ fn excludes(names: &str, climate: ClimateType) -> bool {
 mod tests {
     use std::collections::BTreeMap;
 
+    use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
     use open_shen_resources::ConstValueRow;
 
     use super::*;
+    use crate::testing::{BUTTERFLY, Harness, LIZARD, OWNER};
 
     const RAIN: ClimateType = ClimateType(3);
     const THUNDERSTORM: ClimateType = ClimateType(4);
@@ -580,6 +625,109 @@ mod tests {
         assert_eq!(zones[&3], held(0));
         assert_eq!(zones[&4], held(0));
         assert!(!zones.contains_key(&9));
+    }
+
+    const RULES: SpawnRules = SpawnRules {
+        interval_s: 6,
+        min_radius_m: 5,
+        max_radius_m: 40,
+        far_after_s: 5,
+        max_in_scene: 200,
+        group_distance_m: 50,
+        group_max: 6,
+    };
+
+    /// A big world with the owner at 100 0 100 and the scene tracking `animals`.
+    fn tracking(harness: &mut Harness, animals: &[Entity]) -> Entity {
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        let held = SceneEnvAnimals {
+            animals: animals
+                .iter()
+                .map(|&entity| Tracked {
+                    entity,
+                    far_away_since_s: 1,
+                })
+                .collect(),
+            zones: HashMap::from([(
+                3,
+                ZoneCount {
+                    last_refresh_s: 1,
+                    animals: 1,
+                },
+            )]),
+            ..SceneEnvAnimals::default()
+        };
+        harness.world.entity_mut(scene).insert(held);
+        scene
+    }
+
+    fn lizard(harness: &mut Harness, scene: Entity) -> Entity {
+        let spawn = MonsterSpawn {
+            entity: None,
+            scene,
+            monster_id: LIZARD,
+            pos: Vec3::new(900.0, 0.0, 900.0),
+            rot: Vec3::ZERO,
+            level: 1,
+            born: MonsterBornType::DEFAULT,
+            script: None,
+        };
+        spawn_monster(&mut harness.world, spawn).unwrap()
+    }
+
+    #[test]
+    fn a_disabled_scene_runs_no_pass_until_enabled_again() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let animal = lizard(&mut harness, scene);
+        tracking(&mut harness, &[animal]);
+
+        enable_scene_env_animals(&mut harness.world, scene, false);
+        refresh_scene(&mut harness.world, &RULES, scene);
+        assert!(harness.world.get_entity(animal).is_ok());
+
+        enable_scene_env_animals(&mut harness.world, scene, true);
+        refresh_scene(&mut harness.world, &RULES, scene);
+        assert!(harness.world.get_entity(animal).is_err());
+    }
+
+    #[test]
+    fn clearing_sends_every_tracked_animal_off_with_a_miss_and_keeps_the_zone_counts() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let animal = lizard(&mut harness, scene);
+        let spawn = GadgetSpawn {
+            entity: None,
+            scene,
+            gadget_id: BUTTERFLY,
+            pos: Vec3::new(110.0, 0.0, 100.0),
+            rot: Vec3::ZERO,
+            born: GadgetBornType::NONE,
+            state: 0,
+            interact: Interactable::Enabled,
+            owner: None,
+            script: None,
+            level: 1,
+        };
+        let butterfly = spawn_gadget(&mut harness.world, spawn).unwrap();
+        tracking(&mut harness, &[animal, butterfly]);
+        harness.sent::<SceneEntityDisappearNotify>();
+
+        clear_scene_env_animals(&mut harness.world, scene);
+        harness.settle();
+
+        assert!(harness.world.get_entity(animal).is_err());
+        assert!(harness.world.get_entity(butterfly).is_err());
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert!(!gone.is_empty());
+        assert!(
+            gone.iter()
+                .all(|(_, notify)| notify.disappear_type == VisionType::MISS)
+        );
+        let held = harness.world.get::<SceneEnvAnimals>(scene).unwrap();
+        assert!(held.animals.is_empty());
+        assert_eq!(held.zones[&3].animals, 1);
     }
 
     #[test]
