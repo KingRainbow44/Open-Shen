@@ -54,6 +54,9 @@ const GROUP_LOAD_MULTI: u32 = 2;
 const HOURS_PER_DAY: u64 = 24;
 const MINUTES_PER_HOUR: u64 = 60;
 
+/// A guess: the init suite of a group lives in the Lua we lack (079).
+const UNLISTED_NPC_SUITE: u32 = 1;
+
 /// `[game.groups]`.
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct GroupLoadConfig {
@@ -1151,13 +1154,13 @@ pub(crate) fn on_scene_enter_done(world: &mut World, done: &SceneEnterDone) {
     let Some(player) = world.resource::<PlayerIndex>().get(done.uid) else {
         return;
     };
-    let Some(scene) = world
+    let Some((scene, scene_id)) = world
         .get::<ScenePresence>(player)
-        .map(|presence| presence.scene)
+        .map(|presence| (presence.scene, presence.scene_id))
     else {
         return;
     };
-    let group_map = world
+    let mut group_map: BTreeMap<u32, u32> = world
         .resource::<GroupIndex>()
         .of_scene(scene)
         .into_iter()
@@ -1171,11 +1174,32 @@ pub(crate) fn on_scene_enter_done(world: &mut World, done: &SceneEnterDone) {
             (id.0, suite)
         })
         .collect();
+    for (group, suite) in unlisted_npc_born_groups(world, scene_id) {
+        group_map.entry(group).or_insert(suite);
+    }
     let notify = GroupSuiteNotify {
         group_map,
         ..GroupSuiteNotify::default()
     };
     send(world, Recipient::Player(done.uid), notify);
+}
+
+/// Born groups no block lists: only official has their Lua, so the client hears suite 1.
+fn unlisted_npc_born_groups(world: &World, scene_id: SceneId) -> Vec<(u32, u32)> {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(born) = data.scene().npc_born.get(&scene_id) else {
+        return Vec::new();
+    };
+    let scripts = world.get_resource::<SceneScripts>();
+    let listed = scripts.and_then(|scripts| scripts.0.get(&scene_id));
+    born.suites
+        .iter()
+        .filter(|(group, suites)| {
+            suites.contains(&UNLISTED_NPC_SUITE)
+                && !listed.is_some_and(|scene| scene.entries.contains_key(group))
+        })
+        .map(|(group, _)| (group.0, UNLISTED_NPC_SUITE))
+        .collect()
 }
 
 fn active_viewers(world: &World, scene: Entity) -> Vec<Uid> {
@@ -1366,6 +1390,32 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, Recipient::Player(OWNER));
         assert_eq!(sent[0].1.group_map, [(2, 1)].into_iter().collect());
+    }
+
+    #[test]
+    fn scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one() {
+        let setup = Setup {
+            groups: &[(2, NEAR, NPC), (3, FAR, NPC)],
+            npc_born: &[(2, &[1]), (3, &[1]), (7001, &[1, 2]), (7002, &[2])],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        harness.load(scene, 2);
+        harness.enter(OWNER, scene, NEAR);
+        harness.sent::<GroupSuiteNotify>();
+        emit(
+            &mut harness.world,
+            SceneEnterDone {
+                uid: OWNER,
+                scene_id: BIG_WORLD,
+            },
+        );
+        harness.settle();
+        let sent = harness.sent::<GroupSuiteNotify>();
+        assert_eq!(sent.len(), 1);
+        let expected = [(2, 1), (7001, 1)].into_iter().collect();
+        assert_eq!(sent[0].1.group_map, expected);
     }
 
     #[test]
