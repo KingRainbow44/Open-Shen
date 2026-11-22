@@ -10,11 +10,11 @@ use open_shen_player_core::team::lock;
 use open_shen_proto::game::dungeon_settle_notify::Detail;
 use open_shen_proto::game::{TowerEnterLevelReq, TowerEnterLevelRsp};
 use open_shen_resources::TowerTables;
-use open_shen_types::{PointId, Retcode, SceneId};
+use open_shen_types::{Guid, PointId, Retcode, SceneId, Uid};
 use open_shen_world_combat::BuffId;
 use open_shen_world_dungeon::{
     DungeonLeft, DungeonOutcome, DungeonSettled, StarCond, TowerEnterFailed, TowerLevelPlan,
-    TowerOutcome, TowerRun, dungeon_of, tower,
+    TowerOutcome, TowerRun, TowerTeamSetUp, dungeon_of, tower,
 };
 use open_shen_world_scene::enter::ScenePresence;
 use tracing::{debug, warn};
@@ -24,6 +24,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(select_tower_buff);
     r.on_intent(surrender_tower_level);
     r.on_event(tower_enter_failed);
+    r.on_event(tower_team_set_up);
     r.on_event(dungeon_left);
 }
 
@@ -57,7 +58,7 @@ fn level_plan(
         buffs,
         stars,
         monster_level: intent.monster_level,
-        teams: Vec::new(),
+        teams: intent.teams.clone(),
     }
 }
 
@@ -97,18 +98,7 @@ fn enter_tower_level(
     let plan = level_plan(data.tower(), intent, entry_point);
 
     let team = intent.teams.first().cloned().unwrap_or_default();
-    let ours = world.get::<TowerTeamLocked>(player).is_some();
-    if ours || !lock::is_locked(world, player) {
-        match lock::lock_guids(world, player, &team) {
-            Ok(()) => {
-                world.entity_mut(player).insert(TowerTeamLocked);
-            }
-            Err(retcode) => warn!(
-                "{} enters the tower with their own team: {retcode:?}",
-                intent.uid
-            ),
-        }
-    }
+    lock_team(world, player, intent.uid, &team);
     tower::enter_level(world, player, plan).map_err(|error| {
         debug!(
             "{} cannot enter tower level {}: {error}",
@@ -117,6 +107,27 @@ fn enter_tower_level(
         error.retcode()
     })?;
     Ok(())
+}
+
+/// A quest lock already held is left alone, as at entry.
+fn lock_team(world: &mut World, player: Entity, uid: Uid, team: &[Guid]) {
+    let ours = world.get::<TowerTeamLocked>(player).is_some();
+    if !ours && lock::is_locked(world, player) {
+        return;
+    }
+    match lock::lock_guids(world, player, team) {
+        Ok(()) => {
+            world.entity_mut(player).insert(TowerTeamLocked);
+        }
+        Err(retcode) => warn!("{uid} keeps their own team in the tower: {retcode:?}"),
+    }
+}
+
+/// 050's `set_up_team` moved the player; the next tower team takes the field.
+fn tower_team_set_up(world: &mut World, set_up: &TowerTeamSetUp) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(set_up.uid) {
+        lock_team(world, player, set_up.uid, &set_up.guids);
+    }
 }
 
 fn select_tower_buff(world: &mut World, intent: SelectTowerBuff) {
@@ -200,7 +211,7 @@ pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Opti
 mod tests {
     use open_shen_feature_tower::{TowerBuffId, TowerFloorId};
     use open_shen_resources::{Table, TowerBuffRow, TowerCond, TowerLevelRow};
-    use open_shen_types::{DungeonId, Uid};
+    use open_shen_types::DungeonId;
     use open_shen_world_dungeon::FailReason;
     use open_shen_world_group::challenge::ChallengeIndex;
 
@@ -238,7 +249,7 @@ mod tests {
             level_id: 101,
             dungeon_id: DungeonId(3310),
             enter_point_id: 0,
-            teams: Vec::new(),
+            teams: vec![vec![Guid(7)], vec![Guid(8)]],
             buffs: vec![TowerBuffId(4), TowerBuffId(99)],
             monster_level: 24,
         }
@@ -257,6 +268,7 @@ mod tests {
         assert_eq!(plan.stars, [left_time]);
         assert_eq!((plan.attempt, plan.monster_level), (3, 24));
         assert_eq!((plan.floor_id, plan.dungeon_id), (1001, DungeonId(3310)));
+        assert_eq!(plan.teams, [vec![Guid(7)], vec![Guid(8)]]);
     }
 
     #[test]
