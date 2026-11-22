@@ -1010,7 +1010,7 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
 - [ ] Stage B `MIST_TRIAL` and `EFFIGY_CHALLENGE_V2`, with 062's activity state and excels.
 - [x] `multistage/` base and the char amusement kind, for 053 batch 12.
-- [ ] `MultistageEnded`, with the first kind that calls the dungeon's `onMultistagePlayEnd`
+- [x] `MultistageEnded`, with the first kind that calls the dungeon's `onMultistagePlayEnd`
   (mechanicus, chess, Irodori).
 - [x] The mechanicus kind's init, building points and monster pool, for 053 batch 19.
 - [ ] The mechanicus stages, value setters and foundations, and the chess kind with 062's
@@ -1082,3 +1082,7 @@ None.
 - [11-22-2026] (10:22:44) Built the mechanicus kind (`multistage/mechanicus.rs`) for 053 batch 19:
   init by its param table, building points, the monster pool; `init` takes the init's param
   table. Tests seen failing first. Chess stays unbuilt (062).
+- [11-22-2026] (11:11:56) Review fixes on `feat/script-tower-defense-bindings`: a mechanicus play's
+  end feeds 050's `MultistageEnded` (group, play index, success; the row's force success) to its
+  dungeon, as official `onEnd`. Tests seen failing first. No in-game check: no 7.2 script inits
+  type 1.
