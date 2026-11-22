@@ -567,7 +567,7 @@ pub fn record(world: &mut World, player: Entity, push_tips_id: u32) -> Result<()
   `gmtoff` being 054's `DailyRules`: `boundaries_crossed(begin, now) + 1`, 0 while `now` is
   before the begin. Official does not stop at the end, nor does this.
 - `record` finds the `NewActivityPushTipsConfigData` row (017), then the row's activity record,
-  which must be opening (official `isOpening`, settled included); a tip already recorded is
+  which must be opening and not settled (official `isOpening` and `isSettled`); a tip already recorded is
   refused (official's duplicate `emplace`). A new tip goes on `ActivityRecord::push_tips` and
   the player gets the activity's `ActivityInfoNotify`, whose info lists every recorded tip in
   `activity_push_tips_data_list` with state `START`. Official sends `ActivityPushTipsInfoNotify`
