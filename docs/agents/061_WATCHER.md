@@ -1106,3 +1106,14 @@ None.
   and `take_reward` are public so 067's `ViewCodexReq` can read and pay tutorials.
 - [11-21-2026] (17:59:29) `PushTips::iter` (every held tip and its state, ascending id) is public
   for 067's spawn tutorial backfill.
+- [11-21-2026] (18:56:06) Design for `TRIGGER_UNLOCK_TRANS_POINT`, official 3.4
+  `UnlockTransPointWatcher` (`player/watcher/watcher.cpp`), a refreshable `Server` entry on
+  `PointUnlocked`. Params, read off the data shape since 3.4 has no parser for them: p0 the city
+  (0 for any), p1 `is_normal`, p2 the level 1 areas (empty for any). A fresh unlock counts one
+  when the point is a `SceneTransPoint` or derived kind whose `areaId` passes the city
+  (`CityConfigData`) and area filters; `is_normal` also wants the plain `SceneTransPoint` class
+  with type `NORMAL`, so statues and domains stay out. The refresh counts the recorded unlocks of
+  the city scenes (a city's level 1 areas' scenes) and raises the watcher to that count; the live
+  event reads no scene. Tests: each filter, both kinds kept out, the refresh and its scenes. Unlock
+  wiring is unchanged (054's `unlock_point` already emits `PointUnlocked` for
+  `UnlockTransPointReq`). In-game: achievement 80031 (23 Mondstadt waypoints).
