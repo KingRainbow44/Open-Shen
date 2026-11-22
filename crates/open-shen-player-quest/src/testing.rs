@@ -43,8 +43,8 @@ use crate::intent::{
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_resources::{
-    BargainRow, GivingMethod, GivingRow, GivingTables, TalkExec, TalkExecType, TalkRow, TalkTables,
-    TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow,
+    BargainRow, GivingMethod, GivingRow, GivingTables, GivingType, TalkExec, TalkExecType, TalkRow,
+    TalkTables, TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow,
 };
 use open_shen_types::{DropId, GroupId, TalkId};
 
@@ -195,6 +195,8 @@ pub(crate) const GIVE_EXACT: u32 = 9301;
 pub(crate) const GIVE_RESET: u32 = 9302;
 /// One `MATERIAL`, kept, yet repeatable: official refuses it.
 pub(crate) const GIVE_KEEP: u32 = 9303;
+/// A gadget giving of one `MATERIAL`, taken.
+pub(crate) const GIVE_GADGET: u32 = 9304;
 /// Sells `MATERIAL` for 100 to 200, mood 80 to 90, space 50, failed under mood 30.
 pub(crate) const BARGAIN: u32 = 93;
 /// City 1 opens on `DAILY_CITY_QUEST`; the first refresh issues both daily tasks.
@@ -796,6 +798,10 @@ fn test_givings() -> GivingTables {
         giving(GIVE_EXACT, 2, true, false),
         giving(GIVE_RESET, 1, true, true),
         giving(GIVE_KEEP, 1, false, true),
+        GivingRow {
+            giving_type: GivingType::Gadget,
+            ..giving(GIVE_GADGET, 1, true, false)
+        },
     ];
     GivingTables {
         givings: Table::from_rows("givings", givings).unwrap(),
