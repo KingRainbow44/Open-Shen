@@ -6,10 +6,11 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{WidgetCoolDownData, WidgetCoolDownNotify};
 use open_shen_resources::WidgetTables;
-use open_shen_types::{PermissionNode, PermissionSet, Retcode, UnixMillis};
+use open_shen_types::{ItemId, PermissionNode, PermissionSet, Retcode, UnixMillis};
 use tracing::debug;
 
-use crate::config::CdGroupId;
+use crate::config::{CdGroupId, WidgetConfig};
+use crate::kind::WidgetKind;
 use crate::send_to;
 
 /// Lets `is_force_ignore_cd` skip the cooldown check.
@@ -136,11 +137,30 @@ pub fn start_and_notify(world: &mut World, player: Entity, group: CdGroupId, out
     send_to(world, player, notify);
 }
 
+/// Official `setClientDetectorCoolDownResult`: `NOT_FOUND_CONFIG` unless the widget detects.
+pub fn set_detector_result(
+    world: &mut World,
+    player: Entity,
+    material: ItemId,
+    outcome: UseOutcome,
+) -> Result<(), Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let config = WidgetConfig::find(&data, material)
+        .filter(|config| config.kind == Some(WidgetKind::ClientDetector))
+        .ok_or(Retcode::NOT_FOUND_CONFIG)?;
+    start_and_notify(world, player, config.group, outcome);
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::CdGroupRow;
 
     use super::*;
+    use crate::testing::{
+        CLIENT_DETECTOR, CLIENT_DETECTOR_GROUP, DETECTOR, Harness, NOW as LOGIN, PLAIN, UNRESOLVED,
+    };
 
     const GROUP: CdGroupId = CdGroupId(1);
     const NOW: UnixMillis = UnixMillis(1_000_000);
@@ -202,6 +222,49 @@ mod tests {
             DEFAULT_SUCCESS
         );
         assert_eq!(duration(&tables, unknown, UseOutcome::Fail), DEFAULT_FAIL);
+    }
+
+    #[test]
+    fn a_detector_result_starts_the_detector_group_with_its_outcome() {
+        let mut harness = Harness::new();
+
+        let result = set_detector_result(
+            &mut harness.world,
+            harness.player,
+            CLIENT_DETECTOR,
+            UseOutcome::Fail,
+        );
+
+        assert_eq!(result, Ok(()));
+        let group = CdGroupId(CLIENT_DETECTOR_GROUP);
+        let cd = harness.world.get::<Cooldowns>(harness.player).unwrap();
+        let entry = cd.groups[&group];
+        assert_eq!((entry.last_use, entry.outcome), (LOGIN, UseOutcome::Fail));
+        let [notify] = harness
+            .sent_of::<WidgetCoolDownNotify>()
+            .try_into()
+            .unwrap();
+        let [data] = notify.group_cool_down_data_list.try_into().unwrap();
+        assert_eq!((data.id, data.cool_down_time), (group.0, LOGIN.0 + 5_000));
+        assert!(!data.is_success);
+    }
+
+    #[test]
+    fn a_detector_result_for_a_widget_that_is_no_detector_is_not_found() {
+        let mut harness = Harness::new();
+
+        for material in [DETECTOR, PLAIN, UNRESOLVED] {
+            let result = set_detector_result(
+                &mut harness.world,
+                harness.player,
+                material,
+                UseOutcome::Success,
+            );
+            assert_eq!(result, Err(Retcode::NOT_FOUND_CONFIG), "{material:?}");
+        }
+        let cd = harness.world.get::<Cooldowns>(harness.player);
+        assert!(cd.is_none_or(|cd| cd.groups.is_empty()));
+        assert!(harness.sent_of::<WidgetCoolDownNotify>().is_empty());
     }
 
     #[test]

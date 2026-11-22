@@ -8,10 +8,10 @@ use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
-    AvatarTables, CdGroupRow, HealMaterials, ItemTables, MaterialRow, ResourcePack, Table,
-    WeaponTables, WidgetOccupyTag, WidgetRow, WidgetTables,
+    AvatarTables, CaptureRow, CaptureTag, CdGroupRow, HealMaterials, ItemTables, MaterialRow,
+    MonsterTables, ResourcePack, Table, WeaponTables, WidgetOccupyTag, WidgetRow, WidgetTables,
 };
-use open_shen_types::{GadgetId, ItemCount, ItemId, ItemType, SceneId, Uid, UnixMillis};
+use open_shen_types::{GadgetId, ItemCount, ItemId, ItemType, MonsterId, SceneId, Uid, UnixMillis};
 
 use crate::ApplyWidgetEffect;
 use crate::slot::WidgetSlots;
@@ -25,6 +25,12 @@ pub(crate) const BUILDER: ItemId = ItemId(220017);
 pub(crate) const BUILDER_GADGET: GadgetId = GadgetId(70500014);
 pub(crate) const BUILDER_GROUP: u32 = 7;
 pub(crate) const DETECTOR: ItemId = ItemId(220001);
+pub(crate) const CLIENT_DETECTOR: ItemId = ItemId(220003);
+pub(crate) const CLIENT_DETECTOR_GROUP: u32 = 2;
+/// Tags 1001 and 1003, beside a 0 slot.
+pub(crate) const CAPTURE_NET: ItemId = ItemId(220043);
+/// Capture tags 1001 and 1002.
+pub(crate) const CRAB: MonsterId = MonsterId(28030301);
 pub(crate) const COLLECTOR: ItemId = ItemId(220004);
 pub(crate) const SEELIE: ItemId = ItemId(220014);
 pub(crate) const SEELIE_ABILITY: &str = "DynamicAbility_Toys_Seelie03";
@@ -102,6 +108,18 @@ fn widget_tables() -> WidgetTables {
             &[ActionPanel, FlyAttach],
         )
     };
+    let client_detector = row(
+        CLIENT_DETECTOR,
+        "ConfigWidgetClientDetector",
+        CLIENT_DETECTOR_GROUP,
+        &[ActionPanel],
+    );
+    let capture_net = WidgetRow {
+        type_name: "ConfigWidgetToyCaptureAnimal".to_owned(),
+        legacy_type: None,
+        capture_tag_array: vec![1001, 0, 1003],
+        ..row(CAPTURE_NET, "", 22, &[ActionPanel])
+    };
     let ring = row(RING, "ConfigWidgetMiracleRing", 20, &[ActionPanel]);
     let unresolved = WidgetRow {
         legacy_type: None,
@@ -159,6 +177,8 @@ fn widget_tables() -> WidgetTables {
         background,
         weather_wizard,
         lunch_box,
+        client_detector,
+        capture_net,
     ];
     let mut tables: WidgetTables = rows.into_iter().collect();
     let group = |success_s, fail_s| CdGroupRow {
@@ -168,6 +188,7 @@ fn widget_tables() -> WidgetTables {
     };
     tables.cd_groups.extend([
         (1, group(300.0, 5.0)),
+        (CLIENT_DETECTOR_GROUP, group(30.0, 5.0)),
         (3, group(2.0, 0.0)),
         (BUILDER_GROUP, group(120.0, 0.0)),
         (9, group(100.0, 0.0)),
@@ -178,6 +199,7 @@ fn widget_tables() -> WidgetTables {
         (19, group(1.0, 0.0)),
         (20, group(5.0, 0.0)),
         (21, group(1.0, 0.0)),
+        (22, group(5.0, 0.0)),
     ]);
     tables
 }
@@ -203,6 +225,15 @@ pub(crate) fn test_pack() -> ResourcePack {
         ..ItemTables::default()
     });
     pack.set_widget(widgets);
+    let tag = |capture_type| CaptureTag { capture_type };
+    let crab = CaptureRow {
+        monster_id: CRAB,
+        tags: vec![tag(1001), tag(1002), tag(0)],
+    };
+    pack.set_monster(MonsterTables {
+        captures: Table::from_rows("captures", vec![crab]).unwrap(),
+        ..MonsterTables::default()
+    });
     pack
 }
 
