@@ -10,7 +10,7 @@ use crate::ids::{ActivityId, ExhibitionId, ExhibitionSeriesId};
 use crate::proto::{ExhibitionBin, ExhibitionsCompBin};
 use crate::record::Activities;
 
-/// Official `PlayerExhibitionExcelConfig`'s Lua keys, server-only; read from 7.2 scripts (079).
+/// Official `PlayerExhibitionExcelConfig`'s Lua keys, server-only; read from 7.2 scripts.
 const LUA_KEYS: &[(&str, u32)] = &[
     ("Activity_SummerTimeV2_BoatRace_Guide1", 11_405_108),
     ("Activity_SummerTimeV2_BoatRace_Guide2", 11_405_109),
@@ -29,7 +29,7 @@ const LUA_KEYS: &[(&str, u32)] = &[
 /// `SUMMER_TIME_2_8`, the one activity whose watchers read series 11401 to 11405.
 const SUMMER_TIME_2_8: ActivityId = ActivityId(2014);
 
-/// Official `ExhibitionSeriesExcelConfig`, server-only; recovered as 062 describes (079).
+/// Official `ExhibitionSeriesExcelConfig`, server-only; kinds from key prefixes and watchers.
 const SERIES: &[(u32, SeriesKind)] = &[
     (11401, SeriesKind::Activity(SUMMER_TIME_2_8)),
     (11402, SeriesKind::Activity(SUMMER_TIME_2_8)),
