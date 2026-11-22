@@ -112,7 +112,7 @@ and info hooks, and the moderation callout.
   scene's forces of player-core's `SceneProgress`), written for the player on `Spawned` (empty
   without `SceneProgress`) and on its `SceneUnlocked`, `SceneLocked` and `ForceChanged`, only when
   changed.
-  - [ ] **In-game:** on an account where scene 101 is still locked, open the map; its scene
+  - [x] **In-game:** on an account where scene 101 is still locked, open the map; its scene
     switch shows world scene 101 locked or does not offer it. `quest accept 7514807 --force`, then
     `quest finish 7514807` (its finish exec is `UNLOCK_PLAYER_WORLD_SCENE` 101); open the map, and
     its scene switch offers world scene 101, whose map opens. Relog; the map still offers it.

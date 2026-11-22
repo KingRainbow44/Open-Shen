@@ -39,7 +39,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   - [x] **In-game:** type `tp 1564 255 -1636 3 @<uid>`, pick the worktop option on the seal of
     group 133001106, and type `killall 133001275 @<uid>` as each wave appears; every kill raises
     the seal's count, it reaches 10 of 10 and the seal opens.
-  - [ ] **In-game:** use every team member's burst so all four burst icons are empty, then type
+  - [x] **In-game:** use every team member's burst so all four burst icons are empty, then type
     `energy @<uid>`; the reply says `filled the energy of 4 avatars` and every burst icon is
     full, the current avatar's burst castable at once.
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
