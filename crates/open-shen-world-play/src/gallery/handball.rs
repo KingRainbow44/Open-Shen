@@ -75,7 +75,7 @@ mod tests {
     use open_shen_proto::game::SceneGalleryInfoNotify;
 
     use super::*;
-    use crate::gallery::start;
+    use crate::gallery::{GalleryStage, StopReason, start};
     use crate::testing::*;
 
     fn started(harness: &mut Harness, id: crate::gallery::GalleryId) -> Entity {
@@ -130,5 +130,21 @@ mod tests {
         let refused = set_ball(&mut harness.world, gallery, Vec3::ZERO, Vec3::ZERO);
 
         assert_eq!(refused, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_ball_is_refused_on_a_stopped_handball_gallery() {
+        let mut harness = Harness::new();
+        let gallery = started(&mut harness, HANDBALL);
+        let mut held = harness.world.get_mut::<Gallery>(gallery).unwrap();
+        held.stage = GalleryStage::Stopped(StopReason::LuaSuccess);
+
+        let refused = set_ball(&mut harness.world, gallery, Vec3::ZERO, Vec3::ZERO);
+        harness.settle();
+
+        assert_eq!(refused, Err(Retcode::FAIL));
+        let ball = harness.world.get::<HandballBall>(gallery).unwrap();
+        assert_eq!(ball.0, None);
+        assert!(harness.sent::<SceneGalleryInfoNotify>().is_empty());
     }
 }
