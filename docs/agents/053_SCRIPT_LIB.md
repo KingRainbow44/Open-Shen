@@ -1935,9 +1935,9 @@ is a scene with 050's `DungeonScene`. The owner is official `Scene::getOwnPlayer
   saved, as official's `monster_pool_id`). Still 0 when nothing spawns.
 - `CreateChannellerSlabCampRewardGadget`: the reward is `slab_camp_reward` (the one-off dungeon's
   row when the scene is one, else the frame group's camp row); the frame group's gadget of that
-  config id is made (`spawn_by_config`) and gets 048's `GeneralReward` for the owner with
-  official's reason 1503. Not built: official `PlayerWorld::onCreateRewardPoint`, which keeps the
-  reward point across a group unload.
+  config id is made (`spawn_by_config`) and gets 048's `GeneralReward` for the owner. Not built:
+  official `PlayerWorld::onCreateRewardPoint`, which keeps the reward point across a group
+  unload.
 - Catalogue: the eight names move from `stub only` to this crate; `CreateEffigyChallengeMonster`
   and `CreateChannellerSlabCampRewardGadget` fall back to -1, official's failure value.
 - Tests (`effigy.rs`, through Lua on the crate's harness with a dungeon scene variant, the pool
@@ -1949,7 +1949,7 @@ is a scene with 050's `DungeonScene`. The owner is official `Scene::getOwnPlayer
   `effigy_v2_difficulty_reads_the_challenge_dungeon_context_only`,
   `slab_loop_reads_need_the_context_and_no_activity`,
   `create_channeller_slab_camp_reward_gadget_makes_the_camp_gadget_with_its_reward`,
-  `create_channeller_slab_camp_reward_gadget_is_minus_one_without_the_activity_or_a_camp`; and
+  `create_channeller_slab_camp_reward_gadget_refuses_no_activity_and_a_loop_dungeon`; and
   the pure `pool_monsters_take_free_points_of_their_tag_once`.
 - In-game, on `effigy.rs` in the crate's `INDEX.md`, each entered with 034's `actdungeon`: the
   effigy boss of dungeon 4030 (scene 40037, group 240037001), the V2 challenge dungeon 4050
@@ -2298,7 +2298,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   designed under "Player vision, sub-entity, giving and wave bindings"; tests first.
 - [ ] Pack-gated catalogue test; `crates/open-shen-script/INDEX.md` and each binding crate's
   `INDEX.md`; full gate over the workspace, which builds the core alone and every binding crate.
-- [ ] `effigy.rs` in `open-shen-script-feature-activity` with the eight names, as designed
+- [x] `effigy.rs` in `open-shen-script-feature-activity` with the eight names, as designed
   under "M8 effigy and slab bindings", on 062's `dungeon_context.rs`, 048's `GeneralReward` and
   032's entry; tests first.
 
@@ -3019,3 +3019,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   branch and resets after the kill instead of failing on `{}`; the pack test pins the 7.2
   treasure seelie chest group; the scene 9 push tip check first moves group 199001071 to suite 3
   through quest 4007010. In-game checks still unticked, not run.
+- [11-22-2026] (00:35:02) On `feat/script-effigy-channeller-bindings`: `effigy.rs` binds the eight names as
+  designed under "M8 effigy and slab bindings", the catalogue moves them to the activity crate,
+  both `Create*` falling back to -1. Tests seen failing on `todo!()` first. Four in-game checks
+  added on the crate's `INDEX.md`, unticked, not run; the slab camp one waits on 046's
+  activity-loaded groups. Not built: taking the camp reward and official's reward points.

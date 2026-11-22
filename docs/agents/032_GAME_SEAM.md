@@ -1937,8 +1937,12 @@ None.
   first. Not run in-game.
 - [11-21-2026] (23:55:14) Design, for 062's effigy and slab dungeons (`feat/script-effigy-channeller-bindings`):
   `seam/activity_dungeon.rs` answers `StartEffigyChallengeReq`,
-  `EffigyChallengeV2EnterDungeonReq` and `ChannelerSlabEnterLoopDungeonReq` (base messages, no
+  `EffigyChallengeV2EnterDungeonReq` and `ChannellerSlabEnterLoopDungeonReq` (base messages, no
   7.2 command ids): 062's `start_*` check, then `dungeon.rs`'s checked entry from where the
   player stands (the request's point the entrance), then `ActivityDungeon` and, when given, 049's
   `SceneReviseLevel` on the returned scene. `enter_activity_dungeon` is shared with 034's
-  `actdungeon`. Test: `an_effigy_start_enters_its_dungeon_with_the_picks_on_the_scene`.
+  `actdungeon`. Test:
+  `an_activity_start_enters_its_dungeon_with_the_picks_and_level_on_the_scene`.
+- [11-22-2026] (00:35:02) On `feat/script-effigy-channeller-bindings`: `seam/activity_dungeon.rs` and `dungeon.rs`'s
+  `enter_activity_dungeon` as designed (V2 enters with point 0, as official); `enter_checked` now
+  gives the entered scene. Test seen failing on `todo!()` first. Not run in-game.

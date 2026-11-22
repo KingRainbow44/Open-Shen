@@ -246,6 +246,7 @@ pub enum CommandError {
 | `relog` | `reconnect` | `relog` | `command.relog` | Online | custom | the target's game |
 | `avatar` | | `avatar add <avatar_id>` | `command.avatar` | Online | custom | 056 |
 | `weather` | | `weather sunny\|cloudy\|rain\|thunderstorm\|snow\|mist\|desert\|clear` | `command.weather` | Online | custom | 039 |
+| `actdungeon` | | `actdungeon effigy <challenge_id> <difficulty> [condition_id...] \| actdungeon effigy2 <level_id> <difficulty> [skill_no] \| actdungeon slab <dungeon_index> <difficulty> [condition_id...]` | `command.actdungeon` | Online | custom | 062, 032 |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
 
 Limits checked by the parsers (agent): `count` 1 to 1,000,000 for items and 1 to 50 for spawns;
@@ -1256,3 +1257,5 @@ None.
   [condition_id...]` (node `command.actdungeon`, Online, custom), official's start requests
   run through 032's `enter_activity_dungeon`, as none has a 7.2 command id. Test:
   `actdungeon_parses_each_kind_and_refuses_a_bad_line`.
+- [11-22-2026] (00:35:02) On `feat/script-effigy-channeller-bindings`: `actdungeon` as designed, behind the
+  game's `feature-activity`. Parser test seen failing on `todo!()` first. Not run in-game.

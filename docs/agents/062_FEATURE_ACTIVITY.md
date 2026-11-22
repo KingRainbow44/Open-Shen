@@ -657,7 +657,7 @@ pub fn slab_camp_reward(tables: &ActivityTables, oneoff_dungeon: Option<DungeonI
 - The context goes on the scene at entry (032, below) and lives as long as the scene; a restart
   keeps it, as official's restart re-enters with the same picks.
 - Entry: `StartEffigyChallengeReq`, `EffigyChallengeV2EnterDungeonReq` and
-  `ChannelerSlabEnterLoopDungeonReq` leave `stubs.rs` for the game seam (032), which calls the
+  `ChannellerSlabEnterLoopDungeonReq` leave `stubs.rs` for the game seam (032), which calls the
   `start_*` check, 050's `enter` from where the player stands (the request's point id the
   entrance), then puts `ActivityDungeon` and the revise level on the returned scene. None of the
   three has a 7.2 command id, so the client never sends them; 034's `actdungeon` console command
@@ -800,7 +800,7 @@ settled.
 | `NewActivityPushTipsConfigData` | present, 226 rows; `pushTipsId` and `activityId` named | push tips, `push_tips::record` |
 | `TreasureSeelieRegionExcelConfigData` | present, 6 rows; `chestGroupId` scrambled (`BCOAHGHJBDM`) | 053's `GetTreasureSeelieDayByGroupId` |
 | `EffigyChallenge`, `EffigyDifficulty`, `EffigyLimitingCondition` excel | present, 7, 28 and 134 rows, named | `start_effigy` and the effigy reads |
-| `EffigyChallengeV2`, `EffigyChallengeV2Difficulty` excel | present, 4 and 5 rows; the overall table's highest difficulty is scrambled (`OMJKCLDNLGK`) | `start_effigy_v2`; the highest difficulty is the largest difficulty row id (4, the overall row's value) |
+| `EffigyChallengeV2`, `EffigyChallengeV2Difficulty` excel | present, 4 and 4 rows; the overall table's highest difficulty is scrambled (`OMJKCLDNLGK`) | `start_effigy_v2`; the highest difficulty is the largest difficulty row id (4, the overall row's value) |
 | `ChannellerSlabLoopDungeon`, `ChannellerSlabLoopDungeonDifficulty`, `ChannellerSlabLoopDungeonCondition` excel | present, 7, 12 and 85 rows; difficulty rows only for loop dungeons 5 to 7 | `start_slab_loop`, `slab_loop_limit_time` |
 | `ChannellerSlabLevel`, `ChannellerSlabDungeon` excel | present, 9 camps and 3 one-off dungeons | `slab_camp_reward` |
 | `Server/ActivitySchedule` | overlay, no source | pack calendar entries, read by multi (036) |
@@ -1071,7 +1071,7 @@ entry, set through admin):
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
   `push_tips` (save field 16) and the info list, as designed under "Schedule reads and push
   tips"; 017's push tips and treasure seelie rows; tests first.
-- [ ] `dungeon_context.rs` with 017's effigy and slab rows, as designed under "Effigy, effigy
+- [x] `dungeon_context.rs` with 017's effigy and slab rows, as designed under "Effigy, effigy
   challenge V2 and slab dungeons"; the three start requests leave `stubs.rs` for 032's seam;
   tests first.
 
@@ -1165,3 +1165,10 @@ None.
   `ActivityInfo.activity_push_tips_data_list`, as designed under "Schedule reads and push tips";
   017's push tips and treasure seelie rows. Tests seen failing on `todo!()` first. Not built: tips
   started by a finished watcher, and `ActivityReadPushTipsReq`, which has no 7.2 command id.
+- [11-22-2026] (00:35:02) On `feat/script-effigy-channeller-bindings`: `dungeon_context.rs` as designed under
+  "Effigy, effigy challenge V2 and slab dungeons" (`ActivityDungeon` on the dungeon scene,
+  `opening_of_type`, the three `start_*` checks and the effigy and slab readers); the three start
+  requests leave `stubs.rs` for 032's `seam/activity_dungeon.rs`, which 034's `actdungeon` shares.
+  Tests seen failing on `todo!()` first. In-game checks are on script-feature-activity's index,
+  not run. Not built: the kind detail infos, scores and rewards, the V2 level gating and effigy's
+  `EFFIGY_CONDITION_LEVEL_CONFIG` init levels.

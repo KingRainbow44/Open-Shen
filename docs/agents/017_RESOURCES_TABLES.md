@@ -1361,5 +1361,8 @@ In-game checks:
   optional. Difficulties read as the 3.4 codes (`NONE` 0 to `EXPERT` 4) from either prefix;
   condition types as enums with an `Other` for the rest. Lookups `EffigyTables::difficulty`,
   `v2_highest_difficulty`, `v2_level_of_challenge_dungeon`, `SlabTables::loop_difficulty` and
-  `camp_of_group`. Tests: each row shape, and the real pack's row counts (7, 28, 134, 4, 5, 7,
+  `camp_of_group`. Tests: each row shape, and the real pack's row counts (7, 28, 134, 4, 4, 7,
   12, 85, 9, 3).
+- [11-22-2026] (00:35:02) On `feat/script-effigy-channeller-bindings`: the effigy and slab tables as designed
+  above; the V2 difficulty table reads 4 rows, as its key-0 row is dropped. Tests seen failing
+  first.

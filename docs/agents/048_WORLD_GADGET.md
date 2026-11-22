@@ -2663,10 +2663,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   y), for 053's binding. Tests seen failing first; no 7.2 group calls `CreateGadgetWave`.
 - [11-21-2026] (23:55:14) Design, for 053's `CreateChannellerSlabCampRewardGadget`
   (`feat/script-effigy-channeller-bindings`): `reward.rs` holds `GeneralReward` (official
-  `GroupGadgetGeneralRewardParam`: a reward id, the qualified uids, those still to take, the
-  reason) and `put_general_reward`, which sets it on a spawned gadget and sends
+  `GroupGadgetGeneralRewardParam`: a reward id, the qualified uids, those still to take) and
+  `put_general_reward`, which sets it on a spawned gadget and sends
   `GadgetGeneralRewardInfoNotify` (7.2 id 23495) to the scene; `scene_gadget_info` fills
   `SceneGadgetInfo.general_reward` from it. Not built: taking it (`GadgetInteractReq` with
   `INTERACT_TYPE_GENERAL_REWARD`, the grant, `EVENT_GENERAL_REWARD_TAKEN` and the die at the
   last taker) and official's world reward points. Test:
   `a_general_reward_gadget_shows_its_qualified_and_remaining_uids`.
+- [11-22-2026] (00:35:02) On `feat/script-effigy-channeller-bindings`: `reward.rs` as designed, without a reason
+  field (official's 1503 matched no `ActionReasonType`, and nothing reads it yet). Test seen
+  failing first. Not run in-game.
