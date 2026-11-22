@@ -83,9 +83,9 @@ and info hooks, and the moderation callout.
   world-dungeon's and player-core's dungeon records indexes.
   - [ ] **In-game:** with an account below a domain's level, open its entrance and press enter;
     the client shows the level limit and nothing loads.
-  - [ ] **In-game:** `tp 1710 258 -663 3`, press F at Valley of Remembrance (scene 3 point 42)
-    and enter 5008; it loads. Then `tp 663 154 1168 3`, press F at the daily domain (point 131)
-    and enter the day's first difficulty; it loads too.
+  - [ ] **In-game:** at adventure rank 25 or above, `tp 1710 258 -663 3`, press F at Valley of
+    Remembrance (scene 3 point 42) and enter 5008; it loads. Then `tp 663 154 1168 3`, press F at
+    the daily domain (point 131) and enter the day's first difficulty; it loads too.
   - [ ] **In-game:** blocked until an entrance to dungeon 10953 is found (scene 51334 lists only
     avatars 10000134 and 10000135; no console command enters a dungeon): without either avatar,
     try to enter it; the entry is refused and the player stays where they were.
