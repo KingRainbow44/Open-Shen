@@ -34,7 +34,8 @@ unbound name.
 - `src/fns/chain.rs`: `GetChainLevel` (the owner's record, or a player of this world by uid; 0 on
   any miss) and `SetChainLevel` over player-core's gadget chains (-1 without the row or its
   `isAllowLuaRevise`), and `on_chain_level_changed`, which raises
-  `EVENT_GADGET_CHAIN_LEVEL_CHANGE` on every listening group of the owner's scenes.
+  `EVENT_GADGET_CHAIN_LEVEL_CHANGE` on each group of the owner's scenes whose block entry
+  registers it.
   - [ ] **In-game:** on an account whose chain 100004 is still 0, `tp -1952 152 5938 3` (scene 3,
     group 133307139); its permission operator 139008 needs chain 100004 at level 1, so it offers
     only the low-permission option 495.
