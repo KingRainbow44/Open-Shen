@@ -107,7 +107,10 @@ fn the_7_2_teapot_reads_its_gadget_and_waits_on_the_type_recovery() {
     let gadget = data.widget().gadget(GadgetId(70500025)).unwrap();
 
     assert_eq!(pot.kind, None);
-    assert_eq!((pot.gadget, pot.group), (Some(GadgetId(70500025)), CdGroupId(15)));
+    assert_eq!(
+        (pot.gadget, pot.group),
+        (Some(GadgetId(70500025)), CdGroupId(15))
+    );
     assert_eq!(pot.consume, ConsumeMode::Keep);
     assert_eq!(gadget.max_count_by_player, 1);
     assert_eq!(gadget.distance_destroy_distance, 80.0);

@@ -106,7 +106,10 @@ impl CreatorOp {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum UseParam {
     None,
-    Location { pos: Vec3, rot: Vec3 },
+    Location {
+        pos: Vec3,
+        rot: Vec3,
+    },
     Camera {
         entity_id: u32,
     },
@@ -373,9 +376,15 @@ pub fn effect_of(
             material,
             gadget: config.gadget,
         },
-        (WidgetKind::GadgetCreator, UseParam::Creator { op, entity_id, pos, rot }) => {
-            creator_effect(config, op, entity_id, pos, rot)?
-        }
+        (
+            WidgetKind::GadgetCreator,
+            UseParam::Creator {
+                op,
+                entity_id,
+                pos,
+                rot,
+            },
+        ) => creator_effect(config, op, entity_id, pos, rot)?,
         (WidgetKind::OneoffGatherPointDetector, _) => WidgetEffect::FindGatherPoint { material },
         (WidgetKind::LightStone, _) => WidgetEffect::FindSkyCrystal { material },
         (WidgetKind::TreasureMapDetector, _) => WidgetEffect::DetectTreasureSpots { material },
@@ -864,7 +873,10 @@ mod tests {
         cooldown::start_and_notify(world, player, CdGroupId(ABODE_GROUP), UseOutcome::Success);
         harness.sent();
 
-        let none = check_bag(&harness, &bag_creator(WidgetCreatorOpType::RETRACT, 0, AVATAR_POS));
+        let none = check_bag(
+            &harness,
+            &bag_creator(WidgetCreatorOpType::RETRACT, 0, AVATAR_POS),
+        );
         let req = bag_creator(WidgetCreatorOpType::RETRACT, 77, AVATAR_POS);
         let plan = check_bag(&harness, &req).unwrap();
         let effect = apply_use(&mut harness.world, harness.player, plan);
