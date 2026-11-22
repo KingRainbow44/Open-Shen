@@ -807,7 +807,7 @@ Unit tests next to each module; row parsing tests use small inline JSON in the r
 - `a_missing_path_hash_index_fails_only_a_load_whose_areas_need_it`
 - `avatar_base_hp_at_level_90_promote_6_matches_the_7_2_value` (Ayaka, 12,858.2, tolerance 0.01)
 - `avatar_base_props_return_none_for_an_unknown_avatar`
-- `monster_base_props_scale_with_the_monster_curve`
+- `monster_base_props_at_level_90_scale_each_base_by_its_curve`
 - `a_weighted_drop_picks_exactly_one_entry_by_weight`
 - `a_weighted_drop_leaves_out_entries_outside_the_player_level`
 - `an_independent_drop_keeps_each_entry_at_its_weight_out_of_ten_thousand`
