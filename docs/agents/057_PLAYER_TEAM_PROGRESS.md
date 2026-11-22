@@ -1111,3 +1111,7 @@ None.
   `SceneInitFinishReq` before the field is placed. A quest lock or unlock after entry drops it, as
   official replaces the scene team at once; the seam refuses team changes with 159 while the
   current scene row lists specified avatars.
+- [11-21-2026] (22:38:13) From 058 (`fix/resources-statue-quest-accept`): statue `TOWER` points now
+  unlock through main 303's quest finish execs (`QUEST_EXEC_UNLOCK_POINT`, `UNLOCK_AREA`) once
+  35205 is finished, which the "Not built" note above predates (058's and 079's 11-21-2026
+  entries).

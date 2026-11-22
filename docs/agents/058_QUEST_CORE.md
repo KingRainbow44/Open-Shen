@@ -788,8 +788,9 @@ in the Design section.
 | `Quest/Share/Q<id>ShareConfig.lua` | AstaPS-Resource, 7.1-era | 2,882 files with `rewind_data` and `quest_data` keyed by sub quest, many entries empty |
 
 The accept overlay is seeded from fan-made AstaPS-Resource rows (`source: FanSeed`), which the
-human approved; rows are replaced by `Curated` ones as they are checked in-game. The overlay row
-shape is this plan's; 018 adds the file to its format and the seed import to its
+human approved; rows are replaced by hand-authored `Curated` ones, whose in-game checks stay
+unticked until run. The overlay row shape is this plan's; 018 adds the file to its format and
+the seed import to its
 build tool. 7.2 key names the binout lacks (`activeMode` on some mains, `quest_var_count`) come
 from the share config or stay default; a field a handler needs that no source has blocks the
 feature, never a guess.
@@ -1333,3 +1334,9 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   `trigger::accept_all` now skips a quest already live or with an accept queued (test
   `parallel_steps_accepted_together_leave_the_drain_room_for_other_quests`, seen failing first).
   `tests/pack.rs` also accepts the statues live on 35205's finish and none before it.
+- [11-21-2026] (22:38:13) Statue review fixes. `trigger::accept_all` skips a live quest only when no
+  `Remove` of it is queued, so a repeatable step removed in the same drain is accepted again
+  behind its removal (test `a_live_quest_with_its_removal_queued_is_accepted_again_behind_it`,
+  seen failing first); the 2000 op drain cap stays, official's is 1,000,000. `Curated` now means
+  a hand-authored `7.2.0` row whose in-game checks stay unticked until run (`OverlaySource`,
+  the missing accept page, the overlay README and the Data section).
