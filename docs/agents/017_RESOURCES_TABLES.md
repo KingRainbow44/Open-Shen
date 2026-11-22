@@ -615,7 +615,10 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `AnimalEntity` enum `Monster`, `Gadget` or `Unknown`) and `gather_items` (`gatherItemList`,
   padding dropped), `alive_time_s` (`aliveTime`, 0 lives forever), `escape_radius_m`
   (`escapeRadius`) and `escape_time_s` (`escapeTime`) for 048's gadget env animals.
-  `excludeWeathers` waits for the scene env animals (049), its only reader.
+  `exclude_weathers` (`excludeWeathers`, kept raw, also on `MonsterRow`) is read only by 049's
+  scene env animals. `EnvAnimalWeightRow` (`EnvAnimalWeightExcelConfigData`, 15 7.2 rows,
+  required) is `MonsterTables::env_animal_weights` in file order: `env_type` and `weights`
+  (`EnvAnimalWeight`: `animal_id`, `entity_type`, `weight`, `alive_hours` from `aliveHourMap`).
 - `LevelTagGroupsRow` (`LevelTagGroupsExcelConfigData`, 31 7.2 rows, required) in
   `excel/scene.rs`, `SceneTables::level_tag_groups` keyed by `id` (the series id), for 053's
   `ChangeToTargetLevelTag`: `level_tag_group_list` (`Vec<LevelTagGroup { level_tag_id_list }>`),
@@ -643,7 +646,10 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   config holds only the event type list, no bit field, so the OR is the one reading it supports
   (human: "recover via client"). `EnvironmentZones::find(area_id, pos, bits)` is official
   `findConfigEnvironmentZone`: the first zone of that area sharing a bit, `pos.y` within
-  `bottom..=top` when `is_use_height_range`, and `pos` inside the polygon on x and z.
+  `bottom..=top` when `is_use_height_range`, and `pos` inside the polygon on x and z;
+  `position` is that zone's file index, official's zone `index`. 049's scene env animals also
+  read `env_type` (`envType`), `animal_max_num` (`animalMaxNum`) and `refresh_time_s`
+  (`refreshTime`) with `ZONE_ANIMAL`.
 - `VisionRows` (`Server/VisionLevel.json`, 018's overlay, key `level`, in `server/vision.rs`),
   `SceneTables::vision`: rows `{ level, gridWidth, range }` read as `VisionRow { level,
   grid_width_m, range_m }` with `deny_unknown_fields`, looked up by the level name string since

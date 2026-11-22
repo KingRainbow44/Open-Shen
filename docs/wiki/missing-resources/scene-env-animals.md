@@ -4,8 +4,9 @@ The official server spawns most crabs, lizards, frogs, butterflies and fireflies
 any group script: every few seconds it picks a random point around each player's avatar and, if
 that point lies in an animal zone of the scene, spawns an animal drawn from the zone's
 environment type. No 7.2 group script places a butterfly or firefly, so without this spawner they
-only appear through a script or the console `spawn` command. Open Shen has not built the spawner
-(plan 049) because the zone data it needs is incomplete.
+only appear through a script or the console `spawn` command. Open Shen runs the spawner on the
+zones the pack has, so animals appear only in the places listed under "What is present"; the
+rest of the map stays empty until the zone data below is filled in.
 
 **Where official reads it:** `JsonConfigMgr::loadSceneEnvironmentZone` loads
 `Scripts/Scene/<scene>/scene<scene>_environment.json` for every scene, a list of zones with
