@@ -1,6 +1,7 @@
 //! The `ScriptLib` bindings whose state lives in feature-exploration, on the scene owner.
 
 mod blossom;
+mod group_link;
 mod owner;
 #[cfg(test)]
 mod testing;
@@ -31,6 +32,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
     open_shen_script::script_lib(lua)
         .and_then(|lib| {
             blossom::install(lua, &lib)?;
+            group_link::install(lua, &lib)?;
             owner::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {
