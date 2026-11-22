@@ -2420,3 +2420,6 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   the seam's investigation monsters (069) call it, so neither misses a group five minutes after
   its last use. Tests `a_block_group_script_inside_a_lua_call_survives_an_eviction` (world-group)
   and `an_enemy_in_an_unloaded_group_stays_listed_after_an_eviction` (seam), failing first.
+- [11-22-2026] (06:06:03) Built as designed: `group_script` replaces the cache-only
+  `cached_script`, and `block_group_script` takes `&mut World`. Both tests and 019's
+  `a_group_script_read_after_an_eviction_is_extracted_again_and_left_unkept` seen failing first.
