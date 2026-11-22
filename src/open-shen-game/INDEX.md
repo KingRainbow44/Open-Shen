@@ -67,14 +67,21 @@ The game server: world tasks, login and save, offline operations.
   publishes in order, removed by any leave), the mail
   executors, durable
   append and offline op relay
-  (`mail.rs`), the mailbox executors (`mailbox.rs`), the `push.mail`, `mail.global`,
-  `push.social` and `activity.changed` subscriptions (`push.rs`), and with `feature-social` the
+  (`mail.rs`), the mailbox executors (`mailbox.rs`), with feature-match registered the match
+  intent executors on the region partition (a card game start refused until 074 is in the game),
+  `match.result` into `on_match_event` and the member and candidate team routes (`matching.rs`),
+  the `push.mail`, `mail.global`, `push.social`, `activity.changed` and `match.result`
+  subscriptions (`push.rs`), and with `feature-social` the
   `SocialCall` executor,
   the brief publish (once per react pass, each stamped past the last, carrying
   `mp_mode_available` as `mp_available`, again when the stored `IsMpModeAvailable` prop flips)
   and the social push shapes (`social.rs`).
   - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag
     overflow mail arrives carrying the weapon.
+  - [ ] **In-game:** two clients, both AR 25, at domain 5008 (`tp 1699 257 -666 3`): both press
+    Match on Dance of Steel I; the first shows the matching banner, the second the match found
+    prompt and confirms; it loads into the first's world, the host opens the domain team at the
+    entrance, both ready, and both load into scene 40508 together.
   - [ ] **In-game:** stop multi, fill the weapon bag and grant one more weapon, start multi again;
     within a minute the overflow mail arrives once, carrying the weapon.
   - [ ] **In-game:** claim a mail with items, then relog; the items are in the bag once and the

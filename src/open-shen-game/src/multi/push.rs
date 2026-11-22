@@ -1,4 +1,4 @@
-//! Multi's pushes: `push.mail` and `push.social` for a player here, `mail.global`, the calendar.
+//! Multi's pushes: `push.mail`, `push.social`, `match.result` here, `mail.global`, the calendar.
 
 use open_shen_ecs::prelude::{PlayerIndex, World};
 use open_shen_feature_mail::cache::MailboxCache;
@@ -13,6 +13,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::debug;
 
 use super::mailbox::mail_data;
+use super::matching::on_match_result;
 use crate::runtime::{RuntimeEnv, WorldHandle};
 
 /// Subscribes before returning, so a push sent once node lists this game is not missed.
@@ -29,6 +30,8 @@ pub(crate) async fn start(
     let mut socials = broker.subscribe(&socials, Delivery::Fanout).await?;
     let calendar = broker.topic(&game::ACTIVITY_CHANGED);
     let mut calendar = broker.subscribe(&calendar, Delivery::Fanout).await?;
+    let matches = broker.topic_to(&game::MATCH_RESULT, broker.identity().id);
+    let mut matches = broker.subscribe(&matches, Delivery::Fanout).await?;
 
     Ok(tokio::spawn(async move {
         loop {
@@ -39,6 +42,7 @@ pub(crate) async fn start(
                 Some(_) = globals.next() => on_global_mail(&env),
                 Some(push) = socials.next() => on_social_push(&env, push.message),
                 Some(push) = calendar.next() => on_calendar_changed(&env, push.message),
+                Some(push) = matches.next() => on_match_result(&env, push.message),
             }
         }
     }))
