@@ -101,8 +101,7 @@ mod tests {
             trial_avatar_list: vec![6041],
         };
         CharAmusementTables {
-            levels: Table::from_rows(LEVEL_EXCEL, vec![level(1, 28001), level(2, 28002)])
-                .unwrap(),
+            levels: Table::from_rows(LEVEL_EXCEL, vec![level(1, 28001), level(2, 28002)]).unwrap(),
             ..CharAmusementTables::default()
         }
     }
@@ -120,7 +119,12 @@ mod tests {
         let overall: CharAmusementOverallRow = serde_json::from_str(overall).unwrap();
 
         assert_eq!(
-            (level.level_id, level.gallery_id, level.single_target, level.mp_target),
+            (
+                level.level_id,
+                level.gallery_id,
+                level.single_target,
+                level.mp_target
+            ),
             (9, 28009, 35, 75)
         );
         assert_eq!(level.trial_avatar_list, [6003, 6044]);
@@ -133,7 +137,10 @@ mod tests {
     fn a_gallery_finds_its_level() {
         let tables = tables();
 
-        assert_eq!(tables.level_of_gallery(28002).map(|row| row.level_id), Some(2));
+        assert_eq!(
+            tables.level_of_gallery(28002).map(|row| row.level_id),
+            Some(2)
+        );
         assert!(tables.level_of_gallery(28003).is_none());
     }
 }
