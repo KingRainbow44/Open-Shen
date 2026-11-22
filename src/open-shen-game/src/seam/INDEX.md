@@ -201,7 +201,8 @@ and info hooks, and the moderation callout.
   statue's drop rolled once (twice for condensed resin), `FAIL` on an empty roll, `check_loose`,
   then `pay`, `grant` under `DUNGEON_STATUE_DROP` and `statue::apply`; a `Start` op only checks.
   A blossom chest takes world-gadget's `blossom_chest` path the same way (`OPEN_CHEST`):
-  `blossom_chest::plan`, `check_cost`, the drop rolled once (twice for condensed resin), `FAIL` on
+  `blossom_chest::plan`, `check_cost` (any refusal `RESIN_NOT_ENOUGH`, as official), the drop
+  rolled once (twice for condensed resin), `FAIL` on
   an empty roll, `check_loose`, then `pay`, `grant` under `OPEN_BLOSSOM_CHEST` and
   `blossom_chest::apply`; a disabled one answers `GADGET_NOT_INTERACTIVE`.
   - [ ] **In-game:** with a full team, pick up an energy particle a monster dropped; the on-field

@@ -109,13 +109,12 @@ fn claim_blossom_chest(
         return Err(Retcode::GADGET_NOT_INTERACTIVE);
     }
     let plan = blossom_chest::plan(world, player, gadget, cost_type)?;
+    // Official answers 660 for condensed resin too, where `check_cost` names the material.
     let token = match plan.cost {
-        Some(cost) => Some(check_cost(
-            world,
-            player,
-            &Cost(vec![cost]),
-            BLOSSOM_REASON,
-        )?),
+        Some(cost) => Some(
+            check_cost(world, player, &Cost(vec![cost]), BLOSSOM_REASON)
+                .map_err(|_| Retcode::RESIN_NOT_ENOUGH)?,
+        ),
         None => None,
     };
     if op == InteractOp::Start {
@@ -436,13 +435,15 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_ecs::prelude::{Outbox, SignalQueue, WallClock, spawn_player};
+    use open_shen_player_core::basic::resin::ResinRules;
     use open_shen_player_core::item::BagLimits;
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::GadgetBornType;
     use open_shen_resources::{
-        BlossomChestRow, CountRange, DropEntry, DropRow, DropTables, DungeonRow, DungeonTables,
-        ExplorationTables, FurnitureRow, ItemTables, MaterialRow, ReliquaryMainPropRow,
-        ReliquaryRow, ResourcePack, Table, WeaponTables,
+        BlossomChestRow, BlossomRefreshType, ConstValueRow, ConstValues, CountRange, DropEntry,
+        DropRow, DropTables, DungeonRow, DungeonTables, ExplorationTables, FurnitureRow,
+        ItemTables, MaterialRow, ReliquaryMainPropRow, ReliquaryRow, ResourcePack, Table,
+        WeaponTables,
     };
     use open_shen_types::{
         DropId, DungeonId, FightProp, GadgetId, ItemId, ItemType, SceneId, Uid, UnixMillis,
@@ -482,6 +483,10 @@ mod tests {
     const RARELY_A_COIN: DropId = DropId(9_000_006);
     /// A blossom chest row with no resin cost.
     const FREE_BLOSSOM_CHEST: u32 = 3;
+    /// Costs 20 Original Resin, or the one condensed resin that replaces it.
+    const RESIN_BLOSSOM_CHEST: u32 = 1;
+    const RESIN: ItemId = ItemId(106);
+    const CONDENSED_RESIN: ItemId = ItemId(220_007);
 
     fn world_at(level: u32) -> (World, Entity) {
         world_with_dungeons(level, DungeonTables::default())
@@ -531,6 +536,16 @@ mod tests {
             item_type: ItemType::Virtual,
             ..MaterialRow::default()
         };
+        let condensed_resin = MaterialRow {
+            id: CONDENSED_RESIN,
+            item_type: ItemType::Material,
+            stack_limit: 5,
+            ..MaterialRow::default()
+        };
+        let condense = ConstValueRow {
+            name: "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT".into(),
+            value: ["220007", "20", "", "", "", ""].map(String::from).to_vec(),
+        };
         let relic = |id, main_prop_depot_id| ReliquaryRow {
             id,
             main_prop_depot_id,
@@ -551,9 +566,18 @@ mod tests {
         pack.set_item(ItemTables {
             materials: Table::from_rows(
                 "materials",
-                vec![ore, one_per_stack, particle, sigil, unknown_bag_item, coin],
+                vec![
+                    ore,
+                    one_per_stack,
+                    particle,
+                    sigil,
+                    unknown_bag_item,
+                    coin,
+                    condensed_resin,
+                ],
             )
             .unwrap(),
+            const_values: ConstValues::from_rows("consts", vec![condense]).unwrap(),
             reliquaries: Table::from_rows("reliquaries", relics).unwrap(),
             furniture: Table::from_rows("furniture", vec![chair]).unwrap(),
             reliquary_main_props: Table::from_rows("main props", main_props).unwrap(),
@@ -659,8 +683,15 @@ mod tests {
             id: FREE_BLOSSOM_CHEST,
             ..BlossomChestRow::default()
         };
+        let resin_chest = BlossomChestRow {
+            id: RESIN_BLOSSOM_CHEST,
+            resin: 20,
+            refresh_type: BlossomRefreshType::Scoin,
+            ..BlossomChestRow::default()
+        };
+        let chests = vec![free_chest, resin_chest];
         pack.set_exploration(ExplorationTables {
-            blossom_chests: Table::from_rows("blossom chests", vec![free_chest]).unwrap(),
+            blossom_chests: Table::from_rows("blossom chests", chests).unwrap(),
             ..ExplorationTables::default()
         });
         let mut world = World::new();
@@ -1122,14 +1153,15 @@ mod tests {
         assert!(world.get::<StatueClaims>(statue).is_none());
     }
 
-    /// The statue world's player, owning the world, with a free blossom chest qualifying it.
-    fn blossom_world() -> (World, Entity, Entity) {
+    /// The statue world's player, owning the world, with a blossom chest of that row qualifying it.
+    fn blossom_world(blossom_chest_id: u32) -> (World, Entity, Entity) {
         let (mut world, player, _) = statue_world();
         world.insert_resource(WorldOwner {
             uid: STATUE_UID,
             kind: WorldKind::Big,
         });
         world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
+        world.init_resource::<ResinRules>();
         let gadget = Gadget {
             gadget_id: GadgetId(70_210_106),
             kind: GadgetType::Chest,
@@ -1139,7 +1171,7 @@ mod tests {
             interact_id: None,
         };
         let chest = BlossomChest {
-            blossom_chest_id: FREE_BLOSSOM_CHEST,
+            blossom_chest_id,
             drop: LEVEL_30_CHEST,
             qualify: [STATUE_UID].into(),
             remain: [STATUE_UID].into(),
@@ -1155,7 +1187,7 @@ mod tests {
 
     #[test]
     fn a_blossom_chest_claim_grants_the_roll_once_and_a_start_only_checks() {
-        let (mut world, player, chest) = blossom_world();
+        let (mut world, player, chest) = blossom_world(FREE_BLOSSOM_CHEST);
         let claim = |world: &mut World, op| {
             claim_blossom_chest(world, player, chest, op, ResinCostType::NORMAL)
         };
@@ -1167,6 +1199,51 @@ mod tests {
         let again = claim(&mut world, InteractOp::Finish);
         assert_eq!(again, Err(Retcode::BLOSSOM_CHEST_HAS_TAKEN));
         assert_eq!(held(&world, player, ORE), 2);
+    }
+
+    fn remain(world: &World, chest: Entity) -> bool {
+        world
+            .get::<BlossomChest>(chest)
+            .is_some_and(|chest| chest.remain.contains(&STATUE_UID))
+    }
+
+    #[test]
+    fn a_resin_blossom_chest_claim_pays_the_row_resin_then_grants_the_roll() {
+        let (mut world, player, chest) = blossom_world(RESIN_BLOSSOM_CHEST);
+        let reason = ActionReason::new(ActionReasonType::GM);
+        grant(&mut world, player, &[line(RESIN, 30)], reason);
+
+        let claimed = claim_blossom_chest(
+            &mut world,
+            player,
+            chest,
+            InteractOp::Finish,
+            ResinCostType::NORMAL,
+        );
+
+        assert_eq!(claimed, Ok(()));
+        assert_eq!(held(&world, player, RESIN), 10);
+        assert_eq!(held(&world, player, ORE), 2);
+        assert!(!remain(&world, chest));
+    }
+
+    #[test]
+    fn a_blossom_chest_claim_short_of_resin_or_condensed_resin_is_resin_not_enough() {
+        let (mut world, player, chest) = blossom_world(RESIN_BLOSSOM_CHEST);
+        let reason = ActionReason::new(ActionReasonType::GM);
+        grant(&mut world, player, &[line(RESIN, 19)], reason);
+        let claim = |world: &mut World, cost_type| {
+            claim_blossom_chest(world, player, chest, InteractOp::Finish, cost_type)
+        };
+
+        let short = claim(&mut world, ResinCostType::NORMAL);
+        let condensed_short = claim(&mut world, ResinCostType::CONDENSE);
+
+        assert_eq!(short, Err(Retcode::RESIN_NOT_ENOUGH));
+        assert_eq!(condensed_short, Err(Retcode::RESIN_NOT_ENOUGH));
+        assert_eq!(held(&world, player, RESIN), 19);
+        assert_eq!(held(&world, player, ORE), 0);
+        assert!(remain(&world, chest));
     }
 
     #[test]
