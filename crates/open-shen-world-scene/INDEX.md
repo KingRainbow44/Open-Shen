@@ -74,6 +74,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** with an unlocked airflow force of the current scene relocked through the scene
     unlock fact, that airflow disappears at once while the scene's other airflows stay
     (`SceneForceLockNotify`).
+  - [ ] **In-game:** in co-op, with the guest beside the host in scene 3, the host offers an
+    Anemoculus at Mondstadt's Statue of The Seven to reach city level 2 (unlocks force 1); force
+    1's airflow appears on both clients at once (`SceneForceUnlockNotify` to the scene).
 - `src/authority.rs`: `Authority`, `AuthorityRule` (owner, viewer, host), `refresh_authority`
   with one `EntityAuthorityChangeNotify` per scene, `force_authority` (a `Viewer` entity to a
   given peer, for script calls, kept while that player is in the scene until it first sees it).
