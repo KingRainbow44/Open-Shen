@@ -23,7 +23,8 @@ in `src/`.
 - `open-shen-feature-achievement/`: Achievements and the Archive: a watcher per achievement,
   achievement and goal rewards, codex unlocks, kill counts and viewed marks.
 - `open-shen-feature-activity/`: Limited-time activities: records opened by operator calendar
-  entries, open and activity conds, activity watchers, score rewards, kind hooks and stubs.
+  entries, open and activity conds, activity watchers, score rewards, exhibition values, kind
+  hooks and stubs.
 - `open-shen-feature-craft/`: Crafting: cooking, the cooking pot's compound queues, forging with
   forge points, combine and conversion.
 - `open-shen-feature-exploration/`: Open-world exploration, player side: area explore points,
@@ -70,7 +71,7 @@ in `src/`.
 - `open-shen-resources/`: Resource pack reader and typed tables: `pack.toml` pin, `Table`,
   `ResourcePack`.
 - `open-shen-script-feature-activity/`: The feature-activity binding crate: the schedule read,
-  activity push tips and treasure seelie day `ScriptLib` functions.
+  activity push tips, treasure seelie day and exhibition `ScriptLib` functions.
 - `open-shen-script-feature-exploration/`: The feature-exploration binding crate: the blossom,
   city and offering level and Aranara `ScriptLib` functions on the scene owner's records.
 - `open-shen-script-player-quest/`: The player-quest binding crate: the quest state read and
