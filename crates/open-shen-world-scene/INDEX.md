@@ -130,8 +130,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     of the old avatar stays behind (ids kept, short burst).
   - [ ] **In-game:** log in and wait out the loading screen; the sky shows ordinary weather
     afterwards (`SceneAreaWeatherNotify` at done, empty while no weather area is set).
-- `src/enter/membership.rs`: `ScenePresence`, `join_scene` (its `InfoHooks::joined` hooks run
-  last, then the field's current avatar follows any `ActiveTeam` change they made),
+- `src/enter/membership.rs`: `ScenePresence`, `join_scene` (its `InfoHooks::joining` hooks run
+  before the field is placed from `ActiveTeam`, its `joined` hooks last, then the field's current
+  avatar follows any `ActiveTeam` change they made),
   `leave_scene`, `leave_world` (the rest get `WorldPlayerInfoNotify`, then
   `SceneTeamUpdateNotify` without the leaver), weapon id reservation.
   - [x] **In-game:** in co-op, the guest leaves; the guest's avatar vanishes at once.
@@ -173,8 +174,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [x] **In-game:** hurt an avatar and eat a Sweet Madame (its heal hangs off the scene entity);
     the HP bar rises and the server log has no "has no ability instance" line.
 - `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar entered and left,
-  scene `despawning` and `joined` hooks), `build_entity_info`, `ShownLook` and the avatar costume
-  notify,
+  scene `despawning`, `joining` and `joined` hooks), `build_entity_info`, `ShownLook` and the avatar
+  costume notify,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
   `team_resonance_list` changes).
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees

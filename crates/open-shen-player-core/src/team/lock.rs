@@ -6,6 +6,7 @@ use open_shen_types::{AvatarId, Guid};
 
 use super::active::{current_preset, lead_with, with_trials, write_active};
 use super::presets::check_change_current;
+use super::specified::SpecifiedTeam;
 use crate::avatar;
 use crate::avatar::force::{ForceParams, weighted_force};
 
@@ -45,7 +46,10 @@ pub fn lock_guids(world: &mut World, player: Entity, guids: &[Guid]) -> Result<(
         guids: guids.to_vec(),
         lead,
     };
-    world.entity_mut(player).insert(lock);
+    world
+        .entity_mut(player)
+        .insert(lock)
+        .remove::<SpecifiedTeam>();
     write_active(world, player);
     Ok(())
 }
@@ -57,7 +61,9 @@ pub fn unlock(world: &mut World, player: Entity) -> bool {
     }
 
     let lead = unlock_lead(world, player);
-    world.entity_mut(player).remove::<QuestTeamLock>();
+    world
+        .entity_mut(player)
+        .remove::<(QuestTeamLock, SpecifiedTeam)>();
     match lead {
         Some(lead) => lead_with(world, player, lead),
         None => write_active(world, player),

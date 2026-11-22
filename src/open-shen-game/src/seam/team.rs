@@ -5,7 +5,7 @@ use open_shen_player_core::avatar::by_guid_with_trials;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::{
     TeamId, add_backup, change_avatar, choose_team, del_backup, lock, rename, set_mp_team,
-    set_up_team,
+    set_up_team, specified,
 };
 use open_shen_proto::game::{
     AddBackupAvatarTeamReq, AddBackupAvatarTeamRsp, ChangeAvatarReq, ChangeAvatarRsp,
@@ -15,12 +15,17 @@ use open_shen_proto::game::{
 };
 use open_shen_types::{Guid, LifeState};
 use open_shen_world_combat::{Life, saved_view};
-use open_shen_world_scene::enter::{in_dungeon, is_entering};
+use open_shen_world_scene::enter::{ScenePresence, in_dungeon, is_entering};
+use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::team::{Host, OnField, allowed_avatars, current_avatar};
 
 use super::scene::retcode;
 
 pub(super) fn register(r: &mut Registrar) {
+    r.init_world(|world, _| {
+        let mut hooks = world.resource_mut::<InfoHooks>();
+        hooks.joining.push(specified::enter_scene);
+    });
     r.on_request(set_up_avatar_team);
     r.on_request(choose_cur_avatar_team);
     r.on_request(change_avatar_req);
@@ -186,7 +191,24 @@ fn check_safe_state(world: &mut World, player: Entity) -> Result<(), Retcode> {
     if dead_avatars(world).contains(&current) {
         return Err(Retcode::AVATAR_NOT_ALIVE);
     }
+    if in_specified_scene(world, player) {
+        return Err(Retcode::IS_IN_LOCK_AVATAR_QUEST);
+    }
     Ok(())
+}
+
+/// The scene row, as official: a quest lock may have replaced the specified team since entry.
+fn in_specified_scene(world: &World, player: Entity) -> bool {
+    let Some(presence) = world.get::<ScenePresence>(player) else {
+        return false;
+    };
+
+    let data = world.resource::<GameData>();
+    data.0
+        .scene()
+        .scenes
+        .get(presence.scene_id)
+        .is_some_and(|row| !row.specified_avatar_list.is_empty())
 }
 
 /// Live life where world-combat has it, else the saved one an off-field avatar keeps.

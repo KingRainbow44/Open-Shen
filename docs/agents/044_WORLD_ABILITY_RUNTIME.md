@@ -1499,3 +1499,39 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `specifiedAvatarList` and `maxSpecifiedAvatarNum` (official `Player` restricts the fielded team
   to the listed avatars on entering such a scene; scene 20020 lists the two Travelers, max 1), so
   the Stormterror fight runs with the full team; left to world-scene or player-core.
+- [11-21-2026] (19:20:00) Design for the specified avatars (branch
+  `feat/world-scene-specified-avatars`). Official 3.4 `Player::initEnterSceneAvatar` checks the
+  scene row's `specified_avatar_list` before the quest lock, the tower and the dungeon teams: each
+  listed id's formal avatar in list order (trial avatars never), cut to `max_specified_avatar_num`,
+  the first one appearing; none owned refuses the entry (`beginEnterScene` too). Only the scene
+  team changes, so leaving restores the selected team at the next entry, and
+  `checkIsInSafeStateForChangeTeam` refuses team changes in such a scene with 159. The 7.2 pack
+  keeps the plain keys (`specifiedAvatarList`, `maxSpecifiedAvatarNum`; scene 20020 lists 10000005
+  and 10000007, max 1). Build: resources reads both on `SceneRow`; player-core's new
+  `team/specified.rs` holds `specified_avatars` (the pick, unit tested), `SpecifiedTeam` (unsaved)
+  as `TeamMode::Specified` above the quest lock, `set_specified` and `enter_scene`; world-scene's
+  new `InfoHooks::joining` runs at `SceneInitFinishReq` before the field is placed (unit tested),
+  and the seam registers `enter_scene` there and refuses team changes with
+  `IS_IN_LOCK_AVATAR_QUEST`. In-game check on `specified.rs`: dungeon 2004 of quest 357 fields
+  only the traveler. Not built: the entry refusal when no listed avatar is owned (the list is
+  dropped and the selected team fields instead).
+- [11-21-2026] (19:30:19) Specified avatars built as designed: `SceneRow` reads both keys,
+  player-core's `team/specified.rs` picks and holds `SpecifiedTeam` over the quest lock,
+  world-scene's `InfoHooks::joining` runs before `place_field_avatars`, and the seam registers
+  `specified::enter_scene` there and refuses team changes in such a scene. Unit tests: the real
+  pack's scene 20020 row, the pick (order, unowned ids, max, a repeated id), the traveler alone,
+  the selected team back on a scene without a list, none owned, the list over a quest lock, and a
+  joining hook shaping the field before placement, all seen failing first. In-game check on
+  `specified.rs`, unticked. Not built: the entry refusal when no listed avatar is owned.
+- [11-21-2026] (19:44:39) Review fixes for the specified avatars: a quest lock or unlock after entry
+  drops `SpecifiedTeam`, as official `lockTeamAvatarByQuest` and `unlockTeamAvatarByQuest`
+  replace the scene team at once (tests seen failing first); the seam's 159 refusal reads the
+  current scene row's `specifiedAvatarList`, as official `checkIsInSafeStateForChangeTeam`;
+  an unticked in-game check for room scene 1005 sits on the seam's `team.rs`; 057 and 041 carry
+  the design. Still not built: the entry refusal when no listed avatar is owned, since no
+  world-scene or world-dungeon transfer check can see player-core's roster without a new hook.
+- [11-21-2026] (20:02:00) Dungeon entry now refuses (`FAIL`) when the dungeon's scene lists specified avatars and
+  the player owns none (player-core's `specified::may_enter`, called from the seam's
+  `enter_checked`, official `beginEnterScene`). Non-dungeon entries (room scenes 1005, 1013,
+  1068) still need a world-scene pre-transfer hook. Test
+  `a_listed_scene_admits_only_an_owner_of_a_listed_avatar`, seen failing first.

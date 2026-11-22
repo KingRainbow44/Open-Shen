@@ -5,7 +5,7 @@ use open_shen_proto::game::{
     MotionInfo, ProtEntityType, SceneEntityInfo, SceneTeamAvatar, TeamEnterSceneInfo,
     scene_entity_info,
 };
-use open_shen_types::LifeState;
+use open_shen_types::{LifeState, SceneId};
 
 use crate::entity::{BornPos, EntityKind, Motion, Transform};
 use crate::ids::InScene;
@@ -31,6 +31,8 @@ pub struct InfoHooks {
     pub avatar_left: Vec<fn(&mut World, Entity)>,
     /// Run by `despawn_scene` while the scene and its members still exist.
     pub despawning: Vec<fn(&mut World, Entity)>,
+    /// Run on the player at `SceneInitFinishReq` before its field avatars are placed.
+    pub joining: Vec<fn(&mut World, Entity, SceneId)>,
     /// Run on the player at `SceneInitFinishReq` after its field avatars are placed.
     pub joined: Vec<fn(&mut World, Entity)>,
 }

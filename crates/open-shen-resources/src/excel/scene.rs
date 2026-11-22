@@ -14,6 +14,9 @@ pub struct SceneRow {
     pub is_allow_map_mark_point: bool,
     /// A `BinOutput/LevelEntity` config name; empty on most rows.
     pub level_entity_config: String,
+    /// Only these formal avatars take the field here; empty on most rows.
+    pub specified_avatar_list: Vec<AvatarId>,
+    pub max_specified_avatar_num: u32,
 }
 
 impl SceneRow {

@@ -1106,3 +1106,8 @@ None.
   writer, listed above as not built, is built in `seam/facts.rs`. It copies `SceneProgress`
   through the new `SceneProgress::iter` on `Spawned`, `SceneUnlocked`, `SceneLocked` and
   `ForceChanged`.
+- [11-21-2026] (19:44:39) Scene specified avatars, designed in 044's 19:20:00 line: `team/specified.rs`
+  holds `SpecifiedTeam` (unsaved) as `TeamMode::Specified`, ranked above `QuestLock`, set at
+  `SceneInitFinishReq` before the field is placed. A quest lock or unlock after entry drops it, as
+  official replaces the scene team at once; the seam refuses team changes with 159 while the
+  current scene row lists specified avatars.

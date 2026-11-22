@@ -1362,6 +1362,23 @@ fn the_real_pack_names_the_stormterror_scenes_avatar_ability() {
 }
 
 #[test]
+fn the_real_pack_gives_the_stormterror_scene_the_two_travelers_alone() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
+
+    let scenes = &resources.scene().scenes;
+    let scene = scenes.get(SceneId(20020)).unwrap();
+    let travelers = [AvatarId(10_000_005), AvatarId(10_000_007)];
+    assert_eq!(scene.specified_avatar_list, travelers);
+    assert_eq!(scene.max_specified_avatar_num, 1);
+    let teyvat = scenes.get(SceneId(3)).unwrap();
+    assert!(teyvat.specified_avatar_list.is_empty());
+}
+
+#[test]
 fn the_real_pack_ability_tables_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;

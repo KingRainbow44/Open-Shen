@@ -37,7 +37,8 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   data.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
   of broken copies, the ability area from written files, and the real pack tests (load, 7.2
-  ability tables, the Stormterror scene's level avatar ability, player, scene (weather areas
+  ability tables, the Stormterror scene's level avatar ability and specified avatars, player,
+  scene (weather areas
   and triggers included), avatar (weapon skins
   included), friendship, expedition and weapon row goldens, gadget, monster and env animal
   gather rows, story Dvalin's flat bases, material, reliquary, main prop, affix, artifact level,

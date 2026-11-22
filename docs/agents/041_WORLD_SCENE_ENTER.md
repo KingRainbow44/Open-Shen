@@ -1215,3 +1215,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   time, as no round trip time reaches the world (open task). 053 binds both script calls. The
   enter path now spawns scenes through 039's `get_or_spawn_scene`. Tests seen failing first; the
   in-game check on `avatar_route.rs` is unticked. Not run in-game.
+- [11-21-2026] (19:44:39) `InfoHooks::joining` (`fn(&mut World, Entity, SceneId)`) runs in
+  `join_scene` at `SceneInitFinishReq`, after `ensure_mp_level` and before the field is placed;
+  player-core's `specified::enter_scene` is its first user (044's 19:20:00 design).
