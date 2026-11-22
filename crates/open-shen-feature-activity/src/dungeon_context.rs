@@ -131,7 +131,7 @@ pub fn start_effigy_v2(
     })
 }
 
-/// Official `ChannellerSlabActivity::enterLoopDungeon`'s checks.
+/// Official `ChannellerSlabActivity::enterLoopDungeon`'s checks; it never reads `openDay`.
 pub fn start_slab_loop(
     world: &World,
     player: Entity,
@@ -139,13 +139,10 @@ pub fn start_slab_loop(
     difficulty: u32,
     conditions: Vec<u32>,
 ) -> Result<DungeonStart, Retcode> {
-    let day = opening_day(world, player, NewActivityType::ChannelerSlab)?;
+    opening_day(world, player, NewActivityType::ChannelerSlab)?;
     let data = world.resource::<GameData>().0.clone();
     let slab = &data.activity().slab;
     let dungeon = slab.loop_dungeons.get(dungeon_index).ok_or(Retcode::FAIL)?;
-    if day < dungeon.open_day {
-        return Err(Retcode::FAIL);
-    }
     let picks = conditions.iter().map(|id| {
         let row = slab.loop_conditions.get(*id);
         let offered = row.filter(|_| dungeon.conditions.contains(id));
@@ -401,7 +398,7 @@ mod tests {
         assert_eq!(started.dungeon_id, LOOP_DUNGEON);
         assert_eq!(started.context, context);
         assert_eq!(start(LOOP_INDEX, HARD, &[]), Err(Retcode::FAIL));
-        assert_eq!(start(LATE_LOOP_INDEX, PRIMER, &[]), Err(Retcode::FAIL));
+        assert!(start(LATE_LOOP_INDEX, PRIMER, &[]).is_ok(), "official never reads openDay");
         let exclusive = [SLAB_CONFIG_A, SLAB_CONFIG_B];
         assert_eq!(start(LOOP_INDEX, PRIMER, &exclusive), Err(Retcode::FAIL));
         let repeated = [SLAB_LIMIT, SLAB_LIMIT];
