@@ -87,7 +87,7 @@ crates/open-shen-feature-exploration/
   src/conds.rs          the three CondKind evaluators
   src/city.rs  src/blossom.rs  src/offering.rs  src/explore.rs  src/reputation.rs  src/tribal.rs
   src/hunting.rs  src/request.rs  src/investigation.rs  src/routine.rs  src/aranara.rs
-  src/fishing.rs        (region_search and group_link: not built, see their sections)
+  src/fishing.rs  src/group_link.rs  (region_search: not built, see its section)
   src/persist.rs
 ```
 
@@ -213,6 +213,73 @@ pub struct Camp { pub refresh_id: u32, pub round: u32, pub state: u32, pub progr
   crystal blossoms closed as official reads it.
 - Scope `WorldOwner`: a guest's own blossoms stay dormant in the host's world (021), and the host's
   camps are the ones every player in the world sees, as officially.
+
+#### The blossom chest
+
+`CreateBlossomChestByGroupId` (053) checks `chest_plan`, then world-gadget (048) creates the
+group's chest gadget with official `BlossomChestComp`'s state; the seam claims it:
+
+```rust
+// open-shen-world-gadget, blossom_chest.rs
+#[derive(Component)]
+pub struct BlossomChest { pub blossom_chest_id: u32, pub drop: DropId, pub refresh_id: u32,
+    pub qualify: BTreeSet<Uid>, pub remain: BTreeSet<Uid>, /** unix s, 0 none */ pub dead_time: u32 }
+pub fn create(world: &mut World, group: Entity, config_id: ConfigId, chest: BlossomChest)
+    -> Result<Entity, GroupError>;
+pub struct BlossomChestPlan { pub gadget: Entity, pub uid: Uid, pub cost: Option<ItemCount>,
+    pub drop: DropId, pub drop_count: u32 }
+pub fn is_blossom_chest(world: &World, gadget: Entity) -> bool;
+pub fn plan(world: &World, player: Entity, gadget: Entity, cost_type: ResinCostType)
+    -> Result<BlossomChestPlan, Retcode>;
+pub fn apply(world: &mut World, plan: &BlossomChestPlan);
+```
+
+- `create`: qualify and remain are every player in the world (official `foreachPlayer`); the
+  gadget is the chest row's `chestGadgetId` in place of the script's, as official
+  `getModifiedCreateGadgetId`; 7.2's key for it is a client recovery (Tasks), so until then a 7.2
+  row reads 0 and the chest keeps the script's gadget (70210106 at 133001375's 375006); the
+  component rides into the gadget's builder, so the first appear carries `blossom_chest`
+  (`resin`, `blossom_refresh_type` from `BlossomChest`, the uid lists, `dead_time`,
+  `refresh_id`). The binding sends `BlossomChestCreateNotify` (refresh and camp id) to the
+  group's viewers. A live chest of that config is refused.
+- `plan`, official `interactCheck` order: a state other than 0 and 102 `CHEST_IS_LOCKED` (804);
+  past `dead_time` `BLOSSOM_CHEST_LIFE_TIME_OVER` (815); not qualified
+  `BLOSSOM_CHEST_NO_QUALIFICATION` (814); claimed `BLOSSOM_CHEST_HAS_TAKEN` (816); a guest whose
+  own world level is below the host's `BLOSSOM_CHEST_GUEST_WORLD_LEVEL` (817). Cost: original
+  resin (106) times the chest row's `resin` for one roll, none when it is 0; condensed resin
+  (`CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT`) for two rolls only where `resin` equals
+  the count it replaces, else `INVALID_REPLACE_RESIN_COUNT` (681); reunion and op activity
+  bonuses refuse (`FAIL`), not built.
+- The seam, as the reward statue: world-gadget's `interact::reachable` first (official
+  `onGadgetInteractReq`: `ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` past the check distance,
+  either answered with interact type `NONE`),
+  then the cost check, any refusal `RESIN_NOT_ENOUGH` (660, official `checkSubItem`, condensed
+  resin included), Start stops there; Finish rolls the drop
+  `drop_count` times, checks the bag, pays, grants to the bag (official `addItemBatch`), then
+  `apply`: the uid leaves `remain`, state 102. With nobody left, or in single player, the chest
+  goes (`destroy`: interact off, `ANY_GADGET_DIE`, `VISION_DIE`, then `EVENT_BLOSSOM_CHEST_DIE`
+  with `param1` the config id); in co-op the first claim sets `dead_time` 10 s out with a wall
+  timer and sends `BlossomChestInfoNotify` to the viewers.
+- Not built: open state 45 set on the check, `OpenBlossomChestEvent` (watcher
+  `TRIGGER_OPEN_BLOSSOM_CHEST`), the reward point records, the chest's save part (a reloaded
+  group's chest comes back without its state and refuses), and the item limit: official takes
+  the refresh row's `itemLimitType`, else `ITEM_LIMIT_BLOSSOM_CHEST_DROP` (56); `ItemLimit` has
+  no blossom variant yet, so the grant takes the chest limit.
+- Tests (world-gadget): `a_created_chest_appears_with_its_blossom_info`,
+  `a_created_chest_takes_its_rows_chest_gadget_and_a_row_without_one_the_scripts`,
+  `a_claim_checks_lock_life_qualification_and_taken_in_official_order`,
+  `a_guest_below_the_hosts_world_level_is_refused`,
+  `original_resin_pays_the_row_resin_for_one_roll_and_condensed_two`,
+  `a_free_chest_costs_nothing_and_condensed_resin_is_refused_on_it`,
+  `a_single_player_claim_destroys_the_chest_and_raises_blossom_chest_die`,
+  `a_coop_claim_keeps_the_chest_for_ten_seconds_then_it_goes`; world-gadget's
+  `reachable_hands_back_a_near_gadget_and_refuses_a_far_or_unseen_one`. The seam:
+  `a_blossom_chest_claim_grants_the_roll_once_and_a_start_only_checks`,
+  `a_resin_blossom_chest_claim_pays_the_row_resin_then_grants_the_roll`,
+  `a_blossom_chest_claim_short_of_resin_or_condensed_resin_is_resin_not_enough`, and on the real
+  pack `a_statue_or_blossom_chest_out_of_reach_answers_with_no_interact_type`; resources'
+  `a_blossom_chest_row_reads_resin_but_not_the_unverified_chest_gadget_key`. The chest
+  spawning, its claim and its leaving are in-game checks.
 
 ### `offering` (stage 1)
 
@@ -436,6 +503,50 @@ pub fn on_monster_died(world: &mut World, owner: Entity, group: GroupId, config_
   replacement, `ScriptLib` clue spawning, the ability group, guest events,
   `HUNTING_FINISH_TYPE_ALL`, watcher triggers 932 and 933.
 
+#### `ScriptLib` clue spawning
+
+Official `ScriptLib::RefreshHuntingClueGroup` and `GetHuntingMonsterExtraSuiteIndexVec` read the
+owner's chase; the module answers with what to spawn, the binding (053) spawns it:
+
+```rust
+pub struct ClueSpawn { pub point: ConfigId, pub config_id: ConfigId, pub kind: ClueSpawnKind }
+pub enum ClueSpawnKind {
+    Monster { monster_id: MonsterId, level: u32, affixes: Vec<u32>, pose: u32 },
+    Gather { gather_id: u32 },
+}
+#[derive(Debug)]
+pub enum ClueRefusal { NotTheLoadedGroup, NotAHuntingGroup, NoClueRows, NoPoints, NoBountyRow }
+/// `Ok(None)`: no chase begun, official 0 with nothing spawned.
+pub fn clue_spawns(world: &mut World, owner: Entity, group: GroupId, points: &[ConfigId])
+    -> Result<Option<Vec<ClueSpawn>>, ClueRefusal>;
+/// The bounty row's `suiteId` on its loaded final group, else empty.
+pub fn extra_suites(world: &World, owner: Entity, group: GroupId) -> Vec<u32>;
+```
+
+- A chase counts once begun (`OngoingHunt.started`, official `isStart`); `group` must be the
+  loaded group, and its `HuntingGroupInfo` row says what it spawns.
+- Clue monster and clue gather groups key `HuntingClueMonster.monsterGroupId` and
+  `HuntingClueGather.gatherGroupId` by the chase's `ref_index` (official reads `cur_ref_index` as
+  the clue group id). Count = min(points, rows of that id); the one `isClueMonster` (or
+  `isClueGather`) row first, then `count - 1` drawn without repeats from the rest, one per point
+  in the script's point order (official walks an `unordered_map`; agent). The clue gather is the
+  owner's alone (official writes the owner into `only_vision_uid`). Clue monsters take
+  `level + ReviseLevelGrow[reviseLevelId][owner world level]`; the `isClueMonster` one takes the
+  affixes in `CONST_VALUE_CITY_REPUTATION_PARAM` slot 3 (`4043` in 7.2). No rows, no clue row or
+  no point is -1, as official.
+- The final group puts the bounty monster (config id = the pair's monster, `HuntingMonster`'s
+  `monsterId`, level as above, `affix`, `initialPose`) on one random point. Official's
+  `associatedMonsterGroupId` extras are not built: no 7.2 row has one. `routeId` is not built:
+  scene routes on monsters are not (048).
+- An interact clue group spawns nothing and answers 0, as official.
+- Tests: `a_clue_monster_group_puts_the_clue_monster_on_the_first_point_with_its_affixes`,
+  `a_clue_group_draws_no_more_than_its_points_or_rows`,
+  `a_clue_gather_group_puts_its_clue_gather_on_a_point`,
+  `the_final_group_puts_the_bounty_monster_on_one_point_at_its_revised_level`,
+  `no_begun_chase_spawns_nothing_and_another_group_is_refused`,
+  `extra_suites_are_the_bounty_monsters_on_its_final_group_only`. The spawns and the chase moving
+  on are in-game checks (blocked on `TakeHuntingOfferReq`'s 7.2 cmd id and the seam feeds).
+
 ### `investigation` (stage 2)
 
 ```rust
@@ -515,10 +626,84 @@ exec and fed by `GroupSignal`, is superseded. The single 7.2 row belongs to an o
 
 ### `group_link` (stage 3), world-owner scope
 
-Not built: in official 3.4 bundles are registered only by activities or GM and finished by
-their Lua, so it waits on the activity system as region search does, and is designed with it as
-official `PlayerGroupLinkComp` (`GroupLinkAllNotify`, `GroupLinkDeleteNotify`). The earlier
-design here, bundles registered at spawn and finished by `GroupSignal`, is superseded.
+Built as the bundle half of official `PlayerGroupLinkComp` (human, 2026-11-21: every
+`ScriptLib` function, with the feature it needs). Its group links (`ActivityGroupLinksExcelConfig`,
+`CIRCLE` bundle chains) are left out: the 7.2 table is empty. The earlier design here, bundles
+registered at spawn and finished by `GroupSignal`, is superseded.
+
+```rust
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct GroupLinks {
+    pub bundles: BTreeMap<u32, LinkedBundle>,
+    /// Activity id to its schedule and the bundles finished under it.
+    pub finished: BTreeMap<u32, FinishedBundles>,
+}
+pub struct LinkedBundle { pub activity_id: u32, pub schedule_id: u32, pub activated: bool, pub show_mark: bool }
+pub struct FinishedBundles { pub schedule_id: u32, pub bundles: BTreeSet<u32> }
+
+/// Mechanism 8; until the seam installs it no activity is open and no group has a place.
+#[derive(Resource, Clone, Copy)]
+pub struct GroupLinkReads {
+    /// Official `isActivityOpen` and `BaseActivity::getScheduleId` on the owner.
+    pub open_schedule: fn(&World, Entity, u32) -> Option<u32>,
+    pub group_place: fn(&World, GroupId) -> Option<(SceneId, Vec3)>,
+}
+
+pub fn bundle_of_group(tables: &ExplorationTables, group: GroupId) -> Option<u32>;
+pub fn is_registered(world: &World, owner: Entity, bundle_id: u32) -> bool;
+pub fn register(world: &mut World, owner: Entity, bundle_id: u32, activity_id: u32) -> bool;
+pub fn unregister(world: &mut World, owner: Entity, bundle_id: u32, force: bool) -> bool;
+pub fn activate(world: &mut World, owner: Entity, bundle_id: u32) -> bool;
+pub fn deactivate(world: &mut World, owner: Entity, bundle_id: u32) -> bool;
+pub fn finish(world: &mut World, owner: Entity, bundle_id: u32) -> bool;
+pub fn set_mark_shown(world: &mut World, owner: Entity, bundle_id: u32, shown: bool);
+pub fn on_activity_settled(world: &mut World, owner: Entity, activity_id: u32, schedule_id: u32);
+pub fn clear(world: &mut World, owner: Entity);
+pub fn world_notify(world: &World, owner: Entity) -> GroupLinkAllNotify;
+```
+
+- `false` is official's -1 everywhere. `register` (official `registerGroupBundle`) needs the
+  bundle row, an open activity (`open_schedule`: official `isActivityOpen`, which is
+  `isOpening`, the record's phase and its time window) and the bundle not yet registered; the new
+  bundle takes the activity's schedule, `isDefaultActivate` (server-only, absent in 7.2, so
+  false: `079#group-link-bundle-server-fields`) and `isDefaultShowMark` (the 7.2 name;
+  AstaPS-Resource names that column `showAreaOnMap`, a recovery task below), sends
+  `GroupLinkChangeNotify` and asks for its `groupList` at its `reviseLevel` (`GroupRequest`).
+- `unregister` (official `unregisterGroupBundle`) needs the bundle registered and its row (a
+  bundle whose row is gone is erased and refused), unregisters its groups (`force` unloads them
+  at once, official `is_force`) and sends `GroupLinkDeleteNotify`.
+- `activate` and `deactivate` need the bundle registered and in the other state; each sends
+  `GroupLinkChangeNotify`. `set_mark_shown` (official `updateBundleMarkShowState`) sends
+  `GroupLinkMarkUpdateNotify` only on a change and never fails: official answers 0 for a bundle
+  it does not hold.
+- `finish` (official `finishGroupBundle`) is `unregister` without force, then the activity's
+  finished set records the bundle (its schedule replaced, official logs a mismatch), then the
+  reward: a `FINISH` row's `rewardId` names a `GroupLinksBundleReward` row whose `dropID` is
+  rolled (`DropUtils::dropItems`) and granted under `GROUP_LINK_BUNDLE_FINISH`. Official drops a
+  reward the bag refuses on the ground at the current avatar; that is not built (logged, lost).
+  7.2 carries `dropID` on 6 of 43 reward rows (`079#group-link-bundle-server-fields`). Official's
+  `GroupBundleFinishEvent` (read only by activity classes) and the `CIRCLE` next bundle are not
+  built.
+- `bundle_of_group` is official `getBundleIdByGroupId`, built from `groupList` (each 7.2 group
+  is in one bundle at most; the lowest bundle id wins otherwise).
+- `on_activity_settled` (official `onActivitySettle`, fed by 062's `ActivitySettled` through the
+  seam) unregisters, without force, every bundle of that activity and schedule and drops the
+  activity's finished set when its schedule matches. `clear` is official `onGMClearAll`: every
+  bundle unregistered with force, the record emptied.
+- Login (official `initAllGroupBundle`, own world only): a bundle without a row or whose
+  activity and schedule are no longer open is dropped (no notify); the rest ask for their groups
+  again; a finished set of a closed activity is dropped. `GroupLinkAllNotify` (5800) lists every
+  bundle; `world_notify` builds it from the owner's record, and the seam sends it to a guest on
+  033's `PlayerJoinedWorld` too (official `notifyWorldAndOwnerData`, at every world enter). The
+  change, mark and delete notifies go to every player in the world (official
+  `notifyPlayerWorldAndSelf`). A bundle's message is official `fillGroupLinkBundle`: `hintGroup`'s
+  scene and `pos` (`group_place`) as `scene_id` and `center`, `hintRadius`, both flags; a hint
+  group without a place sends the bundle empty, as official.
+- Who registers: official 3.4 only activities (`NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE`, whose
+  execs are server-only, and per-activity classes such as Vintage's camp stages) and GM
+  (`GROUP_LINK REGISTER`). Here the console's `grouplink` (034) does what the GM command does;
+  each 062 kind registers its own bundles from its own excel when it is built (orchestrator
+  answer, banked pending review).
 
 ### `aranara` (stage 3)
 
@@ -569,6 +754,10 @@ pub fn modify_reward_by_talent(world: &mut World, player: Entity, pool_city: Cit
   (gadget side, 048), which only reports the catch. The seam (032) makes the call and grants,
   with official `tryGrantFishReward`'s fallback to the unmodified reward when the bag check fails,
   since a world crate never depends on a feature crate (001; Tasks).
+- Official `PlayerFishingComp::exitCurFishPool` (053's `StopFishing`) leaves the player's
+  current fish pool. No pool is entered here (048's fish pool is not built), so nothing records
+  one and `StopFishing` answers official's codes with nothing to leave; the exit waits on the
+  fish pool.
 
 ### Events and conds (`events.rs`, `conds.rs`)
 
@@ -643,7 +832,7 @@ official, a relog ends the chase and login repairs the offer.
 | investigation | `WatcherProgressed`, `PlayerEvent` open state and level up (direct) | none |
 | routine | `on_monster_died`, `on_gathered`, `on_challenge_finished` (seam calls), offering actions, daily refresh | `GroupRequest`, `RoutineFinished`, watcher reports |
 | region_search | not built (activity system) | none |
-| group_link | not built (activity system) | none |
+| group_link | the group scripts' `ScriptLib` calls, the console, 062's `ActivitySettled` and 033's `PlayerJoinedWorld` (seam) | `GroupRequest` |
 | aranara | script calls (mechanism 7), `SetAranaraCollection` (032) | `AranaraStateChanged` |
 | fishing | `set_last_rod` from the seam's cast, `modify_reward_by_talent` from the seam on the fish pool's reported catch | none |
 
@@ -691,7 +880,7 @@ construction order. 031's table lists it. A level up sends the item notifies, th
 | Table | Module | 7.2 status |
 |---|---|---|
 | `CityConfigData`, `CityLevelupConfigData` | city | present |
-| `BlossomRefresh`, `BlossomGroups`, `BlossomOpen`, `BlossomSectionOrder`, `BlossomChest` | blossom | present; `BlossomChest` partly obfuscated (chest gadget id) |
+| `BlossomRefresh`, `BlossomGroups`, `BlossomOpen`, `BlossomSectionOrder`, `BlossomChest` | blossom | present; `BlossomChest` partly obfuscated (chest gadget id unverified, a recovery under Tasks) |
 | `OfferingLevelUp`, `OfferingVersion`, `OfferingOpenStateConfigData` | offering | present |
 | `ExploreAreaTotalExpExcelConfigData`, `WorldAreaExploreEventConfigData` | explore | present (73 areas, 78 events) |
 | `ReputationCity`, `ReputationLevel`, `ReputationRequest`, `ReputationQuest`, `ReputationExplore` | reputation | present; `ReputationLevel`'s `requestNum` and `requestAcceptNum` are obfuscated (`LBPGCPBMBBK`, `OOHICIKJAHN`), located through their 3.4 names in 018's name map; both are 3 on all 46 rows, so value matching cannot say which is which: 018 records `LBPGCPBMBBK` as `requestNum` and `OOHICIKJAHN` as `requestAcceptNum`, to be confirmed from the 7.2 client; behaviour does not depend on the order until the values differ |
@@ -775,6 +964,18 @@ Unit tests per module:
 - `fishing.rs`: `a_new_rod_is_kept_and_sent`, `the_same_rod_again_sends_nothing`,
   `a_talent_for_the_pool_city_adds_its_count_to_every_line`,
   `the_largest_rolled_count_wins_and_only_in_its_cities`.
+- `group_link.rs`: `register_needs_the_row_an_open_activity_and_no_bundle_held`,
+  `a_registered_bundle_takes_the_row_defaults_and_asks_for_its_groups`,
+  `activate_and_deactivate_need_a_held_bundle_in_the_other_state`,
+  `finish_unregisters_records_and_pays_the_finish_reward`,
+  `finish_and_unregister_refuse_a_bundle_not_held`,
+  `a_mark_change_notifies_once_and_a_bundle_not_held_is_ignored`,
+  `an_activity_settle_drops_its_bundles_and_its_finished_set`,
+  `clear_unregisters_every_bundle_at_once_and_forgets_the_finished_sets`,
+  `login_drops_bundles_of_closed_activities_and_asks_for_the_rest_again`,
+  `bundle_of_group_reads_the_group_lists`,
+  `the_world_notify_lists_the_owners_bundles_and_nothing_for_a_player_without_any`; the seam's
+  `a_guest_joining_the_world_gets_the_owners_group_link_bundles`.
 - `persist.rs`: a round trip per module, `only_blossoms_and_area_points_belong_to_the_world_owner`.
 - resources: `the_obfuscated_type_field_reads_as_the_collection_type`,
   `routine_rows_read_their_7_2_keys`, `hunting_rows_read_their_7_2_keys`,
@@ -882,10 +1083,14 @@ In-game checks, recorded in the crate's `INDEX.md`:
   each loaded gadget of the old id is removed and created again from its config).
 - [x] `blossom.rs`: tests, then refresh, the schedule calls and the brief info; the seam's group
   requests and world reads.
-- [ ] Blossom world side: the `ScriptLib` blossom calls in a script binding crate, the chest gadget
-  from `chest_plan` with `BlossomChestCreateNotify` and its claim checks (814 to 817), the brief
-  info to a guest entering the world, `TO_BAG` rewards, refreshing on quest finish, activity
-  conds and scene tags, and official `onGroupsReplace`.
+- [x] Blossom chest: `CreateBlossomChestByGroupId`, the chest gadget from `chest_plan` with
+  `BlossomChestCreateNotify`, its claim checks (804, 814 to 817), the co-op life and the seam's
+  claim, as designed under "The blossom chest".
+- [ ] Blossom world side not built: the brief info to a guest entering the world, `TO_BAG`
+  rewards, refreshing on quest finish, activity conds and scene tags, official `onGroupsReplace`,
+  and the chest's own not-built list under "The blossom chest".
+- [ ] The 7.2 field numbers of `BlossomChestInfo` (009's owner); the chest's appear sends the base
+  message's 3.4 numbers.
 - [ ] Recovery: what 7.2's `BLOSSOM_REFRESH_COND_UNLOCK_ANY_AREA_IN_CITY` (param: a city id)
   requires; until then cities 3 to 8 show no daily blossoms.
 - [x] `offering.rs`: tests, then implementation (without pari search).
@@ -904,9 +1109,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   and `reputation.rs` without requests, tests first each; the seam's `GetInvestigationMonsterReq`
   and explore point routes.
 - [x] Stage 2 hunting rows and `hunting.rs`, built on the 7.1-era group scripts.
+- [x] `ScriptLib` clue spawning: `clue_spawns` and `extra_suites`, bound by 053.
 - [ ] Hunting not built: the time and weather refresh conds, safe groups on group replacement,
-  `ScriptLib` clue spawning, the ability group, guest events, `HUNTING_FINISH_TYPE_ALL` and
-  watcher triggers 932 and 933.
+  the ability group, guest events, `HUNTING_FINISH_TYPE_ALL`, watcher triggers 932 and 933, and
+  the bounty's `routeId` and `associatedMonsterGroupId`.
 - [ ] The seam (032's owner): install `HuntingReads`, call `hunting::on_clue_finished` and
   `hunting::on_monster_died`, and the routine feeds `on_monster_died`, `on_gathered` and
   `on_challenge_finished`; send `routine::world_notify` to whoever enters a world; call
@@ -961,9 +1167,15 @@ In-game checks, recorded in the crate's `INDEX.md`:
   once the messages are recovered (below). Report to 018's owner (`tribeId` for `APMMIEAGIDA`)
   and 055's owner (tribe exp items emit `ItemsObtained` only).
 - [x] Stage 3 rows and `routine.rs`, `aranara.rs` and `fishing.rs`.
-- [ ] Stage 3 not built: `region_search.rs` and `group_link.rs` (activity-only in 3.4, wait on the
-  activity system), pari search; the pack validation report lists the groups these stages need
-  whose scripts are missing.
+- [ ] Stage 3 not built: `region_search.rs`, pari search; the pack validation report lists the
+  groups these stages need whose scripts are missing.
+- [x] `group_link.rs`: bundles, finished sets, the reward drop, persist, login and settle, the
+  `GroupLinkReads` seam and the `grouplink` console command.
+- [ ] `group_link.rs` follow-ups: activity kinds registering their own bundles, the reward the bag
+  refuses dropped on the ground, `GroupBundleFinishEvent`, 062's `GROUP_BUNDLE_FINISHED` cond.
+- [ ] Recovery: which `GroupLinksBundle` column is `isDefaultShowMark` (017's task holds the
+  evidence). The 7.2 name is read; AstaPS-Resource's `isDefaultShowMark` is the 7.2
+  `trackShowMarkOnly`. The mark shown at register stays unverified in-game until then.
 - [x] Write `requestNum` (`LBPGCPBMBBK`) and `requestAcceptNum` (`OOHICIKJAHN`) into 018's name
   map on the Open-Shen-Resources branch `feat/pack-reputation-request-names`; the rows read both
   keys meanwhile, and the aranara `type` is already there.
@@ -988,6 +1200,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   which retire the `tribal_open_when_unresolved` fallback once resolved, and which requests the
   7.2 client expects to fail with `TRIBAL_REPUTATION_LEVEL_FULL` (7210) and
   `CITY_REPUTATION_NOT_OPEN_TRIBAL` (7203). Verify the fallback in-game until then.
+- [ ] Recovery: `BlossomChest`'s `chestGadgetId`. `KDINCOCNHKF` matches AstaPS-Resource's values
+  by row (70210109 Mora, 70210110 EXP, 70210113 the free ones) but is unverified, so
+  `BlossomChestRow` does not read it; confirm it from the 7.2 client's reader for the table, then
+  map it there and point the blossom chest in-game checks at the row's gadget.
 - [x] `persist.rs` for explore, reputation and investigation; their login notifies at 2200 and
   3900; their in-game items; full gate.
 - [x] `persist.rs` for tribal, hunting, routine, aranara and fishing; their login notifies at 4600,
@@ -1090,3 +1306,31 @@ None.
   reported yet. 7.2's 469, 800 and 73090 stay unstartable on other sub quests' missing accept
   rows, and the request quests have no accept rows at all, so their in-game items wait on the
   pack.
+- [11-21-2026] (23:19:22) Clue spawning and the blossom chest built, tests first:
+  `hunting::clue_spawns` and `extra_suites` over the two clue tables (017), world-gadget's
+  `blossom_chest.rs` with its claim checks and co-op life, the seam's claim in `interact.rs`, and
+  053's `RefreshHuntingClueGroup`, `GetHuntingMonsterExtraSuiteIndexVec` and
+  `CreateBlossomChestByGroupId`. The hunting in-game checks stay blocked on `TakeHuntingOfferReq`'s
+  7.2 cmd id and the seam's `HuntingReads`; the chest's appear waits on 7.2's `BlossomChestInfo`
+  field numbers.
+- [11-21-2026] (23:59:53) Review fixes: the seam's statue and blossom chest claims check sight
+  and reach first (`interact::reachable`); a blossom chest's cost refusal answers
+  `RESIN_NOT_ENOUGH`; the chest spawns as its row's `chestGadgetId`; `RefreshHuntingClueGroup`
+  skips a failed spawn and still answers 0, and shows the clue gather to its hunter alone. Tests
+  first; in-game checks recorded, not run.
+- [11-22-2026] (00:27:00) Second review fixes: `KDINCOCNHKF` is no longer read as the blossom
+  chest's `chestGadgetId` (matched by value only), so a 7.2 chest keeps the script's gadget until
+  the client recovery under Tasks; a statue or blossom chest claim refused on sight or reach
+  answers interact type `NONE`, as official. Tests first; in-game checks reworded, not run.
+- [11-21-2026] (23:31:17) On `feat/script-world-records-bindings`: 053's `StopFishing` bound in
+  `open-shen-script-feature-exploration` (`fishing.rs`) with official's return codes; the pool exit
+  waits on 048's fish pool.
+- [11-22-2026] (01:10:00) `group_link` built on `feat/script-group-link-bindings`: the 7.2 rows
+  (017), the bundle record with world-owner persist, login rebuild and `GroupLinkAllNotify`,
+  the reward drop, settle on 062's `ActivitySettled` through the game seam, and the `grouplink`
+  console command (034). Not built, as tasks: per-kind registration, the ground drop for a full
+  bag, `GroupBundleFinishEvent` and the `GROUP_BUNDLE_FINISHED` cond read.
+- [11-22-2026] (02:30:00) Group link review fixes: a guest joining the owner's world gets the
+  owner's `GroupLinkAllNotify` (`world_notify`, seam on `PlayerJoinedWorld`); `open_schedule`
+  reads `is_opening(now)`, official `isOpening`; the `isDefaultShowMark` naming conflict with
+  AstaPS-Resource is a recovery task.

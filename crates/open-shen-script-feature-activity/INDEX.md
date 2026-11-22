@@ -1,7 +1,8 @@
 # Index of `open-shen-script-feature-activity/`
 
 The binding crate for feature-activity (plan 053): the schedule reads, activity push tips, the
-treasure seelie day, and the effigy and channeller slab `ScriptLib` functions.
+treasure seelie day, the effigy and channeller slab, the exhibition and the Graven Innocence
+photo mark `ScriptLib` functions.
 
 ## Notes
 
@@ -9,7 +10,7 @@ treasure seelie day, and the effigy and channeller slab `ScriptLib` functions.
 
 ---
 
-In-game checks need an operator `activity` calendar entry, set through admin.
+The `activity.rs` checks need an operator `activity` calendar entry, set through admin.
 
 - `src/activity.rs`: `GetActivityOpenAndCloseTimeByScheduleId` and
   `GetActivityDayIndexByScheduleId` over the calendar entry of the schedule (`{0, 0}` and 0
@@ -62,10 +63,30 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     reason): with schedule 2004001 open, `tp 234 210 1257 3` to the slab camp of group 133103293
     and defeat its five monsters; the reward gadget (config 293007) appears with the owner as
     its qualified taker. Taking it is not built.
+- `src/exhibition.rs`: The eleven exhibition functions over feature-activity's `exhibition`:
+  key writes and clears on a scene player (-1 for an unknown key), id writes on the id's player
+  (-1 without a recovered series), `ClearPermanentSeriesExhibitionData` (-1 for any series but
+  a permanent one), reads by uid (0 without the player), and the `AfterSuccess` writes held per
+  challenge or gallery run in `ExhibitionPlays` (-1 past 1000 uids). A run's `ChallengeFinished`
+  lands its writes on success for its players standing in the play's scene; each successful
+  `GallerySettled` lands the settled player's alone; a run's start drops what earlier runs left.
+  - [ ] **In-game:** `tp -1232 226 3796 3` into the init region of the Sumeru nursery puzzle,
+    group 133301110 (scene 3); its enter action picks a level and the debug log reads
+    `## TD_SOLD : LF_Exhibition_GetLevelData |levelDataDec = 0`. Run `quest accept 7310607
+    --force` and `quest finish 7310607`; the log reads `LF_Exhibition_SetLevelData` with a
+    non-zero `levelDataDec` and `curDataDec = 0`. The group's `CurPlayStep` is now `Over`, a
+    `no_refresh` variable, so it never reads the value again and loads its finished suite 13.
+    Relog and `tp -918 196 3628 3` into the init region of group 133301105, another puzzle on
+    the same exhibition id; its `LF_Exhibition_GetLevelData` reads that same non-zero value.
+- `src/graven.rs`: `InvaildGravenPhotoBundleMark` on official's no-activity path (nil, nothing
+  changed): the Graven Innocence kind and its photo records are not built (053).
 - `src/lib.rs`: `PLUGIN` (`script-feature-activity`), the installer pushed into 046's
-  `VmInstallers` after the core's.
-- `src/testing.rs`: Test harness: the owner restored, group 7 of scene 3 loaded (three points,
-  a camp gadget in no suite), one `SUMMER_TIME_2_8` activity with one push tip, two treasure
-  seelie regions (one on group 7), an effigy and a slab activity with their rows, five dungeons
-  that can be put on the scene with an `ActivityDungeon`, one monster pool, operator calendar
-  entries and the wall clock set by each test, the `Record` probe.
+  `VmInstallers` after the core's, `ExhibitionPlays` and the challenge and gallery start and end
+  subscribers.
+- `src/testing.rs`: Test harness: the owner restored (stood in or taken out of scene 3 on
+  demand), group 7 of scene 3 loaded (reloadable, its `action_call` also run on a challenge
+  fail; three points, a camp gadget in no suite), group 8 left unloaded, one `SUMMER_TIME_2_8`
+  activity with one push tip, two treasure seelie regions (one on group 7), an effigy and a slab
+  activity with their rows, a general gallery and a kill count challenge, five dungeons that can
+  be put on the scene with an `ActivityDungeon`, one monster pool, operator calendar entries and
+  the wall clock set by each test, the `Record` probe.

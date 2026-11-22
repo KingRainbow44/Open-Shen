@@ -418,7 +418,7 @@ mod tests {
 
     fn effigy_picks() -> ActivityDungeon {
         ActivityDungeon::Effigy {
-            challenge_id: CHALLENGE,
+            challenge_id: EFFIGY_CHALLENGE,
             difficulty: 3,
             conditions: vec![MONSTER_PICK, TIME_PICK],
         }

@@ -14,7 +14,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_activity`.
 - `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
-  16), `CondStateBin` and `CondOverrideBin`; pinned by `proto/schema.lock`.
+  16), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin` and `ExhibitionBin`; pinned by
+  `proto/schema.lock`.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
@@ -33,6 +34,10 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   bindings answer from: time limits, monster level, affixes by pool, V2 difficulty, camp reward.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged` and
   `ActivityPlaySettled`.
+- `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
+  accumulable values by id, written only in an active series, the 12 Lua keys and 6 series
+  recovered from 7.2 (079), `PendingExhibition` for writes held until a play succeeds (at most
+  1000 uids), and the `feature-activity/exhibitions` save part.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq`,
   `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
@@ -46,7 +51,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in and open the Events menu; it lists
     Wavebinder with its dates and its page opens, and the gate trace shows `GetActivityInfoReq`
     on 22947 with 5357 answered by `GetActivityInfoRsp` on 26746 holding 5357's info, retcode 0.
-- `src/ids.rs`: `ActivityId`, `ActivityScheduleId` and `ActivityCondId`.
+- `src/ids.rs`: `ActivityId`, `ActivityScheduleId`, `ActivityCondId`, `ExhibitionId` (its
+  series is `id / 1000`) and `ExhibitionSeriesId`.
 - `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher, dungeon, cond and score reward
   ids to their activity.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)

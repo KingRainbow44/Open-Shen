@@ -1463,3 +1463,4 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   swaps `token_env` for a literal so it never reads the process environment.
 - [11-21-2026] (23:07:51) `script-feature-activity` joins `all-scripts` with its optional binding crate
   dependency, needing `world-group` and `feature-activity` (053).
+- [11-21-2026] (23:16:38) `script-feature-widget` joins `all-scripts` (053's widget binding crate).

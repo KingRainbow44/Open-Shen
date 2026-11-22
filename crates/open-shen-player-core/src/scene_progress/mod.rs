@@ -1,5 +1,6 @@
 //! The scene progress a player owns: points, areas, world scene locks, forces and map marks.
 
+mod chains;
 mod marks;
 mod persist;
 
@@ -19,6 +20,7 @@ use tracing::debug;
 
 use crate::event::{PlayerEventKind, emit_player};
 
+pub use chains::{ChainNotify, GadgetChains, chain_level, set_chain_level};
 pub use marks::{MAX_MAP_MARKS, MapMark, MapMarks, MarkOp, mark_map, notify_all_marks};
 pub use persist::SCENE_PROGRESS;
 
@@ -585,9 +587,14 @@ fn send_to_world<M: Command>(world: &mut World, player: Entity, message: M) {
     send(world, to, message);
 }
 
+/// The game's `RANK_SCENE`; a test pins it to the game's burst table.
+const CHAIN_RANK: LoginRank = LoginRank(600);
+
 pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(SCENE_PROGRESS);
     registrar.on_request(marks::on_mark_map);
+    registrar.on_player(PlayerPhase::Login, chains::init_chains);
+    registrar.login_notify(CHAIN_RANK, chains::notify_all);
 }
 
 #[cfg(test)]

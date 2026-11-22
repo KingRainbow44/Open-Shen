@@ -463,6 +463,9 @@ are not loaded.
 Each is added by the plan named, in its change, under the rules above; 018's name map entry is
 named where the 7.2 key is obfuscated or absent (rule 3: until then the field reads its default).
 
+- `GadgetChainRow` (`excel/gadget.rs`, 057) from `GadgetChainExcelConfigData` (11 rows in 7.2,
+  plain keys): `chain_id` (`chainId`), `init_level`, `max_level` and `is_allow_lua_revise`, each
+  0 or false when absent; `buffList` is not read. In `GadgetTables.chains`, keyed by chain id.
 - `ConstValueExcelConfigData` through `ConstValues`: `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` as
   `SpeedLimits` (039); `CONST_VALUE_RARE_GROWTH_PARAM` (056, 063; all slots);
   `CONST_VALUE_MATERIAL_ITEM_LIMIT`, `CONST_VALUE_WEAPON_ITEM_LIMIT`,
@@ -661,6 +664,16 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   grid_width_m, range_m }` with `deny_unknown_fields`, looked up by the level name string since
   `VisionLevel` is 040's; optional, so a pack without it loads it empty and 040 refuses the world
   (040).
+- `WidgetRow` (072): `capture_tag_array` (`captureTagArray`, named in 7.2 on 220043, 220050
+  and 220073, `[1001, 1002, 1003]`). `CaptureRow` (`CaptureExcelConfigData`, 151 7.2 rows,
+  required) in `MonsterTables::captures` keyed by `monster_id` (`monsterID`), each with
+  `tags: Vec<CaptureTag>` and the tag's `capture_type`: 7.2 spells those two fields `OHMCGGDDLFI`
+  and `EHFBCOGJBMG`, read through serde aliases of AstaPS-Resource's `captureTagConfig` and
+  `captureType` as rule 3 exceptions (evidence in 018's row: its 150 monsters match 7.2 on every
+  tag's type, `dropID` and `itemID`; 7.2 adds 28021603). The tag's `itemID` and
+  `dropID` wait for 072's capture. `MonsterTables::capture_tags(monster)` is official
+  `getMonsterTagsSet`: the row's non-zero capture types (053's
+  `IsInWidgetCaptureMonsterMatchTags`).
 
 ### Formulas
 
@@ -925,6 +938,15 @@ In-game checks:
   from AstaPS `data/ChestDrop.json` (AstaPS-Resource's `GadgetMapping.json` holds no drop tag),
   tests first.
 - [x] Count drop table cycles in 016's validation for `validate --strict`.
+- [ ] Recovery (069's owner): confirm from the 7.2 client binary which `GroupLinksBundle` column
+  is `isDefaultShowMark`. The 7.2 export names four flags `isDefaultShowMark` (469 rows),
+  `trackShowMarkOnly` (49), `showAreaOnMap` (18) and `alwaysShowArea` (18); AstaPS-Resource names
+  the same columns, row for row, `showAreaOnMap`, `isDefaultShowMark`, `alwaysShowArea` and an
+  obfuscated key. Official 3.4 reads by column position, so it does not settle the names. The
+  7.2 names are kept: the 7.2 `isDefaultShowMark` rows are the ones with a mark `icon` (466 of
+  469), and official 3.4 code shows a hidden mark only for Lantern Rite and Graven Innocence
+  (the one 7.2 script call is commented out), so the AstaPS-Resource reading would leave about
+  410 icon bundles never marked. Switch the serde name if the binary disagrees.
 
 ## Progress
 
@@ -1344,6 +1366,38 @@ In-game checks:
   `treasure_seelie_regions` (`TreasureSeelieRegionRow`, `TreasureSeelieRegionExcelConfigData`:
   `id`, `openDay` and `chestGroupId`, the last read through the `BCOAHGHJBDM` alias, 018's
   evidence), both files optional. Tests: both row shapes, and the real pack's 226 and 6 rows.
+- [11-21-2026] (23:16:38) On `feat/script-widget-bindings`, for 072 and 053: `WidgetRow::capture_tag_array`
+  and `CaptureRow` (`CaptureExcelConfigData`, 151 7.2 rows, required) in `MonsterTables::captures`
+  with `capture_tags`; the minimal pack carries one row. Tests: both spellings of a capture row,
+  a capture widget row, and the fixture and real pack loads.
+- [11-21-2026] (23:35:46) Widget review fix: the two `CaptureRow` aliases are named as rule 3
+  exceptions, with their evidence in 018.
+- [11-21-2026] (23:34:53) On `feat/script-gallery-world-kinds`, for 053's gallery kind calls:
+  `CoinCollectSkillRow` (`CoinCollectSkillExcelConfigData`, 6 7.2 rows) and
+  `InstableSprayBuffRow` (`InstableSprayBuffExcelConfigData`, 23 rows, `sgv`) in
+  `ActivityTables`, both optional. 7.2 scrambles `rechargeSpeedFaster` and 018's map does not
+  name it yet, so by rule 3 `recharge_speed_faster` reads false on a 7.2 pack until the client
+  confirms the key (018's pending line). Tests: the 7.2 key shape, the buff row, and the real
+  pack's six skills and buff 22.
+- [11-21-2026] (23:19:22) `HuntingClueMonsterExcelConfigData` and
+  `HuntingClueGatherExcelConfigData` load into `ExplorationTables` (14 and 4 rows on the real
+  pack); `HuntingMonsterRow` gains `level`, `revise_level_id`, `affix`, `suite_id` and
+  `initial_pose`, and `BlossomChestRow` its `refreshType`.
+- [11-21-2026] (23:31:17) On `feat/script-world-records-bindings`: `GadgetChainRow` (`GadgetChainExcelConfigData`,
+  11 7.2 rows, required) in `GadgetTables.chains`; the minimal pack carries two rows. Tests: the
+  row, the fixture and the real pack loads.
+- [11-22-2026] (00:22:00) Design, for 069's `group_link` and 053's group link bindings
+  (`feat/script-group-link-bindings`): `ExplorationTables` gains `group_link_bundles`
+  (`GroupLinksBundleRow`, `GroupLinksBundleExcelConfigData`: `id`, `groupList`, `hintGroup`,
+  `hintRadius`, `reviseLevel`, `rewardId`, `rewardType` (`NONE` or `FINISH`),
+  `isDefaultShowMark` and the server-only `isDefaultActivate`, false when absent as on every 7.2
+  row, `079#group-link-bundle-server-fields`) and `group_link_rewards`
+  (`GroupLinksBundleRewardRow`, `GroupLinksBundleRewardExcelConfigData`: `rewardId`, `dropID`),
+  both required; the minimal pack carries one row of each. Tests: a 7.2 bundle row and a bare
+  one, a reward row with and without `dropID`, the real pack's 564 and 43 rows and bundle
+  20160112 on group 133001184.
+- [11-22-2026] (02:30:00) Group link review: `GroupLinksBundleRow::is_default_show_mark` keeps the
+  7.2 `isDefaultShowMark`; the AstaPS-Resource naming conflict is a recovery task (Tasks).
 - [11-21-2026] (23:55:14) Design, for 062's effigy and slab dungeons and 053's effigy and slab bindings
   (`feat/script-effigy-channeller-bindings`): `ActivityTables` gains `effigy` (`EffigyTables`:
   `EffigyChallengeExcelConfigData` `id`, `dayIndex`, `dungeonId`, `limitingConditionVec`;

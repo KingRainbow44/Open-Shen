@@ -248,6 +248,16 @@ pub fn stock() -> Vec<CommandSpec> {
             target: TargetRule::Online,
             kind: SpecKind::Custom(weather),
         },
+        #[cfg(feature = "feature-exploration")]
+        CommandSpec {
+            name: "grouplink",
+            aliases: &[],
+            usage: GROUP_LINK_USAGE,
+            summary: "register, unregister, activate or finish a group link bundle, or clear them",
+            node: Some("command.grouplink"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(group_link),
+        },
     ];
     #[cfg(feature = "feature-activity")]
     specs.push(CommandSpec {
@@ -338,6 +348,62 @@ fn avatar(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
     match obtain(world, player, id, ActionReasonType::GM, AddNotify::Send) {
         ObtainOutcome::Created { .. } => Ok(vec![format!("added avatar {}", id.0)]),
         outcome => Err(format!("avatar {} not added: {outcome:?}", id.0)),
+    }
+}
+
+#[cfg(feature = "feature-exploration")]
+const GROUP_LINK_USAGE: &str = "grouplink register <bundle_id> <activity_id> \
+    | grouplink unregister <bundle_id> [force] | grouplink activate|finish <bundle_id> \
+    | grouplink clear";
+
+/// Official GM `GROUP_LINK`; the bundles are the world owner's, so only in the target's own world.
+#[cfg(feature = "feature-exploration")]
+fn group_link(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    use open_shen_ecs::prelude::WorldOwner;
+    use open_shen_feature_exploration::group_link;
+
+    let usage = || format!("usage: {GROUP_LINK_USAGE}");
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    if world
+        .get_resource::<WorldOwner>()
+        .is_none_or(|owner| owner.uid != uid)
+    {
+        return Err(format!("{uid} is not in their own world"));
+    }
+    let [verb, rest @ ..] = args else {
+        return Err(usage());
+    };
+    let id = |word: &String| word.parse::<u32>().map_err(|_| usage());
+
+    let (done, ok) = match (verb.to_ascii_lowercase().as_str(), rest) {
+        ("clear", []) => {
+            group_link::clear(world, player);
+            return Ok(vec!["cleared every group link bundle".to_owned()]);
+        }
+        ("register", [bundle, activity]) => (
+            "registered",
+            group_link::register(world, player, id(bundle)?, id(activity)?),
+        ),
+        ("unregister", [bundle]) => (
+            "unregistered",
+            group_link::unregister(world, player, id(bundle)?, false),
+        ),
+        ("unregister", [bundle, force]) if force.eq_ignore_ascii_case("force") => (
+            "unregistered",
+            group_link::unregister(world, player, id(bundle)?, true),
+        ),
+        ("activate", [bundle]) => (
+            "activated",
+            group_link::activate(world, player, id(bundle)?),
+        ),
+        ("finish", [bundle]) => ("finished", group_link::finish(world, player, id(bundle)?)),
+        _ => return Err(usage()),
+    };
+    let bundle = &rest[0];
+    if ok {
+        Ok(vec![format!("{done} bundle {bundle}")])
+    } else {
+        Err(format!("bundle {bundle} refused"))
     }
 }
 
@@ -1403,6 +1469,61 @@ mod tests {
         let usage = Err(format!("usage: {WEATHER_USAGE}"));
         for refused in ["", "none", "climate_none", "hail", "rain 3", "3"] {
             assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[cfg(feature = "feature-exploration")]
+    #[test]
+    fn grouplink_acts_only_in_the_targets_own_world() {
+        use open_shen_ecs::prelude::{WorldKind, WorldOwner};
+        use open_shen_feature_exploration::group_link::GroupLinkReads;
+
+        let (mut world, player) = unborn_world();
+        let run = |world: &mut World, line: &str| {
+            group_link(world, player, &super::super::args::tokenize(line).unwrap())
+        };
+        let refused = Err("100000001 is not in their own world".to_owned());
+        assert_eq!(run(&mut world, "clear"), refused);
+
+        world.insert_resource(WorldOwner {
+            uid: Uid(100_000_001),
+            kind: WorldKind::Big,
+        });
+        world.insert_resource(GroupLinkReads {
+            open_schedule: |_, _, _| Some(2016001),
+            ..GroupLinkReads::default()
+        });
+        let ok = |line: &str| Ok(vec![line.to_owned()]);
+        assert_eq!(
+            run(&mut world, "register 20160112 2016"),
+            ok("registered bundle 20160112")
+        );
+        let again = Err("bundle 20160112 refused".to_owned());
+        assert_eq!(run(&mut world, "REGISTER 20160112 2016"), again);
+        assert_eq!(
+            run(&mut world, "activate 20160112"),
+            ok("activated bundle 20160112")
+        );
+        assert_eq!(
+            run(&mut world, "unregister 20160112 force"),
+            ok("unregistered bundle 20160112")
+        );
+        assert_eq!(
+            run(&mut world, "clear"),
+            ok("cleared every group link bundle")
+        );
+        for bad in [
+            "",
+            "finish",
+            "register 20160112",
+            "unregister 1 now",
+            "activate x",
+        ] {
+            assert_eq!(
+                run(&mut world, bad),
+                Err(format!("usage: {GROUP_LINK_USAGE}")),
+                "{bad}"
+            );
         }
     }
 

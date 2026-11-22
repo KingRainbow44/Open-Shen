@@ -8,6 +8,7 @@ mod daily;
 pub mod events;
 pub mod explore;
 pub mod fishing;
+pub mod group_link;
 pub mod groups;
 pub mod hunting;
 pub mod investigation;
@@ -41,6 +42,7 @@ const RANK_HUNTING: LoginRank = LoginRank(3700);
 const RANK_REPUTATION: LoginRank = LoginRank(3900);
 const RANK_OFFERING: LoginRank = LoginRank(4400);
 const RANK_ROUTINE: LoginRank = LoginRank(4600);
+const RANK_GROUP_LINK: LoginRank = LoginRank(5800);
 const RANK_FISHING: LoginRank = LoginRank(5900);
 const RANK_ARANARA_COLLECTION: LoginRank = LoginRank(6700);
 
@@ -67,6 +69,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::ARANARA);
     r.persist(persist::FISHING);
     r.persist(persist::ROUTINE);
+    r.persist(persist::GROUP_LINK);
     r.init_world(|world, _| {
         conds::register(world);
         watchers::install_refreshes(world);
@@ -80,6 +83,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, tribal::on_login);
     r.on_player(PlayerPhase::Login, hunting::on_login);
     r.on_player(PlayerPhase::Login, routine::on_login);
+    r.on_player(PlayerPhase::Login, group_link::on_login);
     r.on_player(PlayerPhase::Leaving, hunting::on_leaving);
     r.on_event::<PlayerEvent>(investigation::on_player_event);
     r.on_event::<PlayerEvent>(blossom::on_player_event);
@@ -120,6 +124,7 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_REPUTATION, reputation::notify_all);
     r.login_notify(RANK_OFFERING, offering::notify_all);
     r.login_notify(RANK_ROUTINE, routine::notify_all);
+    r.login_notify(RANK_GROUP_LINK, group_link::notify_all);
     r.login_notify(RANK_FISHING, fishing::notify_all);
     r.login_notify(RANK_ARANARA_COLLECTION, aranara::notify_all);
 }
@@ -146,6 +151,7 @@ mod tests {
             ("RANK_REPUTATION", RANK_REPUTATION),
             ("RANK_OFFERING", RANK_OFFERING),
             ("RANK_ROUTINE", RANK_ROUTINE),
+            ("RANK_GROUP_LINK", RANK_GROUP_LINK),
             ("RANK_FISHING", RANK_FISHING),
             ("RANK_ARANARA_COLLECTION", RANK_ARANARA_COLLECTION),
         ] {

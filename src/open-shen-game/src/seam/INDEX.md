@@ -112,7 +112,16 @@ and info hooks, and the moderation callout.
 - `exploration.rs`: Explore points from `ChestOpened` and `Gathered`, `GetInvestigationMonsterReq`,
   and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads` (`can_register_groups`) wiring;
   with player-quest, `CityLevelChanged` and `AranaraStateChanged` as quest triggers, the
-  `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`.
+  `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`; the
+  `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
+  unregistering the settled activity's group link bundles; `PlayerJoinedWorld` sends the guest
+  the host's `GroupLinkAllNotify`.
+  - [ ] **In-game:** with bundle 20160112 registered on the host (see `console/INDEX.md`'s
+    `grouplink`), have a second account join the host's world in co-op; the guest's map shows
+    the camp mark near `tp 2031 230 -686 3` (scene 3) before the bundle changes.
+  - [ ] **In-game:** with bundle 20160112 registered (see `console/INDEX.md`'s `grouplink`), run
+    `open-shen-cli activity calendar remove activity 2016001`; the camp's map mark near
+    `tp 2031 230 -686 3` goes away.
   - [x] **In-game:** open the handbook's Enemies tab; the list shows, and tracking an enemy marks
     it on the map.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
@@ -158,18 +167,20 @@ and info hooks, and the moderation callout.
   world-scene's `WorldSceneListSent` to every player in the owner's loaded home (skipped with none,
   a list older than the last sent dropped), and in the login burst outside a home
   `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`) and the current realm's
-  `HomeComfortInfoNotify`, between 075's comp info and the rest of its notifies.
-  `EnterHome` has no executor until 033's.
-  - [ ] **In-game:** needs 033's home entry: with scene 101 locked for both A and B, B visits A's
-    Serenitea Pot while A stays in Teyvat; A runs `quest accept 7514807 --force` and
-    `quest finish 7514807` (`UNLOCK_PLAYER_WORLD_SCENE` 101); B opens the map in the pot and its
-    scene switch now offers world scene 101 (A's list, as official sends it into A's home).
-  - [ ] **In-game:** needs 033's home entry: enter your realm, place a furnishing and save, note
-    the trust rank and adeptal energy on the Tubby menu, leave, then relog in Teyvat (`tp 2683
-    200 -1642 3`, scene 3, Mondstadt); without entering the realm, the client's realm screens show
-    that trust rank, realm and adeptal energy, not trust rank 1 with none.
-  - [ ] **In-game:** with a home world hosted, collect the first make of a furniture item; the
-    trust rank exp in the Tubby menu rises by the item's exp, and a second make adds none.
+  `HomeComfortInfoNotify`, between 075's comp info and the rest of its notifies; it registers
+  033's `EnterHome` executor (`coop/home_entry.rs`), whose `start_home` runs `apply_pending`.
+  - [ ] **In-game:** with scene 101 locked for both A and B and A's home set to "allow friends
+    directly", B visits A's Serenitea Pot while A stays in Teyvat; A runs `quest accept 7514807
+    --force` and `quest finish 7514807` (`UNLOCK_PLAYER_WORLD_SCENE` 101); B opens the map in the
+    pot and its scene switch now offers world scene 101 (A's list, as official sends it into A's
+    home).
+  - [ ] **In-game:** enter your realm, place a furnishing and save, note the trust rank and adeptal
+    energy on the Tubby menu, leave, then relog in Teyvat (`tp 2683 200 -1642 3`, scene 3,
+    Mondstadt); without entering the realm, the client's realm screens show that trust rank, realm
+    and adeptal energy, not trust rank 1 with none.
+  - [ ] **In-game:** with your realm entered within the last ten minutes, collect the first make of
+    a furniture item; the trust rank exp in the Tubby menu rises by the item's exp, and a second
+    make adds none.
   - [ ] **In-game:** needs stage 2's `FurnitureMakeHelpReq` sender: a friend helps a running
     craft while the owner is offline; after the owner logs in the craft is sped up once, and the
     craft screen lists the friend's help at the time it was given.
@@ -179,18 +190,20 @@ and info hooks, and the moderation callout.
   a cost), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies),
   `HomeLimitedShopGoodsListReq` and `HomeLimitedShopBuyGoodsReq` (watcher
   `HomeLimitedShopBuy` for a buy in another's home); 052's `HomeBasicInfoNotify` and the comfort
-  notify on a player's first home scene of the world (the owner's home open state, unlocks,
-  friend option, nickname and, for a home without a realm, `first_module` applied first) and
-  after a room change.
-  - [ ] **In-game:** needs 033's home entry: A enters A's realm once and leaves, then friend B
-    visits it with A offline; B's client names the realm after A's nickname, not a blank owner.
-  - [ ] **In-game:** with home hosting (033), enter edit mode, place an owned furnishing, save;
+  notify on a player's first home scene of the world (the owner's home open state and
+  `OwnerFacts` applied first) and after a room change. `OwnerFacts`, `owner_facts` and
+  `apply_owner_facts`: unlocks, friend option and nickname, and for a home without a realm the
+  owner's current realm (else the first) at its trust rank, from the default save.
+  - [ ] **In-game:** with A's home set to "allow friends directly", A enters A's realm once and
+    leaves, then within ten minutes friend B visits it with A offline; B's client names the
+    realm after A's nickname, not a blank owner.
+  - [ ] **In-game:** in your realm, enter edit mode, place an owned furnishing, save;
     the save succeeds, and placing one more than owned is refused.
-  - [ ] **In-game:** with home hosting (033), enter the realm; the trust rank, realm and
+  - [ ] **In-game:** enter the realm; the trust rank, realm and
     adeptal energy on the realm screen match the server's.
-  - [ ] **In-game:** with home hosting (033), change the realm layout from the Tubby menu; the
+  - [ ] **In-game:** in your realm, change the realm layout from the Tubby menu; the
     new realm loads.
-  - [ ] **In-game:** with home hosting (033), visit a friend's home on a Saturday and buy from
+  - [ ] **In-game:** visit a friend's home on a Saturday and buy from
     the merchant; the goods arrive and the count drops for the owner too.
   - [ ] **In-game:** blocked on recovering the 7.2 ids of `HomeSceneInitFinishReq`,
     `HomePlantSeedReq` and `HomeLimitedShopGoodsListReq`: enter the realm, sow a field and open
@@ -214,9 +227,16 @@ and info hooks, and the moderation callout.
   `GADGET_INTERACT_COND_NOT_MEET`, unless it is a `useOnGain` material or coin 131 or 145 landing
   on the ground, which opens the chest and waits there. A picked `useOnGain` material is used,
   not granted: an energy particle or orb goes to world-combat's `use_energy_item`. A reward statue
-  takes world-dungeon's statue path first (`OPEN_STATUE`): `statue::plan`, `check_cost`, the
+  takes world-dungeon's statue path first (`OPEN_STATUE`): world-gadget's `interact::reachable`
+  (`ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` too far, either with interact type `NONE`),
+  `statue::plan`, `check_cost`, the
   statue's drop rolled once (twice for condensed resin), `FAIL` on an empty roll, `check_loose`,
   then `pay`, `grant` under `DUNGEON_STATUE_DROP` and `statue::apply`; a `Start` op only checks.
+  A blossom chest takes world-gadget's `blossom_chest` path the same way (`OPEN_CHEST`):
+  `reachable`, `blossom_chest::plan`, `check_cost` (any refusal `RESIN_NOT_ENOUGH`, as official),
+  the drop rolled once (twice for condensed resin), `FAIL` on an empty roll, `check_loose`, then
+  `pay`, `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
+  `GADGET_NOT_INTERACTIVE`.
   - [ ] **In-game:** with a full team, pick up an energy particle a monster dropped; the on-field
     avatar's burst bar rises more than the off-field ones, and the particle is not in the bag.
   - [ ] **In-game:** on the 7.2.0 pack (drop and reliquary weight overlays seeded), open a

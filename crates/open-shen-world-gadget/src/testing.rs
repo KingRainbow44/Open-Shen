@@ -10,15 +10,16 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, VisionType};
 use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
-    AbilityTables, AnimalEntity, AvatarCurveRow, ChestDropFixRow, ChestDropFixes, ChestDropRow,
-    ChestDrops, ConstValueRow, ConstValues, CurveInfo, DropTables, DungeonChallengeRow,
-    DungeonTables, EnvAnimalGatherRow, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo,
-    GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop,
-    InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType,
-    MonsterMultiPlayerRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables,
-    PlatformPoint, PointArray, PropGrowCurve, ReliquaryRow, ResourcePack, RotType, RouteFile,
-    RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
-    Table as ResourceTable, WeaponRow, WeaponTables, WorldLevelRow,
+    AbilityTables, AnimalEntity, AvatarCurveRow, BlossomChestRow, BlossomRefreshType,
+    ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops, ConstValueRow, ConstValues,
+    CurveInfo, DropTables, DungeonChallengeRow, DungeonTables, EnvAnimalGatherRow,
+    ExplorationTables, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurveRow,
+    GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop, InteractAction,
+    InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MonsterMultiPlayerRow,
+    MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PlatformPoint, PointArray,
+    PropGrowCurve, ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays,
+    SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable, WeaponRow,
+    WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,
@@ -51,6 +52,8 @@ pub(crate) const PLAIN: GadgetId = GadgetId(70000001);
 pub(crate) const GEAR: GadgetId = GadgetId(70000002);
 pub(crate) const HALF_REMOTE: GadgetId = GadgetId(70000005);
 pub(crate) const CHEST: GadgetId = GadgetId(70210101);
+/// `BLOSSOM_CHEST`'s `chest_gadget_id`, which replaces the script's gadget.
+pub(crate) const BLOSSOM_CHEST_GADGET: GadgetId = GadgetId(70210109);
 /// Typed `Chest` in the excel, yet named by a gather row, like 7.2's search points.
 pub(crate) const SEARCH_POINT: GadgetId = GadgetId(70210102);
 pub(crate) const FLOWER: GadgetId = GadgetId(70520001);
@@ -143,6 +146,11 @@ pub(crate) const ROWLESS_ANIMAL: MonsterId = MonsterId(28010202);
 /// Curves at level 1 give 100 HP and 10 attack; mp row 1 adds 50 and 10 percent for two players.
 pub(crate) const MP_HILI: MonsterId = MonsterId(21020101);
 pub(crate) const NPC: NpcId = NpcId(1);
+/// A `BlossomChestExcelConfigData` row costing 20 original resin, refresh type 1.
+pub(crate) const BLOSSOM_CHEST: u32 = 1;
+/// One with no resin, as the Dragonspine chests.
+pub(crate) const FREE_BLOSSOM_CHEST: u32 = 3;
+pub(crate) const CONDENSED_RESIN: ItemId = ItemId(220007);
 
 /// Point types: 1001 a plain flower, 1002 one guests may not pick, 1003 one born disabled.
 const GATHERS: [(u32, bool, bool); 3] = [
@@ -293,6 +301,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(GEAR, "Gear", ""),
         gadget_row(HALF_REMOTE, "Gadget", "VISION_LEVEL_HALF_REMOTE"),
         gadget_row(CHEST, "Chest", "VISION_LEVEL_LITTLE_REMOTE"),
+        gadget_row(BLOSSOM_CHEST_GADGET, "Chest", ""),
         gadget_row(SEARCH_POINT, "Chest", ""),
         gadget_row(FLOWER, "GatherObject", ""),
         gadget_row(GATHER_POINT, "GatherPoint", ""),
@@ -457,8 +466,40 @@ fn const_values() -> ConstValues {
             "CONST_VALUE_WORLD_LEVEL_FORMULA",
             &["-15", "15", "60", "", "", ""],
         ),
+        row(
+            "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT",
+            &["220007", "20", "", "", "", ""],
+        ),
     ];
     ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
+}
+
+fn exploration_tables() -> ExplorationTables {
+    let chest = |id, resin, chest_gadget_id, refresh_type| BlossomChestRow {
+        id,
+        resin,
+        chest_gadget_id,
+        refresh_type,
+    };
+    let chests = vec![
+        chest(
+            BLOSSOM_CHEST,
+            20,
+            BLOSSOM_CHEST_GADGET,
+            BlossomRefreshType::Scoin,
+        ),
+        chest(
+            FREE_BLOSSOM_CHEST,
+            0,
+            GadgetId(0),
+            BlossomRefreshType::DragonSpineA,
+        ),
+    ];
+    ExplorationTables {
+        blossom_chests: ResourceTable::from_rows("BlossomChestExcelConfigData.json", chests)
+            .unwrap(),
+        ..ExplorationTables::default()
+    }
 }
 
 fn monster_tables() -> MonsterTables {
@@ -672,6 +713,7 @@ pub(crate) fn pack() -> ResourcePack {
     });
     pack.set_gadget(gadget_tables());
     pack.set_monster(monster_tables());
+    pack.set_exploration(exploration_tables());
     let npcs = vec![NpcRow { id: NPC }];
     pack.set_npc(NpcTables {
         npcs: ResourceTable::from_rows("NpcExcelConfigData.json", npcs).unwrap(),

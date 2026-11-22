@@ -101,7 +101,8 @@ side, which this plan only calls (the world, player and feature plans named per 
   scene, dungeon_id, result: SettleResult, players }`, `DungeonStatueClaimed`,
   `TowerEnterFailed { uid, attempt, live }`, `CandidateTeamStarted { host }` (after
   every successful `DungeonCandidateTeamInviteReq`).
-- 051 world-play: events `GalleryStarted`, `GallerySettled { scene, gallery_id, uid, result }`.
+- 051 world-play: events `GalleryStarted`, `GallerySettled { scene, gallery, gallery_id, uid,
+  result }`.
 - 052 world-home and 075 feature-home: `HomeLevel { level, exp }`, `add_home_exp(world, exp,
   reason) -> LevelChange`, the limited shop's `shop::{check_refresh, check_open, goods_list,
   check_buy, apply_buy, BuyPlan}` (052 owns the stock), events
@@ -325,7 +326,7 @@ event that crosses and is not here is a defect, and a new one is added here with
   returns that attempt to the `live` one, else to `TeamsChosen`; the tower team lock comes off
   only when nothing is live and the player is in no dungeon.
 - `DungeonLeft` (050): the tower team lock the seam put on comes off.
-- `GallerySettled { scene, gallery_id, uid, result }` (world-play, 051):
+- `GallerySettled { scene, gallery, gallery_id, uid, result }` (world-play, 051):
   `feature_activity::on_play_settled` with a `PlaySettle` built here (crossing 5).
 - `HomeLevelChanged { owner, level, exp }` (052, in the home world): the owner's player side,
   075 `snapshot::on_level(world, owner, level, exp)`, through `PlayerLocator::world_of(owner)` and
@@ -795,9 +796,9 @@ through owners' APIs.
 
 Galleries, multistage plays and activity gadgets are world-play and world-gadget code; the
 activity's progress, rewards and schedule are feature-activity code. They meet only here:
-world-play emits `GalleryStarted` and `GallerySettled { scene, gallery_id, uid, result }`, and
-world-dungeon emits `DungeonSettled`. The seam builds 062's `PlaySettle { source, outcome, score,
-elapsed }` from either (`PlaySource::Gallery` or `PlaySource::Dungeon`) and calls
+world-play emits `GalleryStarted` and `GallerySettled { scene, gallery, gallery_id, uid, result }`,
+and world-dungeon emits `DungeonSettled`. The seam builds 062's `PlaySettle { source, outcome,
+score, elapsed }` from either (`PlaySource::Gallery` or `PlaySource::Dungeon`) and calls
 `feature_activity::on_play_settled(world, player, &settle)`, the replacement for the official
 settle callbacks:
 
@@ -1935,6 +1936,13 @@ None.
   5350, new in `login/burst.rs`). Tests `the_owner_entering_its_home_opens_the_home_state` and the
   extended `the_login_burst_outside_the_home_sends_the_basic_and_comfort_info`, seen failing
   first. Not run in-game.
+- [11-22-2026] (00:05:12) On `feat/game-home-entry`: `home_world.rs`'s owner sync is `OwnerFacts`
+  (`owner_facts`, `apply_owner_facts`), shared with 033's `start_home`; a home without a realm takes
+  the owner's current realm (else the first) at the snapshot's trust rank. The seam's home glue
+  registers 033's `EnterHome` executor, and `start_home` runs `apply_pending`. Tests
+  `the_owners_facts_name_the_current_realm_over_the_first_one`,
+  `a_home_without_a_realm_takes_the_owners_realm_and_trust_rank` and
+  `a_home_with_a_realm_keeps_it_and_its_trust_rank`, seen failing first. Not run in-game.
 - [11-21-2026] (23:55:14) Design, for 062's effigy and slab dungeons (`feat/script-effigy-channeller-bindings`):
   `seam/activity_dungeon.rs` answers `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` and `ChannellerSlabEnterLoopDungeonReq` (base messages, no

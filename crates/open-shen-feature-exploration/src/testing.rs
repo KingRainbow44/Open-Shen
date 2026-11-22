@@ -1,6 +1,6 @@
 //! Test-only `Harness`: one restored player over a hand-built city, its handbook and its enemies.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -28,23 +28,25 @@ use open_shen_resources::{
     AranaraCollectionRow, AranaraCollectionType, AvatarRow, AvatarTables, BlossomCampRow,
     BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond, BlossomRefreshCondType,
     BlossomRefreshRow, BlossomRefreshType, BlossomSectionOrderRow, CityLevelupAction,
-    CityLevelupCost, CityLevelupRow, CityRow, ConstValueRow, ConstValues, DropTables, EntranceCond,
-    EntranceCondType, ExplorationTables, ExploreAreaTotalRow, HuntingDifficulty, HuntingGroupRow,
-    HuntingMonsterRow, HuntingPointType, HuntingRefreshRow, HuntingRegionRow,
-    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, ItemTables,
-    MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MaterialRow, OfferingAction,
-    OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow,
-    OfferingVersionRow, OpenStateRow, ProudSkillRow, QuestTables, RefreshPolicyRow, RefreshType,
-    ReputationCityRow, ReputationEntrance, ReputationEntranceRow, ReputationExploreRow,
-    ReputationLevelRow, ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow,
-    RewardRow, RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType,
-    RoutineTypeRow, SceneTables, SubQuestRow, Table, TribeExploreRow, TribeLevelRow, TribeQuestRow,
-    TribeRow, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables,
-    WorldAreaAction, WorldAreaRow, WorldAreaType,
+    CityLevelupCost, CityLevelupRow, CityRow, ConstValueRow, ConstValues, CountRange, DropEntry,
+    DropRow, DropTables, EntranceCond, EntranceCondType, ExplorationTables, ExploreAreaTotalRow,
+    GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow, HuntingClueGatherRow,
+    HuntingClueMonsterRow, HuntingDifficulty, HuntingGroupRow, HuntingMonsterRow, HuntingPointType,
+    HuntingRefreshRow, HuntingRegionRow, InvestigationMonsterRow, InvestigationRow,
+    InvestigationTargetRow, ItemTables, MapMarkConditionType, MapMarkCreateCondition,
+    MapMarkCreateType, MaterialRow, OfferingAction, OfferingActionType, OfferingLevelRow,
+    OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow, OpenStateRow, ProudSkillRow,
+    QuestTables, RefreshPolicyRow, RefreshType, ReputationCityRow, ReputationEntrance,
+    ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
+    ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow, RoutineDetailRow,
+    RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow, SceneTables, SubQuestRow,
+    Table, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig, TypeName,
+    WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaAction, WorldAreaRow,
+    WorldAreaType,
 };
 use open_shen_types::{
-    AvatarId, DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, QuestId, RewardId,
-    SceneId, Uid, UnixMillis, Vec3,
+    AvatarId, DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, MonsterId, QuestId,
+    RewardId, SceneId, Uid, UnixMillis, Vec3,
 };
 
 use crate::blossom::BlossomReads;
@@ -52,6 +54,7 @@ use crate::events::{
     AranaraStateChanged, BlossomProgressFinished, CityActionRequested, CityLevelChanged,
     NotifyOfferingGroup, OfferingLevelChanged, RoutineFinished,
 };
+use crate::group_link::GroupLinkReads;
 use crate::groups::GroupRequest;
 use crate::hunting::HuntingReads;
 use crate::{city, investigation, offering, reputation};
@@ -182,6 +185,23 @@ pub(crate) const HUNT_CENTER: Vec3 = Vec3::new(100.0, 0.0, 100.0);
 pub(crate) const HUNT_CLUE_GROUPS: [GroupId; 2] = [GroupId(133002001), GroupId(133002002)];
 pub(crate) const HUNT_FINAL_GROUP: GroupId = GroupId(133002003);
 pub(crate) const HUNT_GEMS: u32 = 40;
+/// A clue gather group outside the region's clue list, spawning gather group `HUNT_GATHERS`.
+pub(crate) const HUNT_GATHER_GROUP: GroupId = GroupId(133002004);
+/// An interact clue group, also outside the region's list.
+pub(crate) const HUNT_INTERACT_GROUP: GroupId = GroupId(133002005);
+/// The monster clue groups' `refIndex`: clue monster `HUNT_CLUE_MONSTER` and two others.
+pub(crate) const HUNT_MONSTERS: u32 = 1001;
+pub(crate) const HUNT_CLUE_MONSTER: u32 = 20001;
+pub(crate) const HUNT_OTHER_MONSTERS: [u32; 2] = [20002, 20003];
+pub(crate) const HUNT_GATHERS: u32 = 2001;
+pub(crate) const HUNT_CLUE_GATHER: u32 = 30001;
+pub(crate) const HUNT_GATHER_ID: u32 = 9130;
+/// `CONST_VALUE_CITY_REPUTATION_PARAM` slot 3, the clue monster's affixes.
+pub(crate) const HUNT_CLUE_AFFIX: u32 = 4043;
+/// Every bounty row's.
+pub(crate) const HUNT_BOUNTY_AFFIX: u32 = 4011;
+pub(crate) const HUNT_BOUNTY_SUITES: [u32; 2] = [2, 3];
+pub(crate) const HUNT_BOUNTY_POSE: u32 = 4;
 const HUNT_REWARD: RewardId = RewardId(8110);
 
 /// Its open state resolves to no id; its one area is `AREA_2`, and it tops out at level 2.
@@ -529,6 +549,8 @@ fn blossom_tables(tables: &mut ExplorationTables) {
     let chest = BlossomChestRow {
         id: 1,
         resin: BLOSSOM_RESIN,
+        refresh_type: BlossomRefreshType::Scoin,
+        ..BlossomChestRow::default()
     };
     let revise = ReviseLevelGrowRow {
         id: 1,
@@ -658,6 +680,62 @@ fn aranara_tables(tables: &mut ExplorationTables) {
     tables.aranara_collections = Table::from_rows("aranara", rows).unwrap();
 }
 
+/// One paid bundle over two groups, one unpaid bundle; made up after 7.2's Vintage camps.
+pub(crate) const LINK_BUNDLE: u32 = 20160112;
+pub(crate) const UNPAID_BUNDLE: u32 = 20160113;
+pub(crate) const LINK_GROUP: GroupId = GroupId(133001184);
+pub(crate) const LINK_OTHER_GROUP: GroupId = GroupId(133001185);
+pub(crate) const UNPAID_GROUP: GroupId = GroupId(133001187);
+pub(crate) const LINK_GROUP_PLACE: (f32, f32, f32) = (2031.5, 229.5, -686.8);
+pub(crate) const LINK_BUNDLE_GEMS: u32 = 40;
+const LINK_REWARD: u32 = 200719;
+const LINK_DROP: DropId = DropId(21600002);
+pub(crate) const GROUP_LINK_ACTIVITY: u32 = 2016;
+pub(crate) const GROUP_LINK_SCHEDULE: u32 = 2016001;
+
+fn group_link_tables(tables: &mut ExplorationTables) {
+    let paid = GroupLinksBundleRow {
+        id: LINK_BUNDLE,
+        group_list: vec![LINK_GROUP, LINK_OTHER_GROUP],
+        hint_group: LINK_GROUP,
+        hint_radius: 50,
+        revise_level: 27,
+        reward_id: LINK_REWARD,
+        reward_type: GroupLinkRewardType::Finish,
+        is_default_show_mark: true,
+        ..GroupLinksBundleRow::default()
+    };
+    let unpaid = GroupLinksBundleRow {
+        id: UNPAID_BUNDLE,
+        group_list: vec![UNPAID_GROUP],
+        hint_group: UNPAID_GROUP,
+        ..GroupLinksBundleRow::default()
+    };
+    let reward = GroupLinksBundleRewardRow {
+        reward_id: LINK_REWARD,
+        drop_id: LINK_DROP,
+    };
+    tables.group_link_bundles = Table::from_rows("bundles", vec![paid, unpaid]).unwrap();
+    tables.group_link_rewards = Table::from_rows("bundle rewards", vec![reward]).unwrap();
+}
+
+/// Activity id to the schedule `GroupLinkReads` answers as open.
+#[derive(Resource, Default)]
+struct OpenActivities(BTreeMap<u32, u32>);
+
+fn group_link_reads() -> GroupLinkReads {
+    GroupLinkReads {
+        open_schedule: |world, _, activity_id| {
+            let open = world.get_resource::<OpenActivities>()?;
+            open.0.get(&activity_id).copied()
+        },
+        group_place: |_, group| {
+            let (x, y, z) = LINK_GROUP_PLACE;
+            (group == LINK_GROUP).then(|| (SceneId(3), Vec3::new(x, y, z)))
+        },
+    }
+}
+
 /// One region of two monster clues and a final group; one clue before the final.
 fn hunting_tables(tables: &mut ExplorationTables) {
     let difficulties = HuntingDifficulty::ALL;
@@ -678,6 +756,12 @@ fn hunting_tables(tables: &mut ExplorationTables) {
             difficulty,
             limit_time: 600,
             search_point_num: 1,
+            monster_id: MonsterId(22110301),
+            level: 3,
+            revise_level_id: 1,
+            affix: vec![HUNT_BOUNTY_AFFIX],
+            suite_id: HUNT_BOUNTY_SUITES.to_vec(),
+            initial_pose: HUNT_BOUNTY_POSE,
             ..HuntingMonsterRow::default()
         });
     let region = HuntingRegionRow {
@@ -688,22 +772,57 @@ fn hunting_tables(tables: &mut ExplorationTables) {
         destination_group: vec![HUNT_FINAL_GROUP],
         certain_final_monster_id: Vec::new(),
     };
-    let group = |group_id, point_type| HuntingGroupRow {
+    let group = |group_id, point_type, ref_index| HuntingGroupRow {
         group_id,
         region_id: 101,
         point_type,
-        ref_index: vec![1001],
+        ref_index: vec![ref_index],
         ..HuntingGroupRow::default()
     };
     let groups = vec![
-        group(HUNT_CLUE_GROUPS[0], HuntingPointType::Monster),
-        group(HUNT_CLUE_GROUPS[1], HuntingPointType::Monster),
-        group(HUNT_FINAL_GROUP, HuntingPointType::Final),
+        group(
+            HUNT_CLUE_GROUPS[0],
+            HuntingPointType::Monster,
+            HUNT_MONSTERS,
+        ),
+        group(
+            HUNT_CLUE_GROUPS[1],
+            HuntingPointType::Monster,
+            HUNT_MONSTERS,
+        ),
+        group(HUNT_FINAL_GROUP, HuntingPointType::Final, HUNT_MONSTERS),
+        group(HUNT_GATHER_GROUP, HuntingPointType::Gather, HUNT_GATHERS),
+        group(
+            HUNT_INTERACT_GROUP,
+            HuntingPointType::Interact,
+            HUNT_MONSTERS,
+        ),
     ];
+    let clue_monster = |config_id, is_clue_monster| HuntingClueMonsterRow {
+        config_id,
+        monster_group_id: HUNT_MONSTERS,
+        monster_id: MonsterId(21010201),
+        level: if is_clue_monster { 1 } else { 2 },
+        revise_level_id: 1,
+        is_clue_monster,
+    };
+    let clue_monsters = vec![
+        clue_monster(HUNT_CLUE_MONSTER, true),
+        clue_monster(HUNT_OTHER_MONSTERS[0], false),
+        clue_monster(HUNT_OTHER_MONSTERS[1], false),
+    ];
+    let clue_gather = HuntingClueGatherRow {
+        config_id: HUNT_CLUE_GATHER,
+        gather_group_id: HUNT_GATHERS,
+        gather_id: HUNT_GATHER_ID,
+        is_clue_gather: true,
+    };
     tables.hunting_refreshes = Table::from_rows("refreshes", refreshes.collect()).unwrap();
     tables.hunting_monsters = Table::from_rows("monsters", monsters.collect()).unwrap();
     tables.hunting_regions = Table::from_rows("regions", vec![region]).unwrap();
     tables.hunting_groups = Table::from_rows("groups", groups).unwrap();
+    tables.hunting_clue_monsters = Table::from_rows("clue monsters", clue_monsters).unwrap();
+    tables.hunting_clue_gathers = Table::from_rows("clue gathers", vec![clue_gather]).unwrap();
 }
 
 /// Params as the 7.2 rows: city ids, chance per 10000, extra count.
@@ -855,6 +974,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
     hunting_tables(&mut tables);
     aranara_tables(&mut tables);
     routine_tables(&mut tables);
+    group_link_tables(&mut tables);
     tables
 }
 
@@ -900,7 +1020,7 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
     let materials = vec![material(OCULUS), material(FRUIT), material(GEM)];
     let history = ConstValueRow {
         name: "CONST_VALUE_CITY_REPUTATION_PARAM".into(),
-        value: ["2", "3", "", "", "", ""].map(String::from).to_vec(),
+        value: ["2", "3", "", "4043", "", ""].map(String::from).to_vec(),
     };
     let revise = ConstValueRow {
         name: "CONST_VALUE_HUNTING_REVISE_LEVEL".into(),
@@ -933,8 +1053,19 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
             &[(TRIBE_EXP_ITEM, 50), (GEM, EXPLORE_GEMS)],
         ),
     ];
+    let link_drop = DropRow {
+        id: LINK_DROP,
+        random_type: 1,
+        entries: vec![DropEntry {
+            id: GEM.0,
+            count: CountRange::Fixed(LINK_BUNDLE_GEMS),
+            weight: 10_000,
+        }],
+        ..DropRow::default()
+    };
     pack.set_drops(DropTables {
         rewards: Table::from_rows("rewards", rewards).unwrap(),
+        drops: Table::from_rows("drops", vec![link_drop]).unwrap(),
         ..DropTables::default()
     });
     pack.set_exploration(exploration_tables(entrances_closed));
@@ -975,6 +1106,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.init_world(|world, _| {
             world.insert_resource(test_reads());
             world.insert_resource(hunting_reads());
+            world.insert_resource(group_link_reads());
             register_cond(world, CondKind::QuestFinished, quest_finished);
             register_cond(world, CondKind::MainQuestFinished, quest_finished);
         });
@@ -1197,6 +1329,13 @@ impl Harness {
 
     pub fn cond_holds(&self, kind: CondKind, params: [u32; 2]) -> bool {
         cond::eval(&self.world, self.player, CondKey { kind, params })
+    }
+
+    pub fn open_activity(&mut self, activity_id: u32, schedule_id: u32) {
+        let mut open = self
+            .world
+            .get_resource_or_insert_with(OpenActivities::default);
+        open.0.insert(activity_id, schedule_id);
     }
 
     pub fn count(&self, item_id: ItemId) -> u32 {

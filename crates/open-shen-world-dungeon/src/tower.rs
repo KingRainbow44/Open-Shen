@@ -1480,6 +1480,7 @@ mod tests {
             group_id: SETTLE_GROUP_ID,
             index: LOWER,
             challenge_id: ChallengeId(1),
+            trans_no: String::new(),
             result: ChallengeResult::Success,
             time_cost_s: 0,
             uids: vec![OWNER],

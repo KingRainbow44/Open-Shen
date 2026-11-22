@@ -78,7 +78,8 @@ pub use excel::achievement::{
 };
 pub use excel::activity::{
     ActivityCondItem, ActivityCondRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
-    NewActivityCondType, NewActivityRow, NewActivityType, ScoreRewardRow, TreasureSeelieRegionRow,
+    CoinCollectSkillRow, InstableSprayBuffRow, NewActivityCondType, NewActivityRow,
+    NewActivityType, ScoreRewardRow, TreasureSeelieRegionRow,
 };
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::avatar::{
@@ -133,8 +134,8 @@ pub use excel::gacha::{
     GuaranteeKind, GuaranteeReset, TokenOutcome,
 };
 pub use excel::gadget::{
-    GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
-    InteractAction, InteractCond,
+    GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
+    GatherRow, InteractAction, InteractCond,
 };
 pub use excel::gallery::GalleryRow;
 pub use excel::gcg::{
@@ -146,6 +147,7 @@ pub use excel::gcg::{
     GcgSkillRow, GcgSkillTag, GcgTables, GcgWorldLevelRow,
 };
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
+pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};
 pub use excel::home::{
     DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, FurnitureMakeRow,
     HomeAnimalRow, HomeAreaComfortRow, HomeComfortLevelRow, HomeEventRow, HomeEventType,
@@ -154,8 +156,8 @@ pub use excel::home::{
     HomeWoodRow, LimitShopCond, WoodMaterial,
 };
 pub use excel::hunting::{
-    HuntingDifficulty, HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingPosType,
-    HuntingRefreshRow, HuntingRegionRow,
+    HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty, HuntingGroupRow,
+    HuntingMonsterRow, HuntingPointType, HuntingPosType, HuntingRefreshRow, HuntingRegionRow,
 };
 pub use excel::inference::{
     InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
@@ -169,9 +171,9 @@ pub use excel::item::{
 };
 pub use excel::matching::{DraftPosition, DraftRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
 pub use excel::monster::{
-    AnimalDescribeRow, AnimalEntity, EnvAnimalGatherRow, EnvAnimalWeight, EnvAnimalWeightRow,
-    HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterMultiPlayerRow,
-    MonsterRow, MultiPlayerProp,
+    AnimalDescribeRow, AnimalEntity, CaptureRow, CaptureTag, EnvAnimalGatherRow, EnvAnimalWeight,
+    EnvAnimalWeightRow, HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
+    MonsterMultiPlayerRow, MonsterRow, MonsterSpecialNameRow, MultiPlayerProp,
 };
 pub use excel::npc::NpcRow;
 pub use excel::personal_line::PersonalLineRow;

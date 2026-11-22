@@ -41,6 +41,7 @@ message GivingRecordBin
   field 3 last_group uint32 implicit
   field 4 group_id uint32 implicit
   field 5 config_id uint32 implicit
+  field 6 materials map<uint32,uint32> repeated
 message InferenceWordBin
   field 1 word_id uint32 implicit
   field 2 unlocked_by uint32 implicit

@@ -49,7 +49,7 @@ node bookkeeping, kicks, ping and the client language.
   offline op catch-up list, then the born notify for a player without an avatar (or with
   `AutoBorn` the born itself), else the burst
   and 041's `begin_login_enter`, `PlayerLoginRsp` last with the saved total tick time) and
-  `rebind` (a guest's relogin enters through `coop::rejoin`), both on the world task; `burst_and_enter` (a transfer's `JoinPlayerFailNotify`, then
+  `rebind` (a guest's relogin enters through `coop::rejoin`), both on the world task; `burst_and_enter` (a transfer's `JoinPlayerFailNotify` or `JoinHomeWorldFailNotify`, then
   041's login entry or `begin_arrival`), `refuse_entry`; `LoginInput`, `TransferEntry`,
   `TransferEnter`, `EnterCall`, `LoginInfo`, `LoginKind` (`Transfer` too), `ClientToken`; both
   insert the session's `ProtocolVersion` from `TunnelSessionOpen.protocol_version`;

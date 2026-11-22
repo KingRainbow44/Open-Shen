@@ -138,8 +138,8 @@ attached for, Open Shen milestone and owner.
 
 - `GadgetInteractComp`, any gadget with `interact_id` (`GadgetInteractExcelConfigData`): M2, here.
 - `ChestComp`, type `Chest`: M2, here. `BossChestComp`, chest with `boss_chest`: M3, here (resin
-  cost through 032). `BlossomChestComp`, `is_blossom_chest`: M8, here, scheduling in
-  `069_FEATURE_EXPLORATION`.
+  cost through 032). `BlossomChestComp`, `is_blossom_chest`: M8, here (`blossom_chest.rs`, built
+  as designed under 069's "The blossom chest"), scheduling in `069_FEATURE_EXPLORATION`.
 - `GatherComp`, gather gadgets (`GatherObject`, `point_type`): M2, here.
 - `WorktopComp`, type `Worktop`, also on `SealGadget` and `CoinCollectLevelGadget`: M2, here.
 - `PlatformComp`, a script `is_use_point_array` gadget or excel type `Platform`: M2, here.
@@ -481,10 +481,11 @@ pub enum ChestKind { Common, Boss, Blossom }
 - Kind: official `EntityMgr::addGadgetComp` gives a `Chest` gadget `BossChestComp` when its
   script's `boss_chest.monster_config_id` is nonzero, else `BlossomChestComp` when
   `is_blossom_chest` is set, else `ChestComp`; `Chest.kind` copies that order from 019's
-  `GadgetScript`. Until their components are built (boss M3, blossom M8), `Boss` and `Blossom`
-  chests answer `Retcode::GADGET_INTERACT_COND_NOT_MEET` on both ops, after the state and guest
-  checks so those keep their retcodes (agent): opened as common chests they
-  would roll at the script level, with no resin cost, `take_num` or `life_time`, and be recorded.
+  `GadgetScript`. Until the boss component is built (M3), `Boss` chests answer
+  `Retcode::GADGET_INTERACT_COND_NOT_MEET` on both ops, and so do `Blossom` chests that
+  `blossom_chest::create` did not make (the seam claims those it made first), after the state
+  and guest checks so those keep their retcodes (agent): opened as common chests they would roll
+  at the script level, with no resin cost, `take_num` or `life_time`, and be recorded.
 - Plan: `Drop { drop, count, owner_items: ItemLimit::Chest }`, `count` 1 for a `chest_drop_id`.
 - Full bag (human): the seam rolls the reward, runs 055's `check_loose` on it, then `grant`s it
   (032's worked example). A refused `check_loose` answers the request before `apply`, so the
@@ -1820,8 +1821,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 
 - Boss chests resolve their tag at the boss's dead level (`BossChestComp::getBossDeadLevel`),
   not the script level, and take resin, `take_num` and `life_time` from `boss_chest`. Until
-  `ChestKind::Boss` is built (M3) boss chests refuse, as do blossom chests until M8. Keep both
-  refusals (agent), or open them as common chests in the meantime?
+  `ChestKind::Boss` is built (M3) boss chests refuse, as do blossom chests `blossom_chest::create`
+  did not make. Keep both refusals (agent), or open them as common chests in the meantime?
 - 7.2.0 pack chests with neither `chest_drop_id` nor `drop_tag` (most Radiant Spincrystals and a
   third of search points, see the 23:08:54 progress line) refuse with `FAIL`, as official. Keep
   official (agent), or have the pack fill in their drop fields?
@@ -2661,6 +2662,12 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   owner's origin owner (046's `inherit_origin_owner`); `wave.rs` holds `wave_layout`, official
   `CreateGadgetWave`'s grid (truncated axes, selection sampling then a shuffle, official's float
   y), for 053's binding. Tests seen failing first; no 7.2 group calls `CreateGadgetWave`.
+- [11-22-2026] (00:00:16) `BlossomChestComp` built in `blossom_chest.rs` for 069's
+  `CreateBlossomChestByGroupId` (design under 069's "The blossom chest"): the row's
+  `chestGadgetId` replaces the script's gadget, and `interact::reachable` gives the seam's statue
+  and blossom chest claims the visibility and distance checks. Other blossom chests still refuse.
+- [11-22-2026] (00:09:02) No gadget gets 051's `GadgetPlayComp`: its config is server-only
+  (`079#gadget-play-configs`); the gadget play `ScriptLib` calls answer official's failure (053).
 - [11-21-2026] (23:55:14) Design, for 053's `CreateChannellerSlabCampRewardGadget`
   (`feat/script-effigy-channeller-bindings`): `reward.rs` holds `GeneralReward` (official
   `GroupGadgetGeneralRewardParam`: a reward id, the qualified uids, those still to take),

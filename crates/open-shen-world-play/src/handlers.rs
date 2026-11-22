@@ -43,7 +43,7 @@ fn interrupt(world: &mut World, player: Entity, id: GalleryId) -> Result<(), Ret
     if !held.can_interrupt {
         return Err(Retcode::GALLERY_CANNOT_INTERRUPT);
     }
-    if held.players.len() > 1 {
+    if held.player_count > 1 {
         return Err(Retcode::GALLERY_INTERRUPT_ONLY_ON_SINGLE_MODE);
     }
 
@@ -80,9 +80,10 @@ pub(crate) fn on_get_all(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::GalleryStopNotify;
+    use open_shen_types::Uid;
 
     use super::*;
-    use crate::gallery::start;
+    use crate::gallery::{start, start_for};
     use crate::testing::*;
 
     fn interrupt(harness: &mut Harness, uid: open_shen_types::Uid, id: GalleryId) -> Retcode {
@@ -148,6 +149,19 @@ mod tests {
         let retcode = interrupt(&mut harness, GUEST, TIMED);
 
         assert_eq!(retcode, Retcode::GALLERY_INTERRUPT_ONLY_ON_SINGLE_MODE);
+    }
+
+    #[test]
+    fn interrupt_ignores_a_uid_absent_at_the_start() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        let scene = harness.scene();
+        start_for(&mut harness.world, scene, TIMED, vec![OWNER, Uid(7)]).unwrap();
+        harness.settle();
+
+        let retcode = interrupt(&mut harness, OWNER, TIMED);
+
+        assert_eq!(retcode, Retcode::SUCC);
     }
 
     #[test]
