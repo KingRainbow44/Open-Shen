@@ -3055,3 +3055,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
   covers the missing owner (-1 and false, no notify; seen failing on a mutant answering 0); the
   Stage 6 task no longer lists `-feature-widget` as unbuilt; 017 and 018 record the capture
   aliases as rule 3 exceptions with their evidence.
+- [11-22-2026] (00:17:15) `play.rs` in `open-shen-script-world-gadget` on
+  `feat/script-gadget-play-bindings`: the nine gadget play calls, as designed under "M8 gadget
+  play bindings", answer official's failure for a gadget without `GadgetPlayComp`, which no 7.2
+  gadget can get (079 "Gadget play configs"); the six `PLAY` catalogue rows move to the gadget
+  crate and all nine fall back to official's failure values. `UploadCrucibleAbnormalPacket` and
+  `UploadCrucibleSubmitPacket` stay unbound (commented-out post-3.4 calls). The three tests were
+  seen failing first (unbound, then `todo!()`). One unticked in-game check on `play.rs`, blocked
+  on group 133001413 loading; not run.
