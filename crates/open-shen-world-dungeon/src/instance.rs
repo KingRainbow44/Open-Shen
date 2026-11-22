@@ -118,6 +118,11 @@ pub fn dungeon_of(world: &World, player: Entity) -> Option<Entity> {
     world.get::<DungeonScene>(scene).map(|_| scene)
 }
 
+/// 041's `InfoHooks::dungeon_id`, official `DungeonScene::getDungeonId`.
+pub(crate) fn scene_dungeon_id(world: &World, scene: Entity) -> Option<DungeonId> {
+    Some(world.get::<DungeonScene>(scene)?.def.id)
+}
+
 pub(crate) fn scene_ms(world: &World, scene: Entity) -> u64 {
     world
         .get::<PausableClock>(scene)

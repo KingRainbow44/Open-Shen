@@ -71,7 +71,8 @@ settle and its countdown.
   the first `TransferFinished` with the `InTime` timer, an arrival into a closing run sent out,
   the pass inputs (`MonsterDied`, `GroupMonstersCleared`, `ChallengeFinished`, `pass_input`,
   the scene's `apply_input`),
-  and 039's despawning hook cancelling a run nobody finished.
+  039's despawning hook cancelling a run nobody finished, and `scene_dungeon_id`, 041's
+  `InfoHooks::dungeon_id` (official `getDungeonId`).
   - [ ] **In-game:** enter Valley of Remembrance I (5008); its monsters show Lv. 47.
   - [ ] **In-game:** in domain 1001 (steps under the script crate's `src/fns/force.rs`), light
     the Pyro monument, let the whole team die and pick the replay option; the wind currents are
@@ -113,8 +114,8 @@ settle and its countdown.
     countdown the player stands at the domain entrance.
 - `src/statue.rs`: Official `StatueComp`: `is_statue` (a `RewardStatue` gadget), `plan` (the
   statue active state 401, one claim per player, the row's statue cost for one roll or one
-  condensed resin for two where it replaces exactly 20 original resin), `apply` (`StatueClaims`
-  on the gadget, `EVENT_DUNGEON_REWARD_GET` with the uid, `DungeonStatueClaimed`), `StatuePlan`.
+  condensed resin for two where it replaces exactly 20 original resin), `apply` (world-gadget's
+  `StatueClaims` on the gadget, `EVENT_DUNGEON_REWARD_GET` with the uid, `DungeonStatueClaimed`), `StatuePlan`.
   - [ ] **In-game:** clear a domain and claim the reward tree with original resin; the reward
     list shows, resin drops by the cost, and claiming again is refused.
   - [ ] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed

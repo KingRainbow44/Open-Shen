@@ -356,7 +356,11 @@ extra check.
 `!old_token`: the player has no previous token since it was loaded, so a fresh login's first
 entry only; `LastEnterToken` is per world task, so the flag also needs `Origin::Login`, as an
 arrival's player keeps its official token across the move), `dungeon_id`, `world_type` 1 for big worlds and 2 for homes (official
-`PlayerWorld::getWorldType` and `HomeWorld::getWorldType`). `scene_transaction` is
+`PlayerWorld::getWorldType` and `HomeWorld::getWorldType`). `dungeon_id` is the destination
+scene's live instance, asked through `InfoHooks::dungeon_id` (050 answers from `DungeonScene`),
+for every enter into it whatever the destination, as official `beginEnterScene` reads
+`DungeonScene::getDungeonId`; `Destination.dungeon` only when no hook answers. A teleport or
+`ENTER_GOTO` inside a domain otherwise sends 0 and the 7.2 client opens no statue dialog. `scene_transaction` is
 `"{scene_id}-{owner_uid}-{unix_seconds}-{n}"` with `n` a random five-digit number (official's
 shape; its last part is a counter). 7.2 field masks are applied by the codec, not here.
 

@@ -462,8 +462,13 @@ The claim is 032's "chest with a cost" transaction, official `StatueComp`. World
 this crate and never calls it: the seam (032's interact handler) checks `is_statue` (the gadget's
 `Gadget.kind == GadgetType::RewardStatue`) and calls `statue::plan`.
 
+`StatueClaims` lives in world-gadget, whose appear content sends it for every `RewardStatue` as
+`statue_gadget.opened_statue_uid_list`, empty before any claim (official `StatueComp::toClient`).
+`DungeonScene` answers 041's `InfoHooks::dungeon_id`, so every `PlayerEnterSceneNotify` into the
+scene names the dungeon, a teleport inside it included; without it the 7.2 client opens no dialog.
+
 ```rust
-#[derive(Component, Default)]   // on the statue gadget, official `opened_statue_uid_set_`
+#[derive(Component, Default)]   // world-gadget, on the statue gadget, official `opened_statue_uid_set_`
 pub struct StatueClaims(pub BTreeSet<Uid>);
 pub struct StatuePlan {
     pub gadget: Entity,
