@@ -1,0 +1,194 @@
+//! The fungus fighter tables: the fungus, their camps and the training and plot dungeons.
+
+use open_shen_types::{DungeonId, MonsterId};
+use serde::Deserialize;
+
+use crate::error::PackError;
+use crate::pack::PackDir;
+use crate::table::{Row, Table};
+
+const FUNGUS_EXCEL: &str = "ExcelBinOutput/FungusExcelConfigData.json";
+const CAMP_EXCEL: &str = "ExcelBinOutput/FungusCampExcelConfigData.json";
+const BASE_EXCEL: &str = "ExcelBinOutput/FungusBaseExcelConfigData.json";
+const TRAINING_EXCEL: &str = "ExcelBinOutput/FungusTrainingDungeonExcelConfigData.json";
+const PLOT_EXCEL: &str = "ExcelBinOutput/FungusPlotDungeonExcelConfigData.json";
+
+/// `FungusExcelConfigData`; `config_id` is the fungus's monster config in the plot dungeon.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FungusRow {
+    pub id: u32,
+    pub camp_id: u32,
+    pub capture_monster_id: MonsterId,
+    pub config_id: u32,
+}
+
+impl Row for FungusRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `FungusCampExcelConfigData`; `group_link_id` is the camp's group link bundle.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FungusCampRow {
+    pub camp_id: u32,
+    pub unlock_day: u32,
+    pub group_link_id: u32,
+}
+
+impl Row for FungusCampRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.camp_id
+    }
+}
+
+/// `FungusBaseExcelConfigData`, one row per activity.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FungusBaseRow {
+    pub activity_id: u32,
+    pub fungus_fighter_team_num: u32,
+}
+
+impl Row for FungusBaseRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.activity_id
+    }
+}
+
+/// `FungusTrainingDungeonExcelConfigData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FungusTrainingDungeonRow {
+    pub dungeon_id: DungeonId,
+    pub unlock_day: u32,
+    pub valid_fungus_id_list: Vec<u32>,
+}
+
+impl Row for FungusTrainingDungeonRow {
+    type Key = DungeonId;
+
+    fn key(&self) -> DungeonId {
+        self.dungeon_id
+    }
+}
+
+/// `FungusPlotDungeonExcelConfigData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FungusPlotDungeonRow {
+    pub dungeon_id: DungeonId,
+    pub plot_stage_id: u32,
+    pub unlock_day: u32,
+    pub valid_fungus_id_list: Vec<u32>,
+    pub locked_fungus_id_list: Vec<u32>,
+}
+
+impl Row for FungusPlotDungeonRow {
+    type Key = DungeonId;
+
+    fn key(&self) -> DungeonId {
+        self.dungeon_id
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct FungusTables {
+    pub fungus: Table<FungusRow>,
+    pub camps: Table<FungusCampRow>,
+    pub bases: Table<FungusBaseRow>,
+    pub training_dungeons: Table<FungusTrainingDungeonRow>,
+    pub plot_dungeons: Table<FungusPlotDungeonRow>,
+}
+
+impl FungusTables {
+    pub(crate) fn load(pack: &PackDir, errors: &mut Vec<PackError>) -> Self {
+        Self {
+            fungus: super::activity::table(pack, FUNGUS_EXCEL, errors),
+            camps: super::activity::table(pack, CAMP_EXCEL, errors),
+            bases: super::activity::table(pack, BASE_EXCEL, errors),
+            training_dungeons: super::activity::table(pack, TRAINING_EXCEL, errors),
+            plot_dungeons: super::activity::table(pack, PLOT_EXCEL, errors),
+        }
+    }
+
+    pub(crate) fn row_counts(&self) -> [usize; 5] {
+        [
+            self.fungus.len(),
+            self.camps.len(),
+            self.bases.len(),
+            self.training_dungeons.len(),
+            self.plot_dungeons.len(),
+        ]
+    }
+
+    /// Official `findFungusExcelConfigByCaptureMonsterId`.
+    pub fn by_capture_monster(&self, monster_id: MonsterId) -> Option<&FungusRow> {
+        self.fungus
+            .iter()
+            .find(|row| row.capture_monster_id == monster_id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rows<R: Row + for<'de> Deserialize<'de>>(json: &str) -> Table<R> {
+        Table::from_rows("test", serde_json::from_str(json).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_fungus_is_found_by_its_capture_monster() {
+        let tables = FungusTables {
+            fungus: rows(
+                r#"[{"campId": 1, "captureMonsterId": 26090191, "configId": 10001023, "id": 1},
+                   {"campId": 5, "captureMonsterId": 26090491, "configId": 10001026, "id": 4}]"#,
+            ),
+            ..FungusTables::default()
+        };
+
+        let fungus = tables.by_capture_monster(MonsterId(26_090_491)).unwrap();
+
+        assert_eq!(
+            (fungus.id, fungus.camp_id, fungus.config_id),
+            (4, 5, 10_001_026)
+        );
+        assert!(tables.by_capture_monster(MonsterId(26_090_191)).is_some());
+        assert!(tables.by_capture_monster(MonsterId(1)).is_none());
+    }
+
+    #[test]
+    fn the_7_2_dungeon_and_camp_rows_read_their_named_fields() {
+        let training: Table<FungusTrainingDungeonRow> = rows(
+            r#"[{"dungeonId": 8101, "trainingStageId": 1, "unlockDay": 1,
+                "validFungusIdList": [1, 5, 9, 10], "roundCount": 3}]"#,
+        );
+        let plot: Table<FungusPlotDungeonRow> = rows(
+            r#"[{"dungeonId": 8116, "plotStageId": 6, "unlockDay": 5,
+                "validFungusIdList": [1, 3, 4], "lockedFungusIdList": [1, 3, 4]}]"#,
+        );
+        let camps: Table<FungusCampRow> =
+            rows(r#"[{"campId": 3, "groupLinkId": 20170103, "preCampId": 2, "unlockDay": 2}]"#);
+        let bases: Table<FungusBaseRow> =
+            rows(r#"[{"activityId": 2017, "fungusFighterTeamNum": 4}]"#);
+
+        let training = training.get(DungeonId(8101)).unwrap();
+        assert_eq!(training.unlock_day, 1);
+        assert_eq!(training.valid_fungus_id_list, [1, 5, 9, 10]);
+        let plot = plot.get(DungeonId(8116)).unwrap();
+        assert_eq!((plot.plot_stage_id, plot.unlock_day), (6, 5));
+        assert_eq!(plot.locked_fungus_id_list, [1, 3, 4]);
+        let camp = camps.get(3).unwrap();
+        assert_eq!((camp.unlock_day, camp.group_link_id), (2, 20_170_103));
+        assert_eq!(bases.get(2017).unwrap().fungus_fighter_team_num, 4);
+    }
+}

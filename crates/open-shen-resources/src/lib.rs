@@ -59,6 +59,7 @@ pub use binout::gadget::{GadgetCombatProperty, GadgetConfigs, LevelOption};
 pub use binout::global_combat::{DefaultAbilities, ElementReactions};
 pub use binout::level_entity::LevelEntity;
 pub use binout::quest::SubQuestRow;
+pub use binout::scene_npc_born::NpcBornGroups;
 pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints, TransPointType};
 pub use binout::scene_point_array::{PlatformPoint, PointArray, ScenePointArrays};
 pub use binout::scene_route::{
@@ -134,6 +135,10 @@ pub use excel::exploration::{
     ReputationRequestRow, ReviseLevelGrowRow, WorldAreaAction,
 };
 pub use excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
+pub use excel::fungus_fighter::{
+    FungusBaseRow, FungusCampRow, FungusPlotDungeonRow, FungusRow, FungusTables,
+    FungusTrainingDungeonRow,
+};
 pub use excel::gacha::{
     GachaBannerRow, GachaGuaranteeRow, GachaItemParentType, GachaItemType, GachaPoolRow,
     GachaProbRow, GachaProbRuleRow, GachaRadianceRow, GachaTokenDropRow, GachaType, GachaUpRow,

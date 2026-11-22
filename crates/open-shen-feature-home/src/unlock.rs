@@ -120,20 +120,16 @@ pub fn choose_module(
         }
     }
 
-    let first = unlock.first_module.is_none();
-    unlocks_mut(world, player)
-        .first_module
-        .get_or_insert(module);
     unlock_module(world, player, module, false);
-    if first && let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
-        emit(world, HomeCreated { uid, module });
-    }
     Ok(())
 }
 
-/// Official `unlockModule`; the item path also sends `HomeModuleUnlockNotify`.
+/// Official `unlockModule`, the first realm when none is; the item path also sends the notify.
 pub fn unlock_module(world: &mut World, player: Entity, module: HomeModuleId, notify: bool) {
-    if !unlocks_mut(world, player).modules.insert(module) {
+    let mut unlock = unlocks_mut(world, player);
+    let first = unlock.first_module.is_none();
+    unlock.first_module.get_or_insert(module);
+    if !unlock.modules.insert(module) && !first {
         return debug!("home module {} already unlocked", module.0);
     }
     notify_comp_info(world, player);
@@ -145,6 +141,9 @@ pub fn unlock_module(world: &mut World, player: Entity, module: HomeModuleId, no
         send_to(world, player, unlocked);
     }
     unlocks_changed(world, player);
+    if first && let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
+        emit(world, HomeCreated { uid, module });
+    }
 }
 
 /// The item is already used, so a bad param or a known id only logs, as official.
@@ -466,6 +465,41 @@ mod tests {
         assert_eq!(notify.module_id, PAID_MODULE);
         let [changed] = harness.recorded::<HomeUnlocksChanged>().try_into().unwrap();
         assert_eq!(changed.modules, BTreeSet::from([PAID_MODULE]));
+    }
+
+    #[test]
+    fn unlocking_a_module_without_a_realm_makes_it_the_first_and_creates_the_home() {
+        let mut harness = Harness::new();
+        let (paid, free) = (HomeModuleId(PAID_MODULE), HomeModuleId(FREE_MODULE));
+
+        unlock_module(&mut harness.world, harness.player, paid, false);
+        unlock_module(&mut harness.world, harness.player, free, false);
+        harness.settle();
+
+        let unlock = unlocks(&harness.world, harness.player);
+        assert_eq!(unlock.first_module, Some(paid));
+        assert_eq!(unlock.modules, BTreeSet::from([free, paid]));
+        assert_eq!(
+            harness.recorded::<HomeCreated>(),
+            [HomeCreated {
+                uid: UID,
+                module: paid
+            }]
+        );
+        let sent = harness.sent();
+        let infos: Vec<PlayerHomeCompInfoNotify> = sent
+            .iter()
+            .filter_map(|packet| packet.clone().try_into().ok())
+            .collect();
+        let last = infos
+            .last()
+            .and_then(|info| info.comp_info.clone())
+            .unwrap();
+        assert_eq!(last.unlocked_module_id_list, [FREE_MODULE, PAID_MODULE]);
+        let unlocked = sent
+            .into_iter()
+            .filter_map(|packet| HomeModuleUnlockNotify::try_from(packet).ok());
+        assert_eq!(unlocked.count(), 0);
     }
 
     #[test]

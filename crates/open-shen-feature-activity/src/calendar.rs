@@ -155,7 +155,7 @@ pub fn apply_calendar(
     calendar.entries = entries;
 
     reschedule(world);
-    refresh_all(world);
+    refresh_all(world, held.is_none());
 }
 
 /// Sorted by activity and begin; of two overlapping entries of one activity, the later begin wins.
@@ -284,7 +284,7 @@ fn reschedule(world: &mut World) {
 fn on_change(world: &mut World, _: Fired) {
     world.resource_mut::<ActivityCalendar>().timer = None;
     reschedule(world);
-    refresh_all(world);
+    refresh_all(world, false);
 }
 
 #[cfg(test)]

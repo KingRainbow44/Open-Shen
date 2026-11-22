@@ -18,15 +18,17 @@ use open_shen_resources::{
     CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables, ConstValueRow,
     ConstValues, DropTables, DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow,
     EffigyConditionType, EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow,
-    EffigyV2LevelRow, ExpeditionChallengeRow, GalleryRow, ItemTables, LogicType, LuminanceStageRow,
-    MaterialRow, NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack,
-    RewardRow, ScoreRewardRow, SlabCampRow, SlabConditionRow, SlabConditionType,
-    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabOneoffDungeonRow, SlabTables, Table,
-    TriggerConfig, TypeName, VintagePresentRow, WatcherTriggerType, WeaponTables,
+    EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables, FungusBaseRow, FungusCampRow,
+    FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow,
+    GroupLinksBundleRow, ItemTables, LogicType, LuminanceStageRow, MaterialRow,
+    NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow,
+    ScoreRewardRow, SlabCampRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
+    SlabLoopDungeonRow, SlabOneoffDungeonRow, SlabTables, Table, TriggerConfig, TypeName,
+    VintagePresentRow, WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{
-    ClientSeq, DungeonId, GroupId, ItemCount, ItemId, ItemType, Retcode, RewardId, SceneId, Uid,
-    UnixMillis,
+    ClientSeq, DungeonId, GroupId, ItemCount, ItemId, ItemType, MonsterId, Retcode, RewardId,
+    SceneId, Uid, UnixMillis,
 };
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
@@ -164,6 +166,27 @@ pub(crate) const CAMP_REWARD: RewardId = RewardId(3_031_008);
 pub(crate) const ONEOFF_DUNGEON: DungeonId = DungeonId(7201);
 pub(crate) const ONEOFF_REWARD: RewardId = RewardId(3_015_101);
 
+pub(crate) const FUNGUS: u32 = 2017;
+/// Fungus 1, camp 1, open on day 1; locked in both plot dungeons.
+pub(crate) const FUNGUS_ONE_MONSTER: MonsterId = MonsterId(26_090_191);
+/// Fungus 2, camp 3, open on day 2.
+pub(crate) const FUNGUS_TWO_MONSTER: MonsterId = MonsterId(26_090_291);
+pub(crate) const FUNGUS_FIVE_MONSTER: MonsterId = MonsterId(26_090_591);
+/// Fungus 10, whose camp 9 has no row.
+pub(crate) const FUNGUS_NO_CAMP_MONSTER: MonsterId = MonsterId(26_091_091);
+/// Open on day 1 for fungus 1, 5, 9 and 10.
+pub(crate) const TRAINING_DUNGEON: DungeonId = DungeonId(8101);
+pub(crate) const LATE_TRAINING_DUNGEON: DungeonId = DungeonId(8102);
+/// Open on day 1 for fungus 1, 2, 5, 9, 10, 11 and 12 (no row), locking 1.
+pub(crate) const PLOT_DUNGEON: DungeonId = DungeonId(8111);
+pub(crate) const PLOT_STAGE: u32 = 1;
+pub(crate) const LATE_PLOT_DUNGEON: DungeonId = DungeonId(8116);
+pub(crate) const LATE_PLOT_STAGE: u32 = 6;
+/// Camp 1's bundle group, at revise level 20.
+pub(crate) const CAMP_ONE_GROUP: GroupId = GroupId(133_302_690);
+pub(crate) const CAMP_ONE_REVISE: u32 = 20;
+/// Camp 3's bundle group, open on day 2.
+pub(crate) const LATE_CAMP_GROUP: GroupId = GroupId(133_315_305);
 pub(crate) const GEM: ItemId = ItemId(9001);
 /// Above `GEM` and in no material table.
 pub(crate) const NOT_MATERIAL: ItemId = ItemId(11_101);
@@ -355,6 +378,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             vec![COND_STAGE_TWO, COND_STAGE_TWO_UP, COND_FINAL_GALLERY],
         ),
         kind(MIST_TRIAL, NewActivityType::Misttrial),
+        kind(FUNGUS, NewActivityType::FungusFighter),
     ];
     let level = |id, schedule_id, dungeon_id| ActivityMistTrialLevelRow {
         id,
@@ -388,6 +412,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         effigy: effigy_tables(),
         slab: slab_tables(),
         char_amusement: char_amusement_tables(),
+        fungus: fungus_tables(),
         ..ActivityTables::default()
     }
 }
@@ -528,6 +553,89 @@ fn effigy_tables() -> EffigyTables {
     }
 }
 
+fn fungus_tables() -> FungusTables {
+    let fungus = |id, camp_id, capture_monster_id, config_id| FungusRow {
+        id,
+        camp_id,
+        capture_monster_id,
+        config_id,
+    };
+    let rows = vec![
+        fungus(1, 1, FUNGUS_ONE_MONSTER, 10_001_023),
+        fungus(2, 3, FUNGUS_TWO_MONSTER, 10_001_024),
+        fungus(5, 1, FUNGUS_FIVE_MONSTER, 10_001_027),
+        fungus(9, 1, MonsterId(26_090_991), 10_001_031),
+        fungus(10, 9, FUNGUS_NO_CAMP_MONSTER, 10_001_032),
+        fungus(11, 1, MonsterId(26_091_191), 10_001_033),
+    ];
+    let camp = |camp_id, unlock_day, group_link_id| FungusCampRow {
+        camp_id,
+        unlock_day,
+        group_link_id,
+    };
+    let training = |dungeon_id, unlock_day, valid: &[u32]| FungusTrainingDungeonRow {
+        dungeon_id,
+        unlock_day,
+        valid_fungus_id_list: valid.to_vec(),
+    };
+    let plot = |dungeon_id, plot_stage_id, unlock_day, valid: &[u32]| FungusPlotDungeonRow {
+        dungeon_id,
+        plot_stage_id,
+        unlock_day,
+        valid_fungus_id_list: valid.to_vec(),
+        locked_fungus_id_list: vec![1],
+    };
+    let base = FungusBaseRow {
+        activity_id: FUNGUS,
+        fungus_fighter_team_num: 4,
+    };
+
+    FungusTables {
+        fungus: Table::from_rows("fungus", rows).unwrap(),
+        camps: Table::from_rows(
+            "camps",
+            vec![camp(1, 1, 20_170_101), camp(3, 2, 20_170_103)],
+        )
+        .unwrap(),
+        bases: Table::from_rows("bases", vec![base]).unwrap(),
+        training_dungeons: Table::from_rows(
+            "training dungeons",
+            vec![
+                training(TRAINING_DUNGEON, 1, &[1, 5, 9, 10]),
+                training(LATE_TRAINING_DUNGEON, 2, &[1, 2]),
+            ],
+        )
+        .unwrap(),
+        plot_dungeons: Table::from_rows(
+            "plot dungeons",
+            vec![
+                plot(PLOT_DUNGEON, PLOT_STAGE, 1, &[1, 2, 5, 9, 10, 11, 12]),
+                plot(LATE_PLOT_DUNGEON, LATE_PLOT_STAGE, 5, &[1, 5, 9, 10]),
+            ],
+        )
+        .unwrap(),
+    }
+}
+
+/// The fungus camps' group link bundles.
+fn exploration_tables() -> ExplorationTables {
+    let bundle = |id, group, revise_level| GroupLinksBundleRow {
+        id,
+        group_list: vec![group],
+        revise_level,
+        ..GroupLinksBundleRow::default()
+    };
+    let bundles = vec![
+        bundle(20_170_101, CAMP_ONE_GROUP, CAMP_ONE_REVISE),
+        bundle(20_170_103, LATE_CAMP_GROUP, 0),
+    ];
+
+    ExplorationTables {
+        group_link_bundles: Table::from_rows("bundles", bundles).unwrap(),
+        ..ExplorationTables::default()
+    }
+}
+
 fn slab_tables() -> SlabTables {
     let loop_dungeon = |id, open_day| SlabLoopDungeonRow {
         id,
@@ -626,6 +734,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     });
     pack.set_activity(activity_tables());
     pack.set_dungeon(dungeon_tables());
+    pack.set_exploration(exploration_tables());
     pack
 }
 

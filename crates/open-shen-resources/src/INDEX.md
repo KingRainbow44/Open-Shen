@@ -82,6 +82,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel, and its gain items
   (`gainItems`, zero id or count lines dropped), which the accept overlay fills only while the
   binout carries none.
+- `binout/scene_npc_born.rs`: `NpcBornGroups`, the suites each group's born NPC entries list
+  (`_groupId`, `suiteIdList`; entries without a group skipped) from
+  `BinOutput/Scene/SceneNpcBorn/scene<N>_npcborn.json`, read into `SceneTables::npc_born` when
+  present.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, gadget, `unlocked`,
   `forbidSimpleUnlock`, an entrance's `dungeonIds` and `dungeonRandomList`), `ScenePointKind` (`$type` with dungeon way and slip revive points,
   `Other` for the rest, `is_trans_point` for the official `SceneTransPoint` classes) and `TransPointType` (`type`) from
@@ -131,7 +135,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   scrambled `chestGroupId` read as an alias), `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
   `ActivityMistTrialLevelRow`, `VintagePresentRow`, `LuminanceStageRow` and `ActivityTables`
-  (with `effigy` and `slab`), all twelve files optional.
+  (with `effigy`, `slab` and `fungus`), all twelve files optional.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
@@ -184,6 +188,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `InvestigationMonsterRow` (`MapMarkCreateType`, `MapMarkCreateCondition`).
 - `excel/feature_tag.rs`: `FeatureTagGroupRow` and `FeatureTagGroups`, tag ids by
   `featureTagGroupID` with the zero padding dropped.
+- `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus, camp, base, training dungeon and plot
+  dungeon rows, every file optional) and `by_capture_monster`.
 - `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows: `GachaBannerRow` (no window),
   `GachaPoolRow`, `GachaProbRuleRow` with the optional Capturing Radiance `GachaRadianceRow`,
   `GachaTokenDropRow`, and the 3.4 `GachaType`, `GachaItemParentType`, `GachaItemType` codes.

@@ -2430,6 +2430,96 @@ uid value calls, and only the key for the char amusement calls.
   251008007, `V3_2/CharAmuse_Main`) entered with 034's `actdungeon amusement <stage_id>` under a
   scheduled `CHAR_AMUSEMENT` activity.
 
+### M8 fungus fighter bindings (batch 16, `fungus_fighter.rs`)
+
+Read against official 3.4 `script_lib.cpp`, `FungusFighterActivity` and
+`FungusFighterRuntimeMgr`; in `open-shen-script-feature-activity` over 062's `fungus_fighter.rs`.
+"The context" is 062's `ActivityDungeon::FungusFighter` on the frame's scene, "a dungeon" a scene
+with 050's `DungeonScene`, its type the row's `type` (`DungeonKind::Other`). The owner is the
+frame's `owner_uid` in the world (official `Scene::getOwnPlayer` and
+`getPlayerFromSceneOwnerOrThread`).
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `GetCurFungusFighterPlotConfigIdList` | `()` | the context's `fungus_config_ids`; `{}` outside a dungeon, without the context, or in a dungeon not `DUNGEON_FUNGUS_FIGHTER_PLOT` |
+| `GetCurFungusFighterTrainingParams` | `()` | `{dungeon_id, cur_round, rand_index, pool...}`; `{0, 0, 0}` as the plot list, for a dungeon not `DUNGEON_FUNGUS_FIGHTER_TRAINING` |
+| `SetCurFungusFighterTrainingParams` | `({rand_index = n, monster_pool_list = {...}})` | 0, `rand_index` written and the pool appended to the context's (an empty list too); -1 as the training read, for a missing key, a non-integer, or a pool list that is no table |
+| `GetCurFungusFighterTrainingValidBackupFungusIdList` | `()` | `{}`: after the training read's checks, the owner and its opening `FUNGUS_FIGHTER`, official's running backup list, which only the fungus select request fills (its command id not in the maintainer-supplied 7.2 version dump) |
+| `IsFungusCaptured` | `(uid, monster_id)` | 1 or 0, 062's `is_captured`; -1 without the owner, its opening `FUNGUS_FIGHTER`, or a monster no fungus row captures as. `uid` is unread, as official |
+
+- No activity check for the three context calls, as official. The pool list reads as official
+  `getTableValueAsVector<unsigned int>`, which pushes onto the context copy's pool without
+  clearing it and takes an empty table, so a second call appends; the context changes only when
+  both keys read.
+- `GetCurFungusFighterTrainingParams` fails with `{0, 0, 0}`, official's initial vector, through a
+  binding-local `Ret` type; the catalogue's unbound fallback stays `{}`, which the 7.2 callers
+  read as too short, as they do `{0, 0, 0}`'s zero dungeon.
+- Catalogue: the five names move from `STUB` to `ACTIVITY`, and
+  `SetCurFungusFighterTrainingParams` falls back to -1, official's failure, instead of 0.
+- Tests (`fungus_fighter.rs`, through Lua on the crate's harness with the training dungeon 8101
+  and plot dungeon 8111 rows): `plot_config_ids_read_the_plot_context_only`,
+  `training_params_read_the_context_and_fail_as_three_zeros`,
+  `set_training_params_writes_the_index_and_appends_the_pool`,
+  `set_training_params_takes_an_empty_pool`,
+  `set_training_params_refuses_a_missing_key_or_a_bad_pool`,
+  `valid_backup_fungus_is_empty_with_or_without_the_context`,
+  `is_fungus_captured_reads_the_owners_record_and_is_minus_one_for_an_unknown_monster`.
+- In-game, on `fungus_fighter.rs` in the crate's `INDEX.md`: group 133301512 (scene 3) spawning
+  its fungus only while activity 2017 is scheduled and the fungus is not captured, the training
+  dungeon 8101 (scene 47101, group 247101001) entered with 034's `actdungeon fungus`, and the plot
+  dungeon 8111 (scene 47103, group 247103001) with its partner fungus on quest 4008206's start.
+### M8 roguelike and rogue diary bindings (`open-shen-script-feature-activity`, `roguelike.rs`)
+
+Batch 17 of the activity bindings. Each matches official 3.4 `script_lib.cpp` on the path it
+takes here: 062 builds neither kind, because neither official runtime can start (062, "Roguelike
+dungeon and rogue diary"). "A dungeon" is a scene with 050's `DungeonScene`; the owner is
+official `Scene::getOwnPlayer`, the frame's `owner_uid` in the world; "the roguelike activity" is
+062's `opening_of_type(.., ROGUELIKE_DUNGEON)` of the owner, "the diary" its `ROGUE_DIARY`.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `EnterRogueCell` | `(group_id)` | -1: official needs a dungeon entered by the roguelike activity (`isEnterByRoguelikeActivity`), and none is |
+| `GetRogueCellState` | `(group_id)` | **0**, as above (official `uint32_t`) |
+| `SetRogueCellState` | `(group_id, state)` | -1, as above |
+| `EnterRogueDungeonNextLevel` | `()` | -1, as above |
+| `IsRogueBossCellPrevCellFinish` | `()` | false: outside a dungeon, without the owner or the activity, and with the activity, since its runtime is never valid |
+| `DoRoguelikeCardGachaByLua` | `(uid)` | -1 without the frame's group, outside a dungeon, without the activity, and with it (no runtime cell holds the group); **0** without the owner |
+| `TriggerRoguelikeCurseByLua` | `(uid)` | 0 with the activity (official answers 0 even when no curse triggers); **0** without the owner; -1 outside a dungeon or without the activity |
+| `DisableRoguelikeTrapBySgv` | `(sgv_key, uid)` | as `TriggerRoguelikeCurseByLua` |
+| `GetRogueDiaryRoundAndRoom` | `()` | `{}`: official's answer while the diary runtime is not running, which it never is, and without the group, the owner or the diary |
+| `GetRogueDiaryDungeonStage` | `()` | 0: the stage of a runtime never started; 0 too without the group, the owner or the diary |
+| `FinishRogueDiaryDungeonSingleRoom` | `(is_fail)` | -1: the runtime is not running; -1 too without the group, the owner or the diary |
+
+- The `uid` arguments are unused, as official reads the scene owner.
+- `TriggerRoguelikeCurseByLua` is official `triggerRoguelikeCurseByLua`, whose dungeon curse
+  pool is server-only (`079#roguelike-dungeon-weights`): no pair, nothing triggered, and the
+  binding still answers 0. It logs that at `debug!`.
+- `DisableRoguelikeTrapBySgv` is official `RoguelikeMiscMgr::onSgvDisableRoguelikeTrap`, which
+  only sends `DisableRoguelikeTrapNotify { card_id }`, the card whose combat effect key is the
+  SGV. The base schema gives that notify no command, so nothing is sent and the card lookup is
+  not built; it logs at `debug!`.
+- The diary checks are official's: the scene, the frame's group, the owner, the diary, then the
+  runtime. `GetRogueDiaryDungeonStage` reads `getStageId` without a running check, 0 for a
+  runtime that never started.
+- Catalogue: the eleven names move from `stub only` to this crate. Fallbacks become official's
+  failure values: `GetRogueCellState` and `GetRogueDiaryDungeonStage` 0 (were -1);
+  `DisableRoguelikeTrapBySgv`, `DoRoguelikeCardGachaByLua`, `EnterRogueCell`,
+  `EnterRogueDungeonNextLevel`, `SetRogueCellState`, `TriggerRoguelikeCurseByLua` and
+  `FinishRogueDiaryDungeonSingleRoom` -1 (were 0); the other two stay `false` and `{}`.
+- Tests (`roguelike.rs`, through Lua on the crate's harness, which gains a
+  `ROGUELIKE_DUNGEON` (2008) and a `ROGUE_DIARY` (2013) activity; any of its dungeons stands in,
+  as official checks no dungeon type):
+  `the_rogue_cell_calls_answer_officials_failure_in_any_dungeon`,
+  `is_rogue_boss_cell_prev_cell_finish_is_false_even_with_the_activity`,
+  `card_gacha_is_minus_one_with_the_activity_and_without_the_frames_group`,
+  `curse_and_trap_answer_0_with_the_activity_in_a_dungeon`,
+  `curse_and_trap_are_minus_one_outside_a_dungeon_or_without_the_activity`,
+  `curse_trap_and_gacha_answer_0_without_the_scene_owner_where_the_rest_fail`,
+  `the_rogue_diary_calls_answer_the_not_running_values`.
+- In-game, on `roguelike.rs` in the crate's `INDEX.md`: the trap of test dungeon 2110 (scene
+  50055, group 250055016), the only 7.2 placement of a `RogueDungeon_Gadget` trap; it waits on a
+  way into that dungeon, as no 7.2 entry point lists it. The other nine names have no 7.2 caller.
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -2796,6 +2886,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `open-shen-script-feature-exploration` with the seven names, as designed under "M8 activity
   bundle play bindings", on 062's Lantern Rite, vintage and luminance kinds and 069's
   `region_search`; tests first.
+- [x] `fungus_fighter.rs` in `open-shen-script-feature-activity` with the five names, as designed
+  under "M8 fungus fighter bindings", on 062's `fungus_fighter.rs`; tests first.
 
 ## Open questions
 
@@ -3647,6 +3739,13 @@ unless a binding crate is named; they exercise 046 and 048 too):
   failing first: `bundle_play.rs` (five names) and exploration's `region_search.rs` (two names),
   the catalogue rows moved off `STUB` with official's failure fallbacks. Three in-game checks
   added, none run; `GetLunaRiteSacrificeNum` and the region names have no 7.2 caller.
+- [11-22-2026] (04:16:06) Batch 16 on `feat/script-fungus-fighter-bindings`: `open-shen-script-feature-activity`
+  binds `GetCurFungusFighterPlotConfigIdList`, `GetCurFungusFighterTrainingParams` (`{0, 0, 0}` on
+  failure through a local `Ret`), `SetCurFungusFighterTrainingParams`,
+  `GetCurFungusFighterTrainingValidBackupFungusIdList` (always empty, no 7.2 select request) and
+  `IsFungusCaptured` (`fungus_fighter.rs`) over 062's fungus fighter kind; the catalogue names the
+  activity crate for the five and falls the setter back to -1. Tests seen failing on `todo!()`
+  first. Four in-game checks recorded unticked, not run.
 - [11-22-2026] (04:27:56) Batch 13 review fixes: `TryFinishLuminanceStoneChallengeStage` needs
   only the frame's group and takes `group_id` as a lookup id, `AddRegionSearchProgress` sends
   official's empty `RegionSearchNotify`, the -5 and refused grant answers are tested from a
@@ -3661,3 +3760,13 @@ unless a binding crate is named; they exercise 046 and 048 too):
   051's new char amusement gallery kind sends the target `GetCharAmusementGalleryTarget` reads;
   `CharAmusementMultistagePlaySwitchTeam` now lends the level's trial avatars through the game
   seam (051). Tests seen failing first. Not run in-game.
+- [11-22-2026] (04:52:39) Batch 16 review fix: `SetCurFungusFighterTrainingParams` appends the pool and takes
+  an empty list, as official `getTableValueAsVector`. Tests seen failing first.
+- [11-22-2026] (04:50:12) Designed batch 17, the roguelike and rogue diary bindings
+  (`roguelike.rs`), on official's no-runtime path (062, `079#roguelike-dungeon-weights`).
+- [11-22-2026] (04:55:32) Built batch 17 on `feat/script-roguelike-rogue-diary-bindings`,
+  tests seen failing first: `roguelike.rs` and the eleven catalogue rows; no in-game check run
+  (none is reachable).
+- [11-22-2026] (05:25:40) Batch 17 review fixes: a test for the owner-less 0 of the curse, trap
+  and gacha names, seen failing against a `NoPlayer` that propagates; 079's roguelike entry
+  records the dungeon per level from `PlayerEnterSceneNotify`.

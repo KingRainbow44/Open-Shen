@@ -247,7 +247,8 @@ pub enum CommandError {
 | `avatar` | | `avatar add <avatar_id>` | `command.avatar` | Online | custom | 056 |
 | `weather` | | `weather sunny\|cloudy\|rain\|thunderstorm\|snow\|mist\|desert\|clear` | `command.weather` | Online | custom | 039 |
 | `grouplink` | | `grouplink register <bundle_id> <activity_id> \| grouplink unregister <bundle_id> [force] \| grouplink activate\|finish <bundle_id> \| grouplink clear` | `command.grouplink` | Online | custom | 069 (with `feature-exploration`) |
-| `actdungeon` | | `actdungeon effigy <challenge_id> <difficulty> [condition_id...] \| actdungeon effigy2 <level_id> <difficulty> [skill_no] \| actdungeon slab <dungeon_index> <difficulty> [condition_id...]` | `command.actdungeon` | Online | custom | 062, 032 |
+| `actdungeon` | | `actdungeon effigy <challenge_id> <difficulty> [condition_id...] \| actdungeon effigy2 <level_id> <difficulty> [skill_no] \| actdungeon slab <dungeon_index> <difficulty> [condition_id...] \| actdungeon fungus <dungeon_id> \| actdungeon fungusplot <dungeon_id> <fungus_id...>` | `command.actdungeon` | Online | custom | 062, 032 |
+| `fungus` | | `fungus capture\|cultivate <fungus_id>` | `command.fungus` | Online | custom | 062 |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
 
 Limits checked by the parsers (agent): `count` 1 to 1,000,000 for items and 1 to 50 for spawns;
@@ -1270,3 +1271,27 @@ None.
   `actdungeon_parses_each_kind_and_refuses_a_bad_line`.
 - [11-22-2026] (00:35:02) On `feat/script-effigy-channeller-bindings`: `actdungeon` as designed, behind the
   game's `feature-activity`. Parser test seen failing on `todo!()` first. Not run in-game.
+- [11-22-2026] (04:35:02) Design on `feat/game-quest-npc-spawn`, so home checks need no Serenitea
+  Pot quest: stock `home unlock_module <module_id>` (node `command.home`, Online, custom, built
+  with `feature-home`), official GM `HOME UNLOCK_MODULE` (`PlayerHomeComp::unlockModule`, no
+  notify flag): 075's `unlock_module` on the target, which also makes the module the first realm
+  when none is chosen. An id with no `HomeModuleExcelConfigData` row is refused (`no home module
+  <id>`). Replies `unlocked home module <id>`. Test: `home_takes_unlock_module_and_an_id` pins the
+  parse; 075's unit test pins the effect.
+- [11-22-2026] (04:43:07) `home unlock_module` built as designed, its spec present only with
+  `feature-home`; `home_takes_unlock_module_and_an_id` seen failing on `todo!()` first. Not run
+  in-game.
+- [11-22-2026] (05:08:32) Review fix: `home unlock_module` no longer refuses an id with no
+  `HomeModuleExcelConfigData` row, matching official GM `unlockModule(id, 0)`.
+- [11-22-2026] (03:56:48) Design, for 062's fungus fighter kind (`feat/script-fungus-fighter-bindings`):
+  `actdungeon fungus <dungeon_id>` and `actdungeon fungusplot <dungeon_id> <fungus_id...>` run
+  062's `start_training` and `start_plot` through 032's `enter_activity_dungeon` (point 0), as no
+  fungus fighter request has a 7.2 command id; new stock `fungus capture|cultivate <fungus_id>`
+  (node `command.fungus`, Online, custom, with `feature-activity`), official GM `FUNGUS_FIGHTER`
+  `CAPTURE` and `CULTIVATE` over 062's `capture_by_gm` and `cultivate_by_gm`, replying
+  `captured fungus <id>` or `cultivated fungus <id>`, else `fungus <id> refused: <retcode>`.
+  Tests: `actdungeon_parses_each_kind_and_refuses_a_bad_line` gains both kinds;
+  `fungus_parses_capture_and_cultivate_and_refuses_a_bad_line`.
+- [11-22-2026] (04:16:06) On `feat/script-fungus-fighter-bindings`: `actdungeon fungus|fungusplot`
+  and `fungus` as designed, behind the game's `feature-activity`. Parser tests seen failing on
+  `todo!()` first. Not run in-game.
