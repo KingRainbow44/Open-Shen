@@ -83,9 +83,14 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table/scene.rs`: `KILL_GROUP_MONSTER`, `KILL_GROUP_SPECIFIC_MONSTER`,
   `KILLED_BY_CERTAIN_MONSTER`, `BATTLE_FOR_MONSTER_DIE_OR`, `BATTLE_FOR_MONSTER_DIE_AND` (its
   fallen monsters kept in the watcher's vars), `ENTER_SCENE_NOT_DUNGEON`,
-  `UNLOCK_SPECIFIC_TRANS_POINT`.
+  `UNLOCK_SPECIFIC_TRANS_POINT`, `UNLOCK_TRANS_POINT` (city, plain waypoint and area filters; its
+  refresh counts the city scenes' recorded unlocks).
   - [ ] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013;
     unlock waypoint 547 of scene 3 (global row 9013), then relog; it no longer lists 9013.
+  - [ ] **In-game:** on an account that never ran `unlockmap`, note achievement 80031's count
+    (Mondstadt waypoints, of 23) in the achievements menu, run `tp 2381 230 37 3` and step onto
+    waypoint 34 (scene 3, x 2376, z 35) until it activates; 80031 shows one more.
+  - [ ] **In-game:** after that, relog; achievement 80031 shows the same count.
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
-  two rewarded ones, two waypoints, and two avatars with two watcher ability groups, one avatar
-  holding a feature tag.
+  two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city,
+  and two avatars with two watcher ability groups, one avatar holding a feature tag.

@@ -16,11 +16,12 @@ use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    AbilityGroup, AbilityGroupTable, AbilityTables, AvatarRow, AvatarTables, DropTables,
+    AbilityGroup, AbilityGroupTable, AbilityTables, AvatarRow, AvatarTables, CityRow, DropTables,
     EntityAbility, FeatureTagGroupRow, FeatureTagGroups, GlobalWatcherRow, ItemTables, MaterialRow,
     PushTipsRow, ReliquaryRow, ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints,
-    SceneTables, Table, TriggerConfig, TypeName, WatcherPredicate, WatcherPredicateType,
-    WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables,
+    SceneTables, Table, TransPointType, TriggerConfig, TypeName, WatcherPredicate,
+    WatcherPredicateType, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaRow,
+    WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ItemCount, ItemId, ItemType, PointId, QuestId, RewardId, SceneId, Uid,
@@ -65,9 +66,20 @@ pub(crate) const BOW_ABILITY_GROUP: &str = "Test_Watcher_Bow_Group";
 pub(crate) const LISTENER: &str = "Test_Watcher_Listener";
 pub(crate) const BOW_LISTENER: &str = "Test_Watcher_Bow_Listener";
 pub(crate) const TEYVAT: SceneId = SceneId(3);
-/// Two waypoints of `TEYVAT`, locked until unlocked.
+/// Two waypoints of `TEYVAT`, locked until unlocked, in `CITY`'s `AREA`.
 pub(crate) const WAYPOINT: PointId = PointId(547);
 pub(crate) const OTHER_WAYPOINT: PointId = PointId(548);
+/// A statue and a domain in `AREA`, a waypoint in `FAR_AREA`.
+pub(crate) const STATUE: PointId = PointId(549);
+pub(crate) const DOMAIN: PointId = PointId(550);
+pub(crate) const FAR_WAYPOINT: PointId = PointId(551);
+/// Both level 1 areas of `TEYVAT`, which makes it a city scene.
+pub(crate) const CITY: u32 = 1;
+pub(crate) const AREA: u32 = 1;
+pub(crate) const FAR_AREA: u32 = 2;
+/// No city holds an area of it; `ISLAND_WAYPOINT` is its waypoint.
+pub(crate) const ISLAND: SceneId = SceneId(5);
+pub(crate) const ISLAND_WAYPOINT: PointId = PointId(1);
 
 pub(crate) fn config(kind: WatcherTriggerType, params: [&str; 5], progress: u32) -> WatcherConfig {
     WatcherConfig {
@@ -178,16 +190,54 @@ fn item_tables() -> ItemTables {
 }
 
 fn scene_tables() -> SceneTables {
-    let waypoint = || ScenePoint {
-        kind: ScenePointKind::SceneTransPoint,
+    let point = |kind, area_id, trans_type| ScenePoint {
+        kind,
+        area_id,
+        trans_type,
         ..ScenePoint::default()
     };
-    let points = [(WAYPOINT, waypoint()), (OTHER_WAYPOINT, waypoint())];
-    let file = ScenePoints {
+    let waypoint = |area_id| {
+        point(
+            ScenePointKind::SceneTransPoint,
+            area_id,
+            TransPointType::Normal,
+        )
+    };
+    let points = vec![
+        (WAYPOINT, waypoint(AREA)),
+        (OTHER_WAYPOINT, waypoint(AREA)),
+        (
+            STATUE,
+            point(ScenePointKind::SceneTransPoint, AREA, TransPointType::Tower),
+        ),
+        (
+            DOMAIN,
+            point(ScenePointKind::DungeonEntry, AREA, TransPointType::Normal),
+        ),
+        (FAR_WAYPOINT, waypoint(FAR_AREA)),
+    ];
+    let island = vec![(ISLAND_WAYPOINT, waypoint(0))];
+    let file = |points: Vec<(PointId, ScenePoint)>| ScenePoints {
         points: points.into_iter().collect(),
     };
+    let area = |id| WorldAreaRow {
+        id,
+        scene_id: TEYVAT,
+        area_type: WorldAreaType::Level1,
+        area_id1: id,
+        area_id2: 0,
+    };
+    let city = CityRow {
+        city_id: CITY,
+        area_id_vec: vec![AREA, FAR_AREA],
+    };
     SceneTables {
-        points: [(TEYVAT, file)].into_iter().collect(),
+        points: [(TEYVAT, file(points)), (ISLAND, file(island))]
+            .into_iter()
+            .collect(),
+        world_areas: Table::from_rows("WorldAreaConfigData.json", vec![area(AREA), area(FAR_AREA)])
+            .unwrap(),
+        cities: Table::from_rows("CityConfigData.json", vec![city]).unwrap(),
         ..SceneTables::default()
     }
 }

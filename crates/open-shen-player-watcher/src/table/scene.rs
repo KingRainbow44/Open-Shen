@@ -1,5 +1,9 @@
+use std::collections::BTreeSet;
+
+use open_shen_ecs::prelude::*;
 use open_shen_player_core::scene_progress;
 use open_shen_player_core::team::facts::WorldFacts;
+use open_shen_resources::{ResourcePack, ScenePointKind, TransPointType, WorldAreaType};
 use open_shen_types::{PointId, SceneId};
 
 use super::{Cx, id_set};
@@ -85,6 +89,87 @@ pub(super) fn battle_for_monster_die_and(
     }
 }
 
+/// Official `UnlockTransPointWatcher`: p0 the city, p1 plain waypoints only, p2 the areas.
+pub(super) fn unlock_trans_point(
+    cx: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::PointUnlocked { scene_id, point_id } = *event else {
+        return None;
+    };
+    let data = &cx.world.resource::<GameData>().0;
+    trans_point_counts(data, config, scene_id, point_id).then_some(Step::Add(1))
+}
+
+/// Official counts the recorded unlocks of the city scenes only; the live event reads no scene.
+pub(super) fn unlock_trans_point_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    let data = &cx.world.resource::<GameData>().0;
+    let mut count = 0;
+    for scene in city_scenes(data) {
+        let Some(recorded) = scene_progress::scene_points(cx.world, cx.player, scene) else {
+            continue;
+        };
+        for &point in &recorded.points {
+            count += u32::from(trans_point_counts(data, config, scene, point));
+        }
+    }
+    (count > cx.cur).then_some(Step::Max(count))
+}
+
+fn trans_point_counts(
+    data: &ResourcePack,
+    config: &WatcherConfig,
+    scene: SceneId,
+    point: PointId,
+) -> bool {
+    let Some(found) = data
+        .scene()
+        .points
+        .get(&scene)
+        .and_then(|points| points.get(point))
+    else {
+        return false;
+    };
+    if !scene_progress::is_trans_point(found.kind) {
+        return false;
+    }
+    let city = config.param(0).unwrap_or(0);
+    if city != 0 && city_of_area(data, found.area_id) != Some(city) {
+        return false;
+    }
+    let areas = id_set(config, 2);
+    if !areas.is_empty() && !areas.contains(&found.area_id) {
+        return false;
+    }
+    let normal_only = config.param(1).unwrap_or(0) != 0;
+    let normal =
+        found.kind == ScenePointKind::SceneTransPoint && found.trans_type == TransPointType::Normal;
+    !normal_only || normal
+}
+
+/// Official `findAreaCityId`.
+fn city_of_area(data: &ResourcePack, area: u32) -> Option<u32> {
+    let mut cities = data.scene().cities.iter();
+    let city = cities.find(|city| city.area_id_vec.contains(&area))?;
+    Some(city.city_id)
+}
+
+/// Official `city_related_scene_id_set`: the scenes of every city's level 1 areas.
+fn city_scenes(data: &ResourcePack) -> BTreeSet<SceneId> {
+    let scene = data.scene();
+    let areas: BTreeSet<u32> = scene
+        .cities
+        .iter()
+        .flat_map(|city| city.area_id_vec.iter().copied())
+        .collect();
+    let level1 = scene
+        .world_areas
+        .iter()
+        .filter(|row| row.area_type == WorldAreaType::Level1 && areas.contains(&row.area_id1));
+    level1.map(|row| row.scene_id).collect()
+}
+
 /// Official `UnlockSpecificTransPointWatcher`: p0 the scene, p1 the point.
 pub(super) fn unlock_specific_trans_point(
     _: &Cx,
@@ -129,11 +214,14 @@ pub(super) fn enter_scene_not_dungeon_refresh(cx: &Cx, _: &WatcherConfig) -> Opt
 #[cfg(test)]
 mod tests {
     use open_shen_resources::WatcherTriggerType;
-    use open_shen_types::{ConfigId, GroupId, MonsterId};
+    use open_shen_types::{ConfigId, GroupId, MonsterId, PointId};
 
     use crate::input::{SceneClass, WatcherEvent};
     use crate::state::{WatcherId, WatcherKind};
-    use crate::testing::{Harness, OTHER_WAYPOINT, TEYVAT, WAYPOINT, config};
+    use crate::testing::{
+        DOMAIN, FAR_WAYPOINT, Harness, ISLAND, ISLAND_WAYPOINT, OTHER_WAYPOINT, STATUE, TEYVAT,
+        WAYPOINT, config,
+    };
 
     const ID: WatcherId = WatcherId::new(WatcherKind::MpPlay, 1);
 
@@ -272,6 +360,77 @@ mod tests {
         harness.unlock_point(TEYVAT, WAYPOINT);
 
         harness.add(ID, &waypoint_watcher());
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    fn trans_point_watcher(city: &str, normal: &str, areas: &str) -> crate::WatcherConfig {
+        config(
+            WatcherTriggerType::UnlockTransPoint,
+            [city, normal, areas, "", ""],
+            10,
+        )
+    }
+
+    fn unlock_all(harness: &mut Harness, points: &[PointId]) {
+        for &point in points {
+            harness.unlock_point(TEYVAT, point);
+        }
+    }
+
+    #[test]
+    fn unlock_trans_point_counts_statues_and_domains_unless_normal() {
+        let mut harness = Harness::new();
+        let normal = WatcherId::new(WatcherKind::MpPlay, 2);
+        harness.add(ID, &trans_point_watcher("", "", ""));
+        harness.add(normal, &trans_point_watcher("0", "1", ""));
+
+        unlock_all(&mut harness, &[WAYPOINT, STATUE, DOMAIN]);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 3);
+        assert_eq!(harness.progress(normal).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn unlock_trans_point_reads_the_point_city() {
+        let mut harness = Harness::new();
+        let elsewhere = WatcherId::new(WatcherKind::MpPlay, 2);
+        harness.add(ID, &trans_point_watcher("1", "1", ""));
+        harness.add(elsewhere, &trans_point_watcher("2", "1", ""));
+
+        unlock_all(&mut harness, &[WAYPOINT, FAR_WAYPOINT]);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
+        assert_eq!(harness.progress(elsewhere).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn unlock_trans_point_counts_only_the_listed_areas() {
+        let mut harness = Harness::new();
+        harness.add(ID, &trans_point_watcher("1", "1", "2,3"));
+
+        unlock_all(&mut harness, &[WAYPOINT, FAR_WAYPOINT]);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn unlock_trans_point_refreshes_from_the_city_scenes_only() {
+        let mut harness = Harness::new();
+        unlock_all(&mut harness, &[WAYPOINT, OTHER_WAYPOINT, STATUE]);
+        harness.unlock_point(ISLAND, ISLAND_WAYPOINT);
+
+        harness.add(ID, &trans_point_watcher("0", "1", ""));
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
+    }
+
+    #[test]
+    fn unlock_trans_point_counts_a_live_unlock_outside_the_city_scenes() {
+        let mut harness = Harness::new();
+        harness.add(ID, &trans_point_watcher("0", "1", ""));
+
+        harness.unlock_point(ISLAND, ISLAND_WAYPOINT);
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }
