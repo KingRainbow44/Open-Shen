@@ -92,6 +92,8 @@ list).
   `/offering`, `/reputation`, `/investigation`, `/tribal`, `/hunting`, `/aranara`, `/fishing` and
   `/routine`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
+- `src/region_search.rs`: `plays_of_region`, official `findPlaySetByRegion`: a region's region
+  search plays through their search groups. The plays are not built; none is ever open (079).
 - `src/reputation.rs`: `Reputation`, `add_exp` and level ups, entrances, `GetCityReputationInfoReq`,
   `GetCityReputationMapInfoReq`, the level, explore and parent quest claims and
   `CityReputationDataNotify` (rank 3900).

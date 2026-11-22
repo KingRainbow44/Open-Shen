@@ -16,6 +16,7 @@ pub mod offering;
 mod open_state;
 mod persist;
 pub mod proto;
+pub mod region_search;
 pub mod reputation;
 pub mod request;
 mod reward;

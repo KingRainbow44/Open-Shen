@@ -82,7 +82,7 @@ impl SaveWaitCache {
 
         match key {
             AggregateKey::Player(_) if entry.version <= version => entry.player_acked = true,
-            AggregateKey::Player(_) => {}
+            AggregateKey::Player(_) | AggregateKey::Home(_) => {}
             AggregateKey::Block(_, block) => {
                 if let Some(waiting) = entry.blocks.get_mut(&block)
                     && waiting.version <= version

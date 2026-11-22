@@ -16,15 +16,17 @@ use open_shen_resources::{
     AbilityTables, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables, AvatarTables,
     ChallengeDifficulty, DropTables, DungeonChallengeRow, DungeonRow, DungeonTables,
     EffigyChallengeRow, EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
-    EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, FungusRow, FungusTables,
-    GadgetRow, GadgetTables, GalleryRow, ItemTables, MonsterRow, MonsterTables, NewActivityRow,
-    NewActivityType, NpcTables, QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables,
-    SlabCampRow, SlabConditionRow, SlabConditionType, SlabOneoffDungeonRow, SlabTables,
-    Table as ResourceTable, TreasureSeelieRegionRow, TypeName, WeaponTables,
+    EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables, FungusRow,
+    FungusTables, GadgetRow, GadgetTables, GalleryRow, GroupLinksBundleRow, ItemTables,
+    LuminanceStageRow, MaterialRow, MonsterRow, MonsterTables, NewActivityRow, NewActivityType,
+    NpcTables, QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables, SlabCampRow,
+    SlabConditionRow, SlabConditionType, SlabOneoffDungeonRow, SlabTables, Table as ResourceTable,
+    TreasureSeelieRegionRow, TypeName, VintagePresentRow, WeaponTables,
 };
+use open_shen_script::{GadgetCall, call_gadget};
 use open_shen_types::{
-    ConfigId, DungeonId, EntityCategory, GadgetId, GroupId, MonsterId, RewardId, SceneId,
-    SceneType, Uid, UnixMillis, Vec2, Vec3,
+    ConfigId, DungeonId, EntityCategory, GadgetId, GroupId, ItemCount, ItemId, ItemType, MonsterId,
+    RewardId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_dungeon::{DungeonDef, DungeonScene};
 use open_shen_world_gadget::Monster;
@@ -104,6 +106,23 @@ pub(crate) const CAMP_REWARD: u32 = 3_031_008;
 pub(crate) const ONEOFF_DUNGEON: DungeonId = DungeonId(7201);
 pub(crate) const ONEOFF_REWARD: u32 = 3_015_101;
 const WEEK_MS: u64 = 7 * 24 * HOUR_MS;
+
+/// A `SEA_LAMP_2_4`, official's Lantern Rite.
+pub(crate) const LANTERN: u32 = 2010;
+pub(crate) const VINTAGE: u32 = 2016;
+/// Stage 1, open on day 1, on group 7.
+pub(crate) const PRESENT: u32 = 1;
+/// Stage 2, open on day 5.
+pub(crate) const LATE_PRESENT: u32 = 2;
+/// Stage 1, on group 7; its reward overflows `OVERFLOW_ITEM`'s stack.
+pub(crate) const FULL_PRESENT: u32 = 3;
+const OVERFLOW_REWARD: RewardId = RewardId(2);
+const OVERFLOW_ITEM: ItemId = ItemId(104_001);
+pub(crate) const LUMINANCE: u32 = 5079;
+/// Stage 1's bundle, on group 7 and `UNLOADED_GROUP`; stage 2's bundle is on no group.
+const STAGE_BUNDLE: u32 = 50_790_101;
+/// No script holds it, so it never loads.
+pub(crate) const UNLOADED_GROUP: u32 = 9;
 
 const SCENE_3: &str = "
 scene_config = {
@@ -222,6 +241,9 @@ fn activities() -> ActivityTables {
         kind(SLAB, NewActivityType::ChannelerSlab),
         kind(EXPEDITION, NewActivityType::Expedition),
         kind(MIST_TRIAL, NewActivityType::Misttrial),
+        kind(LANTERN, NewActivityType::SeaLamp24),
+        kind(VINTAGE, NewActivityType::Vintage),
+        kind(LUMINANCE, NewActivityType::LuminanceStoneChallenge),
         kind(FUNGUS, NewActivityType::FungusFighter),
     ];
     let challenge = ExpeditionChallengeRow {
@@ -248,6 +270,8 @@ fn activities() -> ActivityTables {
         mist_trial_levels: ResourceTable::from_rows("mist trial levels", vec![level]).unwrap(),
         push_tips: ResourceTable::from_rows("push tips", vec![tip]).unwrap(),
         treasure_seelie_regions: ResourceTable::from_rows("regions", regions).unwrap(),
+        vintage_presents: ResourceTable::from_rows("presents", presents()).unwrap(),
+        luminance_stages: ResourceTable::from_rows("stages", stages()).unwrap(),
         effigy: effigy_tables(),
         slab: slab_tables(),
         fungus: FungusTables {
@@ -255,6 +279,42 @@ fn activities() -> ActivityTables {
             ..FungusTables::default()
         },
         ..ActivityTables::default()
+    }
+}
+
+fn presents() -> Vec<VintagePresentRow> {
+    let present = |present_id, open_order, open_day, group, reward_id| VintagePresentRow {
+        present_id,
+        open_order,
+        open_day,
+        group_id_list: vec![group],
+        reward_id,
+    };
+    vec![
+        present(PRESENT, 1, 1, GROUP, CHALLENGE_REWARD),
+        present(LATE_PRESENT, 2, 5, GroupId(8), CHALLENGE_REWARD),
+        present(FULL_PRESENT, 1, 1, GROUP, OVERFLOW_REWARD),
+    ]
+}
+
+fn stages() -> Vec<LuminanceStageRow> {
+    let stage = |stage_id, bundle_id| LuminanceStageRow {
+        stage_id,
+        bundle_id,
+        day_index: stage_id,
+    };
+    vec![stage(1, STAGE_BUNDLE), stage(2, STAGE_BUNDLE + 1)]
+}
+
+fn exploration_tables() -> ExplorationTables {
+    let bundle = GroupLinksBundleRow {
+        id: STAGE_BUNDLE,
+        group_list: vec![GROUP, GroupId(UNLOADED_GROUP)],
+        ..GroupLinksBundleRow::default()
+    };
+    ExplorationTables {
+        group_link_bundles: ResourceTable::from_rows("bundles", vec![bundle]).unwrap(),
+        ..ExplorationTables::default()
     }
 }
 
@@ -375,18 +435,35 @@ fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(AbilityTables::default());
     pack.set_avatar(AvatarTables::default());
-    pack.set_item(ItemTables::default());
+    let material = MaterialRow {
+        id: OVERFLOW_ITEM,
+        item_type: ItemType::Material,
+        stack_limit: 1,
+        ..MaterialRow::default()
+    };
+    pack.set_item(ItemTables {
+        materials: ResourceTable::from_rows("materials", vec![material]).unwrap(),
+        ..ItemTables::default()
+    });
     pack.set_weapon(WeaponTables::default());
     pack.set_quest(QuestTables::default());
     let reward = RewardRow {
         reward_id: CHALLENGE_REWARD,
         reward_item_list: Vec::new(),
     };
+    let overflow = RewardRow {
+        reward_id: OVERFLOW_REWARD,
+        reward_item_list: vec![ItemCount {
+            item: OVERFLOW_ITEM,
+            count: 2,
+        }],
+    };
     pack.set_drops(DropTables {
-        rewards: ResourceTable::from_rows("rewards", vec![reward]).unwrap(),
+        rewards: ResourceTable::from_rows("rewards", vec![reward, overflow]).unwrap(),
         ..DropTables::default()
     });
     pack.set_activity(activities());
+    pack.set_exploration(exploration_tables());
     pack.set_dungeon(dungeon_tables());
     let camp = GadgetRow {
         id: CAMP_GADGET_ID,
@@ -422,6 +499,7 @@ fn pack() -> ResourcePack {
 
 fn sources(call: &str) -> Vec<(String, Vec<u8>)> {
     let group = format!("{GROUP_7}function action_call(context, evt)\n{call}\nend\n");
+    let controller = format!("function OnTimer(context)\n{call}\nend\n");
     [
         ("Scene/3/scene3.lua", SCENE_3.to_owned()),
         ("Scene/3/scene3_block1.lua", BLOCK.to_owned()),
@@ -432,6 +510,7 @@ fn sources(call: &str) -> Vec<(String, Vec<u8>)> {
         ("Scene/3/scene3_group7.lua", group),
         ("Scene/3/scene3_monster.pool.lua", POOLS.to_owned()),
         ("Scene/3/scene3_group8.lua", GROUP_8.to_owned()),
+        ("Gadget/probe.lua", controller),
     ]
     .into_iter()
     .map(|(path, source)| (path.to_owned(), source.into_bytes()))
@@ -629,6 +708,11 @@ impl Harness {
         self.world.resource_mut::<Outbox>().take();
     }
 
+    pub fn load_group_8(&mut self) {
+        load_group(&mut self.world, self.scene, GroupId(8), GroupOrigin::Block).unwrap();
+        self.settle();
+    }
+
     /// Group 7 unloaded with everything it ran, then loaded afresh.
     pub fn reload_group(&mut self) {
         unload_group(&mut self.world, self.group, UnloadReason::OutOfRange);
@@ -662,6 +746,22 @@ impl Harness {
         };
         let event = GroupEvent::new(EventType::LuaNotify, GroupTarget::Group(self.group), evt);
         raise(&mut self.world, event);
+        self.settle();
+
+        std::mem::take(&mut self.world.resource_mut::<Log>().0)
+    }
+
+    /// Runs `call` as a gadget controller's `OnTimer`, a frame with no group, as official's timer.
+    pub fn call_without_group(&mut self) -> Vec<String> {
+        let gadget = self.world.spawn_empty().id();
+        let call = GadgetCall {
+            gadget,
+            scene: self.scene,
+            group: None,
+            uid: None,
+            controller: "probe".into(),
+        };
+        assert!(call_gadget(&mut self.world, &call, "OnTimer", &[]).unwrap());
         self.settle();
 
         std::mem::take(&mut self.world.resource_mut::<Log>().0)

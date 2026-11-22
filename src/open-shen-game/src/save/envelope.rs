@@ -1,4 +1,4 @@
-//! The player and block save envelopes: `SaveEnvelope`s to `PlayerData` and `BlockData` bytes.
+//! The save envelopes: `SaveEnvelope`s to `PlayerData`, `BlockData` and `HomeData` bytes.
 
 use std::collections::BTreeMap;
 
@@ -8,10 +8,11 @@ use open_shen_protobuf::{DecodeError, Message};
 use open_shen_types::{GroupId, Uid};
 use tracing::{error, warn};
 
-use crate::proto::{BlockData, GroupData, PartData, PlayerData};
+use crate::proto::{BlockData, GroupData, HomeData, PartData, PlayerData};
 
 pub const PLAYER_FORMAT: u32 = 1;
 pub const BLOCK_FORMAT: u32 = 1;
+pub const HOME_FORMAT: u32 = 1;
 
 /// One block row: each group root of the block by group id.
 pub type BlockGroups = BTreeMap<GroupId, SaveEnvelope>;
@@ -38,6 +39,8 @@ pub enum EnvelopeError {
     BadVersion(u32),
     #[error("block format {stored} is newer than {current}")]
     NewerBlockFormat { stored: u32, current: u32 },
+    #[error("home format {stored} is newer than {current}")]
+    NewerHomeFormat { stored: u32, current: u32 },
 }
 
 /// Parts in tag byte order, so unchanged state encodes to identical bytes.
@@ -179,6 +182,38 @@ pub fn seal_block(groups: &BlockGroups) -> Result<SealedBlob, EnvelopeError> {
 /// The only way a block blob from dbgate is opened.
 pub fn open_block(uid: Uid, blob: &SealedBlob) -> Result<BlockGroups, EnvelopeError> {
     decode_block(uid, &blob.open(BlobKind::Block)?)
+}
+
+/// Parts in tag byte order, as for `encode_player`.
+pub fn encode_home(envelope: &SaveEnvelope) -> Vec<u8> {
+    let data = HomeData {
+        format: HOME_FORMAT,
+        parts: parts_of(envelope),
+        ..HomeData::default()
+    };
+    data.encode_to_vec()
+}
+
+/// `owner` is only error context.
+pub fn decode_home(owner: Uid, bytes: &[u8]) -> Result<SaveEnvelope, EnvelopeError> {
+    let data = HomeData::decode(bytes)?;
+    if data.format > HOME_FORMAT {
+        warn!("home of {} has format {}", owner.0, data.format);
+        return Err(EnvelopeError::NewerHomeFormat {
+            stored: data.format,
+            current: HOME_FORMAT,
+        });
+    }
+    envelope_of(data.parts)
+}
+
+pub fn seal_home(envelope: &SaveEnvelope) -> Result<SealedBlob, EnvelopeError> {
+    Ok(SealedBlob::seal(BlobKind::Home, &encode_home(envelope))?)
+}
+
+/// The only way a home blob from dbgate is opened.
+pub fn open_home(owner: Uid, blob: &SealedBlob) -> Result<SaveEnvelope, EnvelopeError> {
+    decode_home(owner, &blob.open(BlobKind::Home)?)
 }
 
 #[cfg(test)]
@@ -415,5 +450,49 @@ mod tests {
             open_player(UID, &blob),
             Err(EnvelopeError::Blob(_))
         ));
+    }
+
+    #[test]
+    fn a_home_envelope_encodes_to_the_golden_bytes() {
+        let golden = [
+            b"\x08\x01\x12\x1a\x0a\x10".as_slice(),
+            b"world-home/scene",
+            b"\x10\x01\x1a\x04\x0a\x02\x08\x01",
+        ]
+        .concat();
+        let home = envelope(&[("world-home/scene", 1, &[0x0a, 0x02, 0x08, 0x01])]);
+        assert_eq!(encode_home(&home), golden);
+    }
+
+    #[test]
+    fn a_sealed_home_opens_to_the_same_envelope() {
+        let original = envelope(&[
+            ("world-home/basic", 1, b"level"),
+            ("world-home/scene", 2, b"realm"),
+        ]);
+        let blob = seal_home(&original).unwrap();
+        assert_eq!(open_home(UID, &blob).unwrap(), original);
+    }
+
+    #[test]
+    fn a_home_with_a_newer_format_is_refused() {
+        let newer = HomeData {
+            format: HOME_FORMAT + 1,
+            ..HomeData::default()
+        };
+        let error = decode_home(UID, &newer.encode_to_vec()).unwrap_err();
+        assert!(matches!(
+            error,
+            EnvelopeError::NewerHomeFormat {
+                stored: 2,
+                current: 1
+            }
+        ));
+    }
+
+    #[test]
+    fn a_player_blob_does_not_open_as_a_home() {
+        let blob = seal_player(&envelope(&[])).unwrap();
+        assert!(matches!(open_home(UID, &blob), Err(EnvelopeError::Blob(_))));
     }
 }

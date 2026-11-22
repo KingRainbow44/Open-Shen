@@ -127,8 +127,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "AddMechanicusBuildingPoints" Play PLAY Official M8 Zero;
     "AddPlayerGroupVisionType" Player CORE Official M6 Zero;
     "AddQuestProgress" Quest QUEST Official M5 Zero;
-    "AddRegionRecycleProgress" Activity STUB Official M8 Zero;
-    "AddRegionSearchProgress" Activity STUB Official M8 Zero;
+    "AddRegionRecycleProgress" Activity EXPLORATION Official M8 MinusOne;
+    "AddRegionSearchProgress" Activity EXPLORATION Official M8 MinusOne;
     "AddRegionalPlayVarValue" Activity STUB Official M8 Zero;
     "AddSceneMultiStagePlayUidValue" Play PLAY Official M8 Zero;
     "AddScenePlayBattleProgress" Play PLAY Official M8 Zero;
@@ -329,9 +329,9 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetHuntingMonsterExtraSuiteIndexVec" Activity EXPLORATION Official M8 EmptyTable;
     "GetIrodoriChessBuildingPoints" Play PLAY Official M8 MinusOne;
     "GetIrodoriChessSelectedCards" Play PLAY Official M8 EmptyTable;
-    "GetLanternRiteValue" Activity STUB Official M8 MinusOne;
+    "GetLanternRiteValue" Activity ACTIVITY Official M8 Zero;
     "GetLevelTagNameById" Scene CORE Official M5 EmptyString;
-    "GetLunaRiteSacrificeNum" Activity STUB Official M8 MinusOne;
+    "GetLunaRiteSacrificeNum" Activity ACTIVITY Official M8 Zero;
     "GetMechanicusBuildingPoints" Play PLAY Official M8 MinusOne;
     "GetMechanicusMonsterPoolVec" Play PLAY Official M8 EmptyTable;
     "GetMonsterAbilityFloatValue" Entity ABILITY Official M3 Zero;
@@ -486,7 +486,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetGroupVariableValueByGroup" Group CORE Official M2 Zero;
     "SetHandballGalleryBallPosAndRot" Play PLAY Official M8 MinusOne;
     "SetIsAllowUseSkill" Player ABILITY Official M3 Zero;
-    "SetLanternRiteValue" Activity STUB Official M8 Zero;
+    "SetLanternRiteValue" Activity ACTIVITY Official M8 MinusOne;
     "SetLimitOptimization" Scene CORE Official M2 MinusOne;
     "SetMechanicusChallengeState" Play PLAY Official M8 Zero;
     "SetMechanicusMonsterPoolVec" Play PLAY Official M8 Zero;
@@ -545,7 +545,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "TransPlayerToPos" Player CORE Official M5 Zero;
     "TreasureSeelieCollectOrbsNotify" Activity ACTIVITY Official M8 Nil;
     "TriggerRoguelikeCurseByLua" Activity STUB Official M8 Zero;
-    "TryFinishLuminanceStoneChallengeStage" Activity STUB Official M8 Zero;
+    "TryFinishLuminanceStoneChallengeStage" Activity ACTIVITY Official M8 MinusOne;
     "TryReallocateEntityAuthority" Entity CORE Official M3 Zero;
     "TryRecordActivityPushTips" Activity ACTIVITY Official M8 MinusOne;
     "TrySetPlayerEyePoint" Player CORE Unrecovered M6 Zero;
@@ -558,7 +558,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "UpdatePlayerGalleryScore" Play PLAY Official M8 Zero;
     "UpdatePlayerValidPos" Player CORE Official M2 Zero;
     "UpdateStakeHomePlayRecord" Home HOME Official M8 Zero;
-    "VintageFinishGroupByPresentId" Activity STUB Official M8 Zero;
+    "VintageFinishGroupByPresentId" Activity ACTIVITY Official M8 MinusOne;
     "WinterCampGetBattleGroupBundleId" Activity STUB Official M8 Zero;
     "WinterCampGetExploreGroupBundleId" Activity STUB Official M8 Zero;
     "WinterCampSnowDriftInteract" Activity STUB Official M8 Zero;
