@@ -105,6 +105,7 @@ pub(crate) fn env_on(
         console: crate::console::ConsoleHandle::default(),
         shutdown: CancellationToken::new(),
         home_pending: Arc::default(),
+        homes: Arc::default(),
     };
     (env, events)
 }
