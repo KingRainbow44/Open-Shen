@@ -6,6 +6,7 @@ mod group_link;
 mod hunting;
 mod owner;
 mod region_search;
+mod regional_play;
 #[cfg(test)]
 mod testing;
 
@@ -39,7 +40,8 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
             group_link::install(lua, &lib)?;
             hunting::install(lua, &lib)?;
             owner::install(lua, &lib)?;
-            region_search::install(lua, &lib)
+            region_search::install(lua, &lib)?;
+            regional_play::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {
             path: "ScriptLib".into(),
