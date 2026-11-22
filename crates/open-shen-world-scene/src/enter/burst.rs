@@ -5,7 +5,7 @@ use open_shen_proto::game::{
     SyncScenePlayTeamEntityNotify, WorldDataNotify,
 };
 
-use crate::area::{SceneUnlockFacts, world_scene_info_list};
+use crate::area::{scene_forces, world_scene_info_list};
 use crate::enter::ScenePresence;
 use crate::enter::transfer::SameScene;
 use crate::players::{host_player, scene_player_info, world_player_info};
@@ -78,13 +78,8 @@ fn world_rows(
         .into(),
         ..WorldDataNotify::default()
     };
-    let force_id_list = owner_player
-        .and_then(|player| world.get::<SceneUnlockFacts>(player))
-        .and_then(|facts| facts.forces.get(&presence.scene_id))
-        .map(|forces| forces.iter().copied().collect())
-        .unwrap_or_default();
     let forces = SceneForceUnlockNotify {
-        force_id_list,
+        force_id_list: scene_forces(world, presence.scene).into_iter().collect(),
         is_add: true,
         ..SceneForceUnlockNotify::default()
     };
@@ -135,10 +130,12 @@ mod tests {
         SceneTimeNotify, SyncTeamEntityNotify, WorldPlayerInfoNotify,
     };
 
-    use open_shen_types::Uid;
+    use open_shen_types::{SceneId, Uid};
 
     use super::*;
+    use crate::area::{SceneUnlockFacts, unlock_instance_force};
     use crate::ids::InScene;
+    use crate::kind::SceneKind;
     use crate::team::entities::team_entity;
     use crate::testing;
 
@@ -246,6 +243,29 @@ mod tests {
                 (Recipient::Player(Uid(20)), vec![team_id(harness.owner)]),
             ]
         );
+    }
+
+    #[test]
+    fn a_dungeon_entry_burst_carries_the_instance_forces() {
+        let mut harness = testing::harness();
+        let owner = harness.initialized_owner();
+        let mut facts = SceneUnlockFacts::default();
+        facts.forces.insert(SceneId(3), [4].into());
+        harness.world.entity_mut(owner).insert(facts);
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
+        unlock_instance_force(&mut harness.world, dungeon, 8);
+        harness.join(owner, dungeon);
+
+        let burst = scene_init_burst(&harness.world, owner, SameScene::No);
+
+        let forces: Vec<Vec<u32>> = burst
+            .iter()
+            .filter_map(|(_, packet)| match packet {
+                Packet::SceneForceUnlockNotify(notify) => Some(notify.force_id_list.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(forces, [[8]]);
     }
 
     #[test]
