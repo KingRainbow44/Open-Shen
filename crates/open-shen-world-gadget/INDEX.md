@@ -64,12 +64,12 @@ monster weapons and the monster death pipeline.
     `解谜低级蒙德`); it plays the open animation, fades, and its loot falls around it.
   - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`,
     gadget 70210101); its loot falls beside it and can be picked into the bag.
-  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001
+  - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001
     (gadget 70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal (141001,
     `autoPick` in `Server/DropMaterial.json`) goes straight to the bag.
   - [ ] **In-game:** investigate the search point at scene 3 group 133001126 config 1841
     (`drop_tag` `搜刮点解谜通用蒙德`); its sparkle is gone at once.
-  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
+  - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
     has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
   - [ ] **In-game:** open a chest, walk out of range until its group unloads, return; the chest
     is gone and nothing can be opened in its place.

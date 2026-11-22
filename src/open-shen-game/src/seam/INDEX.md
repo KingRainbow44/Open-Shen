@@ -530,9 +530,9 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** with a full team, `tp -4.25 -0.3 46.14 1005` (scene 1008's jump point into
     room scene 1005); the party shows only the traveler, and picking another team on the party
     setup screen is refused (159) with the field unchanged.
-  - [ ] **In-game:** on an account with the traveler, `tp -4.25 -0.3 46.14 1005`; the room
+  - [x] **In-game:** on an account with the traveler, `tp -4.25 -0.3 46.14 1005`; the room
     loads and only the traveler fields (the `may_enter` hook lets an owner of a listed avatar in).
-  - [ ] **In-game:** without avatars 10000134 and 10000135, `tp 0 0 0 51334`; the console reports
+  - [x] **In-game:** without avatars 10000134 and 10000135, `tp 0 0 0 51334`; the console reports
     the teleport refused and the player stays where they were.
 - `tower.rs`: With feature-tower and world-dungeon, `TowerEnterLevelReq` (official
   `enterTowerLevelDungeon`: 070's checks, then 050's entry from 070's `EnterTowerLevel`, whose
