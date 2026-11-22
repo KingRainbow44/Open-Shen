@@ -390,7 +390,7 @@ pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) 
             continue;
         }
         if held.entered.contains(&event.uid) {
-            super::notify_player(world, play, event.uid);
+            super::notify_stage(world, play);
             continue;
         }
         if matches!(held.stage, HideAndSeekStage::Hide | HideAndSeekStage::Seek) {
@@ -634,6 +634,25 @@ mod tests {
             [HideAndSeekEnded { owner: OWNER }]
         );
         assert_group_released(&harness);
+    }
+
+    #[test]
+    fn an_entered_player_entering_again_sends_the_scene_the_info() {
+        let mut harness = Harness::new();
+        start(&mut harness.world, 1, round(OWNER, &[OWNER, GUEST])).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+        harness.drain();
+
+        harness.transfer(OWNER, BIG_WORLD);
+
+        let sent = harness.sent::<MultistagePlayInfoNotify>();
+        let scene = harness.scene();
+        let recipient = Recipient::Scene {
+            scene,
+            except: None,
+        };
+        assert_eq!(sent.last().unwrap().0, recipient);
     }
 
     #[test]
