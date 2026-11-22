@@ -61,8 +61,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `ActiveParentQuests`, `AoiError`.
 - `src/area.rs`: `EnterWorldAreaReq` (official `enterArea`, `CurrentArea`, the city check, the scene
   and level 1 polygon check behind `area_polygon_check`), the `SceneUnlockFacts` cached fact and its
-  resend on change, `InstanceForces` with `unlock_instance_force` and `lock_instance_force` (a
-  dungeon's or home's forces, kept on the scene entity), `scene_forces`, `world_scene_info_list` (`PlayerWorldSceneInfoListNotify`) and
+  resend on change, `InstanceForces` with `unlock_instance_force`, `lock_instance_force` and
+  `reset_instance_forces` (a dungeon's or home's forces, kept on the scene entity),
+  `scene_forces`, `world_scene_info_list` (`PlayerWorldSceneInfoListNotify`) and
   `broadcast_world_scene_list` (a big world's players, then `WorldSceneListSent` for the home).
   - [ ] **In-game:** log in with a fresh account and open the map; Teyvat's map opens, and a scene
     not yet unlocked (Enkanomiya) stays locked (`PlayerWorldSceneInfoListNotify`).

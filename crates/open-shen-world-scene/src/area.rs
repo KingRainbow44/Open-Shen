@@ -308,6 +308,16 @@ pub fn lock_instance_force(world: &mut World, scene: Entity, force: u32) -> bool
     removed
 }
 
+/// A dungeon restart keeps the scene entity, where official builds a new scene with no forces.
+pub fn reset_instance_forces(world: &mut World, scene: Entity) {
+    let Some(forces) = world.entity_mut(scene).take::<InstanceForces>() else {
+        return;
+    };
+    for force in forces.0 {
+        send(world, in_scene(scene), lock_notify(force));
+    }
+}
+
 fn in_scene(scene: Entity) -> Recipient {
     Recipient::Scene {
         scene,
@@ -781,6 +791,26 @@ mod tests {
             except: None,
         };
         assert_eq!(forces_sent(&mut harness), (vec![], vec![(to, vec![8])]));
+    }
+
+    #[test]
+    fn resetting_instance_forces_locks_each_and_empties_the_set() {
+        let mut harness = testing::harness();
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
+        unlock_instance_force(&mut harness.world, dungeon, 8);
+        unlock_instance_force(&mut harness.world, dungeon, 9);
+        harness.clear_sent();
+
+        reset_instance_forces(&mut harness.world, dungeon);
+
+        assert!(scene_forces(&harness.world, dungeon).is_empty());
+        let to = Recipient::Scene {
+            scene: dungeon,
+            except: None,
+        };
+        let locks = vec![(to.clone(), vec![8]), (to, vec![9])];
+        assert_eq!(forces_sent(&mut harness), (vec![], locks));
+        assert!(unlock_instance_force(&mut harness.world, dungeon, 8));
     }
 
     #[test]
