@@ -2744,3 +2744,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   official sends one per player. Not built: the climate meter (official `onClimateAreaChange`,
   `updateClimateMeter`, resist mixins, server buffs), so the climate calls change state nothing
   shows yet.
+- [11-21-2026] (23:16:59) Review fixes on `feat/script-scene-tips-level-tags`: the drum portal check
+  now reaches level tag 16 and suite 3 through quests 4006809 and 4007010; the photo worktop
+  check is marked blocked, as group 133003101 is a dynamic group only the 3.2 photograph
+  activity registers; the climate area files are recorded as server data
+  (`079#scene-climate-areas`); the progress stamps of this branch's lines now match their
+  commits; the level tag jump wording says the reload needs a scene tag op in the tag's scene.
