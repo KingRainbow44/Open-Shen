@@ -100,6 +100,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] (03:36:49) A dated line under the activity schedules entry: the Lantern Rite value
   is runtime state, and the vintage stage, bundle and region search execs the bundle play kinds
   stand in for (053, 062 and 069, `feat/script-activity-bundle-play-bindings`).
+- [11-22-2026] (04:50:12) The roguelike dungeon weights entry (053 and 062,
+  `feat/script-roguelike-rogue-diary-bindings`).
 
 ## Entries
 
@@ -1512,3 +1514,36 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   a guess.
 - **Recoverable:** partial (target abilities whose hashes resolve; talents guess only).
 - **Recorded:** `[11-22-2026]` plans 044 and 051, `feat/script-gallery-ability-bindings`.
+### Roguelike dungeon weights
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (a `NEW_ACTIVITY_ROGUELIKE_DUNGEON` kind, not built),
+  `053_SCRIPT_LIB.md` (`open-shen-script-feature-activity`'s `roguelike.rs`).
+- **Missing:** official `RoguelikeDungeonWeightExcelConfig`: per row `id`, `stage`, `level`,
+  `dungeon_id`, `weight`, `revise_level_id`, the card pools (`normal_card_pool_id`,
+  `elite_card_pool_id`, `elite_hard_card_pool_id`, `shop_card_pool_id`, `boss_card_pool_id`),
+  `curse_pool_id`, `shop_curse_prob`, `trap_curse_prob`, `refresh_card_cost`, and the gadget
+  counts (`trap_count_range` and `trap_group_id`, `breakages_*`, `blast_bucket_*`, `byobu_*`,
+  `guard_count_range` and `guard_point_tag`). Official `randomDungeonIdByStageAndLevel` picks a
+  stage level's dungeon by `weight` from it, `constructDungeon` refuses without it, and
+  `getCellCardDepotId` and `getRoguelikeDungeonCurseDataPair` read it. Without it no roguelike
+  dungeon is entered: `EnterRogueCell`, `SetRogueCellState`, `EnterRogueDungeonNextLevel` and
+  `DoRoguelikeCardGachaByLua` answer -1, `GetRogueCellState` 0, and `TriggerRoguelikeCurseByLua`
+  triggers nothing.
+- **Why server-side:** no 7.2 client excel carries it (the `Rogue*` and `Roguelike*` tables
+  in the pack and in AstaPS-Resource have no stage-to-dungeon or pool table), and no reference
+  server loads it.
+- **Packets:**
+  - `EnterRoguelikeDungeonNotify` (down, unmapped in 7.2): sent on entering a stage level
+    (`RoguelikeSelectAvatarAndEnterDungeonReq`, 9347, for level 1; the level script's
+    `EnterRogueDungeonNextLevel` for the next), with `stage_id`, `cur_level`, `dungeon_id`, `dungeon_weight_config_id`,
+    `revise_monster_level`, `refresh_cost_item_id`, `refresh_cost_item_count` and
+    `cell_info_map` (each cell's `cell_type`).
+  - `RoguelikeCardGachaNotify` (down, unmapped): `card_list` after a cell's card draw, for the
+    card pool of that cell type.
+  - `RoguelikeDungeonActivityDetailInfo` in `GetActivityInfoRsp` (down): the curse records after
+    a trap or shop curse.
+- **Derivation:** each recorded entry gives one `(stage, level) -> dungeon_id` and the row id;
+  `weight` needs enough entries per stage level to estimate the split. The card pool ids stay a
+  guess (only drawn cards show); the curse and gadget counts need many recordings per dungeon.
+- **Recoverable:** partial (dungeon ids and revise levels; weights, pools and counts estimates).
+- **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-roguelike-rogue-diary-bindings`.

@@ -2383,6 +2383,57 @@ official `Scene::getOwnPlayer` (or `Group::getOwnerPlayer`, the same player): th
   `TryFinishLuminanceStoneChallengeStage`, so at stage 1 its call is refused.
   The region search and Luna Rite names have no live 7.2 caller and no check.
 
+### M8 roguelike and rogue diary bindings (`open-shen-script-feature-activity`, `roguelike.rs`)
+
+Batch 17 of the activity bindings. Each matches official 3.4 `script_lib.cpp` on the path it
+takes here: 062 builds neither kind, because neither official runtime can start (062, "Roguelike
+dungeon and rogue diary"). "A dungeon" is a scene with 050's `DungeonScene`; the owner is
+official `Scene::getOwnPlayer`, the frame's `owner_uid` in the world; "the roguelike activity" is
+062's `opening_of_type(.., ROGUELIKE_DUNGEON)` of the owner, "the diary" its `ROGUE_DIARY`.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `EnterRogueCell` | `(group_id)` | -1: official needs a dungeon entered by the roguelike activity (`isEnterByRoguelikeActivity`), and none is |
+| `GetRogueCellState` | `(group_id)` | **0**, as above (official `uint32_t`) |
+| `SetRogueCellState` | `(group_id, state)` | -1, as above |
+| `EnterRogueDungeonNextLevel` | `()` | -1, as above |
+| `IsRogueBossCellPrevCellFinish` | `()` | false: outside a dungeon, without the owner or the activity, and with the activity, since its runtime is never valid |
+| `DoRoguelikeCardGachaByLua` | `(uid)` | -1 without the frame's group, outside a dungeon, without the activity, and with it (no runtime cell holds the group); **0** without the owner |
+| `TriggerRoguelikeCurseByLua` | `(uid)` | 0 with the activity (official answers 0 even when no curse triggers); **0** without the owner; -1 outside a dungeon or without the activity |
+| `DisableRoguelikeTrapBySgv` | `(sgv_key, uid)` | as `TriggerRoguelikeCurseByLua` |
+| `GetRogueDiaryRoundAndRoom` | `()` | `{}`: official's answer while the diary runtime is not running, which it never is, and without the group, the owner or the diary |
+| `GetRogueDiaryDungeonStage` | `()` | 0: the stage of a runtime never started; 0 too without the group, the owner or the diary |
+| `FinishRogueDiaryDungeonSingleRoom` | `(is_fail)` | -1: the runtime is not running; -1 too without the group, the owner or the diary |
+
+- The `uid` arguments are unused, as official reads the scene owner.
+- `TriggerRoguelikeCurseByLua` is official `triggerRoguelikeCurseByLua`, whose dungeon curse
+  pool is server-only (`079#roguelike-dungeon-weights`): no pair, nothing triggered, and the
+  binding still answers 0. It logs that at `debug!`.
+- `DisableRoguelikeTrapBySgv` is official `RoguelikeMiscMgr::onSgvDisableRoguelikeTrap`, which
+  only sends `DisableRoguelikeTrapNotify { card_id }`, the card whose combat effect key is the
+  SGV. The base schema gives that notify no command, so nothing is sent and the card lookup is
+  not built; it logs at `debug!`.
+- The diary checks are official's: the scene, the frame's group, the owner, the diary, then the
+  runtime. `GetRogueDiaryDungeonStage` reads `getStageId` without a running check, 0 for a
+  runtime that never started.
+- Catalogue: the eleven names move from `stub only` to this crate. Fallbacks become official's
+  failure values: `GetRogueCellState` and `GetRogueDiaryDungeonStage` 0 (were -1);
+  `DisableRoguelikeTrapBySgv`, `DoRoguelikeCardGachaByLua`, `EnterRogueCell`,
+  `EnterRogueDungeonNextLevel`, `SetRogueCellState`, `TriggerRoguelikeCurseByLua` and
+  `FinishRogueDiaryDungeonSingleRoom` -1 (were 0); the other two stay `false` and `{}`.
+- Tests (`roguelike.rs`, through Lua on the crate's harness, which gains a
+  `ROGUELIKE_DUNGEON` (2008) and a `ROGUE_DIARY` (2013) activity and a `DUNGEON_ROGUELIKE`
+  dungeon):
+  `the_rogue_cell_calls_answer_officials_failure_in_any_dungeon`,
+  `is_rogue_boss_cell_prev_cell_finish_is_false_even_with_the_activity`,
+  `card_gacha_is_minus_one_with_the_activity_and_without_the_frames_group`,
+  `curse_and_trap_answer_0_with_the_activity_in_a_dungeon`,
+  `curse_and_trap_are_minus_one_outside_a_dungeon_or_without_the_activity`,
+  `the_rogue_diary_calls_answer_the_not_running_values`.
+- In-game, on `roguelike.rs` in the crate's `INDEX.md`: the trap of test dungeon 2110 (scene
+  50055, group 250055016), the only 7.2 placement of a `RogueDungeon_Gadget` trap; it waits on a
+  way into that dungeon, as no 7.2 entry point lists it. The other nine names have no 7.2 caller.
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -3605,3 +3656,5 @@ unless a binding crate is named; they exercise 046 and 048 too):
   official's empty `RegionSearchNotify`, the -5 and refused grant answers are tested from a
   groupless controller frame, and the Lantern Rite and vintage checks are reworded to what the
   client shows. Tests seen failing first; no in-game check run by this fix.
+- [11-22-2026] (04:50:12) Designed batch 17, the roguelike and rogue diary bindings
+  (`roguelike.rs`), on official's no-runtime path (062, `079#roguelike-dungeon-weights`).

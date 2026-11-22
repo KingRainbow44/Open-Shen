@@ -1450,3 +1450,9 @@ In-game checks:
 - [11-22-2026] (03:56:00) Built on `feat/script-activity-bundle-play-bindings`, tests seen failing
   first: `VintagePresentRow`, `LuminanceStageRow`, `RegionSearchRow` and `RegionSearchCondRow`,
   `AreaLoad::optional_table` for the two exploration files, and both real-pack tests.
+- [11-22-2026] (04:50:12) Batch 17 (053, 062) loads no rogue table: the roguelike and rogue diary
+  runtimes are not built, so `RogueDungeonCellExcelConfigData`, `RogueStageExcelConfigData`,
+  `RoguelikeCardExcelConfigData` and the `RogueDiary*` tables stay unread. Scrambled in 7.2 and
+  needing client recovery before a runtime can use them: `RogueSequenceExcelConfigData`'s cell
+  type ranges, `RogueMonsterPoolExcelConfigData`'s pools and
+  `RogueDiaryRoundRoomExcelConfigData`'s room pools.
