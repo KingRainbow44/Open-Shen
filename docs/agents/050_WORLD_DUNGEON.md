@@ -915,7 +915,9 @@ Unit tests:
   `in_time_counts_as_met_until_it_expires`, `a_failed_challenge_leaves_its_condition_unmet`,
   `kill_monster_count_passes_at_the_exact_count`,
   `kill_type_monster_counts_only_its_monster_type`, `a_rule_without_conditions_never_passes`,
-  `apply_after_a_final_state_changes_nothing`, `unmet_lists_the_indices_of_unmet_conditions`.
+  `apply_after_a_final_state_changes_nothing`, `unmet_lists_the_indices_of_unmet_conditions`,
+  `an_end_multistage_play_condition_needs_its_group_and_play_index`,
+  `a_pass_row_reads_the_end_multistage_play_params`.
 - `def.rs`: `an_absent_revive_count_allows_no_revive`, `an_absent_countdown_is_zero`,
   `an_unknown_dungeon_type_resolves_to_other`.
 - `instance.rs` (world tests with stub scenes): `settle_runs_once_when_pass_and_fail_race`,
@@ -1317,3 +1319,9 @@ None.
   `keep_team`, which leaves the player where the client has them and puts the armed immediate
   pick on at once; test `a_kept_team_stays_put_and_takes_the_immediate_pick_at_once`. Both seen
   failing first. Not run in-game.
+- [11-22-2026] (11:18:08) From 051's review fixes on `feat/script-tower-defense-bindings`:
+  `PassCond::EndMultistagePlay` carries the row's group, play index and force success, and
+  `PassInput::MultistageEnded` the group, play index and success, as official
+  `DungeonCondEndMultistagePlay`; `apply_input` is public, fed by 051's mechanicus play end.
+  Tests `an_end_multistage_play_condition_needs_its_group_and_play_index` and
+  `a_pass_row_reads_the_end_multistage_play_params`, seen failing first.
