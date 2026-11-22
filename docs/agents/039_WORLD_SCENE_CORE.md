@@ -466,10 +466,23 @@ pub struct InfoHooks {
     pub avatar_enter: Vec<fn(&World, Entity, &mut AvatarEnterSceneInfo)>,   // 041 burst
     pub team_avatar: Vec<fn(&World, Entity, &mut SceneTeamAvatar)>,         // 041; game seam
     pub team_enter: Vec<fn(&World, Entity, &mut TeamEnterSceneInfo)>,       // 044
+    pub mp_level_enter: Vec<fn(&World, Entity, &mut MPLevelEntityInfo)>,    // 044
     /// Run on a copy of the list right after a server-owned entity spawns.
     pub spawned: Vec<fn(&mut World, Entity, ServerEntity)>,                  // 044
+    /// Run on each avatar right after it gains `InScene`, as official `addAvatarAndWeaponEntity`.
+    pub avatar_entered: Vec<fn(&mut World, Entity)>,                         // 044
+    /// Run on each avatar right before it loses `InScene`, as official `delAvatarAndWeaponEntity`.
+    pub avatar_left: Vec<fn(&mut World, Entity)>,                            // 044, 048
     /// Run by `despawn_scene` while the scene and its members still exist.
     pub despawning: Vec<fn(&mut World, Entity)>,                             // 046
+    /// Asked by `begin_transfer` for the destination scene; one false refuses with `FAIL`.
+    pub may_enter: Vec<fn(&World, Entity, SceneId) -> bool>,                 // game seam
+    /// Run on the player at `SceneInitFinishReq` before its field avatars are placed.
+    pub joining: Vec<fn(&mut World, Entity, SceneId)>,                       // game seam
+    /// Run on the player at `SceneInitFinishReq` after its field avatars are placed.
+    pub joined: Vec<fn(&mut World, Entity)>,                                 // 033, 042
+    /// Asked for the dungeon of the destination scene of a `PlayerEnterSceneNotify`.
+    pub dungeon_id: Vec<fn(&World, Entity) -> Option<DungeonId>>,            // 050
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2014,3 +2027,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `crates/open-shen-world-dungeon/src/enter.rs` still calls `get_or_spawn_scene_of_kind` with
   `SceneKind::Dungeon`; the `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` confirmation, which is research.
   Docs only.
+- [11-22-2026] (16:17:54) The `InfoHooks` block synced with `info.rs` on main: `mp_level_enter`,
+  `avatar_entered`, `avatar_left`, `may_enter`, `joining`, `joined` and `dungeon_id` added
+  with their users. Docs only.

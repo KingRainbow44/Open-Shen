@@ -1239,3 +1239,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-22-2026] (11:01:28) From 072 (`feat/game-widget-use`): `TransferReason::AnchorPoint`
   (official `ENTER_REASON_ANCHOR_POINT`, 60, default `VISION_TRANSPORT`) for a teleport to a
   portable waypoint; `reason_codes_match_the_enter_reason_values` pins 60.
+- [11-22-2026] (16:17:00) On `fix/world-scene-dungeon-id-on-enter`: `PlayerEnterSceneNotify`
+  asks `InfoHooks::dungeon_id` (`fn(&World, Entity) -> Option<DungeonId>`) for the destination
+  scene before `Destination.dungeon`, so a teleport inside a domain keeps its dungeon id; the
+  `dungeon_id` paragraph above says so. Test
+  `a_teleport_inside_the_dungeon_keeps_its_dungeon_id_in_the_enter_notify` (world-dungeon's
+  `enter.rs`). In-game check under `enter/notify.rs`, unticked.
