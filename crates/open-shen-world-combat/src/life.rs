@@ -224,6 +224,7 @@ mod tests {
     use open_shen_types::FightProp;
 
     use super::*;
+    use crate::hp::{HpChange, HpOutcome, change_hp};
     use crate::props::testing::with_base;
     use crate::testing::{GUEST, GUID, OWNER, Scene};
 
@@ -383,6 +384,31 @@ mod tests {
         assert!(!kinds.contains(&MessageKind::AvatarFightPropUpdateNotify));
         assert!(!kinds.contains(&MessageKind::EntityFightPropChangeReasonNotify));
         assert!(kinds.contains(&MessageKind::AvatarLifeStateChangeNotify));
+    }
+
+    #[test]
+    fn damage_kills_an_avatar_a_kept_revive_left_at_zero() {
+        let mut scene = Scene::new();
+        let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 1000.0)]));
+        scene.show(avatar);
+        dead(&mut scene, avatar);
+        revive(
+            &mut scene.world,
+            avatar,
+            ReviveHp::Kept,
+            HpReason::AddRevive,
+        )
+        .unwrap();
+
+        let outcome = change_hp(
+            &mut scene.world,
+            avatar,
+            HpChange::new(-10.0, HpReason::SubMonster),
+        );
+
+        assert_eq!(outcome, HpOutcome::Killed { real_delta: 0.0 });
+        let life = scene.world.get::<Life>(avatar).unwrap();
+        assert_eq!(life.state, LifeState::Dead);
     }
 
     #[test]
