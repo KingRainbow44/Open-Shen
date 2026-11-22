@@ -125,7 +125,7 @@ provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `wor
 | `open-shen-script-world-home` | `open-shen-world-home` (052) | `home.rs` |
 | `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`; `ActiveGadgetItemGiving` waits on 060's gadget givings |
 | `open-shen-script-feature-exploration` | `open-shen-feature-exploration` (069) | `blossom.rs` (chest to come); `owner.rs`: city, offering, aranara; hunting clue calls to come |
-| `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the framework's schedule and open state functions |
+| `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the schedule reads, push tips and the treasure seelie day |
 | `open-shen-script-feature-widget` | `open-shen-feature-widget` (072) | `widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown` |
 
 022 compiles each in with the facade feature `script-<provider>`, which needs both `world-group`
@@ -1811,6 +1811,47 @@ Owner records (`owner.rs`):
   133001375 (scene 3), the Aranara mailbox of group 133301087 (scene 3, `V3_0/AranaraCollection`)
   and the offering-level gadget of group 133008191 (scene 3).
 
+### M8 activity bindings (`open-shen-script-feature-activity`, `activity.rs`)
+
+The binding crate for feature-activity (062), created by this batch; later activity batches add
+their modules to it. Its `PLUGIN` (`script-feature-activity`) adds the core's and
+`open_shen_feature_activity::PLUGIN`. Each function matches official 3.4 `script_lib.cpp`:
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `GetActivityOpenAndCloseTimeByScheduleId` | `(schedule_id)` | `ActivityCalendar::schedule` | `{begin, end}` in Unix seconds; `{}` without the schedule |
+| `GetActivityDayIndexByScheduleId` | `(schedule_id)` | `calendar::schedule_day_index` | the reset day since the begin, from 1; 0 before the begin or without the schedule (`OrZero`) |
+| `TryRecordActivityPushTips` | `(push_tips_id)` | `push_tips::record` for the scene owner | 0; -1 |
+| `GetTreasureSeelieDayByGroupId` | `(group_id)` | the `TreasureSeelieRegionExcelConfigData` row whose chest group is `group_id` (0 the frame's) | its `openDay`; -1 without one |
+
+- The schedule reads stand in for official `findNewActivityScheduleExcelConfig`, a server-only
+  table (079 "Activity schedules and conditions"), with 062's calendar copy: an operator entry
+  of that schedule id, open, ended or still to come. No entry is official's missing row: `{}`
+  and 0. The day index is official `getTimeDay(now) - getTimeDay(begin) + 1` with 054's
+  `DailyRules` (reset hour and time zone) for `getTimeOffsetSec` and `gmtoff`, so it counts
+  reset boundaries crossed since the begin, plus one. Official does not stop at the end.
+- `TryRecordActivityPushTips` is official `PlayerActivityComp::tryRecordActivityPushTips` on the
+  scene owner (`Scene::getOwnPlayer`): -1 for an unknown push tips id, an activity not opening,
+  or an id already recorded; else 0 after the owner hears the activity's new info (062).
+- `GetTreasureSeelieDayByGroupId` reads `chestGroupId`, scrambled in 7.2 and read through an
+  alias (017). Official walks an unordered map, so of two rows on one group it may answer
+  either; here the lowest id wins. The 7.2 table has one row per group.
+- Catalogue: `TryRecordActivityPushTips` and `GetTreasureSeelieDayByGroupId` move from
+  `stub only` to this crate; `GetActivityDayIndexByScheduleId` falls back to 0 and
+  `TryRecordActivityPushTips` to -1, official's failure values, when the crate is compiled out.
+- Tests (`activity.rs`, through Lua on a world from the real plugins, the owner restored, group 7
+  loaded, a calendar with one `SUMMER_TIME_2_8` schedule, one push tip and one seelie region on
+  group 7):
+  `get_activity_open_and_close_time_answers_the_schedule_window_in_seconds_and_empty_without_it`,
+  `get_activity_day_index_counts_reset_days_from_the_begin_and_0_before_it_or_without_it`,
+  `try_record_activity_push_tips_answers_0_once_and_minus_one_after`,
+  `try_record_activity_push_tips_is_minus_one_for_an_unknown_tip_or_a_closed_activity`,
+  `get_treasure_seelie_day_reads_the_row_of_the_group_and_minus_one_for_another`.
+- In-game, on `activity.rs` in the crate's `INDEX.md`: the Oceanid fight of group 133102769
+  (scene 3) under schedule 5020001, the scene 9 push tip region of group 199001071 under a
+  `SUMMER_TIME_2_8` schedule, and a treasure seelie region group (waits on its dynamic group
+  loading).
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -1830,7 +1871,7 @@ cumulative share of 7.1 calls it covers.
    through 040's API.
 5. M7 dungeons, 98.5%: the dungeon class, tower functions, gallery stage B.
 6. M8+: play, home, and blossom and hunting through 069. Activity-class functions stay
-   catalogue stubs.
+   catalogue stubs until a batch binds them (human, 2026-11-21: every `ScriptLib` function).
 
 Stubs make every stage safe to ship: an unbound function logs once and returns its fallback.
 
@@ -1972,6 +2013,8 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
   bindings".
 - `open-shen-script-feature-exploration` `blossom.rs` and `owner.rs`: the ten tests under "M8
   exploration bindings".
+- `open-shen-script-feature-activity` `activity.rs`: the five tests under "M8 activity
+  bindings".
 - Per binding: one test where the binding has logic of its own (argument tables with optional
   fields); pure delegations get none (testing.md).
 
@@ -2106,6 +2149,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] Stage 6: `open-shen-script-world-play` and `open-shen-script-feature-exploration`, as
   designed under "M8 play bindings" and "M8 exploration bindings", with their facade and game
   features; the core exports `refresh_group`; tests first.
+- [ ] `open-shen-script-feature-activity` with `GetActivityOpenAndCloseTimeByScheduleId`,
+  `GetActivityDayIndexByScheduleId`, `TryRecordActivityPushTips` and
+  `GetTreasureSeelieDayByGroupId`, as designed under "M8 activity bindings", with its facade and
+  game features; tests first.
 - [ ] `SetPlayerStartGallery`, once 051's start takes a uid set; `AttachGalleryAbilityGroup`,
   `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists;
   `CreateBlossomChestByGroupId`, once 069 builds the chest gadget; `RefreshHuntingClueGroup` and

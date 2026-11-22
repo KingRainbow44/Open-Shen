@@ -771,6 +771,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-21-2026]` `defaultState` now reads inactive on `LOGIC_OR` rows (22 in 7.2) and active on
   the rest (062). A `LOGIC_OR` cond meeting while none of its items holds, seen as its id in an
   `ActivityCondStateChangeNotify` `meet_cond_list`, shows that row's official state was active.
+- `[11-21-2026]` `GetActivityOpenAndCloseTimeByScheduleId` and `GetActivityDayIndexByScheduleId`
+  read official `NewActivityScheduleExcelConfig`; here they read the operator calendar (053), so
+  a script asking for a schedule nobody entered gets official's missing row answer (`{}`, 0).
+  Group 133102769 (scene 3) reads schedule 5020001 that way on every Oceanid fight, and its log
+  line then fails on the empty table, as official would without the row.
 
 ### Sign-in, bonus and op activity schedules
 
