@@ -17,8 +17,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays), `ExplorationTables` for `Area::Exploration`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
-  `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`) and `capture_tags`
-  (official `getMonsterTagsSet`).
+  `MonsterTables::type_describe` (official `getMonsterTypeId` and its describe row),
+  `creature_describe_id` (official `getCreatureDescribeId`) and `capture_tags` (official
+  `getMonsterTagsSet`).
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
   pack path, gadget configs by name (`BinOutput/Gadget/**`, the first in path order kept), level
   entity configs by name (`BinOutput/LevelEntity/**`, the same rule), the
@@ -179,8 +180,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `GachaTokenDropRow`, and the 3.4 `GachaType`, `GachaItemParentType`, `GachaItemType` codes.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow`
   keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
-  `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves) and
-  `GadgetCurveRow` by level with `GadgetCurveInfo`.
+  `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves),
+  `GadgetCurveRow` by level with `GadgetCurveInfo`, and `GadgetChainRow` by chain id.
 - `excel/gallery.rs`: `GalleryRow` (`GalleryExcelConfigData`: type name, scene, control group,
   client interrupt, duration, single prepare, revive point, `param`, the four ability group
   lists); named fields only, as 7.2's
@@ -194,6 +195,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (none without their folder).
 - `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
+- `excel/group_link.rs`: 069's `GroupLinksBundleRow` (`GroupLinkRewardType`, the server-only
+  `isDefaultActivate` false when absent) and `GroupLinksBundleRewardRow` (`dropID`).
 - `excel/home.rs`: `HomeTables` for `Area::Home`: module, level, area comfort, furniture (surface
   and special furniture type, room scene, arrange limit), companion, animal, plant (padding dropped), farm field, limited
   shop and least shop rows, and the `BinOutput/HomeworldDefaultSave` arrangements by scene; the
@@ -227,7 +230,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `mp_prop_id` and
   `flat_props` (official base prop map order), `MonsterCurveRow`,
-  `MonsterDescribeRow`, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
+  `MonsterDescribeRow`, `MonsterSpecialNameRow` keyed by lab, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id, `EnvAnimalWeightRow` with
   `EnvAnimalWeight`; the monster and gather rows keep `exclude_weathers` raw; `CaptureRow` with
   `CaptureTag` (the obfuscated 7.2 spelling read as aliases).

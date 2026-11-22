@@ -1,6 +1,8 @@
 //! Pure co-op checks on a world: who may apply, how a host answers, who may kick or go back.
 
-use open_shen_ecs::prelude::{Entity, GameData, PlayerIndex, PlayerUid, World};
+use open_shen_ecs::prelude::{
+    Entity, GameData, PlayerIndex, PlayerUid, World, WorldKind, WorldOwner,
+};
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::{is_open, prop};
@@ -43,6 +45,8 @@ pub(crate) enum Back {
     Stay,
     /// The host of a multiplayer world; the 7.2 client sends this for "Return to Single-Player".
     ToSingle,
+    /// Anyone in a home world, its owner included.
+    QuitHome,
 }
 
 /// How official `changeMyWorldToSingleMode` goes on from here.
@@ -105,11 +109,7 @@ pub(crate) struct MpRefusal {
 
 /// Official `checkMpModeAvailability` as far as built: the quest check, then the dungeon's.
 pub(crate) fn mp_mode_available(world: &World, player: Entity) -> Result<(), MpRefusal> {
-    let rows = &world.resource::<GameData>().0.quest().subs;
-    let blocking = world
-        .get::<QuestBook>(player)
-        .map(|book| mp_block_quests(book.quests(), rows))
-        .unwrap_or_default();
+    let blocking = blocking_quests(world, player);
     if !blocking.is_empty() {
         return Err(MpRefusal {
             retcode: Retcode::MP_QUEST_BLOCK_MP,
@@ -121,6 +121,15 @@ pub(crate) fn mp_mode_available(world: &World, player: Entity) -> Result<(), MpR
     let refusal = dungeon.and_then(dungeon_refusal);
 
     refusal.map_or(Ok(()), Err)
+}
+
+/// Official `mp_block_quest_set_`, which both the co-op and the home checks refuse on.
+pub(crate) fn blocking_quests(world: &World, player: Entity) -> Vec<u32> {
+    let rows = &world.resource::<GameData>().0.quest().subs;
+    world
+        .get::<QuestBook>(player)
+        .map(|book| mp_block_quests(book.quests(), rows))
+        .unwrap_or_default()
 }
 
 /// Official `PlayerQuestComp::checkMpModeAvailability`: the started `isMpBlock` sub quests.
@@ -220,6 +229,13 @@ pub(crate) fn can_kick(world: &World, kicker: Uid, target: Uid) -> Result<Entity
 }
 
 pub(crate) fn can_back(world: &World, player: Entity) -> Result<Back, Retcode> {
+    let home = world.get_resource::<WorldOwner>();
+    if home.is_some_and(|home| home.kind == WorldKind::Home) {
+        if is_entering(world, player) {
+            return Err(Retcode::MP_QUIT_MP_INVALID);
+        }
+        return Ok(Back::QuitHome);
+    }
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player).map(|uid| uid.0) == Some(owner) {
         return match world.resource::<WorldState>().mode {
@@ -574,6 +590,31 @@ mod tests {
         assert_eq!(can_back(&world, guest), Err(Retcode::MP_QUIT_MP_INVALID));
         world.entity_mut(host).insert(LeavingWorld);
         assert_eq!(can_back(&world, host), Err(Retcode::MP_QUIT_MP_INVALID));
+    }
+
+    #[test]
+    fn everyone_in_a_home_quits_it_with_back_my_world_the_owner_too() {
+        let registry = testing::registry();
+        let init = open_shen_ecs::prelude::WorldInit {
+            owner: HOST,
+            kind: WorldKind::Home,
+            seed: 1,
+            data: std::sync::Arc::new(crate::runtime::testing::fixture_pack()),
+            now: NOW,
+        };
+        let mut world = registry.new_world(&init, &|_| {}).world;
+        let envelope = open_shen_ecs::prelude::SaveEnvelope::default();
+        let mut restore = |uid, role| {
+            let restored = registry.restore_player(&mut world, uid, &envelope, role);
+            restored.unwrap()
+        };
+        let owner = restore(HOST, open_shen_ecs::prelude::WorldRole::Owner);
+        let visitor = restore(GUEST, open_shen_ecs::prelude::WorldRole::Guest);
+
+        assert_eq!(can_back(&world, owner), Ok(Back::QuitHome));
+        assert_eq!(can_back(&world, visitor), Ok(Back::QuitHome));
+        world.entity_mut(visitor).insert(LeavingWorld);
+        assert_eq!(can_back(&world, visitor), Err(Retcode::MP_QUIT_MP_INVALID));
     }
 
     #[test]

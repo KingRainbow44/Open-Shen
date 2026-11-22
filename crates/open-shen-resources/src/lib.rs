@@ -128,8 +128,8 @@ pub use excel::gacha::{
     GuaranteeKind, GuaranteeReset, TokenOutcome,
 };
 pub use excel::gadget::{
-    GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
-    InteractAction, InteractCond,
+    GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
+    GatherRow, InteractAction, InteractCond,
 };
 pub use excel::gallery::GalleryRow;
 pub use excel::gcg::{
@@ -141,6 +141,7 @@ pub use excel::gcg::{
     GcgSkillRow, GcgSkillTag, GcgTables, GcgWorldLevelRow,
 };
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
+pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};
 pub use excel::home::{
     DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, FurnitureMakeRow,
     HomeAnimalRow, HomeAreaComfortRow, HomeComfortLevelRow, HomeEventRow, HomeEventType,
@@ -166,7 +167,7 @@ pub use excel::matching::{DraftPosition, DraftRow, MatchPunishRow, MatchRow, MpP
 pub use excel::monster::{
     AnimalDescribeRow, AnimalEntity, CaptureRow, CaptureTag, EnvAnimalGatherRow, EnvAnimalWeight,
     EnvAnimalWeightRow, HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
-    MonsterMultiPlayerRow, MonsterRow, MultiPlayerProp,
+    MonsterMultiPlayerRow, MonsterRow, MonsterSpecialNameRow, MultiPlayerProp,
 };
 pub use excel::npc::NpcRow;
 pub use excel::personal_line::PersonalLineRow;

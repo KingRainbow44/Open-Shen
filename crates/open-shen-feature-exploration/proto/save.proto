@@ -176,3 +176,24 @@ message RoutineBin {
   uint32 progress = 2;
   bool is_finished = 3;
 }
+
+// The `feature-exploration/group-link` part, official `PlayerGroupLinkCompBin`'s bundles.
+message GroupLinkCompBin {
+  repeated GroupLinkBundleBin bundles = 1;
+  repeated GroupLinkFinishBin finished = 2;
+}
+
+message GroupLinkBundleBin {
+  uint32 bundle_id = 1;
+  uint32 activity_id = 2;
+  uint32 schedule_id = 3;
+  bool is_activated = 4;
+  bool is_show_mark = 5;
+}
+
+// Official `PlayerGroupBundleFinishBin`: the bundles finished under one activity's schedule.
+message GroupLinkFinishBin {
+  uint32 activity_id = 1;
+  uint32 schedule_id = 2;
+  repeated uint32 bundle_ids = 3;
+}

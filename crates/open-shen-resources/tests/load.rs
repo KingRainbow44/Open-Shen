@@ -243,6 +243,18 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_fixture_item_and_drop_rows(resources);
     assert_fixture_gadget_rows(resources);
     assert_fixture_quest_rows(resources);
+    let bundle = resources
+        .exploration()
+        .group_link_bundles
+        .get(20160112)
+        .unwrap();
+    assert_eq!(bundle.group_list, [GroupId(133001184)]);
+    let reward = resources
+        .exploration()
+        .group_link_rewards
+        .get(200719)
+        .unwrap();
+    assert_eq!(reward.drop_id, DropId(21600002));
 }
 
 fn assert_fixture_gcg_rows(resources: &ResourcePack) {
@@ -269,6 +281,9 @@ fn assert_fixture_gadget_rows(resources: &ResourcePack) {
     let chest = gadget.configs.property("Fixture_Chest").unwrap();
     assert!(chest.is_lock_hp && chest.hp == 99999.0);
     assert!(gadget.configs.property("Fixture_Plain").is_none());
+    let chain = gadget.chains.get(100004).unwrap();
+    assert!(chain.is_allow_lua_revise && chain.max_level == 5);
+    assert_eq!(gadget.chains.get(100001).unwrap().init_level, 2);
 }
 
 fn assert_fixture_quest_rows(resources: &ResourcePack) {
@@ -366,6 +381,7 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
         ["MonsterAffix_Fixture"]
     );
     assert_eq!(monster.multi_players.len(), 1);
+    assert_eq!(monster.special_names.get(1001)[0].special_name_id, 100101);
     assert!(monster.animal_describes.contains(28010201));
     let lizard = monster
         .env_animal_gathers
@@ -2092,6 +2108,8 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
 
     let gadget = resources.gadget();
     assert_eq!(gadget.gadgets.len(), 31682);
+    assert_eq!(gadget.chains.len(), 11);
+    assert!(gadget.chains.get(100005).unwrap().is_allow_lua_revise);
     assert_eq!(
         gadget.gadgets.get(GadgetId(70210101)).unwrap().gadget_type,
         "Chest"
@@ -2228,6 +2246,17 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
         (3001, 3001)
     );
     assert_eq!(monster.animal_describes.len(), 482);
+    let eye_of_the_storm = monster.type_describe(MonsterId(20020101)).unwrap();
+    assert_eq!(
+        (
+            eye_of_the_storm.title_id,
+            eye_of_the_storm.special_name_lab_id
+        ),
+        (1201, 1201)
+    );
+    let lab = monster.special_names.get(1201);
+    assert_eq!(lab.len(), 1);
+    assert_eq!(lab[0].special_name_id, 2120101);
     let describe_id = |id| monster.creature_describe_id(MonsterId(id));
     assert_eq!(describe_id(28020307), Some(28020307));
     assert_eq!(describe_id(21010101), Some(10101));
@@ -3185,6 +3214,33 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
     assert_eq!(backups.count(), 6);
     let special = tables.routine_details.iter().filter(|row| row.tag == 209);
     assert_eq!(special.count(), 10);
+}
+
+#[test]
+fn the_real_pack_group_link_bundles_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Exploration]).unwrap();
+
+    let tables = resources.exploration();
+    let counts = (
+        tables.group_link_bundles.len(),
+        tables.group_link_rewards.len(),
+    );
+    assert_eq!(counts, (564, 43));
+    let camp = tables.group_link_bundles.get(20160112).unwrap();
+    assert_eq!(camp.group_list, [GroupId(133001184)]);
+    assert_eq!(
+        (camp.hint_group, camp.revise_level),
+        (GroupId(133001184), 27)
+    );
+    assert!(camp.is_default_show_mark);
+    let defaults = tables.group_link_bundles.iter();
+    assert_eq!(defaults.filter(|row| row.is_default_activate).count(), 0);
+    let paid = tables.group_link_rewards.iter();
+    assert_eq!(paid.filter(|row| row.drop_id.0 != 0).count(), 6);
 }
 
 #[test]

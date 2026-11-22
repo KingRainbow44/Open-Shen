@@ -110,6 +110,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(inference::on_submit);
     registrar.on_request(talk::on_npc_talk);
     registrar.on_request(giving::on_item_giving);
+    registrar.on_request(giving::on_take_back);
     registrar.on_request(bargain::on_offer_price);
     registrar.on_request(bargain::on_get_data);
     registrar.on_request(bargain::on_get_all_activated);

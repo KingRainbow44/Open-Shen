@@ -38,6 +38,8 @@ pub(crate) const DAY_MS: u64 = 86_400_000;
 pub(crate) const BANNER: u32 = 5072;
 /// A `DIG` with one watcher of its own.
 pub(crate) const OTHER: u32 = 5073;
+/// The `SUMMER_TIME_2_8` whose exhibition series `exhibition.rs` recovers.
+pub(crate) const SUMMER: u32 = 2014;
 /// A `MISTTRIAL` with nothing else; schedule 1's level row is `MIST_TRIAL_LEVEL`.
 pub(crate) const MIST_TRIAL: u32 = 5022;
 /// Schedule 1's mist trial dungeon.
@@ -109,6 +111,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
         activity_type: TypeName::Known(NewActivityType::Dig),
         cond_group: vec![COND_VAR],
         watchers: vec![OTHER_WATCHER],
+        ..NewActivityRow::default()
+    };
+    let summer = NewActivityRow {
+        activity_id: SUMMER,
+        activity_type: TypeName::Known(NewActivityType::SummerTime28),
         ..NewActivityRow::default()
     };
     let cond = |cond_id, items| ActivityCondRow {
@@ -185,7 +192,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
     ];
 
     ActivityTables {
-        activities: Table::from_rows("activities", vec![banner, other, mist_trial]).unwrap(),
+        activities: Table::from_rows("activities", vec![banner, other, summer, mist_trial])
+            .unwrap(),
         mist_trial_levels: Table::from_rows("mist trial levels", levels).unwrap(),
         conds: Table::from_rows("conds", conds).unwrap(),
         watchers: Table::from_rows("watchers", watchers).unwrap(),

@@ -1,7 +1,8 @@
 # Index of `open-shen-script-feature-exploration/`
 
 The binding crate for feature-exploration (plan 053): the blossom, bounty, city level, offering
-level and Aranara `ScriptLib` functions, each on the scene owner's records.
+level, Aranara and group link `ScriptLib` functions, each on the scene owner's records, and
+`StopFishing`.
 
 ## Notes
 
@@ -21,6 +22,17 @@ level and Aranara `ScriptLib` functions, each on the scene owner's records.
     and kill the wave; the group's finish calls `CreateBlossomChestByGroupId(context, 133001375,
     375006)` and the chest appears at config 375006 with its resin prompt, as the script's
     gadget 70210106.
+- `src/fishing.rs`: `StopFishing`, 0 for a player in the frame's scene (no fish pool is built,
+  so there is none to leave) and -1 otherwise.
+- `src/group_link.rs`: `ActivateGroupLinkBundle`, `DeactivateGroupLinkBundle`,
+  `FinishGroupLinkBundle`, their `ByBundleId` forms and `updateBundleMarkShowStateByGroupId` on
+  069's `group_link` for the scene owner, a group read through `bundle_of_group`.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog, then `grouplink register 20160112 2016`
+    and `tp 2031 230 -686 3` (scene 3, group 133001184, `V3_1/CampChallenge`); walk into the
+    camp so its challenge starts and defeat the hilichurls until it succeeds. Its
+    `FinishGroupLinkBundle` clears the camp's map mark (`GroupLinkDeleteNotify` for 20160112),
+    and `grouplink finish 20160112` afterwards replies that the bundle was refused.
 - `src/hunting.rs`: `RefreshHuntingClueGroup` (feature-exploration's `clue_spawns` on the
   group's script points: the clue monsters, the clue gather at level 1 for the owner's eyes
   only, or the bounty; a failed spawn is skipped) and `GetHuntingMonsterExtraSuiteIndexVec`
@@ -54,7 +66,8 @@ level and Aranara `ScriptLib` functions, each on the scene owner's records.
     `GetOfferingLevel` puts gadget 191001 in state 902 (903 at level 12).
 - `src/testing.rs`: Test harness: the owner entered into scene 3 through the handshake, groups 7
   (one camp's and a monster clue group, a gadget at the born point so the owner views it, a
-  blossom chest config and two points, recording the finish and collected events), 8, 9 (a
-  gather clue group), 10 (a final group) and 11 (a clue group whose clue monster fails to
-  spawn), a blossom refresh, camp and chest, hunting group, clue and bounty rows, four Aranara
-  rows, the owner's records set by each test, the `Record` probe.
+  blossom chest config and two points, recording the finish and collected events), 8 (with 7,
+  one group link bundle's), 9 (a gather clue group), 10 (a final group, and a second bundle's)
+  and 11 (a clue group whose clue monster fails to spawn), a blossom refresh, camp and chest,
+  hunting group, clue and bounty rows, four Aranara rows, the owner's records set by each test,
+  the `Record` probe.

@@ -39,6 +39,11 @@ fn on_back_my_world(world: &mut World, ctx: &HandlerCtx, _: BackMyWorldReq) -> B
             });
             Retcode::SUCC
         }
+        Ok(Back::QuitHome) => {
+            let uid = ctx.uid;
+            defer(world, move |cx| super::home::leave_home(cx, uid));
+            Retcode::SUCC
+        }
         Ok(Back::Stay) => Retcode::SUCC,
         // Official `onChangeWorldToSingleModeReq` answers every refusal the same.
         Ok(Back::ToSingle) => match to_single(world, ctx.uid) {

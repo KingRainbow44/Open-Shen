@@ -2666,3 +2666,5 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `CreateBlossomChestByGroupId` (design under 069's "The blossom chest"): the row's
   `chestGadgetId` replaces the script's gadget, and `interact::reachable` gives the seam's statue
   and blossom chest claims the visibility and distance checks. Other blossom chests still refuse.
+- [11-22-2026] (00:09:02) No gadget gets 051's `GadgetPlayComp`: its config is server-only
+  (`079#gadget-play-configs`); the gadget play `ScriptLib` calls answer official's failure (053).

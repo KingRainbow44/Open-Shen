@@ -3596,6 +3596,7 @@ dependencies = [
  "open-shen-world-ability",
  "open-shen-world-dungeon",
  "open-shen-world-group",
+ "open-shen-world-play",
  "open-shen-world-scene",
 ]
 

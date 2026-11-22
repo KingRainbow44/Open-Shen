@@ -118,7 +118,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     (unlocks scene 3 force 1), then relog in Mondstadt; the burst's `SceneForceUnlockNotify`
     lists force 1 with `is_add` unset, and the wind current that level unlocks is still up.
 - `src/enter/dest.rs`: `TransferDest`, `TransferReason`, `resolve` to a scene and position (a
-  dummy point through `SceneDummyPoints`), `enter_type`, `CrossWorldDest`.
+  dummy point through `SceneDummyPoints`; a `Resume` whose saved scene is of the other world
+  kind, as a save made in a home, goes to `prev_*`, else the main scene), `enter_type`,
+  `CrossWorldDest`.
   - [ ] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat;
     both loading screens clear and the avatar stands on the chosen waypoint (`EnterHome` and
     `ExitHome` reasons, 033).
@@ -281,8 +283,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   is in the world or its host is away, official `SceneTeam::isInMpMode`),
   `PlayerEnterSceneInfoNotify`, and the per-receiver `SyncTeamEntityNotify` builders.
 - `src/testing.rs`: Test harness: a world from the real plugin, players, avatars, outbox reads.
-- `src/time.rs`: Game clock (one game minute per second), lock, pause, `set_game_time` and
-  `force_set_game_time`, `ChangeGameTimeReq`, the hour timer and the 10 s time sync, and a new
+- `src/time.rs`: Game clock (one game minute per second), lock, pause, `set_game_time`,
+  `force_set_game_time` and `skip_game_time` (with `PlayerGameTimeByLuaNotify`), `ChangeGameTimeReq`, the hour timer and the 10 s time sync, and a new
   owner's `FirstLogin` clock at `CONST_VALUE_INIT_GAME_TIME` (07:18 in 7.2), with game time and
   weather locked.
   - [ ] **In-game:** on a fresh account, after the opening cutscene and the name pick, the sky

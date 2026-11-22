@@ -74,6 +74,8 @@ message GivingRecordBin {
   // A gadget giving's group, 0 for a quest giving.
   uint32 group_id = 4;
   uint32 config_id = 5;
+  // A gadget giving's handed-in materials, item id to count, until taken back.
+  map<uint32, uint32> materials = 6;
 }
 
 // The `player-quest/daily-tasks` part.

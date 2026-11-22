@@ -1,7 +1,8 @@
 # Index of `open-shen-script-feature-activity/`
 
 The binding crate for feature-activity (plan 053): the schedule reads, activity push tips, the
-treasure seelie day and the mist trial `ScriptLib` functions.
+treasure seelie day, the exhibition, the Graven Innocence photo mark and the mist trial
+`ScriptLib` functions.
 
 ## Notes
 
@@ -9,7 +10,7 @@ treasure seelie day and the mist trial `ScriptLib` functions.
 
 ---
 
-In-game checks need an operator `activity` calendar entry, set through admin.
+The `activity.rs` checks need an operator `activity` calendar entry, set through admin.
 
 - `src/activity.rs`: `GetActivityOpenAndCloseTimeByScheduleId` and
   `GetActivityDayIndexByScheduleId` over the calendar entry of the schedule (`{0, 0}` and 0
@@ -33,8 +34,26 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     reason): with schedule 5091001 of activity 5091 (`TREASURE_SEELIE`) open, collect the energy
     orbs of group 133315072 (scene 3, near x 55, z 2790); the trace log's `MarkGroupLuaAction`
     `ActivityTreasureSeelie1` carries `region_order` 1, that region's `openDay`.
+- `src/exhibition.rs`: The eleven exhibition functions over feature-activity's `exhibition`:
+  key writes and clears on a scene player (-1 for an unknown key), id writes on the id's player
+  (-1 without a recovered series), `ClearPermanentSeriesExhibitionData` (-1 for any series but
+  a permanent one), reads by uid (0 without the player), and the `AfterSuccess` writes held per
+  challenge or gallery run in `ExhibitionPlays` (-1 past 1000 uids). A run's `ChallengeFinished`
+  lands its writes on success for its players standing in the play's scene; each successful
+  `GallerySettled` lands the settled player's alone; a run's start drops what earlier runs left.
+  - [ ] **In-game:** `tp -1232 226 3796 3` into the init region of the Sumeru nursery puzzle,
+    group 133301110 (scene 3); its enter action picks a level and the debug log reads
+    `## TD_SOLD : LF_Exhibition_GetLevelData |levelDataDec = 0`. Run `quest accept 7310607
+    --force` and `quest finish 7310607`; the log reads `LF_Exhibition_SetLevelData` with a
+    non-zero `levelDataDec` and `curDataDec = 0`. The group's `CurPlayStep` is now `Over`, a
+    `no_refresh` variable, so it never reads the value again and loads its finished suite 13.
+    Relog and `tp -918 196 3628 3` into the init region of group 133301105, another puzzle on
+    the same exhibition id; its `LF_Exhibition_GetLevelData` reads that same non-zero value.
+- `src/graven.rs`: `InvaildGravenPhotoBundleMark` on official's no-activity path (nil, nothing
+  changed): the Graven Innocence kind and its photo records are not built (053).
 - `src/lib.rs`: `PLUGIN` (`script-feature-activity`), the installer pushed into 046's
-  `VmInstallers` after the core's.
+  `VmInstallers` after the core's, `ExhibitionPlays` and the challenge and gallery start and end
+  subscribers.
 - `src/mist_trial.rs`: `FailMistTrialDungeonChallenge` (`MistTrialDunegonFailNotify` to each
   player in the dungeon with an opening `MISTTRIAL`, 0 even with none) and
   `SetMistTrialServerGlobalValue` (the owner's level row key on the owner's team entity, then
@@ -47,8 +66,10 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     whole party falls the client gets `MistTrialDunegonFailNotify` for 8301, with no "is not
     bound" line for either call. `MistTrialFloorLevelNotify` has no 7.2 mapping, so the gate
     drops it. Waits on 062's `MistTrialSelectAvatarAndEnterDungeonReq`, a stub.
-- `src/testing.rs`: Test harness: the owner restored, group 7 of scene 3 loaded, one
-  `SUMMER_TIME_2_8` activity with one push tip, two treasure seelie regions (one on group 7), a
-  `MISTTRIAL` activity with one level row, dungeons that make group 7's scene an instance, the
-  owner entered with a team entity, operator calendar entries and the wall clock set by each
-  test, the `Record` probe.
+- `src/testing.rs`: Test harness: the owner restored (stood in or taken out of scene 3 on
+  demand, or entered with a team entity), group 7 of scene 3 loaded (reloadable, its
+  `action_call` also run on a challenge fail), group 8 left unloaded, one `SUMMER_TIME_2_8`
+  activity with one push tip, two treasure seelie regions (one on group 7), a `MISTTRIAL`
+  activity with one level row, dungeons that make group 7's scene an instance, a general gallery
+  and a kill count challenge, operator calendar entries and the wall clock set by each test, the
+  `Record` probe.
