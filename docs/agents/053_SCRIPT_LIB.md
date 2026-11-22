@@ -2762,3 +2762,13 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `enter_persistent_dungeon_answers_0_and_lands_at_the_given_place` cover the success answers
   (seen failing under a broken binding); the test list names the real way point test. The roster
   in-game check now gives the quest commands that reach suite 2. Not run in-game.
+- [11-21-2026] (22:37:06) Camera looks on 7.2: 009 now maps every 7.2 `BeginCameraSceneLookNotify`
+  field and the template notify's `look_pos`, `follow_pos`, `duration` (5), `blend_duration`
+  (8) and `exit_duration` (12) from client evidence (golden tests `v72_camera_scene_look_*`).
+  The bullet above saying the 7.2 look notify maps only four fields and drops `look_pos`,
+  `is_force`, `follow_pos` and the flags, and the open task waiting on 009 for them, are out of
+  date: the scene 3 look by position check in `crates/open-shen-script/INDEX.md` is no longer
+  blocked and only needs running. `BeginCameraSceneLookWithTemplate` now sends -1 for the three
+  timing floats, which the 7.2 client reads as the camera template's own timing (0 made every
+  template look instant); test `a_template_camera_look_leaves_its_timing_to_the_template`. No Lua
+  key overrides them: official 3.4 reads none and no pack call passes one.
