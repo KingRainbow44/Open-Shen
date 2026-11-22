@@ -833,3 +833,10 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   is not built: no 7.2 command was recovered, so it is open question 1.
 - [11-21-2026] (15:47:09) Dropped the talk-offered quest in-game check from this list and
   `cond_meet.rs`'s entry: no 7.2 `Server/QuestAccept.json` row has a `COMPLETE_TALK` accept cond.
+- [11-21-2026] (22:34:34) Gadget givings on `feat/script-player-vision-gadget-bindings`:
+  `activate_gadget` (official `activeGadgetItemGiving`: an unknown row or a finished one-off is
+  `FAIL`, else the record restarts with `is_gadget_giving`, its group and config id, its last
+  group kept, and `GivingRecordChangeNotify` carries them; no quest accept, as official), saved in
+  `GivingRecordBin` fields 4 and 5. `ItemGivingReq` refuses a gadget record on a quest giving
+  (official -1). Not built: the take-back materials, so the "need take back first" refusal never
+  fires, and `TakeBackGivingItemReq`. Tests seen failing on `todo!()` first.
