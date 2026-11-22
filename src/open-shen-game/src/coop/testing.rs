@@ -407,10 +407,10 @@ impl Coop {
         packet
     }
 
-    /// Paused time moved a second at a time, so the tunnel's pings keep answering.
+    /// A second at a time, so pings keep answering; `sleep`, as `advance` outruns blocking seals.
     pub(crate) async fn pass(&self, secs: u64) {
         for _ in 0..secs {
-            tokio::time::advance(Duration::from_secs(1)).await;
+            tokio::time::sleep(Duration::from_secs(1)).await;
             tokio::task::yield_now().await;
         }
     }
