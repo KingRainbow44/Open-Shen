@@ -420,16 +420,12 @@ fn group_link(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
 #[cfg(feature = "feature-home")]
 const HOME_USAGE: &str = "home unlock_module <module_id>";
 
-/// Official GM `HOME UNLOCK_MODULE`, which makes the module the first realm when none is.
+/// Official GM `HOME UNLOCK_MODULE`: no module row check, and the first realm when none is.
 #[cfg(feature = "feature-home")]
 fn home(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     use open_shen_feature_home::unlock::unlock_module;
 
     let module = home_arg(args)?;
-    let data = world.resource::<GameData>().0.clone();
-    if data.home().modules.get(module.0).is_none() {
-        return Err(format!("no home module {}", module.0));
-    }
     unlock_module(world, player, module, false);
     Ok(vec![format!("unlocked home module {}", module.0)])
 }
