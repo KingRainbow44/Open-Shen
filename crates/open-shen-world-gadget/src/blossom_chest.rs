@@ -10,7 +10,7 @@ use open_shen_proto::game::{
     scene_entity_info, scene_gadget_info,
 };
 use open_shen_resources::BlossomChestRow;
-use open_shen_types::{ConfigId, DropId, ItemCount, ItemId, Uid};
+use open_shen_types::{ConfigId, DropId, GadgetId, ItemCount, ItemId, Uid};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{FromGroup, MemberKind};
@@ -91,6 +91,16 @@ pub(crate) fn take_pending(
 ) -> Option<BlossomChest> {
     let mut pending = world.get_resource_mut::<PendingBlossomChests>()?;
     pending.0.remove(&(group, config_id))
+}
+
+/// Official `getModifiedCreateGadgetId`: the row's chest gadget outranks script and gather.
+pub(crate) fn chest_gadget(world: &World, chest: &BlossomChest) -> Option<GadgetId> {
+    let data = &world.resource::<GameData>().0;
+    let row = data
+        .exploration()
+        .blossom_chests
+        .get(chest.blossom_chest_id)?;
+    (row.chest_gadget_id != GadgetId(0)).then_some(row.chest_gadget_id)
 }
 
 pub fn is_blossom_chest(world: &World, gadget: Entity) -> bool {
@@ -339,10 +349,12 @@ mod tests {
 
     use super::*;
     use crate::consts::GadgetState;
+    use crate::gadget::Gadget;
     use crate::gadget::GadgetStateComp;
     use crate::state::set_state;
     use crate::testing::{
-        BLOSSOM_CHEST, CHEST, CONDENSED_RESIN, FREE_BLOSSOM_CHEST, GUEST, Harness, OWNER,
+        BLOSSOM_CHEST, BLOSSOM_CHEST_GADGET, CHEST, CONDENSED_RESIN, FREE_BLOSSOM_CHEST, GUEST,
+        Harness, OWNER,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -447,6 +459,17 @@ mod tests {
         );
         let again = create(&mut harness.world, group, ConfigId(1), chest);
         assert!(matches!(again, Err(BlossomChestError::Alive(ConfigId(1)))));
+    }
+
+    #[test]
+    fn a_created_chest_takes_its_rows_chest_gadget_and_a_row_without_one_the_scripts() {
+        let gadget_of = |blossom_chest_id| {
+            let (harness, gadget) = created(&[OWNER], blossom_chest_id);
+            harness.world.get::<Gadget>(gadget).unwrap().gadget_id
+        };
+
+        assert_eq!(gadget_of(BLOSSOM_CHEST), BLOSSOM_CHEST_GADGET);
+        assert_eq!(gadget_of(FREE_BLOSSOM_CHEST), CHEST);
     }
 
     #[test]
