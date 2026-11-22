@@ -1,4 +1,7 @@
 # open_shen.world_scene; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message ClimateAreaBin
+  field 1 area_id uint32 implicit
+  field 2 climate_type uint32 implicit
 message LocationBin
   field 1 pos open_shen.common.VecBin implicit
   field 2 rot open_shen.common.VecBin implicit
@@ -30,3 +33,5 @@ message SceneTagOpBin
 message SceneWeatherAreasBin
   field 1 open_areas uint32 repeated
   field 2 closed_weather_areas uint32 repeated
+  field 3 climate_areas ClimateAreaBin repeated
+  field 4 closed_climate_areas uint32 repeated

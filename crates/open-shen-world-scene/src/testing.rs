@@ -11,11 +11,11 @@ use open_shen_proto::game::{
     SceneInitFinishReq, VisionType, combat_invoke_entry::CombatData,
 };
 use open_shen_resources::{
-    AreaPolygon, CityRow, ConstValueRow, ConstValues, ItemTables, LevelTagGroup, LevelTagGroupsRow,
-    LevelTagRow, PlatformPoint, PointArray, ResourcePack, ScenePoint, ScenePointArrays,
-    ScenePointKind, ScenePoints, SceneRow, SceneTables, SceneTagCond, SceneTagRow, Table,
-    TransPointType, WeatherAreaShape, WeatherAreaShapes, WeatherRow, WorldAreaRow, WorldAreaShapes,
-    WorldAreaType,
+    AreaPolygon, CityRow, ClimateAreaTypes, ConstValueRow, ConstValues, ItemTables, LevelTagGroup,
+    LevelTagGroupsRow, LevelTagRow, PlatformPoint, PointArray, ResourcePack, ScenePoint,
+    ScenePointArrays, ScenePointKind, ScenePoints, SceneRow, SceneTables, SceneTagCond,
+    SceneTagRow, Table, TransPointType, WeatherAreaShape, WeatherAreaShapes, WeatherRow,
+    WorldAreaRow, WorldAreaShapes, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, EntityCategory, GadgetId, GroupId, Guid, PointId, Retcode, SceneId,
@@ -95,6 +95,9 @@ pub(crate) const DUNGEON_WEATHER: WeatherAreaId = WeatherAreaId(3);
 pub(crate) const ROOM_WEATHER: WeatherAreaId = WeatherAreaId(4);
 /// `RAINY`'s second height area, above `RAINY_TOP`, so opening `RAINY` alone leaves it shut.
 pub(crate) const RAINY_ABOVE: WeatherAreaId = WeatherAreaId(201);
+/// Scene 3's, `Cold` (1) by config; `DUNGEON_CLIMATE_AREA` is the dungeon's, `ColdMonster` (3).
+pub(crate) const CLIMATE_AREA: u32 = 2;
+pub(crate) const DUNGEON_CLIMATE_AREA: u32 = 1;
 /// `RAINY`'s shape: x and z from -100 to 100, y from -100 to 50, the born position inside.
 pub(crate) const RAINY_TOP: f32 = 50.0;
 
@@ -371,6 +374,11 @@ fn pack() -> ResourcePack {
             .unwrap(),
         weathers: Table::from_rows("WeatherExcelConfigData.json", weathers).unwrap(),
         weather_areas: [(SceneId(3), rainy_areas)].into(),
+        climate_areas: [
+            (SceneId(3), climate(CLIMATE_AREA, 1)),
+            (DUNGEON, climate(DUNGEON_CLIMATE_AREA, 3)),
+        ]
+        .into(),
         world_area_shapes: [
             (SceneId(3), shape(AREA)),
             (LOCKED_WORLD, shape(LOCKED_WORLD_AREA)),
@@ -849,5 +857,11 @@ impl Harness {
         )
         .unwrap();
         Restored { world, player }
+    }
+}
+
+fn climate(area: u32, climate_type: u32) -> ClimateAreaTypes {
+    ClimateAreaTypes {
+        areas: [(area, climate_type)].into(),
     }
 }
