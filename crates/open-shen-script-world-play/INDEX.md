@@ -9,7 +9,8 @@ bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
 
 ---
 
-- `src/gallery.rs`: `StartGallery`, `StopGallery` (`is_fail` the interrupt flag),
+- `src/gallery.rs`: `StartGallery`, `SetPlayerStartGallery` (a uid set of at most four),
+  `StopGallery` (`is_fail` the interrupt flag),
   `StopGalleryByReason`, `IsGalleryStart`, the progress inits, add, set and get,
   `SetGalleryRevivePoint`, `UpdatePlayerGalleryScore`, `GetGalleryUidList` and
   `GetGalleryTransaction`, each finding its gallery in the frame's scene.

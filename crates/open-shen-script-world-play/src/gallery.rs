@@ -1,12 +1,18 @@
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
-use open_shen_types::{ConfigId, GroupId, Retcode};
+use open_shen_types::{ConfigId, GroupId, Retcode, Uid};
 use open_shen_world_play::gallery::{self, GalleryId, StopReason};
 use open_shen_world_play::{Gallery, ScoreType, ScoreUpdate};
 
+/// Official `SetPlayerStartGallery`'s cap on its uid set.
+const MAX_START_UIDS: usize = 4;
+
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "StartGallery", start_gallery)?;
+    bind(lua, lib, "SetPlayerStartGallery", set_player_start_gallery)?;
     bind(lua, lib, "StopGallery", stop_gallery)?;
     bind(lua, lib, "StopGalleryByReason", stop_gallery_by_reason)?;
     bind(lua, lib, "IsGalleryStart", is_gallery_start)?;
@@ -28,6 +34,30 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
 
 fn start_gallery(cx: &mut ScriptCx, gallery_id: u32) -> Result<i64, ScriptError> {
     gallery::start(cx.world, cx.frame.scene, GalleryId(gallery_id)).map_err(|error| {
+        ScriptError::BadArgument {
+            name: "gallery_id",
+            message: error.to_string(),
+        }
+    })?;
+    Ok(0)
+}
+
+/// Official reads the uids as a set and caps it; a home scene is refused by `start_for`.
+fn set_player_start_gallery(
+    cx: &mut ScriptCx,
+    (gallery_id, uids): (u32, Vec<u32>),
+) -> Result<i64, ScriptError> {
+    let uids: BTreeSet<u32> = uids.into_iter().collect();
+    if uids.len() > MAX_START_UIDS {
+        return Err(ScriptError::BadArgument {
+            name: "uid_list",
+            message: format!("{} uids, at most {MAX_START_UIDS}", uids.len()),
+        });
+    }
+
+    let players = uids.into_iter().map(Uid).collect();
+    let id = GalleryId(gallery_id);
+    gallery::start_for(cx.world, cx.frame.scene, id, players).map_err(|error| {
         ScriptError::BadArgument {
             name: "gallery_id",
             message: error.to_string(),
@@ -191,7 +221,7 @@ fn held<'a>(cx: &'a ScriptCx, gallery_id: u32) -> Result<&'a Gallery, ScriptErro
         })
 }
 
-fn refused(code: Retcode) -> ScriptError {
+pub(crate) fn refused(code: Retcode) -> ScriptError {
     ScriptError::BadArgument {
         name: "gallery_id",
         message: format!("refused: {code:?}"),
@@ -224,6 +254,31 @@ mod tests {
 
         assert_eq!(harness.call(), ["0", "-1", "-1", "-1", "true"]);
         assert!(running(&harness, GENERAL).is_some());
+    }
+
+    #[test]
+    fn set_player_start_gallery_starts_for_the_listed_uids_up_to_four() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.SetPlayerStartGallery(context, 1001, {1, 2, 3, 4, 5}))
+             Record(context, ScriptLib.SetPlayerStartGallery(context, 1001, {4, 1, 4, 2}))
+             Record(context, ScriptLib.SetPlayerStartGallery(context, 1001, {1}))
+             Record(context, ScriptLib.SetPlayerStartGallery(context, 1003, {1}))
+             Record(context, table.concat(ScriptLib.GetGalleryUidList(context, 1001), ','))",
+        );
+
+        assert_eq!(harness.call(), ["-1", "0", "-1", "-1", "1,2,4"]);
+        assert_eq!(running(&harness, GENERAL).unwrap().owner.0, 1);
+    }
+
+    #[test]
+    fn set_player_start_gallery_refuses_a_non_integer_uid() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.SetPlayerStartGallery(context, 1001, {1, 'x'}))
+             Record(context, ScriptLib.SetPlayerStartGallery(context, 1001, {1, -2}))",
+        );
+
+        assert_eq!(harness.call(), ["-1", "-1"]);
+        assert!(running(&harness, GENERAL).is_none());
     }
 
     #[test]
