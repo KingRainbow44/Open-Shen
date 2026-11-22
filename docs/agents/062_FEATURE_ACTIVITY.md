@@ -1480,7 +1480,7 @@ entry, set through admin):
 - [x] `expedition.rs`, the first `KINDS` entry, with the `on_login` and `on_daily_refresh`
   hooks, as designed under "Expedition challenges"; 017's challenge rows; tests first.
   - [ ] The expedition paths, assists and their requests; still stubbed.
-- [ ] `lantern_rite.rs`, `vintage.rs` and `luminance.rs`, three `KINDS` entries, as designed
+- [x] `lantern_rite.rs`, `vintage.rs` and `luminance.rs`, three `KINDS` entries, as designed
   under "Lantern Rite, vintage presents and luminance stone stages"; 017's present and stage
   rows; tests first.
 - [ ] Group link bundles (069's `group_link`): each kind registering its own bundles from its
@@ -1626,3 +1626,8 @@ None.
   017's `mist_trial_levels`, as designed under "Mist trial reads". Tests seen failing first. Not
   built: the rest of `MistTrialActivity`, its entry request included, so both in-game checks wait
   on it.
+- [11-22-2026] (03:56:00) For 053 batch 13: `lantern_rite.rs`, `vintage.rs` and `luminance.rs`,
+  with `read_detail`, `write_detail`, `send_info` and the `VintageDetailBin` and
+  `LuminanceDetailBin` save messages, as designed under "Lantern Rite, vintage presents and
+  luminance stone stages". Tests seen failing first. Not built: vintage hunting, camps and market,
+  the rest of the Lantern Rite, and per-kind bundle registration (the checks use `grouplink`).

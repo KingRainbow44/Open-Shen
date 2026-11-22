@@ -97,7 +97,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the const, so it is client recovery (062).
 - [11-22-2026] (03:06:21) The gallery and activity ability groups entry (044 and 051,
   `feat/script-gallery-ability-bindings`).
-- [11-22-2026] (05:10:00) A dated line under the activity schedules entry: the Lantern Rite value
+- [11-22-2026] (03:36:49) A dated line under the activity schedules entry: the Lantern Rite value
   is runtime state, and the vintage stage, bundle and region search execs the bundle play kinds
   stand in for (053, 062 and 069, `feat/script-activity-bundle-play-bindings`).
 

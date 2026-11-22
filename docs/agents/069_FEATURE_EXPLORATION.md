@@ -1185,6 +1185,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] Stage 3 rows and `routine.rs`, `aranara.rs` and `fishing.rs`.
 - [ ] Stage 3 not built: `region_search.rs`, pari search; the pack validation report lists the
   groups these stages need whose scripts are missing.
+- [x] `region_search.rs`: `plays_of_region` only, for 053's two region names; the plays stay
+  unbuilt.
 - [x] `group_link.rs`: bundles, finished sets, the reward drop, persist, login and settle, the
   `GroupLinkReads` seam and the `grouplink` console command.
 - [ ] `group_link.rs` follow-ups: activity kinds registering their own bundles, the reward the bag
@@ -1350,3 +1352,5 @@ None.
   owner's `GroupLinkAllNotify` (`world_notify`, seam on `PlayerJoinedWorld`); `open_schedule`
   reads `is_opening(now)`, official `isOpening`; the `isDefaultShowMark` naming conflict with
   AstaPS-Resource is a recovery task.
+- [11-22-2026] (03:56:00) `region_search.rs` with `plays_of_region` and its test, seen failing
+  first, for 053 batch 13 (`feat/script-activity-bundle-play-bindings`); 017's region search rows.

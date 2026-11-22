@@ -2360,8 +2360,8 @@ official `Scene::getOwnPlayer` (or `Group::getOwnerPlayer`, the same player): th
   failure values: `GetLanternRiteValue` and `GetLunaRiteSacrificeNum` 0 (was -1), the other five
   -1 (were 0).
 - Tests (`bundle_play.rs` through Lua on the crate's harness, which gains a `SEA_LAMP_2_4`,
-  `VINTAGE`, `LUMINANCE_STONE_CHALLENGE` and `LUNA_RITE` activity, a present on group 7 and a
-  stage on group 7's bundle): `lantern_rite_value_is_0_until_set_and_needs_the_activity`,
+  `VINTAGE` and `LUMINANCE_STONE_CHALLENGE` activity, a present on group 7 and a stage on
+  group 7's bundle): `lantern_rite_value_is_0_until_set_and_needs_the_activity`,
   `set_lantern_rite_value_is_minus_one_without_the_activity`,
   `vintage_finish_group_by_present_id_pays_once_then_is_minus_one`,
   `vintage_finish_group_by_present_id_is_minus_one_without_the_activity_or_for_a_closed_stage`,
@@ -2371,8 +2371,10 @@ official `Scene::getOwnPlayer` (or `Group::getOwnerPlayer`, the same player): th
   `region_progress_is_0_for_a_searched_region_and_minus_one_otherwise`.
 - In-game, on `bundle_play.rs` in the crate's `INDEX.md`: group 133108201's challenge worktop
   (scene 3) under a `SEA_LAMP_2_4` schedule with bundle 20104401 registered, the present chest of
-  group 133002168 (scene 3) under a `VINTAGE` schedule open three days, and group 166001606's
-  stage (scene 6) under a `LUMINANCE_STONE_CHALLENGE` schedule with bundle 50790101 registered.
+  group 133002168 (scene 3) under a `VINTAGE` schedule open three days, and group 166001582's
+  challenge (scene 6) under a `LUMINANCE_STONE_CHALLENGE` schedule with bundle 50790104
+  registered. 166001582 (`Activity_LumenTransport`, stage 4's bundle) is the only 7.2 caller of
+  `TryFinishLuminanceStoneChallengeStage`, so at stage 1 its call is refused.
   The region search and Luna Rite names have no live 7.2 caller and no check.
 
 ### Staging
@@ -2737,7 +2739,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] `effigy.rs` in `open-shen-script-feature-activity` with the eight names, as designed
   under "M8 effigy and slab bindings", on 062's `dungeon_context.rs`, 048's `GeneralReward` and
   032's entry; tests first.
-- [ ] `bundle_play.rs` in `open-shen-script-feature-activity` and `region_search.rs` in
+- [x] `bundle_play.rs` in `open-shen-script-feature-activity` and `region_search.rs` in
   `open-shen-script-feature-exploration` with the seven names, as designed under "M8 activity
   bundle play bindings", on 062's Lantern Rite, vintage and luminance kinds and 069's
   `region_search`; tests first.
@@ -3588,3 +3590,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   gallery kind, whose start sets the floor level to 1 (062's `start_floor_level`, tests seen
   failing first); stale 044, 051 and 053 plan text matched to the build. The 8301 fail check
   stands: group 247201001 calls `FailMistTrialDungeonChallenge` on `EVENT_DUNGEON_ALL_AVATAR_DIE`.
+- [11-22-2026] (03:56:00) Batch 13 built on `feat/script-activity-bundle-play-bindings`, tests seen
+  failing first: `bundle_play.rs` (five names) and exploration's `region_search.rs` (two names),
+  the catalogue rows moved off `STUB` with official's failure fallbacks. Three in-game checks
+  added, none run; `GetLunaRiteSacrificeNum` and the region names have no 7.2 caller.
