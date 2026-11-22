@@ -196,7 +196,9 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan) {
         warn!("blossom chest {} not set opened: {error}", plan.gadget);
     }
 
-    let coop = world.resource::<WorldState>().mode == WorldMode::Multi;
+    let coop = world
+        .get_resource::<WorldState>()
+        .is_some_and(|state| state.mode == WorldMode::Multi);
     if everyone_claimed || !coop {
         destroy(world, plan.gadget);
         return;
