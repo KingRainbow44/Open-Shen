@@ -159,7 +159,7 @@ pub fn is_finished_entrance_floor(records: &TowerRecords, entrance: &[TowerFloor
   the `floorList`s of every detail; the ones of the details already open count as open.
 - The strings carry no zone; 054's `DailyRules::timezone` turns them into instants, so
   the tower rolls over on the same day boundary as every daily reset. Parsing into zone-less
-  times happens once at load in 017's row; the offset is applied per call.
+  times happens once at load in 017's row; the zone is applied per call.
 - The optional overlay `Server/TowerScheduleOverride.json` lets an operator pin one schedule id
   with its own window, for a server that wants an older rotation (agent):
   `[{ "id": 1, "scheduleId": 112, "start": "2026-11-16T04:00:00Z", "end": "2026-12-16T04:00:00Z" }]`.
@@ -432,7 +432,7 @@ Unit tests:
 
 - `schedule.rs`: `the_schedule_open_at_now_is_current`, `an_overlap_picks_the_higher_schedule_id`,
   `no_schedule_is_current_after_the_last_close_time`, `next_change_is_the_current_close_time`,
-  `the_daily_rules_offset_shifts_every_window`, `floors_of_a_later_detail_open_at_its_own_time`,
+  `the_daily_rules_time_zone_shifts_every_window`, `floors_of_a_later_detail_open_at_its_own_time`,
   `the_override_overlay_replaces_the_excel_window`, `a_floor_with_a_record_is_always_enterable`,
   `a_floor_past_the_last_open_detail_is_not_open`,
   `a_floor_needs_every_level_of_the_previous_floor_passed`,

@@ -222,7 +222,7 @@ reverse holds too. That rule is the point of the design: breaking it to save an 
 
 | Crate | Owns | Depends on |
 |---|---|---|
-| `open-shen-types` | ID newtypes, version-neutral entity ids, math, shared enums, retcodes, permission sets | none |
+| `open-shen-types` | ID newtypes, version-neutral entity ids, math, the region time zone, shared enums, retcodes, permission sets | none |
 | `open-shen-crypto` | Ec2b, RSA, MT19937-64 pads, XOR, password hashing | types |
 | `open-shen-kcp` | The client's KCP variant and its handshake | types |
 | `open-shen-protobuf` | Wire codec, message traits, unknown fields, field transforms, the entity id transform, the reflective slow path, the JSON inspector | none |

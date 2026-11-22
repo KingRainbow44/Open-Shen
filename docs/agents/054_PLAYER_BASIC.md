@@ -343,7 +343,7 @@ Rules:
   and does nothing with the audit off (official `checkAndAutoPassNicknameAudit`). It also runs at
   each daily boundary (agent), so a player online past the auto pass time is not left waiting.
 - Submit counts reset at the first daily boundary of a later calendar month (official
-  `onMonthlyRefresh` and `onLoginMonthlyRefresh`), at the region's `DailyRules` offset. An earlier
+  `onMonthlyRefresh` and `onLoginMonthlyRefresh`), in the region's `DailyRules` time zone. An earlier
   month (a clock set back) only rewinds the stored month (agent).
 - `PlayerNicknameAuditDataNotify` and `PlayerSignatureAuditDataNotify` carry `ContentAuditInfo {
   is_open: enabled, content, submit_count, audit_state, submit_limit }`.
@@ -869,6 +869,8 @@ pub struct DailyRules { pub reset_hour: u8, pub timezone: TimeZone }   // 4, [ga
 
 /// Pure: the first reset boundary strictly after `now`.
 pub fn next_boundary(now: UnixMillis, rules: DailyRules) -> UnixMillis;
+/// Pure: the last reset boundary at or before `at`; not `next_boundary` less 24h on a DST day.
+pub fn last_boundary(at: UnixMillis, rules: DailyRules) -> UnixMillis;
 /// Pure: whole boundaries crossed in `(last, now]`.
 pub fn boundaries_crossed(last: UnixMillis, now: UnixMillis, rules: DailyRules) -> u32;
 ```
@@ -1331,7 +1333,8 @@ Unit tests, in the file they cover:
 - `time.rs`: `pausing_alone_stops_the_player_clock_and_tells_the_scene`,
   `a_pause_in_co_op_is_accepted_and_ignored`, `a_second_player_arriving_resumes_a_paused_clock`,
   `register_time_is_set_on_first_login_and_kept_on_later_logins`.
-- `daily.rs`: `next_boundary_is_four_in_the_morning_at_the_configured_offset`,
+- `daily.rs`: `next_boundary_is_four_in_the_morning_in_the_configured_zone`,
+  `the_reset_stays_at_four_local_across_both_dst_changes`,
   `a_week_offline_crosses_seven_boundaries_and_emits_one_refresh`,
   `a_login_on_the_same_day_crosses_nothing`,
   `a_last_boundary_in_the_future_is_pulled_back_without_a_refresh`,
@@ -1846,4 +1849,13 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `Etc/GMT+5` matching the old -300, UTC matching 0, unknown name refused), a 04:00 reset across
   both DST changes in `daily.rs`, days offline across a local midnight in feature-social, the
   config refusing an unknown zone; existing offset tests ported. In-game: friend list "Today"
-  with `timezone = "Etc/GMT+5"` (feature-social `INDEX.md`).
+  with `timezone = "Etc/GMT+5"` (feature-social `INDEX.md`), and a daily refresh countdown in
+  Mondstadt's general goods with `timezone = "America/New_York"` (feature-shop `INDEX.md`).
+- [11-21-2026] (22:13:37) Review fixes on `feat/game-region-timezone`: `TimeZone` gains
+  `local_day`, `week_day`, `monday` and `day_start`, and the day and week callers (`daily.rs`,
+  `weekly_boss.rs`, feature-shop `refresh.rs`, feature-exploration `daily.rs`, world-home
+  `shop.rs`, resources `scene.rs`, script `fns/scene.rs`) use them instead of their own day length
+  and epoch Thursday arithmetic. Battle pass cycles step in local days, so a cycle still ends at
+  04:00 local across DST (`a_cycle_ends_at_four_local_across_both_dst_changes`). 030's preset now
+  inserts `HomeWeekClock` from `[game.daily] timezone`; before, the home limited shop stayed on
+  UTC whatever the config said.

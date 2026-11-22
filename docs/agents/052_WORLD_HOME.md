@@ -560,7 +560,7 @@ pub fn apply_buy(world: &mut World, uid: Uid, plan: &BuyPlan);
 
 - Window and open: 075's rules (`HomeLimitedShopCommon::getShopTime`,
   `HomeLimitedShopComp::isOpen`). `shop_time` computes open, close and guest open from the
-  `HomeWeekClock` offset (the region's daily reset offset, so the week starts with 054's) and
+  `HomeWeekClock` time zone (the region's daily reset zone, so the week starts with 054's) and
   the constant; `check_open` lets the owner (`role`) in from the open time and a visitor from
   the guest open time, until the close; outside them a request answers `HomeLimitedShopClose`.
 - Refresh (official `refreshShopGoods`): when the shop's open time has come and its week start is
