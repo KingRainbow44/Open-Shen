@@ -195,25 +195,26 @@ fn a_save_past_the_first_statue_accepts_every_statue_at_login() {
 }
 
 #[test]
-fn starfell_lake_resonates_before_windrise() {
+fn a_statue_talk_finishes_its_own_step_while_the_others_wait() {
     let Some(data) = real_pack() else {
         return;
     };
+    let (windwail, galesong) = (QuestId(30302), QuestId(30303));
     let (registry, mut world, mut react) = server(data);
+
     let player = registry
         .restore_player(&mut world, UID, &past_first_statue(), WorldRole::Owner)
         .unwrap();
     registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
     settled(&mut world, &registry, &mut react);
-    let (windrise, starfell) = (QuestId(30302), QuestId(30303));
 
-    on_talk(&mut world, player, TalkId(starfell.0)).unwrap();
+    on_talk(&mut world, player, TalkId(galesong.0)).unwrap();
     settled(&mut world, &registry, &mut react);
 
     let book = world.get::<QuestBook>(player).unwrap();
     let state = |quest| book.quest(quest).map(|quest| quest.state);
-    assert_eq!(state(starfell), Some(QuestState::Finished));
-    assert_eq!(state(windrise), Some(QuestState::Unfinished));
+    assert_eq!(state(galesong), Some(QuestState::Finished));
+    assert_eq!(state(windwail), Some(QuestState::Unfinished));
 }
 
 fn server(data: Arc<ResourcePack>) -> (Arc<Registry>, World, Schedule) {
