@@ -139,16 +139,13 @@ monster weapons and the monster death pipeline.
     places one) and catch it within 2 s; it vanishes and item 100072 is in the bag. The console
     spawns on the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s
     after the spawn.
-  - [ ] **In-game:** blocked until a butterfly can spawn more than 4 m from the avatar (no 7.2
-    group script places an `EnvAnimal` gadget, the scene env animal spawner is not built and the
-    console spawns on the avatar): walk more than 40 m away and wait 7 s; it disappears.
-  - [ ] **In-game:** blocked until a butterfly can spawn more than 4 m from the avatar (no 7.2
-    group script places an `EnvAnimal` gadget, the scene env animal spawner is not built and the
-    console spawns on the avatar): stay between 5 m and 40 m from it for 61 s; it flies off
-    (gather escape) without a death.
-  - [ ] **In-game:** blocked until a butterfly can spawn more than 4 m from the avatar (no 7.2
-    group script places an `EnvAnimal` gadget, the scene env animal spawner is not built and the
-    console spawns on the avatar): step within 4 m of it; it flies off and is gone within 3 s.
+  - [ ] **In-game:** `tp 2154 282 -282 3` in clear weather and stand still until
+    `scene_env_animal.rs` places a butterfly 5 to 40 m away; walk more than 40 m from it and
+    wait 7 s; it disappears.
+  - [ ] **In-game:** `tp 2154 282 -282 3` in clear weather, wait for a spawned butterfly, then
+    stay between 5 m and 40 m from it for 61 s; it flies off (gather escape) without a death.
+  - [ ] **In-game:** `tp 2154 282 -282 3` in clear weather, wait for a spawned butterfly, then
+    step within 4 m of it; it flies off and is gone within 3 s.
 - `src/equip_parts.rs`: The monster equip part actions `TriggerDropEquipParts`,
   `TriggerThrowEquipPart` and `TriggerCreateGadgetToEquipPart` (official `Monster`'s weapon gadget
   map, here `Monster.weapons`): a part is a weapon's `EquipPart`, else its gadget config's
@@ -422,6 +419,20 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** follow the seelie on `ROT_ROUND` route 310600152 (scene 3 group 131061695)
     to its first `reachStop`, then have a co-op partner join; the partner sees it at that point
     facing as the host does.
+- `src/scene_env_animal.rs`: Official `SceneEnvAnimalComp` on every big world scene: `SpawnRules`
+  from the const table, `SceneEnvAnimals` (tracked animals and zone counts, runtime only) and the
+  pass every `interval_s` on the world root: groups the avatars, counts their animals, and per
+  group under its cap draws a point 5 to 40 m from one avatar, keeps it in a `ZONE_ANIMAL` zone
+  of that player's level-1 area, and spawns the zone's weighted animal for the scene owner's hour
+  and climate. Spawned monsters die once every avatar has been far away too long. Not built: the
+  weather change escape, the fireworm blink, `SwitchSceneEnvAnimal` and the zone counts' save.
+  - [ ] **In-game:** `tp 2154 282 -282 3` (scene 3, a butterfly zone of level-1 area 4) in clear
+    weather and stand still for a minute; up to two butterflies appear 5 to 40 m away.
+  - [ ] **In-game:** `tp 434 201 -343 3` (a crab zone of level-1 area 5) and wait a minute; crabs
+    appear nearby. Walk more than 40 m from all of them and wait 12 s, then come back; they are
+    gone.
+  - [ ] **In-game:** in rain or a thunderstorm, `tp 2154 282 -282 3` and wait a minute; no
+    butterfly appears.
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
   `state_begin_time`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on a
   change), `revert_to_script`, `GadgetStateChanged`, the `GadgetStateNotify` send and the

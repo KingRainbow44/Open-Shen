@@ -21,6 +21,7 @@ pub mod platform;
 pub mod proto;
 mod rotation;
 mod route;
+mod scene_env_animal;
 pub mod state;
 pub mod subfield;
 pub mod trifle;
@@ -175,6 +176,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<trifle::DropConfig>();
     world.init_resource::<death::GadgetDieHooks>();
     gather::schedule_respawns(world);
+    scene_env_animal::start(world);
     let mut executors = world.resource_mut::<Executors>();
     executors
         .action(ActionKind::ChangeGadgetState, state::change_gadget_state)

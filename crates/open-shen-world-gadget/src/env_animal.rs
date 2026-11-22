@@ -123,6 +123,24 @@ impl EnvAnimal {
     }
 }
 
+/// Official `MonsterEnvAnimalComp::checkAndDisappearOnTime`: the far-away step alone.
+pub(crate) fn far_away_due(since_s: &mut u64, now_s: u64, far: bool, after_s: u32) -> bool {
+    let mut animal = EnvAnimal {
+        far_away_since_s: *since_s,
+        ..EnvAnimal::default()
+    };
+    let pass = Pass {
+        now_s,
+        far_from_all: Some(far),
+        far_after_s: after_s,
+        near_escape: None,
+        escape_after_s: 0,
+    };
+    let due = animal.step(&pass) == Some(Leave::Die);
+    *since_s = animal.far_away_since_s;
+    due
+}
+
 fn past(now_s: u64, since_s: u64, after_s: u32) -> bool {
     now_s >= since_s && now_s - since_s > u64::from(after_s)
 }
