@@ -2138,7 +2138,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   gadget is despawned before the intent settles.
 - [ ] Stage 6: `open-shen-script-world-home`, `-feature-widget` and the framework functions in
   `-feature-activity`; other activity functions stay stubs.
-- [ ] Stage 6: `open-shen-script-feature-widget` with the three widget names, as designed under
+- [x] Stage 6: `open-shen-script-feature-widget` with the three widget names, as designed under
   "M8 widget bindings", with its facade and game features; tests first.
 - [x] Stage 6: `open-shen-script-world-play` and `open-shen-script-feature-exploration`, as
   designed under "M8 play bindings" and "M8 exploration bindings", with their facade and game
@@ -2809,3 +2809,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
   timing floats, which the 7.2 client reads as the camera template's own timing (0 made every
   template look instant); test `a_template_camera_look_leaves_its_timing_to_the_template`. No Lua
   key overrides them: official 3.4 reads none and no pack call passes one.
+- [11-21-2026] (23:16:38) `open-shen-script-feature-widget` (`widget.rs`) on `feat/script-widget-bindings`:
+  `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown` and `IsInWidgetCaptureMonsterMatchTags`,
+  as designed under "M8 widget bindings"; `IsInWidgetCaptureMonsterMatchTags` moves from
+  `stub only` to the crate and `SetWidgetClientDetectorCoolDown` falls back to -1, official's
+  failure value. The game's `script-feature-widget` feature registers the plugin after
+  `feature-widget`; the facade's joins `all-scripts`. The four tests were seen failing on
+  `todo!()` first. Both in-game checks are contingent: the photograph groups load only through a
+  group-link bundle, and no 7.2 ability calls `Gadget/SetToysCD.lua`. Not run in-game.

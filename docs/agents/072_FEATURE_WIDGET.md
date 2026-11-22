@@ -587,7 +587,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] Stage 2: detectors (`FindGatherPoint`, `FindSkyCrystal`, `DetectNearby`,
   `DetectTreasureSpots`), collector reports, camera scans; `report.rs` with `on_gather_hint` and
   `on_gather_collected`.
-- [ ] Script reads for 053's widget bindings: `cooldown::set_detector_result` and
+- [x] Script reads for 053's widget bindings: `cooldown::set_detector_result` and
   `capture::match_tags`, as designed under "Script reads"; tests first.
 - [ ] Stage 2: capture (`WidgetCaptureAnimalReq`, `on_capture`), the treasure spot answer
   (`on_treasure_spots`) and the collector's own quick use.
@@ -643,3 +643,9 @@ None.
   hint left by the last detector can still be cleared; `isTeam` is read into `WidgetRow` and
   carried as `AbilityScope` on `AttachAbility` and `DetachAbility`; the weather wizard's ability
   group follows the attach-avatar slot like the generator's.
+- [11-21-2026] (23:16:38) On `feat/script-widget-bindings`, for 053's widget bindings:
+  `cooldown::set_detector_result` and `capture::match_tags`, as designed under "Script reads";
+  tests seen failing on `todo!()` first. The pack test pins the 7.2 gaps the `$type` recovery task
+  closes: 220058 (the Sumeru detector) and the capture nets 220043, 220050 and 220073 have no
+  kind, so the detector result answers `NOT_FOUND_CONFIG` for 220058 and every 7.2 capture tag
+  match is empty.

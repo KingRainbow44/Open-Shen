@@ -1335,3 +1335,7 @@ In-game checks:
   `DungeonRosterRow` (`DungeonRosterConfigData`, 1 7.2 row, required) in `DungeonTables.rosters`,
   `openTimeStr` through the tower's `local_time`; the minimal pack carries one row. Tests: a 7.2
   row and the fixture and real pack loads.
+- [11-21-2026] (23:16:38) On `feat/script-widget-bindings`, for 072 and 053: `WidgetRow::capture_tag_array`
+  and `CaptureRow` (`CaptureExcelConfigData`, 151 7.2 rows, required) in `MonsterTables::captures`
+  with `capture_tags`; the minimal pack carries one row. Tests: both spellings of a capture row,
+  a capture widget row, and the fixture and real pack loads.
