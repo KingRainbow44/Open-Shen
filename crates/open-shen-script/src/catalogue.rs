@@ -380,7 +380,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetTeamServerGlobalValue" Player ABILITY Official M3 Zero;
     "GetTeamUidByEntityId" Player CORE Recovered M6 MinusOne;
     "GetTimeOffsetSec" Scene CORE Official M2 MinusOne;
-    "GetTreasureSeelieDayByGroupId" Activity STUB Official M8 MinusOne;
+    "GetTreasureSeelieDayByGroupId" Activity ACTIVITY Official M8 MinusOne;
     "GetUidByAvatarEntityId" Player CORE Official M6 MinusOne;
     "GetUidByTeamEntityId" Player CORE Official M6 MinusOne;
     "GetVariableValue" Group CORE Reference M8 MinusOne;
@@ -547,7 +547,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "TriggerRoguelikeCurseByLua" Activity STUB Official M8 Zero;
     "TryFinishLuminanceStoneChallengeStage" Activity STUB Official M8 Zero;
     "TryReallocateEntityAuthority" Entity CORE Official M3 Zero;
-    "TryRecordActivityPushTips" Activity STUB Official M8 Zero;
+    "TryRecordActivityPushTips" Activity ACTIVITY Official M8 Zero;
     "TrySetPlayerEyePoint" Player CORE Unrecovered M6 Zero;
     "UnfreezeGroupLimit" Group CORE Official M5 Zero;
     "UnhideScenePoint" Scene CORE Official M5 Zero;
