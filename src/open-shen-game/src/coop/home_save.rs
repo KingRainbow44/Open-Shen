@@ -259,7 +259,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use open_shen_ecs::persist::{SchemaVersion, StoredBlob};
-    use open_shen_ecs::prelude::{Registrar, Registry};
+    use open_shen_ecs::prelude::{Registrar, Registry, spawn_player};
     use open_shen_transport::proto::ReleaseHomeNotify;
     use open_shen_types::{ItemId, SceneId, Vec3};
     use open_shen_world_home::arrangement::{BlockArrangement, Furniture, Pose, SceneArrangement};
@@ -279,6 +279,7 @@ mod tests {
     use crate::seam::home_world::OwnerFacts;
 
     const OWNER: Uid = Uid(10001);
+    const VISITOR: Uid = Uid(10002);
 
     fn registry() -> Registry {
         let mut registrar = Registrar::new();
@@ -290,12 +291,16 @@ mod tests {
         registrar.finish().unwrap()
     }
 
-    /// A game with node's claims and dbgate's home rows faked, its save events handled.
     async fn hosting() -> (RuntimeEnv, Homes) {
+        hosting_with(LoginSaveConfig::default()).await
+    }
+
+    /// A game with node's claims and dbgate's home rows faked, its save events handled.
+    async fn hosting_with(login: LoginSaveConfig) -> (RuntimeEnv, Homes) {
         let (bus, broker) = game_broker();
         let homes = Homes::serve(&bus).await;
         let config = RuntimeConfig::default();
-        let (mut env, events) = env_on(registry(), config, broker, LoginSaveConfig::default());
+        let (mut env, events) = env_on(registry(), config, broker, login);
         env.data = Arc::new(fixture_pack());
         tokio::spawn(handle_save_events(env.clone(), events));
         (env, homes)
@@ -575,6 +580,34 @@ mod tests {
 
         assert_eq!(homes.next_release().await, release());
         assert!(env.homes.claims_held().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_home_root_waits_for_the_home_save_interval() {
+        let login = LoginSaveConfig {
+            home_save_interval_ms: 10_000,
+            ..LoginSaveConfig::default()
+        };
+        let (env, homes) = hosting_with(login).await;
+        let home = start_home(&env, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+        let visited = home.run(|cx| spawn_player(cx.world, VISITOR).map(|_| ()));
+        visited.await.unwrap().unwrap();
+
+        tokio::time::sleep(Duration::from_millis(9_900)).await;
+        let early = row_version(&homes);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        until(|| row_version(&homes) == Some(1)).await;
+        edit(&home, furnished(), HomeLevel { level: 2, exp: 0 }).await;
+        tokio::time::sleep(Duration::from_millis(9_000)).await;
+        let edited = row_version(&homes);
+        tokio::time::sleep(Duration::from_millis(1_100)).await;
+        until(|| row_version(&homes) == Some(2)).await;
+
+        assert_eq!(early, None, "saved before the interval passed");
+        assert_eq!(edited, Some(1), "saved again before the interval passed");
+        assert_eq!(claim_of(&home).await.unwrap().version, DataVersion(2));
     }
 
     #[tokio::test(start_paused = true)]
