@@ -42,7 +42,7 @@ functions, bound into the core's `ScriptLib` through `open-shen-script`'s bindin
   values through `Scene::findGroup`; `CharAmusementMultistagePlaySwitchTeam`,
   `CharAmusementUpdateScore` (always nil), `GetCharAmusementGalleryTarget` and
   `GetCharAmusementMultistagePlayGalleryIdVec` by the key alone; official failure values.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1`; in
     dungeon 5311 (scene 51008) group 251008007 inits play 1 with no
     "ScriptLib.InitSceneMultistagePlay" line in the server log, the wait stage `WaitStage_1`
