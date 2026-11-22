@@ -38,6 +38,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
 
     bind(lua, lib, "ShowReminder", show_reminder)?;
     bind(lua, lib, "ShowReminderRadius", show_reminder_radius)?;
+    bind(lua, lib, "ShowReminderByUid", show_reminder_by_uid)?;
     bind(lua, lib, "sendShowCommonTipsToClient", show_common_tips)?;
     bind(lua, lib, "sendCloseCommonTipsToClient", close_common_tips)?;
     bind(lua, lib, "ShowClientGuide", show_client_guide)?;
@@ -606,6 +607,29 @@ fn show_reminder(cx: &mut ScriptCx, reminder_id: i64) -> Result<i64, ScriptError
     Ok(0)
 }
 
+/// Official -1 only for a uid list that does not read; uids outside the scene are skipped.
+fn show_reminder_by_uid(
+    cx: &mut ScriptCx,
+    (uids, reminder_id): (BTreeSet<u32>, u32),
+) -> Result<i64, ScriptError> {
+    let scene = cx.frame.scene;
+    let (here, away): (Vec<Uid>, Vec<Uid>) = uids
+        .into_iter()
+        .map(Uid)
+        .partition(|uid| in_scene(cx.world, scene, *uid));
+    if !away.is_empty() {
+        debug!("reminder {reminder_id} skips {away:?}, not in the scene");
+    }
+    if !here.is_empty() {
+        let notify = DungeonShowReminderNotify {
+            reminder_id,
+            ..DungeonShowReminderNotify::default()
+        };
+        send(cx.world, Recipient::Players(here), notify);
+    }
+    Ok(0)
+}
+
 /// `(reminder_id, {x, y, z}, radius)`: players whose current avatar is closer than `radius`.
 fn show_reminder_radius(
     cx: &mut ScriptCx,
@@ -820,6 +844,24 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
                 outbound(Recipient::Players(vec![GUEST]), tutorial(1188)),
             ]
         );
+    }
+
+    #[test]
+    fn a_reminder_by_uid_goes_to_each_listed_uid_in_the_scene() {
+        let (_, log, sent) = sent(
+            "Record(context, ScriptLib.ShowReminderByUid(context, { 3, 2, 1, 2 }, 400046))\n\
+             Record(context, ScriptLib.ShowReminderByUid(context, { 3 }, 400047))\n\
+             Record(context, ScriptLib.ShowReminderByUid(context, 1, 400048))\n\
+             Record(context, ScriptLib.ShowReminderByUid(context, { \"a\" }, 400049))",
+        );
+
+        assert_eq!(log, ["7 0", "7 0", "7 -1", "7 -1"]);
+        let reminder = DungeonShowReminderNotify {
+            reminder_id: 400046,
+            ..DungeonShowReminderNotify::default()
+        };
+        let both = Recipient::Players(vec![OWNER, GUEST]);
+        assert_eq!(sent, [outbound(both, reminder)]);
     }
 
     #[test]

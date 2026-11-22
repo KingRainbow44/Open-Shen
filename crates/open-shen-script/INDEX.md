@@ -36,15 +36,19 @@ unbound name.
   the started queries) over 047's `challenge` module.
   - [ ] **In-game:** start a timed open-world challenge (kill the enemies within the time); the
     challenge UI counts kills and time, success spawns the reward chest.
-- `src/fns/client.rs`: `ShowReminder` (`DungeonShowReminderNotify` to the scene) and
-  `ShowReminderRadius` (to players whose current avatar is inside the radius); the common tips
-  and `ShowCommonPlayerTips` (to the owner), `ShowClientGuide`, `ShowClientTutorial`,
+- `src/fns/client.rs`: `ShowReminder` (`DungeonShowReminderNotify` to the scene),
+  `ShowReminderRadius` (to players whose current avatar is inside the radius) and
+  `ShowReminderByUid` (to each listed uid in the scene, -1 for a list that does not read); the
+  common tips and `ShowCommonPlayerTips` (to the owner), `ShowClientGuide`, `ShowClientTutorial`,
   `ShowTemplateReminder`, `AssignPlayerShowTemplateReminder` (to each listed uid in the scene),
   `RevokePlayerShowTemplateReminder` (`is_revoke`; the whole scene without a `uid_vec` key),
   `SendServerMessageByLuaKey` (always -1, no lua key map), `ScenePlaySound`,
   `NotifyAllPlayerPerformOperation`,
   `SetPlayerInteractOption`, `SetEnvironmentEffectState` and the two camera looks, a delayed
   look waiting as `PendingCameraLook` on the scene; the `KeepRotType` Lua global.
+  - [ ] **In-game:** with no Kamera gadget equipped, `tp 2404 313 -1686 3` (group 133003101)
+    and pick the photo worktop's option on gadget 101001; reminder 600158 (equip the Kamera)
+    shows, from `ShowReminderByUid`.
   - [ ] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
     axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back. Waits
     on the 7.2 `BeginCameraSceneLookNotify` `look_pos` and `is_force` fields, which the protocol
