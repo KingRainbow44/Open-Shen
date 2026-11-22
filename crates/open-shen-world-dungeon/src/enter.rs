@@ -157,14 +157,20 @@ pub fn enter(world: &mut World, plan: EnterPlan) -> Result<Entity, DungeonError>
     }
 
     // Official enters the requester alone first; only its refusal fails the request.
-    if let Err(retcode) = enter_one(world, plan.players[0], scene, &plan) {
+    let Some((&requester, rest)) = plan.players.split_first() else {
+        if created {
+            drop_unused(world, scene);
+        }
+        return Err(DungeonError::Refused(id, Retcode::DUNGEON_ENTER_FAIL));
+    };
+    if let Err(retcode) = enter_one(world, requester, scene, &plan) {
         if created {
             drop_unused(world, scene);
         }
         return Err(DungeonError::Refused(id, retcode));
     }
 
-    for player in &plan.players[1..] {
+    for player in rest {
         if let Err(retcode) = enter_one(world, *player, scene, &plan) {
             debug!("{player} cannot enter dungeon {id}: {retcode:?}");
         }
