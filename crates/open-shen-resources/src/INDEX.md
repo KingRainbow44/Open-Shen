@@ -125,7 +125,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/activity.rs`: `NewActivityType` and `NewActivityCondType` with their 3.4 codes,
   `NewActivityRow`, `ActivityCondRow` (the 7.2 scrambled `param` key read as an alias),
   `ActivityWatcherRow`, `ScoreRewardRow`, `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
-  scrambled `chestGroupId` read as an alias) and `ActivityTables`, all six files optional.
+  scrambled `chestGroupId` read as an alias) and `ActivityTables` (with `effigy` and `slab`), all
+  files optional.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
@@ -156,6 +157,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   resin), `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
   `CHGDPBMNDEF`) and `DungeonRosterRow` (rotating pools from `openTimeStr` every `cycleTime`
   minutes).
+- `excel/effigy.rs`: 062's `EffigyTables` (challenge, difficulty, limiting condition, V2 level
+  and V2 difficulty rows, the highest V2 difficulty the largest row id) and `SlabTables` (loop
+  dungeon, loop difficulty, loop condition, camp and one-off dungeon rows), with official's
+  difficulty, level and camp lookups; `ChallengeDifficulty` (3.4 codes from either prefix),
+  `EffigyConditionType`, `SlabConditionType`.
 - `excel/exploration.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,
   `BlossomRefreshCond`s without padding, `BlossomRefreshType` with its 3.4 code,
   `BlossomRewardType`), `BlossomCampRow`, `BlossomOpenRow`, `BlossomSectionOrderRow`,

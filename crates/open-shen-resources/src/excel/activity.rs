@@ -2,6 +2,7 @@ use open_shen_types::{DungeonId, GroupId, RewardId};
 use serde::Deserialize;
 
 use crate::error::PackError;
+use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::excel::watcher::TriggerConfig;
@@ -383,6 +384,8 @@ pub struct ActivityTables {
     pub score_rewards: Table<ScoreRewardRow>,
     pub push_tips: Table<ActivityPushTipsRow>,
     pub treasure_seelie_regions: Table<TreasureSeelieRegionRow>,
+    pub effigy: EffigyTables,
+    pub slab: SlabTables,
 }
 
 impl ActivityTables {
@@ -395,6 +398,8 @@ impl ActivityTables {
             score_rewards: table(pack, SCORE_REWARD_EXCEL, &mut errors),
             push_tips: table(pack, PUSH_TIPS_EXCEL, &mut errors),
             treasure_seelie_regions: table(pack, TREASURE_SEELIE_REGION_EXCEL, &mut errors),
+            effigy: EffigyTables::load(pack, &mut errors),
+            slab: SlabTables::load(pack, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -404,18 +409,21 @@ impl ActivityTables {
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
-        vec![
+        let mut counts = vec![
             self.activities.len(),
             self.conds.len(),
             self.watchers.len(),
             self.score_rewards.len(),
             self.push_tips.len(),
             self.treasure_seelie_regions.len(),
-        ]
+        ];
+        counts.extend(self.effigy.row_counts());
+        counts.extend(self.slab.row_counts());
+        counts
     }
 }
 
-fn table<R: Row + for<'de> Deserialize<'de>>(
+pub(super) fn table<R: Row + for<'de> Deserialize<'de>>(
     pack: &PackDir,
     path: &str,
     errors: &mut Vec<PackError>,
