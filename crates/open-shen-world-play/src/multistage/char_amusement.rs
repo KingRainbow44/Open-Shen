@@ -18,6 +18,7 @@ use tracing::warn;
 
 use super::{MultistagePlay, SceneMultistagePlays};
 use crate::error::PlayError;
+use crate::events::CharAmusementTeamSwitch;
 use crate::gallery::StopReason;
 
 /// Official `data::MultistageStageType` codes the kind reads.
@@ -127,7 +128,9 @@ pub fn insert_context(world: &mut World, scene: Entity, stage_id: u32) -> bool {
     let Some(mut context) = CharAmusementContext::new(tables, stage_id, &team) else {
         return false;
     };
-    context.assign_trial_avatars(tables, &mut world.resource_mut::<WorldRng>());
+    if !context.assign_trial_avatars(tables, &mut world.resource_mut::<WorldRng>()) {
+        return false;
+    }
     world.entity_mut(scene).insert(context);
     true
 }
@@ -335,7 +338,7 @@ pub(crate) fn on_gallery_stop(world: &mut World, scene: Entity, reason: StopReas
     }
 }
 
-/// Official `switchTeam`'s checks; lending the trial avatars is not built.
+/// Official `switchTeam`; past its checks the seam lends each team uid's trial avatars.
 pub fn switch_team(world: &mut World, play: Entity, preview_index: u32) -> Result<(), PlayError> {
     let refused = |why| Err(PlayError::MultistageRefused(why));
     let Some(stage) = world.get::<MultistagePlay>(play) else {
@@ -350,6 +353,12 @@ pub fn switch_team(world: &mut World, play: Entity, preview_index: u32) -> Resul
     if world.get::<CharAmusementContext>(stage.scene).is_none() {
         return refused("no dungeon context");
     }
+
+    let switched = CharAmusementTeamSwitch {
+        scene: stage.scene,
+        uids: held.team.iter().copied().collect(),
+    };
+    emit(world, switched);
     Ok(())
 }
 
@@ -438,6 +447,7 @@ pub(crate) fn on_left_scene(world: &mut World, event: &LeftScene) {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::MultistagePlayInfoNotify;
+    use open_shen_world_dungeon::DungeonDef;
 
     use super::*;
     use crate::multistage::{self, MultistagePlay};
@@ -631,6 +641,44 @@ mod tests {
         assert!(lines.contains(&"9 stage 3201 1 12 0 WaitStage_1".to_owned()));
         let sent = harness.sent::<MultistagePlayInfoNotify>();
         assert!(sent.iter().any(|(to, _)| *to == Recipient::Player(OWNER)));
+    }
+
+    #[test]
+    fn a_context_whose_first_level_lends_nothing_is_not_inserted() {
+        let mut harness = Harness::new();
+        let scene = harness.scene();
+        let def = DungeonDef::resolve(harness.world.resource::<GameData>(), DUNGEON).unwrap();
+        let mut dungeon = DungeonScene::new(def, OWNER, None);
+        dungeon.team = BTreeSet::from([OWNER]);
+        harness.world.entity_mut(scene).insert(dungeon);
+
+        let empty = insert_context(&mut harness.world, scene, NO_TRIAL_STAGE);
+        let missing = harness.world.get::<CharAmusementContext>(scene).is_none();
+        let lent = insert_context(&mut harness.world, scene, 1);
+
+        assert!(!empty && missing);
+        assert!(lent);
+        let context = harness.world.get::<CharAmusementContext>(scene).unwrap();
+        assert_eq!(context.slots[&OWNER].trial_ids, [6003, 6044]);
+    }
+
+    #[test]
+    fn switch_team_asks_the_seam_to_lend_the_play_team() {
+        let (mut harness, play) = harness_with_context();
+        let world = &mut harness.world;
+        multistage::start_stage(world, play, 40, PREVIEW, "WaitStage_1", &preview(1)).unwrap();
+        multistage::start_stage(world, play, 40, PREVIEW, "WaitStage_2", &preview(2)).unwrap();
+
+        switch_team(world, play, 2).unwrap();
+        harness.settle();
+
+        let scene = harness.scene();
+        let switched = harness.events::<CharAmusementTeamSwitch>();
+        assert_eq!(switched.len(), 1);
+        assert_eq!(
+            (switched[0].scene, switched[0].uids.clone()),
+            (scene, vec![OWNER])
+        );
     }
 
     #[test]

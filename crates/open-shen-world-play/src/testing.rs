@@ -14,13 +14,14 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, ActivityTables, AvatarTables,
-    CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, DropTables, DungeonTables,
-    EntityAbility, GadgetRow, GadgetTables, GalleryRow, ItemTables, MonsterTables, NpcTables,
-    ResourcePack, SceneRow, SceneTables, Table as ResourceTable, TrialAvatarRow, WeaponTables,
+    CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, DropTables, DungeonRow,
+    DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow, ItemTables, MonsterTables,
+    NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable, TrialAvatarRow,
+    WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ConfigId, FightProp, GadgetId, GroupId, Guid, LifeState, PlayerDieType, SceneId,
-    SceneType, Uid, UnixMillis, Vec2, Vec3,
+    AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, LifeState, PlayerDieType,
+    SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::{AvatarDied, FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::group::GroupOrigin;
@@ -63,6 +64,10 @@ pub(crate) const PREPARED_LUMINANCE: GalleryId = GalleryId(19002);
 pub(crate) const HANDBALL: GalleryId = GalleryId(9001);
 /// Scene 3, char amusement level 9's football gallery.
 pub(crate) const FOOTBALL: GalleryId = GalleryId(28009);
+/// A `DUNGEON_CHAR_AMUSEMENT` row on scene 3.
+pub(crate) const DUNGEON: DungeonId = DungeonId(5311);
+/// Char amusement stage 3, whose first level 13 lends no trial avatar.
+pub(crate) const NO_TRIAL_STAGE: u32 = 3;
 /// `TIMED`'s `abilityGroupList`.
 pub(crate) const START_GROUP: &str = "AbilityGroup_Test_Start";
 /// `TIMED`'s `teamAbilityGroupList`.
@@ -130,6 +135,7 @@ const TEST_PLUGIN: Plugin = Plugin {
     api: 1,
     build: |r| {
         r.add(crate::PLUGIN);
+        r.on_event(record::<crate::CharAmusementTeamSwitch>);
         r.on_event(record::<crate::GalleryStarted>);
         r.on_event(record::<crate::GallerySettled>);
         r.on_event(record::<crate::SealBattleEnded>);
@@ -270,7 +276,11 @@ pub(crate) fn char_amusement() -> CharAmusementTables {
         level(11, 28011, &[6035]),
         level(13, 28013, &[]),
     ];
-    let stages = vec![stage(1, &[9, 11, 13]), stage(5, &[])];
+    let stages = vec![
+        stage(1, &[9, 11, 13]),
+        stage(NO_TRIAL_STAGE, &[13, 9]),
+        stage(5, &[]),
+    ];
     CharAmusementTables {
         levels: ResourceTable::from_rows("levels", levels).unwrap(),
         stages: ResourceTable::from_rows("stages", stages).unwrap(),
@@ -321,8 +331,15 @@ fn pack() -> ResourcePack {
     pack.set_monster(MonsterTables::default());
     pack.set_npc(NpcTables::default());
     pack.set_drops(DropTables::default());
+    let dungeon = DungeonRow {
+        id: DUNGEON,
+        scene_id: BIG_WORLD,
+        dungeon_type: "DUNGEON_CHAR_AMUSEMENT".to_owned(),
+        ..DungeonRow::default()
+    };
     pack.set_dungeon(DungeonTables {
         galleries: ResourceTable::from_rows("GalleryExcelConfigData.json", galleries()).unwrap(),
+        dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", vec![dungeon]).unwrap(),
         ..DungeonTables::default()
     });
     pack

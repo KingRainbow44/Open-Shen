@@ -15,7 +15,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_world_scene::info::InfoHooks;
 
 pub use error::PlayError;
-pub use events::{GallerySettled, GalleryStarted, SealBattleEnded};
+pub use events::{CharAmusementTeamSwitch, GallerySettled, GalleryStarted, SealBattleEnded};
 pub use gallery::kinds::{
     GalleryKind, GalleryKindDef, GalleryKinds, ScoreUpdate, register_gallery_kind,
 };

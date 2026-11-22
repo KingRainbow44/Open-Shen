@@ -11,7 +11,7 @@ battles on seal gadgets, and multistage plays with the char amusement kind.
 
 - `src/error.rs`: `PlayError` and its retcodes.
 - `src/events.rs`: `GalleryStarted`, `GallerySettled` (one per gallery player still in the world),
-  `SealBattleEnded`.
+  `SealBattleEnded`, `CharAmusementTeamSwitch` (the game seam lends the trial avatars).
 - `src/gallery/ability.rs`: Official `BaseGallery`'s ability groups over world-ability's
   `attach_ability_groups`, one refresh per list: `GroupChange`, `change_selectable_group` (`FAIL` off a running gallery
   or past the row's selectable list; the listed uids, or all, among the gallery's players in its
@@ -69,11 +69,12 @@ battles on seal gadgets, and multistage plays with the char amusement kind.
   luminance kind, the info notify react system, the subscribers and the despawning hooks.
 - `src/multistage/char_amusement.rs`: Official `CharAmusementMultistagePlay` and
   `CharAmusementDungeonContext`: `CharAmusementContext` on the dungeon scene (`insert_context`
-  from `DungeonScene.team`, `next_level`, `assign_trial_avatars`), `CharAmusementPlay` (levels,
+  from `DungeonScene.team`, none when the first level lends nothing, `next_level`,
+  `assign_trial_avatars`), `CharAmusementPlay` (levels,
   galleries, trial avatar ids, preview and gallery counts, cost times, score, the last gallery
-  stop reason), the counted stages, the info oneof, `gallery_ids`, `add_score`, `switch_team`'s
-  checks (lending the trial avatars is not built), the all-player-enter event on
-  `TransferFinished` and the `LeftScene` drop.
+  stop reason), the counted stages, the info oneof, `gallery_ids`, `add_score`, `switch_team`
+  (official checks, then `CharAmusementTeamSwitch` for the play's team), the all-player-enter
+  event on `TransferFinished` and the `LeftScene` drop.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1`; dungeon
     5311 (scene 51008) loads, the wait screen names the first minigame (level 9, football
@@ -103,7 +104,8 @@ battles on seal gadgets, and multistage plays with the char amusement kind.
 - `src/testing.rs`: The test world: scene 3 with control group 9 (gallery, seal and multistage
   event probes, a seal gadget, revive point 901), a second world scene, eight gallery rows (a
   home one, a prepared luminance one, a handball one and a char amusement football one among
-  them; `TIMED` with all four ability group lists), five test ability groups, char amusement stages 1 and 5 with three trial
-  avatars, players entering through the handshake, `wipe_team`.
+  them; `TIMED` with all four ability group lists), five test ability groups, char amusement
+  stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3, players
+  entering through the handshake, `wipe_team`.
 - `tests/pack.rs`: Every gallery type of the pack named by `OPEN_SHEN_TEST_PACK` maps to a kind;
   row 19001's luminance stone params parse.
