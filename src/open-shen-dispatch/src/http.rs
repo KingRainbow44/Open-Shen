@@ -1,9 +1,11 @@
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
+use std::time::Instant;
 
 use axum::extract::rejection::QueryRejection;
-use axum::extract::{ConnectInfo, Path, Query, State};
+use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -31,7 +33,19 @@ pub(crate) fn router(shared: Arc<Shared>) -> Router {
         .route("/query_cur_region/{region}", get(cur_region))
         .route("/query_security_file", get(security_file))
         .route("/healthz", get(StatusCode::OK))
+        .layer(middleware::from_fn(log_request))
         .with_state(shared)
+}
+
+/// Query strings are never logged: they carry tokens.
+async fn log_request(request: Request, next: Next) -> Response {
+    let method = request.method().clone();
+    let path = request.uri().path().to_owned();
+    let started = Instant::now();
+    let response = next.run(request).await;
+    let status = response.status();
+    debug!("{method} {path} -> {status} in {:?}", started.elapsed());
+    response
 }
 
 async fn region_list(
