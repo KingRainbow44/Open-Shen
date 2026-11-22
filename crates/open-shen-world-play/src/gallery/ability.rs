@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_resources::GalleryRow;
 use open_shen_types::{Retcode, Uid};
-use open_shen_world_ability::{GroupTarget, attach_ability_group, detach_ability_group};
+use open_shen_world_ability::{GroupTarget, attach_ability_groups, detach_ability_groups};
 
 use crate::gallery::{Gallery, recipients};
 
@@ -49,9 +49,10 @@ pub fn change_selectable_group(
         let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
             continue;
         };
+        let names = [name.as_str()];
         match change {
-            GroupChange::Attach => attach_ability_group(world, player, target, name),
-            GroupChange::Detach => detach_ability_group(world, player, target, name),
+            GroupChange::Attach => attach_ability_groups(world, player, target, names),
+            GroupChange::Detach => detach_ability_groups(world, player, target, names),
         };
     }
 
@@ -64,12 +65,10 @@ pub(crate) fn add_start_groups(world: &mut World, gallery: Entity, row: &Gallery
         let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
             continue;
         };
-        for name in &row.team_ability_group_list {
-            attach_ability_group(world, player, GroupTarget::Team, name);
-        }
-        for name in &row.ability_group_list {
-            attach_ability_group(world, player, GroupTarget::Avatars, name);
-        }
+        let team = row.team_ability_group_list.iter().map(String::as_str);
+        attach_ability_groups(world, player, GroupTarget::Team, team);
+        let avatars = row.ability_group_list.iter().map(String::as_str);
+        attach_ability_groups(world, player, GroupTarget::Avatars, avatars);
     }
 }
 
@@ -78,17 +77,15 @@ pub(crate) fn remove_all_groups(world: &mut World, player: Entity, row: &Gallery
     let team = row
         .team_ability_group_list
         .iter()
-        .chain(&row.selectable_team_ability_group_list);
-    for name in team {
-        detach_ability_group(world, player, GroupTarget::Team, name);
-    }
+        .chain(&row.selectable_team_ability_group_list)
+        .map(String::as_str);
+    detach_ability_groups(world, player, GroupTarget::Team, team);
     let avatars = row
         .ability_group_list
         .iter()
-        .chain(&row.selectable_ability_groups);
-    for name in avatars {
-        detach_ability_group(world, player, GroupTarget::Avatars, name);
-    }
+        .chain(&row.selectable_ability_groups)
+        .map(String::as_str);
+    detach_ability_groups(world, player, GroupTarget::Avatars, avatars);
 }
 
 #[cfg(test)]

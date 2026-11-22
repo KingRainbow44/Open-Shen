@@ -187,9 +187,10 @@ authorities read.
     appears and works.
 - `src/group.rs`: `SkillLock` and `set_allow_use_skill`, which sends `CanUseSkillNotify` only on
   a change; `AbilityGroups` on the player (official `PlayerAbilityGroupComp`'s none and team
-  filters as sets), `GroupTarget`, `attach_ability_group` and `detach_ability_group`, which
-  reconcile the player's synced avatars or its team entities at once (`Origin::Group`, last in
-  the list) and send `AbilityChangeNotify` for a changed, initialised entity in a scene.
+  filters as sets), `GroupTarget`, `attach_ability_groups` and `detach_ability_groups`, which
+  change a list of names, then reconcile the player's synced avatars or its team entities once
+  (`Origin::Group`, last in the list) and send `AbilityChangeNotify` for a changed, initialised
+  entity in a scene; a name the pack lacks warns once per world.
 - `src/ids.rs`: `InstancedAbilityId` and `InstancedModifierId`.
 - `src/init.rs`: `ClientAbilityInitFinishNotify`, `ClientAbilitiesInitFinishCombineNotify` and
   `ClientAbilityChangeNotify` handlers with official's caps; each dispatches, finishes init and

@@ -13,7 +13,7 @@ battles on seal gadgets.
 - `src/events.rs`: `GalleryStarted`, `GallerySettled` (one per gallery player still in the world),
   `SealBattleEnded`.
 - `src/gallery/ability.rs`: Official `BaseGallery`'s ability groups over world-ability's
-  `attach_ability_group`: `GroupChange`, `change_selectable_group` (`FAIL` off a running gallery
+  `attach_ability_groups`, one refresh per list: `GroupChange`, `change_selectable_group` (`FAIL` off a running gallery
   or past the row's selectable list; the listed uids, or all, among the gallery's players in its
   scene), `add_start_groups` (the row's `abilityGroupList` and `teamAbilityGroupList` at the
   start) and `remove_all_groups` (all four lists, at the stop and on leaving the scene).
