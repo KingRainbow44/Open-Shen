@@ -413,6 +413,41 @@ pub enum MarkOp { Add(MapMark), Modify { old: MapMark, new: MapMark }, Delete(Ma
   is the client's maximum); a mark is matched for modify and delete by scene, position and kind
   (`MARK_NOT_EXISTS`). `Get` and every change send `AllMarkPointNotify { mark_list }`.
 
+### Gadget chains (`scene_progress/chains.rs`)
+
+Official `PlayerSceneComp`'s `gadget_chain_level_map_`, beside the scene points.
+
+```rust
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct GadgetChains(pub(crate) BTreeMap<u32, u32>);
+
+/// Official `findGadgetChainLevel`; `None` for a chain without a record.
+pub fn chain_level(world: &World, player: Entity, chain_id: u32) -> Option<u32>;
+/// Official `setGadgetChainLevel`: clamped to `maxLevel`; `None` without a record or row.
+pub fn set_chain_level(world: &mut World, player: Entity, chain_id: u32, level: u32,
+    notify: ChainNotify) -> Option<u32>;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChainNotify { Send, Silent }
+```
+
+- On `Login`, official `initGagdetChain`: every `GadgetChainExcelConfigData` row (017) without a
+  record gets one at its `initLevel` (0 when absent), and a record whose row is gone is dropped.
+- The login burst at `RANK_SCENE` (600) sends `GadgetChainLevelUpdateNotify` with every record
+  (official `notifyAllData`).
+- `set_chain_level` writes `min(level, maxLevel)`; with `ChainNotify::Send` it sends the player
+  `GadgetChainLevelChangeNotify` carrying every record, as official. It then emits
+  `PlayerEventKind::GadgetChainLevelChanged { chain_id, old_level, level }` (official's
+  `GadgetChainSetLevelEvent` and `EVENT_GADGET_CHAIN_LEVEL_CHANGE`), on every call, also when
+  the level does not move.
+- Saved as `SceneProgressCompBin.gadget_chains` (field 4) in `player-core/scene-progress`.
+- Callers: 053's `GetChainLevel` and `SetChainLevel`. 069's `SET_GADGET_CHAIN_LEVEL` offering
+  action and 055's `ADD_GADGET_CHAIN_LEVEL` item effect can now reach it (their tasks).
+- Tests (`chains.rs`): `login_seeds_every_row_at_its_init_level_and_drops_removed_chains`,
+  `set_chain_level_clamps_notifies_and_emits_the_change`,
+  `set_chain_level_without_a_record_or_row_changes_nothing`,
+  `the_login_burst_sends_every_chain_level`, and in `persist.rs`
+  `gadget_chains_round_trip`.
+
 ### Dungeon records (`dungeon_records/`)
 
 ```rust
@@ -740,6 +775,9 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 - [ ] `dungeon_records/`: 048 calls the weekly boss predicate and cost once its boss chest is
   built.
 - [ ] `dungeon_records/`: `can_multi_enter` for 071.
+- [x] `scene_progress/chains.rs`: tests, then gadget chain levels for 053's chain bindings.
+- [ ] Gadget chains: 069's `SET_GADGET_CHAIN_LEVEL` offering action and 055's
+  `ADD_GADGET_CHAIN_LEVEL` item effect call `set_chain_level`.
 - [ ] Persist entries with golden tests; record the in-game items; run the full gate.
 
 ## Open questions
@@ -1126,3 +1164,7 @@ None.
   unlock through main 303's quest finish execs (`QUEST_EXEC_UNLOCK_POINT`, `UNLOCK_AREA`) once
   35205 is finished, which the "Not built" note above predates (058's and 079's 11-21-2026
   entries).
+- [11-21-2026] (23:31:17) On `feat/script-world-records-bindings`: gadget chain levels (`scene_progress/chains.rs`,
+  official `PlayerSceneComp`'s chain map) as designed under "Gadget chains": the `Login` seeding,
+  the login burst notify at 600, `set_chain_level` with its notify and `GadgetChainLevelChanged`,
+  and `SceneProgressCompBin.gadget_chains`; five tests seen failing on `todo!()` first.

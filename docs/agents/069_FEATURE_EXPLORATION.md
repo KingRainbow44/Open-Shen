@@ -569,6 +569,10 @@ pub fn modify_reward_by_talent(world: &mut World, player: Entity, pool_city: Cit
   (gadget side, 048), which only reports the catch. The seam (032) makes the call and grants,
   with official `tryGrantFishReward`'s fallback to the unmodified reward when the bag check fails,
   since a world crate never depends on a feature crate (001; Tasks).
+- Official `PlayerFishingComp::exitCurFishPool` (053's `StopFishing`) leaves the player's
+  current fish pool. No pool is entered here (048's fish pool is not built), so nothing records
+  one and `StopFishing` answers official's codes with nothing to leave; the exit waits on the
+  fish pool.
 
 ### Events and conds (`events.rs`, `conds.rs`)
 
@@ -1090,3 +1094,6 @@ None.
   reported yet. 7.2's 469, 800 and 73090 stay unstartable on other sub quests' missing accept
   rows, and the request quests have no accept rows at all, so their in-game items wait on the
   pack.
+- [11-21-2026] (23:31:17) On `feat/script-world-records-bindings`: 053's `StopFishing` bound in
+  `open-shen-script-feature-exploration` (`fishing.rs`) with official's return codes; the pool exit
+  waits on 048's fish pool.

@@ -463,6 +463,9 @@ are not loaded.
 Each is added by the plan named, in its change, under the rules above; 018's name map entry is
 named where the 7.2 key is obfuscated or absent (rule 3: until then the field reads its default).
 
+- `GadgetChainRow` (`excel/gadget.rs`, 057) from `GadgetChainExcelConfigData` (11 rows in 7.2,
+  plain keys): `chain_id` (`chainId`), `init_level`, `max_level` and `is_allow_lua_revise`, each
+  0 or false when absent; `buffList` is not read. In `GadgetTables.chains`, keyed by chain id.
 - `ConstValueExcelConfigData` through `ConstValues`: `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` as
   `SpeedLimits` (039); `CONST_VALUE_RARE_GROWTH_PARAM` (056, 063; all slots);
   `CONST_VALUE_MATERIAL_ITEM_LIMIT`, `CONST_VALUE_WEAPON_ITEM_LIMIT`,
@@ -1326,3 +1329,6 @@ In-game checks:
   `DungeonRosterRow` (`DungeonRosterConfigData`, 1 7.2 row, required) in `DungeonTables.rosters`,
   `openTimeStr` through the tower's `local_time`; the minimal pack carries one row. Tests: a 7.2
   row and the fixture and real pack loads.
+- [11-21-2026] (23:31:17) On `feat/script-world-records-bindings`: `GadgetChainRow` (`GadgetChainExcelConfigData`,
+  11 7.2 rows, required) in `GadgetTables.chains`; the minimal pack carries two rows. Tests: the
+  row, the fixture and the real pack loads.
