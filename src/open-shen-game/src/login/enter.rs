@@ -9,8 +9,10 @@ use open_shen_ecs::prelude::{
 };
 use open_shen_player_core::avatar;
 use open_shen_player_core::basic::time::TickPivot;
+use open_shen_proto::Packet;
 use open_shen_proto::game::{
-    DoSetPlayerBornDataNotify, JoinPlayerFailNotify, LanguageType, PlayerLoginReq, PlayerLoginRsp,
+    DoSetPlayerBornDataNotify, JoinHomeWorldFailNotify, JoinPlayerFailNotify, LanguageType,
+    PlayerLoginReq, PlayerLoginRsp,
 };
 use open_shen_transport::HotfixConfig;
 use open_shen_types::{
@@ -273,15 +275,25 @@ fn enter_or_await_born(
     }
 }
 
-/// A player target that fell back; a home's failure is not answered here.
-fn join_fail(transfer: &TransferEntry) -> Option<JoinPlayerFailNotify> {
-    match (transfer.target, &transfer.enter) {
-        (Target::Player(_), TransferEnter::Fallback(retcode)) => Some(JoinPlayerFailNotify {
+/// A transfer that fell back to the own world: `JoinPlayerFailNotify`, or the home's notify.
+fn join_fail(transfer: &TransferEntry) -> Option<Packet> {
+    let TransferEnter::Fallback(retcode) = transfer.enter else {
+        return None;
+    };
+    let notify = match transfer.target {
+        Target::Player(_) => JoinPlayerFailNotify {
             retcode: retcode.0,
             ..JoinPlayerFailNotify::default()
-        }),
-        _ => None,
-    }
+        }
+        .into(),
+        Target::Home(owner) => JoinHomeWorldFailNotify {
+            target_uid: owner.0,
+            retcode: retcode.0,
+            ..JoinHomeWorldFailNotify::default()
+        }
+        .into(),
+    };
+    Some(notify)
 }
 
 /// The burst, `join_fail`, then `PlayerEnterSceneNotify`; only the burst without world-scene.
@@ -289,14 +301,14 @@ pub(crate) fn burst_and_enter(
     world: &mut World,
     registry: &Registry,
     player: Entity,
-    join_fail: Option<JoinPlayerFailNotify>,
+    join_fail: Option<Packet>,
     call: EnterCall,
 ) -> Result<(), Retcode> {
     registry.run_login_burst(world, player);
     if let (Some(notify), Some(uid)) = (join_fail, world.get::<PlayerUid>(player).copied()) {
         world
             .resource_mut::<Outbox>()
-            .send(Recipient::Player(uid.0), notify);
+            .send_packet(Recipient::Player(uid.0), notify);
     }
     if !registry
         .plugins()
@@ -442,6 +454,23 @@ mod tests {
                 _ => {}
             }
         }
+    }
+
+    #[test]
+    fn a_home_transfer_that_fell_back_names_the_home_in_its_fail_notify() {
+        let transfer = TransferEntry {
+            target: Target::Home(open_shen_types::Uid(10002)),
+            role: open_shen_ecs::prelude::WorldRole::Guest,
+            enter: TransferEnter::Fallback(Retcode::HOME_PLAYER_FULL),
+        };
+
+        let notify = join_fail(&transfer);
+
+        let Some(Packet::JoinHomeWorldFailNotify(notify)) = notify else {
+            panic!("no home fail notify");
+        };
+        let expected = (10002, Retcode::HOME_PLAYER_FULL.0);
+        assert_eq!((notify.target_uid, notify.retcode), expected);
     }
 
     #[tokio::test(start_paused = true)]
