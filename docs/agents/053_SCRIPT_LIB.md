@@ -2476,6 +2476,7 @@ official `Scene::getOwnPlayer`, the frame's `owner_uid` in the world; "the rogue
   `card_gacha_is_minus_one_with_the_activity_and_without_the_frames_group`,
   `curse_and_trap_answer_0_with_the_activity_in_a_dungeon`,
   `curse_and_trap_are_minus_one_outside_a_dungeon_or_without_the_activity`,
+  `curse_trap_and_gacha_answer_0_without_the_scene_owner_where_the_rest_fail`,
   `the_rogue_diary_calls_answer_the_not_running_values`.
 - In-game, on `roguelike.rs` in the crate's `INDEX.md`: the trap of test dungeon 2110 (scene
   50055, group 250055016), the only 7.2 placement of a `RogueDungeon_Gadget` trap; it waits on a
@@ -3717,3 +3718,6 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-22-2026] (04:55:32) Built batch 17 on `feat/script-roguelike-rogue-diary-bindings`,
   tests seen failing first: `roguelike.rs` and the eleven catalogue rows; no in-game check run
   (none is reachable).
+- [11-22-2026] (05:25:40) Batch 17 review fixes: a test for the owner-less 0 of the curse, trap
+  and gacha names, seen failing against a `NoPlayer` that propagates; 079's roguelike entry
+  records the dungeon per level from `PlayerEnterSceneNotify`.
