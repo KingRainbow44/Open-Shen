@@ -78,7 +78,7 @@ message VintageDetailBin {
   bool is_content_closed = 3;
 }
 
-// `ActivityRecordBin.detail` of a luminance stone challenge; official `LuminanceStoneChallengeScheduleBin`.
+// A luminance stone record's detail; official `LuminanceStoneChallengeScheduleBin`.
 message LuminanceDetailBin {
   uint32 current_stage_id = 1;
   bool is_final_gallery_complete = 2;
