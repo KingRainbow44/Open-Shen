@@ -1002,9 +1002,12 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 
 - [ ] Resources: the embryo hash golden test against 003's `AbilityHash::of` (needs one captured
   `AbilityControlBlock`).
-- [ ] Resources: `LocalId` encode and decode tests, then the type.
-- [ ] Resources: `ConfigAbility`, `ConfigModifier`, site numbering tests on small inline configs,
+- [x] Resources: `LocalId` encode and decode tests, then the type. Built:
+  `crates/open-shen-resources/src/binout/ability.rs`.
+- [x] Resources: `ConfigAbility`, `ConfigModifier`, site numbering tests on small inline configs,
   then the loader into `AbilityConfigs`; load all of 7.2 in an ignored test and record the counts.
+  Built: `crates/open-shen-resources/src/binout/ability.rs` and `ability/site.rs`; the real-pack
+  counts are pinned in `tests/load.rs`, run under `OPEN_SHEN_TEST_PACK` rather than ignored.
 - [ ] Resources: transcribe the 3.4 nested list field order (8 action types, 88 mixin types) from
   the generated `foreachMember` functions into the table in `binout/ability.rs`; recover the field
   order of the 7.2 types the table lacks from the 7.2 client's config classes and mark each as
@@ -1013,25 +1016,37 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   where they disagree.
 - [ ] Identify the 7.2 dungeon ability list among the obfuscated `defaultAbilities` keys from the
   7.2 data and client; record the key in 018's rename table.
-- [ ] Create `crates/open-shen-world-ability` (Cargo.toml, `lib.rs`), add to `crates/INDEX.md`.
-- [ ] `values.rs` and `key.rs`: tests, then implementation (with 045's `DynamicFloat`).
-- [ ] Resources: `AbilityState`, `AbilityKey`, `key_hash` in `binout/ability.rs`, and
-  `ConfigEntity` in `binout/entity.rs` with a fixture per config kind.
+- [x] Create `crates/open-shen-world-ability` (Cargo.toml, `lib.rs`), add to `crates/INDEX.md`.
+  Built: `crates/open-shen-world-ability/src/lib.rs`, listed in `crates/INDEX.md`.
+- [x] `values.rs` and `key.rs`: tests, then implementation (with 045's `DynamicFloat`). Built:
+  `crates/open-shen-world-ability/src/values.rs`; `lib.rs` re-exports `AbilityKey` and `key_hash`,
+  so there is no `key.rs`.
+- [x] Resources: `AbilityState`, `AbilityKey`, `key_hash` in `binout/ability.rs`, and
+  `ConfigEntity` in `binout/entity.rs` with a fixture per config kind. Built:
+  `crates/open-shen-resources/src/binout/{ability,entity}.rs`.
 - [ ] Resources: `ConfigEntity` (`binout/entity.rs`) reads `entityTags.initTags` from
   `ConfigGadget` and `ConfigMonster`, test-first on an inline config, for 048 and 049 to insert
   into 045's `EntityTags` at spawn without a notify.
 - [x] Resources: `Stacking` is not read. The official 3.4 gameserver reads no modifier `stacking`
   (only `PileValue`'s stack method), and the client owns stacking (11-20-2026 17:43:52 entry).
-- [ ] `grant.rs` tests on `GrantedAbilities` and `GrantedTalents`, then `sync_granted_abilities`.
-- [ ] `instance.rs`, `modifier.rs`, `state.rs`, `props.rs`: tests, then implementation.
-- [ ] `invoke.rs`, `meta.rs`: tests per row, then the handlers (server-executed path calls 045's
-  registry; until 045 lands every site is forward-only).
-- [ ] `init.rs`, `sync.rs`: tests, then implementation; hand `ability_sync_state` to 039, 040, 041.
-- [ ] `team.rs`, `group.rs`: tests, then implementation; register `init_server_entity_abilities`
-  in `InfoHooks::spawned`; hand `set_allow_use_skill` to 053 for `SetIsAllowUseSkill` (M3).
+- [x] `grant.rs` tests on `GrantedAbilities` and `GrantedTalents`, then `sync_granted_abilities`.
+  Built: `crates/open-shen-world-ability/src/grant.rs`.
+- [x] `instance.rs`, `modifier.rs`, `state.rs`, `props.rs`: tests, then implementation. Built:
+  `crates/open-shen-world-ability/src/{instance,modifier,state,props}.rs`; the state tests live in
+  `modifier.rs`.
+- [x] `invoke.rs`, `meta.rs`: tests per row, then the handlers (server-executed path calls 045's
+  registry; until 045 lands every site is forward-only). Built:
+  `crates/open-shen-world-ability/src/{invoke,meta}.rs`.
+- [x] `init.rs`, `sync.rs`: tests, then implementation; hand `ability_sync_state` to 039, 040, 041.
+  Built: `crates/open-shen-world-ability/src/{init,sync}.rs`, on 039's `InfoHooks`.
+- [x] `team.rs`, `group.rs`: tests, then implementation; register `init_server_entity_abilities`
+  in `InfoHooks::spawned`; hand `set_allow_use_skill` to 053 for `SetIsAllowUseSkill` (M3). Built:
+  `crates/open-shen-world-ability/src/{team,group}.rs`, `lib.rs` registers the spawned hook,
+  `crates/open-shen-script-world-ability/src/skill.rs` binds `SetIsAllowUseSkill`.
   - [x] Resources: `AbilityGroupTable` from `BinOutput/AbilityGroup`, read by 056's
     `SkillDepot` writer.
-- [ ] Tell 056 the `SkillDepot` and `Talent` grant order step 1 relies on.
+- [x] Tell 056 the `SkillDepot` and `Talent` grant order step 1 relies on. Done:
+  `docs/agents/056_PLAYER_AVATAR.md` follows official `foreachMyTalent` order (11-20).
 - [ ] `crates/open-shen-world-ability/INDEX.md` with the in-game items; run the full gate.
 
 ## Open questions
@@ -1593,3 +1608,13 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `tryRefreshAbilityGroup`; a name the pack lacks warns once per world
   (`079#gallery-and-activity-ability-groups`). Test `a_list_of_groups_refreshes_each_avatar_once`,
   seen failing on `todo!()` first.
+- [11-22-2026] (11:07:40) Task boxes synced with main, each tick naming its file: `LocalId`, the
+  `ConfigAbility` loader, `AbilityState` and `ConfigEntity`
+  (`crates/open-shen-resources/src/binout/`), the crate, `values.rs`, `grant.rs`, `instance.rs` to
+  `props.rs`, `invoke.rs` and `meta.rs`, `init.rs` and `sync.rs`, `team.rs` and `group.rs`
+  (`crates/open-shen-world-ability/src/`), and the 056 grant order. Left open: the embryo hash
+  golden test (its vectors come from the formula, not a capture); the nested list task, since
+  7.2-only types are numbered in key order and none is recovered from the 7.2 client or listed as
+  unrecoverable; the captured local id bring-up; the 7.2 dungeon ability key (`DGMMHCBBEJK` is still
+  only a candidate); `entityTags.initTags`, which `binout/entity.rs` does not read; the `INDEX.md`
+  task, since the full gate was not run for this sync. Docs only.

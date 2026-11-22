@@ -903,12 +903,15 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   `delete_blocks`, the dead-letter methods, the moving `trim_offline_ops` and `gacha_records` with
   `since`, then migration `0004_offline_op_request` for both backends and the store methods (with
   015's `0006_offline_op_dead`).
-- [ ] `convert.rs`: validation tests with `todo!()` bodies, watch them fail, implement.
+- [x] `convert.rs`: validation tests with `todo!()` bodies, watch them fail, implement. Built:
+  `src/open-shen-dbgate/src/convert.rs`.
 - [x] `lanes.rs`: ordering, full-lane and supersede tests on paused time, then `Lanes` and
   `SupersedeTable`.
 - [x] `paging.rs`: tests, then the cursor rules.
-- [ ] `ops.rs`: the integration suite red, then each operation until green.
-- [ ] `purge.rs`: purge tests on paused time, then the task.
+- [x] `ops.rs`: the integration suite red, then each operation until green. Built:
+  `src/open-shen-dbgate/src/ops.rs`, `tests/ops.rs`.
+- [x] `purge.rs`: purge tests on paused time, then the task. Built:
+  `src/open-shen-dbgate/src/purge.rs` (on real time, see 11-16).
 - [x] `service.rs` and `run`: service tests on the in-process broker, then the serve loop,
   presence, drain and the metrics.
 - [x] `R.dbgate.multi.{load,save,delete}` over 036's store methods: convert and service tests
@@ -1035,3 +1038,5 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   multi's plain mail send to a player allocated a uid but never saved succeeds as official.
   `player.find` drops multi from its callers, since multi no longer calls it. The service test
   was seen failing on `todo!()` first. No in-game check here (036 holds the mail one).
+- [11-22-2026] (11:03:25) Task boxes synced with main: `convert.rs`, `ops.rs` and `purge.rs` ticked,
+  each built under `src/open-shen-dbgate/`. Docs only.

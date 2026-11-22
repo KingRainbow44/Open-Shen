@@ -900,7 +900,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [x] 017 rows: `MonsterRow` additions, `MonsterAffixRow`, `NpcRow`, `WorldLevelRow`,
   `MonsterMultiPlayerRow`, with parse tests.
 - [x] `affix_list` (in `monster/mod.rs`): pure test, then the function.
-- [ ] `monster/affix.rs` `affix_abilities` (044).
+- [x] `monster/affix.rs` `affix_abilities` (044). Built in 044 instead:
+  `crates/open-shen-world-ability/src/grant.rs` `init_monster_abilities` adds the affix abilities,
+  so there is no `affix.rs`.
 - [x] `level.rs`: the world level adjusted group spawn level through 042's formula.
 - [x] `level.rs`: 050's scene revise level, `SceneReviseLevel`, in place of `SpawnLevelOverride`
   and `LevelPolicy`.
@@ -948,7 +950,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] Weapons follow their monster's authority: `spawn_monster`'s weapons start on the monster's
   peer as created ones do, and every weapon moves with the monster (official
   `Monster::onAuthorityChangedToPeerID`). Today a spawned weapon is held by the host.
-- [ ] Tell 059 that the kill event is `MonsterDied`.
+- [x] Tell 059 that the kill event is `MonsterDied`. Done: `docs/agents/059_QUEST_HANDLERS.md` names
+  049's `MonsterDied`.
 - [x] 046's `SpawnSource::ScriptMonster`: script spawns raise `ANY_MONSTER_LIVE` with `param2`
   1 (tides too) and carry their born type; test first.
 - [x] 018's environment zones and the `CreateMonsterFaceAvatar` placement, once the
@@ -1437,3 +1440,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   - Unit tests: the describe row by type id, the lab rows, `group_names` (describe title and lab
     pick, script values winning, no describe giving 0). In-game: the Eye of the Storm at the
     Windwail Highland statue shows its name.
+- [11-22-2026] (11:08:38) Task boxes synced with main: the affix abilities task (built in
+  `crates/open-shen-world-ability/src/grant.rs` `init_monster_abilities`, no `monster/affix.rs`) and
+  the 059 `MonsterDied` note ticked. Left open: `death.rs` M3, since
+  `crates/open-shen-world-gadget/src/monster/death.rs` still has no monster controller `OnDie` (step
+  4); the level cap, `aibeta.friendliness`, subfield limits, weapon props and authority, and
+  `entityTags.initTags`, none built. Docs only.

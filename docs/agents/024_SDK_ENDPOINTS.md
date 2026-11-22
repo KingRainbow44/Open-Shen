@@ -967,7 +967,8 @@ files:
 - [x] Wire the history page: `[sdk] gacha_history_days` in 023's `SdkConfig`, the broker handed to
   the router, `HistoryPage::router` merged beside `http::router` in `lib.rs`'s `start` (agent:
   `SdkState` stays broker-free) and the `static_dir` override of `gacha_record.html`.
-- [ ] `WeaponRow.rank_level` in 017 under its rule, tests first.
+- [x] `WeaponRow.rank_level` in 017 under its rule, tests first. Built:
+  `crates/open-shen-resources/src/excel/weapon.rs`, pinned in `tests/load.rs`.
 - [ ] `item_label`, `page_lang` and the `pack_path` load in `start`, tests first (after
   `WeaponRow.rank_level` and 017's `NameIndex::name`); then `static/gacha_details.html` and the
   details route.
@@ -1040,3 +1041,7 @@ files:
 - [11-21-2026] (10:35:24) `t_price` is now a one-element array: the 7.2 client's native sdk keeps
   `t_price[0]` and drops a tier whose `t_price` is an object, which had left every recharge product
   unpriced. The client asks for the tiers only after 064's `PlayerRechargeDataNotify`.
+- [11-22-2026] (11:05:53) Task boxes synced with main: `WeaponRow.rank_level` ticked
+  (`crates/open-shen-resources/src/excel/weapon.rs`). Left open: `item_label`, `page_lang`, the
+  `pack_path` load and `static/gacha_details.html` (not built, an M8 task with 063), and the
+  endpoint sweep and in-game runs. Docs only.

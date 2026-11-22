@@ -2833,14 +2833,16 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `IsGroupDead`, `RecoverDeadGroup`, `IsGroupRegisteredInCurScene`, `GetCurTriggerCount`,
   `CheckIsInGroup`, `GetGroupSuite`, the three group temp value calls, `CreateGroupTrigger`, and
   `Scene::findGroup` loading for by-group calls and `ExecuteGroupLua`.
-- [ ] Stage 1 challenge class with 047.
+- [x] Stage 1 challenge class with 047. Built: `crates/open-shen-script/src/fns/challenge.rs`.
 - [x] Flow suite calls, logic state calls and `GoBackGroupSuite` in `fns/group.rs`, tests first.
 - [x] The gadget crate's by-group calls load a registered group (`load_group_or_own`,
   `load_group_in_scene`); 1 test, seen failing first.
 - [x] Persistent `CreateMonster` through 046's `persistent_extra`; 1 test, seen failing first.
-- [ ] Stage 1 `BeginCameraSceneLook` and its template variant (delayed sends, `look_configid`),
-- [ ] Stage 1 challenge class with 047, flow suites with 046's flow groups (019 `io_type` and
-  `suite_disk`).
+- [x] Stage 1 `BeginCameraSceneLook` and its template variant (delayed sends, `look_configid`),
+  Duplicate of the ticked line below; built in `crates/open-shen-script/src/fns/client.rs`.
+- [x] Stage 1 challenge class with 047, flow suites with 046's flow groups (019 `io_type` and
+  `suite_disk`). Built: `crates/open-shen-script/src/fns/challenge.rs` and the flow suite calls in
+  `fns/group.rs`.
 - [x] Stage 1 `BeginCameraSceneLook` and its template variant (delayed sends, `look_configid`),
   `sendShowCommonTipsToClient` and `sendCloseCommonTipsToClient`.
 - [x] The other buildable catalogue-M2 names: `ShowClientGuide`, `ShowClientTutorial`,
@@ -3820,3 +3822,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   calls and `CreateFoundation` in `tower_defense.rs`, the chess calls and `CreateFoundations` on
   official's failure, the catalogue's fallbacks. Tests seen failing first. No in-game check: no
   7.2 script inits a mechanicus or chess play (079#tower-defense-controller-scripts).
+- [11-22-2026] (11:09:38) Task boxes synced with main: the three stale duplicate stage 1 lines
+  ticked (the challenge class in `crates/open-shen-script/src/fns/challenge.rs`, flow suites in
+  `fns/group.rs` over 019's `io_type` and `suite_disk`, and the cut-off `BeginCameraSceneLook` copy,
+  built in `fns/client.rs`). Left open: the stage 1 bindings box, since four catalogue-M2 names stay
+  blocked (see the M2 notes); the per-provider skeleton task, which runs as each provider is needed;
+  the "Unbuilt names by milestone" table is stale for its M5 and M7 rows and is not a task box, so
+  it is left to this plan's owner. Docs only.

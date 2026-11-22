@@ -738,8 +738,9 @@ spawn command to have entities to see):
 
 ## Tasks
 
-- [ ] Overlay row type and loader in `open-shen-resources` (`VisionRows`) with a fixture; seed
-  file noted for 018.
+- [x] Overlay row type and loader in `open-shen-resources` (`VisionRows`) with a fixture; seed
+  file noted for 018. Built: `crates/open-shen-resources/src/server/vision.rs`; 018 records the
+  `VisionLevel` seed (11-18).
 - [x] `vision.rs`: tests, then levels, specs, `VisionTable`, `Visibility`.
 - [x] `cell.rs`: tests, then `Cell`, `CellRect`, `cell_of`.
 - [x] `sight.rs`: tests, then `SceneSight` grid and room variants; wire into 039's scene spawn.
@@ -868,3 +869,6 @@ spawn command to have entities to see):
   them back. `reset_view` keeps the switch (official `resetPlayerViewMgr`), `leave_scene` drops
   `GroupVisionTypes` so a new scene starts with it on (official's new `PlayerViewMgr` in
   `setCurScene`). Tests seen failing first. Not run in-game.
+- [11-22-2026] (11:05:53) Task boxes synced with main: the `VisionRows` overlay task ticked
+  (`crates/open-shen-resources/src/server/vision.rs`, seeded as `Server/VisionLevel.json` per 018).
+  Docs only.

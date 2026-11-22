@@ -1325,3 +1325,8 @@ None.
   `DungeonCondEndMultistagePlay`; `apply_input` is public, fed by 051's mechanicus play end.
   Tests `an_end_multistage_play_condition_needs_its_group_and_play_index` and
   `a_pass_row_reads_the_end_multistage_play_params`, seen failing first.
+- [11-22-2026] (11:14:15) Task box sync with main, nothing ticked: the `entry.rs` quest dungeon and
+  roster task stays open. Quest dungeons are built (`crates/open-shen-world-dungeon/src/entry.rs`
+  `quest_dungeons`), but no scene point reads `dungeonRosterList` and `entrance_list` never calls
+  player-core's `roster_dungeons` (`crates/open-shen-player-core/src/dungeon_records/roster.rs`), so
+  a roster point lists no roster dungeons. Docs only.

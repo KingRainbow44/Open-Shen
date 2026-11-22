@@ -766,10 +766,15 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 - [ ] 017 rows for map area and the constants above.
 - [x] `team/facts.rs`: `WorldFacts` and `FieldAvatars` are built; hand 032 the fact writer
   contract for both.
-- [ ] `team/presets.rs`: tests, then presets, `init_first_team`, rename and backups; at M4 the
-  custom team requests and `CustomTeamListNotify` once their messages are in base.
+- [x] `team/presets.rs`: tests, then presets, `init_first_team`, rename and backups; at M4 the
+  custom team requests and `CustomTeamListNotify` once their messages are in base. Built:
+  `crates/open-shen-player-core/src/team/presets.rs` and `team/mod.rs`; 7.2 has no custom team
+  messages, its custom teams are the backup teams (11-19).
 - [x] `team/active.rs`: tests, then mode resolution and the co-op team.
-- [ ] `team/active.rs`: overrides; hand 032 `check_choose` and `choose`.
+- [x] `team/active.rs`: overrides; hand 032 `check_choose` and `choose`. Built as `TeamMode` in
+  `crates/open-shen-player-core/src/team/active.rs` (specified, quest lock, co-op, preset) with
+  trial avatars appended, not an override stack (11-20); `src/open-shen-game/src/seam/team.rs` calls
+  `choose_team`.
 - [x] `team/resonance.rs`: pure tests, then `rebuild` (needs 056's `talent_cfg`).
 - [x] `team/lock.rs`, `team/counters.rs`: tests, then code.
 - [ ] Insert `TeamCounterAvatars::from_tables` in `init_world`.
@@ -1191,3 +1196,10 @@ None.
   preset after an empty one.
 - [11-22-2026] (04:36:32) `specified::set_scene_team` built as designed above; its test seen
   failing on `todo!()` first.
+- [11-22-2026] (11:11:42) Task boxes synced with main: `team/presets.rs` and the `team/active.rs`
+  overrides ticked (`crates/open-shen-player-core/src/team/{presets,active}.rs`). Left open: the
+  017 task, since `MapAreaRow` is built (`crates/open-shen-resources/src/excel/scene.rs`) but
+  nothing reads `CONST_VALUE_INIT_TEAM_AVATAR`;
+  `TeamCounterAvatars::from_tables` is still never inserted; 048 does not call the weekly boss
+  predicate; `can_multi_enter` is not built; the gadget chain consumers (only 053's `fns/chain.rs`
+  calls `set_chain_level`); the persist and full gate task. Docs only.
