@@ -513,7 +513,7 @@ impl Harness {
             .insert(DungeonScene::new(def, OWNER, None));
     }
 
-    /// Group 9's seal gadget, or its plain one for any other config id.
+    /// Group 9's spawned gadget: 91 the seal, 92 plain, 93 the foundation outside the suite.
     pub fn gadget(&self, config_id: ConfigId) -> Entity {
         open_shen_world_group::member(
             &self.world,
