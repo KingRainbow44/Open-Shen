@@ -1019,8 +1019,9 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [ ] Recover the post-3.4 types in the work list order: for each, record the evidence in its
   catalog row, write its test, add the `Recovered` entry and its in-game item; list in this plan
   every type found ambiguous, with why.
-  - [x] `UNLOCK_MIRROR_AVATAR_TEAM` and `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` in `exec/trial.rs`;
-    `LOCK_MIRROR_AVATAR_TEAM` not recovered (Progress 11-22 11:57:52).
+  - [ ] `LOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_MIRROR_AVATAR_TEAM` and
+    `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`: ambiguous, none recovered (Progress 11-22 11:57:52 and
+    18:19:34).
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
 - [ ] Record the in-game items; full gate.
 
@@ -1807,30 +1808,33 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [11-22-2026] (11:57:52) Mirror team execs design on `feat/player-quest-mirror-avatar-team`.
   None of the four is in the 3.4 code; the 7.2 data (`BinOutput/Quest`, the accept overlay) is
   the only evidence, and it does not say how a mirror team is lent:
-  - `LOCK_MIRROR_AVATAR_TEAM` (14 uses, all finish execs, 12 mains): `params[0]` a `;` list of
-    `,` lists of `TrialAvatarExcelConfigData` ids, one list per traveler (10031 and 10527 lead the
-    boy's list, 10032 and 10528 the girl's: avatars 10000005 and 10000007), or `0`; then two or
-    three numbers (`1,3`, `0,1,3`, `1,1,3`, `0,0,1`, `2,3`) whose roles no data fixes, and one use
-    with only `['0']`. Whether it lends trial avatars, snapshots of the player's own formal
-    avatars (7.2 `MirrorAvatarInfo.copy_from_avatar_type`), or lets the player pick, and which
-    `SnapshotKind` a quest mirror carries, are server behaviour. Not recovered: no entry, its
-    mains stay blocked; `079#post-34-quest-talk-and-watcher-server-types` records the capture
-    that would settle it.
+  - `LOCK_MIRROR_AVATAR_TEAM` (14 uses, all finish execs, 12 mains): `params[0]` is `0` (5
+    uses), one `,` list of `TrialAvatarExcelConfigData` ids (5), or two `;`-split lists (4) that
+    differ only in the traveler's trial id (10031, 10527 or 10060 in the first, avatar 10000005;
+    10032, 10528 or 10061 in the second, avatar 10000007). Then numbers whose roles no data fixes:
+    `1,3` (3 uses), `0,1,1` (3), `0,1,3` (2), `0,0,3` (2), `1,1,3`, `0,0,1` and `2,3` (1 each),
+    and one use (7602807) with only `['0']`. Whether it lends trial avatars, snapshots of the
+    player's own formal avatars (7.2 `MirrorAvatarInfo.copy_from_avatar_type`), or lets the
+    player pick, and which `SnapshotKind` a quest mirror carries, are server behaviour. Not
+    recovered: no entry, its mains stay blocked;
+    `079#post-34-quest-talk-and-watcher-server-types` records the capture that would settle it.
   - `LOCK_DUNGEON_MIRROR_AVATAR_TEAM`: no use in the 7.2 data. Not built.
-  - `UNLOCK_MIRROR_AVATAR_TEAM` (1,106 uses in 183 mains: 833 fail execs, 591 of them beside
-    `ROLLBACK_QUEST`, and 273 finish execs; never a param): only 12 of its mains hold a
-    `LOCK_MIRROR_AVATAR_TEAM`, no accept row's begin exec locks one, and no main uses it beside
-    `LOCK_AVATAR_TEAM`, `UNLOCK_AVATAR_TEAM` or a `_AND_LOCK_TEAM` grant, so it releases the
-    mirror team its own lock lent and nothing else (3.4 sibling `UNLOCK_AVATAR_TEAM`).
+  - `UNLOCK_MIRROR_AVATAR_TEAM` (1,106 uses in 183 mains: 833 fail execs, 773 of them in a
+    fail list that also holds `ROLLBACK_QUEST`, and 273 finish execs; never a param): only 12 of
+    its mains hold a `LOCK_MIRROR_AVATAR_TEAM`, no accept row's begin exec locks one, and no main
+    uses it beside `LOCK_AVATAR_TEAM`, `UNLOCK_AVATAR_TEAM` or a `_AND_LOCK_TEAM` grant. Read
+    then as releasing the mirror team its own lock lent (3.4 sibling `UNLOCK_AVATAR_TEAM`); the
+    review at 18:19:34 found the data against that.
   - `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` (27 uses in 14 mains, 15 finish and 12 fail execs):
     `params[0]` a `DungeonExcelConfigData` id, releasing that dungeon's mirror team: 1345 (8
     uses), 1322, 1347 and 1349 are `DUNGEON_BIGWORLD_MIRROR`, 1321, 1333 to 1335 and 2222
     `DUNGEON_PLOT`, 1338 `DUNGEON_SUMMON_BATTLE_QUEST`, and one use names boss dungeon 133.
-  - Agent pick, as `UNLOCK_AVATAR_TEAM` before the team lock existed (11-20 08:15:12): both
-    unlocks get a `Recovered` entry in `exec/trial.rs` that releases nothing, because nothing on
-    this server lends a mirror team while both locks are unrecovered; the dungeon one still reads
-    `params[0]`, a bad or missing id failing the exec. The ordinary quest team lock is left alone.
-    Whoever recovers a lock extends its unlock over 056's `mirror::remove_kind`.
+  - Agent pick, reversed at review (18:19:34), as `UNLOCK_AVATAR_TEAM` before the team lock
+    existed (11-20 08:15:12): both unlocks get a `Recovered` entry in `exec/trial.rs` that
+    releases nothing, because nothing on this server lends a mirror team while both locks are
+    unrecovered; the dungeon one still reads `params[0]`, a missing or non-numeric one failing
+    the exec, the id unchecked against `DungeonExcelConfigData`. The ordinary quest team lock is
+    left alone. Whoever recovers a lock extends its unlock over 056's `mirror::remove_kind`.
   - Tests (`exec/trial.rs`): `unlock_mirror_avatar_team_leaves_the_quest_team_lock_alone` and
     `unlock_dungeon_mirror_avatar_team_reads_the_dungeon_and_changes_nothing`; `cond.rs`'s
     `RECOVERED_EXECS` gains both. In-game: a step whose fail or finish exec runs the unlock,
@@ -1864,3 +1868,20 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   branch): mains blocked by an unsupported type 754 -> 650, startable mains 104 -> 104, since
   every main they unblock still lacks accept data. In-game: 10011's step 1001115, accepted past
   the gate, whose only finish exec is the unlock.
+- [11-22-2026] (18:19:34) Mirror team review fixes on `fix/player-quest-mirror-team-review`, by
+  the rule above (two readings fit, so not recovered) and the `UNLOCK_AVATAR_TEAM_V2` precedent
+  (11-20 08:15:12):
+  - Not recovered, each with two readings left: `UNLOCK_MIRROR_AVATAR_TEAM` (releases the team
+    its own main lent, or any the player still holds, whoever lent it: 171 of its 183 mains hold
+    no `LOCK_MIRROR_AVATAR_TEAM`, 6017 and 15037 among them, which finish with an unlock at
+    601709 and 1503716 after 6016 and 15036 lent one, though both also unlock their own at
+    601615 and 1503604; 6016 unlocks in fail execs from 601607 on, before its first lock at
+    601623), `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` (its lock, `LOCK_DUNGEON_MIRROR_AVATAR_TEAM`, has
+    no 7.2 use, so what it holds and for how long is unread). Their `Recovered` entries,
+    functions and tests in `exec/trial.rs`, their `RECOVERED_EXECS` rows in `cond.rs` and the
+    10011 in-game item are removed; their mains are blocked again.
+  - Client evidence cannot settle them: an exec runs only on the server (official
+    `Quest::execAction`), so the 7.2 client holds the type names and its handling of the
+    resulting notifies, not the effect. Its code was not examined on either branch; the 079
+    capture settles all three.
+  - 058's "Lent avatars" now notes the cross-main release against its pop at parent end.

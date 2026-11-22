@@ -111,6 +111,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/script-death-zones-bindings`).
 - [11-22-2026] (11:57:52) A dated line under the post-3.4 quest types entry: the capture that
   would recover `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`).
+- [11-22-2026] (18:19:34) A dated line under the post-3.4 quest types entry: the mirror team
+  unlocks are unrecovered too (059, `fix/player-quest-mirror-team-review`).
 
 ## Entries
 
@@ -650,6 +652,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `MirrorAvatarDataUpdateNotify` (down, unmapped), any request the client sends to pick a team,
   then the same at the `UNLOCK_MIRROR_AVATAR_TEAM` that ends it (`AvatarDelNotify`, down, 7646).
   Once with an account that owns the listed avatars and once without tells the numbers apart.
+- [11-22-2026] `UNLOCK_MIRROR_AVATAR_TEAM` and `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` are
+  unrecovered too (059, `fix/player-quest-mirror-team-review`). Record on through 6017's 601709
+  and 15037's 1503716, unlocks in mains that lend no team, to see whether one is still held.
 
 ### Random tasks and encounter quests
 
