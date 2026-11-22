@@ -37,7 +37,8 @@ The `player-core/teams` part: team presets and the active team written into the 
 - `lock.rs`: `QuestTeamLock` (unsaved, as official), `lock_avatar_ids` (official
   `lockTeamAvatarByQuest`: formal or stronger trial avatar per id, else the born avatar), its own
   lead, `lock_guids`, `unlock` (official `unlockTeamAvatarByQuest`: the first team avatar the
-  lead may switch to leads, through `lead_with`, in co-op too), `is_locked`.
+  lead may switch to leads, through `lead_with`, in co-op too), `is_locked`. A lock or unlock
+  drops a scene's `SpecifiedTeam`, as official replaces the scene team at once.
   - [ ] **In-game:** reach a quest step that locks the team; the field shows only the locked
     avatars, and the party setup screen refuses changes until the quest unlocks it.
   - [ ] **In-game:** 12026 step 1202605, then 1202606 (the trial removed before the unlock); the
@@ -70,7 +71,8 @@ The `player-core/teams` part: team presets and the active team written into the 
 - `specified.rs`: `SpecifiedTeam` (unsaved), `specified_avatars` (official
   `initEnterSceneAvatar`'s `specified_avatar_list` pick: each listed id's formal avatar in list
   order, cut to `max_specified_avatar_num`), `set_specified` (the pick leads `ActiveTeam` as
-  `TeamMode::Specified`, over a quest lock; none owned drops the list), `enter_scene` (world-scene's
+  `TeamMode::Specified`, over a quest lock held at entry; a later lock or unlock drops it; none
+  owned drops the list), `enter_scene` (world-scene's
   `joining` hook: the entered scene row's list, before the field is placed), `is_specified`.
   - [ ] **In-game:** with quest 35721 running and a full team, `tp 2252 216 -888 3` into dungeon
     2004 of quest 357 (scene 20020); the party shows only the traveler, and after leaving the

@@ -7,7 +7,7 @@ use tracing::warn;
 use super::active::write_active;
 use crate::avatar;
 
-/// Unsaved: each scene entry sets or drops it from the scene row.
+/// Unsaved: each scene entry sets or drops it, a quest lock or unlock drops it, as official.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct SpecifiedTeam {
     pub(crate) guids: Vec<Guid>,
@@ -190,5 +190,48 @@ mod tests {
         assert_eq!(active_avatars(&harness.world, player), [aether]);
         set_specified(&mut harness.world, player, &[], 0);
         assert_eq!(active_avatars(&harness.world, player), [other]);
+    }
+
+    #[test]
+    fn a_quest_lock_after_entry_replaces_the_specified_team() {
+        let mut harness = Harness::spawned();
+        let (_, other) = full_team(&mut harness);
+        let player = harness.player;
+        let other_guid = harness.world.get::<ObjectGuid>(other).unwrap().0;
+        set_specified(&mut harness.world, player, &TRAVELERS, 1);
+
+        lock::lock_guids(&mut harness.world, player, &[other_guid]).unwrap();
+
+        assert!(!is_specified(&harness.world, player));
+        assert_eq!(mode(&harness.world, player), TeamMode::QuestLock);
+        assert_eq!(active_avatars(&harness.world, player), [other]);
+    }
+
+    #[test]
+    fn a_quest_unlock_after_entry_brings_the_selected_team_back() {
+        let mut harness = Harness::spawned();
+        let (aether, other) = full_team(&mut harness);
+        let player = harness.player;
+        let aether_guid = harness.world.get::<ObjectGuid>(aether).unwrap().0;
+        lock::lock_guids(&mut harness.world, player, &[aether_guid]).unwrap();
+        set_specified(&mut harness.world, player, &TRAVELERS, 1);
+
+        assert!(lock::unlock(&mut harness.world, player));
+
+        assert!(!is_specified(&harness.world, player));
+        assert_eq!(active_avatars(&harness.world, player), [aether, other]);
+    }
+
+    #[test]
+    fn an_unlock_without_a_lock_keeps_the_specified_team() {
+        let mut harness = Harness::spawned();
+        let (aether, _) = full_team(&mut harness);
+        let player = harness.player;
+        set_specified(&mut harness.world, player, &TRAVELERS, 1);
+
+        assert!(!lock::unlock(&mut harness.world, player));
+
+        assert!(is_specified(&harness.world, player));
+        assert_eq!(active_avatars(&harness.world, player), [aether]);
     }
 }
