@@ -637,7 +637,8 @@ A region's plays are the `RegionSearch` rows whose `searchGroupId` is the `group
 `region_group_map` then `group_play_map`); 7.2 maps regions 3102001 and 3002001 (and three more)
 to play 1001. The plays themselves stay unbuilt: official opens one only through the server-only
 exec `NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH` (`079#activity-schedules-and-conditions`), so none
-is ever open and a progress add changes nothing. Test:
+is ever open and a progress add changes nothing; 053's search add still sends official's
+`RegionSearchNotify` with no plays. Test:
 `a_region_maps_to_the_plays_of_its_search_groups`.
 
 ### `group_link` (stage 3), world-owner scope

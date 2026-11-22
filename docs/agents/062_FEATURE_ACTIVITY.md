@@ -915,7 +915,8 @@ for calendar batches). Three `KINDS` entries, each official's class cut to what 
 
 `GetLunaRiteSacrificeNum` needs no kind: official counts the area's sacrifices, which only
 `LunaRiteSacrificeReq` adds, and 7.2 gives that request no command id (and drops
-`sacrifice_list` from `LunaRiteAreaInfo`), so every 7.2 answer is official's 0 (053).
+`sacrifice_list` from `LunaRiteAreaInfo`), so every 7.2 answer is official's 0 (053). The 7.2
+command id of `LunaRiteSacrificeReq`, if the client has one, is client recovery (009).
 
 ```rust
 // lantern_rite.rs
@@ -975,28 +976,31 @@ message VintageDetailBin {
   runs on `on_start`, `on_login` and `on_daily_refresh` (the last sends the record's
   `ActivityInfoNotify` when a stage opened), skipped once the content closed.
 - Opening a stage registers the groups of each of its presents not taken through 058's
-  `RegisterDynamicGroup` (scene 3, revise level 0, `InitSuite::Keep`, official
-  `registerGroups(groups, 0, 0)`). Official finds each group's scene; every 7.2 present group is
-  in scene 3 except present 14's second group 201004010 (scene 1004), whose registration the
-  seam refuses with a warning (agent pick). `on_login` registers the open stages' untaken
-  presents again, as the expedition does.
+  `RegisterDynamicGroup` (revise level 0, `InitSuite::Keep`, official
+  `registerGroups(groups, 0, 0)`), each in its own scene: 058's `WorldReads::group_scene`
+  (official `getGroupSceneMap` through `getSceneIdByGroupId`), scene 3 when it knows none. Every
+  7.2 present group is in scene 3 except present 14's second group 201004010 (scene 1004).
+  `on_login` registers the open stages' untaken presents again, as the expedition does.
 - `finish_present`: no row, a stage not open, or a present taken is refused. Then 055's
   `check_grant` of the row's `rewardId` with `VINTAGE_PRESENT` (`Grant(retcode)` keeps the
   present open, as official checks before it marks anything; an unresolved reward is
   `Grant(FAIL)`), `grant`, the present taken, the record's conds updated when its stage is now
   all taken (official `updateAllConds`), the record's `ActivityInfoNotify`, then its groups
-  through `UnregisterDynamicGroup` with `GroupUnload::WhenOutOfRange` (official
+  through `UnregisterDynamicGroup` with `GroupUnload::WhenOutOfRange`, one per scene (official
   `unregisterGroups(groups, false)`). Not sent: official's `VintagePresentFinishNotify`, which
   the base schema gives no command.
 - `on_settle` is official `closeContent`: the content closes and every open stage's untaken
-  presents' groups go through `UnregisterDynamicGroup` with `GroupUnload::Now`.
-- `cond`: `NEW_ACTIVITY_COND_FINISH_SEEK_PRESENT_STAGE` (57) holds when the stage in its first
-  param is open and all its presents are taken; other types fall to the base.
+  presents' groups go through `UnregisterDynamicGroup` with `GroupUnload::Now`, one per scene.
+- `cond`: `NEW_ACTIVITY_COND_FINISH_SEEK_PRESENT_STAGE` (57) holds when every param names a
+  stage with rows whose presents are all taken; no params, a param that is no stage id, or a
+  stage without rows is unmet (official walks every param); other types fall to the base.
 - `detail`: `VintageActivityDetailInfo` with `present_stage_map` (every stage of the rows, keyed
   by `openOrder`: `stage_id`, `is_open`, `is_finish`, and `present_level_map` keyed by the
   present's place in its stage, 1 up by present id, official's `present_index`, each with
-  `present_id`, `stage_id`, `is_open`, `is_finish`) and `is_content_closed`; `open_time` 0 and
-  the other maps empty.
+  `present_id`, `stage_id`, `is_open`, `is_finish`) and `is_content_closed`; each stage's
+  `open_time` is official `getBeginTimeByOpenDay` of the lowest `openDay` of its rows, in
+  seconds: the record's begin for day 1, else the reset starting that day (the begin's reset
+  day, then `openDay - 1` resets on). The other maps are empty.
 
 Luminance stone stages, state in `ActivityRecord.detail` as `LuminanceDetailBin`:
 
@@ -1017,6 +1021,9 @@ message LuminanceDetailBin {
   conds update and its `ActivityInfoNotify` goes out. Official reads the final stage from the
   overall row's scrambled 7.2 field (`CNHGHCHNFJL`, 5); the highest stage id stands in, equal on
   the 7.2 rows (agent pick, no client field read).
+- `on_login`, and `on_daily_refresh` before it sends: a record still at stage 0 (opened before
+  this kind existed, or its detail unreadable) while its content is open gets the lowest stage,
+  as `on_start` gives it; otherwise every finish would be refused as `NotCurrent`.
 - `on_settle`: the content closes. `on_daily_refresh`: the record's `ActivityInfoNotify`, as
   official.
 - `cond`: `CURRENT_LUMINANCE_STONE_CHALLENGE_STAGE` (49, current equals the first param),
@@ -1038,13 +1045,16 @@ Tests:
   `a_present_of_a_closed_stage_or_no_row_is_refused`,
   `a_full_bag_refuses_the_present_and_keeps_it_open`,
   `the_last_present_of_a_stage_meets_its_seek_cond`,
+  `the_seek_cond_needs_every_stage_it_names_taken`,
   `settling_closes_the_content_and_unloads_the_open_presents_now`,
+  `a_present_group_of_another_scene_registers_and_unloads_in_that_scene`,
   `the_detail_lists_every_stage_and_present`.
 - `luminance.rs`: `a_started_record_is_at_the_lowest_stage`,
   `finishing_the_current_stages_bundle_moves_to_the_next_stage`,
   `a_bundle_of_another_stage_or_no_stage_is_refused`,
   `the_final_stage_completes_the_final_gallery_once`,
-  `a_settled_record_refuses_the_finish`, `the_stage_conds_read_the_current_stage`.
+  `a_settled_record_refuses_the_finish`, `the_stage_conds_read_the_current_stage`,
+  `a_record_without_a_stage_gets_the_lowest_at_login`.
 
 ### Stub rule for world-side activity play
 

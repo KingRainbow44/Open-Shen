@@ -2340,17 +2340,18 @@ official `Scene::getOwnPlayer` (or `Group::getOwnerPlayer`, the same player): th
 | `GetLanternRiteValue` | `()` | the owner, 062's `opening_lantern_rite`, `lua_use_value` | the value; **0** without the owner or the activity (official `uint32_t`) |
 | `SetLanternRiteValue` | `(value)` | the same lookups, `set_lua_use_value` | 0; -1 without the owner or the activity |
 | `VintageFinishGroupByPresentId` | `(present_id)` | the frame's group (official `getGroupPtr`), the owner, `opening_vintage`, `finish_present` | 0; **-5** without the group; -1 without the owner, the activity, or for a refused present; a refused grant's retcode |
-| `TryFinishLuminanceStoneChallengeStage` | `(group_id)` | the scene, the frame's group, group 0 as the frame's, the owner, `opening_luminance`, 069's `bundle_of_group`, `finish_stage` | 0; -1 without any of them, for a group in no bundle, or a refused stage |
+| `TryFinishLuminanceStoneChallengeStage` | `(group_id)` | the frame's group (official `getGroupPtr`), then `group_id` as an id only (0 the frame's; it need not be loaded), the owner, `opening_luminance`, 069's `bundle_of_group`, `finish_stage` | 0; -1 without any of them, for a group in no bundle, or a refused stage |
 | `GetLunaRiteSacrificeNum` | `(area_id)` | nothing | 0: official's count of `LunaRiteSacrificeReq` sacrifices, which 7.2 cannot send (no command id), and its failure value |
-| `AddRegionSearchProgress` | `(region_id, progress_add)` | the owner, 069's `plays_of_region` | 0 for a region some region search play names; -1 without the owner or for any other region |
-| `AddRegionRecycleProgress` | `(region_id, progress_add)` | as above | as above |
+| `AddRegionSearchProgress` | `(region_id, progress_add)` | the owner, 069's `plays_of_region`, then an empty `RegionSearchNotify` to the owner's world | 0 for a region some region search play names; -1 without the owner or for any other region |
+| `AddRegionRecycleProgress` | `(region_id, progress_add)` | the owner, `plays_of_region` | as above; sends nothing, as official |
 
 - `TryFinishLuminanceStoneChallengeStage` looks the bundle up before the stage, both in
   official's `finishStage`; a closed content and a group in no bundle are both -1.
 - Region search plays are not built: official opens one only through a server-only activity
   exec (`NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH`, `079#activity-schedules-and-conditions`), so no
-  play is ever open and official's walk over the region's open plays adds nothing. Its
-  `RegionSearchNotify` after a search add would list no play, so none is sent. The two names
+  play is ever open and official's walk over the region's open plays adds nothing. A search add
+  still sends official `notifyToAllPlayer`'s `RegionSearchNotify` (no plays, the owner's uid) to
+  every player of the world; a recycle add sends nothing. The two names
   live in `open-shen-script-feature-exploration` beside 069's tables (agent pick: the plan
   survey named the activity crate).
 - `TryFinishLuminanceStoneChallengeStage` makes the activity crate depend on
@@ -2367,8 +2368,13 @@ official `Scene::getOwnPlayer` (or `Group::getOwnerPlayer`, the same player): th
   `vintage_finish_group_by_present_id_is_minus_one_without_the_activity_or_for_a_closed_stage`,
   `try_finish_luminance_stage_moves_the_stage_for_the_frames_group`,
   `try_finish_luminance_stage_is_minus_one_for_another_stage_or_no_bundle`,
+  `try_finish_luminance_stage_takes_an_unloaded_group_of_the_stage_by_id`,
+  `try_finish_luminance_stage_is_minus_one_without_the_frames_group`,
+  `vintage_finish_group_by_present_id_is_minus_five_without_the_frames_group`,
+  `vintage_finish_group_by_present_id_answers_a_refused_grants_retcode`,
   `luna_rite_sacrifice_num_is_0`. In exploration's `region_search.rs`:
-  `region_progress_is_0_for_a_searched_region_and_minus_one_otherwise`.
+  `region_progress_is_0_for_a_searched_region_and_minus_one_otherwise`,
+  `a_search_add_tells_the_world_and_a_recycle_add_does_not`.
 - In-game, on `bundle_play.rs` in the crate's `INDEX.md`: group 133108201's challenge worktop
   (scene 3) under a `SEA_LAMP_2_4` schedule with bundle 20104401 registered, the present chest of
   group 133002168 (scene 3) under a `VINTAGE` schedule open three days, and group 166001582's
