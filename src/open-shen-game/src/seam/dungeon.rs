@@ -4,22 +4,26 @@ use open_shen_ecs::prelude::*;
 #[cfg(feature = "feature-activity")]
 use open_shen_feature_activity::DungeonStart;
 use open_shen_player_core::avatar::avatar_info;
+use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::dungeon_records::{self, RunMode};
 use open_shen_player_core::intent::EnterDungeon;
 use open_shen_player_quest::event::QuestStateChanged;
-use open_shen_player_quest::state::QuestState;
+use open_shen_player_quest::state::{QuestBook, QuestState};
 use open_shen_proto::game::{
     DungeonCandidateTeamAvatar, DungeonCandidateTeamInfoNotify, DungeonCandidateTeamPlayerState,
     DungeonSettleNotify, PlayerEnterDungeonReq, PlayerEnterDungeonRsp,
 };
 use open_shen_types::{DungeonId, PointId, Retcode, Uid};
 use open_shen_world_dungeon::candidate::{self, MATCH_TYPE_REQUEST, MemberState};
+use open_shen_world_dungeon::entry::dungeon_exists;
 use open_shen_world_dungeon::{
     CandidateTeam, CandidateTeamChanged, DungeonOutcome, DungeonScene, DungeonSettled, EnterPlan,
     PassInput, check_enter, enter, pass_input,
 };
 use open_shen_world_scene::enter::ScenePresence;
 use tracing::debug;
+
+use super::dungeon_entry::live_start;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(player_enter_dungeon);
@@ -52,13 +56,12 @@ fn player_enter_dungeon(
     ctx: &HandlerCtx,
     req: PlayerEnterDungeonReq,
 ) -> PlayerEnterDungeonRsp {
-    let plan = plan_from(
-        world,
-        ctx.player,
-        DungeonId(req.dungeon_id),
-        PointId(req.point_id),
-    );
-    let retcode = match enter_checked(world, ctx.player, plan) {
+    let dungeon_id = DungeonId(req.dungeon_id);
+    let point_id = PointId(req.point_id);
+    let plan = plan_from(world, ctx.player, dungeon_id, point_id);
+    let entered = check_exists(world, ctx.player, dungeon_id, point_id)
+        .and_then(|()| enter_checked(world, ctx.player, plan));
+    let retcode = match entered {
         Ok(_) => Retcode::SUCC,
         Err(retcode) => {
             debug!(
@@ -74,6 +77,37 @@ fn player_enter_dungeon(
         point_id: req.point_id,
         ..PlayerEnterDungeonRsp::default()
     }
+}
+
+/// Official `onPlayerEnterDungeonReq`'s scene and row checks, then `checkDungeonExists`.
+fn check_exists(
+    world: &World,
+    player: Entity,
+    dungeon_id: DungeonId,
+    point_id: PointId,
+) -> Result<(), Retcode> {
+    let presence = world
+        .get::<ScenePresence>(player)
+        .ok_or(Retcode::NOT_IN_SELF_SCENE)?;
+    let data = &world.resource::<GameData>().0;
+    if data.dungeon().dungeons.get(dungeon_id).is_none() {
+        return Err(Retcode::FAIL);
+    }
+
+    let now = world.resource::<WallClock>().now();
+    let week_day = dungeon_records::week_day(now, *world.resource::<DailyRules>());
+    let book = world.get::<QuestBook>(player);
+    let started = |quest| live_start(book.and_then(|book| book.quest(quest)));
+    let exists = dungeon_exists(
+        data,
+        presence.scene_id,
+        point_id,
+        dungeon_id,
+        week_day,
+        started,
+    );
+
+    exists.then_some(()).ok_or(Retcode::NOT_FOUND_CONFIG)
 }
 
 /// A candidate team enters whole, then disbands without a notify, as official; gives the scene.
@@ -429,6 +463,35 @@ mod tests {
         let refused = enter_checked(&mut world, guest, plan);
 
         assert_eq!(refused, Err(Retcode::DUNGEON_CANNOT_ENTER_PLOT_IN_MP));
+    }
+
+    #[test]
+    fn an_entry_from_no_scene_is_not_in_self_scene() {
+        let world = world();
+        let owner = player(&world, OWNER);
+
+        let refused = check_exists(&world, owner, DUNGEON, PointId(1));
+
+        assert_eq!(refused, Err(Retcode::NOT_IN_SELF_SCENE));
+    }
+
+    #[test]
+    fn an_entry_to_a_dungeon_without_a_row_fails_before_the_existence_check() {
+        use open_shen_world_scene::kind::SceneKind;
+
+        let mut world = world();
+        let owner = player(&world, OWNER);
+        let scene = world.spawn_empty().id();
+        let presence = ScenePresence {
+            scene,
+            scene_id: SceneId(3),
+            kind: SceneKind::BigWorld,
+        };
+        world.entity_mut(owner).insert(presence);
+
+        let refused = check_exists(&world, owner, DungeonId(9999), PointId(1));
+
+        assert_eq!(refused, Err(Retcode::FAIL));
     }
 
     #[test]

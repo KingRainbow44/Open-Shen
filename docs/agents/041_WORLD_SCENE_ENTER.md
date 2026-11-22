@@ -356,7 +356,11 @@ extra check.
 `!old_token`: the player has no previous token since it was loaded, so a fresh login's first
 entry only; `LastEnterToken` is per world task, so the flag also needs `Origin::Login`, as an
 arrival's player keeps its official token across the move), `dungeon_id`, `world_type` 1 for big worlds and 2 for homes (official
-`PlayerWorld::getWorldType` and `HomeWorld::getWorldType`). `scene_transaction` is
+`PlayerWorld::getWorldType` and `HomeWorld::getWorldType`). `dungeon_id` is the destination
+scene's live instance, asked through `InfoHooks::dungeon_id` (050 answers from `DungeonScene`),
+for every enter into it whatever the destination, as official `beginEnterScene` reads
+`DungeonScene::getDungeonId`; `Destination.dungeon` only when no hook answers. A teleport or
+`ENTER_GOTO` inside a domain otherwise sends 0 and the 7.2 client opens no statue dialog. `scene_transaction` is
 `"{scene_id}-{owner_uid}-{unix_seconds}-{n}"` with `n` a random five-digit number (official's
 shape; its last part is a counter). 7.2 field masks are applied by the codec, not here.
 
@@ -1235,3 +1239,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-22-2026] (11:01:28) From 072 (`feat/game-widget-use`): `TransferReason::AnchorPoint`
   (official `ENTER_REASON_ANCHOR_POINT`, 60, default `VISION_TRANSPORT`) for a teleport to a
   portable waypoint; `reason_codes_match_the_enter_reason_values` pins 60.
+- [11-22-2026] (16:17:00) On `fix/world-scene-dungeon-id-on-enter`: `PlayerEnterSceneNotify`
+  asks `InfoHooks::dungeon_id` (`fn(&World, Entity) -> Option<DungeonId>`) for the destination
+  scene before `Destination.dungeon`, so a teleport inside a domain keeps its dungeon id; the
+  `dungeon_id` paragraph above says so. Test
+  `a_teleport_inside_the_dungeon_keeps_its_dungeon_id_in_the_enter_notify` (world-dungeon's
+  `enter.rs`). In-game check under `enter/notify.rs`, unticked.

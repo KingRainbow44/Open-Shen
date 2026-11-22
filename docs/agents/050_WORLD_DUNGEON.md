@@ -240,6 +240,7 @@ Created  --first player finished entering (EnteredScene)--> Running   emit Dunge
 Running  --PassTracker Passed or CauseDungeonSuccess-------> Settled(Success)
 Running  --Failed, CauseDungeonFail, a lone player giving up-----> Settled(Fail)
 Running  --a lone player quitting or logging out----------------> Settled(Cancel)
+Created  --CauseDungeonSuccess or CauseDungeonFail--------> Settled  (no start on arrival)
 Settled  --countdown timer (success, fail or quit length)-> Closing  quit every player
 Running | Settled --restart---------------------------------> Created (reset in place)
 any      --no players left (LeftScene)---------------------> destroy: drop groups, despawn scene
@@ -436,7 +437,9 @@ pub fn settle(world: &mut World, scene: Entity, outcome: DungeonOutcome);
 
 `settle` order, each step pushing its own packets (matches 032's worked example):
 
-1. Phase guard; set `Settled(outcome)`; cancel the time limit timer.
+1. Phase guard (`Created` or `Running`, as official settles any instance without a result, so a
+   script settle before the first arrival counts and that arrival starts nothing); set
+   `Settled(outcome)`; cancel the time limit timer.
 2. On success only, revive every dead avatar in the instance (official `settle` calls
    `reviveAllDeathPlayer` in the success branch).
 3. `finish_scene_challenges(world, scene, result, FinishReason::DungeonSettled)`: 047 sends
@@ -462,8 +465,13 @@ The claim is 032's "chest with a cost" transaction, official `StatueComp`. World
 this crate and never calls it: the seam (032's interact handler) checks `is_statue` (the gadget's
 `Gadget.kind == GadgetType::RewardStatue`) and calls `statue::plan`.
 
+`StatueClaims` lives in world-gadget, whose appear content sends it for every `RewardStatue` as
+`statue_gadget.opened_statue_uid_list`, empty before any claim (official `StatueComp::toClient`).
+`DungeonScene` answers 041's `InfoHooks::dungeon_id`, so every `PlayerEnterSceneNotify` into the
+scene names the dungeon, a teleport inside it included; without it the 7.2 client opens no dialog.
+
 ```rust
-#[derive(Component, Default)]   // on the statue gadget, official `opened_statue_uid_set_`
+#[derive(Component, Default)]   // world-gadget, on the statue gadget, official `opened_statue_uid_set_`
 pub struct StatueClaims(pub BTreeSet<Uid>);
 pub struct StatuePlan {
     pub gadget: Entity,
@@ -511,6 +519,14 @@ pub struct PersistentState { pub groups: GroupSeeds, pub way_points: Vec<PointId
   (official `Scene::toBin` writes `SceneBlockGroupComp`'s `dead_group_list`) into the owner's
   entry. On create: `load_instance_groups` with the stored seeds, then `set_group_dead` for each
   stored dead group, since `reset_instance_groups` clears the scene's dead set.
+- Before each save of the world owner (official `PlayerSceneComp::toBin` writes a live
+  `PersistentDungeonScene` into the bin): `snapshot_live(world, player)` stores every live
+  persistent instance the same way, only when the state differs from the held one, so a save does
+  not leave the owner dirty for the next. A guest's save changes nothing. The game's save calls it
+  as `save::before_save` from `save_now` (explicit, held-disconnect and born saves) and from the
+  cadence `check` before its dirty test, when world-dungeon is registered. Tests: a live instance
+  reaches the owner's saved entry, a guest's save leaves it alone, and an unchanged instance
+  leaves the owner clean after a save. The crash-time keep is an in-game check.
 
 A dungeon is persistent when its scene row's `subtype` is `SCENE_SUB_TYPE_PERSISTENT_DUNGEON`,
 the field the official `SceneMgr::createScene` reads to build a `PersistentDungeonScene`. The 7.2
@@ -863,6 +879,37 @@ pub fn daily_entrances(
   recommendation by level, a point off the scene as `Err`); `tests/pack.rs` on the 7.2 pack
   (51 handbook entrances in scene 3; config 11 at point 131 recommends 5256 at level 40 on
   Monday). The handler is 032's and checked in game.
+
+`PlayerEnterDungeonReq` first runs official `checkDungeonExists` on the requester's current
+scene, pure over the pack:
+
+```rust
+/// Official `checkDungeonExists` without its roster leg; `started` as in `entrance_list`.
+pub fn dungeon_exists(data: &ResourcePack, scene_id: SceneId, point_id: PointId,
+    dungeon_id: DungeonId, week_day: u32, started: impl Fn(QuestId) -> Option<u32>) -> bool;
+```
+
+- True when a live quest's `ENTER_DUNGEON` content names the dungeon at the point
+  (`quest_dungeons`, checked before the point, as official), else when `dungeons_at` with the
+  weekday lists it. Official reads the random part from the per-player record stored at the day's
+  first entry info request; recomputing it differs only across the daily reset. Official's
+  roster leg (`getDungeonRosterSet`) waits on the roster task: no 7.2 scene point is read for
+  `dungeonRosterList` yet. Official admits roster 1's weekly pool at the one roster point (scene
+  3 point 271): dungeons 110-125 in pools 0-3, empty only in pools 4-6, so from the 2026-11-30
+  reset. Ours refuses them there with `RETCODE_NOT_FOUND_CONFIG` until the leg is built.
+- The seam (032's `dungeon.rs`) calls it before `dungeon_records::check_enter`, with the
+  requester's own `QuestBook` (official `this->player_`, not the world owner), its
+  `ScenePresence` scene and 057's `dungeon_records::week_day`; false is
+  `RETCODE_NOT_FOUND_CONFIG`, as official. Before it, as official `onPlayerEnterDungeonReq`: no
+  `ScenePresence` is `RETCODE_NOT_IN_SELF_SCENE` (a null current scene), a dungeon without a
+  row `RETCODE_FAIL` (`findDungeonExcelConfig`). Official's `isBanGeneralEnterDungeon` refusal
+  between the two is not built. Only the request runs it: the `EnterDungeon` intent and
+  activity starts enter as before, as official's other callers of `enterDungeon` skip it.
+- Tests: fixture entrances (a listed dungeon, an unlisted one, a dungeon without a row, a daily
+  domain on and off its day, a live and a finished quest's dungeon, a live quest at a non-entrance
+  point, point 0, another scene); `tests/pack.rs` (scene 3 point 42 takes 5008 and refuses 5256;
+  point 20 takes 1001 only while quest 30602 is started). The seam's glue is checked in game.
+
 Handled by 032 with this crate's checks: `DungeonEntryInfoReq` (world part:
 `entry::dungeons_at(data, scene_id, point_id) -> Vec<DungeonId>` from the scene point's
 `dungeonIds`), `PlayerEnterDungeonReq`, `GadgetInteractReq` on statues, and
@@ -1088,8 +1135,9 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   the leader's entry check (`team_players`, called by 032's `dungeon.rs`) and the member-leave
   hooks on `LeftScene` of a world scene, `PlayerPhase::Leaving`, the game's leave on a disconnect
   (`on_disconnect`) and 043's `AvatarDied` for the current avatar.
-- [ ] `persistent.rs`: snapshot a live persistent instance into the owner's entry before each
-  periodic or crash-time save (official `PlayerSceneComp::toBin`); the seam has no pre-save hook.
+- [x] `persistent.rs`: snapshot a live persistent instance into the owner's entry before each
+  periodic or crash-time save (official `PlayerSceneComp::toBin`). Built as `snapshot_live`,
+  called by the game's `save::before_save` (`src/open-shen-game/src/save/mod.rs`, `cadence.rs`).
 - [ ] `candidate.rs`: the chosen avatars as each member's dungeon team (041 has no team override),
   the move to the entrance on accept (world-scene has no `DUNGEON_INVITE_ACCEPT` transfer
   reason), the activity and gallery checks; 032 routes `CandidateTeamStarted` to 071 once 071
@@ -1102,17 +1150,20 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 - [x] `entry.rs`: `daily_entrances` for 032's `GetDailyDungeonEntryInfoReq`, with fixture and
   7.2 pack tests.
 - [ ] `entry.rs`: official's quest dungeons (after 058 exposes unfinished quests with their
-  `QUEST_CONTENT_ENTER_DUNGEON` point) and `dungeonRosterList` (`DungeonRosterConfigData`).
+  `QUEST_CONTENT_ENTER_DUNGEON` point) and `dungeonRosterList` (`DungeonRosterConfigData`),
+  and `dungeon_exists`'s roster leg (official `getDungeonRosterSet`).
 - [ ] `entry.rs`: the `prevDungeonId` filter once `079#dungeon-previous-difficulty-gates`
   recovers the values.
-- [ ] Enter path: official `checkDungeonExists` on `PlayerEnterDungeonReq`; the dungeon must be
+- [x] Enter path: official `checkDungeonExists` on `PlayerEnterDungeonReq`; the dungeon must be
   a quest dungeon of the point, in its `dungeonIds`, in the day's random list or in its roster
   set. Planned as a fresh `dungeons_at` at entry (differs from official's stored list only across
-  the daily reset).
+  the daily reset). Built as `entry.rs` `dungeon_exists`, called by 032's `dungeon.rs`; the
+  roster leg waits on the `entry.rs` roster task.
 - [ ] `INDEX.md` with the in-game items; full gate.
-- [ ] `settle.rs`: settle a `Created` instance too (official settles any unsettled instance), so a
+- [x] `settle.rs`: settle a `Created` instance too (official settles any unsettled instance), so a
   script `CauseDungeonSuccess` or `CauseDungeonFail` before the first arrival takes effect; 053's
-  `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` flips with it.
+  `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` flips with it (now
+  `cause_dungeon_success_settles_a_created_instance_once` in the script crate's `dungeon.rs`).
 
 ## Open questions
 
@@ -1336,3 +1387,42 @@ None.
   player's own dungeon hears it. 032's `dungeon.rs` routes player-quest's `QuestStateChanged`
   with `Finished` to `pass_input(world, player, PassInput::QuestFinished(quest))`; outside a
   dungeon it feeds nothing. Every other condition kind already has a production input.
+- [11-22-2026] (11:23:03) On `fix/world-dungeon-check-exists`: official `checkDungeonExists`
+  built as `entry::dungeon_exists` (a live quest's dungeon at the point, else `dungeons_at`'s
+  list with the weekday), run by the seam's `PlayerEnterDungeonReq` before
+  `dungeon_records::check_enter` on the requester's scene and own quests; refused
+  `NOT_FOUND_CONFIG`, no scene `FAIL`. No roster leg: no scene point reads `dungeonRosterList`
+  yet, so the one 7.2 roster point (scene 3 point 271) lists and admits nothing, while official
+  lists roster 1's weekly pool there (dungeons 110-125, empty only in pools 4-6). Tests in
+  `entry.rs` and `tests/pack.rs`, seen failing first. Seam 101's quest domain check is unticked,
+  as its entry now runs the new check. Not run in-game.
+- [11-22-2026] (16:00:30) Review fixes on `fix/world-dungeon-check-exists`: the seam answers a
+  request without a `ScenePresence` with `NOT_IN_SELF_SCENE` and a dungeon without a row with
+  `FAIL` before `dungeon_exists`, as official `onPlayerEnterDungeonReq`; the roster point claim is
+  corrected and the roster task names `dungeon_exists`'s roster leg; the seam's in-game check
+  states adventure rank 25. Tests `an_entry_from_no_scene_is_not_in_self_scene` and
+  `an_entry_to_a_dungeon_without_a_row_fails_before_the_existence_check`, seen failing first.
+- [11-22-2026] (11:58:40) On `fix/world-dungeon-settle-created`: `settle` takes a `Created`
+  instance as well as a `Running` one (official `CauseDungeonSuccess` and `CauseDungeonFail`
+  check only that the scene has no result), so a script settle before the first arrival
+  settles with a zero use time, and that arrival starts nothing. Test
+  `a_created_instance_settles_and_its_first_arrival_does_not_start_it`, seen failing first; 053's
+  test flips to `cause_dungeon_success_settles_a_created_instance_once`. A tower level still
+  `Created` when left or retried now settles as a cancel too. Not run in-game.
+- [11-22-2026] (12:07:15) On `feat/world-dungeon-persistent-presave`: `persistent::snapshot_live`
+  stores each live persistent instance into the world owner's entry before a save of the owner,
+  only on a change; the despawning hook shares its store. The game's `save::before_save` runs it
+  in `save_now` and in the cadence check before the dirty test. Tests
+  `a_live_persistent_dungeon_reaches_the_owners_save_before_it_closes`,
+  `a_guests_save_leaves_the_owners_entry_alone` and
+  `an_unchanged_live_dungeon_leaves_the_owner_clean_after_a_save`, seen failing first. Not run
+  in-game.
+- [11-22-2026] (16:06:19) Review fixes on `feat/world-dungeon-persistent-presave`:
+  `a_guests_save_leaves_the_owners_entry_alone` also checks the guest holds no entry, seen
+  failing with the owner guard removed; the `persistent.rs` box drops its stale pre-save hook
+  clause.
+- [11-22-2026] (16:17:30) On `fix/world-scene-dungeon-id-on-enter`: `StatueClaims` moved to
+  world-gadget, and every `RewardStatue` appear carries `statue_gadget.opened_statue_uid_list`
+  from it, empty before any claim; `instance::scene_dungeon_id` answers 041's
+  `InfoHooks::dungeon_id` from `DungeonScene`. The statue paragraph above says so. Test
+  `scene_gadget_info_lists_who_opened_a_reward_statue_and_none_before_a_claim`. Not run in-game.

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use open_shen_ecs::persist::{WorldRole, snapshot};
+use open_shen_ecs::persist::{WorldRole, needs_save, snapshot};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
@@ -569,6 +569,10 @@ impl Harness {
         snapshot(&mut self.world, registry.persist(), player)
             .unwrap()
             .envelope
+    }
+
+    pub fn needs_save(&self, uid: Uid) -> SaveNeed {
+        needs_save(&self.world, self.registry.persist(), self.player(uid))
     }
 
     /// The guest joined at scene 3's born point.
