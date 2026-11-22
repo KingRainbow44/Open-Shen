@@ -1908,3 +1908,14 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-21-2026] (19:50:02) The resend no longer waits for the owner's `ScenePresence`: guests still in a scene get
   the force notifies while the owner loads elsewhere, and the list skips only that owner. Test
   `a_force_change_reaches_the_scene_while_the_owner_is_between_scenes`, seen failing first.
+- [11-21-2026] (20:58:10) For 034's `weather` command: `force_climate(world, player,
+  Option<ClimateType>) -> Option<WeatherAreaId>`, official
+  `PlayerSceneComp::setCurrentWeatherTypeByGm` and `WeatherArea::setCurrentWeatherTypeByGm`, sets (or with `None` removes) a `ForcedClimates`
+  entry for the player's height area and gives every player standing in that area the climate
+  with a `SceneAreaWeatherNotify`; `None` back, and nothing changed, outside every area.
+  `update_current_weather` takes the forced climate over the row's `defaultClimate`, so it holds
+  when a player walks out and back. Runtime only, keyed by `areaID`: official saves its climate
+  in `SceneWeatherInfoBin`, but its forecast refresh overwrites a GM climate anyway, and no
+  forecast runs here. `ClimateType::name` added for the reply. Tests seen failing on a `todo!()`
+  stub first: `a_forced_climate_holds_through_leaving_the_area_until_cleared` and
+  `forcing_a_climate_outside_every_weather_area_changes_nothing`.
