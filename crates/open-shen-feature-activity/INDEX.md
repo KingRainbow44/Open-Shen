@@ -105,6 +105,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   - [ ] **In-game:** schedule an activity with an open condition of player level 30 on an account
     below it; the events menu does not list it; level the account past 30 and it appears without
     relogging.
+- `src/mist_trial.rs`: What 053's mist trial calls read, no kind: `opening_schedule` (official
+  `findOpenningActivity<MistTrialActivity>`, the first opening `MISTTRIAL` record by activity id)
+  and `level` (the `ActivityMistTrialLevelDataExcelConfigData` row of a schedule and dungeon).
 - `src/op.rs`: The sign-in and bonus requests with a command id, answered as not open or empty.
   - [ ] **In-game:** open the bonus page from the menu; it shows nothing to claim and the client
     does not hang.
@@ -128,7 +131,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   dungeon starts are the game seam's.
   - [ ] **In-game:** open an undesigned activity's menu and press its buttons; it loads empty, the
     buttons answer with the activity-closed message, and nothing hangs.
-- `src/testing.rs`: The test harness and its fixture pack.
+- `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
+  trial levels among its rows).
 - `src/watcher.rs`: Activity watcher progress to the client, auto-granted watchers and
   `take_watcher_reward`.
   - [ ] **In-game:** schedule an activity with watchers, complete one watcher's goal and claim it

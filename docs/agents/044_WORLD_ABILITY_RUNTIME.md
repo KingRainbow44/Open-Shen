@@ -90,7 +90,7 @@ crates/open-shen-world-ability/src/
   init.rs         client init begin, finish, combine, change notifies
   grant.rs        sync_granted_abilities (react system), embryo order, talents
   team.rs         init_server_entity_abilities (scene, team, mp level), team resonance, SGV sync
-  group.rs        AbilityGroups, attach_ability_group, detach_ability_group, SkillLock,
+  group.rs        AbilityGroups, attach_ability_groups, detach_ability_groups, SkillLock,
                   set_allow_use_skill
   sync.rs         ability_control_block, ability_sync_state, send_ability_change, PoseParameters
 crates/open-shen-resources/src/binout/ability.rs   ConfigAbility, ConfigModifier, LocalId, sites,
@@ -236,7 +236,7 @@ pub struct AbilityInstance {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Origin { Config, Default, Granted(AbilitySource), Group(AbilityGroupId), Client }
+pub enum Origin { Config, Default, Granted(AbilitySource), Group, Client }
 
 #[derive(Component, Clone, Debug, Default)]
 pub struct Abilities {
@@ -692,21 +692,55 @@ A remote client learns a peer avatar's instances from these, never from the invo
 `BinOutput/AbilityGroup` (69 files) maps a group name to `abilityGroupTargetType` (team, avatar,
 ...) and `targetAbilities`. Galleries, quests and activities add and remove groups.
 
+Adding applies each target ability with `Origin::Group` to the team entity or to every avatar of
+the player; avatars and team entities appearing later read `AbilityGroups`. Callers: 053
+(`ScriptLib`), 051 galleries, the seam for activity intents. Groups are not saved, as the official
+`PlayerAbilityGroupComp` has no bin.
+
+As built for 053 batch 8 (agent), read against official 3.4 `PlayerAbilityGroupComp`. The caller
+picks the target, as official does (`addNoneFilterAbilityGroup` for avatars,
+`addTeamAbilityGroup` for the team entity); `abilityGroupTargetType` is not read, which matches
+every 7.2 gallery list (selectable groups are `ABILITY_GROUP_TARGET_AVATAR`, team lists
+`ABILITY_GROUP_TARGET_TEAM`).
+
 ```rust
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct AbilityGroupId(pub AbilityHash);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupTarget { Avatars, Team }
+/// On the player; official's none filter and team filter, by group name.
 #[derive(Component, Clone, Debug, Default)]
-pub struct AbilityGroups(BTreeSet<AbilityGroupId>);   // on the player entity, runtime only
-/// Group names as in BinOutput/AbilityGroup and ScriptLib (the names 051 assumed).
-pub fn attach_ability_group(world: &mut World, player: Entity, name: &str)
-    -> Result<(), AbilityError>;
-pub fn detach_ability_group(world: &mut World, player: Entity, name: &str) -> bool;
+pub struct AbilityGroups { avatars: BTreeSet<String>, team: BTreeSet<String> }
+/// Every name of the list, then one refresh; false when none was added (empty, unknown, held).
+pub fn attach_ability_groups<'a>(world: &mut World, player: Entity, target: GroupTarget,
+    names: impl IntoIterator<Item = &'a str>) -> bool;
+/// Every name of the list, then one refresh; false when none was held.
+pub fn detach_ability_groups<'a>(world: &mut World, player: Entity, target: GroupTarget,
+    names: impl IntoIterator<Item = &'a str>) -> bool;
 ```
 
-Adding applies each target ability with `Origin::Group` to the team entity or to every avatar of
-the player's scene team; avatars joining the team later get it through `sync_granted_abilities`
-reading `AbilityGroups`. Callers: 053 (`ScriptLib`), 051 galleries, the seam for activity intents.
-Groups are not saved, as the official `PlayerAbilityGroupComp` has no bin.
+- A held set, not official's count: official counts only with `is_allow_duplicate`, which no
+  caller here passes, so a second add is refused and one detach removes it.
+- A call changes the whole list, then refreshes once, as official queues `add_group_set_` and
+  `del_group_set_` and calls `tryRefreshAbilityGroup` once (051's gallery start and stop pass a
+  row's lists). A name the pack lacks is skipped with a warning once per world (official logs
+  `findAbilityGroupConfig fails` each time); most 7.2 gallery group names have no definition in
+  the pack (`079#gallery-and-activity-ability-groups`).
+- The refresh runs as official `tryRefreshAbilityGroup`: every `Avatar` child of the
+  player that holds `Abilities` is reconciled against `avatar_wanted`, which now ends with the
+  owner's avatar groups (`Origin::Group`, each group's `targetAbilities` in group name order),
+  and every team entity of the player's uid against the team list, the owner's team groups last.
+  An entity that changed and whose client init finished gets `AbilityChangeNotify`, as
+  `sync_granted_abilities` sends it. A team entity spawned later reads the groups in
+  `init_server_entity_abilities`; an avatar entering a scene reads them in `rebuild_abilities`.
+- Not built: `targetTalents` (dynamic talents; only `AbilityGroup_Activity_EnergyDisk` and
+  `AbilityGroup_Activity_Rogue_V2` carry them in 7.2), official's avatar, guid and feature tag
+  filters, and `markAbilityGroupSource` (the source group id official hands to
+  `AbilityGroupSourceGroup`; no 7.2 caller here reads it).
+- Tests (`group.rs`): `attaching_an_avatar_group_adds_its_abilities_to_every_avatar_of_the_player`,
+  `attaching_a_team_group_adds_its_abilities_to_the_team_entity`,
+  `an_unknown_or_held_group_is_refused`, `detaching_removes_the_abilities_and_notifies_the_viewers`,
+  `a_list_of_groups_refreshes_each_avatar_once`,
+  `a_team_entity_spawned_later_holds_the_team_groups`. No in-game item of its own: 051 and 053
+  carry the checks of their callers.
 
 Skill lock, for 053's `SetIsAllowUseSkill` (M3), as the official
 `PlayerAvatarComp::setIsAllowUseSkill`:
@@ -755,8 +789,6 @@ pub enum AbilityError {
     NoSite(AbilityHash, LocalId),
     #[error("modifier id {0} is out of range")]
     ModifierIdRange(u32),
-    #[error("unknown ability group {0:?}")]
-    UnknownGroup(AbilityGroupId),
 }
 ```
 
@@ -773,7 +805,7 @@ recomputed from grants.
 - Consumed: `GrantedAbilities` and `GrantedTalents` changes (mechanism 3, shared components);
   `AddAbilityGroup` and
   `RemoveAbilityGroup` intents (feature-activity and quest, executed by the seam calling
-  `attach_ability_group`).
+  `attach_ability_groups`).
 - Published: `AbilityStateChanged { entity, state: AbilityState, change: StateChange }` with
   `enum StateChange { Added, Removed }`, for 047 challenges (`ElementFrozen` for `FrozenLess`).
 
@@ -1552,3 +1584,12 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   alone. Test `a_refused_leader_takes_nobody_in`, seen failing first. The world-scene test
   `a_may_enter_hook_refuses_the_transfer_before_it_starts` now vetoes a scene the player is not
   in, so it shows the destination is the one checked.
+- [11-22-2026] (01:33:51) For 053 batch 8: `group.rs` with `AbilityGroups` on the player,
+  `attach_ability_group` and `detach_ability_group`, read by `avatar_wanted` and the team entity's
+  wanted list under `Origin::Group`, so later avatars and team entities pick them up. Tests seen
+  failing on `todo!()` first. Not built: `markAbilityGroupSource` and the target talents.
+- [11-22-2026] (03:06:21) Review fixes for 053 batch 8: `attach_ability_groups` and
+  `detach_ability_groups` take a list and refresh once, as official's one
+  `tryRefreshAbilityGroup`; a name the pack lacks warns once per world
+  (`079#gallery-and-activity-ability-groups`). Test `a_list_of_groups_refreshes_each_avatar_once`,
+  seen failing on `todo!()` first.

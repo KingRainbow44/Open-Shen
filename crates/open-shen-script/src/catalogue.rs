@@ -138,8 +138,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "AssignPlayerShowTemplateReminder" Scene CORE Official M2 Zero;
     "AssignPlayerUidOpNotify" Player CORE Official M6 Zero;
     "AttachChildChallenge" Challenge CORE Official M2 Zero;
-    "AttachGalleryAbilityGroup" Play PLAY Official M8 Zero;
-    "AttachGalleryTeamAbilityGroup" Play PLAY Official M8 Zero;
+    "AttachGalleryAbilityGroup" Play PLAY Official M8 MinusOne;
+    "AttachGalleryTeamAbilityGroup" Play PLAY Official M8 MinusOne;
     "AutoMonsterTide" Monster GADGET Official M3 Zero;
     "AutoPoolMonsterTide" Monster GADGET Official M3 Zero;
     "BeginCameraSceneLook" Scene CORE Official M2 Zero;
@@ -198,8 +198,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "DeactivateGroupLinkBundle" Activity EXPLORATION Official M8 MinusOne;
     "DeactivateGroupLinkBundleByBundleId" Activity EXPLORATION Official M8 MinusOne;
     "DelAllSubEntityByOriginOwnerConfigId" Entity CORE Official M3 Zero;
-    "DelGalleryAbilityGroup" Play PLAY Official M8 Zero;
-    "DelGalleryTeamAbilityGroup" Play PLAY Official M8 Zero;
+    "DelGalleryAbilityGroup" Play PLAY Official M8 MinusOne;
+    "DelGalleryTeamAbilityGroup" Play PLAY Official M8 MinusOne;
     "DelPlayerGroupVisionType" Player CORE Official M6 Zero;
     "DelSceneTag" Scene CORE Official M5 Zero;
     "DelWorktopOption" Gadget GADGET Official M2 Zero;
@@ -227,7 +227,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "ExecuteGadgetLua" Gadget GADGET Official M2 Zero;
     "ExecuteGroupLua" Group CORE Official M2 Zero;
     "ExpeditionChallengeEnterRegion" Activity ACTIVITY Official M8 MinusOne;
-    "FailMistTrialDungeonChallenge" Activity STUB Official M8 Zero;
+    "FailMistTrialDungeonChallenge" Activity ACTIVITY Official M8 MinusOne;
     "FailScenePlayBattle" Play PLAY Official M8 Zero;
     "FinishExpeditionChallenge" Activity ACTIVITY Official M8 MinusOne;
     "FinishFindHilichurlLevel" Activity STUB Official M8 Zero;
@@ -490,7 +490,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetLimitOptimization" Scene CORE Official M2 MinusOne;
     "SetMechanicusChallengeState" Play PLAY Official M8 Zero;
     "SetMechanicusMonsterPoolVec" Play PLAY Official M8 Zero;
-    "SetMistTrialServerGlobalValue" Activity STUB Official M8 Zero;
+    "SetMistTrialServerGlobalValue" Activity ACTIVITY Official M8 MinusOne;
     "SetMonsterBattleByGroup" Monster GADGET Official M2 Zero;
     "SetMonsterHp" Entity GADGET Official M3 Zero;
     "SetPlatformPointArray" Gadget GADGET Official M2 Zero;

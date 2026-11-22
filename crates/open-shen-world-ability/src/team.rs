@@ -3,12 +3,24 @@ use open_shen_resources::ResourcePack;
 use open_shen_world_scene::info::ServerEntity;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::SceneRoot;
+use open_shen_world_scene::team::entities::TeamEntity;
 
 use crate::grant::{Wanted, default_wanted, entries_wanted, reconcile};
+use crate::group::{GroupTarget, group_wanted};
 use crate::instance::Origin;
 
 /// `InfoHooks::spawned`: the `ConfigGlobalCombat` lists, then a scene's level `abilities`.
 pub fn init_server_entity_abilities(world: &mut World, entity: Entity, kind: ServerEntity) {
+    let wanted = server_entity_wanted(world, entity, kind);
+    reconcile(world, entity, &wanted);
+}
+
+/// A team entity's list ends with its owner's team ability groups.
+pub(crate) fn server_entity_wanted(
+    world: &World,
+    entity: Entity,
+    kind: ServerEntity,
+) -> Vec<Wanted> {
     let data = world.resource::<GameData>().0.clone();
     let defaults = &data.ability().defaults;
     // No dungeon list: neither obfuscated 7.2 candidate is identified, so 3.4's goes unsent.
@@ -27,8 +39,14 @@ pub fn init_server_entity_abilities(world: &mut World, entity: Entity, kind: Ser
     if kind == ServerEntity::Scene {
         wanted.extend(scene_level_wanted(world, entity, &data));
     }
+    if kind == ServerEntity::Team
+        && let Some(owner) = world.get::<TeamEntity>(entity).map(|team| team.owner)
+        && let Some(player) = world.resource::<PlayerIndex>().get(owner)
+    {
+        wanted.extend(group_wanted(world, player, GroupTarget::Team));
+    }
 
-    reconcile(world, entity, &wanted);
+    wanted
 }
 
 /// Empty in a dungeon: official's dungeon list goes before these, and 7.2's is still unnamed.

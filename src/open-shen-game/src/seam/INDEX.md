@@ -268,6 +268,16 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** on the quest that hands out 100145, use it from the bag; it leaves the bag
     and the response carries retcode 0 (its heal is 0 HP).
   - [ ] **In-game:** revive a fallen avatar with Teyvat Fried Egg.
+- `mist_trial.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_MIST_TRIAL` kind
+  whose `on_start` is official `MistTrialGallery::onStart`: the owner's opening mist trial level
+  row (062's `opening_schedule` and `level`) for the gallery's dungeon, its
+  `serverGlobalValueKey` set to 1 on the owner's team entity in that scene; nothing without the
+  owner, off a dungeon, or without the activity, the row or the team entity.
+  - [ ] **In-game:** waits on 062's `MistTrialSelectAvatarAndEnterDungeonReq`, a stub: run
+    `open-shen-cli activity calendar set activity 5114001 5114 2026-11-01T00:00:00Z
+    2027-01-01T00:00:00Z`, then enter mist trial dungeon 8301 (scene 47201); when gallery 31001
+    starts, the gate trace shows a `ServerGlobalValueChangeNotify` for `SGV_ABILITY_Mist_Level`
+    with value 1 on the team entity, before any floor level rise.
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
   the script `drop_id` (else its `drop_tag` row from `Server/MonsterDropTag` at the monster's

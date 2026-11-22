@@ -20,6 +20,8 @@ const TREASURE_SEELIE_REGION_EXCEL: &str =
 const COIN_COLLECT_SKILL_EXCEL: &str = "ExcelBinOutput/CoinCollectSkillExcelConfigData.json";
 const INSTABLE_SPRAY_BUFF_EXCEL: &str = "ExcelBinOutput/InstableSprayBuffExcelConfigData.json";
 const EXPEDITION_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ExpeditionChallengeExcelConfigData.json";
+const MIST_TRIAL_LEVEL_EXCEL: &str =
+    "ExcelBinOutput/ActivityMistTrialLevelDataExcelConfigData.json";
 
 macro_rules! new_activity_enum {
     (
@@ -431,6 +433,25 @@ impl Row for ExpeditionChallengeRow {
     }
 }
 
+/// `ActivityMistTrialLevelDataExcelConfigData`, one mist trial dungeon of a schedule.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ActivityMistTrialLevelRow {
+    pub id: u32,
+    pub schedule_id: u32,
+    pub dungeon_id: DungeonId,
+    /// The team server global value the floor's abilities read, `SGV_ABILITY_Mist_Level`.
+    pub server_global_value_key: String,
+}
+
+impl Row for ActivityMistTrialLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `Area::Activity`; every file is optional, and a pack without them opens no activity.
 #[derive(Debug, Default)]
 pub struct ActivityTables {
@@ -444,6 +465,7 @@ pub struct ActivityTables {
     pub coin_collect_skills: Table<CoinCollectSkillRow>,
     pub instable_spray_buffs: Table<InstableSprayBuffRow>,
     pub expedition_challenges: Table<ExpeditionChallengeRow>,
+    pub mist_trial_levels: Table<ActivityMistTrialLevelRow>,
     pub effigy: EffigyTables,
     pub slab: SlabTables,
 }
@@ -461,6 +483,7 @@ impl ActivityTables {
             coin_collect_skills: table(pack, COIN_COLLECT_SKILL_EXCEL, &mut errors),
             instable_spray_buffs: table(pack, INSTABLE_SPRAY_BUFF_EXCEL, &mut errors),
             expedition_challenges: table(pack, EXPEDITION_CHALLENGE_EXCEL, &mut errors),
+            mist_trial_levels: table(pack, MIST_TRIAL_LEVEL_EXCEL, &mut errors),
             effigy: EffigyTables::load(pack, &mut errors),
             slab: SlabTables::load(pack, &mut errors),
         };
@@ -482,6 +505,7 @@ impl ActivityTables {
             self.coin_collect_skills.len(),
             self.instable_spray_buffs.len(),
             self.expedition_challenges.len(),
+            self.mist_trial_levels.len(),
         ];
         counts.extend(self.effigy.row_counts());
         counts.extend(self.slab.row_counts());
@@ -592,6 +616,20 @@ mod tests {
         let row: InstableSprayBuffRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.id, row.sgv.as_str()), (22, "SGV_ELEC_BUFF"));
+    }
+
+    #[test]
+    fn a_mist_trial_level_reads_its_schedule_dungeon_and_key() {
+        let json = r#"{"dungeonId": 8303, "floorLevelList": [12, 13], "id": 16, "levelId": 3,
+            "openDay": 3, "scheduleId": 5114001, "serverGlobalValueKey": "SGV_ABILITY_Mist_Level",
+            "statisticsIdList": [27]}"#;
+
+        let row: ActivityMistTrialLevelRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.id, 16);
+        assert_eq!(row.schedule_id, 5_114_001);
+        assert_eq!(row.dungeon_id, DungeonId(8303));
+        assert_eq!(row.server_global_value_key, "SGV_ABILITY_Mist_Level");
     }
 
     #[test]

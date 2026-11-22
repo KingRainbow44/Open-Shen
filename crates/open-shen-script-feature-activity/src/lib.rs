@@ -5,6 +5,7 @@ mod effigy;
 mod exhibition;
 mod expedition;
 mod graven;
+mod mist_trial;
 #[cfg(test)]
 mod testing;
 
@@ -43,7 +44,8 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
             effigy::install(lua, &lib)?;
             exhibition::install(lua, &lib)?;
             expedition::install(lua, &lib)?;
-            graven::install(lua, &lib)
+            graven::install(lua, &lib)?;
+            mist_trial::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {
             path: "ScriptLib".into(),
