@@ -49,11 +49,12 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     challenge timer starts at 3:30 (condition 22) and the boss of pool 15007 spawns on point
     1002 at Lv. 70 (difficulty 3's level 69 as the scene revise, on the pool row's 1) with
     affix 5030 (condition 66).
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy2 3 2 3`;
     challenge dungeon 4050 (scene 40061) loads. Start its challenge at the worktop of group
-    240061001; suite 3 (difficulty 2's) loads. `actdungeon effigy2 3 0` enters normal dungeon
-    4054 instead.
+    240061001; suite 3 (difficulty 2's) loads and its Hydro Hypostasis spawns at Lv. 70
+    (difficulty 2's revise level 69 on the group's 1). `actdungeon effigy2 3 0` enters normal
+    dungeon 4054 instead.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon slab 5 1 201 315`;
     loop dungeon 7223 (scene 44013) loads. Pick the option on the worktop of group 244013001;
