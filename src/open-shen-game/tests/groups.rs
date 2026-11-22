@@ -9,7 +9,7 @@ use open_shen_game::save::envelope::{open_block, seal_block};
 use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
 use open_shen_resources::{
     AbilityTables, DropTables, GadgetRow, GadgetTables, ItemTables, MonsterRow, MonsterTables,
-    ResourcePack, SceneRow, SceneTables, Table,
+    PropGrowCurve, ResourcePack, SceneRow, SceneTables, Table,
 };
 use open_shen_types::{
     ConfigId, FightProp, GadgetId, GroupId, MonsterId, SceneId, SceneType, Uid, UnixMillis, Vec2,
@@ -120,6 +120,10 @@ fn pack() -> ResourcePack {
     let hili = MonsterRow {
         id: HILI,
         monster_type: "MONSTER_ORDINARY".to_owned(),
+        prop_grow_curves: vec![PropGrowCurve {
+            prop_type: FightProp::BaseHp,
+            grow_curve: "GROW_CURVE_HP".to_owned(),
+        }],
         ..MonsterRow::default()
     };
     pack.set_monster(MonsterTables {

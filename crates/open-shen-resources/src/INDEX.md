@@ -264,11 +264,14 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `reachable_items`, every item a drop can give, and `cycles`, the ids that close a loop, walked
   through chest materials like official.
 - `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and
-  promote rows, `monster_base_props` from the monster curves.
+  promote rows, `monster_base_props` from the monster curves (a base without a grow curve stays
+  flat, as official: story Dvalin 29010101 and 29010103).
   - [ ] **In-game:** log in with a fresh account and open the character screen; the main
     character's base HP, ATK and DEF match the 7.2 client's own values for level 1.
   - [ ] **In-game:** level an avatar to 20 and ascend it once through admin commands; the stats on
     the character screen match the values the client shows for that level and ascension.
+  - [ ] **In-game:** with quest 35721 running, `tp 2252 216 -888 3` into dungeon 2004 of quest
+    357; Dvalin (29010103) shows an HP bar and it drops when he is hit.
 - `formula/reward.rs`: `reward::items`, official `getItemParamsByRewardIds` for one reward (equal
   items merged, item id order), and `RewardError` for an unknown id or a count overflow.
 - `index.rs`: `PathHash`, `PathHashRow` and `PathHashIndex`, the hash to pack path lookup of
