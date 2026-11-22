@@ -2,6 +2,7 @@
 
 mod context;
 mod controller;
+mod env_animal;
 mod gadget;
 mod hp;
 mod monster;
@@ -54,6 +55,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
         .and_then(|lib| {
             context::install(lua, &lib)?;
             controller::install(lua, &lib)?;
+            env_animal::install(lua, &lib)?;
             gadget::install(lua, &lib)?;
             hp::install(lua, &lib)?;
             monster::install(lua, &lib)?;
