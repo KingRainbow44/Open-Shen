@@ -13,7 +13,7 @@ use crate::cond::LuaNotifyParam;
 use crate::content::{ContentEvent, ItemChange};
 use crate::gate::Gate;
 use crate::lifecycle;
-use crate::ops::{AcceptSource, QuestOp, push, push_all};
+use crate::ops::{AcceptSource, QuestOp, is_accept_queued, is_remove_queued, push, push_all};
 use crate::state::{DungeonSettle, QuestBook};
 use crate::tables;
 
@@ -202,14 +202,27 @@ pub(crate) fn quest_var_changed(world: &mut World, player: Entity, main: MainQue
 }
 
 fn accept_all(world: &mut World, player: Entity, quests: Vec<QuestId>) {
-    let checked = quests.clone();
-    let accepts = quests.into_iter().map(|quest| QuestOp::Accept {
-        quest,
-        source: AcceptSource::Cond,
-        gate: Gate::Honour,
-    });
+    let accepts: Vec<QuestOp> = quests
+        .iter()
+        .copied()
+        .filter(|&quest| !live_or_queued(world, player, quest))
+        .map(|quest| QuestOp::Accept {
+            quest,
+            source: AcceptSource::Cond,
+            gate: Gate::Honour,
+        })
+        .collect();
     push_all(world, player, accepts);
-    crate::cond_meet::check(world, player, &checked);
+    crate::cond_meet::check(world, player, &quests);
+}
+
+/// Live quests, unless a `Remove` is queued, and queued accepts; 303 overflowed `DRAIN_CAP`.
+fn live_or_queued(world: &World, player: Entity, quest: QuestId) -> bool {
+    let live = world
+        .get::<QuestBook>(player)
+        .is_some_and(|book| book.quest(quest).is_some());
+    let staying = live && !is_remove_queued(world, player, quest);
+    staying || is_accept_queued(world, player, quest)
 }
 
 /// The player-core events official `PlayerQuestComp` handles, in its handlers' order.
@@ -282,11 +295,12 @@ mod tests {
     use crate::cond::CONDS;
     use crate::cond::LuaNotifyParam;
     use crate::handler::Handlers;
+    use crate::ops::{RemoveKind, Tell, guarded};
     use crate::reads::WorldReads;
     use crate::state::QuestState;
     use crate::testing::{
-        ARANARA_QUEST, CITY_QUEST, HISTORY_QUEST, Harness, LUA_QUEST, MATERIAL, PRESENT_QUEST,
-        TAG_QUEST,
+        ARANARA_QUEST, CITY_QUEST, FAN_FOLLOW, FAN_GATE, FAN_STEPS, HISTORY_QUEST, Harness,
+        LUA_QUEST, MATERIAL, PRESENT_QUEST, QUEST, TAG_QUEST, fan_step,
     };
 
     fn with_built_conds() -> Harness {
@@ -447,5 +461,48 @@ mod tests {
             state(&harness.world, harness.player, HISTORY_QUEST),
             QuestState::Unfinished
         );
+    }
+
+    #[test]
+    fn parallel_steps_accepted_together_leave_the_drain_room_for_other_quests() {
+        let mut harness = Harness::new();
+        harness.push(QuestOp::Accept {
+            quest: FAN_GATE,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+
+        harness.push(QuestOp::Finish { quest: FAN_GATE });
+
+        for index in 1..=FAN_STEPS {
+            let step = fan_step(index);
+            assert_eq!(
+                state(&harness.world, harness.player, step),
+                QuestState::Unfinished,
+                "{step}"
+            );
+        }
+        assert_eq!(
+            state(&harness.world, harness.player, FAN_FOLLOW),
+            QuestState::Unfinished
+        );
+    }
+
+    #[test]
+    fn a_live_quest_with_its_removal_queued_is_accepted_again_behind_it() {
+        let mut harness = Harness::with_live_quest();
+        let player = harness.player;
+
+        guarded(&mut harness.world, player, |world| {
+            let remove = QuestOp::Remove {
+                quest: QUEST,
+                tell: Tell::Nobody,
+                kind: RemoveKind::ParentEnded,
+            };
+            push(world, player, remove);
+            accept_all(world, player, vec![QUEST]);
+        });
+
+        assert_eq!(state(&harness.world, player, QUEST), QuestState::Unfinished);
     }
 }

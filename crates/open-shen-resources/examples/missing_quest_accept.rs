@@ -76,12 +76,13 @@ only some of them.
 `overlay/7.2.0/QuestAccept.json`, the version layer the seed command never rewrites:
 
 ```json
-{{\"subId\": 30302, \"acceptCond\": [{{\"type\": \"QUEST_COND_STATE_EQUAL\", \"param\": [<quest>, 3]}}],
+{{\"subId\": 31801, \"acceptCond\": [{{\"type\": \"QUEST_COND_STATE_EQUAL\", \"param\": [<quest>, 3]}}],
  \"source\": \"Curated\"}}
 ```
 
 Take the values from what the official 7.2 server does: which step, talk or level starts this
-one, checked in-game. Mark the row `Curated` only once it is. A `7.2.0` row replaces the seeded
+one. Mark a hand-authored row `Curated` and record its in-game check, unticked until it is run,
+on the Open Shen code that reads it. A `7.2.0` row replaces the seeded
 row of the same `subId` whole, so one for a seeded step restates its `acceptCondComb`,
 `beginExec`, `finishCondComb`, `failCondComb` and `gainItems`.
 

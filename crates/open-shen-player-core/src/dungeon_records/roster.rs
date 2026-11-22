@@ -15,7 +15,7 @@ pub fn roster_dungeons(
     let Some(row) = data.dungeon().rosters.get(roster_id) else {
         return BTreeSet::new();
     };
-    let open = row.open_time.at_offset(rules.utc_offset_minutes);
+    let open = row.open_time.in_zone(rules.timezone);
     let cycle_ms = u64::from(row.cycle_time) * 60_000;
     if row.roster_pool.is_empty() || cycle_ms == 0 || now < open {
         return BTreeSet::new();
@@ -48,7 +48,7 @@ mod tests {
     fn rules() -> DailyRules {
         DailyRules {
             reset_hour: 4,
-            utc_offset_minutes: 480,
+            timezone: "Asia/Shanghai".parse().unwrap(),
         }
     }
 
@@ -99,7 +99,7 @@ mod tests {
     fn the_open_time_is_read_in_the_daily_zone() {
         let pack = pack(10080, &[&[110], &[114]]);
         let utc = DailyRules {
-            utc_offset_minutes: 0,
+            timezone: "UTC".parse().unwrap(),
             ..rules()
         };
         let before_utc_open = UnixMillis(OPEN.0 + WEEK_MS + 3_600_000);

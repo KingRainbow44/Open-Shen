@@ -788,8 +788,9 @@ in the Design section.
 | `Quest/Share/Q<id>ShareConfig.lua` | AstaPS-Resource, 7.1-era | 2,882 files with `rewind_data` and `quest_data` keyed by sub quest, many entries empty |
 
 The accept overlay is seeded from fan-made AstaPS-Resource rows (`source: FanSeed`), which the
-human approved; rows are replaced by `Curated` ones as they are checked in-game. The overlay row
-shape is this plan's; 018 adds the file to its format and the seed import to its
+human approved; rows are replaced by hand-authored `Curated` ones, whose in-game checks stay
+unticked until run. The overlay row shape is this plan's; 018 adds the file to its format and
+the seed import to its
 build tool. 7.2 key names the binout lacks (`activeMode` on some mains, `quest_var_count`) come
 from the share config or stay default; a field a handler needs that no source has blocks the
 feature, never a guess.
@@ -1315,3 +1316,27 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [11-21-2026] (18:30:00) The tribal chapter Open question now keeps only `NOT_OPEN`, `LOCK` and
   `start_time`; the `chapter.rs` check points at `tribal.rs`, which carries the Tribal Chronicles
   check.
+- [11-21-2026] (21:47:50) Statues of The Seven on `fix/resources-statue-quest-accept`. Main 303
+  was blocked with `NoAcceptData` (30302, 30338, 30363, 30364 had no row), so no statue offered
+  its talk. Design, assumed, not official (079's 11-21-2026 entries hold the evidence):
+  - The resource pack's `overlay/7.2.0/QuestAccept.json` gives all 63 steps `Curated` rows that
+    wait only on 35205 finished, so each is an entrance of its own and any statue resonates
+    first. No code change: the login accept pass already walks every main without a parent, so
+    an existing save picks them up at its next login, and 35205's finish accepts them live.
+  - Tests, seen failing on the current pack first: resources' quest load asserts the 63 rows;
+    player-quest's `tests/pack.rs` asserts 303 startable, all 63 accepted at login for a save
+    past 35205, and Starfell Lake's talk finishing 30303 while 30302 waits. They pass only on a
+    pack built with the new overlay. The two statue checks are on `tests/pack.rs`'s index entry.
+- [11-21-2026] (22:09:00) Corrections to the statue entry above. The talk test finishes 30303,
+  the Galesong Hill statue (point 4, area 2), while 30302, the Windwail Highland statue (point 3,
+  area 3), waits; area 1, Starfell Valley, is 35205's tower statue. Not "no code change": 63
+  parallel steps re-queued each other's accepts on every start, past the 2000 op drain cap, so
+  `trigger::accept_all` now skips a quest already live or with an accept queued (test
+  `parallel_steps_accepted_together_leave_the_drain_room_for_other_quests`, seen failing first).
+  `tests/pack.rs` also accepts the statues live on 35205's finish and none before it.
+- [11-21-2026] (22:38:13) Statue review fixes. `trigger::accept_all` skips a live quest only when no
+  `Remove` of it is queued, so a repeatable step removed in the same drain is accepted again
+  behind its removal (test `a_live_quest_with_its_removal_queued_is_accepted_again_behind_it`,
+  seen failing first); the 2000 op drain cap stays, official's is 1,000,000. `Curated` now means
+  a hand-authored `7.2.0` row whose in-game checks stay unticked until run (`OverlaySource`,
+  the missing accept page, the overlay README and the Data section).

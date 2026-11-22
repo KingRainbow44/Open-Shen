@@ -395,6 +395,9 @@ fn begin_camera_scene_look(cx: &mut ScriptCx, params: Table) -> Result<i64, Scri
     look(cx, NotifyTo::new(cx, broadcast), notify.into(), delay)
 }
 
+/// The 7.2 client takes the camera template's own timing for a negative value; 0 means instant.
+const FROM_TEMPLATE: f32 = -1.0;
+
 /// Unlike the plain look, both `look_configid` and `look_pos` are read.
 fn begin_camera_scene_look_with_template(
     cx: &mut ScriptCx,
@@ -421,6 +424,9 @@ fn begin_camera_scene_look_with_template(
         follow_type,
         other_params: optional(&params, "other_params").unwrap_or_default(),
         entity_id,
+        duration: FROM_TEMPLATE,
+        blend_duration: FROM_TEMPLATE,
+        exit_duration: FROM_TEMPLATE,
         ..BeginCameraSceneLookWithTemplateNotify::default()
     };
     let delay = optional(&params, "delay").unwrap_or(0);
@@ -1054,6 +1060,9 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             look_pos: Some(to_vector(Vec3::new(1.0, 2.0, 3.0))),
             follow_pos: Some(to_vector(Vec3::ZERO)),
             follow_type: FollowType::SET_ABS_FOLLOW_POS,
+            duration: -1.0,
+            blend_duration: -1.0,
+            exit_duration: -1.0,
             ..BeginCameraSceneLookWithTemplateNotify::default()
         };
         let scene = Recipient::Scene {
@@ -1062,6 +1071,25 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
         };
         assert_eq!(log, ["7 0", "7 -1", "7 0"]);
         assert_eq!(sent, [to_owner(look), outbound(scene, template)]);
+    }
+
+    #[test]
+    fn a_template_camera_look_leaves_its_timing_to_the_template() {
+        let (_, log, sent) = sent(
+            "Record(context, ScriptLib.BeginCameraSceneLookWithTemplate(context, 1, { look_configid = 0, look_pos = { x = 1, y = 2, z = 3 }, is_broadcast = false, delay = 0 }))",
+        );
+        let template = BeginCameraSceneLookWithTemplateNotify {
+            template_id: 1,
+            look_pos: Some(to_vector(Vec3::new(1.0, 2.0, 3.0))),
+            follow_pos: Some(to_vector(Vec3::ZERO)),
+            duration: -1.0,
+            blend_duration: -1.0,
+            exit_duration: -1.0,
+            ..BeginCameraSceneLookWithTemplateNotify::default()
+        };
+
+        assert_eq!(log, ["7 0"]);
+        assert_eq!(sent, [to_owner(template)]);
     }
 
     #[test]
