@@ -19,12 +19,25 @@ use open_shen_world_scene::enter::ScenePresence;
 use ExhibitionField::{Accumulable, Replaceable};
 
 /// Official `ExhibitionPlayType`.
-const PLAY_CHALLENGE: u32 = 0;
-const PLAY_GALLERY: u32 = 1;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PlayType {
+    Challenge,
+    Gallery,
+}
+
+impl PlayType {
+    const fn from_code(code: u32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Challenge),
+            1 => Some(Self::Gallery),
+            _ => None,
+        }
+    }
+}
 
 /// The play an `AfterSuccess` write waits on; official keeps it on the play object itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum PlayKey {
+enum PlayKey {
     Challenge {
         scene_id: SceneId,
         group_id: GroupId,
@@ -166,39 +179,48 @@ fn add_after_success(
     Ok(0)
 }
 
-/// Official `getOrCreateExhibitionTemporaryData`; `group_id` falls back to the frame's group.
+/// Official `getOrCreateExhibitionTemporaryData`.
 fn play_of(cx: &mut ScriptCx, param: &Table) -> Result<PlayKey, ScriptError> {
-    match play_param(param, "play_type")? {
-        PLAY_CHALLENGE => {
-            let group = match param.get::<Option<u32>>("group_id") {
-                Ok(Some(group_id)) => cx.load_group_in_scene(GroupId(group_id))?,
-                _ => cx.group()?,
-            };
-            let index = ChallengeIndex(play_param(param, "challenge_index")?);
-            let slots = cx.world.get::<ChallengeSlots>(group);
-            if slots.and_then(|slots| slots.get(index)).is_none() {
-                return Err(bad_play(format!("no challenge {}", index.0)));
-            }
-            let held = cx.world.get::<Group>(group);
-            let held = held.ok_or_else(|| bad_play("the group is gone".to_owned()))?;
-            Ok(PlayKey::Challenge {
-                scene_id: held.scene_id,
-                group_id: held.key.group,
-                index,
-            })
-        }
-        PLAY_GALLERY => {
-            let gallery_id = GalleryId(play_param(param, "gallery_id")?);
-            if gallery::find(cx.world, cx.frame.scene, gallery_id).is_none() {
-                return Err(bad_play(format!("no gallery {}", gallery_id.0)));
-            }
-            Ok(PlayKey::Gallery {
-                scene: cx.frame.scene,
-                gallery_id,
-            })
-        }
-        other => Err(bad_play(format!("play type {other}"))),
+    let code = play_param(param, "play_type")?;
+    match PlayType::from_code(code) {
+        Some(PlayType::Challenge) => challenge_play(cx, param),
+        Some(PlayType::Gallery) => gallery_play(cx, param),
+        None => Err(bad_play(format!("play type {code}"))),
     }
+}
+
+/// `group_id` falls back to the frame's group.
+fn challenge_play(cx: &mut ScriptCx, param: &Table) -> Result<PlayKey, ScriptError> {
+    let group = match param.get::<Option<u32>>("group_id") {
+        Ok(Some(group_id)) => cx.load_group_in_scene(GroupId(group_id))?,
+        _ => cx.group()?,
+    };
+
+    let index = ChallengeIndex(play_param(param, "challenge_index")?);
+    let slots = cx.world.get::<ChallengeSlots>(group);
+    if slots.and_then(|slots| slots.get(index)).is_none() {
+        return Err(bad_play(format!("no challenge {}", index.0)));
+    }
+
+    let held = cx.world.get::<Group>(group);
+    let held = held.ok_or_else(|| bad_play("the group is gone".to_owned()))?;
+
+    Ok(PlayKey::Challenge {
+        scene_id: held.scene_id,
+        group_id: held.key.group,
+        index,
+    })
+}
+
+fn gallery_play(cx: &ScriptCx, param: &Table) -> Result<PlayKey, ScriptError> {
+    let gallery_id = GalleryId(play_param(param, "gallery_id")?);
+    if gallery::find(cx.world, cx.frame.scene, gallery_id).is_none() {
+        return Err(bad_play(format!("no gallery {}", gallery_id.0)));
+    }
+    Ok(PlayKey::Gallery {
+        scene: cx.frame.scene,
+        gallery_id,
+    })
 }
 
 /// Official `getTableValue`: a missing or non-number field fails the call.
