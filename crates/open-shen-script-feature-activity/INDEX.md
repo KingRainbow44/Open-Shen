@@ -37,7 +37,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `GetEffigyChallengeMonsterLevel`, `IsEffigyChallengeConditionSelected`, true in a dungeon
   without the context) and
   `CreateEffigyChallengeMonster` (a random monster of each pool on the first free group point of
-  its tag, the picked affixes), `GetEffigyChallengeV2DungeonDifficulty`, the slab loop reads and
+  its tag, its row's affixes and drop id kept, the picked affixes added),
+  `GetEffigyChallengeV2DungeonDifficulty`, the slab loop reads and
   `CreateChannellerSlabCampRewardGadget` (the camp gadget with world-gadget's `GeneralReward`
   for the owner), over feature-activity's `ActivityDungeon` on a 050 dungeon scene; -1 or false
   outside one, without the scene owner or the opening activity, as official.

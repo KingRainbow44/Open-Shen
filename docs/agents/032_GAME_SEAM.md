@@ -1946,3 +1946,8 @@ None.
 - [11-22-2026] (00:35:02) On `feat/script-effigy-channeller-bindings`: `seam/activity_dungeon.rs` and `dungeon.rs`'s
   `enter_activity_dungeon` as designed (V2 enters with point 0, as official); `enter_checked` now
   gives the entered scene. Test seen failing on `todo!()` first. Not run in-game.
+- [11-22-2026] (02:52:35) Review fixes on `feat/script-effigy-channeller-bindings`: `ChannellerSlabEnterLoopDungeonReq` needs its point
+  to be a `DungeonEntry` of the player's scene (else `NOT_FOUND_CONFIG`, 5) whose `dungeonIds`
+  list the dungeon (else `FAIL`), as official `enterLoopDungeon`; 034's `actdungeon` keeps point 0
+  and skips it. Test `a_slab_loop_entry_is_a_dungeon_entry_point_listing_the_dungeon`, seen
+  failing on `todo!()` first. Not run in-game.

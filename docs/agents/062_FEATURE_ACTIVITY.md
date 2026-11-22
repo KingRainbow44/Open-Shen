@@ -24,10 +24,12 @@ watchers and their reward claims, scores and score rewards, a table of activity 
 share one base behaviour, the joins to world-side play (galleries, dungeons) through events and
 intents, the builder hook through which a compose-your-own server adds its own kinds, and stubs
 for the operation activities (sign-in, bonus and op activities, login rewards).
-Every official activity type is listed under Data; none gets its own logic here, as the human
-ruled for limited-time activities. A listed activity that is scheduled behaves as the base kind:
-it shows in the menu with its conds, watchers and score rewards, and its own requests get a stub
-answer (below) so its menus do not hang.
+Every official activity type is listed under Data. None gets its own logic here, as the human
+ruled for limited-time activities, except where a `ScriptLib` binding needs it (human,
+2026-11-21: every `ScriptLib` function; see "Effigy, effigy challenge V2 and slab dungeons"). A
+listed activity that is scheduled behaves as the base kind: it shows in the menu with its conds,
+watchers and score rewards, and its own requests get a stub answer (below) so its menus do not
+hang.
 
 Left to other plans: the global calendar service and its operator entries
 (`036_MULTI_SERVICES`); watcher progress itself (`061_WATCHER`); gallery and multistage runtime
@@ -628,10 +630,10 @@ pub fn slab_camp_reward(tables: &ActivityTables, oneoff_dungeon: Option<DungeonI
 - `start_effigy` is official `EffigyActivity::startEffigyChallenge`'s checks: an opening `EFFIGY`
   activity (else `ACTIVITY_CLOSE`), then each of these or `FAIL`: the challenge row, its
   `dayIndex` reached (062's `schedule_day_index` of the record's schedule, official
-  `getBeginTimeByOpenDay`), every condition a row in the challenge's `limitingConditionVec` with
-  no two sharing a nonzero `exclusiveId`, and an `EffigyDifficultyExcelConfigData` row of
-  `(challengeId, monsterDifficulty)`. The dungeon is the challenge's `dungeonId`, the revise level
-  that row's `monsterLevel`.
+  `getBeginTimeByOpenDay`), every condition a row in the challenge's `limitingConditionVec`, none
+  picked twice (official `isConditionValid`) and no two sharing a nonzero `exclusiveId`, and an
+  `EffigyDifficultyExcelConfigData` row of `(challengeId, monsterDifficulty)`. The dungeon is the
+  challenge's `dungeonId`, the revise level that row's `monsterLevel`.
 - `start_effigy_v2` is official `enterEffigyChallengeDungeon`: an opening `EFFIGY_CHALLENGE_V2`
   activity (else `ACTIVITY_CLOSE`), then `FAIL` for a difficulty past the highest, for a skill
   with difficulty 0, for no level row, a difficulty whose skill is not in the level's
@@ -639,9 +641,10 @@ pub fn slab_camp_reward(tables: &ActivityTables, oneoff_dungeon: Option<DungeonI
   `normalDungeonId`, any other `challengeDungeonId`.
 - `start_slab_loop` is official `enterLoopDungeon` and `checkLoopDungeonCondition`: an opening
   `CHANNELER_SLAB` activity (else `ACTIVITY_CLOSE`), then `FAIL` for no
-  `ChannellerSlabLoopDungeonExcelConfigData` row, its `openDay` not reached, a condition out of
-  its `limitingConditionVec` or sharing an `exclusiveId`, or no difficulty row of
-  `(stageId = dungeon_index, difficulty)`. The dungeon is that row's `dungeonId`.
+  `ChannellerSlabLoopDungeonExcelConfigData` row, a condition out of its `limitingConditionVec`,
+  picked twice or sharing an `exclusiveId`, or no difficulty row of
+  `(stageId = dungeon_index, difficulty)`. The dungeon is that row's `dungeonId`. Official never
+  reads `openDay` here; only the client's stage info does.
 - Difficulties are the 3.4 enum codes: `NONE` 0, `PRIMER` 1, `NORMAL` 2, `HARD` 3, `EXPERT` 4.
 - `effigy_limit_time` and `slab_loop_limit_time`: the `conditionParam1` of the first selected
   condition of type `EFFIGY_CONDITION_TIME_LIMIT` or `CHANNELLER_SLAB_CONDITION_LIMIT`, 0 when none
@@ -659,13 +662,15 @@ pub fn slab_camp_reward(tables: &ActivityTables, oneoff_dungeon: Option<DungeonI
 - Entry: `StartEffigyChallengeReq`, `EffigyChallengeV2EnterDungeonReq` and
   `ChannellerSlabEnterLoopDungeonReq` leave `stubs.rs` for the game seam (032), which calls the
   `start_*` check, 050's `enter` from where the player stands (the request's point id the
-  entrance), then puts `ActivityDungeon` and the revise level on the returned scene. None of the
-  three has a 7.2 command id, so the client never sends them; 034's `actdungeon` console command
-  runs the same path.
+  entrance; the slab request's point must be a `DungeonEntry` of the current scene listing the
+  dungeon, as official), then puts `ActivityDungeon` and the revise level on the returned scene.
+  None of the three has a 7.2 command id, so the client never sends them; 034's `actdungeon`
+  console command runs the same path.
 - Not built: the kinds' detail infos, scores, first pass and score rewards, the settle notifies,
   `SelectEffigyChallengeConditionReq` and the slab buffs, camps and assist; the V2 skill's
   ability and level gating (`isLevelOpen`); effigy's `EFFIGY_CONDITION_LEVEL_CONFIG` init level
-  configs. Each waits on its 7.2 command ids, and the 1.x and 2.x pages are gone from 7.2.
+  configs; 051's stage B `EFFIGY_CHALLENGE_V2` gallery. Each waits on its 7.2 command ids, and
+  the 1.x and 2.x pages are gone from 7.2.
 
 ### Stub rule for world-side activity play
 
@@ -1172,3 +1177,7 @@ None.
   Tests seen failing on `todo!()` first. In-game checks are on script-feature-activity's index,
   not run. Not built: the kind detail infos, scores and rewards, the V2 level gating and effigy's
   `EFFIGY_CONDITION_LEVEL_CONFIG` init levels.
+- [11-22-2026] (02:52:35) Review fixes on `feat/script-effigy-channeller-bindings`: `start_effigy` and `start_slab_loop` refuse a condition
+  picked twice; `start_slab_loop` no longer checks `openDay`, which official never reads there;
+  the Scope paragraph names the `ScriptLib` exception and "Not built" the V2 gallery. Tests
+  changed first and seen failing.

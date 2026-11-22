@@ -1929,13 +1929,15 @@ is a scene with 050's `DungeonScene`. The owner is official `Scene::getOwnPlayer
   or empty one is logged and skipped), one of its monsters picked with `WorldRng`, bound to the
   first point of the group's script by config id whose `tag` equals the monster's, which no live
   monster of the group holds (official `isPointOccupied`) and no earlier pool of the call took;
-  a pool with no such point is skipped. The monster keeps the pool row's level, takes the point's
-  config id, position and rotation, loses the pool row's affixes and drops, then gets
-  `effigy_affixes`' list for its pool, and spawns as a pool monster (`FromMonsterPool`, never
-  saved, as official's `monster_pool_id`). Still 0 when nothing spawns.
+  a pool with no such point is skipped. The monster keeps the pool row as official
+  `MonsterParam::fromConfig` copies it (level, affixes, drop id; not the drop tag), takes the
+  point's config id, position and rotation, adds `effigy_affixes`' list for its pool to its
+  affixes as official's `std::set` (sorted, no repeat), and spawns as a pool monster
+  (`FromMonsterPool`, never saved, as official's `monster_pool_id`). Still 0 when nothing spawns.
 - `CreateChannellerSlabCampRewardGadget`: the reward is `slab_camp_reward` (the one-off dungeon's
   row when the scene is one, else the frame group's camp row); the frame group's gadget of that
-  config id is made (`spawn_by_config`) and gets 048's `GeneralReward` for the owner. Not built:
+  config id is made (`spawn_by_config`) and gets 048's `GeneralReward` for the owner, shown on
+  its appear with no `GadgetGeneralRewardInfoNotify`, as official. Not built:
   official `PlayerWorld::onCreateRewardPoint`, which keeps the reward point across a group
   unload.
 - Catalogue: the eight names move from `stub only` to this crate; `CreateEffigyChallengeMonster`
@@ -3024,3 +3026,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   both `Create*` falling back to -1. Tests seen failing on `todo!()` first. Four in-game checks
   added on the crate's `INDEX.md`, unticked, not run; the slab camp one waits on 046's
   activity-loaded groups. Not built: taking the camp reward and official's reward points.
+- [11-22-2026] (02:52:35) Review fixes on `feat/script-effigy-channeller-bindings`: `CreateEffigyChallengeMonster` keeps the pool row's
+  affixes and drop id, the picked affixes added as a set; `CreateChannellerSlabCampRewardGadget`
+  sends no reward notify (official's comes only from a take). Tests changed first and seen
+  failing. Not run in-game.

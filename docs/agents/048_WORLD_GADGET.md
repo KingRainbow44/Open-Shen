@@ -2663,13 +2663,17 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   y), for 053's binding. Tests seen failing first; no 7.2 group calls `CreateGadgetWave`.
 - [11-21-2026] (23:55:14) Design, for 053's `CreateChannellerSlabCampRewardGadget`
   (`feat/script-effigy-channeller-bindings`): `reward.rs` holds `GeneralReward` (official
-  `GroupGadgetGeneralRewardParam`: a reward id, the qualified uids, those still to take) and
-  `put_general_reward`, which sets it on a spawned gadget and sends
-  `GadgetGeneralRewardInfoNotify` (7.2 id 23495) to the scene; `scene_gadget_info` fills
-  `SceneGadgetInfo.general_reward` from it. Not built: taking it (`GadgetInteractReq` with
-  `INTERACT_TYPE_GENERAL_REWARD`, the grant, `EVENT_GENERAL_REWARD_TAKEN` and the die at the
-  last taker) and official's world reward points. Test:
-  `a_general_reward_gadget_shows_its_qualified_and_remaining_uids`.
+  `GroupGadgetGeneralRewardParam`: a reward id, the qualified uids, those still to take),
+  inserted on a spawned gadget; `scene_gadget_info` fills `SceneGadgetInfo.general_reward` from
+  it. `GadgetGeneralRewardInfoNotify` (7.2 id 23495) is left to the take, as official. Not
+  built: taking it (`GadgetInteractReq` with `INTERACT_TYPE_GENERAL_REWARD`, the grant,
+  `EVENT_GENERAL_REWARD_TAKEN` and the die at the last taker) and official's world reward points.
+  Test: `a_general_reward_gadget_shows_its_uids_on_its_appear_without_a_notify`.
 - [11-22-2026] (00:35:02) On `feat/script-effigy-channeller-bindings`: `reward.rs` as designed, without a reason
-  field (official's 1503 matched no `ActionReasonType`, and nothing reads it yet). Test seen
-  failing first. Not run in-game.
+  field. Test seen failing first. Not run in-game.
+- [11-22-2026] (02:52:35) Review fixes on `feat/script-effigy-channeller-bindings`: `put_general_reward` is gone; the component alone is
+  inserted and the appear carries it, since official sends `GadgetGeneralRewardInfoNotify` only
+  from `GadgetGeneralRewardComp::interact`. For the take path: official
+  `CreateChannellerSlabCampRewardGadget` sets `dead_time` 0, `destroy_cd` 10 and `item_limit_type`
+  1503, which is `ITEM_LIMIT_ACTIVITY_CHANNELLER_SLAB` (hk4e-sources' `ItemLimitType`), not a
+  reason; `GeneralReward` holds none of the three until the take reads them.
