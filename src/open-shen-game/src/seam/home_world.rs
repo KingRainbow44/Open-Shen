@@ -80,8 +80,10 @@ fn entered_home_scene(world: &mut World, event: &EnteredScene) {
     send(world, Recipient::Player(event.uid), comfort);
 }
 
-/// The owner's own facts win over the copies, which a restored home may lack.
+/// Official `Home::onOwnerPlayerEnter`; the owner's facts win over the home's copies.
 fn sync_owner_facts(world: &mut World, root: Entity, player: Entity) {
+    basic::open_state::set(world, player, open_shen_feature_home::OPEN_STATE, 1);
+
     let unlock = unlocks(world, player);
     let nickname = basic::summary(world, player).nickname;
     let copied = HomeUnlocks {
@@ -323,7 +325,9 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_ecs::world::WorldInit;
+    use open_shen_feature_home::OPEN_STATE;
     use open_shen_feature_home::unlock::{HomeModuleId, HomeUnlock};
+    use open_shen_player_core::basic::open_state::OpenStates;
     use open_shen_player_core::basic::profile::Profile;
     use open_shen_player_watcher::{WatcherId, WatcherKind, add, progress};
     use open_shen_proto::game::HomeBasicInfoNotify;
@@ -485,6 +489,18 @@ mod tests {
         let root = home_root(&world).unwrap();
         let card = world.get::<HomeOwnerCard>(root).unwrap();
         assert_eq!(card.nickname, "Traveler");
+    }
+
+    #[test]
+    fn the_owner_entering_its_home_opens_the_home_state() {
+        let (mut world, players) = home(shop_pack(), MONDAY, &[OWNER]);
+        let stored = |world: &World| world.get::<OpenStates>(players[0]).cloned();
+        let open = |world: &World| stored(world).is_some_and(|states| states.is_open(OPEN_STATE));
+        assert!(!open(&world));
+
+        entered_home_scene(&mut world, &entered(OWNER));
+
+        assert!(open(&world));
     }
 
     #[test]
