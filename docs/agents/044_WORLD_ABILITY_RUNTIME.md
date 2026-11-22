@@ -1530,3 +1530,8 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   an unticked in-game check for room scene 1005 sits on the seam's `team.rs`; 057 and 041 carry
   the design. Still not built: the entry refusal when no listed avatar is owned, since no
   world-scene or world-dungeon transfer check can see player-core's roster without a new hook.
+- [11-21-2026] (20:02:00) Dungeon entry now refuses (`FAIL`) when the dungeon's scene lists specified avatars and
+  the player owns none (player-core's `specified::may_enter`, called from the seam's
+  `enter_checked`, official `beginEnterScene`). Non-dungeon entries (room scenes 1005, 1013,
+  1068) still need a world-scene pre-transfer hook. Test
+  `a_listed_scene_admits_only_an_owner_of_a_listed_avatar`, seen failing first.
