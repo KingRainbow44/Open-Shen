@@ -917,7 +917,7 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
         return;
     };
     let (key, scene_id, block) = (held.key, held.scene_id, held.block);
-    let has_npcs = !held.script.npcs.is_empty();
+    let has_npcs = has_npcs(world, held);
     // Pattern ids are another namespace: a block group's save, chunk and reload are not theirs.
     let pattern = held.origin.is_pattern();
     if world.get::<UnregisterCleared>(group).is_some() {
@@ -1135,7 +1135,7 @@ pub(crate) fn update_group_loading(world: &mut World, _: Fired) {
 pub(crate) fn notify_suite(world: &mut World, group: Entity) {
     let Some(held) = world
         .get::<Group>(group)
-        .filter(|held| !held.script.npcs.is_empty())
+        .filter(|held| has_npcs(world, held))
     else {
         return;
     };
@@ -1170,7 +1170,7 @@ pub(crate) fn on_scene_enter_done(world: &mut World, done: &SceneEnterDone) {
         .filter(|(_, group)| {
             world
                 .get::<Group>(*group)
-                .is_some_and(|held| !held.script.npcs.is_empty())
+                .is_some_and(|held| has_npcs(world, held))
         })
         .map(|(id, group)| {
             let suite = world.get::<SuiteState>(group).map_or(0, |state| state.main);
@@ -1187,6 +1187,18 @@ pub(crate) fn on_scene_enter_done(world: &mut World, done: &SceneEnterDone) {
         ..GroupSuiteNotify::default()
     };
     send(world, Recipient::Player(done.uid), notify);
+}
+
+/// The 7.1-era Lua lacks some NPC rows the client still has in `SceneNpcBorn`.
+fn has_npcs(world: &World, held: &Group) -> bool {
+    if !held.script.npcs.is_empty() {
+        return true;
+    }
+    let data = &world.resource::<GameData>().0;
+    data.scene()
+        .npc_born
+        .get(&held.scene_id)
+        .is_some_and(|born| born.suites.contains_key(&held.key.group))
 }
 
 /// Born groups no block lists: only official has their Lua, so the client hears suite 1.
@@ -1438,6 +1450,40 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         let expected = [(2, 1)].into_iter().collect();
 
         assert_eq!(enter_done_suites(GroupLoadConfig::default()), expected);
+    }
+
+    #[test]
+    fn a_listed_npc_born_group_without_lua_npcs_is_notified_like_an_npc_group() {
+        let setup = Setup {
+            groups: &[(1, NEAR, PLAIN), (2, NEAR, PLAIN)],
+            npc_born: &[(1, &[1])],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, NEAR);
+        harness.sent::<GroupSuiteNotify>();
+        harness.tick();
+        let sent = harness.sent::<GroupSuiteNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.group_map, [(1, 1)].into_iter().collect());
+
+        let done = SceneEnterDone {
+            uid: OWNER,
+            scene_id: BIG_WORLD,
+        };
+        emit(&mut harness.world, done);
+        harness.settle();
+        let sent = harness.sent::<GroupSuiteNotify>();
+        assert_eq!(sent[0].1.group_map, [(1, 1)].into_iter().collect());
+
+        harness.move_anchor(OWNER, FAR);
+        harness.sent::<GroupUnloadNotify>();
+        harness.advance(secs(10));
+        harness.advance(secs(2));
+        let sent = harness.sent::<GroupUnloadNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.group_list, [1]);
     }
 
     #[test]
