@@ -2369,3 +2369,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [11-21-2026] (23:20:59) `inherit_origin_owner` clears an origin already holding more than 100
   live sub-entities before adding one (official `addSubEntityIdToOriginOwnerMap`). Test
   `a_sub_entity_past_an_origins_hundred_clears_the_earlier_ones_first`, seen failing first.
+- [11-22-2026] (05:13:48) On `fix/world-group-dungeon-group-load`: a group loaded while a Lua call
+  holds the `Vm` takes its script from 019's `load_group_chunk` on the running state instead of
+  the startup cache copy, which the idle eviction drops five minutes after startup; official
+  `Scene::findGroup` loads the script on demand. Before this, char amusement group 251008007's
+  `GROUP_LOAD` found no 251008011 once the server had run five minutes. Test
+  `find_or_load_inside_a_lua_call_loads_a_group_whose_script_the_cache_dropped`.

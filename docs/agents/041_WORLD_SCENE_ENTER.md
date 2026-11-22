@@ -1225,3 +1225,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `is_add` unset, as official `notifyAllUnlockedForce` does; this closes the 18:30:00 note.
   `a_dungeon_entry_burst_carries_the_instance_forces` asserts both. In-game check on the big-world
   relog under `enter/burst.rs`, unticked.
+- [11-22-2026] (05:13:48) On `fix/world-group-dungeon-group-load`: `EnterSceneDoneReq` puts the
+  current avatar back on the destination (position, rotation, last valid, speed samples), as
+  official `Player::enterSceneDone` does before the avatar appears. A client move sent before the
+  goto and read between init finish and done otherwise dragged the avatar back, and the eye and
+  load anchor with it, so 046 never loaded the groups at the destination (char amusement 51008).
+  Test `done_puts_the_current_avatar_back_on_the_destination_after_a_stale_move`.
