@@ -40,7 +40,8 @@ settle and its countdown.
 - `src/enter.rs`: `EnterPlan` (with an optional arrival pos and rot), `check_enter` (official `enterDungeon`'s world checks: the
   creator's own world, plot dungeons alone, `isCanMulEnter`, no entry into a settled run),
   `enter` (the row's type as world-group's `SceneDungeonType` on the scene; the requester
-  transfers first and its refusal fails the entry, a later member's is skipped), `quit` (a lone player's running instance is cancelled first, failed on giving up),
+  transfers first and its refusal fails the entry, a later member's is skipped), `quit` (a lone player's running instance is cancelled first, failed on giving up;
+  a won single-player run with a `passJumpDungeon` enters that dungeon instead, official `quitToOtherScene`),
   `restart` (official `checkRestartDungeon` and `handlePlayerReplayDungeon`'s world checks, every
   member free to transfer, then the reset in place), `ReturnPoint`, `QuitReason`,
   `RestartReason`.
@@ -51,6 +52,9 @@ settle and its countdown.
     Enter again, log out inside the domain and log in; the player starts at the entrance.
   - [ ] **In-game:** clear a daily domain (talent books or weapon materials) and press challenge
     again on the result screen; a fresh run starts with the objective reset.
+  - [ ] **In-game:** Quest 394: `quest accept 39401 --force @uid`, enter dungeon 2001 at
+    `tp 2658 301 123 3`, `killall all`; the client loads straight into dungeon 2002 (39404
+    finishes) without returning to Teyvat.
 - `src/entry.rs`: Official `getDungeonEntryPointInfo`: `entrance_list` (the live quest
   dungeons by start time, the first recommended, then the point part without them) for the game
   seam's `DungeonEntryInfoReq`, `quest_dungeons` (official `findDungeonQuestConfigMap` over the

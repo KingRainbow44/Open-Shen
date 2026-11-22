@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{DungeonId, LifeState, PointId, Retcode, SceneId, SceneType, Vec3};
+use open_shen_types::{DungeonId, LifeState, PointId, Retcode, SceneId, SceneType, Uid, Vec3};
 use open_shen_world_combat::Life;
 use open_shen_world_group::challenge::SceneDungeonType;
 use open_shen_world_scene::enter::{
@@ -89,7 +89,7 @@ pub fn check_enter(world: &World, plan: &EnterPlan) -> Result<(), DungeonError> 
     }
 
     for player in &plan.players {
-        if dungeon_of(world, *player).is_some() {
+        if in_instance(world, *player) {
             return refuse(Retcode::DUNGEON_ENTER_FAIL);
         }
         if let Err(retcode) = can_transfer(world, *player) {
@@ -130,6 +130,16 @@ fn may_join(world: &World, def: &DungeonDef) -> bool {
             instance.phase,
             DungeonPhase::Created | DungeonPhase::Running
         )
+}
+
+/// On an instance's player list; a pass jump takes the player off it before its entry.
+fn in_instance(world: &World, player: Entity) -> bool {
+    let Some(uid) = world.get::<PlayerUid>(player) else {
+        return false;
+    };
+    dungeon_of(world, player)
+        .and_then(|scene| world.get::<DungeonScene>(scene))
+        .is_some_and(|instance| instance.players.contains(&uid.0))
 }
 
 fn is_dungeon_scene(world: &World, scene_id: SceneId) -> bool {
@@ -308,6 +318,17 @@ pub fn quit(world: &mut World, player: Entity, reason: QuitReason) -> Result<(),
         settle(world, scene, outcome);
     }
 
+    let left = DungeonLeft {
+        uid,
+        dungeon_id: id,
+        reason,
+    };
+    if let Some(jump) = world.get::<DungeonScene>(scene).and_then(pass_jump) {
+        jump_on(world, player, uid, scene, jump)?;
+        emit(world, left);
+        return Ok(());
+    }
+
     let back = world.get::<ReturnPoint>(player).copied();
     let dest = match back {
         Some(back) => TransferDest::Pos {
@@ -329,14 +350,51 @@ pub fn quit(world: &mut World, player: Entity, reason: QuitReason) -> Result<(),
     if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
         instance.players.retain(|other| *other != uid);
     }
-    emit(
-        world,
-        DungeonLeft {
-            uid,
-            dungeon_id: id,
-            reason,
-        },
+    emit(world, left);
+    Ok(())
+}
+
+/// Official `quitToOtherScene`: a won single-player run moves on to the row's `passJumpDungeon`.
+fn pass_jump(instance: &DungeonScene) -> Option<DungeonId> {
+    let won = matches!(
+        instance.phase,
+        DungeonPhase::Settled(DungeonOutcome::Success)
+            | DungeonPhase::Closing(DungeonOutcome::Success)
     );
+    let single = instance.def.involve == Involve::OnlySingle;
+    instance.def.pass_jump.filter(|_| won && single)
+}
+
+/// Off the old instance first; a refused entry leaves the player there, as official does.
+fn jump_on(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    scene: Entity,
+    jump: DungeonId,
+) -> Result<(), DungeonError> {
+    let back = world.get::<ReturnPoint>(player).copied();
+    let entry_point = world
+        .get::<DungeonScene>(scene)
+        .and_then(|instance| instance.entry_point);
+    if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
+        instance.players.retain(|other| *other != uid);
+    }
+
+    debug!("{uid} enters dungeon {jump} because of pass_jump_dungeon");
+    let plan = EnterPlan {
+        dungeon_id: jump,
+        entry_point,
+        arrival: None,
+        players: vec![player],
+    };
+    enter(world, plan)?;
+
+    // With no entry point `enter` aims it at the old dungeon; the first entrance must stay.
+    if let Some(back) = back {
+        world.entity_mut(player).insert(back);
+    }
+
     Ok(())
 }
 
@@ -379,7 +437,7 @@ fn may_restart(
     instance: &DungeonScene,
     reason: RestartReason,
 ) -> Result<(), Retcode> {
-    if instance.phase == DungeonPhase::Closing {
+    if matches!(instance.phase, DungeonPhase::Closing(_)) {
         return Err(Retcode::DUNGEON_IN_FORCE_QUIT);
     }
     let owner = world.resource::<WorldOwner>().uid;
@@ -446,6 +504,8 @@ pub(crate) fn team_dead(world: &World, player: Entity) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use open_shen_proto::game::PlayerEnterSceneNotify;
     use open_shen_world_scene::info::InfoHooks;
     use open_shen_world_scene::location::SavedPresence;
@@ -541,6 +601,46 @@ mod tests {
         assert_eq!(entering.dest.scene_id, BIG_WORLD);
         assert_eq!(entering.dest.pos, ENTRANCE_TRAN_POS);
         assert!(harness.world.get::<ReturnPoint>(player).is_none());
+    }
+
+    #[test]
+    fn a_won_run_with_a_pass_jump_moves_on_to_the_jump_dungeon() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, JUMP);
+        pass(&mut harness);
+
+        harness.advance(Duration::from_secs(10));
+
+        let entering = harness.entering(OWNER).unwrap();
+        assert_eq!(entering.dest.scene_id, SECOND_SCENE);
+        assert_eq!(entering.reason, TransferReason::DungeonEnter);
+        assert_eq!(harness.events::<DungeonLeft>()[0].dungeon_id, JUMP);
+
+        harness.arrive(OWNER);
+
+        let scene = scene_entity(&harness.world, SECOND_SCENE).unwrap();
+        let instance = harness.world.get::<DungeonScene>(scene).unwrap();
+        assert_eq!(
+            (instance.def.id, instance.players.clone()),
+            (REVISED, vec![OWNER])
+        );
+        let player = harness.player(OWNER);
+        let back = harness.world.get::<ReturnPoint>(player).copied().unwrap();
+        assert_eq!((back.scene_id, back.pos), (BIG_WORLD, ENTRANCE_TRAN_POS));
+    }
+
+    #[test]
+    fn a_failed_run_with_a_pass_jump_returns_to_the_entrance() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, JUMP);
+        let failed = DungeonOutcome::Fail(FailReason::Script);
+        settle(&mut harness.world, scene, failed);
+        harness.settle();
+
+        harness.advance(Duration::from_secs(20));
+
+        let dest = harness.entering(OWNER).unwrap().dest;
+        assert_eq!((dest.scene_id, dest.pos), (BIG_WORLD, ENTRANCE_TRAN_POS));
     }
 
     fn code(checked: Result<(), DungeonError>) -> Result<(), Retcode> {
