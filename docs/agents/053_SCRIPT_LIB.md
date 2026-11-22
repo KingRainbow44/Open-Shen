@@ -1819,16 +1819,20 @@ their modules to it. Its `PLUGIN` (`script-feature-activity`) adds the core's an
 
 | Name | Lua arguments | Calls | Returns |
 |---|---|---|---|
-| `GetActivityOpenAndCloseTimeByScheduleId` | `(schedule_id)` | `ActivityCalendar::schedule` | `{begin, end}` in Unix seconds; `{}` without the schedule |
+| `GetActivityOpenAndCloseTimeByScheduleId` | `(schedule_id)` | `ActivityCalendar::schedule` | `{begin, end}` in Unix seconds; `{0, 0}` without the schedule |
 | `GetActivityDayIndexByScheduleId` | `(schedule_id)` | `calendar::schedule_day_index` | the reset day since the begin, from 1; 0 before the begin or without the schedule (`OrZero`) |
 | `TryRecordActivityPushTips` | `(push_tips_id)` | `push_tips::record` for the scene owner | 0; -1 |
 | `GetTreasureSeelieDayByGroupId` | `(group_id)` | the `TreasureSeelieRegionExcelConfigData` row whose chest group is `group_id` (0 the frame's) | its `openDay`; -1 without one |
 
 - The schedule reads stand in for official `findNewActivityScheduleExcelConfig`, a server-only
   table (079 "Activity schedules and conditions"), with 062's calendar copy: an operator entry
-  of that schedule id, open, ended or still to come. No entry is official's missing row: `{}`
-  and 0. The day index is official `getTimeDay(now) - getTimeDay(begin) + 1` with 054's
-  `DailyRules` (reset hour and time zone) for `getTimeOffsetSec` and `gmtoff`, so it counts
+  of that schedule id, open, ended or still to come. Without an entry the window is `{0, 0}`
+  (agent pick, pending human review): official held past rows for the schedules 7.2 scripts
+  name, so those scripts index both times unchecked and take the closed branch; official's
+  missing row answer, `{}`, would raise a Lua error there (group 133102769's Oceanid fight).
+  The day index is 0 without an entry, as official answers for a begin of 0; otherwise it is
+  official `getTimeDay(now) - getTimeDay(begin) + 1` with 054's `DailyRules` (reset hour and
+  time zone) for `getTimeOffsetSec` and `gmtoff`, so it counts
   reset boundaries crossed since the begin, plus one. Official does not stop at the end.
 - `TryRecordActivityPushTips` is official `PlayerActivityComp::tryRecordActivityPushTips` on the
   scene owner (`Scene::getOwnPlayer`): -1 for an unknown push tips id, an activity not opening,
@@ -1842,7 +1846,7 @@ their modules to it. Its `PLUGIN` (`script-feature-activity`) adds the core's an
 - Tests (`activity.rs`, through Lua on a world from the real plugins, the owner restored, group 7
   loaded, a calendar with one `SUMMER_TIME_2_8` schedule, one push tip and one seelie region on
   group 7):
-  `open_and_close_time_answers_the_window_in_seconds_and_empty_without_the_schedule`,
+  `open_and_close_time_answers_the_window_in_seconds_and_0_0_without_the_schedule`,
   `day_index_counts_reset_days_from_the_begin_and_0_before_it_or_without_the_schedule`,
   `try_record_activity_push_tips_answers_0_once_and_minus_one_after`,
   `try_record_activity_push_tips_is_minus_one_for_an_unknown_tip_or_a_closed_activity`,
@@ -2827,3 +2831,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   Agent picks: the schedule reads use 062's operator calendar for the server-only schedule table
   (079), and a refused push tip or unknown seelie group logs as a bad argument. The five binding
   tests seen failing on `todo!()` first; three unticked in-game checks on `activity.rs`, not run.
+- [11-21-2026] (23:31:16) Review fixes on `feat/script-activity-schedule-reads`, test first:
+  `GetActivityOpenAndCloseTimeByScheduleId` answers `{0, 0}` for a schedule with no calendar
+  entry (agent pick, pending human review), so group 133102769's Oceanid fight takes its closed
+  branch and resets after the kill instead of failing on `{}`; the pack test pins the 7.2
+  treasure seelie chest group; the scene 9 push tip check first moves group 199001071 to suite 3
+  through quest 4007010. In-game checks still unticked, not run.
