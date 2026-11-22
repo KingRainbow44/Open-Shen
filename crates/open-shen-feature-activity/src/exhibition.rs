@@ -84,6 +84,7 @@ impl PendingExhibition {
         let Some(writes) = self.0.remove(&uid) else {
             return;
         };
+
         for (id, held) in writes {
             let fields = [
                 (ExhibitionField::Replaceable, held.replaceable),
