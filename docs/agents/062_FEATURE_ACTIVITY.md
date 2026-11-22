@@ -115,6 +115,8 @@ crates/open-shen-feature-activity/
   src/op.rs            sign-in, bonus and op activity stubs
   src/stubs.rs         stub answers for the requests of undesigned activity kinds
   src/save.rs          ACTIVITIES PersistEntry
+  src/exhibition.rs    Exhibitions, the recovered key and series tables, PendingExhibition,
+                       the EXHIBITIONS PersistEntry
 ```
 
 ### Ids
@@ -577,6 +579,75 @@ pub fn record(world: &mut World, player: Entity, push_tips_id: u32) -> Result<()
 - Not built: official also starts a tip when its row's watcher finishes (`watcherId`, scrambled
   in 7.2 and absent from 3.4's 7.2 rows); nothing calls it here.
 
+### Exhibitions (`exhibition.rs`)
+
+Official 3.4 `PlayerExhibitionComp`, for 053's exhibition bindings (human, 2026-11-21: every
+`ScriptLib` function; orchestrator, pending human review: the component lives here). Exhibition
+values are per-player counters that activity and dungeon settles show and activity watchers
+read; scripts write them by Lua key and read them by id.
+
+```rust
+pub struct ExhibitionId(pub u32);          // ids.rs
+pub struct ExhibitionSeriesId(pub u32);    // ids.rs; an id's series is id / 1000
+#[derive(Component)]
+pub struct Exhibitions(BTreeMap<ExhibitionId, ExhibitionValue>);   // on the player root
+pub struct ExhibitionValue { pub replaceable: u32, pub accumulable: u32 }
+pub enum ExhibitionField { Replaceable, Accumulable }
+pub enum SeriesKind { Permanent, Activity(ActivityId) }
+pub enum ExhibitionRefusal { UnknownKey(String), UnknownSeries(ExhibitionSeriesId), NotPermanent(ExhibitionSeriesId) }
+
+pub fn lua_key(key: &str) -> Option<ExhibitionId>;
+pub fn series_kind(id: ExhibitionId) -> Option<SeriesKind>;
+pub fn value(world: &World, player: Entity, id: ExhibitionId) -> ExhibitionValue;
+pub fn add(world: &mut World, player: Entity, id: ExhibitionId, field: ExhibitionField, value: u32);
+pub fn add_by_key(world: &mut World, player: Entity, key: &str, field: ExhibitionField, value: u32) -> Result<(), ExhibitionRefusal>;
+pub fn clear_replaceable(world: &mut World, player: Entity, id: ExhibitionId);
+pub fn clear_replaceable_by_key(world: &mut World, player: Entity, key: &str) -> Result<(), ExhibitionRefusal>;
+pub fn clear_permanent_series(world: &mut World, player: Entity, series: ExhibitionSeriesId) -> Result<(), ExhibitionRefusal>;
+
+/// Official `ExhibitionTemporaryData`: key writes per uid, held until a play succeeds.
+pub struct PendingExhibition(BTreeMap<Uid, BTreeMap<String, ExhibitionValue>>);
+impl PendingExhibition {
+    pub fn add(&mut self, uid: Uid, key: &str, field: ExhibitionField, value: u32);
+    pub fn flush(&mut self, world: &mut World, uid: Uid);
+}
+```
+
+- Both fields add (official `SAFE_ADD`, saturating). Replaceable is the per-run value scripts
+  clear; accumulable only grows. A read of an id never written is 0.
+- A write lands only on an id of an active series (official `isInActiveSeries`): a permanent
+  series always, an activity series while that activity's record is opening (`is_opening`), an
+  unknown series never. The call still succeeds, as official's does. Official's dungeon series
+  (active in a listed dungeon) has no recovered row, so it is not built.
+- `add_by_key` and `clear_replaceable_by_key` refuse a key with no id (`UnknownKey`).
+- `clear_permanent_series` refuses a series with no recovered kind (`UnknownSeries`) or one not
+  permanent (`NotPermanent`), else erases every value of the series (official
+  `clearSeriesExhibitionData`).
+- `PendingExhibition::flush` adds the uid's held writes to that player through `add` (unknown
+  keys dropped with a warning, official's log) and forgets them; the caller drops the rest when
+  its play ends. 053's binding crate keys one per challenge or gallery and flushes on success.
+- Not built: official's watcher triggers (`TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` and
+  `_REPLACEABLE_VALUE_SETTLE_NUM`, both absent from 061's handler table), the server-side writes
+  (`ExhibitionServerTriggerType`, monster damage, element reactions) and settle scores, cards and
+  lists: no 7.2 caller reaches them yet.
+
+The tables behind it are server-only (`079#exhibition-keys-series-and-displays`); the crate
+holds what 7.2 Lua and the pack recover, as constants:
+
+- Lua keys, official `PlayerExhibitionExcelConfig`'s key to id map: 12 pairs. Two from script
+  tables (`{id = 11601101, key = "Permanent_SumeruNurseryPlay_LevelCount"}` in
+  `V3_0/SumeruOneLineDraw`, `11601102` `Permanent_SumeruNurseryPlay_FarmCount` in
+  `V3_0/SumeruFarm`), three from the comments over `V2_8/BoatRace_V2`'s guide reads (11405108 to
+  11405110, `Activity_SummerTimeV2_BoatRace_Guide1` to `3`), seven from the summer dungeon groups
+  that read an id and then write a key once (11401108, 11401109 Kazuha, 11402108, 11402109 Mona,
+  11403109 Fischl, 11404109, 11404110 Xinyan `_Guide1`/`_Guide2`).
+- Series: an id's series is `id / 1000`, as every `ExhibitionListExcelConfigData` row has it.
+  11601 is permanent (its keys say `Permanent_`); 11401 to 11405 are activity 2014
+  (`SUMMER_TIME_2_8`), the only activity whose watchers read their ids. Agent picks.
+- Official also checks that the writing group may write the key (`checkLuaWriteExhibition`, the
+  key row's group and group tag lists). Those lists are not recovered, so any group may write a
+  recovered key (agent pick).
+
 ### Stub rule for world-side activity play
 
 051 and 050 cite this rule for the world side of undesigned activities: activity gallery kinds,
@@ -652,6 +723,15 @@ Modelled on the official `ActivityBin`. A record for an activity id the pack no 
 kept and written back unchanged (agent), so a pack downgrade loses nothing. The messages are
 entered in the crate's own `proto/schema.lock` (one lock per package, 010).
 
+A second part, `feature-activity/exhibitions`, scope `Player`, schema 1, holds `Exhibitions`
+(official `PlayerExhibitionCompBin`); `changed` is `changed_on_root::<Exhibitions>`. Values of
+ids this build does not know are kept as written.
+
+```proto
+message ExhibitionsCompBin { repeated ExhibitionBin exhibitions = 1; }   // ascending id
+message ExhibitionBin { uint32 id = 1; uint32 replaceable = 2; uint32 accumulable = 3; }
+```
+
 ## Events and intents
 
 Published (events, mechanism 1): `ActivityStarted { uid, activity_id, schedule_id }`,
@@ -709,6 +789,7 @@ settled.
 | `NewActivityScoreLimitExcelConfigData` | present; the limit field is obfuscated | no limit applied until mapped |
 | `NewActivityPushTipsConfigData` | present, 226 rows; `pushTipsId` and `activityId` named | push tips, `push_tips::record` |
 | `TreasureSeelieRegionExcelConfigData` | present, 6 rows; `chestGroupId` scrambled (`BCOAHGHJBDM`) | 053's `GetTreasureSeelieDayByGroupId` |
+| `ExhibitionListExcelConfigData` | present, 84 rows | not read; its `id`/`seriesID` pairs give `exhibition.rs`'s series rule |
 | `Server/ActivitySchedule` | overlay, no source | pack calendar entries, read by multi (036) |
 | `SignInPeriod`, `SignInDay`, `SignInCond`, `OpActivity`, `BonusActivity` excel | present | not read; stubs |
 
@@ -822,6 +903,15 @@ Unit tests:
 - `push_tips.rs`: `a_recorded_push_tip_rides_the_activity_info_as_started`,
   `a_push_tip_is_recorded_once`,
   `an_unknown_push_tip_or_one_of_a_closed_activity_is_refused`.
+- `exhibition.rs`: `a_key_write_adds_to_its_field_and_saturates`,
+  `an_unknown_key_is_refused_and_writes_nothing`,
+  `an_activity_series_takes_writes_only_while_its_activity_is_opening`,
+  `an_unknown_series_takes_no_write`, `clearing_a_key_zeroes_only_the_replaceable_value`,
+  `clearing_a_permanent_series_erases_its_values_and_refuses_any_other`,
+  `the_recovered_keys_name_ids_of_known_series`,
+  `pending_writes_reach_the_player_only_when_flushed`,
+  `exhibitions_round_trip_through_the_save_part`,
+  `exhibitions_part_matches_the_golden_bytes`.
 - `lifecycle.rs`: `an_entry_opening_creates_a_record_and_adds_its_watchers`,
   `a_new_schedule_of_the_same_activity_replaces_the_old_record`,
   `a_closed_entry_settles_the_record_once_and_removes_its_watchers`,
@@ -968,6 +1058,9 @@ entry, set through admin):
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
   `push_tips` (save field 16) and the info list, as designed under "Schedule reads and push
   tips"; 017's push tips and treasure seelie rows; tests first.
+- [ ] `exhibition.rs` with `Exhibitions`, the recovered key and series constants,
+  `PendingExhibition` and the `feature-activity/exhibitions` part, as designed under
+  "Exhibitions"; tests first.
 
 ## Open questions
 

@@ -1259,3 +1259,35 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (ids and types full; polygon shapes are only bounded by the crossing
   points).
 - **Recorded:** `[11-21-2026]` plans 017, 039 and 053, `feat/script-scene-tips-level-tags`.
+
+### Exhibition keys, series and displays
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `exhibition.rs`),
+  `053_SCRIPT_LIB.md` (`open-shen-script-feature-activity` `exhibition.rs`).
+- **Missing:** official `PlayerExhibitionExcelConfig` (each exhibition id's series and Lua keys),
+  the Lua key table's writer groups and group tags (`checkLuaWriteExhibition`),
+  `ExhibitionSeriesExcelConfig` (series type `PERMANENT`, `ACTIVITY` or `DUNGEON` and its param)
+  and `ExhibitionDisplayExcelConfig` (what a settle shows). Today 12 key pairs and 6 series are
+  recovered as constants (062 "Exhibitions"); any other key's write is -1 and any other id's
+  write is dropped, so exhibition values stay 0 outside the Sumeru nursery and the 2.8 summer
+  activity. Any group may write a recovered key.
+- **Why server-side:** the client only receives exhibition values inside settle notifies; the
+  key, series and display tables are server excel, and 7.2's `ExhibitionListExcelConfigData`,
+  `ExhibitionCardExcelConfigData` and `ExhibitionScoreExcelConfigData` carry only display rows.
+- **Packets:**
+  - `DungeonSettleNotify` (down, 26907) `exhibition_info_list` (4), each
+    `DungeonSettleExhibitionInfo.card_list` (10) of `ExhibitionDisplayInfo` (`id`, `param`,
+    `detail_param`), at the end of an activity dungeon whose scripts write exhibitions.
+  - The gallery and multistage settles that carry `ExhibitionDisplayInfo` lists
+    (`cmd_scene_play.proto`, `cmd_multistage_play.proto`; ids per 009), at the end of such a play.
+  - `ActivityUpdateWatcherNotify` (down, 24207) for activity watchers whose trigger is
+    `TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` or `_REPLACEABLE_VALUE_SETTLE_NUM`, after each write.
+- **Derivation:** a script's key write followed by a watcher step or a settle card on exhibition
+  id N pairs that key with N; the id's series is `N / 1000` (every list row has it). A series
+  whose values move only while one activity is open, or only inside listed dungeons, is
+  `ACTIVITY` with that activity or `DUNGEON` with those dungeons; one written on the open world
+  with no activity is `PERMANENT`. A write from a group that leaves the value unchanged shows the
+  group is not a writer. One recording per activity or dungeon.
+- **Recoverable:** partial (key pairs and series kinds from recordings; writer groups only by
+  their absence; display formulas guess only).
+- **Recorded:** `[11-21-2026]` plans 053 and 062, `feat/script-exhibition-bindings`.

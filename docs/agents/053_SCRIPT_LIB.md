@@ -125,7 +125,7 @@ provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `wor
 | `open-shen-script-world-home` | `open-shen-world-home` (052) | `home.rs` |
 | `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`, `ActiveGadgetItemGiving` included |
 | `open-shen-script-feature-exploration` | `open-shen-feature-exploration` (069) | `blossom.rs` (chest to come); `owner.rs`: city, offering, aranara; hunting clue calls to come |
-| `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the schedule reads, push tips and the treasure seelie day |
+| `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the schedule reads, push tips and the treasure seelie day; `exhibition.rs`: the exhibition reads and writes |
 | `open-shen-script-feature-widget` | `open-shen-feature-widget` (072) | `widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown` |
 
 022 compiles each in with the facade feature `script-<provider>`, which needs both `world-group`
@@ -1906,6 +1906,53 @@ their modules to it. Its `PLUGIN` (`script-feature-activity`) adds the core's an
   `SUMMER_TIME_2_8` schedule, and a treasure seelie region group (waits on its dynamic group
   loading).
 
+### M8 exhibition bindings (`open-shen-script-feature-activity`, `exhibition.rs`)
+
+The eleven exhibition functions over 062's `exhibition.rs`, each matching official 3.4
+`script_lib.cpp`. "Scene player" is official `Scene::findPlayer`: an online player whose
+`ScenePresence` is the frame's scene. "Player" is official `getPlayerFromSceneOwnerOrThread`: any
+player of this world by uid.
+
+| Name | Lua arguments | Needs | Returns |
+|---|---|---|---|
+| `AddExhibitionReplaceableData`, `AddExhibitionAccumulableData` | `(uid, key, value)` | the frame's group, `uid` a scene player | 0 after `add_by_key`; -1 for a missing group or player, or an unknown key |
+| `AddExhibitionReplaceableDataById`, `AddExhibitionAccumulableDataById` | `(uid, exhibition_id, value)` | the frame's group, the id's player (below) | 0 after `add`; -1 without them |
+| `ClearExhibitionReplaceableData` | `(uid, key)` | as the key adds | 0 after `clear_replaceable_by_key`; -1 |
+| `ClearExhibitionReplaceableDataById` | `(uid, exhibition_id)` | as the id adds | 0 after `clear_replaceable`; -1 |
+| `ClearPermanentSeriesExhibitionData` | `(uid, series_id)` | `uid` a scene player | 0 after `clear_permanent_series`; -1 for a missing player or a refused series |
+| `GetExhibitionReplaceableData`, `GetExhibitionAccumulableData` | `(uid, exhibition_id)` | `uid` a player | the field's value; 0 without the player or the value (`OrZero`) |
+| `AddExhibitionReplaceableDataAfterSuccess`, `AddExhibitionAccumulableDataAfterSuccess` | `(uid, key, value, play_param)` | a known key, the play `play_param` names | 0 once held; -1 otherwise |
+
+- The id's player (official `getPlayerPtrByExhibitionId`): none for an id of no recovered series,
+  the player for a permanent series, the scene player for any other.
+- `play_param` is `{play_type = ExhibitionPlayType.Challenge, challenge_index = i [, group_id =
+  g]}` or `{play_type = ExhibitionPlayType.Gallery, gallery_id = g}`; a missing or non-number
+  field, another play type, or a challenge (in `group_id`, else the frame's group) or gallery of
+  the frame's scene that does not exist is -1. The write is held in a `PendingExhibition` per
+  play (`ExhibitionPlays`, a world resource keyed by scene, group and index or by scene and
+  gallery id) and `uid` is not checked, as official.
+- Held writes land through `PendingExhibition::flush` when world-group's `ChallengeFinished` is a
+  success (its `uids`) or world-play's `GallerySettled` is a success (each settled uid); any
+  other end drops them. A new `ChallengeStarted` or `GalleryStarted` on the same key drops what an
+  earlier play left, since official keeps them on the play object.
+- The crate now depends on `open-shen-world-play` and `open-shen-world-scene`, but does not add
+  world-play's plugin: without it no gallery exists, so a gallery play is -1.
+- Catalogue: the eleven move from `stub only` to this crate. Failure values become official's:
+  -1 for the adds and clears, 0 for the two reads.
+- Tests (`exhibition.rs`, the same world as "M8 activity bindings" with the owner standing in
+  scene 3 and one gallery row of scene 3):
+  `a_key_write_reaches_the_scene_player_and_reads_back_by_id`,
+  `a_key_write_is_minus_one_for_an_unknown_key_or_a_player_outside_the_scene`,
+  `clearing_a_key_zeroes_the_replaceable_value_only`,
+  `an_id_write_needs_a_recovered_series_and_lands_only_while_it_is_active`,
+  `clearing_a_permanent_series_is_0_and_any_other_series_minus_one`,
+  `a_read_for_a_player_outside_the_world_is_0`,
+  `after_success_writes_land_on_a_successful_gallery_settle_only`,
+  `after_success_is_minus_one_for_a_bad_play_param_or_a_missing_play`.
+- In-game, on `exhibition.rs` in the crate's `INDEX.md`: the Sumeru nursery one-line puzzle of
+  group 133301110 (scene 3) writing `Permanent_SumeruNurseryPlay_LevelCount` and reading 11601101
+  back after a relog.
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -2074,6 +2121,8 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
   exploration bindings".
 - `open-shen-script-feature-activity` `activity.rs`: the five tests under "M8 activity
   bindings".
+- `open-shen-script-feature-activity` `exhibition.rs`: the eight tests under "M8 exhibition
+  bindings".
 - Per binding: one test where the binding has logic of its own (argument tables with optional
   fields); pure delegations get none (testing.md).
 
@@ -2212,6 +2261,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `GetActivityDayIndexByScheduleId`, `TryRecordActivityPushTips` and
   `GetTreasureSeelieDayByGroupId`, as designed under "M8 activity bindings", with its facade and
   game features; tests first.
+- [ ] `exhibition.rs` in `open-shen-script-feature-activity` with the eleven exhibition
+  functions, as designed under "M8 exhibition bindings"; the catalogue rows moved; tests first.
 - [ ] `SetPlayerStartGallery`, once 051's start takes a uid set; `AttachGalleryAbilityGroup`,
   `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists;
   `CreateBlossomChestByGroupId`, once 069 builds the chest gadget; `RefreshHuntingClueGroup` and
