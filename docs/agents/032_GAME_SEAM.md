@@ -1893,3 +1893,8 @@ None.
   (official `broadcastPlayerWorldSceneInfoListNotify` after `unlockPlayerWorldScene` and
   `lockPlayerWorldScene`) and one force notify per force moved to that scene's players (official
   `Scene::unlockForce` and `lockForce`). The send stays an in-game check.
+- [11-21-2026] (19:38:25) Built on `fix/game-scene-unlock-facts`: the `SceneUnlockFacts` writer
+  in `seam/facts.rs` (`scene_unlock_facts`, `write_scene_unlocks`) from `SceneUnlocked`,
+  `SceneLocked`, `ForceChanged` and `Spawned`, with player-core's `SceneProgress::iter`. The
+  Tasks item above that waits on 057's events is done. Its scene 101 check is in
+  `src/open-shen-game/src/seam/INDEX.md`, not run.
