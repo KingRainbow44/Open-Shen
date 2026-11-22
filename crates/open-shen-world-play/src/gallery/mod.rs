@@ -1,5 +1,6 @@
 //! Official `BaseGallery` and `SceneGalleryComp`: a gallery's start, prepare, stop and progress.
 
+pub mod ability;
 pub mod coin_collect;
 pub mod handball;
 pub mod kinds;
@@ -349,6 +350,7 @@ pub fn stop(world: &mut World, gallery: Entity, reason: StopReason, interrupt: b
     if let Some(on_stop) = def.and_then(|def| def.on_stop) {
         on_stop(world, gallery, reason);
     }
+    remove_groups(world, gallery, recipients(world, gallery));
     let evt = ScriptEvent {
         param1: id.0.into(),
         param2: i64::from(interrupt),
@@ -655,6 +657,10 @@ fn do_start(world: &mut World, gallery: Entity) {
     held.timer = timer;
     held.stage = GalleryStage::Started { start_s, end_s };
 
+    let data = world.resource::<GameData>().0.clone();
+    if let Some(row) = data.dungeon().galleries.get(id.0) {
+        ability::add_start_groups(world, gallery, row);
+    }
     if let Some(on_start) = kinds::def_of(world, kind).and_then(|def| def.on_start) {
         on_start(world, gallery);
     }
@@ -818,6 +824,22 @@ fn emit_settled(world: &mut World, gallery: Entity, was: GalleryStage, reason: S
     }
 }
 
+/// Official `delAbilityGroupToAllPlayer` and `onPlayerLeaveScene`, for `uids`.
+fn remove_groups(world: &mut World, gallery: Entity, uids: Vec<Uid>) {
+    let Some(id) = world.get::<Gallery>(gallery).map(|held| held.id) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.dungeon().galleries.get(id.0) else {
+        return;
+    };
+    for uid in uids {
+        if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
+            ability::remove_all_groups(world, player, row);
+        }
+    }
+}
+
 fn remove(world: &mut World, gallery: Entity) {
     let Some(held) = world.get::<Gallery>(gallery) else {
         return;
@@ -844,6 +866,7 @@ pub(crate) fn on_left_scene(world: &mut World, event: &LeftScene) {
         .is_some_and(|root| root.kind == SceneKind::Dungeon);
 
     for gallery in running_with(world, scene, event.uid) {
+        remove_groups(world, gallery, vec![event.uid]);
         let evt = ScriptEvent {
             param1: event.scene_id.0.into(),
             param2: dest_id.into(),

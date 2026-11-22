@@ -1,0 +1,215 @@
+//! Official `BaseGallery`'s ability groups: the row's lists at start and stop, picks by index.
+
+use open_shen_ecs::prelude::*;
+use open_shen_resources::GalleryRow;
+use open_shen_types::{Retcode, Uid};
+use open_shen_world_ability::{GroupTarget, attach_ability_group, detach_ability_group};
+
+use crate::gallery::{Gallery, recipients};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupChange {
+    Attach,
+    Detach,
+}
+
+/// Official `attachAbilityGroup`, `delAbilityGroup` and their team twins; `uids` empty is all.
+pub fn change_selectable_group(
+    world: &mut World,
+    gallery: Entity,
+    target: GroupTarget,
+    change: GroupChange,
+    uids: &[Uid],
+    index: u32,
+) -> Result<(), Retcode> {
+    let held = world.get::<Gallery>(gallery).ok_or(Retcode::FAIL)?;
+    if !held.stage.is_running() {
+        return Err(Retcode::FAIL);
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let row = data
+        .dungeon()
+        .galleries
+        .get(held.id.0)
+        .ok_or(Retcode::FAIL)?;
+    let list = match target {
+        GroupTarget::Avatars => &row.selectable_ability_groups,
+        GroupTarget::Team => &row.selectable_team_ability_group_list,
+    };
+    let name = usize::try_from(index)
+        .ok()
+        .and_then(|index| list.get(index))
+        .ok_or(Retcode::FAIL)?;
+
+    let mut players = recipients(world, gallery);
+    if !uids.is_empty() {
+        players.retain(|uid| uids.contains(uid));
+    }
+    for uid in players {
+        let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+            continue;
+        };
+        match change {
+            GroupChange::Attach => attach_ability_group(world, player, target, name),
+            GroupChange::Detach => detach_ability_group(world, player, target, name),
+        };
+    }
+
+    Ok(())
+}
+
+/// Official `addAbilityGroupToAllPlayer`: the row's two start lists on each player in the scene.
+pub(crate) fn add_start_groups(world: &mut World, gallery: Entity, row: &GalleryRow) {
+    for uid in recipients(world, gallery) {
+        let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+            continue;
+        };
+        for name in &row.team_ability_group_list {
+            attach_ability_group(world, player, GroupTarget::Team, name);
+        }
+        for name in &row.ability_group_list {
+            attach_ability_group(world, player, GroupTarget::Avatars, name);
+        }
+    }
+}
+
+/// Official `dellAllAbilityGroups`: all four of the row's lists come off `player`.
+pub(crate) fn remove_all_groups(world: &mut World, player: Entity, row: &GalleryRow) {
+    let team = row
+        .team_ability_group_list
+        .iter()
+        .chain(&row.selectable_team_ability_group_list);
+    for name in team {
+        detach_ability_group(world, player, GroupTarget::Team, name);
+    }
+    let avatars = row
+        .ability_group_list
+        .iter()
+        .chain(&row.selectable_ability_groups);
+    for name in avatars {
+        detach_ability_group(world, player, GroupTarget::Avatars, name);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_world_ability::AbilityGroups;
+
+    use super::*;
+    use crate::Gallery;
+    use crate::gallery::{self, GalleryStage, StopReason};
+    use crate::testing::{
+        GUEST, Harness, OTHER_SCENE, OWNER, PICKS, START_GROUP, TEAM_PICK, TEAM_START_GROUP, TIMED,
+    };
+
+    fn held(harness: &Harness, uid: Uid, target: GroupTarget) -> Vec<String> {
+        harness
+            .world
+            .get::<AbilityGroups>(harness.player(uid))
+            .map(|groups| groups.held(target).iter().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    fn start(harness: &mut Harness) -> Entity {
+        let scene = harness.scene();
+        let gallery = gallery::start(&mut harness.world, scene, TIMED).unwrap();
+        harness.settle();
+        gallery
+    }
+
+    #[test]
+    fn start_adds_the_rows_groups_and_stop_takes_every_list_away() {
+        let mut harness = Harness::new();
+        let gallery = start(&mut harness);
+
+        assert_eq!(held(&harness, OWNER, GroupTarget::Avatars), [START_GROUP]);
+        assert_eq!(held(&harness, OWNER, GroupTarget::Team), [TEAM_START_GROUP]);
+
+        let world = &mut harness.world;
+        let attach = GroupChange::Attach;
+        change_selectable_group(world, gallery, GroupTarget::Avatars, attach, &[], 1).unwrap();
+        change_selectable_group(world, gallery, GroupTarget::Team, attach, &[], 0).unwrap();
+        assert_eq!(
+            held(&harness, OWNER, GroupTarget::Avatars),
+            [PICKS[1], START_GROUP]
+        );
+        assert_eq!(
+            held(&harness, OWNER, GroupTarget::Team),
+            [TEAM_PICK, TEAM_START_GROUP]
+        );
+
+        gallery::stop(&mut harness.world, gallery, StopReason::LuaSuccess, false);
+        harness.settle();
+
+        assert!(held(&harness, OWNER, GroupTarget::Avatars).is_empty());
+        assert!(held(&harness, OWNER, GroupTarget::Team).is_empty());
+    }
+
+    #[test]
+    fn a_selectable_group_needs_a_running_gallery_and_an_index_in_the_list() {
+        let mut harness = Harness::new();
+        let gallery = start(&mut harness);
+        let world = &mut harness.world;
+        let (attach, detach) = (GroupChange::Attach, GroupChange::Detach);
+
+        let past = change_selectable_group(world, gallery, GroupTarget::Avatars, attach, &[], 2);
+        let team_past = change_selectable_group(world, gallery, GroupTarget::Team, attach, &[], 1);
+        let unheld = change_selectable_group(world, gallery, GroupTarget::Avatars, detach, &[], 0);
+        world.get_mut::<Gallery>(gallery).unwrap().stage = GalleryStage::Init;
+        let stopped = change_selectable_group(world, gallery, GroupTarget::Avatars, attach, &[], 0);
+
+        assert_eq!(past, Err(Retcode::FAIL));
+        assert_eq!(team_past, Err(Retcode::FAIL));
+        assert_eq!(unheld, Ok(()));
+        assert_eq!(stopped, Err(Retcode::FAIL));
+        assert_eq!(held(&harness, OWNER, GroupTarget::Avatars), [START_GROUP]);
+    }
+
+    #[test]
+    fn a_selectable_group_reaches_the_listed_gallery_players_only() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        let gallery = start(&mut harness);
+        let world = &mut harness.world;
+        let (avatars, attach) = (GroupTarget::Avatars, GroupChange::Attach);
+
+        let listed = change_selectable_group(world, gallery, avatars, attach, &[GUEST, Uid(99)], 0);
+        assert_eq!(listed, Ok(()));
+        assert_eq!(held(&harness, OWNER, avatars), [START_GROUP]);
+        assert_eq!(held(&harness, GUEST, avatars), [PICKS[0], START_GROUP]);
+
+        let world = &mut harness.world;
+        change_selectable_group(world, gallery, avatars, attach, &[], 1).unwrap();
+        assert_eq!(held(&harness, OWNER, avatars), [PICKS[1], START_GROUP]);
+        assert_eq!(
+            held(&harness, GUEST, avatars),
+            [PICKS[0], PICKS[1], START_GROUP]
+        );
+    }
+
+    #[test]
+    fn leaving_the_scene_takes_the_galleries_groups_off_the_leaver() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        let gallery = start(&mut harness);
+        let world = &mut harness.world;
+        change_selectable_group(
+            world,
+            gallery,
+            GroupTarget::Avatars,
+            GroupChange::Attach,
+            &[],
+            0,
+        )
+        .unwrap();
+
+        harness.transfer(GUEST, OTHER_SCENE);
+
+        assert!(held(&harness, GUEST, GroupTarget::Avatars).is_empty());
+        assert!(held(&harness, GUEST, GroupTarget::Team).is_empty());
+        assert_eq!(
+            held(&harness, OWNER, GroupTarget::Avatars),
+            [PICKS[0], START_GROUP]
+        );
+    }
+}
