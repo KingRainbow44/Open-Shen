@@ -34,7 +34,7 @@ pub fn quest_dungeons(
                 continue;
             }
             let param = |index| content.params.get(index).copied().unwrap_or(0);
-            // An empty scene means any scene; official's load drops an unparsable one.
+            // An empty scene means any scene; official refuses to load data with an unparsable one.
             let scene = match &*content.param_str {
                 "" => Some(0),
                 text => text.parse::<u32>().ok(),
