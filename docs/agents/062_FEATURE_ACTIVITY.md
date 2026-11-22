@@ -610,7 +610,7 @@ pub struct PendingExhibition(BTreeMap<Uid, BTreeMap<ExhibitionId, ExhibitionValu
 impl PendingExhibition {
     pub fn add(&mut self, uid: Uid, id: ExhibitionId, field: ExhibitionField, value: u32);
     pub fn flush(&mut self, world: &mut World, uid: Uid, player: Entity);
-    pub fn forget(&mut self, uid: Uid);
+    pub fn uids(&self) -> Vec<Uid>;
 }
 ```
 
@@ -626,8 +626,9 @@ impl PendingExhibition {
   `clearSeriesExhibitionData`).
 - `PendingExhibition` holds ids, the caller resolving the key first (official keeps the key and
   resolves it at the flush; the key table is constant here, so the two agree). `flush` adds the
-  uid's held writes to that player through `add` and forgets them; `forget` drops them for a
-  failed play. 053's binding crate keys one per challenge or gallery and flushes on success.
+  uid's held writes to that player through `add` and forgets them; `uids` lists the held uids.
+  053's binding crate keys one per challenge or gallery; the play's end takes the whole entry
+  (official `flushTemporaryData`) and, on success, flushes the players standing in its scene.
 - Not built: official's watcher triggers (`TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` and
   `_REPLACEABLE_VALUE_SETTLE_NUM`, both absent from 061's handler table), the server-side writes
   (`ExhibitionServerTriggerType`, monster damage, element reactions) and settle scores, cards and
@@ -643,9 +644,10 @@ holds what 7.2 Lua and the pack recover, as constants:
   11405110, `Activity_SummerTimeV2_BoatRace_Guide1` to `3`), seven from the summer dungeon groups
   that read an id and then write a key once (11401108, 11401109 Kazuha, 11402108, 11402109 Mona,
   11403109 Fischl, 11404109, 11404110 Xinyan `_Guide1`/`_Guide2`).
-- Series: an id's series is `id / 1000`, as every `ExhibitionListExcelConfigData` row has it.
-  11601 is permanent (its keys say `Permanent_`); 11401 to 11405 are activity 2014
-  (`SUMMER_TIME_2_8`), the only activity whose watchers read their ids. Agent picks.
+- Series: an id's series is `id / 1000`, the rule `ExhibitionListExcelConfigData` rows follow
+  (those rows cover only other series). 11601 is permanent (its keys say `Permanent_`); 11401 to
+  11405 are activity 2014 (`SUMMER_TIME_2_8`), the only activity whose watchers read their ids.
+  Agent picks.
 - Official also checks that the writing group may write the key (`checkLuaWriteExhibition`, the
   key row's group and group tag lists). Those lists are not recovered, so any group may write a
   recovered key (agent pick).
@@ -1162,3 +1164,12 @@ None.
   activity watchers, and any group may write a recovered key (079). Tests seen failing on
   `todo!()` first. Not built: exhibition watcher triggers (not in 061's table), server-side
   writes, dungeon series, settle cards and scores.
+- [11-22-2026 (00:18:09)] Review fixes on `feat/script-exhibition-bindings`: `PendingExhibition`
+  gains `uids` for 053's end handling, which now takes a play's whole entry and flushes only
+  players in its scene; `forget` and `is_empty` dropped as unused. The opening test now shows
+  writes stop once the activity ends; the two constant docs lose their plan anchors and the
+  series rule is worded as the rule the list rows follow. Known deviations: gallery success is
+  world-play's fixed `LuaSuccess | Finished`, not the row's `success_gallery_stop_reasons`
+  (absent from `GalleryRow`); a flagged child challenge settled at its father's end emits no
+  `ChallengeFinished`, so its held writes are never flushed; the entry of a play that ends with
+  no event stays held.

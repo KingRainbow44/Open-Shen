@@ -1931,16 +1931,20 @@ player of this world by uid.
   the frame's scene that does not exist is -1. The write is held in a `PendingExhibition` per
   play (`ExhibitionPlays`, a world resource keyed by scene, group and index or by scene and
   gallery id) and `uid` is not checked, as official.
-- Held writes land through `PendingExhibition::flush` when world-group's `ChallengeFinished` is a
-  success (its `uids`) or world-play's `GallerySettled` is a success (each settled uid); any
-  other end drops them. A new `ChallengeStarted` or `GalleryStarted` on the same key drops what an
-  earlier play left, since official keeps them on the play object.
+- The play's end takes its whole entry, as official `flushTemporaryData` clears the whole map:
+  world-group's `ChallengeFinished`, or the first of world-play's `GallerySettled` (one per
+  gallery player, all with the same result). On success `PendingExhibition::flush` lands the
+  writes of each uid (the challenge's `uids`, every held uid for a gallery) whose player stands
+  in the play's scene (official `Scene::findPlayer`); any other end drops them. Nothing clears
+  an entry at a play's start: official creates it lazily on the play and a start event is
+  queued behind the writes of the same call, so it would wipe them.
 - The crate now depends on `open-shen-world-play` and `open-shen-world-scene`, but does not add
   world-play's plugin: without it no gallery exists, so a gallery play is -1.
 - Catalogue: the eleven move from `stub only` to this crate. Failure values become official's:
   -1 for the adds and clears, 0 for the two reads.
 - Tests (`exhibition.rs`, the same world as "M8 activity bindings" with world-play added, the
-  owner standing in scene 3 on demand, a general gallery of scene 3 and a kill count challenge;
+  owner standing in or leaving scene 3 on demand, a general gallery of scene 3 and a kill count
+  challenge;
   the world-side ends are emitted by hand):
   `a_key_write_reaches_the_scene_player_and_reads_back_by_id`,
   `a_key_write_is_minus_one_for_an_unknown_key_or_a_player_outside_the_scene`,
@@ -1949,7 +1953,9 @@ player of this world by uid.
   `clearing_a_permanent_series_is_0_and_any_other_series_minus_one`,
   `a_read_for_a_player_outside_the_world_is_0`,
   `after_success_writes_land_on_a_successful_gallery_settle_only`,
-  `after_success_writes_land_on_a_successful_challenge_finish`,
+  `after_success_writes_land_on_a_successful_challenge_finish_only`,
+  `a_play_start_after_a_held_write_keeps_it`,
+  `a_held_uid_outside_the_play_scene_is_not_flushed`,
   `after_success_is_minus_one_for_a_bad_play_param_or_a_missing_play`.
 - In-game, on `exhibition.rs` in the crate's `INDEX.md`: the Sumeru nursery one-line puzzle of
   group 133301110 (scene 3) writing `Permanent_SumeruNurseryPlay_LevelCount` and reading 11601101
@@ -3026,3 +3032,14 @@ unless a binding crate is named; they exercise 046 and 048 too):
   Agent picks: unknown keys and series refuse as bad arguments, `group_id` in a challenge
   `play_param` is optional, and a gallery's held writes drop per settled uid. The nine binding
   tests seen failing on `todo!()` first; one unticked in-game check on `exhibition.rs`, not run.
+- [11-22-2026 (00:18:09)] Review fixes on `feat/script-exhibition-bindings`: the
+  `ChallengeStarted` and `GalleryStarted` handlers are gone, so a held write made in the same
+  call as a play's start (or during a gallery's prepare) survives; the end takes the whole entry
+  and flushes only players standing in the play's scene; `PlayType` replaces the loose play type
+  codes and `PlayKey` is private. New tests for a start after a held write, a failed challenge
+  and a held uid outside the scene, seen failing first; the bad `group_id` case now fails on the
+  group alone. The in-game check now reads the value back on group 133301105, unticked, not run.
+  Known deviations: gallery success is world-play's fixed `LuaSuccess | Finished`, not the row's
+  `success_gallery_stop_reasons` (absent from `GalleryRow`); a flagged child challenge settled
+  at its father's end emits no `ChallengeFinished`, so its held writes are never flushed; the
+  entry of a play that ends with no event stays held.
