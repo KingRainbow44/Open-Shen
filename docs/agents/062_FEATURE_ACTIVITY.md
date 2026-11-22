@@ -652,17 +652,19 @@ message ExpeditionChallengeBin { uint32 id = 1; bool is_finished = 2; bool is_gr
   challenge is then finished, before any reward check, as official. Past its open day (now at or
   after `open_time` and not on its reset day, official `isChallengeExpired`) it pays nothing and
   succeeds. Else 055's `check_grant` of the row's `rewardId` with `EXPEDITION_REWARD` (a refusal
-  keeps the challenge finished), `grant`, the record's `ActivityInfoNotify`, then
-  `ExpeditionChallengeFinishedNotify { id }` (7.2: unmapped). Not built: official
-  `unlockTopExpeditionPath` (no paths), the stat log.
-- Tests (`expedition.rs`): `opening_an_expedition_lists_every_challenge_and_loads_the_first_days_group`,
+  keeps the challenge finished), `grant`, then the record's `ActivityInfoNotify`. Not built:
+  official's `ExpeditionChallengeFinishedNotify { id }` after it (the base schema gives it no
+  command), `unlockTopExpeditionPath` (no paths), the stat log.
+- Tests (`expedition.rs`):
+  `opening_an_expedition_lists_every_challenge_and_loads_the_first_days_group`,
+  `no_expedition_opens_without_its_schedule`,
   `each_reset_day_loads_its_own_challenge_and_keeps_the_past_groups`,
   `login_registers_every_loaded_group_again`, `settling_unloads_every_loaded_group_now`,
   `entering_a_challenge_region_notifies_until_it_is_finished`,
   `finishing_a_challenge_pays_its_reward_once`,
   `finishing_past_the_open_day_pays_nothing_but_finishes`,
-  `a_full_bag_refuses_the_reward_and_still_finishes`, `the_detail_survives_a_relog`. In-game
-  checks on `expedition.rs` (unticked).
+  `a_refused_grant_still_finishes_the_challenge`, `the_detail_survives_a_relog`. In-game checks
+  on `expedition.rs` (unticked).
 
 ### Stub rule for world-side activity play
 
@@ -1056,7 +1058,7 @@ entry, set through admin):
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
   `push_tips` (save field 16) and the info list, as designed under "Schedule reads and push
   tips"; 017's push tips and treasure seelie rows; tests first.
-- [ ] `expedition.rs`, the first `KINDS` entry, with the `on_login` and `on_daily_refresh`
+- [x] `expedition.rs`, the first `KINDS` entry, with the `on_login` and `on_daily_refresh`
   hooks, as designed under "Expedition challenges"; 017's challenge rows; tests first.
   - [ ] The expedition paths, assists and their requests; still stubbed.
 
@@ -1150,3 +1152,10 @@ None.
   `ActivityInfo.activity_push_tips_data_list`, as designed under "Schedule reads and push tips";
   017's push tips and treasure seelie rows. Tests seen failing on `todo!()` first. Not built: tips
   started by a finished watcher, and `ActivityReadPushTipsReq`, which has no 7.2 command id.
+- [11-22-2026] (02:45:00) The expedition kind (`expedition.rs`, the first `KINDS` entry) with
+  `ActivityKind::on_login` and `on_daily_refresh`, as designed under "Expedition challenges":
+  every challenge row on start, today's group registered through `RegisterDynamicGroup` and kept
+  until the settle unregisters all of them, `enter_region` and `finish_challenge` for 053,
+  `ExpeditionDetailBin` in the record's detail. Tests seen failing on `todo!()` first. Not built:
+  paths and assists, the content close before the settle (`079#expedition-content-duration`),
+  `ExpeditionChallengeFinishedNotify` (no base command).

@@ -1377,3 +1377,5 @@ In-game checks:
   in hours and `rewardId`, all named in 7.2), optional like the rest of the area. Tests: the row
   shape, and the real pack's 7 rows (challenge 1 on group 133209058 at hour 0, challenge 7 at hour
   144).
+- [11-22-2026] (02:45:00) Built as designed: `ExpeditionChallengeRow` in
+  `ActivityTables::expedition_challenges`; the real pack test seen failing before the file was read.
