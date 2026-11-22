@@ -2,6 +2,7 @@ use open_shen_types::{DropId, DungeonId, ItemCount, ItemId, PointId, RewardId, S
 use serde::Deserialize;
 
 use crate::excel::item_counts;
+use crate::excel::tower::{LocalTime, local_time};
 use crate::table::Row;
 
 /// The 7.2 export drops zero and false values, so every absent field reads as its default.
@@ -105,6 +106,31 @@ impl Row for DungeonSerialRow {
     fn key(&self) -> u32 {
         self.id
     }
+}
+
+/// Weekly rotating dungeon pools; official reads no `cycleType`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DungeonRosterRow {
+    pub id: u32,
+    /// Minutes.
+    pub cycle_time: u32,
+    #[serde(rename = "openTimeStr", deserialize_with = "local_time")]
+    pub open_time: LocalTime,
+    pub roster_pool: Vec<DungeonRosterPool>,
+}
+
+impl Row for DungeonRosterRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DungeonRosterPool {
+    pub dungeon_list: Vec<DungeonId>,
 }
 
 /// A daily domain's dungeons by weekday, keyed by the ids an entrance's `dungeonRandomList` names.
@@ -296,6 +322,30 @@ mod tests {
         assert_eq!(serials[0].key(), 1003);
         assert_eq!((serials[0].max_take_num, serials[0].take_cost), (1, 60));
         assert_eq!((serials[1].max_take_num, serials[1].take_cost), (5, 0));
+    }
+
+    #[test]
+    fn a_7_2_roster_row_reads_its_open_time_cycle_and_pools() {
+        let rows: Vec<DungeonRosterRow> = serde_json::from_str(
+            r#"[{"cycleTime": 10080, "cycleType": "DUNGEON_ROSTER_CYCLE_TYPE_BY_ORDER", "id": 1,
+                "openTimeStr": "2021-02-22 04:00:00",
+                "rosterPool": [{"dungeonList": [110, 111]}, {"dungeonList": []}]}]"#,
+        )
+        .unwrap();
+        let row = &rows[0];
+
+        assert_eq!(row.key(), 1);
+        assert_eq!(row.cycle_time, 10080);
+        assert_eq!(
+            row.open_time,
+            LocalTime::parse("2021-02-22 04:00:00").unwrap()
+        );
+        assert_eq!(row.roster_pool.len(), 2);
+        assert_eq!(
+            row.roster_pool[0].dungeon_list,
+            [DungeonId(110), DungeonId(111)]
+        );
+        assert!(row.roster_pool[1].dungeon_list.is_empty());
     }
 
     #[test]

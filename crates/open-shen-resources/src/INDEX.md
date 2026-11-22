@@ -13,7 +13,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables` with
   `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
   merged into `fetters` as official, `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
-  `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial and the general and mp play match, match punish, draft and gallery rows), `DropTables` (with the reward rows), `CraftTables`,
+  `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows), `DropTables` (with the reward rows), `CraftTables`,
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays), `ExplorationTables` for `Area::Exploration`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
@@ -150,8 +150,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isDynamicLevel`, day enter count, enter cost, first pass reward, serial), `DungeonEntryRow`
   (the entrance point, its type, a trial entry's weekly boss dungeons and the handbook flag),
   `DungeonPassRow` with its padded `DungeonPassCond`s, `DungeonSerialRow` (boss chest claims and
-  resin) and `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
-  `CHGDPBMNDEF`).
+  resin), `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
+  `CHGDPBMNDEF`) and `DungeonRosterRow` (rotating pools from `openTimeStr` every `cycleTime`
+  minutes).
 - `excel/exploration.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,
   `BlossomRefreshCond`s without padding, `BlossomRefreshType` with its 3.4 code,
   `BlossomRewardType`), `BlossomCampRow`, `BlossomOpenRow`, `BlossomSectionOrderRow`,

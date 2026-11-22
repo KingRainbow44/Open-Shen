@@ -32,8 +32,8 @@ use crate::excel::craft::{
     ForgeUpdateRow,
 };
 use crate::excel::dungeon::{
-    DailyDungeonRow, DungeonChallengeRow, DungeonEntryRow, DungeonPassRow, DungeonRow,
-    DungeonSerialRow,
+    DailyDungeonRow, DungeonChallengeRow, DungeonEntryRow, DungeonPassRow, DungeonRosterRow,
+    DungeonRow, DungeonSerialRow,
 };
 use crate::excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomOpenRow, BlossomRefreshRow, BlossomSectionOrderRow,
@@ -267,6 +267,7 @@ const DUNGEON_EXCEL: &str = "ExcelBinOutput/DungeonExcelConfigData.json";
 const DUNGEON_ENTRY_EXCEL: &str = "ExcelBinOutput/DungeonEntryExcelConfigData.json";
 const DUNGEON_PASS_EXCEL: &str = "ExcelBinOutput/DungeonPassExcelConfigData.json";
 const DUNGEON_SERIAL_EXCEL: &str = "ExcelBinOutput/DungeonSerialConfigData.json";
+const DUNGEON_ROSTER_EXCEL: &str = "ExcelBinOutput/DungeonRosterConfigData.json";
 const MATCH_EXCEL: &str = "ExcelBinOutput/MatchExcelConfigData.json";
 const MP_PLAY_MATCH_EXCEL: &str = "ExcelBinOutput/MpPlayMatchExcelConfigData.json";
 const MATCH_PUNISH_EXCEL: &str = "ExcelBinOutput/MatchPunishExcelConfigData.json";
@@ -451,6 +452,7 @@ pub struct DungeonTables {
     pub entries: Table<DungeonEntryRow>,
     pub passes: Table<DungeonPassRow>,
     pub serials: Table<DungeonSerialRow>,
+    pub rosters: Table<DungeonRosterRow>,
     /// General match teams; with the mp plays, beside the dungeons multi's pools size from.
     pub matches: Table<MatchRow>,
     pub mp_play_matches: Table<MpPlayMatchRow>,
@@ -1341,6 +1343,7 @@ impl DungeonTables {
             entries: load.read_table(DUNGEON_ENTRY_EXCEL),
             passes: load.read_table(DUNGEON_PASS_EXCEL),
             serials: load.read_table(DUNGEON_SERIAL_EXCEL),
+            rosters: load.read_table(DUNGEON_ROSTER_EXCEL),
             matches: load.read_table(MATCH_EXCEL),
             mp_play_matches: load.read_table(MP_PLAY_MATCH_EXCEL),
             match_punishes: load.read_table(MATCH_PUNISH_EXCEL),
@@ -1358,6 +1361,7 @@ impl DungeonTables {
             self.entries.len(),
             self.passes.len(),
             self.serials.len(),
+            self.rosters.len(),
             self.matches.len(),
             self.mp_play_matches.len(),
             self.match_punishes.len(),

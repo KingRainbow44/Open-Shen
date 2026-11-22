@@ -105,7 +105,7 @@ pub use excel::daily_task::{
 };
 pub use excel::dungeon::{
     DailyDungeonRow, DungeonChallengeRow, DungeonEntryRow, DungeonPassCond, DungeonPassRow,
-    DungeonRow, DungeonSerialRow,
+    DungeonRosterPool, DungeonRosterRow, DungeonRow, DungeonSerialRow,
 };
 pub use excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,

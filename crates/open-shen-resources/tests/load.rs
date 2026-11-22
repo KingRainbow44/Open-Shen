@@ -388,6 +388,11 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
     let entry = resources.dungeon().entries.get(1).unwrap();
     assert_eq!(entry.cooldown_tips_dungeon_id, [DungeonId(1)]);
     assert_eq!(resources.dungeon().serials.get(1003).unwrap().take_cost, 60);
+    let roster = resources.dungeon().rosters.get(1).unwrap();
+    assert_eq!(
+        roster.roster_pool[0].dungeon_list,
+        [DungeonId(110), DungeonId(111)]
+    );
     let daily = resources.dungeon().dailies.get(17).unwrap();
     assert_eq!(daily.on(6), [DungeonId(5262)]);
     assert_eq!(
@@ -2241,6 +2246,8 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
     let dungeon = resources.dungeon();
     assert_eq!(dungeon.dungeons.len(), 2426);
     assert_eq!(dungeon.passes.len(), 405);
+    let roster = dungeon.rosters.get(1).unwrap();
+    assert_eq!((dungeon.rosters.len(), roster.roster_pool.len()), (1, 7));
     let fight = dungeon.dungeons.get(DungeonId(6)).unwrap();
     assert_eq!(fight.scene_id, SceneId(20007));
     assert_eq!(fight.involve_type, "INVOLVE_ONLY_SINGLE");
