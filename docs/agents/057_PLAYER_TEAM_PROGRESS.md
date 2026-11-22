@@ -419,7 +419,7 @@ Official `PlayerSceneComp`'s `gadget_chain_level_map_`, beside the scene points.
 
 ```rust
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
-pub struct GadgetChains(pub(crate) BTreeMap<u32, u32>);
+pub struct GadgetChains(pub BTreeMap<u32, u32>);
 
 /// Official `findGadgetChainLevel`; `None` for a chain without a record.
 pub fn chain_level(world: &World, player: Entity, chain_id: u32) -> Option<u32>;
@@ -433,7 +433,7 @@ pub enum ChainNotify { Send, Silent }
 - On `Login`, official `initGagdetChain`: every `GadgetChainExcelConfigData` row (017) without a
   record gets one at its `initLevel` (0 when absent), and a record whose row is gone is dropped.
 - The login burst at `RANK_SCENE` (600) sends `GadgetChainLevelUpdateNotify` with every record
-  (official `notifyAllData`).
+  (official `notifyAllGadgetChainData`).
 - `set_chain_level` writes `min(level, maxLevel)`; with `ChainNotify::Send` it sends the player
   `GadgetChainLevelChangeNotify` carrying every record, as official. It then emits
   `PlayerEventKind::GadgetChainLevelChanged { chain_id, old_level, level }` (official's
@@ -441,7 +441,16 @@ pub enum ChainNotify { Send, Silent }
   the level does not move.
 - Saved as `SceneProgressCompBin.gadget_chains` (field 4) in `player-core/scene-progress`.
 - Callers: 053's `GetChainLevel` and `SetChainLevel`. 069's `SET_GADGET_CHAIN_LEVEL` offering
-  action and 055's `ADD_GADGET_CHAIN_LEVEL` item effect can now reach it (their tasks).
+  action and 055's `ADD_GADGET_CHAIN_LEVEL` item effect can now reach it (their tasks). Official
+  has more readers, none built: 048's `INTERACT_ACTION_SET_GADGET_CHAIN_BUFF`
+  (`gadget_interact_comp`, reads the level), and 072's `WidgetWeatherWizard`
+  (`onGadgetChainSetLevelEvent` sets the team value for chain 100005 that the shelter worktop
+  check reads) and `WidgetLightStone` (reads a level); each reads `chain_level` or observes
+  `GadgetChainLevelChanged`.
+- 7.2 only: `SceneOwnerGadgetChainLevelNotify` (v70 cmd 7213: a level map and `is_enter_world`)
+  likely gives a guest the owner's levels on entering the world, which the chain-gated
+  `V3_1/PermissonOperator` worktops show. The v72 numbering names it only; its cmd id and fields
+  wait on recovery from the 7.2 client binary (human ruling 2026-11-21), so it is not sent.
 - Tests (`chains.rs`): `login_seeds_every_row_at_its_init_level_and_drops_removed_chains`,
   `set_chain_level_clamps_notifies_and_emits_the_change`,
   `set_chain_level_without_a_record_or_row_changes_nothing`,
@@ -778,6 +787,11 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 - [x] `scene_progress/chains.rs`: tests, then gadget chain levels for 053's chain bindings.
 - [ ] Gadget chains: 069's `SET_GADGET_CHAIN_LEVEL` offering action and 055's
   `ADD_GADGET_CHAIN_LEVEL` item effect call `set_chain_level`.
+- [ ] Gadget chains: 048's `INTERACT_ACTION_SET_GADGET_CHAIN_BUFF` reads `chain_level`.
+- [ ] Gadget chains: 072's `WidgetWeatherWizard` (team value for chain 100005) and
+  `WidgetLightStone` read or observe `GadgetChainLevelChanged`.
+- [ ] Gadget chains: send `SceneOwnerGadgetChainLevelNotify` to a guest entering the world, once
+  its 7.2 cmd id and fields are recovered from the client binary.
 - [ ] Persist entries with golden tests; record the in-game items; run the full gate.
 
 ## Open questions

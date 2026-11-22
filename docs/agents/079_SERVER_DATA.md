@@ -1236,7 +1236,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   registered event condition names it. The client block scripts carry the registration without
   the condition (`group_register_event_type_list = { 3101 }` on 89 scene 3 groups, each a
   `V3_1/PermissonOperator` user). The server sends the event for every chain to every active
-  group with a 3101 trigger in the owner's scenes instead.
+  group whose block registers 3101 in the owner's scenes instead; groups with a 3101 trigger
+  and no registration (9 of the 98) hear nothing.
 - **Why server-side:** the condition lives in the server's group info config; the client never
   receives group events.
 - **Packets:** none carries the condition; the effect shows when a chain moves.
