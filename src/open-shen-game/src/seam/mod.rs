@@ -21,6 +21,8 @@ pub(crate) mod home_world;
 mod intents;
 mod interact;
 mod item;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod mist_trial;
 mod monster_drop;
 mod pathfinding;
 mod quest;
@@ -106,6 +108,10 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-activity")]
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         activity::register(r);
+    }
+    #[cfg(all(feature = "world-play", feature = "feature-activity"))]
+    if r.has(open_shen_world_play::PLUGIN.name) && r.has(open_shen_feature_activity::PLUGIN.name) {
+        mist_trial::register(r);
     }
     #[cfg(feature = "feature-exploration")]
     if r.has(open_shen_feature_exploration::PLUGIN.name)

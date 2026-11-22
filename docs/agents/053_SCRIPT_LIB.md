@@ -2214,6 +2214,9 @@ gallery calls live in `open-shen-script-world-play` (`ability.rs`), the mist tri
 - `MistTrialFloorLevelNotify` has no 7.2 command (009 maps only `MistTrialDunegonFailNotify`,
   22339), so the gate drops it for a 7.2 client with its warning; the server global value, which
   the floor's abilities read, still lands.
+- The floor level starts at 1 when a mist trial gallery starts (062's `start_floor_level`, the
+  game seam's `on_start` for the kind, as official `MistTrialGallery::onStart`);
+  `SetMistTrialServerGlobalValue` raises it from there.
 - 7.2's `MistTrialV3.lua` calls `DelGalleryAbilityGroup(context, {}, gallery_id, 0)` on galleries
   31001 to 31007, whose rows list no `selectableAbilityGroups` (the V3 revive group sits in
   `teamAbilityGroupList` and `selectableTeamAbilityGroupList`): official 3.4 answers -1 and

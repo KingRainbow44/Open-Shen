@@ -673,11 +673,30 @@ pub fn level(data: &ResourcePack, schedule: ActivityScheduleId, dungeon: u32)
 - `level` is the `ActivityMistTrialLevelDataExcelConfigData` row (017) with that `scheduleId` and
   `dungeonId`; official keys the pair at load and refuses a repeat, the 7.2 table has none.
 - Not built, the rest of official `MistTrialActivity`: the trial avatar entry request
-  (`MistTrialSelectAvatarAndEnterDungeonReq`, a stub), its watchers, settle and exhibition, and
-  `MistTrialGallery::onStart`, which sets the row's server global value to 1 on the owner's team
-  entity before the scripts change it.
+  (`MistTrialSelectAvatarAndEnterDungeonReq`, a stub), its watchers, settle and exhibition.
 - Tests (`mist_trial.rs`): `opening_schedule_finds_an_opening_mist_trial_record_only`,
   `level_reads_the_row_of_the_schedule_and_dungeon`.
+
+The floor level at the gallery start (official `MistTrialGallery::onStart`) needs world-play's
+gallery and this crate's record, so the game seam (`seam/mist_trial.rs`) registers 051's
+`GALLERY_TYPE_MIST_TRIAL` kind with an `init` that accepts and an `on_start`:
+
+```rust
+/// Official `MistTrialGallery::onStart`: the level row's key at 1 on the owner's team entity.
+fn start_floor_level(world: &mut World, owner: Uid, scene: Entity) -> bool;
+```
+
+- The owner's opening schedule (`opening_schedule`), the gallery scene's `DungeonScene` dungeon
+  and their `level` row; then the row's `serverGlobalValueKey` set to 1 on the owner's team
+  entity in that scene through 044's `set_server_global_value`, which sends
+  `ServerGlobalValueChangeNotify`. False, with nothing set, without the owner, off a dungeon,
+  without the activity, the row or the team entity, as official logs and returns. It runs after
+  the start lists' ability groups and before the `GalleryStart` group event, so the scripts'
+  `SetMistTrialServerGlobalValue` overwrites it.
+- Not built: official's `gallery_start_time` in the dungeon's mist trial context and its
+  `GalleryMistTrialStartEvent` (watchers), which nothing reads here.
+- Tests (`seam/mist_trial.rs`): `the_start_sets_the_floor_level_on_the_owners_team`,
+  `the_start_sets_nothing_without_the_activity_or_off_a_dungeon`.
 
 ### Stub rule for world-side activity play
 
