@@ -16,14 +16,15 @@ use crate::group::{
     PatternGroupIndex,
 };
 use crate::load::{
-    UnloadReason, block_entry, is_dead, is_group_replaceable, load_group, load_strategy_allows,
-    scene_groups, unload_group,
+    FinishUnload, UnloadReason, block_entry, is_dead, is_group_replaceable, load_group,
+    load_strategy_allows, on_finish_unload, scene_groups, unload_group,
 };
 use crate::persist::DeadGroups;
 use crate::records::GroupRecords;
 use crate::scripts::SceneGroups;
 use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member};
 use crate::suite::{SuiteState, suite_script};
+use crate::vm::lua_running;
 
 /// A block group wins over a pattern group holding the same id.
 pub fn find_group(world: &World, scene: Entity, group: GroupId) -> Option<Entity> {
@@ -334,7 +335,18 @@ fn replaced_groups(
 /// Official `Scene::findGroup`: a loaded group, else one loaded now, even while Lua runs.
 pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> Option<Entity> {
     if let Some(loaded) = find_group(world, scene, group) {
-        return Some(loaded);
+        let unloading = world
+            .get::<Group>(loaded)
+            .is_some_and(|held| held.life == GroupLife::Unloading);
+        if !unloading || lua_running(world) {
+            return Some(loaded);
+        }
+
+        // Official unloads in one call, so its find never sees this copy: finish it, load afresh.
+        on_finish_unload(world, &FinishUnload(loaded));
+        if let Some(reloaded) = find_group(world, scene, group) {
+            return Some(reloaded);
+        }
     }
 
     let groups = scene_groups(world, scene)?;
@@ -471,6 +483,22 @@ end
         set_group_dead(&mut harness.world, scene, GroupId(9));
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(9)).is_none());
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(99)).is_none());
+    }
+
+    #[test]
+    fn find_or_load_swaps_a_copy_still_unloading_for_a_fresh_one() {
+        let (mut harness, scene) = harness(&[(7, POS, PLAIN)], &[]);
+        let old = harness.load(scene, 7);
+        unload_group(&mut harness.world, old, UnloadReason::OutOfRange);
+
+        let fresh = find_or_load_group(&mut harness.world, scene, GroupId(7)).unwrap();
+        harness.settle();
+
+        assert_ne!(fresh, old);
+        assert!(harness.world.get_entity(old).is_err());
+        let life = harness.world.get::<Group>(fresh).map(|held| held.life);
+        assert_eq!(life, Some(GroupLife::Active));
+        assert_eq!(harness.group(scene, 7), Some(fresh));
     }
 
     #[test]
