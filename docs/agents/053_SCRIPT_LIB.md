@@ -1669,7 +1669,7 @@ adds the core's and `open_shen_world_dungeon::PLUGIN`, and `init_world` pushes i
   `cause_dungeon_success_settles_a_running_instance_once` (a second call and a later fail answer
   0 and leave `Settled(Success)`, one `DungeonSettled`),
   `cause_dungeon_fail_settles_a_running_instance_as_a_script_fail`,
-  `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled`,
+  `cause_dungeon_success_settles_a_created_instance_once`,
   `get_dungeon_id_reads_the_scenes_instance_and_0_elsewhere`;
   `activate_dungeon_check_point_answers_0_off_a_dungeon_and_minus_1_for_a_bad_point`,
   `activate_dungeon_check_point_activates_a_way_point_once_and_a_slip_point`,
@@ -3829,3 +3829,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   blocked (see the M2 notes); the per-provider skeleton task, which runs as each provider is needed;
   the "Unbuilt names by milestone" table is stale for its M5 and M7 rows and is not a task box, so
   it is left to this plan's owner. Docs only.
+- [11-22-2026] (11:58:40) From 050's `fix/world-dungeon-settle-created`: world-dungeon's `settle`
+  takes a `Created` instance, as official, so `CauseDungeonSuccess` and `CauseDungeonFail` settle
+  one; `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` becomes
+  `cause_dungeon_success_settles_a_created_instance_once`.
