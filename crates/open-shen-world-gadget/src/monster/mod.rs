@@ -16,6 +16,7 @@ use open_shen_proto::game::{
     MonsterBornType, MonsterForceAlertNotify, SceneEntityAiInfo, SceneEntityInfo, SceneMonsterInfo,
     SceneWeaponInfo, scene_entity_info,
 };
+use open_shen_resources::{MonsterDescribeRow, MonsterTables};
 use open_shen_types::{DropId, EntityCategory, GadgetId, LifeState, MonsterId, Uid, Vec3};
 use open_shen_world_ability::{Abilities, MonsterEmbryos, init_monster_abilities};
 use open_shen_world_combat::{Life, init_monster_props};
@@ -127,6 +128,51 @@ pub fn affix_list(excel: &[u32], script: &[u32]) -> Vec<u32> {
     set.into_iter().filter(|affix| *affix != 0).collect()
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct MonsterNames {
+    pub title_id: u32,
+    pub special_name_id: u32,
+}
+
+/// Official `Group::createMonster`: describe title, random lab name; nonzero script values win.
+pub(crate) fn group_names(
+    tables: &MonsterTables,
+    monster_id: MonsterId,
+    script: &MonsterScript,
+    pick: impl FnOnce(u32) -> u32,
+) -> MonsterNames {
+    let describe = tables.type_describe(monster_id);
+    let title_id = script
+        .title_id
+        .filter(|id| *id != 0)
+        .unwrap_or_else(|| describe.map_or(0, |row| row.title_id));
+    let special_name_id = script
+        .special_name_id
+        .filter(|id| *id != 0)
+        .unwrap_or_else(|| describe.map_or(0, |row| lab_name(tables, row, pick)));
+    MonsterNames {
+        title_id,
+        special_name_id,
+    }
+}
+
+/// Official refuses the spawn on an empty lab; a missing name costs less than a missing monster.
+fn lab_name(
+    tables: &MonsterTables,
+    describe: &MonsterDescribeRow,
+    pick: impl FnOnce(u32) -> u32,
+) -> u32 {
+    let lab = tables.special_names.get(describe.special_name_lab_id);
+    if lab.is_empty() {
+        warn!(
+            "describe {} has no special names in lab {}",
+            describe.id, describe.special_name_lab_id
+        );
+        return 0;
+    }
+    lab[pick(lab.len() as u32) as usize].special_name_id
+}
+
 /// Spawns the monster and one weapon per non-zero `equips` entry, all or nothing.
 pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, SpawnError> {
     let data = world.resource::<GameData>().0.clone();
@@ -150,6 +196,10 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
         .unwrap_or_else(|| vision_level(world, &row.vision_level));
     let pose_id = script.and_then(|script| script.pose_id).unwrap_or(0);
     let script_affix = script.map_or(&[][..], |script| script.affix.as_slice());
+    let names = script.map_or(MonsterNames::default(), |script| {
+        let pick = |len| world.resource_mut::<WorldRng>().below(len);
+        group_names(data.monster(), spawn.monster_id, script, pick)
+    });
     let monster = match spawn.entity {
         Some(entity) => entity,
         None => world.spawn_empty().id(),
@@ -173,10 +223,8 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
         init_pose_id: pose_id,
         affixes: affix_list(&row.affix, script_affix),
         is_elite: script.is_some_and(|script| script.is_elite),
-        title_id: script.and_then(|script| script.title_id).unwrap_or(0),
-        special_name_id: script
-            .and_then(|script| script.special_name_id)
-            .unwrap_or(0),
+        title_id: names.title_id,
+        special_name_id: names.special_name_id,
         ai_config_id: script.and_then(|script| script.ai_config_id).unwrap_or(0),
         drop: script
             .and_then(|script| script.drop_id)
@@ -415,6 +463,7 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::SceneEntityAppearNotify;
+    use open_shen_resources::{MonsterSpecialNameRow, MultiTable, Table as ResourceTable};
     use open_shen_types::{ConfigId, GroupId};
     use open_shen_world_group::spawn::spawn_member;
 
@@ -443,6 +492,90 @@ mod tests {
             panic!("no monster member");
         };
         monster
+    }
+
+    fn name_tables() -> MonsterTables {
+        let describe = |id, title_id, special_name_lab_id| MonsterDescribeRow {
+            id,
+            title_id,
+            special_name_lab_id,
+        };
+        let name = |special_name_id| MonsterSpecialNameRow {
+            special_name_id,
+            special_name_lab_id: 1201,
+        };
+        let describes = vec![describe(201, 1201, 1201), describe(10101, 3001, 4040)];
+        MonsterTables {
+            describes: ResourceTable::from_rows("describes", describes).unwrap(),
+            special_names: MultiTable::from_rows("names", vec![name(2120101), name(2120102)]),
+            ..MonsterTables::default()
+        }
+    }
+
+    fn script(title_id: Option<u32>, special_name_id: Option<u32>) -> MonsterScript {
+        MonsterScript {
+            config_id: ConfigId(1),
+            monster_id: MonsterId(20020101),
+            pos: Vec3::ZERO,
+            rot: Vec3::ZERO,
+            level: 1,
+            area_id: None,
+            drop_id: None,
+            drop_tag: None,
+            pose_id: None,
+            affix: Vec::new(),
+            is_oneoff: false,
+            persistent: false,
+            disable_wander: false,
+            is_elite: false,
+            is_light_config: false,
+            title_id,
+            special_name_id,
+            ai_config_id: None,
+            vision_level: None,
+            tag: 0,
+        }
+    }
+
+    #[test]
+    fn a_group_monster_takes_its_type_title_and_a_name_of_its_lab() {
+        let tables = name_tables();
+        let mut asked = None;
+        let pick = |len| {
+            asked = Some(len);
+            1
+        };
+
+        let names = group_names(&tables, MonsterId(20020101), &script(None, None), pick);
+
+        assert_eq!(asked, Some(2));
+        let expected = MonsterNames {
+            title_id: 1201,
+            special_name_id: 2120102,
+        };
+        assert_eq!(names, expected);
+    }
+
+    #[test]
+    fn nonzero_script_names_win_over_the_describe_row() {
+        let tables = name_tables();
+        let set = script(Some(3), Some(4));
+        let names = group_names(&tables, MonsterId(20020101), &set, |_| panic!("no pick"));
+        assert_eq!((names.title_id, names.special_name_id), (3, 4));
+
+        let zeros = script(Some(0), Some(0));
+        let names = group_names(&tables, MonsterId(20020101), &zeros, |_| 0);
+        assert_eq!((names.title_id, names.special_name_id), (1201, 2120101));
+    }
+
+    #[test]
+    fn a_monster_without_a_type_describe_or_lab_names_keeps_zero() {
+        let tables = name_tables();
+        let unnamed = group_names(&tables, MonsterId(20030101), &script(None, None), |_| 0);
+        assert_eq!((unnamed.title_id, unnamed.special_name_id), (0, 0));
+
+        let empty_lab = group_names(&tables, MonsterId(21010101), &script(None, None), |_| 0);
+        assert_eq!((empty_lab.title_id, empty_lab.special_name_id), (3001, 0));
     }
 
     #[test]

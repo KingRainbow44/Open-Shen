@@ -318,7 +318,8 @@ monster weapons and the monster death pipeline.
     shows the rescaled maximum.
 - `src/monster/mod.rs`: `Monster` (with the script's `drop`), `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
   `spawn_monster` with its weapons, world-combat's `init_monster_props` and world-ability's
-  `init_monster_abilities`, `affix_list`, the
+  `init_monster_abilities`, `affix_list`, `group_names` (official `Group::createMonster`: the type
+  describe's title and a random name of its special name lab, a nonzero script value winning), the
   group builder (a script spawn's born type) raising `ANY_MONSTER_LIVE` (at the adjusted level,
   `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook (with the script's
   `ai_config_id`) and `force_alert`
@@ -329,6 +330,9 @@ monster weapons and the monster death pipeline.
     script poses with their clubs as you approach and vanish once out of range.
   - [ ] **In-game:** walk into a hilichurl camp; the hilichurls notice the avatar and attack (AI
     opened). Holds until 042 sends fight props.
+  - [ ] **In-game:** run `tp 1854 258 -578 3` and look at the Eye of the Storm guarding the
+    Windwail Highland Statue of The Seven; its overhead name reads "Eye of the Storm" (with its
+    special name), not "BOSS NAME".
 - `src/monster/route.rs`: `MonsterRoute` and `set_monster_route`, official
   `Monster::setupMonsterRoute`: a point array route built as a platform's, with reach events, speed
   level and arrive range, sent to viewers in `MonsterPointArrayRouteUpdateNotify` and on appear in
