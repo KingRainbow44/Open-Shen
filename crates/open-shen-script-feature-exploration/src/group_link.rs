@@ -92,6 +92,9 @@ fn status(done: bool) -> i64 {
 mod tests {
     use std::collections::BTreeSet;
 
+    use open_shen_ecs::prelude::PlayerUid;
+    use open_shen_feature_exploration::group_link::GroupLinks;
+
     use crate::testing::{Harness, LINK_BUNDLE};
 
     #[test]
@@ -152,5 +155,25 @@ mod tests {
 
         assert_eq!(harness.call(), ["-1", "0", "0"]);
         assert!(!harness.links().bundles[&LINK_BUNDLE].show_mark);
+    }
+
+    #[test]
+    fn group_link_bindings_fail_without_the_scene_owner() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.ActivateGroupLinkBundle(context, 8))
+             Record(context, ScriptLib.DeactivateGroupLinkBundle(context, 8))
+             Record(context, ScriptLib.FinishGroupLinkBundle(context, 8))
+             Record(context, ScriptLib.ActivateGroupLinkBundleByBundleId(context, 20160112))
+             Record(context, ScriptLib.DeactivateGroupLinkBundleByBundleId(context, 20160112))
+             Record(context, ScriptLib.FinishGroupLinkBundleByBundleId(context, 20160112))
+             Record(context, ScriptLib.updateBundleMarkShowStateByGroupId(context, 8, false))",
+        );
+        harness.put_bundle();
+        let owner = harness.owner();
+        let before = harness.links();
+        harness.world.entity_mut(owner).remove::<PlayerUid>();
+
+        assert_eq!(harness.call(), ["-1"; 7]);
+        assert_eq!(harness.world.get::<GroupLinks>(owner), Some(&before));
     }
 }
