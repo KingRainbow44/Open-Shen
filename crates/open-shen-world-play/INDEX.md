@@ -12,7 +12,7 @@ battles on seal gadgets, and multistage plays with the char amusement and hide a
 - `src/error.rs`: `PlayError` and its retcodes.
 - `src/events.rs`: `GalleryStarted`, `GallerySettled` (one per gallery player still in the world),
   `SealBattleEnded`, `CharAmusementTeamSwitch` (the game seam lends the trial avatars),
-  `HideAndSeekEnded` (the game seam clears the owner's activity).
+  `HideAndSeekEnded` (the game seam clears the owner's activity for that play index).
 - `src/gallery/ability.rs`: Official `BaseGallery`'s ability groups over world-ability's
   `attach_ability_groups`, one refresh per list: `GroupChange`, `change_selectable_group` (`FAIL` off a running gallery
   or past the row's selectable list; the listed uids, or all, among the gallery's players in its
@@ -87,7 +87,8 @@ battles on seal gadgets, and multistage plays with the char amusement and hide a
   `HideAndSeekPlay` (hunter, born order, entered players, own stage), `prey_uids`, `camp`,
   `find`, the stage chain prepare, pick, hide, seek, settle on the map's durations, the born
   point transfers at prepare, the gallery from hide to seek's end, the end when too few entered,
-  the info oneof, `entered` from `TransferFinished` before hide, and `HideAndSeekEnded`.
+  the info oneof, `entered` from `TransferFinished` before hide, and `HideAndSeekEnded` (also on
+  a stale drop, which leaves the group registered and loaded).
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5111001 5111
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; with a second player in the owner's world, both
     `tp 1970 211 -885 3`, then the owner runs `hideandseek start 1001039` in chat; both players
@@ -104,8 +105,8 @@ battles on seal gadgets, and multistage plays with the char amusement and hide a
   stage end and end notifies, the stage start and end group events (a kind's own stage as
   `param2`, the end's raised after the kind moved on) and the despawning hook; a
   play whose group was loaded again is stale (dropped by the next `init` or its timer, never
-  found, raising nothing, a hide and seek one still running its end), standing in for official
-  `onGroupRemove`.
+  found, raising nothing), standing in for official `onGroupRemove`; custom: a dropped hide and
+  seek one sends `HideAndSeekEnded`, where official only clears it.
   - [ ] **In-game:** after `actdungeon amusement 1` in dungeon 5311, win the first minigame
     (reach its target); the wait screen returns naming level 11 (brick wall gallery 28011) with
     the stage counter at 2.

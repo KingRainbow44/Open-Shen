@@ -354,6 +354,21 @@ pub(super) fn on_end(world: &mut World, play: Entity) {
     emit(world, HideAndSeekEnded { owner, play_index });
 }
 
+/// Custom: official `onGroupRemove` only calls `onClear`; this also frees the owner's activity.
+pub(super) fn on_drop(world: &mut World, play: Entity) {
+    let Some(owner) = world.get::<HideAndSeekPlay>(play).map(|held| held.owner) else {
+        return;
+    };
+    let Some(play_index) = world
+        .get::<MultistagePlay>(play)
+        .map(|base| base.play_index)
+    else {
+        return;
+    };
+
+    emit(world, HideAndSeekEnded { owner, play_index });
+}
+
 /// Official `toClient`'s `hide_and_seek_info`, battle info left out.
 pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo) {
     let Some(held) = world.get::<HideAndSeekPlay>(play) else {
@@ -619,27 +634,59 @@ mod tests {
         assert_group_released(&harness);
     }
 
-    #[test]
-    fn a_play_whose_group_loaded_again_still_ends_at_its_stage_timer() {
-        let mut harness = Harness::with_dynamic_control_group();
-        let play = start(&mut harness.world, 1, round(OWNER, &[OWNER, GUEST])).unwrap();
-        harness.settle();
+    /// Group 9 still registered and loaded: official's `onGroupRemove` only clears the play.
+    fn assert_group_held(harness: &Harness) {
+        let scene = harness.scene();
+        let dynamic = harness.world.resource::<DynamicGroups>();
+        assert!(dynamic.holds(BIG_WORLD, CONTROL_GROUP));
+        assert!(find_group(&harness.world, scene, CONTROL_GROUP).is_some());
+    }
+
+    /// Unloads and loads group 9 again, so a play on it goes stale.
+    fn reload_control_group(harness: &mut Harness) {
         let group = harness.load_control_group();
         unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
         harness.settle();
         harness.load_control_group();
+    }
+
+    #[test]
+    fn a_stale_play_is_dropped_at_its_stage_timer_leaving_the_group() {
+        let mut harness = Harness::with_dynamic_control_group();
+        let play = start(&mut harness.world, 1, round(OWNER, &[OWNER, GUEST])).unwrap();
+        harness.settle();
+        reload_control_group(&mut harness);
 
         harness.advance(Duration::from_secs(10));
 
         assert!(harness.world.get_entity(play).is_err());
-        assert_eq!(
-            harness.events::<HideAndSeekEnded>(),
-            [HideAndSeekEnded {
-                owner: OWNER,
-                play_index: 1,
-            }]
-        );
-        assert_group_released(&harness);
+        let ended = HideAndSeekEnded {
+            owner: OWNER,
+            play_index: 1,
+        };
+        assert_eq!(harness.events::<HideAndSeekEnded>(), [ended]);
+        assert_group_held(&harness);
+    }
+
+    #[test]
+    fn a_stale_play_timer_during_a_new_play_on_its_map_leaves_both_alone() {
+        let mut harness = Harness::with_dynamic_control_group();
+        let stale = start(&mut harness.world, 1, round(OWNER, &[OWNER, GUEST])).unwrap();
+        harness.settle();
+        reload_control_group(&mut harness);
+        harness.advance(Duration::from_secs(5));
+        let play = start(&mut harness.world, 2, round(OWNER, &[OWNER, GUEST])).unwrap();
+        harness.settle();
+
+        harness.advance(Duration::from_secs(5));
+
+        assert!(harness.world.get_entity(stale).is_err());
+        let scene = harness.scene();
+        assert_eq!(find(&harness.world, scene, CONTROL_GROUP, 2), Some(play));
+        assert_eq!(held(&harness, play).stage, HideAndSeekStage::Prepare);
+        let ended = harness.events::<HideAndSeekEnded>();
+        assert!(ended.iter().all(|ended| ended.play_index == 1));
+        assert_group_held(&harness);
     }
 
     #[test]

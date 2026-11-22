@@ -162,10 +162,10 @@ pub(super) fn is_stale(world: &World, play: Entity) -> bool {
     held.group_entity.is_some() && find_group(world, held.scene, held.group) != held.group_entity
 }
 
-/// Unkeyed and despawned, its timer cancelled, no notify; hide and seek still runs its end.
+/// Unkeyed and despawned, its timer cancelled, no notify; hide and seek tells its owner.
 pub(super) fn drop_play(world: &mut World, play: Entity) {
     if held_kind(world, play) == Some(MultistageKind::HideAndSeek) {
-        hide_and_seek::on_end(world, play);
+        hide_and_seek::on_drop(world, play);
     }
     let Some(mut held) = world.get_mut::<MultistagePlay>(play) else {
         return;
