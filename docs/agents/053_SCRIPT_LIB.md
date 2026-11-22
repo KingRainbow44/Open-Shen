@@ -1725,7 +1725,7 @@ the frame's scene (official `SceneGalleryComp::findGallery` on the context's sce
   `GalleryStartNotify` and `GalleryStopNotify` for 9001, with no "is not bound" line. Gallery 9001 is a handball target distance marker, which stays unset
   until `SetHandballGalleryBallPosAndRot` and a handball kind exist.
 
-### M8 exploration bindings (`open-shen-script-feature-exploration`, `blossom.rs`, `owner.rs`)
+### M8 exploration bindings (`open-shen-script-feature-exploration`, `blossom.rs`, `hunting.rs`, `owner.rs`)
 
 The binding crate for feature-exploration (069). Its `PLUGIN` (`script-feature-exploration`) adds
 the core's and `open_shen_feature_exploration::PLUGIN`. Every function acts on the scene owner's
@@ -1743,6 +1743,7 @@ Blossoms (`blossom.rs`): the group is `group_id` through `Scene::findGroup`
 | `AddBlossomScheduleProgressByGroupId` | `(group_id)` | `blossom::add_progress`, the schedule notify, then `EVENT_BLOSSOM_PROGRESS_FINISH` at the total | 0; -1 |
 | `RefreshBlossomDropRewardByGroupId` | `(group_id)` | whether the group has a live camp (`schedule_state`) | 0; -1 |
 | `RefreshBlossomGroup` | `{group_id, suite, exclude_prev, is_delay_unload, ...}` | `blossom::refresh_camp`; on `RefreshGroup` the core's `RefreshGroup` with the same table, then `blossom::next_round` | 0; -1 |
+| `CreateBlossomChestByGroupId` | `(group_id, config_id)` | `blossom::chest_plan`, world-gadget's `blossom_chest::create` for every player in the world, then `BlossomChestCreateNotify` to the group's viewers | 0; -1 |
 
 - The schedule notify is official `broadcastBlossomScheduleInfo`:
   `WorldOwnerBlossomScheduleInfoNotify` with `blossom::schedule_info` to the group's viewers
@@ -1753,7 +1754,6 @@ Blossoms (`blossom.rs`): the group is `group_id` through `Scene::findGroup`
 - `RefreshBlossomGroup` reads `is_delay_unload` (false when missing) and answers 0 after a move;
   official runs `ScriptLib::RefreshGroup` on the same table, so the core exports its
   `refresh_group` binding for this one caller.
-| `CreateBlossomChestByGroupId` | `(group_id, config_id)` | `blossom::chest_plan`, world-gadget's `blossom_chest::create` for every player in the world, then `BlossomChestCreateNotify` to the group's viewers | 0; -1 |
 
 Bounties (`hunting.rs`): the group is the frame's own (official `getGroupPtr`).
 

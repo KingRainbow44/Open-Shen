@@ -36,16 +36,17 @@ monster weapons and the monster death pipeline.
     `CreateGadget` while the host is closer to where the gadget lands; the gadget acts for the
     guest's client. When the guest leaves, it keeps acting on the host's client.
 - `src/blossom_chest.rs`: `BlossomChest` (official `BlossomChestComp`): `create` on a group
-  config (every player in the world qualified, the first appear carrying `blossom_chest`), the
-  claim `plan` (804, 815, 814, 816 and 817 in official order; original resin times the row's
-  `resin` for one roll, none on a free chest, one condensed resin for two only where it replaces
-  that resin, else 681) and `apply` (the claim, state 102, then gone with `ANY_GADGET_DIE`,
-  `VISION_DIE` and `EVENT_BLOSSOM_CHEST_DIE`, or in co-op a 10 s life with
-  `BlossomChestInfoNotify`). The seam pays and grants.
+  config (every player in the world qualified, the row's `chest_gadget_id` in place of the
+  script's gadget, the first appear carrying `blossom_chest`), the claim `plan` (804, 815, 814,
+  816 and 817 in official order; original resin times the row's `resin` for one roll, none on a
+  free chest, one condensed resin for two only where it replaces that resin, else 681) and
+  `apply` (the claim, state 102, then gone with `ANY_GADGET_DIE`, `VISION_DIE` and
+  `EVENT_BLOSSOM_CHEST_DIE`, or in co-op a 10 s life with `BlossomChestInfoNotify`). The seam
+  pays and grants.
   - [ ] **In-game:** on a day the Mondstadt ley line blossom sits at group 133001375 (scene 3),
-    `tp 1561 268 -1325 3`, touch it and defeat its monsters; the chest (config 375006) appears.
-    Open it with at least 20 Original Resin; the resin drops by 20, the rewards reach the bag
-    once and the chest fades.
+    `tp 1561 268 -1325 3`, touch it and defeat its monsters; the chest (config 375006) appears
+    as gadget 70210109 (Mora) or 70210110 (EXP). Open it with at least 20 Original Resin; the
+    resin drops by 20, the rewards reach the bag once and the chest fades.
   - [ ] **In-game:** as above, but `give 220007 1` first and pick Condensed Resin; one condensed
     resin goes, the rewards come twice and the chest fades.
   - [ ] **In-game:** in co-op, with the guest at the host's world level, clear the same blossom;

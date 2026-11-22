@@ -235,6 +235,8 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan);
 ```
 
 - `create`: qualify and remain are every player in the world (official `foreachPlayer`); the
+  gadget is the chest row's `chestGadgetId` (7.2's `KDINCOCNHKF`: 70210109 Mora, 70210110 EXP,
+  70210113 the free ones) in place of the script's, as official `getModifiedCreateGadgetId`; the
   component rides into the gadget's builder, so the first appear carries `blossom_chest`
   (`resin`, `blossom_refresh_type` from `BlossomChest`, the uid lists, `dead_time`,
   `refresh_id`). The binding sends `BlossomChestCreateNotify` (refresh and camp id) to the
@@ -247,7 +249,10 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan);
   (`CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT`) for two rolls only where `resin` equals
   the count it replaces, else `INVALID_REPLACE_RESIN_COUNT` (681); reunion and op activity
   bonuses refuse (`FAIL`), not built.
-- The seam, as the reward statue: cost check, Start stops there; Finish rolls the drop
+- The seam, as the reward statue: world-gadget's `interact::reachable` first (official
+  `onGadgetInteractReq`: `ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` past the check distance),
+  then the cost check, any refusal `RESIN_NOT_ENOUGH` (660, official `checkSubItem`, condensed
+  resin included), Start stops there; Finish rolls the drop
   `drop_count` times, checks the bag, pays, grants to the bag (official `addItemBatch`), then
   `apply`: the uid leaves `remain`, state 102. With nobody left, or in single player, the chest
   goes (`destroy`: interact off, `ANY_GADGET_DIE`, `VISION_DIE`, then `EVENT_BLOSSOM_CHEST_DIE`
@@ -255,16 +260,22 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan);
   timer and sends `BlossomChestInfoNotify` to the viewers.
 - Not built: open state 45 set on the check, `OpenBlossomChestEvent` (watcher
   `TRIGGER_OPEN_BLOSSOM_CHEST`), the reward point records, the chest's save part (a reloaded
-  group's chest comes back without its state and refuses), and a `BlossomRefresh` item limit
-  type (7.2 rows have none; the grant takes the chest limit).
+  group's chest comes back without its state and refuses), and the item limit: official takes
+  the refresh row's `itemLimitType`, else `ITEM_LIMIT_BLOSSOM_CHEST_DROP` (56); `ItemLimit` has
+  no blossom variant yet, so the grant takes the chest limit.
 - Tests (world-gadget): `a_created_chest_appears_with_its_blossom_info`,
+  `a_created_chest_takes_its_rows_chest_gadget_and_a_row_without_one_the_scripts`,
   `a_claim_checks_lock_life_qualification_and_taken_in_official_order`,
   `a_guest_below_the_hosts_world_level_is_refused`,
   `original_resin_pays_the_row_resin_for_one_roll_and_condensed_two`,
   `a_free_chest_costs_nothing_and_condensed_resin_is_refused_on_it`,
   `a_single_player_claim_destroys_the_chest_and_raises_blossom_chest_die`,
-  `a_coop_claim_keeps_the_chest_for_ten_seconds_then_it_goes`. The seam's pay and grant: a test
-  beside the statue's. The chest spawning, its claim and its leaving are in-game checks.
+  `a_coop_claim_keeps_the_chest_for_ten_seconds_then_it_goes`; world-gadget's
+  `reachable_hands_back_a_near_gadget_and_refuses_a_far_or_unseen_one`. The seam:
+  `a_blossom_chest_claim_grants_the_roll_once_and_a_start_only_checks`,
+  `a_resin_blossom_chest_claim_pays_the_row_resin_then_grants_the_roll`,
+  `a_blossom_chest_claim_short_of_resin_or_condensed_resin_is_resin_not_enough`. The chest
+  spawning, its claim and its leaving are in-game checks.
 
 ### `offering` (stage 1)
 
@@ -1198,3 +1209,8 @@ None.
   `CreateBlossomChestByGroupId`. The hunting in-game checks stay blocked on `TakeHuntingOfferReq`'s
   7.2 cmd id and the seam's `HuntingReads`; the chest's appear waits on 7.2's `BlossomChestInfo`
   field numbers.
+- [11-21-2026] (23:59:53) Review fixes: the seam's statue and blossom chest claims check sight
+  and reach first (`interact::reachable`); a blossom chest's cost refusal answers
+  `RESIN_NOT_ENOUGH`; the chest spawns as its row's `chestGadgetId`; `RefreshHuntingClueGroup`
+  skips a failed spawn and still answers 0, and shows the clue gather to its hunter alone. Tests
+  first; in-game checks recorded, not run.

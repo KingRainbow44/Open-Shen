@@ -19,18 +19,24 @@ level and Aranara `ScriptLib` functions, each on the scene owner's records.
     monsters spawn, the progress bar fills with each kill, and the last kill ends the round.
   - [ ] **In-game:** `tp 1561 268 -1325 3` while group 133001375 holds today's blossom, touch it
     and kill the wave; the group's finish calls `CreateBlossomChestByGroupId(context, 133001375,
-    375006)` and the chest (gadget 70210106) appears at config 375006 with its resin prompt.
+    375006)` and the chest appears at config 375006 with its resin prompt, as gadget 70210109
+    on a Mora blossom or 70210110 on an EXP one (the row's chest gadget, not the script's).
 - `src/hunting.rs`: `RefreshHuntingClueGroup` (feature-exploration's `clue_spawns` on the
-  group's script points: the clue monsters, the clue gather at level 1, or the bounty) and
-  `GetHuntingMonsterExtraSuiteIndexVec` (`extra_suites`).
+  group's script points: the clue monsters, the clue gather at level 1 for the owner's eyes
+  only, or the bounty; a failed spawn is skipped) and `GetHuntingMonsterExtraSuiteIndexVec`
+  (`extra_suites`).
   - [ ] **In-game:** blocked until 7.2 has a `TakeHuntingOfferReq` command id and the seam
     installs `HuntingReads`. Take a Mondstadt bounty whose region is 102, `tp 1445 255 -1470 3`;
-    group 133001445 loads and its clue monsters stand on its five points, one with the clue affix.
+    group 133001445 loads and three of its five points (two for ref index 1004) hold clue
+    monsters, one carrying the clue affix.
   - [ ] **In-game:** blocked as above. Follow the clues of a region 102 bounty to the final group
     133001434, `tp 1394 236 -1548 3`; the bounty monster stands on one of its five points.
   - [ ] **In-game:** blocked as above. Take the Inazuma bounty 33009 or 33010 (region 303), reach
     final group 133212187 at `tp -3517 202 -2790 3`; the bounty spawns on point 187060 and the
     group adds suites 5, 6 and 7 (33009) or 2 and 4 (33010).
+  - [ ] **In-game:** blocked as above. In co-op, the host takes a Mondstadt bounty whose region
+    is 101 and follows it to gather clue group 133003626; both players `tp 2777 293 -1573 3`. The
+    clue gather stands on one of the group's three points for the host, and the guest sees none.
 - `src/lib.rs`: `PLUGIN` (`script-feature-exploration`), the installer pushed into 046's
   `VmInstallers` after the core's.
 - `src/owner.rs`: `GetHostCityLevel`, `GetOfferingLevel`,
