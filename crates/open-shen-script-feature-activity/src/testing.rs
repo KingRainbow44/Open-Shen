@@ -16,11 +16,12 @@ use open_shen_resources::{
     AbilityTables, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables, AvatarTables,
     ChallengeDifficulty, DropTables, DungeonChallengeRow, DungeonRow, DungeonTables,
     EffigyChallengeRow, EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
-    EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, GadgetRow, GadgetTables,
-    GalleryRow, ItemTables, MonsterRow, MonsterTables, NewActivityRow, NewActivityType, NpcTables,
-    QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables, SlabCampRow, SlabConditionRow,
-    SlabConditionType, SlabOneoffDungeonRow, SlabTables, Table as ResourceTable,
-    TreasureSeelieRegionRow, TypeName, WeaponTables,
+    EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables, GadgetRow,
+    GadgetTables, GalleryRow, GroupLinksBundleRow, ItemTables, LuminanceStageRow, MonsterRow,
+    MonsterTables, NewActivityRow, NewActivityType, NpcTables, QuestTables, ResourcePack,
+    RewardRow, SceneRow, SceneTables, SlabCampRow, SlabConditionRow, SlabConditionType,
+    SlabOneoffDungeonRow, SlabTables, Table as ResourceTable, TreasureSeelieRegionRow, TypeName,
+    VintagePresentRow, WeaponTables,
 };
 use open_shen_types::{
     ConfigId, DungeonId, EntityCategory, GadgetId, GroupId, MonsterId, RewardId, SceneId,
@@ -99,6 +100,17 @@ pub(crate) const CAMP_REWARD: u32 = 3_031_008;
 pub(crate) const ONEOFF_DUNGEON: DungeonId = DungeonId(7201);
 pub(crate) const ONEOFF_REWARD: u32 = 3_015_101;
 const WEEK_MS: u64 = 7 * 24 * HOUR_MS;
+
+/// A `SEA_LAMP_2_4`, official's Lantern Rite.
+pub(crate) const LANTERN: u32 = 2010;
+pub(crate) const VINTAGE: u32 = 2016;
+/// Stage 1, open on day 1, on group 7.
+pub(crate) const PRESENT: u32 = 1;
+/// Stage 2, open on day 5.
+pub(crate) const LATE_PRESENT: u32 = 2;
+pub(crate) const LUMINANCE: u32 = 5079;
+/// Stage 1's bundle, on group 7; stage 2's bundle is on no group.
+const STAGE_BUNDLE: u32 = 50_790_101;
 
 const SCENE_3: &str = "
 scene_config = {
@@ -217,6 +229,9 @@ fn activities() -> ActivityTables {
         kind(SLAB, NewActivityType::ChannelerSlab),
         kind(EXPEDITION, NewActivityType::Expedition),
         kind(MIST_TRIAL, NewActivityType::Misttrial),
+        kind(LANTERN, NewActivityType::SeaLamp24),
+        kind(VINTAGE, NewActivityType::Vintage),
+        kind(LUMINANCE, NewActivityType::LuminanceStoneChallenge),
     ];
     let challenge = ExpeditionChallengeRow {
         id: 1,
@@ -236,9 +251,46 @@ fn activities() -> ActivityTables {
         mist_trial_levels: ResourceTable::from_rows("mist trial levels", vec![level]).unwrap(),
         push_tips: ResourceTable::from_rows("push tips", vec![tip]).unwrap(),
         treasure_seelie_regions: ResourceTable::from_rows("regions", regions).unwrap(),
+        vintage_presents: ResourceTable::from_rows("presents", presents()).unwrap(),
+        luminance_stages: ResourceTable::from_rows("stages", stages()).unwrap(),
         effigy: effigy_tables(),
         slab: slab_tables(),
         ..ActivityTables::default()
+    }
+}
+
+fn presents() -> Vec<VintagePresentRow> {
+    let present = |present_id, open_order, open_day, group| VintagePresentRow {
+        present_id,
+        open_order,
+        open_day,
+        group_id_list: vec![group],
+        reward_id: CHALLENGE_REWARD,
+    };
+    vec![
+        present(PRESENT, 1, 1, GROUP),
+        present(LATE_PRESENT, 2, 5, GroupId(8)),
+    ]
+}
+
+fn stages() -> Vec<LuminanceStageRow> {
+    let stage = |stage_id, bundle_id| LuminanceStageRow {
+        stage_id,
+        bundle_id,
+        day_index: stage_id,
+    };
+    vec![stage(1, STAGE_BUNDLE), stage(2, STAGE_BUNDLE + 1)]
+}
+
+fn exploration_tables() -> ExplorationTables {
+    let bundle = GroupLinksBundleRow {
+        id: STAGE_BUNDLE,
+        group_list: vec![GROUP],
+        ..GroupLinksBundleRow::default()
+    };
+    ExplorationTables {
+        group_link_bundles: ResourceTable::from_rows("bundles", vec![bundle]).unwrap(),
+        ..ExplorationTables::default()
     }
 }
 
@@ -369,6 +421,7 @@ fn pack() -> ResourcePack {
         ..DropTables::default()
     });
     pack.set_activity(activities());
+    pack.set_exploration(exploration_tables());
     pack.set_dungeon(dungeon_tables());
     let camp = GadgetRow {
         id: CAMP_GADGET_ID,
@@ -609,6 +662,11 @@ impl Harness {
         gallery::start(&mut self.world, self.scene, GalleryId(GALLERY)).unwrap();
         self.settle();
         self.world.resource_mut::<Outbox>().take();
+    }
+
+    pub fn load_group_8(&mut self) {
+        load_group(&mut self.world, self.scene, GroupId(8), GroupOrigin::Block).unwrap();
+        self.settle();
     }
 
     /// Group 7 unloaded with everything it ran, then loaded afresh.

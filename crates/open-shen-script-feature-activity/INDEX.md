@@ -2,7 +2,8 @@
 
 The binding crate for feature-activity (plan 053): the schedule reads, activity push tips, the
 treasure seelie and float signal, the effigy and channeller slab, the exhibition, the expedition
-challenge, the Graven Innocence photo mark and the mist trial `ScriptLib` functions.
+challenge, the Graven Innocence photo mark, the mist trial, and the Lantern Rite, vintage present,
+luminance stage and Luna Rite `ScriptLib` functions.
 
 ## Notes
 
@@ -46,6 +47,28 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     with the 5091001 entry set as above, `tp 55 252 2790 3` and collect an energy orb of group
     133315072; the debug log reads `treasure seelie orbs <n> of 3
     for <uid>, not sent: no command`.
+- `src/bundle_play.rs`: `GetLanternRiteValue` and `SetLanternRiteValue` over 062's runtime
+  Lantern Rite value, `VintageFinishGroupByPresentId` (-5 without the frame's group, a refused
+  grant's retcode), `TryFinishLuminanceStoneChallengeStage` (group 0 the frame's, its bundle from
+  069's `bundle_of_group`) and `GetLunaRiteSacrificeNum`, always 0 (its request has no 7.2
+  command, 079).
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2010001 2010 <begin>
+    <end>` (`SEA_LAMP_2_4`), with `<begin>` before now and `<end>` a month later (both like
+    `2026-11-22T05:00:00Z`), log in, run `grouplink register 20104401 2010` in the console, then
+    `tp 167 201 -900 3`. Entering region 201075 of group 133108201 (scene 3) puts option 175 on
+    worktop 201001; before this branch `GetLanternRiteValue` answered -1 and the option never
+    showed.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin>
+    <end>` (`VINTAGE`), with `<begin>` two 04:00 resets before now and `<end>` a month later, log
+    in, then `tp 2006 208 -831 3` and open chest 168001 of group 133002168 (scene 3); reward
+    3057304 arrives, the chest stays open, and the group is gone once you walk out of range and
+    back. Relogging does not bring it back.
+  - [ ] **In-game:** waits on `tp` entering scene 6: run `open-shen-cli activity calendar set
+    activity 5079001 5079 <begin> <end>` (`LUMINANCE_STONE_CHALLENGE`), with `<begin>` before
+    now, log in, run `grouplink register 50790104 5079`, then `tp 934 726 335 6`, pick option 7
+    on worktop 582002 of group 166001582 and win the challenge. Its call is stage 4's, so at
+    stage 1 the activity page still shows stage 1 (official refuses a stage that is not the
+    current one); no other 7.2 group calls it.
 - `src/effigy.rs`: The effigy reads (`GetEffigyChallengeLimitTime`,
   `GetEffigyChallengeMonsterLevel`, `IsEffigyChallengeConditionSelected`, true in a dungeon
   without the context) and
