@@ -85,7 +85,7 @@ fn scene_owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_ecs::prelude::Recipient;
+    use open_shen_ecs::prelude::{PlayerUid, Recipient};
     use open_shen_feature_widget::cooldown::Cooldowns;
     use open_shen_proto::game::WidgetCoolDownNotify;
 
@@ -138,6 +138,19 @@ mod tests {
         );
 
         assert_eq!(harness.call(), ["5", "5"]);
+        assert!(harness.sent::<WidgetCoolDownNotify>().is_empty());
+    }
+
+    #[test]
+    fn owner_bindings_fail_without_the_scene_owner() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.SetWidgetClientDetectorCoolDown(context, 220003, true))
+             Record(context, ScriptLib.IsInWidgetCaptureMonsterMatchTags(context, 220043, 28030301, 1001))",
+        );
+        let owner = harness.player(OWNER);
+        harness.world.entity_mut(owner).remove::<PlayerUid>();
+
+        assert_eq!(harness.call(), ["-1", "false"]);
         assert!(harness.sent::<WidgetCoolDownNotify>().is_empty());
     }
 
