@@ -27,6 +27,11 @@ impl Ret for i64 {
     }
 }
 
+/// Official `void` functions: scripts get nothing back, failed or not.
+impl Ret for () {
+    fn failure() -> Self {}
+}
+
 impl Ret for bool {
     fn failure() -> Self {
         false
