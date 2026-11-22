@@ -5,6 +5,8 @@ mod apply;
 mod availability;
 mod chat;
 mod home;
+#[cfg(all(feature = "world-home", feature = "feature-home"))]
+pub(crate) mod home_entry;
 pub(crate) mod judge;
 mod leave;
 mod matchjoin;

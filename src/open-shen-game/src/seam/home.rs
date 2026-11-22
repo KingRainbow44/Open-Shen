@@ -38,6 +38,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(add_exp);
     r.login_notify(RANK_HOME, notify_outside_home);
     super::home_world::register(r);
+    crate::coop::home_entry::register(r);
 }
 
 /// Runs `f` on the owner's player entity: here, else in the world the locator names.
@@ -112,8 +113,7 @@ fn in_home(
     });
 }
 
-/// Runs what reached the owner's home while it was unloaded; 033's `start_home` calls it last.
-#[cfg_attr(not(test), expect(dead_code))]
+/// Runs what reached the owner's home while it was unloaded; 033's `start_home` calls it first.
 pub(crate) fn apply_pending(cx: &mut WorldCx<'_>) {
     let owner = cx.world.resource::<WorldOwner>().uid;
     for call in cx.env().home_pending.take(owner) {
