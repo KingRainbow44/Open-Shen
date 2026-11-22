@@ -392,8 +392,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "InitGalleryProgressWithScore" Play PLAY Official M8 Zero;
     "InitSceneMultistagePlay" Play PLAY Official M8 Zero;
     "InitTimeAxis" Group CORE Official M2 Zero;
-    "InstableSprayGetSGVByBuffId" Activity STUB Official M8 EmptyString;
-    "InstableSprayRandomBuffs" Activity STUB Official M8 EmptyTable;
+    "InstableSprayGetSGVByBuffId" Activity PLAY Official M8 EmptyString;
+    "InstableSprayRandomBuffs" Activity PLAY Official M8 EmptyTable;
     "InvaildGravenPhotoBundleMark" Activity STUB Official M8 Nil;
     "IsChallengeStartedByChallengeId" Challenge CORE Official M2 False;
     "IsChallengeStartedByChallengeIndex" Challenge CORE Official M2 False;
