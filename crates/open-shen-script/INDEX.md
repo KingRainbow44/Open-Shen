@@ -169,6 +169,9 @@ unbound name.
   `GetGameTimePassed`, `GetServerTimeByDate`, `GetServerTimeByWeek`, `GetGmtOffset` (the region
   offset from player-core's `DailyRules`), `GetSceneTimeSeconds`, `GetTimeOffsetSec`,
   `SetWeatherAreaState` (world-scene's open and close on the frame's scene, -1 when unchanged),
+  `CloseClimateArea` and `ModifyClimatePolygonParamTable` (world-scene's climate area types on
+  the frame's scene, -1 for a missing key or an area with no config, 0 when the type already
+  matches; no climate meter reacts yet, so nothing shows in game),
   `EnterWeatherArea` (world-scene's `enter_weather_area` for the context player, -1 when the area
   is not open or the player is offline), `AddSceneTag`, `DelSceneTag`, `CheckSceneTag`
   (world-scene's tags for the owner's world, scene 0 the frame's, -1 or false for a transient

@@ -10,6 +10,7 @@ use open_shen_world_group::api::{find_or_load_group, notify_lua};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::GroupTarget;
 use open_shen_world_group::group::Group;
+use open_shen_world_scene::climate::{climate_area_type, modify_climate_area};
 use open_shen_world_scene::cutscene::{self, CutScene, CutSceneOutcome};
 use open_shen_world_scene::events::CutSceneEnded;
 use open_shen_world_scene::ids::{SceneTagId, WeatherAreaId};
@@ -21,7 +22,7 @@ use open_shen_world_scene::time::{MINUTES_PER_DAY, game_minutes};
 use open_shen_world_scene::weather::{self, WeatherCells, close_weather_area, open_weather_area};
 use tracing::debug;
 
-use super::owner_player;
+use super::{bad, owner_player};
 use crate::bind::bind;
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
@@ -39,6 +40,13 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetTimeOffsetSec", get_time_offset_sec)?;
     bind(lua, lib, "SetWeatherAreaState", set_weather_area_state)?;
     bind(lua, lib, "EnterWeatherArea", enter_weather_area)?;
+    bind(lua, lib, "CloseClimateArea", close_climate_area)?;
+    bind(
+        lua,
+        lib,
+        "ModifyClimatePolygonParamTable",
+        modify_climate_polygon_param_table,
+    )?;
     bind(lua, lib, "AddSceneTag", add_scene_tag)?;
     bind(lua, lib, "DelSceneTag", del_scene_tag)?;
     bind(lua, lib, "CheckSceneTag", check_scene_tag)?;
@@ -85,6 +93,48 @@ fn enter_weather_area(cx: &mut ScriptCx, height_area_id: u32) -> Result<i64, Scr
     weather::enter_weather_area(cx.world, scene, player, area).map_err(|error| {
         ScriptError::BadArgument {
             name: "height_area_id",
+            message: error.to_string(),
+        }
+    })?;
+
+    Ok(0)
+}
+
+/// Official -1 for an area with no config in the frame's scene; a closed one closes again.
+fn close_climate_area(cx: &mut ScriptCx, area: u32) -> Result<i64, ScriptError> {
+    let scene = frame_scene_id(cx)?;
+    modify_climate(cx, scene, area, 0)
+}
+
+/// Official 0 without a change when the area already has the type, an unknown area reading 0.
+fn modify_climate_polygon_param_table(
+    cx: &mut ScriptCx,
+    (area, params): (u32, Table),
+) -> Result<i64, ScriptError> {
+    let scene = frame_scene_id(cx)?;
+    let climate_type: u32 = params
+        .get("climate_type")
+        .map_err(|error| bad("climate_type", &error))?;
+    // Official hands the ratio to each player's climate meter, which nothing keeps yet.
+    let _: f32 = params
+        .get("meter_inherit_ratio")
+        .map_err(|error| bad("meter_inherit_ratio", &error))?;
+
+    if climate_area_type(cx.world, scene, area) == climate_type {
+        return Ok(0);
+    }
+    modify_climate(cx, scene, area, climate_type)
+}
+
+fn modify_climate(
+    cx: &mut ScriptCx,
+    scene: SceneId,
+    area: u32,
+    climate_type: u32,
+) -> Result<i64, ScriptError> {
+    modify_climate_area(cx.world, scene, area, climate_type).map_err(|error| {
+        ScriptError::BadArgument {
+            name: "climate_area_id",
             message: error.to_string(),
         }
     })?;
@@ -386,6 +436,7 @@ mod tests {
     use open_shen_player_core::basic::daily::DailyRules;
     use open_shen_types::{GroupId, UnixMillis};
     use open_shen_world_group::consts::EventType;
+    use open_shen_world_scene::climate::climate_area_type;
     use open_shen_world_scene::cutscene::CutSceneOutcome;
     use open_shen_world_scene::events::CutSceneEnded;
     use open_shen_world_scene::ids::WeatherAreaId;
@@ -396,8 +447,8 @@ mod tests {
     use open_shen_proto::game::{CutSceneBeginNotify, CutSceneExtraParam};
     use open_shen_proto::{Command, Packet};
     use open_shen_resources::{
-        AreaPolygon, LevelTagRow, Row, SceneRow, SceneTables, SceneTagRow, Table as ResourceTable,
-        WeatherAreaShape, WeatherAreaShapes, WeatherRow,
+        AreaPolygon, ClimateAreaTypes, LevelTagRow, Row, SceneRow, SceneTables, SceneTagRow,
+        Table as ResourceTable, WeatherAreaShape, WeatherAreaShapes, WeatherRow,
     };
     use open_shen_types::{SceneId, SceneType, Vec3};
 
@@ -622,6 +673,56 @@ mod tests {
         );
 
         assert_eq!(log, ["7 3", "7 0"]);
+    }
+
+    /// Scene 3's climate area 1 is `ColdMonster` (3) by config; area 9 has no config.
+    fn climate_tables() -> SceneTables {
+        let types = ClimateAreaTypes {
+            areas: [(1, 3)].into(),
+        };
+        SceneTables {
+            climate_areas: [(SCENE_3, types)].into(),
+            ..scene_tables()
+        }
+    }
+
+    fn modify_climate(area: u32, params: &str) -> String {
+        format!(
+            "Record(context, ScriptLib.ModifyClimatePolygonParamTable(context, {area}, {{ {params} }}))"
+        )
+    }
+
+    #[test]
+    fn modify_climate_polygon_answers_official_codes_and_changes_the_type() {
+        let calls = [
+            modify_climate(1, "climate_type = 4"),
+            modify_climate(1, "meter_inherit_ratio = 0"),
+            modify_climate(9, "climate_type = 4, meter_inherit_ratio = 0"),
+            modify_climate(9, "climate_type = 0, meter_inherit_ratio = 0"),
+            modify_climate(1, "climate_type = 3, meter_inherit_ratio = 0"),
+            modify_climate(1, "climate_type = 4, meter_inherit_ratio = 0.5"),
+        ];
+
+        let (harness, log, _) = run_over(climate_tables(), &calls.join("\n"));
+
+        assert_eq!(log, ["7 -1", "7 -1", "7 -1", "7 0", "7 0", "7 0"]);
+        assert_eq!(climate_area_type(&harness.world, SCENE_3, 1), 4);
+    }
+
+    #[test]
+    fn close_climate_area_closes_a_configured_area_only() {
+        let calls = "Record(context, ScriptLib.CloseClimateArea(context, 1))\n\
+                     Record(context, ScriptLib.CloseClimateArea(context, 9))";
+
+        let (harness, log, _) = run_over(climate_tables(), calls);
+
+        assert_eq!(log, ["7 0", "7 -1"]);
+        assert_eq!(climate_area_type(&harness.world, SCENE_3, 1), 0);
+        let stored = owned_world(&harness.world).unwrap().scenes[&SCENE_3]
+            .weather_areas
+            .clone()
+            .unwrap();
+        assert_eq!(stored.closed_climates, [1].into());
     }
 
     fn scene_tables() -> SceneTables {
