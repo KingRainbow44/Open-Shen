@@ -968,6 +968,9 @@ entry, set through admin):
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
   `push_tips` (save field 16) and the info list, as designed under "Schedule reads and push
   tips"; 017's push tips and treasure seelie rows; tests first.
+- [ ] Group link bundles (069's `group_link`): each kind registering its own bundles from its
+  excel (official `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE` and per-kind classes), and the
+  `GROUP_BUNDLE_FINISHED` cond reading 069's finished sets through the game seam.
 
 ## Open questions
 
@@ -1059,3 +1062,6 @@ None.
   `ActivityInfo.activity_push_tips_data_list`, as designed under "Schedule reads and push tips";
   017's push tips and treasure seelie rows. Tests seen failing on `todo!()` first. Not built: tips
   started by a finished watcher, and `ActivityReadPushTipsReq`, which has no 7.2 command id.
+- [11-22-2026] (01:10:00) 069's `group_link` (`feat/script-group-link-bindings`) reads an open
+  record's schedule and unregisters a settled activity's bundles through the game seam on
+  `ActivitySettled`; per-kind registration and the `GROUP_BUNDLE_FINISHED` cond are tasks here.

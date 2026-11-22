@@ -1360,3 +1360,13 @@ In-game checks:
   a capture widget row, and the fixture and real pack loads.
 - [11-21-2026] (23:35:46) Widget review fix: the two `CaptureRow` aliases are named as rule 3
   exceptions, with their evidence in 018.
+- [11-22-2026] (00:22:00) Design, for 069's `group_link` and 053's group link bindings
+  (`feat/script-group-link-bindings`): `ExplorationTables` gains `group_link_bundles`
+  (`GroupLinksBundleRow`, `GroupLinksBundleExcelConfigData`: `id`, `groupList`, `hintGroup`,
+  `hintRadius`, `reviseLevel`, `rewardId`, `rewardType` (`NONE` or `FINISH`),
+  `isDefaultShowMark` and the server-only `isDefaultActivate`, false when absent as on every 7.2
+  row, `079#group-link-bundle-server-fields`) and `group_link_rewards`
+  (`GroupLinksBundleRewardRow`, `GroupLinksBundleRewardExcelConfigData`: `rewardId`, `dropID`),
+  both required; the minimal pack carries one row of each. Tests: a 7.2 bundle row and a bare
+  one, a reward row with and without `dropID`, the real pack's 564 and 43 rows and bundle
+  20160112 on group 133001184.

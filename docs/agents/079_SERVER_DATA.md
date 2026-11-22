@@ -83,6 +83,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `isSuccessWhenNotSettled` best guess (047) and the capture that would settle it.
 - [11-21-2026] (23:12:36) The scene climate areas entry (017, 039 and 053,
   `feat/script-scene-tips-level-tags`).
+- [11-22-2026] (00:20:00) The group link bundle server fields entry (017, 053 and 069,
+  `feat/script-group-link-bindings`).
 
 ## Entries
 
@@ -1259,3 +1261,30 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (ids and types full; polygon shapes are only bounded by the crossing
   points).
 - **Recorded:** `[11-21-2026]` plans 017, 039 and 053, `feat/script-scene-tips-level-tags`.
+
+### Group link bundle server fields
+
+- **Plans:** `069_FEATURE_EXPLORATION.md` (`open-shen-feature-exploration` `group_link.rs`),
+  `017_RESOURCES_TABLES.md` (`excel/group_link.rs`), `053_SCRIPT_LIB.md`
+  (`InvaildGravenPhotoBundleMark`).
+- **Missing:** `GroupLinksBundleExcelConfig.isDefaultActivate`, absent from every 7.2 row and from AstaPS-Resource's 3.x rows, so every
+  registered bundle starts deactivated until its Lua activates it.
+  `GroupLinksBundleRewardExcelConfig.dropID` is on 6 of the 43 7.2 rows; the other 37 finish rewards pay
+  nothing. `GravenInnocenceExcelConfig.photoGroupVarName`, the group variable official reads to
+  hide a photo bundle's mark, is absent too (7.2's `Common/V3_0/Activity_Photo.lua` sets
+  `Act_GI_Photo_MonsterClear`, a likely value, unconfirmed).
+- **Why server-side:** official reads the three in `ActivityGroupLinksExcelConfigMgr` and
+  `ActivityGravenInnocenceExcelConfigMgr` (hk4e-sources `hk4e_data` `txt_data_auto`); the client
+  is sent only the bundle state, never the default or the drop.
+- **Packets:**
+  - `GroupLinkChangeNotify` (down, 22695): the bundle as registered, before any Lua touches it,
+    for each bundle an activity registers (Vintage camp challenges, Lantern Rite, Graven
+    Innocence photo stages); `is_activated` there is `isDefaultActivate`.
+  - `ItemAddHintNotify` (down, unmapped here) and `StoreItemChangeNotify` (down): items gained on
+    finishing each `FINISH` bundle with a `rewardId`, against `rewardPreviewID`'s preview.
+- **Derivation:** `isDefaultActivate` is the first change notify's `is_activated`, one recording
+  per bundle family. `dropID` is not readable from a packet; the items of several finishes per
+  bundle bound its drop tree. `photoGroupVarName` needs a photo bundle whose mark hides while its
+  group's `Act_GI_Photo_MonsterClear` is 1.
+- **Recoverable:** partial (`isDefaultActivate` full, the drops and the variable name guess only).
+- **Recorded:** `[11-22-2026]` plans 053 and 069, `feat/script-group-link-bindings`.

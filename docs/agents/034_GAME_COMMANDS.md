@@ -246,6 +246,7 @@ pub enum CommandError {
 | `relog` | `reconnect` | `relog` | `command.relog` | Online | custom | the target's game |
 | `avatar` | | `avatar add <avatar_id>` | `command.avatar` | Online | custom | 056 |
 | `weather` | | `weather sunny\|cloudy\|rain\|thunderstorm\|snow\|mist\|desert\|clear` | `command.weather` | Online | custom | 039 |
+| `grouplink` | | `grouplink register <bundle_id> <activity_id> \| grouplink unregister <bundle_id> [force] \| grouplink activate\|finish <bundle_id> \| grouplink clear` | `command.grouplink` | Online | custom | 069 (with `feature-exploration`) |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
 
 Limits checked by the parsers (agent): `count` 1 to 1,000,000 for items and 1 to 50 for spawns;
@@ -1250,3 +1251,13 @@ None.
 - [11-21-2026] (21:22:24) `weather` review fixes: group weather loads and ScriptLib
   `GetCurrentGroupWeather` now read the forced climate, and closing a weather area drops it (039).
   The env animal rain check in `crates/open-shen-world-gadget/INDEX.md` uses the command now.
+- [11-22-2026] (00:25:00) Design on `feat/script-group-link-bindings`, so group link bundles can
+  be registered without the activity kinds that register them officially: stock `grouplink`
+  (node `command.grouplink`, Online, custom, built with `feature-exploration`), official GM
+  `GROUP_LINK` (`REGISTER`, `UNREGISTER`, `ACTIVATE`, `FINISH`, `CLEAR`) over 069's
+  `group_link` on the target, which must stand in its own world (the record is the world
+  owner's). Replies `registered`, `unregistered`, `activated` or `finished bundle <id>` on
+  success and `bundle <id> refused` otherwise; `clear` replies `cleared every group link bundle`.
+- [11-22-2026] (01:10:00) `grouplink` built in `console/commands.rs`, its spec present only with
+  `feature-exploration`; `grouplink_acts_only_in_the_targets_own_world` covers the own world
+  refusal, the replies and the usage errors.
