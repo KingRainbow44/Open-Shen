@@ -113,6 +113,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `LuminanceStoneChallengeActivity`): the lowest stage on start, `finish_stage` by the stage's
   bundle (the next stage, or the final gallery once at the highest), the three stage conds, the
   content closed on settle; `opening_luminance` for 053.
+- `src/mist_trial.rs`: What 053's mist trial calls read, no kind: `opening_schedule` (official
+  `findOpenningActivity<MistTrialActivity>`, the first opening `MISTTRIAL` record by activity id)
+  and `level` (the `ActivityMistTrialLevelDataExcelConfigData` row of a schedule and dungeon).
 - `src/op.rs`: The sign-in and bonus requests with a command id, answered as not open or empty.
   - [ ] **In-game:** open the bonus page from the menu; it shows nothing to claim and the client
     does not hang.
@@ -137,7 +140,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   dungeon starts are the game seam's.
   - [ ] **In-game:** open an undesigned activity's menu and press its buttons; it loads empty, the
     buttons answer with the activity-closed message, and nothing hangs.
-- `src/testing.rs`: The test harness and its fixture pack.
+- `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
+  trial levels among its rows).
 - `src/vintage.rs`: The `VINTAGE` kind's present stages (official `VintageActivity`): a stage
   opens on its rows' first `openDay` (079) and registers its untaken presents' groups in scene 3,
   again at each login; `finish_present` pays a present once and unloads its groups out of range;

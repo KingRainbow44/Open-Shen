@@ -8,11 +8,12 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::{AbilityInvocationsNotify, VisionType};
 use open_shen_resources::{
-    AbilityConfigs, AbilityProps, AbilityState, AbilityTables, AvatarRow, AvatarSkillRow,
-    AvatarTables, BuffRow, ConfigAbility, ConfigEntity, ConfigModifier, DefaultAbilities,
-    DynamicFloat, EntityAbility, FeatureTagGroupRow, FeatureTagGroups, GadgetRow, GadgetTables,
-    ItemTables, LevelEntity, MonsterAffixRow, MonsterRow, MonsterTables, PathHash, PathHashIndex,
-    PathHashRow, ResourcePack, SceneRow, SceneTables, ServerBuffType, Sites, Table, key_hash,
+    AbilityConfigs, AbilityGroup, AbilityGroupTable, AbilityProps, AbilityState, AbilityTables,
+    AvatarRow, AvatarSkillRow, AvatarTables, BuffRow, ConfigAbility, ConfigEntity, ConfigModifier,
+    DefaultAbilities, DynamicFloat, EntityAbility, FeatureTagGroupRow, FeatureTagGroups, GadgetRow,
+    GadgetTables, ItemTables, LevelEntity, MonsterAffixRow, MonsterRow, MonsterTables, PathHash,
+    PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, ServerBuffType, Sites, Table,
+    key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
@@ -63,6 +64,12 @@ pub(crate) const LEVEL_AVATAR_ABILITY: AbilityHash = AbilityHash::of("Level_Test
 pub(crate) const LEVEL_SCENE_ABILITY: AbilityHash = AbilityHash::of("Level_Test_Scene");
 pub(crate) const TEAM_ABILITY: AbilityHash = AbilityHash::of("TeamAbility_Test");
 pub(crate) const MP_LEVEL_ABILITY: AbilityHash = AbilityHash::of("SceneAbility_Test");
+/// The only target ability of the `AVATAR_GROUP` ability group.
+pub(crate) const AVATAR_GROUP_ABILITY: AbilityHash = AbilityHash::of("Group_Test_Avatar");
+/// The only target ability of the `TEAM_GROUP` ability group.
+pub(crate) const TEAM_GROUP_ABILITY: AbilityHash = AbilityHash::of("Group_Test_Team");
+pub(crate) const AVATAR_GROUP: &str = "AbilityGroup_Test_Avatar";
+pub(crate) const TEAM_GROUP: &str = "AbilityGroup_Test_Team";
 /// Element, default, item and server buff lists, one each, in that order.
 pub(crate) const LEVEL_ABILITIES: [AbilityHash; 4] = [
     AbilityHash::of("Level_Element"),
@@ -89,7 +96,7 @@ pub(crate) const DRIVEN_GADGET: GadgetId = GadgetId(70000003);
 /// Moves by an obfuscated 7.2 type, config `Gadget_Hidden`.
 pub(crate) const HIDDEN_MOVE_GADGET: GadgetId = GadgetId(70000004);
 
-const NAMES: [&str; 23] = [
+const NAMES: [&str; 25] = [
     "Test_Sword",
     "Test_Shield",
     "Test_Granted",
@@ -113,6 +120,8 @@ const NAMES: [&str; 23] = [
     "Gadget_Test_Hidden",
     "Level_Test_Avatar",
     "Level_Test_Scene",
+    "Group_Test_Avatar",
+    "Group_Test_Team",
 ];
 
 fn entity(names: &[(&str, bool)]) -> ConfigEntity {
@@ -355,6 +364,7 @@ pub(crate) fn pack() -> ResourcePack {
     pack.set_avatar(AvatarTables {
         avatars: Table::from_rows("AvatarExcelConfigData.json", vec![avatar]).unwrap(),
         skills: Table::from_rows("AvatarSkillExcelConfigData.json", skills()).unwrap(),
+        ability_groups: ability_groups(),
         ..AvatarTables::default()
     });
     let path = |hash, path: &str| PathHashRow {
@@ -367,6 +377,27 @@ pub(crate) fn pack() -> ResourcePack {
     pack.set_gadget(gadget_tables());
     pack.set_ability(ability_tables());
     pack
+}
+
+fn ability_groups() -> AbilityGroupTable {
+    let group = |target_type: &str, ability: &str| AbilityGroup {
+        target_type: target_type.to_owned(),
+        target_abilities: vec![EntityAbility {
+            ability_name: ability.to_owned(),
+            ..EntityAbility::default()
+        }],
+    };
+    let file = [
+        (
+            AVATAR_GROUP.to_owned(),
+            group("ABILITY_GROUP_TARGET_AVATAR", "Group_Test_Avatar"),
+        ),
+        (
+            TEAM_GROUP.to_owned(),
+            group("ABILITY_GROUP_TARGET_TEAM", "Group_Test_Team"),
+        ),
+    ];
+    AbilityGroupTable::from_files(vec![file.into_iter().collect()])
 }
 
 pub(crate) fn config(name: AbilityHash) -> Arc<ConfigAbility> {

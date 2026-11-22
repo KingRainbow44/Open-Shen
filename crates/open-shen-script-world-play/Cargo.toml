@@ -10,6 +10,7 @@ open-shen-ecs = { workspace = true }
 open-shen-lua = { workspace = true }
 open-shen-script = { workspace = true }
 open-shen-types = { workspace = true }
+open-shen-world-ability = { workspace = true }
 open-shen-world-group = { workspace = true }
 open-shen-world-play = { workspace = true }
 

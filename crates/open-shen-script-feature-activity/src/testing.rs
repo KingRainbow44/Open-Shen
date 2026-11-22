@@ -11,10 +11,11 @@ use open_shen_feature_activity::{ActivityDungeon, RawActivityEntry, apply_calend
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::Packet;
+use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    AbilityTables, ActivityPushTipsRow, ActivityTables, AvatarTables, ChallengeDifficulty,
-    DropTables, DungeonChallengeRow, DungeonRow, DungeonTables, EffigyChallengeRow,
-    EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
+    AbilityTables, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables, AvatarTables,
+    ChallengeDifficulty, DropTables, DungeonChallengeRow, DungeonRow, DungeonTables,
+    EffigyChallengeRow, EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
     EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, GadgetRow, GadgetTables,
     GalleryRow, ItemTables, MonsterRow, MonsterTables, NewActivityRow, NewActivityType, NpcTables,
     QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables, SlabCampRow, SlabConditionRow,
@@ -22,8 +23,8 @@ use open_shen_resources::{
     TreasureSeelieRegionRow, TypeName, WeaponTables,
 };
 use open_shen_types::{
-    ConfigId, DungeonId, GadgetId, GroupId, MonsterId, RewardId, SceneId, SceneType, Uid,
-    UnixMillis, Vec2, Vec3,
+    ConfigId, DungeonId, EntityCategory, GadgetId, GroupId, MonsterId, RewardId, SceneId,
+    SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_dungeon::{DungeonDef, DungeonScene};
 use open_shen_world_gadget::Monster;
@@ -37,10 +38,15 @@ use open_shen_world_group::pool_tide::{FromMonsterPool, load_monster_pools};
 use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
 use open_shen_world_group::{ScriptInputs, VmInstallers};
 use open_shen_world_play::gallery::{self, GalleryId};
-use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
+use open_shen_world_scene::aoi::{Visibility, VisionLevel, VisionSpec, VisionTable};
+use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::entity::{
+    PlayerOwned, SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities,
+};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, get_or_spawn_scene_of_kind};
+use open_shen_world_scene::team::entities::TeamEntity;
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const SUMMER: u32 = 2014;
@@ -53,6 +59,11 @@ pub(crate) const BEGIN: UnixMillis = UnixMillis(1_794_970_800_000);
 pub(crate) const HOUR_MS: u64 = 3_600_000;
 /// Group 7's treasure seelie region opens on day 3.
 pub(crate) const SEELIE_DAY: u32 = 3;
+/// A `MISTTRIAL` whose schedule has a level row for `MIST_DUNGEON` only.
+pub(crate) const MIST_TRIAL: u32 = 5022;
+pub(crate) const MIST_DUNGEON: DungeonId = DungeonId(7100);
+pub(crate) const OTHER_DUNGEON: DungeonId = DungeonId(7101);
+pub(crate) const MIST_KEY: &str = "SGV_ABILITY_Mist_Level";
 /// A general gallery of scene 3 run by group 7.
 pub(crate) const GALLERY: u32 = 70_001;
 /// `CHALLENGE_KILL_COUNT`.
@@ -123,6 +134,11 @@ suites = { { triggers = { \"call\", \"fail\" }, rand_weight = 100 } }
 const POOLS: &str = "pools = { { pool_id = 15007, monsters = {
     { config_id = 15007001, monster_id = 26050501, tag = 2, pos = { x = 0, y = 0, z = 0 },
       rot = { x = 0, y = 0, z = 0 }, level = 1, affix = { 9 } } } } }";
+
+const MEET: VisionContext = VisionContext {
+    kind: VisionType::MEET,
+    param: 0,
+};
 
 const GROUP_8: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }";
 
@@ -200,6 +216,7 @@ fn activities() -> ActivityTables {
         kind(EFFIGY, NewActivityType::Effigy),
         kind(SLAB, NewActivityType::ChannelerSlab),
         kind(EXPEDITION, NewActivityType::Expedition),
+        kind(MIST_TRIAL, NewActivityType::Misttrial),
     ];
     let challenge = ExpeditionChallengeRow {
         id: 1,
@@ -207,9 +224,16 @@ fn activities() -> ActivityTables {
         unlock_time: 0,
         reward_id: CHALLENGE_REWARD,
     };
+    let level = ActivityMistTrialLevelRow {
+        id: 16,
+        schedule_id: MIST_TRIAL * 1000 + 1,
+        dungeon_id: MIST_DUNGEON,
+        server_global_value_key: MIST_KEY.to_owned(),
+    };
     ActivityTables {
         activities: ResourceTable::from_rows("activities", activities).unwrap(),
         expedition_challenges: ResourceTable::from_rows("challenges", vec![challenge]).unwrap(),
+        mist_trial_levels: ResourceTable::from_rows("mist trial levels", vec![level]).unwrap(),
         push_tips: ResourceTable::from_rows("push tips", vec![tip]).unwrap(),
         treasure_seelie_regions: ResourceTable::from_rows("regions", regions).unwrap(),
         effigy: effigy_tables(),
@@ -254,7 +278,12 @@ fn effigy_tables() -> EffigyTables {
         challenge_dungeon_id: V2_CHALLENGE_DUNGEON,
         challenge_skill_id_list: vec![11],
     };
-    let difficulties = (1..=4).map(|id| EffigyV2DifficultyRow { id }).collect();
+    let difficulties = (1..=4)
+        .map(|id| EffigyV2DifficultyRow {
+            id,
+            ..EffigyV2DifficultyRow::default()
+        })
+        .collect();
     EffigyTables {
         challenges: ResourceTable::from_rows("challenges", vec![challenge]).unwrap(),
         difficulties: ResourceTable::from_rows("difficulties", vec![difficulty]).unwrap(),
@@ -301,6 +330,8 @@ fn dungeon_tables() -> DungeonTables {
         dungeon(V2_NORMAL_DUNGEON, "DUNGEON_EFFIGY_CHALLENGE_V2"),
         dungeon(ONEOFF_DUNGEON, "DUNGEON_CHANNELLER_SLAB_ONE_OFF"),
         dungeon(LOOP_DUNGEON, "DUNGEON_CHANNELLER_SLAB_LOOP"),
+        dungeon(MIST_DUNGEON, ""),
+        dungeon(OTHER_DUNGEON, ""),
     ];
     let gallery = GalleryRow {
         id: GALLERY,
@@ -548,6 +579,25 @@ impl Harness {
         };
         let owner = self.owner();
         self.world.entity_mut(owner).insert(presence);
+    }
+
+    /// Stands the owner in scene 3 with a team entity, which it returns.
+    pub fn enter_owner(&mut self) -> Entity {
+        self.enter_scene();
+        let spec = SpawnSpec {
+            scene: self.scene,
+            category: EntityCategory::Team,
+            transform: Transform::default(),
+            visibility: Visibility::Hidden,
+            authority: AuthorityRule::Owner(OWNER),
+            id: SpawnId::Allocate,
+        };
+        let team = spawn_entities(&mut self.world, vec![(None, spec)], MEET).unwrap()[0];
+        self.world
+            .entity_mut(team)
+            .insert((TeamEntity { owner: OWNER }, PlayerOwned(OWNER)));
+
+        team
     }
 
     pub fn leave_scene(&mut self) {

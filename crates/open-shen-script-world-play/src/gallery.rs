@@ -202,7 +202,7 @@ fn get_transaction(cx: &mut ScriptCx, gallery_id: u32) -> Result<String, ScriptE
 }
 
 /// Official `SceneGalleryComp::findGallery` on the context's scene.
-fn find(cx: &ScriptCx, gallery_id: u32) -> Result<Entity, ScriptError> {
+pub(crate) fn find(cx: &ScriptCx, gallery_id: u32) -> Result<Entity, ScriptError> {
     gallery::find(cx.world, cx.frame.scene, GalleryId(gallery_id)).ok_or_else(|| {
         ScriptError::BadArgument {
             name: "gallery_id",

@@ -2,7 +2,7 @@
 
 The binding crate for feature-activity (plan 053): the schedule reads, activity push tips, the
 treasure seelie and float signal, the effigy and channeller slab, the exhibition, the expedition
-challenge and the Graven Innocence photo mark `ScriptLib` functions.
+challenge, the Graven Innocence photo mark and the mist trial `ScriptLib` functions.
 
 ## Notes
 
@@ -105,11 +105,24 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
 - `src/lib.rs`: `PLUGIN` (`script-feature-activity`), the installer pushed into 046's
   `VmInstallers` after the core's, `ExhibitionPlays` and the challenge and gallery start and end
   subscribers.
+- `src/mist_trial.rs`: `FailMistTrialDungeonChallenge` (`MistTrialDunegonFailNotify` to each
+  player in the dungeon with an opening `MISTTRIAL`, 0 even with none) and
+  `SetMistTrialServerGlobalValue` (the owner's level row key on the owner's team entity, then
+  `MistTrialFloorLevelNotify`), -1 off a dungeon and, for the second, without the activity, the
+  row or the team entity.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5114001 5114
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then enter mist trial dungeon 8301 (scene
+    47201); when group 247201001 raises the floor level, the gate trace shows a
+    `ServerGlobalValueChangeNotify` for `SGV_ABILITY_Mist_Level` on the team entity, and when the
+    whole party falls the client gets `MistTrialDunegonFailNotify` for 8301, with no "is not
+    bound" line for either call. `MistTrialFloorLevelNotify` has no 7.2 mapping, so the gate
+    drops it. Waits on 062's `MistTrialSelectAvatarAndEnterDungeonReq`, a stub.
 - `src/testing.rs`: Test harness: the owner restored (stood in or taken out of scene 3 on
-  demand), group 7 of scene 3 loaded (reloadable, its `action_call` also run on a challenge
-  fail; three points, a camp gadget in no suite), group 8 left unloaded, one `SUMMER_TIME_2_8`
-  activity with one push tip, an `EXPEDITION` whose challenge 1 is on group 7, two treasure
-  seelie regions (one on group 7), an effigy and a slab activity with their rows, a general
-  gallery and a kill count challenge, five dungeons that can be put on the scene with an
+  demand, or entered with a team entity), group 7 of scene 3 loaded (reloadable, its
+  `action_call` also run on a challenge fail; three points, a camp gadget in no suite), group 8
+  left unloaded, one `SUMMER_TIME_2_8` activity with one push tip, an `EXPEDITION` whose
+  challenge 1 is on group 7, two treasure seelie regions (one on group 7), an effigy, a slab and
+  a `MISTTRIAL` activity with their rows, a general gallery and a kill count challenge, seven
+  dungeons that can be put on the scene with an
   `ActivityDungeon`, one monster pool, operator calendar entries and the wall clock set by each
   test, the `Record` probe.

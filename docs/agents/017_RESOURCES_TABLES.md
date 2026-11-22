@@ -1428,6 +1428,14 @@ In-game checks:
   144).
 - [11-22-2026] (02:45:00) Built as designed: `ExpeditionChallengeRow` in
   `ActivityTables::expedition_challenges`; the real pack test seen failing before the file was read.
+- [11-22-2026] (01:13:24) Design, on `feat/script-gallery-ability-bindings`, for 051's gallery
+  ability groups and 053's mist trial bindings: `GalleryRow` gains `ability_group_list`,
+  `team_ability_group_list`, `selectable_ability_groups` and
+  `selectable_team_ability_group_list` (string lists, all four named in 7.2, empty when absent);
+  `ActivityTables` gains `mist_trial_levels` (`ActivityMistTrialLevelRow`,
+  `ActivityMistTrialLevelDataExcelConfigData`, optional: `id`, `scheduleId`, `dungeonId`,
+  `serverGlobalValueKey`, all named in 7.2, 27 rows). Tests: a 7.2 gallery row with the lists, a
+  7.2 level row, and the real pack's gallery 7007 selectable list and level 16's key.
 - [11-22-2026] (05:10:00) Design, for 062's vintage and luminance kinds and 069's region search
   lookup (`feat/script-activity-bundle-play-bindings`): `ActivityTables` gains
   `vintage_presents` (`VintagePresentRow`, `ActivityVintagePresentExcelConfigData`: `presentId`,

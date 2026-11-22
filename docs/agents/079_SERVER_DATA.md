@@ -95,6 +95,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   entries (053 and 062, `feat/script-activity-world-event-bindings`).
 - [11-22-2026] (03:10:00) The expedition content duration entry withdrawn: the 7.2 client holds
   the const, so it is client recovery (062).
+- [11-22-2026] (03:06:21) The gallery and activity ability groups entry (044 and 051,
+  `feat/script-gallery-ability-bindings`).
 - [11-22-2026] (05:10:00) A dated line under the activity schedules entry: the Lantern Rite value
   is runtime state, and the vintage stage, bundle and region search execs the bundle play kinds
   stand in for (053, 062 and 069, `feat/script-activity-bundle-play-bindings`).
@@ -1476,3 +1478,37 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full once the two notifies' 7.2 ids are recovered from the client; until then
   unknown.
 - **Recorded:** `[11-22-2026]` plan 053, `feat/script-activity-world-event-bindings`.
+### Gallery and activity ability groups
+
+- **Plans:** `044_WORLD_ABILITY_RUNTIME.md` (`open-shen-world-ability` `group.rs`, the resources
+  `AbilityGroupTable`), `051_WORLD_PLAY.md` (`open-shen-world-play` `gallery/ability.rs`).
+- **Missing:** the `abilityGroupTargetType`, `targetAbilities` and `targetTalents` of most names
+  `GalleryExcelConfigData` lists in `abilityGroupList`, `teamAbilityGroupList`,
+  `selectableAbilityGroups` and `selectableTeamAbilityGroupList`: 406 of its 575 distinct names
+  have no definition in the pack's `BinOutput/AbilityGroup` (e.g. `Team_AbilityGroup_Party_Level5`,
+  `ActivityAbility_EffigyChallenge_V5_AssistBuff_Level1`). `attach_ability_groups` skips each with
+  one warning per world, so those galleries start and stop with only their known groups applied,
+  while the four gallery `ScriptLib` calls still answer 0.
+- **Why server-side:** official resolves each name through the server's ability group configs
+  (`JsonConfigMgr::findAbilityGroupConfig` in hk4e-sources) and sends the client only the
+  resulting abilities; the 7.2 client's `BinOutput/AbilityGroup` set in the pack holds 69 files
+  and none of these names. `unknown` whether another 7.2 client file holds them: search the
+  client's ability group data for one missing name to settle it.
+- **Packets:**
+  - `GalleryStartNotify` (down, 21594) and `GalleryStopNotify` (down, 20042): the `gallery_id`
+    whose row's lists were just added or removed.
+  - `AbilityChangeNotify` (down, 3232): `entity_id` and `ability_control_block`
+    (`ability_embryo_list` of `ability_id`, `ability_name_hash`, `ability_override_name_hash`),
+    sent for the player's team entity and each avatar right after a gallery start, after its stop,
+    and after each Lua `AttachGalleryAbilityGroup`, `DelGalleryAbilityGroup` or team variant.
+  - `SceneTeamUpdateNotify` (down, 1144) `scene_team_avatar_list[].ability_control_block`, as a
+    cross-check when the team changes during the gallery.
+- **Derivation:** diff each entity's embryo list before and after the change: the embryos added on
+  the team entity are the team list's groups' `targetAbilities`, those on the avatars the avatar
+  list's. One gallery whose list has a single name gives that group alone; a list of several
+  needs a gallery or a selectable index that adds one name at a time to split them. Resolve
+  `ability_name_hash` by hashing every ability name in the 7.2 client's `BinOutput/Ability`
+  configs. `targetTalents` (dynamic talents) leaves no direct trace in these packets, so it stays
+  a guess.
+- **Recoverable:** partial (target abilities whose hashes resolve; talents guess only).
+- **Recorded:** `[11-22-2026]` plans 044 and 051, `feat/script-gallery-ability-bindings`.

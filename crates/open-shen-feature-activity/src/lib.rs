@@ -14,6 +14,7 @@ pub mod kind;
 pub mod lantern_rite;
 pub mod lifecycle;
 pub mod luminance;
+pub mod mist_trial;
 mod op;
 pub mod play;
 pub mod proto;

@@ -855,6 +855,50 @@ message ExpeditionChallengeBin { uint32 id = 1; bool is_finished = 2; bool is_gr
   `the_content_closes_on_the_reset_after_its_last_day`,
   `a_new_schedule_unloads_the_replaced_records_groups`, `the_detail_survives_a_relog`. In-game checks
   on `expedition.rs` (unticked).
+### Mist trial reads (`mist_trial.rs`, agent, 053 batch 8)
+
+For 053's `FailMistTrialDungeonChallenge` and `SetMistTrialServerGlobalValue` (the
+every-`ScriptLib` priority overrides this plan's no-per-activity-logic scope for calendar batches,
+orchestrator pick pending human review). No `MISTTRIAL` kind: both names read the record only.
+
+```rust
+/// Official `findOpenningActivity<MistTrialActivity>`: an opening `MISTTRIAL` record's schedule.
+pub fn opening_schedule(world: &World, player: Entity) -> Option<ActivityScheduleId>;
+/// Official `findLevelIdByScheduleIdAndDungeonId`, then the level row by its id.
+pub fn level(data: &ResourcePack, schedule: ActivityScheduleId, dungeon: u32)
+    -> Option<&ActivityMistTrialLevelRow>;
+```
+
+- `opening_schedule` walks the player's records in activity id order (official walks an unordered
+  map) and takes the first opening one (`is_opening`) whose `NewActivityExcelConfigData` type is
+  `NEW_ACTIVITY_MISTTRIAL`.
+- `level` is the `ActivityMistTrialLevelDataExcelConfigData` row (017) with that `scheduleId` and
+  `dungeonId`; official keys the pair at load and refuses a repeat, the 7.2 table has none.
+- Not built, the rest of official `MistTrialActivity`: the trial avatar entry request
+  (`MistTrialSelectAvatarAndEnterDungeonReq`, a stub), its watchers, settle and exhibition.
+- Tests (`mist_trial.rs`): `opening_schedule_finds_an_opening_mist_trial_record_only`,
+  `level_reads_the_row_of_the_schedule_and_dungeon`.
+
+The floor level at the gallery start (official `MistTrialGallery::onStart`) needs world-play's
+gallery and this crate's record, so the game seam (`seam/mist_trial.rs`) registers 051's
+`GALLERY_TYPE_MIST_TRIAL` kind with an `init` that accepts and an `on_start`:
+
+```rust
+/// Official `MistTrialGallery::onStart`: the level row's key at 1 on the owner's team entity.
+fn start_floor_level(world: &mut World, owner: Uid, scene: Entity) -> bool;
+```
+
+- The owner's opening schedule (`opening_schedule`), the gallery scene's `DungeonScene` dungeon
+  and their `level` row; then the row's `serverGlobalValueKey` set to 1 on the owner's team
+  entity in that scene through 044's `set_server_global_value`, which sends
+  `ServerGlobalValueChangeNotify`. False, with nothing set, without the owner, off a dungeon,
+  without the activity, the row or the team entity, as official logs and returns. It runs after
+  the start lists' ability groups and before the `GalleryStart` group event, so the scripts'
+  `SetMistTrialServerGlobalValue` overwrites it.
+- Not built: official's `gallery_start_time` in the dungeon's mist trial context and its
+  `GalleryMistTrialStartEvent` (watchers), which nothing reads here.
+- Tests (`seam/mist_trial.rs`): `the_start_sets_the_floor_level_on_the_owners_team`,
+  `the_start_sets_nothing_without_the_activity_or_off_a_dungeon`.
 
 ### Lantern Rite, vintage presents and luminance stone stages
 
@@ -1578,3 +1622,7 @@ None.
   entry withdrawn) and sends that close time, a record a new schedule replaces runs its kind's
   `on_settle`, an unresolved `rewardId` refuses the finish, the last challenge stays current past
   the final row, and the Scope and kind design blocks name the expedition. Tests seen failing first.
+- [11-22-2026] (01:33:51) For 053 batch 8: `mist_trial.rs` (`opening_schedule`, `level`) over
+  017's `mist_trial_levels`, as designed under "Mist trial reads". Tests seen failing first. Not
+  built: the rest of `MistTrialActivity`, its entry request included, so both in-game checks wait
+  on it.
