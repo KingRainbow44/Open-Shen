@@ -1910,3 +1910,8 @@ None.
   has no `SceneProgress`, since 039 sends no list on the first write. Tests
   `a_home_sends_no_scene_list_older_than_the_last_one` and
   `a_player_without_scene_progress_gets_empty_unlock_facts`, seen failing first. Not run in-game.
+- [11-21-2026] (21:58:07) On `feat/script-dungeon-tower-bindings`: `seam/tower.rs` passes 070's
+  chosen teams into 050's `TowerLevelPlan.teams` and locks the next team on 050's
+  `TowerTeamSetUp`, through the same quest team lock as the entry.
+  `the_level_plan_takes_the_level_conds_and_the_buff_rows` seen failing first. Not run in-game;
+  the floor 5 check is on script-world-dungeon's `dungeon.rs`.
