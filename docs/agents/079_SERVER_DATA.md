@@ -100,6 +100,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] (03:36:49) A dated line under the activity schedules entry: the Lantern Rite value
   is runtime state, and the vintage stage, bundle and region search execs the bundle play kinds
   stand in for (053, 062 and 069, `feat/script-activity-bundle-play-bindings`).
+- [11-22-2026] (04:35:02) A dated line under the server group Lua entry: the init suite of NPC
+  groups no block lists, guessed as 1 by 046 (`feat/game-quest-npc-spawn`).
 
 ## Entries
 
@@ -152,6 +154,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   hold only `scene<id>.lua`, so their char amusement main group (`V3_2/CharAmuse_Main`, as group
   251008007 of 51008) is missing and no multistage play starts there
   (`feat/script-multistage-char-amusement-bindings`).
+- [11-22-2026] NPC groups no block lists (75 in scene 3, 301001007 with Madame Ping among them)
+  have client `SceneNpcBorn` members but no init suite; 046 notifies suite 1 as a guess. One
+  `GroupSuiteNotify` (down, 22857) recorded near each such group's NPCs settles its suite.
+- [11-22-2026] The guess above runs only with `[game.groups] unlisted_npc_born = true` (046 Open
+  questions 3).
 
 ### Common Lua module bodies
 

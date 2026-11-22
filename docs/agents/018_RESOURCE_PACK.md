@@ -1111,3 +1111,7 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   only (true on exactly AstaPS-Resource's rows 1, 2, 3 and 6 with the named key). Pending
   verification from the 7.2 client's deserializer; until then 017 reads the field as false;
   consumer 053.
+- [11-22-2026] (04:52:10) Gap for 046 (`feat/game-quest-npc-spawn`): step 3's allow list lacks
+  `Scene/SceneNpcBorn`, the client's born NPC entries (`scene<N>_npcborn.json`, 41 files in the
+  7.2 dump), which 017 now reads into `SceneTables::npc_born` when present. Adding it is a
+  `format_minor` bump; until a pack carries it, NPCs of groups no block lists stay hidden.

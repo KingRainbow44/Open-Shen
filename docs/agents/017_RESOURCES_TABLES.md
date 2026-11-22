@@ -1460,3 +1460,8 @@ In-game checks:
   `CharAmusementTables::level_of_gallery` (official `findLevelConfigByGalleryId`). The overall
   row's `dungeon_id` and level pool are server-only (079#char-amusement-overall-server-fields).
   Tests: the row shapes, and the real pack's counts (52, 14, 3).
+- [11-22-2026] (04:43:07) On `feat/game-quest-npc-spawn`, for 046: `NpcBornGroups` from
+  `BinOutput/Scene/SceneNpcBorn/scene<N>_npcborn.json` into `SceneTables::npc_born`, empty when
+  the pack has no folder (the 7.2.0-next pack has none). Tests
+  `a_scene_npc_born_file_keeps_each_groups_suites` and
+  `a_file_with_only_its_scene_id_has_no_groups`, seen failing on `todo!()` first.

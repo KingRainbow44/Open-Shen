@@ -580,6 +580,7 @@ mod tests {
             max_unloads_per_pass: 50,
             pass_every: Duration::from_secs(1),
             half_remote_level: VisionLevel::Normal,
+            unlisted_npc_born: false,
         }
     }
 

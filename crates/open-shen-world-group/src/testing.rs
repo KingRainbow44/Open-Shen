@@ -10,8 +10,8 @@ use open_shen_proto::Command;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
     AbilityTables, AreaPolygon, AvatarTables, DungeonChallengeRow, DungeonTables, ItemTables,
-    RefreshPolicyRow, RefreshType, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
-    WeatherAreaShape, WeatherAreaShapes, WeatherRow,
+    NpcBornGroups, RefreshPolicyRow, RefreshType, ResourcePack, SceneRow, SceneTables,
+    Table as ResourceTable, WeatherAreaShape, WeatherAreaShapes, WeatherRow,
 };
 use open_shen_types::{
     AvatarId, ConfigId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, MonsterId,
@@ -286,6 +286,8 @@ pub(crate) struct Setup<'a> {
     pub world: WorldKind,
     /// 040's layout begin, so its sight cells can sit apart from the load mesh's.
     pub layout_begin: Vec2,
+    /// Scene 3's `SceneNpcBorn` groups and the suites their entries list.
+    pub npc_born: &'a [(u32, &'a [u32])],
 }
 
 impl Default for Setup<'_> {
@@ -309,6 +311,7 @@ impl Default for Setup<'_> {
             levels,
             world: WorldKind::Big,
             layout_begin: Vec2::new(0.0, 0.0),
+            npc_born: &[],
         }
     }
 }
@@ -329,7 +332,7 @@ pub(crate) fn table() -> VisionTable {
     .unwrap()
 }
 
-fn pack() -> ResourcePack {
+fn pack(npc_born: &[(u32, &[u32])]) -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     let scenes = [(BIG_WORLD, SceneType::World), (DUNGEON, SceneType::Dungeon)]
         .map(|(id, scene_type)| SceneRow {
@@ -368,6 +371,7 @@ fn pack() -> ResourcePack {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
         weathers: ResourceTable::from_rows("WeatherExcelConfigData.json", vec![rain]).unwrap(),
         weather_areas: [(BIG_WORLD, WeatherAreaShapes { areas })].into(),
+        npc_born: [(BIG_WORLD, npc_born_groups(npc_born))].into(),
         ..SceneTables::default()
     });
     pack.set_ability(AbilityTables::default());
@@ -379,6 +383,14 @@ fn pack() -> ResourcePack {
         ..DungeonTables::default()
     });
     pack
+}
+
+fn npc_born_groups(groups: &[(u32, &[u32])]) -> NpcBornGroups {
+    let suites = groups
+        .iter()
+        .map(|(group, suites)| (GroupId(*group), suites.iter().copied().collect()))
+        .collect();
+    NpcBornGroups { suites }
 }
 
 /// Challenge rows by id: 1 timed kills with a record, then one per type or flag the tests start.
@@ -478,7 +490,7 @@ impl Harness {
             owner: OWNER,
             kind: setup.world,
             seed: 7,
-            data: Arc::new(pack()),
+            data: Arc::new(pack(setup.npc_born)),
             now: START,
         };
         let config = setup.config;
@@ -734,7 +746,7 @@ impl Harness {
             owner: OWNER,
             kind: WorldKind::Big,
             seed: 7,
-            data: Arc::new(pack()),
+            data: Arc::new(pack(&[])),
             now: START,
         };
         let mut world = self.registry.new_world(&init, &|_| {}).world;

@@ -258,6 +258,16 @@ pub fn stock() -> Vec<CommandSpec> {
             target: TargetRule::Online,
             kind: SpecKind::Custom(group_link),
         },
+        #[cfg(feature = "feature-home")]
+        CommandSpec {
+            name: "home",
+            aliases: &[],
+            usage: HOME_USAGE,
+            summary: "unlock a Serenitea Pot realm, the first one also creating the home",
+            node: Some("command.home"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(home),
+        },
     ];
     #[cfg(feature = "feature-activity")]
     specs.push(CommandSpec {
@@ -405,6 +415,32 @@ fn group_link(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
     } else {
         Err(format!("bundle {bundle} refused"))
     }
+}
+
+#[cfg(feature = "feature-home")]
+const HOME_USAGE: &str = "home unlock_module <module_id>";
+
+/// Official GM `HOME UNLOCK_MODULE`: no module row check, and the first realm when none is.
+#[cfg(feature = "feature-home")]
+fn home(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    use open_shen_feature_home::unlock::unlock_module;
+
+    let module = home_arg(args)?;
+    unlock_module(world, player, module, false);
+    Ok(vec![format!("unlocked home module {}", module.0)])
+}
+
+#[cfg(feature = "feature-home")]
+fn home_arg(args: &[String]) -> Result<open_shen_feature_home::unlock::HomeModuleId, String> {
+    let usage = || format!("usage: {HOME_USAGE}");
+    let [action, module] = args else {
+        return Err(usage());
+    };
+    if !action.eq_ignore_ascii_case("unlock_module") {
+        return Err(usage());
+    }
+    let module = module.parse().map_err(|_| usage())?;
+    Ok(open_shen_feature_home::unlock::HomeModuleId(module))
 }
 
 const WEATHER_USAGE: &str = "weather sunny|cloudy|rain|thunderstorm|snow|mist|desert|clear";
@@ -1472,6 +1508,27 @@ mod tests {
         ];
         for refused in bad {
             assert!(parse(refused).is_err(), "{refused}");
+        }
+    }
+
+    #[cfg(feature = "feature-home")]
+    #[test]
+    fn home_takes_unlock_module_and_an_id() {
+        use open_shen_feature_home::unlock::HomeModuleId;
+
+        let parse = |line: &str| home_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("unlock_module 1"), Ok(HomeModuleId(1)));
+        assert_eq!(parse("UNLOCK_MODULE 4"), Ok(HomeModuleId(4)));
+        let usage = Err(format!("usage: {HOME_USAGE}"));
+        for refused in [
+            "",
+            "unlock_module",
+            "realm 1",
+            "unlock_module x",
+            "unlock_module 1 2",
+        ] {
+            assert_eq!(parse(refused), usage, "{refused}");
         }
     }
 

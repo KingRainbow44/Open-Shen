@@ -119,6 +119,8 @@ use_server_override_map = false
 [game.groups]
 script_idle_ms = 300000
 script_evict_every_ms = 120000
+# Notifies NPC groups no block lists at a guessed suite 1, so their NPCs show.
+unlisted_npc_born = false
 
 [game.audit]
 nickname_monthly_limit = 5

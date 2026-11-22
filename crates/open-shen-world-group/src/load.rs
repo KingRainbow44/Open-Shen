@@ -54,6 +54,9 @@ const GROUP_LOAD_MULTI: u32 = 2;
 const HOURS_PER_DAY: u64 = 24;
 const MINUTES_PER_HOUR: u64 = 60;
 
+/// A guess: the init suite of a group lives in the Lua we lack (079).
+const UNLISTED_NPC_SUITE: u32 = 1;
+
 /// `[game.groups]`.
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct GroupLoadConfig {
@@ -62,6 +65,8 @@ pub struct GroupLoadConfig {
     pub pass_every: Duration,
     /// Stands in for `VISION_LEVEL_HALF_REMOTE` until recovered.
     pub half_remote_level: VisionLevel,
+    /// Off by default: their init suite is a guess, and some may be quest or activity only.
+    pub unlisted_npc_born: bool,
 }
 
 impl Default for GroupLoadConfig {
@@ -71,6 +76,7 @@ impl Default for GroupLoadConfig {
             max_unloads_per_pass: 50,
             pass_every: Duration::from_secs(1),
             half_remote_level: VisionLevel::Normal,
+            unlisted_npc_born: false,
         }
     }
 }
@@ -911,7 +917,7 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
         return;
     };
     let (key, scene_id, block) = (held.key, held.scene_id, held.block);
-    let has_npcs = !held.script.npcs.is_empty();
+    let has_npcs = has_npcs(world, held);
     // Pattern ids are another namespace: a block group's save, chunk and reload are not theirs.
     let pattern = held.origin.is_pattern();
     if world.get::<UnregisterCleared>(group).is_some() {
@@ -1129,7 +1135,7 @@ pub(crate) fn update_group_loading(world: &mut World, _: Fired) {
 pub(crate) fn notify_suite(world: &mut World, group: Entity) {
     let Some(held) = world
         .get::<Group>(group)
-        .filter(|held| !held.script.npcs.is_empty())
+        .filter(|held| has_npcs(world, held))
     else {
         return;
     };
@@ -1151,31 +1157,66 @@ pub(crate) fn on_scene_enter_done(world: &mut World, done: &SceneEnterDone) {
     let Some(player) = world.resource::<PlayerIndex>().get(done.uid) else {
         return;
     };
-    let Some(scene) = world
+    let Some((scene, scene_id)) = world
         .get::<ScenePresence>(player)
-        .map(|presence| presence.scene)
+        .map(|presence| (presence.scene, presence.scene_id))
     else {
         return;
     };
-    let group_map = world
+    let mut group_map: BTreeMap<u32, u32> = world
         .resource::<GroupIndex>()
         .of_scene(scene)
         .into_iter()
         .filter(|(_, group)| {
             world
                 .get::<Group>(*group)
-                .is_some_and(|held| !held.script.npcs.is_empty())
+                .is_some_and(|held| has_npcs(world, held))
         })
         .map(|(id, group)| {
             let suite = world.get::<SuiteState>(group).map_or(0, |state| state.main);
             (id.0, suite)
         })
         .collect();
+    if world.resource::<GroupLoadConfig>().unlisted_npc_born {
+        for (group, suite) in unlisted_npc_born_groups(world, scene_id) {
+            group_map.entry(group).or_insert(suite);
+        }
+    }
     let notify = GroupSuiteNotify {
         group_map,
         ..GroupSuiteNotify::default()
     };
     send(world, Recipient::Player(done.uid), notify);
+}
+
+/// The 7.1-era Lua lacks some NPC rows the client still has in `SceneNpcBorn`.
+fn has_npcs(world: &World, held: &Group) -> bool {
+    if !held.script.npcs.is_empty() {
+        return true;
+    }
+    let data = &world.resource::<GameData>().0;
+    data.scene()
+        .npc_born
+        .get(&held.scene_id)
+        .is_some_and(|born| born.suites.contains_key(&held.key.group))
+}
+
+/// Born groups no block lists: only official has their Lua, so the client hears suite 1.
+fn unlisted_npc_born_groups(world: &World, scene_id: SceneId) -> Vec<(u32, u32)> {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(born) = data.scene().npc_born.get(&scene_id) else {
+        return Vec::new();
+    };
+    let scripts = world.get_resource::<SceneScripts>();
+    let listed = scripts.and_then(|scripts| scripts.0.get(&scene_id));
+    born.suites
+        .iter()
+        .filter(|(group, suites)| {
+            suites.contains(&UNLISTED_NPC_SUITE)
+                && !listed.is_some_and(|scene| scene.entries.contains_key(group))
+        })
+        .map(|(group, _)| (group.0, UNLISTED_NPC_SUITE))
+        .collect()
 }
 
 fn active_viewers(world: &World, scene: Entity) -> Vec<Uid> {
@@ -1366,6 +1407,83 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, Recipient::Player(OWNER));
         assert_eq!(sent[0].1.group_map, [(2, 1)].into_iter().collect());
+    }
+
+    fn enter_done_suites(config: GroupLoadConfig) -> BTreeMap<u32, u32> {
+        let setup = Setup {
+            groups: &[(2, NEAR, NPC), (3, FAR, NPC)],
+            npc_born: &[(2, &[1]), (3, &[1]), (7001, &[1, 2]), (7002, &[2])],
+            config,
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        harness.load(scene, 2);
+        harness.enter(OWNER, scene, NEAR);
+        harness.sent::<GroupSuiteNotify>();
+        emit(
+            &mut harness.world,
+            SceneEnterDone {
+                uid: OWNER,
+                scene_id: BIG_WORLD,
+            },
+        );
+        harness.settle();
+        let sent = harness.sent::<GroupSuiteNotify>();
+        assert_eq!(sent.len(), 1);
+        sent[0].1.group_map.clone()
+    }
+
+    #[test]
+    fn scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_when_switched_on() {
+        let config = GroupLoadConfig {
+            unlisted_npc_born: true,
+            ..GroupLoadConfig::default()
+        };
+        let expected = [(2, 1), (7001, 1)].into_iter().collect();
+
+        assert_eq!(enter_done_suites(config), expected);
+    }
+
+    #[test]
+    fn scene_enter_done_leaves_unlisted_npc_born_groups_out_by_default() {
+        let expected = [(2, 1)].into_iter().collect();
+
+        assert_eq!(enter_done_suites(GroupLoadConfig::default()), expected);
+    }
+
+    #[test]
+    fn a_listed_npc_born_group_without_lua_npcs_is_notified_like_an_npc_group() {
+        let setup = Setup {
+            groups: &[(1, NEAR, PLAIN), (2, NEAR, PLAIN)],
+            npc_born: &[(1, &[1])],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, NEAR);
+        harness.sent::<GroupSuiteNotify>();
+        harness.tick();
+        let sent = harness.sent::<GroupSuiteNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.group_map, [(1, 1)].into_iter().collect());
+
+        let done = SceneEnterDone {
+            uid: OWNER,
+            scene_id: BIG_WORLD,
+        };
+        emit(&mut harness.world, done);
+        harness.settle();
+        let sent = harness.sent::<GroupSuiteNotify>();
+        assert_eq!(sent[0].1.group_map, [(1, 1)].into_iter().collect());
+
+        harness.move_anchor(OWNER, FAR);
+        harness.sent::<GroupUnloadNotify>();
+        harness.advance(secs(10));
+        harness.advance(secs(2));
+        let sent = harness.sent::<GroupUnloadNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.group_list, [1]);
     }
 
     #[test]
