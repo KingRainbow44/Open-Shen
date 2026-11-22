@@ -37,7 +37,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     lists it with its begin and end dates and opens without hanging.
   - [ ] **In-game:** finish two watchers of one scheduled activity and claim them with the page's
     claim-all button, where it has one; both rewards arrive together and both turn claimed.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5357001 5357
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5357001 5357
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in and open the Events menu; it lists
     Wavebinder with its dates and its page opens, and the gate trace shows `GetActivityInfoReq`
     on 22947 with 5357 answered by `GetActivityInfoRsp` on 26746 holding 5357's info, retcode 0.

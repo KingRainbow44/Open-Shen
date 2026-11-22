@@ -31,7 +31,7 @@ the roll, the wish request, Epitomized Path, wish records and the history authke
   - [ ] **In-game:** blocked until a pack carries the `Server/Gacha*` overlay rows (no 7.2 pack
     does): on a weapon banner, set a wish item in the epitomized path dialog; reopening the dialog
     shows the chosen item and its fate points.
-  - [ ] **In-game:** with no operator banner entry (the 7.2 packs seed none), open the wish menu
+  - [x] **In-game:** with no operator banner entry (the 7.2 packs seed none), open the wish menu
     from the Paimon menu; it stops loading at once with the client's wish-unavailable result
     (retcode 1401), and the game stays responsive in the world, no relog needed.
 - `src/history.rs`: The `AppendGachaRecords` and `IssueAuthkey` intents, `GetAuthkeyReq` and

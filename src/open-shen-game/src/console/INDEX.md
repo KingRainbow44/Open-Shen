@@ -67,7 +67,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     show at once and stay after a relog.
   - [x] **In-game:** type `relog @<uid>` on stdin; the reply says `sent <uid> back to log in`,
     the client returns to the login screen, reconnects by itself and enters the world again.
-  - [ ] **In-game:** type `avatar add 10000025 @<uid>` on stdin, then open Party Setup without
+  - [x] **In-game:** type `avatar add 10000025 @<uid>` on stdin, then open Party Setup without
     a relog; Xingqiu is listed and can be put in the team. `avatar add 10000025 @<uid>` again;
     the reply says he is already owned and no constellation item arrives.
   - [x] **In-game:** with `command.*` granted, send the server contact `help`; the reply lists
