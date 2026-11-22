@@ -44,7 +44,8 @@ unbound name.
   `SendServerMessageByLuaKey` (always -1, no lua key map), `ScenePlaySound`,
   `NotifyAllPlayerPerformOperation`,
   `SetPlayerInteractOption`, `SetEnvironmentEffectState` and the two camera looks, a delayed
-  look waiting as `PendingCameraLook` on the scene; the `KeepRotType` Lua global.
+  look waiting as `PendingCameraLook` on the scene, the template look leaving its timing to the
+  template (-1); the `KeepRotType` Lua global.
   - [ ] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
     axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back.
   - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (its
