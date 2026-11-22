@@ -100,7 +100,7 @@ and the save parts.
   - [ ] **In-game:** walk from Mondstadt city towards Windrise; monsters, chests and puzzle
     gadgets appear as you approach and the server log shows the groups loading, with no group
     loading twice.
-  - [ ] **In-game:** teleport to a waypoint next to a camp; the camp's monsters are there when the
+  - [x] **In-game:** teleport to a waypoint next to a camp; the camp's monsters are there when the
     loading screen clears.
   - [ ] **In-game:** approach Natlan group 133705086 (scene 3, `tp 7820 191 7979 3`), whose
     gadget 73172047 is a `VISION_LEVEL_HALF_REMOTE` row; with the default `half_remote_level` it
