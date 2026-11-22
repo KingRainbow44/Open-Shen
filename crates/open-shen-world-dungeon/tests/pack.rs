@@ -1,6 +1,6 @@
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
-use open_shen_types::{DungeonId, PointId, SceneId};
-use open_shen_world_dungeon::entry::{daily_entrances, dungeons_at, recommend};
+use open_shen_types::{DungeonId, PointId, QuestId, SceneId};
+use open_shen_world_dungeon::entry::{daily_entrances, dungeons_at, quest_dungeons, recommend};
 
 fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
@@ -50,4 +50,19 @@ fn the_handbook_lists_its_fifty_one_entrances_and_recommends_by_level() {
     let daily_domain = listed.iter().find(|daily| daily.config_id == 11).unwrap();
     assert_eq!(daily_domain.point_id, PointId(131));
     assert_eq!(daily_domain.recommend, Some(DungeonId(5256)));
+}
+
+#[test]
+fn ambers_door_takes_the_temple_domain_of_quest_30602() {
+    let Some(data) = real_pack(&[Area::Scene, Area::Dungeon, Area::Quest]) else {
+        return;
+    };
+
+    let quests = quest_dungeons(&data, SceneId(3), PointId(20));
+
+    assert_eq!(quests.get(&DungeonId(1001)), Some(&vec![QuestId(30602)]));
+    assert_eq!(
+        dungeons_at(&data, SceneId(3), PointId(20), 1).unwrap(),
+        [DungeonId(4010)]
+    );
 }
