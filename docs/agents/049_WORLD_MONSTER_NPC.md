@@ -573,7 +573,8 @@ fn excludes(names: &str, climate: ClimateType) -> bool;
 - Spawn (official `randomAnimal`, `createAnimal`): a whole radius in `[min, max]` and an angle in
   `[0, 360)` that official feeds to `cos`/`sin` as radians; the point keeps the avatar's height.
   It must lie in the scene's bounds (`isPosValid`) and in a `ZONE_ANIMAL` zone of the avatar's
-  player's level-1 area (018's `EnvironmentZones`). The zone's count (`admit`) resets when it was
+  player's level-1 area (018's `EnvironmentZones`, its animal zones re-tagged to the 7.2
+  level-1 polygons, below). The zone's count (`admit`) resets when it was
   never set or `refresh_time` is non-zero and strictly passed, and allows a spawn while it is
   under `animalMaxNum` (0 is no cap). The animal is drawn (`candidates`, then `pick_weighted`) from the zone's
   `envType` row with the scene owner's game hour and climate: a row with no hours and a weight,
@@ -586,6 +587,13 @@ fn excludes(names: &str, climate: ClimateType) -> bool;
   for it; an `envType` with no weight row or a failed spawn does not.
 - `excludeWeathers` holds the climates' Chinese names, read as 雨 rain, 雷雨 thunderstorm and 雪
   snow; `CLIMATE_` names are read too and anything else excludes nothing.
+- Zone areas (deviation from official, orchestrator's pick on the 7.2 data): the 7.2 client
+  reports the level-1 area from its own polygons (`BinOutput/Scene/WorldArea`), and 42 of scene
+  3's 323 7.1-era animal zones name another area than the 7.2 polygon around them (33 zones of
+  area 5 lie in 7.2 area 9; 4 to 3 five times, 3 to 2 twice, 2 to 1 and 12 to 13 once). Official
+  matches the file's `areaId`, which would leave those zones dead, so 017's load moves every
+  `ZONE_ANIMAL` zone to the level-1 polygon holding its vertex mean and keeps the file's
+  `areaId` only when no polygon holds it. Ambush zones keep the file's area.
 - Timeout (official `setZoneIndex`, `onEnvAnimalTimeout`): a spawned gadget carries its zone's
   file index (`EnvAnimalZone`). When 048's pass sees its alive time over, `release` takes one off
   that zone's count (never below 0) before it leaves, so the zone refills before its

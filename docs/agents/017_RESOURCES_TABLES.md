@@ -649,7 +649,9 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `bottom..=top` when `is_use_height_range`, and `pos` inside the polygon on x and z;
   `position` is that zone's file index, official's zone `index`. 049's scene env animals also
   read `env_type` (`envType`), `animal_max_num` (`animalMaxNum`) and `refresh_time_s`
-  (`refreshTime`) with `ZONE_ANIMAL`.
+  (`refreshTime`) with `ZONE_ANIMAL`. After both load, each `ZONE_ANIMAL` zone's `area_id` is
+  the scene's `world_area_shapes` level-1 polygon holding the mean of its points, the file's
+  `areaId` only when none does (`retag_animal_areas`; 049 has why). Other zones keep the file's.
 - `VisionRows` (`Server/VisionLevel.json`, 018's overlay, key `level`, in `server/vision.rs`),
   `SceneTables::vision`: rows `{ level, gridWidth, range }` read as `VisionRow { level,
   grid_width_m, range_m }` with `deny_unknown_fields`, looked up by the level name string since
