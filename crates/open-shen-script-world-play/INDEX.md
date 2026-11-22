@@ -58,9 +58,9 @@ functions, bound into the core's `ScriptLib` through `open-shen-script`'s bindin
     and maximum: the option starts the battle, the begin and progress notifies arrive with max
     10 and radius 18, the monsters spawn, and it ends at its 100 s limit, but the client showed
     no radius, count or timer; kills not tried, the world level had lifted the wave to 84.)
-- `src/testing.rs`: Test harness: the owner in scene 3, control group 9 with a seal gadget, a
-  plain gadget and revive point 901, seven gallery rows (general, luminance stone, another
-  scene, handball, coin collect, instable spray, char amusement football), the general row's four ability group lists and their
-  groups, two coin collect skills and one instable spray buff, char amusement stage 1 with its
-  three levels and `put_amusement_context`, the multistage stage event probes and the `Record`
-  probe.
+- `src/testing.rs`: Test harness: the owner in scene 3, control group 9 with a seal gadget, a plain
+  gadget and revive point 901, seven gallery rows (general, luminance stone, another scene,
+  handball, coin collect, instable spray, char amusement football), the general row's four ability
+  group lists and their groups, two coin collect skills and one instable spray buff, char amusement
+  stage 1 with its three levels and `put_amusement_context`, the multistage stage event probes and
+  the `Record` probe.

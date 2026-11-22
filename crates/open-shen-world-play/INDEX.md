@@ -79,7 +79,7 @@ battles on seal gadgets, and multistage plays with the char amusement kind.
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1`; dungeon
     5311 (scene 51008) loads, the wait screen names the first minigame (level 9, football
     gallery 28009) and lists the lent trial avatars, and after the 40 second preview the
-    player is moved into the football room. The trial avatars are not lent yet.
+    player is moved into the football room.
 - `src/multistage/mod.rs`: Official `SceneMultistagePlay` and `SceneMultistagePlayComp`:
   `MultistageKind` (type 7 only), `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`
   (official refusals), `find`, `start_stage` (the kind's init first, the stage timer on the
@@ -87,9 +87,11 @@ battles on seal gadgets, and multistage plays with the char amusement kind.
   stage end and end notifies, the stage start and end group events and the despawning hook; a
   play whose group was loaded again is stale (dropped by the next `init` or its timer, never
   found, raising nothing), standing in for official `onGroupRemove`.
-  - [ ] **In-game:** after `actdungeon amusement 1` in dungeon 5311, finish or fail the first
-    minigame; the result shows, the wait screen returns naming level 11 (brick wall gallery
-    28011), and the stage counter on it reads 2.
+  - [ ] **In-game:** after `actdungeon amusement 1` in dungeon 5311, win the first minigame
+    (reach its target); the wait screen returns naming level 11 (brick wall gallery 28011) with
+    the stage counter at 2.
+  - [ ] **In-game:** after `actdungeon amusement 1` in dungeon 5311, fail the first minigame
+    (let its time run out short of the target); the dungeon fails and settles.
 - `src/seal.rs`: Official `GadgetSealComp`: `SealBattles` by seal gadget, `start` with
   `SealParams` (keep alive, kill monster; energy charge refused), the one second tick,
   `SealBattleBeginNotify`, `SealBattleProgressNotify`, `SealBattleEndNotify`,

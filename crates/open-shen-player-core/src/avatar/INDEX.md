@@ -136,8 +136,9 @@ the avatar save part and the avatar login notifies.
 - `persist.rs`: `AVATARS`, the `player-core/avatars` entry, `ChooseAvatar`, every depot's skill
   levels and unlocked talents, the owned and worn trace effects and weapon skins and the worn
   weapon's and artifacts' links (`LinkSlot` index the `EquipType`) included; trial avatars as
-  `TrialAvatarBin` (activity ones left out), an unknown grant reason dropped; costumes,
-  friendship, taken promote rewards and expeditions; mirrors with their kind, source and gear by value (`MirrorBin`).
+  `TrialAvatarBin` (activity ones left out), an unknown grant reason dropped; costumes, friendship,
+  taken promote rewards and expeditions; mirrors with their kind, source and gear by value
+  (`MirrorBin`).
 - `props.rs`: `base_props`, `max_energy`, `equip_props` (weapon base, sub stat and refinement affix,
   artifact main stat by level row and sub stats, set bonuses), `active_set_affixes`, `rebuild_base`
   and `rebuild_equip` for `PropSources::Base` and `Equip`, `talent_sources`, `charge_deltas` and
@@ -196,10 +197,10 @@ the avatar save part and the avatar login notifies.
     the picker shows it owned and worn, and after the next scene entry the effect shows on the
     field.
 - `trial.rs`: Official trial avatars: `TrialId`, `TrialGrant` (main and granting sub quest, or
-  `Activity`, reason 13, never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`, `grant` (official
-  `setUpTrialAvatarInTeam` without the lock team: a fielded formal avatar of the id that the
-  trial does not outweigh stays and nothing is sent, else `AvatarAddNotify`, the temp team's
-  `AvatarTeamUpdateNotify`, then it leads), `remove` and `remove_by_grant` (off the team at
+  `Activity`, reason 13, never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
+  `grant` (official `setUpTrialAvatarInTeam` without the lock team: a fielded formal avatar of the
+  id that the trial does not outweigh stays and nothing is sent, else `AvatarAddNotify`, the temp
+  team's `AvatarTeamUpdateNotify`, then it leads), `remove` and `remove_by_grant` (off the team at
   once, a removed lead handing `last_current` to the new one, despawned with its gear and
   `AvatarDelNotify` in `Phase::Player`), `adjusted_level` (the world level formula of a dynamic
   trial), `promote_at`, the loadout from the trial, template and trial reliquary rows with the

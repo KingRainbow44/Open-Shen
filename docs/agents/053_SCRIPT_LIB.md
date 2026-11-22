@@ -3591,3 +3591,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `multistage.rs` over 051's new `multistage` module, as designed under "M8 multistage and char
   amusement bindings"; catalogue fallbacks moved to official's failure values. Tests written
   first and seen failing. Not run in-game.
+- [11-22-2026] (04:36:32) Batch 12 review fixes: `UpdatePlayerGalleryScore` passes booleans, so
+  051's new char amusement gallery kind sends the target `GetCharAmusementGalleryTarget` reads;
+  `CharAmusementMultistagePlaySwitchTeam` now lends the level's trial avatars through the game
+  seam (051). Tests seen failing first. Not run in-game.

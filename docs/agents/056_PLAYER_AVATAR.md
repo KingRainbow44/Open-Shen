@@ -1817,3 +1817,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `claim_all_takes_the_rest_past_a_refused_expedition`; the claim-all test checks `item_list`
   against every `item_data_list` entry. The Expeditions, Packets and Tests sections now carry the
   claim-all and recommendation design.
+- [11-22-2026] (04:36:32) On `feat/script-multistage-char-amusement-bindings`:
+  `TrialGrant::Activity` (reason 13) as designed under "Trial avatars", never saved and left
+  alone by the quest cleanup. Tests seen failing first.

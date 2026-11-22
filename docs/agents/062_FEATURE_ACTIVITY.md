@@ -1515,3 +1515,6 @@ None.
   `feat/script-multistage-char-amusement-bindings`, as designed under "Char amusement dungeons",
   with the console's `actdungeon amusement <stage_id>` and the seam's context insert. Tests
   written first and seen failing. Not run in-game.
+- [11-22-2026] (04:36:32) Review fixes on `feat/script-multistage-char-amusement-bindings`:
+  `start_char_amusement` refuses a stage whose first level has no trial avatars, and "Char
+  amusement dungeons" notes that 5312 and 5313 load no group. Test changed first and seen failing.

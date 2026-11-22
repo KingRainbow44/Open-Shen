@@ -994,3 +994,8 @@ None.
   under "Multistage base and the char amusement kind"; `insert_context` reads the team from the
   scene's `DungeonScene` instead of taking it. Tests written first and seen failing. In-game
   checks recorded unticked on the crate's index; not run.
+- [11-22-2026] (04:36:32) Review fixes on `feat/script-multistage-char-amusement-bindings`, as
+  designed under "Batch 12 review fixes": the char amusement gallery kind on all eleven 7.2
+  types, `ScoreUpdate` flags, the play's stop reason, stale plays after a group reload, the empty
+  first level refused, and `CharAmusementTeamSwitch` with the game seam's lending. Tests seen
+  failing first. In-game checks reworded and added unticked; not run.

@@ -1189,3 +1189,5 @@ None.
   `write_active`. World-scene's `joining` hook runs `enter_scene` first, so the seam's own hook
   sets it again after a char amusement entry. Test: the team holds exactly the list, then the
   preset after an empty one.
+- [11-22-2026] (04:36:32) `specified::set_scene_team` built as designed above; its test seen
+  failing on `todo!()` first.
