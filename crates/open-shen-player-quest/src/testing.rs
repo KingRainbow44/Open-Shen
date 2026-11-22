@@ -157,6 +157,17 @@ pub(crate) const FORCED_SIDE: QuestId = QuestId(94403);
 /// Accepted by finishing talk 94411, which no test pack talk is.
 pub(crate) const FORCED_TALKED: QuestId = QuestId(94404);
 
+/// Accepted only by a GM; its finish accepts every `FAN_STEPS` step and `FAN_AFTER` together.
+pub(crate) const FAN_GATE: QuestId = QuestId(94501);
+const FAN_GATE_MAIN: MainQuestId = MainQuestId(945);
+/// Main 303's shape: parallel steps, all entrances waiting on the same finished quest.
+const FAN_MAIN: MainQuestId = MainQuestId(946);
+pub(crate) const FAN_STEPS: u32 = 70;
+/// In another main; `FAN_FOLLOW` is accepted once it is unfinished.
+pub(crate) const FAN_AFTER: QuestId = QuestId(94701);
+const FAN_AFTER_MAIN: MainQuestId = MainQuestId(947);
+pub(crate) const FAN_FOLLOW: QuestId = QuestId(94702);
+
 /// A closed map area of scene 3.
 pub(crate) const MAP_AREA: u32 = 7;
 
@@ -432,6 +443,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.extend(begin_trial_subs(&state));
     subs.extend(task_subs(&state, &level));
     subs.extend(rollback_subs(&state));
+    subs.extend(fan_subs(&state));
     let mut city = sub(
         CITY_QUEST,
         CITY_MAIN,
@@ -490,6 +502,9 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(CITY_MAIN, PlayMode::All),
         main_row(ARANARA_MAIN, PlayMode::All),
         main_row(FORCED_MAIN, PlayMode::All),
+        main_row(FAN_GATE_MAIN, PlayMode::All),
+        main_row(FAN_MAIN, PlayMode::All),
+        main_row(FAN_AFTER_MAIN, PlayMode::All),
         MainQuestRow {
             series: 94,
             ..main_row(COOP_MAIN, PlayMode::All)
@@ -1075,6 +1090,29 @@ fn begin_trial_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Ve
     remove.finish_exec = vec![trial_exec(QuestExecType::RemoveTrialAvatar)];
 
     vec![grant, remove]
+}
+
+pub(crate) fn fan_step(index: u32) -> QuestId {
+    QuestId(FAN_MAIN.0 * 100 + index)
+}
+
+fn fan_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let gm_only = state(QuestId(4242), QuestState::Finished);
+    let mut subs = vec![sub(FAN_GATE, FAN_GATE_MAIN, 1, gm_only)];
+    for index in 1..=FAN_STEPS {
+        let gated = state(FAN_GATE, QuestState::Finished);
+        subs.push(sub(fan_step(index), FAN_MAIN, index, gated));
+    }
+
+    subs.push(sub(
+        FAN_AFTER,
+        FAN_AFTER_MAIN,
+        1,
+        state(FAN_GATE, QuestState::Finished),
+    ));
+    let after = state(FAN_AFTER, QuestState::Unfinished);
+    subs.push(sub(FAN_FOLLOW, FAN_AFTER_MAIN, 2, after));
+    subs
 }
 
 /// A waypoint of scene 3, the one point the test pack's scene config has.

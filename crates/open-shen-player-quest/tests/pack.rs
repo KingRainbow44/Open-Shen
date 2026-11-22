@@ -3,12 +3,15 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::basic::set_born_data;
-use open_shen_player_quest::state::{QuestBook, QuestState};
+use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
+use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
+use open_shen_player_quest::talk::on_talk;
 use open_shen_player_quest::{
-    Gate, PLUGIN, Startability, force_accept, force_finish, startability,
+    Gate, PLUGIN, QUEST_BOOK, Startability, force_accept, force_finish, startability,
 };
+use open_shen_protobuf::Message;
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
-use open_shen_types::{AvatarId, MainQuestId, QuestId, Uid, UnixMillis};
+use open_shen_types::{AvatarId, MainQuestId, QuestId, TalkId, Uid, UnixMillis};
 
 const UID: Uid = Uid(10001);
 const AETHER: AvatarId = AvatarId(10000005);
@@ -151,4 +154,155 @@ fn a_forced_main_s_next_step_accepts_on_its_own() {
         book.quest(next).map(|quest| quest.state),
         Some(QuestState::Unfinished)
     );
+}
+
+const STATUES: MainQuestId = MainQuestId(303);
+
+/// Act I's first statue: main 352's step that unlocks point 7 and area 1 itself.
+const FIRST_STATUE: QuestId = QuestId(35205);
+
+#[test]
+fn the_statues_of_the_seven_are_startable() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let found = startability(data.quest(), STATUES, &[]);
+
+    assert_eq!(found, Startability::Startable);
+}
+
+#[test]
+fn a_save_past_the_first_statue_accepts_every_statue_at_login() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let steps = data.quest().subs_of(STATUES).to_vec();
+    let (registry, mut world, mut react) = server(data);
+
+    let player = registry
+        .restore_player(&mut world, UID, &past_first_statue(), WorldRole::Owner)
+        .unwrap();
+    registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+    settled(&mut world, &registry, &mut react);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    assert_eq!(steps.len(), 63);
+    for step in steps {
+        let state = book.quest(step).map(|quest| quest.state);
+        assert_eq!(state, Some(QuestState::Unfinished), "step {step}");
+    }
+}
+
+#[test]
+fn finishing_the_first_statue_accepts_every_statue_and_the_next_act_one_steps() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let steps = data.quest().subs_of(STATUES).to_vec();
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+
+    force_accept(&mut world, player, FIRST_STATUE, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    force_finish(&mut world, player, FIRST_STATUE).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    let state = |quest| book.quest(quest).map(|quest| quest.state);
+    assert_eq!(steps.len(), 63);
+    for step in steps {
+        assert_eq!(state(step), Some(QuestState::Unfinished), "step {step}");
+    }
+    for next in [QuestId(35301), QuestId(35312)] {
+        assert_eq!(state(next), Some(QuestState::Unfinished), "step {next}");
+    }
+}
+
+#[test]
+fn a_save_before_the_first_statue_holds_no_statue_step() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let steps = data.quest().subs_of(STATUES).to_vec();
+    let (registry, mut world, mut react) = server(data);
+
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+    settled(&mut world, &registry, &mut react);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    assert!(steps.iter().all(|&step| book.quest(step).is_none()));
+}
+
+#[test]
+fn a_statue_talk_finishes_its_own_step_while_the_others_wait() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (windwail, galesong) = (QuestId(30302), QuestId(30303));
+    let (registry, mut world, mut react) = server(data);
+
+    let player = registry
+        .restore_player(&mut world, UID, &past_first_statue(), WorldRole::Owner)
+        .unwrap();
+    registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+    settled(&mut world, &registry, &mut react);
+
+    on_talk(&mut world, player, TalkId(galesong.0)).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    let state = |quest| book.quest(quest).map(|quest| quest.state);
+    assert_eq!(state(galesong), Some(QuestState::Finished));
+    assert_eq!(state(windwail), Some(QuestState::Unfinished));
+}
+
+fn server(data: Arc<ResourcePack>) -> (Arc<Registry>, World, Schedule) {
+    let mut registrar = Registrar::new();
+    registrar.add(PLUGIN);
+    let registry = Arc::new(registrar.finish().unwrap());
+    let init = WorldInit {
+        owner: UID,
+        kind: WorldKind::Big,
+        seed: 1,
+        data,
+        now: UnixMillis(1_795_003_200_000),
+    };
+    let parts = registry.new_world(&init, &|_| {});
+
+    (registry, parts.world, parts.react)
+}
+
+/// A save from before main 303 was startable: Act I's 352 finished, no statue step held.
+fn past_first_statue() -> SaveEnvelope {
+    let finished = QuestState::Finished.code();
+    let act_one = ParentQuestBin {
+        main_id: 352,
+        state: ParentQuestState::Finished.code(),
+        children: (35200..=FIRST_STATUE.0)
+            .map(|quest| (quest, finished))
+            .collect(),
+        total_finish_count: 1,
+        ..ParentQuestBin::default()
+    };
+    let bin = QuestCompBin {
+        parents: vec![act_one],
+        ..QuestCompBin::default()
+    };
+    let mut bytes = Vec::new();
+    bin.encode(&mut bytes);
+
+    let blob = StoredBlob {
+        schema: QUEST_BOOK.schema,
+        data: bytes.into(),
+    };
+
+    SaveEnvelope {
+        components: [(QUEST_BOOK.tag.to_owned(), blob)].into(),
+    }
 }

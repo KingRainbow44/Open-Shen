@@ -4,7 +4,7 @@ use serde::de::IgnoredAny;
 
 use crate::excel::quest::{LogicType, QuestCond, QuestExec, drop_padding};
 
-/// Where an accept row came from; `Curated` rows replace seeded ones once checked in-game.
+/// Where an accept row came from; `Curated` is hand-authored, its in-game check tracked unticked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum OverlaySource {
     Official,
