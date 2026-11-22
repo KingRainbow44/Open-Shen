@@ -2397,7 +2397,7 @@ frame's `owner_uid` in the world (official `Scene::getOwnPlayer` and
 | `GetCurFungusFighterPlotConfigIdList` | `()` | the context's `fungus_config_ids`; `{}` outside a dungeon, without the context, or in a dungeon not `DUNGEON_FUNGUS_FIGHTER_PLOT` |
 | `GetCurFungusFighterTrainingParams` | `()` | `{dungeon_id, cur_round, rand_index, pool...}`; `{0, 0, 0}` as the plot list, for a dungeon not `DUNGEON_FUNGUS_FIGHTER_TRAINING` |
 | `SetCurFungusFighterTrainingParams` | `({rand_index = n, monster_pool_list = {...}})` | 0, `rand_index` written and the pool appended to the context's (an empty list too); -1 as the training read, for a missing key, a non-integer, or a pool list that is no table |
-| `GetCurFungusFighterTrainingValidBackupFungusIdList` | `()` | `{}`: after the training read's checks, the owner and its opening `FUNGUS_FIGHTER`, official's running backup list, which only the fungus select request fills (no 7.2 command) |
+| `GetCurFungusFighterTrainingValidBackupFungusIdList` | `()` | `{}`: after the training read's checks, the owner and its opening `FUNGUS_FIGHTER`, official's running backup list, which only the fungus select request fills (its command id not in the maintainer-supplied 7.2 version dump) |
 | `IsFungusCaptured` | `(uid, monster_id)` | 1 or 0, 062's `is_captured`; -1 without the owner, its opening `FUNGUS_FIGHTER`, or a monster no fungus row captures as. `uid` is unread, as official |
 
 - No activity check for the three context calls, as official. The pool list reads as official
@@ -3653,3 +3653,5 @@ unless a binding crate is named; they exercise 046 and 048 too):
   official's empty `RegionSearchNotify`, the -5 and refused grant answers are tested from a
   groupless controller frame, and the Lantern Rite and vintage checks are reworded to what the
   client shows. Tests seen failing first; no in-game check run by this fix.
+- [11-22-2026] (04:52:39) Batch 16 review fix: `SetCurFungusFighterTrainingParams` appends the pool and takes
+  an empty list, as official `getTableValueAsVector`. Tests seen failing first.

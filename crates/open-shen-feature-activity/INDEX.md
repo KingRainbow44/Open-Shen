@@ -66,8 +66,18 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   capture monster, `capture` (a camp open by its row's `unlockDay`,
   `079#fungus-fighter-opening-execs`), the GM `capture_by_gm` and `cultivate_by_gm`,
   `start_training` and `start_plot` with official's checks and the `FungusFighterDungeon`
-  context, and the detail's fungus and stage lists. Cultivation, the training runtime and round
-  settle are not built.
+  context, and the detail's fungus and stage lists. Each open camp's `groupLinkId` bundle groups
+  register per scene at start, login and each daily refresh (vintage's `unregister` and
+  `group_scene`), all unregistered at once at settle; the daily refresh also sends the info.
+  Cultivation, the training runtime and round settle are not built.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
+    <end>` with `<begin>` today's 04:00 reset and `<end>` a month later (both like
+    `2026-11-22T04:00:00Z`), log in, then `tp -858 235 3897 3`; group 133301512 (camp 5, open
+    from day 4) does not load. Set `<begin>` four days earlier and relog; it loads with its two
+    fungus.
+  - [ ] **In-game:** with `<begin>` at the last 04:00 reset, log in and open the event page of
+    activity 2017; stay logged in across the next 04:00 reset and reopen the page without a
+    relog; training dungeon 8102 and plot stage 1 now show open.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
     <end>`, `<begin>` four days before now and `<end>` a month later (both like
     `2026-11-22T05:00:00Z`), log in and open the event page of activity 2017; in chat

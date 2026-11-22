@@ -1462,3 +1462,6 @@ In-game checks:
   on day 1 with fungus 1, 5, 9 and 10, plot 8116 locking 1, 3 and 4).
 - [11-22-2026] (04:16:06) Built as designed: `FungusTables` in `ActivityTables::fungus`
   (`excel/fungus_fighter.rs`); the row and real pack tests seen failing on `todo!()` first.
+- [11-22-2026] (04:52:39) `FungusCampRow` gains `group_link_id` (`groupLinkId`, named in 7.2) for 062's camp
+  groups; the row test and the real pack's camp 5 (bundle 20170105, group 133301512) written
+  first, seen failing to compile on the missing field.

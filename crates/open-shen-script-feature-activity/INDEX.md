@@ -127,9 +127,9 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     Finish the challenge, then walk out and in again; nothing more is dropped for it.
 - `src/fungus_fighter.rs`: `GetCurFungusFighterPlotConfigIdList`, `GetCurFungusFighterTrainingParams`
   (`{0, 0, 0}` on failure, official's), `SetCurFungusFighterTrainingParams` and
-  `GetCurFungusFighterTrainingValidBackupFungusIdList` (always empty: only the select request 7.2
-  cannot send fills it) over 062's `FungusFighter` context on a fungus fighter dungeon of that
-  type, and `IsFungusCaptured` over the scene owner's opening `FUNGUS_FIGHTER` record (-1 without
+  `GetCurFungusFighterTrainingValidBackupFungusIdList` (always empty: only the select request,
+  its command id not in the maintainer-supplied 7.2 version dump, fills it) over 062's
+  `FungusFighter` context on a fungus fighter dungeon of that type, and `IsFungusCaptured` over the scene owner's opening `FUNGUS_FIGHTER` record (-1 without
   it or for a monster no fungus is captured as).
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
     <end>`, `<begin>` four days before now and `<end>` a month later (both like
