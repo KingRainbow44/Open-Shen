@@ -52,9 +52,11 @@ list).
   under `GROUP_LINK_BUNDLE_FINISH`), `set_mark_shown`, `on_activity_settled`, `clear`,
   `bundle_of_group`, the login drop of closed activities' bundles, `GroupLinkReads` and
   `GroupLinkAllNotify` (rank 5800, `world_notify` for a guest entering the owner's world).
-  - [ ] **In-game:** with the scheduled activity 2016 open, run `grouplink register 20160112 2016`
-    (scene 3), then relog; the Vintage camp mark near `tp 2031 230 -686 3` still shows on the
-    map after the relog.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog, then `grouplink register 20160112 2016
+    @<uid>` (scene 3) and relog again; the Vintage camp mark near `tp 2031 230 -686 3` still
+    shows on the map. The mark shown at register is unverified: it reads the 7.2
+    `isDefaultShowMark`, which AstaPS-Resource names `showAreaOnMap` (017).
   - [ ] **In-game:** with bundle 20160112 registered as above, run `open-shen-cli activity
     calendar remove activity 2016001` and relog; the camp mark is gone and group 133001184 no
     longer loads at `tp 2031 230 -686 3`.
