@@ -96,8 +96,13 @@ unbound name.
     away shows nothing: the trigger runs once, at load. Waits on its quest: the group is
     `dynamic_load` (058 calling 046's `register_dynamic_group`).
 - `src/fns/entity.rs`: `KillEntityByConfigId`, `RemoveEntityByConfigId`, `KillGroupEntity`,
+  `DelAllSubEntityByOriginOwnerConfigId` (world-group's `del_sub_entities` on the own group),
   `GetEntityType`, `GetEntityIdByConfigId`, `GetConfigIdByEntityId`, `GetGroupIdByEntityId`,
   `GetPosByEntityId`, `GetRotationByEntityId`.
+  - [ ] **In-game:** in scene 33743, start the monster tide of group 233743007 (a
+    `force_clean_sub_entity` group) and let monsters 7009, 7011, 7021 and 7022 fire; when the
+    tide's 12th monster dies, every bullet and field those four left in the arena vanishes at
+    once. Waits on the way into scene 33743 and its challenge start.
   - [ ] **In-game:** finish the challenge of group 133001047; its `CHALLENGE_SUCCESS` action calls
     `KillGroupEntity` with `GROUP_KILL_MONSTER` and the group's monsters die. Waits on 047's
     challenges, 049's monster builder and its quest: the group is `dynamic_load` (058 calling

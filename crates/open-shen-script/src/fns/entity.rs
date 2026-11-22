@@ -3,6 +3,7 @@ use open_shen_lua::mlua::{self, IntoLua, Lua, Table, Value};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, Vec3};
 use open_shen_world_group::consts::GroupKillPolicy;
 use open_shen_world_group::group::{FromGroup, GroupMembers, MemberKind};
+use open_shen_world_group::origin::del_sub_entities;
 use open_shen_world_group::remove_by_config;
 use open_shen_world_group::spawn::{RemoveMode, remove_member};
 use open_shen_world_scene::entity::Transform;
@@ -21,6 +22,12 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         remove_entity_by_config_id,
     )?;
     bind(lua, lib, "KillGroupEntity", kill_group_entity)?;
+    bind(
+        lua,
+        lib,
+        "DelAllSubEntityByOriginOwnerConfigId",
+        del_all_sub_entity_by_origin_owner_config_id,
+    )?;
     bind(lua, lib, "GetEntityType", get_entity_type)?;
     bind(
         lua,
@@ -171,6 +178,17 @@ fn remove_entity_by_config_id(
     Ok(0)
 }
 
+/// Official `Group::delSubEntityIdByOriginOwnerConfigId` on the own group: 0 even when it deletes nothing.
+fn del_all_sub_entity_by_origin_owner_config_id(
+    cx: &mut ScriptCx,
+    config_id: u32,
+) -> Result<i64, ScriptError> {
+    let group = cx.group()?;
+    del_sub_entities(cx.world, group, ConfigId(config_id));
+
+    Ok(0)
+}
+
 /// Official kills only `LIFE_ALIVE` creatures; a listed HP-less gadget leaves with no death.
 fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let group_id: Option<u32> = params
@@ -264,6 +282,60 @@ npcs = { { config_id = 4, npc_id = 4, pos = { x = 150, y = 0, z = 150 } } }
         let group = harness.load(7);
         harness.notify(group);
         harness.log()
+    }
+
+    #[test]
+    fn deleting_sub_entities_takes_only_that_origins_and_answers_0() {
+        use open_shen_proto::game::VisionType;
+        use open_shen_types::{ConfigId, EntityCategory};
+        use open_shen_world_group::group::Group;
+        use open_shen_world_group::origin::OriginOwner;
+        use open_shen_world_scene::aoi::{Visibility, VisionLevel};
+        use open_shen_world_scene::authority::AuthorityRule;
+        use open_shen_world_scene::entity::{
+            SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities,
+        };
+
+        let script = group_script(
+            &[],
+            &[("EVENT_LUA_NOTIFY", "action_call")],
+            "function action_call(context, evt)\n\
+             Record(context, ScriptLib.DelAllSubEntityByOriginOwnerConfigId(context, 3))\n\
+             Record(context, ScriptLib.DelAllSubEntityByOriginOwnerConfigId(context, 9))\nend",
+        );
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        let mut held = harness.world.get_mut::<Group>(group).unwrap();
+        held.entry.force_clean_sub_entity = true;
+        let spec = SpawnSpec {
+            scene: harness.scene,
+            category: EntityCategory::Gadget,
+            transform: Transform::default(),
+            visibility: Visibility::Range(VisionLevel::Normal),
+            authority: AuthorityRule::Host,
+            id: SpawnId::Allocate,
+        };
+        let born = VisionContext {
+            kind: VisionType::BORN,
+            param: 0,
+        };
+        let specs = vec![(None, spec.clone()), (None, spec)];
+        let [taken, kept] = spawn_entities(&mut harness.world, specs, born).unwrap()[..] else {
+            unreachable!()
+        };
+        for (sub, config) in [(taken, 3), (kept, 1)] {
+            let origin = OriginOwner {
+                group,
+                config_id: ConfigId(config),
+            };
+            harness.world.entity_mut(sub).insert(origin);
+        }
+
+        harness.notify(group);
+
+        assert_eq!(harness.log(), ["7 0", "7 0"]);
+        assert!(harness.world.get_entity(taken).is_err());
+        assert!(harness.world.get_entity(kept).is_ok());
     }
 
     #[test]
