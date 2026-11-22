@@ -26,6 +26,8 @@ impl PointList {
     }
 }
 
+const RESET_BANNED: &str = "way points wait for an arrival after a reset";
+
 /// Appends the point once; true when it is new.
 fn activate(
     world: &mut World,
@@ -44,6 +46,9 @@ fn activate(
     let mut instance = world
         .get_mut::<DungeonScene>(scene)
         .ok_or(DungeonError::NotInDungeon)?;
+    if list == PointList::Way && instance.reset_ban {
+        return Err(DungeonError::Rejected(RESET_BANNED));
+    }
     let points = match list {
         PointList::Way => &mut instance.way_points,
         PointList::SlipRevive => &mut instance.slip_points,
@@ -111,9 +116,7 @@ pub fn activate_check_point(
         _ => return Err(DungeonError::BadPoint(point_id, scene_id)),
     };
     if list == PointList::Way && banned {
-        return Err(DungeonError::Rejected(
-            "way points wait for an arrival after a reset",
-        ));
+        return Err(DungeonError::Rejected(RESET_BANNED));
     }
 
     let mut instance = world
@@ -296,6 +299,25 @@ mod tests {
         assert!(banned.is_err());
         assert!(slip.is_ok());
         assert!(arrived.is_ok());
+        assert_eq!(harness.instance().way_points, [WAY_POINT]);
+    }
+
+    #[test]
+    fn a_client_way_point_after_a_reset_waits_for_an_arrival() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, DAILY);
+        let player = harness.player(OWNER);
+        pass_input(&mut harness.world, player, PassInput::QuestFinished(QUEST));
+        harness.settle();
+        restart(&mut harness.world, player, RestartReason::DailyRestart).unwrap();
+        harness.settle();
+
+        let banned = activate_way(&mut harness, WAY_POINT);
+        harness.arrive(OWNER);
+        let arrived = activate_way(&mut harness, WAY_POINT);
+
+        assert_eq!(banned.retcode, Retcode::FAIL.0);
+        assert_eq!(arrived.retcode, 0);
         assert_eq!(harness.instance().way_points, [WAY_POINT]);
     }
 

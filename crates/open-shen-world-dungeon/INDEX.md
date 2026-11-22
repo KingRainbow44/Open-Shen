@@ -84,8 +84,8 @@ settle and its countdown.
     mechanism is still open.
 - `src/points.rs`: `DungeonWayPointActivateReq` and `DungeonSlipRevivePointActivateReq`,
   `DungeonWayPointNotify` (an add to the instance, the whole list on arrival),
-  `activate_check_point` (Lua's scene-keyed activation, repeats made newest, way points held
-  back after a reset until an arrival).
+  `activate_check_point` (Lua's scene-keyed activation, repeats made newest); way points from
+  either are held back after a reset until an arrival.
 - `src/proto.rs`: The generated save messages.
 - `src/revive.rs`: `on_all_dead` (`DungeonPlayerDieNotify` with the revives used and the const
   wait, `EVENT_DUNGEON_ALL_AVATAR_DIE`), `die_option` (revive at the newest way point with the

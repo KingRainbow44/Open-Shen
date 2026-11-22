@@ -50,7 +50,7 @@ pub struct DungeonScene {
     pub transaction: String,
     /// The creating plan's players, official `team_uid_set_`; nobody drops out of it.
     pub team: BTreeSet<Uid>,
-    /// Official `is_reset_ban_`: a reset blocks script way points until the next arrival.
+    /// Official `is_reset_ban_`: a reset blocks way points, client and script, until the next arrival.
     pub reset_ban: bool,
     pub tower_time: TowerTime,
 }
