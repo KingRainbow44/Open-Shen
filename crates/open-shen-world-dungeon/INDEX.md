@@ -56,7 +56,9 @@ settle and its countdown.
   seam's `DungeonEntryInfoReq`, `quest_dungeons` (official `findDungeonQuestConfigMap` over the
   sub quests' `ENTER_DUNGEON` finish contents), `dungeons_at` (an entrance's `dungeonIds`, then
   each `dungeonRandomList` id's `DailyDungeonConfigData` dungeons of the weekday, those with a
-  row) and `recommend` (official `getLevelDungeonRecommendDungeonId`); `daily_entrances` (the
+  row), `dungeon_exists` (official `checkDungeonExists` for the seam's `PlayerEnterDungeonReq`: a
+  live quest's dungeon or one `dungeons_at` lists; no roster leg) and `recommend` (official
+  `getLevelDungeonRecommendDungeonId`); `daily_entrances` (the
   unlocked `isShowInAdvHandbook` entrances by config id, each with its `recommend` of the day)
   for its `GetDailyDungeonEntryInfoReq`.
 - `src/error.rs`: `DungeonError` and its retcodes.
@@ -151,4 +153,5 @@ settle and its countdown.
     with the party hurt, pick it, then fall off the chamber's edge; the party heals at the pick
     and not again after the fall.
 - `tests/pack.rs`: `entry` on the pack named by `OPEN_SHEN_TEST_PACK` (scene 3 points 42 and
-  131, the 51 handbook entrances, quest 30602's dungeon 1001 at point 20).
+  131, the 51 handbook entrances, quest 30602's dungeon 1001 at point 20, `dungeon_exists` at
+  all three).

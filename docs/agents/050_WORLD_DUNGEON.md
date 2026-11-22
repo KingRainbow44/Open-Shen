@@ -868,6 +868,37 @@ pub fn daily_entrances(
   recommendation by level, a point off the scene as `Err`); `tests/pack.rs` on the 7.2 pack
   (51 handbook entrances in scene 3; config 11 at point 131 recommends 5256 at level 40 on
   Monday). The handler is 032's and checked in game.
+
+`PlayerEnterDungeonReq` first runs official `checkDungeonExists` on the requester's current
+scene, pure over the pack:
+
+```rust
+/// Official `checkDungeonExists` without its roster leg; `started` as in `entrance_list`.
+pub fn dungeon_exists(data: &ResourcePack, scene_id: SceneId, point_id: PointId,
+    dungeon_id: DungeonId, week_day: u32, started: impl Fn(QuestId) -> Option<u32>) -> bool;
+```
+
+- True when a live quest's `ENTER_DUNGEON` content names the dungeon at the point
+  (`quest_dungeons`, checked before the point, as official), else when `dungeons_at` with the
+  weekday lists it. Official reads the random part from the per-player record stored at the day's
+  first entry info request; recomputing it differs only across the daily reset. Official's
+  roster leg (`getDungeonRosterSet`) waits on the roster task: no 7.2 scene point is read for
+  `dungeonRosterList` yet. Official admits roster 1's weekly pool at the one roster point (scene
+  3 point 271): dungeons 110-125 in pools 0-3, empty only in pools 4-6, so from the 2026-11-30
+  reset. Ours refuses them there with `RETCODE_NOT_FOUND_CONFIG` until the leg is built.
+- The seam (032's `dungeon.rs`) calls it before `dungeon_records::check_enter`, with the
+  requester's own `QuestBook` (official `this->player_`, not the world owner), its
+  `ScenePresence` scene and 057's `dungeon_records::week_day`; false is
+  `RETCODE_NOT_FOUND_CONFIG`, as official. Before it, as official `onPlayerEnterDungeonReq`: no
+  `ScenePresence` is `RETCODE_NOT_IN_SELF_SCENE` (a null current scene), a dungeon without a
+  row `RETCODE_FAIL` (`findDungeonExcelConfig`). Official's `isBanGeneralEnterDungeon` refusal
+  between the two is not built. Only the request runs it: the `EnterDungeon` intent and
+  activity starts enter as before, as official's other callers of `enterDungeon` skip it.
+- Tests: fixture entrances (a listed dungeon, an unlisted one, a dungeon without a row, a daily
+  domain on and off its day, a live and a finished quest's dungeon, a live quest at a non-entrance
+  point, point 0, another scene); `tests/pack.rs` (scene 3 point 42 takes 5008 and refuses 5256;
+  point 20 takes 1001 only while quest 30602 is started). The seam's glue is checked in game.
+
 Handled by 032 with this crate's checks: `DungeonEntryInfoReq` (world part:
 `entry::dungeons_at(data, scene_id, point_id) -> Vec<DungeonId>` from the scene point's
 `dungeonIds`), `PlayerEnterDungeonReq`, `GadgetInteractReq` on statues, and
@@ -1107,13 +1138,15 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 - [x] `entry.rs`: `daily_entrances` for 032's `GetDailyDungeonEntryInfoReq`, with fixture and
   7.2 pack tests.
 - [ ] `entry.rs`: official's quest dungeons (after 058 exposes unfinished quests with their
-  `QUEST_CONTENT_ENTER_DUNGEON` point) and `dungeonRosterList` (`DungeonRosterConfigData`).
+  `QUEST_CONTENT_ENTER_DUNGEON` point) and `dungeonRosterList` (`DungeonRosterConfigData`),
+  and `dungeon_exists`'s roster leg (official `getDungeonRosterSet`).
 - [ ] `entry.rs`: the `prevDungeonId` filter once `079#dungeon-previous-difficulty-gates`
   recovers the values.
-- [ ] Enter path: official `checkDungeonExists` on `PlayerEnterDungeonReq`; the dungeon must be
+- [x] Enter path: official `checkDungeonExists` on `PlayerEnterDungeonReq`; the dungeon must be
   a quest dungeon of the point, in its `dungeonIds`, in the day's random list or in its roster
   set. Planned as a fresh `dungeons_at` at entry (differs from official's stored list only across
-  the daily reset).
+  the daily reset). Built as `entry.rs` `dungeon_exists`, called by 032's `dungeon.rs`; the
+  roster leg waits on the `entry.rs` roster task.
 - [ ] `INDEX.md` with the in-game items; full gate.
 - [ ] `settle.rs`: settle a `Created` instance too (official settles any unsettled instance), so a
   script `CauseDungeonSuccess` or `CauseDungeonFail` before the first arrival takes effect; 053's
@@ -1341,3 +1374,18 @@ None.
   player's own dungeon hears it. 032's `dungeon.rs` routes player-quest's `QuestStateChanged`
   with `Finished` to `pass_input(world, player, PassInput::QuestFinished(quest))`; outside a
   dungeon it feeds nothing. Every other condition kind already has a production input.
+- [11-22-2026] (11:23:03) On `fix/world-dungeon-check-exists`: official `checkDungeonExists`
+  built as `entry::dungeon_exists` (a live quest's dungeon at the point, else `dungeons_at`'s
+  list with the weekday), run by the seam's `PlayerEnterDungeonReq` before
+  `dungeon_records::check_enter` on the requester's scene and own quests; refused
+  `NOT_FOUND_CONFIG`, no scene `FAIL`. No roster leg: no scene point reads `dungeonRosterList`
+  yet, so the one 7.2 roster point (scene 3 point 271) lists and admits nothing, while official
+  lists roster 1's weekly pool there (dungeons 110-125, empty only in pools 4-6). Tests in
+  `entry.rs` and `tests/pack.rs`, seen failing first. Seam 101's quest domain check is unticked,
+  as its entry now runs the new check. Not run in-game.
+- [11-22-2026] (16:00:30) Review fixes on `fix/world-dungeon-check-exists`: the seam answers a
+  request without a `ScenePresence` with `NOT_IN_SELF_SCENE` and a dungeon without a row with
+  `FAIL` before `dungeon_exists`, as official `onPlayerEnterDungeonReq`; the roster point claim is
+  corrected and the roster task names `dungeon_exists`'s roster leg; the seam's in-game check
+  states adventure rank 25. Tests `an_entry_from_no_scene_is_not_in_self_scene` and
+  `an_entry_to_a_dungeon_without_a_row_fails_before_the_existence_check`, seen failing first.

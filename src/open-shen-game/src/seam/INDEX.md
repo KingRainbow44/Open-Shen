@@ -67,7 +67,10 @@ and info hooks, and the moderation callout.
     the party switches to trial avatar 10000020 alone, and the earlier two leave the party list.
   - [x] **In-game:** leave dungeon 5311 from its exit; back in the world the party is your own
     team again and the trial avatars are gone from the character list.
-- `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler and the `EnterDungeon`
+- `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler (first official's
+  `NOT_IN_SELF_SCENE` without a scene and `FAIL` for a dungeon without a row, then world-dungeon's
+  `entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene and own
+  quests) and the `EnterDungeon`
   intent executor (player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
   on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, world-dungeon's
   candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a
@@ -82,6 +85,9 @@ and info hooks, and the moderation callout.
   quest's `QuestStateChanged` to world-dungeon's `pass_input` (`PassInput::QuestFinished`).
   - [ ] **In-game:** with an account below a domain's level, open its entrance and press enter;
     the client shows the level limit and nothing loads.
+  - [ ] **In-game:** at adventure rank 25 or above, `tp 1710 258 -663 3`, press F at Valley of
+    Remembrance (scene 3 point 42) and enter 5008; it loads. Then `tp 663 154 1168 3`, press F at
+    the daily domain (point 131) and enter the day's first difficulty; it loads too.
   - [ ] **In-game:** blocked until an entrance to dungeon 10953 is found (scene 51334 lists only
     avatars 10000134 and 10000135; no console command enters a dungeon): without either avatar,
     try to enter it; the entry is refused and the player stays where they were.
@@ -102,7 +108,7 @@ and info hooks, and the moderation callout.
     entry panel opens listing its difficulties, and the first one can be entered.
   - [ ] **In-game:** press F at a daily domain entrance (scene 3 point 131) on a weekday; the
     panel lists that day's four difficulties.
-  - [x] **In-game:** with quest 30602 unfinished (`quest accept 30602 --force` if it is not),
+  - [ ] **In-game:** with quest 30602 unfinished (`quest accept 30602 --force` if it is not),
     `tp 2134 208 -1167 3` and press F at Amber's domain door (scene 3 point 20); the panel lists
     the quest's domain 1001 first and selected, then Explore: Windy Cliff (4010), and entering
     1001 loads the domain and ticks the quest step.
