@@ -13,9 +13,12 @@ use open_shen_resources::{
     WeaponTables,
 };
 use open_shen_types::{
-    DungeonId, GroupId, PointId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    DungeonId, EntityCategory, EntityId, GroupId, Guid, PointId, SceneId, SceneType, Uid,
+    UnixMillis, Vec2, Vec3,
 };
-use open_shen_world_dungeon::{DungeonDef, DungeonPhase, DungeonScene, DungeonSettled};
+use open_shen_world_dungeon::{
+    DungeonDef, DungeonPhase, DungeonScene, DungeonSettled, TowerLevelPlan, TowerRun,
+};
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::GroupOrigin;
@@ -23,14 +26,17 @@ use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
 use open_shen_world_group::{ScriptInputs, VmInstallers};
 use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
-use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::enter::{Entering, ScenePresence};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, get_or_spawn_scene_of_kind};
+use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const DUNGEON: DungeonId = DungeonId(6);
 /// In a persistent dungeon scene, past any player's level.
 pub(crate) const PERSISTENT: DungeonId = DungeonId(7);
+/// In the same scene, open to any level.
+pub(crate) const OPEN_PERSISTENT: DungeonId = DungeonId(8);
 pub(crate) const WAY_POINT: PointId = PointId(4);
 pub(crate) const SLIP_POINT: PointId = PointId(5);
 const GROUP: u32 = 7;
@@ -174,7 +180,12 @@ fn pack() -> ResourcePack {
         open_time: LocalTime::parse("2021-02-22 04:00:00").unwrap(),
         roster_pool: vec![pool(&[110]), pool(&[115, 114]), pool(&[118])],
     };
-    let dungeons = vec![dungeon, persistent];
+    let open = DungeonRow {
+        id: OPEN_PERSISTENT,
+        scene_id: PERSISTENT_SCENE,
+        ..DungeonRow::default()
+    };
+    let dungeons = vec![dungeon, persistent, open];
     pack.set_dungeon(DungeonTables {
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", dungeons).unwrap(),
         rosters: ResourceTable::from_rows("DungeonRosterConfigData.json", vec![roster]).unwrap(),
@@ -311,6 +322,41 @@ impl Harness {
             scene_id: SCENE,
             kind: SceneKind::BigWorld,
         });
+    }
+
+    /// The owner's current avatar, on the field of group 7's scene.
+    pub fn field_owner(&mut self) {
+        let player = self.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        let avatar = spawn_object(&mut self.world, player, Guid::new(OWNER, 1)).unwrap();
+        let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
+        let field = OnField { slot: 0, weapon_id };
+        self.world.entity_mut(avatar).insert((field, CurrentAvatar));
+    }
+
+    /// The owner's tower run on group 7's scene, with `teams` chosen.
+    pub fn put_tower_run(&mut self, teams: Vec<Vec<Guid>>) {
+        let plan = TowerLevelPlan {
+            attempt: 1,
+            dungeon_id: DUNGEON,
+            floor_id: 1,
+            level_index: 1,
+            entry_point: None,
+            buffs: Vec::new(),
+            stars: Vec::new(),
+            monster_level: 0,
+            teams,
+        };
+        let run = TowerRun::new(OWNER, plan);
+        self.world.entity_mut(self.scene).insert(run);
+    }
+
+    pub fn tower_run(&self) -> &TowerRun {
+        self.world.get::<TowerRun>(self.scene).unwrap()
+    }
+
+    pub fn owner_entering(&self) -> Option<Entering> {
+        let player = self.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        self.world.get::<Entering>(player).copied()
     }
 
     pub fn settled(&self) -> usize {

@@ -37,6 +37,6 @@ into the core's `ScriptLib` through `open-shen-script`'s binding API.
 - `src/lib.rs`: `PLUGIN` (`script-world-dungeon`), the installer pushed into 046's
   `VmInstallers` after the core's.
 - `src/testing.rs`: Test harness: group 7 running a call on `EVENT_LUA_NOTIFY`, one dungeon row
-  whose instance a test puts on the group's scene, a persistent dungeon past any level, a way
-  and a slip point, a three-pool roster, the scene clock and the owner's presence, a
-  `DungeonSettled` counter, the `Record` probe.
+  whose instance a test puts on the group's scene, a persistent dungeon past any level and one
+  open to any level, a way and a slip point, a three-pool roster, the scene clock, the owner's
+  presence, fielded current avatar and tower run, a `DungeonSettled` counter, the `Record` probe.

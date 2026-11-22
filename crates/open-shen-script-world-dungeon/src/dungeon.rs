@@ -185,10 +185,10 @@ fn instance<'a>(cx: &'a ScriptCx) -> Result<&'a DungeonScene, ScriptError> {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::Retcode;
-    use open_shen_types::Uid;
+    use open_shen_types::{Guid, Uid, Vec3};
     use open_shen_world_dungeon::{DungeonOutcome, DungeonPhase, FailReason};
 
-    use crate::testing::{DUNGEON, Harness, OWNER, SLIP_POINT, WAY_POINT};
+    use crate::testing::{DUNGEON, Harness, OPEN_PERSISTENT, OWNER, SLIP_POINT, WAY_POINT};
 
     const CAUSE_BOTH: &str = "\
 Record(context, ScriptLib.CauseDungeonSuccess(context))
@@ -310,6 +310,21 @@ Record(context, ScriptLib.EnterPersistentDungeon(context, 1, 7, at))";
     }
 
     #[test]
+    fn enter_persistent_dungeon_answers_0_and_lands_at_the_given_place() {
+        let mut harness = Harness::new(
+            "local at = { pos = { x = 1, y = 2, z = 3 }, rot = { x = 0, y = 90, z = 0 } }\n\
+             Record(context, ScriptLib.EnterPersistentDungeon(context, 1, 8, at))",
+        );
+        harness.enter_owner();
+
+        assert_eq!(harness.call(), ["0"]);
+        let dest = harness.owner_entering().unwrap().dest;
+        assert_eq!(dest.dungeon, Some(OPEN_PERSISTENT));
+        assert_eq!(dest.pos, Vec3::new(1.0, 2.0, 3.0));
+        assert_eq!(dest.rot, Vec3::new(0.0, 90.0, 0.0));
+    }
+
+    #[test]
     fn get_opening_dungeon_list_by_roster_id_reads_the_week_pool() {
         let mut harness = Harness::new(
             "local open = ScriptLib.GetOpeningDungeonListByRosterId(context, 1)\n\
@@ -344,6 +359,18 @@ Record(context, ScriptLib.TowerCountTimeStatus(context, 1))";
 
         harness.put_instance(DungeonPhase::Running);
         assert_eq!(harness.call(), ["-1"]);
+    }
+
+    #[test]
+    fn tower_mirror_team_set_up_answers_0_for_a_chosen_team() {
+        let mut harness =
+            Harness::new("Record(context, ScriptLib.TowerMirrorTeamSetUp(context, 2))");
+        harness.put_instance(DungeonPhase::Running);
+        harness.put_tower_run(vec![vec![Guid::new(OWNER, 1)], vec![Guid::new(OWNER, 2)]]);
+        harness.field_owner();
+
+        assert_eq!(harness.call(), ["0"]);
+        assert_eq!(harness.tower_run().team, 2);
     }
 
     #[test]

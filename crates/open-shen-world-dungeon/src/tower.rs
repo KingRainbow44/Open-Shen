@@ -158,7 +158,8 @@ pub struct TowerRun {
 }
 
 impl TowerRun {
-    fn new(uid: Uid, plan: TowerLevelPlan) -> Self {
+    /// A run as `enter_level` starts it, on team 1 with no pick yet.
+    pub fn new(uid: Uid, plan: TowerLevelPlan) -> Self {
         Self {
             uid,
             attempt: plan.attempt,
