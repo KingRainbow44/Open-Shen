@@ -165,7 +165,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   against the protocol's numbers.
 - `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`, `SpeedKick`,
   `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
-  `WorldSceneListSent`, and the enter and team events (`EnteredScene`, `TransferFinished` and others).
+  `WorldSceneListSent`, and the enter and team events (`EnteredScene`, `TransferFinished` and
+  others).
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id` (the 7.2 client's `SCENE_ENTITY_ID` names the scene root),
   `CLIENT_ID_BIT` (the top bit the 7.2 client sets on its own ids) and `unmarked`, which
