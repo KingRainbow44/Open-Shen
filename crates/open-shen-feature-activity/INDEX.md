@@ -14,8 +14,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_activity`.
 - `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
-  16), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`, `ExhibitionBin` and the
-  expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`; pinned by `proto/schema.lock`.
+  16), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`, `ExhibitionBin`, the
+  expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, `VintageDetailBin` and
+  `LuminanceDetailBin`; pinned by `proto/schema.lock`.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
@@ -76,12 +77,15 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher, dungeon, cond and score reward
   ids to their activity.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)
-  and the schedule list built from a record.
+  and the schedule list built from a record; `send_info` for a kind's detail change.
 - `src/kind.rs`: `ActivityKind` (hooks, the login and daily refresh ones included, `base`),
-  `ActivityKinds` from the builder, `KINDS` (the expedition) and the type code lookup; a type
+  `ActivityKinds` from the builder, `KINDS` (expedition, Lantern Rite, luminance, vintage) and the type code lookup; a type
   with no 3.4 code runs on the base.
   - [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
     activity of that type; the events menu shows it with its own page.
+- `src/lantern_rite.rs`: The `SEA_LAMP_2_4` kind's Lua-use value (official `LanternRiteActivity`):
+  runtime only, 0 after a relog or a new schedule; `opening_lantern_rite`, `lua_use_value` and
+  `set_lua_use_value` for 053.
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations and the burst rank pin.
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against
   the calendar and the open conds once the first calendar arrived, watchers added on open and spawn,
@@ -105,6 +109,11 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   - [ ] **In-game:** schedule an activity with an open condition of player level 30 on an account
     below it; the events menu does not list it; level the account past 30 and it appears without
     relogging.
+- `src/luminance.rs`: The `LUMINANCE_STONE_CHALLENGE` kind's stage track (official
+  `LuminanceStoneChallengeActivity`): the lowest stage on start (and at login or the daily
+  refresh for a record still at stage 0), `finish_stage` by the stage's
+  bundle (the next stage, or the final gallery once at the highest), the three stage conds, the
+  content closed on settle; `opening_luminance` for 053.
 - `src/mist_trial.rs`: What 053's mist trial calls read, no kind: `opening_schedule` (official
   `findOpenningActivity<MistTrialActivity>`, the first opening `MISTTRIAL` record by activity id)
   and `level` (the `ActivityMistTrialLevelDataExcelConfigData` row of a schedule and dungeon).
@@ -121,7 +130,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/push_tips.rs`: `record`, official `tryRecordActivityPushTips`: an opening activity's tip
   recorded once, then its `ActivityInfoNotify` listing every recorded tip as `START`.
 - `src/record.rs`: `Activities`, `ActivityRecord` with `is_opening` (the claim paths' window
-  check), and its phase, cond, anim, banner and override states and recorded push tips.
+  check), and its phase, cond, anim, banner and override states and recorded push tips;
+  `read_detail` and `write_detail` for a kind's detail message.
 - `src/save.rs`: The `feature-activity/activities` save part; a record of an activity missing
   from the pack is kept as written.
 - `src/score.rs`: `add_score` (no limit applied), `take_score_reward` and
@@ -133,6 +143,16 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     buttons answer with the activity-closed message, and nothing hangs.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
   trial levels among its rows).
+- `src/vintage.rs`: The `VINTAGE` kind's present stages (official `VintageActivity`): a stage
+  opens on its rows' first `openDay` (079), sent as its open time, and registers its untaken
+  presents' groups each in its own scene (scene 3 when unknown), again at each login;
+  `finish_present` pays a present once and unloads its groups out of range; the seek present
+  cond over every stage it names; settle closes the content and unloads the rest at once;
+  `opening_vintage` for 053. Hunting, camps and the market are not built.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin>
+    <end>`, with `<begin>` two 04:00 resets before now and `<end>` a month later (both like
+    `2026-11-20T05:00:00Z`), log in, then `tp 2006 208 -831 3`; group 133002168 (scene 3) has
+    loaded its present chest beside you.
 - `src/watcher.rs`: Activity watcher progress to the client, auto-granted watchers and
   `take_watcher_reward`.
   - [ ] **In-game:** schedule an activity with watchers, complete one watcher's goal and claim it

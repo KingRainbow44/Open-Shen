@@ -3377,6 +3377,50 @@ fn the_real_pack_expedition_challenges_unlock_a_day_apart() {
 }
 
 #[test]
+fn the_real_pack_vintage_presents_and_luminance_stages_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let tables = resources.activity();
+    assert_eq!(
+        (tables.vintage_presents.len(), tables.luminance_stages.len()),
+        (24, 5)
+    );
+    let present = tables.vintage_presents.get(1).unwrap();
+    assert_eq!(present.group_id_list, [GroupId(133002168)]);
+    assert_eq!(
+        (present.open_order, present.open_day, present.reward_id),
+        (1, 3, RewardId(3057304))
+    );
+    let stage = tables.luminance_stages.get(1).unwrap();
+    assert_eq!((stage.bundle_id, stage.day_index), (50790101, 1));
+}
+
+#[test]
+fn the_real_pack_region_search_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Exploration]).unwrap();
+
+    let tables = resources.exploration();
+    assert_eq!(
+        tables.region_searches.get(1001).unwrap().search_group_id,
+        100101
+    );
+    let conds = tables.region_search_conds.iter();
+    let regions: Vec<(u32, &[u32])> = conds
+        .map(|row| (row.group_id, &row.region_list[..]))
+        .collect();
+    assert_eq!(regions.len(), 5);
+    assert!(regions.contains(&(100101, &[3102001][..])));
+}
+
+#[test]
 fn the_real_pack_gallery_ability_lists_and_mist_trial_levels_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;

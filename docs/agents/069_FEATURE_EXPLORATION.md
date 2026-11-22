@@ -624,6 +624,23 @@ It is designed with that system, as official `PlayerRegionSearchComp` (`RegionSe
 `RegionSearchNotify`, `TakeRegionSearchRewardReq`). The earlier design here, opened by a quest
 exec and fed by `GroupSignal`, is superseded. The single 7.2 row belongs to an old event.
 
+For 053's `AddRegionSearchProgress` and `AddRegionRecycleProgress` (human, 2026-11-21: every
+`ScriptLib` function) only official's region lookup is built, as `region_search.rs`:
+
+```rust
+/// Official `RegionSearchExcelConfigMgr::findPlaySetByRegion`: plays whose searches list it.
+pub fn plays_of_region(tables: &ExplorationTables, region_id: u32) -> BTreeSet<u32>;
+```
+
+A region's plays are the `RegionSearch` rows whose `searchGroupId` is the `groupId` of a
+`RegionSearchCond` row listing the region in `regionList` (official `rewriteConfig`'s
+`region_group_map` then `group_play_map`); 7.2 maps regions 3102001 and 3002001 (and three more)
+to play 1001. The plays themselves stay unbuilt: official opens one only through the server-only
+exec `NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH` (`079#activity-schedules-and-conditions`), so none
+is ever open and a progress add changes nothing; 053's search add still sends official's
+`RegionSearchNotify` with no plays. Test:
+`a_region_maps_to_the_plays_of_its_search_groups`.
+
 ### `group_link` (stage 3), world-owner scope
 
 Built as the bundle half of official `PlayerGroupLinkComp` (human, 2026-11-21: every
@@ -887,7 +904,7 @@ construction order. 031's table lists it. A level up sends the item notifies, th
 | `HuntingRefresh`, `HuntingMonster`, `HuntingRegion`, `HuntingGroupInfo` | hunting | present |
 | `InvestigationConfigData`, `InvestigationTargetConfigData`, `InvestigationMonsterConfigData` | investigation | present |
 | `RoutineType`, `RoutineDetail` | routine | present (one type, 28 routines); `RoutineType`'s `refreshNum` and `rewardLimitNum` obfuscated (`AGOEELJPFGM`, `JBCBBJKPJNC`, both 5), read through aliases in an agent-picked order |
-| `RegionSearch`, `RegionSearchRegion`, `RegionSearchCond` | region_search | present (one row) |
+| `RegionSearch`, `RegionSearchRegion`, `RegionSearchCond` | region_search | present (one play, five conds); `RegionSearch` (`id`, `searchGroupId`) and `RegionSearchCond` (`id`, `groupId`, `regionList`) read, optional |
 | `GroupLinksBundle`, `GroupLinksBundleReward` | group_link | present |
 | `AranaraCollection` | aranara | present; type field obfuscated (`PHHOGPAAAPH`), named `type` in 018's map |
 | `Fish`, `FishPool`, `FishRod` | fishing | present |
@@ -1169,6 +1186,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] Stage 3 rows and `routine.rs`, `aranara.rs` and `fishing.rs`.
 - [ ] Stage 3 not built: `region_search.rs`, pari search; the pack validation report lists the
   groups these stages need whose scripts are missing.
+- [x] `region_search.rs`: `plays_of_region` only, for 053's two region names; the plays stay
+  unbuilt.
 - [x] `group_link.rs`: bundles, finished sets, the reward drop, persist, login and settle, the
   `GroupLinkReads` seam and the `grouplink` console command.
 - [ ] `group_link.rs` follow-ups: activity kinds registering their own bundles, the reward the bag
@@ -1334,3 +1353,5 @@ None.
   owner's `GroupLinkAllNotify` (`world_notify`, seam on `PlayerJoinedWorld`); `open_schedule`
   reads `is_opening(now)`, official `isOpening`; the `isDefaultShowMark` naming conflict with
   AstaPS-Resource is a recovery task.
+- [11-22-2026] (03:56:00) `region_search.rs` with `plays_of_region` and its test, seen failing
+  first, for 053 batch 13 (`feat/script-activity-bundle-play-bindings`); 017's region search rows.

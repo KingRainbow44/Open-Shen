@@ -9,6 +9,7 @@ publish.workspace = true
 bevy_ecs = { workspace = true }
 open-shen-ecs = { workspace = true }
 open-shen-feature-activity = { workspace = true }
+open-shen-feature-exploration = { workspace = true }
 open-shen-lua = { workspace = true }
 open-shen-proto = { workspace = true }
 open-shen-resources = { workspace = true }

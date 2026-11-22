@@ -68,3 +68,19 @@ message ExpeditionChallengeBin {
   bool is_finished = 2;
   bool is_group_load = 3;
 }
+
+// `ActivityRecordBin.detail` of a vintage; official `VintageScheduleBin`'s present half.
+message VintageDetailBin {
+  // Ascending open order.
+  repeated uint32 open_stages = 1;
+  // Ascending present id.
+  repeated uint32 taken_presents = 2;
+  bool is_content_closed = 3;
+}
+
+// A luminance stone record's detail; official `LuminanceStoneChallengeScheduleBin`.
+message LuminanceDetailBin {
+  uint32 current_stage_id = 1;
+  bool is_final_gallery_complete = 2;
+  bool is_content_closed = 3;
+}

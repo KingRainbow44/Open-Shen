@@ -1436,3 +1436,17 @@ In-game checks:
   `ActivityMistTrialLevelDataExcelConfigData`, optional: `id`, `scheduleId`, `dungeonId`,
   `serverGlobalValueKey`, all named in 7.2, 27 rows). Tests: a 7.2 gallery row with the lists, a
   7.2 level row, and the real pack's gallery 7007 selectable list and level 16's key.
+- [11-22-2026] (03:36:49) Design, for 062's vintage and luminance kinds and 069's region search
+  lookup (`feat/script-activity-bundle-play-bindings`): `ActivityTables` gains
+  `vintage_presents` (`VintagePresentRow`, `ActivityVintagePresentExcelConfigData`: `presentId`,
+  `openOrder`, `openDay`, `groupIdList`, `rewardId`) and `luminance_stages`
+  (`LuminanceStageRow`, `LuminanceStoneChallengeStageExcelConfigData`: `stageId`, `bundleID`,
+  `dayIndex`), optional like the rest of the area; `ExplorationTables` gains `region_searches`
+  (`RegionSearchRow`, `RegionSearchExcelConfigData`: `id`, `searchGroupId`) and
+  `region_search_conds` (`RegionSearchCondRow`, `RegionSearchCondExcelConfigData`: `id`,
+  `groupId`, `regionList`), both optional. All named in 7.2. Tests: each row's shape, and the real
+  pack's 24 presents (present 1 on group 133002168, stage 1, day 3), 5 stages (stage 1 on bundle
+  50790101) and the region search rows (play 1001 on group 100101, 5 conds).
+- [11-22-2026] (03:56:00) Built on `feat/script-activity-bundle-play-bindings`, tests seen failing
+  first: `VintagePresentRow`, `LuminanceStageRow`, `RegionSearchRow` and `RegionSearchCondRow`,
+  `AreaLoad::optional_table` for the two exploration files, and both real-pack tests.

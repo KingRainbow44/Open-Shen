@@ -3,7 +3,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, last_boundary};
 use open_shen_proto::game::{
-    ActivityInfo, ActivityPushTipsData, ActivityPushTipsState, ActivityScheduleInfo,
+    ActivityInfo, ActivityInfoNotify, ActivityPushTipsData, ActivityPushTipsState,
+    ActivityScheduleInfo,
 };
 use open_shen_types::UnixMillis;
 
@@ -63,6 +64,18 @@ pub(crate) fn activity_info(
         activity_push_tips_data_list: record.push_tips.iter().map(started_tip).collect(),
         ..ActivityInfo::default()
     })
+}
+
+/// Official `notifyClientData`: the record's `ActivityInfoNotify`.
+pub(crate) fn send_info(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(info) = activity_info(world, player, activity) else {
+        return;
+    };
+    let notify = ActivityInfoNotify {
+        activity_info: Some(info),
+        ..ActivityInfoNotify::default()
+    };
+    crate::send_to(world, player, notify);
 }
 
 fn started_tip(&activity_push_tips_id: &u32) -> ActivityPushTipsData {

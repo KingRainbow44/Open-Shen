@@ -3588,6 +3588,7 @@ dependencies = [
  "bevy_ecs",
  "open-shen-ecs",
  "open-shen-feature-activity",
+ "open-shen-feature-exploration",
  "open-shen-lua",
  "open-shen-proto",
  "open-shen-resources",

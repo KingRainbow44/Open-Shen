@@ -20,7 +20,8 @@ use open_shen_resources::{
     ConstValues, DropTables, ExplorationTables, GadgetRow, GadgetTables, GatherRow,
     GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow,
     HuntingMonsterRow, HuntingPointType, ItemTables, MonsterRow, MonsterTables, NpcTables,
-    ResourcePack, SceneRow, SceneTables, Table as ResourceTable, WatcherTables, WeaponTables,
+    RegionSearchCondRow, RegionSearchRow, ResourcePack, SceneRow, SceneTables,
+    Table as ResourceTable, WatcherTables, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, DropId, FightProp, GadgetId, GroupId, Guid, MonsterId, SceneId, SceneType,
@@ -76,6 +77,8 @@ pub(crate) const UNBROKEN_CLUE_MONSTER: u32 = 20005;
 /// The bounty's `HuntingMonster` config id, its config id in the final group too.
 pub(crate) const BOUNTY: u32 = 33009;
 pub(crate) const BOUNTY_MONSTER: u32 = 22_110_301;
+/// Searched by region search play 1001's search group.
+pub(crate) const SEARCHED_REGION: u32 = 3_102_001;
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
 const SCENE_3: &str = "
@@ -253,7 +256,18 @@ fn exploration() -> ExplorationTables {
         bundle(LINK_BUNDLE, vec![CAMP_GROUP, OTHER_GROUP]),
         bundle(IDLE_BUNDLE, vec![GroupId(10)]),
     ];
+    let play = RegionSearchRow {
+        id: 1001,
+        search_group_id: 100_101,
+    };
+    let search = RegionSearchCondRow {
+        id: 1,
+        group_id: 100_101,
+        region_list: vec![SEARCHED_REGION],
+    };
     ExplorationTables {
+        region_searches: ResourceTable::from_rows("region searches", vec![play]).unwrap(),
+        region_search_conds: ResourceTable::from_rows("searches", vec![search]).unwrap(),
         group_link_bundles: ResourceTable::from_rows("bundles", bundles).unwrap(),
         aranara_collections: ResourceTable::from_rows("aranara", collections).unwrap(),
         blossom_camps: ResourceTable::from_rows("camps", vec![camp]).unwrap(),

@@ -20,6 +20,9 @@ const TREASURE_SEELIE_REGION_EXCEL: &str =
 const COIN_COLLECT_SKILL_EXCEL: &str = "ExcelBinOutput/CoinCollectSkillExcelConfigData.json";
 const INSTABLE_SPRAY_BUFF_EXCEL: &str = "ExcelBinOutput/InstableSprayBuffExcelConfigData.json";
 const EXPEDITION_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ExpeditionChallengeExcelConfigData.json";
+const VINTAGE_PRESENT_EXCEL: &str = "ExcelBinOutput/ActivityVintagePresentExcelConfigData.json";
+const LUMINANCE_STAGE_EXCEL: &str =
+    "ExcelBinOutput/LuminanceStoneChallengeStageExcelConfigData.json";
 const MIST_TRIAL_LEVEL_EXCEL: &str =
     "ExcelBinOutput/ActivityMistTrialLevelDataExcelConfigData.json";
 
@@ -433,6 +436,44 @@ impl Row for ExpeditionChallengeRow {
     }
 }
 
+/// `ActivityVintagePresentExcelConfigData`, one present of the vintage activity's seek play.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VintagePresentRow {
+    pub present_id: u32,
+    /// The present's stage.
+    pub open_order: u32,
+    pub open_day: u32,
+    pub group_id_list: Vec<GroupId>,
+    pub reward_id: RewardId,
+}
+
+impl Row for VintagePresentRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.present_id
+    }
+}
+
+/// `LuminanceStoneChallengeStageExcelConfigData`, one stage of the luminance stone track.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LuminanceStageRow {
+    pub stage_id: u32,
+    #[serde(rename = "bundleID")]
+    pub bundle_id: u32,
+    pub day_index: u32,
+}
+
+impl Row for LuminanceStageRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.stage_id
+    }
+}
+
 /// `ActivityMistTrialLevelDataExcelConfigData`, one mist trial dungeon of a schedule.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -465,6 +506,8 @@ pub struct ActivityTables {
     pub coin_collect_skills: Table<CoinCollectSkillRow>,
     pub instable_spray_buffs: Table<InstableSprayBuffRow>,
     pub expedition_challenges: Table<ExpeditionChallengeRow>,
+    pub vintage_presents: Table<VintagePresentRow>,
+    pub luminance_stages: Table<LuminanceStageRow>,
     pub mist_trial_levels: Table<ActivityMistTrialLevelRow>,
     pub effigy: EffigyTables,
     pub slab: SlabTables,
@@ -483,6 +526,8 @@ impl ActivityTables {
             coin_collect_skills: table(pack, COIN_COLLECT_SKILL_EXCEL, &mut errors),
             instable_spray_buffs: table(pack, INSTABLE_SPRAY_BUFF_EXCEL, &mut errors),
             expedition_challenges: table(pack, EXPEDITION_CHALLENGE_EXCEL, &mut errors),
+            vintage_presents: table(pack, VINTAGE_PRESENT_EXCEL, &mut errors),
+            luminance_stages: table(pack, LUMINANCE_STAGE_EXCEL, &mut errors),
             mist_trial_levels: table(pack, MIST_TRIAL_LEVEL_EXCEL, &mut errors),
             effigy: EffigyTables::load(pack, &mut errors),
             slab: SlabTables::load(pack, &mut errors),
@@ -505,6 +550,8 @@ impl ActivityTables {
             self.coin_collect_skills.len(),
             self.instable_spray_buffs.len(),
             self.expedition_challenges.len(),
+            self.vintage_presents.len(),
+            self.luminance_stages.len(),
             self.mist_trial_levels.len(),
         ];
         counts.extend(self.effigy.row_counts());
@@ -574,6 +621,32 @@ mod tests {
 
         assert_eq!((row.id, row.group_id), (2, GroupId(133209052)));
         assert_eq!((row.unlock_time, row.reward_id), (24, RewardId(3007402)));
+    }
+
+    #[test]
+    fn a_vintage_present_row_reads_its_stage_day_groups_and_reward() {
+        let json = r#"{"center": [1948, 226, -862], "circleRadius": 80,
+            "groupIdList": [133004080, 201004010], "openDay": 5, "openOrder": 2,
+            "presentId": 14, "presentType": "PRESENT_TYPE_SPECIAL", "rewardId": 3057317}"#;
+
+        let row: VintagePresentRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.present_id, row.open_order, row.open_day), (14, 2, 5));
+        assert_eq!(row.group_id_list, [GroupId(133004080), GroupId(201004010)]);
+        assert_eq!(row.reward_id, RewardId(3057317));
+    }
+
+    #[test]
+    fn a_luminance_stage_row_reads_its_bundle_and_day() {
+        let json = r#"{"bundleID": 50790102, "dayIndex": 2, "pushTipsID": 11055,
+            "questList": [71502, 71507], "stageId": 2, "watcherList": [1507902]}"#;
+
+        let row: LuminanceStageRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            (row.stage_id, row.bundle_id, row.day_index),
+            (2, 50790102, 2)
+        );
     }
 
     #[test]

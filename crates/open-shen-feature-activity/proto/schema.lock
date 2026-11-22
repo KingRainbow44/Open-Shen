@@ -39,3 +39,11 @@ message ExpeditionDetailBin
   field 2 cur_challenge_id uint32 implicit
   field 3 cur_challenge_group_id uint32 implicit
   field 4 is_content_closed bool implicit
+message LuminanceDetailBin
+  field 1 current_stage_id uint32 implicit
+  field 2 is_final_gallery_complete bool implicit
+  field 3 is_content_closed bool implicit
+message VintageDetailBin
+  field 1 open_stages uint32 repeated
+  field 2 taken_presents uint32 repeated
+  field 3 is_content_closed bool implicit
