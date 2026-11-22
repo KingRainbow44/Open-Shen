@@ -152,7 +152,9 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
     exploration progress rose.
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
-  scene, dungeon, world mp mode) and `FieldAvatars`, rewritten for every player on `Spawned`,
+  scene, dungeon, world mp mode), feature-match's `MatchFacts` (the big world's owner, none in a
+  home, the players host first then by uid, in a dungeon) and `FieldAvatars`, rewritten for every
+  player on `Spawned`,
   `EnteredScene`, `LeftScene`, `SceneTeamChanged`, `SceneInitFinished`, `PlayerJoinedWorld`,
   `PlayerLeftWorld` and after `set_world_mp_mode`, written only when changed and never removed.
   World-scene's `SceneUnlockFacts` (`scene_unlock_facts`: the unlocked world scenes and each
