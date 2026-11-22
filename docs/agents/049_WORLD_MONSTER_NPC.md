@@ -1417,3 +1417,6 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   not run.
 - [11-21-2026] (22:10:00) The 0/1/2 switch mapping moved into `switch_scene_env_animals` with
   a test of each type; the unchecked fireworm escape row is noted. Test seen failing first.
+- [11-21-2026] (21:22:24) The env animal rain check in `crates/open-shen-world-gadget/INDEX.md`
+  now has steps through 034's `weather` command (butterfly zone 165 forced to rain, then
+  cleared); 048 has no copy of it. Still unticked, not run.
