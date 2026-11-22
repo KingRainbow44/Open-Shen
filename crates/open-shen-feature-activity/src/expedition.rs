@@ -126,13 +126,13 @@ pub fn finish_challenge(
         );
         return Ok(());
     }
-    let items = reward::items(&data, row.reward_id).unwrap_or_else(|error| {
+    let items = reward::items(&data, row.reward_id).map_err(|error| {
         warn!(
             "expedition challenge {} finished without its reward: {error}",
             row.id
         );
-        Vec::new()
-    });
+        FinishRefusal::Grant(Retcode::FAIL)
+    })?;
     let reason = ActionReason::new(ActionReasonType::EXPEDITION_REWARD);
     item::check_grant(world, player, &items, reason).map_err(FinishRefusal::Grant)?;
     item::grant(world, player, &items, reason);
@@ -362,10 +362,13 @@ fn secs(at: UnixMillis) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_player_quest::intent::{GroupUnload, InitSuite, RegisterDynamicGroup};
     use open_shen_proto::game::{ActivityInfoNotify, ExpeditionChallengeEnterRegionNotify};
     use open_shen_protobuf::Message;
-    use open_shen_types::{SceneId, UnixMillis};
+    use open_shen_resources::Table;
+    use open_shen_types::{RewardId, SceneId, UnixMillis};
 
     use super::*;
     use crate::info::activity_info;
@@ -603,6 +606,31 @@ mod tests {
             finish(&mut harness, DAY_TWO),
             Err(FinishRefusal::Finished(2))
         );
+    }
+
+    #[test]
+    fn an_unknown_reward_refuses_the_grant_but_finishes() {
+        let mut harness = Harness::open(EXPEDITION);
+        let mut tables = activity_tables();
+        let unknown = tables
+            .expedition_challenges
+            .iter()
+            .map(|row| ExpeditionChallengeRow {
+                reward_id: RewardId(1),
+                ..row.clone()
+            });
+        tables.expedition_challenges = Table::from_rows("challenges", unknown.collect()).unwrap();
+        let mut pack = test_pack();
+        pack.set_activity(tables);
+        harness.world.insert_resource(GameData(Arc::new(pack)));
+
+        assert_eq!(
+            finish(&mut harness, DAY_ONE),
+            Err(FinishRefusal::Grant(Retcode::FAIL))
+        );
+
+        assert_eq!(challenges(&harness)[0], (1, true, true));
+        assert!(harness.sent_of::<ActivityInfoNotify>().is_empty());
     }
 
     #[test]

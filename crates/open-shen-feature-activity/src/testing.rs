@@ -214,7 +214,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     }
 }
 
-fn test_pack() -> ResourcePack {
+pub(crate) fn test_pack() -> ResourcePack {
     let gem = MaterialRow {
         id: GEM,
         item_type: ItemType::Material,
