@@ -1247,3 +1247,6 @@ None.
   its forecast refresh overwrites a GM climate; official's forecast count and `PRINT` not built.
   Test seen failing on a `todo!()` stub first: `weather_takes_a_climate_name_in_any_case_or_clear`.
   The in-game check is recorded unticked in `console/INDEX.md`, not run.
+- [11-21-2026] (21:22:24) `weather` review fixes: group weather loads and ScriptLib
+  `GetCurrentGroupWeather` now read the forced climate, and closing a weather area drops it (039).
+  The env animal rain check in `crates/open-shen-world-gadget/INDEX.md` uses the command now.

@@ -284,8 +284,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   (official `findWeatherAreaByPosition`), `PlayerWeather` taken from position on entry, leave,
   each open or close and the 1 s check (`ClimateCheck`), `enter_weather_area` (ScriptLib
   `EnterWeatherArea`), `force_climate` (official GM `WEATHER`: a runtime `ForcedClimates` entry
-  over the player's height area's default, notified to everyone standing in it), and the
-  `SceneAreaWeatherNotify` builder (official `WeatherArea::toClient`).
+  over the player's height area's default, notified to everyone standing in it, read by
+  `climate_at` too and dropped when the area closes), and the `SceneAreaWeatherNotify` builder
+  (official `WeatherArea::toClient`).
   - [ ] **In-game:** in scene 3 walk from x -3034, z -4300 south past z -4390; the sunny sky of
     weather area 3084 turns to area 3048's mist within a load cell past the line and back on
     walking north, with no reload (no script or quest exec toggles either area).

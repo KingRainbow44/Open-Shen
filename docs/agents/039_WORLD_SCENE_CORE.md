@@ -926,9 +926,10 @@ pub fn enter_weather_area(world: &mut World, scene: SceneId, player: Entity, are
 /// Official `findWeatherAreaByPosition`: the open height area's row at `pos`.
 pub fn weather_area_at<'t>(tables: &'t SceneTables, scene: SceneId, pos: Vec3, cell: MeshCell,
                            areas: &WeatherAreas, prev: Option<u32>) -> Option<&'t WeatherRow>;
-/// Official `Scene::findWeatherByPosition`: `weather_area_at` with no `prev`, `NONE` with none.
+/// Official `Scene::findWeatherByPosition`: `weather_area_at` with no `prev`, `NONE` with none;
+/// the row's `forced` climate (034's `weather` command) over its default.
 pub fn climate_at(tables: &SceneTables, scene: SceneId, pos: Vec3, cell: MeshCell,
-                  areas: &WeatherAreas) -> ClimateType;
+                  areas: &WeatherAreas, forced: Option<&ForcedClimates>) -> ClimateType;
 /// The scene script's Normal mesh cell of a position; world-group installs it.
 #[derive(Resource, Default)]
 pub struct WeatherCells(pub Option<fn(&World, SceneId, Vec2) -> Option<MeshCell>>);
@@ -1949,3 +1950,12 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   forecast runs here. `ClimateType::name` added for the reply. Tests seen failing on a `todo!()`
   stub first: `a_forced_climate_holds_through_leaving_the_area_until_cleared` and
   `forcing_a_climate_outside_every_weather_area_changes_nothing`.
+- [11-21-2026] (21:22:24) Review fixes on `feat/game-weather-command`: `climate_at` takes
+  `Option<&ForcedClimates>` and returns the found row's forced climate over its default, as
+  official `findWeatherByPosition` returns `WeatherArea::getCurClimateType`; 046's `weathers` load
+  gate and ScriptLib `GetCurrentGroupWeather` pass the resource. `close_weather_area` drops the
+  closed height area's forced climate, as official `removeWeatherArea` erases its `WeatherArea`,
+  so a reopened area starts on its default. Tests
+  `a_forced_climate_replaces_the_default_of_its_height_area_only` and the extended
+  `opening_and_closing_moves_the_players_standing_in_the_area`, seen failing first; the forced
+  climate test now checks the walk out and back and the re-entry notify.
