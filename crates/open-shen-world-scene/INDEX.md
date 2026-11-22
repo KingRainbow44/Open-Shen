@@ -90,6 +90,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** reach a quest step whose script calls `MoveAvatarByPointArray`; the avatar
     travels along the path facing its way with its effect and ends at the last point, and a
     co-op partner sees the same movement.
+- `src/climate.rs`: `climate_area_type` and `modify_climate_area` (official
+  `getClimateTypeByClimateAreaId` and `modifyClimateAreaType`) over 017's climate area types and
+  the scene's `WeatherAreas` climate state; type 0 closes an area. No climate meter reacts yet.
 - `src/config.rs`: `WorldSceneConfig` and `SpeedCheckConfig`, the `[game.world]` switches.
 - `src/cutscene.rs`: `play_cut_scene` (`CutSceneBeginNotify`), `CutSceneWait` on the scene with
   its timer, the `CutSceneFinishNotify` handler, `player_left` from `leave_scene`,
@@ -280,9 +283,6 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     the menu shows the new time after reopening it.
   - [ ] **In-game:** in co-op, the host sets the time to 18:00; the guest's sky turns to evening
     too and stays there past the next 10 s sync (owner's uid in `PlayerGameTimeNotify`).
-- `src/climate.rs`: `climate_area_type` and `modify_climate_area` (official
-  `getClimateTypeByClimateAreaId` and `modifyClimateAreaType`) over 017's climate area types and
-  the scene's `WeatherAreas` climate state; type 0 closes an area. No climate meter reacts yet.
 - `src/weather.rs`: `ClimateType`, `lock_weather`, the scene's open and closed `WeatherAreas`
   (`scene_weather_areas`; `init_scene_weather`, official `initWeatherArea` once at spawn and none
   in a room; `open_weather_area` and `close_weather_area`, official `addWeatherArea` and
