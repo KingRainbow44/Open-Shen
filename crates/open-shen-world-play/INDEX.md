@@ -83,7 +83,9 @@ battles on seal gadgets, and multistage plays with the char amusement kind.
   `MultistageKind` (type 7 only), `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`
   (official refusals), `find`, `start_stage` (the kind's init first, the stage timer on the
   scene clock), `end_stage`, `end`, the play and uid values, `MultistagePlayInfoNotify`, the
-  stage end and end notifies, the stage start and end group events and the despawning hook.
+  stage end and end notifies, the stage start and end group events and the despawning hook; a
+  play whose group was loaded again is stale (dropped by the next `init` or its timer, never
+  found, raising nothing), standing in for official `onGroupRemove`.
   - [ ] **In-game:** after `actdungeon amusement 1` in dungeon 5311, finish or fail the first
     minigame; the result shows, the wait screen returns naming level 11 (brick wall gallery
     28011), and the stage counter on it reads 2.

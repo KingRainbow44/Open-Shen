@@ -365,6 +365,7 @@ fn char_amusement_plays(world: &World, scene_id: SceneId) -> Vec<Entity> {
         .values()
         .copied()
         .filter(|play| world.get::<CharAmusementPlay>(*play).is_some())
+        .filter(|play| !super::is_stale(world, *play))
         .collect()
 }
 
@@ -377,6 +378,9 @@ fn try_all_entered(world: &mut World, play: Entity) {
         return;
     };
     if stage.stage_type != PREVIEW || held.preview_entered != held.team {
+        return;
+    }
+    if super::is_stale(world, play) {
         return;
     }
     let Some(group) = find_group(world, stage.scene, stage.group) else {
