@@ -28,6 +28,7 @@ use open_shen_world_scene::entity::{
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::SceneRoot;
 
+use crate::blossom_chest::take_pending;
 use crate::chest::{Chest, opened_start};
 use crate::client::ClientGadget;
 use crate::consts::{GadgetState, GadgetType};
@@ -397,6 +398,9 @@ pub(crate) fn build_member(
         }
     }
     let (state, interact) = opened_start(world, spec.group, spec.config_id, (state, interact));
+    if let Some(chest) = take_pending(world, spec.group, spec.config_id) {
+        world.entity_mut(spec.entity).insert(chest);
+    }
     let gadget_id = created_gadget_id(&world.resource::<GameData>().0, script);
     let spawn = GadgetSpawn {
         entity: Some(spec.entity),
