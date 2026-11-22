@@ -170,11 +170,8 @@ fn add_after_success(
         .ok_or_else(|| refused(ExhibitionRefusal::UnknownKey(key.clone())))?;
     let play = play_of(cx, &play_param)?;
     let mut plays = cx.world.resource_mut::<ExhibitionPlays>();
-    plays
-        .0
-        .entry(play)
-        .or_default()
-        .add(Uid(uid), id, field, value);
+    let pending = plays.0.entry(play).or_default();
+    pending.add(Uid(uid), id, field, value).map_err(refused)?;
 
     Ok(0)
 }
@@ -619,5 +616,22 @@ mod tests {
         harness.emit(owner);
 
         assert_eq!(harness.exhibition(LEVEL).replaceable, 3);
+    }
+
+    #[test]
+    fn after_success_is_minus_one_once_the_play_holds_1000_uids() {
+        let mut harness = Harness::new(&format!(
+            "local play = {{play_type = ExhibitionPlayType.Gallery, gallery_id = {GALLERY}}}
+             for uid = 2, 1000 do
+                 ScriptLib.AddExhibitionReplaceableDataAfterSuccess(context, uid, '{LEVEL_KEY}', 1, play)
+             end
+             Record(context, ScriptLib.AddExhibitionReplaceableDataAfterSuccess(context, 1, '{LEVEL_KEY}', 1, play))
+             Record(context, ScriptLib.AddExhibitionReplaceableDataAfterSuccess(context, 1, '{LEVEL_KEY}', 1, play))
+             Record(context, ScriptLib.AddExhibitionReplaceableDataAfterSuccess(context, 1001, '{LEVEL_KEY}', 1, play))"
+        ));
+        harness.enter_scene();
+        harness.start_gallery();
+
+        assert_eq!(harness.call(), ["0", "-1", "-1"]);
     }
 }
