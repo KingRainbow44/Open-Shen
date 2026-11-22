@@ -1935,3 +1935,10 @@ None.
   5350, new in `login/burst.rs`). Tests `the_owner_entering_its_home_opens_the_home_state` and the
   extended `the_login_burst_outside_the_home_sends_the_basic_and_comfort_info`, seen failing
   first. Not run in-game.
+- [11-21-2026] (23:55:14) Design, for 062's effigy and slab dungeons (`feat/script-effigy-channeller-bindings`):
+  `seam/activity_dungeon.rs` answers `StartEffigyChallengeReq`,
+  `EffigyChallengeV2EnterDungeonReq` and `ChannelerSlabEnterLoopDungeonReq` (base messages, no
+  7.2 command ids): 062's `start_*` check, then `dungeon.rs`'s checked entry from where the
+  player stands (the request's point the entrance), then `ActivityDungeon` and, when given, 049's
+  `SceneReviseLevel` on the returned scene. `enter_activity_dungeon` is shared with 034's
+  `actdungeon`. Test: `an_effigy_start_enters_its_dungeon_with_the_picks_on_the_scene`.

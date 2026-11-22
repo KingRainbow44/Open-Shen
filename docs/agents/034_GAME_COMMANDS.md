@@ -1250,3 +1250,9 @@ None.
 - [11-21-2026] (21:22:24) `weather` review fixes: group weather loads and ScriptLib
   `GetCurrentGroupWeather` now read the forced climate, and closing a weather area drops it (039).
   The env animal rain check in `crates/open-shen-world-gadget/INDEX.md` uses the command now.
+- [11-21-2026] (23:55:14) Design, for 062's effigy and slab dungeons (`feat/script-effigy-channeller-bindings`):
+  new stock `actdungeon effigy <challenge_id> <difficulty> [condition_id...] | actdungeon effigy2
+  <level_id> <difficulty> [skill_no] | actdungeon slab <dungeon_index> <difficulty>
+  [condition_id...]` (node `command.actdungeon`, Online, custom), official's start requests
+  run through 032's `enter_activity_dungeon`, as none has a 7.2 command id. Test:
+  `actdungeon_parses_each_kind_and_refuses_a_bad_line`.

@@ -83,6 +83,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `isSuccessWhenNotSettled` best guess (047) and the capture that would settle it.
 - [11-21-2026] (23:12:36) The scene climate areas entry (017, 039 and 053,
   `feat/script-scene-tips-level-tags`).
+- [11-21-2026] (23:55:14) Batch 9 (effigy and channeller slab bindings, 053 and 062) met no
+  server-only data: the effigy, V2 and slab tables, the monster pools and the dungeon level
+  configs are all in the pack. The V2 overall table's scrambled highest difficulty and the 7.2 slab loop difficulty rows
+  (loop dungeons 5 to 7 only) are client data, noted in 017 and 062.
 
 ## Entries
 

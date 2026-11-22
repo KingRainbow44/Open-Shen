@@ -1344,3 +1344,22 @@ In-game checks:
   `treasure_seelie_regions` (`TreasureSeelieRegionRow`, `TreasureSeelieRegionExcelConfigData`:
   `id`, `openDay` and `chestGroupId`, the last read through the `BCOAHGHJBDM` alias, 018's
   evidence), both files optional. Tests: both row shapes, and the real pack's 226 and 6 rows.
+- [11-21-2026] (23:55:14) Design, for 062's effigy and slab dungeons and 053's effigy and slab bindings
+  (`feat/script-effigy-channeller-bindings`): `ActivityTables` gains `effigy` (`EffigyTables`:
+  `EffigyChallengeExcelConfigData` `id`, `dayIndex`, `dungeonId`, `limitingConditionVec`;
+  `EffigyDifficultyExcelConfigData` `id`, `challengeId`, `monsterDifficulty`, `monsterLevel`;
+  `EffigyLimitingConditionExcelConfigData` `id`, `conditionType`, `conditionParam1`,
+  `conditionParam2`, `exclusiveId`; `EffigyChallengeV2ExcelConfigData` `id`, `dayIndex`,
+  `normalDungeonId`, `challengeDungeonId`, `challengeSkillIdList`;
+  `EffigyChallengeV2DifficultyExcelConfigData` `id`, its largest id the highest difficulty, as
+  the overall row's scrambled `OMJKCLDNLGK` holds the same 4) and `slab` (`SlabTables`:
+  `ChannellerSlabLoopDungeonExcelConfigData` `id`, `openDay`, `limitingConditionVec`;
+  `ChannellerSlabLoopDungeonDifficultyExcelConfigData` `id`, `stageId`, `difficulty`,
+  `dungeonId`; `ChannellerSlabLoopDungeonConditionExcelConfigData` `id`, `conditionType`,
+  `conditionParam1`, `exclusiveId`; `ChannellerSlabLevelExcelConfigData` `id`, `groupID`,
+  `rewardID`; `ChannellerSlabDungeonExcelConfigData` `dungeonID`, `rewardID`), every file
+  optional. Difficulties read as the 3.4 codes (`NONE` 0 to `EXPERT` 4) from either prefix;
+  condition types as enums with an `Other` for the rest. Lookups `EffigyTables::difficulty`,
+  `v2_highest_difficulty`, `v2_level_of_challenge_dungeon`, `SlabTables::loop_difficulty` and
+  `camp_of_group`. Tests: each row shape, and the real pack's row counts (7, 28, 134, 4, 5, 7,
+  12, 85, 9, 3).

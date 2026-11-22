@@ -2661,3 +2661,12 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   owner's origin owner (046's `inherit_origin_owner`); `wave.rs` holds `wave_layout`, official
   `CreateGadgetWave`'s grid (truncated axes, selection sampling then a shuffle, official's float
   y), for 053's binding. Tests seen failing first; no 7.2 group calls `CreateGadgetWave`.
+- [11-21-2026] (23:55:14) Design, for 053's `CreateChannellerSlabCampRewardGadget`
+  (`feat/script-effigy-channeller-bindings`): `reward.rs` holds `GeneralReward` (official
+  `GroupGadgetGeneralRewardParam`: a reward id, the qualified uids, those still to take, the
+  reason) and `put_general_reward`, which sets it on a spawned gadget and sends
+  `GadgetGeneralRewardInfoNotify` (7.2 id 23495) to the scene; `scene_gadget_info` fills
+  `SceneGadgetInfo.general_reward` from it. Not built: taking it (`GadgetInteractReq` with
+  `INTERACT_TYPE_GENERAL_REWARD`, the grant, `EVENT_GENERAL_REWARD_TAKEN` and the die at the
+  last taker) and official's world reward points. Test:
+  `a_general_reward_gadget_shows_its_qualified_and_remaining_uids`.
