@@ -1071,7 +1071,11 @@ mod tests {
         harness.give_hp(gear, 10.0);
         harness.notify(own);
         harness.log();
-        assert_ne!(harness.gadget(own, 5), Some(gear));
+        let respawned = harness
+            .gadget(own, 5)
+            .expect("wave respawns the killed gear");
+        assert_ne!(respawned, gear);
+        assert_eq!(members_of(&mut harness, own, 5), 1);
         assert_eq!(harness.gadget(own, 3), Some(plain));
         assert_eq!(harness.world.get::<Transform>(plain).unwrap().pos, first);
         assert_eq!(members_of(&mut harness, own, 3), 1);
