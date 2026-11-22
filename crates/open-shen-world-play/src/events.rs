@@ -54,6 +54,7 @@ impl Event for CharAmusementTeamSwitch {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HideAndSeekEnded {
     pub owner: Uid,
+    pub play_index: u32,
 }
 
 impl Event for HideAndSeekEnded {}

@@ -347,11 +347,11 @@ pub(super) fn on_end(world: &mut World, play: Entity) {
     let Some(base) = world.get::<MultistagePlay>(play) else {
         return;
     };
-    let (scene, group) = (base.scene, base.group);
+    let (scene, group, play_index) = (base.scene, base.group, base.play_index);
     if let Some(scene_id) = scene_id_of(world, scene) {
         unregister_dynamic_group(world, owner, scene_id, group, Unload::Now);
     }
-    emit(world, HideAndSeekEnded { owner });
+    emit(world, HideAndSeekEnded { owner, play_index });
 }
 
 /// Official `toClient`'s `hide_and_seek_info`, battle info left out.
@@ -596,7 +596,10 @@ mod tests {
         assert_eq!(harness.sent::<MultistagePlayEndNotify>().len(), 1);
         assert_eq!(
             harness.events::<HideAndSeekEnded>(),
-            [HideAndSeekEnded { owner: OWNER }]
+            [HideAndSeekEnded {
+                owner: OWNER,
+                play_index: 1,
+            }]
         );
     }
 
@@ -631,7 +634,10 @@ mod tests {
         assert!(harness.world.get_entity(play).is_err());
         assert_eq!(
             harness.events::<HideAndSeekEnded>(),
-            [HideAndSeekEnded { owner: OWNER }]
+            [HideAndSeekEnded {
+                owner: OWNER,
+                play_index: 1,
+            }]
         );
         assert_group_released(&harness);
     }

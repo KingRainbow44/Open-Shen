@@ -188,7 +188,8 @@ and info hooks, and the moderation callout.
   (`start_hide_and_seek`: the opening `HIDEANDSEEK` or `ACTIVITY_CLOSE`, the world owner or
   `DRAFT_NOT_IN_MY_WORLD`, a big world scene, the map row, 2 to 4 world players with the lowest
   uid as hunter, else `FAIL`; 062's counter, then 051's `start`), `running_play`, and
-  `HideAndSeekEnded` clearing the owner's activity. Its in-game check is on world-play's index.
+  `HideAndSeekEnded` clearing the owner's activity while it holds that play index and no play of
+  it runs. Its in-game check is on world-play's index.
 - `home.rs`: With world-home and feature-home, 052's arrangement, comfort, level and merchant
   events routed to the owner's player side (here or through the locator), 075's first realm,
   unlocks and friend option into the loaded home world or `RuntimeEnv::home_pending` (the latest

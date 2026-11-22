@@ -89,9 +89,18 @@ fn check_start(
     Ok((activity, start))
 }
 
-/// Official `onEnd`'s `HideAndSeekActivity::onHideAndSeekEnd` on the owner.
+/// Official `onEnd`'s `HideAndSeekActivity::onHideAndSeekEnd` on the owner, for its own play.
 fn on_ended(world: &mut World, event: &HideAndSeekEnded) {
-    if let Some(owner) = world.resource::<PlayerIndex>().get(event.owner) {
+    let Some(owner) = world.resource::<PlayerIndex>().get(event.owner) else {
+        return;
+    };
+    let Some(activity) = opening_hide_and_seek(world, owner) else {
+        return;
+    };
+
+    // The index starts over at login, so a stale play's may name a newer running play.
+    let ours = state(world, owner, activity).play_index == event.play_index;
+    if ours && running_play(world, owner).is_none() {
         end_play(world, owner);
     }
 }
@@ -178,6 +187,13 @@ mod tests {
         (world, owner, guest)
     }
 
+    fn ended(play_index: u32) -> HideAndSeekEnded {
+        HideAndSeekEnded {
+            owner: OWNER,
+            play_index,
+        }
+    }
+
     fn open(world: &mut World) {
         let entry = RawActivityEntry {
             id: ACTIVITY * 1000 + 1,
@@ -240,7 +256,7 @@ mod tests {
         assert_eq!(next_play_index(&mut world, owner, activity), Ok(1));
         set_in_play(&mut world, owner, activity, MAP);
 
-        on_ended(&mut world, &HideAndSeekEnded { owner: OWNER });
+        on_ended(&mut world, &ended(1));
 
         let held = state(&world, owner, activity);
         assert_eq!(
@@ -249,5 +265,20 @@ mod tests {
         );
         assert!(check_start(&world, owner, MAP).is_ok());
         assert_eq!(running_play(&world, owner), None);
+    }
+
+    #[test]
+    fn an_end_naming_another_play_leaves_the_activity_in_play() {
+        let (mut world, owner, _) = fixture(Some(GUEST));
+        open(&mut world);
+        let activity = ActivityId(ACTIVITY);
+        next_play_index(&mut world, owner, activity).unwrap();
+        assert_eq!(next_play_index(&mut world, owner, activity), Ok(2));
+        set_in_play(&mut world, owner, activity, MAP);
+
+        on_ended(&mut world, &ended(1));
+
+        let held = state(&world, owner, activity);
+        assert_eq!((held.play_index, held.in_play), (2, true));
     }
 }
