@@ -7,6 +7,8 @@ mod chat;
 mod home;
 #[cfg(all(feature = "world-home", feature = "feature-home"))]
 pub(crate) mod home_entry;
+#[cfg(all(feature = "world-home", feature = "feature-home"))]
+pub(crate) mod home_save;
 pub(crate) mod judge;
 mod leave;
 mod matchjoin;
@@ -26,7 +28,7 @@ use open_shen_types::Uid;
 use tracing::debug;
 
 pub(crate) use admit::{Admission, admit, arrived, arrived_home, rejoin};
-pub(crate) use home::on_conflicting_homes;
+pub(crate) use home::{announced_homes, on_conflicting_homes, on_home_save_event};
 pub(crate) use leave::{dissolve, left};
 pub use matchjoin::{pre_approve, set_world_mp_mode};
 pub use service::{CoopService, start};

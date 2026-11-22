@@ -18,13 +18,13 @@ pub enum HomeClaim {
 
 impl NodeStore {
     pub fn home_claim(&mut self, game: ServerId, owner: Uid) -> HomeClaim {
-        match self.homes.get(&owner) {
-            Some(home) if home.game == game => return HomeClaim::Granted(home.epoch),
-            Some(home) if self.servers.is_game(home.game) => {
-                return HomeClaim::HostedElsewhere(home.game);
-            }
-            _ => {}
+        if let Some(home) = self.homes.get(&owner)
+            && home.game != game
+            && self.servers.is_game(home.game)
+        {
+            return HomeClaim::HostedElsewhere(home.game);
         }
+        // A new epoch even for the holder, so a release it sent before this claim can't match.
         let epoch = self.epochs.next_home();
         self.homes.insert(owner, HomeEntry { game, epoch });
         HomeClaim::Granted(epoch)
@@ -62,15 +62,22 @@ mod tests {
     }
 
     #[test]
-    fn claim_by_the_hosting_game_is_granted_again() {
+    fn a_claim_by_the_hosting_game_is_granted_at_a_new_epoch() {
         let now = Instant::now();
         let mut store = serving(now);
         add_game(&mut store, 1, now);
+        let HomeClaim::Granted(first) = store.home_claim(sid(1), Uid(7)) else {
+            panic!("the first claim is granted");
+        };
 
-        let first = store.home_claim(sid(1), Uid(7));
         let again = store.home_claim(sid(1), Uid(7));
+        store.home_release(sid(1), Uid(7), first);
 
-        assert_eq!(first, again);
+        let HomeClaim::Granted(again) = again else {
+            panic!("expected a grant, got {again:?}");
+        };
+        assert!(again > first);
+        assert_eq!(store.home_locate(Uid(7)), Some(sid(1)));
     }
 
     #[test]

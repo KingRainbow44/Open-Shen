@@ -22,7 +22,8 @@ The game server: world tasks, login and save, offline operations.
   between login and the seam.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
   heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs
-  with their owners' defaults, `LoginSaveConfig` (with `transfer_timeout_ms`), `load_config` (which also refuses a zero
+  with their owners' defaults, `LoginSaveConfig` (with `transfer_timeout_ms` and
+  `home_save_interval_ms`), `load_config` (which also refuses a zero `home_save_interval_ms`, a zero
   `[game.lua]` limit, a `[game.audit]` url that is not http or https, a zero `timeout_ms`, a
   `[game.combat] max_hit_damage` that is not a positive number, a `[game.mail]` reason that is
   no `ActionReasonType` name, mail text over multi's byte limits or a first-login mail without
@@ -33,8 +34,8 @@ The game server: world tasks, login and save, offline operations.
 - `src/console/`: Admin commands: specs, registry, argument parsing, the region's command table,
   the executor, the admin subjects, the stdin and chat consoles, indexed in
   `src/console/INDEX.md`.
-- `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, the home
-  claim matching, the player search, indexed in `src/coop/INDEX.md`.
+- `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, home entry,
+  claims and saves, the player search, indexed in `src/coop/INDEX.md`.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
   idle group script eviction timer, the world preset, saver, the co-op service, multi's push
   subscriptions, tunnel listener, presence, accept loop, then the shutdown order: logins, worlds,

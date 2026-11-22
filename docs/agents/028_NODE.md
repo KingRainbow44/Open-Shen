@@ -481,8 +481,9 @@ and drops it with the record when the game goes down.
 ### Homes
 
 `home_claim(game, owner)`: no entry, or an entry whose game is down: grant to `game` with a new
-`HomeEpoch`. Entry on `game` already: grant again with the same epoch. Entry elsewhere:
-`HostedElsewhere`. `home_release` removes the entry when game and epoch match.
+`HomeEpoch`. Entry on `game` already: grant again at a new epoch, so a release that game sent
+before this claim can't match it. Entry elsewhere: `HostedElsewhere`. `home_release` removes
+the entry when game and epoch match.
 
 ### Recovery after node restarts
 
@@ -867,7 +868,7 @@ Unit tests, all on `NodeStore` and its parts with an explicit `now`:
   `home_transfer_goes_to_the_hosting_game_then_the_owners_then_the_chooser`,
   `a_held_uid_refuses_logins_until_the_hold_expires`, `holding_an_online_uid_is_refused`,
   `a_hold_is_capped_at_sixty_seconds`.
-- `homes.rs`: `first_claim_is_granted`, `claim_by_the_hosting_game_is_granted_again`,
+- `homes.rs`: `first_claim_is_granted`, `a_claim_by_the_hosting_game_is_granted_at_a_new_epoch`,
   `claim_while_hosted_elsewhere_names_the_host`, `claim_after_the_host_died_is_granted`,
   `release_with_a_stale_epoch_is_ignored`.
 - `store.rs`: `logins_are_refused_while_recovering_and_served_after_the_window`,
@@ -1087,3 +1088,16 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
   `CommandMatch::NameOrAlias`. 035's router sets it for a `Custom` route, since a game runs a
   received custom command by its name alone; `run_command` keeps matching aliases.
 
+- [11-22-2026] (03:26:23) The game side of the home claim is built on `feat/game-home-save` (033):
+  `home.claim` before a home world loads, `home.release` once its stop save is acknowledged (not
+  while a newer home world of the owner runs on that game), and every claim held in the
+  re-announce as `AnnouncedHomeBody`. `home.enter` is served by the hosting game for a
+  `HOSTED_ELSEWHERE` claim. Not run in-game.
+- [11-22-2026] (04:00:14) Review fix on `feat/game-home-save`: `home_claim` issues a new epoch
+  on every grant, the hosting game's own re-claim included. A game's `home.release` published
+  just before its next `home.claim` could reach node second (the claim and release
+  subscriptions are polled in one unbiased `select!`) and, at the same epoch, remove the entry
+  the claim had just renewed. The re-announce is unaffected: a game announces the epoch it
+  holds, which is its latest grant.
+  `claim_by_the_hosting_game_is_granted_again` is now
+  `a_claim_by_the_hosting_game_is_granted_at_a_new_epoch`.

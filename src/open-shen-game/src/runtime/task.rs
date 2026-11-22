@@ -417,6 +417,12 @@ impl WorldTask {
                 task.settle();
             });
         }
+        #[cfg(all(feature = "world-home", feature = "feature-home"))]
+        if self.key.kind == open_shen_ecs::prelude::WorldKind::Home {
+            self.guarded("stop", |task| {
+                crate::coop::home_save::on_stop(&mut task.cx())
+            });
+        }
         let (attached, kick): (Vec<Uid>, _) =
             (self.sessions.keys().copied().collect(), self.stop_reason);
         for uid in attached {

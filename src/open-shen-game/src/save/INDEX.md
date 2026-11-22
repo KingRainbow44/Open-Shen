@@ -13,7 +13,8 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
   passed (the owner's dirty blocks alone for a clean player), then the ping timeout. `request_save`, the `RequestSave` executor.
 - `envelope.rs`: `encode_player`, `decode_player` (runs the envelope format steps),
   `seal_player`, `open_player`, `BlockGroups` and `encode_block`, `decode_block`, `seal_block`,
-  `open_block`, `EnvelopeError`.
+  `open_block`, `HOME_FORMAT` and `encode_home`, `decode_home`, `seal_home`, `open_home`,
+  `EnvelopeError`.
 - `mod.rs`: `leave_world`, `leave_stopping_world`, `LeaveReason`, `save_now`, `save_blocks`,
   `SaveVersions` (player and block row versions), the owner's dirty block saves with every save
   and leave (a leave settles what its `Leaving` hooks queued first), `enter_save_wait` (every block of the owner's big world in the entry), a disconnect leaving the dungeon candidate team first, held or not, the reconnect hold (quest entities the player created removed first), the aborted leave (peer back and scene re-entry, held
@@ -52,8 +53,9 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
     admin CLI, log in; the login succeeds, and the admin dead-letter list shows the op with its
     reason. Discard it; the list is empty and a relog adds nothing.
 - `queue.rs`: `SaveQueue`, `SaveJob`, `SaveBody`, `AfterAck`, `SaveEvent`, `AckOutcome` (only
-  `Written` trims), `AggregateKey` (the player, and each block row on its own), the saver task
-  sealing and sending `player.save` and `block.save`, `report_lost` for state dropped unsaved
+  `Written` trims, `ReleaseHome` releases), `AggregateKey` (the player, each block row on its
+  own, and an owner's home), `SaveEvent::key`, the saver task sealing and sending `player.save`,
+  `block.save` and `home.save`, `report_lost` for state dropped unsaved
   until a later save lands, `open_shen_game_save_sealed_bytes`, `open_shen_game_saves_total` (an
   ack labelled by its `AckOutcome`).
 - `retired.rs`: `RETIRED_TAGS`, save tags never to be registered again.
@@ -64,4 +66,5 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
 - `state.rs`: `AggregateState`: one job in flight and one queued, stale and foreign replies, the
   retry backoff.
 - `wait.rs`: `SaveWaitCache`, `SaveWaitEntry`, `WaitingBlock`, `BlockCoverage`: left players
-  whose player or block saves are not all acknowledged yet, with their blocks.
+  whose player or block saves are not all acknowledged yet, with their blocks; a home ack
+  completes nothing.

@@ -8,7 +8,7 @@ use open_shen_resources::ResourcePack;
 use open_shen_transport::Broker;
 use open_shen_types::Uid;
 use tokio::sync::mpsc::error::TrySendError;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{OwnedMutexGuard, mpsc, oneshot};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -72,6 +72,51 @@ impl PendingHomeCalls {
     }
 }
 
+/// Per-owner home starts, and the epochs node granted this game until each is released.
+#[derive(Default)]
+pub struct HomeHosts {
+    starts: Mutex<HashMap<Uid, Arc<tokio::sync::Mutex<Option<WorldHandle>>>>>,
+    claims: Mutex<BTreeMap<Uid, u64>>,
+}
+
+impl HomeHosts {
+    /// Held across a home's start or release; the guard keeps the last world started.
+    pub async fn lock(&self, owner: Uid) -> OwnedMutexGuard<Option<WorldHandle>> {
+        let start = {
+            let mut starts = self.starts.lock().unwrap_or_else(PoisonError::into_inner);
+            starts.entry(owner).or_default().clone()
+        };
+        start.lock_owned().await
+    }
+
+    pub fn claimed(&self, owner: Uid, epoch: u64) {
+        self.claims().insert(owner, epoch);
+    }
+
+    /// Forgets the claim only while it is still `epoch`'s.
+    pub fn released(&self, owner: Uid, epoch: u64) {
+        let mut claims = self.claims();
+        if claims.get(&owner) == Some(&epoch) {
+            claims.remove(&owner);
+        }
+    }
+
+    pub fn held(&self, owner: Uid) -> Option<u64> {
+        self.claims().get(&owner).copied()
+    }
+
+    pub fn claims_held(&self) -> Vec<(Uid, u64)> {
+        self.claims()
+            .iter()
+            .map(|(&owner, &epoch)| (owner, epoch))
+            .collect()
+    }
+
+    fn claims(&self) -> MutexGuard<'_, BTreeMap<Uid, u64>> {
+        self.claims.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// What every world task needs from the process.
 #[derive(Clone)]
 pub struct RuntimeEnv {
@@ -95,6 +140,7 @@ pub struct RuntimeEnv {
     pub console: ConsoleHandle,
     pub shutdown: CancellationToken,
     pub home_pending: Arc<PendingHomeCalls>,
+    pub homes: Arc<HomeHosts>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -394,6 +440,17 @@ mod tests {
         assert_ne!(first.id(), second.id());
         assert_eq!(second.run(|cx| cx.key()).await.unwrap(), big(1));
         assert_eq!(env.directory.get(big(1)).unwrap().id(), second.id());
+    }
+
+    #[test]
+    fn a_release_of_an_older_epoch_keeps_the_newer_claim() {
+        let homes = HomeHosts::default();
+        homes.claimed(Uid(7), 3);
+        homes.claimed(Uid(7), 4);
+        homes.released(Uid(7), 3);
+        assert_eq!(homes.claims_held(), [(Uid(7), 4)]);
+        homes.released(Uid(7), 4);
+        assert!(homes.claims_held().is_empty());
     }
 
     #[tokio::test(start_paused = true)]

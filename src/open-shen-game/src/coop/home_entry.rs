@@ -10,6 +10,9 @@ use open_shen_ecs::prelude::{
 use open_shen_feature_home::{EnterHome, EnterTarget};
 use open_shen_feature_match::match_state::MatchState;
 use open_shen_proto::game::{FriendEnterHomeOption, TryEnterHomeRsp};
+use open_shen_transport::catalogue::game;
+use open_shen_transport::proto::{HomeEnterOutcome, HomeEnterReq, HomeEnterRsp};
+use open_shen_transport::{Context, ServerId};
 use open_shen_types::{PointId, Retcode, Uid, UnixMillis};
 use open_shen_world_combat::InCombat;
 use open_shen_world_home::HomeVisitorKicked;
@@ -28,6 +31,7 @@ use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
 use super::admit::{AllowedGuests, CoopReason, coop_reason};
+use super::home_save::{self, HomeError};
 use super::judge::{MpRefusal, blocking_quests};
 use super::{CoopTimes, Target};
 use crate::runtime::{RuntimeEnv, WorldCx, WorldHandle, WorldKey, defer};
@@ -169,21 +173,98 @@ async fn verdict(
 ) -> Result<(), Retcode> {
     let facts = match facts {
         Some(facts) => Some(facts),
-        None if env.directory.get(home_key(owner)).is_some() => None,
-        // Nothing saves a home yet, so only an online owner's facts can build one.
-        None => Some(
-            online_facts(env, owner)
-                .await
-                .ok_or(Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME)?,
-        ),
+        None => online_facts(env, owner).await,
     };
-    let home = start_home(env, owner, facts).await?;
+    let home = match start_home(env, owner, facts).await {
+        Ok(home) => home,
+        Err(HomeError::HostedElsewhere { game, .. }) => {
+            return enter_elsewhere(env, uid, owner, game).await;
+        }
+        Err(error) => {
+            debug!("home of {owner} did not start for {uid}: {error}");
+            return Err(error.retcode());
+        }
+    };
     let online = env.login.locator.world_of(owner).is_some();
     let judged = home.run(move |cx| judge_entry(cx.world, uid, target, online));
     judged.await.unwrap_or(Err(Retcode::FAIL))
 }
 
+/// `R.game.{host}.home.enter`: the hosting game judges; the requested spot is not carried.
+async fn enter_elsewhere(
+    env: &RuntimeEnv,
+    uid: Uid,
+    owner: Uid,
+    host: ServerId,
+) -> Result<(), Retcode> {
+    let route = env.broker.route_to(&game::HOME_ENTER, host);
+    let request = HomeEnterReq {
+        visitor_uid: uid.0,
+        owner_uid: owner.0,
+        visitor_game_id: env.broker.identity().id.get(),
+        ..HomeEnterReq::default()
+    };
+
+    match env
+        .broker
+        .request(&route, &request, &Context::for_player(uid))
+        .await
+    {
+        Ok(rsp) => elsewhere_verdict(&rsp),
+        Err(error) => {
+            debug!("home of {owner} on game {host:?} did not answer for {uid}: {error}");
+            Err(Retcode::FAIL)
+        }
+    }
+}
+
+/// `HomeEnterRsp` as the visitor's verdict.
+fn elsewhere_verdict(rsp: &HomeEnterRsp) -> Result<(), Retcode> {
+    if rsp.retcode != Retcode::SUCC.0 {
+        return Err(Retcode::FAIL);
+    }
+    match rsp.outcome {
+        HomeEnterOutcome::ALLOWED => Ok(()),
+        HomeEnterOutcome::REFUSED => Err(Retcode(rsp.enter_retcode)),
+        _ => Err(Retcode::FAIL),
+    }
+}
+
+/// `home.enter` on the hosting game: the home started here if need be, then `judge_entry`.
+pub(crate) async fn serve_enter(env: &RuntimeEnv, req: HomeEnterReq) -> HomeEnterRsp {
+    let (uid, owner) = (Uid(req.visitor_uid), Uid(req.owner_uid));
+    let facts = online_facts(env, owner).await;
+    let judged = match start_home(env, owner, facts).await {
+        Ok(home) => {
+            let online = env.login.locator.world_of(owner).is_some();
+            let judged =
+                home.run(move |cx| judge_entry(cx.world, uid, EnterTarget::Default, online));
+            judged.await.unwrap_or(Err(Retcode::FAIL))
+        }
+        Err(error) => {
+            debug!("home of {owner} did not start for {uid} of another game: {error}");
+            Err(error.retcode())
+        }
+    };
+
+    let (outcome, enter_retcode) = match judged {
+        Ok(()) => (HomeEnterOutcome::ALLOWED, Retcode::SUCC),
+        Err(retcode) => (HomeEnterOutcome::REFUSED, retcode),
+    };
+    HomeEnterRsp {
+        retcode: Retcode::SUCC.0,
+        outcome,
+        enter_retcode: enter_retcode.0,
+        ..HomeEnterRsp::default()
+    }
+}
+
+/// The owner's facts when it is online here, for a home not live here; a live one keeps its own.
 async fn online_facts(env: &RuntimeEnv, owner: Uid) -> Option<OwnerFacts> {
+    if env.directory.get(home_key(owner)).is_some() {
+        return None;
+    }
+
     let world = env.login.locator.world_of(owner)?;
     let facts = world.run(move |cx| {
         let player = cx.world.resource::<PlayerIndex>().get(owner)?;
@@ -192,23 +273,34 @@ async fn online_facts(env: &RuntimeEnv, owner: Uid) -> Option<OwnerFacts> {
     facts.await.ok().flatten()
 }
 
-/// The owner's home world here: `facts` first, so a queued first realm can't shadow them.
+/// Claimed and loaded first, then `facts`, so a queued first realm can't shadow them.
 pub(crate) async fn start_home(
     env: &RuntimeEnv,
     owner: Uid,
     facts: Option<OwnerFacts>,
-) -> Result<WorldHandle, Retcode> {
-    let home = env.directory.get_or_start(home_key(owner), env);
+) -> Result<WorldHandle, HomeError> {
+    let mut last = env.homes.lock(owner).await;
+    let home = match env.directory.get(home_key(owner)) {
+        Some(home) => home,
+        None => {
+            // Its stop save is queued once it finished, so the load below finds it.
+            if let Some(stopping) = last.take() {
+                stopping.finished().await;
+            }
+            let home = home_save::host(env, owner, facts.is_some()).await?;
+            *last = Some(home.clone());
+            home
+        }
+    };
+
     let started = home.run(move |cx| {
         if let Some(facts) = facts {
             apply_owner_facts(cx.world, &facts);
         }
         apply_pending(cx);
     });
-    started.await.map_err(|error| {
-        debug!("home of {owner} did not start: {error}");
-        Retcode::FAIL
-    })?;
+    started.await?;
+
     Ok(home)
 }
 
@@ -404,21 +496,28 @@ fn visitor_kicked(world: &mut World, event: &HomeVisitorKicked) {
 mod tests {
     use std::sync::Arc;
 
-    use open_shen_ecs::prelude::{Registrar, Registry, SaveEnvelope, WorldInit, WorldRole};
+    use open_shen_ecs::prelude::{
+        Registrar, Registry, SaveEnvelope, SignalQueue, WorldInit, WorldRole,
+    };
     use open_shen_feature_match::match_state::MatchTarget;
+    use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
-    use open_shen_types::{DungeonId, SceneId, Vec3};
+    use open_shen_transport::proto::transfer_target;
+    use open_shen_types::{AccountId, DungeonId, PermissionSet, SceneId, Vec3};
     use open_shen_world_dungeon::def::DungeonKind;
-    use open_shen_world_home::module::choose_first_module;
+    use open_shen_world_home::arrangement::SceneArrangement;
+    use open_shen_world_home::module::{HomeModules, ModuleState, choose_first_module};
     use open_shen_world_home::root::HomeLevel;
     use open_shen_world_scene::enter::{LeavingWorld, TransferReason};
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::location::SavedPresence;
 
     use super::*;
-    use crate::coop::testing::{self, GUEST, HOST, NOW, into_dungeon};
-    use crate::runtime::HomeFact;
-    use crate::runtime::testing::{LEVEL, env, fixture_pack};
+    use crate::config::LoginSaveConfig;
+    use crate::coop::testing::{self, Coop, GUEST, HOST, NOW, PEER, into_dungeon};
+    use crate::login::{LoginEpoch, OnlineEntry};
+    use crate::runtime::testing::{Homes, LEVEL, big, env_on, fixture_pack, game_broker};
+    use crate::runtime::{HomeFact, RuntimeConfig};
 
     const OWNER: Uid = HOST;
 
@@ -670,7 +769,7 @@ mod tests {
         let Some(pack) = real_pack() else {
             return;
         };
-        let mut env = env(registry());
+        let (mut env, _homes) = hosting().await;
         env.data = Arc::new(pack);
         let first = |world: &mut World| {
             choose_first_module(world, 1).ok();
@@ -693,5 +792,160 @@ mod tests {
         let (module, level) = started.await.unwrap();
         assert_eq!(module, Some(2));
         assert_eq!(level, Some(HomeLevel { level: 5, exp: 30 }));
+    }
+
+    async fn hosting() -> (RuntimeEnv, Homes) {
+        let (bus, broker) = game_broker();
+        let homes = Homes::serve(&bus).await;
+        let config = RuntimeConfig::default();
+        let (env, _events) = env_on(registry(), config, broker, LoginSaveConfig::default());
+        (env, homes)
+    }
+
+    /// One module with its exterior laid out bare, enough for `judge_entry`.
+    fn realm() -> HomeModules {
+        let exterior = SceneArrangement {
+            scene_id: SceneId(2001),
+            ..SceneArrangement::default()
+        };
+        let module = ModuleState {
+            module_id: 1,
+            exterior: SceneId(2001),
+            room_scene: SceneId(2002),
+            scenes: BTreeMap::from([(SceneId(2001), exterior)]),
+        };
+        HomeModules {
+            current: Some(1),
+            modules: BTreeMap::from([(1, module)]),
+        }
+    }
+
+    fn enter_rsp(retcode: Retcode, outcome: HomeEnterOutcome, enter: Retcode) -> HomeEnterRsp {
+        HomeEnterRsp {
+            retcode: retcode.0,
+            outcome,
+            enter_retcode: enter.0,
+            ..HomeEnterRsp::default()
+        }
+    }
+
+    #[test]
+    fn the_hosting_games_answer_is_the_visitors_verdict() {
+        let allowed = enter_rsp(Retcode::SUCC, HomeEnterOutcome::ALLOWED, Retcode::SUCC);
+        let refused = enter_rsp(
+            Retcode::SUCC,
+            HomeEnterOutcome::REFUSED,
+            Retcode::HOME_HOME_REFUSE_GUEST_ENTER,
+        );
+        let failed = enter_rsp(Retcode::FAIL, HomeEnterOutcome::NONE, Retcode::SUCC);
+
+        assert_eq!(elsewhere_verdict(&allowed), Ok(()));
+        assert_eq!(
+            elsewhere_verdict(&refused),
+            Err(Retcode::HOME_HOME_REFUSE_GUEST_ENTER)
+        );
+        assert_eq!(elsewhere_verdict(&failed), Err(Retcode::FAIL));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_home_enter_from_another_game_is_judged_on_the_home_hosted_here() {
+        let (mut env, _homes) = hosting().await;
+        env.data = Arc::new(fixture_pack());
+        let req = HomeEnterReq {
+            visitor_uid: GUEST.0,
+            owner_uid: OWNER.0,
+            visitor_game_id: 2,
+            ..HomeEnterReq::default()
+        };
+        let unsaved = serve_enter(&env, req.clone()).await;
+        let facts = OwnerFacts::default();
+        let home = start_home(&env, OWNER, Some(facts)).await.unwrap();
+        home.run(|cx| set_option(cx.world, FriendEnterHomeOption::REFUSE))
+            .await
+            .unwrap();
+
+        let refused = serve_enter(&env, req).await;
+
+        let no_home = Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME;
+        let expected = enter_rsp(Retcode::SUCC, HomeEnterOutcome::REFUSED, no_home);
+        assert_eq!(unsaved, expected);
+        let option = Retcode::HOME_HOME_REFUSE_GUEST_ENTER;
+        let expected = enter_rsp(Retcode::SUCC, HomeEnterOutcome::REFUSED, option);
+        assert_eq!(refused, expected);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_home_enter_for_an_online_owner_without_a_saved_home_starts_from_its_facts() {
+        let (mut env, _homes) = hosting().await;
+        env.data = Arc::new(fixture_pack());
+        let world = env.directory.get_or_start(big(OWNER.0), &env);
+        let placed = world.run(|cx| {
+            let envelope = SaveEnvelope::default();
+            let role = WorldRole::Owner;
+            let restored = cx.registry.restore_player(cx.world, OWNER, &envelope, role);
+            restored.map(|_| ())
+        });
+        placed.await.unwrap().unwrap();
+        let online = OnlineEntry {
+            world,
+            session: None,
+            epoch: LoginEpoch::new(1).unwrap(),
+            account: AccountId(1),
+            permissions: PermissionSet::empty(),
+            created_at: NOW,
+        };
+        env.login.locator.insert(OWNER, online);
+        let req = HomeEnterReq {
+            visitor_uid: GUEST.0,
+            owner_uid: OWNER.0,
+            visitor_game_id: 2,
+            ..HomeEnterReq::default()
+        };
+
+        let rsp = serve_enter(&env, req).await;
+
+        let no_home = Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME.0;
+        assert_ne!(rsp.enter_retcode, no_home);
+        assert!(env.directory.get(home_key(OWNER)).is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_home_claimed_elsewhere_is_entered_there() {
+        let mut coop = Coop::apart().await;
+        let homes = coop.harness.homes().await;
+        coop.born(7, OWNER).await;
+        let there = coop.peer.as_ref().unwrap().env.clone();
+        let home = start_home(&there, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+        home.run(|cx| {
+            let root = home_root(cx.world).unwrap();
+            cx.world.entity_mut(root).insert(realm());
+        })
+        .await
+        .unwrap();
+        homes.hosted_elsewhere(OWNER, PEER);
+
+        coop.on(OWNER, |world| {
+            let target = EnterTarget::Default;
+            let enter = EnterHome {
+                uid: OWNER,
+                owner: OWNER,
+                target,
+            };
+            world.resource_mut::<SignalQueue>().intent(enter);
+        })
+        .await;
+        let rsp = coop.next(7, MessageKind::TryEnterHomeRsp).await;
+        let (target, _, _) = coop.transferred(7, OWNER).await;
+
+        let Packet::TryEnterHomeRsp(rsp) = rsp else {
+            unreachable!("next stops at the kind");
+        };
+        assert_eq!((rsp.retcode, rsp.target_uid), (Retcode::SUCC.0, OWNER.0));
+        let home_target = transfer_target::Target::HomeOwnerUid(OWNER.0);
+        assert_eq!(target.target, Some(home_target));
+        assert!(coop.harness.env.directory.get(home_key(OWNER)).is_none());
+        coop.shutdown().await;
     }
 }
