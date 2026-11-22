@@ -2765,6 +2765,7 @@ dependencies = [
  "open-shen-protobuf",
  "open-shen-resources",
  "open-shen-script-feature-exploration",
+ "open-shen-script-feature-widget",
  "open-shen-script-player-quest",
  "open-shen-script-world-ability",
  "open-shen-script-world-dungeon",

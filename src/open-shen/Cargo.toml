@@ -19,8 +19,9 @@ all-logic = ["player-quest", "feature-achievement", "feature-activity", "feature
              "feature-exploration", "feature-gacha", "feature-home", "feature-mail",
              "feature-shop", "feature-social", "feature-tower", "feature-ugc", "feature-widget",
              "world-home", "world-play"]
-all-scripts = ["script-feature-exploration", "script-player-quest", "script-world-ability",
-               "script-world-dungeon", "script-world-gadget", "script-world-play"]
+all-scripts = ["script-feature-exploration", "script-feature-widget", "script-player-quest",
+               "script-world-ability", "script-world-dungeon", "script-world-gadget",
+               "script-world-play"]
 
 sdk = ["dep:open-shen-sdk"]
 dispatch = ["dep:open-shen-dispatch"]
@@ -59,6 +60,8 @@ feature-widget = ["game", "open-shen-game/feature-widget", "dep:open-shen-featur
 script-feature-exploration = ["world-group", "feature-exploration",
                               "open-shen-game/script-feature-exploration",
                               "dep:open-shen-script-feature-exploration"]
+script-feature-widget = ["world-group", "feature-widget", "open-shen-game/script-feature-widget",
+                         "dep:open-shen-script-feature-widget"]
 script-player-quest = ["world-group", "player-quest", "open-shen-game/script-player-quest",
                        "dep:open-shen-script-player-quest"]
 script-world-ability = ["world-group", "world-ability", "open-shen-game/script-world-ability",
@@ -104,6 +107,7 @@ open-shen-proto = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }
 open-shen-script-feature-exploration = { workspace = true, optional = true }
+open-shen-script-feature-widget = { workspace = true, optional = true }
 open-shen-script-player-quest = { workspace = true, optional = true }
 open-shen-script-world-ability = { workspace = true, optional = true }
 open-shen-script-world-dungeon = { workspace = true, optional = true }
