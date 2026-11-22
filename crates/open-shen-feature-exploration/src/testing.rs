@@ -548,6 +548,7 @@ fn blossom_tables(tables: &mut ExplorationTables) {
         id: 1,
         resin: BLOSSOM_RESIN,
         refresh_type: BlossomRefreshType::Scoin,
+        ..BlossomChestRow::default()
     };
     let revise = ReviseLevelGrowRow {
         id: 1,

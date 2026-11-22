@@ -1,5 +1,6 @@
 use open_shen_types::{
-    DropId, GroupId, ItemCount, ItemId, MainQuestId, MonsterId, QuestId, RewardId, SceneId,
+    DropId, GadgetId, GroupId, ItemCount, ItemId, MainQuestId, MonsterId, QuestId, RewardId,
+    SceneId,
 };
 use serde::{Deserialize, Deserializer};
 
@@ -238,7 +239,7 @@ impl Row for BlossomSectionOrderRow {
     }
 }
 
-/// `BlossomChestExcelConfigData`; 7.2 hides `resin` under an obfuscated key.
+/// `BlossomChestExcelConfigData`; 7.2 hides `resin` and `chestGadgetId` under obfuscated keys.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct BlossomChestRow {
@@ -246,6 +247,9 @@ pub struct BlossomChestRow {
     /// Original Resin; absent on the free chests.
     #[serde(rename = "FLMNDHDGGPC")]
     pub resin: u32,
+    /// Values match AstaPS-Resource's `chest_gadget_id`: 70210109 Mora, 70210110 EXP.
+    #[serde(rename = "KDINCOCNHKF")]
+    pub chest_gadget_id: GadgetId,
     #[serde(rename = "refreshType")]
     pub refresh_type: BlossomRefreshType,
 }

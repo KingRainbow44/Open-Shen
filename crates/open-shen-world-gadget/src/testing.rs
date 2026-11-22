@@ -52,6 +52,8 @@ pub(crate) const PLAIN: GadgetId = GadgetId(70000001);
 pub(crate) const GEAR: GadgetId = GadgetId(70000002);
 pub(crate) const HALF_REMOTE: GadgetId = GadgetId(70000005);
 pub(crate) const CHEST: GadgetId = GadgetId(70210101);
+/// `BLOSSOM_CHEST`'s `chest_gadget_id`, which replaces the script's gadget.
+pub(crate) const BLOSSOM_CHEST_GADGET: GadgetId = GadgetId(70210109);
 /// Typed `Chest` in the excel, yet named by a gather row, like 7.2's search points.
 pub(crate) const SEARCH_POINT: GadgetId = GadgetId(70210102);
 pub(crate) const FLOWER: GadgetId = GadgetId(70520001);
@@ -299,6 +301,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(GEAR, "Gear", ""),
         gadget_row(HALF_REMOTE, "Gadget", "VISION_LEVEL_HALF_REMOTE"),
         gadget_row(CHEST, "Chest", "VISION_LEVEL_LITTLE_REMOTE"),
+        gadget_row(BLOSSOM_CHEST_GADGET, "Chest", ""),
         gadget_row(SEARCH_POINT, "Chest", ""),
         gadget_row(FLOWER, "GatherObject", ""),
         gadget_row(GATHER_POINT, "GatherPoint", ""),
@@ -472,14 +475,25 @@ fn const_values() -> ConstValues {
 }
 
 fn exploration_tables() -> ExplorationTables {
-    let chest = |id, resin, refresh_type| BlossomChestRow {
+    let chest = |id, resin, chest_gadget_id, refresh_type| BlossomChestRow {
         id,
         resin,
+        chest_gadget_id,
         refresh_type,
     };
     let chests = vec![
-        chest(BLOSSOM_CHEST, 20, BlossomRefreshType::Scoin),
-        chest(FREE_BLOSSOM_CHEST, 0, BlossomRefreshType::DragonSpineA),
+        chest(
+            BLOSSOM_CHEST,
+            20,
+            BLOSSOM_CHEST_GADGET,
+            BlossomRefreshType::Scoin,
+        ),
+        chest(
+            FREE_BLOSSOM_CHEST,
+            0,
+            GadgetId(0),
+            BlossomRefreshType::DragonSpineA,
+        ),
     ];
     ExplorationTables {
         blossom_chests: ResourceTable::from_rows("BlossomChestExcelConfigData.json", chests)

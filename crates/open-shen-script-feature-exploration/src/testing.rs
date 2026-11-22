@@ -209,6 +209,7 @@ fn exploration() -> ExplorationTables {
         id: BLOSSOM_CHEST,
         resin: 20,
         refresh_type: BlossomRefreshType::Scoin,
+        ..BlossomChestRow::default()
     };
     let camp = BlossomCampRow {
         id: CAMP,
