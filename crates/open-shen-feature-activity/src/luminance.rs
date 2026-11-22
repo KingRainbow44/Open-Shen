@@ -17,7 +17,8 @@ use crate::record::{Activities, read_detail, write_detail};
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start,
     on_settle: close_content,
-    on_daily_refresh: crate::info::send_info,
+    on_login,
+    on_daily_refresh,
     cond,
     detail,
     ..ActivityKind::base(NewActivityType::LuminanceStoneChallenge)
@@ -93,13 +94,36 @@ pub fn finish_stage(
 
 /// Official `onPreStart`.
 fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
-    let data = world.resource::<GameData>().0.clone();
-    let first = data.activity().luminance_stages.iter().next();
     let detail = LuminanceDetailBin {
-        current_stage_id: first.map_or(1, |row| row.stage_id),
+        current_stage_id: lowest_stage(world),
         ..LuminanceDetailBin::default()
     };
     write_detail(world, player, activity, &detail);
+}
+
+/// A record opened before this kind existed, or with an unreadable detail, is at stage 0.
+fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(mut detail) = read_detail::<LuminanceDetailBin>(world, player, activity) else {
+        return;
+    };
+    if detail.current_stage_id != 0 || detail.is_content_closed {
+        return;
+    }
+
+    detail.current_stage_id = lowest_stage(world);
+    write_detail(world, player, activity, &detail);
+}
+
+fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
+    on_login(world, player, activity);
+    send_info(world, player, activity);
+}
+
+/// Official `getInitialStageConfig`, 1 without rows.
+fn lowest_stage(world: &World) -> u32 {
+    let data = world.resource::<GameData>().0.clone();
+    let first = data.activity().luminance_stages.iter().next();
+    first.map_or(1, |row| row.stage_id)
 }
 
 fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
@@ -151,6 +175,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ActivityInfoNotify;
+    use open_shen_types::UnixMillis;
 
     use super::*;
     use crate::info::activity_info;
@@ -249,6 +274,39 @@ mod tests {
             finish(&mut harness, STAGE_BUNDLES[0]),
             Err(StageRefusal::Closed)
         );
+    }
+
+    #[test]
+    fn a_record_without_a_stage_gets_the_lowest_at_login() {
+        let mut harness = Harness::open(LUMINANCE);
+        let player = harness.player;
+        let fresh = LuminanceDetailBin::default();
+        write_detail(&mut harness.world, player, ActivityId(LUMINANCE), &fresh);
+
+        harness.relog();
+
+        assert_eq!(state(&harness).current_stage_id, 1);
+        assert_eq!(finish(&mut harness, STAGE_BUNDLES[0]), Ok(()));
+    }
+
+    #[test]
+    fn a_record_without_a_stage_gets_the_lowest_at_the_daily_refresh() {
+        let mut harness = Harness::open(LUMINANCE);
+        let player = harness.player;
+        let fresh = LuminanceDetailBin::default();
+        write_detail(&mut harness.world, player, ActivityId(LUMINANCE), &fresh);
+
+        harness.advance_to(UnixMillis(NOW.0 + DAY_MS));
+
+        assert_eq!(state(&harness).current_stage_id, 1);
+        let infos = harness.sent_of::<ActivityInfoNotify>();
+        let sent = infos.iter().find_map(|notify| {
+            match notify.activity_info.as_ref()?.detail.as_ref()? {
+                Detail::LuminanceStoneChallengeInfo(detail) => Some(detail.current_stage_id),
+                _ => None,
+            }
+        });
+        assert_eq!(sent, Some(1));
     }
 
     #[test]
