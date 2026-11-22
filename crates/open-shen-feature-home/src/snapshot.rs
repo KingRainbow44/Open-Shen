@@ -170,9 +170,8 @@ pub fn comfort_info(world: &World, owner: Entity) -> Option<HomeComfortInfoNotif
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{FurnitureCurModuleArrangeCountNotify, HomeResourceNotify};
-
     use open_shen_player_core::basic::profile::Profile;
+    use open_shen_proto::game::{FurnitureCurModuleArrangeCountNotify, HomeResourceNotify};
 
     use super::*;
     use crate::testing::*;
