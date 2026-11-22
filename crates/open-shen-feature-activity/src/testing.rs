@@ -13,12 +13,16 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     ActivityCondItem, ActivityCondRow, ActivityMistTrialLevelRow, ActivityPushTipsRow,
-    ActivityTables, ActivityWatcherRow, AvatarTables, DropTables, ItemTables, LogicType,
-    MaterialRow, NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack,
-    RewardRow, ScoreRewardRow, Table, TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
+    ActivityTables, ActivityWatcherRow, AvatarTables, ChallengeDifficulty, DropTables,
+    EffigyChallengeRow, EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
+    EffigyV2DifficultyRow, EffigyV2LevelRow, ItemTables, LogicType, MaterialRow,
+    NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow,
+    ScoreRewardRow, SlabCampRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
+    SlabLoopDungeonRow, SlabOneoffDungeonRow, SlabTables, Table, TriggerConfig, TypeName,
+    WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{
-    ClientSeq, DungeonId, ItemCount, ItemId, ItemType, Retcode, RewardId, Uid, UnixMillis,
+    ClientSeq, DungeonId, GroupId, ItemCount, ItemId, ItemType, Retcode, RewardId, Uid, UnixMillis,
 };
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
@@ -67,6 +71,50 @@ pub(crate) const SCORE_100: u32 = 5_072_101;
 pub(crate) const SCORE_200: u32 = 5_072_102;
 pub(crate) const PUSH_TIP: u32 = 5_072_001;
 pub(crate) const OTHER_PUSH_TIP: u32 = 5_073_001;
+
+pub(crate) const EFFIGY: u32 = 5014;
+pub(crate) const EFFIGY_V2: u32 = 5107;
+pub(crate) const SLAB: u32 = 2004;
+pub(crate) const PRIMER: u32 = 1;
+pub(crate) const HARD: u32 = 3;
+/// Day 1, in `EFFIGY_DUNGEON`; picks `TIME_300`, `TIME_240`, `MONSTER_A` and `MONSTER_B`.
+pub(crate) const CHALLENGE: u32 = 1;
+/// Day 3.
+pub(crate) const LATE_CHALLENGE: u32 = 2;
+pub(crate) const EFFIGY_DUNGEON: DungeonId = DungeonId(4030);
+/// Exclusive with `TIME_240`.
+pub(crate) const TIME_300: u32 = 21;
+pub(crate) const TIME_240: u32 = 22;
+/// `AFFIX_A` on `POOL_A` and `POOL_B`.
+pub(crate) const MONSTER_A: u32 = 58;
+/// `AFFIX_B` on `POOL_A`.
+pub(crate) const MONSTER_B: u32 = 59;
+/// `LATE_CHALLENGE`'s only.
+pub(crate) const OTHER_CHALLENGE_CONDITION: u32 = 60;
+pub(crate) const POOL_A: u32 = 15_007;
+pub(crate) const POOL_B: u32 = 15_008;
+pub(crate) const AFFIX_A: u32 = 5014;
+pub(crate) const AFFIX_B: u32 = 5016;
+/// Day 1; skill `V2_SKILL`.
+pub(crate) const V2_LEVEL: u32 = 1;
+/// Day 3.
+pub(crate) const V2_LATE_LEVEL: u32 = 2;
+pub(crate) const V2_SKILL: u32 = 11;
+pub(crate) const V2_NORMAL_DUNGEON: DungeonId = DungeonId(4052);
+pub(crate) const V2_CHALLENGE_DUNGEON: DungeonId = DungeonId(4048);
+/// Day 1, primer in `LOOP_DUNGEON`; picks `SLAB_LIMIT`, `SLAB_CONFIG_A` and `SLAB_CONFIG_B`.
+pub(crate) const LOOP_INDEX: u32 = 5;
+/// Day 3.
+pub(crate) const LATE_LOOP_INDEX: u32 = 6;
+pub(crate) const LOOP_DUNGEON: DungeonId = DungeonId(7223);
+pub(crate) const SLAB_LIMIT: u32 = 1;
+/// Exclusive with `SLAB_CONFIG_B`.
+pub(crate) const SLAB_CONFIG_A: u32 = 11;
+pub(crate) const SLAB_CONFIG_B: u32 = 12;
+pub(crate) const CAMP_GROUP: GroupId = GroupId(133_103_293);
+pub(crate) const CAMP_REWARD: RewardId = RewardId(3_031_008);
+pub(crate) const ONEOFF_DUNGEON: DungeonId = DungeonId(7201);
+pub(crate) const ONEOFF_REWARD: RewardId = RewardId(3_015_101);
 
 pub(crate) const GEM: ItemId = ItemId(9001);
 /// Above `GEM` and in no material table.
@@ -174,11 +222,20 @@ pub(crate) fn activity_tables() -> ActivityTables {
         activity_id,
     };
     let tips = vec![tip(PUSH_TIP, BANNER), tip(OTHER_PUSH_TIP, OTHER)];
-    let mist_trial = NewActivityRow {
-        activity_id: MIST_TRIAL,
-        activity_type: TypeName::Known(NewActivityType::Misttrial),
+    let kind = |activity_id, activity_type| NewActivityRow {
+        activity_id,
+        activity_type: TypeName::Known(activity_type),
         ..NewActivityRow::default()
     };
+    let activities = vec![
+        banner,
+        other,
+        summer,
+        kind(EFFIGY, NewActivityType::Effigy),
+        kind(EFFIGY_V2, NewActivityType::EffigyChallengeV2),
+        kind(SLAB, NewActivityType::ChannelerSlab),
+        kind(MIST_TRIAL, NewActivityType::Misttrial),
+    ];
     let level = |id, schedule_id, dungeon_id| ActivityMistTrialLevelRow {
         id,
         schedule_id,
@@ -192,8 +249,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     ];
 
     ActivityTables {
-        activities: Table::from_rows("activities", vec![banner, other, summer, mist_trial])
-            .unwrap(),
+        activities: Table::from_rows("activities", activities).unwrap(),
         mist_trial_levels: Table::from_rows("mist trial levels", levels).unwrap(),
         conds: Table::from_rows("conds", conds).unwrap(),
         watchers: Table::from_rows("watchers", watchers).unwrap(),
@@ -206,7 +262,128 @@ pub(crate) fn activity_tables() -> ActivityTables {
         )
         .unwrap(),
         push_tips: Table::from_rows("push tips", tips).unwrap(),
+        effigy: effigy_tables(),
+        slab: slab_tables(),
         ..ActivityTables::default()
+    }
+}
+
+fn effigy_tables() -> EffigyTables {
+    let challenge = |id, day_index, conditions| EffigyChallengeRow {
+        id,
+        day_index,
+        dungeon_id: EFFIGY_DUNGEON,
+        conditions,
+    };
+    let difficulty = |id, difficulty, monster_level| EffigyDifficultyRow {
+        id,
+        challenge_id: CHALLENGE,
+        difficulty,
+        monster_level,
+    };
+    let condition =
+        |id, condition_type, condition_param1, pools: &[u32], exclusive_id| EffigyConditionRow {
+            id,
+            condition_type,
+            condition_param1,
+            condition_param2: pools.to_vec(),
+            exclusive_id,
+        };
+    let level = |id, day_index| EffigyV2LevelRow {
+        id,
+        day_index,
+        normal_dungeon_id: V2_NORMAL_DUNGEON,
+        challenge_dungeon_id: V2_CHALLENGE_DUNGEON,
+        challenge_skill_id_list: vec![V2_SKILL],
+    };
+    let monster = EffigyConditionType::MonsterConfig;
+    let conditions = vec![
+        condition(TIME_300, EffigyConditionType::TimeLimit, 300, &[], 1),
+        condition(TIME_240, EffigyConditionType::TimeLimit, 240, &[], 1),
+        condition(MONSTER_A, monster, AFFIX_A, &[POOL_A, POOL_B], 0),
+        condition(MONSTER_B, monster, AFFIX_B, &[POOL_A], 0),
+        condition(OTHER_CHALLENGE_CONDITION, monster, AFFIX_B, &[], 0),
+    ];
+    let all = vec![TIME_300, TIME_240, MONSTER_A, MONSTER_B];
+    let difficulties = (1..=4).map(|id| EffigyV2DifficultyRow { id }).collect();
+
+    EffigyTables {
+        challenges: Table::from_rows(
+            "effigy challenges",
+            vec![
+                challenge(CHALLENGE, 1, all),
+                challenge(LATE_CHALLENGE, 3, vec![OTHER_CHALLENGE_CONDITION]),
+            ],
+        )
+        .unwrap(),
+        difficulties: Table::from_rows(
+            "effigy difficulties",
+            vec![
+                difficulty(1, ChallengeDifficulty::Primer, 29),
+                difficulty(3, ChallengeDifficulty::Hard, 69),
+            ],
+        )
+        .unwrap(),
+        conditions: Table::from_rows("effigy conditions", conditions).unwrap(),
+        v2_levels: Table::from_rows(
+            "v2 levels",
+            vec![level(V2_LEVEL, 1), level(V2_LATE_LEVEL, 3)],
+        )
+        .unwrap(),
+        v2_difficulties: Table::from_rows("v2 difficulties", difficulties).unwrap(),
+    }
+}
+
+fn slab_tables() -> SlabTables {
+    let loop_dungeon = |id, open_day| SlabLoopDungeonRow {
+        id,
+        open_day,
+        conditions: vec![SLAB_LIMIT, SLAB_CONFIG_A, SLAB_CONFIG_B],
+    };
+    let condition = |id, condition_type, condition_param1, exclusive_id| SlabConditionRow {
+        id,
+        condition_type,
+        condition_param1,
+        exclusive_id,
+    };
+    let difficulty = |id, stage_id| SlabLoopDifficultyRow {
+        id,
+        stage_id,
+        difficulty: ChallengeDifficulty::Primer,
+        dungeon_id: LOOP_DUNGEON,
+    };
+    let conditions = vec![
+        condition(SLAB_LIMIT, SlabConditionType::Limit, 600, 0),
+        condition(SLAB_CONFIG_A, SlabConditionType::Config, 1401, 2),
+        condition(SLAB_CONFIG_B, SlabConditionType::Config, 1402, 2),
+    ];
+    let camp = SlabCampRow {
+        id: 33,
+        group_id: CAMP_GROUP,
+        reward_id: CAMP_REWARD,
+    };
+    let oneoff = SlabOneoffDungeonRow {
+        dungeon_id: ONEOFF_DUNGEON,
+        reward_id: ONEOFF_REWARD,
+    };
+
+    SlabTables {
+        loop_dungeons: Table::from_rows(
+            "loop dungeons",
+            vec![
+                loop_dungeon(LOOP_INDEX, 1),
+                loop_dungeon(LATE_LOOP_INDEX, 3),
+            ],
+        )
+        .unwrap(),
+        loop_difficulties: Table::from_rows(
+            "loop difficulties",
+            vec![difficulty(17, LOOP_INDEX), difficulty(21, LATE_LOOP_INDEX)],
+        )
+        .unwrap(),
+        loop_conditions: Table::from_rows("loop conditions", conditions).unwrap(),
+        camps: Table::from_rows("camps", vec![camp]).unwrap(),
+        oneoff_dungeons: Table::from_rows("one-off dungeons", vec![oneoff]).unwrap(),
     }
 }
 

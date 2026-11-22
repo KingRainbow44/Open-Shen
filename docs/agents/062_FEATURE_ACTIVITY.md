@@ -24,10 +24,12 @@ watchers and their reward claims, scores and score rewards, a table of activity 
 share one base behaviour, the joins to world-side play (galleries, dungeons) through events and
 intents, the builder hook through which a compose-your-own server adds its own kinds, and stubs
 for the operation activities (sign-in, bonus and op activities, login rewards).
-Every official activity type is listed under Data; none gets its own logic here, as the human
-ruled for limited-time activities. A listed activity that is scheduled behaves as the base kind:
-it shows in the menu with its conds, watchers and score rewards, and its own requests get a stub
-answer (below) so its menus do not hang.
+Every official activity type is listed under Data. None gets its own logic here, as the human
+ruled for limited-time activities, except where a `ScriptLib` binding needs it (human,
+2026-11-21: every `ScriptLib` function; see "Effigy, effigy challenge V2 and slab dungeons"). A
+listed activity that is scheduled behaves as the base kind: it shows in the menu with its conds,
+watchers and score rewards, and its own requests get a stub answer (below) so its menus do not
+hang.
 
 Left to other plans: the global calendar service and its operator entries
 (`036_MULTI_SERVICES`); watcher progress itself (`061_WATCHER`); gallery and multistage runtime
@@ -579,6 +581,99 @@ pub fn record(world: &mut World, player: Entity, push_tips_id: u32) -> Result<()
 - Not built: official also starts a tip when its row's watcher finishes (`watcherId`, scrambled
   in 7.2 and absent from 3.4's 7.2 rows); nothing calls it here.
 
+### Effigy, effigy challenge V2 and slab dungeons (`dungeon_context.rs`)
+
+For 053's effigy and channeller slab bindings (human, 2026-11-21: every `ScriptLib` function; the
+orchestrator's answer lets calendar batches add per-activity logic). Official keeps the player's
+picks on the dungeon, not on the activity: `DungeonScene::setDungeonExtraData` with one context
+per kind, read back by the scripts. Here that is one component on the dungeon's scene entity.
+
+```rust
+/// Official `getDungeonExtraData<T>`: the activity dungeon context, on the dungeon's scene.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub enum ActivityDungeon {
+    /// Official `EffigyActivity::EffigyDungeonContext`.
+    Effigy { challenge_id: u32, difficulty: u32, conditions: Vec<u32> },
+    /// Official `EffigyChallengeV2DungeonContext`; difficulty 0 is the normal mode.
+    EffigyV2 { level_id: u32, difficulty: u32, skill_no: u32 },
+    /// Official `ChannellerSlabActivity::LoopDungeonContext`.
+    SlabLoop { dungeon_index: u32, difficulty: u32, conditions: Vec<u32> },
+}
+
+pub struct DungeonStart { pub dungeon_id: DungeonId, pub context: ActivityDungeon,
+    /// Official `EffigyActivity::initLevel`'s `setReviseLevel`, for the seam to put on the scene.
+    pub revise_level: Option<u32> }
+
+/// Official `findOpenningActivity<T>`: the player's opening record of that type.
+pub fn opening_of_type(world: &World, player: Entity, activity_type: NewActivityType)
+    -> Option<(ActivityId, ActivityScheduleId)>;
+
+pub fn start_effigy(world: &World, player: Entity, challenge_id: u32, difficulty: u32,
+    conditions: Vec<u32>) -> Result<DungeonStart, Retcode>;
+pub fn start_effigy_v2(world: &World, player: Entity, level_id: u32, difficulty: u32,
+    skill_no: u32) -> Result<DungeonStart, Retcode>;
+pub fn start_slab_loop(world: &World, player: Entity, dungeon_index: u32, difficulty: u32,
+    conditions: Vec<u32>) -> Result<DungeonStart, Retcode>;
+
+// What the scripts read, official `script_lib.cpp` past its scene and activity checks.
+pub fn effigy_limit_time(tables: &ActivityTables, conditions: &[u32]) -> i64;
+pub fn effigy_monster_level(tables: &ActivityTables, challenge_id: u32, difficulty: u32)
+    -> Option<u32>;
+pub fn effigy_affixes(tables: &ActivityTables, conditions: &[u32]) -> BTreeMap<u32, Vec<u32>>;
+pub fn effigy_v2_difficulty(tables: &ActivityTables, dungeon_id: DungeonId, difficulty: u32)
+    -> Option<u32>;
+pub fn slab_loop_limit_time(tables: &ActivityTables, conditions: &[u32]) -> i64;
+pub fn slab_camp_reward(tables: &ActivityTables, oneoff_dungeon: Option<DungeonId>,
+    group_id: GroupId) -> Option<RewardId>;
+```
+
+- `opening_of_type` walks the player's records in id order for one whose row is of that type and
+  is opening (`ActivityRecord::is_opening`); official keeps one activity per type.
+- `start_effigy` is official `EffigyActivity::startEffigyChallenge`'s checks: an opening `EFFIGY`
+  activity (else `ACTIVITY_CLOSE`), then each of these or `FAIL`: the challenge row, its
+  `dayIndex` reached (062's `schedule_day_index` of the record's schedule, official
+  `getBeginTimeByOpenDay`), every condition a row in the challenge's `limitingConditionVec`, none
+  picked twice (official `isConditionValid`) and no two sharing a nonzero `exclusiveId`, and an
+  `EffigyDifficultyExcelConfigData` row of `(challengeId, monsterDifficulty)`. The dungeon is the
+  challenge's `dungeonId`, the revise level that row's `monsterLevel`.
+- `start_effigy_v2` is official `enterEffigyChallengeDungeon`: an opening `EFFIGY_CHALLENGE_V2`
+  activity (else `ACTIVITY_CLOSE`), then `FAIL` for a difficulty past the highest, for a skill
+  with difficulty 0, for no level row, a difficulty whose skill is not in the level's
+  `challengeSkillIdList`, or a level whose `dayIndex` is not reached. Difficulty 0 enters
+  `normalDungeonId`, any other `challengeDungeonId`.
+- `start_slab_loop` is official `enterLoopDungeon` and `checkLoopDungeonCondition`: an opening
+  `CHANNELER_SLAB` activity (else `ACTIVITY_CLOSE`), then `FAIL` for no
+  `ChannellerSlabLoopDungeonExcelConfigData` row, a condition out of its `limitingConditionVec`,
+  picked twice or sharing an `exclusiveId`, or no difficulty row of
+  `(stageId = dungeon_index, difficulty)`. The dungeon is that row's `dungeonId`. Official never
+  reads `openDay` here; only the client's stage info does.
+- Difficulties are the 3.4 enum codes: `NONE` 0, `PRIMER` 1, `NORMAL` 2, `HARD` 3, `EXPERT` 4.
+- `effigy_limit_time` and `slab_loop_limit_time`: the `conditionParam1` of the first selected
+  condition of type `EFFIGY_CONDITION_TIME_LIMIT` or `CHANNELLER_SLAB_CONDITION_LIMIT`, 0 when none
+  is, -1 when a selected id has no row before one is found (official's loop order).
+- `effigy_affixes` is official `EffigyDungeonContext::getAffixConditionMap`: each selected
+  `EFFIGY_CONDITION_MONSTER_CONFIG` row adds its `conditionParam1` (an affix) to every pool id of
+  its `conditionParam2`; an unknown id is skipped.
+- `effigy_v2_difficulty`: the dungeon must be some level's `challengeDungeonId`, and the
+  difficulty nonzero and at most the highest, else `None`.
+- `slab_camp_reward`: in a one-off dungeon (`DUNGEON_CHANNELLER_SLAB_ONE_OFF`) its
+  `ChannellerSlabDungeonExcelConfigData` `rewardID`, anywhere else the camp row
+  (`ChannellerSlabLevelExcelConfigData`) of the group.
+- The context goes on the scene at entry (032, below) and lives as long as the scene; a restart
+  keeps it, as official's restart re-enters with the same picks.
+- Entry: `StartEffigyChallengeReq`, `EffigyChallengeV2EnterDungeonReq` and
+  `ChannellerSlabEnterLoopDungeonReq` leave `stubs.rs` for the game seam (032), which calls the
+  `start_*` check, 050's `enter` from where the player stands (the request's point id the
+  entrance; the slab request's point must be a `DungeonEntry` of the current scene listing the
+  dungeon, as official), then puts `ActivityDungeon` and the revise level on the returned scene.
+  None of the three has a 7.2 command id, so the client never sends them; 034's `actdungeon`
+  console command runs the same path.
+- Not built: the kinds' detail infos, scores, first pass and score rewards, the settle notifies,
+  `SelectEffigyChallengeConditionReq` and the slab buffs, camps and assist; the V2 skill's
+  ability and level gating (`isLevelOpen`); effigy's `EFFIGY_CONDITION_LEVEL_CONFIG` init level
+  configs; 051's stage B `EFFIGY_CHALLENGE_V2` gallery. Each waits on its 7.2 command ids, and
+  the 1.x and 2.x pages are gone from 7.2.
+
 ### Exhibitions (`exhibition.rs`)
 
 Official 3.4 `PlayerExhibitionComp`, for 053's exhibition bindings (human, 2026-11-21: every
@@ -839,6 +934,10 @@ settled.
 | `NewActivityScoreLimitExcelConfigData` | present; the limit field is obfuscated | no limit applied until mapped |
 | `NewActivityPushTipsConfigData` | present, 226 rows; `pushTipsId` and `activityId` named | push tips, `push_tips::record` |
 | `TreasureSeelieRegionExcelConfigData` | present, 6 rows; `chestGroupId` scrambled (`BCOAHGHJBDM`) | 053's `GetTreasureSeelieDayByGroupId` |
+| `EffigyChallenge`, `EffigyDifficulty`, `EffigyLimitingCondition` excel | present, 7, 28 and 134 rows, named | `start_effigy` and the effigy reads |
+| `EffigyChallengeV2`, `EffigyChallengeV2Difficulty` excel | present, 4 and 4 rows; the overall table's highest difficulty is scrambled (`OMJKCLDNLGK`) | `start_effigy_v2`; the highest difficulty is the largest difficulty row id (4, the overall row's value) |
+| `ChannellerSlabLoopDungeon`, `ChannellerSlabLoopDungeonDifficulty`, `ChannellerSlabLoopDungeonCondition` excel | present, 7, 12 and 85 rows; difficulty rows only for loop dungeons 5 to 7 | `start_slab_loop`, `slab_loop_limit_time` |
+| `ChannellerSlabLevel`, `ChannellerSlabDungeon` excel | present, 9 camps and 3 one-off dungeons | `slab_camp_reward` |
 | `ExhibitionListExcelConfigData` | present, 84 rows | not read; its `id`/`seriesID` pairs give `exhibition.rs`'s series rule |
 | `Server/ActivitySchedule` | overlay, no source | pack calendar entries, read by multi (036) |
 | `SignInPeriod`, `SignInDay`, `SignInCond`, `OpActivity`, `BonusActivity` excel | present | not read; stubs |
@@ -953,6 +1052,15 @@ Unit tests:
 - `push_tips.rs`: `a_recorded_push_tip_rides_the_activity_info_as_started`,
   `a_push_tip_is_recorded_once`,
   `an_unknown_push_tip_or_one_of_a_closed_activity_is_refused`.
+- `dungeon_context.rs`: `opening_of_type_finds_the_opening_record_of_a_type`,
+  `start_effigy_takes_a_challenge_its_day_has_reached_with_its_conditions_and_difficulty`,
+  `start_effigy_refuses_a_closed_activity_an_unknown_challenge_or_a_bad_pick`,
+  `start_effigy_v2_enters_the_normal_or_the_challenge_dungeon_by_difficulty`,
+  `start_slab_loop_maps_the_stage_and_difficulty_to_its_dungeon`,
+  `limit_time_is_the_first_time_condition_0_without_one_and_minus_one_for_an_unknown_id`,
+  `effigy_affixes_map_each_monster_condition_onto_its_pools`,
+  `effigy_v2_difficulty_needs_a_challenge_dungeon_and_a_difficulty_up_to_the_highest`,
+  `slab_camp_reward_reads_the_one_off_dungeon_or_the_camp_group`.
 - `exhibition.rs`: `a_key_write_adds_to_its_field_and_saturates`,
   `an_unknown_key_is_refused_and_writes_nothing`,
   `an_activity_series_takes_writes_only_while_its_activity_is_opening`,
@@ -1107,6 +1215,9 @@ entry, set through admin):
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
   `push_tips` (save field 16) and the info list, as designed under "Schedule reads and push
   tips"; 017's push tips and treasure seelie rows; tests first.
+- [x] `dungeon_context.rs` with 017's effigy and slab rows, as designed under "Effigy, effigy
+  challenge V2 and slab dungeons"; the three start requests leave `stubs.rs` for 032's seam;
+  tests first.
 - [x] `exhibition.rs` with `Exhibitions`, the recovered key and series constants,
   `PendingExhibition` and the `feature-activity/exhibitions` part, as designed under
   "Exhibitions"; tests first.
@@ -1226,6 +1337,17 @@ None.
   schedule of a record inside its window (official `isOpening`) and unregisters a settled
   activity's bundles through the game seam on `ActivitySettled`; per-kind registration and the
   `GROUP_BUNDLE_FINISHED` cond are tasks here.
+- [11-22-2026] (00:35:02) On `feat/script-effigy-channeller-bindings`: `dungeon_context.rs` as designed under
+  "Effigy, effigy challenge V2 and slab dungeons" (`ActivityDungeon` on the dungeon scene,
+  `opening_of_type`, the three `start_*` checks and the effigy and slab readers); the three start
+  requests leave `stubs.rs` for 032's `seam/activity_dungeon.rs`, which 034's `actdungeon` shares.
+  Tests seen failing on `todo!()` first. In-game checks are on script-feature-activity's index,
+  not run. Not built: the kind detail infos, scores and rewards, the V2 level gating and effigy's
+  `EFFIGY_CONDITION_LEVEL_CONFIG` init levels.
+- [11-22-2026] (02:52:35) Review fixes on `feat/script-effigy-channeller-bindings`: `start_effigy` and `start_slab_loop` refuse a condition
+  picked twice; `start_slab_loop` no longer checks `openDay`, which official never reads there;
+  the Scope paragraph names the `ScriptLib` exception and "Not built" the V2 gallery. Tests
+  changed first and seen failing.
 - [11-22-2026] (01:33:51) For 053 batch 8: `mist_trial.rs` (`opening_schedule`, `level`) over
   017's `mist_trial_levels`, as designed under "Mist trial reads". Tests seen failing first. Not
   built: the rest of `MistTrialActivity`, its entry request included, so both in-game checks wait

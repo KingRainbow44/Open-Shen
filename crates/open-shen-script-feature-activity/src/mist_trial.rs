@@ -111,7 +111,7 @@ mod tests {
     use open_shen_resources::key_hash;
     use open_shen_world_ability::ServerGlobalValues;
 
-    use crate::testing::{Harness, MIST_DUNGEON, MIST_KEY, OTHER_DUNGEON};
+    use crate::testing::{Harness, MIST_DUNGEON, MIST_KEY, MIST_TRIAL, OTHER_DUNGEON};
 
     const FAIL: &str = "Record(context, ScriptLib.FailMistTrialDungeonChallenge(context, 999))";
     const SET: &str = "Record(context, ScriptLib.SetMistTrialServerGlobalValue(context, 3))";
@@ -129,7 +129,7 @@ mod tests {
         assert_eq!(harness.call(), ["0"]);
         assert!(harness.sent_of::<MistTrialDunegonFailNotify>().is_empty());
 
-        harness.schedule_mist_trial();
+        harness.open(MIST_TRIAL);
         assert_eq!(harness.call(), ["0"]);
         let notify = MistTrialDunegonFailNotify {
             dungeon_id: 7100,
@@ -141,7 +141,7 @@ mod tests {
     #[test]
     fn fail_mist_trial_dungeon_challenge_is_minus_one_off_a_dungeon() {
         let mut harness = Harness::new(FAIL);
-        harness.schedule_mist_trial();
+        harness.open(MIST_TRIAL);
         harness.enter_owner();
 
         assert_eq!(harness.call(), ["-1"]);
@@ -151,7 +151,7 @@ mod tests {
     #[test]
     fn set_mist_trial_server_global_value_writes_the_rows_key_on_the_owners_team() {
         let mut harness = Harness::new(SET);
-        harness.schedule_mist_trial();
+        harness.open(MIST_TRIAL);
         harness.put_dungeon(MIST_DUNGEON);
         let team = harness.enter_owner();
 
@@ -174,7 +174,7 @@ mod tests {
         harness.put_dungeon(MIST_DUNGEON);
         assert_eq!(harness.call(), ["-1"]);
 
-        harness.schedule_mist_trial();
+        harness.open(MIST_TRIAL);
         harness.put_dungeon(OTHER_DUNGEON);
         assert_eq!(harness.call(), ["-1"]);
 

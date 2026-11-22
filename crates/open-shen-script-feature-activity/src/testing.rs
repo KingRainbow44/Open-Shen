@@ -1,30 +1,40 @@
-//! A world from the real plugins, a summer and a mist trial activity, group 7 loaded, a probe.
+//! A world from the real plugins, the activities under test, group 7 loaded, a probe.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ExhibitionId;
 use open_shen_feature_activity::exhibition::{self, ExhibitionValue};
-use open_shen_feature_activity::{RawActivityEntry, apply_calendar};
+use open_shen_feature_activity::{ActivityDungeon, RawActivityEntry, apply_calendar};
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::Packet;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
     AbilityTables, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables, AvatarTables,
-    DropTables, DungeonChallengeRow, DungeonRow, DungeonTables, GalleryRow, ItemTables,
-    NewActivityRow, NewActivityType, QuestTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, TreasureSeelieRegionRow, TypeName, WeaponTables,
+    ChallengeDifficulty, DropTables, DungeonChallengeRow, DungeonRow, DungeonTables,
+    EffigyChallengeRow, EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
+    EffigyV2DifficultyRow, EffigyV2LevelRow, GadgetRow, GadgetTables, GalleryRow, ItemTables,
+    MonsterRow, MonsterTables, NewActivityRow, NewActivityType, NpcTables, QuestTables,
+    ResourcePack, SceneRow, SceneTables, SlabCampRow, SlabConditionRow, SlabConditionType,
+    SlabOneoffDungeonRow, SlabTables, Table as ResourceTable, TreasureSeelieRegionRow, TypeName,
+    WeaponTables,
 };
 use open_shen_types::{
-    DungeonId, EntityCategory, GroupId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    ConfigId, DungeonId, EntityCategory, GadgetId, GroupId, MonsterId, RewardId, SceneId,
+    SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_dungeon::{DungeonDef, DungeonScene};
+use open_shen_world_gadget::Monster;
+use open_shen_world_group::api::member;
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::GroupOrigin;
+use open_shen_world_group::group::{GroupMembers, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, UnloadReason, load_group, unload_group};
+use open_shen_world_group::pool_tide::{FromMonsterPool, load_monster_pools};
 use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
 use open_shen_world_group::{ScriptInputs, VmInstallers};
 use open_shen_world_play::gallery::{self, GalleryId};
@@ -49,7 +59,6 @@ pub(crate) const HOUR_MS: u64 = 3_600_000;
 pub(crate) const SEELIE_DAY: u32 = 3;
 /// A `MISTTRIAL` whose schedule has a level row for `MIST_DUNGEON` only.
 pub(crate) const MIST_TRIAL: u32 = 5022;
-pub(crate) const MIST_SCHEDULE: u32 = 5_022_001;
 pub(crate) const MIST_DUNGEON: DungeonId = DungeonId(7100);
 pub(crate) const OTHER_DUNGEON: DungeonId = DungeonId(7101);
 pub(crate) const MIST_KEY: &str = "SGV_ABILITY_Mist_Level";
@@ -59,6 +68,33 @@ pub(crate) const GALLERY: u32 = 70_001;
 const CHALLENGE: u32 = 1;
 const GROUP: GroupId = GroupId(7);
 const SCENE: SceneId = SceneId(3);
+
+pub(crate) const EFFIGY: u32 = 5014;
+pub(crate) const SLAB: u32 = 2004;
+pub(crate) const EFFIGY_CHALLENGE: u32 = 1;
+pub(crate) const EFFIGY_DUNGEON: DungeonId = DungeonId(4030);
+/// 300 seconds.
+pub(crate) const TIME_PICK: u32 = 21;
+/// `MONSTER_AFFIX` on `POOL`.
+pub(crate) const MONSTER_PICK: u32 = 58;
+pub(crate) const MONSTER_AFFIX: u32 = 5014;
+/// One tag 2 monster; group 7 has two tag 2 points and a tag 3 one between them.
+pub(crate) const POOL: u32 = 15_007;
+pub(crate) const FIRST_POINT: u32 = 50;
+pub(crate) const SECOND_POINT: u32 = 52;
+const POOL_MONSTER: MonsterId = MonsterId(26_050_501);
+pub(crate) const V2_CHALLENGE_DUNGEON: DungeonId = DungeonId(4048);
+pub(crate) const V2_NORMAL_DUNGEON: DungeonId = DungeonId(4052);
+pub(crate) const LOOP_DUNGEON: DungeonId = DungeonId(7223);
+/// 600 seconds.
+pub(crate) const SLAB_LIMIT_PICK: u32 = 1;
+/// Group 7's camp gadget, in no suite.
+pub(crate) const CAMP_GADGET: u32 = 60;
+const CAMP_GADGET_ID: GadgetId = GadgetId(70_210_114);
+pub(crate) const CAMP_REWARD: u32 = 3_031_008;
+pub(crate) const ONEOFF_DUNGEON: DungeonId = DungeonId(7201);
+pub(crate) const ONEOFF_REWARD: u32 = 3_015_101;
+const WEEK_MS: u64 = 7 * 24 * HOUR_MS;
 
 const SCENE_3: &str = "
 scene_config = {
@@ -80,14 +116,26 @@ triggers = { { config_id = 100, name = \"call\", event = EventType.EVENT_LUA_NOT
     action = \"action_call\", trigger_count = 0 },
   { config_id = 101, name = \"fail\", event = EventType.EVENT_CHALLENGE_FAIL, source = \"\",
     action = \"action_call\", trigger_count = 0 } }
+gadgets = { { config_id = 60, gadget_id = 70210114, pos = { x = 150, y = 0, z = 150 },
+    rot = { x = 0, y = 0, z = 0 }, level = 1 } }
+points = {
+    { config_id = 52, pos = { x = 152, y = 0, z = 150 }, rot = { x = 0, y = 0, z = 0 }, tag = 2 },
+    { config_id = 51, pos = { x = 151, y = 0, z = 150 }, rot = { x = 0, y = 0, z = 0 }, tag = 3 },
+    { config_id = 50, pos = { x = 150, y = 0, z = 150 }, rot = { x = 0, y = 0, z = 0 }, tag = 2 },
+}
 init_config = { suite = 1 }
 suites = { { triggers = { \"call\", \"fail\" }, rand_weight = 100 } }
 ";
+
+const POOLS: &str = "pools = { { pool_id = 15007, monsters = {
+    { config_id = 15007001, monster_id = 26050501, tag = 2, pos = { x = 0, y = 0, z = 0 },
+      rot = { x = 0, y = 0, z = 0 }, level = 1, affix = { 9 } } } } }";
 
 const MEET: VisionContext = VisionContext {
     kind: VisionType::MEET,
     param: 0,
 };
+
 const GROUP_8: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }";
 
 /// What `Record(context, value)` wrote, each value through `tostring`.
@@ -154,27 +202,120 @@ fn activities() -> ActivityTables {
         chest_group_id,
     };
     let regions = vec![region(1, 5, GroupId(99)), region(2, SEELIE_DAY, GROUP)];
-    let mist_trial = NewActivityRow {
-        activity_id: MIST_TRIAL,
-        activity_type: TypeName::Known(NewActivityType::Misttrial),
+    let kind = |activity_id, activity_type| NewActivityRow {
+        activity_id,
+        activity_type: TypeName::Known(activity_type),
         ..NewActivityRow::default()
     };
+    let activities = vec![
+        summer,
+        kind(EFFIGY, NewActivityType::Effigy),
+        kind(SLAB, NewActivityType::ChannelerSlab),
+        kind(MIST_TRIAL, NewActivityType::Misttrial),
+    ];
     let level = ActivityMistTrialLevelRow {
         id: 16,
-        schedule_id: MIST_SCHEDULE,
+        schedule_id: MIST_TRIAL * 1000 + 1,
         dungeon_id: MIST_DUNGEON,
         server_global_value_key: MIST_KEY.to_owned(),
     };
     ActivityTables {
-        activities: ResourceTable::from_rows("activities", vec![summer, mist_trial]).unwrap(),
+        activities: ResourceTable::from_rows("activities", activities).unwrap(),
         mist_trial_levels: ResourceTable::from_rows("mist trial levels", vec![level]).unwrap(),
         push_tips: ResourceTable::from_rows("push tips", vec![tip]).unwrap(),
         treasure_seelie_regions: ResourceTable::from_rows("regions", regions).unwrap(),
+        effigy: effigy_tables(),
+        slab: slab_tables(),
         ..ActivityTables::default()
     }
 }
 
-fn dungeons() -> DungeonTables {
+fn effigy_tables() -> EffigyTables {
+    let challenge = EffigyChallengeRow {
+        id: EFFIGY_CHALLENGE,
+        day_index: 1,
+        dungeon_id: EFFIGY_DUNGEON,
+        conditions: vec![TIME_PICK, MONSTER_PICK],
+    };
+    let difficulty = EffigyDifficultyRow {
+        id: 3,
+        challenge_id: EFFIGY_CHALLENGE,
+        difficulty: ChallengeDifficulty::Hard,
+        monster_level: 69,
+    };
+    let condition = |id, condition_type, condition_param1, pools: &[u32]| EffigyConditionRow {
+        id,
+        condition_type,
+        condition_param1,
+        condition_param2: pools.to_vec(),
+        exclusive_id: 0,
+    };
+    let conditions = vec![
+        condition(TIME_PICK, EffigyConditionType::TimeLimit, 300, &[]),
+        condition(
+            MONSTER_PICK,
+            EffigyConditionType::MonsterConfig,
+            MONSTER_AFFIX,
+            &[POOL],
+        ),
+    ];
+    let level = EffigyV2LevelRow {
+        id: 1,
+        day_index: 1,
+        normal_dungeon_id: V2_NORMAL_DUNGEON,
+        challenge_dungeon_id: V2_CHALLENGE_DUNGEON,
+        challenge_skill_id_list: vec![11],
+    };
+    let difficulties = (1..=4).map(|id| EffigyV2DifficultyRow { id }).collect();
+    EffigyTables {
+        challenges: ResourceTable::from_rows("challenges", vec![challenge]).unwrap(),
+        difficulties: ResourceTable::from_rows("difficulties", vec![difficulty]).unwrap(),
+        conditions: ResourceTable::from_rows("conditions", conditions).unwrap(),
+        v2_levels: ResourceTable::from_rows("v2 levels", vec![level]).unwrap(),
+        v2_difficulties: ResourceTable::from_rows("v2 difficulties", difficulties).unwrap(),
+    }
+}
+
+fn slab_tables() -> SlabTables {
+    let limit = SlabConditionRow {
+        id: SLAB_LIMIT_PICK,
+        condition_type: SlabConditionType::Limit,
+        condition_param1: 600,
+        exclusive_id: 1,
+    };
+    let camp = SlabCampRow {
+        id: 33,
+        group_id: GROUP,
+        reward_id: RewardId(CAMP_REWARD),
+    };
+    let oneoff = SlabOneoffDungeonRow {
+        dungeon_id: ONEOFF_DUNGEON,
+        reward_id: RewardId(ONEOFF_REWARD),
+    };
+    SlabTables {
+        loop_conditions: ResourceTable::from_rows("loop conditions", vec![limit]).unwrap(),
+        camps: ResourceTable::from_rows("camps", vec![camp]).unwrap(),
+        oneoff_dungeons: ResourceTable::from_rows("one-offs", vec![oneoff]).unwrap(),
+        ..SlabTables::default()
+    }
+}
+
+fn dungeon_tables() -> DungeonTables {
+    let dungeon = |id, dungeon_type: &str| DungeonRow {
+        id,
+        scene_id: SCENE,
+        dungeon_type: dungeon_type.to_owned(),
+        ..DungeonRow::default()
+    };
+    let dungeons = vec![
+        dungeon(EFFIGY_DUNGEON, "DUNGEON_EFFIGY"),
+        dungeon(V2_CHALLENGE_DUNGEON, "DUNGEON_EFFIGY_CHALLENGE_V2"),
+        dungeon(V2_NORMAL_DUNGEON, "DUNGEON_EFFIGY_CHALLENGE_V2"),
+        dungeon(ONEOFF_DUNGEON, "DUNGEON_CHANNELLER_SLAB_ONE_OFF"),
+        dungeon(LOOP_DUNGEON, "DUNGEON_CHANNELLER_SLAB_LOOP"),
+        dungeon(MIST_DUNGEON, ""),
+        dungeon(OTHER_DUNGEON, ""),
+    ];
     let gallery = GalleryRow {
         id: GALLERY,
         gallery_type: "GALLERY_TYPE_GENERAL".to_owned(),
@@ -187,12 +328,6 @@ fn dungeons() -> DungeonTables {
         challenge_type: "CHALLENGE_KILL_COUNT".to_owned(),
         ..DungeonChallengeRow::default()
     };
-    let dungeon = |id| DungeonRow {
-        id,
-        scene_id: SCENE,
-        ..DungeonRow::default()
-    };
-    let dungeons = vec![dungeon(MIST_DUNGEON), dungeon(OTHER_DUNGEON)];
     DungeonTables {
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", dungeons).unwrap(),
         galleries: ResourceTable::from_rows("galleries", vec![gallery]).unwrap(),
@@ -210,7 +345,27 @@ fn pack() -> ResourcePack {
     pack.set_quest(QuestTables::default());
     pack.set_drops(DropTables::default());
     pack.set_activity(activities());
-    pack.set_dungeon(dungeons());
+    pack.set_dungeon(dungeon_tables());
+    let camp = GadgetRow {
+        id: CAMP_GADGET_ID,
+        gadget_type: "GeneralRewardPoint".to_owned(),
+        ..GadgetRow::default()
+    };
+    pack.set_gadget(GadgetTables {
+        gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", vec![camp]).unwrap(),
+        ..GadgetTables::default()
+    });
+    let monster = MonsterRow {
+        id: POOL_MONSTER,
+        monster_type: "MONSTER_BOSS".to_owned(),
+        equips: vec![GadgetId(0), GadgetId(0)],
+        ..MonsterRow::default()
+    };
+    pack.set_monster(MonsterTables {
+        monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", vec![monster]).unwrap(),
+        ..MonsterTables::default()
+    });
+    pack.set_npc(NpcTables::default());
     let scene = SceneRow {
         id: SCENE,
         scene_type: SceneType::World,
@@ -233,6 +388,7 @@ fn sources(call: &str) -> Vec<(String, Vec<u8>)> {
             "replacements = {}".to_owned(),
         ),
         ("Scene/3/scene3_group7.lua", group),
+        ("Scene/3/scene3_monster.pool.lua", POOLS.to_owned()),
         ("Scene/3/scene3_group8.lua", GROUP_8.to_owned()),
     ]
     .into_iter()
@@ -247,6 +403,7 @@ pub(crate) struct Harness {
     pub scene: Entity,
     pub group: Entity,
     revision: u64,
+    entries: BTreeMap<u32, RawActivityEntry>,
 }
 
 impl Harness {
@@ -260,6 +417,7 @@ impl Harness {
         let levels = MemberLevels::default();
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[SCENE], &levels, &table(), &config);
+        let pools = load_monster_pools(&mut startup);
         let inputs = ScriptInputs {
             cache,
             limits: VmLimits::default(),
@@ -289,6 +447,7 @@ impl Harness {
             world.insert_resource(config);
             world.insert_resource(Log::default());
             world.insert_resource(SceneLayouts(Arc::new([(SCENE, layout)].into())));
+            world.insert_resource(pools.clone());
         });
 
         let mut world = parts.world;
@@ -309,6 +468,7 @@ impl Harness {
             scene,
             group,
             revision: 0,
+            entries: BTreeMap::new(),
         };
         harness.settle();
 
@@ -317,30 +477,89 @@ impl Harness {
 
     /// Schedule `SCHEDULE` of `SUMMER` from `begin` to `end`, as an operator entry.
     pub fn schedule(&mut self, begin: UnixMillis, end: UnixMillis) {
-        self.apply_entry(SCHEDULE, SUMMER, begin, end);
+        self.put_entry(SCHEDULE, SUMMER, begin, end);
     }
 
-    /// `MIST_SCHEDULE` of `MIST_TRIAL`, opening from `BEGIN` for a day; it replaces any other.
-    pub fn schedule_mist_trial(&mut self) {
-        let end = UnixMillis(BEGIN.0 + 24 * HOUR_MS);
-        self.apply_entry(MIST_SCHEDULE, MIST_TRIAL, BEGIN, end);
+    /// `activity` open for a week from `BEGIN`, as schedule `activity * 1000 + 1`.
+    pub fn open(&mut self, activity: u32) {
+        let end = UnixMillis(BEGIN.0 + WEEK_MS);
+        self.put_entry(activity * 1000 + 1, activity, BEGIN, end);
     }
 
-    /// Makes group 7's scene an instance of `dungeon`, owned by the owner.
+    pub fn close(&mut self, activity: u32) {
+        self.entries.remove(&(activity * 1000 + 1));
+        self.apply();
+    }
+
+    fn put_entry(&mut self, id: u32, activity: u32, begin: UnixMillis, end: UnixMillis) {
+        let entry = RawActivityEntry {
+            id,
+            ref_id: activity,
+            begin,
+            end,
+            conditions: Vec::new(),
+            payload: Vec::new(),
+        };
+        self.entries.insert(id, entry);
+        self.apply();
+    }
+
+    fn apply(&mut self) {
+        self.revision += 1;
+        let entries = self.entries.values().cloned().collect::<Vec<_>>();
+        apply_calendar(&mut self.world, self.revision, entries);
+        self.settle();
+        self.world.resource_mut::<Outbox>().take();
+    }
+
+    /// Makes group 7's scene `dungeon`'s instance.
     pub fn put_dungeon(&mut self, dungeon: DungeonId) {
         let def = DungeonDef::resolve(self.world.resource::<GameData>(), dungeon).unwrap();
         let instance = DungeonScene::new(def, OWNER, None);
         self.world.entity_mut(self.scene).insert(instance);
     }
 
-    /// Puts the owner in group 7's scene with a team entity, which it returns.
-    pub fn enter_owner(&mut self) -> Entity {
-        let player = self.world.resource::<PlayerIndex>().get(OWNER).unwrap();
-        self.world.entity_mut(player).insert(ScenePresence {
+    pub fn put_context(&mut self, context: ActivityDungeon) {
+        self.world.entity_mut(self.scene).insert(context);
+    }
+
+    /// Group 7's pool monsters by config id, with their affixes.
+    pub fn pool_monsters(&self) -> Vec<(ConfigId, Vec<u32>)> {
+        let members = self.world.get::<GroupMembers>(self.group).unwrap();
+        let monsters = members.of_kind(MemberKind::Monster);
+        let pooled =
+            monsters.filter(|(_, monster)| self.world.get::<FromMonsterPool>(*monster).is_some());
+        pooled
+            .map(|(config, monster)| {
+                let affixes = self.world.get::<Monster>(monster).unwrap().affixes.clone();
+                (config, affixes)
+            })
+            .collect()
+    }
+
+    pub fn member_gadget(&self, config: u32) -> Option<Entity> {
+        member(
+            &self.world,
+            self.group,
+            MemberKind::Gadget,
+            ConfigId(config),
+        )
+    }
+
+    /// Stands the owner in scene 3, as official `Scene::findPlayer` needs.
+    pub fn enter_scene(&mut self) {
+        let presence = ScenePresence {
             scene: self.scene,
             scene_id: SCENE,
             kind: SceneKind::BigWorld,
-        });
+        };
+        let owner = self.owner();
+        self.world.entity_mut(owner).insert(presence);
+    }
+
+    /// Stands the owner in scene 3 with a team entity, which it returns.
+    pub fn enter_owner(&mut self) -> Entity {
+        self.enter_scene();
         let spec = SpawnSpec {
             scene: self.scene,
             category: EntityCategory::Team,
@@ -355,32 +574,6 @@ impl Harness {
             .insert((TeamEntity { owner: OWNER }, PlayerOwned(OWNER)));
 
         team
-    }
-
-    fn apply_entry(&mut self, id: u32, ref_id: u32, begin: UnixMillis, end: UnixMillis) {
-        let entry = RawActivityEntry {
-            id,
-            ref_id,
-            begin,
-            end,
-            conditions: Vec::new(),
-            payload: Vec::new(),
-        };
-        self.revision += 1;
-        apply_calendar(&mut self.world, self.revision, [entry]);
-        self.settle();
-        self.world.resource_mut::<Outbox>().take();
-    }
-
-    /// Stands the owner in scene 3, as official `Scene::findPlayer` needs.
-    pub fn enter_scene(&mut self) {
-        let presence = ScenePresence {
-            scene: self.scene,
-            scene_id: SCENE,
-            kind: SceneKind::BigWorld,
-        };
-        let owner = self.owner();
-        self.world.entity_mut(owner).insert(presence);
     }
 
     pub fn leave_scene(&mut self) {

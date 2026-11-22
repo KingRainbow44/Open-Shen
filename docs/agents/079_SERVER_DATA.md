@@ -87,6 +87,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/script-gadget-play-bindings`).
 - [11-22-2026] (00:20:00) The group link bundle server fields entry (017, 053 and 069,
   `feat/script-group-link-bindings`).
+- [11-21-2026] (23:55:14) Batch 9 (effigy and channeller slab bindings, 053 and 062) met no
+  server-only data: the effigy, V2 and slab tables, the monster pools and the dungeon level
+  configs are all in the pack. The V2 overall table's scrambled highest difficulty and the 7.2
+  slab loop difficulty rows (loop dungeons 5 to 7 only) are client data, noted in 017 and 062.
 - [11-22-2026] (03:06:21) The gallery and activity ability groups entry (044 and 051,
   `feat/script-gallery-ability-bindings`).
 
