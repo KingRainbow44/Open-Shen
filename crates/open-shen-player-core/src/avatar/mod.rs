@@ -30,8 +30,9 @@ pub use fetter::AvatarFetter;
 pub use info::{WorldAvatarView, avatar_data_notify, avatar_info, level_prop_pair, notify_all};
 pub(crate) use info::{scene_relic, scene_weapon, write_scene_info};
 pub use level::{
-    AvatarExpOutcome, PromotePlan, TakenPromoteRewards, UpgradePlan, add_exp, check_promote,
-    check_upgrade, max_level, promote, take_promote_reward, upgrade, upgrade_in_order,
+    AvatarExpOutcome, ExtraLevelPlan, PromotePlan, TakenPromoteRewards, UpgradePlan, add_exp,
+    check_extra_level, check_promote, check_upgrade, extra_level, max_level, promote,
+    take_promote_reward, upgrade, upgrade_in_order,
 };
 pub(crate) use obtain::gain_from_card;
 pub use obtain::{
@@ -150,6 +151,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.login_notify(BURST_RANK, notify_all);
     registrar.on_request(level::on_avatar_promote);
     registrar.on_request(level::on_avatar_promote_get_reward);
+    registrar.on_request(level::on_avatar_extra_level_upgrade);
     registrar.on_request(skill::on_avatar_skill_upgrade);
     registrar.on_request(skill::on_unlock_avatar_talent);
     registrar.on_request(expedition::on_all_data);
