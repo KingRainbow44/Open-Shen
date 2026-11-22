@@ -1,6 +1,7 @@
 //! Official `BaseGallery` and `SceneGalleryComp`: a gallery's start, prepare, stop and progress.
 
 pub mod ability;
+pub mod char_amusement;
 pub mod coin_collect;
 pub mod handball;
 pub mod kinds;
@@ -76,8 +77,9 @@ impl GalleryStage {
 }
 
 /// Base `GalleryStopReason`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StopReason {
+    #[default]
     None,
     TimeUp,
     ClientInterrupt,

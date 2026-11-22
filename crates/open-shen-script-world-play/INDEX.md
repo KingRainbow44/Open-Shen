@@ -21,8 +21,8 @@ functions, bound into the core's `ScriptLib` through `open-shen-script`'s bindin
 - `src/gallery.rs`: `StartGallery`, `SetPlayerStartGallery` (a uid set of at most four),
   `StopGallery` (`is_fail` the interrupt flag),
   `StopGalleryByReason`, `IsGalleryStart`, the progress inits, add, set and get,
-  `SetGalleryRevivePoint`, `UpdatePlayerGalleryScore`, `GetGalleryUidList` and
-  `GetGalleryTransaction`, each finding its gallery in the frame's scene.
+  `SetGalleryRevivePoint`, `UpdatePlayerGalleryScore` (whole numbers and booleans by key),
+  `GetGalleryUidList` and `GetGalleryTransaction`, each finding its gallery in the frame's scene.
   - [ ] **In-game:** start sub-quest 7221003 (quest 72210) by group 133217160 (scene 3, near
     x -4739, z -3708); the server sends `GalleryStartNotify` for gallery 9001 and logs no
     "ScriptLib.StartGallery is not bound" line, and the challenge's success or failure sends
@@ -46,8 +46,8 @@ functions, bound into the core's `ScriptLib` through `open-shen-script`'s bindin
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1`; in
     dungeon 5311 (scene 51008) group 251008007 inits play 1 with no
     "ScriptLib.InitSceneMultistagePlay" line in the server log, the wait stage `WaitStage_1`
-    starts with a 40 second countdown, and the football minigame (gallery 28009) target reads
-    35 alone.
+    starts with a 40 second countdown, and after it the football minigame (gallery 28009) HUD
+    reads "Goals Scored: 0/35" alone.
 - `src/seal.rs`: `StartSealBattle` on a seal gadget of the frame's own group, the table read as
   official `createBattle` (a missing `battle_type` is keep alive).
   - [ ] **In-game:** `prop player_world_level 0` (the wave of group 133001275 then spawns at
@@ -59,8 +59,8 @@ functions, bound into the core's `ScriptLib` through `open-shen-script`'s bindin
     10 and radius 18, the monsters spawn, and it ends at its 100 s limit, but the client showed
     no radius, count or timer; kills not tried, the world level had lifted the wave to 84.)
 - `src/testing.rs`: Test harness: the owner in scene 3, control group 9 with a seal gadget, a
-  plain gadget and revive point 901, six gallery rows (general, luminance stone, another scene,
-  handball, coin collect, instable spray), the general row's four ability group lists and their
+  plain gadget and revive point 901, seven gallery rows (general, luminance stone, another
+  scene, handball, coin collect, instable spray, char amusement football), the general row's four ability group lists and their
   groups, two coin collect skills and one instable spray buff, char amusement stage 1 with its
   three levels and `put_amusement_context`, the multistage stage event probes and the `Record`
   probe.

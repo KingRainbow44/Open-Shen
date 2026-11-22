@@ -61,6 +61,8 @@ pub(crate) const LUMINANCE: GalleryId = GalleryId(19001);
 pub(crate) const PREPARED_LUMINANCE: GalleryId = GalleryId(19002);
 /// Scene 3, a handball target marker with no duration, as 7.2's 9001.
 pub(crate) const HANDBALL: GalleryId = GalleryId(9001);
+/// Scene 3, char amusement level 9's football gallery.
+pub(crate) const FOOTBALL: GalleryId = GalleryId(28009);
 /// `TIMED`'s `abilityGroupList`.
 pub(crate) const START_GROUP: &str = "AbilityGroup_Test_Start";
 /// `TIMED`'s `teamAbilityGroupList`.
@@ -72,7 +74,7 @@ pub(crate) const TEAM_PICK: &str = "AbilityGroup_Test_TeamPick";
 const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
-/// Group 9 records every gallery, seal and multistage event with its params, and holds the seal gadget.
+/// Group 9 records gallery, seal and multistage events with params; holds the seal gadget.
 const CONTROL_SCRIPT: &str = r#"
 gadgets = { { config_id = 91, gadget_id = 70210001, pos = { x = 10, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 } }
 points = { { config_id = 901, pos = { x = 30, y = 5, z = 40 }, rot = { x = 0, y = 180, z = 0 } } }
@@ -232,6 +234,7 @@ fn galleries() -> Vec<GalleryRow> {
         },
         luminance(LUMINANCE),
         row(HANDBALL, "GALLERY_TYPE_HANDBALL", BIG_WORLD),
+        row(FOOTBALL, "GALLERY_TYPE_CHAR_AMUSE_FOOT_BALL", BIG_WORLD),
     ]
 }
 

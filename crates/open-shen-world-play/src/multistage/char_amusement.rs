@@ -18,6 +18,7 @@ use tracing::warn;
 
 use super::{MultistagePlay, SceneMultistagePlays};
 use crate::error::PlayError;
+use crate::gallery::StopReason;
 
 /// Official `data::MultistageStageType` codes the kind reads.
 pub const IDLE: u32 = 3;
@@ -143,6 +144,8 @@ pub struct CharAmusementPlay {
     pub score: u32,
     /// Avatar ids of each uid's trial avatars.
     pub avatars: BTreeMap<Uid, Vec<u32>>,
+    /// The last gallery stop's; official reads it only for its logs.
+    pub stop_reason: StopReason,
     preview_entered: BTreeSet<Uid>,
 }
 
@@ -227,6 +230,7 @@ pub(super) fn on_stage_start(world: &mut World, play: Entity) {
         GALLERY => {
             if let Some(mut held) = world.get_mut::<CharAmusementPlay>(play) {
                 held.score = 0;
+                held.stop_reason = StopReason::None;
             }
         }
         _ => {}
@@ -314,6 +318,21 @@ pub fn add_score(world: &mut World, play: Entity, score: u32) -> bool {
     };
     held.score = held.score.saturating_add(score);
     true
+}
+
+/// Official `CharAmusementCommonGallery::onStop`: the scene's first char amusement play.
+pub(crate) fn on_gallery_stop(world: &mut World, scene: Entity, reason: StopReason) {
+    let Some(plays) = world.get::<SceneMultistagePlays>(scene) else {
+        return;
+    };
+    let first = plays
+        .0
+        .values()
+        .copied()
+        .find(|play| world.get::<CharAmusementPlay>(*play).is_some());
+    if let Some(mut held) = first.and_then(|play| world.get_mut::<CharAmusementPlay>(play)) {
+        held.stop_reason = reason;
+    }
 }
 
 /// Official `switchTeam`'s checks; lending the trial avatars is not built.
