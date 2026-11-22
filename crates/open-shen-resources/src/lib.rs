@@ -140,6 +140,7 @@ pub use excel::gcg::{
     GcgSkillRow, GcgSkillTag, GcgTables, GcgWorldLevelRow,
 };
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
+pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};
 pub use excel::home::{
     DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, FurnitureMakeRow,
     HomeAnimalRow, HomeAreaComfortRow, HomeComfortLevelRow, HomeEventRow, HomeEventType,

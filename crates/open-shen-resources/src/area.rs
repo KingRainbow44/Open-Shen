@@ -48,6 +48,7 @@ use crate::excel::gadget::{
     GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
 };
 use crate::excel::gallery::GalleryRow;
+use crate::excel::group_link::{GroupLinksBundleRewardRow, GroupLinksBundleRow};
 use crate::excel::hunting::{
     HuntingGroupRow, HuntingMonsterRow, HuntingRefreshRow, HuntingRegionRow,
 };
@@ -195,6 +196,8 @@ const BLOSSOM_REFRESH_EXCEL: &str = "ExcelBinOutput/BlossomRefreshExcelConfigDat
 const BLOSSOM_SECTION_ORDER_EXCEL: &str = "ExcelBinOutput/BlossomSectionOrderExcelConfigData.json";
 const CITY_LEVELUP_EXCEL: &str = "ExcelBinOutput/CityLevelupConfigData.json";
 const EXPLORE_AREA_TOTAL_EXCEL: &str = "ExcelBinOutput/ExploreAreaTotalExpExcelConfigData.json";
+const GROUP_LINK_BUNDLE_EXCEL: &str = "ExcelBinOutput/GroupLinksBundleExcelConfigData.json";
+const GROUP_LINK_REWARD_EXCEL: &str = "ExcelBinOutput/GroupLinksBundleRewardExcelConfigData.json";
 const HUNTING_GROUP_EXCEL: &str = "ExcelBinOutput/HuntingGroupInfoExcelConfigData.json";
 const HUNTING_MONSTER_EXCEL: &str = "ExcelBinOutput/HuntingMonsterExcelConfigData.json";
 const HUNTING_REFRESH_EXCEL: &str = "ExcelBinOutput/HuntingRefreshExcelConfigData.json";
@@ -541,6 +544,9 @@ pub struct ExplorationTables {
     /// Keyed by city and level.
     pub city_levelups: Table<CityLevelupRow>,
     pub explore_totals: Table<ExploreAreaTotalRow>,
+    pub group_link_bundles: Table<GroupLinksBundleRow>,
+    /// Keyed by the bundle row's `reward_id`.
+    pub group_link_rewards: Table<GroupLinksBundleRewardRow>,
     pub hunting_groups: Table<HuntingGroupRow>,
     pub hunting_monsters: Table<HuntingMonsterRow>,
     pub hunting_refreshes: Table<HuntingRefreshRow>,
@@ -1267,6 +1273,8 @@ impl ExplorationTables {
             revise_level_grows: load.read_table(REVISE_LEVEL_GROW_EXCEL),
             city_levelups: load.read_table(CITY_LEVELUP_EXCEL),
             explore_totals: load.read_table(EXPLORE_AREA_TOTAL_EXCEL),
+            group_link_bundles: load.read_table(GROUP_LINK_BUNDLE_EXCEL),
+            group_link_rewards: load.read_table(GROUP_LINK_REWARD_EXCEL),
             hunting_groups: load.read_table(HUNTING_GROUP_EXCEL),
             hunting_monsters: load.read_table(HUNTING_MONSTER_EXCEL),
             hunting_refreshes: load.read_table(HUNTING_REFRESH_EXCEL),
@@ -1304,6 +1312,8 @@ impl ExplorationTables {
             self.revise_level_grows.len(),
             self.city_levelups.len(),
             self.explore_totals.len(),
+            self.group_link_bundles.len(),
+            self.group_link_rewards.len(),
             self.hunting_groups.len(),
             self.hunting_monsters.len(),
             self.hunting_refreshes.len(),
