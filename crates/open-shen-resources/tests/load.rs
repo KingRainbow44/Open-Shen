@@ -3086,17 +3086,6 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
     assert_eq!(camp.refresh_type_vec, [1, 3]);
     let chest = |id| tables.blossom_chests.get(id).unwrap();
     assert_eq!(chest(1).resin, 20);
-    let chest_gadgets = (
-        chest(1).chest_gadget_id,
-        chest(2).chest_gadget_id,
-        chest(3).chest_gadget_id,
-    );
-    let expected = (
-        GadgetId(70_210_109),
-        GadgetId(70_210_110),
-        GadgetId(70_210_113),
-    );
-    assert_eq!(chest_gadgets, expected);
     assert_eq!(tables.revise_level_grows.get(1).unwrap().grade.len(), 10);
 
     assert_eq!(tables.reputation_requests.len(), 141);

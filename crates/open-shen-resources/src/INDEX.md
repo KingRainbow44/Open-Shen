@@ -155,8 +155,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/exploration.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,
   `BlossomRefreshCond`s without padding, `BlossomRefreshType` with its 3.4 code,
   `BlossomRewardType`), `BlossomCampRow`, `BlossomOpenRow`, `BlossomSectionOrderRow`,
-  `BlossomChestRow` (resin under `FLMNDHDGGPC`, the chest gadget under `KDINCOCNHKF`, and its
-  refresh type), `ReviseLevelGrowRow`,
+  `BlossomChestRow` (resin under `FLMNDHDGGPC`, its refresh type, and a chest gadget left 0
+  until 7.2's key is verified), `ReviseLevelGrowRow`,
   `CityLevelupRow` (`WorldAreaAction`s without padding),
   `OfferingLevelRow` (`OfferingActionType`), `OfferingVersionRow`, `OfferingOpenStateRow`
   (`OfferingMaxLevelLimit`), `ExploreAreaTotalRow` (with `reputationRatio`),

@@ -247,8 +247,7 @@ pub struct BlossomChestRow {
     /// Original Resin; absent on the free chests.
     #[serde(rename = "FLMNDHDGGPC")]
     pub resin: u32,
-    /// Values match AstaPS-Resource's `chest_gadget_id`: 70210109 Mora, 70210110 EXP.
-    #[serde(rename = "KDINCOCNHKF")]
+    /// 0 on 7.2 rows until the client confirms its obfuscated key; 0 keeps the script's gadget.
     pub chest_gadget_id: GadgetId,
     #[serde(rename = "refreshType")]
     pub refresh_type: BlossomRefreshType,
@@ -794,7 +793,7 @@ mod tests {
     }
 
     #[test]
-    fn a_blossom_chest_row_reads_resin_from_its_obfuscated_key() {
+    fn a_blossom_chest_row_reads_resin_but_not_the_unverified_chest_gadget_key() {
         let row: BlossomChestRow = serde_json::from_str(
             r#"{"FLMNDHDGGPC": 20, "KDINCOCNHKF": 70210109, "OGBBGBPONGK": 1, "id": 1,
                 "refreshType": "BLOSSOM_REFRESH_SCOIN"}"#,
@@ -802,6 +801,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(row.resin, 20);
+        assert_eq!(row.chest_gadget_id, GadgetId(0));
         assert_eq!(row.refresh_type, BlossomRefreshType::Scoin);
     }
 
