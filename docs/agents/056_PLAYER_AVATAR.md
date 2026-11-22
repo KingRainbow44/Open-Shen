@@ -1836,3 +1836,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   friendship refresh, the five events), levels 95 to 100 (the `AvatarInfo` field is unrecovered, 009
   open question 3), `mirror.rs` (no caller or 057 and 062 contract yet), and the in-game items and
   full gate task. Docs only.
+- [11-22-2026] (17:42:19) From 057 (`feat/player-core-team-override-stack`): 057 has no team
+  override stack, as official 3.4 has none, so a mirror reaches a team through 057's
+  `specified::set_scene_team`, not `OverrideSource::Activity` or `Quest`; `write_active` does not
+  resolve mirrors yet, which the first kind that fields one adds.

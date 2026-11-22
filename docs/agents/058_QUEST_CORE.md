@@ -1350,3 +1350,7 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   ticked (`src/open-shen-game/src/console/frontend.rs`, `src/open-shen-admin/src/convert.rs`). Left
   open: `random.rs` and `scripts.rs` (open questions 3 and 4), and the `Spawned` hook's dynamic
   group re-registration. Docs only.
+- [11-22-2026] (17:42:19) From 057 (`feat/player-core-team-override-stack`): 057 has no team
+  override stack (official 3.4 has none), so "Lent avatars" above cannot use `team::push_override`
+  or `team::pop_override`; a quest mirror team needs its own design once
+  `LOCK_MIRROR_AVATAR_TEAM` is recovered.
