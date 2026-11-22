@@ -3264,3 +3264,21 @@ fn the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data
         "SGV_ELEC_BUFF"
     );
 }
+
+#[test]
+fn the_real_pack_expedition_challenges_unlock_a_day_apart() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let challenges = &resources.activity().expedition_challenges;
+    assert_eq!(challenges.len(), 7);
+    let first = challenges.get(1).unwrap();
+    assert_eq!(
+        (first.group_id, first.unlock_time, first.reward_id),
+        (GroupId(133209058), 0, RewardId(3007401))
+    );
+    assert_eq!(challenges.get(7).unwrap().unlock_time, 144);
+}

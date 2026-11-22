@@ -18,6 +18,7 @@ const TREASURE_SEELIE_REGION_EXCEL: &str =
     "ExcelBinOutput/TreasureSeelieRegionExcelConfigData.json";
 const COIN_COLLECT_SKILL_EXCEL: &str = "ExcelBinOutput/CoinCollectSkillExcelConfigData.json";
 const INSTABLE_SPRAY_BUFF_EXCEL: &str = "ExcelBinOutput/InstableSprayBuffExcelConfigData.json";
+const EXPEDITION_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ExpeditionChallengeExcelConfigData.json";
 
 macro_rules! new_activity_enum {
     (
@@ -410,6 +411,25 @@ impl Row for InstableSprayBuffRow {
     }
 }
 
+/// `ExpeditionChallengeExcelConfigData`, one daily challenge of the expedition activity.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExpeditionChallengeRow {
+    pub id: u32,
+    pub group_id: GroupId,
+    /// Hours after the schedule's begin; official keys the challenge by `unlock_time / 24`.
+    pub unlock_time: u32,
+    pub reward_id: RewardId,
+}
+
+impl Row for ExpeditionChallengeRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `Area::Activity`; every file is optional, and a pack without them opens no activity.
 #[derive(Debug, Default)]
 pub struct ActivityTables {
@@ -422,6 +442,7 @@ pub struct ActivityTables {
     /// Read by 051's coin collect gallery binding.
     pub coin_collect_skills: Table<CoinCollectSkillRow>,
     pub instable_spray_buffs: Table<InstableSprayBuffRow>,
+    pub expedition_challenges: Table<ExpeditionChallengeRow>,
 }
 
 impl ActivityTables {
@@ -436,6 +457,7 @@ impl ActivityTables {
             treasure_seelie_regions: table(pack, TREASURE_SEELIE_REGION_EXCEL, &mut errors),
             coin_collect_skills: table(pack, COIN_COLLECT_SKILL_EXCEL, &mut errors),
             instable_spray_buffs: table(pack, INSTABLE_SPRAY_BUFF_EXCEL, &mut errors),
+            expedition_challenges: table(pack, EXPEDITION_CHALLENGE_EXCEL, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -454,6 +476,7 @@ impl ActivityTables {
             self.treasure_seelie_regions.len(),
             self.coin_collect_skills.len(),
             self.instable_spray_buffs.len(),
+            self.expedition_challenges.len(),
         ]
     }
 }
@@ -507,6 +530,18 @@ mod tests {
             (row.cond_group, row.watchers),
             (vec![5343001], vec![15343001])
         );
+    }
+
+    #[test]
+    fn an_expedition_challenge_row_reads_its_group_unlock_hour_and_reward() {
+        let json = r#"{"centerRadius": 40, "groupId": 133209052, "id": 2,
+            "rewardChallengeIndex": 233, "rewardId": 3007402, "superElement": "1;4;5",
+            "unlockTime": 24}"#;
+
+        let row: ExpeditionChallengeRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.id, row.group_id), (2, GroupId(133209052)));
+        assert_eq!((row.unlock_time, row.reward_id), (24, RewardId(3007402)));
     }
 
     #[test]
