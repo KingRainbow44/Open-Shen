@@ -176,9 +176,9 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
    - 056_PLAYER_AVATAR: `AvatarChangeWeaponSkinReq`/`Rsp`, `AvatarWeaponSkinDataNotify`,
      `AvatarChangeTraceEffectReq`/`Rsp`, `AvatarChangeTraceEffectNotify`,
      `AvatarGainTraceEffectNotify`, `AvatarExtraLevelUpgradeReq`/`Rsp`; the new `AvatarInfo`
-     fields for the trace effect, the weapon skin and the extra level state. Names and fields
-     from the dump; which `AvatarInfo` field holds the extra level state is open question 3,
-     since batch 4 found 29 is an avatar special state bitmask, not the extra level tier. The owned trace effect list is base's existing
+     fields for the trace effect and the weapon skin. Names and fields from the dump. No
+     `AvatarInfo` field holds an extra level state: the 7.2 client reads levels 95 to 100 from
+     `PROP_LEVEL` (open question 3, settled from the client). The owned trace effect list is base's existing
      `AvatarDataNotify.owned_trails_list`, which v72 maps at 14.
    - 057_PLAYER_TEAM_PROGRESS: `AddCustomTeamReq`/`Rsp`, `RemoveCustomTeamReq`/`Rsp`, `CustomTeamListNotify`.
    - 068_FEATURE_CRAFT: `TakeAllForgeOutputReq` (no fields) and `TakeAllForgeOutputRsp`
@@ -612,10 +612,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    enum number 7.2 lacks move the enum (and every shared type using it) to base? Nothing moves
    until answered.
 3. Which `AvatarInfo` field carries the extra level state that the `AvatarExtraLevelUpgradeReq`
-   handler (056) must update? 29 is an avatar special state bitmask, the value 6735 and 28743
-   carry, not AstaPS's extra level tier; 30 is stored on the avatar with no reader recovered.
-   Agent recommendation: capture an `AvatarInfo` before and after a level break past 90 and
-   diff it. 056's extra level handler waits on this.
+   handler (056) must update? Settled from the 7.2 client (11-22-2026 progress entry): none.
+   The client's extra level check reads only `PROP_LEVEL` and `PROP_BREAK_LEVEL` with the
+   promote and extra level tables; 29 is the special state bitmask and 30 a packed animator
+   state, so 056's handler sends the level through `AvatarPropNotify` alone.
 4. Which 7.2 command, if any, is `SaveCoopDialogReq` (and its `Rsp`)? Base gives it no command id
    and batch 4 found no coop request carrying a main coop id and a dialog id. 060's handler waits
    on this. Candidate: 9800, the hangout module's one unmapped request with two uint32s (13 and
@@ -1729,3 +1729,22 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     follows. That leaves 3385 and 7857, which the static callers do not separate. A gate trace of
     opening a domain's co-op matching settles it.
   - Gap summary: 1286 of 1772 base commands have a 7.2 cmd id; 1117 base fields absent.
+- [11-22-2026] (17:40:46) `fix/proto-v72-avatar-extra-level`, from static analysis of the 7.2
+  client; settles open question 3: no `AvatarInfo` field carries the extra level state.
+  - The client's extra level check (the enhance page's choice between the extra level panel and
+    the max level panel) reads only the avatar's `PROP_LEVEL` and `PROP_BREAK_LEVEL`: the break
+    level's promote row must exist with no row above it, its `unlockMaxLevel` must be at or below
+    the level, and `AvatarExtraLevelExcelConfigData` must hold a row keyed by that level. The
+    panel then looks its cost row up by `PROP_LEVEL`; at 100 no row matches and the max level
+    panel shows.
+  - The `AvatarDataNotify` handler's per avatar copy hands 29 to the special state setter (batch
+    4) and stores 30 on a field whose other writer packs an animator state as `id << 2 | index`
+    and syncs it to the avatar's entity in a two-field message (`entity_id` 5, the value at 7);
+    37 is a `SceneWeaponInfo` list and 38 a uint32 list the copy matches against per avatar config
+    rows. None is a tier or a max level, so AstaPS's tier at 29 and max level at 30 misread both.
+  - `AvatarExtraLevelUpgradeRsp`'s handler shows the retcode's error when it is not zero, else
+    only fires the client's `AvatarExtraLevelUpNotify` event with the guid, `cur_level` and
+    `old_level`; the level itself reaches the client by `AvatarPropNotify`.
+  - The client's action reason enum holds `ActionReasonAvatarExtraLevelUpgrade` 1214 beside
+    `ActionReasonReissueAvatarExtraLevelMaterial` 1213. Base's shared `ActionReasonType` gains
+    `AVATAR_EXTRA_LEVEL_UPGRADE` 1214, lock blessed, for 056's cost.
