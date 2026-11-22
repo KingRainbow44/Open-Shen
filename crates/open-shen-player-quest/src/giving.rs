@@ -129,6 +129,7 @@ pub fn deactivate(world: &mut World, player: Entity, giving: u32) {
     };
     let told = GivingRecord {
         finished: false,
+        gadget: None,
         ..record
     };
 
@@ -994,6 +995,20 @@ mod tests {
                 change: GadgetGivingChange::Finished,
             }]
         );
+    }
+
+    #[test]
+    fn a_deactivated_gadget_giving_is_told_without_its_gadget() {
+        let mut harness = Harness::new();
+        set(&mut harness, GIVE_GADGET, finished_gadget(&[(MATERIAL, 1)]));
+
+        deactivate(&mut harness.world, harness.player, GIVE_GADGET);
+
+        let notify: wire::GivingRecordChangeNotify = harness.only_sent();
+        let sent = notify.giving_record.unwrap();
+        assert!(notify.is_deactive);
+        assert!(!sent.is_gadget_giving);
+        assert!(sent.material_count_map.is_empty());
     }
 
     #[test]
