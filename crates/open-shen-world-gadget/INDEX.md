@@ -60,8 +60,9 @@ monster weapons and the monster death pipeline.
     (`ChestRecords::Keep`); the chest comes back opened and cannot be opened again.
   - [ ] **In-game:** open a chest, have its script refresh the group with `ChestRecords::Keep`,
     then with `ChestRecords::Clear` keeping the chest; it opens again.
-  - [ ] **In-game:** try a chest whose `drop_tag` has no `Server/ChestDrop` row at its level;
-    it refuses to open (`FAIL`) and stays closed.
+  - [ ] **In-game:** blocked until a console or test-only setup can give a common chest a
+    `drop_tag` with no `Server/ChestDrop` row at its level (every 7.2 common chest's tag has a
+    row from level 1): try that chest; it refuses to open (`FAIL`) and stays closed.
   - [ ] **In-game:** try to open a world boss chest in Mondstadt after the boss falls (gadget
     70210106, a `boss_chest` table); it refuses (`GADGET_INTERACT_COND_NOT_MEET`) and stays closed.
   - [ ] **In-game:** try to open a chest still locked by its puzzle; the client shows the locked
