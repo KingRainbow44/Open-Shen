@@ -6,7 +6,7 @@ use open_shen_types::{ItemId, UnixMillis};
 
 use super::refresh::{RefreshCycle, periods_passed};
 
-/// The row's window at the region offset; `None` on a side the row leaves open.
+/// The row's window in the region's time zone; `None` on a side the row leaves open.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Window {
     pub begin: Option<UnixMillis>,
