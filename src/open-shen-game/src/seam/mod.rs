@@ -4,6 +4,8 @@
 mod achievement;
 #[cfg(feature = "feature-activity")]
 mod activity;
+#[cfg(feature = "feature-activity")]
+mod activity_dungeon;
 pub mod audit;
 mod avatar;
 mod dungeon;
@@ -106,6 +108,9 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-activity")]
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         activity::register(r);
+        if r.has(open_shen_world_dungeon::PLUGIN.name) {
+            activity_dungeon::register(r);
+        }
     }
     #[cfg(feature = "feature-exploration")]
     if r.has(open_shen_feature_exploration::PLUGIN.name)
