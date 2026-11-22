@@ -679,13 +679,14 @@ mod tests {
         assert_eq!(sent_weather(&mut harness), [(testing::RAINY.0, 5, 0)]);
 
         let top = testing::RAINY_TOP;
-        for x in [150.0, 1.0] {
+        for (x, area) in [(150.0, WeatherAreaId(0)), (1.0, testing::RAINY)] {
             let to = Vec3::new(x, top - 5.0, 3.0);
             harness.walk(harness.owner, avatar, to, MotionState::WALK);
-            fire_check(&mut harness);
+            assert_eq!(fire_check(&mut harness), area);
         }
         assert_eq!(climate(&harness), (testing::RAINY, snow));
-        harness.clear_sent();
+        let back = [(0, 0, 0), (testing::RAINY.0, 5, 0)];
+        assert_eq!(sent_weather(&mut harness), back);
 
         let cleared = force_climate(&mut harness.world, owner, None);
         assert_eq!(cleared, Some(testing::RAINY));
