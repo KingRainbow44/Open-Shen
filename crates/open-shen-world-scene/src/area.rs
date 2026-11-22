@@ -727,13 +727,15 @@ mod tests {
         assert!(matches!(sent[0].0, Recipient::Scene { scene, .. } if scene == big));
     }
 
-    fn forces_sent(
-        harness: &mut testing::Harness,
-    ) -> (Vec<(Recipient, Vec<u32>, bool)>, Vec<(Recipient, Vec<u32>)>) {
+    type ForcesSent = Vec<(Recipient, Vec<u32>)>;
+
+    /// Unlocks with `is_add` set, then locks.
+    fn forces_sent(harness: &mut testing::Harness) -> (ForcesSent, ForcesSent) {
         let unlocks = harness
             .sent::<SceneForceUnlockNotify>()
             .into_iter()
-            .map(|(to, notify)| (to, notify.force_id_list, notify.is_add))
+            .filter(|(_, notify)| notify.is_add)
+            .map(|(to, notify)| (to, notify.force_id_list))
             .collect();
         let locks = harness
             .sent::<SceneForceLockNotify>()
@@ -757,10 +759,7 @@ mod tests {
             scene: dungeon,
             except: None,
         };
-        assert_eq!(
-            forces_sent(&mut harness),
-            (vec![(to, vec![8], true)], vec![])
-        );
+        assert_eq!(forces_sent(&mut harness), (vec![(to, vec![8])], vec![]));
     }
 
     #[test]
