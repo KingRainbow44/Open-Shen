@@ -7,6 +7,8 @@ use crate::gallery::{GalleryId, GalleryResult};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GalleryStarted {
     pub scene: Entity,
+    /// This run's; a later run of the same gallery id spawns a new one.
+    pub gallery: Entity,
     pub gallery_id: GalleryId,
     pub owner: Uid,
     pub players: Vec<Uid>,
@@ -18,6 +20,8 @@ impl Event for GalleryStarted {}
 #[derive(Clone, Debug, PartialEq)]
 pub struct GallerySettled {
     pub scene: Entity,
+    /// The run's, despawned by the time this is handled.
+    pub gallery: Entity,
     pub gallery_id: GalleryId,
     pub uid: Uid,
     pub result: GalleryResult,

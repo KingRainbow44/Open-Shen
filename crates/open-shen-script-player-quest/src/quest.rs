@@ -1,34 +1,20 @@
 use open_shen_ecs::prelude::*;
-use open_shen_lua::ScriptEvent;
 use open_shen_lua::mlua::{self, Lua, Table};
-use open_shen_player_quest::event::ItemGivingFinished;
-use open_shen_player_quest::giving::activate_gadget;
 use open_shen_player_quest::{lua_notify, state};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
-use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, QuestId, Uid};
+use open_shen_types::{EntityCategory, EntityId, QuestId, Uid};
 use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_dungeon::def::Involve;
-use open_shen_world_group::consts::EventType;
-use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
-use open_shen_world_group::find_group;
-use open_shen_world_group::load::block_group_script;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::SceneRoot;
-use tracing::warn;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetQuestState", get_quest_state)?;
     bind(lua, lib, "GetQuestStateByUid", get_quest_state_by_uid)?;
     bind(lua, lib, "GetHostQuestState", get_host_quest_state)?;
     bind(lua, lib, "AddQuestProgress", add_quest_progress)?;
-    bind(lua, lib, "FinishRandTask", finish_rand_task)?;
-    bind(
-        lua,
-        lib,
-        "ActiveGadgetItemGiving",
-        active_gadget_item_giving,
-    )
+    bind(lua, lib, "FinishRandTask", finish_rand_task)
 }
 
 /// Official `Scene::findEntity<Avatar>`; anything missing is `QUEST_STATE_NONE`, not -1.
@@ -125,67 +111,13 @@ fn finish_rand_task(
     Ok(0)
 }
 
-/// Official: the scene owner's giving, for a gadget some block group script lists.
-fn active_gadget_item_giving(
-    cx: &mut ScriptCx,
-    (giving_id, group_id, config_id): (u32, u32, u32),
-) -> Result<i64, ScriptError> {
-    let owner = scene_owner(cx)?;
-    let scripted = block_group_script(cx.world, GroupId(group_id)).is_some_and(|script| {
-        let config = ConfigId(config_id);
-        script
-            .gadgets
-            .iter()
-            .any(|gadget| gadget.config_id == config)
-    });
-    if !scripted {
-        return Err(ScriptError::NoEntity {
-            group_id: GroupId(group_id),
-            config_id: ConfigId(config_id),
-        });
-    }
-
-    let active = activate_gadget(cx.world, owner, giving_id, group_id, config_id);
-    Ok(if active.is_ok() { 0 } else { -1 })
-}
-
 /// Official `Scene::getOwnPlayer`.
-fn scene_owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
+pub(crate) fn scene_owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
     let uid = cx.frame.owner_uid;
     cx.world
         .resource::<PlayerIndex>()
         .get(uid)
         .ok_or(ScriptError::NoPlayer(uid))
-}
-
-/// Official `onItemGivingReq`: a gadget hand-in fires its group in the player's current scene.
-pub(crate) fn on_item_giving_finished(world: &mut World, finished: &ItemGivingFinished) {
-    let Some(gadget) = finished.gadget else {
-        return;
-    };
-    let player = world.resource::<PlayerIndex>().get(finished.uid);
-    let Some(presence) = player.and_then(|player| world.get::<ScenePresence>(player)) else {
-        return;
-    };
-    let Some(group) = find_group(world, presence.scene, GroupId(gadget.group_id)) else {
-        warn!(
-            "gadget giving {} finished, but group {} is not in the scene",
-            finished.giving_id, gadget.group_id
-        );
-        return;
-    };
-
-    let evt = ScriptEvent {
-        param1: gadget.config_id.into(),
-        param2: finished.giving_id.into(),
-        uid: Some(finished.uid),
-        ..ScriptEvent::default()
-    };
-    let target = GroupTarget::Group(group);
-    raise(
-        world,
-        GroupEvent::new(EventType::GadgetGivingFinished, target, evt),
-    );
 }
 
 fn quest_state(cx: &ScriptCx, player: Entity, quest_id: u32) -> i64 {
@@ -196,72 +128,19 @@ fn quest_state(cx: &ScriptCx, player: Entity, quest_id: u32) -> i64 {
 mod tests {
     use std::sync::Arc;
 
-    use open_shen_ecs::prelude::{GameData, Outbox};
+    use open_shen_ecs::prelude::GameData;
     use open_shen_lua::ScriptEvent;
-    use open_shen_player_quest::event::ItemGivingFinished;
-    use open_shen_player_quest::giving::GadgetGiving;
     use open_shen_player_quest::state::QuestState;
-    use open_shen_proto::game::GivingRecordChangeNotify;
     use open_shen_resources::{DungeonRow, DungeonTables, ResourcePack, Table};
     use open_shen_types::{DungeonId, EntityCategory};
     use open_shen_world_dungeon::{DungeonDef, DungeonScene};
     use open_shen_world_group::consts::QUEST_STATE;
     use open_shen_world_scene::kind::SceneKind;
 
-    use crate::testing::{GIVING, GUEST, Harness, OWNER};
+    use crate::testing::{GUEST, Harness, OWNER};
 
     const SINGLE: DungeonId = DungeonId(1);
     const MULTIPLE: DungeonId = DungeonId(2);
-
-    #[test]
-    fn a_gadget_giving_needs_a_scripted_gadget_and_a_restartable_giving() {
-        let mut harness = Harness::new(&format!(
-            "Record(context, ScriptLib.ActiveGadgetItemGiving(context, {GIVING}, 7, 5))\n\
-             Record(context, ScriptLib.ActiveGadgetItemGiving(context, {GIVING}, 7, 6))\n\
-             Record(context, ScriptLib.ActiveGadgetItemGiving(context, {GIVING}, 8, 5))\n\
-             Record(context, ScriptLib.ActiveGadgetItemGiving(context, 4242, 7, 5))"
-        ));
-
-        harness.world.resource_mut::<Outbox>().take();
-        assert_eq!(harness.call(), ["0", "-1", "-1", "-1"]);
-        let sent: Vec<GivingRecordChangeNotify> = harness
-            .world
-            .resource_mut::<Outbox>()
-            .take()
-            .into_iter()
-            .filter_map(|sent| GivingRecordChangeNotify::try_from(sent.packet).ok())
-            .collect();
-        let [notify] = &sent[..] else {
-            panic!("one giving notify, got {sent:?}");
-        };
-        let record = notify.giving_record.clone().unwrap();
-        let told = (record.giving_id, record.group_id, record.config_id);
-        assert_eq!(told, (GIVING, 7, 5));
-    }
-
-    #[test]
-    fn a_gadget_hand_in_raises_gadget_giving_finished_on_its_group_in_the_players_scene() {
-        let mut harness = Harness::new("");
-        let gadget = GadgetGiving {
-            group_id: 7,
-            config_id: 5,
-        };
-        let finished = |gadget| ItemGivingFinished {
-            uid: OWNER,
-            giving_id: GIVING,
-            gadget,
-        };
-        let elsewhere = harness.other_scene();
-        harness.enter(OWNER, elsewhere);
-        assert!(harness.finish_giving(finished(Some(gadget))).is_empty());
-
-        let scene = harness.scene();
-        harness.enter(OWNER, scene);
-        assert!(harness.finish_giving(finished(None)).is_empty());
-        let recorded = harness.finish_giving(finished(Some(gadget)));
-
-        assert_eq!(recorded, [format!("5 {GIVING} 1")]);
-    }
 
     /// One `INVOLVE_ONLY_SINGLE` dungeon and one `INVOLVE_SINGLE_MULTIPLE`.
     fn dungeon(id: DungeonId) -> DungeonScene {

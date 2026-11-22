@@ -83,6 +83,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `isSuccessWhenNotSettled` best guess (047) and the capture that would settle it.
 - [11-21-2026] (23:12:36) The scene climate areas entry (017, 039 and 053,
   `feat/script-scene-tips-level-tags`).
+- [11-22-2026] (00:09:02) The gadget play configs entry (051 and 053,
+  `feat/script-gadget-play-bindings`).
 - [11-22-2026] (01:40:00) The expedition content duration and summer time float signal order
   entries (053 and 062, `feat/script-activity-world-event-bindings`).
 
@@ -1022,6 +1024,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   side) to the thresholds; several recordings per character.
 - **Recoverable:** partial (thresholds bound the formula, the exact form stays a fit).
 - **Recorded:** `[11-20-2026]` plan 056, `feat/player-core-trial-avatars`.
+
 ### Scene nav data
 
 - **Plans:** `032_GAME_SEAM.md` (`open-shen-game` `seam/pathfinding.rs`).
@@ -1125,6 +1128,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   client check of `DGINDCCGHIM`, settles whether the candidate is the column; if not, full for
   the entrances a recording account clears through.
 - **Recorded:** `[11-21-2026]` plan 050, `feat/game-dungeon-entry-info`.
+
 ### Match punish daily recover
 
 - **Plans:** `071_FEATURE_MATCH.md` (`open-shen-feature-match`, `punish::DAILY_RECOVER`).
@@ -1264,6 +1268,38 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   points).
 - **Recorded:** `[11-21-2026]` plans 017, 039 and 053, `feat/script-scene-tips-level-tags`.
 
+### Exhibition keys, series and displays
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `exhibition.rs`),
+  `053_SCRIPT_LIB.md` (`open-shen-script-feature-activity` `exhibition.rs`).
+- **Missing:** official `PlayerExhibitionExcelConfig` (each exhibition id's series and Lua keys),
+  the Lua key table's writer groups and group tags (`checkLuaWriteExhibition`),
+  `ExhibitionSeriesExcelConfig` (series type `PERMANENT`, `ACTIVITY` or `DUNGEON` and its param)
+  and `ExhibitionDisplayExcelConfig` (what a settle shows). Today 12 key pairs and 6 series are
+  recovered as constants (062 "Exhibitions"); any other key's write is -1 and any other id's
+  write is dropped, so exhibition values stay 0 outside the Sumeru nursery and the 2.8 summer
+  activity. Any group may write a recovered key.
+- **Why server-side:** the client only receives exhibition values inside settle notifies; the
+  key, series and display tables are server excel, and 7.2's `ExhibitionListExcelConfigData`,
+  `ExhibitionCardExcelConfigData` and `ExhibitionScoreExcelConfigData` carry only display rows.
+- **Packets:**
+  - `DungeonSettleNotify` (down, 26907) `exhibition_info_list` (4), each
+    `DungeonSettleExhibitionInfo.card_list` (10) of `ExhibitionDisplayInfo` (`id`, `param`,
+    `detail_param`), at the end of an activity dungeon whose scripts write exhibitions.
+  - The gallery and multistage settles that carry `ExhibitionDisplayInfo` lists
+    (`cmd_scene_play.proto`, `cmd_multistage_play.proto`; ids per 009), at the end of such a play.
+  - `ActivityUpdateWatcherNotify` (down, 24207) for activity watchers whose trigger is
+    `TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` or `_REPLACEABLE_VALUE_SETTLE_NUM`, after each write.
+- **Derivation:** a script's key write followed by a watcher step or a settle card on exhibition
+  id N pairs that key with N; the id's series is `N / 1000` (every list row has it). A series
+  whose values move only while one activity is open, or only inside listed dungeons, is
+  `ACTIVITY` with that activity or `DUNGEON` with those dungeons; one written on the open world
+  with no activity is `PERMANENT`. A write from a group that leaves the value unchanged shows the
+  group is not a writer. One recording per activity or dungeon.
+- **Recoverable:** partial (key pairs and series kinds from recordings; writer groups only by
+  their absence; display formulas guess only).
+- **Recorded:** `[11-21-2026]` plans 053 and 062, `feat/script-exhibition-bindings`.
+
 ### Instable spray buff gacha
 
 - **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-world-play`, `kinds.rs`'s
@@ -1292,6 +1328,59 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   draws with a repeated buff.
 - **Recoverable:** guess only (weights and stage ends from samples).
 - **Recorded:** `[11-21-2026]` plan 053, `feat/script-gallery-world-kinds`.
+
+### Gadget play configs
+
+- **Plans:** `051_WORLD_PLAY.md`, `053_SCRIPT_LIB.md` (`open-shen-script-world-gadget`
+  `play.rs`; official `GadgetPlayComp`, listed in `048_WORLD_GADGET.md`).
+- **Missing:** the per-gadget values of official's play config
+  (`GadgetScriptConfig.crucible_config`: `duration`, `start_cd`, `progress_stage_vec`,
+  `mp_play_id`). The Lua key is known from
+  AnimeGamesLua, a group script gadget entry's `crucible_config = { duration = 300, start_cd = 3,
+  progress_stage = { 0, 300, 3300 }, mp_play_id = 33 }` (example numbers), but no 7.2 group
+  script, AstaPS-Resource, CustomGCResources, animegamedata2 or Grasscutter carries any values.
+  So no gadget gets a play, and the nine gadget play `ScriptLib` calls answer official's failure
+  (-1, 0 for `GetGadgetPlayUidValue`).
+- **Why server-side:** the server's group scripts hold it; the client gets only the play's state
+  in `SceneGadgetInfo.play_info`.
+- **Packets:**
+  - `SceneEntityAppearNotify` (down, 4469): the gadget appearing; its `SceneGadgetInfo.play_info`
+    (field 100, `GadgetPlayInfo`) with `play_type`, `duration`, `progress_stage_list`,
+    `start_cd`, `start_time`, `progress` and `crucible_info`.
+  - `GadgetPlayStartNotify` (down, 1850), `GadgetPlayDataNotify` (down, 21288) and
+    `GadgetPlayStopNotify` (down, 25600): the play starting, its progress changing and ending.
+  - `GadgetPlayUidOpNotify` (down, 24520): a controller's `GadgetPlayUidOp`, such as
+    `BigAster.lua`'s "clear_energy" when a player submits Aster energy at gadget 70900361
+    (group 133001413). Seeing it at all proves that gadget had a play.
+- **Derivation:** `play_info` gives the config directly (`progress_stage_list` is
+  `progress_stage`, first entry 0), and `mp_play_id` is its `crucible_info.mp_play_id`
+  (`GadgetCrucibleInfo`) in the same `SceneEntityAppearNotify`. One recording per gadget that has
+  a play; the values go under the gadget's `crucible_config` key.
+- **Recoverable:** partial (values from packets, key from AnimeGamesLua).
+- **Recorded:** `[11-22-2026]` plans 051 and 053, `feat/script-gadget-play-bindings`.
+
+### Gadget chain event groups
+
+- **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script`, `fns/chain.rs`), `057_PLAYER_TEAM_PROGRESS.md`
+  (`scene_progress/chains.rs`).
+- **Missing:** the chain ids of official `LuaConfigMgr::gadget_chain_event_chain_to_groupset_map`,
+  which sends `EVENT_GADGET_CHAIN_LEVEL_CHANGE` (3101) for a chain only to the groups whose
+  registered event condition names it. The client block scripts carry the registration without
+  the condition (`group_register_event_type_list = { 3101 }` on 89 scene 3 groups, each a
+  `V3_1/PermissonOperator` user). The server sends the event for every chain to every active
+  group whose block registers 3101 in the owner's scenes instead; groups with a 3101 trigger
+  and no registration (9 of the 98) hear nothing.
+- **Why server-side:** the condition lives in the server's group info config; the client never
+  receives group events.
+- **Packets:** none carries the condition; the effect shows when a chain moves.
+  - `GadgetChainLevelChangeNotify` (down, 21874): raising a chain (the urn of group 133309500).
+  - `WorktopOptionNotify` (down, 5287): the options each loaded `V3_1/PermissonOperator` group
+    sets right after the change.
+- **Derivation:** which loaded listener groups react to a chain's change gives that chain's set;
+  one recording per chain with each listener group loaded.
+- **Recoverable:** partial (every listener re-reads its own chain with `GetChainLevel`, so an
+  extra event only repeats what it shows; the per-chain set stays a guess).
+- **Recorded:** `[11-21-2026]` plan 053, `feat/script-world-records-bindings`.
 
 ### Expedition content duration
 

@@ -2,6 +2,7 @@
 
 mod authority;
 mod avatar_route;
+mod chain;
 mod challenge;
 mod client;
 mod entity;
@@ -21,6 +22,7 @@ use open_shen_lua::mlua::{self, Lua, Table};
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
+pub(crate) use chain::on_chain_level_changed;
 pub use group::refresh_group;
 pub(crate) use level_tag::LevelTagCooldown;
 pub(crate) use scene::on_cut_scene_ended;
@@ -29,6 +31,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     log::install(lua, lib)?;
     authority::install(lua, lib)?;
     avatar_route::install(lua, lib)?;
+    chain::install(lua, lib)?;
     challenge::install(lua, lib)?;
     client::install(lua, lib)?;
     entity::install(lua, lib)?;

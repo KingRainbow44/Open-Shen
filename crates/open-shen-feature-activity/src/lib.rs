@@ -3,6 +3,7 @@
 pub mod calendar;
 pub mod cond;
 pub mod event;
+pub mod exhibition;
 pub mod expedition;
 mod handlers;
 pub mod ids;
@@ -33,7 +34,7 @@ pub use calendar::{
 };
 pub use cond::set_cond_state;
 pub use event::{ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted};
-pub use ids::{ActivityCondId, ActivityId, ActivityScheduleId};
+pub use ids::{ActivityCondId, ActivityId, ActivityScheduleId, ExhibitionId, ExhibitionSeriesId};
 pub use kind::{ActivityKind, ActivityKinds};
 pub use play::{PlayOutcome, PlaySettle, PlaySource, StartGallery, on_play_settled};
 pub use record::CondActive;
@@ -53,6 +54,7 @@ const RANK_ACTIVITY: LoginRank = LoginRank(2300);
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_watcher::PLUGIN);
     r.persist(ACTIVITIES);
+    r.persist(exhibition::EXHIBITIONS);
     r.init_world(init);
     r.on_player(PlayerPhase::Spawned, lifecycle::on_spawned);
     r.on_player(PlayerPhase::Login, lifecycle::on_login);

@@ -45,7 +45,7 @@ use crate::excel::exploration::{
 };
 use crate::excel::gacha::{GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaTokenDropRow};
 use crate::excel::gadget::{
-    GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
+    GadgetChainRow, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
 };
 use crate::excel::gallery::GalleryRow;
 use crate::excel::hunting::{
@@ -233,6 +233,7 @@ const BUFF_EXCEL: &str = "ExcelBinOutput/BuffExcelConfigData.json";
 const SHARE_CD_EXCEL: &str = "ExcelBinOutput/ShareCDExcelConfigData.json";
 const GADGET_PROP_EXCEL: &str = "ExcelBinOutput/GadgetPropExcelConfigData.json";
 const GADGET_CURVE_EXCEL: &str = "ExcelBinOutput/GadgetCurveExcelConfigData.json";
+const GADGET_CHAIN_EXCEL: &str = "ExcelBinOutput/GadgetChainExcelConfigData.json";
 const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
 const MATERIAL_EXCEL: &str = "ExcelBinOutput/MaterialExcelConfigData.json";
 const RELIQUARY_EXCEL: &str = "ExcelBinOutput/ReliquaryExcelConfigData.json";
@@ -429,6 +430,7 @@ pub struct GadgetTables {
     pub configs: GadgetConfigs,
     /// The optional `Server/GadgetController.json`: official `server_script`, absent in 7.2.
     pub controllers: Table<GadgetControllerRow>,
+    pub chains: Table<GadgetChainRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1031,6 +1033,7 @@ impl GadgetTables {
                     load.errors.push(error);
                     Table::default()
                 }),
+            chains: load.read_table(GADGET_CHAIN_EXCEL),
         };
         load.finish(tables)
     }
@@ -1044,6 +1047,7 @@ impl GadgetTables {
             self.curves.len(),
             self.configs.len(),
             self.controllers.len(),
+            self.chains.len(),
         ]
     }
 }

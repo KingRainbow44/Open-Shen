@@ -42,6 +42,18 @@ message CondOverrideBin {
   bool active = 2;
 }
 
+// The `feature-activity/exhibitions` part; modelled on the official `PlayerExhibitionCompBin`.
+message ExhibitionsCompBin {
+  // Ascending id.
+  repeated ExhibitionBin exhibitions = 1;
+}
+
+message ExhibitionBin {
+  uint32 id = 1;
+  uint32 replaceable = 2;
+  uint32 accumulable = 3;
+}
+
 // `ActivityRecordBin.detail` of an expedition; official `ExpeditionScheduleBin`'s challenge half.
 message ExpeditionDetailBin {
   // Ascending challenge id.

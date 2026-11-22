@@ -142,6 +142,7 @@ pub struct ChallengeStarted {
     pub group_id: GroupId,
     pub index: ChallengeIndex,
     pub challenge_id: ChallengeId,
+    pub trans_no: String,
     pub uids: Vec<Uid>,
 }
 
@@ -154,6 +155,7 @@ pub struct ChallengeFinished {
     pub group_id: GroupId,
     pub index: ChallengeIndex,
     pub challenge_id: ChallengeId,
+    pub trans_no: String,
     pub result: ChallengeResult,
     pub time_cost_s: u32,
     pub uids: Vec<Uid>,
@@ -627,6 +629,7 @@ pub(crate) fn finish(
             group_id,
             index,
             challenge_id: challenge.id,
+            trans_no: challenge.trans_no.clone(),
             result,
             time_cost_s: notify.time_cost,
             uids: challenge.viewers.iter().copied().collect(),
@@ -725,6 +728,7 @@ fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
             group_id,
             index,
             challenge_id: challenge.id,
+            trans_no: challenge.trans_no.clone(),
             uids: shown,
         };
         emit(world, started);
@@ -1370,6 +1374,27 @@ function action_tagged(context, evt) return 0 end
         assert_eq!(finished[0].1.finish_type, ChallengeFinishType::SUCC);
         assert_eq!(world.harness.log(), ["7 won 1 1 60"]);
         assert!(!world.running(1));
+    }
+
+    #[test]
+    fn a_run_names_its_trans_no_on_its_start_and_finish_events() {
+        let mut world = world();
+        world.begin(1, 1, &[60, 7, 2, 0]).unwrap();
+        let slots = world
+            .harness
+            .world
+            .get::<ChallengeSlots>(world.group)
+            .unwrap();
+        let trans_no = slots.get(ChallengeIndex(1)).unwrap().trans_no.clone();
+
+        world.kill(1);
+        world.kill(2);
+
+        assert!(!trans_no.is_empty());
+        let started = world.harness.events::<ChallengeStarted>();
+        assert_eq!(started[0].trans_no, trans_no);
+        let finished = world.harness.events::<ChallengeFinished>();
+        assert_eq!(finished[0].trans_no, trans_no);
     }
 
     fn begun_deadline(world: &World7) -> u32 {

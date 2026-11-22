@@ -57,6 +57,16 @@ impl GadgetCurveRow {
     }
 }
 
+/// Official `GadgetChainExcelConfig`; `buffList` is not read.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GadgetChainRow {
+    pub chain_id: u32,
+    pub init_level: u32,
+    pub max_level: u32,
+    pub is_allow_lua_revise: bool,
+}
+
 /// Keyed by `pointType`, the key official `findGatherExcelConfig` looks up.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -140,6 +150,13 @@ impl Row for GadgetCurveRow {
     }
 }
 
+impl Row for GadgetChainRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.chain_id
+    }
+}
+
 impl Row for GatherRow {
     type Key = u32;
     fn key(&self) -> u32 {
@@ -212,6 +229,21 @@ mod tests {
         assert_eq!((hp.arith.as_str(), hp.value), ("ARITH_MULTI", 5.367859));
         assert_eq!(row.info("GROW_CURVE_ATTACK").unwrap().arith, "ARITH_ADD");
         assert!(row.info("GROW_CURVE_DEFENSE").is_none());
+    }
+
+    #[test]
+    fn a_gadget_chain_row_reads_its_levels_and_lua_revise_flag() {
+        let rows: Vec<GadgetChainRow> = serde_json::from_str(
+            r#"[{"chainId": 100001, "initLevel": 2, "maxLevel": 5},
+                {"buffList": [500301], "chainId": 100004, "isAllowLuaRevise": true,
+                 "maxLevel": 5}]"#,
+        )
+        .unwrap();
+        assert_eq!(rows[0].key(), 100001);
+        assert_eq!((rows[0].init_level, rows[0].max_level), (2, 5));
+        assert!(!rows[0].is_allow_lua_revise);
+        assert_eq!((rows[1].key(), rows[1].init_level), (100004, 0));
+        assert!(rows[1].is_allow_lua_revise);
     }
 
     #[test]

@@ -139,8 +139,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   common pool is not run live as 7.2 rows have no weights.
 - `error.rs`: `QuestError` and its retcode.
 - `event.rs`: `QuestStateChanged`, `ParentQuestStateChanged`, `QuestGlobalVarChanged`,
-  `ChapterStateChanged`, `TalkFinished`, `ItemGivingFinished`, `BargainFinished`,
-  `DailyTaskFinished`, `DailyTaskVarChanged`, `PersonalLineUnlocked`.
+  `ChapterStateChanged`, `TalkFinished`, `ItemGivingFinished`, `GadgetGivingChanged`,
+  `BargainFinished`, `DailyTaskFinished`, `DailyTaskVarChanged`, `PersonalLineUnlocked`.
 - `exec.rs`: `ExecHandler`, `ExecCx`, `ExecError`, `ExecParams` (official `strVecToNum` and
   `splitToList`), the official 3.4 `EXECS` table, `exec_handler`, `run_execs` (data order, a
   failing or unsupported exec is skipped), `QuestExecFailures` and the
@@ -224,15 +224,22 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   only a main with no live parent: once a parent is live, forced or not, each step answers to its
   own accept conds, as official `canAcceptQuest`.
 - `giving.rs`: Quest and gadget givings after official `PlayerGivingComp`: `Givings`, `activate`,
-  `activate_gadget` (official `activeGadgetItemGiving`: the record keeps its group and config id
-  and the notify carries them; no quest accept), `deactivate`, pure `check_offer` (exact, group
-  and vague group), `ItemGivingReq` in official order (each item line checked for a repeat, then
-  a zero count; a gadget record on a quest giving fails), the `ITEM_GIVING_ACTIVED` and
-  `ITEM_GIVING_FINISHED` conds, the `FINISH_ITEM_GIVING` content, the `ACTIVE_ITEM_GIVING` and
-  `DEACTIVE_ITEM_GIVING` execs and `GivingRecordNotify`.
+  `activate_gadget` (official `activeGadgetItemGiving`: the record keeps its group and config id,
+  clears its materials and the notify carries them; untaken materials refuse a restart; no quest
+  accept), `deactivate` (told without the gadget data), pure `check_offer` (exact, group and
+  vague group), `ItemGivingReq` in official order (each item line checked for a repeat, then a
+  zero count; a gadget record on a quest giving fails; a gadget giving keeps the offer and emits
+  `GadgetGivingChanged`), `TakeBackGivingItemReq`, `gadget_items` (`GetGivingItemList`), the
+  `ITEM_GIVING_ACTIVED` and `ITEM_GIVING_FINISHED` conds, the `FINISH_ITEM_GIVING` content, the
+  `ACTIVE_ITEM_GIVING` and `DEACTIVE_ITEM_GIVING` execs and `GivingRecordNotify`.
   - [ ] **In-game:** blocked until the maintainer-supplied 7.2 version dump maps
     `ItemGivingReq`; then hand an NPC the items a giving step asks for; the items leave the bag,
     the step finishes, and after a relog the giving stays done.
+  - [ ] **In-game:** blocked on the same `ItemGivingReq` mapping and on loading group 199001018
+    (scene 9, a dynamic group of quest 79024 whose registration the client data lacks); then
+    `give 101935 1`, `tp 132 122 -167 9` to its echo conch puzzle and hand the conch to slot
+    18001: it leaves the bag and its echo shapes appear. Take it back: the conch returns, the
+    shapes vanish, and the slot takes a conch again.
 - `handler.rs`: `EXPLORATION` (the plugin name the exploration handlers need), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
   each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only.
@@ -371,7 +378,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   and the built content table, two trial avatar rows and a step whose begin exec grants one, a
   step accepted by the Lua notify key `42`, a city level and an Aranara step, a rewind entrance
   with a step whose fail exec rolls back to it, 70 parallel entrances on one quest's finish, a
-  stand-in feature-exploration plugin for the gate, the world intents it logs, and `run_exec`.
+  take-back gadget giving, a stand-in feature-exploration plugin for the gate, the world intents
+  and gadget giving changes it logs, and `run_exec`.
 - `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
   now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
   `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, and the

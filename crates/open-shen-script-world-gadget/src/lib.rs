@@ -7,6 +7,7 @@ mod gadget;
 mod hp;
 mod monster;
 mod platform;
+mod play;
 #[cfg(test)]
 mod testing;
 
@@ -59,7 +60,8 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
             gadget::install(lua, &lib)?;
             hp::install(lua, &lib)?;
             monster::install(lua, &lib)?;
-            platform::install(lua, &lib)
+            platform::install(lua, &lib)?;
+            play::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {
             path: "ScriptLib".into(),

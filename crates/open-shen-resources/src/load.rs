@@ -382,6 +382,11 @@ impl ResourcePack {
             .expect("gadget tables requested at startup")
     }
 
+    /// `None` only in a test pack built without them; startup always requests them.
+    pub fn try_gadget(&self) -> Option<&GadgetTables> {
+        self.gadget.as_ref()
+    }
+
     pub fn monster(&self) -> &MonsterTables {
         self.monster
             .as_ref()
