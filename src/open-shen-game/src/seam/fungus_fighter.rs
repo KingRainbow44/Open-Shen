@@ -96,6 +96,7 @@ mod tests {
         let camp = FungusCampRow {
             camp_id: 5,
             unlock_day: 1,
+            ..FungusCampRow::default()
         };
         pack.set_activity(ActivityTables {
             activities: Table::from_rows("activities", vec![activity]).unwrap(),

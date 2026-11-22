@@ -31,12 +31,13 @@ impl Row for FungusRow {
     }
 }
 
-/// `FungusCampExcelConfigData`.
+/// `FungusCampExcelConfigData`; `group_link_id` is the camp's group link bundle.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FungusCampRow {
     pub camp_id: u32,
     pub unlock_day: u32,
+    pub group_link_id: u32,
 }
 
 impl Row for FungusCampRow {
@@ -176,7 +177,7 @@ mod tests {
                 "validFungusIdList": [1, 3, 4], "lockedFungusIdList": [1, 3, 4]}]"#,
         );
         let camps: Table<FungusCampRow> =
-            rows(r#"[{"campId": 3, "preCampId": 2, "unlockDay": 2}]"#);
+            rows(r#"[{"campId": 3, "groupLinkId": 20170103, "preCampId": 2, "unlockDay": 2}]"#);
         let bases: Table<FungusBaseRow> =
             rows(r#"[{"activityId": 2017, "fungusFighterTeamNum": 4}]"#);
 
@@ -186,7 +187,8 @@ mod tests {
         let plot = plot.get(DungeonId(8116)).unwrap();
         assert_eq!((plot.plot_stage_id, plot.unlock_day), (6, 5));
         assert_eq!(plot.locked_fungus_id_list, [1, 3, 4]);
-        assert_eq!(camps.get(3).unwrap().unlock_day, 2);
+        let camp = camps.get(3).unwrap();
+        assert_eq!((camp.unlock_day, camp.group_link_id), (2, 20_170_103));
         assert_eq!(bases.get(2017).unwrap().fungus_fighter_team_num, 4);
     }
 }
