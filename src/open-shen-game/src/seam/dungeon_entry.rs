@@ -140,7 +140,7 @@ fn point_info(
 }
 
 /// The start time of an unfinished quest; an entrance lists no other quest's dungeon.
-fn live_start(quest: Option<&SubQuest>) -> Option<u32> {
+pub(super) fn live_start(quest: Option<&SubQuest>) -> Option<u32> {
     let quest = quest?;
     (quest.state == QuestState::Unfinished).then_some(quest.start_time_secs)
 }
