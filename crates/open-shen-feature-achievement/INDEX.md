@@ -26,7 +26,7 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   `AchievementUpdateNotify`, `AchievementAllDataNotify` (login rank 3400).
   - [ ] **In-game:** log in fresh and open the Achievements menu; every category lists with its
     count and nothing shows finished.
-  - [ ] **In-game:** on an account that never ran `unlockmap`, note achievement 80031's count
+  - [x] **In-game:** on an account that never ran `unlockmap`, note achievement 80031's count
     (Mondstadt waypoints, of 23) in the achievements menu, run `tp 2381 230 37 3` and step onto
     waypoint 34 (scene 3, x 2376, z 35) until it activates; 80031 shows one more.
   - [ ] **In-game:** after that, run `unlockmap`; achievement 80031 pops up as finished at 23.
