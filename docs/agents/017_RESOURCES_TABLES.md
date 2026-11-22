@@ -1450,6 +1450,21 @@ In-game checks:
 - [11-22-2026] (03:56:00) Built on `feat/script-activity-bundle-play-bindings`, tests seen failing
   first: `VintagePresentRow`, `LuminanceStageRow`, `RegionSearchRow` and `RegionSearchCondRow`,
   `AreaLoad::optional_table` for the two exploration files, and both real-pack tests.
+- [11-22-2026] (03:18:45) Design, for 053's multistage and char amusement bindings
+  (`feat/script-multistage-char-amusement-bindings`): `ActivityTables` gains `char_amusement`
+  (`CharAmusementTables`, `excel/char_amusement.rs`): `ActivityCharAmusementLevelExcelConfigData`
+  `levelId`, `galleryId`, `singleTarget`, `mpTarget`, `trialAvatarList`;
+  `ActivityCharAmusementStageExcelConfigData` `stageId`, `dayIndex`, `levelList`;
+  `ActivityCharAmusementOverallExcelConfigData` `scheduleId` (its `randomLevelCount` only serves
+  the random stages, which need the server-only pool). Lookup
+  `CharAmusementTables::level_of_gallery` (official `findLevelConfigByGalleryId`). The overall
+  row's `dungeon_id` and level pool are server-only (079#char-amusement-overall-server-fields).
+  Tests: the row shapes, and the real pack's counts (52, 14, 3).
+- [11-22-2026] (04:43:07) On `feat/game-quest-npc-spawn`, for 046: `NpcBornGroups` from
+  `BinOutput/Scene/SceneNpcBorn/scene<N>_npcborn.json` into `SceneTables::npc_born`, empty when
+  the pack has no folder (the 7.2.0-next pack has none). Tests
+  `a_scene_npc_born_file_keeps_each_groups_suites` and
+  `a_file_with_only_its_scene_id_has_no_groups`, seen failing on `todo!()` first.
 - [11-22-2026] (04:50:12) Batch 17 (053, 062) loads no rogue table: the roguelike and rogue diary
   runtimes are not built, so `RogueDungeonCellExcelConfigData`, `RogueStageExcelConfigData`,
   `RoguelikeCardExcelConfigData` and the `RogueDiary*` tables stay unread. Scrambled in 7.2 and

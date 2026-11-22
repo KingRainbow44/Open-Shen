@@ -258,13 +258,23 @@ pub fn stock() -> Vec<CommandSpec> {
             target: TargetRule::Online,
             kind: SpecKind::Custom(group_link),
         },
+        #[cfg(feature = "feature-home")]
+        CommandSpec {
+            name: "home",
+            aliases: &[],
+            usage: HOME_USAGE,
+            summary: "unlock a Serenitea Pot realm, the first one also creating the home",
+            node: Some("command.home"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(home),
+        },
     ];
     #[cfg(feature = "feature-activity")]
     specs.push(CommandSpec {
         name: "actdungeon",
         aliases: &[],
         usage: ACTDUNGEON_USAGE,
-        summary: "start an effigy, effigy challenge V2 or channeller slab dungeon",
+        summary: "start an effigy, effigy challenge V2, channeller slab or char amusement dungeon",
         node: Some("command.actdungeon"),
         target: TargetRule::Online,
         kind: SpecKind::Custom(act_dungeon),
@@ -407,6 +417,32 @@ fn group_link(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
     }
 }
 
+#[cfg(feature = "feature-home")]
+const HOME_USAGE: &str = "home unlock_module <module_id>";
+
+/// Official GM `HOME UNLOCK_MODULE`: no module row check, and the first realm when none is.
+#[cfg(feature = "feature-home")]
+fn home(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    use open_shen_feature_home::unlock::unlock_module;
+
+    let module = home_arg(args)?;
+    unlock_module(world, player, module, false);
+    Ok(vec![format!("unlocked home module {}", module.0)])
+}
+
+#[cfg(feature = "feature-home")]
+fn home_arg(args: &[String]) -> Result<open_shen_feature_home::unlock::HomeModuleId, String> {
+    let usage = || format!("usage: {HOME_USAGE}");
+    let [action, module] = args else {
+        return Err(usage());
+    };
+    if !action.eq_ignore_ascii_case("unlock_module") {
+        return Err(usage());
+    }
+    let module = module.parse().map_err(|_| usage())?;
+    Ok(open_shen_feature_home::unlock::HomeModuleId(module))
+}
+
 const WEATHER_USAGE: &str = "weather sunny|cloudy|rain|thunderstorm|snow|mist|desert|clear";
 
 /// Official GM `WEATHER` with exact names; its forecast count is dropped, as no forecast runs.
@@ -441,14 +477,15 @@ fn climate_arg(args: &[String]) -> Result<Option<ClimateType>, String> {
 #[cfg(feature = "feature-activity")]
 const ACTDUNGEON_USAGE: &str = "actdungeon effigy <challenge_id> <difficulty> [condition_id...] \
     | actdungeon effigy2 <level_id> <difficulty> [skill_no] \
-    | actdungeon slab <dungeon_index> <difficulty> [condition_id...]";
+    | actdungeon slab <dungeon_index> <difficulty> [condition_id...] \
+    | actdungeon amusement <stage_id>";
 
 /// The start requests the client no longer sends: the same checks, then the entry with point 0.
 #[cfg(feature = "feature-activity")]
 fn act_dungeon(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     use open_shen_feature_activity::ActivityDungeon;
     use open_shen_feature_activity::dungeon_context::{
-        start_effigy, start_effigy_v2, start_slab_loop,
+        start_char_amusement, start_effigy, start_effigy_v2, start_slab_loop,
     };
 
     let start = match act_dungeon_arg(args)? {
@@ -467,6 +504,9 @@ fn act_dungeon(world: &mut World, player: Entity, args: &[String]) -> Result<Vec
             difficulty,
             conditions,
         } => start_slab_loop(world, player, dungeon_index, difficulty, conditions),
+        ActivityDungeon::CharAmusement { stage_id } => {
+            start_char_amusement(world, player, stage_id)
+        }
     };
     let start = start.map_err(|retcode| format!("the activity refused: {retcode:?}"))?;
     let dungeon = start.dungeon_id.0;
@@ -486,10 +526,14 @@ fn act_dungeon_arg(args: &[String]) -> Result<open_shen_feature_activity::Activi
         .word("kind")
         .map_err(|_| usage())?
         .to_ascii_lowercase();
-    if !matches!(kind.as_str(), "effigy" | "effigy2" | "slab") {
+    if !matches!(kind.as_str(), "effigy" | "effigy2" | "slab" | "amusement") {
         return Err(usage());
     }
     let id = reader.u32("id").map_err(text)?;
+    if kind == "amusement" {
+        reader.finish().map_err(text)?;
+        return Ok(ActivityDungeon::CharAmusement { stage_id: id });
+    }
     let difficulty = reader.u32("difficulty").map_err(text)?;
     if kind == "effigy2" {
         let skill_no = reader.opt_u32("skill_no", 0, 0..=u32::MAX).map_err(text)?;
@@ -1449,12 +1493,42 @@ mod tests {
             conditions: Vec::new(),
         };
         assert_eq!(parse("slab 5 1"), Ok(slab));
+        let amusement = ActivityDungeon::CharAmusement { stage_id: 1 };
+        assert_eq!(parse("amusement 1"), Ok(amusement));
         let usage = Err(format!("usage: {ACTDUNGEON_USAGE}"));
         for refused in ["", "tower 1 1", "3 1"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
-        for refused in ["effigy 1", "slab 5 1 x", "effigy2 3 2 3 4", "effigy x 1"] {
+        let bad = [
+            "effigy 1",
+            "slab 5 1 x",
+            "effigy2 3 2 3 4",
+            "effigy x 1",
+            "amusement 1 2",
+        ];
+        for refused in bad {
             assert!(parse(refused).is_err(), "{refused}");
+        }
+    }
+
+    #[cfg(feature = "feature-home")]
+    #[test]
+    fn home_takes_unlock_module_and_an_id() {
+        use open_shen_feature_home::unlock::HomeModuleId;
+
+        let parse = |line: &str| home_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("unlock_module 1"), Ok(HomeModuleId(1)));
+        assert_eq!(parse("UNLOCK_MODULE 4"), Ok(HomeModuleId(4)));
+        let usage = Err(format!("usage: {HOME_USAGE}"));
+        for refused in [
+            "",
+            "unlock_module",
+            "realm 1",
+            "unlock_module x",
+            "unlock_module 1 2",
+        ] {
+            assert_eq!(parse(refused), usage, "{refused}");
         }
     }
 

@@ -157,7 +157,9 @@ pub(crate) fn clear_ended_trials_on_login(world: &mut World, player: Entity) {
 
 /// Stands in for the server-only `trialAvatarList`: the step's grant has run, its main runs.
 fn is_kept(world: &World, player: Entity, trial: TrialAvatar) -> bool {
-    let TrialGrant::Quest { main, quest } = trial.grant;
+    let TrialGrant::Quest { main, quest } = trial.grant else {
+        return true;
+    };
     if api::parent_state(world, player, main) != Some(ParentQuestState::None) {
         return false;
     }
@@ -377,6 +379,19 @@ mod tests {
         assert_eq!(after_login[0].trial_id, TRIAL);
         let sent = kinds(&harness.sent());
         assert!(!sent.contains(&MessageKind::AvatarDelNotify));
+    }
+
+    #[test]
+    fn the_quest_cleanup_leaves_an_activity_trial_avatar_alone() {
+        let mut harness = Harness::with_live_quest();
+        let (world, player) = (&mut harness.world, harness.player);
+        let lent = trial::grant(world, player, TRIAL, TrialGrant::Activity, GrantMode::Force);
+        assert!(lent.unwrap().is_some());
+        harness.settle();
+
+        harness.login();
+
+        assert_eq!(trials(&harness)[0].grant, TrialGrant::Activity);
     }
 
     #[test]

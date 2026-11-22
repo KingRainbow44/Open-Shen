@@ -82,6 +82,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel, and its gain items
   (`gainItems`, zero id or count lines dropped), which the accept overlay fills only while the
   binout carries none.
+- `binout/scene_npc_born.rs`: `NpcBornGroups`, the suites each group's born NPC entries list
+  (`_groupId`, `suiteIdList`; entries without a group skipped) from
+  `BinOutput/Scene/SceneNpcBorn/scene<N>_npcborn.json`, read into `SceneTables::npc_born` when
+  present.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, gadget, `unlocked`,
   `forbidSimpleUnlock`, an entrance's `dungeonIds` and `dungeonRandomList`), `ScenePointKind` (`$type` with dungeon way and slip revive points,
   `Other` for the rest, `is_trans_point` for the official `SceneTransPoint` classes) and `TransPointType` (`type`) from
@@ -141,6 +145,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `QualityType`, `AvatarIdentityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read from
   one of 7.2's two scrambled keys, equal on every row.
+- `excel/char_amusement.rs`: 062's and 051's `CharAmusementTables` (level, stage and overall
+  rows, the overall's dungeon and level pool server-only) and `level_of_gallery`.
 - `excel/combat.rs`: `LevelSuppress` (`LevelSuppressExcelConfigData` by level difference) and
   `AttackAttenuations` (`AttackAttenuationExcelConfigData` damage sequences by group).
 - `excel/coop.rs`: `MainCoopRow` (`mainQuestSeries`), `CoopChapterRow` (begin time, unlock

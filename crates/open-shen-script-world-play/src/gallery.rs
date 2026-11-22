@@ -170,7 +170,7 @@ fn set_revive_point(
     Ok(0)
 }
 
-/// Only string keys with whole number values reach the kind; it reads the keys it knows.
+/// Only string keys with whole number or boolean values reach the kind; it reads those it knows.
 fn update_player_score(
     cx: &mut ScriptCx,
     (gallery_id, params): (u32, Table),
@@ -181,12 +181,19 @@ fn update_player_score(
         let Ok((Value::String(key), value)) = pair else {
             continue;
         };
-        let value = match value {
-            Value::Integer(value) => value,
-            Value::Number(value) if value.fract() == 0.0 => value as i64,
-            _ => continue,
-        };
-        update.0.insert(key.to_string_lossy(), value);
+        let key = key.to_string_lossy();
+        match value {
+            Value::Integer(value) => {
+                update.numbers.insert(key, value);
+            }
+            Value::Number(value) if value.fract() == 0.0 => {
+                update.numbers.insert(key, value as i64);
+            }
+            Value::Boolean(flag) => {
+                update.flags.insert(key, flag);
+            }
+            _ => {}
+        }
     }
     gallery::update_player_score(cx.world, gallery, &update).map_err(refused)?;
     Ok(0)
@@ -231,11 +238,12 @@ pub(crate) fn refused(code: Retcode) -> ScriptError {
 #[cfg(test)]
 mod tests {
     use open_shen_types::{ConfigId, GroupId};
+    use open_shen_world_play::gallery::char_amusement::CharAmusementScore;
     use open_shen_world_play::gallery::luminance::LuminanceStone;
     use open_shen_world_play::gallery::{self, GalleryId};
     use open_shen_world_play::{Gallery, ScoreType};
 
-    use crate::testing::{GENERAL, Harness, LUMINANCE};
+    use crate::testing::{FOOTBALL, GENERAL, Harness, LUMINANCE};
 
     fn running(harness: &Harness, id: u32) -> Option<Gallery> {
         let gallery = gallery::find(&harness.world, harness.scene(), GalleryId(id))?;
@@ -411,6 +419,22 @@ mod tests {
         let gallery = gallery::find(&harness.world, harness.scene(), GalleryId(LUMINANCE));
         let stone = harness.world.get::<LuminanceStone>(gallery.unwrap());
         assert_eq!(stone.unwrap().score, 100);
+    }
+
+    #[test]
+    fn update_player_gallery_score_passes_booleans_to_the_char_amusement_kind() {
+        let mut harness = Harness::new(
+            "ScriptLib.StartGallery(context, 28009)
+             Record(context, ScriptLib.UpdatePlayerGalleryScore(context, 28009, { max_score = 35 }))
+             Record(context, ScriptLib.UpdatePlayerGalleryScore(context, 28009, { add_score = 4, is_finish = true, is_success = false }))",
+        );
+
+        assert_eq!(harness.call(), ["0", "0"]);
+        let gallery = gallery::find(&harness.world, harness.scene(), GalleryId(FOOTBALL));
+        let score = harness.world.get::<CharAmusementScore>(gallery.unwrap());
+        let score = *score.unwrap();
+        assert_eq!((score.cur_score, score.max_score), (4, 35));
+        assert_eq!((score.is_finish, score.is_success), (true, false));
     }
 
     #[test]

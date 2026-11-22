@@ -59,6 +59,7 @@ pub use binout::gadget::{GadgetCombatProperty, GadgetConfigs, LevelOption};
 pub use binout::global_combat::{DefaultAbilities, ElementReactions};
 pub use binout::level_entity::LevelEntity;
 pub use binout::quest::SubQuestRow;
+pub use binout::scene_npc_born::NpcBornGroups;
 pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints, TransPointType};
 pub use binout::scene_point_array::{PlatformPoint, PointArray, ScenePointArrays};
 pub use binout::scene_route::{
@@ -92,6 +93,9 @@ pub use excel::avatar::{
     ProudSkillRow, QualityType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
 };
 pub use excel::bargain::BargainRow;
+pub use excel::char_amusement::{
+    CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
+};
 pub use excel::combat::{
     AttackAttenuationRow, AttackAttenuations, LevelSuppress, LevelSuppressRow,
 };

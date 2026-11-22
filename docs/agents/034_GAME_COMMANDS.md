@@ -1270,3 +1270,15 @@ None.
   `actdungeon_parses_each_kind_and_refuses_a_bad_line`.
 - [11-22-2026] (00:35:02) On `feat/script-effigy-channeller-bindings`: `actdungeon` as designed, behind the
   game's `feature-activity`. Parser test seen failing on `todo!()` first. Not run in-game.
+- [11-22-2026] (04:35:02) Design on `feat/game-quest-npc-spawn`, so home checks need no Serenitea
+  Pot quest: stock `home unlock_module <module_id>` (node `command.home`, Online, custom, built
+  with `feature-home`), official GM `HOME UNLOCK_MODULE` (`PlayerHomeComp::unlockModule`, no
+  notify flag): 075's `unlock_module` on the target, which also makes the module the first realm
+  when none is chosen. An id with no `HomeModuleExcelConfigData` row is refused (`no home module
+  <id>`). Replies `unlocked home module <id>`. Test: `home_takes_unlock_module_and_an_id` pins the
+  parse; 075's unit test pins the effect.
+- [11-22-2026] (04:43:07) `home unlock_module` built as designed, its spec present only with
+  `feature-home`; `home_takes_unlock_module_and_an_id` seen failing on `todo!()` first. Not run
+  in-game.
+- [11-22-2026] (05:08:32) Review fix: `home unlock_module` no longer refuses an id with no
+  `HomeModuleExcelConfigData` row, matching official GM `unlockModule(id, 0)`.

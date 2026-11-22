@@ -3,6 +3,7 @@
 mod ability;
 mod gallery;
 mod kinds;
+mod multistage;
 mod seal;
 #[cfg(test)]
 mod testing;
@@ -35,6 +36,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
             ability::install(lua, &lib)?;
             gallery::install(lua, &lib)?;
             kinds::install(lua, &lib)?;
+            multistage::install(lua, &lib)?;
             seal::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {

@@ -848,3 +848,11 @@ None.
   no `EnterHomeFailed` event (a failed transfer's own-world login sends `JoinHomeWorldFailNotify`),
   and 033 checks combat, match, dungeon, gallery and mp-blocking quests before the verdict and
   again before the move.
+- [11-22-2026] (04:35:02) Design on `feat/game-quest-npc-spawn`: `unlock_module` takes the first
+  realm role as official `unlockModule` does (`init_home_module_id_` set when 0, logged "choose
+  init_home_module_id_"), so the unlock item and 034's `home unlock_module` create the home like
+  `choose_module`, which keeps only its checks. Test
+  `unlocking_a_module_without_a_realm_makes_it_the_first_and_creates_the_home`.
+- [11-22-2026] (04:43:07) `unlock_module` sets the first realm and emits `HomeCreated` after its
+  notifies; `choose_module` calls it after its checks. The new test failed on the old code first.
+  Not run in-game.

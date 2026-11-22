@@ -195,13 +195,16 @@ fn load_trial(cx: &mut LoadCx, bin: &TrialAvatarBin) -> Result<(), PartError> {
 
 fn trial_to_bin(guid: Guid, object: EntityRef) -> Option<TrialAvatarBin> {
     let trial = object.get::<TrialAvatar>()?;
+    if trial.grant == TrialGrant::Activity {
+        return None;
+    }
     let (grant_reason, grant_id) = trial.grant.record();
     Some(TrialAvatarBin {
         guid: guid.0,
         trial_id: trial.trial_id.0,
         grant_reason,
         grant_id,
-        grant_quest: trial.grant.quest().0,
+        grant_quest: trial.grant.quest().map_or(0, |quest| quest.0),
         ..Default::default()
     })
 }

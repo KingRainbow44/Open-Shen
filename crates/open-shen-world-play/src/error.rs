@@ -1,4 +1,4 @@
-use open_shen_types::{Retcode, Uid};
+use open_shen_types::{GroupId, Retcode, Uid};
 
 use crate::gallery::GalleryId;
 
@@ -16,6 +16,16 @@ pub enum PlayError {
     EnergyChargeSeal,
     #[error("player {0:?} is not in this world")]
     NotInWorld(Uid),
+    #[error("a multistage play needs at least one uid")]
+    NoMultistagePlayers,
+    #[error("group {group:?} already runs multistage play {play_index}")]
+    MultistageExists { group: GroupId, play_index: u32 },
+    #[error("multistage play type {0} is not built")]
+    MultistageKind(u32),
+    #[error("multistage play refused: {0}")]
+    MultistageRefused(&'static str),
+    #[error("the multistage play has no setter for {0}")]
+    NoPlayValueSetter(String),
 }
 
 impl PlayError {
@@ -26,6 +36,11 @@ impl PlayError {
             Self::NotASeal | Self::SealBusy | Self::EnergyChargeSeal | Self::NotInWorld(_) => {
                 Retcode::FAIL
             }
+            Self::NoMultistagePlayers
+            | Self::MultistageExists { .. }
+            | Self::MultistageKind(_)
+            | Self::MultistageRefused(_)
+            | Self::NoPlayValueSetter(_) => Retcode::FAIL,
         }
     }
 }

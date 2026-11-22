@@ -103,6 +103,13 @@ pub(crate) fn enter_activity_dungeon(
 ) -> Result<(), Retcode> {
     let plan = plan_from(world, player, start.dungeon_id, point_id);
     let scene = enter_checked(world, player, plan)?;
+    #[cfg(feature = "world-play")]
+    if let open_shen_feature_activity::ActivityDungeon::CharAmusement { stage_id } = start.context {
+        use open_shen_world_play::multistage::char_amusement::insert_context;
+        if !insert_context(world, scene, stage_id) {
+            tracing::warn!("char amusement stage {stage_id} has no context, its play starts empty");
+        }
+    }
     let mut scene = world.entity_mut(scene);
     scene.insert(start.context);
     if let Some(level) = start.revise_level {

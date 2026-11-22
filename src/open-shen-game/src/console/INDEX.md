@@ -45,7 +45,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `kick`, `list`, `announce`,
   `mail`, `recharge`, `permission`, `openstate`, `relog`, `avatar`, `weather`, `grouplink`,
-  `actdungeon`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
+  `home`, `actdungeon`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`,
+  the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `openstate` runs as a
   custom command, `all` as one
   `OpenStateUpdateNotify` of every stored state; `relog` (alias `reconnect`) is custom too and
@@ -54,10 +55,12 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   and a player still on the born screen; `weather <climate>|clear` is custom, official GM
   `WEATHER` through world-scene's `force_climate` on the weather area the target stands in;
   `grouplink` (with feature-exploration) is custom, official GM `GROUP_LINK` over 069's
-  `group_link`, only for a target in its own world; `actdungeon effigy|effigy2|slab`, with
+  `group_link`, only for a target in its own world; `home unlock_module <module_id>` (with
+  feature-home) is custom, official GM `HOME UNLOCK_MODULE` through 075's `unlock_module`,
+  with no module row check; `actdungeon effigy|effigy2|slab|amusement`, with
   feature-activity, is custom, feature-activity's start
   checks then the seam's `enter_activity_dungeon` with point 0 (its in-game checks are on
-  script-feature-activity's index).
+  script-feature-activity's index, `amusement`'s on world-play's).
   - [ ] **In-game:** with two clients logged in, type `announce 30 Restart in five minutes` on
     the game server's stdin; both clients show the text as a banner.
   - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives
@@ -86,6 +89,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     @<uid>`; the reply says `registered bundle 20160112`, and after `tp 2031 230 -686 3 @<uid>`
     the map marks the camp (scene 3, group 133001184). `grouplink unregister 20160112 force
     @<uid>`; the mark goes away.
+  - [ ] **In-game:** on an account with no realm, type `openstate 1500 @<uid>`, `openstate 1502
+    @<uid>` and `home unlock_module 1 @<uid>` on stdin; the reply says `unlocked home module 1`,
+    and using the Serenitea Pot gadget enters the home instead of showing the realm locked.
   - [x] **In-game:** with `command.*` granted, send the server contact `help`; the reply lists
     every stock command, split over several messages if long.
   - [x] **In-game:** send the server contact `give "Mystic Enhancement Ore" 10`; the ore count

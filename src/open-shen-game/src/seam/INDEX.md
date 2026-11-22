@@ -53,13 +53,28 @@ and info hooks, and the moderation callout.
     unlocked on the talents page without a relog.
   - [ ] **In-game:** take fall damage and open the character screen; it shows the avatar's
     current HP, not full. Log out and in again; the character screen shows the same HP.
+- `char_amusement.rs`: With world-play, 051's char amusement trial avatars (official
+  `createAvatarsAndSetToScene`, `initEnterSceneAvatar`, `recallInDungeonAvatars`): each slot's
+  trial ids lent through player-core's reason 13 `TrialGrant::Activity` (a held trial avatar of
+  the same avatar reused, a refused grant taking the slot's others back) and fielded alone with
+  `set_scene_team`, the last level's others recalled; lent on `CharAmusementTeamSwitch` (a slot
+  once) and on joining the context's scene (after `specified::enter_scene`, the lent ones again
+  or the current level's); all recalled on `LeftScene`.
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1`; in
+    dungeon 5311 the party shows only the trial avatars 10000048 and 10000029 (level 9).
+  - [ ] **In-game:** in the same run, win the football minigame; on the wait screen for level 11
+    the party switches to trial avatar 10000020 alone, and the earlier two leave the party list.
+  - [ ] **In-game:** leave dungeon 5311 from its exit; back in the world the party is your own
+    team again and the trial avatars are gone from the character list.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler and the `EnterDungeon`
   intent executor (player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
   on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, world-dungeon's
   candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a
   candidate team whole and then disbanded; `team.rs`'s `may_enter` hook refuses each member's
   transfer), `enter_activity_dungeon` (with feature-activity: that entry, then the start's
-  `ActivityDungeon` and `SceneReviseLevel` on the new scene), the `CandidateTeamChanged` route to
+  `ActivityDungeon` and `SceneReviseLevel` on the new scene; with world-play too, a char
+  amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
   (result, close and use time, creator, fail conds, `tower.rs`'s tower part; no settle shows). Its in-game checks are on
@@ -339,6 +354,12 @@ and info hooks, and the moderation callout.
   entity in the request's room; every created entity (`QuestEntity`) leaves when its creator
   disconnects (`save::hold` calls `destroy_created`) or leaves the world. A destroy NPC request removes only a quest NPC of that id and
   parent, else answers `FAIL`.
+  - [x] **In-game:** type `quest accept 1100801 --force @<uid>`, then `quest finish 1100801 @<uid>`
+    and the same for 1100802, 1100803, 1100804, 1100805, 1100816, 1100812, 1100806, 1100813,
+    1100815, 1100808, 1100814, 1100807, 1100809 and 1100810, in that order; then
+    `tp -529 249 442 3 @<uid>`. Madame Ping (2093), created by the quest's `QuestCreateEntityReq`
+    at `Q1100812Ping`, stands there, offers the 1100811 talk, and finishing it grants the
+    Serenitea Pot.
   - [x] **In-game:** on main quest 355, reach step 35504 "Investigate what Paimon has found";
     Dvalin's tear appears where Paimon points, and picking it up puts it in the bag and advances
     the quest to the next step.

@@ -68,6 +68,23 @@ pub fn set_specified(world: &mut World, player: Entity, ids: &[AvatarId], max: u
     held
 }
 
+/// Official `setSceneTeamAndAddToScene` for held guids, trials too; an empty list drops it.
+pub fn set_scene_team(world: &mut World, player: Entity, guids: &[Guid]) {
+    match guids.first() {
+        Some(&lead) => {
+            let team = SpecifiedTeam {
+                guids: guids.to_vec(),
+                lead,
+            };
+            world.entity_mut(player).insert(team);
+        }
+        None => {
+            world.entity_mut(player).remove::<SpecifiedTeam>();
+        }
+    }
+    write_active(world, player);
+}
+
 /// Official `beginEnterScene`: a listed scene refuses a player who owns none of its avatars.
 pub fn may_enter(world: &World, player: Entity, ids: &[AvatarId], max: u32) -> bool {
     ids.is_empty()
@@ -183,6 +200,27 @@ mod tests {
 
         assert!(!set_specified(&mut harness.world, player, &[LUMINE], 1));
 
+        assert!(!is_specified(&harness.world, player));
+        assert_eq!(active_avatars(&harness.world, player), [aether, other]);
+    }
+
+    #[test]
+    fn a_scene_team_fields_exactly_its_guids_until_an_empty_one_drops_it() {
+        let mut harness = Harness::spawned();
+        let (aether, other) = full_team(&mut harness);
+        let player = harness.player;
+        let guid = |avatar| harness.world.get::<ObjectGuid>(avatar).unwrap().0;
+        let guids = [guid(other), guid(aether)];
+
+        set_scene_team(&mut harness.world, player, &guids);
+
+        assert_eq!(mode(&harness.world, player), TeamMode::Specified);
+        let active = harness.world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(
+            (active.avatars.clone(), active.current),
+            (vec![other, aether], other)
+        );
+        set_scene_team(&mut harness.world, player, &[]);
         assert!(!is_specified(&harness.world, player));
         assert_eq!(active_avatars(&harness.world, player), [aether, other]);
     }

@@ -338,13 +338,20 @@ pub(crate) fn def_or_warn(
     def
 }
 
-/// The Lua table of `UpdatePlayerGalleryScore`, integer values by key.
+/// The Lua table of `UpdatePlayerGalleryScore`: its whole numbers and its booleans, by key.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ScoreUpdate(pub BTreeMap<String, i64>);
+pub struct ScoreUpdate {
+    pub numbers: BTreeMap<String, i64>,
+    pub flags: BTreeMap<String, bool>,
+}
 
 impl ScoreUpdate {
     pub fn get(&self, key: &str) -> i64 {
-        self.0.get(key).copied().unwrap_or_default()
+        self.numbers.get(key).copied().unwrap_or_default()
+    }
+
+    pub fn flag(&self, key: &str) -> Option<bool> {
+        self.flags.get(key).copied()
     }
 }
 
