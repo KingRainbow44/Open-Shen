@@ -200,6 +200,10 @@ and info hooks, and the moderation callout.
   takes world-dungeon's statue path first (`OPEN_STATUE`): `statue::plan`, `check_cost`, the
   statue's drop rolled once (twice for condensed resin), `FAIL` on an empty roll, `check_loose`,
   then `pay`, `grant` under `DUNGEON_STATUE_DROP` and `statue::apply`; a `Start` op only checks.
+  A blossom chest takes world-gadget's `blossom_chest` path the same way (`OPEN_CHEST`):
+  `blossom_chest::plan`, `check_cost`, the drop rolled once (twice for condensed resin), `FAIL` on
+  an empty roll, `check_loose`, then `pay`, `grant` under `OPEN_BLOSSOM_CHEST` and
+  `blossom_chest::apply`; a disabled one answers `GADGET_NOT_INTERACTIVE`.
   - [ ] **In-game:** with a full team, pick up an energy particle a monster dropped; the on-field
     avatar's burst bar rises more than the off-field ones, and the particle is not in the bag.
   - [ ] **In-game:** on the 7.2.0 pack (drop and reliquary weight overlays seeded), open a

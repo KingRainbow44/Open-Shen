@@ -15,7 +15,6 @@ use open_shen_resources::{ResourcePack, drop};
 use open_shen_types::{EntityId, ItemCount, ItemId, Uid, Vec3};
 use open_shen_world_combat::use_energy_item;
 use open_shen_world_dungeon::statue;
-use open_shen_world_gadget::Interactable;
 use open_shen_world_gadget::chest::Chest;
 use open_shen_world_gadget::interact::{
     self, InteractKind, InteractOp, InteractPlan, InteractReward, ItemLimit,
@@ -23,6 +22,7 @@ use open_shen_world_gadget::interact::{
 use open_shen_world_gadget::trifle::{
     self, DropConfig, Landed, Landing, Trifle, bag_items, drop_origin, landing, split_drops,
 };
+use open_shen_world_gadget::{Interactable, blossom_chest};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::entity_by_id;
@@ -30,6 +30,7 @@ use tracing::{debug, warn};
 
 const COST_REASON: ActionReasonType = ActionReasonType::GADGET_INTERACT;
 const STATUE_REASON: ActionReasonType = ActionReasonType::DUNGEON_STATUE_DROP;
+const BLOSSOM_REASON: ActionReasonType = ActionReasonType::OPEN_BLOSSOM_CHEST;
 
 /// Official 3.4's LunaRite and Treasure Seelie coins, virtual items `classify` refuses.
 const ACTIVITY_COINS: [ItemId; 2] = [ItemId(131), ItemId(145)];
@@ -59,6 +60,20 @@ fn gadget_interact(
         };
     }
 
+    if let Some(gadget) = blossom_chest_at(world, ctx.player, id) {
+        interact::record_distance(world, ctx.player, id);
+        let claimed = claim_blossom_chest(world, ctx.player, gadget, op, req.resin_cost_type);
+        let retcode = claimed.err().unwrap_or(Retcode::SUCC);
+        return GadgetInteractRsp {
+            gadget_entity_id: req.gadget_entity_id,
+            interact_type: InteractType::OPEN_CHEST,
+            gadget_id: req.gadget_id,
+            retcode: retcode.0,
+            op_type: req.op_type,
+            ..GadgetInteractRsp::default()
+        };
+    }
+
     let planned = interact::plan(world, ctx.player, id, op);
     interact::record_distance(world, ctx.player, id);
     let (retcode, interact_type) = match planned {
@@ -77,6 +92,62 @@ fn gadget_interact(
         op_type: req.op_type,
         ..GadgetInteractRsp::default()
     }
+}
+
+/// Official `BlossomChestComp`: the roll goes straight to the bag, as `addItemBatch`.
+fn claim_blossom_chest(
+    world: &mut World,
+    player: Entity,
+    gadget: Entity,
+    op: InteractOp,
+    cost_type: ResinCostType,
+) -> Result<(), Retcode> {
+    let enabled = world
+        .get::<Interactable>(gadget)
+        .is_some_and(|interact| interact.is_enabled());
+    if !enabled {
+        return Err(Retcode::GADGET_NOT_INTERACTIVE);
+    }
+    let plan = blossom_chest::plan(world, player, gadget, cost_type)?;
+    let token = match plan.cost {
+        Some(cost) => Some(check_cost(
+            world,
+            player,
+            &Cost(vec![cost]),
+            BLOSSOM_REASON,
+        )?),
+        None => None,
+    };
+    if op == InteractOp::Start {
+        return Ok(());
+    }
+
+    let roll = InteractReward::Drop {
+        drop: plan.drop,
+        count: plan.drop_count,
+        owner_items: ItemLimit::Chest,
+    };
+    let items = reward_items(world, player, &roll)?;
+    if items.is_empty() {
+        return Err(Retcode::FAIL);
+    }
+    let reason = ActionReason::new(BLOSSOM_REASON);
+    check_loose(world, player, &items, reason)?;
+
+    if let Some(token) = token {
+        pay(world, token);
+    }
+    grant(world, player, &items, reason);
+    flush_item_notifies(world, player);
+    blossom_chest::apply(world, &plan);
+
+    Ok(())
+}
+
+/// A blossom chest `CreateBlossomChestByGroupId` made, in the player's scene.
+fn blossom_chest_at(world: &World, player: Entity, id: EntityId) -> Option<Entity> {
+    let scene = world.get::<ScenePresence>(player)?.scene;
+    entity_by_id(world, scene, id).filter(|gadget| blossom_chest::is_blossom_chest(world, *gadget))
 }
 
 /// A dungeon's reward statue in the player's scene, which world-dungeon claims.
@@ -364,17 +435,20 @@ fn used_on_gain(data: &ResourcePack, item: ItemId) -> bool {
 mod tests {
     use std::sync::Arc;
 
-    use open_shen_ecs::prelude::{Outbox, SignalQueue, spawn_player};
+    use open_shen_ecs::prelude::{Outbox, SignalQueue, WallClock, spawn_player};
     use open_shen_player_core::item::BagLimits;
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::GadgetBornType;
     use open_shen_resources::{
-        CountRange, DropEntry, DropRow, DropTables, DungeonRow, DungeonTables, FurnitureRow,
-        ItemTables, MaterialRow, ReliquaryMainPropRow, ReliquaryRow, ResourcePack, Table,
-        WeaponTables,
+        BlossomChestRow, CountRange, DropEntry, DropRow, DropTables, DungeonRow, DungeonTables,
+        ExplorationTables, FurnitureRow, ItemTables, MaterialRow, ReliquaryMainPropRow,
+        ReliquaryRow, ResourcePack, Table, WeaponTables,
     };
-    use open_shen_types::{DropId, DungeonId, FightProp, GadgetId, ItemId, ItemType, SceneId, Uid};
+    use open_shen_types::{
+        DropId, DungeonId, FightProp, GadgetId, ItemId, ItemType, SceneId, Uid, UnixMillis,
+    };
     use open_shen_world_dungeon::{DungeonDef, DungeonScene, StatueClaims};
+    use open_shen_world_gadget::blossom_chest::BlossomChest;
     use open_shen_world_gadget::chest::ChestKind;
     use open_shen_world_gadget::gather::Gather;
     use open_shen_world_gadget::interact::InteractEffect;
@@ -406,6 +480,8 @@ mod tests {
     /// Virtual, so `classify` refuses it; it drops on the ground.
     const COIN: ItemId = ItemId(131);
     const RARELY_A_COIN: DropId = DropId(9_000_006);
+    /// A blossom chest row with no resin cost.
+    const FREE_BLOSSOM_CHEST: u32 = 3;
 
     fn world_at(level: u32) -> (World, Entity) {
         world_with_dungeons(level, DungeonTables::default())
@@ -578,6 +654,14 @@ mod tests {
             )
             .unwrap(),
             ..DropTables::default()
+        });
+        let free_chest = BlossomChestRow {
+            id: FREE_BLOSSOM_CHEST,
+            ..BlossomChestRow::default()
+        };
+        pack.set_exploration(ExplorationTables {
+            blossom_chests: Table::from_rows("blossom chests", vec![free_chest]).unwrap(),
+            ..ExplorationTables::default()
         });
         let mut world = World::new();
         world.insert_resource(GameData(Arc::new(pack)));
@@ -1036,6 +1120,53 @@ mod tests {
         assert_eq!(started, Ok(()));
         assert_eq!(held(&world, player, ONE_PER_STACK), 1);
         assert!(world.get::<StatueClaims>(statue).is_none());
+    }
+
+    /// The statue world's player, owning the world, with a free blossom chest qualifying it.
+    fn blossom_world() -> (World, Entity, Entity) {
+        let (mut world, player, _) = statue_world();
+        world.insert_resource(WorldOwner {
+            uid: STATUE_UID,
+            kind: WorldKind::Big,
+        });
+        world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
+        let gadget = Gadget {
+            gadget_id: GadgetId(70_210_106),
+            kind: GadgetType::Chest,
+            born: GadgetBornType::NONE,
+            owner: None,
+            mark_flag: 0,
+            interact_id: None,
+        };
+        let chest = BlossomChest {
+            blossom_chest_id: FREE_BLOSSOM_CHEST,
+            drop: LEVEL_30_CHEST,
+            qualify: [STATUE_UID].into(),
+            remain: [STATUE_UID].into(),
+            ..BlossomChest::default()
+        };
+        let state = GadgetStateComp(GadgetState::DEFAULT);
+        let gadget = world
+            .spawn((gadget, state, Interactable::Enabled, chest))
+            .id();
+
+        (world, player, gadget)
+    }
+
+    #[test]
+    fn a_blossom_chest_claim_grants_the_roll_once_and_a_start_only_checks() {
+        let (mut world, player, chest) = blossom_world();
+        let claim = |world: &mut World, op| {
+            claim_blossom_chest(world, player, chest, op, ResinCostType::NORMAL)
+        };
+
+        assert_eq!(claim(&mut world, InteractOp::Start), Ok(()));
+        assert_eq!(held(&world, player, ORE), 0);
+        assert_eq!(claim(&mut world, InteractOp::Finish), Ok(()));
+        assert_eq!(held(&world, player, ORE), 2);
+        let again = claim(&mut world, InteractOp::Finish);
+        assert_eq!(again, Err(Retcode::BLOSSOM_CHEST_HAS_TAKEN));
+        assert_eq!(held(&world, player, ORE), 2);
     }
 
     #[test]
