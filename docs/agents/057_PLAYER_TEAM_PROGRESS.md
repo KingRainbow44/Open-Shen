@@ -1102,3 +1102,8 @@ None.
   reset as the time offset, `DailyRules`' UTC offset as `gmtoff`), which picks the day's daily
   domains for 050's `entry::dungeons_at`; tests at the Monday reset, the minute before it, a
   Saturday noon and a UTC+8 region.
+- [11-21-2026] (19:44:39) Scene specified avatars, designed in 044's 19:20:00 line: `team/specified.rs`
+  holds `SpecifiedTeam` (unsaved) as `TeamMode::Specified`, ranked above `QuestLock`, set at
+  `SceneInitFinishReq` before the field is placed. A quest lock or unlock after entry drops it, as
+  official replaces the scene team at once; the seam refuses team changes with 159 while the
+  current scene row lists specified avatars.

@@ -1523,3 +1523,10 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   the selected team back on a scene without a list, none owned, the list over a quest lock, and a
   joining hook shaping the field before placement, all seen failing first. In-game check on
   `specified.rs`, unticked. Not built: the entry refusal when no listed avatar is owned.
+- [11-21-2026] (19:44:39) Review fixes for the specified avatars: a quest lock or unlock after entry
+  drops `SpecifiedTeam`, as official `lockTeamAvatarByQuest` and `unlockTeamAvatarByQuest`
+  replace the scene team at once (tests seen failing first); the seam's 159 refusal reads the
+  current scene row's `specifiedAvatarList`, as official `checkIsInSafeStateForChangeTeam`;
+  an unticked in-game check for room scene 1005 sits on the seam's `team.rs`; 057 and 041 carry
+  the design. Still not built: the entry refusal when no listed avatar is owned, since no
+  world-scene or world-dungeon transfer check can see player-core's roster without a new hook.
