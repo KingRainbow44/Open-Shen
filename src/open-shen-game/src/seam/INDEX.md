@@ -553,23 +553,34 @@ and info hooks, and the moderation callout.
     tip 1138 enters the tips list with no relog.
 - `widget.rs`: With feature-widget and world-gadget, `QuickUseWidgetReq`, `WidgetDoBagReq`,
   `UseWidgetCreateGadgetReq` (a bag create; official 3.4 has no handler) and `AnchorPointOpReq`:
-  a non-finite location `FLOAT_ERROR`, feature-widget's player-side checks, the world checks
-  (a creator: dungeon, the `gadgetConfigMap` row, player cap, avatar, `distanceDestroyDistance`,
-  combat nearby, its last four restarting the group as `Fail`; a placed gadget: home scene,
-  avatar), `apply_use`, then the effect: `WidgetGadget`s spawned in the player's scene with
-  `WidgetGadgetDataNotify`, retracted with `WidgetGadgetDestroyNotify` (`RETRACT_AND_CREATE` the
-  oldest first, `SpawnGadget` past its caps), the current avatar's buff, ability groups,
-  anchor transfers; the `ApplyWidgetEffect` executor; a player's widget gadgets go with
+  a non-finite location or creator location `FLOAT_ERROR`, feature-widget's player-side checks,
+  the world checks (a creator: dungeon, the `gadgetConfigMap` row, player cap, avatar,
+  `distanceDestroyDistance`, combat nearby, its last four restarting the group as `Fail`; a
+  placed gadget: avatar, home scene, and for a gadget builder the default check distance and its
+  caps, refused and never retracted; a retract: the player's creator gadget), `apply_use`, then
+  the effect: `WidgetGadget`s (creator, anchor or placed) spawned in the player's scene,
+  retracted with vision `DIE` (`RETRACT_AND_CREATE` the oldest first), creator gadgets with
+  `WidgetGadgetDataNotify` and `WidgetGadgetDestroyNotify`, the current avatar's buff, ability
+  groups, anchor transfers (reason `AnchorPoint`; the host's anchors outside a home); a paid use
+  whose effect fails answers `SUCC`; a removed or expired anchor takes its gadget; anchor removal
+  needs the own world; the `ApplyWidgetEffect` executor; a player's widget gadgets go with
   `LeftScene`. Permissions are not in the world, so `is_force_ignore_cd` is ignored.
-  - [ ] **In-game:** blocked until 7.2's teapot 220026 has a kind (072's `$type` recovery): on
-    uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab, Serenitea Pot, Place; the
-    teapot appears in front of the avatar; walk to it and press F; the realm choice (or the
-    realm) opens.
-  - [ ] **In-game:** blocked as above: with the teapot placed, walk 20 m away and Place it again
-    after 5 s; the old teapot vanishes and the new one stands in front of the avatar.
-  - [ ] **In-game:** blocked as above: Place the teapot twice within 5 s; the second is refused
-    and the gadget's cooldown ring counts down.
-  - [ ] **In-game:** blocked as above: with the teapot placed, enter a domain and leave it; the
-    teapot is gone, and Place inside the domain is refused.
+  - [ ] **In-game:** on uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab,
+    Serenitea Pot, Place; the teapot appears in front of the avatar; walk to it and press F; the
+    realm choice (or the realm) opens.
+  - [ ] **In-game:** with the teapot placed, walk 20 m away and Place it again after 5 s; the old
+    teapot vanishes and the new one stands in front of the avatar.
+  - [ ] **In-game:** Place the teapot twice within 5 s; the second is refused and the gadget's
+    cooldown ring counts down.
+  - [ ] **In-game:** with the teapot placed, enter a domain and leave it; the teapot is gone, and
+    Place inside the domain is refused.
+  - [ ] **In-game:** `give 220028 1`, then use the buff toy from the gadget bag; the buff icon
+    shows on the current character.
+  - [ ] **In-game:** `give 220017 2`, slot the gadget builder in quick use, use it, wait out the
+    cooldown and use it again; the first gadget is gone and the second stands where aimed.
+  - [ ] **In-game:** once the portable waypoint's kind is recovered, place a portable waypoint,
+    then remove it from the map; the waypoint gadget vanishes with it.
+  - [ ] **In-game:** once a bonfire widget's kind is recovered, place a bonfire; it stands where
+    aimed and burns.
   - [ ] **In-game:** `give 220014 1`, then equip the seelie into the attach-avatar slot from the
     gadget bag; the seelie follows the active character, and unequipping it removes it.
