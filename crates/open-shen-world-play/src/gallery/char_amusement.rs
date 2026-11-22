@@ -223,7 +223,16 @@ mod tests {
         let gallery = started(&mut harness);
         let scene = harness.scene();
         let uids = BTreeSet::from([OWNER]);
-        let play = multistage::init(&mut harness.world, scene, CONTROL_GROUP, 1, 7, uids).unwrap();
+        let play = multistage::init(
+            &mut harness.world,
+            scene,
+            CONTROL_GROUP,
+            1,
+            7,
+            uids,
+            &BTreeMap::new(),
+        )
+        .unwrap();
 
         stop(&mut harness.world, gallery, StopReason::LuaFail, false);
         let stopped = harness.world.get::<char_amusement::CharAmusementPlay>(play);

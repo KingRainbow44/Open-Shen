@@ -1,6 +1,7 @@
 //! Official `SceneMultistagePlayComp` and `SceneMultistagePlay`: plays keyed by group and index.
 
 pub mod char_amusement;
+pub mod mechanicus;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -21,13 +22,15 @@ use crate::error::PlayError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MultistageKind {
+    Mechanicus,
     CharAmusement,
 }
 
 impl MultistageKind {
-    /// Official `createPlay`'s Lua path also builds types 1, 2, 4, 5 and 6, none of them here.
+    /// Official `createPlay`'s Lua path also builds types 2, 4, 5 and 6, none of them here.
     pub const fn from_code(code: u32) -> Option<Self> {
         match code {
+            1 => Some(Self::Mechanicus),
             7 => Some(Self::CharAmusement),
             _ => None,
         }
@@ -35,6 +38,7 @@ impl MultistageKind {
 
     pub const fn code(self) -> u32 {
         match self {
+            Self::Mechanicus => 1,
             Self::CharAmusement => 7,
         }
     }
@@ -64,7 +68,7 @@ pub struct MultistagePlay {
     group_entity: Option<Entity>,
 }
 
-/// Official `initPlay`: refused for no uid, a taken key or a type not built.
+/// Official `initPlay`: refused for no uid, a taken key, a type not built or the kind's refusal.
 pub fn init(
     world: &mut World,
     scene: Entity,
@@ -72,6 +76,7 @@ pub fn init(
     play_index: u32,
     kind_code: u32,
     players: BTreeSet<Uid>,
+    params: &BTreeMap<String, u32>,
 ) -> Result<Entity, PlayError> {
     if players.is_empty() {
         return Err(PlayError::NoMultistagePlayers);
@@ -83,6 +88,10 @@ pub fn init(
         drop_play(world, held);
     }
     let kind = MultistageKind::from_code(kind_code).ok_or(PlayError::MultistageKind(kind_code))?;
+    let mechanicus = match kind {
+        MultistageKind::Mechanicus => Some(mechanicus::new(world, scene, &players, params)?),
+        MultistageKind::CharAmusement => None,
+    };
     let group_entity = find_group(world, scene, group);
     let play = world
         .spawn(MultistagePlay {
@@ -108,8 +117,11 @@ pub fn init(
         .into_mut()
         .0
         .insert((group, play_index), play);
-    match kind {
-        MultistageKind::CharAmusement => char_amusement::init(world, play),
+    match mechanicus {
+        Some(held) => {
+            world.entity_mut(play).insert(held);
+        }
+        None => char_amusement::init(world, play),
     }
     Ok(play)
 }
@@ -164,6 +176,7 @@ pub fn start_stage(
     held.stage_name = name.to_owned();
     let (kind, scene, old_timer) = (held.kind, held.scene, held.timer);
     match kind {
+        MultistageKind::Mechanicus => mechanicus::init_stage(stage_type)?,
         MultistageKind::CharAmusement => {
             char_amusement::init_stage(world, play, stage_type, params)?;
         }
@@ -186,8 +199,8 @@ pub fn start_stage(
     held.timer = timer;
     held.stage_ended = false;
     held.begin_s = begin_s;
-    match kind {
-        MultistageKind::CharAmusement => char_amusement::on_stage_start(world, play),
+    if kind == MultistageKind::CharAmusement {
+        char_amusement::on_stage_start(world, play);
     }
     notify_stage(world, play);
     raise_stage_event(world, play, EventType::SceneMultistagePlayStageStart, None);
@@ -238,8 +251,8 @@ pub fn end_stage(world: &mut World, play: Entity, success: bool) {
     if let Some(timer) = held.timer.take() {
         cancel(world, timer);
     }
-    match kind {
-        MultistageKind::CharAmusement => char_amusement::on_stage_end(world, play),
+    if kind == MultistageKind::CharAmusement {
+        char_amusement::on_stage_end(world, play);
     }
     let notify = MultistagePlayStageEndNotify {
         play_index,
@@ -354,8 +367,8 @@ fn info(world: &World, play: Entity) -> Option<MultistagePlayInfo> {
         play_type: held.kind.code(),
         ..MultistagePlayInfo::default()
     };
-    match held.kind {
-        MultistageKind::CharAmusement => char_amusement::fill(world, play, &mut info),
+    if held.kind == MultistageKind::CharAmusement {
+        char_amusement::fill(world, play, &mut info);
     }
     Some(info)
 }
@@ -438,7 +451,16 @@ mod tests {
         harness.load_control_group();
         let scene = harness.scene();
         let players = BTreeSet::from([OWNER]);
-        init(&mut harness.world, scene, CONTROL_GROUP, 1, 7, players).unwrap()
+        init(
+            &mut harness.world,
+            scene,
+            CONTROL_GROUP,
+            1,
+            7,
+            players,
+            &BTreeMap::new(),
+        )
+        .unwrap()
     }
 
     #[test]
@@ -447,14 +469,17 @@ mod tests {
         let scene = harness.scene();
         let world = &mut harness.world;
 
-        let none = init(world, scene, CONTROL_GROUP, 1, 7, BTreeSet::new());
-        let mechanicus = init(world, scene, CONTROL_GROUP, 1, 1, BTreeSet::from([OWNER]));
-        let made = init(world, scene, CONTROL_GROUP, 1, 7, BTreeSet::from([OWNER])).unwrap();
-        let again = init(world, scene, CONTROL_GROUP, 1, 7, BTreeSet::from([OWNER]));
-        let other = init(world, scene, CONTROL_GROUP, 2, 7, BTreeSet::from([OWNER]));
+        let owner = || BTreeSet::from([OWNER]);
+        let params = BTreeMap::new();
+
+        let none = init(world, scene, CONTROL_GROUP, 1, 7, BTreeSet::new(), &params);
+        let chess = init(world, scene, CONTROL_GROUP, 1, 5, owner(), &params);
+        let made = init(world, scene, CONTROL_GROUP, 1, 7, owner(), &params).unwrap();
+        let again = init(world, scene, CONTROL_GROUP, 1, 7, owner(), &params);
+        let other = init(world, scene, CONTROL_GROUP, 2, 7, owner(), &params);
 
         assert!(matches!(none, Err(PlayError::NoMultistagePlayers)));
-        assert!(matches!(mechanicus, Err(PlayError::MultistageKind(1))));
+        assert!(matches!(chess, Err(PlayError::MultistageKind(5))));
         assert!(matches!(again, Err(PlayError::MultistageExists { .. })));
         assert!(other.is_ok());
         assert_eq!(find(world, scene, CONTROL_GROUP, 1), Some(made));
@@ -592,7 +617,16 @@ mod tests {
 
         let found = find(&harness.world, scene, CONTROL_GROUP, 1);
         let players = BTreeSet::from([OWNER]);
-        let fresh = init(&mut harness.world, scene, CONTROL_GROUP, 1, 7, players).unwrap();
+        let fresh = init(
+            &mut harness.world,
+            scene,
+            CONTROL_GROUP,
+            1,
+            7,
+            players,
+            &BTreeMap::new(),
+        )
+        .unwrap();
         harness.advance(Duration::from_secs(6));
 
         assert_eq!(found, None);
