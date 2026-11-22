@@ -97,6 +97,7 @@ pub(crate) const V2_LATE_LEVEL: u32 = 2;
 pub(crate) const V2_SKILL: u32 = 11;
 pub(crate) const V2_NORMAL_DUNGEON: DungeonId = DungeonId(4052);
 pub(crate) const V2_CHALLENGE_DUNGEON: DungeonId = DungeonId(4048);
+pub(crate) const V2_REVISE_LEVEL: u32 = 38;
 /// Day 1, primer in `LOOP_DUNGEON`; picks `SLAB_LIMIT`, `SLAB_CONFIG_A` and `SLAB_CONFIG_B`.
 pub(crate) const LOOP_INDEX: u32 = 5;
 /// Day 3.
@@ -287,7 +288,11 @@ fn effigy_tables() -> EffigyTables {
         condition(OTHER_CHALLENGE_CONDITION, monster, AFFIX_B, &[], 0),
     ];
     let all = vec![TIME_300, TIME_240, MONSTER_A, MONSTER_B];
-    let difficulties = (1..=4).map(|id| EffigyV2DifficultyRow { id }).collect();
+    let difficulties = (1..=4).map(|id| EffigyV2DifficultyRow {
+        id,
+        revise_level: V2_REVISE_LEVEL + id,
+    });
+    let difficulties = difficulties.collect();
 
     EffigyTables {
         challenges: Table::from_rows(
