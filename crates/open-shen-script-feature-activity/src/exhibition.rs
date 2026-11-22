@@ -274,7 +274,7 @@ pub(crate) fn on_challenge_finished(world: &mut World, finished: &ChallengeFinis
     }
 }
 
-/// One per gallery player, all with one result; the first takes the whole play.
+/// One per gallery player, all with one result; official flushes the gallery's players only.
 pub(crate) fn on_gallery_settled(world: &mut World, settled: &GallerySettled) {
     let play = PlayKey::Gallery {
         scene: settled.scene,
@@ -288,11 +288,14 @@ pub(crate) fn on_gallery_settled(world: &mut World, settled: &GallerySettled) {
         return;
     }
 
-    for uid in pending.uids() {
-        let player = player_standing(world, uid, |presence| presence.scene == settled.scene);
-        if let Some(player) = player {
-            pending.flush(world, uid, player);
-        }
+    let uid = settled.uid;
+    let player = player_standing(world, uid, |presence| presence.scene == settled.scene);
+    if let Some(player) = player {
+        pending.flush(world, uid, player);
+    }
+
+    if !pending.is_empty() {
+        world.resource_mut::<ExhibitionPlays>().0.insert(play, pending);
     }
 }
 
@@ -594,5 +597,27 @@ mod tests {
             harness.call(),
             ["-1", "-1", "-1", "-1", "-1", "-1", "-1", "-1", "0"]
         );
+    }
+
+    #[test]
+    fn a_gallery_settle_flushes_only_the_settled_player() {
+        let mut harness = Harness::new(&format!(
+            "ScriptLib.AddExhibitionReplaceableDataAfterSuccess(context, 1, '{LEVEL_KEY}', 3,
+                 {{play_type = ExhibitionPlayType.Gallery, gallery_id = {GALLERY}}})"
+        ));
+        harness.enter_scene();
+        harness.start_gallery();
+        harness.call();
+
+        let guest = GallerySettled {
+            uid: Uid(2),
+            ..settled(&harness, true)
+        };
+        harness.emit(guest);
+        assert_eq!(harness.exhibition(LEVEL).replaceable, 0);
+        let owner = settled(&harness, true);
+        harness.emit(owner);
+
+        assert_eq!(harness.exhibition(LEVEL).replaceable, 3);
     }
 }
