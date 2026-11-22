@@ -13,6 +13,7 @@ use tracing::{debug, warn};
 
 use crate::exec::mixins::attach_ability;
 use crate::exec::predicates::{FeatureTags, GadgetEntityType};
+use crate::group::{GroupTarget, group_wanted};
 use crate::ids::InstancedAbilityId;
 use crate::instance::{Abilities, DEFAULT_OVERRIDE, Embryo, InitState, Origin, remove_ability};
 use crate::state::TalentParams;
@@ -68,7 +69,7 @@ pub(crate) fn default_wanted<'a>(names: impl IntoIterator<Item = &'a String>) ->
         .collect()
 }
 
-/// Avatar embryo order: config, its scene's level `avatarAbilities`, defaults, then grants.
+/// Avatar embryo order: config, its scene's level `avatarAbilities`, defaults, grants, groups.
 pub(crate) fn avatar_wanted(world: &World, avatar: Entity) -> Vec<Wanted> {
     let data = world.resource::<GameData>().0.clone();
     let mut wanted = Vec::new();
@@ -97,6 +98,9 @@ pub(crate) fn avatar_wanted(world: &World, avatar: Entity) -> Vec<Wanted> {
             override_name: DEFAULT_OVERRIDE,
             origin: Origin::Granted,
         }));
+    }
+    if let Some((player, _)) = owner_of(world, avatar) {
+        wanted.extend(group_wanted(world, player, GroupTarget::Avatars));
     }
     wanted
 }

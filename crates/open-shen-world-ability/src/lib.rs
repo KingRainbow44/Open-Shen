@@ -35,7 +35,10 @@ pub use exec::predicates::{
 };
 pub use exec::{ActionFn, ExecCtx, ExecError, Executors, MixinFn, MixinHooks, UnimplementedStats};
 pub use grant::{MonsterEmbryos, init_gadget_abilities, init_monster_abilities};
-pub use group::{SkillLock, set_allow_use_skill};
+pub use group::{
+    AbilityGroups, GroupTarget, SkillLock, attach_ability_group, detach_ability_group,
+    set_allow_use_skill,
+};
 pub use ids::{InstancedAbilityId, InstancedModifierId};
 pub use instance::{
     Abilities, AbilityInstance, DEFAULT_OVERRIDE, InitState, Origin, add_ability, find_by_hash,
