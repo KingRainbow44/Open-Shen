@@ -493,6 +493,13 @@ fn create_gadget_wave(
         );
     }
     for (config, pos) in wave.into_iter().zip(layout) {
+        // Official `createGadget` refuses a dead one-off and a config still in the group.
+        if member(cx.world, group, MemberKind::Gadget, config).is_some()
+            || dead_oneoff_gadget(cx.world, group, config)
+        {
+            debug!("gadget wave: gadget {config} not created again");
+            continue;
+        }
         let place = Some((pos, center.rot));
         if let Err(error) = spawn_script_gadget(cx.world, group, config, place, &BTreeMap::new()) {
             debug!("gadget wave: {error}");
@@ -687,7 +694,7 @@ mod tests {
     use open_shen_world_gadget::worktop::Worktop;
     use open_shen_world_gadget::{Gear, Interactable, TalkState, gadget_state, state_begin_time};
     use open_shen_world_group::consts::EventType;
-    use open_shen_world_group::group::{Group, MemberKind};
+    use open_shen_world_group::group::{FromGroup, Group, MemberKind};
     use open_shen_world_group::records::GroupRecords;
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::InScene;
@@ -1056,11 +1063,58 @@ mod tests {
                 .all(|(x, z)| inside.contains(x) && inside.contains(z))
         );
 
+        let plain = harness.gadget(own, 3).unwrap();
+        let first = harness.world.get::<Transform>(plain).unwrap().pos;
         let gear = harness.gadget(own, 5).unwrap();
         harness.give_hp(gear, 10.0);
         harness.notify(own);
         harness.log();
         assert_ne!(harness.gadget(own, 5), Some(gear));
+        assert_eq!(harness.gadget(own, 3), Some(plain));
+        assert_eq!(harness.world.get::<Transform>(plain).unwrap().pos, first);
+        assert_eq!(members_of(&mut harness, own, 3), 1);
+    }
+
+    fn two_gadget_wave(offset_y: i32) -> String {
+        own_group(&format!(
+            "Record(context, ScriptLib.CreateGadgetWave(context, 1, 2, {offset_y}, \
+               {{ x = 4, y = 2, z = 4 }}, {{ x = 2, y = 2, z = 2 }}))"
+        ))
+        .replace(
+            "rand_weight = 100 } }",
+            "rand_weight = 100 }, { gadgets = { 3, 4 }, rand_weight = 100 } }",
+        )
+    }
+
+    #[test]
+    fn a_gadget_wave_skips_a_dead_one_off() {
+        let wave = two_gadget_wave(0);
+        let mut harness = Harness::new(&[(7, wave.as_str())]);
+        let own = harness.load(7);
+        let mut records = harness.world.get_mut::<GroupRecords>(own).unwrap();
+        records
+            .oneoff_dead
+            .insert((MemberKind::Gadget, ConfigId(4)), 0);
+
+        harness.notify(own);
+
+        assert_eq!(harness.log(), ["0"]);
+        assert!(harness.gadget(own, 3).is_some());
+        assert!(harness.gadget(own, 4).is_none());
+    }
+
+    /// Every live entity the group spawned for gadget `config`, in its members or not.
+    fn members_of(harness: &mut Harness, group: Entity, config: u32) -> usize {
+        harness
+            .world
+            .query::<&FromGroup>()
+            .iter(&harness.world)
+            .filter(|from| {
+                from.group == group
+                    && from.kind == MemberKind::Gadget
+                    && from.config_id == ConfigId(config)
+            })
+            .count()
     }
 
     #[test]
