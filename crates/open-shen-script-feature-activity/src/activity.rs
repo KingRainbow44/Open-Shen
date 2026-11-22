@@ -22,12 +22,13 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// `{begin, end}` in Unix seconds, official `NewActivityScheduleExcelConfig`'s two times.
+/// `{begin, end}` in Unix seconds; `{0, 0}` without an entry, as scripts index both unchecked.
 fn open_and_close_time(cx: &mut ScriptCx, schedule_id: u32) -> Result<Vec<u32>, ScriptError> {
     let calendar = cx.world.resource::<ActivityCalendar>();
-    let entry = calendar
-        .schedule(ActivityScheduleId(schedule_id))
-        .ok_or_else(|| no_schedule(schedule_id))?;
+    let Some(entry) = calendar.schedule(ActivityScheduleId(schedule_id)) else {
+        return Ok(vec![0, 0]);
+    };
+
     Ok(vec![secs(entry.begin), secs(entry.end)])
 }
 
@@ -97,21 +98,22 @@ mod tests {
     }
 
     #[test]
-    fn open_and_close_time_answers_the_window_in_seconds_and_empty_without_the_schedule() {
+    fn open_and_close_time_answers_the_window_in_seconds_and_0_0_without_the_schedule() {
         let mut harness = Harness::new(&format!(
-            "local window = ScriptLib.GetActivityOpenAndCloseTimeByScheduleId(context, {SCHEDULE})
-             Record(context, #window)
-             for _, at in ipairs(window) do Record(context, at) end
-             Record(context, #ScriptLib.GetActivityOpenAndCloseTimeByScheduleId(context, 1))"
+            "for _, id in ipairs({{{SCHEDULE}, 1}}) do
+                 local window = ScriptLib.GetActivityOpenAndCloseTimeByScheduleId(context, id)
+                 Record(context, #window)
+                 for _, at in ipairs(window) do Record(context, at) end
+             end"
         ));
-        assert_eq!(harness.call(), ["0", "0"]);
+        assert_eq!(harness.call(), ["2", "0", "0", "2", "0", "0"]);
 
         harness.schedule(BEGIN, UnixMillis(BEGIN.0 + 7 * DAY_MS));
 
         let (begin, end) = (BEGIN.0 / 1000, BEGIN.0 / 1000 + 7 * 86_400);
         assert_eq!(
             harness.call(),
-            ["2", &begin.to_string(), &end.to_string(), "0"]
+            ["2", &begin.to_string(), &end.to_string(), "2", "0", "0"]
         );
     }
 
