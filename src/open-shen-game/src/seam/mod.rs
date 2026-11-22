@@ -83,6 +83,9 @@ fn build(r: &mut Registrar) {
     team::register(r);
     revive::register(r);
     item::register(r);
+    if r.has(open_shen_feature_match::PLUGIN.name) {
+        crate::multi::matching::register(r);
+    }
     if r.has(open_shen_world_dungeon::PLUGIN.name) {
         dungeon::register(r);
         dungeon_entry::register(r);
@@ -294,6 +297,7 @@ mod tests {
             "feature-home",
             #[cfg(feature = "feature-mail")]
             "feature-mail",
+            "feature-match",
             #[cfg(feature = "feature-shop")]
             "feature-shop",
             #[cfg(feature = "feature-social")]

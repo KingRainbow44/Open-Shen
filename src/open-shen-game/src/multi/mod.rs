@@ -8,6 +8,7 @@
 pub(crate) mod calendar;
 pub(crate) mod mail;
 pub(crate) mod mailbox;
+pub(crate) mod matching;
 pub(crate) mod mp;
 pub(crate) mod push;
 #[cfg(feature = "feature-social")]
