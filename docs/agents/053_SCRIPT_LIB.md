@@ -2690,3 +2690,32 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `tests/pack.rs` covers every placed monument with a row (`IceControllerActive` and
   `RockController_CYJY` included). In-game check added on `ImmortalFire` torch 360001 of group
   133001360 (`Gather_FireFlower01`'s 70510002 is placed by no 7.2 group or world spawn).
+- [11-21-2026] (22:24:10) Design for `feat/script-scene-tips-level-tags`, each name as official 3.4
+  `script_lib.cpp` writes it. `sendShowCommonTipsToClient` and `sendCloseCommonTipsToClient` are
+  already bound and match official (no owner is 0, else the notify to the owner and 0); left as
+  they are. Core `fns/level_tag.rs`: `GetCurrentLevelTagVec(series_id)` is 039's
+  `current_level_tags` kept to the tags of that series (official
+  `getCurLevelTagIdVecBySeriesId`), `{}` with no owner or no series row;
+  `IsLevelTagChangeInCD(level_tag_id)` is `LevelTagCooldown::in_cooldown` on the tag's series,
+  true with no owner or no series row (official `isLevelTagChangeInCD`);
+  `ChangeToTargetLevelTagWithParamTable(level_tag_id, {pos, radius, rot})` is -1 with no owner, no
+  level tag row, no layout for the row's scene, no `pos`, or one of the four spots `pos` plus and
+  minus `radius` (0 or absent reads 1) on x and z outside that layout, then runs
+  `ChangeToTargetLevelTag`'s path with a 039 `TerrainJump { positions, rot }`: official
+  `processSceneTag` reloads the terrain of the row's scene whenever the jump is given, and
+  `notifyClientReloadTerrain` puts the n-th scene player on the n-th spot (the last past the
+  end) with `rot`. Core `fns/scene.rs`: `CloseClimateArea(area)` and
+  `ModifyClimatePolygonParamTable(area, {climate_type, meter_inherit_ratio})` over 039's new
+  climate area state (official `climate_area_map_` and `closed_climate_area_set_`, saved with the
+  weather areas as official `SceneAllWeatherInfoBin` does) and 017's new
+  `scene<N>_climate_areas.json` types: -1 for a missing key or an area with no config, 0 when the
+  type already matches (official `getClimateTypeByClimateAreaId`, 0 for a closed or unknown
+  area), else the area takes the type (0 closes it) and 0. The player climate meter official
+  then refreshes (`onClimateAreaChange` with the ratio) is not built. `ShowReminderByUid({uid,
+  ...}, reminder_id)` in `fns/client.rs`: -1 for a list that does not read, else
+  `DungeonShowReminderNotify` to each listed uid in the scene in ascending order, others logged,
+  and 0. `StopReminder` and `SetLimitOptimization` stay unbound on the open questions (009's 4838
+  doubt, no 7.2 `SetLimitOptimizationNotify`); their fallback becomes -1, official's failure,
+  so no call reads a success nothing delivered. Tests first, each seen failing: 017 climate type
+  names and the real pack's areas; 039 climate state, its save round trip and a level tag jump;
+  core harness tests for every return code and argument shape above.
