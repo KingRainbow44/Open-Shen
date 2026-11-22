@@ -90,6 +90,11 @@ impl TimeZone {
         (self.local_day(at, day_start_ms) + 3).rem_euclid(7) as u32 + 1
     }
 
+    /// The local day of the Monday that opens `at`'s week.
+    pub fn monday(self, at: UnixMillis, day_start_ms: i64) -> i64 {
+        self.local_day(at, day_start_ms) - i64::from(self.week_day(at, day_start_ms) - 1)
+    }
+
     /// The instant local day `day` turns, `day_start_ms` past its midnight.
     pub fn day_start(self, day: i64, day_start_ms: i64) -> UnixMillis {
         self.from_local(day.saturating_mul(DAY_MS).saturating_add(day_start_ms))
@@ -263,6 +268,9 @@ mod tests {
         assert_eq!(shanghai.week_day(sunday_night, FOUR_AM), 7);
         assert_eq!(shanghai.week_day(sunday, FOUR_AM), 7);
         assert_eq!(shanghai.week_day(sunday, 0), 7);
+        let monday_day = shanghai.local_day(monday, FOUR_AM);
+        assert_eq!(shanghai.monday(sunday, FOUR_AM), monday_day);
+        assert_eq!(shanghai.monday(sunday_night, FOUR_AM), monday_day - 7);
     }
 
     #[test]
