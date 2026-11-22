@@ -330,7 +330,7 @@ monster weapons and the monster death pipeline.
     script poses with their clubs as you approach and vanish once out of range.
   - [ ] **In-game:** walk into a hilichurl camp; the hilichurls notice the avatar and attack (AI
     opened). Holds until 042 sends fight props.
-  - [ ] **In-game:** run `tp 1854 258 -578 3` and look at the Eye of the Storm guarding the
+  - [x] **In-game:** run `tp 1854 258 -578 3` and look at the Eye of the Storm guarding the
     Windwail Highland Statue of The Seven; its overhead name reads "Eye of the Storm" (with its
     special name), not "BOSS NAME".
 - `src/monster/route.rs`: `MonsterRoute` and `set_monster_route`, official
