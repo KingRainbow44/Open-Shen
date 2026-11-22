@@ -1218,3 +1218,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-21-2026] (19:44:39) `InfoHooks::joining` (`fn(&mut World, Entity, SceneId)`) runs in
   `join_scene` at `SceneInitFinishReq`, after `ensure_mp_level` and before the field is placed;
   player-core's `specified::enter_scene` is its first user (044's 19:20:00 design).
+- [11-21-2026] (20:11:55) `InfoHooks::may_enter` (`fn(&World, Entity, SceneId) -> bool`) runs in
+  `begin_transfer` after `resolve` gives a scene in this world; any false refuses with `FAIL` and
+  no `Entering`. Player-core's `specified::may_enter` is its first user (044's 20:11:55 line).

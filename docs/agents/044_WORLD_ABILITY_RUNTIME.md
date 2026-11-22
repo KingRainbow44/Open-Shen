@@ -1535,3 +1535,14 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `enter_checked`, official `beginEnterScene`). Non-dungeon entries (room scenes 1005, 1013,
   1068) still need a world-scene pre-transfer hook. Test
   `a_listed_scene_admits_only_an_owner_of_a_listed_avatar`, seen failing first.
+- [11-21-2026] (20:11:55) Every transfer into a scene listing specified avatars now refuses (`FAIL`,
+  official `beginEnterScene`'s -1, which `jumpToScene` returns as is, so `SceneTransToPointRsp`
+  and `tp` answer it) when the player owns none: world-scene's new `InfoHooks::may_enter`
+  runs in `begin_transfer` once the destination resolves here, and the seam's `team.rs` fills it
+  with `specified::may_enter` on the destination scene row. The dungeon special case in the
+  seam's `dungeon.rs` is gone, since world-dungeon's `enter` transfers each member through the
+  same hook (so a candidate team member owning none is refused alone, as official). Login and a
+  cross-world arrival are not checked. Test
+  `a_may_enter_hook_refuses_the_transfer_before_it_starts`, seen failing first. In-game checks on
+  the seam's `team.rs` (room 1005 still entered with the traveler, `tp` into 51334 refused),
+  unticked.
