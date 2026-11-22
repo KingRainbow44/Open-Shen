@@ -55,11 +55,11 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     240061001; suite 3 (difficulty 2's) loads and its Hydro Hypostasis spawns at Lv. 70
     (difficulty 2's revise level 69 on the group's 1). `actdungeon effigy2 3 0` enters normal
     dungeon 4054 instead.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon slab 5 1 201 315`;
     loop dungeon 7223 (scene 44013) loads. Pick the option on the worktop of group 244013001;
-    the challenge timer starts at 10:00 (condition 201) and the lineup replace branch of
-    condition 315 runs.
+    the challenge timer starts at 10:00 (condition 201) and condition 315's branch raises the
+    first tide to 4, so 7 monsters spawn (6 without it).
   - [ ] **In-game:** waits on activity-loaded dynamic groups (046's `GroupReason` has no activity
     reason): with schedule 2004001 open, `tp 234 210 1257 3` to the slab camp of group 133103293
     and defeat its five monsters; the reward gadget (config 293007) appears with the owner as
