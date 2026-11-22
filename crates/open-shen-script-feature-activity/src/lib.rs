@@ -1,6 +1,7 @@
 //! The `ScriptLib` bindings whose state lives in feature-activity.
 
 mod activity;
+mod exhibition;
 #[cfg(test)]
 mod testing;
 
@@ -18,17 +19,22 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_script::PLUGIN);
     r.add(open_shen_feature_activity::PLUGIN);
     r.init_world(init);
+    r.on_event(exhibition::on_challenge_started);
+    r.on_event(exhibition::on_challenge_finished);
+    r.on_event(exhibition::on_gallery_started);
+    r.on_event(exhibition::on_gallery_settled);
 }
 
 /// Runs after the core's `init`, so `ScriptLib` exists when this installer binds into it.
 fn init(world: &mut World, _: &WorldInit) {
     world.resource_mut::<VmInstallers>().0.push(install);
+    world.init_resource::<exhibition::ExhibitionPlays>();
 }
 
 fn install(vm: &mut Vm) -> Result<(), LuaError> {
     let lua = vm.lua();
     open_shen_script::script_lib(lua)
-        .and_then(|lib| activity::install(lua, &lib))
+        .and_then(|lib| activity::install(lua, &lib).and_then(|()| exhibition::install(lua, &lib)))
         .map_err(|error| LuaError::Runtime {
             path: "ScriptLib".into(),
             message: error.to_string(),

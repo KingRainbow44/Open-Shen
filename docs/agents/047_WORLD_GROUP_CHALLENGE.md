@@ -509,10 +509,11 @@ shutdown fails them (agent: official also does not resume a challenge after a re
 Published (mechanism 1), types in this crate:
 
 - `ChallengeStarted { scene_id, group_id, index: ChallengeIndex, challenge_id: ChallengeId,
-  uids: Vec<Uid> }`.
-- `ChallengeFinished { scene_id, group_id, index, challenge_id: ChallengeId, result:
-  ChallengeResult, time_cost_s: u32, uids: Vec<Uid> }`: 050 (pass conditions and settle),
-  watcher and quest through the seam (official `ChallengeFinishEvent`).
+  trans_no: String, uids: Vec<Uid> }`.
+- `ChallengeFinished { scene_id, group_id, index, challenge_id: ChallengeId, trans_no: String,
+  result: ChallengeResult, time_cost_s: u32, uids: Vec<Uid> }`: 050 (pass conditions and
+  settle), watcher and quest through the seam (official `ChallengeFinishEvent`). `trans_no` is the
+  run's own, so 053's exhibition writes held on one run are told from the next at the same index.
 
 Consumed: 043's avatar and damage events and 044's `AbilityStateChanged` (listed in Depends
 on), group trigger fires and group view exits (direct calls from 046), monster deaths (direct

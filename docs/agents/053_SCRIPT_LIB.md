@@ -125,7 +125,7 @@ provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `wor
 | `open-shen-script-world-home` | `open-shen-world-home` (052) | `home.rs` |
 | `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`, `ActiveGadgetItemGiving` included |
 | `open-shen-script-feature-exploration` | `open-shen-feature-exploration` (069) | `blossom.rs` (chest to come); `owner.rs`: city, offering, aranara; hunting clue calls to come |
-| `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the schedule reads, push tips and the treasure seelie day |
+| `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the schedule reads, push tips and the treasure seelie day; `exhibition.rs`: the exhibition reads and writes |
 | `open-shen-script-feature-widget` | `open-shen-feature-widget` (072) | `widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown` |
 | `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the framework's schedule and open state functions |
 | `open-shen-script-feature-widget` | `open-shen-feature-widget` (072) | `widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown`, `IsInWidgetCaptureMonsterMatchTags` |
@@ -2028,6 +2028,73 @@ name is bound to official's answer for a gadget without the component.
   `gadget_play_uid_op_is_minus_one_for_an_empty_uid_list_and_wrong_arguments`.
 - In-game, on `play.rs`'s entry in the crate's `INDEX.md`: `BigAster.lua` on gadget 413001 once
   something loads group 133001413.
+### M8 exhibition bindings (`open-shen-script-feature-activity`, `exhibition.rs`)
+
+The eleven exhibition functions over 062's `exhibition.rs`, each matching official 3.4
+`script_lib.cpp`. "Scene player" is official `Scene::findPlayer`: an online player whose
+`ScenePresence` is the frame's scene. "Player" is official `getPlayerFromSceneOwnerOrThread`: any
+player of this world by uid.
+
+| Name | Lua arguments | Needs | Returns |
+|---|---|---|---|
+| `AddExhibitionReplaceableData`, `AddExhibitionAccumulableData` | `(uid, key, value)` | the frame's group, `uid` a scene player | 0 after `add_by_key`; -1 for a missing group or player, or an unknown key |
+| `AddExhibitionReplaceableDataById`, `AddExhibitionAccumulableDataById` | `(uid, exhibition_id, value)` | the frame's group, the id's player (below) | 0 after `add`; -1 without them |
+| `ClearExhibitionReplaceableData` | `(uid, key)` | as the key adds | 0 after `clear_replaceable_by_key`; -1 |
+| `ClearExhibitionReplaceableDataById` | `(uid, exhibition_id)` | as the id adds | 0 after `clear_replaceable`; -1 |
+| `ClearPermanentSeriesExhibitionData` | `(uid, series_id)` | `uid` a scene player | 0 after `clear_permanent_series`; -1 for a missing player or a refused series |
+| `GetExhibitionReplaceableData`, `GetExhibitionAccumulableData` | `(uid, exhibition_id)` | `uid` a player | the field's value; 0 without the player or the value (`OrZero`) |
+| `AddExhibitionReplaceableDataAfterSuccess`, `AddExhibitionAccumulableDataAfterSuccess` | `(uid, key, value, play_param)` | a known key, the play `play_param` names | 0 once held; -1 otherwise |
+
+- The id's player (official `getPlayerPtrByExhibitionId`): none for an id of no recovered series,
+  the player for a permanent series, the scene player for any other.
+- `play_param` is `{play_type = ExhibitionPlayType.Challenge, challenge_index = i [, group_id =
+  g]}` or `{play_type = ExhibitionPlayType.Gallery, gallery_id = g}`; a missing or non-number
+  field, another play type, or a challenge (in `group_id`, else the frame's group) or gallery of
+  the frame's scene that does not exist is -1. `group_id` names a loaded group only (official
+  `Scene::findGroup`); an unloaded one is -1 and stays unloaded. The write is held in a
+  `PendingExhibition` per play instance (`ExhibitionPlays`, a world resource keyed by scene,
+  group, index and the running challenge's `trans_no`, or by scene, gallery id and the running
+  gallery's entity), as official keeps it on the `Challenge` or `BaseGallery` object, so every
+  run starts empty. `uid` is not checked, as official; a play already holding 1000 uids refuses
+  any write with -1 (official `player_exhibition_data_map_` cap).
+- The play's end, world-group's `ChallengeFinished` or world-play's `GallerySettled`, acts only
+  on its own instance's entry (the event's `trans_no` or `gallery`), so a run begun by the end's
+  own script handler keeps its writes. A challenge's end takes the whole entry; on success
+  `PendingExhibition::flush` lands the writes of each of its `uids` whose player stands in the
+  play's scene (official `Scene::findPlayer`). A gallery settles once per gallery player, all
+  with the same result: a failed one drops the whole entry, a successful one flushes that
+  player's writes alone (official `flushTemporaryData` over the gallery's `player_uid_set_`), the
+  entry going once empty. Any other end drops them.
+- A play's start (`ChallengeStarted`, `GalleryStarted`) drops the entries of earlier instances
+  at the same place: a play that ended with no event (group unload, scene despawn, a stopped
+  child) or a gallery's writes for uids outside its player set. Its own instance's writes stay:
+  the start event carries the same tag, and every earlier end event is handled before it.
+- The crate now depends on `open-shen-world-play` and `open-shen-world-scene`, but does not add
+  world-play's plugin: without it no gallery exists, so a gallery play is -1.
+- Catalogue: the eleven move from `stub only` to this crate. Failure values become official's:
+  -1 for the adds and clears, 0 for the two reads.
+- Tests (`exhibition.rs`, the same world as "M8 activity bindings" with world-play added, the
+  owner standing in or leaving scene 3 on demand, a general gallery of scene 3 and a kill count
+  challenge;
+  the world-side ends are emitted by hand):
+  `a_key_write_reaches_the_scene_player_and_reads_back_by_id`,
+  `a_key_write_is_minus_one_for_an_unknown_key_or_a_player_outside_the_scene`,
+  `clearing_a_key_zeroes_the_replaceable_value_only`,
+  `an_id_write_needs_a_recovered_series_and_lands_only_while_it_is_active`,
+  `clearing_a_permanent_series_is_0_and_any_other_series_minus_one`,
+  `a_read_for_a_player_outside_the_world_is_0`,
+  `after_success_writes_land_on_a_successful_gallery_settle_only`,
+  `after_success_writes_land_on_a_successful_challenge_finish_only`,
+  `a_play_start_after_a_held_write_keeps_it`,
+  `a_held_uid_outside_the_play_scene_is_not_flushed`,
+  `after_success_is_minus_one_for_a_bad_play_param_or_a_missing_play`,
+  `a_run_begun_by_the_fail_handler_keeps_its_held_writes`,
+  `a_play_ended_with_no_event_leaves_nothing_for_the_next_run`,
+  `a_gallery_settle_flushes_only_the_settled_player`,
+  `after_success_is_minus_one_once_the_play_holds_1000_uids`.
+- In-game, on `exhibition.rs` in the crate's `INDEX.md`: the Sumeru nursery one-line puzzle of
+  group 133301110 (scene 3) writing `Permanent_SumeruNurseryPlay_LevelCount` and reading 11601101
+  back after a relog.
 
 ### Staging
 
@@ -2196,6 +2263,8 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
   exploration bindings".
 - `open-shen-script-feature-activity` `activity.rs`: the five tests under "M8 activity
   bindings".
+- `open-shen-script-feature-activity` `exhibition.rs`: the nine tests under "M8 exhibition
+  bindings".
 - Per binding: one test where the binding has logic of its own (argument tables with optional
   fields); pure delegations get none (testing.md).
 
@@ -2336,6 +2405,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `GetActivityDayIndexByScheduleId`, `TryRecordActivityPushTips` and
   `GetTreasureSeelieDayByGroupId`, as designed under "M8 activity bindings", with its facade and
   game features; tests first.
+- [x] `exhibition.rs` in `open-shen-script-feature-activity` with the eleven exhibition
+  functions, as designed under "M8 exhibition bindings"; the catalogue rows moved; tests first.
 - [x] Batch 5: `SetPlayerStartGallery`, `SetHandballGalleryBallPosAndRot`,
   `GetCoinCollectGalleryPlayerSkillInfo`, `InstableSprayRandomBuffs` and
   `InstableSprayGetSGVByBuffId`, as designed under "M8 play bindings"; tests first.
@@ -3138,3 +3209,31 @@ unless a binding crate is named; they exercise 046 and 048 too):
   Lua key is AnimeGamesLua's `crucible_config` (only its values are missing, 079 updated, with
   `mp_play_id` read from `play_info.crucible_info`); `play.rs` words config id 0 as the calling
   gadget, as official `findGadgetComp` resolves it. Component still unbuilt.
+- [11-22-2026 (00:01:40)] On `feat/script-exhibition-bindings`: the eleven exhibition functions bound in
+  `open-shen-script-feature-activity` `exhibition.rs`, each against official 3.4
+  `script_lib.cpp`, over 062's new `exhibition.rs`; the catalogue rows moved from `stub only`
+  with official failure values (-1 for the adds and clears, 0 for the reads). The crate now
+  depends on world-play and world-scene and subscribes to `ChallengeStarted`,
+  `ChallengeFinished`, `GalleryStarted` and `GallerySettled` for the `AfterSuccess` writes.
+  Agent picks: unknown keys and series refuse as bad arguments, `group_id` in a challenge
+  `play_param` is optional, and a gallery's held writes drop per settled uid. The nine binding
+  tests seen failing on `todo!()` first; one unticked in-game check on `exhibition.rs`, not run.
+- [11-22-2026 (00:18:09)] Review fixes on `feat/script-exhibition-bindings`: the
+  `ChallengeStarted` and `GalleryStarted` handlers are gone, so a held write made in the same
+  call as a play's start (or during a gallery's prepare) survives; the end takes the whole entry
+  and flushes only players standing in the play's scene; `PlayType` replaces the loose play type
+  codes and `PlayKey` is private. New tests for a start after a held write, a failed challenge
+  and a held uid outside the scene, seen failing first; the bad `group_id` case now fails on the
+  group alone. The in-game check now reads the value back on group 133301105, unticked, not run.
+  Known deviations: gallery success is world-play's fixed `LuaSuccess | Finished`, not the row's
+  `success_gallery_stop_reasons` (absent from `GalleryRow`); a flagged child challenge settled
+  at its father's end emits no `ChallengeFinished`, so its held writes are never flushed; the
+  entry of a play that ends with no event stays held.
+- [11-22-2026 (01:18:50)] Second review fixes on `feat/script-exhibition-bindings`: held
+  `AfterSuccess` writes are keyed per run (the challenge's `trans_no`, the gallery's entity, both
+  now on world-group's and world-play's start and end events), so a run begun by an end handler
+  keeps its writes and a run's start drops what an eventless end left; a successful gallery
+  settle flushes only its own player; a challenge `group_id` is found, never loaded; a play
+  holding 1000 uids refuses writes with -1. Four new tests and the group 8 check seen failing
+  first. The flagged child deviation stands; held writes of an eventless end now live only until
+  the next run at the same place starts.
