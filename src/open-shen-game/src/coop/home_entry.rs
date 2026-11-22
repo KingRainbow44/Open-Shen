@@ -10,6 +10,9 @@ use open_shen_ecs::prelude::{
 use open_shen_feature_home::{EnterHome, EnterTarget};
 use open_shen_feature_match::match_state::MatchState;
 use open_shen_proto::game::{FriendEnterHomeOption, TryEnterHomeRsp};
+use open_shen_transport::catalogue::game;
+use open_shen_transport::proto::{HomeEnterOutcome, HomeEnterReq, HomeEnterRsp};
+use open_shen_transport::{Context, ServerId};
 use open_shen_types::{PointId, Retcode, Uid, UnixMillis};
 use open_shen_world_combat::InCombat;
 use open_shen_world_home::HomeVisitorKicked;
@@ -175,6 +178,9 @@ async fn verdict(
     };
     let home = match start_home(env, owner, facts).await {
         Ok(home) => home,
+        Err(HomeError::HostedElsewhere { game, .. }) => {
+            return enter_elsewhere(env, uid, owner, game).await;
+        }
         Err(error) => {
             debug!("home of {owner} did not start for {uid}: {error}");
             return Err(error.retcode());
@@ -183,6 +189,74 @@ async fn verdict(
     let online = env.login.locator.world_of(owner).is_some();
     let judged = home.run(move |cx| judge_entry(cx.world, uid, target, online));
     judged.await.unwrap_or(Err(Retcode::FAIL))
+}
+
+/// `R.game.{host}.home.enter`: the hosting game judges; the requested spot is not carried.
+async fn enter_elsewhere(
+    env: &RuntimeEnv,
+    uid: Uid,
+    owner: Uid,
+    host: ServerId,
+) -> Result<(), Retcode> {
+    let route = env.broker.route_to(&game::HOME_ENTER, host);
+    let request = HomeEnterReq {
+        visitor_uid: uid.0,
+        owner_uid: owner.0,
+        visitor_game_id: env.broker.identity().id.get(),
+        ..HomeEnterReq::default()
+    };
+
+    match env
+        .broker
+        .request(&route, &request, &Context::for_player(uid))
+        .await
+    {
+        Ok(rsp) => elsewhere_verdict(&rsp),
+        Err(error) => {
+            debug!("home of {owner} on game {host:?} did not answer for {uid}: {error}");
+            Err(Retcode::FAIL)
+        }
+    }
+}
+
+/// `HomeEnterRsp` as the visitor's verdict.
+fn elsewhere_verdict(rsp: &HomeEnterRsp) -> Result<(), Retcode> {
+    if rsp.retcode != Retcode::SUCC.0 {
+        return Err(Retcode::FAIL);
+    }
+    match rsp.outcome {
+        HomeEnterOutcome::ALLOWED => Ok(()),
+        HomeEnterOutcome::REFUSED => Err(Retcode(rsp.enter_retcode)),
+        _ => Err(Retcode::FAIL),
+    }
+}
+
+/// `home.enter` on the hosting game: the home started here if need be, then `judge_entry`.
+pub(crate) async fn serve_enter(env: &RuntimeEnv, req: HomeEnterReq) -> HomeEnterRsp {
+    let (uid, owner) = (Uid(req.visitor_uid), Uid(req.owner_uid));
+    let judged = match start_home(env, owner, None).await {
+        Ok(home) => {
+            let online = env.login.locator.world_of(owner).is_some();
+            let judged =
+                home.run(move |cx| judge_entry(cx.world, uid, EnterTarget::Default, online));
+            judged.await.unwrap_or(Err(Retcode::FAIL))
+        }
+        Err(error) => {
+            debug!("home of {owner} did not start for {uid} of another game: {error}");
+            Err(error.retcode())
+        }
+    };
+
+    let (outcome, enter_retcode) = match judged {
+        Ok(()) => (HomeEnterOutcome::ALLOWED, Retcode::SUCC),
+        Err(retcode) => (HomeEnterOutcome::REFUSED, retcode),
+    };
+    HomeEnterRsp {
+        retcode: Retcode::SUCC.0,
+        outcome,
+        enter_retcode: enter_retcode.0,
+        ..HomeEnterRsp::default()
+    }
 }
 
 async fn online_facts(env: &RuntimeEnv, owner: Uid) -> Option<OwnerFacts> {
@@ -715,5 +789,59 @@ mod tests {
         let config = RuntimeConfig::default();
         let (env, _events) = env_on(registry(), config, broker, LoginSaveConfig::default());
         (env, homes)
+    }
+
+    fn enter_rsp(retcode: Retcode, outcome: HomeEnterOutcome, enter: Retcode) -> HomeEnterRsp {
+        HomeEnterRsp {
+            retcode: retcode.0,
+            outcome,
+            enter_retcode: enter.0,
+            ..HomeEnterRsp::default()
+        }
+    }
+
+    #[test]
+    fn the_hosting_games_answer_is_the_visitors_verdict() {
+        let allowed = enter_rsp(Retcode::SUCC, HomeEnterOutcome::ALLOWED, Retcode::SUCC);
+        let refused = enter_rsp(
+            Retcode::SUCC,
+            HomeEnterOutcome::REFUSED,
+            Retcode::HOME_HOME_REFUSE_GUEST_ENTER,
+        );
+        let failed = enter_rsp(Retcode::FAIL, HomeEnterOutcome::NONE, Retcode::SUCC);
+
+        assert_eq!(elsewhere_verdict(&allowed), Ok(()));
+        assert_eq!(
+            elsewhere_verdict(&refused),
+            Err(Retcode::HOME_HOME_REFUSE_GUEST_ENTER)
+        );
+        assert_eq!(elsewhere_verdict(&failed), Err(Retcode::FAIL));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_home_enter_from_another_game_is_judged_on_the_home_hosted_here() {
+        let (mut env, _homes) = hosting().await;
+        env.data = Arc::new(fixture_pack());
+        let req = HomeEnterReq {
+            visitor_uid: GUEST.0,
+            owner_uid: OWNER.0,
+            visitor_game_id: 2,
+            ..HomeEnterReq::default()
+        };
+        let unsaved = serve_enter(&env, req.clone()).await;
+        let facts = OwnerFacts::default();
+        let home = start_home(&env, OWNER, Some(facts)).await.unwrap();
+        home.run(|cx| set_option(cx.world, FriendEnterHomeOption::REFUSE))
+            .await
+            .unwrap();
+
+        let refused = serve_enter(&env, req).await;
+
+        let no_home = Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME;
+        let expected = enter_rsp(Retcode::SUCC, HomeEnterOutcome::REFUSED, no_home);
+        assert_eq!(unsaved, expected);
+        let option = Retcode::HOME_HOME_REFUSE_GUEST_ENTER;
+        let expected = enter_rsp(Retcode::SUCC, HomeEnterOutcome::REFUSED, option);
+        assert_eq!(refused, expected);
     }
 }

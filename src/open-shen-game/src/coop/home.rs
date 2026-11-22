@@ -6,7 +6,9 @@ use open_shen_proto::game::PlayerQuitFromHomeNotify;
 use open_shen_proto::game::player_quit_from_home_notify::QuitReason;
 use open_shen_transport::Context;
 use open_shen_transport::catalogue::node;
-use open_shen_transport::proto::{AnnouncedHomeBody, DropHomeNotify, ReleaseHomeNotify};
+use open_shen_transport::proto::{
+    AnnouncedHomeBody, DropHomeNotify, HomeEnterReq, HomeEnterRsp, ReleaseHomeNotify,
+};
 use open_shen_types::{SceneId, Uid, Vec3};
 use open_shen_world_scene::enter::{LeavingWorld, TransferDest, set_return_location};
 use open_shen_world_scene::events::CrossWorldTransfer;
@@ -142,6 +144,26 @@ pub(crate) async fn release(env: &RuntimeEnv, owner: Uid, epoch: u64) {
     let context = Context::for_player(owner);
     if let Err(error) = env.broker.publish(&route, &notify, &context).await {
         warn!("home release for {owner} not published: {error}");
+    }
+}
+
+/// `R.game.{id}.home.enter` from a visitor's game.
+#[cfg(all(feature = "world-home", feature = "feature-home"))]
+pub(crate) async fn serve_enter(env: &RuntimeEnv, req: HomeEnterReq) -> HomeEnterRsp {
+    super::home_entry::serve_enter(env, req).await
+}
+
+/// Without the home plugins no home is hosted here, so every enter is refused.
+#[cfg(not(all(feature = "world-home", feature = "feature-home")))]
+pub(crate) async fn serve_enter(_: &RuntimeEnv, _: HomeEnterReq) -> HomeEnterRsp {
+    use open_shen_transport::proto::HomeEnterOutcome;
+    use open_shen_types::Retcode;
+
+    HomeEnterRsp {
+        retcode: Retcode::SUCC.0,
+        outcome: HomeEnterOutcome::REFUSED,
+        enter_retcode: Retcode::FAIL.0,
+        ..HomeEnterRsp::default()
     }
 }
 
