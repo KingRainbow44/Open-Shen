@@ -544,7 +544,7 @@ mod tests {
     }
 
     #[test]
-    fn create_channeller_slab_camp_reward_gadget_is_minus_one_without_the_activity_or_a_one_off() {
+    fn create_channeller_slab_camp_reward_gadget_refuses_no_activity_and_a_loop_dungeon() {
         let mut harness = Harness::new(&format!(
             "Record(context,
                 ScriptLib.CreateChannellerSlabCampRewardGadget(context, {CAMP_GADGET}))"
