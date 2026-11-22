@@ -92,6 +92,9 @@ pub use excel::avatar::{
     ProudSkillRow, QualityType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
 };
 pub use excel::bargain::BargainRow;
+pub use excel::char_amusement::{
+    CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
+};
 pub use excel::combat::{
     AttackAttenuationRow, AttackAttenuations, LevelSuppress, LevelSuppressRow,
 };

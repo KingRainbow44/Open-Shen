@@ -148,6 +148,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   actions, regions and variables are guess only, from the order in which the packets above follow
   each player action.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-22-2026]` 062 and 051: scenes 47608 and 47609 (char amusement dungeons 5312 and 5313)
+  hold only `scene<id>.lua`, so their char amusement main group (`V3_2/CharAmuse_Main`, as group
+  251008007 of 51008) is missing and no multistage play starts there
+  (`feat/script-multistage-char-amusement-bindings`).
 
 ### Common Lua module bodies
 
@@ -1512,3 +1516,28 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   a guess.
 - **Recoverable:** partial (target abilities whose hashes resolve; talents guess only).
 - **Recorded:** `[11-22-2026]` plans 044 and 051, `feat/script-gallery-ability-bindings`.
+
+### Char amusement overall server fields
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`dungeon_context.rs`' `start_char_amusement`),
+  `051_WORLD_PLAY.md` (`multistage/char_amusement.rs`' `CharAmusementContext::new`),
+  `017_RESOURCES_TABLES.md` (`excel/char_amusement.rs`).
+- **Missing:** two columns of official `ActivityCharAmusementOverallExcelConfig`: `dungeon_id`
+  (the dungeon `createActivityDungeon` makes) and `level_list` (the pool a `STAGE_TYPE_RANDOM`
+  stage draws `randomLevelCount` levels from, by each level's `weight`, never two of one gallery
+  type). The 7.2 row and AstaPS-Resource's carry neither; their unnamed list (`DLNEDPNJPCH` in
+  7.2) holds the schedule's stage ids. The dungeon is derived instead (062), and a random stage
+  (5 and 10) is refused, so `CharAmuse_Main.lua` never runs one.
+- **Why server-side:** official reads both from its own `txt` copy of the overall table
+  (hk4e-sources `checkCharAmusementOverallConfig`, `rewriteCharAmusementOverallConfig`); the
+  client only shows the stage list.
+- **Packets:**
+  - `MultistagePlayInfoNotify` (down, 23302): `char_amusement_info.level_id` for each preview of a
+    random stage run (stage 5 of schedule 5099, 10 of 5141), during dungeon 5311 or 5312.
+  - `PlayerEnterSceneNotify` (down): the scene id entered from the draft of each schedule's
+    stages gives `dungeon_id` through `DungeonExcelConfigData.sceneId`.
+- **Derivation:** `dungeon_id` is the `DUNGEON_CHAR_AMUSEMENT` dungeon of the entered scene, one
+  recording per schedule. The pool is the union of every level id seen in random runs, many runs
+  per schedule; the weights stay the level rows' own.
+- **Recoverable:** partial (`dungeon_id` full; the pool only as complete as the runs seen).
+- **Recorded:** `[11-22-2026]` plans 051, 053 and 062, `feat/script-multistage-char-amusement-bindings`.

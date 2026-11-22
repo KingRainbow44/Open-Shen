@@ -224,11 +224,12 @@ mod tests {
         let gallery = start(&mut harness.world, scene, LUMINANCE).unwrap();
         harness.settle();
         harness.drain();
-        let update = ScoreUpdate(
-            [("uid".to_owned(), 1), ("monster_id".to_owned(), 8)]
+        let update = ScoreUpdate {
+            numbers: [("uid".to_owned(), 1), ("monster_id".to_owned(), 8)]
                 .into_iter()
                 .collect(),
-        );
+            ..ScoreUpdate::default()
+        };
 
         update_player_score(&mut harness.world, gallery, &update).unwrap();
         harness.settle();
@@ -287,7 +288,10 @@ mod tests {
         harness.load_control_group();
         let scene = harness.scene();
         let gallery = start(&mut harness.world, scene, LUMINANCE).unwrap();
-        let update = ScoreUpdate([("uid".to_owned(), 99)].into_iter().collect());
+        let update = ScoreUpdate {
+            numbers: [("uid".to_owned(), 99)].into_iter().collect(),
+            ..ScoreUpdate::default()
+        };
 
         let refused = update_player_score(&mut harness.world, gallery, &update);
 

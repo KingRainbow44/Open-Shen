@@ -772,6 +772,10 @@ pub fn remove_by_grant(world: &mut World, player: Entity, grant: TrialGrant) -> 
   its trial gear, sends `AvatarDelNotify`, calls `team::on_avatar_removed`, emits `AvatarRemoved`.
 - Trial avatars are saved with their grant; on load a trial whose grant names a quest the quest
   crate reports as finished is removed by 058 through `remove_by_grant`.
+- (agent, 053 batch 12) `TrialGrant::Activity` is official grant reason 13 (`(13, 0)` on the
+  wire), the char amusement dungeon's lending (051). It is never saved, as official holds those
+  avatars only inside the dungeon, and the quest cleanup leaves it alone. Tests: its record, and a
+  save that drops it.
 
 ### Info and notifies (`info.rs`)
 
@@ -1813,3 +1817,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `claim_all_takes_the_rest_past_a_refused_expedition`; the claim-all test checks `item_list`
   against every `item_data_list` entry. The Expeditions, Packets and Tests sections now carry the
   claim-all and recommendation design.
+- [11-22-2026] (04:36:32) On `feat/script-multistage-char-amusement-bindings`:
+  `TrialGrant::Activity` (reason 13) as designed under "Trial avatars", never saved and left
+  alone by the quest cleanup. Tests seen failing first.

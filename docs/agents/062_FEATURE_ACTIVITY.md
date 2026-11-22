@@ -682,6 +682,42 @@ pub fn slab_camp_reward(tables: &ActivityTables, oneoff_dungeon: Option<DungeonI
   configs; 051's stage B `EFFIGY_CHALLENGE_V2` gallery. Each waits on its 7.2 command ids, and
   the 1.x and 2.x pages are gone from 7.2.
 
+### Char amusement dungeons (`dungeon_context.rs`, 053 batch 12)
+
+For 053's char amusement names. Official enters the dungeon from a draft
+(`PlayerDraftComp::onDraftProgressFinish`, `DRAFT_EXEC_CHAR_AMUSEMENT`, the draft row's `param`
+the stage id) through `CharAmusementActivity::createActivityDungeon`, then puts a
+`CharAmusementDungeonContext` on the dungeon. The context is world-play's (051), since its
+multistage play reads it; this crate checks the start and names the dungeon.
+
+```rust
+pub enum ActivityDungeon { /* .. */ CharAmusement { stage_id: u32 } }
+
+/// Official `createActivityDungeon`'s and the draft's checks.
+pub fn start_char_amusement(world: &World, player: Entity, stage_id: u32)
+    -> Result<DungeonStart, Retcode>;
+```
+
+- An opening `CHAR_AMUSEMENT` activity, else `ACTIVITY_CLOSE`; then `FAIL` for no overall row of
+  its schedule, no stage row, a stage whose `dayIndex` the schedule has not reached (official
+  `isOpenByStageId` on the stage data its daily refresh opens), a stage with no `levelList`
+  (a random stage, whose pool is server-only), or one whose first level has no
+  `trialAvatarList` (official `onDraftProgressFinish` refuses when `randomAssignTrialAvatar`
+  fails).
+- The dungeon is the overall row's `dungeon_id` in official, a server-only field
+  (079#char-amusement-overall-server-fields). Here it is the `DUNGEON_CHAR_AMUSEMENT` dungeon on
+  the scene of the stage's first level's gallery (`FAIL` without one): 5311 on 51008 for schedule
+  5099's stages, 5312 on 47608 for 5141's, 5313 on 47609 for 5232's. Scenes 47608 and 47609
+  hold only `scene<id>.lua` in the pack, no block or group
+  (079#server-group-block-and-scene-lua), so 5312 and 5313 load no char amusement main group and
+  no play starts there; in-game checks use 5311.
+- The seam enters it like the effigy starts, then calls 051's `insert_context`, which reads the
+  instance's team. Entry is 034's `actdungeon amusement <stage_id>`; the draft route is not
+  built (`RunDraftExec` has no consumer, and the draft refuses activity execs).
+- Not built: the activity's detail info, stage records and `CharAmusementSettleNotify` (no 7.2
+  command id), and the finish stage watcher event. The trial avatars are lent by the game seam
+  (051, "Batch 12 review fixes"), not by this crate's activity.
+
 ### Exhibitions (`exhibition.rs`)
 
 Official 3.4 `PlayerExhibitionComp`, for 053's exhibition bindings (human, 2026-11-21: every
@@ -1646,3 +1682,10 @@ None.
   stages send their open time, present groups register and unregister in their own scene, the
   seek present cond needs every stage it names, and a luminance record at stage 0 gets the lowest
   stage at login and the daily refresh. Tests seen failing first.
+- [11-22-2026] (03:46:09) Built `ActivityDungeon::CharAmusement` and `start_char_amusement` on
+  `feat/script-multistage-char-amusement-bindings`, as designed under "Char amusement dungeons",
+  with the console's `actdungeon amusement <stage_id>` and the seam's context insert. Tests
+  written first and seen failing. Not run in-game.
+- [11-22-2026] (04:36:32) Review fixes on `feat/script-multistage-char-amusement-bindings`:
+  `start_char_amusement` refuses a stage whose first level has no trial avatars, and "Char
+  amusement dungeons" notes that 5312 and 5313 load no group. Test changed first and seen failing.

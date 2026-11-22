@@ -2382,6 +2382,53 @@ official `Scene::getOwnPlayer` (or `Group::getOwnerPlayer`, the same player): th
   registered. 166001582 (`Activity_LumenTransport`, stage 4's bundle) is the only 7.2 caller of
   `TryFinishLuminanceStoneChallengeStage`, so at stage 1 its call is refused.
   The region search and Luna Rite names have no live 7.2 caller and no check.
+### M8 multistage and char amusement bindings (`open-shen-script-world-play`, `multistage.rs`)
+
+Batch 12. Each matches official 3.4 `script_lib.cpp` over 051's `multistage` module (its design
+is 051's "Multistage base and the char amusement kind"). "The frame's play" is the play keyed by
+the frame's group and `play_index` in the frame's scene; official reads the frame's group
+(`getGroupPtr`) for those, `Scene::findGroup(group_id)` (which loads a registered group) for the
+uid value calls, and only the key for the char amusement calls.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `InitSceneMultistagePlay` | `(play_index, play_type, param_table, uid_list)` | 0; -1 for a `uid_list` that is not a table of uids, no frame group, or a refused `init` |
+| `StartSceneMultiStagePlayStage` | `(play_index, duration, stage_type, stage_name, param_table)` | 0; -1 without the frame group or play, or a refused stage init |
+| `EndSceneMultiStagePlayStage` | `(play_index, stage_name, is_succ)` | 0, an ended stage included; -1 without the frame group or play |
+| `EndSceneMultiStagePlay` | `(play_index, is_succ)` | 0; -1 without the frame group or play |
+| `SetSceneMultiStagePlayValue` | `(play_index, name, value, is_notify)` | -1: no built kind has a setter; 0 never |
+| `SetSceneMultiStagePlayValues` | `(play_index, param_table, is_notify)` | 0 for an empty table; -1 for a key, a table that is no string-to-number map, or no play |
+| `SetSceneMultiStagePlayUidValue` | `(group_id, play_index, name, uid, value)` | 0; -1 without the group or play |
+| `GetSceneMultiStagePlayUidValue` | `(group_id, play_index, name, uid)` | the value; 0 without the group, play, uid or key |
+| `AddSceneMultiStagePlayUidValue` | `(group_id, play_index, name, uid, delta)` | 0; -1 without the group, play, or a value set before |
+| `CharAmusementMultistagePlaySwitchTeam` | `(group_id, play_index, preview_stage_index)` | `switch_team`: 0, or -1 without a char amusement play or when refused; the game seam then lends the level's trial avatars (051) |
+| `CharAmusementUpdateScore` | `(group_id, play_index, score)` | nil, always (official is `void`); adds to the play's score |
+| `GetCharAmusementGalleryTarget` | `(gallery_id, is_mp)` | the level row's `mpTarget` or `singleTarget`; 0 without a level of that gallery |
+| `GetCharAmusementMultistagePlayGalleryIdVec` | `(group_id, play_index)` | the play's gallery ids; `{}` without a char amusement play |
+
+- `uid_list` is official `getTableValueAsSet<uint32>`: every value a whole number, else -1.
+  `param_table` of the init is unread (official `initByParamTable` ignores it for char
+  amusement). A stage's `param_table` is read as its string keys with whole number values.
+- Catalogue: the thirteen names already name this crate; their fallbacks move to official's
+  failure values (-1 for the status calls, 0 for `GetSceneMultiStagePlayUidValue` and
+  `GetCharAmusementGalleryTarget`). `unimplemented.rs`' nil fallback test moves to another nil
+  name.
+- `UpdatePlayerGalleryScore` (batch 1's `gallery.rs`) also passes Lua booleans, which 051's char
+  amusement gallery kind reads as `is_last_level`, `is_finish` and `is_success`; the target
+  `GetCharAmusementGalleryTarget` reads reaches the client through that kind's `max_score`.
+- Tests (`multistage.rs`, through Lua on the crate's harness, with a context on scene 3):
+  `init_scene_multistage_play_needs_uids_a_free_key_and_a_built_type`,
+  `stage_calls_reach_the_frames_play_and_its_group_events`,
+  `a_preview_stage_needs_its_index_in_the_table`,
+  `play_values_are_refused_without_a_kind_setter`,
+  `uid_values_are_set_read_and_added_by_group_id`,
+  `char_amusement_gallery_ids_follow_the_context_levels`,
+  `get_char_amusement_gallery_target_reads_the_level_of_the_gallery`,
+  `char_amusement_update_score_answers_nil_and_adds_to_the_play`,
+  `char_amusement_switch_team_needs_its_preview_stage_and_index`.
+- In-game, on `multistage.rs` in the crate's `INDEX.md`: dungeon 5311 (scene 51008, main group
+  251008007, `V3_2/CharAmuse_Main`) entered with 034's `actdungeon amusement <stage_id>` under a
+  scheduled `CHAR_AMUSEMENT` activity.
 
 ### Staging
 
@@ -3605,3 +3652,12 @@ unless a binding crate is named; they exercise 046 and 048 too):
   official's empty `RegionSearchNotify`, the -5 and refused grant answers are tested from a
   groupless controller frame, and the Lantern Rite and vintage checks are reworded to what the
   client shows. Tests seen failing first; no in-game check run by this fix.
+- [11-22-2026] (03:46:09) Batch 12 on `feat/script-multistage-char-amusement-bindings`: the
+  thirteen multistage and char amusement names bound in `open-shen-script-world-play`'s
+  `multistage.rs` over 051's new `multistage` module, as designed under "M8 multistage and char
+  amusement bindings"; catalogue fallbacks moved to official's failure values. Tests written
+  first and seen failing. Not run in-game.
+- [11-22-2026] (04:36:32) Batch 12 review fixes: `UpdatePlayerGalleryScore` passes booleans, so
+  051's new char amusement gallery kind sends the target `GetCharAmusementGalleryTarget` reads;
+  `CharAmusementMultistagePlaySwitchTeam` now lends the level's trial avatars through the game
+  seam (051). Tests seen failing first. Not run in-game.

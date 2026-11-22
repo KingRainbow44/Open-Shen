@@ -531,6 +531,206 @@ pub fn change_selectable_group(world: &mut World, gallery: Entity, target: Group
 - In-game, on `gallery/ability.rs`: a mist trial room buff (053's check) and the start lists
   of a balloon gallery, both waiting on their activity.
 
+### Multistage base and the char amusement kind (agent, 053 batch 12)
+
+Built for 053's multistage and char amusement names, read against official 3.4
+`SceneMultistagePlayComp`, `SceneMultistagePlay` and `CharAmusementMultistagePlay`. It replaces
+the sketch under "Multistage plays" above where they differ: official has no stage index, no
+generic play values and no `MultistageEnded` for char amusement (only the mechanicus, chess and
+Irodori kinds call the dungeon's `onMultistagePlayEnd`), so neither is built. Only one kind
+exists, so the kind is an enum matched in `mod.rs`, not a registry.
+
+```rust
+// multistage/mod.rs
+/// Official `createPlay`'s Lua path builds types 1, 2, 4, 5, 6 and 7; only 7 is built here.
+pub enum MultistageKind { CharAmusement }
+impl MultistageKind { pub const fn from_code(code: u32) -> Option<Self>; pub const fn code(self) -> u32; }
+
+#[derive(Component, Default)]            // on the scene
+pub struct SceneMultistagePlays(BTreeMap<(GroupId, u32), Entity>);
+
+#[derive(Component)]
+pub struct MultistagePlay {
+    pub group: GroupId, pub play_index: u32, pub kind: MultistageKind, pub scene: Entity,
+    pub players: BTreeSet<Uid>,
+    pub stage_type: u32, pub stage_name: String,
+    pub begin_s: u32,          // the scene clock's seconds at the stage start
+    pub duration_s: u32,       // the last timed stage's, kept by a later untimed one
+    stage_ended: bool,
+    uid_values: BTreeMap<Uid, BTreeMap<String, i32>>,
+    timer: Option<TimerId>,
+}
+
+pub fn init(world: &mut World, scene: Entity, group: GroupId, play_index: u32, kind_code: u32,
+    players: BTreeSet<Uid>) -> Result<Entity, PlayError>;
+pub fn find(world: &World, scene: Entity, group: GroupId, play_index: u32) -> Option<Entity>;
+pub fn start_stage(world: &mut World, play: Entity, duration_s: u32, stage_type: u32,
+    name: &str, params: &BTreeMap<String, u32>) -> Result<(), PlayError>;
+pub fn end_stage(world: &mut World, play: Entity, success: bool);
+pub fn end(world: &mut World, play: Entity, success: bool);
+pub fn set_value(world: &World, play: Entity, key: &str) -> Result<(), PlayError>;
+pub fn set_values(world: &World, play: Entity, keys: &BTreeMap<String, u32>) -> Result<(), PlayError>;
+pub fn set_uid_value(world: &mut World, play: Entity, uid: Uid, key: &str, value: i32);
+pub fn uid_value(world: &World, play: Entity, uid: Uid, key: &str) -> i32;
+pub fn add_uid_value(world: &mut World, play: Entity, uid: Uid, key: &str, delta: i32)
+    -> Result<(), PlayError>;
+```
+
+- `init` (official `initPlay` then `createPlay`): refused for an empty uid set, a play already
+  keyed `(group, play_index)` in the scene, or a type that is not built; then the kind's init.
+- `start_stage` (official `startStage`): sets the type and name, runs the kind's stage init
+  (refused if it fails, nothing else changes), starts a scene-clock timer when `duration_s` is
+  nonzero (cancelling a running one), clears the stage-ended flag, records `begin_s`, runs the
+  kind's stage start, sends `MultistagePlayInfoNotify` to every scene player and raises
+  `EVENT_SCENE_MULTISTAGE_PLAY_STAGE_START` on the play's group (`source_name` the stage name,
+  `param1` the play index, `param2` the stage type). A start never checks the previous stage.
+- `end_stage` (official `endStage`): nothing once the stage ended; else cancels the timer, runs
+  the kind's stage end, sends `MultistagePlayStageEndNotify` to the scene and raises
+  `EVENT_SCENE_MULTISTAGE_PLAY_STAGE_END` (`param3` 1 or 0). The stage timer firing is
+  `end_stage(true)`. The binding's stage name is only logged, as official.
+- `end` (official `endPlay`): `end_stage(success)`, `MultistagePlayEndNotify`, then the play is
+  despawned and unkeyed (official erases it), so a second end finds no play.
+- `set_value` and `set_values`: official sets only keys a kind registered a setter for; char
+  amusement registers none, so a key is always refused (an empty table succeeds). Values are
+  never stored. `set_uid_value` always succeeds, `uid_value` is 0 for an unknown uid or key,
+  `add_uid_value` is refused unless the uid and key were set before.
+- The scene's despawning hook takes its plays with no events, as galleries.
+- Not built: `MultistagePlayFinishStageReq` (no 7.2 group listens for
+  `EVENT_SCENE_MULTISTAGE_PLAY_END_STAGE_REQ` from a char amusement play), the GM press mode
+  and every other kind. Official `onGroupRemove` is stood in for by the stale play check under
+  "Batch 12 review fixes".
+
+```rust
+// multistage/char_amusement.rs
+pub const IDLE: u32 = 3;
+pub const GALLERY: u32 = 11;
+pub const PREVIEW: u32 = 12;
+
+/// Official `CharAmusementTrialAvatarInfo`.
+pub struct TrialSlot { pub trial_ids: Vec<u32>, pub created: bool }
+
+/// Official `CharAmusementDungeonContext`, on the dungeon's scene.
+#[derive(Component)]
+pub struct CharAmusementContext {
+    pub stage_id: u32, pub level_ids: Vec<u32>, pub level_index: usize,
+    pub slots: BTreeMap<Uid, TrialSlot>, assigned: bool,
+}
+impl CharAmusementContext {
+    pub fn new(tables: &CharAmusementTables, stage_id: u32, team: &BTreeSet<Uid>) -> Option<Self>;
+    pub fn next_level(&mut self) -> bool;
+    pub fn assign_trial_avatars(&mut self, tables: &CharAmusementTables, rng: &mut WorldRng) -> bool;
+}
+/// The team is the scene's `DungeonScene.team`; false without one or a context.
+pub fn insert_context(world: &mut World, scene: Entity, stage_id: u32) -> bool;
+
+#[derive(Component)]
+pub struct CharAmusementPlay { /* official CharAmusementMultistagePlay's fields */ }
+pub fn gallery_ids(world: &World, play: Entity) -> Option<Vec<u32>>;
+pub fn add_score(world: &mut World, play: Entity, score: u32) -> bool;
+pub fn switch_team(world: &mut World, play: Entity, preview_index: u32) -> Result<(), PlayError>;
+```
+
+- `CharAmusementContext::new` is official `init` with no GM list: the stage row's `levelList`;
+  `None` without the stage row or with an empty list (a `STAGE_TYPE_RANDOM` stage draws from the
+  overall row's level pool, server-only: 079#char-amusement-overall-server-fields). A slot per
+  team uid, empty.
+- `assign_trial_avatars` is official `randomAssignTrialAvatar`: false once the current level
+  assigned or past the list, or for a level without trial avatars; a lone player gets the
+  whole list, else each of the first `team size` entries (cycling the list) goes to a uid drawn
+  from those still unassigned with `WorldRng`. Each slot is marked not created.
+  `next_level` is official `checkAndSetNextLevel`.
+- `insert_context` (the seam, at entry): `new`, then `assign_trial_avatars`, onto the scene.
+- The play's init (official `initByDungeonContext`) copies the context's level ids, stage id and
+  team (the slot uids), maps each level to its row's `galleryId` (a level without a row is
+  skipped), and each slot's trial ids to their `TrialAvatarExcelConfigData` avatar ids. Without a
+  context it stays empty and still succeeds, as official.
+- Stage init: `PREVIEW` adds 1 to the preview index and needs `preview_stage_index` in the table
+  (refused without it; a different value is only logged); `GALLERY` the same with
+  `gallery_stage_index`; anything else succeeds.
+- Stage start: a `PREVIEW` past the first moves the context to the next level, drops slots of
+  uids no longer in the team, assigns trial avatars and refreshes the avatar ids; `GALLERY`
+  zeroes the score.
+- Stage end: a `GALLERY` stage adds `now - begin_s` (scene seconds) to the cost times.
+- `fill` writes `char_amusement_info`: the preview index, the total cost time, the level id of
+  the preview index (none past the list), each uid's avatar ids, the stage id (the punish time
+  needs a match id, never set here).
+- A team member finishing a transfer into the play's scene (world-scene's `TransferFinished`, official
+  `onPostEnterScene`, a same-scene transfer included) during a `PREVIEW` stage joins the
+  preview-entered set; when that set equals the team, `EVENT_CHAR_AMUSEMENT_DUNGEON_ALL_PLAYER_ENTER`
+  is raised on the group (`param1` play index, `param2` stage type). The player then gets the
+  play's `MultistagePlayInfoNotify`.
+- A player leaving the scene leaves the team, the avatar ids and the preview set; during a
+  `PREVIEW` the event is tried again when they had not entered, and the scene gets the info.
+- `switch_team` is official `switchTeam`: refused unless `preview_index` is the current one, the
+  stage is `PREVIEW`, the index is not 1, and the scene holds a context. It then succeeds, as
+  official's `createAvatarsAndSetToScene` returns 0 whatever it does (its `-1` paths only end one
+  uid's loop). The lending is under "Batch 12 review fixes".
+- `add_score` is official `addGalleryScore` (saturating); nothing reads the score here but
+  official's logs.
+- Not built: the end's `CharAmusementActivity::onMultistagePlayEnd` (the settle notify and stage
+  records; `CharAmusementSettleNotify` has no 7.2 command id), match punish times, avatar death
+  counts, the logs, official `checkJumpToSceneValid` (a team uid's transfer out of the dungeon is
+  refused with 529 but for the reasons it lists) and `checkMpSceneEnterable` (only team uids
+  enter).
+
+### Batch 12 review fixes (agent)
+
+Read against official 3.4 `CharAmusementCommonGallery`, `scene_gallery_comp.cpp`'s kind switch,
+`CharAmusementMultistagePlay::createAvatarsAndSetToScene` and `CharAmusementActivity`'s
+`initEnterSceneAvatar`, `setInDungeonAvatarsAndRecallOld` and `recallInDungeonAvatars`.
+
+```rust
+// gallery/char_amusement.rs
+/// Official `CharAmusementCommonGallery`'s fields, on the gallery from `init`.
+#[derive(Component, Default)]
+pub struct CharAmusementScore { pub cur_score: u32, pub max_score: u32,
+    pub is_last_level: bool, pub is_finish: bool, pub is_success: bool }
+
+// gallery/kinds.rs: the Lua table's whole numbers and booleans, by key
+pub struct ScoreUpdate { pub numbers: BTreeMap<String, i64>, pub flags: BTreeMap<String, bool> }
+
+// multistage/char_amusement.rs
+pub struct CharAmusementPlay { /* .. */ pub stop_reason: StopReason }
+/// `switch_team` past its checks; the seam lends each uid's slot.
+pub struct CharAmusementTeamSwitch { pub scene: Entity, pub uids: Vec<Uid> }   // an Event
+```
+
+- The char amusement gallery kind covers every 7.2 `GALLERY_TYPE_CHAR_AMUSE_*` type. Official
+  3.4 maps seven (`SPIN_BALL`, `PILLAR`, `RUN_ON_WATER`, `BASE_BALL`, `FOOT_BALL`, `BRICK_WALL`,
+  `BATTLE`); `ACE_COMBAT`, `BASKETBALL_SHOOT`, `BROKEN_FLOOR` and `CUSTOM` came later and take
+  the same kind (agent pick). `on_start` zeroes the score (official `onStart`). `update_score` is
+  official `updatePlayerScore`: `add_score` adds (saturating), `max_score` sets, the booleans
+  `is_last_level`, `is_finish` and `is_success` set, then the info notify; it answers 0.
+  `fill_info` writes `char_amusement_info` (official `toClient`). `on_stop` is official `onStop`:
+  the scene's first char amusement play takes the stop reason, and a `GALLERY` stage start puts
+  it back to `None`; official reads it only for its logs.
+- `UpdatePlayerGalleryScore` passes Lua booleans into `flags`; numbers stay in `numbers`.
+- Stale plays: `MultistagePlay` keeps its group's entity from `init`. A play whose group entity
+  is no longer the scene's group of that id (the group unloaded and loaded again) is stale:
+  `init` drops it (timer cancelled, unkeyed, despawned, nothing sent) and goes on, `find` answers
+  none, its stage timer drops it, and no stage or all-enter event reaches the new group. This
+  stands in for official `onGroupRemove`.
+- `insert_context` inserts nothing and answers false when the first level assigns no trial
+  avatar; 062's start refuses such a stage before entry, as official `onDraftProgressFinish`.
+- Lending, in the game seam (`seam/char_amusement.rs`, with player-core):
+  - One uid's slot of the scene's context, skipped once created. Each trial id reuses a trial
+    avatar of its avatar id the player holds, else player-core `grant` with
+    `TrialGrant::Activity` (record `(13, 0)`) and `GrantMode::Force`. A missing row or a refused
+    grant takes back what this call made and leaves the slot. Else the slot is created,
+    player-core's `set_scene_team` fields exactly those guids led by the first, and activity
+    trial avatars not among them are removed (official `setInDungeonAvatarsAndRecallOld`).
+  - Switch: on `CharAmusementTeamSwitch`, each listed uid in the scene. The Lua answer is 0
+    whatever the lending does, as official.
+  - Entry: world-scene's `joining` hook, after player-core's `specified::enter_scene`. Into a
+    scene with a context, a player holding activity trial avatars fields them again (a
+    same-scene transfer runs the hook too); else level 1 is lent (official
+    `initEnterSceneAvatar`). Official refuses the entry when that fails; here it is logged.
+  - Recall: `LeftScene` removes every activity trial avatar and drops the scene team, so the
+    player's own team comes back (official `recallInDungeonAvatars`).
+- Tests: `gallery/char_amusement.rs` (the reset, the update and its info, the stop reason),
+  `multistage/mod.rs` (a reloaded group's init and timer), `char_amusement.rs` (the empty first
+  level, the switch event), the seam's lending, entry and recall, and the binding's booleans.
+
 ### Errors
 
 ```rust
@@ -548,12 +748,22 @@ pub enum PlayError {
     EnergyChargeSeal,
     #[error("player {0:?} is not in this world")]
     NotInWorld(Uid),
+    #[error("a multistage play needs at least one uid")]
+    NoMultistagePlayers,
+    #[error("group {group:?} already runs multistage play {play_index}")]
+    MultistageExists { group: GroupId, play_index: u32 },
+    #[error("multistage play type {0} is not built")]
+    MultistageKind(u32),
+    #[error("multistage play refused: {0}")]
+    MultistageRefused(&'static str),
+    #[error("the multistage play has no setter for {0}")]
+    NoPlayValueSetter(String),
 }
 impl PlayError { pub fn retcode(&self) -> Retcode; }
 ```
 
-`UnknownGallery` answers `FAIL` (official `-1`), `GalleryRefused` its code, the seal errors `FAIL`.
-`NoMultistage` comes with the multistage task.
+`UnknownGallery` answers `FAIL` (official `-1`), `GalleryRefused` its code, the seal errors and
+the five multistage errors `FAIL`.
 
 ## Persistence
 
@@ -722,7 +932,11 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [ ] Stage A kinds actually reachable in 7.2 groups; record the in-game items.
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
 - [ ] Stage B `MIST_TRIAL` and `EFFIGY_CHALLENGE_V2`, with 062's activity state and excels.
-- [ ] `multistage/mod.rs` base and `MultistageEnded` (milestone 7, for dungeon pass conditions).
+- [x] `multistage/` base and the char amusement kind, for 053 batch 12.
+- [ ] `MultistageEnded`, with the first kind that calls the dungeon's `onMultistagePlayEnd`
+  (mechanicus, chess, Irodori).
+- [ ] Char amusement's lent trial avatars (`switch_team`), its activity end call and official
+  `onGroupRemove`.
 - [ ] `ScoreUpdate` carries the caller's uid, as official passes `context.uid` to the kind's
   `updatePlayerScore`, once a kind reads it (the luminance stone reads `uid` from the table).
 
@@ -775,3 +989,13 @@ None.
   the start lists on start and every list off on stop and on a player leaving the scene, as
   designed under "Ability groups". Tests seen failing first. The balloon gallery check waits on
   activity-loaded dynamic groups.
+- [11-22-2026] (03:46:09) Built `multistage/` (base, `MultistageKind::CharAmusement`, the char
+  amusement context and play) on `feat/script-multistage-char-amusement-bindings`, as designed
+  under "Multistage base and the char amusement kind"; `insert_context` reads the team from the
+  scene's `DungeonScene` instead of taking it. Tests written first and seen failing. In-game
+  checks recorded unticked on the crate's index; not run.
+- [11-22-2026] (04:36:32) Review fixes on `feat/script-multistage-char-amusement-bindings`, as
+  designed under "Batch 12 review fixes": the char amusement gallery kind on all eleven 7.2
+  types, `ScoreUpdate` flags, the play's stop reason, stale plays after a group reload, the empty
+  first level refused, and `CharAmusementTeamSwitch` with the game seam's lending. Tests seen
+  failing first. In-game checks reworded and added unticked; not run.
