@@ -50,7 +50,8 @@ list).
 - `src/groups.rs`: `GroupRequest`, the dynamic groups registered or unregistered for the owner.
 - `src/hunting.rs`: Bounties, official `PlayerHuntingComp` and `HuntingRecord`: the weekly
   offers, the take, claim and give up requests, the clue chase on `HuntingReads` and its feeds,
-  `HuntingOngoingNotify` (rank 3700).
+  `HuntingOngoingNotify` (rank 3700), and the `ScriptLib` clue spawning: `clue_spawns` (the clue
+  monsters, clue gather or bounty a loaded group puts on its points) and `extra_suites`.
   - [ ] **In-game:** once the seam installs `HuntingReads` and calls `on_clue_finished` and
     `on_monster_died`, and the bounty cmd ids are in the 7.2 schema, take a bounty at a city's
     reputation board and walk into its region; the clue marker appears, each clue reveals the

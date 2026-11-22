@@ -3121,7 +3121,8 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
     let camp = tables.blossom_camps.get(101001001).unwrap();
     assert_eq!(camp.new_group_vec, [GroupId(133001374)]);
     assert_eq!(camp.refresh_type_vec, [1, 3]);
-    assert_eq!(tables.blossom_chests.get(1).unwrap().resin, 20);
+    let chest = |id| tables.blossom_chests.get(id).unwrap();
+    assert_eq!(chest(1).resin, 20);
     assert_eq!(tables.revise_level_grows.get(1).unwrap().grade.len(), 10);
 
     assert_eq!(tables.reputation_requests.len(), 141);
@@ -3152,6 +3153,22 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
     assert_eq!(region.certain_final_monster_id.len(), 4);
     let final_group = tables.hunting_groups.get(GroupId(133003613)).unwrap();
     assert_eq!(final_group.point_type, HuntingPointType::Final);
+    let clues = (
+        tables.hunting_clue_monsters.len(),
+        tables.hunting_clue_gathers.len(),
+    );
+    assert_eq!(clues, (14, 4));
+    let clue = tables.hunting_clue_monsters.get(10002).unwrap();
+    assert!(clue.is_clue_monster);
+    assert_eq!(
+        tables.hunting_clue_gathers.get(10000).unwrap().gather_id,
+        9130
+    );
+    let stilts = tables.hunting_monsters.get(35003).unwrap();
+    assert_eq!(
+        (stilts.suite_id.as_slice(), stilts.initial_pose),
+        (&[2][..], 4)
+    );
 
     assert_eq!(tables.aranara_collections.len(), 15);
     let catalog = tables.aranara_collections.get(15).unwrap();

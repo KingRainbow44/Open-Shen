@@ -348,8 +348,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   empty drop rows and stay shut), and the `take_num` and `life_time` each group script's
   `boss_chest` sets (group Lua fields, see
   [Server group, block and scene Lua](#server-group-block-and-scene-lua)); the tag is resolved at
-  the boss's dead level. Today both are refused until 048's M3
-  (boss) and M8 (blossom) chest components are built.
+  the boss's dead level. Boss chests are refused until 048's M3 boss chest component is built.
+  A blossom chest `CreateBlossomChestByGroupId` makes is claimed through world-gadget's
+  `blossom_chest.rs` (069), rolling the `BlossomRefresh` row's `dropVec` ids from
+  `Server/DropTable`; group blossom chests it did not make still refuse.
 - **Why server-side:** drop trees and the reward choice are server excel and code.
 - **Packets:** `SceneEntityAppearNotify` (down, 4469) with `boss_chest` (`resin`,
   `qualify_uid_list`, `monster_config_id`) or `blossom_chest` (`resin`, `dead_time`,

@@ -25,7 +25,7 @@ pub struct Chest {
     pub auto_pick: bool,
 }
 
-/// Official `ChestComp`, `BossChestComp` and `BlossomChestComp`; only `Common` is built.
+/// Official `ChestComp`, `BossChestComp` and `BlossomChestComp`; the last is `blossom_chest`'s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChestKind {
     Common,
@@ -80,7 +80,7 @@ pub(crate) fn check(world: &World, uid: Uid, gadget: Entity, chest: &Chest) -> R
     if is_guest(world, uid) {
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
-    // Boss and blossom chests would open free at the wrong level, so they stay shut until built.
+    // Boss chests would open free at the wrong level; blossom chests claim through the seam.
     if chest.kind != ChestKind::Common {
         debug!("{:?} chest refused: not built", chest.kind);
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);

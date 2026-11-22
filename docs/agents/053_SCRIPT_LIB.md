@@ -1775,7 +1775,7 @@ the frame's scene (official `SceneGalleryComp::findGallery` on the context's sce
   suite 2: no 7.2 quest data refreshes it there. `SetPlayerStartGallery`, coin collect and
   instable spray callers are activity groups and dungeons only, so they get no check.
 
-### M8 exploration bindings (`open-shen-script-feature-exploration`, `blossom.rs`, `owner.rs`)
+### M8 exploration bindings (`open-shen-script-feature-exploration`, `blossom.rs`, `hunting.rs`, `owner.rs`)
 
 The binding crate for feature-exploration (069). Its `PLUGIN` (`script-feature-exploration`) adds
 the core's and `open_shen_feature_exploration::PLUGIN`. Every function acts on the scene owner's
@@ -1793,6 +1793,7 @@ Blossoms (`blossom.rs`): the group is `group_id` through `Scene::findGroup`
 | `AddBlossomScheduleProgressByGroupId` | `(group_id)` | `blossom::add_progress`, the schedule notify, then `EVENT_BLOSSOM_PROGRESS_FINISH` at the total | 0; -1 |
 | `RefreshBlossomDropRewardByGroupId` | `(group_id)` | whether the group has a live camp (`schedule_state`) | 0; -1 |
 | `RefreshBlossomGroup` | `{group_id, suite, exclude_prev, is_delay_unload, ...}` | `blossom::refresh_camp`; on `RefreshGroup` the core's `RefreshGroup` with the same table, then `blossom::next_round` | 0; -1 |
+| `CreateBlossomChestByGroupId` | `(group_id, config_id)` | `blossom::chest_plan`, world-gadget's `blossom_chest::create` for every player in the world, then `BlossomChestCreateNotify` to the group's viewers | 0; -1 |
 
 - The schedule notify is official `broadcastBlossomScheduleInfo`:
   `WorldOwnerBlossomScheduleInfoNotify` with `blossom::schedule_info` to the group's viewers
@@ -1803,9 +1804,26 @@ Blossoms (`blossom.rs`): the group is `group_id` through `Scene::findGroup`
 - `RefreshBlossomGroup` reads `is_delay_unload` (false when missing) and answers 0 after a move;
   official runs `ScriptLib::RefreshGroup` on the same table, so the core exports its
   `refresh_group` binding for this one caller.
-- Not bound: `CreateBlossomChestByGroupId` (069's chest gadget, `BlossomChestCreateNotify` and
-  claim checks), `RefreshHuntingClueGroup` and `GetHuntingMonsterExtraSuiteIndexVec` (069's
-  `ScriptLib` clue spawning).
+
+Bounties (`hunting.rs`): the group is the frame's own (official `getGroupPtr`).
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `RefreshHuntingClueGroup` | `()` | `hunting::clue_spawns` on the group's script points, then each spawn: a monster as a script monster at its point (`spawn_member_with_values`, level, affixes, `pose_id`), a gather as a gadget of the gather row's gadget id with `point_type` the gather id, seen by the owner alone (official `only_vision_uid`) | 0, and 0 with no chase begun; -1 for a refusal or a clue gather without a gather row |
+| `GetHuntingMonsterExtraSuiteIndexVec` | `()` | `hunting::extra_suites` | the suite list; `{}` on any miss |
+
+- Official never checks `createMonster` or `createGatherGadget`: a failed spawn is logged and
+  skipped, and the call still answers 0. Only a missing excel row is -1.
+- The clue gather spawns in range and then turns owner-only (world-scene's `set_visibility`), so
+  another co-op player in range sees one appear and its miss.
+- Tests (`blossom.rs` and `hunting.rs`, the same harness with hunting rows, an `OngoingHunt` set
+  on the owner and points on group 7):
+  `create_blossom_chest_is_minus_one_before_the_camp_finishes_then_creates_the_chest`,
+  `refresh_hunting_clue_group_is_0_without_a_begun_chase_and_minus_one_on_another_group`,
+  `refresh_hunting_clue_group_spawns_the_clue_monsters_on_the_group_points`,
+  `refresh_hunting_clue_group_spawns_the_clue_gather`,
+  `refresh_hunting_clue_group_spawns_past_a_failed_spawn_and_answers_0`,
+  `get_hunting_monster_extra_suite_index_vec_lists_the_bounty_suites_on_the_final_group`.
 
 Owner records (`owner.rs`):
 
@@ -2282,6 +2300,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists;
   `CreateBlossomChestByGroupId`, once 069 builds the chest gadget; `RefreshHuntingClueGroup` and
   `GetHuntingMonsterExtraSuiteIndexVec`, once 069 builds its `ScriptLib` clue spawning.
+- [ ] `SetPlayerStartGallery`, once 051's start takes a uid set; `AttachGalleryAbilityGroup`,
+  `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists.
+- [x] `CreateBlossomChestByGroupId`, `RefreshHuntingClueGroup` and
+  `GetHuntingMonsterExtraSuiteIndexVec` in `open-shen-script-feature-exploration`, tests first.
 - [x] Bind the recovered post-3.4 names `CreateGroupVariable` and `GetConfigIdByEntityId` with
   `Origin::Recovered`.
 - [x] Bind the recovered `GetTeamUidByEntityId` with `Origin::Recovered` (catalogue M6).
@@ -3056,3 +3078,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   scene at the start (official `getPlayerCount`), interrupt included; the handball ball's running
   check is tested; 079's instable spray recording names dungeons 9100 to 9102 and scenes 35910
   to 35912.
+- [11-21-2026] (23:19:22) `open-shen-script-feature-exploration` binds `CreateBlossomChestByGroupId`
+  (`blossom.rs`, over 069's `chest_plan` and world-gadget's `blossom_chest::create`),
+  `RefreshHuntingClueGroup` and `GetHuntingMonsterExtraSuiteIndexVec` (`hunting.rs`, over 069's
+  `clue_spawns` and `extra_suites`); the harness gains a gather and a final hunting group. Their
+  in-game checks are recorded unticked, the hunting ones blocked on the hunt start.

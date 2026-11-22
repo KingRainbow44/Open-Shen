@@ -1367,3 +1367,7 @@ In-game checks:
   name it yet, so by rule 3 `recharge_speed_faster` reads false on a 7.2 pack until the client
   confirms the key (018's pending line). Tests: the 7.2 key shape, the buff row, and the real
   pack's six skills and buff 22.
+- [11-21-2026] (23:19:22) `HuntingClueMonsterExcelConfigData` and
+  `HuntingClueGatherExcelConfigData` load into `ExplorationTables` (14 and 4 rows on the real
+  pack); `HuntingMonsterRow` gains `level`, `revise_level_id`, `affix`, `suite_id` and
+  `initial_pose`, and `BlossomChestRow` its `refreshType`.

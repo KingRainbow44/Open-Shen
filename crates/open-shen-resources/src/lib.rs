@@ -149,8 +149,8 @@ pub use excel::home::{
     HomeWoodRow, LimitShopCond, WoodMaterial,
 };
 pub use excel::hunting::{
-    HuntingDifficulty, HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingPosType,
-    HuntingRefreshRow, HuntingRegionRow,
+    HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty, HuntingGroupRow,
+    HuntingMonsterRow, HuntingPointType, HuntingPosType, HuntingRefreshRow, HuntingRegionRow,
 };
 pub use excel::inference::{
     InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,

@@ -162,7 +162,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/exploration.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,
   `BlossomRefreshCond`s without padding, `BlossomRefreshType` with its 3.4 code,
   `BlossomRewardType`), `BlossomCampRow`, `BlossomOpenRow`, `BlossomSectionOrderRow`,
-  `BlossomChestRow` (resin under `FLMNDHDGGPC`), `ReviseLevelGrowRow`,
+  `BlossomChestRow` (resin under `FLMNDHDGGPC`, its refresh type, and a chest gadget left 0
+  until 7.2's key is verified), `ReviseLevelGrowRow`,
   `CityLevelupRow` (`WorldAreaAction`s without padding),
   `OfferingLevelRow` (`OfferingActionType`), `OfferingVersionRow`, `OfferingOpenStateRow`
   (`OfferingMaxLevelLimit`), `ExploreAreaTotalRow` (with `reputationRatio`),
@@ -198,8 +199,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   level row's reward, store caps and craft slot count, comfort levels, furniture types, furniture
   make, event (`HomeEventType`) and wood (`WoodMaterial` triples) rows for 075.
 - `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow`,
-  `HuntingRegionRow`, `HuntingGroupRow` and their `HuntingDifficulty` (with its 3.4 code),
-  `HuntingPointType` and `HuntingPosType`.
+  `HuntingRegionRow`, `HuntingGroupRow`, the clue spawns' `HuntingClueMonsterRow` and
+  `HuntingClueGatherRow`, and their `HuntingDifficulty` (with its 3.4 code), `HuntingPointType`
+  and `HuntingPosType`.
 - `excel/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s and
   the 7.2 associate list), `InferenceConclusionRow`, and `InferenceTables` with official's page,
   word, conclusion and parent lookups.
