@@ -313,7 +313,8 @@ and info hooks, and the moderation callout.
   row's parent must be running, the point is `quest_data[quest].transmit_points` of the parent's
   `Q<main>ShareConfig.lua` by `point_id`, and its `pos` dummy point of `scene_id` is the
   destination of a `ClientTransmit` transfer, out of a dungeon too; a point in the other world
-  kind or any refusal answers `FAIL`, a refused transfer its own retcode.
+  kind, in a dungeon scene the player is not in, or any refusal answers `FAIL`, a refused
+  transfer its own retcode.
   - [ ] **In-game:** with quest 35722 running (`quest clear 357 @<uid>`, then
     `quest accept 35721 @<uid>` if it did not come back, then enter Stormterror's domain, dungeon
     2004, from the entrance by the Mondstadt fountain), win the Stormterror fight by left-clicking

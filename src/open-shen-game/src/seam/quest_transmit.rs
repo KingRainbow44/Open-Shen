@@ -10,8 +10,9 @@ use open_shen_proto::game::{QuestTransmitReq, QuestTransmitRsp, Retcode};
 use open_shen_types::{MainQuestId, QuestId, SceneId};
 use open_shen_world_group::vm::run_lua_call;
 use open_shen_world_scene::enter::{
-    Resolved, TransferDest, TransferReason, begin_transfer, resolve,
+    Destination, Resolved, ScenePresence, TransferDest, TransferReason, begin_transfer, resolve,
 };
+use open_shen_world_scene::kind::SceneKind;
 use tracing::{debug, warn};
 
 use super::quest_entity::share_config;
@@ -82,9 +83,14 @@ fn transmit(
         scene_id: point.scene_id,
         name: point.pos,
     };
-    if let Resolved::OtherWorld(_) = resolve(world, player, &dest).map_err(Refusal::Transfer)? {
+    let Resolved::Here(at) = resolve(world, player, &dest).map_err(Refusal::Transfer)? else {
         return Err(Refusal::Fail("the point is in another world"));
-    }
+    };
+    let current = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene_id);
+    entered_scene(&at, current).map_err(Refusal::Fail)?;
+
     begin_transfer(world, player, dest, TransferReason::ClientTransmit)
         .map_err(Refusal::Transfer)?;
     Ok(())
@@ -100,6 +106,15 @@ fn running_parent(
         return Err("parent not running");
     }
     Ok(main)
+}
+
+/// Official reuses the current scene only by id, and never creates a dungeon scene here.
+fn entered_scene(dest: &Destination, current: Option<SceneId>) -> Result<(), &'static str> {
+    if dest.kind == SceneKind::Dungeon && current != Some(dest.scene_id) {
+        return Err("dungeon scene not entered");
+    }
+
+    Ok(())
 }
 
 /// Official `findTransmitPointConfig` looks in `quest_data` only, never in `rewind_data`.
@@ -135,6 +150,7 @@ fn transmit_point(row: &TableReader) -> Result<TransmitPoint, LuaError> {
 #[cfg(test)]
 mod tests {
     use open_shen_lua::{SandboxSpec, ScriptCache, VmLimits};
+    use open_shen_types::Vec3;
 
     use super::*;
 
@@ -201,5 +217,24 @@ mod tests {
         assert!(running_parent(main, None).is_err());
         assert!(running_parent(main, Some(ParentQuestState::Finished)).is_err());
         assert!(running_parent(main, Some(ParentQuestState::Failed)).is_err());
+    }
+
+    #[test]
+    fn a_dungeon_point_is_reachable_only_from_inside_that_dungeon_scene() {
+        let dest = |scene_id, kind| Destination {
+            scene_id: SceneId(scene_id),
+            kind,
+            pos: Vec3::ZERO,
+            rot: Vec3::ZERO,
+            dungeon: None,
+        };
+        let dungeon = dest(20134, SceneKind::Dungeon);
+        let big_world = dest(3, SceneKind::BigWorld);
+
+        assert_eq!(entered_scene(&dungeon, Some(SceneId(20134))), Ok(()));
+        assert!(entered_scene(&dungeon, Some(SceneId(3))).is_err());
+        assert!(entered_scene(&dungeon, Some(SceneId(20020))).is_err());
+        assert!(entered_scene(&dungeon, None).is_err());
+        assert_eq!(entered_scene(&big_world, Some(SceneId(20020))), Ok(()));
     }
 }
