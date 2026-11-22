@@ -246,6 +246,8 @@ pub struct BlossomChestRow {
     /// Original Resin; absent on the free chests.
     #[serde(rename = "FLMNDHDGGPC")]
     pub resin: u32,
+    #[serde(rename = "refreshType")]
+    pub refresh_type: BlossomRefreshType,
 }
 
 impl Row for BlossomChestRow {
@@ -796,6 +798,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(row.resin, 20);
+        assert_eq!(row.refresh_type, BlossomRefreshType::Scoin);
     }
 
     #[test]

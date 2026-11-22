@@ -48,7 +48,8 @@ use crate::excel::gadget::{
 };
 use crate::excel::gallery::GalleryRow;
 use crate::excel::hunting::{
-    HuntingGroupRow, HuntingMonsterRow, HuntingRefreshRow, HuntingRegionRow,
+    HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow, HuntingMonsterRow,
+    HuntingRefreshRow, HuntingRegionRow,
 };
 use crate::excel::item::{
     BuffRow, ConstValues, EquipAffixRow, FurnitureRow, MaterialRow, ReliquaryAffixRow,
@@ -194,6 +195,8 @@ const BLOSSOM_REFRESH_EXCEL: &str = "ExcelBinOutput/BlossomRefreshExcelConfigDat
 const BLOSSOM_SECTION_ORDER_EXCEL: &str = "ExcelBinOutput/BlossomSectionOrderExcelConfigData.json";
 const CITY_LEVELUP_EXCEL: &str = "ExcelBinOutput/CityLevelupConfigData.json";
 const EXPLORE_AREA_TOTAL_EXCEL: &str = "ExcelBinOutput/ExploreAreaTotalExpExcelConfigData.json";
+const HUNTING_CLUE_GATHER_EXCEL: &str = "ExcelBinOutput/HuntingClueGatherExcelConfigData.json";
+const HUNTING_CLUE_MONSTER_EXCEL: &str = "ExcelBinOutput/HuntingClueMonsterExcelConfigData.json";
 const HUNTING_GROUP_EXCEL: &str = "ExcelBinOutput/HuntingGroupInfoExcelConfigData.json";
 const HUNTING_MONSTER_EXCEL: &str = "ExcelBinOutput/HuntingMonsterExcelConfigData.json";
 const HUNTING_REFRESH_EXCEL: &str = "ExcelBinOutput/HuntingRefreshExcelConfigData.json";
@@ -535,6 +538,8 @@ pub struct ExplorationTables {
     /// Keyed by city and level.
     pub city_levelups: Table<CityLevelupRow>,
     pub explore_totals: Table<ExploreAreaTotalRow>,
+    pub hunting_clue_gathers: Table<HuntingClueGatherRow>,
+    pub hunting_clue_monsters: Table<HuntingClueMonsterRow>,
     pub hunting_groups: Table<HuntingGroupRow>,
     pub hunting_monsters: Table<HuntingMonsterRow>,
     pub hunting_refreshes: Table<HuntingRefreshRow>,
@@ -1248,6 +1253,8 @@ impl ExplorationTables {
             revise_level_grows: load.read_table(REVISE_LEVEL_GROW_EXCEL),
             city_levelups: load.read_table(CITY_LEVELUP_EXCEL),
             explore_totals: load.read_table(EXPLORE_AREA_TOTAL_EXCEL),
+            hunting_clue_gathers: load.read_table(HUNTING_CLUE_GATHER_EXCEL),
+            hunting_clue_monsters: load.read_table(HUNTING_CLUE_MONSTER_EXCEL),
             hunting_groups: load.read_table(HUNTING_GROUP_EXCEL),
             hunting_monsters: load.read_table(HUNTING_MONSTER_EXCEL),
             hunting_refreshes: load.read_table(HUNTING_REFRESH_EXCEL),
@@ -1285,6 +1292,8 @@ impl ExplorationTables {
             self.revise_level_grows.len(),
             self.city_levelups.len(),
             self.explore_totals.len(),
+            self.hunting_clue_gathers.len(),
+            self.hunting_clue_monsters.len(),
             self.hunting_groups.len(),
             self.hunting_monsters.len(),
             self.hunting_refreshes.len(),
