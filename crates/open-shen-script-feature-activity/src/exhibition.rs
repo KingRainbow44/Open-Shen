@@ -9,11 +9,11 @@ use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::{GroupId, SceneId, Uid};
 use open_shen_world_group::challenge::{
-    ChallengeFinished, ChallengeIndex, ChallengeResult, ChallengeSlots,
+    ChallengeFinished, ChallengeIndex, ChallengeResult, ChallengeSlots, ChallengeStarted,
 };
 use open_shen_world_group::group::Group;
-use open_shen_world_play::GallerySettled;
 use open_shen_world_play::gallery::{self, GalleryId};
+use open_shen_world_play::{GallerySettled, GalleryStarted};
 use open_shen_world_scene::enter::ScenePresence;
 
 use ExhibitionField::{Accumulable, Replaceable};
@@ -35,7 +35,7 @@ impl PlayType {
     }
 }
 
-/// The play an `AfterSuccess` write waits on; official keeps it on the play object itself.
+/// The play an `AfterSuccess` write waits on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum PlayKey {
     Challenge {
@@ -49,9 +49,16 @@ enum PlayKey {
     },
 }
 
+/// Which run of it; official keeps the writes on the play object, so every run starts empty.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Run {
+    Challenge { trans_no: String },
+    Gallery(Entity),
+}
+
 /// Writes held until their play ends.
 #[derive(Resource, Debug, Default)]
-pub(crate) struct ExhibitionPlays(BTreeMap<PlayKey, PendingExhibition>);
+pub(crate) struct ExhibitionPlays(BTreeMap<(PlayKey, Run), PendingExhibition>);
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "AddExhibitionReplaceableData", |cx, args| {
@@ -177,7 +184,7 @@ fn add_after_success(
 }
 
 /// Official `getOrCreateExhibitionTemporaryData`.
-fn play_of(cx: &mut ScriptCx, param: &Table) -> Result<PlayKey, ScriptError> {
+fn play_of(cx: &mut ScriptCx, param: &Table) -> Result<(PlayKey, Run), ScriptError> {
     let code = play_param(param, "play_type")?;
     match PlayType::from_code(code) {
         Some(PlayType::Challenge) => challenge_play(cx, param),
@@ -187,7 +194,7 @@ fn play_of(cx: &mut ScriptCx, param: &Table) -> Result<PlayKey, ScriptError> {
 }
 
 /// `group_id` falls back to the frame's group; official `Scene::findGroup` never loads one.
-fn challenge_play(cx: &mut ScriptCx, param: &Table) -> Result<PlayKey, ScriptError> {
+fn challenge_play(cx: &mut ScriptCx, param: &Table) -> Result<(PlayKey, Run), ScriptError> {
     let group = match param.get::<Option<u32>>("group_id") {
         Ok(Some(group_id)) => cx.group_in_scene(GroupId(group_id))?,
         _ => cx.group()?,
@@ -195,29 +202,31 @@ fn challenge_play(cx: &mut ScriptCx, param: &Table) -> Result<PlayKey, ScriptErr
 
     let index = ChallengeIndex(play_param(param, "challenge_index")?);
     let slots = cx.world.get::<ChallengeSlots>(group);
-    if slots.and_then(|slots| slots.get(index)).is_none() {
-        return Err(bad_play(format!("no challenge {}", index.0)));
-    }
+    let challenge = slots.and_then(|slots| slots.get(index));
+    let challenge = challenge.ok_or_else(|| bad_play(format!("no challenge {}", index.0)))?;
+    let trans_no = challenge.trans_no.clone();
 
     let held = cx.world.get::<Group>(group);
     let held = held.ok_or_else(|| bad_play("the group is gone".to_owned()))?;
 
-    Ok(PlayKey::Challenge {
+    let play = PlayKey::Challenge {
         scene_id: held.scene_id,
         group_id: held.key.group,
         index,
-    })
+    };
+    Ok((play, Run::Challenge { trans_no }))
 }
 
-fn gallery_play(cx: &ScriptCx, param: &Table) -> Result<PlayKey, ScriptError> {
+fn gallery_play(cx: &ScriptCx, param: &Table) -> Result<(PlayKey, Run), ScriptError> {
     let gallery_id = GalleryId(play_param(param, "gallery_id")?);
-    if gallery::find(cx.world, cx.frame.scene, gallery_id).is_none() {
-        return Err(bad_play(format!("no gallery {}", gallery_id.0)));
-    }
-    Ok(PlayKey::Gallery {
+    let gallery = gallery::find(cx.world, cx.frame.scene, gallery_id);
+    let gallery = gallery.ok_or_else(|| bad_play(format!("no gallery {}", gallery_id.0)))?;
+
+    let play = PlayKey::Gallery {
         scene: cx.frame.scene,
         gallery_id,
-    })
+    };
+    Ok((play, Run::Gallery(gallery)))
 }
 
 /// Official `getTableValue`: a missing or non-number field fails the call.
@@ -246,14 +255,47 @@ fn player_of_exhibition(cx: &ScriptCx, uid: u32, id: ExhibitionId) -> Result<Ent
     }
 }
 
-/// Official `flushTemporaryData`: the end takes the whole play, landing it only on success.
+pub(crate) fn on_challenge_started(world: &mut World, started: &ChallengeStarted) {
+    let play = PlayKey::Challenge {
+        scene_id: started.scene_id,
+        group_id: started.group_id,
+        index: started.index,
+    };
+    let trans_no = started.trans_no.clone();
+    forget_earlier_runs(world, play, &Run::Challenge { trans_no });
+}
+
+pub(crate) fn on_gallery_started(world: &mut World, started: &GalleryStarted) {
+    let play = PlayKey::Gallery {
+        scene: started.scene,
+        gallery_id: started.gallery_id,
+    };
+    forget_earlier_runs(world, play, &Run::Gallery(started.gallery));
+}
+
+/// Every earlier run's end event is handled by now, so what is left there ended with none.
+fn forget_earlier_runs(world: &mut World, play: PlayKey, run: &Run) {
+    let mut plays = world.resource_mut::<ExhibitionPlays>();
+    plays
+        .0
+        .retain(|(held, held_run), _| *held != play || held_run == run);
+}
+
+/// Official `flushTemporaryData`: the end takes the whole run, landing it only on success.
 pub(crate) fn on_challenge_finished(world: &mut World, finished: &ChallengeFinished) {
     let play = PlayKey::Challenge {
         scene_id: finished.scene_id,
         group_id: finished.group_id,
         index: finished.index,
     };
-    let Some(mut pending) = world.resource_mut::<ExhibitionPlays>().0.remove(&play) else {
+    let run = Run::Challenge {
+        trans_no: finished.trans_no.clone(),
+    };
+    let Some(mut pending) = world
+        .resource_mut::<ExhibitionPlays>()
+        .0
+        .remove(&(play, run))
+    else {
         return;
     };
 
@@ -277,6 +319,7 @@ pub(crate) fn on_gallery_settled(world: &mut World, settled: &GallerySettled) {
         scene: settled.scene,
         gallery_id: settled.gallery_id,
     };
+    let play = (play, Run::Gallery(settled.gallery));
     let Some(mut pending) = world.resource_mut::<ExhibitionPlays>().0.remove(&play) else {
         return;
     };
@@ -292,7 +335,10 @@ pub(crate) fn on_gallery_settled(world: &mut World, settled: &GallerySettled) {
     }
 
     if !pending.is_empty() {
-        world.resource_mut::<ExhibitionPlays>().0.insert(play, pending);
+        world
+            .resource_mut::<ExhibitionPlays>()
+            .0
+            .insert(play, pending);
     }
 }
 
@@ -345,7 +391,7 @@ mod tests {
         };
         GallerySettled {
             scene: harness.scene,
-            gallery: Entity::PLACEHOLDER,
+            gallery: live_gallery(harness),
             gallery_id: GalleryId(GALLERY),
             uid: OWNER,
             result: GalleryResult {
@@ -364,24 +410,33 @@ mod tests {
         challenge::begin(&mut harness.world, group, index, ChallengeId(1), vec![7, 1]).unwrap();
     }
 
-    fn started() -> ChallengeStarted {
+    fn live_gallery(harness: &Harness) -> Entity {
+        gallery::find(&harness.world, harness.scene, GalleryId(GALLERY)).unwrap()
+    }
+
+    fn live_trans_no(harness: &Harness) -> String {
+        let slots = harness.world.get::<ChallengeSlots>(harness.group).unwrap();
+        slots.get(ChallengeIndex(4)).unwrap().trans_no.clone()
+    }
+
+    fn started(harness: &Harness) -> ChallengeStarted {
         ChallengeStarted {
             scene_id: SceneId(3),
             group_id: GroupId(7),
             index: ChallengeIndex(4),
             challenge_id: ChallengeId(1),
-            trans_no: String::new(),
+            trans_no: live_trans_no(harness),
             uids: vec![OWNER],
         }
     }
 
-    fn finished(result: ChallengeResult) -> ChallengeFinished {
+    fn finished(harness: &Harness, result: ChallengeResult) -> ChallengeFinished {
         ChallengeFinished {
             scene_id: SceneId(3),
             group_id: GroupId(7),
             index: ChallengeIndex(4),
             challenge_id: ChallengeId(1),
-            trans_no: String::new(),
+            trans_no: live_trans_no(harness),
             result,
             time_cost_s: 1,
             uids: vec![OWNER],
@@ -514,13 +569,13 @@ mod tests {
         begin_challenge(&mut harness);
 
         assert_eq!(harness.call(), ["0"]);
-        harness.emit(finished(ChallengeResult::Fail));
-        harness.emit(finished(ChallengeResult::Success));
+        harness.emit(finished(&harness, ChallengeResult::Fail));
+        harness.emit(finished(&harness, ChallengeResult::Success));
         assert_eq!(harness.exhibition(LEVEL).replaceable, 0);
 
         harness.call();
-        harness.emit(started());
-        harness.emit(finished(ChallengeResult::Success));
+        harness.emit(started(&harness));
+        harness.emit(finished(&harness, ChallengeResult::Success));
 
         assert_eq!(harness.exhibition(LEVEL).replaceable, 3);
     }
@@ -537,7 +592,7 @@ mod tests {
         harness.call();
         let started = GalleryStarted {
             scene: harness.scene,
-            gallery: Entity::PLACEHOLDER,
+            gallery: live_gallery(&harness),
             gallery_id: GalleryId(GALLERY),
             owner: OWNER,
             players: vec![OWNER],
@@ -565,7 +620,7 @@ mod tests {
         harness.leave_scene();
         let succeeded = settled(&harness, true);
         harness.emit(succeeded);
-        harness.emit(finished(ChallengeResult::Success));
+        harness.emit(finished(&harness, ChallengeResult::Success));
 
         assert_eq!(harness.exhibition(LEVEL), ExhibitionValue::default());
     }
@@ -596,6 +651,46 @@ mod tests {
             ["-1", "-1", "-1", "-1", "-1", "-1", "-1", "-1", "0"]
         );
         assert!(find_group(&harness.world, harness.scene, GroupId(8)).is_none());
+    }
+
+    #[test]
+    fn a_run_begun_by_the_fail_handler_keeps_its_held_writes() {
+        let mut harness = Harness::new(&format!(
+            "if evt.param1 == 1 then
+                 ScriptLib.ActiveChallenge(context, 4, 1, 7, 1, 0, 0)
+             end
+             ScriptLib.AddExhibitionReplaceableDataAfterSuccess(context, 1, '{LEVEL_KEY}',
+                 evt.param1 == 1 and 5 or 3, {{play_type = ExhibitionPlayType.Challenge, challenge_index = 4}})"
+        ));
+        harness.enter_scene();
+        begin_challenge(&mut harness);
+        harness.call();
+
+        let (group, index) = (harness.group, ChallengeIndex(4));
+        challenge::stop(&mut harness.world, group, index, false).unwrap();
+        harness.settle();
+        harness.emit(finished(&harness, ChallengeResult::Success));
+
+        assert_eq!(harness.exhibition(LEVEL).replaceable, 5);
+    }
+
+    #[test]
+    fn a_play_ended_with_no_event_leaves_nothing_for_the_next_run() {
+        let mut harness = Harness::new(&format!(
+            "ScriptLib.AddExhibitionReplaceableDataAfterSuccess(context, 1, '{LEVEL_KEY}', 3,
+                 {{play_type = ExhibitionPlayType.Challenge, challenge_index = 4}})"
+        ));
+        harness.enter_scene();
+        begin_challenge(&mut harness);
+        harness.call();
+
+        harness.reload_group();
+        begin_challenge(&mut harness);
+        harness.settle();
+        assert!(harness.world.resource::<ExhibitionPlays>().0.is_empty());
+        harness.emit(finished(&harness, ChallengeResult::Success));
+
+        assert_eq!(harness.exhibition(LEVEL).replaceable, 0);
     }
 
     #[test]

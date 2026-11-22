@@ -20,7 +20,7 @@ use open_shen_types::{GroupId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3};
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::GroupOrigin;
-use open_shen_world_group::load::{GroupLoadConfig, load_group};
+use open_shen_world_group::load::{GroupLoadConfig, UnloadReason, load_group, unload_group};
 use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
 use open_shen_world_group::{ScriptInputs, VmInstallers};
 use open_shen_world_play::gallery::{self, GalleryId};
@@ -59,12 +59,14 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
 const BLOCK: &str = "groups = { { id = 7, pos = { x = 150, y = 0, z = 150 } },
     { id = 8, pos = { x = 1500, y = 0, z = 1500 } } }";
 
-/// `EVENT_LUA_NOTIFY` runs `action_call`.
+/// `EVENT_LUA_NOTIFY` and `EVENT_CHALLENGE_FAIL` run `action_call`.
 const GROUP_7: &str = "\
 triggers = { { config_id = 100, name = \"call\", event = EventType.EVENT_LUA_NOTIFY, source = \"\",
+    action = \"action_call\", trigger_count = 0 },
+  { config_id = 101, name = \"fail\", event = EventType.EVENT_CHALLENGE_FAIL, source = \"\",
     action = \"action_call\", trigger_count = 0 } }
 init_config = { suite = 1 }
-suites = { { triggers = { \"call\" }, rand_weight = 100 } }
+suites = { { triggers = { \"call\", \"fail\" }, rand_weight = 100 } }
 ";
 
 const GROUP_8: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }";
@@ -313,6 +315,14 @@ impl Harness {
         self.world.resource_mut::<Outbox>().take();
     }
 
+    /// Group 7 unloaded with everything it ran, then loaded afresh.
+    pub fn reload_group(&mut self) {
+        unload_group(&mut self.world, self.group, UnloadReason::OutOfRange);
+        self.settle();
+        self.group = load_group(&mut self.world, self.scene, GROUP, GroupOrigin::Block).unwrap();
+        self.settle();
+    }
+
     pub fn emit<E: Event>(&mut self, event: E) {
         emit(&mut self.world, event);
         self.settle();
@@ -351,7 +361,7 @@ impl Harness {
             .collect()
     }
 
-    fn settle(&mut self) {
+    pub fn settle(&mut self) {
         settle(
             &mut self.world,
             self.registry.routes(),
