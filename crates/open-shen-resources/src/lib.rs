@@ -165,7 +165,7 @@ pub use excel::matching::{DraftPosition, DraftRow, MatchPunishRow, MatchRow, MpP
 pub use excel::monster::{
     AnimalDescribeRow, AnimalEntity, CaptureRow, CaptureTag, EnvAnimalGatherRow, EnvAnimalWeight,
     EnvAnimalWeightRow, HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
-    MonsterMultiPlayerRow, MonsterRow, MultiPlayerProp,
+    MonsterMultiPlayerRow, MonsterRow, MonsterSpecialNameRow, MultiPlayerProp,
 };
 pub use excel::npc::NpcRow;
 pub use excel::personal_line::PersonalLineRow;

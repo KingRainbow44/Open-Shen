@@ -17,8 +17,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays), `ExplorationTables` for `Area::Exploration`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
-  `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`) and `capture_tags`
-  (official `getMonsterTagsSet`).
+  `MonsterTables::type_describe` (official `getMonsterTypeId` and its describe row),
+  `creature_describe_id` (official `getCreatureDescribeId`) and `capture_tags` (official
+  `getMonsterTagsSet`).
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
   pack path, gadget configs by name (`BinOutput/Gadget/**`, the first in path order kept), level
   entity configs by name (`BinOutput/LevelEntity/**`, the same rule), the
@@ -222,7 +223,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `mp_prop_id` and
   `flat_props` (official base prop map order), `MonsterCurveRow`,
-  `MonsterDescribeRow`, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
+  `MonsterDescribeRow`, `MonsterSpecialNameRow` keyed by lab, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id, `EnvAnimalWeightRow` with
   `EnvAnimalWeight`; the monster and gather rows keep `exclude_weathers` raw; `CaptureRow` with
   `CaptureTag` (the obfuscated 7.2 spelling read as aliases).

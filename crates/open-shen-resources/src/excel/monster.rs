@@ -112,6 +112,16 @@ pub struct MonsterDescribeRow {
     pub special_name_lab_id: u32,
 }
 
+/// Keyed by lab: a describe's `special_name_lab_id` names every row a spawn picks from.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct MonsterSpecialNameRow {
+    #[serde(rename = "specialNameID")]
+    pub special_name_id: u32,
+    #[serde(rename = "specialNameLabID")]
+    pub special_name_lab_id: u32,
+}
+
 /// Its id is a monster id: an animal is its own describe entry.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -244,6 +254,13 @@ impl Row for MonsterDescribeRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.id
+    }
+}
+
+impl Row for MonsterSpecialNameRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.special_name_lab_id
     }
 }
 
