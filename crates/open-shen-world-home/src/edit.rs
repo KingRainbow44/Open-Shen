@@ -236,7 +236,9 @@ mod tests {
         change_edit_mode(&mut world, OWNER, true).unwrap();
 
         let sent = world.resource_mut::<Outbox>().take();
-        let to_owner = sent[1..].iter().all(|out| out.to == Recipient::Player(OWNER));
+        let to_owner = sent[1..]
+            .iter()
+            .all(|out| out.to == Recipient::Player(OWNER));
         let packets = sent.into_iter().map(|out| out.packet);
         let [_, basic, comfort] = packets.collect::<Vec<_>>().try_into().unwrap();
         let basic = HomeBasicInfoNotify::try_from(basic).unwrap();
