@@ -892,9 +892,12 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, _reason: LeaveReason);
 - Official lists a player only while `PlayerMpComp::checkMpSceneEnterable(0)` passes
   (`updateMpPlayerInfo`, also run from a 10 s timer), and sends `DelMpStatusNotify` when it stops
   passing, except for `MP_PLAYER_NOT_ENTERABLE` (1205, setting `NO_ENTER`), which keeps the last
-  listing and stops refreshing it. `enterable` runs official's checks in order: neither a current
-  (`ScenePresence`) nor a destination (`Entering`) scene (-1); then `checkMyWorldEnterable`: a world
-  that is not a big world (-1, official's scene without a player world), a player that does not own
+  listing and stops refreshing it. `enterable` runs official's checks in order: a current
+  (`ScenePresence`) or destination (`Entering`) scene whose `SceneExcelConfigData.mpType` is
+  `SCENE_MP_SINGLE_PLAYER_SINGLE_MODE` (1248, `MP_OWNER_IN_SINGLE_SCENE`; scene 1068 in 7.2,
+  `SceneRow.mp_type`); neither a current nor a destination scene (-1); then
+  `checkMyWorldEnterable`: a world that is not a big world (-1, official's scene without a player
+  world), a player that does not own
   the world (-1, every guest), `OPEN_STATE_MULTIPLAYER` not open (1223), `mp_mode_available` failing
   (1204), `NO_ENTER` (1205), a full world (1208, `MAX_WORLD_PLAYERS` present), an owner leaving for
   a world someone else owns (`LeavingWorld` with the `CrossWorldTransfer` destination owner kept as
@@ -906,11 +909,8 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, _reason: LeaveReason);
   enterable flips), and the first pass that passes again republishes it even when unchanged, as
   official's edge does. A player who logs in with `NO_ENTER`
   is never listed.
-- Off, no fact on this server for them: a current or destination scene whose
-  `SceneExcelConfigData.mpType` is `SCENE_MP_SINGLE_PLAYER_SINGLE_MODE` (1248, scene 1068 in 7.2;
-  `SceneRow` does not read `mpType`, and adding the field breaks an exhaustive `SceneRow` literal
-  in world-scene's `testing.rs`), the multistage, gallery and transfer guard blocks (1240, 1233,
-  1251), the mp block (1226), an unconnected player (1210: the world holds no session, so a
+- Off, no fact on this server for them: the multistage, gallery and transfer guard blocks (1240,
+  1233, 1251), the mp block (1226), an unconnected player (1210: the world holds no session, so a
   player held for reconnect stays listed until the grace ends), a battle with a direct type
   (1227), a draft (1235) and a world that forbids other players (1233,
   `isForbidOtherPlayerEnter`). 1212 (the owner missing from its own world) cannot fail here.
@@ -1287,8 +1287,10 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   unavailable 1204, `NO_ENTER` 1205 holding the last listing, full world 1208, leaving owner
   1215), then multi's `joinable` dropping only the viewer and its blacklist; each test seen
   failing first.
-- [ ] `multi/mp.rs`: the listing conditions without a fact on this server yet: single player
-  scene 1248 (`SceneRow.mp_type` first), multistage 1240,
+- [x] `multi/mp.rs`: the single player scene listing condition, 1248, after `SceneRow.mp_type`;
+  each test seen failing first. Built: `src/open-shen-game/src/multi/mp.rs`,
+  `crates/open-shen-resources/src/excel/scene.rs`.
+- [ ] `multi/mp.rs`: the listing conditions without a fact on this server yet: multistage 1240,
   gallery 1233, transfer guard 1251, mp block 1226, unconnected 1210 (needs the session state on
   `&World`, or an unlist from `save::hold`), direct battle 1227, draft 1235, world forbidding entry
   1233.
@@ -1815,3 +1817,14 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `a_host_disconnect_keeps_the_guests_for_the_120_s_hold` answers saves through the whole hold
   (up to a second before the kick), so no save backs off past `Coop::transferred`'s wait;
   `Coop::pass` sleeps instead of advancing paused time. No in-game check.
+- [11-22-2026] (12:58:13) Built on `feat/game-coop-listing-facts`: the 1248 listing condition.
+  `SceneRow` reads `mpType` as `SceneMpType` (7.2 sets it on two rows, scene 1068 single player),
+  and `enterable` refuses a current or destination scene of that type with
+  `MP_OWNER_IN_SINGLE_SCENE` (1248, added to `Retcode`) before the no-scene check, as official
+  `checkMpSceneEnterable`. The other listing conditions still have no fact here: 1240, 1233 and 1251
+  are scene play components official reads off the scene (multistage, gallery awaiter, transfer
+  guard), 1226 the mp block end time, 1210 the session state (`&World` still holds none), 1227 and
+  1235 the battle and draft components. Tests seen failing first:
+  `a_scene_row_reads_its_mp_type_and_defaults_without_one`,
+  `a_player_in_a_single_player_scene_is_unlisted`, and with the 7.2 pack
+  `the_real_pack_marks_the_bartender_room_single_player`. Not run in-game.
