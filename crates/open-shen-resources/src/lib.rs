@@ -125,8 +125,8 @@ pub use excel::gacha::{
     GuaranteeKind, GuaranteeReset, TokenOutcome,
 };
 pub use excel::gadget::{
-    GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
-    InteractAction, InteractCond,
+    GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
+    GatherRow, InteractAction, InteractCond,
 };
 pub use excel::gallery::GalleryRow;
 pub use excel::gcg::{

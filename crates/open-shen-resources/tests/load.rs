@@ -269,6 +269,9 @@ fn assert_fixture_gadget_rows(resources: &ResourcePack) {
     let chest = gadget.configs.property("Fixture_Chest").unwrap();
     assert!(chest.is_lock_hp && chest.hp == 99999.0);
     assert!(gadget.configs.property("Fixture_Plain").is_none());
+    let chain = gadget.chains.get(100004).unwrap();
+    assert!(chain.is_allow_lua_revise && chain.max_level == 5);
+    assert_eq!(gadget.chains.get(100001).unwrap().init_level, 2);
 }
 
 fn assert_fixture_quest_rows(resources: &ResourcePack) {
@@ -2085,6 +2088,8 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
 
     let gadget = resources.gadget();
     assert_eq!(gadget.gadgets.len(), 31682);
+    assert_eq!(gadget.chains.len(), 11);
+    assert!(gadget.chains.get(100005).unwrap().is_allow_lua_revise);
     assert_eq!(
         gadget.gadgets.get(GadgetId(70210101)).unwrap().gadget_type,
         "Chest"
