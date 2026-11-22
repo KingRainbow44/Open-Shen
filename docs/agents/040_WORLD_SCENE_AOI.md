@@ -860,3 +860,9 @@ spawn command to have entities to see):
   avatar still inside after a same-scene goto, and keeps a copy of the big eye region, so an
   unloaded group no longer strands an eye point. Tests seen failing first; one new unticked
   in-game check on `group_vision.rs`. Not run in-game.
+- [11-21-2026] (22:40:03) On `feat/script-player-vision-gadget-bindings`: `set_region_group_vision` (official
+  `setRegionGroupVisionActive`), for 053's `ForbidPlayerRegionVision` and
+  `RevertPlayerRegionVision`: off, region sets are still tracked but join no final set; on puts
+  them back. `reset_view` keeps the switch (official `resetPlayerViewMgr`), `leave_scene` drops
+  `GroupVisionTypes` so a new scene starts with it on (official's new `PlayerViewMgr` in
+  `setCurScene`). Tests seen failing first. Not run in-game.

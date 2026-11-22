@@ -2359,3 +2359,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   run in-game.
 - [11-21-2026] (08:05:42) `can_register_groups` (official `canRegisterGroups`) added for 069's
   blossom camps, which the seam asks before registering a camp group.
+- [11-21-2026] (22:40:03) On `feat/script-player-vision-gadget-bindings`: `origin.rs` (`OriginOwner`, `origin_owner`,
+  `inherit_origin_owner`, `del_sub_entities`, official `delSubEntityIdByOriginOwnerConfigId`)
+  for 053's `DelAllSubEntityByOriginOwnerConfigId`: a member of a `force_clean_sub_entity` group
+  is its own origin, a groupless spawn takes its owner's, and the delete despawns that origin's
+  live sub-entities scanned by component instead of official's per-group set (no 100 cap).
+  `block_group_script` looks a block group script up by id alone (official `LuaConfigMgr`) for
+  `ActiveGadgetItemGiving`. Tests seen failing first.
