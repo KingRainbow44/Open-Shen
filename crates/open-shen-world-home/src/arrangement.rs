@@ -848,6 +848,7 @@ mod tests {
         let comfort = module_comfort(&tables(), module, 1);
         let changed = drain_events::<HomeArrangementChanged>(&mut world);
         assert!(comfort.exterior_blocks.iter().any(|&block| block > 0));
+        assert_eq!(changed.len(), 3);
         for event in &changed {
             assert_eq!(event.room_scene, OTHER_ROOM);
             assert_eq!(event.block_comfort, comfort.exterior_blocks);
