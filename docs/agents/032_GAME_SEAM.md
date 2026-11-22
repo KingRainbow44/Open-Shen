@@ -196,6 +196,7 @@ src/open-shen-game/src/seam/
   dungeon.rs    PlayerEnterDungeonReq, EnterDungeon, dungeon settle
   interact.rs   GadgetInteractReq with a cost
   home.rs       crossing: home exp and level, HomeBasicInfoNotify, the limited shop handlers
+  widget.rs     the widget use requests and the ApplyWidgetEffect executor (072's design)
 ```
 
 Mechanism 3 (shared components) is 020's `seam.rs`; mechanism 7 (script) is the script crates
