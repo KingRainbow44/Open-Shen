@@ -41,6 +41,8 @@ pub struct DieInfo {
 pub enum ReviveHp {
     Ratio(f32),
     Flat(f32),
+    /// Official `setLifeAlive`: no HP write, so a dead avatar comes back at 0.
+    Kept,
 }
 
 /// The combat forwards of the same input already went out, so peers see the hit before the death.
@@ -87,10 +89,13 @@ pub fn revive(
     };
 
     let wanted = match hp {
-        ReviveHp::Ratio(ratio) => max_hp * ratio,
-        ReviveHp::Flat(hp) => hp,
+        ReviveHp::Ratio(ratio) => Some(max_hp * ratio),
+        ReviveHp::Flat(hp) => Some(hp),
+        ReviveHp::Kept => None,
     };
-    write_hp(world, entity, wanted.max(1.0).min(max_hp), Some(reason));
+    if let Some(wanted) = wanted {
+        write_hp(world, entity, wanted.max(1.0).min(max_hp), Some(reason));
+    }
 
     change_life(
         world,
@@ -354,6 +359,30 @@ mod tests {
         .unwrap();
 
         assert_eq!(cur_hp(&scene.world, avatar), 1.0);
+    }
+
+    #[test]
+    fn a_kept_revive_leaves_the_dead_hp_and_sends_no_hp_notify() {
+        let mut scene = Scene::new();
+        let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 1000.0)]));
+        scene.show(avatar);
+        dead(&mut scene, avatar);
+
+        revive(
+            &mut scene.world,
+            avatar,
+            ReviveHp::Kept,
+            HpReason::AddRevive,
+        )
+        .unwrap();
+
+        assert_eq!(cur_hp(&scene.world, avatar), 0.0);
+        assert_eq!(scene.world.get::<Life>(avatar), Some(&Life::ALIVE));
+        let kinds = scene.kinds();
+        assert!(!kinds.contains(&MessageKind::EntityFightPropUpdateNotify));
+        assert!(!kinds.contains(&MessageKind::AvatarFightPropUpdateNotify));
+        assert!(!kinds.contains(&MessageKind::EntityFightPropChangeReasonNotify));
+        assert!(kinds.contains(&MessageKind::AvatarLifeStateChangeNotify));
     }
 
     #[test]
