@@ -48,12 +48,20 @@ fn gadget_interact(
     let op = InteractOp::from_proto(req.op_type);
     if let Some(gadget) = statue_at(world, ctx.player, id) {
         interact::record_distance(world, ctx.player, id);
-        let claimed = interact::reachable(world, ctx.player, id)
-            .and_then(|_| claim_statue(world, ctx.player, gadget, op, req.resin_cost_type));
-        let retcode = claimed.err().unwrap_or(Retcode::SUCC);
+        // Official refuses sight and reach before it sets the interact type.
+        let (retcode, interact_type) = match interact::reachable(world, ctx.player, id) {
+            Ok(_) => {
+                let claimed = claim_statue(world, ctx.player, gadget, op, req.resin_cost_type);
+                (
+                    claimed.err().unwrap_or(Retcode::SUCC),
+                    InteractType::OPEN_STATUE,
+                )
+            }
+            Err(retcode) => (retcode, InteractType::NONE),
+        };
         return GadgetInteractRsp {
             gadget_entity_id: req.gadget_entity_id,
-            interact_type: InteractType::OPEN_STATUE,
+            interact_type,
             gadget_id: req.gadget_id,
             retcode: retcode.0,
             op_type: req.op_type,
@@ -63,12 +71,20 @@ fn gadget_interact(
 
     if let Some(gadget) = blossom_chest_at(world, ctx.player, id) {
         interact::record_distance(world, ctx.player, id);
-        let claimed = interact::reachable(world, ctx.player, id)
-            .and_then(|_| claim_blossom_chest(world, ctx.player, gadget, op, req.resin_cost_type));
-        let retcode = claimed.err().unwrap_or(Retcode::SUCC);
+        let (retcode, interact_type) = match interact::reachable(world, ctx.player, id) {
+            Ok(_) => {
+                let claimed =
+                    claim_blossom_chest(world, ctx.player, gadget, op, req.resin_cost_type);
+                (
+                    claimed.err().unwrap_or(Retcode::SUCC),
+                    InteractType::OPEN_CHEST,
+                )
+            }
+            Err(retcode) => (retcode, InteractType::NONE),
+        };
         return GadgetInteractRsp {
             gadget_entity_id: req.gadget_entity_id,
-            interact_type: InteractType::OPEN_CHEST,
+            interact_type,
             gadget_id: req.gadget_id,
             retcode: retcode.0,
             op_type: req.op_type,

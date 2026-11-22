@@ -198,7 +198,8 @@ and info hooks, and the moderation callout.
   on the ground, which opens the chest and waits there. A picked `useOnGain` material is used,
   not granted: an energy particle or orb goes to world-combat's `use_energy_item`. A reward statue
   takes world-dungeon's statue path first (`OPEN_STATUE`): world-gadget's `interact::reachable`
-  (`ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` too far), `statue::plan`, `check_cost`, the
+  (`ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` too far, either with interact type `NONE`),
+  `statue::plan`, `check_cost`, the
   statue's drop rolled once (twice for condensed resin), `FAIL` on an empty roll, `check_loose`,
   then `pay`, `grant` under `DUNGEON_STATUE_DROP` and `statue::apply`; a `Start` op only checks.
   A blossom chest takes world-gadget's `blossom_chest` path the same way (`OPEN_CHEST`):
