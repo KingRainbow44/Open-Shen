@@ -15,6 +15,7 @@ use open_shen_world_home::{
     HomeArrangementChanged, HomeComfortChanged, HomeLevelChanged, HomeShopRefreshed, add_home_exp,
     home_root,
 };
+use open_shen_world_scene::events::WorldSceneListSent;
 use tracing::{debug, warn};
 
 use crate::runtime::{HomeFact, WorldCx, WorldKey, defer};
@@ -28,6 +29,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(home_created);
     r.on_event(unlocks_changed);
     r.on_event(friend_option_changed);
+    r.on_event(scene_list_sent);
     r.on_intent(add_exp);
     super::home_world::register(r);
 }
@@ -67,6 +69,8 @@ enum Unloaded {
     Queue(HomeFact),
     /// Logged with `warn!`, as official `findMyHome` drops what finds no home.
     Drop,
+    /// Skipped quietly, as official broadcasts skip a home that is not loaded.
+    Skip,
 }
 
 /// Runs `f` in the owner's loaded home world, else queues or drops it.
@@ -86,8 +90,10 @@ fn in_home(
             owner,
         };
         let Some(handle) = cx.env().directory.get(key) else {
-            let Unloaded::Queue(fact) = unloaded else {
-                return warn!("{what} for {owner} dropped: no home world loaded");
+            let fact = match unloaded {
+                Unloaded::Queue(fact) => fact,
+                Unloaded::Drop => return warn!("{what} for {owner} dropped: no home world loaded"),
+                Unloaded::Skip => return,
             };
             debug!("{what} for {owner} queued until the home loads");
             return cx.env().home_pending.push(owner, fact, Box::new(f));
@@ -204,6 +210,20 @@ fn friend_option_changed(world: &mut World, event: &FriendEnterHomeOptionChanged
             {
                 card.enter_option = option;
             }
+        },
+    );
+}
+
+/// Official `broadcastPlayerWorldSceneInfoListNotify` reaches every player in the owner's home.
+fn scene_list_sent(world: &mut World, event: &WorldSceneListSent) {
+    let list = event.list.clone();
+    in_home(
+        world,
+        event.owner,
+        "scene list",
+        Unloaded::Skip,
+        move |world| {
+            send(world, Recipient::World { except: None }, list);
         },
     );
 }
