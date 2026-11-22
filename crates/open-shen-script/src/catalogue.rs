@@ -487,7 +487,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetHandballGalleryBallPosAndRot" Play PLAY Official M8 Zero;
     "SetIsAllowUseSkill" Player ABILITY Official M3 Zero;
     "SetLanternRiteValue" Activity STUB Official M8 Zero;
-    "SetLimitOptimization" Scene CORE Official M2 Zero;
+    "SetLimitOptimization" Scene CORE Official M2 MinusOne;
     "SetMechanicusChallengeState" Play PLAY Official M8 Zero;
     "SetMechanicusMonsterPoolVec" Play PLAY Official M8 Zero;
     "SetMistTrialServerGlobalValue" Activity STUB Official M8 Zero;
@@ -538,7 +538,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "StopGallery" Play PLAY Official M8 Zero;
     "StopGalleryByReason" Play PLAY Official M8 Zero;
     "StopPlatform" Gadget GADGET Official M2 Zero;
-    "StopReminder" Scene CORE Official M2 Zero;
+    "StopReminder" Scene CORE Official M2 MinusOne;
     "SwitchSceneEnvAnimal" Scene GADGET Official M8 Zero;
     "TowerCountTimeStatus" Dungeon DUNGEON Official M7 Zero;
     "TowerMirrorTeamSetUp" Dungeon DUNGEON Official M7 Zero;
