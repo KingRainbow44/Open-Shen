@@ -72,15 +72,16 @@ records, `StopFishing`, and the death zone and regional play functions.
   `SetRegionalPlayVarValue`, `AddRegionalPlayVarValue` and `SetDarkPressureLevel`, answering
   official's values for an empty death zone and regional play config (both server-only, 079):
   -1, except 0.0 for `GetRegionalPlayVarValue` and 0 for a `ChangeDeathZone` on a nonzero id
-  whose table is missing or has no `is_open`. Nothing is sent.
+  whose param is nil or no table, or has no `is_open`. Nothing is sent.
   - [ ] **In-game:** `tp -644 135 3750 3` (scene 3, group 133301142,
     `V3_0/DeathFieldStandard`); the group loads in its empty suite 3 (its monsters wait on quest
     7303510) and no Lua error follows. Under `RUST_LOG=open_shen_script=debug` the log shows the
     group's `TD_DeathFieldStandard GroupLoad` line with death zone state -1, then its line that
     the group has no death zone.
   - [ ] **In-game:** `tp -290 205 3311 3` (scene 3, group 133301302, `V3_0/DeathFieldPlay`);
-    break the three nodes 302006 to 302008 with the dendro seeds beside them, kill the three
-    suite 2 monsters 302001 to 302003 that appear (the core goes 1, then 201), then use the core
+    break the three nodes 302006 to 302008 with the dendro seeds beside them, kill every monster
+    in the group: the suite 2 monsters 302001 to 302003 and the elite 302016 that node 302007
+    spawns when it breaks. When the last one dies the core goes from 1 to 201; then use the core
     302005. It turns to state 202, the server log shows `ChangeDeathZone` refused, and chest
     302004 appears (suite 4). Leave the group's range and come back (or relog): its group load
     (play phase 3) logs `ChangeDeathZone` refused again and refreshes it to suite 3. No
