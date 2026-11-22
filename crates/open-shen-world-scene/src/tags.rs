@@ -188,7 +188,7 @@ pub fn change_level_tag(
     change_level_tag_jumping(world, scene_id, tag, None)
 }
 
-/// `change_level_tag`; a `jump` reloads `scene_id`'s terrain even for skip-loading tags.
+/// `change_level_tag`; a `jump` reloads `scene_id` when the tag changes a scene tag there.
 pub fn change_level_tag_jumping(
     world: &mut World,
     scene_id: SceneId,
