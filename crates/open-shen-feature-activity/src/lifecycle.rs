@@ -267,17 +267,20 @@ pub(crate) fn settle_activity(world: &mut World, player: Entity, activity: Activ
     }
 }
 
-/// An earlier schedule's record makes way for a new one: no settle, nothing lent left behind.
+/// An earlier schedule's record makes way for a new one: no settle event, nothing left behind.
 fn drop_record(world: &mut World, player: Entity, activity: ActivityId) {
     let held = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity))
-        .is_some();
-    if !held {
+        .map(ActivityRecord::is_open);
+    let Some(open) = held else {
         return;
-    }
+    };
 
     let data = world.resource::<GameData>().0.clone();
+    if open && let Some(row) = data.activity().activities.get(activity.0) {
+        (kind_of(world, &row.activity_type).on_settle)(world, player, activity);
+    }
     release(world, player, &data, activity);
     if let Some(mut activities) = world.get_mut::<Activities>(player) {
         activities.records.remove(&activity);

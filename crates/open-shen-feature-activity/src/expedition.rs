@@ -484,6 +484,20 @@ mod tests {
     }
 
     #[test]
+    fn a_new_schedule_unloads_the_replaced_records_groups() {
+        let mut harness = Harness::open(EXPEDITION);
+        day(&mut harness, 2);
+
+        harness.apply_next(vec![month(2, EXPEDITION)]);
+
+        let unregistered = &harness.caught().unregistered;
+        assert_eq!(unregistered.len(), 1);
+        assert_eq!(unregistered[0].groups, [DAY_ONE, DAY_TWO]);
+        assert_eq!(harness.record(EXPEDITION).schedule_id.0, 2);
+        assert!(!state(&harness).is_content_closed);
+    }
+
+    #[test]
     fn login_registers_every_loaded_group_again() {
         let mut harness = Harness::open(EXPEDITION);
         day(&mut harness, 2);
