@@ -227,7 +227,9 @@ Accept (`internalAcceptQuest`):
    (059).
 2. Create the sub quest `Unstarted` with `accept_time_secs = now`; emit `QuestStateChanged`.
 3. Create the parent if absent (`ParentQuest::onAccept`: vars zeroed, `accept_time_secs`, the
-   random roll for a random main and the inference pages, both below); when the new parent's main
+   random roll for a random main and the inference pages, both below) and notify
+   `FinishedParentQuestUpdateNotify` for it (`emplaceParentQuest(is_notify)`, `is_finished` false,
+   state 0) before the quest's own `QuestListUpdateNotify`; when the new parent's main
    begins its chapter (`isChapterBeginMainQuest`) and `canStartParentQuest` refuses, set the
    chapter `UnableToBegin` and notify `ChapterStateNotify`. A repeatable parent that begins again
    drops its child states and, when there were any, notifies `FinishedParentQuestUpdateNotify`
@@ -1356,3 +1358,11 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   override stack (official 3.4 has none), so "Lent avatars" above cannot use `team::push_override`
   or `team::pop_override`; a quest mirror team needs its own design once
   `LOCK_MIRROR_AVATAR_TEAM` is recovered.
+- [11-22-2026] (18:06:15) A parent created mid-session now sends `FinishedParentQuestUpdateNotify`
+  (`is_finished` false, state 0) before its first quest's `QuestListUpdateNotify`, as official
+  `emplaceParentQuest(is_notify)` does; without it the 7.2 client loaded no share-config NPCs or
+  talks of that main until a relog (reported with 370 into 37102). Test
+  `accept_creates_the_parent_and_starts_the_quest`, seen failing first; the under-level accept
+  test now expects the parent update before `ChapterStateNotify` (official order).
+  `parent_proto` fills the 7.2 `ParentQuest.accept_time` from `accept_time_secs`. In-game check
+  recorded unticked on `lifecycle.rs`.

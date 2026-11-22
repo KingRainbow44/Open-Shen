@@ -63,6 +63,8 @@ pub(crate) const TOWER: DungeonId = DungeonId(12);
 pub(crate) const TOWER_NEXT: DungeonId = DungeonId(13);
 /// A daily domain in `SECOND_SCENE` with a level revise of 46, passed by `QUEST`.
 pub(crate) const REVISED: DungeonId = DungeonId(14);
+/// A plot dungeon passed by `QUEST` whose `passJumpDungeon` is `REVISED`.
+pub(crate) const JUMP: DungeonId = DungeonId(15);
 /// `SECOND_SCENE`'s group: one `SLIME` at script level 1, config id 1.
 pub(crate) const MONSTER_GROUP_ID: GroupId = GroupId(8);
 pub(crate) const SLIME: MonsterId = MonsterId(20010101);
@@ -343,6 +345,10 @@ fn dungeon_tables() -> DungeonTables {
             scene_id: SECOND_SCENE,
             level_revise: 46,
             ..dungeon(REVISED, "DUNGEON_DAILY_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
+        },
+        DungeonRow {
+            pass_jump_dungeon: REVISED,
+            ..dungeon(JUMP, "DUNGEON_PLOT", "INVOLVE_ONLY_SINGLE")
         },
     ];
     DungeonTables {

@@ -22,6 +22,8 @@ feature-gacha = ["dep:open-shen-feature-gacha"]
 feature-home = ["world-home", "dep:open-shen-feature-home"]
 # Links the crate either way: the mail glue sends overflow mails with or without the plugin.
 feature-mail = []
+# Links the crate either way: the seam writes `MatchFacts` and co-op runs the matched joins.
+feature-match = []
 feature-shop = ["dep:open-shen-feature-shop"]
 feature-social = ["dep:open-shen-feature-social"]
 feature-tower = ["dep:open-shen-feature-tower"]

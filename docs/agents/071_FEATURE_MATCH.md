@@ -144,6 +144,8 @@ returning the packets to send so it is unit-testable:
 | `Starting` | multi `Ok(estimate)` | `Queued` | `PlayerMatchInfoNotify` to the unit |
 | `Starting` | multi `Err(code)` or timeout | `Idle` | `PlayerMatchStopNotify { MATCH_REASON_FAILED }` |
 | `Idle` (stopped while starting) | multi `Ok(estimate)` | same, `CancelMatch` pushed | nothing |
+| `Starting` | `Host` or `GuestOffered` (the push beat the add reply) | as from `Queued`, estimate 0, sync timer started | as from `Queued` |
+| `Queued`, `Hosting`, `Confirming` | multi `Ok(estimate)` (the late add reply) | same, estimate set | `PlayerMatchInfoNotify` unless `Confirming` |
 | `Queued` | `Host` | `Hosting` | `PlayerMatchInfoNotify` |
 | `Queued` | `GuestOffered { host, deadline }` | `Confirming` | `PlayerMatchSuccNotify` |
 | `Confirming` (guest) | `GuestAgreed` | `Idle` | the join (below), whose executor sends `PlayerMatchAgreedResultNotify` |
@@ -477,13 +479,17 @@ Winter Camp), so no record opens in practice (agent: build the flow, expect it i
 
 ### Game glue (`open-shen-game`)
 
-`open_shen_feature_match::PLUGIN` joins `stock_plugins`. While it is registered, the seam adds
+`open_shen_feature_match::PLUGIN` joins `stock_plugins` behind the game's `feature-match` Cargo
+feature, in the facade's `all-logic`; the crate links either way, since the seam and co-op use
+its types. While it is registered, the seam adds
 `multi/matching.rs`, which executes the intents against 037's match service on the region
 partition (every `match` subject is partition 0) through `ServerCalls::request_region`, and
 re-enters the world with `on_match_reply`:
 
 ```rust
-fn add_request(target: MatchTarget, players: &[MatchPlayer]) -> AddMatchUnitReq;
+fn wants_host(world: &World, target: MatchTarget) -> bool;
+fn add_request(target: MatchTarget, wants_host: bool, players: &[MatchPlayer]) -> AddMatchUnitReq;
+fn sync_request(world: &World, uid: Uid, players: Vec<MatchPlayer>) -> SyncMatchUnitReq;
 fn added(answer: Result<AddMatchUnitRsp, String>) -> MultiReply;     // Started or Failed
 fn removed(answer: Result<RemoveMatchUnitRsp, String>) -> MultiReply; // Cancelled
 fn confirmed(answer: Result<ConfirmMatchRsp, String>) -> MultiReply; // Confirmed
@@ -494,17 +500,21 @@ fn match_event(notify: MatchResultNotify) -> Option<(Uid, MatchEvent)>;
 
 - `StartMatch`: each player of this world gets its blacklist (066 through the co-op directory's
   `blacklist`), then `match.unit.add` with the target's kind and id (`Dungeon` and `MpPlay` their
-  id, `General` and `Gcg` the match id; `wants_host` false, the client asks for no host) and
-  the players host first. A refusal is `Failed(retcode)`, a broker error `Failed(FAIL)`, success
+  id, `General` and `Gcg` the match id) and the players host first. `wants_host` is official
+  `startMatch`'s `MATCH_IDENTITY_HOST`: set when, for any kind but `General`, the world is
+  multiplayer, for `General` when it holds more than one player, or for any kind when a guest's
+  pre-enter slot is open (033's `has_pre_entered`, official `isHasOtherPlayerPreEnter`). A refusal is `Failed(retcode)`, a broker error `Failed(FAIL)`, success
   `Started` with `estimate_ms`. A `Gcg` target is answered `Failed(FAIL)` without a call: 074's
   `check_can_match` and the duel deck multi needs are not in the game (agent).
 - `CancelMatch`: `match.unit.remove` with the reason, `Cancelled`; `ConfirmMatch`:
-  `match.unit.confirm` with `agree`, `Confirmed`; `SyncMatchUnit`: `match.unit.sync`,
-  `Synced`. A broker error is `Err(FAIL)` in each, so a cancel multi never answered stops the
+  `match.unit.confirm` with `agree`, `Confirmed`; `SyncMatchUnit`: `match.unit.sync`, its
+  players' blacklists refilled first, as official `updateMatchPlayer` does, since multi replaces
+  the players it holds; `Synced`. A broker error is `Err(FAIL)` in each, so a cancel multi never answered stops the
   match here and multi's 20 s sync timeout drops the unit.
 - `ReportMatchMember`: published on `match.unit.member`; a failed publish is logged.
 - Multi's `match.result` pushes reach the uid's world through the game's push subscriptions and
-  become one `on_match_event` call each. `Started` is never pushed (037 answers it in the add) and
+  become one `on_match_event` call each, run one at a time by a single forwarding task, so a
+  world sees them in the order multi sent them. `Started` is never pushed (037 answers it in the add) and
   is dropped with a push carrying no event or a `NONE` reason; a card game team's `duel` is left
   for 074's `duel::on_match_formed`, not in the game.
 - Routes: 033's `PlayerJoinedWorld` and `PlayerLeftWorld` to `on_member_joined` and
@@ -528,7 +538,10 @@ Tests in `multi/matching.rs`: `a_start_becomes_a_unit_of_its_target_with_the_hos
 `a_cancel_multi_held_no_unit_for_answers_its_retcode`, `a_successful_confirm_is_confirmed`, one
 test per pushed event kind (`a_host_push_is_the_host_event` to
 `a_requeue_push_is_the_requeued_event`), `a_push_without_an_event_is_dropped`,
-`a_started_push_is_dropped`, `a_removal_without_a_reason_is_dropped`; in `seam/facts.rs`:
+`a_started_push_is_dropped`, `a_removal_without_a_reason_is_dropped`,
+`a_dungeon_start_in_a_multiplayer_world_asks_to_host`,
+`a_start_with_a_guest_on_its_way_in_asks_to_host`, `a_sync_carries_each_players_blacklist`
+(with `feature-social`); in `seam/facts.rs`:
 `match_facts_list_the_host_first_then_by_uid`, `a_home_has_no_match_host`.
 
 ## Persistence
@@ -623,6 +636,8 @@ Unit tests:
   `every_match_end_sets_enter_after_apply`.
 - `events.rs`: `a_guest_offer_outside_queued_is_ignored`, `a_guest_offer_opens_the_confirm_prompt`,
   `requeued_returns_a_confirming_guest_to_queued`, `a_host_event_moves_queued_to_hosting`,
+  `a_host_push_before_the_add_reply_hosts_and_takes_the_late_estimate`,
+  `a_guest_offer_before_the_add_reply_opens_the_prompt_and_takes_the_late_estimate`,
   `a_dungeon_host_turns_its_world_multiplayer`,
   `each_agreed_guest_is_pre_approved_for_the_slot_time`, `a_guest_pushes_a_join_for_its_host`,
   `an_agreed_guest_and_a_formed_general_team_close_the_world_again`,
@@ -784,3 +799,8 @@ None.
   `ServerCalls` on the region partition, `match.result` into `on_match_event` and the member and
   candidate team routes. A card game start is refused until 074 is in the game. The match
   in-game checks are no longer blocked, the card game one excepted.
+- [11-22-2026] (17:47:03) Review fixes on `fix/game-match-review`, against official 3.4:
+  `wants_host` as `startMatch`'s host identity, blacklists refilled on each unit sync, the
+  `match.result` pushes run in order by one forwarding task, a `Host` or `GuestOffered` push that
+  beats the add reply accepted from `Starting` (the late reply only sets the estimate), and the
+  plugin behind a `feature-match` Cargo feature.
