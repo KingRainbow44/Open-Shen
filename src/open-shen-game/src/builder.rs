@@ -39,6 +39,8 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_feature_achievement::PLUGIN,
         #[cfg(feature = "feature-activity")]
         open_shen_feature_activity::PLUGIN,
+        #[cfg(feature = "script-feature-activity")]
+        open_shen_script_feature_activity::PLUGIN,
         #[cfg(feature = "feature-craft")]
         open_shen_feature_craft::PLUGIN,
         #[cfg(feature = "feature-exploration")]
