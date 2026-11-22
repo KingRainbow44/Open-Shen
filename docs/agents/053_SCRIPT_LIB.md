@@ -2407,8 +2407,8 @@ uid value calls, and only the key for the char amusement calls.
 | `GetCharAmusementMultistagePlayGalleryIdVec` | `(group_id, play_index)` | the play's gallery ids; `{}` without a char amusement play |
 
 - `uid_list` is official `getTableValueAsSet<uint32>`: every value a whole number, else -1.
-  `param_table` of the init is unread (official `initByParamTable` ignores it for char
-  amusement). A stage's `param_table` is read as its string keys with whole number values.
+  The init's `param_table` is passed as its string keys with whole number values; only the
+  mechanicus kind reads it (batch 19). A stage's `param_table` is read the same way.
 - Catalogue: the thirteen names already name this crate; their fallbacks move to official's
   failure values (-1 for the status calls, 0 for `GetSceneMultiStagePlayUidValue` and
   `GetCharAmusementGalleryTarget`). `unimplemented.rs`' nil fallback test moves to another nil

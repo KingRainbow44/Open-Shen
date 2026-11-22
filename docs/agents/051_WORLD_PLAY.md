@@ -537,13 +537,14 @@ Built for 053's multistage and char amusement names, read against official 3.4
 `SceneMultistagePlayComp`, `SceneMultistagePlay` and `CharAmusementMultistagePlay`. It replaces
 the sketch under "Multistage plays" above where they differ: official has no stage index, no
 generic play values and no `MultistageEnded` for char amusement (only the mechanicus, chess and
-Irodori kinds call the dungeon's `onMultistagePlayEnd`), so neither is built. Only one kind
-exists, so the kind is an enum matched in `mod.rs`, not a registry.
+Irodori kinds call the dungeon's `onMultistagePlayEnd`), so neither is built. Two kinds exist
+(mechanicus since batch 19, char amusement), so the kind is an enum matched in `mod.rs`, not a
+registry.
 
 ```rust
 // multistage/mod.rs
-/// Official `createPlay`'s Lua path builds types 1, 2, 4, 5, 6 and 7; only 7 is built here.
-pub enum MultistageKind { CharAmusement }
+/// Official `createPlay`'s Lua path builds types 1, 2, 4, 5, 6 and 7; 1 and 7 are built here.
+pub enum MultistageKind { Mechanicus, CharAmusement }
 impl MultistageKind { pub const fn from_code(code: u32) -> Option<Self>; pub const fn code(self) -> u32; }
 
 #[derive(Component, Default)]            // on the scene
@@ -562,7 +563,7 @@ pub struct MultistagePlay {
 }
 
 pub fn init(world: &mut World, scene: Entity, group: GroupId, play_index: u32, kind_code: u32,
-    players: BTreeSet<Uid>) -> Result<Entity, PlayError>;
+    players: BTreeSet<Uid>, params: &BTreeMap<String, u32>) -> Result<Entity, PlayError>;
 pub fn find(world: &World, scene: Entity, group: GroupId, play_index: u32) -> Option<Entity>;
 pub fn start_stage(world: &mut World, play: Entity, duration_s: u32, stage_type: u32,
     name: &str, params: &BTreeMap<String, u32>) -> Result<(), PlayError>;
