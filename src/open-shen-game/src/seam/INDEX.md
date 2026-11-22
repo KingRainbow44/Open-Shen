@@ -63,17 +63,22 @@ and info hooks, and the moderation callout.
     try to enter it; the entry is refused and the player stays where they were.
 - `dungeon_entry.rs`: The `DungeonEntryInfoReq` handler (official `onDungeonEntryInfoReq`): a
   third request within a second is `FREQUENT`, scene 0 is the main scene, and these and a scene
-  not live carry no `point_id`; world-dungeon's `entry::dungeons_at` (daily domains by
-  player-core's `dungeon_records::week_day`) and `recommend` with player-core's
-  `dungeon_records::entry_info`, both from the world owner. The `GetDailyDungeonEntryInfoReq`
+  not live carry no `point_id`; world-dungeon's `entry::entrance_list` (the owner's unfinished
+  quests by start time, daily domains by player-core's `dungeon_records::week_day`) with
+  player-core's `dungeon_records::entry_info`, both from the world owner. The
+  `GetDailyDungeonEntryInfoReq`
   handler (official `onGetDailyDungeonEntryInfoReq`): world-scene's `BIG_WORLD_MAIN_SCENE` from
   any world, the home included; world-dungeon's `entry::daily_entrances` with the requester's
   level and point unlocks, each recommendation filled by `dungeon_records::entry_info` for the
   requester.
-  - [x] **In-game:** press F at a domain entrance (scene 3 point 42, Valley of Remembrance); the
+  - [ ] **In-game:** press F at a domain entrance (scene 3 point 42, Valley of Remembrance); the
     entry panel opens listing its difficulties, and the first one can be entered.
-  - [x] **In-game:** press F at a daily domain entrance (scene 3 point 131) on a weekday; the
+  - [ ] **In-game:** press F at a daily domain entrance (scene 3 point 131) on a weekday; the
     panel lists that day's four difficulties.
+  - [x] **In-game:** with quest 30602 unfinished (`quest accept 30602 --force` if it is not),
+    `tp 2134 208 -1167 3` and press F at Amber's domain door (scene 3 point 20); the panel lists
+    the quest's domain 1001 first and selected, then Explore: Windy Cliff (4010), and entering
+    1001 loads the domain and ticks the quest step.
   - [ ] **In-game:** press F at a daily domain entrance (scene 3 point 131) on a Sunday; the
     panel lists every series.
   - [ ] **In-game:** open the Adventurer's Handbook, Domains tab; the daily domains list with
@@ -112,7 +117,7 @@ and info hooks, and the moderation callout.
   scene's forces of player-core's `SceneProgress`), written for the player on `Spawned` (empty
   without `SceneProgress`) and on its `SceneUnlocked`, `SceneLocked` and `ForceChanged`, only when
   changed.
-  - [ ] **In-game:** on an account where scene 101 is still locked, open the map; its scene
+  - [x] **In-game:** on an account where scene 101 is still locked, open the map; its scene
     switch shows world scene 101 locked or does not offer it. `quest accept 7514807 --force`, then
     `quest finish 7514807` (its finish exec is `UNLOCK_PLAYER_WORLD_SCENE` 101); open the map, and
     its scene switch offers world scene 101, whose map opens. Relog; the map still offers it.

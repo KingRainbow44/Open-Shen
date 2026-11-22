@@ -842,7 +842,10 @@ for every force added or removed, one `SceneForceUnlockNotify` with `is_add` or 
 `lockForce` through `notifyAllPlayer`; an unlock without `is_add` is the full list sent on entry,
 so removals never use it). A scene not spawned has no players, so its changes send nothing,
 and the first write sends no forces either (the entering owner's burst carries them).
-`ShownUnlocks`, runtime only, on the owner, holds the last state.
+`ShownUnlocks`, runtime only, on the owner, holds the last state. A scene no save keeps (a dungeon,
+a home) holds its forces in `InstanceForces` on the scene entity instead, moved by
+`unlock_instance_force` and `lock_instance_force` and cleared by `reset_instance_forces`
+([053's Forces](053_SCRIPT_LIB.md#forces-fnsforcers)).
 
 `GetScenePointReq` and `GetSceneAreaReq` are answered here (official `SceneHandler`), though 057
 owns the records: `belong_uid` must be the sender or a player in this world (official: any online
@@ -926,9 +929,10 @@ pub fn enter_weather_area(world: &mut World, scene: SceneId, player: Entity, are
 /// Official `findWeatherAreaByPosition`: the open height area's row at `pos`.
 pub fn weather_area_at<'t>(tables: &'t SceneTables, scene: SceneId, pos: Vec3, cell: MeshCell,
                            areas: &WeatherAreas, prev: Option<u32>) -> Option<&'t WeatherRow>;
-/// Official `Scene::findWeatherByPosition`: `weather_area_at` with no `prev`, `NONE` with none.
+/// Official `Scene::findWeatherByPosition`: `weather_area_at` with no `prev`, `NONE` with none;
+/// the row's `forced` climate (034's `weather` command) over its default.
 pub fn climate_at(tables: &SceneTables, scene: SceneId, pos: Vec3, cell: MeshCell,
-                  areas: &WeatherAreas) -> ClimateType;
+                  areas: &WeatherAreas, forced: Option<&ForcedClimates>) -> ClimateType;
 /// The scene script's Normal mesh cell of a position; world-group installs it.
 #[derive(Resource, Default)]
 pub struct WeatherCells(pub Option<fn(&World, SceneId, Vec2) -> Option<MeshCell>>);
@@ -1938,6 +1942,17 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-21-2026] (20:51:30) The owner's first `SceneUnlockFacts` write sends no force notifies either, as official
   sends forces only from `unlockForce` and `lockForce`. The home and force tests now prime the
   facts first, so each covers its own rule (the home test fails with the big-world check removed).
+- [11-21-2026] (20:58:10) For 034's `weather` command: `force_climate(world, player,
+  Option<ClimateType>) -> Option<WeatherAreaId>`, official
+  `PlayerSceneComp::setCurrentWeatherTypeByGm` and `WeatherArea::setCurrentWeatherTypeByGm`, sets (or with `None` removes) a `ForcedClimates`
+  entry for the player's height area and gives every player standing in that area the climate
+  with a `SceneAreaWeatherNotify`; `None` back, and nothing changed, outside every area.
+  `update_current_weather` takes the forced climate over the row's `defaultClimate`, so it holds
+  when a player walks out and back. Runtime only, keyed by `areaID`: official saves its climate
+  in `SceneWeatherInfoBin`, but its forecast refresh overwrites a GM climate anyway, and no
+  forecast runs here. `ClimateType::name` added for the reply. Tests seen failing on a `todo!()`
+  stub first: `a_forced_climate_holds_through_leaving_the_area_until_cleared` and
+  `forcing_a_climate_outside_every_weather_area_changes_nothing`.
 - [11-21-2026] (21:17:39) On `fix/game-home-follow-ups`: the scene list inside a home is still
   not built. The home world can see the owner's `SceneUnlockFacts` (032 writes them on the
   owner's spawn in any world), but not the owner's scene tag ops: the owner enters its home as a
@@ -1945,3 +1960,12 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   only the defaults. Blocked on carrying the tag ops into the home (a `Player` scope copy, or the
   owner's big world part decoded in its home), and on 033's home entry for any player to be in a
   home at all.
+- [11-21-2026] (21:22:24) Review fixes on `feat/game-weather-command`: `climate_at` takes
+  `Option<&ForcedClimates>` and returns the found row's forced climate over its default, as
+  official `findWeatherByPosition` returns `WeatherArea::getCurClimateType`; 046's `weathers` load
+  gate and ScriptLib `GetCurrentGroupWeather` pass the resource. `close_weather_area` drops the
+  closed height area's forced climate, as official `removeWeatherArea` erases its `WeatherArea`,
+  so a reopened area starts on its default. Tests
+  `a_forced_climate_replaces_the_default_of_its_height_area_only` and the extended
+  `opening_and_closing_moves_the_players_standing_in_the_area`, seen failing first; the forced
+  climate test now checks the walk out and back and the re-entry notify.

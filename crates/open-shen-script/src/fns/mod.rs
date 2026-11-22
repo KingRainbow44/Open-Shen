@@ -5,6 +5,7 @@ mod avatar_route;
 mod challenge;
 mod client;
 mod entity;
+mod force;
 mod group;
 mod level_tag;
 mod log;
@@ -31,6 +32,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     challenge::install(lua, lib)?;
     client::install(lua, lib)?;
     entity::install(lua, lib)?;
+    force::install(lua, lib)?;
     group::install(lua, lib)?;
     level_tag::install(lua, lib)?;
     player::install(lua, lib)?;

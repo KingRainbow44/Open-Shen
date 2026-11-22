@@ -14,6 +14,7 @@ use tracing::warn;
 use crate::error::NoEnvAnimalRefresh;
 use crate::gadget::{Gadget, PICKUP, leave_dead, leave_dead_as, record_left};
 use crate::interact::{InteractReward, ItemLimit};
+use crate::scene_env_animal::release_zone;
 
 /// Official hard-codes the fireworm's blink to this id, not to its sibling 70590040.
 const FIREWORM: GadgetId = GadgetId(70590008);
@@ -77,6 +78,8 @@ enum Leave {
     Die,
     /// `VISION_GATHER_ESCAPE` alone.
     Escape,
+    /// `Escape` once the alive time is over, handing back a scene spawn's zone slot.
+    Timeout,
 }
 
 /// What one official `onUpdateTimer` pass sees.
@@ -110,7 +113,7 @@ impl EnvAnimal {
         }
 
         if self.disappear_at_s != 0 && now_s > self.disappear_at_s {
-            return Some(Leave::Escape);
+            return Some(Leave::Timeout);
         }
 
         let near = pass.near_escape?;
@@ -121,6 +124,24 @@ impl EnvAnimal {
             self.escape_since_s != 0 && past(now_s, self.escape_since_s, pass.escape_after_s);
         escaped.then_some(Leave::Escape)
     }
+}
+
+/// Official `MonsterEnvAnimalComp::checkAndDisappearOnTime`: the far-away step alone.
+pub(crate) fn far_away_due(since_s: &mut u64, now_s: u64, far: bool, after_s: u32) -> bool {
+    let mut animal = EnvAnimal {
+        far_away_since_s: *since_s,
+        ..EnvAnimal::default()
+    };
+    let pass = Pass {
+        now_s,
+        far_from_all: Some(far),
+        far_after_s: after_s,
+        near_escape: None,
+        escape_after_s: 0,
+    };
+    let due = animal.step(&pass) == Some(Leave::Die);
+    *since_s = animal.far_away_since_s;
+    due
 }
 
 fn past(now_s: u64, since_s: u64, after_s: u32) -> bool {
@@ -236,6 +257,11 @@ fn run_pass(world: &mut World, fired: Fired) {
             record_left(world, gadget);
             despawn_entities(world, &[gadget], ESCAPE);
         }
+        Some(Leave::Timeout) => {
+            release_zone(world, gadget, in_scene.scene);
+            record_left(world, gadget);
+            despawn_entities(world, &[gadget], ESCAPE);
+        }
         None => {}
     }
 }
@@ -310,7 +336,7 @@ mod tests {
         assert_eq!(animal.step(&seen(T + 60, false, false)), None);
         assert_eq!(
             animal.step(&seen(T + 61, false, false)),
-            Some(Leave::Escape)
+            Some(Leave::Timeout)
         );
     }
 
@@ -346,7 +372,7 @@ mod tests {
         for now_s in T..=T + 10 {
             assert_eq!(animal.step(&bare(now_s)), None, "{now_s}");
         }
-        assert_eq!(animal.step(&bare(T + 11)), Some(Leave::Escape));
+        assert_eq!(animal.step(&bare(T + 11)), Some(Leave::Timeout));
     }
 
     fn const_row(name: &str, slots: &[&str]) -> ConstValueRow {

@@ -15,7 +15,7 @@ use crate::enter::ScenePresence;
 use crate::events::{WorldAreaEntered, WorldSceneListSent};
 use crate::ids::AreaId;
 use crate::location::PlayerLocation;
-use crate::scene::scene_entity;
+use crate::scene::{SceneRoot, scene_entity};
 use crate::tags::active_scene_tags;
 use crate::world::WorldState;
 
@@ -83,6 +83,10 @@ pub struct SceneUnlockFacts {
     pub unlocked_scenes: BTreeSet<SceneId>,
     pub forces: BTreeMap<SceneId, BTreeSet<u32>>,
 }
+
+/// Official `Scene::unlock_info_.unlocked_force_set` of a scene no save keeps; dies with it.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct InstanceForces(BTreeSet<u32>);
 
 /// The owner's facts as of the last resend, so a change sends only what moved; runtime only.
 #[derive(Component, Debug, Default)]
@@ -255,6 +259,87 @@ pub(crate) fn resend_unlock_facts(
     }
 }
 
+/// Official `notifyAllUnlockedForce`: the owner's saved set in a player scene, else the instance's.
+pub fn scene_forces(world: &World, scene: Entity) -> BTreeSet<u32> {
+    let Some(root) = world.get::<SceneRoot>(scene) else {
+        return BTreeSet::new();
+    };
+    if !root.kind.is_player_scene() {
+        return world
+            .get::<InstanceForces>(scene)
+            .map(|forces| forces.0.clone())
+            .unwrap_or_default();
+    }
+
+    let owner = world.resource::<WorldState>().owner;
+
+    world
+        .resource::<PlayerIndex>()
+        .get(owner)
+        .and_then(|player| world.get::<SceneUnlockFacts>(player))
+        .and_then(|facts| facts.forces.get(&root.id))
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// Official `Scene::unlockForce` on a scene no save keeps; false when it already was.
+pub fn unlock_instance_force(world: &mut World, scene: Entity, force: u32) -> bool {
+    let mut forces = world
+        .entity_mut(scene)
+        .take::<InstanceForces>()
+        .unwrap_or_default();
+    let added = forces.0.insert(force);
+    world.entity_mut(scene).insert(forces);
+    if added {
+        send(world, in_scene(scene), unlock_notify(force));
+    }
+
+    added
+}
+
+/// Official `Scene::lockForce` on a scene no save keeps; false when it was not unlocked.
+pub fn lock_instance_force(world: &mut World, scene: Entity, force: u32) -> bool {
+    let removed = world
+        .get_mut::<InstanceForces>(scene)
+        .is_some_and(|mut forces| forces.0.remove(&force));
+    if removed {
+        send(world, in_scene(scene), lock_notify(force));
+    }
+    removed
+}
+
+/// A dungeon restart keeps the scene entity, where official builds a new scene with no forces.
+pub fn reset_instance_forces(world: &mut World, scene: Entity) {
+    let Some(forces) = world.entity_mut(scene).take::<InstanceForces>() else {
+        return;
+    };
+    for force in forces.0 {
+        send(world, in_scene(scene), lock_notify(force));
+    }
+}
+
+fn in_scene(scene: Entity) -> Recipient {
+    Recipient::Scene {
+        scene,
+        except: None,
+    }
+}
+
+fn unlock_notify(force: u32) -> SceneForceUnlockNotify {
+    SceneForceUnlockNotify {
+        force_id_list: vec![force],
+        is_add: true,
+        ..SceneForceUnlockNotify::default()
+    }
+}
+
+fn lock_notify(force: u32) -> SceneForceLockNotify {
+    SceneForceLockNotify {
+        force_id_list: vec![force],
+        ..SceneForceLockNotify::default()
+    }
+}
+
 /// Official `Scene::unlockForce` and `lockForce`: one force per notify, to the scene's players.
 fn send_force_changes(
     world: &mut World,
@@ -269,24 +354,11 @@ fn send_force_changes(
     let none = BTreeSet::new();
     let before = shown.forces.get(&scene_id).unwrap_or(&none);
     let after = now.forces.get(&scene_id).unwrap_or(&none);
-    let to = Recipient::Scene {
-        scene,
-        except: None,
-    };
     for &force in after.difference(before) {
-        let notify = SceneForceUnlockNotify {
-            force_id_list: vec![force],
-            is_add: true,
-            ..SceneForceUnlockNotify::default()
-        };
-        send(world, to.clone(), notify);
+        send(world, in_scene(scene), unlock_notify(force));
     }
     for &force in before.difference(after) {
-        let notify = SceneForceLockNotify {
-            force_id_list: vec![force],
-            ..SceneForceLockNotify::default()
-        };
-        send(world, to.clone(), notify);
+        send(world, in_scene(scene), lock_notify(force));
     }
 }
 
@@ -663,6 +735,112 @@ mod tests {
         let sent = harness.sent::<SceneForceUnlockNotify>();
         assert_eq!(sent.len(), 1);
         assert!(matches!(sent[0].0, Recipient::Scene { scene, .. } if scene == big));
+    }
+
+    type ForcesSent = Vec<(Recipient, Vec<u32>)>;
+
+    /// Unlocks with `is_add` set, then locks.
+    fn forces_sent(harness: &mut testing::Harness) -> (ForcesSent, ForcesSent) {
+        let unlocks = harness
+            .sent::<SceneForceUnlockNotify>()
+            .into_iter()
+            .filter(|(_, notify)| notify.is_add)
+            .map(|(to, notify)| (to, notify.force_id_list))
+            .collect();
+        let locks = harness
+            .sent::<SceneForceLockNotify>()
+            .into_iter()
+            .map(|(to, notify)| (to, notify.force_id_list))
+            .collect();
+        (unlocks, locks)
+    }
+
+    #[test]
+    fn an_instance_force_unlocks_and_notifies_the_scene_once() {
+        let mut harness = testing::harness();
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
+
+        let first = unlock_instance_force(&mut harness.world, dungeon, 8);
+        let again = unlock_instance_force(&mut harness.world, dungeon, 8);
+
+        assert_eq!((first, again), (true, false));
+        assert_eq!(scene_forces(&harness.world, dungeon), BTreeSet::from([8]));
+        let to = Recipient::Scene {
+            scene: dungeon,
+            except: None,
+        };
+        assert_eq!(forces_sent(&mut harness), (vec![(to, vec![8])], vec![]));
+    }
+
+    #[test]
+    fn an_instance_force_lock_removes_it_and_notifies_once() {
+        let mut harness = testing::harness();
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
+        let never = lock_instance_force(&mut harness.world, dungeon, 9);
+        unlock_instance_force(&mut harness.world, dungeon, 8);
+        unlock_instance_force(&mut harness.world, dungeon, 9);
+        harness.clear_sent();
+
+        let first = lock_instance_force(&mut harness.world, dungeon, 8);
+        let again = lock_instance_force(&mut harness.world, dungeon, 8);
+
+        assert_eq!((never, first, again), (false, true, false));
+        assert_eq!(scene_forces(&harness.world, dungeon), BTreeSet::from([9]));
+        let to = Recipient::Scene {
+            scene: dungeon,
+            except: None,
+        };
+        assert_eq!(forces_sent(&mut harness), (vec![], vec![(to, vec![8])]));
+    }
+
+    #[test]
+    fn resetting_instance_forces_locks_each_and_empties_the_set() {
+        let mut harness = testing::harness();
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
+        unlock_instance_force(&mut harness.world, dungeon, 8);
+        unlock_instance_force(&mut harness.world, dungeon, 9);
+        harness.clear_sent();
+
+        reset_instance_forces(&mut harness.world, dungeon);
+
+        assert!(scene_forces(&harness.world, dungeon).is_empty());
+        let to = Recipient::Scene {
+            scene: dungeon,
+            except: None,
+        };
+        let locks = vec![(to.clone(), vec![8]), (to, vec![9])];
+        assert_eq!(forces_sent(&mut harness), (vec![], locks));
+        assert!(unlock_instance_force(&mut harness.world, dungeon, 8));
+    }
+
+    #[test]
+    fn instance_forces_die_with_the_scene() {
+        let mut harness = testing::harness();
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
+        unlock_instance_force(&mut harness.world, dungeon, 8);
+
+        crate::scene::despawn_scene(&mut harness.world, dungeon);
+        let next = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
+
+        assert!(scene_forces(&harness.world, next).is_empty());
+    }
+
+    #[test]
+    fn scene_forces_read_the_owner_in_a_player_scene() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let big_world = harness.big_world();
+        let room = harness.scene(testing::ROOM, SceneKind::Room);
+        let mut facts = SceneUnlockFacts::default();
+        facts.forces.insert(SceneId(3), [4, 5].into());
+        facts.forces.insert(testing::ROOM, [6].into());
+        harness.world.entity_mut(owner).insert(facts);
+
+        assert_eq!(
+            scene_forces(&harness.world, big_world),
+            BTreeSet::from([4, 5])
+        );
+        assert_eq!(scene_forces(&harness.world, room), BTreeSet::from([6]));
     }
 
     #[test]

@@ -1,7 +1,9 @@
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{ActionReasonType, ResinChangeNotify, Retcode};
+use open_shen_proto::game::{
+    ActionReasonType, BuyResinReq, BuyResinRsp, ResinChangeNotify, Retcode,
+};
 use open_shen_resources::ConstValues;
 use open_shen_types::{ItemCount, ItemId, UnixMillis};
 use tracing::error;
@@ -294,6 +296,20 @@ pub fn buy(world: &mut World, player: Entity) -> Result<u32, Retcode> {
     }
     grant(world, player, &bought_resin, reason.into());
     Ok(count(world, player, RESIN))
+}
+
+/// Official `onBuyResinReq`: the resin held goes back on success only.
+pub(crate) fn on_buy_resin(world: &mut World, ctx: &HandlerCtx, _: BuyResinReq) -> BuyResinRsp {
+    match buy(world, ctx.player) {
+        Ok(cur_value) => BuyResinRsp {
+            cur_value,
+            ..Default::default()
+        },
+        Err(retcode) => BuyResinRsp {
+            retcode: retcode.0,
+            ..Default::default()
+        },
+    }
 }
 
 #[cfg(test)]
@@ -645,6 +661,28 @@ mod tests {
         assert_eq!(record(&harness).bought_today, 2);
         let changes = resin_changes(&mut harness);
         assert_eq!(changes.last(), Some(&change(120, Some(after(8)), 2)));
+    }
+
+    #[test]
+    fn the_buy_request_answers_the_resin_held_on_success_only() {
+        let mut harness = funded(1_000);
+        let ctx = harness.ctx();
+        let rsp = on_buy_resin(&mut harness.world, &ctx, BuyResinReq::default());
+        let bought = BuyResinRsp {
+            cur_value: 60,
+            ..Default::default()
+        };
+        assert_eq!(rsp, bought);
+
+        for _ in 1..6 {
+            on_buy_resin(&mut harness.world, &ctx, BuyResinReq::default());
+        }
+        let rsp = on_buy_resin(&mut harness.world, &ctx, BuyResinReq::default());
+        let refused = BuyResinRsp {
+            retcode: Retcode::RESIN_BOUGHT_COUNT_EXCEEDED.0,
+            ..Default::default()
+        };
+        assert_eq!(rsp, refused);
     }
 
     #[test]

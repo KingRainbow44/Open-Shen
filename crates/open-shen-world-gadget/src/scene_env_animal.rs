@@ -1,0 +1,872 @@
+//! Official `SceneEnvAnimalComp`: butterflies, crabs and the like spawned around each avatar.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{GadgetBornType, MonsterBornType};
+use open_shen_resources::{AnimalEntity, ConstValues, EnvAnimalWeight, ResourcePack, ZONE_ANIMAL};
+use open_shen_types::{GadgetId, MonsterId, Uid, Vec3};
+use open_shen_world_scene::area::CurrentArea;
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::entity::{Transform, despawn_entities};
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::scene::SceneRoot;
+use open_shen_world_scene::team::current_avatar;
+use open_shen_world_scene::time::{MINUTES_PER_DAY, game_minutes};
+use open_shen_world_scene::weather::{ClimateType, PlayerWeather};
+use open_shen_world_scene::world::WorldState;
+use tracing::{debug, warn};
+
+use crate::client::in_bounds;
+use crate::env_animal::far_away_due;
+use crate::gadget::{DIE, GadgetSpawn, Interactable, MISS, notify_dead, spawn_gadget};
+use crate::monster::{Monster, MonsterSpawn, leaving_with, spawn_monster};
+
+const REFRESH: &str = "CONST_VALUE_ENV_ANIMAL_REFRESH";
+const GROUP: &str = "CONST_VALUE_ENV_ANIMAL_GROUP";
+
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpawnRules {
+    pub interval_s: u32,
+    pub min_radius_m: u32,
+    pub max_radius_m: u32,
+    /// `REFRESH` slot 2, the monsters' far-away time.
+    pub far_after_s: u32,
+    pub max_in_scene: u32,
+    pub group_distance_m: u32,
+    pub group_max: u32,
+}
+
+impl SpawnRules {
+    /// `REFRESH`: interval, max radius, far-away time, min radius, cap; `GROUP`: distance, cap.
+    pub fn from_const_values(values: &ConstValues) -> Option<Self> {
+        let refresh = |slot| values.u32_at(REFRESH, slot);
+        let group = |slot| values.u32_at(GROUP, slot);
+        let rules = Self {
+            interval_s: refresh(0)?,
+            max_radius_m: refresh(1)?,
+            far_after_s: refresh(2)?,
+            min_radius_m: refresh(3)?,
+            max_in_scene: refresh(4)?,
+            group_distance_m: group(0)?,
+            group_max: group(1)?,
+        };
+        // Official `checkEnvAnimalConfig` refuses these at load, plus a fireworm escape row unchecked here.
+        let valid = rules.interval_s > 4
+            && rules.far_after_s != 0
+            && rules.max_radius_m > rules.min_radius_m
+            && rules.max_in_scene <= 200;
+        valid.then_some(rules)
+    }
+}
+
+/// Reads the rules and starts the pass; a pack without them spawns no env animals.
+pub(crate) fn start(world: &mut World) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(rules) = SpawnRules::from_const_values(&data.item().const_values) else {
+        debug!("no readable {REFRESH} and {GROUP}, so no scene env animals spawn");
+        return;
+    };
+    world.insert_resource(rules);
+    let every = Duration::from_secs(u64::from(rules.interval_s));
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: every,
+        repeat: Repeat::Every(every),
+        owner: world.resource::<WorldState>().root,
+        callback: refresh,
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, spec) {
+        warn!("scene env animal pass not scheduled, none spawn: {error}");
+    }
+}
+
+/// Official `refreshEnvAnimal` over every big world scene with someone in it.
+fn refresh(world: &mut World, _: Fired) {
+    let Some(rules) = world.get_resource::<SpawnRules>().copied() else {
+        return;
+    };
+    let mut roots = world.query::<(Entity, &SceneRoot)>();
+    let scenes: Vec<Entity> = roots
+        .iter(world)
+        .filter(|(_, root)| root.kind == SceneKind::BigWorld)
+        .map(|(scene, _)| scene)
+        .collect();
+    for scene in scenes {
+        refresh_scene(world, &rules, scene);
+    }
+}
+
+fn refresh_scene(world: &mut World, rules: &SpawnRules, scene: Entity) {
+    if world
+        .get::<SceneEnvAnimals>(scene)
+        .is_some_and(|held| held.disabled)
+    {
+        return;
+    }
+
+    let players = players_in(world, scene);
+    if players.is_empty() {
+        return;
+    }
+    let avatars: Vec<Vec3> = players.iter().map(|(_, pos)| *pos).collect();
+    let now_s = world.resource::<WallClock>().now().as_secs();
+    let max_radius = rules.max_radius_m as f32;
+    let tracked = world
+        .get::<SceneEnvAnimals>(scene)
+        .map(|held| held.animals.clone())
+        .unwrap_or_default();
+
+    let mut animals = Vec::with_capacity(tracked.len());
+    let mut positions = Vec::with_capacity(tracked.len());
+    for mut animal in tracked {
+        let Some(pos) = world.get::<Transform>(animal.entity).map(|at| at.pos) else {
+            continue;
+        };
+        if world.get::<Monster>(animal.entity).is_some() {
+            let far = !avatars
+                .iter()
+                .any(|avatar| avatar.distance(pos) < max_radius);
+            if far_away_due(&mut animal.far_away_since_s, now_s, far, rules.far_after_s) {
+                notify_dead(world, animal.entity);
+                let leaving = leaving_with(world, animal.entity);
+                despawn_entities(world, &leaving, DIE);
+                continue;
+            }
+        }
+        animals.push(animal);
+        positions.push(pos);
+    }
+    match world.get_mut::<SceneEnvAnimals>(scene) {
+        Some(mut held) => held.animals = animals,
+        None => {
+            let held = SceneEnvAnimals {
+                animals,
+                ..SceneEnvAnimals::default()
+            };
+            world.entity_mut(scene).insert(held);
+        }
+    }
+    if positions.len() > rules.max_in_scene as usize {
+        debug!(
+            "{scene} holds {} env animals, over the cap",
+            positions.len()
+        );
+        return;
+    }
+
+    let groups = group_avatars(&avatars, rules.group_distance_m as f32);
+    let counts = count_by_group(&positions, &groups, &avatars, max_radius);
+    for (group, count) in groups.iter().zip(counts) {
+        if count >= rules.group_max {
+            continue;
+        }
+        let pick = world.resource_mut::<WorldRng>().below(group.len() as u32) as usize;
+        let (player, at) = players[group[pick]];
+        spawn_near(world, rules, scene, player, at);
+    }
+}
+
+/// Every player in `scene` with a current avatar, by uid, and that avatar's position.
+fn players_in(world: &mut World, scene: Entity) -> Vec<(Entity, Vec3)> {
+    let mut presences = world.query::<(Entity, &ScenePresence, &PlayerUid)>();
+    let mut players: Vec<(Uid, Entity)> = presences
+        .iter(world)
+        .filter(|(_, presence, _)| presence.scene == scene)
+        .map(|(player, _, uid)| (uid.0, player))
+        .collect();
+    players.sort();
+    players
+        .into_iter()
+        .filter_map(|(_, player)| {
+            let avatar = current_avatar(world, player)?;
+            Some((player, world.get::<Transform>(avatar)?.pos))
+        })
+        .collect()
+}
+
+/// Official `randomAnimal` and `createAnimal` for one avatar.
+fn spawn_near(world: &mut World, rules: &SpawnRules, scene: Entity, player: Entity, at: Vec3) {
+    let Some((scene_id, owner)) = world
+        .get::<SceneRoot>(scene)
+        .map(|root| (root.id, root.owner))
+    else {
+        return;
+    };
+    let now_s = world.resource::<WallClock>().now().as_secs();
+    let (radius_m, angle) = {
+        let mut rng = world.resource_mut::<WorldRng>();
+        let radius_m = rng.range(rules.min_radius_m..=rules.max_radius_m);
+        let unit = (rng.next_u32() >> 8) as f32 / (1u32 << 24) as f32;
+        (radius_m, unit * 360.0)
+    };
+    let pos = ring_point(at, radius_m, angle);
+    if !in_bounds(world, scene_id, pos) {
+        return;
+    }
+    let area = world
+        .get::<CurrentArea>(player)
+        .map_or(0, |area| area.level1.0);
+    let data = world.resource::<GameData>().0.clone();
+    let Some(zones) = data.scene().environment_zones.get(&scene_id) else {
+        return;
+    };
+    let Some(index) = zones.position(area, pos, ZONE_ANIMAL) else {
+        return;
+    };
+    let zone = &zones.zones[index];
+    let admitted = world
+        .get_mut::<SceneEnvAnimals>(scene)
+        .is_some_and(|mut held| {
+            let count = held.zones.entry(index).or_default();
+            count.admit(now_s, zone.refresh_time_s, zone.animal_max_num)
+        });
+    if !admitted {
+        return;
+    }
+
+    let Some(animal) = draw(world, &data, owner, &zone.env_type) else {
+        return;
+    };
+    let spawned = match animal {
+        Some((AnimalEntity::Gadget, id)) => spawn_gadget(
+            world,
+            GadgetSpawn {
+                entity: None,
+                scene,
+                gadget_id: GadgetId(id),
+                pos,
+                rot: Vec3::ZERO,
+                born: GadgetBornType::NONE,
+                state: 0,
+                interact: Interactable::Enabled,
+                owner: None,
+                script: None,
+                level: 1,
+            },
+        )
+        .map(Some),
+        Some((AnimalEntity::Monster, id)) => spawn_monster(
+            world,
+            MonsterSpawn {
+                entity: None,
+                scene,
+                monster_id: MonsterId(id),
+                pos,
+                rot: Vec3::ZERO,
+                level: 1,
+                born: MonsterBornType::DEFAULT,
+                script: None,
+            },
+        )
+        .map(Some),
+        // Official still counts an empty draw against the zone's cap.
+        _ => Ok(None),
+    };
+    let entity = match spawned {
+        Ok(entity) => entity,
+        Err(error) => {
+            debug!("env animal {animal:?} in zone {index} of scene {scene_id}: {error}");
+            return;
+        }
+    };
+    if let Some(mut held) = world.get_mut::<SceneEnvAnimals>(scene) {
+        held.zones.entry(index).or_default().animals += 1;
+        if let Some(entity) = entity {
+            held.animals.push(Tracked {
+                entity,
+                far_away_since_s: 0,
+            });
+        }
+    }
+    if let (Some(gadget), Some((AnimalEntity::Gadget, _))) = (entity, animal) {
+        world.entity_mut(gadget).insert(EnvAnimalZone(index));
+    }
+}
+
+/// Official `randomAnimalIdAndType` at the scene owner's hour and climate; `None` without a row.
+fn draw(
+    world: &mut World,
+    data: &ResourcePack,
+    owner: Uid,
+    env_type: &str,
+) -> Option<Option<(AnimalEntity, u32)>> {
+    let row = data
+        .monster()
+        .env_animal_weights
+        .iter()
+        .find(|row| row.env_type == env_type)?;
+    let minute = game_minutes(world) % u64::from(MINUTES_PER_DAY);
+    let hour = u32::try_from(minute / 60).expect("an hour of the day fits u32");
+    let climate = world
+        .resource::<PlayerIndex>()
+        .get(owner)
+        .and_then(|player| world.get::<PlayerWeather>(player))
+        .map_or(ClimateType::NONE, |weather| weather.climate);
+    let monster = data.monster();
+    let excluded = |row: &EnvAnimalWeight| {
+        let monster_row = monster.monsters.get(MonsterId(row.animal_id));
+        let gather_row = monster
+            .env_animal_gathers
+            .get((row.entity_type, row.animal_id));
+        monster_row.is_some_and(|held| excludes(&held.exclude_weathers, climate))
+            || gather_row.is_some_and(|held| excludes(&held.exclude_weathers, climate))
+    };
+    let picks = candidates(&row.weights, hour, excluded);
+    Some(
+        world
+            .resource_mut::<WorldRng>()
+            .pick_weighted(&picks)
+            .copied(),
+    )
+}
+
+/// Official `SwitchSceneEnvAnimal`: 2 enables the spawner, 1 stops it, 0 also clears it.
+pub fn switch_scene_env_animals(world: &mut World, scene: Entity, kind: u32) {
+    enable_scene_env_animals(world, scene, kind == 2);
+    if kind == 0 {
+        clear_scene_env_animals(world, scene);
+    }
+}
+
+/// Official `setIsEnableRefreshEnvAnimal`: a disabled scene skips its whole pass.
+fn enable_scene_env_animals(world: &mut World, scene: Entity, enabled: bool) {
+    match world.get_mut::<SceneEnvAnimals>(scene) {
+        Some(mut held) => held.disabled = !enabled,
+        None => {
+            let held = SceneEnvAnimals {
+                disabled: !enabled,
+                ..SceneEnvAnimals::default()
+            };
+            world.entity_mut(scene).insert(held);
+        }
+    }
+}
+
+/// Official `clearEnvAnimals`: every tracked animal leaves with `VISION_MISS`; zone counts stay.
+fn clear_scene_env_animals(world: &mut World, scene: Entity) {
+    let Some(mut held) = world.get_mut::<SceneEnvAnimals>(scene) else {
+        return;
+    };
+    let tracked = std::mem::take(&mut held.animals);
+
+    let mut leaving = Vec::new();
+    for animal in tracked {
+        if world.get_entity(animal.entity).is_err() {
+            continue;
+        }
+        if world.get::<Monster>(animal.entity).is_some() {
+            leaving.extend(leaving_with(world, animal.entity));
+        } else {
+            leaving.push(animal.entity);
+        }
+    }
+    despawn_entities(world, &leaving, MISS);
+}
+
+/// On the scene root: official `env_animal_map_` and `env_zone_info_map_`; runtime only.
+#[derive(Component, Default, Debug)]
+pub struct SceneEnvAnimals {
+    animals: Vec<Tracked>,
+    zones: HashMap<usize, ZoneCount>,
+    disabled: bool,
+}
+
+/// On a scene-spawned gadget: the file index of the zone it took a slot of.
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct EnvAnimalZone(usize);
+
+/// A timed-out gadget's slot back to its zone in `scene`; nothing for a group gadget.
+pub(crate) fn release_zone(world: &mut World, gadget: Entity, scene: Entity) {
+    let Some(EnvAnimalZone(index)) = world.get::<EnvAnimalZone>(gadget).copied() else {
+        return;
+    };
+    if let Some(mut held) = world.get_mut::<SceneEnvAnimals>(scene) {
+        release(&mut held.zones, index);
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Tracked {
+    entity: Entity,
+    far_away_since_s: u64,
+}
+
+/// Unix seconds, 0 for never refreshed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct ZoneCount {
+    last_refresh_s: u64,
+    animals: u32,
+}
+
+impl ZoneCount {
+    /// Official `randomAnimal`'s zone check; the caller counts what it then draws.
+    fn admit(&mut self, now_s: u64, refresh_time_s: u32, max: u32) -> bool {
+        let due = refresh_time_s != 0 && now_s > self.last_refresh_s + u64::from(refresh_time_s);
+        if self.last_refresh_s == 0 || due {
+            *self = Self {
+                last_refresh_s: now_s,
+                animals: 0,
+            };
+        }
+        max == 0 || self.animals < max
+    }
+}
+
+/// Official `onEnvAnimalTimeout`, which a gadget skips at index 0, its unset zone index.
+fn release(zones: &mut HashMap<usize, ZoneCount>, index: usize) {
+    if index == 0 {
+        return;
+    }
+    if let Some(count) = zones.get_mut(&index) {
+        count.animals = count.animals.saturating_sub(1);
+    }
+}
+
+/// Indices into `avatars`, grouped as official `refreshEnvAnimal`'s player lambda.
+fn group_avatars(avatars: &[Vec3], distance_m: f32) -> Vec<Vec<usize>> {
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for (index, avatar) in avatars.iter().enumerate() {
+        let near = groups.iter_mut().find(|group| {
+            group
+                .iter()
+                .any(|&other| avatars[other].distance(*avatar) < distance_m)
+        });
+        match near {
+            Some(group) => group.push(index),
+            None => groups.push(vec![index]),
+        }
+    }
+    groups
+}
+
+/// Per group, animals strictly within `radius_m` of its avatars; one counts for every such group.
+fn count_by_group(
+    animals: &[Vec3],
+    groups: &[Vec<usize>],
+    avatars: &[Vec3],
+    radius_m: f32,
+) -> Vec<u32> {
+    groups
+        .iter()
+        .map(|group| {
+            let near = |animal: &&Vec3| {
+                group
+                    .iter()
+                    .any(|&avatar| avatars[avatar].distance(**animal) < radius_m)
+            };
+            animals.iter().filter(near).count() as u32
+        })
+        .collect()
+}
+
+/// Official `randomAnimalIdAndType`'s candidates with their weights.
+fn candidates(
+    weights: &[EnvAnimalWeight],
+    hour: u32,
+    excluded: impl Fn(&EnvAnimalWeight) -> bool,
+) -> Vec<((AnimalEntity, u32), u32)> {
+    weights
+        .iter()
+        .filter(|row| row.weight != 0 && !excluded(row))
+        .filter(|row| {
+            row.alive_hours.is_empty()
+                || row
+                    .alive_hours
+                    .iter()
+                    .any(|(&from, &to)| (from..to).contains(&hour))
+        })
+        .map(|row| ((row.entity_type, row.animal_id), row.weight))
+        .collect()
+}
+
+/// Official feeds a degree-ranged angle to `cos` and `sin` as radians; height stays the avatar's.
+fn ring_point(center: Vec3, radius_m: u32, angle: f32) -> Vec3 {
+    let radius = radius_m as f32;
+    Vec3::new(
+        center.x + radius * angle.cos(),
+        center.y,
+        center.z + radius * angle.sin(),
+    )
+}
+
+/// `excludeWeathers` names `climate`; 7.2 writes them in Chinese.
+fn excludes(names: &str, climate: ClimateType) -> bool {
+    names.split(',').any(|name| {
+        let name = match name {
+            "雨" => "CLIMATE_RAIN",
+            "雷雨" => "CLIMATE_THUNDERSTORM",
+            "雪" => "CLIMATE_SNOW",
+            other => other,
+        };
+        ClimateType::from_name(name) == Some(climate)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
+    use open_shen_resources::ConstValueRow;
+
+    use super::*;
+    use crate::testing::{BUTTERFLY, Harness, LIZARD, OWNER};
+
+    const RAIN: ClimateType = ClimateType(3);
+    const THUNDERSTORM: ClimateType = ClimateType(4);
+    const SNOW: ClimateType = ClimateType(5);
+    const SUNNY: ClimateType = ClimateType(1);
+
+    fn const_values(rows: &[(&str, &[&str])]) -> ConstValues {
+        let rows = rows
+            .iter()
+            .map(|(name, slots)| ConstValueRow {
+                name: (*name).to_owned(),
+                value: slots.iter().map(|slot| (*slot).to_owned()).collect(),
+            })
+            .collect();
+        ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
+    }
+
+    #[test]
+    fn the_rules_read_the_refresh_and_group_slots() {
+        let values = const_values(&[
+            (REFRESH, &["6", "40", "5", "4", "200", ""]),
+            (GROUP, &["50", "7", "", "", "", ""]),
+        ]);
+        let expected = SpawnRules {
+            interval_s: 6,
+            min_radius_m: 4,
+            max_radius_m: 40,
+            far_after_s: 5,
+            max_in_scene: 200,
+            group_distance_m: 50,
+            group_max: 7,
+        };
+
+        assert_eq!(SpawnRules::from_const_values(&values), Some(expected));
+    }
+
+    #[test]
+    fn rules_missing_a_slot_or_a_row_run_no_spawner() {
+        let short = const_values(&[(REFRESH, &["6", "40", "5", "5"]), (GROUP, &["50", "6"])]);
+        assert_eq!(SpawnRules::from_const_values(&short), None);
+        let no_group = const_values(&[(REFRESH, &["6", "40", "5", "5", "200"])]);
+        assert_eq!(SpawnRules::from_const_values(&no_group), None);
+        let inverted = const_values(&[
+            (REFRESH, &["6", "4", "5", "5", "200"]),
+            (GROUP, &["50", "6"]),
+        ]);
+        assert_eq!(SpawnRules::from_const_values(&inverted), None);
+        let never = const_values(&[
+            (REFRESH, &["0", "40", "5", "5", "200"]),
+            (GROUP, &["50", "6"]),
+        ]);
+        assert_eq!(SpawnRules::from_const_values(&never), None);
+    }
+
+    #[test]
+    fn rules_official_refuses_at_load_run_no_spawner() {
+        let rules = |refresh: &[&str]| {
+            let values = const_values(&[(REFRESH, refresh), (GROUP, &["50", "6"])]);
+            SpawnRules::from_const_values(&values)
+        };
+
+        assert!(rules(&["5", "6", "1", "5", "200"]).is_some());
+        assert_eq!(rules(&["4", "40", "5", "5", "200"]), None);
+        assert_eq!(rules(&["6", "40", "0", "5", "200"]), None);
+        assert_eq!(rules(&["6", "5", "5", "5", "200"]), None);
+        assert_eq!(rules(&["6", "40", "5", "5", "201"]), None);
+    }
+
+    #[test]
+    fn a_zone_never_refreshed_resets_and_admits_up_to_its_cap() {
+        let mut zone = ZoneCount {
+            last_refresh_s: 0,
+            animals: 9,
+        };
+        assert!(zone.admit(1000, 600, 2));
+        assert_eq!(zone.last_refresh_s, 1000);
+        zone.animals = 2;
+        assert!(!zone.admit(1600, 600, 2));
+        assert!(zone.admit(1601, 600, 2));
+        assert_eq!(
+            zone,
+            ZoneCount {
+                last_refresh_s: 1601,
+                animals: 0
+            }
+        );
+    }
+
+    #[test]
+    fn a_zone_with_no_refresh_time_never_resets_and_no_cap_always_admits() {
+        let mut zone = ZoneCount {
+            last_refresh_s: 1000,
+            animals: 3,
+        };
+        assert!(!zone.admit(1_000_000, 0, 3));
+        assert!(zone.admit(1_000_000, 0, 0));
+        assert_eq!(zone.animals, 3);
+    }
+
+    #[test]
+    fn a_timed_out_animal_hands_back_one_slot_of_a_zone_past_the_first() {
+        let held = |animals| ZoneCount {
+            last_refresh_s: 1000,
+            animals,
+        };
+        let mut zones = HashMap::from([(0, held(2)), (3, held(2)), (4, held(0))]);
+
+        release(&mut zones, 3);
+        release(&mut zones, 3);
+        release(&mut zones, 3);
+        release(&mut zones, 0);
+        release(&mut zones, 4);
+        release(&mut zones, 9);
+
+        // Official's unset zone index is 0, so the file's first zone never gets one back.
+        assert_eq!(zones[&0], held(2));
+        assert_eq!(zones[&3], held(0));
+        assert_eq!(zones[&4], held(0));
+        assert!(!zones.contains_key(&9));
+    }
+
+    const RULES: SpawnRules = SpawnRules {
+        interval_s: 6,
+        min_radius_m: 5,
+        max_radius_m: 40,
+        far_after_s: 5,
+        max_in_scene: 200,
+        group_distance_m: 50,
+        group_max: 6,
+    };
+
+    /// A big world with the owner at 100 0 100 and the scene tracking `animals`.
+    fn tracking(harness: &mut Harness, animals: &[Entity]) -> Entity {
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        let held = SceneEnvAnimals {
+            animals: animals
+                .iter()
+                .map(|&entity| Tracked {
+                    entity,
+                    far_away_since_s: 1,
+                })
+                .collect(),
+            zones: HashMap::from([(
+                3,
+                ZoneCount {
+                    last_refresh_s: 1,
+                    animals: 1,
+                },
+            )]),
+            ..SceneEnvAnimals::default()
+        };
+        harness.world.entity_mut(scene).insert(held);
+        scene
+    }
+
+    fn lizard(harness: &mut Harness, scene: Entity) -> Entity {
+        let spawn = MonsterSpawn {
+            entity: None,
+            scene,
+            monster_id: LIZARD,
+            pos: Vec3::new(900.0, 0.0, 900.0),
+            rot: Vec3::ZERO,
+            level: 1,
+            born: MonsterBornType::DEFAULT,
+            script: None,
+        };
+        spawn_monster(&mut harness.world, spawn).unwrap()
+    }
+
+    #[test]
+    fn a_disabled_scene_runs_no_pass_until_enabled_again() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let animal = lizard(&mut harness, scene);
+        tracking(&mut harness, &[animal]);
+
+        enable_scene_env_animals(&mut harness.world, scene, false);
+        refresh_scene(&mut harness.world, &RULES, scene);
+        assert!(harness.world.get_entity(animal).is_ok());
+
+        enable_scene_env_animals(&mut harness.world, scene, true);
+        refresh_scene(&mut harness.world, &RULES, scene);
+        assert!(harness.world.get_entity(animal).is_err());
+    }
+
+    #[test]
+    fn switch_type_one_stops_the_pass_zero_clears_and_two_resumes() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let kept = lizard(&mut harness, scene);
+        tracking(&mut harness, &[kept]);
+
+        switch_scene_env_animals(&mut harness.world, scene, 1);
+        refresh_scene(&mut harness.world, &RULES, scene);
+        assert!(harness.world.get_entity(kept).is_ok());
+
+        switch_scene_env_animals(&mut harness.world, scene, 0);
+        harness.settle();
+        assert!(harness.world.get_entity(kept).is_err());
+
+        let timed_out = lizard(&mut harness, scene);
+        harness
+            .world
+            .get_mut::<SceneEnvAnimals>(scene)
+            .unwrap()
+            .animals
+            .push(Tracked {
+                entity: timed_out,
+                far_away_since_s: 1,
+            });
+        refresh_scene(&mut harness.world, &RULES, scene);
+        assert!(harness.world.get_entity(timed_out).is_ok());
+
+        switch_scene_env_animals(&mut harness.world, scene, 2);
+        refresh_scene(&mut harness.world, &RULES, scene);
+        assert!(harness.world.get_entity(timed_out).is_err());
+    }
+
+    #[test]
+    fn clearing_sends_every_tracked_animal_off_with_a_miss_and_keeps_the_zone_counts() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let animal = lizard(&mut harness, scene);
+        let spawn = GadgetSpawn {
+            entity: None,
+            scene,
+            gadget_id: BUTTERFLY,
+            pos: Vec3::new(110.0, 0.0, 100.0),
+            rot: Vec3::ZERO,
+            born: GadgetBornType::NONE,
+            state: 0,
+            interact: Interactable::Enabled,
+            owner: None,
+            script: None,
+            level: 1,
+        };
+        let butterfly = spawn_gadget(&mut harness.world, spawn).unwrap();
+        tracking(&mut harness, &[animal, butterfly]);
+        harness.sent::<SceneEntityDisappearNotify>();
+
+        clear_scene_env_animals(&mut harness.world, scene);
+        harness.settle();
+
+        assert!(harness.world.get_entity(animal).is_err());
+        assert!(harness.world.get_entity(butterfly).is_err());
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert!(!gone.is_empty());
+        assert!(
+            gone.iter()
+                .all(|(_, notify)| notify.disappear_type == VisionType::MISS)
+        );
+        let held = harness.world.get::<SceneEnvAnimals>(scene).unwrap();
+        assert!(held.animals.is_empty());
+        assert_eq!(held.zones[&3].animals, 1);
+    }
+
+    #[test]
+    fn avatars_join_the_first_group_with_any_member_strictly_in_range() {
+        let avatars = [
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(100.0, 0.0, 0.0),
+            Vec3::new(40.0, 0.0, 0.0),
+            Vec3::new(150.0, 0.0, 0.0),
+            Vec3::new(90.0, 0.0, 0.0),
+        ];
+
+        let groups = group_avatars(&avatars, 50.0);
+
+        // 150 is exactly 50 from 100 and 90 exactly 50 from 40, so neither pair joins.
+        assert_eq!(groups, [vec![0, 2], vec![1, 4], vec![3]]);
+        assert!(group_avatars(&[], 50.0).is_empty());
+    }
+
+    #[test]
+    fn an_animal_counts_for_every_group_holding_an_avatar_in_range() {
+        let avatars = [
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(30.0, 0.0, 0.0),
+            Vec3::new(500.0, 0.0, 0.0),
+        ];
+        let groups = [vec![0], vec![1], vec![2]];
+        let animals = [
+            Vec3::new(15.0, 0.0, 0.0),
+            Vec3::new(60.0, 0.0, 0.0),
+            Vec3::new(0.0, 40.0, 0.0),
+            Vec3::new(300.0, 0.0, 0.0),
+        ];
+
+        let counts = count_by_group(&animals, &groups, &avatars, 40.0);
+
+        // 15 is in range of both groups and counts for each; height counts, so 40 up is out.
+        assert_eq!(counts, [1, 2, 0]);
+    }
+
+    fn weight(id: u32, entity: AnimalEntity, weight: u32, hours: &[(u32, u32)]) -> EnvAnimalWeight {
+        EnvAnimalWeight {
+            animal_id: id,
+            entity_type: entity,
+            weight,
+            alive_hours: hours.iter().copied().collect::<BTreeMap<_, _>>(),
+        }
+    }
+
+    #[test]
+    fn candidates_keep_weighted_rows_alive_at_the_hour_and_not_excluded() {
+        let rows = [
+            weight(70590008, AnimalEntity::Gadget, 200, &[(0, 6), (18, 24)]),
+            weight(70590006, AnimalEntity::Gadget, 400, &[]),
+            weight(28010201, AnimalEntity::Monster, 100, &[]),
+            weight(0, AnimalEntity::Unknown, 0, &[]),
+            weight(70590007, AnimalEntity::Gadget, 0, &[(0, 24)]),
+        ];
+        let none = |_: &EnvAnimalWeight| false;
+        let firefly = ((AnimalEntity::Gadget, 70590008), 200);
+        let butterfly = ((AnimalEntity::Gadget, 70590006), 400);
+        let lizard = ((AnimalEntity::Monster, 28010201), 100);
+
+        assert_eq!(candidates(&rows, 5, none), [firefly, butterfly, lizard]);
+        assert_eq!(candidates(&rows, 6, none), [butterfly, lizard]);
+        assert_eq!(candidates(&rows, 18, none), [firefly, butterfly, lizard]);
+        let no_monsters = |row: &EnvAnimalWeight| row.entity_type == AnimalEntity::Monster;
+        assert_eq!(candidates(&rows, 12, no_monsters), [butterfly]);
+        assert!(candidates(&[], 12, none).is_empty());
+    }
+
+    #[test]
+    fn the_ring_point_is_the_radius_away_on_the_plane_at_the_avatars_height() {
+        let center = Vec3::new(100.0, 250.0, -50.0);
+
+        let east = ring_point(center, 10, 0.0);
+        assert_eq!(east, Vec3::new(110.0, 250.0, -50.0));
+        let turned = ring_point(center, 10, 90.0);
+        assert_eq!(turned.y, 250.0);
+        assert!((turned.xz().distance(center.xz()) - 10.0).abs() < 1e-3);
+        let expected = Vec3::new(
+            100.0 + 10.0 * 90f32.cos(),
+            250.0,
+            -50.0 + 10.0 * 90f32.sin(),
+        );
+        assert!(turned.distance(expected) < 1e-3, "{turned:?}");
+    }
+
+    #[test]
+    fn exclude_weathers_read_the_chinese_and_climate_names() {
+        let chinese = "雨,雷雨,雪";
+        assert!(excludes(chinese, RAIN));
+        assert!(excludes(chinese, THUNDERSTORM));
+        assert!(excludes(chinese, SNOW));
+        assert!(!excludes(chinese, SUNNY));
+        assert!(!excludes(chinese, ClimateType::NONE));
+        assert!(excludes("CLIMATE_SUNNY", SUNNY));
+        assert!(!excludes("", RAIN));
+        assert!(!excludes("大风", RAIN));
+    }
+}

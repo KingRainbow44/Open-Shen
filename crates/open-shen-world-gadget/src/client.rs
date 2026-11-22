@@ -305,7 +305,7 @@ fn is_alive(world: &World, entity: Entity) -> bool {
 }
 
 /// Official `SceneScriptConfig::isPosValid`; a scene without a script has no bounds.
-fn in_bounds(world: &World, scene_id: SceneId, pos: Vec3) -> bool {
+pub(crate) fn in_bounds(world: &World, scene_id: SceneId, pos: Vec3) -> bool {
     world
         .resource::<SceneLayouts>()
         .0

@@ -1,6 +1,7 @@
 use open_shen_feature_tower::{OPEN_STATE, TowerFloorId, TowerScheduleId, reward, schedule};
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_resources::{Area, LocalTime, ResourcePack, ResourcesConfig};
+use open_shen_types::TimeZone;
 
 fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
@@ -29,7 +30,7 @@ fn the_7_2_schedule_on_2026_11_19_is_125_with_its_spire_floors() {
     let rules = DailyRules::default();
     let now = LocalTime::parse("2026-11-19 12:00:00")
         .unwrap()
-        .at_offset(0);
+        .in_zone(TimeZone::default());
 
     let sched = schedule::current(tables, rules, now).unwrap();
 
@@ -42,7 +43,7 @@ fn the_7_2_schedule_on_2026_11_19_is_125_with_its_spire_floors() {
     assert_eq!(sched.last_open_index(&entrance), 12);
     let close = LocalTime::parse("2026-12-16 03:59:59")
         .unwrap()
-        .at_offset(0);
+        .in_zone(TimeZone::default());
     assert_eq!(schedule::next_change(tables, rules, now), Some(close));
     for floor in &lineup {
         let row = tables.floors.get(floor.0).unwrap();

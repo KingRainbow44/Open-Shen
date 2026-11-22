@@ -788,3 +788,14 @@ None.
   request's `reason` echoed and no player info. Both are new base commands (1769, 1770) with their
   7.2 numbers checked in the 7.2 client (009). Wiring only, no unit test; one unticked in-game
   check on `friends.rs`: open the friends list, no undecodable frame.
+- [11-21-2026] (21:09:55) On `fix/feature-friend-last-online-day` (human report: a friend who
+  logged out the same afternoon at UTC-5 read "Last online 1 day(s) ago", official reads
+  "Today"): no code change. The client (6.7 static evidence, its friend brief struct holds no
+  `last_active_time`) shows `param` alone, 0 as `UI_FRIEND_OFFLINE_WITHIN24H` ("Today"), else
+  `UI_FRIEND_OFFLINE_OVER24H` with `param` as the days. Official 3.4 `getPlayerOnlineStatus`
+  counts midnights (`getTimeDay(t, 0)`) in the game server host's own time zone (`gmtoff`, read
+  once by `TimeUtils::init`), with no configured offset and nothing sent to the client; here that
+  zone is `[game.daily] utc_offset_minutes`, which the report's run left at 0, so UTC midnight
+  counted. `last_active_time` is the logout publish, as official `fillBasicBriefData`. Agent
+  pick: the default stays 0 (official has no offset setting to copy); a region at UTC-5 sets
+  -300. One unticked in-game check on `src/profile.rs`; not run in-game.

@@ -20,7 +20,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
   - [ ] **In-game:** log in with a fresh account and finish the born screen with a nickname; the
     paimon menu shows that nickname, adventure rank 1 and world level 0.
 - `cond.rs`: `CondKind`, `CondKey`, `CondTable`, `register_cond`, `eval`.
-- `daily.rs`: `DailyReset`, `DailyRules`, `FirstLoginToday`, `next_boundary`,
+- `daily.rs`: `DailyReset`, `DailyRules`, `FirstLoginToday`, `next_boundary`, `last_boundary`,
   `boundaries_crossed`, the `Spawned` check and the wall timer at each boundary.
 - `guid.rs`: `GuidSeq`, `next_guid`, `raise_past_objects` (object and stack guids).
 - `level.rs`: `apply_exp` and `ExpStep`, the official level walk with its cap and spill;
@@ -97,15 +97,20 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`, `on_changed` and `send_change`
   with `ResinChangeNotify` (also sent in 055's login burst), the wall regen timer and the
   `Spawned` catch-up, `OPEN_STATE_RESIN` (no regen while it is closed, the regen cap granted when
-  it opens, written silently for a player on the born screen) and `buy`, which no handler calls
-  yet (`BuyResinReq` has no command id).
+  it opens, written silently for a player on the born screen), `buy` and its `BuyResinReq`
+  handler.
   - [ ] **In-game:** finish the born screen on a fresh account; the resin menu shows 200 original
     resin and no regen timer.
   - [ ] **In-game:** with original resin below 200, open the resin menu and wait eight minutes;
     the counter rises by one and its timer restarts. Log out for sixteen minutes and back in; two
     more are added and the menu shows the regen timer at once.
-  - [ ] **In-game:** once the protocol repository maps the 7.2 `BuyResinReq`, buy resin with
-    primogems from the resin menu; 60 resin is added and the next price shown rises to 100.
+  - [x] **In-game:** with resin under 200 (as the 7.2 protocol check), run `give 201 160` if the
+    Primogems are under 50, open the map and click the resin counter, then press Buy; resin rises
+    by 60, Primogems drop by 50, and the panel shows 1 purchase made today with 100 as the next
+    price.
+  - [x] **In-game:** buy resin six times in one day (`give 201 1000` first), then press Buy again;
+    the panel shows no purchases left and refuses with the client's own message, and the gate
+    trace shows no seventh `BuyResinReq`.
 - `testing.rs`: Test-only `Harness`, a world with the plugin and one restored player, over a
   pack with two travelers, two other avatars (one with an unknown initial weapon), their depot,
   skill and proud skill rows, three 7.2 weapons, the store limit constants, the 7.2 level, level

@@ -16,7 +16,7 @@ use open_shen_resources::{
     RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, ScenePointKind,
     SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin,
     TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaAction,
-    WorldAreaType, ZONE_AMBUSH_MONSTER, key_hash, monster_base_props,
+    WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -372,6 +372,11 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
         .get((AnimalEntity::Monster, 28010201))
         .unwrap();
     assert_eq!(lizard.gather_items[0].item, ItemId(100083));
+    let [firefly] = monster.env_animal_weights.as_slice() else {
+        panic!("one env animal weight row");
+    };
+    assert_eq!(firefly.env_type, "ENVIRONMENT_FIREFLY");
+    assert_eq!(firefly.weights[0].animal_id, 70590008);
     assert!(resources.npc().npcs.contains(NpcId(1)));
     let challenge = resources.dungeon().challenges.get(1).unwrap();
     assert_eq!(challenge.challenge_type, "CHALLENGE_KILL_COUNT");
@@ -1980,6 +1985,38 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         .iter()
         .filter(|zone| zone.zone_bits & ZONE_AMBUSH_MONSTER != 0);
     assert_eq!(ambush.count(), 10);
+    let animals = teyvat_zones
+        .zones
+        .iter()
+        .filter(|zone| zone.zone_bits & ZONE_ANIMAL != 0);
+    assert_eq!(animals.count(), 323);
+    // Zones 79 and 90 say areas 4 and 5; the 7.2 level-1 polygons around them are 3 and 9.
+    let meadow = Vec3::new(2154.0, 282.0, -282.0);
+    let beach = Vec3::new(434.0, 201.0, -343.0);
+    assert!(teyvat.level1[&3].contains(meadow) && teyvat.level1[&9].contains(beach));
+    let meadow = teyvat_zones.find(3, meadow, ZONE_ANIMAL).unwrap();
+    assert_eq!(meadow.env_type, "ENVIRONMENT_BUTTERFLY");
+    assert_eq!((meadow.animal_max_num, meadow.refresh_time_s), (2, 120));
+    let crabs = teyvat_zones.find(9, beach, ZONE_ANIMAL).unwrap();
+    assert_eq!(crabs.env_type, "ENVIRONMENT_CRAB");
+    // The points the scene env animal checks stand on, `tp -358 202 -695 3` and
+    // `tp -2785 199 -4618 3`, at least 40 m inside their zone and level-1 polygon.
+    let butterflies = Vec3::new(-358.0, 202.0, -695.0);
+    let inazuma_crabs = Vec3::new(-2785.0, 199.0, -4618.0);
+    assert!(teyvat.level1[&7].contains(butterflies));
+    assert!(teyvat.level1[&11].contains(inazuma_crabs));
+    let found = teyvat_zones.find(7, butterflies, ZONE_ANIMAL).unwrap();
+    assert_eq!(found.env_type, "ENVIRONMENT_BUTTERFLY");
+    assert_eq!((found.animal_max_num, found.refresh_time_s), (5, 600));
+    let found = teyvat_zones.find(11, inazuma_crabs, ZONE_ANIMAL).unwrap();
+    assert_eq!(found.env_type, "ENVIRONMENT_CRAB_INAZUMA");
+    let moved = teyvat_zones.zones.iter().filter(|zone| zone.area_id == 9);
+    assert_eq!(
+        moved
+            .filter(|zone| zone.zone_bits & ZONE_ANIMAL != 0)
+            .count(),
+        33
+    );
     let teyvat = &scene.weather_areas[&SceneId(3)];
     assert_eq!(teyvat.areas.len(), 348);
     let area1001 = &teyvat.areas[&1001];
@@ -2185,6 +2222,20 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
     assert_eq!(lizard.gather_items, [tail]);
     let butterfly = (AnimalEntity::Gadget, 70590006);
     assert!(monster.env_animal_gathers.contains(butterfly));
+    let excluded = &monster
+        .env_animal_gathers
+        .get(butterfly)
+        .unwrap()
+        .exclude_weathers;
+    assert_eq!(excluded, "雨,雷雨,雪");
+    assert_eq!(monster.env_animal_weights.len(), 15);
+    let grass = monster
+        .env_animal_weights
+        .iter()
+        .find(|row| row.env_type == "ENVIRONMENT_GRASS")
+        .unwrap();
+    assert_eq!(grass.weights[0].animal_id, 70590008);
+    assert_eq!(grass.weights[0].alive_hours.get(&18), Some(&24));
     assert_eq!(resources.npc().npcs.len(), 15494);
     assert_eq!(resources.dungeon().challenges.len(), 963);
     let dungeon = resources.dungeon();

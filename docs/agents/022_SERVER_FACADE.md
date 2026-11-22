@@ -219,7 +219,7 @@ nickname_monthly_limit = 5
 signature_monthly_limit = 5
 auto_pass_hours = 72
 [game.daily]                  # 054
-utc_offset_minutes = 0
+timezone = "UTC"
 [game.player.bag]             # 055; an unset store keeps the pack's 7.2 constants
 # weapons = { soft = 2000, hard = 2400 }
 legendary_key_limit = 3

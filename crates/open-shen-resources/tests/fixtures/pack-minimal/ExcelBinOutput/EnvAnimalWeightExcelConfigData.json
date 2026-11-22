@@ -1,0 +1,3 @@
+[
+  { "envType": "ENVIRONMENT_FIREFLY", "weightVec": [{ "aliveHourMap": { "0": 6, "18": 24 }, "animalId": 70590008, "entityType": "Gadget", "weight": 100 }, { "aliveHourMap": {} }] }
+]

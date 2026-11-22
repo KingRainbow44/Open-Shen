@@ -49,6 +49,11 @@ impl SceneKind {
         }
     }
 
+    /// Official `isPlayerScene`: the owner's save keeps its points and forces.
+    pub const fn is_player_scene(self) -> bool {
+        matches!(self, Self::BigWorld | Self::Room)
+    }
+
     pub const fn lifetime(self) -> SceneLifetime {
         match self {
             Self::BigWorld | Self::HomeWorld | Self::HomeRoom => SceneLifetime::WithWorld,

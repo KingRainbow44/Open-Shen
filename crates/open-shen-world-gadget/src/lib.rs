@@ -21,6 +21,7 @@ pub mod platform;
 pub mod proto;
 mod rotation;
 mod route;
+mod scene_env_animal;
 pub mod state;
 pub mod subfield;
 pub mod trifle;
@@ -72,6 +73,7 @@ pub use platform::{
     platform_point_array, point_array_point, set_point_array, set_route, set_route_index_to_next,
     start as start_platform, stop as stop_platform,
 };
+pub use scene_env_animal::switch_scene_env_animals;
 pub use state::{
     GadgetStateChanged, gadget_state, reset_state, revert_to_script, set_interactable, set_state,
     set_talk_state, state_begin_time,
@@ -175,6 +177,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<trifle::DropConfig>();
     world.init_resource::<death::GadgetDieHooks>();
     gather::schedule_respawns(world);
+    scene_env_animal::start(world);
     let mut executors = world.resource_mut::<Executors>();
     executors
         .action(ActionKind::ChangeGadgetState, state::change_gadget_state)

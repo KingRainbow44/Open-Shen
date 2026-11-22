@@ -1214,3 +1214,32 @@ None.
   and an immediate pick goes on once instead of at every arrival; an arrival after the settle
   leaves the buffs and the star timer alone; an entry during a transfer is refused `FAIL`, not
   `IN_TRANSFER`.
+- [11-21-2026] (21:01:49) Quest dungeons at an entrance (in-game blocker: Amber's door, scene 3
+  point 20, listed only 4010 while quest 30602 waited on `QUEST_CONTENT_ENTER_DUNGEON` 1001 at
+  that point). Design, from official 3.4 `getDungeonEntryPointInfo`,
+  `getPlayerEnterDungeonQuestInfo` and `QuestExcelConfigMgr::rewriteEntryPointEnterDungeon`:
+  - `entry::quest_dungeons(data, scene_id, point_id) -> BTreeMap<DungeonId, Vec<QuestId>>`:
+    every sub quest's `ENTER_DUNGEON` finish content with `params[0]` the dungeon, `params[1]`
+    the point and `param_str` the scene (empty is 0, any scene); a non-zero point only, an
+    unparsable scene skipped, as official's load drops it.
+  - `entry::entrance_list(data, scene_id, point_id, week_day, player_level, started) ->
+    Option<EntranceList { dungeons, recommend }>`: None off an entrance (`dungeons_at`). The
+    dungeons whose first quest `started` (the owner's start time of an unfinished quest) names
+    come first, by start time then dungeon id (official's map into a multimap), and the first is
+    recommended; then `dungeons_at`'s list without them, which `recommend` reads only when no
+    quest dungeon is live. Quest dungeons skip the row check, as official.
+  - The seam's `DungeonEntryInfoReq` passes the world owner's `QuestBook`. The plan's earlier
+    "first by accept time" is official's `getStartTime`. Still not built: `prevDungeonId`, the
+    roster set, and official `checkDungeonExists` at `PlayerEnterDungeonReq` (ours checks no
+    point at all, so a listed quest dungeon enters as before).
+  - Tests: `entrance_list` on fixture quests (a live quest's dungeon first and recommended, by
+    start time, a finished or unaccepted quest lists nothing, the point's own list deduplicated,
+    a quest at another scene's point or any scene); `quest_dungeons` on the scene parse;
+    `tests/pack.rs`: 7.2's scene 3 point 20 maps 1001 to 30602. The listing is an in-game check.
+- [11-21-2026] (21:27:31) Quest dungeon review fixes. Correction to the note above: official 3.4
+  `rewriteEntryPointEnterDungeon` fails the whole quest config load on an unparsable scene;
+  skipping that content is ours. `quest_dungeons` now also requires a non-zero point, so a
+  pointless content lists nowhere. The "finished or unaccepted quest lists nothing" rule is the
+  seam's `live_start` (only an `Unfinished` quest, by start time), tested there; the
+  `entrance_list` tests take a fixture `started`. The point 42 and 131 in-game checks are
+  unticked, as their handler now goes through `entrance_list`.

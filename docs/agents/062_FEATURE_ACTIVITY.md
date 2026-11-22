@@ -506,8 +506,9 @@ Sign-in, bonus activities, op activities (`OpActivityExcelConfigData`, double dr
 rewards have client tables but their schedules are server-side and absent (Data). `op.rs`
 answers so menus do not hang:
 
-- `SignInInfoReq` to `SignInInfoRsp { sign_in_info_list: [] }`, once the request has a 7.2
-  command id; until then it gets no answer (not built).
+- `SignInInfoReq` (28108) to `SignInInfoRsp { sign_in_info_list: [] }` with retcode 0. The
+  7.2 client sends it only for a sign-in entry of `OpActivityStateNotify`, which nothing sends
+  yet (Tasks).
 - `GetSignInRewardReq` to `GetSignInRewardRsp { retcode: OP_ACTIVITY_NOT_OPEN }`.
 - `BonusActivityInfoReq` to an empty `BonusActivityInfoRsp`; `GetBonusActivityRewardReq` to
   `OP_ACTIVITY_NOT_OPEN`.
@@ -649,12 +650,12 @@ dropped, and its `payload` stays empty.
 
 Handled: `GetActivityInfoReq`, `ActivityTakeWatcherRewardReq`,
 `ActivityTakeWatcherRewardBatchReq`, `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`,
-`ActivitySelectAvatarCardReq`, `GetSignInRewardReq`, `BonusActivityInfoReq`,
+`ActivitySelectAvatarCardReq`, `SignInInfoReq`, `GetSignInRewardReq`, `BonusActivityInfoReq`,
 `GetBonusActivityRewardReq`. Waiting on a 7.2 command id, so unanswered for now:
-`GetActivityScheduleReq`, `ActivityTakeAllScoreRewardReq`, `SignInInfoReq`,
-`GetOpActivityInfoReq`. Stubbed (`stubs.rs`, `ACTIVITY_CLOSE`): every
-other `*Req` of `cmd_activity.proto` with no designed handler, for example `SeaLampFlyLampReq`,
-`SalesmanDeliverItemReq`, `StartEffigyChallengeReq`, `FlightActivityRestartReq`.
+`GetActivityScheduleReq`, `ActivityTakeAllScoreRewardReq`, `GetOpActivityInfoReq`. Stubbed
+(`stubs.rs`, `ACTIVITY_CLOSE`): every other `*Req` of `cmd_activity.proto` with no designed
+handler, for example `SeaLampFlyLampReq`, `SalesmanDeliverItemReq`, `StartEffigyChallengeReq`,
+`FlightActivityRestartReq`.
 
 Sent: `ActivityScheduleInfoNotify`, `ActivityInfoNotify`, `ActivityUpdateWatcherNotify`,
 `ActivityCondStateChangeNotify`, the matching responses.
@@ -829,7 +830,7 @@ Unit tests:
   `a_record_past_its_end_refuses_claims_before_the_first_calendar`,
   `activity_info_leaves_out_a_settled_record`,
   `activity_info_leaves_out_a_record_past_its_end_before_the_first_calendar`.
-- `op.rs`: `bonus_activity_info_answers_an_empty_list`,
+- `op.rs`: `sign_in_info_answers_an_empty_list`, `bonus_activity_info_answers_an_empty_list`,
   `sign_in_and_bonus_rewards_answer_not_open`.
 - `stubs.rs`: `every_cmd_activity_request_has_a_handler_or_a_stub`,
   `a_stub_answers_activity_close`.
@@ -843,8 +844,12 @@ entry, set through admin):
   the events menu; the reward items appear in the bag and the claim button turns to claimed.
 - [ ] **In-game:** with the events menu open, set the scheduled activity's end one minute ahead;
   after it passes the activity shows as ended without relogging.
-- [ ] **In-game:** open the sign-in and bonus pages from the menu; both show nothing to claim and
-  the client does not hang.
+- [ ] **In-game:** open the bonus page from the menu; it shows nothing to claim and the client
+  does not hang.
+- [ ] **In-game:** waits on the `OpActivityStateNotify` task: with a sign-in schedule open, log
+  in; right after `OpActivityStateNotify` (20380) the gate trace shows `SignInInfoReq` on 28108
+  answered by `SignInInfoRsp` on 27018 with an empty body (retcode 0, empty list), and no
+  sign-in page hangs.
 - [ ] **In-game:** open an undesigned activity's menu and press its buttons; it loads empty, the
   buttons answer with the activity-closed message, and nothing hangs.
 - [ ] **In-game:** schedule an activity whose `DAYS_LESS` cond expires, play past that day, then
@@ -911,10 +916,13 @@ entry, set through admin):
 - [x] `watcher.rs` and `score.rs`: tests, then claims.
 - [x] `kind.rs` with `ActivityKinds` and `kind_of`; `play.rs`, `info.rs`, `handlers.rs`, `op.rs`,
   `set_cond_state`, login burst hook.
-  - [ ] The handlers whose request has no command id in the 7.2 base schema:
-    `GetActivityScheduleReq`, `ActivityTakeAllScoreRewardReq`, `SignInInfoReq`,
-    `GetOpActivityInfoReq`; they wait on those ids. `SignInInfoReq` brings
-    `sign_in_info_answers_an_empty_list` in `op.rs`.
+  - [ ] The handlers whose request has no 7.2 command id: `GetActivityScheduleReq`,
+    `ActivityTakeAllScoreRewardReq`, `GetOpActivityInfoReq`; they wait on those ids.
+  - [x] `SignInInfoReq` on 28108, with `sign_in_info_answers_an_empty_list` in `op.rs`.
+  - [ ] Send `OpActivityStateNotify` (20380) where official `notifyAllOpActivityTagBriefInfo`
+    does, login first, once sign-in schedules are designed
+    (`079#sign-in-bonus-and-op-activity-schedules`). Until then the 7.2 client never sends
+    `SignInInfoReq`.
 - [x] `stubs.rs`: the pair list from the base schema, the coverage test, then `register_stubs`.
 - [x] Create `crates/open-shen-feature-activity/INDEX.md` with the in-game items; full gate.
 
@@ -988,3 +996,17 @@ None.
 - [11-21-2026] (19:43:57) Review fixes: the `GetActivityInfoReq` bullet names the unbuilt salesman
   `beforeGetActivityInfoReq` hook, the two new handler tests are listed under Tests, and the
   7.2 response golden no longer writes `Uint32Pair` bytes whose inner tags are unverified.
+- [11-21-2026] (20:48:28) The 7.2 command ids of the four requests that waited on one, from
+  client static evidence recorded in Open-Shen-Protocol's `scripts/v72/overrides.json`:
+  - `SignInInfoReq` is the empty class on 28108 (base command 1773). The client's sign-in module
+    sends it for each open sign-in entry (op activity type 1) of an `OpActivityStateNotify`, and
+    nothing here sends that notify yet. `SignInInfoRsp` stays on 27018, list at 9, retcode at 6.
+    `op.rs` answers an empty list with retcode 0, as official `getCurOrNextSignInInfo` does with
+    no record or schedule; test `sign_in_info_answers_an_empty_list`.
+  - `GetActivityScheduleReq`, `ActivityTakeAllScoreRewardReq` and `GetOpActivityInfoReq` stay
+    unmapped and unanswered: no client sender could be tied to them. The 7.2 activity module's
+    `GetActivityScheduleRsp` (3417) handler is empty, the op activity module sends no request,
+    and no logged session sent an undecodable id near the Events menu that fits any of them.
+- [11-21-2026] (21:04:46) Review fixes: the `SignInInfoReq` bullet, Packets, Tests and Tasks say
+  it is answered; a task sends `OpActivityStateNotify` once sign-in schedules exist, and the
+  sign-in in-game checks wait on it and expect an empty response body.

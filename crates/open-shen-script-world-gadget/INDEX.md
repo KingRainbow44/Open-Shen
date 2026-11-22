@@ -33,6 +33,12 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   - [ ] **In-game:** go to group 133001360 (scene 3, near x 1418, y 236, z -1472) and hit the
     unlit torch 360001 (`ImmortalFire`, not a monument) with a Hydro attack, then a Pyro one;
     Hydro does nothing, Pyro lights it (`GearStart`) and chest 360004 appears.
+- `src/env_animal.rs`: `SwitchSceneEnvAnimal` (-1 off the big world or past type 2; 2 enables
+  world-gadget's scene env animal pass, 1 disables it, 0 disables it and clears the animals).
+  - [ ] **In-game:** `tp 1627 274 -1483 3` (worktop 80092 of parkour group 133001080) and wait
+    until a scene env animal appears nearby, then pick option 175 on the worktop to start the
+    run; the animal vanishes at once and none appears until the run ends, after which they come
+    back. Needs the run's gallery 24001 to start.
 - `src/gadget.rs`: `SetGadgetStateByConfigId`, `SetGroupGadgetStateByConfigId`,
   `GetGadgetStateByConfigId`, `ChangeGroupGadget`, `CreateGadget`, `SetGadgetEnableInteract`,
   `SetWorktopOptionsByGroupId`, `DelWorktopOptionByGroupId`, `CheckRemainGadgetCountByGroupId`,

@@ -134,9 +134,10 @@ pub fn cycle_at(season: Season, cycle_list: &[u32], now: UnixMillis, rules: Dail
         return Cycle::default();
     }
 
+    let zone = rules.timezone;
     let mut idx = 1;
     for &days in cycle_list {
-        let end = UnixMillis(begin.0.saturating_add(u64::from(days) * DAY_MS));
+        let end = zone.from_local(zone.to_local(begin) + i64::from(days) * DAY_MS as i64);
         if now < end {
             return Cycle {
                 idx,
@@ -839,6 +840,30 @@ mod tests {
         };
         assert_eq!(cycle("2026-11-30 12:00:00"), last);
         assert_eq!(cycle("2026-12-01 04:00:00"), Cycle::default());
+    }
+
+    #[test]
+    fn a_cycle_ends_at_four_local_across_both_dst_changes() {
+        let rules = DailyRules {
+            timezone: "America/New_York".parse().unwrap(),
+            ..DailyRules::default()
+        };
+        let fall = Season {
+            schedule_id: SCHEDULE,
+            begin: at("2026-10-26 08:00:00"),
+            end: at("2026-11-20 09:00:00"),
+        };
+        let spring = Season {
+            begin: at("2026-03-02 09:00:00"),
+            end: at("2026-03-20 08:00:00"),
+            ..fall
+        };
+
+        let fall_first = cycle_at(fall, &[7, 7], at("2026-10-28 12:00:00"), rules);
+        let spring_first = cycle_at(spring, &[7, 7], at("2026-03-04 12:00:00"), rules);
+
+        assert_eq!(fall_first.end, at("2026-11-02 09:00:00"));
+        assert_eq!(spring_first.end, at("2026-03-09 08:00:00"));
     }
 
     #[test]

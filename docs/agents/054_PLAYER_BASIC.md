@@ -343,7 +343,7 @@ Rules:
   and does nothing with the audit off (official `checkAndAutoPassNicknameAudit`). It also runs at
   each daily boundary (agent), so a player online past the auto pass time is not left waiting.
 - Submit counts reset at the first daily boundary of a later calendar month (official
-  `onMonthlyRefresh` and `onLoginMonthlyRefresh`), at the region's `DailyRules` offset. An earlier
+  `onMonthlyRefresh` and `onLoginMonthlyRefresh`), in the region's `DailyRules` time zone. An earlier
   month (a clock set back) only rewinds the stored month (agent).
 - `PlayerNicknameAuditDataNotify` and `PlayerSignatureAuditDataNotify` carry `ContentAuditInfo {
   is_open: enabled, content, submit_count, audit_state, submit_limit }`.
@@ -805,9 +805,14 @@ state. Rules:
   state, the count, `check_cost` on the primogems, then `check_grant` on the resin
   (`RESIN_EXCEED_LIMIT` past `hard_max`); then pay, count the purchase, grant. `buy` returns the
   resin held after it, which `BuyResinRsp.cur_value` carries on success only (official
-  `onBuyResinReq`). The handler is not registered: the base `BuyResinReq` has no command id and
-  the 7.2 one is unrecovered, so the type is no `Command`; a protocol repository mapping comes
-  first.
+  `onBuyResinReq`); `on_buy_resin` answers `BuyResinReq` (base 1774, 7.2 20545) that way. The
+  7.2 client checks before it sends the empty request (client static): the resin prop under its
+  limit, a purchase left (its price list's length less `cur_buy_count`) and the Primogems (201)
+  covering the price at `cur_buy_count`; each refusal is its own message and sends nothing. Its
+  `BuyResinRsp` handler reads only the retcode. The client prices the next purchase itself, so
+  `ResinChangeNotify.cur_buy_count`, which the login burst already sends, is all the map's resin
+  panel needs; in 7.2 it is field 9 and `next_add_timestamp` field 12 (the dump had them
+  swapped).
 - Gated by open state `OPEN_STATE_RESIN` (45, the official resin proxy's open state; the 7.2 row
   is `defaultState`) when the pack names it (`RESIN_OPENSTATE_OFF`). Regen follows the state too,
   as official `AutoRecoverItemProxy`: `on_changed` starts no deadline while it is closed
@@ -865,10 +870,12 @@ pub struct TickPivot { pub client_secs: f64, pub unix_secs: f64, pub total_tick_
 pub struct DailyReset { pub last_boundary: UnixMillis }
 
 #[derive(Resource, Clone, Copy, Debug)]
-pub struct DailyRules { pub reset_hour: u8, pub utc_offset_minutes: i16 }   // 4, [game.daily]
+pub struct DailyRules { pub reset_hour: u8, pub timezone: TimeZone }   // 4, [game.daily]
 
 /// Pure: the first reset boundary strictly after `now`.
 pub fn next_boundary(now: UnixMillis, rules: DailyRules) -> UnixMillis;
+/// Pure: the last reset boundary at or before `at`; not `next_boundary` less 24h on a DST day.
+pub fn last_boundary(at: UnixMillis, rules: DailyRules) -> UnixMillis;
 /// Pure: whole boundaries crossed in `(last, now]`.
 pub fn boundaries_crossed(last: UnixMillis, now: UnixMillis, rules: DailyRules) -> u32;
 ```
@@ -876,12 +883,12 @@ pub fn boundaries_crossed(last: UnixMillis, now: UnixMillis, rules: DailyRules) 
 On `Spawned` and at each wall timer at `next_boundary`: when at least one boundary was crossed,
 set `last_boundary`, reset `bought_today`, then emit one `DailyRefresh { boundaries }`, which
 items, dungeon records, expeditions and every leaf subscribe to. A player offline for a week gets
-one event with `boundaries: 7`, never seven events (agent). The reset is 4:00 at the region's
-UTC offset, `[game.daily] utc_offset_minutes` (default 0), matching the official 4 am server
-time; every game server of a region carries the same value, so all players of a region roll over
-together. There is no per-player offset. A save that never passed a boundary (a first login)
-counts as one crossed, so a new player gets `DailyRefresh { boundaries: 1 }` (agent). A `Spawned`
-check that crossed a boundary inserts the runtime marker `FirstLoginToday`, which sets
+one event with `boundaries: 7`, never seven events (agent). The reset is 4:00 in the region's
+time zone, `[game.daily] timezone` (an IANA name, default `"UTC"`), matching the official 4 am
+server time; every game server of a region carries the same value, so all players of a region
+roll over together. There is no per-player offset. A save that never passed a boundary (a first
+login) counts as one crossed, so a new player gets `DailyRefresh { boundaries: 1 }` (agent). A
+`Spawned` check that crossed a boundary inserts the runtime marker `FirstLoginToday`, which sets
 `PlayerDataNotify.is_first_login_today`; a refresh from the boundary timer sends
 `ServerTimeNotify`.
 
@@ -1314,6 +1321,7 @@ Unit tests, in the file they cover:
 - `resin.rs`: `regen_adds_one_per_interval_and_stops_at_the_cap`,
   `regen_after_eight_hours_offline_adds_sixty`, `resin_over_the_cap_never_regens`,
   `spending_below_the_cap_starts_a_deadline`, `buying_charges_the_next_price_in_the_list`,
+  `the_buy_request_answers_the_resin_held_on_success_only`,
   `buying_past_the_daily_limit_is_refused`, `the_regen_timer_adds_a_point_and_sends_the_change`,
   `spawn_catches_up_the_offline_regen_and_schedules_the_timer`,
   `a_grant_to_the_cap_stops_the_timer_and_a_payment_restarts_it`,
@@ -1331,7 +1339,8 @@ Unit tests, in the file they cover:
 - `time.rs`: `pausing_alone_stops_the_player_clock_and_tells_the_scene`,
   `a_pause_in_co_op_is_accepted_and_ignored`, `a_second_player_arriving_resumes_a_paused_clock`,
   `register_time_is_set_on_first_login_and_kept_on_later_logins`.
-- `daily.rs`: `next_boundary_is_four_in_the_morning_at_the_configured_offset`,
+- `daily.rs`: `next_boundary_is_four_in_the_morning_in_the_configured_zone`,
+  `the_reset_stays_at_four_local_across_both_dst_changes`,
   `a_week_offline_crosses_seven_boundaries_and_emits_one_refresh`,
   `a_login_on_the_same_day_crosses_nothing`,
   `a_last_boundary_in_the_future_is_pulled_back_without_a_refresh`,
@@ -1368,8 +1377,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 - [ ] **In-game:** spend 20 original resin, wait eight minutes; the resin counter goes up by one
   and the timer under it restarts. Log out for sixteen minutes and back in; two more are added
   and the menu shows the regen timer at once.
-- [ ] **In-game:** buy resin with primogems from the resin menu; 60 resin is added and the price
-  shown for the next purchase rises to 100.
+- [ ] **In-game:** run `give 201 160` if the Primogems are under 50, open the map and click the
+  resin counter, then press Buy; resin rises by 60, Primogems drop by 50, and the panel shows 1
+  purchase made today with 100 as the next price.
+- [ ] **In-game:** buy resin six times in one day (`give 201 1000` first), then press Buy again;
+  the panel shows no purchases left and refuses with the client's own message, and the gate
+  trace shows no seventh `BuyResinReq`.
 - [ ] **In-game:** finish the born screen on a fresh account; the resin menu shows 200 original
   resin and no regen timer.
 - [ ] **In-game:** at adventure rank 2 or above, claim the rank 2 reward from the adventure rank
@@ -1448,7 +1461,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 - [ ] `resin.rs`: pure `regen` tests, timer tests on the `WallClock` with `fire_due`, then code
   (needs 055's `grant` and `pay`; stub them with `todo!()` until 055 lands).
   - [x] Regen, the wall timer, `on_changed`, `buy`, and the regen's stop and restart on
-    `OPEN_STATE_RESIN` with the opening gift. The `BuyResinReq` handler waits on its 7.2 id.
+    `OPEN_STATE_RESIN` with the opening gift.
+  - [x] The `BuyResinReq` handler, on its 7.2 id 20545.
 - [ ] `daily.rs`, `time.rs`: tests, then code and handlers.
 - [ ] `persist.rs`: golden test, then `BASIC`; `notify.rs`; `born.rs`.
 - [ ] Record the in-game items; run the full gate.
@@ -1831,3 +1845,38 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   resyncs the client; events still fire only for changed states. The official GM key is
   `OPENSTATE`, now cited so. Test seen failing first: the repeat call in
   `set_many_sends_one_update_notify_of_every_stored_state`.
+- [11-21-2026] (21:51:36) Human request on `feat/player-core-buy-resin`: the 7.2 client's map
+  Buy sent cmd 20545 with an empty body and got nothing. Client static: 20545 is `BuyResinReq`
+  (sent by the module that handles `ResinChangeNotify` and `BuyResinRsp`, after its own cap,
+  purchases-left and Primogem checks), `BuyResinRsp` is 3194 with retcode 6 and the resin 12,
+  and `ResinChangeNotify` reads the buy count at 9 and the deadline at 12, so the login burst
+  had been telling the panel the deadline as the buy count. The protocol repository maps and
+  pins all three; `on_buy_resin` answers with `buy` (test seen failing first:
+  `the_buy_request_answers_the_resin_held_on_success_only`). Cmd 27372 (body `6a 01 47`) is not
+  this flow: a request with a packed `repeated uint32` at 13, sent by another module from a
+  comma-separated id list. In-game checks unticked, not run.
+- [11-21-2026] (21:27:11) Human request (2026-11-21) on `feat/game-region-timezone`: "It should
+  probably just take in a timezone." Design: `[game.daily] timezone = "<IANA name>"` (default
+  `"UTC"`) replaces `utc_offset_minutes`, no alias. `open_shen_types::TimeZone` is the one type:
+  `Copy` (a `&'static` zone leaked once per parse, so `DailyRules` stays `Copy`), parsed by
+  `FromStr` and serde from the tz database `jiff` bundles (never the host's zoneinfo), an unknown
+  name refused at config load. `to_local(UnixMillis) -> i64` gives wall clock milliseconds at the
+  offset in force at that instant, `from_local(i64) -> UnixMillis` turns one back (a skipped hour
+  reads as the later side, a repeated hour as the earlier, below the epoch clamps to 0). Every
+  day and week computation converts once each way and does its calendar arithmetic on the local
+  value, so a 04:00 reset stays 04:00 local across a DST change. `DailyRules.timezone`,
+  `RefreshZone.timezone` and `HomeWeekClock.timezone` carry it; `LocalTime::at_offset` becomes
+  `in_zone`. Unit tests: the type in `open-shen-types` (DST both ways for `America/New_York`,
+  `Etc/GMT+5` matching the old -300, UTC matching 0, unknown name refused), a 04:00 reset across
+  both DST changes in `daily.rs`, days offline across a local midnight in feature-social, the
+  config refusing an unknown zone; existing offset tests ported. In-game: friend list "Today"
+  with `timezone = "Etc/GMT+5"` (feature-social `INDEX.md`), and a daily refresh countdown in
+  Mondstadt's general goods with `timezone = "America/New_York"` (feature-shop `INDEX.md`).
+- [11-21-2026] (22:13:37) Review fixes on `feat/game-region-timezone`: `TimeZone` gains
+  `local_day`, `week_day`, `monday` and `day_start`, and the day and week callers (`daily.rs`,
+  `weekly_boss.rs`, feature-shop `refresh.rs`, feature-exploration `daily.rs`, world-home
+  `shop.rs`, resources `scene.rs`, script `fns/scene.rs`) use them instead of their own day length
+  and epoch Thursday arithmetic. Battle pass cycles step in local days, so a cycle still ends at
+  04:00 local across DST (`a_cycle_ends_at_four_local_across_both_dst_changes`). 030's preset now
+  inserts `HomeWeekClock` from `[game.daily] timezone`; before, the home limited shop stayed on
+  UTC whatever the config said.

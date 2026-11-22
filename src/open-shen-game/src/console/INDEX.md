@@ -36,21 +36,22 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   - [ ] **In-game:** type `killall @<uid>` on stdin once to clear what is in sight, then
     `spawn monster 21010101 3 @<uid>`, then `killall @<uid>` again without moving; the reply says
     `killed 3 monsters` and the three hilichurls fall and fade out.
-  - [ ] **In-game:** type `tp 1564 255 -1636 3 @<uid>`, pick the worktop option on the seal of
+  - [x] **In-game:** type `tp 1564 255 -1636 3 @<uid>`, pick the worktop option on the seal of
     group 133001106, and type `killall 133001275 @<uid>` as each wave appears; every kill raises
     the seal's count, it reaches 10 of 10 and the seal opens.
-  - [ ] **In-game:** use every team member's burst so all four burst icons are empty, then type
+  - [x] **In-game:** use every team member's burst so all four burst icons are empty, then type
     `energy @<uid>`; the reply says `filled the energy of 4 avatars` and every burst icon is
     full, the current avatar's burst castable at once.
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `kick`, `list`, `announce`,
-  `mail`, `recharge`, `permission`, `openstate`, `relog`, `avatar`) and their parsers into
-  `AdminOp` or an `AccountCall`; `quest_report`, the live report that both `quest-report` and a
-  uid 0 `QuestReport` op print; `openstate` runs as a custom command, `all` as one
+  `mail`, `recharge`, `permission`, `openstate`, `relog`, `avatar`, `weather`) and their parsers
+  into `AdminOp` or an `AccountCall`; `quest_report`, the live report that both `quest-report` and
+  a uid 0 `QuestReport` op print; `openstate` runs as a custom command, `all` as one
   `OpenStateUpdateNotify` of every stored state; `relog` (alias `reconnect`) is custom too and
   sends the target a `ClientReconnectNotify`; `avatar add <id>` is custom, player-core's `obtain`
   with the add notify, taking an English name too, refusing an unknown or already owned avatar
-  and a player still on the born screen.
+  and a player still on the born screen; `weather <climate>|clear` is custom, official GM
+  `WEATHER` through world-scene's `force_climate` on the weather area the target stands in.
   - [ ] **In-game:** with two clients logged in, type `announce 30 Restart in five minutes` on
     the game server's stdin; both clients show the text as a banner.
   - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives
@@ -67,9 +68,13 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     show at once and stay after a relog.
   - [x] **In-game:** type `relog @<uid>` on stdin; the reply says `sent <uid> back to log in`,
     the client returns to the login screen, reconnects by itself and enters the world again.
-  - [ ] **In-game:** type `avatar add 10000025 @<uid>` on stdin, then open Party Setup without
+  - [x] **In-game:** type `avatar add 10000025 @<uid>` on stdin, then open Party Setup without
     a relog; Xingqiu is listed and can be put in the team. `avatar add 10000025 @<uid>` again;
     the reply says he is already owned and no constellation item arrives.
+  - [ ] **In-game:** `tp -358 202 -695 3 @<uid>` (sunny weather area 2000), then
+    `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN` and rain
+    starts falling. `weather clear @<uid>`; the reply says `cleared weather area 2000` and the sky
+    clears again.
   - [x] **In-game:** with `command.*` granted, send the server contact `help`; the reply lists
     every stock command, split over several messages if long.
   - [x] **In-game:** send the server contact `give "Mystic Enhancement Ore" 10`; the ore count

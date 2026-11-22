@@ -9,6 +9,7 @@ use open_shen_lua::VmLimits;
 use open_shen_resources::{Lang, ResourcesConfig};
 use open_shen_transport::tunnel::TunnelListenConfig;
 use open_shen_transport::{BrokerConfig, HotfixConfig, check_hotfix};
+use open_shen_types::TimeZone;
 use serde::Deserialize;
 use tokio::sync::Semaphore;
 
@@ -274,7 +275,7 @@ impl Default for AuditSection {
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DailySection {
-    pub utc_offset_minutes: i16,
+    pub timezone: TimeZone,
 }
 
 /// Developer switches, all off by default; none belongs on a public server.
@@ -905,7 +906,7 @@ mod tests {
         assert_eq!(game.audit.nickname_monthly_limit, 5);
         assert_eq!(game.audit.signature_monthly_limit, 5);
         assert_eq!(game.audit.auto_pass_hours, 72);
-        assert_eq!(game.daily.utc_offset_minutes, 0);
+        assert_eq!(game.daily.timezone, TimeZone::default());
         assert_eq!(game.player.bag.weapons, None);
         assert_eq!(game.player.bag.legendary_key_limit, 3);
         assert_eq!(game.region_id, 0);
@@ -1085,6 +1086,18 @@ mod tests {
             ),
             "{error}"
         );
+    }
+
+    #[test]
+    fn the_daily_time_zone_reads_an_iana_name_and_refuses_an_unknown_one() {
+        let new_york = load("[game.daily]\ntimezone = \"America/New_York\"\n").unwrap();
+        assert_eq!(
+            new_york.game.daily.timezone,
+            "America/New_York".parse().unwrap()
+        );
+
+        let error = load("[game.daily]\ntimezone = \"Mars/Olympus_Mons\"\n").unwrap_err();
+        assert!(error.to_string().contains("Mars/Olympus_Mons"), "{error}");
     }
 
     #[test]

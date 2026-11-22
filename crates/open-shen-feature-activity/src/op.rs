@@ -3,14 +3,20 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     BonusActivityInfoReq, BonusActivityInfoRsp, GetBonusActivityRewardReq,
-    GetBonusActivityRewardRsp, GetSignInRewardReq, GetSignInRewardRsp,
+    GetBonusActivityRewardRsp, GetSignInRewardReq, GetSignInRewardRsp, SignInInfoReq,
+    SignInInfoRsp,
 };
 use open_shen_types::Retcode;
 
 pub(crate) fn register(r: &mut Registrar) {
+    r.on_request(on_sign_in_info);
     r.on_request(on_get_sign_in_reward);
     r.on_request(on_bonus_activity_info);
     r.on_request(on_get_bonus_activity_reward);
+}
+
+fn on_sign_in_info(_: &mut World, _: &HandlerCtx, _: SignInInfoReq) -> SignInInfoRsp {
+    SignInInfoRsp::default()
 }
 
 fn on_get_sign_in_reward(
@@ -47,6 +53,17 @@ fn on_get_bonus_activity_reward(
 mod tests {
     use super::*;
     use crate::testing::*;
+
+    #[test]
+    fn sign_in_info_answers_an_empty_list() {
+        let mut harness = Harness::new();
+
+        let ctx = harness.ctx();
+        let rsp = on_sign_in_info(&mut harness.world, &ctx, SignInInfoReq::default());
+
+        assert!(rsp.sign_in_info_list.is_empty());
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+    }
 
     #[test]
     fn bonus_activity_info_answers_an_empty_list() {

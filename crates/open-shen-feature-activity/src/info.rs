@@ -1,9 +1,7 @@
 //! `ActivityInfo` and `ActivityScheduleInfo`, official `BaseActivity::toClient`.
 
-use std::time::Duration;
-
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::basic::daily::{DailyRules, next_boundary};
+use open_shen_player_core::basic::daily::{DailyRules, last_boundary};
 use open_shen_proto::game::{ActivityInfo, ActivityScheduleInfo};
 use open_shen_types::UnixMillis;
 
@@ -12,8 +10,6 @@ use crate::ids::ActivityId;
 use crate::kind::{CLIENT_VERSION, client_code, kind_of};
 use crate::record::{Activities, ActivityPhase, BannerState, CondState, OpenAnim};
 use crate::watcher::watcher_info;
-
-const DAY: Duration = Duration::from_secs(86_400);
 
 /// `None` for an activity the player holds no record of; `is_starting` is the start notify's.
 pub(crate) fn activity_info(
@@ -86,8 +82,7 @@ pub(crate) fn schedule_list(
 
 /// The reset boundary at or before `begin`.
 fn first_day_start(begin: UnixMillis, rules: DailyRules) -> UnixMillis {
-    let next = next_boundary(begin, rules);
-    UnixMillis(next.0.saturating_sub(DAY.as_millis() as u64))
+    last_boundary(begin, rules)
 }
 
 fn secs(at: UnixMillis) -> u32 {

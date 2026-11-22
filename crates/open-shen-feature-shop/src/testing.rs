@@ -19,7 +19,9 @@ use open_shen_resources::{
     ShopGoodsRow, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow,
     ShopmallRecommendRow, Table, TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
 };
-use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
+use open_shen_types::{
+    ClientSeq, ItemCount, ItemId, ItemType, RewardId, TimeZone, Uid, UnixMillis,
+};
 
 use crate::battle_pass::{BattlePass, RawSeasonEntry, apply_battle_pass_windows};
 use crate::shop::{GoodsRecord, ShopRecords};
@@ -82,7 +84,7 @@ pub(crate) const CARD_PRODUCT: &str = "card_product";
 pub(crate) const MCOIN: u32 = 2;
 
 pub(crate) fn at(text: &str) -> UnixMillis {
-    LocalTime::parse(text).unwrap().at_offset(0)
+    LocalTime::parse(text).unwrap().in_zone(TimeZone::default())
 }
 
 fn local(text: &str) -> Option<LocalTime> {

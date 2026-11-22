@@ -1,7 +1,7 @@
 use open_shen_feature_shop::shop::rotate::selling_item;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_resources::{Area, LocalTime, RecommendCondType, ResourcePack, ResourcesConfig};
-use open_shen_types::RewardId;
+use open_shen_types::{RewardId, TimeZone};
 
 fn real_pack() -> Option<ResourcePack> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
@@ -20,7 +20,7 @@ fn every_7_2_rotating_goods_row_sells_one_of_its_list_in_november_2026() {
     let tables = data.shop();
     let now = LocalTime::parse("2026-11-21 12:00:00")
         .unwrap()
-        .at_offset(0);
+        .in_zone(TimeZone::default());
     let rotating: Vec<_> = tables
         .goods
         .iter()

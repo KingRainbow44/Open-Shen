@@ -8,7 +8,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::{BlockGroupEntry, ChunkKey, GroupScript, ScriptEvent, load_group_chunk};
 use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
 use open_shen_protobuf::Message;
-use open_shen_types::{BlockId, GroupId, SceneId, Uid, UnixMillis, Vec2, Vec3};
+use open_shen_types::{BlockId, GroupId, SceneId, TimeZone, Uid, UnixMillis, Vec2, Vec3};
 use open_shen_world_scene::aoi::{
     LoadAnchor, PlayerView, ViewState, VisionLevel, holds_group_vision_type,
 };
@@ -89,7 +89,7 @@ pub struct GroupLoadHooks {
 /// Official `TimeUtils::gmtoff`: the zone daily and weekly refresh policies count days in.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct RefreshZone {
-    pub utc_offset_minutes: i16,
+    pub timezone: TimeZone,
 }
 
 /// 049's `WorldSpawns` groups by scene, inserted only with `[game.world] world_spawns` on.
@@ -396,7 +396,8 @@ fn climate_at(world: &World, groups: &SceneGroups, pos: Vec3) -> ClimateType {
     };
     let tables = world.resource::<GameData>().0.scene();
     let areas = weather::scene_weather_areas(world, groups.scene.scene);
-    weather::climate_at(tables, groups.scene.scene, pos, cell, &areas)
+    let forced = world.get_resource::<weather::ForcedClimates>();
+    weather::climate_at(tables, groups.scene.scene, pos, cell, &areas, forced)
 }
 
 /// Official `getWeatherGridVec`'s cell: the scene script's Normal mesh, none off it.
@@ -799,7 +800,7 @@ fn refresh_expired(world: &World, group: Entity) -> bool {
         .unwrap_or_default();
 
     policy
-        .next_refresh(last, zone.utc_offset_minutes)
+        .next_refresh(last, zone.timezone)
         .is_some_and(|next| now >= next)
 }
 

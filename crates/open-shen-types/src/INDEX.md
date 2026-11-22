@@ -30,4 +30,6 @@ retcodes, session values and permission sets.
   and the accounts table `to_db_string` form.
 - `retcode.rs`: `Retcode` newtype, the hand-kept `KNOWN` subset of `retcode.proto` names.
 - `session.rs`: `ClientSeq` and `CloseReason` (official `ENET_*` disconnect codes).
-- `time.rs`: `UnixMillis`, wall-clock milliseconds with saturating arithmetic.
+- `time.rs`: `UnixMillis`, wall-clock milliseconds with saturating arithmetic; `TimeZone`, a
+  region's IANA zone from `jiff`'s bundled tz database, `to_local`, `from_local`, `local_day`,
+  `week_day`, `monday` and `day_start`.

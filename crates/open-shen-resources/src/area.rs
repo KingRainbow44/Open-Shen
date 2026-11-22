@@ -57,8 +57,8 @@ use crate::excel::item::{
 };
 use crate::excel::matching::{DraftRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
 use crate::excel::monster::{
-    AnimalDescribeRow, EnvAnimalGatherRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
-    MonsterMultiPlayerRow, MonsterRow,
+    AnimalDescribeRow, EnvAnimalGatherRow, EnvAnimalWeightRow, MonsterAffixRow, MonsterCurveRow,
+    MonsterDescribeRow, MonsterMultiPlayerRow, MonsterRow,
 };
 use crate::excel::npc::NpcRow;
 use crate::excel::player::{
@@ -259,6 +259,7 @@ const ANIMAL_DESCRIBE_EXCEL: &str = "ExcelBinOutput/AnimalDescribeExcelConfigDat
 const MONSTER_AFFIX_EXCEL: &str = "ExcelBinOutput/MonsterAffixExcelConfigData.json";
 const MONSTER_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/MonsterMultiPlayerExcelConfigData.json";
 const ENV_ANIMAL_GATHER_EXCEL: &str = "ExcelBinOutput/EnvAnimalGatherExcelConfigData.json";
+const ENV_ANIMAL_WEIGHT_EXCEL: &str = "ExcelBinOutput/EnvAnimalWeightExcelConfigData.json";
 const NPC_EXCEL: &str = "ExcelBinOutput/NpcExcelConfigData.json";
 const DAILY_DUNGEON_EXCEL: &str = "ExcelBinOutput/DailyDungeonConfigData.json";
 const DUNGEON_CHALLENGE_EXCEL: &str = "ExcelBinOutput/DungeonChallengeConfigData.json";
@@ -433,6 +434,8 @@ pub struct MonsterTables {
     pub affixes: Table<MonsterAffixRow>,
     pub multi_players: Table<MonsterMultiPlayerRow>,
     pub env_animal_gathers: Table<EnvAnimalGatherRow>,
+    /// File order; official keeps the first row of an `envType`.
+    pub env_animal_weights: Vec<EnvAnimalWeightRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1042,6 +1045,7 @@ impl MonsterTables {
             affixes: load.read_table(MONSTER_AFFIX_EXCEL),
             multi_players: load.read_table(MONSTER_MULTI_PLAYER_EXCEL),
             env_animal_gathers: load.read_table(ENV_ANIMAL_GATHER_EXCEL),
+            env_animal_weights: load.rows(ENV_ANIMAL_WEIGHT_EXCEL),
         };
         load.finish(tables)
     }
@@ -1065,6 +1069,7 @@ impl MonsterTables {
             self.affixes.len(),
             self.multi_players.len(),
             self.env_animal_gathers.len(),
+            self.env_animal_weights.len(),
         ]
     }
 }
@@ -1416,7 +1421,13 @@ impl SceneTables {
         let point_arrays = point_arrays(&mut load);
         let routes = routes(&mut load);
         let weather_areas = scene_files(&mut load, WEATHER_AREA_SUFFIX);
-        let environment_zones = scene_files(&mut load, ENVIRONMENT_SUFFIX);
+        let mut environment_zones: HashMap<SceneId, EnvironmentZones> =
+            scene_files(&mut load, ENVIRONMENT_SUFFIX);
+        for (scene, zones) in &mut environment_zones {
+            if let Some(shapes) = world_area_shapes.get(scene) {
+                zones.retag_animal_areas(shapes);
+            }
+        }
         load.finish(Self {
             scenes,
             points,

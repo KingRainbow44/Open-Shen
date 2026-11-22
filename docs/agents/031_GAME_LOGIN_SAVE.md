@@ -1024,7 +1024,7 @@ from an earlier session of the uid never touches the new one:
 
 ### Daily reset
 
-Owned by 054 (`DailyReset`, `DailyRules`, `DailyRefresh`). `[game.daily] utc_offset_minutes`
+Owned by 054 (`DailyReset`, `DailyRules`, `DailyRefresh`). `[game.daily] timezone`
 reaches 054's `DailyRules` through 030's world preset, so every world of a region resets at the
 same hour; this plan adds nothing to it.
 

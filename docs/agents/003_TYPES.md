@@ -25,7 +25,8 @@ Builds `crates/open-shen-types`, the bottom of the dependency graph: id newtypes
 version-neutral entity id and its conversion to a client layout, `Vec2` and `Vec3`, the shared
 enums the excel data and the wire both name (`FightProp`, `ElementType`, `WeaponType`, `ItemType`,
 `SceneType`, `LifeState`, `PlayerDieType`, `EntityCategory`), `Retcode`, the session values every layer passes around (`ClientSeq`,
-`CloseReason`), `UnixMillis`, `ItemCount`, `PermissionSet`, and the serde policy for all of them.
+`CloseReason`), `UnixMillis`, the region `TimeZone`, `ItemCount`, `PermissionSet`, and the serde
+policy for all of them.
 
 Left to other plans: `ServerId`, `Region`, `Incarnation` (011_TRANSPORT_BROKER); `SessionId`,
 `SessionKey` (013_TRANSPORT_TUNNEL); `Version`, `MessageKind`, `CmdId` (006, 007, 008); each
@@ -40,7 +41,8 @@ requires (034_GAME_COMMANDS, 035_ADMIN).
 
 - Nothing in the workspace (001 section 2).
 - External: `serde` 1.0 with `derive`, optional behind the `serde` feature (017 enables it);
-  `thiserror` 2.0.
+  `thiserror` 2.0; `jiff` 0.2 with default features off and `std` plus `tzdb-bundle-always`, so
+  the tz database is compiled in and the host's zoneinfo is never read (054's region time zone).
 - Dev only: `open-shen-proto` (the retcode pin test, no version features), `serde_json`.
 - Reconciliations this plan asks of others, all name-preserving:
   - 013_TRANSPORT_TUNNEL: `ClientSeq` and `CloseReason` move here; `tunnel/ids.rs` keeps the
@@ -64,7 +66,7 @@ crates/open-shen-types/
   src/ids.rs            Uid, AccountId, Guid, PeerId and the config id newtypes, AbilityHash
   src/entity.rs         EntityId, EntityCategory, EntityIdError
   src/math.rs           Vec2, Vec3
-  src/time.rs           UnixMillis
+  src/time.rs           UnixMillis, TimeZone, UnknownTimeZone
   src/item.rs           ItemCount
   src/fight_prop.rs     FightProp
   src/enums.rs          ElementType, WeaponType, ItemType, SceneType, LifeState, PlayerDieType
@@ -280,6 +282,32 @@ impl UnixMillis {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ItemCount { pub item: ItemId, pub count: u32 }
+```
+
+`TimeZone` is the region's IANA zone (054's `[game.daily] timezone`). Every day and week boundary
+goes through it, at the offset in force at the instant asked about, so a DST zone keeps its 04:00
+local reset across both changes. Local readings are wall clock milliseconds since 1970-01-01
+00:00 local.
+
+```rust
+/// `Copy` over a leaked `&'static jiff::tz::TimeZone`; config parses it once per process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize), serde(try_from = "String"))]
+pub struct TimeZone(&'static jiff::tz::TimeZone);   // Default: UTC
+
+#[derive(Debug, thiserror::Error)]
+pub struct UnknownTimeZone(pub String);             // FromStr and TryFrom<String> refuse with it
+
+impl TimeZone {
+    pub fn to_local(self, at: UnixMillis) -> i64;
+    /// A skipped hour reads as after the jump, a repeated one as its first pass, before 1970 as 0.
+    pub fn from_local(self, local: i64) -> UnixMillis;
+    /// Local days since the epoch, each turning `day_start_ms` past local midnight.
+    pub fn local_day(self, at: UnixMillis, day_start_ms: i64) -> i64;
+    pub fn week_day(self, at: UnixMillis, day_start_ms: i64) -> u32;   // Monday 1 to Sunday 7
+    pub fn monday(self, at: UnixMillis, day_start_ms: i64) -> i64;     // local day opening the week
+    pub fn day_start(self, day: i64, day_start_ms: i64) -> UnixMillis;
+}
 ```
 
 ### Shared enums
@@ -555,6 +583,15 @@ Unit tests:
   `entity_id_round_trips_through_i64`, `i64_outside_u32_is_refused`.
 - `math.rs`: `vec3_distance_matches_the_euclidean_formula`, `vec3_xz_drops_the_height`,
   `vec3_deserializes_missing_axes_as_zero`.
+- `time.rs`: `unix_millis_saturates_instead_of_wrapping`, `as_secs_truncates_the_milliseconds`,
+  `utc_is_the_default_and_leaves_instants_alone`, `a_fixed_zone_reads_the_old_minus_300_offset`,
+  `a_four_am_reading_keeps_its_wall_clock_across_both_dst_changes`,
+  `a_skipped_hour_reads_after_the_jump_and_a_repeated_one_reads_first`,
+  `a_local_day_turns_at_its_start_in_the_zone`,
+  `a_day_start_stays_at_four_local_across_both_dst_changes`,
+  `a_week_runs_monday_to_sunday_from_the_day_start`,
+  `a_fixed_zone_counts_days_as_the_old_minus_300_offset`,
+  `a_reading_before_the_epoch_clamps_to_zero`, `an_unknown_name_is_refused`.
 - `fight_prop.rs` and `enums.rs`: `every_known_variant_round_trips_through_its_code`,
   `every_known_variant_round_trips_through_its_excel_name`,
   `unknown_excel_name_becomes_unknown`, `unknown_encodes_as_the_zero_code`,
@@ -703,3 +740,7 @@ None.
 - [11-21-2026] (13:50:00) From 048's per-sender client mark: `is_client_allocated` is now given
   the sender's version mark, `open_shen_proto::client_entity_mark(name)` (008), with
   `ENTITY_CLIENT_MARK` only as the fallback for a sender whose version is unknown.
+- [11-21-2026] (22:13:37) From 054's `[game.daily] timezone` (`feat/game-region-timezone`):
+  `time.rs` gains `TimeZone` and `UnknownTimeZone` over `jiff`'s bundled tz database, with
+  `local_day`, `week_day`, `monday` and `day_start`, so callers stop copying day and week
+  arithmetic.

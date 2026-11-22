@@ -1,9 +1,9 @@
-//! What a dungeon entrance lists, official `getDungeonEntryPointInfo`'s point part.
+//! What a dungeon entrance lists, official `getDungeonEntryPointInfo`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use open_shen_resources::{ResourcePack, ScenePointKind};
-use open_shen_types::{DungeonId, PointId, SceneId};
+use open_shen_resources::{QuestContentType, ResourcePack, ScenePointKind};
+use open_shen_types::{DungeonId, PointId, QuestId, SceneId};
 
 /// One Adventurer's Handbook entrance of official `onGetDailyDungeonEntryInfoReq`.
 #[derive(Debug, PartialEq, Eq)]
@@ -12,6 +12,81 @@ pub struct DailyEntrance {
     pub config_id: u32,
     pub point_id: PointId,
     pub recommend: Option<DungeonId>,
+}
+
+/// What an entrance panel lists, and the dungeon it opens on.
+#[derive(Debug, PartialEq, Eq)]
+pub struct EntranceList {
+    pub dungeons: Vec<DungeonId>,
+    pub recommend: Option<DungeonId>,
+}
+
+/// Official `findDungeonQuestConfigMap`: quests whose `ENTER_DUNGEON` finish names this point.
+pub fn quest_dungeons(
+    data: &ResourcePack,
+    scene_id: SceneId,
+    point_id: PointId,
+) -> BTreeMap<DungeonId, Vec<QuestId>> {
+    let mut quests: BTreeMap<DungeonId, Vec<QuestId>> = BTreeMap::new();
+    for sub in data.quest().subs.iter() {
+        for content in &sub.finish_cond {
+            if content.kind.known() != Some(QuestContentType::EnterDungeon) {
+                continue;
+            }
+            let param = |index| content.params.get(index).copied().unwrap_or(0);
+            // An empty scene means any scene; official refuses to load data with an unparsable one.
+            let scene = match &*content.param_str {
+                "" => Some(0),
+                text => text.parse::<u32>().ok(),
+            };
+            let named = param(1) != 0
+                && param(1) == i64::from(point_id.0)
+                && scene.is_some_and(|scene| scene == 0 || scene == scene_id.0);
+            let Ok(dungeon) = u32::try_from(param(0)) else {
+                continue;
+            };
+            if named {
+                quests.entry(DungeonId(dungeon)).or_default().push(sub.id);
+            }
+        }
+    }
+
+    quests
+}
+
+/// Official `getDungeonEntryPointInfo`; `started` is the start time of an unfinished quest.
+pub fn entrance_list(
+    data: &ResourcePack,
+    scene_id: SceneId,
+    point_id: PointId,
+    week_day: u32,
+    player_level: u32,
+    started: impl Fn(QuestId) -> Option<u32>,
+) -> Option<EntranceList> {
+    let own = dungeons_at(data, scene_id, point_id, week_day)?;
+
+    let mut live: Vec<(u32, DungeonId)> = quest_dungeons(data, scene_id, point_id)
+        .into_iter()
+        .filter_map(|(dungeon, quests)| Some((quests.into_iter().find_map(&started)?, dungeon)))
+        .collect();
+    live.sort_unstable();
+    let quest_listed: Vec<DungeonId> = live.into_iter().map(|(_, dungeon)| dungeon).collect();
+    let own: Vec<DungeonId> = own
+        .into_iter()
+        .filter(|dungeon| !quest_listed.contains(dungeon))
+        .collect();
+
+    let recommend = quest_listed
+        .first()
+        .copied()
+        .or_else(|| recommend(data, &own, player_level));
+    let mut dungeons = quest_listed;
+    dungeons.extend(own);
+
+    Some(EntranceList {
+        dungeons,
+        recommend,
+    })
 }
 
 /// `dungeonIds`, then the daily domains of `week_day`, each with a row; None off an entrance.
@@ -94,8 +169,8 @@ mod tests {
     use std::collections::HashMap;
 
     use open_shen_resources::{
-        DailyDungeonRow, DungeonEntryRow, DungeonRow, DungeonTables, ScenePoint, ScenePoints,
-        SceneTables, Table,
+        DailyDungeonRow, DungeonEntryRow, DungeonRow, DungeonTables, QuestContent, QuestTables,
+        ScenePoint, ScenePoints, SceneTables, SubQuestRow, Table, TypeName,
     };
 
     use super::*;
@@ -194,6 +269,40 @@ mod tests {
             is_show_in_adv_handbook,
             ..DungeonEntryRow::default()
         }
+    }
+
+    /// Valley rows 5008 and 5009, quest dungeons 1001 and 1002; 1003 has no row.
+    fn quest_pack(listed: &[u32], subs: Vec<SubQuestRow>) -> ResourcePack {
+        let mut data = pack(&[(5008, 25), (5009, 30), (1001, 1), (1002, 1)], listed);
+        let subs = Table::from_rows("quests", subs).unwrap();
+        data.set_quest(QuestTables::new(
+            Table::default(),
+            subs,
+            Table::default(),
+            Table::default(),
+        ));
+        data
+    }
+
+    fn enter_dungeon(quest: u32, dungeon: u32, point_id: PointId, scene: &str) -> SubQuestRow {
+        SubQuestRow {
+            id: QuestId(quest),
+            finish_cond: vec![QuestContent {
+                kind: TypeName::Known(QuestContentType::EnterDungeon),
+                params: vec![i64::from(dungeon), i64::from(point_id.0)],
+                param_str: scene.into(),
+                ..QuestContent::default()
+            }],
+            ..SubQuestRow::default()
+        }
+    }
+
+    fn started(times: &[(u32, u32)]) -> impl Fn(QuestId) -> Option<u32> {
+        let times: HashMap<QuestId, u32> = times
+            .iter()
+            .map(|&(quest, time)| (QuestId(quest), time))
+            .collect();
+        move |quest| times.get(&quest).copied()
     }
 
     fn everywhere(_: PointId) -> bool {
@@ -376,5 +485,125 @@ mod tests {
                 recommend: Some(DungeonId(2)),
             }])
         );
+    }
+
+    #[test]
+    fn a_live_quest_dungeon_comes_first_and_is_recommended() {
+        let data = quest_pack(
+            &[5008, 5009],
+            vec![enter_dungeon(30602, 1001, ENTRANCE, "3")],
+        );
+
+        let list = entrance_list(&data, SCENE, ENTRANCE, MONDAY, 60, started(&[(30602, 100)]));
+
+        let expected = EntranceList {
+            dungeons: ids(&[1001, 5008, 5009]),
+            recommend: Some(DungeonId(1001)),
+        };
+        assert_eq!(list, Some(expected));
+    }
+
+    #[test]
+    fn quest_dungeons_go_by_start_time_then_id_even_without_a_row() {
+        let subs = vec![
+            enter_dungeon(1, 1002, ENTRANCE, "3"),
+            enter_dungeon(2, 1001, ENTRANCE, "3"),
+            enter_dungeon(3, 1003, ENTRANCE, "3"),
+        ];
+        let data = quest_pack(&[5008], subs);
+
+        let list = entrance_list(
+            &data,
+            SCENE,
+            ENTRANCE,
+            MONDAY,
+            60,
+            started(&[(1, 100), (2, 100), (3, 50)]),
+        );
+
+        let list = list.unwrap();
+        assert_eq!(list.dungeons, ids(&[1003, 1001, 1002, 5008]));
+        assert_eq!(list.recommend, Some(DungeonId(1003)));
+    }
+
+    #[test]
+    fn a_dungeon_takes_the_start_time_of_its_first_live_quest() {
+        let subs = vec![
+            enter_dungeon(1, 1001, ENTRANCE, "3"),
+            enter_dungeon(2, 1001, ENTRANCE, "3"),
+            enter_dungeon(3, 1002, ENTRANCE, "3"),
+        ];
+        let data = quest_pack(&[], subs);
+
+        let list = entrance_list(
+            &data,
+            SCENE,
+            ENTRANCE,
+            MONDAY,
+            60,
+            started(&[(1, 90), (2, 10), (3, 50)]),
+        );
+
+        assert_eq!(list.unwrap().dungeons, ids(&[1002, 1001]));
+    }
+
+    #[test]
+    fn without_a_live_quest_the_point_lists_its_own_and_recommends_by_level() {
+        let data = quest_pack(
+            &[5008, 5009],
+            vec![enter_dungeon(30602, 1001, ENTRANCE, "3")],
+        );
+
+        let list = entrance_list(&data, SCENE, ENTRANCE, MONDAY, 30, started(&[]));
+
+        let expected = EntranceList {
+            dungeons: ids(&[5008, 5009]),
+            recommend: Some(DungeonId(5009)),
+        };
+        assert_eq!(list, Some(expected));
+    }
+
+    #[test]
+    fn a_point_dungeon_a_live_quest_names_is_listed_once() {
+        let data = quest_pack(
+            &[5008, 1001],
+            vec![enter_dungeon(30602, 1001, ENTRANCE, "3")],
+        );
+
+        let list = entrance_list(&data, SCENE, ENTRANCE, MONDAY, 60, started(&[(30602, 1)]));
+
+        assert_eq!(list.unwrap().dungeons, ids(&[1001, 5008]));
+    }
+
+    #[test]
+    fn a_live_quest_lists_nothing_off_an_entrance() {
+        let data = quest_pack(&[5008], vec![enter_dungeon(1, 1001, WAYPOINT, "3")]);
+
+        let list = entrance_list(&data, SCENE, WAYPOINT, MONDAY, 60, started(&[(1, 1)]));
+
+        assert_eq!(list, None);
+    }
+
+    #[test]
+    fn a_quest_names_the_point_in_its_scene_or_in_any_scene() {
+        let subs = vec![
+            enter_dungeon(1, 1001, ENTRANCE, "3"),
+            enter_dungeon(2, 1002, ENTRANCE, ""),
+            enter_dungeon(3, 1003, ENTRANCE, "5"),
+            enter_dungeon(4, 1004, ENTRANCE, "three"),
+            enter_dungeon(5, 1005, WAYPOINT, "3"),
+            enter_dungeon(6, 1006, PointId(0), "3"),
+        ];
+        let data = quest_pack(&[], subs);
+
+        let quests = quest_dungeons(&data, SCENE, ENTRANCE);
+        let pointless = quest_dungeons(&data, SCENE, PointId(0));
+
+        let expected = BTreeMap::from([
+            (DungeonId(1001), vec![QuestId(1)]),
+            (DungeonId(1002), vec![QuestId(2)]),
+        ]);
+        assert_eq!(quests, expected);
+        assert_eq!(pointless, BTreeMap::new());
     }
 }
