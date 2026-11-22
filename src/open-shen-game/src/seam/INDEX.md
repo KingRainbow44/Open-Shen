@@ -166,8 +166,11 @@ and info hooks, and the moderation callout.
   a cost), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies),
   `HomeLimitedShopGoodsListReq` and `HomeLimitedShopBuyGoodsReq` (watcher
   `HomeLimitedShopBuy` for a buy in another's home); 052's `HomeBasicInfoNotify` and the comfort
-  notify on a player's first home scene of the world (the owner's unlocks, friend option and,
-  for a home without a realm, `first_module` applied first) and after a room change.
+  notify on a player's first home scene of the world (the owner's unlocks, friend option,
+  nickname and, for a home without a realm, `first_module` applied first) and after a room
+  change.
+  - [ ] **In-game:** needs 033's home entry: A enters A's realm once and leaves, then friend B
+    visits it with A offline; B's client names the realm after A's nickname, not a blank owner.
   - [ ] **In-game:** with home hosting (033), enter edit mode, place an owned furnishing, save;
     the save succeeds, and placing one more than owned is refused.
   - [ ] **In-game:** with home hosting (033), enter the realm; the trust rank, realm and

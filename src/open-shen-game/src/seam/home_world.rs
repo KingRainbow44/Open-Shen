@@ -83,6 +83,7 @@ fn entered_home_scene(world: &mut World, event: &EnteredScene) {
 /// The owner's own facts win over the copies, which a restored home may lack.
 fn sync_owner_facts(world: &mut World, root: Entity, player: Entity) {
     let unlock = unlocks(world, player);
+    let nickname = basic::summary(world, player).nickname;
     let copied = HomeUnlocks {
         modules: unlock.modules.iter().map(|module| module.0).collect(),
         suites: unlock.suites,
@@ -92,6 +93,7 @@ fn sync_owner_facts(world: &mut World, root: Entity, player: Entity) {
     entity.insert(copied);
     if let Some(mut card) = entity.get_mut::<HomeOwnerCard>() {
         card.enter_option = unlock.friend_option.0 as u32;
+        card.nickname = nickname;
     }
 
     // `HomeCreated` is sent once, and a restart drops it if the home was not loaded.
@@ -322,6 +324,7 @@ mod tests {
 
     use open_shen_ecs::world::WorldInit;
     use open_shen_feature_home::unlock::{HomeModuleId, HomeUnlock};
+    use open_shen_player_core::basic::profile::Profile;
     use open_shen_player_watcher::{WatcherId, WatcherKind, add, progress};
     use open_shen_proto::game::HomeBasicInfoNotify;
     use open_shen_resources::{
@@ -466,6 +469,22 @@ mod tests {
         let second = basic_infos_sent(&mut world);
 
         assert_eq!((first, second), (1, 0));
+    }
+
+    #[test]
+    fn the_owner_entering_its_home_names_it_after_its_nickname() {
+        let (mut world, players) = home(shop_pack(), MONDAY, &[OWNER]);
+        let profile = Profile {
+            nickname: "Traveler".to_owned(),
+            ..Profile::default()
+        };
+        world.entity_mut(players[0]).insert(profile);
+
+        entered_home_scene(&mut world, &entered(OWNER));
+
+        let root = home_root(&world).unwrap();
+        let card = world.get::<HomeOwnerCard>(root).unwrap();
+        assert_eq!(card.nickname, "Traveler");
     }
 
     #[test]
