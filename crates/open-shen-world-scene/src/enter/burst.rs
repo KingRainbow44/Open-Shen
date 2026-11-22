@@ -80,7 +80,6 @@ fn world_rows(
     };
     let forces = SceneForceUnlockNotify {
         force_id_list: scene_forces(world, presence.scene).into_iter().collect(),
-        is_add: true,
         ..SceneForceUnlockNotify::default()
     };
     let server_time = ServerTimeNotify {
@@ -258,14 +257,16 @@ mod tests {
 
         let burst = scene_init_burst(&harness.world, owner, SameScene::No);
 
-        let forces: Vec<Vec<u32>> = burst
+        let forces: Vec<(Vec<u32>, bool)> = burst
             .iter()
             .filter_map(|(_, packet)| match packet {
-                Packet::SceneForceUnlockNotify(notify) => Some(notify.force_id_list.clone()),
+                Packet::SceneForceUnlockNotify(notify) => {
+                    Some((notify.force_id_list.clone(), notify.is_add))
+                }
                 _ => None,
             })
             .collect();
-        assert_eq!(forces, [[8]]);
+        assert_eq!(forces, [(vec![8], false)]);
     }
 
     #[test]
