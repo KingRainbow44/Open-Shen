@@ -195,6 +195,51 @@ fn a_save_past_the_first_statue_accepts_every_statue_at_login() {
 }
 
 #[test]
+fn finishing_the_first_statue_accepts_every_statue_and_the_next_act_one_steps() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let steps = data.quest().subs_of(STATUES).to_vec();
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+
+    force_accept(&mut world, player, FIRST_STATUE, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    force_finish(&mut world, player, FIRST_STATUE).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    let state = |quest| book.quest(quest).map(|quest| quest.state);
+    assert_eq!(steps.len(), 63);
+    for step in steps {
+        assert_eq!(state(step), Some(QuestState::Unfinished), "step {step}");
+    }
+    for next in [QuestId(35301), QuestId(35312)] {
+        assert_eq!(state(next), Some(QuestState::Unfinished), "step {next}");
+    }
+}
+
+#[test]
+fn a_save_before_the_first_statue_holds_no_statue_step() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let steps = data.quest().subs_of(STATUES).to_vec();
+    let (registry, mut world, mut react) = server(data);
+
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+    settled(&mut world, &registry, &mut react);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    assert!(steps.iter().all(|&step| book.quest(step).is_none()));
+}
+
+#[test]
 fn a_statue_talk_finishes_its_own_step_while_the_others_wait() {
     let Some(data) = real_pack() else {
         return;
