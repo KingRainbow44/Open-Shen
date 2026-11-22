@@ -1254,6 +1254,18 @@ holds or on requests 7.2 cannot send, so 053 binds the names on official's no-ru
   curses, the diary's rounds, rooms, tiredness, repair and revive, and every request (stubbed,
   or unanswered where the base schema gives no response command).
 
+### Chess (not built, 053 batch 19)
+
+For 053's chess names (`AddChessBuildingPoints`, `GetChessBuildingPoints`,
+`GetChessMonsterPoolIdVecByRound`, `SetChessMystery`, `CreateFoundations`). `CHESS` gets no
+`KINDS` entry (agent, pending review): 051's chess play (official `ChessMultistagePlay`,
+multistage type 5) would read each
+team player's opening `ChessActivity` level (`getLevel`, from its exp) for
+`ActivityChessLevelExcelConfigData.initialBuild` and the card pools, but nothing in 7.2 or the
+references inits a type 5 play (`079#tower-defense-controller-scripts`), so the activity's
+level, exp, map unlocks and settle stay unbuilt with it. 053 binds the names on official's
+no-play failure.
+
 ### Stub rule for world-side activity play
 
 051 and 050 cite this rule for the world side of undesigned activities: activity gallery kinds,

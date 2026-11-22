@@ -731,6 +731,73 @@ pub struct CharAmusementTeamSwitch { pub scene: Entity, pub uids: Vec<Uid> }   /
   `multistage/mod.rs` (a reloaded group's init and timer), `char_amusement.rs` (the empty first
   level, the switch event), the seam's lending, entry and recall, and the binding's booleans.
 
+### Mechanicus kind (agent, 053 batch 19)
+
+Built for 053's tower defense names, read against official 3.4 `MechanicusMultistagePlay`
+(`initByParamTable`, `initPlayerInfo`, `getBuildingPoints`, `checkAddBuildingPoints`,
+`addBuildingPoints`, `checkSubBuildingPoints`, `subBuildingPoints`, `setMonsterPoolVec`,
+`getMonsterPoolVec`, `initStage`, `setChallengeState`), `ChessMultistagePlay::initByParamTable`
+and `TowerDefensePlay`. The kind stays a variant matched in `mod.rs`, as batch 12 set.
+
+```rust
+// multistage/mod.rs
+pub enum MultistageKind { Mechanicus, CharAmusement }   // types 1 and 7
+pub fn init(world: &mut World, scene: Entity, group: GroupId, play_index: u32, kind_code: u32,
+    players: BTreeSet<Uid>, params: &BTreeMap<String, u32>) -> Result<Entity, PlayError>;
+
+// multistage/mechanicus.rs
+/// Official `data::MultistageStageType` codes the kind runs itself.
+pub const BUILD: u32 = 0;
+pub const KILL: u32 = 1;
+pub const FLIP_CARD: u32 = 2;
+
+#[derive(Component, Clone, Debug, Default)]
+pub struct MechanicusPlay {
+    pub rounds: u32,
+    pub init_building_points: u32,
+    /// Official `PlayerInfo::building_points_`; a uid missing is "not in battle".
+    pub building_points: BTreeMap<Uid, u32>,
+    pub monster_pool: Vec<u32>,
+}
+pub fn building_points(world: &World, play: Entity, uid: Uid) -> u32;
+pub fn add_building_points(world: &mut World, play: Entity, uid: Uid, delta: i32)
+    -> Result<(), PlayError>;
+pub fn set_monster_pool(world: &mut World, play: Entity, pool: Vec<u32>) -> bool;
+pub fn monster_pool(world: &World, play: Entity) -> Option<Vec<u32>>;
+```
+
+- `init` takes the init's `param_table` as its string keys with whole number values; only the
+  mechanicus kind reads it. Type 1 runs official `initByParamTable` before the play is keyed,
+  and a refusal keys nothing (official `createPlay` answers null): the scene must be a dungeon
+  (050's `DungeonScene`), the table must hold `rounds` and `init_building_points`, and every uid
+  must be a player in the scene. Each uid then starts at `init_building_points`.
+- `add_building_points` is official `addBuildingPoints` for a delta of 0 or more and
+  `subBuildingPoints` of its magnitude below 0. Refused for a uid not in the play, an add past
+  `u32::MAX`, or a subtraction past the uid's points (official's inner 9254 reaches the script as
+  -1). Official then sends `InBattleMechanicusBuildingPointsNotify`, which has no 7.2 command id,
+  so nothing is sent.
+- `building_points` is 0 for a uid outside the play. The pool is replaced and read whole.
+- Stage init: `BUILD`, `KILL` and `FLIP_CARD` are refused. Official `startBuildStage`,
+  `startKillStage` and `startFlipCardStage` deal stage cards from the mechanicus card excels and
+  wait on card picks (`InBattleMechanicusPickCardReq` and `ConfirmCardReq`, no 7.2 command id)
+  and gear builds (`FoundationReq` on 048's unbuilt `FoundationComp`). Other types run on the
+  base. No `mechanicus_info` detail (v72 field 408): its stage, round and building lists come
+  from those stages and the play value setters.
+- Official `setChallengeState` looks among the cards the players picked; nothing picks, so the
+  binding's lookup always misses and nothing is stored here.
+- Not built: official `regValueSetters` (rounds, monsters, bonus points, stage seconds, so
+  `SetSceneMultiStagePlayValue` stays refused), a late player's `onPlayerEnter` (points for a
+  uid outside the init set), the dungeon settle callback and `onMultistagePlayEnd`, foundations,
+  and the card, gear, aura and kill point effects.
+- Chess (type 5) stays unbuilt: its `initByParamTable` reads each team player's opening `CHESS`
+  activity level (062 builds no `CHESS` kind) for `ActivityChessLevel.initialBuild`, the card
+  pools by that level, and adds `TowerDefensePlay`, which holds the chess building points and
+  foundations. No source holds the scripts that init type 1 or 5
+  (079#tower-defense-controller-scripts).
+- Tests (`mechanicus.rs`): `init_needs_a_dungeon_both_params_and_every_uid_in_the_scene`,
+  `building_points_add_and_subtract_with_officials_refusals`,
+  `the_monster_pool_is_replaced_and_read_whole`, `mechanicus_own_stage_types_are_refused`.
+
 ### Errors
 
 ```rust
@@ -935,6 +1002,9 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] `multistage/` base and the char amusement kind, for 053 batch 12.
 - [ ] `MultistageEnded`, with the first kind that calls the dungeon's `onMultistagePlayEnd`
   (mechanicus, chess, Irodori).
+- [x] The mechanicus kind's init, building points and monster pool, for 053 batch 19.
+- [ ] The mechanicus stages, value setters and foundations, and the chess kind with 062's
+  `CHESS` activity, once a script inits type 1 or 5 (079#tower-defense-controller-scripts).
 - [ ] Char amusement's lent trial avatars (`switch_team`), its activity end call and official
   `onGroupRemove`.
 - [ ] `ScoreUpdate` carries the caller's uid, as official passes `context.uid` to the kind's
