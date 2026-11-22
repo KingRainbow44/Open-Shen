@@ -1380,7 +1380,11 @@ function action_tagged(context, evt) return 0 end
     fn a_run_names_its_trans_no_on_its_start_and_finish_events() {
         let mut world = world();
         world.begin(1, 1, &[60, 7, 2, 0]).unwrap();
-        let slots = world.harness.world.get::<ChallengeSlots>(world.group).unwrap();
+        let slots = world
+            .harness
+            .world
+            .get::<ChallengeSlots>(world.group)
+            .unwrap();
         let trans_no = slots.get(ChallengeIndex(1)).unwrap().trans_no.clone();
 
         world.kill(1);

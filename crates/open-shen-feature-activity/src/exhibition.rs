@@ -484,9 +484,13 @@ mod tests {
     fn a_pending_play_holding_1000_uids_refuses_every_write() {
         let mut pending = PendingExhibition::default();
         for uid in 1..1000 {
-            pending.add(Uid(uid), LEVEL, ExhibitionField::Replaceable, 1).unwrap();
+            pending
+                .add(Uid(uid), LEVEL, ExhibitionField::Replaceable, 1)
+                .unwrap();
         }
-        pending.add(Uid(1000), LEVEL, ExhibitionField::Replaceable, 1).unwrap();
+        pending
+            .add(Uid(1000), LEVEL, ExhibitionField::Replaceable, 1)
+            .unwrap();
 
         let refused = pending.add(Uid(1), LEVEL, ExhibitionField::Replaceable, 1);
         assert_eq!(refused, Err(ExhibitionRefusal::PendingFull));
