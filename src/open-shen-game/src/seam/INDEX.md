@@ -60,7 +60,7 @@ and info hooks, and the moderation callout.
   `set_scene_team`, the last level's others recalled; lent on `CharAmusementTeamSwitch` (a slot
   once) and on joining the context's scene (after `specified::enter_scene`, the lent ones again
   or the current level's); all recalled on `LeftScene`.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1`; in
     dungeon 5311 the party shows only the trial avatars 10000048 and 10000029 (level 9).
   - [ ] **In-game:** in the same run, win the football minigame; on the wait screen for level 11
@@ -166,6 +166,16 @@ and info hooks, and the moderation callout.
     the guest leaves, it stands still again.
   - [ ] **In-game:** as a guest in another player's world, try to change the world level from
     the adventure rank screen; it is refused for co-op.
+- `fungus_fighter.rs`: With world-play and feature-activity, 051's
+  `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
+  `group_id` and `config_id` name for the gallery owner (062's `capture`, official
+  `FungusFighterCaptureGallery::updatePlayerScore`).
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
+    <end>`, `<begin>` four days before now and `<end>` a month later (both like
+    `2026-11-22T05:00:00Z`), log in, `tp -858 235 3897 3` and walk into region 512004 of group
+    133301512 (scene 3); gallery 28025 starts. Startle fungus 512001 until its catch progress
+    fills; the server log has no `UpdatePlayerGalleryScore` failure, and after a relog the
+    fungus no longer spawns there.
 - `gacha.rs`: With feature-gacha, the `AppendGachaRecords` executor (dbgate's `gacha.append`,
   fire and forget with `warn!`), the `IssueAuthkey` executor (sdk's `authkey.issue` for the
   player's account and this region, answered on the world through `on_authkey_issued`) and the
@@ -354,6 +364,12 @@ and info hooks, and the moderation callout.
   entity in the request's room; every created entity (`QuestEntity`) leaves when its creator
   disconnects (`save::hold` calls `destroy_created`) or leaves the world. A destroy NPC request removes only a quest NPC of that id and
   parent, else answers `FAIL`.
+  - [x] **In-game:** type `quest accept 1100801 --force @<uid>`, then `quest finish 1100801 @<uid>`
+    and the same for 1100802, 1100803, 1100804, 1100805, 1100816, 1100812, 1100806, 1100813,
+    1100815, 1100808, 1100814, 1100807, 1100809 and 1100810, in that order; then
+    `tp -529 249 442 3 @<uid>`. Madame Ping (2093), created by the quest's `QuestCreateEntityReq`
+    at `Q1100812Ping`, stands there, offers the 1100811 talk, and finishing it grants the
+    Serenitea Pot.
   - [x] **In-game:** on main quest 355, reach step 35504 "Investigate what Paimon has found";
     Dvalin's tear appears where Paimon points, and picking it up puts it in the bag and advances
     the quest to the next step.

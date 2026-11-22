@@ -53,7 +53,8 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
 - `src/trust.rs`: `TrustRewards`, `AddHomeExp`, `HomeExpReason`, `take_level_reward` (built,
   unregistered: 7.2 has no command id for its request).
 - `src/unlock.rs`: `HomeUnlock`, the first realm choice, the unlock item ops, seen realms, the
-  friend option and the comp info, formula, suite and bgm notifies.
+  friend option and the comp info, formula, suite and bgm notifies; `unlock_module` (official
+  `unlockModule`) makes a module the first realm, creating the home, when none is chosen.
   - [ ] **In-game:** finish the Serenitea Pot unlock, choose a realm; the realm choice closes.
   - [ ] **In-game:** use a furnishing blueprint; the item is consumed and the furnishing shows
     as craftable at the craft screen.

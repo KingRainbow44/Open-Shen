@@ -100,6 +100,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] (03:36:49) A dated line under the activity schedules entry: the Lantern Rite value
   is runtime state, and the vintage stage, bundle and region search execs the bundle play kinds
   stand in for (053, 062 and 069, `feat/script-activity-bundle-play-bindings`).
+- [11-22-2026] (04:35:02) A dated line under the server group Lua entry: the init suite of NPC
+  groups no block lists, guessed as 1 by 046 (`feat/game-quest-npc-spawn`).
+- [11-22-2026] (04:50:12) The roguelike dungeon weights entry (053 and 062,
+  `feat/script-roguelike-rogue-diary-bindings`).
+- [11-22-2026] (05:24:10) The roguelike dungeon weights entry records the mapped
+  `PlayerEnterSceneNotify` for the dungeon per stage level; `EnterRoguelikeDungeonNotify` waits
+  on its 7.2 command id.
 
 ## Entries
 
@@ -152,6 +159,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   hold only `scene<id>.lua`, so their char amusement main group (`V3_2/CharAmuse_Main`, as group
   251008007 of 51008) is missing and no multistage play starts there
   (`feat/script-multistage-char-amusement-bindings`).
+- [11-22-2026] NPC groups no block lists (75 in scene 3, 301001007 with Madame Ping among them)
+  have client `SceneNpcBorn` members but no init suite; 046 notifies suite 1 as a guess. One
+  `GroupSuiteNotify` (down, 22857) recorded near each such group's NPCs settles its suite.
+- [11-22-2026] The guess above runs only with `[game.groups] unlisted_npc_born = true` (046 Open
+  questions 3).
 
 ### Common Lua module bodies
 
@@ -1541,3 +1553,66 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   per schedule; the weights stay the level rows' own.
 - **Recoverable:** partial (`dungeon_id` full; the pool only as complete as the runs seen).
 - **Recorded:** `[11-22-2026]` plans 051, 053 and 062, `feat/script-multistage-char-amusement-bindings`.
+### Fungus fighter opening execs
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `fungus_fighter.rs`).
+- **Missing:** the `NewActivityExec` rows of activity 2017 (`FUNGUS_FIGHTER`) whose
+  `NEW_ACTIVITY_ACTION_OPEN_FUNGUS_FIGHTER_FUNGUS_CAMP`, `..._FUNGUS_PLOT`, `..._FUNGUS_TRAINING`
+  and `..._FUNGUS_CALTIVATE` actions open each capture camp, plot stage, training stage and
+  cultivation, and the `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE` rows that register each
+  camp's group link bundle (`groupLinkId`, 20170101 to 20170105 in 7.2), and when each runs.
+  Without them a camp or stage opens on its row's `unlockDay` of the schedule (agent pick), the
+  camp's bundle groups registering that day, and cultivation never opens.
+- **Why server-side:** official `FungusFighterActivity::execAction` runs them from the server's
+  activity exec table; the 7.2 pack has no exec table, only each row's `unlockDay`.
+- **Packets:**
+  - `ActivityInfoNotify` (down, 3191) and `GetActivityInfoRsp` (down, 26746) for activity 2017:
+    `FungusFighterDetailInfo` (field 1343 in 7.2) `plot_stage_detail_list` and
+    `training_dungeon_detail_list` with `is_open`, on each day of the schedule.
+  - `GroupLinkChangeNotify` (down, 22695) and the login's `GroupLinkAllNotify` (down): the
+    camps' bundles as registered.
+- **Derivation:** the first day each stage's `is_open` turns true is its exec's day; the first
+  day a camp's bundle shows in the group link notifies is its registration day. One login per
+  day of a schedule.
+- **Recoverable:** partial (stage and camp bundle days full; cultivation opening guess only).
+- **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-fungus-fighter-bindings`.
+
+### Roguelike dungeon weights
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (a `NEW_ACTIVITY_ROGUELIKE_DUNGEON` kind, not built),
+  `053_SCRIPT_LIB.md` (`open-shen-script-feature-activity`'s `roguelike.rs`).
+- **Missing:** official `RoguelikeDungeonWeightExcelConfig`: per row `id`, `stage`, `level`,
+  `dungeon_id`, `weight`, `revise_level_id`, the card pools (`normal_card_pool_id`,
+  `elite_card_pool_id`, `elite_hard_card_pool_id`, `shop_card_pool_id`, `boss_card_pool_id`),
+  `curse_pool_id`, `shop_curse_prob`, `trap_curse_prob`, `refresh_card_cost`, and the gadget
+  counts (`trap_count_range` and `trap_group_id`, `breakages_*`, `blast_bucket_*`, `byobu_*`,
+  `guard_count_range` and `guard_point_tag`). Official `randomDungeonIdByStageAndLevel` picks a
+  stage level's dungeon by `weight` from it, `constructDungeon` refuses without it, and
+  `getCellCardDepotId` and `getRoguelikeDungeonCurseDataPair` read it. Without it no roguelike
+  dungeon is entered: `EnterRogueCell`, `SetRogueCellState`, `EnterRogueDungeonNextLevel` and
+  `DoRoguelikeCardGachaByLua` answer -1, `GetRogueCellState` 0, and `TriggerRoguelikeCurseByLua`
+  triggers nothing.
+- **Why server-side:** no 7.2 client excel carries it: of the `Rogue*` and `Roguelike*` tables
+  in the pack and in AstaPS-Resource, none maps a stage level to its dungeon or a dungeon to its
+  card and curse pools, and no reference server loads it.
+- **Packets:**
+  - `PlayerEnterSceneNotify` (down, 27748, mapped): recorded right after
+    `RoguelikeSelectAvatarAndEnterDungeonReq` (9347) for level 1, or after a level's
+    `EnterRogueDungeonNextLevel` for the next. Its `scene_id`, 47001 to 47010, maps one to one to
+    `dungeon_id` 3017 to 3026 through `DungeonExcelConfigData.sceneId`.
+  - `EnterRoguelikeDungeonNotify` (down, unmapped in 7.2), usable only once its 7.2 command id is
+    recovered: sent on the same entries, with `stage_id`, `cur_level`, `dungeon_id`,
+    `dungeon_weight_config_id`, `revise_monster_level`, `refresh_cost_item_id`,
+    `refresh_cost_item_count` and `cell_info_map` (each cell's `cell_type`).
+  - `RoguelikeCardGachaNotify` (down, unmapped): `card_list` after a cell's card draw, for the
+    card pool of that cell type.
+  - `RoguelikeDungeonActivityDetailInfo` in `GetActivityInfoRsp` (down): the curse records after
+    a trap or shop curse.
+- **Derivation:** each recorded entry gives one `(stage, level) -> dungeon_id` from the mapped
+  `PlayerEnterSceneNotify` now, the stage and level being the ones the recorder entered; the row
+  id and `revise_level_id` wait on `EnterRoguelikeDungeonNotify`'s 7.2 command id. `weight`
+  needs enough entries per stage level to estimate the split. The card pool ids stay a guess
+  (only drawn cards show); the curse and gadget counts need many recordings per dungeon.
+- **Recoverable:** partial (dungeon ids now; row ids and revise levels once the notify is mapped;
+  weights, pools and counts estimates).
+- **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-roguelike-rogue-diary-bindings`.

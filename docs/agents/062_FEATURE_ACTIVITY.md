@@ -288,6 +288,10 @@ login, sends its `ActivityInfoNotify`. Until the world's first calendar arrives 
 `None`), `refresh` changes nothing: the fetch from multi lands after the login, and settling
 against an empty calendar would drop every record's progress. A record past its own `end` can
 stay `Open` that long, so the claim paths check the window as official `isOpening` does (below).
+The kinds' `on_login` hooks wait for it too, since a hook reading the calendar (a schedule's day
+index) would find no schedule: a login with no calendar runs none, and the first `apply_calendar`
+runs them for every player of the world after its refresh, past the records that refresh opened
+(their `on_start` just ran). Official reads its schedule config before any login.
 
 Runs: on `PlayerPhase::Login` (silent stage, no notifies), from `apply_calendar` and the calendar
 timer (notifies go out), and on 054's `DailyRefresh` event for the cond pass. When it runs
@@ -1093,6 +1097,163 @@ Tests:
   `a_record_without_a_stage_gets_the_lowest_at_login`,
   `a_record_without_a_stage_gets_the_lowest_at_the_daily_refresh`.
 
+### Fungus fighter (`fungus_fighter.rs`, agent, 053 batch 16)
+
+For 053's five fungus fighter names (the every-`ScriptLib` priority overrides this plan's
+no-per-activity-logic scope for calendar batches, orchestrator pick pending human review). A
+`KINDS` entry for `NEW_ACTIVITY_FUNGUS_FIGHTER` (3201; activities 2017 and 5098 in 7.2, only 2017
+has a `FungusBaseExcelConfigData` row), official `FungusFighterActivity` reduced to what the
+bindings read and what can write it. The maintainer-supplied 7.2 version dump has no command id
+for any fungus fighter request, only `EnterFungusFighterTrainingDungeonRsp` (8054), so official
+GM `FUNGUS_FIGHTER` and the training and plot entries become console commands (034), as for the
+effigy. The ids are unrecovered, not absent: 8054 means the 7.2 client sends
+`EnterFungusFighterTrainingDungeonReq`. Client recovery (009): verify from the 7.2 client binary
+the command ids of `EnterFungusFighterTrainingDungeonReq` (paired with Rsp 8054),
+`EnterFungusFighterPlotDungeonReq`, `FungusCultivateReq`, `FungusRenameReq` and
+`FungusFighterTrainingSelectFungusReq`; each one recovered moves its entry or runtime off the
+console.
+
+```rust
+// dungeon_context.rs: ActivityDungeon gains
+FungusFighter(FungusFighterDungeon),
+
+// fungus_fighter.rs
+/// Official `FungusFighterDungeonContext`, for both the training and the plot dungeons.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FungusFighterDungeon {
+    pub fungus_ids: Vec<u32>,
+    pub fungus_config_ids: Vec<u32>,
+    pub candidates: BTreeSet<u32>,
+    pub rand_index: u32,
+    pub monster_pool: Vec<u32>,
+    pub cur_round: u32,
+}
+pub(crate) const KIND: ActivityKind; // start, login, daily refresh, settle, detail
+/// Official `isFungusCaptured`: `None` when no fungus row captures as `monster_id`.
+pub fn is_captured(world: &World, player: Entity, activity: ActivityId, monster_id: MonsterId)
+    -> Option<bool>;
+/// Official `fungusCapture`, from the capture gallery's score update.
+pub fn capture(world: &mut World, player: Entity, monster_id: MonsterId) -> Result<(), Retcode>;
+/// Official GM `FUNGUS_FIGHTER CAPTURE` and `CULTIVATE` (by fungus id here).
+pub fn capture_by_gm(world: &mut World, player: Entity, fungus_id: u32) -> Result<(), Retcode>;
+pub fn cultivate_by_gm(world: &mut World, player: Entity, fungus_id: u32) -> Result<(), Retcode>;
+/// Official `enterFungusFighterTrainingDungeon`'s checks and `fillTrainingDungeonContext`.
+pub fn start_training(world: &World, player: Entity, dungeon_id: DungeonId)
+    -> Result<DungeonStart, Retcode>;
+/// Official `enterFungusFighterPlotDungeon`'s checks and context.
+pub fn start_plot(world: &World, player: Entity, dungeon_id: DungeonId, fungus_ids: Vec<u32>)
+    -> Result<DungeonStart, Retcode>;
+```
+
+State, in `ActivityRecord.detail` as `FungusFighterDetailBin` (this crate's `save.proto`), official
+`fungus_id_data_map_` and `capture_order_`:
+
+```proto
+message FungusFighterDetailBin {
+  repeated FungusBin fungus = 1;   // ascending id
+  uint32 capture_order = 2;
+}
+message FungusBin { uint32 id = 1; bool is_cultivate = 2; uint32 capture_order = 3; }
+```
+
+- Opening: `opening_of_type(.., FungusFighter)`. A camp, training stage or plot stage is open when
+  its row's `unlockDay` is at most the schedule's `schedule_day_index` (agent pick): official
+  opens them through `NEW_ACTIVITY_ACTION_OPEN_FUNGUS_FIGHTER_*` execs, server-only
+  (`079#fungus-fighter-opening-execs`).
+- Camp groups: each open camp's `groupLinkId` names a `GroupLinksBundleExcelConfigData` row (069's
+  `group_link_bundles`); its `groupList` is registered as dynamic groups at the bundle's
+  `reviseLevel`, `InitSuite::Keep`, each in its own scene (`WorldReads::group_scene`, scene 3 when
+  unknown), as the vintage kind does. Official registers the bundle through a server-only
+  `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE` exec and `PlayerGroupLinkComp::registerGroupBundle`,
+  which registers the same groups per scene; the camp's `unlockDay` stands in for the exec (agent
+  pick, as above). Registration is world runtime state, so `on_start`, `on_login` and
+  `on_daily_refresh` register every open camp again (046 skips a duplicate);
+  `on_settle` unregisters every camp's groups at once. Not built: the bundle itself (its map mark
+  and `GroupLinkChangeNotify`), left to the "Group link bundles" item under Tasks.
+- `on_daily_refresh` also sends the record's `ActivityInfoNotify`, as official `onDailyRefresh`'s
+  `notifyClientData`, so an online player sees the stages the new day opens.
+- `is_captured`: the `FungusExcelConfigData` row whose `captureMonsterId` is the monster, then
+  whether the record holds its id.
+- `capture`: no opening activity is `ACTIVITY_CLOSE`; no row for the monster, a camp not open or
+  no camp row is `FAIL`; a fungus already held is `SUCC` with nothing changed. Else the fungus is
+  held with the next capture order, then the record's `ActivityInfoNotify`. Not built: the
+  `FungusFighterCaptureFungusEvent` watcher event, the camp finish (its group link bundle, the
+  `FUNGUS_FIGHTER_FINISH_CAMP` cond, the camp's initial names).
+- `capture_by_gm`: as official, no camp check: an unknown fungus id is `FAIL`, a held one `SUCC`.
+  `cultivate_by_gm`: a fungus not held is `FAIL`, else `is_cultivate` (official takes a
+  `FungusCultivateExcelConfigData` id and step; the console takes the fungus id).
+- `start_training`: no opening activity `ACTIVITY_CLOSE`; no `FungusTrainingDungeonExcelConfigData`
+  row `FAIL`; a stage not open `FUNGUS_FIGHTER_TRAINING_DUNGEON_NOT_OPEN` (10414). The context's
+  `candidates` are the row's `validFungusIdList` entries held and cultivated (official
+  `isFungusValidForDungeon`), `cur_round` 1 when there is one, else 0; born at the dungeon's born
+  point. Not built: official's per-dungeon snapshot (written only by a round settle, which needs
+  the fungus select request), so every entry starts afresh.
+- `start_plot`: no opening activity `ACTIVITY_CLOSE`; no base row for the activity id, a list
+  whose length is not the base row's `fungusFighterTeamNum`, or no
+  `FungusPlotDungeonExcelConfigData` row `FAIL`; a stage not open
+  `FUNGUS_FIGHTER_PLOT_STAGE_NOT_OPEN` (10411). Each id in order: not in `validFungusIdList`
+  `FUNGUS_FIGHTER_FUNGUS_ID_CONFIG_NOT_VALID` (10412), no fungus row or a repeated id or
+  `configId` `FAIL`, neither cultivated nor in `lockedFungusIdList`
+  `FUNGUS_FIGHTER_FUNGUS_NOT_CULTIVATED` (10413). Every locked id must be picked, else `FAIL`. The
+  context keeps the ids and their `configId`s in the request's order.
+- `detail`: `FungusFighterDetailInfo` with every held fungus (`fungus_id`, `is_cultivate`,
+  `name_id` 0), every plot stage and training dungeon with its open state; no progress list.
+- Not built: cultivation and renaming, the training runtime (fungus select, backups, monster
+  spawning, round settle and score), coins, watchers and the capture gallery's settle notify.
+  Their requests stay stubbed, their command ids not in the maintainer-supplied 7.2 version dump.
+- Tests (`fungus_fighter.rs`): `capture_holds_a_fungus_of_an_open_camp_once`,
+  `capture_refuses_a_closed_camp_an_unknown_monster_or_no_activity`,
+  `is_captured_reads_the_record_by_capture_monster`, `gm_capture_skips_the_camp_and_cultivate_needs_a_held_fungus`,
+  `start_training_takes_the_held_cultivated_valid_fungus_as_candidates`,
+  `start_training_refuses_no_activity_an_unknown_dungeon_or_a_closed_stage`,
+  `start_plot_keeps_the_picked_fungus_and_their_config_ids`,
+  `start_plot_refuses_each_bad_pick_with_officials_retcode`, `the_detail_lists_held_fungus_and_stages`,
+  `the_open_camps_register_their_bundle_groups_until_settle`,
+  `the_daily_refresh_sends_the_newly_open_stages`.
+
+The capture gallery's score update needs world-play's gallery, world-group's members and this
+crate, so the game seam (`seam/fungus_fighter.rs`) registers 051's
+`GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind with an `init` that accepts and an `update_score`,
+official `FungusFighterCaptureGallery::updatePlayerScore`: the update's `group_id` and
+`config_id` (either missing `FAIL`), the active group in the gallery's scene and its monster of
+that config (else `FAIL`), then `capture` for the gallery owner with the monster's id. Official
+also refuses a caller other than the scene owner; the score update carries no caller, and the
+capture Lua starts the gallery for the owner only. Tests (`seam/fungus_fighter.rs`, the group
+and member lookups need a loaded group and stay an in-game check):
+`the_owner_captures_the_monster_while_the_activity_is_open`,
+`a_score_update_names_its_group_and_config_or_nothing`.
+### Roguelike dungeon and rogue diary (not built)
+
+For 053's eleven roguelike and rogue diary names (batch 17; human, 2026-11-21: every `ScriptLib`
+function; the orchestrator's banked answer lets calendar batches add per-activity logic). Neither
+kind is built and neither gets a `KINDS` entry: each official runtime stops on data no source
+holds or on requests 7.2 cannot send, so 053 binds the names on official's no-runtime path with
+`opening_of_type` alone (agent pick, pending review: no runtime nothing could construct).
+
+- `NEW_ACTIVITY_ROGUELIKE_DUNGEON` (2201, activity 2008, official `RoguelikeDungeonActivity`
+  with `RogueLikeDungeonRuntimeMgr` and `RoguelikeMiscMgr`). Its entry,
+  `RoguelikeSelectAvatarAndEnterDungeonReq` (7.2 command 9347), picks each level's dungeon with
+  `randomDungeonIdByStageAndLevel` from `RoguelikeDungeonWeightExcelConfig`, and
+  `constructDungeon` refuses without that row; the card pools, the curse pool and the trap and
+  guard counts come from the same table (`079#roguelike-dungeon-weights`). So no dungeon is ever
+  entered by the activity (official `DungeonScene::isEnterByRoguelikeActivity`, its
+  `RogueDungeonContext`) and the runtime is never valid. The readable 7.2 rows
+  (`RogueDungeonCellExcelConfigData`'s cells, `adjacencyCellList`, `mapCoordinate`,
+  `specialType` and `isInitCell`; `RogueStageExcelConfigData`; `RoguelikeCardExcelConfigData`'s
+  effect keys) stay unloaded until a runtime reads them (017). `RogueSequenceExcelConfigData`'s
+  cell type ranges and `RogueMonsterPoolExcelConfigData`'s pools are scrambled in 7.2 (client
+  recovery, 017). The request has no base response command, so it is not in `stubs.rs` either
+  and the 7.2 client gets no answer. Lent avatars (official `enterInitDungeonLevel`'s mirror
+  snapshots) wait on the entry.
+- `NEW_ACTIVITY_ROGUE_DIARY` (2704, activity 2013, official `RogueDiaryActivity` with
+  `RogueDiaryRuntimeMgr`). A play starts only through `StartRogueDiaryPlayReq` and
+  `EnterRogueDiaryDungeonReq`, neither with a 7.2 command id (009), and its rooms come from
+  `RogueDiaryRoundRoomExcelConfigData`'s room pools, scrambled in 7.2 (`CECKCOGFKKI`, client
+  recovery, 017). So no runtime ever runs: official `getIsRunning` is false, `getStageId` 0.
+- Not built, for both: their detail infos, stage records, coins, cards, runes, shikigami and
+  curses, the diary's rounds, rooms, tiredness, repair and revive, and every request (stubbed,
+  or unanswered where the base schema gives no response command).
+
 ### Stub rule for world-side activity play
 
 051 and 050 cite this rule for the world side of undesigned activities: activity gallery kinds,
@@ -1242,6 +1403,7 @@ settled.
 | `ExpeditionChallengeExcelConfigData` | present, 7 rows, named (`id`, `groupId`, `unlockTime`, `rewardId`) | the expedition kind's daily challenges |
 | `ActivityVintagePresentExcelConfigData` | present, 24 rows, named (`presentId`, `openOrder`, `openDay`, `groupIdList`, `rewardId`) | the vintage kind's presents |
 | `LuminanceStoneChallengeStageExcelConfigData` | present, 5 rows, named (`stageId`, `bundleID`, `dayIndex`) | the luminance kind's stage track |
+| `Fungus`, `FungusCamp`, `FungusBase`, `FungusTrainingDungeon`, `FungusPlotDungeon` excel | present, 10, 5, 1, 10 and 6 rows, named | the fungus fighter kind (`fungus_fighter.rs`) |
 | `Server/ActivitySchedule` | overlay, no source | pack calendar entries, read by multi (036) |
 | `SignInPeriod`, `SignInDay`, `SignInCond`, `OpActivity`, `BonusActivity` excel | present | not read; stubs |
 
@@ -1530,9 +1692,17 @@ entry, set through admin):
 - [x] `lantern_rite.rs`, `vintage.rs` and `luminance.rs`, three `KINDS` entries, as designed
   under "Lantern Rite, vintage presents and luminance stone stages"; 017's present and stage
   rows; tests first.
+- [x] `fungus_fighter.rs`, a `KINDS` entry, with the `FungusFighter` dungeon context and the
+  capture gallery kind in 032's seam, as designed under "Fungus fighter"; 017's fungus rows;
+  tests first.
+  - [ ] Cultivation, renaming, the training runtime, round settle and snapshots; stubbed until
+    their command ids are recovered from the 7.2 client (client recovery under "Fungus fighter").
 - [ ] Group link bundles (069's `group_link`): each kind registering its own bundles from its
   excel (official `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE` and per-kind classes), and the
   `GROUP_BUNDLE_FINISHED` cond reading 069's finished sets through the game seam.
+- [ ] The roguelike dungeon and rogue diary kinds, as described under "Roguelike dungeon and
+  rogue diary": the first waits on `079#roguelike-dungeon-weights`, the second on the 7.2
+  command ids of its start requests and its round room pool fields.
 
 ## Open questions
 
@@ -1678,6 +1848,13 @@ None.
   `LuminanceDetailBin` save messages, as designed under "Lantern Rite, vintage presents and
   luminance stone stages". Tests seen failing first. Not built: vintage hunting, camps and market,
   the rest of the Lantern Rite, and per-kind bundle registration (the checks use `grouplink`).
+- [11-22-2026] (04:16:06) For 053 batch 16 on `feat/script-fungus-fighter-bindings`:
+  `fungus_fighter.rs` (the `FUNGUS_FIGHTER` kind, its record detail, `capture`, the GM capture and
+  cultivate, `start_training`, `start_plot`, the detail lists) and `ActivityDungeon::FungusFighter`,
+  as designed under "Fungus fighter"; 032's seam registers the capture gallery kind and 034's
+  console drives the starts and the GM calls. Tests seen failing on `todo!()` first. Not built:
+  cultivation, renaming, the training runtime, round settle and snapshots (no 7.2 command for
+  their requests). In-game checks recorded unticked, not run.
 - [11-22-2026] (04:27:56) Review fixes on `feat/script-activity-bundle-play-bindings`: vintage
   stages send their open time, present groups register and unregister in their own scene, the
   seek present cond needs every stage it names, and a luminance record at stage 0 gets the lowest
@@ -1689,3 +1866,18 @@ None.
 - [11-22-2026] (04:36:32) Review fixes on `feat/script-multistage-char-amusement-bindings`:
   `start_char_amusement` refuses a stage whose first level has no trial avatars, and "Char
   amusement dungeons" notes that 5312 and 5313 load no group. Test changed first and seen failing.
+- [11-22-2026] (04:52:39) Review fixes on `feat/script-fungus-fighter-bindings`: open camps register their
+  `groupLinkId` bundle groups per scene at start, login and daily refresh and unregister at
+  settle (group 133301512 never loaded in-game), the daily refresh sends the info, and the client
+  recovery note for the five fungus fighter request ids. Tests seen failing first; two in-game
+  checks added, none run.
+- [11-22-2026] (05:17:50) In-game fix on `feat/script-fungus-fighter-bindings`: a relog onto a
+  fresh world ran the kinds' `on_login` before the world's calendar landed, so the fungus camps
+  read as closed and group 133301512 never registered. `on_login` hooks now wait for the first
+  calendar (`lifecycle::refresh_all`), and world-group logs each new dynamic registration at
+  debug. Test seen failing first; the existing camp check stays unticked, not run.
+- [11-22-2026] (04:50:12) Designed "Roguelike dungeon and rogue diary" for 053's batch 17: neither
+  kind is built (server-only dungeon weights, `079#roguelike-dungeon-weights`; the diary's start
+  requests have no 7.2 command id), so the bindings take official's no-runtime path.
+- [11-22-2026] (04:55:32) The test harness of `open-shen-script-feature-activity` gains a
+  `ROGUELIKE_DUNGEON` and a `ROGUE_DIARY` activity for 053's batch 17; this crate is unchanged.

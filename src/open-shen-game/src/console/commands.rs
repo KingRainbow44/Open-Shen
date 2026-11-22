@@ -258,16 +258,36 @@ pub fn stock() -> Vec<CommandSpec> {
             target: TargetRule::Online,
             kind: SpecKind::Custom(group_link),
         },
+        #[cfg(feature = "feature-home")]
+        CommandSpec {
+            name: "home",
+            aliases: &[],
+            usage: HOME_USAGE,
+            summary: "unlock a Serenitea Pot realm, the first one also creating the home",
+            node: Some("command.home"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(home),
+        },
     ];
     #[cfg(feature = "feature-activity")]
     specs.push(CommandSpec {
         name: "actdungeon",
         aliases: &[],
         usage: ACTDUNGEON_USAGE,
-        summary: "start an effigy, effigy challenge V2, channeller slab or char amusement dungeon",
+        summary: "start an effigy, effigy challenge V2, channeller slab, char amusement or fungus fighter dungeon",
         node: Some("command.actdungeon"),
         target: TargetRule::Online,
         kind: SpecKind::Custom(act_dungeon),
+    });
+    #[cfg(feature = "feature-activity")]
+    specs.push(CommandSpec {
+        name: "fungus",
+        aliases: &[],
+        usage: FUNGUS_USAGE,
+        summary: "capture or cultivate a fungus of the opening fungus fighter activity",
+        node: Some("command.fungus"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(fungus),
     });
     specs
 }
@@ -407,6 +427,32 @@ fn group_link(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
     }
 }
 
+#[cfg(feature = "feature-home")]
+const HOME_USAGE: &str = "home unlock_module <module_id>";
+
+/// Official GM `HOME UNLOCK_MODULE`: no module row check, and the first realm when none is.
+#[cfg(feature = "feature-home")]
+fn home(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    use open_shen_feature_home::unlock::unlock_module;
+
+    let module = home_arg(args)?;
+    unlock_module(world, player, module, false);
+    Ok(vec![format!("unlocked home module {}", module.0)])
+}
+
+#[cfg(feature = "feature-home")]
+fn home_arg(args: &[String]) -> Result<open_shen_feature_home::unlock::HomeModuleId, String> {
+    let usage = || format!("usage: {HOME_USAGE}");
+    let [action, module] = args else {
+        return Err(usage());
+    };
+    if !action.eq_ignore_ascii_case("unlock_module") {
+        return Err(usage());
+    }
+    let module = module.parse().map_err(|_| usage())?;
+    Ok(open_shen_feature_home::unlock::HomeModuleId(module))
+}
+
 const WEATHER_USAGE: &str = "weather sunny|cloudy|rain|thunderstorm|snow|mist|desert|clear";
 
 /// Official GM `WEATHER` with exact names; its forecast count is dropped, as no forecast runs.
@@ -442,17 +488,39 @@ fn climate_arg(args: &[String]) -> Result<Option<ClimateType>, String> {
 const ACTDUNGEON_USAGE: &str = "actdungeon effigy <challenge_id> <difficulty> [condition_id...] \
     | actdungeon effigy2 <level_id> <difficulty> [skill_no] \
     | actdungeon slab <dungeon_index> <difficulty> [condition_id...] \
-    | actdungeon amusement <stage_id>";
+    | actdungeon amusement <stage_id> \
+    | actdungeon fungus <dungeon_id> | actdungeon fungusplot <dungeon_id> <fungus_id...>";
 
 /// The start requests the client no longer sends: the same checks, then the entry with point 0.
 #[cfg(feature = "feature-activity")]
 fn act_dungeon(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    use open_shen_feature_activity::fungus_fighter::{start_plot, start_training};
+
+    let start = match fungus_dungeon_arg(args)? {
+        Some((dungeon, None)) => start_training(world, player, dungeon),
+        Some((dungeon, Some(fungus))) => start_plot(world, player, dungeon, fungus),
+        None => start_of(world, player, act_dungeon_arg(args)?)?,
+    };
+    let start = start.map_err(|retcode| format!("the activity refused: {retcode:?}"))?;
+    let dungeon = start.dungeon_id.0;
+    crate::seam::enter_activity_dungeon(world, player, start, PointId(0))
+        .map_err(|retcode| format!("cannot enter dungeon {dungeon}: {retcode:?}"))?;
+    Ok(vec![format!("entering dungeon {dungeon}")])
+}
+
+/// The effigy and slab starts; a fungus fighter context is no request `act_dungeon_arg` parses.
+#[cfg(feature = "feature-activity")]
+fn start_of(
+    world: &World,
+    player: Entity,
+    request: open_shen_feature_activity::ActivityDungeon,
+) -> Result<Result<open_shen_feature_activity::DungeonStart, open_shen_types::Retcode>, String> {
     use open_shen_feature_activity::ActivityDungeon;
     use open_shen_feature_activity::dungeon_context::{
         start_char_amusement, start_effigy, start_effigy_v2, start_slab_loop,
     };
 
-    let start = match act_dungeon_arg(args)? {
+    let start = match request {
         ActivityDungeon::Effigy {
             challenge_id,
             difficulty,
@@ -471,12 +539,77 @@ fn act_dungeon(world: &mut World, player: Entity, args: &[String]) -> Result<Vec
         ActivityDungeon::CharAmusement { stage_id } => {
             start_char_amusement(world, player, stage_id)
         }
+        ActivityDungeon::FungusFighter(_) => return Err(format!("usage: {ACTDUNGEON_USAGE}")),
     };
-    let start = start.map_err(|retcode| format!("the activity refused: {retcode:?}"))?;
-    let dungeon = start.dungeon_id.0;
-    crate::seam::enter_activity_dungeon(world, player, start, PointId(0))
-        .map_err(|retcode| format!("cannot enter dungeon {dungeon}: {retcode:?}"))?;
-    Ok(vec![format!("entering dungeon {dungeon}")])
+    Ok(start)
+}
+
+/// The dungeon and, for a plot dungeon, the picked fungus.
+#[cfg(feature = "feature-activity")]
+type FungusDungeonArg = (open_shen_types::DungeonId, Option<Vec<u32>>);
+
+/// `fungus <dungeon_id>` or `fungusplot <dungeon_id> <fungus_id...>`; `None` for another kind.
+#[cfg(feature = "feature-activity")]
+fn fungus_dungeon_arg(args: &[String]) -> Result<Option<FungusDungeonArg>, String> {
+    let plot = match args
+        .first()
+        .map(|kind| kind.to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("fungus") => false,
+        Some("fungusplot") => true,
+        _ => return Ok(None),
+    };
+    let text = |error: ArgError| error.to_string();
+    let mut reader = ArgReader::new(&args[1..]);
+    let dungeon = open_shen_types::DungeonId(reader.u32("dungeon_id").map_err(text)?);
+    if !plot {
+        reader.finish().map_err(text)?;
+        return Ok(Some((dungeon, None)));
+    }
+
+    let mut fungus = vec![reader.u32("fungus_id").map_err(text)?];
+    while reader.has_more() {
+        fungus.push(reader.u32("fungus_id").map_err(text)?);
+    }
+    Ok(Some((dungeon, Some(fungus))))
+}
+
+#[cfg(feature = "feature-activity")]
+const FUNGUS_USAGE: &str = "fungus capture|cultivate <fungus_id>";
+
+/// Official GM `FUNGUS_FIGHTER` `CAPTURE` and `CULTIVATE`, the latter by fungus id.
+#[cfg(feature = "feature-activity")]
+fn fungus(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    use open_shen_feature_activity::fungus_fighter::{capture_by_gm, cultivate_by_gm};
+
+    let (cultivate, id) = fungus_arg(args)?;
+    let (done, result) = match cultivate {
+        false => ("captured", capture_by_gm(world, player, id)),
+        true => ("cultivated", cultivate_by_gm(world, player, id)),
+    };
+    result.map_err(|retcode| format!("fungus {id} refused: {retcode:?}"))?;
+    Ok(vec![format!("{done} fungus {id}")])
+}
+
+/// Whether it cultivates, and the fungus id.
+#[cfg(feature = "feature-activity")]
+fn fungus_arg(args: &[String]) -> Result<(bool, u32), String> {
+    let usage = || format!("usage: {FUNGUS_USAGE}");
+    let [action, id, rest @ ..] = args else {
+        return Err(usage());
+    };
+    let cultivate = match action.to_ascii_lowercase().as_str() {
+        "capture" => false,
+        "cultivate" => true,
+        _ => return Err(usage()),
+    };
+    let mut reader = ArgReader::new(std::slice::from_ref(id));
+    let id = reader.u32("fungus_id").map_err(|error| error.to_string())?;
+    if !rest.is_empty() {
+        return Err(usage());
+    }
+    Ok((cultivate, id))
 }
 
 #[cfg(feature = "feature-activity")]
@@ -1472,6 +1605,62 @@ mod tests {
         ];
         for refused in bad {
             assert!(parse(refused).is_err(), "{refused}");
+        }
+
+        let fungus = |line: &str| fungus_dungeon_arg(&super::super::args::tokenize(line).unwrap());
+        let dungeon = open_shen_types::DungeonId;
+        assert_eq!(fungus("fungus 8101"), Ok(Some((dungeon(8101), None))));
+        let picks = Some(vec![1, 5, 9, 10]);
+        assert_eq!(
+            fungus("FungusPlot 8111 1 5 9 10"),
+            Ok(Some((dungeon(8111), picks)))
+        );
+        assert_eq!(fungus("effigy 1 3 22 66"), Ok(None));
+        assert_eq!(fungus(""), Ok(None));
+        for refused in [
+            "fungus",
+            "fungus 8101 1",
+            "fungusplot 8111",
+            "fungusplot 8111 x",
+        ] {
+            assert!(fungus(refused).is_err(), "{refused}");
+        }
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn fungus_parses_capture_and_cultivate_and_refuses_a_bad_line() {
+        let parse = |line: &str| fungus_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("capture 4"), Ok((false, 4)));
+        assert_eq!(parse("CULTIVATE 1"), Ok((true, 1)));
+        let usage = Err(format!("usage: {FUNGUS_USAGE}"));
+        for refused in ["", "rename 1", "capture", "4"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+        for refused in ["capture x", "cultivate 1 2"] {
+            assert!(parse(refused).is_err(), "{refused}");
+        }
+    }
+
+    #[cfg(feature = "feature-home")]
+    #[test]
+    fn home_takes_unlock_module_and_an_id() {
+        use open_shen_feature_home::unlock::HomeModuleId;
+
+        let parse = |line: &str| home_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("unlock_module 1"), Ok(HomeModuleId(1)));
+        assert_eq!(parse("UNLOCK_MODULE 4"), Ok(HomeModuleId(4)));
+        let usage = Err(format!("usage: {HOME_USAGE}"));
+        for refused in [
+            "",
+            "unlock_module",
+            "realm 1",
+            "unlock_module x",
+            "unlock_module 1 2",
+        ] {
+            assert_eq!(parse(refused), usage, "{refused}");
         }
     }
 

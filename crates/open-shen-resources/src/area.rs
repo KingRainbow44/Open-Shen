@@ -8,6 +8,7 @@ use tracing::{debug, warn};
 
 use crate::binout::ability_group::AbilityGroupTable;
 use crate::binout::gadget::GadgetConfigs;
+use crate::binout::scene_npc_born::NpcBornGroups;
 use crate::binout::scene_of_file;
 use crate::binout::scene_point::{ScenePointKind, ScenePoints};
 use crate::binout::scene_point_array::{PointArray, ScenePointArrays};
@@ -312,6 +313,8 @@ const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const SCENE_POINT_SUFFIX: &str = "_point.json";
 const WORLD_AREA_DIR: &str = "BinOutput/Scene/WorldArea";
 pub(crate) const WORLD_AREA_SUFFIX: &str = "_worldArea.json";
+const NPC_BORN_DIR: &str = "BinOutput/Scene/SceneNpcBorn";
+const NPC_BORN_SUFFIX: &str = "_npcborn.json";
 const POINT_ARRAY_DIR: &str = "BinOutput/Scene/PointArray";
 const POINT_ARRAY_SUFFIX: &str = "_point_array.json";
 const ROUTE_DIR: &str = "BinOutput/LevelDesign/Routes";
@@ -613,6 +616,8 @@ pub struct SceneTables {
     pub world_area_shapes: HashMap<SceneId, WorldAreaShapes>,
     /// The 7.1-era set; empty when the pack has no `BinOutput/Scene/PointArray`.
     pub point_arrays: ScenePointArrays,
+    /// Empty when the pack has no `BinOutput/Scene/SceneNpcBorn`.
+    pub npc_born: HashMap<SceneId, NpcBornGroups>,
     /// Empty when the pack has no `BinOutput/LevelDesign/Routes`.
     pub routes: SceneRoutes,
     /// Empty when the pack has no `Scripts/Scene`.
@@ -1491,6 +1496,7 @@ impl SceneTables {
         debug!("{SCENE_POINT_DIR}: {other} points of a type the server does not implement");
         let world_area_shapes = world_area_shapes(&mut load);
         let point_arrays = point_arrays(&mut load);
+        let npc_born = npc_born(&mut load);
         let routes = routes(&mut load);
         let weather_areas = scene_files(&mut load, WEATHER_AREA_SUFFIX);
         let mut environment_zones: HashMap<SceneId, EnvironmentZones> =
@@ -1516,6 +1522,7 @@ impl SceneTables {
             world_levels,
             world_area_shapes,
             point_arrays,
+            npc_born,
             routes,
             weather_areas,
             environment_zones,
@@ -1656,6 +1663,27 @@ fn scene_files<T: DeserializeOwned>(load: &mut AreaLoad, suffix: &str) -> HashMa
     }
 
     files
+}
+
+fn npc_born(load: &mut AreaLoad) -> HashMap<SceneId, NpcBornGroups> {
+    if !load.pack.exists(NPC_BORN_DIR) {
+        debug!("{NPC_BORN_DIR}: not in the pack, no NPCs of script-less groups");
+        return HashMap::new();
+    }
+    let files = read_dir::<NpcBornGroups>(load.pack, NPC_BORN_DIR).unwrap_or_else(|errors| {
+        load.errors.extend(errors);
+        Vec::new()
+    });
+    let mut born = HashMap::with_capacity(files.len());
+    for (name, file) in files {
+        match scene_of_file(&name, NPC_BORN_SUFFIX) {
+            Some(scene) => {
+                born.insert(scene, file);
+            }
+            None => warn!("{NPC_BORN_DIR}/{name}: not scene<N>_npcborn.json, skipped"),
+        }
+    }
+    born
 }
 
 fn point_arrays(load: &mut AreaLoad) -> ScenePointArrays {

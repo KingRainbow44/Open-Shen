@@ -6,6 +6,7 @@ pub mod dungeon_context;
 pub mod event;
 pub mod exhibition;
 pub mod expedition;
+pub mod fungus_fighter;
 mod handlers;
 pub mod ids;
 pub mod index;
