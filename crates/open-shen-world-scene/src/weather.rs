@@ -269,9 +269,10 @@ pub fn climate_at(
     pos: Vec3,
     cell: MeshCell,
     areas: &WeatherAreas,
+    forced: Option<&ForcedClimates>,
 ) -> ClimateType {
     weather_area_at(tables, scene, pos, cell, areas, None)
-        .map_or(ClimateType::NONE, default_climate)
+        .map_or(ClimateType::NONE, |row| row_climate(row, forced))
 }
 
 /// Official `findWeatherAreaByPosition`: the open height area's row; a plain area in a border
@@ -458,14 +459,17 @@ fn update_current_weather(world: &mut World, player: Entity, area: Option<Weathe
     notify_weather(world, player);
 }
 
-/// The forced climate, else the row's default.
 fn area_climate(world: &World, area: WeatherAreaId) -> ClimateType {
-    let forced = world.get_resource::<ForcedClimates>();
-    if let Some(&forced) = forced.and_then(|forced| forced.0.get(&area)) {
-        return forced;
-    }
     let row = world.resource::<GameData>().0.scene().weathers.get(area.0);
-    row.map_or(ClimateType::NONE, default_climate)
+    let forced = world.get_resource::<ForcedClimates>();
+    row.map_or(ClimateType::NONE, |row| row_climate(row, forced))
+}
+
+/// The forced climate, else the row's default.
+fn row_climate(row: &WeatherRow, forced: Option<&ForcedClimates>) -> ClimateType {
+    let area = WeatherAreaId(row.area_id);
+    let forced = forced.and_then(|forced| forced.0.get(&area).copied());
+    forced.unwrap_or_else(|| default_climate(row))
 }
 
 fn notify_weather(world: &mut World, player: Entity) {
@@ -881,6 +885,7 @@ mod tests {
             Vec3::new(x, y, z),
             cell(low(x), low(z)),
             areas,
+            None,
         )
     }
 
@@ -910,8 +915,26 @@ mod tests {
             Vec3::new(50.0, 0.0, 50.0),
             cell(40.0, 40.0),
             &areas(&[1], &[]),
+            None,
         );
         assert_eq!(other, ClimateType::NONE);
+    }
+
+    #[test]
+    fn a_forced_climate_replaces_the_default_of_its_height_area_only() {
+        let areas_ = vec![area(1, 0.0, 100.0), area(2, 100.0, 200.0)];
+        let rows = vec![row(1, 1, "CLIMATE_SUNNY", 1), row(2, 2, "CLIMATE_SUNNY", 1)];
+        let tables = tables(areas_, rows);
+        let defaults = WeatherAreas::default().init(&tables, SCENE);
+        let forced = ForcedClimates([(WeatherAreaId(1), RAIN)].into());
+        let forced_at = |at: f32| {
+            let low = (at / 20.0).floor() * 20.0;
+            let (pos, cell) = (Vec3::new(at, 0.0, at), cell(low, low));
+            climate_at(&tables, SCENE, pos, cell, &defaults, Some(&forced))
+        };
+
+        assert_eq!(forced_at(50.0), RAIN);
+        assert_eq!(forced_at(150.0), SUNNY);
     }
 
     #[test]
