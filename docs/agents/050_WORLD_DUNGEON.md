@@ -883,10 +883,12 @@ pub fn dungeon_exists(data: &ResourcePack, scene_id: SceneId, point_id: PointId,
   reset. Ours refuses them there with `RETCODE_NOT_FOUND_CONFIG` until the leg is built.
 - The seam (032's `dungeon.rs`) calls it before `dungeon_records::check_enter`, with the
   requester's own `QuestBook` (official `this->player_`, not the world owner), its
-  `ScenePresence` scene (none is official's null scene, `RETCODE_FAIL`) and 057's
-  `dungeon_records::week_day`; false is `RETCODE_NOT_FOUND_CONFIG`, as official. Only the
-  request runs it: the `EnterDungeon` intent and activity starts enter as before, as official's
-  other callers of `enterDungeon` skip it.
+  `ScenePresence` scene and 057's `dungeon_records::week_day`; false is
+  `RETCODE_NOT_FOUND_CONFIG`, as official. Before it, as official `onPlayerEnterDungeonReq`: no
+  `ScenePresence` is `RETCODE_NOT_IN_SELF_SCENE` (a null current scene), a dungeon without a
+  row `RETCODE_FAIL` (`findDungeonExcelConfig`). Official's `isBanGeneralEnterDungeon` refusal
+  between the two is not built. Only the request runs it: the `EnterDungeon` intent and
+  activity starts enter as before, as official's other callers of `enterDungeon` skip it.
 - Tests: fixture entrances (a listed dungeon, an unlisted one, a dungeon without a row, a daily
   domain on and off its day, a live and a finished quest's dungeon, a live quest at a non-entrance
   point, point 0, another scene); `tests/pack.rs` (scene 3 point 42 takes 5008 and refuses 5256;
@@ -1376,3 +1378,9 @@ None.
   lists roster 1's weekly pool there (dungeons 110-125, empty only in pools 4-6). Tests in
   `entry.rs` and `tests/pack.rs`, seen failing first. Seam 101's quest domain check is unticked,
   as its entry now runs the new check. Not run in-game.
+- [11-22-2026] (16:00:30) Review fixes on `fix/world-dungeon-check-exists`: the seam answers a
+  request without a `ScenePresence` with `NOT_IN_SELF_SCENE` and a dungeon without a row with
+  `FAIL` before `dungeon_exists`, as official `onPlayerEnterDungeonReq`; the roster point claim is
+  corrected and the roster task names `dungeon_exists`'s roster leg; the seam's in-game check
+  states adventure rank 25. Tests `an_entry_from_no_scene_is_not_in_self_scene` and
+  `an_entry_to_a_dungeon_without_a_row_fails_before_the_existence_check`, seen failing first.
