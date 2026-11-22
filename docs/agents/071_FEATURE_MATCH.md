@@ -523,9 +523,12 @@ built for want of their owners in the game: the `StartMatchedPlay` and `RunDraft
 
 Tests in `multi/matching.rs`: `a_start_becomes_a_unit_of_its_target_with_the_host_first`,
 `each_target_maps_to_its_match_kind_and_id`, `every_remove_reason_maps_to_its_bin`,
-`an_added_unit_starts_with_its_estimate_and_a_refusal_fails`,
-`a_broker_error_is_a_failure_in_every_reply`, `each_match_result_becomes_its_match_event`,
-`a_push_without_an_event_or_with_a_started_event_is_dropped`; in `seam/facts.rs`:
+`an_added_unit_starts_with_its_estimate`, `a_refused_add_fails_with_multis_retcode`,
+`a_broker_error_is_a_failure_in_every_reply`,
+`a_cancel_multi_held_no_unit_for_answers_its_retcode`, `a_successful_confirm_is_confirmed`, one
+test per pushed event kind (`a_host_push_is_the_host_event` to
+`a_requeue_push_is_the_requeued_event`), `a_push_without_an_event_is_dropped`,
+`a_started_push_is_dropped`, `a_removal_without_a_reason_is_dropped`; in `seam/facts.rs`:
 `match_facts_list_the_host_first_then_by_uid`, `a_home_has_no_match_host`.
 
 ## Persistence
@@ -661,27 +664,20 @@ Unit tests:
 
 In-game checks (need 037, 033 and 050):
 
-- [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` gets a cmd id and the game executes
-  `StartMatch` and `CancelMatch` (none of them exists yet): at a domain entrance choose co-op
-  matching; the matching banner with an estimate shows. Cancel; the banner disappears.
-- [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` and `PlayerConfirmMatchReq` get cmd
-  ids and the game executes `StartMatch` and `ConfirmMatch` (none of them exists yet): two accounts
-  match the same domain; the single player sees the confirm prompt and accepts; the guest loads
-  into the host's world, the host opens the domain team at the entrance and both enter together.
-- [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` and `PlayerConfirmMatchReq` get cmd
-  ids and the game executes `StartMatch` and `ConfirmMatch` (none of them exists yet): as the
-  guest, decline the confirm prompt; the prompt closes and the host's banner keeps matching.
-- [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` gets a cmd id and the game executes
-  `StartMatch` and `CancelMatch` (none of them exists yet): a host with one guest in the world
-  invites the guest to the domain team while still matching; the matching banner disappears and the
-  team prompt shows.
-- [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` gets a cmd id and the game executes
-  `StartMatch` and `CancelMatch` (none of them exists yet): start co-op matching for a domain with
-  the world set to "enter after apply"; the co-op setting shows "enter freely" while matching and
-  "enter after apply" after cancelling. Start card game matching; the setting does not change.
-- [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` and `PlayerConfirmMatchReq` get cmd
-  ids and the game executes `StartMatch` and `ConfirmMatch` and 074's `check_can_match` (none of
-  them exists yet): two accounts with valid decks start card game matching; both see the confirm
+- [ ] **In-game:** at a domain entrance choose co-op matching; the matching banner with an estimate
+  shows. Cancel; the banner disappears.
+- [ ] **In-game:** two accounts match the same domain; the single player sees the confirm prompt and
+  accepts; the guest loads into the host's world, the host opens the domain team at the entrance and
+  both enter together.
+- [ ] **In-game:** as the guest, decline the confirm prompt; the prompt closes and the host's banner
+  keeps matching.
+- [ ] **In-game:** a host with one guest in the world invites the guest to the domain team while
+  still matching; the matching banner disappears and the team prompt shows.
+- [ ] **In-game:** start co-op matching for a domain with the world set to "enter after apply"; the
+  co-op setting shows "enter freely" while matching and "enter after apply" after cancelling. Start
+  card game matching; the setting does not change.
+- [ ] **In-game:** blocked until the game calls 074's `check_can_match` (it refuses a card game
+  start until then): two accounts with valid decks start card game matching; both see the confirm
   prompt, both accept, and both load into one duel table.
 - [ ] **In-game:** as host with a guest in the world, start a draft-based event at its NPC; the
   guest gets the invite, both confirm twice, and the result shows (a failure notice while the
@@ -737,7 +733,7 @@ In-game checks (need 037, 033 and 050):
 - [ ] Draft: move the players to the draft positions at the invite all-agree, before the second
   round, as official `onGuestReplyDraftInvite`'s `transferPlayerToDraftPos`.
 - [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
-- [ ] Game glue: register the plugin, the `MatchFacts` writer, the match intent executors over
+- [x] Game glue: register the plugin, the `MatchFacts` writer, the match intent executors over
   `ServerCalls`, the `match.result` subscription and the member and candidate team routes.
 - [ ] Executors for `StartMatchedPlay` and `RunDraftExec`, with 051 and 062 in the game; a card
   game start through 074's `check_can_match` and deck.
@@ -783,3 +779,8 @@ None.
   `PlayerStartMatchReq` on 20106 and `PlayerConfirmMatchReq` on 8928, both mapped with their
   fields. `PlayerGetForceQuitBanInfoReq` stays unrecovered (two candidate classes, 009 Progress).
   The in-game checks above now wait only on the game executing the match intents.
+- [11-22-2026] (17:08:17) On `feat/game-match-button`: the game glue, test-first: the plugin in
+  `stock_plugins`, `MatchFacts` from the seam's fact refresh, the five match intents over
+  `ServerCalls` on the region partition, `match.result` into `on_match_event` and the member and
+  candidate team routes. A card game start is refused until 074 is in the game. The match
+  in-game checks are no longer blocked, the card game one excepted.
