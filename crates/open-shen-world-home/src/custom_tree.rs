@@ -194,7 +194,11 @@ mod tests {
         let base = node(-1, BASE_PLAIN, "Base");
 
         let unknown_slot = check(&[base.clone(), node(-1, FLOWER, "Nowhere")]);
-        let twice = check(&[base, node(-1, FLOWER, "Flower1"), node(-1, FLOWER, "Flower1")]);
+        let twice = check(&[
+            base,
+            node(-1, FLOWER, "Flower1"),
+            node(-1, FLOWER, "Flower1"),
+        ]);
 
         assert_eq!(unknown_slot, None);
         assert_eq!(twice, None);

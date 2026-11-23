@@ -206,7 +206,10 @@ mod tests {
         }"#]);
         let slots = configs.custom_slots("FlowerPot").unwrap();
         assert_eq!(
-            slots.iter().map(|(name, id)| (name.as_str(), *id)).collect::<Vec<_>>(),
+            slots
+                .iter()
+                .map(|(name, id)| (name.as_str(), *id))
+                .collect::<Vec<_>>(),
             [("Flower1", 1), ("Flower2", 2)]
         );
         assert!(configs.custom_slots("Plain").is_none());

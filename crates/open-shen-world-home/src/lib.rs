@@ -26,8 +26,8 @@ use open_shen_ecs::prelude::*;
 
 pub use error::{ArrangementError, HomeError};
 pub use events::{
-    HomeArrangementChanged, HomeComfortChanged, HomeLevelChanged, HomeOwnerLeft,
-    HomeShopRefreshed, HomeVisitorEntered, HomeVisitorKicked, HomeVisitorLeft, ModuleComfort,
+    HomeArrangementChanged, HomeComfortChanged, HomeLevelChanged, HomeOwnerLeft, HomeShopRefreshed,
+    HomeVisitorEntered, HomeVisitorKicked, HomeVisitorLeft, ModuleComfort,
 };
 pub use handlers::{notify_after_init, notify_field};
 pub use root::{
