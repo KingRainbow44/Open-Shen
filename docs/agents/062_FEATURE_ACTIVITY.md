@@ -1345,9 +1345,10 @@ message LanternRiteDetailBin {
   `group_bundle::register`, which skips a bundle held or finished under the activity.
 - `on_bundle_finished`, official `onGroupBundleFinishEvent`: a bundle of no stage's land or sea
   list, of a stage not open, or already recorded is ignored (logged). Otherwise it is recorded;
-  when that finishes the stage, the stage registers again (its score challenges now unlocked);
-  the record's info is sent. The recheck after the hook moves the conds and opens the next stage
-  when its cond now holds.
+  when that finishes the stage, the stage registers again (its score challenges now unlocked)
+  and the next stage opens there when its cond now holds, so the one info sent next carries it
+  and the recheck after the hook (moving the conds) finds nothing to open or send (official
+  `onGroupBundleFinishEvent` notifies once).
 - `cond`: `FINISH_SALVAGE_STAGE` with param 0 a stage id reads that stage's finish; a stage
   without a row, or no param, reads false.
 - `detail`, official `LanternRiteActivity::toClient`'s salvage half: every stage by id with
@@ -2645,3 +2646,11 @@ None.
   another name). The two absent tabs are then 5107 and 5099, not looked into here. The live
   `set` sent nothing because 5357 was already in the calendar since the previous login. The tab
   check is recorded unticked on `handlers.rs`.
+||||||| 29cf90410
+- [11-23-2026] (08:09:04) Integration M review fixes, on `fix/game-integration-m-review`: a
+  bundle that finished a stage opened the next stage only in the recheck's `on_conds_rechecked`,
+  which sent a second `ActivityInfoNotify` right after the hook's own; `on_bundle_finished` now
+  opens due stages itself before its one send, pinned in
+  `finishing_a_stages_land_and_sea_bundles_registers_its_challenges_and_opens_the_next`, seen
+  failing (two sends) without the new open first. The
+  `open_due_stages` doc comment drops its plan anchor. Not run in-game.

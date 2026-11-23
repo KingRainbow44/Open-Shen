@@ -189,7 +189,7 @@ pub(crate) fn level_cond(world: &World, player: Entity, params: [u32; 2]) -> boo
         .is_some_and(|progress| progress.level >= params[0])
 }
 
-/// Adds `exp` once the level's open state is open, then tells the client and rechecks the states.
+/// Adds `exp` once the level's open state is open; official runs the level-up before the notify.
 pub(crate) fn gain_exp(world: &mut World, player: Entity, uid: Uid, exp: u32) {
     if !is_open(world, player, LEVEL_OPEN_STATE) {
         debug!("{uid} dropped {exp} card game exp: the level is not open");
@@ -212,8 +212,8 @@ pub(crate) fn gain_exp(world: &mut World, player: Entity, uid: Uid, exp: u32) {
 
     let notify = growth_notify(&progress);
     world.entity_mut(player).insert(progress);
-    send(world, Recipient::Player(uid), notify);
     after_gain(world, player, uid, &gain);
+    send(world, Recipient::Player(uid), notify);
 }
 
 /// Official `onFinishParentQuestEvent`: a lock's quest done lets the held level go up.
@@ -243,10 +243,10 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
 
     let notify = growth_notify(&progress);
     world.entity_mut(player).insert(progress);
+    after_gain(world, player, event.uid, &gain);
     if !gain.levels.is_empty() {
         send(world, Recipient::Player(event.uid), notify);
     }
-    after_gain(world, player, event.uid, &gain);
 }
 
 /// Official `isParentQuestOnceFinished`.
@@ -287,8 +287,8 @@ fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
     if crate::unlock_slots(world, player) {
         crate::send_deck_data(world, player, uid);
     }
-    crate::week::on_level_up(world, player, uid);
     unlock::on_level_up(world, player, uid);
+    crate::week::on_level_up(world, player, uid);
     open_state::recheck(world, player, CondKind::GcgLevel);
 }
 

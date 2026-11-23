@@ -199,6 +199,13 @@ impl StartRequest {
             Self::CheckReward(req) => GameId(req.level_id),
         }
     }
+
+    pub fn config_id(&self) -> u32 {
+        match self {
+            Self::Challenge(req) => req.config_id,
+            Self::CheckReward(req) => req.config_id,
+        }
+    }
 }
 
 /// Runtime only: official keeps the last rename per session, not per deck.

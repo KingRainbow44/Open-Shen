@@ -83,11 +83,8 @@ and info hooks, and the moderation callout.
   - [x] **In-game:** leave dungeon 5311 from its exit; back in the world the party is your own
     team again and the trial avatars are gone from the character list.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
-  learned recipe `WorldReads`; with world-ability, `AbilityCookRequested` to `cook::ability_cook`,
-  a refusal logged at `debug!`.
-  - [ ] **In-game:** fill Escoffier's cook progress with her elemental skill until the dish is
-    asked for; the server log shows the ability cook refusal for avatar 10000112 (068's rule is
-    not recovered), and no `AbilityInvocationFailNotify` reaches the client.
+  learned recipe `WorldReads`. world-ability's `AbilityCookRequested` is not routed: the cook
+  request alone grants Escoffier's dish.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler (first official's
   `NOT_IN_SELF_SCENE` without a scene and `FAIL` for a dungeon without a row, then world-dungeon's
   `entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene and own

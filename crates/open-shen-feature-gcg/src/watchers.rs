@@ -182,8 +182,13 @@ fn hard_boss_now(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
 
 fn hard_character_now(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
     let tavern = cx.world.get::<GcgTavern>(cx.player)?;
+    let challenges = cx.world.get::<GcgChallenges>(cx.player)?;
     let data = cx.world.resource::<GameData>();
-    Some(Step::Max(hard_tavern_levels(tavern, data.0.gcg())))
+    Some(Step::Max(hard_tavern_levels(
+        tavern,
+        challenges,
+        data.0.gcg(),
+    )))
 }
 
 fn deck_count(cx: &Cx, count: impl Fn(&GcgDeckSystem, &GcgTables) -> u32) -> Option<Step> {
@@ -262,26 +267,29 @@ fn world_stars(ch: &GcgChallenges, tables: &GcgTables) -> u32 {
     stars
 }
 
-/// Official `getFinishSpecifiedDifficultyBossChallengeNum`: bosses holding that level.
+/// Official `getFinishSpecifiedDifficultyBossChallengeNum`: bosses holding that level, won once.
 fn boss_levels(ch: &GcgChallenges, tables: &GcgTables, difficulty: Difficulty) -> u32 {
     let holding = ch.boss_unlocked.iter().filter(|(boss, levels)| {
         let Some(row) = tables.boss_levels.get(**boss) else {
             return false;
         };
         let level = match difficulty {
-            Difficulty::Normal => row.normal_level_id,
-            Difficulty::Hard => row.hard_level_id,
+            Difficulty::Normal => GameId(row.normal_level_id),
+            Difficulty::Hard => GameId(row.hard_level_id),
         };
-        levels.contains(&GameId(level))
+        levels.contains(&level) && ch.finished.contains_key(&level)
     });
     saturating_len(holding.count())
 }
 
-/// Official `getFinishSpecifiedDifficultyCharacterChallengeNum` for the hard level.
-fn hard_tavern_levels(tavern: &GcgTavern, tables: &GcgTables) -> u32 {
+/// Official `getFinishSpecifiedDifficultyCharacterChallengeNum` for the hard level, won once.
+fn hard_tavern_levels(tavern: &GcgTavern, ch: &GcgChallenges, tables: &GcgTables) -> u32 {
     let holding = tavern.characters.iter().filter(|(character, levels)| {
-        let row = tables.character_levels.get(**character);
-        row.is_some_and(|row| levels.contains(&GameId(row.hard_level_id)))
+        let Some(row) = tables.character_levels.get(**character) else {
+            return false;
+        };
+        let level = GameId(row.hard_level_id);
+        levels.contains(&level) && ch.finished.contains_key(&level)
     });
     saturating_len(holding.count())
 }
@@ -395,6 +403,8 @@ mod tests {
     fn boss_and_tavern_counts_look_for_their_difficultys_level() {
         let mut ch = GcgChallenges::default();
         ch.boss_unlocked.insert(2, BTreeSet::from([GameId(2101)]));
+        ch.finished.insert(GameId(2101), BTreeSet::new());
+        ch.finished.insert(GameId(3104), BTreeSet::new());
         let mut tavern = GcgTavern::default();
         tavern
             .characters
@@ -402,7 +412,21 @@ mod tests {
 
         assert_eq!(boss_levels(&ch, &tables(), Difficulty::Normal), 1);
         assert_eq!(boss_levels(&ch, &tables(), Difficulty::Hard), 0);
-        assert_eq!(hard_tavern_levels(&tavern, &tables()), 1);
+        assert_eq!(hard_tavern_levels(&tavern, &ch, &tables()), 1);
+    }
+
+    #[test]
+    fn an_unlocked_level_never_won_counts_for_no_boss_or_tavern_watcher() {
+        let mut ch = GcgChallenges::default();
+        let both = BTreeSet::from([GameId(2101), GameId(2102)]);
+        ch.boss_unlocked.insert(2, both);
+        ch.finished.insert(GameId(2101), BTreeSet::new());
+        let mut tavern = GcgTavern::default();
+        tavern.characters.insert(3, BTreeSet::from([GameId(3104)]));
+
+        assert_eq!(boss_levels(&ch, &tables(), Difficulty::Normal), 1);
+        assert_eq!(boss_levels(&ch, &tables(), Difficulty::Hard), 0);
+        assert_eq!(hard_tavern_levels(&tavern, &ch, &tables()), 0);
     }
 
     #[test]

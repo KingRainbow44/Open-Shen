@@ -8,7 +8,7 @@ use tracing::debug;
 use crate::exec::actions::top_owner;
 use crate::exec::{ExecCtx, ExecError};
 
-/// `RequestEscoffierFood` reached the server; the seam hands it to craft's `ability_cook`.
+/// `RequestEscoffierFood` reached the server; it grants nothing, the cook request does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AbilityCookRequested {
     pub uid: Uid,

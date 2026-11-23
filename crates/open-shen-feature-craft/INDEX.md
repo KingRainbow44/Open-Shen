@@ -35,11 +35,12 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
     at the cooking pot three times; the target completes.
 - `src/cook.rs`: `Cooking`, `PlayerCookReq` (open state 9, auto quality, specialty replacement,
   extra dishes, proficiency), `PlayerCookArgsReq`, `CookDataNotify`, and `ability_cook`, which
-  answers `FAIL`, reached by `AvatarEscoffierSkillCookReq` (`on_escoffier_cook`).
+  answers `FAIL` (`CAN_NOT_FIND_AVATAR` for an avatar the player lacks), reached only by
+  `AvatarEscoffierSkillCookReq` (`on_escoffier_cook`).
   - [ ] **In-game:** with Escoffier in the team, hold her elemental skill until its cook progress
-    fills; the gate log shows `AvatarEscoffierSkillCookReq` (2787) answered by
-    `AvatarEscoffierSkillCookRsp` (2713), no dish arrives, and the server log shows the ability
-    cook refusal for avatar 10000112.
+    fills, the first hold since the server started; the gate log shows
+    `AvatarEscoffierSkillCookReq` (2787) answered by `AvatarEscoffierSkillCookRsp` (2713), no
+    dish arrives, and the server log shows the ability cook refusal for avatar 10000112.
   - [ ] **In-game:** run `openstate 9 1`, `give 100064 4`, `give 100012 4` and
     `tp 2683 200 -1642 3` (scene 3, Mondstadt); at the cooking pot by the Good Hunter, cook Sweet
     Madame manually and hit the perfect zone; the dish arrives, proficiency rises by one and 2

@@ -35,8 +35,7 @@ authorities read.
     the bag holds one fewer after each throw.
   - [ ] **In-game:** capturing packets, hold Escoffier's elemental skill until her cook progress
     reaches 150; an `AbilityInvocationsNotify` entry for her pot's `RequestEscoffierFood` site
-    reaches the server, and once the seam routes `AbilityCookRequested` the server log has the
-    "ability cook for avatar" line naming her.
+    reaches the server.
   - [ ] **In-game:** capturing packets, use Columbina's elemental burst, then have a co-op guest
     join while its field is up; the host receives an `EntityTagChangeNotify` when the tag is
     added, the field entity in the guest's `SceneEntityAppearNotify` carries `tag_list`
