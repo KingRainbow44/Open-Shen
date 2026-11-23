@@ -9,6 +9,7 @@ mod effigy;
 mod exhibition;
 mod expedition;
 mod find_hilichurl;
+mod fleur_fair;
 mod fungus_fighter;
 mod graven;
 mod hide_and_seek;
@@ -59,6 +60,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
             exhibition::install(lua, &lib)?;
             expedition::install(lua, &lib)?;
             find_hilichurl::install(lua, &lib)?;
+            fleur_fair::install(lua, &lib)?;
             fungus_fighter::install(lua, &lib)?;
             graven::install(lua, &lib)?;
             hide_and_seek::install(lua, &lib)?;

@@ -37,8 +37,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         lib,
         "GetFleurFairMultistagePlayGalleryTempValue",
         no_fleur_fair_play::<OrZero>,
-    )?;
-    bind(lua, lib, "GetFleurFairDungeonSectionId", section_id)
+    )
 }
 
 /// Official `findPlay<FleurFairMultistagePlay>`; the kind is not built, so nothing is found.
@@ -47,11 +46,6 @@ fn no_fleur_fair_play<R: Ret>(_: &mut ScriptCx, _: MultiValue) -> Result<R, Scri
         name: "play_index",
         message: "no fleur fair play: the kind is not built".to_owned(),
     })
-}
-
-/// No section ever opens: the activity's open section execs are server-only.
-fn section_id(_: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
-    Ok(OrZero(0))
 }
 
 #[cfg(test)]
@@ -76,17 +70,5 @@ mod tests {
 
         let expected = ["-1", "0", "-1", "-1", "0", "-1", "0"];
         assert_eq!(harness.call(), expected);
-    }
-
-    #[test]
-    fn the_fleur_fair_section_is_0_in_and_out_of_a_dungeon() {
-        let mut harness =
-            Harness::new("Record(context, ScriptLib.GetFleurFairDungeonSectionId(context))");
-
-        let open_world = harness.call();
-        harness.make_dungeon();
-
-        assert_eq!(open_world, ["0"]);
-        assert_eq!(harness.call(), ["0"]);
     }
 }
