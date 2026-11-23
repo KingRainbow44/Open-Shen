@@ -113,6 +113,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   would recover `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`).
 - [11-22-2026] (18:19:34) A dated line under the post-3.4 quest types entry: the mirror team
   unlocks are unrecovered too (059, `fix/player-quest-mirror-team-review`).
+- [11-22-2026] (20:58:12) A dated line under the gacha banners entry: the Curated Grasscutter
+  rows (063, `feat/feature-gacha-permanent-banners`).
 
 ## Entries
 
@@ -928,6 +930,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for banner rows and token drops; pools and probability rules partial,
   checked against the published rates.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-22-2026] (20:58:12) Curated from Grasscutter (`Banners.tsj`, `GachaBanner.java` and
+  `GachaSystem.java` at `f373827a83d3e688fd3c6afb1e1c3759ca1d61c9`), not official: the pack
+  repository's 7.2.0 overlay seeds `GachaBanner` rows `16` (Beginners' Wish, permanent schedule
+  `803`), `22` (Wanderlust Invocation, permanent schedule `893`) and `19` (the 1.0 Venti banner, an
+  operator calendar entry), their `GachaPool` rows, two `GachaProbRule` rows from its `weights5` and
+  `weights4`, and `GachaTokenDrop` rows from its starglitter and stardust amounts (063,
+  `feat/feature-gacha-permanent-banners`). A capture of `GetGachaInfoRsp` and `DoGachaRsp` on the
+  official server still replaces them.
 
 ### Battle pass seasons
 

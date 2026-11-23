@@ -203,17 +203,30 @@ pub fn apply_banner_windows(world: &mut World, revision: u64,
     entries: impl IntoIterator<Item = RawBannerEntry>);
 ```
 
-The overlay rows define banners only; every window is an operator entry in 036's calendar, kind
-`GachaBanner`, set through admin (035) with `activity.calendar.set`. There are no pack entries, so
-no banner opens until an operator adds one. One row can run under several entries, so a rerun is a
-new entry naming the same row with its own schedule id, which is the `gacha_schedule_id` the
-client sends and the key pity records switch on. A banner is open for a player while an entry's
-window contains now (begin inclusive, end exclusive) and each of its conditions holds:
-`PlayerLevelAtLeast` against 054's `PlayerLevel`, `QuestFinished` through 058's
+The overlay rows define banners only; every window of a rotating banner is an operator entry in
+036's calendar, kind `GachaBanner`, set through admin (035) with `activity.calendar.set`. There are
+no pack entries, so no rotating banner opens until an operator adds one. One row can run under
+several entries, so a rerun is a new entry naming the same row with its own schedule id, which is
+the `gacha_schedule_id` the client sends and the key pity records switch on. A banner is open for a
+player while an entry's window contains now (begin inclusive, end exclusive) and each of its
+conditions holds: `PlayerLevelAtLeast` against 054's `PlayerLevel`, `QuestFinished` through 058's
 `is_quest_finished`. Overrides replace the row's up and display lists and sort id for that entry
 only; overridden up items pass the same validation as the row's.
 
-`apply_banner_windows` reads each entry and skips it with `warn!` when its row is missing, a
+Permanent banners (human, 11-22-2026: "There must ALWAYS be two banners open: the standard banner
+(Wanderlust Invocation) and the beginner's wish", the latter "available for the player's first 20
+wishes, a 10-wish costs 8 Acquaint Fate instead of 10 ... closes for that player after 20 wishes as
+official newbie gacha does") are rows with `permanentScheduleId`: `BannerSet::build` opens each
+valid one for every player at all times under that schedule id, with no calendar entry, no
+conditions and no overrides, and keeps the first row of a schedule id, leaving a later one out with
+`warn!`. Their `GachaInfo` carries `begin_time` 0 and `end_time` 1924992000 (2031-01-01 UTC),
+Grasscutter's values for its permanent banners (agent). A banner with a times limit is left out of
+`GetGachaInfoRsp` once its pity key's total reaches the limit, so the beginner's wish closes after
+20 wishes; a `DoGachaReq` on it still answers `GACHA_TIMES_LIMIT`. Official 3.4 lists every active
+schedule in `onGetGachaInfoReq`; the leaving out follows the human's answer.
+
+`apply_banner_windows` reads each entry and skips it with `warn!` when its row is missing, its id is
+a permanent banner's schedule id, a
 condition kind is not one of the two above or has the wrong param count, the payload does not
 decode as `BannerOverridesBin`, or an override fails validation (036 leaves these checks to the
 owner). Every change reaches the game as `ActivityChangedNotify`, so the wish menu sees it on its
@@ -560,16 +573,25 @@ last (020's request rule gives this).
 
 | Table | Source | 7.2 status |
 |---|---|---|
-| `Server/GachaBanner` | none; Grasscutter's hand-authored `Banners.tsj` is the nearest | blocked, seedable (fan-made, approved); definitions only, windows are operator calendar entries |
-| `Server/GachaPool` | none; official pools lived in the database | blocked, seedable |
-| `Server/GachaProbRule` | none; the published rates are the only source | blocked, seedable; the `radiance` table is marked recovered |
+| `Server/GachaBanner` | none; Grasscutter's hand-authored `Banners.tsj` is the nearest | seeded, Curated from Grasscutter: Beginners' Wish and Wanderlust Invocation (permanent), the 1.0 Venti banner (an operator calendar entry opens it) |
+| `Server/GachaPool` | none; official pools lived in the database | seeded, Curated from Grasscutter's default pools |
+| `Server/GachaProbRule` | none; the published rates are the only source | seeded, Curated from Grasscutter's weights; the `radiance` table is marked recovered |
 | `ConstValueExcelConfigData` `CONST_VALUE_RARE_GROWTH_PARAM` | excel, present: `["5", "225", "104300", "7016", "6", ""]` | 056 reads quality 5, item 104300 and six constellations from it; 225 and 7016 unread |
-| `Server/GachaTokenDrop` | none; Grasscutter hard-codes starglitter 221 and stardust 222 amounts; official keyed a drop id by item type alone | blocked, seedable |
+| `Server/GachaTokenDrop` | none; Grasscutter hard-codes starglitter 221 and stardust 222 amounts; official keyed a drop id by item type alone | seeded, Curated from Grasscutter's amounts |
 | `GachaRestrictConfigData` | excel, present | not read (restrictions off) |
 | `MaterialExcelConfigData`, `WeaponExcelConfigData`, `AvatarExcelConfigData` | excel, present | rarity of pool items |
 
 Rates, pity values and token amounts are seeded in the pack repository from the published rates,
 with provenance marked fan-made, as the human approved ("Seed server overlay from fan-made data").
+The 7.2.0 overlay carries Curated rows from Grasscutter's `Banners.tsj` (human, 11-22-2026: "Cite
+Grasscutter as the source"): row `16` the Beginners' Wish (permanent schedule `803`, 20 wishes, 8
+Acquaint Fate a ten-pull, Noelle the four-star up item), row `22` Wanderlust Invocation (permanent
+schedule `893`) and row `19` the 1.0 Venti banner "Ballad in Goblets" (`GachaShowPanel_A019`,
+Venti up, Barbara, Fischl and Xiangling the four-star up items), opened by an operator entry such
+as `activity calendar set banner 1019 19 <begin> <end>`. Grasscutter's five-star lerp curves are
+flattened to one ramp (base 75 then +585 a pull from the 74th for rule `1`, base 80 then +584 for
+rule `2`, both certain on the 90th); its four-star curve fits exactly. The pack repository's
+`overlay/README.md` lists what was left out; `079#gacha-banners-and-pools` has the dated note.
 
 Overlay shapes (018 format; probabilities in ten-thousandths; a banner row has no window):
 
@@ -594,7 +616,8 @@ A banner's `guarantees` entry is `{ "id": 1, "kind": "GACHA_GUARANTEE_N_COUNT", 
 official `gacha_rule_id` the pity counter follows across banners and reruns (how to number them:
 `079#gacha-banners-and-pools`), kinds
 `SPECIFIED_COUNT`, `LOOP_COUNT` and `N_COUNT` and resets `NONE` and `ACTIVITY_CHANGE` under their
-official `GACHA_GUARANTEE_` names. A `GachaTokenDrop` row's `outcome` is `New`, `Duplicate` or
+official `GACHA_GUARANTEE_` names. A permanent banner row adds `"permanentScheduleId": 893`. A
+`GachaTokenDrop` row's `outcome` is `New`, `Duplicate` or
 `Maxed`, or absent for every outcome (agent). All four files are optional: a pack without them
 loads empty tables and opens no banner.
 
@@ -610,9 +633,10 @@ endpoint 38). How that URL names the banner was 024's open question 1; its recom
 adopted (agent): seed `http://localhost:8080/gacha/details?banner={banner}`, and the `{banner}`
 placeholder (the `GachaBanner` row id) is part of the substitution above.
 
-The feature is blocked until the pack repository seeds these tables, and a banner opens only
-once an operator adds its calendar entry; until then `GetGachaInfoReq` answers
-`GACHA_INAVAILABLE` and the client shows its wish-unavailable result.
+A pack without these tables opens no banner, and a rotating banner opens only once an operator
+adds its calendar entry; with no banner open `GetGachaInfoReq` answers `GACHA_INAVAILABLE` and the
+client shows its wish-unavailable result. A pack with the Curated rows always lists the two
+permanent banners.
 
 ## Tests
 
@@ -641,6 +665,10 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
 - `an_empty_item_type_is_an_error_not_a_panic`.
 - `banner.rs`: `a_banner_with_an_up_item_outside_its_pool_is_dropped`,
   `open_at_orders_banners_by_sort_id`, `a_banner_is_open_only_inside_its_calendar_window`,
+  `a_permanent_banner_is_open_at_any_time_without_a_calendar_entry`,
+  `a_rotating_banner_beside_permanent_ones_is_open_only_inside_its_window`,
+  `a_calendar_entry_on_a_permanent_schedule_id_is_skipped`,
+  `a_second_permanent_row_on_a_taken_schedule_id_stays_closed`,
   `an_older_window_revision_is_ignored`, `two_entries_of_one_row_are_two_banners`,
   `a_banner_with_a_level_condition_is_hidden_below_that_level`,
   `an_entry_with_an_unknown_condition_kind_is_skipped`,
@@ -649,7 +677,10 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `draws_need_a_weighted_item_outside_the_up_list_for_each_rarity`,
   `draws_need_each_item_type_weight_sum_to_fit_u32`,
   `a_banner_listing_one_guarantee_rule_id_twice_is_refused`.
-- `handlers.rs`: `a_wish_no_longer_up_after_an_override_is_cleared`.
+- `handlers.rs`: `a_wish_no_longer_up_after_an_override_is_cleared`,
+  `permanent_banners_are_listed_with_an_empty_calendar`,
+  `the_beginner_banner_takes_8_fates_a_ten_pull_and_leaves_the_list_after_20_wishes`; resources
+  `excel/gacha.rs`: `a_permanent_banner_row_reads_its_schedule_id`.
 - `types.rs`: `special_activity_avatar_shares_pity_with_activity_avatar`,
   and resources `excel/gacha.rs`: `codes_match_the_3_4_server`.
 - `wish.rs` (in-process world, no client): `a_wish_with_a_stale_random_charges_nothing`,
@@ -670,7 +701,13 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
 - `save.rs`: `gacha_state_round_trips_through_the_save_part`, `gacha_part_matches_golden_bytes`,
   `schema_matches_the_lock_file`.
 
-In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need seeded overlay tables):
+In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated overlay rows):
+
+- [ ] **In-game:** run `activity calendar set banner 1019 19 <now> <in a year>`, then open the wish
+  menu; Beginners' Wish, Wanderlust Invocation and Ballad in Goblets are shown.
+- [ ] **In-game:** on Beginners' Wish, make a ten-pull; it takes 8 Acquaint Fate.
+- [ ] **In-game:** make 20 wishes on Beginners' Wish, then reopen the wish menu; it is gone and
+  Wanderlust Invocation stays.
 
 - [ ] **In-game:** add an operator entry for a seeded banner, then open the wish menu; the banner
   shows with its title, featured items and end date.
@@ -722,8 +759,13 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need seeded overla
 - [x] `types.rs` with the code test; `roll.rs` tests with `todo!()` bodies, watch them fail.
 - [x] `roll.rs` implementation until the golden tests pass; the fixture `radiance` table
   (`[1000]`) passes the consolidated rate test.
-- [ ] Seed `chanceByStreak: [1000]` in the pack repository's `Server/GachaProbRule` rows of the
+- [x] Seed `chanceByStreak: [1000]` in the pack repository's `Server/GachaProbRule` rows of the
   character event banners (018's seeding).
+- [x] Permanent banners: `GachaBannerRow.permanentScheduleId`, `BannerSet` opens them with no
+  calendar entry, a calendar entry on their schedule id is skipped, a spent times limit leaves the
+  info list; tests in `banner.rs` and `handlers.rs`.
+- [x] Curated 7.2.0 rows from Grasscutter in the pack repository: Beginners' Wish, Wanderlust
+  Invocation, the 1.0 Venti banner, their pools, two prob rules and the token drops.
 - [x] `banner.rs` with validation, window, condition and override tests; `store.proto`;
   `apply_banner_windows`.
 - [x] `state.rs`, `save.proto`, `save.rs` with round-trip and golden tests.
@@ -794,3 +836,15 @@ None.
   `GACHA_INAVAILABLE` (1401) and nothing else, as official `onGetGachaInfoReq` does, replacing
   the empty list of the entry above. Official's `OPEN_STATE_GACHA` check before it (141) is not
   built; this plan never listed it.
+- [11-22-2026] (20:58:12) Wishes testable on the 7.2 client (human, 11-22-2026: two banners always
+  open, the beginner's wish closing after 20 wishes at 8 fates a ten-pull, rotating banners set at
+  runtime through the admin CLI, the 1.0 Venti banner on). Built: `permanentScheduleId` banners open
+  with no calendar entry, a calendar entry on a permanent schedule id is skipped, and a banner whose
+  times limit is spent leaves `GetGachaInfoRsp`. The pack repository's 7.2.0 overlay carries Curated
+  rows from Grasscutter for Beginners' Wish, Wanderlust Invocation and the Venti banner, with
+  `chanceByStreak` `[1000]` on the character rule. The admin CLI already covers a rotating window:
+  `activity calendar set banner` creates it and replaces it (a new end, or an end of now to close it
+  early), `activity calendar remove banner` drops it; nothing was added. Not modelled: official's
+  Noelle within the first ten beginner wishes, Grasscutter's pool balancing and the slow part of its
+  five-star curve. Agent picks: row and pool ids are the prefab numbers, the Venti row's sort id
+  `10000` and its schedule id `1019`. In-game checks are unticked on the crate's `INDEX.md`.
