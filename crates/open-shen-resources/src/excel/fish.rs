@@ -5,19 +5,18 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// Official `FishStockType`; ordered as official, `Any` and `Day` sort before `Night`.
+/// Official `FishStockType`; `None` sorts last, as serde wants `other` on the last variant.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 pub enum FishStockType {
-    #[default]
-    #[serde(rename = "FISH_STOCK_TYPE_NONE")]
-    #[serde(other)]
-    None,
     #[serde(rename = "FISH_STOCK_TYPE_ANY")]
     Any,
     #[serde(rename = "FISH_STOCK_TYPE_DAY")]
     Day,
     #[serde(rename = "FISH_STOCK_TYPE_NIGHT")]
     Night,
+    #[default]
+    #[serde(rename = "FISH_STOCK_TYPE_NONE", other)]
+    None,
 }
 
 impl FishStockType {
