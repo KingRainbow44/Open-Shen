@@ -14,10 +14,9 @@ use open_shen_proto::game::{
     BattlePassMissionDelNotify, BattlePassMissionUpdateNotify, BattlePassRewardPlanOption,
     BattlePassRewardTag, BattlePassRewardTakeOption, BattlePassSchedule,
     BattlePassSetRewardPlanReq, BattlePassSetRewardPlanRsp, BattlePassUnlockStatus,
-    BuyBattlePassLevelReq, BuyBattlePassLevelRsp,
-    GetBattlePassProductReq, GetBattlePassProductRsp, ItemParam, SetBattlePassViewedReq,
-    SetBattlePassViewedRsp, TakeBattlePassMissionPointReq, TakeBattlePassMissionPointRsp,
-    TakeBattlePassRewardReq, TakeBattlePassRewardRsp,
+    BuyBattlePassLevelReq, BuyBattlePassLevelRsp, GetBattlePassProductReq, GetBattlePassProductRsp,
+    ItemParam, SetBattlePassViewedReq, SetBattlePassViewedRsp, TakeBattlePassMissionPointReq,
+    TakeBattlePassMissionPointRsp, TakeBattlePassRewardReq, TakeBattlePassRewardRsp,
 };
 use open_shen_resources::{
     BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow, BattlePassScheduleRow,
