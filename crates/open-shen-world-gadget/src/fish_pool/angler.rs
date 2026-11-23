@@ -24,7 +24,7 @@ use open_shen_world_scene::team::current_avatar;
 use super::upkeep::{notify_pool_data, refresh_daily};
 use super::{
     Angler, AnglerExited, BattleEnd, BattleEnded, Cast, Catch, Enter, Fish, FishPool, FishPoolSave,
-    FishState, FishingRules, Notify, PoolLimit, STATE_EMPTY, angler_of, angling_pool,
+    FishState, FishingRules, Notify, PoolFish, PoolLimit, STATE_EMPTY, angler_of, angling_pool,
     fish_feature_tags, is_live_fish, kill_fish, live_fish, occupied_fish, plane_distance,
     player_uid, position, raise_pool_event, send_scene, set_pool_state, with_angler,
 };
@@ -475,7 +475,12 @@ pub(super) fn filter(world: &mut World, pool: Entity, uid: Uid, mode: Filter) ->
 
     let mut seen = Vec::new();
     let mut sightings = Vec::new();
-    for (fish, id, held) in live_fish(world, pool) {
+    for PoolFish {
+        entity: fish,
+        id,
+        fish: held,
+    } in live_fish(world, pool)
+    {
         if occupied.contains(&fish) {
             continue;
         }

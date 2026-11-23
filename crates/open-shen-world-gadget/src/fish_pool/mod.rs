@@ -148,6 +148,14 @@ pub struct Fish {
     pub last_shock_s: u32,
 }
 
+/// One of a pool's fish in the scene.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PoolFish {
+    entity: Entity,
+    id: EntityId,
+    fish: Fish,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 struct Angler {
     state: FishState,
@@ -327,7 +335,7 @@ pub(crate) fn on_leaving(world: &mut World, entity: Entity) {
 
     let fish: Vec<Entity> = live_fish(world, entity)
         .into_iter()
-        .map(|(fish, _, _)| fish)
+        .map(|fish| fish.entity)
         .collect();
     despawn_entities(world, &fish, MISS);
 }
@@ -403,20 +411,24 @@ fn occupied_fish(world: &World, pool: Entity) -> BTreeSet<Entity> {
 }
 
 /// The pool's fish in the scene, in entity id order as official's map holds them.
-fn live_fish(world: &World, pool: Entity) -> Vec<(Entity, EntityId, Fish)> {
+fn live_fish(world: &World, pool: Entity) -> Vec<PoolFish> {
     let Some(held) = world.get::<FishPool>(pool) else {
         return Vec::new();
     };
-    let mut fish: Vec<(Entity, EntityId, Fish)> = held
+    let mut live: Vec<PoolFish> = held
         .fish
         .iter()
         .filter_map(|entity| {
-            let id = world.get::<InScene>(*entity)?.id;
-            Some((*entity, id, *world.get::<Fish>(*entity)?))
+            Some(PoolFish {
+                entity: *entity,
+                id: world.get::<InScene>(*entity)?.id,
+                fish: *world.get::<Fish>(*entity)?,
+            })
         })
         .collect();
-    fish.sort_by_key(|(_, id, _)| id.raw());
-    fish
+    live.sort_by_key(|fish| fish.id.raw());
+
+    live
 }
 
 fn is_live_fish(world: &World, fish: Entity) -> bool {

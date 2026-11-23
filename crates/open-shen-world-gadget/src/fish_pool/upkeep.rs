@@ -139,9 +139,9 @@ pub(super) fn disperse(world: &mut World, pool: Entity, now: u32) {
 
     let occupied = occupied_fish(world, pool);
     let fish = live_fish(world, pool);
-    for (entity, _, _) in &fish {
-        if !occupied.contains(entity) {
-            kill_fish(world, pool, *entity, VisionType::FISH_BIG_SHOCK);
+    for live in &fish {
+        if !occupied.contains(&live.entity) {
+            kill_fish(world, pool, live.entity, VisionType::FISH_BIG_SHOCK);
         }
     }
     if !fish.is_empty() {
@@ -172,10 +172,10 @@ fn refresh_fish(world: &mut World, pool: Entity, now: u32) {
     let occupied = occupied_fish(world, pool);
     let live: Vec<LiveFish> = live_fish(world, pool)
         .into_iter()
-        .map(|(entity, _, held)| LiveFish {
-            entity,
-            fish_id: held.fish_id,
-            hooked: occupied.contains(&entity),
+        .map(|live| LiveFish {
+            entity: live.entity,
+            fish_id: live.fish.fish_id,
+            hooked: occupied.contains(&live.entity),
         })
         .collect();
     let mut save = world.get::<FishPoolSave>(pool).cloned().unwrap_or_default();
@@ -315,10 +315,10 @@ fn refresh_pool_state(world: &mut World, pool: Entity) {
         .get::<FishPoolSave>(pool)
         .is_some_and(FishPoolSave::is_empty);
     let data = world.resource::<GameData>().0.clone();
-    let furniture = live_fish(world, pool).iter().any(|(_, _, held)| {
+    let furniture = live_fish(world, pool).iter().any(|live| {
         data.gadget()
             .fish
-            .get(held.fish_id)
+            .get(live.fish.fish_id)
             .is_some_and(FishRow::is_furniture)
     });
     let state = if empty {
