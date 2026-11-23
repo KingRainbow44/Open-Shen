@@ -99,6 +99,14 @@ message VintageDetailBin {
   repeated uint32 finished_camps = 6;
 }
 
+// `ActivityRecordBin.detail` of a Lantern Rite; official `LanternRiteScheduleBin`'s salvage stages.
+message LanternRiteDetailBin {
+  // Ascending stage id.
+  repeated uint32 open_salvage_stages = 1;
+  // Ascending; land and sea bundles finished while their stage was open.
+  repeated uint32 finished_salvage_bundles = 2;
+}
+
 // A luminance stone record's detail; official `LuminanceStoneChallengeScheduleBin`.
 message LuminanceDetailBin {
   uint32 current_stage_id = 1;

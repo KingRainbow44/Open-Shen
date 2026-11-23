@@ -24,12 +24,13 @@ use open_shen_resources::{
     FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow, GroupLinksBundleRow,
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
     ItemTables, LogicType, LuminanceStageRow, MaterialRow, NewActivityCondType, NewActivityRow,
-    NewActivityType, QuestTables, ResourcePack, RewardRow, ScoreRewardRow, SlabCampRow,
-    SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
-    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table,
-    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapTables, TreasureSeelieRegionRow,
-    TriggerConfig, TypeName, VintageCampRow, VintagePresentRow, WatcherTriggerType, WeaponTables,
-    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+    NewActivityType, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType,
+    SalvageStageRow, SalvageTables, ScoreRewardRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
+    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabOneoffDungeonRow,
+    SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
+    TreasureMapRegionRow, TreasureMapTables, TreasureSeelieRegionRow, TriggerConfig, TypeName,
+    VintageCampRow, VintagePresentRow, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
+    WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_types::{
     ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MonsterId, Retcode,
@@ -110,6 +111,14 @@ pub(crate) const EXPEDITION_DAYS: u64 = 7;
 
 /// A `SEA_LAMP_2_4`, official's Lantern Rite.
 pub(crate) const LANTERN: u32 = 2010;
+/// The Lantern Rite's salvage stage 1 land bundles, then stage 2's only one.
+pub(crate) const SALVAGE_LAND: [u32; 3] = [20_104_101, 20_104_102, 20_104_104];
+/// Stage 1's only sea bundle; stages 2 and 3 have none.
+pub(crate) const SALVAGE_SEA: u32 = 20_104_201;
+/// Stage 1's carriage, stage 2's escort and stage 3's boss challenge bundles.
+pub(crate) const SALVAGE_CHALLENGES: [u32; 3] = [20_104_301, 20_104_401, 20_104_501];
+/// Stage 1 on quest global var `VAR_KEY` at 1, stage 2 from day 3 after stage 1, 3 from day 1.
+const SALVAGE_UNLOCK_CONDS: [u32; 3] = [2_010_402, 2_010_403, 2_010_404];
 /// 7.2's hide and seek activity; its defaults are hunter 11, 3, 5 and prey 7, 9, 10.
 pub(crate) const HIDE_AND_SEEK: u32 = 5111;
 /// A `VINTAGE`: presents 1 and 2 in stage 1 from day 1, present 3 in stage 2 from day 3.
@@ -401,6 +410,24 @@ pub(crate) fn activity_tables() -> ActivityTables {
                 &[&VINTAGE_CAMP_BUNDLES[0].to_string()],
             )],
         ),
+        cond(
+            SALVAGE_UNLOCK_CONDS[0],
+            vec![cond_item(
+                NewActivityCondType::QuestGlobalVarEqual,
+                &[&VAR_KEY.to_string(), "1"],
+            )],
+        ),
+        cond(
+            SALVAGE_UNLOCK_CONDS[1],
+            vec![
+                cond_item(NewActivityCondType::DaysGreatEqual, &["3"]),
+                cond_item(NewActivityCondType::FinishSalvageStage, &["1"]),
+            ],
+        ),
+        cond(
+            SALVAGE_UNLOCK_CONDS[2],
+            vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
+        ),
     ];
     let disused = ActivityWatcherRow {
         is_disuse: true,
@@ -603,7 +630,43 @@ pub(crate) fn activity_tables() -> ActivityTables {
         treasure_map: treasure_map_tables(),
         winter_camp: winter_camp_tables(),
         hide_and_seek: hide_and_seek_tables(),
+        salvage: salvage_tables(),
         ..ActivityTables::default()
+    }
+}
+
+/// Stage 1: two land bundles, a sea one and a carriage; 2: a land one and an escort; 3: a boss.
+fn salvage_tables() -> SalvageTables {
+    let [first_land, second_land, late_land] = SALVAGE_LAND;
+    let stage = |stage_id: u32, land: &[u32], sea: &[u32]| SalvageStageRow {
+        stage_id,
+        unlock_cond_id: SALVAGE_UNLOCK_CONDS[stage_id as usize - 1],
+        land_group_link_list: land.to_vec(),
+        sea_group_link_list: sea.to_vec(),
+        salvage_challenge_id_list: vec![stage_id],
+        ..SalvageStageRow::default()
+    };
+    let stages = vec![
+        stage(1, &[first_land, second_land], &[SALVAGE_SEA]),
+        stage(2, &[late_land], &[]),
+        stage(3, &[], &[]),
+    ];
+
+    let [carriage, escort, boss] = SALVAGE_CHALLENGES;
+    let challenge = |id, play_type, group_link_id| SalvageChallengeRow {
+        id,
+        play_type,
+        group_link_id,
+    };
+    let challenges = vec![
+        challenge(1, SalvagePlayType::Carriage, carriage),
+        challenge(2, SalvagePlayType::Escort, escort),
+        challenge(3, SalvagePlayType::Boss, boss),
+    ];
+
+    SalvageTables {
+        stages: Table::from_rows("salvage stages", stages).unwrap(),
+        challenges: Table::from_rows("salvage challenges", challenges).unwrap(),
     }
 }
 
