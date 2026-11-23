@@ -164,7 +164,7 @@ message PeekBriefsRsp { int32 retcode = 1; repeated open_shen.common.PlayerBrief
 message UpdatePlayerBriefNotify {
   uint32 uid = 1;
   open_shen.common.PlayerBrief brief = 2;
-  repeated bytes show_avatars = 3; // ShowAvatarInfo each, base encoding, never decoded here
+  open_shen.common.ShowAvatarBlobs show_avatars = 3; // absent from a game before the details
 }
 // The shown player's partition: the details published with the brief, official 3.4's retcodes.
 message GetShowAvatarsReq { uint32 uid = 1; }

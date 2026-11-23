@@ -3,7 +3,7 @@
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use open_shen_common::proto::PlayerBrief;
+use open_shen_common::proto::{PlayerBrief, ShowAvatarBlobs};
 use open_shen_ecs::prelude::{
     Component, Entity, IntoScheduleConfigs, Phase, PlayerIndex, PlayerPhase, PlayerUid, Registrar,
     With, World,
@@ -444,11 +444,17 @@ fn publish_brief(world: &mut World, player: Entity) {
     let mut brief = brief_of(world, player);
     stamp(world, player, &mut brief);
 
-    let show_avatars = showcase::show_avatar_info_list(world, player);
+    let show_avatars = ShowAvatarBlobs {
+        avatars: showcase::show_avatar_info_list(world, player)
+            .iter()
+            .map(Message::encode_to_vec)
+            .collect(),
+        ..ShowAvatarBlobs::default()
+    };
     let notify = UpdatePlayerBriefNotify {
         uid: uid.0,
         brief: Some(brief),
-        show_avatars: show_avatars.iter().map(Message::encode_to_vec).collect(),
+        show_avatars: Some(show_avatars),
         ..UpdatePlayerBriefNotify::default()
     };
 

@@ -14,18 +14,18 @@ pub(crate) const MAX_BRIEF_UIDS: usize = 100;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct StoredBrief {
     pub(crate) brief: PlayerBrief,
-    /// `ShowAvatarInfo` each, base encoding, showcase order; multi never decodes them.
-    pub(crate) show_avatars: Vec<Vec<u8>>,
+    /// `ShowAvatarInfo` each, base encoding, showcase order; `None` on a row from before them.
+    pub(crate) show_avatars: Option<Vec<Vec<u8>>>,
 }
 
-/// Official `onServerGetFriendShowAvatarInfoReq`: no brief, then hidden details, then the list.
+/// Official `onServerGetFriendShowAvatarInfoReq`; a row stored before the list is its read `FAIL`.
 pub(crate) fn show_avatars(stored: Option<StoredBrief>) -> Result<Vec<Vec<u8>>, Retcode> {
     let stored = stored.ok_or(Retcode::PLAYER_NOT_EXIST)?;
     if !shows_avatar_details(&stored.brief) {
         return Err(Retcode::PLAYER_NOT_SHOW_AVATAR);
     }
 
-    Ok(stored.show_avatars)
+    stored.show_avatars.ok_or(Retcode::FAIL)
 }
 
 /// `brief` as `viewer` sees it: online state and the viewer's own relation to its player.
@@ -110,10 +110,14 @@ mod tests {
                 stats: vec![shown],
                 ..brief(2)
             },
-            show_avatars: vec![vec![1], vec![2]],
+            show_avatars: Some(vec![vec![1], vec![2]]),
         };
         let hidden = StoredBrief {
             brief: brief(2),
+            ..published.clone()
+        };
+        let before_the_details = StoredBrief {
+            show_avatars: None,
             ..published.clone()
         };
 
@@ -122,6 +126,7 @@ mod tests {
             show_avatars(Some(hidden)),
             Err(Retcode::PLAYER_NOT_SHOW_AVATAR)
         );
+        assert_eq!(show_avatars(Some(before_the_details)), Err(Retcode::FAIL));
         assert_eq!(show_avatars(Some(published)), Ok(vec![vec![1], vec![2]]));
     }
 

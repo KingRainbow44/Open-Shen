@@ -1,7 +1,7 @@
 # open_shen.multi; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
 message BriefBin
   field 1 brief open_shen.common.PlayerBrief implicit
-  field 2 show_avatars bytes repeated
+  field 2 show_avatars open_shen.common.ShowAvatarBlobs implicit
 message CalendarBin
   field 1 revision uint64 implicit
   field 2 entries open_shen.common.CalendarEntryBin repeated

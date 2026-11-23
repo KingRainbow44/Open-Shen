@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
 use std::time::Duration;
 
-use open_shen_common::proto::{ChatMessageBin, PlayerBrief};
+use open_shen_common::proto::{ChatMessageBin, PlayerBrief, ShowAvatarBlobs};
 use open_shen_data::DataVersion;
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::{game, multi};
@@ -72,9 +72,13 @@ impl Stored for StoredBrief {
     const KIND: BlobKind = BlobKind::Brief;
 
     fn to_bin(&self) -> BriefBin {
+        let show_avatars = self.show_avatars.clone().map(|avatars| ShowAvatarBlobs {
+            avatars,
+            ..ShowAvatarBlobs::default()
+        });
         BriefBin {
             brief: Some(self.brief.clone()),
-            show_avatars: self.show_avatars.clone(),
+            show_avatars,
             ..BriefBin::default()
         }
     }
@@ -82,7 +86,7 @@ impl Stored for StoredBrief {
     fn from_bin(bin: BriefBin) -> Self {
         Self {
             brief: bin.brief.unwrap_or_default(),
-            show_avatars: bin.show_avatars,
+            show_avatars: bin.show_avatars.map(|blobs| blobs.avatars),
         }
     }
 }
@@ -415,9 +419,13 @@ impl SocialService {
             return Ok(());
         }
 
+        let show_avatars = match notify.show_avatars {
+            Some(blobs) => Some(blobs.avatars),
+            None => stored.value.show_avatars.clone(),
+        };
         let published = StoredBrief {
             brief,
-            show_avatars: notify.show_avatars,
+            show_avatars,
         };
         self.save(uid.0, 0, &mut guard, published).await
     }
@@ -1174,6 +1182,13 @@ mod tests {
         }
     }
 
+    fn blobs(avatars: Vec<Vec<u8>>) -> ShowAvatarBlobs {
+        ShowAvatarBlobs {
+            avatars,
+            ..ShowAvatarBlobs::default()
+        }
+    }
+
     fn record_row(uid: u32) -> (u32, u32, u32) {
         (BlobKind::Social as u32, uid, 0)
     }
@@ -1286,7 +1301,7 @@ mod tests {
                 last_active_ms: at,
                 ..brief(7)
             }),
-            show_avatars: vec![vec![1, 2], vec![3]],
+            show_avatars: Some(blobs(vec![vec![1, 2], vec![3]])),
             ..UpdatePlayerBriefNotify::default()
         };
 
@@ -1309,7 +1324,64 @@ mod tests {
         assert_eq!(published.show_avatars, [vec![1, 2], vec![3]]);
         let (_, bytes) = fixture.db().rows[&(BlobKind::Brief as u32, 7, 0)].clone();
         let stored = BriefBin::decode(&bytes[..]).unwrap();
-        assert_eq!(stored.show_avatars, published.show_avatars);
+        assert_eq!(stored.show_avatars, Some(blobs(published.show_avatars)));
+    }
+
+    fn shown(uid: u32, at: u64) -> PlayerBrief {
+        let stat = BriefStat {
+            kind: SHOW_AVATAR_DETAILS,
+            value: 1,
+            ..BriefStat::default()
+        };
+        PlayerBrief {
+            stats: vec![stat],
+            last_active_ms: at,
+            ..brief(uid)
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_publish_from_an_older_game_keeps_the_stored_show_avatars() {
+        let fixture = Fixture::new(1, &[0]).await;
+        let (service, partition) = fixture.owner(7);
+        let notify = |at, show_avatars| UpdatePlayerBriefNotify {
+            uid: 7,
+            brief: Some(shown(7, at)),
+            show_avatars,
+            ..UpdatePlayerBriefNotify::default()
+        };
+
+        let published = notify(1, Some(blobs(vec![vec![1, 2]])));
+        service.brief_update(partition, published).await.unwrap();
+        service
+            .brief_update(partition, notify(2, None))
+            .await
+            .unwrap();
+        let emptied = notify(3, Some(blobs(Vec::new())));
+        let kept = fixture.show_avatars(7).await;
+        service.brief_update(partition, emptied).await.unwrap();
+
+        assert_eq!((kept.retcode, kept.show_avatars), (0, vec![vec![1, 2]]));
+        assert!(fixture.show_avatars(7).await.show_avatars.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_brief_row_from_before_the_show_avatars_answers_fail() {
+        let fixture = Fixture::new(1, &[0]).await;
+        let row = BriefBin {
+            brief: Some(shown(7, 1)),
+            ..BriefBin::default()
+        };
+        let row = (1, row.encode_to_vec());
+        fixture
+            .db()
+            .rows
+            .insert((BlobKind::Brief as u32, 7, 0), row);
+
+        let answer = fixture.show_avatars(7).await;
+
+        assert_eq!(answer.retcode, Retcode::FAIL.0);
+        assert!(answer.show_avatars.is_empty());
     }
 
     #[tokio::test(start_paused = true)]

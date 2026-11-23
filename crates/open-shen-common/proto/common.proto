@@ -110,6 +110,11 @@ message BlueprintBin {
 
 message ShowAvatar { uint32 avatar_id = 1; uint32 level = 2; uint32 costume_id = 3; }
 
+// A message, not a bare repeated field, so a publish or row from before it reads as absent.
+message ShowAvatarBlobs {
+  repeated bytes avatars = 1;      // ShowAvatarInfo each, base encoding, showcase order
+}
+
 // One profile figure by kind (achievements, abyss and theater records); kinds are 066's.
 message BriefStat { uint32 kind = 1; uint32 value = 2; }
 

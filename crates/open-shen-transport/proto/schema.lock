@@ -1123,7 +1123,7 @@ message UpdateMpStatusNotify
 message UpdatePlayerBriefNotify
   field 1 uid uint32 implicit
   field 2 brief open_shen.common.PlayerBrief implicit
-  field 3 show_avatars bytes repeated
+  field 3 show_avatars open_shen.common.ShowAvatarBlobs implicit
 message VerifyAuthkeyReq
   field 1 authkey string implicit
 message VerifyAuthkeyRsp

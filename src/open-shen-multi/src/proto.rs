@@ -7,7 +7,7 @@ mod tests {
     use open_shen_common::proto::{
         CalendarEntryBin, ChatMessageBin, EntryConditionBin, FriendAskBin, FriendBin, ItemCount,
         MailAttachment, MailBin, MailBody, MailImportance, MailTemplate, PlayerBrief,
-        chat_message_bin, mail_body,
+        ShowAvatarBlobs, chat_message_bin, mail_body,
     };
     use open_shen_protobuf::Message;
 
@@ -149,20 +149,33 @@ mod tests {
 
     #[test]
     fn brief_bin_encoding_matches_the_golden_bytes() {
-        let bytes = [0x0a, 0x02, 0x08, 0x07, 0x12, 0x02, 0x01, 0x02];
+        let bytes = [0x0a, 0x02, 0x08, 0x07, 0x12, 0x04, 0x0a, 0x02, 0x01, 0x02];
         let brief = PlayerBrief {
             uid: 7,
             ..PlayerBrief::default()
         };
+        let show_avatars = ShowAvatarBlobs {
+            avatars: vec![vec![1, 2]],
+            ..ShowAvatarBlobs::default()
+        };
         let expected = BriefBin {
             brief: Some(brief),
-            show_avatars: vec![vec![1, 2]],
+            show_avatars: Some(show_avatars),
             ..BriefBin::default()
         };
 
         let bin = BriefBin::decode(&bytes).unwrap();
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
+    }
+
+    #[test]
+    fn a_brief_bin_from_before_the_show_avatars_decodes_without_them() {
+        let bytes = [0x0a, 0x02, 0x08, 0x07];
+
+        let bin = BriefBin::decode(&bytes[..]).unwrap();
+        assert_eq!(bin.brief.unwrap().uid, 7);
+        assert_eq!(bin.show_avatars, None);
     }
 
     #[test]

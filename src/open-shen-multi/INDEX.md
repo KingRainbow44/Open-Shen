@@ -202,7 +202,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/social/bin.rs`: `SocialRecord` and `Conversation` to and from `SocialBin` and `ChatBin`,
   `ChatMessage` to and from `ChatMessageBin`, `Half` to and from `PeerEditKind`.
 - `src/social/brief.rs`: `MAX_BRIEF_UIDS`, `StoredBrief` (the brief and its show avatar blobs),
-  `show_avatars` (official `PLAYER_NOT_EXIST`, then 7034 for hidden details), a brief's entry with
+  `show_avatars` (official `PLAYER_NOT_EXIST`, then 7034 for hidden details, then `FAIL` for a row
+  stored before the list), a brief's entry with
   the viewer's relation, uids grouped by owning partition.
 - `src/social/chat.rs`: `ChatKey` (the pair, stored under the lower uid), `ChatSeq`,
   `ChatMessage`, `ChatBody`, `Conversation` (history trim, pages, read marks, unread counts) and

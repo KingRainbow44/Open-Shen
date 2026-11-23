@@ -37,7 +37,7 @@ message SocialBin {
 
 message BriefBin {
   open_shen.common.PlayerBrief brief = 1;
-  repeated bytes show_avatars = 2; // ShowAvatarInfo each, base encoding, showcase order
+  open_shen.common.ShowAvatarBlobs show_avatars = 2; // absent on a row from before the details
 }
 
 // Owned by the pair's lower uid; `messages` holds the newest `social.chat_history`, oldest first.
