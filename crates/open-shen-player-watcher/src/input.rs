@@ -101,6 +101,15 @@ pub enum WatcherEvent {
         gadget_id: GadgetId,
         area_id: u32,
     },
+    /// Official `EnterVehicleEvent`; `vehicle_type` is the 3.4 `data::VehicleType` value.
+    VehicleEntered {
+        vehicle_type: u32,
+    },
+    /// Official `ExitVehicleEvent`.
+    VehicleExited {
+        vehicle_type: u32,
+        seated_s: u32,
+    },
 }
 
 /// Official `DungeonChallengeSuccessEvent` and a successful `ChallengeFinishEvent` in one.
@@ -145,6 +154,8 @@ pub enum EventKind {
     RelicUpgraded,
     ChallengeSucceeded,
     ChestOpened,
+    VehicleEntered,
+    VehicleExited,
 }
 
 impl WatcherEvent {
@@ -171,6 +182,8 @@ impl WatcherEvent {
             Self::RelicUpgraded { .. } => EventKind::RelicUpgraded,
             Self::ChallengeSucceeded(_) => EventKind::ChallengeSucceeded,
             Self::ChestOpened { .. } => EventKind::ChestOpened,
+            Self::VehicleEntered { .. } => EventKind::VehicleEntered,
+            Self::VehicleExited { .. } => EventKind::VehicleExited,
         }
     }
 }

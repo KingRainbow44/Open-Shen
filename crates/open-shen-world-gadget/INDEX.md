@@ -534,7 +534,9 @@ monster weapons and the monster death pipeline.
   `riding`, the `VehicleInteractReq` handler (success to the scene, a refusal to the sender),
   the `LeftScene` cleanup (off the vehicle, a guest's vehicles die with `SUB_PLAYER_LEAVE`), the
   die hook that unseats riders, `SceneGadgetInfo.vehicle_info` and the rider avatar's
-  `cur_vehicle_info`. No distance or cooldown check: the `CONST_VALUE_VEHICLE_CONFIG` slot order
+  `cur_vehicle_info`, and the rider's `VehicleEntered` and `VehicleExited` (official
+  `EnterVehicleEvent` and `ExitVehicleEvent`, with the seconds seated from each `Rider`'s wall
+  clock entry). No distance or cooldown check: the `CONST_VALUE_VEHICLE_CONFIG` slot order
   is unrecovered.
   - [ ] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
     Waverider, board it and sail; the boat appears on the water, the avatar sits in it and steers

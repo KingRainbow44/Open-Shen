@@ -56,7 +56,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [ ] **In-game:** finish quest 35725, relog, then ride an airflow; the burst's
     `WatcherAllDataNotify` lists 1026 and tip 1026 enters the tips list.
 - `input.rs`: `WatcherEvent` (`BossKilledByHate` is official `MonsterBeKilledByHateListEvent`,
-  `GalleryTimeUp` official `GalleryTimeUpEvent`), `ChallengeSuccess`, `EventKind`, `SceneClass`,
+  `GalleryTimeUp` official `GalleryTimeUpEvent`, `VehicleEntered` and `VehicleExited` official
+  `EnterVehicleEvent` and `ExitVehicleEvent` with the 3.4 vehicle type code), `ChallengeSuccess`, `EventKind`, `SceneClass`,
   `feed` (official `onBaseEvent`) and the `PlayerEvent` translation (forge and furniture make
   reasons skipped, as official; a weapon or artifact level-up counts into `UpgradeCounters`
   before it is fed).
@@ -133,8 +134,12 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   fallen monsters kept in the watcher's vars), `BOUNCE_CONJURING_FINISH_COUNT`,
   `ENTER_SCENE_NOT_DUNGEON`, `UNLOCK_SPECIFIC_TRANS_POINT`, `UNLOCK_TRANS_POINT` (city, plain
   waypoint and area filters; its refresh counts the city scenes' recorded unlocks), `UNLOCK_AREA`
-  (areas recorded in scene 3 count as marked) and `OPEN_WORLD_CHEST` (world scenes only, the
-  area's city and the listed areas).
+  (areas recorded in scene 3 count as marked), `OPEN_WORLD_CHEST` (world scenes only, the
+  area's city and the listed areas), `ENTER_VEHICLE` (the vehicle type) and `VEHICLE_DURATION`
+  (the type, then the fewest seconds seated before getting off).
+  - [ ] **In-game:** on an account without achievements 81074 and 81075, summon a Waverider at
+    waypoint 1003 (`tp 4887 440 4703 3`), board it, sail for over three minutes, then get off;
+    81074 completes on boarding and 81075 on getting off.
   - [ ] **In-game:** on an account that never ran `unlockmap`, check achievement 80030
     (`UNLOCK_AREA` 1;2;3;4) is open, run `unlockmap`; 80030 completes with no relog.
   - [ ] **In-game:** note achievement 80061's count (Dragonspine chests, of 40), run

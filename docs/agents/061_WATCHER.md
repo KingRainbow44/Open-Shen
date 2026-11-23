@@ -529,7 +529,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `HomeGatherEvent` | 5 | `HOME_GATHER_COUNT` 5 | 075 `report` | M8+ |
 | `UnlockRecipeEvent` | 5 | `UNLOCK_RECIPE` 4, `UNLOCK_SPECIFIC_RECIPE_OR` 1 | 068 `report_with`, refreshes via `set_leaf_refresh` | M8+ |
 | `GalleryTimeUpEvent` | 4 | `BOUNCE_CONJURING_FINISH_COUNT` 4 | 051 `GallerySettled` (route) | M8+ |
-| `EnterVehicleEvent` | 3 | `ENTER_VEHICLE` 3 | 051 vehicle (route; assumed) | M8+ |
+| `EnterVehicleEvent` | 3 | `ENTER_VEHICLE` 3 | 048 `VehicleEntered` (route; 3.4 type codes only); built | M8+ |
 | `HomeAvatarShowInEvent` | 3 | `HOME_AVATAR_IN_COUNT` 3, `HOME_AVATAR_IN` 0 | 075 `report` | M8+ |
 | `HomeBgmUnlockEvent` | 3 | `HOME_UNLOCK_BGM_COUNT` 3 | 075 `report` | M8+ |
 | `HomeLimitedShopBuyEvent` | 3 | `HOME_LIMITED_SHOP_BUY` 3 | 075 `report` | M8+ |
@@ -538,7 +538,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `PlayerEnterHomeEvent` | 3 | `ENTER_SELF_HOME` 3 | 075 `report` | M8+ |
 | `ScenePlayBattleSettleResultEvent` | 3 | `REACH_MP_PLAY_SCORE` 2, `REACH_MP_PLAY_RECORD` 1 | 051 `ScenePlayBattleSettled` (route) | M8+ |
 | `SkilledAtRecipeEvent` | 3 | `SKILLED_AT_RECIPE` 3 | 068 `report_with`, refresh via `set_leaf_refresh` | M8+ |
-| `ExitVehicleEvent` | 2 | `VEHICLE_DURATION` 2 | 051 vehicle (route; assumed) | M8+ |
+| `ExitVehicleEvent` | 2 | `VEHICLE_DURATION` 2 | 048 `VehicleExited` (route; 3.4 type codes only); built | M8+ |
 | `GCGAddCardProficiencyEvent` | 2 | `GCG_FULL_PROFICIENCY_CHARACTER_NUM` 2 | 074 `report` | M8+ |
 | `GCGFinishWeekChallengeEvent` | 2 | `GCG_FINISH_WEEK_CHALLENGE` 2 | 074 `report` | M8+ |
 | `GCGUnlockCardFaceEvent` | 2 | `GCG_UNLOCK_CHARACTER_GOLD_FACE_NUM` 2, `GCG_UNLOCK_GOLD_FACE_NUM` 0 | 074 `report` | M8+ |
@@ -916,6 +916,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [ ] **In-game:** the M5 world and equipment kinds (`table/equip.rs`, `table/scene.rs` and the
   game's `seam/watcher.rs` entries): achievements 80017, 80027, 80030, 80061 and 81120 and
   handbook rows 60010 and 62029, each with its commands there.
+- [ ] **In-game:** the vehicle kinds (`table/scene.rs`): achievements 81074 (`ENTER_VEHICLE`) and
+  81075 (`VEHICLE_DURATION`), with the commands there.
 
 ## References
 
@@ -963,8 +965,11 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   in-game item for each; list every type found ambiguous in this plan, with why.
 - [ ] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
 - [ ] 032 routes into `feed` for the quest, 060 and world rows of the catalog. The quest,
-  `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished` and `ChestOpened` routes are
-  built.
+  `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened`,
+  `VehicleEntered` and `VehicleExited` routes are built.
+- [x] M8 vehicle entries: `ENTER_VEHICLE` and `VEHICLE_DURATION` as `Server` entries on
+  `WatcherEvent::VehicleEntered` and `VehicleExited`, fed from 048's events for the 3.4 vehicle
+  types; tests first.
 - [x] M8 activity entries: `EXHIBITION_ACCUMULABLE_VALUE` (refreshable) and
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` as `Leaf` entries 062 reports, and
   `BOUNCE_CONJURING_FINISH_COUNT` as a `Server` entry on `WatcherEvent::GalleryTimeUp`, which 032
@@ -1257,3 +1262,10 @@ None.
 - [11-23-2026] (02:52:42) Built as designed: `report_with` and `report_with_cx` share one loop,
   and the four shop buy kinds are `Leaf` entries in code order. fmt, clippy and the watcher tests
   pass.
+- [11-23-2026] (03:58:08) `ENTER_VEHICLE` and `VEHICLE_DURATION` built on
+  `feat/world-gadget-vehicle-feeds`, test-first (seen failing against `todo!()`), as official
+  3.4 `EnterVehicleWatcher` (p0 equals the event's vehicle type) and `VehicleDurationWatcher` (p0
+  the type, the seconds seated at least p1), each adding 1. 032 feeds 048's `VehicleEntered` and
+  `VehicleExited` to the rider only for a type with a 3.4 code (`Ship` 1, `Skiff` 2): the 7.2
+  rows naming type 3 (achievements 81335 and 81336, with a Sorush gadget list 3.4 never reads)
+  wait on the client's codes for the post-3.4 types.
