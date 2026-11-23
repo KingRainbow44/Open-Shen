@@ -15,7 +15,7 @@ use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, SceneId, Ui
 use open_shen_world_ability::init_gadget_abilities;
 use open_shen_world_combat::{CreatureDied, CreatureLevel, Life, init_gadget_props};
 use open_shen_world_group::origin::inherit_origin_owner;
-use open_shen_world_scene::aoi::{Visibility, VisionLevel};
+use open_shen_world_scene::aoi::{SpawnRoom, Visibility, VisionLevel};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{
@@ -127,8 +127,10 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         target: (notify.target_entity_id != 0).then(|| EntityId::from_raw(notify.target_entity_id)),
     };
     let begin = StateBeginTime(now_s(world));
+    // Official reads the notify's `room_id`; 7.2 has no field mapped to it, so it reads 0.
+    let room = SpawnRoom(notify.room_id);
     let entity = world
-        .spawn((gadget, GadgetStateComp(0), begin, client))
+        .spawn((gadget, GadgetStateComp(0), begin, client, room))
         .id();
     if let Some(owner) = owner {
         inherit_origin_owner(world, entity, owner);
@@ -279,7 +281,7 @@ fn init_props(
     let world_level = world.get::<WorldLevel>(sender).map(|level| level.0);
     let level = client_gadget_level(property, creator_level, world_level);
 
-    init_gadget_props(world, gadget, row, level);
+    init_gadget_props(world, gadget, row, level, None);
 }
 
 /// The sender's version mark; the common one when the gate named no version this manifest has.
@@ -359,7 +361,7 @@ mod tests {
     use open_shen_world_combat::{
         AcceptedHit, CombatLimits, FightProps, HitVerdict, HpReason, kill, validate_hit,
     };
-    use open_shen_world_scene::aoi::{reset_view, viewers_of};
+    use open_shen_world_scene::aoi::{reset_view, room_of, viewers_of};
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::entity_by_id;
     use open_shen_world_scene::invoke::InvokeCtx;
@@ -1081,5 +1083,30 @@ mod tests {
             world.get::<Life>(spawned).map(|life| life.state),
             Some(LifeState::Alive)
         );
+    }
+
+    #[test]
+    fn a_client_gadget_spawns_in_the_notifys_room() {
+        let mut harness = Harness::new(&[]);
+        let room = harness.room();
+        harness.enter(OWNER, room, AT);
+        let notify = EvtCreateGadgetNotify {
+            init_pos: Some(Vector {
+                x: 150.0,
+                y: 1.5,
+                z: 152.0,
+                ..Vector::default()
+            }),
+            config_id: PLAIN.0,
+            entity_id: ARROW,
+            forward_type: ForwardType::ONLY_SERVER,
+            room_id: 2,
+            ..EvtCreateGadgetNotify::default()
+        };
+
+        harness.notify(OWNER, notify);
+
+        let arrow = entity_by_id(&harness.world, room, EntityId::from_raw(ARROW)).unwrap();
+        assert_eq!(room_of(&harness.world, arrow), 2);
     }
 }

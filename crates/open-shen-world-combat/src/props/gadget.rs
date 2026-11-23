@@ -18,28 +18,31 @@ use crate::life::Life;
 /// Official `Gadget::init` sets `LIFE_ALIVE` only from this much HP.
 const MIN_ALIVE_HP: f32 = 0.01;
 
-/// What official `Gadget::assignProp` gives a gadget; an empty `base` gives it no props.
+/// What official `Gadget::assignProp` gives a gadget; no props from an empty, uncopied `base`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GadgetCombat {
     pub base: Vec<(FightProp, f32)>,
     pub lock_hp: bool,
     pub invincible: bool,
+    /// No prop row and no config property, or `useCreatorProperty`: `base` is the creator's.
+    pub from_creator: bool,
 }
 
 /// Curve-scaled prop row bases, else flat config props; `None` where official `assignProp` fails.
 pub fn gadget_combat(tables: &GadgetTables, row: &GadgetRow, level: u32) -> Option<GadgetCombat> {
     let property = tables.configs.property(&row.json_name);
-    let base = match tables.props.get(row.id) {
-        Some(prop) => curve_bases(&tables.curves, prop, level)?,
-        None => property
-            .filter(|property| !property.use_creator_property)
-            .map_or_else(Vec::new, flat_bases),
+    let own_property = property.filter(|property| !property.use_creator_property);
+    let (base, from_creator) = match (tables.props.get(row.id), own_property) {
+        (Some(prop), _) => (curve_bases(&tables.curves, prop, level)?, false),
+        (None, Some(config)) => (flat_bases(config), false),
+        (None, None) => (Vec::new(), true),
     };
 
     Some(GadgetCombat {
         base,
         lock_hp: property.is_some_and(|property| property.is_lock_hp),
         invincible: property.is_some_and(|property| property.is_invincible),
+        from_creator,
     })
 }
 
@@ -95,13 +98,23 @@ fn flat_bases(property: &GadgetCombatProperty) -> Vec<(FightProp, f32)> {
     ]
 }
 
-/// Props at full HP, `Life` only from 0.01 HP; a gadget `gadget_combat` gives none is left alone.
-pub fn init_gadget_props(world: &mut World, gadget: Entity, row: &GadgetRow, level: u32) {
+/// Props at full HP, `Life` only from 0.01 HP; `creator` is official's prop owner, else owner.
+pub fn init_gadget_props(
+    world: &mut World,
+    gadget: Entity,
+    row: &GadgetRow,
+    level: u32,
+    creator: Option<Entity>,
+) {
     let data = world.resource::<GameData>().0.clone();
     let Some(combat) = gadget_combat(data.gadget(), row, level) else {
         return;
     };
-    if combat.base.is_empty() {
+    let (base, level) = match creator.filter(|_| combat.from_creator) {
+        Some(creator) => creator_bases(world, creator, level),
+        None => (combat.base, level),
+    };
+    if base.is_empty() {
         return;
     }
 
@@ -111,7 +124,7 @@ pub fn init_gadget_props(world: &mut World, gadget: Entity, row: &GadgetRow, lev
 
     let mut entity = world.entity_mut(gadget);
     let mut sources = entity.entry::<PropSources>().or_default().into_mut();
-    PropSources::set(&mut sources, PropSource::Base, PropMap(combat.base));
+    PropSources::set(&mut sources, PropSource::Base, PropMap(base));
     let mut fight = FightProps::default();
     refresh(&mut fight, &sources);
     let alive = fight.cur_hp() >= MIN_ALIVE_HP;
@@ -122,6 +135,24 @@ pub fn init_gadget_props(world: &mut World, gadget: Entity, row: &GadgetRow, lev
     }
 }
 
+/// The creator's props without its ability layer (official unbuffed `getFightPropValueMap`).
+fn creator_bases(world: &World, creator: Entity, level: u32) -> (Vec<(FightProp, f32)>, u32) {
+    let level = world
+        .get::<CreatureLevel>(creator)
+        .map_or(level, |creator_level| creator_level.0);
+    let Some(props) = world.get::<FightProps>(creator) else {
+        return (Vec::new(), level);
+    };
+
+    let base = props
+        .base
+        .iter()
+        .filter_map(|(code, value)| Some((FightProp::from_code(code)?, value)))
+        .collect();
+
+    (base, level)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -130,6 +161,8 @@ mod tests {
     use open_shen_types::{GadgetId, LifeState};
 
     use super::*;
+    use crate::props::Layer;
+    use crate::props::testing::sources;
     use crate::testing::Scene;
 
     const LEAVES: GadgetId = GadgetId(70220001);
@@ -190,10 +223,14 @@ mod tests {
     }
 
     #[test]
-    fn a_gadget_without_a_combat_block_gets_no_props() {
+    fn a_gadget_without_a_combat_block_gets_only_its_creators_props() {
         let combat = gadget_combat(&tables(&[]), &row(PLAIN, "Plain"), 1);
 
-        assert_eq!(combat, Some(GadgetCombat::default()));
+        let expected = GadgetCombat {
+            from_creator: true,
+            ..GadgetCombat::default()
+        };
+        assert_eq!(combat, Some(expected));
     }
 
     #[test]
@@ -256,17 +293,20 @@ mod tests {
     }
 
     #[test]
-    fn a_creator_property_gadget_gets_no_props() {
+    fn a_creator_property_gadget_takes_its_props_from_the_creator() {
         let creator = GadgetCombatProperty {
             use_creator_property: true,
             is_invincible: true,
             ..ore_property()
         };
-        let tables = tables(&[("Burst", creator)]);
+        let tables = tables(&[("Burst", creator), ("Ore", ore_property())]);
 
-        let combat = gadget_combat(&tables, &row(PLAIN, "Burst"), 1).unwrap();
+        let burst = gadget_combat(&tables, &row(PLAIN, "Burst"), 1).unwrap();
+        let ore = gadget_combat(&tables, &row(ORE, "Ore"), 1).unwrap();
+        let leaves = gadget_combat(&tables, &row(LEAVES, "Burst"), 1).unwrap();
 
-        assert!(combat.base.is_empty() && combat.invincible);
+        assert!(burst.base.is_empty() && burst.from_creator && burst.invincible);
+        assert!(!ore.from_creator && !leaves.from_creator);
     }
 
     fn scene(configs: &[(&str, GadgetCombatProperty)]) -> Scene {
@@ -286,7 +326,7 @@ mod tests {
         let mut scene = scene(&[("Point", lock)]);
         let gadget = scene.world.spawn_empty().id();
 
-        init_gadget_props(&mut scene.world, gadget, &row(PLAIN, "Point"), 30);
+        init_gadget_props(&mut scene.world, gadget, &row(PLAIN, "Point"), 30, None);
 
         let props = scene.world.get::<FightProps>(gadget).unwrap();
         assert_eq!((props.cur_hp(), props.max_hp()), (99999.0, 99999.0));
@@ -311,7 +351,7 @@ mod tests {
         let mut scene = scene(&[("Field", attack_only)]);
         let gadget = scene.world.spawn_empty().id();
 
-        init_gadget_props(&mut scene.world, gadget, &row(PLAIN, "Field"), 1);
+        init_gadget_props(&mut scene.world, gadget, &row(PLAIN, "Field"), 1, None);
 
         assert_eq!(scene.world.get::<FightProps>(gadget).unwrap().cur_hp(), 0.0);
         assert!(scene.world.get::<Life>(gadget).is_none());
@@ -322,10 +362,86 @@ mod tests {
         let mut scene = scene(&[]);
         let gadget = scene.world.spawn_empty().id();
 
-        init_gadget_props(&mut scene.world, gadget, &row(PLAIN, "Plain"), 1);
+        init_gadget_props(&mut scene.world, gadget, &row(PLAIN, "Plain"), 1, None);
 
         assert!(scene.world.get::<FightProps>(gadget).is_none());
         assert!(scene.world.get::<Life>(gadget).is_none());
         assert!(scene.world.get::<HpGuards>(gadget).is_none());
+    }
+
+    /// A creature with base 5000 HP and 300 attack, 1000 more HP from its abilities, at level 90.
+    fn creator(scene: &mut Scene) -> Entity {
+        let base: &[(FightProp, f32)] =
+            &[(FightProp::BaseHp, 5000.0), (FightProp::BaseAttack, 300.0)];
+        let buff: &[(FightProp, f32)] = &[(FightProp::Hp, 1000.0)];
+        let sources = sources(&[(PropSource::Base, base), (PropSource::Ability, buff)]);
+        let mut props = FightProps::default();
+        refresh(&mut props, &sources);
+
+        scene.world.spawn((props, CreatureLevel(90))).id()
+    }
+
+    #[test]
+    fn a_creator_property_gadget_copies_the_creators_unbuffed_props_and_level() {
+        let seal = GadgetCombatProperty {
+            use_creator_property: true,
+            is_lock_hp: true,
+            ..ore_property()
+        };
+        let mut scene = scene(&[("Seal", seal)]);
+        let creator = creator(&mut scene);
+        let gadget = scene.world.spawn_empty().id();
+        let seal_row = row(PLAIN, "Seal");
+
+        init_gadget_props(&mut scene.world, gadget, &seal_row, 1, Some(creator));
+
+        let props = scene.world.get::<FightProps>(gadget).unwrap();
+        assert_eq!((props.cur_hp(), props.max_hp()), (5000.0, 5000.0));
+        assert_eq!(props.get(FightProp::BaseAttack, Layer::WithAbility), 300.0);
+        assert_eq!(scene.world.get::<Life>(gadget), Some(&Life::ALIVE));
+        assert_eq!(
+            scene.world.get::<CreatureLevel>(gadget),
+            Some(&CreatureLevel(90))
+        );
+        let guards = scene.world.get::<HpGuards>(gadget).unwrap();
+        assert!(guards.lock_hp.is_set());
+    }
+
+    #[test]
+    fn a_creator_property_gadget_without_a_creator_gets_no_props() {
+        let burst = GadgetCombatProperty {
+            use_creator_property: true,
+            ..ore_property()
+        };
+        let mut scene = scene(&[("Burst", burst)]);
+        let propless = scene.world.spawn_empty().id();
+        let gadget = scene.world.spawn_empty().id();
+        let orphan = scene.world.spawn_empty().id();
+        let burst_row = row(PLAIN, "Burst");
+
+        init_gadget_props(&mut scene.world, gadget, &burst_row, 1, Some(propless));
+        init_gadget_props(&mut scene.world, orphan, &burst_row, 1, None);
+
+        for entity in [gadget, orphan] {
+            assert!(scene.world.get::<FightProps>(entity).is_none());
+            assert!(scene.world.get::<Life>(entity).is_none());
+        }
+    }
+
+    #[test]
+    fn a_gadget_with_its_own_props_ignores_its_creator() {
+        let mut scene = scene(&[("Point", ore_property())]);
+        let creator = creator(&mut scene);
+        let gadget = scene.world.spawn_empty().id();
+        let point = row(PLAIN, "Point");
+
+        init_gadget_props(&mut scene.world, gadget, &point, 30, Some(creator));
+
+        let props = scene.world.get::<FightProps>(gadget).unwrap();
+        assert_eq!(props.max_hp(), 99999.0);
+        assert_eq!(
+            scene.world.get::<CreatureLevel>(gadget),
+            Some(&CreatureLevel(30))
+        );
     }
 }

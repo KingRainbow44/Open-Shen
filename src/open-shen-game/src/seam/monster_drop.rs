@@ -34,6 +34,7 @@ fn on_monster_died(world: &mut World, died: &MonsterDied) {
             born: GadgetBornType::MONSTER_DIE,
             owner: *owner,
             reason: ActionReasonType::MONSTER_DIE,
+            room: died.room,
         };
         let level = player_level(world, *owner);
         for (drop, count) in script.into_iter().chain(kill) {
@@ -92,6 +93,7 @@ fn on_gadget_died(world: &mut World, died: &GadgetDied) {
             born: GadgetBornType::GADGET,
             owner: *owner,
             reason: ActionReasonType::GADGET_DIE,
+            room: died.room,
         };
         let level = player_level(world, *owner);
         drop_for(world, &origin, drop, 1, level);
