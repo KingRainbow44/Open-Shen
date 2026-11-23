@@ -375,7 +375,12 @@ fn quest_398_s_counters_finish_once_its_three_talk_steps_have() {
     let player = registry
         .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
         .unwrap();
-    set_prop(&mut world, player, PlayerProp::PlayerLevel, WIND_CHAPTER_LEVEL);
+    set_prop(
+        &mut world,
+        player,
+        PlayerProp::PlayerLevel,
+        WIND_CHAPTER_LEVEL,
+    );
 
     force_accept(&mut world, player, QuestId(39801), Gate::Skip).unwrap();
     settled(&mut world, &registry, &mut react);
