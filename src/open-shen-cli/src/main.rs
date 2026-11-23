@@ -862,3 +862,16 @@ impl From<Status> for Failure {
         Self::Status(status)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enable_banner_ends_where_a_permanent_banner_does() {
+        let banner = include_str!("../../../crates/open-shen-feature-gacha/src/banner.rs");
+
+        assert_eq!(ENABLED_UNTIL_MS, 1_924_992_000_000);
+        assert!(banner.contains("PERMANENT_END: UnixMillis = UnixMillis(1_924_992_000_000);"));
+    }
+}
