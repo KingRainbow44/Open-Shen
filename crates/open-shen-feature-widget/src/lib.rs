@@ -4,6 +4,7 @@ pub mod anchor;
 pub mod capture;
 pub mod config;
 pub mod cooldown;
+pub mod detect;
 pub mod fireworks;
 pub mod handlers;
 pub mod kind;
