@@ -223,20 +223,22 @@ pub fn finish(world: &mut World, player: Entity, id: WatcherId) {
 
 /// For the ability mixin, which names a bare row id: every live watcher with that id.
 pub fn finish_raw(world: &mut World, player: Entity, id: u32) {
-    let ids: Vec<WatcherId> = world
-        .get::<Watchers>(player)
-        .map(|watchers| {
-            watchers
-                .active
-                .keys()
-                .filter(|key| key.id == id)
-                .copied()
-                .collect()
-        })
-        .unwrap_or_default();
-    for id in ids {
+    for id in live_with_raw_id(world, player, id) {
         finish(world, player, id);
     }
+}
+
+/// Every kind's live watcher whose row id is `id`.
+fn live_with_raw_id(world: &World, player: Entity, id: u32) -> Vec<WatcherId> {
+    let Some(watchers) = world.get::<Watchers>(player) else {
+        return Vec::new();
+    };
+    watchers
+        .active
+        .keys()
+        .filter(|key| key.id == id)
+        .copied()
+        .collect()
 }
 
 /// Emits `WatcherProgressed` on a change; a finished global watcher then retires.
