@@ -1511,3 +1511,11 @@ None.
   numbers them 15, 6, 9, 10 and 14). The client's gallery handler copies them in field order into
   the dungeon page's state and fires a UI event; which is which was not recovered, so the oneof
   stays unmapped.
+- [11-23-2026] (07:40:11) Client recovery batch 3 on `fix/proto-v72-client-recovered-ids-3`: 7.2's
+  `SceneGalleryEffigyChallengeV2Info` now maps `scene_start_time` 1, `t_remain_use_time` 2 and
+  `boss_violent_level` 5. The dungeon page shows 2 as the challenge skill's remaining uses (with a
+  minus one cue when it drops) and 5 as the anger stage when non-zero; the text keys come from
+  the 7.1 client, whose page has the same layout. 3 and 4 share their field names with
+  `SceneGalleryTeamChainInfo`'s kill counts and fill one "kills" text, so they are
+  `killed_monster_cnt` and `total_target_kill_cnt` in some order; neither is mapped until the
+  order is known.

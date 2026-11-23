@@ -1083,3 +1083,8 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   `079#escoffier-cook-drops`). Open question 4 asks which of the request and the seam event keeps
   calling `ability_cook`. One in-game check on `cook.rs`, unticked. Gate: fmt, workspace clippy
   and the tests of feature-craft and the game (all features) pass.
+- [11-23-2026] (07:40:11) Client recovery batch 3 on `fix/proto-v72-client-recovered-ids-3`: the Escoffier cook counts
+  pair up by their 7.2 field names: the reply's 11 is the notify's 5 and the reply's 8 the
+  notify's 8. Both handlers store the pair in the skill model, which fires an update when the
+  first one changes; nothing found reads them back, so which is `last_refresh_time` is still not
+  recovered and both stay unmapped.

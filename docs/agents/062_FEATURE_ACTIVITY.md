@@ -2618,3 +2618,8 @@ None.
   --check` and workspace clippy with `-D warnings` pass; tests of resources (with the 7.2 pack),
   feature-activity, player-quest and game with all features pass, the save schema lock re-blessed
   through its test. Box ticked; in-game check not run.
+- [11-23-2026] (07:40:11) Client recovery batch 3 on `fix/proto-v72-client-recovered-ids-3`: `CharAmusementSettleNotify`'s
+  7.2 cmd id is still not recovered. The 7.1 client dispatches 9362 straight to a handler that
+  copies the two bools and the uint32 into a result object and registers a callback with it; no
+  7.2 handler with that copy was found. 7.2's 7790 has the same field shape (bools at 7 and 10, a
+  uint32 at 3) but its handler looks an object up by the uint32 first, so it is not the settle.

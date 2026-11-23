@@ -151,6 +151,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-23-2026] (06:59:56) A dated line under the parent quest video keys entry for the 7.2 key
   text, and the Escoffier cook drops entry (059 and 068,
   `feat/feature-craft-escoffier-and-video-key-text`).
+- [11-23-2026] (07:40:11) Dated lines under the battle pass reward plans entry (the reply's two
+  bools) and the parent quest video keys entry (the AES key string) (064 and 059,
+  `fix/proto-v72-client-recovered-ids-3`).
 
 ## Entries
 
@@ -2105,6 +2108,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   changes is the server's: 064 gives every tier the plan, as AstaPS does. One choice made mid-season,
   with the reply (3808, `affected_tier_id_list` at 5 per AstaPS) and the next
   `BattlePassCurScheduleUpdateNotify`, settles it (`feat/proto-base-escoffier-and-reward-plan`).
+- [11-23-2026] The 3808 reply also carries bools at 12 and 15 that base lacks; the 7.2 client
+  fires one event for 15 instead of reading the tier list and never reads 12. The same plan
+  choice recordings show when official sets each (`fix/proto-v72-client-recovered-ids-3`).
 
 ### Parent quest video keys
 
@@ -2135,6 +2141,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-23-2026] 7.2 carries the key as decimal text: `GetParentQuestVideoKeyRsp` is 9768 (request
   2974) with the key text at 4 (base `video_key_text`) and `ParentQuest` holds it at 395; the
   second strings, 3 and 773, are unmapped. A recording reads the key from that text.
+- [11-23-2026] 7.2 sends the key as text: the 9768 reply's string 4 (`ParentQuest` 395) is the
+  decimal key and string 3 (773) the AES video key, as text, of cutscenes with encryption type 1,
+  whose string 4 is then the audio key. Record both strings per parent quest; the AES key is
+  as server-only as the decimal one (`fix/proto-v72-client-recovered-ids-3`).
 
 ### Escoffier cook drops
 

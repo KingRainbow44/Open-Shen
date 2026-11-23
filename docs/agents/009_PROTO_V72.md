@@ -1894,3 +1894,23 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `v72_get_parent_quest_video_key_rsp_carries_the_key_text_at_4` and
   `v72_parent_quest_carries_the_key_text_at_395`. Regenerating also reorders fields of
   `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number change; left out of the commits.
+- [11-23-2026] (07:40:11) `fix/proto-v72-client-recovered-ids-3`, client recovery batch 3 from static analysis of the 7.2
+  client (input 7), plus two cmd ids the in-game tester logged; evidence in `overrides.json`,
+  golden tests in `v72/tests/golden.rs`.
+  - Mapped: `GCGSettleNotify`'s `finished_challenge_id_list` 3, `forbid_finish_challenge_list` 12
+    and `game_id` 15 (074); `SceneGalleryEffigyChallengeV2Info`'s `scene_start_time` 1,
+    `t_remain_use_time` 2 and `boss_violent_level` 5 (051); `TakeBattlePassMissionPointReq` 4994
+    (`mission_id_list` 15) and `RechargeReq` 7780 (`card_product` 4, `concert_product` 6,
+    `mcoin_product` 11) (064). `BattlePassSetRewardPlanRsp`'s 5, 9 and 3 are now read from the
+    client's parser; the numbers are unchanged.
+  - Found, not mapped: the 3808 reply also carries bools at 12 and 15 that base lacks; the
+    handler reads only 15 (064). The effigy info's 3 and 4 are the kill pair (killed and target
+    count) but which is which was not recovered (051). `RechargeReq` holds two messages shaped
+    like `PlayProduct` (2 and 12) and five other product kinds; `play_product` stays unmapped.
+    `GetParentQuestVideoKeyRsp`'s string 3 is the AES video key of encryption type 1 videos (059).
+    The two Escoffier cook counts pair up as the reply's 11 with the notify's 5 and the reply's 8
+    with the notify's 8; which is `last_refresh_time` is still open (068).
+  - Not recovered: `CharAmusementSettleNotify`'s cmd id (062).
+  - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
+    change; left out of the commits. Gap summary: 1313 of 1779 base commands have a 7.2 cmd id;
+    1110 base fields absent.
