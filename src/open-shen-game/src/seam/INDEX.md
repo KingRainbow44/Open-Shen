@@ -506,7 +506,13 @@ and info hooks, and the moderation callout.
   city levels too), `GetMapAreaReq` from
   player-core's `map_areas` of the world owner, and player-core's `notify_all_marks` on each
   `SceneInitFinished` (official `playerEnterScene`, login and same-scene teleports included);
-  `map_dest` and `map_reason` from player-core's transfer types to world-scene's.
+  `map_dest` and `map_reason` from player-core's transfer types to world-scene's. With
+  world-gadget, `CreateVehicleReq` (official `onCreateVehicleReq`: the point unlocked on the world
+  owner's record, else `VEHICLE_POINT_NOT_UNLOCK`, then the point's config and world-gadget's
+  `create_player_vehicle`; no distance or cooldown check, their const slots are unrecovered).
+  - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
+    summon a Waverider; the client shows the not-unlocked refusal. Unlock it and summon again; the
+    boat appears.
   - [ ] **In-game:** add a custom map pin, relog, then open the map; the pin is still there
     without adding it again, and it still shows after teleporting into a domain and back out.
   - [ ] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin

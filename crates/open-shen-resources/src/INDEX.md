@@ -67,8 +67,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`CombatProperty`) and its `move` type (`ConfigMove`).
 - `binout/gadget.rs`: `GadgetConfigs`, the `combat.property` block (`GadgetCombatProperty`: hp,
   attack, defense, lock HP, invincible, creator property, `level` and `LevelOption`) and the
-  `equipment.attachTo` point (`attach_point`, a monster weapon's part) of each `BinOutput/Gadget`
-  config by name; an absent folder loads none, a name in two files keeps the first.
+  `equipment.attachTo` point (`attach_point`, a monster weapon's part) and the `vehicle` block
+  (`VehicleConfig`: `defaultLevel`, `stamina.staminaUpperLimit`; none when `vehicleType` is
+  `None`) of each `BinOutput/Gadget` config by name; an absent folder loads none, a name in two
+  files keeps the first.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` by the
   names the pack gives them (`monterEliteAbilityName` as spelt; `nonHumanoidMoveAbilities` `None`
   while the pack lacks it); `ElementReactions`, its attack tag reaction and amplify tables.
