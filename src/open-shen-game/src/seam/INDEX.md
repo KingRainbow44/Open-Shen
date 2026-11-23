@@ -84,7 +84,7 @@ and info hooks, and the moderation callout.
     team again and the trial avatars are gone from the character list.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
   learned recipe `WorldReads`. world-ability's `AbilityCookRequested` is not routed: the cook
-  request alone grants Escoffier's dish.
+  request answers Escoffier's dish alone, with `FAIL` until its 7.2 rule is recovered.
 - `draft.rs`: With feature-match, the `MoveToDraftPositions` executor (official
   `transferPlayerToDraftPos`): each player in turn jumped to the next draft position that
   resolves, a `points` entry of the group's script by group id alone, in the host's scene.
