@@ -335,6 +335,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
     },
     official(QuestContentType::UseWidget, items::use_widget, None),
     official(
+        QuestContentType::EnterVehicle,
+        scene::enter_vehicle,
+        Some(scene::enter_vehicle_now),
+    ),
+    official(
         QuestContentType::SceneLevelTagEq,
         scene::scene_level_tag_eq,
         Some(scene::scene_level_tag_eq_now),

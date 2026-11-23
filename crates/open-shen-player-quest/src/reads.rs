@@ -1,7 +1,7 @@
 //! World state the conds, content refreshes and talk handlers read, via seam-installed fns.
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{ConfigId, DungeonId, GroupId, QuestId, SceneId, Uid, Vec3};
+use open_shen_types::{ConfigId, DungeonId, GadgetId, GroupId, QuestId, SceneId, Uid, Vec3};
 
 /// Reads answer "unknown" (the checks yes) until the seam installs the world's.
 #[derive(Resource, Clone, Copy)]
@@ -33,6 +33,8 @@ pub struct WorldReads {
     pub aranara_state: fn(&World, Entity, u32, u32) -> Option<u32>,
     /// Official `isRecipeUnlocked`; `None` until the seam installs feature-craft's.
     pub recipe_unlocked: fn(&World, Entity, u32) -> Option<bool>,
+    /// Official `getCurVehicle`: the gadget id of the vehicle the player rides.
+    pub cur_vehicle: fn(&World, Entity) -> Option<GadgetId>,
 }
 
 impl Default for WorldReads {
@@ -52,6 +54,7 @@ impl Default for WorldReads {
             reputation_request: |_, _, _| false,
             aranara_state: |_, _, _, _| None,
             recipe_unlocked: |_, _, _| None,
+            cur_vehicle: |_, _| None,
         }
     }
 }

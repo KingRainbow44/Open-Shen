@@ -302,10 +302,11 @@ mod tests {
     const TOWER_CONTENTS: [QuestContentType; 1] = [QuestContentType::FinishTowerLevel];
 
     /// Plan 059's M8+ leaf content rows whose driver is built.
-    const LEAF_CONTENTS: [QuestContentType; 3] = [
+    const LEAF_CONTENTS: [QuestContentType; 4] = [
         QuestContentType::SealBattleResult,
         QuestContentType::EnterMyHomeWorld,
         QuestContentType::UseWidget,
+        QuestContentType::EnterVehicle,
     ];
 
     const EXPLORATION_EXECS: [QuestExecType; 1] = [QuestExecType::ModifyAranaraCollectionState];

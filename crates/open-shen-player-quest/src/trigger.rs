@@ -119,6 +119,10 @@ pub enum QuestTrigger {
     UseWidget {
         material_id: ItemId,
     },
+    /// Official `EnterVehicleEvent`, to the rider.
+    EnterVehicle {
+        gadget_id: GadgetId,
+    },
 }
 
 /// Official scene types of `triggerEnterSceneEvent`, as seen by the entering player.
