@@ -24,6 +24,11 @@ pub use weekly_boss::{
     weekly_boss_cost,
 };
 
+/// `DungeonExcelConfigData.involveType` values that allow co-op; 7.2 uses only the middle one.
+const INVOLVE_ONLY_MULTIPLE: &str = "INVOLVE_ONLY_MULTIPLE";
+const INVOLVE_SINGLE_MULTIPLE: &str = "INVOLVE_SINGLE_MULTIPLE";
+const INVOLVE_DYNAMIC_MULTIPLE: &str = "INVOLVE_DYNAMIC_MULTIPLE";
+
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct DungeonRecords {
     pub passed: BTreeSet<DungeonId>,
@@ -82,6 +87,21 @@ pub fn check_enter(world: &World, player: Entity, dungeon: DungeonId) -> Result<
         return Err(Retcode::DUNGEON_ENTER_LEVEL_LIMIT);
     }
     Ok(())
+}
+
+/// Official `isCanMulEnter`; the caller picks the retcode, official answers `FAIL`.
+pub fn can_multi_enter(world: &World, player: Entity, dungeon: DungeonId) -> bool {
+    let data = &world.resource::<GameData>().0;
+    let Some(row) = data.dungeon().dungeons.get(dungeon) else {
+        return false;
+    };
+    match row.involve_type.as_str() {
+        INVOLVE_ONLY_MULTIPLE | INVOLVE_SINGLE_MULTIPLE => true,
+        INVOLVE_DYNAMIC_MULTIPLE => world
+            .get::<DungeonRecords>(player)
+            .is_some_and(|records| records.passed.contains(&dungeon)),
+        _ => false,
+    }
 }
 
 /// Official `onDungeonSucceed`; anything but a success records nothing.
@@ -168,6 +188,10 @@ mod tests {
     const NO_REWARD: DungeonId = DungeonId(5);
     /// A first pass reward no `RewardExcelConfigData` row backs, as every one in 7.2.
     const MISSING_REWARD: DungeonId = DungeonId(4045);
+    const SOLO: DungeonId = DungeonId(6);
+    const CO_OP: DungeonId = DungeonId(5008);
+    const CO_OP_ONLY: DungeonId = DungeonId(7001);
+    const DYNAMIC: DungeonId = DungeonId(7002);
 
     fn pack() -> ResourcePack {
         let row = |id, limit_level, reward| DungeonRow {
@@ -176,10 +200,18 @@ mod tests {
             first_pass_reward_preview_id: reward,
             ..DungeonRow::default()
         };
+        let involving = |id, involve: &str| DungeonRow {
+            involve_type: involve.to_owned(),
+            ..row(id, 1, RewardId(0))
+        };
         let rows = vec![
             row(FIRST_PASS, 1, LEVEL_2_REWARD),
             row(NO_REWARD, 60, RewardId(0)),
             row(MISSING_REWARD, 1, RewardId(10_311)),
+            involving(SOLO, "INVOLVE_ONLY_SINGLE"),
+            involving(CO_OP, "INVOLVE_SINGLE_MULTIPLE"),
+            involving(CO_OP_ONLY, "INVOLVE_ONLY_MULTIPLE"),
+            involving(DYNAMIC, "INVOLVE_DYNAMIC_MULTIPLE"),
         ];
         let mut pack = test_pack();
         pack.set_dungeon(DungeonTables {
@@ -344,5 +376,43 @@ mod tests {
         assert_eq!(low, Ok(()));
         assert_eq!(high, Err(Retcode::DUNGEON_ENTER_LEVEL_LIMIT));
         assert_eq!(unknown, Err(Retcode::NOT_FOUND_CONFIG));
+    }
+
+    #[test]
+    fn a_co_op_dungeon_can_be_entered_together() {
+        let harness = harness();
+
+        assert!(can_multi_enter(&harness.world, harness.player, CO_OP));
+        assert!(can_multi_enter(&harness.world, harness.player, CO_OP_ONLY));
+    }
+
+    #[test]
+    fn a_solo_or_unknown_dungeon_cannot_be_entered_together() {
+        let harness = harness();
+
+        assert!(!can_multi_enter(&harness.world, harness.player, SOLO));
+        assert!(!can_multi_enter(
+            &harness.world,
+            harness.player,
+            DungeonId(404)
+        ));
+    }
+
+    #[test]
+    fn a_dynamic_dungeon_can_be_entered_together_once_passed() {
+        let mut harness = harness();
+        let player = harness.player;
+        let before = can_multi_enter(&harness.world, player, DYNAMIC);
+
+        settle(
+            &mut harness.world,
+            player,
+            DYNAMIC,
+            DungeonOutcome::Success,
+            RunMode::Single,
+        );
+
+        assert!(!before);
+        assert!(can_multi_enter(&harness.world, player, DYNAMIC));
     }
 }

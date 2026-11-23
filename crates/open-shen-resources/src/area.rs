@@ -24,10 +24,11 @@ use crate::excel::achievement::{
 };
 use crate::excel::aranara::AranaraCollectionRow;
 use crate::excel::avatar::{
-    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
-    AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow,
-    AvatarWeaponSkinRow, ExpeditionRow, FetterCardRow, FetterLevelRow, FetterRow, ProudSkillRow,
-    QualityType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
+    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarExtraLevelRow, AvatarLevelRow,
+    AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow,
+    AvatarTraceEffectRow, AvatarWeaponSkinRow, ExpeditionRow, FetterCardRow, FetterLevelRow,
+    FetterRow, ProudSkillRow, QualityType, TrialAvatarRow, TrialAvatarTemplateRow,
+    TrialReliquaryRow,
 };
 use crate::excel::craft::{
     CombineRow, CompoundBoostRow, CompoundRow, CookBonusRow, CookRecipeRow, ForgeRow,
@@ -177,6 +178,7 @@ const AVATAR_COSTUME_EXCEL: &str = "ExcelBinOutput/AvatarCostumeExcelConfigData.
 const PROUD_SKILL_EXCEL: &str = "ExcelBinOutput/ProudSkillExcelConfigData.json";
 const AVATAR_TRACE_EFFECT_EXCEL: &str = "ExcelBinOutput/AvatarTraceEffectExcelConfigData.json";
 const AVATAR_WEAPON_SKIN_EXCEL: &str = "ExcelBinOutput/AvatarWeaponSkinExcelConfigData.json";
+const AVATAR_EXTRA_LEVEL_EXCEL: &str = "ExcelBinOutput/AvatarExtraLevelExcelConfigData.json";
 const AVATAR_TALENT_EXCEL: &str = "ExcelBinOutput/AvatarTalentExcelConfigData.json";
 const TRIAL_AVATAR_EXCEL: &str = "ExcelBinOutput/TrialAvatarExcelConfigData.json";
 const TRIAL_AVATAR_TEMPLATE_EXCEL: &str = "ExcelBinOutput/TrialAvatarTemplateExcelConfigData.json";
@@ -371,6 +373,8 @@ pub struct AvatarTables {
     pub open_configs: OpenConfigTable,
     pub trace_effects: Table<AvatarTraceEffectRow>,
     pub weapon_skins: Table<AvatarWeaponSkinRow>,
+    /// Keyed by the level each step starts from.
+    pub extra_levels: Table<AvatarExtraLevelRow>,
     pub ability_groups: AbilityGroupTable,
     pub trials: Table<TrialAvatarRow>,
     /// Keyed by level; `trial_template` picks one.
@@ -821,6 +825,7 @@ impl AvatarTables {
             }),
             trace_effects: load.read_table(AVATAR_TRACE_EFFECT_EXCEL),
             weapon_skins: load.read_table(AVATAR_WEAPON_SKIN_EXCEL),
+            extra_levels: load.read_table(AVATAR_EXTRA_LEVEL_EXCEL),
             ability_groups: AbilityGroupTable::load(pack).unwrap_or_else(|mut errors| {
                 load.errors.append(&mut errors);
                 AbilityGroupTable::default()
@@ -856,6 +861,7 @@ impl AvatarTables {
             self.open_configs.len(),
             self.trace_effects.len(),
             self.weapon_skins.len(),
+            self.extra_levels.len(),
             self.ability_groups.len(),
             self.trials.len(),
             self.trial_templates.len(),

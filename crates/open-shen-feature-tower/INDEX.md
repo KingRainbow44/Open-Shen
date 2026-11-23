@@ -12,7 +12,8 @@ record handbook.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_tower`.
 - `proto/save.proto`: Save messages `TowerCompBin`, `FloorRecordBin`, `MonthlySummaryBin`,
-  `FightSummaryBin`, `TowerProgressBin`, `TeamBin`; pinned by `proto/schema.lock`.
+  `FightSummaryBin`, `FightStatisticBin`, `TowerProgressBin`, `TeamBin`; pinned by
+  `proto/schema.lock`.
 - `src/handlers.rs`: `TowerAllDataReq` (refresh, first interact, the next enterable floor's
   record, floor open times, monthly briefs), `TowerRecordHandbookReq`, `TowerBriefDataNotify`
   (the login burst at rank 2600), `TowerFloorRecordChangeNotify`, `TowerCurLevelRecordChangeNotify`.
@@ -39,8 +40,8 @@ record handbook.
   - [ ] **In-game:** surrender inside a chamber; the run ends and the Abyss menu shows no run in
     progress.
 - `src/proto.rs`: The generated save messages and the schema lock test.
-- `src/record.rs`: `TowerRecords`, `FloorRecord`, `MonthlySummary`, `FightSummary`,
-  `refresh_schedule` (rollover: schedule floors cleared, entrance floors kept, 12 summaries),
+- `src/record.rs`: `TowerRecords` (with `entrance_stars`), `FloorRecord`, `MonthlySummary`,
+  `FightSummary`, `FightStatistic` (official `TowerFightStatistic`, reveals only), `refresh_schedule` (rollover: schedule floors cleared, entrance floors kept, 12 summaries),
   `reset_stale_run` (a run on a schedule floor a rollover marked pending, reset once out of its
   level; runs on entrance floors are kept) and the wall timer at `schedule::next_change`.
   - [ ] **In-game:** with records from the previous period (admin-set clock), log in after the
@@ -63,12 +64,13 @@ record handbook.
     floor 9 stays locked. Pass chamber 3; floor 9 opens.
 - `src/settle.rs`: `TowerSettle`, `LevelOutcome` and `on_dungeon_settled` (official
   `onDungeonSettle`): stars joined per level, the first pass reward granted or mailed, the next
-  level or the next floor's record, the summary's best floor and stars, the end notify the seam
-  puts in `DungeonSettleNotify`; a stale attempt changes nothing.
+  level or the next floor's record, the summary's best floor and stars, past the entrance the
+  team avatars' reveals and the summary's most revealed, the `watchers.rs` reports, the end
+  notify the seam puts in `DungeonSettleNotify`; a stale attempt changes nothing.
   - [ ] **In-game:** clear a chamber with three stars; the end screen lists the first-clear
     reward and the floor shows three stars afterwards. Clear it again; no second first-clear
     reward.
-  - [x] **In-game:** clear chamber 3 of a floor with six stars or more; the end screen offers
+  - [ ] **In-game:** clear chamber 3 of a floor with six stars or more; the end screen offers
     the next floor, and the Abyss menu shows it open.
   - [ ] **In-game:** fail a chamber by letting the timer run out; the failure screen shows and the
     chamber can be entered again with the same teams.
@@ -78,5 +80,14 @@ record handbook.
     character in both teams is refused by the client or the server.
 - `src/testing.rs`: Test-only tower tables (levels with dungeons, monster levels and buff
   offers, the three buff lastings) and `Harness` over a hand-built pack, capturing the intents.
+- `src/watchers.rs`: A level pass to player-watcher (`TOWER_STARS_NUM` with the stars it added,
+  `DONE_TOWER_STARS` with the entrance stars and its refresh on add, `FINISH_TOWER_LEVEL` by
+  floor and level index) and to player-quest (`QuestTrigger::FinishTowerLevel`); the unhurt
+  kinds are not reported.
+  - [ ] **In-game:** on an account with no Abyss stars, `tp 1639 197 -2660 3`, pick a team for
+    floor 1 and clear chamber 1 with three stars (`killall all` per wave); the achievements menu
+    shows achievement 82051 (72 corridor stars) at 3 of 72, and still after `relog`.
+  - [ ] **In-game:** clear floors 1 to 3, then chamber 3 of floor 4; achievement 82044 shows as
+    complete in the achievements menu.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: no 7.2 tower open state
   row, schedule 125 current on 2026-11-19 with its four spire floors and every star chest.

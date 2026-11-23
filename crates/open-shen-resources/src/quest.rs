@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use open_shen_types::{ChapterId, MainQuestId, QuestId};
+use open_shen_types::{ChapterId, DungeonId, MainQuestId, PointId, QuestId, SceneId};
 use serde::de::DeserializeOwned;
 use tracing::warn;
 
@@ -15,7 +15,7 @@ use crate::excel::personal_line::PersonalLineRow;
 use crate::excel::quest::{
     ChapterRow, LogicType, MainQuestRow, QuestGlobalVarRow, TribalChapterRow,
 };
-use crate::excel::quest_type::QuestCondType;
+use crate::excel::quest_type::{QuestCondType, QuestContentType, QuestExecType};
 use crate::excel::rand_task::RandTaskTables;
 use crate::excel::talk::TalkTables;
 use crate::json::{Presence, read_dir, read_rows};
@@ -70,6 +70,8 @@ pub struct QuestTables {
     entrances: BTreeMap<MainQuestId, Vec<QuestId>>,
     chapter_begun_by: BTreeMap<MainQuestId, ChapterId>,
     chapter_ended_by: BTreeMap<QuestId, ChapterId>,
+    locked_points: BTreeSet<(SceneId, PointId)>,
+    entered_dungeons: BTreeSet<DungeonId>,
 }
 
 impl QuestTables {
@@ -90,6 +92,7 @@ impl QuestTables {
         tables.index_subs();
         tables.index_entrances();
         tables.index_chapters();
+        tables.index_doors();
         tables
     }
 
@@ -134,6 +137,16 @@ impl QuestTables {
 
     pub fn chapter_ended_by(&self, quest: QuestId) -> Option<ChapterId> {
         self.chapter_ended_by.get(&quest).copied()
+    }
+
+    /// Some step's begin, finish or fail exec is a `QUEST_EXEC_LOCK_POINT` naming the point.
+    pub fn locks_point(&self, scene: SceneId, point: PointId) -> bool {
+        self.locked_points.contains(&(scene, point))
+    }
+
+    /// Some step finishes on a `QUEST_CONTENT_ENTER_DUNGEON` of the dungeon.
+    pub fn enters_dungeon(&self, dungeon: DungeonId) -> bool {
+        self.entered_dungeons.contains(&dungeon)
     }
 
     /// Official `QuestExcelConfigMgr` load: a post quest needs a state cond with two params.
@@ -216,6 +229,32 @@ impl QuestTables {
 
             if entrance || !driven {
                 self.entrances.entry(sub.main).or_default().push(sub.id);
+            }
+        }
+    }
+
+    /// `LOCK_POINT` params are a scene and a `,` list of its points: `["3", "1286,1287"]`.
+    fn index_doors(&mut self) {
+        for sub in self.subs.iter() {
+            let begin = sub.accept.iter().flat_map(|accept| &accept.begin_exec);
+            for exec in sub.finish_exec.iter().chain(&sub.fail_exec).chain(begin) {
+                let locks = matches!(exec.kind.known(), Some(QuestExecType::LockPoint));
+                let scene = exec.params.first().and_then(|scene| scene.parse().ok());
+                let (true, Some(scene), Some(points)) = (locks, scene, exec.params.get(1)) else {
+                    continue;
+                };
+
+                for point in points.split(',').filter_map(|point| point.parse().ok()) {
+                    self.locked_points.insert((SceneId(scene), PointId(point)));
+                }
+            }
+
+            for content in &sub.finish_cond {
+                let enters = matches!(content.kind.known(), Some(QuestContentType::EnterDungeon));
+                let dungeon = content.params.first().copied().map(u32::try_from);
+                if let (true, Some(Ok(dungeon))) = (enters, dungeon) {
+                    self.entered_dungeons.insert(DungeonId(dungeon));
+                }
             }
         }
     }
@@ -407,7 +446,7 @@ mod tests {
     use serde::de::IgnoredAny;
 
     use super::*;
-    use crate::excel::quest::QuestCond;
+    use crate::excel::quest::{QuestCond, QuestContent, QuestExec};
     use crate::excel::quest_type::TypeName;
     use crate::server::quest_accept::{AcceptData, OverlaySource};
 
@@ -578,6 +617,38 @@ mod tests {
             Some(ChapterId(1001))
         );
         assert_eq!(tables.chapter_ended_by(QuestId(35104)), None);
+    }
+
+    #[test]
+    fn door_lookups_take_every_lock_point_list_and_enter_dungeon_goal() {
+        let exec = |kind, params: &[&str]| QuestExec {
+            kind: TypeName::Known(kind),
+            params: params.iter().map(|&param| param.into()).collect(),
+        };
+        let enter = QuestContent {
+            kind: TypeName::Known(QuestContentType::EnterDungeon),
+            params: vec![1116, 262],
+            ..QuestContent::default()
+        };
+        let finished = SubQuestRow {
+            finish_cond: vec![enter],
+            finish_exec: vec![exec(QuestExecType::LockPoint, &["3", "1286,1287"])],
+            fail_exec: vec![exec(QuestExecType::UnlockPoint, &["3", "113"])],
+            ..sub(1012204, 10122, 1, vec![])
+        };
+        let mut begun = sub(37706, 377, 1, vec![]);
+        let lock = exec(QuestExecType::LockPoint, &["9", "11"]);
+        begun.accept.as_mut().unwrap().begin_exec = vec![lock];
+
+        let tables = tables(vec![finished, begun], vec![]);
+
+        for (scene, point) in [(3, 1286), (3, 1287), (9, 11)] {
+            let locked = tables.locks_point(SceneId(scene), PointId(point));
+            assert!(locked, "point {point} of scene {scene}");
+        }
+        assert!(!tables.locks_point(SceneId(3), PointId(113)));
+        assert!(tables.enters_dungeon(DungeonId(1116)));
+        assert!(!tables.enters_dungeon(DungeonId(262)));
     }
 
     #[test]

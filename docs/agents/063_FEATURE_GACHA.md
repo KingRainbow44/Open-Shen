@@ -99,6 +99,7 @@ crates/open-shen-feature-gacha/
   src/types.rs       GachaType, Rarity, GachaItemType, PityKey
   src/banner.rs      Banner, BannerSet (built from overlay rows), BannerEntry, BannerCond,
                      BannerOverrides, BannerWindows, apply_banner_windows, open_at
+  src/card.rs        AvatarCard, avatar_card, client_item (avatar pool items as their cards)
   src/roll.rs        PityState, RollTables, roll_one, RollError (pure)
   src/state.rs       GachaState, GachaRecord
   src/wish.rs        do_gacha transaction, duplicate conversion, GachaItem building
@@ -203,17 +204,30 @@ pub fn apply_banner_windows(world: &mut World, revision: u64,
     entries: impl IntoIterator<Item = RawBannerEntry>);
 ```
 
-The overlay rows define banners only; every window is an operator entry in 036's calendar, kind
-`GachaBanner`, set through admin (035) with `activity.calendar.set`. There are no pack entries, so
-no banner opens until an operator adds one. One row can run under several entries, so a rerun is a
-new entry naming the same row with its own schedule id, which is the `gacha_schedule_id` the
-client sends and the key pity records switch on. A banner is open for a player while an entry's
-window contains now (begin inclusive, end exclusive) and each of its conditions holds:
-`PlayerLevelAtLeast` against 054's `PlayerLevel`, `QuestFinished` through 058's
+The overlay rows define banners only; every window of a rotating banner is an operator entry in
+036's calendar, kind `GachaBanner`, set through admin (035) with `activity.calendar.set`. There are
+no pack entries, so no rotating banner opens until an operator adds one. One row can run under
+several entries, so a rerun is a new entry naming the same row with its own schedule id, which is
+the `gacha_schedule_id` the client sends and the key pity records switch on. A banner is open for a
+player while an entry's window contains now (begin inclusive, end exclusive) and each of its
+conditions holds: `PlayerLevelAtLeast` against 054's `PlayerLevel`, `QuestFinished` through 058's
 `is_quest_finished`. Overrides replace the row's up and display lists and sort id for that entry
 only; overridden up items pass the same validation as the row's.
 
-`apply_banner_windows` reads each entry and skips it with `warn!` when its row is missing, a
+Permanent banners (human, 11-22-2026: "There must ALWAYS be two banners open: the standard banner
+(Wanderlust Invocation) and the beginner's wish", the latter "available for the player's first 20
+wishes, a 10-wish costs 8 Acquaint Fate instead of 10 ... closes for that player after 20 wishes as
+official newbie gacha does") are rows with `permanentScheduleId`: `BannerSet::build` opens each
+valid one for every player at all times under that schedule id, with no calendar entry, no
+conditions and no overrides, and keeps the first row of a schedule id, leaving a later one out with
+`warn!`. Their `GachaInfo` carries `begin_time` 0 and `end_time` 1924992000 (2031-01-01 UTC),
+Grasscutter's values for its permanent banners (agent). A banner with a times limit is left out of
+`GetGachaInfoRsp` once its pity key's total reaches the limit, so the beginner's wish closes after
+20 wishes; a `DoGachaReq` on it still answers `GACHA_TIMES_LIMIT`. Official 3.4 lists every active
+schedule in `onGetGachaInfoReq`; the leaving out follows the human's answer.
+
+`apply_banner_windows` reads each entry and skips it with `warn!` when its row is missing, its id is
+a permanent banner's schedule id, a
 condition kind is not one of the two above or has the wrong param count, the payload does not
 decode as `BannerOverridesBin`, or an override fails validation (036 leaves these checks to the
 owner). Every change reaches the game as `ActivityChangedNotify`, so the wish menu sees it on its
@@ -228,6 +242,38 @@ weights sum past `u32::MAX`. Overridden up lists go through the same draw checks
 banner never answers a wish `GACHA_INAVAILABLE` at random. With these checks a loaded banner
 never reaches the roll's fallback of a `Lost` with no non-up item; it stays for tables that were
 not checked.
+
+### Banner rows at runtime (design, not built)
+
+Only a banner's window is runtime state today: the calendar entry lives in multi's store and
+reaches every world on `ActivityChangedNotify`, so opening, closing or moving a banner is instant.
+The row itself (prefab, title, type, costs, up lists, pool, rule) is pack data, read once per
+process (016, "Hot reload: none"), so a new or changed row needs a pack rebuild and a game server
+restart; only up lists and sort id can already change per entry through `BannerOverridesBin`. Ways
+to make rows changeable without a restart, for a later task:
+
+1. **Wider overrides** (smallest). Add `prefab_path`, `preview_prefab_path`, `title_textmap`,
+   `gacha_type` and `extra_pool: repeated (item_id, item_type)` to `BannerOverridesBin`. An
+   operator reuses any row as a base and gives the entry its own art and items; validation runs
+   in `apply_banner_windows` as it does now. No new store or admin command, but every banner still
+   needs a base row with a usable pool and rule, the entry payload grows by the pool rows, and a
+   wrong prefab only shows in the client.
+2. **Rows in the database** (matches 001 and 016: operator values live in the database). A new
+   multi blob kind holding `GachaBannerRowBin`, `GachaPoolRowBin` and `GachaProbRuleRowBin`, set by
+   a new `activity gacha set <file.json>` admin command that takes the overlay's JSON shape, fetched
+   by the calendar glue with the windows, and merged over the pack's rows by id in
+   `BannerSet::build`, the database winning. Instant and per region, survives restarts, and the
+   pack keeps the defaults. Costs: three new store messages with schema locks, an admin command,
+   two sources for one row id (the admin listing has to say which won), and history records that
+   name a row id whose meaning can change.
+3. **Reload the gacha area only.** An admin command makes each game server re-read
+   `Server/Gacha*` into a new `GachaTables` and rebuild every world's `BannerSet`. No spawned
+   entity derives from these tables, so 016's reason against hot reload does not bite here, but
+   the pack file must be redeployed to every game server first, a server that misses the command
+   serves old rows, and it breaks the "a pack is read once" rule 016 and 017 rely on.
+
+Recommended: 1 when the need is new art or items on existing rules, 2 when operators must author
+whole banners; 3 only if neither is built. Open until a human picks one.
 
 ### The roll
 
@@ -407,7 +453,8 @@ handler:
 2. Roll `times` pulls on a clone of the record's pity, with
    `|n| world.resource_mut::<WorldRng>().below(n)`. A `RollError` answers `GACHA_INAVAILABLE` and
    logs `error!` naming the banner; nothing was paid yet.
-3. Apply: `pay`; then for each pull in order: for an avatar, `avatar::by_id` decides. Not owned:
+3. Apply: `pay`; then for each pull in order: for an avatar, the pool item resolves to its card
+   and avatar (below), then `avatar::by_id` decides. Not owned:
    `avatar::obtain`, and `is_gacha_item_new` is set. Owned: `item::grant` of
    `avatar::duplicate_item(pack, id, talent_count)`, shown as the transfer item: the
    constellation item, for a five-star at six constellations or more one Masterless Stella
@@ -430,6 +477,30 @@ handler:
    `transfer_items`, `token_item_list`, `is_gacha_item_new`), the new random, wish fields, costs,
    left times, daily times, and `make_win_50_50` true when any pull of the response is
    `Radiance`.
+
+Avatar ids on the wire (official 3.4 `doGacha`): a pool item is an item id, and for an avatar that
+is its `MATERIAL_AVATAR` card (Chongyun `1036`, whose one `itemUse` is `ITEM_USE_GAIN_AVATAR` with
+param `10000036`). Official adds the card with `addItem` and writes the same id to
+`gacha_item.item_id` and the record; `checkDbGachaConfig` looks display and up items up in the
+item tables too. The 7.2 client draws a blank card for a bare avatar id. `card.rs`:
+
+```rust
+pub(crate) struct AvatarCard { pub card: ItemId, pub avatar: AvatarId }
+/// A card id, or a bare avatar id an older overlay carries; `None` when either side is missing.
+pub(crate) fn avatar_card(data: &ResourcePack, item: ItemId) -> Option<AvatarCard>;
+/// The id the client is sent: an avatar's card, anything else unchanged.
+pub(crate) fn client_item(data: &ResourcePack, item: ItemId) -> ItemId;
+```
+
+A card resolves to the avatar of its `ITEM_USE_GAIN_AVATAR` param when that avatar exists. A bare
+avatar id resolves to its card with a blank initial level param (7.2's `3004` also gains Ayaka,
+at level 15), lowest id first. Both forms load during the overlay's migration: a pool avatar item
+that does not resolve drops its banner like an unknown item. A banner's up lists name items in
+its pool's form, so a banner whose pool and up lists mix forms is dropped (`UpOutsidePool`). The
+avatar is still obtained with `avatar::obtain`, not by granting the card, so duplicates keep the
+conversion above and no `AddNoGachaAvatarCardNotify` is sent, as official skips it for
+`ACTION_REASON_GACHA`. `client_item` maps `gacha_item`, the `AppendGachaRecords` items and the
+`GachaInfo` up and display lists.
 
 `GachaWishReq { gacha_schedule_id, item_id, gacha_type }` sets the wish on a banner with
 `wish_max > 0`; the item must be one of its S5 up items (`GACHA_WISH_INVALID_ITEM`), the same
@@ -460,19 +531,27 @@ pub struct AppendGachaRecords {                  // Intent, executed by the game
 
 The game executes it as one `R.dbgate.gacha.append` request (`AppendGachaRecordsReq`, 029) into
 014's `gacha_record (uid, gacha_type, seq, schedule_id, item_id, at)` table (migration
-`0005_gacha_record.sql`), fire and forget with a `warn!` on failure. `gacha_type` is the pity
-key's type, so a wish-2 (400) pull is stored as 301 and `schedule_id` tells the banners apart; the
-history page asks for 301 when the client opens it from a 400 banner, so both character event
-banners list the same pulls, as the official history does: records are informational, the
-pulls are already in the save. Records are kept for ever; nothing trims them. The page behind
-`gacha_record_url` is `GET /gacha/record` on the sdk origin (024, endpoint 37); it reads the
-`authkey`, `gacha_type` and `page` the client appends, verifies the client's authkey with
-`G.sdk.authkey.verify` (023), which yields the uid and region, and asks that region's dbgate
-`R.dbgate.gacha.list` (`ListGachaRecordsReq { uid, gacha_type, page, size, since_ms }`, 029 clamps
-`size` to 20), with `since_ms` set to now minus this plan's history window: six months by default,
-as the official page shows, configured as 024's `[sdk] gacha_history_days` (default 180; 0 shows
-everything). The window only limits what the page lists; dbgate never deletes a record for its age,
-only the player purge does. Records are not part of the player save.
+`0005_gacha_record.sql`), fire and forget with a `warn!` on failure: records are informational,
+the pulls are already in the save. As official 3.4 `doGacha` logs each pull
+(`PlayerLogBodyDoGacha`: the schedule's own `gacha_type`, `schedule_id`, the awarded item, the
+time), a record is one pull: `gacha_type` is the banner's own type, so a wish-2 pull is stored as
+400, not under its pity key's 301, `item_id` is the item the client was shown and `at` the wish's
+time. The official log also carries the pull's item type and parent type; the record does not, as
+the page reads both from the pack (024). Records are kept for ever; nothing trims them.
+
+The page behind `gacha_record_url` is `GET /gacha/record` on the sdk origin (024, endpoint 37); it
+reads the `authkey`, `gacha_type` (or the official page's `init_type`), `page` and `lang` the
+client appends, verifies the client's authkey with `G.sdk.authkey.verify` (023), which yields the
+uid and region, and asks that region's dbgate `R.dbgate.gacha.list` (`ListGachaRecordsReq { uid,
+gacha_types, page, size, since_ms }`, 029 clamps `size` to 20). It shows one tab per wish type,
+as the official page does: Character Event Wish (asking for 301 and 400 together, so both
+character event banners list the same pulls and each row names which one it came from),
+Weapon Event Wish (302), Standard Wish (200) and Beginners' Wish (100). `since_ms` is now minus
+this plan's history window: six months by default, as the official page shows, configured as
+024's `[sdk] gacha_history_days` (default 180; 0 shows everything). The window only limits what the
+page lists; dbgate never deletes a record for its age, only the player purge does. Records are not
+part of the player save. Records written before 11-22-2026 hold a wish-2 pull as 301; they still
+list under Character Event Wish.
 
 ```rust
 #[derive(Clone, Debug)]
@@ -560,16 +639,25 @@ last (020's request rule gives this).
 
 | Table | Source | 7.2 status |
 |---|---|---|
-| `Server/GachaBanner` | none; Grasscutter's hand-authored `Banners.tsj` is the nearest | blocked, seedable (fan-made, approved); definitions only, windows are operator calendar entries |
-| `Server/GachaPool` | none; official pools lived in the database | blocked, seedable |
-| `Server/GachaProbRule` | none; the published rates are the only source | blocked, seedable; the `radiance` table is marked recovered |
+| `Server/GachaBanner` | none; Grasscutter's hand-authored `Banners.tsj` is the nearest | seeded, Curated from Grasscutter: Beginners' Wish and Wanderlust Invocation (permanent), the 1.0 Venti banner; script-written from Grasscutter and AstaPS: 188 more event banners, one per client prefab either names (each opened by an operator calendar entry) |
+| `Server/GachaPool` | none; official pools lived in the database | seeded, Curated from Grasscutter's default pools |
+| `Server/GachaProbRule` | none; the published rates are the only source | seeded, Curated from Grasscutter's weights (rule `3` its weapon curves); the `radiance` table is marked recovered |
 | `ConstValueExcelConfigData` `CONST_VALUE_RARE_GROWTH_PARAM` | excel, present: `["5", "225", "104300", "7016", "6", ""]` | 056 reads quality 5, item 104300 and six constellations from it; 225 and 7016 unread |
-| `Server/GachaTokenDrop` | none; Grasscutter hard-codes starglitter 221 and stardust 222 amounts; official keyed a drop id by item type alone | blocked, seedable |
+| `Server/GachaTokenDrop` | none; Grasscutter hard-codes starglitter 221 and stardust 222 amounts; official keyed a drop id by item type alone | seeded, Curated from Grasscutter's amounts |
 | `GachaRestrictConfigData` | excel, present | not read (restrictions off) |
-| `MaterialExcelConfigData`, `WeaponExcelConfigData`, `AvatarExcelConfigData` | excel, present | rarity of pool items |
+| `MaterialExcelConfigData`, `WeaponExcelConfigData`, `AvatarExcelConfigData` | excel, present | rarity of pool items; the `MATERIAL_AVATAR` card of each avatar |
 
 Rates, pity values and token amounts are seeded in the pack repository from the published rates,
 with provenance marked fan-made, as the human approved ("Seed server overlay from fan-made data").
+The 7.2.0 overlay carries Curated rows from Grasscutter's `Banners.tsj` (human, 11-22-2026: "Cite
+Grasscutter as the source"): row `16` the Beginners' Wish (permanent schedule `803`, 20 wishes, 8
+Acquaint Fate a ten-pull, Noelle the four-star up item), row `22` Wanderlust Invocation (permanent
+schedule `893`) and row `19` the 1.0 Venti banner "Ballad in Goblets" (`GachaShowPanel_A019`,
+Venti up, Barbara, Fischl and Xiangling the four-star up items), opened by an operator entry such
+as `activity calendar set banner 1019 19 <begin> <end>`. Grasscutter's five-star lerp curves are
+flattened to one ramp (base 75 then +585 a pull from the 74th for rule `1`, base 80 then +584 for
+rule `2`, both certain on the 90th); its four-star curve fits exactly. The pack repository's
+`overlay/README.md` lists what was left out; `079#gacha-banners-and-pools` has the dated note.
 
 Overlay shapes (018 format; probabilities in ten-thousandths; a banner row has no window):
 
@@ -577,11 +665,11 @@ Overlay shapes (018 format; probabilities in ten-thousandths; a banner row has n
 { "id": 1001, "gachaType": "GACHA_TYPE_ACTIVITY_AVATAR", "sortId": 1000,
   "costItemId": 223, "costItemNum": 1, "tenCostItemId": 223, "tenCostItemNum": 10,
   "poolId": 1001, "probRuleId": 1, "gachaTimesLimit": 0, "wishMaxProgress": 0,
-  "up": [ { "rarity": "GACHA_ITEM_PARENT_S5", "prob": 5000, "items": [10000089] } ],
-  "displayUp4": [], "displayUp5": [10000089],
+  "up": [ { "rarity": "GACHA_ITEM_PARENT_S5", "prob": 5000, "items": [1089] } ],
+  "displayUp4": [], "displayUp5": [1089],
   "guarantees": [], "prefabPath": "", "previewPrefabPath": "", "titleTextmap": "",
   "recordUrl": "", "probUrl": "" }
-{ "poolId": 1001, "itemId": 10000089, "itemType": "GACHA_ITEM_AVATAR_S5", "weight": 1 }
+{ "poolId": 1001, "itemId": 1089, "itemType": "GACHA_ITEM_AVATAR_S5", "weight": 1 }
 { "id": 1, "rarities": [ { "key": "GACHA_ITEM_PARENT_S5", "base": 60, "start": 74, "inc": 600 } ],
   "itemTypes": [ { "key": "GACHA_ITEM_AVATAR_S5", "base": 10000, "start": 0, "inc": 0 } ],
   "radiance": { "chanceByStreak": [], "source": "Recovered" } }
@@ -594,7 +682,8 @@ A banner's `guarantees` entry is `{ "id": 1, "kind": "GACHA_GUARANTEE_N_COUNT", 
 official `gacha_rule_id` the pity counter follows across banners and reruns (how to number them:
 `079#gacha-banners-and-pools`), kinds
 `SPECIFIED_COUNT`, `LOOP_COUNT` and `N_COUNT` and resets `NONE` and `ACTIVITY_CHANGE` under their
-official `GACHA_GUARANTEE_` names. A `GachaTokenDrop` row's `outcome` is `New`, `Duplicate` or
+official `GACHA_GUARANTEE_` names. A permanent banner row adds `"permanentScheduleId": 893`. A
+`GachaTokenDrop` row's `outcome` is `New`, `Duplicate` or
 `Maxed`, or absent for every outcome (agent). All four files are optional: a pack without them
 loads empty tables and opens no banner.
 
@@ -610,9 +699,25 @@ endpoint 38). How that URL names the banner was 024's open question 1; its recom
 adopted (agent): seed `http://localhost:8080/gacha/details?banner={banner}`, and the `{banner}`
 placeholder (the `GachaBanner` row id) is part of the substitution above.
 
-The feature is blocked until the pack repository seeds these tables, and a banner opens only
-once an operator adds its calendar entry; until then `GetGachaInfoReq` answers
-`GACHA_INAVAILABLE` and the client shows its wish-unavailable result.
+Event banner rows (human, 11-22-2026: "The resource pack should include all the banners, and the
+schedules should be controllable by the dbgate. This means any banner can be enabled/disabled with
+the admin CLI."): the pack repository's 7.2.0 overlay carries one row per event banner prefab a
+source names, written by a script: every Grasscutter `CHARACTER`, `CHARACTER2` and `WEAPON` row
+(`A018` to `A108`, 1.0 to 3.2, reruns their own prefab and row) and, from AstaPS, one prefab per
+character and per weapon pair after 3.2 (`A121` to `A303`). Row id, pool id and prefab number are
+one number, the schedule id this plan suggests is 1000 plus it, and none is permanent, so each opens
+only through `activity calendar set banner <1000 + row> <row> <begin> <end>` and closes through
+`activity calendar remove banner <1000 + row>` or an end of now. Character rows use rule `2`, wish-2
+rows `GACHA_TYPE_SPECIAL_ACTIVITY_AVATAR`, weapon rows `GACHA_TYPE_ACTIVITY_WEAPON` and rule `3`
+(Grasscutter's weapon curves, 75% up) with `wishMaxProgress` 0, since `GachaWishReq` has no 7.2 id.
+Sort ids (agent): 10000 character, 9900 wish-2, 9800 weapon, all below the Beginners' Wish. No
+source checked names a prefab for Vesna, Vodyanitsa or Mitya, and most rows after 3.2 have no
+four-star up list (no source checked holds one); the overlay README lists them.
+
+A pack without these tables opens no banner, and a rotating banner opens only once an operator
+adds its calendar entry; with no banner open `GetGachaInfoReq` answers `GACHA_INAVAILABLE` and the
+client shows its wish-unavailable result. A pack with the Curated rows always lists the two
+permanent banners.
 
 ## Tests
 
@@ -641,6 +746,10 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
 - `an_empty_item_type_is_an_error_not_a_panic`.
 - `banner.rs`: `a_banner_with_an_up_item_outside_its_pool_is_dropped`,
   `open_at_orders_banners_by_sort_id`, `a_banner_is_open_only_inside_its_calendar_window`,
+  `a_permanent_banner_is_open_at_any_time_without_a_calendar_entry`,
+  `a_rotating_banner_beside_permanent_ones_is_open_only_inside_its_window`,
+  `a_calendar_entry_on_a_permanent_schedule_id_is_skipped`,
+  `a_second_permanent_row_on_a_taken_schedule_id_stays_closed`,
   `an_older_window_revision_is_ignored`, `two_entries_of_one_row_are_two_banners`,
   `a_banner_with_a_level_condition_is_hidden_below_that_level`,
   `an_entry_with_an_unknown_condition_kind_is_skipped`,
@@ -649,7 +758,10 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `draws_need_a_weighted_item_outside_the_up_list_for_each_rarity`,
   `draws_need_each_item_type_weight_sum_to_fit_u32`,
   `a_banner_listing_one_guarantee_rule_id_twice_is_refused`.
-- `handlers.rs`: `a_wish_no_longer_up_after_an_override_is_cleared`.
+- `handlers.rs`: `a_wish_no_longer_up_after_an_override_is_cleared`,
+  `permanent_banners_are_listed_with_an_empty_calendar`,
+  `the_beginner_banner_takes_8_fates_a_ten_pull_and_leaves_the_list_after_20_wishes`; resources
+  `excel/gacha.rs`: `a_permanent_banner_row_reads_its_schedule_id`.
 - `types.rs`: `special_activity_avatar_shares_pity_with_activity_avatar`,
   and resources `excel/gacha.rs`: `codes_match_the_3_4_server`.
 - `wish.rs` (in-process world, no client): `a_wish_with_a_stale_random_charges_nothing`,
@@ -663,14 +775,25 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `a_refused_wish_answers_the_stored_random_and_the_next_wish_may_echo_it`,
   `a_single_pull_on_the_beginner_banner_is_refused`,
   `alternating_character_event_and_wish_2_pulls_keep_the_shared_schedule`,
-  `a_wish_2_pull_is_recorded_under_the_character_event_type`.
+  `a_wish_2_pull_is_recorded_under_its_own_type`.
+- `card.rs`: `a_card_resolves_to_the_avatar_it_gains`,
+  `a_bare_avatar_id_resolves_to_its_levelless_card`, `a_weapon_id_is_sent_as_it_is`,
+  `an_avatar_id_pool_is_drawn_and_recorded_as_its_card`,
+  `a_card_pool_obtains_the_avatar_and_sends_the_card`,
+  `a_card_pool_duplicate_still_converts_to_the_constellation_item`.
 - `history.rs`: `get_authkey_pushes_one_issue_intent`,
   `an_issued_authkey_is_answered_with_the_request_fields_echoed`,
   `an_sdk_failure_answers_svr_error`.
 - `save.rs`: `gacha_state_round_trips_through_the_save_part`, `gacha_part_matches_golden_bytes`,
   `schema_matches_the_lock_file`.
 
-In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need seeded overlay tables):
+In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated overlay rows):
+
+- [ ] **In-game:** run `activity calendar set banner 1019 19 <now> <in a year>`, then open the wish
+  menu; Beginners' Wish, Wanderlust Invocation and Ballad in Goblets are shown.
+- [ ] **In-game:** on Beginners' Wish, make a ten-pull; it takes 8 Acquaint Fate.
+- [ ] **In-game:** make 20 wishes on Beginners' Wish, then reopen the wish menu; it is gone and
+  Wanderlust Invocation stays.
 
 - [ ] **In-game:** add an operator entry for a seeded banner, then open the wish menu; the banner
   shows with its title, featured items and end date.
@@ -681,7 +804,7 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need seeded overla
 - [ ] **In-game:** on a weapon banner, set a wish item in the epitomized path dialog; reopening
   the dialog shows the chosen item and its fate points.
 - [ ] **In-game:** after a few pulls, open the history page from the wish menu; it lists the
-  pulls with time and item.
+  pulls with time, item type, item name and rarity, avatars by name, not id.
 - [ ] **In-game:** with the wish menu open, have an operator end a banner early through admin, then
   reopen the menu; the banner is gone without a restart. Set a new window and it returns with the
   new end date.
@@ -690,7 +813,8 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need seeded overla
 - [ ] **In-game:** on a character event banner, pull until a lost 50/50 turns into a win; the
   client plays the Capturing Radiance animation for that pull.
 - [ ] **In-game:** with both character event banners open, pull once on each, then open the
-  history from either; it lists both pulls.
+  history from either; it lists both pulls, one as Character Event Wish and one as Character
+  Event Wish-2.
 
 ## References
 
@@ -722,8 +846,13 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need seeded overla
 - [x] `types.rs` with the code test; `roll.rs` tests with `todo!()` bodies, watch them fail.
 - [x] `roll.rs` implementation until the golden tests pass; the fixture `radiance` table
   (`[1000]`) passes the consolidated rate test.
-- [ ] Seed `chanceByStreak: [1000]` in the pack repository's `Server/GachaProbRule` rows of the
+- [x] Seed `chanceByStreak: [1000]` in the pack repository's `Server/GachaProbRule` rows of the
   character event banners (018's seeding).
+- [x] Permanent banners: `GachaBannerRow.permanentScheduleId`, `BannerSet` opens them with no
+  calendar entry, a calendar entry on their schedule id is skipped, a spent times limit leaves the
+  info list; tests in `banner.rs` and `handlers.rs`.
+- [x] Curated 7.2.0 rows from Grasscutter in the pack repository: Beginners' Wish, Wanderlust
+  Invocation, the 1.0 Venti banner, their pools, two prob rules and the token drops.
 - [x] `banner.rs` with validation, window, condition and override tests; `store.proto`;
   `apply_banner_windows`.
 - [x] `state.rs`, `save.proto`, `save.rs` with round-trip and golden tests.
@@ -736,12 +865,23 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need seeded overla
   at world creation, on each player's `PlayerPhase::Spawned` and on every
   `ActivityChangedNotify`.
 - [x] 061's `TRIGGER_GACHA_NUM` leaf entry, so the wish's `GachaNum` report moves watchers.
+- [ ] Avatar pool items as `MATERIAL_AVATAR` cards: `card.rs`, both id forms load, the card on
+  the wire and in records; the pack repository's 7.2.0 overlay converted by a rerunnable script.
 - [ ] Chronicled wish: read `open_shen_proto::client_codes("v72")` family `gacha_type` into a
   `GachaType` variant once 009 records it, then accept its banners.
+- [x] Event banner rows in the pack repository for every prefab Grasscutter or AstaPS names
+  (human, 11-22-2026), weapon rule `3`, Vesna, Vodyanitsa and Mitya reported without a prefab.
+- [ ] Banner rows changeable without a restart: pick one of "Banner rows at runtime", then build
+  it.
+- [x] Wish history as official 3.4: a record under the banner's own type (wish-2 as 400), the
+  history tabs and columns with names and rarity (024), `gacha.list` over several types (029,
+  014). Built: `crates/open-shen-feature-gacha/src/wish.rs`, `src/open-shen-sdk/src/http/gacha.rs`.
 
 ## Open questions
 
-None.
+1. Which way makes banner rows changeable without a restart: wider `BannerOverridesBin`
+   overrides, rows in the database, or a reload of the gacha area ("Banner rows at runtime")?
+   Recommended: wider overrides first, database rows when operators must author whole banners.
 
 ## Progress
 
@@ -794,3 +934,48 @@ None.
   `GACHA_INAVAILABLE` (1401) and nothing else, as official `onGetGachaInfoReq` does, replacing
   the empty list of the entry above. Official's `OPEN_STATE_GACHA` check before it (141) is not
   built; this plan never listed it.
+- [11-22-2026] (20:58:12) Wishes testable on the 7.2 client (human, 11-22-2026: two banners always
+  open, the beginner's wish closing after 20 wishes at 8 fates a ten-pull, rotating banners set at
+  runtime through the admin CLI, the 1.0 Venti banner on). Built: `permanentScheduleId` banners open
+  with no calendar entry, a calendar entry on a permanent schedule id is skipped, and a banner whose
+  times limit is spent leaves `GetGachaInfoRsp`. The pack repository's 7.2.0 overlay carries Curated
+  rows from Grasscutter for Beginners' Wish, Wanderlust Invocation and the Venti banner, with
+  `chanceByStreak` `[1000]` on the character rule. The admin CLI already covers a rotating window:
+  `activity calendar set banner` creates it and replaces it (a new end, or an end of now to close it
+  early), `activity calendar remove banner` drops it; nothing was added. Not modelled: official's
+  Noelle within the first ten beginner wishes, Grasscutter's pool balancing and the slow part of its
+  five-star curve. Agent picks: row and pool ids are the prefab numbers, the Venti row's sort id
+  `10000` and its schedule id `1019`. In-game checks are unticked on the crate's `INDEX.md`.
+- [11-22-2026] (22:29:26) Event banners (human, 11-22-2026: add the Keqing limited banner, Raiden
+  Shogun, Columbina, Escoffier, Skirk, Nicole, Vesna, Odette and Vodyanitsa, applied instantly
+  through dbgate, else statically now and reloadable later; then "The resource pack should include
+  all the banners ..."). Only windows were in dbgate; rows are pack data. The pack repository's
+  `feat/pack-more-banners` adds 188 script-written event rows (89 from Grasscutter's
+  `Banners.tsj`, 99 from AstaPS's prefab map at `a49f51aa`) and weapon rule `3`; Keqing's is her
+  1.3 run, `32`. Not built: Vesna, Vodyanitsa and Mitya rows (no prefab in any source), four-star
+  up lists for most rows after 3.2, Epitomized Path on weapon rows. "Banner rows at runtime" holds
+  the reload design, docs only. Agent picks: one row per prefab, schedule id 1000 plus the row,
+  sort ids 10000, 9900 and 9800, rule `3`'s one-ramp flattening. In-game checks are unticked on
+  the crate's `INDEX.md`.
+- [11-22-2026] (22:30:13) Live bug: `DoGachaRsp` sent Chongyun's avatar id `10000036` as
+  `gacha_item.item_id` and the 7.2 client drew a blank card. Official 3.4 pools hold the
+  `MATERIAL_AVATAR` card (`1036`), which `doGacha` adds and sends. `card.rs` resolves a pool item in
+  either form to its card and avatar; the card goes into `gacha_item`, the wish record and the
+  `GachaInfo` up and display lists, and the avatar is still obtained directly, so no
+  `AddNoGachaAvatarCardNotify` goes out. The pack repository's 7.2.0 overlay is converted on
+  branch `fix/gacha-avatar-cards` by a rerunnable script. Agent picks: a bare avatar id takes its
+  card with a blank initial level, lowest id first; a banner mixing the two forms between pool and
+  up lists is dropped. In-game check unticked on the crate's `INDEX.md`.
+- [11-22-2026] (22:44:30) Wish history against official 3.4 (human goal, 11-22-2026: emulate
+  official hk4e, not Grasscutter). Official `doGacha` logs every pull as `PlayerLogBodyDoGacha`
+  with the schedule's own `gacha_type`, so a record now carries the banner's type and a wish-2
+  pull is stored as 400; the earlier "records go under the pity key's type" is replaced. The page
+  (024) shows the official tabs and columns, Character Event Wish listing 301 and 400 together
+  through `gacha.list`'s new `gacha_types` (029, 014). Records stay kept for ever, one row per
+  pull, 20 a page and six months shown. Not built: the page's labels in other languages (only
+  item names follow `lang`) and the official page's server time zone (times are UTC). In-game
+  checks are unticked on the crate's and sdk's `INDEX.md`. Code written without a compile; the
+  gate has not run.
+- [11-22-2026] (23:06:16) Merged with main's avatar cards: records carry the card ids, which the
+  history page names as Characters. Clippy is clean on the workspace and the gacha, sdk,
+  resources, dbgate, data and transport tests pass.
