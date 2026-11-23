@@ -107,6 +107,14 @@ pub struct WorldFullKick {
 
 impl Event for WorldFullKick {}
 
+/// A player's climate meter, type, area or area type moved; the game writes its props and buffs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClimateChanged {
+    pub uid: Uid,
+}
+
+impl Event for ClimateChanged {}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EnteredScene {
     pub uid: Uid,

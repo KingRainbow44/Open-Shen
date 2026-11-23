@@ -394,7 +394,7 @@ pub(crate) fn check_weather(world: &mut World, _: Fired) {
 }
 
 /// Official moves x and z past 0.5 m on the plane, y past 10 m; None when neither moved.
-fn next_check(last: Option<Vec3>, pos: Vec3) -> Option<Vec3> {
+pub fn next_check(last: Option<Vec3>, pos: Vec3) -> Option<Vec3> {
     let Some(mut check) = last else {
         return Some(pos);
     };
@@ -412,7 +412,7 @@ fn next_check(last: Option<Vec3>, pos: Vec3) -> Option<Vec3> {
     (moved_flat || moved_up).then_some(check)
 }
 
-fn players_in(world: &mut World, scene: SceneId) -> Vec<Entity> {
+pub(crate) fn players_in(world: &mut World, scene: SceneId) -> Vec<Entity> {
     let mut players = world.query::<(Entity, &ScenePresence)>();
     players
         .iter(world)

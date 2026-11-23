@@ -11,11 +11,11 @@ use open_shen_proto::game::{
     SceneInitFinishReq, VisionType, combat_invoke_entry::CombatData,
 };
 use open_shen_resources::{
-    AreaPolygon, CityRow, ClimateAreaTypes, ConstValueRow, ConstValues, ItemTables, LevelTagGroup,
-    LevelTagGroupsRow, LevelTagRow, PlatformPoint, PointArray, ResourcePack, ScenePoint,
-    ScenePointArrays, ScenePointKind, ScenePoints, SceneRow, SceneTables, SceneTagCond,
-    SceneTagRow, Table, TransPointType, WeatherAreaShape, WeatherAreaShapes, WeatherRow,
-    WorldAreaRow, WorldAreaShapes, WorldAreaType,
+    AreaPolygon, CityRow, ClimateAreaShape, ClimateAreaTypes, ConstValueRow, ConstValues,
+    ItemTables, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, PlatformPoint, PointArray,
+    ResourcePack, ScenePoint, ScenePointArrays, ScenePointKind, ScenePoints, SceneRow, SceneTables,
+    SceneTagCond, SceneTagRow, Table, TransPointType, WeatherAreaShape, WeatherAreaShapes,
+    WeatherRow, WorldAreaRow, WorldAreaShapes, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, EntityCategory, GadgetId, GroupId, Guid, PointId, Retcode, SceneId,
@@ -35,8 +35,8 @@ use crate::enter::{
 };
 use crate::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
 use crate::events::{
-    AvatarOutOfBounds, AvatarSwitched, CrossWorldTransfer, CutSceneEnded, EnteredScene,
-    GameHourPassed, GameTimeChanged, LeftQuestSceneRange, LeftScene, LevelTagChanged,
+    AvatarOutOfBounds, AvatarSwitched, ClimateChanged, CrossWorldTransfer, CutSceneEnded,
+    EnteredScene, GameHourPassed, GameTimeChanged, LeftQuestSceneRange, LeftScene, LevelTagChanged,
     SceneEnterDone, SceneInitFinished, SceneTagChanged, SceneTeamChanged, SpeedKick,
     TransPointUnlocked, TransferFinished, WorldAreaEntered, WorldFullKick, WorldSceneListSent,
 };
@@ -98,6 +98,12 @@ pub(crate) const RAINY_ABOVE: WeatherAreaId = WeatherAreaId(201);
 /// Scene 3's, `Cold` (1) by config; `DUNGEON_CLIMATE_AREA` is the dungeon's, `ColdMonster` (3).
 pub(crate) const CLIMATE_AREA: u32 = 2;
 pub(crate) const DUNGEON_CLIMATE_AREA: u32 = 1;
+/// Scene 3's `HotMonster` (4) area, over `CLIMATE_AREA`'s far corner.
+pub(crate) const HOT_CLIMATE_AREA: u32 = 6;
+/// Inside `CLIMATE_AREA` alone, whose x and z run 200 to 300 and y 0 to 100.
+pub(crate) const CLIMATE_SPOT: Vec3 = Vec3::new(220.0, 10.0, 220.0);
+/// Inside both `CLIMATE_AREA` and `HOT_CLIMATE_AREA` (x and z 250 to 350).
+pub(crate) const CLIMATE_OVERLAP_SPOT: Vec3 = Vec3::new(270.0, 10.0, 270.0);
 /// `RAINY`'s shape: x and z from -100 to 100, y from -100 to 50, the born position inside.
 pub(crate) const RAINY_TOP: f32 = 50.0;
 
@@ -166,6 +172,7 @@ const RECORDER: Plugin = Plugin {
         r.on_event(record::<WorldSceneListSent>);
         r.on_event(record::<LevelTagChanged>);
         r.on_event(record::<CutSceneEnded>);
+        r.on_event(record::<ClimateChanged>);
     },
 };
 
@@ -376,8 +383,11 @@ fn pack() -> ResourcePack {
         weathers: Table::from_rows("WeatherExcelConfigData.json", weathers).unwrap(),
         weather_areas: [(SceneId(3), rainy_areas)].into(),
         climate_areas: [
-            (SceneId(3), climate(CLIMATE_AREA, 1)),
-            (DUNGEON, climate(DUNGEON_CLIMATE_AREA, 3)),
+            (
+                SceneId(3),
+                climate(&[(CLIMATE_AREA, 1, 200.0), (HOT_CLIMATE_AREA, 4, 250.0)]),
+            ),
+            (DUNGEON, climate(&[(DUNGEON_CLIMATE_AREA, 3, 0.0)])),
         ]
         .into(),
         world_area_shapes: [
@@ -868,8 +878,25 @@ impl Harness {
     }
 }
 
-fn climate(area: u32, climate_type: u32) -> ClimateAreaTypes {
+/// Each `(area, type, low)`: x and z from `low` to `low + 100`, y from 0 to 100.
+fn climate(areas: &[(u32, u32, f32)]) -> ClimateAreaTypes {
+    let square = |low: f32| {
+        let high = low + 100.0;
+        let corners = [(low, low), (high, low), (high, high), (low, high)];
+        ClimateAreaShape {
+            polygon: AreaPolygon {
+                road_points: corners.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec(),
+            },
+            bottom: 0.0,
+            top: 100.0,
+        }
+    };
+
     ClimateAreaTypes {
-        areas: [(area, climate_type)].into(),
+        areas: areas.iter().map(|&(area, kind, _)| (area, kind)).collect(),
+        shapes: areas
+            .iter()
+            .map(|&(area, _, low)| (area, square(low)))
+            .collect(),
     }
 }

@@ -97,7 +97,18 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     co-op partner sees the same movement.
 - `src/climate.rs`: `climate_area_type` and `modify_climate_area` (official
   `getClimateTypeByClimateAreaId` and `modifyClimateAreaType`) over 017's climate area types and
-  the scene's `WeatherAreas` climate state; type 0 closes an area. No climate meter reacts yet.
+  the scene's `WeatherAreas` climate state; type 0 closes an area. `climate_area_at` (official
+  `getClimateAreaIdByPos`) and the `ClimateMeter` (official `PlayerBasicComp`'s climate meter:
+  1 s tick, `update_climate`, `server_buffs`), behind `[game.world] climate_meter`, emitting
+  `ClimateChanged` for the game's props and team buffs.
+  - [ ] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills
+    and the cold debuff shows, then the second debuff once full.
+  - [ ] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second
+    the meter drains and the debuffs drop.
+  - [ ] **In-game:** with `climate_meter = true`, run a group that closes the climate area the
+    player stands in (`CloseClimateArea`); the area buff and the meter's type change at once.
+- `src/climate_rates.rs`: `JsonClimateType` and `ClimateRates`, the meter's rates and buffs per
+  climate type, copied from the 7.2 client's `ConfigClimate` in one place until the pack loads it.
 - `src/config.rs`: `WorldSceneConfig` and `SpeedCheckConfig`, the `[game.world]` switches.
 - `src/cutscene.rs`: `play_cut_scene` (`CutSceneBeginNotify`), `CutSceneWait` on the scene with
   its timer, the `CutSceneFinishNotify` handler, `player_left` from `leave_scene`,
