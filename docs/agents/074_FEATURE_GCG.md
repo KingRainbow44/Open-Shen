@@ -944,7 +944,7 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   settle, never finished) and multi's winner controller; tests first.
 - [ ] The duel's `GCGDuel.forbid_finish_challenge_list` from multi: the start would carry the
   forbidden set in `GcgPlayerData` (official `fillGCGDuelExtra`), multi's seat would keep it.
-- [ ] Level rewards: `GCGGrowthLevelTakeRewardReq` as official `takeLevelReward` (see "Progress
+- [x] Level rewards: `GCGGrowthLevelTakeRewardReq` as official `takeLevelReward` (see "Progress
   and challenges"), and `GCGGrowthLevelTakeRewardRsp`'s 7.2 id and fields from the client; tests
   first.
 - [ ] Recover from the 7.2 client which of `GCGTavernNpcInfoNotify`'s two unmapped lists (7.2
@@ -1197,3 +1197,6 @@ None.
     and the 7.2 notify maps only `character_npc`, which needs tavern characters (stage 2). The
     other two lists are 7.2 fields 9 and 5, told apart in the client's handler only by the NPC
     kind it passes on (new recovery task).
+  The three level reward tests were seen failing against a `todo!()` stub of `level_reward`
+  first. Gate: fmt, workspace clippy with `-D warnings` and the workspace tests pass. The claim's
+  in-game check is unticked, not run.
