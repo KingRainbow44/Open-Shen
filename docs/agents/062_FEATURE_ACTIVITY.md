@@ -774,10 +774,19 @@ impl PendingExhibition {
   1000 uids are held, even for a held uid (`PendingFull`, official's `size <= 999` check before
   the insert). 053's binding crate keys one per challenge or gallery run; the play's end
   (official `flushTemporaryData`) flushes, on success, the play's players standing in its scene.
-- Not built: official's watcher triggers (`TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` and
-  `_REPLACEABLE_VALUE_SETTLE_NUM`, both absent from 061's handler table), the server-side writes
-  (`ExhibitionServerTriggerType`, monster damage, element reactions) and settle scores, cards and
-  lists: no 7.2 caller reaches them yet.
+- Watcher triggers (official `triggerExhibition*ValueIncrease`, `watcher.rs`): every write that
+  lands (an active series), `flush` included, reports to 061 through `report_with`, both kinds
+  `Leaf` entries there. An accumulable write reports `ExhibitionChange { id, field, before,
+  after }` to `TRIGGER_EXHIBITION_ACCUMULABLE_VALUE`, whose watcher with p0 equal to the id adds
+  `after - before` (what the saturating add really added). A replaceable write reports to
+  `TRIGGER_EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`, whose watcher with p0 equal to the id adds 1
+  when the write crossed p1 (`before < p1 <= after`); an empty p1 never counts. A clear reports
+  nothing, as official. The accumulable kind is refreshable (official `refreshProgressImpl`): on
+  add, a watcher with no progress takes the id's held accumulable value, installed with 061's
+  `set_leaf_refresh` at world init. Tests: an accumulable write steps its watcher by what it
+  added, a replaceable watcher counts each crossing, a late watcher starts from the held value.
+- Not built: the server-side writes (`ExhibitionServerTriggerType`, monster damage, element
+  reactions) and settle scores, cards and lists: no 7.2 caller reaches them yet.
 
 The tables behind it are server-only (`079#exhibition-keys-series-and-displays`); the crate
 holds what 7.2 Lua and the pack recover, as constants:
@@ -1620,7 +1629,10 @@ Unit tests:
   `registering_a_type_twice_is_a_build_error` (with 022's builder).
 - `watcher.rs`: `claiming_an_unfinished_watcher_fails_with_not_finished`,
   `claiming_twice_fails_with_reward_taken`, `an_auto_grant_watcher_is_claimed_when_it_finishes`,
-  `progress_of_a_watcher_outside_any_open_activity_is_ignored`.
+  `progress_of_a_watcher_outside_any_open_activity_is_ignored`,
+  `an_accumulable_exhibition_write_steps_its_watcher_by_what_it_added`,
+  `a_replaceable_exhibition_watcher_counts_each_crossing_of_its_value`,
+  `an_accumulable_watcher_added_late_starts_from_the_value_already_held`.
 - `score.rs`: `take_all_grants_every_reached_row_in_id_order`,
   `a_score_reward_above_the_score_is_not_claimable`.
 - `lifecycle.rs` for lent avatars: `settling_a_lending_kind_removes_its_mirrors`,
@@ -1647,6 +1659,9 @@ entry, set through admin):
   lists it with its begin and end dates and opens without hanging.
 - [ ] **In-game:** schedule an activity with watchers, complete one watcher's goal and claim it in
   the events menu; the reward items appear in the bag and the claim button turns to claimed.
+- [ ] **In-game:** waits on `079#exhibition-keys-series-and-displays` recovering the key of a
+  watched id: schedule activity 2014 and play the 2.8 summer group that writes exhibition
+  11401101; watcher 12014001 (`EXHIBITION_ACCUMULABLE_VALUE`) shows finished without a relog.
 - [ ] **In-game:** with the events menu open, set the scheduled activity's end one minute ahead;
   after it passes the activity shows as ended without relogging.
 - [ ] **In-game:** open the bonus page from the menu; it shows nothing to claim and the client
@@ -1739,6 +1754,8 @@ entry, set through admin):
 - [x] `exhibition.rs` with `Exhibitions`, the recovered key and series constants,
   `PendingExhibition` and the `feature-activity/exhibitions` part, as designed under
   "Exhibitions"; tests first.
+  - [x] The exhibition watcher triggers from `watcher.rs`, as designed under "Exhibitions";
+    tests first.
 - [x] `expedition.rs`, the first `KINDS` entry, with the `on_login` and `on_daily_refresh`
   hooks, as designed under "Expedition challenges"; 017's challenge rows; tests first.
   - [ ] The expedition paths, assists and their requests; still stubbed.
@@ -1943,3 +1960,8 @@ None.
   `setSceneTeamAndAddToScene`) and its settle only deletes them, so 057 drops its override stack
   and "Lent avatars" uses `specified::set_scene_team`. The built `remove_kind` at settle and drop
   already takes the mirrors off the team; nothing else changes in this crate. Docs only.
+- [11-22-2026] (19:50:00) On `feat/feature-activity-watcher-triggers`: the exhibition watcher
+  triggers are designed under "Exhibitions" and built in `watcher.rs`; every landed write reports
+  `EXHIBITION_ACCUMULABLE_VALUE` or `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`, the first
+  refreshing on add. No 7.2 watcher reads a recovered key's id yet, so the in-game item waits on
+  `079#exhibition-keys-series-and-displays`.

@@ -225,6 +225,8 @@ pub enum WatcherEvent {
     SceneEntered { scene: SceneClass },
     /// Official `UnlockTransPointEvent`, raised once per fresh unlock.
     PointUnlocked { scene_id: SceneId, point_id: PointId },
+    /// Official `GalleryTimeUpEvent`, raised for the gallery's players in its scene.
+    GalleryTimeUp { gallery_id: u32 },
 }
 pub enum SceneClass { Dungeon, Other }
 
@@ -940,6 +942,10 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [ ] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
 - [ ] 032 routes into `feed` for the quest, 060 and world rows of the catalog. The quest,
   `MonsterDied`, `EnteredScene` and `AvatarDied` routes are built.
+- [x] M8 activity entries: `EXHIBITION_ACCUMULABLE_VALUE` (refreshable) and
+  `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` as `Leaf` entries 062 reports, and
+  `BOUNCE_CONJURING_FINISH_COUNT` as a `Server` entry on `WatcherEvent::GalleryTimeUp`, which 032
+  feeds from 051's `GallerySettled`; tests first.
 - [x] Record the in-game items; full gate.
 
 ## Open questions
@@ -1119,3 +1125,14 @@ None.
   `UnlockTransPointReq`). In-game: achievement 80031 (23 Mondstadt waypoints).
 - [11-21-2026] (19:18:26) Built as designed above, tests seen failing on a `todo!()` stub first. The
   `PointUnlocked` emitters are 057's `scene_progress::unlock_point` and `unlock_all`.
+- [11-22-2026] (19:50:00) On `feat/feature-activity-watcher-triggers`, transcribed from the 3.4
+  classes: `EXHIBITION_ACCUMULABLE_VALUE` and `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` are `Leaf`
+  entries reported by 062's exhibition writes (062 "Exhibitions" holds their matching and the
+  accumulable refresh). `BOUNCE_CONJURING_FINISH_COUNT` is a `Server` entry on the new
+  `WatcherEvent::GalleryTimeUp { gallery_id }` (official `GalleryTimeUpEvent`): p0 equal to the
+  gallery adds 1. Official raises it from the gallery timer only, for the gallery's players in its
+  scene, so 032's `seam/watcher.rs` feeds it from a `GallerySettled` with reason `TimeUp` to a
+  player whose `ScenePresence` is that scene. Tests:
+  `bounce_conjuring_finish_count_counts_only_its_gallery_timing_out`, and the seam's
+  `only_a_gallery_s_time_up_reaches_its_watchers`. The 7.2 pack lists rows 1503201 to 1503204 in
+  no activity, so the seam's in-game item waits on one.
