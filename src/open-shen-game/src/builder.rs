@@ -49,10 +49,14 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_script_feature_exploration::PLUGIN,
         #[cfg(feature = "feature-gacha")]
         open_shen_feature_gacha::PLUGIN,
+        #[cfg(feature = "feature-gcg")]
+        open_shen_feature_gcg::PLUGIN,
         #[cfg(feature = "feature-home")]
         open_shen_feature_home::PLUGIN,
         #[cfg(feature = "feature-mail")]
         open_shen_feature_mail::PLUGIN,
+        #[cfg(feature = "feature-match")]
+        open_shen_feature_match::PLUGIN,
         #[cfg(feature = "feature-shop")]
         open_shen_feature_shop::PLUGIN,
         #[cfg(feature = "feature-social")]
@@ -115,6 +119,8 @@ impl GameBuilder {
             OfflineOpKind::FurnitureMakeHelp,
             crate::seam::home::on_furniture_help,
         );
+        #[cfg(feature = "feature-gcg")]
+        let builder = builder.offline_op(OfflineOpKind::GcgSettle, crate::multi::gcg::apply_settle);
         stock_plugins()
             .into_iter()
             .fold(builder, |builder, plugin| builder.add(plugin))

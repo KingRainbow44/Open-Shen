@@ -422,7 +422,7 @@ Registered with feature-widget and world-gadget. Handlers (each answers its Rsp 
   `NOT_IN_SELF_SCENE` (official `removeAnchorPoint`); a teleport reads the world owner's anchors,
   or the player's own in a home (official `transferToAnchorPoint`). An anchor gone from the list,
   removed or expired, takes its gadget with vision `MISS` (official `refreshAnchorPoints`). 7.2
-  maps no id for the request yet.
+  maps the request to 27029 (009).
 - `ApplyWidgetEffect` intent: the effect for the uid's player, refusals logged at `debug!`.
 
 World checks before `apply_use` (pure functions, tested):
@@ -889,3 +889,8 @@ None.
   activity built. Not built: the sky crystal detector (regional play) and treasure detection.
   Agent pick: the hint cleared on a gather or a death is the world owner's, as official records
   the one-off on the scene's own player.
+- [11-22-2026] (18:32:08) `fix/proto-v72-widget-ids` (009): v72 maps `AnchorPointOpReq` 27029
+  (op 2, id 15), `AnchorPointOpRsp`'s op 12 and id 9, `GetWidgetQuickSlotListRsp` 9610,
+  `SetWidgetQuickSlotListReq` 7927 and `SetWidgetQuickSlotListRsp` 29311, all from the 7.2
+  client, so the anchor op and the quick slot list handlers reach the 7.2 client. No code change
+  here; the in-game checks are unticked in the protocol's `v72/INDEX.md`.

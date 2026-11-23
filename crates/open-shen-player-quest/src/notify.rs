@@ -42,6 +42,7 @@ pub fn parent_proto(parent: &ParentQuest, inference: &InferenceTables) -> wire::
         parent_quest_id: parent.id.0,
         parent_quest_state: parent.state.code(),
         is_finished: !parent.children.is_empty(),
+        accept_time: parent.accept_time_secs,
         child_quest_list,
         quest_var: parent.quest_vars.to_vec(),
         quest_var_seq: parent.quest_var_seq,
@@ -220,5 +221,15 @@ mod tests {
         let wire = parent_proto(&parent, &InferenceTables::default());
 
         assert_eq!(wire.time_var_map, parent.time_vars);
+    }
+
+    #[test]
+    fn a_parent_carries_its_accept_time_to_the_client() {
+        let mut parent = ParentQuest::new(MainQuestId(351));
+        parent.accept_time_secs = 1_795_003_200;
+
+        let wire = parent_proto(&parent, &InferenceTables::default());
+
+        assert_eq!(wire.accept_time, 1_795_003_200);
     }
 }

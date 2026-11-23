@@ -12,7 +12,7 @@ use crate::aoi::anchor::set_anchor;
 use crate::aoi::batch::{push_appear, push_disappear};
 use crate::aoi::eye::{clear_eye_point, drop_eye_point, eye_point};
 use crate::aoi::group_vision::{GroupVisionType, GroupVisionTypes, clear_group_vision_types};
-use crate::aoi::sight::{Eye, SceneSight};
+use crate::aoi::sight::{Eye, SceneSight, SpawnRoom};
 use crate::aoi::view::{PlayerView, ViewDiff, ViewState, Viewer, can_see, diff_views};
 use crate::aoi::vision::{ActiveParentQuests, Visibility};
 use crate::enter::ScenePresence;
@@ -334,7 +334,11 @@ pub(crate) fn place_spawned(
             .map(|transform| transform.pos)
             .unwrap_or_default();
         let vision_type = world.get::<GroupVisionType>(*entity).map(|tagged| tagged.0);
+        let room = world.entity_mut(*entity).take::<SpawnRoom>();
         if let Some(mut sight) = world.get_mut::<SceneSight>(in_scene.scene) {
+            if let Some(SpawnRoom(room)) = room {
+                sight.move_room(*entity, room);
+            }
             sight.place(*entity, in_scene.id, visibility, pos);
             if let Some(vision_type) = vision_type {
                 sight.set_group_vision_type(*entity, vision_type);
@@ -445,12 +449,15 @@ pub fn update_sight(
     }
 }
 
-/// Room scenes only; the sender must control the entity, as for a move.
+/// Room scenes only; the sender must control the entity, as for a move. Room 0 is ignored.
 pub(crate) fn on_entity_move_room(
     world: &mut World,
     ctx: &HandlerCtx,
     notify: EntityMoveRoomNotify,
 ) {
+    if notify.dest_room_id == 0 {
+        return;
+    }
     let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() else {
         return;
     };
@@ -479,6 +486,14 @@ pub(crate) fn on_entity_move_room(
         return;
     }
     move_room(world, entity, notify.dest_room_id);
+}
+
+/// Official `Entity::getRoomId`: 0 outside a room scene or off every scene.
+pub fn room_of(world: &World, entity: Entity) -> u32 {
+    world
+        .get::<InScene>(entity)
+        .and_then(|in_scene| world.get::<SceneSight>(in_scene.scene))
+        .map_or(0, |sight| sight.room(entity))
 }
 
 /// Room scenes only: lists `entity` in `room` and shows or hides it to each viewer.
@@ -1050,5 +1065,89 @@ mod tests {
             disappeared(&mut harness, testing::OWNER),
             [id_of(&harness, lamp)]
         );
+    }
+
+    #[test]
+    fn a_gadget_moved_into_room_one_stays_in_sight_of_a_player_never_moved() {
+        let mut harness = testing::harness();
+        let room = harness.scene(testing::ROOM, SceneKind::Room);
+        harness.field_avatar(harness.owner, room, at(0.0, 0.0));
+        let lyre = harness.spawn_in(room, EntityCategory::Gadget, at(0.0, 5.0));
+        drain(&mut harness);
+
+        move_room(&mut harness.world, lyre, crate::aoi::LOBBY_ROOM);
+        harness.tick();
+
+        assert_eq!(viewers_of(&harness.world, lyre), [harness.owner]);
+        assert!(disappeared(&mut harness, testing::OWNER).is_empty());
+    }
+
+    #[test]
+    fn a_room_move_to_room_zero_is_ignored() {
+        let mut harness = testing::harness();
+        let room = harness.scene(testing::ROOM, SceneKind::Room);
+        harness.field_avatar(harness.owner, room, at(0.0, 0.0));
+        let lamp = harness.spawn_in(room, EntityCategory::Gadget, at(0.0, 0.0));
+        move_room(&mut harness.world, lamp, 2);
+        drain(&mut harness);
+
+        let to_zero = EntityMoveRoomNotify {
+            entity_id: id_of(&harness, lamp),
+            dest_room_id: 0,
+            ..EntityMoveRoomNotify::default()
+        };
+        let ctx = harness.ctx(harness.owner);
+        on_entity_move_room(&mut harness.world, &ctx, to_zero);
+
+        let sight = harness.world.get::<SceneSight>(room).unwrap();
+        assert_eq!(sight.placement(lamp).unwrap().at, crate::aoi::Slot::Room(2));
+    }
+
+    fn spawn_with_room(harness: &mut Harness, scene: Entity, room: u32) -> Entity {
+        let lamp = harness.world.spawn(SpawnRoom(room)).id();
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Gadget,
+            transform: Transform {
+                pos: at(0.0, 5.0),
+                rot: Vec3::ZERO,
+            },
+            visibility: Visibility::Range(VisionLevel::Normal),
+            authority: AuthorityRule::Host,
+            id: SpawnId::Allocate,
+        };
+        spawn_entities(&mut harness.world, vec![(Some(lamp), spec)], MEET).unwrap()[0]
+    }
+
+    #[test]
+    fn an_entity_spawned_into_a_room_is_seen_only_from_that_room() {
+        let mut harness = testing::harness();
+        let room = harness.scene(testing::ROOM, SceneKind::Room);
+        let avatar = harness.field_avatar(harness.owner, room, at(0.0, 0.0));
+        drain(&mut harness);
+
+        let lamp = spawn_with_room(&mut harness, room, 2);
+        harness.tick();
+        assert!(viewers_of(&harness.world, lamp).is_empty());
+        assert!(disappeared(&mut harness, testing::OWNER).is_empty());
+        assert_eq!(room_of(&harness.world, lamp), 2);
+        assert!(harness.world.get::<SpawnRoom>(lamp).is_none());
+
+        move_room(&mut harness.world, avatar, 2);
+        harness.tick();
+        assert_eq!(viewers_of(&harness.world, lamp), [harness.owner]);
+    }
+
+    #[test]
+    fn a_spawn_room_outside_a_room_scene_changes_nothing() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, at(0.0, 0.0));
+
+        let lamp = spawn_with_room(&mut harness, scene, 2);
+        harness.tick();
+
+        assert_eq!(viewers_of(&harness.world, lamp), [harness.owner]);
+        assert_eq!(room_of(&harness.world, lamp), 0);
     }
 }

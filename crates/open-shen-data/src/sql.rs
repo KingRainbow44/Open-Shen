@@ -7,7 +7,9 @@ use std::num::NonZeroU64;
 
 use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
 use sqlx::migrate::{Migrate, Migrator};
-use sqlx::{ColumnIndex, Database, Decode, Encode, Executor, IntoArguments, Pool, Row, Type};
+use sqlx::{
+    AssertSqlSafe, ColumnIndex, Database, Decode, Encode, Executor, IntoArguments, Pool, Row, Type,
+};
 use tracing::warn;
 
 use crate::store::{
@@ -230,9 +232,6 @@ const APPEND_GACHA_RECORD: &str = "INSERT INTO gacha_record \
     (uid, gacha_type, seq, schedule_id, item_id, at) \
     SELECT $1, $2, COALESCE(MAX(seq), 0) + 1, $3, $4, $5 FROM gacha_record \
     WHERE uid = $1 AND gacha_type = $2";
-const GACHA_RECORDS: &str = "SELECT gacha_type, seq, schedule_id, item_id, at FROM gacha_record \
-    WHERE uid = $1 AND gacha_type = $2 AND at >= $3 ORDER BY at DESC, seq DESC \
-    LIMIT $4 OFFSET $5";
 
 /// One pool of either backend; `DB` is only ever `Sqlite` or `Postgres`.
 pub struct SqlStore<DB: Database> {
@@ -1243,19 +1242,23 @@ where
     pub async fn gacha_records(
         &self,
         uid: Uid,
-        gacha_type: u32,
+        gacha_types: &[u32],
         since: UnixMillis,
         offset: u32,
         limit: u32,
     ) -> Result<Vec<GachaRecordRow>, DataError> {
-        let rows = sqlx::query(GACHA_RECORDS)
-            .bind(i64::from(uid.0))
-            .bind(i64::from(gacha_type))
+        let query = AssertSqlSafe(gacha_records_query(gacha_types.len()));
+        let mut select = sqlx::query(query).bind(i64::from(uid.0));
+        for gacha_type in gacha_types {
+            select = select.bind(i64::from(*gacha_type));
+        }
+        let rows = select
             .bind(stored_millis(since))
             .bind(i64::from(limit))
             .bind(i64::from(offset))
             .fetch_all(&self.pool)
             .await?;
+
         let mut records = Vec::with_capacity(rows.len());
         for row in &rows {
             let columns = Columns::new(row, "gacha_record", uid);
@@ -1269,6 +1272,20 @@ where
         }
         Ok(records)
     }
+}
+
+/// Newest first: `$2` onwards are the types, then `since`, the limit and the offset.
+fn gacha_records_query(types: usize) -> String {
+    let since = types + 2;
+    let slots: Vec<String> = (2..since).map(|slot| format!("${slot}")).collect();
+    format!(
+        "SELECT gacha_type, seq, schedule_id, item_id, at FROM gacha_record \
+         WHERE uid = $1 AND gacha_type IN ({}) AND at >= ${since} ORDER BY at DESC, seq DESC \
+         LIMIT ${} OFFSET ${}",
+        slots.join(", "),
+        since + 1,
+        since + 2,
+    )
 }
 
 /// Reads typed columns, turning anything that doesn't fit its Rust type into `Corrupt`.

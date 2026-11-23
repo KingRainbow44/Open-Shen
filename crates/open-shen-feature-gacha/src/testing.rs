@@ -14,8 +14,8 @@ use open_shen_resources::{
     AvatarRow, AvatarSkillDepotRow, AvatarTables, AvatarTalentRow, ConstValueRow, ConstValues,
     GachaBannerRow, GachaGuaranteeRow, GachaItemType, GachaPoolRow, GachaProbRow, GachaProbRuleRow,
     GachaRadianceRow, GachaTables, GachaTokenDropRow, GachaType, GachaUpRow, GuaranteeKind,
-    GuaranteeReset, ItemTables, MaterialRow, MultiTable, QualityType, ResourcePack, Table,
-    TokenOutcome, WeaponRow, WeaponTables,
+    GuaranteeReset, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MultiTable,
+    QualityType, ResourcePack, Table, TokenOutcome, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ItemCount, ItemId, ItemType, SkillDepotId, Uid, UnixMillis,
@@ -42,6 +42,9 @@ pub(crate) const PROMO: ItemId = ItemId(10_000_089);
 pub(crate) const STANDARD_FIVE: ItemId = ItemId(10_000_003);
 pub(crate) const FOUR_UP: ItemId = ItemId(10_000_050);
 pub(crate) const FOUR: ItemId = ItemId(10_000_031);
+const AVATARS: [ItemId; 4] = [PROMO, STANDARD_FIVE, FOUR_UP, FOUR];
+/// Gains `PROMO` at level 15, as 7.2's 3004 gains Ayaka; below `card(PROMO)` on purpose.
+pub(crate) const LEVELLED_CARD: ItemId = ItemId(1001);
 const BLADE: ItemId = ItemId(11_101);
 pub(crate) const WEAPON_UP: [ItemId; 2] = [ItemId(11_501), ItemId(11_502)];
 const OTHER_FIVE_WEAPON: ItemId = ItemId(11_503);
@@ -53,11 +56,20 @@ pub(crate) fn constellation(avatar: ItemId) -> ItemId {
     ItemId(avatar.0 % 1000 + 900_000)
 }
 
+/// An avatar's `MATERIAL_AVATAR` card: its id plus 1000, as 7.2's 1036 for Chongyun.
+pub(crate) fn card(avatar: ItemId) -> ItemId {
+    ItemId(avatar.0 % 1000 + 1000)
+}
+
 /// The character event banner, published rates and fan-made radiance.
 pub(crate) const CHARACTER: u32 = 1001;
 /// Character event wish-2, sharing `CHARACTER`'s pity, its own rule under `SPECIAL_RULE`.
 pub(crate) const SPECIAL: u32 = 1002;
+/// Twenty wishes, ten at a time for 8 fates, as the beginner's wish.
 pub(crate) const NEWBIE: u32 = 1004;
+/// `NEWBIE`'s and `STANDARD`'s schedule ids in `permanent_pack`.
+pub(crate) const NEWBIE_SCHEDULE: u32 = 803;
+pub(crate) const STANDARD_SCHEDULE: u32 = 893;
 /// The five-star guarantee rule of `CHARACTER`, reset on a schedule change.
 pub(crate) const FIVE_STAR_RULE: u32 = 1;
 /// `SPECIAL`'s copy of the five-star rule under another id; with a 301 open it never counts.
@@ -81,6 +93,19 @@ fn material(id: ItemId) -> MaterialRow {
         item_type: ItemType::Material,
         stack_limit: 9999,
         ..MaterialRow::default()
+    }
+}
+
+fn card_row(id: ItemId, avatar: ItemId, level: &str) -> MaterialRow {
+    let gain = ItemUse {
+        use_op: ItemUseOp::GainAvatar,
+        use_param: vec![avatar.0.to_string(), level.to_owned()],
+    };
+    MaterialRow {
+        material_type: MaterialType::Avatar,
+        use_on_gain: true,
+        item_use: vec![gain],
+        ..material(id)
     }
 }
 
@@ -123,7 +148,10 @@ fn avatar_tables() -> AvatarTables {
 
 fn item_tables() -> ItemTables {
     let mut materials = vec![FATE, STARGLITTER, STARDUST, STELLA];
-    materials.extend([PROMO, STANDARD_FIVE, FOUR_UP, FOUR].map(constellation));
+    materials.extend(AVATARS.map(constellation));
+    let mut rows: Vec<MaterialRow> = materials.into_iter().map(material).collect();
+    rows.extend(AVATARS.map(|avatar| card_row(card(avatar), avatar, "")));
+    rows.push(card_row(LEVELLED_CARD, PROMO, "15"));
     let growth = ConstValueRow {
         name: "CONST_VALUE_RARE_GROWTH_PARAM".to_owned(),
         value: ["5", "225", "104300", "7016", "6", ""]
@@ -131,8 +159,7 @@ fn item_tables() -> ItemTables {
             .into(),
     };
     ItemTables {
-        materials: Table::from_rows("materials", materials.into_iter().map(material).collect())
-            .unwrap(),
+        materials: Table::from_rows("materials", rows).unwrap(),
         const_values: ConstValues::from_rows("constants", vec![growth]).unwrap(),
         ..ItemTables::default()
     }
@@ -205,6 +232,7 @@ fn banner(id: u32, gacha_type: GachaType, pool_id: u32, prob_rule_id: u32) -> Ga
         title_textmap: format!("UI_GACHA_SHOW_PANEL_A{id}_TITLE"),
         record_url: "http://localhost:8080/gacha/record?s={schedule}&t={type}".to_owned(),
         prob_url: "http://localhost:8080/gacha/details?banner={banner}".to_owned(),
+        permanent_schedule_id: None,
     }
 }
 
@@ -240,6 +268,11 @@ fn gacha_tables() -> GachaTables {
         up: vec![up(rarity, prob, &[item])],
         ..banner(id, GachaType::ActivityAvatar, 1, rule)
     };
+    let newbie = GachaBannerRow {
+        ten_cost_item_num: 8,
+        gacha_times_limit: 20,
+        ..banner(NEWBIE, GachaType::Newbie, 1, 1)
+    };
     let broken = GachaBannerRow {
         up: vec![up(Rarity::S5, 5000, &[WEAPON_UP[0]])],
         ..banner(BROKEN, GachaType::ActivityAvatar, 1, 1)
@@ -247,7 +280,7 @@ fn gacha_tables() -> GachaTables {
     let banners = vec![
         character,
         special,
-        banner(NEWBIE, GachaType::Newbie, 1, 1),
+        newbie,
         weapon,
         banner(STANDARD, GachaType::Standard, 1, 1),
         sure(SURE_PROMO, 10_000, Rarity::S5, PROMO, 4),
@@ -358,6 +391,67 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack
 }
 
+/// `test_pack` with `edit` run on every banner row.
+pub(crate) fn pack_with(edit: impl Fn(&mut GachaBannerRow)) -> ResourcePack {
+    let mut tables = gacha_tables();
+    let rows = tables.banners.iter().cloned().map(|mut row| {
+        edit(&mut row);
+        row
+    });
+    tables.banners = Table::from_rows("banners", rows.collect()).unwrap();
+
+    let mut pack = test_pack();
+    pack.set_gacha(tables);
+    pack
+}
+
+/// `test_pack` with every avatar in pools, up and display lists written as its card.
+pub(crate) fn card_pack() -> ResourcePack {
+    let as_card = |item: ItemId| {
+        if AVATARS.contains(&item) {
+            card(item)
+        } else {
+            item
+        }
+    };
+    let as_cards = |items: &mut [ItemId]| {
+        for item in items {
+            *item = as_card(*item);
+        }
+    };
+
+    let mut tables = gacha_tables();
+    let pools = tables.pools.iter().map(|row| GachaPoolRow {
+        item_id: as_card(row.item_id),
+        ..*row
+    });
+    tables.pools = MultiTable::from_rows("pools", pools.collect());
+    let banners = tables.banners.iter().cloned().map(|mut row| {
+        row.up.iter_mut().for_each(|up| as_cards(&mut up.items));
+        as_cards(&mut row.display_up4);
+        as_cards(&mut row.display_up5);
+        row
+    });
+    tables.banners = Table::from_rows("banners", banners.collect()).unwrap();
+
+    let mut pack = test_pack();
+    pack.set_gacha(tables);
+    pack
+}
+
+/// `NEWBIE` and `STANDARD` always open, under their own schedule ids.
+pub(crate) fn make_permanent(row: &mut GachaBannerRow) {
+    row.permanent_schedule_id = match row.id {
+        NEWBIE => Some(NEWBIE_SCHEDULE),
+        STANDARD => Some(STANDARD_SCHEDULE),
+        _ => None,
+    };
+}
+
+pub(crate) fn permanent_pack() -> ResourcePack {
+    pack_with(make_permanent)
+}
+
 /// The entry `schedule` running `banner` from `BEGIN` to `END` for everyone.
 pub(crate) fn entry(schedule: u32, banner: u32) -> RawBannerEntry {
     RawBannerEntry {
@@ -400,6 +494,11 @@ pub(crate) struct Harness {
 impl Harness {
     /// A spawned level 30 player with no avatars, `banner` open as `SCHEDULE`, packets dropped.
     pub(crate) fn new(banner: u32) -> Self {
+        Self::over(test_pack(), &[entry(SCHEDULE, banner)])
+    }
+
+    /// As `new`, over `data` with only `entries` in the calendar.
+    pub(crate) fn over(data: ResourcePack, entries: &[RawBannerEntry]) -> Self {
         let mut registrar = Registrar::new();
         registrar.add(CAPTURE);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -407,7 +506,7 @@ impl Harness {
             owner: UID,
             kind: WorldKind::Big,
             seed: 1,
-            data: Arc::new(test_pack()),
+            data: Arc::new(data),
             now: NOW,
         };
         let parts = registry.new_world(&init, &|_| {});
@@ -432,7 +531,7 @@ impl Harness {
             PlayerProp::PlayerLevel,
             30,
         );
-        apply_banner_windows(&mut harness.world, 1, [entry(SCHEDULE, banner)]);
+        apply_banner_windows(&mut harness.world, 1, entries.iter().cloned());
         harness.settle();
         harness.sent();
         harness
