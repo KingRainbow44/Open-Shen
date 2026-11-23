@@ -1378,3 +1378,43 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   written before compiling and not yet seen failing: the five rows match the lock table and are
   startable, and a level-up from 24 to 25 accepts 2500101 alone; both pass only on a pack
   rebuilt with the new overlay. The in-game check is on `tests/pack.rs`.
+- [11-22-2026] (20:38:33) Design on `fix/player-quest-rollback` (human report on the 7.2 client:
+  "The quest did not revert properly", main 381). Quitting Hidden Tears (dungeon 10) failed 38103
+  (`FAIL_DUNGEON`), whose fail exec rolled 381 back to 38101; the server sent, in order,
+  `PlayerEnterSceneNotify` back to scene 3, `DungeonSettleNotify` (cancel), 38103 failed,
+  `QuestDelNotify` for 38103, 38102 and 38101, 38101 accepted and started, then
+  `PlayerQuitDungeonRsp`. 38101's client plot (`FINISH_PLOT`) never played again at the ruins.
+  - Rollback itself matches official `internalRollbackParentQuest` for this case: the children
+    sorted by `order` and removed from the top down to the target with `QuestDelNotify`, then the
+    target removed and accepted again (the begin exec deviation from the 11-21 entries; 38101 has
+    no begin exec in any source either). The official extras do nothing for 381 or for 7.2 data:
+    `updateServerCondMeetStatus` only matters for a talk-held target (none of the 1,996
+    `ROLLBACK_QUEST` targets has a `COMPLETE_TALK` accept cond), `movePosAfterRollbackQuest` gets
+    `is_move_instant` false from the exec (a login move only), and the coop hooks need graphs 7.2
+    lacks. No quest code changes.
+  - The order did not match: official `handlePlayerQuitDungeon` settles a lone player's running
+    run (`DungeonSettleNotify`, then `FailDungeonEvent` and the quest fail and rollback
+    synchronously) and, unless `is_quit_immediately` is set, does not move the player at all;
+    `DungeonScene::onTimer` kicks them after the row's `quitSettleCountdownTime` (3 s for
+    dungeon 10). The 7.2 client sent `is_quit_immediately` false. Ours moved the player in the
+    same request, so 38101 started while the client was already leaving the dungeon scene. Fix in
+    050's crate (`world-dungeon`, see 050 Progress): the quit request settles only, and the
+    existing quit countdown moves the player, so the rollback reaches the client inside the
+    dungeon and the scene change follows it.
+  - Not built, outside 381's path: the world quest flow group reset (official
+    `getWorldQuestFlowGroupSuiteIndexByRollbackQuest` and `refreshWorldQuestFlowGroupSuite` over
+    `flow_min_rewind_order_map`, built from the `quest_config` of flow groups whose
+    `father_quest` is the main, falling back to each group's `secure_suite_index`, and only for
+    groups in `wq_parent_quest_linked_group_map_`). Group 133001112 (the ruins' Eye of the
+    Storm) is not a flow group, so official resets nothing there either.
+  - Open: whether the 7.2 client replays 38101's plot needs the client. The first play followed
+    the region 101 spawn of the one-off monster 544 (20020101) and its forced camera look by
+    about a second; that monster stays dead after its kill, as official keeps one-off deaths. If
+    the plot hangs on that monster, the in-game check below still fails and only the client's
+    quest Lua can say what 38101 waits on.
+  - Tests (`world-dungeon`): `a_quit_request_not_made_at_once_settles_and_leaves_on_the_quit_countdown`,
+    `an_immediate_quit_request_settles_and_leaves_at_once`,
+    `a_second_quit_request_after_the_settle_leaves_at_once`,
+    `a_quit_request_leaves_a_tower_level_at_once` (official `is_temp_leave_tower`), each seen
+    failing on a `todo!()` stub first. In-game checks on `lifecycle.rs` (381 quit and replay) and
+    on world-dungeon's `handlers.rs`, both not run.

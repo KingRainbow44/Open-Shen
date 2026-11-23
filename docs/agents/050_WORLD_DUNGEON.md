@@ -1469,3 +1469,11 @@ None.
   `a_jump_without_an_entry_point_keeps_the_first_return_point` (seen failing with the
   `ReturnPoint` put back removed). Design step 7 records the skipped `limitLevel` check and that
   `check_enter`'s in-dungeon refusal is stricter than official. Not run in-game.
+- [11-22-2026] (20:38:33) From 058 (`fix/player-quest-rollback`, main 381's rollback on quit):
+  `PlayerQuitDungeonReq` now follows official `handlePlayerQuitDungeon`. A lone player's running
+  run settles as `Cancel`; without `is_quit_immediately` (the 7.2 client leaves it false) the
+  request stops there and the existing quit countdown (`quitSettleCountdownTime`) moves the
+  player; a settled run, a co-op run and a tower level (official `is_temp_leave_tower`) leave at
+  once. `quit_request` with `Departure` in `enter.rs`; `quit` keeps its contract for the
+  countdown, the give-up and the logout. Before this the scene change went out ahead of
+  `DungeonSettleNotify` and the quest notifies its settle caused. Tests are named in 058's entry.
