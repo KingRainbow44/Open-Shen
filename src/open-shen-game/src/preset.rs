@@ -83,6 +83,9 @@ pub struct WorldPreset {
     chat: crate::console::chat::ChatFrontend,
     #[cfg(feature = "feature-exploration")]
     tribal: open_shen_feature_exploration::tribal::TribalRules,
+    /// `None` keeps the pack's overlay.
+    #[cfg(feature = "feature-exploration")]
+    death_zones: Option<open_shen_feature_exploration::death_zone::DeathZoneConfigs>,
 }
 
 /// The shared script cache, every scene's groups and dummy points, built once at pack load.
@@ -185,6 +188,8 @@ impl WorldPreset {
             tribal: open_shen_feature_exploration::tribal::TribalRules {
                 open_when_unresolved: game.exploration.tribal_open_when_unresolved,
             },
+            #[cfg(feature = "feature-exploration")]
+            death_zones: None,
         }
     }
 
@@ -205,6 +210,18 @@ impl WorldPreset {
     ) -> Self {
         Self {
             activity_kinds: kinds,
+            ..self
+        }
+    }
+
+    /// 069's zones matched from the scripts' polygons, unless the pack carries the overlay.
+    #[cfg(feature = "feature-exploration")]
+    pub(crate) fn with_death_zones(self, data: &open_shen_resources::ResourcePack) -> Self {
+        let scripts = self.scripts.as_ref();
+        let death_zones = scripts.and_then(|scripts| death_zone_configs(data, &scripts.scenes));
+
+        Self {
+            death_zones,
             ..self
         }
     }
@@ -263,6 +280,49 @@ impl WorldPreset {
         world.insert_resource(self.chat);
         #[cfg(feature = "feature-exploration")]
         world.insert_resource(self.tribal);
+        #[cfg(feature = "feature-exploration")]
+        if let Some(death_zones) = &self.death_zones {
+            world.insert_resource(death_zones.clone());
+        }
+    }
+}
+
+/// Each scene's polygons over its death field groups, logging the groups no single polygon holds.
+#[cfg(feature = "feature-exploration")]
+fn death_zone_configs(
+    data: &open_shen_resources::ResourcePack,
+    scenes: &SceneScripts,
+) -> Option<open_shen_feature_exploration::death_zone::DeathZoneConfigs> {
+    use open_shen_feature_exploration::death_zone::{DeathZoneConfigs, match_zones};
+
+    if !data.exploration().death_zones.is_empty() {
+        return None;
+    }
+
+    let mut zones = Vec::new();
+    for (scene_id, polygons) in &data.scene().common_polygons {
+        let groups = scenes.0.get(scene_id);
+        let listeners: Vec<_> = groups
+            .into_iter()
+            .flat_map(|groups| {
+                let ids = groups.death_zone_listeners.iter();
+                ids.filter_map(move |id| groups.entries.get(id).map(|(_, entry)| (*id, entry.pos)))
+            })
+            .collect();
+        let matched = match_zones(polygons, &listeners);
+        let unmatched = &matched.unmatched;
+        if !unmatched.is_empty() {
+            tracing::info!("scene {scene_id}: death field groups {unmatched:?} in no single zone");
+        }
+        zones.extend(matched.zones);
+    }
+
+    match open_shen_resources::Table::from_rows("matched death zones", zones) {
+        Ok(table) => Some(DeathZoneConfigs(Arc::new(table))),
+        Err(error) => {
+            warn!("matched death zones dropped, the pack's overlay stays: {error}");
+            None
+        }
     }
 }
 
@@ -384,6 +444,7 @@ fn world_scene_config(section: &WorldSection) -> WorldSceneConfig {
         area_polygon_check: section.area_polygon_check,
         strict_point_scene: section.strict_point_scene,
         strict_force_sync: section.strict_force_sync,
+        climate_meter: section.climate_meter,
         speed_check: SpeedCheckConfig {
             enforce: section.speed_check.enforce,
             kick: section.speed_check.kick,

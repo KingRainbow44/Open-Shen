@@ -10,6 +10,7 @@ pub mod audit;
 mod avatar;
 #[cfg(feature = "world-play")]
 mod char_amusement;
+mod climate;
 #[cfg(feature = "feature-craft")]
 mod craft;
 mod draft;
@@ -93,6 +94,9 @@ fn build(r: &mut Registrar) {
     team::register(r);
     revive::register(r);
     item::register(r);
+    if r.has(open_shen_world_combat::PLUGIN.name) {
+        climate::register(r);
+    }
     if r.has(open_shen_feature_match::PLUGIN.name) {
         crate::multi::matching::register(r);
         draft::register(r);

@@ -125,7 +125,7 @@ fn enter_weather_area(cx: &mut ScriptCx, height_area_id: u32) -> Result<i64, Scr
 /// Official -1 for an area with no config in the frame's scene; a closed one closes again.
 fn close_climate_area(cx: &mut ScriptCx, area: u32) -> Result<i64, ScriptError> {
     let scene = frame_scene_id(cx)?;
-    modify_climate(cx, scene, area, 0)
+    modify_climate(cx, scene, area, 0, 0.0)
 }
 
 /// Official 0 without a change when the area already has the type, an unknown area reading 0.
@@ -137,15 +137,14 @@ fn modify_climate_polygon_param_table(
     let climate_type: u32 = params
         .get("climate_type")
         .map_err(|error| bad("climate_type", &error))?;
-    // Official hands the ratio to each player's climate meter, which nothing keeps yet.
-    let _: f32 = params
+    let meter_inherit_ratio: f32 = params
         .get("meter_inherit_ratio")
         .map_err(|error| bad("meter_inherit_ratio", &error))?;
 
     if climate_area_type(cx.world, scene, area) == climate_type {
         return Ok(0);
     }
-    modify_climate(cx, scene, area, climate_type)
+    modify_climate(cx, scene, area, climate_type, meter_inherit_ratio)
 }
 
 fn modify_climate(
@@ -153,12 +152,12 @@ fn modify_climate(
     scene: SceneId,
     area: u32,
     climate_type: u32,
+    meter_inherit_ratio: f32,
 ) -> Result<i64, ScriptError> {
-    modify_climate_area(cx.world, scene, area, climate_type).map_err(|error| {
-        ScriptError::BadArgument {
-            name: "climate_area_id",
-            message: error.to_string(),
-        }
+    let modified = modify_climate_area(cx.world, scene, area, climate_type, meter_inherit_ratio);
+    modified.map_err(|error| ScriptError::BadArgument {
+        name: "climate_area_id",
+        message: error.to_string(),
     })?;
 
     Ok(0)
@@ -746,6 +745,7 @@ mod tests {
     fn climate_tables() -> SceneTables {
         let types = ClimateAreaTypes {
             areas: [(1, 3)].into(),
+            ..ClimateAreaTypes::default()
         };
         SceneTables {
             climate_areas: [(SCENE_3, types)].into(),

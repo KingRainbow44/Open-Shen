@@ -147,7 +147,9 @@ The game server: world tasks, login and save, offline operations.
   `GroupScripts` (with every scene's `SceneDummyPoints`, a broken dummy point file refusing the
   start, and world-group's `OverlayGroups` when built), world-group's `RefreshZone` from
   `[game.daily] timezone`, the process's one `QuestExecFailures` and, with
-  `feature-activity`, the builder's one `ActivityKinds` cloned into every world), `pack_areas` (`Area::ALL`, plus `Area::WorldSpawns` with `world_spawns` on),
+  `feature-activity`, the builder's one `ActivityKinds` cloned into every world, and with
+  `feature-exploration` the `DeathZoneConfigs` matched once from the polygons and the death field
+  groups when the pack has no death zone overlay), `pack_areas` (`Area::ALL`, plus `Area::WorldSpawns` with `world_spawns` on),
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),
   `require_main_scene` (no scene 3 layout refuses it too), `member_levels` and `group_scripts`

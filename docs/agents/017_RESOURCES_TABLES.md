@@ -1673,3 +1673,7 @@ In-game checks:
   play type codes, and `ShopTables::config_id` finds a product's config id from any of its
   product ids. Test `a_7_2_battle_pass_schedule_reads_its_extra_reward_and_scrambled_extra_points`,
   seen failing with the alias removed.
+- [11-23-2026] (17:41:45) On `feat/world-scene-death-zones-and-climate`: `common_polygon.rs` reads
+  `scene<N>_common_polygons.json` into `SceneTables::common_polygons` (069's death zone matching and
+  walk), and the climate area reader keeps each area's polygon and heights (`ClimateAreaShape`) for
+  039's meter.

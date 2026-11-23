@@ -82,6 +82,7 @@ pub struct GameSections {
 #[serde(default, deny_unknown_fields)]
 pub struct WorldSection {
     pub area_polygon_check: bool,
+    pub climate_meter: bool,
     pub strict_point_scene: bool,
     pub strict_force_sync: bool,
     pub world_spawns: bool,

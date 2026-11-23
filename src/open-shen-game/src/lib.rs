@@ -149,6 +149,8 @@ impl GameServer {
         let preset = WorldPreset::new(&config.game, layouts, vision, scripts);
         #[cfg(feature = "feature-activity")]
         let preset = preset.with_activity_kinds(self.activity_kinds.clone());
+        #[cfg(feature = "feature-exploration")]
+        let preset = preset.with_death_zones(&data);
         let preset = Arc::new(preset);
         let (saves, save_events, saver) =
             SaveQueue::start(broker.clone(), login_save.backoff(), saver_stop.clone());
