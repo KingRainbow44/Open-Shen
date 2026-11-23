@@ -2202,6 +2202,11 @@ None.
   opens on its chapter's `openDay`, the summer time kind loads only the float signal groups, and
   the slab camp rotation waits on the reward gadget take. Tests written with the code, not yet
   compiled or seen failing; in-game checks recorded, none run.
+- [11-22-2026] (12:08:28) Design, on `feat/script-scene-play-battle`, for 053's
+  `CreateAsterMidGeneralRewardGadget`: no `ASTER` kind. Official reads only
+  `ActivityAsterExcelConfigMgrBase::findAsterMidDifficultyExcelConfig`, with no activity check,
+  so the binding reads 017's Aster mid difficulty rows and gives 048's `GeneralReward`; this
+  crate is unchanged.
 - [11-22-2026] (17:42:19) On `feat/player-core-team-override-stack`: the settle pop of
   `OverrideSource::Activity` is superseded. Official 3.4 lends mirrors as the scene's team (mist
   trial and team chain through `Player::initEnterSceneAvatar`'s dungeon list, the rogue through
@@ -2239,3 +2244,5 @@ None.
   camp finishing again sends the info. Gate passed: `cargo fmt --all --check`, `cargo clippy
   --workspace --all-targets -- -D warnings`, `cargo test` on feature-activity,
   feature-exploration and game. In-game checks unchanged, unticked, not run.
+- [11-23-2026] (02:43:00) 053's `CreateAsterMidGeneralRewardGadget` built on
+  `feat/script-scene-play-battle` over 017's Aster mid difficulty rows; this crate is unchanged.

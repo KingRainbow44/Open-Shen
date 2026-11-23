@@ -1,7 +1,7 @@
 # Index of `open-shen-script-world-play/`
 
-The binding crate for world-play (plan 053): the gallery, seal battle, multistage and tower
-defense `ScriptLib` functions, bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
+The binding crate for world-play (plan 053): the gallery, seal battle, multistage, tower
+defense and scene play battle `ScriptLib` functions, bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
 
 ## Notes
 
@@ -58,6 +58,15 @@ defense `ScriptLib` functions, bound into the core's `ScriptLib` through `open-s
     "ScriptLib.InitSceneMultistagePlay" line in the server log, the wait stage `WaitStage_1`
     starts with a 40 second countdown, and after it the football minigame (gallery 28009) HUD
     reads "Goals Scored: 0/35" alone.
+- `src/scene_play.rs`: The thirteen scene play battle calls (`PrestartScenePlayBattle` to
+  `CreateScenePlayGeneralRewardGadget`), each official's answer for a missing battle: -1, 0 for
+  `GetScenePlayBattleType` and `GetScenePlayBattleHostUid`. No battle can start: the 7.2
+  protocol has no scene play owner check or invite request.
+  - [ ] **In-game:** blocked until something loads group 133001413 (scene 3, `dynamic_load`,
+    Aster 2001; no bundle or console command loads it). Once loaded, `tp 1883 197 -1553 3` and
+    submit Aster energy at BigAster 413001 (gadget 70900361); the server log shows
+    `ScriptLib.AddScenePlayBattleProgress` answering "group 133001413 has no scene play battle",
+    and no "is not bound" line for it.
 - `src/seal.rs`: `StartSealBattle` on a seal gadget of the frame's own group, the table read as
   official `createBattle` (a missing `battle_type` is keep alive).
   - [ ] **In-game:** `prop player_world_level 0` (the wave of group 133001275 then spawns at

@@ -3733,3 +3733,18 @@ fn the_real_pack_gallery_ability_lists_and_mist_trial_levels_match_the_7_2_data(
     );
     assert_eq!(level.server_global_value_key, "SGV_ABILITY_Mist_Level");
 }
+
+#[test]
+fn the_real_pack_aster_mid_difficulties_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let difficulties = &resources.activity().aster_mid_difficulties;
+    assert_eq!(difficulties.len(), 9);
+    let first = difficulties.get(1).unwrap();
+    assert_eq!(first.drop_id, DropId(210_010_000));
+    assert_eq!((first.reward_id, first.resin), (RewardId(9101), 20));
+}

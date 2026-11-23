@@ -1,4 +1,4 @@
-use open_shen_types::{DungeonId, GroupId, RewardId};
+use open_shen_types::{DropId, DungeonId, GroupId, RewardId};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -35,6 +35,7 @@ const SUMMER_TIME_FLOAT_SIGNAL_EXCEL: &str =
     "ExcelBinOutput/ActivitySummerTimeFloatSignalExcelConfigData.json";
 const FIND_HILICHURL_EXCEL: &str = "ExcelBinOutput/FindHilichurlExcelConfigData.json";
 const FIND_HILICHURL_LEVEL_EXCEL: &str = "ExcelBinOutput/FindHilichurlHiliWeiExcelConfigData.json";
+const ASTER_MID_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/AsterMidDifficultyExcelConfigData.json";
 
 macro_rules! new_activity_enum {
     (
@@ -576,6 +577,24 @@ impl Row for FindHilichurlLevelRow {
     }
 }
 
+/// `AsterMidDifficultyExcelConfigData`, read by `CreateAsterMidGeneralRewardGadget`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AsterMidDifficultyRow {
+    pub id: u32,
+    pub drop_id: DropId,
+    pub reward_id: RewardId,
+    pub resin: u32,
+}
+
+impl Row for AsterMidDifficultyRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `Area::Activity`; every file is optional, and a pack without them opens no activity.
 #[derive(Debug, Default)]
 pub struct ActivityTables {
@@ -596,6 +615,7 @@ pub struct ActivityTables {
     pub summer_time_float_signals: Table<SummerTimeFloatSignalRow>,
     pub find_hilichurls: Table<FindHilichurlRow>,
     pub find_hilichurl_levels: Table<FindHilichurlLevelRow>,
+    pub aster_mid_difficulties: Table<AsterMidDifficultyRow>,
     pub effigy: EffigyTables,
     pub slab: SlabTables,
     pub char_amusement: CharAmusementTables,
@@ -625,6 +645,7 @@ impl ActivityTables {
             summer_time_float_signals: table(pack, SUMMER_TIME_FLOAT_SIGNAL_EXCEL, &mut errors),
             find_hilichurls: table(pack, FIND_HILICHURL_EXCEL, &mut errors),
             find_hilichurl_levels: table(pack, FIND_HILICHURL_LEVEL_EXCEL, &mut errors),
+            aster_mid_difficulties: table(pack, ASTER_MID_DIFFICULTY_EXCEL, &mut errors),
             effigy: EffigyTables::load(pack, &mut errors),
             slab: SlabTables::load(pack, &mut errors),
             char_amusement: CharAmusementTables::load(pack, &mut errors),
@@ -658,6 +679,7 @@ impl ActivityTables {
             self.summer_time_float_signals.len(),
             self.find_hilichurls.len(),
             self.find_hilichurl_levels.len(),
+            self.aster_mid_difficulties.len(),
         ];
         counts.extend(self.effigy.row_counts());
         counts.extend(self.slab.row_counts());
@@ -840,6 +862,18 @@ mod tests {
             (activity.key(), activity.level_ids),
             (5024, vec![5024001, 5024002])
         );
+    }
+
+    #[test]
+    fn an_aster_mid_difficulty_reads_its_drop_reward_and_resin() {
+        let json = r#"{"dropId": 210010000, "id": 1, "monsterLevel": 14, "recommendLevel": 15,
+            "resin": 20, "rewardId": 9101, "worldLevelVec": [1]}"#;
+
+        let row: AsterMidDifficultyRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.id, 1);
+        assert_eq!(row.drop_id, DropId(210_010_000));
+        assert_eq!((row.reward_id, row.resin), (RewardId(9101), 20));
     }
 
     #[test]

@@ -1362,6 +1362,13 @@ None.
   end feeds 050's `MultistageEnded` (group, play index, success; the row's force success) to its
   dungeon, as official `onEnd`. Tests seen failing first. No in-game check: no 7.2 script inits
   type 1.
+- [11-22-2026] (12:08:28) Design, on `feat/script-scene-play-battle`: scene play battles stay
+  unbuilt. Official keeps a battle on the owner's `PlayerScenePlayComp` play, which only an
+  activity action opens, and enables it only when the owner's invite flow or match ends; the
+  7.2 protocol has no `ScenePlayOwnerCheckReq` or `ScenePlayOwnerStartInviteReq` (client
+  recovery: their command ids, 071), so no battle can start. The thirteen scene play battle
+  `ScriptLib` calls answer official's value for a missing battle (053 "M8 scene play battle and
+  Aster mid bindings"); `SyncScenePlayTeamEntityNotify` stays empty.
 - [11-22-2026] (17:29:47) Designed the M8 sweep fixes on `fix/world-play-ends` (sweep B items 10
   to 12): official `onQuitMpMode` on 033's quit to single, the seal end before its gadget's
   disappear through a new world-scene `leaving` hook, official `onGroupRemove` replacing the
@@ -1370,3 +1377,6 @@ None.
   routes a `GallerySettled` with reason `TimeUp` to 061's `GalleryTimeUp`
   (`BOUNCE_CONJURING_FINISH_COUNT`), only for a player still in the gallery's scene, as official
   `onGalleryTimer`. No change in this crate; the scene play battle routes wait on 053 batch 18.
+- [11-23-2026] (02:43:00) 053 batch 18 built on `feat/script-scene-play-battle`: the scene play
+  battle calls answer official's missing-battle value in `open-shen-script-world-play`; this
+  crate is unchanged.
