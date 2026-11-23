@@ -20,13 +20,35 @@ pub(crate) const PAGE_FILE: &str = "gacha_details.html";
 const NO_PACK: &str = "Wish details are unavailable on this server.";
 const NO_BANNER: &str = "This wish is not available.";
 
-/// The client appends the history page's query too; only these two are read.
+/// The client appends the history page's query too; only these are read.
 #[derive(Deserialize)]
 pub struct DetailsQuery {
     #[serde(default)]
     pub banner: String,
     #[serde(default)]
     pub lang: String,
+    /// The game's `{up5}`: the up items after a calendar entry's overrides.
+    #[serde(default)]
+    pub up5: String,
+    #[serde(default)]
+    pub up4: String,
+}
+
+/// Up items a url carries; an empty list keeps the row's.
+struct UpOverrides {
+    five: Vec<ItemId>,
+    four: Vec<ItemId>,
+}
+
+impl UpOverrides {
+    fn items<'a>(&'a self, rarity: GachaItemParentType, row: &'a [ItemId]) -> &'a [ItemId] {
+        let listed = match rarity {
+            GachaItemParentType::S5 => &self.five,
+            GachaItemParentType::S4 => &self.four,
+            GachaItemParentType::S3 => return row,
+        };
+        if listed.is_empty() { row } else { listed }
+    }
 }
 
 /// `GET /gacha/details`; needs no authkey, since nothing on it is the player's.
@@ -62,6 +84,16 @@ fn render(page: &str, message: &str, rates: &str, items: &str) -> String {
         .replace("{{items}}", items)
 }
 
+/// `,`-joined ids up to the first other character, as `banner_id` reads one.
+pub(crate) fn item_ids(raw: &str) -> Vec<ItemId> {
+    let listed = raw
+        .split(|character: char| !character.is_ascii_digit() && character != ',')
+        .next()
+        .unwrap_or_default();
+    let ids = listed.split(',').filter_map(|id| id.parse().ok());
+    ids.map(ItemId).collect()
+}
+
 /// Its leading digits, in case the client appends its own query after a second `?`.
 pub(crate) fn banner_id(raw: &str) -> Option<u32> {
     let digits = raw
@@ -89,6 +121,7 @@ fn rates(
     pack: &ResourcePack,
     banner: &GachaBannerRow,
     rule: &GachaProbRuleRow,
+    overrides: &UpOverrides,
     lang: Lang,
 ) -> String {
     let mut rows = Vec::new();
@@ -104,7 +137,10 @@ fn rates(
         let (stars, base) = (stars(rarity), percent(base));
         // The up chance is in thousandths, as the 3.4 database held it.
         let (names, share) = match banner.up.iter().find(|up| up.rarity == rarity) {
-            Some(up) => (up_names(pack, &up.items, lang), percent(up.prob * 10)),
+            Some(up) => {
+                let items = overrides.items(rarity, &up.items);
+                (up_names(pack, items, lang), percent(up.prob * 10))
+            }
             None => (String::new(), String::new()),
         };
         rows.push(format!(
@@ -160,10 +196,14 @@ async fn details(
 
     let lang = page_lang(&query.lang);
     let pool = gacha.pools.get(banner.pool_id);
+    let overrides = UpOverrides {
+        five: item_ids(&query.up5),
+        four: item_ids(&query.up4),
+    };
     let page = render(
         &details.page,
         "",
-        &rates(pack, banner, rule, lang),
+        &rates(pack, banner, rule, &overrides, lang),
         &items(pack, pool, lang),
     );
     (StatusCode::OK, Html(page))
@@ -308,6 +348,26 @@ mod tests {
         })
         .collect();
         assert!(order.is_sorted(), "{items_html}");
+    }
+
+    #[tokio::test]
+    async fn the_url_s_up_lists_replace_the_row_s() {
+        let query = format!("banner={BANNER}&up5={AMOS_BOW}&up4={NOELLE},{COOL_STEEL}?authkey=x");
+
+        let (_, body) = get(Some(gacha_pack()), &query).await;
+
+        let five = "<td>Amos&#39; Bow (5-Star)</td><td>50.000%</td>";
+        let four = "<td>Noelle (4-Star), Cool Steel</td><td>50.000%</td>";
+        assert!(body.contains(five), "{body}");
+        assert!(body.contains(four), "{body}");
+    }
+
+    #[test]
+    fn an_up_list_query_reads_ids_up_to_the_first_stray_character() {
+        assert_eq!(item_ids("1,22,333"), [ItemId(1), ItemId(22), ItemId(333)]);
+        assert_eq!(item_ids("1,22?authkey=x"), [ItemId(1), ItemId(22)]);
+        assert!(item_ids("").is_empty());
+        assert!(item_ids("x1").is_empty());
     }
 
     #[tokio::test]

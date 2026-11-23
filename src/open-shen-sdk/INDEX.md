@@ -86,10 +86,14 @@ and the registration page.
     and it lists the Wanderlust pulls, weapons as Weapon by name.
 - `src/http/gacha_details.rs`: `DetailsPage` and its `GET /gacha/details` router (`banner` read
   up to its first non-digit, the pack's banner, prob rule and pool rows: base rates, promotional
-  items and share, then the pool by rarity), `percent`.
-  - [x] **In-game:** open the details of Ballad in Goblets from the wish menu; the web view shows
+  items and share, then the pool by rarity; `up5` and `up4`, read by `item_ids`, replace the
+  row's up items), `percent`.
+  - [ ] **In-game:** open the details of Ballad in Goblets from the wish menu; the web view shows
     the base rates, Venti as the promotional five-star at 50.000%, and the pool by rarity with
     names. The client appends `lang`, `device_type`, `game_version` and `region` to the url.
+  - [ ] **In-game:** on a pack whose details url carries `{up5}` and `{up4}`, set a banner entry
+    whose payload overrides the five-star up item, then open its details from the wish menu; the
+    promotional five-star is the override, not the row's.
 - `src/http/gacha_items.rs`: `ItemLabel` and `item_label` (an avatar, a weapon or a material from
   the pack, an avatar card as a Character, names in the page's language then English),
   `page_lang`, `name_text` and `name_cell` (escaped, coloured and starred by rarity).
