@@ -734,7 +734,7 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [x] `progress.rs` and `challenge.rs` tests first, implement.
 - [x] `duel.rs`: the `on_push` ordering test; intents.
 - [x] `duel.rs`: link state machine tests (`LinkState` is set but nothing reads it yet).
-- [ ] Game executors in `src/open-shen-game/src/multi/gcg.rs` with 036's glue, and the plugin
+- [x] Game executors in `src/open-shen-game/src/multi/gcg.rs` with 036's glue, and the plugin
   added to the game binary.
 - [x] `login.rs` burst at rank 6800 (report it to 031).
 - [ ] Recover from the 7.2 client which `CONST_VALUE_GCG_DUNGEON_ID` dungeon each duel kind loads
@@ -750,6 +750,11 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   `MATCH_TYPE_GCG` routing to 071's owner and the GCG match pool to 037's.
 - [ ] Stage 3: locate the week refresh and scene distribution fields through their 3.4 names
   (report them to 018's owner), then `week.rs`, tavern scene builder.
+- [ ] Watcher and quest reports: 061's 13 GCG trigger kinds as `Leaf` entries reported from
+  `progress.rs`, `items.rs`, `deck.rs` and `challenge.rs`; `GcgExpOverflowed` raised on a
+  `GCGLevelLock` row as official `GCGBasic::addExp` (`progress.rs` raises it at the max level
+  today) and its fact writer; 059's `QUEST_COND_GCG_EXP_OVERFLOW` and
+  `QUEST_CONTENT_GCG_LEVEL_WIN`; tests first.
 - [x] Create `crates/open-shen-feature-gcg/INDEX.md` with the in-game items.
 - [ ] Full gate from `rust.md`.
 
@@ -890,3 +895,9 @@ None.
   834 and its field numbers come only from the single-file export (009 Inputs 1), so 7.2 NPC
   duels still cannot start; the new task names the verification. `LinkState` transitions are
   pinned by two tests.
+- [11-23-2026] (06:10:36) M8 plan tick sweep against main: ticked the game executors task
+  (`src/open-shen-game/src/multi/gcg.rs` on 036's calls, `PLUGIN` behind `feature-gcg` in
+  `src/open-shen-game/src/builder.rs`, merged from `feat/game-gcg-executors`). Added a task for
+  the watcher and quest reports, which no task named; none of the 13 GCG trigger kinds has a
+  `Leaf` entry on main yet. The report to the lead stays open on that writer; the stage 1 test
+  reruns, stage 2 and 3, the 834 verification and the client recovery stay open.
