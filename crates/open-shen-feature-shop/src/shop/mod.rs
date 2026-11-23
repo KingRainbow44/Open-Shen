@@ -5,6 +5,7 @@ pub mod goods;
 pub(crate) mod handlers;
 pub mod refresh;
 pub mod rotate;
+pub(crate) mod watchers;
 
 use std::collections::BTreeMap;
 

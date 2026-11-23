@@ -7,13 +7,13 @@ use open_shen_player_core::basic::props;
 use open_shen_player_core::intent::RequestSave;
 use open_shen_player_core::item::{self, ActionReason, Cost, CostToken, Currency, check_cost};
 use open_shen_player_quest::api::is_quest_finished;
-use open_shen_player_watcher::report;
 use open_shen_proto::game::{ActionReasonType, ShopGoods};
-use open_shen_resources::{ShopGoodsRow, WatcherTriggerType};
+use open_shen_resources::ShopGoodsRow;
 use open_shen_types::{ItemCount, ItemId, Retcode, UnixMillis};
 
 use super::goods::{self, GoodsCtx, GoodsView, Remaining, Visibility};
 use super::rotate::selling_item;
+use super::watchers::{ShopBuy, report_buy};
 use super::{GoodsRecord, ShopRecords, ShopRules};
 
 const SHOP: ActionReasonType = ActionReasonType::SHOP;
@@ -21,8 +21,7 @@ const SHOP: ActionReasonType = ActionReasonType::SHOP;
 /// Checked and priced; `apply_buy` runs it with no second check.
 #[derive(Debug)]
 pub struct BuyPlan {
-    goods_id: u32,
-    count: u32,
+    bought: ShopBuy,
     bought_before: u32,
     cost: CostToken,
     grant: Vec<ItemCount>,
@@ -83,6 +82,11 @@ pub fn check_buy(
         .filter(|row| row.shop_type == shop_type)
         .ok_or(Retcode::GOODS_NOT_EXIST)?;
     check_shop_open(world, player, shop_type)?;
+    let shop_id = data
+        .shop()
+        .shops
+        .get(shop_type)
+        .map_or(0, |shop| shop.shop_id);
 
     let view = view_of(world, player, row);
     match view.visible {
@@ -117,8 +121,13 @@ pub fn check_buy(
         .map_err(|code| Retcode(code.0))?;
 
     Ok(BuyPlan {
-        goods_id: row.goods_id,
-        count,
+        bought: ShopBuy {
+            shop_type,
+            shop_id,
+            goods_id: row.goods_id,
+            item,
+            count,
+        },
         bought_before: view.bought,
         cost,
         grant,
@@ -191,8 +200,7 @@ fn cost_of(row: &ShopGoodsRow, count: u32) -> Option<Cost> {
 /// Pays, grants, counts the purchase and reports it; returns the goods id.
 pub fn apply_buy(world: &mut World, player: Entity, plan: BuyPlan) -> u32 {
     let BuyPlan {
-        goods_id,
-        count,
+        bought,
         bought_before,
         cost,
         grant,
@@ -202,29 +210,25 @@ pub fn apply_buy(world: &mut World, player: Entity, plan: BuyPlan) -> u32 {
     item::grant(world, player, &grant, ActionReason::new(SHOP));
 
     let record = GoodsRecord {
-        bought: bought_before.saturating_add(count),
+        bought: bought_before.saturating_add(bought.count),
         last_buy: now,
     };
     let mut entity = world.entity_mut(player);
     let mut records = entity.entry::<ShopRecords>().or_default().into_mut();
-    records.goods.insert(goods_id, record);
+    records.goods.insert(bought.goods_id, record);
 
-    report(
-        world,
-        player,
-        WatcherTriggerType::BuyShopGoods,
-        goods_id,
-        count,
-    );
+    report_buy(world, player, &bought);
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         request(world, RequestSave { uid });
     }
-    goods_id
+    bought.goods_id
 }
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_watcher::{WatcherConfig, WatcherId, WatcherKind};
     use open_shen_proto::game::ItemParam;
+    use open_shen_resources::{TypeName, WatcherTriggerType};
 
     use super::*;
     use crate::testing::*;
@@ -329,6 +333,43 @@ mod tests {
             check_shop_open(&harness.world, harness.player, PAIMON),
             Ok(())
         );
+    }
+
+    #[test]
+    fn a_buy_moves_the_shop_watchers() {
+        let mut harness = Harness::new();
+        harness.give(MORA, 1000);
+        harness.give(GEM, 10);
+        let goods = client(LIMITED, &harness);
+        let item_id = WatcherId::new(WatcherKind::Achievement, 1);
+        let per_buy = WatcherId::new(WatcherKind::Achievement, 2);
+        let player = harness.player;
+        let add = |harness: &mut Harness, id, kind, item: &str| {
+            let config = WatcherConfig {
+                trigger: TypeName::Known(kind),
+                params: ["1001", item, "", "", ""].map(Box::from),
+                progress: 10,
+            };
+            open_shen_player_watcher::add(&mut harness.world, player, id, &config);
+        };
+        add(
+            &mut harness,
+            item_id,
+            WatcherTriggerType::BuyShopItemId,
+            "9101",
+        );
+        add(&mut harness, per_buy, WatcherTriggerType::BuyShopGoods, "");
+
+        let plan = check_buy(&mut harness.world, player, PAIMON, &goods, 2).unwrap();
+        apply_buy(&mut harness.world, player, plan);
+        harness.settle();
+
+        let cur = |id| {
+            open_shen_player_watcher::progress(&harness.world, player, id)
+                .unwrap()
+                .cur
+        };
+        assert_eq!((cur(item_id), cur(per_buy)), (2, 1));
     }
 
     #[test]

@@ -9,8 +9,9 @@ use open_shen_lua::VmLimits;
 use open_shen_resources::{Lang, ResourcesConfig};
 use open_shen_transport::tunnel::TunnelListenConfig;
 use open_shen_transport::{BrokerConfig, HotfixConfig, check_hotfix};
-use open_shen_types::TimeZone;
-use serde::Deserialize;
+use open_shen_types::{TimeZone, UnixMillis};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
 use tokio::sync::Semaphore;
 
 use crate::login::ping::TIMESCALE_LIMIT;
@@ -343,11 +344,27 @@ pub struct BagLimit {
     pub hard: u32,
 }
 
-/// `rotate_anchor` is RFC 3339; unset keeps each row's own begin time.
+/// `rotate_anchor = "2020-10-01T04:00:01+08:00"`; unset keeps each row's own begin time.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ShopSection {
-    pub rotate_anchor: Option<String>,
+    #[serde(deserialize_with = "rfc3339_millis")]
+    pub rotate_anchor: Option<UnixMillis>,
+}
+
+/// RFC 3339 with its offset; an instant before 1970 is refused, as `UnixMillis` cannot hold it.
+fn rfc3339_millis<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<UnixMillis>, D::Error> {
+    let Some(text) = Option::<String>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    let anchor: jiff::Timestamp = text
+        .parse()
+        .map_err(|error| D::Error::custom(format!("rotate_anchor {text:?}: {error}")))?;
+    let millis = u64::try_from(anchor.as_millisecond())
+        .map_err(|_| D::Error::custom(format!("rotate_anchor {text:?} is before 1970")))?;
+    Ok(Some(UnixMillis(millis)))
 }
 
 /// Empty means a refused match goes unpunished.
@@ -1110,6 +1127,26 @@ mod tests {
 
         let error = load("[game.daily]\ntimezone = \"Mars/Olympus_Mons\"\n").unwrap_err();
         assert!(error.to_string().contains("Mars/Olympus_Mons"), "{error}");
+    }
+
+    #[test]
+    fn a_shop_rotate_anchor_reads_as_unix_millis() {
+        let shop = "[game.shop]\nrotate_anchor = \"2020-10-01T04:00:01+08:00\"\n";
+        let config = load(shop).unwrap();
+
+        assert_eq!(
+            config.game.shop.rotate_anchor,
+            Some(UnixMillis(1_601_496_001_000))
+        );
+    }
+
+    #[test]
+    fn a_rotate_anchor_that_is_not_rfc_3339_or_before_1970_is_refused() {
+        for anchor in ["2020-10-01 04:00:01", "1969-12-31T23:59:59Z"] {
+            let shop = format!("[game.shop]\nrotate_anchor = \"{anchor}\"\n");
+            let error = load(&shop).unwrap_err();
+            assert!(error.to_string().contains("rotate_anchor"), "{error}");
+        }
     }
 
     #[test]

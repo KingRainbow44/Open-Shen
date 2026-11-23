@@ -50,6 +50,7 @@ script-world-play = ["world-group", "world-play", "dep:open-shen-script-world-pl
 [dependencies]
 bevy_ecs = { workspace = true }
 bytes = { workspace = true }
+jiff = { workspace = true }
 metrics = { workspace = true }
 open-shen-bootstrap = { workspace = true }
 open-shen-common = { workspace = true }
