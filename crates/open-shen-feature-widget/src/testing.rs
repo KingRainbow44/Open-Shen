@@ -8,8 +8,10 @@ use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
-    AvatarTables, CaptureRow, CaptureTag, CdGroupRow, HealMaterials, ItemTables, MaterialRow,
-    MonsterTables, ResourcePack, Table, WeaponTables, WidgetOccupyTag, WidgetRow, WidgetTables,
+    AvatarTables, CaptureRow, CaptureTag, CdGroupRow, ConstValueRow, ConstValues,
+    FireworksLaunchParam, FireworksLaunchRow, FireworksReformParam, FireworksReformRow,
+    FireworksRow, HealMaterials, ItemTables, MaterialRow, MonsterTables, ResourcePack, Table,
+    WeaponTables, WidgetOccupyTag, WidgetRow, WidgetTables,
 };
 use open_shen_types::{GadgetId, ItemCount, ItemId, ItemType, MonsterId, SceneId, Uid, UnixMillis};
 
@@ -32,6 +34,19 @@ pub(crate) const CLIENT_DETECTOR: ItemId = ItemId(220003);
 pub(crate) const CLIENT_DETECTOR_GROUP: u32 = 2;
 /// Tags 1001 and 1003, beside a 0 slot.
 pub(crate) const CAPTURE_NET: ItemId = ItemId(220043);
+pub(crate) const CAPTURE_SHARED_GROUP: u32 = 23;
+/// An attach ability group whose quick use toggles `TOGGLE_ABILITY`.
+pub(crate) const TOGGLE: ItemId = ItemId(220027);
+pub(crate) const TOGGLE_ABILITY: &str = "Toggle_Test";
+pub(crate) const TOGGLE_SHARED_GROUP: u32 = 24;
+/// An attach ability group that leaves its cooldown to the ability trigger.
+pub(crate) const BOMB: ItemId = ItemId(220029);
+pub(crate) const FEATHER: ItemId = ItemId(220034);
+pub(crate) const FEATHER_ABILITY: &str = "Feather_Test";
+pub(crate) const FEATHER_GROUP: u32 = 26;
+pub(crate) const TRIGGER: ItemId = ItemId(220061);
+pub(crate) const TRIGGER_ABILITY: &str = "Trigger_Test";
+pub(crate) const TRIGGER_GROUP: u32 = 27;
 /// Capture tags 1001 and 1002.
 pub(crate) const CRAB: MonsterId = MonsterId(28030301);
 pub(crate) const COLLECTOR: ItemId = ItemId(220004);
@@ -52,11 +67,17 @@ pub(crate) const ABODE_GROUP: u32 = 15;
 pub(crate) const BACKGROUND: ItemId = ItemId(220050);
 pub(crate) const WEATHER_WIZARD: ItemId = ItemId(220072);
 pub(crate) const WEATHER_WIZARD_ABILITY: &str = "DynamicAbility_Toys_WeatherWizard";
+pub(crate) const WEATHER_CHAIN: u32 = 100005;
+pub(crate) const WEATHER_SGV: &str = "SGV_Weather_Wizard_Chain_Level";
 pub(crate) const BACKGROUND_ABILITY: &str = "Background_Test";
 /// A material with no widget row.
 pub(crate) const PLAIN: ItemId = ItemId(101001);
 pub(crate) const REVIVE_FOOD: ItemId = ItemId(108004);
 pub(crate) const HEAL_FOOD: ItemId = ItemId(108011);
+/// Color free in 50 to 410, rotation pinned to 360.
+pub(crate) const FIREWORKS: ItemId = ItemId(223001);
+/// Fireworks one launch may name.
+pub(crate) const LAUNCH_MAX: u32 = 2;
 
 fn row(material: ItemId, legacy: &str, cd_group: u32, tags: &[WidgetOccupyTag]) -> WidgetRow {
     WidgetRow {
@@ -134,7 +155,48 @@ fn widget_tables() -> WidgetTables {
         type_name: "ConfigWidgetToyCaptureAnimal".to_owned(),
         legacy_type: None,
         capture_tag_array: vec![1001, 0, 1003],
+        ability_group_name_second: "Shoot_Test".to_owned(),
+        shared_cd_group: CAPTURE_SHARED_GROUP,
         ..row(CAPTURE_NET, "", 22, &[ActionPanel])
+    };
+    let toggle = WidgetRow {
+        ability_group_name_second: TOGGLE_ABILITY.to_owned(),
+        shared_cd_group: TOGGLE_SHARED_GROUP,
+        ..row(
+            TOGGLE,
+            "ConfigWidgetUseAttachAbilityGroupToy",
+            16,
+            &[ActionPanel],
+        )
+    };
+    let bomb = WidgetRow {
+        ability_group_name_second: "Bomb_Test".to_owned(),
+        is_update_cd_after_ability_trigger: true,
+        ..row(
+            BOMB,
+            "ConfigWidgetUseAttachAbilityGroupToy",
+            18,
+            &[ActionPanel],
+        )
+    };
+    let feather = WidgetRow {
+        ability_group_name: FEATHER_ABILITY.to_owned(),
+        is_team: true,
+        ..row(
+            FEATHER,
+            "ConfigWidgetToyFeather",
+            FEATHER_GROUP,
+            &[ActionPanel],
+        )
+    };
+    let trigger = WidgetRow {
+        ability_group_name: TRIGGER_ABILITY.to_owned(),
+        ..row(
+            TRIGGER,
+            "ConfigWidgetUseAttachAbilityTrigger",
+            TRIGGER_GROUP,
+            &[ActionPanel],
+        )
     };
     let ring = row(RING, "ConfigWidgetMiracleRing", 20, &[ActionPanel]);
     let scan_camera = row(SCAN_CAMERA, "ConfigWidgetScanCamera", 6, &[ActionPanel]);
@@ -171,6 +233,8 @@ fn widget_tables() -> WidgetTables {
         shield_max: 3,
         ability_group_name: WEATHER_WIZARD_ABILITY.to_owned(),
         is_team: true,
+        gadget_chain_id: WEATHER_CHAIN,
+        level_sgv_key: WEATHER_SGV.to_owned(),
         ..row(
             WEATHER_WIZARD,
             "ConfigWidgetWeatherWizard",
@@ -205,6 +269,10 @@ fn widget_tables() -> WidgetTables {
         lunch_box,
         client_detector,
         capture_net,
+        toggle,
+        bomb,
+        feather,
+        trigger,
     ];
     let mut tables: WidgetTables = rows.into_iter().collect();
     let group = |success_s, fail_s| CdGroupRow {
@@ -228,8 +296,49 @@ fn widget_tables() -> WidgetTables {
         (20, group(5.0, 0.0)),
         (21, group(1.0, 0.0)),
         (22, group(5.0, 0.0)),
+        (16, group(1.0, 0.0)),
+        (18, group(1.0, 0.0)),
+        (CAPTURE_SHARED_GROUP, group(3.0, 0.0)),
+        (TOGGLE_SHARED_GROUP, group(3.0, 0.0)),
+        (FEATHER_GROUP, group(2.0, 0.0)),
+        (TRIGGER_GROUP, group(2.0, 0.0)),
     ]);
+    tables.fireworks.insert(FIREWORKS, fireworks_row());
+    tables.fireworks_launch = fireworks_launch_rows();
     tables
+}
+
+fn fireworks_row() -> FireworksRow {
+    let color = FireworksReformRow {
+        kind: FireworksReformParam::Color,
+        is_can_reform: true,
+        value_range: vec![50, 410],
+        standard_value: 230,
+    };
+    let rotation = FireworksReformRow {
+        kind: FireworksReformParam::Rotation,
+        standard_value: 360,
+        ..FireworksReformRow::default()
+    };
+    FireworksRow {
+        material: FIREWORKS,
+        reform_param_list: vec![color, rotation, FireworksReformRow::default()],
+    }
+}
+
+fn fireworks_launch_rows() -> Vec<FireworksLaunchRow> {
+    use FireworksLaunchParam::{Delay, Interval, Repeat, RoundInterval};
+
+    let row = |launch_param_type, min, max| FireworksLaunchRow {
+        launch_param_type,
+        adjust_range: vec![min, max],
+    };
+    vec![
+        row(Repeat, 1, 3),
+        row(Interval, 20, 50),
+        row(Delay, 5, 30),
+        row(RoundInterval, 20, 80),
+    ]
 }
 
 fn material(id: ItemId) -> MaterialRow {
@@ -247,9 +356,16 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_weapon(WeaponTables::default());
     let widgets = widget_tables();
     let ids = widgets.widgets.keys().copied();
-    let materials = ids.chain([PLAIN, REVIVE_FOOD, HEAL_FOOD]).map(material);
+    let materials = ids
+        .chain([PLAIN, REVIVE_FOOD, HEAL_FOOD, FIREWORKS])
+        .map(material);
+    let launch_max = ConstValueRow {
+        name: "CONST_VALUE_FIREWORKS_LAUNCH_PARAM".to_owned(),
+        value: vec![LAUNCH_MAX.to_string()],
+    };
     pack.set_item(ItemTables {
         materials: Table::from_rows("materials", materials.collect()).unwrap(),
+        const_values: ConstValues::from_rows("constants", vec![launch_max]).unwrap(),
         ..ItemTables::default()
     });
     pack.set_widget(widgets);

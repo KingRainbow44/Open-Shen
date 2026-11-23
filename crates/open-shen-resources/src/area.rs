@@ -19,8 +19,8 @@ use crate::climate_area::ClimateAreaTypes;
 use crate::environment_zone::EnvironmentZones;
 use crate::error::PackError;
 use crate::excel::achievement::{
-    AchievementGoalRow, AchievementRow, AnimalCodexRow, MaterialCodexRow, PushTipsCodexRow,
-    QuestCodexRow, ViewCodexRow, WeaponCodexRow,
+    AchievementGoalRow, AchievementRow, AnimalCodexRow, BooksCodexRow, MaterialCodexRow,
+    PushTipsCodexRow, QuestCodexRow, ReliquaryCodexRow, ViewCodexRow, WeaponCodexRow,
 };
 use crate::excel::aranara::AranaraCollectionRow;
 use crate::excel::avatar::{
@@ -40,10 +40,11 @@ use crate::excel::dungeon::{
 };
 use crate::excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomOpenRow, BlossomRefreshRow, BlossomSectionOrderRow,
-    CityLevelupRow, ExploreAreaTotalRow, InvestigationMonsterRow, InvestigationRow,
-    InvestigationTargetRow, OfferingLevelRow, OfferingOpenStateRow, OfferingVersionRow,
-    ReputationCityRow, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
-    ReputationQuestRow, ReputationRequestRow, ReviseLevelGrowRow,
+    CityLevelupRow, DungeonMapAreaRow, ExploreAreaTotalRow, ExploreMaterialRow,
+    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, OfferingLevelRow,
+    OfferingOpenStateRow, OfferingVersionRow, ReputationCityRow, ReputationEntranceRow,
+    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ReputationRequestRow,
+    ReviseLevelGrowRow,
 };
 use crate::excel::gacha::{
     GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaRuleRow, GachaTokenDropRow, GachaWishRow,
@@ -202,7 +203,9 @@ const BLOSSOM_OPEN_EXCEL: &str = "ExcelBinOutput/BlossomOpenExcelConfigData.json
 const BLOSSOM_REFRESH_EXCEL: &str = "ExcelBinOutput/BlossomRefreshExcelConfigData.json";
 const BLOSSOM_SECTION_ORDER_EXCEL: &str = "ExcelBinOutput/BlossomSectionOrderExcelConfigData.json";
 const CITY_LEVELUP_EXCEL: &str = "ExcelBinOutput/CityLevelupConfigData.json";
+const DUNGEON_MAP_AREA_EXCEL: &str = "ExcelBinOutput/DungeonMapAreaExcelConfigData.json";
 const EXPLORE_AREA_TOTAL_EXCEL: &str = "ExcelBinOutput/ExploreAreaTotalExpExcelConfigData.json";
+const EXPLORE_MATERIAL_EXCEL: &str = "ExcelBinOutput/ExploreExcelConfigData.json";
 const GROUP_LINK_BUNDLE_EXCEL: &str = "ExcelBinOutput/GroupLinksBundleExcelConfigData.json";
 const GROUP_LINK_REWARD_EXCEL: &str = "ExcelBinOutput/GroupLinksBundleRewardExcelConfigData.json";
 const REGION_SEARCH_EXCEL: &str = "ExcelBinOutput/RegionSearchExcelConfigData.json";
@@ -308,6 +311,8 @@ const MATERIAL_CODEX_EXCEL: &str = "ExcelBinOutput/MaterialCodexExcelConfigData.
 const QUEST_CODEX_EXCEL: &str = "ExcelBinOutput/QuestCodexExcelConfigData.json";
 const VIEW_CODEX_EXCEL: &str = "ExcelBinOutput/ViewCodexExcelConfigData.json";
 const PUSH_TIPS_CODEX_EXCEL: &str = "ExcelBinOutput/PushTipsCodexExcelConfigData.json";
+const BOOKS_CODEX_EXCEL: &str = "ExcelBinOutput/BooksCodexExcelConfigData.json";
+const RELIQUARY_CODEX_EXCEL: &str = "ExcelBinOutput/ReliquaryCodexExcelConfigData.json";
 const TOWER_SCHEDULE_EXCEL: &str = "ExcelBinOutput/TowerScheduleExcelConfigData.json";
 const TOWER_FLOOR_EXCEL: &str = "ExcelBinOutput/TowerFloorExcelConfigData.json";
 const TOWER_LEVEL_EXCEL: &str = "ExcelBinOutput/TowerLevelExcelConfigData.json";
@@ -528,6 +533,8 @@ pub struct AchievementTables {
     pub quest_codex: Table<QuestCodexRow>,
     pub view_codex: Table<ViewCodexRow>,
     pub push_tips_codex: Table<PushTipsCodexRow>,
+    pub books_codex: Table<BooksCodexRow>,
+    pub reliquary_codex: Table<ReliquaryCodexRow>,
 }
 
 /// The gacha overlays, all optional: a pack without them opens no banner.
@@ -568,6 +575,8 @@ pub struct ExplorationTables {
     pub revise_level_grows: Table<ReviseLevelGrowRow>,
     /// Keyed by city and level.
     pub city_levelups: Table<CityLevelupRow>,
+    pub dungeon_map_areas: Table<DungeonMapAreaRow>,
+    pub explore_materials: Table<ExploreMaterialRow>,
     pub explore_totals: Table<ExploreAreaTotalRow>,
     pub group_link_bundles: Table<GroupLinksBundleRow>,
     /// Keyed by the bundle row's `reward_id`.
@@ -1233,6 +1242,8 @@ impl AchievementTables {
             quest_codex: load.read_table(QUEST_CODEX_EXCEL),
             view_codex: load.read_table(VIEW_CODEX_EXCEL),
             push_tips_codex: load.read_table(PUSH_TIPS_CODEX_EXCEL),
+            books_codex: load.read_table(BOOKS_CODEX_EXCEL),
+            reliquary_codex: load.read_table(RELIQUARY_CODEX_EXCEL),
         };
         load.finish(tables)
     }
@@ -1247,6 +1258,8 @@ impl AchievementTables {
             self.quest_codex.len(),
             self.view_codex.len(),
             self.push_tips_codex.len(),
+            self.books_codex.len(),
+            self.reliquary_codex.len(),
         ]
     }
 }
@@ -1329,6 +1342,8 @@ impl ExplorationTables {
             blossom_section_orders: load.read_table(BLOSSOM_SECTION_ORDER_EXCEL),
             revise_level_grows: load.read_table(REVISE_LEVEL_GROW_EXCEL),
             city_levelups: load.read_table(CITY_LEVELUP_EXCEL),
+            dungeon_map_areas: load.read_table(DUNGEON_MAP_AREA_EXCEL),
+            explore_materials: load.read_table(EXPLORE_MATERIAL_EXCEL),
             explore_totals: load.read_table(EXPLORE_AREA_TOTAL_EXCEL),
             group_link_bundles: load.read_table(GROUP_LINK_BUNDLE_EXCEL),
             group_link_rewards: load.read_table(GROUP_LINK_REWARD_EXCEL),
@@ -1372,6 +1387,8 @@ impl ExplorationTables {
             self.blossom_section_orders.len(),
             self.revise_level_grows.len(),
             self.city_levelups.len(),
+            self.dungeon_map_areas.len(),
+            self.explore_materials.len(),
             self.explore_totals.len(),
             self.group_link_bundles.len(),
             self.group_link_rewards.len(),

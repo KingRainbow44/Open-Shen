@@ -6,7 +6,8 @@ use open_shen_player_watcher::{Step, WatcherConfig, report_with, set_leaf_refres
 use open_shen_resources::WatcherTriggerType;
 
 use crate::events::{
-    BlossomProgressFinished, CityLevelChanged, OfferingLevelChanged, RoutineFinished,
+    BlossomProgressFinished, CityLevelChanged, HuntingOutcome, HuntingSettled,
+    OfferingLevelChanged, RoutineFinished,
 };
 use crate::{CityId, city, offering};
 
@@ -49,6 +50,18 @@ pub(crate) fn on_routine_finished(world: &mut World, event: &RoutineFinished) {
     };
     let kind = WatcherTriggerType::FinishRoutine;
     report_with(world, player, kind, event, finish_routine);
+}
+
+/// Official `HuntingFinishWatcher` and `HuntingFailWatcher`: one a bounty, no params.
+pub(crate) fn on_hunting_settled(world: &mut World, event: &HuntingSettled) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let kind = match event.outcome {
+        HuntingOutcome::Finished => WatcherTriggerType::HuntingFinishNum,
+        HuntingOutcome::Failed => WatcherTriggerType::HuntingFailNum,
+    };
+    report_with(world, player, kind, event, |_, _| Some(Step::Add(1)));
 }
 
 /// Official `CityLevelUpWatcher`: city, then the level this step crossed.
@@ -204,6 +217,24 @@ mod tests {
             1
         );
         assert_eq!(add(&mut harness, LATER, &config(kind, [&step, "5"])), 0);
+    }
+
+    #[test]
+    fn a_bounty_outcome_moves_only_its_own_hunting_watcher() {
+        let mut harness = Harness::new();
+        let finish = config(WatcherTriggerType::HuntingFinishNum, ["", ""]);
+        let fail = config(WatcherTriggerType::HuntingFailNum, ["", ""]);
+        add(&mut harness, ACHIEVEMENT, &finish);
+        add(&mut harness, LATER, &fail);
+
+        let failed = HuntingSettled {
+            uid: harness.ctx().uid,
+            outcome: HuntingOutcome::Failed,
+        };
+        emit(&mut harness.world, failed);
+        harness.settle();
+
+        assert_eq!((cur(&harness, ACHIEVEMENT), cur(&harness, LATER)), (0, 1));
     }
 
     #[test]

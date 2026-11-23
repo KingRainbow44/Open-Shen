@@ -1,6 +1,6 @@
 use open_shen_types::{
-    DropId, GadgetId, GroupId, ItemCount, ItemId, MainQuestId, MonsterId, QuestId, RewardId,
-    SceneId,
+    DropId, DungeonId, GadgetId, GroupId, ItemCount, ItemId, MainQuestId, MonsterId, QuestId,
+    RewardId, SceneId,
 };
 use serde::{Deserialize, Deserializer};
 
@@ -479,6 +479,41 @@ impl Row for ExploreAreaTotalRow {
 
     fn key(&self) -> u32 {
         self.area_id
+    }
+}
+
+/// `ExploreExcelConfigData`: the explore points an item adds when obtained in a domain.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ExploreMaterialRow {
+    #[serde(rename = "materialID")]
+    pub material_id: ItemId,
+    pub exp: u32,
+}
+
+impl Row for ExploreMaterialRow {
+    type Key = ItemId;
+
+    fn key(&self) -> ItemId {
+        self.material_id
+    }
+}
+
+/// `DungeonMapAreaExcelConfigData`: the level 1 area a domain's explore points count towards.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct DungeonMapAreaRow {
+    #[serde(rename = "dungeonID")]
+    pub dungeon_id: DungeonId,
+    #[serde(rename = "areaID")]
+    pub area_id: u32,
+}
+
+impl Row for DungeonMapAreaRow {
+    type Key = DungeonId;
+
+    fn key(&self) -> DungeonId {
+        self.dungeon_id
     }
 }
 

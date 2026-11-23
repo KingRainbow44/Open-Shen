@@ -67,6 +67,8 @@ and info hooks, and the moderation callout.
     the party switches to trial avatar 10000020 alone, and the earlier two leave the party list.
   - [x] **In-game:** leave dungeon 5311 from its exit; back in the world the party is your own
     team again and the trial avatars are gone from the character list.
+- `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
+  learned recipe `WorldReads`.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler (first official's
   `NOT_IN_SELF_SCENE` without a scene and `FAIL` for a dungeon without a row, then world-dungeon's
   `entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene and own
@@ -134,7 +136,9 @@ and info hooks, and the moderation callout.
     `AvatarUpgradeRsp` has no fight prop maps.
   - [x] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
     match the new level and the worn equipment.
-- `exploration.rs`: Explore points from `ChestOpened` and `Gathered`, `GetInvestigationMonsterReq`,
+- `exploration.rs`: Explore points from `ChestOpened`, `Gathered`, temple `GadgetInteracted` and
+  items obtained in an owned domain, `GetInvestigationMonsterReq` (with a loaded group's next
+  refresh), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,
   the `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`: in the owner's
   world, each gadget of the old id in a loaded group of the city removed and made again from its
   config), and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads`
@@ -143,7 +147,20 @@ and info hooks, and the moderation callout.
   `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`; the
   `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
   unregistering the settled activity's group link bundles; `PlayerJoinedWorld` sends the guest
-  the host's `GroupLinkAllNotify`.
+  the host's `WorldAllRoutineTypeNotify` and `GroupLinkAllNotify`, the owner's first
+  `SceneInitFinished` the former; `HuntingReads` and the hunting and routine feeds from
+  `MonsterDied`, `Gathered`, `ChallengeFinished` and quest gadget `GadgetInteracted`
+  (`finishes_clue`).
+  - [ ] **In-game:** run `openstate 1406 1`, `give 107010 70`, `tp 1291 300 -1049 3`, `quest
+    accept 7014118 --force` and `quest finish 7014118`, then offer to the Frostbearing Tree up to
+    level 8 (its `OPEN_ROUTINE`); `relog`; the routine markers show on the Dragonspine map, and
+    a second account joining in co-op sees them too.
+  - [ ] **In-game:** with the snow mountain routines open, defeat a kill routine's monsters and
+    finish a gather routine's gathering; each routine finishes and pays its reward once.
+  - [ ] **In-game:** once `TakeHuntingOfferReq` has a 7.2 cmd id, take a bounty and walk into its
+    region; defeating the clue monster, gathering the clue or using the clue gadget moves the
+    chase on, a second monster of a clue group does not, and the bounty monster's death completes
+    the bounty.
   - [ ] **In-game:** with bundle 20160112 registered on the host (see `console/INDEX.md`'s
     `grouplink`), have a second account join the host's world in co-op; the guest's map shows
     the camp mark near `tp 2031 230 -686 3` (scene 3) before the bundle changes.
@@ -157,6 +174,15 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** raise the Mondstadt statue from level 1 to 2 while standing at it; nothing
     around it disappears or flickers, and the server log's debug line for the
     `CityActionRequested` names 0 gadgets of the old id (no 7.2 script places 70220012).
+  - [ ] **In-game:** `tp 1589 280 -1510 3` and interact with the temple gadget there (group
+    133001328, config 328001, interact 2); Mondstadt's exploration progress rises once, and a
+    relog then a second interact adds nothing.
+  - [ ] **In-game:** enter dungeon 1003 (the one 7.2 `DungeonMapAreaExcelConfigData` row) and run
+    `give 107001 1` inside; after leaving, Mondstadt's exploration progress for area 2 rose.
+  - [ ] **In-game:** in the handbook's Enemies tab, track a Hilichurl camp's enemy and kill the
+    marked monster; the map marker moves to the next live place of that enemy, or goes away.
+  - [ ] **In-game:** kill a tracked world boss, then reopen the handbook's Enemies tab; it shows
+    the boss as defeated with its respawn time.
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
   scene, dungeon, world mp mode), feature-match's `MatchFacts` (the big world's owner, none in a
   home, the players host first then by uid, in a dungeon) and `FieldAvatars`, rewritten for every
@@ -257,6 +283,20 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** blocked on recovering the 7.2 ids of `HomeSceneInitFinishReq`,
     `HomePlantSeedReq` and `HomeLimitedShopGoodsListReq`: enter the realm, sow a field and open
     the merchant's goods; the loading finishes, the seeds are taken and the goods list.
+- `hunting.rs`: With feature-exploration and world-gadget, the bounty glue: the
+  `HuntingAbilityGroup` executor (world-ability's none filter), `NotifyHuntingFinal` as
+  `EVENT_HUNTING_FINISH_FINAL` to the loaded final group, and `PlayerJoinedWorld` to
+  `hunting::on_guest_entered`.
+  - [ ] **In-game:** blocked until the bounty cmd ids are in the 7.2 schema and the seam feeds
+    the chase. Take a Mondstadt bounty whose row has an `abilityGroup` (10001 has
+    `AbilityGroup_Reputation_Hunting_BowVulnerable`); the current avatar gains that group's
+    ability (`ReputationAbility_Hunting_BowVulnerable`) and loses it once the reward is claimed.
+  - [ ] **In-game:** blocked as above. Take the Inazuma bounty 33009 and defeat it in final group
+    133212187 (`tp -3517 202 -2790 3`); the group's `IS_BOSS_DEAD` turns 1 and its suite 6
+    entities disappear.
+  - [ ] **In-game:** blocked as above. In co-op, the host takes such a bounty and walks into its
+    region; a guest already there and one joining afterwards both gain the group's ability, and
+    both lose it when the bounty is defeated.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
   `RuntimeEnv::audits`), `RequestSave` (save's `request_save`), `TransferPlayer` (`map_dest`,
   `map_reason`, then world-scene's `begin_transfer`), and on an avatar by guid world-combat's
@@ -589,14 +629,19 @@ and info hooks, and the moderation callout.
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
 - `watcher.rs`: Routes into player-watcher's `feed`: a finished quest or parent quest, a monster
   death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it, a
-  scene entry (dungeon or not), and an avatar death to a monster or a gadget it owns, as the
-  monster's creature describe id.
+  scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
+  monster's creature describe id, and with world-play a `GallerySettled` on `TimeUp` as
+  `GalleryTimeUp` for a gallery player still in the gallery's scene.
   - [ ] **In-game:** once 067 adds achievements, defeat monster 21011501 in co-op; achievement
     82055 (`BATTLE_FOR_MONSTER_DIE_OR`) progresses for both players.
   - [ ] **In-game:** once 067 adds achievements, kill one of monsters 26040101 to 26040104,
     relog, then kill the rest; achievement 82091 (`BATTLE_FOR_MONSTER_DIE_AND`) completes.
   - [ ] **In-game:** finish quest 7104409 (global row 1138, a `FINISH_QUEST_AND` watcher on it);
     tip 1138 enters the tips list with no relog.
+  - [ ] **In-game:** waits on a 7.2 activity listing one of watchers 1503201 to 1503204
+    (`BOUNCE_CONJURING_FINISH_COUNT` on gallery 7006; no 7.2 activity lists them): with it
+    scheduled, start gallery 7006 (scene 4, group 144003005) and let its 180 s run out; the
+    watcher counts one. Interrupt a second run instead; it counts nothing.
 - `widget.rs`: With feature-widget and world-gadget, `QuickUseWidgetReq`, `WidgetDoBagReq`,
   `UseWidgetCreateGadgetReq` (a bag create; official 3.4 has no handler) and `AnchorPointOpReq`:
   a non-finite location or creator location `FLOAT_ERROR`, feature-widget's player-side checks,
@@ -609,13 +654,15 @@ and info hooks, and the moderation callout.
   `WidgetGadgetDataNotify` and `WidgetGadgetDestroyNotify`, the current avatar's buff, ability
   groups, anchor transfers (reason `AnchorPoint`; the host's anchors outside a home); a paid use
   whose effect fails answers `SUCC`; a removed or expired anchor takes its gadget; anchor removal
-  needs the own world; the `ApplyWidgetEffect` executor; a player's widget gadgets go with
-  `LeftScene`. A bag or quick use that went through raises the quest's `UseWidget` with its
-  material. Permissions are not in the world, so `is_force_ignore_cd` is ignored. A one-off
-  gather point detector, a camera scan and the treasure map detector go to `widget/detect.rs`
-  inside the quick use; the gather detector's answer fills the Rsp's `detector_data`. Widget
-  gadget lifetime, on timers owned by the gadget: a placed gadget dies at its lasting time, a
-  creator gadget goes when its owner's scene differs or the avatar is past
+  needs the own world; the `ApplyWidgetEffect` executor (a team server global value goes on the
+  player's team entity in their scene); a player's widget gadgets go with `LeftScene`;
+  `AvatarSwitched` takes a quick-use attach ability group off, `TransferFinished` refreshes a
+  slotted weather wizard. A bag or quick use that went through raises the quest's `UseWidget`
+  with its material. Permissions are not in the world, so `is_force_ignore_cd` is ignored. A
+  one-off gather point detector, a camera scan and the treasure map detector go to
+  `widget/detect.rs` inside the quick use; the gather detector's answer fills the Rsp's
+  `detector_data`. Widget gadget lifetime, on timers owned by the gadget: a placed gadget dies at
+  its lasting time, a creator gadget goes when its owner's scene differs or the avatar is past
   `distanceDestroyDistance` (every 5 s) or starts fighting within `combatDestroyDistance`
   (`InCombat` added); anchor gadgets respawn on `TransferFinished` in the own world and go on
   `AnchorPointsExpired`; the login burst's `WidgetGadgetAllDataNotify` after

@@ -2006,3 +2006,12 @@ None.
   built: `UseItemFromAbility` takes the smaller of `count` and the player's material count,
   nothing at 0, with `ACTION_REASON_ABILITY` (official `useItemHandler`'s `subItem`); the
   `AbilityCookRequested` route stays blocked as the 11-21-2026 (02:10:21) entry says.
+- [11-22-2026] (17:02:37) From 068 and 059 on `feat/feature-craft-watcher-reports`:
+  `seam/craft.rs` `register_quest`, with feature-craft and player-quest, routes craft's
+  `cook::RecipeUnlocked { uid, recipe_id }` to `QuestTrigger::RecipeUnlocked { recipe_id }` and
+  fills in 058's `WorldReads::recipe_unlocked` from `cook::is_recipe_unlocked` after
+  `seam/quest.rs` installs it, as `seam/exploration.rs` does for the city reads. Craft's watcher
+  reports stay inside feature-craft (it depends on player-watcher).
+- [11-22-2026] (17:40:39) `seam/hunting.rs` (069): the `HuntingAbilityGroup` and
+  `NotifyHuntingFinal` executors and `PlayerJoinedWorld` to `hunting::on_guest_entered`
+  (`feat/feature-exploration-hunting-rest`).

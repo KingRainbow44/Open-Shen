@@ -58,10 +58,13 @@ this crate's `cook::ability_cook`. No world crate is touched: nothing here needs
 - 056_PLAYER_AVATAR: `avatar::by_id(&World, Entity, AvatarId) -> Option<Entity>`,
   `avatar::by_guid(&World, Entity, Guid) -> Option<Entity>`, `avatar::proud_skills(&World,
   Entity) -> impl Iterator<Item = ProudSkillId>`, `ProudSkillId`.
-- 058, 059 player-quest: `player_quest::trigger(&mut World, Entity, QuestTrigger::RecipeUnlocked
-  { recipe_id })`.
-- 061_WATCHER: `player_watcher::report(&mut World, Entity, WatcherTriggerType, param: u32,
-  delta: u32)` with the official trigger enum.
+- 058, 059 player-quest, through the game seam (032), so this crate names no quest type:
+  `cook::RecipeUnlocked { uid, recipe_id }` becomes `player_quest::trigger(&mut World, Entity,
+  QuestTrigger::RecipeUnlocked { recipe_id })`, and `cook::is_recipe_unlocked` fills in
+  `WorldReads::recipe_unlocked` (mechanism 8) for 059's recipe contents.
+- 061_WATCHER: `report_with(&mut World, Entity, WatcherTriggerType, &T, matcher)`,
+  `set_leaf_refresh`, `table::{Cx, id_set}`, and a `Leaf` entry per craft trigger in its
+  `HANDLERS`.
 
 ## Design
 
@@ -69,9 +72,9 @@ this crate's `cook::ability_cook`. No world crate is touched: nothing here needs
 
 ```
 crates/open-shen-feature-craft/
-  Cargo.toml          deps: open-shen-ecs, open-shen-player-core, open-shen-player-quest,
-                      open-shen-player-watcher, open-shen-resources, open-shen-types,
-                      open-shen-proto, bevy_ecs, thiserror, tracing
+  Cargo.toml          deps: open-shen-ecs, open-shen-player-core, open-shen-player-watcher,
+                      open-shen-resources, open-shen-types, open-shen-proto, bevy_ecs,
+                      thiserror, tracing
   proto/save.proto    CookCompBin, ForgeCompBin, CombineCompBin
   src/lib.rs          PLUGIN, the burst ranks, the forge point refill events
   src/cook.rs         Cooking state, quality, proficiency, specialty, OPEN_STATE (9)
@@ -82,6 +85,7 @@ crates/open-shen-feature-craft/
   src/persist.rs      the three PersistEntry consts and their save/load functions
   src/roll.rs         binomial draws over WorldRng, item map helpers
   src/unlock.rs       recipe, forge and combine unlocks from used items
+  src/watchers.rs     the craft triggers reported to player-watcher, their matchers and refreshes
   tests/pack.rs       the open state ids against the 7.2 rows
 ```
 
@@ -231,7 +235,10 @@ Then it applies:
 5. `pay(cost)`, then `grant(items ++ extra)`, both with `ActionReason::COOK`.
 6. Proficiency: a perfect cook (auto cooks answer perfect) adds `1 + CookExtraProficiency`,
    capped at `maxProficiency`; a `CookBonus` row of the proficiency type adds its `paramVec[0]`.
-   The `Cook` and `SkilledAtRecipe` watcher reports are not built (061 is not on main).
+   Each add that lifts the recipe from below its max to the max reports `SKILLED_AT_RECIPE`
+   (official `addRecipeProficiency`'s `triggerSkilledAtRecipe`).
+7. Reports `DO_COOK` with the answered quality (3 for an auto cook) and the dish count, as
+   official's `PlayerCookEvent` at the end of `onPlayerCookReq`.
 
 `PlayerCookArgsReq` returns `qte_range_ratio`: the largest `CookWidenJudgeArea` ratio of the
 assist avatar and team-target holders (agent: max, not sum, as the official `max_widen_ratio`
@@ -299,7 +306,8 @@ pub fn boost(world: &mut World, player: Entity, req: &PlayerCompoundMaterialBoos
   check; more busy queues than `CONST_VALUE_COMPOUND_QUEUE_MAX_COUNT` `COMPOUND_BUSY_QUEUE`;
   `len + count > queueSize` `COMPOUND_QUEUE_FULL`. Then it pays with `ActionReason::COMPOUND`;
   each new item's time is `max(last item time, now) + costTime` seconds, so items process one at
-  a time. The response carries the queue's `CompoundQueueData`.
+  a time. The response carries the queue's `CompoundQueueData`. A successful request reports
+  `DO_COMPOUND` once, whatever its count (official `PlayerCompoundEvent`).
 - `take` (`TakeCompoundOutputReq`): every id of `groupID == compound_group_id` when that is
   non-zero (an unknown group `NOT_FOUND_CONFIG`), else `compound_id`, as official
   `internalTakeCompoundOutput`. Nothing ready: `COMPOUND_NOT_FINISH`. Grants `outputVec * ready`
@@ -396,7 +404,9 @@ pub fn sync(world: &mut World, player: Entity);
   The points go back before the grant checks, as official `calcForgeQueueReturnItems`: a stop
   refused with `ITEM_EXCEED_LIMIT` keeps the queue with its points already returned (capped at
   the day limit). Kept on purpose for official parity. `extra` stays empty: `ForgeAddExtraProb`
-  is not built, and the `DoForge` watcher report is not built (061 is not on main).
+  is not built. A claim that took items (a stop with none finished takes none) reports
+  `DO_FORGE` and `FORGE_WEAPON` with the items taken and the rank of each weapon in `output`, as
+  official's `PlayerForgeEvent`; `take_all` reports once per queue it claims.
 - `take_all` for the take-all request (`TakeAllForgeOutputReq`): runs the claim of `manipulate`
   on every queue with `finished > taken`, in queue id order, and merges the grants into one
   `ForgeTake`. A queue with nothing finished is skipped and keeps running; a fully taken queue is
@@ -440,7 +450,8 @@ pub fn return_share(cost: &BTreeMap<ItemId, u32>, batch: u32, ratio: f32, rng: &
   `CombineReturnMaterial` (`return_share` of the materials) into `returned`, which is taken off
   the cost. `check_cost` over the materials less the returned share plus mora, then the grant
   check; grants with `ActionReason::COMBINE`, or `ActionReason::CONVERT` for
-  `RECIPE_TYPE_CONVERT` rows. The `DoCombine` watcher report is not built (061 is not on main).
+  `RECIPE_TYPE_CONVERT` rows. A combine or convert that granted reports `DO_COMBINE` and
+  `COMBINE_ITEM` with its count and the row's `combineType` (official `PlayerCombineEvent`).
 - Conversion is the same request on convert rows. `ConvertAdditional` limits (daily caps keyed by a
   `LimitConstValue` name) are blocked: two of its four fields are obfuscated (see Data).
 
@@ -490,13 +501,68 @@ each; an empty cook filter list matches every food type or method, as official.
   `ForgeFormulaDataNotify { is_locked: false }` then `MarkNewNotify` (`MARK_NEW_TYPE_FORGE`); a
   combine `CombineFormulaDataNotify { is_locked: false }` then `MarkNewNotify`
   (`MARK_NEW_TYPE_COMBINE`). `CompoundUnlockNotify` has no item op in 7.2 and is not sent.
+- A learned recipe is official `UnlockRecipeEvent`, raised before `CookRecipeDataNotify`: it
+  reports `UNLOCK_RECIPE` and `UNLOCK_SPECIFIC_RECIPE_OR`, and emits `cook::RecipeUnlocked
+  { uid, recipe_id }`, which the seam turns into `QuestTrigger::RecipeUnlocked` for 059's
+  `UNLOCKED_RECIPE` content (official `PlayerQuestComp::onUnlockRecipeEvent`).
 - Not built: the official `unlock_method == FORMULA` check on forge and combine rows (the 7.2
-  rows carry no named unlock method; the obfuscated flag does not match the formula rows), the
-  `UnlockRecipeEvent` quest and watcher reports and `triggerUnlockForge`, and official
-  `checkItemUseConfig`'s refusal of an unlock item whose id names no row (player-core's
-  `check_op`, outside this crate).
+  rows carry no named unlock method; the obfuscated flag does not match the formula rows),
+  `triggerUnlockForge` (see Watcher reports), and official `checkItemUseConfig`'s refusal of an
+  unlock item whose id names no row (player-core's `check_op`, outside this crate).
 - Quest-gated forge and combine locks (`lockForgeByQuest`) are not built: the 7.2 tables carry no
   named quest field (Data).
+
+### Watcher reports (`watchers.rs`)
+
+Official `PlayerWatcherComp` subscribes its craft watchers to the craft comps' events; here each
+success path calls `watchers.rs`, which runs player-watcher's `report_with` with the official
+class's match (`player/watcher/watcher.cpp`). Each kind is a `Leaf` entry in 061's `HANDLERS`.
+
+```rust
+pub(crate) struct CookReport { pub quality: u32, pub count: u32 }
+pub(crate) struct ForgeReport { pub count: u32, pub weapon_ranks: Vec<u32> }
+pub(crate) struct CombineReport { pub count: u32, pub combine_type: u32 }
+
+pub(crate) fn install_refreshes(world: &mut World);
+pub(crate) fn cooked(world: &mut World, player: Entity, report: &CookReport);
+pub(crate) fn skilled(world: &mut World, player: Entity);
+pub(crate) fn compounded(world: &mut World, player: Entity);
+pub(crate) fn forged(world: &mut World, player: Entity, report: &ForgeReport);
+pub(crate) fn combined(world: &mut World, player: Entity, report: &CombineReport);
+pub(crate) fn recipe_unlocked(world: &mut World, player: Entity);
+
+impl Cooking {
+    pub fn unlocked(&self, recipes: &Table<CookRecipeRow>) -> BTreeSet<u32>;
+    pub fn maxed(&self, recipes: &Table<CookRecipeRow>) -> u32;
+}
+pub fn is_recipe_unlocked(world: &World, player: Entity, recipe_id: u32) -> bool;
+```
+
+| Kind (7.2 rows) | Official class | Step |
+|---|---|---|
+| `DO_COOK` (24) | `DoCookWatcher` | param 0 the quality (empty is 0), param 1 non-zero to count cooks below it instead of at or above it; `Add(count)` |
+| `SKILLED_AT_RECIPE` (3) | `SkilledAtRecipeWatcher`, refreshable | `Max` of `Cooking::maxed`, on each recipe that reaches its max and on add |
+| `UNLOCK_RECIPE` (4) | `UnlockRecipeWatcher`, refreshable | `Add(1)` per learned recipe; on add, `Max` of `Cooking::unlocked`'s size |
+| `UNLOCK_SPECIFIC_RECIPE_OR` (1) | `UnlockSpecificRecipeOrWatcher`, refreshable | `Set` to how many of param 0's recipes (`;` or `,` list) are unlocked, on each learned recipe and on add |
+| `DO_COMPOUND` (2) | `DoCompoundWatcher` | `Add(1)` per processing request |
+| `DO_FORGE` (9) | `DoForgeWatcher` | `Add(items taken)` |
+| `FORGE_WEAPON` (2) | `ForgeWeaponWatcher` | `Add(items taken)` when an output weapon has param 0's `rankLevel` |
+| `DO_COMBINE` (1) | `DoCombineWatcher` | `Add(1)` per combine |
+| `COMBINE_ITEM` (6) | `CombineItemCountWatcher` | `Add(count)` when param 0 is the row's `combineType` |
+
+- The param slots are read off the 7.2 rows, since official `rewriteAndCheckWatcherParam` has no
+  decompiled body: each class's param struct has the fields in that order (`DoCookWatcherParam`
+  `quality, is_less`), and the rows fill them so (`DO_COOK` `["2", "1"]` on achievements 81017
+  and 81018, `["1", ""]` elsewhere; `FORGE_WEAPON` `["4"]`; `COMBINE_ITEM` `["8"]`, `["7"]`,
+  `["10"]`; `UNLOCK_SPECIFIC_RECIPE_OR` `["2009"]`).
+- `Cooking::unlocked` is official `getRecipeDataMap`'s keys: the stored recipes and the default
+  rows its `onLogin` adds. `Cooking::maxed` is official `countMaxProficiencyRecipes`: stored
+  recipes at or above their row's max, a recipe with no row skipped.
+- `UNLOCK_SPECIFIC_FORGE_OR` (`UnlockSpecificForgeOrWatcher`, official `triggerUnlockForge`) is
+  not built: the 7.2 data has no row of it to fix its param slot, and its refresh reads official
+  `isForgeUnlocked`, which also counts the quest unlocks this crate lacks (Data).
+- All of these rows belong to achievements (067), the battle pass (064), handbook targets (069)
+  and H5 and reunion watchers (062); they move once their owner adds them.
 
 ### Errors
 
@@ -546,11 +612,13 @@ refill time (the official `last_refresh_time`).
   (forge point refill, 054), subscribed directly (same side).
 - The ability cook request, when it reaches the server inside an ability invoke, arrives as a seam
   event from 045 (mechanism 1, routed by 032) and calls `cook::ability_cook`.
-- Published: none. Leaves cannot subscribe to another leaf, so achievements (067) and activities
-  (062) see crafting only through the watcher reports below.
-- Watcher reports (`player_watcher::report`): `Cook`, `SkilledAtRecipe`, `DoForge`, `DoCombine`,
-  `UnlockForge`. Quest trigger: `player_quest::trigger(QuestTrigger::RecipeUnlocked
-  { recipe_id })` when a cook recipe unlocks.
+- Published: `cook::RecipeUnlocked { uid, recipe_id }`, once per recipe learned, routed by the
+  seam (032) to `player_quest::trigger(QuestTrigger::RecipeUnlocked { recipe_id })`. Leaves
+  cannot subscribe to another leaf, so achievements (067) and activities (062) see crafting only
+  through the watcher reports.
+- Watcher reports (`player_watcher::report_with`, Watcher reports above): `DO_COOK`,
+  `SKILLED_AT_RECIPE`, `UNLOCK_RECIPE`, `UNLOCK_SPECIFIC_RECIPE_OR`, `DO_COMPOUND`, `DO_FORGE`,
+  `FORGE_WEAPON`, `DO_COMBINE`, `COMBINE_ITEM`.
 - No intents and no world events: crafting needs no scene.
 
 ## Packets
@@ -639,7 +707,8 @@ Unit tests, next to the code:
   `the_assists_specialty_is_cooked_by_the_req`, `an_avatar_that_cannot_cook_is_refused`,
   `a_perfect_multi_output_talent_adds_extra_dishes_only_on_perfect`,
   `the_args_ratio_is_zero_without_a_widening_talent`,
-  `an_ability_cook_with_no_recovered_rule_answers_fail`.
+  `an_ability_cook_with_no_recovered_rule_answers_fail`, `a_cook_counts_its_dishes_toward_do_cook`,
+  `reaching_full_proficiency_counts_toward_skilled_at_recipe`.
 - `compound.rs`: `queued_items_finish_one_after_another`,
   `enqueueing_past_the_queue_size_is_refused`, `a_locked_compound_is_refused`,
   `a_random_compound_is_refused_while_its_dish_is_at_the_stack_limit`,
@@ -654,7 +723,8 @@ Unit tests, next to the code:
   `a_partial_boost_shortens_the_waiting_items_and_takes_nothing`,
   `boosting_without_the_boost_item_is_refused`,
   `queue_data_reports_zero_output_time_when_everything_is_ready`,
-  `the_login_notify_lists_default_compounds_and_live_queues`.
+  `the_login_notify_lists_default_compounds_and_live_queues`,
+  `each_processing_request_counts_one_do_compound`.
 - `forge.rs`: `max_queues_takes_the_highest_row_reached_and_zero_below_the_first`,
   `finished_items_follow_the_single_time_and_stop_at_the_count`, `a_closed_forge_is_refused`,
   `starting_pays_materials_mora_and_points_and_opens_a_queue`,
@@ -672,14 +742,17 @@ Unit tests, next to the code:
   `take_all_with_nothing_finished_succeeds_with_empty_lists`,
   `take_all_reports_a_queue_without_its_row_and_claims_the_rest`,
   `the_timer_is_rescheduled_from_saved_start_times_on_spawn`,
-  `stopping_returns_points_capped_at_the_day_limit`.
+  `stopping_returns_points_capped_at_the_day_limit`,
+  `a_claim_counts_the_items_taken_toward_do_forge`.
 - `combine.rs`: `combining_pays_materials_and_mora_and_grants_the_result`,
   `a_zero_count_and_an_unknown_avatar_are_refused_in_official_order`,
   `talents_multiply_the_output_and_return_half_the_materials`,
   `a_convert_row_grants_with_the_convert_reason`,
   `a_drop_only_convert_grants_only_the_dropped_items`,
   `a_huge_count_with_a_talented_avatar_is_refused_without_paying`,
-  `a_closed_alchemy_table_is_refused`, `return_share_splits_by_cost_share_and_draws_the_remainders`.
+  `a_closed_alchemy_table_is_refused`, `return_share_splits_by_cost_share_and_draws_the_remainders`,
+  `a_combine_counts_once_toward_do_combine`,
+  `combine_item_counts_the_combined_items_of_its_type`.
 - `life.rs`: one golden per variant from a 7.2 row
   (`combine_multiply_output_reads_probability_types_and_ratio_from_row_22301`,
   `combine_return_material_reads_probability_types_and_ratio_from_row_42301`,
@@ -694,7 +767,16 @@ Unit tests, next to the code:
   `a_forge_formula_unlocks_its_forge_once_with_the_formula_and_mark_new_notifies`,
   `a_forge_unlock_marks_the_forge_new`,
   `a_combine_formula_unlocks_its_combine_with_the_formula_and_mark_new_notifies`,
-  `an_item_naming_an_unknown_row_unlocks_nothing`.
+  `an_item_naming_an_unknown_row_unlocks_nothing`,
+  `a_learned_recipe_counts_toward_unlock_recipe`,
+  `a_specific_recipe_watcher_counts_its_listed_recipes_unlocked`,
+  `a_learned_recipe_is_published_for_the_quests`.
+- `watchers.rs`: `do_cook_counts_cooks_at_or_above_its_quality`,
+  `do_cook_with_its_below_flag_counts_only_cooks_under_its_quality`,
+  `forge_weapon_counts_a_take_holding_a_weapon_of_its_rank`,
+  `combine_item_counts_only_its_combine_type`,
+  `an_unlock_recipe_watcher_added_late_counts_default_and_learned_recipes`,
+  `a_skilled_at_recipe_watcher_added_late_counts_only_maxed_recipes`.
 - `persist.rs`: `cook_and_compound_state_round_trip`,
   `forge_queues_round_trip_without_the_runtime_timer`,
   `a_forge_queue_with_zero_item_time_is_invalid`.
@@ -749,6 +831,19 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   with the new mark and can be forged.
 - [ ] **In-game:** use a combine formula item (for example 221001), then open the crafting
   bench; the new combine shows with the new mark and can be crafted.
+- [ ] **In-game:** cook any recipe manually and miss both the good and the perfect zone; a
+  suspicious dish arrives and hidden achievement 81017 (`DO_COOK` below quality 2) completes.
+- [ ] **In-game:** cook a recipe until its proficiency is full; the count of achievement 80011
+  (`SKILLED_AT_RECIPE`, 10 recipes) rises by one.
+- [ ] **In-game:** on an account whose Adventurer Handbook lists target 60017, start processing at
+  the cooking pot three times; the target completes.
+- [ ] **In-game:** forge and collect a 4-star weapon (forge row 13001, weapon 11406); achievement
+  80007 (`FORGE_WEAPON` rank 4) completes.
+- [ ] **In-game:** combine row 30002 once at the crafting bench; achievement 81065
+  (`COMBINE_ITEM` type 8) shows 1 of 50.
+- [ ] **In-game:** run `give 109440 1` and use it; recipe 2009 is learned, achievement 81044
+  (`UNLOCK_SPECIFIC_RECIPE_OR` 2009) completes and the count of achievement 80008
+  (`UNLOCK_RECIPE`) rises by one.
 
 ## References
 
@@ -798,12 +893,16 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [x] `combine.rs`: combine and convert, with tests written alongside them.
 - [x] `unlock.rs`: default unlocks, and the recipe, forge and combine unlocks from used items
   with their data and `MarkNewNotify` notifies.
-- [ ] The rest of official unlocks: `UnlockRecipeEvent` to player-quest for
+- [ ] `watchers.rs` and the craft `Leaf` entries in 061's `HANDLERS`: the cook, skilled,
+  compound, forge, forge weapon, combine, combine item, recipe unlock and specific recipe reports
+  with their refreshes, and `cook::RecipeUnlocked` to player-quest for
   `QUEST_CONTENT_UNLOCKED_RECIPE` (the finish condition of 7.2 quests 40015, subquests 4001503 and
-  4001530, and 77681, subquests 7768109 and 7768110), and the `TRIGGER_UNLOCK_RECIPE` and
-  `triggerUnlockForge` watcher reports; the `unlock_method == FORMULA` check on forge and combine
-  rows once the 7.2 field is named; and player-core's `check_op` refusing an unlock op whose param
-  names no recipe, forge or combine row.
+  4001530, and 77681, subquests 7768109 and 7768110) through the seam; tests first.
+- [ ] The rest of official unlocks: the `triggerUnlockForge` watcher report
+  (`UNLOCK_SPECIFIC_FORGE_OR`, once a row fixes its slot and quest-gated forges are read); the
+  `unlock_method == FORMULA` check on forge and combine rows once the 7.2 field is named; and
+  player-core's `check_op` refusing an unlock op whose param names no recipe, forge or combine
+  row.
 - [x] `persist.rs` and `proto/save.proto`: the three entries, with round-trip tests written
   alongside them.
 - [x] Login notifies through `login_notify` at ranks 1300, 2100, 4300; record the in-game items in
@@ -911,3 +1010,12 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   formula unlock method check and the unlock item config check; an unticked in-game check for a
   combine formula item on `unlock.rs`; progress lines for the craft retcodes in 003 and the
   unlock item ops in 017.
+- [11-22-2026] (17:02:37) Design on `feat/feature-craft-watcher-reports` (Watcher reports, Unlocks,
+  Events and intents): the success paths of cook, compound, forge and combine and the recipe
+  unlock report the official 3.4 craft watcher classes through `watchers.rs`, each a `Leaf`
+  entry in 061; `UNLOCK_RECIPE`, `UNLOCK_SPECIFIC_RECIPE_OR` and `SKILLED_AT_RECIPE` install
+  their refreshes with `set_leaf_refresh`. A learned recipe emits `cook::RecipeUnlocked`, which
+  the seam routes to `QuestTrigger::RecipeUnlocked`, and `cook::is_recipe_unlocked` fills in
+  059's `WorldReads::recipe_unlocked`, so this crate needs no player-quest dependency (the plan's
+  direct `trigger` call is replaced). Not built: `UNLOCK_SPECIFIC_FORGE_OR` (no 7.2 row, and its
+  refresh counts quest unlocks this crate lacks). Six in-game checks, unticked.

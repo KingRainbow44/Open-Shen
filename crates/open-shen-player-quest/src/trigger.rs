@@ -99,6 +99,10 @@ pub enum QuestTrigger {
     },
     /// Official `AranaraCollectionStateChangeEvent`; only accept checks hear it.
     AranaraState,
+    /// Official `UnlockRecipeEvent`, one per recipe learned from its item.
+    RecipeUnlocked {
+        recipe_id: u32,
+    },
     /// Official `FinishTowerLevelEvent`, to the player who passed it; the floor's 1-based index.
     FinishTowerLevel {
         floor_index: u32,

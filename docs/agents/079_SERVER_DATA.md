@@ -111,6 +111,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/script-death-zones-bindings`).
 - [11-22-2026] (11:57:52) A dated line under the post-3.4 quest types entry: the capture that
   would recover `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`).
+- [11-22-2026] (17:00:36) The activity group loading execs entry (062,
+  `feat/feature-activity-world-group-kinds`), and a dated line under the summer time float signal
+  order entry.
 - [11-22-2026] (18:19:34) A dated line under the post-3.4 quest types entry: the mirror team
   unlocks are unrecovered too (059, `fix/player-quest-mirror-team-review`).
 - [11-22-2026] (20:13:52) A dated line under the common Lua module bodies entry: the modules
@@ -1639,6 +1642,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full once the two notifies' 7.2 ids are recovered from the client; until then
   unknown.
 - **Recorded:** `[11-22-2026]` plan 053, `feat/script-activity-world-event-bindings`.
+- `[11-22-2026]` 062's `SUMMER_TIME` kind now registers every float signal's group, so the 60
+  groups load and call `UnlockFloatSignal`; the order is still missing and the binding still
+  answers -1 (`#activity-group-loading-execs`).
 ### Gallery and activity ability groups
 
 - **Plans:** `044_WORLD_ABILITY_RUNTIME.md` (`open-shen-world-ability` `group.rs`, the resources
@@ -1861,3 +1867,64 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (defaults and group lists from recordings; the play config's SGV
   names and value limits guess only).
 - **Recorded:** `[11-22-2026]` plans 053 and 069, `feat/script-death-zones-bindings`.
+
+### Activity group loading execs
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `treasure_seelie.rs`,
+  `channeller_slab.rs`, `summer_time.rs`).
+- **Missing:** the `NewActivityExec` rows, and when each runs, of activity 5091
+  (`TREASURE_SEELIE`, `NEW_ACTIVITY_ACTION_OPEN_TREASURE_SEELIE_REGION` with an open day, and
+  whatever registers each region's group or its bundle 50910101 to 50910106), activities 2004 and
+  5053 (`CHANNELER_SLAB`, `NEW_ACTIVITY_ACTION_OPEN_CHANNELLER_SLAB_STAGE` and `..._CLOSE_...`
+  with a stage id) and activity 2005 (`SUMMER_TIME`, the base's
+  `NEW_ACTIVITY_ACTION_LOAD_DYNAMIC_GROUP` or `..._REGISTER_GROUP_BUNDLE` with its group list).
+  Without them a seelie region's group registers from its row's `openDay`, a slab stage's first
+  camps from its chapter's `openDay`, and the summer time kind registers every float signal's
+  group for the whole schedule while every other scene 4 event group stays unloaded (agent
+  picks).
+- **Why server-side:** official runs them from the server's activity exec table, which the 7.2
+  pack does not carry; the client only sees their effects.
+- **Packets:**
+  - `ActivityInfoNotify` (down, 3191) and `GetActivityInfoRsp` (down, 26746) on each day of a
+    schedule: `TreasureSeelieActivityDetailInfo` `region_data_list` `is_open`,
+    `ChannelerSlabActivityDetailInfo` `stage_list` `is_open` and `open_time`,
+    `SummerTimeDetailInfo` `stage_map` `is_open`.
+  - `GroupLinkChangeNotify` (down, 22695) and the login's `GroupLinkAllNotify` (down): the
+    seelie region bundles as registered.
+  - `SceneEntityAppearNotify` (down, 4469): walking each candidate group's area (scene 4's event
+    groups for 2005) under a running schedule; a group whose entities appear is loaded.
+- **Derivation:** the first day a region's or stage's `is_open` turns true is its exec's day; the
+  first day a bundle shows in the group link notifies is its registration day; the groups seen
+  appearing under 2005 are its load list. One login per day of a schedule, one walk per group.
+- **Recoverable:** partial (open days full; the summer time group list only as far as the walk
+  covers).
+- **Recorded:** `[11-22-2026]` plan 062, `feat/feature-activity-world-group-kinds`.
+
+### Hunting bounty finish type and associated group
+
+- **Plans:** `069_FEATURE_EXPLORATION.md` (`open-shen-feature-exploration` `hunting.rs`).
+- **Missing:** `HuntingMonsterExcelConfigData`'s `huntingFinishType` and
+  `associatedMonsterGroupId`, absent from all 137 7.2 rows (every row reads `NONE` and 0).
+  Official finishes a `HUNTING_FINISH_TYPE_TARGET_MONSTER` bounty on the bounty monster's death
+  and a `HUNTING_FINISH_TYPE_ALL` one once every monster of its final group is dead; `NONE`
+  never finishes. Official's final group also spawns every `HuntingClueMonster` row of
+  `associatedMonsterGroupId` beside the bounty. Without the columns the server finishes every
+  bounty on the kill (agent) and spawns the bounty alone.
+- **Why server-side:** the 7.2 client's bounty row type has a finish type field, yet every row
+  is blank, which official would never let finish: the client copy is stripped, so the values
+  live only in the server's excel.
+- **Packets:** per bounty monster config id (137), one chase to its end in its final group:
+  - `HuntingRevealFinalNotify` (down, 7247): `hunting_pair` (11) of `refresh_id` and
+    `monster_config_id`, `finished_group_id` (1); marks the chase reaching its final group.
+  - `SceneEntityAppearNotify` (down, 4469): `entity_list` (2), each monster's `config_id` and
+    `monster_id`, when the final group loads.
+  - `LifeStateChangeNotify` (down, 7450): `entity_id` (10) and `life_state` (13) as each
+    monster of the final group dies.
+  - `HuntingSuccessNotify` (down, 23514): `hunting_pair` (4), when the bounty succeeds.
+- **Derivation:** a final group whose appear list holds config ids of `HuntingClueMonster` rows
+  besides the bounty gives `associatedMonsterGroupId` as those rows' shared `monsterGroupId`;
+  none gives 0. `HuntingSuccessNotify` right after the bounty monster's death, with others of
+  the group alive, gives `TARGET_MONSTER`; one only after the last monster of the group dies,
+  killed after the bounty, gives `ALL`. One recording per bounty config id.
+- **Recoverable:** full (both columns, one chase per bounty).
+- **Recorded:** `[11-22-2026]` plan 069, `feat/feature-exploration-hunting-rest`.

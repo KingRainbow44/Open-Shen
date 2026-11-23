@@ -88,7 +88,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`_groupId`, `suiteIdList`; entries without a group skipped) from
   `BinOutput/Scene/SceneNpcBorn/scene<N>_npcborn.json`, read into `SceneTables::npc_born` when
   present.
-- `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, gadget, `unlocked`,
+- `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, `exploreRatio`, gadget, `unlocked`,
   `forbidSimpleUnlock`, an entrance's `dungeonIds` and `dungeonRandomList`), `ScenePointKind` (`$type` with dungeon way and slip revive points,
   `Other` for the rest, `is_trans_point` for the official `SceneTransPoint` classes) and `TransPointType` (`type`) from
   `BinOutput/Scene/Point/scene<N>_point.json`.
@@ -109,8 +109,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   material (`$type`, the legacy `ConfigWidget.json` `$type` of the same material, `cdGroup`,
   `WidgetOccupyTag`s, the kind fields, the detector and `cameraID` fields, `captureTagArray`),
   `CdGroupRow`s and the `gadgetConfigMap`'s `WidgetGadgetRow`s by gadget, the lunch box revive
-  and heal sets, `camera_scans` from `WidgetCameraScanExcelConfigData`; any file absent loads
-  empty.
+  and heal sets, `camera_scans` from `WidgetCameraScanExcelConfigData`, the fireworks rows by
+  material and the launch rows; any file absent loads empty.
 - `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
   and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z, not the 0.001-tolerant
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,
@@ -130,15 +130,16 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `overallMin`/`overallMax` clamps of limited modifier properties (a repeated name fails the load,
   as official).
 - `excel/achievement.rs`: `AchievementRow`, `AchievementGoalRow` (goal 0 kept), `AnimalCodexRow`
-  with `AnimalCodexCountType` and its official codes, and the weapon, material, quest, view and push
-  tip codex rows.
+  with `AnimalCodexCountType` and its official codes, and the weapon, material, quest, view, push
+  tip, books and reliquary (set and rank) codex rows.
 - `excel/activity.rs`: `NewActivityType` and `NewActivityCondType` with their 3.4 codes,
   `NewActivityRow`, `ActivityCondRow` (the 7.2 scrambled `param` key read as an alias),
   `ActivityWatcherRow`, `ScoreRewardRow`, `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
   scrambled `chestGroupId` read as an alias), `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
-  `ActivityMistTrialLevelRow`, `VintagePresentRow`, `LuminanceStageRow` and `ActivityTables`
-  (with `effigy`, `slab` and `fungus`), all twelve files optional.
+  `ActivityMistTrialLevelRow`, `VintagePresentRow`, `LuminanceStageRow`,
+  `SummerTimeFloatSignalRow` and `ActivityTables` (with `effigy`, `slab` and `fungus`), all
+  thirteen files optional.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
@@ -174,7 +175,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   minutes).
 - `excel/effigy.rs`: 062's `EffigyTables` (challenge, difficulty, limiting condition, V2 level
   and V2 difficulty rows, the highest V2 difficulty the largest row id) and `SlabTables` (loop
-  dungeon, loop difficulty, loop condition, camp and one-off dungeon rows), with official's
+  dungeon, loop difficulty, loop condition, camp (with its stage and round), one-off dungeon and
+  chapter rows), with official's
   difficulty, level and camp lookups; `ChallengeDifficulty` (3.4 codes from either prefix),
   `EffigyConditionType`, `SlabConditionType`.
 - `excel/exploration.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,
@@ -185,6 +187,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CityLevelupRow` (`WorldAreaAction`s without padding),
   `OfferingLevelRow` (`OfferingActionType`), `OfferingVersionRow`, `OfferingOpenStateRow`
   (`OfferingMaxLevelLimit`), `ExploreAreaTotalRow` (with `reputationRatio`),
+  `ExploreMaterialRow` (an item's domain explore exp), `DungeonMapAreaRow`,
   `ReputationCityRow`, `ReputationLevelRow` (request counts under their scrambled keys too),
   `ReputationRequestRow`, `ReputationExploreRow`, `ReputationQuestRow`,
   `ReputationEntranceRow` (`ReputationEntrance`, `EntranceCond` without padding),
@@ -192,6 +195,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `InvestigationMonsterRow` (`MapMarkCreateType`, `MapMarkCreateCondition`).
 - `excel/feature_tag.rs`: `FeatureTagGroupRow` and `FeatureTagGroups`, tag ids by
   `featureTagGroupID` with the zero padding dropped.
+- `excel/fireworks.rs`: `FireworksRow` (`reformParamList` as `FireworksReformRow`s, `params`
+  without the `None` padding) and `FireworksLaunchRow` (`adjustRange`; the dump spells the
+  interval kinds `INTEVAL`), read into `WidgetTables`.
 - `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus, camp, base, training dungeon and plot
   dungeon rows, every file optional) and `by_capture_monster`.
 - `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows in the official 3.4 config shape:
@@ -227,10 +233,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   shop and least shop rows, and the `BinOutput/HomeworldDefaultSave` arrangements by scene; the
   level row's reward, store caps and craft slot count, comfort levels, furniture types, furniture
   make, event (`HomeEventType`) and wood (`WoodMaterial` triples) rows for 075.
-- `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow`,
-  `HuntingRegionRow`, `HuntingGroupRow`, the clue spawns' `HuntingClueMonsterRow` and
-  `HuntingClueGatherRow`, and their `HuntingDifficulty` (with its 3.4 code), `HuntingPointType`
-  and `HuntingPosType`.
+- `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow` (with its
+  `HuntingRefreshCond`, `HuntingRefreshCondType` and `HuntingFinishType`), `HuntingRegionRow`,
+  `HuntingGroupRow`, the clue spawns' `HuntingClueMonsterRow` and `HuntingClueGatherRow`, and
+  their `HuntingDifficulty` (with its 3.4 code), `HuntingPointType` and `HuntingPosType`.
 - `excel/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s and
   the 7.2 associate list), `InferenceConclusionRow`, and `InferenceTables` with official's page,
   word, conclusion and parent lookups.

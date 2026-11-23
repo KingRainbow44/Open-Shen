@@ -9,6 +9,7 @@ use open_shen_types::Uid;
 use crate::ids::{ActivityId, ExhibitionId, ExhibitionSeriesId};
 use crate::proto::{ExhibitionBin, ExhibitionsCompBin};
 use crate::record::Activities;
+use crate::watcher;
 
 /// Official `PlayerExhibitionExcelConfig`'s Lua keys, server-only; read from 7.2 scripts.
 const LUA_KEYS: &[(&str, u32)] = &[
@@ -60,6 +61,15 @@ pub struct ExhibitionValue {
 pub enum ExhibitionField {
     Replaceable,
     Accumulable,
+}
+
+/// One landed write, what official's watcher triggers read.
+#[derive(Debug)]
+pub(crate) struct ExhibitionChange {
+    pub(crate) id: ExhibitionId,
+    pub(crate) field: ExhibitionField,
+    pub(crate) before: u32,
+    pub(crate) after: u32,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -136,7 +146,7 @@ pub fn value(world: &World, player: Entity, id: ExhibitionId) -> ExhibitionValue
         .unwrap_or_default()
 }
 
-/// Official `internalAdd*Data`: saturating, and dropped unless the id's series is active.
+/// Official `internalAdd*Data`: saturating, dropped unless the id's series is active, then watched.
 pub fn add(
     world: &mut World,
     player: Entity,
@@ -147,9 +157,18 @@ pub fn add(
     if !is_active(world, player, id) {
         return;
     }
-    if let Some(mut held) = exhibitions_mut(world, player) {
-        held.0.entry(id).or_default().add(field, value);
-    }
+    let Some(mut held) = exhibitions_mut(world, player) else {
+        return;
+    };
+    let (before, after) = held.0.entry(id).or_default().add(field, value);
+
+    let change = ExhibitionChange {
+        id,
+        field,
+        before,
+        after,
+    };
+    watcher::on_exhibition_added(world, player, &change);
 }
 
 pub fn add_by_key(
@@ -205,12 +224,16 @@ pub fn clear_permanent_series(
 }
 
 impl ExhibitionValue {
-    fn add(&mut self, field: ExhibitionField, value: u32) {
+    /// The field before and after the saturating add.
+    fn add(&mut self, field: ExhibitionField, value: u32) -> (u32, u32) {
         let held = match field {
             ExhibitionField::Replaceable => &mut self.replaceable,
             ExhibitionField::Accumulable => &mut self.accumulable,
         };
+        let before = *held;
         *held = held.saturating_add(value);
+
+        (before, *held)
     }
 }
 

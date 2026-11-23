@@ -235,6 +235,7 @@ fn activities() -> ActivityTables {
         id,
         open_day,
         chest_group_id,
+        ..TreasureSeelieRegionRow::default()
     };
     let regions = vec![region(1, 5, GroupId(99)), region(2, SEELIE_DAY, GROUP)];
     let kind = |activity_id, activity_type| NewActivityRow {
@@ -430,6 +431,7 @@ fn slab_tables() -> SlabTables {
         id: 33,
         group_id: GROUP,
         reward_id: RewardId(CAMP_REWARD),
+        ..SlabCampRow::default()
     };
     let oneoff = SlabOneoffDungeonRow {
         dungeon_id: ONEOFF_DUNGEON,

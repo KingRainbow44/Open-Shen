@@ -55,6 +55,14 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** accept the first Archon quest on a fresh account and advance one talk step;
     the objective moves to the next step.
 - `content/client.rs`: `FINISH_PLOT`, `NOT_FINISH_PLOT`.
+- `content/craft.rs`: `UNLOCKED_RECIPE` and `NOT_UNLOCKED_RECIPE` (the recipes in `param_str`,
+  feature-craft's learned recipes through `WorldReads`; 1 once every listed one is learned, or
+  while none is).
+  - [ ] **In-game:** once main 77681 is startable, reach step 7768110 and use item 109655
+    (recipe 3701); the step finishes as the recipe is learned.
+  - [ ] **In-game:** once main 40015 is startable, learn recipes 3107, 2105 and 2102 first (use
+    items 109426, 109416 and 109409), then reach step 4001503; it finishes as it starts and
+    does not fail.
 - `content/dungeon.rs`: `ENTER_DUNGEON`, `FINISH_DUNGEON` and `FAIL_DUNGEON` (each on its
   dungeon id; the settle two also read the recorded last settle in the login refresh, outside
   that dungeon), and `FINISH_TOWER_LEVEL` (floor and level index, from feature-tower; no 7.2
@@ -251,7 +259,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     `give 101935 1`, `tp 132 122 -167 9` to its echo conch puzzle and hand the conch to slot
     18001: it leaves the bag and its echo shapes appear. Take it back: the conch returns, the
     shapes vanish, and the slot takes a conch again.
-- `handler.rs`: `EXPLORATION` and `TOWER` (the plugin names their handlers need), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
+- `handler.rs`: `CRAFT`, `EXPLORATION` and `TOWER` (the plugin names their handlers need), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
   each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only.
   - [ ] **In-game:** in quest 383, reach step 38303 in scene 3 and click the Holy Lyre repair
@@ -361,7 +369,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `updateRewardNum`, reset by the daily boundary); spawning and the reward cap are not built.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
   current avatar on scene, group reach, current dungeon, dummy point, own world, city level,
-  reputation request and Aranara state reads the seam installs.
+  reputation request, Aranara state and learned recipe reads the seam installs.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
   per reason kind, startable mains running recovered handlers), `report_live` (plus the process's
   failed execs from `QuestExecFailures`), `render_text`, `render_json`, `render_main_json` (one

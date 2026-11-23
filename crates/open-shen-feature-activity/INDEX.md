@@ -25,6 +25,18 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `ActivityCalendar::schedule` and `schedule_day_index` for the `ScriptLib` schedule reads.
   - [ ] **In-game:** with the events menu open, set the scheduled activity's end one minute ahead;
     after it passes the activity shows as ended without relogging.
+- `src/channeller_slab.rs`: The `CHANNELER_SLAB` kind's camp groups (official
+  `ChannellerSlabActivity`, reduced): each open stage's first camp of each round registered
+  through 058's `RegisterDynamicGroup`, a stage open from its chapter's `openDay` (079), again at
+  each login and daily refresh, all unregistered at settle. Camp rotation, buffs and tokens are
+  not built.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in, then `tp 1145 212 849 3`; group
+    133104674 (stage 1's first camp, scene 3) has loaded its treasure hoarders.
+  - [ ] **In-game:** with the same entry, `tp 980 240 918 3` to group 133104668, the next camp of
+    the same round; none of its monsters load.
+  - [ ] **In-game:** with the same entry, run `open-shen-cli activity calendar remove activity
+    2004001` while standing at group 133104674; its monsters go at once.
 - `src/cond.rs`: `CondCtx`, `eval_item` (official base cond types and the post-3.4 ones matched by
   name), `eval_group`, `update_conds` with `ActivityCondStateChangeNotify`, and `set_cond_state`
   for the quest execs; a cond type nobody knows is false and logged once.
@@ -43,7 +55,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
   accumulable values by id, written only in an active series, the 12 Lua keys and 6 series
   recovered from 7.2 (079), `PendingExhibition` for writes held until a play succeeds (at most
-  1000 uids), and the `feature-activity/exhibitions` save part.
+  1000 uids), and the `feature-activity/exhibitions` save part; each landed write goes to
+  `watcher.rs`'s triggers.
 - `src/expedition.rs`: The `EXPEDITION` kind's daily challenges (official `ExpeditionActivity`):
   every challenge row on start, today's challenge group registered through 058's
   `RegisterDynamicGroup` and kept until the content closes (the 7.2 const's 7 days, or the
@@ -109,9 +122,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)
   and the schedule list built from a record; `send_info` for a kind's detail change.
 - `src/kind.rs`: `ActivityKind` (hooks, the login and daily refresh ones included, `base`),
-  `ActivityKinds` from the builder, `KINDS` (expedition, fungus fighter, Lantern Rite, luminance,
-  vintage) and the type code lookup; a type
-  with no 3.4 code runs on the base.
+  `ActivityKinds` from the builder, `KINDS` (channeller slab, expedition, fungus fighter, hide and
+  seek, Lantern Rite, luminance, summer time, treasure seelie, vintage) and the type code lookup;
+  a type with no 3.4 code runs on the base.
   - [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
     activity of that type; the events menu shows it with its own page.
 - `src/lantern_rite.rs`: The `SEA_LAMP_2_4` kind's Lua-use value (official `LanternRiteActivity`):
@@ -173,9 +186,27 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   dungeon starts are the game seam's.
   - [ ] **In-game:** open an undesigned activity's menu and press its buttons; it loads empty, the
     buttons answer with the activity-closed message, and nothing hangs.
+- `src/summer_time.rs`: The `SUMMER_TIME` kind's groups (official `SummerTimeActivity`,
+  reduced): every float signal's group registered through 058's `RegisterDynamicGroup` while the
+  activity is open, standing in for official's server-only group execs (079), again at each
+  login, all unregistered at settle. Signals, races and stages are not built.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2005001 2005
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in, then `tp -264 202 -641 4`; group
+    144004071 (scene 4) has loaded its float signal gadget (config 71001) beside you.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
-  trial levels, and a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons among its
-  rows).
+  trial levels, a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons, the
+  `SUMMER_TIME_2_8` activity's three exhibition watchers, and `TREASURE_SEELIE` and `SUMMER_TIME`
+  activities with their regions and float signals among its rows).
+- `src/treasure_seelie.rs`: The `TREASURE_SEELIE` kind's region groups (official
+  `TreasureSeelieActivity`, reduced): each region of the record's schedule registers its chest
+  group through 058's `RegisterDynamicGroup` from its `openDay` (079), again at each login and
+  daily refresh, all unregistered at settle. Coins, chests, orbs and the detail are not built.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5091001 5091 <begin>
+    <end>`, with `<begin>` a time after today's 04:00 reset and before now and `<end>` a month
+    later (both like `2026-11-22T05:00:00Z`), log in, then `tp 55 252 2790 3`; group 133315072
+    (region 1, scene 3) has loaded its energy orbs.
+  - [ ] **In-game:** with the same entry, `tp -305 240 3785 3` to region 2's group 133301019;
+    nothing of it loads until the next 04:00 reset, then it does without relogging.
 - `src/vintage.rs`: The `VINTAGE` kind's present stages (official `VintageActivity`): a stage
   opens on its rows' first `openDay` (079), sent as its open time, and registers its untaken
   presents' groups each in its own scene (scene 3 when unknown), again at each login;
@@ -188,7 +219,13 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     loaded its present chest beside you. Once that present is taken, `tp 1953 215 -907 3` shows
     present 2's chest (group 133002167) instead.
 - `src/watcher.rs`: Activity watcher progress to the client, auto-granted watchers and
-  `take_watcher_reward`.
+  `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
+  `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` reports of each exhibition write.
   - [ ] **In-game:** schedule an activity with watchers, complete one watcher's goal and claim it
     in the events menu; the reward items appear in the bag and the claim button turns to claimed.
+  - [ ] **In-game:** waits on `079#exhibition-keys-series-and-displays` recovering the key of a
+    watched id: run `open-shen-cli activity calendar set activity 2014001 2014 <begin> <end>`
+    (a month around now, like `2026-11-22T05:00:00Z`), log in and play the 2.8 summer group
+    that writes exhibition 11401101; watcher 12014001 (`EXHIBITION_ACCUMULABLE_VALUE`) shows
+    finished on the event page without a relog.
 - `tests/pack.rs`: Real-pack test of the 7.2 activity tables, run with `OPEN_SHEN_TEST_PACK`.

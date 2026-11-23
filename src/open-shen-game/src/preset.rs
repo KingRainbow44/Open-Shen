@@ -79,6 +79,8 @@ pub struct WorldPreset {
     contact: open_shen_feature_social::contact::ContactProfile,
     #[cfg(feature = "feature-social")]
     chat: crate::console::chat::ChatFrontend,
+    #[cfg(feature = "feature-exploration")]
+    tribal: open_shen_feature_exploration::tribal::TribalRules,
 }
 
 /// The shared script cache, every scene's groups and dummy points, built once at pack load.
@@ -172,6 +174,10 @@ impl WorldPreset {
             chat: crate::console::chat::ChatFrontend {
                 enabled: game.console.chat,
             },
+            #[cfg(feature = "feature-exploration")]
+            tribal: open_shen_feature_exploration::tribal::TribalRules {
+                open_when_unresolved: game.exploration.tribal_open_when_unresolved,
+            },
         }
     }
 
@@ -246,6 +252,8 @@ impl WorldPreset {
         world.insert_resource(self.contact.clone());
         #[cfg(feature = "feature-social")]
         world.insert_resource(self.chat);
+        #[cfg(feature = "feature-exploration")]
+        world.insert_resource(self.tribal);
     }
 }
 

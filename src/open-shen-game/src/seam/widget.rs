@@ -8,6 +8,7 @@ use std::time::Duration;
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_feature_widget::anchor::{AnchorOp, anchor_config, on_anchor_op};
+use open_shen_feature_widget::attach_group;
 use open_shen_feature_widget::config::AbilityScope;
 use open_shen_feature_widget::cooldown::{self, UseOutcome};
 use open_shen_feature_widget::kind::WidgetKind;
@@ -16,6 +17,7 @@ use open_shen_feature_widget::state::{AnchorPoint, WidgetState};
 use open_shen_feature_widget::use_plan::{
     Retract, UseContext, WidgetEffect, WidgetUsePlan, apply_use, check_bag_use, check_quick_use,
 };
+use open_shen_feature_widget::weather_wizard;
 use open_shen_feature_widget::{AnchorPointsExpired, ApplyWidgetEffect};
 use open_shen_player_quest::QuestTrigger;
 use open_shen_proto::game::{
@@ -27,16 +29,18 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::WidgetGadgetRow;
 use open_shen_types::{GadgetId, PermissionSet, Retcode, SceneId, Uid, UnixMillis, Vec3};
+use open_shen_world_ability::values::set_server_global_value;
 use open_shen_world_ability::{GroupTarget, attach_ability_groups, detach_ability_groups};
 use open_shen_world_combat::{BuffId, InCombat, add_avatar_buff};
 use open_shen_world_gadget::gadget::{GadgetSpawn, Interactable, spawn_gadget};
 use open_shen_world_gadget::interact::{INTERACT_REJECT_FALLBACK_M, InteractDistance};
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::entity::{Transform, VisionContext, despawn_entities};
-use open_shen_world_scene::events::{LeftScene, TransferFinished};
+use open_shen_world_scene::events::{AvatarSwitched, LeftScene, TransferFinished};
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::current_avatar;
+use open_shen_world_scene::team::entities::TeamEntity;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
@@ -53,6 +57,8 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(detect::gadget_died);
     r.on_event(respawn_anchor_gadgets);
     r.on_event(anchors_expired);
+    r.on_event(avatar_switched);
+    r.on_event(transfer_finished);
     r.login_notify(RANK_WIDGET, notify_all_gadget_data);
     r.react(|schedule| {
         schedule.add_systems(destroy_near_fights.in_set(Phase::Player));
@@ -294,6 +300,29 @@ fn left_scene(world: &mut World, event: &LeftScene) {
         .collect();
     for entity in left {
         retract_entity(world, entity, MISS);
+    }
+}
+
+/// Official `onChangeAvatarEvent` of the quick-use attach ability group widget.
+fn avatar_switched(world: &mut World, event: &AvatarSwitched) {
+    apply_for(world, event.uid, attach_group::on_avatar_changed);
+}
+
+/// Official `onPostEnterSceneEvent` of a slotted weather wizard, same-scene entries included.
+fn transfer_finished(world: &mut World, event: &TransferFinished) {
+    apply_for(world, event.uid, weather_wizard::refresh);
+}
+
+fn apply_for(
+    world: &mut World,
+    uid: Uid,
+    effect_of: fn(&mut World, Entity) -> Option<WidgetEffect>,
+) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    if let Some(effect) = effect_of(world, player) {
+        request(world, ApplyWidgetEffect { uid, effect });
     }
 }
 
@@ -663,11 +692,26 @@ fn execute(
             };
             begin_transfer(world, player, dest, TransferReason::AnchorPoint).map(drop)
         }
+        WidgetEffect::SetTeamGlobalValue { key, value } => {
+            let team = team_entity(world, player, uid).ok_or(Retcode::FAIL)?;
+            let set = set_server_global_value(world, team, &key, value);
+            set.then_some(()).ok_or(Retcode::FAIL)
+        }
         unbuilt => {
             debug!("widget effect {unbuilt:?} for {uid} has no world side yet");
             Ok(())
         }
     }
+}
+
+/// Official `getTeamEntity`: the player's team entity in their scene.
+fn team_entity(world: &World, player: Entity, uid: Uid) -> Option<Entity> {
+    let scene = world.get::<ScenePresence>(player)?.scene;
+    let mut teams = world.try_query::<(Entity, &TeamEntity, &InScene)>()?;
+    teams
+        .iter(world)
+        .find(|(_, team, held)| team.owner == uid && held.scene == scene)
+        .map(|(team, _, _)| team)
 }
 
 const fn target(scope: AbilityScope) -> GroupTarget {

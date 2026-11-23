@@ -115,9 +115,10 @@ them while each is built.
 | `Camera` | none | `ScanEntity { entity_id }`: `EVENT_USE_WIDGET_TOY_FOX_CAMERA` on the entity's group | 2 |
 | `ScanCamera` | none | none: a quick use answers `FAIL` (official `WidgetBase::onQuickUse`) | 2 |
 | `TakePhoto` | none | none | 2 |
-| `CaptureAnimal` | skill flag | `CaptureMonster { entity_id }`, answered with the drop | 2 |
-| `AttachAbilityGroup`, `UseAttachAbilityTrigger`, `ThunderBirdFeather` | attached flag, material | `AttachAbilityGroup` / `DetachAbilityGroup` on the team | 3 |
-| `WeatherWizard` | shield value | its ability group with the attach-avatar slot, as the generator it extends (official `WidgetWeatherWizard`); `SetTeamGlobalValue` (shield) | 3 |
+| `CaptureAnimal` | skill flag (set by `WidgetUpdateExtraCDReq`, saved) | `CaptureMonster { entity_id }`, answered with the drop; a quick use toggles its second group as the attach ability group it extends | 2 |
+| `AttachAbilityGroup` (official `ConfigWidgetUseAttachAbilityGroup`) | attached flag per material, unsaved as official | a quick use toggles `abilityGroupNameSecond` (none filter) with `WidgetUseAttachAbilityGroupChangeNotify` and starts the group unless `isUpdateCDAfterAbilityTrigger`; leaving quick use takes it off silently; an avatar change takes it off with the notify unless the row skips it or waits for the trigger | 3 |
+| `UseAttachAbilityTrigger`, `ThunderBirdFeather` | none | `abilityGroupName` follows the quick-use slot (team when `isTeam`); a quick use starts the group when it is not 0 and asks for nothing | 3 |
+| `WeatherWizard` | shield value | its ability group with the attach-avatar slot, as the generator it extends (official `WidgetWeatherWizard`); while slotted, `SetTeamGlobalValue` sets `levelSGVKey` to the `gadgetChainId` chain's level when slotted, on that chain's level change and after a scene entry (which also sends `WidgetWeatherWizardDataNotify`); a quick use answers `FAIL` | 3 |
 | `Background` | active flag | `AttachAbilityGroup` while active | 3 |
 | `FireworksLauncher` | reform data, schemes | `SpawnGadget` per launch | 3 |
 | `Activity` | none | none: `QuickUseWidgetRsp { WIDGET_NOT_ACTIVE }` | stub |
@@ -139,6 +140,10 @@ pub struct WidgetConfig {
     pub invalid_scenes: Vec<SceneId>,
     pub ability_group: Option<String>,
     pub ability_scope: AbilityScope,      // from `isTeam`
+    pub ability_group_second: Option<String>, // what an attach ability group toggles
+    pub cd_after_trigger: bool,           // `isUpdateCDAfterAbilityTrigger`
+    pub keep_on_avatar_change: bool,      // `isSkipTakeOffAbilityGroupWhenChangeAvatar`
+    pub shared_group: Option<CdGroupId>,  // `sharedCdGroup`
     pub buff: Option<u32>,
     pub hint_radius: u32,
     pub hint_group: u32,                  // one-off detectors: a find clears the group's others
@@ -148,6 +153,9 @@ pub struct WidgetConfig {
     pub camera_id: u32,                   // `cameraID`, keys the camera scan excel
     pub max_points: u32,
     pub recharge_points: u32,
+    pub shield_max: u32,
+    pub gadget_chain: Option<u32>,        // the weather wizard's `gadgetChainId`
+    pub level_sgv_key: Option<String>,    // and its `levelSGVKey`
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum ConsumeMode { Keep, ConsumeOne }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum SlotTag { QuickUse, AttachAvatar }
@@ -286,6 +294,7 @@ pub enum WidgetEffect {
     Transfer { scene: SceneId, pos: Vec3, rot: Vec3 },
     CreateGadget { gadget: GadgetId, pos: Vec3, rot: Vec3, retract: Retract },
     RetractGadget { entity_id: u32 },
+    SetTeamGlobalValue { key: String, value: f32 },   // on the scene's team entity
 }
 pub enum Retract { Oldest, Nothing }      // RETRACT_AND_CREATE, or a plain create
 pub enum CreatorOp { Create, Retract, RetractAndCreate }   // WidgetCreatorOpType 0, 1, 2
@@ -299,38 +308,50 @@ pub fn on_detect_failed(world: &mut World, player: Entity, material: ItemId);
 ```
 
 Player-side checks, in order (official `quickUseWidgetNew`): a quick-use material set
-(`WIDGET_NOT_SET_QUICK_USE`); `check_usable` (above); kind known (`INVALID_WIDGET_MATERIAL_ID`) and
-not `Activity` (`WIDGET_NOT_ACTIVE`); the group cooldown; the request's `param` oneof matches the
-kind (`WIDGET_QUICK_USE_REQ_PARAM_ERROR`: location for gadget builder and bonfire, camera info for
-cameras); `ConsumeOne` needs `check_cost` of one. A bag use (official `onWidgetDoBagReq` and
-`doBag`) answers `FAIL` for a material with no widget row, then runs `check_usable`; only an anchor
-point, a bonfire, a buff toy or a gadget creator is used from the bag, slot tags or not, with the
-same checks minus the slot. Every other kind answers `FAIL` (official `WidgetBase::onDoBagUse`). A
-gadget creator (official `WidgetGadgetCreator::onDoBagUse`, `onQuickUse` and `doAction`) needs the
-creator param (`widget_creator_info` from the bag, `creator_info` for a quick use), else `FAIL`: op
-0 creates at the param's location, op 2 (`RETRACT_AND_CREATE`) does too after retracting the
-player's oldest gadget of the row's `gadgetId`, both behind the group cooldown; op 1 (`RETRACT`)
-retracts the param's entity (0 is `FAIL`) and checks and starts no cooldown. The row is never
-consumed. 7.2's teapot 220026 is a gadget creator through its `$type` `DIKGGOAFEFN` (018's name
-map, read through an alias in `kind.rs` meanwhile). An anchor point follows official
-`checkUseAnchorPoint` and `useAnchorPoint` instead: outside the player's own big world
-(`UseContext::in_own_world`, official `isInMyPlayerWorld`, never a home) it is `NOT_IN_SELF_SCENE`;
-no param and no group cooldown; the first anchor row's invalid scenes, count of unexpired anchors
-(`WIDGET_ANCHOR_POINT_FULL`) and own `coolDown` decide; it is placed at the current avatar's
-position and rotation from `UseContext`, never at the request's location. The seam adds the
-world-side checks (below) before calling `apply_use`. `apply_use` pays, starts the group as a
-success, keeps the kind's state (expired anchors dropped, then the anchor placed and its id written
-into the `SpawnGadget` effect; bonfire time) and returns the effect for the seam to execute; an
-anchor point starts no group cooldown. A detection that finds nothing calls `on_detect_failed`,
-which restarts the group as `Fail`. `apply_use` starts no group for `RetractGadget`, nor for a
-client detector (official `WidgetClientDetector::onQuickUse` pays and leaves the group to the
-script's `SetClientDetectorCoolDownResult`). A one-off gather point detector never reaches
-`apply_use`: the seam searches, then `detect::apply_gather_search` settles the use as official
+(`WIDGET_NOT_SET_QUICK_USE`); `check_usable` (above); kind known (`INVALID_WIDGET_MATERIAL_ID`)
+and not `Activity` (`WIDGET_NOT_ACTIVE`); the group cooldown; the request's `param` oneof matches
+the kind (`WIDGET_QUICK_USE_REQ_PARAM_ERROR`: location for gadget builder and bonfire, camera
+info for cameras); `ConsumeOne` needs `check_cost` of one. A bag use (official `onWidgetDoBagReq`
+and `doBag`) answers `FAIL` for a material with no widget row, then runs `check_usable`; only an
+anchor point, a bonfire, a buff toy or a gadget creator is used from the bag, slot tags or not,
+with the same checks minus the slot. Every other kind answers `FAIL` (official
+`WidgetBase::onDoBagUse`). A gadget creator (official `WidgetGadgetCreator::onDoBagUse`,
+`onQuickUse` and `doAction`) needs the creator param (`widget_creator_info` from the bag,
+`creator_info` for a quick use), else `FAIL`: op 0 creates at the param's location, op 2
+(`RETRACT_AND_CREATE`) does too after retracting the player's oldest gadget of the row's
+`gadgetId`, both behind the group cooldown; op 1 (`RETRACT`) retracts the param's entity (0 is
+`FAIL`) and checks and starts no cooldown. The row is never consumed. 7.2's teapot 220026 is a
+gadget creator through its `$type` `DIKGGOAFEFN` (018's name map, read through an alias in
+`kind.rs` meanwhile). An anchor point follows official `checkUseAnchorPoint` and
+`useAnchorPoint` instead: outside the player's own big world (`UseContext::in_own_world`, official
+`isInMyPlayerWorld`, never a home) it is `NOT_IN_SELF_SCENE`; no param and no group cooldown; the
+first anchor row's invalid scenes, count of unexpired anchors (`WIDGET_ANCHOR_POINT_FULL`) and
+own `coolDown` decide; it is placed at the current avatar's position and rotation from
+`UseContext`, never at the request's location. The seam adds the world-side checks (below)
+before calling `apply_use`. `apply_use` pays, starts the group as a success, keeps the kind's
+state (expired anchors dropped, then the anchor placed and its id written into the
+`SpawnGadget` effect; bonfire time) and returns the effect for the seam to execute; an anchor
+point starts no group cooldown. A detection
+that finds nothing calls `on_detect_failed`, which restarts the group as `Fail`. `apply_use` starts
+no group for `RetractGadget`, nor for a client detector (official
+`WidgetClientDetector::onQuickUse` pays and leaves the group to the script's
+`SetClientDetectorCoolDownResult`). A one-off gather point detector never reaches `apply_use`: the
+seam searches, then `detect::apply_gather_search` settles the use as official
 `WidgetOneoffGatherPointDetector::onQuickUse` (below). A scan camera's quick use answers `FAIL`
-(official `WidgetScanCamera` has no `onQuickUse` of its own). Kinds whose use is not built yet
-(client collector, capture, attach ability group, attach ability trigger, feather, weather wizard,
-background, fireworks launcher) answer `FAIL`, and so does an ability group generator, whose quick
-use official refuses. The quest trigger waits on 059's `QuestTrigger::UseWidget`.
+(official `WidgetScanCamera` has no `onQuickUse` of its own). An attach ability group or capture widget's quick use toggles its
+second group (`attach_group.rs`); a feather or attach ability trigger only starts its group.
+Kinds whose use is not built yet (client collector, background, fireworks launcher) answer
+`FAIL`, and so do an ability group generator and a weather wizard, whose quick use official
+refuses.
+
+`WidgetUpdateExtraCDReq` (official `doUpdateExtraCDGroup`, `attach_group.rs`) echoes the
+material, type and group. The material must be the quick-use widget
+(`WIDGET_NOT_SET_QUICK_USE`, else `FAIL`), have a widget row and pass the use checks; the kind
+must be an attach ability group or capture widget, the type `E_SKILL_SHARED` and the group the
+row's `sharedCdGroup`, else `FAIL`. A group still cooling down answers its retcode and the group's
+`cool_data`; otherwise the group starts as a success, and a capture widget gets its skill flag
+and the `cool_data`, while any other kind answers `FAIL` with the group started, as official. The quest trigger waits on 059's
+`QuestTrigger::UseWidget`.
 
 ### Per-kind state (`state.rs`, `anchor.rs`, `report.rs`)
 
@@ -557,9 +578,14 @@ pub struct FireworksParam { pub kind: u32, pub value: i32 }
 ```
 
 `ReformFireworksReq` replaces one fireworks id's reform params and sends
-`FireworksReformDataNotify` for it (official `onReformFireworks`); `LaunchFireworksReq` (seam) reads
-a scheme, stores it as `last_launch_scheme` and sends `FireworksLaunchDataNotify` (official
-`onLaunchFireworks`). The `FireworksLauncher` widget kind spawns the gadgets.
+`FireworksReformDataNotify` for it (official `onReformFireworks`): the fireworks is owned and has a
+`FireworksExcelConfigData` row, the request names each of the row's params once (no other), a
+reformable one inside `valueRange`, any other at `standardValue`. `LaunchFireworksReq` (official
+`onLaunchFireworks`, player state only, so a crate handler) checks the scheme id is 1 to 3, at most
+`CONST_VALUE_FIREWORKS_LAUNCH_PARAM` slot 0 fireworks, each owned with a fireworks row, and every
+launch param type once inside its `FireworksLaunchExcelConfigData` `adjustRange`; it stores the
+scheme, makes it `last_launch_scheme` and sends `FireworksLaunchDataNotify`. Every refusal is
+`FAIL`. The `FireworksLauncher` widget kind spawns the gadgets.
 
 ### Co-op view
 
@@ -589,6 +615,7 @@ message WidgetCompBin {
   repeated uint32 backgrounds = 13;
   uint32 shield = 14;
   uint32 next_widget_id = 15;
+  repeated uint32 capture_skill = 16;
 }
 ```
 
@@ -620,9 +647,11 @@ saved; only anchor points persist, as officially. Official counterparts: `Player
   `WidgetCaptureResult`, routed into the `on_*` calls above; 048's `Gathered` and `GadgetDied`
   into `on_gather_collected` for the world owner. The one-off gather point search answers inside
   the quick use, so no `WidgetGatherHint` event exists.
+- Consumed through the seam: world-scene's `AvatarSwitched` (`attach_group::on_avatar_changed`)
+  and `TransferFinished` (`weather_wizard::refresh`, official `PostEnterSceneEvent`).
 - Consumed directly: `PlayerPhase::Login` (expire anchors); `PlayerPhase::Spawned` (expire
   anchors, arm the anchor expiry timer, re-add a slotted generator's group); the burst at
-  `RANK_WIDGET`.
+  `RANK_WIDGET`; player-core's `GadgetChainLevelChanged` for the weather wizard.
 - Published event: `WidgetSlotsChanged { uid, slots }`. `AnchorPointsExpired { uid }` when the
   expiry timer drops anchors. Quest and watcher progress will go
   through `player_quest::trigger` and `player_watcher::report` from `apply_use` once 059 has
@@ -632,7 +661,7 @@ saved; only anchor points persist, as officially. Official counterparts: `Player
 
 In this crate (`on_request`): the side-local list above. In the game seam (`on_request`, after
 both checks): `QuickUseWidgetReq`, `WidgetDoBagReq`, `UseWidgetCreateGadgetReq`,
-`UseWidgetRetractGadgetReq`, `WidgetCaptureAnimalReq`, `AnchorPointOpReq`, `LaunchFireworksReq`.
+`UseWidgetRetractGadgetReq`, `WidgetCaptureAnimalReq`, `AnchorPointOpReq`.
 
 Order for a quick use: item notifies (consumed material), `WidgetCoolDownNotify`, the world
 effect's notifies (gadget appear, `WidgetGadgetDataNotify` from 048), then `QuickUseWidgetRsp`
@@ -656,6 +685,7 @@ fireworks `notifyAllData` order.
 | `BinOutput/Widget/ConfigWidget.json` | named kinds for 26 materials | present, older, cross-check of the recovered names |
 | `WidgetExcelConfigData`, `WidgetGeneralExcelConfigData`, `WidgetUseableExcelConfigData`, `WidgetActiveExcelConfigData` | active regions, dungeon rules | most fields obfuscated; located through the 3.4 field names of the official widget configs in 018's name map, reported where that fails |
 | `MaterialExcelConfigData` | `materialType == MATERIAL_WIDGET` | present (055) |
+| `FireworksExcelConfigData`, `FireworksLaunchExcelConfigData` | reform params by material, launch param ranges | present: 18 fireworks (the 18 `MATERIAL_FIREWORKS` materials), 4 launch params spelled `INTEVAL` |
 | `WidgetCameraScanExcelConfigData` | scan ids for cameras, by `cameraID` and `configID` (017's `WidgetTables::camera_scans`) | present; 7.2's second row names targets in a `gadgetIdList` 3.4 has no field for, so it keys config id 0 and the list is unread |
 
 A material whose `$type` the client analysis could not resolve stays unusable and is listed in the
@@ -675,6 +705,7 @@ Unit tests:
   `an_activity_widget_still_takes_its_slot`,
   `a_second_attach_avatar_widget_replaces_the_first_and_its_other_slot`,
   `the_attach_avatar_slot_adds_and_removes_its_ability_group`,
+  `a_feather_or_trigger_carries_its_ability_group_in_quick_use`,
   `detaching_clears_the_slot_and_an_empty_slot_detaches_silently`,
   `the_slot_list_names_both_slots_in_official_order`,
   `a_slotted_generator_gets_its_group_back_when_the_player_spawns`.
@@ -691,6 +722,7 @@ Unit tests:
   `stock_is_checked_before_the_group_cooldown`,
   `apply_use_returns_the_spawn_effect_for_a_gadget_builder`,
   `an_activity_widget_answers_not_active`, `an_ability_group_generator_has_no_quick_use`,
+  `a_feather_or_trigger_quick_use_starts_its_group_and_asks_for_nothing`,
   `a_widget_with_no_known_kind_is_an_invalid_material`, `force_ignore_cd_needs_the_testing_node`,
   `a_detector_asks_for_the_gather_point_and_a_miss_uses_the_fail_cooldown`,
   `a_bag_use_places_the_anchor_point_at_the_avatar_whatever_the_request_says`,
@@ -749,7 +781,25 @@ Unit tests:
 - `handlers.rs`: `the_login_burst_sends_all_widget_data_and_fireworks_at_their_own_ranks`.
 - `persist.rs`: `widget_state_round_trips`, `fireworks_round_trip_under_their_own_tag`.
 - `fireworks.rs`: `reforming_replaces_only_that_fireworks_params`,
-  `launching_records_the_last_scheme`.
+  `launching_records_the_last_scheme`, `a_reform_inside_the_rows_ranges_is_kept_and_sent_back`,
+  `a_reform_off_the_row_fails`, `a_launch_keeps_its_scheme_and_sends_every_scheme`,
+  `a_launch_off_its_slots_stock_or_ranges_fails`.
+- `attach_group.rs`: `a_quick_use_toggles_the_second_group_on_and_off`,
+  `a_widget_that_waits_for_its_trigger_starts_no_group`,
+  `clearing_the_quick_use_slot_takes_an_attached_group_off_silently`,
+  `an_avatar_change_takes_the_group_off_unless_the_trigger_owns_it`,
+  `a_shared_cooldown_arms_the_capture_skill_and_answers_the_group`,
+  `an_extra_cooldown_needs_the_slotted_widget_its_shared_group_and_the_skill_type`,
+  `a_shared_group_on_a_widget_that_is_no_capture_widget_starts_but_fails`.
+- `weather_wizard.rs`: `slotting_the_wizard_sets_its_chain_level_and_sends_its_shield`,
+  `only_the_wizards_own_chain_moves_its_value`,
+  `entering_a_scene_without_the_wizard_or_its_chain_record_sets_nothing`.
+- `config.rs`: `an_attach_ability_group_row_carries_its_second_group_and_shared_group`.
+- 017 `excel/fireworks.rs`: `a_fireworks_row_reads_its_free_and_pinned_params`,
+  `a_launch_row_reads_the_dumps_interval_spelling`; `binout/widget.rs`:
+  `a_weather_wizard_row_reads_its_shield_max_and_chain_value`,
+  `an_attach_ability_group_row_reads_its_second_group_and_shared_group`.
+- Game `console/frontend.rs`: `help_lists_the_other_nodes_the_caller_holds`.
 
 In-game checks, recorded in the crate's `INDEX.md`:
 
@@ -799,9 +849,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] `config.rs`, `kind.rs`: tests, then implementation.
 - [x] `cooldown.rs`, `slot.rs`: tests, then implementation and their handlers (slots, the 7.2
   quick slot list, group cooldowns).
-- [ ] `WidgetUpdateExtraCDReq`: official needs the `ConfigWidgetUseAttachAbilityGroup` row's
+- [x] `WidgetUpdateExtraCDReq`: official needs the `ConfigWidgetUseAttachAbilityGroup` row's
   `sharedCdGroup` and the capture widget's skill flag, so it waits on the kind recovery and
   capture.
+  - [x] Built on official `doUpdateExtraCDGroup` with the skill flag saved; 7.2's capture nets
+    reach it once the `$type` recovery task names their kind.
 - [x] Stage 1: `use_plan.rs` for stage 1 kinds and `anchor.rs`; tests first; hand the seam
   handler list to the lead for 032.
 - [x] Stage 1: `GadgetCreator` (official `WidgetTeapotCreator` from `ConfigWidgetToyAdeptiAbode`,
@@ -838,10 +890,14 @@ In-game checks, recorded in the crate's `INDEX.md`:
   (`on_treasure_spots`) and the collector's own quick use.
 - [x] Stage 3: background toggle, `fireworks.rs` with its own tag (state, notifies), remote widget
   view event (`WidgetSlotsChanged`).
-- [ ] Stage 3: the attach ability group, attach ability trigger, feather and weather wizard uses,
+- [x] Stage 3: the attach ability group, attach ability trigger, feather and weather wizard uses,
   and `ReformFireworksReq` (official checks it against the fireworks excel tables, not loaded yet).
+  - [x] `LaunchFireworksReq` with its official checks, in the crate.
+  - [ ] An attach ability group's take-off when the widget is lost or the avatar enters a
+    vehicle, and the login re-add of a feather's, trigger's and weather wizard's group (with the
+    generator's, under the gadget life task).
 - [x] The crate checks `testing.widget.ignore_cd` (`cooldown::IGNORE_CD_NODE`).
-- [ ] Register `testing.widget.ignore_cd` in 034's node list (report to 034's owner).
+- [x] Register `testing.widget.ignore_cd` in 034's node list (report to 034's owner).
 - [x] `persist.rs` with a round trip; login notifies; in-game items; full gate.
 - [x] Add the retcodes used here to 003's `retcodes!` list.
 - [x] Register `PLUGIN` in the game's stock plugins behind the `feature-widget` Cargo feature.
@@ -939,3 +995,23 @@ None.
   `SetWidgetQuickSlotListReq` 7927 and `SetWidgetQuickSlotListRsp` 29311, all from the 7.2
   client, so the anchor op and the quick slot list handlers reach the 7.2 client. No code change
   here; the in-game checks are unticked in the protocol's `v72/INDEX.md`.
+- [11-22-2026] (19:23:55) On `feat/feature-widget-stage3`, not yet compiled: 017 loads
+  `FireworksExcelConfigData` and `FireworksLaunchExcelConfigData` into `WidgetTables` and reads the
+  attach ability group and weather wizard row fields; the crate answers `ReformFireworksReq`,
+  `LaunchFireworksReq` and `WidgetUpdateExtraCDReq` with their official checks, toggles the attach
+  ability group's second group (also for capture widgets, which extend it), carries the feather's
+  and attach ability trigger's group with the quick-use slot, and sets the weather wizard's chain
+  level through the new `WidgetEffect::SetTeamGlobalValue`; the seam runs that effect on the
+  player's team entity and routes `AvatarSwitched` and `TransferFinished`; `help` lists
+  `testing.widget.ignore_cd` under "other nodes". The tests were written before the code, but the
+  no-compile rule meant they were not seen failing on `todo!()`. Agent picks: a fireworks is a
+  material with a fireworks row (7.2's 18 rows are exactly its `MATERIAL_FIREWORKS` materials, and
+  017 has no such material type); a pack without `CONST_VALUE_FIREWORKS_LAUNCH_PARAM` refuses every
+  launch; `LaunchFireworksReq` is a crate handler, not the seam's, since official touches player
+  state only; the weather wizard sets the chain level (official `updateRelatedTeamEntitySgv`), not
+  the shield; `TransferFinished` stands for official `PostEnterSceneEvent`, so a same-scene
+  teleport refreshes it too; the seam keeps its own team entity lookup, since world-scene's is
+  crate-private; `help` lists only the other nodes the caller holds. 7.2 reach: only 220027 and
+  220029 to 220031 resolve to `AttachAbilityGroup`; the feather, trigger, weather wizard and
+  capture rows wait on the `$type` recovery task, and 220091 shares 220029's `$type` with no
+  legacy row, so it has no kind.

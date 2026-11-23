@@ -892,6 +892,21 @@ mod tests {
     }
 
     #[test]
+    fn a_book_reads_the_unlock_codex_op() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 100178, "itemUse": [{"useOp": "ITEM_USE_UNLOCK_CODEX",
+                "useParam": ["50001001", "", "", "", ""]}, {"useParam": ["", "", ""]},
+                {"useParam": ["", ""]}], "useOnGain": true}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.item_use.len(), 1);
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::UnlockCodex);
+        assert_eq!(row.item_use[0].use_param[0], "50001001");
+        assert!(row.use_on_gain);
+    }
+
+    #[test]
     fn dishes_read_the_relive_and_server_buff_ops() {
         let row: MaterialRow = serde_json::from_str(
             r#"{"id": 108005, "itemUse": [{"useOp": "ITEM_USE_RELIVE_AVATAR", "useParam": [""]},

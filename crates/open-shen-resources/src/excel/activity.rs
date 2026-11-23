@@ -28,6 +28,8 @@ const LUMINANCE_STAGE_EXCEL: &str =
     "ExcelBinOutput/LuminanceStoneChallengeStageExcelConfigData.json";
 const MIST_TRIAL_LEVEL_EXCEL: &str =
     "ExcelBinOutput/ActivityMistTrialLevelDataExcelConfigData.json";
+const SUMMER_TIME_FLOAT_SIGNAL_EXCEL: &str =
+    "ExcelBinOutput/ActivitySummerTimeFloatSignalExcelConfigData.json";
 
 macro_rules! new_activity_enum {
     (
@@ -372,6 +374,7 @@ impl Row for ActivityPushTipsRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct TreasureSeelieRegionRow {
     pub id: u32,
+    pub schedule_id: u32,
     pub open_day: u32,
     /// Scrambled in 7.2; 018 locates it.
     #[serde(alias = "BCOAHGHJBDM")]
@@ -496,6 +499,23 @@ impl Row for ActivityMistTrialLevelRow {
     }
 }
 
+/// `ActivitySummerTimeFloatSignalExcelConfigData`, one float signal of the summer time mist zones.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SummerTimeFloatSignalRow {
+    #[serde(rename = "Id")]
+    pub id: u32,
+    pub group_id: GroupId,
+}
+
+impl Row for SummerTimeFloatSignalRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `Area::Activity`; every file is optional, and a pack without them opens no activity.
 #[derive(Debug, Default)]
 pub struct ActivityTables {
@@ -512,6 +532,7 @@ pub struct ActivityTables {
     pub vintage_presents: Table<VintagePresentRow>,
     pub luminance_stages: Table<LuminanceStageRow>,
     pub mist_trial_levels: Table<ActivityMistTrialLevelRow>,
+    pub summer_time_float_signals: Table<SummerTimeFloatSignalRow>,
     pub effigy: EffigyTables,
     pub slab: SlabTables,
     pub char_amusement: CharAmusementTables,
@@ -535,6 +556,7 @@ impl ActivityTables {
             vintage_presents: table(pack, VINTAGE_PRESENT_EXCEL, &mut errors),
             luminance_stages: table(pack, LUMINANCE_STAGE_EXCEL, &mut errors),
             mist_trial_levels: table(pack, MIST_TRIAL_LEVEL_EXCEL, &mut errors),
+            summer_time_float_signals: table(pack, SUMMER_TIME_FLOAT_SIGNAL_EXCEL, &mut errors),
             effigy: EffigyTables::load(pack, &mut errors),
             slab: SlabTables::load(pack, &mut errors),
             char_amusement: CharAmusementTables::load(pack, &mut errors),
@@ -562,6 +584,7 @@ impl ActivityTables {
             self.vintage_presents.len(),
             self.luminance_stages.len(),
             self.mist_trial_levels.len(),
+            self.summer_time_float_signals.len(),
         ];
         counts.extend(self.effigy.row_counts());
         counts.extend(self.slab.row_counts());
@@ -678,7 +701,17 @@ mod tests {
         let row: TreasureSeelieRegionRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.chest_group_id, GroupId(133315072));
-        assert_eq!((row.id, row.open_day), (1, 1));
+        assert_eq!((row.id, row.schedule_id, row.open_day), (1, 5091001, 1));
+    }
+
+    #[test]
+    fn a_summer_time_float_signal_reads_its_capitalised_id_and_group() {
+        let json = r#"{"Id": 1, "configId": 71001, "groupId": 144004071, "mistZoneId": 1,
+            "vehicleConfigId": 71005, "vehicleGadgetId": 45001001}"#;
+
+        let row: SummerTimeFloatSignalRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.id, row.group_id), (1, GroupId(144004071)));
     }
 
     #[test]
