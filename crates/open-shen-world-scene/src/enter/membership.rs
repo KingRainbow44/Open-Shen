@@ -45,16 +45,21 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
         .get::<Entering>(player)
         .ok_or(SceneError::NotInScene(player))?;
     let dest = entering.dest;
-    world.entity_mut(player).remove::<Unentered>();
     let scene = get_or_spawn_scene(world, dest.scene_id)?;
     ensure_mp_level(world, scene)?;
+    let unentered = world.entity_mut(player).take::<Unentered>();
     for hook in world.resource::<InfoHooks>().joining.clone() {
         hook(world, player, dest.scene_id);
     }
-    match entering.origin.same_scene() {
-        SameScene::No => spawn_scene_team(world, player, scene, &dest)?,
-        SameScene::Yes => place_field_avatars(world, player, scene, &dest)?,
+    let placed = match entering.origin.same_scene() {
+        SameScene::No => spawn_scene_team(world, player, scene, &dest),
+        SameScene::Yes => place_field_avatars(world, player, scene, &dest),
+    };
+    // A refused join is retried, so the guest stays out of the count until one succeeds.
+    if let (Err(_), Some(unentered)) = (&placed, unentered) {
+        world.entity_mut(player).insert(unentered);
     }
+    placed?;
     resize_fields(world, scene);
     let before = world.get::<PlayerLocation>(player).copied();
     world

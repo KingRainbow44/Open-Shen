@@ -287,7 +287,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `grown_field` and `grow_field` (a field cut for co-op grows back once a player has left),
   `resized_field` and `resize_fields` (every other field in the scene cut to the player count on
   an entry), `Unentered` and `field_players` (the count every field size reads, a guest on its
-  way in left out until its `join_scene`).
+  way in left out until its `join_scene` succeeds), `field_players_counting` (that count with the
+  asking player itself counted, for its own share).
   - [ ] **In-game:** switch characters with the number keys ten times quickly; each switch shows
     the swap effect and the party bar highlights the new character every time.
   - [ ] **In-game:** change the party in the party setup screen; the field avatar becomes the

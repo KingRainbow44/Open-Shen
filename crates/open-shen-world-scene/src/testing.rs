@@ -683,6 +683,13 @@ impl Harness {
 
     /// A guest arriving at scene 3's born point with a two-avatar team, up to init finish.
     pub fn arrive_until_init(&mut self, uid: Uid) -> Entity {
+        let player = self.arrive(uid);
+        self.ready_and_init(uid);
+        player
+    }
+
+    /// A guest's arrival at scene 3's born point with a two-avatar team, nothing answered yet.
+    pub fn arrive(&mut self, uid: Uid) -> Entity {
         self.set_layout(SceneId(3), layout());
         self.give_team(uid);
         let player = self.player(uid);
@@ -693,7 +700,7 @@ impl Harness {
             reason: TransferReason::TeamJoin,
         };
         begin_arrival(&mut self.world, player, arrival).unwrap();
-        self.ready_and_init(uid);
+
         player
     }
 

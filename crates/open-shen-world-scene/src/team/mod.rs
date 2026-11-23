@@ -428,6 +428,7 @@ mod tests {
 
     use super::*;
     use crate::aoi::PlayerView;
+    use crate::ids::EntityIdAlloc;
     use crate::testing;
     use crate::world::{WorldMode, set_mode};
 
@@ -614,6 +615,26 @@ mod tests {
             field_players_counting(&harness.world, harness.player(harness.owner)),
             1
         );
+    }
+
+    #[test]
+    fn a_refused_scene_join_leaves_the_guest_unentered() {
+        let mut harness = testing::harness();
+        four_avatar_owner(&mut harness);
+        set_mode(&mut harness.world, WorldMode::Multi);
+        let guest = harness.add_player(Uid(20));
+        harness.world.entity_mut(guest).insert(Unentered);
+        harness.arrive(Uid(20));
+        let scene = harness.big_world();
+        harness
+            .world
+            .entity_mut(scene)
+            .insert(EntityIdAlloc::new(0));
+
+        let joined = crate::enter::membership::join_scene(&mut harness.world, guest);
+
+        assert!(joined.is_err());
+        assert!(harness.world.get::<Unentered>(guest).is_some());
     }
 
     #[test]
