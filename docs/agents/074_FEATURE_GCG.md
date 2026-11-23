@@ -360,9 +360,8 @@ NPC duel (world, boss, character, quest, guide levels):
 
 1. The 7.2 client first sends `GCGStartChallengeByCheckRewardReq` (7.2 834: `level_type` 8,
    `level_id` 9, `config_id` 13) and sends `GCGStartChallengeReq` (28796) only from the
-   exceeded-items dialog its reply opens. Base gives it command 1775; its 7.2 id and field
-   numbers come from the single-file export only, so it stays unmapped on 7.2 until they are
-   verified from the client (009 Inputs 1). `duel::on_start_by_check_reward`, as official
+   exceeded-items dialog its reply opens. Base gives it command 1775, 7.2 maps it to 834 (verified
+   from the 7.2 client, 009). `duel::on_start_by_check_reward`, as official
    `onGCGStartChallengeByCheckRewardReq`: guide, break and quest levels start at once; level 0
    answers `FAIL`; any other level first checks each reward of its unfinished challenges
    (`challenge::unfinished_rewards`, official `getUnfinishedChallengeRewardIdSet`) with 055's
@@ -370,7 +369,7 @@ NPC duel (world, boss, character, quest, guide levels):
    `GCG_CHALLENGE_FINISH` with the exceed notify off, since the reply's dialog shows it; the
    first refusal answers `GCGStartChallengeByCheckRewardRsp` with its retcode at once and starts
    nothing. The reply's `exceeded_item_list` and `exceeded_item_type_list` stay empty: 055 does
-   not hand back what it found, and neither has a 7.2 number. A reward id the pack lacks is
+   not hand back what it found (7.2 reads them at 3 and 6). A reward id the pack lacks is
    skipped, as the settle skips it (agent). Otherwise it starts as below, answered by
    `GCGStartChallengeByCheckRewardRsp` in step 4.
    `GCGStartChallengeReq { level_id, config_id, level_type }` (or `GCGTCInviteReq` for a tavern
@@ -527,7 +526,7 @@ Handled (`on_request` unless noted, so the response follows its notifies):
 | `GCGDSChangeCardFaceReq`, `GCGDSChangeCardBackReq`, `GCGDSChangeFieldReq` | matching `Rsp`; `GCGDSCardFaceUpdateNotify` |
 | `GCGDSTakeCardProficiencyRewardReq` | item grant notifies, then `Rsp` |
 | `GCGGrowthLevelTakeRewardReq` | item grant notifies, then `Rsp`; `GCGGrowthLevelRewardNotify` |
-| `GCGStartChallengeByCheckRewardReq` (`on_notify`; base 1775, unmapped on 7.2) | `GCGStartChallengeByCheckRewardRsp`: a refusal at once, else after multi, step 4 |
+| `GCGStartChallengeByCheckRewardReq` (`on_notify`; base 1775, 7.2 834) | `GCGStartChallengeByCheckRewardRsp`: a refusal at once, else after multi, step 4 |
 | `GCGStartChallengeReq`, `GCGTCInviteReq` (`on_notify`) | answered after multi, step 4 |
 | `GCGInitFinishReq` | `GCGInitFinishRsp` |
 | `GCGAskDuelReq`, `GCGBackToDuelReq` (`on_notify`) | multi's `GCGAskDuelRsp`, `GCGBackToDuelRsp`; a refusal at once |
@@ -657,8 +656,7 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [ ] **In-game:** edit a deck, save it, relog; the deck, its name, card back and field are as
   saved.
 - [ ] **In-game:** buy a card in the card shop; its count in the collection rises at once.
-- [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id and
-  `GCGSettleNotify` has a 7.2 command id, start a world NPC duel; the start screen shows both players, the duel table
+- [ ] **In-game:** start a world NPC duel; the start screen shows both players, the duel table
   loads, and a win shows the settle screen with the challenge rewards in the bag afterwards.
 - [ ] **In-game:** in the deck builder give a deck another card back and field, make another deck
   current and delete a third, then relog; every change is kept and the deleted deck's slot is
@@ -741,7 +739,7 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   and the GCG match `punishTimeList`; record how each was obtained.
 - [x] `duel.rs`: `GCGStartChallengeByCheckRewardReq` on base command 1775: the reward check of
   official `onGCGStartChallengeByCheckRewardReq`, the start, and its own reply.
-- [ ] Verify `GCGStartChallengeByCheckRewardReq`'s 7.2 id 834, its fields (`level_type` 8,
+- [x] Verify `GCGStartChallengeByCheckRewardReq`'s 7.2 id 834, its fields (`level_type` 8,
   `level_id` 9, `config_id` 13) and the reply's two exceeded lists from the 7.2 client (009
   Inputs 1: only the single-file export holds them), then map them in v72; record how each was
   obtained.
@@ -890,3 +888,15 @@ None.
   834 and its field numbers come only from the single-file export (009 Inputs 1), so 7.2 NPC
   duels still cannot start; the new task names the verification. `LinkState` transitions are
   pinned by two tests.
+- [11-23-2026] (05:17:01) Client recovery on `fix/proto-v72-client-recovered-ids`, static analysis
+  of the 7.2 client; evidence in `overrides.json`, golden tests in `v72/tests/golden.rs`.
+  `GCGStartChallengeByCheckRewardReq` is 834 (`level_type` 8, `level_id` 9, `config_id` 13): its
+  sender's callers pass the level's config, level and type, and the reply's handler sends 28796 from
+  its exceeded-items dialog with the values it kept. The reply (730) now carries
+  `exceeded_item_list` at 3 (item ids shown with the player's count) and `exceeded_item_type_list`
+  at 6 (item types 2 to 4, which pick the dialog's text). `GCGSettleNotify` is 2722 with
+  `win_controller_id` 6, `business_type` 8, `reason` 9, `is_win` 10 and `reward_item_list` 14, read
+  from the client's two settle handlers. Not mapped, so dropped on 7.2: the two challenge lists (3
+  and 12, not told apart: only the UI reads them), `game_id` (15 by elimination only) and the settle
+  detail oneof (four 7.2 message fields, two of one shape). With the 834 handler now on main, a 7.2
+  client's NPC duel request reaches it.
