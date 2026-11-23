@@ -4,6 +4,7 @@ mod ability;
 mod gallery;
 mod kinds;
 mod multistage;
+mod scene_play;
 mod seal;
 #[cfg(test)]
 mod testing;
@@ -38,6 +39,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
             gallery::install(lua, &lib)?;
             kinds::install(lua, &lib)?;
             multistage::install(lua, &lib)?;
+            scene_play::install(lua, &lib)?;
             seal::install(lua, &lib)?;
             tower_defense::install(lua, &lib)
         })

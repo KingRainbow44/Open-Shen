@@ -131,7 +131,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "AddRegionSearchProgress" Activity EXPLORATION Official M8 MinusOne;
     "AddRegionalPlayVarValue" Activity STUB Official M8 Zero;
     "AddSceneMultiStagePlayUidValue" Play PLAY Official M8 MinusOne;
-    "AddScenePlayBattleProgress" Play PLAY Official M8 Zero;
+    "AddScenePlayBattleProgress" Play PLAY Official M8 MinusOne;
     "AddSceneTag" Scene CORE Official M5 Zero;
     "AddTeamEntityGlobalFloatValue" Player ABILITY Official M3 Zero;
     "AddTeamServerGlobalValue" Player ABILITY Official M3 Zero;
@@ -190,7 +190,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "CreateMonsterFaceAvatar" Monster GADGET Official M2 Zero;
     "CreateMonsterWithGlobalValue" Monster GADGET Official M3 Zero;
     "CreateMonstersFromMonsterPool" Activity STUB Official M8 Zero;
-    "CreateScenePlayGeneralRewardGadget" Play PLAY Official M8 Zero;
+    "CreateScenePlayGeneralRewardGadget" Play PLAY Official M8 MinusOne;
     "CreateTreasureMapSpotRewardGadget" Activity STUB Official M8 Zero;
     "CreateVariable" Group CORE Reference M8 Zero;
     "CreateVehicle" Gadget GADGET Official M8 Zero;
@@ -228,7 +228,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "ExecuteGroupLua" Group CORE Official M2 Zero;
     "ExpeditionChallengeEnterRegion" Activity ACTIVITY Official M8 MinusOne;
     "FailMistTrialDungeonChallenge" Activity ACTIVITY Official M8 MinusOne;
-    "FailScenePlayBattle" Play PLAY Official M8 Zero;
+    "FailScenePlayBattle" Play PLAY Official M8 MinusOne;
     "FinishExpeditionChallenge" Activity ACTIVITY Official M8 MinusOne;
     "FinishFindHilichurlLevel" Activity STUB Official M8 Zero;
     "FinishFleurFairGalleryStageByUid" Play PLAY Official M8 Zero;
@@ -361,11 +361,11 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetRotationByEntityId" Entity CORE Official M2 ZeroVector;
     "GetSceneMultiStagePlayUidValue" Play PLAY Official M8 Zero;
     "GetSceneOwnerUid" Scene CORE Official M2 MinusOne;
-    "GetScenePlayBattleHostUid" Play PLAY Official M8 MinusOne;
+    "GetScenePlayBattleHostUid" Play PLAY Official M8 Zero;
     "GetScenePlayBattleProgress" Play PLAY Official M8 MinusOne;
     "GetScenePlayBattleStage" Play PLAY Official M8 MinusOne;
     "GetScenePlayBattleStageBeginProgress" Play PLAY Official M8 MinusOne;
-    "GetScenePlayBattleType" Play PLAY Official M8 MinusOne;
+    "GetScenePlayBattleType" Play PLAY Official M8 Zero;
     "GetScenePlayBattleUidValue" Play PLAY Official M8 MinusOne;
     "GetSceneTimeSeconds" Scene CORE Official M2 MinusOne;
     "GetSceneUidList" Scene CORE Official M2 EmptyTable;
@@ -433,7 +433,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "PauseTimeAxis" Group CORE Official M2 Zero;
     "PlayCutScene" Scene CORE Official M5 Zero;
     "PlayCutSceneWithParam" Scene CORE Official M5 Zero;
-    "PrestartScenePlayBattle" Play PLAY Official M8 Zero;
+    "PrestartScenePlayBattle" Play PLAY Official M8 MinusOne;
     "PrintContextLog" Log CORE Official M2 Zero;
     "PrintGroupWarning" Log CORE Official M2 Zero;
     "PrintLog" Log CORE Official M2 Zero;
@@ -451,7 +451,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "ResumeAutoPoolMonsterTide" Monster GADGET Official M3 Zero;
     "RevertPlayerRegionVision" Player CORE Official M6 Zero;
     "RevokePlayerShowTemplateReminder" Scene CORE Official M2 Zero;
-    "ScenePlayBattleUidOp" Play PLAY Official M8 Zero;
+    "ScenePlayBattleUidOp" Play PLAY Official M8 MinusOne;
     "ScenePlaySound" Scene CORE Official M2 Zero;
     "SendServerMessageByLuaKey" Player CORE Official M2 Zero;
     "SetBlossomScheduleStateByGroupId" Activity EXPLORATION Official M8 Zero;
@@ -507,8 +507,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetSceneMultiStagePlayUidValue" Play PLAY Official M8 MinusOne;
     "SetSceneMultiStagePlayValue" Play PLAY Official M8 MinusOne;
     "SetSceneMultiStagePlayValues" Play PLAY Official M8 MinusOne;
-    "SetScenePlayBattlePlayTeamEntityGadgetId" Play PLAY Official M8 Zero;
-    "SetScenePlayBattleUidValue" Play PLAY Official M8 Zero;
+    "SetScenePlayBattlePlayTeamEntityGadgetId" Play PLAY Official M8 MinusOne;
+    "SetScenePlayBattleUidValue" Play PLAY Official M8 MinusOne;
     "SetTeamEntityGlobalFloatValue" Player ABILITY Official M3 Zero;
     "SetTeamServerGlobalValue" Player ABILITY Official M3 Zero;
     "SetVariableValue" Group CORE Reference M8 Zero;
