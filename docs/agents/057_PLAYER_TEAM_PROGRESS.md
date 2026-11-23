@@ -346,13 +346,14 @@ pub fn set_force(world: &mut World, player: Entity, scene: SceneId, force: u32,
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct UnlockCount { pub points: u32, pub areas: u32 }
-/// Unlocks `scene`, every point of its point config and every area those points open; one
-/// notify of each kind. For 034's `unlockmap`.
+/// Unlocks `scene`, every point of its point config but the doors a quest owns, and every area
+/// those points open; one notify of each kind. For 034's `unlockmap`.
 pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> UnlockCount;
-/// Drops the unlock records of `points`, back to the config's lock, with one notify of the
-/// list; Err names a point with no config or one the config opens. For 034's `lockpoint`.
+/// Drops the unlock records of `points` (repeats count once), back to the config's lock, with
+/// one notify of the list; Ok counts the records dropped, Err names a point with no config or
+/// one the config opens. For 034's `lockpoint`.
 pub fn relock_points(world: &mut World, player: Entity, scene: SceneId, points: &[PointId])
-    -> Result<(), PointId>;
+    -> Result<usize, PointId>;
 ```
 
 - `record_point` is called by 032 once world-scene checked the player is near the point
@@ -377,19 +378,30 @@ pub fn relock_points(world: &mut World, player: Entity, scene: SceneId, points: 
   and `SceneUnlocked`, `PointUnlocked` and `AreaUnlocked` for what changed, so a few thousand
   points cost two notifies. It also takes the points marked `forbidSimpleUnlock` (238 in scene 3
   on 7.2), which Starlight's default unlock skips, because the human asked for every waypoint.
-  It leaves out a plot door: a `DungeonEntry` whose `dungeonIds` are all `DUNGEON_PLOT` rows and
-  which has no `dungeonRandomList` (scene 3's 113, 262 and 1862 at the Fatui hideout). Official
-  `unlockAllPointByGm` unlocks those too, and the 7.2 client then offers every story quest's
-  domain at that door (the human entered Eula's 1116 there out of order). No plot door in 7.2 is
-  opened by a quest without a later `LOCK_POINT`, so leaving them out loses nothing a quest
-  keeps. Quest execs still open them through `unlock_point`.
+  It leaves out the doors a quest owns: a `DungeonEntry` with `dungeonIds` and no
+  `dungeonRandomList` that some step's begin, finish or fail exec `QUEST_EXEC_LOCK_POINT`s, or
+  whose every dungeon is a story one (`DungeonRow::is_story`: `DUNGEON_BIGWORLD_MIRROR` or a
+  type naming `PLOT` or `QUEST`) or the dungeon of some step's `QUEST_CONTENT_ENTER_DUNGEON`
+  finish cond. Resources' `QuestTables::locks_point` and `enters_dungeon` index both at load. On
+  7.2 that is 335 doors in 62 scenes, 221 of them in scene 3: the Fatui hideout's 113, 262 and
+  1862, the mirror doors such as 1307 (dungeon 1213, opened by 500103 and locked by 500119),
+  the `DUNGEON_SORUSH_PLOT`, `*_QUEST` and Golden Apple `DUNGEON_DREAMLAND` doors. A door that
+  also lists an open-world dungeon (`[PLOT, FIGHT]`) stays in. Official `unlockAllPointByGm`
+  unlocks all of them, and the 7.2 client then offers every story quest's domain at that door
+  (the human entered Eula's 1116 there out of order). Leaving one out only means it waits for
+  its quest: quest execs still open it through `unlock_point`, and a few (a mirror door and
+  Imaginarium Theater's rest door among them) stay open after their quest as official leaves
+  them.
 - `relock_points` is the console's repair for an account `unlockmap` already reached: it only
   removes the points from `points`, so `is_point_unlocked` falls back to the config flag, and
-  sends their ids in `locked_point_list` so the client drops them before the next login. It
-  does not add them to `locked_points`, as official `lockPoint` does: 262 has no quest
+  sends their ids, each once, in `locked_point_list` so the client drops them before the next
+  login. Ok counts the unlock records it dropped, so a point never unlocked counts 0. It does
+  not add them to `locked_points`, as official `lockPoint` does: 262 has no quest
   `UNLOCK_POINT` and no script unlock, so the client presumably shows it from Eula's running
   `ENTER_DUNGEON` step (1012204), and whether a locked point would still show there is a client
-  question.
+  question. Point 113 is opened by 37706 and locked for good by 2010151, so it belongs in the
+  repair unless 37706 is finished and 2010151 is not; once 2010151 is done no step enters 1009
+  any more, so the config lock shows the same as official's permanent one.
 - Scene 3 (Teyvat) is unlocked on first login (agent; every other scene unlocks through quests).
 - Teleport (`SceneTransToPointReq`, `PersonalSceneJumpReq`) is 032's: it checks
   `is_point_unlocked` and pushes `TransferPlayer` with `TransferDest::Point`.
@@ -694,7 +706,8 @@ Rows for 017, named in the 7.2 dump unless marked:
   `set_force_twice_with_one_state_emits_once`, `unhide_points_mirror_unlocked_points`,
   `unlock_all_includes_forbid_simple_unlock_points`, `unlock_all_sends_points_before_areas`,
   `unlock_all_leaves_a_door_listing_only_plot_dungeons_to_its_quest`,
-  `relock_points_drops_the_unlocks_and_announces_the_list_once`,
+  `a_quest_door_is_one_a_step_locks_or_whose_every_dungeon_is_story_or_a_step_goal`,
+  `relock_points_counts_the_dropped_unlocks_and_announces_each_point_once`,
   `relock_points_changes_nothing_for_an_unknown_point_or_one_open_from_the_start`.
 - `scene_progress/map_area.rs`: `open_all_opens_every_row_with_one_notify`.
 - `scene_progress/marks.rs`: `a_mark_name_over_one_hundred_chars_is_refused`,
@@ -816,6 +829,9 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 - [ ] Persist entries with golden tests; record the in-game items; run the full gate.
 - [x] `scene_progress/mod.rs`: `unlock_all` leaves plot doors out; `relock_points` for 034's
   `lockpoint`.
+- [x] `scene_progress/mod.rs`: `unlock_all` leaves every quest door out (a step locks it, or each
+  dungeon is a story one or a step's `ENTER_DUNGEON` goal); `relock_points` dedupes and counts
+  the records it drops.
 
 ## Open questions
 
@@ -1245,3 +1261,11 @@ None.
   Which title reads "Continue infiltrating" is in the 7.2 client's text table, not recovered.
   Tests seen failing on `todo!()` stubs, then passing; full gate green; in-game check added
   unticked on the scene progress index, not run.
+- [11-22-2026] (21:45:00) Review fixes on `fix/player-core-plot-door-review`: `unlock_all` now
+  leaves out every door a quest owns (a step `LOCK_POINT`s it, or each dungeon is a story type or
+  a step's `ENTER_DUNGEON` goal; 335 doors on 7.2, up from 204 plot-only ones), over resources'
+  new `QuestTables::locks_point`, `enters_dungeon` and `DungeonRow::is_story`; `relock_points`
+  lists each point once and returns the count of records it dropped. The 113 repair rule and a
+  mirror door check are on the indexes. New tests seen failing on `todo!()` stubs, then passing;
+  fmt and clippy green; workspace tests green but `the_real_pack_vision_rows_match_the_seed` (the
+  real pack's vision overlay, untouched here). In-game checks unticked, not run.
