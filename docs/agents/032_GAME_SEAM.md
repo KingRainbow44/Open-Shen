@@ -2000,3 +2000,8 @@ None.
 - [11-22-2026] (16:17:49) The `QuestStateChanged` entry names the world-dungeon `pass_input` route
   that `seam/dungeon.rs` registers with world-dungeon and player-quest (merge of
   `fix/game-dungeon-quest-pass`). Docs only.
+- [11-22-2026] (23:36:15) From 050 (`feat/world-dungeon-candidate-team-entry`): `seam/dungeon.rs`
+  locks each candidate team member on its way into the dungeon to world-dungeon's
+  `chosen_avatars` through player-core's quest team lock (a held quest lock is kept, as in
+  `tower.rs`), and its `DungeonLeft` route unlocks it. Wiring; in-game checks on world-dungeon's
+  `candidate.rs` entry, unticked.
