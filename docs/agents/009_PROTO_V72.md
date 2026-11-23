@@ -2030,3 +2030,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
     change; left out of the commits. Gap summary: 1329 of 1780 base commands have a 7.2 cmd id;
     1099 base fields absent.
+- [11-23-2026] (13:19:56) Batch 6 addition from the in-game lead's logged packets: the 7.2 client
+  sends `HomeGetArrangementInfoReq` as 28756 with `scene_id_list` packed at 3; the cmd id getter,
+  the list codec's tag (0x1A) and a sender that adds two scene ids confirm it. Its reply was
+  already 8885. Gap summary: 1330 of 1780 base commands have a 7.2 cmd id. Golden test seen
+  failing first; the in-game check is recorded in the v72 `INDEX.md`, not run.

@@ -1223,3 +1223,6 @@ None.
   recovered:
   `HomeGetArrangementInfoReq`, `HomeLimitedShopGoodsListReq`, `HomePlantSeedRsp`,
   `HomeSceneInitFinishReq`. The in-game checks are recorded in the v72 `INDEX.md`, not run.
+- [11-23-2026] (13:19:56) Client recovery batch 6 (009): `HomeGetArrangementInfoReq` is 7.2 28756
+  with `scene_id_list` at 3, so a 7.2 client's edit mode request reaches `on_get_arrangement`
+  (reply 8885). The in-game check is recorded in the v72 `INDEX.md`, not run.

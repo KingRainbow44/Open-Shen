@@ -15,7 +15,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 
 # Agent - Message Catalogue
 
-Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1188 rows over 1121 distinct messages: 914 mapped, 56 partial, 151 missing for 7.2, counting the rows the sixth client batch added or changed.
+Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1188 rows over 1121 distinct messages: 915 mapped, 56 partial, 150 missing for 7.2, counting the rows the sixth client batch added or changed.
 
 ## How to use
 
@@ -84,7 +84,7 @@ Recovering the next message mechanically:
 | [open-shen-world-combat](#open-shen-world-combat) | 38 | 37 | 1 | 0 |
 | [open-shen-world-dungeon](#open-shen-world-dungeon) | 36 | 33 | 2 | 1 |
 | [open-shen-world-play](#open-shen-world-play) | 21 | 13 | 1 | 7 |
-| [open-shen-world-home](#open-shen-world-home) | 26 | 24 | 1 | 1 |
+| [open-shen-world-home](#open-shen-world-home) | 26 | 25 | 1 | 0 |
 | [open-shen-feature-home](#open-shen-feature-home) | 44 | 34 | 3 | 7 |
 | [open-shen-feature-tower](#open-shen-feature-tower) | 17 | 17 | 0 | 0 |
 | [open-shen-feature-exploration](#open-shen-feature-exploration) | 69 | 66 | 3 | 0 |
@@ -98,8 +98,8 @@ Recovering the next message mechanically:
 | [open-shen-feature-social](#open-shen-feature-social) | 46 | 46 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 30 | 4 | 0 |
-| **All rows** | 1188 | 970 | 66 | 152 |
-| **Distinct messages** | 1121 | 914 | 56 | 151 |
+| **All rows** | 1188 | 971 | 66 | 151 |
+| **Distinct messages** | 1121 | 915 | 56 | 150 |
 
 ## open-shen-game
 
@@ -1307,7 +1307,7 @@ Folder `crates/open-shen-world-home`. The home world: arrangement, comfort, plan
 | `HomePreChangeEditModeNotify` | S->C | 9102 | is_enter_edit_mode | mapped | id and fields: dump name | `src/edit.rs` `change_edit_mode` |
 | `HomeEnterEditModeFinishReq` | C->S | 7167 | none | mapped | id: cmd id getter | `src/handlers.rs` `on_enter_edit_mode_finish` |
 | `HomeEnterEditModeFinishRsp` | S->C | 7570 | retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_enter_edit_mode_finish` |
-| `HomeGetArrangementInfoReq` | C->S | none | scene_id_list* | missing | no 7.2 type paired with this name; plan 052 lists the handler; its Rsp is mapped (8885) | `src/handlers.rs` `on_get_arrangement` |
+| `HomeGetArrangementInfoReq` | C->S | 28756 | scene_id_list | mapped | id: cmd id getter, logged packets; fields: list codec tag (scene_id_list 3) | `src/handlers.rs` `on_get_arrangement` |
 | `HomeGetArrangementInfoRsp` | S->C | 8885 | scene_arrangement_info_list, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_get_arrangement` |
 | `HomeSceneJumpReq` | C->S | 25477 | is_enter_room_scene | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS, field shape (is_enter_room_scene) | `src/handlers.rs` `on_scene_jump` |
 | `HomeSceneJumpRsp` | S->C | 6728 | is_enter_room_scene, retcode | mapped | id: cmd id getter; fields: dump name (retcode), field shape (is_enter_room_scene, the obfuscated name of the Req's) | `src/handlers.rs` `on_scene_jump` |
@@ -1887,7 +1887,7 @@ Missing or partial messages across every component, the ones a player hits in no
 ### Home editing and the realm
 
 13. `HomeSceneInitFinishReq`, `HomeLimitedShopGoodsListReq`, `HomePlantSeedRsp` (game, world-home): no 7.2 id. The seam answers home init and resends plants, custom furniture and frames after it, but the 7.2 client cannot send the init or the limited shop list request; sowing arrives (`HomePlantSeedReq`, 20900) and gets no reply.
-14. `HomeGetArrangementInfoReq`, `HomeTransferReq` (world-home): no arrangement query (no 7.2 id), and no teleport to the main house: the transfer request (20057) maps only the guid, not its two flags. `HomeSceneJumpRsp` (6728) was recovered in the sixth client batch.
+14. `HomeTransferReq` (world-home): no teleport to the main house: the transfer request (20057) maps only the guid, not its two flags. `HomeSceneJumpRsp` (6728) and `HomeGetArrangementInfoReq` (28756) were recovered in the sixth client batch.
 15. `TryEnterHomeReq` (feature-home): `is_transfer_to_main_house` and `is_transfer_to_safe_point` are unmapped, so a 7.2 entry is only the default or a point entry.
 16. `FurnitureMakeReq`, `TakeFurnitureMakeRsp` (feature-home): the making page cannot load its slots (no 7.2 id); start and take arrive, but the take reply lacks `output_item_list` and `return_item_list`.
 17. `HomeResourceTakeHomeCoinReq`, `HomeResourceTakeFetterExpReq` and their Rsps (feature-home): no 7.2 id: realm currency and companion trust cannot be taken; `HomeResourceNotify` still shows the amounts.
