@@ -1585,3 +1585,5 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   answers game and `setting.put` game too, for the `clock/<region>` key family (034's `time`, 035's
   router in the game, 030's follower). A game could already set any account's permissions, so
   this widens nothing an attacker on the broker lacks (agent).
+- [11-23-2026] (13:09:19) Built on `feat/game-admin-clock-and-gm-commands`: the game's
+  `setting.list` and `setting.put` grants in `broker.rs`; gate green.
