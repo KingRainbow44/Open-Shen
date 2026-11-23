@@ -285,6 +285,11 @@ pub enum TransferStart { Started(EnterToken), OtherWorld }
 pub fn can_transfer(world: &World, player: Entity) -> Result<(), Retcode>;
 pub fn begin_transfer(world: &mut World, player: Entity, dest: TransferDest,
     reason: TransferReason) -> Result<TransferStart, Retcode>;
+/// `can_transfer`, except an entry whose notify the client has not answered yet does not count.
+pub fn can_transfer_replacing(world: &World, player: Entity) -> Result<(), Retcode>;
+/// Official `beginEnterScene` only warns about an unfinished entry; an unanswered one is replaced.
+pub fn begin_transfer_replacing(world: &mut World, player: Entity, dest: TransferDest,
+    reason: TransferReason) -> Result<TransferStart, Retcode>;
 
 pub struct LoginEnter { pub kind: LoginEnterKind }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum LoginEnterKind { Fresh, Relogin }
@@ -325,6 +330,13 @@ pub fn set_return_location(world: &mut World, player: Entity, scene_id: SceneId,
 4. Insert `Entering { state: Notified, token, .. }` with `Origin::InWorld` from
    `ScenePresence` and `PlayerLocation`.
 5. Push `PlayerEnterSceneNotify` to the player.
+
+`begin_transfer_replacing` is for callers whose official path reaches `beginEnterScene` without
+an `isInTransfer` check (050's dungeon entry, official `enterDungeon`). An `Entering` still in
+`Notified` (the client never answered the notify) is taken off, `begin_transfer` runs, and on
+success the old destination scene goes under the `WhileOccupied` rule below; a refusal puts the
+old entry back. Any later state, or `LeavingWorld`, is still `IN_TRANSFER`: past `Ready` the
+player has already left its old scene, which a replacement would have to undo.
 
 `begin_login_enter` and `begin_arrival` skip step 1 (the player is in no scene yet) and use
 `Origin::Login` or `Origin::Arrival`; `begin_login_enter` resolves `Resume`. A player who has
@@ -1282,3 +1294,13 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   scene team or field spawn fails (`a_refused_scene_join_leaves_the_guest_unentered`, seen
   failing first); `field_players_counting` for a player's own share (033's seam); and
   `a_guest_that_leaves_before_its_scene_join_cuts_no_field` pins the early leave. Not run in-game.
+- [11-23-2026] (05:42:19) M7 exit fix (`fix/game-m6-m7-exit-findings`): the 7.2 client sits on
+  the match host's jump in place (`HostFromSingleToMp`) while its domain panel is open, so the
+  host's start was refused `IN_TRANSFER`. Official 3.4 `beginEnterScene` only warns "with last one
+  not finish" and gives the new entry `old token + 100`; `jumpInplace` itself skips mid-entry and
+  nothing times a transfer out. New `can_transfer_replacing` and `begin_transfer_replacing`
+  replace an entry still `Notified`; every other caller keeps `can_transfer`. Tests against
+  `todo!()` stubs: `a_replacing_transfer_takes_over_an_unanswered_jump_in_place`,
+  `an_answered_entry_still_holds_off_a_replacing_transfer`,
+  `a_refused_replacing_transfer_keeps_the_unanswered_entry`. Agent pick: only the unanswered
+  state is replaced, not `Ready` and later, as above. Not run in-game.

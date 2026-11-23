@@ -174,7 +174,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     waypoint is usable from the map at once.
 - `src/enter/state.rs`: `EnterToken`, `EnterState`, `EnterStep`, `advance`, `EnterError`.
 - `src/enter/transfer.rs`: `Entering`, `LeavingWorld`, `begin_transfer` (`FAIL` once an
-  `InfoHooks::may_enter` hook refuses the destination scene), `begin_login_enter`,
+  `InfoHooks::may_enter` hook refuses the destination scene), `can_transfer_replacing` and
+  `begin_transfer_replacing` (an entry whose notify the client never answered is replaced, a
+  refusal keeps it), `begin_login_enter`,
   `begin_arrival`, `jump_in_place`, the transfer guards, `set_return_location`.
   - [ ] **In-game:** a guest joins a host standing in the open world; the host's screen shows a
     short loading screen and the host stays on the same spot facing the same way afterwards

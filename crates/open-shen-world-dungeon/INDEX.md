@@ -47,7 +47,7 @@ settle and its countdown.
   `SettleCountdowns`, `ReviveRule` (one shared pool, absent is 0), `StatueDef`, `SettleShow`,
   official `isSpecialReplayDungeon`.
 - `src/enter.rs`: `EnterPlan` (with an optional arrival pos and rot), `check_enter` (official `enterDungeon`'s world checks: the
-  creator's own world, plot dungeons alone, `isCanMulEnter`, no entry into a settled run),
+  creator's own world, an entry still unanswered replaced rather than refused, plot dungeons alone, `isCanMulEnter`, no entry into a settled run),
   `enter` (the row's type as world-group's `SceneDungeonType` on the scene; the requester
   transfers first and its refusal fails the entry, a later member's is skipped), `quit` (a lone player's running instance is cancelled first, failed on giving up;
   a won single-player run with a `passJumpDungeon` enters that dungeon instead, official `quitToOtherScene`),
@@ -68,6 +68,11 @@ settle and its countdown.
   - [ ] **In-game:** Quest 394: `quest accept 39401 --force @uid`, enter dungeon 2001 at
     `tp 2658 301 123 3`, `killall all`; the client loads straight into dungeon 2002 (39404
     finishes) without returning to Teyvat.
+  - [ ] **In-game:** with two 7.2 clients, A opens Domain 5008's panel at point 42 and starts
+    co-op matching, B matches and confirms (A's jump in place goes out while A's panel is open),
+    A forms the team, invites B, B accepts, swaps an avatar and readies, and A presses Start
+    without closing the panel first; both load into the domain on the first press, with no
+    `Retcode(170)` in the game log, and B fields the swapped avatar.
 - `src/entry.rs`: Official `getDungeonEntryPointInfo`: `entrance_list` (the live quest
   dungeons by start time, the first recommended, then the point part without them) for the game
   seam's `DungeonEntryInfoReq`, `quest_dungeons` (official `findDungeonQuestConfigMap` over the

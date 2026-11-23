@@ -9,8 +9,10 @@ Files the servers and their deployments read at run time: config, keys, compose 
 ---
 
 - `Caddyfile`: The HTTP origin of the dev and deployment stacks: dispatch's paths to
-  `dispatch:8081`, the rest to `sdk:8080`, `CF-Connecting-IP` stripped; `SITE_ADDRESS` picks the
-  address.
+  `dispatch:8081`, the rest to `sdk:8080`, `CF-Connecting-IP` stripped, `x-rpc-device_id` let
+  through Caddy 2.11's underscore header filter; `SITE_ADDRESS` picks the address.
+  - [ ] **In-game:** with the dev stack up, point the patched client at `http://127.0.0.1:8080`
+    and log in with an account password; the login passes instead of failing with -3001.
 - `Dockerfile`: One image with every `open-shen*` binary, the committed keys as its default
   `keys_dir`, `OPEN_SHEN_CONFIG=/etc/open-shen/open-shen.toml`, no entrypoint; `/data`,
   `/run/open-shen` and `/admin-tls` belong to its uid 10001 user.

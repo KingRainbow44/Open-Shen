@@ -21,6 +21,10 @@ the new-mail badge, the first-login mails and the bag overflow mails.
   - [ ] **In-game:** delete all read mails with the batch delete button; mails with unclaimed items
     and starred mails stay.
   - [ ] **In-game:** star a mail, relog, open the mailbox; the star is still there.
+  - [ ] **In-game:** with two 7.2 clients on two game servers, A sends B a mail with an item
+    from Server chat (`mail Hello FromA 202:100 @<B>`); B opens the mailbox without a relog and
+    the mail is listed (`GetAllMailNotify` answered by `GetAllMailResultNotify` page 1 of 1),
+    not stuck on "Receiving Mail".
 - `src/intent.rs`: The multi intents `FetchMailbox`, `UpdateMails`, `ClaimMails` and `MailOp`.
 - `src/lib.rs`: `PLUGIN` (`feature-mail`).
 - `src/reply.rs`: Multi's answers back on the world task: `on_mailbox_fetched` (drops an older

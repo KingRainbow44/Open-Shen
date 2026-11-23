@@ -385,6 +385,17 @@ In-game checks, on `crates/open-shen-feature-mail/INDEX.md` (the two bag overflo
 - [x] `SendMail` in `offline_op.proto` with its golden test; the durable path in the glue and
   the `SendMail` handoff in the run, tests first.
 - [x] Create `crates/open-shen-feature-mail/INDEX.md` with the in-game items; full gate.
+- [x] 7.2 mailbox open (M6 exit run): `GetAllMailNotify` on 8992 (`is_collected` at 1) and
+  `GetAllMailResultNotify`'s `total_page_count` at 4 and `page_index` at 14, in the protocol's v72
+  overrides. The handlers already answered the paged form.
+- [ ] 7.2 client recovery: `ClientNewMailNotify` (1412) holds a uint32 at 14, a bool at 7 and a
+  uint32 at 13, and nothing says which count is which, so v72 sends it empty and the mail icon
+  never shows a badge. Needs a static read of the 7.2 client's consumer, or a runtime check with
+  two different counts.
+- [ ] 7.2 client recovery: `GetMailItemReq`, `DelMailReq` and `ReadMailNotify` have no 7.2 cmd
+  id. The 7.2 dump holds three commands with one repeated uint32 under `mail_id_list`'s
+  obfuscated name, 24171 (at 7), 29775 (at 15) and 6678 (at 6); the gate's undecodable-packet
+  line on a claim, a delete and a read names which is which.
 
 ## Open questions
 
@@ -438,3 +449,12 @@ None.
   still make a repeated first login's mails `DUPLICATE`. Admin and global mails carry at most 20
   items (official muip); the game's mails keep 50. A delivered global mail expires at its window's
   end (built before, official `expire_time`).
+- [11-23-2026] (05:42:19) M6 exit run fix (`fix/game-m6-m7-exit-findings`): the 7.2 client opens
+  the mailbox with cmd 8992, an empty body, then 0801; the 7.2 dump's 8992 holds one bool at 1
+  under the obfuscated name of `GetAllMailResultNotify.is_collected`, and AstaPS names it
+  `GetAllMailNotify`. Mapped in the protocol's v72 overrides with the result's page fields (the
+  7.2 dump's offsets match the 7.0 layout Starlight V70 names), golden tests added. No change here:
+  official 3.4 `sendGetAllMailResultNotifyToClient` pages from 1, as `reply.rs` does. The badge:
+  `MailChangeNotify` and `ClientNewMailNotify` reached B, but v72 maps no field of the latter, so
+  the client read zero counts; which uint32 is which is not recovered (task box above). The claim
+  still waits on `GetMailItemReq`'s 7.2 cmd id (task box above). Not run in-game.

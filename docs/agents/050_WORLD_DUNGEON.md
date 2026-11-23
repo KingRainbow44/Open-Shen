@@ -1650,3 +1650,19 @@ None.
   Tests seen failing on `todo!()` and empty stubs first. Not built, new task box: the combat end
   (no combat end list, 7.2 `CombatEndType` values not recovered). Gate: fmt, workspace clippy and
   the touched crates' tests passed. In-game check for the second half's skill ban added, not run.
+- [11-23-2026] (05:42:19) M7 exit run fixes (`fix/game-m6-m7-exit-findings`). The first start was
+  refused 170: becoming match host sent A the jump in place, which the 7.2 client leaves
+  unanswered while its domain panel is open. Official 3.4 `onPlayerEnterDungeonReq` and
+  `enterDungeon` never check `isInTransfer`, and `beginEnterScene` replaces an unfinished entry
+  with a warning, so `check_enter` now asks 041's `can_transfer_replacing` and `enter_one` uses
+  `begin_transfer_replacing`: an entry still unanswered is replaced, one past `Ready` still
+  refuses `IN_TRANSFER`. Quit and restart keep `can_transfer`; a won run's pass jump goes through
+  `enter`, so it replaces too, as official `quitToOtherScene` (it skips only a timed-out quit
+  mid-transfer), and `a_refused_jump_keeps_the_player_on_the_old_instance` now refuses through an
+  answered entry. Tests against `todo!()` stubs:
+  `an_unanswered_jump_in_place_does_not_hold_off_a_dungeon_entry`,
+  `an_answered_jump_in_place_still_holds_off_a_dungeon_entry`. B's panel swap not carried into
+  the second team is official: `setPlayerAvatarVec` changes only that team's slots, and a new
+  team fills from the current avatar, the scene team and the personal team
+  (`getPlayerCandidateAvatar`), so no change; with the first start passing, the swap is fielded
+  through `lock_chosen`. In-game check for M7 step 8 added on `enter.rs`, not run.
