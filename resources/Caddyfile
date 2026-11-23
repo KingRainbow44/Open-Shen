@@ -1,3 +1,10 @@
+{
+    servers {
+        # Caddy 2.11 drops request headers holding an underscore unless they are listed here.
+        expected_underscore_headers x-rpc-device_id
+    }
+}
+
 {$SITE_ADDRESS} {
     request_header -CF-Connecting-IP
     @dispatch path /query_region_list /query_cur_region /query_cur_region/* /query_security_file

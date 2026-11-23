@@ -332,6 +332,12 @@ fn the_caddyfile_strips_cf_connecting_ip() {
 }
 
 #[test]
+fn the_caddyfile_lets_the_device_id_header_through() {
+    let allow = "expected_underscore_headers x-rpc-device_id";
+    assert!(CADDYFILE.lines().any(|line| line.trim() == allow));
+}
+
+#[test]
 fn stop_grace_period_exceeds_the_shutdown_bounds() {
     for (name, compose, config) in COMPOSE_FILES {
         let graces = grace_periods(compose);
