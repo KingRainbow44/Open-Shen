@@ -205,6 +205,7 @@ fn banner(id: u32, gacha_type: GachaType, pool_id: u32, prob_rule_id: u32) -> Ga
         title_textmap: format!("UI_GACHA_SHOW_PANEL_A{id}_TITLE"),
         record_url: "http://localhost:8080/gacha/record?s={schedule}&t={type}".to_owned(),
         prob_url: "http://localhost:8080/gacha/details?banner={banner}".to_owned(),
+        permanent_schedule_id: None,
     }
 }
 

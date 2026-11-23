@@ -190,9 +190,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `featureTagGroupID` with the zero padding dropped.
 - `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus, camp, base, training dungeon and plot
   dungeon rows, every file optional) and `by_capture_monster`.
-- `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows: `GachaBannerRow` (no window),
-  `GachaPoolRow`, `GachaProbRuleRow` with the optional Capturing Radiance `GachaRadianceRow`,
-  `GachaTokenDropRow`, and the 3.4 `GachaType`, `GachaItemParentType`, `GachaItemType` codes.
+- `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows: `GachaBannerRow` (no window; an optional
+  permanent schedule id), `GachaPoolRow`, `GachaProbRuleRow` with the optional Capturing Radiance
+  `GachaRadianceRow`, `GachaTokenDropRow`, and the 3.4 `GachaType`, `GachaItemParentType`,
+  `GachaItemType` codes.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow`
   keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
   `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves),
