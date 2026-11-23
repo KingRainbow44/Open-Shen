@@ -1,11 +1,16 @@
 //! Official `BaseGallery` and `SceneGalleryComp`: a gallery's start, prepare, stop and progress.
 
 pub mod ability;
+pub mod balloon;
 pub mod char_amusement;
 pub mod coin_collect;
+pub mod counts;
+pub mod fall;
+pub mod flower;
 pub mod handball;
 pub mod kinds;
 pub mod luminance;
+pub(crate) mod param;
 pub mod progress;
 pub(crate) mod revive;
 
@@ -17,7 +22,7 @@ use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
     GalleryPreStartNotify, GalleryStageType, GalleryStartNotify, GalleryStopNotify,
     GalleryStopReason, LuminanceStoneChallengeGallerySettleInfo, SceneGalleryInfo,
-    SceneGalleryInfoNotify, SceneGalleryProgressInfo,
+    SceneGalleryInfoNotify, SceneGalleryProgressInfo, gallery_start_notify,
 };
 use open_shen_resources::GalleryRow;
 use open_shen_types::{ConfigId, GroupId, Retcode, Uid};
@@ -73,6 +78,14 @@ pub enum GalleryStage {
 impl GalleryStage {
     pub const fn is_running(self) -> bool {
         matches!(self, Self::PreStart { .. } | Self::Started { .. })
+    }
+
+    /// Official `end_time_`, 0 until the start; the kinds' info oneofs carry it.
+    pub const fn end_s(self) -> u32 {
+        match self {
+            Self::Started { end_s, .. } => end_s,
+            _ => 0,
+        }
     }
 }
 
@@ -148,6 +161,10 @@ impl StopReason {
 /// On the scene entity.
 #[derive(Component, Clone, Debug, Default)]
 pub struct SceneGalleries(pub BTreeMap<GalleryId, Entity>);
+
+/// On the gallery entity, put there by a kind's `on_start`: official `fillGalleryStartNotify`.
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct StartDetail(pub gallery_start_notify::Detail);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct GalleryResult {
@@ -549,6 +566,18 @@ pub(crate) fn recipients(world: &World, gallery: Entity) -> Vec<Uid> {
         .collect()
 }
 
+/// Official kinds' `findPlayer` and `player_info_map_` checks on the caller, else `FAIL`.
+pub(crate) fn scoring_player(
+    world: &World,
+    gallery: Entity,
+    update: &ScoreUpdate,
+) -> Result<Uid, Retcode> {
+    update
+        .uid
+        .filter(|uid| recipients(world, gallery).contains(uid))
+        .ok_or(Retcode::FAIL)
+}
+
 /// Running galleries of `scene` that hold `uid`, by id.
 pub(crate) fn running_with(world: &World, scene: Entity, uid: Uid) -> Vec<Entity> {
     let Some(galleries) = world.get::<SceneGalleries>(scene) else {
@@ -686,6 +715,7 @@ fn do_start(world: &mut World, gallery: Entity) {
         start_time: start_s,
         owner_uid: owner.0,
         end_time: end_s,
+        detail: world.get::<StartDetail>(gallery).map(|detail| detail.0.clone()),
         ..GalleryStartNotify::default()
     };
     send(
