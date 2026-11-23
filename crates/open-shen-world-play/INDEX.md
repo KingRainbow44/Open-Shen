@@ -24,6 +24,15 @@ mechanicus kinds.
     `tp 2887 260 -1841 3`), the gate trace shows an `AbilityChangeNotify` for the current avatar
     whose embryos include `ActivityAbility_WindFlora_BalloonShoot`, and when the gallery ends
     another without it.
+- `src/gallery/balloon.rs`: Official `BalloonGallery`: `BalloonParam` (balloon scores, combo
+  window, combo ratios), `Balloon` and `BalloonPlayer` (score, combo, max combo, shots, window
+  end), `trigger_gadget_id` shots, `GalleryBalloonShootNotify` to the shooter,
+  `GalleryBalloonScoreNotify` to the players, `balloon_info`.
+  - [ ] **In-game:** waits on the `FleurFair_BalloonShoot` common module body, activity-loaded
+    dynamic groups and the notifies' 7.2 command ids: with balloon gallery 1001 of group
+    133003788 running (scene 3, `tp 2887 260 -1841 3`), shoot the balloons; each raises the
+    score by its own value, a second hit within three seconds shows a combo of 2 and 1.2 times
+    the score, and a minus balloon takes 50 off and clears the combo.
 - `src/gallery/char_amusement.rs`: Official `CharAmusementCommonGallery` on every 7.2
   `GALLERY_TYPE_CHAR_AMUSE_*` type: `CharAmusementScore` (zeroed at the start),
   `UpdatePlayerGalleryScore`'s `add_score`, `max_score` and three flags into
@@ -34,13 +43,36 @@ mechanicus kinds.
     each goal raises the first number.
 - `src/gallery/coin_collect.rs`: Official `CoinCollectGallery`'s skill choices only:
   `CoinCollectSkills` by uid, empty until something routes the 7.2 `CoinCollectChooseSkillReq`.
+- `src/gallery/counts.rs`: Official `BulletGallery` and `BrokenFloorGallery`: `PlayerCounts` by
+  uid, `add_hit_count` and `add_fall_count`, `GalleryBulletHitNotify` and
+  `GalleryBrokenFloorFallNotify` to the scorer, `bullet_info` and `broken_floor_info`.
+  - [ ] **In-game:** waits on the `BulletGame` and `WindFlora_RecordFloorBreakable` common
+    module bodies and the notifies' 7.2 command ids: in the Fleur Fair dungeon (scene 35800),
+    each hit in bullet gallery 6005 raises the hit counter, and each fall in broken floor
+    gallery 6003 raises the fall counter.
+- `src/gallery/fall.rs`: Official `FallGallery`: `FallParam` (ball scores, score per second
+  left), `Fall` and `FallPlayer` (score, catches by ball, landed, time cost), catches and the
+  landing, `GalleryFallCatchNotify` to the player, `GalleryFallScoreNotify` to the players, the
+  stop once everyone in the scene landed, `fall_info`.
+  - [ ] **In-game:** waits on the `FleurFair_Parachute` common module body, activity-loaded
+    dynamic groups and the notifies' 7.2 command ids: with fall gallery 2001 of group 133001591
+    running (scene 3, `tp 1813 200 -1549 3`), glide through the balls and land; each ball raises
+    the score (35, 200 or 400), the landing adds 10 per second left, and the minigame ends once
+    every player landed.
+- `src/gallery/flower.rs`: Official `FlowerGallery`: `Flower` (target scaled by the scene's player
+  count at the start, shared score), the target in `GalleryStartNotify` through `StartDetail`,
+  `catch_flower_score`, `GalleryFlowerCatchNotify` to the players, the stop at the target,
+  `flower_info`.
+  - [ ] **In-game:** waits on the `WindFlora` common module body: alone in catch flower gallery
+    6002 of the Fleur Fair dungeon (scene 35800), the start shows a target of 200, catches
+    raise the counter, and reaching 200 ends the minigame.
 - `src/gallery/handball.rs`: Official `HandballGallery`: `HandballBall` and `BallPlace`,
   `set_ball` on a running handball gallery, its `handball_info` once a ball is set.
 - `src/gallery/kinds.rs`: `GalleryKind` (every 7.2 `GALLERY_TYPE_*`, `Unknown` past them),
   `GalleryKindDef` (hooks including `can_start` and `on_player_enter`), `GalleryKinds`,
   `register_gallery_kind` (052 registers the home kinds, the game seam the mist trial kind),
-  `ScoreUpdate` (whole numbers and booleans); a type with no module runs on the base and warns
-  once.
+  `ScoreUpdate` (whole numbers, booleans, the caller's uid and source entity); a type with no
+  module runs on the base and warns once.
 - `src/gallery/luminance.rs`: Official `LuminanceStoneChallengeGallery`: `LuminanceStone` from the
   row's `param`, kill and mud scores through `update_player_score`, its info oneof, the stop when
   the team falls, the settle detail on a time up or client quit.
@@ -49,17 +81,22 @@ mechanicus kinds.
   scene owner's, official refusal order), `start_for` (a given uid set), `start_home` (052's home galleries), `any_running`,
   the single prepare, the duration timer on the scene clock, `stop` (the caller's interrupt flag,
   group event, notify, `GallerySettled`), progress `init_progress`, `add_progress_score`,
-  `set_progress_score`, `set_revive_point`, `update_player_score`, `scene_info`, the coalesced
+  `set_progress_score`, `set_revive_point`, `update_player_score` (`scoring_player` for the
+  kinds), `StartDetail` in the start notify, `scene_info`, the coalesced
   `SceneGalleryInfoNotify`, the leave-scene stop, the kinds' avatar death and player enter calls
   and the despawning hook; the row's ability groups go on at the start, before the kind's
   `on_start`, and come off at the stop and on leaving.
-  - [ ] **In-game:** start a world-quest timed minigame; the countdown and score UI appear,
-    scoring updates the counter, and when time runs out the result shows and the quest step
-    completes.
-  - [ ] **In-game:** start the same minigame and leave for another scene; the minigame ends and
-    the quest step does not complete.
-  - [ ] **In-game:** in a gallery with a revive point, let the whole party fall in combat; the
-    party revives at the gallery's revive point, not at a teleport waypoint.
+  - [ ] **In-game:** waits on a timed gallery a 7.2 script starts (none does outside the mist
+    trial rooms; balloon gallery 1001 once `FleurFair_BalloonShoot` exists): start it; the
+    countdown and score UI appear, scoring updates the counter, and when time runs out the
+    result shows.
+  - [ ] **In-game:** waits as above: start balloon gallery 1001 and leave for another scene; the
+    minigame ends with no result.
+  - [ ] **In-game:** waits as above: in balloon gallery 1001, whose revive point is point 795002
+    of group 133003795, let the whole party fall; the party revives at that point, not at a
+    teleport waypoint.
+- `src/gallery/param.rs`: `row_param` (the gallery row's `param`) and `split_map` for its
+  `"key:value"` lists.
 - `src/gallery/progress.rs`: Official `GalleryProgress`: thresholds from 0, the stage rule, clamp
   to full, `NoDegrade`, `ScoreType`, `ProgressStep`.
 - `src/gallery/revive.rs`: The scene's `AfterLastValid` `ReviveOverride` from the first running
@@ -69,7 +106,7 @@ mechanicus kinds.
   - [ ] **In-game:** quit a single-player gallery from its in-UI exit button; it stops at once and
     the result screen shows the interrupt result.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-play`, after world-dungeon): the
-  luminance kind, the info notify react system, the subscribers and the despawning hooks.
+  gallery kinds, the info notify react system, the subscribers and the despawning hooks.
 - `src/multistage/char_amusement.rs`: Official `CharAmusementMultistagePlay` and
   `CharAmusementDungeonContext`: `CharAmusementContext` on the dungeon scene (`insert_context`
   from `DungeonScene.team`, none when the first level lends nothing, `next_level`,
@@ -131,9 +168,9 @@ mechanicus kinds.
     inside it counts, and at 10 of 10 the seal opens and the four chests around it unlock.
 - `src/team.rs`: `all_dead`, every field avatar of a player dead.
 - `src/testing.rs`: The test world: scene 3 with control group 9 (gallery, seal and multistage
-  event probes, a seal gadget, revive point 901), a second world scene, eight gallery rows (a
-  home one, a prepared luminance one, a handball one and a char amusement football one among
-  them; `TIMED` with all four ability group lists), five test ability groups, char amusement
+  event probes, a seal gadget, revive point 901), a second world scene, fourteen gallery rows (a
+  home one, a prepared luminance one, a handball one, a char amusement football one and the five
+  Stage A kinds on 7.2's params among them; `TIMED` with all four ability group lists), five test ability groups, char amusement
   stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3, hide and
   seek map 1001039 on group 9 with born points 902 to 905 and gallery 7055, a variant with
   group 9 `dynamic_load`, players entering through the handshake, `wipe_team`.
