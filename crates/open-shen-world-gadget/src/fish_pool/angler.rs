@@ -384,7 +384,7 @@ pub(super) fn exit_pool(world: &mut World, pool: Entity, uid: Uid, notify: Notif
         despawn_entities(world, &rods, MISS);
     }
 
-    emit(world, AnglerExited { uid, pool_id });
+    emit(world, AnglerExited { uid, pool, pool_id });
     let evt = ScriptEvent {
         uid: Some(uid),
         ..ScriptEvent::default()

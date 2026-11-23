@@ -235,10 +235,11 @@ pub enum Notify {
     Silent,
 }
 
-/// Every exit, so the seam restores the team the enter swapped (official `recoverAvatar`).
+/// Every exit, so the seam restores the team this pool's enter swapped (official `recoverAvatar`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AnglerExited {
     pub uid: Uid,
+    pub pool: Entity,
     pub pool_id: u32,
 }
 

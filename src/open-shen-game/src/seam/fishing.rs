@@ -1,5 +1,7 @@
 //! Fishing requests, official `FishingHandler`: world-gadget's pool plus the angler's rewards.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::CityId;
 use open_shen_feature_exploration::fishing::{self, Caught, FishingTeam};
@@ -24,8 +26,12 @@ use open_shen_world_gadget::fish_pool::{
 use open_shen_world_scene::team::{Host, allowed_avatars, current_avatar, field_players, on_field};
 use tracing::warn;
 
-/// The team a swap replaced, official `Angler::cur_avatar_guid` and `ori_avatar_guid_vec`.
-#[derive(Component, Clone, Debug, PartialEq, Eq)]
+/// The teams swaps replaced, by the pool each was saved for, as official keeps one per `Angler`.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+struct AnglerTeams(BTreeMap<Entity, AnglerTeam>);
+
+/// Official `Angler::cur_avatar_guid` and `ori_avatar_guid_vec`.
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct AnglerTeam {
     current: Guid,
     team: Vec<Guid>,
@@ -58,14 +64,14 @@ fn enter(world: &mut World, player: Entity, pool: EntityId) -> Result<(), Retcod
     let Enter::New(pool) = fish_pool::check_enter(world, player, pool)? else {
         return Ok(());
     };
-    swap_team(world, player)?;
+    swap_team(world, player, pool)?;
 
     fish_pool::enter(world, player, pool);
     Ok(())
 }
 
 /// Official `changeDefaultAvatar`: the traveler, revived if dead, leads the fishing team.
-fn swap_team(world: &mut World, player: Entity) -> Result<(), Retcode> {
+fn swap_team(world: &mut World, player: Entity, pool: Entity) -> Result<(), Retcode> {
     let guid = |world: &World, avatar: Entity| world.get::<ObjectGuid>(avatar).map(|it| it.0);
     let current = current_avatar(world, player).and_then(|avatar| guid(world, avatar));
     let current = current.ok_or(Retcode::FAIL)?;
@@ -91,7 +97,9 @@ fn swap_team(world: &mut World, player: Entity) -> Result<(), Retcode> {
         team,
         specified,
     };
-    world.entity_mut(player).insert(before);
+    let mut entity = world.entity_mut(player);
+    let mut teams = entity.entry::<AnglerTeams>().or_default().into_mut();
+    teams.0.insert(pool, before);
 
     set_scene_team_led(world, player, &fishing_team, lead);
     Ok(())
@@ -105,12 +113,15 @@ fn host(world: &World, player: Entity) -> Host {
     }
 }
 
-/// Official `recoverAvatar`: nothing when the old current avatar is gone.
+/// Official `recoverAvatar` for the exited pool; nothing when the old current avatar is gone.
 fn angler_exited(world: &mut World, event: &AnglerExited) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
-    let Some(before) = world.entity_mut(player).take::<AnglerTeam>() else {
+    let Some(before) = world
+        .get_mut::<AnglerTeams>(player)
+        .and_then(|mut teams| teams.0.remove(&event.pool))
+    else {
         return;
     };
     let Some(current) = avatar::by_guid_with_trials(world, player, before.current) else {
