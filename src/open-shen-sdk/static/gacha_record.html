@@ -5,18 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wish history</title>
 <style>
-body { font-family: sans-serif; max-width: 40rem; margin: 1.5rem auto; padding: 0 1rem; }
+body { font-family: sans-serif; max-width: 48rem; margin: 1.5rem auto; padding: 0 1rem; }
+nav { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin-bottom: 1rem; }
+nav a.current { font-weight: bold; text-decoration: none; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 0.4rem; border-bottom: 1px solid #ccc; }
+.rank-5 { color: #c0761a; }
+.rank-4 { color: #a256e1; }
 .message { font-weight: bold; }
 .links { margin-top: 1rem; display: flex; justify-content: space-between; }
 </style>
 </head>
 <body>
 <h1>Wish history</h1>
+<nav>{{tabs}}</nav>
 <p class="message">{{message}}</p>
 <table>
-<thead><tr><th>Time (UTC)</th><th>Item</th><th>Banner</th></tr></thead>
+<thead><tr><th>Item Type</th><th>Item Name</th><th>Wish Type</th><th>Time Received (UTC)</th></tr></thead>
 <tbody>
 {{rows}}
 </tbody>

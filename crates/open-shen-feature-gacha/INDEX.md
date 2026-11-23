@@ -51,8 +51,9 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     wish menu; Beginners' Wish is gone and Wanderlust Invocation stays.
 - `src/history.rs`: The `AppendGachaRecords` and `IssueAuthkey` intents, `GetAuthkeyReq` and
   `on_authkey_issued`.
-  - [ ] **In-game:** after a few pulls on Wanderlust Invocation, open the history page from the wish
-    menu; it lists the pulls with time and item.
+  - [ ] **In-game:** after a ten-pull on Wanderlust Invocation, open History from the wish menu;
+    the Standard Wish tab lists the ten pulls newest first with their time, each weapon as Weapon
+    and each avatar as Character, both by name (not id), four-stars marked (4-Star) in purple.
 - `src/lib.rs`: `PLUGIN` (`feature-gacha`): the banner set per world, the random on spawn, the
   daily count reset.
 - `src/proto.rs`: The generated save and store messages and the schema lock test.
@@ -63,9 +64,10 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
 - `src/testing.rs`: Test-only gacha tables over made-up items and a `Harness`.
 - `src/types.rs`: `GachaType`, `Rarity`, `GachaItemType` from the resources crate, `PityKey`.
 - `src/wish.rs`: `DoGachaReq`: checks (no single pull on the newbie banner), pay, rolls, grants
-  with duplicate conversion and token items, the record, the append intent under the pity key's
-  type, the `TRIGGER_GACHA_NUM` report (every pull, params unread, as official) and the save
-  request; a refusal still carries the stored random.
+  with duplicate conversion and token items, the record, the append intent under the banner's
+  own type (a wish-2 pull as 400, as official logs it), the `TRIGGER_GACHA_NUM` report (every
+  pull, params unread, as official) and the save request; a refusal still carries the stored
+  random.
   - [ ] **In-game:** on Beginners' Wish, make a ten-pull holding 8 Acquaint Fate; it goes through
     and the bag holds none left.
   - [ ] **In-game:** make a ten-pull with enough fates; the wish animation plays ten results and
@@ -78,6 +80,6 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     plays the Capturing Radiance animation for that pull.
   - [ ] **In-game:** on a pack with the script-written event rows, open `1060 60` and `1062 62`
     (Albedo and Eula, 2.3a), pull once on each, then open the history from either; it lists both
-    pulls.
+    pulls, one as Character Event Wish and one as Character Event Wish-2.
   - [ ] **In-game:** open `1020 20` (the 1.0 weapon banner) and make a ten-pull; it takes 10
     Intertwined Fate and every five-star result is a weapon.
