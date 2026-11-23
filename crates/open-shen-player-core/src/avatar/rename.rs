@@ -24,7 +24,7 @@ pub fn renamed_by_quest(world: &World, player: Entity, avatar: AvatarId) -> bool
         .is_some_and(|rename| rename.by_quest)
 }
 
-/// Official `setAvatarRenameByQuest` without its audit: stored, then `AvatarRenameInfoNotify`.
+/// Official `setAvatarRenameByQuest`'s store; call `notify_renames` after the quest event.
 pub fn rename_by_quest(world: &mut World, player: Entity, avatar: AvatarId, name: &str) {
     let rename = AvatarRename {
         name: name.trim().to_owned(),
@@ -36,7 +36,10 @@ pub fn rename_by_quest(world: &mut World, player: Entity, avatar: AvatarId, name
         .or_default()
         .into_mut();
     renames.0.insert(avatar, rename);
+}
 
+/// Official `notifyAvatarRenameData`: every rename in one `AvatarRenameInfoNotify`.
+pub fn notify_renames(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -82,21 +85,24 @@ mod tests {
     }
 
     #[test]
-    fn a_quest_rename_stores_the_trimmed_name_and_notifies_every_rename() {
+    fn a_quest_rename_stores_the_trimmed_name_and_the_notify_lists_every_rename() {
         let mut harness = Harness::spawned();
         let player = harness.player;
         harness.sent();
 
         rename_by_quest(&mut harness.world, player, OTHER_AVATAR, "Other");
         rename_by_quest(&mut harness.world, player, WANDERER, " Kunikuzushi ");
+        let stored_only = harness.sent();
+        notify_renames(&mut harness.world, player);
 
+        assert!(stored_only.is_empty());
         assert!(renamed_by_quest(&harness.world, player, WANDERER));
         let sent = harness.sent();
         let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
-        assert_eq!(kinds, [MessageKind::AvatarRenameInfoNotify; 2]);
-        let last = AvatarRenameInfoNotify::try_from(sent[1].clone()).unwrap();
+        assert_eq!(kinds, [MessageKind::AvatarRenameInfoNotify]);
+        let notify = AvatarRenameInfoNotify::try_from(sent[0].clone()).unwrap();
         let expected = [info(WANDERER, "Kunikuzushi"), info(OTHER_AVATAR, "Other")];
-        assert_eq!(last.avatar_rename_list, expected);
+        assert_eq!(notify.avatar_rename_list, expected);
     }
 
     #[test]
