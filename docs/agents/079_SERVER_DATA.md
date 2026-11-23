@@ -1141,6 +1141,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GetGachaInfoRsp` per official window (063, `feat/feature-gacha-all-banners`).
 - [11-23-2026] (15:29:44) `title_textmap` needs no capture: every banner title is a key of the 7.2
   client's `ManualTextMapConfigData`, and each row's key is checked against it (063).
+- [11-23-2026] (15:30:14) Prefabs are client data too: Vesna's is `A307` and Vodyanitsa's `A308`.
+  Mitya's and the six five-star weapons' are still to be found in the 7.2 client (063).
 
 ### Battle pass seasons
 

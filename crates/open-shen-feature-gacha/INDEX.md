@@ -45,6 +45,9 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   - [ ] **In-game:** run `open-shen-cli activity calendar set banner 1302 302 <now> <in a year>`,
     the same for `1304 304`, `1305 305` and `1306 306`, then open the wish menu; each shows its
     own art (Arlecchino, Flins, Ineffa, two polearms), its title and its featured items.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set banner 1307 307 <now> <in a year>`,
+    then open the wish menu; Vesna's banner shows her art, When Warm Winds Cavort and Diona,
+    Chongyun and Faruzan.
   - [ ] **In-game:** run `open-shen-cli activity calendar set banner 1280 280 <now> <in a year>`
     and the same for `1308 308`, then open the wish menu; Skirk's banner is titled Void Star's
     Advent and Vodyanitsa's Surging Ballad.
