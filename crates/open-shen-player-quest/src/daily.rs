@@ -891,17 +891,21 @@ fn attendance_rules(data: &ResourcePack) -> Rules {
     }
 }
 
-/// Starts a new day when one has passed, then tells the client; for login and the daily reset.
-pub(crate) fn refresh_attendance(world: &mut World, player: Entity) {
-    roll_attendance(world, player);
-    send_attendance(world, player);
+/// Tells the client only when the reset ended a day the bar had started.
+pub(crate) fn on_daily_reset(world: &mut World, player: Entity) {
+    if roll_attendance(world, player) {
+        send_attendance(world, player);
+    }
 }
 
-/// The reset time stays 0: when the official store expires is server-only.
+/// Only with the page open; the reset time stays 0, as the store's expiry is server-only.
 fn send_attendance(world: &mut World, player: Entity) {
     let Some(uid) = uid(world, player) else {
         return;
     };
+    if !attendance_open(world, player) {
+        return;
+    }
     let rules = attendance_rules(&tables(world));
     let Some(tasks) = world.get::<DailyTasks>(player) else {
         return;
@@ -928,7 +932,7 @@ fn item_params(items: &[ItemCount]) -> Vec<wire::ItemParam> {
 }
 
 /// Its own day, not the commission refresh, which reruns all day when it issued nothing.
-fn roll_attendance(world: &mut World, player: Entity) {
+fn roll_attendance(world: &mut World, player: Entity) -> bool {
     let now = world.resource::<WallClock>().now();
     let rules = world
         .get_resource::<DailyRules>()
@@ -936,12 +940,17 @@ fn roll_attendance(world: &mut World, player: Entity) {
         .unwrap_or_default();
 
     let Some(mut tasks) = world.get_mut::<DailyTasks>(player) else {
-        return;
+        return false;
     };
     let day = tasks.attendance.day;
-    if day == UnixMillis(0) || boundaries_crossed(day, now, rules) > 0 {
-        tasks.attendance.new_day(now);
+    let started = day != UnixMillis(0);
+    if started && boundaries_crossed(day, now, rules) == 0 {
+        return false;
     }
+
+    tasks.attendance.new_day(now);
+
+    started
 }
 
 /// Official `getDailyTaskVar`: a task or index never set reads 0.
@@ -1063,7 +1072,8 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     if let Some(owner) = owner_notify(world, player) {
         send(world, Recipient::Player(uid), owner);
     }
-    refresh_attendance(world, player);
+    roll_attendance(world, player);
+    send_attendance(world, player);
 }
 
 /// Official `broadcastDailyTask`: the owner's data, then the task list to the whole world.
@@ -1973,6 +1983,7 @@ mod tests {
     #[test]
     fn the_burst_sends_cities_data_vars_the_task_list_then_the_encounter_bar() {
         let mut harness = refreshed();
+        open_page(&mut harness);
 
         notify_all(&mut harness.world, harness.player);
 

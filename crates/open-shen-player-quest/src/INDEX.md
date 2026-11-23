@@ -168,8 +168,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `on_parent_quest_changed` (a finished non-commission parent), `on_items_lost` (spent resin
   releases the long-term store), `take_attendance_reward` (1334, 1335, a row 2 commission drop
   per stage, action reason 116), claimed stages counted in the commission reward cap and the
-  score reward, `DailyAttendanceDataNotify` in the burst, at the reset and after each change,
-  and the `DailyAttendanceTakeRewardReq` and `TakeDailyTaskScoreRewardReq` handlers.
+  score reward, `DailyAttendanceDataNotify` (page open) in the burst, at the reset and after each
+  change, and the `DailyAttendanceTakeRewardReq` and `TakeDailyTaskScoreRewardReq` handlers.
   - [ ] **In-game:** open the handbook's commission page past adventure rank 24; the encounter
     point bar shows, empty, with four stages.
   - [ ] **In-game:** open chests and finish a world quest, then reopen the page; the bar fills
