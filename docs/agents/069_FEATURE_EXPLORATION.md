@@ -1878,3 +1878,9 @@ None.
   their non-zero states, values 0 to 3). No code change: a recovery task for the two fields, a
   task for the catalog global watcher notifies (nothing for the Aranyaka in 7.2 data), and the
   in-game check split into a live one (waits on the fields) and a relog one, neither run.
+- [11-23-2026] (08:54:38) Integration N review, disputed: a reviewer asked whether the owner's
+  `DeathZoneInfoNotify` should go out during scene entry rather than on `SceneInitFinished`. Kept:
+  official `PlayerRegionalPlayComp::onEnterScene` runs from `Player::onEnterScene`, which
+  `playerEnterScene` calls from `Player::sceneInitFinish`, the `SceneInitFinishReq` handler, so
+  the notify already goes out at the same step. The scene init in-game check on the death zone
+  entry stays the proof.

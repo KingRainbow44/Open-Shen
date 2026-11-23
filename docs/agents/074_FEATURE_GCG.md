@@ -462,6 +462,15 @@ NPC duel (world, boss, character, quest, guide levels):
    restart). A settle that does not match is still applied (rewards, unlocks, proficiency),
    since multi is the authority and the offline op queue makes it exactly once, and logged at
    `debug!`, but sends no `GCGSettleNotify` and keeps `GcgActiveDuel` and the link.
+   Before `settle`, `apply_settle` fills the settle's forbidden challenges, official
+   `getUnfinishedCanTakeRewardChallengeSet`'s exceeded set: each unfinished challenge of the level
+   whose reward `loose_exceeded` refuses (a reward id the pack lacks is skipped, as in step 1).
+   `settle` finishes none of them, as official drops them from the progress map. Official builds
+   the set at the duel start (`fillGCGDuelExtra`) and carries it through multi; here it is
+   built at the settle (agent pick, so multi need not carry it; a bag change between the start
+   and the settle can move a challenge in or out), and the duel's own
+   `GCGDuel.forbid_finish_challenge_list` stays empty. `GCGSettleNotify` carries the set as `forbid_finish_challenge_list` and multi's
+   `winner_controller` as `win_controller_id`, as official `PlayerGCGComp::settle`.
 10. `GCGSettleOptionReq`: `Exit` pushes this crate's `LeaveDungeon { uid }`, which 032 executes
     with 050's `quit(world, player, QuitReason::Client)`; `Restart` and `Continue` run step 1
     again for the same or the next level.
@@ -535,6 +544,7 @@ message GcgSettle {
   repeated uint32 custom_params = 8;
   GcgDuelStats stats = 9;          // the settled player's stats, plain counters
   repeated uint32 character_cards = 10;   // the player's characters, for proficiency
+  uint32 winner_controller = 11;   // GCGControllerValue; 0: nobody won
 }
 ```
 
@@ -922,6 +932,10 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   `QUEST_CONTENT_GCG_LEVEL_WIN`; tests first.
 - [x] Create `crates/open-shen-feature-gcg/INDEX.md` with the in-game items.
 - [ ] Full gate from `rust.md`.
+- [x] Integration N review fixes: `GCGSettleNotify` carries the forbidden challenges (built at the
+  settle, never finished) and multi's winner controller; tests first.
+- [ ] The duel's `GCGDuel.forbid_finish_challenge_list` from multi: the start would carry the
+  forbidden set in `GcgPlayerData` (official `fillGCGDuelExtra`), multi's seat would keep it.
 
 ## Open questions
 
@@ -1143,3 +1157,14 @@ None.
   `an_unlocked_level_never_won_counts_for_no_boss_or_tavern_watcher`, each seen failing against
   `todo!()` stubs first; the existing start tests now carry unlocked world and boss challenges,
   and the test harness holds world challenge 1 on game 1. Not run in-game.
+- [11-23-2026] (08:54:38) Integration N review fixes, on `fix/game-integration-n-review`:
+  `GCGSettleNotify` left `forbid_finish_challenge_list` and `win_controller_id` empty. Transport's
+  `GcgSettle` gains `winner_controller` (11), which multi fills from the duel's winner, and
+  `apply_settle` builds the forbidden challenges at the settle (step 9), which `settle` no longer
+  finishes. Tests: `a_forbidden_challenge_stays_unfinished_and_pays_nothing`,
+  `a_settle_forbids_the_challenges_the_bag_refuses_and_names_the_winner`, the multi disconnect test
+  asserting the winner controller, and the game's settle mapping test, each seen failing against
+  `todo!()` stubs first; transport's `schema.lock` blessed by its lock test. Gate: fmt, workspace
+  clippy with `-D warnings`, and the transport, resources, feature-shop, feature-gcg, multi,
+  world-gadget, feature-exploration and game (all features) tests pass. The new in-game check is
+  unticked, not run.

@@ -159,6 +159,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/resources-reward-plan-and-death-zone-overlays`).
 - [11-23-2026] (07:50:00) The recent viewed tutorials limit entry (067,
   `fix/game-tester-archive-aranyaka-realm`).
+- [11-23-2026] (08:54:38) A dated line under the battle pass reward plans entry: the notifies'
+  plan after a choice (064, `fix/game-integration-n-review`).
 
 ## Entries
 
@@ -2136,6 +2138,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   options and plan, and pays claims from its plans until one is chosen (017
   `server/reward_plan.rs`). A schedule the excel lacks, one listed twice, or a row without
   options fails the load.
+- [11-23-2026] A choice now lands on each `optionValue` the schedule offers, any value. Whether
+  official changes the notifies' field 12 (and 3) after a choice is unrecorded; 064 keeps the
+  row's `plan` there. The plan choice recording above, with the next
+  `BattlePassCurScheduleUpdateNotify`, settles it (`fix/game-integration-n-review`).
 
 ### Parent quest video keys
 
