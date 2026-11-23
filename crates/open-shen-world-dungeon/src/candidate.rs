@@ -185,6 +185,25 @@ fn has_repeat_avatar(world: &World, team: &CandidateTeam) -> bool {
     false
 }
 
+/// Official `getPlayerChooseAvatarMap`: filled slots whose avatar still exists; none, no entry.
+pub fn chosen_avatars(world: &World) -> BTreeMap<Uid, Vec<Guid>> {
+    let mut chosen = BTreeMap::new();
+    for member in &world.resource::<CandidateTeam>().members {
+        let guids: Vec<Guid> = member
+            .avatars
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|guid| avatar_entity(world, *guid).is_some())
+            .collect();
+        if !guids.is_empty() {
+            chosen.insert(member.uid, guids);
+        }
+    }
+
+    chosen
+}
+
 /// After the team entered: official `resetAll` without a notify.
 pub fn disband_entered(world: &mut World) {
     *world.resource_mut::<CandidateTeam>() = CandidateTeam::default();
@@ -1310,6 +1329,20 @@ mod tests {
         assert_eq!((rsp.retcode, rsp.is_trans_point), (0, false));
         assert_eq!(harness.entering(GUEST), None);
         assert_eq!(team(&harness).members.len(), 2);
+    }
+
+    #[test]
+    fn chosen_avatars_keep_each_members_filled_slots_that_still_exist() {
+        let mut harness = co_op();
+        joined(&mut harness, COOP);
+        let ice = Guid::new(OWNER, 2);
+        let mut team = harness.world.resource_mut::<CandidateTeam>();
+        team.members[0].avatars = vec![None, Some(ice)];
+        team.members[1].avatars = vec![Some(Guid::new(GUEST, 9)), None];
+
+        let chosen = chosen_avatars(&harness.world);
+
+        assert_eq!(chosen, BTreeMap::from([(OWNER, vec![ice])]));
     }
 
     #[test]
