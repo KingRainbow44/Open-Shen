@@ -183,6 +183,9 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-gcg")]
     if r.has(open_shen_feature_gcg::PLUGIN.name) {
         crate::multi::gcg::register(r);
+        if r.has(open_shen_player_quest::PLUGIN.name) {
+            quest::register_gcg(r);
+        }
     }
     #[cfg(all(feature = "world-home", feature = "feature-home"))]
     if r.has(open_shen_world_home::PLUGIN.name) && r.has(open_shen_feature_home::PLUGIN.name) {

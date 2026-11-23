@@ -1,6 +1,8 @@
 //! World events into quest triggers and daily progress; the quest's world reads and range intents.
 
 use open_shen_ecs::prelude::*;
+#[cfg(feature = "feature-gcg")]
+use open_shen_feature_gcg::progress::{self, GcgExpOverflowed};
 use open_shen_player_core::avatar::AvatarDepots;
 use open_shen_player_quest::daily::{self, DailyEvent};
 use open_shen_player_quest::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
@@ -63,6 +65,17 @@ pub(super) fn register_play(r: &mut Registrar) {
     r.on_event(seal_battle_ended);
 }
 
+/// The card game's exp overflow accepts and the level read their cond takes.
+#[cfg(feature = "feature-gcg")]
+pub(super) fn register_gcg(r: &mut Registrar) {
+    r.on_event(gcg_exp_overflowed);
+    r.init_world(|world, _| {
+        let mut reads = WorldReads::of(world);
+        reads.gcg_exp_overflow = progress::exp_overflow;
+        world.insert_resource(reads);
+    });
+}
+
 fn world_reads() -> WorldReads {
     WorldReads {
         location,
@@ -76,7 +89,7 @@ fn world_reads() -> WorldReads {
         dummy_point: dummy_point_pos,
         own_world: super::quest_exec::own_world,
         cur_vehicle,
-        // seam/exploration.rs, activity.rs and craft.rs fill in their leaf reads after this.
+        // exploration.rs, activity.rs, craft.rs and `register_gcg` fill in leaf reads after this.
         ..WorldReads::default()
     }
 }
@@ -205,6 +218,11 @@ fn seal_battle_ended(world: &mut World, event: &SealBattleEnded) {
         win: event.win,
     };
     to_player(world, event.uid, ended);
+}
+
+#[cfg(feature = "feature-gcg")]
+fn gcg_exp_overflowed(world: &mut World, event: &GcgExpOverflowed) {
+    to_player(world, event.uid, QuestTrigger::GcgExpOverflow);
 }
 
 fn left_quest_scene_range(world: &mut World, event: &LeftQuestSceneRange) {

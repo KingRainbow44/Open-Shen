@@ -474,7 +474,9 @@ and info hooks, and the moderation callout.
   `GadgetInteracted` of a quest gadget (`InteractGadget` to its user), `VehicleEntered`
   (`EnterVehicle` to the rider), `GadgetStateChanged`, `GroupMonstersCleared`,
   `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner), and with world-play
-  `SealBattleEnded` (`SealBattle` to the battle's starter) as `QuestTrigger`s,
+  `SealBattleEnded` (`SealBattle` to the battle's starter) as `QuestTrigger`s; with feature-gcg,
+  `register_gcg` routes `GcgExpOverflowed` as `GcgExpOverflow` and installs the
+  `gcg_exp_overflow` read;
   `MonsterDied`, `GadgetDied`, `ChestOpened` and a successful `ChallengeFinished` as daily task
   events to the owner, the scene range intents to world-scene, and `raise` for the other seam
   files.
