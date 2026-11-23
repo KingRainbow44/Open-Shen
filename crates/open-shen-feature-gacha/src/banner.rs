@@ -65,7 +65,7 @@ impl Banner<'_> {
 pub struct BannerSet {
     data: Arc<ResourcePack>,
     valid: BTreeSet<u32>,
-    /// By schedule id; open whatever the calendar holds.
+    /// By schedule id; an operator entry on the same id replaces the default, window and all.
     permanent: BTreeMap<u32, BannerEntry>,
 }
 
@@ -93,7 +93,7 @@ impl BannerSet {
         }
     }
 
-    /// Permanent banners and entries open at `now` whose conditions hold, by sort id.
+    /// Unreplaced permanent banners and entries open at `now` whose conditions hold, by sort id.
     pub fn open_at<'a>(
         &'a self,
         windows: &'a BannerWindows,
@@ -105,9 +105,11 @@ impl BannerSet {
             .iter()
             .filter(|(_, entry)| entry.begin <= now && now < entry.end)
             .filter(|(_, entry)| entry.conditions.iter().all(holds));
-        let mut open: Vec<Banner> = self
+        let defaults = self
             .permanent
             .iter()
+            .filter(|(schedule_id, _)| !windows.by_schedule.contains_key(*schedule_id));
+        let mut open: Vec<Banner> = defaults
             .chain(windowed)
             .filter_map(|(&schedule_id, entry)| self.banner(schedule_id, entry))
             .collect();
@@ -116,8 +118,8 @@ impl BannerSet {
     }
 
     pub fn get<'a>(&'a self, windows: &'a BannerWindows, schedule_id: u32) -> Option<Banner<'a>> {
-        let entry = self.permanent.get(&schedule_id);
-        let entry = entry.or_else(|| windows.by_schedule.get(&schedule_id))?;
+        let entry = windows.by_schedule.get(&schedule_id);
+        let entry = entry.or_else(|| self.permanent.get(&schedule_id))?;
         self.banner(schedule_id, entry)
     }
 
@@ -253,8 +255,6 @@ pub enum BannerError {
     NoUpToOverride(Rarity),
     #[error("banner row {0} does not exist or was dropped")]
     MissingRow(u32),
-    #[error("schedule id {0} is a permanent banner's")]
-    PermanentSchedule(u32),
     #[error("condition kind {kind} with params {params:?} is not a level or quest condition")]
     Condition { kind: u32, params: Vec<u32> },
     #[error("payload: {0}")]
@@ -291,10 +291,6 @@ pub fn apply_banner_windows(
 }
 
 fn read_entry(set: &BannerSet, raw: RawBannerEntry) -> Result<BannerEntry, BannerError> {
-    if set.permanent.contains_key(&raw.id) {
-        return Err(BannerError::PermanentSchedule(raw.id));
-    }
-
     let tables = set.data.gacha();
     let row = tables.banners.get(raw.ref_id);
     let row = row
@@ -581,15 +577,53 @@ mod tests {
     }
 
     #[test]
-    fn a_calendar_entry_on_a_permanent_schedule_id_is_skipped() {
+    fn a_calendar_entry_on_a_permanent_schedule_id_replaces_its_default() {
         let mut world = world_over(permanent_pack());
 
-        let entries = [entry(STANDARD_SCHEDULE, CHARACTER), entry(12, WEAPON)];
+        apply_banner_windows(&mut world, 1, [entry(STANDARD_SCHEDULE, STANDARD)]);
+
+        let newbie_only = [(NEWBIE_SCHEDULE, NEWBIE)];
+        let both = [(NEWBIE_SCHEDULE, NEWBIE), (STANDARD_SCHEDULE, STANDARD)];
+        assert_eq!(open(&world, UnixMillis(BEGIN.0 - 1), 60), newbie_only);
+        assert_eq!(open(&world, BEGIN, 60), both);
+        assert_eq!(open(&world, END, 60), newbie_only);
+
+        let set = world.resource::<BannerSet>();
+        let windows = world.resource::<BannerWindows>();
+        let standard = set.get(windows, STANDARD_SCHEDULE).unwrap();
+        assert_eq!(standard.entry.end, END);
+    }
+
+    #[test]
+    fn an_ended_entry_closes_a_permanent_banner_until_the_entry_is_removed() {
+        let mut world = world_over(permanent_pack());
+        let ended = RawBannerEntry {
+            begin: UnixMillis(0),
+            end: BEGIN,
+            ..entry(NEWBIE_SCHEDULE, NEWBIE)
+        };
+
+        apply_banner_windows(&mut world, 1, [ended]);
+        assert_eq!(open(&world, NOW, 60), [(STANDARD_SCHEDULE, STANDARD)]);
+
+        apply_banner_windows(&mut world, 2, []);
+        let both = [(NEWBIE_SCHEDULE, NEWBIE), (STANDARD_SCHEDULE, STANDARD)];
+        assert_eq!(open(&world, NOW, 60), both);
+    }
+
+    #[test]
+    fn an_entry_on_a_permanent_schedule_id_keeps_the_row_s_sort_id() {
+        let mut world = world_over(permanent_pack());
+
+        let entries = [entry(NEWBIE_SCHEDULE, NEWBIE), entry(12, WEAPON)];
         apply_banner_windows(&mut world, 1, entries);
 
-        let open = open(&world, NOW, 60);
+        let set = world.resource::<BannerSet>();
+        let windows = world.resource::<BannerWindows>();
+        let newbie = set.get(windows, NEWBIE_SCHEDULE).unwrap();
+        assert_eq!(newbie.sort_id, newbie.row.sort_id);
         assert_eq!(
-            open,
+            open(&world, NOW, 60),
             [
                 (NEWBIE_SCHEDULE, NEWBIE),
                 (12, WEAPON),
