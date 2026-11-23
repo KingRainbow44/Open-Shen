@@ -89,7 +89,11 @@ impl OneoffGatherPoints {
 /// The one-off gadgets dead in `group`, loaded or saved; official `gadget_one_off_map`.
 pub fn dead_oneoff_gadgets(world: &World, scene: SceneId, group: GroupId) -> BTreeSet<ConfigId> {
     let loaded = scene_entity(world, scene)
-        .and_then(|scene| world.resource::<GroupIndex>().get(GroupKey { scene, group }))
+        .and_then(|scene| {
+            world
+                .resource::<GroupIndex>()
+                .get(GroupKey { scene, group })
+        })
         .and_then(|entity| world.get::<GroupRecords>(entity));
     if let Some(records) = loaded {
         return gadgets(records.oneoff_dead.keys().copied());
