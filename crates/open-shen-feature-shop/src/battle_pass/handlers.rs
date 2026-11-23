@@ -20,7 +20,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow, BattlePassScheduleRow,
-    RewardPlanOption, reward,
+    MultiTable, RewardPlanOption, reward,
 };
 use open_shen_types::{ItemCount, Retcode, RewardId, UnixMillis};
 
@@ -98,7 +98,8 @@ fn schedule_proto(world: &World, player: Entity) -> Option<BattlePassSchedule> {
     let now = world.resource::<WallClock>().now();
     let rules = *world.resource::<DailyRules>();
     let cycle = cycle_at(season, &row.cycle_list, now, rules);
-    let reward_taken_list = pass.taken.iter().map(|tag| tag_proto(*tag)).collect();
+    let taken = taken_tags(&pass.taken, &data.shop().battle_pass_rewards);
+    let reward_taken_list = taken.into_iter().map(tag_proto).collect();
 
     Some(BattlePassSchedule {
         schedule_id: season.schedule_id,
@@ -394,10 +395,10 @@ fn check_reward(
     let plans: BTreeSet<u32> = options.iter().map(|o| o.battle_pass_plan).collect();
     let rows = tables.battle_pass_rewards.get(tag.level);
     let mut held = rows.iter().filter(|row| plans.contains(&row.index_id));
-    // AstaPS: a switched plan's untaken rewards pay, as the client's red dot says.
     let on_held_plan = held.any(|row| track_list(row, tag.track).contains(&tag.reward_id));
     let open = pass.track >= tag.track && pass.level >= tag.level;
-    if !open || !on_held_plan || pass.taken.contains(&tag) {
+    let one_plan = within_one_plan(rows, &pass.taken, tag);
+    if !open || !on_held_plan || !one_plan || pass.taken.contains(&tag) {
         return Err(Retcode::FAIL);
     }
 
@@ -405,6 +406,43 @@ fn check_reward(
     let reason = ActionReason::new(ActionReasonType::BATTLE_PASS_LEVEL_REWARD);
     check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
     Ok((tag, items))
+}
+
+/// Agent pick: a level's track never pays past one plan's list, so a switch pays nothing twice.
+fn within_one_plan(
+    rows: &[BattlePassRewardRow],
+    taken: &BTreeSet<RewardTag>,
+    tag: RewardTag,
+) -> bool {
+    let same_slot = taken
+        .iter()
+        .filter(|other| (other.level, other.track) == (tag.level, tag.track));
+    let claimed: Vec<RewardId> = same_slot
+        .map(|other| other.reward_id)
+        .chain([tag.reward_id])
+        .collect();
+    rows.iter().any(|row| {
+        let list = track_list(row, tag.track);
+        claimed.iter().all(|id| list.contains(id))
+    })
+}
+
+/// The taken tags plus every plan's reward of a taken level's track the one-plan rule refuses.
+fn taken_tags(
+    taken: &BTreeSet<RewardTag>,
+    rewards: &MultiTable<BattlePassRewardRow>,
+) -> BTreeSet<RewardTag> {
+    let mut tags = taken.clone();
+    for tag in taken {
+        let rows = rewards.get(tag.level);
+        let listed = rows.iter().flat_map(|row| track_list(row, tag.track));
+        let refused = listed
+            .map(|&reward_id| RewardTag { reward_id, ..*tag })
+            .filter(|other| !within_one_plan(rows, taken, *other));
+        tags.extend(refused);
+    }
+
+    tags
 }
 
 fn track_list(row: &BattlePassRewardRow, track: Track) -> &[RewardId] {
@@ -1026,25 +1064,70 @@ mod tests {
         assert_eq!(harness.count(GEM), 20);
     }
 
+    fn taken_rewards(harness: &mut Harness) -> Vec<(u32, Track, RewardId)> {
+        let player = harness.player;
+        send_cur_schedule(&mut harness.world, player);
+
+        let schedules = harness.sent_of::<BattlePassCurScheduleUpdateNotify>();
+        let schedule = schedules.last().unwrap().cur_schedule.clone().unwrap();
+        let tags = schedule.reward_taken_list.iter();
+        let track = |tag: &BattlePassRewardTag| {
+            let code = u32::try_from(tag.unlock_status.0).unwrap();
+            Track::of(code).unwrap()
+        };
+
+        tags.map(|tag| (tag.level, track(tag), RewardId(tag.reward_id)))
+            .collect()
+    }
+
     #[test]
-    fn a_level_taken_under_one_plan_pays_the_new_plans_reward_after_a_switch() {
+    fn a_level_taken_under_one_plan_is_not_paid_again_after_a_switch() {
         let mut harness = at_level(1);
 
         take(&mut harness, vec![option(1, Track::Free, FREE_REWARD)]);
         choose_plan(&mut harness, PLAN_2);
         let switched = take(&mut harness, vec![option(1, Track::Free, PLAN_2_REWARD)]);
 
-        assert_eq!(switched.retcode, 0);
-        assert_eq!(harness.count(GEM), 30);
-        let schedules = harness.sent_of::<BattlePassCurScheduleUpdateNotify>();
-        let schedule = schedules.last().unwrap().cur_schedule.clone().unwrap();
-        let tags = schedule.reward_taken_list.iter();
-        let taken: Vec<_> = tags.map(|tag| tag.reward_id).collect();
-        assert_eq!(taken, [FREE_REWARD.0, PLAN_2_REWARD.0]);
+        assert_eq!(switched.retcode, Retcode::FAIL.0);
+        assert_eq!(harness.count(GEM), 10);
     }
 
     #[test]
-    fn a_switched_plan_pays_its_own_paid_list_but_not_a_shared_reward_twice() {
+    fn the_taken_list_marks_a_claimed_levels_track_taken_on_every_plan() {
+        let mut harness = at_level(1);
+        harness.pass_mut().track = Track::Paid;
+
+        take(&mut harness, vec![option(1, Track::Free, FREE_REWARD)]);
+        choose_plan(&mut harness, PLAN_2);
+
+        let taken = taken_rewards(&mut harness);
+        let free = [
+            (1, Track::Free, FREE_REWARD),
+            (1, Track::Free, PLAN_2_REWARD),
+        ];
+        assert_eq!(taken, free);
+    }
+
+    #[test]
+    fn a_claimed_levels_other_plans_stay_taken_after_a_relog() {
+        let mut harness = at_level(1);
+        take(&mut harness, vec![option(1, Track::Free, FREE_REWARD)]);
+        choose_plan(&mut harness, PLAN_2);
+
+        harness.relog();
+        let switched = take(&mut harness, vec![option(1, Track::Free, PLAN_2_REWARD)]);
+
+        assert_eq!(switched.retcode, Retcode::FAIL.0);
+        let taken = taken_rewards(&mut harness);
+        let free = [
+            (1, Track::Free, FREE_REWARD),
+            (1, Track::Free, PLAN_2_REWARD),
+        ];
+        assert_eq!(taken, free);
+    }
+
+    #[test]
+    fn a_switched_plan_pays_no_paid_reward_of_a_level_the_old_plan_paid() {
         let mut harness = at_level(1);
         harness.pass_mut().track = Track::Paid;
 
@@ -1067,7 +1150,56 @@ mod tests {
 
         assert_eq!(first_list.take_option_list.len(), 2);
         assert_eq!(shared.retcode, Retcode::FAIL.0);
-        assert_eq!(second_list.retcode, 0);
+        assert_eq!(second_list.retcode, Retcode::FAIL.0);
+        let paid: Vec<_> = taken_rewards(&mut harness)
+            .into_iter()
+            .map(|(_, _, reward_id)| reward_id)
+            .collect();
+        assert_eq!(paid, [PAID_REWARD, PLAN_2_PAID_REWARD, SHARED_PAID_REWARD]);
+    }
+
+    #[test]
+    fn a_shared_paid_reward_taken_alone_leaves_the_switched_plans_list_open() {
+        let mut harness = at_level(1);
+        harness.pass_mut().track = Track::Paid;
+        take(
+            &mut harness,
+            vec![option(1, Track::Paid, SHARED_PAID_REWARD)],
+        );
+
+        choose_plan(&mut harness, PLAN_2);
+        let switched = take(
+            &mut harness,
+            vec![option(1, Track::Paid, PLAN_2_PAID_REWARD)],
+        );
+
+        assert_eq!(switched.retcode, 0);
+        assert_eq!(harness.count(GEM), 3);
+    }
+
+    #[test]
+    fn a_plan_row_on_two_plans_pays_a_level_from_one_of_them() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, TWO_PLAN_SCHEDULE);
+        harness.pass_mut().level = 1;
+        harness.sent();
+
+        let both = take(
+            &mut harness,
+            vec![
+                option(1, Track::Free, FREE_REWARD),
+                option(1, Track::Free, PLAN_2_REWARD),
+            ],
+        );
+
+        assert_eq!(both.take_option_list, [option(1, Track::Free, FREE_REWARD)]);
+        assert_eq!(harness.count(GEM), 10);
+        let taken = taken_rewards(&mut harness);
+        let free = [
+            (1, Track::Free, FREE_REWARD),
+            (1, Track::Free, PLAN_2_REWARD),
+        ];
+        assert_eq!(taken, free);
     }
 
     #[test]

@@ -13,7 +13,8 @@ pushes, general match bans, drafts and the mp play and scene play records.
 - `proto/save.proto`: Save messages `MatchCompBin`, `PunishBin`, `PlayRecordBin`; pinned by
   `proto/schema.lock`.
 - `src/draft.rs`: `DraftOwnerStartInviteReq` (official start checks, activity and island party
-  execs refused as closed, a lone owner's draft run at once), `guest_reply` for both rounds (not
+  execs refused as closed, an autostart gallery refused with `FAIL` until it has an executor, a
+  lone owner's draft run at once), `guest_reply` for both rounds (not
   registered: the base requests carry no command id), the second round only for flagged rows, the
   result notifies, `MoveToDraftPositions` (a gallery exec's players, at the invite all-agree or a
   lone owner's start), `RunDraftExec` and `DraftExec`.
@@ -48,8 +49,9 @@ pushes, general match bans, drafts and the mp play and scene play records.
   - [ ] **In-game:** a host with one guest in the world invites the guest to the domain team while
     still matching; the matching banner disappears and the team prompt shows.
 - `src/persist.rs`: The `feature-match/match` save part: bans and play records.
-- `src/play.rs`: `PlayRecords`, `PlayRecord`, `PlayKind`, `on_play_opened`, `on_play_closed`, the
-  login burst's `ScenePlayInfoListNotify` (`notify_scene_plays`, sent even empty).
+- `src/play.rs`: `PlayRecords`, `PlayRecord`, `PlayPhase`, `PlayKind`, `on_play_opened`,
+  `on_play_closed`, the login burst's `ScenePlayInfoListNotify` (`notify_scene_plays`, sent even
+  empty).
   - [ ] **In-game:** log in; the gate trace shows `ScenePlayInfoListNotify` (27732) once in the
     login burst, with no undecodable frame.
 - `src/proto.rs`: The generated save messages and the schema lock test.

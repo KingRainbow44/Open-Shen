@@ -1660,8 +1660,10 @@ pub group_pos: fn(&World, GroupId) -> Option<Vec3>,
   Nothing changes the loop data (no 7.2 command enters, settles or rewards a loop dungeon), so it
   is built, not saved.
 - Sending: official's opening execs send `notifyClientData`, so the daily refresh registers the
-  open camps and resends the info only on a day a listed stage, the loop stage or a loop dungeon
-  opens (`opens_on`); a camp take resends it too, since official's
+  open camps and resends the info only when a listed stage, the loop stage or a loop dungeon
+  opened on a day since the last registration (`opens_between`): the start, the login or the last
+  refresh, kept unsaved per player in `SlabDays` (a stalled day timer crosses several days in one
+  refresh); a camp take resends it too, since official's
   `ChannelerSlabStageActiveChallengeIndexNotify` has no 7.2 command id (agent pick, as
   `vintage_camp.rs`).
 - Tests (`channeller_slab.rs`): `the_detail_lists_each_stage_with_its_rounds_camps_and_active_index`,
@@ -1669,8 +1671,9 @@ pub group_pos: fn(&World, GroupId) -> Option<Vec3>,
   `open_times_and_the_play_end_fall_on_the_begin_of_their_days`,
   `an_activity_without_a_slab_preview_row_has_no_detail`,
   `taking_a_camp_reward_resends_the_detail_at_the_rounds_next_camp`,
-  `a_day_opens_something_only_when_a_listed_stage_or_loop_dungeon_opens_on_it`,
+  `days_open_something_only_when_a_listed_stage_or_loop_dungeon_opens_in_them`,
   `a_daily_refresh_resends_the_slab_only_on_a_day_something_opens`,
+  `a_refresh_crossing_several_days_resends_the_slab_when_a_skipped_day_opened_something`,
   `a_slab_whose_calendar_entry_is_removed_keeps_its_opened_stages_open`; 017's
   `slab_previews_read_the_stay_time_and_the_loop_dungeon_open_day`; the protocol's golden
   `v72_activity_info_reads_the_channeler_slab_detail_at_89`. That the tab lists its stages is an
@@ -2363,6 +2366,9 @@ entry, set through admin):
   - [x] The slab detail, as designed under "Slab detail"; the protocol pairing of `ActivityInfo`
     field 89 and the `ChannellerSlab*` messages; 017's preview stay time and loop dungeon preview;
     tests first.
+  - [x] Integration P review fix: a daily refresh crossing several days resends the slab info
+    when a stage opened on any of them, and `register_open_camps` loses its dead record guard;
+    tests first.
 - [x] Group link bundles (069's `group_link`): each kind registering its own bundles from its
   excel (official `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE` and per-kind classes), and the
   `GROUP_BUNDLE_FINISHED` cond reading 069's finished sets through the game seam, as designed
@@ -2766,3 +2772,11 @@ None.
   `activity_id` 2), so watcher reward claims reach the handlers on 7.2. A second same-shaped pair
   (31123 and 39318, replies 37882 and 33224) belongs to another client module and stays unmapped.
   The in-game check is recorded in the v72 `INDEX.md`, not run.
+- [11-23-2026] (11:44:36) Integration P review fix on `fix/feature-shop-integration-p-review`: a daily
+  refresh crossing several days (a stalled day timer) skipped the slab resend for a stage that
+  opened on a skipped day; the resend now checks every day since the last camp registration
+  (`opens_between`, the unsaved `SlabDays`), and `register_open_camps` lost its dead record guard.
+  Tests `days_open_something_only_when_a_listed_stage_or_loop_dungeon_opens_in_them` and
+  `a_refresh_crossing_several_days_resends_the_slab_when_a_skipped_day_opened_something`, seen
+  failing on a `todo!()` stub first. Gate: fmt, workspace clippy with `-D warnings` and workspace
+  tests pass.
