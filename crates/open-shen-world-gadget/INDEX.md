@@ -179,7 +179,7 @@ monster weapons and the monster death pipeline.
     its hand for the partner too.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `SubfieldError`, `BlossomChestError`,
-  `NoEnvAnimalRefresh` (the game refuses such a pack at load).
+  `NoEnvAnimalRefresh` (the game refuses such a pack at load), `VehicleError`.
 - `src/gadget.rs`: `Gadget`, `QuestGadget` (excel type `QuestGadget` with no interact row),
   `GadgetStateComp`, `StateBeginTime` (written at spawn),
   `Interactable`, `TalkState`, `StatueClaims` (050's reward statue claims), `GadgetSpawn`,
@@ -327,7 +327,8 @@ monster weapons and the monster death pipeline.
   scene's `SceneReviseLevel` (a dungeon's level revise or a tower level's monster level), through
   world-combat's `adjust_monster_level` at the world owner's `WorldLevel`, unless the block entry
   sets `is_ignore_world_level_revise` or the group is in a dungeon scene without a
-  `DungeonWorldLevel` (a dynamic level dungeon's created world level, which it then uses). `mp_scale`, the
+  `DungeonWorldLevel` (a dynamic level dungeon's created world level, which it then uses);
+  `owner_world_level`, also a player vehicle's. `mp_scale`, the
   world's player count for co-op scaling, and `rescale_monsters`, official
   `PlayerWorld::onPlayerCountChange`: living group monsters in big world scenes take the new count
   through world-combat's `refresh_mp_props`.
@@ -513,6 +514,22 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** open a chest that can drop an energy particle (material 2024); it opens, the
     particle lies on the ground and touching it removes it (no energy until 042).
   - [ ] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
+- `src/vehicle.rs`: `Vehicle` (official `GadgetVehicleComp`, on every excel type `Vehicle` gadget:
+  owner, seats, stamina), `create_player_vehicle` (official `createPlayerVehicle`: needs type
+  `Vehicle` and a `BinOutput/Gadget` vehicle block, `VISION_MEET`, the block's level and stamina,
+  an older vehicle of the same owner and gadget dies with `SUB_REPLACE`), `enter`, `exit`,
+  `riding`, the `VehicleInteractReq` handler (success to the scene, a refusal to the sender),
+  the `LeftScene` cleanup (off the vehicle, a guest's vehicles die with `SUB_PLAYER_LEAVE`), the
+  die hook that unseats riders, `SceneGadgetInfo.vehicle_info` and the rider avatar's
+  `cur_vehicle_info`. No distance or cooldown check: the `CONST_VALUE_VEHICLE_CONFIG` slot order
+  is unrecovered.
+  - [ ] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
+    Waverider, board it and sail; the boat appears on the water, the avatar sits in it and steers
+    it, and a co-op guest sees the avatar seated.
+  - [ ] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
+    the new one stays.
+  - [ ] **In-game:** in co-op, the guest summons and boards a Waverider, then leaves the world; the
+    host sees the boat disappear.
 - `src/view.rs`: Official `GadgetViewComp` on `ViewPoint` gadgets: `View` (its info's
   `interact_id` is the gadget id), `SceneryViewed` for the codex, then the group death
   (`ANY_GADGET_DIE`, one-off record) and dead then `VISION_DIE` on a `Finish`.

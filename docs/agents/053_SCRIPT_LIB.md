@@ -2177,8 +2177,13 @@ rest -1).
   `findGadgetScriptConfig`. 060's `GadgetGivingChanged` raises `EVENT_GADGET_GIVING_FINISHED` (113, `param1` the
   config, `param2` the giving, `uid`) or `EVENT_GADGET_GIVING_TAKEBACK` (115, no `uid`) on the
   group of that id in the player's current scene, at once, as official `Group::handleEvent`.
-- `CreateVehicle` stays a stub (fallback 0, official's failure): orchestrator pick, vehicles are
-  048's and get their own batch.
+- `CreateVehicle(context, uid, vehicle_id, pos, rot)` (`open-shen-script-world-gadget`,
+  `vehicle.rs`, built with 048's player vehicles): the uid's player in the frame's scene, then
+  048's `create_player_vehicle` at `pos` and `rot` (both read as official `getTableValue`), the
+  gadget id on success and 0 (`OrZero`) for any refusal, as official. A gadget that is not a
+  configured excel type `Vehicle` is refused before it spawns, where official spawns one with a
+  config and removes it with `VISION_MISS`; the script sees 0 either way. Test:
+  `create_vehicle_answers_the_gadget_id_for_a_player_in_the_scene_and_0_otherwise`.
 - Tests, through Lua on a world from the real plugins (`fns/chain.rs`, `fns/scene.rs`; the
   exploration crate's `fishing.rs`):
   `get_chain_level_reads_the_owners_and_a_guests_records_and_0_on_a_miss`,
@@ -2732,8 +2737,6 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `EnterPersistentDungeon` | an arrival position on 050's `EnterPlan` and the seam's player-side entry checks (032) | M7 |
 | `GetOpeningDungeonListByRosterId` | a player-side dungeon roster read (official `PlayerDungeonComp::getDungeonSetByRosterID`) | M7 |
 | `TowerCountTimeStatus`, `TowerMirrorTeamSetUp` | 050's tower runtime (`tower.rs`, `TowerRun`) | M7 |
-| `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`) | M8 |
-| `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`: a gadget whose config has a `vehicle.vehicle_type`, owned by the player, answering its gadget id) and their requests, 048 | M8 |
 | `GadgetPlayUidOp`, `GetGadgetPlayUidValue`, `SetGadgetPlayUidValue` | gadget play uid values (official `GadgetPlayComp`, 051) | M8 |
 | `CreateVariable`, `GetVariableValue`, `SetVariableValue` | semantics: the references are unimplemented stubs | M8 |
 | `GetMonsterID` | a source for its meaning: reference-only, never called, both references return 0 | M8 |
@@ -2978,7 +2981,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   "M8 world record bindings"; tests first.
 - [x] `GetGivingItemList` with `ActiveGadgetItemGiving` over 060's gadget givings, as designed
   under "M8 world record bindings".
-- [ ] `CreateVehicle`, in its own batch with 048's player vehicles (orchestrator pick).
+- [x] `CreateVehicle`, in its own batch with 048's player vehicles (orchestrator pick).
 - [x] Bind the recovered post-3.4 names `CreateGroupVariable` and `GetConfigIdByEntityId` with
   `Origin::Recovered`.
 - [x] Bind the recovered `GetTeamUidByEntityId` with `Origin::Recovered` (catalogue M6).
@@ -3929,3 +3932,6 @@ unless a binding crate is named; they exercise 046 and 048 too):
   takes a `Created` instance, as official, so `CauseDungeonSuccess` and `CauseDungeonFail` settle
   one; `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` becomes
   `cause_dungeon_success_settles_a_created_instance_once`.
+- [11-22-2026] (17:38:22) On `feat/script-create-vehicle`: `CreateVehicle` in
+  `open-shen-script-world-gadget` with 048's player vehicles, as designed under "M8 world record
+  bindings"; its test is written but not yet seen failing, since the run had no compile slot.
