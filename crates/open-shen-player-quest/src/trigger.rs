@@ -125,6 +125,13 @@ pub enum QuestTrigger {
     EnterVehicle {
         gadget_id: GadgetId,
     },
+    /// Official `GCGLevelSettleEvent`, after every card game settle, won or lost.
+    GcgLevelSettle {
+        level_id: u32,
+        won: bool,
+    },
+    /// Official `GCGBasic::addExp` at a level with a lock row; only accept checks hear it.
+    GcgExpOverflow,
 }
 
 /// Official scene types of `triggerEnterSceneEvent`, as seen by the entering player.
@@ -148,6 +155,10 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
         }
         QuestTrigger::ActivityEnded => {
             accept_by_cond(world, player, QuestCondType::ActivityEnd, None);
+            return;
+        }
+        QuestTrigger::GcgExpOverflow => {
+            accept_by_cond(world, player, QuestCondType::GcgExpOverflow, None);
             return;
         }
         QuestTrigger::LevelTag { .. } => {
@@ -331,8 +342,8 @@ mod tests {
     use crate::state::QuestState;
     use crate::testing::{
         ACTIVITY_END_QUEST, ARANARA_QUEST, CITY_QUEST, ENDED_SCHEDULE, FAN_FOLLOW, FAN_GATE,
-        FAN_STEPS, HISTORY_QUEST, Harness, LUA_QUEST, MATERIAL, PRESENT_QUEST, QUEST, TAG_QUEST,
-        fan_step,
+        FAN_STEPS, GCG_LOCK_LEVEL, GCG_QUEST, HISTORY_QUEST, Harness, LUA_QUEST, MATERIAL,
+        PRESENT_QUEST, QUEST, TAG_QUEST, fan_step,
     };
 
     fn with_built_conds() -> Harness {
@@ -448,6 +459,35 @@ mod tests {
 
         assert_eq!(
             state(&harness.world, harness.player, ACTIVITY_END_QUEST),
+            QuestState::Unfinished
+        );
+    }
+
+    #[test]
+    fn an_exp_overflow_accepts_quests_waiting_on_its_level_and_moves_no_content() {
+        let mut harness = with_built_conds();
+
+        trigger(
+            &mut harness.world,
+            harness.player,
+            QuestTrigger::GcgExpOverflow,
+        );
+        harness.settle();
+        assert!(harness.book().quest(GCG_QUEST).is_none());
+
+        harness.world.insert_resource(WorldReads {
+            gcg_exp_overflow: |_, _, level| level == GCG_LOCK_LEVEL,
+            ..WorldReads::default()
+        });
+        trigger(
+            &mut harness.world,
+            harness.player,
+            QuestTrigger::GcgExpOverflow,
+        );
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, GCG_QUEST),
             QuestState::Unfinished
         );
     }

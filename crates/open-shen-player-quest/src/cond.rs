@@ -2,6 +2,7 @@
 
 mod activity;
 mod exploration;
+mod gcg;
 mod items;
 mod player;
 mod state;
@@ -11,7 +12,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::{LogicType, QuestCond, QuestCondType};
 use open_shen_types::{MainQuestId, QuestId};
 
-use crate::handler::{ACTIVITY, EXPLORATION, Handlers, Needs, Provenance};
+use crate::handler::{ACTIVITY, EXPLORATION, GCG, Handlers, Needs, Provenance};
 use crate::{coop, daily, giving, personal_line, talk, time_var};
 
 pub struct CondCx<'w> {
@@ -58,6 +59,16 @@ const fn exploration(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool)
     CondHandler {
         kind,
         needs: Needs::Plugin(EXPLORATION),
+        provenance: Provenance::Official,
+        eval,
+    }
+}
+
+/// An official cond over feature-gcg's records; without that plugin its quests are blocked.
+const fn gcg(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) -> CondHandler {
+    CondHandler {
+        kind,
+        needs: Needs::Plugin(GCG),
         provenance: Provenance::Official,
         eval,
     }
@@ -144,6 +155,7 @@ pub(crate) static CONDS: &[CondHandler] = &[
         QuestCondType::AranaraCollectionStateEq,
         exploration::aranara_collection_state_eq,
     ),
+    gcg(QuestCondType::GcgExpOverflow, gcg::gcg_exp_overflow),
     recovered(
         QuestCondType::PresentAtSpecificScene,
         player::present_at_specific_scene,
@@ -310,6 +322,11 @@ mod tests {
     ];
 
     const EXPLORATION_CONTENTS: [QuestContentType; 1] = [QuestContentType::CityLevelUp];
+
+    /// Plan 059's M8+ rows over feature-gcg's level and settles.
+    const GCG_CONDS: [QuestCondType; 1] = [QuestCondType::GcgExpOverflow];
+
+    const GCG_CONTENTS: [QuestContentType; 1] = [QuestContentType::GcgLevelWin];
 
     const CRAFT_CONTENTS: [QuestContentType; 2] = [
         QuestContentType::UnlockedRecipe,
@@ -485,6 +502,7 @@ mod tests {
                 + RECOVERED_CONDS.len()
                 + EXPLORATION_CONDS.len()
                 + ACTIVITY_CONDS.len()
+                + GCG_CONDS.len()
         );
         for kind in M5_CONTENTS {
             assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
@@ -511,6 +529,7 @@ mod tests {
                 + CRAFT_CONTENTS.len()
                 + TOWER_CONTENTS.len()
                 + LEAF_CONTENTS.len()
+                + GCG_CONTENTS.len()
         );
         for kind in M5_EXECS {
             assert!(handlers.exec(kind).is_some(), "{kind:?} has no handler");
@@ -600,6 +619,25 @@ mod tests {
         for kind in EXPLORATION_EXECS {
             let entry = handlers
                 .exec(kind)
+                .map(|handler| (handler.needs, handler.provenance));
+            assert_eq!(entry, wanted, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn gcg_entries_are_official_and_need_its_plugin() {
+        let handlers = Handlers::BUILT;
+        let wanted = Some((Needs::Plugin("feature-gcg"), Provenance::Official));
+
+        for kind in GCG_CONDS {
+            let entry = handlers
+                .cond(kind)
+                .map(|handler| (handler.needs, handler.provenance));
+            assert_eq!(entry, wanted, "{kind:?}");
+        }
+        for kind in GCG_CONTENTS {
+            let entry = handlers
+                .content(kind)
                 .map(|handler| (handler.needs, handler.provenance));
             assert_eq!(entry, wanted, "{kind:?}");
         }

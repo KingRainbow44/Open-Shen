@@ -43,6 +43,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** blocked until the pack carries the accept rows of the request quests (7.2's
     request sub quests have none); then accept a reputation request at a city's bulletin board;
     its quest starts and shows in the quest log.
+- `cond/gcg.rs`: `GCG_EXP_OVERFLOW` through `WorldReads` (official `isExpOverflow` of the
+  level in `params[0]`), needing feature-gcg.
 - `cond/items.rs`: `PACK_HAVE_ITEM`, `ITEM_NUM_LESS_THAN`, `HISTORY_GOT_ANY_ITEM`.
 - `cond/player.rs`: `PLAYER_LEVEL_EQUAL_GREATER`, `OPEN_STATE_EQUAL`, `PLAYER_CHOOSE_MALE` (the
   born avatar), `SCENE_LEVEL_TAG_EQ` through `WorldReads`, and the recovered
@@ -76,6 +78,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   quest uses it).
   - [ ] **In-game:** in Act I's 357, walk into the domain the objective points at; the entry
     step ticks on the loading screen's end and the next objective shows.
+- `content/gcg.rs`: `GCG_LEVEL_WIN` (exactly the level and 1 for a win or 2 for a loss, from
+  feature-gcg's settles), needing feature-gcg.
 - `content/group.rs`: `GADGET_STATE_CHANGE` (its state in `param_str`), `TRIGGER_FIRE` (the
   `TriggerExcelConfigData` id),
   `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`, `DESTROY_GADGET` (the gadget id),
@@ -277,7 +281,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     `give 101935 1`, `tp 132 122 -167 9` to its echo conch puzzle and hand the conch to slot
     18001: it leaves the bag and its echo shapes appear. Take it back: the conch returns, the
     shapes vanish, and the slot takes a conch again.
-- `handler.rs`: `ACTIVITY`, `CRAFT`, `EXPLORATION` and `TOWER` (the plugin names their handlers
+- `handler.rs`: `ACTIVITY`, `CRAFT`, `EXPLORATION`, `GCG` and `TOWER` (the plugin names their handlers
   need), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
   each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only.
@@ -389,8 +393,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `updateRewardNum`, reset by the daily boundary); spawning and the reward cap are not built.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
   current avatar on scene, group reach, current dungeon, dummy point, own world, city level,
-  reputation request, Aranara state, activity cond, activity schedule, learned recipe and current
-  vehicle reads the seam installs.
+  reputation request, Aranara state, activity cond, activity schedule, learned recipe, current
+  vehicle and Invokation exp overflow reads the seam installs.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
   per reason kind, startable mains running recovered handlers), `report_live` (plus the process's
   failed execs from `QuestExecFailures`), `render_text`, `render_json`, `render_main_json` (one
@@ -444,11 +448,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     Story Quests > Tribal Chronicles; the chapter "Those Searching for the Mysterious Island" is
     listed as finished.
 - `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal
-  battle ends, widget uses and vehicle boardings too), `Entered` (the own home world as well), `trigger`
+  battle ends, widget uses, vehicle boardings and card game settles and exp overflows too), `Entered` (the own home world as well), `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only
-  `ARANARA_COLLECTION_STATE_EQ` accepts, an activity settle only `ACTIVITY_END` accepts), `lua_notify` (official `onLuaNotifyQuest`:
+  `ARANARA_COLLECTION_STATE_EQ` accepts, an activity settle only `ACTIVITY_END` accepts, an exp overflow only `GCG_EXP_OVERFLOW`
+  accepts), `lua_notify` (official `onLuaNotifyQuest`:
   the content update, then the `LUA_NOTIFY` accepts while the key is held as a number),
   `accept_by_cond` (official `tryAcceptQuestByCond`), `quest_var_changed`
   (official `onQuestVarUpdate`; both skip a quest with an accept queued, or live with no `Remove`

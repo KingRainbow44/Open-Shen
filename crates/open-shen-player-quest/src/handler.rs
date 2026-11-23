@@ -17,6 +17,8 @@ pub(crate) const CRAFT: &str = "feature-craft";
 
 /// The plugin whose records the city, request and Aranara handlers read.
 pub(crate) const EXPLORATION: &str = "feature-exploration";
+/// The plugin whose Invokation level and settles the card game handlers hear.
+pub(crate) const GCG: &str = "feature-gcg";
 /// The plugin that raises `FinishTowerLevel`.
 pub(crate) const TOWER: &str = "feature-tower";
 
