@@ -365,7 +365,7 @@ fn pass_jump(instance: &DungeonScene) -> Option<DungeonId> {
     instance.def.pass_jump.filter(|_| won && single)
 }
 
-/// Off the old instance first; a refused entry leaves the player there, as official does.
+/// Off the old instance first; a refused entry puts them back so the countdown still moves them.
 fn jump_on(
     world: &mut World,
     player: Entity,
@@ -388,7 +388,14 @@ fn jump_on(
         arrival: None,
         players: vec![player],
     };
-    enter(world, plan)?;
+    if let Err(error) = enter(world, plan) {
+        if let Some(mut instance) = world.get_mut::<DungeonScene>(scene)
+            && !instance.players.contains(&uid)
+        {
+            instance.players.push(uid);
+        }
+        return Err(error);
+    }
 
     // With no entry point `enter` aims it at the old dungeon; the first entrance must stay.
     if let Some(back) = back {
@@ -641,6 +648,84 @@ mod tests {
 
         let dest = harness.entering(OWNER).unwrap().dest;
         assert_eq!((dest.scene_id, dest.pos), (BIG_WORLD, ENTRANCE_TRAN_POS));
+    }
+
+    #[test]
+    fn a_client_quit_after_a_win_moves_on_to_the_jump_dungeon() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, JUMP);
+        pass(&mut harness);
+        let player = harness.player(OWNER);
+        let won = DungeonPhase::Settled(DungeonOutcome::Success);
+        assert_eq!(harness.instance().phase, won);
+
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+
+        let entering = harness.entering(OWNER).unwrap();
+        assert_eq!(entering.dest.scene_id, SECOND_SCENE);
+        assert_eq!(entering.reason, TransferReason::DungeonEnter);
+    }
+
+    #[test]
+    fn a_multi_player_row_with_a_pass_jump_returns_to_the_entrance() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, TEAM_JUMP);
+        pass(&mut harness);
+
+        harness.advance(Duration::from_secs(10));
+
+        let dest = harness.entering(OWNER).unwrap().dest;
+        assert_eq!((dest.scene_id, dest.pos), (BIG_WORLD, ENTRANCE_TRAN_POS));
+    }
+
+    #[test]
+    fn a_jump_without_an_entry_point_keeps_the_first_return_point() {
+        let mut harness = Harness::new();
+        let player = harness.player(OWNER);
+        let stood = Vec3::new(7.0, 0.0, 9.0);
+        harness
+            .world
+            .get_mut::<PlayerLocation>(player)
+            .unwrap()
+            .last_valid_pos = stood;
+        let plan = EnterPlan {
+            entry_point: None,
+            ..plan(&harness, JUMP)
+        };
+        enter(&mut harness.world, plan).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+        pass(&mut harness);
+
+        harness.advance(Duration::from_secs(10));
+        harness.arrive(OWNER);
+
+        let back = harness.world.get::<ReturnPoint>(player).copied().unwrap();
+        assert_eq!((back.scene_id, back.pos), (BIG_WORLD, stood));
+    }
+
+    #[test]
+    fn a_refused_jump_keeps_the_player_on_the_old_instance() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, JUMP);
+        pass(&mut harness);
+        let player = harness.player(OWNER);
+        let teleport = TransferDest::Pos {
+            scene_id: DUNGEON_SCENE,
+            pos: Vec3::new(30.0, 1.0, 30.0),
+            rot: None,
+        };
+        begin_transfer(&mut harness.world, player, teleport, TransferReason::Gm).unwrap();
+
+        let refused = quit(&mut harness.world, player, QuitReason::Client);
+
+        assert_eq!(code_of(refused), Retcode::IN_TRANSFER);
+        assert_eq!(harness.instance().players, [OWNER]);
+
+        harness.arrive(OWNER);
+        harness.advance(Duration::from_secs(10));
+
+        assert_eq!(harness.entering(OWNER).unwrap().dest.scene_id, SECOND_SCENE);
     }
 
     fn code(checked: Result<(), DungeonError>) -> Result<(), Retcode> {

@@ -460,9 +460,14 @@ pub fn settle(world: &mut World, scene: Entity, outcome: DungeonOutcome);
    `DungeonEnter`; the old `ReturnPoint` is put back, so the jump dungeon's quit and a logout land
    at the first entrance (official passes `quit_scene_id_` and `enter_point_id_` on). `DungeonLeft`
    is emitted as for any quit. A refused entry is the quit's error and the player stays in the old
-   scene, as official returns `enterDungeon`'s retcode with no fall back. The first settle is
-   shown as for any settle (the row's `settleUIType` decides on the client). `check_enter`'s
-   "already in a dungeon" asks the instance's player list, as official's per-player dungeon.
+   scene, as official returns `enterDungeon`'s retcode with no fall back; unlike official, they go
+   back on the old instance's player list, so the countdown still sends them on. The first settle
+   is shown as for any settle (the row's `settleUIType` decides on the client). `check_enter`'s
+   "already in a dungeon" asks the instance's player list; that is stricter than official, whose
+   `isDestSceneDungeon` only turns away a second entry into the same dungeon. Known gap: the jump
+   calls `enter` directly, so the seam's player-side checks, official `enterDungeon`'s
+   `limitLevel` among them, do not run for it; every jump target in the 7.2 pack has `limitLevel`
+   1.
 
 The seam's `dungeon::on_settled` grants rewards and sends `DungeonSettleNotify` (032); this crate
 never sends it. First-pass and other settle rewards go through 055's `grant_or_mail`; only statue
@@ -992,7 +997,11 @@ Unit tests:
   `forbidden_restart_is_refused_only_with_the_switch`,
   `a_restart_with_a_member_in_transfer_changes_nothing`,
   `a_won_run_with_a_pass_jump_moves_on_to_the_jump_dungeon`,
-  `a_failed_run_with_a_pass_jump_returns_to_the_entrance`;
+  `a_failed_run_with_a_pass_jump_returns_to_the_entrance`,
+  `a_client_quit_after_a_win_moves_on_to_the_jump_dungeon`,
+  `a_multi_player_row_with_a_pass_jump_returns_to_the_entrance`,
+  `a_jump_without_an_entry_point_keeps_the_first_return_point`,
+  `a_refused_jump_keeps_the_player_on_the_old_instance`;
   `enter_puts_the_dungeon_type_on_the_scene` waits on 047's `SceneDungeonType`.
 - `def.rs`: `special_replay_dungeons_follow_the_official_list`.
 - `settle.rs`: `settle_emits_dungeon_settled_before_raising_the_lua_event`,
@@ -1444,7 +1453,7 @@ None.
 - [11-22-2026] (16:42:03) On `fix/proto-v72-match-requests` (009): the six candidate team
   requests have 7.2 ids, so `candidate.rs`'s handlers are reachable from the 7.2 client: invite
   28226, reply 8475, kick 6833, leave 3442, change avatar 5316, set changing avatar 1274.
-- [11-22-2026] (16:20:59) On `feat/world-dungeon-pass-jump`, `pass_jump`, official 3.4
+- [11-22-2026] (18:22:29) On `feat/world-dungeon-pass-jump`, `pass_jump`, official 3.4
   `PlayerDungeonComp::quitToOtherScene`: the jump happens at the quit, not at the pass, for every
   quit reason, only for an `INVOLVE_ONLY_SINGLE` row whose result is success (Design step 7 in
   `settle.rs` corrected in place). `DungeonPhase::Closing` now carries the outcome; `check_enter`
@@ -1452,3 +1461,11 @@ None.
   `a_won_run_with_a_pass_jump_moves_on_to_the_jump_dungeon` seen failing on `todo!()` first;
   `a_failed_run_with_a_pass_jump_returns_to_the_entrance` passed before the implementation (it
   guards the outcome check). Fixes archon quest 394's 2001 to 2002 move. Not run in-game.
+- [11-22-2026] (19:05:47) Review fixes on `fix/world-dungeon-pass-jump-review`: a refused pass
+  jump puts the player back on the old instance's list, so the countdown still moves them on
+  (`a_refused_jump_keeps_the_player_on_the_old_instance`, seen failing first). New guards
+  `a_client_quit_after_a_win_moves_on_to_the_jump_dungeon`,
+  `a_multi_player_row_with_a_pass_jump_returns_to_the_entrance` and
+  `a_jump_without_an_entry_point_keeps_the_first_return_point` (seen failing with the
+  `ReturnPoint` put back removed). Design step 7 records the skipped `limitLevel` check and that
+  `check_enter`'s in-dungeon refusal is stricter than official. Not run in-game.
