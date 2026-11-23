@@ -35,10 +35,11 @@ enum StoreChange {
 }
 
 /// Which stores a bag check found full; official sends both sets in one notify.
-#[derive(Debug, Default)]
-pub(super) struct Exceeded {
-    pub(super) items: BTreeSet<ItemId>,
-    pub(super) stores: BTreeSet<u32>,
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Exceeded {
+    pub items: BTreeSet<ItemId>,
+    /// `ItemType` codes.
+    pub stores: BTreeSet<u32>,
 }
 
 impl Exceeded {
@@ -46,7 +47,7 @@ impl Exceeded {
         self.stores.insert(store.code());
     }
 
-    pub(super) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.items.is_empty() && self.stores.is_empty()
     }
 }
