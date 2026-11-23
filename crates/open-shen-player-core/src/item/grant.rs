@@ -445,6 +445,12 @@ fn relic_room(world: &World, player: Entity) -> u32 {
     soft.saturating_sub(relic_count(world, player))
 }
 
+/// Official `addMcoin`, recharge only: debt first, then the balance; props notify, no hint.
+pub fn add_mcoin(world: &mut World, player: Entity, mcoin: u32) {
+    let mut report = GrantReport::default();
+    store_currency(world, player, Currency::Genesis, mcoin, &mut report);
+}
+
 fn add_currency(
     world: &mut World,
     player: Entity,
