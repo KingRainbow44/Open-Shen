@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use open_shen_types::{ItemCount, ItemId, RewardId};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
@@ -24,6 +26,7 @@ const BATTLE_PASS_REWARD_EXCEL: &str = "ExcelBinOutput/BattlePassRewardExcelConf
 const PRODUCT_ID_EXCEL: &str = "ExcelBinOutput/ProductIdConfigData.json";
 const PRODUCT_MCOIN_EXCEL: &str = "ExcelBinOutput/ProductMcoinDetailConfigData.json";
 const PRODUCT_CARD_EXCEL: &str = "ExcelBinOutput/ProductCardDetailConfigData.json";
+const PRODUCT_PLAY_EXCEL: &str = "ExcelBinOutput/ProductPlayDetailConfigData.json";
 const REWARD_PLAN_OVERLAY: &str = "Server/BattlePassRewardPlan.json";
 
 /// Official `ShopType` codes by excel name; AnimeGameDataModels' table, checked against 7.2 goods.
@@ -440,6 +443,9 @@ impl Row for BattlePassScheduleRow {
 pub struct BattlePassLevelRow {
     pub level: u32,
     pub level_up_need_point: u32,
+    /// The reward plan band holding this level (7.2: 1 is levels 1 to 10); 0 on the level 0 row.
+    #[serde(rename = "DFNKAOGBKEB")]
+    pub band: u32,
 }
 
 impl Row for BattlePassLevelRow {
@@ -580,6 +586,49 @@ impl Row for ProductCardRow {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum ProductPlayType {
+    #[serde(rename = "PRODUCT_PLAY_TYPE_BATTLE_PASS_NORMAL")]
+    BattlePassNormal,
+    #[serde(rename = "PRODUCT_PLAY_TYPE_BATTLE_PASS_EXTRA")]
+    BattlePassExtra,
+    #[serde(rename = "PRODUCT_PLAY_TYPE_BATTLE_PASS_UPGRADE")]
+    BattlePassUpgrade,
+    /// 7.2's two discount types, which 3.4 lacks; no code of theirs is recovered.
+    #[default]
+    #[serde(other)]
+    Other,
+}
+
+impl ProductPlayType {
+    /// Official 3.4 `data::ProductPlayType` codes, as `GetBattlePassProductReq` carries them.
+    pub const fn from_code(code: u32) -> Option<Self> {
+        match code {
+            1 => Some(Self::BattlePassNormal),
+            2 => Some(Self::BattlePassExtra),
+            3 => Some(Self::BattlePassUpgrade),
+            _ => None,
+        }
+    }
+}
+
+/// A battle pass product: `ProductPlayDetailConfigData`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProductPlayRow {
+    pub config_id: u32,
+    pub play_type: ProductPlayType,
+    pub price_tier: String,
+}
+
+impl Row for ProductPlayRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.config_id
+    }
+}
+
 /// The shop, battle pass and recharge tables, `Area::Shop`.
 #[derive(Debug, Default)]
 pub struct ShopTables {
@@ -595,11 +644,13 @@ pub struct ShopTables {
     pub product_ids: MultiTable<ProductIdRow>,
     pub mcoin_products: Table<ProductMcoinRow>,
     pub card_products: Table<ProductCardRow>,
+    pub play_products: Table<ProductPlayRow>,
 }
 
 impl ShopTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut errors = Vec::new();
+        let battle_pass_levels = table(pack, BATTLE_PASS_LEVEL_EXCEL, &mut errors);
         let tables = Self {
             shops: table(pack, SHOP_EXCEL, &mut errors),
             goods: table(pack, SHOP_GOODS_EXCEL, &mut errors),
@@ -609,8 +660,8 @@ impl ShopTables {
                 SHOP_ROTATE_EXCEL,
                 rows(pack, SHOP_ROTATE_EXCEL, &mut errors),
             ),
-            battle_pass_schedules: schedules(pack, &mut errors),
-            battle_pass_levels: table(pack, BATTLE_PASS_LEVEL_EXCEL, &mut errors),
+            battle_pass_schedules: schedules(pack, &battle_pass_levels, &mut errors),
+            battle_pass_levels,
             battle_pass_missions: table(pack, BATTLE_PASS_MISSION_EXCEL, &mut errors),
             battle_pass_rewards: MultiTable::from_rows(
                 BATTLE_PASS_REWARD_EXCEL,
@@ -622,6 +673,7 @@ impl ShopTables {
             ),
             mcoin_products: table(pack, PRODUCT_MCOIN_EXCEL, &mut errors),
             card_products: table(pack, PRODUCT_CARD_EXCEL, &mut errors),
+            play_products: table(pack, PRODUCT_PLAY_EXCEL, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -644,6 +696,7 @@ impl ShopTables {
             self.product_ids.len(),
             self.mcoin_products.len(),
             self.card_products.len(),
+            self.play_products.len(),
         ]
     }
 
@@ -660,6 +713,19 @@ impl ShopTables {
         let row = rows.iter().find(|row| !row.is_internal)?;
         Some(&row.product_id)
     }
+
+    /// The rows of a 3.4 play type; 7.2's discount ones have no recovered request code.
+    pub fn battle_pass_products(&self) -> impl Iterator<Item = &ProductPlayRow> {
+        let rows = self.play_products.iter();
+        rows.filter(|row| row.play_type != ProductPlayType::Other)
+    }
+
+    /// Official `getFirstProductIdByPlayType`, with that product's price tier.
+    pub fn play_product(&self, play_type: ProductPlayType) -> Option<(&str, &str)> {
+        let mut rows = self.play_products.iter();
+        let row = rows.find(|row| row.play_type == play_type)?;
+        Some((self.product_id(row.config_id)?, &row.price_tier))
+    }
 }
 
 fn rows<R: DeserializeOwned>(pack: &PackDir, path: &str, errors: &mut Vec<PackError>) -> Vec<R> {
@@ -670,10 +736,19 @@ fn rows<R: DeserializeOwned>(pack: &PackDir, path: &str, errors: &mut Vec<PackEr
 }
 
 /// The schedule excel with each `Server/BattlePassRewardPlan.json` row written onto its schedule.
-fn schedules(pack: &PackDir, errors: &mut Vec<PackError>) -> Table<BattlePassScheduleRow> {
+fn schedules(
+    pack: &PackDir,
+    levels: &Table<BattlePassLevelRow>,
+    errors: &mut Vec<PackError>,
+) -> Table<BattlePassScheduleRow> {
     let mut schedules: Vec<BattlePassScheduleRow> = rows(pack, BATTLE_PASS_SCHEDULE_EXCEL, errors);
+    let bands: BTreeSet<u32> = levels
+        .iter()
+        .map(|row| row.band)
+        .filter(|&band| band > 0)
+        .collect();
     let planned = read_rows(pack, REWARD_PLAN_OVERLAY, Presence::Optional)
-        .and_then(|rows| attach_reward_plans(REWARD_PLAN_OVERLAY, &mut schedules, rows));
+        .and_then(|rows| attach_reward_plans(REWARD_PLAN_OVERLAY, &mut schedules, rows, &bands));
     errors.extend(planned.err());
 
     Table::from_rows(BATTLE_PASS_SCHEDULE_EXCEL, schedules).unwrap_or_else(|error| {
@@ -891,6 +966,72 @@ mod tests {
 
         assert_eq!(table.len(), 2);
         assert!(table.get(0).is_some());
+    }
+
+    #[test]
+    fn play_type_codes_follow_official_and_the_discount_types_have_none() {
+        assert_eq!(
+            ProductPlayType::from_code(1),
+            Some(ProductPlayType::BattlePassNormal)
+        );
+        assert_eq!(
+            ProductPlayType::from_code(2),
+            Some(ProductPlayType::BattlePassExtra)
+        );
+        assert_eq!(
+            ProductPlayType::from_code(3),
+            Some(ProductPlayType::BattlePassUpgrade)
+        );
+        assert_eq!(ProductPlayType::from_code(0), None);
+        assert_eq!(ProductPlayType::from_code(4), None);
+    }
+
+    #[test]
+    fn a_play_product_is_the_first_row_of_its_type_with_an_outside_id() {
+        let json = r#"[
+            {"configId": 201, "playType": "PRODUCT_PLAY_TYPE_BATTLE_PASS_NORMAL",
+                "priceTier": "Tier_10"},
+            {"configId": 203, "playType": "PRODUCT_PLAY_TYPE_BATTLE_PASS_UPGRADE",
+                "priceTier": "Tier_12"},
+            {"configId": 204, "playType": "PRODUCT_PLAY_TYPE_BATTLE_PASS_NORMAL_DISCOUNT",
+                "priceTier": "Tier_bp_5"}]"#;
+        let plays: Vec<ProductPlayRow> = serde_json::from_str(json).unwrap();
+        let id = |config_id, product_id: &str, is_internal| ProductIdRow {
+            config_id,
+            product_id: product_id.to_owned(),
+            is_internal,
+        };
+        let ids = vec![
+            id(201, "chn_bp_normal", true),
+            id(201, "glb_bp_normal", false),
+            id(203, "glb_bp_upgrade", false),
+            id(204, "glb_bp_discount", false),
+        ];
+        let tables = ShopTables {
+            play_products: Table::from_rows("plays", plays).unwrap(),
+            product_ids: MultiTable::from_rows("ids", ids),
+            ..ShopTables::default()
+        };
+
+        let normal = tables.play_product(ProductPlayType::BattlePassNormal);
+        let upgrade = tables.play_product(ProductPlayType::BattlePassUpgrade);
+
+        assert_eq!(normal, Some(("glb_bp_normal", "Tier_10")));
+        assert_eq!(upgrade, Some(("glb_bp_upgrade", "Tier_12")));
+        assert_eq!(tables.play_product(ProductPlayType::BattlePassExtra), None);
+        let discount = tables.play_products.get(204).unwrap();
+        assert_eq!(discount.play_type, ProductPlayType::Other);
+    }
+
+    #[test]
+    fn a_level_row_reads_its_band_and_the_level_zero_row_has_none() {
+        let json = r#"[{"levelUpNeedPoint": 1000},
+            {"DFNKAOGBKEB": 2, "level": 11, "levelUpNeedPoint": 1000}]"#;
+
+        let rows: Vec<BattlePassLevelRow> = serde_json::from_str(json).unwrap();
+
+        assert_eq!(rows[0].band, 0);
+        assert_eq!(rows[1].band, 2);
     }
 
     #[test]

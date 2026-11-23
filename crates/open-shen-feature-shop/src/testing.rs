@@ -15,10 +15,10 @@ use open_shen_resources::{
     AvatarTables, BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow,
     BattlePassRewardRow, BattlePassScheduleRow, CardProductType, ConstValueRow, ConstValues,
     DropTables, ItemTables, LocalTime, MaterialRow, MultiTable, OpenStateRow, ProductCardRow,
-    ProductIdRow, ProductMcoinRow, RecommendCond, RecommendCondType, ResourcePack, RewardPlan,
-    RewardPlanOption, RewardRow, ShopGoodsRow, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables,
-    ShopmallEntranceRow, ShopmallRecommendRow, Table, TriggerConfig, TypeName, WatcherTriggerType,
-    WeaponTables,
+    ProductIdRow, ProductMcoinRow, ProductPlayRow, ProductPlayType, RecommendCond,
+    RecommendCondType, ResourcePack, RewardPlan, RewardPlanOption, RewardRow, ShopGoodsRow,
+    ShopRefreshType, ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow, ShopmallRecommendRow,
+    Table, TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, ItemCount, ItemId, ItemType, RewardId, TimeZone, Uid, UnixMillis,
@@ -97,6 +97,8 @@ pub(crate) const SEASON: u32 = 41;
 pub(crate) const CARD: u32 = 101;
 pub(crate) const CARD_PRODUCT: &str = "card_product";
 pub(crate) const MCOIN: u32 = 2;
+pub(crate) const BP_NORMAL_PRODUCT: &str = "bp_normal_product";
+pub(crate) const BP_UPGRADE_PRODUCT: &str = "bp_upgrade_product";
 /// 2026-11-25 00:00 UTC, the mcoin purchase counts' const refresh time.
 const MCOIN_REFRESH_S: u32 = 1_795_564_800;
 
@@ -283,6 +285,7 @@ fn battle_pass_tables() -> ShopTables {
     let levels = (0..=MAX_LEVEL).map(|level| BattlePassLevelRow {
         level,
         level_up_need_point: 1000,
+        band: level.div_ceil(10),
     });
     use BattlePassMissionRefresh::{Cycle, CycleCrossSchedule, Daily, Schedule};
     let missions = vec![
@@ -342,12 +345,26 @@ fn battle_pass_tables() -> ShopTables {
         product(CARD, "internal_card", true),
         product(CARD, CARD_PRODUCT, false),
         product(MCOIN, "mcoin_product", false),
+        product(201, BP_NORMAL_PRODUCT, false),
+        product(203, BP_UPGRADE_PRODUCT, false),
+        product(204, "bp_discount_product", false),
+    ];
+    let play = |config_id, play_type, price_tier: &str| ProductPlayRow {
+        config_id,
+        play_type,
+        price_tier: price_tier.to_owned(),
+    };
+    let plays = vec![
+        play(201, ProductPlayType::BattlePassNormal, "Tier_10"),
+        play(203, ProductPlayType::BattlePassUpgrade, "Tier_12"),
+        play(204, ProductPlayType::Other, "Tier_bp_5"),
     ];
 
     ShopTables {
         card_products: Table::from_rows("cards", vec![card]).unwrap(),
         mcoin_products: Table::from_rows("mcoin", vec![mcoin]).unwrap(),
         product_ids: MultiTable::from_rows("product ids", product_ids),
+        play_products: Table::from_rows("play products", plays).unwrap(),
         battle_pass_schedules: Table::from_rows(
             "schedules",
             vec![
