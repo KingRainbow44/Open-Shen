@@ -961,7 +961,7 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   at world creation, on each player's `PlayerPhase::Spawned` and on every
   `ActivityChangedNotify`.
 - [x] 061's `TRIGGER_GACHA_NUM` leaf entry, so the wish's `GachaNum` report moves watchers.
-- [ ] Avatar pool items as `MATERIAL_AVATAR` cards: `card.rs`, both id forms load, the card on
+- [x] Avatar pool items as `MATERIAL_AVATAR` cards: `card.rs`, both id forms load, the card on
   the wire and in records; the pack repository's 7.2.0 overlay converted by a rerunnable script.
 - [ ] Chronicled wish: read `open_shen_proto::client_codes("v72")` family `gacha_type` into a
   `GachaType` variant once 009 records it, then accept its banners.
@@ -972,15 +972,18 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
 - [x] Wish history as official 3.4: a record under the banner's own type (wish-2 as 400), the
   history tabs and columns with names and rarity (024), `gacha.list` over several types (029,
   014). Built: `crates/open-shen-feature-gacha/src/wish.rs`, `src/open-shen-sdk/src/http/gacha.rs`.
-- [ ] Official 3.4 parity (human, 11-22-2026: "For Gacha, emulate the behavior in hk4e, instead of
+- [x] Official 3.4 parity (human, 11-22-2026: "For Gacha, emulate the behavior in hk4e, instead of
   the one from Grasscutter."): 017's rows in the official config model, `roll.rs`, `state.rs`,
   `banner.rs`, `handlers.rs`, `wish.rs` and the save fields ported, tests red on `todo!()` stubs
   first; full gate.
 - [x] The `OPEN_STATE_GACHA` (31) check first in `GetGachaInfoReq`, `DoGachaReq`, `GachaWishReq`
   and `GachaOpenWishNotify` (a bare 141), and the login `GachaSimpleInfoNotify` at burst rank
   1900, with their tests.
-- [ ] Pack repository: `tool/scripts/gacha_hk4e.py` reshapes the 7.2.0 overlay, format 2.7 with
+- [x] Pack repository: `tool/scripts/gacha_hk4e.py` reshapes the 7.2.0 overlay, format 2.7 with
   the new overlay keys, merged only after the server change above.
+- [ ] The 400 record's own totals and daily count (official keeps one; 400 shares the 301 record
+  here) and the `GachaRestrictConfigData` restrictions, which the design answers as always false
+  today; design both against `player_gacha_comp.cpp` first.
 
 ## Open questions
 
@@ -1132,3 +1135,12 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   `RANK_GACHA` (1900) while any schedule is open, `is_new` from the records' `new_wish`. The test
   pack carries a closed row 31 that the harness opens. In-game checks are unticked on the crate's
   `INDEX.md`. Still not built: restrictions and the 400 record's own totals.
+- [11-23-2026] (06:10:36) M8 plan tick sweep against main: ticked the avatar card task
+  (`crates/open-shen-feature-gacha/src/card.rs`, used by `wish.rs` for the pull, the record and
+  the up lists; the pack repository's converted overlay merged from `fix/gacha-avatar-cards`), the
+  official 3.4 parity task (`roll.rs`, `state.rs`, `banner.rs`, `handlers.rs`, `wish.rs`, merged
+  from `feat/feature-gacha-hk4e-parity`) and the pack task (`tool/scripts/gacha_hk4e.py` and pack
+  format 2.7, merged from `feat/gacha-hk4e-config` after the server change). The pack repository
+  holds no separate card conversion script; its overlay is converted. Added a task for the 400
+  record's own totals and the restrictions. The chronicled wish and the runtime banner rows stay
+  blocked on client recovery and open question 1.

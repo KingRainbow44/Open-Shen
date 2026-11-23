@@ -1359,10 +1359,10 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] Ability groups on start and stop, as built under "Ability groups".
 - [x] `start_home`, the kinds' `can_start` and `on_player_enter`, and `any_running`, for 052
   and 050.
-- [ ] Official `onQuitMpMode`'s stop of every gallery of the host's scene, called from 033's
+- [x] Official `onQuitMpMode`'s stop of every gallery of the host's scene, called from 033's
   quit to single (`quit_now`), as designed under "M8 sweep fixes".
 - [x] `seal.rs` (milestone 5): keep alive and kill monster; energy charge refused.
-- [ ] End a seal battle before its gadget's disappear reaches the viewers, through a new
+- [x] End a seal battle before its gadget's disappear reaches the viewers, through a new
   world-scene `InfoHooks::leaving` hook, as designed under "M8 sweep fixes".
 - [x] Stage A kinds `BALLOON`, `FALL`, `CATCH_FLOWER`, `BULLET_GAME` and `BROKEN_FLOOR`, as built
   under "Stage A kinds"; none is reachable from a 7.2 group script; in-game items recorded.
@@ -1490,3 +1490,10 @@ None.
   `recipients` opened to it, and the seam's char amusement end handed to 062's `finish_stage`.
   fmt, workspace clippy and the world-play, feature-activity, player-watcher and game tests pass;
   the in-game checks are recorded unticked, not run.
+- [11-23-2026] (06:10:36) M8 plan tick sweep against main: ticked official `onQuitMpMode`'s
+  gallery stop (`open_shen_world_play::gallery::on_quit_mp_mode`, called from `quit_now` in
+  `src/open-shen-game/src/coop/leave.rs`) and the seal battle end before the disappear
+  (`seal::on_leaving` on world-scene's new `InfoHooks::leaving`, registered in
+  `crates/open-shen-world-play/src/lib.rs`). Still blocked: `BackRebornGalleryReq`, the Stage A
+  score notify ids, `MIST_TRIAL`, the mechanicus and chess stages (079) and the fleur fair and
+  Irodori chess kinds.

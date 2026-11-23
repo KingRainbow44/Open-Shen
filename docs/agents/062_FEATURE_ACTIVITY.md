@@ -2110,7 +2110,7 @@ entry, set through admin):
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
   `push_tips` (save field 16) and the info list, as designed under "Schedule reads and push
   tips"; 017's push tips and treasure seelie rows; tests first.
-- [ ] `ActivityCalendar::schedule_ended`, as designed under "Schedule reads and push tips"; tests
+- [x] `ActivityCalendar::schedule_ended`, as designed under "Schedule reads and push tips"; tests
   first. 059's `ACTIVITY_END` cond calls it from the game seam.
 - [x] `dungeon_context.rs` with 017's effigy and slab rows, as designed under "Effigy, effigy
   challenge V2 and slab dungeons"; the three start requests leave `stubs.rs` for 032's seam;
@@ -2134,7 +2134,7 @@ entry, set through admin):
   tests first.
   - [ ] Cultivation, renaming, the training runtime, round settle and snapshots; stubbed until
     their command ids are recovered from the 7.2 client (client recovery under "Fungus fighter").
-- [ ] `treasure_seelie.rs`, `channeller_slab.rs` and `summer_time.rs`, three `KINDS` entries, as
+- [x] `treasure_seelie.rs`, `channeller_slab.rs` and `summer_time.rs`, three `KINDS` entries, as
   designed under "Treasure seelie regions, slab camps and summer time groups"; 017's region,
   camp, chapter and float signal fields; tests first.
   - [x] The slab camp rotation once the camp reward gadget can be taken
@@ -2417,3 +2417,12 @@ None.
   finish stage watcher), `effigy_v2.rs` (finish room watcher), 017's V2 skill and overall rows.
   The new tests failed against `todo!()` stubs first; fmt, clippy and tests pass. In-game checks
   recorded unticked, not run.
+- [11-23-2026] (06:10:36) M8 plan tick sweep against main: ticked `ActivityCalendar::schedule_ended`
+  (`crates/open-shen-feature-activity/src/calendar.rs`, with tests, installed as 059's
+  `activity_schedule_ended` read in `src/open-shen-game/src/seam/activity.rs`) and the treasure
+  seelie, channeller slab and summer time kinds (all three in `KINDS` in `kind.rs`, on 017's
+  `TreasureSeelieRegionRow`, the slab camp and chapter rows and `SummerTimeFloatSignalRow`). Still
+  open: the handlers and notify waiting on 7.2 cmd ids or `079`, the expedition and fungus
+  fighter requests, Lantern Rite's salvage bundles (in flight on
+  `feat/feature-activity-lantern-salvage`), the roguelike, treasure map, winter camp and crystal
+  link kinds, and the client code recovery.

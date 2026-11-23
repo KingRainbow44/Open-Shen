@@ -976,6 +976,14 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` as `Leaf` entries 062 reports, and
   `BOUNCE_CONJURING_FINISH_COUNT` as a `Server` entry on `WatcherEvent::GalleryTimeUp`, which 032
   feeds from 051's `GallerySettled`; tests first.
+- [ ] M8 leaf entries with no table entry on main (11-23-2026): `UNLOCK_SPECIFIC_ANIMAL_CODEX`
+  (067 already reports it, and `report_with` moves only a `Leaf` kind, so those reports are lost)
+  and `CITY_REPUTATION_LEVEL` (069) are buildable; the 13 `GCG_*` kinds come with 074's reports.
+  The rest wait on their owners: `MP_PLAY_*` and `REACH_MP_PLAY_*` (051, scene play battle
+  requests missing), the fishing kinds (048's fish pool), `HOME_GATHER_COUNT`,
+  `HOME_FIELD_GATHER_COUNT`, `HOME_DO_PLANT` and `OBTAIN_WOOD_*` (052 and 075), the custom dungeon
+  and music game kinds (073), `CAPTURE_ANIMAL` and the miracle ring kinds (072), the client-side
+  vehicle kinds, the two blossom kinds 069 lists, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR`.
 - [x] Record the in-game items; full gate.
 
 ## Open questions
@@ -1284,3 +1292,8 @@ None.
   activity rows and its params need client recovery.
 - [11-23-2026] (05:21:09) `EFFIGY_CHALLENGE_V2_FINISH_ROOM` and `CHAR_AMUSEMENT_FINISH_STAGE_ID`
   are `Leaf` entries in enum order; 062 reports both through `report_with`.
+- [11-23-2026] (06:10:36) M8 plan tick sweep against main: of the M8+ catalogue's trigger kinds,
+  47 have no table entry on main; a task now lists them by owner. Two are buildable now:
+  `UNLOCK_SPECIFIC_ANIMAL_CODEX`, which `feature-achievement`'s `codex/record.rs` already reports
+  into nothing, and `CITY_REPUTATION_LEVEL`. Nothing else to tick: the other open boxes are the
+  pre-M8 handler groups, the parser and command blocks, and the recovery work list.

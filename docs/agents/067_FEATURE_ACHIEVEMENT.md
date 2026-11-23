@@ -526,8 +526,8 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   031. This crate registers no `CondKind` (054's table
   names none for it).
 - [x] 017 rows: achievement, goal, animal, weapon, material, quest, view and push tips codex tables.
-- [ ] 017 rows: books and reliquary codex tables; `ItemUseOp::UnlockCodex`.
-- [ ] `codex/index.rs`, `codex/record.rs`: the books and reliquary keys, `suit_complete`, the
+- [x] 017 rows: books and reliquary codex tables; `ItemUseOp::UnlockCodex`.
+- [x] `codex/index.rs`, `codex/record.rs`: the books and reliquary keys, `suit_complete`, the
   `BookRead` input from `ItemUsed` and the claimed op; tests first.
 - [x] `codex/index.rs`: tests with `todo!()` bodies, then the index.
 - [x] `codex/state.rs`, `codex/record.rs`: tests, then implementation; codex handlers.
@@ -608,3 +608,11 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   artifact unlocks its set and rank's entry once every slot of it was obtained, read from
   `ItemHistory` instead of a second saved record (agent). Books wait on player-core running
   the op on gain; open question 2 asks about sets completed before this feature.
+- [11-23-2026] (06:10:36) M8 plan tick sweep against main: ticked the books and reliquary codex
+  tasks: 017's `BooksCodexRow` and `ReliquaryCodexRow` with `ItemUseOp::UnlockCodex`
+  (`crates/open-shen-resources/src/excel/item.rs`, an on-gain op in player-core's
+  `item/mod.rs`), and `codex/index.rs` (`suit_complete`, the books and reliquary keys) and
+  `codex/record.rs` (`BookRead` from `ItemUsed`, `claim_book_op`), merged from
+  `feat/player-core-codex-unlock-use`. 061's table has no `Leaf` entry for
+  `UNLOCK_SPECIFIC_ANIMAL_CODEX`, so `record.rs`'s report of it moves nothing yet (061's task).
+  Open question 2 is still unanswered.

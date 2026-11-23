@@ -588,7 +588,6 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `ACTIVITY_TRIGGER_FAILED` | 21 | Event | activity trigger id | 062 calls `trigger` | M8+ | - |
 | `ENTER_MY_HOME_WORLD` | 17 | Event | home scene id list in `param_str` | `EnterScene` with `Entered::MyHomeWorld` (the owner's own home world scene); built | M8+ | - |
 | `ACTIVITY_TRIGGER_FAILED` | 21 | Event | activity id | 062 delivery's failed watcher, not built | M8+ | - |
-| `ENTER_MY_HOME_WORLD` | 17 | Event | home scene id list | `EnterScene` (home, 052) | M8+ | - |
 | `ENTER_VEHICLE` | 9 | State | vehicle gadget id, 0 for any | `QuestTrigger::EnterVehicle` (seam from 048's `VehicleEntered`), refresh `WorldReads::cur_vehicle` (riding a match sets 1); built | M8+ | GA |
 | `FISHING_SUCC` | 4 | Event | fish id | leaf fishing calls `trigger` | M8+ | - |
 | `IRODORI_FINISH_FLOWER_COMBINATION` | 4 | Event | activity param | 062 calls `trigger` | M8+ | - |
@@ -1031,6 +1030,12 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     11-23 on `feat/world-gadget-vehicle-feeds`).
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
   - [x] `ENTER_VEHICLE` content with 048's vehicles; tests first.
+  - [ ] `GCG_LEVEL_WIN` content and the `GCG_EXP_OVERFLOW` cond's fact, with 074's reports.
+  - [ ] `ACTIVITY_TRIGGER_UPDATE` and `ACTIVITY_TRIGGER_FAILED` contents with 062 (official
+    `updateQuestContent` and the record's quest content map), and `AVATAR_RENAME_COMPLETE` with
+    056's rename.
+  - [ ] `FISHING_SUCC` with 048's fish pool, and the three `IRODORI_*` contents with 062's
+    Irodori kinds.
 - [ ] Record the in-game items; full gate.
 - [x] `GetParentQuestVideoKeyReq` in `handlers.rs`, official 3.4 `getVideoKeyByParentQuestId`:
   the player's parent record must be running (`ParentQuestState::None`) and its main row present,
@@ -2095,3 +2100,10 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   failing on `todo!()` stubs, then passing. Gate: fmt and workspace clippy pass; `cargo test`
   passes on resources, player-quest, feature-exploration, proto, proto-base, transport and game.
   In-game check recorded on `handlers.rs`, unticked, blocked on the 7.2 cmd id.
+- [11-23-2026] (06:10:36) M8 plan tick sweep against main: removed the second, stale
+  `ENTER_MY_HOME_WORLD` content row (the built row above it stays). Added subtasks under the M8+
+  entries for the content and cond rows still unbuilt on main: `GCG_LEVEL_WIN` and
+  `GCG_EXP_OVERFLOW`, the two activity trigger contents and `AVATAR_RENAME_COMPLETE`, and
+  `FISHING_SUCC` with the `IRODORI_*` contents. The activity conds and execs, the capture and
+  `USE_WIDGET` contents and `ENTER_VEHICLE` are built. Nothing else to tick: the other open
+  boxes are the pre-M8 umbrella tasks.
