@@ -142,6 +142,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] (12:11:18) The custom dungeon tables and stages entry, and a dated line under the
   home furniture group configs entry for the stake record (053, 052 and 073,
   `feat/script-ugc-home-records`).
+- [11-23-2026] (04:26:27) The battle pass reward plans entry (064,
+  `fix/feature-shop-battle-pass-blank`).
 
 ## Entries
 
@@ -2043,3 +2045,22 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown. Settled by 073's in-game check of whether the 7.2 client still
   offers the custom dungeon menu; if it does not, nothing is recoverable.
 - **Recorded:** `[11-22-2026]` plans 053 and 073, `feat/script-ugc-home-records`.
+
+### Battle pass reward plans
+
+- **Plans:** `064_FEATURE_SHOP.md` (`open-shen-feature-shop` `battle_pass/handlers.rs`, Reward
+  plans).
+- **Missing:** the reward plan a player holds per tier before choosing one, and whether official
+  sends a plan in the notifies before the client's plan prompt is answered. Without plan options
+  the 7.2 client shows an empty level track; nothing is sent today.
+- **Why server-side:** a player's plan choice is server state, and official 3.4 predates plans,
+  so no source shows the default official gives a new season.
+- **Packets:** `BattlePassAllDataNotify` (down, 8477) at login with a season running and no plan
+  ever chosen: `cur_schedule` field 2 (each option's fields 11, 7 and 3) and field 12;
+  `BattlePassCurScheduleUpdateNotify` (down, 23165) as a new season opens: `cur_schedule` field 2
+  and field 3; then `BattlePassSetRewardPlanReq` (up, 25062 per AstaPS) and its response after
+  choosing a plan, to tell the default from a choice.
+- **Derivation:** the options of a never-chosen account give the default plan per tier; one
+  fresh account per season is enough, plus one choice to see which fields it changes.
+- **Recoverable:** full for seasons live while recording.
+- **Recorded:** `[11-23-2026]` plan 064, `fix/feature-shop-battle-pass-blank`.

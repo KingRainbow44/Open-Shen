@@ -336,6 +336,31 @@ Requests:
 The cycle point cap sits under two scrambled keys in 7.2, both 10000 in every row, as are 3.4's
 `cyclePointUpperLimit` and `extraPaidAddPoint`; 017 reads it through `KJCEFNKLGBO` (Data).
 
+Reward plans (7.2 only): the 7.2 client draws the level track from the reward plan of each
+tier, not from the schedule row's `levelRewardIndexId` alone. The 7.2 reward rows are keyed by
+plan (`GKOBCLIJOGM` 1 to 4, 50 levels each) and `BattlePassRewardPlanExcelConfigData` names the
+four plans. With no option the client shows an empty track and the `00 Grade` placeholder, then
+stops answering (tester run on `d98c9f692`). The proto repository maps them from the
+maintainer-supplied 7.2 version dump: `BattlePassSchedule.reward_plan_option_list` (7.2 field 2)
+of `BattlePassRewardPlanOption { battle_pass_plan (11), option_value (7), option_flag (3) }`,
+the last two neutral names whose meaning the 7.2 client holds, and `battle_pass_plan` on
+`BattlePassAllDataNotify` (12) and `BattlePassCurScheduleUpdateNotify` (3).
+
+```rust
+const REWARD_PLAN_TIERS: u32 = 5;      // AstaPS's tier count
+const DEFAULT_REWARD_PLAN: u32 = 1;
+fn reward_plan_options() -> Vec<BattlePassRewardPlanOption>;   // into every schedule_proto
+```
+
+Every schedule carries five options, tier `t` as `{ battle_pass_plan: 1, option_value: t,
+option_flag: false }` (agent pick: AstaPS's values, its 7.2 tree parking the tier and the flag;
+the default plan waits on `079#battle-pass-reward-plans`). The notifies' own plan stays unset, as
+AstaPS sends it. `BattlePassSetRewardPlanReq`/`Rsp` are not mapped: only the single-file export
+holds their 7.2 cmd ids (25062 and 3808, as AstaPS), so no player can change a plan yet.
+`SetBattlePassViewedReq` is 21064 with `schedule_id` at 6, read from the 7.2 client's packet.
+Test: a unit test that the login notify's schedule carries the five options; the drawn track is
+an in-game check.
+
 ### Recharge (stub)
 
 ```rust
@@ -658,10 +683,16 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   return is stale, and the paid track needs the battle pass kind above in 034 and 035.
 - [x] `save.proto`, `save.rs`, golden tests; login burst hook.
 - [x] Create `crates/open-shen-feature-shop/INDEX.md` with the in-game items; full gate.
+- [x] The 7.2 reward plans (Battle pass, Reward plans): plan 1 options on every schedule, the
+  proto repository's 7.2 numbering and `SetBattlePassViewedReq`'s 7.2 cmd id.
+- [ ] `BattlePassSetRewardPlanReq`/`Rsp` and a saved plan per tier, once their 7.2 cmd ids are
+  read from the client and the default plan is settled (open question below).
 
 ## Open questions
 
-None.
+- Which reward plan does a player hold before choosing one, per tier: plan 1 everywhere (as
+  AstaPS sends), or none until the client's plan prompt answers? Official 3.4 has no plans;
+  `079#battle-pass-reward-plans` says how to record it.
 
 ## Progress
 
@@ -718,3 +749,20 @@ None.
   `shop/watchers.rs` reporting each purchase to the four shop watchers from `apply_buy`. fmt,
   clippy and the shop, watcher and game tests pass, the 7.2 pack tests included. The three
   in-game checks are recorded unticked.
+- [11-23-2026] (04:26:27) Tester FAIL on `d98c9f692` (season 1, schedule 7200, set while logged
+  in): the pass opened but the level page was blank and the UI stopped answering. Root cause: the
+  7.2 reward plans (Battle pass, Reward plans), which the schedule never carries because the v72
+  numbering drops `BattlePassSchedule` field 2. Schedule row 7200 and its 7.2 level and reward
+  rows are present in the pack, and the fields sent match official `BattlePassSchedule::toClient`
+  except `product_info`, which Grasscutter also leaves out without an empty track. Not built:
+  the fields need the proto repository, two of them the 7.2 client, the default plan official
+  data (`079#battle-pass-reward-plans`). The same run logged an undecodable cmd 21064 with field
+  6 = 7200 as the pass opened, AstaPS's 7.2 `SetBattlePassViewedReq`, so the viewed flag can be
+  wired once the proto repository maps it.
+- [11-23-2026] (04:42:04) Reward plans built test first (the golden and unit tests seen failing
+  before the regeneration and the implementation): the proto repository names
+  `BattlePassRewardPlanOption`, `BattlePassSchedule.reward_plan_option_list` and the notifies'
+  `battle_pass_plan` from the 7.2 version dump, and maps `SetBattlePassViewedReq` to 21064 from
+  the client's packet; every schedule sends five options of plan 1 (agent pick). Not built:
+  `BattlePassSetRewardPlanReq`/`Rsp` (cmd ids only in the single-file export). The in-game
+  checks are unticked.
