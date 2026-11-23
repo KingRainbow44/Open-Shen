@@ -72,7 +72,7 @@ admin.
   save parts; unknown track and status codes are dropped on load.
 - `src/shop/buy.rs`: `check_buy` (official `checkBuyGoods` order) and `apply_buy` (pay, grant,
   record, the purchase to the shop watchers and the save request).
-  - [ ] **In-game:** buy one limited item; the count left drops by one, the cost leaves the bag and
+  - [x] **In-game:** buy one limited item; the count left drops by one, the cost leaves the bag and
     the item arrives; relog and the count is still lower.
   - [ ] **In-game:** try to buy more than the remaining count from a city shop; the client shows
     the limit and nothing is charged.
