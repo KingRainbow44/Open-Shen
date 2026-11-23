@@ -39,7 +39,10 @@ pub(super) fn use_item(
         .get::<Avatar>(avatar)
         .and_then(|_| original_player(world, avatar));
     let Some(uid) = uid else {
-        debug!("{avatar}: item {} used by no player's avatar", params.item_id);
+        debug!(
+            "{avatar}: item {} used by no player's avatar",
+            params.item_id
+        );
         return Ok(());
     };
 
