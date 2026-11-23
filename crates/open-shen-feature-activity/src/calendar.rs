@@ -109,6 +109,14 @@ impl ActivityCalendar {
             .find(|entry| entry.schedule_id == schedule)
     }
 
+    /// Past its end; a schedule the calendar lacks has ended too, once a calendar has arrived.
+    pub fn schedule_ended(&self, schedule: ActivityScheduleId, now: UnixMillis) -> bool {
+        match self.schedule(schedule) {
+            Some(entry) => now >= entry.end,
+            None => self.revision.is_some(),
+        }
+    }
+
     /// The earliest begin or end strictly after `now`.
     pub fn next_change(&self, now: UnixMillis) -> Option<UnixMillis> {
         let edges = self
@@ -452,6 +460,27 @@ mod tests {
         };
 
         assert_eq!([find(1), find(2), find(3)], [Some(200), Some(400), None]);
+    }
+
+    #[test]
+    fn a_schedule_has_ended_from_its_end_on() {
+        let calendar = calendar(vec![raw(1, SEA_LAMP, 100, 200)]);
+        let ended = |at| calendar.schedule_ended(ActivityScheduleId(1), UnixMillis(at));
+
+        assert_eq!([ended(99), ended(199), ended(200)], [false, false, true]);
+    }
+
+    #[test]
+    fn a_schedule_the_calendar_lacks_has_ended_once_a_calendar_arrived() {
+        let lacked = ActivityScheduleId(2013001);
+        let waiting = calendar(Vec::new());
+        let arrived = ActivityCalendar {
+            revision: Some(1),
+            ..calendar(Vec::new())
+        };
+
+        assert!(!waiting.schedule_ended(lacked, UnixMillis(0)));
+        assert!(arrived.schedule_ended(lacked, UnixMillis(0)));
     }
 
     #[test]
