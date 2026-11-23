@@ -473,19 +473,27 @@ pub struct AppendGachaRecords {                  // Intent, executed by the game
 
 The game executes it as one `R.dbgate.gacha.append` request (`AppendGachaRecordsReq`, 029) into
 014's `gacha_record (uid, gacha_type, seq, schedule_id, item_id, at)` table (migration
-`0005_gacha_record.sql`), fire and forget with a `warn!` on failure. `gacha_type` is the pity
-key's type, so a wish-2 (400) pull is stored as 301 and `schedule_id` tells the banners apart; the
-history page asks for 301 when the client opens it from a 400 banner, so both character event
-banners list the same pulls, as the official history does: records are informational, the
-pulls are already in the save. Records are kept for ever; nothing trims them. The page behind
-`gacha_record_url` is `GET /gacha/record` on the sdk origin (024, endpoint 37); it reads the
-`authkey`, `gacha_type` and `page` the client appends, verifies the client's authkey with
-`G.sdk.authkey.verify` (023), which yields the uid and region, and asks that region's dbgate
-`R.dbgate.gacha.list` (`ListGachaRecordsReq { uid, gacha_type, page, size, since_ms }`, 029 clamps
-`size` to 20), with `since_ms` set to now minus this plan's history window: six months by default,
-as the official page shows, configured as 024's `[sdk] gacha_history_days` (default 180; 0 shows
-everything). The window only limits what the page lists; dbgate never deletes a record for its age,
-only the player purge does. Records are not part of the player save.
+`0005_gacha_record.sql`), fire and forget with a `warn!` on failure: records are informational,
+the pulls are already in the save. As official 3.4 `doGacha` logs each pull
+(`PlayerLogBodyDoGacha`: the schedule's own `gacha_type`, `schedule_id`, the awarded item, the
+time), a record is one pull: `gacha_type` is the banner's own type, so a wish-2 pull is stored as
+400, not under its pity key's 301, `item_id` is the item the client was shown and `at` the wish's
+time. The official log also carries the pull's item type and parent type; the record does not, as
+the page reads both from the pack (024). Records are kept for ever; nothing trims them.
+
+The page behind `gacha_record_url` is `GET /gacha/record` on the sdk origin (024, endpoint 37); it
+reads the `authkey`, `gacha_type` (or the official page's `init_type`), `page` and `lang` the
+client appends, verifies the client's authkey with `G.sdk.authkey.verify` (023), which yields the
+uid and region, and asks that region's dbgate `R.dbgate.gacha.list` (`ListGachaRecordsReq { uid,
+gacha_types, page, size, since_ms }`, 029 clamps `size` to 20). It shows one tab per wish type,
+as the official page does: Character Event Wish (asking for 301 and 400 together, so both
+character event banners list the same pulls and each row names which one it came from),
+Weapon Event Wish (302), Standard Wish (200) and Beginners' Wish (100). `since_ms` is now minus
+this plan's history window: six months by default, as the official page shows, configured as
+024's `[sdk] gacha_history_days` (default 180; 0 shows everything). The window only limits what the
+page lists; dbgate never deletes a record for its age, only the player purge does. Records are not
+part of the player save. Records written before 11-22-2026 hold a wish-2 pull as 301; they still
+list under Character Event Wish.
 
 ```rust
 #[derive(Clone, Debug)]
@@ -694,7 +702,7 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `a_refused_wish_answers_the_stored_random_and_the_next_wish_may_echo_it`,
   `a_single_pull_on_the_beginner_banner_is_refused`,
   `alternating_character_event_and_wish_2_pulls_keep_the_shared_schedule`,
-  `a_wish_2_pull_is_recorded_under_the_character_event_type`.
+  `a_wish_2_pull_is_recorded_under_its_own_type`.
 - `history.rs`: `get_authkey_pushes_one_issue_intent`,
   `an_issued_authkey_is_answered_with_the_request_fields_echoed`,
   `an_sdk_failure_answers_svr_error`.
@@ -718,7 +726,7 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
 - [ ] **In-game:** on a weapon banner, set a wish item in the epitomized path dialog; reopening
   the dialog shows the chosen item and its fate points.
 - [ ] **In-game:** after a few pulls, open the history page from the wish menu; it lists the
-  pulls with time and item.
+  pulls with time, item type, item name and rarity, avatars by name, not id.
 - [ ] **In-game:** with the wish menu open, have an operator end a banner early through admin, then
   reopen the menu; the banner is gone without a restart. Set a new window and it returns with the
   new end date.
@@ -727,7 +735,8 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
 - [ ] **In-game:** on a character event banner, pull until a lost 50/50 turns into a win; the
   client plays the Capturing Radiance animation for that pull.
 - [ ] **In-game:** with both character event banners open, pull once on each, then open the
-  history from either; it lists both pulls.
+  history from either; it lists both pulls, one as Character Event Wish and one as Character
+  Event Wish-2.
 
 ## References
 
@@ -780,6 +789,9 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
 - [x] 061's `TRIGGER_GACHA_NUM` leaf entry, so the wish's `GachaNum` report moves watchers.
 - [ ] Chronicled wish: read `open_shen_proto::client_codes("v72")` family `gacha_type` into a
   `GachaType` variant once 009 records it, then accept its banners.
+- [ ] Wish history as official 3.4: a record under the banner's own type (wish-2 as 400), the
+  history tabs and columns with names and rarity (024), `gacha.list` over several types (029,
+  014); tests written, ticked once the gate passes.
 
 ## Open questions
 
@@ -848,3 +860,13 @@ None.
   Noelle within the first ten beginner wishes, Grasscutter's pool balancing and the slow part of its
   five-star curve. Agent picks: row and pool ids are the prefab numbers, the Venti row's sort id
   `10000` and its schedule id `1019`. In-game checks are unticked on the crate's `INDEX.md`.
+- [11-22-2026] (22:44:30) Wish history against official 3.4 (human goal, 11-22-2026: emulate
+  official hk4e, not Grasscutter). Official `doGacha` logs every pull as `PlayerLogBodyDoGacha`
+  with the schedule's own `gacha_type`, so a record now carries the banner's type and a wish-2
+  pull is stored as 400; the earlier "records go under the pity key's type" is replaced. The page
+  (024) shows the official tabs and columns, Character Event Wish listing 301 and 400 together
+  through `gacha.list`'s new `gacha_types` (029, 014). Records stay kept for ever, one row per
+  pull, 20 a page and six months shown. Not built: the page's labels in other languages (only
+  item names follow `lang`) and the official page's server time zone (times are UTC). In-game
+  checks are unticked on the crate's and sdk's `INDEX.md`. Code written without a compile; the
+  gate has not run.
