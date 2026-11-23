@@ -81,7 +81,7 @@ admin.
   - [x] **In-game:** with a `battle-pass` entry set, remove it through admin while logged in; the
     pass leaves the Paimon menu without a relog. Set the same entry again; it comes back without a
     relog and the gate trace shows `BattlePassCurScheduleUpdateNotify` with `have_cur_schedule`.
-  - [ ] **In-game:** with a `battle-pass` entry set, restart the server and log in from the title
+  - [x] **In-game:** with a `battle-pass` entry set, restart the server and log in from the title
     screen, five times; the pass is in the Paimon menu every time, and when
     `BattlePassAllDataNotify` lacks `cur_schedule` a `BattlePassCurScheduleUpdateNotify` with it
     follows within seconds.
