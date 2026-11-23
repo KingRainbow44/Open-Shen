@@ -221,7 +221,7 @@ pub fn finish(world: &mut World, player: Entity, id: WatcherId) {
     apply(world, player, id, Step::Max(total));
 }
 
-/// For the ability mixin, which names a bare row id: every live watcher with that id.
+/// For a bare row id: every live watcher with that id, of any kind, finishes.
 pub fn finish_raw(world: &mut World, player: Entity, id: u32) {
     for id in live_with_raw_id(world, player, id) {
         finish(world, player, id);
