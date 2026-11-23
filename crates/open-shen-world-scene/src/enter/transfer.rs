@@ -99,6 +99,46 @@ pub fn can_transfer(world: &World, player: Entity) -> Result<(), Retcode> {
     Ok(())
 }
 
+/// `can_transfer`, except an entry whose notify the client has not answered yet does not count.
+pub fn can_transfer_replacing(world: &World, player: Entity) -> Result<(), Retcode> {
+    let unanswered = world
+        .get::<Entering>(player)
+        .is_some_and(|entering| entering.state == EnterState::Notified);
+    let leaving = world.get::<LeavingWorld>(player).is_some();
+    if unanswered && !leaving && world.get::<ScenePresence>(player).is_some() {
+        return Ok(());
+    }
+    can_transfer(world, player)
+}
+
+/// Official `beginEnterScene` only warns about an unfinished entry; an unanswered one is replaced.
+pub fn begin_transfer_replacing(
+    world: &mut World,
+    player: Entity,
+    dest: TransferDest,
+    reason: TransferReason,
+) -> Result<TransferStart, Retcode> {
+    can_transfer_replacing(world, player)?;
+    let Some(unanswered) = world.entity_mut(player).take::<Entering>() else {
+        return begin_transfer(world, player, dest, reason);
+    };
+
+    let started = begin_transfer(world, player, dest, reason);
+    match started {
+        Ok(_) => {
+            debug!("{player} replaces an entry its client never answered");
+            if let Some(scene) = scene_entity(world, unanswered.dest.scene_id) {
+                despawn_if_unused(world, scene);
+            }
+        }
+        Err(_) => {
+            world.entity_mut(player).insert(unanswered);
+        }
+    }
+
+    started
+}
+
 pub fn begin_transfer(
     world: &mut World,
     player: Entity,
@@ -369,6 +409,66 @@ mod tests {
         );
         assert!(is_entering(&harness.world, owner));
         assert!(!is_entering(&harness.world, fresh));
+    }
+
+    #[test]
+    fn a_replacing_transfer_takes_over_an_unanswered_jump_in_place() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let jumped = jump_in_place(&mut harness.world, owner).unwrap().unwrap();
+        harness.clear_sent();
+
+        let reason = TransferReason::TransPoint;
+        let started = begin_transfer_replacing(&mut harness.world, owner, waypoint(), reason);
+
+        let Ok(TransferStart::Started(token)) = started else {
+            panic!("transfer not started: {started:?}");
+        };
+        assert_ne!(token, jumped);
+        let entering = harness.world.get::<Entering>(owner).copied().unwrap();
+        assert_eq!((entering.token, entering.reason), (token, reason));
+        let sent = harness.sent::<PlayerEnterSceneNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.enter_scene_token, token.0);
+    }
+
+    #[test]
+    fn an_answered_entry_still_holds_off_a_replacing_transfer() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let reason = TransferReason::TransPoint;
+        let started = begin_transfer(&mut harness.world, owner, waypoint(), reason).unwrap();
+        harness.world.get_mut::<Entering>(owner).unwrap().state = EnterState::Ready;
+
+        assert_eq!(
+            can_transfer_replacing(&harness.world, owner),
+            Err(Retcode::IN_TRANSFER)
+        );
+        assert_eq!(
+            begin_transfer_replacing(&mut harness.world, owner, waypoint(), reason),
+            Err(Retcode::IN_TRANSFER)
+        );
+        let entering = harness.world.get::<Entering>(owner).copied().unwrap();
+        assert_eq!(TransferStart::Started(entering.token), started);
+    }
+
+    #[test]
+    fn a_refused_replacing_transfer_keeps_the_unanswered_entry() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let jumped = jump_in_place(&mut harness.world, owner).unwrap().unwrap();
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .may_enter
+            .push(|_, _, scene_id| scene_id != SceneId(3));
+
+        let reason = TransferReason::TransPoint;
+        let refused = begin_transfer_replacing(&mut harness.world, owner, waypoint(), reason);
+
+        assert_eq!(refused, Err(Retcode::FAIL));
+        let entering = harness.world.get::<Entering>(owner).copied().unwrap();
+        assert_eq!(entering.token, jumped);
     }
 
     #[test]

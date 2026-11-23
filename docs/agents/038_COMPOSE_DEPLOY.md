@@ -548,6 +548,13 @@ authorization { token: $NATS_TOKEN }
 `resources/Caddyfile`:
 
 ```
+{
+    servers {
+        # Caddy 2.11 drops request headers holding an underscore unless they are listed here.
+        expected_underscore_headers x-rpc-device_id
+    }
+}
+
 {$SITE_ADDRESS} {
     request_header -CF-Connecting-IP
     @dispatch path /query_region_list /query_cur_region /query_cur_region/* /query_security_file
@@ -1150,3 +1157,10 @@ developer's group (Development), and `DEV_SETUP.md` gains outline item 6.
   `region-keys-override.yml` as the three key overrides). Left open: `.github/workflows/image.yml`
   exists with its actions pinned by SHA, but no pre-release has been tagged on a fork, which waits
   for the end-of-codebase push. Docs only.
+- [11-23-2026] (05:42:19) M6 exit run setup: Caddy 2.11 drops request headers holding an
+  underscore, so `x-rpc-device_id` never reached sdk and password logins failed with -3001
+  behind the compose proxy. The `Caddyfile` now lists it under the global `servers`
+  `expected_underscore_headers` option. Checked with `caddy:2.11-alpine` in front of an echo
+  backend on a throwaway network: the header arrived empty with the old file and intact with the
+  new one, on both the sdk and the dispatch route; `the_caddyfile_lets_the_device_id_header_through`
+  pins the line. In-game check added on `resources/INDEX.md`, not run.

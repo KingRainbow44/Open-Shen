@@ -1843,6 +1843,15 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
     change; left out of the commits. Gap summary: 1301 of 1774 base commands have a 7.2 cmd id; 1114
     base fields absent.
+- [11-23-2026] (05:42:19) M6 exit run gaps, as overrides: `GetAllMailNotify` 8992 with
+  `is_collected` at 1 and `PlayerForceExitReq` 22134 (empty), both runtime reads of packets the
+  gate could not decode, each matching the 7.2 dump's message of that id; `GetAllMailResultNotify`
+  `total_page_count` at 4 and `page_index` at 14 from the 7.2 dump's field offsets, laid out as
+  the 7.0 dump's message Starlight V70 names. Golden tests for all three. Still unmapped, as
+  client recovery in 065: `ClientNewMailNotify`'s counts and the 7.2 ids of `GetMailItemReq`,
+  `DelMailReq` and `ReadMailNotify`. Regenerating also reorders `cmd_dungeon`, `cmd_fight` and
+  `cmd_item`, left out. Gap summary, with the client-recovered ids that landed first: 1303 of
+  1774 base commands have a 7.2 cmd id; 1112 base fields absent.
 - [11-23-2026] (06:27:23) `fix/proto-v72-client-recovered-ids-2`, client recovery batch 2 from static analysis of the 7.2
   client (input 7); evidence in `overrides.json`, golden tests
   `v72_mailbox_requests_carry_their_mail_ids_at_15_7_and_6` and

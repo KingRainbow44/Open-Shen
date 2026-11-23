@@ -815,3 +815,7 @@ None.
   built in 033's `matchjoin.rs`. The host answers a matched guest after its own checks over
   `mp.match_join`, and `GuestAgreed` on a dungeon or mp play host only notes the guest
   (`each_agreed_guest_is_noted_on_its_way_without_a_pre_approval`, seen failing first).
+- [11-23-2026] (05:42:19) M7 exit run: official 3.4 `onHostUnitMatchSucc` does jump a dungeon
+  match host in place when its world turns multiplayer, as built, and nothing times that jump out
+  or cancels it. The refused start it caused is fixed on the dungeon side (050, 041): a dungeon
+  entry replaces a jump the client has not answered. No change here.

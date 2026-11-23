@@ -20,7 +20,8 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
   `SaveVersions` (player and block row versions), the owner's dirty block saves with every save
   and leave (a leave settles what its `Leaving` hooks queued first), `enter_save_wait` (every block of the owner's big world in the entry), a disconnect leaving the dungeon candidate team first, held or not, the reconnect hold (quest entities the player created removed first, the co-op directory told the session is gone), the aborted leave (peer back and scene re-entry, held
   again once with no client, then unsaved and reported lost, a kick goes ahead unsaved) and its
-  retry in a stopping world, the `PlayerLogoutReq` handler, the co-op directory removal of a
+  retry in a stopping world, the `PlayerLogoutReq` handler, the `PlayerForceExitReq` handler
+  (answered, then the same `Logout` leave), the co-op directory removal of a
   listed player once its leave is certain (not for a transfer); a `Transfer` leave keeps the session
   `Transferring` for the login's transfer and dissolves a host's world first.
   - [ ] **In-game:** log in, then stop the game server with Ctrl-C; the client shows the server
@@ -32,6 +33,9 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
     where it stood and the server log shows a load, not a rebind.
   - [ ] **In-game:** pick an apple and investigate a search point, stop the game server with
     Ctrl-C, start it and log in; the apple and the search point are both still gone.
+  - [ ] **In-game:** with two 7.2 clients on two game servers, A joins B's world, then B picks
+    Exit to Login Interface from the Paimon menu; the game log shows "player <B> left: Logout"
+    and A is sent home at once with `KICK_BY_HOST_LOGOUT`, not after the two-minute hold.
 - `offline.rs`: Offline ops: `OfflineOpKind` (`is_handoff`), `OfflineOpCursor` and its
   `OFFLINE_OP_CURSOR` part, `OfflineOpHandler`, `OfflineOpTable`, the runner (`pending`, `run`,
   `apply`, `OpOutcome::Handoff` and `RunStop::Relay` for `SendMail`), the login list and its
