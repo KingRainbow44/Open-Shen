@@ -351,9 +351,11 @@ the last two neutral names whose meaning the 7.2 client holds, and `battle_pass_
 
 ```rust
 const REWARD_PLAN_TIERS: u32 = 5;      // AstaPS's tier count
-fn reward_plan_options(pass: &BattlePass, schedule_index: u32)
-    -> Vec<BattlePassRewardPlanOption>;  // every schedule_proto
-fn plan_on_tier(pass: &BattlePass, tier: u32, schedule_index: u32) -> u32; // options and claims
+fn reward_plan_options(pass: &BattlePass, schedule: &BattlePassScheduleRow)
+    -> Vec<BattlePassRewardPlanOption>;                            // every schedule_proto
+fn plan_on_tier(pass: &BattlePass, tier: u32, schedule_index: u32) -> u32; // claims without a row
+fn notify_plan(world: &World, player: Entity) -> u32;            // the notifies' battle_pass_plan
+fn row_plans(pass: &BattlePass, schedule: &BattlePassScheduleRow) -> Option<BTreeSet<u32>>;
 pub(crate) fn on_set_reward_plan(world: &mut World, ctx: &HandlerCtx,
     req: BattlePassSetRewardPlanReq);   // on_notify: the reply goes out before the notify
 ```
@@ -365,6 +367,18 @@ values, its 7.2 tree parking the tier and the flag). An unchosen tier holds the 
 schedule as AstaPS sends (its one schedule, 6700, has index 1), and plans 2 to 4 on schedules
 2000 to 4800, whose index `BattlePassRewardPlanExcelConfigData` keys its plans by. The notifies'
 own plan stays unset, as AstaPS sends it.
+
+The recorded default has a home: 017 reads the optional `Server/BattlePassRewardPlan.json` onto
+`BattlePassScheduleRow::reward_plan`, one row per schedule id: `{"scheduleId": 2101, "plan": 1,
+"options": [{"optionValue": 1, "optionFlag": false, "battlePassPlan": 1}, ...]}`. The option
+fields carry the base proto's `BattlePassRewardPlanOption` names (`option_value`, `option_flag`,
+`battle_pass_plan`), not the 7.2 wire numbers. A schedule with a row sends the row's options in
+its order instead of the five plan 1 options, a chosen plan still winning its tier (keyed by
+`option_value`, as above), and both notifies' `battle_pass_plan` carries the row's `plan`.
+Claims on such a schedule pay from the plans its options are drawn with (`row_plans`), the row's
+until the player chooses, so the track and the claims agree. A schedule without a row keeps
+everything above unchanged. A row for a schedule the excel lacks, a schedule listed twice, or a
+row with no options fails the load (the last would draw the empty track again).
 
 `BattlePassSetRewardPlanReq { battle_pass_plan, is_no_remind }` (7.2 25062, plan at 7, the bool at
 10, read from the client; the reply 3808 with AstaPS's numbers): official 3.4 has no plans, so it
@@ -385,7 +399,9 @@ that keeps the track within one plan's list (7.2's paid `1010xxx`, shared by eve
 pays (agent pick; AstaPS accepts any plan's row).
 `SetBattlePassViewedReq` is 21064 with `schedule_id` at 6, read from the 7.2 client's packet.
 Test: a unit test that the login notify's schedule carries the five options; the drawn track is
-an in-game check.
+an in-game check. With a plan row: `a_plan_row_sends_its_options_and_its_plan`,
+`a_chosen_plan_wins_over_the_plan_rows_option`,
+`a_reward_follows_the_plan_rows_plan_until_one_is_chosen`.
 
 ### Recharge (stub)
 
@@ -703,6 +719,9 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - [ ] **In-game:** with the paid track unlocked, claim level 1's paid rewards on plan 1, then
   choose plan 2; claiming level 1's plan 2 paid reward adds nothing to the bag, while its plan 2
   free reward still arrives.
+- [ ] **In-game:** with a `Server/BattlePassRewardPlan.json` row for the running season's schedule
+  (say plan 2 on every option), open the level page without choosing a plan; the track draws
+  plan 2's rewards, and a reached level's plan 2 free reward can be claimed.
 - [x] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
 - [ ] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
   on sale match the official rotation for the current month from the 2020-10-01 anchor.
@@ -774,6 +793,9 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   in both the options and the claims, a level's track pays at most one plan's list, the plan
   reply goes out before the schedule notify, and `grant_product` refuses an unknown product
   before the refreshes.
+- [x] A schedule's recorded default plan from 017's optional `Server/BattlePassRewardPlan.json`
+  (Battle pass, Reward plans): its options and the notifies' plan, claims from its plans until
+  one is chosen; tests first.
 - [ ] Official `refreshProductLimit`: once `getMcoinProductRefreshTime` passes the saved
   `mcoin_product_refresh_time`, the crystal products' purchase counts reset and the first-purchase
   bonus returns. Find where that time lives first (a 7.2 const row, or a 079 entry if only the
@@ -915,3 +937,12 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   `BattlePassSetRewardPlanRsp` bool the 7.2 client reads is the proto repository's. Tests seen
   failing on `todo!()` stubs first; fmt, workspace clippy and the resources, feature-shop,
   player-core, player-quest, feature-activity and game (all features) tests pass.
+- [11-23-2026] (07:04:18) Designed on `feat/resources-reward-plan-and-death-zone-overlays`
+  (Battle pass, Reward plans): a schedule's `Server/BattlePassRewardPlan.json` row, read by 017,
+  sends its options and its `plan` in both notifies and pays claims from its plans until one is
+  chosen; a schedule without a row is unchanged. Tests written against `todo!()` stubs; not yet
+  compiled.
+- [11-23-2026] (07:34:19) Built as designed, the three new tests seen failing on `todo!()` stubs
+  first. Gate: fmt and workspace clippy pass; the resources, feature-shop, feature-exploration,
+  script-feature-exploration and game (all features) tests pass. The in-game check is unticked,
+  not run.

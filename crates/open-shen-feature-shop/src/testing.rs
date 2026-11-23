@@ -15,9 +15,10 @@ use open_shen_resources::{
     AvatarTables, BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow,
     BattlePassRewardRow, BattlePassScheduleRow, CardProductType, ConstValueRow, ConstValues,
     DropTables, ItemTables, LocalTime, MaterialRow, MultiTable, OpenStateRow, ProductCardRow,
-    ProductIdRow, ProductMcoinRow, RecommendCond, RecommendCondType, ResourcePack, RewardRow,
-    ShopGoodsRow, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow,
-    ShopmallRecommendRow, Table, TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
+    ProductIdRow, ProductMcoinRow, RecommendCond, RecommendCondType, ResourcePack, RewardPlan,
+    RewardPlanOption, RewardRow, ShopGoodsRow, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables,
+    ShopmallEntranceRow, ShopmallRecommendRow, Table, TriggerConfig, TypeName, WatcherTriggerType,
+    WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, ItemCount, ItemId, ItemType, RewardId, TimeZone, Uid, UnixMillis,
@@ -62,6 +63,8 @@ pub(crate) const SCHEDULE: u32 = 7200;
 pub(crate) const OLD_SCHEDULE: u32 = 7100;
 /// Its `levelRewardIndexId` is plan 2, as 7.2's schedules 2000 to 2800.
 pub(crate) const PLAN_2_SCHEDULE: u32 = 2000;
+/// Carries a `Server/BattlePassRewardPlan.json` row: plan 2 on both of its tiers.
+pub(crate) const PLANNED_SCHEDULE: u32 = 7300;
 pub(crate) const MAIL_CONFIG: u32 = 14;
 /// Levels 0 to 3, 1000 points each.
 pub(crate) const MAX_LEVEL: u32 = 3;
@@ -244,6 +247,19 @@ fn battle_pass_tables() -> ShopTables {
         mail_config_id: MAIL_CONFIG,
         mail_day_count: 3,
         cycle_point_upper_limit: CYCLE_POINT_CAP,
+        reward_plan: None,
+    };
+    let tier = |option_value, option_flag| RewardPlanOption {
+        option_value,
+        option_flag,
+        battle_pass_plan: PLAN_2,
+    };
+    let planned = BattlePassScheduleRow {
+        reward_plan: Some(RewardPlan {
+            plan: PLAN_2,
+            options: vec![tier(1, true), tier(2, false)],
+        }),
+        ..schedule(PLANNED_SCHEDULE, 1)
     };
     let levels = (0..=MAX_LEVEL).map(|level| BattlePassLevelRow {
         level,
@@ -319,6 +335,7 @@ fn battle_pass_tables() -> ShopTables {
                 schedule(SCHEDULE, 1),
                 schedule(OLD_SCHEDULE, 1),
                 schedule(PLAN_2_SCHEDULE, PLAN_2),
+                planned,
             ],
         )
         .unwrap(),

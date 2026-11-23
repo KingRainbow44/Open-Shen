@@ -1,11 +1,13 @@
 pub(crate) mod chest_drop;
 pub(crate) mod chest_drop_fix;
+pub(crate) mod death_zone;
 pub(crate) mod drop;
 pub(crate) mod drop_material;
 pub(crate) mod gadget_controller;
 pub(crate) mod group_link_default;
 pub(crate) mod quest_accept;
 pub(crate) mod reliquary_weight;
+pub(crate) mod reward_plan;
 pub(crate) mod subfield;
 pub(crate) mod tower_override;
 pub(crate) mod video_key;

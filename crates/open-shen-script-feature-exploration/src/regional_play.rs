@@ -1,5 +1,11 @@
+use open_shen_ecs::prelude::*;
+use open_shen_feature_exploration::death_zone::{self, Switch};
+use open_shen_lua::ScriptEvent;
 use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_script::{ScriptCx, ScriptError, bind};
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
+use open_shen_world_group::find_active_group;
 
 use crate::owner::scene_owner;
 
@@ -13,8 +19,9 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
 }
 
 fn death_zone_status(cx: &mut ScriptCx, death_zone_id: u32) -> Result<i64, ScriptError> {
-    zone_owner(cx, death_zone_id)?;
-    Err(no_zone(death_zone_id))
+    let (zone_id, owner) = zone_and_owner(cx, death_zone_id)?;
+    let is_open = death_zone::is_open(cx.world, owner, zone_id).ok_or_else(|| unheld(zone_id))?;
+    Ok(is_open.into())
 }
 
 /// Official skips a nil or non-table param, or no `is_open`, with 0; a non-boolean one throws.
@@ -22,36 +29,86 @@ fn change_death_zone(
     cx: &mut ScriptCx,
     (death_zone_id, param): (u32, Value),
 ) -> Result<i64, ScriptError> {
-    zone_owner(cx, death_zone_id)?;
+    let (zone_id, owner) = zone_and_owner(cx, death_zone_id)?;
 
     let is_open = match param {
         Value::Table(param) => param.get::<Value>("is_open").unwrap_or(Value::Nil),
         _ => Value::Nil,
     };
+    let is_open = match is_open {
+        Value::Nil => return Ok(0),
+        Value::Boolean(is_open) => is_open,
+        other => {
+            return Err(ScriptError::BadArgument {
+                name: "is_open",
+                message: format!("a {} is no boolean", other.type_name()),
+            });
+        }
+    };
 
-    match is_open {
-        Value::Nil => Ok(0),
-        Value::Boolean(_) => Err(no_zone(death_zone_id)),
-        other => Err(ScriptError::BadArgument {
-            name: "is_open",
-            message: format!("a {} is no boolean", other.type_name()),
-        }),
+    let switched = death_zone::set_switch(cx.world, owner, zone_id, is_open);
+    match switched.ok_or_else(|| unheld(zone_id))? {
+        Switch::Changed => raise_status_change(cx, zone_id, is_open),
+        Switch::Unchanged => {}
     }
+
+    Ok(0)
 }
 
-/// Id 0 is the frame's group's zone, found only through the config; any other needs the owner.
-fn zone_owner(cx: &ScriptCx, death_zone_id: u32) -> Result<(), ScriptError> {
-    if death_zone_id == 0 {
-        cx.group()?;
-        return Err(no_zone(death_zone_id));
-    }
-    scene_owner(cx).map(drop)
+/// Id 0 is the frame's group's zone, official `findDeathZoneIdByGroupId`; both need the owner.
+fn zone_and_owner(cx: &ScriptCx, death_zone_id: u32) -> Result<(u32, Entity), ScriptError> {
+    let zone_id = match death_zone_id {
+        0 => group_zone(cx)?,
+        id => id,
+    };
+    let owner = scene_owner(cx)?;
+
+    Ok((zone_id, owner))
 }
 
-fn no_zone(death_zone_id: u32) -> ScriptError {
+fn group_zone(cx: &ScriptCx) -> Result<u32, ScriptError> {
+    cx.group()?;
+    let group_id = cx.frame.group_id;
+    let data = cx.world.resource::<GameData>().0.clone();
+
+    death_zone::zone_of_group(data.exploration(), group_id).ok_or_else(|| {
+        ScriptError::BadArgument {
+            name: "death_zone_id",
+            message: format!("0, and group {group_id} is in no death zone's group list"),
+        }
+    })
+}
+
+fn unheld(zone_id: u32) -> ScriptError {
     ScriptError::BadArgument {
         name: "death_zone_id",
-        message: format!("{death_zone_id} is in no death zone config, which is server-only"),
+        message: format!("{zone_id} is in no death zone config or not in the owner's map"),
+    }
+}
+
+/// Official `EVENT_DEATH_ZONE_STATUS_CHANGE` to each active group the zone lists, from the owner.
+fn raise_status_change(cx: &mut ScriptCx, zone_id: u32, is_open: bool) {
+    let data = cx.world.resource::<GameData>().0.clone();
+    let Some(zone) = data.exploration().death_zones.get(zone_id) else {
+        return;
+    };
+
+    for &group_id in &zone.group_list {
+        let Some(group) = find_active_group(cx.world, cx.frame.scene, group_id) else {
+            continue;
+        };
+        let evt = ScriptEvent {
+            param1: zone_id.into(),
+            param2: is_open.into(),
+            uid: Some(cx.frame.owner_uid),
+            ..ScriptEvent::default()
+        };
+        let event = GroupEvent::new(
+            EventType::DeathZoneStatusChange,
+            GroupTarget::Group(group),
+            evt,
+        );
+        raise_now(cx.world, event);
     }
 }
 
@@ -92,12 +149,26 @@ fn set_dark_pressure_level(_cx: &mut ScriptCx, _level: u32) -> Result<i64, Scrip
 
 #[cfg(test)]
 mod tests {
-    use open_shen_ecs::prelude::{PlayerIndex, PlayerUid};
+    use open_shen_ecs::prelude::{PlayerIndex, PlayerUid, Recipient};
+    use open_shen_proto::game::DeathZoneInfoNotify;
 
     use crate::testing::{Harness, OWNER};
 
     #[test]
-    fn death_zone_status_is_minus_one_for_the_groups_zone_and_any_id() {
+    fn death_zone_status_reads_the_owners_map_by_id_or_by_the_groups_zone() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.GetDeathZoneStatus(context, 0))
+             Record(context, ScriptLib.GetDeathZoneStatus(context, 330101))
+             Record(context, ScriptLib.GetDeathZoneStatus(context, 330111))
+             Record(context, ScriptLib.GetDeathZoneStatus(context, 1))",
+        );
+        harness.put_death_zones();
+
+        assert_eq!(harness.call(), ["1", "1", "0", "-1"]);
+    }
+
+    #[test]
+    fn death_zone_status_is_minus_one_for_a_zone_the_owners_map_lacks() {
         let mut harness = Harness::new(
             "Record(context, ScriptLib.GetDeathZoneStatus(context, 0))
              Record(context, ScriptLib.GetDeathZoneStatus(context, 330111))",
@@ -117,7 +188,29 @@ mod tests {
              Record(context, ScriptLib.ChangeDeathZone(context, 330111, nil))",
         );
 
-        assert_eq!(harness.call(), ["-1", "-1", "-1", "-1", "0", "0"]);
+        assert_eq!(harness.call(), ["-1", "0", "-1", "-1", "0", "0"]);
+    }
+
+    #[test]
+    fn change_death_zone_switches_once_telling_the_world_and_the_zones_groups() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.ChangeDeathZone(context, 0, { is_open = false }))
+             Record(context, ScriptLib.GetDeathZoneStatus(context, 330101))
+             Record(context, ScriptLib.ChangeDeathZone(context, 330101, { is_open = false }))
+             Record(context, ScriptLib.ChangeDeathZone(context, 1, { is_open = true }))",
+        );
+        harness.put_death_zones();
+
+        let recorded = harness.call();
+
+        assert_eq!(recorded, ["0", "0", "0", "-1", "zone 330101 0 1"]);
+        let [(to, notify)] = &harness.sent::<DeathZoneInfoNotify>()[..] else {
+            panic!("one notify expected");
+        };
+        assert_eq!(*to, Recipient::World { except: None });
+        let infos = notify.death_zone_info_list.iter();
+        let zones: Vec<_> = infos.map(|info| (info.id, info.is_open)).collect();
+        assert_eq!(zones, [(330101, false), (330111, false)]);
     }
 
     #[test]

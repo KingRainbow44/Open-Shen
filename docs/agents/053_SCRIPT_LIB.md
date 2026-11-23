@@ -2740,6 +2740,28 @@ state, and nothing is built behind them (069, `regional_play`). The owner is off
   `GetRegionalPlayVarValue`, `SetRegionalPlayVarValue` and `SetDarkPressureLevel` have no live
   7.2 caller.
 
+Death zones over the config: 017 reads the optional `Server/ConfigDeathZone.json` and 069's
+`death_zone` keeps the owner's map, so the two death zone names follow official over it; the
+rows above stay their answers for an empty config and map. Id 0 is the frame's group's zone
+through `zone_of_group` (-1 without a frame group or when no zone lists it), then the owner is
+needed (-1 without).
+
+| Name | Returns |
+|---|---|
+| `GetDeathZoneStatus` | 1 or 0, the zone's `is_open` in the owner's map; -1 for a zone the map lacks |
+| `ChangeDeathZone` | 0 when `set_switch` succeeds (a same-state switch included) or `is_open` is missing; -1 for a zone the config or the map lacks, or a non-boolean `is_open` |
+
+A changed zone sends the world the owner's `DeathZoneInfoNotify` (069) and raises
+`EVENT_DEATH_ZONE_STATUS_CHANGE` (param1 the zone, param2 `is_open` as 1 or 0, uid the owner's)
+through `raise_now`, official `Group::handleEvent`, on each active group of the frame's scene
+that the zone's `groupList` holds. The plays official tells or starts on a switch need the
+regional play config and are not built. Tests: `death_zone_status_reads_the_owners_map_by_id_or_by_the_groups_zone`,
+`death_zone_status_is_minus_one_for_a_zone_the_owners_map_lacks` (was
+`death_zone_status_is_minus_one_for_the_groups_zone_and_any_id`),
+`change_death_zone_switches_once_telling_the_world_and_the_zones_groups`, and
+`change_death_zone_is_0_only_for_an_id_without_is_open` now expects 0 for `(0, {})`, the
+harness's group 7 being in a zone.
+
 ### M8 scene play battle and Aster mid bindings (batch 18, `scene_play.rs`, `aster.rs`)
 
 The thirteen scene play battle calls go through official `ScriptLib::findScenePlayBattlePtr`:
@@ -3274,6 +3296,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] Batch 22: `open-shen-script-feature-ugc` with the five custom dungeon names and
   `UpdateStakeHomePlayRecord` in `open-shen-script-world-home`, as designed under "M8 custom
   dungeon and stake record bindings", with their facade and game features; tests first.
+- [x] `GetDeathZoneStatus` and `ChangeDeathZone` over 069's `death_zone` and 017's optional
+  `Server/ConfigDeathZone.json`, as designed under "M8 death zone and regional play bindings"
+  (Death zones over the config), with `EVENT_DEATH_ZONE_STATUS_CHANGE`; tests first.
 
 ## Open questions
 
@@ -4238,3 +4263,12 @@ unless a binding crate is named; they exercise 046 and 048 too):
   waits on 052's home galleries (`079#home-furniture-group-configs`). The look by position check
   can run now (not run here): v72 maps `BeginCameraSceneLookNotify`'s positions, `is_force` and
   flags, and the template notify's `look_pos` and `follow_pos`.
+- [11-23-2026] (07:04:18) Designed on `feat/resources-reward-plan-and-death-zone-overlays`:
+  `GetDeathZoneStatus` and `ChangeDeathZone` read and switch 069's owner zone map over 017's
+  optional `Server/ConfigDeathZone.json`, a change raising `EVENT_DEATH_ZONE_STATUS_CHANGE` on
+  the zone's active groups (`079#death-zone-and-regional-play-configs`). The four regional play
+  names stay as they were. Tests written against `todo!()` stubs; not yet compiled.
+- [11-23-2026] (07:34:19) Built the death zone names over the config as designed, the tests seen
+  failing on `todo!()` stubs first. Gate: fmt and workspace clippy pass; the
+  script-feature-exploration and game (all features) tests pass. The in-game check is unticked,
+  not run.

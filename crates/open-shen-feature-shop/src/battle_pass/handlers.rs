@@ -19,7 +19,8 @@ use open_shen_proto::game::{
     TakeBattlePassRewardReq, TakeBattlePassRewardRsp,
 };
 use open_shen_resources::{
-    BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow, reward,
+    BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow, BattlePassScheduleRow,
+    RewardPlanOption, reward,
 };
 use open_shen_types::{ItemCount, Retcode, RewardId, UnixMillis};
 
@@ -39,6 +40,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         have_cur_schedule: cur_schedule.is_some(),
         cur_schedule,
         mission_list,
+        battle_pass_plan: notify_plan(world, player),
         ..BattlePassAllDataNotify::default()
     };
     send_to(world, player, notify);
@@ -49,6 +51,7 @@ pub(crate) fn send_cur_schedule(world: &mut World, player: Entity) {
     let notify = BattlePassCurScheduleUpdateNotify {
         have_cur_schedule: cur_schedule.is_some(),
         cur_schedule,
+        battle_pass_plan: notify_plan(world, player),
         ..BattlePassCurScheduleUpdateNotify::default()
     };
     send_to(world, player, notify);
@@ -113,20 +116,55 @@ fn schedule_proto(world: &World, player: Entity) -> Option<BattlePassSchedule> {
             end_time: secs(cycle.end),
             ..BattlePassCycle::default()
         }),
-        reward_plan_option_list: reward_plan_options(&pass, row.level_reward_index_id),
+        reward_plan_option_list: reward_plan_options(&pass, row),
         ..BattlePassSchedule::default()
     })
 }
 
-/// Tiers 1 to 5 in `option_value` and the flag clear: AstaPS's values (agent pick).
-fn reward_plan_options(pass: &BattlePass, schedule_index: u32) -> Vec<BattlePassRewardPlanOption> {
-    let option = |tier| BattlePassRewardPlanOption {
-        option_value: tier,
-        battle_pass_plan: plan_on_tier(pass, tier, schedule_index),
+/// The plan row's options, else tiers 1 to 5 on the reward index; a chosen plan wins its tier.
+fn reward_plan_options(
+    pass: &BattlePass,
+    schedule: &BattlePassScheduleRow,
+) -> Vec<BattlePassRewardPlanOption> {
+    let defaults = match &schedule.reward_plan {
+        Some(plan) => plan.options.clone(),
+        None => (1..=REWARD_PLAN_TIERS)
+            .map(|tier| index_option(tier, schedule.level_reward_index_id))
+            .collect(),
+    };
+    let option = |default: RewardPlanOption| BattlePassRewardPlanOption {
+        option_value: default.option_value,
+        option_flag: default.option_flag,
+        battle_pass_plan: pass
+            .reward_plans
+            .get(&default.option_value)
+            .copied()
+            .unwrap_or(default.battle_pass_plan),
         ..BattlePassRewardPlanOption::default()
     };
 
-    (1..=REWARD_PLAN_TIERS).map(option).collect()
+    defaults.into_iter().map(option).collect()
+}
+
+/// Tier in `option_value` and the flag clear: AstaPS's values (agent pick).
+fn index_option(tier: u32, schedule_index: u32) -> RewardPlanOption {
+    RewardPlanOption {
+        option_value: tier,
+        option_flag: false,
+        battle_pass_plan: schedule_index,
+    }
+}
+
+/// The running schedule's plan row's `plan`; unset without a row, as AstaPS sends it.
+fn notify_plan(world: &World, player: Entity) -> u32 {
+    let Some((_, season)) = current(world, player) else {
+        return 0;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.shop().battle_pass_schedules.get(season.schedule_id);
+
+    row.and_then(|row| row.reward_plan.as_ref())
+        .map_or(0, |plan| plan.plan)
 }
 
 /// The tier's chosen plan, else the schedule row's `levelRewardIndexId`, the rows 3.4 paid from.
@@ -341,12 +379,12 @@ fn check_reward(
     };
     let data = world.resource::<GameData>().0.clone();
     let tables = data.shop();
-    let index = tables
+    let schedule = tables
         .battle_pass_schedules
         .get(season.schedule_id)
-        .ok_or(Retcode::FAIL)?
-        .level_reward_index_id;
-    let plans = claimable_plans(&pass, index);
+        .ok_or(Retcode::FAIL)?;
+    let plans = row_plans(&pass, schedule)
+        .unwrap_or_else(|| claimable_plans(&pass, schedule.level_reward_index_id));
     let rows = tables.battle_pass_rewards.get(tag.level);
     let mut held = rows.iter().filter(|row| plans.contains(&row.index_id));
     let on_held_plan = held.any(|row| track_list(row, tag.track).contains(&tag.reward_id));
@@ -360,6 +398,18 @@ fn check_reward(
     let reason = ActionReason::new(ActionReasonType::BATTLE_PASS_LEVEL_REWARD);
     check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
     Ok((tag, items))
+}
+
+/// With a plan row, the plans its tiers are drawn with, a chosen plan winning its tier.
+fn row_plans(pass: &BattlePass, schedule: &BattlePassScheduleRow) -> Option<BTreeSet<u32>> {
+    schedule.reward_plan.as_ref()?;
+    let options = reward_plan_options(pass, schedule);
+    Some(
+        options
+            .iter()
+            .map(|option| option.battle_pass_plan)
+            .collect(),
+    )
 }
 
 /// The plans the tiers hold, as the schedule's options tell the client.
@@ -831,6 +881,75 @@ mod tests {
         };
         let expected: Vec<_> = (1..=5).map(plan_one).collect();
         assert_eq!(schedule.reward_plan_option_list, expected);
+        assert_eq!(notify.battle_pass_plan, 0);
+    }
+
+    fn planned_at_level(level: u32) -> Harness {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, PLANNED_SCHEDULE);
+        harness.pass_mut().level = level;
+        harness.sent();
+        harness
+    }
+
+    fn drawn_plans(schedule: &BattlePassSchedule) -> Vec<(u32, bool, u32)> {
+        let options = schedule.reward_plan_option_list.iter();
+        let drawn = |option: &BattlePassRewardPlanOption| {
+            (
+                option.option_value,
+                option.option_flag,
+                option.battle_pass_plan,
+            )
+        };
+        options.map(drawn).collect()
+    }
+
+    #[test]
+    fn a_plan_row_sends_its_options_and_its_plan() {
+        let mut harness = planned_at_level(0);
+        let player = harness.player;
+
+        notify_all(&mut harness.world, player);
+        let [all] = &harness.sent_of::<BattlePassAllDataNotify>()[..] else {
+            panic!("one login notify expected");
+        };
+        send_cur_schedule(&mut harness.world, player);
+
+        let schedule = all.cur_schedule.as_ref().unwrap();
+        assert_eq!(
+            drawn_plans(schedule),
+            [(1, true, PLAN_2), (2, false, PLAN_2)]
+        );
+        assert_eq!(all.battle_pass_plan, PLAN_2);
+        let [update] = &harness.sent_of::<BattlePassCurScheduleUpdateNotify>()[..] else {
+            panic!("one schedule notify expected");
+        };
+        assert_eq!(update.battle_pass_plan, PLAN_2);
+    }
+
+    #[test]
+    fn a_chosen_plan_wins_over_the_plan_rows_option() {
+        let mut harness = planned_at_level(0);
+
+        let sent = choose_plan(&mut harness, 1);
+
+        let [_, Packet::BattlePassCurScheduleUpdateNotify(notify)] = &sent[..] else {
+            panic!("the reply then the schedule notify expected: {sent:?}");
+        };
+        let schedule = notify.cur_schedule.as_ref().unwrap();
+        assert_eq!(drawn_plans(schedule), [(1, true, 1), (2, false, 1)]);
+    }
+
+    #[test]
+    fn a_reward_follows_the_plan_rows_plan_until_one_is_chosen() {
+        let mut harness = planned_at_level(1);
+
+        let row_plan = take(&mut harness, vec![option(1, Track::Free, PLAN_2_REWARD)]);
+        let index_plan = take(&mut harness, vec![option(1, Track::Free, FREE_REWARD)]);
+
+        assert_eq!(row_plan.retcode, 0);
+        assert_eq!(index_plan.retcode, Retcode::FAIL.0);
+        assert_eq!(harness.count(GEM), 20);
     }
 
     #[test]

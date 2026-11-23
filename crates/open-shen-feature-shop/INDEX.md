@@ -21,7 +21,8 @@ admin.
   tiers; the reply, then the schedule notify), `GetBattlePassProductReq` (no product id: play type
   codes are unrecovered), `buy_levels` (no client command) and `unlock_paid` for the admin grant;
   every schedule offers each tier's plan, the schedule row's `levelRewardIndexId` until one is
-  chosen.
+  chosen, or a `Server/BattlePassRewardPlan.json` row's options and plan (both notifies'
+  `battle_pass_plan`), claims following that row's plans until one is chosen.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
     level page; the reward track shows each level's rewards with a grade label instead of the
     `00 Grade` placeholder, the mission tab opens, and close and Escape still work.
@@ -36,6 +37,9 @@ admin.
   - [ ] **In-game:** with the paid track unlocked, claim level 1's paid rewards on plan 1, then
     choose plan 2; claiming level 1's plan 2 paid reward adds nothing to the bag, while its plan 2
     free reward still arrives.
+  - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` gives the running season's
+    schedule plan 2 on every option, open the level page without choosing a plan; the track draws
+    plan 2's rewards, and a reached level's plan 2 free reward can be claimed.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
     claim its points; the pass level bar moves.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000

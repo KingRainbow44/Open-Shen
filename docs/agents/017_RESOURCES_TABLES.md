@@ -962,6 +962,17 @@ In-game checks:
   `Server/GroupLinksBundleDefault.json` (`bundleId`, `isDefaultActivate`) written onto
   `GroupLinksBundleRow::is_default_activate` (`079#group-link-bundle-server-fields`). A main or
   bundle the excel lacks, or one listed twice, fails the load.
+- [x] Server-only overlays for 064, 053 and 069, tests first, both optional:
+  `Server/BattlePassRewardPlan.json` (`scheduleId`, `plan`, `options` of `optionValue`,
+  `optionFlag` and `battlePassPlan`, the base proto's `BattlePassRewardPlanOption` names) written
+  onto `BattlePassScheduleRow::reward_plan` (`server/reward_plan.rs`,
+  `079#battle-pass-reward-plans`); a schedule the excel lacks, one listed twice, or a row without
+  options fails the load. `Server/ConfigDeathZone.json`, official `death_zone/ConfigDeathZone.json`
+  row for row (`id`, `isDefaultOpen`, optional `level`, `groupList`, `polygonList`), as
+  `ExplorationTables::death_zones` (`server/death_zone.rs`,
+  `079#death-zone-and-regional-play-configs`); a zone listed twice, or a group two zones list
+  (official `rewriteDeathZoneConfig`), fails the load. The file keeps official's name under
+  `Server/`, as 018's overlay rule 1 wants every overlay there (agent pick).
 
 ## Progress
 
@@ -1602,3 +1613,9 @@ In-game checks:
   (`FungusCultivateExcelConfigData` `cultivateId`, `fungusId`, `taskId`, optional). Tests: the row
   shape, and the real pack's 10 rows with cultivate 1 on fungus 1 and task 4008120.
   Seen failing on a `todo!()` stub first; resources tests pass.
+- [11-23-2026] (07:04:18) Designed the battle pass reward plan and death zone overlays
+  (`server/reward_plan.rs`, `server/death_zone.rs`, `feat/resources-reward-plan-and-death-zone-overlays`)
+  for 064, 053 and 069; tests written against `todo!()` stubs, not yet compiled.
+- [11-23-2026] (07:34:19) Built both overlays as designed; the load tests were seen failing on
+  `todo!()` stubs, then passing (the serde refusal tests pass on the derive alone). Gate: fmt and
+  workspace clippy pass; resources tests pass with the 7.2 pack set.

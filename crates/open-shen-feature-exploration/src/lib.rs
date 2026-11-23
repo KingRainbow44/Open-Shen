@@ -5,6 +5,7 @@ pub mod blossom;
 pub mod city;
 mod conds;
 mod daily;
+pub mod death_zone;
 pub mod events;
 pub mod explore;
 pub mod fishing;
@@ -72,6 +73,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::FISHING);
     r.persist(persist::ROUTINE);
     r.persist(persist::GROUP_LINK);
+    r.persist(persist::DEATH_ZONE);
     r.init_world(|world, _| {
         conds::register(world);
         watchers::install_refreshes(world);
@@ -86,6 +88,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, hunting::on_login);
     r.on_player(PlayerPhase::Login, routine::on_login);
     r.on_player(PlayerPhase::Login, group_link::on_login);
+    r.on_player(PlayerPhase::Login, death_zone::on_login);
     r.on_player(PlayerPhase::Leaving, hunting::on_leaving);
     r.on_event::<PlayerEvent>(investigation::on_player_event);
     r.on_event::<PlayerEvent>(blossom::on_player_event);

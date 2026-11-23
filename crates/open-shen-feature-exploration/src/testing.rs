@@ -28,21 +28,21 @@ use open_shen_resources::{
     AranaraCollectionRow, AranaraCollectionType, AvatarRow, AvatarTables, BlossomCampRow,
     BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond, BlossomRefreshCondType,
     BlossomRefreshRow, BlossomRefreshType, BlossomSectionOrderRow, CityLevelupAction,
-    CityLevelupCost, CityLevelupRow, CityRow, ConstValueRow, ConstValues, CountRange, DropEntry,
-    DropRow, DropTables, EntranceCond, EntranceCondType, ExplorationTables, ExploreAreaTotalRow,
-    GadgetChainRow, GadgetTables, GroupLinkRewardType, GroupLinksBundleRewardRow,
-    GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty,
-    HuntingFinishType, HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingRefreshCond,
-    HuntingRefreshCondType, HuntingRefreshRow, HuntingRegionRow, InvestigationMonsterRow,
-    InvestigationRow, InvestigationTargetRow, ItemTables, MapMarkConditionType,
-    MapMarkCreateCondition, MapMarkCreateType, MaterialRow, OfferingAction, OfferingActionType,
-    OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow,
-    OpenStateRow, ProudSkillRow, QuestTables, RefreshPolicyRow, RefreshType, ReputationCityRow,
-    ReputationEntrance, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
-    ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow,
-    RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,
-    SceneTables, SubQuestRow, Table, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow,
-    TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables,
+    CityLevelupCost, CityLevelupRow, CityRow, ConstValueRow, ConstValues, CountRange,
+    DeathZoneConfig, DropEntry, DropRow, DropTables, EntranceCond, EntranceCondType,
+    ExplorationTables, ExploreAreaTotalRow, GadgetChainRow, GadgetTables, GroupLinkRewardType,
+    GroupLinksBundleRewardRow, GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow,
+    HuntingDifficulty, HuntingFinishType, HuntingGroupRow, HuntingMonsterRow, HuntingPointType,
+    HuntingRefreshCond, HuntingRefreshCondType, HuntingRefreshRow, HuntingRegionRow,
+    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, ItemTables,
+    MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MaterialRow, OfferingAction,
+    OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow,
+    OfferingVersionRow, OpenStateRow, ProudSkillRow, QuestTables, RefreshPolicyRow, RefreshType,
+    ReputationCityRow, ReputationEntrance, ReputationEntranceRow, ReputationExploreRow,
+    ReputationLevelRow, ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow,
+    RewardRow, RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType,
+    RoutineTypeRow, SceneTables, SubQuestRow, Table, TribeExploreRow, TribeLevelRow, TribeQuestRow,
+    TribeRow, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables,
     WorldAreaAction, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
@@ -738,6 +738,25 @@ fn group_link_tables(tables: &mut ExplorationTables) {
     tables.group_link_rewards = Table::from_rows("bundle rewards", vec![reward]).unwrap();
 }
 
+/// An open zone over one group and a closed one over none, after 7.2's Sumeru death zones.
+pub(crate) const OPEN_ZONE: u32 = 330101;
+pub(crate) const CLOSED_ZONE: u32 = 330111;
+pub(crate) const ZONE_GROUP: GroupId = GroupId(133301142);
+
+fn death_zone_tables(tables: &mut ExplorationTables) {
+    let open = DeathZoneConfig {
+        id: OPEN_ZONE,
+        is_default_open: true,
+        group_list: vec![ZONE_GROUP],
+        ..DeathZoneConfig::default()
+    };
+    let closed = DeathZoneConfig {
+        id: CLOSED_ZONE,
+        ..DeathZoneConfig::default()
+    };
+    tables.death_zones = Table::from_rows("death zones", vec![open, closed]).unwrap();
+}
+
 /// Activity id to the schedule `GroupLinkReads` answers as open.
 #[derive(Resource, Default)]
 struct OpenActivities(BTreeMap<u32, u32>);
@@ -1023,6 +1042,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
     aranara_tables(&mut tables);
     routine_tables(&mut tables);
     group_link_tables(&mut tables);
+    death_zone_tables(&mut tables);
     tables
 }
 
