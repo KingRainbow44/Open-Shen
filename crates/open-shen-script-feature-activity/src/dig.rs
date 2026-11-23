@@ -33,7 +33,7 @@ fn set_searching_target(cx: &mut ScriptCx, config_id: u32) -> Result<i64, Script
         .group
         .and_then(|group| cx.world.get::<Group>(group));
     let gadget = script.and_then(|group| {
-        let gadgets = group.script.gadgets.iter();
+        let mut gadgets = group.script.gadgets.iter();
         gadgets
             .find(|gadget| gadget.config_id == ConfigId(config_id))
             .cloned()
