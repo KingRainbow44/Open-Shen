@@ -1,4 +1,4 @@
-//! Routes from quest and world events into player-watcher's `feed`.
+//! Routes from quest and world events into player-watcher's `feed` and `add_raw`.
 
 use open_shen_ecs::prelude::{Entity, GameData, PlayerIndex, Registrar, World, WorldOwner};
 use open_shen_player_core::team::facts::WorldFacts;
