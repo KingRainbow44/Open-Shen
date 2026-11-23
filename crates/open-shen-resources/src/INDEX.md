@@ -317,7 +317,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ShopType` and shop open state names to codes, unknown names dropped), `ShopGoodsRow` with its
   optional window, `ShopmallEntranceRow` (the mall tabs), `ShopmallRecommendRow` with its
   `RecommendCond`s (the recommend tab, scrambled param by alias), `ShopRotateRow` with
-  `rotate_list`, the battle pass schedule (its scrambled cycle point cap by alias), level (level 0
+  `rotate_list`, the battle pass schedule (its scrambled cycle point cap by alias, the
+  server-only `reward_plan` from `server/reward_plan.rs`), level (level 0
   kept), mission and 3.4-named reward rows, the product id (`product_id`), mcoin rows (their
   scrambled base and first-purchase amounts by alias) and card rows.
 - `excel/talk.rs`: `TalkRow` (owning main quest, finish execs without padding), `TalkExec`,
@@ -415,6 +416,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/ReliquarySubStatWeight.json` and `Server/ReliquaryPowerupWeight.json` overlays, written
   onto the main prop, affix and power up rows; a weight for an id the excel lacks, or one id
   weighted twice, fails the load.
+- `server/reward_plan.rs`: `RewardPlan` and `RewardPlanOption`, the optional
+  `Server/BattlePassRewardPlan.json` (`scheduleId`, `plan`, `options` of `optionValue`,
+  `optionFlag` and `battlePassPlan`), written onto `BattlePassScheduleRow::reward_plan`; a schedule
+  the excel lacks, one listed twice, or a row without options fails the load.
 - `server/subfield.rs`: `SubfieldDrops` over the optional `Server/DropSubfield.json` (official
   `DropSubfieldExcelConfig`, `drop_id` the lowest `maxLevel` band holding a level) and
   `Server/EntityDropSubfield.json` (official `EntityDropSubfieldExcelConfig`, `entity` by
