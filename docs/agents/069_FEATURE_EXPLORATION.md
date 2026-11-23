@@ -972,29 +972,92 @@ pub fn receive_all(world: &mut World, player: Entity, collection_type: u32) -> u
 
 ### `fishing` (stage 3)
 
-Built as official `PlayerFishingComp`: `FishingRecord { last_rod: ItemId }`,
-`pub fn set_last_rod(world, player, rod)` (the seam's `FishCastRodReq` calls it;
-`PlayerFishingDataNotify` only on a change), the login notify, and the catch talent bonus:
+Official fishing is split between `PlayerFishingComp` (the rod record and the talent bonus) and
+`FishPoolComp` (the pool, its anglers and every rule of a cast). Here the split follows the crate
+rules (001): the pool and the angler state machine are world-gadget's (048, `fish_pool.rs`); this
+crate holds the player record, the talent bonus, the team swap and the watcher reports; the seam
+(`seam/fishing.rs`, 032's owner) answers the requests and crosses items, team, rewards, quest and
+watcher on each step, in official order.
 
-```rust
-pub fn modify_reward_by_talent(world: &mut World, player: Entity, pool_city: CityId,
-    rewards: &mut [ItemCount]) -> Vec<ItemCount>;
-```
+This crate (`fishing.rs`):
 
-- Official `modifyRewardItemByTalent`: each proud skill of each formal avatar whose
+- `FishingRecord { last_rod: ItemId }`, `pub fn set_last_rod(world, player, rod)` (the seam's
+  cast calls it on success; `PlayerFishingDataNotify` only on a change), the login notify.
+- The catch talent bonus:
+
+  ```rust
+  pub fn modify_reward_by_talent(world: &mut World, player: Entity, pool_city: CityId,
+      rewards: &mut [ItemCount]) -> Vec<ItemCount>;
+  ```
+
+  Official `modifyRewardItemByTalent`: each proud skill of each formal avatar whose
   `lifeEffectType` is `PROUD_EFFECT_FISHING_EXTRA_OUTPUT` (params: city ids, chance per 10000,
   extra count; 7.2 has one, city 3, 2000, 1) and whose cities hold the pool's city rolls its
   chance; the largest count that hits is added to every reward line and returned as the talent's
-  own lines. A pool of city 0 gets nothing.
-- It takes the pool row's `cityId`, not the pool id, since the fish pool rows are read by the
-  fish pool (agent). The catch, its reward roll and the pool daily limit are the fish pool's
-  (gadget side, 048), which only reports the catch. The seam (032) makes the call and grants,
-  with official `tryGrantFishReward`'s fallback to the unmodified reward when the bag check fails,
-  since a world crate never depends on a feature crate (001; Tasks).
-- Official `PlayerFishingComp::exitCurFishPool` (053's `StopFishing`) leaves the player's
-  current fish pool. No pool is entered here (048's fish pool is not built), so nothing records
-  one and `StopFishing` answers official's codes with nothing to leave; the exit waits on the
-  fish pool.
+  own lines. A pool of city 0 gets nothing. It takes the pool row's `cityId`.
+- The team swap, official `FishPoolComp::changeDefaultAvatar`, as a pure pick:
+
+  ```rust
+  pub enum FishingTeam { Keep, Swap { team: Vec<Guid>, lead: Guid } }
+  pub fn fishing_team(team: &[Guid], current: Guid, choose: Guid, allowed: u32) -> FishingTeam;
+  ```
+
+  The current avatar already the choose avatar (the traveler) keeps the team. Otherwise the choose
+  avatar joins the end of the team when missing, and only then the first avatar leaves when the
+  team exceeds `allowed` (`getAllowAvatarNum`) and holds more than one; the choose avatar leads.
+- Watcher reports (061 assigns the four fishing kinds here), one per official event:
+  `report_succ(world, player, &Caught { furniture, in_other_world, feature_tags })`
+  (`FISHING_SUCC_NUM`, official `FishingSuccNumWatcher`: param 0 set needs a furniture fish,
+  param 1 set needs a catch in another player's world, param 2 lists feature tags of which the
+  fish's monster needs one, empty takes any; +1), `report_fail` (`FISHING_FAIL_NUM`, +1),
+  `report_shock` (`SHOCK_FISH_NUM`, +1 per shocking cast whatever the count),
+  `report_empty_pool` (`EMPTY_FISH_POOL`, +1). The slots are read from the 7.2 achievements
+  81131 to 81137 (`["1","",""]` furniture, `["","1",""]` other world, `["","","9302"]` a tag);
+  param 2 is split on commas (agent: every 7.2 row holds one tag).
+
+The seam (`seam/fishing.rs`), every handler on the requester's own pool, official order:
+
+- `EnterFishingReq { fish_pool_id }` (an entity id): world-gadget's `check_enter` (avatar,
+  distance 11004, combat 11005, already angling here is 0 at once), then the team swap above,
+  reviving a dead choose avatar at the hurt revive percent first (official), the swap through
+  player-core's `set_scene_team_led`, then world-gadget's `enter`. A swap stores the old current
+  avatar and team on the player (`AnglerTeam` in the seam, official `Angler::cur_avatar_guid` and
+  `ori_avatar_guid_vec`); world-gadget's `AnglerExited` restores it (official `recoverAvatar`),
+  reviving the old current avatar if dead. A player who held no scene team before the swap gets
+  it dropped (`set_scene_team(&[])`) rather than set to the old team, so the presets come back
+  (agent: official has no separate scene team).
+- `StartFishingReq { rod_entity_id, fish_pool_id }`: world-gadget's `start`; echoes the pool id.
+- `FishCastRodReq { pos, bait_id, rod_id, rod_entity_id }`: whether the bag holds one bait is
+  checked first and handed to world-gadget's `cast` (official checks it between the bait's pool
+  list, 11003, and the distance, 11004; 609); on success `set_last_rod(rod_id)` and, when the cast
+  shocked a fish, `report_shock`.
+- `FishBiteReq`: world-gadget's `check_bite` (-1 when not angling, 11002, 11007), the bait cost with
+  `ACTION_REASON_FISH_BITE` (609), then `bite`.
+- `FishBattleBeginReq`: world-gadget's `begin_battle`.
+- `FishBattleEndReq { battle_result, max_bonus_time, is_always_bonus }`: world-gadget's
+  `check_battle_end`. Not in the QTE fails the cast as `CANCEL` and answers 0; too early is 11006.
+  A success runs official `onFishingSucc`: world-gadget's `take_catch` (the cached count, the day
+  refresh and the pool's daily limit: `POOL_LIMIT`), then official `tryGrantFishReward` here: the
+  fish's reward row and the drops of the fish's and the pool's `dropIdList` with
+  `ACTION_REASON_FISH_SUCC`, a strict bag check of the reward and a loose one per drop
+  (`BAG_LIMIT`), `modify_reward_by_talent` on the reward lines with a fallback to the unmodified
+  lines when the bag refuses the bonus, then one grant. Then the fish row's `compoundId` unlocks
+  (068's `unlock_compound`), 059's `FishingSucc` trigger, `report_succ`, and an emptied pool of a
+  host's own world `report_empty_pool` (world-gadget sets state 202). A failure reports
+  `report_fail`. Last, world-gadget's `finish_battle` removes the fish and raises
+  `FISHING_QTE_FINISH`.
+- `ExitFishingReq`: world-gadget's `exit` without the notify; answers 0, or -1 when not angling.
+- `StopFishing` (053) calls world-gadget's `exit` with the notify (official `exitCurFishPool`).
+
+Not built: official `is_always_bonus` raises `FishingKeepBonusEvent` for the server
+`FishingKeepBonusWatcher`; 061's table holds `FISHING_KEEP_BONUS` as a client kind, so nothing
+reports it. The Moonfin trial activity's `ACTIVITY_LIMIT` check has no activity to read (062).
+
+Client recovery (7.2, done in 009's sixth batch): `StartFishingReq` is 28310 (`fish_pool_id` 13,
+`rod_entity_id` 7), `ExitFishingReq` is 27833, `FishCastRodReq` carries `bait_id` 3, `rod_id` 6
+and `rod_entity_id` 4, and `FishBattleEndRsp` carries `drop_item_list` 6 and `talent_item_list` 2.
+The 7.2 client, like the 6.7 one, never fills `StartFishingReq.rod_entity_id`, so `start` stores
+rod entity 0; the cast carries the rod entity the pool checks.
 
 ### `regional_play`, not built
 
@@ -1140,7 +1203,7 @@ official, a relog ends the chase and login repairs the offer.
 | region_search | not built (activity system) | none |
 | group_link | the group scripts' `ScriptLib` calls, the console, 062's `ActivitySettled` and 033's `PlayerJoinedWorld` (seam) | `GroupRequest` |
 | aranara | script calls (mechanism 7), `SetAranaraCollection` (032) | `AranaraStateChanged` |
-| fishing | `set_last_rod` from the seam's cast, `modify_reward_by_talent` from the seam on the fish pool's reported catch | none |
+| fishing | the seam's fishing handlers: `set_last_rod`, `modify_reward_by_talent`, `fishing_team` and the four reports | watcher reports |
 
 The seam's new routes (reported to the lead for 032): `MonsterDied` to hunting and routine;
 `Gathered` to routine; `ChestOpened` and `Gathered` to `explore::add_points`; `CityLevelChanged`
@@ -1259,7 +1322,8 @@ construction order. 031's table lists it. A level up sends the item notifies, th
 | `RegionSearch`, `RegionSearchRegion`, `RegionSearchCond` | region_search | present (one play, five conds); `RegionSearch` (`id`, `searchGroupId`) and `RegionSearchCond` (`id`, `groupId`, `regionList`) read, optional |
 | `GroupLinksBundle`, `GroupLinksBundleReward` | group_link | present |
 | `AranaraCollection` | aranara | present; type field obfuscated (`PHHOGPAAAPH`), named `type` in 018's map |
-| `Fish`, `FishPool`, `FishRod` | fishing | present |
+| `Fish`, `FishPool`, `FishStock`, `FishBait` | fishing (read by 048's fish pool and the seam) | present (121 fish, 162 pools, 322 stocks, 13 baits); new loaders in 017's gadget tables; `FishRod` and `FishSkill` are the client's (rod looks, QTE skills) and not read; official `FishExcelConfigData.dropIdList` is absent from every 7.2 row ([079](079_SERVER_DATA.md#fish-catch-drops)) |
+| `CONST_VALUE_FISHING` | 048's fish pool | `[10, 10, 30, 50, 1]`, slot order an agent pick (048's "Fish pools") |
 | `TribalReputation`, `TribalReputationLevel`, `TribalReputationExplore`, `TribalReputationQuest`, `TribalReputationEntrance` | tribal | present (6 tribes, 30 levels, 18 explore, 29 quest, 24 entrance rows); tribe id obfuscated (`APMMIEAGIDA`), named `tribeId` in 018's map (recovered); unused `TribalReputation` fields `AAJDGNCEFMG` (a second open state per tribe), `CADGKKNAGKF` and `OAOIJDKDCHM` (reward ids paying tribe exp), `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO` are recovery items (Tasks) |
 | `ReputationCityTotalReward` (Natlan rows) | tribal | present (6 rows, `LLJPGFLHBBJ` 1 to 6); not built until the field and its claim are recovered (Tasks) |
 | `ConstValueExcelConfigData` | reputation, hunting, routine | `CONST_VALUE_CITY_REPUTATION_PARAM` (history size 12, weekly bounties 3), `CONST_VALUE_HUNTING_REVISE_LEVEL`, `CONST_VALUE_SNOW_MOUNTAIN_ROUTINE` (tag 209, two tagged routines) |
@@ -1346,7 +1410,12 @@ Unit tests per module:
   `receiving_all_moves_only_collectable_ones`, and the count and notify tests.
 - `fishing.rs`: `a_new_rod_is_kept_and_sent`, `the_same_rod_again_sends_nothing`,
   `a_talent_for_the_pool_city_adds_its_count_to_every_line`,
-  `the_largest_rolled_count_wins_and_only_in_its_cities`.
+  `the_largest_rolled_count_wins_and_only_in_its_cities`,
+  `the_traveler_already_current_keeps_the_team`,
+  `the_traveler_joins_the_end_and_leads_the_swapped_team`,
+  `a_full_team_drops_its_first_avatar_for_the_traveler`,
+  `a_catch_counts_for_furniture_other_world_and_tag_params`. The seam's handlers and world-gadget's
+  pool are in-game checks (below); the pool's pure picks are tested in world-gadget (048).
 - `group_link.rs`: `register_needs_the_row_an_open_activity_and_no_bundle_held`,
   `a_registered_bundle_takes_the_row_defaults_and_asks_for_its_groups`,
   `activate_and_deactivate_need_a_held_bundle_in_the_other_state`,
@@ -1428,10 +1497,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] **In-game (stage 3):** with Aranara collection 1 finished as above, relog, then use Aranyaka
   from the bag; the login `AranaraCollectionDataNotify` lists collection 1 as finished and the
   Aranara catalog shows entry 1.
-- [ ] **In-game (stage 3):** once the seam's cast calls `set_last_rod`, cast with a second rod and
-  relog; that rod is preselected. (The catch itself is the fish pool's, 048.)
-- [ ] **In-game (stage 3):** once the seam calls `modify_reward_by_talent` on a catch, fish in
-  Inazuma with the talent's avatar owned; some catches pay one extra fish.
+- [ ] **In-game (stage 3):** cast with a second rod and relog; that rod is preselected.
+- [ ] **In-game (stage 3):** fish in Inazuma with the talent's avatar owned; some catches pay one
+  extra fish.
 
 ## References
 
@@ -1545,14 +1613,20 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `SetAranaraCollection` through `aranara::set_state` with its type (below); install
   `TribalRules` from `[game.exploration]`. As designed under "The seam's hunting and routine
   feeds".
-- [ ] The seam (032's owner): call `fishing::set_last_rod` from `FishCastRodReq` (blocked on
-  048's fish pool).
+- [x] The seam (032's owner): call `fishing::set_last_rod` from `FishCastRodReq`, as designed
+  under "`fishing`".
 - [x] Hunting: end a chase when its owner leaves a scene and repair it on entering the main scene
   (official `PlayerHuntingComp::onLeaveSceneEvent` and `onPostEnterSceneEvent`); needs a call
   from this crate for the seam to route `LeftScene` and `EnteredScene` to.
-- [ ] The seam (032's owner): on each catch the fish pool (048) reports with its pool row's
-  `cityId` and reward lines, call `fishing::modify_reward_by_talent` and grant, keeping official
-  `tryGrantFishReward`'s fallback to the unmodified reward when the bag check fails.
+- [x] The seam (032's owner): on each catch call `fishing::modify_reward_by_talent` with the pool
+  row's `cityId` and grant, keeping official `tryGrantFishReward`'s fallback to the unmodified
+  reward when the bag check fails.
+- [x] Fishing, as designed under "`fishing`": `fishing_team`, the four watcher reports, the seam's
+  seven handlers over 048's fish pool, `StopFishing`'s exit; tests first for the pure parts;
+  in-game checks on the seam index.
+- [x] Client recovery (7.2): the cmd ids of `StartFishingReq` and `ExitFishingReq`, the
+  `FishCastRodReq` fields `bait_id`, `rod_id` and `rod_entity_id`, and the `FishBattleEndRsp`
+  lists `drop_item_list` and `talent_item_list`.
 - [x] Login burst (031's owner): `RANK_HUNTING` (3700, `HuntingOngoingNotify`) in `burst.rs` and
   031's table; then this crate's rank pin test takes it.
 - [x] Reputation requests: the weekly refresh, `AcceptCityReputationRequestReq`,
@@ -1893,3 +1967,17 @@ None.
   chest claim rolls three times, as the reward statue does (050), since 7.2's condensed resin
   costs 60 original resin and replaces the same 20 here. The in-game check on world-gadget's
   `blossom_chest.rs` now expects three rewards, not run.
+- [11-23-2026] (11:24:23) On `feat/feature-exploration-fishing`: fishing designed end to end under
+  "`fishing`" (this crate's team pick and watcher reports, the seam's seven handlers) over 048's
+  new "Fish pools"; the 7.2 mapping gaps listed as client recovery, the fish drops as 079's "Fish
+  catch drops".
+- [11-23-2026] (12:19:52) On `feat/feature-exploration-fishing`: fishing built end to end: `fishing_team` (a full team drops its first
+  avatar only when the traveler joins it, as official), the four watcher reports, the seam's seven
+  handlers in `seam/fishing.rs` over 048's fish pool, `StopFishing`'s exit. The team pick and the
+  watcher matcher were seen failing on `todo!()` stubs first; the handlers are in-game checks on
+  the seam index, unticked, and blocked past entering a pool on the 7.2 client recovery (Tasks). Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
+- [11-23-2026] (12:59:14) Client recovery batch 6 (009, `fix/proto-v72-client-recovered-ids-6`)
+  mapped the fishing gaps listed under "`fishing`": `StartFishingReq` 28310, `ExitFishingReq` 27833,
+  the cast's bait, rod and rod entity, and the catch reply's drop and talent lists. Base marks
+  every `fish_pool_id` of the enter and start pairs and the fish ids of the chosen, escape and
+  attract notifies as entity ids. The fishing in-game checks no longer wait on recovery; none run.

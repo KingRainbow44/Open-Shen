@@ -102,7 +102,8 @@ and info hooks, and the moderation callout.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler (first official's
   `NOT_IN_SELF_SCENE` without a scene and `FAIL` for a dungeon without a row, then world-dungeon's
   `entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene and own
-  quests, its roster leg from player-core's `dungeon_records::roster_dungeons`) and the `EnterDungeon`
+  quests, its roster leg from player-core's `dungeon_records::roster_dungeons`), `enter_by_gm`
+  (the console's `dungeon`: the same entry without that check, point 0) and the `EnterDungeon`
   intent executor (player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
   on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, world-dungeon's
   candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a
@@ -123,9 +124,9 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** at adventure rank 25 or above, `tp 1710 258 -663 3`, press F at Valley of
     Remembrance (scene 3 point 42) and enter 5008; it loads. Then `tp 663 154 1168 3`, press F at
     the daily domain (point 131) and enter the day's first difficulty; it loads too.
-  - [ ] **In-game:** blocked until an entrance to dungeon 10953 is found (scene 51334 lists only
-    avatars 10000134 and 10000135; no console command enters a dungeon): without either avatar,
-    try to enter it; the entry is refused and the player stays where they were.
+  - [ ] **In-game:** dungeon 10953 has no known entrance (scene 51334 lists only avatars 10000134
+    and 10000135): without either avatar, type `dungeon 10953 @<uid>`; the entry is refused and
+    the player stays where they were.
   - [ ] **In-game:** Quest 306: enter dungeon 1001 from `tp 2137 212 -1170 3`, destroy the wind
     core, finish Amber's talk 30610; the dungeon settles and returns the player to scene 3,
     finishing 30604.
@@ -291,6 +292,20 @@ and info hooks, and the moderation callout.
     the guest leaves, it stands still again.
   - [ ] **In-game:** as a guest in another player's world, try to change the world level from
     the adventure rank screen; it is refused for co-op.
+- `fishing.rs`: With feature-exploration and world-gadget, the fishing requests (official
+  `FishingHandler`) over world-gadget's fish pool, each step in official order:
+  `EnterFishingReq` (the traveler swapped in to lead, official `changeDefaultAvatar`, the old team
+  kept as `AnglerTeam` and restored on `AnglerExited`), `StartFishingReq`, `FishCastRodReq` (the
+  bag's bait, `set_last_rod`, `report_shock`), `FishBiteReq` (the bait paid), `FishBattleBeginReq`,
+  `FishBattleEndReq` (official `onFishingSucc` and `tryGrantFishReward`: the reward row and the
+  pool's drops with the talent bonus, the compound unlock with feature-craft, the `FishingSucc`
+  quest trigger and the watcher reports) and `ExitFishingReq`.
+  - [ ] **In-game:** `tp 1850 196 -1271 3`, lead with an avatar other than the traveler and enter
+    fishing at the pond (pool 1002); the traveler leads with the rod out, and walking more than
+    50 m away ends fishing and gives the old lead back.
+  - [ ] **In-game:** at that pond cast near a fish with a bait it takes, wait for the bite and win
+    the QTE; one bait is spent, the fish's reward arrives in the bag and the result screen lists
+    it.
 - `fungus_fighter.rs`: With world-play and feature-activity, 051's
   `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
   `group_id` and `config_id` name for the gallery owner (062's `capture`, official

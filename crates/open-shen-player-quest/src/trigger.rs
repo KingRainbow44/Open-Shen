@@ -130,6 +130,11 @@ pub enum QuestTrigger {
         monster_id: MonsterId,
         material_id: ItemId,
     },
+    /// Official `FishingSuccEvent`, to the angler, once per caught fish.
+    FishingSucc {
+        fish_id: u32,
+        furniture: bool,
+    },
     /// Official `GCGLevelSettleEvent`, after every card game settle, won or lost.
     GcgLevelSettle {
         level_id: u32,

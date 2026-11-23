@@ -187,6 +187,8 @@ fn gadget(spawn: &WorldSpawn) -> Option<GadgetScript> {
         worktop_config: None,
         arguments: Vec::new(),
         is_guest_can_operate: false,
+        fishing_id: None,
+        fishing_areas: Vec::new(),
     })
 }
 

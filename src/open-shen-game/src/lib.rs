@@ -20,8 +20,9 @@ use std::time::Duration;
 use open_shen_ecs::prelude::Registry;
 use open_shen_lua::ScriptCache;
 use open_shen_resources::{LoadError, PackDir, PackError, ResourcePack, ResourcesConfig};
+use open_shen_transport::catalogue::sdk;
 use open_shen_transport::tunnel::{TunnelError, TunnelIdentity, TunnelListener};
-use open_shen_transport::{Broker, BrokerError};
+use open_shen_transport::{Broker, BrokerError, Delivery};
 use open_shen_types::SceneId;
 use open_shen_world_gadget::NoEnvAnimalRefresh;
 use open_shen_world_gadget::env_animal::EnvAnimalRules;
@@ -173,6 +174,15 @@ impl GameServer {
             homes: Arc::default(),
         };
         let save_events = tokio::spawn(login::run_save_events(env.clone(), save_events));
+        let setting_changes = broker.topic(&sdk::SETTING_CHANGED);
+        let setting_changes = broker.subscribe(&setting_changes, Delivery::Fanout).await?;
+        let clock = runtime::clock_setting::follow(
+            broker.clone(),
+            env.clock.clone(),
+            setting_changes,
+            stop.clone(),
+        );
+        let clock = tokio::spawn(clock);
         let lang = console_config
             .lang()
             .expect("console language validated at config load");
@@ -252,6 +262,9 @@ impl GameServer {
         }
         if let Err(error) = evictor.await {
             error!("group script eviction task failed: {error}");
+        }
+        if let Err(error) = clock.await {
+            error!("region clock task failed: {error}");
         }
         env.login.settle().await;
         presence.stop().await;

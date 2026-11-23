@@ -38,14 +38,14 @@ The game server: world tasks, login and save, offline operations.
 - `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, home entry,
   claims and saves, the player search, indexed in `src/coop/INDEX.md`.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
-  idle group script eviction timer, the world preset, saver, the co-op service, multi's push
-  subscriptions, tunnel listener, presence, accept loop, then the shutdown order: logins, worlds,
-  save flush with the audit `POST`s in flight up to the same deadline, readers), `GameError`,
-  `GameServer::commands`, `GameServer::console`; the console's admin subjects, the co-op service
-  and multi's push subscriptions stop before the logins do; after the pack load it logs one `quest
-  gate` line with the main, startable and recovered counts. With `[game.world] world_spawns` on,
-  the pack load also reads `Area::WorldSpawns` and builds world-gadget's `overlay_groups` into
-  `GroupScripts::overlays`.
+  idle group script eviction timer, the world preset, saver, the region clock follower, the co-op
+  service, multi's push subscriptions, tunnel listener, presence, accept loop, then the shutdown
+  order: logins, worlds, save flush with the audit `POST`s in flight up to the same deadline,
+  readers), `GameError`, `GameServer::commands`, `GameServer::console`; the console's admin
+  subjects, the co-op service and multi's push subscriptions stop before the logins do; after the
+  pack load it logs one `quest gate` line with the main, startable and recovered counts. With
+  `[game.world] world_spawns` on, the pack load also reads `Area::WorldSpawns` and builds
+  world-gadget's `overlay_groups` into `GroupScripts::overlays`.
   - [x] **In-game:** start the debug all-in-one on the 7.2.0 pack; it reports ready without
     `game did not answer its ping within 60s`, and a fresh login reaches the world.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in

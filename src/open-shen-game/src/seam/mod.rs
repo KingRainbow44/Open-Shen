@@ -21,6 +21,8 @@ mod equip;
 #[cfg(feature = "feature-exploration")]
 mod exploration;
 mod facts;
+#[cfg(feature = "feature-exploration")]
+mod fishing;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod fungus_fighter;
 #[cfg(feature = "feature-gacha")]
@@ -66,6 +68,7 @@ use open_shen_ecs::prelude::{Plugin, Registrar};
 
 #[cfg(feature = "feature-activity")]
 pub(crate) use dungeon::enter_activity_dungeon;
+pub(crate) use dungeon::enter_by_gm;
 pub(crate) use facts::refresh as refresh_facts;
 pub(crate) use quest_entity::destroy_created;
 
@@ -170,6 +173,7 @@ fn build(r: &mut Registrar) {
         && r.has(open_shen_world_gadget::PLUGIN.name)
     {
         exploration::register(r);
+        fishing::register(r);
         hunting::register(r);
     }
     #[cfg(feature = "feature-exploration")]

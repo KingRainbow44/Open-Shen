@@ -70,18 +70,22 @@ pub fn set_specified(world: &mut World, player: Entity, ids: &[AvatarId], max: u
 
 /// Official `setSceneTeamAndAddToScene` for held guids, trials too; an empty list drops it.
 pub fn set_scene_team(world: &mut World, player: Entity, guids: &[Guid]) {
-    match guids.first() {
-        Some(&lead) => {
-            let team = SpecifiedTeam {
-                guids: guids.to_vec(),
-                lead,
-            };
-            world.entity_mut(player).insert(team);
-        }
-        None => {
-            world.entity_mut(player).remove::<SpecifiedTeam>();
-        }
+    let lead = guids.first().copied().unwrap_or_default();
+    set_scene_team_led(world, player, guids, lead);
+}
+
+/// `set_scene_team` led by `lead`, official's `cur_avatar_guid` argument; an empty list drops it.
+pub fn set_scene_team_led(world: &mut World, player: Entity, guids: &[Guid], lead: Guid) {
+    if guids.is_empty() {
+        world.entity_mut(player).remove::<SpecifiedTeam>();
+    } else {
+        let team = SpecifiedTeam {
+            guids: guids.to_vec(),
+            lead,
+        };
+        world.entity_mut(player).insert(team);
     }
+
     write_active(world, player);
 }
 
@@ -223,6 +227,24 @@ mod tests {
         set_scene_team(&mut harness.world, player, &[]);
         assert!(!is_specified(&harness.world, player));
         assert_eq!(active_avatars(&harness.world, player), [aether, other]);
+    }
+
+    #[test]
+    fn a_led_scene_team_keeps_its_order_and_fields_the_named_lead() {
+        let mut harness = Harness::spawned();
+        let (aether, other) = full_team(&mut harness);
+        let player = harness.player;
+        let guid = |avatar| harness.world.get::<ObjectGuid>(avatar).unwrap().0;
+        let guids = [guid(other), guid(aether)];
+        let lead = guid(aether);
+
+        set_scene_team_led(&mut harness.world, player, &guids, lead);
+
+        let active = harness.world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(
+            (active.avatars.clone(), active.current),
+            (vec![other, aether], aether)
+        );
     }
 
     #[test]

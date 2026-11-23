@@ -79,6 +79,14 @@ impl VehicleType {
     }
 }
 
+/// A config's `fishingZone`, what official `FishPoolComp` reads of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FishingZone {
+    pub born_radius: f32,
+    pub flee_radius: f32,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ConfigGadget {
@@ -86,6 +94,8 @@ struct ConfigGadget {
     equipment: Equipment,
     vehicle: Option<ConfigVehicle>,
     misc: Misc,
+    #[serde(rename = "fishingZone")]
+    fishing_zone: Option<FishingZone>,
 }
 
 #[derive(Default, Deserialize)]
@@ -146,13 +156,15 @@ struct Combat {
     property: Option<GadgetCombatProperty>,
 }
 
-/// The `combat.property`, `equipment.attachTo`, `vehicle` and custom gadget slots, by name.
+/// The `combat.property`, `equipment.attachTo`, `vehicle`, custom gadget slots and
+/// `fishingZone`, by name.
 #[derive(Debug, Default)]
 pub struct GadgetConfigs {
     properties: HashMap<String, GadgetCombatProperty>,
     attach_points: HashMap<String, String>,
     vehicles: HashMap<String, VehicleConfig>,
     custom_slots: HashMap<String, BTreeMap<String, u32>>,
+    fishing_zones: HashMap<String, FishingZone>,
 }
 
 impl GadgetConfigs {
@@ -182,6 +194,9 @@ impl GadgetConfigs {
                         .attach_points
                         .entry(name.clone())
                         .or_insert(config.equipment.attach_to);
+                }
+                if let Some(zone) = config.fishing_zone {
+                    configs.fishing_zones.entry(name.clone()).or_insert(zone);
                 }
                 if let Some(vehicle) = config.vehicle.as_ref().and_then(ConfigVehicle::config) {
                     configs.vehicles.entry(name.clone()).or_insert(vehicle);
@@ -229,6 +244,16 @@ impl GadgetConfigs {
         self
     }
 
+    pub fn fishing_zone(&self, json_name: &str) -> Option<&FishingZone> {
+        self.fishing_zones.get(json_name)
+    }
+
+    /// Adds the fishing zone of `json_name`, for packs built in code.
+    pub fn with_fishing_zone(mut self, json_name: &str, zone: FishingZone) -> Self {
+        self.fishing_zones.insert(json_name.to_owned(), zone);
+        self
+    }
+
     /// Adds the attach point of `json_name`, for packs built in code.
     pub fn with_attach_point(mut self, json_name: &str, attach_to: &str) -> Self {
         self.attach_points
@@ -253,6 +278,7 @@ impl FromIterator<(String, GadgetCombatProperty)> for GadgetConfigs {
             attach_points: HashMap::new(),
             vehicles: HashMap::new(),
             custom_slots: HashMap::new(),
+            fishing_zones: HashMap::new(),
         }
     }
 }
@@ -302,6 +328,21 @@ mod tests {
             [("Flower1", 1), ("Flower2", 2)]
         );
         assert!(configs.custom_slots("Plain").is_none());
+    }
+
+    #[test]
+    fn a_fishing_zone_reads_its_born_and_flee_radius() {
+        let configs = configs(&[r#"{
+            "SceneObj_Area_Common_Property_Ani_Water_FishingShoal_03": { "fishingZone": {
+                "bornRadius": 2.75, "checkCD": 0.05, "fleeRadius": 2.0, "validRadius": 3.0 } },
+            "Plain": { "misc": {} }
+        }"#]);
+
+        let zone = configs
+            .fishing_zone("SceneObj_Area_Common_Property_Ani_Water_FishingShoal_03")
+            .unwrap();
+        assert_eq!((zone.born_radius, zone.flee_radius), (2.75, 2.0));
+        assert!(configs.fishing_zone("Plain").is_none());
     }
 
     #[test]

@@ -74,10 +74,10 @@ finish and record notifies, the success, fail and pause events, father and child
     groups 133001575 and 133001576 are `dynamic_load` with nothing in 7.2 registering them, and
     the server does not raise `EVENT_SELECT_DIFFICULTY`.
   - [ ] **In-game:** at group 133004441 (scene 3, near x 2566, z -265), add suite 1 by hand
-    (its chest 441011 is in no suite, so normal play never adds it), then pick the option on
-    gadget 441004 to start its `CHALLENGE_KILL_COUNT_FROZEN_LESS`; each freeze of the active
-    avatar raises the frozen counter and the third one fails the challenge. Blocked until a
-    suite can be added (no command adds one).
+    with `suite 133004441 1 @<uid>` (its chest 441011 is in no suite, so normal play never adds
+    it), then pick the option on gadget 441004 to start its `CHALLENGE_KILL_COUNT_FROZEN_LESS`;
+    each freeze of the active avatar raises the frozen counter and the third one fails the
+    challenge.
   - [ ] **In-game:** at the same worktop (group 133314102 freshly loaded), pick option 177 and
     take 5 sandworm hits inside the 30 seconds; the dodge child 2012002 fails and the script
     stops father 2012004 as a fail, the still running child 2012003 ends with a success finish

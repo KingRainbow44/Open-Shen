@@ -757,9 +757,9 @@ G.sdk.account.reactivate       rpc    Q    admin -> sdk           AccountIdReq  
 G.sdk.account.changed          topic  F    sdk -> gate,game       AccountChangedNotify     023
 G.sdk.authkey.issue            rpc    Q    game -> sdk            IssueAuthkeyReq          023
 G.sdk.authkey.verify           rpc    Q    game,sdk -> sdk        VerifyAuthkeyReq         023
-G.sdk.setting.list             rpc    Q    dispatch,admin -> sdk  ListSettingsReq          023
-G.sdk.setting.put              rpc    Q    admin -> sdk           PutSettingReq            023
-G.sdk.setting.changed          topic  F    sdk -> dispatch        SettingChangedNotify     023
+G.sdk.setting.list             rpc    Q    dispatch,game,admin -> sdk ListSettingsReq      023
+G.sdk.setting.put              rpc    Q    game,admin -> sdk      PutSettingReq            023
+G.sdk.setting.changed          topic  F    sdk -> dispatch,game   SettingChangedNotify     023
 G.sdk.audit.append             rpc    Q    admin,game -> sdk      AppendAuditReq           023
 G.sdk.audit.list               rpc    Q    admin -> sdk           ListAuditReq             023
 G.dispatch.gate.heartbeat      topic  F    retired                none (removed)           025
@@ -1235,3 +1235,5 @@ the `TRACE_ID` header flag on `SessionOpen`); a kick's leave keeps its per-playe
 - [11-22-2026] (11:04:15) Task boxes synced with main: the `/healthz` probe task ticked
   (`resources/deploy-compose.yml` curls `/healthz` on sdk and dispatch, neither serves a ping). Docs
   only.
+- [11-23-2026] (12:37:42) From `feat/game-admin-clock-and-gm-commands`: games list, put and follow
+  sdk settings for the region's admin clock (`clock/<region>`, 023, 030, 034, 035).

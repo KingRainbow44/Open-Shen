@@ -102,13 +102,17 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
   (its `param_str` list),
   `USE_ITEM`, `USE_WIDGET` (the widget's material), `CAPTURE_SUCC`, `CAPTURE_USE_MATERIAL_LIST`
-  and `CAPTURE_USE_CAPTURETAG_LIST` (any listed param, none for any), and the recovered `ITEM_NUM_EQUAL`,
+  and `CAPTURE_USE_CAPTURETAG_LIST` (any listed param, none for any), `FISHING_SUCC` (param 0
+  refuses furniture or other fish, no params never counts), and the recovered `ITEM_NUM_EQUAL`,
   `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the held count `==`, `>` or `<` `params[1]`,
   rewritten on every change of the item).
   - [ ] **In-game:** once main 76113 is startable, run step 7611301 holding exactly one each of
     items 121146, 121366, 121396 and 121345; the step finishes and its finish execs take the four.
   - [ ] **In-game:** once main 40162 is startable, reach step 4016230 and pick up item 121007;
     the step finishes as the item lands in the bag.
+  - [ ] **In-game:** blocked on the 7.2 `FishCastRodReq` recovery (069): run world quest 70661
+    to step 7066104 (`FISHING_SUCC` refusing furniture fish) and catch a plain fish at any pond;
+    the step finishes.
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL`, `TEAM_DEAD`,
   `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`, and `CITY_LEVEL_UP` (feature-exploration's city level
   through `WorldReads`; 1 once the level is reached, or on the step that crosses it).
@@ -476,7 +480,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     Story Quests > Tribal Chronicles; the chapter "Those Searching for the Mysterious Island" is
     listed as finished.
 - `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal
-  battle ends, widget uses, vehicle boardings, captures, card game settles, exp overflows and activity trigger counts too), `Entered` (the own home world as well), `trigger`
+  battle ends, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows and activity trigger counts too), `Entered` (the own home world as well), `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only

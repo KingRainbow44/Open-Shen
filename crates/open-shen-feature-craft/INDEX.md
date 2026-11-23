@@ -21,7 +21,8 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
     (`COMBINE_ITEM` type 8) shows 1 of 50.
 - `src/compound.rs`: `CompoundQueues`, `PlayerCompoundMaterialReq`, `TakeCompoundOutputReq`
   (with the 7.2 claim all, `take_all`), `PlayerCompoundMaterialBoostReq`, `GetCompoundDataReq`
-  and `CompoundDataNotify`.
+  and `CompoundDataNotify`; `unlock_compound` (official `unlockCompoundId`, a caught fish's
+  compound, with `CompoundUnlockNotify`).
   - [x] **In-game:** start processing two meat at the cooking pot, wait for the timer, collect;
     the processed items arrive and the queue empties. While one item waits and one is ready, the
     pot shows one ready and one waiting, not the reverse.

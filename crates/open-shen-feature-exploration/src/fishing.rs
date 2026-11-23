@@ -2,9 +2,11 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{self, AvatarDepots, ProudSkillId};
+use open_shen_player_watcher::table::id_set;
+use open_shen_player_watcher::{Step, WatcherConfig, report_with};
 use open_shen_proto::game::PlayerFishingDataNotify;
-use open_shen_resources::ProudSkillRow;
-use open_shen_types::{ItemCount, ItemId};
+use open_shen_resources::{ProudSkillRow, WatcherTriggerType};
+use open_shen_types::{Guid, ItemCount, ItemId};
 use tracing::warn;
 
 use crate::{CityId, send_to};
@@ -22,6 +24,76 @@ struct ExtraOutput {
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FishingRecord {
     pub last_rod: ItemId,
+}
+
+/// Official `changeDefaultAvatar`'s pick: the team the angler fishes with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FishingTeam {
+    Keep,
+    Swap { team: Vec<Guid>, lead: Guid },
+}
+
+/// A caught fish as official `FishingSuccEvent` and the fish's feature tags carry it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Caught {
+    pub furniture: bool,
+    pub in_other_world: bool,
+    pub feature_tags: Vec<u32>,
+}
+
+/// `choose` is the traveler; it leads, and if it joins, the first leaves past `allowed`.
+pub fn fishing_team(team: &[Guid], current: Guid, choose: Guid, allowed: u32) -> FishingTeam {
+    if current == choose {
+        return FishingTeam::Keep;
+    }
+    let mut team = team.to_vec();
+    let joined = !team.contains(&choose);
+    if joined {
+        team.push(choose);
+    }
+    // Official trims only on a join, so a held traveler keeps an oversized co-op team.
+    if joined && team.len() > allowed as usize && team.len() > 1 {
+        team.remove(0);
+    }
+
+    FishingTeam::Swap { team, lead: choose }
+}
+
+/// Official `FishingSuccNumWatcher`.
+pub fn report_succ(world: &mut World, player: Entity, caught: &Caught) {
+    let kind = WatcherTriggerType::FishingSuccNum;
+    report_with(world, player, kind, caught, fishing_succ);
+}
+
+/// Official `FishingFailNumWatcher`.
+pub fn report_fail(world: &mut World, player: Entity) {
+    report_once(world, player, WatcherTriggerType::FishingFailNum);
+}
+
+/// Official `FishingShockFishWatcher`: one per shocking cast, however many fish fled.
+pub fn report_shock(world: &mut World, player: Entity) {
+    report_once(world, player, WatcherTriggerType::ShockFishNum);
+}
+
+/// Official `EmptyFishPoolWatcher`.
+pub fn report_empty_pool(world: &mut World, player: Entity) {
+    report_once(world, player, WatcherTriggerType::EmptyFishPool);
+}
+
+fn report_once(world: &mut World, player: Entity, kind: WatcherTriggerType) {
+    report_with(world, player, kind, &(), |_, _| Some(Step::Add(1)));
+}
+
+/// Params: furniture fish only, another player's world only, feature tags of which one.
+fn fishing_succ(config: &WatcherConfig, caught: &Caught) -> Option<Step> {
+    let set = |slot| config.param(slot).is_some_and(|value| value != 0);
+    if (set(0) && !caught.furniture) || (set(1) && !caught.in_other_world) {
+        return None;
+    }
+    let tags = id_set(config, 2);
+    let tagged = tags.is_empty() || tags.iter().any(|tag| caught.feature_tags.contains(tag));
+
+    tagged.then_some(Step::Add(1))
 }
 
 /// Official `setLastFishRod`, called by the seam's `FishCastRodReq`; notifies only on a change.
@@ -147,6 +219,8 @@ fn parse_extra_output(cities: &str, chance: &str, count: &str) -> Option<ExtraOu
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::TypeName;
+
     use super::*;
     use crate::testing::*;
 
@@ -163,6 +237,104 @@ mod tests {
             last_fish_rod_id: rod.0,
             ..PlayerFishingDataNotify::default()
         }
+    }
+
+    const TRAVELER: Guid = Guid(10);
+
+    fn guids(ids: &[u64]) -> Vec<Guid> {
+        ids.iter().copied().map(Guid).collect()
+    }
+
+    #[test]
+    fn the_traveler_already_current_keeps_the_team() {
+        let team = guids(&[1, 10, 2]);
+
+        assert_eq!(
+            fishing_team(&team, TRAVELER, TRAVELER, 4),
+            FishingTeam::Keep
+        );
+    }
+
+    #[test]
+    fn the_traveler_joins_the_end_and_leads_the_swapped_team() {
+        let missing = fishing_team(&guids(&[1, 2]), Guid(1), TRAVELER, 4);
+        let held = fishing_team(&guids(&[1, 10, 2]), Guid(2), TRAVELER, 4);
+
+        let joined = FishingTeam::Swap {
+            team: guids(&[1, 2, 10]),
+            lead: TRAVELER,
+        };
+        let kept = FishingTeam::Swap {
+            team: guids(&[1, 10, 2]),
+            lead: TRAVELER,
+        };
+        assert_eq!(missing, joined);
+        assert_eq!(held, kept);
+    }
+
+    #[test]
+    fn a_full_team_drops_its_first_avatar_for_the_traveler() {
+        let full = fishing_team(&guids(&[1, 2, 3, 4]), Guid(3), TRAVELER, 4);
+        let alone = fishing_team(&[], Guid(0), TRAVELER, 0);
+
+        let swapped = FishingTeam::Swap {
+            team: guids(&[2, 3, 4, 10]),
+            lead: TRAVELER,
+        };
+        let only = FishingTeam::Swap {
+            team: vec![TRAVELER],
+            lead: TRAVELER,
+        };
+        assert_eq!(full, swapped);
+        assert_eq!(alone, only);
+    }
+
+    #[test]
+    fn a_held_traveler_keeps_a_team_over_the_allowed_size() {
+        let held = fishing_team(&guids(&[1, 10, 2]), Guid(2), TRAVELER, 2);
+
+        let kept = FishingTeam::Swap {
+            team: guids(&[1, 10, 2]),
+            lead: TRAVELER,
+        };
+        assert_eq!(held, kept);
+    }
+
+    fn succ_config(params: [&str; 3]) -> WatcherConfig {
+        WatcherConfig {
+            trigger: TypeName::Known(WatcherTriggerType::FishingSuccNum),
+            params: [params[0], params[1], params[2], "", ""].map(Box::from),
+            progress: 1,
+        }
+    }
+
+    #[test]
+    fn a_catch_counts_for_furniture_other_world_and_tag_params() {
+        let plain = Caught {
+            furniture: false,
+            in_other_world: false,
+            feature_tags: vec![9301],
+        };
+        let decor = Caught {
+            furniture: true,
+            in_other_world: true,
+            feature_tags: vec![9302, 9303],
+        };
+        let counts = |params, caught| fishing_succ(&succ_config(params), caught).is_some();
+
+        assert!(counts(["", "", ""], &plain));
+        assert!(counts(["0", "0", ""], &plain));
+        assert!(!counts(["1", "", ""], &plain));
+        assert!(counts(["1", "", ""], &decor));
+        assert!(!counts(["", "1", ""], &plain));
+        assert!(counts(["", "1", ""], &decor));
+        assert!(counts(["", "", "9302"], &decor));
+        assert!(counts(["", "", "9300,9303"], &decor));
+        assert!(!counts(["", "", "9302"], &plain));
+        assert_eq!(
+            fishing_succ(&succ_config(["", "", ""]), &plain),
+            Some(Step::Add(1))
+        );
     }
 
     #[test]

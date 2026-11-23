@@ -46,6 +46,7 @@ use crate::excel::exploration::{
     ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ReputationRequestRow,
     ReviseLevelGrowRow,
 };
+use crate::excel::fish::{FishBaitRow, FishPoolRow, FishRow, FishStockRow};
 use crate::excel::gacha::{
     GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaRuleRow, GachaTokenDropRow, GachaWishRow,
 };
@@ -254,6 +255,10 @@ const SHARE_CD_EXCEL: &str = "ExcelBinOutput/ShareCDExcelConfigData.json";
 const GADGET_PROP_EXCEL: &str = "ExcelBinOutput/GadgetPropExcelConfigData.json";
 const GADGET_CURVE_EXCEL: &str = "ExcelBinOutput/GadgetCurveExcelConfigData.json";
 const GADGET_CHAIN_EXCEL: &str = "ExcelBinOutput/GadgetChainExcelConfigData.json";
+const FISH_POOL_EXCEL: &str = "ExcelBinOutput/FishPoolExcelConfigData.json";
+const FISH_EXCEL: &str = "ExcelBinOutput/FishExcelConfigData.json";
+const FISH_STOCK_EXCEL: &str = "ExcelBinOutput/FishStockExcelConfigData.json";
+const FISH_BAIT_EXCEL: &str = "ExcelBinOutput/FishBaitExcelConfigData.json";
 const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
 const MATERIAL_EXCEL: &str = "ExcelBinOutput/MaterialExcelConfigData.json";
 const RELIQUARY_EXCEL: &str = "ExcelBinOutput/ReliquaryExcelConfigData.json";
@@ -464,6 +469,11 @@ pub struct GadgetTables {
     /// The optional `Server/GadgetController.json`: official `server_script`, absent in 7.2.
     pub controllers: Table<GadgetControllerRow>,
     pub chains: Table<GadgetChainRow>,
+    /// The fishing tables are optional: a pack without them has no fish pools.
+    pub fish_pools: Table<FishPoolRow>,
+    pub fish: Table<FishRow>,
+    pub fish_stocks: Table<FishStockRow>,
+    pub fish_baits: Table<FishBaitRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1102,6 +1112,10 @@ impl GadgetTables {
                     Table::default()
                 }),
             chains: load.read_table(GADGET_CHAIN_EXCEL),
+            fish_pools: load.optional_table(FISH_POOL_EXCEL),
+            fish: load.optional_table(FISH_EXCEL),
+            fish_stocks: load.optional_table(FISH_STOCK_EXCEL),
+            fish_baits: load.optional_table(FISH_BAIT_EXCEL),
         };
         load.finish(tables)
     }
@@ -1116,6 +1130,10 @@ impl GadgetTables {
             self.configs.len(),
             self.controllers.len(),
             self.chains.len(),
+            self.fish_pools.len(),
+            self.fish.len(),
+            self.fish_stocks.len(),
+            self.fish_baits.len(),
         ]
     }
 }

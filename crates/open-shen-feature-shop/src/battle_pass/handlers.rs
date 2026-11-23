@@ -14,9 +14,9 @@ use open_shen_proto::game::{
     BattlePassMissionDelNotify, BattlePassMissionUpdateNotify, BattlePassRewardPlanOption,
     BattlePassRewardTag, BattlePassRewardTakeOption, BattlePassSchedule,
     BattlePassSetRewardPlanReq, BattlePassSetRewardPlanRsp, BattlePassUnlockStatus,
-    GetBattlePassProductReq, GetBattlePassProductRsp, ItemParam, SetBattlePassViewedReq,
-    SetBattlePassViewedRsp, TakeBattlePassMissionPointReq, TakeBattlePassMissionPointRsp,
-    TakeBattlePassRewardReq, TakeBattlePassRewardRsp,
+    BuyBattlePassLevelReq, BuyBattlePassLevelRsp, GetBattlePassProductReq, GetBattlePassProductRsp,
+    ItemParam, SetBattlePassViewedReq, SetBattlePassViewedRsp, TakeBattlePassMissionPointReq,
+    TakeBattlePassMissionPointRsp, TakeBattlePassRewardReq, TakeBattlePassRewardRsp,
 };
 use open_shen_resources::{
     BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow, BattlePassScheduleRow,
@@ -546,7 +546,24 @@ pub(crate) fn on_get_product(
     rsp
 }
 
-/// Official `tryBuyBattlePassLevel`; no client version maps `BuyBattlePassLevelReq` to a command.
+/// Official `onBuyBattlePassLevelReq`: the reply carries only the retcode.
+pub(crate) fn on_buy_level(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: BuyBattlePassLevelReq,
+) -> BuyBattlePassLevelRsp {
+    let retcode = match buy_levels(world, ctx.player, req.buy_level) {
+        Ok(()) => 0,
+        Err(code) => code.0,
+    };
+
+    BuyBattlePassLevelRsp {
+        retcode,
+        ..BuyBattlePassLevelRsp::default()
+    }
+}
+
+/// Official `tryBuyBattlePassLevel`.
 pub fn buy_levels(world: &mut World, player: Entity, levels: u32) -> Result<(), Retcode> {
     let (mut pass, season) = current(world, player).ok_or(Retcode::BATTLE_PASS_NO_SCHEDULE)?;
     let data = world.resource::<GameData>().0.clone();
