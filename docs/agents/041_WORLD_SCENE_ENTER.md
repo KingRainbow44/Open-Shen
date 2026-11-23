@@ -537,7 +537,7 @@ pub fn clear_team_override(world: &mut World, scene: Entity, uid: Uid);
 #[derive(Component, Clone, Copy, Debug)] pub struct TeamEntity { pub owner: Uid }
 #[derive(Component)] pub struct MpLevelEntity;
 
-/// Official SceneTeam::getAllowAvatarNum: 1 player 4 (the official 10, capped by team size),
+/// Official SceneTeam::getAllowAvatarNum: 1 player 10 (room for quest trials past the four),
 /// 2 players 2 each, 3 players host 2 and guests 1, 4 players 1 each.
 pub const fn allowed_avatars(players: u32, host: Host) -> u32;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum Host { Yes, No }
@@ -1245,3 +1245,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `dungeon_id` paragraph above says so. Test
   `a_teleport_inside_the_dungeon_keeps_its_dungeon_id_in_the_enter_notify` (world-dungeon's
   `enter.rs`). In-game check under `enter/notify.rs`, unticked.
+- [11-22-2026] (19:47:16) `allowed_avatars` follows official `getAllowAvatarNum` for a solo world: 10, not
+  4. Capping at the preset size made a quest trial avatar push the party's fourth member off the
+  field; in game Diluc replaced Amber at the Fatui hideout.

@@ -1153,17 +1153,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] Recovery: what 7.2's `BLOSSOM_REFRESH_COND_UNLOCK_ANY_AREA_IN_CITY` (param: a city id)
   requires; until then cities 3 to 8 show no daily blossoms.
 - [x] `offering.rs`: tests, then implementation (without pari search).
-- [ ] Offering actions not built: `SET_GADGET_CHAIN_LEVEL`, `OPEN_ROUTINE` and `CLOSE_ROUTINE`
-  (with `routine.rs`), 7.2's newer action types and `OfferingOpenState.actionVec`, and the open
-  state ids of the post-3.4 offerings (`OPEN_STATE_OFFERINGPARI` and later), which read closed.
 - [x] The 7.2 cmd ids of `GetBlossomBriefInfoListReq` (27168), `OpenBlossomCircleCampGuideNotify`
   (26611), `PlayerOfferingReq` (148) and `OfferingInteractReq` (8367), mapped by 009.
 - [x] Offering actions `OPEN_ROUTINE` and `CLOSE_ROUTINE`, with `routine.rs`.
 - [ ] Offering actions not built: `SET_GADGET_CHAIN_LEVEL`, 7.2's newer action types and
   `OfferingOpenState.actionVec`, and the open state ids of the post-3.4 offerings (`OPEN_STATE_OFFERINGPARI` and later), which read closed.
-- [ ] The 7.2 cmd ids of `GetBlossomBriefInfoListReq`, `OpenBlossomCircleCampGuideNotify`,
-  `PlayerOfferingReq` and `OfferingInteractReq` (009's owner); their handlers are built on the
-  base messages.
 - [x] Stage 2 rows for explore, reputation and investigation; `explore.rs`, `investigation.rs`
   and `reputation.rs` without requests, tests first each; the seam's `GetInvestigationMonsterReq`
   and explore point routes.
@@ -1206,20 +1200,6 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] The 7.2 cmd ids of `TakeInvestigationRewardReq` (9056), `TakeInvestigationTargetRewardReq`
   (29063) and `GetCityReputationInfoReq` (26100), mapped by 009; `GetCityHuntingOfferReq` is 26957
   for `hunting.rs`.
-- [ ] `tribal.rs`: tribal rows, tests, then implementation and the `TribalReputationFinishNum`
-  evaluator, and `TribalRules` from `[game.exploration]` (report the section to 030's owner); its
-  packets once the messages are recovered (below). Report to 018's owner (`tribeId` for
-  `APMMIEAGIDA`) and 055's owner (tribe exp items emit `ItemsObtained` only).
-- [ ] Stage 3 rows; `routine.rs`, `region_search.rs`, `group_link.rs`, `aranara.rs`,
-  `fishing.rs`, pari search, built now on the 7.1-era group scripts; the pack validation report
-  lists the groups these stages need whose scripts are missing.
-- [ ] Add `requestNum` (`LBPGCPBMBBK`), `requestAcceptNum` (`OOHICIKJAHN`) and the aranara
-  `type` field to 018's name map (report to 018's owner); confirm the reputation pair's order
-  from the 7.2 client, since both read 3 on every row (recovery below).
-- [ ] Recover the aranara items' watcher links from the 7.2 data and client; record how, report
-  what cannot be recovered.
-- [ ] The 7.2 cmd ids of `TakeInvestigationRewardReq`, `TakeInvestigationTargetRewardReq` and
-  `GetCityReputationInfoReq` (009's owner); their handlers are built on the base messages.
 - [x] `tribal.rs`: tribal rows, tests, then implementation and the `TribalReputationFinishNum`
   evaluator and `TribalRules`.
 - [ ] Tribal: `TribalRules` read from `[game.exploration]` (030's owner and the seam); its packets
@@ -1408,3 +1388,9 @@ None.
 - [11-22-2026] (17:16:42) The `CityActionRequested` executor in `seam/exploration.rs` on
   `feat/game-exploration-statue-swap`, as official `replaceAmberWindWithNewGadgetId`, with
   `city::city_of_area` made public for it. The create-time new id is a new task for world-gadget.
+- [11-22-2026] (19:38:22) Tasks tidied on `docs/m8-plan-tidy`, docs only: seven unticked boxes
+  that repeated a ticked one were dropped (the first offering actions line, the blossom and
+  offering cmd ids, the first `tribal.rs` line, the first stage 3 line, the 018 name map line,
+  the aranara watcher link recovery, the investigation cmd ids). Each was checked against main:
+  the 7.2 ids are mapped (27168, 26611, 148, 8367, 9056, 29063, 26100), the modules exist, and
+  what is still open stays on its later box.

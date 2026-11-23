@@ -9,15 +9,16 @@ use open_shen_proto::game::{
     ActionReasonType, DoGachaReq, DoGachaRsp, GachaItem, GachaTransferItem, ItemParam,
 };
 use open_shen_resources::{ResourcePack, TokenOutcome, WatcherTriggerType};
-use open_shen_types::{AvatarId, ItemCount, ItemId, Retcode};
+use open_shen_types::{ItemCount, ItemId, Retcode};
 use tracing::error;
 
 use crate::banner::{Banner, BannerSet, BannerWindows};
+use crate::card::{AvatarCard, avatar_card, client_item};
 use crate::handlers::{find_open, record_for, store_record, times_limit};
 use crate::history::AppendGachaRecords;
 use crate::roll::{Pulled, RollTables, UpResult, roll_one};
 use crate::state::GachaState;
-use crate::types::{GachaItemType, GachaType, PityKey};
+use crate::types::{GachaItemType, GachaType};
 
 const GACHA: ActionReasonType = ActionReasonType::GACHA;
 
@@ -123,10 +124,13 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
 
     let append = AppendGachaRecords {
         uid: ctx.uid,
-        gacha_type: PityKey::of(banner.gacha_type()).0,
+        gacha_type: banner.gacha_type(),
         schedule_id: banner.schedule_id,
         at: world.resource::<WallClock>().now(),
-        items: pulls.iter().map(|pulled| pulled.item).collect(),
+        items: pulls
+            .iter()
+            .map(|pulled| client_item(&data, pulled.item))
+            .collect(),
     };
     request(world, append);
     report_with(
@@ -232,7 +236,7 @@ fn grant_pull(
         ..GachaTransferItem::default()
     });
     let gacha_item = ItemCount {
-        item: pulled.item,
+        item: client_item(data, pulled.item),
         count: 1,
     };
     GachaItem {
@@ -252,7 +256,13 @@ fn avatar_outcome(
     data: &ResourcePack,
     item: ItemId,
 ) -> (TokenOutcome, Option<ItemCount>) {
-    let avatar_id = AvatarId(item.0);
+    let Some(AvatarCard {
+        avatar: avatar_id, ..
+    }) = avatar_card(data, item)
+    else {
+        error!("gacha avatar item {item} paid for but gains no avatar");
+        return (TokenOutcome::New, None);
+    };
     let Some(owned) = avatar::by_id(world, player, avatar_id) else {
         let obtained = avatar::obtain(world, player, avatar_id, GACHA, AddNotify::Send);
         if !matches!(obtained, ObtainOutcome::Created { .. }) {
@@ -307,6 +317,7 @@ mod tests {
     use super::*;
     use crate::banner::apply_banner_windows;
     use crate::testing::*;
+    use crate::types::PityKey;
 
     fn wish(harness: &mut Harness, times: u32) -> DoGachaRsp {
         pull(harness, SCHEDULE, 301, times)
@@ -413,14 +424,14 @@ mod tests {
     }
 
     #[test]
-    fn a_wish_2_pull_is_recorded_under_the_character_event_type() {
+    fn a_wish_2_pull_is_recorded_under_its_own_type() {
         let mut harness = Harness::new(SPECIAL);
         harness.give(FATE, 1);
 
         pull(&mut harness, SCHEDULE, 400, 1);
 
         let appends = harness.appends();
-        assert_eq!(appends[0].gacha_type, GachaType::ActivityAvatar);
+        assert_eq!(appends[0].gacha_type, GachaType::SpecialActivityAvatar);
         assert_eq!(appends[0].schedule_id, SCHEDULE);
     }
 
@@ -544,7 +555,7 @@ mod tests {
         assert!(rsp.make_win_50_50);
         assert_eq!(
             rsp.gacha_item_list[0].gacha_item.as_ref().unwrap().item_id,
-            PROMO.0
+            card(PROMO).0
         );
     }
 

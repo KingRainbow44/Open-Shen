@@ -109,6 +109,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   on its 7.2 command id.
 - [11-22-2026] (10:40:55) The death zone and regional play configs entry (053 and 069,
   `feat/script-death-zones-bindings`).
+- [11-22-2026] (11:57:52) A dated line under the post-3.4 quest types entry: the capture that
+  would recover `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`).
+- [11-22-2026] (18:19:34) A dated line under the post-3.4 quest types entry: the mirror team
+  unlocks are unrecovered too (059, `fix/player-quest-mirror-team-review`).
+- [11-22-2026] (20:58:12) A dated line under the gacha banners entry: the Curated Grasscutter
+  rows (063, `feat/feature-gacha-permanent-banners`).
+- [11-22-2026] (21:11:33) A dated line under the vision level entry: quest 390's light seals need
+  `LittleRemote` to reach 3 cells, which the seed does not (040,
+  `fix/world-gadget-lightlock-bullets`).
+- [11-22-2026] (21:40:00) A second dated line under the vision level entry: the `LittleRemote`
+  agent pick, range 160 and width 40 (040, `fix/world-gadget-lightlock-bullets`).
 
 ## Entries
 
@@ -276,6 +287,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for `range` and the half remote level; `gridWidth` partial: the width is
   inferred from appear-distance jumps, so grid alignment stays a guess.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-22-2026] The `LittleRemote` seed (range 16, width 40, so one cell) is too short for quest
+  390's light seals. Seal logic gadget 70950007 is `VISION_LEVEL_LITTLE_REMOTE`, and its group
+  Lua tells the client to create the light bullet with a transient `ChestTrap` (103) that only
+  viewers receive (official `notifyViewingPlayers` too). Group 133007229's seal 975 sits 2 to 3
+  cells of 40 m from its light points 970 to 972, so on the 7.2 client the seal had left sight
+  (`SceneEntityDisappearNotify` MISS) before each pickup and no bullet was made. The group's
+  design therefore needs at least 3 cells at width 40 (range 120 or more); every other non-nearby
+  seed row is 4 cells (80/20, 1000/250, 4000/1000). A disappear of a 70950007 gadget recorded
+  while walking away from it gives the official value (`fix/world-gadget-lightlock-bullets`).
+- [11-22-2026] Agent pick until that capture: `LittleRemote` seeded at range 160, width 40 (4
+  cells), in the game's seed and the pack overlay (040, `fix/world-gadget-lightlock-bullets`).
 
 ### Drop trees
 
@@ -617,6 +639,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   finished by its own talk). No one rule fills them: a first step's real cond is another main's step, a
   level or an open state, which the chain never names. Steps of parallel mains like 303 that the
   chain orders are suspect too.
+- [11-22-2026] the ascension mains `PlayerLevelLockExcelConfigData` names as
+  `unlockMainQuestId` (25001, 25005, 25009, 25011, 25015; official `calcWorldLevelLimit` only asks
+  `isParentQuestOnceFinished`) had the quest 0 placeholder on their first step and nothing else,
+  so a player stuck at Adventure Rank 25 never got 25001. No source holds the official conds.
+  The resource pack's `overlay/7.2.0/QuestAccept.json` gives each first step a `Curated` row on
+  `QUEST_COND_PLAYER_LEVEL_EQUAL_GREATER` at the adventure rank the quest becomes available at in
+  game, as the maintainer reports it: 25, 35, 45, 50 and 58 (25015's lock row also asks
+  `unlockPlayerLevel` 58). Their second steps keep the seed's chain. The hidden mains (the even
+  ids 25000 to 25014, each finished by `PLAYER_LEVEL_UP` `[0, 0]`) and the visible
+  `MAINQUEST_TAG_GUIDE` ascensions no lock row names (25003, 25007 and 25013, finished on
+  dungeons 2010, 2012 and 2015) are placeholders too and stay unfilled. Recoverable from one account per ascension: the
+  `QuestListUpdateNotify` (down, 24303) that first carries the step, and the
+  `PlayerPropNotify` (down, 22660) of `PROP_PLAYER_LEVEL` just before it. The missing accept
+  list is now 5,952 steps in 4,389 mains.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -639,6 +675,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   to tell parameter roles apart.
 - **Recoverable:** guess only for the code; the observed effects are full.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+- [11-22-2026] `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`): its
+  `;`-split trial avatar lists and two or three trailing numbers are unexplained. Record, on 6016,
+  6036, 15036 and 16011, the step finish that runs it: `AvatarAddNotify` (down, 3231) for each
+  avatar it adds (`avatar_type`, both `mirror_avatar_info` fields, `trial_avatar_info`),
+  `AvatarTeamUpdateNotify` (down, 29481) and `SceneTeamUpdateNotify` (down, 1144) for the team,
+  `MirrorAvatarDataUpdateNotify` (down, unmapped), any request the client sends to pick a team,
+  then the same at the `UNLOCK_MIRROR_AVATAR_TEAM` that ends it (`AvatarDelNotify`, down, 7646).
+  Once with an account that owns the listed avatars and once without tells the numbers apart.
+- [11-22-2026] `UNLOCK_MIRROR_AVATAR_TEAM` and `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` are
+  unrecovered too (059, `fix/player-quest-mirror-team-review`). Record on through 6017's 601709
+  and 15037's 1503716, unlocks in mains that lend no team, to see whether one is still held.
 
 ### Random tasks and encounter quests
 
@@ -898,6 +946,26 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for banner rows and token drops; pools and probability rules partial,
   checked against the published rates.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-22-2026] (20:58:12) Curated from Grasscutter (`Banners.tsj`, `GachaBanner.java` and
+  `GachaSystem.java` at `f373827a83d3e688fd3c6afb1e1c3759ca1d61c9`), not official: the pack
+  repository's 7.2.0 overlay seeds `GachaBanner` rows `16` (Beginners' Wish, permanent schedule
+  `803`), `22` (Wanderlust Invocation, permanent schedule `893`) and `19` (the 1.0 Venti banner, an
+  operator calendar entry), their `GachaPool` rows, two `GachaProbRule` rows from its `weights5` and
+  `weights4`, and `GachaTokenDrop` rows from its starglitter and stardust amounts (063,
+  `feat/feature-gacha-permanent-banners`). A capture of `GetGachaInfoRsp` and `DoGachaRsp` on the
+  official server still replaces them.
+- [11-22-2026] (22:29:26) Written by a script, not official: 188 event banner rows, one per
+  prefab, with their pools (Grasscutter `Banners.tsj` rows `A018` to `A108`; AstaPS
+  `data/GachaEpitomizedPrefabMap.json` and `data/GachaEpitomizedCompanions.json` at
+  `a49f51aa6f2787ffbc25cee46801b70dee860d23` for `A121` to `A303`) and weapon rule `3` from
+  Grasscutter's weapon weights (063, pack repository `feat/pack-more-banners`). Still missing: the
+  four-star up lists of most banners after 3.2, every rerun after 3.2 but the one AstaPS names, and
+  any prefab for Vesna, Vodyanitsa and Mitya; one `GetGachaInfoRsp` per official banner window
+  gives each.
+- [11-22-2026] (22:30:13) Avatars in `GachaPool` rows and `GachaBanner` up and display lists
+  are their `MATERIAL_AVATAR` card ids (`1036` for Chongyun), as official 3.4 `doGacha` adds the
+  pool item and sends it in `gacha_item`; a capture's `gacha_item.item_id` is the pool row's id as
+  it stands (063, `fix/feature-gacha-avatar-item-ids`).
 
 ### Battle pass seasons
 

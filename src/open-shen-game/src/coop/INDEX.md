@@ -18,7 +18,8 @@ and the world chat channel.
   `coop_reason`, `arrived` (a guest's slot filled with its nickname, the others sent
   `PlayerPreEnterMpNotify`, and its slot opened with the 300 s timer, `slot_expired`, that sends
   the others the TIMEOUT and a guest still unentered home), `arrived_home` (a home visitor's
-  arriving slot freed), `pre_enter` (that notify's START or TIMEOUT), `entered` (the
+  arriving slot freed), `has_pre_entered` (an open slot, official `isHasOtherPlayerPreEnter`),
+  `pre_enter` (that notify's START or TIMEOUT), `entered` (the
   world-scene joined hook at the guest's `SceneInitFinishReq`, once per arrival:
   `WorldPlayerInfoNotify` to everyone and the world chat's enter line to the guest, then the first
   guest turns the world multiplayer with `WorldDataNotify` and jumps the host in place, then

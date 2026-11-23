@@ -466,6 +466,7 @@ suite!(
         a_purged_player_stays_purged_when_deleted_again,
         gacha_records_page_newest_first_per_gacha_type,
         gacha_records_before_since_are_kept_but_not_listed,
+        gacha_records_of_several_types_list_together_newest_first,
         deleting_blocks_removes_only_the_listed_ids_and_counts_them,
         replacing_permissions_changes_only_accounts_with_the_exact_string,
         a_put_setting_overwrites_and_is_listed_by_prefix,
@@ -1520,7 +1521,7 @@ async fn purging_a_player_keeps_its_uid_row_so_the_uid_is_never_reused(db: &Test
             .is_empty()
     );
     let wishes = store
-        .gacha_records(uid, 301, UnixMillis(0), 0, 10)
+        .gacha_records(uid, &[301], UnixMillis(0), 0, 10)
         .await
         .unwrap();
     assert!(wishes.is_empty());
@@ -2266,7 +2267,7 @@ async fn assert_player_data_kept(store: &Store, uid: Uid) {
         .unwrap();
     assert_eq!(parked.len(), 1);
     let wishes = store
-        .gacha_records(uid, 301, UnixMillis(0), 0, 10)
+        .gacha_records(uid, &[301], UnixMillis(0), 0, 10)
         .await
         .unwrap();
     assert_eq!(wishes.len(), 1);
@@ -2480,7 +2481,7 @@ async fn gacha_records_page_newest_first_per_gacha_type(db: &TestDb) {
         .unwrap();
 
     let page = store
-        .gacha_records(FIRST_UID, 301, UnixMillis(0), 0, 2)
+        .gacha_records(FIRST_UID, &[301], UnixMillis(0), 0, 2)
         .await
         .unwrap();
     let seen: Vec<(u64, u32, u64)> = page
@@ -2489,13 +2490,13 @@ async fn gacha_records_page_newest_first_per_gacha_type(db: &TestDb) {
         .collect();
     assert_eq!(seen, [(3, 30, 30), (2, 20, 20)]);
     let next = store
-        .gacha_records(FIRST_UID, 301, UnixMillis(0), 2, 2)
+        .gacha_records(FIRST_UID, &[301], UnixMillis(0), 2, 2)
         .await
         .unwrap();
     let seen: Vec<(u64, u32)> = next.iter().map(|row| (row.seq, row.item_id.0)).collect();
     assert_eq!(seen, [(1, 10)]);
     let standard = store
-        .gacha_records(FIRST_UID, 200, UnixMillis(0), 0, 10)
+        .gacha_records(FIRST_UID, &[200], UnixMillis(0), 0, 10)
         .await
         .unwrap();
     assert_eq!(standard.len(), 1);
@@ -2516,15 +2517,45 @@ async fn gacha_records_before_since_are_kept_but_not_listed(db: &TestDb) {
         .await
         .unwrap();
     let recent = store
-        .gacha_records(FIRST_UID, 301, UnixMillis(15), 0, 10)
+        .gacha_records(FIRST_UID, &[301], UnixMillis(15), 0, 10)
         .await
         .unwrap();
     assert_eq!(recent.iter().map(|row| row.at.0).collect::<Vec<_>>(), [20]);
     let all = store
-        .gacha_records(FIRST_UID, 301, UnixMillis(0), 0, 10)
+        .gacha_records(FIRST_UID, &[301], UnixMillis(0), 0, 10)
         .await
         .unwrap();
     assert_eq!(all.len(), 2);
+}
+
+async fn gacha_records_of_several_types_list_together_newest_first(db: &TestDb) {
+    let store = db.store().await;
+    let records = [
+        wish(301, 1, 10),
+        wish(400, 2, 20),
+        wish(200, 3, 25),
+        wish(301, 4, 30),
+    ];
+    store
+        .append_gacha_records(FIRST_UID, &records)
+        .await
+        .unwrap();
+
+    let both = store
+        .gacha_records(FIRST_UID, &[301, 400], UnixMillis(0), 0, 10)
+        .await
+        .unwrap();
+    let seen: Vec<(u32, u64, u32)> = both
+        .iter()
+        .map(|row| (row.gacha_type, row.seq, row.item_id.0))
+        .collect();
+    assert_eq!(seen, [(301, 2, 4), (400, 1, 2), (301, 1, 1)]);
+
+    let none = store
+        .gacha_records(FIRST_UID, &[], UnixMillis(0), 0, 10)
+        .await
+        .unwrap();
+    assert!(none.is_empty());
 }
 
 /// MongoDB reads a zero limit as no limit at all.
@@ -2566,7 +2597,7 @@ async fn a_zero_limit_returns_no_rows(db: &TestDb) {
         .unwrap();
     assert!(parked.is_empty());
     let wishes = store
-        .gacha_records(uid, 301, UnixMillis(0), 0, 0)
+        .gacha_records(uid, &[301], UnixMillis(0), 0, 0)
         .await
         .unwrap();
     assert!(wishes.is_empty());
