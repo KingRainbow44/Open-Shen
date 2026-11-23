@@ -14,24 +14,25 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimit
 use open_shen_proto::Packet;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    AbilityTables, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables, AvatarTables,
-    BonusTreasureSolutionRow, ChallengeDifficulty, DropTables, DungeonChallengeRow, DungeonRow,
-    DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
-    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow,
-    ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow, FindHilichurlRow, FungusRow,
-    FungusTables, GadgetRow, GadgetTables, GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow,
-    HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
-    ItemTables, LuminanceStageRow, MaterialRow, MonsterRow, MonsterTables, NewActivityRow,
-    NewActivityType, NpcTables, QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables,
-    SlabCampRow, SlabConditionRow, SlabConditionType, SlabOneoffDungeonRow, SlabTables,
-    Table as ResourceTable, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow,
-    TreasureMapTables, TreasureSeelieRegionRow, TypeName, VintagePresentRow, WeaponTables,
-    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+    AbilityTables, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables,
+    AsterMidDifficultyRow, AvatarTables, BonusTreasureSolutionRow, ChallengeDifficulty, DropTables,
+    DungeonChallengeRow, DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow,
+    EffigyConditionType, EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow,
+    EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow,
+    FindHilichurlRow, FungusRow, FungusTables, GadgetRow, GadgetTables, GalleryRow,
+    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow,
+    HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, ItemTables, LuminanceStageRow,
+    MaterialRow, MonsterRow, MonsterTables, NewActivityRow, NewActivityType, NpcTables,
+    QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables, SlabCampRow, SlabConditionRow,
+    SlabConditionType, SlabOneoffDungeonRow, SlabTables, Table as ResourceTable,
+    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
+    TreasureSeelieRegionRow, TypeName, VintagePresentRow, WeaponTables, WinterCampBattleRow,
+    WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_script::{GadgetCall, call_gadget};
 use open_shen_types::{
-    ConfigId, DungeonId, EntityCategory, GadgetId, GroupId, ItemCount, ItemId, ItemType, MonsterId,
-    RewardId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    ConfigId, DropId, DungeonId, EntityCategory, GadgetId, GroupId, ItemCount, ItemId, ItemType,
+    MonsterId, RewardId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_dungeon::{DungeonDef, DungeonScene};
 use open_shen_world_gadget::Monster;
@@ -110,6 +111,9 @@ const CAMP_GADGET_ID: GadgetId = GadgetId(70_210_114);
 pub(crate) const CAMP_REWARD: u32 = 3_031_008;
 pub(crate) const ONEOFF_DUNGEON: DungeonId = DungeonId(7201);
 pub(crate) const ONEOFF_REWARD: u32 = 3_015_101;
+/// 7.2's first Aster mid difficulty.
+pub(crate) const ASTER_DIFFICULTY: u32 = 1;
+pub(crate) const ASTER_REWARD: u32 = 9101;
 const WEEK_MS: u64 = 7 * 24 * HOUR_MS;
 
 /// A `SEA_LAMP_2_4`, official's Lantern Rite.
@@ -329,8 +333,15 @@ fn activities() -> ActivityTables {
         group_id,
     };
     let hilichurl_levels = vec![hilichurl_level(1, GROUP), hilichurl_level(2, GroupId(8))];
+    let aster = AsterMidDifficultyRow {
+        id: ASTER_DIFFICULTY,
+        drop_id: DropId(210_010_000),
+        reward_id: RewardId(ASTER_REWARD),
+        resin: 20,
+    };
     ActivityTables {
         activities: ResourceTable::from_rows("activities", activities).unwrap(),
+        aster_mid_difficulties: ResourceTable::from_rows("aster mid", vec![aster]).unwrap(),
         expedition_challenges: ResourceTable::from_rows("challenges", vec![challenge]).unwrap(),
         mist_trial_levels: ResourceTable::from_rows("mist trial levels", vec![level]).unwrap(),
         push_tips: ResourceTable::from_rows("push tips", vec![tip]).unwrap(),

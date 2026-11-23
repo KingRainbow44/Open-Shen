@@ -37,9 +37,9 @@ list).
 - `src/daily.rs`: `day_of` (official `getTimeDay`) and `next_week_start`, the next Monday at the
   daily reset hour.
 - `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`,
-  `AranaraStateChanged`, `RoutineFinished`, `HuntingSettled`, and the
+  `AranaraStateChanged`, `RoutineFinished`, `HuntingSettled`, `GroupBundleFinished`, and the
   intents `CityActionRequested` (the gadget swap, run by the game seam), `NotifyOfferingGroup`,
-  `HuntingAbilityGroup` and `NotifyHuntingFinal`.
+  `HuntingAbilityGroup`, `NotifyHuntingFinal` and `DropBundleReward`.
 - `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `add_points_once` (a
   waypoint or temple pays an area once), the waypoint unlock feed (`CONST_VALUE_EXPLORE` times
   the point's `exploreRatio`), `add_item_points`, `city_explore_percent` (sectional or pooled by
@@ -55,7 +55,8 @@ list).
     with the talent's avatar owned; some catches pay one extra fish.
 - `src/group_link.rs`: `GroupLinks` (the bundle half of official `PlayerGroupLinkComp`) on the
   world owner: `register`, `unregister`, `activate`, `deactivate`, `finish` (its `FINISH` drop
-  under `GROUP_LINK_BUNDLE_FINISH`), `set_mark_shown`, `on_activity_settled`, `clear`,
+  under `GROUP_LINK_BUNDLE_FINISH`, a refused one as `DropBundleReward`, then
+  `GroupBundleFinished`), `is_finished`, `set_mark_shown`, `on_activity_settled`, `clear`,
   `bundle_of_group`, the login drop of closed activities' bundles, `GroupLinkReads` and
   `GroupLinkAllNotify` (rank 5800, `world_notify` for a guest entering the owner's world).
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016

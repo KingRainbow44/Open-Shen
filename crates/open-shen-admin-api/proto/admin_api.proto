@@ -261,6 +261,7 @@ message GrantProduct {
     KIND_UNSPECIFIED = 0;
     MCOIN = 1;
     CARD = 2;
+    BATTLE_PASS = 3;   // config_id ignored
   }
   Kind kind = 1;
   uint32 config_id = 2;

@@ -1,6 +1,8 @@
 //! The handler table: what moves a watcher of each trigger type.
 
 mod avatar;
+mod challenge;
+mod equip;
 mod item;
 mod quest;
 mod scene;
@@ -96,6 +98,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     client(T::GeneralGadget),
     client(T::GeneralGadgetOr),
     server(
+        T::UnlockArea,
+        On::AreaUnlocked,
+        scene::unlock_area,
+        Some(scene::unlock_area_refresh),
+    ),
+    server(
         T::UnlockTransPoint,
         On::PointUnlocked,
         scene::unlock_trans_point,
@@ -112,6 +120,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         T::BattleForMonsterDieAnd,
         On::BossKilledByHate,
         scene::battle_for_monster_die_and,
+        None,
+    ),
+    server(
+        T::OpenWorldChest,
+        On::ChestOpened,
+        scene::open_world_chest,
         None,
     ),
     server(
@@ -138,6 +152,24 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         avatar::avatar_promote,
         Some(avatar::avatar_promote_refresh),
     ),
+    server(
+        T::WeaponUpgrade,
+        On::WeaponUpgraded,
+        equip::weapon_upgrade,
+        Some(equip::weapon_upgrade_refresh),
+    ),
+    server(
+        T::WeaponPromote,
+        On::WeaponPromoted,
+        equip::weapon_promote,
+        Some(equip::weapon_promote_refresh),
+    ),
+    server(
+        T::ReliquaryUpgrade,
+        On::RelicUpgraded,
+        equip::relic_upgrade,
+        Some(equip::relic_upgrade_refresh),
+    ),
     leaf(T::UnlockRecipe),
     server(
         T::ObtainMaterialNum,
@@ -153,6 +185,24 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     ),
     leaf(T::GachaNum),
     leaf(T::SkilledAtRecipe),
+    server(
+        T::ReliquaryUpgradeEqualRankLevel,
+        On::RelicUpgraded,
+        equip::relic_upgrade_equal_rank,
+        Some(equip::relic_upgrade_equal_rank_refresh),
+    ),
+    server(
+        T::SpecifiedWeaponUpgrade,
+        On::WeaponUpgraded,
+        equip::specified_weapon_upgrade,
+        Some(equip::specified_weapon_upgrade_refresh),
+    ),
+    server(
+        T::SpecifiedWeaponAwaken,
+        On::WeaponRefined,
+        equip::specified_weapon_awaken,
+        Some(equip::specified_weapon_awaken_refresh),
+    ),
     leaf(T::UnlockSpecificRecipeOr),
     server(
         T::PossessMaterialNum,
@@ -198,8 +248,26 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     leaf(T::CombineItem),
+    server(
+        T::FinishChallengeInDuration,
+        On::ChallengeSucceeded,
+        challenge::finish_challenge_in_duration,
+        None,
+    ),
+    server(
+        T::FinishChallengeLeftTime,
+        On::ChallengeSucceeded,
+        challenge::finish_challenge_left_time,
+        None,
+    ),
     server(T::CostMaterial, On::ItemsLost, item::cost_listed, None),
     server(T::UseItem, On::ItemUsed, item::use_listed, None),
+    server(
+        T::FinishChallenge,
+        On::ChallengeSucceeded,
+        challenge::finish_challenge,
+        None,
+    ),
     server(
         T::FinishQuestAnd,
         On::QuestFinished,

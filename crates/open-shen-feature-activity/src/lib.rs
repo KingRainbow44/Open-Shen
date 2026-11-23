@@ -10,6 +10,7 @@ pub mod exhibition;
 pub mod expedition;
 pub mod find_hilichurl;
 pub mod fungus_fighter;
+pub mod group_bundle;
 mod handlers;
 pub mod hide_and_seek;
 pub mod ids;
@@ -34,6 +35,7 @@ mod testing;
 pub mod treasure_map;
 mod treasure_seelie;
 pub mod vintage;
+mod vintage_camp;
 mod watcher;
 pub mod winter_camp;
 

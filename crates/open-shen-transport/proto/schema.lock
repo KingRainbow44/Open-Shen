@@ -1261,6 +1261,7 @@ enum ProductKind
   value 0 PRODUCT_KIND_NONE
   value 1 PRODUCT_KIND_MCOIN
   value 2 PRODUCT_KIND_CARD
+  value 3 PRODUCT_KIND_BATTLE_PASS
 enum QuestAction
   value 0 QUEST_ACTION_NONE
   value 1 QUEST_ACTION_ACCEPT

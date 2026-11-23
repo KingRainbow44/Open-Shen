@@ -138,9 +138,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ActivityWatcherRow`, `ScoreRewardRow`, `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
   scrambled `chestGroupId` read as an alias), `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
-  `ActivityMistTrialLevelRow`, `VintagePresentRow`, `LuminanceStageRow`,
-  `SummerTimeFloatSignalRow`, `FindHilichurlRow`, `FindHilichurlLevelRow` and `ActivityTables`
-  (with `effigy`, `slab`, `fungus`, `treasure_map` and `winter_camp`), all fifteen files optional.
+  `ActivityMistTrialLevelRow`, `VintagePresentRow`, `VintageCampRow`, `LuminanceStageRow`,
+  `SummerTimeFloatSignalRow`, `FindHilichurlRow`, `FindHilichurlLevelRow`, `AsterMidDifficultyRow`
+  and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map` and `winter_camp`), all
+  seventeen files optional.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and

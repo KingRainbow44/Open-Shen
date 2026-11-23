@@ -5,6 +5,7 @@ mod gallery;
 mod hide_and_seek;
 mod kinds;
 mod multistage;
+mod scene_play;
 mod seal;
 #[cfg(test)]
 mod testing;
@@ -40,6 +41,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
             hide_and_seek::install(lua, &lib)?;
             kinds::install(lua, &lib)?;
             multistage::install(lua, &lib)?;
+            scene_play::install(lua, &lib)?;
             seal::install(lua, &lib)?;
             tower_defense::install(lua, &lib)
         })

@@ -208,7 +208,7 @@ pub fn refresh_all(world: &mut World, first: bool) {
 /// An entry's open conds hold for the player; an item the base cannot read is false.
 fn open_conds_hold(world: &World, player: Entity, entry: &ActivityEntry) -> bool {
     let record = ActivityRecord::new(entry.schedule_id, entry.begin, entry.end);
-    with_ctx(world, player, &record, |ctx| {
+    with_ctx(world, player, entry.activity_id, &record, |ctx| {
         let mut items = entry.open_conds.iter();
         items.all(|item| eval_item(item, ctx).unwrap_or(false))
     })
@@ -383,9 +383,20 @@ fn run_opening_hooks(
     except: &[ActivityId],
     pick: fn(ActivityKind) -> KindHook,
 ) {
+    for (activity, kind) in opening_kinds(world, player, except) {
+        pick(kind)(world, player, activity);
+    }
+}
+
+/// Each opening record's kind but `except`'s, by activity id.
+fn opening_kinds(
+    world: &World,
+    player: Entity,
+    except: &[ActivityId],
+) -> Vec<(ActivityId, ActivityKind)> {
     let now = world.resource::<WallClock>().now();
     let Some(activities) = world.get::<Activities>(player) else {
-        return;
+        return Vec::new();
     };
     let opening: Vec<ActivityId> = activities
         .records
@@ -394,11 +405,26 @@ fn run_opening_hooks(
         .map(|(&id, _)| id)
         .collect();
     let data = world.resource::<GameData>().0.clone();
+    let mut kinds = Vec::new();
     for activity in opening {
         if let Some(row) = data.activity().activities.get(activity.0) {
-            pick(kind_of(world, &row.activity_type))(world, player, activity);
+            kinds.push((activity, kind_of(world, &row.activity_type)));
         }
     }
+
+    kinds
+}
+
+/// Official `GroupBundleFinishEvent`: each opening record's kind, then `onGroupBundleFinish`.
+pub fn on_group_bundle_finished(world: &mut World, uid: Uid, bundle_id: u32) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    for (activity, kind) in opening_kinds(world, player, &[]) {
+        (kind.on_group_bundle_finished)(world, player, activity, bundle_id);
+    }
+
+    recheck(world, uid);
 }
 
 pub(crate) fn on_quest_state_changed(world: &mut World, event: &QuestStateChanged) {

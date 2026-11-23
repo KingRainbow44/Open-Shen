@@ -18,6 +18,7 @@ use open_shen_resources::{
 use open_shen_types::{GroupId, SceneId, Uid, Vec3};
 use tracing::{debug, warn};
 
+use crate::events::{DropBundleReward, GroupBundleFinished};
 use crate::groups::GroupRequest;
 use crate::send_to;
 
@@ -73,6 +74,13 @@ pub fn is_registered(world: &World, owner: Entity, bundle_id: u32) -> bool {
     world
         .get::<GroupLinks>(owner)
         .is_some_and(|links| links.bundles.contains_key(&bundle_id))
+}
+
+/// Official `isGroupBundleFinish`: in the activity's finished set, whatever the schedule.
+pub fn is_finished(world: &World, owner: Entity, activity_id: u32, bundle_id: u32) -> bool {
+    let links = world.get::<GroupLinks>(owner);
+    let finished = links.and_then(|links| links.finished.get(&activity_id));
+    finished.is_some_and(|finished| finished.bundles.contains(&bundle_id))
 }
 
 /// Official `registerGroupBundle`; false for no row, a closed activity or a bundle already held.
@@ -168,7 +176,7 @@ fn set_activated(world: &mut World, owner: Entity, bundle_id: u32, activated: bo
     true
 }
 
-/// Official `finishGroupBundle`: unregistered, recorded under its activity, its reward paid.
+/// Official `finishGroupBundle`: unregistered, recorded under its activity, paid, announced.
 pub fn finish(world: &mut World, owner: Entity, bundle_id: u32) -> bool {
     let data = data(world);
     let Some(row) = data.exploration().group_link_bundles.get(bundle_id) else {
@@ -200,10 +208,14 @@ pub fn finish(world: &mut World, owner: Entity, bundle_id: u32) -> bool {
         finished.bundles.insert(bundle_id);
     });
     pay_reward(world, owner, &data, row);
+    if let Some(uid) = uid_of(world, owner) {
+        emit(world, GroupBundleFinished { uid, bundle_id });
+    }
+
     true
 }
 
-/// Official `onGroupBundleReward`; a reward the bag refuses is lost (official drops it).
+/// Official `onGroupBundleReward`; a reward the bag refuses goes to the ground instead.
 fn pay_reward(world: &mut World, owner: Entity, data: &ResourcePack, row: &GroupLinksBundleRow) {
     if row.reward_type != GroupLinkRewardType::Finish || row.reward_id == 0 {
         return;
@@ -237,6 +249,17 @@ fn pay_reward(world: &mut World, owner: Entity, data: &ResourcePack, row: &Group
             "group link bundle {} reward refused by the bag ({code:?})",
             row.id
         );
+        if let Some(uid) = uid_of(world, owner) {
+            let hint_group = row.hint_group;
+            request(
+                world,
+                DropBundleReward {
+                    uid,
+                    items,
+                    hint_group,
+                },
+            );
+        }
         return;
     }
     item::grant(world, owner, &items, reason);
@@ -425,7 +448,7 @@ mod tests {
     use open_shen_proto::game::{
         GroupLinkAllNotify, GroupLinkChangeNotify, GroupLinkDeleteNotify, GroupLinkMarkUpdateNotify,
     };
-    use open_shen_types::GroupId;
+    use open_shen_types::{GroupId, ItemCount};
 
     use super::*;
     use crate::groups::GroupRequest;
@@ -554,6 +577,51 @@ mod tests {
         let deleted = harness.sent_of::<GroupLinkDeleteNotify>();
         assert_eq!(deleted[0].bundle_id, LINK_BUNDLE);
         assert_eq!(harness.count(GEM), before + LINK_BUNDLE_GEMS);
+    }
+
+    #[test]
+    fn a_finished_bundle_reads_as_finished_and_is_announced() {
+        let mut harness = Harness::new();
+        register_open(&mut harness, LINK_BUNDLE);
+        let player = harness.player;
+        let finished = |harness: &Harness, activity| {
+            is_finished(&harness.world, harness.player, activity, LINK_BUNDLE)
+        };
+        assert!(!finished(&harness, GROUP_LINK_ACTIVITY));
+
+        assert!(finish(&mut harness.world, player, LINK_BUNDLE));
+        harness.settle();
+
+        assert!(finished(&harness, GROUP_LINK_ACTIVITY));
+        assert!(!finished(&harness, GROUP_LINK_ACTIVITY + 1));
+        let announced = GroupBundleFinished {
+            uid: UID,
+            bundle_id: LINK_BUNDLE,
+        };
+        assert_eq!(harness.events_of::<GroupBundleFinished>(), [announced]);
+    }
+
+    #[test]
+    fn a_reward_the_bag_refuses_drops_at_the_owner_instead() {
+        let mut harness = Harness::new();
+        register_open(&mut harness, LINK_BUNDLE);
+        harness.give(GEM, 99_990);
+        let player = harness.player;
+
+        assert!(finish(&mut harness.world, player, LINK_BUNDLE));
+        harness.settle();
+
+        assert_eq!(harness.count(GEM), 99_990);
+        let dropped = DropBundleReward {
+            uid: UID,
+            items: vec![ItemCount {
+                item: GEM,
+                count: LINK_BUNDLE_GEMS,
+            }],
+            hint_group: LINK_GROUP,
+        };
+        assert_eq!(harness.intents_of::<DropBundleReward>(), [dropped]);
+        assert_eq!(harness.events_of::<GroupBundleFinished>().len(), 1);
     }
 
     #[test]

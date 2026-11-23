@@ -82,13 +82,19 @@ message FungusBin {
   uint32 capture_order = 3;
 }
 
-// `ActivityRecordBin.detail` of a vintage; official `VintageScheduleBin`'s present half.
+// `ActivityRecordBin.detail` of a vintage; official `VintageScheduleBin`'s present and camp halves.
 message VintageDetailBin {
   // Ascending open order.
   repeated uint32 open_stages = 1;
   // Ascending present id.
   repeated uint32 taken_presents = 2;
   bool is_content_closed = 3;
+  // Ascending `openStageId`.
+  repeated uint32 open_camp_stages = 4;
+  // Ascending camp id.
+  repeated uint32 open_camps = 5;
+  // Ascending camp id.
+  repeated uint32 finished_camps = 6;
 }
 
 // A luminance stone record's detail; official `LuminanceStoneChallengeScheduleBin`.

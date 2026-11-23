@@ -344,7 +344,8 @@ Base cond types (by row count in the 7.2 table): `DAYS_GREAT_EQUAL` (2923), `QUE
 `QUEST_GLOBAL_VAR_EQUAL` (52), `QUEST_FINISH_ALLOW_QUICK_OPEN` (47, read as `QUEST_FINISH`),
 `PLAYER_LEVEL_GREAT_EQUAL` (38), `NOT_TAKE_ALL_SCORE_REWARD` (13),
 `DAYS_GREAT_EQUAL_GLOBAL_UNITY` (12, days counted from `calendar_begin`), `PLAYER_LEVEL_GREATER`
-(7), `SCORE_REACH` (5), `TIME_GREATER` (5), `REGISTER_DAYS_LESS_EQUAL` (2). Every other type is
+(7), `SCORE_REACH` (5), `TIME_GREATER` (5), `REGISTER_DAYS_LESS_EQUAL` (2),
+`GROUP_BUNDLE_FINISHED` (2, under "Group link bundles"). Every other type is
 activity-specific: the kind's hook answers, and the base kind answers `None`, which evaluates
 false with one `debug!` per type per process. `condComb` absent means `LOGIC_AND`.
 
@@ -959,7 +960,8 @@ for calendar batches). Three `KINDS` entries, each official's class cut to what 
 - `NEW_ACTIVITY_SEA_LAMP_2_4` (2402, official `LanternRiteActivity`, activity 2010 in 7.2):
   `lantern_rite.rs`, its Lua-use value.
 - `NEW_ACTIVITY_VINTAGE` (3103, official `VintageActivity`, activity 2016): `vintage.rs`, the
-  present half (seek presents). Hunting, camps, booth and market are not built and stay stubbed.
+  present half (seek presents), and `vintage_camp.rs`, the camp challenges' bundles (under "Group
+  link bundles"). Hunting, booth and market are not built and stay stubbed.
 - `NEW_ACTIVITY_LUMINANCE_STONE_CHALLENGE` (2702, official `LuminanceStoneChallengeActivity`,
   activity 5079): `luminance.rs`, the stage track. The final gallery and its score are not built.
 
@@ -1082,8 +1084,8 @@ message LuminanceDetailBin {
 - `detail`: `LuminanceStoneChallengeActivityDetailInfo` with `current_stage_id`,
   `is_final_gallery_complete`, `is_content_closed`, `best_score` 0.
 - Official registers each stage's bundle through server-only execs
-  (`079#activity-schedules-and-conditions`), as does every kind here; the in-game check
-  registers it with 034's `grouplink` (the per-kind task below).
+  (`079#activity-schedules-and-conditions`); here the current stage's bundle registers as
+  designed under "Group link bundles".
 
 Tests:
 
@@ -1106,6 +1108,102 @@ Tests:
   `a_settled_record_refuses_the_finish`, `the_stage_conds_read_the_current_stage`,
   `a_record_without_a_stage_gets_the_lowest_at_login`,
   `a_record_without_a_stage_gets_the_lowest_at_the_daily_refresh`.
+
+### Group link bundles
+
+For 069's `group_link` follow-ups: kinds register their own bundles from their own excel
+(orchestrator answer, banked pending review), hear a bundle finish, and the base reads
+`GROUP_BUNDLE_FINISHED`. This crate does not depend on 069; 032's `seam/exploration.rs` carries
+each crossing.
+
+```rust
+// group_bundle.rs
+/// Official `registerGroupBundle(bundle_id, activity_id)`; the seam runs 069's `register`.
+pub struct RegisterGroupBundle { pub uid: Uid, pub bundle_id: u32, pub activity_id: u32 }
+/// Mechanism 8; until the seam installs it no bundle is held or finished.
+#[derive(Resource, Clone, Copy)]
+pub struct GroupBundleReads {
+    pub is_registered: fn(&World, Entity, u32) -> bool,
+    /// Official `isGroupBundleFinish`: activity id, then bundle id.
+    pub is_finished: fn(&World, Entity, u32, u32) -> bool,
+}
+/// Skips a bundle held or already finished under the activity, as official's kinds check first.
+pub(crate) fn register(world: &mut World, player: Entity, activity: ActivityId, bundle_id: u32);
+
+// kind.rs: a new hook, a no-op in `base`
+/// Official `GroupBundleFinishEvent` of an opening record, before the refresh.
+pub on_group_bundle_finished: fn(&mut World, Entity, ActivityId, u32),
+
+// lifecycle.rs
+/// Official `GroupBundleFinishEvent`: every opening record's kind, then `onGroupBundleFinish`.
+pub fn on_group_bundle_finished(world: &mut World, uid: Uid, bundle_id: u32);
+
+// vintage_camp.rs
+pub(crate) fn open_due_camps(world: &mut World, player: Entity, activity: ActivityId) -> bool;
+pub(crate) fn on_bundle_finished(world: &mut World, player: Entity, activity: ActivityId,
+    bundle_id: u32);
+pub(crate) fn stage_map(data: &ResourcePack, detail: &VintageDetailBin, begin: UnixMillis,
+    rules: DailyRules) -> BTreeMap<u32, VintageCampChallengeStageData>;
+```
+
+- `GROUP_BUNDLE_FINISHED` (34, 2 rows in 7.2) joins the base cond types: its first param is a
+  bundle finished under the record's activity, whatever the schedule (069's finished set), read
+  through `CondCtx::bundle_finished`; no param reads false, as official.
+- `on_group_bundle_finished` runs on 069's `GroupBundleFinished`, which the seam routes here:
+  each opening record's kind hook with the bundle id (official's per-activity observers), then
+  official `PlayerActivityComp::onGroupBundleFinish`, the refresh and every cond, as a quest
+  change does.
+- `register` is the check official's kinds make before `registerGroupBundle` (Lantern Rite's
+  `isGroupBundleRegistered` or `isGroupBundleFinish`): a bundle held, or finished under the
+  activity, is skipped; otherwise `RegisterGroupBundle` goes out, and 069's own checks (the row,
+  an open activity, not held) apply when the seam runs it.
+- Luminance: the current stage's `bundleID` registers once the record's day index reaches the
+  stage's `dayIndex` (the day the 7.2 client unlocks the stage; agent pick standing in for
+  official's server-only execs), at `on_start`, `on_login`, `on_daily_refresh` and after
+  `finish_stage` moves the stage, skipped once the content closed. The scripts finish the bundle
+  themselves (`FinishGroupLinkBundle` beside `TryFinishLuminanceStoneChallengeStage`), and a
+  finished bundle never registers again.
+- Vintage camps, official `VintageActivity`'s camp challenges cut to their bundles:
+  `ActivityVintageCampChallengeExcelConfigData` (017's `vintage_camps`) rows are camps, grouped
+  into stages by `openStageId`, each a level keyed by `openOrder`. State in `VintageDetailBin`:
+  `open_camp_stages`, `open_camps` and `finished_camps`, ascending ids. Official opens a stage
+  and its first level with the server-only `NEW_ACTIVITY_ACTION_OPEN_VINTAGE_CAMP_STAGE` and
+  registers that level's bundle with `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE`; here both run
+  once the day index reaches the stage's lowest `openDay` (agent pick, as the present stages;
+  every 7.2 stage's camps share one `openDay`), at `on_start`, `on_login` and
+  `on_daily_refresh` (the last sends the info when a stage opened), skipped once the content
+  closed. A stage without an `openOrder` 1 camp never opens, as official.
+- `on_bundle_finished`, the kind's hook, is official `onGroupBundleFinishEvent`: a bundle no camp
+  names, a camp of a stage not open, a camp not open, or a camp past the stage's highest finished
+  `openOrder` plus one is ignored (logged). Otherwise the camp finishes, the stage's next camp
+  (`openOrder` plus one, official's next row id in the same stage) opens and its bundle
+  registers, and the record's `ActivityInfoNotify` goes out. Not sent:
+  `VintageCampGroupBundleRegisterNotify` and `VintageCampStageFinishNotify` (no 7.2 command id),
+  and official's `VintageFinishCampEvent` (its watchers are 061's). The camp's own reward is not
+  built.
+- `detail`'s `camp_stage_map`, official `VintageCampChallengeStageData::toClient`: every stage of
+  the rows by `openStageId` with `is_open`, `is_finish` (every camp of the stage finished),
+  `max_finished_level` (the highest finished `openOrder`), `open_time` (official
+  `getBeginTimeByOpenDay` of the stage's `openDay`, as the present stages) and `camp_level_map`
+  by `openOrder`, each with `level_id` (the camp id), `stage_id`, `is_open` and `is_finish`.
+- Lantern Rite: not built. Official `tryRegisterSalvageStageBundle` registers a salvage stage's
+  land and sea bundle lists and, once all of them are finished, its carriage, escort and boss
+  challenges' `groupLinkId`, over salvage stage state this crate does not keep: stages opened by
+  the server-only `NEW_ACTIVITY_ACTION_LANV2_OPEN_SALVAGE_STAGE`, challenge unlocks, and the
+  tracking marks official shows on part of the land and sea bundles (whose 7.2 rows carry no
+  `isDefaultShowMark`, so registered alone they would show no mark). It waits on a design of the
+  salvage stages; its in-game checks keep registering by hand with 034's `grouplink`.
+
+Tests:
+
+- `cond.rs`: `group_bundle_finished_reads_the_activitys_finished_bundles`.
+- `group_bundle.rs`: `a_held_or_finished_bundle_is_not_registered_again`,
+  `a_finished_bundle_meets_its_cond_through_the_refresh`.
+- `luminance.rs`: `the_current_stage_registers_its_bundle_from_its_day`.
+- `vintage_camp.rs`: `a_camp_stage_opens_on_its_open_day_with_its_first_camp_registered`,
+  `finishing_a_camp_opens_and_registers_the_next_one`,
+  `a_camp_out_of_turn_or_of_a_closed_stage_is_ignored`,
+  `the_detail_lists_every_camp_stage_and_level`.
 
 ### Fungus fighter (`fungus_fighter.rs`, agent, 053 batch 16)
 
@@ -1904,9 +2002,11 @@ entry, set through admin):
   camp, chapter and float signal fields; tests first.
   - [ ] The slab camp rotation once the camp reward gadget can be taken
     (`TakeGeneralRewardEvent`).
-- [ ] Group link bundles (069's `group_link`): each kind registering its own bundles from its
+- [x] Group link bundles (069's `group_link`): each kind registering its own bundles from its
   excel (official `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE` and per-kind classes), and the
-  `GROUP_BUNDLE_FINISHED` cond reading 069's finished sets through the game seam.
+  `GROUP_BUNDLE_FINISHED` cond reading 069's finished sets through the game seam, as designed
+  under "Group link bundles"; luminance and vintage camps register theirs; tests first.
+  - [ ] Lantern Rite's salvage bundles, with a design of its salvage stages.
 - [ ] The roguelike dungeon and rogue diary kinds, as described under "Roguelike dungeon and
   rogue diary": the first waits on `079#roguelike-dungeon-weights`, the second on the 7.2
   command ids of its start requests and its round room pool fields.
@@ -2102,12 +2202,25 @@ None.
   opens on its chapter's `openDay`, the summer time kind loads only the float signal groups, and
   the slab camp rotation waits on the reward gadget take. Tests written with the code, not yet
   compiled or seen failing; in-game checks recorded, none run.
+- [11-22-2026] (12:08:28) Design, on `feat/script-scene-play-battle`, for 053's
+  `CreateAsterMidGeneralRewardGadget`: no `ASTER` kind. Official reads only
+  `ActivityAsterExcelConfigMgrBase::findAsterMidDifficultyExcelConfig`, with no activity check,
+  so the binding reads 017's Aster mid difficulty rows and gives 048's `GeneralReward`; this
+  crate is unchanged.
 - [11-22-2026] (17:42:19) On `feat/player-core-team-override-stack`: the settle pop of
   `OverrideSource::Activity` is superseded. Official 3.4 lends mirrors as the scene's team (mist
   trial and team chain through `Player::initEnterSceneAvatar`'s dungeon list, the rogue through
   `setSceneTeamAndAddToScene`) and its settle only deletes them, so 057 drops its override stack
   and "Lent avatars" uses `specified::set_scene_team`. The built `remove_kind` at settle and drop
   already takes the mirrors off the team; nothing else changes in this crate. Docs only.
+- [11-22-2026] (19:08:34) On `feat/feature-activity-kind-bundles`: "Group link bundles" designed
+  and built: `group_bundle.rs` (`RegisterGroupBundle`, `GroupBundleReads`, `register`), the
+  `on_group_bundle_finished` kind hook and lifecycle entry, the `GROUP_BUNDLE_FINISHED` base cond,
+  the luminance stage bundle from its `dayIndex`, and `vintage_camp.rs` (camp stages from their
+  `openDay`, the next camp on each finish, the detail's `camp_stage_map`) over 017's
+  `vintage_camps`. Tests written against `todo!()` stubs before the implementation; no compile
+  slot to see them fail first. Not built: Lantern Rite's salvage bundles (no salvage stage
+  design). In-game checks recorded unticked, not run.
 - [11-22-2026] (19:38:22) Tasks tidied on `docs/m8-plan-tidy`, docs only: the report to the lead
   is ticked, since every row it names is on main in its owner's plan (032's Design and its open
   `activity.rs` task, 018's overlay and name map rows, 036's and 035's `Activity` entry,
@@ -2120,3 +2233,16 @@ None.
   `EXHIBITION_ACCUMULABLE_VALUE` or `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`, the first
   refreshing on add. No 7.2 watcher reads a recovered key's id yet, so the in-game item waits on
   `079#exhibition-keys-series-and-displays`.
+- [11-22-2026] (20:15:12) Built "Group link bundles". Red run with the five kind bodies stubbed: the
+  group bundle, luminance, vintage and vintage camp tests failed; the cond arm was not stubbed.
+  Gate passed: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, `cargo test --workspace`. In-game checks recorded unticked, not run; the vintage
+  present check is unticked again, since `vintage.rs`'s start, login and refresh hooks changed.
+- [11-23-2026] (02:23:58) Review fixes built and gated. Red run with the `GROUP_BUNDLE_FINISHED`
+  cond arm stubbed: the cond, group bundle, vintage and vintage camp tests failed. A camp at or
+  below the stage's highest finished `openOrder` plus one finishes, as official, so a finished
+  camp finishing again sends the info. Gate passed: `cargo fmt --all --check`, `cargo clippy
+  --workspace --all-targets -- -D warnings`, `cargo test` on feature-activity,
+  feature-exploration and game. In-game checks unchanged, unticked, not run.
+- [11-23-2026] (02:43:00) 053's `CreateAsterMidGeneralRewardGadget` built on
+  `feat/script-scene-play-battle` over 017's Aster mid difficulty rows; this crate is unchanged.

@@ -1,0 +1,108 @@
+//! Group link bundles a kind registers with 069's `group_link`, through the game seam.
+
+use open_shen_ecs::prelude::*;
+use open_shen_types::Uid;
+
+use crate::ids::ActivityId;
+
+/// Official `registerGroupBundle(bundle_id, activity_id)`; the seam runs 069's `register`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RegisterGroupBundle {
+    pub uid: Uid,
+    pub bundle_id: u32,
+    pub activity_id: u32,
+}
+
+impl Intent for RegisterGroupBundle {}
+
+/// 069's answers; until the seam installs them no bundle is held or finished.
+#[derive(Resource, Clone, Copy)]
+pub struct GroupBundleReads {
+    pub is_registered: fn(&World, Entity, u32) -> bool,
+    /// Official `isGroupBundleFinish`: the activity id, then the bundle id.
+    pub is_finished: fn(&World, Entity, u32, u32) -> bool,
+}
+
+impl Default for GroupBundleReads {
+    fn default() -> Self {
+        Self {
+            is_registered: |_, _, _| false,
+            is_finished: |_, _, _, _| false,
+        }
+    }
+}
+
+pub(crate) fn reads(world: &World) -> GroupBundleReads {
+    world
+        .get_resource::<GroupBundleReads>()
+        .copied()
+        .unwrap_or_default()
+}
+
+/// Official kinds check first: a bundle held, or finished under the activity, is skipped.
+pub(crate) fn register(world: &mut World, player: Entity, activity: ActivityId, bundle_id: u32) {
+    let reads = reads(world);
+    let held = (reads.is_registered)(world, player, bundle_id);
+    if held || (reads.is_finished)(world, player, activity.0, bundle_id) {
+        return;
+    }
+
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    let register = RegisterGroupBundle {
+        uid,
+        bundle_id,
+        activity_id: activity.0,
+    };
+    request(world, register);
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::ActivityCondStateChangeNotify;
+
+    use super::*;
+    use crate::record::CondState;
+    use crate::testing::*;
+
+    /// No row needs it; `register` asks only the reads.
+    const BUNDLE: u32 = 50_490_401;
+
+    fn register_banner(harness: &mut Harness) {
+        let player = harness.player;
+        register(&mut harness.world, player, ActivityId(BANNER), BUNDLE);
+        harness.settle();
+    }
+
+    #[test]
+    fn a_held_or_finished_bundle_is_not_registered_again() {
+        let mut harness = Harness::open(BANNER);
+
+        register_banner(&mut harness);
+        register_banner(&mut harness);
+        harness.finish_bundle(BANNER, BUNDLE);
+        register_banner(&mut harness);
+
+        let registered = RegisterGroupBundle {
+            uid: UID,
+            bundle_id: BUNDLE,
+            activity_id: BANNER,
+        };
+        assert_eq!(harness.caught().bundles, [registered]);
+    }
+
+    #[test]
+    fn a_finished_bundle_meets_its_cond_through_the_refresh() {
+        let mut harness = Harness::open(VINTAGE);
+        let met = |harness: &Harness| harness.record(VINTAGE).conds_in(CondState::Met);
+        assert!(!met(&harness).contains(&COND_CAMP_BUNDLE));
+
+        harness.finish_bundle(VINTAGE, VINTAGE_CAMP_BUNDLES[0]);
+
+        assert!(met(&harness).contains(&COND_CAMP_BUNDLE));
+        let notifies = harness.sent_of::<ActivityCondStateChangeNotify>();
+        let sent = notifies.iter().find(|notify| notify.activity_id == VINTAGE);
+        assert!(sent.is_some_and(|notify| notify.meet_cond_list.contains(&COND_CAMP_BUNDLE)));
+    }
+}

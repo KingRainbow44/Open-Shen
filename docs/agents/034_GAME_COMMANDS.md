@@ -242,7 +242,7 @@ pub enum CommandError {
 | `list` | `online` | `list` | `command.list` | None | `OnlineCount` | node (035) |
 | `announce` | | `announce <seconds> <text...>` | `command.announce` | None | `Announce` | every game |
 | `mail` | | `mail <title> <body> [item_id:count...]` | `command.mail` | Player | `SendMail` | multi (036) |
-| `recharge` | | `recharge mcoin\|card <config_id>` | `command.recharge` | Online | `GrantProduct` | 064 |
+| `recharge` | | `recharge mcoin\|card <config_id> \| recharge battle-pass` | `command.recharge` | Online | `GrantProduct` | 064 |
 | `openstate` | | `openstate <id> [value] \| openstate all` | `command.openstate` | Online | custom | 054 |
 | `relog` | `reconnect` | `relog` | `command.relog` | Online | custom | the target's game |
 | `avatar` | | `avatar add <avatar_id>` | `command.avatar` | Online | custom | 056 |
@@ -683,7 +683,7 @@ changes nothing:
 | `Godmode { on }` | insert or remove 042's `GmInvincible` on the player entity | `godmode on` |
 | `Quest { force }` | `force_accept(.., Gate::Skip` with `force`, else `Gate::Honour)` or `force_finish` | `finished quest 35104`; a blocked main lists its block reasons |
 | `Heal` | per field avatar of the player (041's `team::on_field`, official GM `REVIVE`'s team): `revive(e, ReviveHp::Ratio(1.0), HpReason::AddGm)` when dead, then `heal(e, HealAmount::MaxHpRatio(1.0), HpReason::AddGm)` | `healed 4 avatars` |
-| `GrantProduct` | `grant_product(.., Product::Mcoin { config_id })` or `Card` | `granted product 2 to 100000001` |
+| `GrantProduct` | `grant_product(.., Product::Mcoin { config_id })`, `Card` or `BattlePass` (its `config_id` ignored) | `granted product 2 to 100000001`, `granted the paid battle pass to 100000001` |
 | `Custom { name, args }` | the registry's `CustomExec`, by canonical name only; a name this game does not have, or has only as an alias, is `AdminError::UnknownCommand` | its lines |
 | anything else (`QuestReport` never reaches `exec`) | none | `WrongServer` |
 
@@ -843,6 +843,7 @@ Unit tests:
   `a_prop_value_out_of_bounds_is_rejected`, `unlock_map_unlocks_every_point_of_the_tables`,
   `godmode_on_and_off_insert_and_remove_the_marker_on_the_player`,
   `a_custom_op_runs_its_registered_function`,
+  `a_battle_pass_product_reaches_the_paid_track_unlock`,
   `an_op_owned_by_another_server_is_wrong_server`.
 - `serve.rs` (in-process broker, paused time): `a_command_for_a_uid_not_here_is_not_here`,
   `run_command_checks_the_tokens_permissions`, `an_announcement_reaches_every_online_player_once`,
@@ -890,6 +891,9 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   yet: waits on 064's crystal amounts, which 7.2 obfuscates.)
 - [x] **In-game:** type `recharge card 101 @<uid>` on stdin; the reply says
   `granted product 101 to <uid>` and the Welkin card's first 90 Primogems arrive.
+- [ ] **In-game:** with a `battle-pass` calendar entry set, type `recharge battle-pass @<uid>` on
+  stdin; the reply says `granted the paid battle pass to <uid>` and the Battle Pass shows the paid
+  track unlocked without a relog.
 - [ ] **In-game:** type `relog @<uid>` on stdin; the client returns to the login screen,
   reconnects by itself and enters the world again.
 - [ ] **In-game:** type `avatar add 10000025 @<uid>` on stdin (Xingqiu), then open Party Setup
@@ -949,9 +953,8 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   `unlockmap`, `godmode`, `quest`, `quest-report`, `heal`, `kick`, `list`, `announce`, `mail` and
   `permission`.
 - [x] `commands.rs` and `frontend.rs`: the stock `recharge`, once 064's `GrantProduct` op lands.
-- [ ] `recharge battle-pass` in `commands.rs`, `frontend.rs` and `exec.rs`, granting 064's
-  `Product::BattlePass` (the paid track's only unlock), once 035's `GrantProduct` has a battle
-  pass kind.
+- [x] `recharge battle-pass` in `commands.rs` and `exec.rs`, granting 064's
+  `Product::BattlePass` (the paid track's only unlock); `frontend.rs` routes it by its spec.
 - [x] `exec.rs`: dispatch tests on a test world, then `exec` for grants, teleports, monster and
   gadget spawns, `Basic` and `Feature` props and custom ops.
 - [x] `exec.rs`: `UnlockMap`.
@@ -1341,3 +1344,6 @@ None.
   and `REVERT` and why `lockpoint` differs. Test
   `lockpoint_relocks_the_listed_points_and_refuses_a_bad_line` updated and passing; in-game check
   now covers 113, unticked, not run.
+- [11-23-2026] (02:32:08) `recharge battle-pass` built on `feat/feature-shop-battle-pass-unlock`:
+  the parser reads no config id, `exec` grants 064's `Product::BattlePass` and replies `granted
+  the paid battle pass to <uid>`. Gate passed; the in-game check is unticked, not run.

@@ -3667,6 +3667,21 @@ fn the_real_pack_treasure_seelie_regions_and_float_signals_match_the_7_2_data() 
 }
 
 #[test]
+fn the_real_pack_vintage_camps_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let camps = &resources.activity().vintage_camps;
+    assert_eq!(camps.len(), 15);
+    let camp = camps.get(6).unwrap();
+    assert_eq!((camp.group_bundle_id, camp.open_day), (20160112, 4));
+    assert_eq!((camp.open_stage_id, camp.open_order), (2, 1));
+}
+
+#[test]
 fn the_real_pack_region_search_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;
@@ -3717,4 +3732,19 @@ fn the_real_pack_gallery_ability_lists_and_mist_trial_levels_match_the_7_2_data(
         (5_114_001, DungeonId(8303))
     );
     assert_eq!(level.server_global_value_key, "SGV_ABILITY_Mist_Level");
+}
+
+#[test]
+fn the_real_pack_aster_mid_difficulties_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let difficulties = &resources.activity().aster_mid_difficulties;
+    assert_eq!(difficulties.len(), 9);
+    let first = difficulties.get(1).unwrap();
+    assert_eq!(first.drop_id, DropId(210_010_000));
+    assert_eq!((first.reward_id, first.resin), (RewardId(9101), 20));
 }

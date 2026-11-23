@@ -18,6 +18,7 @@ use open_shen_types::{QuestId, UnixMillis};
 use tracing::debug;
 
 use crate::event::ActivityCondChanged;
+use crate::group_bundle;
 use crate::ids::{ActivityCondId, ActivityId};
 use crate::index::ActivityIndex;
 use crate::kind::kind_of;
@@ -43,6 +44,8 @@ pub struct CondCtx<'a> {
     pub watcher_finished: &'a dyn Fn(u32) -> bool,
     pub quest_finished: &'a dyn Fn(QuestId) -> bool,
     pub quest_var: &'a dyn Fn(u32) -> i32,
+    /// A bundle finished under the record's activity, 069's finished set.
+    pub bundle_finished: &'a dyn Fn(u32) -> bool,
 }
 
 impl CondCtx<'_> {
@@ -101,6 +104,10 @@ pub fn eval_item(item: &ActivityCondItem, ctx: &CondCtx) -> Option<bool> {
                 return Some(false);
             };
             i64::from((ctx.quest_var)(key)) == value
+        }
+        TypeName::Known(Cond::GroupBundleFinished) => {
+            let bundle = first.and_then(|bundle| u32::try_from(bundle).ok());
+            bundle.is_some_and(|bundle| (ctx.bundle_finished)(bundle))
         }
         TypeName::Unknown(name) => match &**name {
             NOT_TAKE_ALL_WATCHER => !all_ids(&|id| record.taken_watchers.contains(&id)),
@@ -245,7 +252,7 @@ fn evaluate(
     let kind = kind_of(world, &row.activity_type);
     let hook = |item: &ActivityCondItem| (kind.cond)(world, player, activity, item);
 
-    with_ctx(world, player, record, |ctx| {
+    with_ctx(world, player, activity, record, |ctx| {
         let mut changes = Vec::new();
         for &cond_id in &row.cond_group {
             let Some(cond_row) = tables.conds.get(cond_id) else {
@@ -263,10 +270,11 @@ fn evaluate(
     })
 }
 
-/// Builds the player's `CondCtx` over `record` and hands it to `read`.
+/// Builds the player's `CondCtx` over `activity`'s `record` and hands it to `read`.
 pub(crate) fn with_ctx<R>(
     world: &World,
     player: Entity,
+    activity: ActivityId,
     record: &ActivityRecord,
     read: impl FnOnce(&CondCtx) -> R,
 ) -> R {
@@ -276,6 +284,8 @@ pub(crate) fn with_ctx<R>(
     };
     let quest_finished = |quest: QuestId| is_quest_finished(world, player, quest);
     let quest_var = |key: u32| quest_global_var(world, player, key);
+    let is_finished = group_bundle::reads(world).is_finished;
+    let bundle_finished = |bundle: u32| is_finished(world, player, activity.0, bundle);
     let ctx = CondCtx {
         now: world.resource::<WallClock>().now(),
         rules: *world.resource::<DailyRules>(),
@@ -285,6 +295,7 @@ pub(crate) fn with_ctx<R>(
         watcher_finished: &watcher_finished,
         quest_finished: &quest_finished,
         quest_var: &quest_var,
+        bundle_finished: &bundle_finished,
     };
 
     read(&ctx)
@@ -339,6 +350,8 @@ mod tests {
     const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
     const BEGIN: UnixMillis = UnixMillis(1_794_974_400_000);
     const DAY_MS: u64 = 86_400_000;
+    /// The one bundle `eval_at`'s activity finished.
+    const FINISHED_BUNDLE: u32 = 50_490_401;
 
     fn item(cond_type: NewActivityCondType, params: &[&str]) -> ActivityCondItem {
         named(TypeName::Known(cond_type), params)
@@ -370,6 +383,7 @@ mod tests {
             watcher_finished: &|id| id == 15,
             quest_finished: &finished,
             quest_var: &|key| if key == 9 { 2 } else { 0 },
+            bundle_finished: &|bundle| bundle == FINISHED_BUNDLE,
         };
         eval_item(item, &ctx)
     }
@@ -397,6 +411,7 @@ mod tests {
             watcher_finished: &|_| false,
             quest_finished: &|_| false,
             quest_var: &|_| 0,
+            bundle_finished: &|_| false,
         };
         eval_group(row, &ctx, &|_| None)
     }
@@ -492,6 +507,17 @@ mod tests {
     }
 
     #[test]
+    fn group_bundle_finished_reads_the_activitys_finished_bundles() {
+        let finished = FINISHED_BUNDLE.to_string();
+        let cond = NewActivityCondType::GroupBundleFinished;
+        let bundle = |params: &[&str]| eval(&item(cond, params));
+
+        assert_eq!(bundle(&[&finished]), Some(true));
+        assert_eq!(bundle(&["50490403"]), Some(false));
+        assert_eq!(bundle(&[]), Some(false));
+    }
+
+    #[test]
     fn an_unknown_cond_type_asks_the_kind_and_defaults_to_false() {
         let salvage = item(NewActivityCondType::FinishSalvageStage, &["1"]);
         let later = named(
@@ -509,6 +535,7 @@ mod tests {
             watcher_finished: &|_| false,
             quest_finished: &|_| false,
             quest_var: &|_| 0,
+            bundle_finished: &|_| false,
         };
 
         assert_eq!(eval(&salvage), None);

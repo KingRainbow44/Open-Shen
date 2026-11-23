@@ -1,7 +1,7 @@
 //! What this crate tells the rest of the server, and asks the world to do.
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{GroupId, SceneId, Uid};
+use open_shen_types::{GroupId, ItemCount, SceneId, Uid};
 
 use crate::CityId;
 
@@ -119,3 +119,22 @@ pub struct NotifyHuntingFinal {
 }
 
 impl Intent for NotifyHuntingFinal {}
+/// Official `GroupBundleFinishEvent`, after the reward; activities react to their own bundles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GroupBundleFinished {
+    pub uid: Uid,
+    pub bundle_id: u32,
+}
+
+impl Event for GroupBundleFinished {}
+
+/// A finish reward the bag refused; the seam lands it as official `Scene::dropItems`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DropBundleReward {
+    pub uid: Uid,
+    pub items: Vec<ItemCount>,
+    /// Where it lands when the owner has no current avatar.
+    pub hint_group: GroupId,
+}
+
+impl Intent for DropBundleReward {}

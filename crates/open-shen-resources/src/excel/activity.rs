@@ -1,4 +1,4 @@
-use open_shen_types::{DungeonId, GroupId, RewardId};
+use open_shen_types::{DropId, DungeonId, GroupId, RewardId};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -26,6 +26,7 @@ const COIN_COLLECT_SKILL_EXCEL: &str = "ExcelBinOutput/CoinCollectSkillExcelConf
 const INSTABLE_SPRAY_BUFF_EXCEL: &str = "ExcelBinOutput/InstableSprayBuffExcelConfigData.json";
 const EXPEDITION_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ExpeditionChallengeExcelConfigData.json";
 const VINTAGE_PRESENT_EXCEL: &str = "ExcelBinOutput/ActivityVintagePresentExcelConfigData.json";
+const VINTAGE_CAMP_EXCEL: &str = "ExcelBinOutput/ActivityVintageCampChallengeExcelConfigData.json";
 const LUMINANCE_STAGE_EXCEL: &str =
     "ExcelBinOutput/LuminanceStoneChallengeStageExcelConfigData.json";
 const MIST_TRIAL_LEVEL_EXCEL: &str =
@@ -34,6 +35,7 @@ const SUMMER_TIME_FLOAT_SIGNAL_EXCEL: &str =
     "ExcelBinOutput/ActivitySummerTimeFloatSignalExcelConfigData.json";
 const FIND_HILICHURL_EXCEL: &str = "ExcelBinOutput/FindHilichurlExcelConfigData.json";
 const FIND_HILICHURL_LEVEL_EXCEL: &str = "ExcelBinOutput/FindHilichurlHiliWeiExcelConfigData.json";
+const ASTER_MID_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/AsterMidDifficultyExcelConfigData.json";
 
 macro_rules! new_activity_enum {
     (
@@ -466,6 +468,26 @@ impl Row for VintagePresentRow {
     }
 }
 
+/// `ActivityVintageCampChallengeExcelConfigData`, one camp of the vintage activity's challenges.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VintageCampRow {
+    pub id: u32,
+    pub group_bundle_id: u32,
+    pub open_day: u32,
+    /// The camp's level within its stage, from 1.
+    pub open_order: u32,
+    pub open_stage_id: u32,
+}
+
+impl Row for VintageCampRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `LuminanceStoneChallengeStageExcelConfigData`, one stage of the luminance stone track.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -555,6 +577,24 @@ impl Row for FindHilichurlLevelRow {
     }
 }
 
+/// `AsterMidDifficultyExcelConfigData`, read by `CreateAsterMidGeneralRewardGadget`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AsterMidDifficultyRow {
+    pub id: u32,
+    pub drop_id: DropId,
+    pub reward_id: RewardId,
+    pub resin: u32,
+}
+
+impl Row for AsterMidDifficultyRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `Area::Activity`; every file is optional, and a pack without them opens no activity.
 #[derive(Debug, Default)]
 pub struct ActivityTables {
@@ -569,11 +609,13 @@ pub struct ActivityTables {
     pub instable_spray_buffs: Table<InstableSprayBuffRow>,
     pub expedition_challenges: Table<ExpeditionChallengeRow>,
     pub vintage_presents: Table<VintagePresentRow>,
+    pub vintage_camps: Table<VintageCampRow>,
     pub luminance_stages: Table<LuminanceStageRow>,
     pub mist_trial_levels: Table<ActivityMistTrialLevelRow>,
     pub summer_time_float_signals: Table<SummerTimeFloatSignalRow>,
     pub find_hilichurls: Table<FindHilichurlRow>,
     pub find_hilichurl_levels: Table<FindHilichurlLevelRow>,
+    pub aster_mid_difficulties: Table<AsterMidDifficultyRow>,
     pub effigy: EffigyTables,
     pub slab: SlabTables,
     pub char_amusement: CharAmusementTables,
@@ -597,11 +639,13 @@ impl ActivityTables {
             instable_spray_buffs: table(pack, INSTABLE_SPRAY_BUFF_EXCEL, &mut errors),
             expedition_challenges: table(pack, EXPEDITION_CHALLENGE_EXCEL, &mut errors),
             vintage_presents: table(pack, VINTAGE_PRESENT_EXCEL, &mut errors),
+            vintage_camps: table(pack, VINTAGE_CAMP_EXCEL, &mut errors),
             luminance_stages: table(pack, LUMINANCE_STAGE_EXCEL, &mut errors),
             mist_trial_levels: table(pack, MIST_TRIAL_LEVEL_EXCEL, &mut errors),
             summer_time_float_signals: table(pack, SUMMER_TIME_FLOAT_SIGNAL_EXCEL, &mut errors),
             find_hilichurls: table(pack, FIND_HILICHURL_EXCEL, &mut errors),
             find_hilichurl_levels: table(pack, FIND_HILICHURL_LEVEL_EXCEL, &mut errors),
+            aster_mid_difficulties: table(pack, ASTER_MID_DIFFICULTY_EXCEL, &mut errors),
             effigy: EffigyTables::load(pack, &mut errors),
             slab: SlabTables::load(pack, &mut errors),
             char_amusement: CharAmusementTables::load(pack, &mut errors),
@@ -629,11 +673,13 @@ impl ActivityTables {
             self.instable_spray_buffs.len(),
             self.expedition_challenges.len(),
             self.vintage_presents.len(),
+            self.vintage_camps.len(),
             self.luminance_stages.len(),
             self.mist_trial_levels.len(),
             self.summer_time_float_signals.len(),
             self.find_hilichurls.len(),
             self.find_hilichurl_levels.len(),
+            self.aster_mid_difficulties.len(),
         ];
         counts.extend(self.effigy.row_counts());
         counts.extend(self.slab.row_counts());
@@ -816,6 +862,18 @@ mod tests {
             (activity.key(), activity.level_ids),
             (5024, vec![5024001, 5024002])
         );
+    }
+
+    #[test]
+    fn an_aster_mid_difficulty_reads_its_drop_reward_and_resin() {
+        let json = r#"{"dropId": 210010000, "id": 1, "monsterLevel": 14, "recommendLevel": 15,
+            "resin": 20, "rewardId": 9101, "worldLevelVec": [1]}"#;
+
+        let row: AsterMidDifficultyRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.id, 1);
+        assert_eq!(row.drop_id, DropId(210_010_000));
+        assert_eq!((row.reward_id, row.resin), (RewardId(9101), 20));
     }
 
     #[test]
