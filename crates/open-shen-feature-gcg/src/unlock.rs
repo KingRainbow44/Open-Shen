@@ -16,14 +16,14 @@ use crate::model::{GameId, GcgChallenges, GcgProgress};
 use crate::progress::parent_finished;
 
 /// Official `OPEN_STATE_GCG_WORLD_CHALLENGE`; no world challenge unlocks before it.
-pub const WORLD_CHALLENGE_OPEN_STATE: OpenStateId = OpenStateId(3307);
+pub(crate) const WORLD_CHALLENGE_OPEN_STATE: OpenStateId = OpenStateId(3307);
 /// Official `OPEN_STATE_GCG_BOSS_CHALLENGE`; no boss unlocks before it.
-pub const BOSS_CHALLENGE_OPEN_STATE: OpenStateId = OpenStateId(3306);
+pub(crate) const BOSS_CHALLENGE_OPEN_STATE: OpenStateId = OpenStateId(3306);
 
 const UNLOCK_QUEST: &str = "GCG_LEVEL_UNLOCK_QUEST";
 
 /// What a world or boss row's `unlockCond` reads.
-pub struct UnlockView<'a> {
+pub(crate) struct UnlockView<'a> {
     pub progress: &'a GcgProgress,
     pub quest_done: &'a dyn Fn(MainQuestId) -> bool,
 }
@@ -42,7 +42,11 @@ fn cond_met(cond: &str, param: u32, view: &UnlockView<'_>) -> bool {
 }
 
 /// Official `tryUnlockWorldChallenge`; returns the world level ids it unlocked.
-pub fn unlock_world(ch: &mut GcgChallenges, tables: &GcgTables, view: &UnlockView<'_>) -> Vec<u32> {
+pub(crate) fn unlock_world(
+    ch: &mut GcgChallenges,
+    tables: &GcgTables,
+    view: &UnlockView<'_>,
+) -> Vec<u32> {
     let mut unlocked = Vec::new();
     for row in tables.world_levels.iter() {
         if ch.world_unlocked.contains(&row.id)
@@ -58,7 +62,7 @@ pub fn unlock_world(ch: &mut GcgChallenges, tables: &GcgTables, view: &UnlockVie
 }
 
 /// Official `tryUnlockBossChallenge`: bosses whose `unlockCond` holds, with their startable levels.
-pub fn unlock_bosses(
+pub(crate) fn unlock_bosses(
     ch: &mut GcgChallenges,
     tables: &GcgTables,
     view: &UnlockView<'_>,
@@ -78,7 +82,7 @@ pub fn unlock_bosses(
 }
 
 /// Official `tryUnlockBossLevel`: unlocked bosses gain the levels that can start now.
-pub fn unlock_boss_levels(
+pub(crate) fn unlock_boss_levels(
     ch: &mut GcgChallenges,
     tables: &GcgTables,
     progress: &GcgProgress,
