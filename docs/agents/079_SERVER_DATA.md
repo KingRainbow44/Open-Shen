@@ -148,6 +148,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   bundle server fields entry for its overlay (059, 017 and 069, `feat/player-quest-video-keys`).
 - [11-23-2026] (06:15:10) A dated line under the battle pass reward plans entry: which tiers a
   plan choice changes (064, `feat/proto-base-escoffier-and-reward-plan`).
+- [11-23-2026] (07:50:00) The recent viewed tutorials limit entry (067,
+  `fix/game-tester-archive-aranyaka-realm`).
 
 ## Entries
 
@@ -2122,3 +2124,26 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   cutscene plays. A key of 0 means the main has none.
 - **Recoverable:** full, once the 7.2 cmd id of the response is known.
 - **Recorded:** `[11-23-2026]` plans 059 and 017, `feat/player-quest-video-keys`.
+
+### Recent viewed tutorials limit
+
+- **Plans:** `067_FEATURE_ACHIEVEMENT.md` (`open-shen-feature-achievement` `codex/handlers.rs`).
+- **Missing:** official `ConstValueExcelConfig`'s `recent_viewed_pushtips_codex_limit_`, the
+  length of the recently viewed tutorials list. Official keeps that list per player (one codex
+  id per push tip group, newest last, the oldest dropped past the limit) and sends it newest
+  first as `recent_viewed_pushtips_list` in `CodexDataFullNotify` and `ViewCodexRsp`. Open Shen
+  sends neither list.
+- **Why server-side:** official reads it from its own const value config (hk4e-sources
+  `hk4e_data` `txt_data_manual` `ConstValueExcelConfig`); the 7.2 `ConstValueExcelConfigData`
+  has no such row. The push tip groups themselves are client data (`PushTipsConfigData.groupId`,
+  7 rows in the 7.2 pack).
+- **Packets:**
+  - `ViewCodexRsp` (down, 5820): `recent_viewed_pushtips_list` (2), sent after each
+    `ViewCodexReq` (up, 27775) that marks a tutorial viewed, made by reading a never-viewed
+    tutorial to its last page in Archive > Tutorials.
+  - `CodexDataFullNotify` (down, 26852) at login: `recent_viewed_pushtips_list` (3).
+- **Derivation:** the limit is the longest list seen once more tutorials than that were viewed:
+  view tutorials one at a time, and the length stops growing at the limit while the oldest id
+  drops off the end. One account with enough unviewed tutorials settles it.
+- **Recoverable:** full.
+- **Recorded:** `[11-23-2026]` plan 067, `fix/game-tester-archive-aranyaka-realm`.
