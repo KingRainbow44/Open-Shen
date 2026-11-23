@@ -365,6 +365,9 @@ monster weapons and the monster death pipeline.
   - [x] **In-game:** run `tp 1854 258 -578 3` and look at the Eye of the Storm guarding the
     Windwail Highland Statue of The Seven; its overhead name reads "Eye of the Storm" (with its
     special name), not "BOSS NAME".
+  - [ ] **In-game:** walk into the region of group 133001112 near the ruins in the woods; the
+    Eye of the Storm it raises shows its named top bar ("Eye of the Storm" with its special name),
+    not just a red HP bar with its level.
 - `src/monster/route.rs`: `MonsterRoute` and `set_monster_route`, official
   `Monster::setupMonsterRoute`: a point array route built as a platform's, with reach events, speed
   level and arrive range, sent to viewers in `MonsterPointArrayRouteUpdateNotify` and on appear in
