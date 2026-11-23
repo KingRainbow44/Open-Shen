@@ -995,6 +995,49 @@ two server-only configs (`079#death-zone-and-regional-play-configs`), and withou
 holds an empty death zone map, no play and empty var maps. 053's six bindings answer official's
 values for that state from `open-shen-script-feature-exploration`, with no record here.
 
+### `death_zone`: the zone map
+
+The death zone half, which needs no regional play config, is built over 017's optional
+`Server/ConfigDeathZone.json` (official `ConfigDeathZone`; empty when the pack has none, so
+every zone call answers as before):
+
+```rust
+#[derive(Component)] pub struct DeathZones(pub BTreeMap<u32, bool>);   // zone id -> is_open
+pub enum Switch { Unchanged, Changed }
+pub fn zone_of_group(tables: &ExplorationTables, group: GroupId) -> Option<u32>;
+pub fn is_open(world: &World, owner: Entity, zone_id: u32) -> Option<bool>;
+pub fn set_switch(world: &mut World, owner: Entity, zone_id: u32, is_open: bool)
+    -> Option<Switch>;
+pub(crate) fn on_login(world: &mut World, player: Entity);
+pub fn world_notify(world: &World, owner: Entity) -> DeathZoneInfoNotify;
+```
+
+- `on_login`, official `tryInitDeathZoneData`: in the owner's own world, each config zone the
+  map lacks is added at its `isDefaultOpen`; a held zone keeps its state, and a zone the config
+  dropped stays, as official. Saved as `feature-exploration/death-zone` (`WorldOwner`).
+- `zone_of_group`, official `findDeathZoneIdByGroupId`: the zone whose `groupList` holds the
+  group; the load refuses a group two zones list.
+- `set_switch`, official `setDeathZoneSwitch` without its plays: `None` for a zone the config or
+  the owner's map lacks, `Unchanged` when the state already matches, else the state is set and
+  the owner's whole map goes to the world as `DeathZoneInfoNotify`. 053's `ChangeDeathZone` then
+  raises `EVENT_DEATH_ZONE_STATUS_CHANGE` (param1 the zone, param2 `is_open`, the owner's uid) on
+  each active group of the zone's `groupList`, as official does inside the switch.
+- `world_notify`, official `fillDeathZoneDataNotify`: the seam sends it to whoever finishes
+  scene init (official `PlayerRegionalPlayComp::onEnterScene`, every entry) and to a guest
+  joining the world (`notifyWorldAndOwnerData`). 7.2 maps the notify (6911).
+
+Not built: the death zone play official starts or tells on a switch (`tryStartDeathZone`,
+`onDeathZoneStatusChange`), which needs the regional play config; walking `polygonList`
+(`PlayerDeathZoneNotify`, the zone a player stands in); `level`, read only by the plays.
+Tests: `the_owner_starts_with_each_zone_at_its_default`,
+`a_held_zone_keeps_its_state_and_a_missing_one_is_added_at_login`,
+`a_guest_in_the_owners_world_is_not_seeded`,
+`a_switch_tells_the_world_once_and_a_repeat_changes_nothing`,
+`a_zone_the_config_or_the_owners_map_lacks_is_refused`, `zone_of_group_reads_the_group_lists`,
+`the_world_notify_lists_the_owners_map_and_nothing_for_a_player_without_one`,
+`death_zones_round_trip` (`persist.rs`), and the seam's
+`a_guest_hears_the_owners_death_zones_on_joining_and_on_each_scene_init`.
+
 Client recovery, not 079: the zone ids and each zone's `polygonList` are client data. The pack's
 `Scene/3/scene3_common_polygons.json` holds 43 `DeathZone` polygons with height borders (300209,
 330101 to 331506, 7300101 and 7300201), and the client's scene sector volumes carry a
@@ -1061,6 +1104,7 @@ One tag per module, schema 1 each, payloads in `proto/save.proto` named after th
 | `feature-exploration/routine` | `Player` | `PlayerRoutineCompBin` (40) |
 | `feature-exploration/region-search` | `WorldOwner` | `PlayerRegionSearchCompBin` (46) |
 | `feature-exploration/group-link` | `WorldOwner` | `PlayerGroupLinkCompBin` (53) |
+| `feature-exploration/death-zone` | `WorldOwner` | `PlayerRegionalPlayCompBin`'s `death_zone_bin_list` |
 | `feature-exploration/aranara` | `Player` | `PlayerAranaraCollectionCompBin` (61) |
 | `feature-exploration/fishing` | `Player` | `PlayerFishingCompBin` (54) |
 
@@ -1584,6 +1628,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   6900 once its message is recovered.
 - [x] `isDefaultActivate` from 017's optional `Server/GroupLinksBundleDefault.json` overlay, read
   onto the bundle rows at load, so `register` needs no change.
+- [x] `death_zone`, the zone map over 017's optional `Server/ConfigDeathZone.json`, as designed
+  under "`death_zone`: the zone map": seeding, save part, switch, the seam's notify on scene
+  init and world join; tests first. Plays and polygon walking stay out.
 - [ ] Natlan bounties (`HuntingV2*`) and donations (`ReputationDonation` Natlan rows), behind the
   tribal hunter and donation entrances: a later plan (agent, the recommended option).
 
@@ -1790,3 +1837,13 @@ None.
 - [11-23-2026] (06:26:14) `TRIGGER_CITY_REPUTATION_LEVEL` on `feat/player-watcher-m8-leaves`:
   `add_exp` reports each level reached through `watchers::report_city_reputation_level`, and
   `install_refreshes` adds its refresh over `reputation::level`; 061 has the `Leaf` entry.
+- [11-23-2026] (07:04:18) Designed `death_zone` on
+  `feat/resources-reward-plan-and-death-zone-overlays`: the owner's zone map seeded from 017's
+  optional `Server/ConfigDeathZone.json`, saved, switched by 053's `ChangeDeathZone` and sent as
+  `DeathZoneInfoNotify` on every scene init and world join; the plays and polygon walking stay
+  out (`079#death-zone-and-regional-play-configs`). Tests written against `todo!()` stubs; not
+  yet compiled.
+- [11-23-2026] (07:34:19) Built `death_zone` as designed, its tests seen failing on `todo!()`
+  stubs first; the save part's `schema.lock` lines blessed through the lock test. Gate: fmt and
+  workspace clippy pass; feature-exploration, script-feature-exploration and game (all features)
+  tests pass. The in-game checks are unticked, not run.
