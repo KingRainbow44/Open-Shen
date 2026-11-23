@@ -1,6 +1,6 @@
 //! Cooking: recipes, proficiency, auto quality, specialty dishes, as official `PlayerCookComp`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::*;
@@ -11,12 +11,13 @@ use open_shen_proto::game::{
     ActionReasonType, CookDataNotify, CookRecipeData, ItemParam, PlayerCookArgsReq,
     PlayerCookArgsRsp, PlayerCookReq, PlayerCookRsp, Retcode,
 };
-use open_shen_resources::{CookBonusRow, CookBonusType, CookRecipeRow};
-use open_shen_types::{AvatarId, ItemCount, ItemId};
+use open_shen_resources::{CookBonusRow, CookBonusType, CookRecipeRow, Table};
+use open_shen_types::{AvatarId, ItemCount, ItemId, Uid};
 use tracing::{error, warn};
 
 use crate::life::{EffectTarget, LifeEffect};
 use crate::roll;
+use crate::watchers::{self, CookReport};
 
 pub const OPEN_STATE: OpenStateId = OpenStateId(9);
 /// Official `CookExcelConfigMgr::max_quality`.
@@ -39,7 +40,35 @@ impl Cooking {
     pub fn proficiency(&self, recipe: u32) -> u32 {
         self.recipes.get(&recipe).copied().unwrap_or(0)
     }
+
+    /// Official `getRecipeDataMap`'s keys: the stored recipes and the default rows login adds.
+    pub fn unlocked(&self, recipes: &Table<CookRecipeRow>) -> BTreeSet<u32> {
+        let defaults = recipes
+            .iter()
+            .filter(|recipe| recipe.is_default_unlocked)
+            .map(|recipe| recipe.id);
+        self.recipes.keys().copied().chain(defaults).collect()
+    }
+
+    /// Official `countMaxProficiencyRecipes`: a stored recipe with no row is skipped.
+    pub fn maxed(&self, recipes: &Table<CookRecipeRow>) -> u32 {
+        let maxed = self.recipes.iter().filter(|&(&id, &proficiency)| {
+            recipes
+                .get(id)
+                .is_some_and(|recipe| proficiency >= recipe.max_proficiency)
+        });
+        maxed.count() as u32
+    }
 }
+
+/// Official `UnlockRecipeEvent`, once per recipe learned; the seam hands it to the quests.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RecipeUnlocked {
+    pub uid: Uid,
+    pub recipe_id: u32,
+}
+
+impl Event for RecipeUnlocked {}
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct CookResult {
@@ -55,6 +84,15 @@ pub fn is_unlocked(world: &World, player: Entity, recipe: &CookRecipeRow) -> boo
         || world
             .get::<Cooking>(player)
             .is_some_and(|cooking| cooking.recipes.contains_key(&recipe.id))
+}
+
+/// Official `isRecipeUnlocked`: a recipe with no row is locked.
+pub fn is_recipe_unlocked(world: &World, player: Entity, recipe_id: u32) -> bool {
+    let data = &world.resource::<GameData>().0;
+    data.craft()
+        .recipes
+        .get(recipe_id)
+        .is_some_and(|recipe| is_unlocked(world, player, recipe))
 }
 
 /// Official `onPlayerCookReq`, check order and retcodes included.
@@ -142,6 +180,12 @@ pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<Co
     let proficiency = world
         .get::<Cooking>(player)
         .map_or(0, |cooking| cooking.proficiency(recipe.id));
+
+    let report = CookReport {
+        quality: qte_quality,
+        count,
+    };
+    watchers::cooked(world, player, &report);
 
     Ok(CookResult {
         qte_quality,
@@ -353,9 +397,12 @@ fn add_proficiency(world: &mut World, player: Entity, recipe: &CookRecipeRow, de
     let mut entity = world.entity_mut(player);
     let mut cooking = entity.entry::<Cooking>().or_default().into_mut();
     let proficiency = cooking.recipes.entry(recipe.id).or_insert(0);
-    *proficiency = proficiency
-        .saturating_add(delta)
-        .min(recipe.max_proficiency);
+    let old = *proficiency;
+    *proficiency = old.saturating_add(delta).min(recipe.max_proficiency);
+
+    if old < recipe.max_proficiency && *proficiency >= recipe.max_proficiency {
+        watchers::skilled(world, player);
+    }
 }
 
 /// Official `foreachProudCookConfig`: a non-team talent counts only on the assist avatar.
@@ -514,6 +561,7 @@ pub fn ability_cook(
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::basic::open_state;
+    use open_shen_resources::WatcherTriggerType;
 
     use super::*;
     use crate::testing::*;
@@ -827,5 +875,30 @@ mod tests {
         let result = ability_cook(&mut harness.world, harness.player, AvatarId(10000112));
 
         assert_eq!(result, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_cook_counts_its_dishes_toward_do_cook() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 10);
+        harness.set_proficiency(RECIPE, RECIPE_MAX_PROFICIENCY);
+        let watcher = harness.watch(1, WatcherTriggerType::DoCook, ["1", ""]);
+
+        cook(&mut harness.world, harness.player, &req(RECIPE, 0, 5)).unwrap();
+
+        assert_eq!(harness.watched(watcher), 5);
+    }
+
+    #[test]
+    fn reaching_full_proficiency_counts_toward_skilled_at_recipe() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 20);
+        harness.set_proficiency(RECIPE, RECIPE_MAX_PROFICIENCY - 1);
+        let watcher = harness.watch(1, WatcherTriggerType::SkilledAtRecipe, ["", ""]);
+        let before = harness.watched(watcher);
+
+        cook(&mut harness.world, harness.player, &req(RECIPE, 3, 1)).unwrap();
+
+        assert_eq!((before, harness.watched(watcher)), (0, 1));
     }
 }

@@ -9,6 +9,7 @@ use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::item::{self, ActionReason};
+use open_shen_player_watcher::{WatcherConfig, WatcherId, WatcherKind};
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
@@ -16,11 +17,11 @@ use open_shen_resources::{
     ConstValueRow, ConstValues, CookBonusRow, CookBonusType, CookFoodType, CookMethodType,
     CookRecipeRow, CountRange, CraftTables, DropEntry, DropRow, DropTables, ForgeRow,
     ForgeUpdateRow, ItemTables, ItemUse, ItemUseOp, MaterialRow, OpenStateRow, ProudSkillRow,
-    RecipeType, ResourcePack, Table, WeaponRow, WeaponTables,
+    RecipeType, ResourcePack, Table, TypeName, WatcherTriggerType, WeaponRow, WeaponTables,
 };
 use open_shen_types::{AvatarId, DropId, ItemCount, ItemId, ItemType, Uid, UnixMillis};
 
-use crate::cook::Cooking;
+use crate::cook::{Cooking, RecipeUnlocked};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -396,6 +397,23 @@ fn test_pack() -> ResourcePack {
     pack
 }
 
+/// Every `RecipeUnlocked` this test saw, in order.
+#[derive(Resource, Default)]
+pub(crate) struct Published(pub Vec<RecipeUnlocked>);
+
+fn record(world: &mut World, event: &RecipeUnlocked) {
+    world.get_resource_or_init::<Published>().0.push(*event);
+}
+
+const TEST_PLUGIN: Plugin = Plugin {
+    name: "test-craft",
+    api: 1,
+    build: |registrar| {
+        registrar.add(crate::PLUGIN);
+        registrar.on_event(record);
+    },
+};
+
 pub(crate) struct Harness {
     pub registry: Arc<Registry>,
     pub world: World,
@@ -407,7 +425,7 @@ impl Harness {
     /// A first login with an empty save at level 1, cooking open, three avatars, packets dropped.
     pub fn new() -> Self {
         let mut registrar = Registrar::new();
-        registrar.add(crate::PLUGIN);
+        registrar.add(TEST_PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
         let init = WorldInit {
             owner: UID,
@@ -484,6 +502,25 @@ impl Harness {
         let mut entity = self.world.entity_mut(self.player);
         let mut cooking = entity.entry::<Cooking>().or_default().into_mut();
         cooking.recipes.insert(recipe, proficiency);
+    }
+
+    /// A live achievement watcher of `kind`, far from its target; `params` fill slots 0 and 1.
+    pub fn watch(&mut self, id: u32, kind: WatcherTriggerType, params: [&str; 2]) -> WatcherId {
+        let id = WatcherId::new(WatcherKind::Achievement, id);
+        let config = WatcherConfig {
+            trigger: TypeName::Known(kind),
+            params: [params[0], params[1], "", "", ""].map(Box::from),
+            progress: 1000,
+        };
+        open_shen_player_watcher::add(&mut self.world, self.player, id, &config);
+        self.settle();
+        self.sent();
+        id
+    }
+
+    pub fn watched(&self, id: WatcherId) -> u32 {
+        let progress = open_shen_player_watcher::progress(&self.world, self.player, id);
+        progress.map_or(0, |progress| progress.cur)
     }
 
     pub fn set_level(&mut self, level: u32) {

@@ -1,6 +1,7 @@
 //! Finish and fail content handlers, keyed by `QuestContentType`, and the progress they move.
 
 mod client;
+mod craft;
 mod dungeon;
 mod group;
 mod items;
@@ -16,7 +17,7 @@ use open_shen_proto::game as wire;
 use open_shen_resources::{PlayMode, QuestContent, QuestContentType, SubQuestRow};
 use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 
-use crate::handler::{EXPLORATION, Handlers, Needs, Provenance, TOWER};
+use crate::handler::{CRAFT, EXPLORATION, Handlers, Needs, Provenance, TOWER};
 use crate::lifecycle::check_state;
 use crate::notify::audience;
 use crate::state::{QuestBook, QuestState};
@@ -308,6 +309,20 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         quest::quest_state_not_equal,
         Some(quest::quest_state_not_equal_now),
     ),
+    ContentHandler {
+        kind: QuestContentType::UnlockedRecipe,
+        needs: Needs::Plugin(CRAFT),
+        provenance: Provenance::Official,
+        update: craft::unlocked_recipe,
+        refresh: Some(craft::unlocked_recipe_now),
+    },
+    ContentHandler {
+        kind: QuestContentType::NotUnlockedRecipe,
+        needs: Needs::Plugin(CRAFT),
+        provenance: Provenance::Official,
+        update: craft::not_unlocked_recipe,
+        refresh: Some(craft::not_unlocked_recipe_now),
+    },
     official(
         QuestContentType::SceneLevelTagEq,
         scene::scene_level_tag_eq,
