@@ -960,3 +960,10 @@ None.
   through `install_refreshes`; their param ids come from player-watcher's `table::id_set` (`;` or
   `,`, a repeated id counted once). The five new tests were seen failing on an empty
   `install_refreshes` first. The watcher items joined the in-game list above. Not run in-game.
+- [11-23-2026] (11:13:30) Client recovery batch 5 on `fix/proto-v72-client-recovered-ids-5` (009):
+  `FurnitureMakeStartReq` is 7.2 23474 (`make_id` 5, `avatar_id` 3) and `TakeFurnitureMakeReq` 22440
+  (`make_id` 10, `index` 4, `is_fast_finish` 15). `FurnitureMakeReq`, `GetPlayerHomeCompInfoReq` and
+  `GetFurnitureCurModuleArrangeCountReq` stay unmapped: the home module sends three empty requests
+  together on init and the client does not tell them apart. `HomeResourceTakeHomeCoinReq` and
+  `HomeResourceTakeFetterExpReq` were not looked at. The in-game check is recorded in the v72
+  `INDEX.md`, not run.

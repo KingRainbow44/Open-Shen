@@ -1039,3 +1039,9 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   `a_choice_saved_on_tiers_one_to_five_draws_on_every_option_of_a_plan_row`. Each seen failing
   against the old behaviour first; gate: fmt, workspace clippy with `-D warnings` and workspace
   tests pass. In-game checks recorded, not run.
+- [11-23-2026] (11:13:30) Client recovery batch 5 on `fix/proto-v72-client-recovered-ids-5` (009,
+  report only): the 7.2 `RechargeRsp` handler closes the waiting overlay on any non-zero retcode,
+  then either shows a fixed dialog (when the page set one of two flags) or hands the retcode to the
+  client's generic retcode display, the same call other replies use; 142 gets no special case. Only
+  661 is singled out (it skips the purchase state reset). What the generic display shows for 142
+  depends on the client's retcode text table and was not read.

@@ -1942,3 +1942,47 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
     change; left out of the commits. Gap summary: 1313 of 1779 base commands have a 7.2 cmd id;
     1107 base fields absent.
+- [11-23-2026] (11:13:30) `fix/proto-v72-client-recovered-ids-5`, client recovery batch 5 from
+  static analysis of the 7.2 client (input 7); evidence in `overrides.json`, golden tests in
+  `v72/tests/golden.rs`.
+  - Mapped: `ItemGivingReq` 3192 (`giving_id` 2, `item_guid_count_map` 7, `item_param_list` 10; 7.2
+    has no giving type field), `HomeEnterEditModeFinishReq` 7167 (empty),
+    `ActivityTakeWatcherRewardReq` 1504 (`watcher_id` 6, `activity_id` 8),
+    `ActivityTakeWatcherRewardBatchReq` 24101 (`watcher_id_list` 4, `activity_id` 5) and its reply
+    8777 (`item_list` 4, `watcher_id_list` 7, `retcode` 11, `activity_id` 2), `BargainOfferPriceReq`
+    29926 (`bargain_id` 15, `price` 11), `UnlockPersonalLineReq` 28530 (`personal_line_id` 13),
+    `PersonalLineAllDataRsp`'s `can_be_unlocked_personal_line_list` 10 and
+    `ongoing_personal_line_list` 13, `HomePlantSeedReq` 20900 (`seed_id_list` 10, `index` 3,
+    `field_guid` 9), `FurnitureMakeStartReq` 23474 (`make_id` 5, `avatar_id` 3) and
+    `TakeFurnitureMakeReq` 22440 (`make_id` 10, `index` 4, `is_fast_finish` 15). Every one has a
+    registered handler under its base id.
+  - Same-shaped twins left out: 31123 and 39318 (a watcher pair the module handling 37882 and 33224
+    sends), and 20708 (a personal line request no client code outside its class builds). AstaPS's
+    25045 for `ActivityTakeWatcherRewardReq` is `HomeCreateBlueprintRsp` in the dump.
+  - Not recovered: `QuestUpdateQuestTimeVarNotify` (no 7.2 cmd id, as batch 3 found);
+    `QuestProgressUpdateNotify.fail_progress_list`: the 7.2 reader fills a list at 10 (mapped as
+    `finish_progress_list` from the dump) and one at 6 that the dump calls `lacked_npc_list`, the
+    handler stores both on the quest, and AstaPS swaps 6 and 10, so which is the fail list is open
+    (058). `RedeemLegendaryKeyReq`: three empty requests leave the quest module and its 25939 reply
+    handler sets no flag that ties one to it. `PersonalLineAllDataRsp`'s third list (11) is never
+    read by the 7.2 handler. `PlayerLoginReq.client_token` and the four `PlayerLoginRsp` fields the
+    game writes (`is_new_player`, `player_data_version`, `is_transfer`, `target_home_owner_uid`):
+    the dump's obfuscated bools and uint32s were not told apart. `HomeSceneInitFinishReq` (the home
+    module sends several empty requests from its init and from script-called code; none is tied to
+    the 2648 reply, whose handler is empty); `HomePlantSeedRsp` and `HomeLimitedShopGoodsListReq`
+    were not reached in this batch. `AdjustWorldLevelReq`: the 27417 handler stores the new level
+    and cooldown, but no client sender of a matching class was found. `AvatarExpeditionStartReq`
+    5111 carries only a repeated `AvatarExpeditionBasicInfo` at 14, and 7.2's basic info adds
+    `avatar_guid` at 13; base has neither, so mapping it needs base fields and a handler that starts
+    a list (056). `FurnitureMakeReq`, `GetPlayerHomeCompInfoReq` and
+    `GetFurnitureCurModuleArrangeCountReq` are three empty requests the home module sends together
+    on init (28799, 9546 and 498, as AstaPS numbers them); the client does not tell them apart, so
+    they stay unmapped.
+  - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
+    change; left out of the commits. Gap summary: 1323 of 1779 base commands have a 7.2 cmd id; 1103
+    base fields absent.
+- [11-23-2026] (11:31:07) Batch 5 compiled: the nine new golden tests were seen failing against the
+  old v72 numbering (unknown cmd ids, and the personal line lists read as unknown fields), then
+  passing on the regenerated files. Gate: `cargo fmt --all --check`, `cargo clippy --workspace
+  --all-targets -- -D warnings` and `cargo test --workspace` pass. Protocol pushed; the in-game
+  checks are recorded, not run.

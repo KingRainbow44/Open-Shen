@@ -2759,3 +2759,10 @@ None.
   official's opening execs; the plan anchor left the `ScheduleDays::is_open` comment. New tests: the
   three above. Each seen failing against the old behaviour first; gate: fmt, workspace clippy with
   `-D warnings` and workspace tests pass. In-game checks recorded, not run.
+- [11-23-2026] (11:13:30) Client recovery batch 5 on `fix/proto-v72-client-recovered-ids-5` (009):
+  `ActivityTakeWatcherRewardReq` is 7.2 1504 (`watcher_id` 6, `activity_id` 8),
+  `ActivityTakeWatcherRewardBatchReq` 24101 (`watcher_id_list` 4, `activity_id` 5) and
+  `ActivityTakeWatcherRewardBatchRsp` 8777 (`item_list` 4, `watcher_id_list` 7, `retcode` 11,
+  `activity_id` 2), so watcher reward claims reach the handlers on 7.2. A second same-shaped pair
+  (31123 and 39318, replies 37882 and 33224) belongs to another client module and stays unmapped.
+  The in-game check is recorded in the v72 `INDEX.md`, not run.
