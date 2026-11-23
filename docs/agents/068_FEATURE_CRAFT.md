@@ -1031,6 +1031,15 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   request's 7.2 cmd id (AstaPS: empty body, 7.1 29232; the one empty sender found in that module was
   a primogem purchase), how the dish is chosen and what it costs. Base has none of the three
   messages, so nothing is mapped.
+- [11-23-2026] (06:27:23) Client recovery batch 2 on `fix/proto-v72-client-recovered-ids-2`, static analysis of the 7.2
+  client. The cook request is 7.2 2787 with no field: the 7.1 client's only sender of 29232
+  (AstaPS's 7.1 id for the request) builds that empty message in a five-argument method, and the
+  7.2 client has exactly one method of the same shape, which builds and sends 2787, an empty class.
+  Base has no message for it, so nothing is mapped here. Still not recovered: how the dish is
+  chosen and what it costs; `ability_cook` still answers `FAIL` and the recovery task stays open.
+- [11-23-2026] (06:48:35) Protocol: base now has `AvatarEscoffierSkillCookReq` (command 1781, no field), mapped
+  to 7.2 2787 with a golden test, next to the cook reply 1777 (7.2 2713) and data notify 1778
+  (7.2 9613). Not wired: `ability_cook` does not handle the request yet and still answers `FAIL`.
 - [11-23-2026] (06:58:00) On `feat/proto-base-escoffier-and-reward-plan`: base has `AvatarEscoffierSkillCookRsp` (1777,
   7.2 2713) and `AvatarEscoffierSkillCookDataNotify` (1778, 7.2 9613) now, but the request's 7.2
   cmd id is still unrecovered, so nothing sends them and `ability_cook` still answers `FAIL`. The

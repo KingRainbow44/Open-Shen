@@ -1319,3 +1319,5 @@ None.
   `the_animal_codex_and_reputation_level_reports_are_leaves` here, and in 067
   `a_new_animal_entry_moves_only_its_count_type_watcher`. With the ten card game entries, 35 of
   the 47 kinds the sweep listed still have no entry.
+- [11-23-2026] (06:27:23) `CAPTURE_ANIMAL`'s param layout, read by value from the 7.2 data,
+  is recorded under 072's Open questions for a ruling; the watcher is still not built.

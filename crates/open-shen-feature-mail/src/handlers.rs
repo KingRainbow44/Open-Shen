@@ -336,6 +336,38 @@ mod tests {
     }
 
     #[test]
+    fn the_badge_raises_the_red_dot_flag_only_while_a_count_is_nonzero() {
+        let mut harness = Harness::new();
+        harness.ready(vec![mail(1)]);
+        let mut read = mail(1);
+        read.is_read = true;
+        let updated = Updated {
+            ids: vec![1],
+            mails: vec![read],
+        };
+
+        let sent = harness.run(|world, player| {
+            reply::on_mails_updated(world, player, MailOp::MarkRead, None, Ok(updated));
+        });
+        let Packet::ClientNewMailNotify(cleared) = &sent[1].packet else {
+            unreachable!();
+        };
+        assert_eq!(
+            (cleared.not_got_attachment_num, cleared.not_read_num),
+            (0, 0)
+        );
+        assert!(!cleared.aabeckmmeac);
+
+        let sent = harness.run(|world, player| {
+            reply::on_new_mail(world, player, vec![unread_with_items(2)]);
+        });
+        let Packet::ClientNewMailNotify(raised) = &sent[1].packet else {
+            unreachable!();
+        };
+        assert!(raised.aabeckmmeac);
+    }
+
+    #[test]
     fn a_delete_answers_only_the_ids_multi_deleted() {
         let mut harness = Harness::new();
         harness.ready(vec![mail(1), unread_with_items(2), mail(3)]);

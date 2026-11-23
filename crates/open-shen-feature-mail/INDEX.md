@@ -27,7 +27,10 @@ the new-mail badge, the first-login mails and the bag overflow mails.
   fetch's reply, answers the waiting requests, the badge only when a count is above zero),
   `on_mails_updated` (`Updated`), `on_mails_claimed` (`Claimed`: change, badge, then
   `GetMailItemRsp`), `on_new_mail`, `on_global_mail`, `refetch` (also after a change that lands
-  while a fetch is in flight); pages of 100 under one `transaction`.
+  while a fetch is in flight); pages of 100 under one `transaction`. The badge's 7.2 red dot
+  flag is set while either count is above zero.
+  - [ ] **In-game:** with the mailbox closed, have a mail sent to the player; the mailbox icon
+    shows its red dot, and it clears once every mail is read and claimed.
 - `src/system.rs`: `MailSettings`, `MAX_ATTACHMENTS`, the `FirstLogin` mails, `split_items` and
   `overflow_mails` (one mail per 50 attachments, the reason's template or the overflow text).
   - [ ] **In-game:** with one first-login mail configured, create a new account; after the first

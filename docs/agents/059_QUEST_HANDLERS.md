@@ -2165,3 +2165,13 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [11-23-2026] (06:26:14) Dropped the stale `ACTIVITY_TRIGGER_FAILED` content row (activity
   trigger id, 062 calls `trigger`); the row kept names the activity id, as the progress notes
   on `DeliveryActivity`'s failed watcher do.
+- [11-23-2026] (06:27:23) Client recovery batch 2 on `fix/proto-v72-client-recovered-ids-2`, static analysis of the 7.2
+  client, report only. 7.2 sends the video key as text: `GetParentQuestVideoKeyRsp`'s string 4
+  (`ParentQuest`'s 395) is the key as a decimal unsigned 64-bit number, string 3 (`ParentQuest`'s
+  773) a second string. The 9768 handler shows a nonzero retcode as an error; otherwise it stores
+  the pair under the parent quest id written as decimal text, each non-empty string replacing the
+  stored one, and the `ParentQuest` copy fills the same store. A cutscene whose config carries no
+  key of its own looks its key text up there, parses string 4 into its key with the unsigned
+  decimal parse and, for videos of type 1 only, also takes string 3. Not mapped: base's
+  `video_key` is a uint64, so carrying the key to 7.2 needs a base string field at 4 (395 in
+  `ParentQuest`), a follow-up for this plan. What string 3 holds was not recovered.
