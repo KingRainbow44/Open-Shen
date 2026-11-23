@@ -1382,7 +1382,11 @@ pub fn apply(world: &mut World, plan: &GeneralRewardPlan);
 - Not built: `item_limit_type` (player-core has no output limits), `is_general_reward_hiden` (no
   hidden flag on player-core's `ActionReason`), `open_state_set` and a material `item_param` (no
   7.2 creator sets them), open state 45 set by the check (as the blossom chest), the owner's
-  `GeneralRewardDestroyEvent` (only official's Aster kind reads it, and 062 builds none), world
+  `GeneralRewardDestroyEvent` (only official's Aster kind reads it, and 062 builds none), the
+  other `TakeGeneralRewardEvent` observers (official `AsterActivity`'s mid collect count and its
+  `AsterMidInfo` notify; `TreasureMapActivity`'s spot take: bonus challenge, `done_group_map`, the
+  spot group's unregister and region progress; 062 has no Aster kind and registers no drawn spot
+  group, so only the slab camp kind reads `GeneralRewardTaken`), world
   reward points (`onInteractRewardPoint`, `onDestroyRewardPoint`), the
   `TRIGGER_TAKE_GENERAL_REWARD` watcher, and saving the component with the group (official
   `toBin`): a group unload loses the gadget, as every script-made gadget here.

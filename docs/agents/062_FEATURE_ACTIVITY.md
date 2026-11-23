@@ -1433,6 +1433,13 @@ fn take_camp(slab: &SlabTables, detail: &mut ChannellerSlabDetailBin, camp: &Sla
 - In 7.2 the camp groups (133104674 and the rest) make reward gadget 70210114, which is activity
   5053's `levelRewardGadgetID`; activity 2004's is 70360163, so under 2004 official rotates
   nothing, and neither does this.
+- Not built: official's two other `TakeGeneralRewardEvent` observers. `AsterActivity` counts a
+  take of an Aster mid camp's reward (`++aster_mid_.collect_count`, then `notifyAsterMidInfo`);
+  no `ASTER` kind exists, so 053's `CreateAsterMidGeneralRewardGadget` gives a takeable reward
+  whose collect count never moves. `TreasureMapActivity` treats a spot take as found (bonus
+  challenge, `done_group_map`, the spot group unregistered, region progress); `TREASURE_MAP`
+  registers none of its drawn spot groups yet, and the kind that does must add this hook, or a
+  spot's reward stays takeable each time the group loads.
 - Tests (`channeller_slab.rs`): `active_camp_groups_take_each_open_rounds_active_camp`,
   `taking_a_camp_reward_moves_the_round_to_its_next_camp`,
   `the_last_camp_of_a_round_registers_nothing_and_stays_done_after_a_relog`,
