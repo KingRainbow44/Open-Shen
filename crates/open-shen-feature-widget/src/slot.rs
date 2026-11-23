@@ -146,6 +146,25 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
     Retcode::SUCC
 }
 
+/// Official `WidgetAbilityGroupGenerator::onLogin`: world-ability's groups start empty per world.
+pub(crate) fn on_spawned(world: &mut World, player: Entity) {
+    let slotted = world.get::<WidgetSlots>(player).and_then(|slots| slots.attach_avatar);
+    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
+    let (Some(material), Some(uid)) = (slotted, uid) else {
+        return;
+    };
+
+    let data = world.resource::<GameData>().0.clone();
+    let change = SlotChange {
+        tag: SlotTag::AttachAvatar,
+        op: WidgetSlotOp::ATTACH,
+        material,
+    };
+    if let Some(effect) = ability_effect(&data, change) {
+        request(world, ApplyWidgetEffect { uid, effect });
+    }
+}
+
 /// Official `WidgetAbilityGroupGenerator::onAttachAvatar`, which the weather wizard inherits.
 fn ability_effect(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffect> {
     if change.tag != SlotTag::AttachAvatar {
@@ -353,6 +372,25 @@ mod tests {
             (last.op, last.slot.clone().unwrap().material_id),
             (WidgetSlotOp::DETACH, 0)
         );
+    }
+
+    #[test]
+    fn a_slotted_generator_gets_its_group_back_when_the_player_spawns() {
+        let mut harness = Harness::new();
+        let slots = WidgetSlots {
+            quick_use: Some(BOTH_SLOTS),
+            attach_avatar: Some(SEELIE),
+            ..WidgetSlots::default()
+        };
+        harness.world.entity_mut(harness.player).insert(slots);
+
+        harness.spawned();
+
+        let attach = WidgetEffect::AttachAbility {
+            group: SEELIE_ABILITY.to_owned(),
+            scope: AbilityScope::Team,
+        };
+        assert_eq!(harness.effects(), [attach]);
     }
 
     #[test]

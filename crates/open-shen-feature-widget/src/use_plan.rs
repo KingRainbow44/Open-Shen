@@ -506,6 +506,7 @@ pub fn apply_use(world: &mut World, player: Entity, plan: WidgetUsePlan) -> Widg
             *anchor = Some(placed.id);
         }
         anchor::notify(world, player);
+        anchor::arm_expiry(world, player);
     }
 
     effect
