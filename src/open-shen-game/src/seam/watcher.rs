@@ -4,12 +4,15 @@ use open_shen_ecs::prelude::{Entity, GameData, PlayerIndex, Registrar, World, Wo
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_quest::event::{ParentQuestStateChanged, QuestStateChanged};
 use open_shen_player_quest::state::{ParentQuestState, QuestState};
-use open_shen_player_watcher::{ChallengeSuccess, SceneClass, WatcherEvent, feed};
+use open_shen_player_watcher::{ChallengeSuccess, SceneClass, WatcherEvent, add_raw, feed};
 use open_shen_types::{DungeonId, SceneId, Uid};
 use open_shen_world_combat::AvatarDied;
 use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_gadget::chest::ChestOpened;
-use open_shen_world_gadget::{BossKilledByHate, Gadget, Monster, MonsterDied};
+use open_shen_world_gadget::vehicle::{VehicleEntered, VehicleExited};
+use open_shen_world_gadget::{
+    BossKilledByHate, Gadget, Monster, MonsterDied, WatcherProgressAdded,
+};
 use open_shen_world_group::api::find_group;
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::group::Group;
@@ -37,6 +40,9 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(avatar_died);
     r.on_event(challenge_finished);
     r.on_event(chest_opened);
+    r.on_event(vehicle_entered);
+    r.on_event(vehicle_exited);
+    r.on_event(watcher_progress_added);
 }
 
 #[cfg(feature = "world-play")]
@@ -81,6 +87,13 @@ fn boss_killed_by_hate(world: &mut World, event: &BossKilledByHate) {
     for &uid in &event.uids {
         feed_uid(world, uid, &input);
     }
+}
+
+fn watcher_progress_added(world: &mut World, event: &WatcherProgressAdded) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    add_raw(world, player, event.watcher_id, 1);
 }
 
 fn entered_scene(world: &mut World, event: &EnteredScene) {
@@ -208,6 +221,29 @@ fn chest_area(world: &World, scene_id: SceneId, event: &ChestOpened) -> Option<u
     gadgets
         .find(|gadget| gadget.config_id == event.config_id)?
         .area_id
+}
+
+/// A vehicle type whose 7.2 code is unrecovered moves no watcher.
+fn vehicle_entered(world: &mut World, event: &VehicleEntered) {
+    let Some(vehicle_type) = event.vehicle_type.code() else {
+        return;
+    };
+    feed_uid(
+        world,
+        event.uid,
+        &WatcherEvent::VehicleEntered { vehicle_type },
+    );
+}
+
+fn vehicle_exited(world: &mut World, event: &VehicleExited) {
+    let Some(vehicle_type) = event.vehicle_type.code() else {
+        return;
+    };
+    let input = WatcherEvent::VehicleExited {
+        vehicle_type,
+        seated_s: event.seated_s,
+    };
+    feed_uid(world, event.uid, &input);
 }
 
 fn feed_uid(world: &mut World, uid: Uid, input: &WatcherEvent) {

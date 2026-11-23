@@ -414,7 +414,7 @@ Mixins (all reached through `on_invoke` unless noted):
 | `AvatarCombatMixin` | 41 | S1 | ability | combat flag on the avatar (042's `InCombat`, not read yet) |
 | `AvatarSteerByCameraMixin`, `DebugMixin` | 58, 1 | S1 | ability | mirror only, `trace!` |
 | `ServerCreateGadgetOnKillMixin` | 90 | S2 | gadget (048) | `on_owner_killed`: create the configured gadget |
-| `ServerFinishWatcherMixin` | 58 | S2 | ability | `on_owner_killed`, official `AbilityServerFinishWatcherMixin::onKill`: a monster only, not a `Disappear` kill, its predicates run on the killer; emit `WatcherFinished { uid, watcher_id }` for the seam to route to 061 |
+| `ServerFinishWatcherMixin` | 58 | S2 | gadget (049) | `on_owner_killed`, official `AbilityServerFinishWatcherMixin::onKill`: a monster only, not a `Disappear` kill, its predicates with the killer as target and the kill's attack tag; then `WatcherProgressAdded { uid, watcher_id }` for each player official `getEngagedPlayerOnScene` names (the engaged players and the killer, in the scene), which 032 routes to 061's `add_raw(.., 1)` (official `tryAddWatcherProgress(id, 1)`: one step, not a finish); registered from world-gadget, which owns the engaged players; 7.2's `predicatesForeach` is not read |
 | `FieldEntityCountChangeMixin`, `ScenePropSyncMixin`, `MoveStateMixin`, `WindSeedSpawnerMixin` | 79, 12, 1, 0 | S2 | gadget (048) | field entity counts, scene prop sync, move state, wind seeds |
 | `ResistClimateMixin` | 29 | blocked | none | climate resistance; no climate plan (039); relayed |
 | `FireworksLauncherMixin`, `UGCTimeControlMixin`, `DeathZoneRegionalPlayMixin`, `EraseBrickActivityMixin`, `BreakoutMixin` | 1, 4, 1, 1, 1 | relay only | none | stub-only area (UGC, activities): never executed |
@@ -453,7 +453,8 @@ state.
   pos, rot, owner_uids: Vec<Uid> }` (048), `UseItemFromAbility { uid, item: ItemId, count }`
   (defined here, `exec/actions/item.rs`; seam to 055), `AbilityLuaCall` (defined here, 053).
 - Events defined here: `AbilityCookRequested { uid, avatar: AvatarId }` (`exec/actions/cook.rs`).
-- Events emitted: `WatcherFinished { uid, watcher_id }`, 043's `ShieldAbsorbed`,
+- Events emitted: world-gadget's `WatcherProgressAdded { uid, watcher_id }` (this plan's
+  `ServerFinishWatcherMixin`, registered there), 043's `ShieldAbsorbed`,
   `AbilityCookRequested { uid, avatar: AvatarId }` (`RequestEscoffierFood`; 032 routes it to
   068's `cook::ability_cook`, mechanism 1);
   `EvtBeingHealedNotify` is a packet, not an event.
@@ -1253,18 +1254,21 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [x] S2: `exec/lua.rs` types, then `ServerLuaCall` (the `AbilityLuaCall` intent;
   `ExecuteGadgetLua` is 053's), and `ChangeTag` with `EntityTags`. The gadget, group and monster
   kinds are tasks of 046, 048 and 049, registered from their crates.
-- [ ] S2: `ServerFinishWatcherMixin` on `on_owner_killed`, as official
+- [x] S2: `ServerFinishWatcherMixin` on `on_owner_killed`, as official
   `AbilityServerFinishWatcherMixin::onKill`: a monster only, not a `Disappear` kill, its
-  predicates run on the killer, then `WatcherFinished { uid, watcher_id }` (a 032 seam event)
-  for 061; needs the `MixinKind` and its params read.
+  predicates on the killer with the kill's attack tag, then `WatcherProgressAdded { uid,
+  watcher_id }` per engaged player, which 032 routes to 061's `add_raw` (one step, as official
+  `tryAddWatcherProgress`); `MixinKind::ServerFinishWatcher` with `FinishWatcherParams`, the
+  executor in world-gadget's `monster/watcher.rs`.
 - [x] `exec::owner_killed` runs on world-combat's `CreatureDied` through world-gadget's
   `ability::on_creature_died`, its sole subscriber, registered before world-gadget's death
   handlers (which despawn the actor). World-ability must not subscribe `owner_killed` itself, or
   every `on_owner_killed` hook runs twice per death and each on-kill gadget spawns twice.
-- [ ] S3 `RequestEscoffierFood` emitting `AbilityCookRequested` (`actions/cook.rs`) and `UseItem`
+- [x] S3 `RequestEscoffierFood` emitting `AbilityCookRequested` (`actions/cook.rs`) and `UseItem`
   requesting `UseItemFromAbility` (`actions/item.rs`). 053 has the Lua intent
   (`exec::lua::AbilityLuaCall`, no result type); 032 and 068 already name the
-  `AbilityCookRequested` shape. The seam routes for both are 032's.
+  `AbilityCookRequested` shape. The seam routes for both are 032's, built (`intents.rs`,
+  `craft.rs`); `ability_cook` refuses until 068 recovers the 7.2 rule.
 - [ ] S3 `ChangeEnviroWeather`, blocked on a 039 climate setter on a scene's weather area (official
   `setAbilityClimateType` and `setTransDuration`, then the notify with `trans_duration`); the
   executor then resolves the area as its catalogue row says.
@@ -2140,3 +2144,22 @@ the design above, official is built:
   opens and closes areas, would not be official, so its row is blocked. Resources:
   `ActionKind::UseItem` with `UseItemParams`, and `RequestEscoffierFood` with no params; the
   real-pack inventory pins 4 and 1 sites, counted by a grep of the 7.2 pack. Not run in-game.
+- [11-23-2026] (03:56:27) M8 batch B8 on `feat/game-ability-item-cook-routes`. Design, against
+  official 3.4: `AbilityServerFinishWatcherMixin::onKill` does not finish the watcher; for each
+  player `Monster::getEngagedPlayerOnScene` names (alerted players, players it killed, the
+  killer's player, all in its scene) it calls `tryAddWatcherProgress(watcher_id, 1)`, one step.
+  So the plan's `WatcherFinished` to `finish_raw` is replaced by `WatcherProgressAdded { uid,
+  watcher_id }`, routed by 032 to 061's new `add_raw(world, player, id, 1)` (agent pick: official
+  wins over the plan text). The hook lives in world-gadget's `monster/watcher.rs`, registered
+  beside 048's on-kill gadget, since the monster check and the engaged players (`hated_by`) are
+  that crate's, and runs from `owner_killed` before the monster leaves. Its predicates see the
+  monster as source, the killer as target and a hit carrying only the kill's attack tag, as
+  official's `PredicateParam` with a fresh `AttackResult`. Resources:
+  `MixinKind::ServerFinishWatcher` and `FinishWatcherParams { watcher_id }` (`watcherId`); the
+  real-pack inventory pins 115 sites. Client recovery: 7.2 adds `predicatesForeach` to 14 sites,
+  an obfuscated predicate naming the previous watcher id; it is not read, so it gates nothing.
+  Tests: the three hook tests and player-watcher's `add_raw` test, each seen failing on a
+  `todo!()` stub; the parse test was written with the variant. The seam routes for
+  `UseItemFromAbility` and `AbilityCookRequested` are built (032's entry of this date).
+  `ChangeEnviroWeather` is not built (optional in this batch, still blocked as above). Not run
+  in-game.

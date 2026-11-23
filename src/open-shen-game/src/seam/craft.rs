@@ -3,6 +3,12 @@
 use open_shen_ecs::prelude::*;
 use open_shen_feature_craft::cook::{self, RecipeUnlocked};
 use open_shen_player_quest::{QuestTrigger, WorldReads, trigger};
+use open_shen_world_ability::AbilityCookRequested;
+use tracing::debug;
+
+pub(super) fn register(r: &mut Registrar) {
+    r.on_event(ability_cook_requested);
+}
 
 pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(recipe_unlocked);
@@ -23,4 +29,14 @@ fn recipe_unlocked(world: &mut World, event: &RecipeUnlocked) {
     };
     let recipe_id = event.recipe_id;
     trigger(world, player, QuestTrigger::RecipeUnlocked { recipe_id });
+}
+
+/// The request came inside an ability invoke, which has no response of its own.
+fn ability_cook_requested(world: &mut World, event: &AbilityCookRequested) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    if let Err(retcode) = cook::ability_cook(world, player, event.avatar) {
+        debug!("ability cook for {} refused: {retcode:?}", event.uid);
+    }
 }

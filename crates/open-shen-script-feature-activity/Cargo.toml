@@ -22,3 +22,6 @@ open-shen-world-group = { workspace = true }
 open-shen-world-play = { workspace = true }
 open-shen-world-scene = { workspace = true }
 tracing = { workspace = true }
+
+[lints]
+workspace = true

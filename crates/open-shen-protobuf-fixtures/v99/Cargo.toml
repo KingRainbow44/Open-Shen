@@ -11,3 +11,6 @@ open-shen-protobuf-fixtures-base = { workspace = true }
 
 [build-dependencies]
 open-shen-protobuf-compiler = { workspace = true }
+
+[lints]
+workspace = true

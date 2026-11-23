@@ -2,6 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::index::ActivityIndex;
+use open_shen_feature_activity::lifecycle::on_general_reward_taken;
 use open_shen_feature_activity::record::{Activities, ActivityRecord, CondState};
 use open_shen_feature_activity::{
     ActivityCalendar, ActivityCondId, ActivityId, ActivityScheduleId, ActivitySettled,
@@ -10,11 +11,15 @@ use open_shen_feature_activity::{
 use open_shen_player_quest::intent::{CondActive, SetActivityCondState};
 use open_shen_player_quest::{QuestTrigger, WorldReads, trigger};
 use open_shen_types::UnixMillis;
+use open_shen_world_gadget::reward::GeneralRewardTaken;
 use tracing::debug;
 
 use crate::multi::calendar;
 
 pub(super) fn register(r: &mut Registrar) {
+    if r.has(open_shen_world_gadget::PLUGIN.name) {
+        r.on_event(general_reward_taken);
+    }
     // Gacha's or shop's glue already fetches the calendar, and one fetch feeds every kind.
     #[cfg(feature = "feature-gacha")]
     if r.has(open_shen_feature_gacha::PLUGIN.name) {
@@ -27,6 +32,10 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| calendar::refresh(world));
     // A sleeping world reused for a returning player missed every push since it slept.
     r.on_player(PlayerPhase::Spawned, |world, _| calendar::refresh(world));
+}
+
+fn general_reward_taken(world: &mut World, event: &GeneralRewardTaken) {
+    on_general_reward_taken(world, event.uid, event.group_id, event.gadget_id);
 }
 
 /// The quest crossing: activity cond and schedule reads, the cond state exec, settle accepts.

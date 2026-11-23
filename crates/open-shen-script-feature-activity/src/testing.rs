@@ -114,6 +114,7 @@ pub(crate) const ONEOFF_REWARD: u32 = 3_015_101;
 /// 7.2's first Aster mid difficulty.
 pub(crate) const ASTER_DIFFICULTY: u32 = 1;
 pub(crate) const ASTER_REWARD: u32 = 9101;
+pub(crate) const ASTER_DROP: DropId = DropId(210_010_000);
 const WEEK_MS: u64 = 7 * 24 * HOUR_MS;
 
 /// A `SEA_LAMP_2_4`, official's Lantern Rite.
@@ -335,7 +336,7 @@ fn activities() -> ActivityTables {
     let hilichurl_levels = vec![hilichurl_level(1, GROUP), hilichurl_level(2, GroupId(8))];
     let aster = AsterMidDifficultyRow {
         id: ASTER_DIFFICULTY,
-        drop_id: DropId(210_010_000),
+        drop_id: ASTER_DROP,
         reward_id: RewardId(ASTER_REWARD),
         resin: 20,
     };

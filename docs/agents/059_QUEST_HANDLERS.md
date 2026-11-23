@@ -589,7 +589,7 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `ENTER_MY_HOME_WORLD` | 17 | Event | home scene id list in `param_str` | `EnterScene` with `Entered::MyHomeWorld` (the owner's own home world scene); built | M8+ | - |
 | `ACTIVITY_TRIGGER_FAILED` | 21 | Event | activity id | 062 delivery's failed watcher, not built | M8+ | - |
 | `ENTER_MY_HOME_WORLD` | 17 | Event | home scene id list | `EnterScene` (home, 052) | M8+ | - |
-| `ENTER_VEHICLE` | 9 | State | vehicle gadget id | `EnterVehicle` (051) | M8+ | GA |
+| `ENTER_VEHICLE` | 9 | State | vehicle gadget id, 0 for any | `QuestTrigger::EnterVehicle` (seam from 048's `VehicleEntered`), refresh `WorldReads::cur_vehicle` (riding a match sets 1); built | M8+ | GA |
 | `FISHING_SUCC` | 4 | Event | fish id | leaf fishing calls `trigger` | M8+ | - |
 | `IRODORI_FINISH_FLOWER_COMBINATION` | 4 | Event | activity param | 062 calls `trigger` | M8+ | - |
 | `UNLOCKED_RECIPE` | 4 | Event and refresh | `param_str` recipe id list | `QuestTrigger::RecipeUnlocked` (seam from 068 `RecipeUnlocked`), refresh `WorldReads::recipe_unlocked`, needs feature-craft; built | M8+ | - |
@@ -978,6 +978,8 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [ ] **In-game:** finish a quest step that takes a quest item; the item leaves the bag.
 - [ ] **In-game:** for each recovered type, play its most used quest step (named in its catalog
   row); the step completes as the client shows it, with no stall.
+- [ ] **In-game:** `ENTER_VEHICLE` (`content/scene.rs`): steps 4003905 (boarding) and 4006504
+  (already seated at the accept), each with its commands there.
 
 ## References
 
@@ -1025,7 +1027,10 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   - [ ] `LOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_MIRROR_AVATAR_TEAM` and
     `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`: ambiguous, none recovered (Progress 11-22 11:57:52,
     18:19:34 and 21:43:22; the 7.2 client does not run them, so 079's capture decides).
+  - [ ] Exec `ENTER_VEHICLE` (23 uses, no 3.4 source): ambiguous, not built (Progress
+    11-23 on `feat/world-gadget-vehicle-feeds`).
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
+  - [x] `ENTER_VEHICLE` content with 048's vehicles; tests first.
 - [ ] Record the in-game items; full gate.
 
 ## Open questions
@@ -2059,3 +2064,14 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     set holds 24303 and that it is the active context. A hit on 0x14D38E960 with no finish:
     compare +0x234 with the notify's quest id. A hit on 0x14D38EA60: the stall is in the page's
     animator, on the client side.
+- [11-23-2026] (03:58:08) Content `ENTER_VEHICLE` built on `feat/world-gadget-vehicle-feeds`, test-first
+  (seen failing against `todo!()`), as official 3.4: `isParamMatch` takes `params[0]` 0 or the
+  boarded vehicle's gadget id and adds 1 (an empty list never matches); `refreshProgress` sets 1
+  while the player rides a matching vehicle (`WorldReads::cur_vehicle`, official `getCurVehicle`)
+  and writes nothing otherwise. 032 routes 048's `VehicleEntered` to the rider as
+  `QuestTrigger::EnterVehicle`. Exec `ENTER_VEHICLE` is not built: 3.4 has no such exec, and two
+  readings of its 7.2 params fit. It names a vehicle gadget, a scene and either a bracketed pose
+  (`[3_352000004:734.661,268.536,13724.780,0.000,10.000,0.000]`, whose id after the scene is not
+  pinned to a table) or a bare name (`Q7508301`), and nothing says whether it creates the vehicle
+  or seats the player in one the quest made. Recovery needs the 7.2 client's handler or 079's
+  capture of a quest that runs it (75083, 40206).

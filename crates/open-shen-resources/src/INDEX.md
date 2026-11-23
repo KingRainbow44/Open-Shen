@@ -39,7 +39,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   damage mixin params of `attack.rs`, `ServerBuffParams`, `ShareCdSkillStartParams`,
   `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
-  `EquipPartParams`, `UseItemParams` and `CreateGadgetOnKillParams`).
+  `EquipPartParams`, `UseItemParams`, `CreateGadgetOnKillParams` and `FinishWatcherParams`).
 - `binout/ability/attack.rs`: `AttackInfo` and `AttackProperty` (the attack a
   `DamageByAttackValue` or `TriggerAttackEvent` site deals, `ModifiedBy`), `ModifyDamageParams`
   (`unread` on an unnamed key or an `actor*` delta), `ClampDamageParams` with `DamageClampType`,
@@ -68,8 +68,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/gadget.rs`: `GadgetConfigs`, the `combat.property` block (`GadgetCombatProperty`: hp,
   attack, defense, lock HP, invincible, creator property, `level` and `LevelOption`) and the
   `equipment.attachTo` point (`attach_point`, a monster weapon's part), the `vehicle` block
-  (`VehicleConfig`: `defaultLevel`, `stamina.staminaUpperLimit`; none when `vehicleType` is
-  `None`) and the `misc.customGadgetNode.slotMap` slots (`custom_slots`) of each
+  (`VehicleConfig`: `vehicleType` as `VehicleType` with its 3.4 code, none for a later type,
+  `defaultLevel`, `stamina.staminaUpperLimit`; none when `vehicleType` is `None`) and the `misc.customGadgetNode.slotMap` slots (`custom_slots`) of each
   `BinOutput/Gadget` config by name; an absent folder loads none, a name in two files keeps the
   first.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` by the

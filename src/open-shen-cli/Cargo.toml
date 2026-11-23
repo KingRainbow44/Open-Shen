@@ -14,3 +14,6 @@ serde_json = { workspace = true }
 time = { workspace = true, features = ["parsing"] }
 tokio = { workspace = true, features = ["io-std", "io-util", "macros", "rt"] }
 tonic = { workspace = true, features = ["channel", "tls-native-roots", "tls-ring"] }
+
+[lints]
+workspace = true

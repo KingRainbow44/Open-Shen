@@ -7,6 +7,7 @@ pub mod hate;
 pub mod hp_drop;
 pub(crate) mod level;
 pub mod route;
+pub(crate) mod watcher;
 
 use std::collections::BTreeSet;
 

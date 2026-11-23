@@ -28,3 +28,6 @@ tracing = { workspace = true }
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 ys-kcp = { workspace = true }
+
+[lints]
+workspace = true

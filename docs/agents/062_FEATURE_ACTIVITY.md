@@ -1443,9 +1443,10 @@ fn signal_groups(tables: &ActivityTables) -> Vec<GroupId>;
   is open when the `ChannellerSlabChapterExcelConfigData` row whose `chapterId` is the stage's
   `stageID` has an `openDay` at most the schedule's day (7.2: stages 1 to 3 on days 1, 3 and 5).
   `on_start`, `on_login` and `on_daily_refresh` register the open stages' first camps;
-  `on_settle` unregisters every stage's first camp. Not built: the camp rotation on
-  `TakeGeneralRewardEvent` (the next camp of the round once the reward gadget is taken, which is
-  not built either), `ChannelerSlabStageActiveChallengeIndexNotify`, buffs, tokens and the detail.
+  `on_settle` unregisters every stage's active camp. The camp rotation is under "Slab camp
+  rotation" below. Not built: `ChannelerSlabStageActiveChallengeIndexNotify` (no 7.2 command
+  id), the `TRIGGER_ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` watcher, the camp done log, buffs,
+  tokens and the detail.
 - `SUMMER_TIME` (`summer_time.rs`, official `SummerTimeActivity`): `on_start` and `on_login`
   register each `ActivitySummerTimeFloatSignalExcelConfigData` row's `groupId` once (60 signals,
   60 scene 4 groups in 7.2); `on_settle` unregisters them. These are the only groups the
@@ -1462,6 +1463,49 @@ fn signal_groups(tables: &ActivityTables) -> Vec<GroupId>;
   `signal_groups_list_each_float_signal_group_once`,
   `the_signal_groups_register_while_the_activity_is_open`. Whether a registered group loads and
   its Lua runs is an in-game check on each file's index entry.
+
+### Slab camp rotation (`channeller_slab.rs`)
+
+Official `ChannellerSlabActivity::onTakeGeneralRewardEvent`, fed by 048's `GeneralRewardTaken`
+through the game seam (032). `ActivityKind` gains a hook, run for each opening record of the
+taker as `on_group_bundle_finished` is, then the same refresh and cond update:
+
+```rust
+pub on_general_reward_taken: fn(&mut World, Entity, ActivityId, GroupId, GadgetId),
+pub fn lifecycle::on_general_reward_taken(world: &mut World, uid: Uid, group_id: GroupId,
+    gadget_id: GadgetId);
+// channeller_slab.rs
+fn active_camp_groups(slab: &SlabTables, detail: &ChannellerSlabDetailBin, day: u32)
+    -> Vec<GroupId>;
+fn take_camp(slab: &SlabTables, detail: &mut ChannellerSlabDetailBin, camp: &SlabCampRow)
+    -> Option<GroupId>;
+```
+
+- A round's camps are its `ChannellerSlabLevelExcelConfigData` rows of that `stageID` and
+  `waveID` in id order (official `stage_rounds_level_config_map`), and its active camp index
+  starts at 0. `ChannellerSlabDetailBin` (save, record detail) holds official `StageData`'s
+  `active_camp_vec` as `SlabRoundBin { stage_id, round_id, active_camp_index }`, a missing round
+  at 0.
+- `active_camp_groups` is official `getStageActiveCampGroups` for each open stage: each round
+  but round 0 gives the camp at its active index, none once the index passes its camps. Start,
+  login and daily refresh register them, settle unregisters every stage's (as before, now by
+  the index).
+- The hook, official order: the taken group must be a camp (`findCampGroupInfoByGroupID`) with
+  a nonzero stage and round, and the gadget the activity's `levelRewardGadgetID`
+  (`ChannellerSlabPreviewExcelConfigData` by `activityId`, 017 loads it as `SlabPreviewRow`);
+  anything else is ignored. Then the taken group is unregistered `WhenOutOfRange` (official
+  passes no force), `take_camp` moves the round's index one past it and hands back the camp now
+  at the index, which is registered; none means the round's camps are all done.
+- Official advances the index whichever camp of the round was taken; so does `take_camp`.
+- In 7.2 the camp groups (133104674 and the rest) make reward gadget 70210114, which is activity
+  5053's `levelRewardGadgetID`; activity 2004's is 70360163, so under 2004 official rotates
+  nothing, and neither does this.
+- Tests (`channeller_slab.rs`): `active_camp_groups_take_each_open_rounds_active_camp`,
+  `taking_a_camp_reward_moves_the_round_to_its_next_camp`,
+  `the_last_camp_of_a_round_registers_nothing_and_stays_done_after_a_relog`,
+  `another_gadget_or_a_group_that_is_no_camp_moves_nothing`; 017's
+  `a_slab_preview_is_keyed_by_its_activity_and_reads_its_reward_gadget`. That the next camp's
+  group loads in the world is an in-game check.
 
 ### Roguelike dungeon and rogue diary (not built)
 
@@ -2093,8 +2137,8 @@ entry, set through admin):
 - [ ] `treasure_seelie.rs`, `channeller_slab.rs` and `summer_time.rs`, three `KINDS` entries, as
   designed under "Treasure seelie regions, slab camps and summer time groups"; 017's region,
   camp, chapter and float signal fields; tests first.
-  - [ ] The slab camp rotation once the camp reward gadget can be taken
-    (`TakeGeneralRewardEvent`).
+  - [x] The slab camp rotation once the camp reward gadget can be taken
+    (`TakeGeneralRewardEvent`), as designed under "Slab camp rotation".
 - [x] Group link bundles (069's `group_link`): each kind registering its own bundles from its
   excel (official `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE` and per-kind classes), and the
   `GROUP_BUNDLE_FINISHED` cond reading 069's finished sets through the game seam, as designed
@@ -2359,3 +2403,12 @@ None.
   `a_schedule_the_calendar_lacks_has_ended_once_a_calendar_arrived`; not yet compiled. The cond and
   its seam read are 059's, on `feat/player-quest-activity-conds`, which must call it instead of
   reading a missing schedule as not ended.
+- [11-23-2026] (04:20:07) `feat/world-gadget-general-reward-take`: "Slab camp rotation" designed
+  and built: the `on_general_reward_taken` kind hook and lifecycle entry, routed by the seam from
+  048's `GeneralRewardTaken`; `channeller_slab.rs` keeps each round's active camp index in
+  `ChannellerSlabDetailBin` and registers the active camps; 017's `SlabPreviewRow`. Only activity
+  5053's reward gadget matches the 7.2 camps. Tests seen failing against `todo!()` stubs first.
+  Gate: `cargo fmt --all --check` and `cargo clippy --workspace --all-targets -- -D warnings`
+  pass; the touched crates' unit tests pass. The real-pack tests of resources (`load.rs`) and
+  game (`pack.rs`) fail at load on `Server/QuestAccept.json`'s `Inferred` source, which `main`
+  reads since this branch was cut; not this change. In-game check recorded, not run.

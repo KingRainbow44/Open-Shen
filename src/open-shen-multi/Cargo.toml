@@ -31,3 +31,6 @@ open-shen-gcg-engine = { workspace = true, features = ["test-catalog"] }
 open-shen-protobuf-compiler = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 toml = { workspace = true }
+
+[lints]
+workspace = true

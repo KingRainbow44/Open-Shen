@@ -1,6 +1,6 @@
 //! The effigy, effigy challenge V2 and channeller slab tables behind their activity dungeons.
 
-use open_shen_types::{DungeonId, GroupId, RewardId};
+use open_shen_types::{DungeonId, GadgetId, GroupId, RewardId};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -21,6 +21,7 @@ const SLAB_LOOP_CONDITION_EXCEL: &str =
 const SLAB_CAMP_EXCEL: &str = "ExcelBinOutput/ChannellerSlabLevelExcelConfigData.json";
 const SLAB_ONEOFF_EXCEL: &str = "ExcelBinOutput/ChannellerSlabDungeonExcelConfigData.json";
 const SLAB_CHAPTER_EXCEL: &str = "ExcelBinOutput/ChannellerSlabChapterExcelConfigData.json";
+const SLAB_PREVIEW_EXCEL: &str = "ExcelBinOutput/ChannellerSlabPreviewExcelConfigData.json";
 
 /// 3.4 `EffigyDifficulty` and `ChannellerSlabDifficulty`, which share their codes.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -296,6 +297,25 @@ impl Row for SlabChapterRow {
     }
 }
 
+/// `ChannellerSlabPreviewExcelConfigData`, by activity id.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct SlabPreviewRow {
+    #[serde(rename = "activityId")]
+    pub activity_id: u32,
+    /// The camp reward gadget whose take moves a round to its next camp.
+    #[serde(rename = "levelRewardGadgetID")]
+    pub level_reward_gadget_id: GadgetId,
+}
+
+impl Row for SlabPreviewRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.activity_id
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct EffigyTables {
     pub challenges: Table<EffigyChallengeRow>,
@@ -358,6 +378,7 @@ pub struct SlabTables {
     pub camps: Table<SlabCampRow>,
     pub oneoff_dungeons: Table<SlabOneoffDungeonRow>,
     pub chapters: Table<SlabChapterRow>,
+    pub previews: Table<SlabPreviewRow>,
 }
 
 impl SlabTables {
@@ -369,10 +390,11 @@ impl SlabTables {
             camps: super::activity::table(pack, SLAB_CAMP_EXCEL, errors),
             oneoff_dungeons: super::activity::table(pack, SLAB_ONEOFF_EXCEL, errors),
             chapters: super::activity::table(pack, SLAB_CHAPTER_EXCEL, errors),
+            previews: super::activity::table(pack, SLAB_PREVIEW_EXCEL, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 6] {
+    pub(crate) fn row_counts(&self) -> [usize; 7] {
         [
             self.loop_dungeons.len(),
             self.loop_difficulties.len(),
@@ -380,6 +402,7 @@ impl SlabTables {
             self.camps.len(),
             self.oneoff_dungeons.len(),
             self.chapters.len(),
+            self.previews.len(),
         ]
     }
 
@@ -508,6 +531,18 @@ mod tests {
 
         assert_eq!(chapters.get(2).map(|chapter| chapter.open_day), Some(3));
         assert!(chapters.get(6).is_none());
+    }
+
+    #[test]
+    fn a_slab_preview_is_keyed_by_its_activity_and_reads_its_reward_gadget() {
+        let previews: Table<SlabPreviewRow> = rows(
+            r#"[{"activityId": 2004, "activityStayTime": 17, "id": 1,
+                "levelRewardGadgetID": 70360163, "slabQuestID": 7165203}]"#,
+        );
+
+        let preview = previews.get(2004).unwrap();
+        assert_eq!(preview.level_reward_gadget_id, GadgetId(70360163));
+        assert!(previews.get(1).is_none());
     }
 
     #[test]

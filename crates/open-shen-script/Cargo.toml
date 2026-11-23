@@ -18,3 +18,6 @@ open-shen-world-group = { workspace = true }
 open-shen-world-scene = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+
+[lints]
+workspace = true

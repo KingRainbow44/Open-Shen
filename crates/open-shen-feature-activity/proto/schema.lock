@@ -18,6 +18,8 @@ message ActivityRecordBin
   field 14 detail bytes implicit
   field 15 cond_overrides CondOverrideBin repeated
   field 16 push_tips uint32 repeated
+message ChannellerSlabDetailBin
+  field 1 rounds SlabRoundBin repeated
 message CondOverrideBin
   field 1 cond_id uint32 implicit
   field 2 active bool implicit
@@ -53,6 +55,10 @@ message LuminanceDetailBin
   field 1 current_stage_id uint32 implicit
   field 2 is_final_gallery_complete bool implicit
   field 3 is_content_closed bool implicit
+message SlabRoundBin
+  field 1 stage_id uint32 implicit
+  field 2 round_id uint32 implicit
+  field 3 active_camp_index uint32 implicit
 message TreasureMapDetailBin
   field 1 spot_tokens map<uint32,uint32> repeated
   field 2 bonus_solutions map<uint32,uint32> repeated
