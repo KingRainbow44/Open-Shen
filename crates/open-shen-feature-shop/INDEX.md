@@ -35,7 +35,7 @@ admin.
   - [x] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2
     on the level page; the track redraws with plan 2's rewards and keeps them after a relog, and
     a reached level's plan 2 free reward can be claimed.
-  - [ ] **In-game:** set a `battle-pass` calendar entry on schedule 3000 through admin and reach
+  - [x] **In-game:** set a `battle-pass` calendar entry on schedule 3000 through admin and reach
     level 1 without choosing a plan; the track shows plan 3's rewards (`1003001` free) and the
     level 1 free reward can be claimed.
   - [x] **In-game:** with the paid track unlocked, claim level 1's paid rewards on plan 1, then
@@ -44,10 +44,10 @@ admin.
   - [x] **In-game:** reach level 1, claim its plan 1 free reward, then choose plan 2; level 1's
     plan 2 free reward shows as claimed with no red dot, a claim of it is refused, and it still
     shows claimed after a relog.
-  - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` row for the running
+  - [x] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` row for the running
     season's schedule puts its options on plans 1 and 2, reach level 1 and claim all; one plan's
     level 1 free reward arrives, and both plans show level 1's free reward as claimed.
-  - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` gives the running season's
+  - [x] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` gives the running season's
     schedule plan 2 on every option, open the level page without choosing a plan; the track draws
     plan 2's rewards, and a reached level's plan 2 free reward can be claimed.
   - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` row for the running
@@ -108,7 +108,7 @@ admin.
   - [x] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals
     at once and 90 primogems a day for 30 days instead of the "Valid for 00 days! 0000" template,
     which needs `card_product_type` 1.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, run `recharge
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, run `recharge
     battle-pass @<uid>` on the console; the Battle Pass shows the paid track unlocked without a
     relog, and a reached level's paid reward can be claimed.
 - `src/save.rs`: The `feature-shop/shop`, `feature-shop/battle-pass` and `feature-shop/recharge`
