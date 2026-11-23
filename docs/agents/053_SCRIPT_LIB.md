@@ -2520,6 +2520,90 @@ official `Scene::getOwnPlayer`, the frame's `owner_uid` in the world; "the rogue
   50055, group 250055016), the only 7.2 placement of a `RogueDungeon_Gadget` trap; it waits on a
   way into that dungeon, as no 7.2 entry point lists it. The other nine names have no 7.2 caller.
 
+### M8 dormant activity hooks (`open-shen-script-feature-activity`, batch 21)
+
+Batch 21 of the activity bindings: ten names no 7.2 script calls. Each matches official 3.4
+`script_lib.cpp` over the reduced kinds 062 builds for them ("Treasure map, winter camp and find
+hilichurl kinds", "Dig search targets"). "The owner" is official `Scene::getOwnPlayer` or
+`Group::getOwnerPlayer`, the frame's `owner_uid` in the world; "opening" is 062's
+`opening_of_type` of the owner. No name waits on server-only data (079 is unchanged).
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `GetBonusTreasureMapSolution` | `(group_id)` | the solution of the bonus spot `group_id` (0 the frame's) drew at the activity's start; `{}` without the frame's group, the owner, an opening `TREASURE_MAP`, or a solution for the group |
+| `CreateTreasureMapSpotRewardGadget` | `(config_id)` | 0; -1 without the frame's group, the owner, an opening `TREASURE_MAP` or its `TreasureMapExcelConfigData` row, or when the gadget is not made |
+| `CreateMonstersFromMonsterPool` | `(drop_tag)` | 0, also for a group with no pool; **-5** without the frame's group, the owner, an opening `TREASURE_MAP` or its row |
+| `WinterCampGetExploreGroupBundleId` | `()` | the current explore stage's `groupLinkID`; 0 once it is finished or before the first; -1 without the owner or an opening `WINTER_CAMP` |
+| `WinterCampGetBattleGroupBundleId` | `()` | the same for the battle stage |
+| `WinterCampSnowDriftInteract` | `(config_id)` | 1 when the drift drops nothing (official's "make a monster"), 0 when it drops; -1 without the frame's group, the owner, an opening `WINTER_CAMP`, after its content closed, for a group other than the explore stage's, a drift already taken, or a stage with no drop group left |
+| `FinishFindHilichurlLevel` | `()` | 0 when the frame's group is the next unfinished level's; -1 for another group, after the last level, after the content closed, and without the frame's group, the owner or an opening `FIND_HILICHURL` |
+| `CrystalLinkDungeonTeamSetUp` | `(team_id, {init_gallery_progress = n})` | -1: official needs the owner's crystal link dungeon context, which only `CrystalLinkEnterDungeonReq` sets, not built; -1 too without the owner or an opening `CRYSTAL_LINK` |
+| `DigSetSearchingTarget` | `(config_id)` | 0 when set or unchanged; **5** when the frame's group is in no group link bundle, its script has no gadget `config_id`, or the bundle's hint group has no place; -1 without the owner or an opening `DIG` |
+| `DigRetractAllWidget` | `()` | 0 with an opening `DIG`; -1 without the owner or the activity |
+
+- `CreateTreasureMapSpotRewardGadget`: the frame group's gadget of that config id is made
+  (`spawn_by_config`) and gets 048's `GeneralReward` in its drop form for the owner: `drop_id`
+  the row's `unitTokenDropId`, `drop_num` the tokens 062 split onto the frame's group (0 when it
+  holds none, logged, as official goes on), and the region's misc drop once when 062's roll
+  hits. Official `PlayerWorld::onCreateRewardPoint` (the world's reward point record) and the
+  take are not built.
+- `CreateMonstersFromMonsterPool`: one of the group script's `monster_pools` (019) picked by
+  `rand_weight` with `WorldRng`; a group with none, or weights summing to 0, spawns nothing and
+  answers 0. Each monster of 046's `MonsterPools` pool of that id, by config id, takes the first
+  point of the group's script by config id whose `tag` matches and that no earlier monster of
+  the same pool took (official `GroupScriptConfig` binds them at load, the same rule), with the
+  point's config id, position and rotation. A monster is skipped when the group holds a live
+  monster of that config id or it is a dead one-off (official `isOneoffMonsterDead`). It spawns
+  at its pool level plus the `ReviseLevelGrowExcelConfigData` bonus of the row's
+  `spotReviseLevelId` at the owner's world level, with its affixes and pose, `drop_tag` the
+  argument, as a pool monster (`FromMonsterPool`, never saved). Still 0 when nothing spawns.
+- `WinterCampSnowDriftInteract`: the frame's group must be the explore stage's `groupID`; the
+  stage's drift count is the number of gadgets in that group's script (official
+  `getGroupGadgetNum`). 062's `snow_drift` picks the drop and records it; a drop id is rolled
+  once (`drop::roll`) and granted with `ACTION_REASON_SNOW_DRIFTS`, past stack limits discarded
+  (`grant_with_stack_limit`).
+- `FinishFindHilichurlLevel` is official `tryFinishLevel` over 062's `finish_level`; a finish
+  sends `CommonPlayerTipsNotify` with `UI_ACTIVITY_MIMITOMO_CHALLENGFINISH` to each player in
+  the frame's scene (agent pick: official sends it through the owner's current scene) and the
+  activity's conds update.
+- `CrystalLinkDungeonTeamSetUp` reads `init_gallery_progress` from its table as official, then
+  answers official's no-context -1 in or out of a dungeon. Not built: the level and team data,
+  the half-level switch, `CrystalLinkDungeonInfoNotify` and the scene team change.
+- `DigSetSearchingTarget` is official `setSearchingTarget`: the bundle is 069's
+  `bundle_of_group` of the frame's group id, the target's `pos` the gadget's script position and
+  its `center` the bundle's `hint_group` place (069's `GroupLinkReads::group_place`), stored per
+  bundle on the owner in 062's runtime `DigTargets` (an unchanged target logs and answers 0).
+  Only the dig scanner widget reads the targets, and 072 builds no `DigScanner` widget.
+- `DigRetractAllWidget` is official `clearSearchingGadget`: it destroys the owner's dig scanner
+  gadgets (none exist here) and sends `DigActivityMarkPointChangeNotify`, which the base schema
+  gives no command, so it only logs at `debug!`.
+- Catalogue: the ten names move from `stub only` to this crate. Fallbacks become official's
+  failure values: -1 for the seven status names and `CreateMonstersFromMonsterPool` (its own
+  failures answer -5 through the binding; the fallback covers a bad argument),
+  `GetBonusTreasureMapSolution` stays `{}`; `DigSetSearchingTarget` -1.
+- Tests (through Lua on the crate's harness, which gains a `TREASURE_MAP`, a `WINTER_CAMP`, a
+  `FIND_HILICHURL`, a `CRYSTAL_LINK` and a `DIG` activity, their rows on group 7, two group 7
+  monster pools and a group link bundle with a hint group):
+  `treasure_map.rs`: `the_bonus_solution_is_the_one_drawn_for_the_group`,
+  `the_bonus_solution_is_empty_without_the_activity_or_a_drawn_group`,
+  `the_spot_reward_gadget_carries_the_spot_tokens_for_the_owner`,
+  `the_spot_reward_gadget_is_minus_one_without_the_activity`,
+  `pool_monsters_spawn_on_their_tagged_points_with_the_drop_tag`,
+  `pool_monsters_already_alive_are_not_spawned_again`,
+  `monster_pool_calls_answer_minus_five_without_the_activity_or_group`;
+  `winter_camp.rs`: `the_bundle_ids_follow_the_started_stages`,
+  `the_bundle_ids_are_minus_one_without_the_activity`,
+  `a_snow_drift_records_once_and_the_last_one_finishes_the_stage`,
+  `a_snow_drift_is_refused_without_the_activity_or_the_frames_group`;
+  `find_hilichurl.rs`: `a_level_finishes_only_from_its_own_group_in_day_order`,
+  `a_level_is_minus_one_without_the_activity_or_the_frames_group`;
+  `crystal_link.rs`: `team_set_up_answers_the_no_context_failure`;
+  `dig.rs`: `a_searching_target_is_set_once_per_bundle`,
+  `a_searching_target_outside_a_bundle_or_script_answers_five`,
+  `retracting_the_dig_widgets_needs_the_activity`.
+- In-game: none of the ten has a 7.2 caller, so no check reaches them; the three kinds' start
+  checks are on their files in feature-activity's `INDEX.md`.
+
 ### M8 hide and seek bindings (batch 14, `hide_and_seek.rs` in two crates)
 
 Each matches official 3.4 `script_lib.cpp`. The four play reads are in
@@ -3938,3 +4022,5 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `Unrecovered` ones); the test itself was not run here. The core and all eight binding crates
   have an `INDEX.md` listing their source files, and the index check passes.
   `open-shen-script-world-home` is not on main yet (stage 6), so it has none.
+- [11-22-2026] (12:11:36) Designed batch 21, the dormant activity hooks (`treasure_map.rs`,
+  `winter_camp.rs`, `find_hilichurl.rs`, `crystal_link.rs`, `dig.rs`), over 062's reduced kinds.

@@ -24,6 +24,8 @@ pub struct GroupScript {
     pub init_config: InitConfig,
     /// Lua `garbages.gadgets`.
     pub garbage_gadgets: Vec<GadgetScript>,
+    /// Pools of the scene's `monster.pool.lua` this group may spawn from.
+    pub monster_pools: Vec<GroupMonsterPool>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -145,6 +147,13 @@ pub struct PointScript {
     pub pos: Vec3,
     pub rot: Vec3,
     pub tag: u32,
+}
+
+/// One `monster_pools` entry of a group script.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GroupMonsterPool {
+    pub pool_id: u32,
+    pub rand_weight: u32,
 }
 
 /// One `pools` entry of `scene<N>_monster.pool.lua`.
@@ -269,6 +278,7 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
         Some(garbages) => read_list(&garbages, "gadgets", gadget)?,
         None => Vec::new(),
     };
+    let monster_pools = read_list(root, "monster_pools", monster_pool)?;
     let init_config = match root.child("init_config")? {
         Some(config) => InitConfig {
             suite: config.opt("suite")?.unwrap_or_default(),
@@ -310,6 +320,7 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
         suite_disk,
         init_config,
         garbage_gadgets,
+        monster_pools,
     })
 }
 
@@ -471,6 +482,13 @@ fn point(reader: &TableReader) -> Result<PointScript, LuaError> {
         pos: reader.vec3("pos")?,
         rot: reader.vec3_or_zero("rot")?,
         tag: reader.opt("tag")?.unwrap_or_default(),
+    })
+}
+
+fn monster_pool(reader: &TableReader) -> Result<GroupMonsterPool, LuaError> {
+    Ok(GroupMonsterPool {
+        pool_id: reader.req("pool_id")?,
+        rand_weight: reader.opt("rand_weight")?.unwrap_or_default(),
     })
 }
 
@@ -751,6 +769,23 @@ garbages = {
 }
 function condition_EVENT_ENTER_REGION_4007(context, evt) return true end
 "#;
+
+    #[test]
+    fn a_group_reads_its_monster_pools_with_their_weights() {
+        let source = "monster_pools = {
+            { pool_id = 1004, rand_weight = 100 },
+            { pool_id = 1005 }
+        }";
+
+        let group = load(source).unwrap();
+
+        let pool = |pool_id, rand_weight| GroupMonsterPool {
+            pool_id,
+            rand_weight,
+        };
+        assert_eq!(group.monster_pools, [pool(1004, 100), pool(1005, 0)]);
+        assert!(load(FULL).unwrap().monster_pools.is_empty());
+    }
 
     #[test]
     fn group_extraction_reads_gadgets_triggers_variables_suites_and_init_config() {

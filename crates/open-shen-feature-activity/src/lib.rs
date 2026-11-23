@@ -2,10 +2,12 @@
 
 pub mod calendar;
 pub mod cond;
+pub mod dig;
 pub mod dungeon_context;
 pub mod event;
 pub mod exhibition;
 pub mod expedition;
+pub mod find_hilichurl;
 pub mod fungus_fighter;
 mod handlers;
 pub mod hide_and_seek;
@@ -27,8 +29,10 @@ pub mod score;
 mod stubs;
 #[cfg(test)]
 mod testing;
+pub mod treasure_map;
 pub mod vintage;
 mod watcher;
+pub mod winter_camp;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;

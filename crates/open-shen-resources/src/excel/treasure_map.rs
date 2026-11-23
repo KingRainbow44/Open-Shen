@@ -1,0 +1,155 @@
+//! The treasure map tables: the activity row, its spot regions, bonus spots and their solutions.
+
+use open_shen_types::GroupId;
+use serde::Deserialize;
+
+use crate::error::PackError;
+use crate::pack::PackDir;
+use crate::table::{Row, Table};
+
+const MAP_EXCEL: &str = "ExcelBinOutput/TreasureMapExcelConfigData.json";
+const REGION_EXCEL: &str = "ExcelBinOutput/TreasureMapRegionExcelConfigData.json";
+const BONUS_REGION_EXCEL: &str = "ExcelBinOutput/TreasureMapBonusRegionExcelConfigData.json";
+const SOLUTION_EXCEL: &str = "ExcelBinOutput/BonusTreasureSolutionExcelConfigData.json";
+
+/// `TreasureMapExcelConfigData`, one row per activity.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TreasureMapRow {
+    pub activity_id: u32,
+    /// A `ReviseLevelGrowExcelConfigData` id.
+    pub spot_revise_level_id: u32,
+    pub unit_token_drop_id: u32,
+}
+
+impl Row for TreasureMapRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.activity_id
+    }
+}
+
+/// `TreasureMapRegionExcelConfigData`; tier `i` is `spot_num_list[i]` spots of `token_num_list[i]`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TreasureMapRegionRow {
+    pub id: u32,
+    pub group_list: Vec<GroupId>,
+    pub spot_num_list: Vec<u32>,
+    pub token_num_list: Vec<u32>,
+    pub misc_drop_id: u32,
+    /// Per tier, out of 10000.
+    pub misc_drop_prob_list: Vec<u32>,
+}
+
+impl Row for TreasureMapRegionRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `TreasureMapBonusRegionExcelConfigData`, one bonus spot group.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TreasureMapBonusRegionRow {
+    pub id: u32,
+    pub group_id: GroupId,
+}
+
+impl Row for TreasureMapBonusRegionRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `BonusTreasureSolutionExcelConfigData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BonusTreasureSolutionRow {
+    pub id: u32,
+    /// Scrambled in 7.2; AstaPS-Resource names it `solution`, with the same values.
+    #[serde(alias = "KCPNPIAELAH")]
+    pub solution: Vec<u32>,
+}
+
+impl Row for BonusTreasureSolutionRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct TreasureMapTables {
+    pub maps: Table<TreasureMapRow>,
+    pub regions: Table<TreasureMapRegionRow>,
+    pub bonus_regions: Table<TreasureMapBonusRegionRow>,
+    pub bonus_solutions: Table<BonusTreasureSolutionRow>,
+}
+
+impl TreasureMapTables {
+    pub(crate) fn load(pack: &PackDir, errors: &mut Vec<PackError>) -> Self {
+        Self {
+            maps: super::activity::table(pack, MAP_EXCEL, errors),
+            regions: super::activity::table(pack, REGION_EXCEL, errors),
+            bonus_regions: super::activity::table(pack, BONUS_REGION_EXCEL, errors),
+            bonus_solutions: super::activity::table(pack, SOLUTION_EXCEL, errors),
+        }
+    }
+
+    pub(crate) fn row_counts(&self) -> [usize; 4] {
+        [
+            self.maps.len(),
+            self.regions.len(),
+            self.bonus_regions.len(),
+            self.bonus_solutions.len(),
+        ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bonus_solution_reads_the_scrambled_solution_key() {
+        let json = r#"{"KCPNPIAELAH": [1, 0, 0, 1, 1, 0, 1, 0, 1], "id": 1,
+            "showImageHash": 9059363806081133466}"#;
+
+        let row: BonusTreasureSolutionRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.id, 1);
+        assert_eq!(row.solution, [1, 0, 0, 1, 1, 0, 1, 0, 1]);
+    }
+
+    #[test]
+    fn a_region_row_reads_its_groups_tiers_and_misc_drop() {
+        let json = r#"{"backupGroupList": [133220219], "groupList": [133220219, 133220220],
+            "id": 1, "miscDropId": 200020004, "miscDropProbList": [250, 2500, 7250],
+            "spotNumList": [3, 5, 8], "tokenNum": 60, "tokenNumList": [20, 8, 4]}"#;
+
+        let row: TreasureMapRegionRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.group_list, [GroupId(133220219), GroupId(133220220)]);
+        assert_eq!((row.spot_num_list, row.token_num_list), (vec![3, 5, 8], vec![20, 8, 4]));
+        assert_eq!(row.misc_drop_id, 200020004);
+        assert_eq!(row.misc_drop_prob_list, [250, 2500, 7250]);
+    }
+
+    #[test]
+    fn a_map_row_is_keyed_by_its_activity() {
+        let json = r#"{"activityId": 5011, "id": 1, "spotReviseLevelId": 8,
+            "unitTokenDropId": 200020003}"#;
+
+        let row: TreasureMapRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.key(), 5011);
+        assert_eq!((row.spot_revise_level_id, row.unit_token_drop_id), (8, 200020003));
+    }
+}
