@@ -962,6 +962,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   four-star up lists of most banners after 3.2, every rerun after 3.2 but the one AstaPS names, and
   any prefab for Vesna, Vodyanitsa and Mitya; one `GetGachaInfoRsp` per official banner window
   gives each.
+- [11-22-2026] (22:30:13) Avatars in `GachaPool` rows and `GachaBanner` up and display lists
+  are their `MATERIAL_AVATAR` card ids (`1036` for Chongyun), as official 3.4 `doGacha` adds the
+  pool item and sends it in `gacha_item`; a capture's `gacha_item.item_id` is the pool row's id as
+  it stands (063, `fix/feature-gacha-avatar-item-ids`).
 
 ### Battle pass seasons
 

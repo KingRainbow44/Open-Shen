@@ -31,6 +31,11 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     art, title and featured items.
   - [ ] **In-game:** on a pack with the script-written event rows, open `1289 289` (Nicole, a row
     with no four-star up list); the banner shows with Nicole featured and no four-star list.
+- `src/card.rs`: `AvatarCard`, `avatar_card` and `client_item`: an avatar pool item, as its
+  `MATERIAL_AVATAR` card id or a bare avatar id, resolved to the card the client is sent and the
+  avatar granted.
+  - [ ] **In-game:** on Beginners' Wish, make a ten-pull; every character it gives shows on its
+    result card, none as a blank card, and the history page lists the pulls.
 - `src/handlers.rs`: `GetGachaInfoReq` (`GachaInfo` with the `{schedule}`, `{type}` and `{banner}`
   url placeholders filled in), `GachaWishReq`, the open banner lookup, the times limit and
   `record_for` (a wish-2 banner refreshes the shared record against the open 301 schedule and

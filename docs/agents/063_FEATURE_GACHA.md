@@ -99,6 +99,7 @@ crates/open-shen-feature-gacha/
   src/types.rs       GachaType, Rarity, GachaItemType, PityKey
   src/banner.rs      Banner, BannerSet (built from overlay rows), BannerEntry, BannerCond,
                      BannerOverrides, BannerWindows, apply_banner_windows, open_at
+  src/card.rs        AvatarCard, avatar_card, client_item (avatar pool items as their cards)
   src/roll.rs        PityState, RollTables, roll_one, RollError (pure)
   src/state.rs       GachaState, GachaRecord
   src/wish.rs        do_gacha transaction, duplicate conversion, GachaItem building
@@ -452,7 +453,8 @@ handler:
 2. Roll `times` pulls on a clone of the record's pity, with
    `|n| world.resource_mut::<WorldRng>().below(n)`. A `RollError` answers `GACHA_INAVAILABLE` and
    logs `error!` naming the banner; nothing was paid yet.
-3. Apply: `pay`; then for each pull in order: for an avatar, `avatar::by_id` decides. Not owned:
+3. Apply: `pay`; then for each pull in order: for an avatar, the pool item resolves to its card
+   and avatar (below), then `avatar::by_id` decides. Not owned:
    `avatar::obtain`, and `is_gacha_item_new` is set. Owned: `item::grant` of
    `avatar::duplicate_item(pack, id, talent_count)`, shown as the transfer item: the
    constellation item, for a five-star at six constellations or more one Masterless Stella
@@ -475,6 +477,30 @@ handler:
    `transfer_items`, `token_item_list`, `is_gacha_item_new`), the new random, wish fields, costs,
    left times, daily times, and `make_win_50_50` true when any pull of the response is
    `Radiance`.
+
+Avatar ids on the wire (official 3.4 `doGacha`): a pool item is an item id, and for an avatar that
+is its `MATERIAL_AVATAR` card (Chongyun `1036`, whose one `itemUse` is `ITEM_USE_GAIN_AVATAR` with
+param `10000036`). Official adds the card with `addItem` and writes the same id to
+`gacha_item.item_id` and the record; `checkDbGachaConfig` looks display and up items up in the
+item tables too. The 7.2 client draws a blank card for a bare avatar id. `card.rs`:
+
+```rust
+pub(crate) struct AvatarCard { pub card: ItemId, pub avatar: AvatarId }
+/// A card id, or a bare avatar id an older overlay carries; `None` when either side is missing.
+pub(crate) fn avatar_card(data: &ResourcePack, item: ItemId) -> Option<AvatarCard>;
+/// The id the client is sent: an avatar's card, anything else unchanged.
+pub(crate) fn client_item(data: &ResourcePack, item: ItemId) -> ItemId;
+```
+
+A card resolves to the avatar of its `ITEM_USE_GAIN_AVATAR` param when that avatar exists. A bare
+avatar id resolves to its card with a blank initial level param (7.2's `3004` also gains Ayaka,
+at level 15), lowest id first. Both forms load during the overlay's migration: a pool avatar item
+that does not resolve drops its banner like an unknown item. A banner's up lists name items in
+its pool's form, so a banner whose pool and up lists mix forms is dropped (`UpOutsidePool`). The
+avatar is still obtained with `avatar::obtain`, not by granting the card, so duplicates keep the
+conversion above and no `AddNoGachaAvatarCardNotify` is sent, as official skips it for
+`ACTION_REASON_GACHA`. `client_item` maps `gacha_item`, the `AppendGachaRecords` items and the
+`GachaInfo` up and display lists.
 
 `GachaWishReq { gacha_schedule_id, item_id, gacha_type }` sets the wish on a banner with
 `wish_max > 0`; the item must be one of its S5 up items (`GACHA_WISH_INVALID_ITEM`), the same
@@ -611,7 +637,7 @@ last (020's request rule gives this).
 | `ConstValueExcelConfigData` `CONST_VALUE_RARE_GROWTH_PARAM` | excel, present: `["5", "225", "104300", "7016", "6", ""]` | 056 reads quality 5, item 104300 and six constellations from it; 225 and 7016 unread |
 | `Server/GachaTokenDrop` | none; Grasscutter hard-codes starglitter 221 and stardust 222 amounts; official keyed a drop id by item type alone | seeded, Curated from Grasscutter's amounts |
 | `GachaRestrictConfigData` | excel, present | not read (restrictions off) |
-| `MaterialExcelConfigData`, `WeaponExcelConfigData`, `AvatarExcelConfigData` | excel, present | rarity of pool items |
+| `MaterialExcelConfigData`, `WeaponExcelConfigData`, `AvatarExcelConfigData` | excel, present | rarity of pool items; the `MATERIAL_AVATAR` card of each avatar |
 
 Rates, pity values and token amounts are seeded in the pack repository from the published rates,
 with provenance marked fan-made, as the human approved ("Seed server overlay from fan-made data").
@@ -631,11 +657,11 @@ Overlay shapes (018 format; probabilities in ten-thousandths; a banner row has n
 { "id": 1001, "gachaType": "GACHA_TYPE_ACTIVITY_AVATAR", "sortId": 1000,
   "costItemId": 223, "costItemNum": 1, "tenCostItemId": 223, "tenCostItemNum": 10,
   "poolId": 1001, "probRuleId": 1, "gachaTimesLimit": 0, "wishMaxProgress": 0,
-  "up": [ { "rarity": "GACHA_ITEM_PARENT_S5", "prob": 5000, "items": [10000089] } ],
-  "displayUp4": [], "displayUp5": [10000089],
+  "up": [ { "rarity": "GACHA_ITEM_PARENT_S5", "prob": 5000, "items": [1089] } ],
+  "displayUp4": [], "displayUp5": [1089],
   "guarantees": [], "prefabPath": "", "previewPrefabPath": "", "titleTextmap": "",
   "recordUrl": "", "probUrl": "" }
-{ "poolId": 1001, "itemId": 10000089, "itemType": "GACHA_ITEM_AVATAR_S5", "weight": 1 }
+{ "poolId": 1001, "itemId": 1089, "itemType": "GACHA_ITEM_AVATAR_S5", "weight": 1 }
 { "id": 1, "rarities": [ { "key": "GACHA_ITEM_PARENT_S5", "base": 60, "start": 74, "inc": 600 } ],
   "itemTypes": [ { "key": "GACHA_ITEM_AVATAR_S5", "base": 10000, "start": 0, "inc": 0 } ],
   "radiance": { "chanceByStreak": [], "source": "Recovered" } }
@@ -742,6 +768,11 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `a_single_pull_on_the_beginner_banner_is_refused`,
   `alternating_character_event_and_wish_2_pulls_keep_the_shared_schedule`,
   `a_wish_2_pull_is_recorded_under_the_character_event_type`.
+- `card.rs`: `a_card_resolves_to_the_avatar_it_gains`,
+  `a_bare_avatar_id_resolves_to_its_levelless_card`, `a_weapon_id_is_sent_as_it_is`,
+  `an_avatar_id_pool_is_drawn_and_recorded_as_its_card`,
+  `a_card_pool_obtains_the_avatar_and_sends_the_card`,
+  `a_card_pool_duplicate_still_converts_to_the_constellation_item`.
 - `history.rs`: `get_authkey_pushes_one_issue_intent`,
   `an_issued_authkey_is_answered_with_the_request_fields_echoed`,
   `an_sdk_failure_answers_svr_error`.
@@ -825,6 +856,8 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   at world creation, on each player's `PlayerPhase::Spawned` and on every
   `ActivityChangedNotify`.
 - [x] 061's `TRIGGER_GACHA_NUM` leaf entry, so the wish's `GachaNum` report moves watchers.
+- [ ] Avatar pool items as `MATERIAL_AVATAR` cards: `card.rs`, both id forms load, the card on
+  the wire and in records; the pack repository's 7.2.0 overlay converted by a rerunnable script.
 - [ ] Chronicled wish: read `open_shen_proto::client_codes("v72")` family `gacha_type` into a
   `GachaType` variant once 009 records it, then accept its banners.
 - [x] Event banner rows in the pack repository for every prefab Grasscutter or AstaPS names
@@ -912,3 +945,12 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   the reload design, docs only. Agent picks: one row per prefab, schedule id 1000 plus the row,
   sort ids 10000, 9900 and 9800, rule `3`'s one-ramp flattening. In-game checks are unticked on
   the crate's `INDEX.md`.
+- [11-22-2026] (22:30:13) Live bug: `DoGachaRsp` sent Chongyun's avatar id `10000036` as
+  `gacha_item.item_id` and the 7.2 client drew a blank card. Official 3.4 pools hold the
+  `MATERIAL_AVATAR` card (`1036`), which `doGacha` adds and sends. `card.rs` resolves a pool item in
+  either form to its card and avatar; the card goes into `gacha_item`, the wish record and the
+  `GachaInfo` up and display lists, and the avatar is still obtained directly, so no
+  `AddNoGachaAvatarCardNotify` goes out. The pack repository's 7.2.0 overlay is converted on
+  branch `fix/gacha-avatar-cards` by a rerunnable script. Agent picks: a bare avatar id takes its
+  card with a blank initial level, lowest id first; a banner mixing the two forms between pool and
+  up lists is dropped. In-game check unticked on the crate's `INDEX.md`.
