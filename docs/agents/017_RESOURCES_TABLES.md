@@ -1511,3 +1511,8 @@ In-game checks:
 - [11-22-2026] (17:47:19) `AvatarExtraLevelExcelConfigData` loaded for 056 as
   `AvatarTables.extra_levels` (`AvatarExtraLevelRow`: `fromLevel` the key, `toLevel`,
   `costItems`), with a fixture file and the real pack's two rows pinned in `tests/load.rs`.
+- [11-22-2026] (19:08:34) Design and build, for 062's vintage camps
+  (`feat/feature-activity-kind-bundles`): `ActivityTables` gains `vintage_camps`
+  (`VintageCampRow`, `ActivityVintageCampChallengeExcelConfigData`: `id`, `groupBundleId`,
+  `openDay`, `openOrder`, `openStageId`, all named in 7.2), optional like the rest of the area.
+  Test: the real pack's 15 camps (camp 6 on bundle 20160112, stage 2, order 1, day 4).

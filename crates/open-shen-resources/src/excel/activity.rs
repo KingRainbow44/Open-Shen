@@ -24,6 +24,7 @@ const COIN_COLLECT_SKILL_EXCEL: &str = "ExcelBinOutput/CoinCollectSkillExcelConf
 const INSTABLE_SPRAY_BUFF_EXCEL: &str = "ExcelBinOutput/InstableSprayBuffExcelConfigData.json";
 const EXPEDITION_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ExpeditionChallengeExcelConfigData.json";
 const VINTAGE_PRESENT_EXCEL: &str = "ExcelBinOutput/ActivityVintagePresentExcelConfigData.json";
+const VINTAGE_CAMP_EXCEL: &str = "ExcelBinOutput/ActivityVintageCampChallengeExcelConfigData.json";
 const LUMINANCE_STAGE_EXCEL: &str =
     "ExcelBinOutput/LuminanceStoneChallengeStageExcelConfigData.json";
 const MIST_TRIAL_LEVEL_EXCEL: &str =
@@ -459,6 +460,26 @@ impl Row for VintagePresentRow {
     }
 }
 
+/// `ActivityVintageCampChallengeExcelConfigData`, one camp of the vintage activity's challenges.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VintageCampRow {
+    pub id: u32,
+    pub group_bundle_id: u32,
+    pub open_day: u32,
+    /// The camp's level within its stage, from 1.
+    pub open_order: u32,
+    pub open_stage_id: u32,
+}
+
+impl Row for VintageCampRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `LuminanceStoneChallengeStageExcelConfigData`, one stage of the luminance stone track.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -510,6 +531,7 @@ pub struct ActivityTables {
     pub instable_spray_buffs: Table<InstableSprayBuffRow>,
     pub expedition_challenges: Table<ExpeditionChallengeRow>,
     pub vintage_presents: Table<VintagePresentRow>,
+    pub vintage_camps: Table<VintageCampRow>,
     pub luminance_stages: Table<LuminanceStageRow>,
     pub mist_trial_levels: Table<ActivityMistTrialLevelRow>,
     pub effigy: EffigyTables,
@@ -533,6 +555,7 @@ impl ActivityTables {
             instable_spray_buffs: table(pack, INSTABLE_SPRAY_BUFF_EXCEL, &mut errors),
             expedition_challenges: table(pack, EXPEDITION_CHALLENGE_EXCEL, &mut errors),
             vintage_presents: table(pack, VINTAGE_PRESENT_EXCEL, &mut errors),
+            vintage_camps: table(pack, VINTAGE_CAMP_EXCEL, &mut errors),
             luminance_stages: table(pack, LUMINANCE_STAGE_EXCEL, &mut errors),
             mist_trial_levels: table(pack, MIST_TRIAL_LEVEL_EXCEL, &mut errors),
             effigy: EffigyTables::load(pack, &mut errors),
@@ -560,6 +583,7 @@ impl ActivityTables {
             self.instable_spray_buffs.len(),
             self.expedition_challenges.len(),
             self.vintage_presents.len(),
+            self.vintage_camps.len(),
             self.luminance_stages.len(),
             self.mist_trial_levels.len(),
         ];
