@@ -191,6 +191,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
     official(QuestContentType::DestroyGadget, group::destroy_gadget, None),
     official(QuestContentType::NickName, player::nick_name, None),
     official(QuestContentType::WorktopSelect, group::worktop_select, None),
+    official(
+        QuestContentType::SealBattleResult,
+        group::seal_battle_result,
+        None,
+    ),
     official(QuestContentType::EnterRoom, scene::enter_room, None),
     official(
         QuestContentType::GameTimeTick,
@@ -277,6 +282,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
     ),
     official(QuestContentType::UseItem, items::use_item, None),
     official(
+        QuestContentType::EnterMyHomeWorld,
+        scene::enter_my_home_world,
+        None,
+    ),
+    official(
         QuestContentType::EnterMyWorldScene,
         scene::enter_my_world_scene,
         None,
@@ -301,6 +311,7 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         quest::quest_state_not_equal,
         Some(quest::quest_state_not_equal_now),
     ),
+    official(QuestContentType::UseWidget, items::use_widget, None),
     official(
         QuestContentType::SceneLevelTagEq,
         scene::scene_level_tag_eq,
