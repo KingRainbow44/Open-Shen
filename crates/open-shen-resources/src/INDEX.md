@@ -226,7 +226,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
 - `excel/group_link.rs`: 069's `GroupLinksBundleRow` (`GroupLinkRewardType`, the server-only
-  `isDefaultActivate` false when absent) and `GroupLinksBundleRewardRow` (`dropID`).
+  `isDefaultActivate` false unless `server/group_link_default.rs` sets it) and
+  `GroupLinksBundleRewardRow` (`dropID`).
 - `excel/hide_and_seek.rs`: 062's and 051's `HideAndSeekTables` (map, skill and basic rows,
   `HideAndSeekCamp`, `HideAndSeekSlot`, the server-only gallery index), `basic_of_activity` and
   `default_skill` (official `getDefaultSkillConfigId`).
@@ -385,6 +386,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.
+- `server/group_link_default.rs`: The optional `Server/GroupLinksBundleDefault.json` overlay
+  (`bundleId`, `isDefaultActivate`), written onto the group link bundle rows; a bundle the excel
+  lacks, or one listed twice, fails the load.
+  - [ ] **In-game:** on a pack whose overlay sets `isDefaultActivate` true for a bundle an open
+    activity registers, log in and reach that activity's area; the bundle shows active on the map
+    at once, with no group script activating it first.
 - `server/quest_accept.rs`: `AcceptData` and `OverlaySource` (`Curated` seen in game or
   maintainer-confirmed, `Inferred` hand-written and unchecked), the optional
   `Server/QuestAccept.json` overlay of accept conds, begin execs, gain items (`{"itemId",
