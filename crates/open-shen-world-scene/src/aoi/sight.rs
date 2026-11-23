@@ -6,6 +6,9 @@ use open_shen_types::{EntityId, Vec2, Vec3};
 use crate::aoi::cell::{Cell, CellRect, cell_of};
 use crate::aoi::vision::{Visibility, VisionLevel, VisionSpec, VisionTable};
 
+/// Official `lobby_room_id`: room 0 is placed here, so the client's room 1 shares it.
+pub const LOBBY_ROOM: u32 = 1;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SightMode {
     Grid,
@@ -52,7 +55,7 @@ enum SightIndex {
         /// None without a `VisionTable`: ranged entities are then never seen.
         levels: Option<Box<[LevelGrid; 6]>>,
     },
-    /// Room 0 holds everything not moved yet; `room_of` covers unlisted entities too.
+    /// The lobby holds everything not moved yet; `room_of` covers unlisted entities too.
     Room {
         rooms: HashMap<u32, Vec<Entity>>,
         room_of: HashMap<Entity, u32>,
@@ -174,6 +177,7 @@ impl SceneSight {
         let SightIndex::Room { room_of, .. } = &mut self.index else {
             return None;
         };
+        let room = lobby_or(room);
         room_of.insert(entity, room);
         let placement = *self.placed.get(&entity)?;
         let Slot::Room(old) = placement.at else {
@@ -208,7 +212,7 @@ impl SceneSight {
             }
             SightIndex::Grid { levels: None, .. } => Slot::Unplaced,
             SightIndex::Room { rooms, room_of } => {
-                let room = room_of.get(&entity).copied().unwrap_or(0);
+                let room = room_of.get(&entity).copied().unwrap_or(LOBBY_ROOM);
                 rooms.entry(room).or_default().push(entity);
                 Slot::Room(room)
             }
@@ -266,7 +270,7 @@ impl SceneSight {
                 Eye::Grid { cells }
             }
             SightIndex::Room { room_of, .. } => {
-                Eye::Room(room_of.get(&entity).copied().unwrap_or(0))
+                Eye::Room(room_of.get(&entity).copied().unwrap_or(LOBBY_ROOM))
             }
         }
     }
@@ -338,6 +342,10 @@ impl SceneSight {
 
 fn level_cell(levels: &[LevelGrid; 6], origin: Vec2, level: VisionLevel, pos: Vec3) -> Cell {
     cell_of(pos, origin, levels[level.index()].spec.grid_width_m)
+}
+
+fn lobby_or(room: u32) -> u32 {
+    if room == 0 { LOBBY_ROOM } else { room }
 }
 
 fn unlist(list: &mut Vec<Entity>, entity: Entity) {
@@ -484,12 +492,12 @@ mod tests {
         );
         assert_eq!(
             sight.move_room(lamp, 2),
-            Some((Slot::Room(0), Slot::Room(2)))
+            Some((Slot::Room(LOBBY_ROOM), Slot::Room(2)))
         );
         assert_eq!(sight.move_room(lamp, 2), None);
 
         let hall = sight.eye(avatar, at(0.0, 0.0));
-        assert_eq!(hall, Eye::Room(0));
+        assert_eq!(hall, Eye::Room(LOBBY_ROOM));
         assert_eq!(sight.candidates(Some(&hall)), [chair, guest, avatar]);
         assert_eq!(sight.move_room(avatar, 2), None);
         let study = sight.eye(avatar, at(0.0, 0.0));
@@ -509,7 +517,27 @@ mod tests {
 
         sight.remove(avatar);
         sight.place(avatar, id(1), Visibility::Always, at(0.0, 0.0));
-        assert_eq!(sight.eye(avatar, at(0.0, 0.0)), Eye::Room(0));
+        assert_eq!(sight.eye(avatar, at(0.0, 0.0)), Eye::Room(LOBBY_ROOM));
+    }
+
+    #[test]
+    fn room_zero_and_room_one_are_both_the_lobby() {
+        let mut sight = SceneSight::new(SightMode::Room, Vec2::default(), None);
+        let [avatar, lyre, stool] = entities(3)[..] else {
+            unreachable!()
+        };
+        let range = Visibility::Range(VisionLevel::Normal);
+        sight.place(avatar, id(1), Visibility::Always, at(0.0, 0.0));
+        sight.place(lyre, id(2), range, at(0.0, 5.0));
+        sight.place(stool, id(3), range, at(0.0, 5.0));
+
+        assert_eq!(sight.move_room(lyre, LOBBY_ROOM), None);
+        assert_eq!(sight.move_room(stool, 0), None);
+        assert_eq!(sight.placement(stool).unwrap().at, Slot::Room(LOBBY_ROOM));
+
+        let lobby = sight.eye(avatar, at(0.0, 0.0));
+        assert_eq!(lobby, Eye::Room(LOBBY_ROOM));
+        assert_eq!(sight.candidates(Some(&lobby)), [lyre, stool, avatar]);
     }
 
     #[test]

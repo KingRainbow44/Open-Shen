@@ -42,12 +42,12 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     avatar walks out of 25003 but stays in 25002.
 - `src/aoi/mod.rs`: Sight module list and re-exports.
 - `src/aoi/sight.rs`: `SceneSight` (a grid per vision level, or rooms), `Eye`, `Slot`,
-  `Placement`, `candidates`.
+  `Placement`, `candidates`, `LOBBY_ROOM` (official `lobby_room_id`: room 0 is room 1).
   - [ ] **In-game:** enter a room scene (a house interior reached through its door); everything
     in the room is present at once, and leaving restores the outside world.
 - `src/aoi/system.rs`: `update_sight` (10 Hz), `viewers_of`, `activate_view`, `reset_view` (one
   `VISION_MISS` disappear of the whole view, then the exit hooks), `set_visibility`, `move_room`,
-  spawn and despawn placement, `AoiStats`, the `EntityMoveRoomNotify` handler.
+  spawn and despawn placement, `AoiStats`, the `EntityMoveRoomNotify` handler (room 0 ignored).
   - [ ] **In-game:** teleport away from a spawned investigate point and back; only one Investigate
     prompt shows and F opens it.
   - [ ] **In-game:** walk from Mondstadt city gate to Windrise and back; trees, chests and
@@ -216,7 +216,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/lib.rs`: Module list, `PLUGIN` and `BIG_WORLD_MAIN_SCENE`.
 - `src/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s location
   broadcast and its world and scene builders.
-- `src/movement.rs`: Entity move, sync transform and forced position handlers, `place_player`,
+- `src/movement.rs`: Entity move, sync transform and forced position handlers, the
+  `EntityForceSyncReq` handler (official `onEntityForceSyncReq`, current avatar only: its motion,
+  then its room in a room scene), `place_player`,
   `set_last_valid` (the script `UpdatePlayerValidPos` checks),
   bounds and speed drag-backs, the official speed check (`MoveType`, `speed_step`,
   `SpeedSamples`, `over_limit`), `valid_pos` and `valid_rot` (official `isPosValid` and
@@ -230,6 +232,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** with `enforce = true` and a pack whose `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`
     limits are 1, sprint; the avatar snaps back to where it stood, and walking slowly afterwards
     is accepted with no second snap.
+  - [ ] **In-game:** in quest 370 step 37005, walk into room 100402 of scene 1004; the lyre gadget
+    the client creates there (70300059) stays, and the gate log shows `EntityForceSyncRsp` with
+    retcode 0 and no `SceneEntityDisappearNotify` for it.
 - `src/peer.rs`: `Peer`, `Peers`, `assign_peer`, `release_peer`, `host_peer`, `peer_of`.
 - `src/persist.rs`: `PRESENCE` and `OWNED_WORLD` persist entries; a transient dungeon's tag ops
   are never saved.

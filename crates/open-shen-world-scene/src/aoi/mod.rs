@@ -22,7 +22,7 @@ pub use group_vision::{
     holds_group_vision_type, reset_group_vision_types, set_group_vision_types,
     set_region_group_vision,
 };
-pub use sight::{Eye, Placement, SceneSight, SightMode, Slot};
+pub use sight::{Eye, LOBBY_ROOM, Placement, SceneSight, SightMode, Slot};
 pub use system::{
     AoiStats, activate_view, move_room, reset_view, set_visibility, update_sight, viewers_of,
 };
