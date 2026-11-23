@@ -61,6 +61,7 @@ impl ActivityKind {
 /// Designed kinds of this crate; a plan that designs one adds its module and its entry here.
 pub(crate) const KINDS: &[ActivityKind] = &[
     crate::channeller_slab::KIND,
+    crate::char_amusement::KIND,
     crate::expedition::KIND,
     crate::find_hilichurl::KIND,
     crate::fungus_fighter::KIND,

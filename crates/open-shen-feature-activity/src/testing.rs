@@ -164,6 +164,10 @@ pub(crate) const V2_SKILL: u32 = 11;
 pub(crate) const V2_NORMAL_DUNGEON: DungeonId = DungeonId(4052);
 pub(crate) const V2_CHALLENGE_DUNGEON: DungeonId = DungeonId(4048);
 pub(crate) const V2_REVISE_LEVEL: u32 = 38;
+pub(crate) const V2_ROOM_GALLERY: u32 = 29_015;
+/// `EFFIGY_V2`'s finish room watchers on `V2_ROOM_GALLERY`, from difficulty 0 and from `HARD`.
+pub(crate) const V2_ROOM_WATCHER: u32 = 1_510_701;
+pub(crate) const V2_HARD_ROOM_WATCHER: u32 = 1_510_705;
 /// Day 1, primer in `LOOP_DUNGEON`; picks `SLAB_LIMIT`, `SLAB_CONFIG_A` and `SLAB_CONFIG_B`.
 pub(crate) const LOOP_INDEX: u32 = 5;
 /// Day 3.
@@ -185,6 +189,8 @@ pub(crate) const STRAY_AMUSEMENT_STAGE: u32 = 6;
 /// Its first level lends no trial avatar.
 pub(crate) const NO_TRIAL_AMUSEMENT_STAGE: u32 = 7;
 pub(crate) const AMUSEMENT_DUNGEON: DungeonId = DungeonId(5311);
+/// `AMUSEMENT`'s finish stage watcher on `AMUSEMENT_STAGE`.
+pub(crate) const AMUSEMENT_WATCHER: u32 = 1_509_901;
 /// Stage 2's first camp, open on day 3.
 pub(crate) const CAMP_GROUP: GroupId = GroupId(133_103_293);
 pub(crate) const CAMP_REWARD: RewardId = RewardId(3_031_008);
@@ -401,6 +407,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
     };
     let accumulable = WatcherTriggerType::ExhibitionAccumulableValue;
     let settle = WatcherTriggerType::ExhibitionReplaceableValueSettleNum;
+    let stage = WatcherTriggerType::CharAmusementFinishStageId;
+    let room = WatcherTriggerType::EffigyChallengeV2FinishRoom;
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
@@ -410,6 +418,9 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(SUMMER_ACCUMULATE, accumulable, [SUMMER_VALUE, 0], 3),
         exhibition_watcher(SUMMER_SETTLE, settle, [SUMMER_RUN, 10], 2),
         exhibition_watcher(SUMMER_NURSERY, accumulable, [NURSERY_LEVEL, 0], 5),
+        exhibition_watcher(AMUSEMENT_WATCHER, stage, [AMUSEMENT_STAGE, 0], 1),
+        exhibition_watcher(V2_ROOM_WATCHER, room, [V2_ROOM_GALLERY, 0], 1),
+        exhibition_watcher(V2_HARD_ROOM_WATCHER, room, [V2_ROOM_GALLERY, HARD], 1),
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
@@ -486,14 +497,26 @@ pub(crate) fn activity_tables() -> ActivityTables {
         cond_group,
         ..kind(activity_id, activity_type)
     };
+    let with_watchers = |activity_id, activity_type, watchers| NewActivityRow {
+        watchers,
+        ..kind(activity_id, activity_type)
+    };
     let activities = vec![
         banner,
         other,
         summer,
         kind(EFFIGY, NewActivityType::Effigy),
-        kind(EFFIGY_V2, NewActivityType::EffigyChallengeV2),
+        with_watchers(
+            EFFIGY_V2,
+            NewActivityType::EffigyChallengeV2,
+            vec![V2_ROOM_WATCHER, V2_HARD_ROOM_WATCHER],
+        ),
         kind(SLAB, NewActivityType::ChannelerSlab),
-        kind(AMUSEMENT, NewActivityType::CharAmusement),
+        with_watchers(
+            AMUSEMENT,
+            NewActivityType::CharAmusement,
+            vec![AMUSEMENT_WATCHER],
+        ),
         kind(EXPEDITION, NewActivityType::Expedition),
         kind(LANTERN, NewActivityType::SeaLamp24),
         kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
