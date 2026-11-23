@@ -14,7 +14,7 @@ use std::time::Duration;
 use open_shen_bootstrap::{HttpServeError, HttpService, serve_http};
 use open_shen_crypto::PasswordKey;
 use open_shen_data::{DataError, Store};
-use open_shen_resources::LoadError;
+use open_shen_resources::{Area, LoadError, ResourcePack, ResourcesConfig};
 use open_shen_transport::{Broker, BrokerError, LoadReport, Presence, PresenceEvent, Region};
 use serde_json::Value;
 use tokio::sync::watch;
@@ -26,8 +26,9 @@ use crate::accounts::{Accounts, run_sweep};
 use crate::audit::Audit;
 use crate::broker::{ListenerEnded, Sdk};
 use crate::config::{PasswordTransport, load_password_key};
-use crate::http::gacha::{HistoryPage, page_override};
-use crate::http::price_tier::load_tiers;
+use crate::http::gacha::{self, HistoryPage, page_override};
+use crate::http::gacha_details::{self, DetailsPage};
+use crate::http::price_tier::pack_tiers;
 use crate::http::register::Register;
 use crate::http::turnstile::{SITEVERIFY_URL, Turnstile};
 use crate::http::{SdkState, StateError};
@@ -74,10 +75,22 @@ pub async fn start(
         audit: Audit::new(store, config.audit_keep_days),
     };
     let accounts = services.accounts.clone();
-    let page = page_override(config.static_dir.as_deref()).map_err(StateError::from)?;
+    let pack = load_pack(config.pack_path.clone()).await?;
+    let static_dir = config.static_dir.as_deref();
+    let page = page_override(static_dir, gacha::PAGE_FILE).map_err(StateError::from)?;
     let days = config.gacha_history_days;
-    let history = HistoryPage::new(accounts.clone(), broker.clone(), days, page.as_deref());
-    let tiers = price_tiers(config.pack_path.clone()).await?;
+    let history = HistoryPage::new(
+        accounts.clone(),
+        broker.clone(),
+        days,
+        pack.clone(),
+        page.as_deref(),
+    );
+    let page = page_override(static_dir, gacha_details::PAGE_FILE).map_err(StateError::from)?;
+    let details = DetailsPage::new(pack.clone(), page.as_deref());
+    let tiers = pack
+        .as_deref()
+        .map_or_else(|| Value::Array(Vec::new()), pack_tiers);
     let shared = Arc::new(config.clone());
     let state = SdkState::load(shared, accounts, key.as_deref(), client, &tiers)?;
     let served = broker::serve(&broker, services.clone(), stopping.clone()).await?;
@@ -110,7 +123,8 @@ pub async fn start(
         router: register
             .router()
             .merge(http::router(state))
-            .merge(history.router()),
+            .merge(history.router())
+            .merge(details.router()),
         background,
     })
 }
@@ -151,18 +165,27 @@ async fn join_all(
     first
 }
 
-/// `[]` without a pack, so the mall lists no recharge product.
-async fn price_tiers(pack_path: Option<PathBuf>) -> Result<Value, SdkError> {
+/// The wish pages' names and rows and the mall's price tiers; `None` without `pack_path`.
+async fn load_pack(pack_path: Option<PathBuf>) -> Result<Option<Arc<ResourcePack>>, SdkError> {
     let Some(pack_path) = pack_path else {
-        return Ok(Value::Array(Vec::new()));
+        return Ok(None);
     };
 
-    let load = tokio::task::spawn_blocking(move || load_tiers(pack_path));
+    let areas = [
+        Area::Names,
+        Area::Avatar,
+        Area::Weapon,
+        Area::Item,
+        Area::Gacha,
+        Area::Shop,
+    ];
+    let config = ResourcesConfig { path: pack_path };
+    let load = tokio::task::spawn_blocking(move || ResourcePack::load(&config, &areas));
     // Nothing aborts the load, so a join error is a panic.
-    let tiers = load
+    let pack = load
         .await
         .unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()))?;
-    Ok(tiers)
+    Ok(Some(Arc::new(pack)))
 }
 
 /// Required under the rsa transport; under `rsa_or_plain` a missing key only refuses RSA logins.
