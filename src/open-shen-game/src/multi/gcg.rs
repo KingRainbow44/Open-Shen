@@ -11,7 +11,7 @@ use open_shen_feature_gcg::intent::{
     AskDuel, BackToDuel, CreateDuel, ForwardDuelInit, ForwardDuelOperation, GiveUpDuel,
     LeaveDungeon,
 };
-use open_shen_feature_gcg::model::{GameId, GcgCardId};
+use open_shen_feature_gcg::model::{GameId, GcgActiveDuel, GcgCardId};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{GCGAskDuelRsp, GCGGameBriefData, GCGGameBriefDataNotify};
 use open_shen_protobuf::Message;
@@ -167,15 +167,25 @@ fn ask_duel(world: &mut World, intent: AskDuel) {
         duel_id,
         &multi::GCG_DUEL_ASK,
         request,
-        move |world, reply| {
-            let (answer, retcode) = ask_answer(reply);
-            duel::on_ask_reply(world, uid, answer);
-            if retcode == Retcode::GCG_BACK_DUEL_NO_GAME {
-                duel::on_back_reply(world, uid, retcode);
-                push_intent(world, LeaveDungeon { uid });
-            }
-        },
+        move |world, reply| ask_replied(world, intent, reply),
     );
+}
+
+/// The queued ask is always answered; only a reply for the duel still played may end it.
+fn ask_replied(world: &mut World, intent: AskDuel, reply: Result<GcgAskDuelRsp, String>) {
+    let AskDuel {
+        uid,
+        duel_id,
+        verify_code,
+    } = intent;
+    let (answer, retcode) = ask_answer(reply);
+    let current = is_current(world, uid, duel_id, verify_code);
+    duel::on_ask_reply(world, uid, answer);
+
+    if retcode == Retcode::GCG_BACK_DUEL_NO_GAME && current {
+        duel::on_back_reply(world, uid, retcode);
+        push_intent(world, LeaveDungeon { uid });
+    }
 }
 
 fn back_to_duel(world: &mut World, intent: BackToDuel) {
@@ -197,11 +207,23 @@ fn back_to_duel(world: &mut World, intent: BackToDuel) {
         duel_id,
         &multi::GCG_DUEL_BACK,
         request,
-        move |world, reply| {
-            let retcode = answered(reply.map(|rsp| rsp.retcode), duel_id);
-            duel::on_back_reply(world, uid, retcode);
-        },
+        move |world, reply| back_replied(world, intent, reply.map(|rsp| rsp.retcode)),
     );
+}
+
+/// A finished room still answers `SUCC` in its linger, though its settle ended the duel here.
+fn back_replied(world: &mut World, intent: BackToDuel, reply: Result<i32, String>) {
+    let BackToDuel {
+        uid,
+        duel_id,
+        verify_code,
+    } = intent;
+    let retcode = answered(reply, duel_id);
+    if !is_current(world, uid, duel_id, verify_code) {
+        return debug!("back to duel {duel_id} of {uid} answered after it ended, dropped");
+    }
+
+    duel::on_back_reply(world, uid, retcode);
 }
 
 /// Multi settles a duel it ends; one it no longer holds is only forgotten here.
@@ -224,13 +246,31 @@ fn give_up_duel(world: &mut World, intent: GiveUpDuel) {
         duel_id,
         &multi::GCG_DUEL_GIVE_UP,
         request,
-        move |world, reply| {
-            let retcode = answered(reply.map(|rsp| rsp.retcode), duel_id);
-            if retcode == Retcode::GCG_BACK_DUEL_NO_GAME {
-                duel::on_back_reply(world, uid, retcode);
-            }
-        },
+        move |world, reply| give_up_replied(world, intent, reply.map(|rsp| rsp.retcode)),
     );
+}
+
+fn give_up_replied(world: &mut World, intent: GiveUpDuel, reply: Result<i32, String>) {
+    let GiveUpDuel {
+        uid,
+        duel_id,
+        verify_code,
+    } = intent;
+    let retcode = answered(reply, duel_id);
+    if retcode == Retcode::GCG_BACK_DUEL_NO_GAME && is_current(world, uid, duel_id, verify_code) {
+        duel::on_back_reply(world, uid, retcode);
+    }
+}
+
+/// A reply for a duel the player has since settled, or left for a newer one, is stale.
+fn is_current(world: &World, uid: Uid, duel_id: u32, verify_code: u32) -> bool {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return false;
+    };
+
+    world
+        .get::<GcgActiveDuel>(player)
+        .is_some_and(|active| active.duel_id == duel_id && active.verify_code == verify_code)
 }
 
 /// The settle screen's exit, run as the client's own dungeon quit.
@@ -475,8 +515,9 @@ fn stats_of(stats: &GcgDuelStats) -> DuelStats {
 mod tests {
     use std::collections::BTreeMap;
 
+    use open_shen_ecs::prelude::{SignalQueue, spawn_player};
     use open_shen_feature_gcg::duel::DuelProfile;
-    use open_shen_feature_gcg::model::{BusinessType, GcgDeck};
+    use open_shen_feature_gcg::model::{BusinessType, GcgDeck, GcgDuelLink};
     use open_shen_proto::game::{GCGHeartBeatNotify, GCGOperationReq};
     use open_shen_transport::proto::GcgOperationAnswer;
     use open_shen_types::{DungeonId, PointId};
@@ -676,6 +717,123 @@ mod tests {
 
         assert_eq!(retcode, Retcode::SUCC);
         assert_eq!(GCGAskDuelRsp::try_from(packet).unwrap(), board);
+    }
+
+    const PLAYER: Uid = Uid(100);
+
+    fn playing(duel_id: u32, verify_code: u32) -> (World, Entity) {
+        let mut world = World::new();
+        world.init_resource::<SignalQueue>();
+        let player = spawn_player(&mut world, PLAYER).unwrap();
+        let active = GcgActiveDuel {
+            duel_id,
+            verify_code,
+            business: BusinessType::BossChallenge,
+            game_id: GameId(30101),
+            custom_params: Vec::new(),
+        };
+        world.entity_mut(player).insert(active);
+
+        (world, player)
+    }
+
+    fn back(duel_id: u32, verify_code: u32) -> BackToDuel {
+        BackToDuel {
+            uid: PLAYER,
+            duel_id,
+            verify_code,
+        }
+    }
+
+    fn no_game_ask() -> Result<GcgAskDuelRsp, String> {
+        Ok(GcgAskDuelRsp {
+            retcode: Retcode::GCG_BACK_DUEL_NO_GAME.0,
+            ..GcgAskDuelRsp::default()
+        })
+    }
+
+    fn duel_of(world: &World, player: Entity) -> Option<(u32, u32)> {
+        let active = world.get::<GcgActiveDuel>(player)?;
+        Some((active.duel_id, active.verify_code))
+    }
+
+    #[test]
+    fn a_back_answered_for_the_duel_played_rejoins_its_table() {
+        let (mut world, player) = playing(9, 4);
+
+        back_replied(&mut world, back(9, 4), Ok(Retcode::SUCC.0));
+
+        assert!(world.get::<GcgDuelLink>(player).is_some());
+        assert!(!world.resource::<SignalQueue>().is_empty());
+    }
+
+    #[test]
+    fn a_back_answered_after_its_duel_ended_rejoins_nothing() {
+        let (mut world, player) = playing(10, 6);
+        world.entity_mut(player).remove::<GcgActiveDuel>();
+
+        back_replied(&mut world, back(9, 4), Ok(Retcode::SUCC.0));
+
+        assert!(world.get::<GcgDuelLink>(player).is_none());
+        assert!(world.resource::<SignalQueue>().is_empty());
+    }
+
+    #[test]
+    fn a_back_for_another_verify_code_is_stale() {
+        let (mut world, player) = playing(9, 5);
+
+        back_replied(&mut world, back(9, 4), Ok(Retcode::SUCC.0));
+
+        assert!(world.get::<GcgDuelLink>(player).is_none());
+        assert!(world.resource::<SignalQueue>().is_empty());
+    }
+
+    #[test]
+    fn a_no_game_ask_for_the_duel_played_forgets_it_and_leaves_the_table() {
+        let (mut world, player) = playing(9, 4);
+        let ask = AskDuel {
+            uid: PLAYER,
+            duel_id: 9,
+            verify_code: 4,
+        };
+
+        ask_replied(&mut world, ask, no_game_ask());
+
+        assert_eq!(duel_of(&world, player), None);
+        assert!(!world.resource::<SignalQueue>().is_empty());
+    }
+
+    #[test]
+    fn a_late_no_game_ask_keeps_the_newer_duel_and_its_table() {
+        let (mut world, player) = playing(10, 6);
+        let ask = AskDuel {
+            uid: PLAYER,
+            duel_id: 9,
+            verify_code: 4,
+        };
+
+        ask_replied(&mut world, ask, no_game_ask());
+
+        assert_eq!(duel_of(&world, player), Some((10, 6)));
+        assert!(world.resource::<SignalQueue>().is_empty());
+    }
+
+    #[test]
+    fn a_no_game_give_up_forgets_only_the_duel_it_was_for() {
+        let give_up = GiveUpDuel {
+            uid: PLAYER,
+            duel_id: 9,
+            verify_code: 4,
+        };
+        let no_game = Ok(Retcode::GCG_BACK_DUEL_NO_GAME.0);
+
+        let (mut newer, player) = playing(10, 6);
+        give_up_replied(&mut newer, give_up, no_game.clone());
+        assert_eq!(duel_of(&newer, player), Some((10, 6)));
+
+        let (mut same, player) = playing(9, 4);
+        give_up_replied(&mut same, give_up, no_game);
+        assert_eq!(duel_of(&same, player), None);
     }
 
     #[test]
