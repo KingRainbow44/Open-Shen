@@ -876,7 +876,8 @@ pub struct ItemCooldowns(BTreeMap<u32, UnixMillis>);   // cd group to ready time
   `checkSubItemBatch` on the materials, then on the equipment guids; pay both with `DESTROY_MATERIAL`; then each summed return, in item id order,
   through `checkAddItem` with `DESTROY_MATERIAL` and the exceed notify off, granted whole when it
   passes, else through `addMaterialBatchWithStackLimit`. The response lists each returned id and
-  count with a non-zero count. In 7.2 no material row carries return lists, so destroying a
+  count with a non-zero count; a return whose add fails, such as an id no table holds, is left
+  out. In 7.2 no material row carries return lists, so destroying a
   material returns nothing; weapons and artifacts do. Built in `src/item/destroy.rs` on 017's
   `DestroyRule` and return lists.
 - `McoinExchangeHcoinReq`: Genesis to Primogem one to one, reason `MCOIN_EXCHANGE_HCOIN`.
@@ -1674,3 +1675,7 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   currency, a furniture or a use-on-gain material answers `FAIL`, as official's failed
   `findItemInPack` for items outside the pack. In-game checks recorded unticked in
   `src/item/INDEX.md`, not run.
+- [11-22-2026] (19:34:19) Review fixes on `feat/player-core-destroy-material`: a return id no
+  table holds is left out of `DestroyMaterialRsp`, as official `returnMaterial` lists only a
+  successful add (test seen failing first); a test destroys an artifact for Mora, and an unticked
+  in-game check destroys the one-star artifact 51110 for 420 Mora.
