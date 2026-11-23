@@ -2072,3 +2072,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     info's block id 3). The save's 9733 also comes from the block set check (052).
   - Regenerating again reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
     change; left out of the commits. Gap summary: 1335 of 1782 base commands have a 7.2 cmd id.
+- [11-23-2026] (16:45:00) `fix/world-home-batch7-follow-ups`, from the in-game lead's runtime
+  capture: the 7.2 client sends the ascension limit page's Masterless Stella Fortuna confirm as
+  cmd 3595 (`385a60be80808090a1f8fa05`: the row's from-level 90 at 7, the avatar guid at 12), a
+  class the version dump lacks. `AvatarExtraLevelUpgradeReq` moves from 25701 to 3595 with
+  `avatar_guid` 12; the from-level has no base field and stays unmapped. 25701, the dump's
+  `AvatarExpeditionGetRewardReq`, is a request of the avatar star-up page whose name is
+  unrecovered, so it is now unmapped. Golden test from the captured bytes. Gap summary unchanged:
+  1335 of 1782 base commands have a 7.2 cmd id.

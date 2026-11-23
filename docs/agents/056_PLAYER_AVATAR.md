@@ -1946,3 +1946,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   starts each entry with the official checks (`start_all`), as designed under Expeditions. The
   three new tests failed on `todo!()` stubs first, then pass; the golden test failed before the
   regeneration. The in-game check stays unticked.
+- [11-23-2026] (16:45:00) 009 remap from a runtime capture: the 7.2 client sends
+  `AvatarExtraLevelUpgradeReq` as 3595 with `avatar_guid` at 12 (and the row's from-level at 7,
+  which base lacks), not 25701 as the static read above said; 25701 belongs to the star-up page
+  and is unmapped. The handler is unchanged: it reads the avatar's own level, not the sent one.
