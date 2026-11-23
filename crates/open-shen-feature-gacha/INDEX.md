@@ -19,11 +19,11 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   with no calendar entry), `BannerEntry`, `BannerCond` (3.4 level and quest condition codes),
   `BannerOverrides`, `BannerWindows`, `RawBannerEntry` and `apply_banner_windows` (an entry on a
   permanent schedule id replaces its always-open default; removing it restores the default).
-  - [ ] **In-game:** on a pack with the Curated `Server/Gacha*` rows, run `open-shen-cli activity
+  - [x] **In-game:** on a pack with the Curated `Server/Gacha*` rows, run `open-shen-cli activity
     calendar set banner 1019 19 <now> <in a year>`, then open the wish menu; Beginners' Wish,
     Wanderlust Invocation and Ballad in Goblets are shown, the last with its title, Venti and its
     end date.
-  - [ ] **In-game:** with Ballad in Goblets open and the wish menu up, run `open-shen-cli activity
+  - [x] **In-game:** with Ballad in Goblets open and the wish menu up, run `open-shen-cli activity
     calendar set banner 1019 19 <its begin> <now>`, then reopen the menu; it is gone without a
     restart and the two permanent banners stay. Set a later end and it returns with that end date.
   - [x] **In-game:** with a player in the world, run `open-shen-cli activity calendar
@@ -32,11 +32,11 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   - [ ] **In-game:** on a fresh account, run `open-shen-cli activity calendar disable-banner 803
     16`, then open the wish menu; Beginners' Wish is gone. Run `open-shen-cli activity calendar
     enable-banner 803 16` and reopen; it is back in its usual place, without a restart.
-  - [ ] **In-game:** on a pack with the script-written event rows, run `open-shen-cli activity
+  - [x] **In-game:** on a pack with the script-written event rows, run `open-shen-cli activity
     calendar set banner 1032 32 <now> <in a year>`, the same for `1301 301` and `1020 20`, then open
     the wish menu; Keqing's 1.3 banner, Odette's banner and the 1.0 weapon banner show their own
     art, title and featured items.
-  - [ ] **In-game:** on a pack with the script-written event rows, open `1289 289` (Nicole, a row
+  - [x] **In-game:** on a pack with the script-written event rows, open `1289 289` (Nicole, a row
     with no four-star up list); the banner shows with Nicole featured and no four-star list.
 - `src/card.rs`: `AvatarCard`, `avatar_card` and `client_item`: an avatar pool item, as its
   `MATERIAL_AVATAR` card id or a bare avatar id, resolved to the card the client is sent and the
@@ -82,18 +82,18 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     and the bag holds none left.
   - [ ] **In-game:** on a fresh account, make one ten-pull on Beginners' Wish; Noelle is among the
     ten results.
-  - [ ] **In-game:** open the wish menu, close it, open it again, then make a single pull on
+  - [x] **In-game:** open the wish menu, close it, open it again, then make a single pull on
     Wanderlust Invocation; it goes through, so the client follows the random the menu moved on.
-  - [ ] **In-game:** make a ten-pull with enough fates; the wish animation plays ten results and
+  - [x] **In-game:** make a ten-pull with enough fates; the wish animation plays ten results and
     the bag gains exactly what the result screen showed.
-  - [ ] **In-game:** pull an avatar already owned; the result screen shows the constellation item
+  - [x] **In-game:** pull an avatar already owned; the result screen shows the constellation item
     and starglitter, and the bag holds them.
   - [ ] **In-game:** pull a five-star avatar already at six constellations; the result screen
     shows the Masterless Stella Fortuna and the bag holds it.
   - [ ] **In-game:** on Ballad in Goblets, pull until a lost 50/50 turns into a win; the client
     plays the Capturing Radiance animation for that pull.
-  - [ ] **In-game:** on a pack with the script-written event rows, open `1060 60` and `1062 62`
+  - [x] **In-game:** on a pack with the script-written event rows, open `1060 60` and `1062 62`
     (Albedo and Eula, 2.3a), pull once on each, then open the history from either; it lists both
     pulls, one as Character Event Wish and one as Character Event Wish-2.
-  - [ ] **In-game:** open `1020 20` (the 1.0 weapon banner) and make a ten-pull; it takes 10
+  - [x] **In-game:** open `1020 20` (the 1.0 weapon banner) and make a ten-pull; it takes 10
     Intertwined Fate and every five-star result is a weapon.
