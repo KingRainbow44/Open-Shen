@@ -182,7 +182,7 @@ pub(crate) struct Recorded<E: Send + Sync + 'static>(pub Vec<E>);
 #[derive(Resource, Debug, Default)]
 pub(crate) struct Sequence(pub Vec<String>);
 
-fn record<E: Event + Clone>(world: &mut World, event: &E) {
+fn record<E: Clone + Send + Sync + 'static>(world: &mut World, event: &E) {
     if !world.contains_resource::<Recorded<E>>() {
         world.insert_resource(Recorded::<E>(Vec::new()));
     }
@@ -215,9 +215,13 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::monster::watcher::WatcherProgressAdded>);
         r.on_event(record::<crate::subfield::SubfieldDropped>);
         r.on_event(record::<crate::vehicle::VehicleEntered>);
-        r.on_event(record::<crate::vehicle::VehicleExited>);
         r.on_event(record::<open_shen_world_combat::CreatureDied>);
         r.on_event(record::<open_shen_world_ability::AvatarSkillStarted>);
+
+        r.init_world(|world, _| {
+            let mut hooks = world.resource_mut::<crate::vehicle::VehicleExitHooks>();
+            hooks.0.push(record::<crate::vehicle::VehicleExited>);
+        });
     },
 };
 
@@ -1059,6 +1063,13 @@ impl Harness {
         self.settle();
     }
 
+    /// The `PlayerPhase::Leaving` hooks a logout runs before the save, with no settle.
+    pub fn run_leaving_hooks(&mut self, uid: Uid) {
+        let player = self.player(uid);
+        self.registry
+            .run_player_hooks(&mut self.world, PlayerPhase::Leaving, player);
+    }
+
     /// World-combat's props and life with `hp` max HP, as a monster row with curves would give.
     pub fn give_hp(&mut self, entity: Entity, hp: f32) {
         let mut entry = self.world.entity_mut(entity);
@@ -1129,7 +1140,7 @@ impl Harness {
         unread.iter().map(|entry| entry.packet.kind()).collect()
     }
 
-    pub fn events<E: Event + Clone>(&self) -> Vec<E> {
+    pub fn events<E: Clone + Send + Sync + 'static>(&self) -> Vec<E> {
         self.world
             .get_resource::<Recorded<E>>()
             .map(|recorded| recorded.0.clone())

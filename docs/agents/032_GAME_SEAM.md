@@ -316,6 +316,10 @@ event that crosses and is not here is a defect, and a new one is added here with
 - `WatcherProgressAdded { uid, watcher_id: u32 }` (world-gadget, 045's mixin): player-watcher
   `add_raw(world, player, watcher_id, 1)` (061), since the mixin names a bare row id and official
   `tryAddWatcherProgress` adds one step (`seam/watcher.rs`).
+- `VehicleExited { uid, vehicle_type, seated_s }` (048): not an event but a `VehicleExitHooks`
+  hook the seam installs at init, run inside `exit`, so a rider leaving the world feeds 061's
+  `VEHICLE_DURATION` before its save (`seam/watcher.rs`; official notifies `ExitVehicleEvent`
+  inline).
 - `AbilityCookRequested { uid, avatar }` (045): 068 `cook::ability_cook(world, player,
   AbilityCook { avatar })`; an `Err` is logged at `debug!`, since the request came inside an
   ability invoke and has no response of its own.

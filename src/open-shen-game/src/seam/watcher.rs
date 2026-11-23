@@ -9,7 +9,7 @@ use open_shen_types::{DungeonId, SceneId, Uid};
 use open_shen_world_combat::AvatarDied;
 use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_gadget::chest::ChestOpened;
-use open_shen_world_gadget::vehicle::{VehicleEntered, VehicleExited};
+use open_shen_world_gadget::vehicle::{VehicleEntered, VehicleExitHooks, VehicleExited};
 use open_shen_world_gadget::{
     BossKilledByHate, Gadget, Monster, MonsterDied, WatcherProgressAdded,
 };
@@ -41,8 +41,12 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(challenge_finished);
     r.on_event(chest_opened);
     r.on_event(vehicle_entered);
-    r.on_event(vehicle_exited);
     r.on_event(watcher_progress_added);
+
+    r.init_world(|world, _| {
+        let mut hooks = world.resource_mut::<VehicleExitHooks>();
+        hooks.0.push(vehicle_exited);
+    });
 }
 
 #[cfg(feature = "world-play")]
@@ -235,6 +239,7 @@ fn vehicle_entered(world: &mut World, event: &VehicleEntered) {
     );
 }
 
+/// World-gadget's exit hook, run inline so a rider leaving the world steps before its save.
 fn vehicle_exited(world: &mut World, event: &VehicleExited) {
     let Some(vehicle_type) = event.vehicle_type.code() else {
         return;

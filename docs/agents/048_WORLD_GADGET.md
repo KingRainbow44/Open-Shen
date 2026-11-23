@@ -1236,9 +1236,11 @@ impl Vehicle {
     pub fn slot_of(&self, uid: Uid) -> Option<u32>;
     pub fn leave(&mut self, uid: Uid) -> Option<(u32, Rider)>;
 }
-/// Official `EnterVehicleEvent` and `ExitVehicleEvent`, raised for the rider.
+/// Official `EnterVehicleEvent` (an event) and `ExitVehicleEvent` (run through the hooks).
 pub struct VehicleEntered { pub uid: Uid, pub gadget_id: GadgetId, pub vehicle_type: VehicleType }
 pub struct VehicleExited { pub uid: Uid, pub vehicle_type: VehicleType, pub seated_s: u32 }
+#[derive(Resource, Default)]
+pub struct VehicleExitHooks(pub Vec<fn(&mut World, &VehicleExited)>);
 pub struct VehicleSpawn { pub scene: Entity, pub owner: Uid, pub gadget_id: GadgetId,
                           pub pos: Vec3, pub rot: Vec3 }
 pub fn create_player_vehicle(world: &mut World, spawn: VehicleSpawn)
@@ -1246,6 +1248,8 @@ pub fn create_player_vehicle(world: &mut World, spawn: VehicleSpawn)
 pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> Result<(), Retcode>;
 pub fn exit(world: &mut World, vehicle: Entity, uid: Uid) -> Result<(), Retcode>;
 pub fn riding(world: &World, uid: Uid) -> Option<(Entity, u32)>;   // official getCurVehicle
+fn on_leaving(world: &mut World, player: Entity);                // PlayerPhase::Leaving
+fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::despawning
 ```
 
 - `create_player_vehicle`: the excel row must be type `Vehicle` with a vehicle block, else
@@ -1274,8 +1278,10 @@ pub fn riding(world: &World, uid: Uid) -> Option<(Entity, u32)>;   // official g
   059's `ENTER_VEHICLE` content (the gadget id) and 061's `ENTER_VEHICLE` watcher (the type).
 - `exit`: frees the rider's seat (`NOT_IN_VEHICLE` when none), then the `OUT` response, with the
   same member, to the vehicle's scene, then `VehicleExited { uid, vehicle_type, seated_s }` (the
-  seconds since the entry, 0 when the clock went back) for 061's `VEHICLE_DURATION`. Every exit
-  raises it, a death's and a scene leave's too, as all run official `exitVehicle`.
+  seconds since the entry, 0 when the clock went back) to each `VehicleExitHooks` hook, where the
+  seam feeds 061's `VEHICLE_DURATION`. Every exit raises it, a death's and a scene leave's too,
+  as all run official `exitVehicle`. A hook, not a queued event: official notifies inline, and a
+  player leaving the world is saved and removed before the signal queue settles.
 - `VehicleType` is official 3.4 `data::VehicleType`: `Ship` 1, `Skiff` 2; the post-3.4 names
   (`Sorush`, `Natsaurus`, `ParamMove`) read as `Unrecovered` with no code, so their events move
   no watcher. Client recovery: the 7.2 client's enum holds their codes (the 7.2 achievements
@@ -1285,11 +1291,21 @@ pub fn riding(world: &World, uid: Uid) -> Option<(Entity, u32)>;   // official g
   `GADGET_NOT_EXIST` and `GADGET_NOT_VEHICLE`); `IN` enters at `pos`, any other type exits. Success
   answers only through the scene broadcast; a refusal answers the sender with the retcode,
   `entity_id`, `interact_type` and `member { avatar_guid, pos }`.
-- Leaving: 043's death of a vehicle (048's die hook) and `destroy` get every rider off first, as
-  official `onBeforeLeaveScene`. 039's `LeftScene`: the player gets off its vehicle (official
-  `PlayerVehicleComp::onLeaveScene`), and a player other than the world owner loses its vehicles
-  in that scene with `SUB_PLAYER_LEAVE` (official `clearPlayerVehicle`). `destroy` is a kill;
-  one its HP rules refuse still leaves dead.
+- Leaving: a vehicle leaving its scene gets every rider off first, as official
+  `onBeforeLeaveScene`: 039's `InfoHooks::leaving` runs `exit_all` inside `despawn_entities` (a
+  death, `destroy`, a script or group removal), and `on_scene_despawning` (039's
+  `InfoHooks::despawning`) does it for each vehicle of a despawning scene, whose members go
+  without `despawn_entities`. `destroy` also gets them off before its kill. 039's `LeftScene`:
+  the player gets off its vehicle (official `PlayerVehicleComp::onLeaveScene`), and a player
+  other than the world owner loses its vehicles in that scene with `SUB_PLAYER_LEAVE` (official
+  `clearPlayerVehicle`). `LeftScene` lands after a leaving player's save, so `on_leaving`
+  (`PlayerPhase::Leaving`: logout, kick, a lapsed reconnect grace, co-op leave) gets it off
+  first; it runs after 039's `leave_world`, which has taken the avatars off, so that `OUT`
+  member's avatar guid is 0, and a room the rider was last in has already despawned and run
+  `on_scene_despawning`. `destroy` is a kill; one its HP rules refuse still leaves dead.
+- Tests (`vehicle.rs`): `a_rider_leaving_the_world_gets_off_before_its_save`,
+  `a_rider_last_out_of_a_room_gets_off_as_the_room_despawns`,
+  `a_vehicle_removed_from_its_scene_drops_its_riders`. In-game: log out while seated.
 - Appear: `SceneGadgetInfo.vehicle_info { owner_uid, cur_stamina, member_list }`, each member its
   slot and avatar guid without a uid, as official `toClient`. 039's `InfoHooks::entity` gives an
   in-scene avatar of a rider `SceneAvatarInfo.cur_vehicle_info { entity_id, pos }` (official
@@ -2036,6 +2052,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   exit on a far teleport.
 - [x] `VehicleEntered` and `VehicleExited` for 059 and 061, with 017's `VehicleType` and its 3.4
   codes; tests first.
+- [x] Vehicle exits that reach 061 before a leaving player's save: `VehicleExitHooks` in place
+  of the queued `VehicleExited`, `on_leaving`, and the riders of a vehicle leaving through
+  `despawn_entities` or a scene despawn, as designed under "Player vehicles"; tests first.
 - [x] General reward take (`reward.rs` and 032's `interact.rs`), as designed under "General
   rewards"; tests first.
 - [ ] Vehicle remainder: the `serverBuffId` team buff on enter and exit (player-core, through the
