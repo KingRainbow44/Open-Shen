@@ -20,9 +20,11 @@ and info hooks, and the moderation callout.
 - `activity.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
   so operator-scheduled activities open; left to gacha's or shop's glue when either is built in.
   With player-quest too, the activity cond and schedule `WorldReads` over the records and the
-  calendar (a schedule the calendar lacks has ended once a calendar arrived), `ActivitySettled`
-  as the `ACTIVITY_END` accept trigger, and the `SetActivityCondState` executor (an opening
-  record of an activity listing the cond, then feature-activity's `set_cond_state`).
+  calendar (a schedule the calendar lacks has ended once a calendar arrived), the
+  `ACTIVITY_TRIGGER_UPDATE` count read and `ActivityTriggerUpdated` as its trigger,
+  `ActivitySettled` as the `ACTIVITY_END` accept trigger, and the `SetActivityCondState`
+  executor (an opening record of an activity listing the cond, then feature-activity's
+  `set_cond_state`).
   With world-gadget, world-gadget's `GeneralRewardTaken` to feature-activity's
   `on_general_reward_taken`.
   - [ ] **In-game:** once `quest-report` lists main 1029 startable, on an account with 102807
