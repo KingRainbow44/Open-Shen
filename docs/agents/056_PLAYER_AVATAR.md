@@ -582,7 +582,7 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
 /// Absent is the client's `NONE`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AvatarExpedition { pub state: ExpeditionState, pub id: u32, pub hours: u32,
-    pub started: UnixMillis }
+    pub started: UnixMillis, pub shorten_ratio: f32 }
 pub enum ExpeditionState { Doing = 1, FinishWaitReward = 2, CallbackWaitReward = 3 }
 ```
 
@@ -605,8 +605,16 @@ pub enum ExpeditionState { Doing = 1, FinishWaitReward = 2, CallbackWaitReward =
   `CONST_VALUE_EXPEDITION_INIT_LIMIT` (2) plus the sum of `PlayerLevelExcelConfigData
   .expeditionLimitAdd` over every level up to the player's (7.2: one each at 26, 31 and 36, so 5
   from rank 36). A pure `expedition_slots(init, adds, level) -> u32` holds it.
-- A wall timer at `started + hours` sets `FinishWaitReward` and sends
-  `AvatarExpeditionDataNotify`; `Spawned` catches up and reschedules.
+- The shorten ratio is official `startExpedition`'s: over the avatar's proud skills (the current
+  depot's inherent ones, as 068 reads them), the largest `PROUD_EFFECT_EXPEDITION_SHORTEN_TIME`
+  ratio whose city (`lifeEffectParams[0]`, the ratio is `[1]`) is the expedition row's `cityId`,
+  at most 1, else 0. It is fixed at the start, saved (`ExpeditionBin.shorten_ratio`) and sent in
+  `AvatarExpeditionInfo.shorten_ratio`. Pure `shorten_ratio(city_id, rows) -> f32`; a row whose
+  params do not parse is skipped (official refuses it at config load). The 7.2 data has six such
+  rows, each 0.25; Fischl's (312301) and Bennett's (322301) are for city 1.
+- A wall timer at `started` plus official `hourToSec` (`expedition_duration(hours, ratio)`: the
+  ratio clamped to 0..=1, `(1 - ratio) * hours * 3600` seconds, at least 1) sets
+  `FinishWaitReward` and sends `AvatarExpeditionDataNotify`; `Spawned` catches up and reschedules.
 - `AvatarExpeditionCallBackReq` (official `callBack`): a `Doing` expedition ends with no reward;
   a finished one becomes `CallbackWaitReward` and keeps its reward.
 - `AvatarExpeditionGetRewardReq`: `drop::roll(pack, rewardDropId, 1, player_level, below)`
@@ -621,7 +629,8 @@ pub enum ExpeditionState { Doing = 1, FinishWaitReward = 2, CallbackWaitReward =
   refused, an all-refused claim-all answers the first refusal's retcode alone). The response
   fills the 3.4 `item_list` and,
   since the 7.2 client maps only `item_data_list`, one
-  `AvatarExpeditionItemData { item_list, basic_info { exp_id, hour_time } }` per avatar taken;
+  `AvatarExpeditionItemData { item_list, basic_info { avatar_guid, exp_id, hour_time,
+  shorten_ratio } }` per avatar taken (without the guid the 7.2 result row shows `?`);
   `extra_item_list` stays empty until the extra output proud skills are built.
   `AvatarExpeditionAllDataReq` answers the whole map.
 
@@ -901,7 +910,7 @@ message DepotBin { uint32 depot_id = 1; map<uint32, uint32> skill_levels = 2;
   repeated uint32 talents = 3; repeated uint32 inherent_proud = 4; }
 message FetterBin { uint32 level = 1; uint32 exp = 2; repeated uint32 rewarded_levels = 3; }
 message ExpeditionBin { uint32 state = 1; uint32 exp_id = 2; uint32 hour_time = 3;
-  fixed64 start_ms = 4; }
+  fixed64 start_ms = 4; float shorten_ratio = 5; }
 message TrialAvatarBin { fixed64 guid = 1; uint32 trial_id = 2; uint32 grant_reason = 3;
   uint32 grant_id = 4; uint32 grant_quest = 5; }      // the rest, gear included, rebuilt on load
 ```
@@ -1110,7 +1119,10 @@ Unit tests, in the file they cover:
 - `fetter.rs`: `fetter_exp_crosses_each_level_of_the_7_2_table`,
   `the_level_ten_reward_is_granted_once`, `trial_avatars_gain_no_fetter_exp`,
   `a_mirror_in_the_active_team_gains_no_fetter_exp`.
-- `expedition.rs`: `an_expedition_finishes_after_its_hours_even_across_a_relog`,
+- `expedition.rs`: `the_shorten_ratio_is_the_best_one_for_the_expedition_s_city`,
+  `the_duration_takes_the_ratio_off_and_lasts_at_least_a_second`,
+  `a_city_shorten_proud_skill_brings_the_avatar_back_early`,
+  `an_expedition_finishes_after_its_hours_even_across_a_relog`,
   `calling_back_gives_no_reward`, `the_traveler_cannot_go_on_an_expedition`,
   `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`,
   `the_reward_answer_lists_the_items_in_both_the_3_4_and_the_7_2_list`,
@@ -1265,9 +1277,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] The depot list, costumes, friendship exp, levels, entries and rewards, expeditions
     (start, timer, call back, reward).
   - [x] The 7.2 start list: `requested_starts` and `start_all`, several expeditions per request.
+  - [x] The expedition shorten ratio (`shorten_ratio`, `expedition_duration`, saved) and the
+    avatar guid in the 7.2 reward entries.
   - [ ] Flycloaks (`AvatarWearFlycloakReq`, `unlock_flycloak`, `AvatarGainFlycloakNotify`, the
-    owned list, blocked on 018's name map); the expedition shorten ratio, extra output proud
-    skills and the dead avatar (152) check; the friendship refresh on quest, point and promote
+    owned list, blocked on 018's name map); the expedition extra output proud skills and the
+    dead avatar (152) check; the friendship refresh on quest, point and promote
     changes; the `PlayerEventKind` variants `FetterLevelUp`, `CostumeObtained`, `CostumeChanged`,
     `ExpeditionStarted`, `ExpeditionFinished` (`event.rs`, outside this branch's scope).
 - [x] `trial.rs`: tests, then grants and removal. Built:
@@ -1950,3 +1964,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `AvatarExtraLevelUpgradeReq` as 3595 with `avatar_guid` at 12 (and the row's from-level at 7,
   which base lacks), not 25701 as the static read above said; 25701 belongs to the star-up page
   and is unmapped. The handler is unchanged: it reads the avatar's own level, not the sent one.
+- [11-23-2026] (17:32:59) `fix/game-ingame-r01-r03-fails-2`, lead in-game R01: the 7.2 expedition
+  result rows showed `?` because the reward entries' `basic_info` lacked `avatar_guid` (mapped at
+  13, never set), and Fischl's and Bennett's Mondstadt -25% was ignored because the shorten ratio
+  was not built. Both built as designed under Expeditions (official `startExpedition` and
+  `hourToSec`; `ExpeditionBin.shorten_ratio` 5, lock blessed). The extra output proud skills stay
+  open. New tests failed on `todo!()` stubs first, then pass. The expedition in-game checks are
+  unticked again, since the timer and reward code behind them changed.
