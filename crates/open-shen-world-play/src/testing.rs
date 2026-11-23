@@ -64,6 +64,16 @@ pub(crate) const PREPARED_LUMINANCE: GalleryId = GalleryId(19002);
 pub(crate) const HANDBALL: GalleryId = GalleryId(9001);
 /// Scene 3, char amusement level 9's football gallery.
 pub(crate) const FOOTBALL: GalleryId = GalleryId(28009);
+/// Scene 3, 150 s, 7.2's balloon params: a three second combo window, ratios 1.2 and 1.5.
+pub(crate) const BALLOON: GalleryId = GalleryId(1005);
+/// Scene 3, 150 s, 7.2's ball scores 35, 200 and 400, 10 per second left at a landing.
+pub(crate) const FALL: GalleryId = GalleryId(2001);
+/// Scene 3, 93 s, a target of 200 scaled 1.2 for two players.
+pub(crate) const FLOWER: GalleryId = GalleryId(6002);
+/// Scene 3, 63 s, a broken floor row.
+pub(crate) const BROKEN_FLOOR: GalleryId = GalleryId(6003);
+/// Scene 3, 63 s, a bullet game row.
+pub(crate) const BULLET: GalleryId = GalleryId(6005);
 /// A `DUNGEON_CHAR_AMUSEMENT` row on scene 3.
 pub(crate) const DUNGEON: DungeonId = DungeonId(5311);
 /// A hide and seek map on group 9, its born points 902 to 905, `HIDE_GALLERY`.
@@ -231,6 +241,11 @@ fn galleries() -> Vec<GalleryRow> {
         ],
         ..row(id, "GALLERY_TYPE_LUMINANCE_STONE_CHALLENGE", BIG_WORLD)
     };
+    let timed = |id, gallery_type, duration_secs, param: [&str; 4]| GalleryRow {
+        duration_secs,
+        param: param.map(str::to_owned).to_vec(),
+        ..row(id, gallery_type, BIG_WORLD)
+    };
     vec![
         GalleryRow {
             can_interrupt_by_client: true,
@@ -261,6 +276,31 @@ fn galleries() -> Vec<GalleryRow> {
         row(HANDBALL, "GALLERY_TYPE_HANDBALL", BIG_WORLD),
         row(FOOTBALL, "GALLERY_TYPE_CHAR_AMUSE_FOOT_BALL", BIG_WORLD),
         row(HIDE_GALLERY, "GALLERY_TYPE_HIDE_AND_SEEK", BIG_WORLD),
+        timed(
+            BALLOON,
+            "GALLERY_TYPE_BALLOON",
+            150,
+            [
+                "70350172:0,70350173:20,70350174:100,70350175:-50",
+                "3",
+                "1:1.2,5:1.5",
+                "",
+            ],
+        ),
+        timed(
+            FALL,
+            "GALLERY_TYPE_FALL",
+            150,
+            ["70360137:35,70360138:200,70360139:400", "70360139", "10", ""],
+        ),
+        timed(
+            FLOWER,
+            "GALLERY_TYPE_CATCH_FLOWER",
+            93,
+            ["200", "1:1;2:1.2;3:1.4;4:1.6", "", ""],
+        ),
+        timed(BROKEN_FLOOR, "GALLERY_TYPE_BROKEN_FLOOR", 63, ["", "", "", ""]),
+        timed(BULLET, "GALLERY_TYPE_BULLET_GAME", 63, ["", "", "", ""]),
     ]
 }
 

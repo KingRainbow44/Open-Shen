@@ -974,6 +974,98 @@ pub struct CharAmusementEnded { pub uid: Uid, pub stage_id: u32, pub success: bo
   group removes its seal mid-battle (Progress 11-21-2026 15:43:39), and nothing on the client
   shows a dropped char amusement play. The end event has no receiver yet, so nothing to see.
 
+### Stage A kinds (agent, M8 sweep)
+
+Read against official 3.4 `BalloonGallery`, `FallGallery`, `FlowerGallery`, `BulletGallery`,
+`BrokenFloorGallery`, `SceneGalleryComp::createGallery` and `GalleryExcelConfigMgr`. Replaces the
+paragraph "Stage A kinds run on the base ..." under "Gallery kinds" where they differ.
+
+- Type names: official builds `FlowerGallery` for `GALLERY_TYPE_CATCH_FLOWER` and `BulletGallery`
+  for `GALLERY_TYPE_BULLET_GAME`; there is no `FLOWER` or `BULLET` type. The five kinds are
+  `Balloon`, `Fall`, `CatchFlower`, `BulletGame` and `BrokenFloor`.
+- Reachability in 7.2: the twelve rows (balloon 1001, 1003 to 1005; fall 2001 to 2004; catch
+  flower 6002, 6004; broken floor 6003; bullet 6005) are Windblume content. Their control
+  groups on scene 3 are activity groups, and on scene 35800 the Fleur Fair dungeon's; every one
+  starts and scores through a `Scripts/Common/` module the pack holds as a stub
+  (`FleurFair_BalloonShoot`, `FleurFair_Parachute`, `WindFlora`, `WindFlora_Laser`,
+  `WindFlora_RecordFloorBreakable`, `BulletGame`; 079#common-lua-module-bodies). No 7.2 group
+  script names a Stage A gallery, so none is reachable; the kinds are built from official and
+  their in-game checks wait on those module bodies. In the whole 7.2 Lua set only handball 9001
+  and the mist trial rooms start a gallery from a group script.
+- `ScoreUpdate` gains `uid: Option<Uid>` and `source_entity: Option<EntityId>`, the calling
+  event's player and source (official `context.uid`, `context.source_entity_id`), filled by
+  053's `UpdatePlayerGalleryScore` binding from the call frame. All five kinds score for that
+  uid; it must be a gallery player standing in the gallery's scene (`FAIL` otherwise), and the
+  base already refuses a gallery that is not `Started`.
+- `gallery/param.rs`: `split_map(list, separator)` for the row's `"key:value"` lists; blank
+  entries skipped, a malformed one fails the list. A row whose `param` does not parse refuses
+  the start in the kind's `init` (official fails the whole table at load), as the luminance stone.
+- `gallery/balloon.rs`, official `BalloonGallery`. `BalloonParam::from_param`: `param[0]`
+  balloon gadget scores (`gadget:score`, signed), `param[1]` the combo window in seconds,
+  `param[2]` combo ratios (`combo:ratio`, at least one). `Balloon { param, players: BTreeMap<Uid,
+  BalloonPlayer> }`, `BalloonPlayer { score, combo, max_combo, shoot_count, combo_disable_ms }`.
+  Table key `trigger_gadget_id` (missing or unknown balloon `FAIL`). A positive balloon after the
+  window restarts the combo at 1 with the plain score; inside it the combo rises, `max_combo`
+  follows, and the score is `(ratio * score) as i32` with the combo's own ratio or else the
+  highest below it (none below `FAIL`s, the combo already raised, as official). Either way the
+  shoot count rises and the window restarts from the wall clock. A zero balloon changes nothing
+  but the notify, a negative one breaks the combo; the score floors at 0. Sends
+  `GalleryBalloonShootNotify` (gallery, added score, combo, window end in ms, score, the source
+  entity) to the shooter, then `GalleryBalloonScoreNotify` (every scorer's score) to the gallery
+  players. `balloon_info`: each scorer's `BalloonPlayerInfo` and the end time; its 32-bit
+  `combo_disable_time` truncates the ms, as official.
+- `gallery/fall.rs`, official `FallGallery`. `FallParam::from_param`: `param[0]` ball gadget
+  scores, `param[1]` the final ring gadget (parsed, unused, as official), `param[2]` the score
+  per remaining second. Keys `trigger_gadget_id` (0 or missing: no catch) and `has_end_game`.
+  A catch after landing or of a ball not in the row `FAIL`s; otherwise it adds the ball's score
+  and counts it. A landing (`has_end_game`) before the first scene second after the start or
+  after the end `FAIL`s, after any catch in the same call stuck; otherwise it records the time
+  cost and adds the remaining seconds times the row's score, once; the player is grounded either
+  way. Sends `GalleryFallCatchNotify` to the player, then `GalleryFallScoreNotify` (uid, grounded,
+  score) to the gallery players, then stops the gallery with `StopReason::None`, no interrupt
+  flag, once every gallery player standing in its scene has landed. `fall_info`: each player's
+  `FallPlayerInfo` and the end time.
+- `gallery/flower.rs`, official `FlowerGallery`. `param[0]` the target, `param[1]` coefficients
+  by scene player count (`count:coef;...`, may be empty). `on_start` sets the target to
+  `(target as f32 * coef) as u32` for the scene's player count (coef 1 when unlisted) and puts it
+  in `GalleryStartNotify.flower_start_param` through a `StartDetail` component that the base's
+  start notify copies. Key `catch_flower_score`, signed and required; the score floors at 0.
+  Sends `GalleryFlowerCatchNotify` (gallery, score; no added score, as official) to the gallery
+  players and stops with `StopReason::None` and the interrupt flag on once the score reaches the
+  target. `flower_info`: score, target, end time.
+- `gallery/counts.rs`, official `BulletGallery` and `BrokenFloorGallery`: `PlayerCounts` by uid.
+  Keys `add_hit_count` and `add_fall_count`, required and unsigned; the player's total goes to
+  that player alone in `GalleryBulletHitNotify` or `GalleryBrokenFloorFallNotify`. `bullet_info`
+  and `broken_floor_info`: the counts and the end time.
+- No kind marks the coalesced info notify on a score, as official sends none.
+- Not built: the settle events (`GalleryBalloonSettleEvent`, `GalleryFallSettleEvent`) feed the
+  Fleur Fair activity, which 062 does not build, so `settle_detail` stays `None`; the GM score
+  and combo adds; the balloon start stat log; the row gadget checks of the config load.
+- Client recovery: 7.2 command ids for `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`,
+  `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`,
+  `GalleryBulletHitNotify` and `GalleryBrokenFloorFallNotify` (base 642, 641, 648, 649, 650, 645,
+  644; the 7.0 numbering maps them, v72 does not). Until then a 7.2 client gets only the info
+  oneofs and the start notify's target.
+- Tests: `param.rs` `a_param_map_skips_blanks_and_fails_on_a_malformed_entry`; `balloon.rs`
+  `a_row_needs_scores_a_combo_window_and_a_ratio`,
+  `a_hit_inside_the_window_takes_the_ratio_at_or_below_the_combo`,
+  `a_negative_balloon_breaks_the_combo_and_the_score_floors_at_zero`,
+  `a_combo_with_no_ratio_at_or_below_it_is_refused_after_counting`,
+  `a_shot_tells_the_shooter_and_every_player_the_scores`,
+  `a_shot_by_a_stranger_or_at_an_unknown_balloon_is_refused`; `fall.rs`
+  `a_catch_scores_the_ball_and_a_landing_the_remaining_seconds`,
+  `a_catch_after_landing_and_a_landing_outside_the_run_are_refused`,
+  `catches_reach_the_catcher_and_scores_every_player`,
+  `the_gallery_stops_once_every_player_in_its_scene_has_landed`; `flower.rs`
+  `a_row_needs_a_target_and_parses_its_coefficients`,
+  `the_target_scales_with_the_scene_player_count_and_rides_the_start_notify`,
+  `a_catch_scores_for_everyone_and_floors_at_zero`,
+  `reaching_the_target_stops_the_gallery_with_the_interrupt_flag`; `counts.rs`
+  `a_bullet_hit_adds_to_the_players_count_and_tells_only_that_player`,
+  `a_broken_floor_fall_counts_per_player_in_the_info`, `a_count_without_its_key_is_refused`.
+  Notifies and stops are checked on the test world, as the other kinds.
+- In-game, unticked on each module's entry: blocked on the common module bodies above.
+
 ### Errors
 
 ```rust
@@ -1120,9 +1212,9 @@ Unit tests:
 In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 
 - `gallery/mod.rs`:
-  - [ ] **In-game:** start a world-quest timed minigame (a Stage A gallery reachable in 7.2,
-    chosen by the Stage A task); the countdown and score UI appear, scoring updates the counter,
-    and when time runs out the result shows and the quest step completes.
+  - [ ] **In-game:** start a world-quest timed minigame (the Stage A task found none reachable
+    in 7.2; the index names balloon gallery 1001 for when its module exists); the countdown and
+    score UI appear, scoring updates the counter, and when time runs out the result shows.
   - [ ] **In-game:** start the same minigame and leave its area; the minigame ends with the
     left-area message and the quest step does not complete.
   - [ ] **In-game:** in a gallery with a revive point, let the whole party fall in combat; the
@@ -1176,7 +1268,9 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] `seal.rs` (milestone 5): keep alive and kill monster; energy charge refused.
 - [ ] End a seal battle before its gadget's disappear reaches the viewers, through a new
   world-scene `InfoHooks::leaving` hook, as designed under "M8 sweep fixes".
-- [ ] Stage A kinds actually reachable in 7.2 groups; record the in-game items.
+- [x] Stage A kinds `BALLOON`, `FALL`, `CATCH_FLOWER`, `BULLET_GAME` and `BROKEN_FLOOR`, as built
+  under "Stage A kinds"; none is reachable from a 7.2 group script; in-game items recorded.
+- [ ] The Stage A score notifies' 7.2 command ids (client recovery, under "Stage A kinds").
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
 - [ ] Stage B `MIST_TRIAL` and `EFFIGY_CHALLENGE_V2`, with 062's activity state and excels.
 - [x] `multistage/` base and the char amusement kind, for 053 batch 12.
@@ -1188,7 +1282,7 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [ ] Char amusement's lent trial avatars (`switch_team`), its activity end call
   (`CharAmusementEnded`) and official `onGroupRemove`, as designed under "M8 sweep fixes"; 062
   receives the end.
-- [ ] `ScoreUpdate` carries the caller's uid, as official passes `context.uid` to the kind's
+- [x] `ScoreUpdate` carries the caller's uid, as official passes `context.uid` to the kind's
   `updatePlayerScore`, once a kind reads it (the luminance stone reads `uid` from the table).
 
 - [x] `INDEX.md` with in-game items; full gate.

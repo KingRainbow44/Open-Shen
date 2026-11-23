@@ -57,10 +57,15 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<GalleryKinds>();
     world.init_resource::<SealBattles>();
     world.init_resource::<gallery::TransactionCounter>();
+    register_gallery_kind(world, gallery::balloon::DEF);
     for kind in gallery::char_amusement::KINDS {
         register_gallery_kind(world, gallery::char_amusement::def(kind));
     }
     register_gallery_kind(world, gallery::coin_collect::DEF);
+    register_gallery_kind(world, gallery::counts::BROKEN_FLOOR_DEF);
+    register_gallery_kind(world, gallery::counts::BULLET_DEF);
+    register_gallery_kind(world, gallery::fall::DEF);
+    register_gallery_kind(world, gallery::flower::DEF);
     register_gallery_kind(world, gallery::handball::DEF);
     register_gallery_kind(world, gallery::luminance::DEF);
 
