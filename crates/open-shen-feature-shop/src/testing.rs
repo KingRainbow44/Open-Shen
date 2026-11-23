@@ -60,6 +60,8 @@ const ROTATE_ID: u32 = 77;
 
 pub(crate) const SCHEDULE: u32 = 7200;
 pub(crate) const OLD_SCHEDULE: u32 = 7100;
+/// Its `levelRewardIndexId` is plan 2, as 7.2's schedules 2000 to 2800.
+pub(crate) const PLAN_2_SCHEDULE: u32 = 2000;
 pub(crate) const MAIL_CONFIG: u32 = 14;
 /// Levels 0 to 3, 1000 points each.
 pub(crate) const MAX_LEVEL: u32 = 3;
@@ -231,11 +233,11 @@ fn mission(
 }
 
 fn battle_pass_tables() -> ShopTables {
-    let schedule = |id| BattlePassScheduleRow {
+    let schedule = |id, level_reward_index_id| BattlePassScheduleRow {
         id,
         buy_level_cost_coin_num: LEVEL_COST,
         cycle_list: vec![7, 7, 7],
-        level_reward_index_id: 1,
+        level_reward_index_id,
         mail_config_id: MAIL_CONFIG,
         mail_day_count: 3,
         cycle_point_upper_limit: CYCLE_POINT_CAP,
@@ -305,7 +307,11 @@ fn battle_pass_tables() -> ShopTables {
         product_ids: MultiTable::from_rows("product ids", product_ids),
         battle_pass_schedules: Table::from_rows(
             "schedules",
-            vec![schedule(SCHEDULE), schedule(OLD_SCHEDULE)],
+            vec![
+                schedule(SCHEDULE, 1),
+                schedule(OLD_SCHEDULE, 1),
+                schedule(PLAN_2_SCHEDULE, PLAN_2),
+            ],
         )
         .unwrap(),
         battle_pass_levels: Table::from_rows("levels", levels.collect()).unwrap(),
