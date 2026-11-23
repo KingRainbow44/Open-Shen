@@ -180,6 +180,13 @@ fn gacha_info(banner: &Banner, record: &GachaRecord) -> GachaInfo {
     }
 }
 
+/// A banner whose times limit the player has used up is left out, so the beginner's wish closes.
+fn listed_info(world: &World, player: Entity, banner: &Banner) -> Option<GachaInfo> {
+    let (record, _) = record_for(world, player, banner);
+    let (_, left) = times_limit(banner, &record);
+    (left > 0).then(|| gacha_info(banner, &record))
+}
+
 /// Open banners with restrictions always off, or bare `GACHA_INAVAILABLE` as official when none is.
 pub(crate) fn on_get_gacha_info(
     world: &mut World,
@@ -190,17 +197,18 @@ pub(crate) fn on_get_gacha_info(
     let set = world.resource::<BannerSet>();
     let windows = world.resource::<BannerWindows>();
     let open = open_for(world, ctx.player, set, windows, now);
-    if open.is_empty() {
+
+    let infos: Vec<GachaInfo> = open
+        .iter()
+        .filter_map(|banner| listed_info(world, ctx.player, banner))
+        .collect();
+    if infos.is_empty() {
         return GetGachaInfoRsp {
             retcode: Retcode::GACHA_INAVAILABLE.0,
             ..GetGachaInfoRsp::default()
         };
     }
 
-    let infos = open
-        .iter()
-        .map(|banner| gacha_info(banner, &record_for(world, ctx.player, banner).0))
-        .collect();
     let state = world.get::<GachaState>(ctx.player);
 
     GetGachaInfoRsp {
@@ -260,12 +268,14 @@ fn set_wish(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::{DoGachaReq, DoGachaRsp};
     use open_shen_protobuf::Message;
 
     use super::*;
     use crate::banner::{RawBannerEntry, apply_banner_windows};
     use crate::proto::BannerOverridesBin;
     use crate::testing::*;
+    use crate::wish::on_do_gacha;
 
     fn info(harness: &mut Harness) -> GetGachaInfoRsp {
         let ctx = harness.ctx();
@@ -317,6 +327,63 @@ mod tests {
         assert!(rsp.gacha_info_list.is_empty());
         assert_ne!(harness.random(), 0);
         assert_eq!(rsp.gacha_random, 0);
+    }
+
+    fn ten_pull(harness: &mut Harness, schedule: u32, gacha_type: u32) -> DoGachaRsp {
+        let ctx = harness.ctx();
+        let req = DoGachaReq {
+            gacha_times: 10,
+            gacha_type,
+            gacha_random: harness.random(),
+            gacha_schedule_id: schedule,
+            ..DoGachaReq::default()
+        };
+        let rsp = on_do_gacha(&mut harness.world, &ctx, req);
+        harness.settle();
+        rsp
+    }
+
+    fn listed(rsp: &GetGachaInfoRsp) -> Vec<(u32, u32)> {
+        let infos = rsp.gacha_info_list.iter();
+        infos
+            .map(|info| (info.schedule_id, info.gacha_type))
+            .collect()
+    }
+
+    #[test]
+    fn permanent_banners_are_listed_with_an_empty_calendar() {
+        let mut harness = Harness::over(permanent_pack(), &[]);
+
+        let rsp = info(&mut harness);
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(
+            listed(&rsp),
+            [(NEWBIE_SCHEDULE, 100), (STANDARD_SCHEDULE, 200)]
+        );
+        let newbie = &rsp.gacha_info_list[0];
+        assert_eq!(
+            (newbie.gacha_times_limit, newbie.left_gacha_times),
+            (20, 20)
+        );
+        assert_eq!(newbie.ten_cost_item_num, 8);
+    }
+
+    #[test]
+    fn the_beginner_banner_takes_8_fates_a_ten_pull_and_leaves_the_list_after_20_wishes() {
+        let mut harness = Harness::over(permanent_pack(), &[]);
+        harness.give(FATE, 30);
+
+        let first = ten_pull(&mut harness, NEWBIE_SCHEDULE, 100);
+        let after_ten = info(&mut harness);
+        let second = ten_pull(&mut harness, NEWBIE_SCHEDULE, 100);
+        let third = ten_pull(&mut harness, NEWBIE_SCHEDULE, 100);
+
+        assert_eq!((first.retcode, second.retcode), (0, 0));
+        assert_eq!(harness.count(FATE), 14);
+        assert_eq!(after_ten.gacha_info_list[0].left_gacha_times, 10);
+        assert_eq!(third.retcode, Retcode::GACHA_TIMES_LIMIT.0);
+        assert_eq!(listed(&info(&mut harness)), [(STANDARD_SCHEDULE, 200)]);
     }
 
     #[test]

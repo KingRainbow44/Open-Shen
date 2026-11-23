@@ -57,6 +57,7 @@ pub(crate) fn constellation(avatar: ItemId) -> ItemId {
 pub(crate) const CHARACTER: u32 = 1001;
 /// Character event wish-2, sharing `CHARACTER`'s pity, its own rule under `SPECIAL_RULE`.
 pub(crate) const SPECIAL: u32 = 1002;
+/// Twenty wishes, ten at a time for 8 fates, as the beginner's wish.
 pub(crate) const NEWBIE: u32 = 1004;
 /// `NEWBIE`'s and `STANDARD`'s schedule ids in `permanent_pack`.
 pub(crate) const NEWBIE_SCHEDULE: u32 = 803;
@@ -244,6 +245,11 @@ fn gacha_tables() -> GachaTables {
         up: vec![up(rarity, prob, &[item])],
         ..banner(id, GachaType::ActivityAvatar, 1, rule)
     };
+    let newbie = GachaBannerRow {
+        ten_cost_item_num: 8,
+        gacha_times_limit: 20,
+        ..banner(NEWBIE, GachaType::Newbie, 1, 1)
+    };
     let broken = GachaBannerRow {
         up: vec![up(Rarity::S5, 5000, &[WEAPON_UP[0]])],
         ..banner(BROKEN, GachaType::ActivityAvatar, 1, 1)
@@ -251,7 +257,7 @@ fn gacha_tables() -> GachaTables {
     let banners = vec![
         character,
         special,
-        banner(NEWBIE, GachaType::Newbie, 1, 1),
+        newbie,
         weapon,
         banner(STANDARD, GachaType::Standard, 1, 1),
         sure(SURE_PROMO, 10_000, Rarity::S5, PROMO, 4),
