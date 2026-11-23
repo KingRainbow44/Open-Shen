@@ -32,3 +32,6 @@ sqlx = { workspace = true, features = ["sqlite", "runtime-tokio", "migrate"] }
 toml = { workspace = true }
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "test-util"] }
 tower = { workspace = true, features = ["util"] }
+
+[lints]
+workspace = true

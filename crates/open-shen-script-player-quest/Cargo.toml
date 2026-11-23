@@ -20,3 +20,6 @@ tracing = { workspace = true }
 bevy_ecs = { workspace = true }
 open-shen-proto = { workspace = true }
 open-shen-resources = { workspace = true }
+
+[lints]
+workspace = true

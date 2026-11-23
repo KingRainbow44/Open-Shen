@@ -14,3 +14,6 @@ open-shen-protobuf-compiler = { workspace = true }
 
 [dev-dependencies]
 open-shen-protobuf-compiler = { workspace = true }
+
+[lints]
+workspace = true

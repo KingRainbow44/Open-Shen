@@ -129,3 +129,6 @@ tokio = { workspace = true, features = [
     "time",
 ] }
 toml = { workspace = true }
+
+[lints]
+workspace = true

@@ -14,3 +14,6 @@ tonic-prost = { workspace = true }
 [build-dependencies]
 protox = { workspace = true }
 tonic-prost-build = { workspace = true }
+
+[lints]
+workspace = true

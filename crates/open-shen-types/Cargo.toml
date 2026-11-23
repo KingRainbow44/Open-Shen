@@ -17,3 +17,6 @@ thiserror = { workspace = true }
 open-shen-proto = { workspace = true }
 open-shen-types = { workspace = true, features = ["serde"] }
 serde_json = { workspace = true }
+
+[lints]
+workspace = true

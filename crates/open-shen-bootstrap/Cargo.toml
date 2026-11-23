@@ -26,3 +26,6 @@ tracing-subscriber = { workspace = true, features = ["env-filter", "fmt", "json"
 [dev-dependencies]
 open-shen-bootstrap = { workspace = true, features = ["http"] }
 tokio = { workspace = true, features = ["io-util", "macros", "rt", "sync", "test-util", "time"] }
+
+[lints]
+workspace = true

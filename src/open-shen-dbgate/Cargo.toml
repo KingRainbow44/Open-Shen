@@ -22,3 +22,6 @@ tracing = { workspace = true }
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite-bundled"] }
 toml = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+
+[lints]
+workspace = true

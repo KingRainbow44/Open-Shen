@@ -13,3 +13,6 @@ open-shen-types = { workspace = true }
 
 [dev-dependencies]
 open-shen-resources = { workspace = true }
+
+[lints]
+workspace = true

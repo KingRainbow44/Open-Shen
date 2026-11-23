@@ -40,3 +40,6 @@ iced-x86 = { version = "1.22.0", default-features = false, features = ["decoder"
 [build-dependencies]
 base64 = { workspace = true }
 rsa = { workspace = true }
+
+[lints]
+workspace = true

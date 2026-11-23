@@ -26,3 +26,6 @@ rsa = { workspace = true }
 toml = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 tower = { workspace = true, features = ["util"] }
+
+[lints]
+workspace = true
