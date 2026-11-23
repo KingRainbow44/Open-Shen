@@ -923,7 +923,11 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, _reason: LeaveReason);
   `checkMyWorldEnterable`: a world that is not a big world (-1, official's scene without a player
   world), a player that does not own
   the world (-1, every guest), `OPEN_STATE_MULTIPLAYER` not open (1223), `mp_mode_available` failing
-  (1204), `NO_ENTER` (1205), a full world (1208, `MAX_WORLD_PLAYERS` present), an owner leaving for
+  (1204), `NO_ENTER` (1205), a full world (1208, `MAX_WORLD_PLAYERS` present), a player held for
+  reconnect with no session (1210, `MP_PLAYER_DISCONNECTED`: the runtime `Disconnected` marker,
+  set by `mp::on_detach` where `save` detaches the session for the hold and cleared by the rebind's
+  `Login` hook, so the owner leaves the directory at the disconnect, not when the grace ends, and
+  is listed again at the rebind), an owner leaving for
   a world someone else owns (`LeavingWorld` with the `CrossWorldTransfer` destination owner kept as
   `LeavingFor`, 1215: official's destination scene owned by someone else, so a move to the owner's
   own home keeps the listing) and a dungeon while the world is in single mode (1236). Any failure
@@ -934,8 +938,7 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, _reason: LeaveReason);
   official's edge does. A player who logs in with `NO_ENTER`
   is never listed.
 - Off, no fact on this server for them: the multistage, gallery and transfer guard blocks (1240,
-  1233, 1251), the mp block (1226), an unconnected player (1210: the world holds no session, so a
-  player held for reconnect stays listed until the grace ends), a battle with a direct type
+  1233, 1251), the mp block (1226), a battle with a direct type
   (1227), a draft (1235) and a world that forbids other players (1233,
   `isForbidOtherPlayerEnter`). 1212 (the owner missing from its own world) cannot fail here.
 
@@ -986,6 +989,8 @@ Tests: `search.rs` (`a_zero_target_uid_answers_uid_not_exist`,
 `a_held_listing_stays_up_when_an_earlier_check_fails_too`,
 `a_player_logging_in_with_no_enter_is_never_listed`,
 `a_full_world_unlists_its_host_unless_no_enter_holds_it_first`, `a_player_in_no_scene_is_unlisted`,
+`a_disconnected_owner_is_unlisted_until_it_logs_in_again`,
+`no_enter_keeps_a_disconnected_owners_listing_held`,
 `an_owner_leaving_for_another_world_is_unlisted`,
 `an_owner_leaving_for_its_own_home_stays_listed`,
 `co_op_unavailable_unlists_a_player_before_its_dungeon_counts`,
@@ -993,6 +998,7 @@ Tests: `search.rs` (`a_zero_target_uid_answers_uid_not_exist`,
 `a_player_without_co_op_unlocked_is_unlisted_until_it_unlocks`,
 `a_second_login_keeps_the_one_refresh_timer`, `a_publish_waits_for_the_one_before_it`, and on the
 in-process broker `a_logout_takes_the_player_off_the_directory`,
+`a_host_disconnect_takes_it_off_the_directory_before_the_hold_ends`,
 `a_host_entering_a_dungeon_alone_leaves_the_directory` and
 `a_guest_moving_to_the_host_leaves_the_directory`),
 multi's `mp.rs` (`the_head_picture_survives_the_bin`,
@@ -1333,10 +1339,12 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [x] `multi/mp.rs`: the single player scene listing condition, 1248, after `SceneRow.mp_type`;
   each test seen failing first. Built: `src/open-shen-game/src/multi/mp.rs`,
   `crates/open-shen-resources/src/excel/scene.rs`.
+- [x] `multi/mp.rs`: the unconnected listing condition, 1210, from `save`'s reconnect hold; each
+  test seen failing first. Built: `src/open-shen-game/src/multi/mp.rs`,
+  `src/open-shen-game/src/save/mod.rs`, `crates/open-shen-types/src/retcode.rs`.
 - [ ] `multi/mp.rs`: the listing conditions without a fact on this server yet: multistage 1240,
-  gallery 1233, transfer guard 1251, mp block 1226, unconnected 1210 (needs the session state on
-  `&World`, or an unlist from `save::hold`), direct battle 1227, draft 1235, world forbidding entry
-  1233.
+  gallery 1233, transfer guard 1251, mp block 1226, direct battle 1227, draft 1235, world
+  forbidding entry 1233.
 - [x] `apply.rs`: rework the `GetPlayerMpModeAvailabilityReq` (3902) handler on the availability
   `fix/game-mp-mode-available` builds. Blocked until that branch is on main. Built:
   `src/open-shen-game/src/coop/apply.rs` answers it from `availability.rs` (11-20).
@@ -1911,3 +1919,13 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   and data version checks. Tests seen failing first (listed under Tests);
   `a_matched_guest_on_another_game_joins_once_its_host_agrees` already passed against the stubs,
   as the old executor moved the guest without asking. Not run in-game.
+- [11-22-2026] (23:48:12) Built on `feat/game-coop-unlist-held-owner`: the 1210 listing
+  condition. `save`'s `detach_and_hold` (the reconnect hold and a held abort) calls
+  `mp::on_detach`, which marks the player `Disconnected`; `enterable` refuses it with
+  `MP_PLAYER_DISCONNECTED` (1210, added to `Retcode`) after the full world check, as official
+  `checkMyWorldEnterable` orders `isConnected`, so the owner leaves the directory in the settle
+  after its disconnect instead of at the grace end. The rebind's `Login` hook clears the marker
+  and relists. `NO_ENTER` (1205) still holds a listing that is up. Tests seen failing first:
+  `a_disconnected_owner_is_unlisted_until_it_logs_in_again`,
+  `no_enter_keeps_a_disconnected_owners_listing_held` and, on the in-process broker,
+  `a_host_disconnect_takes_it_off_the_directory_before_the_hold_ends`. Not run in-game.
