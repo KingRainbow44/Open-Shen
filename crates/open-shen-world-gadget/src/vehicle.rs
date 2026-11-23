@@ -8,6 +8,7 @@ use open_shen_proto::game::{
     VehicleInteractRsp, VehicleInteractType, VehicleMember, VehicleStaminaNotify,
     scene_entity_info,
 };
+use open_shen_resources::{VehicleConfig, VehicleType};
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, Uid, Vec3};
 use open_shen_world_ability::init_gadget_abilities;
 use open_shen_world_combat::{
@@ -40,10 +41,37 @@ const DRIVER_SEAT: u32 = 0;
 pub struct Vehicle {
     /// The creating player; a group's vehicle has none, and so no stamina either.
     pub owner: Option<Uid>,
-    /// Official `slot_player_map`: slot to rider.
-    pub seats: BTreeMap<u32, Uid>,
+    /// Official `slot_player_map`.
+    pub seats: BTreeMap<u32, Rider>,
     pub cur_stamina: f32,
 }
+
+/// Official `VehicleMember`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rider {
+    pub uid: Uid,
+    pub entered_s: u32, // wall clock, as official `getNow`
+}
+
+/// Official `EnterVehicleEvent`, raised for the rider.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VehicleEntered {
+    pub uid: Uid,
+    pub gadget_id: GadgetId,
+    pub vehicle_type: VehicleType,
+}
+
+impl Event for VehicleEntered {}
+
+/// Official `ExitVehicleEvent`, raised for the rider; 0 seconds if the clock went back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VehicleExited {
+    pub uid: Uid,
+    pub vehicle_type: VehicleType,
+    pub seated_s: u32,
+}
+
+impl Event for VehicleExited {}
 
 impl Vehicle {
     /// Official `enterVehicle`'s seat checks, in its order.
@@ -60,15 +88,15 @@ impl Vehicle {
     pub fn slot_of(&self, uid: Uid) -> Option<u32> {
         self.seats
             .iter()
-            .find(|(_, rider)| **rider == uid)
+            .find(|(_, rider)| rider.uid == uid)
             .map(|(slot, _)| *slot)
     }
 
     /// Frees the rider's seat and returns it; `None` is official `exitVehicle`'s `NOT_IN_VEHICLE`.
-    pub fn leave(&mut self, uid: Uid) -> Option<u32> {
+    pub fn leave(&mut self, uid: Uid) -> Option<(u32, Rider)> {
         let slot = self.slot_of(uid)?;
-        self.seats.remove(&slot);
-        Some(slot)
+        let rider = self.seats.remove(&slot)?;
+        Some((slot, rider))
     }
 }
 
@@ -190,9 +218,7 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
     current_avatar(world, player)
         .filter(|avatar| is_alive(world, *avatar))
         .ok_or(Retcode::AVATAR_NOT_ALIVE)?;
-    if !has_vehicle_config(world, vehicle) {
-        return Err(Retcode::FAIL);
-    }
+    let (gadget_id, config) = vehicle_config(world, vehicle).ok_or(Retcode::FAIL)?;
     world
         .get::<Vehicle>(vehicle)
         .ok_or(Retcode::GADGET_NOT_VEHICLE)?
@@ -203,8 +229,12 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
     {
         debug!("{uid} stays seated in {previous} while boarding {vehicle}: {retcode:?}");
     }
+    let rider = Rider {
+        uid,
+        entered_s: now_s(world),
+    };
     if let Some(mut held) = world.get_mut::<Vehicle>(vehicle) {
-        held.seats.insert(slot, uid);
+        held.seats.insert(slot, rider);
     }
     drive(world, vehicle, uid, in_scene.id);
 
@@ -214,6 +244,13 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
         except: None,
     };
     send(world, to, rsp);
+
+    let entered = VehicleEntered {
+        uid,
+        gadget_id,
+        vehicle_type: config.vehicle_type,
+    };
+    emit(world, entered);
     Ok(())
 }
 
@@ -236,7 +273,7 @@ fn drive(world: &mut World, vehicle: Entity, uid: Uid, id: EntityId) {
 
 /// Official `exitVehicle`: frees the rider's seat and tells the vehicle's scene.
 pub fn exit(world: &mut World, vehicle: Entity, uid: Uid) -> Result<(), Retcode> {
-    let slot = world
+    let (slot, rider) = world
         .get_mut::<Vehicle>(vehicle)
         .ok_or(Retcode::GADGET_NOT_VEHICLE)?
         .leave(uid)
@@ -252,6 +289,15 @@ pub fn exit(world: &mut World, vehicle: Entity, uid: Uid) -> Result<(), Retcode>
         except: None,
     };
     send(world, to, rsp);
+
+    if let Some((_, config)) = vehicle_config(world, vehicle) {
+        let exited = VehicleExited {
+            uid,
+            vehicle_type: config.vehicle_type,
+            seated_s: now_s(world).saturating_sub(rider.entered_s),
+        };
+        emit(world, exited);
+    }
     Ok(())
 }
 
@@ -293,15 +339,13 @@ fn is_alive(world: &World, avatar: Entity) -> bool {
         .is_none_or(|life| life.state == LifeState::Alive)
 }
 
-fn has_vehicle_config(world: &World, vehicle: Entity) -> bool {
-    let Some(gadget) = world.get::<Gadget>(vehicle) else {
-        return false;
-    };
+/// The vehicle's gadget id and its config's `vehicle` block.
+fn vehicle_config(world: &World, vehicle: Entity) -> Option<(GadgetId, VehicleConfig)> {
+    let gadget_id = world.get::<Gadget>(vehicle)?.gadget_id;
     let data = &world.resource::<GameData>().0;
-    data.gadget()
-        .gadgets
-        .get(gadget.gadget_id)
-        .is_some_and(|row| data.gadget().configs.vehicle(&row.json_name).is_some())
+    let row = data.gadget().gadgets.get(gadget_id)?;
+    let config = data.gadget().configs.vehicle(&row.json_name).copied()?;
+    Some((gadget_id, config))
 }
 
 /// The vehicle `uid` rides and its seat, official `PlayerVehicleComp::getCurVehicle`.
@@ -316,7 +360,7 @@ pub fn riding(world: &World, uid: Uid) -> Option<(Entity, u32)> {
 pub(crate) fn exit_all(world: &mut World, vehicle: Entity) {
     let riders: Vec<Uid> = world
         .get::<Vehicle>(vehicle)
-        .map(|held| held.seats.values().copied().collect())
+        .map(|held| held.seats.values().map(|rider| rider.uid).collect())
         .unwrap_or_default();
     for uid in riders {
         if let Err(retcode) = exit(world, vehicle, uid) {
@@ -390,9 +434,9 @@ pub(crate) fn info(world: &World, vehicle: &Vehicle) -> VehicleInfo {
     let member_list = vehicle
         .seats
         .iter()
-        .filter(|(_, uid)| index.get(**uid).is_some())
-        .map(|(slot, uid)| VehicleMember {
-            avatar_guid: avatar_guid(world, *uid),
+        .filter(|(_, rider)| index.get(rider.uid).is_some())
+        .map(|(slot, rider)| VehicleMember {
+            avatar_guid: avatar_guid(world, rider.uid),
             pos: *slot,
             ..VehicleMember::default()
         })
@@ -429,6 +473,8 @@ pub(crate) fn avatar_vehicle_info(world: &World, entity: Entity, info: &mut Scen
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use open_shen_proto::game::{
         SceneAvatarInfo, SceneEntityAppearNotify, VisionType, scene_gadget_info,
     };
@@ -475,7 +521,14 @@ mod tests {
 
     fn seats(harness: &Harness, vehicle: Entity) -> Vec<(u32, Uid)> {
         let held = harness.world.get::<Vehicle>(vehicle).unwrap();
-        held.seats.iter().map(|(slot, uid)| (*slot, *uid)).collect()
+        held.seats
+            .iter()
+            .map(|(slot, rider)| (*slot, rider.uid))
+            .collect()
+    }
+
+    fn rider(uid: Uid) -> Rider {
+        Rider { uid, entered_s: 0 }
     }
 
     fn left(harness: &mut Harness, uid: Uid) {
@@ -493,7 +546,7 @@ mod tests {
         assert_eq!(vehicle.check_seat(0), Ok(()));
         assert_eq!(vehicle.check_seat(1), Err(Retcode::FAIL));
 
-        vehicle.seats.insert(0, OWNER);
+        vehicle.seats.insert(0, rider(OWNER));
         assert_eq!(vehicle.check_seat(0), Err(Retcode::VEHICLE_SLOT_OCCUPIED));
         assert_eq!(vehicle.slot_of(OWNER), Some(0));
     }
@@ -501,11 +554,11 @@ mod tests {
     #[test]
     fn leaving_frees_only_the_riders_seat() {
         let mut vehicle = Vehicle::default();
-        vehicle.seats.insert(0, OWNER);
+        vehicle.seats.insert(0, rider(OWNER));
         assert_eq!(vehicle.leave(GUEST), None);
         assert_eq!(vehicle.seats.len(), 1);
 
-        assert_eq!(vehicle.leave(OWNER), Some(0));
+        assert_eq!(vehicle.leave(OWNER), Some((0, rider(OWNER))));
         assert!(vehicle.seats.is_empty());
         assert_eq!(vehicle.slot_of(OWNER), None);
     }
@@ -595,6 +648,41 @@ mod tests {
             except: None,
         };
         assert_eq!(harness.sent::<VehicleInteractRsp>(), [(to, entered)]);
+    }
+
+    #[test]
+    fn the_rider_hears_its_entry_and_its_exit_with_the_seconds_seated() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        let back_seat = request(&harness, skiff, VehicleInteractType::IN, 1);
+        harness.notify(OWNER, back_seat);
+        assert!(harness.events::<VehicleEntered>().is_empty());
+
+        let board = request(&harness, skiff, VehicleInteractType::IN, 0);
+        harness.notify(OWNER, board);
+        let later = harness
+            .world
+            .resource::<WallClock>()
+            .now()
+            .saturating_add(Duration::from_secs(181));
+        harness.world.resource_mut::<WallClock>().set(later);
+        let off = request(&harness, skiff, VehicleInteractType::OUT, 0);
+        harness.notify(OWNER, off);
+
+        let entered = VehicleEntered {
+            uid: OWNER,
+            gadget_id: SKIFF,
+            vehicle_type: VehicleType::Skiff,
+        };
+        assert_eq!(harness.events::<VehicleEntered>(), [entered]);
+        let exited = VehicleExited {
+            uid: OWNER,
+            vehicle_type: VehicleType::Skiff,
+            seated_s: 181,
+        };
+        assert_eq!(harness.events::<VehicleExited>(), [exited]);
     }
 
     #[test]
