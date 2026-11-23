@@ -754,6 +754,7 @@ fn effigy_tables() -> EffigyTables {
         normal_dungeon_id: V2_NORMAL_DUNGEON,
         challenge_dungeon_id: V2_CHALLENGE_DUNGEON,
         challenge_skill_id_list: vec![V2_SKILL],
+        ..EffigyV2LevelRow::default()
     };
     let monster = EffigyConditionType::MonsterConfig;
     let conditions = vec![
@@ -767,6 +768,7 @@ fn effigy_tables() -> EffigyTables {
     let difficulties = (1..=4).map(|id| EffigyV2DifficultyRow {
         id,
         revise_level: V2_REVISE_LEVEL + id,
+        ..EffigyV2DifficultyRow::default()
     });
     let difficulties = difficulties.collect();
 
@@ -794,6 +796,7 @@ fn effigy_tables() -> EffigyTables {
         )
         .unwrap(),
         v2_difficulties: Table::from_rows("v2 difficulties", difficulties).unwrap(),
+        ..EffigyTables::default()
     }
 }
 

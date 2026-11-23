@@ -124,9 +124,9 @@ pub use excel::dungeon::{
 };
 pub use excel::effigy::{
     ChallengeDifficulty, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
-    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, SlabCampRow,
-    SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
-    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
+    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, EffigyV2OverallRow,
+    EffigyV2SkillRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
+    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
 };
 pub use excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,

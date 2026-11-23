@@ -3404,8 +3404,10 @@ fn the_real_pack_effigy_and_slab_rows_match_the_7_2_data() {
             effigy.conditions.len(),
             effigy.v2_levels.len(),
             effigy.v2_difficulties.len(),
+            effigy.v2_skills.len(),
+            effigy.v2_overall.len(),
         ],
-        [7, 28, 134, 4, 4]
+        [7, 28, 134, 4, 5, 14, 1]
     );
     assert_eq!(
         [
