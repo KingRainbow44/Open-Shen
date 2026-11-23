@@ -129,11 +129,12 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** with the boss challenge state (3306) open, reach Invokation level 3; the boss
     challenge list shows the first boss with its normal level, without a relog.
   - [ ] **In-game:** at Invokation level 7, finish three challenges of a boss's normal level, then
-    win it again; the boss's hard level opens and `GCG_FINISH_HARD_BOSS_CHALLENGE` moves.
+    win it again; the boss's hard level opens and `GCG_FINISH_HARD_BOSS_CHALLENGE` stays; win
+    the hard level and it moves.
 - `src/watchers.rs`: The card game's leaf watchers: refreshes recounting owned cards, golden
   faces, proficient characters, valid decks, world challenge stars, hard character and boss
-  levels, the reports from items, decks, proficiency and the settle, and the settle's
-  `GcgLevelSettle` quest trigger. Coin, week challenge and challenge progress watchers are not
+  levels (unlocked and won), the reports from items, decks, proficiency and the settle, and the
+  settle's `GcgLevelSettle` quest trigger. Coin, week challenge and challenge progress watchers are not
   raised; the hard character count stays 0, since nothing unlocks tavern characters yet.
   - [ ] **In-game:** `give` a character card item with a `GCG_OBTAIN_CHARACTER_CARD` watcher
     open; it moves.
