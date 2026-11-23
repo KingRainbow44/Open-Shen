@@ -2475,3 +2475,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `a_forced_random_refresh_leaves_a_ban_refresh_suite_at_once`,
   `only_leaving_a_ban_refresh_suite_for_an_unbanned_one_defers`; the old
   `a_ban_refresh_suite_refuses_a_next_refresh` is reworked into the first.
+- [11-22-2026] (21:15:45) `fix/world-scene-group-member-room`: official `Group::createMonster`, `createNpc` and
+  `createGadget` copy the config's `room_id`; `spawn_member` now puts 040's `SpawnRoom` with the
+  script's `room` on the placeholder, so a room scene's member is placed in its room (scene 1004:
+  rooms 100401 and 100402) instead of the lobby, where a force-synced avatar MISSed it. Regions get
+  room 0: official files them by room (`room_region_wtr_map_`) and `findPossibleRegionSet` looks
+  up the avatar's room and room 0, which the region checks here do not model yet (follow-up).
+  Test `a_group_gadget_in_room_2_is_seen_only_by_an_avatar_in_room_2`; in-game check on
+  `spawn.rs`, not run. Found on the way, not touched: `SpawnSpec::vision_type` is read by no
+  builder, so 040's `GroupVisionType` is never put on a member.

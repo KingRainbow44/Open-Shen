@@ -2995,7 +2995,7 @@ fn the_real_pack_vision_rows_match_the_seed() {
     let vision = &resources.scene().vision;
     let seed = [
         ("VISION_LEVEL_NORMAL", 20, 80),
-        ("VISION_LEVEL_LITTLE_REMOTE", 40, 16),
+        ("VISION_LEVEL_LITTLE_REMOTE", 40, 160),
         ("VISION_LEVEL_REMOTE", 250, 1000),
         ("VISION_LEVEL_SUPER", 1000, 4000),
         ("VISION_LEVEL_NEARBY", 20, 40),

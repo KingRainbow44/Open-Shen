@@ -658,6 +658,7 @@ mod tests {
             level: 1,
             state: None,
             area_id: None,
+            room: 0,
             drop_tag: None,
             drop_id: None,
             chest_drop_id: None,
@@ -693,6 +694,7 @@ mod tests {
             pos,
             rot: Vec3::ZERO,
             area_id: None,
+            room: 0,
         }
     }
 

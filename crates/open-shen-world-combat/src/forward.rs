@@ -5,11 +5,11 @@ use open_shen_proto::Command;
 use open_shen_proto::game::{
     AnimatorForceSetAirMoveNotify, EntityAiSyncNotify, EvtAnimatorParameterNotify,
     EvtAnimatorStateChangedNotify, EvtAvatarEnterFocusNotify, EvtAvatarExitFocusNotify,
-    EvtAvatarSitDownNotify, EvtAvatarStandUpNotify, EvtAvatarUpdateFocusNotify,
-    EvtBulletDeactiveNotify, EvtBulletHitNotify, EvtBulletMoveNotify, EvtDoSkillSuccNotify,
-    EvtEntityRenderersChangedNotify, EvtEntityStartDieEndNotify, EvtFaceToDirNotify,
-    EvtFaceToEntityNotify, EvtRushMoveNotify, EvtSetAttackTargetNotify, ForwardType,
-    MassiveEntityElementOpBatchNotify, Vector, massive_entity_element_op_batch_notify::CheckShape,
+    EvtAvatarUpdateFocusNotify, EvtBulletDeactiveNotify, EvtBulletHitNotify, EvtBulletMoveNotify,
+    EvtDoSkillSuccNotify, EvtEntityRenderersChangedNotify, EvtEntityStartDieEndNotify,
+    EvtFaceToDirNotify, EvtFaceToEntityNotify, EvtRushMoveNotify, EvtSetAttackTargetNotify,
+    ForwardType, MassiveEntityElementOpBatchNotify, Vector,
+    massive_entity_element_op_batch_notify::CheckShape,
 };
 use open_shen_types::{EntityCategory, EntityId, PeerId, SkillId};
 use open_shen_world_scene::enter::ScenePresence;
@@ -46,8 +46,6 @@ pub(crate) fn register(r: &mut Registrar) {
     r.on_notify(on_forwarded::<EvtAnimatorStateChangedNotify>);
     r.on_notify(on_forwarded::<EvtAvatarEnterFocusNotify>);
     r.on_notify(on_forwarded::<EvtAvatarExitFocusNotify>);
-    r.on_notify(on_to_whole_scene::<EvtAvatarSitDownNotify>);
-    r.on_notify(on_to_whole_scene::<EvtAvatarStandUpNotify>);
     r.on_notify(on_forwarded::<EvtAvatarUpdateFocusNotify>);
     r.on_notify(on_forwarded::<EvtBulletDeactiveNotify>);
     r.on_notify(on_forwarded::<EvtBulletHitNotify>);
@@ -191,7 +189,7 @@ fn shape_is_finite(shape: &CheckShape) -> bool {
 }
 
 /// Official sit down and stand up: `Scene::notifyAllPlayer` excluding nobody, so the sender too.
-fn on_to_whole_scene<M: Command>(world: &mut World, ctx: &HandlerCtx, msg: M) {
+pub(crate) fn on_to_whole_scene<M: Command>(world: &mut World, ctx: &HandlerCtx, msg: M) {
     let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
         return;
     };
@@ -426,7 +424,10 @@ impl Forwarded for AnimatorForceSetAirMoveNotify {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{EvtSetAttackTargetInfo, ShapeBox, ShapeSphere};
+    use open_shen_proto::game::{
+        EvtAvatarSitDownNotify, EvtAvatarStandUpNotify, EvtSetAttackTargetInfo, ShapeBox,
+        ShapeSphere,
+    };
     use open_shen_types::FightProp;
     use open_shen_world_scene::peer::{Peers, assign_peer};
     use open_shen_world_scene::world::{WorldMode, WorldState};

@@ -82,6 +82,7 @@ pub struct GameSections {
 pub struct WorldSection {
     pub area_polygon_check: bool,
     pub strict_point_scene: bool,
+    pub strict_force_sync: bool,
     pub world_spawns: bool,
     pub speed_check: SpeedCheckSection,
     pub drop: DropSection,

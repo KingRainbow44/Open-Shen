@@ -191,9 +191,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `featureTagGroupID` with the zero padding dropped.
 - `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus, camp, base, training dungeon and plot
   dungeon rows, every file optional) and `by_capture_monster`.
-- `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows: `GachaBannerRow` (no window),
-  `GachaPoolRow`, `GachaProbRuleRow` with the optional Capturing Radiance `GachaRadianceRow`,
-  `GachaTokenDropRow`, and the 3.4 `GachaType`, `GachaItemParentType`, `GachaItemType` codes.
+- `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows: `GachaBannerRow` (no window; an optional
+  permanent schedule id), `GachaPoolRow`, `GachaProbRuleRow` with the optional Capturing Radiance
+  `GachaRadianceRow`, `GachaTokenDropRow`, and the 3.4 `GachaType`, `GachaItemParentType`,
+  `GachaItemType` codes.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow`
   keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
   `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves),
@@ -230,7 +231,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   word, conclusion and parent lookups.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
-  `MaterialType`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped, max use
+  `MaterialType`, `rankLevel`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped, max use
   count, `ItemUseTarget`, use level, cooldown group and time, satiation params, `DestroyRule`
   and return lists),
   `ReliquaryRow` (main and append depots, `appendPropNum`, drop gadget, equip type, rank, set,
