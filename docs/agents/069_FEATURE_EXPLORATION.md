@@ -1541,7 +1541,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] Write `requestNum` (`LBPGCPBMBBK`) and `requestAcceptNum` (`OOHICIKJAHN`) into 018's name
   map on the Open-Shen-Resources branch `feat/pack-reputation-request-names`; the rows read both
   keys meanwhile, and the aranara `type` is already there.
-- [ ] Merge `feat/pack-reputation-request-names` into Open-Shen-Resources and re-pin the pack.
+- [x] Merge `feat/pack-reputation-request-names` into Open-Shen-Resources and re-pin the pack.
 - [ ] `RoutineType`'s `AGOEELJPFGM` and `JBCBBJKPJNC` (`refreshNum`, `rewardLimitNum` by agent
   pick, both 5) into 018's name map once the 7.2 client confirms their order.
 - [x] Recover the aranara items' watcher links: official 3.4 has none (its watcher observer only
@@ -1777,3 +1777,6 @@ None.
   `Leaf` entry or report on main. Still open: the blossom activity conds (062's cond facts are on
   main now, the blossom refresh still never reads them), `feat/pack-reputation-request-names`
   (unmerged in Open-Shen-Resources), and the client recovery and fish pool tasks.
+- [11-23-2026] (06:53:26) The reputation request names merge in Open-Shen-Resources (`90ab138`)
+  is on its main and a pack was rebuilt from it. Open Shen pins no resource revision, so nothing
+  changed here; the rows keep reading both keys for older packs.
