@@ -297,6 +297,8 @@ fn badge(world: &World, player: Entity) -> ClientNewMailNotify {
     ClientNewMailNotify {
         not_got_attachment_num,
         not_read_num,
+        // The 7.2 client draws its mailbox red dot from this flag alone.
+        aabeckmmeac: not_got_attachment_num != 0 || not_read_num != 0,
         ..ClientNewMailNotify::default()
     }
 }
