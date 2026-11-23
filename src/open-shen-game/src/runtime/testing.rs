@@ -28,11 +28,11 @@ use open_shen_transport::proto::{
     GetAccountReq, GetAccountRsp, GetMailsReq, GetMailsRsp, GlobalMailNotify, HomeClaimOutcome,
     ListOfflineOpsReq, ListOfflineOpsRsp, ListServersReq, ListServersRsp, LoadBlocksReq,
     LoadBlocksRsp, LoadHomeReq, LoadHomeRsp, LoadPlayerReq, LoadPlayerRsp, LocatePlayersReq,
-    LocatePlayersRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp, NewMailNotify,
-    OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus, PlayerStatusNotify,
-    ReleaseHomeNotify, RemoveMpStatusNotify, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq,
-    SaveHomeRsp, SavePlayerReq, SavePlayerRsp, SaveResult, SendMailReq, SendMailRsp, ServerInfo,
-    SocialPushNotify, TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
+    LocatePlayersRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp, MpStatusVersion,
+    NewMailNotify, OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus,
+    PlayerStatusNotify, ReleaseHomeNotify, RemoveMpStatusNotify, SaveBlocksReq, SaveBlocksRsp,
+    SaveHomeReq, SaveHomeRsp, SavePlayerReq, SavePlayerRsp, SaveResult, SendMailReq, SendMailRsp,
+    ServerInfo, SocialPushNotify, TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
 };
 use open_shen_transport::tunnel::{
     DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId, SessionKey, Tunnel,
@@ -905,6 +905,11 @@ impl MpRemovals {
 
     pub(crate) async fn next(&mut self) -> u32 {
         within(self.removes.next()).await.unwrap().message.uid
+    }
+
+    pub(crate) async fn next_stamped(&mut self) -> (u32, MpStatusVersion) {
+        let removed = within(self.removes.next()).await.unwrap().message;
+        (removed.uid, removed.version.unwrap_or_default())
     }
 
     /// Fails the test if a removal arrives within a second.

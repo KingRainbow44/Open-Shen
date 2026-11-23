@@ -161,7 +161,14 @@ message PlayerBriefEntry {
 message GetPlayerBriefsRsp { int32 retcode = 1; repeated PlayerBriefEntry entries = 2; }
 message PeekBriefsReq { repeated uint32 uids = 1; }
 message PeekBriefsRsp { int32 retcode = 1; repeated open_shen.common.PlayerBrief briefs = 2; }
-message UpdatePlayerBriefNotify { uint32 uid = 1; open_shen.common.PlayerBrief brief = 2; }
+message UpdatePlayerBriefNotify {
+  uint32 uid = 1;
+  open_shen.common.PlayerBrief brief = 2;
+  open_shen.common.ShowAvatarBlobs show_avatars = 3; // absent from a game before the details
+}
+// The shown player's partition: the details published with the brief, official 3.4's retcodes.
+message GetShowAvatarsReq { uint32 uid = 1; }
+message GetShowAvatarsRsp { int32 retcode = 1; repeated bytes show_avatars = 2; }
 
 message SendPrivateChatReq {
   uint32 from = 1;
@@ -227,8 +234,13 @@ message MpListingBin {
   repeated uint32 blacklist = 12;  // the listed player's own blacklist
   uint32 head_picture_id = 13;     // the card's ProfilePicture.picture_id
 }
-message UpdateMpStatusNotify { MpListingBin listing = 1; }
-message RemoveMpStatusNotify { uint32 uid = 1; }
+// Orders one uid's updates and removes across games: node's login epoch, then the game's count.
+message MpStatusVersion {
+  fixed64 login_epoch = 1;
+  uint64 sequence = 2;
+}
+message UpdateMpStatusNotify { MpListingBin listing = 1; MpStatusVersion version = 2; }
+message RemoveMpStatusNotify { uint32 uid = 1; MpStatusVersion version = 2; }
 message GetMpStatusListReq { uint32 viewer = 1; repeated uint32 blacklist = 2; }
 message GetMpStatusListRsp { int32 retcode = 1; repeated MpListingBin listings = 2; }
 message GetMpStatusReq { uint32 uid = 1; }

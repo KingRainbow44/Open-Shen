@@ -14,9 +14,10 @@ mod testing;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    AddBlacklistReq, AskAddFriendReq, DealAddFriendReq, DeleteFriendReq, GetPlayerBlacklistReq,
-    GetPlayerFriendListReq, GetPlayerSocialDetailReq, PrivateChatReq, PullPrivateChatReq,
-    PullRecentChatReq, RemoveBlacklistReq, SetFriendRemarkNameReq,
+    AddBlacklistReq, AskAddFriendReq, DealAddFriendReq, DeleteFriendReq,
+    GetFriendShowAvatarInfoReq, GetPlayerBlacklistReq, GetPlayerFriendListReq,
+    GetPlayerSocialDetailReq, PrivateChatReq, PullPrivateChatReq, PullRecentChatReq,
+    RemoveBlacklistReq, SetFriendRemarkNameReq,
 };
 
 pub const PLUGIN: Plugin = Plugin {
@@ -44,7 +45,7 @@ fn build(r: &mut Registrar) {
     r.on_notify::<GetPlayerSocialDetailReq>(profile::on_get_social_detail);
     r.on_request(showcase::on_update_show_avatars);
     r.on_request(showcase::on_update_show_name_cards);
-    r.on_request(showcase::on_get_show_avatar_info);
+    r.on_notify::<GetFriendShowAvatarInfoReq>(showcase::on_get_show_avatar_info);
     r.on_notify::<PrivateChatReq>(chat::on_private_chat);
     r.on_notify::<PullPrivateChatReq>(chat::on_pull_private_chat);
     r.on_notify::<PullRecentChatReq>(chat::on_pull_recent_chat);

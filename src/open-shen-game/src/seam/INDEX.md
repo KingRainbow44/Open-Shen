@@ -614,7 +614,7 @@ and info hooks, and the moderation callout.
   `may_enter_scene` its `may_enter` hook: any transfer into a scene whose row lists specified
   avatars, none of them owned, fails with `FAIL` (official `beginEnterScene`).
   `ChangeMpTeamAvatarReq` goes to player-core's `set_mp_team` with world-scene's
-  `allowed_avatars` share. `ChangeAvatarReq` first needs the avatar
+  `allowed_avatars` share of `field_players_counting` (a loading guest counts itself). `ChangeAvatarReq` first needs the avatar
   on the field (official `isMyAvatarInSceneTeam`, so only the co-op share, trial avatars
   included). `ChangeTeamNameReq` goes straight to player-core's `rename`.
   - [ ] **In-game:** with two avatars owned, open the party setup screen, put both in team one
@@ -647,11 +647,12 @@ and info hooks, and the moderation callout.
   none from a level, and the chosen teams; the first chosen team through player-core's quest team
   lock unless a quest lock is held), 050's `TowerTeamSetUp` locking the next team the same way
   then 050's `field_team`, or `keep_team` when the team was not locked or is already fielded,
-  the `SelectTowerBuff` (lasting unless the buff row is immediate) and
+  and the skill ban after it (world-ability's `set_allow_use_skill`), the `SelectTowerBuff` (lasting unless the buff row is immediate) and
   `SurrenderTowerLevel` executors, `TowerEnterFailed` to
   070's `on_enter_failed` (the team stays locked for a level still live), the unlock on
   `DungeonLeft`, and `settle_detail`: 070's `TowerSettle` from
-  `DungeonSettled` and 050's `tower::outcome` with the team's values read at settle, its
+  `DungeonSettled` and 050's `tower::outcome` with the team's values read at settle, the hurt
+  marks and `level_fight` (the dungeon statistic with damage taken truncated per avatar), its
   `TowerLevelEndNotify` in `DungeonSettleNotify.tower_level_end_notify`. Mirror avatars as
   state: an entry keeps the real HP and energy in 070's `OverworldAvatars` and puts the run's
   level start values on (revive or death at 0.01 HP); `DungeonLeft`, `PlayerPhase::Leaving` and

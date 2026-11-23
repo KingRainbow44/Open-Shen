@@ -86,6 +86,7 @@ async fn serve_partition(
         SOCIAL_PEER_APPLY => peer_apply,
         SOCIAL_BRIEF_GET => brief_get,
         SOCIAL_BRIEF_PEEK => brief_peek,
+        SOCIAL_BRIEF_AVATARS => show_avatars,
         SOCIAL_CHAT_SEND => chat_send,
         SOCIAL_CHAT_PULL => chat_pull,
         SOCIAL_CHAT_RECENT => chat_recent,

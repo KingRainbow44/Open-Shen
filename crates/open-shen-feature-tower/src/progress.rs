@@ -306,10 +306,13 @@ pub(crate) fn on_surrender(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use open_shen_proto::game::TowerCurLevelRecordChangeNotify;
 
     use super::*;
     use crate::StarMask;
+    use crate::record::FightStatistic;
     use crate::settle::{LevelOutcome, TowerSettle, on_dungeon_settled};
     use crate::testing::*;
 
@@ -580,6 +583,9 @@ mod tests {
             outcome: LevelOutcome::Success,
             stars: StarMask(0b1),
             avatars: BTreeMap::new(),
+            hurt: false,
+            hurt_gadgets: BTreeSet::new(),
+            fight: FightStatistic::default(),
         };
         let notify = on_dungeon_settled(&mut harness.world, player, &settle);
 

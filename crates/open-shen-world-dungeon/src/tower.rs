@@ -8,11 +8,14 @@ use open_shen_proto::game::{
     TowerLevelStarCondData, TowerLevelStarCondNotify, TowerMiddleLevelChangeTeamNotify,
 };
 use open_shen_resources::TowerCond;
-use open_shen_types::{ConfigId, DungeonId, GroupId, Guid, PointId, Retcode, SceneId, Uid, Vec3};
-use open_shen_world_combat::{
-    BuffId, FightProps, TeamBuffs, add_team_buff, del_all_buffs, del_team_buff_id,
+use open_shen_types::{
+    ConfigId, DungeonId, GadgetId, GroupId, Guid, PointId, Retcode, SceneId, Uid, Vec3,
 };
-use open_shen_world_gadget::SceneReviseLevel;
+use open_shen_world_combat::{
+    AvatarBeaten, BuffId, CreatureHurt, DungeonFightStatistic, FightProps, TeamBuffs,
+    add_team_buff, del_all_buffs, del_team_buff_id,
+};
+use open_shen_world_gadget::{Gadget, SceneReviseLevel};
 use open_shen_world_group::challenge::cond::Cond;
 use open_shen_world_group::challenge::{
     ChallengeFinished, ChallengeIndex, ChallengeSlots, ChallengeStarted, SceneDungeonType,
@@ -22,7 +25,9 @@ use open_shen_world_group::group::{GroupMembers, MemberKind};
 use open_shen_world_scene::enter::{Entering, ScenePresence, is_entering};
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::events::{SceneTeamChanged, TransferFinished};
+use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::location::PlayerLocation;
+use open_shen_world_scene::movement::SpeedSamples;
 use open_shen_world_scene::scene::{SceneLayouts, scene_entity};
 use open_shen_world_scene::team::current_avatar;
 use tracing::warn;
@@ -153,6 +158,10 @@ pub struct TowerRun {
     pending: Vec<BuffId>,
     /// 1-based indices of the conditions failed at the last check.
     failed: BTreeSet<u32>,
+    /// Official `is_hurt_`: an avatar of the run's player took a damaging hit.
+    hurt: bool,
+    /// Official `gadget_hurt_set_`.
+    hurt_gadgets: BTreeSet<GadgetId>,
     timing: BTreeMap<(GroupId, ChallengeIndex), Timing>,
     timer: Option<TimerId>,
 }
@@ -173,6 +182,8 @@ impl TowerRun {
             rebuff: None,
             pending: Vec::new(),
             failed: BTreeSet::new(),
+            hurt: false,
+            hurt_gadgets: BTreeSet::new(),
             timing: BTreeMap::new(),
             timer: None,
         }
@@ -215,12 +226,16 @@ fn gadget_hp(world: &World, scene: Entity, group: GroupId, config: ConfigId) -> 
     Some((props.cur_hp() / props.max_hp()).min(1.0))
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TowerOutcome {
     pub uid: Uid,
     pub attempt: u32,
     /// 1-based indices of the conditions met at settle.
     pub finished_conds: Vec<u32>,
+    /// An avatar of the player took a damaging hit in the level.
+    pub hurt: bool,
+    pub hurt_gadgets: BTreeSet<GadgetId>,
+    pub fight: DungeonFightStatistic,
 }
 
 /// `enter_level` refused the attempt; 070 goes back to `live`, else to its chosen teams.
@@ -345,9 +360,10 @@ fn try_enter(
     del_all_buffs(world, player);
     // After `enter`: the level's revise level wins over the instance's; groups load on arrival.
     let revise = SceneReviseLevel(plan.monster_level);
+    let fight = DungeonFightStatistic::default();
     world
         .entity_mut(scene)
-        .insert((revise, TowerRun::new(uid, plan)));
+        .insert((revise, TowerRun::new(uid, plan), fight));
     Ok(scene)
 }
 
@@ -529,6 +545,8 @@ pub fn set_up_team(
         Recipient::Player(owner),
         TowerMiddleLevelChangeTeamNotify::default(),
     );
+    // Official `resetAllMoveSpeedCheck`.
+    world.entity_mut(player).remove::<SpeedSamples>();
 
     if let Some(mut run) = world.get_mut::<TowerRun>(scene) {
         run.team = tower_team_id;
@@ -624,11 +642,47 @@ pub fn outcome(world: &World, scene: Entity) -> Option<TowerOutcome> {
         return None;
     }
     let run = world.get::<TowerRun>(scene)?;
+    let fight = world.get::<DungeonFightStatistic>(scene).cloned();
     Some(TowerOutcome {
         uid: run.uid,
         attempt: run.attempt,
         finished_conds: run.met(world, scene, Moment::Settle).into_iter().collect(),
+        hurt: run.hurt,
+        hurt_gadgets: run.hurt_gadgets.clone(),
+        fight: fight.unwrap_or_default(),
     })
+}
+
+/// Official `onDoHurt`: a damaging hit on an avatar of the run's player, before the settle.
+pub(crate) fn on_avatar_beaten(world: &mut World, beaten: &AvatarBeaten) {
+    if !is_open(world, beaten.scene) {
+        return;
+    }
+    if let Some(mut run) = world.get_mut::<TowerRun>(beaten.scene)
+        && run.uid == beaten.uid
+    {
+        run.hurt = true;
+    }
+}
+
+/// Official `onGadgetHurt`: any gadget of the level hurt before the settle, damage or not.
+pub(crate) fn on_creature_hurt(world: &mut World, hurt: &CreatureHurt) {
+    let Some(gadget) = world
+        .get::<Gadget>(hurt.target)
+        .map(|gadget| gadget.gadget_id)
+    else {
+        return;
+    };
+    let Some(scene) = world.get::<InScene>(hurt.target).map(|at| at.scene) else {
+        return;
+    };
+    if !is_open(world, scene) {
+        return;
+    }
+
+    if let Some(mut run) = world.get_mut::<TowerRun>(scene) {
+        run.hurt_gadgets.insert(gadget);
+    }
 }
 
 /// Official `onPostEnterSceneEvent` while unsettled: the buffs again, a star notify, the timer.
@@ -810,8 +864,10 @@ pub(crate) fn on_settled(world: &mut World, settled: &DungeonSettled) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::Vec3;
+    use open_shen_proto::game::GadgetBornType;
+    use open_shen_types::{ElementType, EntityCategory, EntityId, Vec3};
     use open_shen_world_combat::add_team_buff;
+    use open_shen_world_gadget::GadgetType;
     use open_shen_world_gadget::monster::Monster;
     use open_shen_world_group::challenge::cond::InitCx;
     use open_shen_world_group::challenge::kind::{CondKind, CondSpec};
@@ -1523,5 +1579,118 @@ mod tests {
         let scene = harness.enter(OWNER, FIGHT);
 
         assert_eq!(outcome(&harness.world, scene), None);
+    }
+
+    const MONOLITH: GadgetId = GadgetId(70_350_035);
+
+    fn beaten(harness: &mut Harness, scene: Entity, uid: Uid) {
+        let beaten = AvatarBeaten {
+            uid,
+            scene,
+            avatar: Guid::new(uid, 1),
+            attacker: None,
+        };
+        emit(&mut harness.world, beaten);
+        harness.settle();
+    }
+
+    fn gadget_hurt(harness: &mut Harness, scene: Entity, gadget_id: GadgetId) {
+        let gadget = Gadget {
+            gadget_id,
+            kind: GadgetType::RewardStatue,
+            born: GadgetBornType::NONE,
+            owner: None,
+            mark_flag: 0,
+            interact_id: None,
+        };
+        let id = EntityId::new(EntityCategory::Gadget, 900).unwrap();
+        let target = harness.world.spawn((gadget, InScene { scene, id })).id();
+        let hurt = CreatureHurt {
+            target,
+            attacker_uid: Some(OWNER),
+            element: ElementType::None,
+        };
+        emit(&mut harness.world, hurt);
+        harness.settle();
+    }
+
+    fn run(harness: &Harness, scene: Entity) -> &TowerRun {
+        harness.world.get::<TowerRun>(scene).unwrap()
+    }
+
+    #[test]
+    fn a_damaging_hit_on_the_runs_avatar_marks_the_run_hurt() {
+        let mut harness = Harness::new();
+        let scene = enter_tower(&mut harness, plan(TOWER, Vec::new()));
+
+        beaten(&mut harness, scene, GUEST);
+        let after_another = run(&harness, scene).hurt;
+        beaten(&mut harness, scene, OWNER);
+
+        assert!(!after_another);
+        assert!(run(&harness, scene).hurt);
+    }
+
+    #[test]
+    fn a_hurt_gadget_is_kept_and_a_retry_starts_clean() {
+        let mut harness = Harness::new();
+        let scene = enter_tower(&mut harness, plan(TOWER, Vec::new()));
+        beaten(&mut harness, scene, OWNER);
+
+        gadget_hurt(&mut harness, scene, MONOLITH);
+        let kept = run(&harness, scene).hurt_gadgets.clone();
+        let retry = TowerLevelPlan {
+            attempt: 2,
+            entry_point: None,
+            ..plan(TOWER, Vec::new())
+        };
+        enter_tower(&mut harness, retry);
+
+        assert_eq!(kept, BTreeSet::from([MONOLITH]));
+        let fresh = run(&harness, scene);
+        assert!(!fresh.hurt && fresh.hurt_gadgets.is_empty());
+    }
+
+    #[test]
+    fn outcome_carries_the_hurt_marks_and_the_fight_statistic() {
+        let mut harness = Harness::new();
+        let scene = enter_tower(&mut harness, plan(TOWER, Vec::new()));
+        let player = harness.player(OWNER);
+        beaten(&mut harness, scene, OWNER);
+        gadget_hurt(&mut harness, scene, MONOLITH);
+        let keqing = open_shen_types::AvatarId(10000042);
+        let mut fight = harness
+            .world
+            .get_mut::<DungeonFightStatistic>(scene)
+            .unwrap();
+        fight.kills.insert(keqing, 3);
+
+        surrender(&mut harness.world, player).unwrap();
+        harness.settle();
+        gadget_hurt(&mut harness, scene, GadgetId(70_350_036));
+
+        let settled = outcome(&harness.world, scene).unwrap();
+        assert!(settled.hurt);
+        assert_eq!(settled.hurt_gadgets, BTreeSet::from([MONOLITH]));
+        assert_eq!(settled.fight.kills, BTreeMap::from([(keqing, 3)]));
+    }
+
+    #[test]
+    fn set_up_team_restarts_the_speed_check() {
+        let mut harness = Harness::new();
+        let level = TowerLevelPlan {
+            teams: teams(),
+            ..plan(TOWER, Vec::new())
+        };
+        let scene = enter_tower(&mut harness, level);
+        let player = harness.player(OWNER);
+        harness
+            .world
+            .entity_mut(player)
+            .insert(SpeedSamples::default());
+
+        set_up(&mut harness, scene, 2).unwrap();
+
+        assert!(harness.world.get::<SpeedSamples>(player).is_none());
     }
 }

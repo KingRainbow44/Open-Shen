@@ -25,7 +25,8 @@ use crate::scene::{SceneRoot, despawn_scene, get_or_spawn_scene, players_in_scen
 use crate::team::entities::{ensure_mp_level, spawn_team_entity, team_entity};
 use crate::team::notify::scene_team_update;
 use crate::team::{
-    CurrentAvatar, OnField, allowed_avatars, field_avatars, on_field, resize_fields, world_host,
+    CurrentAvatar, OnField, Unentered, allowed_avatars, field_avatars, field_players, on_field,
+    resize_fields, world_host,
 };
 use crate::weather::{enter_weather, leave_weather};
 use crate::world::{SceneLocation, owned_world_mut};
@@ -46,13 +47,19 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
     let dest = entering.dest;
     let scene = get_or_spawn_scene(world, dest.scene_id)?;
     ensure_mp_level(world, scene)?;
+    let unentered = world.entity_mut(player).take::<Unentered>();
     for hook in world.resource::<InfoHooks>().joining.clone() {
         hook(world, player, dest.scene_id);
     }
-    match entering.origin.same_scene() {
-        SameScene::No => spawn_scene_team(world, player, scene, &dest)?,
-        SameScene::Yes => place_field_avatars(world, player, scene, &dest)?,
+    let placed = match entering.origin.same_scene() {
+        SameScene::No => spawn_scene_team(world, player, scene, &dest),
+        SameScene::Yes => place_field_avatars(world, player, scene, &dest),
+    };
+    // A refused join is retried, so the guest stays out of the count until one succeeds.
+    if let (Err(_), Some(unentered)) = (&placed, unentered) {
+        world.entity_mut(player).insert(unentered);
     }
+    placed?;
     resize_fields(world, scene);
     let before = world.get::<PlayerLocation>(player).copied();
     world
@@ -155,7 +162,7 @@ fn place_field_avatars(
     } else {
         team.avatars.first().copied().unwrap_or(team.current)
     };
-    let players = u32::try_from(world.resource::<PlayerIndex>().len()).unwrap_or(u32::MAX);
+    let players = field_players(world);
     let desired = field_avatars(
         &team.avatars,
         current,

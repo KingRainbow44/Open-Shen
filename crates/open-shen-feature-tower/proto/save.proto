@@ -16,10 +16,15 @@ message TowerCompBin {
   repeated AvatarStateBin overworld_avatars = 9;
 }
 
-// Official `TowerFightStatisticBin`; only the reveals are counted so far.
+// Official `TowerFightStatisticBin`; every map is keyed by avatar id.
 message FightStatisticBin {
-  // Avatar id to the levels it passed past the entrance.
+  // Levels passed past the entrance.
   map<uint32, uint32> reveals = 1;
+  map<uint32, uint32> kills = 2;
+  FightPairBin highest_hit = 3;
+  map<uint32, uint32> damage_taken = 4;
+  map<uint32, uint32> normal_skills = 5;
+  map<uint32, uint32> bursts = 6;
 }
 
 message TowerBuffListBin {

@@ -157,17 +157,17 @@ pub mod multi {
         GcgAskDuelRsp, GcgBackToDuelReq, GcgBackToDuelRsp, GcgGiveUpReq, GcgGiveUpRsp,
         GcgInitFinishNotify, GcgOperateNotify, GetFriendsReq, GetFriendsRsp, GetGlobalActivityReq,
         GetGlobalActivityRsp, GetMailsReq, GetMailsRsp, GetMpStatusListReq, GetMpStatusListRsp,
-        GetMpStatusReq, GetMpStatusRsp, GetPlayerBriefsReq, GetPlayerBriefsRsp,
-        GlobalMailChangedNotify, LookupBlueprintReq, LookupBlueprintRsp, MatchMemberNotify,
-        PeekBriefsReq, PeekBriefsRsp, PeekChatsReq, PeekChatsRsp, PeerEditReq, PeerEditRsp,
-        PublishBlueprintReq, PublishBlueprintRsp, PullPrivateChatReq, PullPrivateChatRsp,
-        PullRecentChatReq, PullRecentChatRsp, ReadPrivateChatNotify, RemoveBlacklistReq,
-        RemoveBlacklistRsp, RemoveCalendarEntriesReq, RemoveCalendarEntriesRsp, RemoveMatchUnitReq,
-        RemoveMatchUnitRsp, RemoveMpStatusNotify, RevokeGlobalMailReq, RevokeGlobalMailRsp,
-        SendGlobalMailReq, SendGlobalMailRsp, SendMailReq, SendMailRsp, SendPrivateChatReq,
-        SendPrivateChatRsp, SetCalendarEntriesReq, SetCalendarEntriesRsp, SetFriendRemarkReq,
-        SetFriendRemarkRsp, SyncMatchUnitReq, SyncMatchUnitRsp, UpdateMailsReq, UpdateMailsRsp,
-        UpdateMpStatusNotify, UpdatePlayerBriefNotify,
+        GetMpStatusReq, GetMpStatusRsp, GetPlayerBriefsReq, GetPlayerBriefsRsp, GetShowAvatarsReq,
+        GetShowAvatarsRsp, GlobalMailChangedNotify, LookupBlueprintReq, LookupBlueprintRsp,
+        MatchMemberNotify, PeekBriefsReq, PeekBriefsRsp, PeekChatsReq, PeekChatsRsp, PeerEditReq,
+        PeerEditRsp, PublishBlueprintReq, PublishBlueprintRsp, PullPrivateChatReq,
+        PullPrivateChatRsp, PullRecentChatReq, PullRecentChatRsp, ReadPrivateChatNotify,
+        RemoveBlacklistReq, RemoveBlacklistRsp, RemoveCalendarEntriesReq, RemoveCalendarEntriesRsp,
+        RemoveMatchUnitReq, RemoveMatchUnitRsp, RemoveMpStatusNotify, RevokeGlobalMailReq,
+        RevokeGlobalMailRsp, SendGlobalMailReq, SendGlobalMailRsp, SendMailReq, SendMailRsp,
+        SendPrivateChatReq, SendPrivateChatRsp, SetCalendarEntriesReq, SetCalendarEntriesRsp,
+        SetFriendRemarkReq, SetFriendRemarkRsp, SyncMatchUnitReq, SyncMatchUnitRsp, UpdateMailsReq,
+        UpdateMailsRsp, UpdateMpStatusNotify, UpdatePlayerBriefNotify,
     };
     use crate::typed::{PartitionRpc, PartitionTopic, Topic};
 
@@ -217,6 +217,9 @@ pub mod multi {
     /// Multi to multi: the stored briefs of uids the partition owns.
     pub const SOCIAL_BRIEF_PEEK: PartitionRpc<PeekBriefsReq, PeekBriefsRsp> =
         PartitionRpc::new(MULTI, "social.brief.peek");
+    /// The shown player's partition.
+    pub const SOCIAL_BRIEF_AVATARS: PartitionRpc<GetShowAvatarsReq, GetShowAvatarsRsp> =
+        PartitionRpc::new(MULTI, "social.brief.avatars");
     /// Queue group of the owner's partition.
     pub const SOCIAL_BRIEF_UPDATE: PartitionTopic<UpdatePlayerBriefNotify> =
         PartitionTopic::new(MULTI, "social.brief.update");
@@ -461,6 +464,7 @@ mod tests {
             SOCIAL_PEER_APPLY.to(dev, 1).unwrap().subject,
             SOCIAL_BRIEF_GET.to(dev, 1).unwrap().subject,
             SOCIAL_BRIEF_PEEK.to(dev, 1).unwrap().subject,
+            SOCIAL_BRIEF_AVATARS.to(dev, 1).unwrap().subject,
             SOCIAL_BRIEF_UPDATE.to(dev, 1).unwrap().subject,
             SOCIAL_CHAT_SEND.to(dev, 1).unwrap().subject,
             SOCIAL_CHAT_PULL.to(dev, 1).unwrap().subject,
@@ -653,6 +657,7 @@ mod tests {
             "dev.multi.p1.social.peer.apply",
             "dev.multi.p1.social.brief.get",
             "dev.multi.p1.social.brief.peek",
+            "dev.multi.p1.social.brief.avatars",
             "dev.multi.p1.social.brief.update",
             "dev.multi.p1.social.chat.send",
             "dev.multi.p1.social.chat.pull",

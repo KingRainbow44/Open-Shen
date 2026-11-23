@@ -32,6 +32,7 @@ use crate::blobs::{BlobKind, BlobStore};
 use crate::config::MultiConfig;
 use crate::proto::RoomBin;
 use crate::service::{Fail, MultiService, serve_rpc, serve_topic_in_order};
+use crate::status::Offline;
 use room::DuelId;
 use service::{DuelIds, IdPool, Shard, Shared};
 
@@ -105,7 +106,7 @@ pub(crate) async fn start(
     config: &MultiConfig,
     partitions: &[Partition],
     tasks: &mut Tasks,
-) -> Result<mpsc::Sender<Vec<Uid>>, MultiError> {
+) -> Result<mpsc::Sender<Vec<Offline>>, MultiError> {
     let resources = config.resources.clone();
     let load = tokio::task::spawn_blocking(move || {
         ResourcePack::load(&resources, &[Area::Gcg, Area::Item])
@@ -125,14 +126,15 @@ pub(crate) async fn start(
         seated: Mutex::new(HashMap::new()),
     });
 
-    let (offline, mut offline_inbox) = mpsc::channel::<Vec<Uid>>(QUEUE);
+    let (offline, mut offline_inbox) = mpsc::channel::<Vec<Offline>>(QUEUE);
     let mut every_shard = Vec::new();
     for &partition in partitions {
         let served = start_partition(broker, config, &shared, partition, tasks).await?;
         every_shard.extend(served.shards.iter().cloned());
     }
     tasks.spawn(async move {
-        while let Some(uids) = offline_inbox.recv().await {
+        while let Some(players) = offline_inbox.recv().await {
+            let uids: Vec<Uid> = players.iter().map(|player| player.uid).collect();
             for shard in &every_shard {
                 if shard.send(Command::Offline(uids.clone())).await.is_err() {
                     break;

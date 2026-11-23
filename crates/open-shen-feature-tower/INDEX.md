@@ -56,7 +56,8 @@ record handbook.
     reset (admin-set clock) and reopening the Abyss menu, chamber 1 rolls a new offer.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/record.rs`: `TowerRecords` (with `entrance_stars`), `FloorRecord`, `MonthlySummary`,
-  `FightSummary`, `FightStatistic` (official `TowerFightStatistic`, reveals only), `DailyOffers`
+  `FightSummary`, `FightStatistic` (official `TowerFightStatistic`: reveals, the level sums
+  `merge` adds, `summarize` into the summary's pairs), `DailyOffers`
   (official `daily_level_buff_map`) with `daily_offers_due` and `check_and_refresh` (the day's
   offers cleared outside a level, then the schedule), `refresh_schedule` (rollover: schedule
   floors cleared, entrance floors kept, 12 summaries),
@@ -83,8 +84,8 @@ record handbook.
 - `src/settle.rs`: `TowerSettle`, `LevelOutcome` and `on_dungeon_settled` (official
   `onDungeonSettle`): stars joined per level, the first pass reward granted or mailed, the next
   level with the team's values carried or the next floor's record, the summary's best floor and
-  stars, past the entrance the team avatars' reveals and the summary's most revealed, the
-  `watchers.rs` reports, the end notify the seam puts in `DungeonSettleNotify`; a stale attempt
+  stars, past the entrance the team avatars' reveals, the level's fight merged and the summary's
+  combat pairs, the `watchers.rs` reports, the end notify the seam puts in `DungeonSettleNotify`; a stale attempt
   changes nothing.
   - [ ] **In-game:** clear a chamber with three stars; the end screen lists the first-clear
     reward and the floor shows three stars afterwards. Clear it again; no second first-clear
@@ -101,12 +102,18 @@ record handbook.
   offers, the three buff lastings) and `Harness` over a hand-built pack, capturing the intents.
 - `src/watchers.rs`: A level pass to player-watcher (`TOWER_STARS_NUM` with the stars it added,
   `DONE_TOWER_STARS` with the entrance stars and its refresh on add, `FINISH_TOWER_LEVEL` by
-  floor and level index) and to player-quest (`QuestTrigger::FinishTowerLevel`); the unhurt
-  kinds are not reported.
+  floor and level index, `DONE_TOWER_UNHURT` on a pass 050 did not mark hurt,
+  `DONE_TOWER_GADGET_UNHURT` by floor, level and a gadget not hurt in the level) and to
+  player-quest (`QuestTrigger::FinishTowerLevel`).
   - [ ] **In-game:** on an account with no Abyss stars, `tp 1639 197 -2660 3`, pick a team for
     floor 1 and clear chamber 1 with three stars (`killall all` per wave); the achievements menu
     shows achievement 82051 (72 corridor stars) at 3 of 72, and still after `relog`.
   - [ ] **In-game:** clear floors 1 to 3, then chamber 3 of floor 4; achievement 82044 shows as
     complete in the achievements menu.
+  - [ ] **In-game:** clear floor 2 chamber 3 without any avatar taking damage; achievement 82047
+    shows as complete. Clear it again after taking a hit on an account without it; it stays
+    open.
+  - [ ] **In-game:** clear floor 2 chamber 2 with the guarded gadget never hit; achievement 82050
+    shows as complete.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: no 7.2 tower open state
   row, schedule 125 current on 2026-11-19 with its four spire floors and every star chest.

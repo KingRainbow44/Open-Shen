@@ -145,22 +145,34 @@ pub struct MpListing {
     pub setting: MpSetting,
     pub role: WorldRole,
     pub blacklist: Vec<Uid>,         // the listed player's own blacklist
+    pub version: Option<ListingVersion>, // None from a game that predates the version
     pub refreshed: Instant,
 }
 
-pub struct MpDirectory { by_uid: HashMap<Uid, MpListing>, host_of: HashMap<Uid, Uid> }
+/// Node's login epoch, then the game's count within it; the derived order is the publish order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ListingVersion { pub login_epoch: u64, pub sequence: u64 }
+
+pub struct MpDirectory {
+    by_uid: HashMap<Uid, MpListing>,
+    host_of: HashMap<Uid, Uid>,
+    removed: HashMap<Uid, Tombstone>,   // a removal's version and time, kept for the TTL
+}
 
 impl MpDirectory {
-    /// Replaces the listing and rebuilds `host_of` entries for its guests.
+    /// Replaces the listing and rebuilds `host_of` entries for its guests; a versioned update
+    /// older than the uid's listing or tombstone is dropped.
     pub fn update(&mut self, listing: MpListing);
-    pub fn remove(&mut self, uid: Uid) -> bool;
+    /// Unlists unless the listing is newer than `version`, and leaves a tombstone at `version`;
+    /// `None` unlists whatever the listing's version and leaves no tombstone.
+    pub fn remove(&mut self, uid: Uid, version: Option<ListingVersion>, now: Instant) -> bool;
     pub fn get(&self, uid: Uid) -> Option<&MpListing>;
     pub fn host_of(&self, uid: Uid) -> Option<Uid>;
     /// Official `onGetPlayerMpStatusListRsp`: every listing but the viewer and the viewer's
     /// blacklist; a random sample of at most `limit`.
     pub fn joinable(&self, viewer: Uid, viewer_blacklist: &[Uid], limit: usize,
         below: &mut dyn FnMut(u32) -> u32) -> Vec<&MpListing>;
-    /// Drops listings not refreshed within `ttl`.
+    /// Drops listings not refreshed within `ttl`, and tombstones older than `ttl`.
     pub fn expire(&mut self, now: Instant, ttl: Duration) -> Vec<Uid>;
 }
 ```
@@ -190,8 +202,18 @@ impl MpDirectory {
   the directory and the pools, so `mp` and `match` served by two processes each see every status.
 - The update and remove topics, like `match.unit.member`, are served in delivery order
   (`serve_topic_in_order`), never a task per message, so one game's notifies on one subject
-  reach the actor in the order it published them. Order across the two subjects is not kept;
-  see Open questions.
+  reach the actor in the order it published them. Order across the two subjects, and across
+  games, comes from a per-uid version (open question 1, human answer): every update and remove
+  carries `MpStatusVersion { login_epoch, sequence }`, node's login epoch of the session (a
+  transfer to another game is a new login at a higher epoch) and the game's count within it,
+  compared in that order. The directory keeps each listing's version, and a removal leaves a
+  tombstone with its version for the 180 s listing expiry (agent pick: the expiry bounds the
+  tombstones' memory); an update older than the listing or tombstone of its uid is dropped, and
+  so is a removal older than the listing. Node's offline status removes at `(login_epoch,
+  u64::MAX)`, everything that login published, so an offline for an older login keeps a newer
+  login's listing. An update or remove without a version, from a game that predates it, is
+  judged as before the version: the update is applied and the remove unlists whatever the
+  listing's version, leaving no tombstone (fix review).
 
 ```proto
 enum MpSettingKind { MP_SETTING_KIND_NONE = 0; MP_SETTING_KIND_REFUSE = 1; MP_SETTING_KIND_ASK = 2;
@@ -202,8 +224,9 @@ message MpListingBin { uint32 uid = 1; string nickname = 2; uint32 level = 3; ui
                        repeated uint32 guests = 10;      // Hosting
                        uint32 host_uid = 11;             // GuestOf; both empty is Solo
                        repeated uint32 blacklist = 12; }
-message UpdateMpStatusNotify { MpListingBin listing = 1; }
-message RemoveMpStatusNotify { uint32 uid = 1; }
+message MpStatusVersion { fixed64 login_epoch = 1; uint64 sequence = 2; }
+message UpdateMpStatusNotify { MpListingBin listing = 1; MpStatusVersion version = 2; }
+message RemoveMpStatusNotify { uint32 uid = 1; MpStatusVersion version = 2; }
 message GetMpStatusListReq { uint32 viewer = 1; repeated uint32 blacklist = 2; }
 message GetMpStatusListRsp { int32 retcode = 1; repeated MpListingBin listings = 2; }
 message GetMpStatusReq { uint32 uid = 1; }
@@ -830,6 +853,12 @@ Unit tests:
 - `joinable_drops_only_the_viewer_and_the_viewers_blacklist`
 - `updating_a_host_rebuilds_host_of_for_its_guests`
 - `listings_expire_after_the_ttl_without_a_refresh`
+- `an_update_older_than_the_listing_is_dropped`
+- `a_late_update_does_not_relist_a_removed_player`
+- `a_removal_older_than_the_listing_keeps_it`
+- `an_offline_ends_its_login_and_keeps_a_newer_logins_listing`
+- `a_tombstone_expires_with_the_listing_ttl`
+- `a_late_update_after_a_versioned_remove_is_not_listed` (service, on the in-process bus)
 - `a_unit_of_two_players_becomes_a_host`
 - `a_single_player_is_offered_to_the_highest_world_level_host_that_fits`
 - `a_host_above_the_guests_world_level_is_never_offered`
@@ -990,15 +1019,21 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [x] Add the co-op list and dungeon match in-game items to `src/open-shen-multi/INDEX.md`.
 - [x] Add the card game in-game items to `src/open-shen-multi/INDEX.md`.
 - [ ] Full gate from `rust.md`.
+- [x] `mp.rs` and `status.rs`: the per-uid status version and removal tombstones (open question
+  1), tests against `todo!()` stubs seen failing first; 033 stamps the game's side.
 
 ## Open questions
 
-1. An `UpdateMpStatusNotify` published just before a removal can reach the directory after it,
+1. ~~An `UpdateMpStatusNotify` published just before a removal can reach the directory after it,
    relisting a logged-out player until the 180 s expiry. Removals come from two sources on other
    subjects: `RemoveMpStatusNotify` and node's offline `player.status`. Moving the removal onto
    the update subject closes only the first; a per-uid version or login epoch on `MpListingBin`,
    checked against a short-lived tombstone that `directory.remove` writes, covers both but needs
-   a counter that survives a move between games. Not built; `MP_STATUS_REMOVE` is still served.
+   a counter that survives a move between games.~~ Answered (human, 11-23-2026): "Per-uid
+   version". Each game stamps its updates and removes with a per-uid sequence number and the
+   directory drops any update older than the last one seen for that uid, also after the logout.
+   The counter survives a move between games by leading with node's login epoch; see the
+   co-op directory design.
 
 ## Progress
 
@@ -1166,3 +1201,23 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   011's catalogue carries all 18 `R.multi.{part}` subjects of this plan, and 018 lists the
   `GCGRuleExcelConfigData` think time (not found by value) and the
   `MatchNewRuleExcelConfigData` candidates to confirm; their recovery stays on the next box.
+- [11-23-2026] (02:48:00) On `fix/multi-mp-listing-version`, human answer to open question 1
+  ("Per-uid version", 11-23-2026): `UpdateMpStatusNotify` and `RemoveMpStatusNotify` carry
+  `MpStatusVersion { login_epoch, sequence }` (transport, lock file blessed). `MpDirectory` keeps
+  each listing's `ListingVersion` and a tombstone per removal for the 180 s TTL, drops an update
+  older than either and a removal older than the listing; node's offline (`status.rs` now passes
+  `Offline { uid, login_epoch }` to every sink) removes at `(login_epoch, u64::MAX)`. Agent picks:
+  the epoch leads the version (a transfer is a new login at a higher epoch), the tombstone lives for
+  the listing TTL, a missing version reads as `(0, 0)` and an equal version is not older. The six
+  new tests were seen failing against `todo!()` first. One in-game check added on
+  `src/open-shen-multi/INDEX.md`, not run.
+- [11-23-2026] (03:20:00) Fix review on `fix/multi-mp-listing-version`: a status without a version
+  is no longer read as `(0, 0)`. `MpListing.version` and `remove`'s version are `Option`; an
+  unversioned update is applied and an unversioned remove unlists whatever the listing's version,
+  without a tombstone, as before the version. Tests
+  `an_unversioned_update_from_an_older_game_is_accepted` and
+  `an_unversioned_remove_unlists_whatever_the_listing_version` seen failing first.
+- [11-23-2026] (03:55:00) Fix review: node's `Offline.login_epoch` is not applied to the match
+  pools or the card game seats, since neither a match unit nor a duel seat stores the login that
+  made it; a late offline for an older login can still drop a newer login's unit or seat. Doing
+  it needs the epoch on `SyncMatchUnitReq` and the duel requests, so it is left as is.

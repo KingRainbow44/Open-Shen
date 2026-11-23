@@ -18,6 +18,7 @@ use crate::life::{Life, is_alive};
 use crate::props::FightProps;
 use crate::props::notify::avatar_owner;
 use crate::recompute::server_damage;
+use crate::statistic;
 
 /// `[game.combat]`; all off by default, so the client's damage stands as sent.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
@@ -346,6 +347,7 @@ pub(crate) fn apply_pending_hits(world: &mut World) {
         if hit.damage > 0.0 && is_alive(world, hit.defender) {
             take_damage(world, &hit);
         }
+        statistic::on_hurt(world, &hit);
 
         let hurt = CreatureHurt {
             target: hit.defender,

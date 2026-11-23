@@ -109,7 +109,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     let held_again =
         reason == LeaveReason::GraceExpired && cx.world.get::<HeldAgain>(player).is_some();
     let after_ack = offline::after_ack(cx.world, player);
-    let listed = mp::is_listed(cx.world, player);
+    let unlisting = mp::unlisting(cx.world, player);
     let extracted = match (cx.registry.extract_player(cx.world, uid), on_abort) {
         // A foreign write saves nothing, so a failed snapshot changes nothing for it.
         (extracted, _) if reason == LeaveReason::ForeignWrite => extracted,
@@ -126,8 +126,8 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         (extracted, _) => extracted,
     };
     login.cancel_hold(uid);
-    if listed {
-        mp::on_leave(cx.world, uid, reason);
+    if let Some(version) = unlisting {
+        mp::on_leave(cx.world, uid, version);
     }
     if cx.world.get_entity(player).is_ok() {
         cx.world.despawn(player);

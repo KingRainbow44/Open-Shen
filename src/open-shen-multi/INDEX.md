@@ -11,7 +11,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 
 - `build.rs`: `InternalBuild` over `proto/`.
 - `proto/store.proto`: The stored payloads built so far: `MailboxBin`, `GlobalMailBin`,
-  `CalendarBin`, `SocialBin`, `BriefBin`, `ChatBin` and the duel snapshot `RoomBin` (`SeatBin`,
+  `CalendarBin`, `SocialBin`, `BriefBin` (with the published show avatar blobs), `ChatBin` and the
+  duel snapshot `RoomBin` (`SeatBin`,
   `OpBin`, `SettleBin`), over common's `MailBin`, `MailBody`,
   `CalendarEntryBin`, `PlayerBrief`, `FriendBin`, `FriendAskBin` and `ChatMessageBin`; blueprint
   records store common's `BlueprintBin`.
@@ -172,13 +173,18 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   partition, slot loads and evictions, stale saves, the mail retry set, offline appends per
   service and partition, pushes and the calendar revision.
 - `src/mp.rs`: `MpDirectory` (listings, `host_of`, the joinable sample of all but the viewer and
-  its blacklist, expiry) and `start`, the
+  its blacklist, expiry, `ListingVersion` and the removal tombstones that drop a versioned status
+  older than the last one seen for its uid; an unversioned one from an older game is applied) and
+  `start`, the
   `mp.status.*` actor on partition 0.
   - [ ] **In-game:** set world to "enter freely" on client A; client B opens the co-op list and
     sees A with the right level and name card; B joins and A's world shows two players.
   - [ ] **In-game:** B, alone and entering freely, blacklists A; A refreshes the co-op list and
     sees B, and A's join attempt shows the client's blacklist message without B receiving a
     request.
+  - [ ] **In-game:** A, entering freely, changes the co-op setting and logs out through the
+    Paimon menu at once; B refreshes the co-op list right away and again a minute later, and A is
+    listed neither time.
 - `src/offline.rs`: `append`: one offline op to dbgate under a request id, timeouts retried, the
   answer judged queued, refused or unsettled; `OfflineService` and `start`: `offline_op.add` (a
   drawn request id for 0, one dbgate try, retcodes for a full queue or a missing player, the
@@ -201,8 +207,10 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   load on miss, `lock_pair` in key order, the idle sweep.
 - `src/social/bin.rs`: `SocialRecord` and `Conversation` to and from `SocialBin` and `ChatBin`,
   `ChatMessage` to and from `ChatMessageBin`, `Half` to and from `PeerEditKind`.
-- `src/social/brief.rs`: `MAX_BRIEF_UIDS`, a brief's entry with the viewer's relation, uids
-  grouped by owning partition.
+- `src/social/brief.rs`: `MAX_BRIEF_UIDS`, `StoredBrief` (the brief and its show avatar blobs),
+  `show_avatars` (official `PLAYER_NOT_EXIST`, then 7034 for hidden details, then `FAIL` for a row
+  stored before the list), a brief's entry with
+  the viewer's relation, uids grouped by owning partition.
 - `src/social/chat.rs`: `ChatKey` (the pair, stored under the lower uid), `ChatSeq`,
   `ChatMessage`, `ChatBody`, `Conversation` (history trim, pages, read marks, unread counts) and
   common's `check_chat_text` again with its retcodes.
@@ -213,9 +221,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   half, `Applied`, `SocialError` and its 066 retcodes.
 - `src/social/service.rs`: `SocialService`: the partition owner check, pair operations (the
   higher half locally or through `peer.apply` resent on a timeout, the lower record saved last),
-  remark, unblock, briefs with `brief.peek`, chat send, pull and read (friends only)
-  and recent with `chat.peek`, a brief older than the stored one dropped, write-through saves and
-  `SocialPushNotify` pushes.
+  remark, unblock, briefs with `brief.peek`, the show avatar details (`brief.avatars`), chat
+  send, pull and read (friends only) and recent with `chat.peek`, a brief older than the stored
+  one dropped, write-through saves and `SocialPushNotify` pushes.
   - [ ] **In-game:** with two clients on two game servers, A asks B to be friends; B sees the
     request at once, accepts, and both friend lists show each other online.
   - [ ] **In-game:** with A and B friends on different game servers, A sends B a private
@@ -231,7 +239,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     partitions become friends and chat; both lists and both histories match, and after
     restarting one multi both still do.
 - `src/status.rs`: `follow_offline`, node's `player.status` read once per process as a fanout
-  and its offline players sent to the directory and the pools.
+  and its offline players (`Offline`: uid and the login epoch it ended) sent to the directory and
+  the pools.
 - `tests/run.rs`: `run` on the in-process broker against a stub node, over the resources
   crate's `pack-minimal`: a second multi on a served
   partition, another partition count, no services, the mail and social subjects of served

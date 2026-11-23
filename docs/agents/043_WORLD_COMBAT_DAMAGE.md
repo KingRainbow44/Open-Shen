@@ -88,6 +88,7 @@ crates/open-shen-world-combat/src/
   share_cd.rs         ShareCdId, ShareCharge, ShareCooldowns, check_share_cd, update_share_cd
   debt.rs             HpDebtLimit, HpDebtChange, split_heal, change_hp_debts, set_hp_debt_limit,
                       clear_hp_debt_limit, heal_paying_debts
+  statistic.rs        DungeonFightStatistic: a scene's hit, kill and skill sums (050's design)
 ```
 
 ### Combat invoke routes (`invoke.rs`)

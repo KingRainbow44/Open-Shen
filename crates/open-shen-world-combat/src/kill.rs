@@ -20,6 +20,7 @@ use crate::props::FightProps;
 use crate::props::notify::avatar_owner;
 use crate::satiation::reset_satiation;
 use crate::stamina::StaminaMotion;
+use crate::statistic;
 
 /// Official `clearDieCreatureRecord` forgets a death a second after it.
 const DIE_RECORD_LIFETIME: Duration = Duration::from_secs(1);
@@ -99,7 +100,7 @@ pub struct LastDeath {
 }
 
 /// Official `findTopOwner` gives up past this many owners.
-const MAX_OWNER_HOPS: usize = 10;
+pub(crate) const MAX_OWNER_HOPS: usize = 10;
 
 /// The `Gadget` and `Monster` fields this crate can't read; unset, a gadget names no murderer.
 #[derive(Resource, Clone, Copy, Debug, Default)]
@@ -176,6 +177,7 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
         kill_self_type: change.kill_self_type,
     };
     emit(world, died);
+    statistic::on_killed(world, in_scene.scene, entity, change.source);
 
     if let Some((guid, uid)) = avatar_owner(world, entity) {
         let die_type = world
