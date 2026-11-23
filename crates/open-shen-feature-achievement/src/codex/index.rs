@@ -101,7 +101,13 @@ impl CodexIndex {
         let mut by_suit = HashMap::new();
         for set in sets.iter().filter(|set| !set.is_disuse) {
             let key = (set.suit_id, set.level);
-            insert_first(&mut by_suit, &mut self.known, CodexType::Reliquary, key, set.id);
+            insert_first(
+                &mut by_suit,
+                &mut self.known,
+                CodexType::Reliquary,
+                key,
+                set.id,
+            );
         }
 
         for row in rows.iter() {
@@ -154,9 +160,16 @@ impl CodexIndex {
 
     /// Official `getCodexTypeAndIdByMaterialId` minus its books step, which an obtain ignores.
     fn obtained(&self, item: ItemId) -> Option<(CodexType, u32)> {
-        let material = self.by_material.get(&item).map(|&id| (CodexType::Material, id));
+        let material = self
+            .by_material
+            .get(&item)
+            .map(|&id| (CodexType::Material, id));
         let weapon = || self.weapon(item).map(|id| (CodexType::Weapon, id));
-        let reliquary = || self.by_reliquary.get(&item).map(|&id| (CodexType::Reliquary, id));
+        let reliquary = || {
+            self.by_reliquary
+                .get(&item)
+                .map(|&id| (CodexType::Reliquary, id))
+        };
         material.or_else(weapon).or_else(reliquary)
     }
 
@@ -576,8 +589,14 @@ pub(crate) mod tests {
     fn an_artifact_maps_through_its_set_and_rank_to_its_entry() {
         let obtained = |item| unlock(CodexInput::ItemObtained { item });
 
-        assert_eq!(obtained(SET_OTHER_BRACER), Some((CodexType::Reliquary, SET_CODEX)));
-        assert_eq!(obtained(CIRCLET), Some((CodexType::Reliquary, CIRCLET_CODEX)));
+        assert_eq!(
+            obtained(SET_OTHER_BRACER),
+            Some((CodexType::Reliquary, SET_CODEX))
+        );
+        assert_eq!(
+            obtained(CIRCLET),
+            Some((CodexType::Reliquary, CIRCLET_CODEX))
+        );
         assert_eq!(obtained(RANK_2_RING), None);
         assert!(test_index().knows(CodexType::Reliquary, SET_CODEX));
     }
@@ -585,8 +604,20 @@ pub(crate) mod tests {
     #[test]
     fn a_set_completes_once_every_slot_of_its_rank_was_obtained() {
         let index = test_index();
-        let rank_2_ring = [RANK_2_RING, SET_NECKLACE, SET_DRESS, SET_OTHER_BRACER, SET_SHOES];
-        let five = [SET_RING, SET_NECKLACE, SET_DRESS, SET_OTHER_BRACER, SET_SHOES];
+        let rank_2_ring = [
+            RANK_2_RING,
+            SET_NECKLACE,
+            SET_DRESS,
+            SET_OTHER_BRACER,
+            SET_SHOES,
+        ];
+        let five = [
+            SET_RING,
+            SET_NECKLACE,
+            SET_DRESS,
+            SET_OTHER_BRACER,
+            SET_SHOES,
+        ];
 
         let without_ring = index.suit_complete(SET_CODEX, |item| rank_2_ring.contains(&item));
         let with_five = index.suit_complete(SET_CODEX, |item| five.contains(&item));

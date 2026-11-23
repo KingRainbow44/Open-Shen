@@ -14,7 +14,9 @@ use open_shen_resources::{
     RewardRow, Table, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponRow,
     WeaponTables,
 };
-use open_shen_types::{ClientSeq, FightProp, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
+use open_shen_types::{
+    ClientSeq, FightProp, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis,
+};
 
 use crate::achievement::state::{AchievementId, Achievements, Entry, GoalId, Status};
 use crate::achievement::watch::watcher_id;

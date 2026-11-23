@@ -66,9 +66,7 @@ fn a_7_2_artifact_set_needs_every_slot_its_rank_has() {
         return;
     };
     let index = CodexIndex::build(data.achievement(), &data.item().reliquaries);
-    let obtained = |item| CodexInput::ItemObtained {
-        item: ItemId(item),
-    };
+    let obtained = |item| CodexInput::ItemObtained { item: ItemId(item) };
     let held = |ids: &[u32]| {
         let ids = ids.to_vec();
         move |item: ItemId| ids.contains(&item.0)
