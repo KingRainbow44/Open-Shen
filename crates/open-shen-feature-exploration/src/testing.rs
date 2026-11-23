@@ -52,7 +52,8 @@ use open_shen_types::{
 use crate::blossom::BlossomReads;
 use crate::events::{
     AranaraStateChanged, BlossomProgressFinished, CityActionRequested, CityLevelChanged,
-    NotifyOfferingGroup, OfferingLevelChanged, RoutineFinished,
+    DropBundleReward, GroupBundleFinished, NotifyOfferingGroup, OfferingLevelChanged,
+    RoutineFinished,
 };
 use crate::group_link::GroupLinkReads;
 use crate::groups::GroupRequest;
@@ -1118,6 +1119,8 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_event(record_event::<BlossomProgressFinished>);
         registrar.on_event(record_event::<AranaraStateChanged>);
         registrar.on_event(record_event::<RoutineFinished>);
+        registrar.on_event(record_event::<GroupBundleFinished>);
+        registrar.on_intent(record_intent::<DropBundleReward>);
     },
 };
 

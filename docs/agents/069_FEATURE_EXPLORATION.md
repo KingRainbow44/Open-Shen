@@ -674,9 +674,17 @@ pub fn activate(world: &mut World, owner: Entity, bundle_id: u32) -> bool;
 pub fn deactivate(world: &mut World, owner: Entity, bundle_id: u32) -> bool;
 pub fn finish(world: &mut World, owner: Entity, bundle_id: u32) -> bool;
 pub fn set_mark_shown(world: &mut World, owner: Entity, bundle_id: u32, shown: bool);
+/// Official `isGroupBundleFinish`: in the activity's finished set, whatever the schedule.
+pub fn is_finished(world: &World, owner: Entity, activity_id: u32, bundle_id: u32) -> bool;
 pub fn on_activity_settled(world: &mut World, owner: Entity, activity_id: u32, schedule_id: u32);
 pub fn clear(world: &mut World, owner: Entity);
 pub fn world_notify(world: &World, owner: Entity) -> GroupLinkAllNotify;
+
+// events.rs
+/// Official `GroupBundleFinishEvent`, after the reward.
+pub struct GroupBundleFinished { pub uid: Uid, pub bundle_id: u32 }
+/// A finish reward the bag refused; the seam lands it as official `Scene::dropItems`.
+pub struct DropBundleReward { pub uid: Uid, pub items: Vec<ItemCount>, pub hint_group: GroupId }
 ```
 
 - `false` is official's -1 everywhere. `register` (official `registerGroupBundle`) needs the
@@ -696,11 +704,15 @@ pub fn world_notify(world: &World, owner: Entity) -> GroupLinkAllNotify;
 - `finish` (official `finishGroupBundle`) is `unregister` without force, then the activity's
   finished set records the bundle (its schedule replaced, official logs a mismatch), then the
   reward: a `FINISH` row's `rewardId` names a `GroupLinksBundleReward` row whose `dropID` is
-  rolled (`DropUtils::dropItems`) and granted under `GROUP_LINK_BUNDLE_FINISH`. Official drops a
-  reward the bag refuses on the ground at the current avatar; that is not built (logged, lost).
-  7.2 carries `dropID` on 6 of 43 reward rows (`079#group-link-bundle-server-fields`). Official's
-  `GroupBundleFinishEvent` (read only by activity classes) and the `CIRCLE` next bundle are not
-  built.
+  rolled (`DropUtils::dropItems`) and granted under `GROUP_LINK_BUNDLE_FINISH`. A reward the bag
+  refuses goes to the seam as `DropBundleReward` with the rolled items and the bundle's
+  `hintGroup`; the seam lands it as official `Scene::dropItems` (each line by 048's landing: a
+  direct-add line granted up to its stack room, as official `addItemBatchWithStackLimit`, the
+  rest as trifles, with no bag check) at the owner's current avatar, else at the hint group's
+  place in its scene, else it is lost (logged). 7.2 carries `dropID` on 6 of 43 reward rows
+  (`079#group-link-bundle-server-fields`). Last, official's `GroupBundleFinishEvent` goes out as
+  `GroupBundleFinished`; the seam hands it to 062's kinds and conds ("Group link bundles"). The
+  `CIRCLE` next bundle is not built.
 - `bundle_of_group` is official `getBundleIdByGroupId`, built from `groupList` (each 7.2 group
   is in one bundle at most; the lowest bundle id wins otherwise).
 - `on_activity_settled` (official `onActivitySettle`, fed by 062's `ActivitySettled` through the
@@ -720,7 +732,10 @@ pub fn world_notify(world: &World, owner: Entity) -> GroupLinkAllNotify;
   execs are server-only, and per-activity classes such as Vintage's camp stages) and GM
   (`GROUP_LINK REGISTER`). Here the console's `grouplink` (034) does what the GM command does;
   each 062 kind registers its own bundles from its own excel when it is built (orchestrator
-  answer, banked pending review).
+  answer, banked pending review): the luminance stage track and the vintage camps do, through
+  062's `RegisterGroupBundle`, which the seam runs as `register`; Lantern Rite's salvage bundles
+  wait on its salvage stages (062 "Group link bundles"). `is_finished` is what 062's
+  `GROUP_BUNDLE_FINISHED` cond and its kinds read, through the seam.
 
 ### `aranara` (stage 3)
 
@@ -1016,7 +1031,9 @@ Unit tests per module:
   `clear_unregisters_every_bundle_at_once_and_forgets_the_finished_sets`,
   `login_drops_bundles_of_closed_activities_and_asks_for_the_rest_again`,
   `bundle_of_group_reads_the_group_lists`,
-  `the_world_notify_lists_the_owners_bundles_and_nothing_for_a_player_without_any`; the seam's
+  `the_world_notify_lists_the_owners_bundles_and_nothing_for_a_player_without_any`,
+  `a_finished_bundle_reads_as_finished_and_is_announced`,
+  `a_reward_the_bag_refuses_drops_at_the_owner_instead`; the seam's
   `a_guest_joining_the_world_gets_the_owners_group_link_bundles`.
 - `persist.rs`: a round trip per module, `only_blossoms_and_area_points_belong_to_the_world_owner`.
 - resources: `the_obfuscated_type_field_reads_as_the_collection_type`,
@@ -1215,8 +1232,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   unbuilt.
 - [x] `group_link.rs`: bundles, finished sets, the reward drop, persist, login and settle, the
   `GroupLinkReads` seam and the `grouplink` console command.
-- [ ] `group_link.rs` follow-ups: activity kinds registering their own bundles, the reward the bag
-  refuses dropped on the ground, `GroupBundleFinishEvent`, 062's `GROUP_BUNDLE_FINISHED` cond.
+- [x] `group_link.rs` follow-ups: activity kinds registering their own bundles, the reward the bag
+  refuses dropped on the ground, `GroupBundleFinishEvent`, 062's `GROUP_BUNDLE_FINISHED` cond
+  (Lantern Rite's salvage bundles stay a 062 task).
 - [ ] Recovery: which `GroupLinksBundle` column is `isDefaultShowMark` (017's task holds the
   evidence). The 7.2 name is read; AstaPS-Resource's `isDefaultShowMark` is the 7.2
   `trackShowMarkOnly`. The mark shown at register stays unverified in-game until then.
@@ -1388,3 +1406,12 @@ None.
   bindings answer official's empty-config values.
 - [11-22-2026] (11:22:12) `regional_play` review fixes: the zone ids and polygons are a client
   recovery (section and Tasks), moved out of 079.
+- [11-22-2026] (19:08:34) `group_link` follow-ups on `feat/feature-activity-kind-bundles`:
+  `is_finished`, `GroupBundleFinished` after each finish, and `DropBundleReward` for a reward the
+  bag refuses, landed by the seam at the owner's current avatar or the hint group; 062's kinds
+  register through the seam. Tests written against `todo!()` stubs before the implementation; no
+  compile slot to see them fail first. In-game checks recorded unticked, not run.
+- [11-22-2026] (20:15:12) `group_link` follow-ups built. Red run with `is_finished` stubbed: the
+  finished test failed; the drop test was not stubbed. The seam lands the drop as official
+  `Scene::dropItems` (no bag check), not through the monster drop path. Gate passed: fmt,
+  clippy and `cargo test --workspace`. In-game checks recorded unticked, not run.
