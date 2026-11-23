@@ -278,8 +278,10 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** change the party in the party setup screen; the field avatar becomes the
     party's first member and the party bar lists the new members (scene team update alone, no
     replace pair).
-  - [x] **In-game:** with a trial avatar leading, finish the quest step that removes it; the
+  - [ ] **In-game:** with a trial avatar leading, finish the quest step that removes it; the
     party bar loses the trial slot.
+  - [ ] **In-game:** with four in the party, start Chasing Shadows (main 20101) and enter the Fatui
+    hideout (dungeon 1009, scene 20023); Diluc joins as a fifth, trial slot and no one leaves.
   - [ ] **In-game:** in co-op, the guest joins; the host's party bar shrinks to two, both players
     see each other's avatars and names, and switching on either side shows on the other.
   - [ ] **In-game:** in co-op, the host changes the party in the party setup screen so a different
