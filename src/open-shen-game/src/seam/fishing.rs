@@ -263,8 +263,11 @@ fn on_fishing_succ(
     let data = world.resource::<GameData>().0.clone();
     let fish = data.gadget().fish.get(catch.fish_id);
     #[cfg(feature = "feature-craft")]
-    if let Some(compound) = fish.map(|row| row.compound_id).filter(|&id| id != 0) {
-        open_shen_feature_craft::compound::unlock_compound(world, player, compound);
+    {
+        let compound = fish.map_or(0, |row| row.compound_id);
+        if compound != 0 {
+            open_shen_feature_craft::compound::unlock_compound(world, player, compound);
+        }
     }
     let furniture = fish.is_some_and(|row| row.is_furniture());
     let trigger = QuestTrigger::FishingSucc {
