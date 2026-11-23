@@ -133,11 +133,14 @@ Seed values for the overlay (fan-made, as Grasscutter and AstaPS ship them in
 | Level | Range | Width | Radius cells |
 |---|---|---|---|
 | Normal | 80 | 20 | 4 |
-| LittleRemote | 16 | 40 | 1 |
+| LittleRemote | 160 | 40 | 4 |
 | Remote | 1000 | 250 | 4 |
 | Super | 4000 | 1000 | 4 |
 | Nearby | 40 | 20 | 2 |
 | SuperNearby | 20 | 20 | 1 |
+
+`LittleRemote` is an agent pick (the fan-made row says range 16, one cell, too short for quest
+390's light seals; 079 vision entry); the official value is unrecovered.
 
 The game builds `VisionTable::from_rows` from the overlay and inserts it through the world preset.
 A pack without `Server/VisionLevel.json`, with an empty one (`[]`), or with bad rows (an
@@ -940,3 +943,22 @@ spawn command to have entities to see):
     stubbed implementations before the gate. Gate: fmt and clippy clean; the workspace tests pass
     but `the_real_pack_vision_rows_match_the_seed` (the pack's `VISION_LEVEL_LITTLE_REMOTE` range
     reads 160 against the seed's 16; resources, untouched here).
+- [11-22-2026] (21:11:33) Investigation, `fix/world-gadget-lightlock-bullets` (quest 390 light
+  seals, lights only sometimes around the avatar). The server's packets match official: group
+  Lua flips seal logic gadget 70950007 to `ChestTrap` (103) and back, one `GadgetStateNotify`
+  per change to viewers only, and the 7.2 client then creates bullet 70950005 or, with one
+  already following the avatar, adds an orb effect to it (no `CREATE_GADGET` is expected then).
+  The pickups that made no bullet were group 133007229's: its seal logic is
+  `VISION_LEVEL_LITTLE_REMOTE`, the seed gives that level one 40 m cell, and the light points
+  sit 2 to 3 cells away, so the seal had gone out of sight (MISS) and the 103 reached nobody.
+  The team's `_LIGHTLOCK_BULLET_AVATAR_COUNT` then stayed at 3 with no bullet to reset it, so
+  the next seal's second orb used the three-orb effect. Fix waits on the `LittleRemote` value
+  (079 vision entry, dated line); nothing changed in code. Recommended: seed `LittleRemote` at
+  range 160, width 40 (4 cells, as every other non-nearby row), here and in the pack overlay.
+- [11-22-2026] (21:40:00) Agent pick on `fix/world-gadget-lightlock-bullets` (orchestrator
+  assumption, banked for the human): seed `LittleRemote` is range 160, width 40 (4 cells), in
+  `preset.rs`'s `SEED_VISION`, the world-scene and preset test seeds and the real-pack test; the
+  live pack's overlay already carries it. The official value stays unrecovered (079). Tests: the
+  seed radii now read 4 for `LittleRemote`, a 16/40 spec still floors to one cell; the preset seed
+  test pins the new row. In-game check on `src/open-shen-game` `preset.rs` (group 133007229's
+  light point 971 spawns the orb); not run.

@@ -148,6 +148,11 @@ The game server: world tasks, login and save, offline operations.
   - [ ] **In-game:** start the server on a pack with `Server/VisionLevel.json` removed; it starts
     with the seed vision warning in the log, and walking from Mondstadt city gate toward Windrise
     still shows trees, chests and monsters as they come in range.
+  - [ ] **In-game:** with quest 390 at the Stormterror's Lair seals (after 39004), go to group
+    133007229's seal (scene 3, near x 2858, z 291) and touch light point 971 (near x 2974,
+    z 352), 2 to 3 cells of 40 m from the seal; the seal stays in sight and the orb gadget
+    70950005 spawns and floats around the avatar. Seed `LittleRemote` (range 160, width 40) is
+    an agent pick, the official value unrecovered.
   - [ ] **In-game:** swim out from the coast toward the edge of the map until the client stops
     the avatar; it never ends up outside the map, and the server log shows no out-of-bounds drag
     back while it swims inside.

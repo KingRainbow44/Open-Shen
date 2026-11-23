@@ -74,10 +74,25 @@ and the registration page.
 - `src/http/envelope.rs`: `Api<T>` (`retcode`, `message`, `data`), `ApiRetcode` and
   `PassportRetcode` with the `AccountError` mapping, the ban and throttle answer texts.
 - `src/http/gacha.rs`: `HistoryPage` and its `GET /gacha/record` router (authkey verify, then
-  that region's `R.dbgate.gacha.list`, 20 per page, newest first, a wish-2 query asking for the
-  character event's records), `history_since`, `page_override` (`<static_dir>/gacha_record.html`).
+  that region's `R.dbgate.gacha.list`, 20 per page, newest first), the official tabs (`TABS`,
+  `tab_of`, `listed_types`: Character Event Wish lists 301 and 400, a wish-2 or `init_type`
+  query opens its tab), the rows (item type, name and rarity, `wish_type_name`, UTC time),
+  `history_since`, `page_override` (`<static_dir>/<file>` over a compiled-in page).
   - [ ] **In-game:** with more than 20 pulls on one banner, open the history from the wish menu;
     it lists the newest 20 with their UTC times, and Next shows the older ones.
+  - [ ] **In-game:** after pulls on Wanderlust Invocation and Ballad in Goblets, open the history
+    from the Ballad in Goblets banner; Character Event Wish is the open tab and lists Venti and
+    the other characters by name (not id), five-stars in gold with (5-Star); click Standard Wish
+    and it lists the Wanderlust pulls, weapons as Weapon by name.
+- `src/http/gacha_details.rs`: `DetailsPage` and its `GET /gacha/details` router (`banner` read
+  up to its first non-digit, the pack's banner, prob rule and pool rows: base rates, promotional
+  items and share, then the pool by rarity), `percent`.
+  - [x] **In-game:** open the details of Ballad in Goblets from the wish menu; the web view shows
+    the base rates, Venti as the promotional five-star at 50.000%, and the pool by rarity with
+    names. The client appends `lang`, `device_type`, `game_version` and `region` to the url.
+- `src/http/gacha_items.rs`: `ItemLabel` and `item_label` (an avatar, a weapon or a material from
+  the pack, an avatar card as a Character, names in the page's language then English),
+  `page_lang`, `name_text` and `name_cell` (escaped, coloured and starred by rarity).
 - `src/http/geoip.rs`: `[sdk.geoip]` (`GeoIpConfig`), `GeoIp` (ip-api lookup, per-address cache
   that holds misses too, `X-Rl`/`X-Ttl` pause), `is_local`, `read_reply`.
   - [ ] **In-game:** log in from a public address with `sdk.geoip.enabled = true`; the debug log
@@ -110,8 +125,8 @@ and the registration page.
     set other than the committed one; the patch log shows the keys fetched from
     `/starlight/patchConfig` and login succeeds.
 - `src/http/price_tier.rs`: `tier_cents` (`Tier_N` in USD cents), `tier_list` (listPriceTier's
-  `tiers`, each `t_price` a one-element array), `load_tiers` (the mcoin and card products' tiers
-  from `sdk.pack_path`).
+  `tiers`, each `t_price` a one-element array), `pack_tiers` (the mcoin and card products' tiers
+  from the `sdk.pack_path` pack).
   - [x] **In-game:** with `sdk.pack_path` set to the 7.2 pack, open the mall's crystal top-up tab;
     each crystal pack shows its USD price (the 60 crystal pack $0.99) instead of being hidden.
 - `src/http/register.rs`: `GET` and `POST /account/register` (`Register`), 5 attempts per address
@@ -129,14 +144,17 @@ and the registration page.
   - [ ] **In-game:** put an override `shield_load_config.json` with another `name` in
     `sdk.static_dir`, restart sdk; the client's login screen shows the new name.
 - `src/http/turnstile.rs`: `Turnstile` siteverify client, `TurnstileError`, `read_siteverify`.
-- `src/lib.rs`: `SdkError`, `start` (store, broker listeners, the price tiers from `pack_path`,
-  sweep, one node `Presence` per `sdk.regions` entry, the registration router, `http::router` and
-  the wish history page; a failing task stops only these) and `run` (`start` plus `health()`,
+- `src/lib.rs`: `SdkError`, `start` (store, broker listeners, the `pack_path` pack loaded once
+  for the price tiers and both wish pages, sweep, one node `Presence` per `sdk.regions` entry, the
+  registration router, `http::router` and the wish history and details pages; a failing task
+  stops only these) and `run` (`start` plus `health()`,
   then `http::unknown` for every route's wrong methods).
 - `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
 - `src/settings.rs`: `SettingKey`, `Settings` over the `setting` table (JSON values, 16 KiB).
-- `static/gacha_record.html`: The wish history page, with `{{message}}`, `{{rows}}` and
-  `{{links}}` placeholders.
+- `static/gacha_details.html`: The wish details page, with `{{message}}`, `{{rates}}` and
+  `{{items}}` placeholders.
+- `static/gacha_record.html`: The wish history page, with `{{message}}`, `{{tabs}}`, `{{rows}}`
+  and `{{links}}` placeholders.
 - `static/register.html`: The registration form, with `{{message}}` and `{{turnstile_site_key}}`
   placeholders; Turnstile's widget is its only script.
 - `tests/accounts.rs`: `Accounts` on in-memory SQLite, the sweep, and the `0002` and `0007`
