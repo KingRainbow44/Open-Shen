@@ -2,10 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use open_shen_resources::{HomeTables, SceneTables};
-use open_shen_types::{AvatarId, ItemId, Retcode, SceneId, SceneType};
+use open_shen_resources::{HomeGroupConfig, HomeTables, SceneTables};
+use open_shen_types::{AvatarId, ItemId, Retcode, SceneId, SceneType, Vec3};
 
-use crate::arrangement::{BlockArrangement, Furniture, SceneArrangement};
+use crate::arrangement::{BlockArrangement, Furniture, Pose, SceneArrangement};
 use crate::error::ArrangementError;
 use crate::module::ModuleState;
 
@@ -232,7 +232,7 @@ fn check_ids(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), Arr
     }
 }
 
-/// Official, block by block: piece guids unique in the scene, then each field names its own piece.
+/// Official, block by block: piece guids unique in the scene, each field on its own piece, groups.
 fn check_guids(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), ArrangementError> {
     let mut pieces: BTreeMap<u32, ItemId> = BTreeMap::new();
     for (id, block) in &proposed.blocks {
@@ -258,8 +258,66 @@ fn check_guids(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), A
                 ));
             }
         }
+        check_groups(tables, proposed.scene_id, *id, block)?;
     }
     Ok(())
+}
+
+/// Official `checkArrangementData` on each group whose piece has a config; the rest pass.
+fn check_groups(
+    tables: &HomeTables,
+    scene_id: SceneId,
+    block_id: u32,
+    block: &BlockArrangement,
+) -> Result<(), ArrangementError> {
+    let refused = |code| Err(ArrangementError::block(code, block_id));
+
+    let mut pieces = BTreeSet::new();
+    for group in &block.groups {
+        let root = block.deployed.get(group.group_furniture_index as usize);
+        let Some((root, config)) = root.and_then(|root| {
+            let config = tables.furniture_groups.get(&root.furniture_id)?;
+            Some((root, config))
+        }) else {
+            continue;
+        };
+        let placeable = config.scene_groups.contains_key(&scene_id)
+            && group.virtual_furniture.len() == config.units.len();
+        if !pieces.insert(root.furniture_id) || !placeable {
+            return refused(Retcode::HOME_INVALID_ARRANGE_GROUP_PARAM);
+        }
+
+        for unit in &group.virtual_furniture {
+            if !is_finite(unit.pose) {
+                return refused(Retcode::POS_ROT_INVALID);
+            }
+            let listed = config.units.contains_key(&unit.furniture_id);
+            if !listed || !within(config, root.pose.pos, unit.pose.pos) {
+                return refused(Retcode::HOME_INVALID_ARRANGE_GROUP_PARAM);
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Official's cylinder around the group's piece; an absent radius or height is not checked.
+fn within(config: &HomeGroupConfig, piece: Vec3, unit: Vec3) -> bool {
+    let plane = config
+        .radius
+        .is_none_or(|radius| unit.xz().distance(piece.xz()) <= radius);
+    let height = config
+        .height
+        .is_none_or(|height| (piece.y - height..=piece.y + height).contains(&unit.y));
+    plane && height
+}
+
+/// Official `HomeFurnitureData::isValid`: position and rotation finite.
+fn is_finite(pose: Pose) -> bool {
+    let Pose { pos, rot } = pose;
+    [pos.x, pos.y, pos.z, rot.x, rot.y, rot.z]
+        .iter()
+        .all(|value| value.is_finite())
 }
 
 fn other_live_scene(module: &ModuleState, scene_id: SceneId) -> Option<&SceneArrangement> {
@@ -459,11 +517,13 @@ fn check_load(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), Ar
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::arrangement::{Furniture, PlacedAnimal, PlacedField, PlacedNpc, Pose};
+    use crate::arrangement::{
+        Furniture, FurnitureGroup, PlacedAnimal, PlacedField, PlacedNpc, Pose,
+    };
     use crate::testing::{
         CAT, CHAIR, COMPANION, COMPANION_FURNITURE, CUSTOM_NODE, DOOR, EXTERIOR, FIELD, FISH,
-        FLOOR, MAIN_HOUSE, OTHER_HOUSE, OTHER_ROOM, ROOM, SECOND_COMPANION, STAIR, TABLE, WALL,
-        piece, scene_tables, tables,
+        FLOOR, GROUP_HEIGHT, GROUP_PIECE, GROUP_RADIUS, MAIN_HOUSE, OTHER_HOUSE, OTHER_ROOM, ROOM,
+        SECOND_COMPANION, STAIR, TABLE, UNIT, WALL, piece, scene_tables, tables,
     };
 
     struct Case {
@@ -772,6 +832,146 @@ mod tests {
         proposed.blocks.get_mut(&1).unwrap().fields = vec![field(50, 9)];
 
         assert_eq!(case.code(&proposed), Retcode::HOME_CLIENT_PARAM_INVALID);
+    }
+
+    const GROUP_SPOT: Vec3 = Vec3::new(800.0, 300.0, 100.0);
+
+    /// `scene`'s block 1 with the group piece at `GROUP_SPOT` and `units` as its group.
+    fn place_group(case: &mut Case, scene: SceneId, units: Vec<Furniture>) -> SceneArrangement {
+        case.facts.owned_furniture.insert(GROUP_PIECE, 1);
+        let root = Furniture {
+            pose: Pose {
+                pos: GROUP_SPOT,
+                rot: Vec3::default(),
+            },
+            ..piece(GROUP_PIECE, 50)
+        };
+
+        let mut proposed = case.scene(scene);
+        let block = proposed.blocks.get_mut(&1).unwrap();
+        block.groups.push(FurnitureGroup {
+            group_furniture_index: block.deployed.len() as u32,
+            virtual_furniture: units,
+        });
+        block.deployed.push(root);
+
+        proposed
+    }
+
+    fn unit_at(x: f32, y: f32, z: f32) -> Furniture {
+        Furniture {
+            pose: Pose {
+                pos: GROUP_SPOT + Vec3::new(x, y, z),
+                rot: Vec3::default(),
+            },
+            ..piece(UNIT, 51)
+        }
+    }
+
+    #[test]
+    fn a_unit_on_the_rim_of_the_configs_cylinder_passes() {
+        let mut case = Case::new();
+        assert_eq!((GROUP_RADIUS, GROUP_HEIGHT), (10.0, 3.0));
+
+        let proposed = place_group(&mut case, EXTERIOR, vec![unit_at(6.0, 3.0, -8.0)]);
+
+        assert_eq!(case.check(&proposed), Ok(()));
+    }
+
+    #[test]
+    fn a_unit_past_the_radius_or_the_height_is_refused() {
+        let mut case = Case::new();
+
+        let wide = unit_at(GROUP_RADIUS + 0.5, 0.0, 0.0);
+        let high = unit_at(0.0, -GROUP_HEIGHT - 0.5, 0.0);
+        let wide = place_group(&mut case, EXTERIOR, vec![wide]);
+        let high = place_group(&mut case, EXTERIOR, vec![high]);
+
+        let error = ArrangementError::block(Retcode::HOME_INVALID_ARRANGE_GROUP_PARAM, 1);
+        assert_eq!(case.check(&wide), Err(error));
+        assert_eq!(case.check(&high), Err(error));
+    }
+
+    #[test]
+    fn a_config_without_radius_and_height_skips_the_size_check() {
+        let mut case = Case::new();
+        let config = case.tables.furniture_groups.get_mut(&GROUP_PIECE).unwrap();
+        (config.radius, config.height) = (None, None);
+
+        let proposed = place_group(&mut case, EXTERIOR, vec![unit_at(500.0, 80.0, 0.0)]);
+
+        assert_eq!(case.check(&proposed), Ok(()));
+    }
+
+    #[test]
+    fn a_group_its_config_has_no_group_for_in_this_scene_is_refused() {
+        let mut case = Case::new();
+
+        let proposed = place_group(&mut case, ROOM, vec![unit_at(0.0, 0.0, 0.0)]);
+
+        assert_eq!(
+            case.code(&proposed),
+            Retcode::HOME_INVALID_ARRANGE_GROUP_PARAM
+        );
+    }
+
+    #[test]
+    fn units_other_than_the_configs_are_refused() {
+        let mut case = Case::new();
+        let stranger = Furniture {
+            furniture_id: TABLE,
+            ..unit_at(0.0, 0.0, 0.0)
+        };
+
+        let missing = place_group(&mut case, EXTERIOR, Vec::new());
+        let doubled = place_group(&mut case, EXTERIOR, vec![unit_at(0.0, 0.0, 0.0); 2]);
+        let wrong = place_group(&mut case, EXTERIOR, vec![stranger]);
+
+        for proposed in [missing, doubled, wrong] {
+            assert_eq!(
+                case.code(&proposed),
+                Retcode::HOME_INVALID_ARRANGE_GROUP_PARAM
+            );
+        }
+    }
+
+    #[test]
+    fn the_same_group_piece_twice_in_a_block_is_refused() {
+        let mut case = Case::new();
+        let mut proposed = place_group(&mut case, EXTERIOR, vec![unit_at(0.0, 0.0, 0.0)]);
+        let block = proposed.blocks.get_mut(&1).unwrap();
+        let mut second = block.groups[0].clone();
+        second.group_furniture_index = block.deployed.len() as u32;
+        block.groups.push(second);
+        block.deployed.push(piece(GROUP_PIECE, 52));
+        case.facts.owned_furniture.insert(GROUP_PIECE, 2);
+
+        assert_eq!(
+            case.code(&proposed),
+            Retcode::HOME_INVALID_ARRANGE_GROUP_PARAM
+        );
+    }
+
+    #[test]
+    fn a_unit_off_the_number_line_is_a_pos_rot_error() {
+        let mut case = Case::new();
+
+        let proposed = place_group(&mut case, EXTERIOR, vec![unit_at(f32::NAN, 0.0, 0.0)]);
+
+        assert_eq!(case.code(&proposed), Retcode::POS_ROT_INVALID);
+    }
+
+    #[test]
+    fn a_group_whose_piece_has_no_config_is_not_checked() {
+        let case = Case::new();
+        let mut proposed = case.scene(EXTERIOR);
+        let block = proposed.blocks.get_mut(&1).unwrap();
+        block.groups.push(FurnitureGroup {
+            group_furniture_index: 0,
+            virtual_furniture: vec![unit_at(500.0, 0.0, 0.0)],
+        });
+
+        assert_eq!(case.check(&proposed), Ok(()));
     }
 
     #[test]

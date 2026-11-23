@@ -95,7 +95,13 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     for the owner and for a visiting friend.
 - `src/testing.rs`: Home tables, arrangements and a bare home world for unit tests.
 - `src/validate.rs`: `ArrangementFacts`, `validate` in official order (with the scene table for
-  the main house's room), `furniture_needed`, `block_load_cost`.
+  the main house's room), `furniture_needed`, `block_load_cost`; each block's group pieces checked
+  against their `HomeGroupConfig` (the scene's group, its exact units, each unit inside the
+  config's cylinder unless `radius` or `height` is absent), a piece without one passing.
+  - [ ] **In-game:** on a pack carrying `Server/HomeworldGroup/HomeworldGroup_0001.json`, place
+    furniture 376101 with its units in the realm and save; the save is accepted.
+  - [ ] **In-game:** with the same pack, drag one of 376101's units far from the others and save;
+    the server refuses the save with `HOME_INVALID_ARRANGE_GROUP_PARAM`.
   - [ ] **In-game:** try to place more of one piece than owned; the client shows the shortage and
     the server refuses the save without changing the realm.
   - [ ] **In-game:** place a second copy of a furnishing limited to one per realm; the server
