@@ -154,7 +154,8 @@ the avatar save part and the avatar login notifies.
   `TrialAvatarBin` (activity ones left out), an unknown grant reason dropped; costumes, friendship,
   taken promote rewards, expeditions and renames; mirrors with their kind, source and gear by value
   (`MirrorBin`).
-- `props.rs`: `base_props`, `max_energy`, `equip_props` (weapon base, sub stat and refinement affix,
+- `props.rs`: `base_props`, `max_energy`, `special_energy` (a special energy burst's gauge size
+  and start cost into `Base`), `equip_props` (weapon base, sub stat and refinement affix,
   artifact main stat by level row and sub stats, set bonuses), `active_set_affixes`, `rebuild_base`
   and `rebuild_equip` for `PropSources::Base` and `Equip`, `talent_sources`, `charge_deltas` and
   `rebuild_talent` (official `foreachMyTalent` order: unlocked talents, inherent proud skills,
