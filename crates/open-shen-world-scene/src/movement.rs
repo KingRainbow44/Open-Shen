@@ -322,7 +322,7 @@ pub(crate) fn on_entity_force_sync(
     ctx: &HandlerCtx,
     req: EntityForceSyncReq,
 ) -> EntityForceSyncRsp {
-    match force_sync(world, ctx.player, &req) {
+    match force_sync(world, ctx, &req) {
         Ok(motion) => EntityForceSyncRsp {
             fail_motion: Some(motion),
             retcode: Retcode::SUCC.0,
@@ -342,9 +342,10 @@ pub(crate) fn on_entity_force_sync(
 
 fn force_sync(
     world: &mut World,
-    player: Entity,
+    ctx: &HandlerCtx,
     req: &EntityForceSyncReq,
 ) -> Result<MotionInfo, &'static str> {
+    let player = ctx.player;
     let avatar = crate::team::current_avatar(world, player).ok_or("no current avatar")?;
     let presence = world
         .get::<ScenePresence>(player)
@@ -368,8 +369,14 @@ fn force_sync(
     if !valid_rot(rot) {
         return Err("invalid rotation");
     }
-    if check_move(None, pos).is_err() {
-        return Err("position not finite");
+    match check_move(scene_layout(world, presence.scene).as_ref(), pos) {
+        Ok(()) => {}
+        Err(MoveRejection::OutOfBounds) => {
+            // Official `Avatar::checkPosition` kills the team with `PLAYER_DIE_ABYSS`.
+            emit(world, AvatarOutOfBounds { uid: ctx.uid });
+            return Err("out of the scene's bounds");
+        }
+        Err(_) => return Err("position not finite"),
     }
 
     let speed = motion.speed.as_ref().map(from_vector).unwrap_or_default();
@@ -1506,6 +1513,28 @@ mod tests {
             harness.world.get::<Transform>(monster).unwrap().pos,
             Vec3::ZERO
         );
+    }
+
+    #[test]
+    fn an_own_avatar_force_sync_out_of_bounds_reports_it_and_stays_put() {
+        let mut harness = testing::harness();
+        with_bounds(&mut harness);
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let player = harness.player(harness.owner);
+        let before = *harness.world.get::<Transform>(avatar).unwrap();
+        let ctx = harness.ctx(harness.owner);
+
+        let req = force_sync_to(raw_id(&harness, avatar), 0, Vec3::new(5000.0, 0.0, 0.0));
+        let rsp = on_entity_force_sync(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        let reported = AvatarOutOfBounds { uid: harness.owner };
+        assert_eq!(harness.events::<AvatarOutOfBounds>(), [reported]);
+        assert_eq!(*harness.world.get::<Transform>(avatar).unwrap(), before);
+        let location = harness.world.get::<PlayerLocation>(player).unwrap();
+        assert_eq!(location.pos, before.pos);
     }
 
     #[test]
