@@ -50,9 +50,12 @@ list).
 - `src/daily.rs`: `day_of` (official `getTimeDay`) and `next_week_start`, the next Monday at the
   daily reset hour.
 - `src/death_zone.rs`: `DeathZones` (the zone half of official `PlayerRegionalPlayComp`) on the
-  world owner: seeded at login from 017's `death_zones` (`isDefaultOpen`), `zone_of_group`,
+  world owner: seeded at login from the zone configs (`isDefaultOpen`), `zone_of_group`,
   `is_open`, `set_switch` (a change sends the world `DeathZoneInfoNotify`) and `world_notify` for
-  the seam's scene init and world join.
+  the seam's scene init and world join. The configs are `DeathZoneConfigs` when the game built
+  them (`match_zones`: each `DeathZone` polygon a closed level 0 zone over the death field groups
+  only it holds), else 017's `death_zones` (`with_configs`); `polygon_at` and `zone_of_polygon`
+  (official `getPolygonIdByPos` and `findDeathZoneIdByPolygonId`) for the seam's walk.
   - [ ] **In-game:** on a pack whose `Server/ConfigDeathZone.json` lists zone 330101 closed by
     default, log in with a fresh account; the client gets a `DeathZoneInfoNotify` listing 330101
     closed on scene entry, after each teleport and again after a relog, with no client error.
