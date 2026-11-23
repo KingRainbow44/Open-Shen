@@ -47,6 +47,13 @@ pub struct WidgetConfig {
     pub invalid_scenes: Vec<SceneId>,
     pub ability_group: Option<String>,
     pub ability_scope: AbilityScope,
+    /// What an attach ability group widget's quick use toggles.
+    pub ability_group_second: Option<String>,
+    /// Official `isUpdateCDAfterAbilityTrigger`: the quick use leaves the group to the trigger.
+    pub cd_after_trigger: bool,
+    /// Official `isSkipTakeOffAbilityGroupWhenChangeAvatar`.
+    pub keep_on_avatar_change: bool,
+    pub shared_group: Option<CdGroupId>,
     pub buff: Option<u32>,
     pub hint_radius: u32,
     /// One-off gather point detectors sharing one clear each other's hints.
@@ -60,6 +67,8 @@ pub struct WidgetConfig {
     pub max_points: u32,
     pub recharge_points: u32,
     pub shield_max: u32,
+    pub gadget_chain: Option<u32>,
+    pub level_sgv_key: Option<String>,
 }
 
 impl WidgetConfig {
@@ -74,6 +83,7 @@ impl WidgetConfig {
             false => ConsumeMode::Keep,
         };
         let seconds = |value: u32| (value != 0).then(|| Duration::from_secs(value.into()));
+        let named = |name: &str| (!name.is_empty()).then(|| name.to_owned());
 
         Self {
             material: row.material,
@@ -93,6 +103,10 @@ impl WidgetConfig {
                 true => AbilityScope::Team,
                 false => AbilityScope::NoneFilter,
             },
+            ability_group_second: named(&row.ability_group_name_second),
+            cd_after_trigger: row.is_update_cd_after_ability_trigger,
+            keep_on_avatar_change: row.is_skip_take_off_ability_group_when_change_avatar,
+            shared_group: (row.shared_cd_group != 0).then_some(CdGroupId(row.shared_cd_group)),
             buff: (row.buff_id != 0).then_some(row.buff_id),
             hint_radius: row.hint_radius,
             hint_group: row.hint_group,
@@ -103,6 +117,8 @@ impl WidgetConfig {
             max_points: row.max_points,
             recharge_points: row.recharge_points,
             shield_max: row.shield_max,
+            gadget_chain: (row.gadget_chain_id != 0).then_some(row.gadget_chain_id),
+            level_sgv_key: named(&row.level_sgv_key),
         }
     }
 
@@ -160,6 +176,27 @@ mod tests {
         let config = WidgetConfig::from_row(&row);
 
         assert_eq!(config.ability_scope, AbilityScope::Team);
+    }
+
+    #[test]
+    fn an_attach_ability_group_row_carries_its_second_group_and_shared_group() {
+        let row = WidgetRow {
+            material: ItemId(220043),
+            ability_group_name_second: "ActivityAbility_CatchAnimal_Shoot".to_owned(),
+            shared_cd_group: 23,
+            is_update_cd_after_ability_trigger: true,
+            ..WidgetRow::default()
+        };
+
+        let config = WidgetConfig::from_row(&row);
+
+        assert_eq!(
+            config.ability_group_second.as_deref(),
+            Some("ActivityAbility_CatchAnimal_Shoot")
+        );
+        assert_eq!(config.shared_group, Some(CdGroupId(23)));
+        assert!(config.cd_after_trigger && !config.keep_on_avatar_change);
+        assert_eq!((config.gadget_chain, config.level_sgv_key), (None, None));
     }
 
     #[test]

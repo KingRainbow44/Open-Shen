@@ -12,14 +12,14 @@ use open_shen_proto::game::{
     CancelCityReputationRequestReq, CancelCityReputationRequestRsp, CityReputationRequestInfo,
     city_reputation_request_info::RequestInfo,
 };
-use open_shen_resources::{ReputationEntrance, ResourcePack};
-use open_shen_types::{QuestId, Retcode, UnixMillis};
+use open_shen_resources::{ConstValues, LocalTime, ReputationEntrance, ResourcePack};
+use open_shen_types::{QuestId, Retcode, TimeZone, UnixMillis};
 use tracing::warn;
 
 use crate::reputation::{self, CityReputation, Reputation};
 use crate::{CityId, conds, daily, reward};
 
-/// Slot 0 is the history size, slot 1 the weekly bounty cap.
+/// Slot 0 is the history size, slot 1 the weekly bounty cap, slot 4 the forced refresh time.
 pub(crate) const REPUTATION_PARAM: &str = "CONST_VALUE_CITY_REPUTATION_PARAM";
 
 /// One drawn request; its quest is 0 until accepted and stays set once finished.
@@ -29,7 +29,7 @@ pub struct RequestSlot {
     pub reward_taken: bool,
 }
 
-/// Official `refreshRequest`: an open city redraws once a new week has begun.
+/// Official `refreshRequest`: an open city redraws in a new week or once past the forced time.
 pub(crate) fn try_refresh(world: &mut World, player: Entity, city: CityId) {
     if reputation::check_open(world, player, city).is_err() {
         return;
@@ -40,9 +40,36 @@ pub(crate) fn try_refresh(world: &mut World, player: Entity, city: CityId) {
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
     let last = UnixMillis(u64::from(record.last_request_refresh) * 1000);
-    if daily::next_week_start(last, rules) <= now {
+    let data = world.resource::<GameData>().0.clone();
+    let forced = forced_refresh_time(&data.item().const_values, rules.timezone);
+    if refresh_due(last, now, forced, rules) {
         refresh(world, player, city, record);
     }
+}
+
+/// A new week has begun, or the forced time passed since the last draw.
+fn refresh_due(
+    last: UnixMillis,
+    now: UnixMillis,
+    forced: Option<UnixMillis>,
+    rules: DailyRules,
+) -> bool {
+    let forced_passed = forced.is_some_and(|at| at > last && at <= now);
+    daily::next_week_start(last, rules) <= now || forced_passed
+}
+
+/// Official `getCityReputationRefreshTime`: slot 4 in the region's zone; blank in 7.2.
+fn forced_refresh_time(consts: &ConstValues, zone: TimeZone) -> Option<UnixMillis> {
+    let slot = consts.get(REPUTATION_PARAM)?.get(4)?;
+    if slot.is_empty() {
+        return None;
+    }
+    let Some(at) = LocalTime::parse(slot) else {
+        warn!("{REPUTATION_PARAM} slot 4 `{slot}` is not a time; no forced refresh");
+        return None;
+    };
+
+    Some(at.in_zone(zone))
 }
 
 /// Login and the daily refresh, as official `tryRefreshAllCityReputation`.
@@ -379,6 +406,7 @@ pub(crate) fn on_parent_quest_state_changed(world: &mut World, event: &ParentQue
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{GetCityReputationInfoReq, GetCityReputationMapInfoRsp};
+    use open_shen_resources::ConstValueRow;
     use open_shen_types::MainQuestId;
 
     use super::*;
@@ -482,6 +510,45 @@ mod tests {
 
         assert_eq!(same_week, first);
         assert!(record(&harness).last_request_refresh > first.last_request_refresh);
+    }
+
+    #[test]
+    fn a_forced_refresh_time_redraws_once_inside_the_week() {
+        let rules = DailyRules::default();
+        let day = 86_400_000;
+        let monday = daily::next_week_start(UnixMillis(0), rules);
+        let at = |half_days: u64| UnixMillis(monday.0 + half_days * day / 2);
+        let forced = Some(at(3));
+
+        let before = refresh_due(at(2), at(2), forced, rules);
+        let passed = refresh_due(at(2), at(4), forced, rules);
+        let redrawn = refresh_due(at(4), at(6), forced, rules);
+        let unset = refresh_due(at(2), at(4), None, rules);
+        let next_week = refresh_due(at(4), at(14), forced, rules);
+
+        assert!(!before && passed && !redrawn && !unset && next_week);
+    }
+
+    #[test]
+    fn the_forced_refresh_time_reads_slot_4_in_the_region_zone() {
+        let row = |slot_4: &str| ConstValueRow {
+            name: REPUTATION_PARAM.into(),
+            value: ["12", "3", "", "4043", slot_4, ""]
+                .map(String::from)
+                .to_vec(),
+        };
+        let read = |slot_4: &str, zone: TimeZone| {
+            let consts = ConstValues::from_rows("consts", vec![row(slot_4)]).unwrap();
+            forced_refresh_time(&consts, zone)
+        };
+        let shanghai: TimeZone = "Asia/Shanghai".parse().unwrap();
+
+        assert_eq!(read("", TimeZone::default()), None);
+        assert_eq!(read("soon", TimeZone::default()), None);
+        let utc = read("2026-11-20 04:00:00", TimeZone::default());
+        assert_eq!(utc, Some(UnixMillis(1_795_147_200_000)));
+        let local = read("2026-11-20 12:00:00", shanghai);
+        assert_eq!(local, utc);
     }
 
     #[test]

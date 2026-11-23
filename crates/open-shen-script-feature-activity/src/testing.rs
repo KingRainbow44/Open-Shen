@@ -8,21 +8,25 @@ use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ExhibitionId;
 use open_shen_feature_activity::exhibition::{self, ExhibitionValue};
 use open_shen_feature_activity::{ActivityDungeon, RawActivityEntry, apply_calendar};
+use open_shen_feature_exploration::group_link::GroupLinkReads;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::Packet;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
     AbilityTables, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables, AvatarTables,
-    ChallengeDifficulty, DropTables, DungeonChallengeRow, DungeonRow, DungeonTables,
-    EffigyChallengeRow, EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
-    EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables, FungusRow,
+    BonusTreasureSolutionRow, ChallengeDifficulty, DropTables, DungeonChallengeRow, DungeonRow,
+    DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
+    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow,
+    ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow, FindHilichurlRow, FungusRow,
     FungusTables, GadgetRow, GadgetTables, GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow,
     HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
     ItemTables, LuminanceStageRow, MaterialRow, MonsterRow, MonsterTables, NewActivityRow,
     NewActivityType, NpcTables, QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables,
     SlabCampRow, SlabConditionRow, SlabConditionType, SlabOneoffDungeonRow, SlabTables,
-    Table as ResourceTable, TreasureSeelieRegionRow, TypeName, VintagePresentRow, WeaponTables,
+    Table as ResourceTable, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow,
+    TreasureMapTables, TreasureSeelieRegionRow, TypeName, VintagePresentRow, WeaponTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_script::{GadgetCall, call_gadget};
 use open_shen_types::{
@@ -126,6 +130,28 @@ const STAGE_BUNDLE: u32 = 50_790_101;
 pub(crate) const UNLOADED_GROUP: u32 = 9;
 pub(crate) const ROGUELIKE: u32 = 2008;
 pub(crate) const ROGUE_DIARY: u32 = 2013;
+/// A `TREASURE_MAP` whose one spot and one bonus spot are group 7.
+pub(crate) const TREASURE_MAP: u32 = 5011;
+pub(crate) const TREASURE_SOLUTION: [u32; 3] = [1, 0, 1];
+pub(crate) const TREASURE_SPOT_TOKENS: u32 = 20;
+pub(crate) const TREASURE_TOKEN_DROP: u32 = 200_020_003;
+pub(crate) const TREASURE_SPOT_GADGET: u32 = CAMP_GADGET;
+/// Group 7's points that pool 1004's tag 2 and tag 3 monsters take.
+pub(crate) const TREASURE_POINTS: [u32; 2] = [50, 51];
+/// A `WINTER_CAMP` whose explores 1 and 2 are on group 7, both open from day 1.
+pub(crate) const WINTER_CAMP: u32 = 2009;
+pub(crate) const WINTER_EXPLORE_BUNDLES: [u32; 2] = [20_090_102, 20_090_103];
+pub(crate) const WINTER_BATTLE_BUNDLE: u32 = 20_090_201;
+/// Group 7's two gadgets, its snow drifts.
+pub(crate) const WINTER_DRIFTS: [u32; 2] = [60, 61];
+/// A `FIND_HILICHURL` whose day 1 level is group 7 and day 2 level group 8.
+pub(crate) const HILICHURL: u32 = 5024;
+pub(crate) const CRYSTAL_LINK: u32 = 5067;
+/// A `DIG`; group 7's bundle is `STAGE_BUNDLE`, its hint group placed at `DIG_HINT_POS`.
+pub(crate) const DIG: u32 = 5049;
+pub(crate) const DIG_BUNDLE: u32 = STAGE_BUNDLE;
+pub(crate) const DIG_HINT_POS: Vec3 = Vec3::new(10.0, 0.0, 20.0);
+const DIG_HINT_GROUP: GroupId = GroupId(11);
 /// 7.2's hide and seek activity; only its hunter skills carry a gallery index, unlike 7.2.
 pub(crate) const HIDE_AND_SEEK: u32 = 5111;
 /// Map 1001039's row, moved onto group 7 with no transport points.
@@ -152,7 +178,10 @@ triggers = { { config_id = 100, name = \"call\", event = EventType.EVENT_LUA_NOT
   { config_id = 101, name = \"fail\", event = EventType.EVENT_CHALLENGE_FAIL, source = \"\",
     action = \"action_call\", trigger_count = 0 } }
 gadgets = { { config_id = 60, gadget_id = 70210114, pos = { x = 150, y = 0, z = 150 },
+    rot = { x = 0, y = 0, z = 0 }, level = 1 },
+  { config_id = 61, gadget_id = 70210114, pos = { x = 151, y = 0, z = 150 },
     rot = { x = 0, y = 0, z = 0 }, level = 1 } }
+monster_pools = { { pool_id = 1004, rand_weight = 100 } }
 points = {
     { config_id = 52, pos = { x = 152, y = 0, z = 150 }, rot = { x = 0, y = 0, z = 0 }, tag = 2 },
     { config_id = 51, pos = { x = 151, y = 0, z = 150 }, rot = { x = 0, y = 0, z = 0 }, tag = 3 },
@@ -164,7 +193,12 @@ suites = { { triggers = { \"call\", \"fail\" }, rand_weight = 100 } }
 
 const POOLS: &str = "pools = { { pool_id = 15007, monsters = {
     { config_id = 15007001, monster_id = 26050501, tag = 2, pos = { x = 0, y = 0, z = 0 },
-      rot = { x = 0, y = 0, z = 0 }, level = 1, affix = { 9 } } } } }";
+      rot = { x = 0, y = 0, z = 0 }, level = 1, affix = { 9 } } } },
+  { pool_id = 1004, monsters = {
+    { config_id = 1004001, monster_id = 26050501, tag = 2, pos = { x = 0, y = 0, z = 0 },
+      rot = { x = 0, y = 0, z = 0 }, level = 1 },
+    { config_id = 1004002, monster_id = 26050501, tag = 3, pos = { x = 0, y = 0, z = 0 },
+      rot = { x = 0, y = 0, z = 0 }, level = 1 } } } }";
 
 const MEET: VisionContext = VisionContext {
     kind: VisionType::MEET,
@@ -205,6 +239,11 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
     vm.install_global("Record", Value::Function(record))
 }
 
+/// 069's seam: only the dig bundle's hint group has a place.
+fn hint_place(_: &World, group: GroupId) -> Option<(SceneId, Vec3)> {
+    (group == DIG_HINT_GROUP).then_some((SCENE, DIG_HINT_POS))
+}
+
 fn table() -> VisionTable {
     let spec = |grid_width_m, range_m| VisionSpec {
         grid_width_m,
@@ -235,6 +274,7 @@ fn activities() -> ActivityTables {
         id,
         open_day,
         chest_group_id,
+        ..TreasureSeelieRegionRow::default()
     };
     let regions = vec![region(1, 5, GroupId(99)), region(2, SEELIE_DAY, GROUP)];
     let kind = |activity_id, activity_type| NewActivityRow {
@@ -254,6 +294,11 @@ fn activities() -> ActivityTables {
         kind(FUNGUS, NewActivityType::FungusFighter),
         kind(ROGUELIKE, NewActivityType::RoguelikeDungeon),
         kind(ROGUE_DIARY, NewActivityType::RogueDiary),
+        kind(TREASURE_MAP, NewActivityType::TreasureMap),
+        kind(WINTER_CAMP, NewActivityType::WinterCamp),
+        kind(HILICHURL, NewActivityType::FindHilichurl),
+        kind(CRYSTAL_LINK, NewActivityType::CrystalLink),
+        kind(DIG, NewActivityType::Dig),
         kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
     ];
     let challenge = ExpeditionChallengeRow {
@@ -274,6 +319,16 @@ fn activities() -> ActivityTables {
         capture_monster_id: MonsterId(FUNGUS_MONSTER),
         config_id: 10_001_026,
     };
+    let hilichurl = FindHilichurlRow {
+        activity_id: HILICHURL,
+        level_ids: vec![1, 2],
+    };
+    let hilichurl_level = |id, group_id| FindHilichurlLevelRow {
+        id,
+        day_index: id,
+        group_id,
+    };
+    let hilichurl_levels = vec![hilichurl_level(1, GROUP), hilichurl_level(2, GroupId(8))];
     ActivityTables {
         activities: ResourceTable::from_rows("activities", activities).unwrap(),
         expedition_challenges: ResourceTable::from_rows("challenges", vec![challenge]).unwrap(),
@@ -288,8 +343,66 @@ fn activities() -> ActivityTables {
             fungus: ResourceTable::from_rows("fungus", vec![fungus]).unwrap(),
             ..FungusTables::default()
         },
+        find_hilichurls: ResourceTable::from_rows("hilichurls", vec![hilichurl]).unwrap(),
+        find_hilichurl_levels: ResourceTable::from_rows("levels", hilichurl_levels).unwrap(),
+        treasure_map: treasure_map_tables(),
+        winter_camp: winter_camp_tables(),
         hide_and_seek: hide_and_seek_tables(),
         ..ActivityTables::default()
+    }
+}
+
+fn treasure_map_tables() -> TreasureMapTables {
+    let map = TreasureMapRow {
+        activity_id: TREASURE_MAP,
+        spot_revise_level_id: 0,
+        unit_token_drop_id: TREASURE_TOKEN_DROP,
+    };
+    let region = TreasureMapRegionRow {
+        id: 1,
+        group_list: vec![GROUP],
+        spot_num_list: vec![1],
+        token_num_list: vec![TREASURE_SPOT_TOKENS],
+        ..TreasureMapRegionRow::default()
+    };
+    let bonus = TreasureMapBonusRegionRow {
+        id: 1,
+        group_id: GROUP,
+    };
+    let solution = BonusTreasureSolutionRow {
+        id: 1,
+        solution: TREASURE_SOLUTION.to_vec(),
+    };
+    TreasureMapTables {
+        maps: ResourceTable::from_rows("maps", vec![map]).unwrap(),
+        regions: ResourceTable::from_rows("regions", vec![region]).unwrap(),
+        bonus_regions: ResourceTable::from_rows("bonus regions", vec![bonus]).unwrap(),
+        bonus_solutions: ResourceTable::from_rows("solutions", vec![solution]).unwrap(),
+    }
+}
+
+fn winter_camp_tables() -> WinterCampTables {
+    let [first, second] = WINTER_EXPLORE_BUNDLES;
+    let explore = |id, group_link_id| WinterCampExploreRow {
+        id,
+        group_id: GROUP,
+        group_link_id,
+        open_day: 1,
+        priority: id,
+        drop_groups: vec![WinterCampDropGroup {
+            drop_id: vec![21_801_001],
+        }],
+    };
+    let battle = WinterCampBattleRow {
+        id: 1,
+        group_link_id: WINTER_BATTLE_BUNDLE,
+        open_day: 1,
+        priority: 1,
+    };
+    WinterCampTables {
+        explores: ResourceTable::from_rows("explores", vec![explore(1, first), explore(2, second)])
+            .unwrap(),
+        battles: ResourceTable::from_rows("battles", vec![battle]).unwrap(),
     }
 }
 
@@ -360,6 +473,7 @@ fn exploration_tables() -> ExplorationTables {
     let bundle = GroupLinksBundleRow {
         id: STAGE_BUNDLE,
         group_list: vec![GROUP, GroupId(UNLOADED_GROUP)],
+        hint_group: DIG_HINT_GROUP,
         ..GroupLinksBundleRow::default()
     };
     ExplorationTables {
@@ -430,6 +544,7 @@ fn slab_tables() -> SlabTables {
         id: 33,
         group_id: GROUP,
         reward_id: RewardId(CAMP_REWARD),
+        ..SlabCampRow::default()
     };
     let oneoff = SlabOneoffDungeonRow {
         dungeon_id: ONEOFF_DUNGEON,
@@ -630,6 +745,10 @@ impl Harness {
                 WorldRole::Owner,
             )
             .unwrap();
+        world.insert_resource(GroupLinkReads {
+            group_place: hint_place,
+            ..GroupLinkReads::default()
+        });
         let scene = get_or_spawn_scene_of_kind(&mut world, SCENE, SceneKind::BigWorld).unwrap();
         let group = load_group(&mut world, scene, GROUP, GroupOrigin::Block).unwrap();
         let mut harness = Self {

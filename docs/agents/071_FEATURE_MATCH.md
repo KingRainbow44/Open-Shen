@@ -314,19 +314,21 @@ host in alone.
 - Host, on `Host` for a dungeon: pushes `SetWorldMpMode { host }` (033), so the world turns
   multiplayer and guests can arrive; for mp play and scene play, the play's own `onMatchSucc`
   (051 through `StartMatchedPlay`, stub-only, below).
-- Host, on each `GuestAgreed { guest }`: pushes `PreApproveGuests { host, guests: [guest], until:
-  now + 360 s }`, the slot multi holds for an agreed guest (037), executed with 033's
-  `coop::pre_approve`.
+- Host, on each `GuestAgreed { guest }`: notes the guest on its way (`Hosting.guests`) and pushes
+  nothing; official has no host step here, the host's answer to the guest's join (below) lets it
+  in.
 - Guest, on `GuestAgreed`: pushes `JoinHostWorld { uid, host, match_type }` (033,
   `CoopReason::MatchJoin`). 033's executor checks the guest as official
-  `onGuestUnitAgreedResultNotify` does and answers it through `join::agreed_result`:
-  `PlayerMatchAgreedResultNotify { REASON_SUCC }` before the move, `REASON_SELF_MP_UNAVAILABLE`
-  when it may not leave (it stays home). The guest's world task then extracts it (021); its
-  runtime `MatchState` is gone with it, which is fine: the host's unit tracks it. Follow-up for
-  033 and 037, not built: official sends `REASON_SUCC` from the host after the host's own checks
-  (`onPlayerApplyEnterMpAfterMatchAgreedNotify`, `REASON_TARGET_SCENE_CANNOT_ENTER` when
-  `pre_approve` refuses), and multi pushes `GuestAgreed` to both worlds at once, so a guest's
-  join can reach the host before its `PreApproveGuests` has run.
+  `onGuestUnitAgreedResultNotify` does (`REASON_SELF_MP_UNAVAILABLE` through `join::agreed_result`
+  when it may not leave; it stays home), then asks the host's world over `mp.match_join`, the
+  official `PlayerApplyEnterMpAfterMatchAgreedNotify`. The host answers after its own checks
+  (`onPlayerApplyEnterMpAfterMatchAgreedNotify`: in its own world, in a match of that type, the
+  world enterable, free slots, world level), writing the guest's allowance on a success, and the
+  guest gets that answer through `join::agreed_result`: `REASON_SUCC` before the move,
+  `REASON_TARGET_SCENE_CANNOT_ENTER` on a refusal (033 has the details). Since the allowance comes
+  with the answer, multi pushing `GuestAgreed` to both worlds at once races nothing. The guest's
+  world task then extracts it (021); its runtime `MatchState` is gone with it, which is fine: the
+  host's unit tracks it.
 - Host, on `match_state::on_member_joined` and `on_member_left` (032's routes of 033's events):
   pushes `ReportMatchMember`, so multi counts the guest in the host's unit and frees its slot.
   A guest that has not arrived within the 360 s slot loses it in multi, which keeps matching to
@@ -639,7 +641,8 @@ Unit tests:
   `a_host_push_before_the_add_reply_hosts_and_takes_the_late_estimate`,
   `a_guest_offer_before_the_add_reply_opens_the_prompt_and_takes_the_late_estimate`,
   `a_dungeon_host_turns_its_world_multiplayer`,
-  `each_agreed_guest_is_pre_approved_for_the_slot_time`, `a_guest_pushes_a_join_for_its_host`,
+  `each_agreed_guest_is_noted_on_its_way_without_a_pre_approval`,
+  `a_guest_pushes_a_join_for_its_host`,
   `an_agreed_guest_and_a_formed_general_team_close_the_world_again`,
   `removed_stops_the_match_with_its_reason`,
   `a_card_game_team_confirm_lists_every_member_in_gcg_match_info`,
@@ -742,9 +745,10 @@ In-game checks (need 037, 033 and 050):
   recovered, and the invite countdown (`getInviteValidTimeSec`) is not in the 7.2 client.
 - [x] `persist.rs`; record in-game items; full gate.
 - [ ] Login notifies: `ScenePlayInfoListNotify` needs a burst rank in the game's table.
-- [ ] Report to 033 and 037: official answers a matched guest's `REASON_SUCC` from the host after
+- [x] Report to 033 and 037: official answers a matched guest's `REASON_SUCC` from the host after
   its checks (`REASON_TARGET_SCENE_CANNOT_ENTER` when `pre_approve` refuses), and a guest's join
-  can reach the host before its `PreApproveGuests` runs.
+  can reach the host before its `PreApproveGuests` runs. Built in 033's `matchjoin.rs`: the host
+  answers over `mp.match_join` and a dungeon guest needs no `PreApproveGuests`.
 - [ ] Draft: move the players to the draft positions at the invite all-agree, before the second
   round, as official `onGuestReplyDraftInvite`'s `transferPlayerToDraftPos`.
 - [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
@@ -807,3 +811,7 @@ None.
 - [11-22-2026] (19:27:38) From 057 (`feat/player-core-can-multi-enter`): `can_multi_enter` is built
   as official `isCanMulEnter`, returning `bool`; official `onPlayerStartMatchReq` answers `FAIL`
   when it is false, so the dependency line above reads `-> bool`.
+- [11-22-2026] (23:57:39) On `fix/game-coop-matched-join-answer`: the report to 033 and 037 is
+  built in 033's `matchjoin.rs`. The host answers a matched guest after its own checks over
+  `mp.match_join`, and `GuestAgreed` on a dungeon or mp play host only notes the guest
+  (`each_agreed_guest_is_noted_on_its_way_without_a_pre_approval`, seen failing first).

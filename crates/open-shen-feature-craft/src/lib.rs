@@ -11,6 +11,7 @@ mod roll;
 #[cfg(test)]
 mod testing;
 mod unlock;
+mod watchers;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
@@ -28,10 +29,12 @@ pub const PLUGIN: Plugin = Plugin {
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
+    r.add(open_shen_player_watcher::PLUGIN);
     r.persist(persist::COOK);
     r.persist(persist::FORGE);
     r.persist(persist::COMBINE);
     r.init_world(unlock::claim_ops);
+    r.init_world(|world, _| watchers::install_refreshes(world));
     r.on_player(PlayerPhase::Spawned, forge::on_spawned);
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_request(cook::on_player_cook);

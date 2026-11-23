@@ -313,9 +313,11 @@ uid, offering_id, level }` (official `OfferingLevelupEvent`), reported as `TRIGG
 (level reached or passed; dropped until player-watcher has the leaf). `TakeOfferingLevelRewardReq`:
 reached and not taken (`OFFERING_LEVEL_NOT_REACH`, `OFFERING_LEVEL_HAS_TAKEN`).
 `OfferingInteractReq`: first talk flag. Login sets a new record to its first level row and flags
-a raised version cap. Not built (Tasks): `SET_GADGET_CHAIN_LEVEL`, the routine actions, 7.2's
-newer action types and `OfferingOpenState.actionVec`, and the open state ids of post-3.4
-offerings, which read closed. Pari search (`OfferingPariSearchReq`) asks the world for a hint
+a raised version cap. `SET_GADGET_CHAIN_LEVEL` (param `"<chain>,<level>"`) sets the chain through
+player-core's `set_chain_level` with the notify, as official `execAction`; a param that is not at
+least two numbers is logged and skipped. The routine actions are under `routine`. Not built
+(Tasks): 7.2's newer action types and `OfferingOpenState.actionVec`, and the open state ids of
+post-3.4 offerings, which read closed. Pari search (`OfferingPariSearchReq`) asks the world for a hint
 (`FindOfferingHint { uid, offering_id }`, answered by `OfferingPariSearchResultNotify` from the
 seam) and is stage 3.
 
@@ -325,9 +327,18 @@ seam) and is stage 3.
 /// Points per level-1 area, on the big world owner (official `SceneAreaComp`).
 #[derive(Component, Debug, Default)]
 pub struct AreaExplore(pub BTreeMap<u32, AreaPoints>);
-pub struct AreaPoints { pub points: u32, pub events: u32 }
+pub struct AreaPoints {
+    pub points: u32, pub events: u32,
+    pub unlocked_points: BTreeSet<PointId>,          // official unlock_point_set_
+    pub temples: BTreeSet<(GroupId, ConfigId)>,      // official interact_temple_set_
+}
+pub enum PaidOnce { Waypoint(PointId), Temple(GroupId, ConfigId) }
 
 pub fn add_points(world: &mut World, owner: Entity, area_id: u32, points: u32);
+/// False when already paid or worth 0; only a paid one is remembered.
+pub fn add_points_once(world: &mut World, owner: Entity, area_id: u32, points: u32, once: PaidOnce) -> bool;
+pub fn waypoint_points(point: &ScenePoint, unlock_point: u32) -> u32;
+pub fn add_item_points(world: &mut World, owner: Entity, area_id: u32, item: ItemId);
 pub fn city_explore_percent(world: &World, player: Entity, city: CityId) -> u32;
 ```
 
@@ -341,6 +352,25 @@ official `calculateCityExplorePercent`: when the city's first area has a non-zer
 `reputationRatio`, each area's truncated percent times its ratio, truncated, summed; otherwise
 `100 * points / totals` over the city's areas; capped at 100. `GetAreaExplorePointReq` answers the
 world owner's points of the asked areas that have any.
+
+The other official adds, built as official 3.4:
+
+- Waypoint (`Area::onTransferPointUnlocked` on player-core's `PointUnlocked`, the world owner's
+  only): a point of `$type` `SceneTransPoint` exactly, of `type` `NORMAL` (statues and portals pay
+  nothing), pays `CONST_VALUE_EXPLORE` times its `exploreRatio` to its `areaId`, once per area
+  (`unlocked_points`, remembered only when paid). The plan's earlier guess, the
+  `WorldAreaExploreEventConfigData` weight, is not official: official multiplies
+  `getExploreUnlockPoint`. Agent pick: that const is `CONST_VALUE_EXPLORE` (4 in 7.2), the only
+  explore const in the data; the 3.4 loader of `explore_unlock_point_` is not in the decompiled
+  sources. 7.2 gives `exploreRatio` only to the post-3.0 areas' waypoints.
+- Temple (`GadgetInteractComp::interact`, then `Area::tryAddExplorePointOnTempleInteract`): the
+  seam, on `GadgetInteracted` of kind `None` (a gadget its interact row drives) whose group script
+  gadget has an `interact_id` and an `explore`, outside a pattern group, by the scene owner, pays
+  the gadget's `explore.exp` once per `(group, config)` per area (`temples`).
+- Domain item (`DungeonScene::onItemAdd`): the seam, on `ItemsObtained` (not `ADD_AVATAR`) while
+  the world owner stands in a dungeon scene they own, pays each item's
+  `ExploreExcelConfigData.exp` to the dungeon's `DungeonMapAreaExcelConfigData` area, per grant
+  line regardless of count.
 
 ### `reputation` (stage 2)
 
@@ -395,9 +425,12 @@ pub struct RequestSlot { pub quest: QuestId, pub reward_taken: bool }
   `AcceptSource::Reputation` (a refusal there is logged); cancel; the parent quest's finish pays
   the row's `rewardId` once (`CITY_REPUTATION_REQUEST`), so exp arrives through the reward's city
   exp item and no exp is added directly. `request_info`, `total_accept_request_num` and the map
-  info's new flag fill the city info. Not built: the forced refresh time (const slot 4) and the
-  quest's own `QUEST_COND_CITY_REPUTATION_REQUEST`, which is player-quest's (Tasks; it reads
-  `request::is_accepted_by_request`).
+  info's new flag fill the city info. The forced refresh time is built as official
+  `refreshRequest`: `CONST_VALUE_CITY_REPUTATION_PARAM` slot 4, a `YYYY-MM-DD HH:MM:SS` time in
+  the region's zone, also redraws once it passed after the last draw; the slot is blank in 7.2,
+  so nothing is forced there. Official hunting reads the same time (`player_hunting_comp`),
+  which `hunting.rs` does not yet. The quest's own `QUEST_COND_CITY_REPUTATION_REQUEST` is
+  player-quest's (it reads `request::is_accepted_by_request`).
 
 ### `tribal` (stage 2), recovered
 
@@ -484,9 +517,11 @@ pub struct HuntingOffer { pub pair: HuntingPair, pub city: CityId,
 pub enum OfferState { Unstarted, Started, Succeeded }
 /// Runtime only, never saved: a relog ends the chase as official `onLogout`.
 pub struct OngoingHunt { .. }
-/// Installed by the seam: the avatar's position and a group's position.
+/// Installed by the seam: the avatar's and a group's position, the game hour and the climate.
 pub struct HuntingReads { pub avatar_pos: fn(&World, Entity) -> Option<Vec3>,
-    pub group_pos: fn(&World, GroupId) -> Option<Vec3> }
+    pub group_pos: fn(&World, GroupId) -> Option<Vec3>,
+    pub game_hour: fn(&World, Entity) -> Option<u32>,
+    pub weather: fn(&World, Entity) -> Option<u32> }
 pub fn on_clue_finished(world: &mut World, owner: Entity, group: GroupId);
 pub fn on_monster_died(world: &mut World, owner: Entity, group: GroupId, config_id: u32);
 ```
@@ -507,9 +542,60 @@ pub fn on_monster_died(world: &mut World, owner: Entity, group: GroupId, config_
   and the other requests follow the official checks. Login repairs a started offer; an unfinished
   chase is told in the login burst at 3700 (official `HuntingRecord::onLogin`, filled as
   `notifyOngoing`), since the burst drops what login hooks send; leaving ends the chase.
-- Not built: the 7.2 time and weather refresh conds (no 7.2 rows use them), safe groups on group
-  replacement, `ScriptLib` clue spawning, the ability group, guest events,
-  `HUNTING_FINISH_TYPE_ALL`, watcher triggers 932 and 933.
+- The rest of `HuntingRecord` (refresh conds, safe groups, finish types, the final group event,
+  ability groups, watchers) is the next section.
+
+#### Refresh conds, safe groups, finish types and ability groups
+
+Official `isMeetRefreshCond`, `onGroupsReplace`, `onClearGroupMonsterEvent`,
+`notifyHuntingFinalEvent`, the ability group calls and `WorldHuntingStartEvent` and
+`WorldHuntingEndEvent`:
+
+```rust
+pub fn on_group_monsters_cleared(world: &mut World, owner: Entity, group: GroupId);
+pub fn on_groups_replaced(world: &mut World, owner: Entity, replaced: &[GroupId]);
+pub fn on_guest_entered(world: &mut World, owner: Entity, guest: Entity);
+// events.rs
+pub struct HuntingSettled { pub uid: Uid, pub outcome: HuntingOutcome }  // Event
+pub enum HuntingOutcome { Finished, Failed }
+pub struct HuntingAbilityGroup { pub uid: Uid, pub ability_group: String,
+    pub change: AbilityChange }  // Intent
+pub enum AbilityChange { Attach, Detach }
+pub struct NotifyHuntingFinal { pub group_id: GroupId, pub succeeded: bool }  // Intent
+```
+
+- Refresh conds: entering the region starts the chase only while every `refreshCond` of the
+  bounty holds: `HUNTING_REFRESH_COND_TIME` is `[from, to)` in game hours, and
+  `HUNTING_REFRESH_COND_WEATHER` the climate type where the owner stands; a cond with the wrong
+  param count fails, `NONE` holds. Until then the 1 s poll goes on. Every 7.2 row carries two
+  empty (`NONE`) conds; the key names inside a cond are 3.4's (`condType`, `param`). The seam's
+  `HuntingReads` gives the game hour and the climate.
+- Safe groups: when the seam reports the loaded group replaced (official `GroupsReplaceEvent`),
+  the chase drops it from its chosen set and loads a random `safeDestinationGroup` (for a final
+  group) or `safeClueGroup` (any other), drawing the ref index by the new group's own point type
+  as official `processClueGroup` does, which `advance` now shares. No notify is sent, the replaced
+  group is not unregistered and the destination does not move, as official. 14 of the 83 7.2
+  safe groups have no `HuntingGroupInfo` row; official then loads nothing, and so does this. No
+  world code replaces groups at runtime yet, so nothing calls it (a seam follow-up).
+- Finish types: `HUNTING_FINISH_TYPE_ALL` succeeds when the seam reports every monster of the
+  loaded final group dead (official `ClearGroupMonsterEvent`); any other type succeeds on the
+  bounty monster's death. Every 7.2 row reads `NONE`, which official never finishes, so `NONE`
+  finishes on the kill (agent); the real values are server data
+  (`079#hunting-bounty-finish-type-and-associated-group`). Both checks read the loaded group's
+  `HUNTING_CLUE_FINAL` row instead of the destination, so a safe destination counts.
+- Success and the time limit tell a loaded final group `EVENT_HUNTING_FINISH_FINAL` (`param1` 1
+  or 0) through `NotifyHuntingFinal`; 7.2 groups such as 133212187 set `IS_BOSS_DEAD` on it.
+  They also raise `HuntingSettled`: `Finished` on success, `Failed` on the time limit only, as
+  official `HuntingFailEvent` (a give-up or a new week fails silently). `watchers.rs` reports
+  them as `TRIGGER_HUNTING_FINISH_NUM` (932) and `TRIGGER_HUNTING_FAIL_NUM` (933), leaves in
+  061's table (achievements 81026 to 81028 and 81032, battle pass mission 73013).
+- Ability group: the bounty's `abilityGroup` (51 of the 137 7.2 rows) goes on the owner's
+  avatars from the take (and the login repair) until the chase is cleared (claim, give-up, time
+  limit, new week, leaving), through `HuntingAbilityGroup`; the seam attaches it as a none filter
+  group. Guests take it when the chase starts in the region and when they join a begun chase
+  (`on_guest_entered`, from 033's `PlayerJoinedWorld`), and drop it when the chase succeeds or
+  fails. A guest leaving the world takes its runtime ability groups with it, so official
+  `onPlayerLeaveWorld` needs nothing.
 
 #### `ScriptLib` clue spawning
 
@@ -543,17 +629,21 @@ pub fn extra_suites(world: &World, owner: Entity, group: GroupId) -> Vec<u32>;
   affixes in `CONST_VALUE_CITY_REPUTATION_PARAM` slot 3 (`4043` in 7.2). No rows, no clue row or
   no point is -1, as official.
 - The final group puts the bounty monster (config id = the pair's monster, `HuntingMonster`'s
-  `monsterId`, level as above, `affix`, `initialPose`) on one random point. Official's
-  `associatedMonsterGroupId` extras are not built: no 7.2 row has one. `routeId` is not built:
-  scene routes on monsters are not (048).
+  `monsterId`, level as above, `affix`, `initialPose`) on one random point, and every
+  `HuntingClueMonster` row of its `associatedMonsterGroupId` (level as above, no affixes) on
+  further random points, one each, while points last; an id with no rows is -1, as official. No
+  7.2 row has an associated group (079 entry above). `routeId` (36 7.2 rows) is not built:
+  official creates the bounty on that scene route, and world-gadget routes monsters only along
+  point arrays (048). `isDisableWandering` no official server code reads.
 - An interact clue group spawns nothing and answers 0, as official.
 - Tests: `a_clue_monster_group_puts_the_clue_monster_on_the_first_point_with_its_affixes`,
   `a_clue_group_draws_no_more_than_its_points_or_rows`,
   `a_clue_gather_group_puts_its_clue_gather_on_a_point`,
   `the_final_group_puts_the_bounty_monster_on_one_point_at_its_revised_level`,
+  `the_final_group_puts_the_associated_monster_group_on_the_other_points`,
   `no_begun_chase_spawns_nothing_and_another_group_is_refused`,
   `extra_suites_are_the_bounty_monsters_on_its_final_group_only`. The spawns and the chase moving
-  on are in-game checks (blocked on `TakeHuntingOfferReq`'s 7.2 cmd id and the seam feeds).
+  on are in-game checks (blocked on the seam feeds).
 
 ### `investigation` (stage 2)
 
@@ -588,6 +678,20 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   `isGroupMonsterAlive`, and one in an unloaded group unless the whole group is dead. A killed
   one-off monster also lists as dead, though official reads only the init-suite record, which a
   refresh clears (agent: world-group never respawns a one-off kill).
+- `next_refresh_time` is official `getNextRefreshTimeAndRefreshInterval` over the group entry's
+  `refresh_id` policy and the group's last refresh; once now is past it, the enemy lists alive
+  (official `isGroupMonsterAlive` is read only before it). Only a loaded group's last refresh is
+  reachable, so an unloaded group, or one without a policy row, sends 0 and keeps the alive rule
+  above (agent: the decompiled sources lack the refresh id overload's missing-row value).
+- The tracked enemy (`TrackedMonster`, set by `MarkTargetInvestigationMonsterNotify`) is
+  refreshed as official `refreshTrackingTarget`: on `MonsterDied` of the tracked scene, group and
+  monster while the tracker stands in that scene, and on `GroupsReplaced` naming the tracked
+  group, the seam recomputes the enemy's status (not for the map), tracks its best place while
+  alive or stops tracking, and sends `InvestigationMonsterUpdateNotify` (26189).
+- Not built: `resin` and `weekly_boss_resin_discount_info` (the monster's `chest_config_id` and
+  the boss chest's `resin` are not in the group script model, open-shen-lua), the boss chest
+  counts (no 7.2 field carries them), `refresh_interval` (no 7.2 field), `exist_group_variable`,
+  `is_use_group_position` and the replaced-group skip.
 
 ### `routine` (stage 3)
 
@@ -878,7 +982,7 @@ official, a relog ends the chase and login repairs the offer.
 | explore | `ChestOpened`, `Gathered` | none |
 | reputation | `ParentQuestStateChanged` (player-quest, direct) for requests | `recheck(CityReputationLevel)` |
 | tribal | `ItemsObtained` (direct) | `recheck(TribalReputationFinishNum)` |
-| hunting | `on_clue_finished`, `on_monster_died` (seam calls), `HuntingReads` | `GroupRequest` |
+| hunting | `on_clue_finished`, `on_monster_died`, `on_group_monsters_cleared`, `on_groups_replaced`, `on_guest_entered` (seam calls), `HuntingReads` | `GroupRequest`, `HuntingAbilityGroup`, `NotifyHuntingFinal`, `HuntingSettled`, watcher reports |
 | investigation | `WatcherProgressed`, `PlayerEvent` open state and level up (direct) | none |
 | routine | `on_monster_died`, `on_gathered`, `on_challenge_finished` (seam calls), offering actions, daily refresh | `GroupRequest`, `RoutineFinished`, watcher reports |
 | region_search | not built (activity system) | none |
@@ -893,6 +997,49 @@ for `GroupRequest`, `NotifyOfferingGroup`, `FindOfferingHint`, `CityActionReques
 `SetAranaraCollection` (calls `aranara::set_state` with the exec's type, id and state); the
 `BlossomReads` and `HuntingReads` installs. The blossom chest is world-gadget's, built from
 `chest_plan` (Tasks).
+
+### The seam's hunting and routine feeds
+
+In `seam/exploration.rs`, each event going where official 3.4 sends it: `Monster::onDie`,
+`GatherComp` (`WorldGatherEvent`) and the challenge comp tell the scene owner (the world owner
+here); `QuestGadgetComp::interact` tells the gadget's user.
+
+```rust
+/// What a world event did inside a hunting group.
+enum ClueAct { Killed(ConfigId), Gathered(ConfigId), Interacted }
+/// Official `HuntingRecord`'s clue branches: the loaded group's point type, then its clue row.
+fn finishes_clue(tables: &ExplorationTables, hunt: &OngoingHunt, group: GroupId, act: ClueAct)
+    -> bool;
+```
+
+- `MonsterDied` to the owner: `hunting::on_clue_finished` when `finishes_clue` holds,
+  `hunting::on_monster_died`, `routine::on_monster_died`. `Gathered` to the owner:
+  `on_clue_finished` when it holds, `routine::on_gathered`. `ChallengeFinished` to the owner:
+  `routine::on_challenge_finished`, successful only for `ChallengeResult::Success`. A quest
+  gadget's `GadgetInteracted` to its user: `on_clue_finished` when it holds.
+- `finishes_clue`, as official `onMonsterDie`, `onWorldGather` and `onInteractGadgetEvent`:
+  `group` must be the chase's loaded group; by its `HuntingGroupInfo` point type an interact
+  group takes any quest gadget use, a monster group only the death of the `isClueMonster` row
+  (keyed by config id) whose `monsterGroupId` is the chase's `ref_index`, a gather group only the
+  gather of the matching `isClueGather` row. Other kills and gathers in the group count for
+  nothing.
+- `HuntingReads`: `avatar_pos` is the player's `PlayerLocation` while they stand in their own
+  world's main scene, else `None` (official ends a chase on any scene leave and repairs it only on
+  entering the main scene); `group_pos` the group's place from the scene's block list.
+- `routine::world_notify` on world entry, as official `playerEnter`'s `notifyWorldAndOwnerData`,
+  big worlds only: a guest on `PlayerJoinedWorld`, before the group link notify (official
+  order); the owner on their first `SceneInitFinished` in the world, held by a runtime marker so
+  later scene changes send nothing.
+- `TribalRules` from `[game.exploration] tribal_open_when_unresolved`, in the game's
+  `WorldPreset`.
+- Not fed (the crate has no call for them): official `onLeaveSceneEvent` ending a chase and
+  `onPostEnterSceneEvent` repairing it on entering the main scene (Tasks).
+- Tests: `only_the_drawn_sets_clue_monster_finishes_a_monster_clue`,
+  `the_clue_gather_and_a_quest_gadget_use_finish_only_their_own_kind_of_clue`,
+  `a_group_other_than_the_loaded_one_finishes_no_clue`,
+  `the_owner_hears_the_world_routines_on_the_first_scene_init_only`,
+  `a_guest_joining_the_world_hears_the_owners_routines_before_the_bundles`. The routes themselves
+  and the reads are in-game checks on the seam index.
 
 ## Packets
 
@@ -933,8 +1080,9 @@ construction order. 031's table lists it. A level up sends the item notifies, th
 | `BlossomRefresh`, `BlossomGroups`, `BlossomOpen`, `BlossomSectionOrder`, `BlossomChest` | blossom | present; `BlossomChest` partly obfuscated (chest gadget id unverified, a recovery under Tasks) |
 | `OfferingLevelUp`, `OfferingVersion`, `OfferingOpenStateConfigData` | offering | present |
 | `ExploreAreaTotalExpExcelConfigData`, `WorldAreaExploreEventConfigData` | explore | present (73 areas, 78 events) |
+| `ExploreExcelConfigData`, `DungeonMapAreaExcelConfigData` | explore | present (3 items, 1 dungeon) |
 | `ReputationCity`, `ReputationLevel`, `ReputationRequest`, `ReputationQuest`, `ReputationExplore` | reputation | present; `ReputationLevel`'s `requestNum` and `requestAcceptNum` are obfuscated (`LBPGCPBMBBK`, `OOHICIKJAHN`), located through their 3.4 names in 018's name map; both are 3 on all 46 rows, so value matching cannot say which is which: 018 records `LBPGCPBMBBK` as `requestNum` and `OOHICIKJAHN` as `requestAcceptNum`, to be confirmed from the 7.2 client; behaviour does not depend on the order until the values differ |
-| `HuntingRefresh`, `HuntingMonster`, `HuntingRegion`, `HuntingGroupInfo` | hunting | present |
+| `HuntingRefresh`, `HuntingMonster`, `HuntingRegion`, `HuntingGroupInfo` | hunting | present; `HuntingMonster`'s `huntingFinishType` and `associatedMonsterGroupId` blank on every row (079) |
 | `InvestigationConfigData`, `InvestigationTargetConfigData`, `InvestigationMonsterConfigData` | investigation | present |
 | `RoutineType`, `RoutineDetail` | routine | present (one type, 28 routines); `RoutineType`'s `refreshNum` and `rewardLimitNum` obfuscated (`AGOEELJPFGM`, `JBCBBJKPJNC`, both 5), read through aliases in an agent-picked order |
 | `RegionSearch`, `RegionSearchRegion`, `RegionSearchCond` | region_search | present (one play, five conds); `RegionSearch` (`id`, `searchGroupId`) and `RegionSearchCond` (`id`, `groupId`, `regionList`) read, optional |
@@ -966,7 +1114,8 @@ Unit tests per module:
 - `offering.rs`: `offering_pays_and_raises_one_level`, `the_version_cap_stops_offerings`,
   `an_auto_reward_level_grants_without_a_request`,
   `each_level_reached_emits_offering_level_changed`,
-  `the_offering_level_cond_reads_the_offering_record`, and the coop and claim tests.
+  `the_offering_level_cond_reads_the_offering_record`, `a_level_up_sets_its_gadget_chain_level`,
+  `a_chain_action_needs_a_chain_and_a_level`, and the coop and claim tests.
 - `watchers.rs`: one matcher test per reported trigger, for example
   `a_city_watcher_steps_only_on_the_level_it_names`.
 - world-group `api.rs` (the seam's `can_register`):
@@ -1000,8 +1149,19 @@ Unit tests per module:
   `a_relog_with_a_taken_offer_sends_the_ongoing_bounty_in_the_burst`,
   `the_ongoing_notify_carries_a_started_chase_and_skips_a_finished_one`,
   `the_last_clue_reveals_the_final_group`, `the_bounty_fails_at_its_time_limit`,
-  `the_bounty_monster_succeeds_and_its_reward_pays_once_then_redraws_the_slot`, and the cap and
-  give-up tests.
+  `the_bounty_monster_succeeds_and_its_reward_pays_once_then_redraws_the_slot`,
+  `a_refresh_cond_needs_its_game_hours_or_its_weather`,
+  `the_chase_waits_in_the_region_until_its_refresh_conds_hold`,
+  `a_replaced_clue_group_gives_way_to_a_safe_clue_group`,
+  `a_replaced_final_group_gives_way_to_a_safe_destination_that_still_succeeds`,
+  `the_finish_type_picks_between_the_bounty_kill_and_the_final_group_clear`,
+  `a_success_tells_the_final_group_and_settles_as_finished`,
+  `a_time_out_tells_a_loaded_final_group_and_settles_as_failed`,
+  `the_bounty_ability_group_follows_the_owner_from_take_to_claim`,
+  `guests_hold_the_ability_group_while_the_chase_runs`, and the cap and give-up tests (a give-up
+  settles nothing). `watchers.rs`: `a_bounty_outcome_moves_only_its_own_hunting_watcher`. 017's
+  `hunting.rs`: `the_3_4_only_hunting_columns_read_their_3_4_keys`, and the 7.2 keys test reads
+  the ability group, the empty conds and the safe groups.
 - `investigation.rs`: `login_gives_every_unfinished_target_its_watcher_under_the_investigation_kind`,
   `a_finished_watcher_finishes_its_target_and_drops_the_watcher`,
   `chapter_progress_counts_target_rewards_taken`, the claim and chapter unlock tests.
@@ -1049,6 +1209,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   Dragonspine), then `quest accept 7014118 --force` so group 133008191 spawns the Frostbearing
   Tree (gadget 191001). Offer 10 Crimson Agate; its level rises by one and that level's reward can
   be claimed from the offering menu, one time only.
+- [ ] **In-game:** run `openstate 2000 1` and `give 304 75`, then offer at the Sacred Sakura at
+  the Grand Narukami Shrine; it climbs to level 3, the client gets `GadgetChainLevelChangeNotify`
+  with chain 100002 at 2, and after a relog `GadgetChainLevelUpdateNotify` still carries it.
 - [ ] **In-game (stage 2):** once player-quest has `QUEST_COND_CITY_REPUTATION_REQUEST` and the
   request cmd ids are in the 7.2 schema, accept a reputation request at the city's bulletin
   board; the quest starts; finishing it pays its reward and raises reputation exp.
@@ -1061,12 +1224,15 @@ In-game checks, recorded in the crate's `INDEX.md`:
   the client shows as unlocked and claim a reached level reward; it arrives once. With it `false`,
   the same claim is refused as not open.
 - [ ] **In-game (stage 2):** once the seam installs `HuntingReads` and feeds the clue and monster
-  calls, and the bounty cmd ids are in the 7.2 schema, take a bounty; the clue marker appears;
+  calls, take a bounty; the clue marker appears;
   following clues reveals the bounty target; defeating it completes the bounty and its reward can
   be claimed.
-- [ ] **In-game (stage 2):** once the seam installs `HuntingReads` and `TakeHuntingOfferReq` has
-  a 7.2 cmd id (the 7.2 schema has only its response), take a bounty and relog; the bounty still
-  shows as taken and its tracker returns.
+- [ ] **In-game (stage 2):** once the seam installs `HuntingReads`, take a bounty and relog; the
+  bounty still shows as taken and its tracker returns.
+- [ ] **In-game (stage 2):** blocked as above. Defeat three bounties; achievement 81026 shows as
+  complete. Let a fourth time out in its region; achievement 81032 shows as complete. A give-up
+  completes neither. The seam's own bounty checks (ability group, `EVENT_HUNTING_FINISH_FINAL`,
+  a co-op guest's ability group) are in `src/open-shen-game/src/seam/INDEX.md`.
 - [ ] **In-game (stage 2):** in the handbook, claim an experience target already met; the reward
   arrives once.
 - [ ] **In-game (stage 3):** once the seam feeds the routine kills and sends `world_notify`,
@@ -1148,29 +1314,47 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] Blossom world side not built: the brief info to a guest entering the world, `TO_BAG`
   rewards, refreshing on quest finish, activity conds and scene tags, official `onGroupsReplace`,
   and the chest's own not-built list under "The blossom chest".
-- [ ] The 7.2 field numbers of `BlossomChestInfo` (009's owner); the chest's appear sends the base
-  message's 3.4 numbers.
+- [x] The 7.2 field numbers of `BlossomChestInfo` (009's owner): the 7.2 client numbers it as the
+  shared 3.4 message, so the chest's appear already sends the 7.2 numbers.
 - [ ] Recovery: what 7.2's `BLOSSOM_REFRESH_COND_UNLOCK_ANY_AREA_IN_CITY` (param: a city id)
   requires; until then cities 3 to 8 show no daily blossoms.
 - [x] `offering.rs`: tests, then implementation (without pari search).
 - [x] The 7.2 cmd ids of `GetBlossomBriefInfoListReq` (27168), `OpenBlossomCircleCampGuideNotify`
   (26611), `PlayerOfferingReq` (148) and `OfferingInteractReq` (8367), mapped by 009.
 - [x] Offering actions `OPEN_ROUTINE` and `CLOSE_ROUTINE`, with `routine.rs`.
-- [ ] Offering actions not built: `SET_GADGET_CHAIN_LEVEL`, 7.2's newer action types and
-  `OfferingOpenState.actionVec`, and the open state ids of the post-3.4 offerings (`OPEN_STATE_OFFERINGPARI` and later), which read closed.
+- [x] Offering action `SET_GADGET_CHAIN_LEVEL`, over player-core's `set_chain_level`.
+- [ ] Offering actions not built: 7.2's newer action types and `OfferingOpenState.actionVec`, and
+  the open state ids of the post-3.4 offerings (`OPEN_STATE_OFFERINGPARI` and later), which read
+  closed. The level rows add `GRANT_UNIQUE_ITEM`, `SET_QUEST_GLOBAL_VAR` and
+  `IMPROVE_TPS_STAMINA`; the open state rows' `actionVec` holds `SET_OPEN_STATE`, `ADD_SCENE_TAG`,
+  `DEL_SCENE_TAG`, `UNLOCK_POINT`, `REFRESH_GROUP_SUITE` and `PLAY_CUTSCENE`. Official 3.4 has none
+  of them and this plan has not designed them, nor when an open state row's actions run.
 - [x] Stage 2 rows for explore, reputation and investigation; `explore.rs`, `investigation.rs`
   and `reputation.rs` without requests, tests first each; the seam's `GetInvestigationMonsterReq`
   and explore point routes.
 - [x] Stage 2 hunting rows and `hunting.rs`, built on the 7.1-era group scripts.
 - [x] `ScriptLib` clue spawning: `clue_spawns` and `extra_suites`, bound by 053.
-- [ ] Hunting not built: the time and weather refresh conds, safe groups on group replacement,
-  the ability group, guest events, `HUNTING_FINISH_TYPE_ALL`, watcher triggers 932 and 933, and
-  the bounty's `routeId` and `associatedMonsterGroupId`.
-- [ ] The seam (032's owner): install `HuntingReads`, call `hunting::on_clue_finished` and
+- [x] Hunting's time and weather refresh conds, safe groups on group replacement, the ability
+  group, guest events, `HUNTING_FINISH_TYPE_ALL`, `EVENT_HUNTING_FINISH_FINAL`, watcher triggers
+  932 and 933 (with 061's leaves) and the bounty's `associatedMonsterGroupId`; the seam's
+  ability group and final event executors and its `PlayerJoinedWorld` call
+  (`src/open-shen-game/src/seam/hunting.rs`).
+- [ ] The bounty's `routeId`: blocked on monster scene routes in world-gadget (048's owner).
+- [ ] The seam (032's owner): fill `HuntingReads.game_hour` and `weather` (the world's game time
+  hour and the owner's `PlayerWeather` climate), call `hunting::on_group_monsters_cleared` when
+  the last monster of a group dies and `hunting::on_groups_replaced` once groups are replaced at
+  runtime.
+- [x] The seam (032's owner): install `HuntingReads`, call `hunting::on_clue_finished` and
   `hunting::on_monster_died`, and the routine feeds `on_monster_died`, `on_gathered` and
-  `on_challenge_finished`; send `routine::world_notify` to whoever enters a world; call
-  `fishing::set_last_rod` from `FishCastRodReq`; run 059's `SetAranaraCollection` through
-  `aranara::set_state` with its type (below); install `TribalRules` from `[game.exploration]`.
+  `on_challenge_finished`; send `routine::world_notify` to whoever enters a world; run 059's
+  `SetAranaraCollection` through `aranara::set_state` with its type (below); install
+  `TribalRules` from `[game.exploration]`. As designed under "The seam's hunting and routine
+  feeds".
+- [ ] The seam (032's owner): call `fishing::set_last_rod` from `FishCastRodReq` (blocked on
+  048's fish pool).
+- [ ] Hunting: end a chase when its owner leaves a scene and repair it on entering the main scene
+  (official `PlayerHuntingComp::onLeaveSceneEvent` and `onPostEnterSceneEvent`); needs a call
+  from this crate for the seam to route `LeftScene` and `EnteredScene` to.
 - [ ] The seam (032's owner): on each catch the fish pool (048) reports with its pool row's
   `cityId` and reward lines, call `fishing::modify_reward_by_talent` and grant, keeping official
   `tryGrantFishReward`'s fallback to the unmodified reward when the bag check fails.
@@ -1178,8 +1362,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   031's table; then this crate's rank pin test takes it.
 - [x] Reputation requests: the weekly refresh, `AcceptCityReputationRequestReq`,
   `CancelCityReputationRequestReq`, the finish feed and `request_info` in the city info.
-- [ ] Reputation requests not built: the forced refresh time (`CONST_VALUE_CITY_REPUTATION_PARAM`
-  slot 4).
+- [x] Reputation requests: the forced refresh time (`CONST_VALUE_CITY_REPUTATION_PARAM` slot 4).
 - [x] Player-quest (058 and 059's owner): `QUEST_COND_CITY_REPUTATION_REQUEST` over
   `request::is_accepted_by_request` (without it player-quest refuses the request quests) and
   `ARANARA_COLLECTION_STATE_EQ` over `aranara::state`, re-checked on `AranaraStateChanged`. Both
@@ -1189,22 +1372,28 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] `ScriptLib` `GetAranaraCollectableCountByTypeAndState` and
   `RecieveAllAranaraCollectionByType` (catalogue stubs today) over `aranara::count` and
   `aranara::receive_all` on the scene owner (the script binding's owner).
-- [ ] The 7.2 cmd ids of `AcceptCityReputationRequestReq`, `CancelCityReputationRequestReq`,
-  `GetCityHuntingOfferReq`, `TakeHuntingOfferReq` and `GetHuntingOfferRewardReq` (009's owner);
-  their handlers are built on the base messages.
-- [ ] Explore points official adds that are not built: unlocking a waypoint (the event row weight
-  times the point's `exploreRatio`, to be confirmed), the temple interact and the dungeon item add.
-- [ ] `InvestigationMonsterUpdateNotify` when the tracked enemy dies or its group is replaced,
-  boss chest, refresh time and resin fields in the enemy list, and the daily investigation quest
-  notify with its ack flag in `Investigations` (its client ack has no 7.2 command).
+- [x] The 7.2 cmd ids of `AcceptCityReputationRequestReq` (2948), `CancelCityReputationRequestReq`
+  (22728), `GetCityHuntingOfferReq` (26957), `TakeHuntingOfferReq` (22553) and
+  `GetHuntingOfferRewardReq` (25097), mapped by 009; their handlers are built on the base
+  messages.
+- [x] Explore points official adds: unlocking a waypoint (`CONST_VALUE_EXPLORE` times the point's
+  `exploreRatio`, agent pick of the const), the temple interact and the dungeon item add.
+- [x] `InvestigationMonsterUpdateNotify` when the tracked enemy dies or its group is replaced, and
+  a loaded group's refresh time in the enemy list.
+- [ ] Enemy list fields not built: `resin` and the weekly boss discount (open-shen-lua's group
+  script model lacks the monster's `chest_config_id` and the boss chest's `resin`), an unloaded
+  group's refresh time (world-group keeps no unloaded group's last refresh), and the boss chest
+  counts, which no 7.2 field carries.
+- [ ] The daily investigation quest notify with its ack flag in `Investigations` (its client ack
+  has no 7.2 command).
 - [x] The 7.2 cmd ids of `TakeInvestigationRewardReq` (9056), `TakeInvestigationTargetRewardReq`
   (29063) and `GetCityReputationInfoReq` (26100), mapped by 009; `GetCityHuntingOfferReq` is 26957
   for `hunting.rs`.
 - [x] `tribal.rs`: tribal rows, tests, then implementation and the `TribalReputationFinishNum`
   evaluator and `TribalRules`.
-- [ ] Tribal: `TribalRules` read from `[game.exploration]` (030's owner and the seam); its packets
-  once the messages are recovered (below). Report to 018's owner (`tribeId` for `APMMIEAGIDA`)
-  and 055's owner (tribe exp items emit `ItemsObtained` only).
+- [x] Tribal: `TribalRules` read from `[game.exploration]` (the game's `WorldPreset`).
+- [ ] Tribal: its packets once the messages are recovered (below). Report to 018's owner
+  (`tribeId` for `APMMIEAGIDA`) and 055's owner (tribe exp items emit `ItemsObtained` only).
 - [x] Stage 3 rows and `routine.rs`, `aranara.rs` and `fishing.rs`.
 - [ ] Stage 3 not built: `region_search.rs`, pari search; the pack validation report lists the
   groups these stages need whose scripts are missing.
@@ -1385,12 +1574,39 @@ None.
   bindings answer official's empty-config values.
 - [11-22-2026] (11:22:12) `regional_play` review fixes: the zone ids and polygons are a client
   recovery (section and Tasks), moved out of 079.
+- [11-22-2026] (16:41:32) Seam feeds on `feat/game-exploration-feeds`, as designed under "The
+  seam's hunting and routine feeds": `HuntingReads`, the clue and bounty monster feeds through
+  `finishes_clue`, the routine kill, gather and challenge feeds, `routine::world_notify` to a
+  joining guest and to the owner's first `SceneInitFinished`, and `TribalRules` from
+  `[game.exploration]` in the game's `WorldPreset`. A chase ending on a scene leave and its
+  main scene repair are a new Tasks line; `set_last_rod` stays blocked on 048's fish pool.
 - [11-22-2026] (17:16:42) The `CityActionRequested` executor in `seam/exploration.rs` on
   `feat/game-exploration-statue-swap`, as official `replaceAmberWindWithNewGadgetId`, with
   `city::city_of_area` made public for it. The create-time new id is a new task for world-gadget.
+- [11-22-2026] (17:40:39) Hunting's rest built on `feat/feature-exploration-hunting-rest`: refresh
+  conds, safe groups, `HUNTING_FINISH_TYPE_ALL`, `EVENT_HUNTING_FINISH_FINAL`, watchers 932 and
+  933, the ability group for the owner and guests, the associated monster group, and the seam's
+  executors in a new `seam/hunting.rs`. Agent picks: `NONE` finish type finishes on the kill
+  (every 7.2 row is blank; 079 entry `hunting-bounty-finish-type-and-associated-group`); the
+  refresh cond keys are 3.4's. `routeId` stays blocked on 048's monster scene routes.
+- [11-22-2026] (18:34:45) Handbook leftovers on `feat/feature-exploration-handbook-rest`, as
+  official 3.4: the reputation forced refresh time, the waypoint, temple and domain item explore
+  adds, `InvestigationMonsterUpdateNotify` for the tracked enemy and a loaded group's
+  `next_refresh_time`. Agent picks: `CONST_VALUE_EXPLORE` as official `explore_unlock_point_`;
+  an unloaded group or a missing refresh policy sends a refresh time of 0. Not built, under
+  Tasks: resin and the weekly boss discount, the boss chest counts, the daily quest notify.
+- [11-22-2026] (18:36:31) `fix/proto-v72-reputation-hunting` (009): the reputation request and
+  bounty requests have 7.2 cmd ids, `AcceptCityReputationRequestReq` 2948,
+  `CancelCityReputationRequestReq` 22728, `TakeHuntingOfferReq` 22553 and
+  `GetHuntingOfferRewardReq` 25097, and `BlossomChestInfo` keeps its shared numbering in 7.2. The
+  bounty checks now wait only on the seam feeds, the request board on the pack's accept rows.
 - [11-22-2026] (19:38:22) Tasks tidied on `docs/m8-plan-tidy`, docs only: seven unticked boxes
   that repeated a ticked one were dropped (the first offering actions line, the blossom and
   offering cmd ids, the first `tribal.rs` line, the first stage 3 line, the 018 name map line,
   the aranara watcher link recovery, the investigation cmd ids). Each was checked against main:
   the 7.2 ids are mapped (27168, 26611, 148, 8367, 9056, 29063, 26100), the modules exist, and
   what is still open stays on its later box.
+- [11-22-2026] (20:08:05) Offering action `SET_GADGET_CHAIN_LEVEL` designed and built on
+  `feat/feature-exploration-offering-actions`, as official 3.4 `execAction`. The 7.2 action types,
+  the open state `actionVec` and the post-3.4 open state ids stay on their Tasks box: no official
+  behaviour or design, and the ids are client values.

@@ -37,10 +37,9 @@ records, `StopFishing`, and the death zone and regional play functions.
   group's script points: the clue monsters, the clue gather at level 1 for the owner's eyes
   only, or the bounty; a failed spawn is skipped) and `GetHuntingMonsterExtraSuiteIndexVec`
   (`extra_suites`).
-  - [ ] **In-game:** blocked until 7.2 has a `TakeHuntingOfferReq` command id and the seam
-    installs `HuntingReads`. Take a Mondstadt bounty whose region is 102, `tp 1445 255 -1470 3`;
-    group 133001445 loads and three of its five points (two for ref index 1004) hold clue
-    monsters, one carrying the clue affix.
+  - [ ] **In-game:** blocked until the seam installs `HuntingReads`. Take a Mondstadt bounty
+    whose region is 102, `tp 1445 255 -1470 3`; group 133001445 loads and three of its five
+    points (two for ref index 1004) hold clue monsters, one carrying the clue affix.
   - [ ] **In-game:** blocked as above. Follow the clues of a region 102 bounty to the final group
     133001434, `tp 1394 236 -1548 3`; the bounty monster stands on one of its five points.
   - [ ] **In-game:** blocked as above. Take the Inazuma bounty 33009 or 33010 (region 303), reach

@@ -645,6 +645,7 @@ mod tests {
             suite_disk: Default::default(),
             init_config: Default::default(),
             garbage_gadgets: Vec::new(),
+            monster_pools: Vec::new(),
         }
     }
 

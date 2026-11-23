@@ -31,6 +31,8 @@ pub struct WorldReads {
     pub reputation_request: fn(&World, Entity, QuestId) -> bool,
     /// Official `getCollectionState` by type and id; `None` for an invalid pair.
     pub aranara_state: fn(&World, Entity, u32, u32) -> Option<u32>,
+    /// Official `isRecipeUnlocked`; `None` until the seam installs feature-craft's.
+    pub recipe_unlocked: fn(&World, Entity, u32) -> Option<bool>,
 }
 
 impl Default for WorldReads {
@@ -49,6 +51,7 @@ impl Default for WorldReads {
             city_level: |_, _, _| None,
             reputation_request: |_, _, _| false,
             aranara_state: |_, _, _, _| None,
+            recipe_unlocked: |_, _, _| None,
         }
     }
 }

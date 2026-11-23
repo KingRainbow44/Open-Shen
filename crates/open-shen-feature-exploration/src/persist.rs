@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::HuntingDifficulty;
-use open_shen_types::{ItemId, MainQuestId, QuestId};
+use open_shen_types::{ConfigId, GroupId, ItemId, MainQuestId, PointId, QuestId};
 
 use crate::CityId;
 use crate::aranara::AranaraCollections;
@@ -18,12 +18,12 @@ use crate::hunting::{Hunting, HuntingOffer, HuntingPair, OfferState};
 use crate::investigation::{ChapterRecord, Investigations};
 use crate::offering::{OfferingRecord, Offerings};
 use crate::proto::{
-    AranaraCompBin, AranaraSuiteBin, AreaBin, BlossomCampBin, BlossomInitialSectionBin,
-    BlossomRefreshBin, BlossomsCompBin, CitiesCompBin, CityBin, CityReputationBin,
-    CityReputationRequestBin, ExploreCompBin, FishingCompBin, GroupLinkBundleBin, GroupLinkCompBin,
-    GroupLinkFinishBin, HuntingCompBin, HuntingOfferBin, HuntingPairBin, InvestigationBin,
-    InvestigationCompBin, OfferingBin, OfferingsCompBin, ReputationCompBin, RoutineBin,
-    RoutineCompBin, RoutineTypeBin, TribeBin, TribesCompBin,
+    AranaraCompBin, AranaraSuiteBin, AreaBin, AreaTempleBin, BlossomCampBin,
+    BlossomInitialSectionBin, BlossomRefreshBin, BlossomsCompBin, CitiesCompBin, CityBin,
+    CityReputationBin, CityReputationRequestBin, ExploreCompBin, FishingCompBin,
+    GroupLinkBundleBin, GroupLinkCompBin, GroupLinkFinishBin, HuntingCompBin, HuntingOfferBin,
+    HuntingPairBin, InvestigationBin, InvestigationCompBin, OfferingBin, OfferingsCompBin,
+    ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin, TribesCompBin,
 };
 use crate::reputation::{CityReputation, Reputation};
 use crate::request::RequestSlot;
@@ -463,6 +463,16 @@ fn explore_to_bin(explore: &AreaExplore) -> ExploreCompBin {
         area_id,
         points: area.points,
         events: area.events,
+        unlocked_points: area.unlocked_points.iter().map(|point| point.0).collect(),
+        temples: area
+            .temples
+            .iter()
+            .map(|&(group, config)| AreaTempleBin {
+                group_id: group.0,
+                config_id: config.0,
+                ..AreaTempleBin::default()
+            })
+            .collect(),
         ..AreaBin::default()
     });
 
@@ -474,9 +484,15 @@ fn explore_to_bin(explore: &AreaExplore) -> ExploreCompBin {
 
 fn explore_from_bin(bin: ExploreCompBin) -> AreaExplore {
     let areas = bin.areas.into_iter().map(|area| {
+        let temples = area
+            .temples
+            .iter()
+            .map(|temple| (GroupId(temple.group_id), ConfigId(temple.config_id)));
         let points = AreaPoints {
             points: area.points,
             events: area.events,
+            unlocked_points: area.unlocked_points.iter().copied().map(PointId).collect(),
+            temples: temples.collect(),
         };
         (area.area_id, points)
     });
@@ -850,8 +866,10 @@ mod tests {
             (
                 1,
                 AreaPoints {
-                    points: 30,
-                    events: 2,
+                    points: 70,
+                    events: 3,
+                    unlocked_points: BTreeSet::from([PointId(7)]),
+                    temples: BTreeSet::from([(GroupId(133003001), ConfigId(328001))]),
                 },
             ),
             (
@@ -859,6 +877,7 @@ mod tests {
                 AreaPoints {
                     points: 1,
                     events: 1,
+                    ..AreaPoints::default()
                 },
             ),
         ]));

@@ -73,7 +73,7 @@ fn world_reads() -> WorldReads {
         cur_dungeon,
         dummy_point: dummy_point_pos,
         own_world: super::quest_exec::own_world,
-        // seam/exploration.rs fills in the city, request and Aranara reads after this.
+        // seam/exploration.rs and seam/craft.rs fill in their leaf reads after this.
         ..WorldReads::default()
     }
 }

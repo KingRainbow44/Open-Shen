@@ -39,6 +39,9 @@ message ExpeditionDetailBin
   field 2 cur_challenge_id uint32 implicit
   field 3 cur_challenge_group_id uint32 implicit
   field 4 is_content_closed bool implicit
+message FindHilichurlDetailBin
+  field 1 finished_day_index uint32 implicit
+  field 2 is_content_closed bool implicit
 message FungusBin
   field 1 id uint32 implicit
   field 2 is_cultivate bool implicit
@@ -50,7 +53,23 @@ message LuminanceDetailBin
   field 1 current_stage_id uint32 implicit
   field 2 is_final_gallery_complete bool implicit
   field 3 is_content_closed bool implicit
+message TreasureMapDetailBin
+  field 1 spot_tokens map<uint32,uint32> repeated
+  field 2 bonus_solutions map<uint32,uint32> repeated
 message VintageDetailBin
   field 1 open_stages uint32 repeated
   field 2 taken_presents uint32 repeated
   field 3 is_content_closed bool implicit
+message WinterCampBattleBin
+  field 1 id uint32 implicit
+  field 2 is_finished bool implicit
+message WinterCampDetailBin
+  field 1 explore WinterCampExploreBin implicit
+  field 2 battle WinterCampBattleBin implicit
+  field 3 drop_gen_index uint32 implicit
+  field 4 is_content_closed bool implicit
+message WinterCampExploreBin
+  field 1 id uint32 implicit
+  field 2 drop_group_index uint32 implicit
+  field 3 is_finished bool implicit
+  field 4 drop_records map<uint32,uint32> repeated

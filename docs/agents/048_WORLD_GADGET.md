@@ -2840,3 +2840,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   Found on Stormterror's climb collider and seal in dungeon 2002, which the 7.2 client kept as an
   invisible wall after the bare disappear; 042 records the cause. `spawn_gadget` passes
   `GadgetSpawn::owner`; client gadgets pass none. In-game check recorded, not run.
+- [11-22-2026] (12:28:31) Batch 21 (053, 062) on `feat/script-dormant-activity-bindings`:
+  `GeneralReward` gains `drop: Option<RewardDrop>` and `GeneralReward::for_drop` (reward id 0),
+  official `GeneralRewardComp`'s drop form for `CreateTreasureMapSpotRewardGadget`. Taking it is
+  still open with the rest of the take path.

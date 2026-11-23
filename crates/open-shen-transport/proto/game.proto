@@ -42,6 +42,18 @@ message MpApplyResultNotify {
   string target_nickname = 6;
 }
 
+// Matched guest's game to the host's; the official `PlayerApplyEnterMpAfterMatchAgreedNotify`.
+message MpMatchJoinReq {
+  uint32 guest_uid = 1;
+  uint32 host_uid = 2;
+  int32 match_type = 3;                  // the client's MatchType value
+  uint32 guest_world_level = 4;
+}
+
+message MpMatchJoinRsp {
+  int32 reason = 1;                      // the client's PlayerMatchAgreedResultNotify Reason
+}
+
 enum HomeEnterOutcome {
   HOME_ENTER_OUTCOME_NONE = 0;
   HOME_ENTER_OUTCOME_ALLOWED = 1;

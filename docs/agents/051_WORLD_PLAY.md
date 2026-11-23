@@ -1366,3 +1366,7 @@ None.
   to 12): official `onQuitMpMode` on 033's quit to single, the seal end before its gadget's
   disappear through a new world-scene `leaving` hook, official `onGroupRemove` replacing the
   stale play check, and the char amusement end's `CharAmusementEnded`. See "M8 sweep fixes".
+- [11-22-2026] (19:50:00) On `feat/feature-activity-watcher-triggers`: 032's `seam/watcher.rs`
+  routes a `GallerySettled` with reason `TimeUp` to 061's `GalleryTimeUp`
+  (`BOUNCE_CONJURING_FINISH_COUNT`), only for a player still in the gallery's scene, as official
+  `onGalleryTimer`. No change in this crate; the scene play battle routes wait on 053 batch 18.

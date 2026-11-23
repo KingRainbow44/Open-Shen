@@ -211,6 +211,18 @@ pub(super) fn enter_scene_not_dungeon_refresh(cx: &Cx, _: &WatcherConfig) -> Opt
     (!in_dungeon).then_some(Step::Max(1))
 }
 
+/// Official `BounceConjuringFinishCountWatcher`: p0 the gallery whose time ran out.
+pub(super) fn gallery_time_up(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::GalleryTimeUp { gallery_id } = *event else {
+        return None;
+    };
+    (config.param(0) == Some(gallery_id)).then_some(Step::Add(1))
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::WatcherTriggerType;
@@ -453,6 +465,22 @@ mod tests {
         harness.feed(WatcherEvent::SceneEntered {
             scene: SceneClass::Other,
         });
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn bounce_conjuring_finish_count_counts_only_its_gallery_timing_out() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::BounceConjuringFinishCount,
+            ["7006", "", "", "", ""],
+            2,
+        );
+        harness.add(ID, &watcher);
+
+        harness.feed(WatcherEvent::GalleryTimeUp { gallery_id: 7006 });
+        harness.feed(WatcherEvent::GalleryTimeUp { gallery_id: 7007 });
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }

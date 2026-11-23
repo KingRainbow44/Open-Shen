@@ -151,6 +151,11 @@ fn widget_to_bin(slots: &WidgetSlots, cd: &Cooldowns, state: &WidgetState) -> Wi
             .collect(),
         shield: state.shield,
         next_widget_id: state.next_widget_id,
+        capture_skill: state
+            .capture_skill
+            .iter()
+            .map(|material| material.0)
+            .collect(),
         ..WidgetCompBin::default()
     }
 }
@@ -206,6 +211,8 @@ fn widget_from_bin(bin: WidgetCompBin) -> (WidgetSlots, Cooldowns, WidgetState) 
         backgrounds: bin.backgrounds.into_iter().map(ItemId).collect(),
         shield: bin.shield,
         next_widget_id: bin.next_widget_id,
+        capture_skill: bin.capture_skill.into_iter().map(ItemId).collect(),
+        ..WidgetState::default()
     };
 
     (slots, cd, state)
@@ -325,6 +332,8 @@ mod tests {
             backgrounds: BTreeSet::from([ItemId(220050)]),
             shield: 400,
             next_widget_id: 4,
+            attached_groups: BTreeSet::new(),
+            capture_skill: BTreeSet::from([ItemId(220043)]),
         };
 
         let mut bytes = Vec::new();

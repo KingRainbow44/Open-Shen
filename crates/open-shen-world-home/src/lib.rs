@@ -2,6 +2,7 @@
 
 pub mod arrangement;
 pub mod comfort;
+pub mod custom_tree;
 pub mod edit;
 pub mod error;
 pub mod events;
@@ -25,7 +26,7 @@ use open_shen_ecs::prelude::*;
 
 pub use error::{ArrangementError, HomeError};
 pub use events::{
-    HomeArrangementChanged, HomeComfortChanged, HomeLevelChanged, HomeShopRefreshed,
+    HomeArrangementChanged, HomeComfortChanged, HomeLevelChanged, HomeOwnerLeft, HomeShopRefreshed,
     HomeVisitorEntered, HomeVisitorKicked, HomeVisitorLeft, ModuleComfort,
 };
 pub use handlers::{notify_after_init, notify_field};

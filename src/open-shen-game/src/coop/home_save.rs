@@ -12,8 +12,8 @@ use open_shen_transport::catalogue::{dbgate, node};
 use open_shen_transport::proto::{ClaimHomeReq, HomeClaimOutcome, LoadHomeReq};
 use open_shen_transport::{BrokerError, Context, ServerId};
 use open_shen_types::{Retcode, Uid};
-use open_shen_world_home::restore_home;
 use open_shen_world_home::root::home_root;
+use open_shen_world_home::{HomeOwnerLeft, restore_home};
 use tracing::{debug, error, warn};
 
 use super::home::{HomeClaim, home_save_waits, release};
@@ -209,6 +209,11 @@ pub(crate) fn save_if_dirty(cx: &mut WorldCx<'_>) {
     if needs_save(cx.world, cx.registry.persist(), root) == SaveNeed::Dirty {
         save_home(cx, AfterAck::Nothing);
     }
+}
+
+/// 052's owner leave, official `onOwnerPlayerLeave`'s refreshed card saved without the timer.
+pub(crate) fn owner_left(world: &mut World, _: &HomeOwnerLeft) {
+    defer(world, save_if_dirty);
 }
 
 /// The world task's stop: saved whatever its state, node's claim released after the ack.
@@ -439,6 +444,25 @@ mod tests {
         until(|| row_version(&homes) == Some(2)).await;
 
         assert_eq!(clean, DataVersion(1));
+        assert_eq!(claim_of(&home).await.unwrap().version, DataVersion(2));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_owner_leaving_saves_a_changed_home_without_waiting_for_the_timer() {
+        let (env, homes) = hosting().await;
+        let home = start_home(&env, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+        home.run(save_if_dirty).await.unwrap();
+        until(|| row_version(&homes) == Some(1)).await;
+        let entered = home.run(|cx| spawn_player(cx.world, OWNER).map(|_| ()));
+        entered.await.unwrap().unwrap();
+        edit(&home, furnished(), HomeLevel { level: 4, exp: 9 }).await;
+
+        let left = home.run(|cx| cx.registry.extract_player(cx.world, OWNER).is_ok());
+        left.await.unwrap();
+        until(|| row_version(&homes) == Some(2)).await;
+
         assert_eq!(claim_of(&home).await.unwrap().version, DataVersion(2));
     }
 

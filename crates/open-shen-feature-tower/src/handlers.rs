@@ -25,7 +25,7 @@ pub(crate) fn on_all_data(
     req: TowerAllDataReq,
 ) -> TowerAllDataRsp {
     let player = ctx.player;
-    record::refresh_and_notify(world, player);
+    record::check_and_refresh(world, player);
     let is_first_interact = req.is_interact && take_first_interact(world, player);
     open_next_floor(world, player);
 
