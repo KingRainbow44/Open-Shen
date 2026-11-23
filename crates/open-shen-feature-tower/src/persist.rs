@@ -370,8 +370,11 @@ mod tests {
             (Guid(9), AvatarState::FULL),
         ]));
 
-        let (_, _, loaded) =
-            round_trip_all(&TowerRecords::default(), &TowerProgress::default(), &overworld);
+        let (_, _, loaded) = round_trip_all(
+            &TowerRecords::default(),
+            &TowerProgress::default(),
+            &overworld,
+        );
 
         assert_eq!(loaded, overworld);
     }
