@@ -1606,6 +1606,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ReviveStamina", (73, 0)),
         ("ScenePropSyncMixin", (31, 0)),
         ("ServerCreateGadgetOnKillMixin", (102, 0)),
+        ("ServerFinishWatcherMixin", (115, 0)),
         ("ServerLuaCall", (3_046, 0)),
         ("ServerLuaTriggerEvent", (883, 0)),
         ("ServerMonsterLog", (743, 0)),
