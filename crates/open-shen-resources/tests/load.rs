@@ -3497,12 +3497,15 @@ fn the_real_pack_fungus_fighter_rows_match_the_7_2_data() {
         [
             fungus.fungus.len(),
             fungus.camps.len(),
+            fungus.cultivates.len(),
             fungus.bases.len(),
             fungus.training_dungeons.len(),
             fungus.plot_dungeons.len(),
         ],
-        [10, 5, 1, 10, 6]
+        [10, 5, 10, 1, 10, 6]
     );
+    let cultivate = fungus.cultivates.get(1).unwrap();
+    assert_eq!((cultivate.fungus_id, cultivate.task_id), (1, 4008120));
     let captured = fungus.by_capture_monster(MonsterId(26090491)).unwrap();
     assert_eq!((captured.id, captured.camp_id), (4, 5));
     let camp = fungus.camps.get(5).unwrap();

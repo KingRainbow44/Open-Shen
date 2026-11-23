@@ -204,8 +204,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/fireworks.rs`: `FireworksRow` (`reformParamList` as `FireworksReformRow`s, `params`
   without the `None` padding) and `FireworksLaunchRow` (`adjustRange`; the dump spells the
   interval kinds `INTEVAL`), read into `WidgetTables`.
-- `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus, camp with its quest task, base,
-  training dungeon and plot dungeon rows, every file optional) and `by_capture_monster`.
+- `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus, camp with its quest task, cultivate
+  with its quest task, base, training dungeon and plot dungeon rows, every file optional) and
+  `by_capture_monster`.
 - `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows in the official 3.4 config shape:
   `GachaBannerRow` (`GachaScheduleConfig` with no window, the beginner's `GachaNewbieCost`, an
   optional permanent schedule id), `GachaPoolRow` (with `flashCardProb`), `GachaProbRuleRow` of
