@@ -64,8 +64,10 @@ fn build(r: &mut Registrar) {
     r.on_event(instance::on_left_scene);
     r.on_event(instance::on_monster_died);
     r.on_event(instance::on_transfer_finished);
+    r.on_event(tower::on_avatar_beaten);
     r.on_event(tower::on_challenge_finished);
     r.on_event(tower::on_challenge_started);
+    r.on_event(tower::on_creature_hurt);
     r.on_event(tower::on_settled);
     r.on_event(tower::on_team_changed);
     r.on_event(tower::on_transfer_finished);

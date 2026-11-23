@@ -176,10 +176,13 @@ settle and its countdown.
   `TowerLevelStarCondNotify` on each arrival before the settle, a 1 s check that notifies on
   change, challenge left times frozen at finish, every buff cleared at settle), `surrender` (a cancel), `add_buff` (a
   lasting pick kept for every arrival, an immediate one put on once) and `outcome` (stars at
-  settle); `count_time` (official `TowerCountTimeStatus`), `set_up_team` (official
-  `forceSetUpTowerTeam`: `TowerMiddleLevelChangeTeamNotify`, `TowerTeamSetUp` for the seam), then
-  the seam's `field_team` (the born point, the immediate pick again once the later team is on the
-  field) or `keep_team` (no move, the pick again at once).
+  settle, with the hurt marks and the level's world-combat `DungeonFightStatistic`); the hurt
+  marks (official `is_hurt_` and `gadget_hurt_set_`: `AvatarBeaten` of the run's player and every
+  gadget's `CreatureHurt` before the settle); `count_time` (official `TowerCountTimeStatus`),
+  `set_up_team` (official `forceSetUpTowerTeam`: `TowerMiddleLevelChangeTeamNotify`, the speed
+  check restarted, `TowerTeamSetUp` for the seam), then the seam's `field_team` (the born point,
+  the immediate pick again once the later team is on the field) or `keep_team` (no move, the
+  pick again at once).
   - [ ] **In-game:** enter a Spiral Abyss chamber; the star conditions panel shows all three
     stars lit, the monsters show the chamber's level, and the blessing is on the team.
   - [ ] **In-game:** let a chamber's timer run under the first star's time; that star greys out
@@ -193,6 +196,8 @@ settle and its countdown.
     floor 1 to chamber 3, whose offers always include heal blessing 19 (lasting type immediate);
     with the party hurt, pick it, then fall off the chamber's edge; the party heals at the pick
     and not again after the fall.
+  - [ ] **In-game:** on floor 9 or above, clear the first half of a chamber; the second team
+    appears at the start with its skills greyed out until the second half begins, then usable.
 - `tests/pack.rs`: `entry` on the pack named by `OPEN_SHEN_TEST_PACK` (scene 3 points 42 and
   131, the 51 handbook entrances, quest 30602's dungeon 1001 at point 20, `dungeon_exists` at
   all three).
