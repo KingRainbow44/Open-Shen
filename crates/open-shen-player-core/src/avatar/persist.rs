@@ -5,6 +5,7 @@ use tracing::warn;
 
 use super::expedition::{AvatarExpedition, ExpeditionState};
 use super::mirror::{MirrorAvatar, PendingGear, SnapshotKind};
+use super::rename::{AvatarRename, AvatarRenames};
 use super::{
     AvatarCore, AvatarDepots, AvatarFashion, AvatarFetter, ChooseAvatar, CostumeId, DepotState,
     ProudSkillId, TakenPromoteRewards, TalentId, TraceEffectId, TrialAvatar, TrialGrant, TrialId,
@@ -13,8 +14,8 @@ use super::{
 use crate::equip::EquipSlot;
 use crate::item::{Reliquary, TrialGear, Weapon};
 use crate::proto::{
-    AvatarBin, AvatarCompBin, DepotBin, ExpeditionBin, FetterBin, MirrorBin, ReliquaryBin,
-    TrialAvatarBin, WeaponBin,
+    AvatarBin, AvatarCompBin, AvatarRenameBin, DepotBin, ExpeditionBin, FetterBin, MirrorBin,
+    ReliquaryBin, TrialAvatarBin, WeaponBin,
 };
 
 pub const AVATARS: PersistEntry = PersistEntry {
@@ -34,6 +35,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_objects::<AvatarFashion>(cx)
         || changed_on_root::<Wardrobe>(cx)
         || changed_on_root::<ChooseAvatar>(cx)
+        || changed_on_root::<AvatarRenames>(cx)
         || changed_on_objects::<TrialAvatar>(cx)
         || changed_on_objects::<TakenPromoteRewards>(cx)
         || changed_on_objects::<AvatarFetter>(cx)
@@ -70,6 +72,13 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .flat_map(|wardrobe| &wardrobe.weapon_skins)
         .map(|skin| skin.0)
         .collect();
+    let renames = cx
+        .root()
+        .get::<AvatarRenames>()
+        .into_iter()
+        .flat_map(|renames| &renames.0)
+        .map(|(avatar, rename)| rename_to_bin(*avatar, rename))
+        .collect();
     AvatarCompBin {
         avatars,
         costumes,
@@ -77,6 +86,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         trace_effects,
         weapon_skins,
         choose_avatar_guid: choose,
+        renames,
         ..Default::default()
     }
     .encode(out);
@@ -171,7 +181,29 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         let choose = ChooseAvatar(Guid(bin.choose_avatar_guid));
         cx.world().entity_mut(root).insert(choose);
     }
+    if !bin.renames.is_empty() {
+        let root = cx.root();
+        let renames = bin.renames.into_iter().map(rename_from_bin).collect();
+        cx.world().entity_mut(root).insert(AvatarRenames(renames));
+    }
     Ok(())
+}
+
+fn rename_to_bin(avatar: AvatarId, rename: &AvatarRename) -> AvatarRenameBin {
+    AvatarRenameBin {
+        avatar_id: avatar.0,
+        name: rename.name.clone(),
+        by_quest: rename.by_quest,
+        ..Default::default()
+    }
+}
+
+fn rename_from_bin(bin: AvatarRenameBin) -> (AvatarId, AvatarRename) {
+    let rename = AvatarRename {
+        name: bin.name,
+        by_quest: bin.by_quest,
+    };
+    (AvatarId(bin.avatar_id), rename)
 }
 
 /// The rest of the trial avatar is rebuilt from its rows on `Spawned`.

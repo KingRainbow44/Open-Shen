@@ -68,6 +68,15 @@ message AvatarCompBin {
   // Owned; each wearer keeps its own `weapon_skin_id`.
   repeated uint32 weapon_skins = 6;
   fixed64 choose_avatar_guid = 7;
+  // Ascending avatar id.
+  repeated AvatarRenameBin renames = 8;
+}
+
+// Official `AvatarRenameBin` without its audit, which is not built.
+message AvatarRenameBin {
+  uint32 avatar_id = 1;
+  string name = 2;
+  bool by_quest = 3;
 }
 
 // Official `TrialAvatar::toBin` keeps only the id and the grant; the rest is rebuilt on load.

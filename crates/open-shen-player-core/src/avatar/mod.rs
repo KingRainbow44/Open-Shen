@@ -12,6 +12,7 @@ mod obtain;
 mod persist;
 pub mod props;
 mod recommend;
+pub mod rename;
 mod skill;
 mod skin;
 pub mod trial;
