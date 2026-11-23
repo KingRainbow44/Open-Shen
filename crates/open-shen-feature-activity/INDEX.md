@@ -62,6 +62,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     camps' reward gadget), log in, `tp 1145 212 849 3`, clear group 133104674's camp and take
     its reward gadget, walk away, then `tp 980 240 918 3`; group 133104668, the round's next
     camp, has loaded its monsters. After a relog it still loads and 133104674 does not.
+  - [ ] **In-game:** set 2004001 to begin so that a stage's `openDay` falls on tomorrow, stay
+    logged in and move the clock (admin-set clock) past the next 4 am and then a further day;
+    without a relog, Events Overview shows that stage open.
 - `src/char_amusement.rs`: The `CHAR_AMUSEMENT` kind (official `CharAmusementActivity`):
   `finish_stage` for a won stage open from its `dayIndex` (079), keeping each stage's best finish
   time, moving `CHAR_AMUSEMENT_FINISH_STAGE_ID` watchers and resending the info; the detail lists
@@ -172,6 +175,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     lists it with its begin and end dates and opens without hanging.
   - [ ] **In-game:** finish two watchers of one scheduled activity and claim them with the page's
     claim-all button, where it has one; both rewards arrive together and both turn claimed.
+  - [ ] **In-game:** finish one watcher of a scheduled activity and claim it alone (7.2
+    `ActivityTakeWatcherRewardReq`, 1504); its reward arrives and only it turns claimed.
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5357001 5357
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in and open the Events menu; it lists
     Wavebinder with its dates and its page opens, and the gate trace shows `GetActivityInfoReq`

@@ -54,6 +54,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/handlers.rs`: The edit mode, arrangement, scene jump, transfer, kick, weed and picture
   frame requests, `notify_after_init` (plant, custom furniture, then picture frame notify) and
   `notify_field`.
+  - [ ] **In-game:** in your realm, enter edit mode (7.2 `HomeEnterEditModeFinishReq`, 7167),
+    move a furnishing and save; the save is accepted and the furnishing stays moved after a relog.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
   numbered module wide, `change_room`), `choose_first_module`, `change_module` (old scenes
@@ -95,7 +97,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     for the owner and for a visiting friend.
 - `src/testing.rs`: Home tables, arrangements and a bare home world for unit tests.
 - `src/validate.rs`: `ArrangementFacts`, `validate` in official order (with the scene table for
-  the main house's room), `furniture_needed`, `block_load_cost`; each block's group pieces checked
+  the main house's room), `furniture_needed`, `block_load_cost`; every placed piece's pose finite
+  first (`POS_ROT_INVALID`); each block's group pieces with their root index in range, checked
   against their `HomeGroupConfig` (the scene's group, its exact units, each unit inside the
   config's cylinder unless `radius` or `height` is absent), a piece without one passing.
   - [ ] **In-game:** on a pack carrying `Server/HomeworldGroup/HomeworldGroup_0001.json`, place

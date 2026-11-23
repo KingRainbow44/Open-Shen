@@ -14,7 +14,7 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::MpSettingType;
 use open_shen_resources::{
     AvatarTables, DraftPosition, DraftRow, DungeonRow, DungeonTables, ItemTables, MatchPunishRow,
-    MatchRow, OpenStateRow, ResourcePack, Table, WeaponTables,
+    MatchRow, MpPlayMatchRow, OpenStateRow, ResourcePack, Table, WeaponTables,
 };
 use open_shen_types::{ClientSeq, DungeonId, GroupId, SceneId, Uid, UnixMillis};
 
@@ -39,6 +39,8 @@ pub(crate) const DYNAMIC_DUNGEON: DungeonId = DungeonId(5105);
 /// A general match row, and the card game match id the tests reuse.
 pub(crate) const GENERAL: u32 = 7;
 pub(crate) const ACTIVITY_MATCH: u32 = 8;
+/// Two to four players, as every 7.2 `MpPlayMatchExcelConfigData` row.
+pub(crate) const MP_PLAY: u32 = 3;
 pub(crate) const GALLERY_DRAFT: u32 = 1001;
 pub(crate) const THREE_PLAYER_DRAFT: u32 = 1002;
 pub(crate) const ACTIVITY_DRAFT: u32 = 2001;
@@ -159,9 +161,15 @@ fn dungeon_tables() -> DungeonTables {
         island_party,
         draft(AUTOSTART_DRAFT, "DRAFT_EXEC_AUTOSTART_GALLERY"),
     ];
+    let mp_play = MpPlayMatchRow {
+        id: MP_PLAY,
+        min_players: 2,
+        max_players: 4,
+    };
     DungeonTables {
         dungeons: Table::from_rows("dungeons", dungeons).unwrap(),
         matches: Table::from_rows("matches", vec![general, activity]).unwrap(),
+        mp_play_matches: Table::from_rows("mp plays", vec![mp_play]).unwrap(),
         match_punishes: Table::from_rows("punishes", punishes.into()).unwrap(),
         drafts: Table::from_rows("drafts", drafts).unwrap(),
         ..DungeonTables::default()
@@ -189,13 +197,17 @@ pub(crate) fn queued(dungeon: DungeonId) -> MatchState {
     queued_for(MatchTarget::Dungeon(dungeon))
 }
 
-pub(crate) fn hosting(dungeon: DungeonId) -> MatchState {
+pub(crate) fn hosting_for(target: MatchTarget) -> MatchState {
     MatchState::Hosting {
-        target: MatchTarget::Dungeon(dungeon),
+        target,
         begin: NOW,
         estimate: Duration::from_secs(60),
         guests: BTreeSet::new(),
     }
+}
+
+pub(crate) fn hosting(dungeon: DungeonId) -> MatchState {
+    hosting_for(MatchTarget::Dungeon(dungeon))
 }
 
 /// A guest offered to `host`, not answered yet.

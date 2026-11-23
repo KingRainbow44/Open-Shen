@@ -42,6 +42,7 @@ pub fn validate(
     check_persistent(tables, current, proposed)?;
     check_doors(tables, proposed)?;
     check_main_house(tables, scenes, module, proposed)?;
+    check_poses(proposed)?;
     check_ids(tables, proposed)?;
     check_guids(tables, proposed)?;
     check_counts(tables, module, current, proposed, facts)?;
@@ -218,6 +219,18 @@ fn opens_home_room(tables: &HomeTables, scenes: &SceneTables, house: ItemId) -> 
         .is_some_and(|room| room.scene_type == SceneType::HomeRoom)
 }
 
+/// Official `checkArrangementDataNoPlayer` opens each block with `isValid` on every placed piece.
+fn check_poses(proposed: &SceneArrangement) -> Result<(), ArrangementError> {
+    for (id, block) in &proposed.blocks {
+        let mut pieces = block.persistent.iter().chain(&block.deployed);
+        if !pieces.all(|piece| is_finite(piece.pose)) {
+            return Err(ArrangementError::block(Retcode::POS_ROT_INVALID, *id));
+        }
+    }
+
+    Ok(())
+}
+
 fn check_ids(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), ArrangementError> {
     let fields = proposed.blocks.values().flat_map(|block| &block.fields);
     let known = proposed
@@ -263,7 +276,7 @@ fn check_guids(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), A
     Ok(())
 }
 
-/// Official `checkArrangementData` on each group whose piece has a config; the rest pass.
+/// Official `checkFurnitureGroupValid`: root index in range, then each group with a config.
 fn check_groups(
     tables: &HomeTables,
     scene_id: SceneId,
@@ -274,11 +287,11 @@ fn check_groups(
 
     let mut pieces = BTreeSet::new();
     for group in &block.groups {
-        let root = block.deployed.get(group.group_furniture_index as usize);
-        let Some((root, config)) = root.and_then(|root| {
-            let config = tables.furniture_groups.get(&root.furniture_id)?;
-            Some((root, config))
-        }) else {
+        let Some(root) = block.deployed.get(group.group_furniture_index as usize) else {
+            return refused(Retcode::HOME_INVALID_ARRANGE_GROUP_PARAM);
+        };
+        // Agent: official also refuses a piece with no config; without the overlay none has one.
+        let Some(config) = tables.furniture_groups.get(&root.furniture_id) else {
             continue;
         };
         let placeable = config.scene_groups.contains_key(&scene_id)
@@ -957,6 +970,33 @@ mod tests {
         let mut case = Case::new();
 
         let proposed = place_group(&mut case, EXTERIOR, vec![unit_at(f32::NAN, 0.0, 0.0)]);
+
+        assert_eq!(case.code(&proposed), Retcode::POS_ROT_INVALID);
+    }
+
+    #[test]
+    fn a_group_whose_root_index_is_past_the_deployed_pieces_is_refused() {
+        let case = Case::new();
+        let mut proposed = case.scene(EXTERIOR);
+        let block = proposed.blocks.get_mut(&1).unwrap();
+        block.groups.push(FurnitureGroup {
+            group_furniture_index: block.deployed.len() as u32,
+            virtual_furniture: vec![unit_at(0.0, 0.0, 0.0)],
+        });
+
+        assert_eq!(
+            case.code(&proposed),
+            Retcode::HOME_INVALID_ARRANGE_GROUP_PARAM
+        );
+    }
+
+    #[test]
+    fn a_placed_piece_off_the_number_line_is_refused_before_any_count() {
+        let case = Case::new();
+        let mut proposed = case.scene(EXTERIOR);
+        let mut more_than_owned: Vec<Furniture> = (60..64).map(|guid| piece(TABLE, guid)).collect();
+        more_than_owned[0].pose.rot.y = f32::INFINITY;
+        deploy_beside_the_house(&mut proposed, more_than_owned);
 
         assert_eq!(case.code(&proposed), Retcode::POS_ROT_INVALID);
     }

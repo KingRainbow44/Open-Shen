@@ -16,9 +16,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `BargainOfferPriceReq` (404, 405, the item paid on a win, content `BARGAIN_SUCC` or
   `BARGAIN_FAIL`, `BargainFinished`), `GetBargainDataReq`, `GetAllActivatedBargainDataReq`, and the
   `START_BARGAIN` and `STOP_BARGAIN` execs.
-  - [ ] **In-game:** blocked until the maintainer-supplied 7.2 version dump maps
-    `BargainOfferPriceReq`; then haggle in a bargain quest, offer under and then at the asked
-    price; the mood drops on the low offer and the deal closes the quest step on the fair one.
+  - [ ] **In-game:** haggle in a bargain quest, offer under and then at the asked price; the mood
+    drops on the low offer and the deal closes the quest step on the fair one.
 - `chapter.rs`: `set_state` (official `setChapterStateByParentQuestId`, a backward move warns),
   `chapter_of`, `begun_by_main`, `begun_by_quest`, `can_start_parent` (the chapter's level gate),
   `notify_unsent` (begun chapters only) and `ChapterStateNotify`, sent once per state.
@@ -285,10 +284,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `GadgetGivingChanged`), `TakeBackGivingItemReq`, `gadget_items` (`GetGivingItemList`), the
   `ITEM_GIVING_ACTIVED` and `ITEM_GIVING_FINISHED` conds, the `FINISH_ITEM_GIVING` content, the
   `ACTIVE_ITEM_GIVING` and `DEACTIVE_ITEM_GIVING` execs and `GivingRecordNotify`.
-  - [ ] **In-game:** blocked until the maintainer-supplied 7.2 version dump maps
-    `ItemGivingReq`; then hand an NPC the items a giving step asks for; the items leave the bag,
-    the step finishes, and after a relog the giving stays done.
-  - [ ] **In-game:** blocked on the same `ItemGivingReq` mapping and on loading group 199001018
+  - [ ] **In-game:** hand an NPC the items a giving step asks for; the items leave the bag, the
+    step finishes, and after a relog the giving stays done.
+  - [ ] **In-game:** blocked on loading group 199001018
     (scene 9, a dynamic group of quest 79024 whose registration the client data lacks); then
     `give 101935 1`, `tp 132 122 -167 9` to its echo conch puzzle and hand the conch to slot
     18001: it leaves the bag and its echo shapes appear. Take it back: the conch returns, the
@@ -407,10 +405,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   counter and prop 10041, `all_data` (repairs lines whose start quest was accepted), `refresh`
   (official's locked set: `PersonalLineNewUnlockNotify` names only lines refused before), the
   `PERSONAL_LINE_UNLOCK` cond and the three request handlers.
-  - [ ] **In-game:** blocked until the maintainer-supplied 7.2 version dump maps
-    `PersonalLineAllDataReq`, `UnlockPersonalLineReq` and `RedeemLegendaryKeyReq`; then open the
-    story quest page with a story key; locked stories show their level or quest, unlocking one
-    spends the key and accepts its first quest, and eight rewarded commissions redeem a key.
+  - [ ] **In-game:** open the story quest page with a story key; locked stories show their level
+    or quest, and unlocking one spends the key and accepts its first quest.
+  - [ ] **In-game:** blocked until the 7.2 client maps `RedeemLegendaryKeyReq`; then eight
+    rewarded commissions redeem a story key.
 - `proto.rs`: Generated `open_shen.player_quest` messages and the lock test.
 - `rand_task.rs`: `RandTasks`, `reward_num` and `record_reward` (official `getRewardNum` and
   `updateRewardNum`, reset by the daily boundary); spawning and the reward cap are not built.
