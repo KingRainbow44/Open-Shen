@@ -873,9 +873,9 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   (human, 11-22-2026), weapon rule `3`, Vesna, Vodyanitsa and Mitya reported without a prefab.
 - [ ] Banner rows changeable without a restart: pick one of "Banner rows at runtime", then build
   it.
-- [ ] Wish history as official 3.4: a record under the banner's own type (wish-2 as 400), the
+- [x] Wish history as official 3.4: a record under the banner's own type (wish-2 as 400), the
   history tabs and columns with names and rarity (024), `gacha.list` over several types (029,
-  014); tests written, ticked once the gate passes.
+  014). Built: `crates/open-shen-feature-gacha/src/wish.rs`, `src/open-shen-sdk/src/http/gacha.rs`.
 
 ## Open questions
 
@@ -976,3 +976,6 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   item names follow `lang`) and the official page's server time zone (times are UTC). In-game
   checks are unticked on the crate's and sdk's `INDEX.md`. Code written without a compile; the
   gate has not run.
+- [11-22-2026] (23:06:16) Merged with main's avatar cards: records carry the card ids, which the
+  history page names as Characters. Clippy is clean on the workspace and the gacha, sdk,
+  resources, dbgate, data and transport tests pass.

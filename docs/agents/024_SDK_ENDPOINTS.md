@@ -1012,10 +1012,10 @@ files:
   `SdkState` stays broker-free) and the `static_dir` override of `gacha_record.html`.
 - [x] `WeaponRow.rank_level` in 017 under its rule, tests first. Built:
   `crates/open-shen-resources/src/excel/weapon.rs`, pinned in `tests/load.rs`.
-- [ ] `item_label`, `page_lang` and the `pack_path` load in `start`, tests first (after
+- [x] `item_label`, `page_lang` and the `pack_path` load in `start`, tests first (after
   `WeaponRow.rank_level` and 017's `NameIndex::name`); then `static/gacha_details.html` and the
-  details route. Written with `MaterialRow.rank_level`, the history tabs and the
-  official columns on `feat/feature-gacha-wish-history`; ticked once the gate passes.
+  details route. Built: `src/http/gacha_items.rs`, `src/http/gacha_details.rs`, `src/lib.rs`,
+  with `MaterialRow.rank_level` and the history page's tabs and columns.
 - [x] `lib.rs`: `start` building `HttpService` (router plus the sweep task from 023) and `run`.
 - [x] `price_tier.rs`, `[sdk] pack_path` and the `{{price_tiers}}` placeholder, tests first.
 - [ ] Record the in-game checks in `src/open-shen-sdk/INDEX.md`; run the endpoint sweep first and
@@ -1098,3 +1098,5 @@ files:
   `pack_tiers`). 017 gains `MaterialRow.rank_level`. Agent picks: a details request for a banner
   the pack lacks answers 404, links keep `lang` only when it is a plain code, labels are English.
   Code written without a compile; the gate has not run, so the `item_label` task stays open.
+- [11-22-2026] (23:06:16) The wish pages pass the gate's clippy and the sdk tests; the
+  `item_label` task is ticked.
