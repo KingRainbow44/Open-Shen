@@ -44,7 +44,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     with 1026 in its new list and tip 1026 enters the tips list.
   - [ ] **In-game:** finish quest 35725, relog, then ride an airflow; the burst's
     `WatcherAllDataNotify` lists 1026 and tip 1026 enters the tips list.
-- `input.rs`: `WatcherEvent` (`BossKilledByHate` is official `MonsterBeKilledByHateListEvent`),
+- `input.rs`: `WatcherEvent` (`BossKilledByHate` is official `MonsterBeKilledByHateListEvent`,
+  `GalleryTimeUp` official `GalleryTimeUpEvent`),
   `EventKind`, `SceneClass`, `feed` (official `onBaseEvent`) and the `PlayerEvent` translation
   (forge and furniture make reasons skipped, as official).
 - `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the login burst.
@@ -73,13 +74,15 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`, `TRIGGER_FINISH_ROUTINE` and
   `TRIGGER_OFFERING_LEVEL`, reported by feature-exploration, which installs the city and offering
-  refreshes. `TRIGGER_DO_COOK`, `TRIGGER_SKILLED_AT_RECIPE`, `TRIGGER_DO_COMPOUND`,
+  refreshes; `TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` and
+  `TRIGGER_EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`, reported by feature-activity, which installs
+  the first's refresh. `TRIGGER_DO_COOK`, `TRIGGER_SKILLED_AT_RECIPE`, `TRIGGER_DO_COMPOUND`,
   `TRIGGER_DO_FORGE`, `TRIGGER_FORGE_WEAPON`, `TRIGGER_DO_COMBINE`, `TRIGGER_COMBINE_ITEM`,
   `TRIGGER_UNLOCK_RECIPE` and `TRIGGER_UNLOCK_SPECIFIC_RECIPE_OR` are feature-craft's, which
   installs the recipe refreshes and reads `table::id_set`. `TRIGGER_FINISH_TOWER_LEVEL`,
   `TRIGGER_DONE_TOWER_STARS` (with its refresh) and `TRIGGER_TOWER_STARS_NUM` are reported by
-  feature-tower. The home formula, craft, level, coin, companion talk, reward, fetter and music kinds
-  are feature-home's, and the home limited shop buy is the game seam's.
+  feature-tower. The home formula, craft, level, coin, companion talk, reward, fetter and music
+  kinds are feature-home's, and the home limited shop buy is the game seam's.
 - `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE` and their refreshes.
 - `table/item.rs`: `OBTAIN_MATERIAL_NUM`, `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM`,
   `OBTAIN_RELIQUARY_NUM`, `COST_MATERIAL`, `USE_ITEM`.
@@ -87,9 +90,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `FINISH_PARENT_QUEST_OR`, through player-core's quest conds.
 - `table/scene.rs`: `KILL_GROUP_MONSTER`, `KILL_GROUP_SPECIFIC_MONSTER`,
   `KILLED_BY_CERTAIN_MONSTER`, `BATTLE_FOR_MONSTER_DIE_OR`, `BATTLE_FOR_MONSTER_DIE_AND` (its
-  fallen monsters kept in the watcher's vars), `ENTER_SCENE_NOT_DUNGEON`,
-  `UNLOCK_SPECIFIC_TRANS_POINT`, `UNLOCK_TRANS_POINT` (city, plain waypoint and area filters; its
-  refresh counts the city scenes' recorded unlocks).
+  fallen monsters kept in the watcher's vars), `BOUNCE_CONJURING_FINISH_COUNT`,
+  `ENTER_SCENE_NOT_DUNGEON`, `UNLOCK_SPECIFIC_TRANS_POINT`, `UNLOCK_TRANS_POINT` (city, plain
+  waypoint and area filters; its refresh counts the city scenes' recorded unlocks).
   - [ ] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013;
     unlock waypoint 547 of scene 3 (global row 9013), then relog; it no longer lists 9013.
   - [x] **In-game:** on an account that never ran `unlockmap`, note achievement 80031's count

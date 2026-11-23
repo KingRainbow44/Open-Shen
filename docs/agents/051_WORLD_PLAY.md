@@ -1198,3 +1198,7 @@ None.
   end feeds 050's `MultistageEnded` (group, play index, success; the row's force success) to its
   dungeon, as official `onEnd`. Tests seen failing first. No in-game check: no 7.2 script inits
   type 1.
+- [11-22-2026] (19:50:00) On `feat/feature-activity-watcher-triggers`: 032's `seam/watcher.rs`
+  routes a `GallerySettled` with reason `TimeUp` to 061's `GalleryTimeUp`
+  (`BOUNCE_CONJURING_FINISH_COUNT`), only for a player still in the gallery's scene, as official
+  `onGalleryTimer`. No change in this crate; the scene play battle routes wait on 053 batch 18.
