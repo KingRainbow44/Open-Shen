@@ -1,6 +1,16 @@
-//! The activity glue: the calendar fetch that opens operator-scheduled activities.
+//! The activity glue: the calendar fetch, and the quest's activity reads, exec and accepts.
 
-use open_shen_ecs::prelude::{PlayerPhase, Registrar};
+use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::index::ActivityIndex;
+use open_shen_feature_activity::record::{Activities, ActivityRecord, CondState};
+use open_shen_feature_activity::{
+    ActivityCalendar, ActivityCondId, ActivityId, ActivityScheduleId, ActivitySettled,
+    set_cond_state,
+};
+use open_shen_player_quest::intent::{CondActive, SetActivityCondState};
+use open_shen_player_quest::{QuestTrigger, WorldReads, trigger};
+use open_shen_types::UnixMillis;
+use tracing::debug;
 
 use crate::multi::calendar;
 
@@ -17,4 +27,158 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| calendar::refresh(world));
     // A sleeping world reused for a returning player missed every push since it slept.
     r.on_player(PlayerPhase::Spawned, |world, _| calendar::refresh(world));
+}
+
+/// The quest crossing: activity cond and schedule reads, the cond state exec, settle accepts.
+pub(super) fn register_quest(r: &mut Registrar) {
+    r.on_event(activity_settled);
+    r.on_intent(set_activity_cond_state);
+    r.init_world(|world, _| install_quest_reads(world));
+}
+
+/// Runs after `quest::register` installed `WorldReads`, whose leaf reads it fills in.
+fn install_quest_reads(world: &mut World) {
+    let mut reads = WorldReads::of(world);
+    reads.activity_cond_met =
+        |world, player, cond| any_cond_in(world, player, cond, CondState::Met);
+    reads.activity_cond_expired =
+        |world, player, cond| any_cond_in(world, player, cond, CondState::Expired);
+    reads.activity_schedule_cond_met = schedule_cond_met;
+    reads.activity_schedule_ended = schedule_ended;
+    world.insert_resource(reads);
+}
+
+/// Official `isMeetCond` and `isExpiredCond`: a record holds a cond state only while opening.
+fn cond_in(
+    record: &ActivityRecord,
+    now: UnixMillis,
+    cond: ActivityCondId,
+    state: CondState,
+) -> bool {
+    record.is_opening(now) && record.conds.get(&cond) == Some(&state)
+}
+
+/// Official `getActivitySetByCondId`: a record only ever holds its own activity's conds.
+fn any_cond_in(world: &World, player: Entity, cond: u32, state: CondState) -> bool {
+    let Some(activities) = world.get::<Activities>(player) else {
+        return false;
+    };
+    let now = world.resource::<WallClock>().now();
+    let cond = ActivityCondId(cond);
+    activities
+        .iter()
+        .any(|(_, record)| cond_in(record, now, cond, state))
+}
+
+/// Official `checkCond`: the schedule's activity is opening on that very schedule, its cond met.
+fn schedule_cond_met(world: &World, player: Entity, schedule: u32, cond: u32) -> bool {
+    let schedule = ActivityScheduleId(schedule);
+    let calendar = world.resource::<ActivityCalendar>();
+    let Some(entry) = calendar.schedule(schedule) else {
+        return false;
+    };
+
+    let Some(record) = world
+        .get::<Activities>(player)
+        .and_then(|activities| activities.get(entry.activity_id))
+    else {
+        return false;
+    };
+    let now = world.resource::<WallClock>().now();
+
+    record.schedule_id == schedule && cond_in(record, now, ActivityCondId(cond), CondState::Met)
+}
+
+/// Official `getScheduleEndTime` against now; a schedule nobody entered has no row, so no end.
+fn schedule_ended(world: &World, schedule: u32) -> bool {
+    let calendar = world.resource::<ActivityCalendar>();
+    let Some(entry) = calendar.schedule(ActivityScheduleId(schedule)) else {
+        return false;
+    };
+    world.resource::<WallClock>().now() >= entry.end
+}
+
+/// Official `refreshActivity`: a settle re-runs the `ACTIVITY_END` accepts.
+fn activity_settled(world: &mut World, event: &ActivitySettled) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    trigger(world, player, QuestTrigger::ActivityEnded);
+}
+
+/// Official `onQuestChangeCondState` and `setCondDefaultState`: an opening activity listing it.
+fn takes_cond_state(
+    record: Option<&ActivityRecord>,
+    listed: &[ActivityId],
+    activity: ActivityId,
+    now: UnixMillis,
+) -> bool {
+    listed.contains(&activity) && record.is_some_and(|record| record.is_opening(now))
+}
+
+fn set_activity_cond_state(world: &mut World, intent: SetActivityCondState) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    let (activity, cond) = (ActivityId(intent.activity_id), ActivityCondId(intent.cond_id));
+    let listed = world.resource::<ActivityIndex>().cond(cond);
+    let record = world
+        .get::<Activities>(player)
+        .and_then(|activities| activities.get(activity));
+    let now = world.resource::<WallClock>().now();
+    if !takes_cond_state(record, listed, activity, now) {
+        debug!("{intent:?} ignored: the activity is not opening or does not list the cond");
+        return;
+    }
+
+    let state = match intent.state {
+        CondActive::Active => open_shen_feature_activity::CondActive::Active,
+        CondActive::Inactive => open_shen_feature_activity::CondActive::Inactive,
+    };
+    set_cond_state(world, player, cond, state);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DAY_MS: u64 = 86_400_000;
+    /// 2026-11-18 12:00 UTC, inside a schedule that runs a day either side of it.
+    const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
+    const BEGIN: UnixMillis = UnixMillis(NOW.0 - DAY_MS);
+    const END: UnixMillis = UnixMillis(NOW.0 + DAY_MS);
+    const SCHEDULE: ActivityScheduleId = ActivityScheduleId(2005001);
+    const ACTIVITY: ActivityId = ActivityId(2005);
+    const COND: ActivityCondId = ActivityCondId(2005005);
+
+    fn record_with(cond: ActivityCondId, state: CondState) -> ActivityRecord {
+        let mut record = ActivityRecord::new(SCHEDULE, BEGIN, END);
+        record.conds.insert(cond, state);
+        record
+    }
+
+    #[test]
+    fn a_record_holds_a_cond_state_only_while_opening() {
+        let met = record_with(COND, CondState::Met);
+        let expired = record_with(COND, CondState::Expired);
+
+        assert!(cond_in(&met, NOW, COND, CondState::Met));
+        assert!(!cond_in(&met, NOW, COND, CondState::Expired));
+        assert!(cond_in(&expired, NOW, COND, CondState::Expired));
+        assert!(!cond_in(&met, NOW, ActivityCondId(2005006), CondState::Met));
+        assert!(!cond_in(&met, END, COND, CondState::Met));
+        assert!(!cond_in(&met, UnixMillis(BEGIN.0 - 1), COND, CondState::Met));
+    }
+
+    #[test]
+    fn a_cond_state_exec_needs_an_opening_record_of_an_activity_listing_the_cond() {
+        let record = ActivityRecord::new(SCHEDULE, BEGIN, END);
+        let listed = [ACTIVITY];
+
+        assert!(takes_cond_state(Some(&record), &listed, ACTIVITY, NOW));
+        assert!(!takes_cond_state(Some(&record), &[], ACTIVITY, NOW));
+        assert!(!takes_cond_state(Some(&record), &[ActivityId(2006)], ACTIVITY, NOW));
+        assert!(!takes_cond_state(None, &listed, ACTIVITY, NOW));
+        assert!(!takes_cond_state(Some(&record), &listed, ACTIVITY, END));
+    }
 }
