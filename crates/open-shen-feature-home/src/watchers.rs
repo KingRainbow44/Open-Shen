@@ -3,7 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_watcher::{Step, WatcherConfig, report_with};
+use open_shen_player_watcher::table::{Cx, id_set};
+use open_shen_player_watcher::{Step, WatcherConfig, report_with, set_leaf_refresh};
 use open_shen_resources::{HomeTables, WatcherTriggerType};
 use open_shen_types::{AvatarId, ItemId};
 
@@ -65,6 +66,15 @@ fn comfort_level(home: &HomeTables, comfort: u32) -> u32 {
     reached
         .max_by_key(|row| row.comfort)
         .map_or(0, |row| row.level_id)
+}
+
+/// Official `refreshProgressImpl` of the layout watchers, so a save before the add counts.
+pub(crate) fn install_refreshes(world: &mut World) {
+    set_leaf_refresh(world, T::HomeComfortLevel, comfort_reached_now);
+    set_leaf_refresh(world, T::FurnitureSuiteType, suites_arranged_now);
+    set_leaf_refresh(world, T::ArrangementFurnitureCount, most_of_types_now);
+    set_leaf_refresh(world, T::HomeModuleComfortValue, realms_at_comfort_now);
+    set_leaf_refresh(world, T::ArrangementFurniture, placed_of_items_now);
 }
 
 /// Official `triggerArrangementFurniture`, after a save; each watcher recounts the snapshot.
@@ -191,10 +201,9 @@ fn of_avatar(config: &WatcherConfig, avatar: &AvatarId) -> Option<Step> {
     (config.param(0) == Some(avatar.0)).then_some(Step::Add(1))
 }
 
-/// Param 0 as an id set, `"10003;10004;10007"`.
-fn id_set(config: &WatcherConfig) -> BTreeSet<u32> {
-    let ids = config.params[0].split(';');
-    ids.filter_map(|id| id.trim().parse().ok()).collect()
+/// Param 0 as official's `unordered_set`, so a repeated id counts once.
+fn param_ids(config: &WatcherConfig) -> BTreeSet<u32> {
+    id_set(config, 0).into_iter().collect()
 }
 
 /// Official `HomeComfortLevelWatcher`: one each save while the level is at least param 0.
@@ -209,7 +218,7 @@ fn suites_arranged(_: &WatcherConfig, layout: &Layout) -> Option<Step> {
 
 /// Official `HomeArrangementFurnitureCountWatcher`.
 fn most_of_types(config: &WatcherConfig, layout: &Layout) -> Option<Step> {
-    let counts = id_set(config)
+    let counts = param_ids(config)
         .into_iter()
         .map(|furniture_type| layout.by_type.get(&furniture_type).copied().unwrap_or(0));
     Some(Step::Max(counts.fold(0, u32::saturating_add)))
@@ -227,10 +236,35 @@ fn realms_at_comfort(config: &WatcherConfig, layout: &Layout) -> Option<Step> {
 
 /// Official `ArrangementFurnitureWatcher`: furniture item ids in param 0.
 fn placed_of_items(config: &WatcherConfig, layout: &Layout) -> Option<Step> {
-    let counts = id_set(config)
+    let counts = param_ids(config)
         .into_iter()
         .map(|item| layout.by_item.get(&ItemId(item)).copied().unwrap_or(0));
     Some(Step::Max(counts.fold(0, u32::saturating_add)))
+}
+
+/// Adds once at most, since the refresh also runs on every login's re-add.
+fn comfort_reached_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    if cx.cur != 0 {
+        return None;
+    }
+
+    comfort_reached(config, &Layout::of(cx.world, cx.player))
+}
+
+fn suites_arranged_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    suites_arranged(config, &Layout::of(cx.world, cx.player))
+}
+
+fn most_of_types_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    most_of_types(config, &Layout::of(cx.world, cx.player))
+}
+
+fn realms_at_comfort_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    realms_at_comfort(config, &Layout::of(cx.world, cx.player))
+}
+
+fn placed_of_items_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    placed_of_items(config, &Layout::of(cx.world, cx.player))
 }
 
 #[cfg(test)]
@@ -464,9 +498,10 @@ mod tests {
     fn a_realm_change_reports_the_companions_only() {
         let mut harness = Harness::new();
         let count = watch(&mut harness, 1, T::HomeAvatarInCount, "");
-        let level = watch(&mut harness, 2, T::HomeComfortLevel, "1");
+        let level = watch(&mut harness, 2, T::HomeComfortLevel, "2");
         let suites = watch(&mut harness, 3, T::FurnitureSuiteType, "");
         arrange(&mut harness, &[], &[COMPANION]);
+        comfort(&mut harness, &[(FREE_MODULE, 1000)]);
 
         let change = LayoutChange::ModuleChanged;
         snapshot::on_layout(&mut harness.world, harness.player, change);
@@ -477,5 +512,56 @@ mod tests {
             cur(&harness, suites),
         );
         assert_eq!(counts, (1, 0, 0));
+    }
+
+    #[test]
+    fn a_comfort_level_reached_before_the_add_counts_once() {
+        let mut harness = Harness::new();
+        comfort(&mut harness, &[(FREE_MODULE, 1000)]);
+
+        let id = watch(&mut harness, 1, T::HomeComfortLevel, "2");
+
+        assert_eq!(cur(&harness, id), 1);
+    }
+
+    #[test]
+    fn suites_saved_before_the_add_count() {
+        let mut harness = Harness::new();
+        save(&mut harness, &[SUITE, 32]);
+
+        let id = watch(&mut harness, 1, T::FurnitureSuiteType, "");
+
+        assert_eq!(cur(&harness, id), 2);
+    }
+
+    #[test]
+    fn pieces_placed_before_the_add_count_by_type() {
+        let mut harness = Harness::new();
+        arrange(&mut harness, &[(CHAIR, 2), (TABLE, 3)], &[]);
+
+        let id = watch(&mut harness, 1, T::ArrangementFurnitureCount, "9002;9002");
+
+        assert_eq!(cur(&harness, id), 3);
+    }
+
+    #[test]
+    fn realm_comfort_reached_before_the_add_counts() {
+        let mut harness = Harness::new();
+        comfort(&mut harness, &[(FREE_MODULE, 1200), (OTHER_FREE_MODULE, 1000)]);
+
+        let id = watch(&mut harness, 1, T::HomeModuleComfortValue, "1000");
+
+        assert_eq!(cur(&harness, id), 2);
+    }
+
+    #[test]
+    fn listed_furniture_placed_before_the_add_counts() {
+        let mut harness = Harness::new();
+        arrange(&mut harness, &[(CHAIR, 2), (TABLE, 3)], &[]);
+
+        let listed = format!("{},{}", CHAIR.0, TABLE.0);
+        let id = watch(&mut harness, 1, T::ArrangementFurniture, &listed);
+
+        assert_eq!(cur(&harness, id), 5);
     }
 }

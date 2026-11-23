@@ -48,6 +48,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     r.persist(persist::HOME);
     r.init_world(unlock::claim_ops);
+    r.init_world(|world, _| watchers::install_refreshes(world));
     r.on_player(PlayerPhase::Spawned, on_spawned);
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_request(unlock::on_choose_module);
