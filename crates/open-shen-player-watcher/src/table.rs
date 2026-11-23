@@ -210,6 +210,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         scene::killed_by_monster,
         None,
     ),
+    leaf(T::HuntingFinishNum),
+    leaf(T::HuntingFailNum),
     leaf(T::OfferingLevel),
     leaf(T::UnlockFurnitureCount),
     leaf(T::FurnitureMake),
