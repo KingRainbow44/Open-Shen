@@ -2429,6 +2429,21 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
     let ayaka = avatar.avatars.get(AvatarId(10000002)).unwrap();
     assert_eq!(ayaka.quality_type, QualityType::Orange);
     assert_eq!(ayaka.charge_efficiency, 1.0);
+    let model_hashes = [
+        ayaka.prefab_path_hash,
+        ayaka.prefab_path_remote_hash,
+        ayaka.controller_path_hash,
+        ayaka.controller_path_remote_hash,
+    ];
+    assert_eq!(
+        model_hashes,
+        [
+            PathHash(1_787_006_895_397_287_563),
+            PathHash(10_940_151_137_162_753_784),
+            PathHash(1_451_633_198_469_743_150),
+            PathHash(2_117_062_833_748_252_501),
+        ]
+    );
     assert_eq!(ayaka.avatar_promote_reward_level_list, [1, 3, 5]);
     assert_eq!(
         ayaka.avatar_promote_reward_id_list,
