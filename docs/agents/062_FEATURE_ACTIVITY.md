@@ -2665,3 +2665,9 @@ None.
   the 7.2 buff and loop dungeon messages came out as separate `ChannellerSlab*` types, so the
   generator paired none of them. Nothing built or sent: the mapping is a protocol repository
   change, and the slab kind's detail is still not built (above).
+- [11-23-2026] (08:50:16) Client recovery batch 4 on `fix/proto-v72-client-recovered-ids-4`:
+  `CharAmusementSettleNotify`'s 7.2 cmd id is still not recovered. The 7.2 client keeps the settle
+  handler (the same copy of the two bools and the uint32 into a result object, then a callback), but
+  it is reached only through a delegate, not a packet switch. The maintainer-supplied 7.2 version
+  dump has the class with no cmd id, as it has for about fifty other messages, most from retired
+  activities (`DuelHeartSettleNotify` among them); the 7.2 client may no longer carry one at all.
