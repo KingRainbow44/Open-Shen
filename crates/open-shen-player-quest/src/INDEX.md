@@ -411,7 +411,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `rand_task.rs`: `RandTasks`, `reward_num` and `record_reward` (official `getRewardNum` and
   `updateRewardNum`, reset by the daily boundary); spawning and the reward cap are not built.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
-  current avatar on scene, group reach, current dungeon, dummy point, own world, city level,
+  group position, current avatar on scene, group reach, current dungeon, dummy point, own world, city level,
   reputation request, Aranara state, activity cond, activity schedule, activity quest content,
   learned recipe, current vehicle and Invokation exp overflow reads the seam installs.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once

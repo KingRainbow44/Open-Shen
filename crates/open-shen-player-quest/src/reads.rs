@@ -15,6 +15,8 @@ pub struct WorldReads {
     pub game_minutes: fn(&World) -> Option<u64>,
     /// Official `getSceneIdByGroupId`: the scene whose scripts hold the group.
     pub group_scene: fn(&World, GroupId) -> Option<SceneId>,
+    /// Official `findGroupInfoConfig`'s `pos`: where the scene's block lists the group.
+    pub group_pos: fn(&World, GroupId) -> Option<Vec3>,
     /// Official `isCurAvatarOnScene`; answers yes until the seam installs the world's.
     pub cur_avatar_on_scene: fn(&World, Entity) -> bool,
     /// Found or loaded now in a scene the player's group execs reach; yes until installed.
@@ -57,6 +59,7 @@ impl Default for WorldReads {
             gadget_state: |_, _, _| None,
             game_minutes: |_| None,
             group_scene: |_, _| None,
+            group_pos: |_, _| None,
             cur_avatar_on_scene: |_, _| true,
             reaches_group: |_, _, _, _| true,
             cur_dungeon: |_, _| None,
