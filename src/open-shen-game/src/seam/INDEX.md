@@ -82,6 +82,13 @@ and info hooks, and the moderation callout.
     the party switches to trial avatar 10000020 alone, and the earlier two leave the party list.
   - [x] **In-game:** leave dungeon 5311 from its exit; back in the world the party is your own
     team again and the trial avatars are gone from the character list.
+- `climate.rs`: With world-combat, 039's `ClimateChanged` onto player-core's four climate props
+  (`CUR_CLIMATE_METER` as 100 times the meter) and the climate team buffs (official
+  `refreshCurrentClimateServerBuffs`, also on `EnteredScene`), and the meter restored from the
+  props on spawn, all behind `[game.world] climate_meter`.
+  - [ ] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
+    carries 10035 to 10038 rising each second and `ServerBuffChangeNotify` adds the cold buffs;
+    relog in place and the meter resumes from its saved value.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
   learned recipe `WorldReads`. world-ability's `AbilityCookRequested` is not routed: the cook
   request answers Escoffier's dish alone, with `FAIL` until its 7.2 rule is recovered.
