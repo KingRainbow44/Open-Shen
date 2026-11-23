@@ -585,7 +585,7 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `ACTIVITY_TRIGGER_UPDATE` | 67 | State | activity trigger id | 062 calls `trigger` | M8+ | - |
 | `GCG_LEVEL_WIN` | 30 | Event | gcg level id | 074 calls `trigger` | M8+ | - |
 | `ACTIVITY_TRIGGER_FAILED` | 21 | Event | activity trigger id | 062 calls `trigger` | M8+ | - |
-| `ENTER_MY_HOME_WORLD` | 17 | Event | home scene id list | `EnterScene` (home, 052) | M8+ | - |
+| `ENTER_MY_HOME_WORLD` | 17 | Event | home scene id list in `param_str` | `EnterScene` with `Entered::MyHomeWorld` (the owner's own home world scene); built | M8+ | - |
 | `ENTER_VEHICLE` | 9 | State | vehicle gadget id | `EnterVehicle` (051) | M8+ | GA |
 | `FISHING_SUCC` | 4 | Event | fish id | leaf fishing calls `trigger` | M8+ | - |
 | `IRODORI_FINISH_FLOWER_COMBINATION` | 4 | Event | activity param | 062 calls `trigger` | M8+ | - |
@@ -596,10 +596,10 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `CITY_LEVEL_UP` | 2 | Event and refresh | city id, level | `QuestTrigger::CityLevelUp` (seam from 069 `CityLevelChanged`), refresh `WorldReads::city_level`, needs feature-exploration; built | M8+ | - |
 | `AVATAR_RENAME_COMPLETE` | 1 | State | avatar id | 056 rename (assumed) | M8+ | - |
 | `CAPTURE_USE_MATERIAL_LIST` | 1 | Event | material list | leaf capture calls `trigger` | M8+ | - |
-| `USE_WIDGET` | 1 | Event | widget id | 072 calls `trigger` | M8+ | - |
+| `USE_WIDGET` | 1 | Event | widget material id | `QuestTrigger::UseWidget` (seam, a `WidgetDoBagReq` or `QuickUseWidgetReq` that went through); built | M8+ | - |
 | `CAPTURE_SUCC` | 0 | Event | capture id | leaf capture calls `trigger` | M8+ | - |
 | `CAPTURE_USE_CAPTURETAG_LIST` | 0 | Event | tag list | leaf capture calls `trigger` | M8+ | - |
-| `SEAL_BATTLE_RESULT` | 0 | Event | id, `param_str` result | 062 calls `trigger` | M8+ | - |
+| `SEAL_BATTLE_RESULT` | 0 | Event | win as 1 or 0, `param_str` `"scene,group,config"` | `QuestTrigger::SealBattle` (seam from world-play `SealBattleEnded`); built | M8+ | - |
 
 Notes on the content table (agent, each to verify against `Quest::isParamMatch` and
 `Quest::refreshProgress` in the task that implements it):
@@ -1826,3 +1826,28 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   `refresh_group_suite`, `register_dynamic` and `refresh_world_quest_flow` refresh after a
   `GROUP_LOAD` trigger that sets its own suite, as official `Group::enterScene` handles the event
   inside `Scene::findGroup`. A group a dynamic registration reloads itself still queues it.
+- [11-22-2026] (17:24:26) Design on `feat/player-quest-leaf-contents` for three leaf contents with
+  a driver on main, each official 3.4 `Quest::isParamMatch` and the `PlayerQuestComp` handler
+  named, `Official`, `Needs::Core` (agent pick: they only listen, and the seam raises nothing
+  without the plugin, as for every world event; a plugin need would block the 1908x mains, which
+  use the home content only as a fail cond):
+  - `SEAL_BATTLE_RESULT` (`content/group.rs`): `onSealBattleEnd` passes the win as `param1` and
+    `"scene,group,config"` as `param_str`; it matches when `params[0]` is the win (1 or 0) and
+    `param_str` is that string, as `WORKTOP_SELECT`. `QuestTrigger::SealBattle { scene_id,
+    group_id, config_id, win }`, routed by the seam from world-play's `SealBattleEnded` to its
+    `uid` (official `SealBattleBase::getPlayerPtr`, the battle's starter). No accept check.
+  - `ENTER_MY_HOME_WORLD` (`content/scene.rs`): official `triggerEnterSceneEvent` raises
+    `EnterMyHomeWorldEvent` when the scene is a home world scene of the player's own home; the
+    seam's `enter_trigger` gives `SceneKind::HomeWorld` with the owner entering
+    `Entered::MyHomeWorld`. `rewriteQuestContent` swaps `param` for the `param_str` list (7.2:
+    `"2001,2002,2003"`, `param` `[0, 0]`), and `isParamInContentParamVec` matches any listed
+    scene. One added per entry.
+  - `USE_WIDGET` (`content/items.rs`): `onUseWidgetEvent` adds 1 when `params[0]` is the widget's
+    material (7.2: `[220009, 0]` in test main 998). Official raises `UseWidgetEvent` at the end of
+    a `doBag` or `quickUseWidgetNew` that went through; the seam raises `QuestTrigger::UseWidget
+    { material_id }` after its `do_bag` and `quick_use` return `Ok`, so a `UseWidgetCreateGadgetReq`
+    (taken as a bag use) raises it too.
+  - Tests: each content fn (the win and the key both needed; any listed home scene, only in the
+    own home world; the material); the seam's `enter_trigger` on a home world scene. The two seam
+    routes are wiring. In-game: 7165401 finishes on entering the Serenitea Pot realm. No shipped
+    quest uses `SEAL_BATTLE_RESULT`; `USE_WIDGET` sits only in test main 998 beside a plot content.
