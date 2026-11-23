@@ -33,7 +33,7 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
     where it stood and the server log shows a load, not a rebind.
   - [ ] **In-game:** pick an apple and investigate a search point, stop the game server with
     Ctrl-C, start it and log in; the apple and the search point are both still gone.
-  - [ ] **In-game:** with two 7.2 clients on two game servers, A joins B's world, then B picks
+  - [x] **In-game:** with two 7.2 clients on two game servers, A joins B's world, then B picks
     Exit to Login Interface from the Paimon menu; the game log shows "player <B> left: Logout"
     and A is sent home at once with `KICK_BY_HOST_LOGOUT`, not after the two-minute hold.
 - `offline.rs`: Offline ops: `OfflineOpKind` (`is_handoff`), `OfflineOpCursor` and its

@@ -203,7 +203,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   before the world's first calendar runs its login hooks when that calendar lands;
   `on_group_bundle_finished` runs each opening kind's hook, then the refresh; a quest, quest
   var, bundle or reward recheck ends with each opening kind's conds rechecked hook.
-  - [ ] **In-game:** with the player in the world, run `open-shen-cli activity calendar set
+  - [x] **In-game:** with the player in the world, run `open-shen-cli activity calendar set
     activity 5357001 5357 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; Events Overview lists
     Wavebinder. Close the menu, run `open-shen-cli activity calendar remove activity 5357001`,
     reopen Events Overview; Wavebinder is gone without relogging, and stays gone after a relog.
@@ -211,10 +211,10 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     the game window without logging out (the gate drops the session after 30 s and the server
     holds the player for two minutes more); run the same `remove` command, relaunch and log in
     within those two and a half minutes; Events Overview does not list Wavebinder.
-  - [ ] **In-game:** run the same `set` command, see Wavebinder, log out to the title screen from
+  - [x] **In-game:** run the same `set` command, see Wavebinder, log out to the title screen from
     the in-game menu (a logout saves and drops the player, no hold), run the same `remove`
     command, then log back in; Events Overview does not list Wavebinder.
-  - [ ] **In-game:** run the same `set` and `remove` commands with the player in the world, then
+  - [x] **In-game:** run the same `set` and `remove` commands with the player in the world, then
     the same `set` again; Events Overview lists Wavebinder again without relogging.
   - [ ] **In-game:** schedule an activity with an open condition of player level 30 on an account
     below it; the events menu does not list it; level the account past 30 and it appears without

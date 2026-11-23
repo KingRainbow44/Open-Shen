@@ -38,14 +38,14 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   tutorials are read and their push tips rewarded together, official
   `tryReadPushTipsAndTakeReward`), `SetCodexPushtipsReadReq`, `CodexDataFullNotify` (login rank
   3500).
-  - [ ] **In-game:** open the Archive's Tutorials, click a tutorial never opened before (it has
+  - [x] **In-game:** open the Archive's Tutorials, click a tutorial never opened before (it has
     the new-entry dot) and press Next to its last page (the 7.2 client reports a tutorial viewed
     only once every page was shown), then leave the Archive; Primogems rise by one for each such
     tutorial (reward 300001) and the dot is gone. Open the same tutorial again and leave; no more
     Primogems. Relog; it still shows read and pays nothing.
   - [ ] **In-game:** open the Archive's Living Beings page on an entry already unlocked; the
     defeated count shows and the new-entry dot clears and stays cleared after a relog.
-  - [ ] **In-game:** read a tutorial in the Archive, relog and open the tutorials page; the last
+  - [x] **In-game:** read a tutorial in the Archive, relog and open the tutorials page; the last
     read tutorial is selected.
 - `src/codex/index.rs`: `CodexIndex`, the live codex rows keyed by what unlocks them, and each
   tutorial entry's push tip and back; a kill goes through the monster row's `describeId`, an

@@ -242,3 +242,18 @@ Agents append dated progress lines here, newest last, in the format `docs/agents
   domain panel open and deferred the in-place jump until that panel closed, and the server refuses
   every entry while that jump is unanswered. B's panel swap did not carry into the second
   team, which fielded B's co-op pair. The ley line blossom claim was not run.
+- [11-23-2026] (08:36:38) M6 exit rerun of clauses 3 and 7 on the multi-process stack behind NATS,
+  A on game 1 and B on game 2: both pass. 3: A's mail from Server chat reaches B without a relog
+  (`MailChangeNotify`, `ClientNewMailNotify`), the red dot shows on B's mail icon, the mailbox
+  opens on `GetAllMailNotify` 8992 answered by `GetAllMailResultNotify` page 1 of 1 and lists it,
+  Claim All sends `GetMailItemReq` and adds 100 Mora, and Delete Read sends `DelMailReq` and
+  empties the mailbox. 7: with A in B's world, B's "Exit to Login Interface" sends
+  `PlayerForceExitReq`; game 2 logs A's transfer and "player 100000006 left: Logout" in the same
+  input, A gets `KICK_BY_HOST_LOGOUT` at once and node grants A on game 1, at its old spot, with
+  no two-minute hold. B logs in again alone on game 2.
+- [11-23-2026] (08:36:38) M7 matched entry first-attempt rerun on the all-in-one: passes, twice. A
+  becomes match host with its domain panel open, so its in-place jump stays unanswered; B
+  matches, confirms, joins, accepts A's team invite, swaps Lisa for Bennett and readies; A's
+  first Start replaces the unanswered entry and puts both into dungeon 5008 with retcode 0 and
+  no `Retcode(170)`. B fields Bennett and Amber inside. After leaving the domain, B's co-op party
+  in A's world was not the one it had before the domain.
