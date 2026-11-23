@@ -782,10 +782,19 @@ impl PendingExhibition {
   1000 uids are held, even for a held uid (`PendingFull`, official's `size <= 999` check before
   the insert). 053's binding crate keys one per challenge or gallery run; the play's end
   (official `flushTemporaryData`) flushes, on success, the play's players standing in its scene.
-- Not built: official's watcher triggers (`TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` and
-  `_REPLACEABLE_VALUE_SETTLE_NUM`, both absent from 061's handler table), the server-side writes
-  (`ExhibitionServerTriggerType`, monster damage, element reactions) and settle scores, cards and
-  lists: no 7.2 caller reaches them yet.
+- Watcher triggers (official `triggerExhibition*ValueIncrease`, `watcher.rs`): every write that
+  lands (an active series), `flush` included, reports to 061 through `report_with`, both kinds
+  `Leaf` entries there. An accumulable write reports `ExhibitionChange { id, field, before,
+  after }` to `TRIGGER_EXHIBITION_ACCUMULABLE_VALUE`, whose watcher with p0 equal to the id adds
+  `after - before` (what the saturating add really added). A replaceable write reports to
+  `TRIGGER_EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`, whose watcher with p0 equal to the id adds 1
+  when the write crossed p1 (`before < p1 <= after`); an empty p1 never counts. A clear reports
+  nothing, as official. The accumulable kind is refreshable (official `refreshProgressImpl`): on
+  add, a watcher with no progress takes the id's held accumulable value, installed with 061's
+  `set_leaf_refresh` at world init. Tests: an accumulable write steps its watcher by what it
+  added, a replaceable watcher counts each crossing, a late watcher starts from the held value.
+- Not built: the server-side writes (`ExhibitionServerTriggerType`, monster damage, element
+  reactions) and settle scores, cards and lists: no 7.2 caller reaches them yet.
 
 The tables behind it are server-only (`079#exhibition-keys-series-and-displays`); the crate
 holds what 7.2 Lua and the pack recover, as constants:
@@ -1231,6 +1240,64 @@ capture Lua starts the gallery for the owner only. Tests (`seam/fungus_fighter.r
 and member lookups need a loaded group and stay an in-game check):
 `the_owner_captures_the_monster_while_the_activity_is_open`,
 `a_score_update_names_its_group_and_config_or_nothing`.
+
+### Treasure seelie regions, slab camps and summer time groups (agent, M8 sweep)
+
+For 053's treasure seelie, float signal and slab camp bindings, whose groups are `dynamic_load`
+and load only through their activity (orchestrator task from the M8 coverage sweep). Three
+`KINDS` entries that register and unregister groups and nothing else, each through
+`vintage::register` (058's `RegisterDynamicGroup`, revise level 0, `InitSuite::Keep`, each group
+in its own scene) and `vintage::unregister` (`GroupUnload::Now`). Official loads all three sets
+through server-only `NewActivityExec` rows (`NEW_ACTIVITY_ACTION_OPEN_TREASURE_SEELIE_REGION`,
+`..._OPEN_CHANNELLER_SLAB_STAGE` and the base's `..._LOAD_DYNAMIC_GROUP` or
+`..._REGISTER_GROUP_BUNDLE`), so a client day or table stands in for each, agent picks recorded
+in `079#activity-group-loading-execs`. Registration is world runtime state, so the hooks below run
+again at each login (046 skips a duplicate).
+
+```rust
+// treasure_seelie.rs, channeller_slab.rs, summer_time.rs
+pub(crate) const KIND: ActivityKind;
+// treasure_seelie.rs
+fn region_groups(tables: &ActivityTables, schedule: ActivityScheduleId, day: u32) -> Vec<GroupId>;
+// channeller_slab.rs
+fn active_camp_groups(slab: &SlabTables, day: u32) -> Vec<GroupId>;
+// summer_time.rs
+fn signal_groups(tables: &ActivityTables) -> Vec<GroupId>;
+```
+
+- `TREASURE_SEELIE` (`treasure_seelie.rs`, official `TreasureSeelieActivity`): `on_start`,
+  `on_login` and `on_daily_refresh` register the `chestGroupId` of each
+  `TreasureSeelieRegionExcelConfigData` row whose `scheduleId` is the record's schedule and whose
+  `openDay` is at most the schedule's `schedule_day_index` (official
+  `findRegionConfigByScheduleIdAndOpenDay`); in 7.2 each region's group link bundle (50910101 to
+  50910106) lists that one group. `on_settle` unregisters every region's group of the schedule.
+  Not built: coins, chests, orbs, the region state and the detail.
+- `CHANNELER_SLAB` (`channeller_slab.rs`, official `ChannellerSlabActivity`): official
+  `openLevelStage` registers `getStageActiveCampGroups`, one camp per round (`waveID`, round 0
+  skipped) of the stage; before any camp is done that is the round's first camp by id. A stage
+  is open when the `ChannellerSlabChapterExcelConfigData` row whose `chapterId` is the stage's
+  `stageID` has an `openDay` at most the schedule's day (7.2: stages 1 to 3 on days 1, 3 and 5).
+  `on_start`, `on_login` and `on_daily_refresh` register the open stages' first camps;
+  `on_settle` unregisters every stage's first camp. Not built: the camp rotation on
+  `TakeGeneralRewardEvent` (the next camp of the round once the reward gadget is taken, which is
+  not built either), `ChannelerSlabStageActiveChallengeIndexNotify`, buffs, tokens and the detail.
+- `SUMMER_TIME` (`summer_time.rs`, official `SummerTimeActivity`): `on_start` and `on_login`
+  register each `ActivitySummerTimeFloatSignalExcelConfigData` row's `groupId` once (60 signals,
+  60 scene 4 groups in 7.2); `on_settle` unregisters them. These are the only groups the
+  activity's client tables name; the other scene 4 event groups official may load with it stay
+  unloaded. Not built: the float signals themselves (their order is server-only,
+  `079#summer-time-float-signal-order`), races, stages, watchers and the detail.
+- 017 gains `TreasureSeelieRegionRow::schedule_id`, `SlabCampRow::stage_id` and `wave_id`,
+  `SlabChapterRow` (`SlabTables::chapters`) and `SummerTimeFloatSignalRow`
+  (`ActivityTables::summer_time_float_signals`); every field is named in 7.2.
+- Tests: `treasure_seelie.rs`: `region_groups_keep_the_schedules_regions_open_by_the_day`,
+  `the_open_regions_register_their_groups_until_settle`; `channeller_slab.rs`:
+  `active_camp_groups_take_each_open_rounds_first_camp`,
+  `the_open_stages_register_their_first_camps_until_settle`; `summer_time.rs`:
+  `signal_groups_list_each_float_signal_group_once`,
+  `the_signal_groups_register_while_the_activity_is_open`. Whether a registered group loads and
+  its Lua runs is an in-game check on each file's index entry.
+
 ### Roguelike dungeon and rogue diary (not built)
 
 For 053's eleven roguelike and rogue diary names (batch 17; human, 2026-11-21: every `ScriptLib`
@@ -1262,6 +1329,74 @@ holds or on requests 7.2 cannot send, so 053 binds the names on official's no-ru
 - Not built, for both: their detail infos, stage records, coins, cards, runes, shikigami and
   curses, the diary's rounds, rooms, tiredness, repair and revive, and every request (stubbed,
   or unanswered where the base schema gives no response command).
+
+### Treasure map, winter camp and find hilichurl kinds (reduced)
+
+For 053's batch 21 (human, 2026-11-21: every `ScriptLib` function; the orchestrator's banked
+answer lets calendar batches add per-activity logic). Each kind keeps only the state its
+`ScriptLib` names read, in its record's `detail`; no 7.2 script calls them.
+
+- `TREASURE_MAP` (1204, official `TreasureMapActivity`, `treasure_map.rs`,
+  `TreasureMapDetailBin`). At start, official `initAllRegionGroups` reduced: for each
+  `TreasureMapRegionExcelConfigData` row by id, `sum(spotNumList)` distinct groups of its
+  `groupList` drawn with `WorldRng` in random order, the first `spotNumList[0]` holding
+  `tokenNumList[0]` tokens, the next `spotNumList[1]` `tokenNumList[1]`, and so on; and one
+  `BonusTreasureSolutionExcelConfigData` id per `TreasureMapBonusRegionExcelConfigData` row by
+  id, distinct, drawn at random, keyed by the row's `groupId` (official: more bonus spots than
+  solutions leaves the rest without one). `bonus_solution` reads the drawn row's `solution`;
+  `spot_reward` returns the group's tokens and the misc drop: for the tier whose token count
+  equals the group's, `miscDropId` when a roll in 1..=10000 is at most `miscDropProbList` of
+  that tier (official `queryGeneralRewardAddTokens`). `treasure_map_row` is the activity's
+  `TreasureMapExcelConfigData` row. Not built: regions and their unlock, the detector, fragments,
+  the mp groups (none drawn, so official's mp branch never runs), the bonus challenge, tokens as
+  currency, quests and the detail info.
+- `WINTER_CAMP` (2301, official `WinterCampActivity`, `winter_camp.rs`, `WinterCampDetailBin`).
+  At start `drop_gen_index` is a `WorldRng` draw. At start, login and each daily refresh, official
+  `tryStartNextExplore` and `tryStartNextBattle`: while the content is open and the current stage
+  is finished (stage 0 counts as finished), the next `WinterCampExploreExcelConfigData` (or
+  `WinterCampBattleExcelConfigData`) row after the current by `(priority, id)` starts once the
+  day index after start reaches its `openDay`; an explore stage starts with no drifts taken and
+  `drop_group_index = drop_gen_index % dropGroups.len()` (a row with no drop group does not
+  start). `snow_drift(config_id, drift_count)` is official `onSnowDriftInteract`'s state part:
+  refused for a drift already taken or once `drift_count` are taken; else with `remaining =
+  drift_count - taken`, `r` a `WorldRng` draw below `remaining`, and the stage drop group's ids
+  not yet given (ascending), the drop is the `r`th of them, or none past their end; it is
+  recorded, and the stage finishes when `drift_count` are taken, starting the next. The settle
+  closes the content. Not built: registering the stage bundles with 069 (official
+  `registerGroupBundle`; no seam lets this crate reach 069), the battle finish (a challenge
+  finish event), `WinterCampStageInfoChangeNotify` (no 7.2 command), races, snowmen, gifts,
+  rewards and the detail info.
+- `FIND_HILICHURL` (1505, official `FindHilichurlActivity`, `find_hilichurl.rs`,
+  `FindHilichurlDetailBin`): `finished_day_index`, 0 at start. `finish_level(group)` is official
+  `tryFinishLevel`: the next level is the activity's `FindHilichurlExcelConfigData`
+  `HiliWeiIdList` row of `FindHilichurlHiliWeiExcelConfigData` whose `dayIndex` is
+  `finished_day_index + 1` (no open day check, as official); its `groupId` must be `group`.
+  A finish raises the index and updates the conds; the cond hook answers
+  `FINISH_FIND_HILICHURL_LEVEL_EQUAL` (index equals param 1) and `_LESS` (index below it). The
+  settle closes the content, refusing later finishes. Not built: assignments, the finish event,
+  and the detail info.
+- `CRYSTAL_LINK` and `DIG` get no kind: the crystal link dungeon context comes only from
+  `CrystalLinkEnterDungeonReq` (7.2 has its command; its level and team data are not built), so
+  053 answers official's no-context -1.
+
+### Dig search targets
+
+Official `DigActivity::searching_target_map_`, runtime only: `DigTargets` (a component on the
+player, never saved), bundle id to `{group, config_id, pos, center}`. `set_target` answers
+whether it changed; `clear_searching_gadgets` is official `clearSearchingGadget` with no dig
+scanner gadget to destroy (072 builds no `DigScanner` widget). Nothing else reads them yet.
+
+Tests (`treasure_map.rs`, `winter_camp.rs`, `find_hilichurl.rs`, `dig.rs`, on the crate's
+harness): `spot_tokens_split_by_tier_over_distinct_groups`,
+`bonus_solutions_are_distinct_and_keyed_by_group`, `a_spot_rolls_its_tier_misc_drop`,
+`the_start_draws_the_tokens_and_solutions_a_spot_then_reads`,
+`the_first_stages_start_on_their_open_day`, `a_snow_drift_drop_comes_from_the_stage_group`,
+`the_last_snow_drift_finishes_the_stage_and_starts_the_next`,
+`pick_drop_skips_given_drops_and_answers_none_past_them`,
+`a_level_finishes_from_its_group_and_updates_the_conds`,
+`a_settled_find_hilichurl_refuses_its_levels`, `the_dig_target_changes_once_per_bundle`.
+In-game, on the three kind files in the crate's `INDEX.md`: scheduling each kind's 7.2 activity
+(5011, 2009, 5024) lists it and its detail reads back after a relog; nothing else is reachable.
 
 ### Hide and seek (`hide_and_seek.rs`, agent, 053 batch 14)
 
@@ -1456,11 +1591,13 @@ settled.
 | `NewActivityScoreRewardExcelConfigData` | present, named | score rewards |
 | `NewActivityScoreLimitExcelConfigData` | present; the limit field is obfuscated | no limit applied until mapped |
 | `NewActivityPushTipsConfigData` | present, 226 rows; `pushTipsId` and `activityId` named | push tips, `push_tips::record` |
-| `TreasureSeelieRegionExcelConfigData` | present, 6 rows; `chestGroupId` scrambled (`BCOAHGHJBDM`) | 053's `GetTreasureSeelieDayByGroupId` |
+| `TreasureSeelieRegionExcelConfigData` | present, 6 rows, all schedule 5091001; `chestGroupId` scrambled (`BCOAHGHJBDM`) | 053's `GetTreasureSeelieDayByGroupId`, the treasure seelie kind's region groups |
+| `ActivitySummerTimeFloatSignalExcelConfigData` | present, 60 rows, named (`Id`, `groupId`) | the summer time kind's groups |
 | `EffigyChallenge`, `EffigyDifficulty`, `EffigyLimitingCondition` excel | present, 7, 28 and 134 rows, named | `start_effigy` and the effigy reads |
 | `EffigyChallengeV2`, `EffigyChallengeV2Difficulty` excel | present, 4 and 4 rows; the overall table's highest difficulty is scrambled (`OMJKCLDNLGK`) | `start_effigy_v2`; the highest difficulty is the largest difficulty row id (4, the overall row's value) |
 | `ChannellerSlabLoopDungeon`, `ChannellerSlabLoopDungeonDifficulty`, `ChannellerSlabLoopDungeonCondition` excel | present, 7, 12 and 85 rows; difficulty rows only for loop dungeons 5 to 7 | `start_slab_loop`, `slab_loop_limit_time` |
-| `ChannellerSlabLevel`, `ChannellerSlabDungeon` excel | present, 9 camps and 3 one-off dungeons | `slab_camp_reward` |
+| `ChannellerSlabLevel`, `ChannellerSlabDungeon` excel | present, 9 camps (3 stages of one round) and 3 one-off dungeons | `slab_camp_reward`, the slab kind's camp groups |
+| `ChannellerSlabChapterExcelConfigData` | present, 4 rows, named (`chapterId`, `openDay`) | the slab kind's stage open day |
 | `ExhibitionListExcelConfigData` | present, 84 rows | not read; its `id`/`seriesID` pairs give `exhibition.rs`'s series rule |
 | `ExpeditionChallengeExcelConfigData` | present, 7 rows, named (`id`, `groupId`, `unlockTime`, `rewardId`) | the expedition kind's daily challenges |
 | `ActivityVintagePresentExcelConfigData` | present, 24 rows, named (`presentId`, `openOrder`, `openDay`, `groupIdList`, `rewardId`) | the vintage kind's presents |
@@ -1628,7 +1765,10 @@ Unit tests:
   `registering_a_type_twice_is_a_build_error` (with 022's builder).
 - `watcher.rs`: `claiming_an_unfinished_watcher_fails_with_not_finished`,
   `claiming_twice_fails_with_reward_taken`, `an_auto_grant_watcher_is_claimed_when_it_finishes`,
-  `progress_of_a_watcher_outside_any_open_activity_is_ignored`.
+  `progress_of_a_watcher_outside_any_open_activity_is_ignored`,
+  `an_accumulable_exhibition_write_steps_its_watcher_by_what_it_added`,
+  `a_replaceable_exhibition_watcher_counts_each_crossing_of_its_value`,
+  `an_accumulable_watcher_added_late_starts_from_the_value_already_held`.
 - `score.rs`: `take_all_grants_every_reached_row_in_id_order`,
   `a_score_reward_above_the_score_is_not_claimable`.
 - `lifecycle.rs` for lent avatars: `settling_a_lending_kind_removes_its_mirrors`,
@@ -1655,6 +1795,9 @@ entry, set through admin):
   lists it with its begin and end dates and opens without hanging.
 - [ ] **In-game:** schedule an activity with watchers, complete one watcher's goal and claim it in
   the events menu; the reward items appear in the bag and the claim button turns to claimed.
+- [ ] **In-game:** waits on `079#exhibition-keys-series-and-displays` recovering the key of a
+  watched id: schedule activity 2014 and play the 2.8 summer group that writes exhibition
+  11401101; watcher 12014001 (`EXHIBITION_ACCUMULABLE_VALUE`) shows finished without a relog.
 - [ ] **In-game:** with the events menu open, set the scheduled activity's end one minute ahead;
   after it passes the activity shows as ended without relogging.
 - [ ] **In-game:** open the bonus page from the menu; it shows nothing to claim and the client
@@ -1750,6 +1893,8 @@ entry, set through admin):
 - [x] `exhibition.rs` with `Exhibitions`, the recovered key and series constants,
   `PendingExhibition` and the `feature-activity/exhibitions` part, as designed under
   "Exhibitions"; tests first.
+  - [x] The exhibition watcher triggers from `watcher.rs`, as designed under "Exhibitions";
+    tests first.
 - [x] `expedition.rs`, the first `KINDS` entry, with the `on_login` and `on_daily_refresh`
   hooks, as designed under "Expedition challenges"; 017's challenge rows; tests first.
   - [ ] The expedition paths, assists and their requests; still stubbed. Client recovery:
@@ -1764,12 +1909,21 @@ entry, set through admin):
   tests first.
   - [ ] Cultivation, renaming, the training runtime, round settle and snapshots; stubbed until
     their command ids are recovered from the 7.2 client (client recovery under "Fungus fighter").
+- [ ] `treasure_seelie.rs`, `channeller_slab.rs` and `summer_time.rs`, three `KINDS` entries, as
+  designed under "Treasure seelie regions, slab camps and summer time groups"; 017's region,
+  camp, chapter and float signal fields; tests first.
+  - [ ] The slab camp rotation once the camp reward gadget can be taken
+    (`TakeGeneralRewardEvent`).
 - [ ] Group link bundles (069's `group_link`): each kind registering its own bundles from its
   excel (official `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE` and per-kind classes), and the
   `GROUP_BUNDLE_FINISHED` cond reading 069's finished sets through the game seam.
 - [ ] The roguelike dungeon and rogue diary kinds, as described under "Roguelike dungeon and
   rogue diary": the first waits on `079#roguelike-dungeon-weights`, the second on the 7.2
   command ids of its start requests and its round room pool fields.
+- [ ] The treasure map, winter camp and find hilichurl kinds past their reduced state ("Treasure
+  map, winter camp and find hilichurl kinds"), and a seam for a kind to register its group link
+  bundles with 069.
+- [ ] The crystal link entry (`CrystalLinkEnterDungeonReq`) and its dungeon context.
 
 ## Open questions
 
@@ -1951,6 +2105,13 @@ None.
 - [11-22-2026] (10:50:48) Built `hide_and_seek.rs` on `feat/script-hide-and-seek-bindings` as designed. Its
   tests were written alongside the code (no compile slot for a failing run first). Not run
   in-game.
+- [11-22-2026] (17:00:36) Designed and built "Treasure seelie regions, slab camps and summer time
+  groups" on `feat/feature-activity-world-group-kinds`: three `KINDS` entries that register their
+  `dynamic_load` groups while the activity is open, client days and tables standing in for
+  official's server-only execs (`079#activity-group-loading-execs`). Agent picks: the slab stage
+  opens on its chapter's `openDay`, the summer time kind loads only the float signal groups, and
+  the slab camp rotation waits on the reward gadget take. Tests written with the code, not yet
+  compiled or seen failing; in-game checks recorded, none run.
 - [11-22-2026] (17:42:19) On `feat/player-core-team-override-stack`: the settle pop of
   `OverrideSource::Activity` is superseded. Official 3.4 lends mirrors as the scene's team (mist
   trial and team chain through `Player::initEnterSceneAvatar`'s dungeon list, the rogue through
@@ -1962,6 +2123,13 @@ None.
   `activity.rs` task, 018's overlay and name map rows, 036's and 035's `Activity` entry,
   022's `activity_kind`, built). The expedition paths line now records its client recovery: none
   of its four requests has a 7.2 command id.
+- [11-22-2026] (12:11:36) Designed the reduced treasure map, winter camp and find hilichurl kinds
+  and the dig search targets for 053's batch 21.
+- [11-22-2026] (19:50:00) On `feat/feature-activity-watcher-triggers`: the exhibition watcher
+  triggers are designed under "Exhibitions" and built in `watcher.rs`; every landed write reports
+  `EXHIBITION_ACCUMULABLE_VALUE` or `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`, the first
+  refreshing on add. No 7.2 watcher reads a recovered key's id yet, so the in-game item waits on
+  `079#exhibition-keys-series-and-displays`.
 - [11-22-2026] (21:43:58) Human answer: a schedule missing from the operator calendar counts as
   ended for `ACTIVITY_END`, not official (official's excel never lacked a row). Designed and written
   as `ActivityCalendar::schedule_ended`, with tests `a_schedule_has_ended_from_its_end_on` and

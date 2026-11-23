@@ -855,7 +855,7 @@ mod tests {
     use crate::basic::props::{PlayerProp, level, prop, set_prop};
     use crate::basic::resin::ResinRules;
     use crate::basic::testing::{
-        AETHER, AQUILA_FAVONIA, CHAIR, CONSTELLATION, COSTUME_ITEM, DULL_BLADE, Harness,
+        AETHER, AQUILA_FAVONIA, BOOK, CHAIR, CONSTELLATION, COSTUME_ITEM, DULL_BLADE, Harness,
         ITEM_PICTURE, LEVEL_5_CARD, LUMINE, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD,
         OTHER_COSTUME, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, SWORD_SKIN, TALENT_MATERIAL_ITEM,
         UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
@@ -1732,6 +1732,25 @@ mod tests {
         assert_eq!(obtained(&report)[0], (TALENT_MATERIAL_ITEM, 3));
         assert_eq!(count(&harness.world, player, TALENT_MATERIAL_ITEM), 0);
         assert_eq!(count(&harness.world, player, CONSTELLATION), 3);
+    }
+
+    #[test]
+    fn a_book_is_used_on_gain_up_to_its_stack_limit_and_not_stored() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        assert_eq!(strict(&mut harness, &items(&[(BOOK, 6)])), Ok(()));
+
+        let report = give(&mut harness, &[(BOOK, 6)]);
+        harness.settle();
+
+        assert_eq!(obtained(&report), [(BOOK, 5)]);
+        assert_eq!(report.lost, items(&[(BOOK, 1)]));
+        assert_eq!(count(&harness.world, player, BOOK), 0);
+        let used = PlayerEventKind::ItemUsed {
+            item: BOOK,
+            count: 5,
+        };
+        assert!(harness.events().contains(&used));
     }
 
     fn give_card(harness: &mut Harness, card: ItemId) -> GrantReport {

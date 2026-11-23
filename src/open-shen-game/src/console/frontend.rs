@@ -328,6 +328,15 @@ fn not_a_uid(word: &str) -> ArgError {
     }
 }
 
+/// Nodes another plan's code checks, not a command's; `help` lists the ones the caller holds.
+const OTHER_NODES: &[(&str, &str)] = &[
+    #[cfg(feature = "feature-widget")]
+    (
+        open_shen_feature_widget::cooldown::IGNORE_CD_NODE,
+        "a quick use may skip the widget cooldown",
+    ),
+];
+
 /// `help`: every command the caller may run, or one command's usage.
 fn help(registry: &CommandRegistry, input: &LineInput<'_>, args: &[String]) -> LineResult {
     let allowed =
@@ -349,6 +358,15 @@ fn help(registry: &CommandRegistry, input: &LineInput<'_>, args: &[String]) -> L
         if registry.get(&info.name).is_none() && allowed(&info.node) {
             lines.push(info.usage.clone());
         }
+    }
+    let held: Vec<String> = OTHER_NODES
+        .iter()
+        .filter(|(node, _)| allowed(node))
+        .map(|(node, summary)| format!("{node}  {summary}"))
+        .collect();
+    if !held.is_empty() {
+        lines.push("other nodes:".to_owned());
+        lines.extend(held);
     }
 
     LineResult::Reply(lines)
@@ -765,6 +783,22 @@ mod tests {
             panic!("help replies");
         };
         assert!(lines.iter().any(|line| line.starts_with("snow <seconds>")));
+    }
+
+    #[cfg(feature = "feature-widget")]
+    #[test]
+    fn help_lists_the_other_nodes_the_caller_holds() {
+        let LineResult::Reply(console) = as_console("help") else {
+            panic!("help replies");
+        };
+        let LineResult::Reply(player) = as_me("command.give", "help") else {
+            panic!("help replies");
+        };
+
+        let at = console.iter().position(|line| line == "other nodes:");
+        let node = at.map(|at| console[at + 1].as_str());
+        assert!(node.is_some_and(|node| node.starts_with("testing.widget.ignore_cd  ")));
+        assert!(!player.iter().any(|line| line == "other nodes:"));
     }
 
     #[test]

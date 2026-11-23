@@ -9,11 +9,13 @@ use crate::arrangement::{
     BlockArrangement, CustomSuite, DotPattern, Furniture, FurnitureGroup, FurnitureSuite,
     PlacedAnimal, PlacedField, PlacedNpc, Pose, SceneArrangement,
 };
-use crate::frames::HomePictureFrames;
+use crate::custom_tree::TreeNode;
+use crate::frames::{CustomFurniture, HomeCustomFurniture, HomePictureFrames};
 use crate::module::{HomeModules, ModuleState};
 use crate::plant::{Field, HomeFields, SubField};
 use crate::proto::{
-    HomeAnimalBin, HomeBasicCompBin, HomeBlockBin, HomeCustomSuiteBin, HomeDjinnSpotBin,
+    HomeAnimalBin, HomeBasicCompBin, HomeBlockBin, HomeCustomFurnitureBin,
+    HomeCustomFurnitureCompBin, HomeCustomNodeBin, HomeCustomSuiteBin, HomeDjinnSpotBin,
     HomeDotPatternBin, HomeFieldBin, HomeFurnitureBin, HomeFurnitureGroupBin,
     HomeLimitedShopCompBin, HomeModuleBin, HomeNpcBin, HomePictureFrameBin,
     HomePictureFrameCompBin, HomePlantCompBin, HomePlantFieldBin, HomePlantSubFieldBin,
@@ -76,7 +78,24 @@ pub const PICTURE_FRAME: PersistEntry = PersistEntry {
     load: load_frames,
 };
 
-pub const ENTRIES: [PersistEntry; 5] = [BASIC, SCENE, PLANT, LIMITED_SHOP, PICTURE_FRAME];
+pub const CUSTOM_FURNITURE: PersistEntry = PersistEntry {
+    tag: "world-home/custom-furniture",
+    scope: PersistScope::Home,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<HomeCustomFurniture>(cx),
+    save: save_custom,
+    load: load_custom,
+};
+
+pub const ENTRIES: [PersistEntry; 6] = [
+    BASIC,
+    SCENE,
+    PLANT,
+    LIMITED_SHOP,
+    PICTURE_FRAME,
+    CUSTOM_FURNITURE,
+];
 
 fn save_basic(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let root = cx.root();
@@ -307,6 +326,73 @@ fn load_frames(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         .entity_mut(root)
         .insert(HomePictureFrames(frames));
     Ok(())
+}
+
+fn save_custom(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let custom = cx
+        .root()
+        .get::<HomeCustomFurniture>()
+        .cloned()
+        .unwrap_or_default();
+    let pieces = custom
+        .0
+        .iter()
+        .map(|(&(module_id, guid), piece)| HomeCustomFurnitureBin {
+            module_id,
+            scene_id: piece.scene_id.0,
+            guid,
+            furniture_id: piece.furniture_id.0,
+            nodes: piece.nodes.iter().map(node_to_bin).collect(),
+            ..HomeCustomFurnitureBin::default()
+        })
+        .collect();
+    HomeCustomFurnitureCompBin {
+        pieces,
+        ..HomeCustomFurnitureCompBin::default()
+    }
+    .encode(out);
+    Ok(())
+}
+
+/// Parts stay empty here; `restore_home` rechecks each tree against the pack.
+fn load_custom(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let bin = HomeCustomFurnitureCompBin::decode(bytes)?;
+    let pieces = bin
+        .pieces
+        .into_iter()
+        .map(|piece| {
+            let custom = CustomFurniture {
+                scene_id: SceneId(piece.scene_id),
+                furniture_id: ItemId(piece.furniture_id),
+                nodes: piece.nodes.into_iter().map(node_from_bin).collect(),
+                ..CustomFurniture::default()
+            };
+            ((piece.module_id, piece.guid), custom)
+        })
+        .collect();
+    cx.world()
+        .entity_mut(root)
+        .insert(HomeCustomFurniture(pieces));
+
+    Ok(())
+}
+
+fn node_to_bin(node: &TreeNode) -> HomeCustomNodeBin {
+    HomeCustomNodeBin {
+        parent_index: node.parent_index,
+        config_id: node.config_id,
+        slot_identifier: node.slot.clone(),
+        ..HomeCustomNodeBin::default()
+    }
+}
+
+fn node_from_bin(node: HomeCustomNodeBin) -> TreeNode {
+    TreeNode {
+        parent_index: node.parent_index,
+        config_id: node.config_id,
+        slot: node.slot_identifier,
+    }
 }
 
 fn modules_to_bin(modules: &HomeModules) -> HomeSceneCompBin {
@@ -714,6 +800,17 @@ mod tests {
         };
         entity.insert(shop);
         entity.insert(HomePictureFrames(BTreeMap::from([((1, EXTERIOR, 10), 3)])));
+        let pot = CustomFurniture {
+            scene_id: EXTERIOR,
+            furniture_id: ItemId(373701),
+            nodes: vec![TreeNode {
+                parent_index: -1,
+                config_id: 373702,
+                slot: "Base".to_owned(),
+            }],
+            ..CustomFurniture::default()
+        };
+        entity.insert(HomeCustomFurniture(BTreeMap::from([((1, 20), pot)])));
         mark_dirty(&mut world, root);
         let saved = snapshot(&mut world, registry.persist(), root)
             .unwrap()
@@ -744,6 +841,10 @@ mod tests {
         assert_eq!(
             after.get::<HomePictureFrames>(),
             before.get::<HomePictureFrames>()
+        );
+        assert_eq!(
+            after.get::<HomeCustomFurniture>(),
+            before.get::<HomeCustomFurniture>()
         );
     }
 }

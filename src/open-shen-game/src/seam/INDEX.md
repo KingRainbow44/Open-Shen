@@ -67,14 +67,18 @@ and info hooks, and the moderation callout.
     the party switches to trial avatar 10000020 alone, and the earlier two leave the party list.
   - [x] **In-game:** leave dungeon 5311 from its exit; back in the world the party is your own
     team again and the trial avatars are gone from the character list.
+- `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
+  learned recipe `WorldReads`.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler (first official's
   `NOT_IN_SELF_SCENE` without a scene and `FAIL` for a dungeon without a row, then world-dungeon's
   `entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene and own
-  quests) and the `EnterDungeon`
+  quests, its roster leg from player-core's `dungeon_records::roster_dungeons`) and the `EnterDungeon`
   intent executor (player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
   on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, world-dungeon's
   candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a
-  candidate team whole and then disbanded; `team.rs`'s `may_enter` hook refuses each member's
+  candidate team whole and then disbanded, each member on its way in locked to its
+  `chosen_avatars` through player-core's quest team lock (a held quest lock is kept) until its
+  `DungeonLeft`; `team.rs`'s `may_enter` hook refuses each member's
   transfer), `enter_activity_dungeon` (with feature-activity: that entry, then the start's
   `ActivityDungeon` and `SceneReviseLevel` on the new scene; with world-play too, a char
   amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to
@@ -94,11 +98,16 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** Quest 306: enter dungeon 1001 from `tp 2137 212 -1170 3`, destroy the wind
     core, finish Amber's talk 30610; the dungeon settles and returns the player to scene 3,
     finishing 30604.
+  - [ ] **In-game:** at adventure rank 35 or above, from the 2026-11-30 reset (roster 1's first
+    pool), `tp 609 228 1755 3`, press F at the weekly trial entrance (scene 3 point 271) and
+    enter 110; it loads. During the empty pools (the weeks of 2026-11-16 and 2026-11-23) the
+    entry is refused with `NOT_FOUND_CONFIG`.
 - `dungeon_entry.rs`: The `DungeonEntryInfoReq` handler (official `onDungeonEntryInfoReq`): a
   third request within a second is `FREQUENT`, scene 0 is the main scene, and these and a scene
   not live carry no `point_id`; world-dungeon's `entry::entrance_list` (the owner's unfinished
   quests by start time, daily domains by player-core's `dungeon_records::week_day`) with
-  player-core's `dungeon_records::entry_info`, both from the world owner. The
+  player-core's `dungeon_records::entry_info`, both from the world owner, and the roster pools
+  of player-core's `dungeon_records::roster_dungeons` at the wall clock. The
   `GetDailyDungeonEntryInfoReq`
   handler (official `onGetDailyDungeonEntryInfoReq`): world-scene's `BIG_WORLD_MAIN_SCENE` from
   any world, the home included; world-dungeon's `entry::daily_entrances` with the requester's
@@ -118,6 +127,9 @@ and info hooks, and the moderation callout.
     their rewards for today.
   - [ ] **In-game:** in the Serenitea Pot, open the Adventurer's Handbook, Domains tab; the same
     domains list as in Teyvat.
+  - [ ] **In-game:** from the 2026-11-30 reset (roster 1's first pool), `tp 609 228 1755 3` and
+    press F at the weekly trial entrance (scene 3 point 271); the panel lists 110 to 113. During
+    the empty pools (the weeks of 2026-11-16 and 2026-11-23) it lists nothing.
 - `equip.rs`: The `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq` handlers: official
   `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`) and `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`),
   then player-core's `equip`, and `upgrade_in_order` (the 3.4 pair when its count is set, then
@@ -134,13 +146,31 @@ and info hooks, and the moderation callout.
     `AvatarUpgradeRsp` has no fight prop maps.
   - [x] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
     match the new level and the worn equipment.
-- `exploration.rs`: Explore points from `ChestOpened` and `Gathered`, `GetInvestigationMonsterReq`,
-  and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads` (`can_register_groups`) wiring;
+- `exploration.rs`: Explore points from `ChestOpened`, `Gathered`, temple `GadgetInteracted` and
+  items obtained in an owned domain, `GetInvestigationMonsterReq` (with a loaded group's next
+  refresh), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,
+  the `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`: in the owner's
+  world, each gadget of the old id in a loaded group of the city removed and made again from its
+  config), and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads`
+  (`can_register_groups`) wiring;
   with player-quest, `CityLevelChanged` and `AranaraStateChanged` as quest triggers, the
   `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`; the
   `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
   unregistering the settled activity's group link bundles; `PlayerJoinedWorld` sends the guest
-  the host's `GroupLinkAllNotify`.
+  the host's `WorldAllRoutineTypeNotify` and `GroupLinkAllNotify`, the owner's first
+  `SceneInitFinished` the former; `HuntingReads` and the hunting and routine feeds from
+  `MonsterDied`, `Gathered`, `ChallengeFinished` and quest gadget `GadgetInteracted`
+  (`finishes_clue`).
+  - [ ] **In-game:** run `openstate 1406 1`, `give 107010 70`, `tp 1291 300 -1049 3`, `quest
+    accept 7014118 --force` and `quest finish 7014118`, then offer to the Frostbearing Tree up to
+    level 8 (its `OPEN_ROUTINE`); `relog`; the routine markers show on the Dragonspine map, and
+    a second account joining in co-op sees them too.
+  - [ ] **In-game:** with the snow mountain routines open, defeat a kill routine's monsters and
+    finish a gather routine's gathering; each routine finishes and pays its reward once.
+  - [ ] **In-game:** once `TakeHuntingOfferReq` has a 7.2 cmd id, take a bounty and walk into its
+    region; defeating the clue monster, gathering the clue or using the clue gadget moves the
+    chase on, a second monster of a clue group does not, and the bounty monster's death completes
+    the bounty.
   - [ ] **In-game:** with bundle 20160112 registered on the host (see `console/INDEX.md`'s
     `grouplink`), have a second account join the host's world in co-op; the guest's map shows
     the camp mark near `tp 2031 230 -686 3` (scene 3) before the bundle changes.
@@ -151,6 +181,18 @@ and info hooks, and the moderation callout.
     it on the map.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
     exploration progress rose.
+  - [ ] **In-game:** raise the Mondstadt statue from level 1 to 2 while standing at it; nothing
+    around it disappears or flickers, and the server log's debug line for the
+    `CityActionRequested` names 0 gadgets of the old id (no 7.2 script places 70220012).
+  - [ ] **In-game:** `tp 1589 280 -1510 3` and interact with the temple gadget there (group
+    133001328, config 328001, interact 2); Mondstadt's exploration progress rises once, and a
+    relog then a second interact adds nothing.
+  - [ ] **In-game:** enter dungeon 1003 (the one 7.2 `DungeonMapAreaExcelConfigData` row) and run
+    `give 107001 1` inside; after leaving, Mondstadt's exploration progress for area 2 rose.
+  - [ ] **In-game:** in the handbook's Enemies tab, track a Hilichurl camp's enemy and kill the
+    marked monster; the map marker moves to the next live place of that enemy, or goes away.
+  - [ ] **In-game:** kill a tracked world boss, then reopen the handbook's Enemies tab; it shows
+    the boss as defeated with its respawn time.
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
   scene, dungeon, world mp mode), feature-match's `MatchFacts` (the big world's owner, none in a
   home, the players host first then by uid, in a dungeon) and `FieldAvatars`, rewritten for every
@@ -230,13 +272,20 @@ and info hooks, and the moderation callout.
 - `home_world.rs`: Home requests run in the home world with the requester's player side:
   `HomeUpdateArrangementInfoReq` (052's `check_update` with the owner's furniture, avatars,
   suites and open state, then `apply`), `HomeChangeModuleReq`, `HomePlantSeedReq` (the seeds as
-  a cost), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies),
+  a cost), `HomeEditCustomFurnitureReq` (052's check, then its repair with the owner's item
+  counts), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies),
   `HomeLimitedShopGoodsListReq` and `HomeLimitedShopBuyGoodsReq` (watcher
   `HomeLimitedShopBuy` for a buy in another's home); 052's `HomeBasicInfoNotify` and the comfort
   notify on a player's first home scene of the world (the owner's home open state and
   `OwnerFacts` applied first) and after a room change. `OwnerFacts`, `owner_facts` and
   `apply_owner_facts`: unlocks, friend option and nickname, and for a home without a realm the
-  owner's current realm (else the first) at its trust rank, from the default save.
+  owner's current realm (else the first) at its trust rank, from the default save. After a
+  successful save or realm change, `LayoutSaved` queues behind 052's facts and calls 075's
+  `snapshot::on_layout`; the owner's first home scene reports 075's `self_home_entered`, and each
+  entry into any home's room, a friend's included, its `home_room_entered`.
+  - [ ] **In-game:** in your realm, place a companion and save, then change the realm layout
+    from the Tubby menu; achievement 81079 (`HOME_AVATAR_IN_COUNT`) completes on the save, and
+    the change is answered with the new realm loading.
   - [ ] **In-game:** with A's home set to "allow friends directly", A enters A's realm once and
     leaves, then within ten minutes friend B visits it with A offline; B's client names the
     realm after A's nickname, not a blank owner.
@@ -251,6 +300,20 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** blocked on recovering the 7.2 ids of `HomeSceneInitFinishReq`,
     `HomePlantSeedReq` and `HomeLimitedShopGoodsListReq`: enter the realm, sow a field and open
     the merchant's goods; the loading finishes, the seeds are taken and the goods list.
+- `hunting.rs`: With feature-exploration and world-gadget, the bounty glue: the
+  `HuntingAbilityGroup` executor (world-ability's none filter), `NotifyHuntingFinal` as
+  `EVENT_HUNTING_FINISH_FINAL` to the loaded final group, and `PlayerJoinedWorld` to
+  `hunting::on_guest_entered`.
+  - [ ] **In-game:** blocked until the bounty cmd ids are in the 7.2 schema and the seam feeds
+    the chase. Take a Mondstadt bounty whose row has an `abilityGroup` (10001 has
+    `AbilityGroup_Reputation_Hunting_BowVulnerable`); the current avatar gains that group's
+    ability (`ReputationAbility_Hunting_BowVulnerable`) and loses it once the reward is claimed.
+  - [ ] **In-game:** blocked as above. Take the Inazuma bounty 33009 and defeat it in final group
+    133212187 (`tp -3517 202 -2790 3`); the group's `IS_BOSS_DEAD` turns 1 and its suite 6
+    entities disappear.
+  - [ ] **In-game:** blocked as above. In co-op, the host takes such a bounty and walks into its
+    region; a guest already there and one joining afterwards both gain the group's ability, and
+    both lose it when the bounty is defeated.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
   `RuntimeEnv::audits`), `RequestSave` (save's `request_save`), `TransferPlayer` (`map_dest`,
   `map_reason`, then world-scene's `begin_transfer`), and on an avatar by guid world-combat's
@@ -362,14 +425,16 @@ and info hooks, and the moderation callout.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
   scripts hold a group (`group_scene`, shared with the exploration seam), the current avatar on scene, a group in reach, the current dungeon, a
-  scene dummy point's position), `EnteredScene` (a dungeon scene's also as `EnterDungeon`),
+  scene dummy point's position), `EnteredScene` (a dungeon scene's also as `EnterDungeon`; the
+  owner's own home world scene as `Entered::MyHomeWorld`),
   `DungeonSettled` (`FinishDungeon` or `FailDungeon` per player), `SkillSucceeded` (not the
   caster's normal attack) and `AvatarSkillStarted` (the owner) as `Skill`,
   `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
   `GadgetInteracted` of a quest gadget (`InteractGadget` to its user), `GadgetStateChanged`, `GroupMonstersCleared`,
-  `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner) as `QuestTrigger`s,
+  `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner), and with world-play
+  `SealBattleEnded` (`SealBattle` to the battle's starter) as `QuestTrigger`s,
   `MonsterDied`, `GadgetDied`, `ChestOpened` and a successful `ChallengeFinished` as daily task
   events to the owner, the scene range intents to world-scene, and `raise` for the other seam
   files.
@@ -500,7 +565,13 @@ and info hooks, and the moderation callout.
   city levels too), `GetMapAreaReq` from
   player-core's `map_areas` of the world owner, and player-core's `notify_all_marks` on each
   `SceneInitFinished` (official `playerEnterScene`, login and same-scene teleports included);
-  `map_dest` and `map_reason` from player-core's transfer types to world-scene's.
+  `map_dest` and `map_reason` from player-core's transfer types to world-scene's. With
+  world-gadget, `CreateVehicleReq` (official `onCreateVehicleReq`: the point unlocked on the world
+  owner's record, else `VEHICLE_POINT_NOT_UNLOCK`, then the point's config and world-gadget's
+  `create_player_vehicle`; no distance or cooldown check, their const slots are unrecovered).
+  - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
+    summon a Waverider; the client shows the not-unlocked refusal. Unlock it and summon again; the
+    boat appears.
   - [ ] **In-game:** add a custom map pin, relog, then open the map; the pin is still there
     without adding it again, and it still shows after teleporting into a domain and back out.
   - [ ] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin
@@ -564,9 +635,12 @@ and info hooks, and the moderation callout.
   `SurrenderTowerLevel` executors, `TowerEnterFailed` to
   070's `on_enter_failed` (the team stays locked for a level still live), the unlock on
   `DungeonLeft`, and `settle_detail`: 070's `TowerSettle` from
-  `DungeonSettled` and 050's `tower::outcome`, its `TowerLevelEndNotify` in
-  `DungeonSettleNotify.tower_level_end_notify`. In-game checks are on world-dungeon's and
-  feature-tower's indexes.
+  `DungeonSettled` and 050's `tower::outcome` with the team's values read at settle, its
+  `TowerLevelEndNotify` in `DungeonSettleNotify.tower_level_end_notify`. Mirror avatars as
+  state: an entry keeps the real HP and energy in 070's `OverworldAvatars` and puts the run's
+  level start values on (revive or death at 0.01 HP); `DungeonLeft`, `PlayerPhase::Leaving` and
+  any arrival outside a tower level put the kept values back. In-game checks are on
+  world-dungeon's and feature-tower's indexes.
   - [ ] **In-game:** pick two teams for floor 9 and enter chamber 1; the first team is on the
     field, and quitting the Abyss gives back the normal party.
   - [ ] **In-game:** press enter on a chamber twice in quick succession; the chamber loads once,
@@ -575,14 +649,19 @@ and info hooks, and the moderation callout.
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
 - `watcher.rs`: Routes into player-watcher's `feed`: a finished quest or parent quest, a monster
   death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it, a
-  scene entry (dungeon or not), and an avatar death to a monster or a gadget it owns, as the
-  monster's creature describe id.
+  scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
+  monster's creature describe id, and with world-play a `GallerySettled` on `TimeUp` as
+  `GalleryTimeUp` for a gallery player still in the gallery's scene.
   - [ ] **In-game:** once 067 adds achievements, defeat monster 21011501 in co-op; achievement
     82055 (`BATTLE_FOR_MONSTER_DIE_OR`) progresses for both players.
   - [ ] **In-game:** once 067 adds achievements, kill one of monsters 26040101 to 26040104,
     relog, then kill the rest; achievement 82091 (`BATTLE_FOR_MONSTER_DIE_AND`) completes.
   - [ ] **In-game:** finish quest 7104409 (global row 1138, a `FINISH_QUEST_AND` watcher on it);
     tip 1138 enters the tips list with no relog.
+  - [ ] **In-game:** waits on a 7.2 activity listing one of watchers 1503201 to 1503204
+    (`BOUNCE_CONJURING_FINISH_COUNT` on gallery 7006; no 7.2 activity lists them): with it
+    scheduled, start gallery 7006 (scene 4, group 144003005) and let its 180 s run out; the
+    watcher counts one. Interrupt a second run instead; it counts nothing.
 - `widget.rs`: With feature-widget and world-gadget, `QuickUseWidgetReq`, `WidgetDoBagReq`,
   `UseWidgetCreateGadgetReq` (a bag create; official 3.4 has no handler) and `AnchorPointOpReq`:
   a non-finite location or creator location `FLOAT_ERROR`, feature-widget's player-side checks,
@@ -595,8 +674,19 @@ and info hooks, and the moderation callout.
   `WidgetGadgetDataNotify` and `WidgetGadgetDestroyNotify`, the current avatar's buff, ability
   groups, anchor transfers (reason `AnchorPoint`; the host's anchors outside a home); a paid use
   whose effect fails answers `SUCC`; a removed or expired anchor takes its gadget; anchor removal
-  needs the own world; the `ApplyWidgetEffect` executor; a player's widget gadgets go with
-  `LeftScene`. Permissions are not in the world, so `is_force_ignore_cd` is ignored.
+  needs the own world; the `ApplyWidgetEffect` executor (a team server global value goes on the
+  player's team entity in their scene); a player's widget gadgets go with `LeftScene`;
+  `AvatarSwitched` takes a quick-use attach ability group off, `TransferFinished` refreshes a
+  slotted weather wizard. A bag or quick use that went through raises the quest's `UseWidget`
+  with its material. Permissions are not in the world, so `is_force_ignore_cd` is ignored. A
+  one-off gather point detector, a camera scan and the treasure map detector go to
+  `widget/detect.rs` inside the quick use; the gather detector's answer fills the Rsp's
+  `detector_data`. Widget gadget lifetime, on timers owned by the gadget: a placed gadget dies at
+  its lasting time, a creator gadget goes when its owner's scene differs or the avatar is past
+  `distanceDestroyDistance` (every 5 s) or starts fighting within `combatDestroyDistance`
+  (`InCombat` added); anchor gadgets respawn on `TransferFinished` in the own world and go on
+  `AnchorPointsExpired`; the login burst's `WidgetGadgetAllDataNotify` after
+  `AllWidgetDataNotify`.
   - [ ] **In-game:** on uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab,
     Serenitea Pot, Place; the teapot appears in front of the avatar; walk to it and press F; the
     realm choice (or the realm) opens.
@@ -616,3 +706,28 @@ and info hooks, and the moderation callout.
     aimed and burns.
   - [ ] **In-game:** `give 220014 1`, then equip the seelie into the attach-avatar slot from the
     gadget bag; the seelie follows the active character, and unequipping it removes it.
+  - [ ] **In-game:** Place the teapot, then walk more than 80 m away from it; within 5 s the
+    teapot vanishes.
+  - [ ] **In-game:** Place the teapot, `spawn monster 21010101 1` within 40 m of it and attack;
+    when the character enters combat the teapot vanishes.
+  - [ ] **In-game:** `give 220017 1`, slot the gadget builder in quick use, use it once and wait
+    6 s; the gadget vanishes without another use.
+  - [ ] **In-game:** relog; the gate trace shows `WidgetGadgetAllDataNotify` right after
+    `AllWidgetDataNotify`.
+  - [ ] **In-game:** once the portable waypoint's kind is recovered, place one, enter a domain
+    and leave it; the waypoint gadget stands again where it was placed.
+- `widget/detect.rs`: The gather point search (official
+  `searchNeareastAvailableOneoffGatherPoint`: avatar, every point of the type got against the
+  main world scene 3, the Remote cells within `gridSearchRange`, the dead one-offs skipped, any
+  point inside `nearbyRadius` ends it, the nearest found and its centre scattered within half the
+  `hintRadius`) settled by
+  feature-widget's `apply_gather_search`; the camera scan (`FAIL`, `ENTITY_NOT_EXIST`,
+  `WIDGET_CAMERA_SCAN_ID_ERROR`, `GROUP_NOT_EXIST`, then `EVENT_USE_WIDGET_TOY_FOX_CAMERA` on the
+  target's group at once); the treasure map detector's refusal, `ACTIVITY_CLOSE` last; the world
+  owner's hint cleared on `Gathered` and `GadgetDied`.
+  - [ ] **In-game:** `give 220002 2`, slot the detector near Liyue Harbor and use it; a hint
+    circle appears on the map. Use it again after the cooldown; it is refused and the same circle
+    stays.
+  - [ ] **In-game:** gather the point the hint circle marks; the circle clears.
+  - [ ] **In-game:** once the camera's kind is recovered, scan a scannable gadget with 220036; the
+    scan quest step completes.

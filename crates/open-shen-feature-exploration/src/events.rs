@@ -78,3 +78,44 @@ pub struct RoutineFinished {
 }
 
 impl Event for RoutineFinished {}
+
+/// Official `HuntingFinishEvent` and `HuntingFailEvent`; a give-up or a new week raises neither.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HuntingSettled {
+    pub uid: Uid,
+    pub outcome: HuntingOutcome,
+}
+
+impl Event for HuntingSettled {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HuntingOutcome {
+    Finished,
+    /// The time limit only.
+    Failed,
+}
+
+/// A bounty's `abilityGroup` on or off one player's avatars, official's none filter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HuntingAbilityGroup {
+    pub uid: Uid,
+    pub ability_group: String,
+    pub change: AbilityChange,
+}
+
+impl Intent for HuntingAbilityGroup {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AbilityChange {
+    Attach,
+    Detach,
+}
+
+/// `EVENT_HUNTING_FINISH_FINAL` for the loaded final group, `param1` 1 on success, 0 on time out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotifyHuntingFinal {
+    pub group_id: GroupId,
+    pub succeeded: bool,
+}
+
+impl Intent for NotifyHuntingFinal {}

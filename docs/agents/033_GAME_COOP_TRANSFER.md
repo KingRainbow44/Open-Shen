@@ -70,7 +70,8 @@ guests (`050_WORLD_DUNGEON`).
   set; a `player_uid` target equal to the session's own uid is a `Fresh` login, since node answers
   `TARGET_OFFLINE` for a transfer to oneself. The target's `PlayerLoginRsp` reaches the client.
 - `010_INTERNAL_MESSAGES`: `GamePayload`. `011_TRANSPORT_BROKER` catalogue rows
-  `R.game.{id}.mp.apply`, `R.game.{id}.mp.apply_result`, `R.game.{id}.home.enter`; the last one's
+  `R.game.{id}.mp.apply`, `R.game.{id}.mp.apply_result`, `R.game.{id}.mp.match_join`,
+  `R.game.{id}.home.enter`; the last one's
   message is renamed `HomeEnterReq` here so it cannot be confused with the client's
   `TryEnterHomeReq` (reconcile in 011).
 - `039_WORLD_SCENE_CORE`: `set_mode(world, WorldMode::{Single, Multi})`, called here at the
@@ -97,10 +98,10 @@ guests (`050_WORLD_DUNGEON`).
   home aggregate's copy (075).
 - `071_FEATURE_MATCH` and `037_MULTI_MATCH_MP`: 071 (a leaf, which cannot name a game type)
   defines the intents `SetWorldMpMode { host }`, `PreApproveGuests { host, guests, until }` (one
-  per agreed guest of a dungeon or mp play host, and one with every other member from a formed
-  general team's first member, as official `onGeneralMatchFinishNotify`'s
-  `setEnterAllowPlayerUid`; `until = now + 360 s`) and `JoinHostWorld { uid,
-  host, match_type }`; this plan executes them (mechanism 2) with `coop::set_world_mp_mode`,
+  with every other member from a formed general team's first member, as official
+  `onGeneralMatchFinishNotify`'s `setEnterAllowPlayerUid`; `until = now + 360 s`) and
+  `JoinHostWorld { uid, host, match_type }`; this plan executes them (mechanism 2) with
+  `coop::set_world_mp_mode`,
   `coop::pre_approve(&mut World, host: Uid, guests: &[Uid], until: UnixMillis)` and
   `CoopReason::MatchJoin`. The world events `PlayerJoinedWorld
   { host, uid }` and `PlayerLeftWorld { host, uid }` are defined here; their game-side subscriber
@@ -532,20 +533,36 @@ pub fn pre_approve(world: &mut World, host: Uid, guests: &[Uid], until: UnixMill
   multiplayer and does not jump the host again.
   The matched host is not sent anywhere: the domain is entered through 050's candidate team, as
   for any co-op world.
-- `PreApproveGuests` comes once per agreed guest of a dungeon or mp play host (`until = now +
-  360 s`, the slot multi holds for that guest, 037), and once with every other member from a
-  formed general team's first member, where multi holds no slot; it is executed on the host's world by `pre_approve`, which writes
-  the `AllowedGuests` entry until `until` instead of `enter_ttl`; a refusal is logged at `warn!`
-  and the guest's admission then falls back (`RET_MP_PLAYER_NOT_ALLOW_ENTER`).
-- `JoinHostWorld` is executed on the guest's world: `guest_can_apply` without the in-flight check,
-  then 071's `join::agreed_result` (`PlayerMatchAgreedResultNotify`: `REASON_SUCC`, or
-  `REASON_SELF_MP_UNAVAILABLE` when the check refuses and the guest stays home), then
-  `leave_world(uid, Transfer(player_uid = host))` with `CoopReason::MatchJoin`. The
-  reason picks the enter reason 041 uses; admission on the host is the same `AllowedGuests` check
-  as an accepted apply. Official sends `REASON_SUCC` from the host after its own checks
-  (`onPlayerApplyEnterMpAfterMatchAgreedNotify`, `REASON_TARGET_SCENE_CANNOT_ENTER` on a refusal);
-  that host-side answer, and `PreApproveGuests` reaching the host before the guest does (multi
-  pushes `GuestAgreed` to both worlds at once), are open follow-ups for 033 and 037.
+- `PreApproveGuests` comes once with every other member from a formed general team's first
+  member (`until = now + 360 s`), where multi holds no slot; it is executed on the host's world by
+  `pre_approve`, which writes the `AllowedGuests` entry until `until` instead of `enter_ttl`; a
+  refusal is logged at `warn!` and the guest's admission then falls back
+  (`RET_MP_PLAYER_NOT_ALLOW_ENTER`). A dungeon or mp play host's agreed guest gets none: as
+  official, the host's own answer below lets it in, so no join can arrive before its allowance.
+- `JoinHostWorld` is executed on the guest's world as official `onGuestUnitAgreedResultNotify`:
+  `guest_can_apply` without the in-flight check, refused with 071's `join::agreed_result`
+  (`PlayerMatchAgreedResultNotify` `REASON_SELF_MP_UNAVAILABLE`, the guest stays home); else the
+  host's game is located (`player.locate`) and asked over `R.game.{id}.mp.match_join`
+  (`MpMatchJoinReq { guest_uid, host_uid, match_type, guest_world_level }`, 5 s), the official
+  `PlayerApplyEnterMpAfterMatchAgreedNotify`. A host not online, no world holding it there, or no
+  reply answers `REASON_TARGET_SCENE_CANNOT_ENTER` (agent: official sends nothing back then).
+- The host answers from the world holding it (`serve_match_join`, then `host_answers` on that
+  world), as official `onPlayerApplyEnterMpAfterMatchAgreedNotify`, its checks in order
+  (`host_refusal -> Result<(), HostRefusal>`): the host in its own world, in a match of the
+  request's type, the world enterable (`multi::mp::enterable`, official `checkMpSceneEnterable`),
+  allowances not filling the free slots (official `isAllowEnterPlayerFull`), the host's world
+  level not above the guest's. A refusal answers `REASON_TARGET_SCENE_CANNOT_ENTER`; a pass
+  writes the guest's `AllowedGuests` entry for `enter_ttl` (official `setEnterAllowPlayerUid`),
+  runs `set_world_mp_mode` (official `onHostUnitMatchSucc`) and answers `REASON_SUCC`. Not built:
+  the match server id check (one multi), the data version check (official config, off) and the
+  host unit removal with `MATCH_UNIT_REMOVE_OP_MP_UNAVAILABLE` on an unenterable world (multi has
+  no such remove reason; 037).
+- Back on the guest's world (`answered`): a `REASON_SUCC` for a guest `guest_can_apply` now
+  refuses turns into `REASON_SELF_MP_UNAVAILABLE`, as an agreed apply is checked again; the
+  reason goes out through `agreed_result`, and only a success moves the guest:
+  `leave_world(uid, Transfer(player_uid = host))` with `CoopReason::MatchJoin`. The reason picks
+  the enter reason 041 uses; admission on the host is the same `AllowedGuests` check as an
+  accepted apply.
 
 When a guest is admitted or leaves, 033 publishes the world's co-op entry to multi
 (`R.multi.mp.status.update` with the player count, `R.multi.mp.status.remove` when the host
@@ -564,10 +581,12 @@ leaves; fields are 037's), addressed to the multi partition that owns the host's
   all (`judge::quit_mp`):
   - Alone: official `internalQuitMpMode`, refused while a guest is still arriving
     (`isMpToSingleValid`). `set_mode(Single)`, `WorldDataNotify` with the flag at 0 to the
-    world, `PlayerQuitFromMpNotify { HOST_NO_OTHER_PLAYER }` and `ClientReconnectNotify {
-    QUIT_MP }` to the host, then `BackMyWorldRsp`. Nothing closes the session: the client
-    reconnects, its session close holds the host (031), and the login rebinds into the now
-    single-player world, whose burst carries the flag at 0 (`leave.rs` covers that relogin).
+    world, 051's `on_quit_mp_mode` stopping every gallery of the host's scene (official
+    `SceneGalleryComp::onQuitMpMode`), `PlayerQuitFromMpNotify { HOST_NO_OTHER_PLAYER }` and
+    `ClientReconnectNotify { QUIT_MP }` to the host, then `BackMyWorldRsp`. Nothing closes the
+    session: the client reconnects, its session close holds the host (031), and the login
+    rebinds into the now single-player world, whose burst carries the flag at 0 (`leave.rs`
+    covers that relogin).
   - With guests: official `checkKickAllPlayer` (`can_kick` per guest, the first refusal wins),
     then each guest is kicked as by `SceneKickPlayerReq` with `KICK_BY_HOST_LOGOUT` (the reason
     official `kickAllPlayer` passes) and the world keeps a pending quit (official
@@ -679,7 +698,8 @@ pub struct HomeClaim { pub owner: Uid, pub epoch: HomeEpoch, pub version: DataVe
 `directory.get_or_start(WorldKey { Home, owner })`; `decode_home` (015) and `world.run(|cx|
 restore_home(...))` (052), and insert
 `HomeClaim`. The home saves on 031's cadence as `AggregateKey::Home(owner)` with version
-`HomeClaim.version + 1`. When the home world stops (no player for the server's no-player time,
+`HomeClaim.version + 1`, and at once when 052 reports the owner's leave (`HomeOwnerLeft`,
+a dirty home only). When the home world stops (no player for the server's no-player time,
 `idle_unload` for home worlds, 030: the official `home_no_player_destroy_time`, 600 s by default,
 checked in `Home::onTimer` against `HomeWorld::getLastHasPlayerTime`), its
 `Stopping` step snapshots the home, submits the save, and after the acknowledgement publishes
@@ -903,7 +923,11 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, _reason: LeaveReason);
   `checkMyWorldEnterable`: a world that is not a big world (-1, official's scene without a player
   world), a player that does not own
   the world (-1, every guest), `OPEN_STATE_MULTIPLAYER` not open (1223), `mp_mode_available` failing
-  (1204), `NO_ENTER` (1205), a full world (1208, `MAX_WORLD_PLAYERS` present), an owner leaving for
+  (1204), `NO_ENTER` (1205), a full world (1208, `MAX_WORLD_PLAYERS` present), a player held for
+  reconnect with no session (1210, `MP_PLAYER_DISCONNECTED`: the runtime `Disconnected` marker,
+  set by `mp::on_detach` where `save` detaches the session for the hold and cleared by the rebind's
+  `Login` hook, so the owner leaves the directory at the disconnect, not when the grace ends, and
+  is listed again at the rebind), an owner leaving for
   a world someone else owns (`LeavingWorld` with the `CrossWorldTransfer` destination owner kept as
   `LeavingFor`, 1215: official's destination scene owned by someone else, so a move to the owner's
   own home keeps the listing) and a dungeon while the world is in single mode (1236). Any failure
@@ -914,8 +938,7 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, _reason: LeaveReason);
   official's edge does. A player who logs in with `NO_ENTER`
   is never listed.
 - Off, no fact on this server for them: the multistage, gallery and transfer guard blocks (1240,
-  1233, 1251), the mp block (1226), an unconnected player (1210: the world holds no session, so a
-  player held for reconnect stays listed until the grace ends), a battle with a direct type
+  1233, 1251), the mp block (1226), a battle with a direct type
   (1227), a draft (1235) and a world that forbids other players (1233,
   `isForbidOtherPlayerEnter`). 1212 (the owner missing from its own world) cannot fail here.
 
@@ -966,6 +989,8 @@ Tests: `search.rs` (`a_zero_target_uid_answers_uid_not_exist`,
 `a_held_listing_stays_up_when_an_earlier_check_fails_too`,
 `a_player_logging_in_with_no_enter_is_never_listed`,
 `a_full_world_unlists_its_host_unless_no_enter_holds_it_first`, `a_player_in_no_scene_is_unlisted`,
+`a_disconnected_owner_is_unlisted_until_it_logs_in_again`,
+`no_enter_keeps_a_disconnected_owners_listing_held`,
 `an_owner_leaving_for_another_world_is_unlisted`,
 `an_owner_leaving_for_its_own_home_stays_listed`,
 `co_op_unavailable_unlists_a_player_before_its_dungeon_counts`,
@@ -973,6 +998,7 @@ Tests: `search.rs` (`a_zero_target_uid_answers_uid_not_exist`,
 `a_player_without_co_op_unlocked_is_unlisted_until_it_unlocks`,
 `a_second_login_keeps_the_one_refresh_timer`, `a_publish_waits_for_the_one_before_it`, and on the
 in-process broker `a_logout_takes_the_player_off_the_directory`,
+`a_host_disconnect_takes_it_off_the_directory_before_the_hold_ends`,
 `a_host_entering_a_dungeon_alone_leaves_the_directory` and
 `a_guest_moving_to_the_host_leaves_the_directory`),
 multi's `mp.rs` (`the_head_picture_survives_the_bin`,
@@ -1098,8 +1124,21 @@ Unit tests:
   `set_world_mp_mode_leaves_a_multiplayer_world_alone`,
   `set_world_mp_mode_outside_the_own_world_does_nothing`,
   `a_guest_after_set_world_mp_mode_does_not_jump_the_host_again`,
-  `a_matched_guest_free_to_leave_is_told_its_join_succeeded`,
   `a_matched_guest_that_may_not_leave_is_told_its_mp_is_unavailable`,
+  `a_matched_guest_free_to_leave_asks_its_host_before_any_answer`,
+  `the_hosts_success_reaches_the_guest_before_its_move`,
+  `the_hosts_refusal_reaches_the_guest_who_stays`,
+  `a_success_for_a_guest_that_may_no_longer_leave_becomes_mp_unavailable`,
+  `a_matching_host_lets_the_guest_in_and_turns_multiplayer`,
+  `a_host_outside_its_own_world_refuses_a_matched_guest`,
+  `a_host_not_matching_or_matching_another_type_refuses`,
+  `a_host_whose_world_cannot_be_entered_refuses`,
+  `a_host_whose_allowances_fill_the_free_slots_refuses`,
+  `a_host_above_the_guests_world_level_refuses`,
+  `a_refused_matched_guest_gets_no_allowance`, and over the `Coop` harness
+  `a_matched_guest_on_another_game_joins_once_its_host_agrees`,
+  `a_matched_guest_whose_host_is_not_matching_stays_home`,
+  `a_matched_guest_whose_host_is_offline_stays_home`,
   `the_first_guest_switches_the_world_to_multi_and_jumps_the_host_in_place`,
   `the_host_is_not_jumped_while_entering_a_scene`,
   `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`,
@@ -1282,6 +1321,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [ ] `home.rs`: unloading a dropped home and its two tests. Blocked by open questions 1 and 2.
 - [x] `matchjoin.rs`: tests, then `set_world_mp_mode`, `pre_approve` and the three executors
   (with 071).
+- [x] `matchjoin.rs`: the host-side answer of a matched guest (071's report): `mp.match_join`,
+  `host_answers` and the guest's `answered`, tests seen failing first.
 - [x] Multi co-op directory publishes once 037 defines the fields.
 - [x] `search.rs` and `multi/mp.rs`: tests with `todo!()` bodies, watch them fail, implement the
   publish and the two handlers.
@@ -1298,10 +1339,12 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [x] `multi/mp.rs`: the single player scene listing condition, 1248, after `SceneRow.mp_type`;
   each test seen failing first. Built: `src/open-shen-game/src/multi/mp.rs`,
   `crates/open-shen-resources/src/excel/scene.rs`.
+- [x] `multi/mp.rs`: the unconnected listing condition, 1210, from `save`'s reconnect hold; each
+  test seen failing first. Built: `src/open-shen-game/src/multi/mp.rs`,
+  `src/open-shen-game/src/save/mod.rs`, `crates/open-shen-types/src/retcode.rs`.
 - [ ] `multi/mp.rs`: the listing conditions without a fact on this server yet: multistage 1240,
-  gallery 1233, transfer guard 1251, mp block 1226, unconnected 1210 (needs the session state on
-  `&World`, or an unlist from `save::hold`), direct battle 1227, draft 1235, world forbidding entry
-  1233.
+  gallery 1233, transfer guard 1251, mp block 1226, direct battle 1227, draft 1235, world
+  forbidding entry 1233.
 - [x] `apply.rs`: rework the `GetPlayerMpModeAvailabilityReq` (3902) handler on the availability
   `fix/game-mp-mode-available` builds. Blocked until that branch is on main. Built:
   `src/open-shen-game/src/coop/apply.rs` answers it from `availability.rs` (11-20).
@@ -1857,3 +1900,32 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `a_scene_row_reads_its_mp_type_and_defaults_without_one`,
   `a_player_in_a_single_player_scene_is_unlisted`, and with the 7.2 pack
   `the_real_pack_marks_the_bartender_room_single_player`. Not run in-game.
+- [11-22-2026] (17:29:47) The quit to single calls 051's `on_quit_mp_mode` (official
+  `onQuitMpMode`) after the mode flag notify, with the `world-play` feature. Wiring, no test.
+- [11-22-2026] (19:14:28) On `feat/world-home-rest` (052): `home_save::owner_left` saves a dirty
+  home on 052's `HomeOwnerLeft`, registered by the seam's home glue. Test
+  `the_owner_leaving_saves_a_changed_home_without_waiting_for_the_timer`. Not run in-game.
+- [11-22-2026] (23:57:39) On `fix/game-coop-matched-join-answer`, 071's report built as official
+  3.4 `onGuestUnitAgreedResultNotify` and `onPlayerApplyEnterMpAfterMatchAgreedNotify`: the
+  guest's world checks the guest, then asks the host's game over the new `R.game.{id}.mp.match_join`
+  (`MpMatchJoinReq/Rsp`); the world holding the host runs `host_refusal` (own world, in a match of
+  that type, `multi::mp::enterable`, free slots, world level), allows the guest for `enter_ttl`
+  and turns multiplayer on a pass, else answers `REASON_TARGET_SCENE_CANNOT_ENTER`; the guest
+  relays the answer and moves only on a success. A dungeon host no longer pre-approves agreed
+  guests (official has no such step), so no join can arrive before its allowance. Agent picks: a
+  host not online or not answering is `REASON_TARGET_SCENE_CANNOT_ENTER`; a success for a guest
+  that may no longer leave turns into `REASON_SELF_MP_UNAVAILABLE`. Not built: the host unit
+  removal on an unenterable world (no `MP_UNAVAILABLE` remove reason in 037), the match server id
+  and data version checks. Tests seen failing first (listed under Tests);
+  `a_matched_guest_on_another_game_joins_once_its_host_agrees` already passed against the stubs,
+  as the old executor moved the guest without asking. Not run in-game.
+- [11-22-2026] (23:48:12) Built on `feat/game-coop-unlist-held-owner`: the 1210 listing
+  condition. `save`'s `detach_and_hold` (the reconnect hold and a held abort) calls
+  `mp::on_detach`, which marks the player `Disconnected`; `enterable` refuses it with
+  `MP_PLAYER_DISCONNECTED` (1210, added to `Retcode`) after the full world check, as official
+  `checkMyWorldEnterable` orders `isConnected`, so the owner leaves the directory in the settle
+  after its disconnect instead of at the grace end. The rebind's `Login` hook clears the marker
+  and relists. `NO_ENTER` (1205) still holds a listing that is up. Tests seen failing first:
+  `a_disconnected_owner_is_unlisted_until_it_logs_in_again`,
+  `no_enter_keeps_a_disconnected_owners_listing_held` and, on the in-process broker,
+  `a_host_disconnect_takes_it_off_the_directory_before_the_hold_ends`. Not run in-game.

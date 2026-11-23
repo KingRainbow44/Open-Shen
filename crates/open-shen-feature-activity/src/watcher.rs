@@ -2,19 +2,41 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason};
+use open_shen_player_watcher::table::Cx;
 use open_shen_player_watcher::{
-    self as watcher, WatcherId, WatcherKind, WatcherProgressed, WatcherStatus,
+    self as watcher, Step, WatcherConfig, WatcherId, WatcherKind, WatcherProgressed, WatcherStatus,
 };
 use open_shen_proto::game::{ActionReasonType, ActivityUpdateWatcherNotify, ActivityWatcherInfo};
-use open_shen_resources::reward;
+use open_shen_resources::{WatcherTriggerType, reward};
 use open_shen_types::{ItemCount, Retcode};
 use tracing::{debug, warn};
 
 use crate::cond::update_conds;
-use crate::ids::ActivityId;
+use crate::exhibition::{self, ExhibitionChange, ExhibitionField};
+use crate::ids::{ActivityId, ExhibitionId};
 use crate::index::ActivityIndex;
 use crate::record::Activities;
 use crate::send_to;
+
+/// Official `ExhibitionAccumulableValueWatcher` is refreshable: a value held before it counts.
+pub(crate) fn install_refreshes(world: &mut World) {
+    let kind = WatcherTriggerType::ExhibitionAccumulableValue;
+    watcher::set_leaf_refresh(world, kind, accumulable_value_now);
+}
+
+/// Official `triggerExhibition*ValueIncrease`, after every write that landed.
+pub(crate) fn on_exhibition_added(world: &mut World, player: Entity, change: &ExhibitionChange) {
+    match change.field {
+        ExhibitionField::Accumulable => {
+            let kind = WatcherTriggerType::ExhibitionAccumulableValue;
+            watcher::report_with(world, player, kind, change, accumulable_value);
+        }
+        ExhibitionField::Replaceable => {
+            let kind = WatcherTriggerType::ExhibitionReplaceableValueSettleNum;
+            watcher::report_with(world, player, kind, change, replaceable_settle_num);
+        }
+    }
+}
 
 /// Progress of a watcher of an open activity goes to the client; a finished auto-grant one pays.
 pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
@@ -129,6 +151,32 @@ pub(crate) fn watcher_info(
     }
 }
 
+/// Official `ExhibitionAccumulableValueWatcher`: p0 the id, stepped by what the write added.
+fn accumulable_value(config: &WatcherConfig, change: &ExhibitionChange) -> Option<Step> {
+    let added = change.after - change.before;
+    (config.param(0) == Some(change.id.0)).then_some(Step::Add(added))
+}
+
+/// Official `refreshProgressImpl`: only a watcher with no progress takes the held value.
+fn accumulable_value_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    if cx.cur != 0 {
+        return None;
+    }
+    let id = ExhibitionId(config.param(0)?);
+    let held = exhibition::value(cx.world, cx.player, id).accumulable;
+    (held != 0).then_some(Step::Add(held))
+}
+
+/// Official `ExhibitionReplaceableValueSettleNumWatcher`: p0 the id, once per crossing of p1.
+fn replaceable_settle_num(config: &WatcherConfig, change: &ExhibitionChange) -> Option<Step> {
+    if config.param(0) != Some(change.id.0) {
+        return None;
+    }
+    let target = config.param(1)?;
+    let crossed = change.before < target && target <= change.after;
+    crossed.then_some(Step::Add(1))
+}
+
 fn send_watcher(world: &mut World, player: Entity, activity: ActivityId, id: u32) {
     let notify = ActivityUpdateWatcherNotify {
         activity_id: activity.0,
@@ -142,6 +190,18 @@ fn send_watcher(world: &mut World, player: Entity, activity: ActivityId, id: u32
 mod tests {
     use super::*;
     use crate::testing::*;
+
+    fn write(harness: &mut Harness, id: u32, field: ExhibitionField, value: u32) {
+        let player = harness.player;
+        exhibition::add(&mut harness.world, player, ExhibitionId(id), field, value);
+        harness.settle();
+    }
+
+    fn cur(harness: &Harness, watcher_id: u32) -> u32 {
+        let id = WatcherId::new(WatcherKind::Activity, watcher_id);
+        let progress = watcher::progress(&harness.world, harness.player, id);
+        progress.map_or(0, |progress| progress.cur)
+    }
 
     #[test]
     fn claiming_an_unfinished_watcher_fails_with_not_finished() {
@@ -212,5 +272,43 @@ mod tests {
             (sent[0].activity_id, info.watcher_id, info.cur_progress),
             (BANNER, WATCHER, 1)
         );
+    }
+
+    #[test]
+    fn an_accumulable_exhibition_write_steps_its_watcher_by_what_it_added() {
+        let mut harness = Harness::open(SUMMER);
+
+        write(&mut harness, SUMMER_VALUE, ExhibitionField::Accumulable, 2);
+        write(&mut harness, SUMMER_VALUE, ExhibitionField::Replaceable, 5);
+        write(&mut harness, SUMMER_RUN, ExhibitionField::Accumulable, 4);
+
+        assert_eq!(cur(&harness, SUMMER_ACCUMULATE), 2);
+    }
+
+    #[test]
+    fn a_replaceable_exhibition_watcher_counts_each_crossing_of_its_value() {
+        let mut harness = Harness::open(SUMMER);
+        let player = harness.player;
+
+        write(&mut harness, SUMMER_RUN, ExhibitionField::Replaceable, 6);
+        write(&mut harness, SUMMER_RUN, ExhibitionField::Replaceable, 4);
+        write(&mut harness, SUMMER_RUN, ExhibitionField::Replaceable, 5);
+        write(&mut harness, SUMMER_RUN, ExhibitionField::Accumulable, 20);
+        assert_eq!(cur(&harness, SUMMER_SETTLE), 1);
+
+        exhibition::clear_replaceable(&mut harness.world, player, ExhibitionId(SUMMER_RUN));
+        write(&mut harness, SUMMER_RUN, ExhibitionField::Replaceable, 12);
+
+        assert_eq!(cur(&harness, SUMMER_SETTLE), 2);
+    }
+
+    #[test]
+    fn an_accumulable_watcher_added_late_starts_from_the_value_already_held() {
+        let mut harness = Harness::new();
+        write(&mut harness, NURSERY_LEVEL, ExhibitionField::Accumulable, 3);
+
+        harness.apply_next(vec![month(1, SUMMER)]);
+
+        assert_eq!(cur(&harness, SUMMER_NURSERY), 3);
     }
 }

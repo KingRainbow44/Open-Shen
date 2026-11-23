@@ -111,15 +111,31 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/script-death-zones-bindings`).
 - [11-22-2026] (11:57:52) A dated line under the post-3.4 quest types entry: the capture that
   would recover `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`).
+- [11-22-2026] (17:00:36) The activity group loading execs entry (062,
+  `feat/feature-activity-world-group-kinds`), and a dated line under the summer time float signal
+  order entry.
 - [11-22-2026] (18:19:34) A dated line under the post-3.4 quest types entry: the mirror team
   unlocks are unrecovered too (059, `fix/player-quest-mirror-team-review`).
+- [11-22-2026] (20:13:52) A dated line under the common Lua module bodies entry: the modules
+  every Stage A gallery waits on (051, `feat/world-play-stage-a-kinds`).
 - [11-22-2026] (20:58:12) A dated line under the gacha banners entry: the Curated Grasscutter
   rows (063, `feat/feature-gacha-permanent-banners`).
 - [11-22-2026] (21:11:33) A dated line under the vision level entry: quest 390's light seals need
   `LittleRemote` to reach 3 cells, which the seed does not (040,
   `fix/world-gadget-lightlock-bullets`).
+- [11-22-2026] (21:30:20) A dated line under the quest accept data entry: the progress counters
+  the seed accepts after their producers (058 and 059,
+  `fix/player-quest-add-progress-before-accept`).
 - [11-22-2026] (21:40:00) A second dated line under the vision level entry: the `LittleRemote`
   agent pick, range 160 and width 40 (040, `fix/world-gadget-lightlock-bullets`).
+- [11-22-2026] (21:43:22) A dated line under the post-3.4 quest types entry: the 7.2 client does
+  not run the mirror team execs, and the recordings that tell their readings apart (059,
+  `feat/player-quest-mirror-avatar-team-execs`).
+- [11-22-2026] (21:47:45) A dated line under the quest accept data entry: the wrong-shape chain
+  audit and its recording moments (080, `docs/quest-accept-chain-audit`).
+- [11-22-2026] (22:47:23) The gacha banners entry follows the official 3.4 config model: prob
+  rules per item type, guarantee rules, wish and newbie configs, flash card chances (063,
+  `feat/feature-gacha-hk4e-parity`).
 
 ## Entries
 
@@ -194,6 +210,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   from the group's. One recording per module, more for each branch it takes.
 - **Recoverable:** guess only. The packets show what the module did, never the code.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-22-2026]` 051 (`feat/world-play-stage-a-kinds`): every Stage A gallery (balloon 1001,
+  1003 to 1005; fall 2001 to 2004; catch flower 6002, 6004; broken floor 6003; bullet 6005)
+  starts and scores only through `FleurFair_BalloonShoot`, `FleurFair_Parachute`, `WindFlora`,
+  `WindFlora_Laser`, `WindFlora_RecordFloorBreakable` or `BulletGame`. Record a run of each:
+  `GalleryStartNotify` (down, 21594), each score notify (`GalleryBalloonShootNotify`,
+  `GalleryFallCatchNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify`,
+  `GalleryBrokenFloorFallNotify`, 7.2 ids unmapped), and `GalleryStopNotify` (down, 20042). Each
+  score notify is one `UpdatePlayerGalleryScore`; its added score names the balloon or ball.
 
 ### Scene environment zones
 
@@ -653,6 +677,28 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `QuestListUpdateNotify` (down, 24303) that first carries the step, and the
   `PlayerPropNotify` (down, 22660) of `PROP_PLAYER_LEVEL` just before it. The missing accept
   list is now 5,952 steps in 4,389 mains.
+- [11-22-2026] the seed's chain also breaks `ADD_QUEST_PROGRESS` counters. Official delivers the
+  exec only to quests live when its queued update runs and keeps no progress for later ones
+  (058's Progress, 11-22 21:30:20), so its data must accept each counter before the steps that
+  feed it finish. In the 7.2.0 pack 1,228 producer and counter pairs, all finish execs, have the
+  counter accepted only after the producer finished: 321 counters in 195 mains. Main 398 (39805
+  and 39806, fed by 39802 to 39804) is the only one of those mains with an accept row on every
+  step; the other 194 are `NoAcceptData` already. Recoverable from one fresh account per main:
+  the `QuestListUpdateNotify` (down, 24303) that first carries the hidden counter step, and the
+  step finish it follows.
+- [11-22-2026] agent pick (058's Progress, 11-22 21:52:40): the resource pack's
+  `overlay/7.2.0/QuestAccept.json` gives 39805 and 39806 `Curated` rows waiting on 39801
+  finished, as 39802 does; not official. A recording of 398 replaces them.
+- [11-22-2026] plan 080 audit: the rows that exist are mostly the wrong shape too. 27,726 of the
+  28,227 `FanSeed` rows are the seed's order chain; 1,791 mains carry a finding, 910 of them one
+  that client data settles offline (080's rules R0 to R6, rows `Curated`), and 881 only hints.
+  Those, and every finding the rules leave open, need recordings: per main, `QuestListNotify`
+  (down, 7876) at a login before the entrance and at a relog after each step finish,
+  `QuestListUpdateNotify` (down, 24303) runs after each finish (equal `accept_time` marks
+  co-accepted steps), `QuestProgressUpdateNotify` (down, 4955), `QuestDelNotify` (down, 21564) on
+  each fail path, and the closing `NpcTalkReq` (up, 28616) or `AddQuestContentProgressReq` (up,
+  6284). 080's "Capture" has the moments and the derivation; its task C1 writes the per-main
+  recording list here.
 - [11-22-2026] plan 058: hand-authored rows not yet seen in game are now `source: Inferred`;
   `Curated` keeps rows seen working in game or confirmed by the maintainer (human). Of main
   303's rows, 30302 and 30303 stay `Curated` and the other 61 are `Inferred`; the five ascension
@@ -691,6 +737,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] `UNLOCK_MIRROR_AVATAR_TEAM` and `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` are
   unrecovered too (059, `fix/player-quest-mirror-team-review`). Record on through 6017's 601709
   and 15037's 1503716, unlocks in mains that lend no team, to see whether one is still held.
+- [11-22-2026] (21:43:22) Static analysis of the 7.2 client found no code that runs any of the
+  mirror team execs (059, `feat/player-quest-mirror-avatar-team-execs`), so only these
+  recordings settle them. Add `MirrorAvatarDataUpdateNotify` (down, 922 in the
+  maintainer-supplied 7.2 version dump) to every recording above.
+  - `UNLOCK_MIRROR_AVATAR_TEAM`, cross-main: while 6016's team lent at 601623 is still held,
+    fail a step of another running main whose fail execs hold the unlock (773 of its 833 fail
+    uses sit beside `ROLLBACK_QUEST`). Team
+    packets and `AvatarDelNotify` there mean any held team is released; none, and the team
+    leaving only at 6016's own unlock, mean a main releases only what it lent.
+  - `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`: enter 1345 through 7025 (unlock at 702511) or 7029
+    (702919), and 1349 through 7027 (702707); record `PlayerEnterSceneNotify` (down, 27748) and
+    the avatar and team packets above at entry, then the same at the unlock step and on leaving.
+    Packets at entry mean the dungeon lends the team (the `MIIDLGLEBDP` `SYNC` column, 059);
+    repeat on a plot dungeon, 1321 through 7005 (700513), for the non-mirror case.
 
 ### Random tasks and encounter quests
 
@@ -926,8 +986,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Gacha banners and pools
 
 - **Plans:** `017_RESOURCES_TABLES.md`, `018_RESOURCE_PACK.md`, `024_SDK_ENDPOINTS.md`,
-  `036_MULTI_SERVICES.md`, `063_FEATURE_GACHA.md` (`Server/GachaBanner`, `Server/GachaPool`,
-  `Server/GachaProbRule`, `Server/GachaTokenDrop`).
+  `036_MULTI_SERVICES.md`, `063_FEATURE_GACHA.md` (`Server/GachaScheduleConfig`,
+  `Server/GachaPool`, `Server/GachaProbRuleConfig`, `Server/GachaRuleConfig`,
+  `Server/GachaWishConfig`, `Server/GachaTokenDrop`).
 - **Missing:** official `GachaPoolData`, `GachaRuleData`, `GachaProbData`, `GachaNewbieData`,
   `GachaTokenDropData`, `GachaWish` and the database `t_gacha_schedule_config` and
   `t_gacha_newbie_url_config`: banners, their windows, record and probability urls, pools, pity
@@ -943,7 +1004,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `title_textmap`, `display_up4_item_list`, `display_up5_item_list`, `gacha_up_info_list`,
     `gacha_times_limit`, `gacha_sort_id` and the urls.
   - `DoGachaRsp` (down, 6373), wishing: `gacha_item_list` with `transfer_items` and
-    `token_item_list`, `wish_progress`, `wish_max_progress`.
+    `token_item_list`, `is_flash_card`, `wish_progress`, `wish_max_progress`, `ten_cost_item_num`.
   - `GachaWishRsp` (down, 25996), setting Epitomized Path.
 - **Derivation:** one `GachaInfo` per banner is a full `GachaBanner` row. The pool is every item
   id ever pulled on that banner together with the up lists; pity and rate rules come from the
@@ -952,7 +1013,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the pool and rules take thousands of pulls. Guarantee rule ids (official `gacha_rule_id`) are
   not on the wire, yet they decide which pity counters carry over: give one rule the same id on
   every banner row that shares its counter (both character event rows, every rerun of a banner
-  type), and different rules different ids.
+  type), and different rules different ids. The official 3.4 model adds what this needs per
+  table: a `GachaProbRuleConfig` row per item type, its `baseProb` from how often each item type
+  lands outside any pity (the parent's soft pity follows from the client constants), and its
+  `startGuaranteeCount` and `incGuaranteeProb` from the pull index since the last drop of that
+  item type at which a long-missing type (a five-star weapon on the standard wish) starts winning
+  more often; `GachaRuleConfig` rows from pulls that land the same item or rarity at a fixed
+  count whatever the draws (the beginner's Noelle on the 10th pull, as a `SPECIFIED_COUNT` rule);
+  `GachaWishConfig` from `wish_max_progress` in `GetGachaInfoRsp` per gacha type; the newbie
+  costs from `ten_cost_item_num` on a fresh account and after its first ten-pull; each pool
+  row's `flashCardProb` from the share of its pulls with `is_flash_card` set.
 - **Recoverable:** full for banner rows and token drops; pools and probability rules partial,
   checked against the published rates.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
@@ -976,6 +1046,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   are their `MATERIAL_AVATAR` card ids (`1036` for Chongyun), as official 3.4 `doGacha` adds the
   pool item and sends it in `gacha_item`; a capture's `gacha_item.item_id` is the pool row's id as
   it stands (063, `fix/feature-gacha-avatar-item-ids`).
+- [11-22-2026] (22:47:23) Format 2.7 reshapes the overlay to the official 3.4 config model,
+  Inferred where official held the rows in its database: `GachaProbRuleConfig` from the published
+  base rates (five-star 0.6%, four-star 5.1%, weapon wish 0.7% and 6.0%, each split evenly
+  between avatars and weapons, no item type balancing), `GachaRuleConfig` rule `1` the beginner's
+  Noelle on the 10th pull, no `GachaWishConfig` row and no `flashCardProb` (063,
+  `feat/feature-gacha-hk4e-parity`).
 
 ### Battle pass seasons
 
@@ -1576,6 +1652,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full once the two notifies' 7.2 ids are recovered from the client; until then
   unknown.
 - **Recorded:** `[11-22-2026]` plan 053, `feat/script-activity-world-event-bindings`.
+- `[11-22-2026]` 062's `SUMMER_TIME` kind now registers every float signal's group, so the 60
+  groups load and call `UnlockFloatSignal`; the order is still missing and the binding still
+  answers -1 (`#activity-group-loading-execs`).
 ### Gallery and activity ability groups
 
 - **Plans:** `044_WORLD_ABILITY_RUNTIME.md` (`open-shen-world-ability` `group.rs`, the resources
@@ -1798,3 +1877,64 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (defaults and group lists from recordings; the play config's SGV
   names and value limits guess only).
 - **Recorded:** `[11-22-2026]` plans 053 and 069, `feat/script-death-zones-bindings`.
+
+### Activity group loading execs
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `treasure_seelie.rs`,
+  `channeller_slab.rs`, `summer_time.rs`).
+- **Missing:** the `NewActivityExec` rows, and when each runs, of activity 5091
+  (`TREASURE_SEELIE`, `NEW_ACTIVITY_ACTION_OPEN_TREASURE_SEELIE_REGION` with an open day, and
+  whatever registers each region's group or its bundle 50910101 to 50910106), activities 2004 and
+  5053 (`CHANNELER_SLAB`, `NEW_ACTIVITY_ACTION_OPEN_CHANNELLER_SLAB_STAGE` and `..._CLOSE_...`
+  with a stage id) and activity 2005 (`SUMMER_TIME`, the base's
+  `NEW_ACTIVITY_ACTION_LOAD_DYNAMIC_GROUP` or `..._REGISTER_GROUP_BUNDLE` with its group list).
+  Without them a seelie region's group registers from its row's `openDay`, a slab stage's first
+  camps from its chapter's `openDay`, and the summer time kind registers every float signal's
+  group for the whole schedule while every other scene 4 event group stays unloaded (agent
+  picks).
+- **Why server-side:** official runs them from the server's activity exec table, which the 7.2
+  pack does not carry; the client only sees their effects.
+- **Packets:**
+  - `ActivityInfoNotify` (down, 3191) and `GetActivityInfoRsp` (down, 26746) on each day of a
+    schedule: `TreasureSeelieActivityDetailInfo` `region_data_list` `is_open`,
+    `ChannelerSlabActivityDetailInfo` `stage_list` `is_open` and `open_time`,
+    `SummerTimeDetailInfo` `stage_map` `is_open`.
+  - `GroupLinkChangeNotify` (down, 22695) and the login's `GroupLinkAllNotify` (down): the
+    seelie region bundles as registered.
+  - `SceneEntityAppearNotify` (down, 4469): walking each candidate group's area (scene 4's event
+    groups for 2005) under a running schedule; a group whose entities appear is loaded.
+- **Derivation:** the first day a region's or stage's `is_open` turns true is its exec's day; the
+  first day a bundle shows in the group link notifies is its registration day; the groups seen
+  appearing under 2005 are its load list. One login per day of a schedule, one walk per group.
+- **Recoverable:** partial (open days full; the summer time group list only as far as the walk
+  covers).
+- **Recorded:** `[11-22-2026]` plan 062, `feat/feature-activity-world-group-kinds`.
+
+### Hunting bounty finish type and associated group
+
+- **Plans:** `069_FEATURE_EXPLORATION.md` (`open-shen-feature-exploration` `hunting.rs`).
+- **Missing:** `HuntingMonsterExcelConfigData`'s `huntingFinishType` and
+  `associatedMonsterGroupId`, absent from all 137 7.2 rows (every row reads `NONE` and 0).
+  Official finishes a `HUNTING_FINISH_TYPE_TARGET_MONSTER` bounty on the bounty monster's death
+  and a `HUNTING_FINISH_TYPE_ALL` one once every monster of its final group is dead; `NONE`
+  never finishes. Official's final group also spawns every `HuntingClueMonster` row of
+  `associatedMonsterGroupId` beside the bounty. Without the columns the server finishes every
+  bounty on the kill (agent) and spawns the bounty alone.
+- **Why server-side:** the 7.2 client's bounty row type has a finish type field, yet every row
+  is blank, which official would never let finish: the client copy is stripped, so the values
+  live only in the server's excel.
+- **Packets:** per bounty monster config id (137), one chase to its end in its final group:
+  - `HuntingRevealFinalNotify` (down, 7247): `hunting_pair` (11) of `refresh_id` and
+    `monster_config_id`, `finished_group_id` (1); marks the chase reaching its final group.
+  - `SceneEntityAppearNotify` (down, 4469): `entity_list` (2), each monster's `config_id` and
+    `monster_id`, when the final group loads.
+  - `LifeStateChangeNotify` (down, 7450): `entity_id` (10) and `life_state` (13) as each
+    monster of the final group dies.
+  - `HuntingSuccessNotify` (down, 23514): `hunting_pair` (4), when the bounty succeeds.
+- **Derivation:** a final group whose appear list holds config ids of `HuntingClueMonster` rows
+  besides the bounty gives `associatedMonsterGroupId` as those rows' shared `monsterGroupId`;
+  none gives 0. `HuntingSuccessNotify` right after the bounty monster's death, with others of
+  the group alive, gives `TARGET_MONSTER`; one only after the last monster of the group dies,
+  killed after the bounty, gives `ALL`. One recording per bounty config id.
+- **Recoverable:** full (both columns, one chase per bounty).
+- **Recorded:** `[11-22-2026]` plan 069, `feat/feature-exploration-hunting-rest`.

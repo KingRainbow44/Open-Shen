@@ -36,6 +36,7 @@ pub struct SuiteState {
 pub enum SuiteRef {
     Next,
     Index(u32),
+    /// Official `forceRandomRefresh`: no ban check, never excludes the current suite.
     Random,
     RandomOf(Vec<u32>),
 }
@@ -121,6 +122,11 @@ pub fn refresh(
     request: RefreshRequest,
 ) -> Result<u32, GroupError> {
     let (script, mut state) = script_and_state(world, group)?;
+    // Official `setSuite` switches at once, so a suite this Lua call queued is already current.
+    if let Some(pending) = world.get::<PendingRefresh>(group) {
+        state.main = pending.suite;
+    }
+
     let group_id = script.id;
     let exclude = if request.exclude_current {
         state.main
@@ -140,7 +146,7 @@ pub fn refresh(
         SuiteRef::Random => {
             let all: Vec<u32> = (1..=suite_count(&script)).collect();
             let mut rng = world.resource_mut::<WorldRng>();
-            pick_weighted(&script, &all, exclude, &mut rng).ok_or(GroupError::NoSuchSuite {
+            pick_weighted(&script, &all, 0, &mut rng).ok_or(GroupError::NoSuchSuite {
                 group: group_id,
                 suite: 0,
             })?
@@ -951,6 +957,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::testing::{Harness, Setup, TestGadget};
     use crate::variable::variable;
+    use crate::vm::run_lua_call;
 
     pub(crate) fn suite(weight: u32) -> SuiteScript {
         SuiteScript {
@@ -978,6 +985,7 @@ pub(crate) mod tests {
             suite_disk: Default::default(),
             init_config: init,
             garbage_gadgets: Vec::new(),
+            monster_pools: Vec::new(),
         }
     }
 
@@ -1182,8 +1190,39 @@ function action_refreshed(context, evt) Record(context, "refreshed") end
 
         let picked = refresh_to(&mut harness, group, SuiteRef::Random);
 
-        assert_ne!(picked, 2);
         assert_eq!(main_and_target(&harness, group), (picked, 0));
+    }
+
+    #[test]
+    fn a_forced_random_refresh_can_pick_the_current_suite() {
+        let (mut harness, group) = loaded();
+
+        let repeated = (0..50).any(|_| {
+            let current = main_and_target(&harness, group).0;
+            refresh_to(&mut harness, group, SuiteRef::Random) == current
+        });
+
+        assert!(repeated);
+    }
+
+    #[test]
+    fn a_lua_refresh_reads_the_suite_queued_earlier_in_the_same_call() {
+        let (mut harness, group) = loaded();
+        let to = |suite| RefreshRequest {
+            suite: SuiteRef::Index(suite),
+            exclude_current: false,
+            chest_records: ChestRecords::Clear,
+        };
+
+        let picked = run_lua_call(&mut harness.world, |_, world| {
+            let banned = refresh(world, group, to(2)).unwrap();
+            let left = refresh(world, group, to(1)).unwrap();
+            (banned, left)
+        });
+
+        assert_eq!(picked.unwrap(), (2, 2));
+        harness.settle();
+        assert_eq!(main_and_target(&harness, group), (2, 1));
     }
 
     #[test]

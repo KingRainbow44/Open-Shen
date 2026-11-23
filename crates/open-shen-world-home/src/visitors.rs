@@ -12,7 +12,7 @@ use open_shen_world_scene::kind::SceneKind;
 
 use crate::edit::{EditMode, EditState};
 use crate::error::HomeError;
-use crate::events::{HomeVisitorEntered, HomeVisitorKicked, HomeVisitorLeft};
+use crate::events::{HomeOwnerLeft, HomeVisitorEntered, HomeVisitorKicked, HomeVisitorLeft};
 use crate::root::{HomeOwnerCard, home_root};
 use crate::scenes::LiveScenes;
 
@@ -136,15 +136,16 @@ pub fn kick(world: &mut World, target: Uid) -> Result<(), HomeError> {
     Ok(())
 }
 
-/// Official `Home::onOwnerPlayerLeave`: edit mode ends and the card refreshes; nobody is sent home.
+/// Official `Home::onOwnerPlayerLeave`: edit mode ends, the card refreshes, nobody is sent home.
 pub fn on_owner_leave(world: &mut World, nickname: Option<String>) {
     crate::edit::end_edit_mode(world);
-    let Some(nickname) = nickname else {
-        return;
-    };
-    if let Some(mut card) = home_root(world).and_then(|root| world.get_mut::<HomeOwnerCard>(root)) {
+    let card = home_root(world).and_then(|root| world.get_mut::<HomeOwnerCard>(root));
+    if let (Some(mut card), Some(nickname)) = (card, nickname) {
         card.nickname = nickname;
     }
+
+    let owner = world.resource::<WorldOwner>().uid;
+    emit(world, HomeOwnerLeft { owner });
 }
 
 /// On a visitor whose arrival the owner has been told about.
@@ -411,6 +412,23 @@ mod tests {
             "Traveler"
         );
         assert!(drain_events::<HomeVisitorLeft>(&mut world).is_empty());
+    }
+
+    #[test]
+    fn the_owner_leaving_asks_for_a_save_and_a_visitor_leaving_does_not() {
+        let mut world = world();
+        let owner = named(&mut world, OWNER, "Traveler");
+        let guest = named(&mut world, GUEST, "Friend");
+
+        on_leaving(&mut world, guest);
+        let after_guest = drain_events::<HomeOwnerLeft>(&mut world);
+        on_leaving(&mut world, owner);
+
+        assert!(after_guest.is_empty());
+        assert_eq!(
+            drain_events::<HomeOwnerLeft>(&mut world),
+            [HomeOwnerLeft { owner: OWNER }]
+        );
     }
 
     #[test]

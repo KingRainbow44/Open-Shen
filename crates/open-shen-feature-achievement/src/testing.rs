@@ -10,16 +10,19 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AchievementGoalRow, AchievementRow, AchievementTables, AvatarTables, DropTables, ItemTables,
-    MaterialRow, PushTipsRow, QuestTables, ResourcePack, RewardRow, Table, TriggerConfig, TypeName,
-    WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables,
+    ItemUse, ItemUseOp, MaterialRow, PushTipsRow, QuestTables, ReliquaryMainPropRow, ResourcePack,
+    RewardRow, Table, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponRow,
+    WeaponTables,
 };
-use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
+use open_shen_types::{
+    ClientSeq, FightProp, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis,
+};
 
 use crate::achievement::state::{AchievementId, Achievements, Entry, GoalId, Status};
 use crate::achievement::watch::watcher_id;
 use crate::codex::index::tests::{
-    BARE_TIP, ORE, PAID_TIP, SWORD, TIP, UNREWARDED_TIP, UNWATCHED_TIP, codex_tables,
-    monster_tables,
+    BARE_TIP, BOOK_CODEX, ORE, PAID_TIP, RELIC_DEPOT, SWORD, TIP, UNREWARDED_TIP, UNWATCHED_TIP,
+    codex_tables, monster_tables, reliquary_rows,
 };
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -52,6 +55,8 @@ const STAGE_GOAL: GoalId = GoalId(4);
 pub(crate) const GEM: ItemId = ItemId(201);
 pub(crate) const CAPPED: ItemId = ItemId(9_001);
 pub(crate) const STAGE_ORE: ItemId = ItemId(104_012);
+/// Its use unlocks `BOOK_CODEX`.
+pub(crate) const BOOK: ItemId = ItemId(100_178);
 /// Five gems.
 const ACHIEVEMENT_REWARD: RewardId = RewardId(800_001);
 /// Fifty gems.
@@ -143,6 +148,21 @@ fn test_pack() -> ResourcePack {
         stack_limit,
         ..MaterialRow::default()
     };
+    let unlock_codex = ItemUse {
+        use_op: ItemUseOp::UnlockCodex,
+        use_param: vec![BOOK_CODEX.to_string()],
+    };
+    let book = MaterialRow {
+        item_use: vec![unlock_codex],
+        use_on_gain: true,
+        ..material(BOOK, 5)
+    };
+    let main_prop = ReliquaryMainPropRow {
+        id: 1,
+        prop_depot_id: RELIC_DEPOT,
+        prop_type: FightProp::HpPercent,
+        weight: 1,
+    };
     pack.set_item(ItemTables {
         materials: Table::from_rows(
             "materials",
@@ -151,9 +171,12 @@ fn test_pack() -> ResourcePack {
                 material(ORE, 9_999),
                 material(CAPPED, 10),
                 material(STAGE_ORE, 9_999),
+                book,
             ],
         )
         .unwrap(),
+        reliquaries: Table::from_rows("reliquaries", reliquary_rows()).unwrap(),
+        reliquary_main_props: Table::from_rows("main props", vec![main_prop]).unwrap(),
         ..ItemTables::default()
     });
     let sword = WeaponRow {

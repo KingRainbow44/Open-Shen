@@ -29,6 +29,10 @@ pub struct AvatarRow {
     pub avatar_promote_reward_level_list: Vec<u32>,
     pub avatar_promote_reward_id_list: Vec<RewardId>,
     pub combat_config_hash: PathHash,
+    pub prefab_path_hash: PathHash,
+    pub prefab_path_remote_hash: PathHash,
+    pub controller_path_hash: PathHash,
+    pub controller_path_remote_hash: PathHash,
     /// Stamina points regained per second; every 7.2 row says 25.
     pub stamina_recover_speed: f32,
     /// A `FeatureTagGroupExcelConfigData` group; 0 is none.

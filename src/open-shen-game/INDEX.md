@@ -63,7 +63,8 @@ The game server: world tasks, login and save, offline operations.
   each owner's `MpListingBin` at login, on change and every 60 s while official
   `checkMpSceneEnterable` passes as built (1248 for a single player scene first), held
   unrefreshed on `NO_ENTER` whatever fails after,
-  unlisted on any other failure (1215 only when bound for another owner's world), each world's
+  unlisted on any other failure (1210 while held for reconnect with no session, 1215 only when
+  bound for another owner's world), each world's
   publishes in order, removed by any leave), the mail
   executors, durable
   append and offline op relay
@@ -108,6 +109,9 @@ The game server: world tasks, login and save, offline operations.
     nothing; once A switches to "enter freely", B's next refresh shows A.
   - [ ] **In-game:** A, listed and entering freely, takes three guests; client E's co-op list no
     longer shows A, and shows it again after one guest leaves.
+  - [ ] **In-game:** A, listed and entering freely, closes its client; B's next co-op list refresh
+    no longer shows A, and a uid search for A answers not online; A logs in again within two
+    minutes and B's next refresh shows A again.
   - [ ] **In-game:** B, alone and listed, runs `tp 3.583 0 4.232 1068` (the single player
     bartender room); within a minute A's uid search for B shows the not-found message. B runs
     `tp 2683 200 -1642 3`; A's next search finds B again.
@@ -120,7 +124,8 @@ The game server: world tasks, login and save, offline operations.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`,
   `[game.dungeon]` as world-dungeon's `DungeonConfig`,
-  `[game.mail]` as feature-mail's `MailSettings`, `[game] region_id`, `[game.player.bag]` (the
+  `[game.mail]` as feature-mail's `MailSettings`, with `feature-exploration` `[game.exploration]`
+  as feature-exploration's `TribalRules`, `[game] region_id`, `[game.player.bag]` (the
   store overrides as `BagOverrides`, `legendary_key_limit`), `[game.player.teams]` as
   player-core's `TeamLimits` and, with `feature-social`, the
   `[game.console]` contact profile and chat switch as world resources, `CoopTimes` from

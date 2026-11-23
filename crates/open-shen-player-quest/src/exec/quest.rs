@@ -188,11 +188,12 @@ mod tests {
     use super::*;
     use crate::api::state;
     use crate::gate::Gate;
+    use crate::handler::Handlers;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::{QUEST_VAR_COUNT, QuestBook, QuestState};
     use crate::testing::{
-        Harness, MAIN, NEXT, PROGRESS_MAIN, PROGRESS_QUEST, QUEST, REWIND, REWIND_MAIN,
-        REWIND_NEXT, of, run_exec,
+        COUNTER, COUNTER_GATE, COUNTER_LATE, COUNTER_NEXT, COUNTER_PRODUCERS, Harness, MAIN, NEXT,
+        PROGRESS_MAIN, PROGRESS_QUEST, QUEST, REWIND, REWIND_MAIN, REWIND_NEXT, of, run_exec,
     };
     use crate::vars::{quest_global_var, quest_var};
     use open_shen_types::MainQuestId;
@@ -229,6 +230,43 @@ mod tests {
             state(&harness.world, harness.player, PROGRESS_QUEST),
             QuestState::Finished
         );
+    }
+
+    fn finish_every_counter_producer() -> Harness {
+        let mut harness = Harness::new();
+        let test = *harness.world.resource::<Handlers>();
+        let execs = crate::exec::EXECS;
+        harness.world.insert_resource(Handlers { execs, ..test });
+
+        harness.push(QuestOp::Accept {
+            quest: COUNTER_GATE,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+        harness.push(QuestOp::Finish {
+            quest: COUNTER_GATE,
+        });
+        for quest in COUNTER_PRODUCERS {
+            harness.push(QuestOp::Finish { quest });
+        }
+
+        harness
+    }
+
+    #[test]
+    fn a_counter_live_before_its_producers_finish_counts_each_and_feeds_the_next() {
+        let harness = finish_every_counter_producer();
+        let counted = state(&harness.world, harness.player, COUNTER);
+        let fed = state(&harness.world, harness.player, COUNTER_NEXT);
+        assert_eq!((counted, fed), (QuestState::Finished, QuestState::Finished));
+    }
+
+    #[test]
+    fn an_increment_made_before_its_counter_is_accepted_is_lost_as_in_official() {
+        let harness = finish_every_counter_producer();
+        let late = harness.book().quest(COUNTER_LATE).unwrap();
+        assert_eq!(late.state, QuestState::Unfinished);
+        assert_eq!(late.finish_progress, [0]);
     }
 
     #[test]

@@ -13,6 +13,7 @@ use tracing::warn;
 
 use crate::consts::RegionShape;
 use crate::load::GroupLoadConfig;
+use crate::oneoff_gather::OneoffGatherPoints;
 
 /// Official `rewriteGridMapBeginPosAndSize` snaps the mesh origin in steps of this.
 const MESH_UNIT_M: f32 = 1000.0;
@@ -25,6 +26,9 @@ const MESH_LEVELS: [VisionLevel; 4] = [
     VisionLevel::Super,
 ];
 
+/// Remote's index in `MESH_LEVELS`, the mesh official files one-off gather points in.
+pub(crate) const REMOTE_MESH: usize = 2;
+
 /// Every scene's groups, filled by the game at startup; a world clones the handle map.
 #[derive(Resource, Clone, Default)]
 pub struct SceneScripts(pub Arc<HashMap<SceneId, Arc<SceneGroups>>>);
@@ -33,6 +37,7 @@ pub struct SceneGroups {
     pub scene: SceneScript,
     pub entries: HashMap<GroupId, (BlockId, BlockGroupEntry)>,
     pub load_mesh: GroupLoadMesh,
+    pub oneoff_gathers: OneoffGatherPoints,
     /// From `groups_replacement.lua`: each group and the groups it replaces, cycles dropped.
     pub replaces: HashMap<GroupId, Vec<GroupId>>,
     /// The same edges seen from the replaced group.
@@ -140,7 +145,7 @@ impl GroupLoadMesh {
     }
 
     /// Official `Mesh::getGrid`: `ceil(size / width)` cells per axis from the origin.
-    fn in_map(&self, mesh: usize, cell: Cell) -> bool {
+    pub(crate) fn in_map(&self, mesh: usize, cell: Cell) -> bool {
         let (columns, rows) = self.grid(mesh);
         (0..columns).contains(&cell.x) && (0..rows).contains(&cell.z)
     }
@@ -313,14 +318,19 @@ pub fn load_scene_scripts(
     let mut idle = vec![(); worker_count(scenes.len())];
     let built = run_parallel(&mut idle, &scenes, |(), (found, groups)| {
         let load_mesh = GroupLoadMesh::build(&found.scene, groups, levels, table, config);
-        (load_mesh, replacement_edges(&replacements, &found.entries))
+        let oneoff_gathers = OneoffGatherPoints::build(&load_mesh, groups);
+        let edges = replacement_edges(&replacements, &found.entries);
+        (load_mesh, oneoff_gathers, edges)
     });
     let mut loaded = HashMap::new();
-    for ((found, _), (load_mesh, (replaces, replaced_by))) in scenes.into_iter().zip(built) {
+    for ((found, _), (load_mesh, oneoff_gathers, (replaces, replaced_by))) in
+        scenes.into_iter().zip(built)
+    {
         let scene_groups = SceneGroups {
             scene: found.scene,
             entries: found.entries,
             load_mesh,
+            oneoff_gathers,
             replaces,
             replaced_by,
             vision_mutex: found.vision_mutex,
@@ -635,6 +645,7 @@ mod tests {
             suite_disk: Default::default(),
             init_config: Default::default(),
             garbage_gadgets: Vec::new(),
+            monster_pools: Vec::new(),
         }
     }
 

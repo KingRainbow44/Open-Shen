@@ -2000,3 +2000,35 @@ None.
 - [11-22-2026] (16:17:49) The `QuestStateChanged` entry names the world-dungeon `pass_input` route
   that `seam/dungeon.rs` registers with world-dungeon and player-quest (merge of
   `fix/game-dungeon-quest-pass`). Docs only.
+- [11-22-2026] (16:51:48) From 045 (`feat/world-ability-s3-actions`): world-ability now defines
+  the intent `UseItemFromAbility { uid, item, count }` and the event
+  `AbilityCookRequested { uid, avatar }`, both re-exported at its root. Neither seam route is
+  built: `UseItemFromAbility` takes the smaller of `count` and the player's material count,
+  nothing at 0, with `ACTION_REASON_ABILITY` (official `useItemHandler`'s `subItem`); the
+  `AbilityCookRequested` route stays blocked as the 11-21-2026 (02:10:21) entry says.
+- [11-22-2026] (17:02:37) From 068 and 059 on `feat/feature-craft-watcher-reports`:
+  `seam/craft.rs` `register_quest`, with feature-craft and player-quest, routes craft's
+  `cook::RecipeUnlocked { uid, recipe_id }` to `QuestTrigger::RecipeUnlocked { recipe_id }` and
+  fills in 058's `WorldReads::recipe_unlocked` from `cook::is_recipe_unlocked` after
+  `seam/quest.rs` installs it, as `seam/exploration.rs` does for the city reads. Craft's watcher
+  reports stay inside feature-craft (it depends on player-watcher).
+- [11-22-2026] (17:40:39) `seam/hunting.rs` (069): the `HuntingAbilityGroup` and
+  `NotifyHuntingFinal` executors and `PlayerJoinedWorld` to `hunting::on_guest_entered`
+  (`feat/feature-exploration-hunting-rest`).
+- [11-22-2026] (21:00:38) On `feat/feature-home-watcher-reports`, `seam/home_world.rs`: after a
+  successful `HomeUpdateArrangementInfoReq` or `HomeChangeModuleReq`, a seam-local `LayoutSaved`
+  event queues behind 052's facts and calls 075's `snapshot::on_layout`; the owner's first home
+  scene reports 075's `self_home_entered`, and `entered_home_room` reports `home_room_entered` for
+  every `EnteredScene` of kind `HomeRoom`, a friend's home included (3.4
+  `triggerEnterSceneEvent`). No unit test (routing); in-game items on the seam and 075 entries.
+  Not run in-game.
+- [11-22-2026] (23:27:22) On `feat/world-dungeon-roster-entry`: `dungeon_entry.rs` and
+  `dungeon.rs` pass player-core's `dungeon_records::roster_dungeons` at the wall clock with
+  `DailyRules` to 050's `entrance_list`, `daily_entrances` and `dungeon_exists`, so the weekly
+  trial entrance (scene 3 point 271) lists, recommends and admits roster 1's open pool. Two
+  in-game checks on the seam index, not run.
+- [11-22-2026] (23:36:15) From 050 (`feat/world-dungeon-candidate-team-entry`): `seam/dungeon.rs`
+  locks each candidate team member on its way into the dungeon to world-dungeon's
+  `chosen_avatars` through player-core's quest team lock (a held quest lock is kept, as in
+  `tower.rs`), and its `DungeonLeft` route unlocks it. Wiring; in-game checks on world-dungeon's
+  `candidate.rs` entry, unticked.

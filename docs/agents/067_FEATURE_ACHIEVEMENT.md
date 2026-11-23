@@ -20,8 +20,8 @@ Builds `crates/open-shen-feature-achievement` (plugin `feature-achievement`) wit
   unfinished to finished to reward taken, reward claims per achievement and per category (goal).
 - **Codex** (the Archive): unlocked entries per codex type, fed by events from both sides through
   one input enum (monster killed, animal captured or seen, item obtained, weapon promoted, main
-  quest finished, viewpoint unlocked, push tip added), monster kill and capture counts, viewed
-  marks and push tip read state.
+  quest finished, viewpoint unlocked, push tip added, book read), monster kill and capture counts,
+  viewed marks and push tip read state.
 
 Left to other plans: watcher progress and trigger evaluation (`061_WATCHER`); the push tips list
 itself (`061_WATCHER`); the world events and the seam routes that call into the codex
@@ -37,10 +37,12 @@ itself (`061_WATCHER`); the world events and the seam routes that call into the 
   `UnixMillis`, `Retcode`.
 - 017_RESOURCES_TABLES: `Area::Achievement` (rows below), `reward::items`; `MonsterTables`
   (`MonsterExcelConfigData` `describeId`, `creature_describe_id`), `WeaponExcelConfigData`,
-  `MaterialExcelConfigData`.
+  `MaterialExcelConfigData` (`itemUse`, with `ItemUseOp::UnlockCodex` for
+  `ITEM_USE_UNLOCK_CODEX`), `ReliquaryExcelConfigData` (`equipType`, `setId`, `rankLevel`).
 - 054_PLAYER_BASIC, 055_PLAYER_ITEM: `PlayerEvent { uid, player, kind }` with
-  `PlayerEventKind::ItemsObtained { items: Vec<ObtainedItem>, reason }` and `WeaponPromoted {
-  guid, promote_level }`; `ItemHistory` for the backfill; `check_grant` and `item::grant(&mut
+  `PlayerEventKind::ItemsObtained { items: Vec<ObtainedItem>, reason }`, `WeaponPromoted {
+  guid, promote_level }` and `ItemUsed { item, count }`; `claim_use_op`; `ItemHistory` for the
+  backfill and the artifact set check; `check_grant` and `item::grant(&mut
   World, Entity, &[ItemCount], ActionReason) -> GrantReport` with
   `ActionReason::{ACHIEVEMENT_REWARD, ACHIEVEMENT_GOAL_REWARD}`; `Weapon` by guid.
 - 058_QUEST_CORE: `ParentQuestStateChanged { uid, main_id, state }` (a main quest finishes when
@@ -177,6 +179,7 @@ pub enum CodexInput {
     MainQuestFinished { main_quest_id: MainQuestId },
     ViewpointUnlocked { scene_id: SceneId, group_id: GroupId, config_id: ConfigId },
     PushTipsAdded { push_tip_id: u32 },               // PushTipsChanged entering Start
+    BookRead { codex_id: u32 },                       // official ITEM_USE_UNLOCK_CODEX param 0
 }
 
 /// The single entry point; the seam calls it for world events, subscribers for player events.
@@ -199,29 +202,57 @@ pub struct CodexIndex {
     by_main_quest: HashMap<MainQuestId, u32>,
     by_view: HashMap<(SceneId, GroupId, ConfigId), u32>,
     by_push_tip: HashMap<u32, u32>,
+    by_reliquary: HashMap<ItemId, u32>,                // artifact -> its set and rank's entry
+    reliquary_pieces: HashMap<u32, Vec<(ItemId, EquipType)>>, // entry -> every artifact of it
 }
 
-/// Pure: the entry an input unlocks, or `None`.
+pub fn build(tables: &AchievementTables, reliquaries: &Table<ReliquaryRow>) -> CodexIndex;
+
+/// Pure: the entry an input unlocks, or `None`; a `Reliquary` one still needs `suit_complete`.
 pub fn unlock(&self, monsters: &MonsterTables, input: &CodexInput) -> Option<(CodexType, u32)>;
+
+/// Official `isReliquarySuitActive`, reading `obtained` for each artifact of the entry.
+pub fn suit_complete(&self, codex_id: u32, obtained: impl Fn(ItemId) -> bool) -> bool;
 ```
 
 | Input | Key | Codex type |
 |---|---|---|
 | `MonsterKilled`, `AnimalCaptured` | the monster row's `describeId` (official `recordAnimalCodex`) to `AnimalCodex.describeId`; 0 or an unknown monster is none | Animal |
 | `AnimalSeen` | `creature_describe_id(monster_id)`'s entry must have `isSeenActive`, then as a kill (official `onSeeEnvAnimal`) | Animal |
-| `ItemObtained` | `MaterialCodex.materialId`, else `WeaponCodex.weaponId` | Material, Weapon |
+| `ItemObtained` | `MaterialCodex.materialId`, else `WeaponCodex.weaponId`, else the artifact row's (`setId`, `rankLevel`) to `ReliquaryCodex` (`suitId`, `level`) (official `getCodexTypeAndIdByMaterialId`) | Material, Weapon, Reliquary (once the set is complete) |
 | `WeaponPromoted` | `WeaponCodex.weaponId` | Weapon (max promote level) |
 | `MainQuestFinished` | `QuestCodex.parentQuestId` | Quest |
 | `ViewpointUnlocked` | `ViewCodex` (`sceneId`, `groupId`, `configId`) | View |
 | `PushTipsAdded` | `PushTipsCodex.pushTipId` | Pushtips |
+| `BookRead` | the id itself, a live `BooksCodex` row (official `recordBooksCodex`) | Books |
 
-Not built, as official does it differently from the first draft:
+Books and artifacts, as official does them:
 
 - Books: official `onObtainItem` ignores the books type; a book unlocks through the item use op
-  `ITEM_USE_UNLOCK_CODEX` (official `recordBooksCodex`), which 055 does not run yet.
-- Reliquary: official `recordReliquaryCodex` unlocks a set's entry only once
-  `isReliquarySuitActive`, a per-(set, rank) record of the equip types obtained that 055 does not
-  keep. Not "any piece".
+  `ITEM_USE_UNLOCK_CODEX`, whose param 0 is the `BooksCodex` id itself (official
+  `internalUseItem` calling `recordBooksCodex`, which notifies). This crate claims the op with
+  055's `claim_use_op` and, on 055's `ItemUsed`, records `BookRead` for each `UNLOCK_CODEX` op of
+  the used item's row; a param that does not parse logs and unlocks nothing (the item is already
+  used, as official). An id the index does not know unlocks nothing (official `isCodexIdValid`,
+  minus the disused rows as for every type). Every 7.2 book is a `useOnGain` material, so a book
+  unlocks only once 055's grant runs that op on gain; its `ON_GAIN_OPS` lacks it, so a book still
+  classifies as unknown and is not granted (055's part, reported to the lead).
+- Reliquary: official `onObtainItem` maps an obtained artifact to its set and rank's entry, and
+  `recordReliquaryCodex` unlocks it only once `isReliquarySuitActive`: the distinct equip types
+  (`EQUIP_BRACER` to `EQUIP_DRESS`) of the artifacts of that set and rank the player ever
+  obtained number at least the distinct equip types of every `ReliquaryExcelConfigData` row of
+  that set and rank (`getSuitActiveNeedEquipTypeNum`; a set and rank with no rows never
+  completes). The entry is new on the piece that completes it, with a notify. Official keeps the
+  obtained types in `PlayerItemComp`'s saved `reliquary_suit_list`, filled on every artifact
+  added; here they are read from 055's `ItemHistory`, which holds every item id ever obtained
+  (agent: the same set of artifacts with no second record to save). The 7.2 circlet-only sets
+  (eight entries) complete with one circlet. `ReliquaryCodex` repeating a (`suitId`, `level`)
+  keeps the first row with a `warn!`, as the other keys.
+- Not built: official login steps for books (`recordBookCodexOnLogin`,
+  `removeBookMaterialByBookCodex`) repair book materials held in older saves, and nothing here
+  stores a book. Artifacts obtained before this feature count towards a set, but its entry
+  unlocks only on the next piece of that set and rank obtained (official has no login step for
+  it; see open question 2).
 - Fishing and the capture widget (official `onFishingSucc`, `onCaptureSuccEvent`): no input or
   producer exists.
 
@@ -246,7 +277,8 @@ pub struct TypeData {
 
 1. `MonsterKilled` bumps `killed` of its animal entry, saturating (official keeps it per monster id
    in the scene comp and sums per describe id on query; per entry is the same sum, agent).
-2. `CodexIndex::unlock`; nothing found returns.
+2. `CodexIndex::unlock`; nothing found returns, and so does a `Reliquary` entry whose
+   `suit_complete` over the player's `ItemHistory` is false.
 3. An unlock not yet in `unlocked` inserts it and sends `CodexDataUpdateNotify { type, id }`; an
    `Animal` unlock reports `TRIGGER_UNLOCK_SPECIFIC_ANIMAL_CODEX` to 061 through `report_with`,
    matching param 0 against the entry's count type code (official `UnlockCodexEvent` and its
@@ -300,8 +332,9 @@ Requests:
   ViewpointUnlocked)`.
 
 Player-side events this crate subscribes to itself: 054's `ItemsObtained` (one `ItemObtained` per
-obtained item, and a `WeaponPromoted` at the new weapon's promote level) and `WeaponPromoted`
-(the weapon's item id read off its entity by guid), 058's `ParentQuestStateChanged` with
+obtained item, and a `WeaponPromoted` at the new weapon's promote level), `WeaponPromoted`
+(the weapon's item id read off its entity by guid) and `ItemUsed` (a `BookRead` per
+`UNLOCK_CODEX` op of the item's row), 058's `ParentQuestStateChanged` with
 `Finished`, 061's `PushTipsChanged` (filtered to `state == PushTipsState::Start`) and
 `WatcherProgressed`.
 
@@ -343,7 +376,7 @@ the crate's own `proto/schema.lock` (010).
 ## Events and intents
 
 Consumed: `WatcherProgressed`, `PushTipsChanged` (061, `Start` only);
-`PlayerEventKind::{ItemsObtained, WeaponPromoted}` (054, 055); `ParentQuestStateChanged` (058);
+`PlayerEventKind::{ItemsObtained, WeaponPromoted, ItemUsed}` (054, 055); `ParentQuestStateChanged` (058);
 `PlayerPhase::Spawned`. Called by the seam: `record` for world events. Watcher reports:
 `UNLOCK_SPECIFIC_ANIMAL_CODEX`. Published: none (no crate below may react; quests that need an
 achievement read 061's watcher state).
@@ -368,7 +401,9 @@ watcher follow 061's own `WatcherChangeNotify` when 061 sends one.
 | `AchievementGoalExcelConfigData` | present, 75 rows; the first row omits `id`, so it is goal 0, and 1,149 achievements omit `goalId` (goal 0); goal 17 has no `finishRewardId` | goal 0 is real: this table is exempt from 017 rule 4 (drop id 0 rows), so goal 0 loads under its own number and no goal is renumbered |
 | `AnimalCodexExcelConfigData` | present, 591 rows; four keys obfuscated, the used ones named | |
 | `WeaponCodexExcelConfigData`, `MaterialCodexExcelConfigData`, `QuestCodexExcelConfigData`, `ViewCodexExcelConfigData`, `PushTipsCodexExcelConfigData` | present, used fields named | |
-| `BooksCodexExcelConfigData`, `ReliquaryCodexExcelConfigData` | present, used fields named | not read: nothing unlocks these types yet (see the codex index) |
+| `BooksCodexExcelConfigData` | present, 298 rows (18 disused), used fields named (`id`, `isDisuse`) | `materialId` not read: the use op names the codex id |
+| `ReliquaryCodexExcelConfigData` | present, 129 rows, used fields named (`id`, `suitId`, `level`, `isDisuse`) | the per-slot artifact ids are not read: official reads the set's rows instead |
+| `ReliquaryExcelConfigData` (`equipType`, `setId`, `rankLevel`) | present | already loaded for 055 |
 | `MonsterExcelConfigData` (`describeId`), `MonsterDescribeExcelConfigData` | present | already loaded for 049 |
 
 Nothing here is blocked on data. Achievements whose triggers 061 cannot evaluate yet simply never
@@ -397,8 +432,14 @@ Unit tests:
 - `codex/index.rs`: `a_monster_kill_maps_through_describe_id_to_its_animal_entry`,
   `a_kill_reads_the_monster_row_s_describe_id_not_its_id_digits`,
   `a_seen_animal_unlocks_only_a_seen_active_entry`, `a_material_maps_before_a_weapon`,
-  `disused_rows_are_not_indexed`, `a_viewpoint_is_keyed_by_scene_group_and_config`.
-- `codex/record.rs`: `a_new_unlock_notifies_once_and_a_repeat_is_silent`,
+  `disused_rows_are_not_indexed`, `a_viewpoint_is_keyed_by_scene_group_and_config`,
+  `a_read_book_unlocks_only_a_live_books_entry`,
+  `an_artifact_maps_through_its_set_and_rank_to_its_entry`,
+  `a_set_completes_once_every_slot_of_its_rank_was_obtained`,
+  `a_set_whose_rows_have_one_slot_completes_with_one_piece`.
+- `codex/record.rs`: `a_used_book_unlocks_its_entry_with_a_notify`,
+  `an_artifact_entry_unlocks_on_the_piece_that_completes_its_set`,
+  `a_new_unlock_notifies_once_and_a_repeat_is_silent`,
   `kills_count_even_after_the_entry_is_unlocked`, `weapon_promote_only_raises_the_max_level`,
   `an_obtained_weapon_records_its_promote_level`,
   `backfill_unlocks_finished_quests_and_held_materials` (a main quest finished once, restarted),
@@ -412,7 +453,11 @@ Unit tests:
 - `save.rs`: `both_parts_round_trip`, `both_parts_match_golden_bytes`,
   `ids_the_pack_lost_are_dropped_on_load`.
 - `tests/pack.rs` (real pack): the 7.2 index sizes and the kill entries of a slime, an Invoker
-  Archdeacon (`describeId` 21005) and a crane (`describeId` of another crane).
+  Archdeacon (`describeId` 21005) and a crane (`describeId` of another crane); a five-slot set
+  (10010 at rank 1, entry 30106001) completes only with all five slots, a circlet-only one
+  (15009 at rank 3, entry 30108303) with its circlet.
+- 017 (`open-shen-resources`): `books_and_reliquary_codex_rows_read_their_keys`,
+  `a_book_reads_the_unlock_codex_op`; the fixture and real-pack load tests cover both tables.
 - Seam route (032's `seam/achievement.rs`): wiring, no unit test; the co-op kill check and the
   Archdeacon check below cover it in game.
 
@@ -437,6 +482,12 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   shows 100 towards its 600.
 - [ ] **In-game** (on 032's `seam/INDEX.md`): defeat an Invoker Archdeacon (monster 22100101) for
   the first time; the Archive's living beings page unlocks its entry with a kill count of 1.
+- [ ] **In-game:** on an account that never held set 10010's one-star artifacts, obtain 60110,
+  60120, 60130 and 60140 (console); the Archive's artifact page does not list the set. Obtain
+  60150; the set's one-star entry appears with the new-entry dot.
+- [ ] **In-game:** once player-core runs `ITEM_USE_UNLOCK_CODEX` on gain, obtain book item 100178
+  (console); the Archive's books page lists entry 50001001 with the new-entry dot and the item is
+  not kept in the bag.
 
 ## References
 
@@ -445,8 +496,14 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   `takeAchievementGoalReward`, `getGoalProgress`, `notifyAllData`),
   `gameserver/src/player/player_codex_comp.cpp` (`recordCodex`, `recordAnimalCodex`,
   `onMonsterBeKilledByHateList`, `recordWeaponCodex`, `tryUpdateWeaponMaxPromoteLevelAndNotify`,
-  `recordReliquaryCodex`, `recordQuestCodexOnLogin`, `recordMaterialCodexOnLogin`, `viewCodex`,
+  `recordReliquaryCodex`, `recordBooksCodex`, `getCodexTypeAndIdByMaterialId`,
+  `recordQuestCodexOnLogin`, `recordMaterialCodexOnLogin`, `viewCodex`,
   `setCodexPushtipsLastRead`, `getCodexMonsterBeKilledNum`, `checkAndModifyPushTipsCodex`),
+  `gameserver/src/player/item/player_item_comp.cpp` (`internalUseItem` for
+  `ITEM_USE_UNLOCK_CODEX`, `processByAddItemResultVec`, `recordReliquarySuit`,
+  `isReliquarySuitActive`), `hk4e_data/src/txt_data_manual/CodexExcelConfig.cpp`
+  (`rewriteBooksConfig`, `rewriteReliquaryConfig`), `ReliquaryExcelConfig.cpp`
+  (`rewriteReliquaryExcelConfig`, `getSuitActiveNeedEquipTypeNum`),
   `gameserver/src/player/player.cpp` (`checkVersionAndModifyPlayerData`,
   `addAllModifyDataFunc`), `AchievementBin`,
   `CodexTypeDataBin`, `PlayerCodexCompBin` in `hk4e_proto/src/server_only/bin.server.pb.cc`.
@@ -469,7 +526,9 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   031. This crate registers no `CondKind` (054's table
   names none for it).
 - [x] 017 rows: achievement, goal, animal, weapon, material, quest, view and push tips codex tables.
-- [ ] 017 rows: books and reliquary codex tables (not read; see Data).
+- [ ] 017 rows: books and reliquary codex tables; `ItemUseOp::UnlockCodex`.
+- [ ] `codex/index.rs`, `codex/record.rs`: the books and reliquary keys, `suit_complete`, the
+  `BookRead` input from `ItemUsed` and the claimed op; tests first.
 - [x] `codex/index.rs`: tests with `todo!()` bodies, then the index.
 - [x] `codex/state.rs`, `codex/record.rs`: tests, then implementation; codex handlers.
 - [x] `achievement/claim.rs` and `watch.rs`: tests, then implementation; achievement handlers.
@@ -477,7 +536,7 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
 - [x] Create `crates/open-shen-feature-achievement/INDEX.md` with the in-game items; full gate.
 - [x] Game wiring (032): the `feature-achievement` Cargo feature in `all-logic`, the plugin in
   `stock_plugins`, `seam/achievement.rs` routing `BossKilledByHate` to `record`.
-- [ ] `open_shen::feature::achievement` re-export and the changelog line for the feature.
+- [x] `open_shen::feature::achievement` re-export and the changelog line for the feature.
 
 ## Open questions
 
@@ -489,6 +548,11 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
    still `Start` or `Read` back to unviewed, which would let tutorials viewed before the reward
    existed pay. Recommended: yes to both, as one-off login repairs. Closed 11-21: both built (see
    Progress).
+2. Artifact sets completed before this feature: their entries unlock only when the next piece of
+   that set and rank is obtained, since official has no login step for artifacts (its record
+   always existed). Should the spawn backfill also unlock, silently, every `Reliquary` entry whose
+   `suit_complete` already holds over `ItemHistory` (not official)? Recommended: yes, as the
+   tutorial backfill. Not built.
 
 ## Progress
 
@@ -537,3 +601,10 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
 - [11-21-2026] (19:18:26) player-watcher handles `TRIGGER_UNLOCK_TRANS_POINT` (061), so the 80031 check is
   runnable: `tp 2381 230 37 3` to waypoint 34, then `unlockmap`, on
   `crates/open-shen-feature-achievement/INDEX.md`.
+- [11-22-2026] (16:45:33) The re-export task is ticked: `open_shen::feature::achievement` and its
+  changelog line were already on main (`src/open-shen/src/lib.rs`, `src/open-shen/CHANGELOG.md`).
+- [11-22-2026] (16:46:49) Designed the books and reliquary codex as official 3.4: both tables
+  load in 017, `BookRead` comes from `ITEM_USE_UNLOCK_CODEX` on `ItemUsed`, and an obtained
+  artifact unlocks its set and rank's entry once every slot of it was obtained, read from
+  `ItemHistory` instead of a second saved record (agent). Books wait on player-core running
+  the op on gain; open question 2 asks about sets completed before this feature.

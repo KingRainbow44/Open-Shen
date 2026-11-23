@@ -892,3 +892,6 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
     `ItemGivingFinished.gadget` (official `FinishItemGivingEvent` carries no gadget; the group
     hears `GadgetGivingChanged` instead), with its test
     `a_finished_giving_names_its_gadget_in_the_event`.
+- [11-22-2026] (21:55:00) The Holy Lyre repair page that talks 37903 and 38303 open waits only on
+  a `QuestListUpdateNotify` with its step at state 3, which the server sends. Findings and the
+  runtime check that settles the freeze are in 059's progress of this date. Docs only.

@@ -294,7 +294,19 @@ mod tests {
 
     const EXPLORATION_CONTENTS: [QuestContentType; 1] = [QuestContentType::CityLevelUp];
 
+    const CRAFT_CONTENTS: [QuestContentType; 2] = [
+        QuestContentType::UnlockedRecipe,
+        QuestContentType::NotUnlockedRecipe,
+    ];
+
     const TOWER_CONTENTS: [QuestContentType; 1] = [QuestContentType::FinishTowerLevel];
+
+    /// Plan 059's M8+ leaf content rows whose driver is built.
+    const LEAF_CONTENTS: [QuestContentType; 3] = [
+        QuestContentType::SealBattleResult,
+        QuestContentType::EnterMyHomeWorld,
+        QuestContentType::UseWidget,
+    ];
 
     const EXPLORATION_EXECS: [QuestExecType; 1] = [QuestExecType::ModifyAranaraCollectionState];
 
@@ -455,6 +467,9 @@ mod tests {
         for kind in TALK_CONTENTS.into_iter().chain(DUNGEON_CONTENTS) {
             assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
         }
+        for kind in LEAF_CONTENTS {
+            assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
+        }
         assert_eq!(
             CONTENTS.len(),
             M5_CONTENTS.len()
@@ -462,7 +477,9 @@ mod tests {
                 + DUNGEON_CONTENTS.len()
                 + RECOVERED_CONTENTS.len()
                 + EXPLORATION_CONTENTS.len()
+                + CRAFT_CONTENTS.len()
                 + TOWER_CONTENTS.len()
+                + LEAF_CONTENTS.len()
         );
         for kind in M5_EXECS {
             assert!(handlers.exec(kind).is_some(), "{kind:?} has no handler");
@@ -495,13 +512,27 @@ mod tests {
             let provenance = handlers.cond(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, official, "{kind:?}");
         }
-        for kind in M5_CONTENTS.into_iter().chain(DUNGEON_CONTENTS) {
+        let contents = M5_CONTENTS.into_iter().chain(DUNGEON_CONTENTS);
+        for kind in contents.chain(LEAF_CONTENTS) {
             let provenance = handlers.content(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, official, "{kind:?}");
         }
         for kind in M5_EXECS {
             let provenance = handlers.exec(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, official, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn craft_entries_are_official_and_need_its_plugin() {
+        let handlers = Handlers::BUILT;
+        let wanted = Some((Needs::Plugin("feature-craft"), Provenance::Official));
+
+        for kind in CRAFT_CONTENTS {
+            let entry = handlers
+                .content(kind)
+                .map(|handler| (handler.needs, handler.provenance));
+            assert_eq!(entry, wanted, "{kind:?}");
         }
     }
 

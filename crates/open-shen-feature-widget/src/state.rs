@@ -37,6 +37,10 @@ pub struct WidgetState {
     pub backgrounds: BTreeSet<ItemId>,
     pub shield: u32,
     pub next_widget_id: u32,
+    /// Attach ability group widgets whose second group is on; unsaved, as official.
+    pub attached_groups: BTreeSet<ItemId>,
+    /// Capture widgets a shared cooldown armed, official `skill_flag_`.
+    pub capture_skill: BTreeSet<ItemId>,
 }
 
 impl WidgetState {

@@ -139,7 +139,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
-    use crate::codex::index::tests::{BIRD_CODEX, SLIME_CODEX, SWORD_CODEX, codex_tables};
+    use crate::codex::index::tests::{BIRD_CODEX, SLIME_CODEX, SWORD_CODEX, test_index};
 
     fn achievements() -> Achievements {
         let entry = |status| Entry {
@@ -174,10 +174,6 @@ mod tests {
         }
     }
 
-    fn index() -> CodexIndex {
-        CodexIndex::build(&codex_tables())
-    }
-
     #[test]
     fn both_parts_round_trip() {
         let mut bytes = Vec::new();
@@ -187,7 +183,7 @@ mod tests {
 
         let mut bytes = Vec::new();
         codex_to_bin(&codex()).encode(&mut bytes);
-        let loaded = codex_from_bin(CodexCompBin::decode(&bytes[..]).unwrap(), &index());
+        let loaded = codex_from_bin(CodexCompBin::decode(&bytes[..]).unwrap(), &test_index());
         assert_eq!(loaded.unwrap(), codex());
     }
 
@@ -247,7 +243,7 @@ mod tests {
             .unlocked
             .insert(1);
 
-        let loaded = codex_from_bin(codex_to_bin(&saved), &index()).unwrap();
+        let loaded = codex_from_bin(codex_to_bin(&saved), &test_index()).unwrap();
 
         assert_eq!(
             loaded.types[&CodexType::Animal],
@@ -264,6 +260,6 @@ mod tests {
 
         let mut bin = codex_to_bin(&codex());
         bin.types[0].r#type = 0;
-        assert!(codex_from_bin(bin, &index()).is_err());
+        assert!(codex_from_bin(bin, &test_index()).is_err());
     }
 }

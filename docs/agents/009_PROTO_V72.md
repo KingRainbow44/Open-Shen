@@ -1686,6 +1686,19 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   client's monster record beside the fish oneof. Not read further: which of the uint32s at 15
   and 16 the nameplate takes as title and which as special name; the server sent 0 for both, so
   the fault was the server's (049), not the numbering.
+- [11-22-2026] (11:10:40) `fix/proto-v72-home-basic-info`, from static analysis of the 7.2 client
+  for 075's realm choice. `HomeBasicInfo`: the writer emits 1, 2, 3, 5, 9, 10, 12, 13 and 15; the
+  home module's "has a home" getter is `cur_module_id != 0` at the uint32 written with tag 0x18
+  (field 3), whose value also keys the realm table lookups; the `HomeBasicInfoNotify` handler
+  compares the uint32 at tag 0x68 (field 13) with the local uid, so 13 is `home_owner_uid`; the
+  level-up check reads tag 0x50 (10, `level`) and the room scene getter tag 0x78 (15,
+  `cur_room_scene_id`). AstaPS's labels on 3 and 13 were swapped. `PlayerHomeCompInfo`: the
+  `PlayerHomeCompInfoNotify` handler filters field 2 by the realm row's free flag into the free
+  realm list (`unlocked_module_id_list`) and copies field 15 into the list the level reward check
+  reads (`levelup_reward_got_level_list`), again swapped by AstaPS; 13 is the seen list, 14 the
+  friend option. Checked, no change: `HomeChooseModuleReq` 8792 (`module_id` written with tag
+  0x18), `HomeChooseModuleRsp` 3766 (`module_id` 1, signed `retcode` 3), `TryEnterHomeRsp`
+  (`param_list` 4, signed `retcode` 7, `target_uid` 11). Golden tests seen failing first.
 - [11-22-2026] (12:06:56) `feat/player-core-destroy-material`, for 055's destroy: `DestroyMaterialRsp`
   (20672, `item_id_list` 10, `item_count_list` 9, `retcode` 12), first given by the dump alone,
   checked in the 7.2 client. The item module routes 20672 to a handler that builds its reward
@@ -1778,3 +1791,25 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
     change; left out of the commits. Gap summary: 1290 of 1772 base commands have a 7.2 cmd id;
     1112 base fields absent.
+- [11-22-2026] (18:36:31) `fix/proto-v72-reputation-hunting`, the 7.2 ids of 069's reputation
+  request and bounty requests and the `BlossomChestInfo` numbering, from static analysis of the
+  7.2 client; evidence in `overrides.json`, golden tests written before the regeneration. Each
+  request is one of exactly two 7.2 classes holding just the fields of its mapped response under
+  their 7.2 field names; its cmd id getter gives the id, the city module's senders tell the two
+  apart, and the writers' tags give the fields. AstaPS has no 7.2 id for any of them.
+  - `AcceptCityReputationRequestReq` 2948 (`request_id` 15, `city_id` 4): its sender first checks
+    two counts of the stored `CityReputationInfo` against a limit read by the city's level.
+    `CancelCityReputationRequestReq` 22728 (`request_id` 11, `city_id` 15): its sender sends with
+    no check.
+  - `TakeHuntingOfferReq` 22553 (`hunting_pair` 4, `city_id` 1): while the module holds an
+    ongoing pair (the `GetCityHuntingOfferRsp` handler's copy of `ongoing_hunting_pair`), its
+    sender asks for confirmation and the dialog sends it. `GetHuntingOfferRewardReq` 25097
+    (`hunting_pair` 6, `city_id` 7): sent straight away.
+  - `BlossomChestInfo` keeps the shared numbering in 7.2, so it stays shared: the writer emits
+    `resin` 1, `dead_time` 4, `blossom_refresh_type` 5 and `refresh_id` 6, and its two list
+    codecs carry tags 0x12 (2) and 0x1A (3). The list at 2 carries the field name of
+    `BossChestActivateNotify`'s only list, `qualify_uid_list`, so 3 is `remain_uid_list`;
+    `resin` and `dead_time` share their field names with `BossChestInfo`, `refresh_id` with
+    `HuntingPair`, and `blossom_refresh_type` is the class's own. The dump has no counterpart, so
+    open question 2's comparison of this one type is now made from the client.
+  - Gap summary: 1290 of 1772 base commands have a 7.2 cmd id; 1114 base fields absent.

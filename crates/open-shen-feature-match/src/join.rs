@@ -23,7 +23,7 @@ pub struct SetWorldMpMode {
     pub host: Uid,
 }
 
-/// 033's `coop::pre_approve` on the host's world, one per agreed guest.
+/// 033's `coop::pre_approve` on the host's world, for a formed team's other members.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PreApproveGuests {
     pub host: Uid,
@@ -31,7 +31,7 @@ pub struct PreApproveGuests {
     pub until: UnixMillis,
 }
 
-/// 033 checks the guest, answers it with `agreed_result`, then moves it to the host's world.
+/// 033 checks the guest, asks the host's world, answers with `agreed_result`, then moves it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct JoinHostWorld {
     pub uid: Uid,
@@ -91,7 +91,7 @@ fn world_members(world: &World, uid: Uid) -> Vec<Uid> {
         .map_or_else(|| vec![uid], |facts| facts.world_members.clone())
 }
 
-/// An agreed guest or a formed team's other members may enter the host's world for the slot time.
+/// A formed team's other members may enter the host's world for the slot time.
 pub(crate) fn pre_approve(world: &mut World, host: Uid, guests: Vec<Uid>) {
     let until = world.resource::<WallClock>().now().saturating_add(SLOT);
     let approval = PreApproveGuests {

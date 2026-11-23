@@ -13,14 +13,6 @@ impl PityKey {
     }
 }
 
-/// Weapon banners clear the wish when their schedule changes.
-pub(crate) fn is_weapon_banner(gacha_type: GachaType) -> bool {
-    matches!(
-        gacha_type,
-        GachaType::StandardWeapon | GachaType::ActivityWeapon
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

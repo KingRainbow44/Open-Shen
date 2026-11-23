@@ -1248,3 +1248,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-22-2026] (19:47:16) `allowed_avatars` follows official `getAllowAvatarNum` for a solo world: 10, not
   4. Capping at the preset size made a quest trial avatar push the party's fourth member off the
   field; in game Diluc replaced Amber at the Fatui hideout.
+- [11-22-2026] (23:36:15) From 050 (`feat/world-dungeon-candidate-team-entry`):
+  `TransferReason::DungeonInviteAccept` (official `ENTER_REASON_DUNGEON_INVITE_ACCEPT`, 55, default
+  `VISION_TRANSPORT`) for a candidate team member's move to the domain entrance on accept;
+  `reason_codes_match_the_enter_reason_values` pins 55.

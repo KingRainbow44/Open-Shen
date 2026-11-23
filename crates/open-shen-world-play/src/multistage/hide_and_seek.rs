@@ -395,9 +395,6 @@ pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) 
     };
     let plays: Vec<Entity> = plays.0.values().copied().collect();
     for play in plays {
-        if super::is_stale(world, play) {
-            continue;
-        }
         let Some(mut held) = world.get_mut::<HideAndSeekPlay>(play) else {
             continue;
         };
@@ -643,7 +640,7 @@ mod tests {
         assert!(find_group(&harness.world, scene, CONTROL_GROUP).is_some());
     }
 
-    /// Unloads and loads group 9 again, so a play on it goes stale.
+    /// Unloads and loads group 9 again, so a play on it is dropped.
     fn reload_control_group(harness: &mut Harness) {
         let group = harness.load_control_group();
         unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
@@ -652,13 +649,12 @@ mod tests {
     }
 
     #[test]
-    fn a_stale_play_is_dropped_at_its_stage_timer_leaving_the_group() {
+    fn a_removed_group_s_play_is_dropped_at_once_leaving_the_group() {
         let mut harness = Harness::with_dynamic_control_group();
         let play = start(&mut harness.world, 1, round(OWNER, &[OWNER, GUEST])).unwrap();
         harness.settle();
-        reload_control_group(&mut harness);
 
-        harness.advance(Duration::from_secs(10));
+        reload_control_group(&mut harness);
 
         assert!(harness.world.get_entity(play).is_err());
         let ended = HideAndSeekEnded {
@@ -670,9 +666,9 @@ mod tests {
     }
 
     #[test]
-    fn a_stale_play_timer_during_a_new_play_on_its_map_leaves_both_alone() {
+    fn a_new_play_on_a_removed_group_s_map_is_left_alone() {
         let mut harness = Harness::with_dynamic_control_group();
-        let stale = start(&mut harness.world, 1, round(OWNER, &[OWNER, GUEST])).unwrap();
+        let removed = start(&mut harness.world, 1, round(OWNER, &[OWNER, GUEST])).unwrap();
         harness.settle();
         reload_control_group(&mut harness);
         harness.advance(Duration::from_secs(5));
@@ -681,7 +677,7 @@ mod tests {
 
         harness.advance(Duration::from_secs(5));
 
-        assert!(harness.world.get_entity(stale).is_err());
+        assert!(harness.world.get_entity(removed).is_err());
         let scene = harness.scene();
         assert_eq!(find(&harness.world, scene, CONTROL_GROUP, 2), Some(play));
         assert_eq!(held(&harness, play).stage, HideAndSeekStage::Prepare);
