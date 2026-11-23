@@ -129,10 +129,6 @@ pub fn refresh(
     };
     let suite = match &request.suite {
         SuiteRef::Next => {
-            let banned = suite_script(&script, state.main).is_some_and(|suite| suite.ban_refresh);
-            if banned {
-                return Ok(state.main);
-            }
             let mut rng = world.resource_mut::<WorldRng>();
             let suite = refresh_suite_index(&script, &mut state, exclude, &mut rng);
             if let Some(mut held) = world.get_mut::<SuiteState>(group) {
@@ -162,6 +158,22 @@ pub fn refresh(
             })?
         }
     };
+
+    if !script.init_config.is_flow() {
+        let forced = request.suite == SuiteRef::Random;
+        let deferred = !forced && defers(&script, state.main, suite, state.target);
+        if let Some(mut held) = world.get_mut::<SuiteState>(group) {
+            held.target = if deferred { suite } else { 0 };
+        }
+        if deferred {
+            let now = world.resource::<WallClock>().now();
+            if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
+                records.last_refresh = now;
+            }
+            return Ok(state.main);
+        }
+    }
+
     set_suite(world, group, suite, request.chest_records)?;
     Ok(suite)
 }
@@ -883,6 +895,12 @@ fn held_members(script: &GroupScript, state: &SuiteState) -> BTreeSet<(MemberKin
     held
 }
 
+/// Official `checkBanSuiteLogic`: leaving a `ban_refresh` suite waits unless `to` is the target.
+fn defers(script: &GroupScript, from: u32, to: u32, target: u32) -> bool {
+    let banned = |suite| suite_script(script, suite).map(|suite| suite.ban_refresh);
+    banned(from) == Some(true) && banned(to) == Some(false) && to != target
+}
+
 fn script_and_state(
     world: &World,
     group: Entity,
@@ -928,7 +946,7 @@ fn suite_count(script: &GroupScript) -> u32 {
 #[cfg(test)]
 pub(crate) mod tests {
     use open_shen_lua::{FlowPlatform, InitConfig, SuiteScript};
-    use open_shen_types::{GroupId, Vec3};
+    use open_shen_types::{GroupId, UnixMillis, Vec3};
 
     use super::*;
     use crate::testing::{Harness, Setup, TestGadget};
@@ -1105,23 +1123,82 @@ function action_refreshed(context, evt) Record(context, "refreshed") end
         assert_eq!(variable(&harness.world, group, "kept"), Some(9));
     }
 
+    fn refresh_to(harness: &mut Harness, group: Entity, suite: SuiteRef) -> u32 {
+        let request = RefreshRequest {
+            suite,
+            exclude_current: true,
+            chest_records: ChestRecords::Clear,
+        };
+        refresh(&mut harness.world, group, request).unwrap()
+    }
+
+    fn main_and_target(harness: &Harness, group: Entity) -> (u32, u32) {
+        let state = harness.world.get::<SuiteState>(group).unwrap();
+        (state.main, state.target)
+    }
+
     #[test]
-    fn a_ban_refresh_suite_refuses_a_next_refresh() {
+    fn leaving_a_ban_refresh_suite_waits_as_the_target() {
         let (mut harness, group) = loaded();
         set_suite(&mut harness.world, group, 2, ChestRecords::Keep).unwrap();
-        let next = RefreshRequest {
-            suite: SuiteRef::Next,
-            exclude_current: false,
-            chest_records: ChestRecords::Keep,
-        };
-        assert_eq!(refresh(&mut harness.world, group, next).unwrap(), 2);
-        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
-        let index = RefreshRequest {
-            suite: SuiteRef::Index(3),
-            exclude_current: false,
-            chest_records: ChestRecords::Keep,
-        };
-        assert_eq!(refresh(&mut harness.world, group, index).unwrap(), 3);
+        harness.settle();
+        let suite_two_gadget = harness.member(group, MemberKind::Gadget, 4).unwrap();
+        let mut records = harness.world.get_mut::<GroupRecords>(group).unwrap();
+        records.last_refresh = UnixMillis(0);
+
+        assert_eq!(refresh_to(&mut harness, group, SuiteRef::Next), 2);
+        assert_eq!(main_and_target(&harness, group), (2, 1));
+        assert_eq!(refresh_to(&mut harness, group, SuiteRef::Index(3)), 2);
+        assert_eq!(main_and_target(&harness, group), (2, 3));
+
+        harness.settle();
+        let now = harness.world.resource::<WallClock>().now();
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert_eq!(records.last_refresh, now);
+        let gadget = harness.member(group, MemberKind::Gadget, 4);
+        assert_eq!(gadget, Some(suite_two_gadget));
+        assert!(harness.member(group, MemberKind::Gadget, 2).is_none());
+    }
+
+    #[test]
+    fn a_second_refresh_to_the_waiting_target_applies_at_once() {
+        let (mut harness, group) = loaded();
+        set_suite(&mut harness.world, group, 2, ChestRecords::Keep).unwrap();
+
+        assert_eq!(refresh_to(&mut harness, group, SuiteRef::Index(1)), 2);
+        assert_eq!(refresh_to(&mut harness, group, SuiteRef::Index(1)), 1);
+
+        harness.settle();
+        assert_eq!(main_and_target(&harness, group), (1, 0));
+        assert!(harness.member(group, MemberKind::Gadget, 2).is_some());
+        assert!(harness.member(group, MemberKind::Gadget, 4).is_none());
+    }
+
+    #[test]
+    fn a_forced_random_refresh_leaves_a_ban_refresh_suite_at_once() {
+        let (mut harness, group) = loaded();
+        set_suite(&mut harness.world, group, 2, ChestRecords::Keep).unwrap();
+        refresh_to(&mut harness, group, SuiteRef::Index(3));
+
+        let picked = refresh_to(&mut harness, group, SuiteRef::Random);
+
+        assert_ne!(picked, 2);
+        assert_eq!(main_and_target(&harness, group), (picked, 0));
+    }
+
+    #[test]
+    fn only_leaving_a_ban_refresh_suite_for_an_unbanned_one_defers() {
+        let mut script = script(init(1, 0, false), &[1, 1, 1]);
+        script.suites[0].ban_refresh = true;
+        script.suites[2].ban_refresh = true;
+
+        assert!(defers(&script, 1, 2, 0));
+        assert!(defers(&script, 1, 2, 3));
+        assert!(!defers(&script, 1, 2, 2));
+        assert!(!defers(&script, 1, 3, 0));
+        assert!(!defers(&script, 2, 1, 0));
+        assert!(!defers(&script, 0, 2, 0));
+        assert!(!defers(&script, 1, 9, 0));
     }
 
     #[test]
