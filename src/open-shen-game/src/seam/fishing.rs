@@ -5,6 +5,7 @@ use open_shen_feature_exploration::CityId;
 use open_shen_feature_exploration::fishing::{self, Caught, FishingTeam};
 use open_shen_player_core::avatar;
 use open_shen_player_core::item::{self, ActionReason, Cost};
+use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::specified::{SpecifiedTeam, set_scene_team, set_scene_team_led};
 use open_shen_player_quest::QuestTrigger;
 use open_shen_proto::game::fish_battle_end_rsp::FishNoRewardReason;
@@ -21,7 +22,6 @@ use open_shen_world_gadget::fish_pool::{
     self, AnglerExited, BattleEnd, BattleEnded, Cast, Catch, Enter, Notify, PoolLimit,
 };
 use open_shen_world_scene::team::{Host, allowed_avatars, current_avatar, field_players, on_field};
-use open_shen_world_scene::world::WorldState;
 use tracing::warn;
 
 /// The team a swap replaced, official `Angler::cur_avatar_guid` and `ori_avatar_guid_vec`.
@@ -98,9 +98,7 @@ fn swap_team(world: &mut World, player: Entity) -> Result<(), Retcode> {
 }
 
 fn host(world: &World, player: Entity) -> Host {
-    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
-    let owner = world.get_resource::<WorldState>().map(|state| state.owner);
-    if uid.is_some() && uid == owner {
+    if WorldFacts::of(world, player).is_host {
         Host::Yes
     } else {
         Host::No
