@@ -960,6 +960,7 @@ pub(crate) mod tests {
             suite_disk: Default::default(),
             init_config: init,
             garbage_gadgets: Vec::new(),
+            monster_pools: Vec::new(),
         }
     }
 

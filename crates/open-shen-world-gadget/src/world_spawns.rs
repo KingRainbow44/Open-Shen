@@ -122,6 +122,7 @@ fn script(row: &WorldSpawnRow) -> GroupScript {
             ..InitConfig::default()
         },
         garbage_gadgets: Vec::new(),
+        monster_pools: Vec::new(),
     }
 }
 
