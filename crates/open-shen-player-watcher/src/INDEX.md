@@ -82,7 +82,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TRIGGER_DO_COMBINE`, `TRIGGER_COMBINE_ITEM`, `TRIGGER_UNLOCK_RECIPE` and
   `TRIGGER_UNLOCK_SPECIFIC_RECIPE_OR` are feature-craft's, which installs the recipe refreshes and
   reads `table::id_set`. `TRIGGER_FINISH_TOWER_LEVEL`, `TRIGGER_DONE_TOWER_STARS` (with its
-  refresh) and `TRIGGER_TOWER_STARS_NUM` are reported by feature-tower. The home formula, craft,
+  refresh), `TRIGGER_TOWER_STARS_NUM`, `TRIGGER_DONE_TOWER_UNHURT` and
+  `TRIGGER_DONE_TOWER_GADGET_UNHURT` are reported by feature-tower. The home formula, craft,
   level, coin, companion talk, reward, fetter and music kinds are feature-home's, and the home
   limited shop buy is the game seam's. Feature-home also reports the arrangement kinds (comfort
   level, suite type, furniture count, module comfort, arranged furniture, each with its refresh),
