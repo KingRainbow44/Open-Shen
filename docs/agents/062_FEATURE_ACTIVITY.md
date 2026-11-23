@@ -2635,3 +2635,13 @@ None.
   `FungusTables` reads `FungusCultivateExcelConfigData`. Tests seen failing on `todo!()` stubs
   first; fmt, workspace clippy and the resources, feature-shop, player-core, player-quest,
   feature-activity and game (all features) tests pass.
+- [11-23-2026] (07:39:14) Tester finding on `5266f4c5d`, "5357 open in `GetActivityInfoRsp` but
+  never in Events Overview": no server change. Both the login `ActivityScheduleInfoNotify` and
+  `GetActivityInfoRsp` carry 5357001 open with the same fields as the run where Wavebinder was
+  listed alone, and official `GeneralBannerActivity` is a bare `BaseActivity` with no detail. With
+  eight activities open the menu showed six tabs in `NewActivityEntryConfigData` `sortPriority`
+  order (90, 70, 60, 57, 50, 22); 5357's entry is the only 22, so the last tab, "Invitation to
+  Wonderland", is most likely 5357 under its own tab text (every other tab text hash resolves to
+  another name). The two absent tabs are then 5107 and 5099, not looked into here. The live
+  `set` sent nothing because 5357 was already in the calendar since the previous login. The tab
+  check is recorded unticked on `handlers.rs`.

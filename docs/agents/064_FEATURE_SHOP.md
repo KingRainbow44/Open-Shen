@@ -319,6 +319,11 @@ mission. Every mission and cross watcher is added again on spawn, since watchers
 `WatcherProgressed` for an unfinished mission at its target sets `Finished`; any other progress
 of a live unfinished mission sends `BattlePassMissionUpdateNotify`.
 
+Every refresh but the login's ends with `BattlePassCurScheduleUpdateNotify`, the schedule changed
+or not (official `tryRefreshSchedule` notifies an unchanged one too). The login burst can run
+before the world's first calendar lands, and a season removed and set again under the same id
+changes no pass, so without it the client keeps the schedule it last saw until a relog.
+
 Requests:
 
 - `TakeBattlePassMissionPointReq { mission_id_list }`: each `Finished` mission adds `addPoint`
@@ -647,7 +652,10 @@ Unit tests:
   `a_season_entry_with_conditions_is_skipped`,
   `no_calendar_entry_means_no_current_schedule`, `a_window_change_refreshes_every_player`,
   `cycle_missions_reset_at_each_cycle_boundary`,
-  `the_end_mail_is_pushed_once_when_rewards_were_left`.
+  `the_end_mail_is_pushed_once_when_rewards_were_left`,
+  `a_login_before_the_first_calendar_gets_its_running_season_once_the_calendar_lands`,
+  `a_season_closing_while_online_is_notified_as_no_schedule`,
+  `a_season_set_again_while_online_is_notified`.
 - `battle_pass/handlers.rs`: `a_paid_reward_needs_the_paid_track`,
   `a_reward_above_the_current_level_is_refused`,
   `choosing_a_plan_answers_then_redraws_the_schedule_on_every_tier`,
@@ -796,6 +804,8 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - [x] A schedule's recorded default plan from 017's optional `Server/BattlePassRewardPlan.json`
   (Battle pass, Reward plans): its options and the notifies' plan, claims from its plans until
   one is chosen; tests first.
+- [x] Tester fixes: every refresh but the login's notifies the schedule, so a season set or
+  removed while online and a calendar landing after the login burst reach the client.
 - [ ] Official `refreshProductLimit`: once `getMcoinProductRefreshTime` passes the saved
   `mcoin_product_refresh_time`, the crystal products' purchase counts reset and the first-purchase
   bonus returns. Find where that time lives first (a 7.2 const row, or a 079 entry if only the
@@ -946,3 +956,13 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   first. Gate: fmt and workspace clippy pass; the resources, feature-shop, feature-exploration,
   script-feature-exploration and game (all features) tests pass. The in-game check is unticked,
   not run.
+- [11-23-2026] (07:39:14) Tester fixes on `fix/feature-shop-activity-tester-findings` (run on
+  `5266f4c5d`): a season set while online sent no battle pass packet, and a login now and then
+  had no season. Both came from the refresh notifying only a changed pass: the login burst can
+  run before the world's off-task calendar fetch lands, and a season removed and set again under
+  the same id changes nothing, so the client kept the empty schedule until a relog. Every
+  notifying refresh now sends `BattlePassCurScheduleUpdateNotify`, changed or not, as official
+  `tryRefreshSchedule`; the calendar landing after the burst then shows the pass. The three new
+  tests were seen failing without the fix. Gate: fmt, workspace clippy with `-D warnings`, and the
+  feature-shop, feature-activity and game (all features) tests pass. The two in-game checks are
+  unticked, not run.

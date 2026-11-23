@@ -249,6 +249,10 @@ pub(crate) fn refresh(world: &mut World, player: Entity, notify: bool) {
     );
     let mail = reminder_mail(world, player, &data, &mut pass, current, now, rules);
     if pass == before {
+        // Official notifies an unchanged schedule too; the login notify may predate the calendar.
+        if notify {
+            send_cur_schedule(world, player);
+        }
         return;
     }
 
@@ -556,10 +560,11 @@ mod tests {
     use open_shen_player_core::basic::open_state;
     use open_shen_player_core::event::emit_player;
     use open_shen_player_core::intent::MailContent;
-    use open_shen_proto::game::BattlePassCurScheduleUpdateNotify;
+    use open_shen_proto::game::{BattlePassAllDataNotify, BattlePassCurScheduleUpdateNotify};
 
     use super::*;
     use crate::battle_pass::Track;
+    use crate::battle_pass::handlers::notify_all;
     use crate::testing::*;
 
     fn entry(id: u32, ref_id: u32, begin: &str, end: &str) -> RawSeasonEntry {
@@ -712,6 +717,33 @@ mod tests {
     }
 
     #[test]
+    fn a_login_before_the_first_calendar_gets_its_running_season_once_the_calendar_lands() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.world.insert_resource(BattlePassWindows::default());
+        let player = harness.player;
+        harness.login();
+        notify_all(&mut harness.world, player);
+        let [login] = &harness.sent_of::<BattlePassAllDataNotify>()[..] else {
+            panic!("one login notify expected");
+        };
+        assert!(!login.have_cur_schedule);
+        let before = harness.pass();
+
+        harness.open_season(SEASON, SCHEDULE);
+
+        assert_eq!(harness.pass(), before);
+        let notifies = harness.sent_of::<BattlePassCurScheduleUpdateNotify>();
+        let schedule = notifies
+            .last()
+            .and_then(|notify| notify.cur_schedule.as_ref());
+        assert_eq!(
+            schedule.map(|schedule| schedule.schedule_id),
+            Some(SCHEDULE)
+        );
+    }
+
+    #[test]
     fn a_closed_season_leaves_the_pass_alone() {
         let mut harness = Harness::new();
         harness.open_season(SEASON, SCHEDULE);
@@ -754,6 +786,48 @@ mod tests {
         assert_eq!(
             pass.missions.get(&SCHEDULE_MISSION),
             Some(&MissionStatus::PointTaken)
+        );
+    }
+
+    #[test]
+    fn a_season_closing_while_online_is_notified_as_no_schedule() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.sent();
+
+        apply_battle_pass_windows(&mut harness.world, 100, []);
+        harness.settle();
+
+        let notifies = harness.sent_of::<BattlePassCurScheduleUpdateNotify>();
+        assert!(
+            notifies
+                .last()
+                .is_some_and(|notify| !notify.have_cur_schedule)
+        );
+    }
+
+    #[test]
+    fn a_season_set_again_while_online_is_notified() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        apply_battle_pass_windows(&mut harness.world, 100, []);
+        harness.settle();
+        harness.sent();
+        let reopened = entry(
+            SEASON,
+            SCHEDULE,
+            "2026-11-16 04:00:00",
+            "2026-12-28 04:00:00",
+        );
+
+        apply_battle_pass_windows(&mut harness.world, 101, [reopened]);
+        harness.settle();
+
+        let notifies = harness.sent_of::<BattlePassCurScheduleUpdateNotify>();
+        assert!(
+            notifies
+                .last()
+                .is_some_and(|notify| notify.have_cur_schedule)
         );
     }
 
