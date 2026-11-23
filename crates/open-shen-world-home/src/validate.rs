@@ -1317,6 +1317,7 @@ mod tests {
         case.facts.home_avatar_open = false;
         let mut proposed = case.scene(EXTERIOR);
         proposed.blocks.get_mut(&1).unwrap().npcs = vec![npc(COMPANION)];
+        deploy_beside_the_house(&mut proposed, vec![piece(COMPANION_FURNITURE, 50)]);
 
         assert_eq!(case.code(&proposed), Retcode::HOME_AVATAR_STATE_NOT_OPEN);
     }
