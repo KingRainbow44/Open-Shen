@@ -1,5 +1,7 @@
 //! Home requests that need the requester's player side, run in the home world.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_feature_home::HomeSnapshot;
 use open_shen_feature_home::companion;
@@ -9,7 +11,8 @@ use open_shen_player_core::{avatar, basic};
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_player_watcher::{Step, WatcherConfig, report_with};
 use open_shen_proto::game::{
-    ActionReasonType, HomeChangeModuleReq, HomeChangeModuleRsp, HomeLimitedShop,
+    ActionReasonType, HomeChangeModuleReq, HomeChangeModuleRsp, HomeEditCustomFurnitureReq,
+    HomeEditCustomFurnitureRsp, HomeLimitedShop,
     HomeLimitedShopBuyGoodsReq, HomeLimitedShopBuyGoodsRsp, HomeLimitedShopGoodsListReq,
     HomeLimitedShopGoodsListRsp, HomePlantSeedReq, HomePlantSeedRsp, HomeSceneInitFinishReq,
     HomeSceneInitFinishRsp, HomeUpdateArrangementInfoReq, HomeUpdateArrangementInfoRsp, Retcode,
@@ -18,6 +21,7 @@ use open_shen_resources::WatcherTriggerType;
 use open_shen_types::{ItemCount, ItemId, QuestId, SceneId, Uid};
 use open_shen_world_home::arrangement::{self, SceneArrangement};
 use open_shen_world_home::edit::check_update;
+use open_shen_world_home::frames::{apply_custom_edit, check_custom_edit, custom_edit_items};
 use open_shen_world_home::module::{change_module, choose_first_module, current_module};
 use open_shen_world_home::root::{HomeLevel, HomeOwnerCard, HomeUnlocks};
 use open_shen_world_home::shop::{self, BuyPlan};
@@ -35,6 +39,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_update_arrangement);
     r.on_request(on_change_module);
     r.on_request(on_plant_seed);
+    r.on_request(on_edit_custom_furniture);
     r.on_request(on_scene_init_finish);
     r.on_request(on_goods_list);
     r.on_request(on_buy_goods);
@@ -253,6 +258,27 @@ fn on_plant_seed(world: &mut World, ctx: &HandlerCtx, req: HomePlantSeedReq) -> 
     HomePlantSeedRsp {
         retcode: retcode(result),
         ..HomePlantSeedRsp::default()
+    }
+}
+
+/// Official `onHomeEditCustomFurnitureReq`: 052's check, then its repair with the owner's items.
+fn on_edit_custom_furniture(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HomeEditCustomFurnitureReq,
+) -> HomeEditCustomFurnitureRsp {
+    let info = req.custom_furniture_info.unwrap_or_default();
+    let result = check_custom_edit(world, ctx.uid, &info).map(|edit| {
+        let owned: BTreeMap<ItemId, u32> = custom_edit_items(world, &edit)
+            .into_iter()
+            .map(|id| (id, item::count(world, ctx.player, id)))
+            .collect();
+        apply_custom_edit(world, edit, &owned);
+    });
+
+    HomeEditCustomFurnitureRsp {
+        retcode: retcode(result.map_err(home_refusal)),
+        ..HomeEditCustomFurnitureRsp::default()
     }
 }
 
