@@ -668,7 +668,7 @@ last (020's request rule gives this).
 | `Server/GachaPool` | none; official pools lived in the database | seeded, Curated from Grasscutter's default pools; no `flashCardProb` |
 | `Server/GachaProbRuleConfig` | none; official txt server data, the published base rates are the only source | seeded, Inferred: base rates per item type; the soft pity is derived from the client constants |
 | `Server/GachaRuleConfig` | none; official txt server data | seeded, Inferred: the beginner's Noelle on the 10th pull |
-| `Server/GachaWishConfig` | none; official txt server data | not shipped (written while the 7.2 `GachaWishReq` had no cmd id; it is 24302 now) |
+| `Server/GachaWishConfig` | none; official txt server data | seeded, Curated: one row, the weapon event wish's Epitomized Path at the 3.4 two Fate Points, Grasscutter's default |
 | `ConstValueExcelConfigData` `CONST_VALUE_GACHA_GUARANTEE_START_COEFFICIENT`, `_INCREASE_COEFFICIENT`, `CONST_VALUE_GACHA_DYNAMIC_UP_BASE` | excel, present: `0.44`, `10`, `3` | client recovery: read at world creation; no banner loads without them |
 | `ConstValueExcelConfigData` `CONST_VALUE_RARE_GROWTH_PARAM` | excel, present: `["5", "225", "104300", "7016", "6", ""]` | 056 reads quality 5, item 104300 and six constellations from it; 225 and 7016 unread |
 | `Server/GachaTokenDrop` | none; Grasscutter hard-codes starglitter 221 and stardust 222 amounts; official keyed a drop id by item type alone | seeded, Curated from Grasscutter's amounts |
@@ -746,8 +746,11 @@ one number, the schedule id this plan suggests is 1000 plus it, and none is perm
 only through `activity calendar set banner <1000 + row> <row> <begin> <end>` and closes through
 `activity calendar remove banner <1000 + row>` or an end of now. Character rows use rule `2`, wish-2
 rows `GACHA_TYPE_SPECIAL_ACTIVITY_AVATAR`, weapon rows `GACHA_TYPE_ACTIVITY_WEAPON` and rule `3`
-(the published weapon base rates since 2.7, 75% up), and no `GachaWishConfig` row, since
-`GachaWishReq` had no 7.2 id when they were written (it is 24302 now).
+(the published weapon base rates since 2.7, 75% up). Weapon rows offer an Epitomized Path through
+the pack's one `GachaWishConfig` row: `GACHA_TYPE_ACTIVITY_WEAPON`, `GACHA_ITEM_PARENT_S5`,
+`wishMaxProgress` 2, the Fate Points the 3.4 path took and Grasscutter's `GachaBanner.java`
+default. The row is authored, not recovered: AstaPS's 1 is the later rule, and the 7.2 server's own
+value is the `wish_max_progress` of a recorded `GetGachaInfoRsp` (`079#gacha-banners-and-pools`).
 Sort ids (agent): 10000 character, 9900 wish-2, 9800 weapon, all below the Beginners' Wish. No
 source checked names a prefab for Vesna, Vodyanitsa or Mitya, and most rows after 3.2 have no
 four-star up list (no source checked holds one); the overlay README lists them.
@@ -886,6 +889,8 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   and starglitter, and the bag holds them.
 - [ ] **In-game:** on a weapon banner, set a wish item in the epitomized path dialog; reopening
   the dialog shows the chosen item and its fate points.
+- [ ] **In-game:** on a weapon banner with a wish item set, pull until two five-star weapons
+  other than it land; the next five-star is the wish item and the fate points go back to 0.
 - [ ] **In-game:** after a few pulls, open the history page from the wish menu; it lists the
   pulls with time, item type, item name and rarity, avatars by name, not id.
 - [ ] **In-game:** with the wish menu open, have an operator end a banner early through admin, then
@@ -981,6 +986,8 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   1900, with their tests.
 - [x] Pack repository: `tool/scripts/gacha_hk4e.py` reshapes the 7.2.0 overlay, format 2.7 with
   the new overlay keys, merged only after the server change above.
+- [x] Epitomized Path on weapon event rows: the pack repository's `GachaWishConfig` row (two Fate
+  Points, Curated from Grasscutter); 079's capture of `wish_max_progress` replaces it.
 - [ ] The 400 record's own totals and daily count (official keeps one; 400 shares the 301 record
   here) and the `GachaRestrictConfigData` restrictions, which the design answers as always false
   today; design both against `player_gacha_comp.cpp` first.
@@ -1152,3 +1159,9 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   `GachaInfo.is_new_wish` is 1859, not AstaPS's 514: the info parser stores 1859 into the flag that
   panel reads, and 514 into another flag a different panel's request clears (meaning not recovered).
   The handlers and the `GachaWishConfig` rows are not built here.
+- [11-23-2026] (15:26:06) Epitomized Path on weapon banners: the pack repository's
+  `overlay/7.2.0/GachaWishConfig.json` gets one hand-written row, `GACHA_TYPE_ACTIVITY_WEAPON` on
+  its five-star up weapons with `wishMaxProgress` 2, the 3.4 Fate Points and Grasscutter's
+  default; no source holds the official row and AstaPS's 1 is the later rule. No server change:
+  the loader, the roll's wish step and the three wish packets were built. In-game checks on the
+  crate's `INDEX.md` are no longer blocked and stay unticked.

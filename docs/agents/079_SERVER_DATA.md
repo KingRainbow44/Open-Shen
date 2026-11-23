@@ -1130,6 +1130,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   between avatars and weapons, no item type balancing), `GachaRuleConfig` rule `1` the beginner's
   Noelle on the 10th pull, no `GachaWishConfig` row and no `flashCardProb` (063,
   `feat/feature-gacha-hk4e-parity`).
+- [11-23-2026] (15:26:06) Authored, not recovered: one `GachaWishConfig` row,
+  `GACHA_TYPE_ACTIVITY_WEAPON` with `wishMaxProgress` 2 (the 3.4 Fate Points, Grasscutter's
+  `GachaBanner.java` default), so weapon banners offer an Epitomized Path. One `GetGachaInfoRsp`
+  carrying a weapon banner gives 7.2's own `wish_max_progress` and replaces it (063,
+  `feat/feature-gacha-all-banners`).
 
 ### Battle pass seasons
 

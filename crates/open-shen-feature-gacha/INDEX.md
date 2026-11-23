@@ -56,12 +56,12 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   with the rules its record counts); a banner whose times limit is spent is left out of the info
   list. `OPEN_STATE_GACHA` (31) is checked first: while locked the three requests answer a bare
   141 and the notify does nothing. `notify_simple_info`: the login `GachaSimpleInfoNotify`.
-  - [ ] **In-game:** blocked until the 7.2 `GachaWishReq` has a cmd id and the pack carries a
-    `GachaWishConfig` row: on a weapon banner, set a wish item in the epitomized path dialog;
+  - [ ] **In-game:** on a weapon banner, set a wish item in the epitomized path dialog;
     reopening the dialog shows the chosen item and its fate points.
-  - [ ] **In-game:** blocked as the item above, and until `GachaOpenWishNotify` has a 7.2 cmd id:
-    on a weapon banner of a new schedule the epitomized path shows as new; open it, reopen the
-    wish menu, and it no longer does.
+  - [ ] **In-game:** on a weapon banner with a wish item set, pull until two five-star weapons
+    other than it land; the next five-star is the wish item and the fate points go back to 0.
+  - [ ] **In-game:** on a weapon banner of a new schedule the epitomized path shows as new; open
+    it, reopen the wish menu, and it no longer does.
   - [ ] **In-game:** on a pack without the `Server/Gacha*` overlay rows, open the wish menu from
     the Paimon menu; it stops loading at once with the client's wish-unavailable result (retcode
     1401), and the game stays responsive in the world, no relog needed.
