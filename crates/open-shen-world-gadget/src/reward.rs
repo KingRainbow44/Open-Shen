@@ -157,6 +157,7 @@ pub fn apply(world: &mut World, plan: &GeneralRewardPlan) {
     reward.remaining.remove(&plan.uid);
     let everyone_took = reward.remaining.is_empty();
     let (dead_time, destroy_cd) = (reward.dead_time_s, reward.destroy_cd_s);
+
     if let Err(error) = set_state(world, plan.gadget, GadgetState::CHEST_OPENED) {
         warn!("general reward {} not set opened: {error}", plan.gadget);
     }
