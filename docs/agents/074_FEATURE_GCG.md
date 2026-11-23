@@ -568,6 +568,81 @@ state notify; order taken from `PlayerGCGComp::notifyAllData`, checked in-game):
 `GCGTCTavernChallengeDataNotify`, `GCGWeekChallengeInfoNotify` (stage 3), `GCGTavernNpcInfoNotify`
 (stage 3), then `GCGGameBriefDataNotify { is_new_game: false }` if a duel is active.
 
+### Weekly guests (`week.rs`, stage 3)
+
+Official `GCGWeekChallenge`, behind open state 3308 (`OPEN_STATE_GCG_WEEK_CHALLENGE`, Invokation
+level 2 on 7.2). A guest is a `GCGWeekLevelExcelConfigData` row; its `id` is the packets'
+`npc_id`.
+
+```rust
+pub struct WeekState { pub refreshed_at: UnixMillis, pub refresh_level: u32,
+                       pub guests: Vec<WeekGuest> }      // in GcgTavern, saved with it
+pub struct WeekGuest { pub id: u32, pub level_id: GameId, pub unlocked: bool }
+pub struct WeekClock { pub now: UnixMillis, pub rules: DailyRules }
+pub struct WeekInputs<'a> { pub tables: &'a GcgTables, pub gcg_level: u32, pub clock: WeekClock,
+                            pub quests: &'a dyn Fn(QuestId) -> QuestState }
+
+pub fn unlock_count(row: &GcgWeekRefreshRow, week_day: u32) -> usize;    // getUnlockNpcCount
+pub fn unlock_time(row: &GcgWeekRefreshRow, index: usize, clock: WeekClock)
+    -> Option<UnixMillis>;                                                 // getNpcUnlockTime
+pub fn roll(row: &GcgWeekRefreshRow, inputs: &WeekInputs, rng: &mut WorldRng)
+    -> Option<Vec<u32>>;                                                   // getRefreshNpcVec
+pub fn append(guests: &mut Vec<WeekGuest>, row: &GcgWeekRefreshRow, inputs: &WeekInputs,
+    rng: &mut WorldRng);                                                   // appendNpc
+pub fn try_unlock(guests: &mut [WeekGuest], inputs: &WeekInputs) -> bool; // tryUnlockNpc
+pub fn needs_refresh(week: &WeekState, clock: WeekClock) -> bool;         // isNeedRefresh
+pub fn refresh(week: &mut WeekState, inputs: &WeekInputs, rng: &mut WorldRng) -> bool;
+pub fn level_up(week: &mut WeekState, inputs: &WeekInputs, rng: &mut WorldRng) -> bool;
+pub fn info_notify(week: &WeekState, tables: &GcgTables, gcg_level: u32, clock: WeekClock,
+    npc_change: bool) -> GCGWeekChallengeInfoNotify;
+```
+
+- The refresh row is `GcgTables::week_refresh(level)`, the one with the highest `gcgLevel` at or
+  below the level (official `getWeekRefreshExcelConfig`). A week runs Monday to Sunday from the
+  daily reset. `CONST_VALUE_GCG_RELEASE_TIME` (December 2022) moves the start day only in the week
+  of the card game's release, so the week starts on Monday (agent); the refresh days are
+  `refreshDays` capped at 7 and `min(refresh days, week day) * dailyRefreshCount` guests are due.
+- A roll picks one `npcRefreshList` plan by `weight`, then fills each refresh day with
+  `dailyRefreshCount` guests, the first `characterNpcRefreshList[day]` of them (capped at the
+  daily count) characters. A guest can come once the level reaches its `openGcgLevel` and its
+  `openQuestId`, when set, is finished; it is busy while a `condQuestList` quest is running. Each
+  pick is uniform (official weight 1) over the free guests of the wanted kind, then the free ones
+  of the other kind, then the busy ones in the same order; a day stops at its first empty pick,
+  and a roll with no weighted plan keeps last week's guests, as official. On 7.2, 27 guests carry
+  an `openQuestId` of 101, 102, 103 or 201, none of them a quest; read as official 3.4 reads it,
+  they never come until the 7.2 client shows what the field holds (client recovery, task below).
+- A due guest unlocks with the level id of the highest `levelCondList` entry the player's level
+  reaches (official `getWeekNpcLevelId`); without one it stays locked.
+- Login with 3308 open refreshes when the last refresh is not in this week, unlocks, and sends
+  `GCGWeekChallengeInfoNotify` in the burst after the tavern notify, `is_notify_npc_change` true
+  when it refreshed (agent: official sends a second notify for the refresh). Opening 3308
+  refreshes and notifies. A daily refresh refreshes in a new week and unlocks; any change is
+  notified once with the flag true (agent: official may send two).
+- A level up whose refresh row differs from the last refresh's records the level; when the new
+  row's week holds more guests than the list, the missing ones are rolled (official `appendNpc`:
+  kept guests stay and count against the plan's characters), else due guests unlock. Either
+  change is notified with the flag true.
+- The notify lists each guest with `unlock_time` the reset of its day (0 once due),
+  `is_finished` false, and `next_refresh_time` next Monday's reset.
+
+Unit tests cover every pure function above; the hooks and the notify reaching the client are
+in-game checks. Not built yet: the week duel start (official `startWeekLevel` from the level
+start), the week settle (`onSettle`: rewards, finish time, `GCGFinishWeekChallengeEvent`),
+dropping a finished guest's level challenges at refresh, the tavern scene builder with
+`GCGTavernNpcInfoNotify`'s guests and scene points, and the GM start day.
+
+7.2's `GCGWeekRefreshExcelConfigData` and `GCGSceneDistributionExcelConfigData` keys are
+scrambled; 017 reads them through aliases, located by value against the 3.4 fields:
+
+| 7.2 key | 3.4 name | Evidence |
+|---|---|---|
+| `FMNCGBOGHPH`, `CHJLNJAMCJA` | `npcRefreshList`, `characterNpcRefreshList` | the one list of plans and the per-day list inside it |
+| `OMAPHBJEPNL` | `refreshDays` | 4 and 1, the length of each row's first plan list |
+| `CIEAGKLCHJK`, `PPECGHPKAPM` | `gcgLevel`, `dailyRefreshCount` | order unknown: equal on both rows (1 and 4), so either reading gives the same weeks |
+| `DIIMJDJDOEJ` | `inviteScenePoint` | 1 or 4, a sit point in the side room neither point list of the row uses |
+| `JAIEDJNADAA` | `catSuiteIndex` | 1 or 2, the remaining number |
+| `ANAMDHGNCEJ`, `PHMANODCJEL` | `basicScenePointList`, `extraScenePointList` | candidates: the first holds only main-floor sit points, the second the side rooms and stand points |
+
 ### Stages
 
 1. Deck system, cards from items, login burst, NPC duels for world, character and guide levels,
@@ -615,7 +690,7 @@ before its `GCGOperationRsp` (037 keeps them in order, this crate forwards in ar
 | `GCGGameExcelConfigData`, `GCGGameRewardExcelConfigData`, `GCGChallengeExcelConfigData` | levels, rewards, challenges | exist; every level id is a game id (checked on 7.2 data) |
 | `GCGWorldLevelExcelConfigData`, `GCGBossLevelExcelConfigData`, `GCGCharacterLevelExcelConfigData`, `GCGQuestLevelExcelConfigData`, `GcgOtherLevelExcelConfigData` | level families | exist |
 | `GCGLevelExcelConfigData`, `GCGProficiencyRewardExcelConfigData` | growth and proficiency rewards | exist |
-| `GCGWeekLevelExcelConfigData`, `GCGWeekRefreshExcelConfigData`, `GCGSceneDistributionExcelConfigData`, `GCGScenePointExcelConfigData`, `GCGSceneConstNpcExcelConfigData` | stage 3 | partial: refresh weights obfuscated |
+| `GCGWeekLevelExcelConfigData`, `GCGWeekRefreshExcelConfigData`, `GCGSceneDistributionExcelConfigData`, `GCGScenePointExcelConfigData`, `GCGSceneConstNpcExcelConfigData` | stage 3 | exist; the refresh and seating keys scrambled, read through aliases located by value (Weekly guests); `openQuestId` holds no quest id on 7.2 |
 | `MaterialExcelConfigData` (`ITEM_USE_GAIN_GCG_*`), `OpenStateConfigData`, `ConstValueExcelConfigData` (`CONST_VALUE_GCG_*`) | items, gates, limits | exist |
 | `RewardExcelConfigData` rows with item 146 | Invokation exp | exist (254 rows) |
 | `GCGMatchExcelConfigData` | match ids, `punishTimeList` | exist, `id` only; punish list recovered from the 7.2 client, config fallback |
@@ -673,6 +748,19 @@ Unit tests:
 - `a_check_reward_start_of_level_0_answers_fail_and_starts_nothing`
 - `a_reward_the_bag_refuses_answers_the_check_reward_start_at_once`
 - `a_guide_level_starts_without_the_reward_check`
+- `week_refresh_and_scene_rows_read_their_scrambled_keys` (017)
+- `a_week_guest_takes_the_level_of_the_highest_cond_reached` (017)
+- `the_week_refresh_row_is_the_highest_at_or_below_the_level` (017)
+- `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`
+- `a_guest_unlocks_at_the_reset_of_its_day`
+- `a_roll_fills_each_day_with_the_plans_characters_first`
+- `a_pick_falls_back_to_the_other_kind_then_to_busy_guests`
+- `a_guest_below_its_open_level_or_before_its_open_quest_never_comes`
+- `a_roll_without_a_weighted_plan_keeps_last_weeks_guests`
+- `due_guests_unlock_at_the_level_their_conds_reach`
+- `the_week_refreshes_once_per_monday_reset`
+- `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`
+- `the_week_notify_lists_unlock_times_and_next_mondays_reset`
 
 In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 
@@ -753,7 +841,7 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [x] `open-shen-resources` rows for the deck system, level, reward, challenge, growth,
   proficiency and match tables in Data (with 076's `GcgTables`), parse tests on inline JSON, and
   the level-id-is-game-id test on the test pack.
-- [ ] `open-shen-resources` rows for the stage 3 tables (`GCGWeekLevelExcelConfigData`,
+- [x] `open-shen-resources` rows for the stage 3 tables (`GCGWeekLevelExcelConfigData`,
   `GCGWeekRefreshExcelConfigData`, `GCGSceneDistributionExcelConfigData`,
   `GCGScenePointExcelConfigData`, `GCGSceneConstNpcExcelConfigData`), with parse tests.
 - [x] `proto/save.proto` and the golden tests; `persist.rs` entries.
@@ -778,8 +866,14 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [ ] Stage 2: `invite.rs`, tavern characters, random matching (`check_can_match`,
   `on_match_refused`, `on_match_formed`), boss and quest levels, level rewards; report the
   `MATCH_TYPE_GCG` routing to 071's owner and the GCG match pool to 037's.
-- [ ] Stage 3: locate the week refresh and scene distribution fields through their 3.4 names
-  (report them to 018's owner), then `week.rs`, tavern scene builder.
+- [x] Stage 3: locate the week refresh and scene distribution fields through their 3.4 names
+  (reported to 018's owner), then `week.rs`.
+- [ ] Stage 3: the week duel start and settle (official `startWeekLevel`, `onSettle`, dropping a
+  finished guest's level challenges at refresh), the tavern scene builder
+  (`GCGTavernNpcInfoNotify`, scene points, the cat suite through 059's `RefreshGroupSuite`).
+- [ ] Recover from the 7.2 client what `GCGWeekLevelExcelConfigData.openQuestId` holds (101 to
+  201, no quest), which of `CIEAGKLCHJK` and `PPECGHPKAPM` is `gcgLevel`, and which seating list
+  is the basic one; record how each was obtained.
 - [ ] Watcher and quest reports: 061's 13 GCG trigger kinds as `Leaf` entries reported from
   `progress.rs`, `items.rs`, `deck.rs` and `challenge.rs`; `GcgExpOverflowed` raised on a
   `GCGLevelLock` row as official `GCGBasic::addExp` (`progress.rs` raises it at the max level
@@ -965,3 +1059,12 @@ None.
   pass.
 - [11-23-2026] (06:58:00) On `feat/proto-base-escoffier-and-reward-plan`: the duel start and settle exit checks no longer wait on a
   `GCGSettleNotify` id (7.2 2722); the exit check still waits on `GCGSettleOptionReq.option`.
+- [11-23-2026] (06:07:20) `feat/feature-gcg-week`: the stage 3 rows (weekly guests, week refresh,
+  tavern seating, scene points, tavern regulars) with the scrambled refresh and seating keys read
+  through aliases located by value (Weekly guests), and `week.rs`, designed in "Weekly guests":
+  the weekly roll, the unlock day and level, the refresh on a new week, the append on a level up,
+  `GCGWeekChallengeInfoNotify` in the login burst and after each change; the week saves in the
+  tavern part. Agent picks: the week starts on Monday (`CONST_VALUE_GCG_RELEASE_TIME` is past),
+  one notify where official may send two. The pure tests were written against `todo!()` stubs;
+  the row parse tests with the rows. Not built: the week duel and settle, the tavern scene builder,
+  the GM start day. `openQuestId` holds no quest on 7.2, so 27 guests never come yet.

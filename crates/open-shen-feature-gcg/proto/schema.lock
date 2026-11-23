@@ -59,3 +59,12 @@ message GcgTavernCharacterBin
 message GcgTavernCompBin
   field 1 characters GcgTavernCharacterBin repeated
   field 2 last_duel_won bool implicit
+  field 3 week GcgWeekChallengeBin implicit
+message GcgWeekChallengeBin
+  field 1 refreshed_at_ms uint64 implicit
+  field 2 refresh_level uint32 implicit
+  field 3 guests GcgWeekGuestBin repeated
+message GcgWeekGuestBin
+  field 1 id uint32 implicit
+  field 2 level_id uint32 implicit
+  field 3 unlocked bool implicit

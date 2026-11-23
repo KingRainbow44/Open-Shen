@@ -8,12 +8,12 @@ use open_shen_types::UnixMillis;
 
 use crate::model::{
     BusinessType, ChallengeId, Deck, DeckSlot, GameId, GcgActiveDuel, GcgCardId, GcgChallenges,
-    GcgDeckSystem, GcgProgress, GcgTavern, MatchRecord, OwnedCard,
+    GcgDeckSystem, GcgProgress, GcgTavern, MatchRecord, OwnedCard, WeekGuest, WeekState,
 };
 use crate::proto::{
     GcgActiveDuelCompBin, GcgBossBin, GcgCardBin, GcgChallengeCompBin, GcgDeckBin,
     GcgDeckSystemCompBin, GcgGuideBin, GcgLevelBin, GcgMatchRecordBin, GcgProgressCompBin,
-    GcgTavernCharacterBin, GcgTavernCompBin,
+    GcgTavernCharacterBin, GcgTavernCompBin, GcgWeekChallengeBin, GcgWeekGuestBin,
 };
 
 macro_rules! part {
@@ -278,6 +278,7 @@ fn tavern_bin(tavern: &GcgTavern) -> GcgTavernCompBin {
     GcgTavernCompBin {
         characters: characters.collect(),
         last_duel_won: tavern.last_duel_won,
+        week: week_bin(&tavern.week),
         ..GcgTavernCompBin::default()
     }
 }
@@ -291,6 +292,39 @@ fn tavern(bin: GcgTavernCompBin) -> GcgTavern {
     GcgTavern {
         characters: characters.collect(),
         last_duel_won: bin.last_duel_won,
+        week: bin.week.map(week).unwrap_or_default(),
+    }
+}
+
+/// `None` for a week never refreshed, so its tavern part keeps its old bytes.
+fn week_bin(week: &WeekState) -> Option<GcgWeekChallengeBin> {
+    if *week == WeekState::default() {
+        return None;
+    }
+    let guests = week.guests.iter().map(|guest| GcgWeekGuestBin {
+        id: guest.id,
+        level_id: guest.level_id.0,
+        unlocked: guest.unlocked,
+        ..GcgWeekGuestBin::default()
+    });
+    Some(GcgWeekChallengeBin {
+        refreshed_at_ms: week.refreshed_at.0,
+        refresh_level: week.refresh_level,
+        guests: guests.collect(),
+        ..GcgWeekChallengeBin::default()
+    })
+}
+
+fn week(bin: GcgWeekChallengeBin) -> WeekState {
+    let guests = bin.guests.into_iter().map(|guest| WeekGuest {
+        id: guest.id,
+        level_id: GameId(guest.level_id),
+        unlocked: guest.unlocked,
+    });
+    WeekState {
+        refreshed_at: UnixMillis(bin.refreshed_at_ms),
+        refresh_level: bin.refresh_level,
+        guests: guests.collect(),
     }
 }
 
@@ -392,9 +426,29 @@ mod tests {
         let tavern_part = GcgTavern {
             characters: BTreeMap::from([(3, BTreeSet::from([GameId(8)]))]),
             last_duel_won: true,
+            ..GcgTavern::default()
         };
         let golden = [0x0A, 0x05, 0x08, 0x03, 0x12, 0x01, 0x08, 0x10, 0x01];
         round_trip(&tavern_part, tavern_bin, tavern, &golden);
+
+        let guest = WeekGuest {
+            id: 201,
+            level_id: GameId(2011),
+            unlocked: true,
+        };
+        let week_part = GcgTavern {
+            week: WeekState {
+                refreshed_at: UnixMillis(1000),
+                refresh_level: 3,
+                guests: vec![guest],
+            },
+            ..GcgTavern::default()
+        };
+        let golden = [
+            0x1A, 0x0F, 0x08, 0xE8, 0x07, 0x10, 0x03, 0x1A, 0x08, 0x08, 0xC9, 0x01, 0x10, 0xDB,
+            0x0F, 0x18, 0x01,
+        ];
+        round_trip(&week_part, tavern_bin, tavern, &golden);
 
         let duel = GcgActiveDuel {
             duel_id: 3,
