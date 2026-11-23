@@ -23,6 +23,26 @@ pub struct PlayRecord {
     pub reward_remaining: Vec<Uid>,
 }
 
+/// Official `ScenePlayPhase`, saved in `PlayRecord::phase` in its declared order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayPhase {
+    None,
+    Activated,
+    Open,
+    Closed,
+}
+
+impl PlayPhase {
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::None => 0,
+            Self::Activated => 1,
+            Self::Open => 2,
+            Self::Closed => 3,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlayKind {
     MpPlay,
@@ -70,18 +90,19 @@ pub(crate) fn notify_scene_plays(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official lists its activated and open plays; a record here is open until it closes.
+/// Official lists activated and open plays, `is_open` only in the open phase.
 fn scene_play_list(records: Option<&PlayRecords>) -> ScenePlayInfoListNotify {
-    let open = records
+    let listed = [PlayPhase::Activated.code(), PlayPhase::Open.code()];
+    let live = records
         .into_iter()
         .flat_map(|records| &records.scene_plays)
-        .filter(|(_, record)| !record.closed);
-    let play_info_list = open
+        .filter(|(_, record)| !record.closed && listed.contains(&record.phase));
+    let play_info_list = live
         .map(|(&play_id, record)| ScenePlayInfo {
             play_type: record.play_type,
             entry_id: record.entry_id,
             play_id,
-            is_open: true,
+            is_open: record.phase == PlayPhase::Open.code(),
             ..ScenePlayInfo::default()
         })
         .collect();
@@ -121,35 +142,43 @@ mod tests {
     }
 
     #[test]
-    fn the_login_list_holds_each_scene_play_not_closed() {
+    fn the_login_list_holds_the_activated_and_open_scene_plays_open_only_when_open() {
         let mut harness = Harness::alone();
-        let open = PlayRecord {
+        let in_phase = |phase: PlayPhase| PlayRecord {
             entry_id: 3,
             play_type: 1,
+            phase: phase.code(),
             ..PlayRecord::default()
         };
         let closed = PlayRecord {
             closed: true,
-            ..open.clone()
+            ..in_phase(PlayPhase::Open)
         };
+        let scene_plays = BTreeMap::from([
+            (7, in_phase(PlayPhase::Activated)),
+            (9, in_phase(PlayPhase::Open)),
+            (11, closed),
+            (13, in_phase(PlayPhase::None)),
+            (15, in_phase(PlayPhase::Closed)),
+        ]);
         let records = PlayRecords {
-            mp_plays: BTreeMap::from([(5, open.clone())]),
-            scene_plays: BTreeMap::from([(9, open), (11, closed)]),
+            mp_plays: BTreeMap::from([(5, in_phase(PlayPhase::Open))]),
+            scene_plays,
         };
         harness.world.entity_mut(harness.host).insert(records);
 
         notify_scene_plays(&mut harness.world, harness.host);
 
-        let listed = ScenePlayInfo {
+        let listed = |play_id, is_open| ScenePlayInfo {
             play_type: 1,
             entry_id: 3,
-            play_id: 9,
-            is_open: true,
+            play_id,
+            is_open,
             ..ScenePlayInfo::default()
         };
         let sent = harness.sent_of::<ScenePlayInfoListNotify>();
         assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].play_info_list, [listed]);
+        assert_eq!(sent[0].play_info_list, [listed(7, false), listed(9, true)]);
     }
 
     #[test]
