@@ -129,7 +129,7 @@ side, which this plan only calls (the world, player and feature plans named per 
   `ForceChanged` (057), facts `WorldFacts`, `FieldAvatars`.
 - 058, 059 player-quest: `is_quest_finished(&World, Entity, QuestId) -> bool` (058, for the
   limited shop's goods condition), `QuestFacts` (with `activity_conds`, `activity_open`,
-  `activity_ended`, `city_levels`, `reputation_requests`, `aranara_states`, `gcg_exp_overflow`,
+  `activity_ended`, `city_levels`, `reputation_requests`, `aranara_states`,
   `game_minutes`) and `QuestStateChanged` (058), `QuestTrigger`,
   `trigger(&mut World, Entity, QuestTrigger)`, and 059's intents in `player_quest::intent`
   (`RefreshGroupSuite { uid, scene_id, group_id, suite: QuestSuite }`, `NotifyGroupLua { uid,
@@ -360,7 +360,9 @@ event that crosses and is not here is a defect, and a new one is added here with
   accepts (official `refreshActivity`; built in `seam/activity.rs`). `ActivityCondChanged` and
   `ActivityStarted` get no quest route, as official quests hear neither: the activity conds read
   062's records and calendar through `WorldReads` (mechanism 8) instead of `QuestFacts`.
-- `GcgExpOverflowed { uid }` (074): sets `QuestFacts.gcg_exp_overflow`.
+- `GcgExpOverflowed { uid }` (074): `QuestTrigger::GcgExpOverflow`, which re-checks the
+  `GCG_EXP_OVERFLOW` accepts; the cond reads 074's `exp_overflow` through
+  `WorldReads::gcg_exp_overflow` (built in `seam/quest.rs` as `register_gcg`).
 - `SceneLocked`, `SceneUnlocked`, `ForceChanged { scene_id, force_id, state }` (057):
   `facts::scene_unlocks`, the only writer of 039's `SceneUnlockFacts` on the owner's player
   entity; 039 then sends `PlayerWorldSceneInfoListNotify` and `SceneForceUnlockNotify`.
@@ -1136,7 +1138,6 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `tower_settle_is_built_from_the_outcome_and_the_met_conditions`.
 - `routes.rs` also: `scene_unlock_events_update_scene_unlock_facts`,
   `activity_facts_are_keyed_by_activity_id_not_schedule_id`,
-  `gcg_exp_overflow_sets_the_quest_fact`,
   `a_speed_kick_closes_the_session_and_holds_nothing_for_reconnect`,
   `a_world_full_kick_from_the_spawn_hook_closes_the_entering_session`,
   `watcher_finished_calls_finish_raw_with_the_row_id`,
@@ -2059,3 +2060,9 @@ None.
   `watcher.rs` routes world-gadget's `WatcherProgressAdded` to 061's `add_raw(.., 1)`, which
   replaces the `WatcherFinished` to `finish_raw` row (official adds one step, 045's entry of this
   date). In-game checks recorded unticked on `seam/INDEX.md` and world-gadget's index.
+- [11-23-2026] (05:29:34) `feat/feature-gcg-watcher-quest-reports`: `seam/quest.rs`
+  `register_gcg`, registered when feature-gcg and player-quest are both present, routes 074's
+  `GcgExpOverflowed` to `QuestTrigger::GcgExpOverflow` and installs
+  `WorldReads::gcg_exp_overflow`; the `QuestFacts.gcg_exp_overflow` design is dropped, since
+  official's cond reads a level, not a flag. Wiring only, no test (the planned
+  `gcg_exp_overflow_sets_the_quest_fact` is gone with the fact).

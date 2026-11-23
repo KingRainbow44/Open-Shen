@@ -711,6 +711,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Curated` keeps rows seen working in game or confirmed by the maintainer (human). Of main
   303's rows, 30302 and 30303 stay `Curated` and the other 61 are `Inferred`; the five ascension
   rows stay `Curated`. A recording as described above turns an `Inferred` row `Curated`.
+- [11-23-2026] plan 074: the card game's level lock mains (`GCGLevelLockExcelConfigData`: 70666
+  at Invokation level 2, 70667 at 4, 70668 at 6, 70669 at 9) have no accept row on their first
+  steps 7066604, 7066704, 7066801 and 7066901. Official accepts them through
+  `QUEST_COND_GCG_EXP_OVERFLOW` (param: the lock's level), which feature-gcg now raises, but no
+  row names that cond, so the level stays held. Recoverable from one account per lock: the
+  `QuestListUpdateNotify` (down, 24303) that first carries the step, and the
+  `GCGGrowthLevelNotify` (down, 6893) of the exp gain just before it.
 
 ### Post-3.4 quest, talk and watcher server types
 
