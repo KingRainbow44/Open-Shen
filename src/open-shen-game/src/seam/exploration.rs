@@ -59,7 +59,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(monster_died);
     r.on_event(world_gathered);
     r.on_event(challenge_finished);
-    r.on_event(gadget_interacted);
+    r.on_event(clue_gadget_interacted);
     r.init_world(|world, _| world.insert_resource(blossom_reads()));
     r.init_world(|world, _| world.insert_resource(group_link_reads()));
     r.init_world(|world, _| world.insert_resource(hunting_reads()));
@@ -291,7 +291,7 @@ fn challenge_finished(world: &mut World, event: &ChallengeFinished) {
 }
 
 /// Official `InteractGadgetEvent` reaches only the gadget's user, so only their chase moves.
-fn gadget_interacted(world: &mut World, event: &GadgetInteracted) {
+fn clue_gadget_interacted(world: &mut World, event: &GadgetInteracted) {
     if event.kind != InteractKind::QuestGadget {
         return;
     }
