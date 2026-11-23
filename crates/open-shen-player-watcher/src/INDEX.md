@@ -32,6 +32,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     added mid-session).
   - [ ] **In-game:** on a fresh account, meet monster 20010901 for the first time (global row
     2009, a `NEW_MONSTER` client watcher with no predicate); tip 2009 enters the tips list.
+- `counters.rs`: `UpgradeCounters` (official `PlayerItemComp`'s level-up counts): each weapon
+  level, weapon promote level and artifact rank's level a change passed, capped as official;
+  only the level kinds' refreshes read them.
 - `event.rs`: `WatcherProgressed`, `PushTipsChanged`.
 - `global.rs`: Global watchers: the login pass (official `onLogin`), `on_quest_finished` (official
   `onFinishQuest`), `finish` (official `finishGlobalWatcher`, which starts the push tips); only
@@ -45,11 +48,13 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [ ] **In-game:** finish quest 35725, relog, then ride an airflow; the burst's
     `WatcherAllDataNotify` lists 1026 and tip 1026 enters the tips list.
 - `input.rs`: `WatcherEvent` (`BossKilledByHate` is official `MonsterBeKilledByHateListEvent`),
-  `EventKind`, `SceneClass`, `feed` (official `onBaseEvent`) and the `PlayerEvent` translation
-  (forge and furniture make reasons skipped, as official).
+  `ChallengeSuccess`, `EventKind`, `SceneClass`, `feed` (official `onBaseEvent`) and the
+  `PlayerEvent` translation (forge and furniture make reasons skipped, as official; a weapon or
+  artifact level-up counts into `UpgradeCounters` before it is fed).
 - `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the login burst.
 - `persist.rs`: `WATCHERS`, the `player-watcher/watchers` entry: every watcher loads dormant with
-  its vars, tips the pack lost are dropped, an unknown tip state loads `Finish`.
+  its vars, tips the pack lost are dropped, an unknown tip state loads `Finish`; the upgrade
+  counters ride along.
 - `proto.rs`: Generated `open_shen.player_watcher` messages and the lock test.
 - `push_tips.rs`: `PushTipsState`, `PushTips` (`state`, `iter` over the held tips), `start`
   (official `internalAddPushTips` and its change notify), `read_finish` (official
@@ -77,6 +82,27 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TRIGGER_TOWER_STARS_NUM` are reported by feature-tower. The home formula, craft, level, coin, companion talk, reward, fetter and music kinds
   are feature-home's, and the home limited shop buy is the game seam's.
 - `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE` and their refreshes.
+- `table/challenge.rs`: `FINISH_CHALLENGE` (dungeon or scene, group, challenge id or index),
+  `FINISH_CHALLENGE_IN_DURATION`, `FINISH_CHALLENGE_LEFT_TIME`, fed by the game seam.
+  - [ ] **In-game:** `tp -3815 336 -3096 3`, `godmode on`, then defeat monster 25100101 of group
+    133213151 within 30 seconds of the fight starting; achievement 81120
+    (`FINISH_CHALLENGE_IN_DURATION`) completes.
+- `table/equip.rs`: `WEAPON_UPGRADE`, `WEAPON_PROMOTE`, `RELIQUARY_UPGRADE`,
+  `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (refreshes read the upgrade counters, the artifact ones
+  only with trace back `1`), `SPECIFIED_WEAPON_UPGRADE` and `SPECIFIED_WEAPON_AWAKEN`
+  (refreshes read the bag).
+  - [ ] **In-game:** `prop player_level 25`, `give 11101`, `give 202 1000000`,
+    `give 104013 100`, `give 114001 1`, `give 114002 1`, `give 112014 5`, `give 112011 3`; level
+    the new Dull Blade to 20, ascend it, level it to 40 and ascend it again; achievement 80017
+    (`WEAPON_PROMOTE` 2) completes.
+  - [ ] **In-game:** `give 75410`, `give 105003 100`, `give 202 1000000`; enhance the new
+    4-star ring to +16; achievement 80027 (`RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` 17, rank 4)
+    completes.
+  - [ ] **In-game:** level any weapon past 10, then open the Adventurer Handbook; row 60010
+    (`WEAPON_UPGRADE` 10) shows done, and still does after a relog.
+  - [ ] **In-game:** `give 11406`, `give 104013 100`, `give 202 1000000`; level the new
+    sword 11406 to 20; handbook row 62029 (`SPECIFIED_WEAPON_UPGRADE` 11406, 20) shows
+    done.
 - `table/item.rs`: `OBTAIN_MATERIAL_NUM`, `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM`,
   `OBTAIN_RELIQUARY_NUM`, `COST_MATERIAL`, `USE_ITEM`.
 - `table/quest.rs`: `FINISH_QUEST_AND`, `FINISH_QUEST_OR`, `FINISH_PARENT_QUEST_AND`,
@@ -85,7 +111,14 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `KILLED_BY_CERTAIN_MONSTER`, `BATTLE_FOR_MONSTER_DIE_OR`, `BATTLE_FOR_MONSTER_DIE_AND` (its
   fallen monsters kept in the watcher's vars), `ENTER_SCENE_NOT_DUNGEON`,
   `UNLOCK_SPECIFIC_TRANS_POINT`, `UNLOCK_TRANS_POINT` (city, plain waypoint and area filters; its
-  refresh counts the city scenes' recorded unlocks).
+  refresh counts the city scenes' recorded unlocks), `UNLOCK_AREA` (areas recorded in scene 3
+  count as marked) and `OPEN_WORLD_CHEST` (world scenes only, the area's city and the listed
+  areas).
+  - [ ] **In-game:** on an account that never ran `unlockmap`, check achievement 80030
+    (`UNLOCK_AREA` 1;2;3;4) is open, run `unlockmap`; 80030 completes with no relog.
+  - [ ] **In-game:** note achievement 80061's count (Dragonspine chests, of 40), run
+    `tp 1394 242 -316 3` and open the common chest of group 133002424 (config 424001); 80061
+    shows one more. Open a chest outside Dragonspine; it does not move.
   - [ ] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013;
     unlock waypoint 547 of scene 3 (global row 9013), then relog; it no longer lists 9013.
   - [x] **In-game:** on an account that never ran `unlockmap`, note achievement 80031's count
@@ -93,5 +126,6 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     waypoint 34 (scene 3, x 2376, z 35) until it activates; 80031 shows one more.
   - [x] **In-game:** after that, relog; achievement 80031 shows the same count.
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
-  two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city,
-  and two avatars with two watcher ability groups, one avatar holding a feature tag.
+  two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city
+  and a dungeon scene, two avatars with two watcher ability groups, one avatar holding a feature
+  tag, two weapons and two artifact ranks.
