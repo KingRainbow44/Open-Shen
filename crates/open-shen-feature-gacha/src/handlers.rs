@@ -15,6 +15,10 @@ use crate::roll::{GuaranteeRule, Wish};
 use crate::state::{GachaRecord, GachaState};
 use crate::types::{GachaType, PityKey, Rarity};
 
+/// The only two `gacha_times` official accepts.
+pub(crate) const SINGLE_PULL: u32 = 1;
+pub(crate) const TEN_PULL: u32 = 10;
+
 /// Banners open at `now` whose conditions hold for `player`, by sort id.
 pub(crate) fn open_for<'a>(
     world: &World,
@@ -117,11 +121,11 @@ pub(crate) fn cost_of(banner: &Banner, record: &GachaRecord, times: u32) -> Item
     };
 
     let (item, count) = match times {
-        10 if record.total_ten == 0 => (
+        TEN_PULL if record.total_ten == 0 => (
             newbie.first_ten_cost_item_id,
             newbie.first_ten_cost_item_num,
         ),
-        10 => (newbie.ten_cost_item_id, newbie.ten_cost_item_num),
+        TEN_PULL => (newbie.ten_cost_item_id, newbie.ten_cost_item_num),
         _ => (newbie.single_cost_item_id, newbie.single_cost_item_num),
     };
     ItemCount { item, count }
@@ -163,8 +167,8 @@ fn gacha_info(data: &ResourcePack, banner: &Banner, record: &GachaRecord) -> Gac
     let record_url = url(&row.record_url, banner);
     let prob_url = url(&row.prob_url, banner);
     let (limit, left) = times_limit(banner, record);
-    let single = cost_of(banner, record, 1);
-    let ten = cost_of(banner, record, 10);
+    let single = cost_of(banner, record, SINGLE_PULL);
+    let ten = cost_of(banner, record, TEN_PULL);
 
     let mut info = GachaInfo {
         gacha_record_url_oversea: record_url.clone(),

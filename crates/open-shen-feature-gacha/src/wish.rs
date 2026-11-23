@@ -16,7 +16,9 @@ use tracing::error;
 
 use crate::banner::{Banner, BannerSet, BannerWindows};
 use crate::card::{AvatarCard, avatar_card, client_item};
-use crate::handlers::{cost_of, find_open, record_for, store_record, times_limit};
+use crate::handlers::{
+    SINGLE_PULL, TEN_PULL, cost_of, find_open, record_for, store_record, times_limit,
+};
 use crate::history::AppendGachaRecords;
 use crate::roll::{Pulled, UpResult, roll_one};
 use crate::state::{GachaRecord, GachaState};
@@ -47,7 +49,7 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
         return Err(Retcode::GACHA_RANDOM_NOT_MATCH);
     }
     let times = match req.gacha_times {
-        1 | 10 => req.gacha_times,
+        SINGLE_PULL | TEN_PULL => req.gacha_times,
         _ => return Err(Retcode::GACHA_INVALID_TIMES),
     };
 
@@ -56,7 +58,7 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
     let (schedule_id, gacha_type) = (req.gacha_schedule_id, req.gacha_type);
     let banner = find_open(world, player, &set, &windows, schedule_id, gacha_type)?;
     let newbie = banner.gacha_type() == GachaType::Newbie;
-    if newbie && times == 1 {
+    if newbie && times == SINGLE_PULL {
         return Err(Retcode::GACHA_INVALID_TIMES);
     }
 
@@ -103,7 +105,7 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
 
     record.pity = pity;
     record.schedule_total += times;
-    record.total_ten += u32::from(times == 10);
+    record.total_ten += u32::from(times == TEN_PULL);
     if !newbie {
         record.schedule_daily += times;
     }
@@ -155,8 +157,8 @@ fn next_random(world: &mut World, player: Entity) -> u32 {
 
 /// The costs, the times left and the path, as they stand after the pulls.
 fn fill_record_fields(rsp: &mut DoGachaRsp, banner: &Banner, record: &GachaRecord) {
-    let single = cost_of(banner, record, 1);
-    let ten = cost_of(banner, record, 10);
+    let single = cost_of(banner, record, SINGLE_PULL);
+    let ten = cost_of(banner, record, TEN_PULL);
     let (limit, left) = times_limit(banner, record);
     rsp.cost_item_id = single.item.0;
     rsp.cost_item_num = single.count;
