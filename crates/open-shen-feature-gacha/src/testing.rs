@@ -14,8 +14,8 @@ use open_shen_resources::{
     AvatarRow, AvatarSkillDepotRow, AvatarTables, AvatarTalentRow, ConstValueRow, ConstValues,
     GachaBannerRow, GachaGuaranteeRow, GachaItemType, GachaPoolRow, GachaProbRow, GachaProbRuleRow,
     GachaRadianceRow, GachaTables, GachaTokenDropRow, GachaType, GachaUpRow, GuaranteeKind,
-    GuaranteeReset, ItemTables, MaterialRow, MultiTable, QualityType, ResourcePack, Table,
-    TokenOutcome, WeaponRow, WeaponTables,
+    GuaranteeReset, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MultiTable,
+    QualityType, ResourcePack, Table, TokenOutcome, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ItemCount, ItemId, ItemType, SkillDepotId, Uid, UnixMillis,
@@ -42,6 +42,9 @@ pub(crate) const PROMO: ItemId = ItemId(10_000_089);
 pub(crate) const STANDARD_FIVE: ItemId = ItemId(10_000_003);
 pub(crate) const FOUR_UP: ItemId = ItemId(10_000_050);
 pub(crate) const FOUR: ItemId = ItemId(10_000_031);
+const AVATARS: [ItemId; 4] = [PROMO, STANDARD_FIVE, FOUR_UP, FOUR];
+/// Gains `PROMO` at level 15, as 7.2's 3004 gains Ayaka; below `card(PROMO)` on purpose.
+pub(crate) const LEVELLED_CARD: ItemId = ItemId(1001);
 const BLADE: ItemId = ItemId(11_101);
 pub(crate) const WEAPON_UP: [ItemId; 2] = [ItemId(11_501), ItemId(11_502)];
 const OTHER_FIVE_WEAPON: ItemId = ItemId(11_503);
@@ -51,6 +54,11 @@ const THREE_WEAPON: ItemId = ItemId(11_301);
 /// An avatar's constellation item: its id plus 900000.
 pub(crate) fn constellation(avatar: ItemId) -> ItemId {
     ItemId(avatar.0 % 1000 + 900_000)
+}
+
+/// An avatar's `MATERIAL_AVATAR` card: its id plus 1000, as 7.2's 1036 for Chongyun.
+pub(crate) fn card(avatar: ItemId) -> ItemId {
+    ItemId(avatar.0 % 1000 + 1000)
 }
 
 /// The character event banner, published rates and fan-made radiance.
@@ -85,6 +93,19 @@ fn material(id: ItemId) -> MaterialRow {
         item_type: ItemType::Material,
         stack_limit: 9999,
         ..MaterialRow::default()
+    }
+}
+
+fn card_row(id: ItemId, avatar: ItemId, level: &str) -> MaterialRow {
+    let gain = ItemUse {
+        use_op: ItemUseOp::GainAvatar,
+        use_param: vec![avatar.0.to_string(), level.to_owned()],
+    };
+    MaterialRow {
+        material_type: MaterialType::Avatar,
+        use_on_gain: true,
+        item_use: vec![gain],
+        ..material(id)
     }
 }
 
@@ -127,7 +148,10 @@ fn avatar_tables() -> AvatarTables {
 
 fn item_tables() -> ItemTables {
     let mut materials = vec![FATE, STARGLITTER, STARDUST, STELLA];
-    materials.extend([PROMO, STANDARD_FIVE, FOUR_UP, FOUR].map(constellation));
+    materials.extend(AVATARS.map(constellation));
+    let mut rows: Vec<MaterialRow> = materials.into_iter().map(material).collect();
+    rows.extend(AVATARS.map(|avatar| card_row(card(avatar), avatar, "")));
+    rows.push(card_row(LEVELLED_CARD, PROMO, "15"));
     let growth = ConstValueRow {
         name: "CONST_VALUE_RARE_GROWTH_PARAM".to_owned(),
         value: ["5", "225", "104300", "7016", "6", ""]
@@ -135,8 +159,7 @@ fn item_tables() -> ItemTables {
             .into(),
     };
     ItemTables {
-        materials: Table::from_rows("materials", materials.into_iter().map(material).collect())
-            .unwrap(),
+        materials: Table::from_rows("materials", rows).unwrap(),
         const_values: ConstValues::from_rows("constants", vec![growth]).unwrap(),
         ..ItemTables::default()
     }
@@ -376,6 +399,40 @@ pub(crate) fn pack_with(edit: impl Fn(&mut GachaBannerRow)) -> ResourcePack {
         row
     });
     tables.banners = Table::from_rows("banners", rows.collect()).unwrap();
+
+    let mut pack = test_pack();
+    pack.set_gacha(tables);
+    pack
+}
+
+/// `test_pack` with every avatar in pools, up and display lists written as its card.
+pub(crate) fn card_pack() -> ResourcePack {
+    let as_card = |item: ItemId| {
+        if AVATARS.contains(&item) {
+            card(item)
+        } else {
+            item
+        }
+    };
+    let as_cards = |items: &mut [ItemId]| {
+        for item in items {
+            *item = as_card(*item);
+        }
+    };
+
+    let mut tables = gacha_tables();
+    let pools = tables.pools.iter().map(|row| GachaPoolRow {
+        item_id: as_card(row.item_id),
+        ..*row
+    });
+    tables.pools = MultiTable::from_rows("pools", pools.collect());
+    let banners = tables.banners.iter().cloned().map(|mut row| {
+        row.up.iter_mut().for_each(|up| as_cards(&mut up.items));
+        as_cards(&mut row.display_up4);
+        as_cards(&mut row.display_up5);
+        row
+    });
+    tables.banners = Table::from_rows("banners", banners.collect()).unwrap();
 
     let mut pack = test_pack();
     pack.set_gacha(tables);
