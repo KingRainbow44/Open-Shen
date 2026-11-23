@@ -653,6 +653,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `QuestListUpdateNotify` (down, 24303) that first carries the step, and the
   `PlayerPropNotify` (down, 22660) of `PROP_PLAYER_LEVEL` just before it. The missing accept
   list is now 5,952 steps in 4,389 mains.
+- [11-22-2026] plan 058: hand-authored rows not yet seen in game are now `source: Inferred`;
+  `Curated` keeps rows seen working in game or confirmed by the maintainer (human). Of main
+  303's rows, 30302 and 30303 stay `Curated` and the other 61 are `Inferred`; the five ascension
+  rows stay `Curated`. A recording as described above turns an `Inferred` row `Curated`.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -909,6 +913,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Official's excel held every past schedule, so the 7.2 accepts waiting on 2013001 (101907,
   102901 and 103001, one branch of an OR there), 2005001 (200001) and 2003001 (800001) wait for
   an operator entry with a past end.
+- `[11-22-2026]` 059's `ACTIVITY_END` reads 062's `ActivityCalendar::schedule_ended`: a schedule
+  missing from the operator calendar counts as ended (human answer, not official: official's
+  excel held every past schedule). The 7.2 accepts waiting on 2013001 (101907, 102901 and
+  103001), 2005001 (200001) and 2003001 (800001) need no operator entry. A recording of one of
+  those quests entering `ServerCondMeetQuestListUpdateNotify` (down, 27761) on an account past
+  the event still confirms the official end.
 
 ### Sign-in, bonus and op activity schedules
 

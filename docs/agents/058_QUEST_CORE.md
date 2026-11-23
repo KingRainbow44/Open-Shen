@@ -534,7 +534,7 @@ pub struct SubQuestRow {
 
 pub struct AcceptData {
     pub cond_comb: LogicType, pub conds: Vec<QuestCond>, pub begin_exec: Vec<QuestExec>,
-    pub source: OverlaySource,                             // Official, FanSeed, Curated
+    pub source: OverlaySource,                             // Official, FanSeed, Curated, Inferred
 }
 
 pub struct QuestCond { pub kind: TypeName<QuestCondType>, pub params: Vec<i64>,
@@ -794,8 +794,9 @@ in the Design section.
 | `Quest/Share/Q<id>ShareConfig.lua` | AstaPS-Resource, 7.1-era | 2,882 files with `rewind_data` and `quest_data` keyed by sub quest, many entries empty |
 
 The accept overlay is seeded from fan-made AstaPS-Resource rows (`source: FanSeed`), which the
-human approved; rows are replaced by hand-authored `Curated` ones, whose in-game checks stay
-unticked until run. The overlay row shape is this plan's; 018 adds the file to its format and
+human approved; rows are replaced by hand-authored ones, `Inferred` while their in-game checks
+stay unticked and `Curated` once one is seen working or the maintainer confirms the values
+(human, 2026-11-22). The overlay row shape is this plan's; 018 adds the file to its format and
 the seed import to its
 build tool. 7.2 key names the binout lacks (`activeMode` on some mains, `quest_var_count`) come
 from the share config or stay default; a field a handler needs that no source has blocks the
@@ -1428,3 +1429,12 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
     `a_quit_request_leaves_a_tower_level_at_once` (official `is_temp_leave_tower`), each seen
     failing on a `todo!()` stub first. In-game checks on `lifecycle.rs` (381 quit and replay) and
     on world-dungeon's `handlers.rs`, both not run.
+- [11-22-2026] (21:43:58) Human answer: hand-authored accept rows not yet seen in game take the new
+  `OverlaySource::Inferred`; `Curated` stays for rows seen working in game or confirmed by the
+  maintainer. Of main 303's 63 statue rows, 30302 and 30303 (the two ticked statue checks on
+  `tests/pack.rs`) stay `Curated` and the other 61 become `Inferred`; the five ascension rows stay
+  `Curated` (maintainer-confirmed). The resource pack relabels them on its
+  `fix/inferred-source-label` branch, whose build refuses any other label; this server change must
+  merge before a pack carrying `Inferred` is used, since an older server refuses the label. Tests:
+  `every_source_label_the_pack_writes_parses` (unit) and the real-pack statue rows in
+  `tests/load.rs`; not yet compiled.

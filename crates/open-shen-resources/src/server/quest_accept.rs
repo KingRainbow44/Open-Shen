@@ -4,12 +4,15 @@ use serde::de::IgnoredAny;
 
 use crate::excel::quest::{LogicType, QuestCond, QuestExec, drop_padding};
 
-/// Where an accept row came from; `Curated` is hand-authored, its in-game check tracked unticked.
+/// Where an accept row came from; `Curated` and `Inferred` are hand-authored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum OverlaySource {
     Official,
     FanSeed,
+    /// Seen working in game, or its values confirmed by the maintainer.
     Curated,
+    /// Not yet seen in game; its in-game check stays unticked until run.
+    Inferred,
 }
 
 /// The server-only fields of one sub quest, which the client data never carries.
@@ -146,6 +149,24 @@ mod tests {
         );
 
         assert!(parsed.is_err());
+    }
+
+    #[test]
+    fn every_source_label_the_pack_writes_parses() {
+        let rows: Vec<QuestAcceptRow> = serde_json::from_str(
+            r#"[{"subId": 1, "source": "Official"}, {"subId": 2, "source": "FanSeed"},
+                {"subId": 3, "source": "Curated"}, {"subId": 4, "source": "Inferred"}]"#,
+        )
+        .unwrap();
+
+        let sources: Vec<_> = rows.iter().map(|row| row.source).collect();
+        let expected = [
+            OverlaySource::Official,
+            OverlaySource::FanSeed,
+            OverlaySource::Curated,
+            OverlaySource::Inferred,
+        ];
+        assert_eq!(sources, expected);
     }
 
     #[test]
