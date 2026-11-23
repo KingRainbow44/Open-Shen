@@ -1,6 +1,7 @@
 //! `GetGachaInfoReq` and `GachaWishReq`, and which banners a player may wish on.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::intent::RequestSave;
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_proto::game::{
     GachaInfo, GachaUpInfo, GachaWishReq, GachaWishRsp, GetGachaInfoReq, GetGachaInfoRsp,
@@ -248,7 +249,7 @@ pub(crate) fn on_gacha_wish(
     ctx: &HandlerCtx,
     req: GachaWishReq,
 ) -> GachaWishRsp {
-    set_wish(world, ctx.player, &req).unwrap_or_else(|retcode| GachaWishRsp {
+    set_wish(world, ctx, &req).unwrap_or_else(|retcode| GachaWishRsp {
         retcode: retcode.0,
         gacha_type: req.gacha_type,
         gacha_schedule_id: req.gacha_schedule_id,
@@ -260,9 +261,10 @@ pub(crate) fn on_gacha_wish(
 /// Official `onGachaWishReq`: a pool item up at the path's rarity, or 0 to clear the path.
 fn set_wish(
     world: &mut World,
-    player: Entity,
+    ctx: &HandlerCtx,
     req: &GachaWishReq,
 ) -> Result<GachaWishRsp, Retcode> {
+    let player = ctx.player;
     let set = world.resource::<BannerSet>().clone();
     let windows = world.resource::<BannerWindows>().clone();
     let config = *set.wish_config(req.gacha_type).ok_or(Retcode::FAIL)?;
@@ -290,6 +292,7 @@ fn set_wish(
 
     record.pity.wish = (item.0 != 0).then_some(Wish { item, progress: 0 });
     store_record(world, player, &banner, record);
+    request(world, RequestSave { uid: ctx.uid });
 
     Ok(GachaWishRsp {
         wish_item_id: item.0,
@@ -482,6 +485,16 @@ mod tests {
             info(&mut harness).gacha_info_list[0].wish_item_id,
             WEAPON_UP[1].0
         );
+    }
+
+    #[test]
+    fn setting_a_wish_item_requests_a_save() {
+        let mut harness = Harness::new(WEAPON);
+
+        wish(&mut harness, WEAPON_UP[1]);
+        harness.settle();
+
+        assert_eq!(harness.saves(), [UID]);
     }
 
     #[test]
