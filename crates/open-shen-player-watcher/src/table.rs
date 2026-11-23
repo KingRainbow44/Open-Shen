@@ -224,8 +224,6 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::TowerStarsNum),
     leaf(T::FinishSpecifedTypeBlossomNum),
     leaf(T::FinishRoutine),
-    leaf(T::BuyShopGoods),
-    leaf(T::BuyShopGoodsAnd),
     server(
         T::BounceConjuringFinishCount,
         On::GalleryTimeUp,
@@ -236,7 +234,9 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::DoForge),
     leaf(T::DoCompound),
     leaf(T::DoCombine),
+    leaf(T::BuyShopGoods),
     leaf(T::ForgeWeapon),
+    leaf(T::BuyShopGoodsAnd),
     server(
         T::KillGroupMonster,
         On::MonsterKilled,
