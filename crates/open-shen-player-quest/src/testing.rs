@@ -174,8 +174,7 @@ pub(crate) const FAN_FOLLOW: QuestId = QuestId(94702);
 const COUNTER_MAIN: MainQuestId = MainQuestId(948);
 /// GM-only; its finish accepts the first producer, `COUNTER` and `COUNTER_NEXT` together.
 pub(crate) const COUNTER_GATE: QuestId = QuestId(94801);
-pub(crate) const COUNTER_PRODUCERS: [QuestId; 3] =
-    [QuestId(94802), QuestId(94803), QuestId(94804)];
+pub(crate) const COUNTER_PRODUCERS: [QuestId; 3] = [QuestId(94802), QuestId(94803), QuestId(94804)];
 /// Accepted with the first producer, finished at 3, then adds 1 to `COUNTED_NEXT`.
 pub(crate) const COUNTER: QuestId = QuestId(94805);
 /// Accepted with `COUNTER`, finished at 1.
