@@ -1,4 +1,4 @@
-//! `listPriceTier`'s tiers, from the `priceTier` of the recharge products the mall lists.
+//! `listPriceTier`'s tiers, from the `priceTier` of the recharge and battle pass products.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -53,7 +53,7 @@ pub(crate) fn tier_list<'a>(tier_ids: impl IntoIterator<Item = &'a str>) -> Valu
     Value::Array(tiers)
 }
 
-/// The mcoin and card products' tiers; the pack must hold `Area::Shop`.
+/// The mcoin, card and battle pass products' tiers; the pack must hold `Area::Shop`.
 pub(crate) fn pack_tiers(pack: &ResourcePack) -> Value {
     let shop = pack.shop();
     let mcoin = shop
@@ -61,7 +61,10 @@ pub(crate) fn pack_tiers(pack: &ResourcePack) -> Value {
         .iter()
         .map(|row| row.price_tier.as_str());
     let card = shop.card_products.iter().map(|row| row.price_tier.as_str());
-    tier_list(mcoin.chain(card))
+    let play = shop
+        .battle_pass_products()
+        .map(|row| row.price_tier.as_str());
+    tier_list(mcoin.chain(card).chain(play))
 }
 
 #[cfg(test)]
@@ -117,7 +120,8 @@ mod tests {
         let shop = shop_pack.shop();
         let mcoin = shop.mcoin_products.iter().map(|row| &row.price_tier);
         let card = shop.card_products.iter().map(|row| &row.price_tier);
-        for tier_id in mcoin.chain(card) {
+        let play = shop.battle_pass_products().map(|row| &row.price_tier);
+        for tier_id in mcoin.chain(card).chain(play) {
             assert!(tier_cents(tier_id).is_some(), "{tier_id} has no price");
         }
 
@@ -131,7 +135,8 @@ mod tests {
         assert_eq!(
             ids,
             [
-                "Tier_1", "Tier_5", "Tier_15", "Tier_30", "Tier_50", "Tier_60"
+                "Tier_1", "Tier_5", "Tier_10", "Tier_12", "Tier_15", "Tier_20", "Tier_30",
+                "Tier_50", "Tier_60"
             ]
         );
     }

@@ -896,3 +896,7 @@ None.
   surrender (`TowerSurrenderReq`, which 7.2 sends with a bool at 11 that base lacks) skips the
   dialog and reopens the tower team page with the floor and level, so the surrender check above
   is reworded.
+- [11-23-2026] (16:45:00) `fix/world-home-batch7-follow-ups`: the tower settle's
+  `strengthen_point_data_map` stays empty. Its values are server-only
+  (`079#dungeon-strengthen-points`) and 7.2's `StrengthenPointData` fields 1 and 4 are not told
+  apart; details in 050's progress.

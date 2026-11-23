@@ -995,6 +995,9 @@ In-game checks:
   `FleurFairDungeonExcelConfigData` as `ActivityTables::fleur_fair_dungeons` with the server
   columns `galleryWeights` and `abilityGroups` (`excel/fleur_fair.rs`,
   `079#fleur-fair-dungeon-params-and-section-execs`). The furniture row gains `jsonName`.
+- [x] 064's battle pass follow-ups, tests first: `BattlePassLevelRow::band` (the scrambled
+  `DFNKAOGBKEB`), a `Server/BattlePassRewardPlan.json` option value outside the bands failing the
+  load, and `ProductPlayDetailConfigData` as `ShopTables::play_products`.
 
 ## Progress
 
@@ -1657,3 +1660,10 @@ In-game checks:
 - [11-23-2026] (12:19:52) On `feat/feature-exploration-fishing`: built the fish rows (`excel/fish.rs`) and `GadgetConfigs::fishing_zone`. `FishStockType` keeps
   `None` as its last variant, as serde's `other` must be. Tests seen failing on `todo!()` stubs
   of `feature_for` and the stock type codes first. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
+- [11-23-2026] (16:45:00) `fix/world-home-batch7-follow-ups`: `BattlePassLevelRow::band` reads
+  the band column (1 for levels 1 to 10, up to 5; none on the level 0 row), and
+  `attach_reward_plans` takes the pack's bands and fails a plan row naming another option value
+  (`option value 10 is not a level band`). `ShopTables::play_products` loads
+  `ProductPlayDetailConfigData` (required; the minimal fixture pack gets an empty file), with
+  `ProductPlayType` (official 3.4's codes through `from_code`; 7.2's discount types read as
+  `Other`), `battle_pass_products` and `play_product`. Tests seen failing on `todo!()` stubs first.

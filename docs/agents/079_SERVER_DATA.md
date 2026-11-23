@@ -166,6 +166,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   plan after a choice (064, `fix/game-integration-n-review`).
 - [11-23-2026] (11:24:23) The fish catch drops entry (069 and 048,
   `feat/feature-exploration-fishing`).
+- [11-23-2026] (16:45:00) The dungeon strengthen points entry (050 and 070,
+  `fix/world-home-batch7-follow-ups`).
 
 ## Entries
 
@@ -2281,3 +2283,30 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   each reward line and is not a drop.
 - **Recoverable:** partial: drop items and rough chances; the drop tree ids stay guesses.
 - **Recorded:** `[11-23-2026]` plan 069, `feat/feature-exploration-fishing`.
+
+### Dungeon strengthen points
+
+- **Plans:** `050_WORLD_DUNGEON.md` (the seam's `DungeonSettleNotify`), `070_FEATURE_TOWER.md`
+  (the Abyss failure screen).
+- **Missing:** official `StrengthenBasePointExcelConfig`'s `baseScores` (per dungeon, a base
+  score for each strengthen point type: avatar, talent, weapon, reliquary) and the
+  `StrengthenPointExcelConfig` table `Avatar::getStrengthenPoint` sums per avatar by level. The
+  7.2 `StrengthenBasePointExcelConfigData` keeps only `dungeonId` and `dungeonType` (814 rows,
+  tower levels among them); the point table is absent. Official fills
+  `DungeonSettleNotify.strengthen_point_data_map` on a failure from both (`base_point` the
+  dungeon's score, `cur_point` the team's summed points per type); the server leaves the map
+  empty, so the 7.2 client shows no Abyss failure screen.
+- **Why server-side:** server-only excel columns and a server-only table; the client only draws
+  the map it is sent.
+- **Packets:** `DungeonSettleNotify` (down, 26907) on a failed domain or Abyss chamber:
+  `strengthen_point_data_map` (keyed by type 1 to 4), each `StrengthenPointData` two uint32s at 1
+  and 4 in 7.2 (not yet told apart in v72, so keep the raw bytes). Record with the team's
+  `AvatarDataNotify` or `AvatarPropNotify` state (levels, talent levels, weapon and artifact
+  levels) and the `dungeon_id` of the settle.
+- **Derivation:** the value that stays fixed for one dungeon across teams is that type's base
+  score; the other is the team's sum. One failure per dungeon gives its base scores; the per
+  level point table needs failures with teams that differ in one avatar's level, one talent, one
+  weapon or one artifact at a time.
+- **Recoverable:** full for base scores per dungeon recorded; partial for the point table (levels
+  never recorded stay guesses).
+- **Recorded:** `[11-23-2026]` plans 050 and 070, `fix/world-home-batch7-follow-ups`.

@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -29,17 +31,26 @@ pub struct RewardPlan {
     pub options: Vec<RewardPlanOption>,
 }
 
-/// A schedule the excel lacks, one planned twice, or a plan without options fails naming the row.
+/// A schedule the excel lacks, one planned twice, a plan without options, or an option value
+/// outside `bands` fails naming the row: the 7.2 client draws nothing for an unknown band.
 pub(crate) fn attach_reward_plans(
     path: &str,
     schedules: &mut [BattlePassScheduleRow],
     rows: Vec<RewardPlanRow>,
+    bands: &BTreeSet<u32>,
 ) -> Result<(), PackError> {
     if let Some(row) = rows.iter().position(|row| row.options.is_empty()) {
         return Err(PackError::Invalid {
             path: path.to_owned(),
             row,
             message: "has no options".to_owned(),
+        });
+    }
+    if let Some((row, value)) = first_unknown_band(&rows, bands) {
+        return Err(PackError::Invalid {
+            path: path.to_owned(),
+            row,
+            message: format!("option value {value} is not a level band"),
         });
     }
 
@@ -54,6 +65,17 @@ pub(crate) fn attach_reward_plans(
     }
 
     Ok(())
+}
+
+/// The first row with an option whose `option_value` is no band, and that value.
+fn first_unknown_band(rows: &[RewardPlanRow], bands: &BTreeSet<u32>) -> Option<(usize, u32)> {
+    for (row, plan) in rows.iter().enumerate() {
+        let mut values = plan.options.iter().map(|option| option.option_value);
+        if let Some(value) = values.find(|value| !bands.contains(value)) {
+            return Some((row, value));
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -73,7 +95,9 @@ mod tests {
 
     fn planned(json: &str) -> Result<Vec<Option<RewardPlan>>, PackError> {
         let mut schedules = schedules();
-        attach_reward_plans(PATH, &mut schedules, serde_json::from_str(json).unwrap())?;
+        let bands = BTreeSet::from([1, 2, 3, 4, 5]);
+        let rows = serde_json::from_str(json).unwrap();
+        attach_reward_plans(PATH, &mut schedules, rows, &bands)?;
         Ok(schedules.into_iter().map(|row| row.reward_plan).collect())
     }
 
@@ -141,6 +165,31 @@ mod tests {
             error.to_string(),
             "Server/BattlePassRewardPlan.json: row 0: has no options"
         );
+    }
+
+    #[test]
+    fn an_option_value_that_is_no_level_band_fails_the_load() {
+        let good = format!(
+            r#"{{"scheduleId": 7200, "plan": 1, "options": [{}]}}"#,
+            option(5, 1)
+        );
+        let bad = format!(
+            r#"{{"scheduleId": 2101, "plan": 1, "options": [{}, {}]}}"#,
+            option(1, 1),
+            option(10, 1)
+        );
+
+        let error = planned(&format!("[{good}, {bad}]")).unwrap_err();
+        let zero = planned(&format!(
+            r#"[{{"scheduleId": 2101, "plan": 1, "options": [{}]}}]"#,
+            option(0, 1)
+        ));
+
+        assert_eq!(
+            error.to_string(),
+            "Server/BattlePassRewardPlan.json: row 1: option value 10 is not a level band"
+        );
+        assert!(zero.is_err());
     }
 
     #[test]
