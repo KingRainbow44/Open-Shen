@@ -6,7 +6,7 @@ use open_shen_resources::{GcgChallengeRow, GcgGameRewardRow, GcgTables};
 use open_shen_types::RewardId;
 use tracing::warn;
 
-use crate::model::{ChallengeId, GameId, GcgCardId, GcgChallenges, GcgProgress};
+use crate::model::{BusinessType, ChallengeId, GameId, GcgCardId, GcgChallenges, GcgProgress};
 
 /// Multi's `GcgSettle` offline op, as plain values.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -85,8 +85,9 @@ pub fn settle(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables) -> Se
     if !settle.is_win {
         return result;
     }
-    ch.won.insert(settle.game_id);
-    result.proficiency.clone_from(&settle.character_cards);
+    if gains_proficiency(ch, settle, tables) {
+        result.proficiency.clone_from(&settle.character_cards);
+    }
     let Some(level) = tables.game_rewards.get(settle.game_id.0) else {
         return result;
     };
@@ -102,6 +103,28 @@ pub fn settle(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables) -> Se
         result.rewards.push(entry.reward_id);
     }
     result
+}
+
+/// Official `PlayerGCGComp::settle`: never with a fixed deck, a level kind only on its first win.
+fn gains_proficiency(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables) -> bool {
+    let game = tables.games.get(settle.game_id.0);
+    if game.is_some_and(|game| game.card_group_id != 0) {
+        return false;
+    }
+
+    match BusinessType::from_wire(settle.business_type) {
+        Some(BusinessType::Match | BusinessType::Pvp | BusinessType::TavernChallenge) => true,
+        Some(
+            BusinessType::ConstChallenge
+            | BusinessType::WorldChallenge
+            | BusinessType::BossChallenge
+            | BusinessType::WeekChallenge
+            | BusinessType::BreakChallenge
+            | BusinessType::Quest
+            | BusinessType::GuideGroup,
+        ) => ch.won.insert(settle.game_id),
+        Some(BusinessType::Other) | None => false,
+    }
 }
 
 /// Official `getUnfinishedChallengeRewardIdSet`: rewards of the level's challenges not yet done.
@@ -139,7 +162,7 @@ pub fn is_unlocked(row: &GcgGameRewardRow, progress: &GcgProgress) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{GcgChallengeReward, GcgLevelCond, Table};
+    use open_shen_resources::{GcgChallengeReward, GcgGameRow, GcgLevelCond, Table};
 
     use super::*;
 
@@ -153,8 +176,13 @@ mod tests {
         }
     }
 
+    fn wire(business: BusinessType) -> u32 {
+        u32::try_from(business.wire().0).unwrap()
+    }
+
     fn won(rounds: u32) -> Settle {
         Settle {
+            business_type: wire(BusinessType::WorldChallenge),
             game_id: GameId(11002),
             is_win: true,
             rounds,
@@ -198,6 +226,44 @@ mod tests {
         assert_eq!(first.proficiency, [GcgCardId(1301)]);
         assert!(second.newly_finished.is_empty() && second.rewards.is_empty());
         assert!(ch.won.contains(&GameId(11002)));
+    }
+
+    #[test]
+    fn a_level_kind_gains_proficiency_only_on_its_first_win() {
+        let mut ch = GcgChallenges::default();
+
+        let first = settle(&mut ch, &won(3), &tables());
+        let again = settle(&mut ch, &won(3), &tables());
+
+        assert_eq!(first.proficiency, [GcgCardId(1301)]);
+        assert!(again.proficiency.is_empty());
+    }
+
+    #[test]
+    fn a_tavern_win_gains_proficiency_every_time_and_a_fixed_deck_never() {
+        let mut ch = GcgChallenges::default();
+        let tavern = Settle {
+            business_type: wire(BusinessType::TavernChallenge),
+            ..won(3)
+        };
+        let fixed = GcgGameRow {
+            id: 11002,
+            card_group_id: 9,
+            ..GcgGameRow::default()
+        };
+        let fixed_tables = GcgTables {
+            games: Table::from_rows("games", vec![fixed]).unwrap(),
+            ..tables()
+        };
+
+        let first = settle(&mut ch, &tavern, &tables());
+        let again = settle(&mut ch, &tavern, &tables());
+        let with_fixed_deck = settle(&mut GcgChallenges::default(), &won(3), &fixed_tables);
+
+        assert_eq!(first.proficiency, [GcgCardId(1301)]);
+        assert_eq!(again.proficiency, [GcgCardId(1301)]);
+        assert!(ch.won.is_empty());
+        assert!(with_fixed_deck.proficiency.is_empty());
     }
 
     #[test]
