@@ -83,11 +83,16 @@ and info hooks, and the moderation callout.
   - [x] **In-game:** leave dungeon 5311 from its exit; back in the world the party is your own
     team again and the trial avatars are gone from the character list.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
-  learned recipe `WorldReads`; with world-ability, `AbilityCookRequested` to `cook::ability_cook`,
-  a refusal logged at `debug!`.
-  - [ ] **In-game:** fill Escoffier's cook progress with her elemental skill until the dish is
-    asked for; the server log shows the ability cook refusal for avatar 10000112 (068's rule is
-    not recovered), and no `AbilityInvocationFailNotify` reaches the client.
+  learned recipe `WorldReads`. world-ability's `AbilityCookRequested` is not routed: the cook
+  request alone grants Escoffier's dish.
+- `draft.rs`: With feature-match, the `MoveToDraftPositions` executor (official
+  `transferPlayerToDraftPos`): each player in turn jumped to the next draft position that
+  resolves, a `points` entry of the group's script by group id alone, in the host's scene.
+  - [ ] **In-game:** alone in the own world, start a gallery draft at its NPC; a loading screen
+    shows and the avatar stands at the draft's first transfer point in the same scene.
+  - [ ] **In-game:** once the protocol maps the draft guest replies, as host with a guest in the
+    world start a gallery draft; when the guest agrees the invite, both load onto their own draft
+    transfer points before the second confirm shows.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler (first official's
   `NOT_IN_SELF_SCENE` without a scene and `FAIL` for a dungeon without a row, then world-dungeon's
   `entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene and own
@@ -97,7 +102,8 @@ and info hooks, and the moderation callout.
   candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a
   candidate team whole and then disbanded, each member on its way in locked to its
   `chosen_avatars` through player-core's quest team lock (a held quest lock is kept) until its
-  `DungeonLeft`; `team.rs`'s `may_enter` hook refuses each member's
+  `DungeonLeft` drops it without a preset sync (`unlock_without_sync`), so the co-op team from
+  before the entry fields again; `team.rs`'s `may_enter` hook refuses each member's
   transfer), `enter_activity_dungeon` (with feature-activity: that entry, then the start's
   `ActivityDungeon` and `SceneReviseLevel` on the new scene; with world-play too, a char
   amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to
@@ -117,6 +123,11 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** Quest 306: enter dungeon 1001 from `tp 2137 212 -1170 3`, destroy the wind
     core, finish Amber's talk 30610; the dungeon settles and returns the player to scene 3,
     finishing 30604.
+  - [ ] **In-game:** with two 7.2 clients, B in A's world fielding a co-op party it set itself,
+    take the matched entry into Domain 5008 at Valley of Remembrance (point 42) with B swapping
+    one avatar on the domain panel, then both leave from the pause menu; back in A's world B
+    fields the party it had before the domain, not its selected team's first avatars, and A
+    fields its own pre-domain party.
   - [ ] **In-game:** at adventure rank 35 or above, from the 2026-11-30 reset (roster 1's first
     pool), `tp 609 228 1755 3`, press F at the weekly trial entrance (scene 3 point 271) and
     enter 110; it loads. During the empty pools (the weeks of 2026-11-16 and 2026-11-23) the
@@ -490,7 +501,8 @@ and info hooks, and the moderation callout.
     `query_id`, one with option 2 (`FIRST_CAN_GO`) included if the client sends any.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
-  scripts hold a group (`group_scene`, shared with the exploration seam), the current avatar on scene, a group in reach, the current dungeon, a
+  scripts hold a group (`group_scene`, shared with the exploration seam), the position its
+  scene block lists for a group, the current avatar on scene, a group in reach, the current dungeon, a
   scene dummy point's position, the gadget id of the vehicle ridden), `EnteredScene` (a dungeon scene's also as `EnterDungeon`; the
   owner's own home world scene as `Entered::MyHomeWorld`),
   `DungeonSettled` (`FinishDungeon` or `FailDungeon` per player), `SkillSucceeded` (not the

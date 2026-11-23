@@ -390,7 +390,7 @@ Actions:
 | `ServerLuaCall` | 1,761 | S2 | ability | intent `AbilityLuaCall`, resolved as the Lua intents section says (053 runs it); `lua_call_type` `Gadget` (the default when `luaCallType` is absent) and `OwnerGadget` instead run `funcName(context, p1..p_param_num)` on the controller of `src` (the target when `is_target`, else the source; its owner under `OwnerGadget`) with the evaluated float params and a context holding the invoking uid and the source and target entity ids, and read the int it returns, through 053's `call_gadget` on the controller of the captured `LuaCallSrc::gadget_id`, since 41 of the 96 `Gadget`-type sites in the 7.2 pack `KillSelf` later in the same list and `script-world-gadget`'s `gadget_call(Entity)` needs the live `Gadget` (053 lists what `call_gadget` still lacks); `call_param_list` is never passed, as official `Scene::handleAbilityLuaCall` |
 | `ServerLuaTriggerEvent` | 562 | S2 | group (046) | raise the configured group event; under `Gadget` and `OwnerGadget` no controller function runs: `src` resolves as for `ServerLuaCall`, must have a controller (none: logs and drops the event), and the event goes to `src`'s group, as official `Scene::handleAbilityLuaTriggerEvent` |
 | `UseItem` | 2 | S3 | ability, then seam | official `useItemHandler`: only when the invoke's entity is its target and an avatar with a player, intent `UseItemFromAbility { uid, item, count }` with `itemId` and `itemNum`; the seam takes the smaller of `count` and the player's material count, nothing at 0, with `ACTION_REASON_ABILITY` (official `subItem`) |
-| `RequestEscoffierFood` | 1 | S3 | ability, then seam | Escoffier's cook progress reaching 150; when it reaches the server inside an ability invoke (recovered from the 7.2 client, 068's task), emit `AbilityCookRequested { uid, avatar: AvatarId }` for the target, or its top owner when the target is no avatar (7.2 runs the action on Escoffier's `SkillObj_Escoffier_CookFood` gadget), which 032 routes to 068's `cook::ability_cook(world, player, AbilityCook { avatar })`; if the client sends it as its own command instead, the executor never runs |
+| `RequestEscoffierFood` | 1 | S3 | ability, then seam | Escoffier's cook progress reaching 150; when it reaches the server inside an ability invoke (recovered from the 7.2 client, 068's task), emit `AbilityCookRequested { uid, avatar: AvatarId }` for the target, or its top owner when the target is no avatar (7.2 runs the action on Escoffier's `SkillObj_Escoffier_CookFood` gadget), which 032 does not route (068 Open question 4: only `AvatarEscoffierSkillCookReq` cooks); if the client sends it as its own command instead, the executor never runs |
 | `KillPlayEntity` | 4 | blocked | none | play team entities belong to scene plays, stub-only (051); relayed |
 | `ChangeEnviroWeather` | 14 | blocked | ability | official `changeEnviroWeatherHander` on the invoke's entity: the scene's weather area `areaId`, else for an avatar its player's current area, else the area at the entity's position; sets that area's ability climate (`climateType`, 0 back to the area's own) and `transDuration`, then `SceneAreaWeatherNotify` to the players in it; blocked on 039's climate setter, relayed |
 | `AddClimateMeter`, `ResetClimateMeter` | 28, 0 | blocked | none | climate meters have no plan (039); relayed |
@@ -455,8 +455,8 @@ state.
 - Events defined here: `AbilityCookRequested { uid, avatar: AvatarId }` (`exec/actions/cook.rs`).
 - Events emitted: world-gadget's `WatcherProgressAdded { uid, watcher_id }` (this plan's
   `ServerFinishWatcherMixin`, registered there), 043's `ShieldAbsorbed`,
-  `AbilityCookRequested { uid, avatar: AvatarId }` (`RequestEscoffierFood`; 032 routes it to
-  068's `cook::ability_cook`, mechanism 1);
+  `AbilityCookRequested { uid, avatar: AvatarId }` (`RequestEscoffierFood`; not routed by 032,
+  068 Open question 4);
   `EvtBeingHealedNotify` is a packet, not an event.
 
 ## Packets
@@ -2163,3 +2163,6 @@ the design above, official is built:
   `UseItemFromAbility` and `AbilityCookRequested` are built (032's entry of this date).
   `ChangeEnviroWeather` is not built (optional in this batch, still blocked as above). Not run
   in-game.
+- [11-23-2026] (08:09:04) Integration M review fix: 032 no longer routes `AbilityCookRequested`
+  (068 Open question 4, taken as an assumption), so `RequestEscoffierFood` still emits it but
+  nothing cooks on it; the `cook.rs` doc and the in-game check on `INDEX.md` say so.

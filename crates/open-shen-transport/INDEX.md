@@ -22,7 +22,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `ReplyStatus`.
 - `proto/game.proto`: Game to game co-op messages: `MpApplyReq/Rsp` with `ApplyKind` and
   `ApplyOutcome`, `MpApplyResultNotify`, `MpMatchJoinReq/Rsp`, `HomeEnterReq/Rsp` with
-  `HomeEnterOutcome`.
+  `HomeEnterOutcome`, `HomeEnterTarget` and `HomeOwnerFacts`.
 - `proto/gate.proto`: The gate's protocol operations: `ProtoRemapReq`, `ProtoClearRemapsReq`,
   `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
 - `proto/multi.proto`: What game and admin send multi: `ServiceAliveReq`, the mailbox calls

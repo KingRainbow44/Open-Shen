@@ -320,9 +320,9 @@ event that crosses and is not here is a defect, and a new one is added here with
   hook the seam installs at init, run inside `exit`, so a rider leaving the world feeds 061's
   `VEHICLE_DURATION` before its save (`seam/watcher.rs`; official notifies `ExitVehicleEvent`
   inline).
-- `AbilityCookRequested { uid, avatar }` (045): 068 `cook::ability_cook(world, player,
-  AbilityCook { avatar })`; an `Err` is logged at `debug!`, since the request came inside an
-  ability invoke and has no response of its own.
+- `AbilityCookRequested { uid, avatar }` (045): not routed. 068's `AvatarEscoffierSkillCookReq`
+  handler is the one caller of `cook::ability_cook`, so one hold cannot cook twice (068 Open
+  question 4, taken as an assumption).
 - `DungeonStarted { scene, dungeon_id, players }` (050): quest, watcher.
 - `DungeonSettled` (050): `dungeon::on_settled` (worked example below).
 - `DungeonStatueClaimed { uid, dungeon_id }` (050): no route; official counts the weekly boss
@@ -1353,12 +1353,13 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [ ] Leaf rows (066, 067, 068, 069, 071, 072, 074, 075) in `routes.rs` and `intents.rs`,
   each behind its feature, as those plans land: 071's match intents and member routes, 074's
   match glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 067's codex row, 068's
-  ability cook row (built in `craft.rs`; `ability_cook` refuses until 068 recovers the 7.2 rule).
+  ability cook row (built in `craft.rs`, then removed: 068 Open question 4).
 - [x] 067's codex row: `seam/achievement.rs` routes `BossKilledByHate` to `record` behind
   feature-achievement.
 - [ ] Leaf rows (066, 068, 069, 070, 071, 072, 074, 075) in `routes.rs` and `intents.rs`, each
   behind its feature, as those plans land: 071's match intents and member routes, 074's match
-  glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 068's ability cook row (built).
+  glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 068's ability cook row (built,
+  then removed: 068 Open question 4).
 - [x] `home.rs`: tests, then `AddHomeExp`, the `HomeLevelChanged` and `HomeShopRefreshed`
   routes, `HomeBasicInfoNotify` and the limited shop handlers, after 052 and 075 (the handlers in
   `home_world.rs`; `HomeLimitedShopInfoReq` has no base or 7.2 id, so it is not registered).
@@ -2078,3 +2079,12 @@ None.
   `WorldReads::gcg_exp_overflow`; the `QuestFacts.gcg_exp_overflow` design is dropped, since
   official's cond reads a level, not a flag. Wiring only, no test (the planned
   `gcg_exp_overflow_sets_the_quest_fact` is gone with the fact).
+- [11-23-2026] (08:09:04) Integration M review fix: the `AbilityCookRequested` row
+  (`seam/craft.rs`'s `ability_cook_requested`, registered with feature-craft and world-ability)
+  is removed, as 068 Open question 4 recommends, so the client's cook request is the only
+  `ability_cook` caller; its in-game check on `seam/INDEX.md` went with it. Not run in-game.
+- [11-23-2026] (08:45:27) From 050 (`fix/game-tester3-findings`): `seam/dungeon.rs`'s
+  `DungeonLeft` route drops the candidate team lock through player-core's `unlock_without_sync`
+  instead of the quest `unlock`, so a member's co-op team from before the entry fields again
+  (official's dungeon scene team never replaces the world's). In-game check on the seam index,
+  unticked.

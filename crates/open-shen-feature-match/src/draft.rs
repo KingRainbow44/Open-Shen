@@ -36,7 +36,7 @@ impl DraftExec {
     }
 }
 
-/// Both rounds agreed: the seam moves `players` to `positions` and starts the gallery in 051.
+/// Both rounds agreed: the seam starts the gallery in 051.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunDraftExec {
     pub host: Uid,
@@ -45,10 +45,21 @@ pub struct RunDraftExec {
     pub param: u32,
     /// The host first.
     pub players: Vec<Uid>,
-    pub positions: Vec<DraftPosition>,
 }
 
 impl Intent for RunDraftExec {}
+
+/// Official `transferPlayerToDraftPos`: each player in turn takes the next position that resolves.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MoveToDraftPositions {
+    pub host: Uid,
+    pub draft_id: u32,
+    /// The host first.
+    pub players: Vec<Uid>,
+    pub positions: Vec<DraftPosition>,
+}
+
+impl Intent for MoveToDraftPositions {}
 
 /// A refusal and the guest it names, as `DraftOwnerStartInviteRsp.wrong_uid`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,6 +138,7 @@ pub(crate) fn on_owner_start(
     };
 
     if guests.is_empty() {
+        move_to_positions(world, draft_id, ctx.uid, &[]);
         run_exec(world, draft_id, ctx.uid, Vec::new());
     } else {
         start(world, ctx.player, ctx.uid, draft_id, guests);
@@ -230,7 +242,7 @@ pub(crate) fn on_outcome(world: &mut World, owner: Entity, outcome: InviteOutcom
     };
     let draft_id = invite.id;
     let owner_uid = invite.flow.owner;
-    let guests = invite.flow.guests.keys().copied().collect();
+    let guests: Vec<Uid> = invite.flow.guests.keys().copied().collect();
     let is_all_agree = outcome == InviteOutcome::AllAgreed;
     let to = Recipient::World { except: None };
 
@@ -242,6 +254,9 @@ pub(crate) fn on_outcome(world: &mut World, owner: Entity, outcome: InviteOutcom
                 ..DraftInviteResultNotify::default()
             };
             send(world, to.clone(), result);
+            if is_all_agree {
+                move_to_positions(world, draft_id, owner_uid, &guests);
+            }
             let twice = row(world, draft_id).is_some_and(|row| row.need_twice_confirm);
             match (is_all_agree, twice) {
                 (true, true) => twice_confirm(world, owner, draft_id, invite.flow),
@@ -286,24 +301,44 @@ fn twice_confirm(world: &mut World, owner: Entity, draft_id: u32, flow: InviteFl
     invite::settle(world, owner, outcome);
 }
 
-/// The guests still in this world join the host; one who left since its answer is left out.
+/// Official skips the execs that place their players themselves; only `Gallery` runs here.
+fn move_to_positions(world: &mut World, draft_id: u32, host: Uid, guests: &[Uid]) {
+    let Some(row) = row(world, draft_id) else {
+        return;
+    };
+    if DraftExec::of(row) != DraftExec::Gallery {
+        return;
+    }
+    let move_players = MoveToDraftPositions {
+        host,
+        draft_id,
+        players: present(world, host, guests.iter().copied()),
+        positions: row.transfer_config.clone(),
+    };
+    request(world, move_players);
+}
+
 fn run_exec(world: &mut World, draft_id: u32, host: Uid, guests: Vec<Uid>) {
     let Some(row) = row(world, draft_id) else {
         return;
     };
-    let index = world.resource::<PlayerIndex>();
-    let guests = guests
-        .into_iter()
-        .filter(|&guest| index.get(guest).is_some());
     let exec = RunDraftExec {
         host,
         draft_id,
         exec: DraftExec::of(row),
         param: row.param,
-        players: std::iter::once(host).chain(guests).collect(),
-        positions: row.transfer_config.clone(),
+        players: present(world, host, guests),
     };
     request(world, exec);
+}
+
+/// The host, then the guests still in this world; one who left since its answer is left out.
+fn present(world: &World, host: Uid, guests: impl IntoIterator<Item = Uid>) -> Vec<Uid> {
+    let index = world.resource::<PlayerIndex>();
+    let guests = guests
+        .into_iter()
+        .filter(|&guest| index.get(guest).is_some());
+    std::iter::once(host).chain(guests).collect()
 }
 
 fn row(world: &World, draft_id: u32) -> Option<&DraftRow> {
@@ -362,8 +397,34 @@ mod tests {
             (drafts[0].host, drafts[0].players.clone()),
             (HOST, vec![HOST])
         );
-        assert_eq!(drafts[0].positions.len(), 1);
         assert!(harness.world.get::<ActiveInvite>(harness.host).is_none());
+    }
+
+    #[test]
+    fn a_lone_owner_is_moved_to_the_draft_positions() {
+        let mut harness = Harness::alone();
+        start_draft(&mut harness, GALLERY_DRAFT);
+        let expected = MoveToDraftPositions {
+            host: HOST,
+            draft_id: GALLERY_DRAFT,
+            players: vec![HOST],
+            positions: vec![DraftPosition {
+                group_id: open_shen_types::GroupId(133003788),
+                config_id: 788171,
+            }],
+        };
+        assert_eq!(harness.captured().moves, [expected]);
+    }
+
+    #[test]
+    fn an_autostart_gallery_moves_no_one() {
+        let mut harness = Harness::alone();
+
+        start_draft(&mut harness, AUTOSTART_DRAFT);
+
+        let captured = harness.captured();
+        assert!(captured.moves.is_empty());
+        assert_eq!(captured.drafts.len(), 1);
     }
 
     #[test]
@@ -442,10 +503,6 @@ mod tests {
             exec: DraftExec::Gallery,
             param: 1001,
             players: vec![HOST, GUEST],
-            positions: vec![DraftPosition {
-                group_id: open_shen_types::GroupId(133003788),
-                config_id: 788171,
-            }],
         };
         assert_eq!(harness.captured().drafts, [exec]);
         assert!(harness.world.get::<ActiveInvite>(harness.host).is_none());
@@ -462,6 +519,25 @@ mod tests {
         let results = harness.sent_of::<DraftInviteResultNotify>();
         assert!(!results[0].is_all_agree);
         assert!(harness.world.get::<ActiveInvite>(harness.host).is_none());
+        assert!(harness.captured().moves.is_empty());
+    }
+
+    #[test]
+    fn an_agreed_invite_moves_everyone_before_the_second_round() {
+        let mut harness = Harness::host_with_guest();
+        start_draft(&mut harness, GALLERY_DRAFT);
+        assert!(harness.captured().moves.is_empty());
+
+        reply(&mut harness, Stage::Invite, MatchReply::Agree);
+        let captured = harness.captured();
+        assert_eq!(captured.moves.len(), 1);
+        assert_eq!(captured.moves[0].players, [HOST, GUEST]);
+        assert!(captured.drafts.is_empty());
+
+        reply(&mut harness, Stage::TwiceConfirm, MatchReply::Agree);
+        let captured = harness.captured();
+        assert!(captured.moves.is_empty());
+        assert_eq!(captured.drafts.len(), 1);
     }
 
     #[test]

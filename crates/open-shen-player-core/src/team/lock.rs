@@ -71,6 +71,17 @@ pub fn unlock(world: &mut World, player: Entity) -> bool {
     true
 }
 
+/// Drops the lock alone, without `unlock`'s preset sync, so a held co-op team fields again.
+pub fn unlock_without_sync(world: &mut World, player: Entity) -> bool {
+    if world.get::<QuestTeamLock>(player).is_none() {
+        return false;
+    }
+
+    world.entity_mut(player).remove::<QuestTeamLock>();
+    write_active(world, player);
+    true
+}
+
 /// The first preset or trial avatar the locked lead may switch to; no life check, official revives.
 fn unlock_lead(world: &World, player: Entity) -> Option<Guid> {
     let preset = current_preset(world, player)?;

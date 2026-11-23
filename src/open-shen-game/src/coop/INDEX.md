@@ -94,9 +94,10 @@ and the world chat channel.
   house or point), and `HomeVisitorKicked` sending the visitor home. `start_home` holds the
   owner's lock: a live home world is reused, else it waits for the last one to finish and
   `home_save::host` claims, loads and restores it. A home hosted on another game is judged there
-  through `home.enter` (`enter_elsewhere`, `serve_enter`, `elsewhere_verdict`), without the
-  requested spot; either side starts a home not live there from its owner's facts when the owner
-  is online on that game.
+  through `home.enter` (`enter_elsewhere`, `serve_enter`, `elsewhere_verdict`); `enter_request`
+  carries the requested spot and, while the owner is online on the visitor's game, the owner's
+  facts, which the hosting game applies before judging and counts as the owner online. Either side
+  starts a home not live there from its owner's facts when the owner is online on that game.
   - [ ] **In-game:** on an account past the Serenitea Pot quest (`quest accept 1100801 --force`,
     then its talks with Tubby up to the realm choice; sub quest 1100811 opens state 1502), use
     the Serenitea Pot; the loading screen clears in the chosen realm's exterior at its born
@@ -115,6 +116,11 @@ and the world chat channel.
   - [ ] **In-game:** with two game servers, B in B's realm on one, and A on the other with B's
     home set to "allow friends directly", A visits B's Serenitea Pot from the friend list; A loads
     into B's realm at the exterior's born point and B's client says A entered.
+  - [ ] **In-game:** with two game servers freshly started, B on one with a saved realm set to
+    "allow friends directly", A on the other: A visits B's Serenitea Pot and goes back to A's
+    world. Within ten minutes B sets the realm to "don't allow friends", A joins B's world in
+    co-op, then visits B's Serenitea Pot from the friend list; A is refused with the "doesn't allow
+    visits" message instead of loading into B's realm.
 - `home_save.rs`: With world-home and feature-home: `HomeError`, `host` (`node.home.claim`, the
   newest queued home save else `dbgate.home.load`, no row and no owner facts is
   `HOME_TARGE_PLAYER_HAS_NO_HOME`, `restore_home` with `HomeClaim` and the save timer; a failure

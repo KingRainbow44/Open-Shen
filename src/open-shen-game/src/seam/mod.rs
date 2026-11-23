@@ -12,6 +12,7 @@ mod avatar;
 mod char_amusement;
 #[cfg(feature = "feature-craft")]
 mod craft;
+mod draft;
 mod dungeon;
 mod dungeon_entry;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
@@ -91,6 +92,7 @@ fn build(r: &mut Registrar) {
     item::register(r);
     if r.has(open_shen_feature_match::PLUGIN.name) {
         crate::multi::matching::register(r);
+        draft::register(r);
     }
     if r.has(open_shen_world_dungeon::PLUGIN.name) {
         dungeon::register(r);
@@ -158,10 +160,6 @@ fn build(r: &mut Registrar) {
         if r.has(open_shen_player_quest::PLUGIN.name) {
             quest::register_play(r);
         }
-    }
-    #[cfg(feature = "feature-craft")]
-    if r.has(open_shen_feature_craft::PLUGIN.name) && r.has(open_shen_world_ability::PLUGIN.name) {
-        craft::register(r);
     }
     #[cfg(feature = "feature-craft")]
     if r.has(open_shen_feature_craft::PLUGIN.name) && r.has(open_shen_player_quest::PLUGIN.name) {

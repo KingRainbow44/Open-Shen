@@ -959,10 +959,10 @@ pub fn receive_all(world: &mut World, player: Entity, collection_type: u32) -> u
   notify, so no item changes state from a watcher and nothing is recovered for it.
 - The 7.2 type field was obfuscated (`PHHOGPAAAPH`); the pack now names it `type`, and the row
   reads both.
-- The 7.2 `AddAranaraCollectionNotify` maps only `collection_type` (13) and `collection_id`
-  (11): its two `AranaraCollectionState` fields, 8 and 12, are unmapped (Tasks), so the live
-  notify carries no state. The login `AranaraCollectionDataNotify` (suites on 2, map on 6, type
-  on 4; state values 0 to 3 as official) carries the states.
+- The 7.2 `AddAranaraCollectionNotify` maps `collection_type` (13), `collection_id` (11),
+  `from_state` (8) and `target_state` (12), recovered from the 7.2 client (Tasks). The login
+  `AranaraCollectionDataNotify` (suites on 2, map on 6, type on 4; state values 0 to 3 as official)
+  carries the states.
 - Official `notifyAllData` also sends `CataLogFinishedGlobalWatcherAllDataNotify`, per catalog
   type of `CatalogExcelConfigData` with a `syncWatcherList` the finished global watchers, and
   its watcher observer `CataLogNewFinishedGlobalWatcherNotify`. The 7.2 Aranara catalog row has
@@ -1421,8 +1421,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] **In-game (stage 3):** once the seam feeds the routine kills and sends `world_notify`,
   raise the Dragonspine tree to its routine level; the routine markers show and clearing one pays
   its reward.
-- [ ] **In-game (stage 3):** once the 7.2 `AddAranaraCollectionNotify` maps its two state
-  fields, run `quest accept 7309002 --force`, then `quest finish 7309002`; its
+- [ ] **In-game (stage 3):** run `quest accept 7309002 --force`, then `quest finish 7309002`; its
   `MODIFY_ARANARA_COLLECTION_STATE` sets Aranara collection 1 to finished. `give 220055 1` and use
   Aranyaka from the bag without relogging; the Aranara catalog shows entry 1.
 - [ ] **In-game (stage 3):** with Aranara collection 1 finished as above, relog, then use Aranyaka
@@ -1610,10 +1609,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   pick, both 5) into 018's name map once the 7.2 client confirms their order.
 - [x] Recover the aranara items' watcher links: official 3.4 has none (its watcher observer only
   sends the catalog's global watcher notify), so nothing is recovered.
-- [ ] Recovery (protocol): which of the 7.2 `AddAranaraCollectionNotify` fields 8 and 12 is
+- [x] Recovery (protocol): which of the 7.2 `AddAranaraCollectionNotify` fields 8 and 12 is
   `from_state` and which `target_state`; both are `AranaraCollectionState`, at struct offsets
-  0x1C and 0x20 between `collection_type` and `collection_id`. Settle from the 7.2 client's
-  reader, then map them in the protocol repository.
+  0x1C and 0x20 between `collection_type` and `collection_id`. Settled from the 7.2 client's
+  870 handler: 8 is `from_state`, 12 `target_state` (Progress 11-23 08:50:16).
 - [ ] Official `notifyAllData`'s `CataLogFinishedGlobalWatcherAllDataNotify` and the watcher
   observer's `CataLogNewFinishedGlobalWatcherNotify` (the catalog table, the finished global
   watchers per catalog type); only the Deshret guide row has sync watchers in 7.2.
@@ -1878,3 +1877,14 @@ None.
   their non-zero states, values 0 to 3). No code change: a recovery task for the two fields, a
   task for the catalog global watcher notifies (nothing for the Aranyaka in 7.2 data), and the
   in-game check split into a live one (waits on the fields) and a relog one, neither run.
+- [11-23-2026] (08:54:38) Integration N review, disputed: a reviewer asked whether the owner's
+  `DeathZoneInfoNotify` should go out during scene entry rather than on `SceneInitFinished`. Kept:
+  official `PlayerRegionalPlayComp::onEnterScene` runs from `Player::onEnterScene`, which
+  `playerEnterScene` calls from `Player::sceneInitFinish`, the `SceneInitFinishReq` handler, so
+  the notify already goes out at the same step. The scene init in-game check on the death zone
+  entry stays the proof.
+- [11-23-2026] (08:50:16) Client recovery batch 4 on `fix/proto-v72-client-recovered-ids-4`: the 7.2
+  `AddAranaraCollectionNotify` maps `from_state` to 8 and `target_state` to 12. The client's 870
+  handler finds the collection group by type, stores 12 as the collection's state and never reads 8.
+  The live notify now carries the state the Aranyaka book needs; the in-game check is recorded in
+  the v72 `INDEX.md`, not run.

@@ -10,8 +10,8 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AvatarTables, ConstValueRow, ConstValues, GcgCardRow, GcgCharRow, GcgDeckStorageRow,
-    GcgGameRow, GcgLevelRow, GcgLimits, GcgTables, ItemTables, OpenStateRow, QuestTables,
-    ResourcePack, Table,
+    GcgGameRewardRow, GcgGameRow, GcgLevelRow, GcgLimits, GcgTables, GcgWorldLevelRow, ItemTables,
+    OpenStateRow, QuestTables, ResourcePack, Table,
 };
 use open_shen_types::{ClientSeq, ItemCount, ItemId, RewardId, Uid, UnixMillis};
 
@@ -43,7 +43,7 @@ const CAPTURE: Plugin = Plugin {
     },
 };
 
-/// Game 1; levels 1 to 3; slots 1 and 2 open at once, 3 at level 2 and 4 at level 3.
+/// Game 1 as world challenge 1; levels 1 to 3; slots 1 and 2 open at once, 3 and 4 at 2 and 3.
 pub(crate) fn gcg_tables() -> GcgTables {
     let characters = (1..=4).map(|id| GcgCharRow {
         id,
@@ -74,9 +74,20 @@ pub(crate) fn gcg_tables() -> GcgTables {
         id: 1,
         ..GcgGameRow::default()
     };
+    let reward = GcgGameRewardRow {
+        level_id: 1,
+        ..GcgGameRewardRow::default()
+    };
+    let world_level = GcgWorldLevelRow {
+        id: 1,
+        level_id: 1,
+        ..GcgWorldLevelRow::default()
+    };
 
     GcgTables {
         games: Table::from_rows("games", vec![game]).unwrap(),
+        game_rewards: Table::from_rows("rewards", vec![reward]).unwrap(),
+        world_levels: Table::from_rows("world levels", vec![world_level]).unwrap(),
         characters: Table::from_rows("chars", characters.collect()).unwrap(),
         cards: Table::from_rows("cards", cards.collect()).unwrap(),
         levels: Table::from_rows("levels", vec![level(1, 300), level(2, 750), level(3, 0)])

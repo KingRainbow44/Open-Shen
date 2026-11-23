@@ -15,7 +15,8 @@ pushes, general match bans, drafts and the mp play and scene play records.
 - `src/draft.rs`: `DraftOwnerStartInviteReq` (official start checks, activity and island party
   execs refused as closed, a lone owner's draft run at once), `guest_reply` for both rounds (not
   registered: the base requests carry no command id), the second round only for flagged rows, the
-  result notifies, `RunDraftExec` and `DraftExec`.
+  result notifies, `MoveToDraftPositions` (a gallery exec's players, at the invite all-agree or a
+  lone owner's start), `RunDraftExec` and `DraftExec`.
   - [ ] **In-game:** once the protocol maps the draft guest replies, as host with a guest in the
     world start a gallery draft at its NPC; the guest gets the invite, both confirm twice, and
     the gallery starts (or the seam's failure notice while 051 is not built).
@@ -40,13 +41,17 @@ pushes, general match bans, drafts and the mp play and scene play records.
 - `src/join.rs`: The intents `SetWorldMpMode`, `PreApproveGuests` (360 s `SLOT`),
   `JoinHostWorld`, `StartMatchedPlay`; `agreed_result` for 033's join executor; membership reports
   and the 10 s unit sync timer.
-- `src/lib.rs`: `PLUGIN` (`feature-match`), `MAX_WORLD_PLAYERS`, the logout cancel.
+- `src/lib.rs`: `PLUGIN` (`feature-match`), `MAX_WORLD_PLAYERS`, the logout cancel, the burst
+  rank `RANK_SCENE_PLAY` pinned to the game's table.
 - `src/match_state.rs`: `MatchState`, `MatchTarget`, `MatchReply`, `RemoveReason`, the info and
   stop notifies, the co-op setting, `on_member_joined`, `on_member_left`, `on_team_started`.
   - [ ] **In-game:** a host with one guest in the world invites the guest to the domain team while
     still matching; the matching banner disappears and the team prompt shows.
 - `src/persist.rs`: The `feature-match/match` save part: bans and play records.
-- `src/play.rs`: `PlayRecords`, `PlayRecord`, `PlayKind`, `on_play_opened`, `on_play_closed`.
+- `src/play.rs`: `PlayRecords`, `PlayRecord`, `PlayKind`, `on_play_opened`, `on_play_closed`, the
+  login burst's `ScenePlayInfoListNotify` (`notify_scene_plays`, sent even empty).
+  - [ ] **In-game:** log in; the gate trace shows `ScenePlayInfoListNotify` (27732) once in the
+    login burst, with no undecodable frame.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/punish.rs`: `MatchPunish`, `punish` (the force quit hook for the plays), `ban_end`,
   `refresh`, `DAILY_RECOVER`, `PlayerGetForceQuitBanInfoReq` (answered empty while hide and seek

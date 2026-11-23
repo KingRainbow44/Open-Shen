@@ -545,12 +545,16 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Logged once: no 7.2 rule for an ability's cook is recovered, so it never picks a dish.
+/// An owned avatar only, then `FAIL` logged once: no 7.2 rule for the dish is recovered.
 pub fn ability_cook(
-    _world: &mut World,
-    _player: Entity,
+    world: &mut World,
+    player: Entity,
     avatar: AvatarId,
 ) -> Result<Vec<ItemCount>, Retcode> {
+    if avatar::by_id(world, player, avatar).is_none() {
+        return Err(Retcode::CAN_NOT_FIND_AVATAR);
+    }
+
     static LOGGED: AtomicU32 = AtomicU32::new(0);
     if LOGGED.fetch_add(1, Ordering::Relaxed) == 0 {
         warn!(
@@ -558,6 +562,7 @@ pub fn ability_cook(
             avatar.0
         );
     }
+
     Err(Retcode::FAIL)
 }
 
@@ -893,9 +898,18 @@ mod tests {
     fn an_ability_cook_with_no_recovered_rule_answers_fail() {
         let mut harness = Harness::new();
 
-        let result = ability_cook(&mut harness.world, harness.player, AvatarId(10000112));
+        let result = ability_cook(&mut harness.world, harness.player, COOK);
 
         assert_eq!(result, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn an_ability_cook_for_an_avatar_the_player_lacks_is_refused() {
+        let mut harness = Harness::new();
+
+        let result = ability_cook(&mut harness.world, harness.player, ESCOFFIER);
+
+        assert_eq!(result, Err(Retcode::CAN_NOT_FIND_AVATAR));
     }
 
     #[test]

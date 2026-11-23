@@ -15,20 +15,22 @@ admin.
   their records (`RechargeCompBin`: cards, mcoin purchase counts and their last clear); pinned by
   `proto/schema.lock`.
 - `src/battle_pass/handlers.rs`: The login notify (rank 3000), the schedule and mission notifies,
-  `TakeBattlePassMissionPointReq` (capped at the cycle point limit), `TakeBattlePassRewardReq`
-  (each option on its own, from the rows of the plans held; a level's track pays at most one
-  plan's list), `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to all five
-  tiers; the reply, then the schedule notify), `GetBattlePassProductReq` (no product id: play type
-  codes are unrecovered), `buy_levels` (no client command) and `unlock_paid` for the admin grant;
+  `TakeBattlePassMissionPointReq` (capped at the cycle point limit; the schedule notify even when
+  nothing was taken), `TakeBattlePassRewardReq` (each option on its own, from the plans the
+  schedule's options are drawn with; a level's track pays at most one plan's list),
+  `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to every option value
+  the schedule offers; the reply listing them, then the schedule notify),
+  `GetBattlePassProductReq` (no product id: play type codes are unrecovered), `buy_levels` (no
+  client command) and `unlock_paid` for the admin grant;
   every schedule offers each tier's plan, the schedule row's `levelRewardIndexId` until one is
   chosen, or a `Server/BattlePassRewardPlan.json` row's options and plan (both notifies'
   `battle_pass_plan`), claims following that row's plans until one is chosen.
-  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
+  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
     level page; the reward track shows each level's rewards with a grade label instead of the
     `00 Grade` placeholder, the mission tab opens, and close and Escape still work.
   - [x] **In-game:** open the Battle Pass, close it and open it again; the second time skips the
     season intro page, and the gate log shows no undecodable cmd 21064.
-  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2
+  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2
     on the level page; the track redraws with plan 2's rewards and keeps them after a relog, and
     a reached level's plan 2 free reward can be claimed.
   - [ ] **In-game:** set a `battle-pass` calendar entry on schedule 3000 through admin and reach
@@ -40,9 +42,12 @@ admin.
   - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` gives the running season's
     schedule plan 2 on every option, open the level page without choosing a plan; the track draws
     plan 2's rewards, and a reached level's plan 2 free reward can be claimed.
-  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
+  - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` row for the running
+    season's schedule has option values other than 1 to 5, choose plan 1 on the level page; the
+    track redraws with plan 1's rewards, and a reached level's plan 1 free reward can be claimed.
+  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
     claim its points; the pass level bar moves.
-  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
+  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
     points): on day one `give 204 1000` (Realm Currency, weekly mission 73017, 675 points) and
     `give 101001 10` (Iron Chunk, daily mission 72003, 150 points) and claim both, then repeat the
     Iron Chunk daily on the next two server days. Claim the level 1 free reward; the items arrive
@@ -52,19 +57,22 @@ admin.
   level, which takes no more.
 - `src/battle_pass/schedule.rs`: `BattlePassWindows`, `RawSeasonEntry`,
   `apply_battle_pass_windows`, `cycle_at`, and the season and mission refresh on login, daily
-  refresh, open state 1300 opening and every window change, none before the first calendar,
-  each but the login's sending the schedule whether it changed or not; a
+  refresh, open state 1300 opening and every window change, none before the first calendar;
+  the daily refresh, the open state and a calendar that moves the running season send the
+  schedule whether the pass changed or not, any other calendar only a changed pass; a
   closed season leaves the pass alone, cross watchers restart weekly, missions are watchers re-added on
   spawn, and the reminder mail.
-  - [x] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
+  - [ ] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
     opens without a relog and lists its missions.
-  - [x] **In-game:** with a `battle-pass` entry set, remove it through admin while logged in; the
+  - [ ] **In-game:** with a `battle-pass` entry set, remove it through admin while logged in; the
     pass leaves the Paimon menu without a relog. Set the same entry again; it comes back without a
     relog and the gate trace shows `BattlePassCurScheduleUpdateNotify` with `have_cur_schedule`.
-  - [x] **In-game:** with a `battle-pass` entry set, restart the server and log in from the title
+  - [ ] **In-game:** with a `battle-pass` entry set, restart the server and log in from the title
     screen, five times; the pass is in the Paimon menu every time, and when
     `BattlePassAllDataNotify` lacks `cur_schedule` a `BattlePassCurScheduleUpdateNotify` with it
     follows within seconds.
+  - [ ] **In-game:** with a `battle-pass` entry set, have a second player join the host's world;
+    the host's gate trace shows no `BattlePassCurScheduleUpdateNotify` for the join.
 - `src/lib.rs`: `PLUGIN` (`feature-shop`), its registrations and the burst rank pins.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/recharge.rs`: `Product`, `grant_product` (an unknown product refused before anything

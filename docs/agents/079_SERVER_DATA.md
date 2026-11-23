@@ -159,6 +159,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/resources-reward-plan-and-death-zone-overlays`).
 - [11-23-2026] (07:50:00) The recent viewed tutorials limit entry (067,
   `fix/game-tester-archive-aranyaka-realm`).
+- [11-23-2026] (08:54:38) A dated line under the battle pass reward plans entry: the notifies'
+  plan after a choice (064, `fix/game-integration-n-review`).
 
 ## Entries
 
@@ -216,6 +218,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GroupSuiteNotify` (down, 22857) recorded near each such group's NPCs settles its suite.
 - [11-22-2026] The guess above runs only with `[game.groups] unlisted_npc_born = true` (046 Open
   questions 3).
+- [11-23-2026] 071: a draft's `transferConfig` names group `points` (official `findDraftPos`); a
+  group script without the point moves no one. `PlayerEnterSceneNotify` (down, 27748) with
+  `enter_reason` 63 (draft transfer), after a lone owner's `DraftOwnerStartInviteRsp` or a
+  `DraftInviteResultNotify` agreed, gives the point's `pos` for each player in turn.
 
 ### Common Lua module bodies
 
@@ -2045,6 +2051,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (open days full; the summer time group list only as far as the walk
   covers).
 - **Recorded:** `[11-22-2026]` plan 062, `feat/feature-activity-world-group-kinds`.
+- [11-23-2026] Plan 062's slab detail (`feat/feature-activity-channeller-slab-detail`) adds
+  activities 2004's and 5053's `NEW_ACTIVITY_ACTION_OPEN_CHANNELLER_SLAB_LOOP_DUNGEON_STAGE` (and
+  `..._CLOSE_...`) and `NEW_ACTIVITY_ACTION_OPEN_CHANNELLER_SLAB_LOOP_DUNGEON` (with a loop dungeon
+  index) to the missing execs. Without them the loop dungeon stage opens from its
+  `ChannellerSlabLoopDungeonPreviewExcelConfigData` `openDay` and each loop dungeon from its
+  `ChannellerSlabLoopDungeonExcelConfigData` `openDay` (agent picks). Packets: the same
+  `ActivityInfoNotify` and `GetActivityInfoRsp` per day, `ChannelerSlabActivityDetailInfo`
+  `loop_dungeon_stage_info` `is_open` and each `dungeon_info_list` entry's `is_open`, by
+  `dungeon_index`. Derivation as above: the first day each turns true is its exec's day.
 
 ### Hunting bounty finish type and associated group
 
@@ -2136,6 +2151,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   options and plan, and pays claims from its plans until one is chosen (017
   `server/reward_plan.rs`). A schedule the excel lacks, one listed twice, or a row without
   options fails the load.
+- [11-23-2026] A choice now lands on each `optionValue` the schedule offers, any value. Whether
+  official changes the notifies' field 12 (and 3) after a choice is unrecorded; 064 keeps the
+  row's `plan` there. The plan choice recording above, with the next
+  `BattlePassCurScheduleUpdateNotify`, settles it (`fix/game-integration-n-review`).
 
 ### Parent quest video keys
 
@@ -2195,26 +2214,3 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: dish lists and counts; which dish belongs to which tree and the
   weights inside a tree are estimates.
 - **Recorded:** `[11-23-2026]` plan 068, `feat/feature-craft-escoffier-and-video-key-text`.
-
-### Recent viewed tutorials limit
-
-- **Plans:** `067_FEATURE_ACHIEVEMENT.md` (`open-shen-feature-achievement` `codex/handlers.rs`).
-- **Missing:** official `ConstValueExcelConfig`'s `recent_viewed_pushtips_codex_limit_`, the
-  length of the recently viewed tutorials list. Official keeps that list per player (one codex
-  id per push tip group, newest last, the oldest dropped past the limit) and sends it newest
-  first as `recent_viewed_pushtips_list` in `CodexDataFullNotify` and `ViewCodexRsp`. Open Shen
-  sends neither list.
-- **Why server-side:** official reads it from its own const value config (hk4e-sources
-  `hk4e_data` `txt_data_manual` `ConstValueExcelConfig`); the 7.2 `ConstValueExcelConfigData`
-  has no such row. The push tip groups themselves are client data (`PushTipsConfigData.groupId`,
-  7 rows in the 7.2 pack).
-- **Packets:**
-  - `ViewCodexRsp` (down, 5820): `recent_viewed_pushtips_list` (2), sent after each
-    `ViewCodexReq` (up, 27775) that marks a tutorial viewed, made by reading a never-viewed
-    tutorial to its last page in Archive > Tutorials.
-  - `CodexDataFullNotify` (down, 26852) at login: `recent_viewed_pushtips_list` (3).
-- **Derivation:** the limit is the longest list seen once more tutorials than that were viewed:
-  view tutorials one at a time, and the length stops growing at the limit while the oldest id
-  drops off the end. One account with enough unviewed tutorials settles it.
-- **Recoverable:** full.
-- **Recorded:** `[11-23-2026]` plan 067, `fix/game-tester-archive-aranyaka-realm`.

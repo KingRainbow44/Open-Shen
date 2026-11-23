@@ -360,9 +360,20 @@ enum HomeEnterOutcome {
   HOME_ENTER_OUTCOME_NONE = 0; HOME_ENTER_OUTCOME_ALLOWED = 1; HOME_ENTER_OUTCOME_QUEUED = 2;
   HOME_ENTER_OUTCOME_REFUSED = 3;
 }
+enum HomeEnterTarget {
+  HOME_ENTER_TARGET_DEFAULT = 0; HOME_ENTER_TARGET_MAIN_HOUSE = 1;
+  HOME_ENTER_TARGET_SAFE_POINT = 2; HOME_ENTER_TARGET_POINT = 3;
+}
+message HomeOwnerFacts {                 // seam::home_world::OwnerFacts, 0 for an unset realm or rank
+  uint32 module_id = 1; uint32 level = 2; uint64 exp = 3; repeated uint32 modules = 4;
+  repeated uint32 suites = 5; repeated uint32 bgms = 6; string nickname = 7;
+  uint32 enter_option = 8;
+}
 message HomeEnterReq {
   uint32 visitor_uid = 1; uint32 owner_uid = 2; uint32 visitor_game_id = 3;
   GamePayload apply_notify = 4;          // PlayerApplyEnterHomeNotify, used when confirm is needed
+  HomeEnterTarget target = 5; uint32 target_point = 6;
+  HomeOwnerFacts owner_facts = 7;        // only while the owner is online on the visitor's game
 }
 message HomeEnterRsp {
   int32 retcode = 1; HomeEnterOutcome outcome = 2;
@@ -651,7 +662,8 @@ runs on the visitor's game (A):
    `Outbox::send` (intents carry no `HandlerCtx`) and go to step 5. For a friend's home,
    `runtime::defer` the async check; `TryEnterHomeRsp` waits for its verdict, as the official
    `onServerGetFriendEnterHomeOptionRsp` answers only once the owner's option is known.
-3. Async: `R.node.home.locate(owner)`. Hosted on C: `R.game.{C}.home.enter` (`HomeEnterReq`).
+3. Async: `R.node.home.locate(owner)`. Hosted on C: `R.game.{C}.home.enter` (`HomeEnterReq`,
+   with the requested spot and, while the owner is online on A, the owner's facts).
    Not hosted: start the home on A (`start_home`), then the same check locally.
 4. On the home's game, `home_judges`, in the official order (`onServerGetFriendEnterHomeOptionRsp`,
    then `tryEnterHome` with `HomeWorld::canTryEnter`):
@@ -930,7 +942,10 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, version: MpStatusVersion);
   listing and stops refreshing it. `enterable` runs official's checks in order: a current
   (`ScenePresence`) or destination (`Entering`) scene whose `SceneExcelConfigData.mpType` is
   `SCENE_MP_SINGLE_PLAYER_SINGLE_MODE` (1248, `MP_OWNER_IN_SINGLE_SCENE`; scene 1068 in 7.2,
-  `SceneRow.mp_type`); neither a current nor a destination scene (-1); then
+  `SceneRow.mp_type`); neither a current nor a destination scene (-1); with world-play, a hide and
+  seek or char amusement multistage play in the current scene, else the spawned destination
+  (1240, `MP_IS_IN_MULTISTAGE`: official asks each play with uid 0, which no play's team holds,
+  and the mechanicus play never refuses); then
   `checkMyWorldEnterable`: a world that is not a big world (-1, official's scene without a player
   world), a player that does not own
   the world (-1, every guest), `OPEN_STATE_MULTIPLAYER` not open (1223), `mp_mode_available` failing
@@ -941,17 +956,20 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, version: MpStatusVersion);
   is listed again at the rebind), an owner leaving for
   a world someone else owns (`LeavingWorld` with the `CrossWorldTransfer` destination owner kept as
   `LeavingFor`, 1215: official's destination scene owned by someone else, so a move to the owner's
-  own home keeps the listing) and a dungeon while the world is in single mode (1236). Any failure
+  own home keeps the listing), a draft invite out (`ActiveInvite`, 1235, `MP_HAS_ACTIVE_DRAFT`),
+  a dungeon while the world is in single mode (1236) and, with world-play, a gallery running or
+  preparing in any scene of the world (1233, `MP_CUR_WORLD_NOT_ENTERABLE`, official
+  `isForbidOtherPlayerEnter`). Any failure
   but 1205 removes the listing in the react pass where it starts and republishes when it passes
   again. 1205 keeps a listing that is up (`Held`): it is not refreshed, so multi drops it after
   180 s, a later failure of any other check sends nothing either (official acts only when
   enterable flips), and the first pass that passes again republishes it even when unchanged, as
   official's edge does. A player who logs in with `NO_ENTER`
   is never listed.
-- Off, no fact on this server for them: the multistage, gallery and transfer guard blocks (1240,
-  1233, 1251), the mp block (1226), a battle with a direct type
-  (1227), a draft (1235) and a world that forbids other players (1233,
-  `isForbidOtherPlayerEnter`). 1212 (the owner missing from its own world) cannot fail here.
+- Off, no fact on this server for them: the gallery transfer awaiter (1233, official
+  `isForbidPlayerEnterBySceneTransferAwaiter`, which only the island party galleries set), the
+  transfer guard (1251), the mp block (1226) and a battle with a direct type (1227). 1212 (the
+  owner missing from its own world) cannot fail here.
 
 The handlers, `search.rs`, both `on_notify`, answered once multi replies:
 
@@ -1000,6 +1018,7 @@ Tests: `search.rs` (`a_zero_target_uid_answers_uid_not_exist`,
 `a_held_listing_stays_up_when_an_earlier_check_fails_too`,
 `a_player_logging_in_with_no_enter_is_never_listed`,
 `a_full_world_unlists_its_host_unless_no_enter_holds_it_first`, `a_player_in_no_scene_is_unlisted`,
+`an_owner_with_a_draft_invite_out_is_unlisted_until_it_settles`,
 `a_disconnected_owner_is_unlisted_until_it_logs_in_again`,
 `no_enter_keeps_a_disconnected_owners_listing_held`,
 `an_owner_leaving_for_another_world_is_unlisted`,
@@ -1324,9 +1343,11 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [x] `home.rs`: home tests, then `start_home` (claim, load, restore), `HomeEnterReq` serve, the
   stop save and release path, home leave, the `EnterHome` executor and `HomeVisitorKicked` route
   (052 and 075 first).
-- [ ] `home.rs`: the requested `EnterTarget` and the owner's facts over `home.enter`, asking an
-  online owner under `NEED_CONFIRM`, and the owner's home facts reaching a home hosted on another
-  game (Still open below).
+- [x] `home.rs`: the requested `EnterTarget` and the owner's facts over `home.enter`, carried in
+  `HomeEnterReq` (lead decision). Built: `src/open-shen-game/src/coop/home_entry.rs`.
+- [ ] `home.rs`: asking an online owner under `NEED_CONFIRM` (no 7.2 id for
+  `PlayerApplyEnterHomeResultReq`), and the facts of an owner online on a third game, neither the
+  visitor's nor the home's, reaching the home.
 - [x] `home.rs`: the `R.game.{id}.home.drop` subscription and the `conflicting_homes` hand-off
   from 031 as far as matching the home, with `a_home_drop_naming_another_epoch_is_ignored` first.
 - [ ] `home.rs`: unloading a dropped home and its two tests. Blocked by open questions 1 and 2.
@@ -1353,9 +1374,13 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [x] `multi/mp.rs`: the unconnected listing condition, 1210, from `save`'s reconnect hold; each
   test seen failing first. Built: `src/open-shen-game/src/multi/mp.rs`,
   `src/open-shen-game/src/save/mod.rs`, `crates/open-shen-types/src/retcode.rs`.
-- [ ] `multi/mp.rs`: the listing conditions without a fact on this server yet: multistage 1240,
-  gallery 1233, transfer guard 1251, mp block 1226, direct battle 1227, draft 1235, world
-  forbidding entry 1233.
+- [x] `multi/mp.rs`: the listing conditions whose facts are now on main: multistage 1240 and the
+  world forbidding entry 1233 (both with world-play), draft 1235 (feature-match's
+  `ActiveInvite`). Built: `src/open-shen-game/src/multi/mp.rs`,
+  `crates/open-shen-types/src/retcode.rs`.
+- [ ] `multi/mp.rs`: the listing conditions without a fact on this server yet: the gallery
+  transfer awaiter 1233 (island party galleries only), transfer guard 1251, mp block 1226, direct
+  battle 1227.
 - [x] `apply.rs`: rework the `GetPlayerMpModeAvailabilityReq` (3902) handler on the availability
   `fix/game-mp-mode-available` builds. Blocked until that branch is on main. Built:
   `src/open-shen-game/src/coop/apply.rs` answers it from `availability.rs` (11-20).
@@ -1972,3 +1997,21 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   the guest went home only after the two-minute hold. Mapped in the protocol and handled in 031's
   `save::on_force_exit` as a `Logout` leave, which sends the guest home at once
   (`KICK_BY_HOST_LOGOUT`). No change here; in-game check on `save/INDEX.md`, not run.
+- [11-23-2026] (08:52:22) Built on `feat/game-coop-home-enter-target-facts`, the lead's pick for
+  the cross-game half of the home entry: the target and the owner's facts travel in `HomeEnterReq`
+  (`target`, `target_point`, `owner_facts` as `HomeOwnerFacts`), not a `HomeFact` route through
+  `node.home.locate`. The visitor's game sends the requested spot, and the owner's facts when the
+  owner is the visitor or is online there; `serve_enter` applies carried facts to the home, live
+  or not, before `judge_entry` with the requested target, and counts the owner online when facts
+  came. Facts of an owner online on a third game still miss the home, and `NEED_CONFIRM` stays
+  unbuilt. Tests `the_requested_spot_and_the_owners_facts_survive_home_enter`,
+  `a_home_enter_from_another_game_lands_on_the_spot_it_asked_for` and
+  `a_home_enter_judges_on_the_owners_facts_it_carries` written against `todo!()` stubs. New
+  unticked in-game check on `coop/INDEX.md` (two clients, two game servers). Not run in-game.
+- [11-23-2026] (09:01:12) On `feat/game-match-m6-m7-closure-gaps`: the listing conditions 1240
+  (a hide and seek or char amusement play in the player's scene), 1235 (a draft invite out) and
+  1233 (a gallery running in the world, official `isForbidOtherPlayerEnter`), in official's order.
+  Official's other 1233, the gallery transfer awaiter, is set only by island party galleries,
+  which are not built, so it stays open with 1251, 1226 and 1227. The draft test was seen failing
+  first; the gate passed (fmt, workspace clippy, the touched crates' tests). In-game check
+  recorded, not run.

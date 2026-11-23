@@ -12,7 +12,7 @@ pub mod progress;
 pub mod proto;
 #[cfg(test)]
 mod testing;
-pub mod unlock;
+mod unlock;
 mod watchers;
 pub mod week;
 

@@ -382,6 +382,7 @@ message GcgSettle
   field 8 custom_params uint32 repeated
   field 9 stats GcgDuelStats implicit
   field 10 character_cards uint32 repeated
+  field 11 winner_controller uint32 implicit
 message GetAccountReq
   field 1 account_id uint32 implicit oneof key
   field 2 username string implicit oneof key
@@ -462,10 +463,22 @@ message HomeEnterReq
   field 2 owner_uid uint32 implicit
   field 3 visitor_game_id uint32 implicit
   field 4 apply_notify GamePayload implicit
+  field 5 target HomeEnterTarget implicit
+  field 6 target_point uint32 implicit
+  field 7 owner_facts HomeOwnerFacts implicit
 message HomeEnterRsp
   field 1 retcode int32 implicit
   field 2 outcome HomeEnterOutcome implicit
   field 3 enter_retcode int32 implicit
+message HomeOwnerFacts
+  field 1 module_id uint32 implicit
+  field 2 level uint32 implicit
+  field 3 exp uint64 implicit
+  field 4 modules uint32 repeated
+  field 5 suites uint32 repeated
+  field 6 bgms uint32 repeated
+  field 7 nickname string implicit
+  field 8 enter_option uint32 implicit
 message ImportPlayerReq
   field 1 uid uint32 implicit
   field 2 expected_data_version uint32 implicit
@@ -1210,6 +1223,11 @@ enum HomeEnterOutcome
   value 1 HOME_ENTER_OUTCOME_ALLOWED
   value 2 HOME_ENTER_OUTCOME_QUEUED
   value 3 HOME_ENTER_OUTCOME_REFUSED
+enum HomeEnterTarget
+  value 0 HOME_ENTER_TARGET_DEFAULT
+  value 1 HOME_ENTER_TARGET_MAIN_HOUSE
+  value 2 HOME_ENTER_TARGET_SAFE_POINT
+  value 3 HOME_ENTER_TARGET_POINT
 enum KickOutcome
   value 0 KICK_OUTCOME_NONE
   value 1 KICK_OUTCOME_KICKED

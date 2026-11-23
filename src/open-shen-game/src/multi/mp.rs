@@ -9,6 +9,7 @@ use open_shen_ecs::prelude::{
     PlayerPhase, PlayerUid, Registrar, Repeat, Resource, TimerSpec, With, World, WorldKind,
     WorldOwner, schedule,
 };
+use open_shen_feature_match::invite::ActiveInvite;
 use open_shen_player_core::basic::is_open;
 use open_shen_proto::game::MpSettingType;
 use open_shen_protobuf::Message;
@@ -19,8 +20,13 @@ use open_shen_transport::proto::{
     MpListingBin, MpSettingKind, MpStatusVersion, RemoveMpStatusNotify, UpdateMpStatusNotify,
 };
 use open_shen_types::{Retcode, SceneId, Uid};
+#[cfg(feature = "world-play")]
+use open_shen_world_play::gallery::{SceneGalleries, any_running};
+#[cfg(feature = "world-play")]
+use open_shen_world_play::multistage::{MultistageKind, MultistagePlay, SceneMultistagePlays};
 use open_shen_world_scene::enter::{Entering, LeavingWorld, ScenePresence, in_dungeon};
 use open_shen_world_scene::events::CrossWorldTransfer;
+use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tokio::sync::oneshot;
 use tracing::warn;
@@ -129,7 +135,7 @@ pub(crate) fn blacklist(world: &World, player: Entity) -> Vec<u32> {
     }
 }
 
-/// Official `checkMpSceneEnterable` in order; the play blocks have no fact here.
+/// Official `checkMpSceneEnterable` in order; the transfer awaiter and guard have no fact here.
 pub(crate) fn enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     let current = world
         .get::<ScenePresence>(player)
@@ -148,8 +154,57 @@ pub(crate) fn enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     if scenes == [None, None] {
         return Err(Retcode::FAIL);
     }
+    if play_scene(world, player).is_some_and(|scene| in_multistage(world, scene)) {
+        return Err(Retcode::MP_IS_IN_MULTISTAGE);
+    }
 
     my_world_enterable(world, player)
+}
+
+/// Official's current scene, else the destination's, which holds no play until it spawns.
+fn play_scene(world: &World, player: Entity) -> Option<Entity> {
+    if let Some(presence) = world.get::<ScenePresence>(player) {
+        return Some(presence.scene);
+    }
+    let entering = world.get::<Entering>(player)?;
+    scene_entity(world, entering.dest.scene_id)
+}
+
+/// Official `SceneMultistagePlayComp::checkMpSceneEnterable(0)`: uid 0 is in no team.
+#[cfg(feature = "world-play")]
+fn in_multistage(world: &World, scene: Entity) -> bool {
+    let Some(plays) = world.get::<SceneMultistagePlays>(scene) else {
+        return false;
+    };
+    plays
+        .0
+        .values()
+        .filter_map(|play| world.get::<MultistagePlay>(*play))
+        .any(|play| {
+            matches!(
+                play.kind,
+                MultistageKind::HideAndSeek | MultistageKind::CharAmusement
+            )
+        })
+}
+
+#[cfg(not(feature = "world-play"))]
+fn in_multistage(_: &World, _: Entity) -> bool {
+    false
+}
+
+/// Official `World::isForbidOtherPlayerEnter`: a gallery running in any scene of the world.
+#[cfg(feature = "world-play")]
+fn gallery_running(world: &World) -> bool {
+    let Some(mut scenes) = world.try_query_filtered::<Entity, With<SceneGalleries>>() else {
+        return false;
+    };
+    scenes.iter(world).any(|scene| any_running(world, scene))
+}
+
+#[cfg(not(feature = "world-play"))]
+fn gallery_running(_: &World) -> bool {
+    false
 }
 
 fn single_player(world: &World, scene_id: SceneId) -> bool {
@@ -158,7 +213,7 @@ fn single_player(world: &World, scene_id: SceneId) -> bool {
     row.is_some_and(|row| row.mp_type == SceneMpType::SinglePlayerSingleMode)
 }
 
-/// Official `checkMyWorldEnterable`; mp block, battle and draft have no fact here.
+/// Official `checkMyWorldEnterable`; the mp block and the direct battle have no fact here.
 fn my_world_enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     let owner = *world.resource::<WorldOwner>();
     let owns = world
@@ -188,9 +243,15 @@ fn my_world_enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     if leaving && bound_for.is_some_and(|dest| dest != owner.uid) {
         return Err(Retcode::MP_TARGET_ENTERING_OTHER);
     }
+    if world.get::<ActiveInvite>(player).is_some() {
+        return Err(Retcode::MP_HAS_ACTIVE_DRAFT);
+    }
     let single = world.resource::<WorldState>().mode == WorldMode::Single;
     if single && in_dungeon(world, player) {
         return Err(Retcode::MP_PLAYER_IN_DUNGEON);
+    }
+    if gallery_running(world) {
+        return Err(Retcode::MP_CUR_WORLD_NOT_ENTERABLE);
     }
 
     Ok(())
@@ -418,6 +479,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use open_shen_ecs::prelude::{GameData, WallClock, fire_due};
+    use open_shen_feature_match::invite::{InviteFlow, Stage};
     use open_shen_player_core::basic::open_state;
     use open_shen_proto::game::PlayerLogoutReq;
     use open_shen_resources::{AvatarTables, OpenStateRow, SceneRow, SceneTables, Table};
@@ -691,6 +753,23 @@ mod tests {
 
         world.entity_mut(host).remove::<ScenePresence>();
         assert_eq!(enterable(&world, host), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn an_owner_with_a_draft_invite_out_is_unlisted_until_it_settles() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let invite = ActiveInvite {
+            id: 1001,
+            stage: Stage::Invite,
+            flow: InviteFlow::new(HOST, [GUEST], testing::NOW),
+        };
+
+        world.entity_mut(host).insert(invite);
+        assert_eq!(enterable(&world, host), Err(Retcode::MP_HAS_ACTIVE_DRAFT));
+        world.entity_mut(host).remove::<ActiveInvite>();
+        assert_eq!(enterable(&world, host), Ok(()));
     }
 
     /// The host starting a move into `kind` of `owner`, as world-scene's `other_world` does.
