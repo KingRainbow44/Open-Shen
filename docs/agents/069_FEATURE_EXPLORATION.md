@@ -317,9 +317,18 @@ seam) and is stage 3.
 /// Points per level-1 area, on the big world owner (official `SceneAreaComp`).
 #[derive(Component, Debug, Default)]
 pub struct AreaExplore(pub BTreeMap<u32, AreaPoints>);
-pub struct AreaPoints { pub points: u32, pub events: u32 }
+pub struct AreaPoints {
+    pub points: u32, pub events: u32,
+    pub unlocked_points: BTreeSet<PointId>,          // official unlock_point_set_
+    pub temples: BTreeSet<(GroupId, ConfigId)>,      // official interact_temple_set_
+}
+pub enum PaidOnce { Waypoint(PointId), Temple(GroupId, ConfigId) }
 
 pub fn add_points(world: &mut World, owner: Entity, area_id: u32, points: u32);
+/// False when already paid or worth 0; only a paid one is remembered.
+pub fn add_points_once(world: &mut World, owner: Entity, area_id: u32, points: u32, once: PaidOnce) -> bool;
+pub fn waypoint_points(point: &ScenePoint, unlock_point: u32) -> u32;
+pub fn add_item_points(world: &mut World, owner: Entity, area_id: u32, item: ItemId);
 pub fn city_explore_percent(world: &World, player: Entity, city: CityId) -> u32;
 ```
 
@@ -333,6 +342,25 @@ official `calculateCityExplorePercent`: when the city's first area has a non-zer
 `reputationRatio`, each area's truncated percent times its ratio, truncated, summed; otherwise
 `100 * points / totals` over the city's areas; capped at 100. `GetAreaExplorePointReq` answers the
 world owner's points of the asked areas that have any.
+
+The other official adds, built as official 3.4:
+
+- Waypoint (`Area::onTransferPointUnlocked` on player-core's `PointUnlocked`, the world owner's
+  only): a point of `$type` `SceneTransPoint` exactly, of `type` `NORMAL` (statues and portals pay
+  nothing), pays `CONST_VALUE_EXPLORE` times its `exploreRatio` to its `areaId`, once per area
+  (`unlocked_points`, remembered only when paid). The plan's earlier guess, the
+  `WorldAreaExploreEventConfigData` weight, is not official: official multiplies
+  `getExploreUnlockPoint`. Agent pick: that const is `CONST_VALUE_EXPLORE` (4 in 7.2), the only
+  explore const in the data; the 3.4 loader of `explore_unlock_point_` is not in the decompiled
+  sources. 7.2 gives `exploreRatio` only to the post-3.0 areas' waypoints.
+- Temple (`GadgetInteractComp::interact`, then `Area::tryAddExplorePointOnTempleInteract`): the
+  seam, on `GadgetInteracted` of kind `None` (a gadget its interact row drives) whose group script
+  gadget has an `interact_id` and an `explore`, outside a pattern group, by the scene owner, pays
+  the gadget's `explore.exp` once per `(group, config)` per area (`temples`).
+- Domain item (`DungeonScene::onItemAdd`): the seam, on `ItemsObtained` (not `ADD_AVATAR`) while
+  the world owner stands in a dungeon scene they own, pays each item's
+  `ExploreExcelConfigData.exp` to the dungeon's `DungeonMapAreaExcelConfigData` area, per grant
+  line regardless of count.
 
 ### `reputation` (stage 2)
 
@@ -387,9 +415,12 @@ pub struct RequestSlot { pub quest: QuestId, pub reward_taken: bool }
   `AcceptSource::Reputation` (a refusal there is logged); cancel; the parent quest's finish pays
   the row's `rewardId` once (`CITY_REPUTATION_REQUEST`), so exp arrives through the reward's city
   exp item and no exp is added directly. `request_info`, `total_accept_request_num` and the map
-  info's new flag fill the city info. Not built: the forced refresh time (const slot 4) and the
-  quest's own `QUEST_COND_CITY_REPUTATION_REQUEST`, which is player-quest's (Tasks; it reads
-  `request::is_accepted_by_request`).
+  info's new flag fill the city info. The forced refresh time is built as official
+  `refreshRequest`: `CONST_VALUE_CITY_REPUTATION_PARAM` slot 4, a `YYYY-MM-DD HH:MM:SS` time in
+  the region's zone, also redraws once it passed after the last draw; the slot is blank in 7.2,
+  so nothing is forced there. Official hunting reads the same time (`player_hunting_comp`),
+  which `hunting.rs` does not yet. The quest's own `QUEST_COND_CITY_REPUTATION_REQUEST` is
+  player-quest's (it reads `request::is_accepted_by_request`).
 
 ### `tribal` (stage 2), recovered
 
@@ -580,6 +611,20 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   `isGroupMonsterAlive`, and one in an unloaded group unless the whole group is dead. A killed
   one-off monster also lists as dead, though official reads only the init-suite record, which a
   refresh clears (agent: world-group never respawns a one-off kill).
+- `next_refresh_time` is official `getNextRefreshTimeAndRefreshInterval` over the group entry's
+  `refresh_id` policy and the group's last refresh; once now is past it, the enemy lists alive
+  (official `isGroupMonsterAlive` is read only before it). Only a loaded group's last refresh is
+  reachable, so an unloaded group, or one without a policy row, sends 0 and keeps the alive rule
+  above (agent: the decompiled sources lack the refresh id overload's missing-row value).
+- The tracked enemy (`TrackedMonster`, set by `MarkTargetInvestigationMonsterNotify`) is
+  refreshed as official `refreshTrackingTarget`: on `MonsterDied` of the tracked scene, group and
+  monster while the tracker stands in that scene, and on `GroupsReplaced` naming the tracked
+  group, the seam recomputes the enemy's status (not for the map), tracks its best place while
+  alive or stops tracking, and sends `InvestigationMonsterUpdateNotify` (26189).
+- Not built: `resin` and `weekly_boss_resin_discount_info` (the monster's `chest_config_id` and
+  the boss chest's `resin` are not in the group script model, open-shen-lua), the boss chest
+  counts (no 7.2 field carries them), `refresh_interval` (no 7.2 field), `exist_group_variable`,
+  `is_use_group_position` and the replaced-group skip.
 
 ### `routine` (stage 3)
 
@@ -925,6 +970,7 @@ construction order. 031's table lists it. A level up sends the item notifies, th
 | `BlossomRefresh`, `BlossomGroups`, `BlossomOpen`, `BlossomSectionOrder`, `BlossomChest` | blossom | present; `BlossomChest` partly obfuscated (chest gadget id unverified, a recovery under Tasks) |
 | `OfferingLevelUp`, `OfferingVersion`, `OfferingOpenStateConfigData` | offering | present |
 | `ExploreAreaTotalExpExcelConfigData`, `WorldAreaExploreEventConfigData` | explore | present (73 areas, 78 events) |
+| `ExploreExcelConfigData`, `DungeonMapAreaExcelConfigData` | explore | present (3 items, 1 dungeon) |
 | `ReputationCity`, `ReputationLevel`, `ReputationRequest`, `ReputationQuest`, `ReputationExplore` | reputation | present; `ReputationLevel`'s `requestNum` and `requestAcceptNum` are obfuscated (`LBPGCPBMBBK`, `OOHICIKJAHN`), located through their 3.4 names in 018's name map; both are 3 on all 46 rows, so value matching cannot say which is which: 018 records `LBPGCPBMBBK` as `requestNum` and `OOHICIKJAHN` as `requestAcceptNum`, to be confirmed from the 7.2 client; behaviour does not depend on the order until the values differ |
 | `HuntingRefresh`, `HuntingMonster`, `HuntingRegion`, `HuntingGroupInfo` | hunting | present |
 | `InvestigationConfigData`, `InvestigationTargetConfigData`, `InvestigationMonsterConfigData` | investigation | present |
@@ -1167,8 +1213,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   031's table; then this crate's rank pin test takes it.
 - [x] Reputation requests: the weekly refresh, `AcceptCityReputationRequestReq`,
   `CancelCityReputationRequestReq`, the finish feed and `request_info` in the city info.
-- [ ] Reputation requests not built: the forced refresh time (`CONST_VALUE_CITY_REPUTATION_PARAM`
-  slot 4).
+- [x] Reputation requests: the forced refresh time (`CONST_VALUE_CITY_REPUTATION_PARAM` slot 4).
 - [x] Player-quest (058 and 059's owner): `QUEST_COND_CITY_REPUTATION_REQUEST` over
   `request::is_accepted_by_request` (without it player-quest refuses the request quests) and
   `ARANARA_COLLECTION_STATE_EQ` over `aranara::state`, re-checked on `AranaraStateChanged`. Both
@@ -1181,11 +1226,16 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] The 7.2 cmd ids of `AcceptCityReputationRequestReq`, `CancelCityReputationRequestReq`,
   `GetCityHuntingOfferReq`, `TakeHuntingOfferReq` and `GetHuntingOfferRewardReq` (009's owner);
   their handlers are built on the base messages.
-- [ ] Explore points official adds that are not built: unlocking a waypoint (the event row weight
-  times the point's `exploreRatio`, to be confirmed), the temple interact and the dungeon item add.
-- [ ] `InvestigationMonsterUpdateNotify` when the tracked enemy dies or its group is replaced,
-  boss chest, refresh time and resin fields in the enemy list, and the daily investigation quest
-  notify with its ack flag in `Investigations` (its client ack has no 7.2 command).
+- [x] Explore points official adds: unlocking a waypoint (`CONST_VALUE_EXPLORE` times the point's
+  `exploreRatio`, agent pick of the const), the temple interact and the dungeon item add.
+- [x] `InvestigationMonsterUpdateNotify` when the tracked enemy dies or its group is replaced, and
+  a loaded group's refresh time in the enemy list.
+- [ ] Enemy list fields not built: `resin` and the weekly boss discount (open-shen-lua's group
+  script model lacks the monster's `chest_config_id` and the boss chest's `resin`), an unloaded
+  group's refresh time (world-group keeps no unloaded group's last refresh), and the boss chest
+  counts, which no 7.2 field carries.
+- [ ] The daily investigation quest notify with its ack flag in `Investigations` (its client ack
+  has no 7.2 command).
 - [x] The 7.2 cmd ids of `TakeInvestigationRewardReq` (9056), `TakeInvestigationTargetRewardReq`
   (29063) and `GetCityReputationInfoReq` (26100), mapped by 009; `GetCityHuntingOfferReq` is 26957
   for `hunting.rs`.
@@ -1388,3 +1438,9 @@ None.
   bindings answer official's empty-config values.
 - [11-22-2026] (11:22:12) `regional_play` review fixes: the zone ids and polygons are a client
   recovery (section and Tasks), moved out of 079.
+- [11-22-2026] (18:34:45) Handbook leftovers on `feat/feature-exploration-handbook-rest`, as
+  official 3.4: the reputation forced refresh time, the waypoint, temple and domain item explore
+  adds, `InvestigationMonsterUpdateNotify` for the tracked enemy and a loaded group's
+  `next_refresh_time`. Agent picks: `CONST_VALUE_EXPLORE` as official `explore_unlock_point_`;
+  an unloaded group or a missing refresh policy sends a refresh time of 0. Not built, under
+  Tasks: resin and the weekly boss discount, the boss chest counts, the daily quest notify.

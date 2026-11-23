@@ -39,8 +39,13 @@ list).
 - `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`,
   `AranaraStateChanged`, `RoutineFinished`, and the
   intents `CityActionRequested` (statue swap, not executed yet) and `NotifyOfferingGroup`.
-- `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `city_explore_percent`
-  (sectional or pooled by the first area's ratio) and `GetAreaExplorePointReq`.
+- `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `add_points_once` (a
+  waypoint or temple pays an area once), the waypoint unlock feed (`CONST_VALUE_EXPLORE` times
+  the point's `exploreRatio`), `add_item_points`, `city_explore_percent` (sectional or pooled by
+  the first area's ratio) and `GetAreaExplorePointReq`.
+  - [ ] **In-game:** unlock a new waypoint in an area whose points carry `exploreRatio` (any
+    Sumeru waypoint), then open the map's exploration progress; it rose, and relogging and
+    unlocking nothing new leaves it there.
 - `src/fishing.rs`: `FishingRecord` (official `PlayerFishingComp`): `set_last_rod`,
   `PlayerFishingDataNotify` (rank 5900) and the catch talent bonus `modify_reward_by_talent`.
   - [ ] **In-game:** once the seam's `FishCastRodReq` calls `set_last_rod`, cast with a second rod,
@@ -74,7 +79,8 @@ list).
     id (the 7.2 schema has only its response), take a bounty and relog; the bounty still shows as
     taken and its tracker returns.
 - `src/investigation.rs`: `Investigations` (handbook chapters, targets, watchers),
-  `monster_listing`, `PlayerInvestigationAllInfoNotify` (rank 2200), the take reward requests.
+  `monster_listing`, the tracked enemy and `retrack`, `PlayerInvestigationAllInfoNotify` (rank
+  2200), the take reward requests.
   - [x] **In-game:** open the handbook's Experience tab; the chapters and their targets show.
   - [ ] **In-game:** in the handbook's Experience tab, a met target can be claimed.
 - `src/lib.rs`: `PLUGIN` (`feature-exploration`), `CityId` and the burst ranks.
@@ -98,8 +104,9 @@ list).
   `GetCityReputationMapInfoReq`, the level, explore and parent quest claims and
   `CityReputationDataNotify` (rank 3900).
   - [ ] **In-game:** open a city's reputation page; its level and exp show.
-- `src/request.rs`: The city reputation request board: the weekly draw (`try_refresh`), the
-  accept and cancel requests, the parent quest finish feed and `is_accepted_by_request`.
+- `src/request.rs`: The city reputation request board: the weekly draw (`try_refresh`, also
+  past `CONST_VALUE_CITY_REPUTATION_PARAM` slot 4's forced time), the accept and cancel
+  requests, the parent quest finish feed and `is_accepted_by_request`.
   - [ ] **In-game:** once the request cmd ids are in the 7.2 schema and the request quests have
     accept rows in the pack, in a city whose request board is open, open the board; this week's requests
     show, one can be accepted, and finishing its quest pays the request's reward once.

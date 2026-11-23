@@ -134,7 +134,9 @@ and info hooks, and the moderation callout.
     `AvatarUpgradeRsp` has no fight prop maps.
   - [x] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
     match the new level and the worn equipment.
-- `exploration.rs`: Explore points from `ChestOpened` and `Gathered`, `GetInvestigationMonsterReq`,
+- `exploration.rs`: Explore points from `ChestOpened`, `Gathered`, temple `GadgetInteracted` and
+  items obtained in an owned domain, `GetInvestigationMonsterReq` (with a loaded group's next
+  refresh), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,
   and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads` (`can_register_groups`) wiring;
   with player-quest, `CityLevelChanged` and `AranaraStateChanged` as quest triggers, the
   `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`; the
@@ -151,6 +153,15 @@ and info hooks, and the moderation callout.
     it on the map.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
     exploration progress rose.
+  - [ ] **In-game:** `tp 1589 280 -1510 3` and interact with the temple gadget there (group
+    133001328, config 328001, interact 2); Mondstadt's exploration progress rises once, and a
+    relog then a second interact adds nothing.
+  - [ ] **In-game:** enter dungeon 1003 (the one 7.2 `DungeonMapAreaExcelConfigData` row) and run
+    `give 107001 1` inside; after leaving, Mondstadt's exploration progress for area 2 rose.
+  - [ ] **In-game:** in the handbook's Enemies tab, track a Hilichurl camp's enemy and kill the
+    marked monster; the map marker moves to the next live place of that enemy, or goes away.
+  - [ ] **In-game:** kill a tracked world boss, then reopen the handbook's Enemies tab; it shows
+    the boss as defeated with its respawn time.
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
   scene, dungeon, world mp mode), feature-match's `MatchFacts` (the big world's owner, none in a
   home, the players host first then by uid, in a dungeon) and `FieldAvatars`, rewritten for every
