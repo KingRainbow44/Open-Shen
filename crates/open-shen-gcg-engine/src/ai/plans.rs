@@ -454,6 +454,9 @@ impl<'a> Tick<'a> {
                 continue;
             }
             for (_, mut cost) in self.usable_skills(*character, &params.skill_tags) {
+                if !self.has_energy(*character, cost.energy) {
+                    continue;
+                }
                 cost.unaligned += switch_dice;
                 if let Some(chosen) = self.switch_dice_for(&cost, switch_dice, &dice, &living) {
                     plans.push(Plan {
@@ -470,7 +473,7 @@ impl<'a> Tick<'a> {
         plans
     }
 
-    /// The switch's own dice once `with_skill` is affordable; a free switch keeps the skill's dice.
+    /// The switch's own dice once `with_skill` is affordable; a free switch sends none.
     fn switch_dice_for(
         &self,
         with_skill: &CostCounts,
@@ -478,9 +481,9 @@ impl<'a> Tick<'a> {
         dice: &DiceCounts,
         living: &BTreeSet<u32>,
     ) -> Option<DiceCounts> {
-        let chosen = with_skill.pay(dice, living)?;
+        with_skill.pay(dice, living)?;
         if switch_dice == 0 {
-            return Some(chosen);
+            return Some(DiceCounts::new());
         }
 
         CostCounts::unaligned(switch_dice).pay(dice, living)
@@ -619,13 +622,18 @@ impl<'a> Tick<'a> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::GcgCardType;
+
     use super::*;
     use crate::ai::PhaseKind;
     use crate::catalog::CardCatalog;
     use crate::dice::Dice;
     use crate::ids::Controller;
+    use crate::script::{Place, Side};
     use crate::state::Duel;
-    use crate::testing::in_main;
+    use crate::testing::{T0, create, in_main, with_card};
+
+    const FREE_SWITCH: u32 = 900_001;
 
     fn side(element: Element) -> u32 {
         DieFace::Of(element).wire()
@@ -794,5 +802,50 @@ mod tests {
             die: 0,
         };
         assert_eq!(tick.board.chosen, Some(first));
+    }
+
+    #[test]
+    fn a_free_switch_to_attack_sends_no_dice_and_is_accepted() {
+        let modifier = r#""modifiers": [{"type": "ChangeCharacterReviseCost", "delta": -1}]"#;
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            FREE_SWITCH,
+            GcgCardType::OnStage,
+            modifier,
+        )
+        .build();
+        let mut duel = main_with(&catalog, vec![DieFace::Of(Element::Pyro); 3]);
+        let combat = Place::CombatStatus { side: Side::Own };
+        create(&mut duel, &catalog, Controller::A, FREE_SWITCH, combat);
+        let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
+
+        let plans = tick.switch_to_attack_plans(&SkillPlanParams::default());
+
+        assert!(!plans.is_empty());
+        let faces = duel.field(Controller::A).dice.faces();
+        for plan in &plans {
+            let op = plan.operation(faces).unwrap();
+            let Operation::SelectOnStage { dice, .. } = &op else {
+                panic!("{op:?} is not a switch");
+            };
+            assert!(dice.is_empty(), "{op:?}");
+            let applied = duel.clone().apply(&catalog, Controller::A, op.clone(), T0);
+            assert!(applied.is_ok(), "{op:?} refused: {applied:?}");
+        }
+    }
+
+    #[test]
+    fn a_switch_to_attack_skips_a_skill_its_target_lacks_the_energy_for() {
+        let catalog = CardCatalog::for_tests().build();
+        let duel = main_with(&catalog, vec![DieFace::Omni; 8]);
+        let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
+        let bursts = SkillPlanParams {
+            skill_tags: vec![SkillTag::Burst],
+            ..SkillPlanParams::default()
+        };
+
+        let plans = tick.switch_to_attack_plans(&bursts);
+
+        assert!(plans.is_empty(), "{plans:?}");
     }
 }

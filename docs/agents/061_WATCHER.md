@@ -514,7 +514,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `FishingSuccEvent` | 8 | `FISHING_SUCC_NUM` 8 | 069 `report` | M8+ |
 | `FurnitureMakeEvent` | 8 | `FURNITURE_MAKE` 8 | 075 `report` | M8+ |
 | `GCGCoinEvent` | 7 | `GCG_OBTAIN_COIN` 7 | 074 `report`; not built, 3.4 never raises the event | M8+ |
-| `GCGLevelSettleEvent` | 7 | `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM` 4, `GCG_FINISH_HARD_CHARACTER_CHALLENGE` 1, `GCG_FINISH_NORMAL_BOSS_CHALLENGE` 1, `GCG_FINISH_HARD_BOSS_CHALLENGE` 1 | 074 `report_with_cx`, refresh via `set_leaf_refresh`; built | M8+ |
+| `GCGLevelSettleEvent` | 7 | `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM` 4, `GCG_FINISH_HARD_CHARACTER_CHALLENGE` 1, `GCG_FINISH_NORMAL_BOSS_CHALLENGE` 1, `GCG_FINISH_HARD_BOSS_CHALLENGE` 1 | 074 `report_with_cx`, refresh via `set_leaf_refresh`; built, the hard character count stays 0 until 074's stage 2 unlocks tavern characters | M8+ |
 | `HomeLevelEvent` | 7 | `HOME_LEVEL` 7 | 075 `report` | M8+ |
 | `OpenBlossomChestEvent` | 7 | `OPEN_BLOSSOM_CHEST` 7 | 069 `report` | M8+ |
 | `PlayerCombineEvent` | 7 | `COMBINE_ITEM` 6, `DO_COMBINE` 1 | 068 `report_with` | M8+ |
@@ -1321,3 +1321,6 @@ None.
   the 47 kinds the sweep listed still have no entry.
 - [11-23-2026] (06:27:23) `CAPTURE_ANIMAL`'s param layout, read by value from the 7.2 data,
   is recorded under 072's Open questions for a ruling; the watcher is still not built.
+- [11-23-2026] (06:51:10) Review fixes of integration K: the world star and boss watchers read
+  unlock sets nothing wrote; 074's `unlock.rs` now fills them as official, so they move. The hard
+  character watcher still counts 0 until 074's stage 2 tavern characters.

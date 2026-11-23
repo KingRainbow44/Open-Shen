@@ -6,7 +6,10 @@ use open_shen_resources::{GcgChallengeRow, GcgGameRewardRow, GcgTables};
 use open_shen_types::RewardId;
 use tracing::warn;
 
-use crate::model::{ChallengeId, GameId, GcgCardId, GcgChallenges, GcgProgress};
+use crate::model::{BusinessType, ChallengeId, GameId, GcgCardId, GcgChallenges, GcgProgress};
+
+/// A `condList` entry: `[level, count]`, the level's finished challenges needed.
+pub(crate) const FINISH_LEVEL_CHALLENGE: &str = "FINISH_LEVEL_CHALLENGE";
 
 /// Multi's `GcgSettle` offline op, as plain values.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -85,8 +88,9 @@ pub fn settle(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables) -> Se
     if !settle.is_win {
         return result;
     }
-    ch.won.insert(settle.game_id);
-    result.proficiency.clone_from(&settle.character_cards);
+    if gains_proficiency(ch, settle, tables) {
+        result.proficiency.clone_from(&settle.character_cards);
+    }
     let Some(level) = tables.game_rewards.get(settle.game_id.0) else {
         return result;
     };
@@ -102,6 +106,28 @@ pub fn settle(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables) -> Se
         result.rewards.push(entry.reward_id);
     }
     result
+}
+
+/// Official `PlayerGCGComp::settle`: never with a fixed deck, a level kind only on its first win.
+fn gains_proficiency(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables) -> bool {
+    let game = tables.games.get(settle.game_id.0);
+    if game.is_some_and(|game| game.card_group_id != 0) {
+        return false;
+    }
+
+    match BusinessType::from_wire(settle.business_type) {
+        Some(BusinessType::Match | BusinessType::Pvp | BusinessType::TavernChallenge) => true,
+        Some(
+            BusinessType::ConstChallenge
+            | BusinessType::WorldChallenge
+            | BusinessType::BossChallenge
+            | BusinessType::WeekChallenge
+            | BusinessType::BreakChallenge
+            | BusinessType::Quest
+            | BusinessType::GuideGroup,
+        ) => ch.won.insert(settle.game_id),
+        Some(BusinessType::Other) | None => false,
+    }
 }
 
 /// Official `getUnfinishedChallengeRewardIdSet`: rewards of the level's challenges not yet done.
@@ -124,22 +150,34 @@ pub fn unfinished_rewards(
         .collect()
 }
 
-/// `condList`: `GCG_LEVEL` is checked; any other condition type keeps the level locked.
-pub fn is_unlocked(row: &GcgGameRewardRow, progress: &GcgProgress) -> bool {
-    row.cond_list
-        .iter()
-        .all(|cond| match cond.cond_type.as_str() {
-            "GCG_LEVEL" => progress.level >= cond.param_list.first().copied().unwrap_or(0),
-            other => {
-                warn!("level {} stays locked: no check for {other}", row.level_id);
+/// Official `isLevelCanStart` over `condList`; any other condition type keeps the level locked.
+pub fn is_unlocked(row: &GcgGameRewardRow, progress: &GcgProgress, ch: &GcgChallenges) -> bool {
+    row.cond_list.iter().all(
+        |cond| match (cond.cond_type.as_str(), cond.param_list.as_slice()) {
+            ("GCG_LEVEL", [level, ..]) => progress.level >= *level,
+            (FINISH_LEVEL_CHALLENGE, [level, count, ..]) => {
+                finished_count(ch, GameId(*level)) >= *count
+            }
+            (other, params) => {
+                warn!(
+                    "level {} stays locked: no check for {other} {params:?}",
+                    row.level_id
+                );
                 false
             }
-        })
+        },
+    )
+}
+
+fn finished_count(ch: &GcgChallenges, level: GameId) -> u32 {
+    let finished = ch.finished.get(&level).map_or(0, BTreeSet::len);
+
+    u32::try_from(finished).unwrap_or(u32::MAX)
 }
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{GcgChallengeReward, GcgLevelCond, Table};
+    use open_shen_resources::{GcgChallengeReward, GcgGameRow, GcgLevelCond, Table};
 
     use super::*;
 
@@ -153,8 +191,13 @@ mod tests {
         }
     }
 
+    fn wire(business: BusinessType) -> u32 {
+        u32::try_from(business.wire().0).unwrap()
+    }
+
     fn won(rounds: u32) -> Settle {
         Settle {
+            business_type: wire(BusinessType::WorldChallenge),
             game_id: GameId(11002),
             is_win: true,
             rounds,
@@ -198,6 +241,44 @@ mod tests {
         assert_eq!(first.proficiency, [GcgCardId(1301)]);
         assert!(second.newly_finished.is_empty() && second.rewards.is_empty());
         assert!(ch.won.contains(&GameId(11002)));
+    }
+
+    #[test]
+    fn a_level_kind_gains_proficiency_only_on_its_first_win() {
+        let mut ch = GcgChallenges::default();
+
+        let first = settle(&mut ch, &won(3), &tables());
+        let again = settle(&mut ch, &won(3), &tables());
+
+        assert_eq!(first.proficiency, [GcgCardId(1301)]);
+        assert!(again.proficiency.is_empty());
+    }
+
+    #[test]
+    fn a_tavern_win_gains_proficiency_every_time_and_a_fixed_deck_never() {
+        let mut ch = GcgChallenges::default();
+        let tavern = Settle {
+            business_type: wire(BusinessType::TavernChallenge),
+            ..won(3)
+        };
+        let fixed = GcgGameRow {
+            id: 11002,
+            card_group_id: 9,
+            ..GcgGameRow::default()
+        };
+        let fixed_tables = GcgTables {
+            games: Table::from_rows("games", vec![fixed]).unwrap(),
+            ..tables()
+        };
+
+        let first = settle(&mut ch, &tavern, &tables());
+        let again = settle(&mut ch, &tavern, &tables());
+        let with_fixed_deck = settle(&mut GcgChallenges::default(), &won(3), &fixed_tables);
+
+        assert_eq!(first.proficiency, [GcgCardId(1301)]);
+        assert_eq!(again.proficiency, [GcgCardId(1301)]);
+        assert!(ch.won.is_empty());
+        assert!(with_fixed_deck.proficiency.is_empty());
     }
 
     #[test]
@@ -269,17 +350,40 @@ mod tests {
             ..GcgGameRewardRow::default()
         };
         let other = GcgGameRewardRow {
-            cond_list: vec![cond("FINISH_LEVEL_CHALLENGE", 1)],
+            cond_list: vec![cond("GCG_LEVEL_UNKNOWN", 1)],
             ..GcgGameRewardRow::default()
         };
         let at = |level| GcgProgress {
             level,
             ..GcgProgress::default()
         };
+        let ch = GcgChallenges::default();
 
-        assert!(!is_unlocked(&gated, &at(1)));
-        assert!(is_unlocked(&gated, &at(2)));
-        assert!(!is_unlocked(&other, &at(10)));
-        assert!(is_unlocked(&GcgGameRewardRow::default(), &at(0)));
+        assert!(!is_unlocked(&gated, &at(1), &ch));
+        assert!(is_unlocked(&gated, &at(2), &ch));
+        assert!(!is_unlocked(&other, &at(10), &ch));
+        assert!(is_unlocked(&GcgGameRewardRow::default(), &at(0), &ch));
+    }
+
+    #[test]
+    fn a_finish_level_challenge_cond_counts_the_named_levels_finished_challenges() {
+        let hard = GcgGameRewardRow {
+            cond_list: vec![GcgLevelCond {
+                cond_type: FINISH_LEVEL_CHALLENGE.into(),
+                param_list: vec![220101, 2],
+            }],
+            ..GcgGameRewardRow::default()
+        };
+        let mut ch = GcgChallenges::default();
+        let progress = GcgProgress::default();
+
+        ch.finished
+            .insert(GameId(220101), BTreeSet::from([ChallengeId(1)]));
+        assert!(!is_unlocked(&hard, &progress, &ch));
+        ch.finished.insert(
+            GameId(220101),
+            BTreeSet::from([ChallengeId(1), ChallengeId(2)]),
+        );
+        assert!(is_unlocked(&hard, &progress, &ch));
     }
 }

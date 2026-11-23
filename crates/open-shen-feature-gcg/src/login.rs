@@ -1,5 +1,7 @@
 //! The login data burst, in the official `PlayerGCGComp::notifyAllData` order.
 
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     GCGBossChallengeData, GCGDSCardData, GCGDSDataNotify, GCGDSDeckData, GCGGameBriefData,
@@ -9,8 +11,8 @@ use open_shen_proto::game::{
 use open_shen_resources::GcgTables;
 
 use crate::deck::{self, DeckLimits};
-use crate::model::{GcgActiveDuel, GcgChallenges, GcgDeckSystem, GcgProgress, GcgTavern};
-use crate::progress;
+use crate::model::{GameId, GcgActiveDuel, GcgChallenges, GcgDeckSystem, GcgProgress, GcgTavern};
+use crate::{progress, unlock};
 
 /// The official GCG component's slot, after the open state notify.
 pub const RANK: LoginRank = LoginRank(6800);
@@ -19,6 +21,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     crate::open_level_if_due(world, player);
     crate::open_if_due(world, player);
     crate::unlock_slots(world, player);
+    unlock::on_login(world, player);
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -51,17 +54,21 @@ fn level_challenge_notify(ch: &GcgChallenges) -> GCGLevelChallengeNotify {
     let bosses = ch
         .boss_unlocked
         .iter()
-        .map(|(id, levels)| GCGBossChallengeData {
-            unlock_level_id_list: levels.iter().map(|level| level.0).collect(),
-            id: *id,
-            ..GCGBossChallengeData::default()
-        });
+        .map(|(id, levels)| boss_data(*id, levels));
 
     GCGLevelChallengeNotify {
         unlock_boss_challenge_list: bosses.collect(),
         level_list: levels.collect(),
         unlock_world_challenge_list: ch.world_unlocked.iter().copied().collect(),
         ..GCGLevelChallengeNotify::default()
+    }
+}
+
+pub(crate) fn boss_data(id: u32, levels: &BTreeSet<GameId>) -> GCGBossChallengeData {
+    GCGBossChallengeData {
+        unlock_level_id_list: levels.iter().map(|level| level.0).collect(),
+        id,
+        ..GCGBossChallengeData::default()
     }
 }
 

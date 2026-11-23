@@ -876,7 +876,16 @@ pub(crate) enum Plan { Attack { .. }, PlayCard { .. }, Switch { .. }, Tune { .. 
   executes only the first plan; no plan plays the default operation.
 - The first operation a node chooses is the decision. If none is chosen, or `apply` on a copy of
   the duel refuses it, `decide` returns `Duel::default_operation`, as official `doDefaultOp` when
-  a tree or a plan fails.
+  a tree or a plan fails; a refused choice is logged at `warn!` behind the power-of-two gate. The
+  property tests play duels out and assert the tree's own choice, before that fallback, is never
+  refused, once with a free switch in play for both sides.
+- A switch-to-attack plan skips a skill whose energy its character lacks, and a free switch sends
+  no dice, as official `genChangeToCanAttackCharacterPlan` (`choose_dice_map_` left empty).
+  Tuning takes any die, Omni and the active element's included: official `GCGPhaseMain::reboot`
+  and `GCGActionReboot::exec` check only the index, so the engine no longer refuses those dice.
+- Tree loading refuses a tree that inlines to more than 65 536 nodes (agent): includes are copied,
+  so a diamond of includes inside the depth limit would grow exponentially. `AiError` keeps the
+  `serde_json` error as its source and names a non-numeric deck id apart.
 - Trees are pack data: `Server/Gcg/Ai/<name>.json` in this crate's node schema, and
   `Server/Gcg/AiDecks.json` mapping a deck id to its tree, since the official
   `behavior_tree_file_name` of each card group and the tree files are server-only config that no
@@ -1269,3 +1278,9 @@ None.
   from the official `card_ai`, the reconstructed `default` tree, `decide` with the never-illegal
   property test, two AI moves in the replay log, and the multi AI seat on `decide`. Tavern deck
   trees and pack loading of `AiTrees` stay open until captures exist.
+- [11-23-2026] (06:51:10) Review fixes of integration K, on `fix/game-integration-k-review`: a
+  free switch-to-attack plan sent the skill's dice, so the engine refused it and the AI passed; it
+  now sends none, and the plan checks the target's energy, both as official. The engine's tune no
+  longer refuses Omni or own-element dice, which official accepts. The never-illegal property test
+  now checks the tree's own choice, also with free switches in play, and `decide` logs a refused
+  choice. `AiError` carries typed sources; inlining has a node limit.

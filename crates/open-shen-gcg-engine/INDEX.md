@@ -15,7 +15,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/ai/default.json`: The reconstructed `default` AI tree: redraw, reroll and onstage choice
   outside Main; attack, card, switch-to-attack and tune plans in Main; else pass.
 - `src/ai/mod.rs`: `decide`, the NPC's operation for a duel wait, with the default operation
-  whenever the tree's choice would be refused; the never-illegal property test.
+  whenever the tree's choice would be refused (logged); the property tests that the tree's own
+  choice is never refused, with and without free switches.
   - [ ] **In-game:** challenge a tavern NPC to a card duel and play it to the end; the NPC
     redraws, rerolls, picks its characters, plays cards, switches and attacks with moves the
     client accepts, and the duel ends with a result screen.
@@ -25,7 +26,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/ai/plans.rs`: The plan manager: `Plan`, `PlanRevise`, cost pricing (`calculatePriority`,
   `calculatePayPriority`), dice choice (`payPlan`, `calSelectDiceSet`) and the plan generators.
 - `src/ai/tree.rs`: `AiNode`, `AiTree`, `AiTrees` (per-deck trees, `default` fallback),
-  `PhaseKind`; include inlining with the official depth limit and the node runtime.
+  `PhaseKind`; include inlining with the official depth limit and a node limit, and the node
+  runtime.
 - `src/catalog.rs`: `CardCatalog::load` from `GcgTables`: `CharacterDef`, `CardDef` (with tags),
   `SkillDef` with `SkillRun` (parsed `Script`, generic `Effect_Damage_<Element>_<N>` skills from
   `generic_damage`, else `Unwritten`), `ReactionTable` by unordered pair and rule list,
@@ -55,7 +57,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/modifier.rs`: `Modifier`s in play: damage element and amount revisions, being-hit
   modifiers, skill, card and switch cost revisions with `apply_delta`, quick switches, fixed dice.
 - `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack, play
-  card, tune, switch, pass, die select, surrender. A refused operation changes nothing.
+  card, tune (any die, Omni and own element included, as official), switch, pass, die select,
+  surrender. A refused operation changes nothing.
   - [ ] **In-game:** in a duel, pay a skill by selecting specific dice in the client; exactly the
     selected dice disappear and the rest keep their order.
   - [ ] **In-game:** both sides choose their opening characters; the client shows round 1 before
