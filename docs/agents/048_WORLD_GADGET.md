@@ -1523,10 +1523,11 @@ each part left that is not live, not in an active suite and not a dead one-off, 
 suites through `spawn_by_config`, which takes its part; a gadget the script lacks only logs.
 Every other part is dropped, so no part outlives its load.
 
-`changed` is true when `GadgetStateComp`, `Interactable`, `TalkState`, `Worktop` or `Platform`
-changed on any member gadget (021 `DirtyCx` ticks, read through `GroupMembers`). Boss chest,
-blossom chest, general reward, fish pool and custom gadget parts join with their milestones, as
-new fields. Runtime only: trifles, client gadgets, weapon gadgets.
+`changed` is true when `GadgetStateComp`, `Interactable`, `TalkState`, `Worktop`, `Platform`
+or `BlossomChest` changed on any member gadget (021 `DirtyCx` ticks, read through
+`GroupMembers`). The blossom chest part is official 103 (069's "The blossom chest"). Boss chest,
+general reward, fish pool and custom gadget parts join with their milestones, as new fields.
+Runtime only: trifles, client gadgets, weapon gadgets.
 
 ## Events and intents
 
@@ -2955,3 +2956,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   pass; the touched crates' unit tests pass. The real-pack tests of resources (`load.rs`) and
   game (`pack.rs`) fail at load on `Server/QuestAccept.json`'s `Inferred` source, which `main`
   reads since this branch was cut; not this change. In-game checks recorded, not run.
+- [11-23-2026] (04:18:04) The blossom chest save part (official 103, `BlossomChestPartBin`) is
+  built with 069's blossom world side: a reloaded group respawns its chest with its claims and
+  restarts the life timer; schema lock updated. `BlossomChestOpened` reports a claim. Tests first,
+  gated.

@@ -1277,3 +1277,8 @@ None.
   `WatcherProgressAdded` (045's `ServerFinishWatcherMixin`) to it with 1; `finish_raw` keeps its
   test but has no caller now. Test `add_raw_steps_every_kind_with_that_id_and_ignores_an_unknown_id`,
   seen failing on a stub.
+- [11-23-2026] (04:18:04) `OPEN_BLOSSOM_CHEST` and `CITY_REPUTATION_FINISH_REQUEST` are `Leaf`
+  entries 069 reports (the chest claim through the seam, and `ReputationRequestFinished` when a
+  request quest finishes); both take a `;` list in param 0, empty meaning any. Tests first, gated
+  with 069's change. `FINISH_BLOSSOM_GROUP_VARIABLE_GT` stays out: it appears only in post-3.4
+  activity rows and its params need client recovery.

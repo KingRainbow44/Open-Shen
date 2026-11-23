@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_types::ConfigId;
+use open_shen_types::{ConfigId, DropId, Uid};
 use open_shen_world_group::group::{FromGroup, Group, GroupMembers, Handling, MemberKind};
 use open_shen_world_group::pool_tide::FromMonsterPool;
 use open_shen_world_group::records::GroupRecords;
@@ -10,13 +10,14 @@ use open_shen_world_group::suite::{SuiteState, suite_script};
 use open_shen_world_group::{member, spawn_by_config};
 use tracing::debug;
 
+use crate::blossom_chest::BlossomChest;
 use crate::chest::Chest;
 use crate::gadget::{GadgetStateComp, Interactable, TalkState};
 use crate::monster::hp_drop::DroppedHpPercent;
 use crate::platform::{Platform, PlatformKind, PlatformPart, PlatformRun};
 use crate::proto::{
-    GadgetPartBin, GroupGadgetsCompBin, GroupMonstersCompBin, MonsterPartBin, PlatformPartBin,
-    WorktopPartBin,
+    BlossomChestPartBin, GadgetPartBin, GroupGadgetsCompBin, GroupMonstersCompBin, MonsterPartBin,
+    PlatformPartBin, WorktopPartBin,
 };
 use crate::worktop::Worktop;
 
@@ -54,6 +55,7 @@ pub struct GadgetPart {
     pub talk_state: u32,
     pub worktop: Option<BTreeSet<u32>>,
     pub platform: Option<PlatformPart>,
+    pub blossom_chest: Option<BlossomChest>,
 }
 
 /// On the group root: each saved monster's `DroppedHpPercent`, taken like `SavedGadgets`.
@@ -68,7 +70,8 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
         .gadgets
         .iter()
         .any(|entry| entry.config_id == from.config_id && entry.persistent);
-    if !persistent && world.get::<Chest>(gadget).is_none() {
+    let blossom_chest = world.get::<BlossomChest>(gadget).cloned();
+    if !persistent && world.get::<Chest>(gadget).is_none() && blossom_chest.is_none() {
         return None;
     }
     let part = GadgetPart {
@@ -80,6 +83,7 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
             .filter(|worktop| worktop.persistent)
             .map(|worktop| worktop.options.clone()),
         platform: crate::platform::part(world, gadget),
+        blossom_chest,
     };
     Some((from.config_id, part))
 }
@@ -166,10 +170,11 @@ fn parts_changed(cx: &DirtyCx) -> bool {
     let worktop = changed_on_entities::<Worktop>(cx, &members);
     let platform = changed_on_entities::<Platform>(cx, &members);
     let talk = changed_on_entities::<TalkState>(cx, &members);
+    let blossom_chest = changed_on_entities::<BlossomChest>(cx, &members);
     let moving = members
         .iter()
         .any(|gadget| moving_config_platform(cx.save_cx().world(), *gadget));
-    state | interact | worktop | platform | talk | moving
+    state | interact | worktop | platform | talk | blossom_chest | moving
 }
 
 /// Its saved index is simulated to the save, so it changes with no write to `Platform`.
@@ -280,7 +285,35 @@ fn part_bin(part: GadgetPart) -> GadgetPartBin {
             point_id: platform.point_id,
             ..PlatformPartBin::default()
         }),
+        blossom_chest: part.blossom_chest.map(blossom_chest_bin),
         ..GadgetPartBin::default()
+    }
+}
+
+fn blossom_chest_bin(chest: BlossomChest) -> BlossomChestPartBin {
+    let uids = |set: BTreeSet<Uid>| set.into_iter().map(|uid| uid.0).collect();
+
+    BlossomChestPartBin {
+        blossom_chest_id: chest.blossom_chest_id,
+        drop_id: chest.drop.0,
+        dead_time: chest.dead_time,
+        qualify_uid_list: uids(chest.qualify),
+        remain_uid_list: uids(chest.remain),
+        refresh_id: chest.refresh_id,
+        ..BlossomChestPartBin::default()
+    }
+}
+
+fn blossom_chest_from_bin(bin: BlossomChestPartBin) -> BlossomChest {
+    let uids = |list: Vec<u32>| list.into_iter().map(Uid).collect();
+
+    BlossomChest {
+        blossom_chest_id: bin.blossom_chest_id,
+        drop: DropId(bin.drop_id),
+        refresh_id: bin.refresh_id,
+        qualify: uids(bin.qualify_uid_list),
+        remain: uids(bin.remain_uid_list),
+        dead_time: bin.dead_time,
     }
 }
 
@@ -302,6 +335,7 @@ fn from_bin(bin: GadgetPartBin) -> GadgetPart {
             },
             point_id: platform.point_id,
         }),
+        blossom_chest: bin.blossom_chest.map(blossom_chest_from_bin),
     }
 }
 
@@ -897,6 +931,7 @@ mod tests {
             talk_state: 0,
             worktop: None,
             platform: None,
+            blossom_chest: None,
         };
         let saved = SavedGadgets(BTreeMap::from([(ConfigId(1), part)]));
         harness.world.entity_mut(group).insert(saved);

@@ -53,8 +53,9 @@ use open_shen_types::{
 use crate::blossom::BlossomReads;
 use crate::events::{
     AranaraStateChanged, BlossomProgressFinished, CityActionRequested, CityLevelChanged,
-    DropBundleReward, GroupBundleFinished, HuntingAbilityGroup, HuntingSettled, NotifyHuntingFinal,
-    NotifyOfferingGroup, OfferingLevelChanged, RoutineFinished,
+    DropBundleReward, GrantBlossomBagReward, GroupBundleFinished, HuntingAbilityGroup,
+    HuntingSettled, NotifyHuntingFinal, NotifyOfferingGroup, OfferingLevelChanged,
+    ReputationRequestFinished, RoutineFinished,
 };
 use crate::group_link::GroupLinkReads;
 use crate::groups::GroupRequest;
@@ -587,6 +588,7 @@ fn test_reads() -> BlossomReads {
         group_place: |_, _| Some((SceneId(CITY_SCENE), BLOSSOM_POS)),
         can_register: |_, _, _| true,
         show_level: |_, base, world_level| base + 10 * world_level,
+        scene_tag: |_, _, _| false,
     }
 }
 
@@ -1171,6 +1173,8 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_event(record_event::<OfferingLevelChanged>);
         registrar.on_intent(record_intent::<GroupRequest>);
         registrar.on_event(record_event::<BlossomProgressFinished>);
+        registrar.on_intent(record_intent::<GrantBlossomBagReward>);
+        registrar.on_event(record_event::<ReputationRequestFinished>);
         registrar.on_event(record_event::<AranaraStateChanged>);
         registrar.on_event(record_event::<RoutineFinished>);
         registrar.on_event(record_event::<HuntingSettled>);

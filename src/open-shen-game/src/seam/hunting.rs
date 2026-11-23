@@ -1,4 +1,4 @@
-//! Bounty glue: the ability group, the final group's event and a guest joining a chase.
+//! Bounty glue: the ability group, the final group's event, guests, scene changes and groups.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::events::{
@@ -11,8 +11,10 @@ use open_shen_world_ability::{
 };
 use open_shen_world_group::api::{find_group, notify_lua};
 use open_shen_world_group::consts::EventType;
-use open_shen_world_group::event::GroupTarget;
+use open_shen_world_group::event::{GroupMonstersCleared, GroupTarget, GroupsReplaced};
+use open_shen_world_scene::events::{EnteredScene, LeftScene};
 use open_shen_world_scene::scene::scene_entity;
+use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
 use crate::coop::PlayerJoinedWorld;
@@ -21,6 +23,54 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(hunting_ability_group);
     r.on_intent(notify_hunting_final);
     r.on_event(player_joined_world);
+    r.on_event(group_monsters_cleared);
+    r.on_event(groups_replaced);
+    r.on_event(left_scene);
+    r.on_event(entered_scene);
+}
+
+fn world_owner(world: &World) -> Option<Entity> {
+    let owner = world.resource::<WorldOwner>().uid;
+    world.resource::<PlayerIndex>().get(owner)
+}
+
+/// Official `ClearGroupMonsterEvent` on the scene's owner.
+fn group_monsters_cleared(world: &mut World, event: &GroupMonstersCleared) {
+    let Some(owner) = world_owner(world) else {
+        return;
+    };
+    hunting::on_group_monsters_cleared(world, owner, event.group_id);
+}
+
+/// Official `GroupsReplaceEvent` on the scene's owner.
+fn groups_replaced(world: &mut World, event: &GroupsReplaced) {
+    let Some(owner) = world_owner(world) else {
+        return;
+    };
+    hunting::on_groups_replaced(world, owner, &event.old);
+}
+
+/// Official `onLeaveSceneEvent`: any scene left ends the leaver's chase.
+fn left_scene(world: &mut World, event: &LeftScene) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    hunting::on_left_scene(world, player);
+}
+
+/// Official `onPostEnterSceneEvent` repairs only for the owner entering their own main scene.
+fn entered_scene(world: &mut World, event: &EnteredScene) {
+    let main_scene = world
+        .get_resource::<WorldState>()
+        .and_then(|state| state.main_scene);
+    if event.uid != event.owner_uid || main_scene != Some(event.scene_id) {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+
+    hunting::on_entered_main_scene(world, player);
 }
 
 /// Official `addNoneFilterAbilityGroup`: every avatar of the player, not only the team.

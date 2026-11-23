@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_exploration::blossom::BlossomReads;
+use open_shen_feature_exploration::blossom::{self, BagReward, BlossomReads};
 use open_shen_feature_exploration::events::{
     AranaraStateChanged, CityActionRequested, CityLevelChanged, DropBundleReward,
-    NotifyOfferingGroup,
+    GrantBlossomBagReward, NotifyOfferingGroup,
 };
 use open_shen_feature_exploration::explore::PaidOnce;
 use open_shen_feature_exploration::group_link::{self, GroupLinkReads};
@@ -28,12 +28,15 @@ use open_shen_proto::game::{
     InvestigationMonster, InvestigationMonsterBasicInfo, InvestigationMonsterInfo,
     InvestigationMonsterUpdateNotify, Vector,
 };
-use open_shen_resources::{ExplorationTables, HuntingPointType, InvestigationMonsterRow};
+use open_shen_resources::{
+    ExplorationTables, HuntingPointType, InvestigationMonsterRow, ResourcePack, drop,
+};
 use open_shen_types::{ConfigId, EntityId, GadgetId, GroupId, MonsterId, SceneId, Uid, Vec3};
 use open_shen_world_combat::props::init::adjust_monster_level;
 use open_shen_world_dungeon::{DungeonScene, dungeon_of};
 use open_shen_world_gadget::Gadget;
 use open_shen_world_gadget::MonsterDied;
+use open_shen_world_gadget::blossom_chest::BlossomChestOpened;
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::gather::Gathered;
 use open_shen_world_gadget::interact::{GadgetInteracted, InteractKind};
@@ -52,15 +55,23 @@ use open_shen_world_group::load;
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::scripts::SceneScripts;
 use open_shen_world_group::spawn::RemoveMode;
-use open_shen_world_scene::events::SceneInitFinished;
+use open_shen_world_scene::entity::Transform;
+use open_shen_world_scene::events::{SceneInitFinished, SceneTagChanged};
+use open_shen_world_scene::ids::SceneTagId;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::scene::{SceneRoot, scene_entity};
+use open_shen_world_scene::tags::active_scene_tags;
 use open_shen_world_scene::team::current_avatar;
+use open_shen_world_scene::time::{MINUTES_PER_DAY, game_minutes};
+use open_shen_world_scene::weather::PlayerWeather;
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
 use crate::coop::PlayerJoinedWorld;
+
+/// Slot 0: how far from a `TO_BAG` camp's group a current avatar still takes the roll.
+const BAG_REWARD_RADIUS: &str = "CONST_VALUE_BLOSSOM_BAG_REWARD_RADIUS";
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_event(chest_opened);
@@ -80,6 +91,10 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(world_gathered);
     r.on_event(challenge_finished);
     r.on_event(clue_gadget_interacted);
+    r.on_event(blossom_scene_tag_changed);
+    r.on_event(blossom_groups_replaced);
+    r.on_event(blossom_chest_opened);
+    r.on_intent(blossom_bag_reward);
     r.init_world(|world, _| world.insert_resource(blossom_reads()));
     r.init_world(|world, _| world.insert_resource(group_link_reads()));
     r.init_world(|world, _| world.insert_resource(hunting_reads()));
@@ -158,7 +173,86 @@ fn blossom_reads() -> BlossomReads {
         group_place,
         can_register,
         show_level,
+        scene_tag,
     }
+}
+
+/// Official `getPersonalScene(row's scene)->isSceneTagValid`; a tag with no row is off.
+fn scene_tag(world: &World, _: Entity, tag: u32) -> bool {
+    let data = &world.resource::<GameData>().0;
+    let Some(row) = data.scene().scene_tags.get(tag) else {
+        return false;
+    };
+
+    active_scene_tags(world, row.scene_id).contains(&SceneTagId(tag))
+}
+
+/// Official `onSceneTagChange` on the owner, whose camps read the tag conds.
+fn blossom_scene_tag_changed(world: &mut World, _: &SceneTagChanged) {
+    let Some(owner) = scene_owner(world) else {
+        return;
+    };
+    blossom::on_scene_tag_changed(world, owner);
+}
+
+/// Official `GroupsReplaceEvent` on the scene's owner.
+fn blossom_groups_replaced(world: &mut World, event: &GroupsReplaced) {
+    let Some(owner) = scene_owner(world) else {
+        return;
+    };
+    blossom::on_groups_replaced(world, owner, &event.old);
+}
+
+/// Official `OpenBlossomChestEvent` reaches the claimer.
+fn blossom_chest_opened(world: &mut World, event: &BlossomChestOpened) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    blossom::on_chest_opened(world, player, event.refresh_type);
+}
+
+/// Official `tryGrantBagReward`'s player loop: each current avatar near the group takes a roll.
+fn blossom_bag_reward(world: &mut World, intent: GrantBlossomBagReward) {
+    let Some((_, center)) = group_place(world, intent.group_id) else {
+        debug!("{intent:?}: the group has no place, nothing paid");
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let consts = &data.item().const_values;
+    let radius = consts.u32_at(BAG_REWARD_RADIUS, 0).unwrap_or(0) as f32;
+
+    let players: Vec<Entity> = world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(_, player)| player)
+        .collect();
+    for player in players {
+        let pos = current_avatar(world, player)
+            .and_then(|avatar| world.get::<Transform>(avatar))
+            .map(|transform| transform.pos);
+        if pos.is_some_and(|pos| pos.xz().distance(center.xz()) <= radius) {
+            grant_bag_roll(world, player, &data, intent.reward);
+        }
+    }
+}
+
+/// Official `dropItems` once, then `addItemBatchWithStackLimit`.
+fn grant_bag_roll(world: &mut World, player: Entity, data: &ResourcePack, reward: BagReward) {
+    let level = world.get::<PlayerLevel>(player).map_or(1, |level| level.0);
+    let mut rng = world.resource_mut::<WorldRng>();
+    let rolled = drop::roll(data, reward.drop_id, 1, level, &mut |bound| {
+        rng.below(bound)
+    });
+    let items = match rolled {
+        Ok(items) => items,
+        Err(error) => {
+            debug!("blossom bag reward {reward:?} not rolled: {error}");
+            return;
+        }
+    };
+
+    grant_with_stack_limit(world, player, &items, ActionReason::new(reward.reason));
+    flush_item_notifies(world, player);
 }
 
 fn group_link_reads() -> GroupLinkReads {
@@ -168,7 +262,7 @@ fn group_link_reads() -> GroupLinkReads {
     }
 }
 
-/// Official `notifyWorldAndOwnerData`: whoever enters gets the owner's routines and bundles.
+/// Official `notifyWorldAndOwnerData`: whoever enters gets the owner's routines, blossoms, bundles.
 fn player_joined_world(world: &mut World, event: &PlayerJoinedWorld) {
     let Some(host) = world.resource::<PlayerIndex>().get(event.host) else {
         return;
@@ -177,13 +271,15 @@ fn player_joined_world(world: &mut World, event: &PlayerJoinedWorld) {
     if world.resource::<WorldOwner>().kind == WorldKind::Big {
         let routines = routine::world_notify(world, host);
         send(world, Recipient::Player(event.uid), routines);
+        let blossoms = blossom::world_notify(world, host);
+        send(world, Recipient::Player(event.uid), blossoms);
     }
 
     let notify = group_link::world_notify(world, host);
     send(world, Recipient::Player(event.uid), notify);
 }
 
-/// On the owner once told their own world's routines.
+/// On the owner once told their own world's routines and blossoms.
 #[derive(Component)]
 struct RoutinesNotified;
 
@@ -201,18 +297,28 @@ fn owner_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     }
 
     world.entity_mut(player).insert(RoutinesNotified);
-    let notify = routine::world_notify(world, player);
-    send(world, Recipient::Player(owner.uid), notify);
+    let routines = routine::world_notify(world, player);
+    send(world, Recipient::Player(owner.uid), routines);
+    let blossoms = blossom::world_notify(world, player);
+    send(world, Recipient::Player(owner.uid), blossoms);
 }
 
 fn hunting_reads() -> HuntingReads {
     HuntingReads {
         avatar_pos,
         group_pos: |world, group_id| group_place(world, group_id).map(|(_, pos)| pos),
-        // Not read yet, so a bounty with an hour or weather refresh cond never starts its chase.
-        game_hour: |_, _| None,
-        weather: |_, _| None,
+        game_hour,
+        weather: |world, player| {
+            let weather = world.get::<PlayerWeather>(player);
+            weather.map(|weather| weather.climate.0)
+        },
     }
+}
+
+/// Official `getGameHour`: the world clock's hour of the day.
+fn game_hour(world: &World, _: Entity) -> Option<u32> {
+    let minute_of_day = game_minutes(world) % u64::from(MINUTES_PER_DAY);
+    u32::try_from(minute_of_day / 60).ok()
 }
 
 /// Official chases end on any scene leave and resume only in the owner's main scene.
@@ -983,7 +1089,9 @@ mod tests {
     use open_shen_ecs::world::WorldInit;
     use open_shen_feature_exploration::group_link::{GroupLinks, LinkedBundle};
     use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
-    use open_shen_proto::game::{GroupLinkAllNotify, WorldAllRoutineTypeNotify};
+    use open_shen_proto::game::{
+        GroupLinkAllNotify, WorldAllRoutineTypeNotify, WorldOwnerBlossomBriefInfoNotify,
+    };
     use open_shen_resources::{
         AbilityTables, AvatarTables, CityRow, DropTables, ExplorationTables, GadgetRow,
         GadgetTables, GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow,
@@ -1527,6 +1635,17 @@ suites = {
         let first = sent.first().unwrap();
         assert_eq!(first.to, Recipient::Player(GUEST));
         assert!(WorldAllRoutineTypeNotify::try_from(first.packet.clone()).is_ok());
+    }
+
+    #[test]
+    fn a_guest_joining_the_world_hears_the_owners_blossoms_after_the_routines() {
+        let mut harness = Harness::new();
+
+        let sent = harness.join_guest();
+
+        let second = sent.get(1).unwrap();
+        assert_eq!(second.to, Recipient::Player(GUEST));
+        assert!(WorldOwnerBlossomBriefInfoNotify::try_from(second.packet.clone()).is_ok());
     }
 
     #[test]

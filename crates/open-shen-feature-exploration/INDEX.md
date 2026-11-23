@@ -20,10 +20,19 @@ list).
   - [ ] **In-game:** run `quest accept 7309002 --force`, then `quest finish 7309002`; its
     `MODIFY_ARANARA_COLLECTION_STATE` sets Aranara collection 1 to finished. `give 220055 1` and
     use Aranyaka from the bag; the Aranara catalog shows entry 1, and still does after a relog.
-- `src/blossom.rs`: `Blossoms` (official `PlayerBlossomComp`), `BlossomReads`,
-  `BlossomBriefInfoNotify` (rank 2900), `GetBlossomBriefInfoListReq`, the script schedule calls.
+- `src/blossom.rs`: `Blossoms` (official `PlayerBlossomComp`), `BlossomReads` (the scene tag
+  cond's read included), `BlossomBriefInfoNotify` (rank 2900), `GetBlossomBriefInfoListReq`, the
+  script schedule calls, `world_notify` for whoever enters the owner's world,
+  `on_scene_tag_changed`, `on_groups_replaced` (a replaced camp group moves its camp),
+  `on_chest_opened` (`TRIGGER_OPEN_BLOSSOM_CHEST`) and the `TO_BAG` finish's
+  `GrantBlossomBagReward` (`bag_reward`: island blossoms only, as official).
   - [ ] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom
     shows at its camp, and after the next 04:00 it may show at another.
+  - [ ] **In-game:** with a ley line blossom on the host's Mondstadt map, have a second account
+    join the world in co-op; the guest's map shows the same blossom at once.
+  - [ ] **In-game:** once activity conds are built and activity 2005 is open, finish island
+    blossom 15, 16 or 17 standing at its camp; its drop goes straight into the bag, and a
+    co-op player far from the camp gets nothing.
 - `src/city.rs`: `Cities` (official `PlayerCityComp`), `LevelupCityReq`, the level actions,
   `city_of_area` and `fill_scene_area_rsp`.
   - [ ] **In-game:** offer an oculus at a Statue of the Seven; the statue level rises, max
@@ -37,9 +46,10 @@ list).
 - `src/daily.rs`: `day_of` (official `getTimeDay`) and `next_week_start`, the next Monday at the
   daily reset hour.
 - `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`,
-  `AranaraStateChanged`, `RoutineFinished`, `HuntingSettled`, `GroupBundleFinished`, and the
-  intents `CityActionRequested` (the gadget swap, run by the game seam), `NotifyOfferingGroup`,
-  `HuntingAbilityGroup`, `NotifyHuntingFinal` and `DropBundleReward`.
+  `AranaraStateChanged`, `RoutineFinished`, `HuntingSettled`, `GroupBundleFinished`,
+  `ReputationRequestFinished`, and the intents `CityActionRequested` (the gadget swap, run by the
+  game seam), `NotifyOfferingGroup`, `HuntingAbilityGroup`, `NotifyHuntingFinal`,
+  `DropBundleReward` and `GrantBlossomBagReward`.
 - `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `add_points_once` (a
   waypoint or temple pays an area once), the waypoint unlock feed (`CONST_VALUE_EXPLORE` times
   the point's `exploreRatio`), `add_item_points`, `city_explore_percent` (sectional or pooled by
@@ -71,7 +81,8 @@ list).
 - `src/hunting.rs`: Bounties, official `PlayerHuntingComp` and `HuntingRecord`: the weekly
   offers, the take, claim and give up requests, the clue chase on `HuntingReads` (refresh conds
   included) and its feeds (clue, kill, final group clear, group replacement onto safe groups,
-  guest entry), the ability group and final group intents, `HuntingSettled`,
+  guest entry, a scene left and the main scene entered), the ability group and final group
+  intents, `HuntingSettled`,
   `HuntingOngoingNotify` (rank 3700), and the `ScriptLib` clue spawning: `clue_spawns` (the clue
   monsters, clue gather, or bounty and its associated monsters a loaded group puts on its
   points) and `extra_suites`.
@@ -84,6 +95,9 @@ list).
   - [ ] **In-game:** blocked as above. Defeat three bounties; achievement 81026 shows as
     complete. Take one more and let its time limit run out in the region; achievement 81032
     shows as complete. Giving up a bounty completes neither.
+  - [ ] **In-game:** take a bounty and walk into its region so its clue shows,
+    then enter a domain; the bounty fails and the board offers it again. Take one, enter a domain
+    before reaching its region and come back; walking into the region still starts the chase.
 - `src/investigation.rs`: `Investigations` (handbook chapters, targets, watchers),
   `monster_listing`, the tracked enemy and `retrack`, `PlayerInvestigationAllInfoNotify` (rank
   2200), the take reward requests.
@@ -116,10 +130,13 @@ list).
   - [ ] **In-game:** open a city's reputation page; its level and exp show.
 - `src/request.rs`: The city reputation request board: the weekly draw (`try_refresh`, also
   past `CONST_VALUE_CITY_REPUTATION_PARAM` slot 4's forced time), the accept and cancel
-  requests, the parent quest finish feed and `is_accepted_by_request`.
+  requests, the parent quest finish feed (`ReputationRequestFinished` after the reward) and
+  `is_accepted_by_request`.
   - [ ] **In-game:** once the request quests have accept rows in the pack, in a city whose
     request board is open, open the board; this week's requests show, one can be accepted, and
     finishing its quest pays the request's reward once.
+  - [ ] **In-game:** blocked as above. Finish a request quest with achievement 81029's watcher
+    open; its progress moves by one.
 - `src/reward.rs`: `check`, `pay` and the unchecked `grant`: a reward's city and tribe exp lines
   go to their `add_exp`, the rest through player-core's grant.
 - `src/routine.rs`: `Routines` (official `PlayerRoutineComp`): the snow mountain draw on its
@@ -139,9 +156,13 @@ list).
     its default, open a tribe page the client shows as unlocked and claim a reached level reward;
     it arrives once. With it `false`, the same claim is refused as not open.
 - `src/watchers.rs`: Leaf reports of `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OFFERING_LEVEL`,
-  `TRIGGER_FINISH_BLOSSOM_PROGRESS`, `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`,
-  `TRIGGER_FINISH_ROUTINE`, `TRIGGER_HUNTING_FINISH_NUM` and `TRIGGER_HUNTING_FAIL_NUM`, and the
+  `TRIGGER_OPEN_BLOSSOM_CHEST`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
+  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`, `TRIGGER_FINISH_ROUTINE`,
+  `TRIGGER_CITY_REPUTATION_FINISH_REQUEST`, `TRIGGER_HUNTING_FINISH_NUM` and
+  `TRIGGER_HUNTING_FAIL_NUM`, and the
   city and offering level refreshes installed at world init,
   which also finish the handbook's statue targets.
   - [ ] **In-game:** with the sacred tree already at a level an achievement asks for, relog and
     open the achievements; that achievement shows as complete.
+  - [ ] **In-game:** claim a ley line blossom of Wealth or Revelation; achievement 80023's
+    progress moves by one.
