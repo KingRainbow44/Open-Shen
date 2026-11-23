@@ -61,7 +61,8 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
     as craftable at the craft screen.
 - `src/watchers.rs`: The home watcher reports (formula and music counts, crafts, trust rank,
   realm currency, companion talks, rewards and companionship exp, the arrangement watchers and
-  the companions shown after a save, and `self_home_entered` and `own_room_entered` for 032).
+  the companions shown after a save, `install_refreshes` for the arrangement watchers' recount
+  on add, and `self_home_entered` and `home_room_entered` for 032).
   - [ ] **In-game:** enter your own realm from the pot; achievement 81049
     (`ENTER_SELF_HOME`) completes.
   - [ ] **In-game:** place a companion in the realm and save; achievement 81079
@@ -74,9 +75,12 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
   - [ ] **In-game:** raise a realm's adeptal energy to 20000 and save; achievement 81050
     (`HOME_MODULE_COMFORT_VALUE`) completes.
   - [ ] **In-game:** with investigation target 61103 (`HOME_ENTER_ROOM`) open in the handbook,
-    walk into a friend's mansion, then into your own; only your own completes it.
+    walk into a friend's mansion; the target completes.
   - [ ] **In-game:** with investigation target 61240 (`FURNITURE_SUITE_TYPE`) open in the
     handbook, place a furnishing set and save; its progress counts the set.
+  - [ ] **In-game:** raise the realm's adeptal energy to comfort level 2 and save; investigation
+    target 61162 (`HOME_COMFORT_LEVEL`, level 2) completes, and on an account already past level
+    2 it completes as soon as the handbook chapter opens.
 - `src/wood.rs`: `GetHomeExchangeWoodInfoReq`, `HomeExchangeWoodReq`.
   - [ ] **In-game:** blocked on recovering `HomeExchangeWoodReq`'s 7.2 id: at the wood exchange,
     trade exchange materials (ores) for a wood; the costs and gains match the row.
