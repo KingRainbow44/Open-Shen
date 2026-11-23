@@ -39,6 +39,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_request(cook::on_player_cook);
     r.on_request(cook::on_player_cook_args);
+    r.on_request(cook::on_escoffier_cook);
     r.on_request(compound::on_get_compound_data);
     r.on_request(compound::on_compound_material);
     r.on_request(compound::on_take_compound_output);

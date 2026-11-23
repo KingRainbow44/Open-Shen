@@ -8,8 +8,9 @@ use open_shen_player_core::avatar;
 use open_shen_player_core::basic::{self, open_state::OpenStateId};
 use open_shen_player_core::item::{self, ActionReason, Cost};
 use open_shen_proto::game::{
-    ActionReasonType, CookDataNotify, CookRecipeData, ItemParam, PlayerCookArgsReq,
-    PlayerCookArgsRsp, PlayerCookReq, PlayerCookRsp, Retcode,
+    ActionReasonType, AvatarEscoffierSkillCookReq, AvatarEscoffierSkillCookRsp, CookDataNotify,
+    CookRecipeData, ItemParam, PlayerCookArgsReq, PlayerCookArgsRsp, PlayerCookReq, PlayerCookRsp,
+    Retcode,
 };
 use open_shen_resources::{CookBonusRow, CookBonusType, CookRecipeRow, Table};
 use open_shen_types::{AvatarId, ItemCount, ItemId, Uid};
@@ -27,6 +28,8 @@ const PERFECT: u32 = 3;
 const AUTO_COOK_LIMIT: u32 = 1000;
 /// Official adds `FLT_EPSILON` before truncating an extra dish count.
 const EXTRA_EPSILON: f32 = 1.192_092_9e-7;
+/// The 7.2 cook request names no avatar: Escoffier's held skill is its only sender.
+const ESCOFFIER: AvatarId = AvatarId(10000112);
 
 /// Recipes unlocked or cooked, with proficiency; a default recipe is unlocked without an entry.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -556,6 +559,24 @@ pub fn ability_cook(
         );
     }
     Err(Retcode::FAIL)
+}
+
+/// AstaPS's 7.x handling: the dish in `item_list`, or only a retcode when none is granted.
+pub(crate) fn on_escoffier_cook(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: AvatarEscoffierSkillCookReq,
+) -> AvatarEscoffierSkillCookRsp {
+    match ability_cook(world, ctx.player, ESCOFFIER) {
+        Ok(items) => AvatarEscoffierSkillCookRsp {
+            item_list: item_params(&items),
+            ..AvatarEscoffierSkillCookRsp::default()
+        },
+        Err(retcode) => AvatarEscoffierSkillCookRsp {
+            retcode: retcode.0,
+            ..AvatarEscoffierSkillCookRsp::default()
+        },
+    }
 }
 
 #[cfg(test)]
