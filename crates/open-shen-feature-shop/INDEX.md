@@ -21,10 +21,10 @@ admin.
   `GetBattlePassProductReq` (no product id: play type codes are unrecovered), `buy_levels` (no
   client command) and `unlock_paid` for the admin grant; every schedule offers each tier's plan,
   plan 1 until one is chosen.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
     level page; the reward track shows each level's rewards with a grade label instead of the
     `00 Grade` placeholder, the mission tab opens, and close and Escape still work.
-  - [ ] **In-game:** open the Battle Pass, close it and open it again; the second time skips the
+  - [x] **In-game:** open the Battle Pass, close it and open it again; the second time skips the
     season intro page, and the gate log shows no undecodable cmd 21064.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2
     on the level page; the track redraws with plan 2's rewards and keeps them after a relog, and
@@ -44,7 +44,7 @@ admin.
   refresh, open state 1300 opening and every window change, none before the first calendar; a
   closed season leaves the pass alone, cross watchers restart weekly, missions are watchers re-added on
   spawn, and the reminder mail.
-  - [ ] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
+  - [x] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
     opens without a relog and lists its missions.
 - `src/lib.rs`: `PLUGIN` (`feature-shop`), its registrations and the burst rank pins.
 - `src/proto.rs`: The generated save messages and the schema lock test.
