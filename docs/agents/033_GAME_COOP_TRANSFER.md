@@ -681,7 +681,8 @@ pub struct HomeClaim { pub owner: Uid, pub epoch: HomeEpoch, pub version: DataVe
 `directory.get_or_start(WorldKey { Home, owner })`; `decode_home` (015) and `world.run(|cx|
 restore_home(...))` (052), and insert
 `HomeClaim`. The home saves on 031's cadence as `AggregateKey::Home(owner)` with version
-`HomeClaim.version + 1`. When the home world stops (no player for the server's no-player time,
+`HomeClaim.version + 1`, and at once when 052 reports the owner's leave (`HomeOwnerLeft`,
+a dirty home only). When the home world stops (no player for the server's no-player time,
 `idle_unload` for home worlds, 030: the official `home_no_player_destroy_time`, 600 s by default,
 checked in `Home::onTimer` against `HomeWorld::getLastHasPlayerTime`), its
 `Stopping` step snapshots the home, submits the save, and after the acknowledgement publishes
@@ -1861,3 +1862,6 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `the_real_pack_marks_the_bartender_room_single_player`. Not run in-game.
 - [11-22-2026] (17:29:47) The quit to single calls 051's `on_quit_mp_mode` (official
   `onQuitMpMode`) after the mode flag notify, with the `world-play` feature. Wiring, no test.
+- [11-22-2026] (19:14:28) On `feat/world-home-rest` (052): `home_save::owner_left` saves a dirty
+  home on 052's `HomeOwnerLeft`, registered by the seam's home glue. Test
+  `the_owner_leaving_saves_a_changed_home_without_waiting_for_the_timer`. Not run in-game.

@@ -1,22 +1,31 @@
-//! The tower glue: `TowerEnterLevelReq`, buff and surrender executors, a refused entry, the settle.
+//! The tower glue: `TowerEnterLevelReq`, buff and surrender executors, a refused entry, the settle,
+//! and the mirror avatar values on the real avatars.
+
+use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_tower::StarMask;
+use open_shen_feature_tower::mirror::{AvatarState, OverworldAvatars};
 use open_shen_feature_tower::progress::{
-    self, EnterTowerLevel, SelectTowerBuff, SurrenderTowerLevel, on_enter_failed,
+    self, EnterTowerLevel, SelectTowerBuff, SurrenderTowerLevel, TowerProgress, on_enter_failed,
 };
 use open_shen_feature_tower::settle::{LevelOutcome, TowerSettle, on_dungeon_settled};
+use open_shen_player_core::avatar;
 use open_shen_player_core::team::lock;
 use open_shen_proto::game::dungeon_settle_notify::Detail;
-use open_shen_proto::game::{TowerEnterLevelReq, TowerEnterLevelRsp};
+use open_shen_proto::game::{PropChangeReason, TowerEnterLevelReq, TowerEnterLevelRsp};
 use open_shen_resources::TowerTables;
-use open_shen_types::{Guid, PointId, Retcode, SceneId, Uid};
-use open_shen_world_combat::BuffId;
+use open_shen_types::{Guid, LifeState, PointId, Retcode, SceneId, Uid};
+use open_shen_world_combat::{
+    BuffId, DieInfo, EnergyGain, FightProps, HpReason, Life, ReviveHp, add_energy, revive,
+    set_hp_ratio, set_life_state,
+};
 use open_shen_world_dungeon::{
     DungeonLeft, DungeonOutcome, DungeonSettled, StarCond, TowerEnterFailed, TowerLevelPlan,
     TowerOutcome, TowerRun, TowerTeamSetUp, dungeon_of, tower,
 };
 use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::events::TransferFinished;
 use tracing::{debug, warn};
 
 pub(super) fn register(r: &mut Registrar) {
@@ -26,6 +35,8 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(tower_enter_failed);
     r.on_event(tower_team_set_up);
     r.on_event(dungeon_left);
+    r.on_event(tower_arrived);
+    r.on_player(PlayerPhase::Leaving, put_back_overworld);
 }
 
 /// Runtime only, on the player: the seam put the tower team on through the quest team lock.
@@ -62,11 +73,13 @@ fn level_plan(
     }
 }
 
+fn in_tower_level(world: &World, player: Entity) -> bool {
+    dungeon_of(world, player).is_some_and(|scene| world.get::<TowerRun>(scene).is_some())
+}
+
 /// From the spire, the request's point in the player's scene; from a level, none, 050 keeps it.
 fn entry_point(world: &World, player: Entity, point_id: u32) -> Option<(SceneId, PointId)> {
-    let in_level =
-        dungeon_of(world, player).is_some_and(|scene| world.get::<TowerRun>(scene).is_some());
-    if in_level || point_id == 0 {
+    if in_tower_level(world, player) || point_id == 0 {
         return None;
     }
     let presence = world.get::<ScenePresence>(player)?;
@@ -87,7 +100,7 @@ fn tower_enter_level(
     })
 }
 
-/// The first chosen team leads into the level; a quest lock already held is left alone.
+/// The first chosen team leads into the level with the run's values; the real ones are kept.
 fn enter_tower_level(
     world: &mut World,
     player: Entity,
@@ -96,6 +109,9 @@ fn enter_tower_level(
     let entry_point = entry_point(world, player, intent.enter_point_id);
     let data = world.resource::<GameData>().0.clone();
     let plan = level_plan(data.tower(), intent, entry_point);
+
+    let guids = intent.avatars.iter().map(|(guid, _)| *guid);
+    let overworld = read_avatars(world, player, guids);
 
     let team = intent.teams.first().cloned().unwrap_or_default();
     lock_team(world, player, intent.uid, &team);
@@ -106,7 +122,111 @@ fn enter_tower_level(
         );
         error.retcode()
     })?;
+
+    world
+        .entity_mut(player)
+        .entry::<OverworldAvatars>()
+        .or_default()
+        .into_mut()
+        .keep(overworld);
+    for (guid, state) in &intent.avatars {
+        put_on(world, player, *guid, *state);
+    }
+
     Ok(())
+}
+
+/// The avatars' values now; a guid that is not one of the player's avatars is left out.
+fn read_avatars(
+    world: &World,
+    player: Entity,
+    guids: impl IntoIterator<Item = Guid>,
+) -> BTreeMap<Guid, AvatarState> {
+    guids
+        .into_iter()
+        .filter_map(|guid| Some((guid, read_avatar(world, player, guid)?)))
+        .collect()
+}
+
+fn read_avatar(world: &World, player: Entity, guid: Guid) -> Option<AvatarState> {
+    let avatar = avatar::by_guid(world, player, guid)?;
+    let props = world.get::<FightProps>(avatar)?;
+    let alive = world
+        .get::<Life>(avatar)
+        .is_some_and(|life| life.state == LifeState::Alive);
+    let energy = props.energy().map(|(_, cur, max)| (cur, max));
+
+    Some(AvatarState::read(
+        props.cur_hp(),
+        props.max_hp(),
+        alive,
+        energy,
+    ))
+}
+
+/// Official `resetMirrorAvatarCurProp`: energy, then HP with a revive or a death by it.
+fn put_on(world: &mut World, player: Entity, guid: Guid, state: AvatarState) {
+    let Some(avatar) = avatar::by_guid(world, player, guid) else {
+        return;
+    };
+    let Some(props) = world.get::<FightProps>(avatar) else {
+        return;
+    };
+    let (max_hp, energy) = (props.max_hp(), props.energy());
+    let alive = world
+        .get::<Life>(avatar)
+        .is_some_and(|life| life.state == LifeState::Alive);
+
+    if let Some((_, cur, max)) = energy {
+        let delta = state.energy_at(max) - cur;
+        if delta.abs() > f32::EPSILON {
+            let gain = EnergyGain::Flat(delta);
+            add_energy(world, avatar, gain, PropChangeReason::NONE, &[]);
+        }
+    }
+
+    let changed = match (alive, state.alive_at(max_hp)) {
+        (true, true) => {
+            set_hp_ratio(world, avatar, state.hp);
+            Ok(())
+        }
+        (false, true) => revive(
+            world,
+            avatar,
+            ReviveHp::Ratio(state.hp),
+            HpReason::AddRevive,
+        ),
+        (true, false) => set_life_state(world, avatar, LifeState::Dead, DieInfo::default()),
+        (false, false) => Ok(()),
+    };
+    if let Err(error) = changed {
+        debug!("tower avatar {guid:?} keeps its life state: {error}");
+    }
+}
+
+/// The real values kept at the entry go back on; nothing while none are kept.
+fn put_back_overworld(world: &mut World, player: Entity) {
+    let Some(mut kept) = world.get_mut::<OverworldAvatars>(player) else {
+        return;
+    };
+    if kept.0.is_empty() {
+        return;
+    }
+
+    let overworld = kept.take();
+    for (guid, state) in overworld {
+        put_on(world, player, guid, state);
+    }
+}
+
+/// A crash saved a level's values on the real avatars; the next arrival outside one restores.
+fn tower_arrived(world: &mut World, finished: &TransferFinished) {
+    let Some(player) = world.resource::<PlayerIndex>().get(finished.uid) else {
+        return;
+    };
+    if !in_tower_level(world, player) {
+        put_back_overworld(world, player);
+    }
 }
 
 /// A quest lock already held is left alone, as at entry; false when the team was not locked.
@@ -185,6 +305,7 @@ fn tower_enter_failed(world: &mut World, failed: &TowerEnterFailed) {
 fn dungeon_left(world: &mut World, left: &DungeonLeft) {
     if let Some(player) = world.resource::<PlayerIndex>().get(left.uid) {
         unlock_team(world, player);
+        put_back_overworld(world, player);
     }
 }
 
@@ -194,8 +315,12 @@ fn unlock_team(world: &mut World, player: Entity) {
     }
 }
 
-/// 070's half of `TowerSettle`; a fail ignores the stars.
-fn tower_settle(outcome: DungeonOutcome, tower: &TowerOutcome) -> TowerSettle {
+/// 070's half of `TowerSettle`; a fail ignores the stars and the avatars.
+fn tower_settle(
+    outcome: DungeonOutcome,
+    tower: &TowerOutcome,
+    avatars: BTreeMap<Guid, AvatarState>,
+) -> TowerSettle {
     let outcome = match outcome {
         DungeonOutcome::Success => LevelOutcome::Success,
         DungeonOutcome::Fail(_) => LevelOutcome::Fail,
@@ -210,6 +335,7 @@ fn tower_settle(outcome: DungeonOutcome, tower: &TowerOutcome) -> TowerSettle {
         attempt: tower.attempt,
         outcome,
         stars: StarMask(bits),
+        avatars,
     }
 }
 
@@ -217,8 +343,14 @@ fn tower_settle(outcome: DungeonOutcome, tower: &TowerOutcome) -> TowerSettle {
 pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Option<Detail> {
     let outcome = tower::outcome(world, settled.scene)?;
     let player = world.resource::<PlayerIndex>().get(outcome.uid)?;
-    let settle = tower_settle(settled.result.outcome, &outcome);
+
+    let run = world.get::<TowerProgress>(player);
+    let guids = run.map(|run| run.teams.concat()).unwrap_or_default();
+    let avatars = read_avatars(world, player, guids);
+
+    let settle = tower_settle(settled.result.outcome, &outcome, avatars);
     let notify = on_dungeon_settled(world, player, &settle);
+
     Some(Detail::TowerLevelEndNotify(notify))
 }
 
@@ -267,6 +399,7 @@ mod tests {
             teams: vec![vec![Guid(7)], vec![Guid(8)]],
             buffs: vec![TowerBuffId(4), TowerBuffId(99)],
             monster_level: 24,
+            avatars: Vec::new(),
         }
     }
 
@@ -294,8 +427,12 @@ mod tests {
             finished_conds: vec![1, 3],
         };
 
-        let passed = tower_settle(DungeonOutcome::Success, &outcome);
-        let failed = tower_settle(DungeonOutcome::Fail(FailReason::TimeOut), &outcome);
+        let passed = tower_settle(DungeonOutcome::Success, &outcome, BTreeMap::new());
+        let failed = tower_settle(
+            DungeonOutcome::Fail(FailReason::TimeOut),
+            &outcome,
+            BTreeMap::new(),
+        );
 
         assert_eq!(passed.stars, StarMask(0b101));
         assert_eq!((passed.attempt, passed.outcome), (3, LevelOutcome::Success));

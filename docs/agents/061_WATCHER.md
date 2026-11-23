@@ -493,7 +493,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `GCGChallengeProgressEvent` | 24 | `GCG_CHALLENGE_PROGRESS` 24 | 074 `report` | M8+ |
 | `PlayerCookEvent` | 24 | `DO_COOK` 24 | 068 `report_with` | M8+ |
 | `FinishBlossomProgressEvent` | 23 | `FINISH_SPECIFED_TYPE_BLOSSOM_NUM` 11, `FINISH_BLOSSOM_PROGRESS` 6, `FINISH_BLOSSOM_GROUP_VARIABLE_GT` 4, `FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` 2 | 069 `report` | M8+ |
-| `HomeArrangementFurnitureEvent` | 18 | `ARRANGEMENT_FURNITURE_COUNT` 7, `HOME_COMFORT_LEVEL` 4, `FURNITURE_SUITE_TYPE` 3, `HOME_MODULE_COMFORT_VALUE` 3, `ARRANGEMENT_FURNITURE` 1 | 075 `report` | M8+ |
+| `HomeArrangementFurnitureEvent` | 18 | `ARRANGEMENT_FURNITURE_COUNT` 7, `HOME_COMFORT_LEVEL` 4, `FURNITURE_SUITE_TYPE` 3, `HOME_MODULE_COMFORT_VALUE` 3, `ARRANGEMENT_FURNITURE` 1 | 075 `report_with`, refresh via `set_leaf_refresh` | M8+ |
 | `CityLevelupEvent` | 13 | `CITY_LEVEL_UP` 13 | 069 `report_with`, refresh via `set_leaf_refresh` | M8+ |
 | `PlayerBuyShopEvent` | 11 | `BUY_SHOP_GOODS_COUNT` 6, `BUY_SHOP_GOODS` 3, `BUY_SHOP_GOODS_AND` 1, `BUY_SHOP_ITEM_ID` 1 | 064 `report` | M8+ |
 | `PlayerForgeEvent` | 11 | `DO_FORGE` 9, `FORGE_WEAPON` 2 | 068 `report_with` | M8+ |
@@ -1147,3 +1147,13 @@ None.
   `bounce_conjuring_finish_count_counts_only_its_gallery_timing_out`, and the seam's
   `only_a_gallery_s_time_up_reaches_its_watchers`. The 7.2 pack lists rows 1503201 to 1503204 in
   no activity, so the seam's in-game item waits on one.
+- [11-22-2026] (20:18:41) On `feat/feature-home-watcher-reports`, 075 reports the
+  `HomeArrangementFurnitureEvent` kinds (`ARRANGEMENT_FURNITURE_COUNT`, `HOME_COMFORT_LEVEL`,
+  `FURNITURE_SUITE_TYPE`, `HOME_MODULE_COMFORT_VALUE`, `ARRANGEMENT_FURNITURE`),
+  `HOME_AVATAR_IN` and `HOME_AVATAR_IN_COUNT`, `ENTER_SELF_HOME` and `HOME_ENTER_ROOM`, each a
+  new `Leaf` entry (075's Events and intents has the design). Still missing from the 075 rows:
+  `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` (no 052 harvest), `OBTAIN_WOOD_TYPE` and
+  `OBTAIN_WOOD_COUNT` (no tree hitting), `HOME_DO_PLANT` (no 7.2 row).
+- [11-22-2026] (21:00:38) Review fixes on `feat/feature-home-watcher-reports`: 075 installs a
+  `set_leaf_refresh` for each of the five `HomeArrangementFurnitureEvent` kinds, so a layout saved
+  before the add counts, and `table::id_set` is now public for 075's param ids.

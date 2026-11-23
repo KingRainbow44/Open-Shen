@@ -39,6 +39,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.login_notify(RANK_HOME, notify_outside_home);
     super::home_world::register(r);
     crate::coop::home_entry::register(r);
+    r.on_event(crate::coop::home_save::owner_left);
 }
 
 /// Runs `f` on the owner's player entity: here, else in the world the locator names.

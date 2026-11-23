@@ -231,7 +231,7 @@ fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> b
 }
 
 /// Official `getDayIndexAfterStart`: 1 on the reset day of the begin, 0 before it.
-fn day_index(world: &World, player: Entity, activity: ActivityId) -> u32 {
+pub(crate) fn day_index(world: &World, player: Entity, activity: ActivityId) -> u32 {
     let record = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));

@@ -84,8 +84,9 @@ pub use excel::achievement::{
 pub use excel::activity::{
     ActivityCondItem, ActivityCondRow, ActivityMistTrialLevelRow, ActivityPushTipsRow,
     ActivityTables, ActivityWatcherRow, CoinCollectSkillRow, ExpeditionChallengeRow,
-    InstableSprayBuffRow, LuminanceStageRow, NewActivityCondType, NewActivityRow, NewActivityType,
-    ScoreRewardRow, SummerTimeFloatSignalRow, TreasureSeelieRegionRow, VintagePresentRow,
+    FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, LuminanceStageRow,
+    NewActivityCondType, NewActivityRow, NewActivityType, ScoreRewardRow, SummerTimeFloatSignalRow,
+    TreasureSeelieRegionRow, VintagePresentRow,
 };
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::avatar::{
@@ -172,11 +173,11 @@ pub use excel::hide_and_seek::{
     HideAndSeekTables,
 };
 pub use excel::home::{
-    DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, FurnitureMakeRow,
-    HomeAnimalRow, HomeAreaComfortRow, HomeComfortLevelRow, HomeEventRow, HomeEventType,
-    HomeFarmFieldRow, HomeFurnitureRow, HomeFurnitureTypeRow, HomeGather, HomeLeastShopRow,
-    HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow, HomeTables,
-    HomeWoodRow, LimitShopCond, WoodMaterial,
+    CustomConfigRow, CustomSlotRow, DefaultArrangement, DefaultBlock, DefaultDjinn,
+    DefaultFurniture, FurnitureMakeRow, HomeAnimalRow, HomeAreaComfortRow, HomeComfortLevelRow,
+    HomeEventRow, HomeEventType, HomeFarmFieldRow, HomeFurnitureRow, HomeFurnitureTypeRow,
+    HomeGather, HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow,
+    HomePlantRow, HomeTables, HomeWoodRow, LimitShopCond, WoodMaterial,
 };
 pub use excel::hunting::{
     HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty, HuntingFinishType,
@@ -233,6 +234,10 @@ pub use excel::tower::{
     LocalTime, TowerBuffRow, TowerCond, TowerFloorRow, TowerLevelRow, TowerRewardRow,
     TowerScheduleDetail, TowerScheduleRow,
 };
+pub use excel::treasure_map::{
+    BonusTreasureSolutionRow, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow,
+    TreasureMapTables,
+};
 pub use excel::tribal::{TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow};
 pub use excel::watcher::{
     GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig, WatcherPredicate,
@@ -240,6 +245,9 @@ pub use excel::watcher::{
 };
 pub use excel::watcher_type::WatcherTriggerType;
 pub use excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow};
+pub use excel::winter_camp::{
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+};
 pub use formula::{
     BaseProps, avatar_base_props, drop, monster_base_props, reward, weapon_base_props,
 };

@@ -16,8 +16,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
   16), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`, `ExhibitionBin`, the
   expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the fungus fighter's
-  `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` and `LuminanceDetailBin`; pinned
-  by `proto/schema.lock`.
+  `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin`, `LuminanceDetailBin`,
+  `TreasureMapDetailBin`, the winter camp's `WinterCampDetailBin`, `WinterCampExploreBin` and
+  `WinterCampBattleBin`, and `FindHilichurlDetailBin`; pinned by `proto/schema.lock`.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
@@ -42,6 +43,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   for the quest execs; a cond type nobody knows is false and logged once.
   - [ ] **In-game:** schedule an activity whose `DAYS_LESS` cond expires, play past that day, then
     look at the activity; the expired part shows as ended, matching the client's own countdown.
+- `src/dig.rs`: `DigTargets` (official `DigActivity`'s searching targets by group link bundle,
+  runtime only), `set_target` and `opening_dig` for 053.
 - `src/dungeon_context.rs`: `ActivityDungeon` (official dungeon extra data, on the scene; the
   fungus fighter's is `fungus_fighter.rs`'s),
   `DungeonStart`, `opening_of_type`, the effigy, effigy challenge V2, slab loop and char
@@ -77,6 +80,13 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     <end>`, with `<begin>` eight days before today's 04:00 reset and `<end>` a month after it,
     log in, then `tp -2302 225 -4228 3`; group 133209058 does not load and the expedition page
     shows its challenges closed.
+- `src/find_hilichurl.rs`: The `FIND_HILICHURL` kind (official `FindHilichurlActivity`,
+  reduced): `finish_level` for the next day's level group (no open day check, as official), its
+  `FINISH_FIND_HILICHURL_LEVEL_EQUAL` and `_LESS` conds, settle closes the content;
+  `opening_find_hilichurl` for 053. Assignments and the detail info are not built.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5024001 5024
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; Events Overview lists the event, and
+    after a relog the server log has no `unreadable detail` warning for activity 5024.
 - `src/fungus_fighter.rs`: The `FUNGUS_FIGHTER` kind (official `FungusFighterActivity`, reduced):
   held fungus with their capture order and cultivation in the record's detail, `is_captured` by
   capture monster, `capture` (a camp open by its row's `unlockDay`,
@@ -122,9 +132,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)
   and the schedule list built from a record; `send_info` for a kind's detail change.
 - `src/kind.rs`: `ActivityKind` (hooks, the login and daily refresh ones included, `base`),
-  `ActivityKinds` from the builder, `KINDS` (channeller slab, expedition, fungus fighter, hide and
-  seek, Lantern Rite, luminance, summer time, treasure seelie, vintage) and the type code lookup;
-  a type with no 3.4 code runs on the base.
+  `ActivityKinds` from the builder, `KINDS` (channeller slab, expedition, find hilichurl, fungus
+  fighter, hide and seek, Lantern Rite, luminance, summer time, treasure map, treasure seelie,
+  vintage, winter camp) and the type code lookup; a type with no 3.4 code runs on the base.
   - [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
     activity of that type; the events menu shows it with its own page.
 - `src/lantern_rite.rs`: The `SEA_LAMP_2_4` kind's Lua-use value (official `LanternRiteActivity`):
@@ -195,8 +205,17 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     144004071 (scene 4) has loaded its float signal gadget (config 71001) beside you.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
   trial levels, a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons, the
-  `SUMMER_TIME_2_8` activity's three exhibition watchers, and `TREASURE_SEELIE` and `SUMMER_TIME`
-  activities with their regions and float signals among its rows).
+  `SUMMER_TIME_2_8` activity's three exhibition watchers, `TREASURE_SEELIE` and `SUMMER_TIME`
+  activities with their regions and float signals, and a `TREASURE_MAP`, a `WINTER_CAMP` and a
+  `FIND_HILICHURL` with their rows among its rows).
+- `src/treasure_map.rs`: The `TREASURE_MAP` kind (official `TreasureMapActivity`, reduced): at
+  start each region's spot groups drawn with their tier's tokens and one bonus solution per bonus
+  spot; `bonus_solution`, `spot_reward` (tokens and the tier's misc drop roll) and
+  `opening_treasure_map` for 053. Regions, the detector, fragments, mp groups, the bonus
+  challenge and the detail info are not built.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5011001 5011
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; Events Overview lists the event, and
+    after a relog the server log has no `unreadable detail` warning for activity 5011.
 - `src/treasure_seelie.rs`: The `TREASURE_SEELIE` kind's region groups (official
   `TreasureSeelieActivity`, reduced): each region of the record's schedule registers its chest
   group through 058's `RegisterDynamicGroup` from its `openDay` (079), again at each login and
@@ -228,4 +247,13 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     (a month around now, like `2026-11-22T05:00:00Z`), log in and play the 2.8 summer group
     that writes exhibition 11401101; watcher 12014001 (`EXHIBITION_ACCUMULABLE_VALUE`) shows
     finished on the event page without a relog.
+- `src/winter_camp.rs`: The `WINTER_CAMP` kind (official `WinterCampActivity`, reduced): the
+  explore and battle stages started by priority on their open day (at start, login and each
+  daily refresh), `explore_bundle`, `battle_bundle`, `snow_drift` (a drop picked among the
+  stage group's unused ones, granted, the stage finished at its last drift) and
+  `opening_winter_camp` for 053. Bundle registration with 069, battles, races, snowmen, gifts
+  and the detail info are not built.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2009001 2009
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; Events Overview lists the event, and
+    after a relog the server log has no `unreadable detail` warning for activity 2009.
 - `tests/pack.rs`: Real-pack test of the 7.2 activity tables, run with `OPEN_SHEN_TEST_PACK`.

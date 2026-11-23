@@ -1,6 +1,6 @@
 //! Cached facts from the home world, so currency and companions work with the owner outside it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic;
@@ -13,7 +13,7 @@ use open_shen_types::{AvatarId, ItemId, SceneId};
 use crate::unlock::HomeModuleId;
 use crate::{companion, resource, watchers};
 
-/// Official `HomeSnapshotBin`, written only by the three calls below.
+/// Official `HomeSnapshotBin` and the arranged suites, written only by the calls below.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct HomeSnapshot {
     pub cur_module: Option<HomeModuleId>,
@@ -34,6 +34,8 @@ pub struct HomeSnapshot {
     /// The current realm's exterior blocks in block order.
     pub block_comfort: Vec<u32>,
     pub room_comfort: u32,
+    /// Every suite id a save ever held, as official `arrangement_furniture_suite_id_set`.
+    pub arranged_suites: BTreeSet<u32>,
 }
 
 impl HomeSnapshot {
@@ -97,6 +99,26 @@ pub fn on_arrangement(world: &mut World, owner: Entity, facts: ArrangementFacts)
     snapshot.room_comfort = facts.room_comfort;
     notify_arrange_counts(world, owner);
     companion::refresh_rewards(world, owner);
+}
+
+/// One arrangement save or realm change, as 032 reports it after 052 applied it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LayoutChange {
+    /// Official `onHomeUpdateArrangementInfoReq`: every suite id of the saved scene.
+    Arranged { suites: Vec<u32> },
+    /// Official `onHomeChangeModuleReq`.
+    ModuleChanged,
+}
+
+/// Runs behind the change's facts: the suites, the companions shown, then the layout watchers.
+pub fn on_layout(world: &mut World, owner: Entity, change: LayoutChange) {
+    let LayoutChange::Arranged { suites } = change else {
+        return watchers::companions_shown(world, owner);
+    };
+
+    snapshot_mut(world, owner).arranged_suites.extend(suites);
+    watchers::companions_shown(world, owner);
+    watchers::arrangement_saved(world, owner);
 }
 
 /// Official `sendFurnitureCurModuleArrangeCountNotify` from the snapshot.

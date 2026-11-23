@@ -1532,3 +1532,16 @@ In-game checks:
 - [11-22-2026] (17:47:19) `AvatarExtraLevelExcelConfigData` loaded for 056 as
   `AvatarTables.extra_levels` (`AvatarExtraLevelRow`: `fromLevel` the key, `toLevel`,
   `costItems`), with a fixture file and the real pack's two rows pinned in `tests/load.rs`.
+- [11-22-2026] (19:14:28) For 052's custom furniture on `feat/world-home-rest`: `HomeTables` gains
+  `custom_slots` (`CustomSlotRow`, `CusmtomGadgetSlotExcelConfigData` with the 7.2 names of its
+  two part lists swapped back, 018) and `custom_configs` (`CustomConfigRow`,
+  `CusmtomGadgetConfigIdExcelConfigData`), `HomeFurnitureRow.furniture_gadget_ids`, and
+  `GadgetConfigs::custom_slots` reads `misc.customGadgetNode.slotMap`. Tests
+  `a_custom_slot_row_reads_the_part_lists_7_2_names_the_other_way_round`,
+  `a_furniture_row_reads_its_gadget_ids_and_a_config_row_its_gadget_and_item`,
+  `a_custom_gadget_node_reads_its_slot_config_ids`.
+- [11-22-2026] (12:28:31) Batch 21 (053, 062) on `feat/script-dormant-activity-bindings`:
+  `excel/treasure_map.rs` (`TreasureMapExcelConfigData`, its region, bonus region and bonus
+  solution tables; the solution column is scrambled in 7.2 and named by AstaPS-Resource),
+  `excel/winter_camp.rs` (explore and battle stages) and `activity.rs`'s find hilichurl rows.
+  Real-pack test `the_real_pack_treasure_map_winter_camp_and_find_hilichurl_rows_match_the_7_2_data`.

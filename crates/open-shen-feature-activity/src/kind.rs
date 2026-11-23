@@ -55,13 +55,16 @@ impl ActivityKind {
 pub(crate) const KINDS: &[ActivityKind] = &[
     crate::channeller_slab::KIND,
     crate::expedition::KIND,
+    crate::find_hilichurl::KIND,
     crate::fungus_fighter::KIND,
     crate::hide_and_seek::KIND,
     crate::lantern_rite::KIND,
     crate::luminance::KIND,
     crate::summer_time::KIND,
     crate::treasure_seelie::KIND,
+    crate::treasure_map::KIND,
     crate::vintage::KIND,
+    crate::winter_camp::KIND,
 ];
 
 /// Kinds a server builder registered, shared by every world of the process.

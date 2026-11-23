@@ -67,10 +67,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`CombatProperty`) and its `move` type (`ConfigMove`).
 - `binout/gadget.rs`: `GadgetConfigs`, the `combat.property` block (`GadgetCombatProperty`: hp,
   attack, defense, lock HP, invincible, creator property, `level` and `LevelOption`) and the
-  `equipment.attachTo` point (`attach_point`, a monster weapon's part) and the `vehicle` block
+  `equipment.attachTo` point (`attach_point`, a monster weapon's part), the `vehicle` block
   (`VehicleConfig`: `defaultLevel`, `stamina.staminaUpperLimit`; none when `vehicleType` is
-  `None`) of each `BinOutput/Gadget` config by name; an absent folder loads none, a name in two
-  files keeps the first.
+  `None`) and the `misc.customGadgetNode.slotMap` slots (`custom_slots`) of each
+  `BinOutput/Gadget` config by name; an absent folder loads none, a name in two files keeps the
+  first.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` by the
   names the pack gives them (`monterEliteAbilityName` as spelt; `nonHumanoidMoveAbilities` `None`
   while the pack lacks it); `ElementReactions`, its attack tag reaction and amplify tables.
@@ -138,8 +139,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   scrambled `chestGroupId` read as an alias), `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
   `ActivityMistTrialLevelRow`, `VintagePresentRow`, `LuminanceStageRow`,
-  `SummerTimeFloatSignalRow` and `ActivityTables` (with `effigy`, `slab` and `fungus`), all
-  thirteen files optional.
+  `SummerTimeFloatSignalRow`, `FindHilichurlRow`, `FindHilichurlLevelRow` and `ActivityTables`
+  (with `effigy`, `slab`, `fungus`, `treasure_map` and `winter_camp`), all fifteen files optional.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
@@ -232,7 +233,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and special furniture type, room scene, arrange limit), companion, animal, plant (padding dropped), farm field, limited
   shop and least shop rows, and the `BinOutput/HomeworldDefaultSave` arrangements by scene; the
   level row's reward, store caps and craft slot count, comfort levels, furniture types, furniture
-  make, event (`HomeEventType`) and wood (`WoodMaterial` triples) rows for 075.
+  make, event (`HomeEventType`) and wood (`WoodMaterial` triples) rows for 075; furniture gadget
+  ids, `CustomSlotRow` (the 7.2 part list names swapped back) and `CustomConfigRow` for custom
+  furniture.
 - `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow` (with its
   `HuntingRefreshCond`, `HuntingRefreshCondType` and `HuntingFinishType`), `HuntingRegionRow`,
   `HuntingGroupRow`, the clue spawns' `HuntingClueMonsterRow` and `HuntingClueGatherRow`, and
@@ -309,6 +312,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `TowerScheduleDetail`s (padding dropped, a bad time fails the load), `TowerFloorRow`,
   `TowerLevelRow` with `TowerCond`s, `TowerRewardRow` (by reward group and floor index),
   `TowerBuffRow`.
+- `excel/treasure_map.rs`: 062's `TreasureMapTables`: `TreasureMapRow` (by activity),
+  `TreasureMapRegionRow` (spot and token tiers, misc drop), `TreasureMapBonusRegionRow` and
+  `BonusTreasureSolutionRow` (the scrambled `solution` key read as an alias); every file optional.
 - `excel/tribal.rs`: 069's recovered Natlan tribe rows: `TribeRow`, `TribeLevelRow` (levels 0 to
   4), `TribeExploreRow` and `TribeQuestRow` (keyed by parent quest).
 - `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
@@ -317,6 +323,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   with the 3.4 enum's code where it has one.
 - `excel/weapon.rs`: Weapon (with its weapon type, `enhanceRule` and `DestroyRule`), weapon
   curve, weapon promote (cost, cap, player level) and weapon level rows.
+- `excel/winter_camp.rs`: 062's `WinterCampTables`: `WinterCampExploreRow` (group, bundle,
+  open day, priority, `WinterCampDropGroup`s) and `WinterCampBattleRow`; both files optional.
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
   randomness passed in, so tests script each draw; `DropError` for official's failed rolls,
   `reachable_items`, every item a drop can give, and `cycles`, the ids that close a loop, walked

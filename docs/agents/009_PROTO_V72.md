@@ -1686,6 +1686,19 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   client's monster record beside the fish oneof. Not read further: which of the uint32s at 15
   and 16 the nameplate takes as title and which as special name; the server sent 0 for both, so
   the fault was the server's (049), not the numbering.
+- [11-22-2026] (11:10:40) `fix/proto-v72-home-basic-info`, from static analysis of the 7.2 client
+  for 075's realm choice. `HomeBasicInfo`: the writer emits 1, 2, 3, 5, 9, 10, 12, 13 and 15; the
+  home module's "has a home" getter is `cur_module_id != 0` at the uint32 written with tag 0x18
+  (field 3), whose value also keys the realm table lookups; the `HomeBasicInfoNotify` handler
+  compares the uint32 at tag 0x68 (field 13) with the local uid, so 13 is `home_owner_uid`; the
+  level-up check reads tag 0x50 (10, `level`) and the room scene getter tag 0x78 (15,
+  `cur_room_scene_id`). AstaPS's labels on 3 and 13 were swapped. `PlayerHomeCompInfo`: the
+  `PlayerHomeCompInfoNotify` handler filters field 2 by the realm row's free flag into the free
+  realm list (`unlocked_module_id_list`) and copies field 15 into the list the level reward check
+  reads (`levelup_reward_got_level_list`), again swapped by AstaPS; 13 is the seen list, 14 the
+  friend option. Checked, no change: `HomeChooseModuleReq` 8792 (`module_id` written with tag
+  0x18), `HomeChooseModuleRsp` 3766 (`module_id` 1, signed `retcode` 3), `TryEnterHomeRsp`
+  (`param_list` 4, signed `retcode` 7, `target_uid` 11). Golden tests seen failing first.
 - [11-22-2026] (12:06:56) `feat/player-core-destroy-material`, for 055's destroy: `DestroyMaterialRsp`
   (20672, `item_id_list` 10, `item_count_list` 9, `retcode` 12), first given by the dump alone,
   checked in the 7.2 client. The item module routes 20672 to a handler that builds its reward

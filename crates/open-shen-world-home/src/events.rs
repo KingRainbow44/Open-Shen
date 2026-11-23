@@ -68,6 +68,14 @@ pub struct HomeVisitorLeft {
 
 impl Event for HomeVisitorLeft {}
 
+/// After edit mode ended and the card refreshed; the game saves the home on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HomeOwnerLeft {
+    pub owner: Uid,
+}
+
+impl Event for HomeOwnerLeft {}
+
 /// 033 moves the kicked visitor out of the home.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HomeVisitorKicked {

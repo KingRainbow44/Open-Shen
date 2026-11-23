@@ -262,13 +262,20 @@ and info hooks, and the moderation callout.
 - `home_world.rs`: Home requests run in the home world with the requester's player side:
   `HomeUpdateArrangementInfoReq` (052's `check_update` with the owner's furniture, avatars,
   suites and open state, then `apply`), `HomeChangeModuleReq`, `HomePlantSeedReq` (the seeds as
-  a cost), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies),
+  a cost), `HomeEditCustomFurnitureReq` (052's check, then its repair with the owner's item
+  counts), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies),
   `HomeLimitedShopGoodsListReq` and `HomeLimitedShopBuyGoodsReq` (watcher
   `HomeLimitedShopBuy` for a buy in another's home); 052's `HomeBasicInfoNotify` and the comfort
   notify on a player's first home scene of the world (the owner's home open state and
   `OwnerFacts` applied first) and after a room change. `OwnerFacts`, `owner_facts` and
   `apply_owner_facts`: unlocks, friend option and nickname, and for a home without a realm the
-  owner's current realm (else the first) at its trust rank, from the default save.
+  owner's current realm (else the first) at its trust rank, from the default save. After a
+  successful save or realm change, `LayoutSaved` queues behind 052's facts and calls 075's
+  `snapshot::on_layout`; the owner's first home scene reports 075's `self_home_entered`, and each
+  entry into any home's room, a friend's included, its `home_room_entered`.
+  - [ ] **In-game:** in your realm, place a companion and save, then change the realm layout
+    from the Tubby menu; achievement 81079 (`HOME_AVATAR_IN_COUNT`) completes on the save, and
+    the change is answered with the new realm loading.
   - [ ] **In-game:** with A's home set to "allow friends directly", A enters A's realm once and
     leaves, then within ten minutes friend B visits it with A offline; B's client names the
     realm after A's nickname, not a blank owner.
@@ -618,9 +625,12 @@ and info hooks, and the moderation callout.
   `SurrenderTowerLevel` executors, `TowerEnterFailed` to
   070's `on_enter_failed` (the team stays locked for a level still live), the unlock on
   `DungeonLeft`, and `settle_detail`: 070's `TowerSettle` from
-  `DungeonSettled` and 050's `tower::outcome`, its `TowerLevelEndNotify` in
-  `DungeonSettleNotify.tower_level_end_notify`. In-game checks are on world-dungeon's and
-  feature-tower's indexes.
+  `DungeonSettled` and 050's `tower::outcome` with the team's values read at settle, its
+  `TowerLevelEndNotify` in `DungeonSettleNotify.tower_level_end_notify`. Mirror avatars as
+  state: an entry keeps the real HP and energy in 070's `OverworldAvatars` and puts the run's
+  level start values on (revive or death at 0.01 HP); `DungeonLeft`, `PlayerPhase::Leaving` and
+  any arrival outside a tower level put the kept values back. In-game checks are on
+  world-dungeon's and feature-tower's indexes.
   - [ ] **In-game:** pick two teams for floor 9 and enter chamber 1; the first team is on the
     field, and quitting the Abyss gives back the normal party.
   - [ ] **In-game:** press enter on a chamber twice in quick succession; the chamber loads once,

@@ -5,14 +5,14 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic;
-use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::basic::daily::{self, DailyRules};
 use open_shen_resources::TowerTables;
 use open_shen_types::{AvatarId, UnixMillis};
 use tracing::warn;
 
 use crate::progress::{RunState, TowerProgress};
 use crate::schedule::{self, CurrentSchedule};
-use crate::{OPEN_STATE, StarMask, TowerFloorId, TowerScheduleId, handlers};
+use crate::{OPEN_STATE, StarMask, TowerBuffId, TowerFloorId, TowerScheduleId, handlers};
 
 /// Summaries kept for the handbook; the lowest schedule id goes first, never the running one.
 pub const MAX_SUMMARIES: usize = 12;
@@ -29,6 +29,7 @@ pub struct TowerRecords {
     pub first_interact_done: bool,
     /// Official `tower_fight_statisic_`: the running schedule's, cleared when it changes.
     pub fight: FightStatistic,
+    pub daily_offers: DailyOffers,
 }
 
 impl TowerRecords {
@@ -40,6 +41,15 @@ impl TowerRecords {
             .map(|(_, record)| record.stars())
             .sum()
     }
+}
+
+/// Official `daily_level_buff_map`: each level's offers rolled today, shown again on re-entry.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DailyOffers {
+    /// Level id to its offers.
+    pub levels: BTreeMap<u32, Vec<TowerBuffId>>,
+    /// Official `last_daily_reward_time`: the last clear, 0 before the first.
+    pub cleared: UnixMillis,
 }
 
 /// A floor the player may enter; it holds only the levels passed.
@@ -163,6 +173,17 @@ pub fn refresh_schedule(
     ScheduleChange::Started(started)
 }
 
+/// Official `checkAndRefreshDailyReward`: due past the reset boundary, never inside a level.
+pub fn daily_offers_due(
+    offers: &DailyOffers,
+    run: &TowerProgress,
+    now: UnixMillis,
+    rules: DailyRules,
+) -> bool {
+    let same_day = daily::last_boundary(offers.cleared, rules) == daily::last_boundary(now, rules);
+    !same_day && run.state != RunState::InLevel
+}
+
 /// Resets a run a rollover found inside a level, once it is out of it; true when it did.
 pub fn reset_stale_run(run: &mut TowerProgress) -> bool {
     let stale = run.reset_pending && run.state != RunState::InLevel;
@@ -203,6 +224,38 @@ pub(crate) fn refresh(world: &mut World, player: Entity) -> ScheduleChange {
     arm_timer(world, player, schedule::next_change(tables, rules, now));
 
     change
+}
+
+/// Official `checkAndRefresh`: the day's offers, then the schedule.
+pub(crate) fn check_and_refresh(world: &mut World, player: Entity) {
+    clear_daily_offers(world, player);
+    refresh_and_notify(world, player);
+}
+
+fn clear_daily_offers(world: &mut World, player: Entity) {
+    if !basic::is_open(world, player, OPEN_STATE) {
+        return;
+    }
+
+    let rules = *world.resource::<DailyRules>();
+    let now = world.resource::<WallClock>().now();
+    let run = world
+        .get::<TowerProgress>(player)
+        .cloned()
+        .unwrap_or_default();
+    let mut records = world
+        .get::<TowerRecords>(player)
+        .cloned()
+        .unwrap_or_default();
+    if !daily_offers_due(&records.daily_offers, &run, now, rules) {
+        return;
+    }
+
+    records.daily_offers = DailyOffers {
+        cleared: now,
+        ..DailyOffers::default()
+    };
+    world.entity_mut(player).insert(records);
 }
 
 /// `refresh`, then the brief for a changed schedule and the run notify for a reset run.
@@ -276,14 +329,16 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
 
 /// Official `onLogin`.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
-    refresh_and_notify(world, player);
+    check_and_refresh(world, player);
 }
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::event::{PlayerEventKind, emit_player};
     use open_shen_proto::game::{TowerBriefDataNotify, TowerCurLevelRecordChangeNotify};
 
     use super::*;
+    use crate::progress::enter_level;
     use crate::testing::*;
 
     fn entrance() -> Vec<TowerFloorId> {
@@ -308,6 +363,7 @@ mod tests {
             fight: FightStatistic {
                 reveals: BTreeMap::from([(KEQING, 2)]),
             },
+            ..TowerRecords::default()
         }
     }
 
@@ -613,6 +669,101 @@ mod tests {
         let brief = harness.sent_of::<TowerBriefDataNotify>();
         assert_eq!(brief.len(), 1);
         assert_eq!(brief[0].tower_schedule_id, 0);
+    }
+
+    fn offers_cleared_at(cleared: UnixMillis) -> DailyOffers {
+        DailyOffers {
+            levels: BTreeMap::from([(LEVEL_1, vec![LEVEL_BUFF])]),
+            cleared,
+        }
+    }
+
+    fn daily_offers(harness: &Harness) -> DailyOffers {
+        let records = harness.world.get::<TowerRecords>(harness.player).unwrap();
+        records.daily_offers.clone()
+    }
+
+    fn daily_refresh(harness: &mut Harness) {
+        let refresh = PlayerEventKind::DailyRefresh { boundaries: 1 };
+        emit_player(&mut harness.world, harness.player, refresh);
+        harness.settle();
+    }
+
+    #[test]
+    fn offers_cleared_today_are_not_due_again() {
+        let offers = offers_cleared_at(at("2026-11-18 04:00:00"));
+        let rules = DailyRules::default();
+
+        let due = [at("2026-11-18 12:00:00"), at("2026-11-19 03:59:59")]
+            .map(|now| daily_offers_due(&offers, &chosen(), now, rules));
+
+        assert_eq!(due, [false, false]);
+    }
+
+    #[test]
+    fn offers_from_yesterday_are_due_after_the_reset_hour() {
+        let yesterday = offers_cleared_at(at("2026-11-18 03:59:59"));
+        let never = offers_cleared_at(UnixMillis(0));
+        let rules = DailyRules::default();
+
+        let due = [
+            daily_offers_due(&yesterday, &chosen(), at("2026-11-18 04:00:00"), rules),
+            daily_offers_due(&never, &TowerProgress::default(), NOW, rules),
+        ];
+
+        assert_eq!(due, [true, true]);
+    }
+
+    #[test]
+    fn offers_are_never_due_inside_a_level() {
+        let offers = offers_cleared_at(UnixMillis(0));
+        let in_level = TowerProgress {
+            state: RunState::InLevel,
+            ..chosen()
+        };
+
+        assert!(!daily_offers_due(
+            &offers,
+            &in_level,
+            NOW,
+            DailyRules::default()
+        ));
+    }
+
+    #[test]
+    fn the_daily_refresh_clears_the_offers_and_stamps_now() {
+        let mut harness = Harness::new();
+        let at_login = daily_offers(&harness);
+        let mut records = harness
+            .world
+            .get_mut::<TowerRecords>(harness.player)
+            .unwrap();
+        records.daily_offers = offers_cleared_at(NOW);
+        let next_day = at("2026-11-19 04:00:00");
+        harness.set_now(next_day);
+
+        daily_refresh(&mut harness);
+
+        let stamped = |cleared| DailyOffers {
+            cleared,
+            ..DailyOffers::default()
+        };
+        assert_eq!(at_login, stamped(NOW));
+        assert_eq!(daily_offers(&harness), stamped(next_day));
+    }
+
+    #[test]
+    fn a_daily_refresh_inside_a_level_keeps_the_offers() {
+        let mut harness = Harness::new();
+        harness.choose_teams(FLOOR_1);
+        enter_level(&mut harness.world, harness.player, 0).unwrap();
+        let entered = daily_offers(&harness);
+        harness.set_now(at("2026-11-19 04:00:00"));
+
+        daily_refresh(&mut harness);
+
+        assert!(entered.levels.contains_key(&LEVEL_1));
+        assert_eq!(daily_offers(&harness), entered);
     }
 
     #[test]
