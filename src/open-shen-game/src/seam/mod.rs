@@ -94,6 +94,7 @@ fn build(r: &mut Registrar) {
         interact::register(r);
         monster_drop::register(r);
         routes::register_gadget(r);
+        scene::register_vehicle(r);
     }
     if r.has(open_shen_player_quest::PLUGIN.name) {
         quest::register(r);
