@@ -39,7 +39,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   damage mixin params of `attack.rs`, `ServerBuffParams`, `ShareCdSkillStartParams`,
   `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
-  `EquipPartParams` and `CreateGadgetOnKillParams`).
+  `EquipPartParams`, `UseItemParams` and `CreateGadgetOnKillParams`).
 - `binout/ability/attack.rs`: `AttackInfo` and `AttackProperty` (the attack a
   `DamageByAttackValue` or `TriggerAttackEvent` site deals, `ModifiedBy`), `ModifyDamageParams`
   (`unread` on an unnamed key or an `actor*` delta), `ClampDamageParams` with `DamageClampType`,
