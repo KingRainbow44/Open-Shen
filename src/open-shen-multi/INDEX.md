@@ -225,7 +225,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   remark, unblock, briefs with `brief.peek`, the show avatar details (`brief.avatars`), chat
   send, pull and read (friends only) and recent with `chat.peek`, a brief older than the stored
   one dropped, write-through saves and `SocialPushNotify` pushes.
-  - [ ] **In-game:** with two clients on two game servers, A asks B to be friends; B sees the
+  - [x] **In-game:** with two clients on two game servers, A asks B to be friends; B sees the
     request at once, accepts, and both friend lists show each other online.
   - [ ] **In-game:** with A and B friends on different game servers, A sends B a private
     message; it appears in B's chat within a second, and after B logs out and A sends another,

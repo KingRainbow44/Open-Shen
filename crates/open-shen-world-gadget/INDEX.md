@@ -348,7 +348,7 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** on a fresh account at adventure rank 12 to 15 and world level 0, take the
     first day's commissions and go to commission 10106 (group 133002318); its slimes show level
     11 (script level 1 plus the band's revise level 10), not 1.
-  - [ ] **In-game:** in co-op, damage a hilichurl, then a guest joins; the hilichurl's HP bar
+  - [x] **In-game:** in co-op, damage a hilichurl, then a guest joins; the hilichurl's HP bar
     shows the rescaled maximum.
 - `src/monster/mod.rs`: `Monster` (with the script's `drop`), `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
   `spawn_monster` with its weapons, world-combat's `init_monster_props` and world-ability's

@@ -218,3 +218,27 @@ Agents append dated progress lines here, newest last, in the format `docs/agents
   (an `ADD_QUEST_PROGRESS` made before its consumer is accepted is lost), 39808 (no chair lock
   handler), 38101 (dungeon quit order) and 46904 (469 has no accept data). The Holy Lyre repair
   page in 37903 and 38303 sticks client-side and needs a relog.
+- [11-23-2026] (05:22:13) M6 exit run with two 7.2 clients on the multi-process stack behind NATS (node,
+  dbgate, multi, sdk, dispatch, two games, gate, admin): clauses 1, 2, 4, 5 and 6 pass, 3 and 7
+  fail. 1: node grants 100000005 on game 1 and 100000006 on game 2, NATS shows 9 connections.
+  2: the friend request, accept and private chat cross servers and show once on each side; the
+  offline line shows after B's relog, its unread badge was not captured. 3 fails: the mail
+  crosses servers (`MailChangeNotify` and `ClientNewMailNotify` reach B without a relog) but
+  no badge shows and the mailbox hangs on "Receiving Mail", because the 7.2 client opens it with
+  cmd 8992, which the gate cannot decode. 4: A's apply, B's accept, A's transfer to game 2 and
+  `WorldPlayerInfoNotify` all pass. 5: a camp hilichurl B had damaged kept its HP share on A's
+  arrival with the maximum rescaled 736 to 1104, and a spawned hilichurl hit by both died on
+  both. 6: the co-op line shows once on both. 7 fails its path: the 7.2 "exit to login" closes
+  KCP with no logout request, so the server holds B for the two-minute reconnect window, then
+  sends A `KICK_BY_HOST_LOGOUT` and node grants A on game 1, at its old spot. Setup: the
+  compose Caddyfile's Caddy drops the `x-rpc-device_id` request header (underscores), so the
+  password login fails with -3001 behind it; this run used a proxy that passes underscores.
+- [11-23-2026] (05:22:13) M7 matched domain entry seen in-game with two clients on the all-in-one: A starts
+  co-op matching at point 42 and becomes host, B's match finds A, B confirms and loads into A's
+  world, A's team invite reaches B, B accepts, swaps an avatar, readies, and A's start puts both
+  into dungeon 5008. Both see the Lv. 47 wave, `killall` settles it on both, and each claims the
+  tree for 20 original resin; on return the tree lists both uids and offers neither a claim. The
+  first start was refused with 170 (in transfer): when A became host its client was holding the
+  domain panel open and deferred the in-place jump until that panel closed, and the server refuses
+  every entry while that jump is unanswered. B's panel swap did not carry into the second
+  team, which fielded B's co-op pair. The ley line blossom claim was not run.
