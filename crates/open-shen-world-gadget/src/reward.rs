@@ -1,6 +1,6 @@
 //! General reward gadgets: who may take a gadget's reward, shown on its appear.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::GadgetGeneralRewardInfo;
@@ -10,8 +10,18 @@ use open_shen_types::{RewardId, Uid};
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct GeneralReward {
     pub reward_id: RewardId,
+    /// Official `GeneralRewardBin`'s drop fields, paid instead of a reward id.
+    pub drop: Option<RewardDrop>,
     pub qualified: BTreeSet<Uid>,
     pub remaining: BTreeSet<Uid>,
+}
+
+/// `drop_num` rolls of `drop_id`, then each `drop_map` drop id rolled its count of times.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RewardDrop {
+    pub drop_id: u32,
+    pub drop_num: u32,
+    pub drop_map: BTreeMap<u32, u32>,
 }
 
 impl GeneralReward {
@@ -19,8 +29,17 @@ impl GeneralReward {
     pub fn for_players(reward_id: RewardId, players: BTreeSet<Uid>) -> Self {
         Self {
             reward_id,
+            drop: None,
             remaining: players.clone(),
             qualified: players,
+        }
+    }
+
+    /// The drop form, as treasure map spots pay; no reward id.
+    pub fn for_drop(drop: RewardDrop, players: BTreeSet<Uid>) -> Self {
+        Self {
+            drop: Some(drop),
+            ..Self::for_players(RewardId(0), players)
         }
     }
 }
