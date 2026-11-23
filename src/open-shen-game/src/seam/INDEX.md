@@ -70,7 +70,7 @@ and info hooks, and the moderation callout.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler (first official's
   `NOT_IN_SELF_SCENE` without a scene and `FAIL` for a dungeon without a row, then world-dungeon's
   `entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene and own
-  quests) and the `EnterDungeon`
+  quests, its roster leg from player-core's `dungeon_records::roster_dungeons`) and the `EnterDungeon`
   intent executor (player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
   on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, world-dungeon's
   candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a
@@ -94,11 +94,16 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** Quest 306: enter dungeon 1001 from `tp 2137 212 -1170 3`, destroy the wind
     core, finish Amber's talk 30610; the dungeon settles and returns the player to scene 3,
     finishing 30604.
+  - [ ] **In-game:** at adventure rank 35 or above, from the 2026-11-30 reset (roster 1's first
+    pool), `tp 609 228 1755 3`, press F at the weekly trial entrance (scene 3 point 271) and
+    enter 110; it loads. During the empty pools (the weeks of 2026-11-16 and 2026-11-23) the
+    entry is refused with `NOT_FOUND_CONFIG`.
 - `dungeon_entry.rs`: The `DungeonEntryInfoReq` handler (official `onDungeonEntryInfoReq`): a
   third request within a second is `FREQUENT`, scene 0 is the main scene, and these and a scene
   not live carry no `point_id`; world-dungeon's `entry::entrance_list` (the owner's unfinished
   quests by start time, daily domains by player-core's `dungeon_records::week_day`) with
-  player-core's `dungeon_records::entry_info`, both from the world owner. The
+  player-core's `dungeon_records::entry_info`, both from the world owner, and the roster pools
+  of player-core's `dungeon_records::roster_dungeons` at the wall clock. The
   `GetDailyDungeonEntryInfoReq`
   handler (official `onGetDailyDungeonEntryInfoReq`): world-scene's `BIG_WORLD_MAIN_SCENE` from
   any world, the home included; world-dungeon's `entry::daily_entrances` with the requester's
@@ -118,6 +123,9 @@ and info hooks, and the moderation callout.
     their rewards for today.
   - [ ] **In-game:** in the Serenitea Pot, open the Adventurer's Handbook, Domains tab; the same
     domains list as in Teyvat.
+  - [ ] **In-game:** from the 2026-11-30 reset (roster 1's first pool), `tp 609 228 1755 3` and
+    press F at the weekly trial entrance (scene 3 point 271); the panel lists 110 to 113. During
+    the empty pools (the weeks of 2026-11-16 and 2026-11-23) it lists nothing.
 - `equip.rs`: The `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq` handlers: official
   `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`) and `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`),
   then player-core's `equip`, and `upgrade_in_order` (the 3.4 pair when its count is set, then

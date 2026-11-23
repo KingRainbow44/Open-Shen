@@ -87,7 +87,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `BinOutput/Scene/SceneNpcBorn/scene<N>_npcborn.json`, read into `SceneTables::npc_born` when
   present.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, gadget, `unlocked`,
-  `forbidSimpleUnlock`, an entrance's `dungeonIds` and `dungeonRandomList`), `ScenePointKind` (`$type` with dungeon way and slip revive points,
+  `forbidSimpleUnlock`, an entrance's `dungeonIds`, `dungeonRandomList` and `dungeonRosterList`), `ScenePointKind` (`$type` with dungeon way and slip revive points,
   `Other` for the rest, `is_trans_point` for the official `SceneTransPoint` classes) and `TransPointType` (`type`) from
   `BinOutput/Scene/Point/scene<N>_point.json`.
 - `binout/scene_point_array.rs`: `ScenePointArrays`, `PointArray` and `PlatformPoint` (the

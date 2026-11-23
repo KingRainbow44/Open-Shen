@@ -1520,3 +1520,6 @@ In-game checks:
 - [11-22-2026] (17:47:19) `AvatarExtraLevelExcelConfigData` loaded for 056 as
   `AvatarTables.extra_levels` (`AvatarExtraLevelRow`: `fromLevel` the key, `toLevel`,
   `costItems`), with a fixture file and the real pack's two rows pinned in `tests/load.rs`.
+- [11-22-2026] (23:27:22) For 050's roster entrances: `ScenePoint.dungeon_roster_list`
+  (`dungeonRosterList`, `DungeonRosterConfigData` ids; in 7.2 only scene 3 point 271, roster 1),
+  with a fixture point in `binout/scene_point.rs`.

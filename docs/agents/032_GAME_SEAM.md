@@ -2000,3 +2000,8 @@ None.
 - [11-22-2026] (16:17:49) The `QuestStateChanged` entry names the world-dungeon `pass_input` route
   that `seam/dungeon.rs` registers with world-dungeon and player-quest (merge of
   `fix/game-dungeon-quest-pass`). Docs only.
+- [11-22-2026] (23:27:22) On `feat/world-dungeon-roster-entry`: `dungeon_entry.rs` and
+  `dungeon.rs` pass player-core's `dungeon_records::roster_dungeons` at the wall clock with
+  `DailyRules` to 050's `entrance_list`, `daily_entrances` and `dungeon_exists`, so the weekly
+  trial entrance (scene 3 point 271) lists, recommends and admits roster 1's open pool. Two
+  in-game checks on the seam index, not run.

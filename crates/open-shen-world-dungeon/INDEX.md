@@ -63,9 +63,10 @@ settle and its countdown.
   dungeons by start time, the first recommended, then the point part without them) for the game
   seam's `DungeonEntryInfoReq`, `quest_dungeons` (official `findDungeonQuestConfigMap` over the
   sub quests' `ENTER_DUNGEON` finish contents), `dungeons_at` (an entrance's `dungeonIds`, then
-  each `dungeonRandomList` id's `DailyDungeonConfigData` dungeons of the weekday, those with a
-  row), `dungeon_exists` (official `checkDungeonExists` for the seam's `PlayerEnterDungeonReq`: a
-  live quest's dungeon or one `dungeons_at` lists; no roster leg) and `recommend` (official
+  each `dungeonRandomList` id's `DailyDungeonConfigData` dungeons of the weekday, then the open
+  pools of its `dungeonRosterList` from a caller's `roster`, those with a row), `dungeon_exists`
+  (official `checkDungeonExists` for the seam's `PlayerEnterDungeonReq`: a live quest's dungeon
+  or one `dungeons_at` lists, roster leg included) and `recommend` (official
   `getLevelDungeonRecommendDungeonId`); `daily_entrances` (the
   unlocked `isShowInAdvHandbook` entrances by config id, each with its `recommend` of the day)
   for its `GetDailyDungeonEntryInfoReq`.

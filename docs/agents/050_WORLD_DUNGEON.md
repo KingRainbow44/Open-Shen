@@ -838,8 +838,8 @@ pure over the pack:
 
 ```rust
 /// None when no `DungeonEntry` point stands at the scene and point (official `NOT_FOUND_CONFIG`).
-pub fn dungeons_at(data: &ResourcePack, scene_id: SceneId, point_id: PointId, week_day: u32)
-    -> Option<Vec<DungeonId>>;
+pub fn dungeons_at(data: &ResourcePack, scene_id: SceneId, point_id: PointId, week_day: u32,
+    roster: impl Fn(u32) -> BTreeSet<DungeonId>) -> Option<Vec<DungeonId>>;
 /// Official `getLevelDungeonRecommendDungeonId`.
 pub fn recommend(data: &ResourcePack, dungeons: &[DungeonId], player_level: u32)
     -> Option<DungeonId>;
@@ -871,10 +871,18 @@ pub fn recommend(data: &ResourcePack, dungeons: &[DungeonId], player_level: u32)
 - `recommend` sorts the list by `limitLevel`, keeping the list order among equal levels (the
   official multimap): the last dungeon at or below the level, else the first one. An empty list
   recommends nothing.
-- Not built: official's quest dungeons (unfinished quests whose `QUEST_CONTENT_ENTER_DUNGEON`
-  names the point, first by accept time, the first of them recommended) and the
-  `dungeonRosterList` dungeons (`DungeonRosterConfigData` by open time and cycle); one 7.2 point
-  carries a roster list.
+- After the random part come the roster dungeons (official `getDungeonRosterSet`): the union of
+  `roster(id)` over the point's `dungeonRosterList`, ascending (official's `std::set`), each with
+  a row. `roster` is 057's `dungeon_records::roster_dungeons` at the wall clock with
+  `DailyRules` (official `getDungeonSetByRosterID`), passed in by the seam as `started` is, so
+  this crate needs no player-core; `entrance_list`, `daily_entrances` and `dungeon_exists` take
+  the same `roster` last and hand it on. 017's `ScenePoint` reads `dungeonRosterList`; one 7.2 point
+  carries one: scene 3 point 271 (a weekly trial entrance, handbook config 1023) with
+  roster 1, whose seven weekly pools list 110-113, 114-117, 118-121, 122-125 and then nothing
+  three times. Official appends the roster part even after a failed random part, and lists a
+  roster dungeon that is also in `dungeonIds` twice; ours does the same (no 7.2 point has both).
+  `entrance_list` drops the live quest dungeons from the whole point part, roster included, as it
+  already does for the random part (official drops them from `dungeonIds` only).
 - Tests: `dungeons_at` on fixture points (order, a missing row, a point that is not an entrance,
   an unknown scene, a daily domain's day in id order after its `dungeonIds`, the random part
   ending at a missing row or an empty day); `recommend` at, between, above and below the levels
@@ -910,8 +918,9 @@ pub fn daily_entrances(
 - Each point's list is `dungeons_at` with the weekday, and `recommend` picks from it by the
   player's level. Official puts the random part before `dungeonIds` here (after it in
   `getDungeonEntryPointInfo`), which changes only `recommend`'s order among equal levels at a
-  point with both; no 7.2 handbook point has both. The `prevDungeonId` filter and the roster set
-  wait as in `dungeons_at`.
+  point with both; no 7.2 handbook point has both. The roster part follows as in `dungeons_at` (official adds
+  `getDungeonRosterSet` to the recommendation here too), so point 271 recommends from roster 1's
+  open pool. The `prevDungeonId` filter waits as in `dungeons_at`.
 - A point that is no `DungeonEntry` of the scene ends the walk as `Err` (official returns
   `NOT_FOUND_CONFIG` there); official's `getRandomDungeonList` failure (`FAIL` on the day's
   first request for a random id with no row or no dungeon that day) has no stateless
@@ -925,19 +934,18 @@ pub fn daily_entrances(
 scene, pure over the pack:
 
 ```rust
-/// Official `checkDungeonExists` without its roster leg; `started` as in `entrance_list`.
+/// Official `checkDungeonExists`; `started` as in `entrance_list`, `roster` as in `dungeons_at`.
 pub fn dungeon_exists(data: &ResourcePack, scene_id: SceneId, point_id: PointId,
-    dungeon_id: DungeonId, week_day: u32, started: impl Fn(QuestId) -> Option<u32>) -> bool;
+    dungeon_id: DungeonId, week_day: u32, started: impl Fn(QuestId) -> Option<u32>,
+    roster: impl Fn(u32) -> BTreeSet<DungeonId>) -> bool;
 ```
 
 - True when a live quest's `ENTER_DUNGEON` content names the dungeon at the point
   (`quest_dungeons`, checked before the point, as official), else when `dungeons_at` with the
   weekday lists it. Official reads the random part from the per-player record stored at the day's
   first entry info request; recomputing it differs only across the daily reset. Official's
-  roster leg (`getDungeonRosterSet`) waits on the roster task: no 7.2 scene point is read for
-  `dungeonRosterList` yet. Official admits roster 1's weekly pool at the one roster point (scene
-  3 point 271): dungeons 110-125 in pools 0-3, empty only in pools 4-6, so from the 2026-11-30
-  reset. Ours refuses them there with `RETCODE_NOT_FOUND_CONFIG` until the leg is built.
+  roster leg (`getDungeonRosterSet`) is `dungeons_at`'s roster part: at scene 3 point 271 the
+  open pool of roster 1 is admitted, and nothing there while pools 4-6 are open.
 - The seam (032's `dungeon.rs`) calls it before `dungeon_records::check_enter`, with the
   requester's own `QuestBook` (official `this->player_`, not the world owner), its
   `ScenePresence` scene and 057's `dungeon_records::week_day`; false is
@@ -948,8 +956,16 @@ pub fn dungeon_exists(data: &ResourcePack, scene_id: SceneId, point_id: PointId,
   activity starts enter as before, as official's other callers of `enterDungeon` skip it.
 - Tests: fixture entrances (a listed dungeon, an unlisted one, a dungeon without a row, a daily
   domain on and off its day, a live and a finished quest's dungeon, a live quest at a non-entrance
-  point, point 0, another scene); `tests/pack.rs` (scene 3 point 42 takes 5008 and refuses 5256;
-  point 20 takes 1001 only while quest 30602 is started). The seam's glue is checked in game.
+  point, point 0, another scene, a roster pool's dungeon admitted only while its pool is open);
+  `tests/pack.rs` (scene 3 point 42 takes 5008 and refuses 5256; point 20 takes 1001 only while
+  quest 30602 is started; point 271 takes 110 only while roster 1 opens it). The seam's glue is
+  checked in game.
+- Roster tests: `dungeons_at` with a fixture roster point (two roster ids unioned ascending after
+  the random part, a dungeon without a row dropped, an empty pool listing nothing, the roster
+  part kept after a failed random part); `entrance_list` dropping a live quest's dungeon from the
+  roster part and recommending from it by level; `daily_entrances` recommending from the roster
+  part; `tests/pack.rs` (point 271 lists roster 1's pool in ascending order, given a stand-in
+  roster, and nothing for an empty one); 017's `scene_point.rs` reading `dungeonRosterList`.
 
 Handled by 032 with this crate's checks: `DungeonEntryInfoReq` (world part:
 `entry::dungeons_at(data, scene_id, point_id) -> Vec<DungeonId>` from the scene point's
@@ -1199,7 +1215,7 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   with fixture and 7.2 pack tests.
 - [x] `entry.rs`: `daily_entrances` for 032's `GetDailyDungeonEntryInfoReq`, with fixture and
   7.2 pack tests.
-- [ ] `entry.rs`: official's quest dungeons (after 058 exposes unfinished quests with their
+- [x] `entry.rs`: official's quest dungeons (after 058 exposes unfinished quests with their
   `QUEST_CONTENT_ENTER_DUNGEON` point) and `dungeonRosterList` (`DungeonRosterConfigData`),
   and `dungeon_exists`'s roster leg (official `getDungeonRosterSet`).
 - [ ] `entry.rs`: the `prevDungeonId` filter once `079#dungeon-previous-difficulty-gates`
@@ -1207,8 +1223,8 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 - [x] Enter path: official `checkDungeonExists` on `PlayerEnterDungeonReq`; the dungeon must be
   a quest dungeon of the point, in its `dungeonIds`, in the day's random list or in its roster
   set. Planned as a fresh `dungeons_at` at entry (differs from official's stored list only across
-  the daily reset). Built as `entry.rs` `dungeon_exists`, called by 032's `dungeon.rs`; the
-  roster leg waits on the `entry.rs` roster task.
+  the daily reset). Built as `entry.rs` `dungeon_exists`, called by 032's `dungeon.rs`, roster
+  leg included.
 - [ ] `INDEX.md` with the in-game items; full gate.
 - [x] `settle.rs`: settle a `Created` instance too (official settles any unsettled instance), so a
   script `CauseDungeonSuccess` or `CauseDungeonFail` before the first arrival takes effect; 053's
@@ -1534,3 +1550,13 @@ None.
   the tie, the slip point transfer with `EVENT_DUNGEON_AVATAR_SLIP_DIE` and no prompt or revive,
   the arrival a tenth of max HP down, the born point fallback, and a give up not at once leaving
   on the quit countdown (each seen failing first). In-game check on `handlers.rs` updated, not run.
+- [11-22-2026] (23:27:22) On `feat/world-dungeon-roster-entry`, the roster leg of the entrance
+  lists (official `getDungeonRosterSet`): 017's `ScenePoint` reads `dungeonRosterList`;
+  `dungeons_at` appends the union of its rosters' open pools, ascending and with a row, after the
+  random part, and `entrance_list`, `daily_entrances` and `dungeon_exists` take the same `roster`
+  closure. The seam's `dungeon_entry.rs` and `dungeon.rs` pass player-core's `roster_dungeons`
+  at the wall clock with `DailyRules`, as `started` is passed, so scene 3 point 271 lists,
+  recommends and admits roster 1's open pool (110-113 from the 2026-11-30 reset, nothing in
+  pools 4-6). The quest and roster task is ticked. Tests in `entry.rs` (seen failing against a
+  `todo!()` stub) and `tests/pack.rs` (point 271 with a stand-in roster); two in-game checks on
+  the seam index, not run.
