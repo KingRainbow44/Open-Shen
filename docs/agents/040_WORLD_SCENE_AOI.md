@@ -133,11 +133,14 @@ Seed values for the overlay (fan-made, as Grasscutter and AstaPS ship them in
 | Level | Range | Width | Radius cells |
 |---|---|---|---|
 | Normal | 80 | 20 | 4 |
-| LittleRemote | 16 | 40 | 1 |
+| LittleRemote | 160 | 40 | 4 |
 | Remote | 1000 | 250 | 4 |
 | Super | 4000 | 1000 | 4 |
 | Nearby | 40 | 20 | 2 |
 | SuperNearby | 20 | 20 | 1 |
+
+`LittleRemote` is an agent pick (the fan-made row says range 16, one cell, too short for quest
+390's light seals; 079 vision entry); the official value is unrecovered.
 
 The game builds `VisionTable::from_rows` from the overlay and inserts it through the world preset.
 A pack without `Server/VisionLevel.json`, with an empty one (`[]`), or with bad rows (an
@@ -255,9 +258,12 @@ impl SceneSight {
   entity of the scene (a separate list, at most four avatars) and the sight group members of every
   candidate (a map from owner to members).
 - Room sight: an entity is visible to a player in the same room, and `Always` everywhere. The
-  official `SceneRoomSightComp` tracks rooms the same way; the room changes only through
-  `EntityMoveRoomNotify { entity_id, dest_room_id }`, which the client sends for its own
-  entities (handled here, authority checked as in 039 movement).
+  official `SceneRoomSightComp` tracks rooms the same way. An entity starts in the room its
+  create names (`SpawnRoom`, taken off the entity when it is placed; official create params'
+  `room_id`, 0 the lobby), and moves through `EntityMoveRoomNotify { entity_id, dest_room_id }`,
+  which the client sends for its own entities (handled here, authority checked as in 039
+  movement), `EntityForceSyncReq`'s `room_id`, and `move_room`. `room_of` (official `getRoomId`)
+  is 0 outside a room scene.
 
 ### Views (`view.rs`)
 
@@ -757,6 +763,9 @@ spawn command to have entities to see):
 - [x] `anchor.rs` with its two tests in `system.rs`; tell 046 the component and ordering.
 - [x] `EntityMoveRoomNotify` handler with its authority test.
 - [x] Record the in-game items in `INDEX.md`; full gate.
+- [x] Rooms at spawn (`SpawnRoom`, `room_of`) for group members (046), client, ability and on-kill
+  gadgets and drops (048); force syncs bounded by the layout and open to movable non-avatars,
+  with `[game.world] strict_force_sync`.
 
 ## Open questions
 
@@ -887,14 +896,69 @@ spawn command to have entities to see):
     otherwise the motion (position, rotation, speed, state, scene time) is set, the player's
     location follows, and in a room scene the avatar moves to the request's room. The response
     carries retcode 0, the entity id, the set motion as `fail_motion` and the scene time; any
-    failure answers `FAIL` alone. Agent picks: a non-finite position fails (own infrastructure);
-    an invalid rotation answers `FAIL` where official sends no response.
+    failure answers `FAIL` alone. Agent pick: an invalid rotation answers `FAIL` where official
+    sends no response. (Corrected below: official also checks the position against the scene's
+    bounds, `checkPosition`, and accepts movable non-avatars.)
   - Not built: official's dead-avatar refusal (life sits in world-combat, above this crate) and
-    force syncs of other movable entities (official `isMovable` by an entity subtype list not
-    recovered); both answer as above, the second with `FAIL`. The 7.2 client sent only avatars
-    in every recorded force sync.
+    force syncs of other movable entities (official `Entity::isMovable`'s list is in
+    hk4e-sources and was only deferred here; built below); both answer as above, the second with
+    `FAIL`. The 7.2 client sent only avatars in every recorded force sync.
   - Tests (seen failing first): room 0 and 1 are both the lobby; a gadget moved into room 1 stays
     in sight of a never-moved player; a room move to 0 is ignored; a force sync moves the current
     avatar into the client's room, fails without a room in a room scene or for another entity,
     and needs no room outside a room scene. In-game checks on `movement.rs` and the seam's
     `quest_entity.rs`; not run.
+- [11-22-2026] (21:15:45) `fix/world-scene-group-member-room`, after the review of the force sync and the room
+  finding (group members never got their script room, so every group entity of scene 1004's rooms
+  was MISSed once a force sync moved the avatar out of the lobby). After official 3.4:
+  - `SpawnRoom(u32)`: a component a spawner puts on the entity; spawn placement takes it off and
+    lists the entity in that room before placing it (official `placeEntity` reads the room set at
+    create), so no lobby viewer sees an appear then a MISS. Ignored in a grid scene.
+    `SceneSight::room` and `room_of` are official `getRoomId`: 0 in a grid scene, the lobby for an
+    entity never moved. Users: 046's group members, 048's client, ability, on-kill and drop
+    gadgets.
+  - `EntityForceSyncReq` (finding 1): the position goes through `check_move` with the scene's
+    layout, as official `forceSetMotionInfo` -> `entityMoveTo` -> `checkPosition`; out of bounds
+    fails with `FAIL` and nothing moves, and for the avatar `AvatarOutOfBounds` goes out so
+    world-combat kills the team with `PLAYER_DIE_ABYSS` (official `Avatar::checkPosition`).
+    Deviations: official has already written the rotation, speed and scene time when the move
+    fails, and answers retcode -1 with the entity's motion; here nothing changes and the answer is
+    `FAIL` alone, as for the other failures. A monster's abyss HP loss (official
+    `Monster::checkPosition`) is not built.
+  - Non-avatar force syncs (finding 2, official `onEntityForceSyncReq`): the request may name any
+    entity of the scene but another avatar; one for which an `InfoHooks::movable` hook says no
+    fails (world-gadget registers official `Entity::isMovable`: gadget types 26, 28, 30, 35, 41,
+    44, 45 and 47 never move). Official asks no control, and neither does the default here.
+    Agent pick: `[game.world] strict_force_sync` (off by default, as every stricter-than-official
+    switch) also requires the sender to control the entity (039's `controls`, as every other move
+    here). The motion and the room update apply as for the avatar; `PlayerLocation` follows only
+    the avatar.
+  - Tests: `an_entity_spawned_into_a_room_is_seen_only_from_that_room`,
+    `a_spawn_room_outside_a_room_scene_changes_nothing`,
+    `a_force_sync_moves_a_controlled_monster_into_the_clients_room`,
+    `a_force_sync_of_another_avatar_or_an_immovable_entity_fails`,
+    `an_uncontrolled_entity_force_syncs_unless_strict_force_sync_is_on`,
+    `an_own_avatar_force_sync_out_of_bounds_reports_it_and_stays_put`, and the split
+    `a_force_sync_without_a_room_in_a_room_scene_fails`. Every new test was seen failing against
+    stubbed implementations before the gate. Gate: fmt and clippy clean; the workspace tests pass
+    but `the_real_pack_vision_rows_match_the_seed` (the pack's `VISION_LEVEL_LITTLE_REMOTE` range
+    reads 160 against the seed's 16; resources, untouched here).
+- [11-22-2026] (21:11:33) Investigation, `fix/world-gadget-lightlock-bullets` (quest 390 light
+  seals, lights only sometimes around the avatar). The server's packets match official: group
+  Lua flips seal logic gadget 70950007 to `ChestTrap` (103) and back, one `GadgetStateNotify`
+  per change to viewers only, and the 7.2 client then creates bullet 70950005 or, with one
+  already following the avatar, adds an orb effect to it (no `CREATE_GADGET` is expected then).
+  The pickups that made no bullet were group 133007229's: its seal logic is
+  `VISION_LEVEL_LITTLE_REMOTE`, the seed gives that level one 40 m cell, and the light points
+  sit 2 to 3 cells away, so the seal had gone out of sight (MISS) and the 103 reached nobody.
+  The team's `_LIGHTLOCK_BULLET_AVATAR_COUNT` then stayed at 3 with no bullet to reset it, so
+  the next seal's second orb used the three-orb effect. Fix waits on the `LittleRemote` value
+  (079 vision entry, dated line); nothing changed in code. Recommended: seed `LittleRemote` at
+  range 160, width 40 (4 cells, as every other non-nearby row), here and in the pack overlay.
+- [11-22-2026] (21:40:00) Agent pick on `fix/world-gadget-lightlock-bullets` (orchestrator
+  assumption, banked for the human): seed `LittleRemote` is range 160, width 40 (4 cells), in
+  `preset.rs`'s `SEED_VISION`, the world-scene and preset test seeds and the real-pack test; the
+  live pack's overlay already carries it. The official value stays unrecovered (079). Tests: the
+  seed radii now read 4 for `LittleRemote`, a 16/40 spec still floors to one cell; the preset seed
+  test pins the new row. In-game check on `src/open-shen-game` `preset.rs` (group 133007229's
+  light point 971 spawns the orb); not run.

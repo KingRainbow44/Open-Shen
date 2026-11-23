@@ -56,12 +56,22 @@ pub enum QuitReason {
     CountdownElapsed,
 }
 
-/// `PlayerQuitDungeonReq.is_quit_immediately`.
+/// `is_quit_immediately` of `PlayerQuitDungeonReq` and of `DungeonDieOptionReq`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Departure {
+pub enum Departure {
     Immediate,
     /// The run's quit countdown, or a second request, sends the player out.
     AfterSettle,
+}
+
+impl Departure {
+    pub const fn from_flag(is_quit_immediately: bool) -> Self {
+        if is_quit_immediately {
+            Self::Immediate
+        } else {
+            Self::AfterSettle
+        }
+    }
 }
 
 /// Base `DungeonRestartReason`.
@@ -308,22 +318,23 @@ fn drop_unused(world: &mut World, scene: Entity) {
     despawn_scene(world, scene);
 }
 
-/// Official `handlePlayerQuitDungeon`: a lone player's running run only settles unless told to
-/// go at once; a tower level is always left at once.
+/// Official `handlePlayerQuitDungeon`: a lone run only settles unless immediate or a tower exit.
 pub(crate) fn quit_request(
     world: &mut World,
     player: Entity,
     departure: Departure,
+    reason: QuitReason,
 ) -> Result<(), DungeonError> {
     let scene = dungeon_of(world, player).ok_or(DungeonError::NotInDungeon)?;
-    let tower = world.get::<TowerRun>(scene).is_some();
+    // Official `is_temp_leave_tower` is read only for a player's own exit, not a give up.
+    let leaves_tower = reason == QuitReason::Client && world.get::<TowerRun>(scene).is_some();
     if departure == Departure::AfterSettle
-        && !tower
-        && settle_lone_run(world, player, scene, QuitReason::Client)
+        && !leaves_tower
+        && settle_lone_run(world, player, scene, reason)
     {
         return Ok(());
     }
-    quit(world, player, QuitReason::Client)
+    quit(world, player, reason)
 }
 
 /// A lone player leaving a running instance settles it first: a cancel, or a fail on giving up.
@@ -998,7 +1009,13 @@ mod tests {
         harness.enter(OWNER, FIGHT);
         let player = harness.player(OWNER);
 
-        quit_request(&mut harness.world, player, Departure::AfterSettle).unwrap();
+        quit_request(
+            &mut harness.world,
+            player,
+            Departure::AfterSettle,
+            QuitReason::Client,
+        )
+        .unwrap();
         harness.settle();
 
         let cancelled = DungeonPhase::Settled(DungeonOutcome::Cancel);
@@ -1019,7 +1036,13 @@ mod tests {
         harness.enter(OWNER, FIGHT);
         let player = harness.player(OWNER);
 
-        quit_request(&mut harness.world, player, Departure::Immediate).unwrap();
+        quit_request(
+            &mut harness.world,
+            player,
+            Departure::Immediate,
+            QuitReason::Client,
+        )
+        .unwrap();
         harness.settle();
 
         let cancelled = DungeonPhase::Settled(DungeonOutcome::Cancel);
@@ -1032,10 +1055,22 @@ mod tests {
         let mut harness = Harness::new();
         harness.enter(OWNER, FIGHT);
         let player = harness.player(OWNER);
-        quit_request(&mut harness.world, player, Departure::AfterSettle).unwrap();
+        quit_request(
+            &mut harness.world,
+            player,
+            Departure::AfterSettle,
+            QuitReason::Client,
+        )
+        .unwrap();
         harness.settle();
 
-        quit_request(&mut harness.world, player, Departure::AfterSettle).unwrap();
+        quit_request(
+            &mut harness.world,
+            player,
+            Departure::AfterSettle,
+            QuitReason::Client,
+        )
+        .unwrap();
 
         assert_eq!(harness.entering(OWNER).unwrap().dest.scene_id, BIG_WORLD);
     }

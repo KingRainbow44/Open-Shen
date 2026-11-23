@@ -37,7 +37,8 @@ pub use pass::{PassCond, PassInput, PassLogic, PassRule, PassState, PassTracker}
 pub use persistent::{PERSISTENT_ENTRY, PersistentDungeons, PersistentState};
 pub use points::activate_check_point;
 pub use revive::{
-    DieOption, DungeonDeath, ReviveState, die_option, on_all_dead, revives_left, revives_used,
+    DieOption, DungeonDeath, ReviveState, die_option, on_all_dead, revive_by_slip, revives_left,
+    revives_used,
 };
 pub use settle::{
     DungeonOutcome, DungeonSettled, FailReason, PlayerSettle, PlayerStats, SettleResult, settle,

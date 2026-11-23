@@ -147,7 +147,7 @@ pub(crate) mod tests {
     pub(crate) fn seed_table() -> VisionTable {
         let rows = [
             (VisionLevel::Normal, 80, 20),
-            (VisionLevel::LittleRemote, 16, 40),
+            (VisionLevel::LittleRemote, 160, 40),
             (VisionLevel::Remote, 1000, 250),
             (VisionLevel::Super, 4000, 1000),
             (VisionLevel::Nearby, 40, 20),
@@ -169,7 +169,12 @@ pub(crate) mod tests {
     fn radius_cells_is_range_over_width_and_at_least_one() {
         let table = seed_table();
         let radii = VisionLevel::ALL.map(|level| table.get(level).radius_cells());
-        assert_eq!(radii, [4, 1, 4, 4, 2, 1]);
+        assert_eq!(radii, [4, 4, 4, 4, 2, 1]);
+        let narrow = VisionSpec {
+            grid_width_m: 40,
+            range_m: 16,
+        };
+        assert_eq!(narrow.radius_cells(), 1);
         let wide = VisionSpec {
             grid_width_m: 30,
             range_m: 89,
