@@ -169,8 +169,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/props/formula.rs`: `max_hp`, `cur_attack`, `cur_defense`, `cur_speed`,
   `charge_efficiency`, `hp_ratio`, `normalise_hp`.
 - `src/props/gadget.rs`: `GadgetCombat` and `gadget_combat` (official `Gadget::assignProp`: the
-  prop row's curve-scaled bases, else the config's flat props, never the creator's) and
-  `init_gadget_props` (full HP, alive from 0.01 HP, the config's lock HP and invincible piles).
+  prop row's curve-scaled bases, else the config's flat props, else `from_creator`) and
+  `init_gadget_props` (a `from_creator` gadget copies its creator's base layer and level; full
+  HP, alive from 0.01 HP, the config's lock HP and invincible piles).
 - `src/props/init.rs`: `init_avatar_combat`, `SavedCombat` and `SavedHpDebts` restore (the debt
   floored at 0), `saved_view` (that restore ahead of the first recalc), `CreatureLevel`,
   `MpScale`, `init_monster_props` (with the config's `isInvincible` and `isLockHP` in the base

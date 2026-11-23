@@ -288,7 +288,7 @@ fn create(world: &mut World, created: Created, extra: impl Bundle) -> Result<Ent
     };
     let begin = StateBeginTime(now_s(world));
     let entity = world.spawn((gadget, GadgetStateComp(0), begin, extra)).id();
-    init_gadget_props(world, entity, row, 1);
+    init_gadget_props(world, entity, row, 1, created.owner);
     init_gadget_abilities(world, entity, created.gadget_id);
 
     let spec = SpawnSpec {
@@ -404,6 +404,7 @@ fn payload_pose(payload: &AbilityData) -> Option<(Vec3, Vec3)> {
 mod tests {
     use std::collections::BTreeMap;
 
+    use open_shen_proto::MessageKind;
     use open_shen_proto::game::{
         AbilityActionCreateGadget, AbilityGadgetInfo, MathQuaternion, MovingPlatformType,
         SceneEntityAppearNotify, SceneEntityDisappearNotify, VisionType, scene_entity_info,
@@ -411,12 +412,12 @@ mod tests {
     };
     use open_shen_resources::{
         AbilityConfigs, AbilityTables, ActionKind, ActionTarget, CampTargetType, ConfigAbility,
-        ConfigTypeName, CreateGadgetOnKillParams, KillServerGadgetParams, LocalId, MixinKind,
-        MixinParams, Site,
+        ConfigTypeName, CreateGadgetOnKillParams, KillSelfParams, KillServerGadgetParams, LocalId,
+        MixinKind, MixinParams, Site,
     };
     use open_shen_types::{AbilityHash, AvatarId, Vec3};
     use open_shen_world_ability::{DEFAULT_OVERRIDE, InstancedAbilityId, Origin, add_ability};
-    use open_shen_world_combat::{HpReason, kill};
+    use open_shen_world_combat::{FightProps, HpReason, kill};
     use open_shen_world_scene::authority::Authority;
     use open_shen_world_scene::enter::leave_world;
     use open_shen_world_scene::entity::Transform;
@@ -425,6 +426,7 @@ mod tests {
 
     use super::*;
     use crate::gadget::Gadget;
+    use crate::kill_self::kill_self;
     use crate::platform::{Platform, PlatformKind, platform_info, quaternion};
     use crate::testing::{CRATE, GUEST, HILI, Harness, OWNER, PLAIN, pack};
 
@@ -781,6 +783,37 @@ mod tests {
         assert!(gone.iter().any(|(_, disappear)| {
             disappear.entity_list == [crate_id.raw()] && disappear.disappear_type == VisionType::DIE
         }));
+    }
+
+    #[test]
+    fn a_created_gadget_with_its_owners_props_dies_before_it_leaves_on_kill_self() {
+        let mut fixture = fixture();
+        let monster = fixture.monster;
+        let (plain, at) = (create(PLAIN, |_| {}), payload(AHEAD, Vec3::ZERO));
+        fixture.run(create_gadget, (monster, monster), &plain, &at);
+
+        let (gadget, _) = fixture.created()[0].clone();
+        let world = &fixture.harness.world;
+        assert_eq!(world.get::<FightProps>(gadget).unwrap().max_hp(), 100.0);
+        assert_eq!(world.get::<Life>(gadget), Some(&Life::ALIVE));
+        fixture.harness.sent_kinds();
+
+        let action = ConfigAction {
+            kind: ActionKind::KillSelf,
+            type_name: ConfigTypeName("KillSelf".into()),
+            target: ActionTarget::SelfEntity,
+            predicates: Vec::new(),
+            params: ActionParams::KillSelf(KillSelfParams::default()),
+        };
+        let none = AbilityData::default();
+        fixture.run(kill_self, (monster, gadget), &action, &none);
+
+        assert!(fixture.created().is_empty());
+        let kinds = fixture.harness.sent_kinds();
+        let position = |kind: MessageKind| kinds.iter().position(|sent| *sent == kind);
+        let died = position(MessageKind::LifeStateChangeNotify);
+        let left = position(MessageKind::SceneEntityDisappearNotify);
+        assert!(died.is_some() && died < left, "{kinds:?}");
     }
 
     #[test]
