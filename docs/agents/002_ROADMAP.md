@@ -257,3 +257,6 @@ Agents append dated progress lines here, newest last, in the format `docs/agents
   first Start replaces the unanswered entry and puts both into dungeon 5008 with retcode 0 and
   no `Retcode(170)`. B fields Bennett and Amber inside. After leaving the domain, B's co-op party
   in A's world was not the one it had before the domain.
+- [11-23-2026] (11:41:46) Final step: the message catalogue exists as plan 081, 1182 rows over
+  1115 messages (907 mapped, 54 partial, 154 missing for 7.2) with recovery methods and gaps; its
+  final review is next.
