@@ -461,6 +461,7 @@ fn recheck(world: &mut World, uid: Uid) {
     let now = world.resource::<WallClock>().now();
     refresh(world, player, now, Sends::Changes);
     update_conds(world, player);
+    run_opening_hooks(world, player, &[], |kind| kind.on_conds_rechecked);
 }
 
 /// Each settled record's info, the schedule once, then each opened or moved, by activity id.

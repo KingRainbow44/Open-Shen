@@ -1585,3 +1585,15 @@ In-game checks:
 - [11-23-2026] (06:58:00) For 048 (`feat/proto-base-escoffier-and-reward-plan`): `binout/gadget.rs`'s `VehicleType` gains
   the client-recovered `Sorush` 3, `Natsaurus` 4 and `ParamMove` 5; another name stays
   `Unrecovered`. Test seen failing first; resources tests pass.
+- [11-23-2026] (07:01:31) Design and build, for 062's Lantern Rite salvage stages
+  (`feat/feature-activity-lantern-salvage`): `ActivityTables` gains `salvage` (`SalvageTables`,
+  `excel/salvage.rs`, both files optional): `SalvageStageDataExcelConfigData` as `SalvageStageRow`
+  (`stageId`, `startDay`, `unlockCondId`, `landGroupLinkList`, `seaGroupLinkList`, and
+  `salvageChallengeIdList`, scrambled in 7.2 as `BNEMHKEDABE`, read through an alias;
+  AstaPS-Resource names it with the same values) and `SalvageChallengeDataExcelConfigData` as
+  `SalvageChallengeRow` (`id`, `playType` as `SalvagePlayType` with its 3.4 code, `groupLinkId`),
+  with `bundle_stage` (official `findSalvageStagePlayTypeByBundleId`). Tests: the 7.2 row shapes,
+  the bundle lookup, and the real pack's 3 stages and 5 challenges. Written without compiling; not
+  yet seen failing.
+- [11-23-2026] (07:41:00) The salvage bundle lookup test seen failing against a `todo!()` stub
+  first; resources tests pass with the 7.2 pack, the real pack's salvage rows among them.

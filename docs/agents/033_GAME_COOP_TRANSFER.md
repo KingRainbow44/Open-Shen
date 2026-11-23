@@ -1967,3 +1967,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   (`a_guest_on_its_way_in_counts_itself_for_its_own_share`); transport pins `MpStatusVersion` and
   both versioned notifies with golden bytes. Tests seen failing first, the golden ones excepted.
   Not run in-game.
+- [11-23-2026] (05:42:19) M6 exit run, clause 7: the host's 7.2 Exit to Login Interface sent
+  `PlayerForceExitReq` (22134), which v72 did not map, so the host left by the disconnect path and
+  the guest went home only after the two-minute hold. Mapped in the protocol and handled in 031's
+  `save::on_force_exit` as a `Logout` leave, which sends the guest home at once
+  (`KICK_BY_HOST_LOGOUT`). No change here; in-game check on `save/INDEX.md`, not run.

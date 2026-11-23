@@ -385,10 +385,25 @@ In-game checks, on `crates/open-shen-feature-mail/INDEX.md` (the two bag overflo
 - [x] `SendMail` in `offline_op.proto` with its golden test; the durable path in the glue and
   the `SendMail` handoff in the run, tests first.
 - [x] Create `crates/open-shen-feature-mail/INDEX.md` with the in-game items; full gate.
+- [x] 7.2 mailbox open (M6 exit run): `GetAllMailNotify` on 8992 (`is_collected` at 1) and
+  `GetAllMailResultNotify`'s `total_page_count` at 4 and `page_index` at 14, in the protocol's v72
+  overrides. The handlers already answered the paged form.
+- [x] 7.2 client recovery: `ClientNewMailNotify` (1412) holds a uint32 at 14, a bool at 7 and a
+  uint32 at 13, and nothing says which count is which, so v72 sends it empty and the mail icon
+  never shows a badge. Needs a static read of the 7.2 client's consumer, or a runtime check with
+  two different counts.
+- [x] 7.2 client recovery: `GetMailItemReq`, `DelMailReq` and `ReadMailNotify` have no 7.2 cmd
+  id. The 7.2 dump holds three commands with one repeated uint32 under `mail_id_list`'s
+  obfuscated name, 24171 (at 7), 29775 (at 15) and 6678 (at 6); the gate's undecodable-packet
+  line on a claim, a delete and a read names which is which.
+- [x] Set `ClientNewMailNotify`'s 7.2 red dot flag in `reply.rs`'s badge while either count is
+  nonzero (open question 1), test first.
 
 ## Open questions
 
-None.
+1. Answered (human, 11-23-2026): yes. The 7.2 client's mailbox red dot follows only
+   `ClientNewMailNotify`'s bool at 7 (base `AABECKMMEAC`, no official 3.4 field); the notify sets
+   it whenever either count is nonzero, the rule the client applies itself after a fetch.
 
 ## Progress
 
@@ -438,3 +453,22 @@ None.
   still make a repeated first login's mails `DUPLICATE`. Admin and global mails carry at most 20
   items (official muip); the game's mails keep 50. A delivered global mail expires at its window's
   end (built before, official `expire_time`).
+- [11-23-2026] (05:42:19) M6 exit run fix (`fix/game-m6-m7-exit-findings`): the 7.2 client opens
+  the mailbox with cmd 8992, an empty body, then 0801; the 7.2 dump's 8992 holds one bool at 1
+  under the obfuscated name of `GetAllMailResultNotify.is_collected`, and AstaPS names it
+  `GetAllMailNotify`. Mapped in the protocol's v72 overrides with the result's page fields (the
+  7.2 dump's offsets match the 7.0 layout Starlight V70 names), golden tests added. No change here:
+  official 3.4 `sendGetAllMailResultNotifyToClient` pages from 1, as `reply.rs` does. The badge:
+  `MailChangeNotify` and `ClientNewMailNotify` reached B, but v72 maps no field of the latter, so
+  the client read zero counts; which uint32 is which is not recovered (task box above). The claim
+  still waits on `GetMailItemReq`'s 7.2 cmd id (task box above). Not run in-game.
+- [11-23-2026] (06:27:23) Client recovery on `fix/proto-v72-client-recovered-ids-2`, static analysis of the 7.2 client,
+  no code change. `GetMailItemReq` 29775, `DelMailReq` 24171 and `ReadMailNotify` 6678 now map in
+  v72 (009), so the 7.2 client's claim, delete and read reach the handlers; its Claim All sends
+  `ReadMailNotify` for the unread mails it claims before `GetMailItemReq`. The 7.2
+  `ClientNewMailNotify` handler keeps only the bool at 7 (base `AABECKMMEAC`) as the mailbox red
+  dot and reads neither count; after a fetch the client sets the dot itself when any mail is unread
+  or holds unclaimed attachments. The server never sets the bool (open question 1).
+- [11-23-2026] (06:34:49) `reply.rs`'s badge sets `ClientNewMailNotify`'s 7.2 red dot flag (base
+  `AABECKMMEAC`, bool at 7) while either count is nonzero (open question 1), test first; the
+  silent zero-count fetch rule is unchanged. In-game check added to the crate index, not run.

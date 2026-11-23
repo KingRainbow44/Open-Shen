@@ -18,6 +18,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `ExhibitionBin`, the expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the
   fungus fighter's
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents and camps),
+  `LanternRiteDetailBin` (salvage stages),
   `LuminanceDetailBin`, `TreasureMapDetailBin`, the winter camp's `WinterCampDetailBin`,
   `WinterCampExploreBin` and `WinterCampBattleBin`, `FindHilichurlDetailBin`, and the char
   amusement's `CharAmusementDetailBin` (best finish time by stage); pinned by
@@ -166,16 +167,25 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   ids to their activity.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)
   and the schedule list built from a record; `send_info` for a kind's detail change.
-- `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh and group bundle finish ones
-  included, `base`), `ActivityKinds` from the builder, `KINDS` (channeller slab, expedition, find
-  hilichurl, fungus fighter, hide and seek, Lantern Rite, luminance, summer time, treasure map,
-  treasure seelie, vintage, winter camp) and the type code lookup; a type with no 3.4 code runs on
-  the base.
+- `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked and group
+  bundle finish ones included, `base`), `ActivityKinds` from the builder, `KINDS` (channeller
+  slab, expedition, find hilichurl, fungus fighter, hide and seek, Lantern Rite, luminance,
+  summer time, treasure map, treasure seelie, vintage, winter camp) and the type code lookup; a
+  type with no 3.4 code runs on the base.
   - [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
     activity of that type; the events menu shows it with its own page.
-- `src/lantern_rite.rs`: The `SEA_LAMP_2_4` kind's Lua-use value (official `LanternRiteActivity`):
-  runtime only, 0 after a relog or a new schedule; `opening_lantern_rite`, `lua_use_value` and
-  `set_lua_use_value` for 053.
+- `src/lantern_rite.rs`: The `SEA_LAMP_2_4` kind (official `LanternRiteActivity`): its Lua-use
+  value, runtime only, 0 after a relog or a new schedule (`opening_lantern_rite`,
+  `lua_use_value` and `set_lua_use_value` for 053); the salvage stages in `LanternRiteDetailBin`,
+  each opened once its `unlockCondId` cond holds (079) with its land and sea bundles registered,
+  finished by them, then its carriage and escort registered, the boss from the open; the
+  `FINISH_SALVAGE_STAGE` cond and the detail's stage list. Tracking marks and the challenge
+  galleries are not built.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2010001 2010 <begin>
+    <end>`, with `<begin>` a time earlier today and `<end>` a month later (both like
+    `2026-11-22T05:00:00Z`), log in, then `quest accept 4003912 --force` and `quest finish
+    4003912`; the gate trace shows `GroupLinkChangeNotify` for bundles 20104101 to 20104103 and
+    20104201 to 20104205, and none for 20104301.
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations and the burst rank pin.
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against
   the calendar and the open conds once the first calendar arrived, watchers added on open and spawn,
@@ -184,7 +194,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   after its finished info is held for the burst, and one cut short by a removal reopens afresh;
   each opening record's kind gets its login and daily refresh hook after the refresh; a login
   before the world's first calendar runs its login hooks when that calendar lands;
-  `on_group_bundle_finished` runs each opening kind's hook, then the refresh.
+  `on_group_bundle_finished` runs each opening kind's hook, then the refresh; a quest, quest
+  var, bundle or reward recheck ends with each opening kind's conds rechecked hook.
   - [ ] **In-game:** with the player in the world, run `open-shen-cli activity calendar set
     activity 5357001 5357 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; Events Overview lists
     Wavebinder. Close the menu, run `open-shen-cli activity calendar remove activity 5357001`,

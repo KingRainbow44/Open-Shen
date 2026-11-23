@@ -21,13 +21,20 @@ the new-mail badge, the first-login mails and the bag overflow mails.
   - [ ] **In-game:** delete all read mails with the batch delete button; mails with unclaimed items
     and starred mails stay.
   - [ ] **In-game:** star a mail, relog, open the mailbox; the star is still there.
+  - [ ] **In-game:** with two 7.2 clients on two game servers, A sends B a mail with an item
+    from Server chat (`mail Hello FromA 202:100 @<B>`); B opens the mailbox without a relog and
+    the mail is listed (`GetAllMailNotify` answered by `GetAllMailResultNotify` page 1 of 1),
+    not stuck on "Receiving Mail".
 - `src/intent.rs`: The multi intents `FetchMailbox`, `UpdateMails`, `ClaimMails` and `MailOp`.
 - `src/lib.rs`: `PLUGIN` (`feature-mail`).
 - `src/reply.rs`: Multi's answers back on the world task: `on_mailbox_fetched` (drops an older
   fetch's reply, answers the waiting requests, the badge only when a count is above zero),
   `on_mails_updated` (`Updated`), `on_mails_claimed` (`Claimed`: change, badge, then
   `GetMailItemRsp`), `on_new_mail`, `on_global_mail`, `refetch` (also after a change that lands
-  while a fetch is in flight); pages of 100 under one `transaction`.
+  while a fetch is in flight); pages of 100 under one `transaction`. The badge's 7.2 red dot
+  flag is set while either count is above zero.
+  - [ ] **In-game:** with the mailbox closed, have a mail sent to the player; the mailbox icon
+    shows its red dot, and it clears once every mail is read and claimed.
 - `src/system.rs`: `MailSettings`, `MAX_ATTACHMENTS`, the `FirstLogin` mails, `split_items` and
   `overflow_mails` (one mail per 50 attachments, the reason's template or the overflow text).
   - [ ] **In-game:** with one first-login mail configured, create a new account; after the first

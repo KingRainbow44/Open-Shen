@@ -1843,6 +1843,39 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
     change; left out of the commits. Gap summary: 1301 of 1774 base commands have a 7.2 cmd id; 1114
     base fields absent.
+- [11-23-2026] (05:42:19) M6 exit run gaps, as overrides: `GetAllMailNotify` 8992 with
+  `is_collected` at 1 and `PlayerForceExitReq` 22134 (empty), both runtime reads of packets the
+  gate could not decode, each matching the 7.2 dump's message of that id; `GetAllMailResultNotify`
+  `total_page_count` at 4 and `page_index` at 14 from the 7.2 dump's field offsets, laid out as
+  the 7.0 dump's message Starlight V70 names. Golden tests for all three. Still unmapped, as
+  client recovery in 065: `ClientNewMailNotify`'s counts and the 7.2 ids of `GetMailItemReq`,
+  `DelMailReq` and `ReadMailNotify`. Regenerating also reorders `cmd_dungeon`, `cmd_fight` and
+  `cmd_item`, left out. Gap summary, with the client-recovered ids that landed first: 1303 of
+  1774 base commands have a 7.2 cmd id; 1112 base fields absent.
+- [11-23-2026] (06:27:23) `fix/proto-v72-client-recovered-ids-2`, client recovery batch 2 from static analysis of the 7.2
+  client (input 7); evidence in `overrides.json`, golden tests
+  `v72_mailbox_requests_carry_their_mail_ids_at_15_7_and_6` and
+  `v72_client_new_mail_notify_sends_only_the_red_dot_flag_at_7`.
+  - Mapped: `GetMailItemReq` 29775 (`mail_id_list` 15), `DelMailReq` 24171 (7) and
+    `ReadMailNotify` 6678 (6), told apart by their senders in the mail module: Claim All sends 6678
+    with the unread mails it marks read and 29775 with every mail holding unclaimed attachments;
+    Delete Read sends 24171 with the read mails that have nothing left to claim.
+    `ClientNewMailNotify`'s bool at 7 maps to base's `AABECKMMEAC` (065).
+  - `ClientNewMailNotify`'s uint32s at 13 and 14 stay unmapped: the client's 1412 handler stores
+    only the bool and nothing else reads the message, so which is `not_read_num` and which
+    `not_got_attachment_num` cannot be told from the client.
+  - Found, not mappable: the Escoffier cook request is 2787 with no field (068; base has no
+    message for it). `GetParentQuestVideoKeyRsp`'s strings 3 and 4 and `ParentQuest`'s 773 and 395
+    carry the video key as text where base has a uint64 `video_key` (059). 7.2's
+    `SceneGalleryEffigyChallengeV2Info` holds five uint32s at 1 to 5 whose meanings were not
+    recovered (051).
+  - Not recovered: `CharAmusementSettleNotify`'s cmd id (062) and the widget `$type` classes (072).
+  - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
+    change; left out of the commits. Gap summary: 1306 of 1774 base commands have a 7.2 cmd id;
+    1111 base fields absent.
+- [11-23-2026] (06:48:35) Base `AvatarEscoffierSkillCookReq` added as command 1781 and mapped to 7.2 2787 (068),
+  rebased onto the cook reply, data notify and reward plan mappings. Mailbox ids and the red dot
+  flag from batch 2 are mapped as recorded above.
 - [11-23-2026] (06:58:00) Base gaps for 064 and 068 (`feat/proto-base-escoffier-and-reward-plan`): base commands 1777
   `AvatarEscoffierSkillCookRsp`, 1778 `AvatarEscoffierSkillCookDataNotify`, 1779
   `BattlePassSetRewardPlanReq` and 1780 `BattlePassSetRewardPlanRsp`, names and fields from
@@ -1853,3 +1886,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   the notify's 5 and 8), since which one is `last_refresh_time` was not recovered. v65, v66 and
   v70 do not map them yet. Golden tests seen failing before the regeneration. Gap summary: 1307 of
   1778 base commands have a 7.2 cmd id; 1116 base fields absent.
+- [11-23-2026] (06:59:56) Base gap for 059 (`feat/feature-craft-escoffier-and-video-key-text`):
+  base `string video_key_text` on `GetParentQuestVideoKeyRsp` (4) and `ParentQuest` (13), named in
+  `names.toml`, lock blessed, mapped in `overrides.json` to the 7.2 strings 4 and 395 that batch 2
+  found the client parsing as the decimal key (orchestrator decision, banked for the human). The
+  second strings, 3 and 773, stay unmapped. Golden tests
+  `v72_get_parent_quest_video_key_rsp_carries_the_key_text_at_4` and
+  `v72_parent_quest_carries_the_key_text_at_395`. Regenerating also reorders fields of
+  `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number change; left out of the commits.

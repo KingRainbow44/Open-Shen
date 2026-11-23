@@ -7,7 +7,8 @@ use open_shen_types::{DungeonId, LifeState, PointId, Retcode, SceneId, SceneType
 use open_shen_world_combat::Life;
 use open_shen_world_group::challenge::SceneDungeonType;
 use open_shen_world_scene::enter::{
-    Entering, ScenePresence, TransferDest, TransferReason, begin_transfer, can_transfer,
+    Entering, ScenePresence, TransferDest, TransferReason, begin_transfer,
+    begin_transfer_replacing, can_transfer, can_transfer_replacing,
 };
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::PlayerLocation;
@@ -111,7 +112,8 @@ pub fn check_enter(world: &World, plan: &EnterPlan) -> Result<(), DungeonError> 
         if in_instance(world, *player) {
             return refuse(Retcode::DUNGEON_ENTER_FAIL);
         }
-        if let Err(retcode) = can_transfer(world, *player) {
+        // Official `enterDungeon` skips `isInTransfer`; a 7.2 panel can hold a jump unanswered.
+        if let Err(retcode) = can_transfer_replacing(world, *player) {
             return refuse(retcode);
         }
     }
@@ -237,7 +239,7 @@ fn enter_one(
         dungeon_id: plan.dungeon_id,
         at: plan.arrival,
     };
-    begin_transfer(world, player, dest, TransferReason::DungeonEnter)?;
+    begin_transfer_replacing(world, player, dest, TransferReason::DungeonEnter)?;
 
     world.entity_mut(player).insert(back);
     if let Some(mut instance) = world.get_mut::<DungeonScene>(scene)
@@ -566,6 +568,7 @@ mod tests {
     use std::time::Duration;
 
     use open_shen_proto::game::PlayerEnterSceneNotify;
+    use open_shen_world_scene::enter::{EnterState, jump_in_place};
     use open_shen_world_scene::info::InfoHooks;
     use open_shen_world_scene::location::SavedPresence;
 
@@ -599,6 +602,37 @@ mod tests {
             (dest.scene_id, dest.pos, dest.rot),
             (DUNGEON_SCENE, at.0, at.1)
         );
+    }
+
+    #[test]
+    fn an_unanswered_jump_in_place_does_not_hold_off_a_dungeon_entry() {
+        let mut harness = Harness::new();
+        let player = harness.player(OWNER);
+        let jumped = jump_in_place(&mut harness.world, player).unwrap().unwrap();
+        let plan = plan(&harness, FIGHT);
+
+        enter(&mut harness.world, plan).unwrap();
+
+        let entering = harness.entering(OWNER).unwrap();
+        assert_ne!(entering.token, jumped);
+        assert_eq!(entering.dest.scene_id, DUNGEON_SCENE);
+        harness.settle();
+        harness.arrive(OWNER);
+        assert_eq!(harness.instance().players, [OWNER]);
+    }
+
+    #[test]
+    fn an_answered_jump_in_place_still_holds_off_a_dungeon_entry() {
+        let mut harness = Harness::new();
+        let player = harness.player(OWNER);
+        jump_in_place(&mut harness.world, player).unwrap();
+        harness.world.get_mut::<Entering>(player).unwrap().state = EnterState::Ready;
+        let plan = plan(&harness, FIGHT);
+
+        let refused = enter(&mut harness.world, plan);
+
+        assert_eq!(code_of(refused), Retcode::IN_TRANSFER);
+        assert!(harness.dungeon_scene().is_none());
     }
 
     #[test]
@@ -768,12 +802,15 @@ mod tests {
             rot: None,
         };
         begin_transfer(&mut harness.world, player, teleport, TransferReason::Gm).unwrap();
+        harness.world.get_mut::<Entering>(player).unwrap().state = EnterState::Ready;
 
         let refused = quit(&mut harness.world, player, QuitReason::Client);
 
         assert_eq!(code_of(refused), Retcode::IN_TRANSFER);
         assert_eq!(harness.instance().players, [OWNER]);
 
+        // Back to unanswered, so `arrive` runs the handshake from its first step.
+        harness.world.get_mut::<Entering>(player).unwrap().state = EnterState::Notified;
         harness.arrive(OWNER);
         harness.advance(Duration::from_secs(10));
 

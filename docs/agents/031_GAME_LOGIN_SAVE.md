@@ -747,6 +747,10 @@ stops.
 `PlayerLogoutReq` (`on_notify`): `runtime::defer(world, |cx| leave_world(cx, uid, Logout))`. No
 response; the official handler sends none.
 
+`PlayerForceExitReq` (`on_request`), the 7.2 client's Exit to Login Interface: answered with an
+empty `PlayerForceExitRsp`, then the same deferred `Logout` leave, as official
+`onPlayerForceExitReq` answers and pushes itself a `CLIENT_REQ` `PlayerLogoutReq`.
+
 Kicks: `R.game.{own id}.player.kick` (`KickPlayerNotify { uid, reason }`) is subscribed by
 `LoginService`: an attempt in progress is cancelled and its session closed with the reason; a
 present player gets `world.run(leave_world(Kick(reason)))`. `AccountChangedNotify` with
@@ -1112,9 +1116,10 @@ byte saved is the owning crate's, through 021.
 ## Packets
 
 Handled: `PlayerLoginReq` (by the login driver, not the registry), `PlayerLogoutReq` (`on_notify`),
-`SetPlayerBornDataReq` (`on_notify`, answered with `Outbox::respond`), `PingReq` (`on_request`),
-`PlayerSetLanguageReq` (`on_request`). Sent: `PlayerLoginRsp`, `DoSetPlayerBornDataNotify`,
-`SetPlayerBornDataRsp`, `PingRsp`, `PlayerSetLanguageRsp`, `JoinPlayerFailNotify` (built for 033;
+`PlayerForceExitReq` (`on_request`), `SetPlayerBornDataReq` (`on_notify`, answered with
+`Outbox::respond`), `PingReq` (`on_request`), `PlayerSetLanguageReq` (`on_request`). Sent:
+`PlayerLoginRsp`, `DoSetPlayerBornDataNotify`, `SetPlayerBornDataRsp`, `PingRsp`,
+`PlayerSetLanguageRsp`, `PlayerForceExitRsp`, `JoinPlayerFailNotify` (built for 033;
 `JoinHomeWorldFailNotify` is 075's). Every burst message is sent by its owning crate's hook.
 
 Orderings the client depends on, per receiver: the burst, then `PlayerEnterSceneNotify`, then
@@ -1924,3 +1929,11 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   the metrics ticked, each built under `src/open-shen-game/src/`. The new-account check is ticked in
   `login/INDEX.md` with the intro played through, so the pause-cycle hold is not built. Left open:
   `login/ping.rs`, since the security channel check is still not ported (see 11-18). Docs only.
+- [11-23-2026] (05:42:19) M6 exit run, clause 7: the 7.2 client's Exit to Login Interface sends
+  `PlayerForceExitReq` (22134, mapped in the protocol's v72 overrides), waits about two seconds
+  for an answer, then closes KCP. Official 3.4 `onPlayerForceExitReq` answers
+  `PlayerForceExitRsp` and pushes itself a `CLIENT_REQ` `PlayerLogoutReq`; `save::on_force_exit`
+  answers, then runs the `Logout` leave, so a host's guests go home at once instead of after the
+  reconnect hold. Test against a `todo!()` stub:
+  `a_force_exit_is_answered_then_logs_out_with_client_close`. In-game check added on
+  `save/INDEX.md`, not run.

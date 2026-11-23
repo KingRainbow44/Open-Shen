@@ -68,14 +68,21 @@ pub enum StoreError {
 }
 
 /// Why `AiTrees::load` refused the pack's AI trees.
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Debug, thiserror::Error)]
 pub enum AiError {
-    #[error("AI tree {0} does not parse: {1}")]
-    BadTree(String, String),
+    #[error("AI tree {tree} does not parse: {source}")]
+    BadTree {
+        tree: String,
+        source: serde_json::Error,
+    },
     #[error("AI tree {0} is not in the pack")]
     MissingTree(String),
     #[error("AI tree {0} nests past the official node depth")]
     TooDeep(String),
+    #[error("AI tree {0} inlines past the node limit")]
+    TooLarge(String),
     #[error("AiDecks.json does not parse: {0}")]
-    BadDecks(String),
+    BadDecks(#[source] serde_json::Error),
+    #[error("AiDecks.json names {0}, which is not a deck id")]
+    BadDeckId(String),
 }

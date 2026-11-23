@@ -302,6 +302,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
 - `excel/routine.rs`: 069's `RoutineTypeRow` (its two counts under scrambled keys too),
   `RoutineType` with its 3.4 code, `RoutineDetailRow` and its finish content.
+- `excel/salvage.rs`: 062's `SalvageTables`: Lantern Rite salvage stage rows (the scrambled
+  challenge list read as an alias) and challenge rows, `SalvagePlayType` with its 3.4 code.
 - `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint`, `levelEntityConfig`,
   `specifiedAvatarList`, `maxSpecifiedAvatarNum`, `mpType` (`SceneMpType`) and
   `is_transient_dungeon`, `WorldAreaRow` and

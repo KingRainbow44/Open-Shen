@@ -12,6 +12,7 @@ pub mod progress;
 pub mod proto;
 #[cfg(test)]
 mod testing;
+pub mod unlock;
 mod watchers;
 pub mod week;
 
@@ -49,6 +50,7 @@ fn build(r: &mut Registrar) {
     r.init_world(init);
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_event::<ParentQuestStateChanged>(progress::on_parent_quest);
+    r.on_event::<ParentQuestStateChanged>(unlock::on_parent_quest);
     r.login_notify(login::RANK, login::notify_all);
     r.on_request(deck::on_deck_save);
     r.on_request(deck::on_change_deck_name);
@@ -107,6 +109,9 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
         }
         PlayerEventKind::DailyRefresh { .. } => {
             week::on_daily_refresh(world, event.player, event.uid);
+        }
+        PlayerEventKind::OpenStateChanged { id, value } if *value != 0 => {
+            unlock::on_open_state(world, event.player, event.uid, *id);
         }
         _ => {}
     }
@@ -228,6 +233,17 @@ mod tests {
         let sys = harness.world.get::<GcgDeckSystem>(harness.player).unwrap();
         assert_eq!(sys.current, Some(DeckSlot(1)));
         assert_eq!(sys.decks[&DeckSlot(1)].characters.len(), 2);
+    }
+
+    #[test]
+    fn item_146_before_the_level_opens_adds_no_exp_and_sends_nothing() {
+        let mut harness = Harness::new();
+
+        harness.give(progress::GCG_EXP, 400);
+
+        let progress = harness.world.get::<GcgProgress>(harness.player);
+        assert!(progress.is_none_or(|progress| (progress.level, progress.exp) == (0, 0)));
+        assert!(harness.sent_of::<GCGGrowthLevelNotify>().is_empty());
     }
 
     #[test]

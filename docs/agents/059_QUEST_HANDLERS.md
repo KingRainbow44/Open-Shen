@@ -1085,6 +1085,11 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   request stable command 1776. Neither message has a 7.2 cmd id (7.0 numbered the response 28560):
   client recovery in 009, so a 7.2 client cannot reach the handler yet. Tests: a running parent
   with and without a key, a finished and an unknown parent, the parent proto's key.
+- [x] The video key as text for 7.2: base `video_key_text` on `GetParentQuestVideoKeyRsp` (4) and
+  `ParentQuest` (13), mapped to 7.2 4 and 395 (009), filled by `notify::video_key_text` with the
+  decimal of the u64 key wherever `video_key` is filled, and left empty for no key, as a 0 uint64
+  stays off the wire (agent). The second strings, 7.2 3 and 773, stay unmapped. Tests: the
+  decimal fill, and the text beside the key in the reply and parent proto tests.
 
 ## Open questions
 
@@ -2165,3 +2170,22 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [11-23-2026] (06:26:14) Dropped the stale `ACTIVITY_TRIGGER_FAILED` content row (activity
   trigger id, 062 calls `trigger`); the row kept names the activity id, as the progress notes
   on `DeliveryActivity`'s failed watcher do.
+- [11-23-2026] (06:27:23) Client recovery batch 2 on `fix/proto-v72-client-recovered-ids-2`, static analysis of the 7.2
+  client, report only. 7.2 sends the video key as text: `GetParentQuestVideoKeyRsp`'s string 4
+  (`ParentQuest`'s 395) is the key as a decimal unsigned 64-bit number, string 3 (`ParentQuest`'s
+  773) a second string. The 9768 handler shows a nonzero retcode as an error; otherwise it stores
+  the pair under the parent quest id written as decimal text, each non-empty string replacing the
+  stored one, and the `ParentQuest` copy fills the same store. A cutscene whose config carries no
+  key of its own looks its key text up there, parses string 4 into its key with the unsigned
+  decimal parse and, for videos of type 1 only, also takes string 3. Not mapped: base's
+  `video_key` is a uint64, so carrying the key to 7.2 needs a base string field at 4 (395 in
+  `ParentQuest`), a follow-up for this plan. What string 3 holds was not recovered.
+- [11-23-2026] (06:59:56) The video key goes to 7.2 as text, test-first on
+  `feat/feature-craft-escoffier-and-video-key-text` (task above): the 7.2 client reads
+  `GetParentQuestVideoKeyRsp` string 4 and `ParentQuest` string 395 as the u64 key in decimal, so
+  base gains `video_key_text` on both (orchestrator decision, banked for the human), mapped in v72
+  (009). The 7.2 cmd ids of the request (2974) and reply (9768) were mapped before, so the earlier
+  "cannot reach the handler yet" note no longer holds; the `handlers.rs` in-game check is unblocked
+  and one for the login copy is added on `notify.rs`, both unticked. Server data:
+  `079#parent-quest-video-keys`. Tests seen failing on a `todo!()` stub, then passing; fmt,
+  workspace clippy and the tests of the proto crates, player-quest, resources and the game pass.

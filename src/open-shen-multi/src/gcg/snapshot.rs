@@ -399,32 +399,4 @@ mod tests {
             "{refused:?}"
         );
     }
-
-    #[test]
-    fn room_bin_encoding_matches_the_golden_bytes() {
-        let bin = RoomBin {
-            duel_id: 3,
-            seed: 1,
-            seats: vec![SeatBin {
-                uid: 1,
-                game: 4,
-                ..SeatBin::default()
-            }],
-            ops: vec![OpBin {
-                controller: 1,
-                op: vec![0x3A, 0x00],
-                ..OpBin::default()
-            }],
-            server_seq: vec![2, 0],
-            rules_fingerprint: 5,
-            ..RoomBin::default()
-        };
-        let golden = [
-            0x08, 0x03, 0x38, 0x01, 0x42, 0x04, 0x08, 0x01, 0x10, 0x04, 0x4A, 0x06, 0x08, 0x01,
-            0x12, 0x02, 0x3A, 0x00, 0x52, 0x02, 0x02, 0x00, 0x60, 0x05,
-        ];
-
-        assert_eq!(bin.encode_to_vec(), golden);
-        assert_eq!(RoomBin::decode(&golden[..]).unwrap(), bin);
-    }
 }

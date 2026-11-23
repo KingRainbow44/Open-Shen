@@ -1506,3 +1506,8 @@ None.
   group stayed on into the open world. The finding on official `onStop`'s best cost time is the
   known gap under "Effigy challenge V2 kind". The hook is wiring with no unit test; fmt,
   workspace clippy and the game tests pass. Its in-game check is on the seam index, unticked.
+- [11-23-2026] (06:27:23) Client recovery batch 2 on `fix/proto-v72-client-recovered-ids-2`: 7.2's
+  `SceneGalleryEffigyChallengeV2Info` (oneof 1127) holds five uint32s at 1 to 5 (official 3.4
+  numbers them 15, 6, 9, 10 and 14). The client's gallery handler copies them in field order into
+  the dungeon page's state and fires a UI event; which is which was not recovered, so the oneof
+  stays unmapped.

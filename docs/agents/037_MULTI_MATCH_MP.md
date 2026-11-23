@@ -1005,13 +1005,13 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [ ] Load the dungeon sub type and `MatchNewRuleExcelConfigData` in multi once its fields are
   confirmed on the 7.2 client.
 - [x] `gcg/wire.rs` against 076's first stage types, with golden tests.
-- [ ] `gcg/wire.rs`: rerun the golden tests written with the code against `todo!()` stubs and
+- [x] `gcg/wire.rs`: rerun the golden tests written with the code against `todo!()` stubs and
   watch each fail.
 - [x] `gcg/room.rs` with 076's test catalog: lifecycle tests and implementation.
-- [ ] `gcg/room.rs`: rerun the lifecycle tests written with the code against `todo!()` stubs and
+- [x] `gcg/room.rs`: rerun the lifecycle tests written with the code against `todo!()` stubs and
   watch each fail.
 - [x] `gcg/snapshot.rs`: replay and golden tests against 076's test catalog, and implementation.
-- [ ] `gcg/snapshot.rs`: rerun the replay and golden tests written with the code against
+- [x] `gcg/snapshot.rs`: rerun the replay and golden tests written with the code against
   `todo!()` stubs and watch each fail.
 - [x] `gcg/service.rs`: shard actors, duel id allocation per partition, coalesced snapshot writes,
   restore at start, settle appends in a `JoinSet`, linger and drop; service tests in its
@@ -1221,3 +1221,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   pools or the card game seats, since neither a match unit nor a duel seat stores the login that
   made it; a late offline for an older login can still drop a newer login's unit or seat. Doing
   it needs the epoch on `SyncMatchUnitReq` and the duel requests, so it is left as is.
+- [11-23-2026] (06:53:26) Test-first rerun on `chore/gcg-test-first-reruns`: with every fn above
+  each file's tests stubbed to `todo!()`, all 7 `gcg/wire.rs` and 13 `gcg/room.rs` tests failed,
+  and 7 of 8 `gcg/snapshot.rs` tests. The one that passed pins `RoomBin`'s encoding and calls no
+  `snapshot.rs` fn, so it moved to `proto.rs` next to the other save message goldens.

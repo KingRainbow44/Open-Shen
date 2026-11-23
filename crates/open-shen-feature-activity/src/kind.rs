@@ -27,6 +27,8 @@ pub struct ActivityKind {
     pub on_login: fn(&mut World, Entity, ActivityId),
     /// Official `onDailyRefresh` of an opening record, after the day's refresh.
     pub on_daily_refresh: fn(&mut World, Entity, ActivityId),
+    /// Official `updateAllConds` after a quest, quest var, bundle or reward change, conds first.
+    pub on_conds_rechecked: fn(&mut World, Entity, ActivityId),
     /// Official `GroupBundleFinishEvent` of an opening record, before the refresh.
     pub on_group_bundle_finished: fn(&mut World, Entity, ActivityId, u32),
     /// Official `TakeGeneralRewardEvent` of an opening record: the reward gadget's group and id.
@@ -48,6 +50,7 @@ impl ActivityKind {
             on_settle: |_, _, _| {},
             on_login: |_, _, _| {},
             on_daily_refresh: |_, _, _| {},
+            on_conds_rechecked: |_, _, _| {},
             on_group_bundle_finished: |_, _, _, _| {},
             on_general_reward_taken: |_, _, _, _, _| {},
             cond: |_, _, _, _| None,

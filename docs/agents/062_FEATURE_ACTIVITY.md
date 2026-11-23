@@ -1081,9 +1081,8 @@ Lantern Rite:
   schedule reads 0 again. `on_start` and `on_settle` forget the activity's value; a player
   without the component reads 0.
 - No 7.2 script calls `SetLanternRiteValue`, so in 7.2 the value is always 0.
-- Not built: salvage, projection, fireworks and every Lantern Rite request (stubbed), and the
-  salvage bundles official registers from `SalvageStageData` (the in-game check registers
-  bundle 20104401 by hand with 034's `grouplink`).
+- Not built: projection, fireworks and every Lantern Rite request (stubbed). The salvage
+  stages and their bundles are designed under "Lantern Rite salvage stages".
 
 Vintage presents, state in `ActivityRecord.detail` as `VintageDetailBin` (this crate's
 `save.proto`):
@@ -1261,13 +1260,7 @@ pub(crate) fn stage_map(data: &ResourcePack, detail: &VintageDetailBin, begin: U
   `max_finished_level` (the highest finished `openOrder`), `open_time` (official
   `getBeginTimeByOpenDay` of the stage's `openDay`, as the present stages) and `camp_level_map`
   by `openOrder`, each with `level_id` (the camp id), `stage_id`, `is_open` and `is_finish`.
-- Lantern Rite: not built. Official `tryRegisterSalvageStageBundle` registers a salvage stage's
-  land and sea bundle lists and, once all of them are finished, its carriage, escort and boss
-  challenges' `groupLinkId`, over salvage stage state this crate does not keep: stages opened by
-  the server-only `NEW_ACTIVITY_ACTION_LANV2_OPEN_SALVAGE_STAGE`, challenge unlocks, and the
-  tracking marks official shows on part of the land and sea bundles (whose 7.2 rows carry no
-  `isDefaultShowMark`, so registered alone they would show no mark). It waits on a design of the
-  salvage stages; its in-game checks keep registering by hand with 034's `grouplink`.
+- Lantern Rite: designed under "Lantern Rite salvage stages".
 
 Tests:
 
@@ -1279,6 +1272,106 @@ Tests:
   `finishing_a_camp_opens_and_registers_the_next_one`,
   `a_camp_out_of_turn_or_of_a_closed_stage_is_ignored`,
   `the_detail_lists_every_camp_stage_and_level`.
+
+### Lantern Rite salvage stages (`lantern_rite.rs`, agent, M8 sweep)
+
+Official `LanternRiteActivity`'s salvage half (`initSalvageInfoOnStart`, `openSalvageStage`,
+`tryRegisterSalvageStageBundle`, `onGroupBundleFinishEvent`, `updateSalvageChallengeUnlock`,
+`checkCondIsMeet`, `LanternSalvageStage::toClient`), cut to the stages, their group link bundles
+and the detail. Rows from 017's `salvage` tables (`SalvageStageDataExcelConfigData`,
+`SalvageChallengeDataExcelConfigData`).
+
+7.2 ids, checked in the v72 mapping first: `LanternRiteActivityDetailInfo` reaches the client
+inside `ActivityInfo` (7.2 field 365), with `stage_info_list` (field 2) and the
+`SalvageStageInfo`, `SalvageChallengeInfo`, `SalvageBundleChallengeInfo` and
+`SalvageScoreChallengeInfo` messages. `UpdateSalvageBundleMarkReq` and its response have no 7.2
+command id, so official `clientRequestUpdateSalvageBundleMark` is unreachable and stays stubbed.
+
+```rust
+// lantern_rite.rs, beside the Lua-use value
+pub(crate) const KIND: ActivityKind = ActivityKind {
+    on_start,                       // forget the Lua-use value, open due stages
+    on_settle: forget,
+    on_login,                       // open due stages, no info sent, as the vintage kind
+    on_daily_refresh: open_and_send,
+    on_conds_rechecked: open_and_send,
+    on_group_bundle_finished: on_bundle_finished,
+    cond,                           // NEW_ACTIVITY_COND_FINISH_SALVAGE_STAGE
+    detail,
+    ..ActivityKind::base(NewActivityType::SeaLamp24)
+};
+
+// kind.rs: a new hook, a no-op in `base`
+/// Official `updateAllConds` after a quest, quest var, bundle or reward change, conds first.
+pub on_conds_rechecked: fn(&mut World, Entity, ActivityId),
+```
+
+`lifecycle.rs`'s `recheck` (quest state, quest global var, bundle finish, general reward take)
+runs each opening record's `on_conds_rechecked` after `update_conds`.
+
+State in `ActivityRecord.detail` as `LanternRiteDetailBin` (this crate's `save.proto`):
+
+```proto
+message LanternRiteDetailBin {
+  repeated uint32 open_salvage_stages = 1;       // ascending stage id
+  repeated uint32 finished_salvage_bundles = 2;  // ascending; land and sea, stage open
+}
+```
+
+- Stages: one per `SalvageStageDataExcelConfigData` row. Each holds a land bundle challenge (if
+  `landGroupLinkList` is not empty), a sea one (if `seaGroupLinkList` is not empty) and one
+  challenge per `salvageChallengeIdList` id (7.2 key `BNEMHKEDABE`), by its row's `playType`:
+  `CARRIAGE` and `ESCORT` are score challenges, `BOSS` a boss challenge. Official's challenge
+  map is ordered by play type (`LAND` 1, `SEA` 2, `CARRIAGE` 3, `ESCORT` 4, `BOSS` 5), list order
+  within a type; registration and the detail follow that order.
+- A stage is finished once every bundle of its land and sea lists is in
+  `finished_salvage_bundles` (official `updateSalvageChallengeUnlock`, which checks only those
+  two). Derived, not stored: official sets `is_finished` lazily on the next bundle finish or
+  `FINISH_SALVAGE_STAGE` check and never clears it, so the two agree; a stage with no land or sea
+  bundle (7.2 stage 3) reads finished, as official's first check makes it.
+- Unlocks, derived: land, sea and boss challenges are unlocked from the start; score challenges
+  once their stage is finished (official unlocks every challenge of the stage then).
+- Opening (agent pick, standing in for the server-only exec
+  `NEW_ACTIVITY_ACTION_LANV2_OPEN_SALVAGE_STAGE`, `079#activity-schedules-and-conditions`): a stage
+  not yet open opens once its row's `unlockCondId` cond row holds, evaluated directly with
+  `eval_group` (7.2's `condGroupId` 201001 names a cond group, so the base never evaluates 2010402
+  to 2010404 itself). In 7.2: stage 1 on quest 4003912 finished, stage 2 from day 3 with stage 1
+  finished, stage 3 from day 7 with stage 2 finished, each before day 19. A stage whose cond row is
+  missing never opens. Checked at `on_start`, `on_login`, `on_daily_refresh` and
+  `on_conds_rechecked`; the last two send the record's `ActivityInfoNotify` when a stage opened
+  (official `notifyClientData`).
+- Registering a stage (official `tryRegisterSalvageStageBundle`, at open and at its finish):
+  every land, then sea bundle, then each unlocked challenge's `groupLinkId`, through
+  `group_bundle::register`, which skips a bundle held or finished under the activity.
+- `on_bundle_finished`, official `onGroupBundleFinishEvent`: a bundle of no stage's land or sea
+  list, of a stage not open, or already recorded is ignored (logged). Otherwise it is recorded;
+  when that finishes the stage, the stage registers again (its score challenges now unlocked);
+  the record's info is sent. The recheck after the hook moves the conds and opens the next stage
+  when its cond now holds.
+- `cond`: `FINISH_SALVAGE_STAGE` with param 0 a stage id reads that stage's finish; a stage
+  without a row, or no param, reads false.
+- `detail`, official `LanternRiteActivity::toClient`'s salvage half: every stage by id with
+  `stage_id`, `is_open` and its challenges: `challenge_type` (the play type's code),
+  `is_unlock`, then `bundle_info` (the stage's land or sea bundles in
+  `finished_salvage_bundles`, ascending), `score_challenge_info` (the challenge id, `max_score`
+  0) or `boss_challenge_id`. `projection_info` and `fireworks_info` go empty, as official always
+  sets them. `is_content_closed` false.
+- Not built: the tracking marks (`updateSalveBundleTrackingMark`, the nearest land or sea bundle's
+  mark shown from the player's position and the bundle's hint group, through 069's
+  `set_mark_shown`; 7.2's land and sea rows carry no `isDefaultShowMark`, so those bundles show no
+  mark), the score challenges' galleries and `max_score` (`onGallerySalvage*SettleEvent`), the
+  boss dungeon, vehicles, `closeContent` and its unregistering (server-only exec), projection,
+  fireworks and the skin reward.
+
+Tests (`lantern_rite.rs`, against a three-stage fixture):
+`a_salvage_stage_opens_once_its_unlock_cond_holds_with_its_bundles_registered`,
+`finishing_a_stages_land_and_sea_bundles_registers_its_challenges_and_opens_the_next`,
+`a_bundle_of_a_closed_stage_or_finished_twice_is_ignored`,
+`the_detail_lists_every_salvage_stage_with_its_challenges`. 017: `salvage.rs`'s
+`the_7_2_salvage_rows_read_their_scrambled_challenge_list`, and the real pack's rows.
+
+In-game, on `crates/open-shen-feature-activity/INDEX.md`: with a 2010 entry begun within the
+last 18 days, finishing quest 4003912 registers stage 1's land and sea bundles.
 
 ### Fungus fighter (`fungus_fighter.rs`, agent, 053 batch 16)
 
@@ -2201,7 +2294,8 @@ entry, set through admin):
   excel (official `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE` and per-kind classes), and the
   `GROUP_BUNDLE_FINISHED` cond reading 069's finished sets through the game seam, as designed
   under "Group link bundles"; luminance and vintage camps register theirs; tests first.
-  - [ ] Lantern Rite's salvage bundles, with a design of its salvage stages.
+  - [x] Lantern Rite's salvage bundles, as designed under "Lantern Rite salvage stages"; 017's
+    salvage rows; tests first.
 - [ ] The roguelike dungeon and rogue diary kinds, as described under "Roguelike dungeon and
   rogue diary": the first waits on `079#roguelike-dungeon-weights`, the second on the 7.2
   command ids of its start requests and its round room pool fields.
@@ -2506,3 +2600,21 @@ None.
   --check` and workspace clippy with `-D warnings` pass; tests of resources (with the 7.2 pack),
   player-core, player-quest, feature-activity and game with all features pass, the save schema lock
   tests among them. In-game check recorded on 059's `content/activity.rs`, not run.
+- [11-23-2026] (06:27:23) Client recovery batch 2 on `fix/proto-v72-client-recovered-ids-2`: `CharAmusementSettleNotify`'s
+  7.2 cmd id was not recovered. The 7.2 settle handler matches the 7.1 one's shape (two bools and
+  a uint32 copied into the result page) but is reached only through a registered callback, and no
+  7.2 command class has both its field layout and the dump's numbering (`is_succ` 1,
+  `is_new_record` 2, `finish_time` 3). Still not built.
+- [11-23-2026] (07:01:31) Designed "Lantern Rite salvage stages" on
+  `feat/feature-activity-lantern-salvage` and written without compiling: `lantern_rite.rs`'s
+  stages over `LanternRiteDetailBin`, the `on_conds_rechecked` kind hook, 017's salvage rows.
+  Agent pick: a stage opens once its row's `unlockCondId` cond holds, standing in for official's
+  server-only exec. 7.2 ids checked: the detail reaches the client, `UpdateSalvageBundleMarkReq`
+  has no 7.2 command id and stays stubbed. Not built: tracking marks, the challenge galleries and
+  their scores, the boss dungeon, vehicles and `closeContent`. Box unticked until the gate passes;
+  in-game check recorded, not run.
+- [11-23-2026] (07:41:00) Lantern Rite salvage gate, after merging main: the six `lantern_rite`
+  tests and 017's bundle lookup seen failing against `todo!()` stubs first; `cargo fmt --all
+  --check` and workspace clippy with `-D warnings` pass; tests of resources (with the 7.2 pack),
+  feature-activity, player-quest and game with all features pass, the save schema lock re-blessed
+  through its test. Box ticked; in-game check not run.

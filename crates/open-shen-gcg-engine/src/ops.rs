@@ -571,19 +571,19 @@ impl Duel {
 
     fn tune(&mut self, who: Controller, card: CardGuid, die: u32) -> Result<(), OpError> {
         self.check_hand_cards(who, &[card])?;
-        let field = &self.fields[who.index()];
-        let face = *field
+        // Official `reboot` checks only the index: an Omni or own-element die is taken too.
+        if self.fields[who.index()]
             .dice
             .faces()
             .get(die as usize)
-            .ok_or(OpError::BadDie(die))?;
+            .is_none()
+        {
+            return Err(OpError::BadDie(die));
+        }
         let element = self
             .active(who)
             .and_then(|active| self.character_element(active))
             .ok_or(OpError::BadTarget)?;
-        if face == DieFace::Omni || face == DieFace::Of(element) {
-            return Err(OpError::BadDie(die));
-        }
 
         self.open_pack(ActionKind::Reboot, Some(who));
         let field = &mut self.fields[who.index()];
@@ -780,9 +780,9 @@ mod tests {
                 Controller::A,
                 Operation::Tune {
                     card: event,
-                    die: 0,
+                    die: 5,
                 },
-                OpError::BadDie(0),
+                OpError::BadDie(5),
             ),
         ];
 
@@ -989,13 +989,14 @@ mod tests {
         assert_eq!(duel.card(card).unwrap().zone, Zone::Removed);
         assert_eq!(packs[0].action, ActionKind::Reboot);
         assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
-        let again = Operation::Tune {
+        let omni = Operation::Tune {
             card: duel.field(Controller::A).hand[0],
-            die: 1,
+            die: 0,
         };
+        duel.apply(&catalog, Controller::A, omni, T0).unwrap();
         assert_eq!(
-            duel.apply(&catalog, Controller::A, again, T0),
-            Err(OpError::BadDie(1))
+            duel.field(Controller::A).dice.faces(),
+            [DieFace::Of(Element::Cryo); 3]
         );
     }
 

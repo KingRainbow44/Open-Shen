@@ -38,6 +38,7 @@ pub(crate) mod region_search;
 pub(crate) mod rename;
 pub(crate) mod reward;
 pub(crate) mod routine;
+pub(crate) mod salvage;
 pub(crate) mod scene;
 pub(crate) mod shop;
 pub(crate) mod talk;
