@@ -8,6 +8,9 @@ use tracing::warn;
 
 use crate::model::{BusinessType, ChallengeId, GameId, GcgCardId, GcgChallenges, GcgProgress};
 
+/// A `condList` entry: `[level, count]`, the level's finished challenges needed.
+pub(crate) const FINISH_LEVEL_CHALLENGE: &str = "FINISH_LEVEL_CHALLENGE";
+
 /// Multi's `GcgSettle` offline op, as plain values.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settle {
@@ -147,17 +150,29 @@ pub fn unfinished_rewards(
         .collect()
 }
 
-/// `condList`: `GCG_LEVEL` is checked; any other condition type keeps the level locked.
-pub fn is_unlocked(row: &GcgGameRewardRow, progress: &GcgProgress) -> bool {
-    row.cond_list
-        .iter()
-        .all(|cond| match cond.cond_type.as_str() {
-            "GCG_LEVEL" => progress.level >= cond.param_list.first().copied().unwrap_or(0),
-            other => {
-                warn!("level {} stays locked: no check for {other}", row.level_id);
+/// Official `isLevelCanStart` over `condList`; any other condition type keeps the level locked.
+pub fn is_unlocked(row: &GcgGameRewardRow, progress: &GcgProgress, ch: &GcgChallenges) -> bool {
+    row.cond_list.iter().all(
+        |cond| match (cond.cond_type.as_str(), cond.param_list.as_slice()) {
+            ("GCG_LEVEL", [level, ..]) => progress.level >= *level,
+            (FINISH_LEVEL_CHALLENGE, [level, count, ..]) => {
+                finished_count(ch, GameId(*level)) >= *count
+            }
+            (other, params) => {
+                warn!(
+                    "level {} stays locked: no check for {other} {params:?}",
+                    row.level_id
+                );
                 false
             }
-        })
+        },
+    )
+}
+
+fn finished_count(ch: &GcgChallenges, level: GameId) -> u32 {
+    let finished = ch.finished.get(&level).map_or(0, BTreeSet::len);
+
+    u32::try_from(finished).unwrap_or(u32::MAX)
 }
 
 #[cfg(test)]
@@ -335,17 +350,40 @@ mod tests {
             ..GcgGameRewardRow::default()
         };
         let other = GcgGameRewardRow {
-            cond_list: vec![cond("FINISH_LEVEL_CHALLENGE", 1)],
+            cond_list: vec![cond("GCG_LEVEL_UNKNOWN", 1)],
             ..GcgGameRewardRow::default()
         };
         let at = |level| GcgProgress {
             level,
             ..GcgProgress::default()
         };
+        let ch = GcgChallenges::default();
 
-        assert!(!is_unlocked(&gated, &at(1)));
-        assert!(is_unlocked(&gated, &at(2)));
-        assert!(!is_unlocked(&other, &at(10)));
-        assert!(is_unlocked(&GcgGameRewardRow::default(), &at(0)));
+        assert!(!is_unlocked(&gated, &at(1), &ch));
+        assert!(is_unlocked(&gated, &at(2), &ch));
+        assert!(!is_unlocked(&other, &at(10), &ch));
+        assert!(is_unlocked(&GcgGameRewardRow::default(), &at(0), &ch));
+    }
+
+    #[test]
+    fn a_finish_level_challenge_cond_counts_the_named_levels_finished_challenges() {
+        let hard = GcgGameRewardRow {
+            cond_list: vec![GcgLevelCond {
+                cond_type: FINISH_LEVEL_CHALLENGE.into(),
+                param_list: vec![220101, 2],
+            }],
+            ..GcgGameRewardRow::default()
+        };
+        let mut ch = GcgChallenges::default();
+        let progress = GcgProgress::default();
+
+        ch.finished
+            .insert(GameId(220101), BTreeSet::from([ChallengeId(1)]));
+        assert!(!is_unlocked(&hard, &progress, &ch));
+        ch.finished.insert(
+            GameId(220101),
+            BTreeSet::from([ChallengeId(1), ChallengeId(2)]),
+        );
+        assert!(is_unlocked(&hard, &progress, &ch));
     }
 }

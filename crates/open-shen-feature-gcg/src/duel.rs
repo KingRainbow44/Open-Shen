@@ -27,7 +27,7 @@ use crate::model::{
     BusinessType, GameId, GcgActiveDuel, GcgChallenges, GcgDeck, GcgDeckSystem, GcgDuelLink,
     GcgProgress, GcgTavern, LinkState, StartRequest,
 };
-use crate::watchers;
+use crate::{unlock, watchers};
 
 /// The first `CONST_VALUE_GCG_DUNGEON_ID` entry, which 3.4 loaded for every duel.
 pub const DUEL_DUNGEON: DungeonId = DungeonId(2162);
@@ -110,6 +110,7 @@ pub fn business_of(level_type: GCGLevelType) -> Option<BusinessType> {
 pub struct StartView<'a> {
     pub sys: &'a GcgDeckSystem,
     pub progress: &'a GcgProgress,
+    pub challenges: &'a GcgChallenges,
     pub in_duel: bool,
 }
 
@@ -128,7 +129,7 @@ pub fn plan_start(
     let game = tables.games.get(level_id.0);
     let game = game.ok_or(StartError::UnknownLevel(level_id))?;
     let rewards = tables.game_rewards.get(level_id.0);
-    if rewards.is_some_and(|row| !challenge::is_unlocked(row, view.progress)) {
+    if rewards.is_some_and(|row| !challenge::is_unlocked(row, view.progress, view.challenges)) {
         return Err(StartError::Locked(level_id));
     }
     let deck = deck::duel_deck(view.sys, game, tables, limits)?;
@@ -210,10 +211,12 @@ fn start_duel(world: &mut World, ctx: &HandlerCtx, start: StartRequest) {
     let player = world.entity(ctx.player);
     let sys = player.get::<GcgDeckSystem>().cloned().unwrap_or_default();
     let progress = player.get::<GcgProgress>().cloned().unwrap_or_default();
+    let challenges = player.get::<GcgChallenges>().cloned().unwrap_or_default();
     let profile = player.get::<Profile>().map(DuelProfile::of);
     let view = StartView {
         sys: &sys,
         progress: &progress,
+        challenges: &challenges,
         in_duel: player.contains::<GcgActiveDuel>() || player.contains::<GcgDuelLink>(),
     };
     let level_id = start.level_id();
@@ -525,6 +528,9 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
     if ends_active {
         end_duel(world, player, uid, settle, &result, &rewarded);
     }
+    if settle.is_win {
+        unlock::on_win(world, player, uid, settle.game_id);
+    }
     watchers::report_settle(world, player, settle);
 }
 
@@ -694,6 +700,7 @@ mod tests {
             let view = StartView {
                 sys,
                 progress: &progress,
+                challenges: &GcgChallenges::default(),
                 in_duel: false,
             };
             plan_start(&view, world, GameId(level), &start_tables(), &limits())
@@ -720,6 +727,7 @@ mod tests {
         let view = StartView {
             sys: &owner(),
             progress: &GcgProgress::default(),
+            challenges: &GcgChallenges::default(),
             in_duel: true,
         };
         let pve = GCGLevelType::PVE;
@@ -735,6 +743,7 @@ mod tests {
         let view = StartView {
             sys: &owner(),
             progress: &GcgProgress::default(),
+            challenges: &GcgChallenges::default(),
             in_duel: true,
         };
         let world = GCGLevelType::WORLD;
@@ -758,6 +767,7 @@ mod tests {
         let view = StartView {
             sys: &sys,
             progress: &GcgProgress::default(),
+            challenges: &GcgChallenges::default(),
             in_duel: false,
         };
         let kinds = [

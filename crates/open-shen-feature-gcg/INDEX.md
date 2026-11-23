@@ -15,10 +15,13 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `proto/schema.lock`.
 - `src/challenge.rs`: `Settle` and `DuelStats` (multi's settle as plain values), challenge
   judgement against the settle's counters, `settle` (a win finishes each challenge once and
-  returns its reward), `unfinished_rewards` (the rewards of a level's challenges not yet done),
-  `is_unlocked` over a level's `condList` (`GCG_LEVEL` only).
+  returns its reward; proficiency as official, a level kind only on its first win and never with
+  a fixed deck), `unfinished_rewards` (the rewards of a level's challenges not yet done),
+  `is_unlocked` over a level's `condList` (`GCG_LEVEL`, `FINISH_LEVEL_CHALLENGE`).
   - [ ] **In-game:** after a win, open the challenge list; the level's challenges show as done and
     stay done after a relog.
+  - [ ] **In-game:** win the same world NPC duel twice; the deck's character cards gain one
+    proficiency after the first win and none after the second.
 - `src/deck.rs`: `DeckLimits`, `is_valid`, `check_save`, `check_rename` (the rename cooldown),
   the initial deck, `try_unlock_slots`, `duel_deck` (a game's fixed deck or the valid current
   deck, dressed in the current deck's back, field and faces), `GCGDSDeckSaveReq` (refused before
@@ -45,10 +48,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   An ask or back with no duel is refused at once; every other back is forwarded, since 7.2's
   `is_back` is unmapped. A forwarded ask is answered by multi's reply, a forwarded back by none
   yet (`on_back_reply` sets state).
-  - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id (834) and
-    `GCGSettleNotify` has a 7.2 command id, start a world NPC duel; the start screen shows both
-    players, the duel table loads, and a win shows the settle screen with the challenge rewards
-    in the bag afterwards.
+  - [ ] **In-game:** once `GCGSettleNotify`'s challenge lists and `game_id` have 7.2 numbers,
+    start a world NPC duel; the start screen shows both players, the duel table loads, and a win
+    shows the settle screen with the newly finished challenges and their rewards, in the bag
+    afterwards.
   - [ ] **In-game:** once `GCGBackToDuelReq.is_back` has a 7.2 number, leave a running duel by
     relogging, then decline the prompt to go back; the client closes the prompt and stays in the
     world, and a new duel can be started.
@@ -72,8 +75,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** use a platinum card face item, then relog; the collection lists the
     platinum face as unlocked for its card.
 - `src/lib.rs`: `PLUGIN`, the deck system's open state (3304) with the initial deck it grants
-  (reported to the card watchers), the level's (3300) with level 1, the deck slot unlocks, and a
-  finished level lock quest letting the held level go up.
+  (reported to the card watchers), the level's (3300) with level 1, the deck slot unlocks, a
+  finished level lock quest letting the held level go up, and the world challenge and boss
+  unlock triggers.
 - `src/login.rs`: The login burst at rank 6800, after the open checks and slot unlocks: basic,
   level challenge, deck system, tavern, and the brief of an active duel.
   - [ ] **In-game:** log in fresh and watch the data burst; the collection, level and challenge
@@ -83,13 +87,16 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `GcgActiveDuel`, the runtime `GcgDuelLink` with its `StartRequest`, `BusinessType` and its proto
   number.
 - `src/persist.rs`: The five `feature-gcg/*` save parts with a golden test.
-- `src/progress.rs`: Official `addExp` through the level table: exp capped at what the max level
-  needs, a `GCGLevelLock` row holding its level until its main quest is finished and raising
+- `src/progress.rs`: Official `addExp` through the level table: none before the level's open
+  state (3300) or at the max level, where no notify is sent either; exp capped at what the max
+  level needs, a `GCGLevelLock` row holding its level until its main quest is finished and raising
   `GcgExpOverflowed` on reaching or filling it; a lock whose main's first step has no accept
   data is skipped (`held_locks`, logged once at start); `is_exp_overflow` (`exp_overflow` for the quest
   cond), exp from item 146, `GCGGrowthLevelNotify`, the `CondKind::GcgLevel` evaluator.
   - [ ] **In-game:** win a duel whose challenge reward carries Invokation exp; the level screen's
     exp bar rises by the reward's amount.
+  - [ ] **In-game:** at the max Invokation level, win a duel whose reward carries Invokation exp;
+    the level screen is unchanged and no level-up animation plays.
   - [ ] **In-game:** on a pack without accept data for 70666's first step, gain Invokation exp
     past level 2's bar; the level goes up to 3 as before the lock rows, and the server log names
     the skipped locks once at start.
@@ -101,11 +108,23 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/testing.rs`: Test-only `Harness`: one restored player over a hand-built card game pack,
   `CreateDuel`, `LeaveDungeon` and `BackToDuel` captured.
+- `src/unlock.rs`: Official `tryUnlockWorldChallenge`, `tryUnlockBossChallenge` and
+  `tryUnlockBossLevel` over the world and boss level rows' `unlockCond` (`NONE`, `LEVEL`,
+  `QUEST`) and the levels' `condList`: run at login, on a level-up, when 3307 or 3306 opens, when
+  an unlock quest finishes, and after a win of a level a `FINISH_LEVEL_CHALLENGE` names;
+  `GCGBossChallengeUpdateNotify` mid-session (world unlocks have no notify command).
+  - [ ] **In-game:** with the world challenge state (3307) open, log in; the world NPCs whose
+    duels need no quest offer them, and a `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM` watcher counts the
+    finished challenges of their levels after the next world duel win.
+  - [ ] **In-game:** with the boss challenge state (3306) open, reach Invokation level 3; the boss
+    challenge list shows the first boss with its normal level, without a relog.
+  - [ ] **In-game:** at Invokation level 7, finish three challenges of a boss's normal level, then
+    win it again; the boss's hard level opens and `GCG_FINISH_HARD_BOSS_CHALLENGE` moves.
 - `src/watchers.rs`: The card game's leaf watchers: refreshes recounting owned cards, golden
   faces, proficient characters, valid decks, world challenge stars, hard character and boss
   levels, the reports from items, decks, proficiency and the settle, and the settle's
   `GcgLevelSettle` quest trigger. Coin, week challenge and challenge progress watchers are not
-  raised.
+  raised; the hard character count stays 0, since nothing unlocks tavern characters yet.
   - [ ] **In-game:** `give` a character card item with a `GCG_OBTAIN_CHARACTER_CARD` watcher
     open; it moves.
   - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id (834), win and

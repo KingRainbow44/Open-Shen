@@ -16,6 +16,7 @@ use tracing::{debug, info};
 
 use crate::LEVEL_OPEN_STATE;
 use crate::model::GcgProgress;
+use crate::unlock;
 
 /// Invokation exp, a virtual item player-core reports but never stores.
 pub const GCG_EXP: ItemId = ItemId(146);
@@ -199,7 +200,7 @@ pub(crate) fn gain_exp(world: &mut World, player: Entity, uid: Uid, exp: u32) {
         .get::<GcgProgress>(player)
         .cloned()
         .unwrap_or_default();
-    let passed = |main| lock_quest_finished(world, player, main);
+    let passed = |main| parent_finished(world, player, main);
     let growth = Growth {
         levels: &data.gcg().levels,
         locks: &world.resource::<LevelLocks>().0,
@@ -232,7 +233,7 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
         return;
     };
 
-    let passed = |main| lock_quest_finished(world, player, main);
+    let passed = |main| parent_finished(world, player, main);
     let growth = Growth {
         levels: &data.gcg().levels,
         locks,
@@ -249,7 +250,7 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
 }
 
 /// Official `isParentQuestOnceFinished`.
-fn lock_quest_finished(world: &World, player: Entity, main: MainQuestId) -> bool {
+pub(crate) fn parent_finished(world: &World, player: Entity, main: MainQuestId) -> bool {
     parent_state(world, player, main) == Some(ParentQuestState::Finished)
 }
 
@@ -281,11 +282,12 @@ pub(crate) fn on_level_opened(world: &mut World, player: Entity, uid: Uid) {
     send(world, Recipient::Player(uid), basic_notify(&progress));
 }
 
-/// Official `GCGBasic::onLevelUp`: the deck slots, then the open states gated on the level.
+/// Official `GCGBasic::onLevelUp`: deck slots, world challenges and bosses, gated open states.
 fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
     if crate::unlock_slots(world, player) {
         crate::send_deck_data(world, player, uid);
     }
+    unlock::on_level_up(world, player, uid);
     open_state::recheck(world, player, CondKind::GcgLevel);
 }
 

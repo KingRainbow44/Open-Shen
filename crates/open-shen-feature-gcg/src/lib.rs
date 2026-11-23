@@ -12,6 +12,7 @@ pub mod progress;
 pub mod proto;
 #[cfg(test)]
 mod testing;
+pub mod unlock;
 mod watchers;
 
 use open_shen_ecs::prelude::*;
@@ -48,6 +49,7 @@ fn build(r: &mut Registrar) {
     r.init_world(init);
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_event::<ParentQuestStateChanged>(progress::on_parent_quest);
+    r.on_event::<ParentQuestStateChanged>(unlock::on_parent_quest);
     r.login_notify(login::RANK, login::notify_all);
     r.on_request(deck::on_deck_save);
     r.on_request(deck::on_change_deck_name);
@@ -98,6 +100,9 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
             if *id == LEVEL_OPEN_STATE && *value != 0 =>
         {
             on_level_state_opened(world, event.player, event.uid);
+        }
+        PlayerEventKind::OpenStateChanged { id, value } if *value != 0 => {
+            unlock::on_open_state(world, event.player, event.uid, *id);
         }
         _ => {}
     }
