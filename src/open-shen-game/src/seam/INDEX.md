@@ -236,7 +236,13 @@ and info hooks, and the moderation callout.
   notify on a player's first home scene of the world (the owner's home open state and
   `OwnerFacts` applied first) and after a room change. `OwnerFacts`, `owner_facts` and
   `apply_owner_facts`: unlocks, friend option and nickname, and for a home without a realm the
-  owner's current realm (else the first) at its trust rank, from the default save.
+  owner's current realm (else the first) at its trust rank, from the default save. After a
+  successful save or realm change, `LayoutSaved` queues behind 052's facts and calls 075's
+  `snapshot::on_layout`; the owner's first home scene reports 075's `self_home_entered`, and each
+  entry into a room of the player's own home its `own_room_entered`.
+  - [ ] **In-game:** in your realm, place a companion and save, then change the realm layout
+    from the Tubby menu; achievement 81079 (`HOME_AVATAR_IN_COUNT`) completes on the save, and
+    the change is answered with the new realm loading.
   - [ ] **In-game:** with A's home set to "allow friends directly", A enters A's realm once and
     leaves, then within ten minutes friend B visits it with A offline; B's client names the
     realm after A's nickname, not a blank owner.
