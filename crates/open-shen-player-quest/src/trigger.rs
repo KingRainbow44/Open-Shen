@@ -99,6 +99,11 @@ pub enum QuestTrigger {
     },
     /// Official `AranaraCollectionStateChangeEvent`; only accept checks hear it.
     AranaraState,
+    /// Official `FinishTowerLevelEvent`, to the player who passed it; the floor's 1-based index.
+    FinishTowerLevel {
+        floor_index: u32,
+        level_index: u32,
+    },
 }
 
 /// Official scene types of `triggerEnterSceneEvent`, as seen by the entering player.
