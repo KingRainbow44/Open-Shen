@@ -35,7 +35,7 @@ use super::txn::{Rejected, transact};
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_event(entered_home_scene);
-    r.on_event(entered_own_room);
+    r.on_event(entered_home_room);
     r.on_event(layout_saved);
     r.on_request(on_update_arrangement);
     r.on_request(on_change_module);
@@ -90,15 +90,15 @@ fn entered_home_scene(world: &mut World, event: &EnteredScene) {
     }
 }
 
-/// Official `triggerEnterSceneEvent`: each entry into a room of the player's own home.
-fn entered_own_room(world: &mut World, event: &EnteredScene) {
-    if event.kind != SceneKind::HomeRoom || event.owner_uid != event.uid {
+/// Official `triggerEnterSceneEvent`: each entry into any home's room, a friend's included.
+fn entered_home_room(world: &mut World, event: &EnteredScene) {
+    if event.kind != SceneKind::HomeRoom {
         return;
     }
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
-    watchers::own_room_entered(world, player);
+    watchers::home_room_entered(world, player);
 }
 
 /// Emitted after 052 applied a save or a realm change, so it queues behind 052's facts.

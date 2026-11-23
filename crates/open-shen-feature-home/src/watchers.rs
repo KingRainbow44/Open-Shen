@@ -126,8 +126,8 @@ pub fn self_home_entered(world: &mut World, player: Entity) {
     report_with(world, player, T::EnterSelfHome, &1, add);
 }
 
-/// Official `HomeEnterHomeRoomWatcher`; 032 calls it on each entry into an own home's room.
-pub fn own_room_entered(world: &mut World, player: Entity) {
+/// Official `HomeEnterHomeRoomWatcher`; 032 calls it on each entry into any home's room.
+pub fn home_room_entered(world: &mut World, player: Entity) {
     report_with(world, player, T::HomeEnterRoom, &1, add);
 }
 
