@@ -19,6 +19,8 @@ and info hooks, and the moderation callout.
     page lists Starfell Lake (codex 70100001), still after a relog.
 - `activity.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
   so operator-scheduled activities open; left to gacha's or shop's glue when either is built in.
+  With world-gadget, world-gadget's `GeneralRewardTaken` to feature-activity's
+  `on_general_reward_taken`.
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` (point 0, as official) and
   `ChannellerSlabEnterLoopDungeonReq`: feature-activity's start checks (the slab request also
@@ -348,7 +350,12 @@ and info hooks, and the moderation callout.
   `reachable`, `blossom_chest::plan`, `check_cost` (any refusal `RESIN_NOT_ENOUGH`, as official),
   the drop rolled once (twice for condensed resin), `FAIL` on an empty roll, `check_loose`, then
   `pay`, `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
-  `GADGET_NOT_INTERACTIVE`.
+  `GADGET_NOT_INTERACTIVE`. A general reward gadget takes world-gadget's `reward` path
+  (`GENERAL_REWARD`): `reachable`, `reward::plan`, `check_cost` (any refusal
+  `RESIN_NOT_ENOUGH`), then under `TAKE_GENERAL_REWARD` the reward id's items through
+  `check_grant` and `grant`, or the `drop_id` rolls to the bag when auto-picked and they fit,
+  else dropped at the gadget like a chest's, and each `drop_map` drop dropped there; then `pay`
+  and `reward::apply`.
   - [ ] **In-game:** with a full team, pick up an energy particle a monster dropped; the on-field
     avatar's burst bar rises more than the off-field ones, and the particle is not in the bag.
   - [ ] **In-game:** on the 7.2.0 pack (drop and reliquary weight overlays seeded), open a

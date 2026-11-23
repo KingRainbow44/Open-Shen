@@ -11,14 +11,15 @@ use open_shen_proto::game::{
     ActionReasonType, DropHintNotify, GadgetInteractReq, GadgetInteractRsp, InteractType,
     ResinCostType, Retcode,
 };
-use open_shen_resources::{ResourcePack, drop};
-use open_shen_types::{EntityId, ItemCount, ItemId, Uid, Vec3};
+use open_shen_resources::{ResourcePack, drop, reward};
+use open_shen_types::{DropId, EntityId, ItemCount, ItemId, RewardId, Uid, Vec3};
 use open_shen_world_combat::use_energy_item;
 use open_shen_world_dungeon::statue;
 use open_shen_world_gadget::chest::Chest;
 use open_shen_world_gadget::interact::{
     self, InteractKind, InteractOp, InteractPlan, InteractReward, ItemLimit,
 };
+use open_shen_world_gadget::reward::{self as general_reward, GeneralRewardPlan};
 use open_shen_world_gadget::trifle::{
     self, DropConfig, Landed, Landing, Trifle, bag_items, drop_origin, landing, split_drops,
 };
@@ -31,6 +32,7 @@ use tracing::{debug, warn};
 const COST_REASON: ActionReasonType = ActionReasonType::GADGET_INTERACT;
 const STATUE_REASON: ActionReasonType = ActionReasonType::DUNGEON_STATUE_DROP;
 const BLOSSOM_REASON: ActionReasonType = ActionReasonType::OPEN_BLOSSOM_CHEST;
+const GENERAL_REWARD_REASON: ActionReasonType = ActionReasonType::TAKE_GENERAL_REWARD;
 
 /// Official 3.4's LunaRite and Treasure Seelie coins, virtual items `classify` refuses.
 const ACTIVITY_COINS: [ItemId; 2] = [ItemId(131), ItemId(145)];
@@ -78,6 +80,28 @@ fn gadget_interact(
                 (
                     claimed.err().unwrap_or(Retcode::SUCC),
                     InteractType::OPEN_CHEST,
+                )
+            }
+            Err(retcode) => (retcode, InteractType::NONE),
+        };
+        return GadgetInteractRsp {
+            gadget_entity_id: req.gadget_entity_id,
+            interact_type,
+            gadget_id: req.gadget_id,
+            retcode: retcode.0,
+            op_type: req.op_type,
+            ..GadgetInteractRsp::default()
+        };
+    }
+
+    if let Some(gadget) = general_reward_at(world, ctx.player, id) {
+        interact::record_distance(world, ctx.player, id);
+        let (retcode, interact_type) = match interact::reachable(world, ctx.player, id) {
+            Ok(_) => {
+                let taken = take_general_reward(world, ctx.player, gadget, op, req.resin_cost_type);
+                (
+                    taken.err().unwrap_or(Retcode::SUCC),
+                    InteractType::GENERAL_REWARD,
                 )
             }
             Err(retcode) => (retcode, InteractType::NONE),
@@ -165,6 +189,144 @@ fn claim_blossom_chest(
 fn blossom_chest_at(world: &World, player: Entity, id: EntityId) -> Option<Entity> {
     let scene = world.get::<ScenePresence>(player)?.scene;
     entity_by_id(world, scene, id).filter(|gadget| blossom_chest::is_blossom_chest(world, *gadget))
+}
+
+/// A gadget a script gave a general reward, in the player's scene.
+fn general_reward_at(world: &World, player: Entity, id: EntityId) -> Option<Entity> {
+    let scene = world.get::<ScenePresence>(player)?.scene;
+    entity_by_id(world, scene, id)
+        .filter(|gadget| general_reward::is_general_reward(world, *gadget))
+}
+
+/// Official `GadgetGeneralRewardComp::interact`; a refused grant or drop charges nothing.
+fn take_general_reward(
+    world: &mut World,
+    player: Entity,
+    gadget: Entity,
+    op: InteractOp,
+    cost_type: ResinCostType,
+) -> Result<(), Retcode> {
+    let enabled = world
+        .get::<Interactable>(gadget)
+        .is_some_and(|interact| interact.is_enabled());
+    if !enabled {
+        return Err(Retcode::GADGET_NOT_INTERACTIVE);
+    }
+    let plan = general_reward::plan(world, player, gadget, cost_type)?;
+    let token = match plan.cost {
+        Some(cost) => Some(
+            check_cost(world, player, &Cost(vec![cost]), GENERAL_REWARD_REASON)
+                .map_err(|_| Retcode::RESIN_NOT_ENOUGH)?,
+        ),
+        None => None,
+    };
+    if op == InteractOp::Start {
+        return Ok(());
+    }
+
+    pay_general_reward(world, player, &plan)?;
+    if let Some(token) = token {
+        pay(world, token);
+    }
+    flush_item_notifies(world, player);
+    general_reward::apply(world, &plan);
+
+    Ok(())
+}
+
+/// Official order: the reward id with no `drop_id`, else its rolls, then every `drop_map` drop.
+fn pay_general_reward(
+    world: &mut World,
+    player: Entity,
+    plan: &GeneralRewardPlan,
+) -> Result<(), Retcode> {
+    let reason = ActionReason::new(GENERAL_REWARD_REASON);
+    let drop = plan.drop.clone().unwrap_or_default();
+    if drop.drop_id == 0 {
+        grant_reward(world, player, plan.reward_id, reason)?;
+    } else if drop.drop_num != 0 {
+        let items = roll_drop(world, player, DropId(drop.drop_id), drop.drop_num)?;
+        if plan.auto_pick && check_grant(world, player, &items, reason).is_ok() {
+            grant(world, player, &items, reason);
+        } else {
+            drop_at(world, player, plan, &items, reason)?;
+        }
+    }
+
+    // Official logs a failed map drop and carries on.
+    for (&drop_id, &count) in drop.drop_map.iter().filter(|(_, count)| **count != 0) {
+        let dropped = roll_drop(world, player, DropId(drop_id), count)
+            .and_then(|items| drop_at(world, player, plan, &items, reason));
+        if let Err(retcode) = dropped {
+            warn!(
+                "general reward {}: drop {drop_id} refused with {retcode:?}",
+                plan.gadget
+            );
+        }
+    }
+
+    Ok(())
+}
+
+/// Official `checkGrantReward` then `grantReward`; reward id 0 is official's "both empty".
+fn grant_reward(
+    world: &mut World,
+    player: Entity,
+    reward_id: RewardId,
+    reason: ActionReason,
+) -> Result<(), Retcode> {
+    if reward_id == RewardId(0) {
+        warn!("general reward with neither a drop nor a reward id pays nothing");
+        return Ok(());
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let items = reward::items(&data, reward_id).map_err(|error| {
+        warn!("{error}, the general reward take is refused");
+        Retcode::FAIL
+    })?;
+
+    check_grant(world, player, &items, reason)?;
+    grant(world, player, &items, reason);
+
+    Ok(())
+}
+
+fn roll_drop(
+    world: &mut World,
+    player: Entity,
+    drop: DropId,
+    count: u32,
+) -> Result<Vec<ItemCount>, Retcode> {
+    let roll = InteractReward::Drop {
+        drop,
+        count,
+        owner_items: ItemLimit::None,
+    };
+    reward_items(world, player, &roll)
+}
+
+/// Official `Scene::dropItems` at the gadget: bag lines in up to their stack room, the rest drop.
+fn drop_at(
+    world: &mut World,
+    player: Entity,
+    plan: &GeneralRewardPlan,
+    items: &[ItemCount],
+    reason: ActionReason,
+) -> Result<(), Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let max_split_count = world.resource::<DropConfig>().max_split_count;
+    let drops = split_drops(&data, items, max_split_count);
+    check_loose(world, player, &bag_checked(&data, &drops), reason)?;
+
+    for line in bag_items(&drops) {
+        grant_with_stack_limit(world, player, slice::from_ref(&line), reason);
+    }
+    let origin = drop_origin(world, plan.gadget, plan.uid, GENERAL_REWARD_REASON);
+    if let Some(origin) = origin {
+        trifle::spawn_world_drops(world, &origin, &drops);
+    }
+
+    Ok(())
 }
 
 /// A dungeon's reward statue in the player's scene, which world-dungeon claims.
@@ -460,8 +622,8 @@ mod tests {
     use open_shen_resources::{
         BlossomChestRow, BlossomRefreshType, ConstValueRow, ConstValues, CountRange, DropEntry,
         DropRow, DropTables, DungeonRow, DungeonTables, ExplorationTables, FurnitureRow,
-        ItemTables, MaterialRow, ReliquaryMainPropRow, ReliquaryRow, ResourcePack, Table,
-        WeaponTables,
+        ItemTables, MaterialRow, ReliquaryMainPropRow, ReliquaryRow, ResourcePack, RewardRow,
+        Table, WeaponTables,
     };
     use open_shen_types::{
         DropId, DungeonId, FightProp, GadgetId, ItemId, ItemType, SceneId, Uid, UnixMillis,
@@ -471,6 +633,7 @@ mod tests {
     use open_shen_world_gadget::chest::ChestKind;
     use open_shen_world_gadget::gather::Gather;
     use open_shen_world_gadget::interact::InteractEffect;
+    use open_shen_world_gadget::reward::{GeneralReward, RewardDrop};
     use open_shen_world_gadget::{Gadget, GadgetType};
     use open_shen_world_gadget::{GadgetState, GadgetStateComp, StatueClaims};
     use open_shen_world_scene::entity::Transform;
@@ -505,6 +668,8 @@ mod tests {
     const RESIN_BLOSSOM_CHEST: u32 = 1;
     const RESIN: ItemId = ItemId(106);
     const CONDENSED_RESIN: ItemId = ItemId(220_007);
+    /// Three ore.
+    const TAKE_REWARD: RewardId = RewardId(9_000);
 
     fn world_at(level: u32) -> (World, Entity) {
         world_with_dungeons(level, DungeonTables::default())
@@ -681,6 +846,10 @@ mod tests {
             random_type: 0,
             ..DropRow::default()
         };
+        let take_reward = RewardRow {
+            reward_id: TAKE_REWARD,
+            reward_item_list: vec![line(ORE, 3)],
+        };
         pack.set_drops(DropTables {
             drops: Table::from_rows(
                 "drops",
@@ -695,6 +864,7 @@ mod tests {
                 ],
             )
             .unwrap(),
+            rewards: Table::from_rows("rewards", vec![take_reward]).unwrap(),
             ..DropTables::default()
         });
         let free_chest = BlossomChestRow {
@@ -1278,5 +1448,104 @@ mod tests {
         assert_eq!(reward_items(&mut world, player, &reward), Ok(items));
         let none = reward_items(&mut world, player, &InteractReward::None);
         assert_eq!(none, Ok(Vec::new()));
+    }
+
+    /// The statue world's player with a general reward that qualifies it and no scene.
+    fn general_reward_world(reward: GeneralReward) -> (World, Entity, Entity) {
+        let (mut world, player, _) = statue_world();
+        world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
+        world.init_resource::<ResinRules>();
+        world.init_resource::<DropConfig>();
+        let gadget = Gadget {
+            gadget_id: GadgetId(70_360_163),
+            kind: GadgetType::GeneralRewardPoint,
+            born: GadgetBornType::NONE,
+            owner: None,
+            mark_flag: 0,
+            interact_id: None,
+        };
+        let state = GadgetStateComp(GadgetState::DEFAULT);
+        let gadget = world
+            .spawn((gadget, state, Interactable::Enabled, reward))
+            .id();
+
+        (world, player, gadget)
+    }
+
+    fn remaining(world: &World, gadget: Entity) -> bool {
+        world
+            .get::<GeneralReward>(gadget)
+            .is_some_and(|reward| reward.remaining.contains(&STATUE_UID))
+    }
+
+    #[test]
+    fn a_general_reward_take_grants_its_reward_once_and_a_start_only_checks() {
+        let reward = GeneralReward::for_players(TAKE_REWARD, [STATUE_UID].into());
+        let (mut world, player, gadget) = general_reward_world(reward);
+        let take = |world: &mut World, op| {
+            take_general_reward(world, player, gadget, op, ResinCostType::NORMAL)
+        };
+
+        assert_eq!(take(&mut world, InteractOp::Start), Ok(()));
+        assert_eq!(held(&world, player, ORE), 0);
+        assert_eq!(take(&mut world, InteractOp::Finish), Ok(()));
+        assert_eq!(held(&world, player, ORE), 3);
+        let again = take(&mut world, InteractOp::Finish);
+        assert_eq!(again, Err(Retcode::GENERAL_REWARD_HAS_TAKEN));
+        assert_eq!(held(&world, player, ORE), 3);
+    }
+
+    #[test]
+    fn a_general_reward_take_pays_its_resin_and_refuses_when_short() {
+        let reward = GeneralReward {
+            resin: 20,
+            ..GeneralReward::for_players(TAKE_REWARD, [STATUE_UID].into())
+        };
+        let (mut world, player, gadget) = general_reward_world(reward);
+        let reason = ActionReason::new(ActionReasonType::GM);
+        grant(&mut world, player, &[line(RESIN, 19)], reason);
+        let take = |world: &mut World| {
+            take_general_reward(
+                world,
+                player,
+                gadget,
+                InteractOp::Finish,
+                ResinCostType::NORMAL,
+            )
+        };
+
+        assert_eq!(take(&mut world), Err(Retcode::RESIN_NOT_ENOUGH));
+        assert_eq!(held(&world, player, ORE), 0);
+        assert!(remaining(&world, gadget));
+
+        grant(&mut world, player, &[line(RESIN, 11)], reason);
+        assert_eq!(take(&mut world), Ok(()));
+        assert_eq!(held(&world, player, RESIN), 10);
+        assert_eq!(held(&world, player, ORE), 3);
+        assert!(!remaining(&world, gadget));
+    }
+
+    #[test]
+    fn a_general_reward_drop_goes_to_the_bag_only_when_auto_picked() {
+        let drop = RewardDrop {
+            drop_id: LEVEL_30_CHEST.0,
+            drop_num: 1,
+            ..RewardDrop::default()
+        };
+        let reward = GeneralReward::for_drop(drop.clone(), [STATUE_UID].into());
+        let (mut world, player, gadget) = general_reward_world(reward);
+        let plan = |auto_pick| GeneralRewardPlan {
+            gadget,
+            uid: STATUE_UID,
+            cost: None,
+            reward_id: RewardId(0),
+            drop: Some(drop.clone()),
+            auto_pick,
+        };
+
+        assert_eq!(pay_general_reward(&mut world, player, &plan(false)), Ok(()));
+        assert_eq!(held(&world, player, ORE), 0);
+        assert_eq!(pay_general_reward(&mut world, player, &plan(true)), Ok(()));
+        assert_eq!(held(&world, player, ORE), 2);
     }
 }
