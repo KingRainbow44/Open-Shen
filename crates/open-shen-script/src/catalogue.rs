@@ -168,7 +168,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "CloseClimateArea" Scene CORE Official M5 Zero;
     "ContinueAutoMonster" Monster GADGET Official M3 Zero;
     "ContinueTimeAxis" Group CORE Official M2 Zero;
-    "CreateAsterMidGeneralRewardGadget" Activity STUB Official M8 Zero;
+    "CreateAsterMidGeneralRewardGadget" Activity ACTIVITY Official M8 MinusOne;
     "CreateBlossomChestByGroupId" Activity EXPLORATION Official M8 Zero;
     "CreateChannellerSlabCampRewardGadget" Activity ACTIVITY Official M8 MinusOne;
     "CreateEffigyChallengeMonster" Activity ACTIVITY Official M8 MinusOne;

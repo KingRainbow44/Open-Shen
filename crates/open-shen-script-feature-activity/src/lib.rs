@@ -1,6 +1,7 @@
 //! The `ScriptLib` bindings whose state lives in feature-activity.
 
 mod activity;
+mod aster;
 mod bundle_play;
 mod effigy;
 mod exhibition;
@@ -44,6 +45,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
     open_shen_script::script_lib(lua)
         .and_then(|lib| {
             activity::install(lua, &lib)?;
+            aster::install(lua, &lib)?;
             bundle_play::install(lua, &lib)?;
             effigy::install(lua, &lib)?;
             exhibition::install(lua, &lib)?;
