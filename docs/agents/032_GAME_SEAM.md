@@ -2000,3 +2000,10 @@ None.
 - [11-22-2026] (16:17:49) The `QuestStateChanged` entry names the world-dungeon `pass_input` route
   that `seam/dungeon.rs` registers with world-dungeon and player-quest (merge of
   `fix/game-dungeon-quest-pass`). Docs only.
+- [11-22-2026] (21:00:38) On `feat/feature-home-watcher-reports`, `seam/home_world.rs`: after a
+  successful `HomeUpdateArrangementInfoReq` or `HomeChangeModuleReq`, a seam-local `LayoutSaved`
+  event queues behind 052's facts and calls 075's `snapshot::on_layout`; the owner's first home
+  scene reports 075's `self_home_entered`, and `entered_home_room` reports `home_room_entered` for
+  every `EnteredScene` of kind `HomeRoom`, a friend's home included (3.4
+  `triggerEnterSceneEvent`). No unit test (routing); in-game items on the seam and 075 entries.
+  Not run in-game.

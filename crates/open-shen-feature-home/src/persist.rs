@@ -200,6 +200,7 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         room_scene: snapshot.room_scene.0,
         block_comfort: snapshot.block_comfort.clone(),
         room_comfort: snapshot.room_comfort,
+        arranged_suites: snapshot.arranged_suites.iter().copied().collect(),
         ..HomeSnapshotBin::default()
     };
     HomeCompBin {
@@ -320,6 +321,7 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
         room_scene: SceneId(snapshot_bin.room_scene),
         block_comfort: snapshot_bin.block_comfort,
         room_comfort: snapshot_bin.room_comfort,
+        arranged_suites: snapshot_bin.arranged_suites.into_iter().collect(),
     };
     HomeParts {
         unlock,
@@ -422,6 +424,7 @@ mod tests {
                 room_scene: SceneId(2201),
                 block_comfort: vec![1100, 0, 40],
                 room_comfort: 60,
+                arranged_suites: BTreeSet::from([31, 32]),
             },
         }
     }

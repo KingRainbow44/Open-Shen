@@ -499,7 +499,9 @@ message HomeCompBin {
 message AccrualBin { uint32 stored = 1; fixed32 last_secs = 2; bool started = 3; }
 message HomeSnapshotBin { uint32 cur_module = 1; reserved 2; uint32 trust_level = 3;
   repeated uint32 deployed = 4; repeated SceneSuitesBin suites = 5;
-  map<uint32, uint32> module_comfort = 6; map<uint32, uint32> furniture_counts = 7; }
+  map<uint32, uint32> module_comfort = 6; map<uint32, uint32> furniture_counts = 7;
+  uint64 exp = 8; uint32 room_scene = 9; repeated uint32 block_comfort = 10;
+  uint32 room_comfort = 11; repeated uint32 arranged_suites = 12; }
 message SceneSuitesBin { uint32 scene = 1; reserved 2; repeated SuiteBin summon_suites = 3; }
 message SuiteBin { uint32 suite_id = 1; uint32 guid = 2; }
 ```
@@ -537,6 +539,41 @@ time when it is 0), and accelerates from the apply time, as official
   `HOME_LIMITED_SHOP_BUY` is reported by the shop crossing (032) for a buyer in another's home.
   The leaves move only on a report, so the refresh on add of the count and level watchers
   (official `refreshProgressImpl`) is not run (agent).
+- Layout, entry and room reports (official `HomeArrangementFurnitureEvent`,
+  `HomeAvatarShowInEvent`, `PlayerEnterHomeEvent`, `EnterHomeRoomEvent`):
+  - `snapshot::on_layout(world, owner, LayoutChange)`, called by 032's seam once per successful
+    `HomeUpdateArrangementInfoReq` (`LayoutChange::Arranged { suites }`, every suite id of the
+    saved scene) or `HomeChangeModuleReq` (`LayoutChange::ModuleChanged`). The seam emits its own
+    event after 052's apply, so it runs behind the `HomeArrangementChanged` and
+    `HomeComfortChanged` facts in the signal queue and reads a current snapshot.
+  - `Arranged` first adds the suites to `HomeSnapshot::arranged_suites` (official
+    `updateArrangementFurnitureSuite`, saved as `HomeSnapshotBin` field 12), then reports
+    `HOME_AVATAR_IN` and `HOME_AVATAR_IN_COUNT` for each distinct placed companion (official
+    `homeAvatarShownIn`), then the arrangement watchers (official `triggerArrangementFurniture`).
+    `ModuleChanged` reports only the companions, as official `onHomeChangeModuleReq`.
+  - The arrangement watchers, each from 3.4 `watcher.cpp`: `HOME_COMFORT_LEVEL` adds 1 while the
+    comfort level of the best realm (official `getComfortLevelByValue`) is at least param 0;
+    `FURNITURE_SUITE_TYPE` raises to the arranged suite count; `ARRANGEMENT_FURNITURE_COUNT`
+    raises to the placed pieces of the `;` or `,` separated types in param 0 (a piece's type is its
+    first non-zero `furnType`; type 0 counts every piece, official `getFurnitureCountByType`);
+    `HOME_MODULE_COMFORT_VALUE` is set to the realms whose comfort is at least param 0;
+    `ARRANGEMENT_FURNITURE` raises to the placed pieces of the furniture ids in param 0.
+    Counts come from the snapshot, which holds the current realm's live scenes only, so
+    `ARRANGEMENT_FURNITURE_COUNT` takes the current realm rather than official's best realm;
+    another realm counts once it is current and saved again (agent).
+  - The five arrangement watchers also recount on add (official `refreshProgressImpl`):
+    `watchers::install_refreshes` installs each one's step as its player-watcher leaf refresh at
+    world init. `HOME_COMFORT_LEVEL`'s refresh adds 1 only while the progress is 0, since the add
+    also runs on every login while the watcher is unfinished (agent).
+  - `watchers::self_home_entered` (official `HomeEnterSelfHomeWatcher`): 032's
+    `entered_home_scene`, the owner's first home scene of the home world (official
+    `HomeWorld::playerEnter`). `watchers::home_room_entered` (official
+    `HomeEnterHomeRoomWatcher`): every `EnteredScene` of kind `HomeRoom`, a friend's home
+    included (official `triggerEnterSceneEvent` checks the room kind outside its own home check).
+  - Not built: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` (official `HomeGatherComp` and
+    `HomePlantComp` harvest; 052 has no harvest yet), `OBTAIN_WOOD_COUNT` and `OBTAIN_WOOD_TYPE`
+    (official `PlayerSceneComp::hitTree` and the quick hit tree widget; no tree hitting is
+    built), `HOME_DO_PLANT` (no 7.2 row).
 
 ## Packets
 
@@ -636,7 +673,17 @@ Unit tests:
 - `watchers.rs`: `counts_follow_the_unlocked_total`,
   `a_level_counts_once_it_reaches_the_watchers_level`,
   `coin_adds_its_count_and_crafts_add_one_each`,
-  `a_talk_moves_the_all_watcher_and_only_its_own_avatars_watcher`.
+  `a_talk_moves_the_all_watcher_and_only_its_own_avatars_watcher`,
+  `a_type_counts_by_its_first_type_and_type_zero_counts_every_piece`,
+  `listed_furniture_only_raises_the_progress`,
+  `the_comfort_level_watcher_adds_one_per_save_at_its_level`,
+  `module_comfort_sets_the_count_of_realms_at_the_value`,
+  `arranged_suites_count_every_suite_ever_saved`,
+  `each_placed_companion_counts_once_per_save`,
+  `a_realm_change_reports_the_companions_only`,
+  `a_comfort_level_reached_before_the_add_counts_once`, `suites_saved_before_the_add_count`,
+  `pieces_placed_before_the_add_count_by_type`, `realm_comfort_reached_before_the_add_counts`,
+  `listed_furniture_placed_before_the_add_counts`.
 - `blueprint.rs` (stage 2): `creating_into_a_filled_slot_is_refused`,
   `a_slot_id_outside_the_slot_table_is_refused`,
   `a_publish_reply_fills_the_slot_with_its_share_code`,
@@ -679,6 +726,26 @@ In-game checks, recorded in the crate's `INDEX.md` (need 052 and 033 for entry):
   can keep moving and buying.
 - [ ] **In-game:** place a companion in a suite named by one of their events; the reward icon
   appears and claiming grants it once.
+- [ ] **In-game:** enter your own realm from the pot; achievement 81049 (`ENTER_SELF_HOME`)
+  completes.
+- [ ] **In-game:** place a companion in the realm and save; achievement 81079
+  (`HOME_AVATAR_IN_COUNT`) completes.
+- [ ] **In-game:** place 50 furnishings in the current realm and save; achievement 81071
+  (`ARRANGEMENT_FURNITURE_COUNT`, type 0) completes, and its progress before that matches the
+  placed count.
+- [ ] **In-game:** place furnishing 373501 and save; achievement 81086 (`ARRANGEMENT_FURNITURE`)
+  completes.
+- [ ] **In-game:** raise a realm's adeptal energy to 20000 and save; achievement 81050
+  (`HOME_MODULE_COMFORT_VALUE`) completes.
+- [ ] **In-game:** with investigation target 61103 (`HOME_ENTER_ROOM`) open in the handbook, walk
+  into a friend's mansion; the target completes.
+- [ ] **In-game:** with investigation target 61240 (`FURNITURE_SUITE_TYPE`) open in the handbook,
+  place a furnishing set and save; its progress counts the set.
+- [ ] **In-game:** raise the realm's adeptal energy to comfort level 2 and save; investigation
+  target 61162 (`HOME_COMFORT_LEVEL`, level 2) completes, and on an account already past level 2
+  it completes as soon as the handbook chapter opens.
+- [ ] **In-game:** in your realm, place a companion and save, then change the realm layout from
+  the Tubby menu; achievement 81079 completes on the save, and the new realm loads.
 
 ## References
 
@@ -732,6 +799,9 @@ In-game checks, recorded in the crate's `INDEX.md` (need 052 and 033 for entry):
   `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed` and `HomeSummonFinished` into
   this crate's calls.
 - [x] `persist.rs`; login burst; in-game items; full gate.
+- [x] The layout, entry and room watcher reports (Events and intents above): tests, then
+  `snapshot::on_layout`, the arrangement and companion watchers, the 061 leaves and 032's
+  routes; in-game items; full gate.
 
 ## Client recovery
 
@@ -858,3 +928,20 @@ None.
 - [11-22-2026] (19:38:22) On `docs/m8-plan-tidy`, docs only: `TryEnterHomeReq` leaves the client
   recovery list, since it is mapped in 7.2 on 1084 (entry above, 00:05:12). Every other request
   on the list still has no 7.2 command id.
+- [11-22-2026] (20:18:41) On `feat/feature-home-watcher-reports`, the layout, entry and room
+  watcher reports (Events and intents above). From 3.4 `watcher.cpp`,
+  `player_watcher_comp.cpp`, `player_home_handler.cpp` (`onHomeUpdateArrangementInfoReq`,
+  `onHomeChangeModuleReq`), `home_avatar.cpp` (`homeAvatarShownIn`), `home_world.cpp`
+  (`playerEnter`) and `player.cpp` (`triggerEnterSceneEvent`): `snapshot::on_layout` with
+  `LayoutChange`, `HomeSnapshot::arranged_suites` (`HomeSnapshotBin` field 12), the five
+  arrangement watchers and the two companion shown watchers, `watchers::self_home_entered` and
+  `own_room_entered`, nine new 061 leaves, and 032's `LayoutSaved` event and room route. Agent
+  pick: `ARRANGEMENT_FURNITURE_COUNT` counts the current realm, not the best realm. Not built
+  (no driver on main): the home and field gather counts (052 harvest) and the wood counts (tree
+  hitting). The seven new tests were seen failing on a `todo!()` `on_layout` first.
+- [11-22-2026] (21:00:38) Review fixes on `feat/feature-home-watcher-reports`:
+  `HOME_ENTER_ROOM` counts any home's room, a friend's included, as 3.4 `triggerEnterSceneEvent`
+  (`own_room_entered` renamed `home_room_entered`); the five arrangement watchers recount on add
+  through `install_refreshes`; their param ids come from player-watcher's `table::id_set` (`;` or
+  `,`, a repeated id counted once). The five new tests were seen failing on an empty
+  `install_refreshes` first. The watcher items joined the in-game list above. Not run in-game.

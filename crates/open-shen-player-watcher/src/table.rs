@@ -218,12 +218,21 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::FurnitureMake),
     leaf(T::HomeLevel),
     leaf(T::HomeCoin),
+    leaf(T::HomeComfortLevel),
     leaf(T::HomeLimitedShopBuy),
+    leaf(T::FurnitureSuiteType),
+    leaf(T::ArrangementFurnitureCount),
+    leaf(T::EnterSelfHome),
+    leaf(T::HomeModuleComfortValue),
+    leaf(T::HomeEnterRoom),
+    leaf(T::HomeAvatarIn),
     leaf(T::HomeAvatarRewardEventCount),
     leaf(T::HomeAvatarTalkFinishCount),
     leaf(T::HomeAvatarRewardEventAllCount),
     leaf(T::HomeAvatarTalkFinishAllCount),
     leaf(T::HomeAvatarFetterGet),
+    leaf(T::HomeAvatarInCount),
+    leaf(T::ArrangementFurniture),
     leaf(T::HomeUnlockBgmCount),
     client(T::FishingKeepBonus),
     client(T::GcgShareDeck),
@@ -244,7 +253,7 @@ pub fn handler(kind: WatcherTriggerType) -> Option<&'static TriggerHandler> {
 }
 
 /// The ids a `;` or `,` separated param holds; the 3.4 data uses both.
-pub(crate) fn id_set(config: &WatcherConfig, slot: usize) -> Vec<u32> {
+pub fn id_set(config: &WatcherConfig, slot: usize) -> Vec<u32> {
     let Some(param) = config.params.get(slot) else {
         return Vec::new();
     };
