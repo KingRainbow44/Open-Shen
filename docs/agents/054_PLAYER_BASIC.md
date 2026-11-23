@@ -41,7 +41,8 @@ are world-scene's (039), not this crate's.
 Left to other plans: the material map, equipment and the grant and pay primitives
 (055_PLAYER_ITEM); avatars (056_PLAYER_AVATAR); teams, scene progression records and world facts
 (057_PLAYER_TEAM_PROGRESS); the login sequence that calls `basic::notify_all` (031); draining
-stamina, spring volume and climate (042_WORLD_COMBAT_PROPS); friends, show lists and chat
+stamina and spring volume (042_WORLD_COMBAT_PROPS); the climate meter (039, whose four props
+032's seam writes here); friends, show lists and chat
 (066_FEATURE_SOCIAL); multiplayer settings (033_GAME_COOP_TRANSFER).
 
 ## Depends on
@@ -470,8 +471,11 @@ the repository to pin them against, so the golden list in
 (first login sets 1 and the dive limit twice, without which the client cannot dive; Starlight
 (kitkat-multiverse) defaults `IsDiveable` to 1; the limit is `StaminaRules.dive`, the 7.2
 `CONST_VALUE_DIVE_STAMINA_LIMIT` 120, so 12000; dive stamina drain is not designed yet, so the
-current value stays at its max, agent). The spring, climate,
-`RoleCombatCoin` and `CurPhlogiston` props are `Feature` props with no writer yet, sent as 0.
+current value stays at its max, agent). The four climate props (`CurClimateMeter` 10035 in
+hundredths, `CurClimateType`, `CurClimateAreaId`, `CurClimateAreaClimateType`) are written by
+032's seam from 039's `ClimateMeter` through `set_prop`, and read back at login to restore it
+(official saves the meter and type in `PlayerBasicCompBin`). The spring, `RoleCombatCoin` and
+`CurPhlogiston` props are `Feature` props with no writer yet, sent as 0.
 
 Bounds (`bounds`, after Starlight (kitkat-multiverse)): `PlayerLevel` 1 to 60, `WorldLevel` and
 `WorldLevelLimit` 0 to 9 (the 7.2 `WorldLevelExcelConfigData` has levels 1 to 9),
@@ -1916,3 +1920,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 - [11-23-2026] (16:12:55) Integration R review fix on `fix/game-integration-r-review`: a resin deadline over one regen
   ahead, left by an admin clock set back since, waits one regen from now. Test written before the
   code; failed first and passed the gate.
+- [11-23-2026] (17:41:45) On `feat/world-scene-death-zones-and-climate`: the four climate props are
+  written by 032's climate seam (`CUR_CLIMATE_METER` as 100 times the meter) and restore 039's meter
+  at spawn.

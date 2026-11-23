@@ -68,7 +68,8 @@ records, `StopFishing`, and the death zone and regional play functions.
   open (079), so nothing is added. A search add then sends the world official's
   `RegionSearchNotify` with no plays; a recycle add sends nothing. No 7.2 group calls them.
 - `src/regional_play.rs`: `GetDeathZoneStatus` and `ChangeDeathZone` on the owner's death zone
-  map (feature-exploration's `death_zone`, over the optional `Server/ConfigDeathZone.json`; id 0
+  map (feature-exploration's `death_zone`, over its zone configs: the game's matched zones or
+  the optional `Server/ConfigDeathZone.json`; id 0
   is the frame's group's zone): the status 1 or 0, a changed zone sending the world
   `DeathZoneInfoNotify` and raising `EVENT_DEATH_ZONE_STATUS_CHANGE` on the zone's active groups,
   -1 for a zone the config or map lacks. `GetRegionalPlayVarValue`, `SetRegionalPlayVarValue`,

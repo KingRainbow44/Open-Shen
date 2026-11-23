@@ -1108,8 +1108,8 @@ pub fn world_notify(world: &World, owner: Entity) -> DeathZoneInfoNotify;
   joining the world (`notifyWorldAndOwnerData`). 7.2 maps the notify (6911).
 
 Not built: the death zone play official starts or tells on a switch (`tryStartDeathZone`,
-`onDeathZoneStatusChange`), which needs the regional play config; walking `polygonList`
-(`PlayerDeathZoneNotify`, the zone a player stands in); `level`, read only by the plays.
+`onDeathZoneStatusChange`), which needs the regional play config; `level`, read only by the
+plays.
 Tests: `the_owner_starts_with_each_zone_at_its_default`,
 `a_held_zone_keeps_its_state_and_a_missing_one_is_added_at_login`,
 `a_guest_in_the_owners_world_is_not_seeded`,
@@ -1119,21 +1119,55 @@ Tests: `the_owner_starts_with_each_zone_at_its_default`,
 `death_zones_round_trip` (`persist.rs`), and the seam's
 `a_guest_hears_the_owners_death_zones_on_joining_and_on_each_scene_init`.
 
-Client recovery, not 079: the zone ids and each zone's `polygonList` are client data. The pack's
-`Scene/3/scene3_common_polygons.json` holds 43 `DeathZone` polygons with height borders (300209,
-330101 to 331506, 7300101 and 7300201), and the client's scene sector volumes carry a
-`deathZoneId` per environment volume (`SECTR_VolumeEnvironmentDeathZoneData`), in scene assets the
-pack does not extract (task under Tasks). The pack alone suggests the mapping: 311 of the 328
-caller groups' block positions lie inside exactly one polygon (height borders applied), 17 inside
-none, and the one id a script names, 330111 (`V3_0/Boss_Marana.lua`), is the polygon holding that
-script's group 133301038, so a zone id likely equals its polygon id. `isDefaultOpen`, `level`,
-`groupList` and the play config stay with 079.
+### `death_zone`: zones matched from the client polygons
 
-Once 079's entry is settled, build: the death zone map (`id`, `is_open`, seeded from
-`isDefaultOpen`, saved), `DeathZoneInfoNotify` on scene entry and world join,
-`setDeathZoneSwitch` (a world-wide `DeathZoneInfoNotify` and `EVENT_DEATH_ZONE_STATUS_CHANGE` to
-each active group of the zone's `groupList`), `PlayerDeathZoneNotify` on a polygon change, and
-the plays with their vars and SGVs.
+Without the pack's `Server/ConfigDeathZone.json`, the zone configs are matched from the client's
+polygons and the world's death field groups. Every matched zone starts closed at level 0, so no
+death field acts until the official defaults replace them
+(`079#death-zone-and-regional-play-configs`).
+
+```rust
+/// The zone configs the map and the scripts read; absent, the pack's overlay is read.
+#[derive(Resource, Clone, Debug)]
+pub struct DeathZoneConfigs(pub Arc<Table<DeathZoneConfig>>);
+pub struct MatchedZones { pub zones: Vec<DeathZoneConfig>, pub unmatched: Vec<GroupId> }
+pub fn match_zones(polygons: &CommonPolygons, groups: &[(GroupId, Vec3)]) -> MatchedZones;
+pub fn polygon_at(polygons: &CommonPolygons, pos: Vec3) -> u32;
+pub fn zone_of_polygon(world: &World, polygon: u32) -> u32;
+pub fn with_configs<R>(world: &World, read: impl FnOnce(&Table<DeathZoneConfig>) -> R) -> R;
+pub fn zone_of_group(world: &World, group: GroupId) -> Option<u32>;
+```
+
+- `match_zones`, per scene: each `DeathZone` polygon of 017's `scene<N>_common_polygons.json`
+  becomes a zone with the polygon's id, `polygonList` of that id, `isDefaultOpen` false and
+  `level` 0, and a `groupList` of the death field groups whose block position lies inside that
+  polygon and no other (`isUseHeightBorder` applies `bottom` to `top`). A death field group is
+  one whose script holds an `EVENT_DEATH_ZONE_STATUS_CHANGE` trigger, which
+  `V3_0/DeathFieldStandard` inserts (046's `SceneGroups::death_zone_listeners`). A group inside
+  no polygon, or inside several, stays unmapped and the game logs it. The 7.2 pack matches 311
+  of scene 3's 323 such groups over 43 zones (12 in none, none in two) and scene 1's two
+  polygons; the only zone a script names, 330111 (`V3_0/Boss_Marana.lua`), holds its group.
+- 032's preset builds `DeathZoneConfigs` once at start from every scene with polygons and the
+  startup group scripts, and every world shares it; a pack with the overlay keeps the overlay
+  and nothing is matched. `on_login`, `is_open`, `set_switch`, `zone_of_group` and 053's
+  `ChangeDeathZone` read the configs through `with_configs`.
+- Walking the polygons, official `PlayerPolygonComp::updatePolygon` and
+  `PlayerRegionalPlayComp::onChangePolygon`: the seam's 1 s wall timer rechecks every player in
+  a scene and not `Entering` that moved past 039's `next_check`, takes `polygon_at` over the
+  scene's common polygons (official `getPolygonIdByPos`: the first polygon holding the
+  position, its height border applied), and when `zone_of_polygon` (official
+  `findDeathZoneIdByPolygonId`, 0 for none) differs from the player's last zone, sends
+  `PlayerDeathZoneNotify { cur_death_zone_id }` (22687). The zone stood in is runtime only;
+  official also sends it in the login burst (`notifyAllData`), not built.
+
+Tests: `each_death_zone_polygon_becomes_a_closed_zone_at_level_0`,
+`a_group_inside_one_polygon_joins_it_and_one_in_none_or_two_stays_unmatched`,
+`the_height_border_keeps_a_group_out`, `polygon_at_reads_the_first_polygon_holding_the_position`,
+`zone_of_polygon_reads_the_polygon_lists_and_0_for_none`,
+`matched_configs_replace_the_packs_empty_overlay`; 046's
+`death_zone_listeners_are_the_groups_with_a_zone_switch_trigger`; 017's
+`common_polygons_read_each_polygon_with_its_height_border`. The walking notify and the closed
+zones are in-game checks (seam `INDEX.md`).
 
 ### Events and conds (`events.rs`, `conds.rs`)
 
@@ -1721,9 +1755,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
   by row (70210109 Mora, 70210110 EXP, 70210113 the free ones) but is unverified, so
   `BlossomChestRow` does not read it; confirm it from the 7.2 client's reader for the table, then
   map it there and point the blossom chest in-game checks at the row's gadget.
-- [ ] Recovery: the death zone ids and `polygonList` for `regional_play`, from the pack's
-  `scene3_common_polygons.json` and the `deathZoneId` of the client's sector volumes (scene assets
-  the pack does not extract), confirming a zone id equals its polygon id.
+- [ ] Recovery: confirm a zone id equals its polygon id against the `deathZoneId` of the
+  client's sector volumes (scene assets the pack does not extract); the matched zones assume it.
 - [x] `persist.rs` for explore, reputation and investigation; their login notifies at 2200 and
   3900; their in-game items; full gate.
 - [x] `persist.rs` for tribal, hunting, routine, aranara and fishing; their login notifies at 4600,
@@ -1735,6 +1768,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] `death_zone`, the zone map over 017's optional `Server/ConfigDeathZone.json`, as designed
   under "`death_zone`: the zone map": seeding, save part, switch, the seam's notify on scene
   init and world join; tests first. Plays and polygon walking stay out.
+- [x] Zones matched from the client polygons and the walking notify, as designed under
+  "`death_zone`: zones matched from the client polygons": 017's common polygons, 046's
+  listeners, `match_zones`, `DeathZoneConfigs` from 032's preset, the seam's walking timer;
+  tests first.
 - [ ] Natlan bounties (`HuntingV2*`) and donations (`ReputationDonation` Natlan rows), behind the
   tribal hunter and donation entrances: a later plan (agent, the recommended option).
 
@@ -2001,3 +2038,10 @@ None.
   disconnect while fishing no longer saves the traveler-led fishing team. Wiring only, no unit
   test; in-game check recorded in `seam/INDEX.md`, not run. The pool-switch order stays as
   official (enter B's swap, then A's exit restores).
+- [11-23-2026] (17:41:45) On `feat/world-scene-death-zones-and-climate`: `death_zone` builds as
+  designed above: `match_zones`, `DeathZoneConfigs`, `polygon_at`, `zone_of_polygon`,
+  `with_configs`, and the seam's walk; every matched zone is closed at level 0, so no death field
+  acts.
+- [11-23-2026] (18:04:50) Matched zones task ticked: tests seen failing on `todo!()` stubs of
+  `match_zones`, `polygon_at` and `zone_of_polygon` first; fmt, workspace clippy with
+  `-D warnings` and workspace tests pass. Its in-game checks stay unticked.

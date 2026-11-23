@@ -1667,3 +1667,13 @@ In-game checks:
   `ProductPlayDetailConfigData` (required; the minimal fixture pack gets an empty file), with
   `ProductPlayType` (official 3.4's codes through `from_code`; 7.2's discount types read as
   `Other`), `battle_pass_products` and `play_product`. Tests seen failing on `todo!()` stubs first.
+- [11-23-2026] (17:40:55) 064's free recharge: `BattlePassScheduleRow` reads `extraPaidRewardId`
+  and `extra_paid_add_point` through the scrambled `KMGNKDNHNOM` (both scrambled keys are 10000
+  on every 7.2 row, the cycle cap keeps the other), `ProductPlayType::code` gives official's
+  play type codes, and `ShopTables::config_id` finds a product's config id from any of its
+  product ids. Test `a_7_2_battle_pass_schedule_reads_its_extra_reward_and_scrambled_extra_points`,
+  seen failing with the alias removed.
+- [11-23-2026] (17:41:45) On `feat/world-scene-death-zones-and-climate`: `common_polygon.rs` reads
+  `scene<N>_common_polygons.json` into `SceneTables::common_polygons` (069's death zone matching and
+  walk), and the climate area reader keeps each area's polygon and heights (`ClimateAreaShape`) for
+  039's meter.

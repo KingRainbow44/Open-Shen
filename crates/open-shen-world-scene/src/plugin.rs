@@ -12,6 +12,7 @@ use tracing::warn;
 use crate::aoi::{AoiStats, ViewHooks, VisionTable, on_entity_move_room, update_sight};
 use crate::area::{on_enter_world_area, resend_unlock_facts};
 use crate::authority::refresh_authority;
+use crate::climate::start_climate_timer;
 use crate::config::WorldSceneConfig;
 use crate::cutscene::on_cut_scene_finish;
 use crate::enter::handlers::{
@@ -149,4 +150,5 @@ fn on_spawned(world: &mut World, player: Entity) {
     if world.get::<PlayerUid>(player).map(|uid| uid.0) == Some(owner) {
         time::restore_game_clock(world);
     }
+    start_climate_timer(world, player);
 }

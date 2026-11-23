@@ -1,8 +1,8 @@
 # Index of `open-shen-feature-shop/`
 
 Shops, the battle pass and recharge (plan 064): goods limits and refresh cycles, rotating goods,
-buying, battle pass seasons from operator calendar entries, and recharge products granted only by
-admin.
+buying, battle pass seasons from operator calendar entries, and recharge products, bought for
+free behind `[game.shop] free_recharge` or granted by admin.
 
 ## Notes
 
@@ -25,8 +25,9 @@ admin.
   `GetBattlePassProductReq` (the play type's product id and price tier, official 3.4's play
   type codes), the schedule's `product_info`,
   `BuyBattlePassLevelReq` (`buy_levels`, official `tryBuyBattlePassLevel` retcodes: no schedule or
-  no schedule row 1541, a level past the last or past `u32` 1543, zero levels `FAIL`) and
-  `unlock_paid` for the admin grant;
+  no schedule row 1541, a level past the last or past `u32` 1543, zero levels `FAIL`),
+  `unlock_paid` for the admin grant and the Gnostic Hymn order, and the schedule's
+  `is_extra_paid_reward_taken`;
   every schedule offers each tier's plan, the schedule row's `levelRewardIndexId` until one is
   chosen, or a `Server/BattlePassRewardPlan.json` row's options and plan (both notifies'
   `battle_pass_plan`), claims following that row's plans until one is chosen.
@@ -71,9 +72,23 @@ admin.
     `give 101001 10` (Iron Chunk, daily mission 72003, 150 points) and claim both, then repeat the
     Iron Chunk daily on the next two server days. Claim the level 1 free reward; the items arrive
     and the reward shows as claimed after a relog.
-- `src/battle_pass/mod.rs`: `BattlePass`, `Track`, `RewardTag` and `MissionStatus`.
+- `src/battle_pass/mod.rs`: `BattlePass` (`extra_taken`: the extra or upgrade product bought),
+  `Track`, `RewardTag` and `MissionStatus`.
 - `src/battle_pass/points.rs`: `add_points`, official `addPoint`: leftover points stay at the last
   level, which takes no more.
+- `src/battle_pass/purchase.rs`: The battle pass products of a recharge order: `check_purchase`
+  (official `checkCanBuyBattlePass`, no close lead) and `buy` (official `takePlayProduct`: the
+  Gnostic Hymn's paid track; the Chorus and the upgrade add the extra points and reward).
+  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin and `[game.shop]
+    free_recharge` on, buy the Gnostic Hymn on the purchase page; the gate trace shows
+    `RechargeReq` on 7780 with the product at 2, the purchase page closes, the paid track shows
+    unlocked without a relog, and a reached level's paid reward can be claimed.
+  - [ ] **In-game:** on a fresh `battle-pass` season with `free_recharge` on, buy the Gnostic
+    Chorus; the paid track unlocks, the pass rises 10 levels and the season's Chorus reward
+    (schedule 7200: reward 1000072) arrives.
+  - [ ] **In-game:** with the Gnostic Hymn bought and `free_recharge` on, buy the upgrade to the
+    Gnostic Chorus; the pass rises 10 levels, the Chorus reward arrives, and the purchase page no
+    longer offers the upgrade.
 - `src/battle_pass/schedule.rs`: `BattlePassWindows`, `RawSeasonEntry`,
   `apply_battle_pass_windows`, `cycle_at`, and the season and mission refresh on login, daily
   refresh, open state 1300 opening and every window change, none before the first calendar;
@@ -98,17 +113,27 @@ admin.
   else, then official `processOrder`'s purchase count clear
   at `CONST_VALUE_PRODUCT_PARAM` slot 4 and the day's card primogems first, then crystal products
   with the first-purchase bonus once per config id, cards with their crystals or, past
-  `totalLimitDays`, the replacement crystals, and the paid pass; `OrderFinishNotify.add_mcoin`
+  `totalLimitDays`, the replacement crystals, the admin's paid pass, and the battle pass play
+  products; `OrderFinishNotify.add_mcoin`
   the crystals paid), the card daily primogems, the mall product lists with the mcoin
   amounts and purchase counts, `PlayerRechargeDataNotify` (rank 2800: every mcoin, card and
-  battle pass product's price tier, and the Welkin card's days left), and the refused `RechargeReq` (retcode 661, the one top-up
-  refusal the 7.2 client singles out, where official's closed recharge system sends
-  `FEATURE_CLOSED`) and `TakeResinCardDailyRewardReq`.
+  battle pass product's price tier, and the Welkin card's days left), `RechargeReq` (with
+  `[game.shop] free_recharge`, official `onRecharge`'s checks, the reply, then the order granted
+  at once for free; off, retcode 661, the one top-up refusal the 7.2 client singles out) and
+  `TakeResinCardDailyRewardReq`.
   - [x] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD
     prices, and the Recommended tab lists its products.
-  - [x] **In-game:** with `sdk.pack_path` set, open the crystal top-up page and press a Genesis
-    Crystal pack; the waiting overlay closes, nothing is charged, and the page answers clicks
-    again (661 skips the client's purchase state reset). Record the message shown for 661.
+  - [ ] **In-game:** with `sdk.pack_path` set and `[game.shop] free_recharge = false`, open the
+    crystal top-up page and press a Genesis Crystal pack; the waiting overlay closes, nothing is
+    charged or granted, and the page answers clicks again (661 skips the client's purchase state
+    reset). Record the message shown for 661.
+  - [ ] **In-game:** with `sdk.pack_path` set and `free_recharge` on, buy the 60 Genesis Crystal
+    pack twice; the first purchase adds 120 crystals and the second 60, the purchase page closes
+    each time, and the reopened Crystal Top-Up tab no longer shows that pack's first-purchase
+    bonus. Record whether the client opens a payment page or calls the sdk after the reply.
+  - [ ] **In-game:** with `sdk.pack_path` set and `free_recharge` on, buy the Blessing of the
+    Welkin Moon; 300 Genesis Crystals and the day's 90 primogems arrive, the purchase page
+    closes, and the Welkin page shows its days left.
   - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive,
     and after the next daily reset the daily primogems arrive with the card notice.
   - [x] **In-game:** run `recharge card 101 @<uid>` on the console; 300 Genesis Crystals arrive
@@ -142,8 +167,8 @@ admin.
   - [x] **In-game:** buy one Intertwined Fate from the stardust tab; the exchange then offers at
     most 4, the client capping at `buy_limit` (11) minus `bought_num` (15).
   - [x] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
-- `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord` and `ShopRules` (the rotation anchor, which the
-  game's preset sets from `[game.shop]`).
+- `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord` and `ShopRules` (the rotation anchor and
+  `free_recharge`, on by default, which the game's preset sets from `[game.shop]`).
 - `src/shop/refresh.rs`: Official day, week and month counts at the reset hour, `same_cycle`,
   `next_refresh` and the day, week and wall clock helpers.
   - [ ] **In-game:** set `[game.daily] timezone = "America/New_York"`, restart, run

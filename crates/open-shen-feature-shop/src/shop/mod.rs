@@ -26,7 +26,18 @@ pub struct GoodsRecord {
 }
 
 /// From `[game.shop]`; `rotate_anchor` replaces every rotating row's own begin time.
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShopRules {
     pub rotate_anchor: Option<UnixMillis>,
+    /// A client purchase completes at once and for free; off, it is refused with 661.
+    pub free_recharge: bool,
+}
+
+impl Default for ShopRules {
+    fn default() -> Self {
+        Self {
+            rotate_anchor: None,
+            free_recharge: true,
+        }
+    }
 }

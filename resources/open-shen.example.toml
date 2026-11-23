@@ -88,6 +88,7 @@ instructions_per_call = 5000000
 
 [game.world]
 area_polygon_check = false
+climate_meter = false
 strict_point_scene = false
 strict_force_sync = false
 world_spawns = false
@@ -144,6 +145,9 @@ forbid_restart = false
 legendary_key_limit = 3
 
 [game.shop]
+# Crystal packs, the Welkin Moon and the battle pass are granted at once and cost nothing.
+# Off, a purchase is refused (retcode 661); the admin product grant still works.
+free_recharge = true
 
 [game.gcg]
 match_punish_secs = []

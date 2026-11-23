@@ -1298,8 +1298,8 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
 | `GetTimeOffsetSec` | `()` | 3600 times `DailyRules::reset_hour` (official `next_day_clock`) | seconds |
 | `SetWeatherAreaState` | `(height_area_id, open)` | world-scene `open_weather_area` (any non-zero `open`) or `close_weather_area` on the frame's scene | 0, -1 when already in that state or no weather row |
 | `EnterWeatherArea` | `(height_area_id)` | world-scene `enter_weather_area` for the context player on the frame's scene | 0, -1 when the height area is not open or the context player is offline |
-| `CloseClimateArea` | `(climate_area_id)` | world-scene `modify_climate_area` with type 0 on the frame's scene (official `modifyClimateAreaType`) | 0, -1 for an area with no config |
-| `ModifyClimatePolygonParamTable` | `(climate_area_id, {climate_type, meter_inherit_ratio})`, both required | nothing when `climate_area_type` already reads `climate_type` (0 for a closed or unknown area), else `modify_climate_area` | 0, -1 for a missing key or an area with no config |
+| `CloseClimateArea` | `(climate_area_id)` | world-scene `modify_climate_area` with type 0 and a meter inherit ratio of 0 on the frame's scene (official `modifyClimateAreaType`), which rechecks each scene player's 039 climate meter | 0, -1 for an area with no config |
+| `ModifyClimatePolygonParamTable` | `(climate_area_id, {climate_type, meter_inherit_ratio})`, both required | nothing when `climate_area_type` already reads `climate_type` (0 for a closed or unknown area), else `modify_climate_area` with the ratio | 0, -1 for a missing key or an area with no config |
 
 - Camera looks read the table as official: `look_configid` first, then `look_pos`; both
   failing is -1. A non-zero `look_configid` names a gadget of the frame's group; found, its
@@ -1436,9 +1436,10 @@ frame's `owner_uid` while that player is in this world; a missing owner is -1 (f
   refuses it.
 - `ChangeToTargetLevelTagWithParamTable`, `GetCurrentLevelTagVec` and `IsLevelTagChangeInCD`
   are built beside `ChangeToTargetLevelTag` (below, Progress 2026-11-21 22:20:16).
-- The climate area calls change only the scene's state: official then refreshes each scene
-  player's climate meter (`PlayerBasicComp::onClimateAreaChange` with `meter_inherit_ratio`),
-  which nothing here keeps, so no call shows in game yet.
+- The climate area calls change the scene's state, then 039's `modify_climate_area` rechecks
+  each scene player's climate meter with the ratio (official
+  `PlayerBasicComp::onClimateAreaChange`); with `[game.world] climate_meter` off (the default)
+  only the state changes.
 - Scene points of a transient dungeon (`UnlockScenePoint` in group 220116001 of dungeon scene
   20116, say) are kept by 057 for the session but never saved; official keeps them on the
   dungeon instance (`unlock_info_`), so a later run in the same login still sees them (057
@@ -4281,3 +4282,6 @@ unless a binding crate is named; they exercise 046 and 048 too):
   player's latest section from 062, opened by the optional section execs. The catalogue provider
   is now `ACTIVITY`. No in-game check: no 7.2 script calls it. Tests seen failing on a `todo!()`
   stub first; fmt, workspace clippy and workspace tests pass.
+- [11-23-2026] (17:41:45) On `feat/world-scene-death-zones-and-climate`: `CloseClimateArea` passes
+  ratio 0 and `ModifyClimatePolygonParamTable` its `meter_inherit_ratio` to 039's
+  `modify_climate_area`, which rechecks the meters of the players in the scene.

@@ -31,8 +31,9 @@ milestone, and how every unimplemented kind degrades.
 Left to other plans: instances, modifiers, values, local ids and the invoke stream that calls into
 these tables (044); HP, energy, stamina, buffs, kills and share cooldowns that the stage 1
 executors call (042, 043); gadget creation, drops and monster equip parts (048, 049); running
-Lua (046, 053; the Lua intents are defined here); weather state (039); climate meters (no plan,
-blocked); regional play and logic state (activities, stub-only, blocked).
+Lua (046, 053; the Lua intents are defined here); weather state (039); climate meters (039's
+`ClimateMeter`; the actions and the resist mixin below are not built yet); regional play and
+logic state (activities, stub-only, blocked).
 
 ## Depends on
 
@@ -393,7 +394,7 @@ Actions:
 | `RequestEscoffierFood` | 1 | S3 | ability, then seam | Escoffier's cook progress reaching 150; when it reaches the server inside an ability invoke (recovered from the 7.2 client, 068's task), emit `AbilityCookRequested { uid, avatar: AvatarId }` for the target, or its top owner when the target is no avatar (7.2 runs the action on Escoffier's `SkillObj_Escoffier_CookFood` gadget), which 032 does not route (068 Open question 4: only `AvatarEscoffierSkillCookReq` cooks); if the client sends it as its own command instead, the executor never runs |
 | `KillPlayEntity` | 4 | blocked | none | play team entities belong to scene plays, stub-only (051); relayed |
 | `ChangeEnviroWeather` | 14 | blocked | ability | official `changeEnviroWeatherHander` on the invoke's entity: the scene's weather area `areaId`, else for an avatar its player's current area, else the area at the entity's position; sets that area's ability climate (`climateType`, 0 back to the area's own) and `transDuration`, then `SceneAreaWeatherNotify` to the players in it; blocked on 039's climate setter, relayed |
-| `AddClimateMeter`, `ResetClimateMeter` | 28, 0 | blocked | none | climate meters have no plan (039); relayed |
+| `AddClimateMeter`, `ResetClimateMeter` | 28, 0 | S3 | none | official `changeCurClimateMeter(climateType, delta)` and `resetCurClimateMeter` on the owner's 039 `ClimateMeter`; not built, relayed |
 | `SetRegionalPlayVarValue`, `AddRegionalPlayVarValue`, `SetLogicStateValue`, `AddLogicStateValue` | 1, 11, 0, 0 | blocked | none | regional play and logic state belong to activities, stub-only; relayed |
 | `ModifyAvatarSkillCD` | 102 | S4 | ability | skill cooldown tracking |
 | `AttachAbilityStateResistance`, `AttachElementTypeResistance` | 654, 15 | S4 | ability | state and element resistance lists |
@@ -416,7 +417,7 @@ Mixins (all reached through `on_invoke` unless noted):
 | `ServerCreateGadgetOnKillMixin` | 90 | S2 | gadget (048) | `on_owner_killed`: create the configured gadget |
 | `ServerFinishWatcherMixin` | 58 | S2 | gadget (049) | `on_owner_killed`, official `AbilityServerFinishWatcherMixin::onKill`: a monster only, not a `Disappear` kill, its predicates with the killer as target and the kill's attack tag; then `WatcherProgressAdded { uid, watcher_id }` for each player official `getEngagedPlayerOnScene` names (the engaged players and the killer, in the scene), which 032 routes to 061's `add_raw(.., 1)` (official `tryAddWatcherProgress(id, 1)`: one step, not a finish); registered from world-gadget, which owns the engaged players; 7.2's `predicatesForeach` is not read |
 | `FieldEntityCountChangeMixin`, `ScenePropSyncMixin`, `MoveStateMixin`, `WindSeedSpawnerMixin` | 79, 12, 1, 0 | S2 | gadget (048) | field entity counts, scene prop sync, move state, wind seeds |
-| `ResistClimateMixin` | 29 | blocked | none | climate resistance; no climate plan (039); relayed |
+| `ResistClimateMixin` | 29 | S3 | none | official `addResistClimateMixin` and `delResistClimateMixin`: a resist entry (`climateTypes`, `sourceType`, `trendType`, `ratio`, avatar stage) on the owner's 039 `ClimateMeter`, summed by `calcTotalClimateMeterResistRatio`; not built, so 039's meter runs behind `climate_meter`, off by default; relayed |
 | `FireworksLauncherMixin`, `UGCTimeControlMixin`, `DeathZoneRegionalPlayMixin`, `EraseBrickActivityMixin`, `BreakoutMixin` | 1, 4, 1, 1, 1 | relay only | none | stub-only area (UGC, activities): never executed |
 | `ModifyDamageMixin`, `ModifyDamageCountMixin`, `ModifyBeHitDamageMixin`, `ClampDamageReceivedMixin`, `ElementHittingOtherPredicatedMixin`, `DamageStatisticsMixin`, `EntityDefenceMixin`, `MonsterDefendMixin`, `ModifySkillCDByModifierCountMixin`, `DoActionBySelfModifierElementDurabilityRatioMixin` | 755, 25, 21, 2, 12, 7, 1, 53, 2, 5 | S4 | ability | damage and CD modifiers, `on_being_hit` |
 
@@ -1320,6 +1321,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   (`exec::lua::AbilityLuaCall`, no result type); 032 and 068 already name the
   `AbilityCookRequested` shape. The seam routes for both are 032's, built (`intents.rs`,
   `craft.rs`); `ability_cook` refuses until 068 recovers the 7.2 rule.
+- [ ] S3 climate on 039's `ClimateMeter`: `AddClimateMeter`, `ResetClimateMeter` and
+  `ResistClimateMixin` (the resist list and official `calcTotalClimateMeterResistRatio`, which
+  039 reads as 1 until then); with them, 022's `climate_meter` can default on.
 - [ ] S3 `ChangeEnviroWeather`, blocked on a 039 climate setter on a scene's weather area (official
   `setAbilityClimateType` and `setTransDuration`, then the notify with `trans_duration`); the
   executor then resolves the area as its catalogue row says.
@@ -2224,6 +2228,8 @@ the design above, official is built:
 - [11-23-2026] (08:09:04) Integration M review fix: 032 no longer routes `AbilityCookRequested`
   (068 Open question 4, taken as an assumption), so `RequestEscoffierFood` still emits it but
   nothing cooks on it; the `cook.rs` doc and the in-game check on `INDEX.md` say so.
+- [11-23-2026] (17:41:45) On `feat/world-scene-death-zones-and-climate`: 039's `ClimateMeter`
+  exists; `AddClimateMeter`, `ResetClimateMeter` and `ResistClimateMixin` stay unbuilt (S3 task).
 - [11-23-2026] (18:05:15) on `feat/world-ability-special-energy`: special energy (design under
   "Special energy (7.2, post-3.4)"). `FightProp` gains 77, 78 and 1007; 017's `AvatarSkillRow`
   reads the scrambled type, size and start cost, `SkillStartParams` the scrambled energy ratio;

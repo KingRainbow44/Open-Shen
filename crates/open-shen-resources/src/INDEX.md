@@ -119,7 +119,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,
   read into `SceneTables` when present.
 - `climate_area.rs`: `ClimateAreaTypes` from `Scripts/Scene/<N>/scene<N>_climate_areas.json`:
-  each area's official `JsonClimateType` code by `area_id`; an unknown name or an id twice fails.
+  each area's official `JsonClimateType` code by `area_id` and its `ClimateAreaShape` (polygon
+  and heights), `json_climate_type_code`; an unknown name or an id twice fails.
+- `common_polygon.rs`: `CommonPolygons` from `Scripts/Scene/<N>/scene<N>_common_polygons.json`
+  (official `ConfigCommonPolygon`: `CommonPolygon` with `PolygonKind` and its height border, and
+  `contains`), read into `SceneTables::common_polygons`.
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
 - `environment_zone.rs`: `EnvironmentZones` from `Scripts/Scene/<N>/scene<N>_environment.json`
   (`EnvironmentZone` with `zone_bits`, the OR of `eventTypeList`, and the animal zone's
@@ -327,11 +331,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ShopType` and shop open state names to codes, unknown names dropped), `ShopGoodsRow` with its
   optional window, `ShopmallEntranceRow` (the mall tabs), `ShopmallRecommendRow` with its
   `RecommendCond`s (the recommend tab, scrambled param by alias), `ShopRotateRow` with
-  `rotate_list`, the battle pass schedule (its scrambled cycle point cap by alias, the
-  server-only `reward_plan` from `server/reward_plan.rs`), level (level 0
-  kept, the scrambled reward plan band), mission and 3.4-named reward rows, the product id
-  (`product_id`), mcoin rows (their scrambled base and first-purchase amounts by alias), card
-  rows, and the battle pass play rows (`ProductPlayType` with official's request codes,
+  `rotate_list`, the battle pass schedule (its scrambled cycle point cap and extra product
+  points by alias, the extra reward, the server-only `reward_plan` from
+  `server/reward_plan.rs`), level (level 0 kept, the scrambled reward plan band), mission and
+  3.4-named reward rows, the product id (`product_id`, and `config_id` back from a product id),
+  mcoin rows (their scrambled base and first-purchase amounts by alias), card rows, and the
+  battle pass play rows (`ProductPlayType` with official's request codes,
   `battle_pass_products`, `play_product`).
 - `excel/talk.rs`: `TalkRow` (owning main quest, finish execs without padding), `TalkExec`,
   `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.

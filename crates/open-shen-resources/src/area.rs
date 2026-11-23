@@ -16,6 +16,7 @@ use crate::binout::scene_route::{RouteFile, SceneRoutes};
 use crate::binout::talent::OpenConfigTable;
 use crate::binout::world_area::WorldAreaShapes;
 use crate::climate_area::ClimateAreaTypes;
+use crate::common_polygon::CommonPolygons;
 use crate::environment_zone::EnvironmentZones;
 use crate::error::PackError;
 use crate::excel::achievement::{
@@ -341,6 +342,7 @@ const ROUTE_DIR: &str = "BinOutput/LevelDesign/Routes";
 const SCENE_SCRIPTS_DIR: &str = "Scripts/Scene";
 const WEATHER_AREA_SUFFIX: &str = "_weather_areas.json";
 const CLIMATE_AREA_SUFFIX: &str = "_climate_areas.json";
+const COMMON_POLYGON_SUFFIX: &str = "_common_polygons.json";
 const ENVIRONMENT_SUFFIX: &str = "_environment.json";
 const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
@@ -669,6 +671,8 @@ pub struct SceneTables {
     pub environment_zones: HashMap<SceneId, EnvironmentZones>,
     /// Empty when the pack has no `Scripts/Scene`.
     pub climate_areas: HashMap<SceneId, ClimateAreaTypes>,
+    /// Empty when the pack has no `Scripts/Scene`.
+    pub common_polygons: HashMap<SceneId, CommonPolygons>,
     pub team_resonances: Table<TeamResonanceRow>,
     /// Keyed by the member's avatar id.
     pub hexenzirkel_topics: Table<HexenzirkelTopicRow>,
@@ -1599,6 +1603,7 @@ impl SceneTables {
             }
         }
         let climate_areas = scene_files(&mut load, CLIMATE_AREA_SUFFIX);
+        let common_polygons = scene_files(&mut load, COMMON_POLYGON_SUFFIX);
         load.finish(Self {
             scenes,
             points,
@@ -1619,6 +1624,7 @@ impl SceneTables {
             weather_areas,
             environment_zones,
             climate_areas,
+            common_polygons,
             team_resonances,
             hexenzirkel_topics,
             refresh_policies,
@@ -1647,6 +1653,11 @@ impl SceneTables {
             .values()
             .map(|file| file.areas.len())
             .sum();
+        let common_polygons = self
+            .common_polygons
+            .values()
+            .map(|file| file.polygons.len())
+            .sum();
         vec![
             self.scenes.len(),
             points,
@@ -1666,6 +1677,7 @@ impl SceneTables {
             weather_areas,
             zones,
             climate_areas,
+            common_polygons,
             self.team_resonances.len(),
             self.hexenzirkel_topics.len(),
             self.refresh_policies.len(),
