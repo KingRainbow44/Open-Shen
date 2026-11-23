@@ -152,7 +152,6 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         avatar::avatar_promote,
         Some(avatar::avatar_promote_refresh),
     ),
-    leaf(T::UnlockRecipe),
     server(
         T::WeaponUpgrade,
         On::WeaponUpgraded,
@@ -171,6 +170,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         equip::relic_upgrade,
         Some(equip::relic_upgrade_refresh),
     ),
+    leaf(T::UnlockRecipe),
     server(
         T::ObtainMaterialNum,
         On::ItemsObtained,
@@ -185,7 +185,6 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     ),
     leaf(T::GachaNum),
     leaf(T::SkilledAtRecipe),
-    leaf(T::UnlockSpecificRecipeOr),
     server(
         T::ReliquaryUpgradeEqualRankLevel,
         On::RelicUpgraded,
@@ -204,6 +203,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         equip::specified_weapon_awaken,
         Some(equip::specified_weapon_awaken_refresh),
     ),
+    leaf(T::UnlockSpecificRecipeOr),
     server(
         T::PossessMaterialNum,
         On::ItemsObtained,
