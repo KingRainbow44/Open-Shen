@@ -116,7 +116,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   skipped with `--force`) or `force_finish`, refused for a step that is not running, or for
   `quest clear <main_id>` `clear_parent` (official GM `QUEST CLEAR FATHER`). `heal` revives and refills every field avatar of
   the player through world-combat's `revive` and `heal` under `AddGm`. `unlockmap` is
-  player-core's `unlock_all` on every scene of the scene table, then `open_all` on the map areas.
+  player-core's `unlock_all` on every scene of the scene table, quest doors left out, then
+  `open_all` on the map areas.
   `recharge` is feature-shop's `grant_product` (feature `feature-shop`), its refusal the retcode.
   - [x] **In-game:** type `recharge card 101 @<uid>` on stdin; the reply says
     `granted product 101 to <uid>` and the Welkin card's first 90 Primogems arrive.
