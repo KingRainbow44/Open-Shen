@@ -1101,6 +1101,9 @@ fn assert_fixture_achievement_rows(resources: &ResourcePack) {
     assert!(tables.quest_codex.get(901).unwrap().is_disuse);
     assert_eq!(tables.view_codex.get(901).unwrap().scene_id, SceneId(3));
     assert_eq!(tables.push_tips_codex.get(901).unwrap().push_tip_id, 91);
+    assert!(tables.books_codex.get(902).unwrap().is_disuse);
+    let set = tables.reliquary_codex.get(901).unwrap();
+    assert_eq!((set.suit_id, set.level), (90001, 1));
 }
 
 fn assert_fixture_tower_rows(resources: &ResourcePack) {
@@ -3073,8 +3076,10 @@ fn the_real_pack_achievement_and_codex_rows_match_the_7_2_data() {
         tables.quest_codex.len(),
         tables.view_codex.len(),
         tables.push_tips_codex.len(),
+        tables.books_codex.len(),
+        tables.reliquary_codex.len(),
     );
-    assert_eq!(counts, (2073, 75, 591, 256, 1192, 507, 279, 807));
+    assert_eq!(counts, (2073, 75, 591, 256, 1192, 507, 279, 807, 298, 129));
     let disused = tables.achievements.iter().filter(|row| row.is_disuse);
     assert_eq!(disused.count(), 163);
     assert!(tables.goals.contains(0));

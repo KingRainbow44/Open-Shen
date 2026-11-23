@@ -76,8 +76,9 @@ pub use environment_zone::{EnvironmentZone, EnvironmentZones, ZONE_AMBUSH_MONSTE
 pub use error::{LoadError, PackError};
 pub use excel::ability_prop::{AbilityPropRow, AbilityProps};
 pub use excel::achievement::{
-    AchievementGoalRow, AchievementRow, AnimalCodexCountType, AnimalCodexRow, MaterialCodexRow,
-    PushTipsCodexRow, QuestCodexRow, ViewCodexRow, WeaponCodexRow,
+    AchievementGoalRow, AchievementRow, AnimalCodexCountType, AnimalCodexRow, BooksCodexRow,
+    MaterialCodexRow, PushTipsCodexRow, QuestCodexRow, ReliquaryCodexRow, ViewCodexRow,
+    WeaponCodexRow,
 };
 pub use excel::activity::{
     ActivityCondItem, ActivityCondRow, ActivityMistTrialLevelRow, ActivityPushTipsRow,

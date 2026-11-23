@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use open_shen_feature_achievement::codex::index::CodexIndex;
 use open_shen_feature_achievement::{CodexInput, CodexType};
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
-use open_shen_types::MonsterId;
+use open_shen_types::{ItemId, MonsterId};
 
 fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
@@ -16,11 +16,11 @@ fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
 
 #[test]
 fn the_7_2_codex_index_knows_every_live_entry_and_the_slime() {
-    let Some(data) = real_pack(&[Area::Achievement, Area::Monster]) else {
+    let Some(data) = real_pack(&[Area::Achievement, Area::Item, Area::Monster]) else {
         return;
     };
     let tables = data.achievement();
-    let index = CodexIndex::build(tables);
+    let index = CodexIndex::build(tables, &data.item().reliquaries);
     let known = |kind, ids: Vec<u32>| {
         let ids: HashSet<u32> = ids
             .into_iter()
@@ -35,6 +35,8 @@ fn the_7_2_codex_index_knows_every_live_entry_and_the_slime() {
     let quests = tables.quest_codex.iter().map(|row| row.id).collect();
     let views = tables.view_codex.iter().map(|row| row.id).collect();
     let tips = tables.push_tips_codex.iter().map(|row| row.id).collect();
+    let books = tables.books_codex.iter().map(|row| row.id).collect();
+    let sets = tables.reliquary_codex.iter().map(|row| row.id).collect();
 
     assert_eq!(known(CodexType::Animal, animals), 583);
     assert_eq!(known(CodexType::Weapon, weapons), 252);
@@ -42,6 +44,8 @@ fn the_7_2_codex_index_knows_every_live_entry_and_the_slime() {
     assert_eq!(known(CodexType::Quest, quests), 496);
     assert_eq!(known(CodexType::View, views), 275);
     assert_eq!(known(CodexType::Pushtips, tips), 776);
+    assert_eq!(known(CodexType::Books, books), 280);
+    assert_eq!(known(CodexType::Reliquary, sets), 129);
     let slime = CodexInput::MonsterKilled {
         monster_id: MonsterId(20_011_201),
     };
@@ -54,4 +58,29 @@ fn the_7_2_codex_index_knows_every_live_entry_and_the_slime() {
     let crane = index.unlock(data.monster(), &kill(28_030_107));
     assert_eq!(archdeacon, Some((CodexType::Animal, 22_100_501)));
     assert_eq!(crane, Some((CodexType::Animal, 28_030_101)));
+}
+
+#[test]
+fn a_7_2_artifact_set_needs_every_slot_its_rank_has() {
+    let Some(data) = real_pack(&[Area::Achievement, Area::Item, Area::Monster]) else {
+        return;
+    };
+    let index = CodexIndex::build(data.achievement(), &data.item().reliquaries);
+    let obtained = |item| CodexInput::ItemObtained {
+        item: ItemId(item),
+    };
+    let held = |ids: &[u32]| {
+        let ids = ids.to_vec();
+        move |item: ItemId| ids.contains(&item.0)
+    };
+
+    let flower = index.unlock(data.monster(), &obtained(60_140));
+    let circlet = index.unlock(data.monster(), &obtained(83_330));
+
+    assert_eq!(flower, Some((CodexType::Reliquary, 30_106_001)));
+    assert_eq!(circlet, Some((CodexType::Reliquary, 30_108_303)));
+    let five = [60_110, 60_120, 60_130, 60_140, 60_150];
+    assert!(index.suit_complete(30_106_001, held(&five)));
+    assert!(!index.suit_complete(30_106_001, held(&five[1..])));
+    assert!(index.suit_complete(30_108_303, held(&[83_330])));
 }

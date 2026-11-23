@@ -47,12 +47,20 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   - [ ] **In-game:** read a tutorial in the Archive, relog and open the tutorials page; the last
     read tutorial is selected.
 - `src/codex/index.rs`: `CodexIndex`, the live codex rows keyed by what unlocks them, and each
-  tutorial entry's push tip and back; a kill goes through the monster row's `describeId`.
+  tutorial entry's push tip and back; a kill goes through the monster row's `describeId`, an
+  artifact through its set and rank, and `suit_complete` is official `isReliquarySuitActive`.
 - `src/codex/record.rs`: `record` (the producers' entry point), `CodexDataUpdateNotify`, kill
   counts, weapon max promote, the spawn backfill (finished quests, held materials, and the
   tutorial entries of held push tips in `Start` or `Read`, not official), official data fix
   208001 run once per codex on spawn (`fix_data`: a viewed tutorial whose tip is unpaid goes
-  back to unviewed) and the item, weapon, quest and push tip hooks.
+  back to unviewed) and the item, weapon, quest and push tip hooks; book reads from `ItemUsed`
+  (the claimed `ITEM_USE_UNLOCK_CODEX`), artifact entries once `ItemHistory` completes the set.
+  - [ ] **In-game:** on an account that never held set 10010's one-star artifacts, obtain 60110,
+    60120, 60130 and 60140 (console); the Archive's artifact page does not list the set. Obtain
+    60150; the set's one-star entry appears with the new-entry dot.
+  - [ ] **In-game:** once player-core runs `ITEM_USE_UNLOCK_CODEX` on gain, obtain book item
+    100178 (console); the Archive's books page lists entry 50001001 with the new-entry dot and
+    the item is not kept in the bag.
   - [ ] **In-game:** on an account holding push tips started before the Archive had tutorial
     entries (tips 1003, 1027, 1033, 1035, 2033, 3011, 5002 on the tester's account), relog and
     open Archive > Tutorials; those tutorials are listed with the new-entry dot. Open one and
@@ -72,13 +80,16 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
     page shows the higher ascension.
 - `src/codex/state.rs`: `Codex` and `TypeData`: unlocked and viewed ids per type, kill counts,
   weapon max promote, the last read push tip, the last official data fix run.
-- `src/codex/types.rs`: `CodexType` (the client's 1 to 8) and `CodexInput`.
+- `src/codex/types.rs`: `CodexType` (the client's 1 to 8) and `CodexInput` (`BookRead` names the
+  books entry, not the item).
 - `src/lib.rs`: `PLUGIN` (`feature-achievement`, adds player-watcher), the login ranks and
   `send_to`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/save.rs`: The `feature-achievement/achievements` and `feature-achievement/codex` save
   parts; codex ids the pack no longer knows are dropped on load.
-- `src/testing.rs`: Test-only achievement and codex tables and `Harness` over a hand-built pack,
-  optionally restored from a save that may carry player-quest's quest book; `save` snapshots it.
+- `src/testing.rs`: Test-only achievement and codex tables, a book and rollable artifacts, and
+  `Harness` over a hand-built pack, optionally restored from a save that may carry player-quest's
+  quest book; `save` snapshots it.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 codex index sizes
-  per type and the Living Beings entries of a slime, an Invoker Archdeacon and a crane.
+  per type, the Living Beings entries of a slime, an Invoker Archdeacon and a crane, and the
+  slots a five-slot and a circlet-only artifact set need.

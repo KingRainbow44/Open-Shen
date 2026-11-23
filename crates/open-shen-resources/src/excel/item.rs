@@ -158,6 +158,9 @@ pub enum ItemUseOp {
     /// The combine id.
     #[serde(rename = "ITEM_USE_UNLOCK_COMBINE")]
     UnlockCombine,
+    /// The `BooksCodexExcelConfigData` id, not the book's material id.
+    #[serde(rename = "ITEM_USE_UNLOCK_CODEX")]
+    UnlockCodex,
     /// The realm (home module) id.
     #[serde(rename = "ITEM_USE_UNLOCK_HOME_MODULE")]
     UnlockHomeModule,
@@ -886,6 +889,21 @@ mod tests {
             ]
         );
         assert_eq!(rows[1].item_use[0].use_param[0], "15004");
+    }
+
+    #[test]
+    fn a_book_reads_the_unlock_codex_op() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 100178, "itemUse": [{"useOp": "ITEM_USE_UNLOCK_CODEX",
+                "useParam": ["50001001", "", "", "", ""]}, {"useParam": ["", "", ""]},
+                {"useParam": ["", ""]}], "useOnGain": true}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.item_use.len(), 1);
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::UnlockCodex);
+        assert_eq!(row.item_use[0].use_param[0], "50001001");
+        assert!(row.use_on_gain);
     }
 
     #[test]
