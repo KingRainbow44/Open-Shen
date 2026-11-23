@@ -103,6 +103,13 @@ struct Slot {
 #[derive(Resource, Debug, Default)]
 struct PreEntered(BTreeMap<Uid, Slot>);
 
+/// Official `isHasOtherPlayerPreEnter`; a timed-out slot is one official already erased.
+pub(crate) fn has_pre_entered(world: &World) -> bool {
+    world
+        .get_resource::<PreEntered>()
+        .is_some_and(|pre_entered| pre_entered.0.values().any(|slot| !slot.timed_out))
+}
+
 /// Takes `guest`'s slot at its world enter; false without one, or once it timed out.
 fn take_slot(world: &mut World, guest: Uid) -> bool {
     let Some(mut pre_entered) = world.get_resource_mut::<PreEntered>() else {

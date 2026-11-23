@@ -98,6 +98,13 @@ pub struct TowerRecords {
     pub floors: BTreeMap<TowerFloorId, FloorRecord>,
     pub summaries: BTreeMap<TowerScheduleId, MonthlySummary>,   // at most 12, lowest id dropped
     pub first_interact_done: bool,
+    pub daily_offers: DailyOffers,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DailyOffers {
+    pub levels: BTreeMap<u32, Vec<TowerBuffId>>,  // level id -> offers rolled today
+    pub cleared: UnixMillis,                      // official last_daily_reward_time
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -131,8 +138,9 @@ pub enum RunState { #[default] Idle, TeamsChosen, InLevel }
 
 `TowerRecords` mirrors the official floor and monthly maps; `TowerProgress` mirrors
 `cur_level_record` (named so it does not collide with 050's runtime `TowerRun`). The official
-daily reward fields (`last_daily_reward_time`, `daily_floor_index`) belong to a removed corridor
-reward and are not modelled (agent).
+daily reward fields `daily_floor_index` and `daily_level_index` belong to a removed corridor
+reward and are not modelled (agent); `last_daily_reward_time` also stamps the daily offers clear
+and is kept as `DailyOffers::cleared`.
 
 ### Mirror avatars (`mirror.rs`)
 
@@ -326,13 +334,29 @@ pub fn on_enter_failed(world: &mut World, player: Entity, attempt: u32, live: Op
   group member's level; the floor's `overrideMonsterLevel` equals chamber 1's `monsterLevel` + 1
   and the server never reads it.
 - Offers (official `getRandomLevelBuffs`): one weighted pick from each
-  `towerBuffConfigStrList` entry (`id:weight` pairs). Official caches them per level for the
-  day; here they are kept, runtime only, until the run moves to another level or resets.
-- `TowerProgress` gains runtime `attempt`, `offers` and `level_buff`, the official
+  `towerBuffConfigStrList` entry (`id:weight` pairs), rolled at a level's first entry of the day
+  and kept in `TowerRecords::daily_offers` by level id (official `daily_level_buff_map`, saved),
+  so a retry, a new team select or a relog the same day offers the same buffs.
+- Daily clear (official `checkAndRefreshDailyReward`, the first step of `checkAndRefresh`):
+  `record::check_and_refresh` runs it before the schedule refresh at login, on
+  `TowerAllDataReq`, on the tower opening and on 054's `PlayerEventKind::DailyRefresh`. When
+  `cleared` falls before today's reset boundary (054's `DailyRules`) and the run is not `InLevel`,
+  the offers empty and `cleared` becomes now; inside a level nothing changes until the next
+  check. The schedule timer and the refresh after a settle skip it, as official, whose
+  `onDungeonSettle` does not call `checkAndRefresh`.
+
+```rust
+pub fn daily_offers_due(offers: &DailyOffers, run: &TowerProgress, now: UnixMillis,
+    rules: DailyRules) -> bool;
+pub(crate) fn check_and_refresh(world: &mut World, player: Entity);
+```
+
+- `TowerProgress` gains runtime `attempt` and `level_buff`, the official
   `cur_tower_buff_id`, which every entry clears, a retry included (official
   `resetCurLevelMirrorAvatarBeforeEnterLevel`).
 - `TowerBuffSelectReq` (official `selectTowerBuff`): not `InLevel` `NOT_IN_TOWER_LEVEL`, no run
-  `TOWER_NOT_RECORD`, a pick already made `ALREADY_HAS_TOWER_BUFF`, an id not offered `FAIL`, no
+  `TOWER_NOT_RECORD`, a pick already made `ALREADY_HAS_TOWER_BUFF`, no level row, no cached offers
+  for the level or an id not among them `FAIL`, no
   `TowerBuffExcelConfigData` row `NOT_FOUND_CONFIG`; else `level_buff` is set and
   `SelectTowerBuff` pushed. The response echoes the id.
 - Applied buffs: `buffs` (carried `TOWER_BUFF_LASTING_FLOOR` picks) plus `level_buff` unless its
@@ -343,7 +367,7 @@ pub fn on_enter_failed(world: &mut World, player: Entity, attempt: u32, live: Op
 - 050's `TowerEnterFailed { uid, attempt, live }` reaches `on_enter_failed` through 032; the
   current attempt goes back to the attempt `live` names (a level not yet settled that the player
   stands in or is heading to), staying `InLevel`, else to `TeamsChosen`.
-- Not built: the mirror team half (`is_upper_part` stays true), the daily offers cache.
+- Not built: the mirror team half (`is_upper_part` stays true).
 
 ### Settle (`settle.rs`)
 
@@ -370,16 +394,63 @@ no separate `TowerLevelEndNotify` is sent. A surrender settles as `Cancel`, as o
    with no record before is a first pass and grants the chamber reward (below) with
    `TOWER_FIRST_PASS_REWARD` through `grant_or_mail` into `reward_item_list`. The last level
    finishes the floor and the run goes `Idle`; otherwise `level_index` moves on, a
-   `TOWER_BUFF_LASTING_FLOOR` pick joins `buffs`, the offers clear and `mirror` takes the
-   settle's `avatars`. The next floor gets a
+   `TOWER_BUFF_LASTING_FLOOR` pick joins `buffs` and `mirror` takes the settle's `avatars`. The
+   next floor gets a
    record once `check_floor_enterable` passes. `TowerCurLevelRecordChangeNotify` and
    `TowerFloorRecordChangeNotify` (the floor and the next) go out. `continue_state` is 1 inside
    the floor; at its end 2 with `next_floor_id` when the next floor has a record, else 0.
    The summary keeps the best floor and level index and `total_stars`, the stars of the floors
    past the entrance (agent).
 5. Then `record::refresh_and_notify`.
-6. Not built: fight statistics (the save keeps only the top pairs, official sums per avatar),
-   the watcher reports (player-watcher has no tower leaf handlers) and the quest trigger.
+6. A `Success` also reports, in official order: the watchers and the fight statistics below,
+   then official `FinishTowerLevelEvent` (the `FINISH_TOWER_LEVEL` watcher and quest content).
+
+### Watchers, quest trigger and fight statistics (`watchers.rs`, `record.rs`)
+
+Built from official 3.4 `updateTowerFloorRecordOnFinishLevel`, `onDungeonSettle`,
+`updateFightStatistic`, `TowerMonthlyCombatRecord::updateAllData` and the watcher classes.
+Events carry the floor's `floor_index` (1 to 12, entrance then schedule), as official.
+
+```rust
+/// Official `triggerDoneTowerStars`, after the floor record notify.
+pub(crate) fn report_stars(world: &mut World, player: Entity, new_stars: u32);
+/// Official `FinishTowerLevelEvent`, after the first pass reward.
+pub(crate) fn report_finish(world: &mut World, player: Entity, floor_index: u32, level_index: u32);
+pub(crate) fn install_refreshes(world: &mut World);       // DONE_TOWER_STARS on add
+impl TowerRecords { pub fn entrance_stars(&self, entrance: &[TowerFloorId]) -> u32; }
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FightStatistic { pub reveals: BTreeMap<AvatarId, u32> }  // on TowerRecords
+impl FightStatistic {
+    pub fn add_level(&mut self, avatars: &[AvatarId]);
+    pub fn most_revealed(&self) -> Vec<FightPair>;          // at most 4
+}
+```
+
+- `TOWER_STARS_NUM` (player-watcher leaf): adds the stars the pass added to the level's record,
+  all of them on a first pass; nothing when none. Official `TowerStarsNumWatcher`.
+- `DONE_TOWER_STARS` (leaf, with a refresh on add): the stars of every entrance floor record,
+  set only when above the progress. Official `DoneTowerStarsWatcher` and
+  `queryTotalStarsOfEntrance`.
+- `FINISH_TOWER_LEVEL` (leaf): `params[0]` the floor index and `params[1]` the level index; an
+  empty or 0 floor counts every pass. Official `FinishTowerLevelWatcher`. Its avatar set and
+  logic params are not read: their `paramList` slots are not recovered and every 7.2 row leaves
+  them empty. Its trace-back refresh is not built either: official runs it only with
+  `is_trace_back`, whose source is not in the 3.4 code.
+- Quest: player-quest's `QuestTrigger::FinishTowerLevel { floor_index, level_index }`, content
+  `QUEST_CONTENT_FINISH_TOWER_LEVEL` matching `params[0]` and `params[1]`, needing this plugin.
+  No 7.2 quest uses the content.
+- Fight statistics: on a pass of a floor past the entrance, every avatar of every chosen team
+  counts one reveal (official counts the mirror avatars of every tower team). The running
+  schedule's summary takes the four most revealed, most first (agent: equal counts keep the
+  lower avatar id first; official sorts unstably). The statistic is saved and cleared on a
+  schedule change, as official clears it when a schedule ends.
+- Not built, waiting on 050: `DONE_TOWER_UNHURT` and `DONE_TOWER_GADGET_UNHURT` (official
+  `is_hurt_` and `gadget_hurt_set_` come from avatar and gadget damage in the tower dungeon,
+  which 050 does not track), and the other five combat pairs (official `DungeonFightStatistic`:
+  kills, highest hit, damage taken, normal and elemental skills, collected by the dungeon
+  scene; 7.2 also has no field numbers for them, see Progress 11-19 23:15:41). Both kinds keep
+  no handler, so their watchers never progress.
 
 ### Rewards (`reward.rs`)
 
@@ -420,8 +491,13 @@ message TowerCompBin {
   repeated MonthlySummaryBin summaries = 3;
   bool first_interact_done = 4;
   TowerProgressBin progress = 5;
-  repeated AvatarStateBin overworld_avatars = 6;
+  FightStatisticBin fight = 6;
+  map<uint32, TowerBuffListBin> daily_offers = 7;   // level id -> offers
+  uint64 daily_offers_cleared_ms = 8;
+  repeated AvatarStateBin overworld_avatars = 9;
 }
+message FightStatisticBin { map<uint32, uint32> reveals = 1; }
+message TowerBuffListBin { repeated uint32 buffs = 1; }
 message AvatarStateBin { uint64 guid = 1; float hp_ratio = 2; float energy_ratio = 3; }
 message FloorRecordBin { uint32 floor_id = 1; map<uint32, uint32> level_stars = 2;
                          uint32 star_reward_progress = 3; }
@@ -446,7 +522,8 @@ as official, since the official server tears the dungeon down on logout.
 - Consumed through the seam: `DungeonSettled` (as `on_dungeon_settled`), 050's
   `TowerEnterFailed` (as `on_enter_failed`).
 - Consumed directly: `PlayerEventKind::OpenStateChanged` for `open::TOWER`, `OpenStateId(42)`
-  (sends `TowerBriefDataNotify`).
+  (sends `TowerBriefDataNotify`), and `PlayerEventKind::DailyRefresh` (official `onDailyRefresh`),
+  both into `record::check_and_refresh`.
 - Published events: none. Achievements and activities see tower progress through the watcher
   reports and the quest trigger listed under settle.
 
@@ -501,7 +578,10 @@ Unit tests:
   `the_trim_never_drops_the_summary_just_started`,
   `a_run_left_in_a_level_at_rollover_resets_once_out_of_it` (on a floor both schedules list),
   `a_run_on_an_entrance_floor_survives_a_rollover`, `a_pending_reset_waits_for_the_level_to_end`,
-  `a_chosen_run_with_no_rollover_survives_every_refresh`.
+  `a_chosen_run_with_no_rollover_survives_every_refresh`,
+  `offers_cleared_today_are_not_due_again`, `offers_from_yesterday_are_due_after_the_reset_hour`,
+  `offers_are_never_due_inside_a_level`, `the_daily_refresh_clears_the_offers_and_stamps_now`,
+  `a_daily_refresh_inside_a_level_keeps_the_offers`.
 - `team.rs`: `a_team_count_other_than_the_floor_team_num_is_refused`,
   `an_avatar_in_both_halves_is_refused`, `an_avatar_outside_the_roster_is_refused`,
   `team_select_starts_the_run_at_the_first_level`,
@@ -511,6 +591,8 @@ Unit tests:
   `a_guest_world_refuses_the_entry`, `a_retry_keeps_the_offers_and_takes_a_new_attempt`,
   `a_retry_drops_the_pick_and_takes_a_new_one`,
   `a_buff_is_picked_once_per_level_from_the_offers`,
+  `entering_keeps_the_offers_by_level_id`, `a_new_team_select_the_same_day_offers_the_same_buffs`,
+  `a_pick_must_be_among_the_cached_offers`,
   `surrender_in_a_level_cancels_it_and_resets_the_run`,
   `a_failed_entry_goes_back_to_the_chosen_teams_unless_stale`,
   `a_failed_entry_from_a_live_level_goes_back_to_that_level`.
@@ -518,11 +600,20 @@ Unit tests:
   `a_schedule_floor_takes_the_reward_group_room_reward`,
   `the_last_level_opens_the_next_floor_and_names_it`, `a_failed_level_keeps_the_records_and_the_level`,
   `a_stale_attempt_changes_nothing`, `a_floor_pick_carries_to_the_next_level_and_a_level_pick_does_not`,
-  `a_run_a_rollover_marked_resets_on_its_settle`, `a_pass_on_a_schedule_floor_updates_the_summary`.
+  `a_run_a_rollover_marked_resets_on_its_settle`, `a_pass_on_a_schedule_floor_updates_the_summary`,
+  `a_pass_past_the_entrance_counts_every_team_avatar_once`,
+  `a_pass_on_an_entrance_floor_counts_no_reveal`, `a_settled_pass_moves_every_tower_watcher`.
+- `record.rs`: `the_four_most_revealed_come_most_first`, `a_schedule_change_clears_the_statistic`,
+  `entrance_stars_count_only_the_entrance_floors`.
+- `watchers.rs`: `tower_stars_count_only_the_stars_a_pass_added`,
+  `entrance_stars_set_the_done_stars_watcher_only_upwards`,
+  `a_finish_level_watcher_matches_its_floor_and_level_or_any`,
+  `a_watcher_added_after_the_stars_counts_them_at_once`.
+- player-quest `content/dungeon.rs`: `finish_tower_level_matches_its_floor_and_level`.
 - `reward.rs`: `the_reward_group_row_wins_over_the_floor_row`,
   `claiming_star_rewards_drains_every_reached_tier`, `a_claimed_tier_is_never_granted_twice`.
-- `persist.rs`: `tower_records_round_trip`, `a_saved_in_level_run_loads_as_teams_chosen`,
-  `the_kept_overworld_values_round_trip`.
+- `persist.rs`: `tower_records_round_trip` (the statistic and the daily offers included),
+  `a_saved_in_level_run_loads_as_teams_chosen`, `the_kept_overworld_values_round_trip`.
 - `mirror.rs`: `reading_takes_hp_and_energy_as_fractions_of_their_max`,
   `a_dead_avatar_reads_as_zero_hp`, `an_avatar_below_a_hundredth_of_hp_comes_back_dead`,
   `an_avatar_keeps_its_first_overworld_values_until_taken`,
@@ -545,12 +636,18 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] **In-game:** claim the 3-star chest, then reach six stars on the same floor and relog; the
   3-star chest shows claimed, the 6-star chest is claimable, and claiming it grants only the
   6-star reward.
+- [ ] **In-game:** on an account with no Abyss stars, clear floor 1 chamber 1 with three stars;
+  achievement 82051 (72 corridor stars) shows 3 of 72, and still after a relog.
+- [ ] **In-game:** clear floors 1 to 3, then chamber 3 of floor 4; achievement 82044 completes.
 - [ ] **In-game:** surrender inside a chamber; the failure screen shows and the chamber can be
   entered again.
 - [ ] **In-game:** with six stars on floor 8 from chambers 1 and 2 only, open the Abyss menu;
   floor 9 stays locked. Pass chamber 3; floor 9 opens.
 - [ ] **In-game:** enter a chamber whose level lists buffs; record whether the client shows a
   buff choice, and if it does, pick one and see it applied in the chamber.
+- [ ] **In-game:** enter chamber 1 of a floor and note the blessings offered; surrender, pick the
+  teams again, relog and enter chamber 1 again; the same blessings show. After the daily reset
+  (admin-set clock) and reopening the Abyss menu, chamber 1 rolls a new offer (it may repeat).
 - [ ] **In-game:** log out inside a chamber and log back in; the chamber is abandoned, no stars
   are recorded and the teams stay chosen.
 - [ ] **In-game:** with records from the previous period (admin-set clock), log in after the
@@ -598,8 +695,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] `reward.rs`: tests, then lookups and `TowerGetFloorStarRewardReq`.
 - [x] `progress.rs`, `settle.rs`: tests, then `EnterTowerLevel`, `TowerBuffSelectReq`,
   surrender, `on_dungeon_settled` (ending with `record::refresh_and_notify`).
-- [ ] `settle.rs`: fight statistics into the summary (needs a save change for per-avatar sums),
-  the watcher reports once player-watcher has tower leaf handlers, the quest trigger.
+- [x] `settle.rs`, `record.rs`, `watchers.rs`: the reveal statistic into the summary, the
+  `TOWER_STARS_NUM`, `DONE_TOWER_STARS` and `FINISH_TOWER_LEVEL` reports, the quest trigger
+  (player-quest's `content/dungeon.rs`).
+- [ ] `watchers.rs`, `record.rs`: `DONE_TOWER_UNHURT`, `DONE_TOWER_GADGET_UNHURT` and the other
+  five combat pairs, once 050 tracks hurt avatars and gadgets and the dungeon fight statistic.
 - [x] `team.rs`: the in-dungeon team select check (`IS_IN_DUNGEON`).
 - [x] 032: the `TowerEnterLevelReq` handler, the `SelectTowerBuff` and `SurrenderTowerLevel`
   executors, the
@@ -610,6 +710,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] Record the in-game items; full gate.
 - [ ] `mirror.rs`: tests, then `AvatarState`, `OverworldAvatars`, `TowerProgress.mirror` and the
   save fields; 032 keeps, puts on and puts back the values in the seam's `tower.rs`.
+- [ ] `record.rs`, `progress.rs`, `persist.rs`: the daily offers cache (official
+  `daily_level_buff_map`), cleared by `check_and_refresh` on a new day, saved with the tower.
 
 ## Open questions
 
@@ -714,6 +816,33 @@ None.
   team and 050 moves it to the born point): the half change itself, with real avatars. This
   plan's `is_upper_part` and current tower team still read team 1, and mirror avatars are not
   built.
+- [11-22-2026] (16:17:33) 009 remapped the 7.2 `TowerAllDataRsp` and `TowerBriefDataNotify`
+  (`fix/proto-v72-tower-all-data`): open times and skip rewards, schedule start and next change
+  were swapped, and `skip_to_floor_index`, `commemorative_reward_id` and
+  `valid_tower_record_num` now have numbers. Checked against official 3.4
+  `PlayerTowerComp::requestAllData`: `floor_open_time_map` is keyed by the schedule's floor ids
+  with each detail's open time, as built here; 1134, 1135, 1142 and 1143 are floors 9 to 12 of
+  the 7.2 pack, so the server side is unchanged. Official also sends `valid_tower_record_num`
+  (the monthly summary count) and `daily_floor_id`/`daily_level_index`; this plan fills neither
+  yet.
+- [11-22-2026] (17:10:56) Daily offers cache built on `feat/feature-tower-daily-offers`, from
+  official 3.4 `daily_level_buff_map_`, `getRandomLevelBuffs` and `checkAndRefreshDailyReward`:
+  the offers sit in `TowerRecords::daily_offers` by level id and are saved (`TowerCompBin` fields 7 and 8),
+  so a retry, a new team select or a relog the same day offers the same buffs; a buff pick is
+  checked against them. `check_and_refresh` clears them on a new day outside a level, at login,
+  on `TowerAllDataReq`, the tower opening and 054's `DailyRefresh`; the schedule timer and the
+  refresh after a settle skip it, as official. The day is 054's `DailyRules` boundary (official
+  reads its own time offset). `TowerProgress` loses the runtime `offers`.
+- [11-22-2026] (19:10:45) Settle remainder built on `feat/feature-tower-stats-reports`, from
+  official 3.4: `TOWER_STARS_NUM` (the stars a pass added), `DONE_TOWER_STARS` (entrance stars,
+  refreshed on add) and `FINISH_TOWER_LEVEL` as player-watcher leaves reported from
+  `watchers.rs`; player-quest's `QuestTrigger::FinishTowerLevel` and its content; the saved
+  `FightStatistic` reveals and the summary's four most revealed. Not built: the two unhurt kinds
+  and the other five combat pairs (050 tracks neither hurt nor the dungeon fight statistic),
+  `FINISH_TOWER_LEVEL`'s avatar set params and trace-back refresh (not recoverable from the 3.4
+  code; every 7.2 row leaves those params empty), and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE`
+  (post-3.4, two readings fit). The ticked next floor check on `settle.rs` is unticked, since
+  the pass it runs through changed.
 - [11-22-2026] (23:27:25) Mirror avatar state built on `feat/feature-tower-mirror-avatar-state` as
   designed: `mirror.rs` (`AvatarState`, `OverworldAvatars`, `level_start`), `TowerProgress.mirror`
   and its save fields, the settle carry and the seam's keep, put on and put back. The tests were

@@ -13,6 +13,7 @@ use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::member;
 use open_shen_world_group::records::{DeathKind, on_member_died, record_oneoff_death};
+use open_shen_world_scene::aoi::room_of;
 use open_shen_world_scene::entity::{Transform, despawn_entities};
 use open_shen_world_scene::ids::InScene;
 
@@ -28,6 +29,8 @@ pub struct MonsterDied {
     pub entity_id: EntityId,
     pub pos: Vec3,
     pub rot: Vec3,
+    /// 0 outside a room scene, as `room_of`.
+    pub room: u32,
     pub killer: Option<Uid>,
     pub monster_id: MonsterId,
     pub group_id: GroupId,
@@ -109,6 +112,7 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
         entity_id: in_scene.id,
         pos: at.pos,
         rot: at.rot,
+        room: room_of(world, monster),
         killer,
         monster_id: state.monster_id,
         group_id: from.map_or(GroupId(0), |from| from.group_id),

@@ -558,6 +558,7 @@ mod tests {
             rot: Vec3::ZERO,
             level: 1,
             area_id: None,
+            room: 0,
             drop_id: Some(5),
             drop_tag: None,
             pose_id: None,

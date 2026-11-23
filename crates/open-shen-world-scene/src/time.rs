@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    ChangeGameTimeReq, ChangeGameTimeRsp, PlayerGameTimeByLuaNotify, PlayerGameTimeNotify,
-    SceneTimeNotify,
+    ChangeGameTimeReq, ChangeGameTimeRsp, ClientSetGameTimeReq, ClientSetGameTimeRsp,
+    PlayerGameTimeByLuaNotify, PlayerGameTimeNotify, SceneTimeNotify,
 };
 use open_shen_resources::ConstValues;
 use open_shen_types::{Retcode, Uid, UnixMillis};
@@ -201,6 +201,33 @@ pub(crate) fn on_change_game_time(
     }
 }
 
+/// The 7.2 wait-until clock; `game_time` is an absolute minute, not a minute of the day.
+pub(crate) fn on_client_set_game_time(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ClientSetGameTimeReq,
+) -> ClientSetGameTimeRsp {
+    if let Err(error) = check_time_setter(world, ctx) {
+        debug!("client game time set from {} refused: {error}", ctx.uid);
+        return ClientSetGameTimeRsp {
+            retcode: error.retcode().0,
+            client_game_time: req.client_game_time,
+            ..ClientSetGameTimeRsp::default()
+        };
+    }
+    if req.is_force_set {
+        force_set_game_time(world, req.game_time, 0);
+    } else {
+        set_game_time(world, req.game_time, 0);
+    }
+    ClientSetGameTimeRsp {
+        retcode: Retcode::SUCC.0,
+        client_game_time: req.client_game_time,
+        game_time: req.game_time,
+        ..ClientSetGameTimeRsp::default()
+    }
+}
+
 /// Official order: range, cooldown, then the sender must own its current scene.
 fn check_change_game_time(
     world: &mut World,
@@ -213,6 +240,10 @@ fn check_change_game_time(
             extra_days: req.extra_days,
         });
     }
+    check_time_setter(world, ctx)
+}
+
+fn check_time_setter(world: &mut World, ctx: &HandlerCtx) -> Result<(), SceneError> {
     let now_ms = world.resource::<WallClock>().now().0;
     let last = world
         .get::<LastGameTimeSet>(ctx.player)
@@ -556,6 +587,53 @@ mod tests {
             sent_ms: None,
         };
         on_change_game_time(&mut harness.world, &ctx, req)
+    }
+
+    fn client_set(
+        harness: &mut testing::Harness,
+        uid: Uid,
+        game_time: u32,
+    ) -> ClientSetGameTimeRsp {
+        let ctx = HandlerCtx {
+            uid,
+            player: harness.player(uid),
+            client_seq: open_shen_types::ClientSeq(1),
+            sent_ms: None,
+        };
+        let req = ClientSetGameTimeReq {
+            client_game_time: 7,
+            game_time,
+            ..ClientSetGameTimeReq::default()
+        };
+        on_client_set_game_time(&mut harness.world, &ctx, req)
+    }
+
+    #[test]
+    fn the_wait_clock_moves_to_its_absolute_minute_and_echoes_it() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let owner = harness.player(harness.owner);
+        harness.join(owner, scene);
+        let target = 49 * MINUTES_PER_DAY + 1104;
+
+        let rsp = client_set(&mut harness, testing::OWNER, target);
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!((rsp.client_game_time, rsp.game_time), (7, target));
+        assert_eq!(game_minutes(&harness.world), u64::from(target));
+    }
+
+    #[test]
+    fn the_wait_clock_respects_the_lock() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let owner = harness.player(harness.owner);
+        harness.join(owner, scene);
+        lock_game_time(&mut harness.world, TimeLock::Locked);
+        let start = game_minutes(&harness.world);
+
+        let rsp = client_set(&mut harness, testing::OWNER, MINUTES_PER_DAY + 600);
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(game_minutes(&harness.world), start);
     }
 
     #[test]

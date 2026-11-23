@@ -6,7 +6,7 @@ use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis
 use sqlx::migrate::Migrator;
 use sqlx::mysql::{MySqlArguments, MySqlPoolOptions};
 use sqlx::query::Query;
-use sqlx::{MySql, Pool, Row};
+use sqlx::{AssertSqlSafe, MySql, Pool, Row};
 use tracing::warn;
 
 use crate::sql::{
@@ -215,8 +215,6 @@ const APPEND_GACHA_RECORD: &str = "INSERT INTO gacha_record \
     (uid, gacha_type, seq, schedule_id, item_id, at) \
     SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ? FROM gacha_record \
     WHERE uid = ? AND gacha_type = ?";
-const GACHA_RECORDS: &str = "SELECT gacha_type, seq, schedule_id, item_id, at FROM gacha_record \
-    WHERE uid = ? AND gacha_type = ? AND at >= ? ORDER BY at DESC, seq DESC LIMIT ? OFFSET ?";
 
 type MySqlQuery<'q> = Query<'q, MySql, MySqlArguments>;
 
@@ -1424,14 +1422,17 @@ impl MySqlStore {
     pub async fn gacha_records(
         &self,
         uid: Uid,
-        gacha_type: u32,
+        gacha_types: &[u32],
         since: UnixMillis,
         offset: u32,
         limit: u32,
     ) -> Result<Vec<GachaRecordRow>, DataError> {
-        let rows = sqlx::query(GACHA_RECORDS)
-            .bind(i64::from(uid.0))
-            .bind(i64::from(gacha_type))
+        let query = AssertSqlSafe(gacha_records_query(gacha_types.len()));
+        let mut select = sqlx::query(query).bind(i64::from(uid.0));
+        for gacha_type in gacha_types {
+            select = select.bind(i64::from(*gacha_type));
+        }
+        let rows = select
             .bind(stored_millis(since))
             .bind(i64::from(limit))
             .bind(i64::from(offset))
@@ -1451,6 +1452,16 @@ impl MySqlStore {
         }
         Ok(records)
     }
+}
+
+/// Newest first: the uid, one `?` per type, then `since`, the limit and the offset.
+fn gacha_records_query(types: usize) -> String {
+    let slots = vec!["?"; types].join(", ");
+    format!(
+        "SELECT gacha_type, seq, schedule_id, item_id, at FROM gacha_record \
+         WHERE uid = ? AND gacha_type IN ({slots}) AND at >= ? ORDER BY at DESC, seq DESC \
+         LIMIT ? OFFSET ?"
+    )
 }
 
 /// Ties a binder's input and output lifetimes, which an annotated closure keeps apart.

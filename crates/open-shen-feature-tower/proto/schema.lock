@@ -6,6 +6,8 @@ message AvatarStateBin
 message FightPairBin
   field 1 avatar_id uint32 implicit
   field 2 value uint32 implicit
+message FightStatisticBin
+  field 1 reveals map<uint32,uint32> repeated
 message FightSummaryBin
   field 1 most_revealed FightPairBin repeated
   field 2 most_kills FightPairBin implicit
@@ -25,13 +27,18 @@ message MonthlySummaryBin
   field 5 combat FightSummaryBin implicit
 message TeamBin
   field 1 avatar_guids uint64 repeated
+message TowerBuffListBin
+  field 1 buffs uint32 repeated
 message TowerCompBin
   field 1 schedule_id uint32 implicit
   field 2 floors FloorRecordBin repeated
   field 3 summaries MonthlySummaryBin repeated
   field 4 first_interact_done bool implicit
   field 5 progress TowerProgressBin implicit
-  field 6 overworld_avatars AvatarStateBin repeated
+  field 6 fight FightStatisticBin implicit
+  field 7 daily_offers map<uint32,TowerBuffListBin> repeated
+  field 8 daily_offers_cleared_ms uint64 implicit
+  field 9 overworld_avatars AvatarStateBin repeated
 message TowerProgressBin
   field 1 floor_id uint32 implicit
   field 2 level_index uint32 implicit

@@ -35,6 +35,8 @@ pub(crate) const FLOOR_2: u32 = 902;
 pub(crate) const FLOOR_3: u32 = 911;
 pub(crate) const FLOOR_4: u32 = 912;
 pub(crate) const GROUP_1: u32 = 91;
+/// `FLOOR_1`'s first level id.
+pub(crate) const LEVEL_1: u32 = GROUP_1 * 100 + 1;
 
 /// The reward group's star chests for floor index 3; `FLOOR_3`'s own row names others.
 pub(crate) const GROUP_STARS_3: RewardId = RewardId(8301);

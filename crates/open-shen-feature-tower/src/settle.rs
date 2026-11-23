@@ -3,20 +3,20 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::basic;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::item::{self, ActionReason};
+use open_shen_player_core::{avatar, basic};
 use open_shen_proto::game::{ActionReasonType, ItemParam, TowerLevelEndNotify};
 use open_shen_resources::formula::reward::items;
 use open_shen_resources::{TowerFloorRow, TowerLevelRow, TowerTables};
-use open_shen_types::{Guid, ItemCount};
+use open_shen_types::{AvatarId, Guid, ItemCount};
 use tracing::warn;
 
 use crate::mirror::AvatarState;
 use crate::progress::{self, RunState, TowerProgress};
 use crate::record::{self, TowerRecords};
 use crate::schedule::{self, CurrentSchedule};
-use crate::{OPEN_STATE, StarMask, TowerFloorId, handlers, reward};
+use crate::{OPEN_STATE, StarMask, TowerFloorId, handlers, reward, watchers};
 
 /// Official `TowerLevelEndNotify_ContinueStateType`.
 const CONTINUE_NONE: u32 = 0;
@@ -102,8 +102,15 @@ fn pass_level(
         .unwrap_or_default();
     let floor_record = records.floors.entry(passed.floor).or_default();
     let first_pass = !floor_record.levels.contains_key(&level_index);
-    floor_record.levels.entry(level_index).or_default().0 |= settle.stars.0;
+    let best = floor_record.levels.entry(level_index).or_default();
+    let new_stars = StarMask(settle.stars.0 & !best.0).count();
+    best.0 |= settle.stars.0;
     let next = passed.open_next_floor(&mut records, open);
+    if passed.is_past_entrance() {
+        records
+            .fight
+            .add_level(&team_avatars(world, player, &run.teams));
+    }
     passed.update_summary(&mut records, level_index);
 
     let levels = schedule::level_count(passed.tables, passed.floor_row.level_group_id);
@@ -121,12 +128,14 @@ fn pass_level(
     handlers::notify_cur_level(world, player);
     let floors: Vec<_> = [Some(passed.floor), next].into_iter().flatten().collect();
     handlers::notify_floor_records(world, player, &floors);
+    watchers::report_stars(world, player, new_stars);
 
     let reward_item_list = if first_pass {
         grant_first_pass(world, player, &passed)
     } else {
         Vec::new()
     };
+    watchers::report_finish(world, player, passed.floor_index(), level_index);
     let (continue_state, next_floor_id) = match (finished, next) {
         (false, _) => (CONTINUE_NEXT_LEVEL, 0),
         (true, Some(next)) => (CONTINUE_NEXT_FLOOR, next.0),
@@ -166,6 +175,15 @@ impl<'a> Passed<'a> {
         schedule::lineup(&self.entrance, self.sched.as_ref())
     }
 
+    /// 1 to 12, entrance floors first, as official events name a floor.
+    fn floor_index(&self) -> u32 {
+        schedule::floor_index(&self.lineup(), self.floor).unwrap_or(0)
+    }
+
+    fn is_past_entrance(&self) -> bool {
+        !self.entrance.contains(&self.floor)
+    }
+
     /// The floor after this one gets a record once it may be entered; `Some` while it has one.
     fn open_next_floor(&self, records: &mut TowerRecords, open: bool) -> Option<TowerFloorId> {
         let lineup = self.lineup();
@@ -190,7 +208,8 @@ impl<'a> Passed<'a> {
         let Some(sched) = &self.sched else {
             return;
         };
-        let floor_index = schedule::floor_index(&self.lineup(), self.floor).unwrap_or(0);
+        let floor_index = self.floor_index();
+        let most_revealed = records.fight.most_revealed();
         let total_stars = records
             .floors
             .iter()
@@ -204,7 +223,21 @@ impl<'a> Passed<'a> {
             summary.best_level_index = level_index;
         }
         summary.total_stars = total_stars;
+        if self.is_past_entrance() {
+            summary.combat.most_revealed = most_revealed;
+        }
     }
+}
+
+/// Every chosen team's avatars, as official counts each tower team's mirror avatars.
+fn team_avatars(world: &World, player: Entity, teams: &[Vec<Guid>]) -> Vec<AvatarId> {
+    teams
+        .iter()
+        .flatten()
+        .filter_map(|guid| avatar::by_guid(world, player, *guid))
+        .filter_map(|entity| world.get::<Avatar>(entity))
+        .map(|found| found.avatar_id)
+        .collect()
 }
 
 /// Official `grantRewardOrSendMail` with `TOWER_FIRST_PASS_REWARD`: a full bag mails them.
@@ -577,7 +610,7 @@ mod tests {
 
         let run = run(&harness);
         assert_eq!(run.buffs, [FLOOR_BUFF]);
-        assert_eq!((run.level_buff, run.offers.len()), (None, 0));
+        assert_eq!(run.level_buff, None);
     }
 
     #[test]
@@ -634,5 +667,74 @@ mod tests {
             ),
             (3, 1, 2)
         );
+    }
+
+    #[test]
+    fn a_pass_past_the_entrance_counts_every_team_avatar_once() {
+        let mut harness = Harness::new();
+        open_through(&mut harness, FLOOR_2);
+        let attempt = in_level(&mut harness, FLOOR_3);
+
+        settle(&mut harness, attempt, LevelOutcome::Success, 0b001);
+
+        let records = records(&harness);
+        let reveals: Vec<_> = records.fight.reveals.into_iter().collect();
+        assert_eq!(reveals, [(KEQING, 1), (BENNETT, 1)]);
+        let summary = &records.summaries[&TowerScheduleId(SCHEDULE)];
+        let revealed: Vec<_> = summary
+            .combat
+            .most_revealed
+            .iter()
+            .map(|pair| (pair.avatar, pair.value))
+            .collect();
+        assert_eq!(revealed, [(KEQING, 1), (BENNETT, 1)]);
+    }
+
+    #[test]
+    fn a_pass_on_an_entrance_floor_counts_no_reveal() {
+        let mut harness = Harness::new();
+        let attempt = in_level(&mut harness, FLOOR_1);
+
+        settle(&mut harness, attempt, LevelOutcome::Success, 0b111);
+
+        assert!(records(&harness).fight.reveals.is_empty());
+    }
+
+    #[test]
+    fn a_settled_pass_moves_every_tower_watcher() {
+        use open_shen_player_watcher::{WatcherConfig, WatcherId, WatcherKind};
+        use open_shen_resources::{TypeName, WatcherTriggerType};
+
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let watchers = [
+            (75402, WatcherTriggerType::TowerStarsNum, ""),
+            (82051, WatcherTriggerType::DoneTowerStars, ""),
+            (82044, WatcherTriggerType::FinishTowerLevel, "1"),
+        ]
+        .map(|(id, kind, floor)| {
+            let id = WatcherId::new(WatcherKind::Achievement, id);
+            let config = WatcherConfig {
+                trigger: TypeName::Known(kind),
+                params: [floor, floor, "", "", ""].map(Box::from),
+                progress: 72,
+            };
+            open_shen_player_watcher::add(&mut harness.world, player, id, &config);
+            id
+        });
+        let cur = |harness: &Harness| {
+            watchers.map(|id| {
+                let progress = open_shen_player_watcher::progress(&harness.world, player, id);
+                progress.unwrap().cur
+            })
+        };
+        let attempt = in_level(&mut harness, FLOOR_1);
+        settle(&mut harness, attempt, LevelOutcome::Success, 0b101);
+        assert_eq!(cur(&harness), [2, 2, 1]);
+        let attempt = in_level(&mut harness, FLOOR_1);
+
+        settle(&mut harness, attempt, LevelOutcome::Success, 0b111);
+
+        assert_eq!(cur(&harness), [3, 3, 2]);
     }
 }

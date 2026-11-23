@@ -92,6 +92,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
   (co-op permission and the spring props only).
   - [ ] **In-game:** log in with an account whose save has no `player-core/basic` part yet and
     swim into deep water; the player can dive and the dive stamina bar shows.
+  - [ ] **In-game:** offer an Anemoculus at the Statue of The Seven in Mondstadt (scene 3) until it
+    levels; the stamina message shows the attributes page value (for example 100 to 107), not 10000.
   - [ ] **In-game:** pick "Join After Approval" in the co-op screen's world permissions; reopen it
     after a relog and it stays selected, and another player's request to join reaches you.
 - `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`, `on_changed` and `send_change`
