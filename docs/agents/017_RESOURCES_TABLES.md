@@ -1520,3 +1520,11 @@ In-game checks:
 - [11-22-2026] (17:47:19) `AvatarExtraLevelExcelConfigData` loaded for 056 as
   `AvatarTables.extra_levels` (`AvatarExtraLevelRow`: `fromLevel` the key, `toLevel`,
   `costItems`), with a fixture file and the real pack's two rows pinned in `tests/load.rs`.
+- [11-22-2026] (19:14:28) For 052's custom furniture on `feat/world-home-rest`: `HomeTables` gains
+  `custom_slots` (`CustomSlotRow`, `CusmtomGadgetSlotExcelConfigData` with the 7.2 names of its
+  two part lists swapped back, 018) and `custom_configs` (`CustomConfigRow`,
+  `CusmtomGadgetConfigIdExcelConfigData`), `HomeFurnitureRow.furniture_gadget_ids`, and
+  `GadgetConfigs::custom_slots` reads `misc.customGadgetNode.slotMap`. Tests
+  `a_custom_slot_row_reads_the_part_lists_7_2_names_the_other_way_round`,
+  `a_furniture_row_reads_its_gadget_ids_and_a_config_row_its_gadget_and_item`,
+  `a_custom_gadget_node_reads_its_slot_config_ids`.

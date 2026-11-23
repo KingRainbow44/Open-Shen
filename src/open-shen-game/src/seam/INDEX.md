@@ -230,7 +230,8 @@ and info hooks, and the moderation callout.
 - `home_world.rs`: Home requests run in the home world with the requester's player side:
   `HomeUpdateArrangementInfoReq` (052's `check_update` with the owner's furniture, avatars,
   suites and open state, then `apply`), `HomeChangeModuleReq`, `HomePlantSeedReq` (the seeds as
-  a cost), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies),
+  a cost), `HomeEditCustomFurnitureReq` (052's check, then its repair with the owner's item
+  counts), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies),
   `HomeLimitedShopGoodsListReq` and `HomeLimitedShopBuyGoodsReq` (watcher
   `HomeLimitedShopBuy` for a buy in another's home); 052's `HomeBasicInfoNotify` and the comfort
   notify on a player's first home scene of the world (the owner's home open state and

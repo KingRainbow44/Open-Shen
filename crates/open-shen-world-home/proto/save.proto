@@ -183,3 +183,24 @@ message HomePictureFrameBin {
   uint32 guid = 3;
   uint32 picture_id = 4;
 }
+
+// Tag `world-home/custom-furniture`, official `HomeCustomFurnitureCompBin`.
+message HomeCustomFurnitureCompBin {
+  // Ascending by module and guid.
+  repeated HomeCustomFurnitureBin pieces = 1;
+}
+
+message HomeCustomFurnitureBin {
+  uint32 module_id = 1;
+  uint32 scene_id = 2;
+  uint32 guid = 3;
+  uint32 furniture_id = 4;
+  repeated HomeCustomNodeBin nodes = 5;
+}
+
+// Official `HomeCustomFurnitureNodeInfoBin`; a `parent_index` of -1 is the piece itself.
+message HomeCustomNodeBin {
+  int32 parent_index = 1;
+  uint32 config_id = 2;
+  string slot_identifier = 3;
+}

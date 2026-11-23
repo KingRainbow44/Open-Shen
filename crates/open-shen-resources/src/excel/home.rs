@@ -26,6 +26,8 @@ const FURNITURE_MAKE_EXCEL: &str = "ExcelBinOutput/FurnitureMakeExcelConfigData.
 const EVENT_EXCEL: &str = "ExcelBinOutput/HomeWorldEventExcelConfigData.json";
 const WOOD_EXCEL: &str = "ExcelBinOutput/HomeWorldWoodExcelConfigData.json";
 const LIMIT_SHOP_EXCEL: &str = "ExcelBinOutput/HomeWorldLimitShopExcelConfigData.json";
+const CUSTOM_SLOT_EXCEL: &str = "ExcelBinOutput/CusmtomGadgetSlotExcelConfigData.json";
+const CUSTOM_CONFIG_EXCEL: &str = "ExcelBinOutput/CusmtomGadgetConfigIdExcelConfigData.json";
 /// Absent from the 7.2 dump; packs carry it recovered, else 030's config fallback applies.
 const LEAST_SHOP_EXCEL: &str = "ExcelBinOutput/HomeWorldLeastShopExcelConfigData.json";
 const DEFAULT_SAVE_DIR: &str = "BinOutput/HomeworldDefaultSave";
@@ -124,6 +126,9 @@ pub struct HomeFurnitureRow {
     /// `HomeWorldFurnitureTypeExcelConfigData` type ids.
     #[serde(rename = "furnType")]
     pub furn_types: Vec<u32>,
+    /// Official `getFurnitureGadgetId` reads the first; 7.2 pads with zeros.
+    #[serde(rename = "furnitureGadgetID")]
+    pub furniture_gadget_ids: Vec<GadgetId>,
 }
 
 impl Row for HomeFurnitureRow {
@@ -386,6 +391,48 @@ fn wood_materials<'de, D: Deserializer<'de>>(
         .collect())
 }
 
+/// `CusmtomGadgetSlotExcelConfigData` (sic): the parts one slot of a custom gadget takes.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CustomSlotRow {
+    #[serde(rename = "slotID")]
+    pub slot_id: u32,
+    /// Official `optional_parts_id_list`, every row; 7.2 names it `passPartIdList`.
+    #[serde(rename = "passPartIdList")]
+    pub optional_parts: Vec<u32>,
+    /// Official `pass_part_id_list`, 18 activity rows; 7.2 names it `optionalPartsIdList`.
+    #[serde(rename = "optionalPartsIdList")]
+    pub pass_parts: Vec<u32>,
+    #[serde(rename = "defaultPartsIdList")]
+    pub default_parts: Vec<u32>,
+    pub is_necessary: bool,
+}
+
+impl Row for CustomSlotRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.slot_id
+    }
+}
+
+/// `CusmtomGadgetConfigIdExcelConfigData` (sic): a part's gadget and the item it uses up.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CustomConfigRow {
+    pub config_id: u32,
+    pub gadget_id: GadgetId,
+    pub item_id: ItemId,
+}
+
+impl Row for CustomConfigRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.config_id
+    }
+}
+
 /// `HomeWorldLimitShopExcelConfigData`: one goods of the weekend merchant.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
@@ -513,6 +560,8 @@ pub struct HomeTables {
     /// Keyed by level, rows in file order; empty when the pack lacks the recovered table.
     pub least_shop: MultiTable<HomeLeastShopRow>,
     pub default_saves: HashMap<SceneId, DefaultArrangement>,
+    pub custom_slots: Table<CustomSlotRow>,
+    pub custom_configs: Table<CustomConfigRow>,
 }
 
 impl HomeTables {
@@ -536,6 +585,8 @@ impl HomeTables {
             limit_shop: table(pack, LIMIT_SHOP_EXCEL, &mut errors),
             least_shop: MultiTable::from_rows(LEAST_SHOP_EXCEL, least_shop),
             default_saves: default_saves(pack, &mut errors),
+            custom_slots: table(pack, CUSTOM_SLOT_EXCEL, &mut errors),
+            custom_configs: table(pack, CUSTOM_CONFIG_EXCEL, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -562,6 +613,8 @@ impl HomeTables {
             self.limit_shop.len(),
             self.least_shop.len(),
             self.default_saves.len(),
+            self.custom_slots.len(),
+            self.custom_configs.len(),
         ]
     }
 
@@ -632,6 +685,48 @@ fn scene_of_default_save(name: &str) -> Option<SceneId> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_custom_slot_row_reads_the_part_lists_7_2_names_the_other_way_round() {
+        let rows: Vec<CustomSlotRow> = serde_json::from_str(
+            r#"[{"defaultPartsIdList": [373701], "initPartsId": 373702, "isNecessary": true,
+                 "passPartIdList": [373701, 373702], "slotID": 1000},
+                {"optionalPartsIdList": [10092], "passPartIdList": [10092, 10093], "slotID": 41}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].slot_id, 1000);
+        assert_eq!(rows[0].optional_parts, [373701, 373702]);
+        assert_eq!(rows[0].default_parts, [373701]);
+        assert!(rows[0].is_necessary && rows[0].pass_parts.is_empty());
+        assert_eq!(
+            (rows[1].optional_parts.as_slice(), rows[1].pass_parts.as_slice()),
+            ([10092, 10093].as_slice(), [10092].as_slice())
+        );
+        assert!(!rows[1].is_necessary);
+    }
+
+    #[test]
+    fn a_furniture_row_reads_its_gadget_ids_and_a_config_row_its_gadget_and_item() {
+        let furniture: Vec<HomeFurnitureRow> = serde_json::from_str(
+            r#"[{"furnitureGadgetID": [77215027, 0, 0], "id": 373701,
+                 "specialFurnitureType": "CustomBaseFurnitrue"}]"#,
+        )
+        .unwrap();
+        let configs: Vec<CustomConfigRow> = serde_json::from_str(
+            r#"[{"configId": 373801, "gadgetId": 77215030, "itemId": 373801,
+                 "optionNameTextMapHash": 1}]"#,
+        )
+        .unwrap();
+        assert_eq!(
+            furniture[0].furniture_gadget_ids,
+            [GadgetId(77215027), GadgetId(0), GadgetId(0)]
+        );
+        assert_eq!(
+            (configs[0].config_id, configs[0].gadget_id, configs[0].item_id),
+            (373801, GadgetId(77215030), ItemId(373801))
+        );
+    }
 
     #[test]
     fn a_level_row_reads_its_limits_and_the_last_level_has_no_exp() {

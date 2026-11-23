@@ -165,11 +165,11 @@ pub use excel::hide_and_seek::{
     HideAndSeekTables,
 };
 pub use excel::home::{
-    DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, FurnitureMakeRow,
-    HomeAnimalRow, HomeAreaComfortRow, HomeComfortLevelRow, HomeEventRow, HomeEventType,
-    HomeFarmFieldRow, HomeFurnitureRow, HomeFurnitureTypeRow, HomeGather, HomeLeastShopRow,
-    HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow, HomeTables,
-    HomeWoodRow, LimitShopCond, WoodMaterial,
+    CustomConfigRow, CustomSlotRow, DefaultArrangement, DefaultBlock, DefaultDjinn,
+    DefaultFurniture, FurnitureMakeRow, HomeAnimalRow, HomeAreaComfortRow, HomeComfortLevelRow,
+    HomeEventRow, HomeEventType, HomeFarmFieldRow, HomeFurnitureRow, HomeFurnitureTypeRow,
+    HomeGather, HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow,
+    HomePlantRow, HomeTables, HomeWoodRow, LimitShopCond, WoodMaterial,
 };
 pub use excel::hunting::{
     HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty, HuntingGroupRow,

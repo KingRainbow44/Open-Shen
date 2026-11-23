@@ -118,13 +118,17 @@ and the world chat channel.
   newest queued home save else `dbgate.home.load`, no row and no owner facts is
   `HOME_TARGE_PLAYER_HAS_NO_HOME`, `restore_home` with `HomeClaim` and the save timer; a failure
   releases the claim unless a queued home save waits, whose ack releases it), `save_if_dirty`
-  every `home_save_interval_ms` at the claim's version plus one, `on_stop` (the world task's stop
-  always saves, with `AfterAck::ReleaseHome`), `redirty`.
+  every `home_save_interval_ms` at the claim's version plus one, `owner_left` (052's
+  `HomeOwnerLeft` saves a dirty home at once), `on_stop` (the world task's stop always saves, with
+  `AfterAck::ReleaseHome`), `redirty`.
   - [ ] **In-game:** in your realm, place a furnishing and save, teleport out to a Teyvat
     waypoint, wait past ten minutes with nobody in the realm (the server log shows the home world
     stopped), then use the pot again; the furnishing is still placed.
   - [ ] **In-game:** in your realm, place a furnishing and save, stop the game server with
     Ctrl-C, start it, log in and use the pot; the furnishing is still placed.
+  - [ ] **In-game:** in your realm, place a furnishing and save, teleport out to a Teyvat
+    waypoint, then within a minute kill the game server process outright (no Ctrl-C); after a
+    restart, log in and use the pot; the furnishing is still placed.
 - `judge.rs`: The official guest and host apply checks (`guest_can_apply`, `host_judges`,
   `agree_slots`, `host_takes_guests`), `can_kick`, `can_back` (a multiplayer host's `BackMyWorldReq`
   asks for single mode; anyone in a home quits it), `quit_mp` and `QuitMp` (official
