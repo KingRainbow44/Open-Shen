@@ -86,7 +86,7 @@ pub use excel::activity::{
     ActivityTables, ActivityWatcherRow, CoinCollectSkillRow, ExpeditionChallengeRow,
     FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, LuminanceStageRow,
     NewActivityCondType, NewActivityRow, NewActivityType, ScoreRewardRow, SummerTimeFloatSignalRow,
-    TreasureSeelieRegionRow, VintagePresentRow,
+    TreasureSeelieRegionRow, VintageCampRow, VintagePresentRow,
 };
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::avatar::{

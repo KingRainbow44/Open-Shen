@@ -26,6 +26,8 @@ pub struct ActivityKind {
     pub on_login: fn(&mut World, Entity, ActivityId),
     /// Official `onDailyRefresh` of an opening record, after the day's refresh.
     pub on_daily_refresh: fn(&mut World, Entity, ActivityId),
+    /// Official `GroupBundleFinishEvent` of an opening record, before the refresh.
+    pub on_group_bundle_finished: fn(&mut World, Entity, ActivityId, u32),
     /// Asked for a cond type the base does not know.
     pub cond: fn(&World, Entity, ActivityId, &ActivityCondItem) -> Option<bool>,
     pub on_play: fn(&mut World, Entity, ActivityId, &PlaySettle),
@@ -43,6 +45,7 @@ impl ActivityKind {
             on_settle: |_, _, _| {},
             on_login: |_, _, _| {},
             on_daily_refresh: |_, _, _| {},
+            on_group_bundle_finished: |_, _, _, _| {},
             cond: |_, _, _, _| None,
             on_play: |_, _, _, _| {},
             detail: |_, _, _| None,

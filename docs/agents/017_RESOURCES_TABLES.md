@@ -1552,3 +1552,8 @@ In-game checks:
   `prefab_path_hash`, `prefab_path_remote_hash`, `controller_path_hash` and
   `controller_path_remote_hash` (`PathHash`, named in 7.2), Ayaka's pinned in
   `the_real_pack_avatar_rows_match_the_7_2_data`, seen failing first.
+- [11-22-2026] (19:08:34) Design and build, for 062's vintage camps
+  (`feat/feature-activity-kind-bundles`): `ActivityTables` gains `vintage_camps`
+  (`VintageCampRow`, `ActivityVintageCampChallengeExcelConfigData`: `id`, `groupBundleId`,
+  `openDay`, `openOrder`, `openStageId`, all named in 7.2), optional like the rest of the area.
+  Test: the real pack's 15 camps (camp 6 on bundle 20160112, stage 2, order 1, day 4).

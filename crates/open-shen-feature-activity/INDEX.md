@@ -16,9 +16,10 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
   16), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`, `ExhibitionBin`, the
   expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the fungus fighter's
-  `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin`, `LuminanceDetailBin`,
-  `TreasureMapDetailBin`, the winter camp's `WinterCampDetailBin`, `WinterCampExploreBin` and
-  `WinterCampBattleBin`, and `FindHilichurlDetailBin`; pinned by `proto/schema.lock`.
+  `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents and camps),
+  `LuminanceDetailBin`, `TreasureMapDetailBin`, the winter camp's `WinterCampDetailBin`,
+  `WinterCampExploreBin` and `WinterCampBattleBin`, and `FindHilichurlDetailBin`; pinned by
+  `proto/schema.lock`.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
@@ -38,9 +39,13 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     the same round; none of its monsters load.
   - [ ] **In-game:** with the same entry, run `open-shen-cli activity calendar remove activity
     2004001` while standing at group 133104674; its monsters go at once.
-- `src/cond.rs`: `CondCtx`, `eval_item` (official base cond types and the post-3.4 ones matched by
+- `src/cond.rs`: `CondCtx`, `eval_item` (official base cond types, `GROUP_BUNDLE_FINISHED` over
+  069's finished set, and the post-3.4 ones matched by
   name), `eval_group`, `update_conds` with `ActivityCondStateChangeNotify`, and `set_cond_state`
   for the quest execs; a cond type nobody knows is false and logged once.
+  - [ ] **In-game:** schedule activity 5049, run `grouplink register 50490401 5049` and, from its
+    third day, `grouplink finish 50490401`; the gate trace shows `ActivityCondStateChangeNotify`
+    with 50490402 among the met conds.
   - [ ] **In-game:** schedule an activity whose `DAYS_LESS` cond expires, play past that day, then
     look at the activity; the expired part shows as ended, matching the client's own countdown.
 - `src/dig.rs`: `DigTargets` (official `DigActivity`'s searching targets by group link bundle,
@@ -109,6 +114,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     `2026-11-22T05:00:00Z`), log in and open the event page of activity 2017; in chat
     `fungus capture 1` and `fungus cultivate 1`, then reopen the page; fungus 1 shows as owned
     and cultivated, still after a relog.
+- `src/group_bundle.rs`: `RegisterGroupBundle` (069's `register`, run by the seam),
+  `GroupBundleReads` (069's held and finished answers) and the kinds' `register`, which skips a
+  bundle held or finished under the activity.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq`,
   `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
@@ -131,10 +139,11 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   ids to their activity.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)
   and the schedule list built from a record; `send_info` for a kind's detail change.
-- `src/kind.rs`: `ActivityKind` (hooks, the login and daily refresh ones included, `base`),
-  `ActivityKinds` from the builder, `KINDS` (channeller slab, expedition, find hilichurl, fungus
-  fighter, hide and seek, Lantern Rite, luminance, summer time, treasure map, treasure seelie,
-  vintage, winter camp) and the type code lookup; a type with no 3.4 code runs on the base.
+- `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh and group bundle finish ones
+  included, `base`), `ActivityKinds` from the builder, `KINDS` (channeller slab, expedition, find
+  hilichurl, fungus fighter, hide and seek, Lantern Rite, luminance, summer time, treasure map,
+  treasure seelie, vintage, winter camp) and the type code lookup; a type with no 3.4 code runs on
+  the base.
   - [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
     activity of that type; the events menu shows it with its own page.
 - `src/lantern_rite.rs`: The `SEA_LAMP_2_4` kind's Lua-use value (official `LanternRiteActivity`):
@@ -147,7 +156,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   out ahead of the schedule, a record whose schedule left the calendar is dropped only at login
   after its finished info is held for the burst, and one cut short by a removal reopens afresh;
   each opening record's kind gets its login and daily refresh hook after the refresh; a login
-  before the world's first calendar runs its login hooks when that calendar lands.
+  before the world's first calendar runs its login hooks when that calendar lands;
+  `on_group_bundle_finished` runs each opening kind's hook, then the refresh.
   - [ ] **In-game:** with the player in the world, run `open-shen-cli activity calendar set
     activity 5357001 5357 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; Events Overview lists
     Wavebinder. Close the menu, run `open-shen-cli activity calendar remove activity 5357001`,
@@ -168,7 +178,11 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `LuminanceStoneChallengeActivity`): the lowest stage on start (and at login or the daily
   refresh for a record still at stage 0), `finish_stage` by the stage's
   bundle (the next stage, or the final gallery once at the highest), the three stage conds, the
-  content closed on settle; `opening_luminance` for 053.
+  content closed on settle; `opening_luminance` for 053. The current stage's bundle registers
+  from its `dayIndex` (079) on start, login, the daily refresh and each stage finish.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5079001 5079 <begin>
+    <end>` with `<begin>` before today's 04:00 reset and `<end>` a month later, and log in; the
+    map marks stage 1's bundle 50790101 (group 166001606, scene 6).
 - `src/mist_trial.rs`: What 053's mist trial calls read, no kind: `opening_schedule` (official
   `findOpenningActivity<MistTrialActivity>`, the first opening `MISTTRIAL` record by activity id)
   and `level` (the `ActivityMistTrialLevelDataExcelConfigData` row of a schedule and dungeon).
@@ -207,7 +221,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   trial levels, a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons, the
   `SUMMER_TIME_2_8` activity's three exhibition watchers, `TREASURE_SEELIE` and `SUMMER_TIME`
   activities with their regions and float signals, and a `TREASURE_MAP`, a `WINTER_CAMP` and a
-  `FIND_HILICHURL` with their rows among its rows).
+  `FIND_HILICHURL` with their rows among its rows); `Caught` stands in for 069's bundles, and
+  `finish_bundle` for its `finish`.
 - `src/treasure_map.rs`: The `TREASURE_MAP` kind (official `TreasureMapActivity`, reduced): at
   start each region's spot groups drawn with their tier's tokens and one bonus solution per bonus
   spot; `bonus_solution`, `spot_reward` (tokens and the tier's misc drop roll) and
@@ -231,12 +246,21 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   presents' groups each in its own scene (scene 3 when unknown), again at each login;
   `finish_present` pays a present once and unloads its groups out of range; the seek present
   cond over every stage it names; settle closes the content and unloads the rest at once;
-  `opening_vintage` for 053. Hunting, camps and the market are not built.
-  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin>
+  `opening_vintage` for 053. The camp challenges are `vintage_camp.rs`; hunting and the market
+  are not built.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin>
     <end>`, with `<begin>` two 04:00 resets before now and `<end>` a month later (both like
     `2026-11-20T05:00:00Z`), log in, then `tp 2006 208 -831 3`; group 133002168 (scene 3) has
     loaded its present chest beside you. Once that present is taken, `tp 1953 215 -907 3` shows
     present 2's chest (group 133002167) instead.
+- `src/vintage_camp.rs`: The `VINTAGE` kind's camp challenges, cut to their group link bundles:
+  a stage opens on its camps' `openDay` (079) with its first camp registered, a camp's
+  `GroupBundleFinished` in turn finishes it and opens and registers the next of its stage, and
+  the detail's `camp_stage_map`. Camp rewards and the camp notifies are not built.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin>
+    <end>` with `<begin>` four 04:00 resets before now and `<end>` a month later, and log in;
+    the map marks the camps of bundles 20160107 and 20160112. Clear camp 20160107; the next
+    camp of its stage is marked instead.
 - `src/watcher.rs`: Activity watcher progress to the client, auto-granted watchers and
   `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` reports of each exhibition write.

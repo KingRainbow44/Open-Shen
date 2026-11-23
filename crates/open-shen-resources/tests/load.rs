@@ -3667,6 +3667,21 @@ fn the_real_pack_treasure_seelie_regions_and_float_signals_match_the_7_2_data() 
 }
 
 #[test]
+fn the_real_pack_vintage_camps_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let camps = &resources.activity().vintage_camps;
+    assert_eq!(camps.len(), 15);
+    let camp = camps.get(6).unwrap();
+    assert_eq!((camp.group_bundle_id, camp.open_day), (20160112, 4));
+    assert_eq!((camp.open_stage_id, camp.open_order), (2, 1));
+}
+
+#[test]
 fn the_real_pack_region_search_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;
