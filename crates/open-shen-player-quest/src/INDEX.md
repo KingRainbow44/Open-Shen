@@ -404,6 +404,15 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   main's startability), `describe`.
   - [ ] **In-game:** start a quest that `quest-report` lists as blocked with a GM command; the
     command answers refused and the quest log is unchanged.
+- `rename.rs`: `QuestRenameAvatarReq` (official `onQuestRenameAvatarReq`: `check` refuses in
+  `checkQuestAvatarRename`'s order, `is_check` only checks, the response echoes the untrimmed
+  name) and `AVATAR_RENAME_COMPLETE` on `params[0]`, refreshed from player-core's renames; no
+  remote word filter, no audit.
+  - [ ] **In-game:** once `quest-report` lists main 3032 startable, reach step 303202 and enter a
+    name on the Wanderer's naming screen; the step finishes and the character list shows the
+    Wanderer under that name, still after a relog.
+  - [ ] **In-game:** on the same screen, enter a name the inappropriate name list holds for rename
+    1; the screen refuses it and the step stays open.
 - `reward.rs`: `grant`, official `ParentQuest::finish`'s reward: the main's
   `rewardIdList[reward_index]` through player-core's grant as `QUEST_REWARD`, after the finished
   parent update.

@@ -24,7 +24,7 @@ use crate::notify::audience;
 use crate::state::{QuestBook, QuestState};
 use crate::tables;
 use crate::trigger::QuestTrigger;
-use crate::{bargain, giving, talk, time_var};
+use crate::{bargain, giving, rename, talk, time_var};
 
 /// What a content's update and refresh read besides the world: the quest it belongs to.
 pub struct ContentCx<'w> {
@@ -125,6 +125,10 @@ pub enum ContentEvent {
     },
     /// Official `updateTimeVarQuest`, on the time var check timer.
     TimeVarCheck,
+    /// Official `QuestAvatarRenameEvent`, a `QuestRenameAvatarReq` that renamed.
+    AvatarRenamed {
+        rename_id: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -373,6 +377,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         QuestContentType::GadgetStateChange,
         group::gadget_state_change,
         Some(group::gadget_state_change_now),
+    ),
+    official(
+        QuestContentType::AvatarRenameComplete,
+        rename::avatar_rename_complete,
+        Some(rename::avatar_rename_complete_now),
     ),
     official(
         QuestContentType::QuestGlobalVarEqual,

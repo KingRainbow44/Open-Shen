@@ -11,17 +11,18 @@ use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
-    AcceptData, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ChapterRow,
-    CityTaskOpenRow, ConstValueRow, ConstValues, CoopChapterRow, CoopCond, CoopCondType,
-    CoopPointRow, CoopPointType, CoopRewardRow, CoopTables, DailyFinishType, DailyTaskDrop,
-    DailyTaskLevelRow, DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType,
-    DropTables, InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
-    InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopRow,
-    MainQuestRow, MapAreaRow, MapAreaState, MaterialRow, OpenStateRow, OverlaySource,
-    PersonalLineRow, PlayMode, ProfilePictureRow, ProfilePictureUnlockType, QuestCond,
-    QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType, QuestGlobalVarRow,
-    QuestTables, ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
-    SceneTables, SubQuestRow, Table, TribalChapterRow, TypeName, WeaponTables,
+    AcceptData, AvatarInappropriateNameRow, AvatarRenameRow, AvatarRow, AvatarSkillDepotRow,
+    AvatarSkillRow, AvatarTables, ChapterRow, CityTaskOpenRow, ConstValueRow, ConstValues,
+    CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
+    DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow, DailyTaskRow,
+    DailyTaskTables, DailyTaskType, DropTables, InferenceAction, InferenceActionType,
+    InferenceConclusionRow, InferencePageRow, InferenceTables, InferenceWordRow, ItemTables,
+    LevelLockRow, LogicType, MainCoopRow, MainQuestRow, MapAreaRow, MapAreaState, MaterialRow,
+    OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
+    ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
+    QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, ScenePoint,
+    ScenePointKind, ScenePoints, SceneRow, SceneTables, SubQuestRow, Table, TribalChapterRow,
+    TypeName, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ElementType, ItemCount, ItemId, ItemType, MainQuestId, PointId,
@@ -188,6 +189,12 @@ pub(crate) const COUNTER_NEXT: QuestId = QuestId(94806);
 pub(crate) const COUNTER_LATE: QuestId = QuestId(94807);
 const COUNTED: i64 = 948_051;
 const COUNTED_NEXT: i64 = 948_061;
+
+/// 303202's shape: accepted only by a GM, finished by renaming `WANDERER` through `RENAME`.
+pub(crate) const RENAME_QUEST: QuestId = QuestId(95001);
+const RENAME_MAIN: MainQuestId = MainQuestId(950);
+pub(crate) const RENAME: u32 = 1;
+pub(crate) const WANDERER: AvatarId = AvatarId(10_000_075);
 
 /// A closed map area of scene 3.
 pub(crate) const MAP_AREA: u32 = 7;
@@ -496,6 +503,17 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.push(sub(FORCED_SIDE, FORCED_MAIN, 3, high));
     let talked = vec![cond(QuestCondType::CompleteTalk, &[94411])];
     subs.push(sub(FORCED_TALKED, FORCED_MAIN, 4, talked));
+    let mut rename = sub(
+        RENAME_QUEST,
+        RENAME_MAIN,
+        1,
+        state(QuestId(4242), QuestState::Finished),
+    );
+    rename.finish_cond = vec![content(
+        QuestContentType::AvatarRenameComplete,
+        &[i64::from(RENAME), 0],
+    )];
+    subs.push(rename);
 
     let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
     repeat.repeatable = true;
@@ -536,6 +554,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(FAN_MAIN, PlayMode::All),
         main_row(FAN_AFTER_MAIN, PlayMode::All),
         main_row(COUNTER_MAIN, PlayMode::All),
+        main_row(RENAME_MAIN, PlayMode::All),
         MainQuestRow {
             series: 94,
             ..main_row(COOP_MAIN, PlayMode::All)
@@ -966,6 +985,8 @@ fn test_pack() -> ResourcePack {
         profile_pictures: Table::from_rows("pictures", vec![picture]).unwrap(),
         trials: Table::from_rows("trials", trials).unwrap(),
         trial_templates: Table::from_rows("trial templates", vec![template]).unwrap(),
+        renames: Table::from_rows("renames", rename_rows()).unwrap(),
+        inappropriate_names: Table::from_rows("names", vec![jester()]).unwrap(),
         ..AvatarTables::default()
     });
     let weapon = WeaponRow {
@@ -1022,6 +1043,29 @@ fn test_pack() -> ResourcePack {
     pack.set_scene(scene_tables());
     pack.set_quest(test_tables());
     pack
+}
+
+/// The Wanderer's row and a Manekin row no quest renames, as in 7.2.
+fn rename_rows() -> Vec<AvatarRenameRow> {
+    let wanderer = AvatarRenameRow {
+        id: RENAME,
+        related_avatar_id: WANDERER,
+        rename_quest_id: RENAME_QUEST,
+    };
+    let manekin = AvatarRenameRow {
+        id: 3,
+        related_avatar_id: AvatarId(10_000_117),
+        rename_quest_id: QuestId(0),
+    };
+    vec![wanderer, manekin]
+}
+
+fn jester() -> AvatarInappropriateNameRow {
+    AvatarInappropriateNameRow {
+        id: 1,
+        rename_ids: vec![RENAME, 3],
+        names: vec!["Jester".to_owned()],
+    }
 }
 
 pub(crate) const TRAVELER: AvatarId = AvatarId(10000005);
