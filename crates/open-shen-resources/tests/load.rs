@@ -7,17 +7,17 @@ use std::time::Instant;
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalCodexCountType, AnimalEntity, Area,
     AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType, BuffStackType,
-    CombatProperty, ConfigPredicate, CookFoodType, CountRange, DestroyRule, DropEntry,
-    DungeonEntryRow, DynamicFloat, ExpeditionOpenCondType, GivingMethod, HideAndSeekCamp,
-    HideAndSeekSlot, HuntingDifficulty, HuntingPointType, ItemUseOp, ItemUseTarget, Lang,
-    LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams,
-    NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir,
-    PackError, PathHash, PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType,
-    QuestContentType, QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack,
-    ResourcesConfig, RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType,
-    Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
-    WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER,
-    ZONE_ANIMAL, key_hash, monster_base_props,
+    CombatProperty, ConfigPredicate, CookFoodType, CountRange, DailyAttendanceConfig, DestroyRule,
+    DropEntry, DungeonEntryRow, DynamicFloat, ExpeditionOpenCondType, GivingMethod,
+    HideAndSeekCamp, HideAndSeekSlot, HuntingDifficulty, HuntingPointType, ItemUseOp,
+    ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType,
+    MixinKind, MixinParams, NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType,
+    OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind, PredicateParams,
+    QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables, RecipeType,
+    RefreshType, ResourcePack, ResourcesConfig, RoutineType, SceneMpType, ScenePointKind,
+    SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin,
+    TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaAction,
+    WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -1051,6 +1051,33 @@ fn a_pack_without_the_quest_accept_overlay_loads_quests_without_accept_data() {
     assert_eq!(quest.subs.len(), 3);
     assert!(quest.subs.iter().all(|sub| sub.accept.is_none()));
     assert!(quest.post_quests(QuestId(90101)).is_empty());
+}
+
+#[test]
+fn a_pack_without_the_daily_attendance_config_loads_the_defaults() {
+    let pack = TempPack::new("no-attendance", &[]);
+
+    let resources = pack.load_areas(&[Area::Quest]).unwrap();
+
+    let config = resources.quest().daily.attendance;
+    assert_eq!(config, DailyAttendanceConfig::default());
+}
+
+#[test]
+fn the_daily_attendance_config_overrides_the_keys_it_names() {
+    let overlay = r#"{"dailyMaxPoint": 2000, "resinPerStage": 40}"#;
+    let changes = [("Server/DailyAttendanceConfig.json", Some(overlay))];
+    let pack = TempPack::new("attendance", &changes);
+
+    let resources = pack.load_areas(&[Area::Quest]).unwrap();
+
+    let config = resources.quest().daily.attendance;
+    let expected = DailyAttendanceConfig {
+        daily_max_point: 2000,
+        resin_per_stage: 40,
+        ..DailyAttendanceConfig::default()
+    };
+    assert_eq!(config, expected);
 }
 
 #[test]
