@@ -136,6 +136,10 @@ pub use excel::exploration::{
     ReputationQuestRow, ReputationRequestRow, ReviseLevelGrowRow, WorldAreaAction,
 };
 pub use excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
+pub use excel::fireworks::{
+    FireworksLaunchParam, FireworksLaunchRow, FireworksReformParam, FireworksReformRow,
+    FireworksRow,
+};
 pub use excel::fungus_fighter::{
     FungusBaseRow, FungusCampRow, FungusPlotDungeonRow, FungusRow, FungusTables,
     FungusTrainingDungeonRow,

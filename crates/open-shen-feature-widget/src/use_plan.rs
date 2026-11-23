@@ -11,12 +11,12 @@ use open_shen_proto::game::{
 use open_shen_resources::ResourcePack;
 use open_shen_types::{GadgetId, ItemCount, ItemId, PermissionSet, Retcode, SceneId, Vec3};
 
-use crate::anchor;
 use crate::config::{AbilityScope, CdGroupId, ConsumeMode, WidgetConfig};
 use crate::cooldown::{self, Cooldowns, UseOutcome};
 use crate::kind::WidgetKind;
 use crate::slot::{WidgetSlots, check_usable};
 use crate::state::WidgetState;
+use crate::{anchor, attach_group};
 
 /// What a successful use asks the world for; the seam runs it after `apply_use`.
 #[derive(Clone, Debug, PartialEq)]
@@ -74,6 +74,11 @@ pub enum WidgetEffect {
     /// The client's entity id; the seam checks it names the player's own widget gadget.
     RetractGadget {
         entity_id: u32,
+    },
+    /// On the scene's team entity, official `setServerGlobalValue`.
+    SetTeamGlobalValue {
+        key: String,
+        value: f32,
     },
 }
 
@@ -191,6 +196,7 @@ pub struct WidgetUsePlan {
     pub effect: WidgetEffect,
     cost: Option<CostToken>,
     anchor: Option<AnchorPlacement>,
+    starts_group: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -277,8 +283,14 @@ fn check_use(
         cooldown::check(&cd, data.widget(), config.group, now)?;
     }
 
-    let effect = effect_of(kind, &config, param)?;
+    let attached = attach_group::is_attached(world, player, material);
+    let effect = effect_of(kind, &config, param, attached)?;
     let cost = check_consume(world, player, &config, kind)?;
+    let starts_group = match kind {
+        WidgetKind::ThunderBirdFeather | WidgetKind::UseAttachAbilityTrigger => config.group.0 != 0,
+        _ if kind.toggles_ability_group() => !config.cd_after_trigger,
+        _ => !retract_only,
+    };
 
     Ok(WidgetUsePlan {
         material,
@@ -287,6 +299,7 @@ fn check_use(
         effect,
         cost,
         anchor: None,
+        starts_group,
     })
 }
 
@@ -336,6 +349,7 @@ fn check_anchor_use(
         effect,
         cost,
         anchor: Some(anchor),
+        starts_group: false,
     })
 }
 
@@ -344,6 +358,7 @@ pub fn effect_of(
     kind: WidgetKind,
     config: &WidgetConfig,
     param: UseParam,
+    attached: bool,
 ) -> Result<WidgetEffect, Retcode> {
     let material = config.material;
     let effect = match (kind, param) {
@@ -398,14 +413,17 @@ pub fn effect_of(
         (WidgetKind::OneoffGatherPointDetector, _) => WidgetEffect::FindGatherPoint { material },
         (WidgetKind::LightStone, _) => WidgetEffect::FindSkyCrystal { material },
         (WidgetKind::TreasureMapDetector, _) => WidgetEffect::DetectTreasureSpots { material },
+        (WidgetKind::AttachAbilityGroup | WidgetKind::CaptureAnimal, _) => {
+            attach_group::toggle_effect(config, attached)
+        }
+        // Their group rides the quick-use slot, see `slot::ability_effect`.
+        (WidgetKind::UseAttachAbilityTrigger | WidgetKind::ThunderBirdFeather, _) => {
+            WidgetEffect::None
+        }
         (
             WidgetKind::GadgetCreator
             | WidgetKind::AbilityGroupGenerator
             | WidgetKind::ClientCollector
-            | WidgetKind::CaptureAnimal
-            | WidgetKind::AttachAbilityGroup
-            | WidgetKind::UseAttachAbilityTrigger
-            | WidgetKind::ThunderBirdFeather
             | WidgetKind::WeatherWizard
             | WidgetKind::Background
             | WidgetKind::FireworksLauncher,
@@ -472,23 +490,23 @@ fn reason_of(kind: WidgetKind) -> ActionReasonType {
     }
 }
 
-/// Pays, starts the group (not an anchor's or a retract's), keeps the state, returns the effect.
+/// Pays, toggles an attach group, starts the group if the kind does, returns the effect.
 pub fn apply_use(world: &mut World, player: Entity, plan: WidgetUsePlan) -> WidgetEffect {
     let WidgetUsePlan {
+        material,
         group,
         mut effect,
         cost,
         anchor,
         kind,
-        ..
+        starts_group,
     } = plan;
     if let Some(cost) = cost {
         item::pay(world, cost);
     }
-    let starts_group = !matches!(
-        (kind, &effect),
-        (WidgetKind::AnchorPoint, _) | (_, WidgetEffect::RetractGadget { .. })
-    );
+    if kind.toggles_ability_group() {
+        attach_group::toggle(world, player, material);
+    }
     if starts_group {
         cooldown::start_and_notify(world, player, group, UseOutcome::Success);
     }
@@ -719,6 +737,23 @@ mod tests {
         let checked = check(&harness, &quick(None));
 
         assert_eq!(checked.err(), Some(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_feather_or_trigger_quick_use_starts_its_group_and_asks_for_nothing() {
+        let mut harness = Harness::new();
+        let mut used = Vec::new();
+        for material in [FEATHER, TRIGGER] {
+            harness.give(material, 1);
+            harness.slot(material);
+            let plan = check(&harness, &quick(None)).unwrap();
+            let effect = apply_use(&mut harness.world, harness.player, plan);
+            let started = harness.sent_of::<WidgetCoolDownNotify>();
+            used.push((effect, started[0].group_cool_down_data_list[0].id));
+        }
+
+        let none = WidgetEffect::None;
+        assert_eq!(used, [(none.clone(), FEATHER_GROUP), (none, TRIGGER_GROUP)]);
     }
 
     #[test]
