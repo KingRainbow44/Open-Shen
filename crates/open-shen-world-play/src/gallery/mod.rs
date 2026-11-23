@@ -885,6 +885,22 @@ pub(crate) fn on_left_scene(world: &mut World, event: &LeftScene) {
     }
 }
 
+/// Official `onQuitMpMode` on the host's scene: every gallery stops with `None`, interrupted.
+pub fn on_quit_mp_mode(world: &mut World, host: Uid) {
+    let scene = world
+        .resource::<PlayerIndex>()
+        .get(host)
+        .and_then(|player| world.get::<ScenePresence>(player))
+        .map(|presence| presence.scene);
+    let Some(galleries) = scene.and_then(|scene| world.get::<SceneGalleries>(scene)) else {
+        return;
+    };
+
+    for gallery in galleries.0.clone().into_values() {
+        stop(world, gallery, StopReason::None, true);
+    }
+}
+
 /// Official `onAvatarDie`, a prepare included; the base does nothing with it.
 pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
     for gallery in running_with(world, event.scene, event.uid) {
@@ -1182,6 +1198,31 @@ mod tests {
 
         assert!(harness.world.get_entity(gallery).is_ok());
         assert_eq!(harness.sequence(), ["9 120 3 5"]);
+    }
+
+    #[test]
+    fn quitting_multiplayer_stops_every_gallery_of_the_host_scene_as_interrupted() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        harness.load_control_group();
+        let scene = harness.scene();
+        start_for(&mut harness.world, scene, TIMED, vec![OWNER]).unwrap();
+        start_for(&mut harness.world, scene, PREPARED, vec![GUEST]).unwrap();
+        harness.settle();
+        harness.sequence();
+
+        on_quit_mp_mode(&mut harness.world, OWNER);
+        harness.settle();
+
+        assert!(find(&harness.world, scene, TIMED).is_none());
+        assert!(find(&harness.world, scene, PREPARED).is_none());
+        assert_eq!(harness.sequence(), ["9 71 1001 1", "9 71 1002 1"]);
+        let reasons: Vec<i32> = harness
+            .sent::<GalleryStopNotify>()
+            .into_iter()
+            .map(|(_, notify)| notify.reason.0)
+            .collect();
+        assert_eq!(reasons, [0, 0]);
     }
 
     #[test]

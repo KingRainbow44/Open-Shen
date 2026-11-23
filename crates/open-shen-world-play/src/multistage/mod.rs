@@ -7,6 +7,8 @@ pub mod mechanicus;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use bevy_ecs::lifecycle::HookContext;
+use bevy_ecs::world::DeferredWorld;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
@@ -68,8 +70,14 @@ pub struct MultistagePlay {
     stage_ended: bool,
     uid_values: BTreeMap<Uid, BTreeMap<String, i32>>,
     timer: Option<TimerId>,
-    /// The group's entity at `init`; another one under the same id makes the play stale.
-    group_entity: Option<Entity>,
+}
+
+/// On a group a play was keyed under; its despawn is official `onGroupRemove`.
+#[derive(Component, Clone, Copy)]
+#[component(on_despawn = queue_group_removed)]
+struct PlayGroup {
+    scene: Entity,
+    group: GroupId,
 }
 
 /// Official `initPlay`: refused for no uid, a taken key, a type not built or the kind's refusal.
@@ -99,9 +107,8 @@ pub fn init(
     Ok(play)
 }
 
-/// Refused for no uid or a key a live play holds; a stale play under the key is dropped.
 fn claim_key(
-    world: &mut World,
+    world: &World,
     scene: Entity,
     group: GroupId,
     play_index: u32,
@@ -110,11 +117,8 @@ fn claim_key(
     if players.is_empty() {
         return Err(PlayError::NoMultistagePlayers);
     }
-    if let Some(held) = keyed(world, scene, group, play_index) {
-        if !is_stale(world, held) {
-            return Err(PlayError::MultistageExists { group, play_index });
-        }
-        drop_play(world, held);
+    if find(world, scene, group, play_index).is_some() {
+        return Err(PlayError::MultistageExists { group, play_index });
     }
     Ok(())
 }
@@ -127,7 +131,6 @@ fn spawn(
     kind: MultistageKind,
     players: BTreeSet<Uid>,
 ) -> Entity {
-    let group_entity = find_group(world, scene, group);
     let play = world
         .spawn(MultistagePlay {
             group,
@@ -142,7 +145,6 @@ fn spawn(
             stage_ended: false,
             uid_values: BTreeMap::new(),
             timer: None,
-            group_entity,
         })
         .id();
     world
@@ -152,25 +154,42 @@ fn spawn(
         .into_mut()
         .0
         .insert((group, play_index), play);
+    if let Some(group_entity) = find_group(world, scene, group) {
+        world
+            .entity_mut(group_entity)
+            .insert(PlayGroup { scene, group });
+    }
     play
 }
 
-/// The keyed play, none once its group was loaded again.
 pub fn find(world: &World, scene: Entity, group: GroupId, play_index: u32) -> Option<Entity> {
-    keyed(world, scene, group, play_index).filter(|play| !is_stale(world, *play))
-}
-
-fn keyed(world: &World, scene: Entity, group: GroupId, play_index: u32) -> Option<Entity> {
     let plays = world.get::<SceneMultistagePlays>(scene)?;
     plays.0.get(&(group, play_index)).copied()
 }
 
-/// Stands in for official `onGroupRemove`: the play's group unloaded and loaded again.
-pub(super) fn is_stale(world: &World, play: Entity) -> bool {
-    let Some(held) = world.get::<MultistagePlay>(play) else {
-        return false;
+fn queue_group_removed(mut world: DeferredWorld, context: HookContext) {
+    let Some(&PlayGroup { scene, group }) = world.get::<PlayGroup>(context.entity) else {
+        return;
     };
-    held.group_entity.is_some() && find_group(world, held.scene, held.group) != held.group_entity
+    world
+        .commands()
+        .queue(move |world: &mut World| on_group_removed(world, scene, group));
+}
+
+/// Official `onGroupRemove`: the group's plays go with no end and nothing sent.
+fn on_group_removed(world: &mut World, scene: Entity, group: GroupId) {
+    let Some(plays) = world.get::<SceneMultistagePlays>(scene) else {
+        return;
+    };
+    let removed: Vec<Entity> = plays
+        .0
+        .range((group, 0)..=(group, u32::MAX))
+        .map(|(_, play)| *play)
+        .collect();
+
+    for play in removed {
+        drop_play(world, play);
+    }
 }
 
 /// Unkeyed and despawned, its timer cancelled, no notify; hide and seek tells its owner.
@@ -266,10 +285,6 @@ fn schedule_stage_timer(
 
 fn on_stage_timer(world: &mut World, fired: Fired) {
     let play = Entity::from_bits(fired.payload);
-    if is_stale(world, play) {
-        drop_play(world, play);
-        return;
-    }
     if let Some(mut held) = world.get_mut::<MultistagePlay>(play) {
         held.timer = None;
         end_stage(world, play, true);
@@ -323,7 +338,7 @@ pub fn end(world: &mut World, play: Entity, success: bool) {
     let (kind, scene, group, play_index) = (held.kind, held.scene, held.group, held.play_index);
     match kind {
         MultistageKind::Mechanicus => mechanicus::on_end(world, scene, group, play_index, success),
-        MultistageKind::CharAmusement => {}
+        MultistageKind::CharAmusement => char_amusement::on_end(world, play, success),
         MultistageKind::HideAndSeek => hide_and_seek::on_end(world, play),
     }
     let notify = MultistagePlayEndNotify {
@@ -464,11 +479,7 @@ struct StageEvent {
 }
 
 impl StageEvent {
-    /// None for a stale play: its group is not the one it began in.
     fn of(world: &World, play: Entity) -> Option<Self> {
-        if is_stale(world, play) {
-            return None;
-        }
         let held = world.get::<MultistagePlay>(play)?;
         let stage_type = match held.kind {
             MultistageKind::Mechanicus | MultistageKind::CharAmusement => held.stage_type,
@@ -682,9 +693,9 @@ mod tests {
     #[test]
     fn a_reloaded_group_s_play_is_gone_and_its_key_free_again() {
         let mut harness = Harness::new();
-        let stale = play(&mut harness);
+        let old = play(&mut harness);
         let world = &mut harness.world;
-        start_stage(world, stale, 5, 3, "IdleStage_1", &BTreeMap::new()).unwrap();
+        start_stage(world, old, 5, 3, "IdleStage_1", &BTreeMap::new()).unwrap();
         reload_control_group(&mut harness);
         let scene = harness.scene();
         harness.drain();
@@ -705,26 +716,30 @@ mod tests {
         harness.advance(Duration::from_secs(6));
 
         assert_eq!(found, None);
-        assert!(harness.world.get_entity(stale).is_err());
+        assert!(harness.world.get_entity(old).is_err());
         assert_eq!(find(&harness.world, scene, CONTROL_GROUP, 1), Some(fresh));
         assert!(harness.sent::<MultistagePlayStageEndNotify>().is_empty());
         assert!(harness.sequence().is_empty());
     }
 
     #[test]
-    fn a_stale_play_s_timer_drops_it_without_telling_the_new_group() {
+    fn a_removed_group_takes_its_plays_at_once_with_nothing_sent() {
         let mut harness = Harness::new();
-        let stale = play(&mut harness);
+        let removed = play(&mut harness);
         let world = &mut harness.world;
-        start_stage(world, stale, 5, 3, "IdleStage_1", &BTreeMap::new()).unwrap();
-        reload_control_group(&mut harness);
+        start_stage(world, removed, 5, 3, "IdleStage_1", &BTreeMap::new()).unwrap();
+        let group = harness.load_control_group();
         harness.drain();
         harness.sequence();
 
-        harness.advance(Duration::from_secs(6));
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
 
-        assert!(harness.world.get_entity(stale).is_err());
+        let scene = harness.scene();
+        assert!(harness.world.get_entity(removed).is_err());
+        assert!(find(&harness.world, scene, CONTROL_GROUP, 1).is_none());
         assert!(harness.sent::<MultistagePlayStageEndNotify>().is_empty());
+        assert!(harness.sent::<MultistagePlayEndNotify>().is_empty());
         assert!(harness.sequence().is_empty());
     }
 

@@ -152,6 +152,7 @@ const TEST_PLUGIN: Plugin = Plugin {
     api: 1,
     build: |r| {
         r.add(crate::PLUGIN);
+        r.on_event(record::<crate::CharAmusementEnded>);
         r.on_event(record::<crate::CharAmusementTeamSwitch>);
         r.on_event(record::<crate::GalleryStarted>);
         r.on_event(record::<crate::GallerySettled>);

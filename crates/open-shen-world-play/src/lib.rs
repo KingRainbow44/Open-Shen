@@ -16,7 +16,8 @@ use open_shen_world_scene::info::InfoHooks;
 
 pub use error::PlayError;
 pub use events::{
-    CharAmusementTeamSwitch, GallerySettled, GalleryStarted, HideAndSeekEnded, SealBattleEnded,
+    CharAmusementEnded, CharAmusementTeamSwitch, GallerySettled, GalleryStarted,
+    HideAndSeekEnded, SealBattleEnded,
 };
 pub use gallery::kinds::{
     GalleryKind, GalleryKindDef, GalleryKinds, ScoreUpdate, register_gallery_kind,
@@ -66,4 +67,5 @@ fn init(world: &mut World, _: &WorldInit) {
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.despawning.push(gallery::on_scene_despawning);
     hooks.despawning.push(multistage::on_scene_despawning);
+    hooks.leaving.push(seal::on_leaving);
 }
