@@ -261,7 +261,10 @@ pub enum OwnWorld { Yes, No }
 - `Resume` (own world only): `SavedPresence.cur_scene` (none: `WorldState.main_scene`). A dungeon
   is never resumed: the player goes to `prev_scene` at `prev_pos` (official dungeons return to
   the previous big-world point). The same holds while `resume_at_prev` is set (033's move from a
-  home to a big-world point, through `set_return_location`). Otherwise the last valid position
+  home to a big-world point, through `set_return_location`). A `prev_scene` of the other world
+  kind is skipped: a relogin inside the own home stays in its home scene, as official
+  `reloginInHomeWorld` re-enters the current home scene, and the big-world point waits for the
+  move out of the home. Otherwise the last valid position
   and rotation (official `Scene::getPlayerLocation`): live from `PlayerLocation` while the player
   is still in that scene, else from `OwnedScene.owner_location`; missing or outside the layout
   falls back to `Born` (agent).
@@ -857,6 +860,7 @@ Unit tests:
   `a_personal_scene_jump_point_goes_to_its_target_scene`,
   `resume_from_a_dungeon_returns_to_the_previous_big_world_point`,
   `resume_outside_the_layout_falls_back_to_born`, `a_home_scene_from_a_big_world_is_other_world`,
+  `a_relogin_inside_the_own_home_resumes_there_not_at_the_big_world_return_point`,
   `a_dummy_point_resolves_to_its_pos_and_rot_and_a_missing_one_is_not_found_config`,
   `an_unknown_scene_is_invalid_scene_id`, `enter_type_is_goto_in_the_same_scene`,
   `enter_type_is_dungeon_when_entering_a_dungeon`, `enter_type_is_other_for_a_guest_arrival`,
@@ -1282,3 +1286,10 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   scene team or field spawn fails (`a_refused_scene_join_leaves_the_guest_unentered`, seen
   failing first); `field_players_counting` for a player's own share (033's seam); and
   `a_guest_that_leaves_before_its_scene_join_cuts_no_field` pins the early leave. Not run in-game.
+- [11-23-2026] (07:42:00) On `fix/game-tester-archive-aranyaka-realm`, the tester's relog inside
+  the own home (kicked with -1-4302): the reconnect hold rebinds in the home world, whose `Resume`
+  took the big-world `prev_scene` set on entering the home and resolved to another world. `resume`
+  now skips a `prev_scene` of the other world kind, so the relogin stays in the home scene at its
+  last valid spot (official `reloginInHomeWorld`); a fresh login still enters the big world at
+  `prev_*`. Test `a_relogin_inside_the_own_home_resumes_there_not_at_the_big_world_return_point`;
+  two in-game checks on `dest.rs`, not run.
