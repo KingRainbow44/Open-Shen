@@ -52,11 +52,11 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   init, operate (packs, then the operator's answer), ask, back, `rejoin` (a seat away since a
   restore), give up, disconnects, the AI seat stand-in (the timeout default after the think time),
   heartbeats, settles and the operation log.
-  - [ ] **In-game:** once the game executors and authored scripts exist, challenge a tavern NPC
-    to a card duel; the table loads, the opening hand and dice appear, a played skill deals its
-    damage, and the NPC takes its turns.
-  - [ ] **In-game:** once the game executors exist, mid-duel kill the client and log in again
-    within two minutes; the duel resumes at the same state. Stay away past the client's
+  - [ ] **In-game:** once a duel can start from the 7.2 client (the 834 handler) and authored
+    scripts exist, challenge a tavern NPC to a card duel; the table loads, the opening hand and
+    dice appear, a played skill deals its damage, and the NPC takes its turns.
+  - [ ] **In-game:** once a duel can start from the 7.2 client, mid-duel kill the client and log
+    in again within two minutes; the duel resumes at the same state. Stay away past the client's
     countdown; the duel ends as a loss, and the countdown matches the rule's
     `disconnectTimeOut`.
 - `src/gcg/service.rs`: `Shard`: rooms of one actor, duel id allocation (`DuelIds`, congruent to
@@ -65,14 +65,14 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   their `OfflineOpNotify` once the settles are stored in the snapshot (or its writes stopped or
   kept failing), the unqueued ones kept there, its delete once all are queued, linger and drop;
   its tests cover settles, push order, restarts, coalesced and retried snapshot writes.
-  - [ ] **In-game:** once the game executors exist, finish an NPC duel with a win; after
-    returning to the tavern the win is recorded (challenge list, experience), and a second login
-    shows it once.
+  - [ ] **In-game:** once a duel can start from the 7.2 client, finish an NPC duel with a win;
+    after returning to the tavern the win is recorded (challenge list, experience), and a second
+    login shows it once.
 - `src/gcg/snapshot.rs`: `room_bin`, `pending_bin` (a finished room's settles not yet queued),
   `restore` into `Restored` (stored settles before any replay, an undecodable one dropped
   alone; refused under another rules fingerprint, a logged operation the engine refuses fails
   it) and `failed_settles`.
-  - [ ] **In-game:** once the game executors exist, mid-duel restart multi; the client
+  - [ ] **In-game:** once a duel can start from the 7.2 client, mid-duel restart multi; the client
     reconnects through `back` and the duel continues from the same state.
 - `src/gcg/testing.rs`: Test-only `Region`, one partition on the in-process bus with a fake
   dbgate and node, time paused, for the service tests in `service.rs`.
@@ -146,8 +146,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   idle dropped after each pass), the `Match` duel a formed card game team gets before its push,
   unit checks (players, distinct non-zero uids), the game of each queued player, and
   `MatchResultNotify` pushes to it.
-  - [ ] **In-game:** waits on the game's card game executors. Two clients start card game
-    matching; both get the confirm prompt, both accept and both load into one duel table.
+  - [ ] **In-game:** waits on the game's card game matching and `PlayerStartMatchReq`'s 7.2 id.
+    Two clients start card game matching; both get the confirm prompt, both accept and both load
+    into one duel table.
   - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription.
     Two clients start the general match of an open minigame event; both get the confirm prompt,
     and after both accept the team forms.
