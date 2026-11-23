@@ -38,6 +38,8 @@ fn build(r: &mut Registrar) {
     r.on_request(request::on_confirm);
     r.on_request(punish::on_ban_info);
     r.on_request(draft::on_owner_start);
+    r.on_request(draft::on_guest_reply_invite);
+    r.on_request(draft::on_guest_reply_twice_confirm);
     r.login_notify(RANK_SCENE_PLAY, play::notify_scene_plays);
 }
 

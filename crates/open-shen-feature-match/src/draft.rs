@@ -4,9 +4,11 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    DraftGuestReplyInviteNotify, DraftGuestReplyTwiceConfirmNotify, DraftInviteResultNotify,
-    DraftOwnerInviteNotify, DraftOwnerStartInviteReq, DraftOwnerStartInviteRsp,
-    DraftOwnerTwiceConfirmNotify, DraftTwiceConfirmResultNotify,
+    DraftGuestReplyInviteNotify, DraftGuestReplyInviteReq, DraftGuestReplyInviteRsp,
+    DraftGuestReplyTwiceConfirmNotify, DraftGuestReplyTwiceConfirmReq,
+    DraftGuestReplyTwiceConfirmRsp, DraftInviteResultNotify, DraftOwnerInviteNotify,
+    DraftOwnerStartInviteReq, DraftOwnerStartInviteRsp, DraftOwnerTwiceConfirmNotify,
+    DraftTwiceConfirmResultNotify,
 };
 use open_shen_resources::{DraftPosition, DraftRow};
 use open_shen_types::{Retcode, Uid, UnixMillis};
@@ -177,7 +179,39 @@ fn deadline_in(world: &World, secs: u32) -> UnixMillis {
     now.saturating_add(Duration::from_secs(u64::from(secs)))
 }
 
-/// A guest's answer to either round; registered once the protocol maps both requests.
+pub(crate) fn on_guest_reply_invite(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: DraftGuestReplyInviteReq,
+) -> DraftGuestReplyInviteRsp {
+    let reply = MatchReply::from_agree(req.is_agree);
+    let retcode = guest_reply(world, ctx.player, req.draft_id, Stage::Invite, reply);
+
+    DraftGuestReplyInviteRsp {
+        is_agree: req.is_agree,
+        retcode: retcode.0,
+        draft_id: req.draft_id,
+        ..DraftGuestReplyInviteRsp::default()
+    }
+}
+
+pub(crate) fn on_guest_reply_twice_confirm(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: DraftGuestReplyTwiceConfirmReq,
+) -> DraftGuestReplyTwiceConfirmRsp {
+    let reply = MatchReply::from_agree(req.is_agree);
+    let retcode = guest_reply(world, ctx.player, req.draft_id, Stage::TwiceConfirm, reply);
+
+    DraftGuestReplyTwiceConfirmRsp {
+        retcode: retcode.0,
+        is_agree: req.is_agree,
+        draft_id: req.draft_id,
+        ..DraftGuestReplyTwiceConfirmRsp::default()
+    }
+}
+
+/// A guest's answer to either round.
 pub fn guest_reply(
     world: &mut World,
     guest: Entity,
