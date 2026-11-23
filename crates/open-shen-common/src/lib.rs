@@ -30,6 +30,17 @@ pub fn check_chat_text(text: &str) -> Result<(), Retcode> {
     Ok(())
 }
 
+/// `BriefStat` kind of the showcase's avatar details: 1 shown, 0 hidden.
+pub const SHOW_AVATAR_DETAILS: u32 = 1;
+
+pub fn shows_avatar_details(brief: &proto::PlayerBrief) -> bool {
+    let stat = brief
+        .stats
+        .iter()
+        .find(|stat| stat.kind == SHOW_AVATAR_DETAILS);
+    stat.is_some_and(|stat| stat.value != 0)
+}
+
 impl From<Vec3> for proto::VecBin {
     fn from(value: Vec3) -> Self {
         Self {
