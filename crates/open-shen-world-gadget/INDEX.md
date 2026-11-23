@@ -426,8 +426,8 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** at scene 3 group 133210110, enter the suite whose disk starts platform
     110001; it runs route 321000060 from its first point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
-- `src/reward.rs`: `GeneralReward` (official `GroupGadgetGeneralRewardParam`: reward, qualified
-  and remaining uids), inserted on a spawned gadget; appear notifies carry it as
+- `src/reward.rs`: `GeneralReward` (official `GroupGadgetGeneralRewardParam`: reward or its
+  `RewardDrop` drop form, qualified and remaining uids), inserted on a spawned gadget; appear notifies carry it as
   `general_reward`, and no `GadgetGeneralRewardInfoNotify` goes out until a take, as official.
   Taking it is not built.
 - `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,

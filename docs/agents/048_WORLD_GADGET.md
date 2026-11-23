@@ -2684,3 +2684,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `CreateChannellerSlabCampRewardGadget` sets `dead_time` 0, `destroy_cd` 10 and `item_limit_type`
   1503, which is `ITEM_LIMIT_ACTIVITY_CHANNELLER_SLAB` (hk4e-sources' `ItemLimitType`), not a
   reason; `GeneralReward` holds none of the three until the take reads them.
+- [11-22-2026] (12:28:31) Batch 21 (053, 062) on `feat/script-dormant-activity-bindings`:
+  `GeneralReward` gains `drop: Option<RewardDrop>` and `GeneralReward::for_drop` (reward id 0),
+  official `GeneralRewardComp`'s drop form for `CreateTreasureMapSpotRewardGadget`. Taking it is
+  still open with the rest of the take path.

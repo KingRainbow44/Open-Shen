@@ -1254,6 +1254,74 @@ holds or on requests 7.2 cannot send, so 053 binds the names on official's no-ru
   curses, the diary's rounds, rooms, tiredness, repair and revive, and every request (stubbed,
   or unanswered where the base schema gives no response command).
 
+### Treasure map, winter camp and find hilichurl kinds (reduced)
+
+For 053's batch 21 (human, 2026-11-21: every `ScriptLib` function; the orchestrator's banked
+answer lets calendar batches add per-activity logic). Each kind keeps only the state its
+`ScriptLib` names read, in its record's `detail`; no 7.2 script calls them.
+
+- `TREASURE_MAP` (1204, official `TreasureMapActivity`, `treasure_map.rs`,
+  `TreasureMapDetailBin`). At start, official `initAllRegionGroups` reduced: for each
+  `TreasureMapRegionExcelConfigData` row by id, `sum(spotNumList)` distinct groups of its
+  `groupList` drawn with `WorldRng` in random order, the first `spotNumList[0]` holding
+  `tokenNumList[0]` tokens, the next `spotNumList[1]` `tokenNumList[1]`, and so on; and one
+  `BonusTreasureSolutionExcelConfigData` id per `TreasureMapBonusRegionExcelConfigData` row by
+  id, distinct, drawn at random, keyed by the row's `groupId` (official: more bonus spots than
+  solutions leaves the rest without one). `bonus_solution` reads the drawn row's `solution`;
+  `spot_reward` returns the group's tokens and the misc drop: for the tier whose token count
+  equals the group's, `miscDropId` when a roll in 1..=10000 is at most `miscDropProbList` of
+  that tier (official `queryGeneralRewardAddTokens`). `treasure_map_row` is the activity's
+  `TreasureMapExcelConfigData` row. Not built: regions and their unlock, the detector, fragments,
+  the mp groups (none drawn, so official's mp branch never runs), the bonus challenge, tokens as
+  currency, quests and the detail info.
+- `WINTER_CAMP` (2301, official `WinterCampActivity`, `winter_camp.rs`, `WinterCampDetailBin`).
+  At start `drop_gen_index` is a `WorldRng` draw. At start, login and each daily refresh, official
+  `tryStartNextExplore` and `tryStartNextBattle`: while the content is open and the current stage
+  is finished (stage 0 counts as finished), the next `WinterCampExploreExcelConfigData` (or
+  `WinterCampBattleExcelConfigData`) row after the current by `(priority, id)` starts once the
+  day index after start reaches its `openDay`; an explore stage starts with no drifts taken and
+  `drop_group_index = drop_gen_index % dropGroups.len()` (a row with no drop group does not
+  start). `snow_drift(config_id, drift_count)` is official `onSnowDriftInteract`'s state part:
+  refused for a drift already taken or once `drift_count` are taken; else with `remaining =
+  drift_count - taken`, `r` a `WorldRng` draw below `remaining`, and the stage drop group's ids
+  not yet given (ascending), the drop is the `r`th of them, or none past their end; it is
+  recorded, and the stage finishes when `drift_count` are taken, starting the next. The settle
+  closes the content. Not built: registering the stage bundles with 069 (official
+  `registerGroupBundle`; no seam lets this crate reach 069), the battle finish (a challenge
+  finish event), `WinterCampStageInfoChangeNotify` (no 7.2 command), races, snowmen, gifts,
+  rewards and the detail info.
+- `FIND_HILICHURL` (1505, official `FindHilichurlActivity`, `find_hilichurl.rs`,
+  `FindHilichurlDetailBin`): `finished_day_index`, 0 at start. `finish_level(group)` is official
+  `tryFinishLevel`: the next level is the activity's `FindHilichurlExcelConfigData`
+  `HiliWeiIdList` row of `FindHilichurlHiliWeiExcelConfigData` whose `dayIndex` is
+  `finished_day_index + 1` (no open day check, as official); its `groupId` must be `group`.
+  A finish raises the index and updates the conds; the cond hook answers
+  `FINISH_FIND_HILICHURL_LEVEL_EQUAL` (index equals param 1) and `_LESS` (index below it). The
+  settle closes the content, refusing later finishes. Not built: assignments, the finish event,
+  and the detail info.
+- `CRYSTAL_LINK` and `DIG` get no kind: the crystal link dungeon context comes only from
+  `CrystalLinkEnterDungeonReq` (7.2 has its command; its level and team data are not built), so
+  053 answers official's no-context -1.
+
+### Dig search targets
+
+Official `DigActivity::searching_target_map_`, runtime only: `DigTargets` (a component on the
+player, never saved), bundle id to `{group, config_id, pos, center}`. `set_target` answers
+whether it changed; `clear_searching_gadgets` is official `clearSearchingGadget` with no dig
+scanner gadget to destroy (072 builds no `DigScanner` widget). Nothing else reads them yet.
+
+Tests (`treasure_map.rs`, `winter_camp.rs`, `find_hilichurl.rs`, `dig.rs`, on the crate's
+harness): `spot_tokens_split_by_tier_over_distinct_groups`,
+`bonus_solutions_are_distinct_and_keyed_by_group`, `a_spot_rolls_its_tier_misc_drop`,
+`the_start_draws_the_tokens_and_solutions_a_spot_then_reads`,
+`the_first_stages_start_on_their_open_day`, `a_snow_drift_drop_comes_from_the_stage_group`,
+`the_last_snow_drift_finishes_the_stage_and_starts_the_next`,
+`pick_drop_skips_given_drops_and_answers_none_past_them`,
+`a_level_finishes_from_its_group_and_updates_the_conds`,
+`a_settled_find_hilichurl_refuses_its_levels`, `the_dig_target_changes_once_per_bundle`.
+In-game, on the three kind files in the crate's `INDEX.md`: scheduling each kind's 7.2 activity
+(5011, 2009, 5024) lists it and its detail reads back after a relog; nothing else is reachable.
+
 ### Stub rule for world-side activity play
 
 051 and 050 cite this rule for the world side of undesigned activities: activity gallery kinds,
@@ -1703,6 +1771,10 @@ entry, set through admin):
 - [ ] The roguelike dungeon and rogue diary kinds, as described under "Roguelike dungeon and
   rogue diary": the first waits on `079#roguelike-dungeon-weights`, the second on the 7.2
   command ids of its start requests and its round room pool fields.
+- [ ] The treasure map, winter camp and find hilichurl kinds past their reduced state ("Treasure
+  map, winter camp and find hilichurl kinds"), and a seam for a kind to register its group link
+  bundles with 069.
+- [ ] The crystal link entry (`CrystalLinkEnterDungeonReq`) and its dungeon context.
 
 ## Open questions
 
@@ -1881,3 +1953,5 @@ None.
   requests have no 7.2 command id), so the bindings take official's no-runtime path.
 - [11-22-2026] (04:55:32) The test harness of `open-shen-script-feature-activity` gains a
   `ROGUELIKE_DUNGEON` and a `ROGUE_DIARY` activity for 053's batch 17; this crate is unchanged.
+- [11-22-2026] (12:11:36) Designed the reduced treasure map, winter camp and find hilichurl kinds
+  and the dig search targets for 053's batch 21.
