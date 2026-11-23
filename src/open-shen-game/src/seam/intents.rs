@@ -8,8 +8,10 @@ use open_shen_player_core::intent::{
     AddAvatarEnergy, AddServerBuff, HealAmount, HealAvatar, ReviveAvatar, SubmitAudit,
     TransferPlayer,
 };
-use open_shen_proto::game::PropChangeReason;
-use open_shen_types::{AccountId, Guid};
+use open_shen_player_core::item::{self, Cost, check_cost, pay};
+use open_shen_proto::game::{ActionReasonType, PropChangeReason};
+use open_shen_types::{AccountId, Guid, ItemCount};
+use open_shen_world_ability::UseItemFromAbility;
 use open_shen_world_combat::{
     self as combat, BuffId, EnergyGain, HpReason, ReviveHp, add_avatar_buff, add_energy, heal,
     revive,
@@ -30,6 +32,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(add_avatar_energy);
     r.on_intent(revive_avatar);
     r.on_intent(add_server_buff);
+    r.on_intent(use_item_from_ability);
 }
 
 /// A refused transfer only logs: an intent carries no reply.
@@ -83,6 +86,27 @@ fn add_server_buff(world: &mut World, intent: AddServerBuff) {
     let duration_ms = (1000.0 * intent.secs) as i32 as u32;
     if let Err(error) = add_avatar_buff(world, avatar, BuffId(intent.buff_id), duration_ms) {
         debug!("{intent:?} added no buff: {error}");
+    }
+}
+
+/// Official `useItemHandler`'s `subItem`: at most what the bag holds, a refusal only logs.
+fn use_item_from_ability(world: &mut World, intent: UseItemFromAbility) {
+    let UseItemFromAbility { uid, item, count } = intent;
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        debug!("ability use of item {item} by {uid}, who left this world, dropped");
+        return;
+    };
+
+    let taken = count.min(item::count(world, player, item));
+    if taken == 0 {
+        debug!("ability use of item {item} by {uid}: none held");
+        return;
+    }
+
+    let cost = Cost(vec![ItemCount { item, count: taken }]);
+    match check_cost(world, player, &cost, ActionReasonType::ABILITY) {
+        Ok(token) => pay(world, token),
+        Err(retcode) => debug!("ability use of item {item} by {uid} refused: {retcode:?}"),
     }
 }
 
@@ -164,7 +188,9 @@ mod tests {
 
     use open_shen_ecs::prelude::*;
     use open_shen_player_core::basic::audit::ContentAudit;
-    use open_shen_types::{AvatarId, FightProp, Uid, UnixMillis};
+    use open_shen_player_core::item::{ActionReason, BagLimits, count, grant};
+    use open_shen_resources::{ItemTables, MaterialRow, ResourcePack, Table, WeaponTables};
+    use open_shen_types::{AvatarId, FightProp, ItemId, ItemType, Uid, UnixMillis};
     use open_shen_world_combat::{FightProps, Life, refresh, set_hp_ratio};
 
     use super::*;
@@ -343,6 +369,7 @@ mod tests {
             without_one_executor::<quest::ReviveTeam>,
             without_one_executor::<quest::TransferToScenePoint>,
             without_one_executor::<ClearDynamicSaves>,
+            without_one_executor::<open_shen_world_ability::UseItemFromAbility>,
             without_one_executor::<mail::FetchMailbox>,
             without_one_executor::<mail::UpdateMails>,
             without_one_executor::<mail::ClaimMails>,
@@ -384,6 +411,65 @@ mod tests {
 
         // Unexecuted until 043 exports `del_avatar_buff`; move it into the list then.
         assert!(without_one_executor::<core::DelServerBuff>().is_some());
+    }
+
+    const BERRY: ItemId = ItemId(100_084);
+
+    /// `UID` holding `held` of `BERRY`, a material.
+    fn world_holding(held: u32) -> (World, Entity) {
+        let berry = MaterialRow {
+            id: BERRY,
+            item_type: ItemType::Material,
+            stack_limit: 9999,
+            ..MaterialRow::default()
+        };
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_item(ItemTables {
+            materials: Table::from_rows("materials", vec![berry]).unwrap(),
+            ..ItemTables::default()
+        });
+        pack.set_weapon(WeaponTables::default());
+        let mut world = world_with_player(AuditState::Waiting);
+        world.insert_resource(GameData(Arc::new(pack)));
+        world.insert_resource(BagLimits::default());
+        world.init_resource::<Outbox>();
+        world.init_resource::<SignalQueue>();
+        let player = world.resource::<PlayerIndex>().get(UID).unwrap();
+        let berries = [ItemCount {
+            item: BERRY,
+            count: held,
+        }];
+        grant(
+            &mut world,
+            player,
+            &berries,
+            ActionReason::new(ActionReasonType::GM),
+        );
+
+        (world, player)
+    }
+
+    fn use_berries(world: &mut World, count: u32) {
+        let intent = UseItemFromAbility {
+            uid: UID,
+            item: BERRY,
+            count,
+        };
+        use_item_from_ability(world, intent);
+    }
+
+    #[test]
+    fn an_ability_item_use_takes_its_count_but_never_more_than_the_bag_holds() {
+        let (mut world, player) = world_holding(5);
+
+        use_berries(&mut world, 2);
+        assert_eq!(count(&world, player, BERRY), 3);
+
+        use_berries(&mut world, 10);
+        assert_eq!(count(&world, player, BERRY), 0);
+
+        use_berries(&mut world, 1);
+        assert_eq!(count(&world, player, BERRY), 0);
     }
 
     #[test]
