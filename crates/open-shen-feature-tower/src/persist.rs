@@ -1,13 +1,16 @@
-//! The `feature-tower/tower` save part: `TowerRecords` and `TowerProgress`.
+//! The `feature-tower/tower` save part: `TowerRecords`, `TowerProgress` and `OverworldAvatars`.
+
+use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, Guid, UnixMillis};
 
+use crate::mirror::{AvatarState, OverworldAvatars};
 use crate::progress::{RunState, TowerProgress};
 use crate::proto::{
-    FightPairBin, FightStatisticBin, FightSummaryBin, FloorRecordBin, MonthlySummaryBin, TeamBin,
-    TowerBuffListBin, TowerCompBin, TowerProgressBin,
+    AvatarStateBin, FightPairBin, FightStatisticBin, FightSummaryBin, FloorRecordBin,
+    MonthlySummaryBin, TeamBin, TowerBuffListBin, TowerCompBin, TowerProgressBin,
 };
 use crate::record::{
     DailyOffers, FightPair, FightStatistic, FightSummary, FloorRecord, MonthlySummary,
@@ -20,16 +23,23 @@ pub const TOWER: PersistEntry = PersistEntry {
     scope: PersistScope::Player,
     schema: SchemaVersion(1),
     steps: &[],
-    changed: |cx| changed_on_root::<TowerRecords>(cx) || changed_on_root::<TowerProgress>(cx),
+    changed,
     save,
     load,
 };
+
+fn changed(cx: &DirtyCx) -> bool {
+    changed_on_root::<TowerRecords>(cx)
+        || changed_on_root::<TowerProgress>(cx)
+        || changed_on_root::<OverworldAvatars>(cx)
+}
 
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let root = cx.root();
     let records = root.get::<TowerRecords>().cloned().unwrap_or_default();
     let run = root.get::<TowerProgress>().cloned().unwrap_or_default();
-    to_bin(&records, &run).encode(out);
+    let overworld = root.get::<OverworldAvatars>().cloned().unwrap_or_default();
+    to_bin(&records, &run, &overworld).encode(out);
     Ok(())
 }
 
@@ -40,7 +50,11 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     Ok(())
 }
 
-fn to_bin(records: &TowerRecords, run: &TowerProgress) -> TowerCompBin {
+fn to_bin(
+    records: &TowerRecords,
+    run: &TowerProgress,
+    overworld: &OverworldAvatars,
+) -> TowerCompBin {
     let floors = records
         .floors
         .iter()
@@ -84,6 +98,7 @@ fn to_bin(records: &TowerRecords, run: &TowerProgress) -> TowerCompBin {
         fight: Some(statistic_to_bin(&records.fight)),
         daily_offers: daily_offers.collect(),
         daily_offers_cleared_ms: records.daily_offers.cleared.0,
+        overworld_avatars: avatars_to_bin(&overworld.0),
         ..TowerCompBin::default()
     }
 }
@@ -117,8 +132,30 @@ fn progress_to_bin(run: &TowerProgress) -> TowerProgressBin {
         buffs: run.buffs.iter().map(|buff| buff.0).collect(),
         state,
         reset_pending: run.reset_pending,
+        mirror_avatars: avatars_to_bin(&run.mirror),
         ..TowerProgressBin::default()
     }
+}
+
+fn avatars_to_bin(avatars: &BTreeMap<Guid, AvatarState>) -> Vec<AvatarStateBin> {
+    let bin = |(guid, state): (&Guid, &AvatarState)| AvatarStateBin {
+        guid: guid.0,
+        hp_ratio: state.hp,
+        energy_ratio: state.energy,
+        ..AvatarStateBin::default()
+    };
+    avatars.iter().map(bin).collect()
+}
+
+fn avatars_from_bin(bins: Vec<AvatarStateBin>) -> BTreeMap<Guid, AvatarState> {
+    let state = |bin: AvatarStateBin| {
+        let state = AvatarState {
+            hp: bin.hp_ratio,
+            energy: bin.energy_ratio,
+        };
+        (Guid(bin.guid), state)
+    };
+    bins.into_iter().map(state).collect()
 }
 
 fn fight_to_bin(combat: &FightSummary) -> FightSummaryBin {
@@ -161,7 +198,7 @@ fn fight_from_bin(bin: FightSummaryBin) -> FightSummary {
 }
 
 /// A run saved inside a level loads with its teams chosen: logging out abandons the level.
-fn from_bin(bin: TowerCompBin) -> (TowerRecords, TowerProgress) {
+fn from_bin(bin: TowerCompBin) -> (TowerRecords, TowerProgress, OverworldAvatars) {
     let floors = bin
         .floors
         .into_iter()
@@ -230,10 +267,12 @@ fn from_bin(bin: TowerCompBin) -> (TowerRecords, TowerProgress) {
         buffs: progress.buffs.into_iter().map(TowerBuffId).collect(),
         state,
         reset_pending: progress.reset_pending,
+        mirror: avatars_from_bin(progress.mirror_avatars),
         ..TowerProgress::default()
     };
+    let overworld = OverworldAvatars(avatars_from_bin(bin.overworld_avatars));
 
-    (records, run)
+    (records, run, overworld)
 }
 
 #[cfg(test)]
@@ -250,8 +289,17 @@ mod tests {
     }
 
     fn round_trip(records: &TowerRecords, run: &TowerProgress) -> (TowerRecords, TowerProgress) {
+        let (records, run, _) = round_trip_all(records, run, &OverworldAvatars::default());
+        (records, run)
+    }
+
+    fn round_trip_all(
+        records: &TowerRecords,
+        run: &TowerProgress,
+        overworld: &OverworldAvatars,
+    ) -> (TowerRecords, TowerProgress, OverworldAvatars) {
         let mut bytes = Vec::new();
-        to_bin(records, run).encode(&mut bytes);
+        to_bin(records, run, overworld).encode(&mut bytes);
         from_bin(TowerCompBin::decode(&bytes[..]).unwrap())
     }
 
@@ -300,10 +348,29 @@ mod tests {
             teams: vec![vec![Guid(7), Guid(8)], vec![Guid(9)]],
             buffs: vec![TowerBuffId(4)],
             state: RunState::TeamsChosen,
+            mirror: BTreeMap::from([(Guid(8), HURT)]),
             ..TowerProgress::default()
         };
 
         assert_eq!(round_trip(&records, &run), (records, run));
+    }
+
+    const HURT: AvatarState = AvatarState {
+        hp: 0.25,
+        energy: 0.5,
+    };
+
+    #[test]
+    fn the_kept_overworld_values_round_trip() {
+        let overworld = OverworldAvatars(BTreeMap::from([
+            (Guid(7), HURT),
+            (Guid(9), AvatarState::FULL),
+        ]));
+
+        let (_, _, loaded) =
+            round_trip_all(&TowerRecords::default(), &TowerProgress::default(), &overworld);
+
+        assert_eq!(loaded, overworld);
     }
 
     #[test]

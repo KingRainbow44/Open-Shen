@@ -1,6 +1,7 @@
 //! The Spiral Abyss, player side: schedules, floor records, stars, rewards and team setup.
 
 mod handlers;
+pub mod mirror;
 mod persist;
 pub mod progress;
 pub mod proto;

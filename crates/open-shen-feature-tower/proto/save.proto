@@ -12,6 +12,8 @@ message TowerCompBin {
   // Level id to the offers it rolled today.
   map<uint32, TowerBuffListBin> daily_offers = 7;
   uint64 daily_offers_cleared_ms = 8;
+  // The real avatars' own values while a tower level holds them.
+  repeated AvatarStateBin overworld_avatars = 9;
 }
 
 // Official `TowerFightStatisticBin`; only the reveals are counted so far.
@@ -62,8 +64,17 @@ message TowerProgressBin {
   // 0 idle, 1 teams chosen, 2 in a level.
   uint32 state = 6;
   bool reset_pending = 7;
+  // Values at the next level's start; an avatar missing is full.
+  repeated AvatarStateBin mirror_avatars = 8;
 }
 
 message TeamBin {
   repeated uint64 avatar_guids = 1;
+}
+
+// HP and energy as fractions of their max; HP 0 is dead.
+message AvatarStateBin {
+  uint64 guid = 1;
+  float hp_ratio = 2;
+  float energy_ratio = 3;
 }
