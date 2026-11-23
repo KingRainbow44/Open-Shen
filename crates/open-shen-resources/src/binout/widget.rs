@@ -193,7 +193,7 @@ impl WidgetTables {
     }
 
     pub fn fireworks_launch(&self, kind: FireworksLaunchParam) -> Option<&FireworksLaunchRow> {
-        let rows = self.fireworks_launch.iter();
+        let mut rows = self.fireworks_launch.iter();
         rows.find(|row| row.launch_param_type == kind)
     }
 
