@@ -432,6 +432,11 @@ message GetPlayerUidRsp
   field 3 created bool implicit
   field 4 banned_until_ms uint64 implicit
   field 5 ban_reason string implicit
+message GetShowAvatarsReq
+  field 1 uid uint32 implicit
+message GetShowAvatarsRsp
+  field 1 retcode int32 implicit
+  field 2 show_avatars bytes repeated
 message GlobalMailChangedNotify
   field 1 id uint32 implicit
 message GlobalMailNotify
@@ -1118,6 +1123,7 @@ message UpdateMpStatusNotify
 message UpdatePlayerBriefNotify
   field 1 uid uint32 implicit
   field 2 brief open_shen.common.PlayerBrief implicit
+  field 3 show_avatars bytes repeated
 message VerifyAuthkeyReq
   field 1 authkey string implicit
 message VerifyAuthkeyRsp

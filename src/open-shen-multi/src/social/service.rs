@@ -10,18 +10,18 @@ use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
     AddBlacklistReq, AddBlacklistRsp, AskFriendReq, AskFriendRsp, ChatReceived, DealFriendReq,
     DealFriendRsp, DeleteFriendReq, DeleteFriendRsp, FriendAdded, FriendAsked, FriendRemoved,
-    GetFriendsReq, GetFriendsRsp, GetPlayerBriefsReq, GetPlayerBriefsRsp, PeekBriefsReq,
-    PeekBriefsRsp, PeekChatsReq, PeekChatsRsp, PeerEditReq, PeerEditRsp, PullPrivateChatReq,
-    PullPrivateChatRsp, PullRecentChatReq, PullRecentChatRsp, ReadPrivateChatNotify, RecentChat,
-    RemoveBlacklistReq, RemoveBlacklistRsp, SendPrivateChatReq, SendPrivateChatRsp,
-    SetFriendRemarkReq, SetFriendRemarkRsp, SocialPushNotify, UpdatePlayerBriefNotify,
-    send_private_chat_req, social_push_notify,
+    GetFriendsReq, GetFriendsRsp, GetPlayerBriefsReq, GetPlayerBriefsRsp, GetShowAvatarsReq,
+    GetShowAvatarsRsp, PeekBriefsReq, PeekBriefsRsp, PeekChatsReq, PeekChatsRsp, PeerEditReq,
+    PeerEditRsp, PullPrivateChatReq, PullPrivateChatRsp, PullRecentChatReq, PullRecentChatRsp,
+    ReadPrivateChatNotify, RecentChat, RemoveBlacklistReq, RemoveBlacklistRsp, SendPrivateChatReq,
+    SendPrivateChatRsp, SetFriendRemarkReq, SetFriendRemarkRsp, SocialPushNotify,
+    UpdatePlayerBriefNotify, send_private_chat_req, social_push_notify,
 };
 use open_shen_transport::{Broker, BrokerError, Context, FailStatus};
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use tracing::{debug, error, warn};
 
-use super::brief::{self, MAX_BRIEF_UIDS};
+use super::brief::{self, MAX_BRIEF_UIDS, StoredBrief};
 use super::chat::{self, ChatBody, ChatError, ChatKey, ChatSeq, Conversation};
 use super::record::{Applied, Half, SocialError, SocialLimits, SocialRecord};
 use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
@@ -67,19 +67,23 @@ impl Stored for SocialRecord {
     }
 }
 
-impl Stored for PlayerBrief {
+impl Stored for StoredBrief {
     type Bin = BriefBin;
     const KIND: BlobKind = BlobKind::Brief;
 
     fn to_bin(&self) -> BriefBin {
         BriefBin {
-            brief: Some(self.clone()),
+            brief: Some(self.brief.clone()),
+            show_avatars: self.show_avatars.clone(),
             ..BriefBin::default()
         }
     }
 
     fn from_bin(bin: BriefBin) -> Self {
-        bin.brief.unwrap_or_default()
+        Self {
+            brief: bin.brief.unwrap_or_default(),
+            show_avatars: bin.show_avatars,
+        }
     }
 }
 
@@ -102,7 +106,7 @@ pub(crate) struct SocialService {
     store: BlobStore,
     pusher: Pusher,
     records: Slots<Uid, SocialRecord>,
-    briefs: Slots<Uid, PlayerBrief>,
+    briefs: Slots<Uid, StoredBrief>,
     chats: Slots<ChatKey, Conversation>,
     limits: SocialLimits,
     chat_history: usize,
@@ -406,12 +410,42 @@ impl SocialService {
         };
         let mut guard = self.brief(uid).await?;
         let stored = guard.state.as_ref().expect("a locked slot is loaded");
-        if brief.last_active_ms < stored.value.last_active_ms {
+        if brief.last_active_ms < stored.value.brief.last_active_ms {
             debug!("brief of uid {} older than the stored one dropped", uid.0);
             return Ok(());
         }
 
-        self.save(uid.0, 0, &mut guard, brief).await
+        let published = StoredBrief {
+            brief,
+            show_avatars: notify.show_avatars,
+        };
+        self.save(uid.0, 0, &mut guard, published).await
+    }
+
+    pub(crate) async fn show_avatars(
+        &self,
+        partition: Partition,
+        request: GetShowAvatarsReq,
+    ) -> Result<GetShowAvatarsRsp, Fail> {
+        let uid = Uid(request.uid);
+        self.check_owner(partition, uid)?;
+
+        let guard = self.brief(uid).await?;
+        let stored = guard.state.as_ref().expect("a locked slot is loaded");
+        let published = (stored.version != DataVersion(0)).then(|| stored.value.clone());
+
+        let reply = match brief::show_avatars(published) {
+            Ok(show_avatars) => GetShowAvatarsRsp {
+                show_avatars,
+                ..GetShowAvatarsRsp::default()
+            },
+            Err(refused) => GetShowAvatarsRsp {
+                retcode: refused.0,
+                ..GetShowAvatarsRsp::default()
+            },
+        };
+
+        Ok(reply)
     }
 
     /// Checks only the lower uid's friendship: a block ends it on both sides.
@@ -857,7 +891,7 @@ impl SocialService {
     async fn stored_brief(&self, uid: Uid) -> Result<Option<PlayerBrief>, Fail> {
         let guard = self.brief(uid).await?;
         let stored = guard.state.as_ref().expect("a locked slot is loaded");
-        Ok((stored.version != DataVersion(0)).then(|| stored.value.clone()))
+        Ok((stored.version != DataVersion(0)).then(|| stored.value.brief.clone()))
     }
 
     async fn push(&self, uid: Uid, push: social_push_notify::Push) {
@@ -875,7 +909,7 @@ impl SocialService {
         self.lock(&self.records, uid, (uid.0, 0)).await
     }
 
-    async fn brief(&self, uid: Uid) -> Result<SlotGuard<PlayerBrief>, Fail> {
+    async fn brief(&self, uid: Uid) -> Result<SlotGuard<StoredBrief>, Fail> {
         self.lock(&self.briefs, uid, (uid.0, 0)).await
     }
 
@@ -966,6 +1000,8 @@ mod tests {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
 
+    use open_shen_common::SHOW_AVATAR_DETAILS;
+    use open_shen_common::proto::BriefStat;
     use open_shen_transport::catalogue::node;
     use open_shen_transport::proto::{
         LocatePlayersRsp, PlayerLocation, PlayerPresence, social_push_notify::Push,
@@ -1064,6 +1100,15 @@ mod tests {
                 ..UpdatePlayerBriefNotify::default()
             };
             service.brief_update(partition, notify).await.unwrap();
+        }
+
+        async fn show_avatars(&self, uid: u32) -> GetShowAvatarsRsp {
+            let (service, partition) = self.owner(uid);
+            let request = GetShowAvatarsReq {
+                uid,
+                ..GetShowAvatarsReq::default()
+            };
+            service.show_avatars(partition, request).await.unwrap()
         }
 
         fn put_record(&self, uid: u32, record: &SocialRecord) {
@@ -1223,6 +1268,48 @@ mod tests {
         fixture.publish_brief(7).await;
         assert_eq!(fixture.ask(7, 9).await, Retcode::PLAYER_NOT_EXIST.0);
         assert_eq!(fixture.ask(7, 7).await, Retcode::CANNOT_ADD_SELF_FRIEND.0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn show_avatars_answer_the_published_details_unless_unknown_or_hidden() {
+        let fixture = Fixture::new(1, &[0]).await;
+        let (service, partition) = fixture.owner(7);
+        let shown = BriefStat {
+            kind: SHOW_AVATAR_DETAILS,
+            value: 1,
+            ..BriefStat::default()
+        };
+        let notify = |stats: Vec<BriefStat>, at| UpdatePlayerBriefNotify {
+            uid: 7,
+            brief: Some(PlayerBrief {
+                stats,
+                last_active_ms: at,
+                ..brief(7)
+            }),
+            show_avatars: vec![vec![1, 2], vec![3]],
+            ..UpdatePlayerBriefNotify::default()
+        };
+
+        let unknown = fixture.show_avatars(7).await;
+        service
+            .brief_update(partition, notify(vec![], 1))
+            .await
+            .unwrap();
+        let hidden = fixture.show_avatars(7).await;
+        service
+            .brief_update(partition, notify(vec![shown], 2))
+            .await
+            .unwrap();
+        let published = fixture.show_avatars(7).await;
+
+        assert_eq!(unknown.retcode, Retcode::PLAYER_NOT_EXIST.0);
+        assert_eq!(hidden.retcode, Retcode::PLAYER_NOT_SHOW_AVATAR.0);
+        assert!(hidden.show_avatars.is_empty());
+        assert_eq!(published.retcode, 0);
+        assert_eq!(published.show_avatars, [vec![1, 2], vec![3]]);
+        let (_, bytes) = fixture.db().rows[&(BlobKind::Brief as u32, 7, 0)].clone();
+        let stored = BriefBin::decode(&bytes[..]).unwrap();
+        assert_eq!(stored.show_avatars, published.show_avatars);
     }
 
     #[tokio::test(start_paused = true)]

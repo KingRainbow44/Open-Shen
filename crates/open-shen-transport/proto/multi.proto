@@ -161,7 +161,14 @@ message PlayerBriefEntry {
 message GetPlayerBriefsRsp { int32 retcode = 1; repeated PlayerBriefEntry entries = 2; }
 message PeekBriefsReq { repeated uint32 uids = 1; }
 message PeekBriefsRsp { int32 retcode = 1; repeated open_shen.common.PlayerBrief briefs = 2; }
-message UpdatePlayerBriefNotify { uint32 uid = 1; open_shen.common.PlayerBrief brief = 2; }
+message UpdatePlayerBriefNotify {
+  uint32 uid = 1;
+  open_shen.common.PlayerBrief brief = 2;
+  repeated bytes show_avatars = 3; // ShowAvatarInfo each, base encoding, never decoded here
+}
+// The shown player's partition: the details published with the brief, official 3.4's retcodes.
+message GetShowAvatarsReq { uint32 uid = 1; }
+message GetShowAvatarsRsp { int32 retcode = 1; repeated bytes show_avatars = 2; }
 
 message SendPrivateChatReq {
   uint32 from = 1;

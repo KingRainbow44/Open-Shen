@@ -149,13 +149,14 @@ mod tests {
 
     #[test]
     fn brief_bin_encoding_matches_the_golden_bytes() {
-        let bytes = [0x0a, 0x02, 0x08, 0x07];
+        let bytes = [0x0a, 0x02, 0x08, 0x07, 0x12, 0x02, 0x01, 0x02];
         let brief = PlayerBrief {
             uid: 7,
             ..PlayerBrief::default()
         };
         let expected = BriefBin {
             brief: Some(brief),
+            show_avatars: vec![vec![1, 2]],
             ..BriefBin::default()
         };
 
