@@ -66,13 +66,11 @@ list).
   `HuntingOngoingNotify` (rank 3700), and the `ScriptLib` clue spawning: `clue_spawns` (the clue
   monsters, clue gather or bounty a loaded group puts on its points) and `extra_suites`.
   - [ ] **In-game:** once the seam installs `HuntingReads` and calls `on_clue_finished` and
-    `on_monster_died`, and the bounty cmd ids are in the 7.2 schema, take a bounty at a city's
-    reputation board and walk into its region; the clue marker appears, each clue reveals the
-    next until the bounty target, defeating it completes the bounty and its reward can be claimed
-    once.
-  - [ ] **In-game:** once the seam installs `HuntingReads` and `TakeHuntingOfferReq` has a 7.2 cmd
-    id (the 7.2 schema has only its response), take a bounty and relog; the bounty still shows as
-    taken and its tracker returns.
+    `on_monster_died`, take a bounty at a city's reputation board and walk into its region; the
+    clue marker appears, each clue reveals the next until the bounty target, defeating it
+    completes the bounty and its reward can be claimed once.
+  - [ ] **In-game:** once the seam installs `HuntingReads`, take a bounty and relog; the bounty
+    still shows as taken and its tracker returns.
 - `src/investigation.rs`: `Investigations` (handbook chapters, targets, watchers),
   `monster_listing`, `PlayerInvestigationAllInfoNotify` (rank 2200), the take reward requests.
   - [x] **In-game:** open the handbook's Experience tab; the chapters and their targets show.
@@ -100,9 +98,9 @@ list).
   - [ ] **In-game:** open a city's reputation page; its level and exp show.
 - `src/request.rs`: The city reputation request board: the weekly draw (`try_refresh`), the
   accept and cancel requests, the parent quest finish feed and `is_accepted_by_request`.
-  - [ ] **In-game:** once the request cmd ids are in the 7.2 schema and the request quests have
-    accept rows in the pack, in a city whose request board is open, open the board; this week's requests
-    show, one can be accepted, and finishing its quest pays the request's reward once.
+  - [ ] **In-game:** once the request quests have accept rows in the pack, in a city whose
+    request board is open, open the board; this week's requests show, one can be accepted, and
+    finishing its quest pays the request's reward once.
 - `src/reward.rs`: `check`, `pay` and the unchecked `grant`: a reward's city and tribe exp lines
   go to their `add_exp`, the rest through player-core's grant.
 - `src/routine.rs`: `Routines` (official `PlayerRoutineComp`): the snow mountain draw on its

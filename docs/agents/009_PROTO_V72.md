@@ -1748,3 +1748,25 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - The client's action reason enum holds `ActionReasonAvatarExtraLevelUpgrade` 1214 beside
     `ActionReasonReissueAvatarExtraLevelMaterial` 1213. Base's shared `ActionReasonType` gains
     `AVATAR_EXTRA_LEVEL_UPGRADE` 1214, lock blessed, for 056's cost.
+- [11-22-2026] (18:36:31) `fix/proto-v72-reputation-hunting`, the 7.2 ids of 069's reputation
+  request and bounty requests and the `BlossomChestInfo` numbering, from static analysis of the
+  7.2 client; evidence in `overrides.json`, golden tests written before the regeneration. Each
+  request is one of exactly two 7.2 classes holding just the fields of its mapped response under
+  their 7.2 field names; its cmd id getter gives the id, the city module's senders tell the two
+  apart, and the writers' tags give the fields. AstaPS has no 7.2 id for any of them.
+  - `AcceptCityReputationRequestReq` 2948 (`request_id` 15, `city_id` 4): its sender first checks
+    two counts of the stored `CityReputationInfo` against a limit read by the city's level.
+    `CancelCityReputationRequestReq` 22728 (`request_id` 11, `city_id` 15): its sender sends with
+    no check.
+  - `TakeHuntingOfferReq` 22553 (`hunting_pair` 4, `city_id` 1): while the module holds an
+    ongoing pair (the `GetCityHuntingOfferRsp` handler's copy of `ongoing_hunting_pair`), its
+    sender asks for confirmation and the dialog sends it. `GetHuntingOfferRewardReq` 25097
+    (`hunting_pair` 6, `city_id` 7): sent straight away.
+  - `BlossomChestInfo` keeps the shared numbering in 7.2, so it stays shared: the writer emits
+    `resin` 1, `dead_time` 4, `blossom_refresh_type` 5 and `refresh_id` 6, and its two list
+    codecs carry tags 0x12 (2) and 0x1A (3). The list at 2 carries the field name of
+    `BossChestActivateNotify`'s only list, `qualify_uid_list`, so 3 is `remain_uid_list`;
+    `resin` and `dead_time` share their field names with `BossChestInfo`, `refresh_id` with
+    `HuntingPair`, and `blossom_refresh_type` is the class's own. The dump has no counterpart, so
+    open question 2's comparison of this one type is now made from the client.
+  - Gap summary: 1290 of 1772 base commands have a 7.2 cmd id; 1114 base fields absent.

@@ -545,7 +545,7 @@ pub fn extra_suites(world: &World, owner: Entity, group: GroupId) -> Vec<u32>;
   `the_final_group_puts_the_bounty_monster_on_one_point_at_its_revised_level`,
   `no_begun_chase_spawns_nothing_and_another_group_is_refused`,
   `extra_suites_are_the_bounty_monsters_on_its_final_group_only`. The spawns and the chase moving
-  on are in-game checks (blocked on `TakeHuntingOfferReq`'s 7.2 cmd id and the seam feeds).
+  on are in-game checks (blocked on the seam feeds).
 
 ### `investigation` (stage 2)
 
@@ -1048,12 +1048,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
   the client shows as unlocked and claim a reached level reward; it arrives once. With it `false`,
   the same claim is refused as not open.
 - [ ] **In-game (stage 2):** once the seam installs `HuntingReads` and feeds the clue and monster
-  calls, and the bounty cmd ids are in the 7.2 schema, take a bounty; the clue marker appears;
+  calls, take a bounty; the clue marker appears;
   following clues reveals the bounty target; defeating it completes the bounty and its reward can
   be claimed.
-- [ ] **In-game (stage 2):** once the seam installs `HuntingReads` and `TakeHuntingOfferReq` has
-  a 7.2 cmd id (the 7.2 schema has only its response), take a bounty and relog; the bounty still
-  shows as taken and its tracker returns.
+- [ ] **In-game (stage 2):** once the seam installs `HuntingReads`, take a bounty and relog; the
+  bounty still shows as taken and its tracker returns.
 - [ ] **In-game (stage 2):** in the handbook, claim an experience target already met; the reward
   arrives once.
 - [ ] **In-game (stage 3):** once the seam feeds the routine kills and sends `world_notify`,
@@ -1131,8 +1130,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] Blossom world side not built: the brief info to a guest entering the world, `TO_BAG`
   rewards, refreshing on quest finish, activity conds and scene tags, official `onGroupsReplace`,
   and the chest's own not-built list under "The blossom chest".
-- [ ] The 7.2 field numbers of `BlossomChestInfo` (009's owner); the chest's appear sends the base
-  message's 3.4 numbers.
+- [x] The 7.2 field numbers of `BlossomChestInfo` (009's owner): the 7.2 client numbers it as the
+  shared 3.4 message, so the chest's appear already sends the 7.2 numbers.
 - [ ] Recovery: what 7.2's `BLOSSOM_REFRESH_COND_UNLOCK_ANY_AREA_IN_CITY` (param: a city id)
   requires; until then cities 3 to 8 show no daily blossoms.
 - [x] `offering.rs`: tests, then implementation (without pari search).
@@ -1178,9 +1177,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] `ScriptLib` `GetAranaraCollectableCountByTypeAndState` and
   `RecieveAllAranaraCollectionByType` (catalogue stubs today) over `aranara::count` and
   `aranara::receive_all` on the scene owner (the script binding's owner).
-- [ ] The 7.2 cmd ids of `AcceptCityReputationRequestReq`, `CancelCityReputationRequestReq`,
-  `GetCityHuntingOfferReq`, `TakeHuntingOfferReq` and `GetHuntingOfferRewardReq` (009's owner);
-  their handlers are built on the base messages.
+- [x] The 7.2 cmd ids of `AcceptCityReputationRequestReq` (2948), `CancelCityReputationRequestReq`
+  (22728), `GetCityHuntingOfferReq` (26957), `TakeHuntingOfferReq` (22553) and
+  `GetHuntingOfferRewardReq` (25097), mapped by 009; their handlers are built on the base
+  messages.
 - [ ] Explore points official adds that are not built: unlocking a waypoint (the event row weight
   times the point's `exploreRatio`, to be confirmed), the temple interact and the dungeon item add.
 - [ ] `InvestigationMonsterUpdateNotify` when the tracked enemy dies or its group is replaced,
@@ -1388,3 +1388,8 @@ None.
   bindings answer official's empty-config values.
 - [11-22-2026] (11:22:12) `regional_play` review fixes: the zone ids and polygons are a client
   recovery (section and Tasks), moved out of 079.
+- [11-22-2026] (18:36:31) `fix/proto-v72-reputation-hunting` (009): the reputation request and
+  bounty requests have 7.2 cmd ids, `AcceptCityReputationRequestReq` 2948,
+  `CancelCityReputationRequestReq` 22728, `TakeHuntingOfferReq` 22553 and
+  `GetHuntingOfferRewardReq` 25097, and `BlossomChestInfo` keeps its shared numbering in 7.2. The
+  bounty checks now wait only on the seam feeds, the request board on the pack's accept rows.
