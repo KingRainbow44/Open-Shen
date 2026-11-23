@@ -708,11 +708,11 @@ pub struct DropBundleReward { pub uid: Uid, pub items: Vec<ItemCount>, pub hint_
   refuses goes to the seam as `DropBundleReward` with the rolled items and the bundle's
   `hintGroup`; the seam lands it as official `Scene::dropItems` (each line by 048's landing: a
   direct-add line granted up to its stack room, as official `addItemBatchWithStackLimit`, the
-  rest as trifles, with no bag check) at the owner's current avatar, else at the hint group's
-  place in its scene, else it is lost (logged). 7.2 carries `dropID` on 6 of 43 reward rows
-  (`079#group-link-bundle-server-fields`). Last, official's `GroupBundleFinishEvent` goes out as
-  `GroupBundleFinished`; the seam hands it to 062's kinds and conds ("Group link bundles"). The
-  `CIRCLE` next bundle is not built.
+  rest as trifles, with no bag check) at the owner's current avatar when it is in a scene, else
+  at the hint group's place in its scene, else it is lost (logged). 7.2 carries `dropID` on 6 of
+  43 reward rows (`079#group-link-bundle-server-fields`). Last, official's
+  `GroupBundleFinishEvent` goes out as `GroupBundleFinished`; the seam hands it to 062's kinds
+  and conds ("Group link bundles"). The `CIRCLE` next bundle is not built.
 - `bundle_of_group` is official `getBundleIdByGroupId`, built from `groupList` (each 7.2 group
   is in one bundle at most; the lowest bundle id wins otherwise).
 - `on_activity_settled` (official `onActivitySettle`, fed by 062's `ActivitySettled` through the
@@ -1415,3 +1415,7 @@ None.
   finished test failed; the drop test was not stubbed. The seam lands the drop as official
   `Scene::dropItems` (no bag check), not through the monster drop path. Gate passed: fmt,
   clippy and `cargo test --workspace`. In-game checks recorded unticked, not run.
+- [11-23-2026] (02:23:58) Review fixes built and gated. Red run with the `DropBundleReward`
+  request stubbed: the drop test failed. The seam drops at the hint group's place when the
+  current avatar is in no scene. Gate passed: fmt, clippy and `cargo test` on
+  feature-exploration, feature-activity and game. In-game checks unchanged, unticked, not run.

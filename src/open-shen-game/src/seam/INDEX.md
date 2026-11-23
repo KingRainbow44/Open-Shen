@@ -141,7 +141,7 @@ and info hooks, and the moderation callout.
   `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
   unregistering the settled activity's group link bundles; `PlayerJoinedWorld` sends the guest
   the host's `GroupLinkAllNotify`. `DropBundleReward` lands a reward the bag refused as official
-  `Scene::dropItems` at the current avatar, else at the hint group's place. With
+  `Scene::dropItems` at the current avatar in its scene, else at the hint group's place. With
   feature-activity, the `GroupBundleReads`, the `RegisterGroupBundle` executor and
   `GroupBundleFinished` to the activity kinds and conds.
   - [ ] **In-game:** with schedule 5049 open, run `give 101582 1`, register bundle 50490101

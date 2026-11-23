@@ -2056,3 +2056,9 @@ None.
   Gate passed: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
   warnings`, `cargo test --workspace`. In-game checks recorded unticked, not run; the vintage
   present check is unticked again, since `vintage.rs`'s start, login and refresh hooks changed.
+- [11-23-2026] (02:23:58) Review fixes built and gated. Red run with the `GROUP_BUNDLE_FINISHED`
+  cond arm stubbed: the cond, group bundle, vintage and vintage camp tests failed. A camp at or
+  below the stage's highest finished `openOrder` plus one finishes, as official, so a finished
+  camp finishing again sends the info. Gate passed: `cargo fmt --all --check`, `cargo clippy
+  --workspace --all-targets -- -D warnings`, `cargo test` on feature-activity,
+  feature-exploration and game. In-game checks unchanged, unticked, not run.
