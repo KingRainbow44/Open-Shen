@@ -89,13 +89,11 @@ fn schedule_cond_met(world: &World, player: Entity, schedule: u32, cond: u32) ->
     record.schedule_id == schedule && cond_in(record, now, ActivityCondId(cond), CondState::Met)
 }
 
-/// Official `getScheduleEndTime` against now; a schedule nobody entered has no row, so no end.
+/// Official `getScheduleEndTime` against now; one nobody entered has ended once a calendar arrived.
 fn schedule_ended(world: &World, schedule: u32) -> bool {
+    let now = world.resource::<WallClock>().now();
     let calendar = world.resource::<ActivityCalendar>();
-    let Some(entry) = calendar.schedule(ActivityScheduleId(schedule)) else {
-        return false;
-    };
-    world.resource::<WallClock>().now() >= entry.end
+    calendar.schedule_ended(ActivityScheduleId(schedule), now)
 }
 
 /// Official `refreshActivity`: a settle re-runs the `ACTIVITY_END` accepts.

@@ -37,7 +37,7 @@ pub struct WorldReads {
     pub activity_cond_expired: fn(&World, Entity, u32) -> bool,
     /// The schedule's activity is opening on that schedule, its cond met; schedule, then cond.
     pub activity_schedule_cond_met: fn(&World, Entity, u32, u32) -> bool,
-    /// The schedule has passed its end; one the calendar lacks has not.
+    /// The schedule has passed its end; one the calendar lacks has, once a calendar arrived.
     pub activity_schedule_ended: fn(&World, u32) -> bool,
 }
 
