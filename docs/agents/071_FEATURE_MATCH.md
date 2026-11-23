@@ -470,9 +470,9 @@ next player, as official's index only advances on a jump. The points are server 
 `startGallery` of the row's `param` (051's `gallery::start`), a refusal logged. `AutostartGallery`
 (official's transfer awaiter) has no executor yet and is refused at the start as above; every other value belongs
 to an activity, which is stub-only (human ruling), and is refused at the start as above. The guest
-replies (`DraftGuestReplyInviteReq`, `DraftGuestReplyTwiceConfirmReq`) carry no command id in the
-base protocol nor any 7.2 id, so `draft::guest_reply` is built and tested but not registered; until
-the protocol maps them, every draft times out unagreed.
+replies (`DraftGuestReplyInviteReq`, base command 1783, 7.2 2104; `DraftGuestReplyTwiceConfirmReq`,
+1784, 7.2 23440) are registered as `on_guest_reply_invite` and `on_guest_reply_twice_confirm`,
+which run `draft::guest_reply` and answer with the matching `Rsp` echoing the draft and the answer.
 
 ### Mp play and scene play (`play.rs`)
 
@@ -613,9 +613,9 @@ with the other save messages. `MatchState`, `MatchFacts` and `ActiveInvite` are 
 
 Registered with `on_notify` and answered at once with `Outbox::respond`: `PlayerStartMatchReq`.
 Registered with `on_request` and answered at once: `PlayerCancelMatchReq`,
-`PlayerConfirmMatchReq`, `PlayerGetForceQuitBanInfoReq`, `DraftOwnerStartInviteReq`. Not
-registered, for want of a command id: `DraftGuestReplyInviteReq` and
-`DraftGuestReplyTwiceConfirmReq` (`draft::guest_reply` is built), `MpPlayOwnerCheckReq`,
+`PlayerConfirmMatchReq`, `PlayerGetForceQuitBanInfoReq`, `DraftOwnerStartInviteReq`,
+`DraftGuestReplyInviteReq`, `DraftGuestReplyTwiceConfirmReq`. Not registered, for want of a
+command id: `MpPlayOwnerCheckReq`,
 `MpPlayOwnerStartInviteReq`, `MpPlayGuestReplyInviteReq`, `ScenePlayOwnerCheckReq`,
 `ScenePlayOwnerStartInviteReq`, `ScenePlayGuestReplyInviteReq`.
 
@@ -899,3 +899,11 @@ None.
   and `a_dungeon_host_with_company_turns_its_world_multiplayer`. The mp play arm still starts
   at once; official gates it on the row's `minPlayers`, which `MpPlayMatchRow` does not load.
   In-game check added on `join.rs`, the matched entry check on `events.rs` unticked, not run.
+- [11-23-2026] (14:15:39) On `fix/proto-v72-client-recovered-ids-7` (client recovery batch 7,
+  009): base gives the guest replies commands 1783 and 1784, and the 7.2 client sends them as 2104
+  (`draft_id` 1, `is_agree` 2) and 23440 (`is_agree` 12, `draft_id` 15), both from the invite
+  popup. Both are registered and answered through `guest_reply` (wiring, no new unit test). Still
+  open: the result notifies' `is_all_agree` is unmapped, so a 7.2 client reads every result as a
+  refusal; the dump names it at 9 (`DraftInviteResultNotify`) and 3
+  (`DraftTwiceConfirmResultNotify`), but the client reader was not checked. In-game checks on
+  `draft.rs`, not run.

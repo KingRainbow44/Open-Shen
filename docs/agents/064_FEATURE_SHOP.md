@@ -361,6 +361,15 @@ of `BattlePassRewardPlanOption { battle_pass_plan (11), option_value (7), option
 the last two neutral names whose meaning the 7.2 client holds, and `battle_pass_plan` on
 `BattlePassAllDataNotify` (12) and `BattlePassCurScheduleUpdateNotify` (3).
 
+Their meaning, recovered from the 7.2 client (batch 7, 009): `option_value` is a level band, the
+key of a band in `BattlePassLevelExcelConfigData`'s band column (obfuscated, unread by 017): 1 is
+levels 1 to 10, 2 is 11 to 20, up to 5 for 41 to 50. The track adds, per option, one reward entry
+for every level of its band, taken from the option's `battle_pass_plan` row (a
+`BattlePassRewardPlanExcelConfigData` plan, 1 to 4); an option whose band the client does not
+know adds nothing, and a band without an option shows no rewards. `option_flag` only picks which
+of two texts the plan impact dialog shows on that band's row. So a schedule sends one option per
+band, `option_value` 1 to 5, which is what the default below sends.
+
 ```rust
 const REWARD_PLAN_TIERS: u32 = 5;      // AstaPS's tier count
 fn default_options(schedule: &BattlePassScheduleRow) -> Vec<RewardPlanOption>; // row or 5 tiers
@@ -389,8 +398,7 @@ The recorded default has a home: 017 reads the optional `Server/BattlePassReward
 fields carry the base proto's `BattlePassRewardPlanOption` names (`option_value`, `option_flag`,
 `battle_pass_plan`), not the 7.2 wire numbers. A schedule with a row sends the row's options in
 its order instead of the five plan 1 options, a chosen plan still winning its tier (keyed by the
-option's 1-based position, since a recorded row repeats `option_value` and uses 0, e.g. 10, 10,
-0), and both notifies' `battle_pass_plan` carries the row's `plan`, also
+option's 1-based position, which with options listed by band is the band), and both notifies' `battle_pass_plan` carries the row's `plan`, also
 after a choice: what official sends there once a plan is chosen is unrecorded
 (`079#battle-pass-reward-plans`), so it is kept. Claims on any schedule pay from the plans its
 options are drawn with (`reward_plan_options`, the one source for the track and the claims), the
@@ -438,8 +446,8 @@ Test: a unit test that the login notify's schedule carries the five options; the
 an in-game check. With a plan row: `a_plan_row_sends_its_options_and_its_plan`,
 `a_chosen_plan_lands_on_each_option_of_the_plan_row_by_position`,
 `a_choice_saved_on_tiers_one_to_five_draws_on_every_option_of_a_plan_row`,
-`a_reward_follows_the_plan_rows_plan_until_one_is_chosen`, the test row shaped as a recorded one
-(values 10, 10 and 0).
+`a_reward_follows_the_plan_rows_plan_until_one_is_chosen`, the test row with option values 10,
+10 and 0 (not 7.2 bands; it pins the keying by position).
 
 ### Recharge (stub)
 
@@ -1089,3 +1097,25 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   packets. `on_buy_level` registers the level purchase over `buy_levels`. The product reply still
   has no product id or price tier, so the purchase page may still show no price; the in-game
   checks are recorded in the v72 `INDEX.md` and this crate's index, not run.
+- [11-23-2026] (14:15:39) Client recovery batch 7 (009), read from the 7.2 client:
+  - Reward plan options: `option_value` is a level band (1 to 5, ten levels each), not a tier;
+    design text above updated. The in-game R01 row with options `(10, 10, 0)` is a synthetic test
+    row: no 7.2 band is 10 or 0, so every option adds nothing and the track is empty, which is the
+    symptom; no wire or handler change is needed. Not built (needs a design line
+    here and in 017): reading the band column so a plan row whose `optionValue` is not a band
+    fails the load, and the claim rule's "level ranges of the tiers are unrecovered", now
+    settled (a level's plan is the plan of the option whose band holds it). Why "Change Reward"
+    stays dead on an empty track was not traced; the plan page sends
+    `BattlePassSetRewardPlanReq` only after three picks.
+  - Price: `GetBattlePassProductRsp` (20634) already maps `product_id` (4) and `price_tier` (9),
+    which `on_get_product` leaves empty. On the reply the 7.2 client checks the retcode, then the
+    purchase page looks the product id up in the product id table and its play detail and starts
+    the payment. The price it shows comes from the sdk price list by product id, which the client
+    fills from `PlayerRechargeDataNotify.product_price_tier_list`. For a price, the server must
+    send the battle pass product ids in the schedule's `product_info` (7.2 has five strings there;
+    v72 maps only the normal 7 and upgrade 1 ids), list those ids with their tiers in
+    `product_price_tier_list` (today only the mcoin and card products), have sdk's
+    `listPriceTier` name those tiers (today only the mcoin and card tiers), and fill
+    `product_id` and `price_tier` in the product reply. The pack holds the rows
+    (`ProductIdConfigData`'s battle pass ids, `ProductPlayDetailConfigData` 201 to 203 with tiers
+    10, 20 and 12). Not built here; the purchase itself stays `FEATURE_CLOSED`.

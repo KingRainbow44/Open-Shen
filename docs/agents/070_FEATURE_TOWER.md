@@ -665,8 +665,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] **In-game:** on an account with no Abyss stars, clear floor 1 chamber 1 with three stars;
   achievement 82051 (72 corridor stars) shows 3 of 72, and still after a relog.
 - [ ] **In-game:** clear floors 1 to 3, then chamber 3 of floor 4; achievement 82044 completes.
-- [ ] **In-game:** surrender inside a chamber; the failure screen shows and the chamber can be
-  entered again.
+- [ ] **In-game:** surrender inside a chamber; the 7.2 client skips the failure dialog and
+  reopens the chamber's team page, and the chamber can be entered again.
 - [ ] **In-game:** with six stars on floor 8 from chambers 1 and 2 only, open the Abyss menu;
   floor 9 stays locked. Pass chamber 3; floor 9 opens.
 - [ ] **In-game:** enter a chamber whose level lists buffs; record whether the client shows a
@@ -880,3 +880,19 @@ None.
   truncates the damage taken per avatar. Tests seen failing on `todo!()` first. The five single
   pairs still have no 7.2 field numbers, so only the save holds them. In-game checks for
   achievements 82047 and 82050 added, not run.
+- [11-23-2026] (14:15:39) Client recovery batch 7 (009), the 7.2 Abyss failure screen, read from
+  the client's `DungeonSettleNotify` handler (report only, nothing built). With the tower detail
+  (`tower_level_end_notify`) set, the handler hands it to the tower module, which keeps the next
+  floor, stars, rewards and continue state and opens no page on a failure. The handler then
+  returns at once on success; on a failure it opens the dungeon end dialog (the failure screen,
+  with its strengthen tips and the close countdown from `close_time`) only when all of these
+  hold: `strengthen_point_data_map` is not empty, the level did not end by surrender, and a
+  `TowerEnterLevelRsp` with retcode 0 came this session (its flag; when unset the handler sets it
+  and shows nothing). With an empty map nothing shows, which is the server's case: it never fills
+  the map. A domain failure with an empty map falls back to a generic dialog instead, which is why
+  domains show one and the Abyss does not. The map is keyed by strengthen point type (the dialog
+  looks up keys 1 to 4); 7.2's `StrengthenPointData` has two uint32s at 1 and 4 whose meaning was
+  not told apart, so v72 maps none; official fills it from server-only base scores (050). A
+  surrender (`TowerSurrenderReq`, which 7.2 sends with a bool at 11 that base lacks) skips the
+  dialog and reopens the tower team page with the floor and level, so the surrender check above
+  is reworded.

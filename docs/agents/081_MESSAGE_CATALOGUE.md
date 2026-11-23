@@ -15,7 +15,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 
 # Agent - Message Catalogue
 
-Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1188 rows over 1121 distinct messages: 915 mapped, 56 partial, 150 missing for 7.2, counting the rows the sixth client batch added or changed.
+Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1192 rows over 1125 distinct messages: 924 mapped, 53 partial, 148 missing for 7.2, counting the rows the seventh client batch added or changed.
 
 ## How to use
 
@@ -217,10 +217,10 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `HomeEditCustomFurnitureRsp` | S->C | 20274 | retcode | mapped | id and fields: dump name | src/seam/home_world.rs `on_edit_custom_furniture` |
 | `HomeLimitedShopBuyGoodsReq` | C->S | 9309 | goods, buy_count | mapped | id and fields: dump name | src/seam/home_world.rs `on_buy_goods` |
 | `HomeLimitedShopBuyGoodsRsp` | S->C | 20349 | goods, buy_count, goods_list, retcode | mapped | id and fields: dump name | src/seam/home_world.rs `on_buy_goods` |
-| `HomeLimitedShopGoodsListReq` | C->S | none | none | missing | no 7.2 type paired with this name; plan 075 lists it as a seam request waiting on the id; its Rsp is mapped (2917) | src/seam/home_world.rs `on_goods_list` |
+| `HomeLimitedShopGoodsListReq` | C->S | 8208 | none | mapped | id: cmd id getter, sender match against an older client (6.7, the shop 1049 page) | src/seam/home_world.rs `on_goods_list` |
 | `HomeLimitedShopGoodsListRsp` | S->C | 2917 | shop, retcode | mapped | id and fields: dump name | src/seam/home_world.rs `on_goods_list` |
 | `HomePlantSeedReq` | C->S | 20900 | field_guid, index, seed_id_list | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (field_guid, index); field shape (seed_id_list) | src/seam/home_world.rs `on_plant_seed` |
-| `HomePlantSeedRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name; its Req is mapped (20900) | src/seam/home_world.rs `on_plant_seed` |
+| `HomePlantSeedRsp` | S->C | 25392 | retcode | mapped | id: cmd id getter, sender match against an older client (6.7 planting dialog handler); fields: writer tags (retcode) | src/seam/home_world.rs `on_plant_seed` |
 | `HomeSceneInitFinishReq` | C->S | none | none | missing | no 7.2 type paired with this name; plan 075 lists it as a seam request waiting on the id; its Rsp is mapped (2648) | src/seam/home_world.rs `on_scene_init_finish` |
 | `HomeSceneInitFinishRsp` | S->C | 2648 | retcode | mapped | id and fields: dump name | src/seam/home_world.rs `on_scene_init_finish` |
 | `HomePlantInfoNotify` | S->C | 5720 | field_list | mapped | id and fields: dump name | src/seam/home_world.rs `on_scene_init_finish` via world-home `notify_after_init` |
@@ -611,8 +611,8 @@ Folder `crates/open-shen-feature-activity`. Stub rows come from one macro in `sr
 |---|---|---|---|---|---|---|
 | `ActivityBannerClearReq` | C->S | none | activity_id*, schedule_id* | missing | no 7.2 type paired with this name; its Rsp is mapped (28239) | `src/handlers.rs` `on_banner_clear` |
 | `ActivityBannerClearRsp` | S->C | 28239 | activity_id, schedule_id, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_banner_clear` |
-| `ActivityCondStateChangeNotify` | S->C | 26073 | activity_id, schedule_id, meet_cond_list*, expire_cond_list* | partial | id and fields: dump name; not mapped: meet_cond_list, expire_cond_list; 079 "Activity schedules and conditions" | `src/cond.rs` `update_record_conds` (from `update_conds`, `src/lifecycle.rs`, `src/vintage.rs`, `src/luminance.rs`, `src/find_hilichurl.rs`); also `src/watcher.rs` `on_progressed`, `take_watcher_reward` and `src/score.rs` `add_score`, `take_score_reward` through `update_conds` |
-| `ActivityInfoNotify` | S->C | 3191 | activity_info (ActivityInfo: meet_cond_list*, expire_cond_list*, is_play_open_anim*, is_starting*; ExpeditionActivityDetailInfo: cur_challenge_id*) | partial | id and fields: dump name; nested fields marked `*` are not mapped; 079 "Activity schedules and conditions" | `src/info.rs` `send_info` (kinds: `src/channeller_slab.rs`, `src/char_amusement.rs`, `src/find_hilichurl.rs`, `src/lantern_rite.rs`, `src/luminance.rs`, `src/vintage.rs`, `src/vintage_camp.rs`), `src/handlers.rs` `notify_schedule`, `src/lifecycle.rs` `send_changes`, `src/push_tips.rs`, `src/expedition.rs`, `src/fungus_fighter.rs` |
+| `ActivityCondStateChangeNotify` | S->C | 26073 | activity_id, schedule_id, meet_cond_list, expire_cond_list | mapped | id and fields: dump name (activity_id, schedule_id); writer tags, sender match against an older client (meet_cond_list, expire_cond_list: the 6.7 handler passes them to the same cond setter) | `src/cond.rs` `update_record_conds` (from `update_conds`, `src/lifecycle.rs`, `src/vintage.rs`, `src/luminance.rs`, `src/find_hilichurl.rs`); also `src/watcher.rs` `on_progressed`, `take_watcher_reward` and `src/score.rs` `add_score`, `take_score_reward` through `update_conds` |
+| `ActivityInfoNotify` | S->C | 3191 | activity_info (ActivityInfo: meet_cond_list, expire_cond_list, is_play_open_anim*, is_starting*; ExpeditionActivityDetailInfo: cur_challenge_id*) | partial | id and fields: dump name; writer tags (ActivityInfo meet_cond_list, expire_cond_list: the activity apply passes them to the cond setter); nested fields marked `*` are not mapped; 079 "Activity schedules and conditions" | `src/info.rs` `send_info` (kinds: `src/channeller_slab.rs`, `src/char_amusement.rs`, `src/find_hilichurl.rs`, `src/lantern_rite.rs`, `src/luminance.rs`, `src/vintage.rs`, `src/vintage_camp.rs`), `src/handlers.rs` `notify_schedule`, `src/lifecycle.rs` `send_changes`, `src/push_tips.rs`, `src/expedition.rs`, `src/fungus_fighter.rs` |
 | `ActivityPlayOpenAnimNotify` | C->S | none | activity_id* | missing | no 7.2 type paired with this name; `ActivityInfo.is_play_open_anim` is unmapped too | `src/handlers.rs` `on_play_open_anim` |
 | `ActivityScheduleInfoNotify` | S->C | 23766 | activity_schedule_list | mapped | id and fields: dump name | `src/handlers.rs` `notify_schedule`, `src/lifecycle.rs` `send_changes`, `src/info.rs` `schedule_list` |
 | `ActivitySelectAvatarCardReq` | C->S | 4473 | activity_id, reward_id | mapped | id and fields: dump name | `src/handlers.rs` `on_select_avatar_card` |
@@ -757,8 +757,8 @@ Folder `crates/open-shen-script-feature-activity`. `ScriptLib` bindings for acti
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `ActivityCondStateChangeNotify` | S->C | 26073 | activity_id, schedule_id, meet_cond_list*, expire_cond_list* | partial | id and fields: dump name; not mapped: meet_cond_list, expire_cond_list; 079 "Activity schedules and conditions" | indirect through `open-shen-feature-activity` `update_record_conds`: `src/find_hilichurl.rs` `finish_hilichurl_level`, `src/bundle_play.rs` (vintage present finish, luminance stage finish); `src/exhibition.rs` exhibition writes, through the watcher |
-| `ActivityInfoNotify` | S->C | 3191 | activity_info (ActivityInfo: meet_cond_list*, expire_cond_list*, is_play_open_anim*, is_starting*; ExpeditionActivityDetailInfo: cur_challenge_id*) | partial | id and fields: dump name; nested fields marked `*` are not mapped; 079 "Activity schedules and conditions" | indirect through `open-shen-feature-activity` `send_info`: `src/activity.rs` `try_record_push_tips`, `src/expedition.rs` `finish`, `src/find_hilichurl.rs`, `src/bundle_play.rs` |
+| `ActivityCondStateChangeNotify` | S->C | 26073 | activity_id, schedule_id, meet_cond_list, expire_cond_list | mapped | id and fields: dump name (activity_id, schedule_id); writer tags, sender match against an older client (meet_cond_list, expire_cond_list: the 6.7 handler passes them to the same cond setter) | indirect through `open-shen-feature-activity` `update_record_conds`: `src/find_hilichurl.rs` `finish_hilichurl_level`, `src/bundle_play.rs` (vintage present finish, luminance stage finish); `src/exhibition.rs` exhibition writes, through the watcher |
+| `ActivityInfoNotify` | S->C | 3191 | activity_info (ActivityInfo: meet_cond_list, expire_cond_list, is_play_open_anim*, is_starting*; ExpeditionActivityDetailInfo: cur_challenge_id*) | partial | id and fields: dump name; writer tags (ActivityInfo meet_cond_list, expire_cond_list: the activity apply passes them to the cond setter); nested fields marked `*` are not mapped; 079 "Activity schedules and conditions" | indirect through `open-shen-feature-activity` `send_info`: `src/activity.rs` `try_record_push_tips`, `src/expedition.rs` `finish`, `src/find_hilichurl.rs`, `src/bundle_play.rs` |
 | `ActivityUpdateWatcherNotify` | S->C | 24207 | activity_id, watcher_info | mapped | id and fields: dump name | indirect through `open-shen-feature-activity` watchers: `src/exhibition.rs` (exhibition writes move exhibition watchers) |
 | `CommonPlayerTipsNotify` | S->C | 25872 | notify_type, text_map_id_list | mapped | id and fields: dump name | `src/find_hilichurl.rs` `finish_hilichurl_level` (to the scene players) |
 | `ExpeditionChallengeEnterRegionNotify` | S->C | none | id*, is_puzzle_finished* | missing | no 7.2 type paired with this name | indirect through `open-shen-feature-activity` `expedition::enter_region`: `src/expedition.rs` `enter_region` |
@@ -1311,7 +1311,7 @@ Folder `crates/open-shen-world-home`. The home world: arrangement, comfort, plan
 | `HomeGetArrangementInfoRsp` | S->C | 8885 | scene_arrangement_info_list, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_get_arrangement` |
 | `HomeSceneJumpReq` | C->S | 25477 | is_enter_room_scene | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS, field shape (is_enter_room_scene) | `src/handlers.rs` `on_scene_jump` |
 | `HomeSceneJumpRsp` | S->C | 6728 | is_enter_room_scene, retcode | mapped | id: cmd id getter; fields: dump name (retcode), field shape (is_enter_room_scene, the obfuscated name of the Req's) | `src/handlers.rs` `on_scene_jump` |
-| `HomeTransferReq` | C->S | 20057 | guid, is_transfer_to_main_house*, is_transfer_to_safe_point* | partial | id: cmd id getter; fields: dump name, writer tags (guid); not mapped: the two flags, which carry the obfuscated names of `TryEnterHomeReq`'s unmapped pair but were not told apart, so the main house teleport reads as a guid 0 transfer | `src/handlers.rs` `on_transfer` |
+| `HomeTransferReq` | C->S | 20057 | guid, is_transfer_to_main_house, is_transfer_to_safe_point | mapped | id: cmd id getter; fields: dump name, writer tags (guid); writer tags, sender match against an older client (is_transfer_to_main_house, is_transfer_to_safe_point: the 6.7 map's no-argument and mark senders) | `src/handlers.rs` `on_transfer` |
 | `HomeTransferRsp` | S->C | 860 | retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_transfer` |
 | `HomeKickPlayerReq` | C->S | 27541 | target_uid, is_kick_all | mapped | id and fields: dump name | `src/handlers.rs` `on_kick`, `kick` |
 | `HomeKickPlayerRsp` | S->C | 22527 | target_uid, is_kick_all, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_kick` |
@@ -1342,7 +1342,7 @@ Folder `crates/open-shen-feature-home`. Home progression: realm unlocks, furnitu
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `TryEnterHomeReq` | C->S | 1084 | target_uid, is_transfer_to_main_house*, is_transfer_to_safe_point*, target_point | partial | id: cmd id getter, AstaPS; fields: writer tags, AstaPS (target_uid, target_point); not mapped: is_transfer_to_main_house, is_transfer_to_safe_point | `src/enter.rs` `on_try_enter`, `check_enter` |
+| `TryEnterHomeReq` | C->S | 1084 | target_uid, is_transfer_to_main_house, is_transfer_to_safe_point, target_point | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS (target_uid, target_point); writer tags, dump name (is_transfer_to_main_house, is_transfer_to_safe_point: the obfuscated names of `HomeTransferReq`'s pair) | `src/enter.rs` `on_try_enter`, `check_enter` |
 | `TryEnterHomeRsp` | S->C | 21603 | retcode, target_uid | mapped | id and fields: dump name | `src/enter.rs` `on_try_enter` (refusals only; the success reply is the game seam's) |
 | `GetPlayerHomeCompInfoReq` | C->S | none | none | missing | no 7.2 type paired with this name; plan 075 "Client recovery": an id is mapped only after client verification; the data still reaches the client through `PlayerHomeCompInfoNotify` | `src/unlock.rs` `on_get_comp_info` (answered with `PlayerHomeCompInfoNotify`, no Rsp type exists) |
 | `PlayerHomeCompInfoNotify` | S->C | 25564 | comp_info | mapped | id and fields: dump name | `src/unlock.rs` `notify_comp_info` |
@@ -1671,7 +1671,11 @@ Folder `crates/open-shen-feature-match`. Matching, drafts and force quit bans.
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
 | `DraftGuestReplyInviteNotify` | S->C | 25009 | guest_uid, is_agree, draft_id | mapped | id and fields: dump name | `src/draft.rs` `guest_reply` |
+| `DraftGuestReplyInviteReq` | C->S | 2104 | draft_id, is_agree | mapped | id: cmd id getter, sender match (the invite popup's draft case, the owner invite handler's refusal); fields: writer tags | `src/draft.rs` `on_guest_reply_invite` |
+| `DraftGuestReplyInviteRsp` | S->C | 22684 | is_agree, retcode, draft_id | mapped | id and fields: dump name | `src/draft.rs` `on_guest_reply_invite` |
 | `DraftGuestReplyTwiceConfirmNotify` | S->C | 27137 | guest_uid, draft_id, is_agree | mapped | id and fields: dump name | `src/draft.rs` `guest_reply` |
+| `DraftGuestReplyTwiceConfirmReq` | C->S | 23440 | draft_id, is_agree | mapped | id: cmd id getter, sender match (the invite popup's twice confirm case); fields: writer tags | `src/draft.rs` `on_guest_reply_twice_confirm` |
+| `DraftGuestReplyTwiceConfirmRsp` | S->C | 21833 | retcode, is_agree, draft_id | mapped | id and fields: dump name | `src/draft.rs` `on_guest_reply_twice_confirm` |
 | `DraftInviteResultNotify` | S->C | 20843 | is_all_agree*, draft_id | partial | id and fields: dump name; not mapped: is_all_agree | `src/draft.rs` `on_outcome` |
 | `DraftOwnerInviteNotify` | S->C | 26352 | invite_deadline_time, draft_id | mapped | id and fields: dump name | `src/draft.rs` `start` |
 | `DraftOwnerStartInviteReq` | C->S | 27831 | draft_id | mapped | id and fields: dump name | `src/draft.rs` `on_owner_start` |
@@ -1695,11 +1699,6 @@ Folder `crates/open-shen-feature-match`. Matching, drafts and force quit bans.
 | `PlayerStartMatchReq` | C->S | 20106 | match_type, dungeon_id, match_id, match_param_list, mp_play_id, mechanicus_difficult_level* | partial | id: cmd id getter, sender match against an older client, AstaPS; fields: writer tags (match_type); writer tags, dump name (dungeon_id, match_id, match_param_list, mp_play_id); not mapped: mechanicus_difficult_level; the unmapped level is only echoed; 079 "Match punish daily recover" | `src/request.rs` `on_start`, `check_start` |
 | `PlayerStartMatchRsp` | S->C | 21663 | retcode, punish_end_time, match_type, dungeon_id, mp_play_id, match_id, mechanicus_difficult_level* | partial | id and fields: dump name; not mapped: mechanicus_difficult_level; 079 "Match punish daily recover" | `src/request.rs` `on_start` |
 | `ScenePlayInfoListNotify` | S->C | 27732 | play_info_list | mapped | id and fields: dump name | `src/play.rs` `notify_scene_plays` |
-
-Named here, catalogued elsewhere:
-
-- `DraftGuestReplyInviteReq` (no 7.2 id): not named in code: no base command; `src/draft.rs` `guest_reply` waits on it unregistered.
-- `DraftGuestReplyTwiceConfirmReq` (no 7.2 id): not named in code: no base command; `src/draft.rs` `guest_reply` waits on it unregistered.
 
 ## open-shen-feature-shop
 
@@ -1886,19 +1885,19 @@ Missing or partial messages across every component, the ones a player hits in no
 
 ### Home editing and the realm
 
-13. `HomeSceneInitFinishReq`, `HomeLimitedShopGoodsListReq`, `HomePlantSeedRsp` (game, world-home): no 7.2 id. The seam answers home init and resends plants, custom furniture and frames after it, but the 7.2 client cannot send the init or the limited shop list request; sowing arrives (`HomePlantSeedReq`, 20900) and gets no reply.
-14. `HomeTransferReq` (world-home): no teleport to the main house: the transfer request (20057) maps only the guid, not its two flags. `HomeSceneJumpRsp` (6728) and `HomeGetArrangementInfoReq` (28756) were recovered in the sixth client batch.
-15. `TryEnterHomeReq` (feature-home): `is_transfer_to_main_house` and `is_transfer_to_safe_point` are unmapped, so a 7.2 entry is only the default or a point entry.
+13. `HomeSceneInitFinishReq` (game, world-home): no 7.2 id. The seam answers home init and resends plants, custom furniture and frames after it, but the 7.2 client cannot send the init. `HomeLimitedShopGoodsListReq` (8208) and `HomePlantSeedRsp` (25392) were recovered in the seventh client batch.
+14. `HomeTransferReq` (world-home): its two flags were recovered in the seventh client batch (main house 9, safe point 2); the safe point transfer is still answered `HOME_NOT_SUPPORT` (052). `HomeSceneJumpRsp` (6728) and `HomeGetArrangementInfoReq` (28756) were recovered in the sixth client batch.
+15. `TryEnterHomeReq` (feature-home): `is_transfer_to_main_house` (14) and `is_transfer_to_safe_point` (2) were recovered in the seventh client batch; nothing is left blocked here.
 16. `FurnitureMakeReq`, `TakeFurnitureMakeRsp` (feature-home): the making page cannot load its slots (no 7.2 id); start and take arrive, but the take reply lacks `output_item_list` and `return_item_list`.
 17. `HomeResourceTakeHomeCoinReq`, `HomeResourceTakeFetterExpReq` and their Rsps (feature-home): no 7.2 id: realm currency and companion trust cannot be taken; `HomeResourceNotify` still shows the amounts.
 18. `HomeExchangeWoodReq`, `HomeExchangeWoodRsp`, `GetHomeExchangeWoodInfoRsp` (feature-home): the request has no 7.2 id, the reply lacks `wood_id` and `wood_count`, the info lists woods without `wood_id`.
 19. `GetPlayerHomeCompInfoReq` (feature-home): no 7.2 id; the data arrives once through `PlayerHomeCompInfoNotify`.
-20. Arrangement nested fields (world-home): `HomeSceneArrangementInfo.stair_list`, `door_list`, `is_set_born_pos`; `HomeBlockArrangementInfo.persistent_furniture_list`, `deploy_furniture_list`; `HomeFurnitureGroupData.virtual_furniture_list`; `HomeLimitedShopGoods.goods_id`, `buy_limit`; `HomePlantSubFieldData.home_gather_id`, `seed_id` are not on the wire.
+20. Arrangement nested fields (world-home): `HomeSceneArrangementInfo.stair_list`, `door_list` (7.2 has two furniture lists at 8 and 10, not told apart); `HomeFurnitureGroupData.virtual_furniture_list`; `HomeLimitedShopGoods.goods_id`, `buy_limit`; `HomePlantSubFieldData.home_gather_id`, `seed_id` are not on the wire. `is_set_born_pos` (4), `deploy_furniture_list` (1) and `persistent_furniture_list` (9) were recovered in the seventh client batch.
 
 ### Activities
 
 21. `ActivityBannerClearReq`, `ActivityPlayOpenAnimNotify` (feature-activity): no 7.2 type: the banner and opening animation state never update.
-22. `ActivityInfoNotify`, `GetActivityInfoRsp`, `ActivityCondStateChangeNotify` (feature-activity, script-feature-activity): `ActivityInfo` has no `meet_cond_list`, `expire_cond_list`, `is_play_open_anim`, `is_starting` in 7.2, and `ExpeditionActivityDetailInfo.cur_challenge_id` is unmapped: cond-gated parts cannot show their state (079 "Activity schedules and conditions").
+22. `ActivityInfoNotify`, `GetActivityInfoRsp` (feature-activity, script-feature-activity): `ActivityInfo` has no `is_play_open_anim` or `is_starting` in 7.2, and `ExpeditionActivityDetailInfo.cur_challenge_id` is unmapped (079 "Activity schedules and conditions"). The cond lists of `ActivityInfo` (3, 12) and `ActivityCondStateChangeNotify` (11, 6) were recovered in the seventh client batch.
 23. `SignInInfoReq`, `BonusActivityInfoReq`, `GetBonusActivityRewardReq` (feature-activity): sign-in is mapped but the 7.2 client sends `SignInInfoReq` only for a sign-in entry of `OpActivityStateNotify` (20380), which nothing sends yet; the bonus requests have no 7.2 type; schedules are server-only (079).
 24. Activity dungeon entry (game): `StartEffigyChallengeReq`/`Rsp`, `EffigyChallengeV2EnterDungeonReq`/`Rsp`, `ChannellerSlabEnterLoopDungeonReq`/`Rsp` have no 7.2 id, so no client reaches the seam handlers; the console `actdungeon` enters through the shared `enter_activity_dungeon`.
 25. Trial avatar and bartender (feature-activity): `EnterTrialAvatarActivityDungeonRsp`, `ReceivedTrialAvatarActivityRewardRsp`, `BartenderCompleteOrderRsp`, `BartenderGetFormulaRsp` are mapped while their requests are not; `SalesmanTakeRewardReq` is mapped but stubbed to `ACTIVITY_CLOSE`.
@@ -1946,10 +1945,10 @@ Missing or partial messages across every component, the ones a player hits in no
 ### Mail, matching, shop, widgets and UGC
 
 54. `ClientNewMailNotify` (game, feature-mail): only the red dot flag is mapped: no unread or unclaimed counts.
-55. `DraftGuestReplyInviteReq`, `DraftGuestReplyTwiceConfirmReq`, `DraftInviteResultNotify`, `DraftTwiceConfirmResultNotify` (feature-match): the guest replies have no base command and no 7.2 id, so every draft times out; `is_all_agree` is unmapped, so every result reads as a refusal.
+55. `DraftInviteResultNotify`, `DraftTwiceConfirmResultNotify` (feature-match): `is_all_agree` is unmapped, so every result reads as a refusal. The guest replies were recovered in the seventh client batch (base commands 1783 and 1784, 7.2 2104 and 23440) and are registered.
 56. `PlayerMatchInfoNotify`, `PlayerStartMatchReq`, `PlayerStartMatchRsp` (feature-match): no begin time or cost estimate; no `mechanicus_difficult_level` (that mode is refused anyway).
 57. `PlayerGetForceQuitBanInfoReq` (feature-match): no 7.2 id, two candidate classes in the dump (079 "Match punish daily recover").
-58. `BatchBuyGoodsReq`, `GetActivityShopSheetInfoReq` (feature-shop): no 7.2 id: no batch buy, no activity shop sheet. `GetBattlePassProductReq` (21283) and `BuyBattlePassLevelReq` (4815) were recovered in the sixth client batch; the product reply still carries no product id or price tier (064).
+58. `BatchBuyGoodsReq`, `GetActivityShopSheetInfoReq` (feature-shop): no 7.2 id: no batch buy, no activity shop sheet. `GetBattlePassProductReq` (21283) and `BuyBattlePassLevelReq` (4815) were recovered in the sixth client batch; the product reply maps `product_id` (4) and `price_tier` (9), which the server leaves empty, and the schedule's product info maps only the normal and upgrade ids (064).
 59. `RechargeReq`, `OrderFinishNotify` (feature-shop): every purchase, the battle pass one included, is refused with `FEATURE_CLOSED` by design; `add_mcoin` is unmapped.
 60. `AnchorPointDataNotify`, `AllWidgetDataNotify` (feature-widget, game): the anchor notify maps no field and the login notify lacks `next_anchor_point_usable_time` and `EHHHNEBOJIL`: portable waypoints update only at login.
 61. `QuickUseWidgetReq`, `WidgetReportReq` (feature-widget): `is_force_ignore_cd` and the three report flags are unmapped: collectors, hint clears and sky crystal clears cannot be reported.
@@ -2201,9 +2200,11 @@ Message, then every component that has it (row, or "(named)" only).
 - `DoGachaRsp`: feature-gacha
 - `DoSetPlayerBornDataNotify`: game
 - `DraftGuestReplyInviteNotify`: feature-match
-- `DraftGuestReplyInviteReq`: feature-match (named)
+- `DraftGuestReplyInviteReq`: feature-match
+- `DraftGuestReplyInviteRsp`: feature-match
 - `DraftGuestReplyTwiceConfirmNotify`: feature-match
-- `DraftGuestReplyTwiceConfirmReq`: feature-match (named)
+- `DraftGuestReplyTwiceConfirmReq`: feature-match
+- `DraftGuestReplyTwiceConfirmRsp`: feature-match
 - `DraftInviteResultNotify`: feature-match
 - `DraftOwnerInviteNotify`: feature-match
 - `DraftOwnerStartInviteReq`: feature-match

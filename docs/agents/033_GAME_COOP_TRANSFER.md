@@ -2015,3 +2015,9 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   which are not built, so it stays open with 1251, 1226 and 1227. The draft test was seen failing
   first; the gate passed (fmt, workspace clippy, the touched crates' tests). In-game check
   recorded, not run.
+- [11-23-2026] (14:15:39) Client recovery batch 7 (009): the 7.2 client sends
+  `PlayerApplyEnterHomeResultReq` as 7623 with `apply_uid` 3 and `is_agreed` 10, from the same
+  apply type switch that sends the mp answer 4544 (the home world case). The v72 protocol maps it,
+  but no handler is registered here, so asking an online owner under `NEED_CONFIRM` stays unbuilt.
+  `PlayerApplyEnterHomeNotify` (24164) and `PlayerApplyEnterHomeResultNotify` (24268) were already
+  mapped; the notify's 7.2 bool at 5 has no base field and no recovered meaning.

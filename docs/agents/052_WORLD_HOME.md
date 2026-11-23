@@ -1226,3 +1226,26 @@ None.
 - [11-23-2026] (13:19:56) Client recovery batch 6 (009): `HomeGetArrangementInfoReq` is 7.2 28756
   with `scene_id_list` at 3, so a 7.2 client's edit mode request reaches `on_get_arrangement`
   (reply 8885). The in-game check is recorded in the v72 `INDEX.md`, not run.
+- [11-23-2026] (14:15:39) Client recovery batch 7 (009): the 7.2 `HomeTransferReq` carries
+  `is_transfer_to_main_house` at 9 (the map's no-argument sender, as the 6.7 one) and
+  `is_transfer_to_safe_point` at 2 (the map's mark sender), so a 7.2 main house teleport now
+  reaches `scenes::transfer` as a main house transfer instead of a guid 0 transfer answered
+  `HOME_CLIENT_PARAM_INVALID`; a safe point transfer is still `HOME_NOT_SUPPORT`.
+  `HomeLimitedShopGoodsListReq` is 7.2 8208 (sent by the shop page for shop 1049) and
+  `HomePlantSeedRsp` 25392 with `retcode` at 10, so the limited shop list and the sowing reply
+  reach the client. In-game checks recorded in the v72 `INDEX.md`, not run.
+- [11-23-2026] (15:40:00) In-game lead's R01 home save refusal (9733), client recovery batch 7
+  (009): the 7.2 `HomeBlockArrangementInfo` carries `deploy_furniture_list` at 1 and
+  `persistent_furniture_list` at 9, and `HomeSceneArrangementInfo.is_set_born_pos` is 4; all
+  three were unmapped, so a 7.2 save reached the server with no placed pieces and no born pose.
+  `HomeFurnitureData` and `block_place_pos_list` (1093) were already right; 7.2's
+  `HomeBlockPlaceInfo` adds a block id at 3, and the scene adds two vectors (3, 512) and a bool
+  (11), none of which base has. The two scene furniture lists at 8 and 10 (`stair_list`,
+  `door_list`) were not told apart and stay unmapped, so a room save still drops its stairs and
+  doors. The mapping alone does not clear the 9733 of that save: the captured request lists only
+  block 1 while the exterior's default save (scene 2001) holds blocks 1 to 4, and `check_blocks`
+  refuses any save whose block set differs from the current one with
+  `HOME_BLOCK_FURNITURE_LIMIT`. Why the 7.2 client sends one block was not settled (its
+  converters copy every block both ways); not changed here. In-game check recorded in the v72
+  `INDEX.md`, not run.
+
