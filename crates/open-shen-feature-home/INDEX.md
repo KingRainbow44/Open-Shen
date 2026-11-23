@@ -28,9 +28,8 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
   rest at `RANK_HOME_DATA`), the player event router.
 - `src/make.rs`: `FurnitureMaking`, `MakeSlot`, `max_slots`, `MakeSlotFallback`, start, take
   (fast finish, the return talent, first-make `AddHomeExp`), cancel, friend help, the finish timer.
-  - [ ] **In-game:** blocked on recovering the 7.2 ids of `FurnitureMakeStartReq` and
-    `TakeFurnitureMakeReq`: start a furniture craft, relog after its time, claim; the furniture
-    arrives in the furnishing inventory and trust rank exp rises on the first craft only.
+  - [ ] **In-game:** start a furniture craft, relog after its time, claim; the furniture arrives
+    in the furnishing inventory and trust rank exp rises on the first craft only.
   - [ ] **In-game:** blocked on recovering `FurnitureMakeReq`'s 7.2 id: at each trust rank
     reached, open the furniture craft screen; the slot count matches the level row's
     `furnitureMakeSlotCount`.
