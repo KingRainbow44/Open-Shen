@@ -438,9 +438,11 @@ then (connected, never entered) is also sent to its own world, since its slot is
 entry here; its world enter no longer counts and its leave raises no `PlayerLeftWorld`. A second
 arrival replaces the slot and its 300 s. The guest counted in `PlayerIndex` while on its way in,
 so the leave still refreshes the seam's facts and rescales monsters (what `PlayerLeftWorld`'s
-consumers do) and grows the fields back as below. `grow_field` skips a host whose world is still
-single, so a host field cut while the first guest was on its way in stays cut until the host's
-next scene entry (open question 4). Official also counts a slot whose guest left toward the
+consumers do) and grows the fields back as below. The arrival also marks the guest world-scene's
+`Unentered` (open question 4, human answer "Leave guest out"), which 041's field count leaves out
+until the guest's scene join, as official's scene team counts only entered players: no field is
+cut for a guest on its way in, so one that never enters leaves nothing to grow back, even for a
+host whose world is still single (`grow_field` skips it). Official also counts a slot whose guest left toward the
 world's players (`playerPreEnter`) and refuses single mode while one is open
 (`isHasOtherPlayerPreEnter`); here neither the full world checks nor `quit_mp` read
 `PreEntered`. Official also creates the world chat's history queue, which nothing
@@ -846,6 +848,13 @@ struct RefreshTimer;
 #[derive(Resource, Default)]
 struct LastPublish(Option<oneshot::Receiver<()>>);
 
+/// Runtime only: the session's login epoch and the last status sequence stamped under it.
+#[derive(Component, Default)]
+struct StatusVersion { login_epoch: u64, sequence: u64 }
+
+/// From the login and a rebind, before their `Login` hooks; a new epoch restarts the count.
+pub(crate) fn begin_session(world: &mut World, player: Entity, epoch: LoginEpoch);
+
 /// What official `updateMpPlayerInfo` leaves on the directory for a player.
 enum Verdict {
     List(MpListingBin),
@@ -860,11 +869,11 @@ fn verdict(world: &World, player: Entity) -> Verdict;
 /// Official `checkMpSceneEnterable` in its order, as far as this server holds the facts.
 fn enterable(world: &World, player: Entity) -> Result<(), Retcode>;
 
-/// Whether `player`'s listing is up; a leave reads it before its extract despawns the player.
-pub(crate) fn is_listed(world: &World, player: Entity) -> bool;
+/// The version a leave unlists `player` at, `None` when unlisted; read before the extract.
+pub(crate) fn unlisting(world: &mut World, player: Entity) -> Option<MpStatusVersion>;
 
 /// Every reason unlists: a transfer's target never lists a guest, nor anyone in a home.
-pub(crate) fn on_leave(world: &mut World, uid: Uid, _reason: LeaveReason);
+pub(crate) fn on_leave(world: &mut World, uid: Uid, version: MpStatusVersion);
 ```
 
 - The card gives nickname, level, world level, the head image (`head_avatar_id`,
@@ -880,19 +889,21 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, _reason: LeaveReason);
   `onMpUpdateTimer` refreshes only a passing player.
   Region subjects go to partition 0 through `ServerCalls::request_region` and `publish_region`.
 - Each world sends its mp statuses in order: every publish waits for the one before it
-  (`LastPublish`). Multi serves the update and remove topics on separate tasks, so the order
-  holds per topic only (update after update, remove after remove): a quick setting change or a
-  refresh racing a change lands in order, but an update still in flight can reach multi after a
-  later removal and relist the player until the 180 s expiry. That is 037 open question 1, hit by
-  the logout removal and by the dungeon unlist below. Worlds are not ordered against each other
-  either: an update from a transfer's source world still in flight can land after the target
-  world's login publish and stay until the next change or refresh.
+  (`LastPublish`). Multi serves the update and remove topics on separate tasks, so that order
+  holds per topic only. Every update and remove carries `MpStatusVersion` (037 open question 1,
+  human answer "Per-uid version"): the session's login epoch from `LoginInput`, then a sequence
+  the player's `StatusVersion` counts up from 1 per publish or removal. A login or transfer
+  arrival starts it (`begin_session` in `enter_world`), and a rebind restarts it only at a new
+  epoch, so the count never goes back within one epoch. Multi drops an update older than the
+  last version it saw for the uid, so an update still in flight no longer relists a player after
+  its removal, and an update from a transfer's source world, at the old epoch, no longer lands
+  over the target world's publishes.
 - `RemoveMpStatusNotify` from `save::leave` once the leave goes ahead (an aborted, re-entered leave
   sends nothing; a kick, a held or failed extract and a foreign write still unlist), for a player
   that was listed, a transfer included: only an owner is listed, and the world it moves to lists it
   neither as a guest nor at home (1215 usually unlists it first on a move to another owner's
-  world, but no react pass need run before the extract). `reason` is unused now; dropping it
-  touches `save::leave`. Not from a
+  world, but no react pass need run before the extract). The leave stamps the removal's version
+  (`unlisting`) before the extract despawns the player. Not from a
   `Leaving` hook: world-scene's hook strips `LeavingWorld` before later hooks run, and an aborted
   leave keeps the player, so nothing goes out until the leave is certain.
 - Official lists a player only while `PlayerMpComp::checkMpSceneEnterable(0)` passes
@@ -1308,6 +1319,10 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `fix/game-mp-mode-available` builds. Blocked until that branch is on main. Built:
   `src/open-shen-game/src/coop/apply.rs` answers it from `availability.rs` (11-20).
 - [x] Create `src/open-shen-game/src/coop/INDEX.md` with the in-game items; run the full gate.
+- [x] `multi/mp.rs`: stamp every update and removal with `MpStatusVersion` (037 open question 1,
+  human answer), tests against `todo!()` stubs seen failing first.
+- [x] `admit.rs`: mark an arriving guest `Unentered` so 041's field count leaves it out (open
+  question 4, human answer), its test seen failing first.
 - [x] `world_chat.rs`: `PlayerChatReq` on the world chat channel with its retcodes and flood
   check; tests first.
 - [x] `admit.rs`: official `PlayerWorld::onTimer`'s 300 s slot timer, `STATE_TIMEOUT` for a
@@ -1343,13 +1358,16 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
    host read `WorldDataNotify` and its re-entry ahead of the player list), `ScenePlayerInfo.
    is_connected` (official never sets it, ours always does), or a 7.2-only packet 3.4 lacks.
    Recommended: rerun the `admit.rs` check first, then try clearing `is_connected` for the host.
-4. Should a host's field cut while the first guest was on its way in grow back when that guest
+4. ~~Should a host's field cut while the first guest was on its way in grow back when that guest
    leaves before its world enter? The host's world is still single then, and world-scene's
    `grow_field` deliberately grows only in multiplayer mode
    (`a_field_stays_cut_mid_entry_or_outside_multiplayer_mode`), so it stays cut until the host's
    next scene entry. Official never cuts it, since its player count leaves out a pre-entered
    guest. Recommended: leave a pre-entered guest out of the count the field cuts use (041), which
-   removes the cut at its source. Alternative: let `grow_field` grow a single world's host too.
+   removes the cut at its source. Alternative: let `grow_field` grow a single world's host too.~~
+   Answered (human, 11-23-2026): "Leave guest out". A co-op guest that leaves before it finished
+   entering the host's world is not counted in 041's field count, so the host's field is not cut
+   for it; see Joining.
 
 ## Progress
 
@@ -1861,3 +1879,16 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `the_real_pack_marks_the_bartender_room_single_player`. Not run in-game.
 - [11-22-2026] (17:29:47) The quit to single calls 051's `on_quit_mp_mode` (official
   `onQuitMpMode`) after the mode flag notify, with the `world-play` feature. Wiring, no test.
+- [11-23-2026] (02:48:00) On `fix/multi-mp-listing-version`, two human answers (11-23-2026). 037 open question 1,
+  "Per-uid version": `multi/mp.rs` stamps every update and removal with `MpStatusVersion`, the
+  login epoch and `StatusVersion`'s count (`begin_session` from `enter_world` and `rebind`,
+  restarting only at a new epoch; `unlisting` stamps a leave's removal before the extract, so
+  `on_leave` drops its unused `reason`). Open question 4, "Leave guest out": `admit::arrived`
+  marks the guest world-scene's `Unentered`, which 041's `field_players` leaves out until the
+  guest's `join_scene`, and the `ChangeMpTeamAvatarReq` share (`seam/team.rs`) reads the same
+  count. Tests `each_status_counts_up_within_the_login_epoch`,
+  `a_new_epoch_restarts_the_count_and_the_same_epoch_keeps_it`,
+  `a_leave_unlists_a_listed_player_after_its_last_publish`,
+  `an_arriving_guest_is_left_out_of_the_field_count` and the logout removal's stamp in
+  `a_logout_takes_the_player_off_the_directory` seen failing against `todo!()` first. In-game
+  checks added, not run.

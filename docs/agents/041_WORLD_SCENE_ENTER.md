@@ -540,6 +540,11 @@ pub fn clear_team_override(world: &mut World, scene: Entity, uid: Uid);
 /// Official SceneTeam::getAllowAvatarNum: 1 player 10 (room for quest trials past the four),
 /// 2 players 2 each, 3 players host 2 and guests 1, 4 players 1 each.
 pub const fn allowed_avatars(players: u32, host: Host) -> u32;
+
+/// On a co-op guest from its arrival (033) until its `join_scene`, which removes it first.
+#[derive(Component, Clone, Copy, Debug)] pub struct Unentered;
+/// The `players` every field size reads: `PlayerIndex` without the `Unentered` guests.
+pub fn field_players(world: &World) -> u32;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum Host { Yes, No }
 
 /// Team order truncated to `allowed`; when the current avatar falls outside, it replaces the
@@ -568,6 +573,14 @@ under that id from `OnField.weapon_id`.
 `sync_scene_team` runs for players with `ScenePresence` whose `ActiveTeam` changed and for the
 players of a scene whose `TeamOverride` changed. A player count change never runs it: arrivals
 cut fields through `join_scene`'s `resize_fields`, and leaves grow them back through `grow_field`.
+
+Every field size counts `field_players`, not `PlayerIndex.len()` (033 open question 4, human
+answer "Leave guest out"): a guest that arrived but has not reached its `join_scene` is left out,
+as official `getTeamPlayerNum` counts only the scene team's players and official's world enter
+precedes the scene join. `join_scene` removes `Unentered` before its own sizes, so the guest
+counts at its own join and cuts the others there, as today. A guest that leaves before then cut
+nothing, so the host's field needs no growing back. 033's seam team share
+(`ChangeMpTeamAvatarReq`) reads the same count.
 
 1. `team` is the scene's `TeamOverride` entry for the player, else `active.avatars`; `desired =
    field_avatars(team, current, allowed_avatars(..))`, with `current` the first of `team` when
@@ -1047,6 +1060,8 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `CrossWorldTransfer` and calls `begin_arrival`.
 - [x] Record the in-game items in `INDEX.md`; full gate. M1 needs every task except co-op
   resizing and revive.
+- [x] `team/mod.rs`: `Unentered` and `field_players` for every field size (033 open question 4,
+  human answer), the test seen failing first.
 
 ## Open questions
 
@@ -1248,3 +1263,8 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-22-2026] (19:47:16) `allowed_avatars` follows official `getAllowAvatarNum` for a solo world: 10, not
   4. Capping at the preset size made a quest trial avatar push the party's fourth member off the
   field; in game Diluc replaced Amber at the Fatui hideout.
+- [11-23-2026] (02:48:00) On `fix/multi-mp-listing-version`, 033's open question 4 (human answer "Leave guest
+  out", 11-23-2026): `team::Unentered` and `field_players`, read by `sync_player_team`,
+  `grow_field`, `resize_fields` and `place_field_avatars`; `join_scene` removes the marker before
+  its sizes. `a_guest_on_its_way_in_cuts_no_field_until_its_scene_join` seen failing first.
+  In-game check on `team/mod.rs` added, not run.
