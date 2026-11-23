@@ -14,13 +14,14 @@ pushes, general match bans, drafts and the mp play and scene play records.
   `proto/schema.lock`.
 - `src/draft.rs`: `DraftOwnerStartInviteReq` (official start checks, activity and island party
   execs refused as closed, an autostart gallery refused with `FAIL` until it has an executor, a
-  lone owner's draft run at once), `guest_reply` for both rounds (not
-  registered: the base requests carry no command id), the second round only for flagged rows, the
-  result notifies, `MoveToDraftPositions` (a gallery exec's players, at the invite all-agree or a
-  lone owner's start), `RunDraftExec` and `DraftExec`.
-  - [ ] **In-game:** once the protocol maps the draft guest replies, as host with a guest in the
-    world start a gallery draft at its NPC; the guest gets the invite, both confirm twice, and
-    the gallery starts.
+  lone owner's draft run at once), `DraftGuestReplyInviteReq` and
+  `DraftGuestReplyTwiceConfirmReq` through `guest_reply`, the second round only for flagged rows,
+  the result notifies, `MoveToDraftPositions` (a gallery exec's players, at the invite all-agree or
+  a lone owner's start), `RunDraftExec` and `DraftExec`.
+  - [ ] **In-game:** as host with a guest in the world, start a gallery draft at its NPC; the
+    guest gets the invite, both confirm twice, and the gallery starts.
+  - [ ] **In-game:** as host with a guest in the world, start a gallery draft and refuse on the
+    guest; the host sees the refusal and the draft ends without starting the gallery.
   - [ ] **In-game:** as host with a guest in the world, start a draft whose exec is an activity
     minigame; the start is refused and no invite reaches the guest.
   - [ ] **In-game:** alone in the own world, start a gallery draft at its NPC; no invite shows and

@@ -40,6 +40,17 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     art, title and featured items.
   - [x] **In-game:** on a pack with the script-written event rows, open `1289 289` (Nicole, a row
     with no four-star up list); the banner shows with Nicole featured and no four-star list.
+  - [ ] **In-game:** on a pack with the rows from `302` on, open the wish menu without changing
+    the calendar; it shows the same banners as before.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set banner 1302 302 <now> <in a year>`,
+    the same for `1304 304`, `1305 305` and `1306 306`, then open the wish menu; each shows its
+    own art (Arlecchino, Flins, Ineffa, two polearms), its title and its featured items.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set banner 1307 307 <now> <in a year>`,
+    then open the wish menu; Vesna's banner shows her art, When Warm Winds Cavort and Diona,
+    Chongyun and Faruzan.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set banner 1280 280 <now> <in a year>`
+    and the same for `1308 308`, then open the wish menu; Skirk's banner is titled Void Star's
+    Advent and Vodyanitsa's Surging Ballad.
   - [ ] **In-game:** run `open-shen-cli activity calendar set banner 1019 19 <now> <in a year>`
     with a payload whose `up4_items` names three other four-star characters of the pool, then open
     the wish menu; Ballad in Goblets features those three as its four-stars.
@@ -56,12 +67,12 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   with the rules its record counts); a banner whose times limit is spent is left out of the info
   list. `OPEN_STATE_GACHA` (31) is checked first: while locked the three requests answer a bare
   141 and the notify does nothing. `notify_simple_info`: the login `GachaSimpleInfoNotify`.
-  - [ ] **In-game:** blocked until the 7.2 `GachaWishReq` has a cmd id and the pack carries a
-    `GachaWishConfig` row: on a weapon banner, set a wish item in the epitomized path dialog;
+  - [ ] **In-game:** on a weapon banner, set a wish item in the epitomized path dialog;
     reopening the dialog shows the chosen item and its fate points.
-  - [ ] **In-game:** blocked as the item above, and until `GachaOpenWishNotify` has a 7.2 cmd id:
-    on a weapon banner of a new schedule the epitomized path shows as new; open it, reopen the
-    wish menu, and it no longer does.
+  - [ ] **In-game:** on a weapon banner with a wish item set, pull until two five-star weapons
+    other than it land; the next five-star is the wish item and the fate points go back to 0.
+  - [ ] **In-game:** on a weapon banner of a new schedule the epitomized path shows as new; open
+    it, reopen the wish menu, and it no longer does.
   - [ ] **In-game:** on a pack without the `Server/Gacha*` overlay rows, open the wish menu from
     the Paimon menu; it stops loading at once with the client's wish-unavailable result (retcode
     1401), and the game stays responsive in the world, no relog needed.

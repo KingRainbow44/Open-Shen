@@ -967,3 +967,7 @@ None.
   together on init and the client does not tell them apart. `HomeResourceTakeHomeCoinReq` and
   `HomeResourceTakeFetterExpReq` were not looked at. The in-game check is recorded in the v72
   `INDEX.md`, not run.
+- [11-23-2026] (14:15:39) Client recovery batch 7 (009): the 7.2 `TryEnterHomeReq` carries
+  `is_transfer_to_main_house` at 14 and `is_transfer_to_safe_point` at 2 (the obfuscated names of
+  `HomeTransferReq`'s pair), so `check_enter` now sees a 7.2 main house or safe point entry. In-game
+  check recorded in the v72 `INDEX.md`, not run.

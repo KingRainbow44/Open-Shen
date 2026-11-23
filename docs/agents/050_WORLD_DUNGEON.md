@@ -1694,3 +1694,9 @@ None.
   open: official also fills `settle_show` and `strengthen_point_data_map`, the second from
   server-only base scores and with an unmapped 7.2 `StrengthenPointData`. In-game checks on
   `settle.rs`, `revive.rs` and `statue.rs` reworded or unticked, not run.
+- [11-23-2026] (14:15:39) Client recovery batch 7 (009): the 7.2 client shows the Abyss failure
+  screen (its dungeon end dialog) only when `DungeonSettleNotify.strengthen_point_data_map` is not
+  empty, the level was not surrendered and a successful `TowerEnterLevelRsp` came before; with an
+  empty map a tower failure shows nothing, while a domain failure falls back to a generic dialog.
+  Details in 070's progress. Showing it needs `StrengthenPointData`'s two 7.2 fields (1 and 4)
+  told apart and the server-only base scores official fills it from; not built.

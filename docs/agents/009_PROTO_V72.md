@@ -623,9 +623,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    earlier client names it, so it stays unmapped.
 5. The co-op requests no server handler takes are not recovered: `ChangeWorldToSingleModeReq`,
    `PSPlayerApplyEnterMpReq`, `PlayerSetOnlyMPWithPSPlayerReq`, `MpPlayOwnerCheckReq` and
-   `MpPlayOwnerStartInviteReq`. `PlayerApplyEnterHomeResultReq`, listed as handled in 033 but not
-   registered, is 7623 by the same apply type switch that gives the mp answer 4544 (type 2,
-   Homeworld); its field numbers were not read. Map each when a plan handles it?
+   `MpPlayOwnerStartInviteReq`. Map each when a plan handles it? `PlayerApplyEnterHomeResultReq`
+   was mapped in batch 7 (7623, `apply_uid` 3, `is_agreed` 10); 033 still registers no handler.
 6. Is 4838 `StopReminderNotify`? It is mapped on the maintainer's 2026-11-21 ruling, but its 7.2
    handler fires the same show reminder event as 5471's (4838 only skips id 0) and no stop
    handler was found. Keep the mapping, or treat 4838 as a second show reminder notify and leave
@@ -2035,3 +2034,41 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   the list codec's tag (0x1A) and a sender that adds two scene ids confirm it. Its reply was
   already 8885. Gap summary: 1330 of 1780 base commands have a 7.2 cmd id. Golden test seen
   failing first; the in-game check is recorded in the v72 `INDEX.md`, not run.
+- [11-23-2026] (14:15:39) `fix/proto-v72-client-recovered-ids-7`, client recovery batch 7 from
+  static analysis of the 7.2 client (input 7), with the 6.7 client's senders and handlers as the
+  match; evidence in `overrides.json`, golden tests in `v72/tests/golden.rs`.
+  - Mapped, home (033, 052, 075): `PlayerApplyEnterHomeResultReq` 7623 (`apply_uid` 3,
+    `is_agreed` 10; no handler, 033), `HomeTransferReq`'s `is_transfer_to_main_house` 9 and
+    `is_transfer_to_safe_point` 2 (the 7.2 map's no-argument and mark senders, as the 6.7 ones),
+    `TryEnterHomeReq`'s pair at 14 and 2 (the same obfuscated names), `HomeLimitedShopGoodsListReq`
+    8208 (empty, sent by the shop 1049 page as in 6.7) and `HomePlantSeedRsp` 25392 (`retcode`
+    10, the planting dialog's handler). `PlayerApplyEnterHomeNotify` and its result notify were
+    already mapped; the notify's 7.2 bool at 5 has no base field.
+  - Mapped, drafts (071): base gives `DraftGuestReplyInviteReq` command 1783 and
+    `DraftGuestReplyTwiceConfirmReq` 1784 (lock lines added); 7.2 sends them as 2104 (`draft_id`
+    1, `is_agree` 2) and 23440 (`is_agree` 12, `draft_id` 15) from the invite popup, and feature-match
+    now registers both. The result notifies' `is_all_agree` (dump: 9 and 3) was not checked in the
+    client and stays unmapped.
+  - Mapped, activities (062): `ActivityInfo.meet_cond_list` 3 and `expire_cond_list` 12,
+    `ActivityCondStateChangeNotify.meet_cond_list` 11 and `expire_cond_list` 6.
+  - Found, nothing to map: `GetBattlePassProductRsp` already maps `product_id` 4 and `price_tier`
+    9; what the server must send for a price is in 064's progress. The battle pass reward plan
+    option semantics (R01) are in 064 too: `option_value` is a level band 1 to 5.
+  - Abyss failure screen (050, 070): the 7.2 client shows it only with a non-empty
+    `DungeonSettleNotify.strengthen_point_data_map`, no surrender and a successful
+    `TowerEnterLevelRsp` before; 7.2's `StrengthenPointData` (two uint32s at 1 and 4) stays
+    unmapped. 7.2's `TowerSurrenderReq` carries a bool at 11 that base lacks.
+  - Not recovered: the fungus fighter requests (062). `EnterFungusFighterTrainingDungeonRsp` 8054
+    is handled by the generic dungeon module; 27671 (one uint32 at 8) is sent from a team page many
+    dungeon kinds share, so it is not pinned; the 6.7 `FungusCultivateReq` shape has no command
+    class in 7.2.
+  - Mapped, home arrangement (052, the in-game lead's 9733 save refusal):
+    `HomeBlockArrangementInfo.deploy_furniture_list` 1 (a placed mansion in a logged save) and
+    `persistent_furniture_list` 9 (the block's other furniture list), and
+    `HomeSceneArrangementInfo.is_set_born_pos` 4 (the converter copies the born pose and djinn
+    position only under it, as in 6.7). `HomeFurnitureData` and `block_place_pos_list` 1093 were
+    already right. Not mapped: the scene's two furniture lists at 8 and 10 (stairs and doors, not
+    told apart) and the 7.2-only fields base lacks (scene vectors 3 and 512, bool 11, the place
+    info's block id 3). The save's 9733 also comes from the block set check (052).
+  - Regenerating again reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
+    change; left out of the commits. Gap summary: 1335 of 1782 base commands have a 7.2 cmd id.

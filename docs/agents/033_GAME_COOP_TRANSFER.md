@@ -2021,3 +2021,9 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   instead of the expiry's `SYSTEM_JUDGE`. The key stays overridable. Tests: the config default,
   and `a_decline_as_the_clients_ten_second_prompt_runs_out_is_answered`. The run-out check in
   `coop/INDEX.md` is reworded for the margin, still not run.
+- [11-23-2026] (14:15:39) Client recovery batch 7 (009): the 7.2 client sends
+  `PlayerApplyEnterHomeResultReq` as 7623 with `apply_uid` 3 and `is_agreed` 10, from the same
+  apply type switch that sends the mp answer 4544 (the home world case). The v72 protocol maps it,
+  but no handler is registered here, so asking an online owner under `NEED_CONFIRM` stays unbuilt.
+  `PlayerApplyEnterHomeNotify` (24164) and `PlayerApplyEnterHomeResultNotify` (24268) were already
+  mapped; the notify's 7.2 bool at 5 has no base field and no recovered meaning.
