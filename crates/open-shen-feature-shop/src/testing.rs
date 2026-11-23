@@ -15,9 +15,10 @@ use open_shen_resources::{
     AvatarTables, BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow,
     BattlePassRewardRow, BattlePassScheduleRow, CardProductType, ConstValueRow, ConstValues,
     DropTables, ItemTables, LocalTime, MaterialRow, MultiTable, OpenStateRow, ProductCardRow,
-    ProductIdRow, ProductMcoinRow, RecommendCond, RecommendCondType, ResourcePack, RewardRow,
-    ShopGoodsRow, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow,
-    ShopmallRecommendRow, Table, TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
+    ProductIdRow, ProductMcoinRow, RecommendCond, RecommendCondType, ResourcePack, RewardPlan,
+    RewardPlanOption, RewardRow, ShopGoodsRow, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables,
+    ShopmallEntranceRow, ShopmallRecommendRow, Table, TriggerConfig, TypeName, WatcherTriggerType,
+    WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, ItemCount, ItemId, ItemType, RewardId, TimeZone, Uid, UnixMillis,
@@ -60,6 +61,10 @@ const ROTATE_ID: u32 = 77;
 
 pub(crate) const SCHEDULE: u32 = 7200;
 pub(crate) const OLD_SCHEDULE: u32 = 7100;
+/// Its `levelRewardIndexId` is plan 2, as 7.2's schedules 2000 to 2800.
+pub(crate) const PLAN_2_SCHEDULE: u32 = 2000;
+/// Carries a `Server/BattlePassRewardPlan.json` row: plan 2 on both of its tiers.
+pub(crate) const PLANNED_SCHEDULE: u32 = 7300;
 pub(crate) const MAIL_CONFIG: u32 = 14;
 /// Levels 0 to 3, 1000 points each.
 pub(crate) const MAX_LEVEL: u32 = 3;
@@ -72,13 +77,16 @@ pub(crate) const OLD_MISSION: u32 = 1003;
 pub(crate) const CROSS_MISSION: u32 = 1004;
 pub(crate) const CYCLE_MISSION: u32 = 1005;
 pub(crate) const DISUSED_MISSION: u32 = 1006;
-/// Level 1: 10 gems free, one limited item paid. Level 2: 5 gems free.
+/// Level 1: 10 gems free, one limited item and a gem paid. Level 2: 5 gems free.
 pub(crate) const FREE_REWARD: RewardId = RewardId(50001);
 pub(crate) const PAID_REWARD: RewardId = RewardId(50002);
 pub(crate) const LEVEL_2_REWARD: RewardId = RewardId(50003);
-/// Level 1 of reward plan 2: 20 gems free.
+/// Level 1 of reward plan 2: 20 gems free, 2 gems and the shared gem paid.
 pub(crate) const PLAN_2: u32 = 2;
 pub(crate) const PLAN_2_REWARD: RewardId = RewardId(50004);
+pub(crate) const PLAN_2_PAID_REWARD: RewardId = RewardId(50005);
+/// On the paid list of level 1 in both plans, as 7.2's `1010001`.
+pub(crate) const SHARED_PAID_REWARD: RewardId = RewardId(50006);
 pub(crate) const SEASON: u32 = 41;
 
 /// 300 crystals, then 90 primogems a day for 30 days, at most 180 days ahead; 330 crystals past it.
@@ -231,14 +239,27 @@ fn mission(
 }
 
 fn battle_pass_tables() -> ShopTables {
-    let schedule = |id| BattlePassScheduleRow {
+    let schedule = |id, level_reward_index_id| BattlePassScheduleRow {
         id,
         buy_level_cost_coin_num: LEVEL_COST,
         cycle_list: vec![7, 7, 7],
-        level_reward_index_id: 1,
+        level_reward_index_id,
         mail_config_id: MAIL_CONFIG,
         mail_day_count: 3,
         cycle_point_upper_limit: CYCLE_POINT_CAP,
+        reward_plan: None,
+    };
+    let tier = |option_value, option_flag| RewardPlanOption {
+        option_value,
+        option_flag,
+        battle_pass_plan: PLAN_2,
+    };
+    let planned = BattlePassScheduleRow {
+        reward_plan: Some(RewardPlan {
+            plan: PLAN_2,
+            options: vec![tier(1, true), tier(2, false)],
+        }),
+        ..schedule(PLANNED_SCHEDULE, 1)
     };
     let levels = (0..=MAX_LEVEL).map(|level| BattlePassLevelRow {
         level,
@@ -266,9 +287,14 @@ fn battle_pass_tables() -> ShopTables {
         paid_reward_id_list: paid.to_vec(),
     };
     let rewards = vec![
-        reward(1, 1, &[FREE_REWARD], &[PAID_REWARD]),
+        reward(1, 1, &[FREE_REWARD], &[PAID_REWARD, SHARED_PAID_REWARD]),
         reward(1, 2, &[LEVEL_2_REWARD], &[]),
-        reward(PLAN_2, 1, &[PLAN_2_REWARD], &[]),
+        reward(
+            PLAN_2,
+            1,
+            &[PLAN_2_REWARD],
+            &[PLAN_2_PAID_REWARD, SHARED_PAID_REWARD],
+        ),
     ];
 
     let card = ProductCardRow {
@@ -305,7 +331,12 @@ fn battle_pass_tables() -> ShopTables {
         product_ids: MultiTable::from_rows("product ids", product_ids),
         battle_pass_schedules: Table::from_rows(
             "schedules",
-            vec![schedule(SCHEDULE), schedule(OLD_SCHEDULE)],
+            vec![
+                schedule(SCHEDULE, 1),
+                schedule(OLD_SCHEDULE, 1),
+                schedule(PLAN_2_SCHEDULE, PLAN_2),
+                planned,
+            ],
         )
         .unwrap(),
         battle_pass_levels: Table::from_rows("levels", levels.collect()).unwrap(),
@@ -325,6 +356,8 @@ fn drop_tables() -> DropTables {
         row(PAID_REWARD, LIMITED_ITEM, 1),
         row(LEVEL_2_REWARD, GEM, 5),
         row(PLAN_2_REWARD, GEM, 20),
+        row(PLAN_2_PAID_REWARD, GEM, 2),
+        row(SHARED_PAID_REWARD, GEM, 1),
     ];
     DropTables {
         rewards: Table::from_rows("rewards", rows).unwrap(),

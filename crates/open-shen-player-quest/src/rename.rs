@@ -1,7 +1,7 @@
 //! Official `onQuestRenameAvatarReq` and the `AVATAR_RENAME_COMPLETE` content it moves.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::avatar::rename::{rename_by_quest, renamed_by_quest};
+use open_shen_player_core::avatar::rename::{notify_renames, rename_by_quest, renamed_by_quest};
 use open_shen_player_core::basic::profile::{NameLimits, check_nickname};
 use open_shen_proto::game::{QuestRenameAvatarReq, QuestRenameAvatarRsp, Retcode};
 use open_shen_resources::QuestContent;
@@ -40,7 +40,7 @@ pub(crate) fn check(
     Ok(avatar)
 }
 
-/// The response echoes the untrimmed name; `is_check` only runs the check.
+/// Echoes the untrimmed name; `is_check` only checks; the quest moves before the notify.
 pub(crate) fn on_rename_avatar(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -54,6 +54,7 @@ pub(crate) fn on_rename_avatar(
                 rename_id: req.rename_id,
             };
             update(world, ctx.player, renamed);
+            notify_renames(world, ctx.player);
         }
         Ok(_) => {}
         Err(retcode) => debug!("quest rename {} refused: {retcode:?}", req.rename_id),
@@ -186,7 +187,7 @@ mod tests {
     }
 
     #[test]
-    fn a_rename_stores_the_name_notifies_and_finishes_the_waiting_step() {
+    fn a_rename_stores_the_name_finishes_the_waiting_step_then_notifies() {
         let mut harness = Harness::new();
         accept_rename_quest(&mut harness);
 
@@ -196,7 +197,14 @@ mod tests {
         assert_eq!(rsp.avatar_name, " Kuni ");
         assert!(renamed_by_quest(&harness.world, harness.player, WANDERER));
         let sent = harness.sent();
-        assert!(kinds(&sent).contains(&MessageKind::AvatarRenameInfoNotify));
+        let sent_kinds = kinds(&sent);
+        let progress = sent_kinds
+            .iter()
+            .position(|&kind| kind == MessageKind::QuestProgressUpdateNotify);
+        let renamed = sent_kinds
+            .iter()
+            .position(|&kind| kind == MessageKind::AvatarRenameInfoNotify);
+        assert!(progress.unwrap() < renamed.unwrap(), "{sent_kinds:?}");
         let notify: Vec<AvatarRenameInfoNotify> = of(&sent);
         assert_eq!(notify[0].avatar_rename_list[0].avatar_name, "Kuni");
         assert_eq!(

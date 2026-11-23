@@ -93,6 +93,7 @@ use crate::json::{Presence, read_dir, read_json, read_rows};
 use crate::pack::{Depth, PackDir};
 use crate::server::chest_drop::ChestDrops;
 use crate::server::chest_drop_fix::ChestDropFixes;
+use crate::server::death_zone::{DeathZoneConfig, check_death_zones};
 use crate::server::drop::{DropFileRow, DropRow, drop_table};
 use crate::server::drop_material::mark_auto_enter_bag;
 use crate::server::gadget_controller::GadgetControllerRow;
@@ -359,6 +360,7 @@ const GACHA_RULE_OVERLAY: &str = "Server/GachaRuleConfig.json";
 const GACHA_WISH_OVERLAY: &str = "Server/GachaWishConfig.json";
 const GACHA_TOKEN_DROP_OVERLAY: &str = "Server/GachaTokenDrop.json";
 const GROUP_LINK_DEFAULT_OVERLAY: &str = "Server/GroupLinksBundleDefault.json";
+const DEATH_ZONE_OVERLAY: &str = "Server/ConfigDeathZone.json";
 
 #[derive(Debug, Default)]
 pub struct AvatarTables {
@@ -584,6 +586,8 @@ pub struct ExplorationTables {
     pub revise_level_grows: Table<ReviseLevelGrowRow>,
     /// Keyed by city and level.
     pub city_levelups: Table<CityLevelupRow>,
+    /// The optional `Server/ConfigDeathZone.json`; empty when the pack has none.
+    pub death_zones: Table<DeathZoneConfig>,
     pub dungeon_map_areas: Table<DungeonMapAreaRow>,
     pub explore_materials: Table<ExploreMaterialRow>,
     pub explore_totals: Table<ExploreAreaTotalRow>,
@@ -1357,6 +1361,12 @@ impl ExplorationTables {
         let defaulted = read_rows(pack, GROUP_LINK_DEFAULT_OVERLAY, Presence::Optional)
             .and_then(|rows| set_default_activate(GROUP_LINK_DEFAULT_OVERLAY, &mut bundles, rows));
         load.errors.extend(defaulted.err());
+        let death_zones = read_rows(pack, DEATH_ZONE_OVERLAY, Presence::Optional)
+            .and_then(|rows| check_death_zones(DEATH_ZONE_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                Table::default()
+            });
 
         let tables = Self {
             aranara_collections: load.read_table(ARANARA_COLLECTION_EXCEL),
@@ -1367,6 +1377,7 @@ impl ExplorationTables {
             blossom_section_orders: load.read_table(BLOSSOM_SECTION_ORDER_EXCEL),
             revise_level_grows: load.read_table(REVISE_LEVEL_GROW_EXCEL),
             city_levelups: load.read_table(CITY_LEVELUP_EXCEL),
+            death_zones,
             dungeon_map_areas: load.read_table(DUNGEON_MAP_AREA_EXCEL),
             explore_materials: load.read_table(EXPLORE_MATERIAL_EXCEL),
             explore_totals: load.read_table(EXPLORE_AREA_TOTAL_EXCEL),
@@ -1413,6 +1424,7 @@ impl ExplorationTables {
             self.blossom_section_orders.len(),
             self.revise_level_grows.len(),
             self.city_levelups.len(),
+            self.death_zones.len(),
             self.dungeon_map_areas.len(),
             self.explore_materials.len(),
             self.explore_totals.len(),

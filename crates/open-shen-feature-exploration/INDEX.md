@@ -13,13 +13,18 @@ list).
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_exploration`.
 - `proto/save.proto`: Save messages `BlossomsCompBin`, `CitiesCompBin`, `OfferingsCompBin`, `ExploreCompBin`,
   `ReputationCompBin`, `InvestigationCompBin`, `TribesCompBin`, `HuntingCompBin`, `AranaraCompBin`,
-  `FishingCompBin`, `RoutineCompBin` and `GroupLinkCompBin`; pinned by `proto/schema.lock`.
+  `FishingCompBin`, `RoutineCompBin`, `GroupLinkCompBin` and `DeathZoneCompBin`; pinned by
+  `proto/schema.lock`.
 - `src/aranara.rs`: `AranaraCollections` (official `PlayerAranaraCollectionComp`): `set_state`,
   `state` and `is_valid` (the seam's quest reads), the script count and receive-all calls,
   `AranaraCollectionDataNotify` (rank 6700).
-  - [ ] **In-game:** run `quest accept 7309002 --force`, then `quest finish 7309002`; its
+  - [ ] **In-game:** once the 7.2 `AddAranaraCollectionNotify` maps its two state fields, run
+    `quest accept 7309002 --force`, then `quest finish 7309002`; its
     `MODIFY_ARANARA_COLLECTION_STATE` sets Aranara collection 1 to finished. `give 220055 1` and
-    use Aranyaka from the bag; the Aranara catalog shows entry 1, and still does after a relog.
+    use Aranyaka from the bag without relogging; the Aranara catalog shows entry 1.
+  - [ ] **In-game:** with Aranara collection 1 finished as above, relog, then use Aranyaka from
+    the bag; the login `AranaraCollectionDataNotify` lists collection 1 as finished and the
+    Aranara catalog shows entry 1.
 - `src/blossom.rs`: `Blossoms` (official `PlayerBlossomComp`), `BlossomReads` (the scene tag
   cond's read included), `BlossomBriefInfoNotify` (rank 2900), `GetBlossomBriefInfoListReq`, the
   script schedule calls, `world_notify` for whoever enters the owner's world,
@@ -45,6 +50,13 @@ list).
   state conds, and the quest conds asked of player-quest through player-core.
 - `src/daily.rs`: `day_of` (official `getTimeDay`) and `next_week_start`, the next Monday at the
   daily reset hour.
+- `src/death_zone.rs`: `DeathZones` (the zone half of official `PlayerRegionalPlayComp`) on the
+  world owner: seeded at login from 017's `death_zones` (`isDefaultOpen`), `zone_of_group`,
+  `is_open`, `set_switch` (a change sends the world `DeathZoneInfoNotify`) and `world_notify` for
+  the seam's scene init and world join.
+  - [ ] **In-game:** on a pack whose `Server/ConfigDeathZone.json` lists zone 330101 closed by
+    default, log in with a fresh account; the client gets a `DeathZoneInfoNotify` listing 330101
+    closed on scene entry, after each teleport and again after a relog, with no client error.
 - `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`,
   `AranaraStateChanged`, `RoutineFinished`, `HuntingSettled`, `GroupBundleFinished`,
   `ReputationRequestFinished`, and the intents `CityActionRequested` (the gadget swap, run by the
@@ -117,8 +129,8 @@ list).
     `GadgetChainLevelUpdateNotify` still carries chain 100002 at 2.
 - `src/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids, read
   through player-core's `is_open` (a `defaultState` row is open unstored).
-- `src/persist.rs`: Save parts `feature-exploration/blossom`, `/explore` and `/group-link` (world
-  owner), `/city`,
+- `src/persist.rs`: Save parts `feature-exploration/blossom`, `/explore`, `/group-link` and
+  `/death-zone` (world owner), `/city`,
   `/offering`, `/reputation`, `/investigation`, `/tribal`, `/hunting`, `/aranara`, `/fishing` and
   `/routine`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
@@ -146,7 +158,7 @@ list).
     entry, raise the Dragonspine tree to its routine level; the routine markers show, clearing
     one pays its reward and the next 04:00 Monday redraws them.
 - `src/testing.rs`: Test-only `Harness` over a hand-built city, statue, blossom, offering,
-  handbook, tribe, bounty, Aranara, routine, group link and enemy pack, recording this crate's events and intents.
+  handbook, tribe, bounty, Aranara, routine, group link, death zone and enemy pack, recording this crate's events and intents.
 - `src/tribal.rs`: `Tribes`, Natlan's recovered tribe reputation: `add_exp` (fed by tribe exp
   items), `finish_num`, the level, explore and parent quest claims and `TribalRules`.
   - [ ] **In-game:** once the tribal messages are recovered, in Natlan, open an unlocked tribe's

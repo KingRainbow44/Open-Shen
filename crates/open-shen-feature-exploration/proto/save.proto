@@ -204,3 +204,14 @@ message GroupLinkFinishBin {
   uint32 schedule_id = 2;
   repeated uint32 bundle_ids = 3;
 }
+
+// The `feature-exploration/death-zone` part, official `PlayerRegionalPlayCompBin`'s zones.
+message DeathZoneCompBin {
+  repeated DeathZoneBin zones = 1;
+}
+
+// Official `DeathZoneBin`.
+message DeathZoneBin {
+  uint32 id = 1;
+  bool is_open = 2;
+}

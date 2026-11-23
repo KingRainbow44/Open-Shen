@@ -9,6 +9,7 @@ use super::watcher::TriggerConfig;
 use crate::error::PackError;
 use crate::json::{Presence, read_rows};
 use crate::pack::PackDir;
+use crate::server::reward_plan::{RewardPlan, attach_reward_plans};
 use crate::table::{MultiTable, Row, Table};
 
 const SHOP_EXCEL: &str = "ExcelBinOutput/ShopExcelConfigData.json";
@@ -23,6 +24,7 @@ const BATTLE_PASS_REWARD_EXCEL: &str = "ExcelBinOutput/BattlePassRewardExcelConf
 const PRODUCT_ID_EXCEL: &str = "ExcelBinOutput/ProductIdConfigData.json";
 const PRODUCT_MCOIN_EXCEL: &str = "ExcelBinOutput/ProductMcoinDetailConfigData.json";
 const PRODUCT_CARD_EXCEL: &str = "ExcelBinOutput/ProductCardDetailConfigData.json";
+const REWARD_PLAN_OVERLAY: &str = "Server/BattlePassRewardPlan.json";
 
 /// Official `ShopType` codes by excel name; AnimeGameDataModels' table, checked against 7.2 goods.
 const SHOP_TYPES: [(&str, u32); 184] = [
@@ -419,6 +421,9 @@ pub struct BattlePassScheduleRow {
     /// Daily, cycle and cross mission points a cycle may add; 7.2's two scrambled keys agree.
     #[serde(alias = "KJCEFNKLGBO")]
     pub cycle_point_upper_limit: u32,
+    /// Server-only, from `Server/BattlePassRewardPlan.json`; none without a row there.
+    #[serde(skip)]
+    pub reward_plan: Option<RewardPlan>,
 }
 
 impl Row for BattlePassScheduleRow {
@@ -604,7 +609,7 @@ impl ShopTables {
                 SHOP_ROTATE_EXCEL,
                 rows(pack, SHOP_ROTATE_EXCEL, &mut errors),
             ),
-            battle_pass_schedules: table(pack, BATTLE_PASS_SCHEDULE_EXCEL, &mut errors),
+            battle_pass_schedules: schedules(pack, &mut errors),
             battle_pass_levels: table(pack, BATTLE_PASS_LEVEL_EXCEL, &mut errors),
             battle_pass_missions: table(pack, BATTLE_PASS_MISSION_EXCEL, &mut errors),
             battle_pass_rewards: MultiTable::from_rows(
@@ -661,6 +666,19 @@ fn rows<R: DeserializeOwned>(pack: &PackDir, path: &str, errors: &mut Vec<PackEr
     read_rows(pack, path, Presence::Required).unwrap_or_else(|error| {
         errors.push(error);
         Vec::new()
+    })
+}
+
+/// The schedule excel with each `Server/BattlePassRewardPlan.json` row written onto its schedule.
+fn schedules(pack: &PackDir, errors: &mut Vec<PackError>) -> Table<BattlePassScheduleRow> {
+    let mut schedules: Vec<BattlePassScheduleRow> = rows(pack, BATTLE_PASS_SCHEDULE_EXCEL, errors);
+    let planned = read_rows(pack, REWARD_PLAN_OVERLAY, Presence::Optional)
+        .and_then(|rows| attach_reward_plans(REWARD_PLAN_OVERLAY, &mut schedules, rows));
+    errors.extend(planned.err());
+
+    Table::from_rows(BATTLE_PASS_SCHEDULE_EXCEL, schedules).unwrap_or_else(|error| {
+        errors.push(error);
+        Table::default()
     })
 }
 

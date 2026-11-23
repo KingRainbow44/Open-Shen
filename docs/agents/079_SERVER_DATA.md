@@ -151,6 +151,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-23-2026] (06:59:56) A dated line under the parent quest video keys entry for the 7.2 key
   text, and the Escoffier cook drops entry (059 and 068,
   `feat/feature-craft-escoffier-and-video-key-text`).
+- [11-23-2026] (07:40:11) Dated lines under the battle pass reward plans entry (the reply's two
+  bools) and the parent quest video keys entry (the AES key string) (064 and 059,
+  `fix/proto-v72-client-recovered-ids-3`).
+- [11-23-2026] (07:04:18) Dated lines under the battle pass reward plans and the death zone and
+  regional play configs entries for their overlays (064, 053, 069 and 017,
+  `feat/resources-reward-plan-and-death-zone-overlays`).
+- [11-23-2026] (07:50:00) The recent viewed tutorials limit entry (067,
+  `fix/game-tester-archive-aranyaka-realm`).
 
 ## Entries
 
@@ -1994,7 +2002,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   var types come from `RegionalPlayInfoNotify`; its SGV names and limits stay a guess.
 - **Recoverable:** partial (defaults and group lists from recordings; the play config's SGV
   names and value limits guess only).
-- **Recorded:** `[11-22-2026]` plans 053 and 069, `feat/script-death-zones-bindings`.
+- **Recorded:** `[11-22-2026]` plans 053 and 069, `feat/script-death-zones-bindings`;
+  `[11-23-2026]` plans 017, 053 and 069, `feat/resources-reward-plan-and-death-zone-overlays`
+  (the zone config's overlay below).
+- [11-23-2026] `death_zone/ConfigDeathZone.json` has a home: the optional
+  `Server/ConfigDeathZone.json`, official's rows as they are, `[{"id": 330101, "isDefaultOpen":
+  true, "level": 2, "groupList": [133301142], "polygonList": [330101]}]`; a row with only `id`
+  and `isDefaultOpen` is enough (017 `server/death_zone.rs`). The login `DeathZoneInfoNotify` of
+  a fresh account gives `id` and `isDefaultOpen`; `groupList` per zone comes from the switches as
+  described above. A zone listed twice, or a group two zones list, fails the load. 069 seeds,
+  saves and sends the owner's map and 053 reads and switches it; `level`, `polygonList` and
+  `regional_play/ConfigRegionalPlay.json` still have no reader.
 
 ### Activity group loading execs
 
@@ -2100,11 +2118,24 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** the options of a never-chosen account give the default plan per tier; one
   fresh account per season is enough, plus one choice to see which fields it changes.
 - **Recoverable:** full for seasons live while recording.
-- **Recorded:** `[11-23-2026]` plan 064, `fix/feature-shop-battle-pass-blank`.
+- **Recorded:** `[11-23-2026]` plan 064, `fix/feature-shop-battle-pass-blank`; `[11-23-2026]`
+  plans 064 and 017, `feat/resources-reward-plan-and-death-zone-overlays` (the overlay below).
 - [11-23-2026] `BattlePassSetRewardPlanReq` (25062) names a plan and no tier, so which tiers a choice
   changes is the server's: 064 gives every tier the plan, as AstaPS does. One choice made mid-season,
   with the reply (3808, `affected_tier_id_list` at 5 per AstaPS) and the next
   `BattlePassCurScheduleUpdateNotify`, settles it (`feat/proto-base-escoffier-and-reward-plan`).
+- [11-23-2026] The 3808 reply also carries bools at 12 and 15 that base lacks; the 7.2 client
+  fires one event for 15 instead of reading the tier list and never reads 12. The same plan
+  choice recordings show when official sets each (`fix/proto-v72-client-recovered-ids-3`).
+- [11-23-2026] The data has a home: the optional `Server/BattlePassRewardPlan.json`, one row
+  per `BattlePassScheduleExcelConfigData` id, `[{"scheduleId": 2101, "plan": 1, "options":
+  [{"optionValue": 1, "optionFlag": false, "battlePassPlan": 1}]}]`. `plan` is the never-chosen
+  login notify's field 12 (and the season-open notify's field 3); each option is one
+  `reward_plan_option_list` entry, its fields named after the base proto (7.2 field 7 is
+  `optionValue`, 3 `optionFlag`, 11 `battlePassPlan`), in the order sent. 064 sends a row's
+  options and plan, and pays claims from its plans until one is chosen (017
+  `server/reward_plan.rs`). A schedule the excel lacks, one listed twice, or a row without
+  options fails the load.
 
 ### Parent quest video keys
 
@@ -2135,6 +2166,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-23-2026] 7.2 carries the key as decimal text: `GetParentQuestVideoKeyRsp` is 9768 (request
   2974) with the key text at 4 (base `video_key_text`) and `ParentQuest` holds it at 395; the
   second strings, 3 and 773, are unmapped. A recording reads the key from that text.
+- [11-23-2026] 7.2 sends the key as text: the 9768 reply's string 4 (`ParentQuest` 395) is the
+  decimal key and string 3 (773) the AES video key, as text, of cutscenes with encryption type 1,
+  whose string 4 is then the audio key. Record both strings per parent quest; the AES key is
+  as server-only as the decimal one (`fix/proto-v72-client-recovered-ids-3`).
 
 ### Escoffier cook drops
 
@@ -2160,3 +2195,26 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: dish lists and counts; which dish belongs to which tree and the
   weights inside a tree are estimates.
 - **Recorded:** `[11-23-2026]` plan 068, `feat/feature-craft-escoffier-and-video-key-text`.
+
+### Recent viewed tutorials limit
+
+- **Plans:** `067_FEATURE_ACHIEVEMENT.md` (`open-shen-feature-achievement` `codex/handlers.rs`).
+- **Missing:** official `ConstValueExcelConfig`'s `recent_viewed_pushtips_codex_limit_`, the
+  length of the recently viewed tutorials list. Official keeps that list per player (one codex
+  id per push tip group, newest last, the oldest dropped past the limit) and sends it newest
+  first as `recent_viewed_pushtips_list` in `CodexDataFullNotify` and `ViewCodexRsp`. Open Shen
+  sends neither list.
+- **Why server-side:** official reads it from its own const value config (hk4e-sources
+  `hk4e_data` `txt_data_manual` `ConstValueExcelConfig`); the 7.2 `ConstValueExcelConfigData`
+  has no such row. The push tip groups themselves are client data (`PushTipsConfigData.groupId`,
+  7 rows in the 7.2 pack).
+- **Packets:**
+  - `ViewCodexRsp` (down, 5820): `recent_viewed_pushtips_list` (2), sent after each
+    `ViewCodexReq` (up, 27775) that marks a tutorial viewed, made by reading a never-viewed
+    tutorial to its last page in Archive > Tutorials.
+  - `CodexDataFullNotify` (down, 26852) at login: `recent_viewed_pushtips_list` (3).
+- **Derivation:** the limit is the longest list seen once more tutorials than that were viewed:
+  view tutorials one at a time, and the length stops growing at the limit while the oldest id
+  drops off the end. One account with enough unviewed tutorials settles it.
+- **Recoverable:** full.
+- **Recorded:** `[11-23-2026]` plan 067, `fix/game-tester-archive-aranyaka-realm`.

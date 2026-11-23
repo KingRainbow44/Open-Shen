@@ -121,14 +121,20 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     lists force 1 with `is_add` unset, and the wind current that level unlocks is still up.
 - `src/enter/dest.rs`: `TransferDest`, `TransferReason`, `resolve` to a scene and position (a
   dummy point through `SceneDummyPoints`; a `Resume` whose saved scene is of the other world
-  kind, as a save made in a home, goes to `prev_*`, else the main scene), `enter_type`,
-  `CrossWorldDest`.
+  kind, as a save made in a home, goes to `prev_*`, else the main scene; a `prev_*` of the
+  other world kind is skipped, so a relogin inside the own home stays there, as official
+  `reloginInHomeWorld`), `enter_type`, `CrossWorldDest`.
   - [ ] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat;
     both loading screens clear and the avatar stands on the chosen waypoint (`EnterHome` and
     `ExitHome` reasons, 033).
   - [ ] **In-game:** walk somewhere, force-close the client, relaunch it and log in within two
     minutes; the avatar stands where it was, and doing it again from a second spot lands on that
     second spot, not the first (`Resume` reads the live last valid position).
+  - [ ] **In-game:** enter the own home from the teapot, walk a few steps and relog from the
+    console within the reconnect hold; the login completes in the home where the avatar stood,
+    with no -1-4302 error.
+  - [ ] **In-game:** enter the own home from the teapot, log out and log in after the reconnect
+    hold ends; the avatar stands at the Teyvat spot it entered the home from.
 - `src/enter/handlers.rs`: The four handshake handlers, `EnterSceneReadyReq` to
   `PostEnterSceneReq`; done puts the current avatar back on the destination (official
   `enterSceneDone`), undoing a stale client move read since init finish.
@@ -152,11 +158,12 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/enter/membership.rs`: `ScenePresence`, `join_scene` (its `InfoHooks::joining` hooks run
   before the field is placed from `ActiveTeam`, its `joined` hooks last, then the field's current
   avatar follows any `ActiveTeam` change they made),
-  `leave_scene` (drops `GroupVisionTypes`, official's new view per scene), `leave_world` (the
+  `leave_scene` (drops `GroupVisionTypes`, official's new view per scene, runs the
+  `player_leaving` hooks once the avatars disappear), `leave_world` (the
   rest get `WorldPlayerInfoNotify`, then `SceneTeamUpdateNotify` without the leaver), weapon id
   reservation.
-  - [x] **In-game:** in co-op, the guest leaves; the guest's avatar vanishes at once.
-  - [x] **In-game:** with two 7.2 clients, B kicks A, then A joins again and returns to its own
+  - [ ] **In-game:** in co-op, the guest leaves; the guest's avatar vanishes at once.
+  - [ ] **In-game:** with two 7.2 clients, B kicks A, then A joins again and returns to its own
     world; each time B's party list drops A's avatars at once.
 - `src/enter/mod.rs`: Enter module list and re-exports.
 - `src/enter/notify.rs`: `PlayerEnterSceneNotify`; `dungeon_id` from `InfoHooks::dungeon_id` on
@@ -202,8 +209,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [x] **In-game:** hurt an avatar and eat a Sweet Madame (its heal hangs off the scene entity);
     the HP bar rises and the server log has no "has no ability instance" line.
 - `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar entered and left,
-  `leaving`, scene `despawning`, `may_enter`, `joining`, `joined`, `dungeon_id` and `movable`
-  hooks), `build_entity_info`, `ShownLook` and the avatar costume notify,
+  `player_leaving`, `leaving`, scene `despawning`, `may_enter`, `joining`, `joined`, `dungeon_id`
+  and `movable` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
   `team_resonance_list` changes).
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees

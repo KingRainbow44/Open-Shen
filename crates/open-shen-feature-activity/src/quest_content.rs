@@ -1,4 +1,4 @@
-//! Official `BaseActivity::quest_content_map_`, the counts 059's `ACTIVITY_TRIGGER_UPDATE` reads.
+//! Official `BaseActivity::quest_content_map_`, read by the quest's `ACTIVITY_TRIGGER_UPDATE`.
 
 use open_shen_ecs::prelude::*;
 

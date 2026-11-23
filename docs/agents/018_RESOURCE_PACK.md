@@ -523,6 +523,8 @@ Initial tables:
 | `ShopStock` | `shopId` | only for shops absent from `ShopGoodsExcelConfigData` | not needed yet | 064 |
 | `ActivitySchedule` | `scheduleId` | none | blocked | 062, read by multi (036) |
 | `TowerScheduleOverride` | `id` | operator-written, optional | optional | 070 |
+| `BattlePassRewardPlan` | `scheduleId` | none: hand-authored (`079#battle-pass-reward-plans`) | optional | 017, 064 |
+| `ConfigDeathZone` | `id` | none: hand-authored in official `death_zone/ConfigDeathZone.json` shape (`079#death-zone-and-regional-play-configs`); keeps the official name | optional | 017, 053, 069 |
 | `Gcg/Skill/` (rule 6) | file name | authored from `gcg-text` output | blocked: authored | 076 |
 
 `DropTable` row shape, matching the seed so it imports without renaming, plus the official
@@ -1122,3 +1124,6 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   The pack repository's `fix/inferred-source-label` refuses any label the server does not read and
   relabels 61 of main 303's statue rows. No `format_minor` bump: a label is not a field, but a pack
   carrying `Inferred` needs a server that reads it.
+- [11-23-2026] (07:04:18) Two optional overlay tables listed for 017's readers,
+  `BattlePassRewardPlan` and `ConfigDeathZone` (`feat/resources-reward-plan-and-death-zone-overlays`);
+  the pack carries neither yet.

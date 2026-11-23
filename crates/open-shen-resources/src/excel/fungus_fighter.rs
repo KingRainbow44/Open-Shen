@@ -1,4 +1,4 @@
-//! The fungus fighter tables: the fungus, their camps and the training and plot dungeons.
+//! The fungus fighter tables: fungus, camps, cultivation, training and plot dungeons.
 
 use open_shen_types::{DungeonId, MonsterId};
 use serde::Deserialize;
@@ -9,6 +9,7 @@ use crate::table::{Row, Table};
 
 const FUNGUS_EXCEL: &str = "ExcelBinOutput/FungusExcelConfigData.json";
 const CAMP_EXCEL: &str = "ExcelBinOutput/FungusCampExcelConfigData.json";
+const CULTIVATE_EXCEL: &str = "ExcelBinOutput/FungusCultivateExcelConfigData.json";
 const BASE_EXCEL: &str = "ExcelBinOutput/FungusBaseExcelConfigData.json";
 const TRAINING_EXCEL: &str = "ExcelBinOutput/FungusTrainingDungeonExcelConfigData.json";
 const PLOT_EXCEL: &str = "ExcelBinOutput/FungusPlotDungeonExcelConfigData.json";
@@ -47,6 +48,24 @@ impl Row for FungusCampRow {
 
     fn key(&self) -> u32 {
         self.camp_id
+    }
+}
+
+/// `FungusCultivateExcelConfigData`, one row per fungus.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FungusCultivateRow {
+    pub cultivate_id: u32,
+    pub fungus_id: u32,
+    /// The `ACTIVITY_TRIGGER_UPDATE` key counted on first cultivation; 0 for none.
+    pub task_id: u32,
+}
+
+impl Row for FungusCultivateRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.cultivate_id
     }
 }
 
@@ -106,6 +125,7 @@ impl Row for FungusPlotDungeonRow {
 pub struct FungusTables {
     pub fungus: Table<FungusRow>,
     pub camps: Table<FungusCampRow>,
+    pub cultivates: Table<FungusCultivateRow>,
     pub bases: Table<FungusBaseRow>,
     pub training_dungeons: Table<FungusTrainingDungeonRow>,
     pub plot_dungeons: Table<FungusPlotDungeonRow>,
@@ -116,16 +136,18 @@ impl FungusTables {
         Self {
             fungus: super::activity::table(pack, FUNGUS_EXCEL, errors),
             camps: super::activity::table(pack, CAMP_EXCEL, errors),
+            cultivates: super::activity::table(pack, CULTIVATE_EXCEL, errors),
             bases: super::activity::table(pack, BASE_EXCEL, errors),
             training_dungeons: super::activity::table(pack, TRAINING_EXCEL, errors),
             plot_dungeons: super::activity::table(pack, PLOT_EXCEL, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 5] {
+    pub(crate) fn row_counts(&self) -> [usize; 6] {
         [
             self.fungus.len(),
             self.camps.len(),
+            self.cultivates.len(),
             self.bases.len(),
             self.training_dungeons.len(),
             self.plot_dungeons.len(),
@@ -184,6 +206,10 @@ mod tests {
         );
         let bases: Table<FungusBaseRow> =
             rows(r#"[{"activityId": 2017, "fungusFighterTeamNum": 4}]"#);
+        let cultivates: Table<FungusCultivateRow> = rows(
+            r#"[{"cultivateId": 1, "fungusId": 1, "minStep": 1, "taskId": 4008120},
+                {"cultivateId": 5, "fungusId": 2, "minStep": 1, "unlockDay": 2}]"#,
+        );
 
         let training = training.get(DungeonId(8101)).unwrap();
         assert_eq!(training.unlock_day, 1);
@@ -196,5 +222,8 @@ mod tests {
         assert_eq!(camp.task_id, 0);
         assert_eq!(camps.get(1).unwrap().task_id, 4_008_106);
         assert_eq!(bases.get(2017).unwrap().fungus_fighter_team_num, 4);
+        let cultivate = cultivates.get(1).unwrap();
+        assert_eq!((cultivate.fungus_id, cultivate.task_id), (1, 4_008_120));
+        assert_eq!(cultivates.get(5).unwrap().task_id, 0);
     }
 }

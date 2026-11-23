@@ -798,8 +798,10 @@ pub struct AvatarRename { pub name: String, pub by_quest: bool }
 
 /// Official `has_set_by_quest` of the avatar's rename data; false without one.
 pub fn renamed_by_quest(world: &World, player: Entity, avatar: AvatarId) -> bool;
-/// Official `setAvatarRenameByQuest` minus its audit: the name stored, `AvatarRenameInfoNotify`.
+/// Official `setAvatarRenameByQuest`'s store; call `notify_renames` after the quest event.
 pub fn rename_by_quest(world: &mut World, player: Entity, avatar: AvatarId, name: &str);
+/// Official `notifyAvatarRenameData`: every rename in one `AvatarRenameInfoNotify`.
+pub fn notify_renames(world: &mut World, player: Entity);
 ```
 
 The rename data exists whether or not the player owns the avatar, as official. Every entry goes
@@ -808,7 +810,8 @@ Not built: the rename audit and its reset (official `asyncAvatarRenameAuditReque
 `resetAvatarRename`), the paid `ItemRenameAvatarReq` with its cooldown
 (`avatar_rename_next_limit_time_`), and the GM commands.
 
-Tests: `rename_by_quest` stores the name, marks it by quest and sends the whole list; the
+Tests: `rename_by_quest` stores the name and marks it by quest without a notify, and
+`notify_renames` sends the whole list; the
 renames round-trip in the save part; `AvatarDataNotify` lists them.
 
 ### Info and notifies (`info.rs`)
@@ -1915,3 +1918,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `cargo fmt --all --check` and workspace clippy with `-D warnings` pass; tests of resources (with
   the 7.2 pack), player-core, player-quest, feature-activity and game with all features pass, the
   save schema lock tests among them.
+- [11-23-2026] (07:45:48) Integration L review fix on `fix/game-integration-l-review`:
+  `rename_by_quest` only stores, and `notify_renames` sends `AvatarRenameInfoNotify`, so 059 can
+  move the quest first as official. Tests seen failing on `todo!()` stubs first; fmt, workspace
+  clippy and the resources, feature-shop, player-core, player-quest, feature-activity and game (all
+  features) tests pass.

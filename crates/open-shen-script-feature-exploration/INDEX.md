@@ -67,11 +67,13 @@ records, `StopFishing`, and the death zone and regional play functions.
   region some region search play searches, -1 otherwise or without the owner; no play is ever
   open (079), so nothing is added. A search add then sends the world official's
   `RegionSearchNotify` with no plays; a recycle add sends nothing. No 7.2 group calls them.
-- `src/regional_play.rs`: `GetDeathZoneStatus`, `ChangeDeathZone`, `GetRegionalPlayVarValue`,
-  `SetRegionalPlayVarValue`, `AddRegionalPlayVarValue` and `SetDarkPressureLevel`, answering
-  official's values for an empty death zone and regional play config (both server-only, 079):
-  -1, except 0.0 for `GetRegionalPlayVarValue` and 0 for a `ChangeDeathZone` on a nonzero id
-  whose param is nil or no table, or has no `is_open`. Nothing is sent.
+- `src/regional_play.rs`: `GetDeathZoneStatus` and `ChangeDeathZone` on the owner's death zone
+  map (feature-exploration's `death_zone`, over the optional `Server/ConfigDeathZone.json`; id 0
+  is the frame's group's zone): the status 1 or 0, a changed zone sending the world
+  `DeathZoneInfoNotify` and raising `EVENT_DEATH_ZONE_STATUS_CHANGE` on the zone's active groups,
+  -1 for a zone the config or map lacks. `GetRegionalPlayVarValue`, `SetRegionalPlayVarValue`,
+  `AddRegionalPlayVarValue` and `SetDarkPressureLevel` answer official's values for an empty
+  regional play config (server-only, 079): -1, except 0.0 for `GetRegionalPlayVarValue`.
   - [ ] **In-game:** `tp -644 135 3750 3` (scene 3, group 133301142,
     `V3_0/DeathFieldStandard`); the group loads in its empty suite 3 (its monsters wait on quest
     7303510) and no Lua error follows. Under `RUST_LOG=open_shen_script=debug` the log shows the
@@ -85,6 +87,11 @@ records, `StopFishing`, and the death zone and regional play functions.
     302004 appears (suite 4). Leave the group's range and come back (or relog): its group load
     (play phase 3) logs `ChangeDeathZone` refused again and refreshes it to suite 3. No
     `DeathZoneInfoNotify` is sent: note whether the client lifts the erosion around the core.
+  - [ ] **In-game:** on a pack whose `Server/ConfigDeathZone.json` has a zone, open by default,
+    whose `groupList` holds 133301302, run the `V3_0/DeathFieldPlay` check above; using the core
+    302005 now sends `DeathZoneInfoNotify` with that zone closed and the server log shows no
+    refused `ChangeDeathZone`. Note whether the client lifts the erosion around the core, and that
+    the zone stays closed after a relog.
   - [ ] **In-game:** blocked: group 177007001 (scene 7, `dynamic_load`) is registered by a
     server-only exec of quest 4004714 under activity 2011. Once it loads, `tp 373 302 312 7` and
     walk into region 1008; `AddRegionalPlayVarValue` answers -1 and template reminder 155 still
@@ -95,5 +102,6 @@ records, `StopFishing`, and the death zone and regional play functions.
   one group link bundle's), 9 (a gather clue group), 10 (a final group, and a second bundle's)
   and 11 (a clue group whose clue monster fails to spawn), a blossom refresh, camp and chest,
   hunting group, clue and bounty rows, four Aranara rows, one region search play and its search,
+  two death zones (one over groups 7 and 8, group 7 recording the status change event),
   the owner's records set by each test,
   the `Record` probe.
