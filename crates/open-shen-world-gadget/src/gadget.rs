@@ -48,6 +48,7 @@ use crate::platform::{
 };
 use crate::reward::GeneralReward;
 use crate::trifle::Trifle;
+use crate::vehicle::Vehicle;
 use crate::view::View;
 use crate::worktop::Worktop;
 
@@ -351,6 +352,9 @@ fn insert_kind(
         GadgetType::ViewPoint if script.and_then(|script| script.interact_id).is_none() => {
             world.entity_mut(entity).insert(View);
         }
+        GadgetType::Vehicle => {
+            world.entity_mut(entity).insert(Vehicle::default());
+        }
         _ => {}
     }
 }
@@ -542,6 +546,10 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
             opened_statue_uid_list: opened,
             ..StatueGadgetInfo::default()
         }))
+    } else if let Some(vehicle) = world.get::<Vehicle>(entity) {
+        Some(scene_gadget_info::Content::VehicleInfo(
+            crate::vehicle::info(world, vehicle),
+        ))
     } else {
         world.get::<Worktop>(entity).map(|worktop| {
             scene_gadget_info::Content::Worktop(WorktopInfo {
