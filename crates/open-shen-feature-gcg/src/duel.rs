@@ -27,6 +27,7 @@ use crate::model::{
     BusinessType, GameId, GcgActiveDuel, GcgChallenges, GcgDeck, GcgDeckSystem, GcgDuelLink,
     GcgProgress, GcgTavern, LinkState, StartRequest,
 };
+use crate::watchers;
 
 /// The first `CONST_VALUE_GCG_DUNGEON_ID` entry, which 3.4 loaded for every duel.
 pub const DUEL_DUNGEON: DungeonId = DungeonId(2162);
@@ -524,6 +525,7 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
     if ends_active {
         end_duel(world, player, uid, settle, &result, &rewarded);
     }
+    watchers::report_settle(world, player, settle);
 }
 
 /// Official `onOfflineOpExec` for the active duel: the duel ends and the client is told.
@@ -585,6 +587,9 @@ fn gain_proficiency(
             owned.proficiency += 1;
             gained.push((card.0, owned.proficiency));
         }
+    }
+    if !gained.is_empty() {
+        watchers::report_proficiency(world, player);
     }
     for (card_id, proficiency) in gained {
         let notify = GCGDSCardProficiencyNotify {

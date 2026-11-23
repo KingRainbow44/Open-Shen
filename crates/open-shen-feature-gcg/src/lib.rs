@@ -12,6 +12,7 @@ pub mod progress;
 pub mod proto;
 #[cfg(test)]
 mod testing;
+mod watchers;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::{CondKind, register_cond};
@@ -38,6 +39,7 @@ pub const PLUGIN: Plugin = Plugin {
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
+    r.add(open_shen_player_watcher::PLUGIN);
     r.persist(persist::DECK_SYSTEM);
     r.persist(persist::PROGRESS);
     r.persist(persist::CHALLENGES);
@@ -66,6 +68,7 @@ fn build(r: &mut Registrar) {
 fn init(world: &mut World, init: &WorldInit) {
     items::claim(world, init);
     register_cond(world, CondKind::GcgLevel, progress::level_cond);
+    watchers::install_refreshes(world);
 }
 
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
@@ -84,7 +87,9 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::OpenStateChanged { id, value }
             if *id == DECK_SYSTEM_OPEN_STATE && *value != 0 =>
         {
-            open_if_due(world, event.player);
+            if open_if_due(world, event.player) {
+                watchers::report_cards_added(world, event.player);
+            }
             unlock_slots(world, event.player);
             send_deck_data(world, event.player, event.uid);
         }
