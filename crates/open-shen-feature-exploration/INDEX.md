@@ -102,7 +102,7 @@ list).
   `monster_listing`, the tracked enemy and `retrack`, `PlayerInvestigationAllInfoNotify` (rank
   2200), the take reward requests.
   - [x] **In-game:** open the handbook's Experience tab; the chapters and their targets show.
-  - [ ] **In-game:** in the handbook's Experience tab, a met target can be claimed.
+  - [x] **In-game:** in the handbook's Experience tab, a met target can be claimed.
 - `src/lib.rs`: `PLUGIN` (`feature-exploration`), `CityId` and the burst ranks.
 - `src/offering.rs`: `Offerings` (official `PlayerOfferingComp`), `PlayerOfferingReq`,
   `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `PlayerOfferingDataNotify` (rank 4400),

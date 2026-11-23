@@ -22,7 +22,7 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
   - [ ] **In-game:** talk to a placed companion, relog; the talk stays finished.
 - `src/enter.rs`: `EnterHome`, `EnterTarget`, `TryEnterHomeReq`'s player-side checks; a refusal
   is answered here, anything else is the game's.
-  - [ ] **In-game:** before choosing a realm, place the pot and press F; the realm choice page
+  - [x] **In-game:** before choosing a realm, place the pot and press F; the realm choice page
     opens and the client sends no `TryEnterHomeReq`.
 - `src/lib.rs`: `PLUGIN`, the open state ids, the login burst (comp info at `RANK_HOME`, the
   rest at `RANK_HOME_DATA`), the player event router.
@@ -56,7 +56,7 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
 - `src/unlock.rs`: `HomeUnlock`, the first realm choice, the unlock item ops, seen realms, the
   friend option and the comp info, formula, suite and bgm notifies; `unlock_module` (official
   `unlockModule`) makes a module the first realm, creating the home, when none is chosen.
-  - [ ] **In-game:** finish the Serenitea Pot unlock, place the pot and press F; the realm
+  - [x] **In-game:** finish the Serenitea Pot unlock, place the pot and press F; the realm
     choice page opens; pick a realm; the page closes and you load into that realm.
   - [ ] **In-game:** use a furnishing blueprint; the item is consumed and the furnishing shows
     as craftable at the craft screen.
@@ -64,7 +64,7 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
   realm currency, companion talks, rewards and companionship exp, the arrangement watchers and
   the companions shown after a save, `install_refreshes` for the arrangement watchers' recount
   on add, and `self_home_entered` and `home_room_entered` for 032).
-  - [ ] **In-game:** enter your own realm from the pot; achievement 81049
+  - [x] **In-game:** enter your own realm from the pot; achievement 81049
     (`ENTER_SELF_HOME`) completes.
   - [ ] **In-game:** place a companion in the realm and save; achievement 81079
     (`HOME_AVATAR_IN_COUNT`) completes.

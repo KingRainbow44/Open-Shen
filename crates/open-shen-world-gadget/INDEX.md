@@ -571,7 +571,7 @@ monster weapons and the monster death pipeline.
     it, and a co-op guest sees the avatar seated.
   - [ ] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
     the new one stays.
-  - [ ] **In-game:** on an account without achievement 81075, sail a Waverider for over three
+  - [x] **In-game:** on an account without achievement 81075, sail a Waverider for over three
     minutes, log out while seated and log back in; 81075 has completed.
   - [ ] **In-game:** in co-op, the guest summons and boards a Waverider, then leaves the world; the
     host sees the boat disappear.

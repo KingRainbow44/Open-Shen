@@ -88,7 +88,7 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
     with the new mark and can be forged.
   - [ ] **In-game:** use a combine formula item (for example 221001), then open the crafting
     bench; the new combine shows with the new mark and can be crafted.
-  - [ ] **In-game:** run `give 109440 1` and use it; recipe 2009 is learned, achievement 81044
+  - [x] **In-game:** run `give 109440 1` and use it; recipe 2009 is learned, achievement 81044
     (`UNLOCK_SPECIFIC_RECIPE_OR` 2009) completes and the count of achievement 80008
     (`UNLOCK_RECIPE`) rises by one.
 - `src/watchers.rs`: The official 3.4 craft watcher reports (`DO_COOK`, `SKILLED_AT_RECIPE`,
