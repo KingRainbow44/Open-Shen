@@ -9,6 +9,7 @@ use open_shen_feature_tower::mirror::{AvatarState, OverworldAvatars};
 use open_shen_feature_tower::progress::{
     self, EnterTowerLevel, SelectTowerBuff, SurrenderTowerLevel, TowerProgress, on_enter_failed,
 };
+use open_shen_feature_tower::record::{FightPair, FightStatistic};
 use open_shen_feature_tower::settle::{LevelOutcome, TowerSettle, on_dungeon_settled};
 use open_shen_player_core::avatar;
 use open_shen_player_core::team::lock;
@@ -16,9 +17,10 @@ use open_shen_proto::game::dungeon_settle_notify::Detail;
 use open_shen_proto::game::{PropChangeReason, TowerEnterLevelReq, TowerEnterLevelRsp};
 use open_shen_resources::TowerTables;
 use open_shen_types::{Guid, LifeState, PointId, Retcode, SceneId, Uid};
+use open_shen_world_ability::set_allow_use_skill;
 use open_shen_world_combat::{
-    BuffId, DieInfo, EnergyGain, FightProps, HpReason, Life, ReviveHp, add_energy, revive,
-    set_hp_ratio, set_life_state,
+    BuffId, DieInfo, DungeonFightStatistic, EnergyGain, FightProps, HpReason, Life, ReviveHp,
+    add_energy, revive, set_hp_ratio, set_life_state,
 };
 use open_shen_world_dungeon::{
     DungeonLeft, DungeonOutcome, DungeonSettled, StarCond, TowerEnterFailed, TowerLevelPlan,
@@ -255,14 +257,15 @@ fn tower_team_set_up(world: &mut World, set_up: &TowerTeamSetUp) {
     let fielded = lock::locked_guids(world, player) == Some(set_up.guids.as_slice());
     if fielded || !lock_team(world, player, set_up.uid, &set_up.guids) {
         tower::keep_team(world, player);
-        return;
-    }
-    if let Err(error) = tower::field_team(world, player) {
+    } else if let Err(error) = tower::field_team(world, player) {
         warn!(
             "{} takes the next tower team where they stand: {error}",
             set_up.uid
         );
     }
+
+    // Official `forceSetUpTowerTeam`; the level's script calls `SetIsAllowUseSkill(1)` later.
+    set_allow_use_skill(world, player, false);
 }
 
 fn select_tower_buff(world: &mut World, intent: SelectTowerBuff) {
@@ -336,6 +339,25 @@ fn tower_settle(
         outcome,
         stars: StarMask(bits),
         avatars,
+        hurt: tower.hurt,
+        hurt_gadgets: tower.hurt_gadgets.clone(),
+        fight: level_fight(&tower.fight),
+    }
+}
+
+/// 050's statistic as 070 keeps it: damage taken truncated per avatar, as official.
+fn level_fight(fight: &DungeonFightStatistic) -> FightStatistic {
+    let (avatar, value) = fight.highest_hit;
+    let damage_taken = fight.damage_taken.iter();
+    FightStatistic {
+        kills: fight.kills.clone(),
+        highest_hit: FightPair { avatar, value },
+        damage_taken: damage_taken
+            .map(|(&avatar, &damage)| (avatar, damage as u32))
+            .collect(),
+        normal_skills: fight.normal_skills.clone(),
+        bursts: fight.bursts.clone(),
+        ..FightStatistic::default()
     }
 }
 
@@ -356,9 +378,11 @@ pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Opti
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use open_shen_feature_tower::{TowerBuffId, TowerFloorId};
     use open_shen_resources::{Table, TowerBuffRow, TowerCond, TowerLevelRow};
-    use open_shen_types::DungeonId;
+    use open_shen_types::{AvatarId, DungeonId, GadgetId};
     use open_shen_world_dungeon::FailReason;
     use open_shen_world_group::challenge::ChallengeIndex;
 
@@ -425,6 +449,9 @@ mod tests {
             uid: Uid(1),
             attempt: 3,
             finished_conds: vec![1, 3],
+            hurt: true,
+            hurt_gadgets: BTreeSet::from([GadgetId(70350035)]),
+            fight: DungeonFightStatistic::default(),
         };
 
         let passed = tower_settle(DungeonOutcome::Success, &outcome, BTreeMap::new());
@@ -437,5 +464,35 @@ mod tests {
         assert_eq!(passed.stars, StarMask(0b101));
         assert_eq!((passed.attempt, passed.outcome), (3, LevelOutcome::Success));
         assert_eq!(failed.outcome, LevelOutcome::Fail);
+        assert!(passed.hurt);
+        assert_eq!(passed.hurt_gadgets, outcome.hurt_gadgets);
+    }
+
+    #[test]
+    fn the_level_fight_truncates_the_damage_taken_per_avatar() {
+        let keqing = AvatarId(10000042);
+        let bennett = AvatarId(10000032);
+        let fight = DungeonFightStatistic {
+            kills: BTreeMap::from([(keqing, 4)]),
+            highest_hit: (bennett, 9_120),
+            damage_taken: BTreeMap::from([(keqing, 120.9), (bennett, 80.2)]),
+            normal_skills: BTreeMap::from([(keqing, 3)]),
+            bursts: BTreeMap::from([(bennett, 1)]),
+        };
+
+        let level = level_fight(&fight);
+
+        let expected = FightStatistic {
+            kills: BTreeMap::from([(keqing, 4)]),
+            highest_hit: FightPair {
+                avatar: bennett,
+                value: 9_120,
+            },
+            damage_taken: BTreeMap::from([(keqing, 120), (bennett, 80)]),
+            normal_skills: BTreeMap::from([(keqing, 3)]),
+            bursts: BTreeMap::from([(bennett, 1)]),
+            ..FightStatistic::default()
+        };
+        assert_eq!(level, expected);
     }
 }
