@@ -15,7 +15,7 @@ use open_shen_feature_exploration::group_link::{self, GroupLinkReads};
 use open_shen_feature_exploration::groups::GroupRequest;
 use open_shen_feature_exploration::hunting::{self, HuntingReads, OngoingHunt};
 use open_shen_feature_exploration::investigation::{self, MonsterListing, TrackedMonster};
-use open_shen_feature_exploration::{CityId, aranara, city, explore, request, routine};
+use open_shen_feature_exploration::{CityId, aranara, city, death_zone, explore, request, routine};
 use open_shen_lua::{GroupScript, ScriptEvent};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{ActionReason, flush_item_notifies, grant_with_stack_limit};
@@ -87,6 +87,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(bundle_reward_drop);
     r.on_event(player_joined_world);
     r.on_event(owner_scene_init_finished);
+    r.on_event(death_zones_on_scene_init_finished);
     r.on_event(monster_died);
     r.on_event(world_gathered);
     r.on_event(challenge_finished);
@@ -276,6 +277,19 @@ fn player_joined_world(world: &mut World, event: &PlayerJoinedWorld) {
     }
 
     let notify = group_link::world_notify(world, host);
+    send(world, Recipient::Player(event.uid), notify);
+    let zones = death_zone::world_notify(world, host);
+    send(world, Recipient::Player(event.uid), zones);
+}
+
+/// Official `PlayerRegionalPlayComp::onEnterScene`: each scene entry hears the owner's zones.
+fn death_zones_on_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
+    let owner = world.resource::<WorldOwner>().uid;
+    let Some(host) = world.resource::<PlayerIndex>().get(owner) else {
+        return;
+    };
+
+    let notify = death_zone::world_notify(world, host);
     send(world, Recipient::Player(event.uid), notify);
 }
 
@@ -1087,10 +1101,12 @@ mod tests {
 
     use open_shen_ecs::persist::WorldRole;
     use open_shen_ecs::world::WorldInit;
+    use open_shen_feature_exploration::death_zone::DeathZones;
     use open_shen_feature_exploration::group_link::{GroupLinks, LinkedBundle};
     use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
     use open_shen_proto::game::{
-        GroupLinkAllNotify, WorldAllRoutineTypeNotify, WorldOwnerBlossomBriefInfoNotify,
+        DeathZoneInfoNotify, GroupLinkAllNotify, WorldAllRoutineTypeNotify,
+        WorldOwnerBlossomBriefInfoNotify,
     };
     use open_shen_resources::{
         AbilityTables, AvatarTables, CityRow, DropTables, ExplorationTables, GadgetRow,
@@ -1646,6 +1662,37 @@ suites = {
         let second = sent.get(1).unwrap();
         assert_eq!(second.to, Recipient::Player(GUEST));
         assert!(WorldOwnerBlossomBriefInfoNotify::try_from(second.packet.clone()).is_ok());
+    }
+
+    #[test]
+    fn a_guest_hears_the_owners_death_zones_on_joining_and_on_each_scene_init() {
+        let mut harness = Harness::new();
+        let zones = DeathZones(BTreeMap::from([(330101, false)]));
+        harness.world.entity_mut(harness.owner).insert(zones);
+
+        let joined = harness.join_guest();
+        let finished = SceneInitFinished {
+            uid: GUEST,
+            scene_id: BIG_WORLD,
+        };
+        death_zones_on_scene_init_finished(&mut harness.world, &finished);
+        let entered = harness.world.resource_mut::<Outbox>().take();
+
+        for sent in [joined, entered] {
+            let (to, notify) = sent
+                .into_iter()
+                .find_map(|sent| {
+                    let notify = DeathZoneInfoNotify::try_from(sent.packet).ok()?;
+                    Some((sent.to, notify))
+                })
+                .unwrap();
+            let zone = &notify.death_zone_info_list[..];
+            assert_eq!(to, Recipient::Player(GUEST));
+            assert_eq!(
+                (zone.len(), zone[0].id, zone[0].is_open),
+                (1, 330101, false)
+            );
+        }
     }
 
     #[test]

@@ -199,8 +199,9 @@ and info hooks, and the moderation callout.
   `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`; the
   `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
   unregistering the settled activity's group link bundles; `PlayerJoinedWorld` sends the guest
-  the host's `WorldAllRoutineTypeNotify`, `WorldOwnerBlossomBriefInfoNotify` and
-  `GroupLinkAllNotify`, the owner's first `SceneInitFinished` the first two; `HuntingReads` (the
+  the host's `WorldAllRoutineTypeNotify`, `WorldOwnerBlossomBriefInfoNotify`,
+  `GroupLinkAllNotify` and `DeathZoneInfoNotify`, the owner's first `SceneInitFinished` the first
+  two, and every `SceneInitFinished` the owner's `DeathZoneInfoNotify`; `HuntingReads` (the
   game hour from the world clock, the climate from `PlayerWeather`) and the hunting and routine
   feeds from `MonsterDied`, `Gathered`, `ChallengeFinished` and quest gadget `GadgetInteracted`
   (`finishes_clue`). `DropBundleReward` lands a reward the bag refused as official
@@ -223,6 +224,10 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** with bundle 20160112 registered on the host (see `console/INDEX.md`'s
     `grouplink`), have a second account join the host's world in co-op; the guest's map shows
     the camp mark near `tp 2031 230 -686 3` (scene 3) before the bundle changes.
+  - [ ] **In-game:** on a pack with a `Server/ConfigDeathZone.json`, close one of its zones
+    through its group's `ChangeDeathZone` on the host, then have a second account join in co-op;
+    the guest gets the host's `DeathZoneInfoNotify` with that zone closed on joining and on each
+    scene entry.
   - [ ] **In-game:** with bundle 20160112 registered (see `console/INDEX.md`'s `grouplink`), run
     `open-shen-cli activity calendar remove activity 2016001`; the camp's map mark near
     `tp 2031 230 -686 3` goes away.
