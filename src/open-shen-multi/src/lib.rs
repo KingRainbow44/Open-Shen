@@ -22,9 +22,13 @@ mod status;
 use std::num::NonZeroU16;
 
 use open_shen_resources::{Area, LoadError, ResourcePack};
+use open_shen_transport::catalogue::sdk;
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::Endpoint;
-use open_shen_transport::{Broker, BrokerError, LoadReport, Presence, PresenceEvent, Scope};
+use open_shen_transport::{
+    Broker, BrokerError, ClockOffset, Delivery, LoadReport, Presence, PresenceEvent, Scope,
+    follow_clock,
+};
 use tokio::sync::{mpsc, watch};
 use tokio::task::{JoinError, JoinSet};
 use tokio_util::sync::CancellationToken;
@@ -129,37 +133,39 @@ async fn serve(
     for &(service, partition) in assignments {
         service::serve_alive(broker, service, partition, &mut tasks).await?;
     }
+    let clock = follow_region_clock(broker, stop).await?;
     let mail: Vec<Partition> = assignments
         .iter()
         .filter(|&&(service, _)| service == MultiService::Mail)
         .map(|&(_, partition)| partition)
         .collect();
-    mail::start(broker, config, limits.mail, &mail, &mut tasks).await?;
+    mail::start(broker, config, limits.mail, &clock, &mail, &mut tasks).await?;
     let social: Vec<Partition> = assignments
         .iter()
         .filter(|&&(service, _)| service == MultiService::Social)
         .map(|&(_, partition)| partition)
         .collect();
-    social::start(broker, config, limits.social, &social, &mut tasks).await?;
+    social::start(broker, config, limits.social, &clock, &social, &mut tasks).await?;
     let offline = served_by(assignments, MultiService::Offline);
     offline::start(broker, config, &offline, &mut tasks).await?;
     if assignments.contains(&(MultiService::Activity, PartitionMap::REGION)) {
         activity::start(broker, config, limits.banners.clone(), &mut tasks).await?;
     }
     if assignments.contains(&(MultiService::Blueprint, PartitionMap::REGION)) {
-        blueprint::start(broker, config, &mut tasks).await?;
+        blueprint::start(broker, config, &clock, &mut tasks).await?;
     }
     let gcg = served_by(assignments, MultiService::Gcg);
     let gcg_offline = if gcg.is_empty() {
         None
     } else {
-        Some(gcg::start(broker, config, &gcg, &mut tasks).await?)
+        Some(gcg::start(broker, config, &clock, &gcg, &mut tasks).await?)
     };
     let match_sizes = &limits.match_sizes;
     start_players_actors(
         broker,
         config,
         match_sizes,
+        &clock,
         assignments,
         gcg_offline,
         &mut tasks,
@@ -192,6 +198,20 @@ async fn serve(
     followed
 }
 
+/// The game's own clock offset, so the times multi stamps match what the client is told.
+async fn follow_region_clock(
+    broker: &Broker,
+    stop: &CancellationToken,
+) -> Result<ClockOffset, BrokerError> {
+    let clock = ClockOffset::default();
+    let changes = broker.topic(&sdk::SETTING_CHANGED);
+    let changes = broker.subscribe(&changes, Delivery::Fanout).await?;
+    let follow = follow_clock(broker.clone(), clock.clone(), changes, stop.clone());
+    tokio::spawn(follow);
+
+    Ok(clock)
+}
+
 /// `"mail,social"`: the services this process runs, in config order.
 fn services_endpoint(assignments: &[(MultiService, Partition)]) -> Endpoint {
     let mut labels: Vec<&str> = Vec::new();
@@ -213,6 +233,7 @@ async fn start_players_actors(
     broker: &Broker,
     config: &MultiConfig,
     match_sizes: &MatchSizes,
+    clock: &ClockOffset,
     assignments: &[(MultiService, Partition)],
     gcg_offline: Option<mpsc::Sender<Vec<Offline>>>,
     tasks: &mut JoinSet<(MultiService, Partition)>,
@@ -229,7 +250,7 @@ async fn start_players_actors(
     }
     if assignments.contains(&(MultiService::Match, PartitionMap::REGION)) {
         let players = match_sizes.clone();
-        sinks.push(matching::start(broker, config, players, tasks).await?);
+        sinks.push(matching::start(broker, config, players, clock, tasks).await?);
         first = first.or(Some(MultiService::Match));
     }
 
@@ -338,9 +359,18 @@ mod tests {
             (MultiService::Match, PartitionMap::REGION),
         ];
         let players = MatchSizes::default();
-        start_players_actors(&multi_broker, &config, &players, &both, None, &mut tasks)
-            .await
-            .unwrap();
+        let clock = ClockOffset::default();
+        start_players_actors(
+            &multi_broker,
+            &config,
+            &players,
+            &clock,
+            &both,
+            None,
+            &mut tasks,
+        )
+        .await
+        .unwrap();
         let game = broker(&bus, ServiceKind::Game, 4);
         let results = game.topic_to(&game::MATCH_RESULT, ServerId::new(4).unwrap());
         let mut results = game.subscribe(&results, Delivery::Fanout).await.unwrap();

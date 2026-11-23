@@ -15,8 +15,8 @@ use open_shen_transport::proto::{
     GcgBackToDuelReq, GcgBackToDuelRsp, GcgGiveUpReq, GcgGiveUpRsp, GcgInitFinishNotify,
     GcgOperateNotify, GcgPushNotify, GcgSettle, OfflineOp, OfflineOpNotify, offline_op,
 };
-use open_shen_transport::{Broker, Context, ServerId};
-use open_shen_types::{Retcode, Uid, UnixMillis};
+use open_shen_transport::{Broker, ClockOffset, Context, ServerId};
+use open_shen_types::{Retcode, Uid};
 use tokio::task::JoinSet;
 use tracing::{debug, error, warn};
 
@@ -48,6 +48,7 @@ pub(super) struct Shared {
     pub(super) partitions: PartitionMap,
     /// A uid in a room that is not finished, across every shard of the process.
     pub(super) seated: Mutex<HashMap<Uid, DuelId>>,
+    pub(super) clock: ClockOffset,
 }
 
 impl Shared {
@@ -245,7 +246,7 @@ impl Shard {
             business: request.business_type,
             game_id: planned.game_id,
             seats: planned.shows,
-            epoch_ms: UnixMillis::now().0,
+            epoch_ms: shared.clock.now().0,
         };
         let new = NewRoom {
             id,
@@ -413,7 +414,7 @@ impl Shard {
                 bin,
                 &shared.catalog,
                 |setup| shared.times_for(setup),
-                UnixMillis::now().0,
+                shared.clock.now().0,
                 now(),
             );
             let mut writes = Writes {

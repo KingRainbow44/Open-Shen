@@ -13,7 +13,7 @@ use open_shen_transport::proto::{
     AddMatchUnitReq, AddMatchUnitRsp, ConfirmMatchReq, ConfirmMatchRsp, MatchMemberNotify,
     RemoveMatchUnitReq, RemoveMatchUnitRsp, SyncMatchUnitReq, SyncMatchUnitRsp,
 };
-use open_shen_transport::{Broker, BrokerError, FailStatus, Sender, ServerId};
+use open_shen_transport::{Broker, BrokerError, ClockOffset, FailStatus, Sender, ServerId};
 use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio::task::JoinSet;
 use tracing::debug;
@@ -57,6 +57,7 @@ pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,
     match_sizes: MatchSizes,
+    clock: &ClockOffset,
     tasks: &mut Tasks,
 ) -> Result<mpsc::Sender<Vec<Offline>>, BrokerError> {
     let (commands, inbox) = mpsc::channel(QUEUE);
@@ -154,6 +155,7 @@ pub(crate) async fn start(
         config.r#match.clone(),
         match_sizes,
         partitions,
+        clock.clone(),
     );
     tasks.spawn(async move {
         serve(service, inbox, offline_inbox).await;
@@ -252,6 +254,7 @@ mod tests {
             &multi,
             &MultiConfig::default(),
             MatchSizes::default(),
+            &ClockOffset::default(),
             &mut tasks,
         )
         .await

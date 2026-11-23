@@ -9,8 +9,8 @@ use open_shen_transport::proto::{
     PlayerExistsRsp, SaveMultiBlobRsp, SaveResult,
 };
 use open_shen_transport::{
-    Broker, BrokerConfig, Delivery, FailStatus, Identity, InProcessBus, Incarnation, QueueGroup,
-    Region, Request, Scope, Sender, ServerId, ServiceKind,
+    Broker, BrokerConfig, ClockOffset, Delivery, FailStatus, Identity, InProcessBus, Incarnation,
+    QueueGroup, Region, Request, Scope, Sender, ServerId, ServiceKind,
 };
 use tokio::task::JoinSet;
 
@@ -82,6 +82,7 @@ impl Fixture {
             broker(&bus, ServiceKind::Multi, 1),
             &MultiConfig::default(),
             MailCaps::OFFICIAL,
+            ClockOffset::default(),
         );
 
         Self {
