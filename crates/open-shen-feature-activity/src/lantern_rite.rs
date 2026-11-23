@@ -88,7 +88,7 @@ fn open_and_send(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official opens a stage by a server-only exec (079); here once its `unlockCondId` cond holds.
+/// Official opens a stage by a server-only exec; here once its `unlockCondId` cond holds.
 fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     let Some(mut detail) = read_detail::<LanternRiteDetailBin>(world, player, activity) else {
         return false;
