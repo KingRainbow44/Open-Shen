@@ -27,7 +27,7 @@ admin.
   every schedule offers each tier's plan, the schedule row's `levelRewardIndexId` until one is
   chosen, or a `Server/BattlePassRewardPlan.json` row's options and plan (both notifies'
   `battle_pass_plan`), claims following that row's plans until one is chosen.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
     level page; the reward track shows each level's rewards with a grade label instead of the
     `00 Grade` placeholder, the mission tab opens, and close and Escape still work.
   - [x] **In-game:** open the Battle Pass, close it and open it again; the second time skips the
@@ -71,9 +71,9 @@ admin.
   schedule whether the pass changed or not, any other calendar only a changed pass; a
   closed season leaves the pass alone, cross watchers restart weekly, missions are watchers re-added on
   spawn, and the reminder mail.
-  - [ ] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
+  - [x] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
     opens without a relog and lists its missions.
-  - [ ] **In-game:** with a `battle-pass` entry set, remove it through admin while logged in; the
+  - [x] **In-game:** with a `battle-pass` entry set, remove it through admin while logged in; the
     pass leaves the Paimon menu without a relog. Set the same entry again; it comes back without a
     relog and the gate trace shows `BattlePassCurScheduleUpdateNotify` with `have_cur_schedule`.
   - [ ] **In-game:** with a `battle-pass` entry set, restart the server and log in from the title
@@ -95,14 +95,14 @@ admin.
   system, `FEATURE_CLOSED`) and `TakeResinCardDailyRewardReq`.
   - [x] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD
     prices, and the Recommended tab lists its products.
-  - [ ] **In-game:** with `sdk.pack_path` set, open the crystal top-up page; the products show
+  - [x] **In-game:** with `sdk.pack_path` set, open the crystal top-up page; the products show
     with prices, and choosing one shows a refusal without charging or hanging (seen with `FAIL`
     instead of `FEATURE_CLOSED`: a click selects the pack and nothing else happens).
   - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive,
     and after the next daily reset the daily primogems arrive with the card notice.
-  - [ ] **In-game:** run `recharge card 101 @<uid>` on the console; 300 Genesis Crystals arrive
+  - [x] **In-game:** run `recharge card 101 @<uid>` on the console; 300 Genesis Crystals arrive
     with the card, and the shop's Welkin page shows its days left.
-  - [ ] **In-game:** run `recharge mcoin 6 @<uid>` twice on the console; the Genesis Crystals go
+  - [x] **In-game:** run `recharge mcoin 6 @<uid>` twice on the console; the Genesis Crystals go
     up by 12960, then by 8080, and the reopened Crystal Top-Up tab no longer shows the 6480
     pack's first-purchase bonus.
   - [x] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals
