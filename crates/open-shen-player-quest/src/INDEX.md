@@ -280,10 +280,15 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `handler.rs`: `ACTIVITY`, `CRAFT`, `EXPLORATION` and `TOWER` (the plugin names their handlers
   need), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
   each kind's needs and provenance) and the sorted table lookup.
-- `handlers.rs`: `AddQuestContentProgressReq`, plot types only.
+- `handlers.rs`: `AddQuestContentProgressReq`, plot types only; `GetParentQuestVideoKeyReq`
+  (official `getVideoKeyByParentQuestId`: a running parent's key, 0 when its main has none, -1
+  for a parent not running or a main without a row).
   - [ ] **In-game:** in quest 383, reach step 38303 in scene 3 and click the Holy Lyre repair
     page's button once; the page plays its repair, shows its complete button and sends no second
     `AddQuestContentProgressReq`.
+  - [ ] **In-game:** blocked until the 7.2 cmd id of `GetParentQuestVideoKeyReq` is mapped: on a
+    pack whose `Server/QuestVideoKey.json` holds the key of a running main quest's encrypted
+    cutscene, play up to that cutscene; it plays instead of being skipped or hanging.
 - `inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
   `defaultUnlock` words on the parent's first accept, `interpret`, `associate` (7.2's associate
   list, the linked partner kept and sent as `associate_word_id`), `submit` (the word's conclusion,
@@ -347,7 +352,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** in main 381, enter Hidden Tears (dungeon 10, scene 3 point 40) and quit it
     alone from the pause menu; 38103 fails inside, 381 rolls back to 38101 before the loading
     screen, and back at the ruins 38101's scene plays again and 38102 follows.
-- `notify.rs`: `quest_proto`, `parent_proto` (with its time vars and accept time), the `Refreshing` marker that silences every quest
+- `notify.rs`: `quest_proto`, `parent_proto` (with its time vars, accept time and, while it runs, its video key), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
   `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters, the tribal chapter list).
