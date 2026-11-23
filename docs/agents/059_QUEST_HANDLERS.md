@@ -1899,3 +1899,36 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   where 38003's request spawns the chest and opening it puts the tear straight in the bag (the
   existing drop path; its other two items land as trifles), finishing 38003 at player level 10.
   The room scene `MISS` of quest gadgets (379's lyre) is fixed in 040's room sight, same branch.
+- [11-22-2026] (21:55:00) The Holy Lyre repair page (`RepairSkyHarpPage`, steps 37903 and 38303)
+  freezing after the first click, investigated on `fix/player-quest-lyre-repair-page`. Blocked on
+  a runtime check; no code changed. Static reading of the 7.2 client's page context (virtual
+  addresses at image base 0x140000000), checked against the same class in the 7.0 build:
+  - A dialog interaction opens the page with a numeric string parameter, the step's quest id
+    (constructor 0x14D38EC30, called only from the interaction handler). The page registers one
+    packet, `QuestListUpdateNotify` (24303), and reads no response, item, gadget or var notify.
+  - The repair button (0x14D38ECA0, also the gamepad confirm in 0x14D38F5B0) sends
+    `AddQuestContentProgressReq` with `FINISH_PLOT` and the step's own finish cond param: 37903,
+    and 0 for 38303, whose 7.2 cond param is 0. It sends again on every click until the page
+    closes.
+  - The quest list handler (0x14D38E960) calls the finish handler (0x14D38EA60) when an entry has
+    `quest_id` equal to the page's id (context +0x234) and `state` 3. The finish handler sets the
+    result text and fires the animator's `REPAIR_1` or `REPAIR_2` by harp level (+0x230, the index
+    of the cond param in a client config list, 0 when absent), which brings up the complete
+    button; escape closes the page only while that button shows.
+  - The server's packets meet that: at 00:51:13 UTC (37903) and 01:32:38 UTC (38303) it sent
+    `QuestListUpdateNotify` with the step at state 3, one quest per notify, then
+    `AddQuestContentProgressRsp`, as official 3.4 `Quest::notifyQuest` and
+    `QuestHandler::onAddQuestContentProgressReq` do. The repeated requests show the button stayed
+    live, so the finish handler never ran or its trigger did nothing.
+  - The room `MISS` of 37902's lyre gadget is not the cause: the page reads no entity, the build
+    behind both captures predates 040's lobby room fix, and 38303 runs in scene 3, which has no
+    rooms, and stuck the same way. The earlier check that the page getters saw no calls proves
+    nothing, since the handlers read the page's fields directly.
+  - Runtime check needed, on the 7.2 client at the 37903 or 38303 page before the first click:
+    trace 0x14D38F070 (the page's packet entry), 0x14D38E960 and 0x14D38EA60; read the context's
+    uint at +0x234 and +0x230; read the client hotfix redirect bytes 0x1457E554C, 0x1457E554D,
+    0x1457E5550 and 0x1457E5553 (non-zero means a patch replaced that method). Then click once.
+    No hit on 0x14D38F070: the notify never reaches the page, so check that its handled packet
+    set holds 24303 and that it is the active context. A hit on 0x14D38E960 with no finish:
+    compare +0x234 with the notify's quest id. A hit on 0x14D38EA60: the stall is in the page's
+    animator, on the client side.
