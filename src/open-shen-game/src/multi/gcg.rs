@@ -493,6 +493,8 @@ fn settle_of(settle: &GcgSettle) -> Settle {
             .copied()
             .map(GcgCardId)
             .collect(),
+        winner_controller: settle.winner_controller,
+        forbid_finish_challenges: Vec::new(),
     }
 }
 
@@ -862,6 +864,7 @@ mod tests {
             custom_params: vec![11],
             stats: Some(stats),
             character_cards: vec![1101, 1102],
+            winner_controller: 2,
             ..GcgSettle::default()
         };
 
@@ -889,6 +892,8 @@ mod tests {
                 bursts_used: 10,
             },
             character_cards: vec![GcgCardId(1101), GcgCardId(1102)],
+            winner_controller: 2,
+            forbid_finish_challenges: Vec::new(),
         };
         assert_eq!(settle, expected);
     }

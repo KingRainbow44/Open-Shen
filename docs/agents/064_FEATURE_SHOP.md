@@ -255,8 +255,8 @@ pub struct BattlePass {
     pub last_refresh: UnixMillis,       // daily and cycle missions
     pub weekly_refresh: UnixMillis,     // the cross watchers
     pub cross_watchers: BTreeSet<u32>,  // official cross_schedule_weekly_watcher_set_
-    pub reward_plans: BTreeMap<u32, u32>, // 7.2 only: tier -> chosen plan; absent is the
-                                          // schedule row's levelRewardIndexId
+    pub reward_plans: BTreeMap<u32, u32>, // 7.2 only: option_value -> chosen plan; absent
+                                          // is the option's default plan
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Track { #[default] Free, Paid }
@@ -319,10 +319,14 @@ mission. Every mission and cross watcher is added again on spawn, since watchers
 `WatcherProgressed` for an unfinished mission at its target sets `Finished`; any other progress
 of a live unfinished mission sends `BattlePassMissionUpdateNotify`.
 
-Every refresh but the login's ends with `BattlePassCurScheduleUpdateNotify`, the schedule changed
-or not (official `tryRefreshSchedule` notifies an unchanged one too). The login burst can run
-before the world's first calendar lands, and a season removed and set again under the same id
-changes no pass, so without it the client keeps the schedule it last saw until a relog.
+The daily refresh and open state 1300 end with `BattlePassCurScheduleUpdateNotify`, the schedule
+changed or not (official `tryRefreshSchedule(true)` notifies an unchanged one too); the login's
+sends nothing, the login burst does. A calendar fetch has no official counterpart: it notifies
+every pass it changed, and an unchanged pass only when the fetch moved the running season (the
+first calendar, or an entry opened, closed or moved). The login burst can run before the world's
+first calendar lands, and a season removed and set again under the same id changes no pass, so
+without that the client keeps the schedule it last saw until a relog; every other fetch (each
+spawn refetches the calendar) leaves unchanged passes alone, as official notifies per player.
 
 Requests:
 
@@ -331,6 +335,9 @@ Requests:
   All but schedule missions add at most what is left under the schedule row's
   `cycle_point_upper_limit` (official `isMissionLimitByCyclePoint`).
   Sends `BattlePassMissionUpdateNotify`, `BattlePassCurScheduleUpdateNotify`, then the response.
+  With a season running and a non-empty list the schedule notify goes out even when nothing was
+  taken, before the `FAIL` (official `takeMissionPoint`, then its handler's `-1`); no season or
+  an empty list answers `FAIL` alone.
 - `TakeBattlePassRewardReq { take_option_list }`: each tag needs `level <= state.level`, its
   track unlocked (`Paid` needs `Paid` or `PaidExtra`), not taken; items are
   `reward::items(reward_id)`, and for a choice reward only the `option_idx` entry (agent, verify
@@ -356,11 +363,12 @@ the last two neutral names whose meaning the 7.2 client holds, and `battle_pass_
 
 ```rust
 const REWARD_PLAN_TIERS: u32 = 5;      // AstaPS's tier count
+fn default_options(schedule: &BattlePassScheduleRow) -> Vec<RewardPlanOption>; // row or 5 tiers
 fn reward_plan_options(pass: &BattlePass, schedule: &BattlePassScheduleRow)
-    -> Vec<BattlePassRewardPlanOption>;                            // every schedule_proto
-fn plan_on_tier(pass: &BattlePass, tier: u32, schedule_index: u32) -> u32; // claims without a row
+    -> Vec<BattlePassRewardPlanOption>;           // every schedule_proto, and the claims' plans
 fn notify_plan(world: &World, player: Entity) -> u32;            // the notifies' battle_pass_plan
-fn row_plans(pass: &BattlePass, schedule: &BattlePassScheduleRow) -> Option<BTreeSet<u32>>;
+fn set_reward_plan(world: &mut World, player: Entity, plan: u32)
+    -> Result<Vec<u32>, Retcode>;                                  // the option values it set
 pub(crate) fn on_set_reward_plan(world: &mut World, ctx: &HandlerCtx,
     req: BattlePassSetRewardPlanReq);   // on_notify: the reply goes out before the notify
 ```
@@ -379,17 +387,20 @@ The recorded default has a home: 017 reads the optional `Server/BattlePassReward
 fields carry the base proto's `BattlePassRewardPlanOption` names (`option_value`, `option_flag`,
 `battle_pass_plan`), not the 7.2 wire numbers. A schedule with a row sends the row's options in
 its order instead of the five plan 1 options, a chosen plan still winning its tier (keyed by
-`option_value`, as above), and both notifies' `battle_pass_plan` carries the row's `plan`.
-Claims on such a schedule pay from the plans its options are drawn with (`row_plans`), the row's
-until the player chooses, so the track and the claims agree. A schedule without a row keeps
-everything above unchanged. A row for a schedule the excel lacks, a schedule listed twice, or a
-row with no options fails the load (the last would draw the empty track again).
+`option_value`, as above), and both notifies' `battle_pass_plan` carries the row's `plan`, also
+after a choice: what official sends there once a plan is chosen is unrecorded
+(`079#battle-pass-reward-plans`), so it is kept. Claims on any schedule pay from the plans its
+options are drawn with (`reward_plan_options`, the one source for the track and the claims), the
+row's until the player chooses. A schedule without a row keeps everything above unchanged. A row
+for a schedule the excel lacks, a schedule listed twice, or a row with no options fails the load
+(the last would draw the empty track again).
 
 `BattlePassSetRewardPlanReq { battle_pass_plan, is_no_remind }` (7.2 25062, plan at 7, the bool at
 10, read from the client; the reply 3808 with AstaPS's numbers): official 3.4 has no plans, so it
-is AstaPS's handling (agent pick). The request names no tier, so the plan goes to every tier and
-the reply lists tiers 1 to 5 as affected; `is_no_remind` is not kept (its meaning was not
-recovered). No season running answers `BATTLE_PASS_NO_SCHEDULE`; a plan no reward row is indexed
+is AstaPS's handling (agent pick). The request names no tier, so the plan goes to every
+`option_value` the running schedule offers (tiers 1 to 5 without a plan row, the row's option
+values with one, so a choice always lands on the options drawn), and the reply lists those values
+as affected; `is_no_remind` is not kept (its meaning was not recovered). No season running answers `BATTLE_PASS_NO_SCHEDULE`; a plan no reward row is indexed
 by (7.2: 1 to 4) answers `FAIL` and changes nothing. Success sends the reply with the plan, then
 `BattlePassCurScheduleUpdateNotify` with the new options, and saves (AstaPS's order, the only
 source; the handler places its own reply).
@@ -405,7 +416,7 @@ pays (agent pick; AstaPS accepts any plan's row).
 `SetBattlePassViewedReq` is 21064 with `schedule_id` at 6, read from the 7.2 client's packet.
 Test: a unit test that the login notify's schedule carries the five options; the drawn track is
 an in-game check. With a plan row: `a_plan_row_sends_its_options_and_its_plan`,
-`a_chosen_plan_wins_over_the_plan_rows_option`,
+`a_chosen_plan_lands_on_the_option_values_the_plan_row_offers`,
 `a_reward_follows_the_plan_rows_plan_until_one_is_chosen`.
 
 ### Recharge (stub)
@@ -806,6 +817,10 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   one is chosen; tests first.
 - [x] Tester fixes: every refresh but the login's notifies the schedule, so a season set or
   removed while online and a calendar landing after the login burst reach the client.
+- [x] Integration N review fixes: a plan choice lands on the option values the schedule offers
+  and the reply lists them, one function draws the plans for the track and the claims, a calendar
+  fetch that moves no season notifies only changed passes, and a mission point claim taking
+  nothing still sends the schedule notify; tests first.
 - [ ] Official `refreshProductLimit`: once `getMcoinProductRefreshTime` passes the saved
   `mcoin_product_refresh_time`, the crystal products' purchase counts reset and the first-purchase
   bonus returns. Find where that time lives first (a 7.2 const row, or a 079 entry if only the
@@ -966,3 +981,19 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   tests were seen failing without the fix. Gate: fmt, workspace clippy with `-D warnings`, and the
   feature-shop, feature-activity and game (all features) tests pass. The two in-game checks are
   unticked, not run.
+- [11-23-2026] (08:54:38) Integration N review fixes on `fix/game-integration-n-review`:
+  `BattlePassSetRewardPlanReq` stored the plan on tiers 1 to 5 and the schedule looked it up by each
+  option's `option_value`, so a plan row whose options are not 1 to 5 drew and paid the row's plan
+  forever; the choice now goes to the option values the schedule offers and the reply lists them.
+  `row_plans`, `claimable_plans` and `plan_on_tier` are gone: the claims read `reward_plan_options`.
+  The notifies' `battle_pass_plan` keeps the row's `plan` after a choice (unrecorded, 079). A
+  calendar fetch, which every spawn makes, sent every unchanged pass in the world a schedule notify;
+  only one that moves the running season does now. A mission point claim taking nothing now sends
+  the schedule notify before `FAIL`, as official `takeMissionPoint`. Tests:
+  `a_chosen_plan_lands_on_the_option_values_the_plan_row_offers` (replacing
+  `a_chosen_plan_wins_over_the_plan_rows_option`, the test row's options now 10 and 20),
+  `a_mission_point_claim_taking_nothing_still_resends_the_schedule`,
+  `a_calendar_fetch_that_moves_no_season_sends_an_unchanged_pass_nothing`, each seen failing against
+  `todo!()` stubs first. Gate: fmt, workspace clippy with `-D warnings`, and the transport,
+  resources, feature-shop, feature-gcg, multi, world-gadget, feature-exploration and game (all
+  features) tests pass. The two new in-game checks are unticked, not run.

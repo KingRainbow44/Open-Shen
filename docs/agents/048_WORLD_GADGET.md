@@ -1301,9 +1301,9 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
   runs once the avatars have disappeared but still hold the field. Official `Scene::playerLeave`
   deletes the avatar entities, then `PlayerVehicleComp::onLeaveScene` exits with the player's
   current avatar guid; so the `OUT` member keeps that guid, and the exit lands before the save
-  and before a room the rider was last in despawns. 039's `LeftScene`: a player still seated gets
-  off, and a player other than the world owner loses its vehicles in that scene with
-  `SUB_PLAYER_LEAVE` (official `clearPlayerVehicle`). `destroy` is a kill; one its HP rules refuse
+  and before a room the rider was last in despawns. 039's `LeftScene`, which only `leave_scene`
+  emits after that hook: a player other than the world owner loses its vehicles in that scene
+  with `SUB_PLAYER_LEAVE` (official `clearPlayerVehicle`). `destroy` is a kill; one its HP rules refuse
   still leaves dead.
 - Tests (`vehicle.rs`): `a_rider_leaving_the_world_gets_off_before_its_save`,
   `a_guest_logging_out_seated_tells_the_scene_its_avatar_guid`,
@@ -3018,3 +3018,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `PlayerVehicleComp::onLeaveScene` with `getCurAvatar`), in place of the `PlayerPhase::Leaving`
   hook that ran after `leave_world` and sent avatar guid 0; transfers get the same order. Test
   seen failing first (guid 0). The co-op logout check is recorded unticked on the gadget index.
+- [11-23-2026] (08:54:38) Integration N review fix on `fix/game-integration-n-review`:
+  `on_left_scene` no longer calls `get_off`, which found no seat since the `player_leaving` hook
+  runs first in `leave_scene`, the only emitter of `LeftScene`; it keeps the guest's
+  `SUB_PLAYER_LEAVE` vehicles. The test
+  `a_guest_leaving_loses_its_seat_and_vehicles_but_the_owner_keeps_theirs` now logs the guest out
+  through `leave_world`, so the seat goes through the hook. The world-gadget tests pass.

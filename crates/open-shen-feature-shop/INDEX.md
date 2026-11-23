@@ -15,11 +15,13 @@ admin.
   their records (`RechargeCompBin`: cards, mcoin purchase counts and their last clear); pinned by
   `proto/schema.lock`.
 - `src/battle_pass/handlers.rs`: The login notify (rank 3000), the schedule and mission notifies,
-  `TakeBattlePassMissionPointReq` (capped at the cycle point limit), `TakeBattlePassRewardReq`
-  (each option on its own, from the rows of the plans held; a level's track pays at most one
-  plan's list), `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to all five
-  tiers; the reply, then the schedule notify), `GetBattlePassProductReq` (no product id: play type
-  codes are unrecovered), `buy_levels` (no client command) and `unlock_paid` for the admin grant;
+  `TakeBattlePassMissionPointReq` (capped at the cycle point limit; the schedule notify even when
+  nothing was taken), `TakeBattlePassRewardReq` (each option on its own, from the plans the
+  schedule's options are drawn with; a level's track pays at most one plan's list),
+  `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to every option value
+  the schedule offers; the reply listing them, then the schedule notify),
+  `GetBattlePassProductReq` (no product id: play type codes are unrecovered), `buy_levels` (no
+  client command) and `unlock_paid` for the admin grant;
   every schedule offers each tier's plan, the schedule row's `levelRewardIndexId` until one is
   chosen, or a `Server/BattlePassRewardPlan.json` row's options and plan (both notifies'
   `battle_pass_plan`), claims following that row's plans until one is chosen.
@@ -40,6 +42,9 @@ admin.
   - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` gives the running season's
     schedule plan 2 on every option, open the level page without choosing a plan; the track draws
     plan 2's rewards, and a reached level's plan 2 free reward can be claimed.
+  - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` row for the running
+    season's schedule has option values other than 1 to 5, choose plan 1 on the level page; the
+    track redraws with plan 1's rewards, and a reached level's plan 1 free reward can be claimed.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
     claim its points; the pass level bar moves.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
@@ -52,8 +57,9 @@ admin.
   level, which takes no more.
 - `src/battle_pass/schedule.rs`: `BattlePassWindows`, `RawSeasonEntry`,
   `apply_battle_pass_windows`, `cycle_at`, and the season and mission refresh on login, daily
-  refresh, open state 1300 opening and every window change, none before the first calendar,
-  each but the login's sending the schedule whether it changed or not; a
+  refresh, open state 1300 opening and every window change, none before the first calendar;
+  the daily refresh, the open state and a calendar that moves the running season send the
+  schedule whether the pass changed or not, any other calendar only a changed pass; a
   closed season leaves the pass alone, cross watchers restart weekly, missions are watchers re-added on
   spawn, and the reminder mail.
   - [ ] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
@@ -65,6 +71,8 @@ admin.
     screen, five times; the pass is in the Paimon menu every time, and when
     `BattlePassAllDataNotify` lacks `cur_schedule` a `BattlePassCurScheduleUpdateNotify` with it
     follows within seconds.
+  - [ ] **In-game:** with a `battle-pass` entry set, have a second player join the host's world;
+    the host's gate trace shows no `BattlePassCurScheduleUpdateNotify` for the join.
 - `src/lib.rs`: `PLUGIN` (`feature-shop`), its registrations and the burst rank pins.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/recharge.rs`: `Product`, `grant_product` (an unknown product refused before anything

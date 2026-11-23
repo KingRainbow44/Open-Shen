@@ -440,9 +440,8 @@ fn get_off(world: &mut World, uid: Uid) {
     }
 }
 
-/// Official `playerLeave`: the rider gets off, and a guest's vehicles die with `SUB_PLAYER_LEAVE`.
+/// Official `playerLeave`: a guest's vehicles die with `SUB_PLAYER_LEAVE`.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
-    get_off(world, left.uid);
     if left.uid == world.resource::<WorldOwner>().uid {
         return;
     }
@@ -799,14 +798,15 @@ mod tests {
         let scene = harness.big_world();
         harness.add_guest();
         harness.enter(OWNER, scene, AT);
-        harness.enter(GUEST, scene, AT);
+        let avatar = harness.enter(GUEST, scene, AT);
         let owned = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
         let guests = spawn(&mut harness, scene, GUEST, SKIFF).unwrap();
         let req = request(&harness, owned, VehicleInteractType::IN, 0);
         harness.notify(GUEST, req);
         assert_eq!(seats(&harness, owned), [(0, GUEST)]);
 
-        left(&mut harness, GUEST);
+        log_out(&mut harness, GUEST, avatar);
+        harness.settle();
         assert!(seats(&harness, owned).is_empty());
         assert!(harness.world.get::<InScene>(guests).is_none());
 

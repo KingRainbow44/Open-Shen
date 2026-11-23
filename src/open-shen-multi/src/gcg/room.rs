@@ -402,6 +402,7 @@ impl Room {
                     custom_params: self.custom_params.clone(),
                     stats: Some(stats_bin(&outcome, controller)),
                     character_cards: deck.characters.iter().map(|card| card.0).collect(),
+                    winner_controller: outcome.winner.map_or(0, Controller::wire),
                     ..GcgSettle::default()
                 },
             });
@@ -914,12 +915,14 @@ pub(crate) mod tests {
             (outcome.winner, outcome.reason),
             (Some(Controller::A), EndReason::Disconnected)
         );
-        let wins: Vec<(Uid, bool)> = room
-            .take_settles()
+        let settles = room.take_settles();
+        let wins: Vec<(Uid, bool)> = settles
             .iter()
             .map(|settle| (settle.uid, settle.settle.is_win))
             .collect();
         assert_eq!(wins, [(Uid(1), true), (Uid(2), false)]);
+        let winners: Vec<u32> = settles.iter().map(|s| s.settle.winner_controller).collect();
+        assert_eq!(winners, [1, 1]);
     }
 
     #[test]

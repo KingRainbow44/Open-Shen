@@ -21,9 +21,10 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
   and leave (a leave settles what its `Leaving` hooks queued first), `enter_save_wait` (every block of the owner's big world in the entry), a disconnect leaving the dungeon candidate team first, held or not, the reconnect hold (quest entities the player created removed first, the co-op directory told the session is gone), the aborted leave (peer back and scene re-entry, held
   again once with no client, then unsaved and reported lost, a kick goes ahead unsaved) and its
   retry in a stopping world, the `PlayerLogoutReq` handler, the `PlayerForceExitReq` handler
-  (answered, then the same `Logout` leave), the co-op directory removal of a
-  listed player once its leave is certain (not for a transfer); a `Transfer` leave keeps the session
-  `Transferring` for the login's transfer and dissolves a host's world first.
+  (answered, then the candidate team left as a disconnect and the same `Logout` leave), the
+  co-op directory removal of a listed player once its leave is certain (not for a transfer); a
+  `Transfer` leave keeps the session `Transferring` for the login's transfer and dissolves a
+  host's world first.
   - [ ] **In-game:** log in, then stop the game server with Ctrl-C; the client shows the server
     shutdown prompt, the log names no player lost, and after a restart the avatar spawns where it
     stood.
@@ -36,6 +37,9 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
   - [x] **In-game:** with two 7.2 clients on two game servers, A joins B's world, then B picks
     Exit to Login Interface from the Paimon menu; the game log shows "player <B> left: Logout"
     and A is sent home at once with `KICK_BY_HOST_LOGOUT`, not after the two-minute hold.
+  - [ ] **In-game:** with two 7.2 clients, A and B form a co-op domain candidate team with B not
+    the leader, then B picks Exit to Login Interface; A gets
+    `DungeonCandidateTeamPlayerLeaveNotify` with `TPLR_DISCONNECT` and B leaves A's team panel.
 - `offline.rs`: Offline ops: `OfflineOpKind` (`is_handoff`), `OfflineOpCursor` and its
   `OFFLINE_OP_CURSOR` part, `OfflineOpHandler`, `OfflineOpTable`, the runner (`pending`, `run`,
   `apply`, `OpOutcome::Handoff` and `RunStop::Relay` for `SendMail`), the login list and its
