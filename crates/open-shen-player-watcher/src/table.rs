@@ -253,7 +253,7 @@ pub fn handler(kind: WatcherTriggerType) -> Option<&'static TriggerHandler> {
 }
 
 /// The ids a `;` or `,` separated param holds; the 3.4 data uses both.
-pub(crate) fn id_set(config: &WatcherConfig, slot: usize) -> Vec<u32> {
+pub fn id_set(config: &WatcherConfig, slot: usize) -> Vec<u32> {
     let Some(param) = config.params.get(slot) else {
         return Vec::new();
     };
