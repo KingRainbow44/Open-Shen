@@ -10,8 +10,7 @@ use crate::proto::{
     TowerBuffListBin, TowerCompBin, TowerProgressBin,
 };
 use crate::record::{
-    DailyOffers, FightPair, FightStatistic, FightSummary, FloorRecord, MonthlySummary,
-    TowerRecords,
+    DailyOffers, FightPair, FightStatistic, FightSummary, FloorRecord, MonthlySummary, TowerRecords,
 };
 use crate::{StarMask, TowerBuffId, TowerFloorId, TowerScheduleId};
 
@@ -67,13 +66,17 @@ fn to_bin(records: &TowerRecords, run: &TowerProgress) -> TowerCompBin {
             ..MonthlySummaryBin::default()
         })
         .collect();
-    let daily_offers = records.daily_offers.levels.iter().map(|(&level_id, offers)| {
-        let bin = TowerBuffListBin {
-            buffs: offers.iter().map(|buff| buff.0).collect(),
-            ..TowerBuffListBin::default()
-        };
-        (level_id, bin)
-    });
+    let daily_offers = records
+        .daily_offers
+        .levels
+        .iter()
+        .map(|(&level_id, offers)| {
+            let bin = TowerBuffListBin {
+                buffs: offers.iter().map(|buff| buff.0).collect(),
+                ..TowerBuffListBin::default()
+            };
+            (level_id, bin)
+        });
 
     TowerCompBin {
         schedule_id: records.schedule.map_or(0, |id| id.0),
