@@ -884,8 +884,9 @@ On `Spawned` and at each wall timer at `next_boundary`: when at least one bounda
 set `last_boundary`, reset `bought_today`, then emit one `DailyRefresh { boundaries }`, which
 items, dungeon records, expeditions and every leaf subscribe to. A player offline for a week gets
 one event with `boundaries: 7`, never seven events (agent). The reset is 4:00 in the region's
-time zone, `[game.daily] timezone` (an IANA name, default `"UTC"`), matching the official 4 am
-server time; every game server of a region carries the same value, so all players of a region
+time zone, `[game.daily] timezone` (an IANA name; unset, the host's zone, `TimeZone::host`, read
+once from `TZ` or `/etc/localtime`, UTC when neither names one), matching the official 4 am on
+its host's clock with no offset setting; every game server of a region carries the same value, so all players of a region
 roll over together. There is no per-player offset. A save that never passed a boundary (a first
 login) counts as one crossed, so a new player gets `DailyRefresh { boundaries: 1 }` (agent). A
 `Spawned` check that crossed a boundary inserts the runtime marker `FirstLoginToday`, which sets
@@ -1893,3 +1894,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   (with the game's `AuditResult` offline op handler), `cond.rs` and `open_state.rs`, `resin.rs`,
   `daily.rs` and `time.rs`, and `persist.rs`, `notify.rs` and `born.rs` ticked. Left open: the
   in-game items and full gate task, since no gate was run for this sync. Docs only.
+- [11-23-2026] (12:53:28) `[game.daily] timezone` defaults to the host's zone instead of UTC,
+  as official resets at 4 am on its host's clock with no offset setting. `TimeZone::host` (types,
+  `jiff`'s `tz-system` feature) reads `TZ`, else `/etc/localtime`, once per process and falls
+  back to UTC; `TimeZone::default` stays UTC for the tests that pin it. An explicit `timezone`
+  still overrides. A container sees UTC unless given `TZ` or the host's `/etc/localtime`
+  (`docs/wiki/CONFIGURATION.md`). Test: the config default is `TimeZone::host`. In-game check
+  recorded on the game crate's `config.rs` entry, not run.

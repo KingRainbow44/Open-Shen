@@ -373,7 +373,9 @@ monster weapons and the monster death pipeline.
 - `src/monster/mod.rs`: `Monster` (with the script's `drop`), `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
   `spawn_monster` with its weapons, world-combat's `init_monster_props` and world-ability's
   `init_monster_abilities`, `affix_list`, `group_names` (official `Group::createMonster`: the type
-  describe's title and a random name of its special name lab, a nonzero script value winning), the
+  describe's title and a random name of its special name lab, a nonzero script value winning, an
+  empty lab refusing the spawn; the row's `describeId` names the describe when the digit rule
+  finds none), the
   group builder (a script spawn's born type) raising `ANY_MONSTER_LIVE` (at the adjusted level,
   `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook (with the script's
   `ai_config_id`) and `force_alert`

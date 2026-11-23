@@ -1,4 +1,5 @@
 use std::str::FromStr;
+use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use jiff::Timestamp;
@@ -52,6 +53,14 @@ pub struct TimeZone(&'static jiff::tz::TimeZone);
 pub struct UnknownTimeZone(pub String);
 
 impl TimeZone {
+    /// The host's zone (`TZ`, else `/etc/localtime`), read once; UTC when neither names one.
+    pub fn host() -> Self {
+        static HOST: OnceLock<jiff::tz::TimeZone> = OnceLock::new();
+        let zone = HOST
+            .get_or_init(|| jiff::tz::TimeZone::try_system().unwrap_or(jiff::tz::TimeZone::UTC));
+        Self(zone)
+    }
+
     /// Wall clock milliseconds since the local epoch, at the offset in force at `at`.
     pub fn to_local(self, at: UnixMillis) -> i64 {
         let millis = i64::try_from(at.0).unwrap_or(i64::MAX);

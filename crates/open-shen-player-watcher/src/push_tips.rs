@@ -51,11 +51,6 @@ impl PushTips {
             .copied()
             .unwrap_or(PushTipsState::None)
     }
-
-    /// Every held tip and its state, ascending id.
-    pub fn iter(&self) -> impl Iterator<Item = (u32, PushTipsState)> + '_ {
-        self.0.iter().map(|(&tip, &state)| (tip, state))
-    }
 }
 
 /// Official `internalAddPushTips` for each, then one `PushTipsChangeNotify` naming them all.

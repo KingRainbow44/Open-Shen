@@ -51,9 +51,8 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   tutorial entry's push tip and back; a kill goes through the monster row's `describeId`, an
   artifact through its set and rank, and `suit_complete` is official `isReliquarySuitActive`.
 - `src/codex/record.rs`: `record` (the producers' entry point), `CodexDataUpdateNotify`, kill
-  counts, weapon max promote, the spawn backfill (finished quests, held materials, and the
-  tutorial entries of held push tips in `Start` or `Read`, not official), official data fix
-  208001 run once per codex on spawn (`fix_data`: a viewed tutorial whose tip is unpaid goes
+  counts, weapon max promote, the spawn backfill (finished quests, held materials), official
+  data fix 208001 run once per codex on spawn (`fix_data`: a viewed tutorial whose tip is unpaid goes
   back to unviewed) and the item, weapon, quest and push tip hooks; book reads from `ItemUsed`
   (the claimed `ITEM_USE_UNLOCK_CODEX`), artifact entries once `ItemHistory` completes the set;
   a new animal entry reports `TRIGGER_UNLOCK_SPECIFIC_ANIMAL_CODEX` with its count type code.
@@ -65,10 +64,6 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   - [ ] **In-game:** once player-core runs `ITEM_USE_UNLOCK_CODEX` on gain, obtain book item
     100178 (console); the Archive's books page lists entry 50001001 with the new-entry dot and
     the item is not kept in the bag.
-  - [ ] **In-game:** on an account holding push tips started before the Archive had tutorial
-    entries (tips 1003, 1027, 1033, 1035, 2033, 3011, 5002 on the tester's account), relog and
-    open Archive > Tutorials; those tutorials are listed with the new-entry dot. Open one and
-    leave the Archive; Primogems rise by one for each tutorial opened.
   - [ ] **In-game:** on an account whose tutorials were viewed in the Archive before viewing paid
     (7 on the tester's account), relog once and open Archive > Tutorials; those tutorials show
     the new-entry dot again. Open one and leave the Archive; Primogems rise by one for each

@@ -16,6 +16,9 @@ pub enum SpawnError {
     /// Official `Gadget::init` fails on `assignProp`: a prop row with no curve at this level.
     #[error("gadget {0} has no GadgetCurveExcelConfigData row for level {1}")]
     NoGadgetCurve(GadgetId, u32),
+    /// Official `Group::createMonster` refuses a monster whose describe names an empty lab.
+    #[error("describe {describe} has no special names in lab {lab}")]
+    EmptySpecialNameLab { describe: u32, lab: u32 },
     #[error(transparent)]
     Scene(#[from] SceneError),
 }
@@ -27,6 +30,9 @@ impl From<SpawnError> for GroupSpawnError {
             SpawnError::UnknownMonster(id) => ("MonsterExcelConfigData", id.0),
             SpawnError::UnknownNpc(id) => ("NpcExcelConfigData", id.0),
             SpawnError::NoGadgetCurve(_, level) => ("GadgetCurveExcelConfigData", level),
+            SpawnError::EmptySpecialNameLab { lab, .. } => {
+                ("MonsterSpecialNameExcelConfigData", lab)
+            }
             SpawnError::Scene(error) => return Self::Scene(error),
         };
         Self::NoRow { table, id }

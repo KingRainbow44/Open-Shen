@@ -59,8 +59,8 @@ and the world chat channel.
     `JoinPlayerSceneReq` answered with `JoinPlayerSceneRsp` retcode 0 or arriving after A left,
     A's loading screen clears once in B's world, and no second transfer starts.
   - [ ] **In-game:** A applies to join B and B lets the request run out; B's prompt closes after
-    10 s with no error on B's screen, and A's client shows the refusal. (7.2: the prompt
-    auto-rejects after 10 s.)
+    10 s with no error on B's screen (its own decline lands before the server's 15 s expiry),
+    and A's client shows the refusal. (7.2: the prompt auto-rejects after 10 s.)
   - [x] **In-game:** A applies to join B and B declines; A's client shows the refusal and A stays
     in its own world.
   - [x] **In-game:** with B's co-op setting on "enter freely", A joins without B being asked.

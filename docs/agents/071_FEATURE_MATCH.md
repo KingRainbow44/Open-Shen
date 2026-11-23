@@ -814,7 +814,12 @@ In-game checks (need 037, 033 and 050):
 
 ## Open questions
 
-None.
+1. `PlayPhase` should carry official's real `ScenePlayPhase` values, not its declaration order.
+   The official 3.4 reference decompile names the members (`None`, `Activated`, `Open`,
+   `Closed`) but holds no enum body; only `None` = 0 shows, from `BaseScenePlay::activate`
+   refusing any nonzero phase. The value never leaves the server (`ScenePlayInfo` carries only
+   `is_open`), so neither the 7.2 client nor a recorded packet holds it. Codes stay 0 to 3 until
+   a source with the enum body turns up; a change then needs a re-map of saved `phase` values.
 
 ## Progress
 
@@ -915,3 +920,8 @@ None.
   `onMatchIdentityNotify`), retried as each guest joins. Tests seen failing on a stub first. The
   in-game check on `join.rs` is recorded, not run.
   Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
+- [11-23-2026] (12:53:28) Looked for official's real `ScenePlayPhase` values to replace the
+  declaration-order codes in `play.rs`: the official 3.4 reference has the member names only
+  (`None` = 0 from `activate`'s nonzero check), and the value is server-only and never sent, so
+  there is nothing to record or read from the 7.2 client. Nothing changed in code; open question
+  1 records it.

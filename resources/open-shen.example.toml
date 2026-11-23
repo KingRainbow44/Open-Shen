@@ -129,9 +129,10 @@ signature_monthly_limit = 5
 auto_pass_hours = 72
 
 # The region's time zone: 4 am resets and a friend's "Today" or days offline use its midnights.
+# Unset, it is the host's zone, which a container without `TZ` or `/etc/localtime` sees as UTC.
 [game.daily]
 # Any IANA name. Official America regions run UTC-5 all year; use Etc/GMT+5 for that.
-timezone = "UTC"
+# timezone = "UTC"
 
 [game.dungeon]
 single_only_in_co_op = false
@@ -152,7 +153,7 @@ tribal_open_when_unresolved = true
 
 [game.coop]
 applying_window_ms = 10000
-apply_ttl_ms = 10000
+apply_ttl_ms = 15000
 enter_ttl_ms = 60000
 
 [game.console]
