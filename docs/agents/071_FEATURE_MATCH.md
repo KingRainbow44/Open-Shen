@@ -416,8 +416,10 @@ a refusal, whatever it answered before (agent).
 1. `DraftOwnerStartInviteReq { draft_id }`, official `startDraftProgress` order: a draft running
    (`DRAFT_HAS_ACTIVE_DRAFT`); the row (`FAIL`); official `checkDraftExec`, an activity exec
    refused as `ACTIVITY_CLOSE` (stub-only activities, an `execSubType` of
-   `DRAFT_EXEC_SUB_ISLAND_PARTY` included); owner not the world host (`DRAFT_NOT_IN_MY_WORLD`);
-   in a world of two or more, fewer than `minPlayerCount` players (`DRAFT_PLAYER_NOT_ENOUGH`); the
+   `DRAFT_EXEC_SUB_ISLAND_PARTY` included), and an autostart gallery refused with `FAIL` until its
+   executor is built (agent pick: official runs it, so no code of its own refuses it, and a
+   `SUCC` with nothing run leaves the client waiting); owner not the world host
+   (`DRAFT_NOT_IN_MY_WORLD`); in a world of two or more, fewer than `minPlayerCount` players (`DRAFT_PLAYER_NOT_ENOUGH`); the
    owner in a dungeon (`DRAFT_INCORRECT_SCENE`); the first guest in a dungeon
    (`DRAFT_GUEST_NOT_IN_DRAFT_SCENE` with `wrong_uid`, official `checkGuestDraftStart`). With
    guests it starts `InviteFlow` with `confirmCountDown` seconds and sends `DraftOwnerInviteNotify`
@@ -462,7 +464,7 @@ next player, as official's index only advances on a jump. The points are server 
 (`079#server-group-block-and-scene-lua`). The seam executes `Gallery` through 051, as official
 `onDraftProgressFinish`: `initGallery` with every player of the host's scene, then
 `startGallery` of the row's `param` (051's `gallery::start`), a refusal logged. `AutostartGallery`
-(official's transfer awaiter) has no executor yet and is logged; every other value belongs
+(official's transfer awaiter) has no executor yet and is refused at the start as above; every other value belongs
 to an activity, which is stub-only (human ruling), and is refused at the start as above. The guest
 replies (`DraftGuestReplyInviteReq`, `DraftGuestReplyTwiceConfirmReq`) carry no command id in the
 base protocol nor any 7.2 id, so `draft::guest_reply` is built and tested but not registered; until
@@ -697,7 +699,8 @@ Unit tests:
   `an_island_party_autostart_gallery_is_refused_as_closed`,
   `a_draft_without_a_second_round_runs_once_the_invite_is_agreed`,
   `a_draft_exec_leaves_out_a_player_no_longer_in_the_world`, `only_the_gallery_execs_are_run_here`,
-  `a_lone_owner_is_moved_to_the_draft_positions`, `an_autostart_gallery_moves_no_one`,
+  `a_lone_owner_is_moved_to_the_draft_positions`,
+  `an_autostart_gallery_is_refused_until_it_has_an_executor`,
   `an_agreed_invite_moves_everyone_before_the_second_round`.
 - `persist.rs`: `punish_and_play_records_round_trip`.
 - `play.rs`: `a_closed_play_keeps_its_record_marked_closed`,
@@ -791,6 +794,8 @@ In-game checks (need 037, 033 and 050):
 - [x] Integration O review fixes: `RunDraftExec`'s `Gallery` exec starts the gallery, the draft
   move sets the location before the jump, the login scene play list follows the saved phase, and
   the burst rank test compares the crate's constant with the game table.
+- [x] Integration P review fixes: an autostart gallery draft is refused at the start with `FAIL`
+  until its executor is built, instead of a `SUCC` that runs nothing; tests first.
 
 ## Open questions
 
@@ -874,3 +879,10 @@ None.
   `the_login_list_holds_the_activated_and_open_scene_plays_open_only_when_open`. Each seen failing
   against the old behaviour first; gate: fmt, workspace clippy with `-D warnings` and workspace
   tests pass. In-game checks recorded, not run.
+- [11-23-2026] (11:44:36) Integration P review fixes on `fix/feature-shop-integration-p-review`: an
+  autostart gallery draft answered `SUCC` and ran nothing; it is refused with `FAIL` at the start
+  until its executor is built (official runs it, so it has no refusal code of its own). No 7.2 row
+  is a non-island-party autostart gallery, so there is no in-game check. `PlayPhase` is listed in
+  the crate index and the burst rank test lost a blank line. The new test,
+  `an_autostart_gallery_is_refused_until_it_has_an_executor`, was seen failing first. Gate: fmt,
+  workspace clippy with `-D warnings` and workspace tests pass.

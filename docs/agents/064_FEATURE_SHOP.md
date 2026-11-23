@@ -411,11 +411,28 @@ A new season resets the plans with the rest of the pass.
 
 Claims follow the plan: `TakeBattlePassRewardReq` accepts a reward from the level's row of any plan
 a tier holds, the same plans the options tell the client, since the 7.2 reward rows are indexed
-by plan and the level ranges of the tiers are unrecovered. Taken rewards are kept by level,
-track and reward id, so after a plan change the new plan's untaken rewards of a level already
-claimed pay as well, and a reward shared by both plans (7.2's paid `1010xxx`) stays taken. This is
-AstaPS's rule (official 3.4 has no plans); refusing it left the 7.2 client's red dot on such a
-reward for good, as it is missing from `reward_taken_list`.
+by plan and the level ranges of the tiers are unrecovered. A level's track pays from one plan's
+list at most (agent pick, banked for the human): a claim is refused unless the rewards already
+taken on that level and track plus the new one all sit in one plan's list, so neither a switch
+nor a plan row offering two plans pays a level twice. Official 3.4 keys a level and track once
+and has no plans; AstaPS keys taken rewards by id alone, which pays each of the four 7.2 plans'
+fates once more per switch. A reward shared by every plan (7.2's paid `1010xxx`) taken alone
+leaves the slot open to any plan. `reward_taken_list` lists the taken rewards plus every plan's
+reward of a taken level's track that the rule now refuses, so after a switch the 7.2 client
+shows the new plan's reward of a claimed level as claimed, with no red dot. Nothing new is
+saved: the extra entries follow from the taken rewards, so a relog keeps them and a save from
+before this rule (a level taken under plan 1 only) shows the other plans taken as well.
+
+```rust
+fn within_one_plan(rows: &[BattlePassRewardRow], taken: &BTreeSet<RewardTag>, tag: RewardTag)
+    -> bool;                                   // the claim check and the taken list alike
+fn taken_tags(taken: &BTreeSet<RewardTag>, rewards: &MultiTable<BattlePassRewardRow>)
+    -> BTreeSet<RewardTag>;                    // reward_taken_list: taken, then refused
+```
+
+A choice saved before tiers were keyed by position, under a plan row's `option_value`s, is lost
+(it matches no tier and the row's plan is drawn again): no shipped pack carries a plan row, so no
+such save exists outside a dev pack.
 `SetBattlePassViewedReq` is 21064 with `schedule_id` at 6, read from the 7.2 client's packet.
 Test: a unit test that the login notify's schedule carries the five options; the drawn track is
 an in-game check. With a plan row: `a_plan_row_sends_its_options_and_its_plan`,
@@ -679,8 +696,12 @@ Unit tests:
   `choosing_a_plan_answers_then_redraws_the_schedule_on_every_tier`,
   `a_plan_the_pack_lacks_or_a_choice_without_a_season_is_refused`,
   `a_reward_follows_the_chosen_plan`,
-  `a_level_taken_under_one_plan_pays_the_new_plans_reward_after_a_switch`,
-  `a_switched_plan_pays_its_own_paid_list_but_not_a_shared_reward_twice`,
+  `a_level_taken_under_one_plan_is_not_paid_again_after_a_switch`,
+  `the_taken_list_marks_a_claimed_levels_track_taken_on_every_plan`,
+  `a_claimed_levels_other_plans_stay_taken_after_a_relog`,
+  `a_switched_plan_pays_no_paid_reward_of_a_level_the_old_plan_paid`,
+  `a_shared_paid_reward_taken_alone_leaves_the_switched_plans_list_open`,
+  `a_plan_row_on_two_plans_pays_a_level_from_one_of_them`,
   `a_schedule_on_another_reward_index_offers_and_pays_that_plan`.
 - `recharge.rs`: `a_recharge_is_refused_as_a_closed_recharge_system`,
   `the_recharge_data_lists_every_product_by_id_with_its_tier`,
@@ -743,11 +764,14 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   level 1 without choosing a plan; the track shows plan 3's rewards (`1003001` free) and the
   level 1 free reward can be claimed.
 - [ ] **In-game:** with the paid track unlocked, claim level 1's paid rewards on plan 1, then
-  choose plan 2; level 1's plan 2 paid reward can be claimed, while a paid reward shared by both
-  plans stays claimed.
+  choose plan 2; level 1's plan 2 paid rewards show as claimed with no red dot, and nothing more
+  arrives.
 - [ ] **In-game:** reach level 1, claim its plan 1 free reward, then choose plan 2; level 1's plan
-  2 free reward shows a red dot, claiming it adds its items and clears the dot, and it stays
+  2 free reward shows as claimed with no red dot, a claim of it is refused, and it still shows
   claimed after a relog.
+- [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` row for the running
+  season's schedule puts its options on plans 1 and 2, reach level 1 and claim all; one plan's
+  level 1 free reward arrives, and both plans show level 1's free reward as claimed.
 - [ ] **In-game:** with a `Server/BattlePassRewardPlan.json` row for the running season's schedule
   (say plan 2 on every option), open the level page without choosing a plan; the track draws
   plan 2's rewards, and a reached level's plan 2 free reward can be claimed.
@@ -836,6 +860,9 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - [x] Integration O review fixes: a reward plan choice is keyed by tier, the option's 1-based
   position, so a recorded row repeating `option_value` or using 0 keeps every choice and the
   claims on it.
+- [x] Integration P review fixes: a level's track pays from one plan's list at most again, and
+  `reward_taken_list` marks every other plan's reward of a taken level's track taken, so a switch
+  neither pays twice nor leaves a red dot; tests first.
 - [ ] Official `refreshProductLimit`: once `getMcoinProductRefreshTime` passes the saved
   `mcoin_product_refresh_time`, the crystal products' purchase counts reset and the first-purchase
   bonus returns. Find where that time lives first (a 7.2 const row, or a 079 entry if only the
@@ -1045,3 +1072,14 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   client's generic retcode display, the same call other replies use; 142 gets no special case. Only
   661 is singled out (it skips the purchase state reset). What the generic display shows for 142
   depends on the client's retcode text table and was not read.
+- [11-23-2026] (11:44:36) Integration P review fixes on `fix/feature-shop-integration-p-review`: dropping the
+  one-plan rule paid every level once per plan, so cycling the four 7.2 plans paid each plan's
+  fates and primogems again; a plan row offering two plans paid a level twice with no switch. The
+  rule is back, and `reward_taken_list` now also lists every plan's reward of a taken level's
+  track that the rule refuses, so the switched plan shows the level claimed with no red dot (agent
+  pick, banked for the human; no save change, so a relog and an older save behave alike). A
+  choice saved under a plan row's `option_value`s is accepted as lost: no shipped pack has a row.
+  Six tests replace `a_level_taken_under_one_plan_pays_the_new_plans_reward_after_a_switch` and
+  `a_switched_plan_pays_its_own_paid_list_but_not_a_shared_reward_twice`, seen failing on
+  `todo!()` stubs first. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
+  In-game checks recorded, not run.
