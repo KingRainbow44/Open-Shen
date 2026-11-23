@@ -757,7 +757,7 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   `GCGScenePointExcelConfigData`, `GCGSceneConstNpcExcelConfigData`), with parse tests.
 - [x] `proto/save.proto` and the golden tests; `persist.rs` entries.
 - [x] `deck.rs`, then the `GCGDS*` handlers (the stage 1 tests were written with the code).
-- [ ] `deck.rs`, `items.rs`, `duel.rs`: rerun the stage 1 tests written with their code against
+- [x] `deck.rs`, `items.rs`, `duel.rs`: rerun the stage 1 tests written with their code against
   `todo!()` stubs and watch each fail.
 - [x] `items.rs` with the on-gain op table.
 - [x] `progress.rs` and `challenge.rs` tests first, implement.
@@ -955,3 +955,7 @@ None.
   and 12, not told apart: only the UI reads them), `game_id` (15 by elimination only) and the settle
   detail oneof (four 7.2 message fields, two of one shape). With the 834 handler now on main, a 7.2
   client's NPC duel request reaches it.
+- [11-23-2026] (06:53:26) Test-first rerun on `chore/gcg-test-first-reruns`: with every fn above
+  each file's tests stubbed to `todo!()`, all 12 `deck.rs` and 3 `items.rs` tests failed, and 17
+  of 19 `duel.rs` tests. The two that passed test `GcgDuelLink::take_op`, so they moved to
+  `model.rs`'s tests and were seen failing against a stubbed `take_op`.
