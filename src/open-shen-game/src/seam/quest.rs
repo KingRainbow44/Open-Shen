@@ -6,15 +6,16 @@ use open_shen_player_quest::daily::{self, DailyEvent};
 use open_shen_player_quest::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use open_shen_player_quest::{Entered, QuestTrigger, WorldReads, trigger};
 use open_shen_resources::{AvatarTables, SceneTables};
-use open_shen_types::{ConfigId, DungeonId, GroupId, SceneId, SkillId, Uid, Vec3};
+use open_shen_types::{ConfigId, DungeonId, GadgetId, GroupId, SceneId, SkillId, Uid, Vec3};
 use open_shen_world_ability::AvatarSkillStarted;
 use open_shen_world_combat::SkillSucceeded;
 use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled, dungeon_of};
-use open_shen_world_gadget::GadgetDied;
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::interact::{GadgetInteracted, InteractKind};
 use open_shen_world_gadget::monster::death::MonsterDied;
 use open_shen_world_gadget::state::{GadgetStateChanged, gadget_state};
+use open_shen_world_gadget::vehicle::{VehicleEntered, riding};
+use open_shen_world_gadget::{Gadget, GadgetDied};
 use open_shen_world_group::api::member;
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::event::{GroupMonstersCleared, GroupTriggerFired};
@@ -44,6 +45,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(monster_died);
     r.on_event(gadget_died);
     r.on_event(gadget_interacted);
+    r.on_event(vehicle_entered);
     r.on_event(chest_opened);
     r.on_event(challenge_finished);
     r.on_event(level_tag_changed);
@@ -73,9 +75,16 @@ fn world_reads() -> WorldReads {
         cur_dungeon,
         dummy_point: dummy_point_pos,
         own_world: super::quest_exec::own_world,
+        cur_vehicle,
         // seam/exploration.rs and seam/craft.rs fill in their leaf reads after this.
         ..WorldReads::default()
     }
+}
+
+fn cur_vehicle(world: &World, player: Entity) -> Option<GadgetId> {
+    let uid = world.get::<PlayerUid>(player)?.0;
+    let (vehicle, _) = riding(world, uid)?;
+    world.get::<Gadget>(vehicle).map(|gadget| gadget.gadget_id)
 }
 
 fn cur_dungeon(world: &World, player: Entity) -> Option<DungeonId> {
@@ -274,6 +283,11 @@ fn gadget_interacted(world: &mut World, event: &GadgetInteracted) {
     }
     let gadget_id = event.gadget_id;
     to_player(world, event.uid, QuestTrigger::InteractGadget { gadget_id });
+}
+
+fn vehicle_entered(world: &mut World, event: &VehicleEntered) {
+    let gadget_id = event.gadget_id;
+    to_player(world, event.uid, QuestTrigger::EnterVehicle { gadget_id });
 }
 
 /// Official `PlayerDailyTaskComp`'s scene hooks: the scene owner's commissions count.
