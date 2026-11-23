@@ -1119,3 +1119,10 @@ None.
   `UnlockTransPointReq`). In-game: achievement 80031 (23 Mondstadt waypoints).
 - [11-21-2026] (19:18:26) Built as designed above, tests seen failing on a `todo!()` stub first. The
   `PointUnlocked` emitters are 057's `scene_progress::unlock_point` and `unlock_all`.
+- [11-22-2026] (20:18:41) On `feat/feature-home-watcher-reports`, 075 reports the
+  `HomeArrangementFurnitureEvent` kinds (`ARRANGEMENT_FURNITURE_COUNT`, `HOME_COMFORT_LEVEL`,
+  `FURNITURE_SUITE_TYPE`, `HOME_MODULE_COMFORT_VALUE`, `ARRANGEMENT_FURNITURE`),
+  `HOME_AVATAR_IN` and `HOME_AVATAR_IN_COUNT`, `ENTER_SELF_HOME` and `HOME_ENTER_ROOM`, each a
+  new `Leaf` entry (075's Events and intents has the design). Still missing from the 075 rows:
+  `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` (no 052 harvest), `OBTAIN_WOOD_TYPE` and
+  `OBTAIN_WOOD_COUNT` (no tree hitting), `HOME_DO_PLANT` (no 7.2 row).
