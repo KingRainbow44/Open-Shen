@@ -289,6 +289,10 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
     let mut remaining = members;
     remaining.retain(|other| *other != uid);
     despawn_entities(world, &leaving, vision);
+    let hooks = world.resource::<InfoHooks>().player_leaving.clone();
+    for hook in hooks {
+        hook(world, player);
+    }
     for avatar in avatars {
         take_off_field(world, avatar, presence.scene);
     }

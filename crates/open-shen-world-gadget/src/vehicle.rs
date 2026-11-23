@@ -424,7 +424,7 @@ pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
     }
 }
 
-/// `PlayerPhase::Leaving`: off before the save, since `LeftScene` lands after it.
+/// 039's `player_leaving` hook: off while the field still names the rider's avatar guid.
 pub(crate) fn on_leaving(world: &mut World, player: Entity) {
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         get_off(world, uid);
@@ -569,12 +569,12 @@ mod tests {
     }
 
     /// The harness avatar is no `Avatar`, which `leave_world` would despawn as a gadget.
-    fn log_out(harness: &mut Harness, avatar: Entity) {
+    fn log_out(harness: &mut Harness, uid: Uid, avatar: Entity) {
         let real = Avatar {
             avatar_id: AvatarId(10_000_007),
         };
         harness.world.entity_mut(avatar).insert(real);
-        harness.run_leaving_hooks(OWNER);
+        harness.run_leaving_hooks(uid);
     }
 
     fn left(harness: &mut Harness, uid: Uid) {
@@ -823,14 +823,14 @@ mod tests {
         let req = request(&harness, skiff, VehicleInteractType::IN, 0);
         harness.notify(OWNER, req);
 
-        log_out(&mut harness, avatar);
+        log_out(&mut harness, OWNER, avatar);
 
         assert!(seats(&harness, skiff).is_empty());
         assert_eq!(harness.events::<VehicleExited>(), [skiff_exit()]);
     }
 
     #[test]
-    fn a_rider_last_out_of_a_room_gets_off_as_the_room_despawns() {
+    fn a_rider_last_out_of_a_room_gets_off_once_before_the_room_despawns() {
         let mut harness = Harness::new(&[]);
         let room = harness.room();
         let avatar = harness.enter(OWNER, room, AT);
@@ -838,10 +838,45 @@ mod tests {
         let req = request(&harness, skiff, VehicleInteractType::IN, 0);
         harness.notify(OWNER, req);
 
-        log_out(&mut harness, avatar);
+        log_out(&mut harness, OWNER, avatar);
 
         assert!(harness.world.get_entity(skiff).is_err());
         assert_eq!(harness.events::<VehicleExited>(), [skiff_exit()]);
+    }
+
+    #[test]
+    fn a_guest_logging_out_seated_tells_the_scene_its_avatar_guid() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.add_guest();
+        harness.enter(OWNER, scene, AT);
+        let avatar = harness.enter(GUEST, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        let req = request(&harness, skiff, VehicleInteractType::IN, 0);
+        harness.notify(GUEST, req);
+        harness.sent_kinds();
+
+        let member = VehicleMember {
+            uid: GUEST.0,
+            avatar_guid: guid(&harness, avatar),
+            pos: 0,
+            ..VehicleMember::default()
+        };
+        let off = VehicleInteractRsp {
+            entity_id: harness.entity_id(skiff).raw(),
+            interact_type: VehicleInteractType::OUT,
+            member: Some(member),
+            ..VehicleInteractRsp::default()
+        };
+
+        log_out(&mut harness, GUEST, avatar);
+
+        assert!(seats(&harness, skiff).is_empty());
+        let to = Recipient::Scene {
+            scene,
+            except: None,
+        };
+        assert_eq!(harness.sent::<VehicleInteractRsp>(), [(to, off)]);
     }
 
     #[test]
