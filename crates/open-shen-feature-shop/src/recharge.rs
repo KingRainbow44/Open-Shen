@@ -81,9 +81,10 @@ fn grant_mcoin(world: &mut World, player: Entity, config_id: u32) -> Result<(), 
     *bought = bought.saturating_add(1);
     world.entity_mut(player).insert(state);
 
-    add_mcoin(world, player, row.mcoin_num.saturating_add(bonus));
+    let mcoin = row.mcoin_num.saturating_add(bonus);
+    add_mcoin(world, player, mcoin);
     let card_days = welkin_remain_days(world, player);
-    finish_order(world, player, config_id, card_days);
+    finish_order(world, player, config_id, mcoin, card_days);
 
     Ok(())
 }
@@ -102,8 +103,9 @@ fn grant_card(world: &mut World, player: Entity, config_id: u32) -> Result<(), R
     let running = running.filter(|card| today < refresh::day_index(card.expire, rules));
     let past_limit = running.filter(|card| remain_days(*card, now, rules) > row.total_limit_days);
     if let Some(card) = past_limit {
+        let card_days = remain_days(card, now, rules);
         add_mcoin(world, player, row.replace_mcoin_num);
-        finish_order(world, player, config_id, remain_days(card, now, rules));
+        finish_order(world, player, config_id, row.replace_mcoin_num, card_days);
         return Ok(());
     }
 
@@ -126,19 +128,21 @@ fn grant_card(world: &mut World, player: Entity, config_id: u32) -> Result<(), R
     let rewarded = world.get::<Recharge>(player);
     let card = rewarded.and_then(|state| state.cards.get(&config_id).copied());
     let card = card.unwrap_or(renewed);
-    finish_order(world, player, config_id, remain_days(card, now, rules));
+    let card_days = remain_days(card, now, rules);
+    finish_order(world, player, config_id, row.mcoin_base, card_days);
     Ok(())
 }
 
 const DAY_MS: u64 = 86_400_000;
 
 /// Official `processOrder`'s notify, then the save every grant asks for.
-fn finish_order(world: &mut World, player: Entity, config_id: u32, card_days: u32) {
+fn finish_order(world: &mut World, player: Entity, config_id: u32, mcoin: u32, card_days: u32) {
     let data = world.resource::<GameData>().0.clone();
     let product_id = data.shop().product_id(config_id).unwrap_or_default();
     let notify = OrderFinishNotify {
         product_id: product_id.to_owned(),
         card_product_remain_days: card_days,
+        add_mcoin: mcoin,
         ..OrderFinishNotify::default()
     };
 
@@ -470,7 +474,10 @@ mod tests {
             panic!("an order finish notify expected");
         };
         assert_eq!(finish.product_id, CARD_PRODUCT);
-        assert_eq!(finish.card_product_remain_days, 29);
+        assert_eq!(
+            (finish.add_mcoin, finish.card_product_remain_days),
+            (300, 29)
+        );
     }
 
     #[test]
@@ -528,7 +535,10 @@ mod tests {
         assert_eq!(harness.count(GENESIS), 7 * 300 + 330);
         let finish = harness.sent_of::<OrderFinishNotify>();
         assert_eq!(finish.len(), 1);
-        assert_eq!(finish[0].card_product_remain_days, 209);
+        assert_eq!(
+            (finish[0].add_mcoin, finish[0].card_product_remain_days),
+            (330, 209)
+        );
     }
 
     #[test]
@@ -545,7 +555,10 @@ mod tests {
         assert_eq!(harness.count(PRIMOGEM), 180);
         assert_eq!(harness.count(GENESIS), 7 * 300 + 330);
         let finish = harness.sent_of::<OrderFinishNotify>();
-        assert_eq!(finish[0].card_product_remain_days, 208);
+        assert_eq!(
+            (finish[0].add_mcoin, finish[0].card_product_remain_days),
+            (330, 208)
+        );
     }
 
     #[test]
@@ -562,6 +575,7 @@ mod tests {
         let finish = harness.sent_of::<OrderFinishNotify>();
         assert_eq!(finish.len(), 2);
         assert_eq!(finish[0].product_id, "mcoin_product");
+        assert_eq!((finish[0].add_mcoin, finish[1].add_mcoin), (600, 330));
     }
 
     #[test]
