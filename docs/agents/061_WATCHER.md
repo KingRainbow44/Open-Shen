@@ -1130,3 +1130,6 @@ None.
   cannot read, so `report_with_cx` hands the matcher a `Cx` (world, player, progress, vars) like a
   server step; both share one loop. `table::id_set` is public for the leaves' id lists. Tests: a
   `report_with_cx` matcher reads the vars and progress, and the four kinds are leaves.
+- [11-23-2026] (02:52:42) Built as designed: `report_with` and `report_with_cx` share one loop,
+  and the four shop buy kinds are `Leaf` entries in code order. fmt, clippy and the watcher tests
+  pass.

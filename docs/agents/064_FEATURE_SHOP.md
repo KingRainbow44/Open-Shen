@@ -485,8 +485,9 @@ Consumed: `WatcherProgressed` (061); `PlayerPhase::{Spawned, Login}` (031); `Dai
 the game: `apply_battle_pass_windows` (036 glue, with the calendar's `BattlePassSeason` entries,
 at world creation and on every `ActivityChangedNotify`). Pushed:
 `player_core::intent::SendMail` (battle pass reminder mail), `RequestSave` (031). Watcher reports:
-`BuyShopGoods`, `BuyShopGoodsCount`, `BuyShopItemId`, `BuyShopGoodsAnd`. Published: none (no crate below may depend on a purchase; quests that react to a
-purchase see the item through 055's `ItemsObtained`).
+`BuyShopGoods`, `BuyShopGoodsCount`, `BuyShopItemId`, `BuyShopGoodsAnd`. Published: none (no
+crate below may depend on a purchase; quests that react to a purchase see the item through 055's
+`ItemsObtained`).
 
 ## Packets
 
@@ -643,8 +644,8 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   the paid pass grant.
 - [ ] The card's crystals and the crystal products, once 055 grants genesis crystals and 018 names
   the mcoin base and first-purchase keys.
-- [ ] `[game.shop] rotate_anchor` into `ShopRules`, once 022's config has the section.
-- [ ] `shop/watchers.rs` tests, then the four `PlayerBuyShopEvent` watchers from `apply_buy`, with
+- [x] `[game.shop] rotate_anchor` into `ShopRules`, once 022's config has the section.
+- [x] `shop/watchers.rs` tests, then the four `PlayerBuyShopEvent` watchers from `apply_buy`, with
   061's `Leaf` entries and `report_with_cx`; material type rows wait on 017's type codes.
 - [ ] The paid track's admin unlock: `Product::BattlePass` from a `BATTLE_PASS` kind on 035's
   `GrantProduct` and `GrantProductOp`, and 034's `recharge battle-pass`, once those land.
@@ -703,3 +704,8 @@ None.
   `PlayerBuyShopEvent` to the four shop watchers (Shop: watcher reports), replacing the dropped
   `report(BuyShopGoods, goods_id, count)`. Material type rows stay unmatched until 017 reads the
   type codes; 53 and 57 are client values.
+- [11-23-2026] (02:52:42) Built as designed, the tests seen failing on `todo!()` stubs first:
+  `[game.shop] rotate_anchor` read at config load into the preset's `ShopRules`, and
+  `shop/watchers.rs` reporting each purchase to the four shop watchers from `apply_buy`. fmt,
+  clippy and the shop, watcher and game tests pass, the 7.2 pack tests included. The three
+  in-game checks are recorded unticked.
