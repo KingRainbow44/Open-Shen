@@ -1,6 +1,7 @@
 //! Creature combat state: fight props, HP, life, energy and in-scene stamina.
 
 pub mod buff;
+mod chair;
 pub mod config;
 pub mod debt;
 mod drown;
@@ -130,6 +131,7 @@ fn build(r: &mut Registrar) {
     r.on_request(drown::on_drown);
     r.on_notify(evt::on_being_hit);
     r.on_notify(evt::on_being_hits_combine);
+    chair::register(r);
     forward::register(r);
     r.on_event(buff::on_team_changed);
     r.on_event(buff::on_left_scene);
@@ -197,6 +199,7 @@ fn init(world: &mut World, _: &WorldInit) {
     hooks.joined.push(revive::revive_on_entry);
     hooks.joined.push(buff::recover_on_entry);
     hooks.joined.push(satiation::start_decay_on_entry);
+    hooks.avatar_left.push(chair::on_avatar_left);
     let mut routes = world.resource_mut::<CombatInvokeRoutes>();
     routes.add(CombatTypeArgument::ENTITY_MOVE, fall::on_entity_move);
     routes.add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);

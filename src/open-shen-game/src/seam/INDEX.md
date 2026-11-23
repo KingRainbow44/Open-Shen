@@ -458,7 +458,8 @@ and info hooks, and the moderation callout.
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team
   revive or `WorldPlayerDieNotify` with the murderer's monster or gadget id; in a dungeon,
-  world-dungeon's `on_all_dead` with the last death and the murderer's entity id), the
+  world-dungeon's `revive_by_slip` for a team with HP left, else `on_all_dead` with the last
+  death and the murderer's entity id), the
   `WorldPlayerReviveReq` handler (official `rebornTeam`: world-scene's `revive_destination` over
   the world owner's unlocked points from player-core's `is_point_unlocked`, then a `Revival`
   transfer), world-combat's `ReviveHooks::set_current` (the entry revive's swap, through

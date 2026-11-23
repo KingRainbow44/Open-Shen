@@ -649,7 +649,7 @@ pub struct ForwardItem { pub forward: ForwardType, pub viewers: Vec<Uid> }
 
 `init` registers `on_entity_move` for `COMBAT_TYPE_ARGUMENT_ENTITY_MOVE`; `on_sync_transform` for
 `COMBAT_TYPE_ARGUMENT_SYNC_TRANSFORM` (14): the same steps on the position the typed payload
-carries (platforms), minus the drag-back of step 4 and the motion state of step 7, forwarded
+carries (platforms), minus step 4's `AvatarOutOfBounds` and step 7's motion state, forwarded
 about the entity, so the AOI follows those entities too; and `on_force_set_pos` for
 `COMBAT_TYPE_ARGUMENT_FORCE_SET_POS_INFO` (10), forwarded about the entity but moving only a
 monster inside the bounds (official `FightHandler`; avatars and other entities stay put). None
@@ -668,8 +668,10 @@ of the three is speed checked, as official. `on_entity_move`:
    `Scene::entityMoveTo` calls `Avatar::checkPosition`, which runs
    `allAvatarDie(PLAYER_DIE_ABYSS)` for the avatar's player. 043's `all_avatar_die` answers the
    event (world-scene cannot call world-combat); the existing death pipeline then revives a
-   no-hurt team at its last valid position (041) or prompts in a dungeon (050). Nothing is
-   dragged back. Monsters falling out (official `Monster::checkPosition`, `SubAbyss` unless a
+   no-hurt team at its last valid position (041) or at the newest way or slip point in a dungeon
+   (050). Nothing is dragged back. No event while the player is transferring (`is_entering`, as
+   050's `DungeonPlayerDieReq` refuses then): a stale move from the void would kill a team a
+   dungeon revive already set alive. Monsters falling out (official `Monster::checkPosition`, `SubAbyss` unless a
    boss) are not built: their moves are still only dropped.
 5. Speed, for the sender's current avatar (official `PlayerAvatarComp::checkMoveSpeed` and
    `checkSceneTimeMoveSpeed`, below): an over-limit move is always logged with the power-of-two
@@ -757,7 +759,7 @@ pub struct SpeedCheckConfig { pub enforce: bool, pub kick: bool }
   loader of the five limits is not in the decompiled code, so that reading is a task to confirm.
 - Over the limit: log uid, speed, limit, move type and motion state. With
   `[game.world.speed_check] enforce = true` (official `is_move_speed_check_drag_player`) the move
-  is not applied and the avatar is dragged back to its last valid position as in step 4; with
+  is not applied and the avatar is dragged to its server position as in step 5; with
   `kick = true` (official `is_move_speed_check_kick_player`, which kicks with or without the drag)
   the crate emits `SpeedKick { uid }` once per player, which 032 turns into a kick. Both default
   to false.
@@ -772,7 +774,7 @@ they see the entry after it was applied.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct PlayerLocation { pub pos: Vec3, pub rot: Vec3, pub last_valid_pos: Vec3,
                             pub last_valid_rot: Vec3,
-                            /// None until `place_player`; a drag-back needs it to be this scene.
+                            /// The scene `last_valid_*` belongs to; None until `place_player`.
                             pub last_valid_scene: Option<Entity> }
 
 /// 041 calls this on every scene entry and transfer: `PlayerLocation` at `pos` (last valid
@@ -1223,8 +1225,9 @@ Events emitted (defined in `events.rs`, mechanism 1; 032 routes the ones that cr
   broadcast (unlock, lock, world scene tag change); 032 sends it into the owner's loaded home.
 - `GameTimeChanged { owner, minutes: u64 }`, `GameHourPassed { owner, hour: u32 }`.
 - `LeftQuestSceneRange { uid, quest: QuestId }` (059 through 032).
-- `AvatarOutOfBounds { uid }`: an own avatar's move failed `contains`; 043 kills the uid's
-  team with `PLAYER_DIE_ABYSS`, every such move again (a dead team is left as it is).
+- `AvatarOutOfBounds { uid }`: an own avatar's move failed `contains` outside a transfer; 043
+  kills the uid's team with `PLAYER_DIE_ABYSS`, every such move again (a dead team is left as
+  it is).
 - `SpeedKick { uid }`: 032 kicks the player (only with `kick` enabled, once per player).
 - `WorldFullKick { uid }`: 032 kicks a player spawned into a world with no free peer.
 - `CutSceneEnded { scene: Entity, group_id, cutscene_id, outcome: CutSceneOutcome }`: 053's
@@ -1336,7 +1339,8 @@ Unit tests:
   `a_hit_about_an_entity_reaches_others_from_any_sender`.
 - `movement.rs`: `check_move_rejects_nan_and_out_of_bounds_positions`,
   `a_move_for_an_entity_the_sender_does_not_control_is_dropped`,
-  `an_out_of_bounds_own_avatar_move_drags_back_to_the_last_valid_position`,
+  `an_own_avatar_move_out_of_bounds_or_into_the_void_reports_it_and_stays_put`,
+  `an_own_avatar_falling_into_the_void_during_a_transfer_reports_nothing`,
   `motion_notify_moves_are_applied_but_not_forwarded`,
   `a_current_avatar_move_updates_player_location`,
   `a_sync_transform_moves_an_entity_the_sender_controls`,
@@ -1348,7 +1352,7 @@ Unit tests:
   `last_valid_follows_only_half_a_second_of_ground_motion`,
   `a_move_without_motion_or_position_is_dropped`,
   `a_move_with_a_rotation_outside_the_official_range_is_dropped`,
-  `an_out_of_bounds_move_never_drags_to_an_unset_or_foreign_last_valid`,
+  `an_out_of_bounds_move_of_a_monster_or_of_anothers_avatar_reports_nothing`,
   `placing_the_player_restarts_location_last_valid_and_samples`,
   `a_move_in_another_scene_starts_fresh_samples`, `speed_kick_is_emitted_once_per_player`,
   `a_scene_time_ahead_of_the_scene_clock_cannot_blind_the_scene_check`,
@@ -2044,3 +2048,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   out of the rectangle or into the void and none for a monster or another player's avatar.
   Still deviating: inclusive edges, and a monster falling out is dropped, not killed (official
   `Monster::checkPosition`). In-game check added on `movement.rs`, not run.
+- [11-22-2026] (22:04:30) Void-out review fixes: no `AvatarOutOfBounds` while the player is
+  transferring (`is_entering`), so a stale move from the void cannot kill a team a dungeon
+  revive set alive before its transfer (test
+  `an_own_avatar_falling_into_the_void_during_a_transfer_reports_nothing`, seen failing first);
+  the owner check is `controls` alone, which already passes only one's own avatar. Plan text
+  and test names synced with the removed drag-back.

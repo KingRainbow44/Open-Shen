@@ -8,9 +8,10 @@ use open_shen_protobuf::{DecodeError, Message};
 use open_shen_resources::{
     GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GuaranteeKind, ResourcePack,
 };
-use open_shen_types::{AvatarId, ItemId, QuestId, UnixMillis};
+use open_shen_types::{ItemId, QuestId, UnixMillis};
 use tracing::{debug, warn};
 
+use crate::card::avatar_card;
 use crate::proto::BannerOverridesBin;
 use crate::roll::{
     GachaConsts, GuaranteeRule, PROB_TOTAL, ParentRow, RollTables, UpConfig, WishConfig,
@@ -570,7 +571,7 @@ fn parents_by_rule(data: &ResourcePack, consts: &GachaConsts) -> BTreeMap<u32, V
 fn item_exists(data: &ResourcePack, row: &GachaPoolRow) -> bool {
     let id = row.item_id;
     if row.item_type.is_avatar() {
-        data.avatar().avatars.contains(AvatarId(id.0))
+        avatar_card(data, id).is_some()
     } else if row.item_type.is_weapon() {
         data.weapon().weapons.contains(id)
     } else {

@@ -23,7 +23,8 @@ monster weapons and the monster death pipeline.
   owned by the source or target, `AbilityGadget` filling `SceneGadgetInfo.ability_gadget`),
   `CreateMovingPlatform` (an `Ability` platform at the source, with `AbilityGadget` too),
   `KillServerGadget` (the target's `SubCreature` gadgets of one id) and
-  `ServerCreateGadgetOnKillMixin`'s kill hook (in the killed creature's room). Every created
+  `ServerCreateGadgetOnKillMixin`'s kill hook (in the killed creature's room). A created gadget
+  with no props of its own takes its owner's (042's `init_gadget_props` creator). Every created
   gadget is `Viewer`; `CreateGadget`
   and `CreateMovingPlatform` ones are first held by their owner's authority peer
   (`force_authority`) and move on when that peer leaves. Its
@@ -36,6 +37,10 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** in co-op, the guest stands nearer a monster that casts a `byServer`
     `CreateGadget` while the host is closer to where the gadget lands; the gadget acts for the
     guest's client. When the guest leaves, it keeps acting on the host's client.
+  - [ ] **In-game:** in dungeon 2002 (scene 20018), knock Stormterror down so he lies on a
+    platform, climb him and strike the seal until he flies off; the climb collider (42901069) and
+    seal (42901087) leave with him, so the spot he lay on can be walked across with no invisible
+    wall, and the log has no "invoke target ... is not in the scene" for either.
 - `src/blossom_chest.rs`: `BlossomChest` (official `BlossomChestComp`): `create` on a group
   config (every player in the world qualified, the row's `chest_gadget_id` in place of the
   script's gadget, the first appear carrying `blossom_chest`), the claim `plan` (804, 815, 814,

@@ -1397,6 +1397,11 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
     `ROLLBACK_QUEST` targets has a `COMPLETE_TALK` accept cond), `movePosAfterRollbackQuest` gets
     `is_move_instant` false from the exec (a login move only), and the coop hooks need graphs 7.2
     lacks. No quest code changes.
+  - Left out of that match: official `rollbackQuestVar` on the target's parent, with the vars
+    `findQuestVarScriptConfig` gives (a random parent's own data, else the share config's
+    `rewind_data[<target>].quest_var`). The share configs are client Lua the 7.2 client holds,
+    so this is client recovery under the quest scripts open question above, not 079 data;
+    381's `rewind_data` entries hold no `quest_var`, so 381 loses nothing.
   - The order did not match: official `handlePlayerQuitDungeon` settles a lone player's running
     run (`DungeonSettleNotify`, then `FailDungeonEvent` and the quest fail and rollback
     synchronously) and, unless `is_quit_immediately` is set, does not move the player at all;

@@ -26,6 +26,17 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   - [ ] **In-game:** with Ballad in Goblets open and the wish menu up, run `open-shen-cli activity
     calendar set banner 1019 19 <its begin> <now>`, then reopen the menu; it is gone without a
     restart and the two permanent banners stay. Set a later end and it returns with that end date.
+  - [ ] **In-game:** on a pack with the script-written event rows, run `open-shen-cli activity
+    calendar set banner 1032 32 <now> <in a year>`, the same for `1301 301` and `1020 20`, then open
+    the wish menu; Keqing's 1.3 banner, Odette's banner and the 1.0 weapon banner show their own
+    art, title and featured items.
+  - [ ] **In-game:** on a pack with the script-written event rows, open `1289 289` (Nicole, a row
+    with no four-star up list); the banner shows with Nicole featured and no four-star list.
+- `src/card.rs`: `AvatarCard`, `avatar_card` and `client_item`: an avatar pool item, as its
+  `MATERIAL_AVATAR` card id or a bare avatar id, resolved to the card the client is sent and the
+  avatar granted.
+  - [ ] **In-game:** on Beginners' Wish, make a ten-pull; every character it gives shows on its
+    result card, none as a blank card, and the history page lists the pulls.
 - `src/handlers.rs`: `GetGachaInfoReq` (`GachaInfo` with the `{schedule}`, `{type}` and `{banner}`
   url placeholders filled in; it moves the random on), `GachaWishReq` (official retcodes, item 0
   clears), the open banner lookup, the official times limit and cost (`cost_of`) and `record_for`
@@ -42,8 +53,9 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     wish menu; Beginners' Wish is gone and Wanderlust Invocation stays.
 - `src/history.rs`: The `AppendGachaRecords` and `IssueAuthkey` intents, `GetAuthkeyReq` and
   `on_authkey_issued`.
-  - [ ] **In-game:** after a few pulls on Wanderlust Invocation, open the history page from the wish
-    menu; it lists the pulls with time and item.
+  - [ ] **In-game:** after a ten-pull on Wanderlust Invocation, open History from the wish menu;
+    the Standard Wish tab lists the ten pulls newest first with their time, each weapon as Weapon
+    and each avatar as Character, both by name (not id), four-stars marked (4-Star) in purple.
 - `src/lib.rs`: `PLUGIN` (`feature-gacha`): the banner set per world, the random on spawn, the
   daily counts reset.
 - `src/proto.rs`: The generated save and store messages and the schema lock test.
@@ -56,9 +68,9 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
 - `src/testing.rs`: Test-only gacha tables over made-up items and a `Harness`.
 - `src/types.rs`: `GachaType`, `Rarity`, `GachaItemType` from the resources crate, `PityKey`.
 - `src/wish.rs`: `DoGachaReq`: checks in official order (the random moves on first; no single
-  pull on the newbie banner), pay, rolls, grants
-  with duplicate conversion and token items, the record, the append intent under the pity key's
-  type, the `TRIGGER_GACHA_NUM` report (every pull, params unread, as official) and the save
+  pull on the newbie banner), pay, rolls, grants with duplicate conversion and token items, the
+  record, the append intent under the banner's own type (a wish-2 pull as 400, as official logs
+  it), the `TRIGGER_GACHA_NUM` report (every pull, params unread, as official) and the save
   request; a refusal still carries the moved-on random.
   - [ ] **In-game:** on Beginners' Wish, make a ten-pull holding 8 Acquaint Fate; it goes through
     and the bag holds none left.
@@ -74,6 +86,8 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     shows the Masterless Stella Fortuna and the bag holds it.
   - [ ] **In-game:** on Ballad in Goblets, pull until a lost 50/50 turns into a win; the client
     plays the Capturing Radiance animation for that pull.
-  - [ ] **In-game:** blocked until a pack carries a second character event banner row (the Curated
-    rows have one): with both character event banners open, pull once on each, then open the
-    history from either; it lists both pulls.
+  - [ ] **In-game:** on a pack with the script-written event rows, open `1060 60` and `1062 62`
+    (Albedo and Eula, 2.3a), pull once on each, then open the history from either; it lists both
+    pulls, one as Character Event Wish and one as Character Event Wish-2.
+  - [ ] **In-game:** open `1020 20` (the 1.0 weapon banner) and make a ten-pull; it takes 10
+    Intertwined Fate and every five-star result is a weapon.

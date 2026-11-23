@@ -1,6 +1,7 @@
 //! Wishes: banners run by operator calendar entries, pity and rolls, the wish request and history.
 
 pub mod banner;
+mod card;
 mod handlers;
 pub mod history;
 pub mod proto;
