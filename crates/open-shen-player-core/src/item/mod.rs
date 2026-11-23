@@ -91,14 +91,15 @@ pub enum ItemClass {
     UsedOnGain,
 }
 
-/// The `useOnGain` ops `grant` runs; a material with any other stays unclassified.
-const ON_GAIN_OPS: [ItemUseOp; 6] = [
+/// The `useOnGain` ops; the codex runs its own on `ItemUsed`. Any other stays unclassified.
+const ON_GAIN_OPS: [ItemUseOp; 7] = [
     ItemUseOp::GainNameCard,
     ItemUseOp::UnlockProfilePicture,
     ItemUseOp::GainAvatar,
     ItemUseOp::AddWeaponSkin,
     ItemUseOp::GainCostume,
     ItemUseOp::GainAvatarTalentMaterial,
+    ItemUseOp::UnlockCodex,
 ];
 
 /// Virtual items that are applied on gain and never stored.

@@ -158,6 +158,9 @@ pub enum ItemUseOp {
     /// The combine id.
     #[serde(rename = "ITEM_USE_UNLOCK_COMBINE")]
     UnlockCombine,
+    /// The `BooksCodexExcelConfigData` id, not the book's material id.
+    #[serde(rename = "ITEM_USE_UNLOCK_CODEX")]
+    UnlockCodex,
     /// The realm (home module) id.
     #[serde(rename = "ITEM_USE_UNLOCK_HOME_MODULE")]
     UnlockHomeModule,
