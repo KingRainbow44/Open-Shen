@@ -180,10 +180,12 @@ impl BannerSet {
         } else {
             overrides.display_up5.clone()
         };
-        let display_up4 = if overrides.display_up4.is_empty() {
-            &row.display_up4
-        } else {
+        let display_up4 = if !overrides.display_up4.is_empty() {
             &overrides.display_up4
+        } else if !overrides.up4.is_empty() {
+            &overrides.up4
+        } else {
+            &row.display_up4
         };
 
         Some(Banner {
@@ -895,6 +897,25 @@ mod tests {
         assert_eq!(banner.up_items(Rarity::S4), [FOUR_UP]);
         assert_eq!(banner.display_up5, [STANDARD_FIVE]);
         assert_eq!(banner.sort_id, 5);
+    }
+
+    #[test]
+    fn an_up4_override_without_a_display_override_shows_as_display_up4() {
+        let mut world = world();
+        let rerun = RawBannerEntry {
+            payload: overrides(BannerOverridesBin {
+                up4_items: vec![FOUR.0],
+                ..BannerOverridesBin::default()
+            }),
+            ..entry(SCHEDULE, CHARACTER)
+        };
+
+        apply_banner_windows(&mut world, 1, [rerun]);
+
+        let set = world.resource::<BannerSet>();
+        let windows = world.resource::<BannerWindows>();
+        let banner = set.get(windows, SCHEDULE).unwrap();
+        assert_eq!(banner.display_up4, [FOUR]);
     }
 
     /// Every pull a five-star avatar.
