@@ -7,7 +7,7 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::blossom::BlossomReads;
 use open_shen_feature_exploration::events::{
-    AranaraStateChanged, CityLevelChanged, NotifyOfferingGroup,
+    AranaraStateChanged, CityActionRequested, CityLevelChanged, NotifyOfferingGroup,
 };
 use open_shen_feature_exploration::group_link::{self, GroupLinkReads};
 use open_shen_feature_exploration::groups::GroupRequest;
@@ -23,22 +23,26 @@ use open_shen_proto::game::{
     InvestigationMonsterBasicInfo, InvestigationMonsterInfo, Vector,
 };
 use open_shen_resources::InvestigationMonsterRow;
-use open_shen_types::{ConfigId, GroupId, MonsterId, SceneId, Uid, Vec3};
+use open_shen_types::{ConfigId, GadgetId, GroupId, MonsterId, SceneId, Uid, Vec3};
 use open_shen_world_combat::props::init::adjust_monster_level;
+use open_shen_world_gadget::Gadget;
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::gather::Gathered;
-use open_shen_world_group::api::{can_register_groups, find_group, is_group_dead, notify_lua};
+use open_shen_world_group::api::{
+    can_register_groups, find_group, is_group_dead, notify_lua, remove_by_config, spawn_by_config,
+};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{Unload, register_dynamic_group, unregister_dynamic_group};
 use open_shen_world_group::event::GroupTarget;
-use open_shen_world_group::group::{Group, MemberKind};
+use open_shen_world_group::group::{Group, GroupIndex, GroupMembers, MemberKind};
 use open_shen_world_group::load;
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::scripts::SceneScripts;
+use open_shen_world_group::spawn::RemoveMode;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::scene::scene_entity;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::coop::PlayerJoinedWorld;
 
@@ -47,6 +51,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(gathered);
     r.on_request(on_get_investigation_monster);
     r.on_intent(notify_offering_group);
+    r.on_intent(city_action_requested);
     r.on_intent(group_request);
     r.on_event(player_joined_world);
     r.init_world(|world, _| world.insert_resource(blossom_reads()));
@@ -309,6 +314,63 @@ fn notify_offering_group(world: &mut World, intent: NotifyOfferingGroup) {
     notify_lua(world, GroupTarget::Group(group), event);
 }
 
+/// Official `replaceAmberWindWithNewGadgetId`: every match goes, then each is made from its config.
+fn city_action_requested(world: &mut World, intent: CityActionRequested) {
+    if intent.uid != world.resource::<WorldOwner>().uid {
+        debug!("{intent:?} outside the owner's world, ignored");
+        return;
+    }
+    let Some(scene) = scene_entity(world, intent.scene_id) else {
+        debug!("{intent:?} names no live scene, nothing loaded to swap");
+        return;
+    };
+
+    let old_gadget_id = GadgetId(intent.old_gadget_id);
+    let found = city_gadgets(world, scene, intent.city_id, old_gadget_id);
+    debug!("{intent:?}: {} gadgets of the old id", found.len());
+
+    for &(group, config) in &found {
+        remove_by_config(world, group, MemberKind::Gadget, config, RemoveMode::Silent);
+    }
+    for &(group, config) in &found {
+        if let Err(error) = spawn_by_config(world, group, MemberKind::Gadget, config) {
+            warn!("{intent:?} left a gadget unmade: {error}");
+        }
+    }
+}
+
+/// The old gadgets of loaded block groups whose `area` lies in the city (`findAreaCityId`).
+fn city_gadgets(
+    world: &World,
+    scene: Entity,
+    city_id: CityId,
+    gadget_id: GadgetId,
+) -> Vec<(Entity, ConfigId)> {
+    let data = &world.resource::<GameData>().0;
+    let is_old = |gadget: Entity| {
+        world
+            .get::<Gadget>(gadget)
+            .is_some_and(|held| held.gadget_id == gadget_id)
+    };
+
+    let mut found = Vec::new();
+    for (_, group) in world.resource::<GroupIndex>().of_scene(scene) {
+        let area = world.get::<Group>(group).and_then(|held| held.entry.area);
+        if area.and_then(|area| city::city_of_area(data, area)) != Some(city_id) {
+            continue;
+        }
+        let Some(members) = world.get::<GroupMembers>(group) else {
+            continue;
+        };
+        let matches = members
+            .of_kind(MemberKind::Gadget)
+            .filter(|&(_, gadget)| is_old(gadget));
+        found.extend(matches.map(|(config, _)| (group, config)));
+    }
+
+    found
+}
+
 /// One place an enemy of the handbook stands.
 #[derive(Clone, Debug, PartialEq)]
 struct Candidate {
@@ -516,11 +578,11 @@ mod tests {
     use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
     use open_shen_proto::game::GroupLinkAllNotify;
     use open_shen_resources::{
-        AbilityTables, AvatarTables, DropTables, ExplorationTables, GadgetRow, GadgetTables,
-        GroupLinksBundleRow, ItemTables, MonsterRow, MonsterTables, ResourcePack, SceneRow,
-        SceneTables, Table, WeaponTables,
+        AbilityTables, AvatarTables, CityRow, DropTables, ExplorationTables, GadgetRow,
+        GadgetTables, GroupLinksBundleRow, ItemTables, MonsterRow, MonsterTables, ResourcePack,
+        SceneRow, SceneTables, Table, WeaponTables,
     };
-    use open_shen_types::{GadgetId, SceneType, UnixMillis, Vec2};
+    use open_shen_types::{SceneType, UnixMillis, Vec2};
     use open_shen_world_gadget::kill_monster;
     use open_shen_world_group::api::member;
     use open_shen_world_group::group::GroupOrigin;
@@ -540,6 +602,11 @@ mod tests {
     const UNSCRIPTED: GroupId = GroupId(8);
     const CHEST: GadgetId = GadgetId(70210101);
     const CHEST_CONFIG: ConfigId = ConfigId(3);
+    /// 7.2's one `ACTIVATE_ITEM` old id, Mondstadt level 2's inactive wind current.
+    const INACTIVE_WIND: GadgetId = GadgetId(70220012);
+    const WIND_CONFIG: ConfigId = ConfigId(4);
+    /// Holds the camp's block `area`.
+    const CAMP_CITY: CityId = CityId(1);
     const HILI: MonsterId = MonsterId(21010101);
     /// In the camp's second suite, which the first load leaves unspawned.
     const LATE_HILI: ConfigId = ConfigId(2);
@@ -559,7 +626,7 @@ blocks = { 1 }
 block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } } }
 ";
 
-    const BLOCK_1: &str = "groups = { { id = 7, pos = { x = 150, y = 0, z = 150 } } }";
+    const BLOCK_1: &str = "groups = { { id = 7, area = 1, pos = { x = 150, y = 0, z = 150 } } }";
 
     const CAMP_SCRIPT: &str = r#"
 monsters = {
@@ -569,10 +636,11 @@ monsters = {
 gadgets = {
     { config_id = 3, gadget_id = 70210101, pos = { x = 151, y = 0, z = 152 }, level = 1,
       explore = { name = "chest", exp = 5 }, area_id = 1 },
+    { config_id = 4, gadget_id = 70220012, pos = { x = 155, y = 0, z = 152 }, level = 1 },
 }
 init_config = { suite = 1 }
 suites = {
-    { monsters = { 1 }, gadgets = { 3 }, rand_weight = 100 },
+    { monsters = { 1 }, gadgets = { 3, 4 }, rand_weight = 100 },
     { monsters = { 2 }, rand_weight = 100 },
 }
 "#;
@@ -615,8 +683,13 @@ suites = {
             scene_type: SceneType::World,
             ..SceneRow::default()
         };
+        let city = CityRow {
+            city_id: CAMP_CITY.0,
+            area_id_vec: vec![AREA],
+        };
         pack.set_scene(SceneTables {
             scenes: Table::from_rows("scenes", vec![scene]).unwrap(),
+            cities: Table::from_rows("cities", vec![city]).unwrap(),
             ..SceneTables::default()
         });
         let chest = GadgetRow {
@@ -624,8 +697,13 @@ suites = {
             gadget_type: "Chest".to_owned(),
             ..GadgetRow::default()
         };
+        let wind = GadgetRow {
+            id: INACTIVE_WIND,
+            gadget_type: "AmberWind".to_owned(),
+            ..GadgetRow::default()
+        };
         pack.set_gadget(GadgetTables {
-            gadgets: Table::from_rows("gadgets", vec![chest]).unwrap(),
+            gadgets: Table::from_rows("gadgets", vec![chest, wind]).unwrap(),
             ..GadgetTables::default()
         });
         let hili = MonsterRow {
@@ -678,6 +756,7 @@ suites = {
         let mut levels = MemberLevels::default();
         let normal = RowLevel::Level(VisionLevel::Normal);
         levels.gadgets.insert(CHEST, normal);
+        levels.gadgets.insert(INACTIVE_WIND, normal);
         levels.monsters.insert(HILI, normal);
         let config = GroupLoadConfig::default();
 
@@ -805,6 +884,20 @@ suites = {
             gathered(&mut self.world, &event);
         }
 
+        fn camp_gadget(&self, config: ConfigId) -> Option<Entity> {
+            member(&self.world, self.camp, MemberKind::Gadget, config)
+        }
+
+        fn swap_wind(&mut self, uid: Uid, city_id: CityId) {
+            let intent = CityActionRequested {
+                uid,
+                city_id,
+                scene_id: BIG_WORLD,
+                old_gadget_id: INACTIVE_WIND.0,
+            };
+            city_action_requested(&mut self.world, intent);
+        }
+
         fn owner_points(&self) -> Option<u32> {
             explore::area_points(&self.world, self.owner, AREA)
         }
@@ -874,6 +967,30 @@ suites = {
             (bundle.bundle_id, bundle.scene_id),
             (CAMP_BUNDLE, BIG_WORLD.0)
         );
+    }
+
+    #[test]
+    fn a_city_action_makes_each_old_gadget_again_and_leaves_the_others() {
+        let mut harness = Harness::new();
+        let wind = harness.camp_gadget(WIND_CONFIG).unwrap();
+        let chest = harness.camp_gadget(CHEST_CONFIG);
+
+        harness.swap_wind(OWNER, CAMP_CITY);
+
+        let remade = harness.camp_gadget(WIND_CONFIG).unwrap();
+        assert_ne!(remade, wind);
+        assert_eq!(harness.camp_gadget(CHEST_CONFIG), chest);
+    }
+
+    #[test]
+    fn a_city_action_from_a_guest_or_for_another_city_changes_nothing() {
+        let mut harness = Harness::new();
+        let wind = harness.camp_gadget(WIND_CONFIG);
+
+        harness.swap_wind(GUEST, CAMP_CITY);
+        harness.swap_wind(OWNER, CityId(2));
+
+        assert_eq!(harness.camp_gadget(WIND_CONFIG), wind);
     }
 
     #[test]

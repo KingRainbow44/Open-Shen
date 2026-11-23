@@ -296,6 +296,13 @@ mod tests {
 
     const TOWER_CONTENTS: [QuestContentType; 1] = [QuestContentType::FinishTowerLevel];
 
+    /// Plan 059's M8+ leaf content rows whose driver is built.
+    const LEAF_CONTENTS: [QuestContentType; 3] = [
+        QuestContentType::SealBattleResult,
+        QuestContentType::EnterMyHomeWorld,
+        QuestContentType::UseWidget,
+    ];
+
     const EXPLORATION_EXECS: [QuestExecType; 1] = [QuestExecType::ModifyAranaraCollectionState];
 
     const RECOVERED_EXECS: [QuestExecType; 1] = [QuestExecType::BatchSetQuestVar];
@@ -455,6 +462,9 @@ mod tests {
         for kind in TALK_CONTENTS.into_iter().chain(DUNGEON_CONTENTS) {
             assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
         }
+        for kind in LEAF_CONTENTS {
+            assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
+        }
         assert_eq!(
             CONTENTS.len(),
             M5_CONTENTS.len()
@@ -463,6 +473,7 @@ mod tests {
                 + RECOVERED_CONTENTS.len()
                 + EXPLORATION_CONTENTS.len()
                 + TOWER_CONTENTS.len()
+                + LEAF_CONTENTS.len()
         );
         for kind in M5_EXECS {
             assert!(handlers.exec(kind).is_some(), "{kind:?} has no handler");
@@ -495,7 +506,8 @@ mod tests {
             let provenance = handlers.cond(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, official, "{kind:?}");
         }
-        for kind in M5_CONTENTS.into_iter().chain(DUNGEON_CONTENTS) {
+        let contents = M5_CONTENTS.into_iter().chain(DUNGEON_CONTENTS);
+        for kind in contents.chain(LEAF_CONTENTS) {
             let provenance = handlers.content(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, official, "{kind:?}");
         }

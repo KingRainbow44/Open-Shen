@@ -39,7 +39,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   damage mixin params of `attack.rs`, `ServerBuffParams`, `ShareCdSkillStartParams`,
   `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
-  `EquipPartParams` and `CreateGadgetOnKillParams`).
+  `EquipPartParams`, `UseItemParams` and `CreateGadgetOnKillParams`).
 - `binout/ability/attack.rs`: `AttackInfo` and `AttackProperty` (the attack a
   `DamageByAttackValue` or `TriggerAttackEvent` site deals, `ModifiedBy`), `ModifyDamageParams`
   (`unread` on an unnamed key or an `actor*` delta), `ClampDamageParams` with `DamageClampType`,
@@ -67,8 +67,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`CombatProperty`) and its `move` type (`ConfigMove`).
 - `binout/gadget.rs`: `GadgetConfigs`, the `combat.property` block (`GadgetCombatProperty`: hp,
   attack, defense, lock HP, invincible, creator property, `level` and `LevelOption`) and the
-  `equipment.attachTo` point (`attach_point`, a monster weapon's part) of each `BinOutput/Gadget`
-  config by name; an absent folder loads none, a name in two files keeps the first.
+  `equipment.attachTo` point (`attach_point`, a monster weapon's part) and the `vehicle` block
+  (`VehicleConfig`: `defaultLevel`, `stamina.staminaUpperLimit`; none when `vehicleType` is
+  `None`) of each `BinOutput/Gadget` config by name; an absent folder loads none, a name in two
+  files keeps the first.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` by the
   names the pack gives them (`monterEliteAbilityName` as spelt; `nonHumanoidMoveAbilities` `None`
   while the pack lacks it); `ElementReactions`, its attack tag reaction and amplify tables.
@@ -105,9 +107,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `AvatarTables.open_configs`.
 - `binout/widget.rs`: `WidgetTables` for `Area::Widget`: `ConfigWidgetNew.json`'s `WidgetRow`s by
   material (`$type`, the legacy `ConfigWidget.json` `$type` of the same material, `cdGroup`,
-  `WidgetOccupyTag`s, the kind fields, `captureTagArray`), `CdGroupRow`s and the `gadgetConfigMap`'s
-  `WidgetGadgetRow`s by gadget, the lunch box revive and heal sets;
-  either file absent loads empty.
+  `WidgetOccupyTag`s, the kind fields, the detector and `cameraID` fields, `captureTagArray`),
+  `CdGroupRow`s and the `gadgetConfigMap`'s `WidgetGadgetRow`s by gadget, the lunch box revive
+  and heal sets, `camera_scans` from `WidgetCameraScanExcelConfigData`; any file absent loads
+  empty.
 - `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
   and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z, not the 0.001-tolerant
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,
@@ -162,7 +165,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `findGroupReviseLevel`.
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
-  `isDynamicLevel`, day enter count, enter cost, first pass reward, serial), `DungeonEntryRow`
+  `isDynamicLevel`, day enter count, enter cost, first pass reward, serial, `is_story` for the
+  plot, quest and big world mirror types), `DungeonEntryRow`
   (the entrance point, its type, a trial entry's weekly boss dungeons and the handbook flag),
   `DungeonPassRow` with its padded `DungeonPassCond`s, `DungeonSerialRow` (boss chest claims and
   resin), `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
@@ -190,8 +194,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `featureTagGroupID` with the zero padding dropped.
 - `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus, camp, base, training dungeon and plot
   dungeon rows, every file optional) and `by_capture_monster`.
-- `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows: `GachaBannerRow` (no window),
-  `GachaPoolRow`, `GachaProbRuleRow` with the optional Capturing Radiance `GachaRadianceRow`,
+- `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows in the official 3.4 config shape:
+  `GachaBannerRow` (`GachaScheduleConfig` with no window, the beginner's `GachaNewbieCost`, an
+  optional permanent schedule id), `GachaPoolRow` (with `flashCardProb`), `GachaProbRuleRow` of
+  per item type `GachaProbRow`s with the optional Capturing Radiance `GachaRadianceRow`,
+  `GachaRuleRow` (`GuaranteeKind`, `GuaranteeReset`, `GachaRuleWeight`), `GachaWishRow`,
   `GachaTokenDropRow`, and the 3.4 `GachaType`, `GachaItemParentType`, `GachaItemType` codes.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow`
   keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
@@ -229,7 +236,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   word, conclusion and parent lookups.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
-  `MaterialType`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped, max use
+  `MaterialType`, `rankLevel`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped, max use
   count, `ItemUseTarget`, use level, cooldown group and time, satiation params, `DestroyRule`
   and return lists),
   `ReliquaryRow` (main and append depots, `appendPropNum`, drop gadget, equip type, rank, set,
@@ -344,7 +351,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   paths leaving the pack root.
 - `quest.rs`: `QuestTables` and its loader: `subs_of`, `accept_candidates`,
   `accept_candidates_of`, `post_quests` (official `findPostQuestSet`), `entrances_of` (official
-  `findParentQuestEntrance`), `chapter_begun_by`, `chapter_ended_by`, the inference tables, and
+  `findParentQuestEntrance`), `chapter_begun_by`, `chapter_ended_by`, `locks_point` (a step's
+  `LOCK_POINT` exec) and `enters_dungeon` (a step's `ENTER_DUNGEON` goal), the inference tables, and
   the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at

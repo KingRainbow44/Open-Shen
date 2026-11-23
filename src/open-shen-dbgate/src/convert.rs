@@ -24,6 +24,8 @@ const MAX_NICKNAME: usize = 64;
 const MAX_REASON: usize = 1024;
 const DEFAULT_FIND_LIMIT: u32 = 20;
 const MAX_FIND_LIMIT: u32 = 100;
+/// Every 3.4 `GachaType` at once; the history page asks for two.
+const MAX_GACHA_TYPES: usize = 8;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub(crate) enum InvalidRequest {
@@ -59,6 +61,8 @@ pub(crate) enum InvalidRequest {
     BlobKindTooLarge(u32),
     #[error("multi blob save without a blob")]
     NoMultiBlob,
+    #[error("{0} gacha types in one list, not 1 to 8")]
+    GachaTypes(usize),
 }
 
 pub(crate) fn uid(raw: u32) -> Result<Uid, InvalidRequest> {
@@ -254,6 +258,13 @@ pub(crate) fn ban_until(until_ms: u64) -> UnixMillis {
         0 => BAN_PERMANENT,
         until => UnixMillis(until),
     }
+}
+
+pub(crate) fn gacha_types(types: Vec<u32>) -> Result<Vec<u32>, InvalidRequest> {
+    if types.is_empty() || types.len() > MAX_GACHA_TYPES {
+        return Err(InvalidRequest::GachaTypes(types.len()));
+    }
+    Ok(types)
 }
 
 pub(crate) fn gacha_writes(
@@ -457,6 +468,16 @@ mod tests {
             ..SaveHomeReq::default()
         };
         assert_eq!(home_write(home), Err(InvalidRequest::ZeroVersion));
+    }
+
+    #[test]
+    fn gacha_types_must_number_one_to_eight() {
+        assert_eq!(gacha_types(Vec::new()), Err(InvalidRequest::GachaTypes(0)));
+        assert_eq!(
+            gacha_types(vec![301; 9]),
+            Err(InvalidRequest::GachaTypes(9))
+        );
+        assert_eq!(gacha_types(vec![301, 400]), Ok(vec![301, 400]));
     }
 
     #[test]

@@ -9,6 +9,10 @@ use crate::aoi::vision::{Visibility, VisionLevel, VisionSpec, VisionTable};
 /// Official `lobby_room_id`: room 0 is placed here, so the client's room 1 shares it.
 pub const LOBBY_ROOM: u32 = 1;
 
+/// The room an entity is placed in when it spawns, official create params' `room_id`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpawnRoom(pub u32);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SightMode {
     Grid,
@@ -243,6 +247,14 @@ impl SceneSight {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Official `Entity::getRoomId`: 0 in a grid scene, the lobby for an entity never moved.
+    pub fn room(&self, entity: Entity) -> u32 {
+        match &self.index {
+            SightIndex::Grid { .. } => 0,
+            SightIndex::Room { room_of, .. } => room_of.get(&entity).copied().unwrap_or(LOBBY_ROOM),
         }
     }
 

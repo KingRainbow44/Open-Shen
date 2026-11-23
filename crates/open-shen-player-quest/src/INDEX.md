@@ -65,7 +65,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `TriggerExcelConfigData` id),
   `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`, `DESTROY_GADGET` (the gadget id),
   `LUA_NOTIFY` (its `param_str` key), `WORKTOP_SELECT` (`"scene,group,config"` in `param_str`),
-  `INTERACT_GADGET` (the quest gadget's id).
+  `SEAL_BATTLE_RESULT` (the win as `params[0]`, the seal's `"scene,group,config"` in
+  `param_str`), `INTERACT_GADGET` (the quest gadget's id).
   - [ ] **In-game:** enter a quest's target region; the objective ticks.
   - [ ] **In-game:** on a quest step that asks to destroy a gadget, break it; the objective ticks.
   - [ ] **In-game:** reach a quest step finished by a group script (`LUA_NOTIFY`), do the
@@ -74,8 +75,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     vanishes, the step completes and the next objective shows.
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
   (its `param_str` list),
-  `USE_ITEM`, and the recovered `ITEM_NUM_EQUAL`, `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the
-  held count `==`, `>` or `<` `params[1]`, rewritten on every change of the item).
+  `USE_ITEM`, `USE_WIDGET` (the widget's material), and the recovered `ITEM_NUM_EQUAL`,
+  `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the held count `==`, `>` or `<` `params[1]`,
+  rewritten on every change of the item).
   - [ ] **In-game:** once main 76113 is startable, run step 7611301 holding exactly one each of
     items 121146, 121366, 121396 and 121345; the step finishes and its finish execs take the four.
   - [ ] **In-game:** once main 40162 is startable, reach step 4016230 and pick up item 121007;
@@ -96,7 +98,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `ANY_MANUAL_TRANSPORT`,
   `SCENE_LEVEL_TAG_EQ`, `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`), and the recovered
   `PRESENT_AT_SPECIFIC_SCENE` (entering `params[0]`, or standing in it at the refresh; leaving
-  never resets it).
+  never resets it), and `ENTER_MY_HOME_WORLD` (any home world scene of its `param_str` list,
+  entered in the player's own home).
+  - [ ] **In-game:** type `quest accept 7165401 --force @<uid>`, then place the Serenitea Pot and
+    enter its realm; step 7165401 finishes as the realm loads.
   - [ ] **In-game:** once main 6037 is startable, accept step 603701 and enter dungeon scene
     20343; the step finishes as the scene loads.
   - [ ] **In-game:** once main 10003 is startable, play to step 1000315, which starts while the
@@ -168,14 +173,19 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     skill bar shows the Anemo skill and burst, and the attributes page shows Anemo energy.
   - [ ] **In-game:** in 2001, finish step 200102; the traveler's skill bar shows the Anemo skill
     and burst of candidate depot 504.
-- `exec/quest.rs`: `ADD_QUEST_PROGRESS`, `ROLLBACK_QUEST`, `ROLLBACK_PARENT_QUEST` (official
-  `tryResetParentQuest`), `UPDATE_PARENT_QUEST_REWARD_INDEX`, the quest var and global var
+- `exec/quest.rs`: `ADD_QUEST_PROGRESS` (reaches only quests live when its update runs, as
+  official; nothing keeps an earlier increment), `ROLLBACK_QUEST`, `ROLLBACK_PARENT_QUEST`
+  (official `tryResetParentQuest`), `UPDATE_PARENT_QUEST_REWARD_INDEX`, the quest var and global var
   execs (`change_global_var` shared with the talk execs), `RANDOM_QUEST_VAR` (max excluded),
   `RANDOM_CLOSED_QUEST_VAR` and the recovered `BATCH_SET_QUEST_VAR` (`,` lists of indexes and
   values, each pair a `SET_QUEST_VAR` with its own notify, the first refusal ending it).
   - [ ] **In-game:** once main 75024 is startable, finish step 7502401 (var 1 -> 1) and step
     7502409; the quest var notify carries var 1 back at 0, and when 7502410 later finishes, step
     7502411 finishes as soon as it starts.
+  - [ ] **In-game:** on a pack built with the resource pack's `Curated` 39805 and 39806 rows,
+    take 398 (When the Wind Dies Down) past 39801 and talk to the three people 39802 to 39804
+    send you to; after the third talk, 39805 and 39806 finish on their own and 39807's objective
+    shows.
 - `exec/trial.rs`: `GRANT_TRIAL_AVATAR` (player-core's `trial::grant` for the parent and
   granting sub quest, `params[1]` the force flag, a refusal ending the exec) and
   `REMOVE_TRIAL_AVATAR` (0 skipped), `LOCK_AVATAR_TEAM` (every param an avatar id, player-core's
@@ -244,6 +254,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `handler.rs`: `EXPLORATION` and `TOWER` (the plugin names their handlers need), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
   each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only.
+  - [ ] **In-game:** in quest 383, reach step 38303 in scene 3 and click the Holy Lyre repair
+    page's button once; the page plays its repair, shows its complete button and sends no second
+    `AddQuestContentProgressReq`.
 - `inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
   `defaultUnlock` words on the parent's first accept, `interpret`, `associate` (7.2's associate
   list, the linked partner kept and sent as `associate_word_id`), `submit` (the word's conclusion,
@@ -303,6 +316,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     1500503 the same way.
   - [ ] **In-game:** finish 370 mid-session; Paimon (NPC 1243) appears for 37102 and her talk
     starts without a relog.
+  - [ ] **In-game:** in main 381, enter Hidden Tears (dungeon 10, scene 3 point 40) and quit it
+    alone from the pause menu; 38103 fails inside, 381 rolls back to 38101 before the loading
+    screen, and back at the ruins 38101's scene plays again and 38102 follows.
 - `notify.rs`: `quest_proto`, `parent_proto` (with its time vars and accept time), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
@@ -381,8 +397,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   and the built content table, two trial avatar rows and a step whose begin exec grants one, a
   step accepted by the Lua notify key `42`, a city level and an Aranara step, a rewind entrance
   with a step whose fail exec rolls back to it, 70 parallel entrances on one quest's finish, a
-  take-back gadget giving, a stand-in feature-exploration plugin for the gate, the world intents
-  and gadget giving changes it logs, and `run_exec`.
+  take-back gadget giving, quest 398's progress counter shape (a counter live before its three
+  producers, one accepted after them), a stand-in feature-exploration plugin for the gate, the
+  world intents and gadget giving changes it logs, and `run_exec`.
 - `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
   now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
   `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, and the
@@ -396,8 +413,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     `quest finish 1500501`, `quest finish 1500502`, `quest finish 1500503`, relog, open Quests >
     Story Quests > Tribal Chronicles; the chapter "Those Searching for the Mysterious Island" is
     listed as finished.
-- `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed too),
-  `Entered`, `trigger`
+- `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal
+  battle ends and widget uses too), `Entered` (the own home world as well), `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only

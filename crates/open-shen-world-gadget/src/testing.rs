@@ -18,8 +18,8 @@ use open_shen_resources::{
     InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MonsterMultiPlayerRow,
     MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PlatformPoint, PointArray,
     PropGrowCurve, ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays,
-    SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable, WeaponRow,
-    WeaponTables, WorldLevelRow,
+    SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable, VehicleConfig,
+    WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,
@@ -69,6 +69,8 @@ pub(crate) const PLATFORM: GadgetId = GadgetId(70310006);
 pub(crate) const QUEST_HARP: GadgetId = GadgetId(70700016);
 /// Typed `ViewPoint`, 7.2's only viewpoint gadget; its config gives it 20 HP.
 pub(crate) const VIEWPOINT: GadgetId = GadgetId(70800028);
+/// Typed `Vehicle`, 7.2's skiff, with its config's level 30 and 240 stamina.
+pub(crate) const SKIFF: GadgetId = GadgetId(45001001);
 /// Scene 3's point array 900: points 1, 2 and 3 along x, point 3 a reach event.
 pub(crate) const POINT_ARRAY: u32 = 900;
 /// Scene routes 7 and 8: one way from (150, 0, 150), 20 m along x and z at 2 m/s.
@@ -279,6 +281,11 @@ pub(crate) fn table() -> VisionTable {
     .unwrap()
 }
 
+const SKIFF_CONFIG: VehicleConfig = VehicleConfig {
+    default_level: 30,
+    stamina_upper_limit: 240.0,
+};
+
 fn hp_row(id: GadgetId, gadget_type: &str, json_name: &str) -> GadgetRow {
     GadgetRow {
         json_name: json_name.to_owned(),
@@ -326,6 +333,7 @@ fn gadget_tables() -> GadgetTables {
         hp_row(HP_CHEST, "Chest", "HpChest"),
         hp_row(ORE_VEIN, "GatherObject", "Ore"),
         gadget_row(LEVELED, "Gadget", ""),
+        hp_row(SKIFF, "Vehicle", "Skiff_Normal_01"),
     ];
     let mut gathers: Vec<GatherRow> = GATHERS
         .iter()
@@ -415,7 +423,8 @@ fn gadget_tables() -> GadgetTables {
         })
         .collect::<GadgetConfigs>()
         .with_attach_point("MonEquip_Club", "equip01")
-        .with_attach_point("MonEquip_Spear", "equip03"),
+        .with_attach_point("MonEquip_Spear", "equip03")
+        .with_vehicle("Skiff_Normal_01", SKIFF_CONFIG),
         props: ResourceTable::from_rows("GadgetPropExcelConfigData.json", vec![leveled_prop()])
             .unwrap(),
         curves: ResourceTable::from_rows("GadgetCurveExcelConfigData.json", vec![level_1_curve()])
@@ -1214,6 +1223,7 @@ pub(crate) fn gadget_script() -> open_shen_lua::GadgetScript {
         level: 1,
         state: None,
         area_id: None,
+        room: 0,
         drop_tag: None,
         drop_id: None,
         chest_drop_id: None,

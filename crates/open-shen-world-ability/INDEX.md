@@ -27,7 +27,16 @@ authorities read.
   player location), `AddServerBuff` on an avatar target through world-combat's
   `add_avatar_buff` (`buff.rs`), `ChangeTag` into the target's `EntityTags`, with an
   `EntityTagChangeNotify` to its whole scene on every change (none off any scene) and the tags
-  in `SceneEntityInfo`'s `tag_list` (`tag.rs`).
+  in `SceneEntityInfo`'s `tag_list` (`tag.rs`), `UseItem` into the `UseItemFromAbility` intent
+  for an avatar using it on itself (`item.rs`), `RequestEscoffierFood` emitting
+  `AbilityCookRequested` for the target avatar or the target's top owner avatar (`cook.rs`).
+  - [ ] **In-game:** once the seam routes `UseItemFromAbility` to the player's materials, with
+    item 100084 in the bag, throw during the quest that grants `Avatar_PlayerBoy_FindCatThrow`;
+    the bag holds one fewer after each throw.
+  - [ ] **In-game:** capturing packets, hold Escoffier's elemental skill until her cook progress
+    reaches 150; an `AbilityInvocationsNotify` entry for her pot's `RequestEscoffierFood` site
+    reaches the server, and once the seam routes `AbilityCookRequested` the server log has the
+    "ability cook for avatar" line naming her.
   - [ ] **In-game:** capturing packets, use Columbina's elemental burst, then have a co-op guest
     join while its field is up; the host receives an `EntityTagChangeNotify` when the tag is
     added, the field entity in the guest's `SceneEntityAppearNotify` carries `tag_list`

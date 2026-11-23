@@ -15,10 +15,10 @@ use open_shen_resources::{
     ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow, MaterialRow, MaterialType, MultiTable,
     OpenConfigTable, OpenStateCond, OpenStateCondType, OpenStateRow, OverflowTransformRow,
     PlayerLevelRow, ProfilePictureRow, ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow,
-    QualityType, ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow,
-    ReliquarySetRow, ResourcePack, RewardRow, SpecialFurnitureType, Table, TalentMixin, TalentType,
-    TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow,
-    WeaponProp, WeaponRow, WeaponTables,
+    QualityType, QuestTables, ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow,
+    ReliquaryRow, ReliquarySetRow, ResourcePack, RewardRow, SpecialFurnitureType, Table,
+    TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
+    WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -189,6 +189,8 @@ pub(crate) const COSTUME_ITEM: ItemId = ItemId(900_305);
 pub(crate) const COSTUME_PICTURE: ProfilePictureId = ProfilePictureId(990_002);
 /// Made up: `OTHER_AVATAR`'s `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`, as 7.2's 6002 for Ayaka.
 pub(crate) const TALENT_MATERIAL_ITEM: ItemId = ItemId(900_306);
+/// The 7.2 book 100178: `ITEM_USE_UNLOCK_CODEX` of books entry 50001001 on gain, stack limit 5.
+pub(crate) const BOOK: ItemId = ItemId(100_178);
 /// `OTHER_AVATAR`'s friendship entries: always finished, from friendship level 2, never finished.
 pub(crate) const OPEN_FETTER: u32 = 990_401;
 pub(crate) const LEVEL_2_FETTER: u32 = 990_402;
@@ -296,6 +298,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_scene(crate::scene_progress::tests::scene_tables());
     pack.set_gadget(crate::scene_progress::tests::gadget_tables());
     pack.set_dungeon(crate::scene_progress::tests::dungeon_tables());
+    pack.set_quest(QuestTables::default());
     let loot = DropRow {
         id: LOOT_CHEST_DROP,
         random_type: 1,
@@ -677,6 +680,13 @@ fn material_rows() -> Vec<MaterialRow> {
                 use_param: vec![OTHER_AVATAR.0.to_string()],
             }],
             ..material(TALENT_MATERIAL_ITEM, 1000, true)
+        },
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::UnlockCodex,
+                use_param: vec!["50001001".to_owned()],
+            }],
+            ..material(BOOK, 5, true)
         },
     ]
 }

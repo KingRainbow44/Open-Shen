@@ -685,8 +685,8 @@ pub fn scene_npc_info(world: &World, npc: Entity) -> Option<SceneNpcInfo>;
 - NPCs never die; removing an NPC is 046's `RemoveMode::Silent`.
 - M2 build: `Npc { npc_id, block_id }` (the block from the group), `NpcSpawn`, `spawn_npc`
   (`Visibility::Range(Normal)`, `AuthorityRule::Viewer`) and `SceneNpcInfo { npc_id, block_id }`.
-  `room_id` and `parent_quest_id` stay 0: 019's `NpcScript` has no room and no M2 group names a
-  parent quest, so `scope.rs` and `npc_at` wait for M5 and 060.
+  `parent_quest_id` stays 0 (no M2 group names a parent quest), so `scope.rs` and `npc_at` wait
+  for M5 and 060; `room_id` is the NPC's room in a room scene, its script `room` (046).
 
 ### Errors
 
@@ -977,6 +977,10 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
    079#subfield-drops is recorded? The fan-made seeds have none, the loader requires it, and
    official 0 means the entity never drops. Recommended: 1 for ore veins, which drop once per
    break. Assumed until answered: each seeded row's count of subfield names (see Progress).
+4. What makes the 7.2 client give monster 20020101 of group 133001112 its named top bar? Every
+   `SceneMonsterInfo` field the 7.2 class carries already matches official 3.4 (see Progress), so
+   the switch is client logic: the HUD bar's trigger and the source of its name and title text.
+   Needs the 7.2 client.
 
 ## Progress
 
@@ -1446,3 +1450,22 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `crates/open-shen-world-gadget/src/monster/death.rs` still has no monster controller `OnDie` (step
   4); the level cap, `aibeta.friendliness`, subfield limits, weapon props and authority, and
   `entityTags.initTags`, none built. Docs only.
+- [11-22-2026] (20:32:14) Eye of the Storm with no boss bar (`fix/world-entity-elite-boss-bar`):
+  the 7.2 client showed only a red HP bar with "Lv. 22" over monster 20020101 of group 133001112
+  (config 544, raised by `CreateMonster`), with no name or title. No server change; open question 4.
+  - Sent on appear: `title_id` 1201 (describe 201's `titleID`) and `special_name_id` 2120101, the
+    only row of special name lab 1201. Official `Group::createMonster` picks the same pair. The
+    group sets no `isElite`, so official `Monster::toClient` sends `is_elite` false as well.
+  - Numbering: the dump and AstaPS both give `title_id` 15 and `special_name_id` 16, and the 7.2
+    writer emits tags 1 to 22 (no 18) and 50/51 (009 Progress, 11-22-2026). Group 133002114's Eye
+    of the Storm gets the same pair and already shows "Eye of the Storm" with its special name
+    overhead (ticked check), so 15 and 16 reach the client the right way round.
+  - Official sends nothing the 7.2 client could read that is missing here: `kill_num` (base 23)
+    has no 7.2 field. The other gaps are `SceneEntityInfo.name` ("Monster_" plus the monster
+    id) and an empty `entity_client_data`, neither tied to names.
+  - Seen in the same log, not chased: this monster's appear has no `authority_peer_id` and no
+    `EntityAuthorityChangeNotify` follows; the other monsters in the same scene entry burst match.
+- [11-22-2026] (21:15:45) `fix/world-scene-group-member-room`: group monsters and NPCs spawn in their script
+  `room` (046's `spawn_member`), so `SceneNpcInfo.room_id` reports it. Not built: official
+  `Monster::checkPosition` zeroes a non-boss monster's HP (`CHANGE_HP_SUB_ABYSS`) when a move or
+  force sync takes it out of the scene; here it is only refused.

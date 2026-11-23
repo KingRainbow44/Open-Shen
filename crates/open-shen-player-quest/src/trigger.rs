@@ -104,6 +104,17 @@ pub enum QuestTrigger {
         floor_index: u32,
         level_index: u32,
     },
+    /// Official `SealBattleEndEvent`, to the player who started the battle.
+    SealBattle {
+        scene_id: SceneId,
+        group_id: GroupId,
+        config_id: ConfigId,
+        win: bool,
+    },
+    /// Official `UseWidgetEvent`, after a bag or quick use went through.
+    UseWidget {
+        material_id: ItemId,
+    },
 }
 
 /// Official scene types of `triggerEnterSceneEvent`, as seen by the entering player.
@@ -111,6 +122,7 @@ pub enum QuestTrigger {
 pub enum Entered {
     MyWorld,
     MyRoom,
+    MyHomeWorld,
     Other,
 }
 

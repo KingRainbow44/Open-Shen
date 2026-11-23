@@ -20,6 +20,8 @@ pub struct MaterialRow {
     pub gadget_id: GadgetId,
     pub is_split_drop: bool,
     pub material_type: MaterialType,
+    /// Star rarity, 1 to 5; 0 on the materials that omit it.
+    pub rank_level: u32,
     /// The 3.4 name: no 7.2 key carries it, so only `Server/DropMaterial`'s `autoPick` sets it.
     pub auto_enter_bag: bool,
     #[serde(deserialize_with = "item_uses")]
@@ -156,6 +158,9 @@ pub enum ItemUseOp {
     /// The combine id.
     #[serde(rename = "ITEM_USE_UNLOCK_COMBINE")]
     UnlockCombine,
+    /// The `BooksCodexExcelConfigData` id, not the book's material id.
+    #[serde(rename = "ITEM_USE_UNLOCK_CODEX")]
+    UnlockCodex,
     /// The realm (home module) id.
     #[serde(rename = "ITEM_USE_UNLOCK_HOME_MODULE")]
     UnlockHomeModule,
@@ -661,6 +666,17 @@ mod tests {
         assert_eq!(read(&rows[3]), (GadgetId(0), false, MaterialType::Other));
         assert_eq!(read(&rows[4]), (GadgetId(0), false, MaterialType::Avatar));
         assert!(rows.iter().all(|row| !row.auto_enter_bag));
+    }
+
+    #[test]
+    fn a_material_row_reads_its_rank_level() {
+        let rows: Vec<MaterialRow> = serde_json::from_str(
+            r#"[{"id": 1022, "materialType": "MATERIAL_AVATAR", "rankLevel": 5},
+                {"id": 131, "itemType": "ITEM_VIRTUAL"}]"#,
+        )
+        .unwrap();
+
+        assert_eq!((rows[0].rank_level, rows[1].rank_level), (5, 0));
     }
 
     #[test]

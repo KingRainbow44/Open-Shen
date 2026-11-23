@@ -210,3 +210,11 @@ Agents append dated progress lines here, newest last, in the format `docs/agents
   them and waypoint 6, and 60 stays unlocked after a relog; Sweet Madame heals exactly 22% plus
   1200. The equip button first refused with "Cannot equip during combat": the open menu pauses
   the client's combat checks. Teyvat Fried Egg revives to 101 HP instead of 100, a bug.
+- [11-22-2026] (21:31:47) M5 exit, human-approved ("mark M5 off for now", full story run later):
+  the prologue chain was played on uid 100000005 from 351 through 396, the end of Act III, with
+  every parent finishing and the domains 1001, 1, 1003, 10, 2001 and 2002 settling. `quest-report
+  --live` lists the 104 startable mains and names the missing data or unrecoverable type that gates
+  each other one. Steps still forced from the console, each with a fix in flight: 39805 and 39806
+  (an `ADD_QUEST_PROGRESS` made before its consumer is accepted is lost), 39808 (no chair lock
+  handler), 38101 (dungeon quit order) and 46904 (469 has no accept data). The Holy Lyre repair
+  page in 37903 and 38303 sticks client-side and needs a relog.
