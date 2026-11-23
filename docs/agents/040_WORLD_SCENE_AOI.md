@@ -898,3 +898,15 @@ spawn command to have entities to see):
     avatar into the client's room, fails without a room in a room scene or for another entity,
     and needs no room outside a room scene. In-game checks on `movement.rs` and the seam's
     `quest_entity.rs`; not run.
+- [11-22-2026] (21:11:33) Investigation, `fix/world-gadget-lightlock-bullets` (quest 390 light
+  seals, lights only sometimes around the avatar). The server's packets match official: group
+  Lua flips seal logic gadget 70950007 to `ChestTrap` (103) and back, one `GadgetStateNotify`
+  per change to viewers only, and the 7.2 client then creates bullet 70950005 or, with one
+  already following the avatar, adds an orb effect to it (no `CREATE_GADGET` is expected then).
+  The pickups that made no bullet were group 133007229's: its seal logic is
+  `VISION_LEVEL_LITTLE_REMOTE`, the seed gives that level one 40 m cell, and the light points
+  sit 2 to 3 cells away, so the seal had gone out of sight (MISS) and the 103 reached nobody.
+  The team's `_LIGHTLOCK_BULLET_AVATAR_COUNT` then stayed at 3 with no bullet to reset it, so
+  the next seal's second orb used the three-orb effect. Fix waits on the `LittleRemote` value
+  (079 vision entry, dated line); nothing changed in code. Recommended: seed `LittleRemote` at
+  range 160, width 40 (4 cells, as every other non-nearby row), here and in the pack overlay.

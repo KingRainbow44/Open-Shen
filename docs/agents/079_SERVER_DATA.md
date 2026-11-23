@@ -113,6 +113,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   would recover `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`).
 - [11-22-2026] (18:19:34) A dated line under the post-3.4 quest types entry: the mirror team
   unlocks are unrecovered too (059, `fix/player-quest-mirror-team-review`).
+- [11-22-2026] (21:11:33) A dated line under the vision level entry: quest 390's light seals need
+  `LittleRemote` to reach 3 cells, which the seed does not (040,
+  `fix/world-gadget-lightlock-bullets`).
 
 ## Entries
 
@@ -280,6 +283,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for `range` and the half remote level; `gridWidth` partial: the width is
   inferred from appear-distance jumps, so grid alignment stays a guess.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-22-2026] The `LittleRemote` seed (range 16, width 40, so one cell) is too short for quest
+  390's light seals. Seal logic gadget 70950007 is `VISION_LEVEL_LITTLE_REMOTE`, and its group
+  Lua tells the client to create the light bullet with a transient `ChestTrap` (103) that only
+  viewers receive (official `notifyViewingPlayers` too). Group 133007229's seal 975 sits 2 to 3
+  cells of 40 m from its light points 970 to 972, so on the 7.2 client the seal had left sight
+  (`SceneEntityDisappearNotify` MISS) before each pickup and no bullet was made. The group's
+  design therefore needs at least 3 cells at width 40 (range 120 or more); every other non-nearby
+  seed row is 4 cells (80/20, 1000/250, 4000/1000). A disappear of a 70950007 gadget recorded
+  while walking away from it gives the official value (`fix/world-gadget-lightlock-bullets`).
 
 ### Drop trees
 
