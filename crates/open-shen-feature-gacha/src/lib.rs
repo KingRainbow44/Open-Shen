@@ -24,6 +24,9 @@ pub use save::GACHA;
 use crate::banner::BannerSet;
 use crate::state::GachaState;
 
+/// The game's burst rank; a test pins it to its table.
+const RANK_GACHA: LoginRank = LoginRank(1900);
+
 pub const PLUGIN: Plugin = Plugin {
     name: "feature-gacha",
     api: 1,
@@ -41,6 +44,7 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_gacha_wish);
     r.on_notify(handlers::on_gacha_open_wish);
     r.on_notify(history::on_get_authkey);
+    r.login_notify(RANK_GACHA, handlers::notify_simple_info);
 }
 
 /// No banner opens until the game applies the calendar's entries.
@@ -81,6 +85,17 @@ mod tests {
     use crate::state::GachaRecord;
     use crate::testing::*;
     use crate::types::{GachaType, PityKey};
+
+    #[test]
+    fn the_burst_rank_matches_the_game_table() {
+        let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
+
+        let line = format!(
+            "pub const RANK_GACHA: LoginRank = LoginRank({});",
+            RANK_GACHA.0
+        );
+        assert!(burst.contains(&line), "{line}");
+    }
 
     #[test]
     fn a_spawned_player_has_a_random_to_echo() {

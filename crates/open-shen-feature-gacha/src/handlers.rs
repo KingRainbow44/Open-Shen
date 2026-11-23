@@ -5,8 +5,8 @@ use open_shen_player_core::basic::{self, open_state::OpenStateId};
 use open_shen_player_core::intent::RequestSave;
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_proto::game::{
-    GachaInfo, GachaOpenWishNotify, GachaUpInfo, GachaWishReq, GachaWishRsp, GetGachaInfoReq,
-    GetGachaInfoRsp,
+    GachaInfo, GachaOpenWishNotify, GachaSimpleInfoNotify, GachaUpInfo, GachaWishReq, GachaWishRsp,
+    GetGachaInfoReq, GetGachaInfoRsp,
 };
 use open_shen_resources::ResourcePack;
 use open_shen_types::{ItemCount, ItemId, Retcode, UnixMillis};
@@ -285,6 +285,30 @@ pub(crate) fn on_gacha_open_wish(world: &mut World, ctx: &HandlerCtx, notify: Ga
     store_record(world, ctx.player, &banner, record);
 }
 
+/// Official `notifyAllData`: whether any open schedule's path is new, unsent while none is open.
+pub(crate) fn notify_simple_info(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+
+    let now = world.resource::<WallClock>().now();
+    let set = world.resource::<BannerSet>();
+    let windows = world.resource::<BannerWindows>();
+    let open = set.open_at(windows, now, &|_| true);
+    if open.is_empty() {
+        return;
+    }
+
+    let is_new = open
+        .iter()
+        .any(|banner| record_for(world, player, banner).0.new_wish);
+    let notify = GachaSimpleInfoNotify {
+        is_new,
+        ..GachaSimpleInfoNotify::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
 pub(crate) fn on_gacha_wish(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -391,6 +415,11 @@ mod tests {
             ..GachaOpenWishNotify::default()
         };
         on_gacha_open_wish(&mut harness.world, &ctx, opened);
+    }
+
+    fn simple_info(harness: &mut Harness) -> Vec<GachaSimpleInfoNotify> {
+        notify_simple_info(&mut harness.world, harness.player);
+        harness.sent_of()
     }
 
     #[test]
@@ -612,6 +641,41 @@ mod tests {
         open_path(&mut harness);
 
         assert!(harness.state().records.is_empty());
+    }
+
+    #[test]
+    fn the_simple_info_is_new_until_the_open_path_is_opened() {
+        let mut harness = Harness::new(WEAPON);
+
+        let before = simple_info(&mut harness);
+        open_path(&mut harness);
+        let after = simple_info(&mut harness);
+
+        let notify = |is_new| GachaSimpleInfoNotify {
+            is_new,
+            ..GachaSimpleInfoNotify::default()
+        };
+        assert_eq!(before, [notify(true)]);
+        assert_eq!(after, [notify(false)]);
+    }
+
+    #[test]
+    fn the_simple_info_is_not_new_without_a_path() {
+        let mut harness = Harness::new(CHARACTER);
+
+        let sent = simple_info(&mut harness);
+
+        assert_eq!(sent, [GachaSimpleInfoNotify::default()]);
+    }
+
+    #[test]
+    fn no_simple_info_is_sent_with_no_schedule_open() {
+        let mut harness = Harness::new(WEAPON);
+        apply_banner_windows(&mut harness.world, 2, []);
+
+        let sent = simple_info(&mut harness);
+
+        assert!(sent.is_empty());
     }
 
     #[test]
