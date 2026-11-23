@@ -1,6 +1,6 @@
 //! The pack's caps multi reads (const, dungeon and match rows), with `[multi.social]` overrides.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Duration;
 
 use open_shen_resources::{ConstValues, DungeonTables, MatchRow};
@@ -26,6 +26,8 @@ pub(crate) struct Limits {
     pub(crate) mail: MailCaps,
     pub(crate) social: SocialLimits,
     pub(crate) match_sizes: MatchSizes,
+    /// Banner row ids, filled by `read_limits` from the gacha area; others' entries are refused.
+    pub(crate) banners: BTreeSet<u32>,
 }
 
 /// Official `MatchUnitBase`'s cap, kept when `initMaxPlayers` finds no row.
@@ -145,6 +147,7 @@ impl Limits {
             mail,
             social,
             match_sizes: MatchSizes::read(matches),
+            banners: BTreeSet::new(),
         })
     }
 }

@@ -15,8 +15,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `OpBin`, `SettleBin`), over common's `MailBin`, `MailBody`,
   `CalendarEntryBin`, `PlayerBrief`, `FriendBin`, `FriendAskBin` and `ChatMessageBin`; blueprint
   records store common's `BlueprintBin`.
-- `src/activity/calendar.rs`: `CalendarKind` and the set check (a known kind, `begin < end`);
-  set by kind and id, remove, each change bumping the revision.
+- `src/activity/calendar.rs`: `CalendarKind` and the set check (a known kind, `begin < end`, a
+  `GachaBanner` entry naming a banner row the pack has); set by kind and id, remove, each change
+  bumping the revision.
 - `src/activity/mod.rs`: `start`: serves `activity.global.get`, `activity.calendar.set` and
   `activity.calendar.remove` on partition 0.
 - `src/activity/service.rs`: `ActivityService`: the stored operator calendar (`CalendarBin`),
@@ -89,7 +90,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     `/metrics` reads `open_shen_node_servers{kind="multi",state="live"} 1`. Start a second multi
     with the same `[multi]` and another server id; it exits with "another multi already serves
     Mail partition Partition(0)" and the first stays live.
-- `src/limits.rs`: `Limits`, the mail cap (`CONST_VALUE_MAIL_MAX_NUM` slot 0) and the friend,
+- `src/limits.rs`: `Limits`, the pack's banner row ids, the mail cap (`CONST_VALUE_MAIL_MAX_NUM` slot 0) and the friend,
   ask and blacklist caps (`CONST_VALUE_SOCIAL_CONFIG` slots 0 to 2) from the pack, each social
   cap `[multi.social]` sets left unread; `MissingConst`; `MatchSizes` (2 for a
   `DUNGEON_CHESS` match, else 4; the mp play caps, 4 without a row; `GeneralTeam`, the general

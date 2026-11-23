@@ -1218,18 +1218,27 @@ pub(crate) mod tests {
     fn a_scripted_sequence_gives_the_golden_ten_pull() {
         let fixture = character();
         let mut pity = PityState::default();
-        let mut script = Script::new(&[
-            9999, 0, 1, // S3, the second three-star weapon
-            100, 499, 2, // S4 up won
-            9999, 0, 0, // S3
-            30, 500, 999, 0, // S5 lost, then radiance
-            59, 700, 1000, 0, 1, // S5 lost
-            10, 0, 0, // S5 won at three times the chance
-            500, 500, 300, 0, // S4 lost to the weapon
-            200, 0, 0, // S4 won at three times the chance
-            9999, 0, 1, // S3
-            9999, 0, 0, // S3
-        ]);
+        let s3_second_weapon = [9999, 0, 1];
+        let s4_up_won = [100, 499, 2];
+        let s3_first_weapon = [9999, 0, 0];
+        let s5_lost_then_radiance = [30, 500, 999, 0];
+        let s5_lost = [59, 700, 1000, 0, 1];
+        let s5_won_at_three_times_the_chance = [10, 0, 0];
+        let s4_lost_to_the_weapon = [500, 500, 300, 0];
+        let s4_won_at_three_times_the_chance = [200, 0, 0];
+        let draws = [
+            &s3_second_weapon[..],
+            &s4_up_won,
+            &s3_first_weapon,
+            &s5_lost_then_radiance,
+            &s5_lost,
+            &s5_won_at_three_times_the_chance,
+            &s4_lost_to_the_weapon,
+            &s4_won_at_three_times_the_chance,
+            &s3_second_weapon,
+            &s3_first_weapon,
+        ];
+        let mut script = Script::new(&draws.concat());
 
         let pulls: Vec<Pulled> = (0..10)
             .map(|_| roll(&fixture, &mut pity, &mut script))
@@ -1284,13 +1293,9 @@ pub(crate) mod tests {
         let mut fixture = only(character(), Rarity::S5);
         fixture.radiance.as_mut().unwrap().chance_by_streak = vec![0, 0, PROB_TOTAL];
         let mut pity = PityState::default();
-        let mut script = Script::new(&[
-            0, 500, 0, 0, 0, // lost, streak 1
-            0, 0, 0, // won
-            0, 500, 0, 0, 0, // lost, streak 2
-            0, 0, 0, // won
-            0, 500, 0, 0, // radiance at streak 2
-        ]);
+        let (lost, won, radiance) = ([0, 500, 0, 0, 0], [0, 0, 0], [0, 500, 0, 0]);
+        let draws = [&lost[..], &won, &lost, &won, &radiance];
+        let mut script = Script::new(&draws.concat());
 
         let mut streaks = Vec::new();
         for _ in 0..5 {

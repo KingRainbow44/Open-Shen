@@ -104,17 +104,15 @@ pub async fn run(
     served
 }
 
-/// The item area for its const table and the dungeon area for the match sizes, nothing more.
+/// The item area for its const table, the dungeon area for the match sizes, the gacha banner ids.
 async fn read_limits(config: &MultiConfig) -> Result<Limits, MultiError> {
     let resources = config.resources.clone();
-    let areas = [Area::Item, Area::Dungeon];
+    let areas = [Area::Item, Area::Dungeon, Area::Gacha];
     let load = tokio::task::spawn_blocking(move || ResourcePack::load(&resources, &areas));
     let pack = load.await??;
-    Ok(Limits::read(
-        &pack.item().const_values,
-        pack.dungeon(),
-        &config.social,
-    )?)
+    let limits = Limits::read(&pack.item().const_values, pack.dungeon(), &config.social)?;
+    let banners = pack.gacha().banners.iter().map(|row| row.id).collect();
+    Ok(Limits { banners, ..limits })
 }
 
 /// Registers with node only once every subject is served; drops them after unregistering.
@@ -146,7 +144,7 @@ async fn serve(
     let offline = served_by(assignments, MultiService::Offline);
     offline::start(broker, config, &offline, &mut tasks).await?;
     if assignments.contains(&(MultiService::Activity, PartitionMap::REGION)) {
-        activity::start(broker, config, &mut tasks).await?;
+        activity::start(broker, config, limits.banners.clone(), &mut tasks).await?;
     }
     if assignments.contains(&(MultiService::Blueprint, PartitionMap::REGION)) {
         blueprint::start(broker, config, &mut tasks).await?;

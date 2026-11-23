@@ -73,12 +73,13 @@ and the registration page.
 - `src/http/device.rs`: `POST /device-fp/api/getFp` (echo or 13 random hex) and `GET /_ts`.
 - `src/http/envelope.rs`: `Api<T>` (`retcode`, `message`, `data`), `ApiRetcode` and
   `PassportRetcode` with the `AccountError` mapping, the ban and throttle answer texts.
-- `src/http/gacha.rs`: `HistoryPage` and its `GET /gacha/record` router (authkey verify, then
-  that region's `R.dbgate.gacha.list`, 20 per page, newest first), the official tabs (`TABS`,
+- `src/http/gacha.rs`: `HistoryPage` and its `GET /gacha/record` router (authkey verify, a
+  store failure answered as unavailable, not expired, then that region's `R.dbgate.gacha.list`,
+  20 per page, newest first), the official tabs (`TABS`,
   `tab_of`, `listed_types`: Character Event Wish lists 301 and 400, a wish-2 or `init_type`
   query opens its tab), the rows (item type, name and rarity, `wish_type_name`, UTC time),
   `history_since`, `page_override` (`<static_dir>/<file>` over a compiled-in page).
-  - [x] **In-game:** with more than 20 pulls on one banner, open the history from the wish menu;
+  - [ ] **In-game:** with more than 20 pulls on one banner, open the history from the wish menu;
     it lists the newest 20 with their UTC times, and Next shows the older ones.
   - [ ] **In-game:** after pulls on Wanderlust Invocation and Ballad in Goblets, open the history
     from the Ballad in Goblets banner; Character Event Wish is the open tab and lists Venti and
@@ -86,10 +87,14 @@ and the registration page.
     and it lists the Wanderlust pulls, weapons as Weapon by name.
 - `src/http/gacha_details.rs`: `DetailsPage` and its `GET /gacha/details` router (`banner` read
   up to its first non-digit, the pack's banner, prob rule and pool rows: base rates, promotional
-  items and share, then the pool by rarity), `percent`.
-  - [x] **In-game:** open the details of Ballad in Goblets from the wish menu; the web view shows
+  items and share, then the pool by rarity; `up5` and `up4`, read by `item_ids`, replace the
+  row's up items), `percent`.
+  - [ ] **In-game:** open the details of Ballad in Goblets from the wish menu; the web view shows
     the base rates, Venti as the promotional five-star at 50.000%, and the pool by rarity with
     names. The client appends `lang`, `device_type`, `game_version` and `region` to the url.
+  - [ ] **In-game:** on a pack whose details url carries `{up5}` and `{up4}`, set a banner entry
+    whose payload overrides the five-star up item, then open its details from the wish menu; the
+    promotional five-star is the override, not the row's.
 - `src/http/gacha_items.rs`: `ItemLabel` and `item_label` (an avatar, a weapon or a material from
   the pack, an avatar card as a Character, names in the page's language then English),
   `page_lang`, `name_text` and `name_cell` (escaped, coloured and starred by rarity).

@@ -7,6 +7,7 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::{self, AddNotify, AvatarDepots, TalentId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
+use open_shen_player_core::intent::RequestSave;
 use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
@@ -254,7 +255,8 @@ fn banner(id: u32, gacha_type: GachaType, pool_id: u32, prob_rule_id: u32) -> Ga
         preview_prefab_path: format!("UI_Tab_GachaShowPanel_A{id}"),
         title_textmap: format!("UI_GACHA_SHOW_PANEL_A{id}_TITLE"),
         record_url: "http://localhost:8080/gacha/record?s={schedule}&t={type}".to_owned(),
-        prob_url: "http://localhost:8080/gacha/details?banner={banner}".to_owned(),
+        prob_url: "http://localhost:8080/gacha/details?banner={banner}&up5={up5}&up4={up4}"
+            .to_owned(),
         newbie: None,
         permanent_schedule_id: None,
     }
@@ -536,6 +538,7 @@ pub(crate) fn entry(schedule: u32, banner: u32) -> RawBannerEntry {
 pub(crate) struct Pushed {
     pub appends: Vec<AppendGachaRecords>,
     pub authkeys: Vec<IssueAuthkey>,
+    pub saves: Vec<Uid>,
 }
 
 fn pushed(world: &mut World) -> Mut<'_, Pushed> {
@@ -549,6 +552,7 @@ const CAPTURE: Plugin = Plugin {
         r.add(crate::PLUGIN);
         r.on_intent::<AppendGachaRecords>(|world, intent| pushed(world).appends.push(intent));
         r.on_intent::<IssueAuthkey>(|world, intent| pushed(world).authkeys.push(intent));
+        r.on_intent::<RequestSave>(|world, intent| pushed(world).saves.push(intent.uid));
     },
 };
 
@@ -665,6 +669,10 @@ impl Harness {
 
     pub(crate) fn authkeys(&mut self) -> Vec<IssueAuthkey> {
         std::mem::take(&mut pushed(&mut self.world).authkeys)
+    }
+
+    pub(crate) fn saves(&mut self) -> Vec<Uid> {
+        std::mem::take(&mut pushed(&mut self.world).saves)
     }
 
     pub(crate) fn settle(&mut self) {

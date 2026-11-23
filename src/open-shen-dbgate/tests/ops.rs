@@ -638,6 +638,19 @@ async fn gacha_records_list_newest_first_in_pages() {
 }
 
 #[tokio::test]
+async fn a_full_last_gacha_page_says_there_is_no_more() {
+    let store = store().await;
+    wishes(&store, FIRST, &[1, 2, 3, 4], 100).await;
+
+    let (last, more) = ops::gacha_records(&store, FIRST, &[301], 1, 2, UnixMillis(0))
+        .await
+        .unwrap();
+
+    assert_eq!(last.len(), 2);
+    assert!(!more);
+}
+
+#[tokio::test]
 async fn gacha_list_reads_the_page_at_offset_page_times_size() {
     let store = store().await;
     let items: Vec<u32> = (1..=50).collect();

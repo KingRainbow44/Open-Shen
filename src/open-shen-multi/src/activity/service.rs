@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use open_shen_transport::catalogue::game;
 use open_shen_transport::proto::{
     ActivityChangedNotify, GetGlobalActivityRsp, RemoveCalendarEntriesReq,
@@ -20,14 +22,17 @@ pub(crate) struct ActivityService {
     broker: Broker,
     store: BlobStore,
     calendar: Mutex<Held>,
+    /// The pack's banner row ids; an entry naming another row is refused.
+    banners: BTreeSet<u32>,
 }
 
 impl ActivityService {
-    pub(crate) fn new(broker: Broker) -> Self {
+    pub(crate) fn new(broker: Broker, banners: BTreeSet<u32>) -> Self {
         Self {
             store: BlobStore::new(broker.clone()),
             broker,
             calendar: Mutex::new(None),
+            banners,
         }
     }
 
@@ -47,7 +52,7 @@ impl ActivityService {
         request: SetCalendarEntriesReq,
     ) -> Result<SetCalendarEntriesRsp, Fail> {
         let edit = |calendar: &mut CalendarBin| {
-            calendar::set(calendar, request.entries)
+            calendar::set(calendar, request.entries, &self.banners)
                 .map_err(|error| Fail::bad_request(error.to_string()))
         };
         let revision = self.change(edit).await?;
@@ -167,7 +172,8 @@ mod tests {
     const CALENDAR_ROW: (u32, u32, u32) = (6, 0, 0);
 
     fn service(fixture: &Fixture) -> ActivityService {
-        ActivityService::new(broker(&fixture.bus, ServiceKind::Multi, 2))
+        let banners = BTreeSet::from([5072]);
+        ActivityService::new(broker(&fixture.bus, ServiceKind::Multi, 2), banners)
     }
 
     fn set_request(kind: u32, id: u32) -> SetCalendarEntriesReq {

@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use open_shen_common::proto::CalendarEntryBin;
 use open_shen_transport::proto::CalendarKeyBin;
 
@@ -34,15 +36,18 @@ pub(crate) enum EntryError {
         begin_ms: u64,
         end_ms: u64,
     },
+    #[error("banner entry {id} names row {ref_id}, which the pack lacks")]
+    UnknownBanner { id: u32, ref_id: u32 },
 }
 
 /// Replaces the entries with the same kind and id; refuses the whole set if one entry is bad.
 pub(crate) fn set(
     calendar: &mut CalendarBin,
     entries: Vec<CalendarEntryBin>,
+    banners: &BTreeSet<u32>,
 ) -> Result<(), EntryError> {
     for entry in &entries {
-        check(entry)?;
+        check(entry, banners)?;
     }
 
     let before = calendar.entries.clone();
@@ -80,7 +85,7 @@ pub(crate) fn remove(calendar: &mut CalendarBin, keys: &[CalendarKeyBin]) {
     }
 }
 
-fn check(entry: &CalendarEntryBin) -> Result<(), EntryError> {
+fn check(entry: &CalendarEntryBin, banners: &BTreeSet<u32>) -> Result<(), EntryError> {
     let (kind, id) = (entry.kind, entry.id);
     if CalendarKind::from_code(kind).is_none() {
         return Err(EntryError::UnknownKind { kind, id });
@@ -91,6 +96,12 @@ fn check(entry: &CalendarEntryBin) -> Result<(), EntryError> {
             id,
             begin_ms: entry.begin_ms,
             end_ms: entry.end_ms,
+        });
+    }
+    if kind == CalendarKind::GachaBanner as u32 && !banners.contains(&entry.ref_id) {
+        return Err(EntryError::UnknownBanner {
+            id,
+            ref_id: entry.ref_id,
         });
     }
 
@@ -112,6 +123,11 @@ mod tests {
             end_ms,
             ..CalendarEntryBin::default()
         }
+    }
+
+    /// Every test entry names row 5072, the one banner row these tests know.
+    fn set(calendar: &mut CalendarBin, entries: Vec<CalendarEntryBin>) -> Result<(), EntryError> {
+        super::set(calendar, entries, &BTreeSet::from([5072]))
     }
 
     fn key(kind: u32, id: u32) -> CalendarKeyBin {
@@ -148,6 +164,24 @@ mod tests {
         let none = set(&mut calendar, vec![entry(0, 1, 100, 200)]);
         assert!(matches!(none, Err(EntryError::UnknownKind { .. })));
         assert_eq!(calendar, before);
+    }
+
+    #[test]
+    fn a_banner_entry_naming_a_row_the_pack_lacks_is_refused() {
+        let mut calendar = CalendarBin::default();
+        let missing = CalendarEntryBin {
+            ref_id: 404,
+            ..entry(2, 20, 100, 200)
+        };
+
+        let refused = set(&mut calendar, vec![missing]);
+
+        let error = EntryError::UnknownBanner {
+            id: 20,
+            ref_id: 404,
+        };
+        assert_eq!(refused, Err(error));
+        assert!(calendar.entries.is_empty());
     }
 
     #[test]
