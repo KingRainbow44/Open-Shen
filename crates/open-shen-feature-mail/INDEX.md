@@ -16,12 +16,12 @@ the new-mail badge, the first-login mails and the bag overflow mails.
   `DelMailReq` and `GetMailItemReq`, all as notifies answered with `Outbox::respond` (`SVR_ERROR`
   at once past eight waiting for the first fetch); `check_claim` (`MAIL_ITEM_NOT_GET`,
   `MAIL_EXPIRED`, a strict `check_grant` under `MAIL_ATTACHMENT` refused as `ITEM_EXCEED_LIMIT`).
-  - [ ] **In-game:** open a mail with items and press claim; the items fly into the bag, the mail
+  - [x] **In-game:** open a mail with items and press claim; the items fly into the bag, the mail
     shows as claimed, and the badge count drops.
   - [ ] **In-game:** delete all read mails with the batch delete button; mails with unclaimed items
     and starred mails stay.
   - [ ] **In-game:** star a mail, relog, open the mailbox; the star is still there.
-  - [ ] **In-game:** with two 7.2 clients on two game servers, A sends B a mail with an item
+  - [x] **In-game:** with two 7.2 clients on two game servers, A sends B a mail with an item
     from Server chat (`mail Hello FromA 202:100 @<B>`); B opens the mailbox without a relog and
     the mail is listed (`GetAllMailNotify` answered by `GetAllMailResultNotify` page 1 of 1),
     not stuck on "Receiving Mail".
@@ -33,7 +33,7 @@ the new-mail badge, the first-login mails and the bag overflow mails.
   `GetMailItemRsp`), `on_new_mail`, `on_global_mail`, `refetch` (also after a change that lands
   while a fetch is in flight); pages of 100 under one `transaction`. The badge's 7.2 red dot
   flag is set while either count is above zero.
-  - [ ] **In-game:** with the mailbox closed, have a mail sent to the player; the mailbox icon
+  - [x] **In-game:** with the mailbox closed, have a mail sent to the player; the mailbox icon
     shows its red dot, and it clears once every mail is read and claimed.
 - `src/system.rs`: `MailSettings`, `MAX_ATTACHMENTS`, the `FirstLogin` mails, `split_items` and
   `overflow_mails` (one mail per 50 attachments, the reason's template or the overflow text).
