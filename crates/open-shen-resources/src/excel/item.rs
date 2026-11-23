@@ -20,6 +20,8 @@ pub struct MaterialRow {
     pub gadget_id: GadgetId,
     pub is_split_drop: bool,
     pub material_type: MaterialType,
+    /// Star rarity, 1 to 5; 0 on the materials that omit it.
+    pub rank_level: u32,
     /// The 3.4 name: no 7.2 key carries it, so only `Server/DropMaterial`'s `autoPick` sets it.
     pub auto_enter_bag: bool,
     #[serde(deserialize_with = "item_uses")]
@@ -34,6 +36,10 @@ pub struct MaterialRow {
     pub cd_time_s: u32,
     /// Non-empty on dishes that fill satiation.
     pub satiation_params: Vec<f32>,
+    pub destroy_rule: DestroyRule,
+    /// Pairs with `destroy_return_material_count` by position; no 7.2 material carries any.
+    pub destroy_return_material: Vec<ItemId>,
+    pub destroy_return_material_count: Vec<u32>,
 }
 
 /// `useTarget`; absent means no target.
@@ -72,6 +78,16 @@ pub enum MaterialType {
     #[default]
     #[serde(other)]
     Other,
+}
+
+/// `destroyRule`; absent or unknown is `None`, since official returns only for the one rule.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum DestroyRule {
+    #[serde(rename = "DESTROY_RETURN_MATERIAL")]
+    ReturnMaterial,
+    #[default]
+    #[serde(other)]
+    None,
 }
 
 /// `{"useOp": "ITEM_USE_ADD_EXP", "useParam": ["1000", "", "", "", ""]}`.
@@ -273,6 +289,10 @@ pub struct ReliquaryRow {
     pub base_conv_exp: u32,
     /// Each level here rolls one sub stat on reaching it.
     pub add_prop_levels: Vec<u32>,
+    pub destroy_rule: DestroyRule,
+    /// Pairs with `destroy_return_material_count` by position.
+    pub destroy_return_material: Vec<ItemId>,
+    pub destroy_return_material_count: Vec<u32>,
 }
 
 /// `ReliquaryLevelExcelConfigData`: main stat values by prop type at one rank and level.
@@ -646,6 +666,17 @@ mod tests {
         assert_eq!(read(&rows[3]), (GadgetId(0), false, MaterialType::Other));
         assert_eq!(read(&rows[4]), (GadgetId(0), false, MaterialType::Avatar));
         assert!(rows.iter().all(|row| !row.auto_enter_bag));
+    }
+
+    #[test]
+    fn a_material_row_reads_its_rank_level() {
+        let rows: Vec<MaterialRow> = serde_json::from_str(
+            r#"[{"id": 1022, "materialType": "MATERIAL_AVATAR", "rankLevel": 5},
+                {"id": 131, "itemType": "ITEM_VIRTUAL"}]"#,
+        )
+        .unwrap();
+
+        assert_eq!((rows[0].rank_level, rows[1].rank_level), (5, 0));
     }
 
     #[test]

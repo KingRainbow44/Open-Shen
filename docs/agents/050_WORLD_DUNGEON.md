@@ -220,12 +220,14 @@ pub struct DungeonScene {
     pub claimed: BTreeSet<Uid>,             // statue or boss chest taken
     pub way_points: Vec<PointId>,           // activation order, last is newest
     pub slip_points: Vec<PointId>,
+    pub way_stamp: u64,                     // Unix seconds of each list's newest activation
+    pub slip_stamp: u64,
     pub timers: InstanceTimers,             // time limit and countdown TimerIds
     pub tower: Option<TowerRun>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DungeonPhase { Created, Running, Settled(DungeonOutcome), Closing }
+pub enum DungeonPhase { Created, Running, Settled(DungeonOutcome), Closing(DungeonOutcome) }
 ```
 
 The entity is the scene entity 039's `get_or_spawn_scene(scene_id)` returns; this crate inserts
@@ -354,8 +356,10 @@ pub struct ReviveState { pub used: u32, pub dead_since: Option<UnixMillis> }
 /// From 043's `AllAvatarsDead`; named apart from 042's `DieInfo`.
 pub struct DungeonDeath { pub die_type: PlayerDieType, pub murderer: Option<EntityId> }
 pub fn on_all_dead(world: &mut World, scene: Entity, uid: Uid, death: DungeonDeath);
+pub fn revive_by_slip(world: &mut World, player: Entity, die_type: PlayerDieType)
+    -> Result<(), DungeonError>;
 pub fn die_option(world: &mut World, player: Entity, option: DieOption) -> Result<(), DungeonError>;
-pub enum DieOption { Revive, Replay, Cancel }   // PlayerDieOption 3, 1, 2
+pub enum DieOption { Revive, Replay, Cancel(Departure) }   // PlayerDieOption 3, 1, 2
 ```
 
 - `AllAvatarsDead` in a `Running` instance (a repeat while `dead_since` is set is ignored; a
@@ -366,8 +370,21 @@ pub enum DieOption { Revive, Replay, Cancel }   // PlayerDieOption 3, 1, 2
   (official `getAllPlayerReviveCount`) and `wait_time` is `CONST_VALUE_DUNGEON_REVIVE_WAIT_TIME`
   (30 in 7.2, and when the row is missing); `DungeonDieOptionRsp.revive_count` is the same count.
   Nothing settles on an all-dead team (official `onAllAvatarDie` only records and notifies): the
-  run ends by replay, give up, script or time. A fall into a slip zone raises
-  `DungeonAvatarSlipDie` and respawns at the newest slip revive point instead.
+  run ends by replay, give up, script or time.
+- A team that still has HP (043's `revivable_after_all_dead`: a field avatar above the no-hurt
+  cut, so a fall into the void or water) gets no prompt (official `procAfterAvatarDie` calls
+  `reviveBySlip`, settled or not): the seam calls `revive_by_slip`, which raises
+  `DungeonAvatarSlipDie { uid, source_name: dungeon id, param1: the player's index in the
+  instance's players, param2: the point or 0, param3: the die type }` and transfers with
+  `Revival` to the newest point across both lists (official `findLastestActivatedWayPoint` and
+  `findLastestActivatedSlipRevivePoint` compared by activation second, the slip point on a tie),
+  else the scene's born point. No revive is spent and no HP restored here: 043's entry revive
+  takes the no-hurt cut on arrival. Each list keeps the second of its newest activation
+  (`way_stamp`, `slip_stamp`; a client activation stamps a new point, a script one stamps every
+  time); a save keeps neither, so a restored persistent dungeon treats both as a tie. Not built:
+  official `getAndProcDungeonRevivePoint`'s group refresh of the point's `group_ids` (as for the
+  way point revive), the rogue diary revive point, and the settled, not revivable case
+  (official `quitCurDungeon(ALL_DIED)`; `on_all_dead` ignores a settled run).
 - `Revive`: refused with `RETCODE_DUNGEON_REVIVE_EXCEED_MAX_COUNT` when none left,
   `RETCODE_FAIL` unless the player's team is all dead (official `isAllAvatarDead`), a transfer
   refusal before anything is spent, or
@@ -377,7 +394,12 @@ pub enum DieOption { Revive, Replay, Cancel }   // PlayerDieOption 3, 1, 2
   dungeon, else `CONST_VALUE_HURT_REVIVE_HP_PERCENT` (35 in 7.2; the official 3.4 value when the
   row is missing), then transfer to the newest activated way point or the scene
   born point (`DungeonReviveOnWaypoint`), raise `DungeonRevive`.
-- `Replay` is `restart(DieRetry)`; `Cancel` is `quit(DieOption)`, a give up.
+- `Replay` is `restart(DieRetry)`; `Cancel` is the give up, official
+  `handlePlayerQuitDungeon(DIE_OPTION, 2, is_quit_immediately)`: `quit_request` with the
+  request's `Departure` and `QuitReason::DieOption`, so a lone running run settles
+  `Fail(Quit)` and the quit countdown moves the player unless the flag is set. The tower's
+  leave-at-once applies only to `QuitReason::Client` (official reads `is_temp_leave_tower` only
+  for `dungeon_result` 3).
 
 A dungeon sets no 041 `ReviveOverride`: its revives are the die option above, and the official
 `findRebornPositionRotation` has no dungeon branch. The `BeforeLastValid` slot belongs to the
@@ -452,7 +474,22 @@ pub fn settle(world: &mut World, scene: Entity, outcome: DungeonOutcome);
    emit goes first and 046's queued `GroupDispatch` runs after step 4's subscribers (020 FIFO).
 6. Schedule the countdown timer (`Clock::Wall`, success, fail or quit length) whose callback
    moves to `Closing` and quits every player with `CountdownElapsed`.
-7. `pass_jump` set and success: after the countdown, enter the jump dungeon instead of quitting.
+7. `pass_jump`, official `PlayerDungeonComp::quitToOtherScene`: any quit (the countdown's or
+   the client's) of an `INVOLVE_ONLY_SINGLE` run whose result is success enters the row's
+   `passJumpDungeon` instead of going back. `Closing` keeps the outcome so the countdown's quit
+   still sees it. The player leaves the old instance first (official `delPlayerFromDungeon`), then
+   `enter` takes them in with the old instance's entry point, no arrival (the born point) and
+   `DungeonEnter`; the old `ReturnPoint` is put back, so the jump dungeon's quit and a logout land
+   at the first entrance (official passes `quit_scene_id_` and `enter_point_id_` on). `DungeonLeft`
+   is emitted as for any quit. A refused entry is the quit's error and the player stays in the old
+   scene, as official returns `enterDungeon`'s retcode with no fall back; unlike official, they go
+   back on the old instance's player list, so the countdown still sends them on. The first settle
+   is shown as for any settle (the row's `settleUIType` decides on the client). `check_enter`'s
+   "already in a dungeon" asks the instance's player list; that is stricter than official, whose
+   `isDestSceneDungeon` only turns away a second entry into the same dungeon. Known gap: the jump
+   calls `enter` directly, so the seam's player-side checks, official `enterDungeon`'s
+   `limitLevel` among them, do not run for it; every jump target in the 7.2 pack has `limitLevel`
+   1.
 
 The seam's `dungeon::on_settled` grants rewards and sends `DungeonSettleNotify` (032); this crate
 never sends it. First-pass and other settle rewards go through 055's `grant_or_mail`; only statue
@@ -787,7 +824,11 @@ player; the invite flow for co-op is later), `DungeonInterruptChallengeReq` (for
 the candidate team requests: `DungeonCandidateTeamCreateReq`, `DungeonCandidateTeamInviteReq`,
 `DungeonCandidateTeamReplyInviteReq`, `DungeonCandidateTeamKickReq`,
 `DungeonCandidateTeamLeaveReq`, `DungeonCandidateTeamSetReadyReq`,
-`DungeonCandidateTeamChangeAvatarReq`, `DungeonCandidateTeamSetChangingAvatarReq`.
+`DungeonCandidateTeamChangeAvatarReq`, `DungeonCandidateTeamSetChangingAvatarReq`, and
+`DungeonPlayerDieReq` (official `onDungeonPlayerDieReq`, the 7.2 client's void-out report: during
+a transfer `RETCODE_PLAYER_IS_ENTER_SCENE`, a die type other than `PLAYER_DIE_ABYSS` `FAIL`,
+else 043's `all_avatar_die` under `SubAbyss` and its retcode; `dungeon_id` is not read, and the
+player need not be in a dungeon, as official).
 
 Handled by 032 with this crate's checks: `DungeonEntryInfoReq` (world part, below),
 `PlayerEnterDungeonReq`, `GadgetInteractReq` on statues. `TowerEnterLevelReq` is 070's.
@@ -980,7 +1021,13 @@ Unit tests:
   `a_single_player_dungeon_takes_no_second_player`, `a_settled_instance_takes_no_new_entry`,
   `replay_is_refused_while_a_co_op_run_has_revives_left`,
   `forbidden_restart_is_refused_only_with_the_switch`,
-  `a_restart_with_a_member_in_transfer_changes_nothing`;
+  `a_restart_with_a_member_in_transfer_changes_nothing`,
+  `a_won_run_with_a_pass_jump_moves_on_to_the_jump_dungeon`,
+  `a_failed_run_with_a_pass_jump_returns_to_the_entrance`,
+  `a_client_quit_after_a_win_moves_on_to_the_jump_dungeon`,
+  `a_multi_player_row_with_a_pass_jump_returns_to_the_entrance`,
+  `a_jump_without_an_entry_point_keeps_the_first_return_point`,
+  `a_refused_jump_keeps_the_player_on_the_old_instance`;
   `enter_puts_the_dungeon_type_on_the_scene` waits on 047's `SceneDungeonType`.
 - `def.rs`: `special_replay_dungeons_follow_the_official_list`.
 - `settle.rs`: `settle_emits_dungeon_settled_before_raising_the_lua_event`,
@@ -1046,6 +1093,9 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
     with the objective reset.
   - [ ] **In-game:** quit a domain from the pause menu; the player returns to the entrance, and
     logging out inside a domain then logging in starts at the entrance.
+  - [ ] **In-game:** Quest 394: `quest accept 39401 --force @uid`, enter dungeon 2001 at
+    `tp 2658 301 123 3`, `killall all`; the client loads straight into dungeon 2002 (39404
+    finishes) without returning to Teyvat.
 - `settle.rs`:
   - [ ] **In-game:** clear the domain; the challenge-complete banner shows and the reward tree
     appears.
@@ -1191,7 +1241,7 @@ None.
     starts on `TransferFinished`. `join_scene` overwrites `prev_*` after `set_return_location`, so
     the return location is written on the `DungeonEnter` `TransferFinished`.
   - 043 has no `AllAvatarsDead`; the seam's all-dead branch of `AvatarDieAnimationEndReq` calls
-    `on_all_dead` with `LastDeath`.
+    `revive_by_slip` for a revivable team, else `on_all_dead` with `LastDeath`.
   - 047 has no `finish_scene_challenges`, `FinishReason::DungeonSettled`, `SceneDungeonType` or
     `challenge_timing`: settle step 3 is skipped and the `SceneDungeonType` task stays open.
   - 049 has no `SpawnLevelOverride`; nothing is inserted for it.
@@ -1429,3 +1479,58 @@ None.
 - [11-22-2026] (16:42:03) On `fix/proto-v72-match-requests` (009): the six candidate team
   requests have 7.2 ids, so `candidate.rs`'s handlers are reachable from the 7.2 client: invite
   28226, reply 8475, kick 6833, leave 3442, change avatar 5316, set changing avatar 1274.
+- [11-22-2026] (18:22:29) On `feat/world-dungeon-pass-jump`, `pass_jump`, official 3.4
+  `PlayerDungeonComp::quitToOtherScene`: the jump happens at the quit, not at the pass, for every
+  quit reason, only for an `INVOLVE_ONLY_SINGLE` row whose result is success (Design step 7 in
+  `settle.rs` corrected in place). `DungeonPhase::Closing` now carries the outcome; `check_enter`
+  refuses only a player on an instance's list. Test
+  `a_won_run_with_a_pass_jump_moves_on_to_the_jump_dungeon` seen failing on `todo!()` first;
+  `a_failed_run_with_a_pass_jump_returns_to_the_entrance` passed before the implementation (it
+  guards the outcome check). Fixes archon quest 394's 2001 to 2002 move. Not run in-game.
+- [11-22-2026] (19:05:47) Review fixes on `fix/world-dungeon-pass-jump-review`: a refused pass
+  jump puts the player back on the old instance's list, so the countdown still moves them on
+  (`a_refused_jump_keeps_the_player_on_the_old_instance`, seen failing first). New guards
+  `a_client_quit_after_a_win_moves_on_to_the_jump_dungeon`,
+  `a_multi_player_row_with_a_pass_jump_returns_to_the_entrance` and
+  `a_jump_without_an_entry_point_keeps_the_first_return_point` (seen failing with the
+  `ReturnPoint` put back removed). Design step 7 records the skipped `limitLevel` check and that
+  `check_enter`'s in-dungeon refusal is stricter than official. Not run in-game.
+- [11-22-2026] (19:58:06) Checked on `fix/world-dungeon-plot-entry-visibility` after `unlockmap`
+  let a player into Eula's 1116 at scene 3 point 262 out of order: official 3.4
+  `onPlayerEnterDungeonReq` refuses only a banned type, then `checkDungeonExists` passes a
+  dungeon of the player's running `ENTER_DUNGEON` steps at that point or one the point's
+  `dungeonIds` lists, and `PlayerDungeonComp::enterDungeon` checks neither the quest nor the
+  point's lock. `seam/dungeon.rs` already does the same, so the enter path is unchanged; the door
+  is kept shut by its lock instead (057's `unlock_all` now leaves plot doors out). Not built: a
+  stricter check refusing a plot door the player has not unlocked and no running step names,
+  which no plan asks for.
+
+- [11-22-2026] (20:31:51) `DungeonPlayerDieReq` handled (official `onDungeonPlayerDieReq`): the 7.2 client sends
+  it with `ABYSS` when it falls out of a domain, and unanswered the fall went on forever. Tests:
+  abyss kills the field team, another die type fails, a transfer in progress is refused with
+  `RETCODE_PLAYER_IS_ENTER_SCENE` (506, added to the retcode list). Still not built: official
+  `procAfterAvatarDie`'s `reviveBySlip` for a revivable team (newest way or slip point, else the
+  born point), so a void-out shows the die prompt. In-game check added on `handlers.rs`, not run.
+- [11-22-2026] (20:38:33) From 058 (`fix/player-quest-rollback`, main 381's rollback on quit):
+  `PlayerQuitDungeonReq` now follows official `handlePlayerQuitDungeon`. A lone player's running
+  run settles as `Cancel`; without `is_quit_immediately` (the 7.2 client leaves it false) the
+  request stops there and the existing quit countdown (`quitSettleCountdownTime`) moves the
+  player; a settled run, a co-op run and a tower level (official `is_temp_leave_tower`) leave at
+  once. `quit_request` with `Departure` in `enter.rs`; `quit` keeps its contract for the
+  countdown, the give-up and the logout. Before this the scene change went out ahead of
+  `DungeonSettleNotify` and the quest notifies its settle caused. Tests are named in 058's entry.
+- [11-22-2026] (21:24:10) Risk on the quit countdown (review of `fix/player-quest-rollback`): the
+  7.2 rows' `quitSettleCountdownTime` is 3 s for dungeon 10 and most tower, fight, activity and
+  plot rows, but 30 s for `DUNGEON_DAILY_FIGHT` and `DUNGEON_BOSS` and 999 s for
+  `DUNGEON_CHAR_MASTER` and `DUNGEON_MULTI_CHARACTER`. With `is_quit_immediately` false a
+  pause-menu quit keeps a lone player inside for that long unless the client asks again; only
+  dungeon 10 was seen. In-game check added on `handlers.rs`, not run.
+- [11-22-2026] (22:04:30) Review fixes on `fix/world-dungeon-slip-revive` (human report: no death
+  in Hidden Tears' void, quest 381 broke on leaving). `revive_by_slip` built (official
+  `reviveBySlip`, design above), with the way and slip points' activation seconds; the seam
+  calls it for a revivable team instead of the die prompt, so the fall in dungeon 10 no longer
+  leads to the prompt's give up and 381's rollback. The die prompt's give up now goes through
+  `quit_request` with `is_quit_immediately`. Tests: `slip_revive_point` across both lists with
+  the tie, the slip point transfer with `EVENT_DUNGEON_AVATAR_SLIP_DIE` and no prompt or revive,
+  the arrival a tenth of max HP down, the born point fallback, and a give up not at once leaving
+  on the quit countdown (each seen failing first). In-game check on `handlers.rs` updated, not run.

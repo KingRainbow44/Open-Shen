@@ -84,6 +84,7 @@ pub(crate) fn generate_elem_ball(
             born: GadgetBornType::IN_AIR,
             owner,
             reason: ActionReasonType::ABILITY,
+            room: payload.room_id,
         };
         for _ in 0..count {
             spawn_trifle(world, &origin, ball, false, Some(TRIFLE_LIFETIME));
