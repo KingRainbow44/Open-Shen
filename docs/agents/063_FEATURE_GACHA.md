@@ -664,7 +664,7 @@ last (020's request rule gives this).
 
 | Table | Source | 7.2 status |
 |---|---|---|
-| `Server/GachaScheduleConfig` | none; official read `t_gacha_schedule_config` from its database, Grasscutter's hand-authored `Banners.tsj` is the nearest | seeded, Curated from Grasscutter and AstaPS: 191 rows, the Beginners' Wish and Wanderlust Invocation permanent |
+| `Server/GachaScheduleConfig` | none; official read `t_gacha_schedule_config` from its database, Grasscutter's hand-authored `Banners.tsj` is the nearest | seeded, Curated from Grasscutter and AstaPS: 196 rows, the Beginners' Wish and Wanderlust Invocation permanent; five Inferred from the 7.2 client's banner art |
 | `Server/GachaPool` | none; official pools lived in the database | seeded, Curated from Grasscutter's default pools; no `flashCardProb` |
 | `Server/GachaProbRuleConfig` | none; official txt server data, the published base rates are the only source | seeded, Inferred: base rates per item type; the soft pity is derived from the client constants |
 | `Server/GachaRuleConfig` | none; official txt server data | seeded, Inferred: the beginner's Noelle on the 10th pull |
@@ -751,9 +751,18 @@ the pack's one `GachaWishConfig` row: `GACHA_TYPE_ACTIVITY_WEAPON`, `GACHA_ITEM_
 `wishMaxProgress` 2, the Fate Points the 3.4 path took and Grasscutter's `GachaBanner.java`
 default. The row is authored, not recovered: AstaPS's 1 is the later rule, and the 7.2 server's own
 value is the `wish_max_progress` of a recorded `GetGachaInfoRsp` (`079#gacha-banners-and-pools`).
-Sort ids (agent): 10000 character, 9900 wish-2, 9800 weapon, all below the Beginners' Wish. No
-source checked names a prefab for Vesna, Vodyanitsa or Mitya, and most rows after 3.2 have no
-four-star up list (no source checked holds one); the overlay README lists them.
+Sort ids (agent): 10000 character, 9900 wish-2, 9800 weapon, all below the Beginners' Wish. Every
+banner the 7.2 client ships art for is a row, open or not; adding rows never changes which banners
+the calendar shows. Rows `302`, `304` to `306` and `308` are hand-written, Inferred, for prefabs the
+7.2 client ships and no source names, each opened in the client to see its art: `302` Arlecchino's
+rerun as wish-2 beside Odette's `301`, with her four-stars (AstaPS's companion list agrees), `304`
+Flins and `305` Ineffa as wish-2 (reruns; their shared four-stars are not identified, so neither
+has a four-star up list), `306` their weapon banner (Bloodsoaked Ruins and Fractured Halo, the two
+polearms on its art) and `308` Vodyanitsa with Diona, Chongyun and Faruzan. Of a phase's two
+character rows the lower prefab is the character event wish and the higher the wish-2, as in
+Grasscutter's pairs (agent); `308` keeps the character event wish it was written with. A rerun
+takes its first run's title. No source checked names a prefab for Vesna or Mitya, and most rows
+after 3.2 have no four-star up list (no source checked holds one); the overlay README lists them.
 
 A pack without these tables opens no banner, and a rotating banner opens only once an operator
 adds its calendar entry; with no banner open `GetGachaInfoReq` answers `GACHA_INAVAILABLE` and the
@@ -891,6 +900,11 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   the dialog shows the chosen item and its fate points.
 - [ ] **In-game:** on a weapon banner with a wish item set, pull until two five-star weapons
   other than it land; the next five-star is the wish item and the fate points go back to 0.
+- [ ] **In-game:** on a pack with the rows from `302` on, open the wish menu without changing
+  the calendar; it shows the same banners as before.
+- [ ] **In-game:** run `activity calendar set banner 1302 302 <now> <in a year>`, the same for
+  `1304 304`, `1305 305` and `1306 306`, then open the wish menu; each shows its own art
+  (Arlecchino, Flins, Ineffa, two polearms), its title and its featured items.
 - [ ] **In-game:** after a few pulls, open the history page from the wish menu; it lists the
   pulls with time, item type, item name and rarity, avatars by name, not id.
 - [ ] **In-game:** with the wish menu open, have an operator end a banner early through admin, then
@@ -972,6 +986,9 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   `GachaType` variant once 009 records it, then accept its banners.
 - [x] Event banner rows in the pack repository for every prefab Grasscutter or AstaPS names
   (human, 11-22-2026), weapon rule `3`, Vesna, Vodyanitsa and Mitya reported without a prefab.
+- [x] Rows for the prefabs the 7.2 client ships past every source (`302`, `304` to `306`, `308`),
+  inferred from their art; the calendar's open banners unchanged.
+- [ ] Four-star up lists of `304` and `305`: name the three four-stars their art shows.
 - [ ] Banner rows changeable without a restart: pick one of "Banner rows at runtime", then build
   it.
 - [x] Wish history as official 3.4: a record under the banner's own type (wish-2 as 400), the
@@ -1165,3 +1182,11 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   default; no source holds the official row and AstaPS's 1 is the later rule. No server change:
   the loader, the roll's wish step and the three wish packets were built. In-game checks on the
   crate's `INDEX.md` are no longer blocked and stay unticked.
+- [11-23-2026] (15:29:04) Every known banner is pack data, the calendar alone choosing what shows:
+  the pack repository adds rows `302` (Arlecchino's rerun, wish-2, Odette's four-stars), `304`
+  (Flins), `305` (Ineffa, wish-2) and `306` (Bloodsoaked Ruins and Fractured Halo), Inferred from
+  the art those 7.2 prefabs carry, with pools built as the script-written rows'. No calendar entry
+  changed, so the banners on show stay as they were. The overlay README now also records `308`.
+  Agent picks: the lower prefab of a phase is the character event wish, a rerun takes its first
+  run's title. Not built: four-star up lists for `304` and `305` (not identified). In-game checks
+  are unticked on the crate's `INDEX.md`.

@@ -40,6 +40,11 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     art, title and featured items.
   - [x] **In-game:** on a pack with the script-written event rows, open `1289 289` (Nicole, a row
     with no four-star up list); the banner shows with Nicole featured and no four-star list.
+  - [ ] **In-game:** on a pack with the rows from `302` on, open the wish menu without changing
+    the calendar; it shows the same banners as before.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set banner 1302 302 <now> <in a year>`,
+    the same for `1304 304`, `1305 305` and `1306 306`, then open the wish menu; each shows its
+    own art (Arlecchino, Flins, Ineffa, two polearms), its title and its featured items.
   - [ ] **In-game:** run `open-shen-cli activity calendar set banner 1019 19 <now> <in a year>`
     with a payload whose `up4_items` names three other four-star characters of the pool, then open
     the wish menu; Ballad in Goblets features those three as its four-stars.

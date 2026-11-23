@@ -1135,6 +1135,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GachaBanner.java` default), so weapon banners offer an Epitomized Path. One `GetGachaInfoRsp`
   carrying a weapon banner gives 7.2's own `wish_max_progress` and replaces it (063,
   `feat/feature-gacha-all-banners`).
+- [11-23-2026] (15:29:04) Inferred from the 7.2 client's banner art, not recovered: rows `302`,
+  `304` to `306` (and `308` before them) for prefabs no source names. Their windows, the four-star
+  up lists of `304` and `305` and the order of each phase's two character banners come from one
+  `GetGachaInfoRsp` per official window (063, `feat/feature-gacha-all-banners`).
 
 ### Battle pass seasons
 
