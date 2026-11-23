@@ -99,6 +99,10 @@ pub enum QuestTrigger {
     },
     /// Official `AranaraCollectionStateChangeEvent`; only accept checks hear it.
     AranaraState,
+    /// Official `UnlockRecipeEvent`, one per recipe learned from its item.
+    RecipeUnlocked {
+        recipe_id: u32,
+    },
 }
 
 /// Official scene types of `triggerEnterSceneEvent`, as seen by the entering player.

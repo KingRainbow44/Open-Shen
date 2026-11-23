@@ -9,6 +9,9 @@ use crate::exec::{EXECS, ExecHandler};
 use crate::gate::HandlerKind;
 use crate::talk::talk_exec_handler;
 
+/// The plugin whose recipes the recipe contents read.
+pub(crate) const CRAFT: &str = "feature-craft";
+
 /// The plugin whose records the city, request and Aranara handlers read.
 pub(crate) const EXPLORATION: &str = "feature-exploration";
 
