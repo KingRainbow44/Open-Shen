@@ -32,16 +32,16 @@ admin.
     `00 Grade` placeholder, the mission tab opens, and close and Escape still work.
   - [x] **In-game:** open the Battle Pass, close it and open it again; the second time skips the
     season intro page, and the gate log shows no undecodable cmd 21064.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2
     on the level page; the track redraws with plan 2's rewards and keeps them after a relog, and
     a reached level's plan 2 free reward can be claimed.
   - [ ] **In-game:** set a `battle-pass` calendar entry on schedule 3000 through admin and reach
     level 1 without choosing a plan; the track shows plan 3's rewards (`1003001` free) and the
     level 1 free reward can be claimed.
-  - [ ] **In-game:** with the paid track unlocked, claim level 1's paid rewards on plan 1, then
+  - [x] **In-game:** with the paid track unlocked, claim level 1's paid rewards on plan 1, then
     choose plan 2; level 1's plan 2 paid rewards show as claimed with no red dot, and nothing more
     arrives.
-  - [ ] **In-game:** reach level 1, claim its plan 1 free reward, then choose plan 2; level 1's
+  - [x] **In-game:** reach level 1, claim its plan 1 free reward, then choose plan 2; level 1's
     plan 2 free reward shows as claimed with no red dot, a claim of it is refused, and it still
     shows claimed after a relog.
   - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` row for the running
@@ -54,7 +54,7 @@ admin.
     season's schedule repeats an option value (10, 10, 0), choose plan 1 on the level page; the
     track redraws with plan 1's rewards on every option and keeps them after a relog, and a
     reached level's plan 1 free reward can be claimed.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
     claim its points; the pass level bar moves.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
     points): on day one `give 204 1000` (Realm Currency, weekly mission 73017, 675 points) and
