@@ -75,8 +75,9 @@ side, which this plan only calls (the world, player and feature plans named per 
   `del_server_buff`, `team_death(world, player) -> TeamDeath` (043), events `AvatarHpChanged`,
   `ElementReactionTriggered`, `AvatarDied`, `AllAvatarsDead`.
 - 044, 045 world-ability: `sync_granted_abilities` (react system), intents `AddAbilityGroup`,
-  `RemoveAbilityGroup`, `UseItemFromAbility`, events `WatcherFinished { uid, watcher_id: u32 }`
-  and `AbilityCookRequested { uid, avatar: AvatarId }` (045); 053 executes `AbilityLuaCall` and
+  `RemoveAbilityGroup`, `UseItemFromAbility`, the event `AbilityCookRequested { uid, avatar:
+  AvatarId }` (045), and world-gadget's `WatcherProgressAdded { uid, watcher_id: u32 }` from
+  045's `ServerFinishWatcherMixin`; 053 executes `AbilityLuaCall` and
   runs the gadget controller calls (053 `gadget.rs`).
 - 046 world-group: `find_group(world, scene, GroupId)`, `refresh(world, group,
   RefreshRequest { suite: SuiteRef, .. })`, `register_dynamic_group`,
@@ -135,7 +136,7 @@ side, which this plan only calls (the world, player and feature plans named per 
   scene_id, group_id, event: QuestLuaEvent }` and the rest listed under mechanism 2).
 - 060 player-quest tasks: `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`,
   `SpawnRandTask`, `SetGadgetState`.
-- 061 player-watcher: `finish_raw(world, player, u32)` (the ability mixin's bare row id),
+- 061 player-watcher: `add_raw(world, player, u32, delta)` (the ability mixin's bare row id),
   `report(world, player, WatcherTriggerType, param, delta)`.
 - 067 feature-achievement: `record(world, player, CodexInput::MonsterKilled { .. })`.
 - 068 feature-craft: `cook::ability_cook(world, player, AbilityCook { avatar }) ->
@@ -312,8 +313,9 @@ event that crosses and is not here is a defect, and a new one is added here with
 - `AvatarDied { uid, avatar, die_type, scene, killer }` (043): watcher, as `AvatarKilled` with
   the killer's top owner's creature describe id when that owner is a monster (official
   `Avatar::onDie`); `AllAvatarsDead` stays on the world side (050, 051).
-- `WatcherFinished { uid, watcher_id: u32 }` (045): player-watcher `finish_raw(world, player,
-  watcher_id)` (061), since the mixin names a bare row id.
+- `WatcherProgressAdded { uid, watcher_id: u32 }` (world-gadget, 045's mixin): player-watcher
+  `add_raw(world, player, watcher_id, 1)` (061), since the mixin names a bare row id and official
+  `tryAddWatcherProgress` adds one step (`seam/watcher.rs`).
 - `AbilityCookRequested { uid, avatar }` (045): 068 `cook::ability_cook(world, player,
   AbilityCook { avatar })`; an `Err` is logged at `debug!`, since the request came inside an
   ability invoke and has no response of its own.
@@ -465,8 +467,9 @@ Each item: intent, who pushes it, what the executor calls.
   045's `AddServerBuff` action does, 0 taking the buff row's own time. `DelServerBuff` is blocked:
   world-combat's `del_avatar_buff` is private, so it has no executor until 043 exports it.
 - `AddAbilityGroup`, `RemoveAbilityGroup` (044): feature-activity, quest; world-ability.
-- `UseItemFromAbility { uid, item, count }` (045): world-ability; player-core item use without a
-  target.
+- `UseItemFromAbility { uid, item, count }` (045): world-ability; player-core's `check_cost` and
+  `pay` for the smaller of `count` and the held count, nothing at 0, with
+  `ACTION_REASON_ABILITY` (official `useItemHandler`'s `subItem`); a refusal only logs.
 - `EnterDungeon { uid, dungeon_id, point_id }`: 074 (the duel table) and quest; 050
   `check_enter`, `enter`. `TransferPlayer` has no dungeon destination; a dungeon is entered only
   through this intent. A dungeon match never pushes it: matched players enter through 050's
@@ -1292,6 +1295,8 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
     player-quest's, mail's, social's and the seam's own intents (`DelServerBuff` asserted
     unexecuted) and `an_intent_for_an_unknown_guid_is_dropped`.
   - [ ] `DelServerBuff`, once 043 exports world-combat's `del_avatar_buff`.
+  - [x] 045's `UseItemFromAbility`, with
+    `an_ability_item_use_takes_its_count_but_never_more_than_the_bag_holds`.
 - [x] `scene.rs`: `map_dest` and `map_reason` tests, then the teleport and unlock handlers;
   record their in-game items.
 - [ ] `monster_drop.rs`: the drop route tests, then per-owner rolls with the source's level and
@@ -1338,12 +1343,12 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [ ] Leaf rows (066, 067, 068, 069, 071, 072, 074, 075) in `routes.rs` and `intents.rs`,
   each behind its feature, as those plans land: 071's match intents and member routes, 074's
   match glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 067's codex row, 068's
-  ability cook row (blocked: 068 has not recovered the 7.2 ability cook rule).
+  ability cook row (built in `craft.rs`; `ability_cook` refuses until 068 recovers the 7.2 rule).
 - [x] 067's codex row: `seam/achievement.rs` routes `BossKilledByHate` to `record` behind
   feature-achievement.
 - [ ] Leaf rows (066, 068, 069, 070, 071, 072, 074, 075) in `routes.rs` and `intents.rs`, each
   behind its feature, as those plans land: 071's match intents and member routes, 074's match
-  glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 068's ability cook row.
+  glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 068's ability cook row (built).
 - [x] `home.rs`: tests, then `AddHomeExp`, the `HomeLevelChanged` and `HomeShopRefreshed`
   routes, `HomeBasicInfoNotify` and the limited shop handlers, after 052 and 075 (the handlers in
   `home_world.rs`; `HomeLimitedShopInfoReq` has no base or 7.2 id, so it is not registered).
@@ -2040,3 +2045,12 @@ None.
   `RegisterGroupBundle` runs 069's `register`, 069's `GroupBundleFinished` reaches 062's
   `on_group_bundle_finished`, and 062's `GroupBundleReads` read 069's `is_registered` and
   `is_finished`. Wiring, no new tests; in-game checks recorded on the crates' indexes, not run.
+- [11-23-2026] (03:56:27) M8 batch B8 on `feat/game-ability-item-cook-routes`: `intents.rs`
+  executes 045's `UseItemFromAbility` (player-core's `check_cost` and `pay` for the smaller of
+  `count` and the held count, nothing at 0, `ACTION_REASON_ABILITY`, a refusal at `debug!`; test
+  `an_ability_item_use_takes_its_count_but_never_more_than_the_bag_holds`, seen failing on a
+  stub); `craft.rs` `register`, with feature-craft and world-ability, routes
+  `AbilityCookRequested` to 068's `ability_cook`, which still refuses (an `Err` at `debug!`);
+  `watcher.rs` routes world-gadget's `WatcherProgressAdded` to 061's `add_raw(.., 1)`, which
+  replaces the `WatcherFinished` to `finish_raw` row (official adds one step, 045's entry of this
+  date). In-game checks recorded unticked on `seam/INDEX.md` and world-gadget's index.

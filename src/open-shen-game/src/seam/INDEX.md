@@ -68,7 +68,11 @@ and info hooks, and the moderation callout.
   - [x] **In-game:** leave dungeon 5311 from its exit; back in the world the party is your own
     team again and the trial avatars are gone from the character list.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
-  learned recipe `WorldReads`.
+  learned recipe `WorldReads`; with world-ability, `AbilityCookRequested` to `cook::ability_cook`,
+  a refusal logged at `debug!`.
+  - [ ] **In-game:** fill Escoffier's cook progress with her elemental skill until the dish is
+    asked for; the server log shows the ability cook refusal for avatar 10000112 (068's rule is
+    not recovered), and no `AbilityInvocationFailNotify` reaches the client.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler (first official's
   `NOT_IN_SELF_SCENE` without a scene and `FAIL` for a dungeon without a row, then world-dungeon's
   `entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene and own
@@ -324,7 +328,11 @@ and info hooks, and the moderation callout.
   `RuntimeEnv::audits`), `RequestSave` (save's `request_save`), `TransferPlayer` (`map_dest`,
   `map_reason`, then world-scene's `begin_transfer`), and on an avatar by guid world-combat's
   `heal`, `add_energy`, `revive` and `add_avatar_buff` for `HealAvatar`, `AddAvatarEnergy`,
-  `ReviveAvatar` and `AddServerBuff`; `DelServerBuff` has none yet.
+  `ReviveAvatar` and `AddServerBuff`; player-core's `check_cost` and `pay` for
+  `UseItemFromAbility` (at most the held count, `ACTION_REASON_ABILITY`); `DelServerBuff` has
+  none yet.
+  - [ ] **In-game:** in the quest that grants `Avatar_PlayerBoy_FindCatThrow`, throw holding item
+    100084; one 100084 leaves the bag. Throw again holding none; the throw plays, nothing is taken.
 - `interact.rs`: The `GadgetInteractReq` handler: world-gadget's `plan` and `record_distance`,
   player-core's `check_cost`, the reward rolled with `drop::roll` at the player's level, a chest
   roll split and landed by world-gadget's `split_drops`, then `check_loose` for a chest or
@@ -653,7 +661,8 @@ and info hooks, and the moderation callout.
     and finishing it still records its stars and opens the next chamber.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
-- `watcher.rs`: Routes into player-watcher's `feed`: a finished quest or parent quest, a monster
+- `watcher.rs`: Routes into player-watcher's `feed`, and world-gadget's `WatcherProgressAdded`
+  into `add_raw` (one step): a finished quest or parent quest, a monster
   death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it, a
   scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
   monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id)

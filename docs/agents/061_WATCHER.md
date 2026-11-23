@@ -45,8 +45,8 @@ it. Nothing is guessed.
 - 055_PLAYER_ITEM: `ItemStacks::count`, `item::grant`, `ActionReason::PUSH_TIPS_REWARD`.
 - 056_PLAYER_AVATAR: `avatar::count`. 057_PLAYER_TEAM_PROGRESS:
   `team::current_avatar(&World, Entity) -> Option<Guid>`.
-- 045_WORLD_ABILITY_ACTIONS: `WatcherFinished { uid, watcher_id }` from `ServerFinishWatcherMixin`,
-  routed by 032 to `finish`.
+- 045_WORLD_ABILITY_ACTIONS: world-gadget's `WatcherProgressAdded { uid, watcher_id }` from
+  `ServerFinishWatcherMixin`, routed by 032 to `add_raw` (official `tryAddWatcherProgress`).
 - 032_GAME_SEAM: routes from world, quest and 060 events into `WatcherEvent` (below); quest and
   watcher are peers, so quest-fed triggers also cross the seam.
 - 017_RESOURCES_TABLES: every table with a `triggerConfig` and `WatcherTriggerType` (every 7.2
@@ -167,8 +167,10 @@ pub fn set_leaf_refresh(world: &mut World, kind: WatcherTriggerType, refresh: Re
 /// Official `ServerFinishWatcher`: finishes a live watcher whatever its progress; unknown ids
 /// are ignored at `debug!`.
 pub fn finish(world: &mut World, player: Entity, id: WatcherId);
-/// For the ability mixin, which names a bare row id: finishes every live watcher with that id.
+/// For a bare row id: finishes every live watcher with that id.
 pub fn finish_raw(world: &mut World, player: Entity, id: u32);
+/// Official `tryAddWatcherProgress` for the ability mixin's bare row id: every live kind steps.
+pub fn add_raw(world: &mut World, player: Entity, id: u32, delta: u32);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step { Add(u32), Set(u32), Max(u32) }
@@ -777,9 +779,9 @@ and the index are runtime only. The messages are entered in the crate's own `pro
   state }`.
 - Consumed: `PlayerEvent` directly; `feed` from 032 routes (finished quests and parent quests,
   `MonsterDied`, `EnteredScene`, `AvatarDied`); `report` and `report_with` from leaves; quest
-  state through player-core's `QuestFinished` and `MainQuestFinished` conds. Not yet: 045's
-  `WatcherFinished { uid, watcher_id: u32 }` through a 032 route to `finish_raw` (045 raises no
-  such event yet), 060's events.
+  state through player-core's `QuestFinished` and `MainQuestFinished` conds; 045's mixin step,
+  world-gadget's `WatcherProgressAdded { uid, watcher_id: u32 }`, through a 032 route to
+  `add_raw`. Not yet: 060's events.
 - Pushed: none. The `COMBAT_CONFIG_COMMON` ability grant writes `GrantedAbilities` under
   `AbilitySource::Watcher` (mechanism 3).
 
@@ -1243,3 +1245,9 @@ None.
   in scene 3 as marked, in its refresh and its event alike, in place of the marks official's
   refresh adds (same progress; the saved vars hold the event marks only). The specified weapon
   refreshes raise progress to 1 rather than add 1, so the re-add at each login cannot count twice.
+- [11-23-2026] (03:56:27) M8 batch B8 on `feat/game-ability-item-cook-routes`: `add_raw(world,
+  player, id, delta)`, official `tryAddWatcherProgress`: every live watcher of any kind with that
+  row id takes `Step::Add(delta)`, an unknown id logged at `debug!`. 032 routes world-gadget's
+  `WatcherProgressAdded` (045's `ServerFinishWatcherMixin`) to it with 1; `finish_raw` keeps its
+  test but has no caller now. Test `add_raw_steps_every_kind_with_that_id_and_ignores_an_unknown_id`,
+  seen failing on a stub.

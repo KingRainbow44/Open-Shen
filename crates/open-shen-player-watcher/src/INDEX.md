@@ -12,7 +12,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `api.rs`: `add` (official `addWatcher` with its change notify; a watcher already at its target
   fires `WatcherProgressed` at once, others refresh), `remove`, `progress`, `report` and
   `report_with` (`Leaf` kinds only), `set_leaf_refresh` (a leaf's refresh for its kind, run on add
-  like a server watcher's), `finish`, `finish_raw`, `Step` (`Mark` also records a var), and
+  like a server watcher's), `finish`, `finish_raw`, `add_raw` (official `tryAddWatcherProgress`
+  on a bare row id), `Step` (`Mark` also records a var), and
   `apply`, which emits `WatcherProgressed` and retires a finished global watcher.
   - [ ] **In-game:** run `give 101301 50` so achievement 81057 (stage two of 81056) counts up,
     note its count in the achievements menu, then relog; it shows the same count.
