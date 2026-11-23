@@ -16,13 +16,16 @@ and the world chat channel.
   host, joins a host in a dungeon where it left the big world), `rejoin` (a held guest's relogin
   re-enters its unfinished entry, where it stands, else the host's join), `CoopReason` and
   `coop_reason`, `arrived` (a guest's slot filled with its nickname, the others sent
-  `PlayerPreEnterMpNotify`), `arrived_home` (a home visitor's arriving slot freed), `pre_enter` (that notify's START or TIMEOUT), `entered` (the
+  `PlayerPreEnterMpNotify`, and its slot opened with the 300 s timer, `slot_expired`, that sends
+  the others the TIMEOUT and a guest still unentered home), `arrived_home` (a home visitor's
+  arriving slot freed), `has_pre_entered` (an open slot, official `isHasOtherPlayerPreEnter`),
+  `pre_enter` (that notify's START or TIMEOUT), `entered` (the
   world-scene joined hook at the guest's `SceneInitFinishReq`, once per arrival:
   `WorldPlayerInfoNotify` to everyone and the world chat's enter line to the guest, then the first
   guest turns the world multiplayer with `WorldDataNotify` and jumps the host in place, then
   `PlayerJoinedWorld`), `OwedLines` and `deliver_lines` (the others' enter line on `SceneEnterDone`
   or `TransferFinished`, once the guest's entry is done and the recipient's has posted),
-  `take_pre_entered`.
+  `left_unentered`.
   - [ ] **In-game:** with accounts A and B on one game server, A applies to join B from the
     co-op menu; B sees the request and accepts; B's screen reloads in place as A's loading
     ends; A's loading screen clears in B's world next to B, A's client accepts the second
@@ -33,6 +36,10 @@ and the world chat channel.
     shows the join failure and A loads into A's own world.
   - [ ] **In-game:** A's client is killed on the loading screen into B's world; A logging in
     again within two minutes loads into B's world next to B.
+  - [ ] **In-game:** with two 7.2 clients, B accepts A and A's client stays connected on the
+    loading screen into B's world for five minutes without finishing it (its
+    `SceneInitFinishReq` held back); B's "trying to join" notice ends then, B gets no "has
+    joined" line, and A is moved to A's own world.
   - [x] **In-game:** with two 7.2 clients, host B accepts guest A; B sees "<A> is trying to join
     your world" as A starts loading and "<A> has entered the world" only once A's avatar shows in
     B's world, after B's reload on a first join; B's party list and co-op screen show A.
@@ -50,8 +57,9 @@ and the world chat channel.
   - [x] **In-game:** with two 7.2 clients, B accepts A's request; the server log shows A's
     `JoinPlayerSceneReq` answered with `JoinPlayerSceneRsp` retcode 0 or arriving after A left,
     A's loading screen clears once in B's world, and no second transfer starts.
-  - [x] **In-game:** A applies to join B and B lets the request run out; note how long B's prompt
-    stays up and that A's client shows the refusal. (7.2: the prompt auto-rejects after 10 s.)
+  - [ ] **In-game:** A applies to join B and B lets the request run out; B's prompt closes after
+    10 s with no error on B's screen, and A's client shows the refusal. (7.2: the prompt
+    auto-rejects after 10 s.)
   - [x] **In-game:** A applies to join B and B declines; A's client shows the refusal and A stays
     in its own world.
   - [x] **In-game:** with B's co-op setting on "enter freely", A joins without B being asked.
@@ -130,7 +138,7 @@ and the world chat channel.
   once when alone, with `WorldDataNotify`, `PlayerQuitFromMpNotify` and `ClientReconnectNotify`;
   else every guest is kicked first and the quit ends with the last one out), `left`
   (`PlayerLeftWorld` and the world chat's leave line, or for a guest gone before its world enter
-  the facts refresh, the monster rescale and `PlayerPreEnterMpNotify` TIMEOUT; then every field
+  the facts refresh and the monster rescale, its TIMEOUT left to the slot timer; then every field
   grown back; the world stays multiplayer until the host asks or leaves it for good).
   - [x] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op
     screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
@@ -154,8 +162,9 @@ and the world chat channel.
   - [ ] **In-game:** with A in B's world, A's client is killed; B still sees A's avatar for about
     two minutes, and A logging in again within that time lands back in B's world.
   - [ ] **In-game:** with two 7.2 clients, B accepts A and A's client is killed on the loading
-    screen into B's world; after the two minute hold B's "trying to join" notice ends, B gets no
-    "has joined" or leave line, and B can still edit its team.
+    screen into B's world; B's "trying to join" notice ends five minutes after A started loading
+    (not at the two minute hold), B gets no "has joined" or leave line, and B can still edit its
+    team.
 - `matchjoin.rs`: `pre_approve` and `set_world_mp_mode` for match joins, and the executors of
   071's `SetWorldMpMode`, `PreApproveGuests` and `JoinHostWorld` (which answers the guest with
   `REASON_SUCC` or `REASON_SELF_MP_UNAVAILABLE` before the move).

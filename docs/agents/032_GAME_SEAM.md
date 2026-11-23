@@ -196,6 +196,7 @@ src/open-shen-game/src/seam/
   dungeon.rs    PlayerEnterDungeonReq, EnterDungeon, dungeon settle
   interact.rs   GadgetInteractReq with a cost
   home.rs       crossing: home exp and level, HomeBasicInfoNotify, the limited shop handlers
+  widget.rs     the widget use requests and the ApplyWidgetEffect executor (072's design)
 ```
 
 Mechanism 3 (shared components) is 020's `seam.rs`; mechanism 7 (script) is the script crates
@@ -362,7 +363,8 @@ event that crosses and is not here is a defect, and a new one is added here with
   entity; 039 then sends `PlayerWorldSceneInfoListNotify` and `SceneForceUnlockNotify`.
 - `QuestStateChanged { uid, quest_id, state }` (player-quest, 058): `facts::active_parent_quests`,
   world-group `notify_lua` with `QUEST_START` or `QUEST_FINISH` and quest-gated suite refresh,
-  player-watcher `feed` (finished only, `QuestFinished`).
+  player-watcher `feed` (finished only, `QuestFinished`), world-dungeon `pass_input` (050,
+  `seam/dungeon.rs`; finished only, `PassInput::QuestFinished` into the player's own dungeon).
 - `ParentQuestStateChanged { uid, main_id, state }` (player-quest): player-watcher `feed`
   (finished only, `ParentQuestFinished`).
 - `PlayerEvent { uid, kind: PlayerEventKind::PauseChanged { state } }` (player-core, 054):
@@ -1968,3 +1970,33 @@ None.
 - [11-22-2026] (04:16:06) On `feat/script-fungus-fighter-bindings`: `seam/fungus_fighter.rs` as
   designed, with world-play and feature-activity. Tests seen failing on `todo!()` first. The
   capture through a running gallery is an unticked in-game check, not run.
+- [11-22-2026] (06:07:08) Design, for 051's hide and seek kind and 062's `hide_and_seek.rs`
+  (`feat/script-hide-and-seek-bindings`): `seam/hide_and_seek.rs` with world-play and
+  feature-activity. `start_hide_and_seek(world, player, map_id) -> Result<u32, Retcode>` is
+  official `startHideAndSeekByGm` and `initHideAndSeekPlay`: the player's opening
+  `HIDEANDSEEK` (`ACTIVITY_CLOSE` without), the world owner (`DRAFT_NOT_IN_MY_WORLD`), every
+  world player with the lowest uid as hunter (official the most hider rounds, which only the
+  unbuilt settle counts), not in play, a world scene under the owner, the map row, 2 to 4
+  players (`FAIL` for each), 062's `next_play_index`, 051's `start` (`FAIL` when refused), then
+  `set_in_play`; it answers the play index. `HideAndSeekEnded` calls 062's `end_play` for the
+  owner. Tests: `a_start_counts_a_play_and_runs_its_first_stage`,
+  `a_start_is_refused_without_the_activity_a_guest_or_a_second_player`,
+  `the_end_of_the_play_clears_the_activity`.
+- [11-22-2026] (10:50:48) Design change, same branch: the checks move into a plain
+  `check_start` (testing.md's extracted computation), as a successful start needs scene 3's
+  scripts the seam fixture lacks; `a_start_counts_a_play_and_runs_its_first_stage` becomes
+  `a_start_takes_every_world_player_with_the_lowest_uid_as_hunter`, the play itself staying
+  051's tests and world-play's in-game check. `running_play(world, player)` (official
+  `findCurrentHideAndSeekPlay`: the activity's in-play map's group and play index) is added for
+  034's `endstage` and `end`.
+- [11-22-2026] (10:50:48) Built `seam/hide_and_seek.rs` on `feat/script-hide-and-seek-bindings` as the design
+  change says; tests written alongside the code, not seen failing first. Not run in-game.
+- [11-22-2026] (11:55:16) Design change, `feat/script-hide-and-seek`: `HideAndSeekEnded` carries
+  the play index, and the seam calls `end_play` only while the owner's activity holds that index
+  and `running_play` finds none; a stale play's drop (051) no longer clears a newer play started
+  after a login reset the index. Test: `an_end_naming_another_play_leaves_the_activity_in_play`.
+- [11-22-2026] (12:29:40) Built the `HideAndSeekEnded` play index guard as the design change
+  says; the test seen failing first. Not run in-game.
+- [11-22-2026] (16:17:49) The `QuestStateChanged` entry names the world-dungeon `pass_input` route
+  that `seam/dungeon.rs` registers with world-dungeon and player-quest (merge of
+  `fix/game-dungeon-quest-pass`). Docs only.

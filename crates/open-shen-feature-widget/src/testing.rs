@@ -42,6 +42,9 @@ pub(crate) const UNRESOLVED: ItemId = ItemId(220026);
 pub(crate) const WAYPOINT: ItemId = ItemId(220005);
 pub(crate) const BUFF_TOY: ItemId = ItemId(220028);
 pub(crate) const BUFF: u32 = 600202;
+pub(crate) const ABODE: ItemId = ItemId(220040);
+pub(crate) const ABODE_GADGET: GadgetId = GadgetId(70500025);
+pub(crate) const ABODE_GROUP: u32 = 15;
 pub(crate) const BACKGROUND: ItemId = ItemId(220050);
 pub(crate) const WEATHER_WIZARD: ItemId = ItemId(220072);
 pub(crate) const WEATHER_WIZARD_ABILITY: &str = "DynamicAbility_Toys_WeatherWizard";
@@ -140,6 +143,12 @@ fn widget_tables() -> WidgetTables {
         buff_id: BUFF,
         ..row(BUFF_TOY, "ConfigWidgetAddBuffToy", 17, &[ActionPanel])
     };
+    let abode = WidgetRow {
+        type_name: "ConfigWidgetToyAdeptiAbode".to_owned(),
+        legacy_type: None,
+        gadget_id: ABODE_GADGET,
+        ..row(ABODE, "", ABODE_GROUP, &[])
+    };
     let background = WidgetRow {
         ability_group_name: BACKGROUND_ABILITY.to_owned(),
         ..row(BACKGROUND, "ConfigWidgetBackground", 21, &[])
@@ -174,6 +183,7 @@ fn widget_tables() -> WidgetTables {
         unresolved,
         waypoint,
         buff_toy,
+        abode,
         background,
         weather_wizard,
         lunch_box,
@@ -195,6 +205,7 @@ fn widget_tables() -> WidgetTables {
         (10, group(60.0, 0.0)),
         (12, group(2.0, 0.0)),
         (14, group(5.0, 0.0)),
+        (ABODE_GROUP, group(5.0, 0.0)),
         (17, group(90.0, 5.0)),
         (19, group(1.0, 0.0)),
         (20, group(5.0, 0.0)),

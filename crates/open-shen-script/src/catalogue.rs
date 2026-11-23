@@ -108,7 +108,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "AddBlossomScheduleProgressByGroupId" Activity EXPLORATION Official M8 Zero;
     "AddChallengeDuration" Challenge CORE Official M2 Zero;
     "AddChallengeProgress" Challenge CORE Official M2 Zero;
-    "AddChessBuildingPoints" Play PLAY Official M8 Zero;
+    "AddChessBuildingPoints" Play PLAY Official M8 MinusOne;
     "AddEntityGlobalFloatValueByConfigId" Entity ABILITY Official M3 Zero;
     "AddEntityGlobalFloatValueByEntityId" Entity ABILITY Official M3 Zero;
     "AddExhibitionAccumulableData" Activity ACTIVITY Official M8 MinusOne;
@@ -124,12 +124,12 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "AddGalleryProgressScore" Play PLAY Official M8 Zero;
     "AddIrodoriChessBuildingPoints" Play PLAY Official M8 Zero;
     "AddIrodoriChessTowerServerGlobalValue" Play PLAY Official M8 Zero;
-    "AddMechanicusBuildingPoints" Play PLAY Official M8 Zero;
+    "AddMechanicusBuildingPoints" Play PLAY Official M8 MinusOne;
     "AddPlayerGroupVisionType" Player CORE Official M6 Zero;
     "AddQuestProgress" Quest QUEST Official M5 Zero;
     "AddRegionRecycleProgress" Activity EXPLORATION Official M8 MinusOne;
     "AddRegionSearchProgress" Activity EXPLORATION Official M8 MinusOne;
-    "AddRegionalPlayVarValue" Activity STUB Official M8 Zero;
+    "AddRegionalPlayVarValue" Activity EXPLORATION Official M8 MinusOne;
     "AddSceneMultiStagePlayUidValue" Play PLAY Official M8 MinusOne;
     "AddScenePlayBattleProgress" Play PLAY Official M8 Zero;
     "AddSceneTag" Scene CORE Official M5 Zero;
@@ -147,7 +147,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "CancelGroupTimerEvent" Group CORE Official M2 Zero;
     "CauseDungeonFail" Dungeon DUNGEON Official M7 Zero;
     "CauseDungeonSuccess" Dungeon DUNGEON Official M7 Zero;
-    "ChangeDeathZone" Activity STUB Official M8 Zero;
+    "ChangeDeathZone" Activity EXPLORATION Official M8 MinusOne;
     "ChangeGroupGadget" Gadget GADGET Official M2 Zero;
     "ChangeGroupTempValue" Group CORE Official M2 Zero;
     "ChangeGroupVariableValue" Group CORE Official M2 Zero;
@@ -173,8 +173,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "CreateChannellerSlabCampRewardGadget" Activity ACTIVITY Official M8 MinusOne;
     "CreateEffigyChallengeMonster" Activity ACTIVITY Official M8 MinusOne;
     "CreateFatherChallenge" Challenge CORE Official M2 Zero;
-    "CreateFoundation" Gadget GADGET Official M8 Zero;
-    "CreateFoundations" Gadget GADGET Official M8 Zero;
+    "CreateFoundation" Gadget PLAY Official M8 MinusOne;
+    "CreateFoundations" Gadget PLAY Official M8 MinusOne;
     "CreateGadget" Gadget GADGET Official M2 Zero;
     "CreateGadgetByConfigIdByPos" Gadget GADGET Official M2 Zero;
     "CreateGadgetByParamTable" Gadget GADGET Official M3 Zero;
@@ -253,7 +253,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetChannellerSlabLoopDungeonLimitTime" Activity ACTIVITY Official M8 MinusOne;
     "GetCharAmusementGalleryTarget" Play PLAY Official M8 Zero;
     "GetCharAmusementMultistagePlayGalleryIdVec" Play PLAY Official M8 EmptyTable;
-    "GetChessBuildingPoints" Play PLAY Official M8 MinusOne;
+    "GetChessBuildingPoints" Play PLAY Official M8 Zero;
     "GetChessMonsterPoolIdVecByRound" Play PLAY Official M8 EmptyTable;
     "GetCoinCollectGalleryPlayerSkillInfo" Play PLAY Official M8 EmptyTable;
     "GetConfigIdByEntityId" Entity CORE Recovered M2 MinusOne;
@@ -270,7 +270,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetCurrentLevelTagVec" Scene CORE Official M5 EmptyTable;
     "GetCustomDungeonCoinNum" Activity STUB Official M8 MinusOne;
     "GetCustomDungeonOpenRoomVec" Activity STUB Official M8 EmptyTable;
-    "GetDeathZoneStatus" Activity STUB Official M8 MinusOne;
+    "GetDeathZoneStatus" Activity EXPLORATION Official M8 MinusOne;
     "GetDungeonId" Dungeon DUNGEON Reference M7 MinusOne;
     "GetDungeonTeamPlayerNum" Dungeon DUNGEON Official M7 MinusOne;
     "GetDungeonTransaction" Dungeon DUNGEON Official M7 EmptyString;
@@ -318,11 +318,11 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetGroupTempValue" Group CORE Official M2 MinusOne;
     "GetGroupVariableValue" Group CORE Official M2 MinusOne;
     "GetGroupVariableValueByGroup" Group CORE Official M2 MinusOne;
-    "GetHideAndSeekHunter" Play PLAY Official M8 MinusOne;
-    "GetHideAndSeekMap" Play PLAY Official M8 MinusOne;
-    "GetHideAndSeekPlayGalleryId" Play PLAY Official M8 MinusOne;
-    "GetHideAndSeekPlayIndex" Play PLAY Official M8 MinusOne;
-    "GetHideAndSeekPlayerSkillList" Play PLAY Official M8 EmptyTable;
+    "GetHideAndSeekHunter" Play PLAY Official M8 Zero;
+    "GetHideAndSeekMap" Play PLAY Official M8 Zero;
+    "GetHideAndSeekPlayGalleryId" Play PLAY Official M8 Zero;
+    "GetHideAndSeekPlayIndex" Activity ACTIVITY Official M8 Zero;
+    "GetHideAndSeekPlayerSkillList" Activity ACTIVITY Official M8 EmptyTable;
     "GetHideAndSeekPreyUidList" Play PLAY Official M8 EmptyTable;
     "GetHostCityLevel" Activity EXPLORATION Official M8 MinusOne;
     "GetHostQuestState" Quest QUEST Official M5 MinusOne;
@@ -332,7 +332,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetLanternRiteValue" Activity ACTIVITY Official M8 Zero;
     "GetLevelTagNameById" Scene CORE Official M5 EmptyString;
     "GetLunaRiteSacrificeNum" Activity ACTIVITY Official M8 Zero;
-    "GetMechanicusBuildingPoints" Play PLAY Official M8 MinusOne;
+    "GetMechanicusBuildingPoints" Play PLAY Official M8 Zero;
     "GetMechanicusMonsterPoolVec" Play PLAY Official M8 EmptyTable;
     "GetMonsterAbilityFloatValue" Entity ABILITY Official M3 Zero;
     "GetMonsterAffixListByConfigId" Monster GADGET Official M2 EmptyTable;
@@ -354,7 +354,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetQuestStateByUid" Quest QUEST Official M5 MinusOne;
     "GetRegionConfigId" Region CORE Official M2 MinusOne;
     "GetRegionEntityCount" Region CORE Official M2 MinusOne;
-    "GetRegionalPlayVarValue" Activity STUB Official M8 MinusOne;
+    "GetRegionalPlayVarValue" Activity EXPLORATION Official M8 Zero;
     "GetRogueCellState" Activity ACTIVITY Official M8 Zero;
     "GetRogueDiaryDungeonStage" Activity ACTIVITY Official M8 Zero;
     "GetRogueDiaryRoundAndRoom" Activity ACTIVITY Official M8 EmptyTable;
@@ -458,9 +458,9 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetChainLevel" Activity CORE Official M8 MinusOne;
     "SetChallengeDuration" Challenge CORE Official M2 Zero;
     "SetChallengeEventMark" Challenge CORE Official M2 Zero;
-    "SetChessMystery" Play PLAY Official M8 Zero;
+    "SetChessMystery" Play PLAY Official M8 MinusOne;
     "SetCurFungusFighterTrainingParams" Activity ACTIVITY Official M8 MinusOne;
-    "SetDarkPressureLevel" Activity STUB Official M8 Zero;
+    "SetDarkPressureLevel" Activity EXPLORATION Official M8 MinusOne;
     "SetEntityServerGlobalValueByConfigId" Entity ABILITY Official M3 Zero;
     "SetEntityServerGlobalValueByEntityId" Entity ABILITY Official M3 Zero;
     "SetEnvironmentEffectState" Scene CORE Official M2 Zero;
@@ -488,8 +488,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetIsAllowUseSkill" Player ABILITY Official M3 Zero;
     "SetLanternRiteValue" Activity ACTIVITY Official M8 MinusOne;
     "SetLimitOptimization" Scene CORE Official M2 MinusOne;
-    "SetMechanicusChallengeState" Play PLAY Official M8 Zero;
-    "SetMechanicusMonsterPoolVec" Play PLAY Official M8 Zero;
+    "SetMechanicusChallengeState" Play PLAY Official M8 MinusOne;
+    "SetMechanicusMonsterPoolVec" Play PLAY Official M8 MinusOne;
     "SetMistTrialServerGlobalValue" Activity ACTIVITY Official M8 MinusOne;
     "SetMonsterBattleByGroup" Monster GADGET Official M2 Zero;
     "SetMonsterHp" Entity GADGET Official M3 Zero;
@@ -502,7 +502,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetPlayerGroupVisionType" Player CORE Official M6 Zero;
     "SetPlayerInteractOption" Player CORE Official M2 Zero;
     "SetPlayerStartGallery" Play PLAY Official M8 MinusOne;
-    "SetRegionalPlayVarValue" Activity STUB Official M8 Zero;
+    "SetRegionalPlayVarValue" Activity EXPLORATION Official M8 MinusOne;
     "SetRogueCellState" Activity ACTIVITY Official M8 MinusOne;
     "SetSceneMultiStagePlayUidValue" Play PLAY Official M8 MinusOne;
     "SetSceneMultiStagePlayValue" Play PLAY Official M8 MinusOne;

@@ -74,11 +74,24 @@ pub struct CdGroupRow {
     pub is_under_time_scale: bool,
 }
 
+/// One `gadgetConfigMap` entry, official `ConfigWidgetGadget`: caps and where the gadget may stand.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WidgetGadgetRow {
+    pub max_count_by_player: u32,
+    pub max_count_in_scene: u32,
+    pub is_distance_destroy: bool,
+    pub distance_destroy_distance: f32,
+    pub is_combat_destroy: bool,
+    pub combat_destroy_distance: f32,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct WidgetNewFile {
     widget_config_map: BTreeMap<u32, WidgetRow>,
     cd_group_config_map: BTreeMap<u32, CdGroupRow>,
+    gadget_config_map: BTreeMap<u32, WidgetGadgetRow>,
 }
 
 #[derive(Default, Deserialize)]
@@ -99,6 +112,7 @@ struct LegacyRow {
 pub struct WidgetTables {
     pub widgets: BTreeMap<ItemId, WidgetRow>,
     pub cd_groups: BTreeMap<u32, CdGroupRow>,
+    pub gadgets: BTreeMap<GadgetId, WidgetGadgetRow>,
 }
 
 impl WidgetTables {
@@ -126,6 +140,11 @@ impl WidgetTables {
         Self {
             widgets,
             cd_groups: new.cd_group_config_map,
+            gadgets: new
+                .gadget_config_map
+                .into_iter()
+                .map(|(gadget, row)| (GadgetId(gadget), row))
+                .collect(),
         }
     }
 
@@ -135,6 +154,10 @@ impl WidgetTables {
 
     pub fn cd_group(&self, group: u32) -> Option<&CdGroupRow> {
         self.cd_groups.get(&group)
+    }
+
+    pub fn gadget(&self, gadget: GadgetId) -> Option<&WidgetGadgetRow> {
+        self.gadgets.get(&gadget)
     }
 
     /// Official `lunch_box_revive_material_set`, from every row that lists revive materials.
@@ -165,6 +188,7 @@ impl FromIterator<WidgetRow> for WidgetTables {
         Self {
             widgets,
             cd_groups: BTreeMap::new(),
+            gadgets: BTreeMap::new(),
         }
     }
 }
@@ -251,6 +275,30 @@ mod tests {
         assert!(group.is_under_time_scale);
         assert_eq!(tables.cd_group(7).unwrap().fail_s, 0.0);
         assert_eq!(tables.row_counts(), [2, 2]);
+    }
+
+    #[test]
+    fn a_widget_gadget_row_reads_its_caps_and_distances() {
+        let tables = tables(
+            r#"{ "gadgetConfigMap": { "70500025": { "combatDestroyDistance": 40.0,
+                "distanceDestroyDistance": 80.0, "isCombatDestroy": true,
+                "isDistanceDestroy": true, "maxCountByPlayer": 1, "maxCountInScene": 1,
+                "radius": 0.5 } } }"#,
+            "{}",
+        );
+
+        let pot = tables.gadget(GadgetId(70500025)).unwrap();
+
+        let expected = WidgetGadgetRow {
+            max_count_by_player: 1,
+            max_count_in_scene: 1,
+            is_distance_destroy: true,
+            distance_destroy_distance: 80.0,
+            is_combat_destroy: true,
+            combat_destroy_distance: 40.0,
+        };
+        assert_eq!(*pot, expected);
+        assert_eq!(tables.gadget(GadgetId(70500014)), None);
     }
 
     #[test]

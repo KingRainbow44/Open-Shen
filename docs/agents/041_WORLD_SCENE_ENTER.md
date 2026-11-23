@@ -218,12 +218,13 @@ pub enum TransferDest {
 pub enum TransferReason {
     Login, DungeonReviveOnWaypoint, DungeonEnter, DungeonQuit, Gm, QuestRollback, Revival,
     PersonalScene, TransPoint, ClientTransmit, ForceDragBack, TeamJoin, TeamBack, Lua,
-    HostFromSingleToMp, ReloadTerrain, EnterHome, ExitHome, ChangeHomeModule, TalkExec,
+    HostFromSingleToMp, AnchorPoint, ReloadTerrain, EnterHome, ExitHome, ChangeHomeModule,
+    TalkExec,
 }
 
 impl TransferReason {
-    /// EnterReason wire codes: 1, 12, 13, 14, 21, 31, 32, 41, 42, 43, 44, 52, 53, 56, 58, 62,
-    /// 64, 65, 66, 78.
+    /// EnterReason wire codes: 1, 12, 13, 14, 21, 31, 32, 41, 42, 43, 44, 52, 53, 56, 58, 60,
+    /// 62, 64, 65, 66, 78.
     pub const fn code(self) -> u32;
     /// Vision for the arriving avatar (agent): Login, TeamJoin, TeamBack MEET; Revival,
     /// DungeonReviveOnWaypoint REBORN; everything else TRANSPORT.
@@ -355,7 +356,11 @@ extra check.
 `!old_token`: the player has no previous token since it was loaded, so a fresh login's first
 entry only; `LastEnterToken` is per world task, so the flag also needs `Origin::Login`, as an
 arrival's player keeps its official token across the move), `dungeon_id`, `world_type` 1 for big worlds and 2 for homes (official
-`PlayerWorld::getWorldType` and `HomeWorld::getWorldType`). `scene_transaction` is
+`PlayerWorld::getWorldType` and `HomeWorld::getWorldType`). `dungeon_id` is the destination
+scene's live instance, asked through `InfoHooks::dungeon_id` (050 answers from `DungeonScene`),
+for every enter into it whatever the destination, as official `beginEnterScene` reads
+`DungeonScene::getDungeonId`; `Destination.dungeon` only when no hook answers. A teleport or
+`ENTER_GOTO` inside a domain otherwise sends 0 and the 7.2 client opens no statue dialog. `scene_transaction` is
 `"{scene_id}-{owner_uid}-{unix_seconds}-{n}"` with `n` a random five-digit number (official's
 shape; its last part is a counter). 7.2 field masks are applied by the codec, not here.
 
@@ -532,7 +537,7 @@ pub fn clear_team_override(world: &mut World, scene: Entity, uid: Uid);
 #[derive(Component, Clone, Copy, Debug)] pub struct TeamEntity { pub owner: Uid }
 #[derive(Component)] pub struct MpLevelEntity;
 
-/// Official SceneTeam::getAllowAvatarNum: 1 player 4 (the official 10, capped by team size),
+/// Official SceneTeam::getAllowAvatarNum: 1 player 10 (room for quest trials past the four),
 /// 2 players 2 each, 3 players host 2 and guests 1, 4 players 1 each.
 pub const fn allowed_avatars(players: u32, host: Host) -> u32;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum Host { Yes, No }
@@ -1231,3 +1236,15 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   goto and read between init finish and done otherwise dragged the avatar back, and the eye and
   load anchor with it, so 046 never loaded the groups at the destination (char amusement 51008).
   Test `done_puts_the_current_avatar_back_on_the_destination_after_a_stale_move`.
+- [11-22-2026] (11:01:28) From 072 (`feat/game-widget-use`): `TransferReason::AnchorPoint`
+  (official `ENTER_REASON_ANCHOR_POINT`, 60, default `VISION_TRANSPORT`) for a teleport to a
+  portable waypoint; `reason_codes_match_the_enter_reason_values` pins 60.
+- [11-22-2026] (16:17:00) On `fix/world-scene-dungeon-id-on-enter`: `PlayerEnterSceneNotify`
+  asks `InfoHooks::dungeon_id` (`fn(&World, Entity) -> Option<DungeonId>`) for the destination
+  scene before `Destination.dungeon`, so a teleport inside a domain keeps its dungeon id; the
+  `dungeon_id` paragraph above says so. Test
+  `a_teleport_inside_the_dungeon_keeps_its_dungeon_id_in_the_enter_notify` (world-dungeon's
+  `enter.rs`). In-game check under `enter/notify.rs`, unticked.
+- [11-22-2026] (19:47:16) `allowed_avatars` follows official `getAllowAvatarNum` for a solo world: 10, not
+  4. Capping at the preset size made a quest trial avatar push the party's fourth member off the
+  field; in game Diluc replaced Amber at the Fatui hideout.

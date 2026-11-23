@@ -39,7 +39,7 @@ crate's base), challenges (047), dungeon pass conditions that wait on a play (05
 - 003_TYPES: `Uid`, `SceneId`, `GroupId`, `ConfigId`, `GadgetId`, `MonsterId`, `Vec3`,
   `UnixMillis`, `Retcode`, `EntityId`.
 - 050_WORLD_DUNGEON: `DungeonScene` (galleries inside a dungeon stop when it settles),
-  `PassInput::MultistageEnded`, `pass_input`.
+  `PassInput::MultistageEnded`, `apply_input`.
 - 039_WORLD_SCENE_CORE: `InScene { scene, id }`, `players_in_scene(&World, Entity) -> Vec<Uid>`,
   `SceneRoot`, events `EnteredScene`, `LeftScene`.
 - 041_WORLD_SCENE_ENTER: `begin_transfer` with `TransferDest::Pos` (`BackRebornGalleryReq`),
@@ -537,13 +537,14 @@ Built for 053's multistage and char amusement names, read against official 3.4
 `SceneMultistagePlayComp`, `SceneMultistagePlay` and `CharAmusementMultistagePlay`. It replaces
 the sketch under "Multistage plays" above where they differ: official has no stage index, no
 generic play values and no `MultistageEnded` for char amusement (only the mechanicus, chess and
-Irodori kinds call the dungeon's `onMultistagePlayEnd`), so neither is built. Only one kind
-exists, so the kind is an enum matched in `mod.rs`, not a registry.
+Irodori kinds call the dungeon's `onMultistagePlayEnd`), so neither is built. Two kinds exist
+(mechanicus since batch 19, char amusement), so the kind is an enum matched in `mod.rs`, not a
+registry.
 
 ```rust
 // multistage/mod.rs
-/// Official `createPlay`'s Lua path builds types 1, 2, 4, 5, 6 and 7; only 7 is built here.
-pub enum MultistageKind { CharAmusement }
+/// Official `createPlay`'s Lua path builds types 1, 2, 4, 5, 6 and 7; 1 and 7 are built here.
+pub enum MultistageKind { Mechanicus, CharAmusement }
 impl MultistageKind { pub const fn from_code(code: u32) -> Option<Self>; pub const fn code(self) -> u32; }
 
 #[derive(Component, Default)]            // on the scene
@@ -562,7 +563,7 @@ pub struct MultistagePlay {
 }
 
 pub fn init(world: &mut World, scene: Entity, group: GroupId, play_index: u32, kind_code: u32,
-    players: BTreeSet<Uid>) -> Result<Entity, PlayError>;
+    players: BTreeSet<Uid>, params: &BTreeMap<String, u32>) -> Result<Entity, PlayError>;
 pub fn find(world: &World, scene: Entity, group: GroupId, play_index: u32) -> Option<Entity>;
 pub fn start_stage(world: &mut World, play: Entity, duration_s: u32, stage_type: u32,
     name: &str, params: &BTreeMap<String, u32>) -> Result<(), PlayError>;
@@ -730,6 +731,183 @@ pub struct CharAmusementTeamSwitch { pub scene: Entity, pub uids: Vec<Uid> }   /
 - Tests: `gallery/char_amusement.rs` (the reset, the update and its info, the stop reason),
   `multistage/mod.rs` (a reloaded group's init and timer), `char_amusement.rs` (the empty first
   level, the switch event), the seam's lending, entry and recall, and the binding's booleans.
+
+### Hide and seek kind (agent, 053 batch 14)
+
+Built for 053's hide and seek names, read against official 3.4 `HideAndSeekMultistagePlay`,
+`SceneMultistagePlayComp::createPlay` (the param map overload) and the scene half of
+`HideAndSeekActivity::initHideAndSeekPlay`. Official's Lua path never builds type 3, so
+`InitSceneMultistagePlay` keeps refusing it; only `start` below makes one.
+
+```rust
+// multistage/mod.rs
+pub enum MultistageKind { Mechanicus, CharAmusement, HideAndSeek }   // codes 1, 7 and 3
+impl MultistageKind { pub const fn from_lua_code(code: u32) -> Option<Self>; pub const fn code(self) -> u32; }
+
+// multistage/hide_and_seek.rs
+/// Official `proto::HideAndSeekStageType`; a new play sits at `Game` until its first stage.
+pub enum HideAndSeekStage { Prepare = 0, Pick = 1, Game = 2, Hide = 3, Seek = 4, Settle = 5 }
+
+/// What official `initHideAndSeekPlay` hands `createPlay`; `is_record_score` is always false.
+pub struct HideAndSeekStart {
+    pub map_id: u32, pub activity_id: u32, pub owner: Uid, pub hunter: Uid,
+    pub players: BTreeSet<Uid>,
+}
+
+#[derive(Component)]
+pub struct HideAndSeekPlay {
+    pub map_id: u32, pub gallery_id: GalleryId, pub activity_id: u32,
+    pub hunter: Uid,
+    /// Born order: the hunter takes transport point 0, the hiders 1.. in uid order.
+    pub hiders: BTreeMap<Uid, u32>,
+    /// Official `enter_uid_set_`: players whose transfer into the scene finished.
+    pub entered: BTreeSet<Uid>,
+    pub stage: HideAndSeekStage,
+    durations: [u32; 5],
+    owner: Uid,
+}
+impl HideAndSeekPlay {
+    pub fn prey_uids(&self) -> Vec<Uid>;                      // official getPreyUidvec
+    pub fn camp(&self, uid: Uid) -> Option<HideAndSeekCamp>;  // official getPlayerCamp
+}
+
+pub fn start(world: &mut World, play_index: u32, start: HideAndSeekStart) -> Result<Entity, PlayError>;
+/// Official `findPlay<HideAndSeekMultistagePlay>(group, play_index)`.
+pub fn find(world: &World, scene: Entity, group: GroupId, play_index: u32) -> Option<Entity>;
+
+// events.rs: official onEnd's HideAndSeekActivity::onHideAndSeekEnd, for the seam.
+pub struct HideAndSeekEnded { pub owner: Uid, pub play_index: u32 }
+```
+
+- `start`: the map row (017's `HideAndSeekMapRow`) or `MultistageRefused`; its scene must be
+  spawned in this world; 2 to 4 players; then 046's `register_dynamic_group` of the map's group
+  for the owner at revise level 1 and `find_or_load_group`, refused without the group. Then
+  the play (official `initByParamMap`): the hunter must be a player, the row needs five
+  `durationList` entries, the gallery is the row's `galleryID`; `start_stage(IDLE, 0, "")`
+  follows. Any refusal after the registration unregisters the group again with official's
+  forced unload (`Unload::Now`).
+- `MultistagePlay`'s shared parts (`init`'s key and stale checks, the timer, the notifies) are
+  reused; `init` itself takes Lua codes only through `from_lua_code`.
+- Stage init (official `initStage`): the own stage steps `Game -> Prepare -> Pick -> Hide ->
+  Seek -> Settle`, and the duration becomes that stage's `durationList` entry; past `Settle` it
+  is refused. The Lua event's `param2` and the info's stage are the own stage (official's virtual
+  `getStageType`); char amusement keeps the stage type.
+- Stage start (official `onStageStart`): `Prepare` moves each play player in the world to its
+  born point, the map group's `points` entry at `transportPointList[born index]`, with
+  world-scene's `begin_transfer` and a new `TransferReason::HideAndSeek` (`ENTER_REASON_HIDE_AND_SEEK`,
+  69); a player not in the world or a point not found is skipped and logged. `Hide` starts the
+  map's gallery for the play players (`start_for`), refused starts logged.
+- Stage end (official `onStageEnd`), only on success: `Prepare` and `Pick` start the next stage;
+  `Hide` does so while more than one player entered and the hunter is among them, else the play
+  ends as failed (official's exception settle, whose notify has no 7.2 command id); `Seek` stops
+  the gallery (`StopReason::None`) and starts `Settle`; `Settle` ends the play as a success. The
+  end notify and Lua event of that stage still go out from the copies taken before, as official
+  sends them after `onStageEnd`.
+- `fill` writes `hide_and_seek_info`: stage, hunter uid, hider uids, map id, `is_record_score`
+  false. Battle info (avatars, skills, ready flags, costumes) is not built.
+- A play player's finished transfer into the play's scene (`TransferFinished`, official
+  `onPostEnterScene`) adds them to `entered` and sends the scene the info, except during `Hide`
+  and `Seek`, where official kicks a late player (not built, logged); one already entered sends
+  the scene the info again.
+- The end (official `onEnd`, after the stage end and before `MultistagePlayEndNotify`): the
+  map's gallery stopped if running, the group unregistered with the forced unload
+  (`Unload::Now`), then `HideAndSeekEnded { owner, play_index }`.
+- A stale play dropped by its timer or the next start does not run this end, as official
+  `onGroupRemove` only calls `onClear`, which hide and seek does not override: no gallery stop,
+  the group stays registered and loaded. Custom: the drop still sends `HideAndSeekEnded` for its
+  `play_index`, so the owner's activity never stays in play; the game seam clears the activity
+  only while it holds that play index and no play of it runs (the index starts over at login,
+  so a new play may carry the stale one's).
+- Not built: avatar and skill selection, the ready flow, settle notifies and rewards, exhibition
+  writes, hider chat channels, disappear and quit punishments, leave and disconnect handling,
+  the end kick or transfer, the single avatar scene team, `HideAndSeekGallery`'s score kind (the
+  gallery runs on the base) and match ids.
+- Tests (`multistage/hide_and_seek.rs`, on the crate harness with a map row on group 9 and four
+  transport points, group 9 `dynamic_load` where the unregister is checked): the start
+  refusals and the forced unregister on a late refusal; born order; the first stage is
+  `Prepare` with its duration and moves the owner; the stage chain on each timer with the Lua
+  `param2` of each end; `Hide` refused to continue alone; the gallery started at
+  `Hide` and stopped after `Seek`; `Settle`'s end despawning the play with `HideAndSeekEnded`;
+  the end when too few entered releasing the group; a stale play's timer dropping it with
+  `HideAndSeekEnded` while the group stays registered and loaded; a stale play's timer firing
+  during a new play on the same map leaving the group and the new play alone;
+  `entered`, `prey_uids` and `camp`; a re-entry's scene-wide info; the info.
+
+### Mechanicus kind (agent, 053 batch 19)
+
+Built for 053's tower defense names, read against official 3.4 `MechanicusMultistagePlay`
+(`initByParamTable`, `initPlayerInfo`, `getBuildingPoints`, `checkAddBuildingPoints`,
+`addBuildingPoints`, `checkSubBuildingPoints`, `subBuildingPoints`, `setMonsterPoolVec`,
+`getMonsterPoolVec`, `initStage`, `setChallengeState`), `ChessMultistagePlay::initByParamTable`
+and `TowerDefensePlay`. The kind stays a variant matched in `mod.rs`, as batch 12 set.
+
+```rust
+// multistage/mod.rs
+pub enum MultistageKind { Mechanicus, CharAmusement }   // types 1 and 7
+pub fn init(world: &mut World, scene: Entity, group: GroupId, play_index: u32, kind_code: u32,
+    players: BTreeSet<Uid>, params: &BTreeMap<String, u32>) -> Result<Entity, PlayError>;
+
+// multistage/mechanicus.rs
+/// Official `data::MultistageStageType` codes the kind runs itself.
+pub const BUILD: u32 = 0;
+pub const KILL: u32 = 1;
+pub const FLIP_CARD: u32 = 2;
+
+#[derive(Component, Clone, Debug, Default)]
+pub struct MechanicusPlay {
+    pub rounds: u32,
+    pub init_building_points: u32,
+    /// Official `PlayerInfo::building_points_`; a uid missing is "not in battle".
+    pub building_points: BTreeMap<Uid, u32>,
+    pub monster_pool: Vec<u32>,
+}
+pub fn building_points(world: &World, play: Entity, uid: Uid) -> u32;
+pub fn add_building_points(world: &mut World, play: Entity, uid: Uid, delta: i32)
+    -> Result<(), PlayError>;
+pub fn set_monster_pool(world: &mut World, play: Entity, pool: Vec<u32>) -> bool;
+pub fn monster_pool(world: &World, play: Entity) -> Option<Vec<u32>>;
+```
+
+- `init` takes the init's `param_table` as its string keys with whole number values; only the
+  mechanicus kind reads it. Type 1 runs official `initByParamTable` before the play is keyed,
+  and a refusal keys nothing (official `createPlay` answers null): the scene must be a dungeon
+  (050's `DungeonScene`), the table must hold `rounds` and `init_building_points`, and every uid
+  must be a player in the scene. Each uid then starts at `init_building_points`.
+- `add_building_points` is official `addBuildingPoints` for a delta of 0 or more and
+  `subBuildingPoints` of its magnitude below 0. Refused for a uid not in the play, an add past
+  `u32::MAX`, or a subtraction past the uid's points (official's inner 9254 reaches the script as
+  -1). Official then sends `InBattleMechanicusBuildingPointsNotify`, which has no 7.2 command id,
+  so nothing is sent.
+- `building_points` is 0 for a uid outside the play. The pool is replaced and read whole.
+- Stage init: `BUILD`, `KILL` and `FLIP_CARD` are refused. Official `startBuildStage`,
+  `startKillStage` and `startFlipCardStage` deal stage cards from the mechanicus card excels and
+  wait on card picks (`InBattleMechanicusPickCardReq` and `ConfirmCardReq`, no 7.2 command id)
+  and gear builds (`FoundationReq` on 048's unbuilt `FoundationComp`). Other types run on the
+  base. No `mechanicus_info` detail (v72 field 408): its stage, round and building lists come
+  from those stages and the play value setters.
+- `end` of a mechanicus play feeds 050's `PassInput::MultistageEnded { group, play_index,
+  success }` to its scene's dungeon through `apply_input`, after the stage end and before
+  `MultistagePlayEndNotify`, as official `endPlay` runs `MechanicusMultistagePlay::onEnd` (its
+  `DungeonScene::onMultistagePlayEnd`). A direct call, not the sketch's `MultistageEnded` event.
+  Char amusement feeds nothing.
+- Official `setChallengeState` looks among the cards the players picked; nothing picks, so the
+  binding's lookup always misses and nothing is stored here.
+- Not built: official `regValueSetters` (rounds, monsters, bonus points, stage seconds, so
+  `SetSceneMultiStagePlayValue` stays refused), a late player's `onPlayerEnter` (points for a
+  uid outside the init set), the dungeon settle callback, foundations,
+  and the card, gear, aura and kill point effects.
+- Chess (type 5) stays unbuilt: its `initByParamTable` reads each team player's opening `CHESS`
+  activity level (062 builds no `CHESS` kind) for `ActivityChessLevel.initialBuild`, the card
+  pools by that level, and adds `TowerDefensePlay`, which holds the chess building points and
+  foundations. No source holds the scripts that init type 1 or 5
+  (079#tower-defense-controller-scripts).
+- Tests (`mechanicus.rs`): `init_needs_a_dungeon_both_params_and_every_uid_in_the_scene`,
+  `building_points_add_and_subtract_with_officials_refusals`,
+  `the_monster_pool_is_replaced_and_read_whole`, `mechanicus_own_stage_types_are_refused`,
+  `ending_the_play_passes_the_dungeons_end_multistage_condition`,
+  `a_failed_end_fails_the_dungeon_unless_the_condition_forces_success`. 050's `pass.rs` gains
+  `an_end_multistage_play_condition_needs_its_group_and_play_index` and
+  `a_pass_row_reads_the_end_multistage_play_params`.
 
 ### Errors
 
@@ -933,8 +1111,11 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
 - [ ] Stage B `MIST_TRIAL` and `EFFIGY_CHALLENGE_V2`, with 062's activity state and excels.
 - [x] `multistage/` base and the char amusement kind, for 053 batch 12.
-- [ ] `MultistageEnded`, with the first kind that calls the dungeon's `onMultistagePlayEnd`
+- [x] `MultistageEnded`, with the first kind that calls the dungeon's `onMultistagePlayEnd`
   (mechanicus, chess, Irodori).
+- [x] The mechanicus kind's init, building points and monster pool, for 053 batch 19.
+- [ ] The mechanicus stages, value setters and foundations, and the chess kind with 062's
+  `CHESS` activity, once a script inits type 1 or 5 (079#tower-defense-controller-scripts).
 - [ ] Char amusement's lent trial avatars (`switch_team`), its activity end call and official
   `onGroupRemove`.
 - [ ] `ScoreUpdate` carries the caller's uid, as official passes `context.uid` to the kind's
@@ -999,3 +1180,21 @@ None.
   types, `ScoreUpdate` flags, the play's stop reason, stale plays after a group reload, the empty
   first level refused, and `CharAmusementTeamSwitch` with the game seam's lending. Tests seen
   failing first. In-game checks reworded and added unticked; not run.
+- [11-22-2026] (10:50:48) Built the hide and seek kind on `feat/script-hide-and-seek-bindings` as designed
+  (`multistage/hide_and_seek.rs`, `HideAndSeekEnded`, world-scene's
+  `TransferReason::HideAndSeek`); tests seen failing on `todo!()` first. In-game check added
+  unticked on the index; not run.
+- [11-22-2026] (11:14:13) Review fixes on `feat/script-hide-and-seek`: the group registered at
+  revise level 1 and unregistered with the forced unload, the end before the end notify, a
+  stale play's drop running the end, a re-entry's info sent to the scene. Tests seen failing
+  first. In-game check for `hideandseek end` during the settle added unticked; not run.
+- [11-22-2026] (12:29:40) Second review fix on `feat/script-hide-and-seek`, as designed: a stale
+  hide and seek drop no longer runs the end (group kept registered and loaded, no gallery stop)
+  and sends `HideAndSeekEnded` with its play index. Tests seen failing first. Not run in-game.
+- [11-22-2026] (10:22:44) Built the mechanicus kind (`multistage/mechanicus.rs`) for 053 batch 19:
+  init by its param table, building points, the monster pool; `init` takes the init's param
+  table. Tests seen failing first. Chess stays unbuilt (062).
+- [11-22-2026] (11:11:56) Review fixes on `feat/script-tower-defense-bindings`: a mechanicus play's
+  end feeds 050's `MultistageEnded` (group, play index, success; the row's force success) to its
+  dungeon, as official `onEnd`. Tests seen failing first. No in-game check: no 7.2 script inits
+  type 1.

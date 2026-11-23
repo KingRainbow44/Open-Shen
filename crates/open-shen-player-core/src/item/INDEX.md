@@ -27,6 +27,19 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   login burst's notify that drops the ended ones.
   - [x] **In-game:** eat a stamina dish, log out and back in within five minutes; the dish still
     shows its cooldown in the bag.
+- `destroy.rs`: `DestroyMaterialReq` (no on-scene check), official `destroyItemAndReturnMaterial`:
+  `check_destroy` (official `validDestroyMaterial`: zero counts, guids held short, rows without
+  `DESTROY_RETURN_MATERIAL` or with unequal return lists, then the material and gear checks),
+  `destroy` (pays with `DESTROY_MATERIAL`, then each summed return whole when the bag takes it,
+  else cut to its stack room, an unknown id left out, no exceed notify) and
+  `on_destroy_material`, whose response lists the returns with a count.
+  - [ ] **In-game:** `give 11301 1 @100000005` (Cool Steel), then destroy it from the bag's
+    weapon page; it leaves the bag and three Enhancement Ore (104011) are added.
+  - [ ] **In-game:** `give 100011 5 @100000005`, then destroy two from the bag's material page;
+    three are left and nothing is added.
+  - [ ] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and
+    `Server/ReliquarySubStatWeight.json`, `give 51110 1 @100000005` (a one-star artifact), then
+    destroy it from the bag's artifact page; it leaves the bag and Mora rises by 420.
 - `equipment.rs`: `Weapon`, `Reliquary`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
@@ -146,7 +159,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
     the wheel rises by 40 and the dish shows a five minute cooldown.
   - [x] **In-game:** use two Fragile Resin; resin rises by 120 and two leave the bag.
   - [x] **In-game:** eat a Sweet Madame with an injured avatar; its HP bar rises, up to max HP.
-  - [ ] **In-game:** eat a Sweet Madame on an avatar missing more than 22% of max HP plus 1200;
+  - [x] **In-game:** eat a Sweet Madame on an avatar missing more than 22% of max HP plus 1200;
     its HP bar rises by exactly 22% of max HP plus 1200.
 - `weapon.rs`: Weapon upgrade math (food exp, Mora, the wasted food refusal, level walk, returned
   ores) and official `checkWeaponUpgradeAndReturnItems`, `weaponPromote`: `check_upgrade` (a

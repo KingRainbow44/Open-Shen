@@ -20,6 +20,8 @@ pub enum PassCond {
     },
     EndMultistagePlay {
         group: GroupId,
+        play_index: u32,
+        force_success: bool,
     },
     KillGroupMonster {
         group: GroupId,
@@ -83,6 +85,8 @@ fn parse_cond(cond: &DungeonPassCond) -> PassCond {
         },
         "DUNGEON_COND_END_MULTISTAGE_PLAY" => PassCond::EndMultistagePlay {
             group: GroupId(param(0)),
+            play_index: param(1),
+            force_success: param(2) != 0,
         },
         "DUNGEON_COND_KILL_GROUP_MONSTER" => PassCond::KillGroupMonster {
             group: GroupId(param(0)),
@@ -107,7 +111,11 @@ pub enum PassInput {
         index: ChallengeIndex,
         result: ChallengeResult,
     },
-    MultistageEnded(GroupId),
+    MultistageEnded {
+        group: GroupId,
+        play_index: u32,
+        success: bool,
+    },
     GroupMonstersCleared(GroupId),
     MonsterKilled {
         monster: MonsterId,
@@ -223,7 +231,7 @@ impl PassTracker {
         } else if passed {
             PassState::Passed
         } else if failed {
-            // Only `InTime` ever turns `NotMet`.
+            // Official settles a failed condition with no reason; `TimeOut` stands in.
             PassState::Failed(FailReason::TimeOut)
         } else {
             PassState::Pending
@@ -254,8 +262,26 @@ fn step(cond: &PassCond, kills: &mut u32, input: &PassInput) -> Option<CondState
                 result,
             },
         ) => met(index == done && *result == ChallengeResult::Success),
-        (PassCond::EndMultistagePlay { group }, PassInput::MultistageEnded(done))
-        | (PassCond::KillGroupMonster { group }, PassInput::GroupMonstersCleared(done)) => {
+        (
+            PassCond::EndMultistagePlay {
+                group,
+                play_index,
+                force_success,
+            },
+            PassInput::MultistageEnded {
+                group: done,
+                play_index: index,
+                success,
+            },
+        ) if group == done && play_index == index => {
+            let met = *success || *force_success;
+            Some(if met {
+                CondState::Met
+            } else {
+                CondState::NotMet
+            })
+        }
+        (PassCond::KillGroupMonster { group }, PassInput::GroupMonstersCleared(done)) => {
             met(group == done)
         }
         (
@@ -309,6 +335,14 @@ mod tests {
         PassInput::MonsterKilled {
             monster: HILI,
             monster_type,
+        }
+    }
+
+    fn multistage_ended(group: u32, play_index: u32) -> PassInput {
+        PassInput::MultistageEnded {
+            group: GroupId(group),
+            play_index,
+            success: true,
         }
     }
 
@@ -498,6 +532,47 @@ mod tests {
 
         assert_eq!(tracker(PassLogic::And, conds).time_limit(), Some(480));
         assert_eq!(tracker(PassLogic::And, Vec::new()).time_limit(), None);
+    }
+
+    #[test]
+    fn an_end_multistage_play_condition_needs_its_group_and_play_index() {
+        let cond = PassCond::EndMultistagePlay {
+            group: GroupId(242006031),
+            play_index: 999,
+            force_success: false,
+        };
+        let mut pass = tracker(PassLogic::And, vec![cond]);
+
+        let other_group = pass.apply(&multistage_ended(242006001, 999));
+        let other_index = pass.apply(&multistage_ended(242006031, 1));
+        let ended = pass.apply(&multistage_ended(242006031, 999));
+
+        assert_eq!(
+            (other_group, other_index),
+            (PassState::Pending, PassState::Pending)
+        );
+        assert_eq!(ended, PassState::Passed);
+    }
+
+    #[test]
+    fn a_pass_row_reads_the_end_multistage_play_params() {
+        let row = DungeonPassRow {
+            id: 178,
+            logic_type: String::new(),
+            conds: vec![DungeonPassCond {
+                cond_type: "DUNGEON_COND_END_MULTISTAGE_PLAY".to_owned(),
+                param: vec![245000001, 999, 1],
+            }],
+        };
+
+        let rule = PassRule::from_row(&row);
+
+        let cond = PassCond::EndMultistagePlay {
+            group: GroupId(245000001),
+            play_index: 999,
+            force_success: true,
+        };
+        assert_eq!(rule.conds, [cond]);
     }
 
     #[test]

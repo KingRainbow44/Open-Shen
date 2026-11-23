@@ -5,19 +5,20 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::{
-    Clock, Component, Entity, Fired, IntoScheduleConfigs, Phase, PlayerCard, PlayerIndex,
+    Clock, Component, Entity, Fired, GameData, IntoScheduleConfigs, Phase, PlayerCard, PlayerIndex,
     PlayerPhase, PlayerUid, Registrar, Repeat, Resource, TimerSpec, With, World, WorldKind,
     WorldOwner, schedule,
 };
 use open_shen_player_core::basic::is_open;
 use open_shen_proto::game::MpSettingType;
 use open_shen_protobuf::Message;
+use open_shen_resources::SceneMpType;
 use open_shen_transport::PartitionTopic;
 use open_shen_transport::catalogue::multi;
 use open_shen_transport::proto::{
     MpListingBin, MpSettingKind, RemoveMpStatusNotify, UpdateMpStatusNotify,
 };
-use open_shen_types::{Retcode, Uid};
+use open_shen_types::{Retcode, SceneId, Uid};
 use open_shen_world_scene::enter::{Entering, LeavingWorld, ScenePresence, in_dungeon};
 use open_shen_world_scene::events::CrossWorldTransfer;
 use open_shen_world_scene::world::{WorldMode, WorldState};
@@ -117,15 +118,33 @@ pub(crate) fn blacklist(world: &World, player: Entity) -> Vec<u32> {
     }
 }
 
-/// Official `checkMpSceneEnterable` in order; the scene mp type and play blocks have no fact here.
+/// Official `checkMpSceneEnterable` in order; the play blocks have no fact here.
 fn enterable(world: &World, player: Entity) -> Result<(), Retcode> {
-    let current = world.get::<ScenePresence>(player).is_some();
-    let dest = world.get::<Entering>(player).is_some();
-    if !current && !dest {
+    let current = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene_id);
+    let dest = world
+        .get::<Entering>(player)
+        .map(|entering| entering.dest.scene_id);
+    let scenes = [current, dest];
+    let single = scenes
+        .into_iter()
+        .flatten()
+        .any(|id| single_player(world, id));
+    if single {
+        return Err(Retcode::MP_OWNER_IN_SINGLE_SCENE);
+    }
+    if scenes == [None, None] {
         return Err(Retcode::FAIL);
     }
 
     my_world_enterable(world, player)
+}
+
+fn single_player(world: &World, scene_id: SceneId) -> bool {
+    let scenes = &world.resource::<GameData>().0.scene().scenes;
+    let row = scenes.get(scene_id);
+    row.is_some_and(|row| row.mp_type == SceneMpType::SinglePlayerSingleMode)
 }
 
 /// Official `checkMyWorldEnterable`; mp block, connection, battle and draft have no fact here.
@@ -318,7 +337,7 @@ where
 }
 
 /// Runs `publish` once the one before it has finished; `done` drops when this one has.
-async fn in_turn<T>(
+pub(super) async fn in_turn<T>(
     previous: Option<oneshot::Receiver<()>>,
     publish: impl Future<Output = T>,
     done: oneshot::Sender<()>,
@@ -340,8 +359,8 @@ mod tests {
     use open_shen_ecs::prelude::{GameData, WallClock, fire_due};
     use open_shen_player_core::basic::open_state;
     use open_shen_proto::game::PlayerLogoutReq;
-    use open_shen_resources::{AvatarTables, OpenStateRow, Table};
-    use open_shen_types::UnixMillis;
+    use open_shen_resources::{AvatarTables, OpenStateRow, SceneRow, SceneTables, Table};
+    use open_shen_types::{SceneType, UnixMillis};
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_scene::enter::{
         CrossWorldDest, ScenePresence, TransferDest, TransferReason,
@@ -469,6 +488,39 @@ mod tests {
         assert_eq!(enterable(&world, host), Err(Retcode::MP_WORLD_IS_FULL));
         set_mp_setting(&mut world, HOST, MpSettingType::NO_ENTER);
         assert_eq!(verdict(&world, host), Verdict::Hold);
+    }
+
+    /// A pack whose only scene is 7.2's single player 1068.
+    fn single_player_room(world: &mut World) {
+        let room = SceneRow {
+            id: SINGLE_PLAYER_ROOM,
+            scene_type: SceneType::Room,
+            mp_type: SceneMpType::SinglePlayerSingleMode,
+            ..SceneRow::default()
+        };
+        let scenes = SceneTables {
+            scenes: Table::from_rows("scenes", vec![room]).unwrap(),
+            ..SceneTables::default()
+        };
+        let mut pack = fixture_pack();
+        pack.set_scene(scenes);
+        world.resource_mut::<GameData>().0 = Arc::new(pack);
+    }
+
+    const SINGLE_PLAYER_ROOM: SceneId = SceneId(1068);
+
+    #[test]
+    fn a_player_in_a_single_player_scene_is_unlisted() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        single_player_room(&mut world);
+
+        world.get_mut::<ScenePresence>(host).unwrap().scene_id = SINGLE_PLAYER_ROOM;
+        let single = Err(Retcode::MP_OWNER_IN_SINGLE_SCENE);
+        assert_eq!(enterable(&world, host), single);
+        set_mp_setting(&mut world, HOST, MpSettingType::NO_ENTER);
+        assert_eq!(verdict(&world, host), Verdict::Unlist);
     }
 
     #[test]

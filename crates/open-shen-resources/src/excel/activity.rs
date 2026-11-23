@@ -5,6 +5,7 @@ use crate::error::PackError;
 use crate::excel::char_amusement::CharAmusementTables;
 use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::fungus_fighter::FungusTables;
+use crate::excel::hide_and_seek::HideAndSeekTables;
 use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::excel::treasure_map::TreasureMapTables;
@@ -558,6 +559,7 @@ pub struct ActivityTables {
     pub fungus: FungusTables,
     pub treasure_map: TreasureMapTables,
     pub winter_camp: WinterCampTables,
+    pub hide_and_seek: HideAndSeekTables,
 }
 
 impl ActivityTables {
@@ -584,6 +586,7 @@ impl ActivityTables {
             fungus: FungusTables::load(pack, &mut errors),
             treasure_map: TreasureMapTables::load(pack, &mut errors),
             winter_camp: WinterCampTables::load(pack, &mut errors),
+            hide_and_seek: HideAndSeekTables::load(pack, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -615,6 +618,7 @@ impl ActivityTables {
         counts.extend(self.fungus.row_counts());
         counts.extend(self.treasure_map.row_counts());
         counts.extend(self.winter_camp.row_counts());
+        counts.extend(self.hide_and_seek.row_counts());
         counts
     }
 }

@@ -847,8 +847,10 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
 - [x] `endpoint.rs`: parse and dial for tcp (with TLS), unix and mem.
 - [x] `listener.rs`: token and replacement tests on the in-process broker, then the listener.
 - [x] `listener.rs`: `TunnelListener::endpoint` and the `max_handshakes` cap, tests first.
-- [ ] `connector.rs`: pool and backoff tests, then the connector. Built except the
-  `R.node.server.unreachable` publish and its test, which wait for 028's topic and message.
+- [x] `connector.rs`: pool and backoff tests, then the connector. Built except the
+  `R.node.server.unreachable` publish and its test, which wait for 028's topic and message. The
+  publish is built in the gate instead: `src/open-shen-gate/src/routing/router.rs` (lost tunnel) and
+  `routing/login.rs` (`NoResponders`, with its test).
 - [x] `tests/tunnel_end_to_end.rs` over all three endpoint kinds.
 - [x] Metrics above, in `connection.rs`, `connector.rs` and `listener.rs`.
 - [x] Record the in-game checks in `crates/open-shen-transport/src/tunnel/INDEX.md`.
@@ -937,3 +939,7 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
   older game skips the unknown field and an older gate leaves it empty, which the game reads as
   unknown and judges by the common mark. Test: `each_frame_type_round_trips_through_the_codec`
   carries a `SessionOpen` with the field set. Schema lock blessed.
+- [11-22-2026] (11:04:27) Task boxes synced with main: the `connector.rs` task ticked. Its
+  `R.node.server.unreachable` publish is built in the gate, not the connector:
+  `src/open-shen-gate/src/routing/router.rs` `report_unreachable` for a lost tunnel and
+  `routing/login.rs` for `NoResponders` at incarnation 0. Docs only.

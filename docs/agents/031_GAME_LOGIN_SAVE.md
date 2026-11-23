@@ -1352,16 +1352,19 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 - [x] `save/wait.rs`: tests, then `SaveWaitCache`.
 - [x] `save/queue.rs`: saver task over the in-process broker with a fake dbgate service.
 - [x] `login/burst.rs` rank constants and the burst order tests.
-- [ ] `login/enter.rs`: the ordering tests with test plugins, then `enter_world` and `rebind`.
-- [ ] `login/load.rs` and `login/driver.rs`: driver tests with fake node and dbgate, then the
-  driver, `on_session_open`, `on_frame`, `on_session_closed`.
+- [x] `login/enter.rs`: the ordering tests with test plugins, then `enter_world` and `rebind`.
+  Built: `src/open-shen-game/src/login/enter.rs`.
+- [x] `login/load.rs` and `login/driver.rs`: driver tests with fake node and dbgate, then the
+  driver, `on_session_open`, `on_frame`, `on_session_closed`. Built:
+  `src/open-shen-game/src/login/{load,driver,mod}.rs`.
 - [x] `save/mod.rs`: `leave_world` tests, then `leave_world`, the grace timer, `PlayerLogoutReq`.
-- [ ] `save/cadence.rs` and `RequestSave`.
+- [x] `save/cadence.rs` and `RequestSave`. Built: `src/open-shen-game/src/save/cadence.rs`.
 - [x] `login/account.rs` and kicks: the ban and delete check at login and the ban and delete kicks.
-- [ ] The `PERMISSIONS` refresh of `OnlineEntry.permissions` and `AccountPermissions` (034).
-- [ ] Node re-announce: the three re-announce tests, then the `ReannounceReq` with 033's
+- [x] The `PERMISSIONS` refresh of `OnlineEntry.permissions` and `AccountPermissions` (034). Built:
+  `src/open-shen-game/src/login/account.rs`.
+- [x] Node re-announce: the three re-announce tests, then the `ReannounceReq` with 033's
   `HomeClaim`s as `AnnouncedHomeBody`s and the `ReannounceRsp` handling (kicks,
-  `conflicting_homes` to 033).
+  `conflicting_homes` to 033). Built: `src/open-shen-game/src/login/node.rs`.
 - [x] `login/born.rs`: born and audit tests, then the handler.
 - [ ] `login/ping.rs`: ping tests, then the handler, the timeout check on the cadence timer and
   the three ping checks behind `ping_checks`; port the security channel check from the official
@@ -1369,12 +1372,16 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `hk4e_common/src/security_utils.cpp`).
 - [x] `login/language.rs`: tests, then `ClientLanguage`, `PlayerCreatedAt` and the
   `PlayerSetLanguageReq` handler.
-- [ ] `save/offline.rs`: the offline op driver tests (park, relay, 60 s retry), then the driver.
-- [ ] Run the new-account in-game check. If the 7.2 client cuts its intro short or reconnects,
+- [x] `save/offline.rs`: the offline op driver tests (park, relay, 60 s retry), then the driver.
+  Built: `src/open-shen-game/src/save/offline.rs`.
+- [x] Run the new-account in-game check. If the 7.2 client cuts its intro short or reconnects,
   add the pause-cycle hold (hold the burst and scene entry until the client has sent two
   false-then-true `PlayerSetPauseReq` cycles, as AstaPS's `BornIntroGate`), agree with 054 how
-  `login/born.rs` observes those cycles, and update this plan's born section.
-- [ ] Metrics in the table above.
+  `login/born.rs` observes those cycles, and update this plan's born section. Run: the new-account
+  check in `src/open-shen-game/src/login/INDEX.md` (`born.rs`) is ticked, the intro played through,
+  so no hold is needed.
+- [x] Metrics in the table above. Built: `src/open-shen-game/src/login/mod.rs`, `driver.rs`,
+  `ping.rs` and `save/queue.rs`.
 - [x] `save/shutdown.rs`: tests, then wire it into `GameServer::run`.
 - [x] Create both `INDEX.md` files with the in-game items; run the full gate.
 - [x] Auto born (`[game.debug] auto_born`): the preset and born tests, then `AutoBorn`,
@@ -1912,3 +1919,8 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `a_home_root_waits_for_the_home_save_interval` is built in `coop/home_save.rs`, beside the
   home's save timer, not in `save/cadence.rs`. `AfterAck::ReleaseHome` carries no epoch; the
   release takes the one the game holds.
+- [11-22-2026] (11:03:25) Task boxes synced with main: `login/enter.rs`, `login/load.rs` and
+  `driver.rs`, `save/cadence.rs`, the `PERMISSIONS` refresh, node re-announce, `save/offline.rs` and
+  the metrics ticked, each built under `src/open-shen-game/src/`. The new-account check is ticked in
+  `login/INDEX.md` with the intro played through, so the pause-cycle hold is not built. Left open:
+  `login/ping.rs`, since the security channel check is still not ported (see 11-18). Docs only.

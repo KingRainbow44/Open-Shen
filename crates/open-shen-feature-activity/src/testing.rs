@@ -21,7 +21,8 @@ use open_shen_resources::{
     EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow,
     FindHilichurlRow, FungusBaseRow, FungusCampRow,
     FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow,
-    GroupLinksBundleRow, ItemTables, LogicType, LuminanceStageRow, MaterialRow,
+    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
+    HideAndSeekSlot, HideAndSeekTables, ItemTables, LogicType, LuminanceStageRow, MaterialRow,
     NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow,
     ScoreRewardRow, SlabCampRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
     SlabLoopDungeonRow, SlabOneoffDungeonRow, SlabTables, Table, TreasureMapBonusRegionRow,
@@ -94,6 +95,8 @@ pub(crate) const EXPEDITION_DAYS: u64 = 7;
 
 /// A `SEA_LAMP_2_4`, official's Lantern Rite.
 pub(crate) const LANTERN: u32 = 2010;
+/// 7.2's hide and seek activity; its defaults are hunter 11, 3, 5 and prey 7, 9, 10.
+pub(crate) const HIDE_AND_SEEK: u32 = 5111;
 /// A `VINTAGE`: presents 1 and 2 in stage 1 from day 1, present 3 in stage 2 from day 3.
 pub(crate) const VINTAGE: u32 = 2016;
 /// One group per present; present 2's reward holds `NOT_MATERIAL`, so no grant check passes it.
@@ -399,6 +402,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(AMUSEMENT, NewActivityType::CharAmusement),
         kind(EXPEDITION, NewActivityType::Expedition),
         kind(LANTERN, NewActivityType::SeaLamp24),
+        kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
         with_conds(VINTAGE, NewActivityType::Vintage, vec![COND_SEEK]),
         with_conds(
             LUMINANCE,
@@ -467,6 +471,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         find_hilichurl_levels: Table::from_rows("hilichurl levels", hilichurl_levels).unwrap(),
         treasure_map: treasure_map_tables(),
         winter_camp: winter_camp_tables(),
+        hide_and_seek: hide_and_seek_tables(),
         ..ActivityTables::default()
     }
 }
@@ -518,6 +523,38 @@ fn winter_camp_tables() -> WinterCampTables {
         explores: Table::from_rows("explores", vec![explore(1, first), explore(2, second)])
             .unwrap(),
         battles: Table::from_rows("battles", vec![battle]).unwrap(),
+    }
+}
+
+/// 5111's skill list; only the hunter skills carry a gallery index, which no 7.2 row has.
+pub(crate) fn hide_and_seek_tables() -> HideAndSeekTables {
+    use HideAndSeekCamp::{Hunter, Prey};
+    use HideAndSeekSlot::{Common, Skill1, Skill2};
+    let skill = |id, camp, slot, is_default, index| HideAndSeekSkillRow {
+        id,
+        skill_category: camp,
+        skill_sub_category: slot,
+        is_default,
+        gallery_ability_group_index: index,
+    };
+    let skills = vec![
+        skill(2, Hunter, Common, false, Some(102)),
+        skill(3, Hunter, Skill1, true, Some(103)),
+        skill(5, Hunter, Skill2, true, Some(105)),
+        skill(7, Prey, Common, true, None),
+        skill(9, Prey, Skill1, true, None),
+        skill(10, Prey, Skill2, true, None),
+        skill(11, Hunter, Common, true, Some(111)),
+    ];
+    let basic = HideAndSeekBasicRow {
+        id: 2,
+        activity_id: HIDE_AND_SEEK,
+        skill_list: vec![2, 3, 5, 7, 9, 10, 11],
+    };
+    HideAndSeekTables {
+        skills: Table::from_rows("hide and seek skills", skills).unwrap(),
+        basics: Table::from_rows("hide and seek basics", vec![basic]).unwrap(),
+        ..HideAndSeekTables::default()
     }
 }
 

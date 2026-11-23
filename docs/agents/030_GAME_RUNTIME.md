@@ -217,7 +217,7 @@ off or unset by default where they are stricter than the official server (001 pr
 |---|---|---|
 | `[game]` | `region_id = 0` (official `Config::getRegionId`, sent in `PlayerDataNotify`) | 054 |
 | `[game.lua]` | `memory_bytes` 64 MiB, `instructions_per_call` 5,000,000 (019's `VmLimits`) | 019, read by 046 |
-| `[game.world]` | `area_polygon_check = false`, `strict_point_scene = false`, `world_spawns = false` | 039, 041, 049 |
+| `[game.world]` | `area_polygon_check = false`, `strict_point_scene = false`, `strict_force_sync = false`, `world_spawns = false` | 039, 040, 041, 049 |
 | `[game.world.speed_check]` | `enforce = false`, `kick = false` | 039 |
 | `[game.world.drop]` | `max_split_count = 10` | 048 |
 | `[game.world.gather]` | `respawn_after_ms = 172800000` (48 h), `check_every_ms = 60000` (048's `GatherConfig`, one flat period until the gather save types are recovered) | 048 |
@@ -233,7 +233,7 @@ off or unset by default where they are stricter than the official server (001 pr
 | `[game.home]` | `limited_shop_pools` (the `level`, `pool_id`, `count` rows of `HomeWorldLeastShopExcelConfigData`; default: AstaPS-Resource's rows), read only when the rows are not recovered from the 7.2 client; `furniture_make_slots_fallback` unset (a count per trust level), read only when 018's name map lacks the field. `HomeSection` below carries both | 052, 075 |
 | `[game.exploration]` | `tribal_open_when_unresolved = true` (069's `TribalRules`) | 069 |
 | `[game.player.teams]` | `default_teams = 4`, `max_teams = 20` (the 7.x limit; official 3.4 holds 10), as player-core's `TeamLimits`; `default_teams` other than 4 (official `isFormalTeam`) or `max_teams` below it refuses the start | 057 |
-| `[game.coop]` | `applying_window_ms = 10000`, `apply_ttl_ms = 20000` (until the 7.2 client's value is recovered), `enter_ttl_ms = 60000` | 033 |
+| `[game.coop]` | `applying_window_ms = 10000`, `apply_ttl_ms = 10000` (the 7.2 client's prompt timeout), `enter_ttl_ms = 60000` | 033 |
 | `[game.mail]` | 065's `MailSettings` | 065 |
 | `[game.debug]` | `auto_born = false` (developer switch: a login with no avatar is born as Aether, no born screen; 031's `AutoBorn`) | 031 |
 

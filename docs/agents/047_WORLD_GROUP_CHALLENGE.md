@@ -686,7 +686,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
 - [x] `record.rs` with its persist entry and proto.
 - [x] Stand-ins until 043: `LifeStateChanged`, `AbilityStateChanged`, `HpRatioChanged`;
   `Depends on` updated.
-- [ ] Subscribe to 043's events once 043 is on main, and build the types that wait on them.
+- [x] Subscribe to 043's events once 043 is on main, and build the types that wait on them. Built:
+  `crates/open-shen-world-group/src/challenge/mod.rs` takes world-combat's `LifeStateChanged`,
+  `HpRatioChanged` and `CreatureDamaged`; the types still refused wait on recovery, not on 043.
 - [x] `INDEX.md` with the in-game items.
 - [ ] Full gate green. `open-shen-world-ability`'s
   `a_7_2_added_ability_is_relayed_and_its_id_fails_nothing` fails: the protocol pointer here
@@ -830,3 +832,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   indexed below its father fails before the flag applies" overstated it; only children walked
   before the father's `ChildFail` limit breaks fail first, the rest still running get the
   success (220136007 on a clear: 260 fails, 261 succeeds).
+- [11-22-2026] (11:08:19) Task boxes synced with main: the 043 subscription ticked
+  (`crates/open-shen-world-group/src/challenge/mod.rs`, with `Survive`, `FrozenLess`, `GuardHp`,
+  `DieLess` and `MonsterDamageCount` built). Left open: "Full gate green", since no gate was run for
+  this sync. Docs only.

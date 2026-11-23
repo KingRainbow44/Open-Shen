@@ -2,11 +2,13 @@
 
 mod ability;
 mod gallery;
+mod hide_and_seek;
 mod kinds;
 mod multistage;
 mod seal;
 #[cfg(test)]
 mod testing;
+mod tower_defense;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{LuaError, Vm};
@@ -35,9 +37,11 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
         .and_then(|lib| {
             ability::install(lua, &lib)?;
             gallery::install(lua, &lib)?;
+            hide_and_seek::install(lua, &lib)?;
             kinds::install(lua, &lib)?;
             multistage::install(lua, &lib)?;
-            seal::install(lua, &lib)
+            seal::install(lua, &lib)?;
+            tower_defense::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {
             path: "ScriptLib".into(),

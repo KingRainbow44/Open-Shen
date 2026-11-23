@@ -18,11 +18,12 @@ use open_shen_resources::{
     BonusTreasureSolutionRow, ChallengeDifficulty, DropTables, DungeonChallengeRow, DungeonRow, DungeonTables,
     EffigyChallengeRow, EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
     EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables,
-    FindHilichurlLevelRow, FindHilichurlRow, FungusRow,
-    FungusTables, GadgetRow, GadgetTables, GalleryRow, GroupLinksBundleRow, ItemTables,
-    LuminanceStageRow, MaterialRow, MonsterRow, MonsterTables, NewActivityRow, NewActivityType,
-    NpcTables, QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables, SlabCampRow,
-    SlabConditionRow, SlabConditionType, SlabOneoffDungeonRow, SlabTables, Table as ResourceTable,
+    FindHilichurlLevelRow, FindHilichurlRow, FungusRow, FungusTables, GadgetRow, GadgetTables,
+    GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow,
+    HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, ItemTables, LuminanceStageRow,
+    MaterialRow, MonsterRow, MonsterTables, NewActivityRow, NewActivityType, NpcTables,
+    QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables, SlabCampRow, SlabConditionRow,
+    SlabConditionType, SlabOneoffDungeonRow, SlabTables, Table as ResourceTable,
     TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
     TreasureSeelieRegionRow, TypeName, VintagePresentRow, WeaponTables, WinterCampBattleRow,
     WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
@@ -151,6 +152,10 @@ pub(crate) const DIG: u32 = 5049;
 pub(crate) const DIG_BUNDLE: u32 = STAGE_BUNDLE;
 pub(crate) const DIG_HINT_POS: Vec3 = Vec3::new(10.0, 0.0, 20.0);
 const DIG_HINT_GROUP: GroupId = GroupId(11);
+/// 7.2's hide and seek activity; only its hunter skills carry a gallery index, unlike 7.2.
+pub(crate) const HIDE_AND_SEEK: u32 = 5111;
+/// Map 1001039's row, moved onto group 7 with no transport points.
+pub(crate) const HIDE_MAP: u32 = 1_001_039;
 
 const SCENE_3: &str = "
 scene_config = {
@@ -293,6 +298,7 @@ fn activities() -> ActivityTables {
         kind(HILICHURL, NewActivityType::FindHilichurl),
         kind(CRYSTAL_LINK, NewActivityType::CrystalLink),
         kind(DIG, NewActivityType::Dig),
+        kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
     ];
     let challenge = ExpeditionChallengeRow {
         id: 1,
@@ -340,6 +346,7 @@ fn activities() -> ActivityTables {
         find_hilichurl_levels: ResourceTable::from_rows("levels", hilichurl_levels).unwrap(),
         treasure_map: treasure_map_tables(),
         winter_camp: winter_camp_tables(),
+        hide_and_seek: hide_and_seek_tables(),
         ..ActivityTables::default()
     }
 }
@@ -395,6 +402,45 @@ fn winter_camp_tables() -> WinterCampTables {
         explores: ResourceTable::from_rows("explores", vec![explore(1, first), explore(2, second)])
             .unwrap(),
         battles: ResourceTable::from_rows("battles", vec![battle]).unwrap(),
+    }
+}
+
+/// Defaults hunter 11, 3, 5 (indexes 111, 103, 105) and prey 7, 9, 10 (none).
+fn hide_and_seek_tables() -> HideAndSeekTables {
+    use HideAndSeekCamp::{Hunter, Prey};
+    use HideAndSeekSlot::{Common, Skill1, Skill2};
+    let skill = |id, camp, slot, index| HideAndSeekSkillRow {
+        id,
+        skill_category: camp,
+        skill_sub_category: slot,
+        is_default: true,
+        gallery_ability_group_index: index,
+    };
+    let skills = vec![
+        skill(3, Hunter, Skill1, Some(103)),
+        skill(5, Hunter, Skill2, Some(105)),
+        skill(7, Prey, Common, None),
+        skill(9, Prey, Skill1, None),
+        skill(10, Prey, Skill2, None),
+        skill(11, Hunter, Common, Some(111)),
+    ];
+    let basic = HideAndSeekBasicRow {
+        id: 2,
+        activity_id: HIDE_AND_SEEK,
+        skill_list: vec![3, 5, 7, 9, 10, 11],
+    };
+    let map = HideAndSeekMapRow {
+        id: HIDE_MAP,
+        gallery_id: 7055,
+        group_id: GROUP,
+        scene_id: SCENE,
+        duration_list: vec![10, 70, 40, 240, 20],
+        transport_point_list: Vec::new(),
+    };
+    HideAndSeekTables {
+        maps: ResourceTable::from_rows("maps", vec![map]).unwrap(),
+        skills: ResourceTable::from_rows("skills", skills).unwrap(),
+        basics: ResourceTable::from_rows("basics", vec![basic]).unwrap(),
     }
 }
 

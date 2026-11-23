@@ -43,6 +43,9 @@ pub struct DungeonScene {
     /// Activation order, the last is the newest.
     pub way_points: Vec<PointId>,
     pub slip_points: Vec<PointId>,
+    /// Unix seconds of each list's newest activation, official's stamps; a save keeps neither.
+    pub way_stamp: u64,
+    pub slip_stamp: u64,
     pub kills: u32,
     pub timers: InstanceTimers,
     /// More than one player joined the creating entry, official `isMpDungeonMode`.
@@ -68,7 +71,8 @@ pub enum DungeonPhase {
     Created,
     Running,
     Settled(DungeonOutcome),
-    Closing,
+    /// The settle's outcome stays: official `quitToOtherScene` reads it for `passJumpDungeon`.
+    Closing(DungeonOutcome),
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -90,6 +94,8 @@ impl DungeonScene {
             entry_point,
             way_points: Vec::new(),
             slip_points: Vec::new(),
+            way_stamp: 0,
+            slip_stamp: 0,
             kills: 0,
             timers: InstanceTimers::default(),
             multi_player: false,
@@ -116,6 +122,11 @@ fn transaction_text(dungeon_id: DungeonId, owner: Uid, now_s: u64, counter: u32)
 pub fn dungeon_of(world: &World, player: Entity) -> Option<Entity> {
     let scene = world.get::<ScenePresence>(player)?.scene;
     world.get::<DungeonScene>(scene).map(|_| scene)
+}
+
+/// 041's `InfoHooks::dungeon_id`, official `DungeonScene::getDungeonId`.
+pub(crate) fn scene_dungeon_id(world: &World, scene: Entity) -> Option<DungeonId> {
+    Some(world.get::<DungeonScene>(scene)?.def.id)
 }
 
 pub(crate) fn scene_ms(world: &World, scene: Entity) -> u64 {
@@ -205,7 +216,7 @@ pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinishe
         keep_return_location(world, finished.uid);
     }
     notify_way_points(world, scene, finished.uid);
-    if phase == DungeonPhase::Closing {
+    if matches!(phase, DungeonPhase::Closing(_)) {
         send_out(world, finished.uid);
     }
 }
@@ -273,7 +284,7 @@ fn on_time_limit(world: &mut World, fired: Fired) {
 }
 
 /// Feeds a running instance's pass rule and settles it on a final state.
-pub(crate) fn apply_input(world: &mut World, scene: Entity, input: &PassInput) {
+pub fn apply_input(world: &mut World, scene: Entity, input: &PassInput) {
     let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
         return;
     };
@@ -505,7 +516,8 @@ mod tests {
         )
         .unwrap();
         harness.advance(Duration::from_secs(10));
-        assert_eq!(harness.instance().phase, DungeonPhase::Closing);
+        let closing = DungeonPhase::Closing(DungeonOutcome::Success);
+        assert_eq!(harness.instance().phase, closing);
 
         harness.arrive(OWNER);
 

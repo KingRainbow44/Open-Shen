@@ -132,7 +132,8 @@ pub fn change_hp(world: &mut World, entity: Entity, change: HpChange) -> HpOutco
 
     let delta = limbo_capped(world, entity, &change, cur, max);
     let new = normalise_hp((cur + delta).clamp(0.0, max));
-    if (new - cur).abs() <= f32::EPSILON {
+    // A kept revive leaves an alive avatar at 0; official kills it on its next HP change.
+    if (new - cur).abs() <= f32::EPSILON && new > 0.0 {
         return HpOutcome::Unchanged(Blocked::ZeroDelta);
     }
 

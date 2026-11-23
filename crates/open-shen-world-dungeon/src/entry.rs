@@ -89,6 +89,24 @@ pub fn entrance_list(
     })
 }
 
+/// Official `checkDungeonExists` without its roster leg; `started` as in `entrance_list`.
+pub fn dungeon_exists(
+    data: &ResourcePack,
+    scene_id: SceneId,
+    point_id: PointId,
+    dungeon_id: DungeonId,
+    week_day: u32,
+    started: impl Fn(QuestId) -> Option<u32>,
+) -> bool {
+    let quests = quest_dungeons(data, scene_id, point_id);
+    let quest_live = quests
+        .get(&dungeon_id)
+        .is_some_and(|quests| quests.iter().any(|&quest| started(quest).is_some()));
+    quest_live
+        || dungeons_at(data, scene_id, point_id, week_day)
+            .is_some_and(|dungeons| dungeons.contains(&dungeon_id))
+}
+
 /// `dungeonIds`, then the daily domains of `week_day`, each with a row; None off an entrance.
 pub fn dungeons_at(
     data: &ResourcePack,
@@ -238,6 +256,12 @@ mod tests {
             points: HashMap::from([(SCENE, points)]),
             ..SceneTables::default()
         });
+        pack.set_quest(QuestTables::new(
+            Table::default(),
+            Table::default(),
+            Table::default(),
+            Table::default(),
+        ));
         pack
     }
 
@@ -605,5 +629,65 @@ mod tests {
         ]);
         assert_eq!(quests, expected);
         assert_eq!(pointless, BTreeMap::new());
+    }
+
+    fn admits(data: &ResourcePack, point_id: PointId, dungeon: u32, live: &[(u32, u32)]) -> bool {
+        dungeon_exists(
+            data,
+            SCENE,
+            point_id,
+            DungeonId(dungeon),
+            MONDAY,
+            started(live),
+        )
+    }
+
+    #[test]
+    fn an_entrance_admits_only_the_dungeons_it_lists_with_a_row() {
+        let data = pack(&[(5008, 25)], &[5008, MISSING.0]);
+
+        assert!(admits(&data, ENTRANCE, 5008, &[]));
+        assert!(!admits(&data, ENTRANCE, 5009, &[]));
+        assert!(!admits(&data, ENTRANCE, MISSING.0, &[]));
+    }
+
+    #[test]
+    fn a_daily_domain_admits_the_days_dungeons_only_on_that_day() {
+        let data = handbook(Vec::new());
+        let tuesday = dungeon_exists(&data, SCENE, DAILY_DOMAIN, DungeonId(3), 2, started(&[]));
+        assert!(admits(&data, DAILY_DOMAIN, 3, &[]));
+        assert!(!tuesday);
+    }
+
+    #[test]
+    fn a_live_quests_dungeon_is_admitted_at_its_point_even_unlisted() {
+        let subs = vec![
+            enter_dungeon(1, 1003, ENTRANCE, "3"),
+            enter_dungeon(2, 1002, WAYPOINT, "3"),
+        ];
+        let data = quest_pack(&[5008], subs);
+        let live = [(1, 100), (2, 100)];
+
+        assert!(admits(&data, ENTRANCE, 1003, &live));
+        assert!(admits(&data, WAYPOINT, 1002, &live));
+        assert!(!admits(&data, ENTRANCE, 1003, &[]));
+        assert!(!admits(&data, ENTRANCE, 1002, &live));
+    }
+
+    #[test]
+    fn nothing_is_admitted_off_an_entrance_at_point_zero_or_in_another_scene() {
+        let data = valley();
+        let elsewhere = dungeon_exists(
+            &data,
+            SceneId(5),
+            ENTRANCE,
+            DungeonId(5008),
+            1,
+            started(&[]),
+        );
+
+        assert!(!admits(&data, WAYPOINT, 5008, &[]));
+        assert!(!admits(&data, PointId(0), 5008, &[]));
+        assert!(!elsewhere);
     }
 }

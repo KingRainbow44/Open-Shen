@@ -85,8 +85,8 @@ in `src/`.
   success and fail, and `GetDungeonId`.
 - `open-shen-script-world-gadget/`: The world-gadget binding crate: gadget state, create,
   interact and worktop `ScriptLib` functions.
-- `open-shen-script-world-play/`: The world-play binding crate: the gallery and seal battle
-  `ScriptLib` functions.
+- `open-shen-script-world-play/`: The world-play binding crate: the gallery, seal battle,
+  multistage and tower defense `ScriptLib` functions.
 - `open-shen-script/`: The core script crate: the `ScriptLib` table, the binding API, the
   function catalogue, stubs and the nested `ExecuteGroupLua`.
 - `open-shen-transport/`: The message broker: server identities, subjects, envelope header, typed
@@ -107,7 +107,8 @@ in `src/`.
   modules, edit mode, visitors, companion and animal spawns, plant fields, picture frames and the
   weekend merchant, the home save parts.
 - `open-shen-world-play/`: Scene minigames: galleries (start, prepare, stop, progress, the kind
-  table, the luminance stone kind, the interrupt and info requests) and seal battles.
+  table, the luminance stone kind, the interrupt and info requests), seal battles and multistage
+  plays (char amusement, mechanicus).
 - `open-shen-world-scene/`: World state and scenes: entity ids, spawn and despawn, sight and
   views, scene entry and the scene team, peers and authority, combat invocation routing, movement,
   game time, scene save parts.

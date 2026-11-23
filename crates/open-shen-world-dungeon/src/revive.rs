@@ -2,8 +2,10 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
-use open_shen_proto::game::{DungeonPlayerDieNotify, PlayerDieType as ProtoDieType};
-use open_shen_types::{EntityId, LifeState, PlayerDieType, Retcode, Uid, UnixMillis};
+use open_shen_proto::game::{
+    DungeonDieOptionReq, DungeonPlayerDieNotify, PlayerDieType as ProtoDieType,
+};
+use open_shen_types::{EntityId, LifeState, PlayerDieType, PointId, Retcode, Uid, UnixMillis};
 use open_shen_world_combat::{HpReason, Life, ReviveHp, ReviveRules, revive};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -12,7 +14,7 @@ use open_shen_world_scene::team::on_field;
 use tracing::debug;
 
 use crate::def::PlayType;
-use crate::enter::{QuitReason, RestartReason, quit, restart, team_dead};
+use crate::enter::{Departure, QuitReason, RestartReason, quit_request, restart, team_dead};
 use crate::error::DungeonError;
 use crate::instance::{DungeonPhase, DungeonScene, dungeon_of};
 
@@ -39,14 +41,14 @@ pub struct DungeonDeath {
 pub enum DieOption {
     Revive,
     Replay,
-    Cancel,
+    Cancel(Departure),
 }
 
 impl DieOption {
-    pub const fn from_code(code: i32) -> Option<Self> {
-        match code {
+    pub const fn from_req(req: &DungeonDieOptionReq) -> Option<Self> {
+        match req.die_option.0 {
             1 => Some(Self::Replay),
-            2 => Some(Self::Cancel),
+            2 => Some(Self::Cancel(Departure::from_flag(req.is_quit_immediately))),
             3 => Some(Self::Revive),
             _ => None,
         }
@@ -117,6 +119,64 @@ pub fn on_all_dead(world: &mut World, scene: Entity, uid: Uid, death: DungeonDea
     send(world, Recipient::Player(uid), notify);
 }
 
+/// Official `reviveBySlip`, for a team with HP left: no prompt, no revive spent, no HP restored.
+pub fn revive_by_slip(
+    world: &mut World,
+    player: Entity,
+    die_type: PlayerDieType,
+) -> Result<(), DungeonError> {
+    let scene = dungeon_of(world, player).ok_or(DungeonError::NotInDungeon)?;
+    let uid = world
+        .get::<PlayerUid>(player)
+        .ok_or(DungeonError::NotInDungeon)?
+        .0;
+    let instance = world
+        .get::<DungeonScene>(scene)
+        .ok_or(DungeonError::NotInDungeon)?;
+    let (id, scene_id) = (instance.def.id, instance.def.scene_id);
+    let point = slip_revive_point(instance);
+    // Official `getPeerNumber`: the player's index in the scene team, 0 when absent.
+    let peer = instance
+        .players
+        .iter()
+        .position(|other| *other == uid)
+        .unwrap_or_default();
+    let dest = match point {
+        Some(point_id) => TransferDest::Point { scene_id, point_id },
+        None => TransferDest::Born { scene_id },
+    };
+
+    let evt = ScriptEvent {
+        uid: Some(uid),
+        source_name: id.0.to_string(),
+        param1: i64::try_from(peer).unwrap_or_default(),
+        param2: point.map_or(0, |point| i64::from(point.0)),
+        param3: i64::from(die_type.code()),
+        ..ScriptEvent::default()
+    };
+    let event = GroupEvent::new(
+        EventType::DungeonAvatarSlipDie,
+        GroupTarget::Scene(scene),
+        evt,
+    );
+    raise(world, event);
+    begin_transfer(world, player, dest, TransferReason::Revival)
+        .map_err(|retcode| DungeonError::Refused(id, retcode))?;
+    debug!("{uid} slipped back in dungeon {id} at {point:?}");
+
+    Ok(())
+}
+
+/// The newest way or slip point by activation second, the slip point on a tie; None is born.
+pub(crate) fn slip_revive_point(instance: &DungeonScene) -> Option<PointId> {
+    let way = instance.way_points.last();
+    let slip = instance.slip_points.last();
+    if way.is_some() && slip.is_some() && instance.way_stamp > instance.slip_stamp {
+        return way.copied();
+    }
+    slip.or(way).copied()
+}
+
 /// `Replay` restarts and `Cancel` gives up; `Revive` is refused with no revive left or too early.
 pub fn die_option(
     world: &mut World,
@@ -126,7 +186,9 @@ pub fn die_option(
     match option {
         DieOption::Revive => revive_on_way_point(world, player),
         DieOption::Replay => restart(world, player, RestartReason::DieRetry).map(|_| ()),
-        DieOption::Cancel => quit(world, player, QuitReason::DieOption),
+        DieOption::Cancel(departure) => {
+            quit_request(world, player, departure, QuitReason::DieOption)
+        }
     }
 }
 
@@ -416,13 +478,14 @@ mod tests {
     }
 
     #[test]
-    fn giving_up_fails_the_dungeon_and_quits() {
+    fn giving_up_at_once_fails_the_dungeon_and_quits() {
         let mut harness = Harness::new();
         harness.enter(OWNER, FIGHT);
         all_dead(&mut harness, OWNER);
 
         let req = DungeonDieOptionReq {
             die_option: PlayerDieOption::OPT_CANCEL,
+            is_quit_immediately: true,
             ..DungeonDieOptionReq::default()
         };
         let rsp: DungeonDieOptionRsp = harness.request(OWNER, req);
@@ -437,6 +500,31 @@ mod tests {
             harness.entering(OWNER).unwrap().reason,
             TransferReason::DungeonQuit
         );
+    }
+
+    #[test]
+    fn giving_up_not_at_once_fails_the_dungeon_and_leaves_on_the_quit_countdown() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        all_dead(&mut harness, OWNER);
+
+        let req = DungeonDieOptionReq {
+            die_option: PlayerDieOption::OPT_CANCEL,
+            ..DungeonDieOptionReq::default()
+        };
+        let rsp: DungeonDieOptionRsp = harness.request(OWNER, req);
+
+        assert_eq!(rsp.retcode, 0);
+        let gave_up = DungeonPhase::Settled(DungeonOutcome::Fail(FailReason::Quit));
+        assert_eq!(harness.instance().phase, gave_up);
+        assert!(harness.entering(OWNER).is_none());
+
+        harness.advance(Duration::from_secs(3));
+
+        let entering = harness.entering(OWNER).unwrap();
+        assert_eq!(entering.reason, TransferReason::DungeonQuit);
+        let left = harness.events::<DungeonLeft>();
+        assert_eq!(left[0].reason, QuitReason::CountdownElapsed);
     }
 
     #[test]
@@ -459,6 +547,90 @@ mod tests {
 
         assert_eq!(harness.sent::<DungeonPlayerDieNotify>().len(), 2);
         assert_eq!(revive(&mut harness), Retcode::DUNGEON_REVIVE_FAIL.0);
+    }
+
+    fn activate_by_script(harness: &mut Harness, point: PointId) {
+        let scene = harness.dungeon_scene().unwrap();
+        crate::points::activate_check_point(&mut harness.world, scene, point).unwrap();
+        harness.settle();
+    }
+
+    fn fall_into_the_void(harness: &mut Harness) -> Entity {
+        let player = harness.player(OWNER);
+        open_shen_world_combat::all_avatar_die(&mut harness.world, player, HpReason::SubAbyss)
+            .unwrap();
+        harness.settle();
+        player
+    }
+
+    #[test]
+    fn the_slip_revive_point_is_the_newest_of_both_lists_and_the_slip_point_on_a_tie() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        assert_eq!(slip_revive_point(harness.instance()), None);
+
+        activate_by_script(&mut harness, WAY_POINT);
+        assert_eq!(slip_revive_point(harness.instance()), Some(WAY_POINT));
+        activate_by_script(&mut harness, SLIP_POINT);
+        activate_by_script(&mut harness, LATER_WAY_POINT);
+        assert_eq!(slip_revive_point(harness.instance()), Some(SLIP_POINT));
+        harness.advance(Duration::from_secs(1));
+        activate_by_script(&mut harness, WAY_POINT);
+
+        assert_eq!(slip_revive_point(harness.instance()), Some(WAY_POINT));
+    }
+
+    #[test]
+    fn a_slip_revive_moves_the_team_to_the_slip_point_without_a_prompt_or_a_revive() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        harness.load_settle_group();
+        activate_by_script(&mut harness, SLIP_POINT);
+        let player = fall_into_the_void(&mut harness);
+        harness.sequence();
+
+        revive_by_slip(&mut harness.world, player, PlayerDieType::Abyss).unwrap();
+        harness.settle();
+
+        let entering = harness.entering(OWNER).unwrap();
+        assert_eq!(entering.dest.pos, SLIP_TRAN_POS);
+        assert_eq!(entering.reason, TransferReason::Revival);
+        let slip = format!("7 slip 0 {} {}", SLIP_POINT.0, PlayerDieType::Abyss.code());
+        assert_eq!(harness.sequence(), [slip]);
+        assert!(harness.sent::<DungeonPlayerDieNotify>().is_empty());
+        assert_eq!(revives_used(harness.instance()), 0);
+    }
+
+    #[test]
+    fn a_slip_revive_arrives_alive_a_tenth_of_max_hp_down() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = fall_into_the_void(&mut harness);
+
+        revive_by_slip(&mut harness.world, player, PlayerDieType::Abyss).unwrap();
+        harness.arrive(OWNER);
+
+        let entered = harness
+            .world
+            .get::<open_shen_world_scene::enter::ScenePresence>(player);
+        assert_eq!(entered.unwrap().scene_id, DUNGEON_SCENE);
+        assert_eq!(field_hp(&harness), [AVATAR_HP * 0.9, AVATAR_HP * 0.9]);
+        for avatar in on_field(&harness.world, player) {
+            let life = harness.world.get::<Life>(avatar).unwrap();
+            assert_eq!(life.state, LifeState::Alive);
+        }
+    }
+
+    #[test]
+    fn a_slip_revive_with_no_point_activated_goes_to_the_born_point() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = fall_into_the_void(&mut harness);
+
+        revive_by_slip(&mut harness.world, player, PlayerDieType::Abyss).unwrap();
+
+        let entering = harness.entering(OWNER).unwrap();
+        assert_eq!(entering.dest.pos, Vec3::new(10.0, 0.0, 10.0));
     }
 
     #[test]

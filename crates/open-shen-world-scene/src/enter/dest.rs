@@ -58,11 +58,13 @@ pub enum TransferReason {
     Lua,
     LuaSkipUi,
     HostFromSingleToMp,
+    AnchorPoint,
     ReloadTerrain,
     EnterHome,
     ExitHome,
     ChangeHomeModule,
     TalkExec,
+    HideAndSeek,
 }
 
 impl TransferReason {
@@ -84,11 +86,13 @@ impl TransferReason {
             Self::Lua => EnterReason::LUA,
             Self::LuaSkipUi => EnterReason::LUA_SKIP_UI,
             Self::HostFromSingleToMp => EnterReason::HOST_FROM_SINGLE_TO_MP,
+            Self::AnchorPoint => EnterReason::ANCHOR_POINT,
             Self::ReloadTerrain => EnterReason::RELOAD_TERRAIN,
             Self::EnterHome => EnterReason::ENTER_HOME,
             Self::ExitHome => EnterReason::EXIT_HOME,
             Self::ChangeHomeModule => EnterReason::CHANGE_HOME_MODULE,
             Self::TalkExec => EnterReason::TALK_EXEC_TRANSFER,
+            Self::HideAndSeek => EnterReason::HIDE_AND_SEEK,
         };
         reason.0 as u32
     }
@@ -653,6 +657,7 @@ mod tests {
             (TeamBack, 53),
             (Lua, 56),
             (HostFromSingleToMp, 58),
+            (AnchorPoint, 60),
             (ReloadTerrain, 62),
             (EnterHome, 64),
             (ExitHome, 65),

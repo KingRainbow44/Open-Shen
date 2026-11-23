@@ -282,7 +282,8 @@ pub fn set_hp_ratio(world: &mut World, entity: Entity, ratio: f32);   // statue,
    `invincible`, `lock_hp` and `lock_heal` are not read here; their callers check them (HP
    guards, below).
 4. `new = normalise_hp(clamp(cur + delta, 0, max_hp))`; `real_delta = new - cur`. If
-   `|real_delta| <= f32::EPSILON`: `Unchanged(ZeroDelta)`.
+   `|real_delta| <= f32::EPSILON` and `new > 0`: `Unchanged(ZeroDelta)`. An alive creature at 0
+   (a `Kept` revive) falls through and dies, as official, which kills when alive and below 0.01.
 5. Write `CUR_HP`; `send_diff` with that one prop; then `EntityFightPropChangeReasonNotify
    { entity_id, prop_type: CUR_HP, prop_delta: real_delta, reason: PROP_CHANGE_REASON_ABILITY or
    NONE, change_hp_reason }` to the same viewers, for avatars and for any HP change with a reason
@@ -355,7 +356,7 @@ pub fn set_life_state(world: &mut World, entity: Entity, to: LifeState, info: Di
     -> Result<(), CombatError>;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum ReviveHp { Ratio(f32), Flat(f32) }
+pub enum ReviveHp { Ratio(f32), Flat(f32), Kept }
 pub fn revive(world: &mut World, entity: Entity, hp: ReviveHp, reason: HpReason)
     -> Result<(), CombatError>;
 ```
@@ -388,9 +389,12 @@ State machine, per creature:
 5. Emit `LifeStateChanged { entity, from, to, killer }`.
 
 `revive`: requires `Dead`; sets HP (`Ratio` of max or `Flat`, at least 1), then
-`set_life_state(Alive)`. The notify carries `LifeState::Revive` (value 3) while `Life` stores
-`Alive` (agent, Grasscutter's choice; in-game check). The die-invincible window
-(`CONST_VALUE_DIE_INVINCIBLE_CONFIG`, 5000 ms) is 043's, since it guards hits.
+`set_life_state(Alive)`. `Kept` writes no HP and sends no HP notify, so a dead avatar comes back
+at 0: official `Avatar::setLifeAlive` (the revive dish's `ITEM_USE_RELIVE_AVATAR`) only calls
+`changeLifeState(LIFE_ALIVE)`, and the dish's server buff heals it right after. The notify
+carries `LifeState::Revive` (value 3) while `Life` stores `Alive` (agent, Grasscutter's choice;
+in-game check). The die-invincible window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`, 5000 ms) is 043's,
+since it guards hits.
 
 Once `Life` exists, 048's `drop_origin` must give a monster whose `Life.state` is `Alive` the
 `MONSTER_HIT` born type, as official `getBornTypeFromSourceEntity`; until then it gives every
@@ -512,10 +516,14 @@ pub fn refresh_mp_props(world: &mut World, monster: Entity, mp: MpScale);
 /// Official PlayerWorld::getAdjustedLevel; pure, the base level when the result is not positive.
 pub fn adjust_monster_level(pack: &ResourcePack, world_level: u32, base_level: u32) -> u32;
 
-pub fn init_gadget_props(world: &mut World, gadget: Entity, row: &GadgetRow, level: u32);
+pub fn init_gadget_props(
+    world: &mut World, gadget: Entity, row: &GadgetRow, level: u32, creator: Option<Entity>,
+);
 /// Pure: what official `Gadget::assignProp` gives the gadget at `level`.
 pub fn gadget_combat(tables: &GadgetTables, row: &GadgetRow, level: u32) -> GadgetCombat;
-pub struct GadgetCombat { pub base: Vec<(FightProp, f32)>, pub lock_hp: bool, pub invincible: bool }
+pub struct GadgetCombat {
+    pub base: Vec<(FightProp, f32)>, pub lock_hp: bool, pub invincible: bool, pub from_creator: bool,
+}
 ```
 
 - Avatar: the saved `AvatarCombatState` (below) restores `cur_hp`, energy and life after the first
@@ -554,10 +562,14 @@ pub struct GadgetCombat { pub base: Vec<(FightProp, f32)>, pub lock_hp: bool, pu
   through 049's `group_spawn_level` (official `Group::createGadget` passes the script level plus
   the group's and scene's revise levels to `getAdjustedLevel`, as for monsters; neither revise
   level is kept),
-  a console spawn's level. Not built: a creator's props
-  (`useCreatorProperty` or a gadget with neither row nor property, which official copies from
-  its owner, and the obfuscated `useCreatorPropertyPartly`) and the Mechanicus attack and
-  mastery dynamic values, so those gadgets get no props. A prop row whose curve has no row at
+  a console spawn's level. A gadget with no prop row whose config has no `combat.property` or
+  sets `useCreatorProperty` copies its creator's props (`GadgetCombat::from_creator`; the
+  `creator` argument of `init_gadget_props`, official `getPropOwner`, else the owner): the
+  creator's base layer as `PropSource::Base` at the creator's `CreatureLevel` (official unbuffed
+  `getFightPropValueMap` and `is_use_owner_level`), none when the creator is missing or has no
+  `FightProps`. Not built: the obfuscated `useCreatorPropertyPartly`, the creator's ability-layer
+  `MAX_HP` and max energy that official's copy keeps, a client gadget's creator (048 passes none)
+  and the Mechanicus attack and mastery dynamic values. A prop row whose curve has no row at
   `level` makes `gadget_combat` `None` (official `assignProp` fails); 048 refuses a script gadget
   then, as official `Gadget::init` (human, 2026-11-19), and any other spawn gets no props with a
   warning. With
@@ -708,7 +720,8 @@ Unit tests:
 - `guard.rs`: `a_pile_stays_set_until_every_push_is_popped`, `popping_an_empty_pile_stays_zero`,
   `blocks_damage_reads_invincible_or_lock_hp`.
 - `life.rs`: `setting_the_same_life_state_fails_and_sends_nothing`,
-  `revive_sets_hp_before_the_state_and_notifies_revive`, `revive_of_a_living_creature_fails`.
+  `revive_sets_hp_before_the_state_and_notifies_revive`, `a_revive_takes_at_least_one_hp`,
+  `a_kept_revive_leaves_the_dead_hp_and_sends_no_hp_notify`, `revive_of_a_living_creature_fails`.
 - `energy.rs`: `a_same_element_particle_gives_three_on_field_at_full_efficiency`,
   `an_off_field_avatar_in_a_full_team_gets_point_six`, `an_other_element_orb_gives_three`,
   `charge_efficiency_multiplies_ball_energy`, `energy_never_exceeds_max`,
@@ -996,3 +1009,19 @@ None.
   particles, each adding 3 energy to his on-field burst ring; the off-field Electro avatar got
   0.69 per particle in the server log. The particle check is split: the on-field part is ticked,
   the off-field comparison stays open with its ratio corrected to about a fifth.
+- [11-22-2026] (12:00:00) `fix/game-relive-keeps-hp`: the revive dish left its avatar at 101 HP,
+  `revive`'s floor of 1 plus the buff's 100. `ReviveHp::Kept` revives without writing HP, as
+  official `setLifeAlive`; the item relive uses it, every other caller keeps the floor.
+- [11-22-2026] (13:00:00) `fix/game-relive-keeps-hp` review: `change_hp` no longer returns
+  `ZeroDelta` for an alive creature at 0 HP, so damage before the dish's heal kills it, as
+  official `changeCurHp`.
+- [11-22-2026] (21:28:09) `fix/world-gadget-dvalin-wall` builds the creator props above, from
+  official 3.4 `Gadget::assignProp`. Cause: in dungeon 2002 Stormterror's climb collider
+  (42901069) and seal (42901087), both `useCreatorProperty`, had no props and no `Life`, so the
+  client's `KillSelf` on them left with a bare `VISION_DIE`; the 7.2 client kept both (it went on
+  naming them as children for minutes), leaving an invisible wall where he had lain. Official's
+  copy makes them alive, so `subCurHpToZero` sends `LifeStateChangeNotify` before the disappear,
+  the order the gather and chest fix showed the client needs. World-gadget's ability gadgets pass
+  their owner, group spawns pass `GadgetSpawn::owner`, client gadgets pass none. Gate: fmt and
+  clippy clean; tests green except `the_real_pack_vision_rows_match_the_seed` and world-dungeon's
+  `a_report_during_a_transfer_is_refused_and_kills_nobody`, both failing on the base too.

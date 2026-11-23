@@ -27,7 +27,7 @@
 Builds `crates/open-shen-player-core/src/team/`, `src/scene_progress/`, `src/dungeon_records/`
 and `src/team/facts.rs`: team presets with the backup and 7.2 custom teams, and the choice of active
 team (the request side; putting the team
-into a scene is 041's `sync_scene_team`), the co-op team and temporary team overrides, elemental
+into a scene is 041's `sync_scene_team`), the co-op team and scene teams, elemental
 resonance, the scene progression the player owns (unlocked scenes, teleport points, areas, map
 areas, map marks, forces), quest team locks, the team counter notifies, dungeon entry and pass
 records, the cached world facts this side reads, and collection hooks that only emit events.
@@ -72,7 +72,7 @@ the codex itself (a leaf, 069 or later).
 src/team/facts.rs            WorldFacts, FieldAvatars
 src/team/mod.rs              register, TeamId, TeamPreset, Teams, init_first_team
 src/team/presets.rs          check_setup, set_team, rename, add_backup, del_backup
-src/team/active.rs           TeamMode, Override, check_switch, switch_current, choose,
+src/team/active.rs           TeamMode, check_switch, switch_current, choose,
                              active_avatars, current_avatar, write_active, on_avatar_removed,
                              fill_avatar_data
 src/team/lock.rs             TeamLockBy, lock, unlock, is_locked
@@ -132,7 +132,6 @@ pub struct Teams {
     pub current: TeamId,
     pub backup_order: Vec<TeamId>,
     pub mp: Option<TeamPreset>,
-    pub overrides: Vec<Override>,
     pub locks: Vec<TeamLockBy>,
 }
 
@@ -162,7 +161,7 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
   of this player (`CAN_NOT_FIND_AVATAR`); none on an
   expedition (`TEAM_AVATAR_IN_EXPEDITION`); `current` in the list. Trial avatars never go in a
   preset. World checks (switch locked, in a domain) are 032's `can_change_team`.
-- `set_team` replaces the preset. When it is the selected team and no override is active,
+- `set_team` replaces the preset. When it is the selected team and no scene team or lock is active,
   `write_active` runs, so 041's `sync_scene_team` places the avatars. Sends
   `AvatarTeamUpdateNotify { avatar_team_map, temp_avatar_guid_list }`. 032 sends the response
   last.
@@ -185,13 +184,7 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TeamMode { Preset(TeamId), Mp, Override(OverrideSource) }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OverrideSource { Quest(QuestId), Dungeon(DungeonId), Activity(u32), Trial(TrialId) }
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Override { pub source: OverrideSource, pub avatars: Vec<Guid>, pub current: Guid }
+pub enum TeamMode { Preset(TeamId), Mp, QuestLock, Specified }
 
 pub fn mode(world: &World, player: Entity) -> TeamMode;
 pub fn active_avatars(world: &World, player: Entity) -> Vec<Entity>;
@@ -203,17 +196,16 @@ pub fn check_choose(world: &World, player: Entity, team: TeamId) -> Result<Choos
 pub fn choose(world: &mut World, plan: ChoosePlan);
 pub fn set_mp_team(world: &mut World, player: Entity, avatars: &[Guid], current: Guid)
     -> Result<(), Retcode>;
-pub fn push_override(world: &mut World, player: Entity, ov: Override);
-pub fn pop_override(world: &mut World, player: Entity, source: OverrideSource) -> bool;
 pub fn on_avatar_removed(world: &mut World, player: Entity, guid: Guid);
 pub fn fill_avatar_data(world: &World, player: Entity, out: &mut AvatarDataNotify);
 ```
 
-Mode resolution, in priority order (agent, modelled on the official temp and trial teams):
+Mode resolution, in priority order:
 
-1. The last pushed `Override` (quest trial teams, a dungeon's fixed team, activity teams).
-2. `Mp` when `WorldFacts.players > 1` and `Teams.mp` is set.
-3. `Preset(current)`.
+1. `Specified`: the scene team, a scene's specified avatars or a lent team (`specified.rs`).
+2. `QuestLock`: a quest's lock team (`lock.rs`).
+3. `Mp` when `WorldFacts.players > 1` and `Teams.mp` is set.
+4. `Preset(current)`, its trial avatars appended.
 
 `write_active` resolves the mode and writes 020's `ActiveTeam { avatars, current }` with entities
 from 056's `avatar::by_guid` (this player's avatars, those 056 hides left out); it runs after every
@@ -235,14 +227,18 @@ player whose presets already hold an avatar.
   `switch_current` updates `ActiveTeam.current` and the preset's `last_current`; emits
   `CurrentAvatarChanged`; 041 swaps the entity and 032 replies.
 - `ChooseCurAvatarTeamReq { team_id }` is a crossing like `SetUpAvatarTeamReq` (asked of 032;
-  agent): refused while an override is active (`FAIL`); the new current is the preset's
+  agent): the new current is the preset's
   `last_current` or its first avatar. Response `{ cur_team_id }` after the scene team notifies.
 - `ChangeMpTeamAvatarReq { avatar_guid_list, cur_avatar_guid }`: same checks as a preset; stored
   in `Teams.mp`; only allowed in co-op (`FAIL` otherwise; agent).
-- Overrides hold guids; a quest grants its trial avatars (056 `trial::grant`) and pushes
-  `Override { source: Trial(trial_id), .. }`. Popping one restores the mode below it.
-- `on_avatar_removed` (trial removal, 056): drops the guid from presets, the co-op team and
-  overrides; an override left empty is popped; a preset left empty gets the main traveler.
+- No override stack: official 3.4 has none. Trial avatars join the selected team (11-20
+  02:40). Avatars an activity lends are the scene's team: official `Player::initEnterSceneAvatar`
+  takes the dungeon's list (mist trial and team chain `initEnterDungeonAvatar`), and the rogue
+  calls `setSceneTeamAndAddToScene`; here both are `specified::set_scene_team`, which the next
+  scene entry replaces. Nothing is popped when the activity settles: `mirror::remove_kind` takes
+  the mirrors off whatever team holds them.
+- `on_avatar_removed` (trial removal, 056): drops the guid from presets and the co-op team; a
+  preset left empty gets the main traveler.
 
 Events: `TeamEdited { team_id }`, `ActiveTeamChanged { mode }`, `CurrentAvatarChanged`.
 
@@ -290,7 +286,7 @@ them) and on every `ActiveTeamChanged`. `moon_phase_type` is
 levels drive are world-ability's, not set here.
 
 `fill_avatar_data` fills `avatar_team_map`, `cur_avatar_team_id`, `choose_avatar_guid`,
-`backup_avatar_team_order_list`, `temp_avatar_guid_list` (override and trial guids) of 056's
+`backup_avatar_team_order_list`, `temp_avatar_guid_list` (trial guids) of 056's
 `AvatarDataNotify`. `choose_avatar_guid` is 056's `ChooseAvatar`, the born avatar, never the
 current one: official `setChooseAvatarGuid` is called only from `setBornAvatar`. `AvatarTeamAllDataNotify` is not sent at login: the same fields are in
 `AvatarDataNotify` (agent, in-game check).
@@ -350,9 +346,14 @@ pub fn set_force(world: &mut World, player: Entity, scene: SceneId, force: u32,
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct UnlockCount { pub points: u32, pub areas: u32 }
-/// Unlocks `scene`, every point of its point config and every area those points open; one
-/// notify of each kind. For 034's `unlockmap`.
+/// Unlocks `scene`, every point of its point config but the doors a quest owns, and every area
+/// those points open; one notify of each kind. For 034's `unlockmap`.
 pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> UnlockCount;
+/// Drops the unlock records of `points` (repeats count once), back to the config's lock, with
+/// one notify of the list; Ok counts the records dropped, Err names a point with no config or
+/// one the config opens. For 034's `lockpoint`.
+pub fn relock_points(world: &mut World, player: Entity, scene: SceneId, points: &[PointId])
+    -> Result<usize, PointId>;
 ```
 
 - `record_point` is called by 032 once world-scene checked the player is near the point
@@ -377,6 +378,30 @@ pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> UnlockCo
   and `SceneUnlocked`, `PointUnlocked` and `AreaUnlocked` for what changed, so a few thousand
   points cost two notifies. It also takes the points marked `forbidSimpleUnlock` (238 in scene 3
   on 7.2), which Starlight's default unlock skips, because the human asked for every waypoint.
+  It leaves out the doors a quest owns: a `DungeonEntry` with `dungeonIds` and no
+  `dungeonRandomList` that some step's begin, finish or fail exec `QUEST_EXEC_LOCK_POINT`s, or
+  whose every dungeon is a story one (`DungeonRow::is_story`: `DUNGEON_BIGWORLD_MIRROR` or a
+  type naming `PLOT` or `QUEST`) or the dungeon of some step's `QUEST_CONTENT_ENTER_DUNGEON`
+  finish cond. Resources' `QuestTables::locks_point` and `enters_dungeon` index both at load. On
+  7.2 that is 335 doors in 62 scenes, 221 of them in scene 3: the Fatui hideout's 113, 262 and
+  1862, the mirror doors such as 1307 (dungeon 1213, opened by 500103 and locked by 500119),
+  the `DUNGEON_SORUSH_PLOT`, `*_QUEST` and Golden Apple `DUNGEON_DREAMLAND` doors. A door that
+  also lists an open-world dungeon (`[PLOT, FIGHT]`) stays in. Official `unlockAllPointByGm`
+  unlocks all of them, and the 7.2 client then offers every story quest's domain at that door
+  (the human entered Eula's 1116 there out of order). Leaving one out only means it waits for
+  its quest: quest execs still open it through `unlock_point`, and a few (a mirror door and
+  Imaginarium Theater's rest door among them) stay open after their quest as official leaves
+  them.
+- `relock_points` is the console's repair for an account `unlockmap` already reached: it only
+  removes the points from `points`, so `is_point_unlocked` falls back to the config flag, and
+  sends their ids, each once, in `locked_point_list` so the client drops them before the next
+  login. Ok counts the unlock records it dropped, so a point never unlocked counts 0. It does
+  not add them to `locked_points`, as official `lockPoint` does: 262 has no quest
+  `UNLOCK_POINT` and no script unlock, so the client presumably shows it from Eula's running
+  `ENTER_DUNGEON` step (1012204), and whether a locked point would still show there is a client
+  question. Point 113 is opened by 37706 and locked for good by 2010151, so it belongs in the
+  repair unless 37706 is finished and 2010151 is not; once 2010151 is done no step enters 1009
+  any more, so the config lock shows the same as official's permanent one.
 - Scene 3 (Teyvat) is unlocked on first login (agent; every other scene unlocks through quests).
 - Teleport (`SceneTransToPointReq`, `PersonalSceneJumpReq`) is 032's: it checks
   `is_point_unlocked` and pushes `TransferPlayer` with `TransferDest::Point`.
@@ -479,8 +504,8 @@ pub enum FirstPass { Yes, No }
 pub struct SettleRewards { pub first_pass: Vec<ItemCount> }
 
 pub fn check_enter(world: &World, player: Entity, dungeon: DungeonId) -> Result<(), Retcode>;
-// Not built: 071's co-op matching calls it.
-pub fn can_multi_enter(world: &World, player: Entity, dungeon: DungeonId) -> Result<(), Retcode>;
+/// Official `isCanMulEnter`; 071's matching and 050's candidate team answer `FAIL` on false.
+pub fn can_multi_enter(world: &World, player: Entity, dungeon: DungeonId) -> bool;
 pub fn settle(world: &mut World, player: Entity, dungeon: DungeonId, outcome: DungeonOutcome,
     mode: RunMode) -> SettleRewards;
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -517,8 +542,13 @@ pub fn roster_dungeons(data: &ResourcePack, roster_id: u32, now: UnixMillis, rul
 - `check_enter`: the row exists (`FAIL`); `limitLevel` against the player level
   (`DUNGEON_ENTER_LEVEL_LIMIT`); `passCond` conds through 054's `cond::eval`; a positive
   `dayEnterCount` not reached (`DUNGEON_ENTER_EXCEED_DAY_COUNT`); `enterCostItems` payable is the
-  seam's `check_cost`. `can_multi_enter` adds the co-op gates
-  (the row's `involveType` allows co-op) for 071.
+  seam's `check_cost`.
+- `can_multi_enter` (official `PlayerDungeonComp::isCanMulEnter`, a predicate, so callers pick
+  the retcode; official match and candidate team answer `FAIL`): false for an unknown dungeon;
+  true for `involveType` `INVOLVE_ONLY_MULTIPLE` or `INVOLVE_SINGLE_MULTIPLE`; for
+  `INVOLVE_DYNAMIC_MULTIPLE` true once the player passed it; false otherwise. 7.2 rows use only
+  `INVOLVE_ONLY_SINGLE` and `INVOLVE_SINGLE_MULTIPLE`. Unit tested; no in-game check of its own,
+  071's matched entry carries one.
 - `settle` (Success only gives rewards): first pass inserts into `passed` and grants
   `firstPassRewardPreviewID` through 017's `reward::items` with `DUNGEON_FIRST_PASS`; emits
   `DungeonFinished { dungeon_id, outcome, first_pass }`. Statue drops are 050 and the seam.
@@ -560,12 +590,10 @@ official keeps on the dungeon instance.
 message TeamCompBin {
   map<uint32, TeamPresetBin> presets = 1;
   uint32 current = 2;  repeated uint32 backup_order = 3;
-  TeamPresetBin mp = 4;  repeated OverrideBin overrides = 5;
+  TeamPresetBin mp = 4;
   repeated uint32 lock_main_quests = 6;
 }
 message TeamPresetBin { repeated fixed64 avatars = 1; string name = 2; fixed64 last_current = 3; }
-message OverrideBin { uint32 kind = 1; uint32 id = 2; repeated fixed64 avatars = 3;
-  fixed64 current = 4; }
 message SceneProgressCompBin {
   map<uint32, ScenePointsBin> scenes = 1;  repeated uint32 map_areas = 2;
   repeated MapMarkBin marks = 3;
@@ -583,8 +611,7 @@ message DungeonRecordsCompBin {
 
 Official placement differs: points live per scene in the host-owned `SceneBin` inside `WorldBin`.
 Here they belong to the player, since the human chose player-side progression and the guest's
-points must survive visiting a host (agent). Overrides are saved so a relog mid-quest keeps the
-trial team; 058 pops stale ones on `Login`. A guid in a preset that no longer resolves is dropped
+points must survive visiting a host (agent). A guid in a preset that no longer resolves is dropped
 on `Spawned` with a `warn!`. New fields get their lines in the crate's lock file (007, 010).
 
 ## Events and intents
@@ -654,10 +681,8 @@ Rows for 017, named in the 7.2 dump unless marked:
   `the_selected_backup_team_cannot_be_deleted`, `a_team_name_over_sixteen_chars_is_refused`.
 - `team/active.rs`: `editing_the_selected_team_rewrites_active_team`,
   `editing_another_team_leaves_active_team_unchanged`,
-  `an_override_wins_over_the_co_op_team_and_the_preset`,
-  `popping_an_override_restores_the_mode_below`, `the_co_op_team_applies_only_with_two_players`,
+  `the_co_op_team_applies_only_with_two_players`,
   `switching_to_the_current_avatar_is_refused`, `switching_updates_the_preset_last_current`,
-  `removing_a_trial_avatar_empties_and_pops_its_override`,
   `an_equal_active_team_is_not_rewritten`, `current_avatar_is_the_guid_of_the_active_current`,
   `the_avatar_data_notify_carries_every_team_and_the_current_avatar`,
   `the_preset_last_current_is_the_active_current`,
@@ -679,7 +704,11 @@ Rows for 017, named in the 7.2 dump unless marked:
   `a_point_with_an_area_unlocks_the_area`, `get_scene_point_uses_the_belong_uid_records`,
   `a_locked_point_is_not_unlocked_until_unlock_point`, `lock_scene_emits_scene_locked`,
   `set_force_twice_with_one_state_emits_once`, `unhide_points_mirror_unlocked_points`,
-  `unlock_all_includes_forbid_simple_unlock_points`, `unlock_all_sends_points_before_areas`.
+  `unlock_all_includes_forbid_simple_unlock_points`, `unlock_all_sends_points_before_areas`,
+  `unlock_all_leaves_a_door_listing_only_plot_dungeons_to_its_quest`,
+  `a_quest_door_is_one_a_step_locks_or_whose_every_dungeon_is_story_or_a_step_goal`,
+  `relock_points_counts_the_dropped_unlocks_and_announces_each_point_once`,
+  `relock_points_changes_nothing_for_an_unknown_point_or_one_open_from_the_start`.
 - `scene_progress/map_area.rs`: `open_all_opens_every_row_with_one_notify`.
 - `scene_progress/marks.rs`: `a_mark_name_over_one_hundred_chars_is_refused`,
   `the_three_hundred_fifty_first_mark_is_refused`,
@@ -766,10 +795,15 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 - [ ] 017 rows for map area and the constants above.
 - [x] `team/facts.rs`: `WorldFacts` and `FieldAvatars` are built; hand 032 the fact writer
   contract for both.
-- [ ] `team/presets.rs`: tests, then presets, `init_first_team`, rename and backups; at M4 the
-  custom team requests and `CustomTeamListNotify` once their messages are in base.
+- [x] `team/presets.rs`: tests, then presets, `init_first_team`, rename and backups; at M4 the
+  custom team requests and `CustomTeamListNotify` once their messages are in base. Built:
+  `crates/open-shen-player-core/src/team/presets.rs` and `team/mod.rs`; 7.2 has no custom team
+  messages, its custom teams are the backup teams (11-19).
 - [x] `team/active.rs`: tests, then mode resolution and the co-op team.
-- [ ] `team/active.rs`: overrides; hand 032 `check_choose` and `choose`.
+- [x] `team/active.rs`: overrides; hand 032 `check_choose` and `choose`. Built as `TeamMode` in
+  `crates/open-shen-player-core/src/team/active.rs` (specified, quest lock, co-op, preset) with
+  trial avatars appended, not an override stack (11-20); `src/open-shen-game/src/seam/team.rs` calls
+  `choose_team`.
 - [x] `team/resonance.rs`: pure tests, then `rebuild` (needs 056's `talent_cfg`).
 - [x] `team/lock.rs`, `team/counters.rs`: tests, then code.
 - [ ] Insert `TeamCounterAvatars::from_tables` in `init_world`.
@@ -783,7 +817,7 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
   `DungeonSerialConfigData` rows and `DungeonRow::serial_id`.
 - [ ] `dungeon_records/`: 048 calls the weekly boss predicate and cost once its boss chest is
   built.
-- [ ] `dungeon_records/`: `can_multi_enter` for 071.
+- [x] `dungeon_records/mod.rs`: `can_multi_enter` for 071.
 - [x] `scene_progress/chains.rs`: tests, then gadget chain levels for 053's chain bindings.
 - [ ] Gadget chains: 069's `SET_GADGET_CHAIN_LEVEL` offering action and 055's
   `ADD_GADGET_CHAIN_LEVEL` item effect call `set_chain_level`.
@@ -793,6 +827,11 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 - [ ] Gadget chains: send `SceneOwnerGadgetChainLevelNotify` to a guest entering the world, once
   its 7.2 cmd id and fields are recovered from the client binary.
 - [ ] Persist entries with golden tests; record the in-game items; run the full gate.
+- [x] `scene_progress/mod.rs`: `unlock_all` leaves plot doors out; `relock_points` for 034's
+  `lockpoint`.
+- [x] `scene_progress/mod.rs`: `unlock_all` leaves every quest door out (a step locks it, or each
+  dungeon is a story one or a step's `ENTER_DUNGEON` goal); `relock_points` dedupes and counts
+  the records it drops.
 
 ## Open questions
 
@@ -1191,3 +1230,42 @@ None.
   preset after an empty one.
 - [11-22-2026] (04:36:32) `specified::set_scene_team` built as designed above; its test seen
   failing on `todo!()` first.
+- [11-22-2026] (11:11:42) Task boxes synced with main: `team/presets.rs` and the `team/active.rs`
+  overrides ticked (`crates/open-shen-player-core/src/team/{presets,active}.rs`). Left open: the
+  017 task, since `MapAreaRow` is built (`crates/open-shen-resources/src/excel/scene.rs`) but
+  nothing reads `CONST_VALUE_INIT_TEAM_AVATAR`;
+  `TeamCounterAvatars::from_tables` is still never inserted; 048 does not call the weekly boss
+  predicate; `can_multi_enter` is not built; the gadget chain consumers (only 053's `fns/chain.rs`
+  calls `set_chain_level`); the persist and full gate task. Docs only.
+- [11-22-2026] (17:42:19) On `feat/player-core-team-override-stack`, for 062's settle pop: not
+  built, since official 3.4 has no team override stack. Mist trial and team chain hand their
+  mirrors to `Player::initEnterSceneAvatar` as the dungeon's enter list, the rogue calls
+  `setSceneTeamAndAddToScene`, and settle only deletes the informal avatars
+  (`delInformalAvatarOrSnapshotBatch`). Here that is `specified::set_scene_team` and
+  `mirror::remove_kind`, both built. The design above drops `Override`, `OverrideSource`,
+  `push_override`, `pop_override`, `Teams.overrides`, `OverrideBin` and the three override tests,
+  and gives `TeamMode` and the mode order as built. A kind that fields mirrors must first make
+  `write_active` resolve them, as it resolves trial avatars; nothing fields one yet. Docs only.
+- [11-22-2026] (19:27:38) `dungeon_records::can_multi_enter` built on
+  `feat/player-core-can-multi-enter` as official `isCanMulEnter`: a predicate, not the sketch's
+  `Result`, since official callers pick the retcode (`FAIL` in matching and the candidate team).
+  Tests on fixture rows of each involve type and a dynamic one before and after its pass.
+- [11-22-2026] (19:58:06) `unlock_all` leaves out plot doors (every listed dungeon
+  `DUNGEON_PLOT`, no random list), and `relock_points` drops unlock records for 034's new
+  `lockpoint`, on `fix/world-dungeon-plot-entry-visibility`. The human saw three F options at
+  the Fatui hideout door after `unlockmap`: scene 3 points 113 (1009, Chasing Shadows), 262 (1116,
+  Eula's story quest) and 1862 (1302, For a Reunion Without Tears), all `DungeonEntry` with
+  `forbidSimpleUnlock`. Official 3.4 `unlockAllPointByGm` would unlock them too: its
+  `isPointCanBeUnlocked` holds back only a `not_explored_set` entry, which takes only the
+  `DungeonEntryExcelConfigData` types 1 to 6, and 113 is `NORMAL` while 262 and 1862 have no row.
+  Which title reads "Continue infiltrating" is in the 7.2 client's text table, not recovered.
+  Tests seen failing on `todo!()` stubs, then passing; full gate green; in-game check added
+  unticked on the scene progress index, not run.
+- [11-22-2026] (21:45:00) Review fixes on `fix/player-core-plot-door-review`: `unlock_all` now
+  leaves out every door a quest owns (a step `LOCK_POINT`s it, or each dungeon is a story type or
+  a step's `ENTER_DUNGEON` goal; 335 doors on 7.2, up from 204 plot-only ones), over resources'
+  new `QuestTables::locks_point`, `enters_dungeon` and `DungeonRow::is_story`; `relock_points`
+  lists each point once and returns the count of records it dropped. The 113 repair rule and a
+  mirror door check are on the indexes. New tests seen failing on `todo!()` stubs, then passing;
+  fmt and clippy green; workspace tests green but `the_real_pack_vision_rows_match_the_seed` (the
+  real pack's vision overlay, untouched here). In-game checks unticked, not run.

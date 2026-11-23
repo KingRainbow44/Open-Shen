@@ -48,7 +48,7 @@ origin (`038_COMPOSE_DEPLOY`), the all-in-one merge of the two routers (`022_SER
   `SdkConfig`.
 - `011_TRANSPORT_BROKER`: `Broker::request`, `Rpc::to`, `Scope::Region`, the catalogue line
   `R.dbgate.gacha.list`.
-- `029_DBGATE` and `063_FEATURE_GACHA`: `ListGachaRecordsReq { uid, gacha_type, page, size,
+- `029_DBGATE` and `063_FEATURE_GACHA`: `ListGachaRecordsReq { uid, gacha_types, page, size,
   since_ms }`, `ListGachaRecordsRsp { retcode, records, more }`, `GachaRecordData { gacha_type,
   seq, schedule_id, item_id, at_ms }`; dbgate clamps `size` to 20.
 - `004_CRYPTO`: `RsaKeys::load`, `RsaKeys::server_public`, `PasswordKey::public`; the patch
@@ -56,10 +56,11 @@ origin (`038_COMPOSE_DEPLOY`), the all-in-one merge of the two routers (`022_SER
   and the server key with `rsa`'s `EncodePublicKey::to_public_key_pem`.
 - `077_CLIENT`: the patch config request and the JSON it parses (below).
 - `016_RESOURCES_READER` and `017_RESOURCES_TABLES`: `ResourcePack::load`, `ResourcesConfig`,
-  `Area::{Names, Avatar, Weapon, Gacha}`, `NameIndex`, `NameKind`, `Lang`, `AvatarRow.quality_type`
-  and the `Server/Gacha*` overlay rows; 017 also needs an id-to-name lookup on `NameIndex`
-  (`name(kind, lang, id) -> Option<&str>`). `WeaponRow.rank_level` (`rankLevel`) this plan adds
-  to 017 itself, under 017's rule that each plan adds the rows it needs.
+  `Area::{Names, Avatar, Weapon, Item, Gacha, Shop}`, `NameIndex`, `NameKind`, `Lang`,
+  `AvatarRow.quality_type`, `MaterialRow.material_type` and the `Server/Gacha*` overlay rows; 017
+  also needs an id-to-name lookup on `NameIndex` (`name(kind, lang, id) -> Option<&str>`).
+  `WeaponRow.rank_level` and `MaterialRow.rank_level` (`rankLevel`) this plan adds to 017
+  itself, under 017's rule that each plan adds the rows it needs.
 - `022_SERVER_FACADE`: `HttpService`, `serve_http`, `start`, `run`.
 - `003_TYPES` (assumed): `AccountId`.
 - Crates, checked on crates.io 2026-11-16: `axum` 0.8.9 (default features: `json`, `query`,
@@ -124,7 +125,9 @@ src/open-shen-sdk/src/http/
   patch.rs        patch config for the client patch (077)
   geoip.rs        GeoIp, is_local
   announce.rs     Announcements, AnnouncementEntry, board and content bodies, asset route
-  gacha.rs        wish history and details pages, history_since, ItemLabel, page_lang
+  gacha.rs        wish history page, history_since, its tabs and rows, page_override
+  gacha_details.rs  wish details page
+  gacha_items.rs  ItemLabel, item_label, page_lang, the name cell both pages share
   stubs.rs        Stub table, StubSet (compiled-in bodies or the override directory)
   register.rs     023
   turnstile.rs    023
@@ -555,8 +558,8 @@ committed set (077). Changing the server's keys needs no patch rebuild.
 The banner's `gacha_record_url` (063's overlay, `{schedule}` and `{type}` substituted) points at
 `{base}/gacha/record`; the client opens it in its web view with `authkey`, `authkey_ver`,
 `sign_type`, `lang` and the banner's gacha type appended. The page reads `authkey`, `gacha_type`
-and `page` (default 1) and ignores the rest. A wish-2 `gacha_type` (400) asks dbgate for 301,
-under which 063 stores both character event banners' records.
+(`init_type` too, the name official gacha log links carry), `page` (default 1) and `lang`, and
+ignores the rest.
 
 ```toml
 [sdk]
@@ -568,50 +571,81 @@ pack_path = "/srv/open-shen/pack/7.2.0"   # optional; a pack directory or a .zip
 /// `since_ms` for `ListGachaRecordsReq`: `now - days * 86_400_000`, or 0 (no bound) when days is 0.
 pub(crate) fn history_since(now: UnixMillis, days: u32) -> u64;
 
-/// What a page shows for one item; both `None` without a pack.
-pub(crate) struct ItemLabel { pub id: ItemId, pub name: Option<String>, pub rarity: Option<u8> }
-pub(crate) fn item_label(pack: Option<&ResourcePack>, id: ItemId, lang: Lang) -> ItemLabel;
-/// The client's `lang` query (`en-us`, `zh-cn`, `ja-jp`, ...) as a text map language, else `En`.
+/// The page's tabs in official order; a wish-2 or unknown type opens Character Event Wish.
+pub(crate) const TABS: [GachaType; 4] = [ActivityAvatar, ActivityWeapon, Standard, Newbie];
+pub(crate) fn tab_of(gacha_type: u32) -> GachaType;
+/// The record types a tab lists: 301 and 400 for Character Event Wish, else the tab's own.
+pub(crate) fn listed_types(tab: GachaType) -> Vec<u32>;
+/// The official tab and wish type names; "" for a type no 3.4 banner used.
+pub(crate) fn wish_type_name(gacha_type: GachaType) -> &'static str;
+
+// gacha_items.rs
+pub(crate) enum ItemKind { Character, Weapon }
+/// What a page shows for one item; `name`, `rarity` and `kind` are `None` without a pack.
+pub(crate) struct ItemLabel<'p> { pub id: ItemId, pub name: Option<&'p str>,
+    pub rarity: Option<u8>, pub kind: Option<ItemKind> }
+pub(crate) fn item_label(pack: Option<&ResourcePack>, id: ItemId, lang: Lang) -> ItemLabel<'_>;
+/// The client's `lang` query (`en`, `en-us`, `zh-cn`, `ja-jp`, ...) as a text map language,
+/// else `En`.
 pub(crate) fn page_lang(lang: &str) -> Lang;
+/// `<td class="rank-5">Venti (5-Star)</td>`, the name or the id, escaped.
+pub(crate) fn name_cell(label: &ItemLabel) -> String;
 ```
 
 Names and rarity (human ruling): when `pack_path` is set, `start` loads
 `ResourcePack::load(&ResourcesConfig { path: pack_path }, &[Area::Names, Area::Avatar,
-Area::Weapon, Area::Gacha])` on `spawn_blocking` into `SdkState.pack: Option<Arc<ResourcePack>>`;
-a pack that does not load fails `start` like any other config error (agent). `Area::Avatar`
-reads the pack's path-hash index (`Index/PathHash.json`, 017: Avatar and Monster read it from M1,
-human), so sdk loads that index too and a pack without it fails `start`. `item_label` takes
-the name from 017's `NameIndex` (`NameKind::Avatar` for avatar ids, else `NameKind::Item`, in
-`page_lang(lang)`, then `En` when that language has no name) and the rarity from
-`AvatarRow.quality_type` (five for `QUALITY_ORANGE` and `QUALITY_ORANGE_SP`, four for
-`QUALITY_PURPLE`) or `WeaponRow.rank_level`. Unset, or an id the pack does not know, the page
-shows the item id and no rarity.
+Area::Weapon, Area::Item, Area::Gacha, Area::Shop])` once on `spawn_blocking`, shared as an
+`Arc<ResourcePack>` by both wish pages and the price tiers; a pack that does not load fails
+`start` like any other config error (agent). `Area::Avatar` reads the pack's path-hash index
+(`Index/PathHash.json`, 017: Avatar and Monster read it from M1, human), so sdk loads that index
+too and a pack without it fails `start`. `item_label` reads the item's tables in turn: an avatar
+id is a Character named under `NameKind::Avatar`, five-star for `QUALITY_ORANGE` and
+`QUALITY_ORANGE_SP`, four-star for `QUALITY_PURPLE`; a weapon is a Weapon with its
+`rank_level`; a material is named under `NameKind::Item` with its `rank_level`, and is a
+Character when it is a `MATERIAL_AVATAR` card (063 records an avatar pull as the id the client was
+sent, which official sends as the avatar's card). Each name is in `page_lang(lang)`, then `En`
+when that language has none. Unset, or an id the pack does not know, the page shows the item id
+and no rarity.
 
 1. `Accounts::verify_authkey(authkey, now)` (023) gives `AuthkeyOwner { uid, region, .. }`. A
    missing, expired or unknown authkey renders the page with "Your session expired, reopen the
    history from the wish menu." and asks dbgate nothing.
 2. `R.dbgate.gacha.list` through `Rpc::to(Scope::Region(owner.region))`:
-   `ListGachaRecordsReq { uid, gacha_type, page, size: 20, since_ms: history_since(now,
-   gacha_history_days) }`. The default 180 days is the six months the official page shows.
+   `ListGachaRecordsReq { uid, gacha_types: listed_types(tab_of(gacha_type)), page, size: 20,
+   since_ms: history_since(now, gacha_history_days) }`. The default 180 days is the six months
+   the official page shows.
 3. The answer renders the compiled-in `static/gacha_record.html` (replaceable in `static_dir`
-   like a stub body): one row per record, newest first, with the time in UTC, the item's
-   `item_label` (name and rarity, or the id), the banner schedule id, and previous and next links
-   (next only while `more`).
+   like a stub body): the tabs (each a link to its first page, the open one marked), then one row
+   per record, newest first, with the official page's columns: item type (Character or Weapon),
+   item name (`name_cell`: the name coloured by rarity with "(4-Star)" or "(5-Star)", or the id),
+   wish type (`wish_type_name` of the record's own type, so a wish-2 pull reads "Character Event
+   Wish-2") and the time in UTC; then previous and next links (next only while `more`). Links
+   carry the authkey, the tab and the client's `lang` when it is a plain language code.
 
 A broker failure (`NoResponders`, `Timeout`) renders "The history is unavailable, try again
 later." with HTTP 503 and logs `warn!` with the region. The page never shows a uid other than the
-authkey's.
+authkey's. Labels are English; only item names follow `lang` (agent: the official page's other
+languages are web texts no pack holds).
 
-### Wish details (`gacha.rs`)
+### Wish details (`gacha_details.rs`)
 
 The banner's `gacha_prob_url` (063's overlay `probUrl`) points at `{base}/gacha/details`; the
 client appends the same query as for the history page. The page renders the compiled-in
-`static/gacha_details.html` (replaceable in `static_dir`) from the banner's `Server/GachaBanner`
-row and the `Server/GachaPool` and `Server/GachaProbRule` rows it names, all from the pack at
-`pack_path`: the up items and their rates, then every pool item grouped by rarity, each item
-shown through `item_label`. It needs no authkey and asks the broker nothing; a missing authkey
-is ignored. Without a pack it renders "Wish details are unavailable on this server." with HTTP
-200. Which banner row a request names is open question 1; the rest does not depend on it.
+`static/gacha_details.html` (replaceable in `static_dir`, placeholders `{{message}}`,
+`{{rates}}` and `{{items}}`) from the banner's `Server/GachaBanner` row and the `Server/GachaPool`
+and `Server/GachaProbRule` rows it names, all from the pack at `pack_path`:
+
+- rates, one row per rarity of the prob rule in its order: the rarity, its base probability
+  (`base` in ten-thousandths as a percentage with three decimals, `75` as `0.750%`), the banner's
+  promotional items of that rarity by name and their share (`prob`, `5000` as `50.000%`);
+- items, one table per rarity (five, four, three stars, by the pool row's item type), each pool
+  item in pool order with its item type and `name_cell`.
+
+`banner` is read up to its first non-digit, in case the client appends its query with another
+`?`. It needs no authkey and asks the broker nothing; a missing authkey is ignored. Without a pack
+it renders "Wish details are unavailable on this server." with HTTP 200; a banner id the pack
+does not hold, or one whose prob rule is missing, renders "This wish is not available." with HTTP
+404 (agent).
 
 ### Static stubs (`stubs.rs`)
 
@@ -876,10 +910,19 @@ listener (`src/open-shen/src/all_in_one/edge.rs`,
   `the_page_asks_the_authkey_regions_dbgate_with_the_uid_and_since` (fake dbgate on the
   in-process broker), `a_missing_dbgate_answers_503`. Planned, not built:
   `item_label_without_a_pack_is_the_id_only`, `item_label_names_an_avatar_and_its_rarity`,
-  `item_label_names_a_weapon_by_its_rank_level`, `item_label_falls_back_to_english_names`,
+  `item_label_names_a_weapon_by_its_rank_level`,
+  `item_label_names_an_avatar_card_as_a_character`, `item_label_falls_back_to_english_names`,
   `an_unknown_item_id_keeps_the_id`, `page_lang_maps_the_client_codes_and_defaults_to_english`,
+  `the_name_cell_escapes_the_name_and_shows_the_stars`,
+  `a_wish_2_or_unknown_type_opens_the_character_event_tab`,
+  `the_character_event_tab_lists_both_character_event_types`,
+  `rows_name_the_item_its_type_and_the_records_own_wish_type`,
+  `the_page_renders_tabs_with_the_open_one_marked`,
   `the_details_page_lists_up_items_and_the_pool_by_rarity`,
-  `the_details_page_without_a_pack_says_unavailable`.
+  `the_details_page_without_a_pack_says_unavailable`,
+  `an_unknown_banner_renders_not_available`, `a_banner_query_with_a_second_question_mark_reads_its_digits`,
+  `percent_shows_ten_thousandths_with_three_decimals`; built before them:
+  `a_wish_2_history_asks_for_the_character_event_records` (now both types).
 
 In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/http/mod.rs` and the handler
 files:
@@ -907,8 +950,8 @@ files:
 - [ ] **In-game:** log in with a banned account; the client shows a dialog with the ban reason and
   stays on the login screen.
 - [ ] **In-game:** make a few pulls, then open the history from the wish menu; the web view lists
-  them with time, item name and rarity, newest first. Record the exact query the client appended
-  from the debug log.
+  them with time, item type, item name and rarity, newest first, avatars by name. Record the exact
+  query the client appended from the debug log.
 - [ ] **In-game:** open a banner's details from the wish menu; the web view lists the up items,
   their rates and the pool by rarity, with names. Record the query the client appended.
 - [ ] **In-game:** start the patched client against a server whose `crypto.keys_dir` holds a key
@@ -967,10 +1010,12 @@ files:
 - [x] Wire the history page: `[sdk] gacha_history_days` in 023's `SdkConfig`, the broker handed to
   the router, `HistoryPage::router` merged beside `http::router` in `lib.rs`'s `start` (agent:
   `SdkState` stays broker-free) and the `static_dir` override of `gacha_record.html`.
-- [ ] `WeaponRow.rank_level` in 017 under its rule, tests first.
-- [ ] `item_label`, `page_lang` and the `pack_path` load in `start`, tests first (after
+- [x] `WeaponRow.rank_level` in 017 under its rule, tests first. Built:
+  `crates/open-shen-resources/src/excel/weapon.rs`, pinned in `tests/load.rs`.
+- [x] `item_label`, `page_lang` and the `pack_path` load in `start`, tests first (after
   `WeaponRow.rank_level` and 017's `NameIndex::name`); then `static/gacha_details.html` and the
-  details route.
+  details route. Built: `src/http/gacha_items.rs`, `src/http/gacha_details.rs`, `src/lib.rs`,
+  with `MaterialRow.rank_level` and the history page's tabs and columns.
 - [x] `lib.rs`: `start` building `HttpService` (router plus the sweep task from 023) and `run`.
 - [x] `price_tier.rs`, `[sdk] pack_path` and the `{{price_tiers}}` placeholder, tests first.
 - [ ] Record the in-game checks in `src/open-shen-sdk/INDEX.md`; run the endpoint sweep first and
@@ -1040,3 +1085,18 @@ files:
 - [11-21-2026] (10:35:24) `t_price` is now a one-element array: the 7.2 client's native sdk keeps
   `t_price[0]` and drops a tier whose `t_price` is an object, which had left every recharge product
   unpriced. The client asks for the tiers only after 064's `PlayerRechargeDataNotify`.
+- [11-22-2026] (11:05:53) Task boxes synced with main: `WeaponRow.rank_level` ticked
+  (`crates/open-shen-resources/src/excel/weapon.rs`). Left open: `item_label`, `page_lang`, the
+  `pack_path` load and `static/gacha_details.html` (not built, an M8 task with 063), and the
+  endpoint sweep and in-game runs. Docs only.
+- [11-22-2026] (22:44:30) Wish pages written (063's wish history task): `gacha_items.rs`
+  (`item_label` over avatars, weapons and materials, an avatar card read as a Character, since
+  063's records will carry cards; `page_lang`; `name_text` and `name_cell`), the history page's
+  official tabs and columns in `gacha.rs` (Character Event Wish asks for 301 and 400, the
+  official `init_type` query is read too), `gacha_details.rs` with `static/gacha_details.html`,
+  and the pack loaded once in `start` for both pages and the price tiers (`load_tiers` became
+  `pack_tiers`). 017 gains `MaterialRow.rank_level`. Agent picks: a details request for a banner
+  the pack lacks answers 404, links keep `lang` only when it is a plain code, labels are English.
+  Code written without a compile; the gate has not run, so the `item_label` task stays open.
+- [11-22-2026] (23:06:16) The wish pages pass the gate's clippy and the sdk tests; the
+  `item_label` task is ticked.

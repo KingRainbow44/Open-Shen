@@ -58,7 +58,8 @@ pub use death::{DieDrop, GadgetDieHooks, GadgetDied};
 pub use equip_parts::EquipPart;
 pub use error::{BlossomChestError, GadgetError, NoEnvAnimalRefresh, SpawnError, SubfieldError};
 pub use gadget::{
-    Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, TalkState, spawn_gadget,
+    Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, StatueClaims, TalkState,
+    spawn_gadget,
 };
 pub use gear::{Gear, GearSet, GearTicked, GearValue, gear_value, set_gear_value};
 pub use monster::alert::MonsterAlert;
@@ -160,6 +161,7 @@ fn init(world: &mut World, _: &WorldInit) {
         npc::scene_npc_info,
     ]);
     info_hooks.avatar_left.push(client::on_avatar_left);
+    info_hooks.movable.push(gadget::movable);
     let mut view_hooks = world.resource_mut::<ViewHooks>();
     view_hooks.entered.push(platform::on_entered_view);
     view_hooks.exited.push(platform::on_exited_view);

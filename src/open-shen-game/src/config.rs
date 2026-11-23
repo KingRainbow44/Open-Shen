@@ -82,6 +82,7 @@ pub struct GameSections {
 pub struct WorldSection {
     pub area_polygon_check: bool,
     pub strict_point_scene: bool,
+    pub strict_force_sync: bool,
     pub world_spawns: bool,
     pub speed_check: SpeedCheckSection,
     pub drop: DropSection,
@@ -444,7 +445,7 @@ impl Default for ExplorationSection {
 #[serde(default, deny_unknown_fields)]
 pub struct CoopSection {
     pub applying_window_ms: u64,
-    /// Stands in until the 7.2 client's apply prompt timeout is recovered.
+    /// The 7.2 client's apply prompt timeout, recovered at runtime.
     pub apply_ttl_ms: u64,
     pub enter_ttl_ms: u64,
 }
@@ -453,7 +454,7 @@ impl Default for CoopSection {
     fn default() -> Self {
         Self {
             applying_window_ms: 10_000,
-            apply_ttl_ms: 20_000,
+            apply_ttl_ms: 10_000,
             enter_ttl_ms: 60_000,
         }
     }
@@ -1217,7 +1218,7 @@ check_every_ms = 5000
     fn the_coop_section_defaults_to_the_official_windows() {
         let coop = load("").unwrap().game.coop;
         assert_eq!(coop.applying_window_ms, 10_000);
-        assert_eq!(coop.apply_ttl_ms, 20_000);
+        assert_eq!(coop.apply_ttl_ms, 10_000);
         assert_eq!(coop.enter_ttl_ms, 60_000);
         let coop = load("[game.coop]\napply_ttl_ms = 30000\n")
             .unwrap()

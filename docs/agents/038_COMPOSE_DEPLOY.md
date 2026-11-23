@@ -930,9 +930,9 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
 
 - [x] `resources/Dockerfile` and `Dockerfile.dockerignore`; build once locally and note the image
   size in progress notes.
-- [ ] `resources/open-shen.compose.toml`, `nats.conf`, `Caddyfile`, `deploy.env.example`,
+- [x] `resources/open-shen.compose.toml`, `nats.conf`, `Caddyfile`, `deploy.env.example`,
   `region.env.example`, the three key overrides, `dev-hub-override.yml`,
-  `registration-override.yml`.
+  `registration-override.yml`. Built: every file is in `resources/`.
 - [x] `src/open-shen/tests/deploy_files.rs` with the tests above, failing against empty files.
 - [x] `src/docker-compose.yml`, then `resources/dev-compose.yml`, until the tests pass and
   `docker compose config -q` is clean.
@@ -1145,3 +1145,8 @@ developer's group (Development), and `DEV_SETUP.md` gains outline item 6.
 - [11-21-2026] (10:17:37) From `fix/proto-v72-recovered-ids`: sdk reads `[sdk] pack_path` (the
   `listPriceTier` tiers, 024) and the all-in-one defaults it to `[resources] path`, so the dev
   stack's sdk pack mount noted at 21:33:46 is unblocked; no compose file changed with it.
+- [11-22-2026] (11:13:51) Task boxes synced with main: the compose files task ticked (each named
+  file is in `resources/`, with `deploy-keys-override.yml`, `dev-keys-override.yml` and
+  `region-keys-override.yml` as the three key overrides). Left open: `.github/workflows/image.yml`
+  exists with its actions pinned by SHA, but no pre-release has been tagged on a fork, which waits
+  for the end-of-codebase push. Docs only.
