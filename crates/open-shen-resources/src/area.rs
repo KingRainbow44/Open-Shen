@@ -74,6 +74,7 @@ use crate::excel::player::{
     PlayerLevelRow, ProfilePictureRow,
 };
 use crate::excel::region_search::{RegionSearchCondRow, RegionSearchRow};
+use crate::excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
 use crate::excel::reward::RewardRow;
 use crate::excel::routine::{RoutineDetailRow, RoutineTypeRow};
 use crate::excel::scene::{
@@ -188,6 +189,9 @@ const TRIAL_AVATAR_TEMPLATE_EXCEL: &str = "ExcelBinOutput/TrialAvatarTemplateExc
 const TRIAL_RELIQUARY_EXCEL: &str = "ExcelBinOutput/TrialReliquaryExcelConfigData.json";
 const FETTER_LEVEL_EXCEL: &str = "ExcelBinOutput/AvatarFettersLevelExcelConfigData.json";
 const FETTER_CARD_EXCEL: &str = "ExcelBinOutput/FetterCharacterCardExcelConfigData.json";
+const AVATAR_RENAME_EXCEL: &str = "ExcelBinOutput/AvatarRenameExcelConfigData.json";
+const AVATAR_INAPPROPRIATE_NAME_EXCEL: &str =
+    "ExcelBinOutput/AvatarInappropriateNameExcelConfigData.json";
 /// Official `FetterExcelConfigMgr` merges these five into one fetter list.
 const FETTER_EXCELS: [&str; 5] = [
     "ExcelBinOutput/FettersExcelConfigData.json",
@@ -394,6 +398,9 @@ pub struct AvatarTables {
     /// Keyed by avatar: its profile entries, voice lines, stories, poses and expressions.
     pub fetters: MultiTable<FetterRow>,
     pub expeditions: Table<ExpeditionRow>,
+    /// Both read optionally: a pack without them renames nobody.
+    pub renames: Table<AvatarRenameRow>,
+    pub inappropriate_names: Table<AvatarInappropriateNameRow>,
 }
 
 #[derive(Debug, Default)]
@@ -849,6 +856,8 @@ impl AvatarTables {
             fetter_cards: MultiTable::from_rows(FETTER_CARD_EXCEL, load.rows(FETTER_CARD_EXCEL)),
             fetters: MultiTable::from_rows(FETTER_EXCELS[0], fetters),
             expeditions: load.read_table(EXPEDITION_EXCEL),
+            renames: load.optional_table(AVATAR_RENAME_EXCEL),
+            inappropriate_names: load.optional_table(AVATAR_INAPPROPRIATE_NAME_EXCEL),
         };
         load.finish(tables)
     }
@@ -882,7 +891,16 @@ impl AvatarTables {
             self.fetter_cards.len(),
             self.fetters.len(),
             self.expeditions.len(),
+            self.renames.len(),
+            self.inappropriate_names.len(),
         ]
+    }
+
+    /// Official `isIpValidAvatarName`'s list: `name` is refused for that rename.
+    pub fn is_inappropriate_name(&self, rename_id: u32, name: &str) -> bool {
+        self.inappropriate_names.iter().any(|row| {
+            row.rename_ids.contains(&rename_id) && row.names.iter().any(|listed| listed == name)
+        })
     }
 
     /// Official `findTrialAvatarTemplateConfig`: the highest template level at or below `level`.
@@ -1792,6 +1810,29 @@ mod tests {
         assert_eq!(level(5), Some(1));
         assert_eq!(level(10), Some(10));
         assert_eq!(level(26), Some(20));
+    }
+
+    #[test]
+    fn an_inappropriate_name_is_refused_only_for_the_renames_it_lists() {
+        let tables = AvatarTables {
+            inappropriate_names: Table::from_rows(
+                "names",
+                parse(
+                    r#"[{"id": 1, "KELOEBMDMIL": [1, 3], "JLDGDNFODEF": ["Jester", "丑角"]},
+                        {"id": 2, "KELOEBMDMIL": [4], "JLDGDNFODEF": ["Doctor"]}]"#,
+                ),
+            )
+            .unwrap(),
+            ..AvatarTables::default()
+        };
+
+        assert!(tables.is_inappropriate_name(1, "Jester"));
+        assert!(tables.is_inappropriate_name(3, "丑角"));
+        assert!(tables.is_inappropriate_name(4, "Doctor"));
+        assert!(!tables.is_inappropriate_name(4, "Jester"));
+        assert!(!tables.is_inappropriate_name(1, "jester"));
+        assert!(!tables.is_inappropriate_name(2, "Jester"));
+        assert!(!tables.is_inappropriate_name(1, "Scaramouche"));
     }
 
     #[test]
