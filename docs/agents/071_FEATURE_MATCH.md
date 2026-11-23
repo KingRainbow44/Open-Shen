@@ -451,13 +451,18 @@ impl Intent for MoveToDraftPositions {}
 `DraftExec` is `Gallery`, `AutostartGallery` or `Activity`, read from the row's `exec` string (34
 values in 7.2; the row keeps the string) and `execSubType` (the six 7.2 autostart galleries are
 island party ones, so `Activity`). `players`, in both intents, is the host then the guests still
-in the world (agent: official walks its world's player map). The seam moves each player in turn
-to the next `transferConfig` position that resolves (official `findDraftPos`: a `points` entry of
-the group's script, by group id alone) in the host's current scene, with
+in the world (agent: official walks its world's player map, an unordered map, so its order is
+not reproducible). The seam moves each player in turn to the next `transferConfig` position that
+resolves (official `findDraftPos`: a `points` entry of the group's script, by group id alone) in
+the host's current scene: as official, it first sets the player's location there
+(`Scene::setPlayerLocation`, world-scene's `place_player`; a player in another scene is placed on
+arrival instead, since one location is kept per player), then jumps with
 `ENTER_REASON_DRAFT_TRANSFER`; a position that does not resolve or a refused jump passes to the
 next player, as official's index only advances on a jump. The points are server Lua
-(`079#server-group-block-and-scene-lua`). The seam executes `Gallery` and `AutostartGallery`
-through 051; every other value belongs
+(`079#server-group-block-and-scene-lua`). The seam executes `Gallery` through 051, as official
+`onDraftProgressFinish`: `initGallery` with every player of the host's scene, then
+`startGallery` of the row's `param` (051's `gallery::start`), a refusal logged. `AutostartGallery`
+(official's transfer awaiter) has no executor yet and is logged; every other value belongs
 to an activity, which is stub-only (human ruling), and is refused at the start as above. The guest
 replies (`DraftGuestReplyInviteReq`, `DraftGuestReplyTwiceConfirmReq`) carry no command id in the
 base protocol nor any 7.2 id, so `draft::guest_reply` is built and tested but not registered; until
@@ -540,16 +545,17 @@ fn match_event(notify: MatchResultNotify) -> Option<(Uid, MatchEvent)>;
   `TransferReason::DraftTransfer`.
 - Login burst: `ScenePlayInfoListNotify` at `RANK_SCENE_PLAY` (4200, official
   `PlayerScenePlayComp`'s construction index 42), from `play.rs`: official `notifyAllData` sends
-  it even empty and lists the activated and open plays with `is_open` for an open one; a record
-  here has no activated phase, so each record not `closed` is listed open (agent).
+  it even empty and lists the activated and open plays, `fillScenePlayInfo`'s `is_open` set only
+  for an open one. A record not `closed` is listed when its saved `phase` is activated or open
+  (`PlayPhase`, official `ScenePlayPhase` codes in declared order, none 0 to closed 3).
 
 Not built, as official 3.4 does not: moving matched players into the dungeon. Official
 `onHostUnitMatchSucc` only turns the host's world multiplayer (with a jump in place), the agreed
 guest transfers into it (033), and the players enter through 050's candidate team at the entrance,
 which the host opens; that invite ends the host's match (`on_team_started`). Only the offered
 single player gets `PlayerMatchSuccNotify` and confirms; a host sees the matching banner. Not
-built for want of their owners in the game: the `StartMatchedPlay` and `RunDraftExec` executors
-(051, 062), so a lone owner's gallery draft is answered and then nothing starts.
+built for want of their owners in the game: the `StartMatchedPlay` executor and `RunDraftExec`'s
+`AutostartGallery` (051, 062). A `Gallery` draft starts its gallery (`seam/draft.rs`).
 
 Tests in `multi/matching.rs`: `a_start_becomes_a_unit_of_its_target_with_the_host_first`,
 `each_target_maps_to_its_match_kind_and_id`, `every_remove_reason_maps_to_its_bin`,
@@ -780,8 +786,11 @@ In-game checks (need 037, 033 and 050):
 - [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
 - [x] Game glue: register the plugin, the `MatchFacts` writer, the match intent executors over
   `ServerCalls`, the `match.result` subscription and the member and candidate team routes.
-- [ ] Executors for `StartMatchedPlay` and `RunDraftExec`, with 051 and 062 in the game; a card
-  game start through 074's `check_can_match` and deck.
+- [ ] Executors for `StartMatchedPlay` and `RunDraftExec`'s `AutostartGallery`, with 051 and 062
+  in the game; a card game start through 074's `check_can_match` and deck.
+- [x] Integration O review fixes: `RunDraftExec`'s `Gallery` exec starts the gallery, the draft
+  move sets the location before the jump, the login scene play list follows the saved phase, and
+  the burst rank test compares the crate's constant with the game table.
 
 ## Open questions
 
@@ -854,3 +863,14 @@ None.
   a lone owner's start, as official `transferPlayerToDraftPos`; `RunDraftExec` no longer carries
   the positions. Tests seen failing first; the gate passed (fmt, workspace clippy, the touched
   crates' tests). In-game checks recorded, not run; the invite path waits on the guest replies.
+- [11-23-2026] (10:07:25) Integration O review fixes on `fix/game-integration-o-review`: the game
+  seam executes `RunDraftExec` for a `Gallery` exec (official `onDraftProgressFinish`'s
+  `initGallery` and `startGallery` on the host's scene), and the draft move places each player of
+  the host's scene at its draft point before the jump, as official `setPlayerLocation`. The login
+  `ScenePlayInfoListNotify` lists activated and open records by phase, `is_open` for open only, as
+  official `notifyAllData` and `fillScenePlayInfo` (no drop limit field: official's fill has none).
+  The burst rank test builds its line from the crate's constant. The draft move order stays host
+  first: official iterates an unordered map. New test:
+  `the_login_list_holds_the_activated_and_open_scene_plays_open_only_when_open`. Each seen failing
+  against the old behaviour first; gate: fmt, workspace clippy with `-D warnings` and workspace
+  tests pass. In-game checks recorded, not run.

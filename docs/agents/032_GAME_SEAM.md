@@ -495,7 +495,10 @@ Each item: intent, who pushes it, what the executor calls.
   comes back as 052's `HomeLevelChanged`, routed above.
 - `SetWorldMpMode { host }`, `PreApproveGuests`, `JoinHostWorld` (071): executed by 033.
 - `StartMatchedPlay` (071): answers the members with `PlayerMatchStopNotify {
-  MATCH_REASON_FAILED }` until 051 and 062 provide the plays; `RunDraftExec` (071) the same way.
+  MATCH_REASON_FAILED }` until 051 and 062 provide the plays.
+- `RunDraftExec` (071): `seam/draft.rs`, with world-play, starts a `Gallery` exec's gallery through
+  051's `gallery::start` on the host's scene, as official `onDraftProgressFinish`; other execs
+  are logged and dropped.
 - `SubmitAudit { uid, kind, content, auto_pass_at }` (054): from a `defer`, an HTTP or HTTPS
   `POST` (official `is_ssl` allows either) of the JSON body 054 defines to `[game.audit] url`
   with `[game.audit] timeout_ms`, through `RuntimeEnv::http`, which follows no redirect, off the
@@ -2088,3 +2091,6 @@ None.
   instead of the quest `unlock`, so a member's co-op team from before the entry fields again
   (official's dungeon scene team never replaces the world's). In-game check on the seam index,
   unticked.
+- [11-23-2026] (10:07:25) On `fix/game-integration-o-review`: `seam/draft.rs` executes 071's
+  `RunDraftExec` for a `Gallery` exec (051's `gallery::start` on the host's scene), and its draft
+  move sets each player's location before the jump, as official `transferPlayerToDraftPos`.
