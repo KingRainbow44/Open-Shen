@@ -16,7 +16,7 @@ use crate::cooldown::{self, Cooldowns, UseOutcome};
 use crate::kind::WidgetKind;
 use crate::slot::{WidgetSlots, check_usable};
 use crate::state::WidgetState;
-use crate::{anchor, attach_group};
+use crate::{anchor, attach_group, report};
 
 /// What a successful use asks the world for; the seam runs it after `apply_use`.
 #[derive(Clone, Debug, PartialEq)]
@@ -282,6 +282,9 @@ fn check_use(
         let cd = world.get::<Cooldowns>(player).cloned().unwrap_or_default();
         cooldown::check(&cd, data.widget(), config.group, now)?;
     }
+    if kind == WidgetKind::ClientCollector && report::points(world, player, material) == 0 {
+        return Err(Retcode::WIDGET_CLIENT_COLLECTOR_NEED_POINTS);
+    }
 
     let attached = attach_group::is_attached(world, player, material);
     let effect = effect_of(kind, &config, param, attached)?;
@@ -391,7 +394,8 @@ pub fn effect_of(
             | WidgetKind::ToyCrystal
             | WidgetKind::QuickHitTree
             | WidgetKind::TakePhoto
-            | WidgetKind::LunchBox,
+            | WidgetKind::LunchBox
+            | WidgetKind::ClientCollector,
             _,
         ) => WidgetEffect::None,
         (WidgetKind::AddBuffToy, _) => WidgetEffect::AddAvatarBuff {
@@ -423,7 +427,6 @@ pub fn effect_of(
         (
             WidgetKind::GadgetCreator
             | WidgetKind::AbilityGroupGenerator
-            | WidgetKind::ClientCollector
             | WidgetKind::ScanCamera
             | WidgetKind::WeatherWizard
             | WidgetKind::Background
@@ -517,6 +520,9 @@ pub fn apply_use(world: &mut World, player: Entity, plan: WidgetUsePlan) -> Widg
     let mut state = entity.entry::<WidgetState>().or_default().into_mut();
     if kind == WidgetKind::Bonfire {
         state.last_bonfire_use = Some(now);
+    }
+    if kind == WidgetKind::ClientCollector {
+        report::spend(&mut state, material);
     }
     if let Some(at) = anchor {
         anchor::expire(&mut state, now);
@@ -1006,5 +1012,27 @@ mod tests {
         let checked = check(&harness, &quick(Some(camera)));
 
         assert_eq!(checked.err(), Some(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_collector_quick_use_spends_a_point_and_none_left_is_refused() {
+        let mut harness = Harness::new();
+        harness.give(COLLECTOR, 1);
+        harness.slot(COLLECTOR);
+        let empty = check(&harness, &quick(None)).err();
+        let mut entity = harness.world.entity_mut(harness.player);
+        let mut state = entity.entry::<WidgetState>().or_default().into_mut();
+        state.collectors.insert(COLLECTOR, 2);
+
+        let plan = check(&harness, &quick(None)).unwrap();
+        let effect = apply_use(&mut harness.world, harness.player, plan);
+        let data = report::collector_data(&harness.world, harness.player, COLLECTOR).unwrap();
+
+        assert_eq!(empty, Some(Retcode::WIDGET_CLIENT_COLLECTOR_NEED_POINTS));
+        assert_eq!(effect, WidgetEffect::None);
+        assert_eq!((data.curr_points, data.max_points), (1, 5));
+        let started = harness.sent_of::<WidgetCoolDownNotify>();
+        assert_eq!(started[0].group_cool_down_data_list[0].id, 9);
+        assert_eq!(harness.count(COLLECTOR), 1);
     }
 }
