@@ -439,6 +439,7 @@ mod tests {
             trans_no: live_trans_no(harness),
             result,
             time_cost_s: 1,
+            left_time_s: 0,
             uids: vec![OWNER],
         }
     }

@@ -656,8 +656,13 @@ and info hooks, and the moderation callout.
 - `watcher.rs`: Routes into player-watcher's `feed`: a finished quest or parent quest, a monster
   death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it, a
   scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
-  monster's creature describe id, and with world-play a `GallerySettled` on `TimeUp` as
-  `GalleryTimeUp` for a gallery player still in the gallery's scene.
+  monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id)
+  and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner, and with
+  world-play a `GallerySettled` on `TimeUp` as `GalleryTimeUp` for a gallery player still in the
+  gallery's scene.
+  - [ ] **In-game:** in co-op, the guest runs `tp -3815 336 -3096 3` in the host's world and
+    defeats monster 25100101 of group 133213151 within 30 seconds; the host's achievement 81120
+    completes and the guest's does not.
   - [ ] **In-game:** once 067 adds achievements, defeat monster 21011501 in co-op; achievement
     82055 (`BATTLE_FOR_MONSTER_DIE_OR`) progresses for both players.
   - [ ] **In-game:** once 067 adds achievements, kill one of monsters 26040101 to 26040104,

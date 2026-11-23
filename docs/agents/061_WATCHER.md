@@ -910,6 +910,9 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   its count in the achievements menu, then relog; it shows the same count.
 - [ ] **In-game:** for each recovered type, make progress on one goal that uses it (named in its
   catalog note); the goal's counter moves as the client shows it.
+- [ ] **In-game:** the M5 world and equipment kinds (`table/equip.rs`, `table/scene.rs` and the
+  game's `seam/watcher.rs` entries): achievements 80017, 80027, 80030, 80061 and 81120 and
+  handbook rows 60010 and 62029, each with its commands there.
 
 ## References
 
@@ -941,6 +944,9 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [ ] Handler groups in usage order, each transcribed from its 3.4 classes test-first: quest,
   items and scene built for the types whose events are on main (Progress lists the rest); combat
   and dungeon wait on their events.
+  - [x] M5: `UNLOCK_AREA`, `OPEN_WORLD_CHEST`, the weapon and artifact level kinds with their
+    upgrade counters, `SPECIFIED_WEAPON_AWAKEN` and the three challenge kinds;
+    `WORLD_GATHER` and the `ANY_*_UPGRADE*` kinds stay out (Progress, 11-22).
 - [x] `client.rs`: tests, then `WatcherEventNotify`, the change and all-data notifies and the
   `COMBAT_CONFIG_COMMON` ability grant under `AbilitySource::Watcher`.
 - [x] `WatcherEventTypeNotify`: tests, then the handler.
@@ -954,7 +960,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   in-game item for each; list every type found ambiguous in this plan, with why.
 - [ ] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
 - [ ] 032 routes into `feed` for the quest, 060 and world rows of the catalog. The quest,
-  `MonsterDied`, `EnteredScene` and `AvatarDied` routes are built.
+  `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished` and `ChestOpened` routes are
+  built.
 - [x] M8 activity entries: `EXHIBITION_ACCUMULABLE_VALUE` (refreshable) and
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` as `Leaf` entries 062 reports, and
   `BOUNCE_CONJURING_FINISH_COUNT` as a `Server` entry on `WatcherEvent::GalleryTimeUp`, which 032
@@ -1174,3 +1181,65 @@ None.
   `fix/world-gadget-oculus-collect` as designed in the client section: the 3.4 type code, then
   every `Client` watcher of that type whose filled params equal `param_list`. Fixes the Anemoculus
   camera lock (global 8001, `WIND_CRYSTAL`). `WatcherEventStageNotify` stays unbuilt.
+- [11-22-2026] (19:35:36) Design on `feat/player-watcher-m5-triggers` for the M5 types whose events
+  reached main since 11-19, each official 3.4 (`player/watcher/watcher.cpp`). The param parser
+  (`rewriteAndCheckWatcherParam`) is not decompiled, so each slot is the param struct's field
+  order, read off the field offsets the decompiled checks use, and it matches every 7.2 row's
+  shape:
+  - `SPECIFIED_WEAPON_AWAKEN` (`SpecifiedWeaponAwakenWatcher`, `table/equip.rs`): p0 the weapon
+    id, p1 the awaken level (0-based, player-core's `Weapon::refinement`). `WeaponRefined`
+    counts one when the refined weapon is p0 at or past p1; the refresh counts one when any
+    weapon of p0 in the bag is at or past p1.
+  - `UNLOCK_AREA` (`UnlockAreaWatcher`, `table/scene.rs`): p0 lists areas. `AreaUnlocked` of a
+    listed area marks it in the watcher's vars (any scene, as official's event has no scene),
+    and progress is set to 1 once every listed area is marked; the refresh marks each listed
+    area player-core records unlocked in scene 3 (official `findMainWorldScene`).
+  - Upgrade counters (`counters.rs`, official `PlayerItemComp`'s `weapon_levelup_num_map_`,
+    `weapon_promote_levelup_num_map_` and `reliquary_levelup_num_map_`): `UpgradeCounters` on
+    the player, saved in `WatcherCompBin` (new fields; an old save loads with none). A weapon
+    level change from `a` to `b` adds one to each level in `a+1..=b` (only while `b` is at most
+    100, as official), a promotion from `a` to `b` to each in `a+1..=b` (at most 10), and an
+    artifact level change to each level in `a+1..=b` of its rank. Kept here, not in
+    player-core, since only watchers read them (agent pick); upgrades made before this build
+    were never counted.
+  - `WEAPON_UPGRADE` (p0 a level), `WEAPON_PROMOTE` (p0 a promote level),
+    `RELIQUARY_UPGRADE` (p0 a level, p1 the lowest rank, p2 trace back) and
+    `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (p0 a level, p1 the exact rank, p2 trace back)
+    (`table/equip.rs`): the event counts one when it crosses p0 (and the rank passes); the
+    refresh raises progress to the counter (the relic ones only with trace back, summing the
+    ranks from p1 up to the highest relic rank for `RELIQUARY_UPGRADE`). Trace back reads only
+    `1` as true (6 rows carry `2`; agent pick, official `strToNum<bool>`).
+    `SPECIFIED_WEAPON_UPGRADE` (p0 the weapon id, p1 a level): the event counts one for that
+    weapon crossing p1; the refresh counts one when any weapon of p0 in the bag is at p1.
+  - `FINISH_CHALLENGE` (`FinishChallengeWatcher`, official `DungeonChallengeSuccessEvent`): p0
+    `dungeon,group,challenge id`, p1 the scene, p2 the challenge index. A success counts when
+    the dungeon (non-zero p0[0]) or else the scene matches, the group matches, and the challenge
+    id (non-zero) or else the index matches. `FINISH_CHALLENGE_IN_DURATION` and
+    `FINISH_CHALLENGE_LEFT_TIME` (official `ChallengeFinishEvent`): p0 the group, p1 the challenge
+    id, p2 the index, p3 the most seconds taken or the fewest seconds left; a success of the
+    group within that time counts when the id (non-zero) or else the index matches.
+    `ChallengeFinished` (world-group) gains `left_time_s`, the value its script event already
+    carries (official `checkAndGetChallengeLeftTime`). The game seam feeds both events to the
+    world owner only (official `Group::getOwnerPlayer`), the dungeon id read off the challenge
+    scene's `DungeonScene`, none outside a dungeon.
+  - `OPEN_WORLD_CHEST` (`OpenWorldChestWatcher`, official `ChestOpenEvent`): p0 lists gadget
+    ids, p1 a city (0 any), p2 lists areas (empty any). A chest opened in a `SCENE_WORLD` scene
+    counts when its gadget is listed and its area and that area's city pass. The seam feeds the
+    world owner (official `Scene::getOwnPlayer`) the opener's scene, the gadget id and the area
+    of the gadget's group script entry (official `Gadget::getAreaId`, 0 outside a group); the
+    city is official `findAreaCityId` of that area.
+  - Not built: `WORLD_GATHER` (its 9 rows name `302001005` and the like, no group of the pack
+    and no gather point type, so which of the param's two sets p0 fills is unknown),
+    `ANY_WEAPON_UPGRADE_NUM`, `ANY_RELIQUARY_UPGRADE` and `ANY_RELIQUARY_UPGRADE_NUM` (official
+    fires them on every exp add, which no player-core event carries), and
+    `UPGRADE_TALENT` (outside this scope).
+  - Tests: per handler and refresh against the harness, the counters' ranges and save round
+    trip, the seam's success filter; the chest's area read is in-game only. In-game: an
+    achievement where one uses the type (80017 weapon promote, 80027 artifact level, 80030
+    Mondstadt areas, 80061 Dragonspine chests, 81120 a timed challenge), the rest by their
+    handbook rows.
+- [11-23-2026] (02:29:10) Built as designed above and gated (fmt, clippy, the crate's tests).
+  Two agent picks: a refresh takes one step, so `UNLOCK_AREA` counts an area recorded unlocked
+  in scene 3 as marked, in its refresh and its event alike, in place of the marks official's
+  refresh adds (same progress; the saved vars hold the event marks only). The specified weapon
+  refreshes raise progress to 1 rather than add 1, so the re-add at each login cannot count twice.

@@ -7,7 +7,8 @@ use open_shen_protobuf::Message;
 use open_shen_resources::ResourcePack;
 use tracing::warn;
 
-use crate::proto::{WatcherCompBin, WatcherProgressBin};
+use crate::counters::UpgradeCounters;
+use crate::proto::{RelicLevelCountsBin, WatcherCompBin, WatcherProgressBin};
 use crate::push_tips::{PushTips, PushTipsState};
 use crate::state::{Saved, WatcherId, WatcherKind, Watchers};
 
@@ -65,7 +66,37 @@ pub(crate) fn to_bin(watchers: &Watchers, tips: &PushTips) -> WatcherCompBin {
             .iter()
             .map(|(&tip, &state)| (tip, state.code()))
             .collect(),
+        ..counters_to_bin(&watchers.counters)
+    }
+}
+
+/// The counter fields of a `WatcherCompBin`, every other field empty.
+fn counters_to_bin(counters: &UpgradeCounters) -> WatcherCompBin {
+    WatcherCompBin {
+        weapon_levels: counters.weapon_levels.clone(),
+        weapon_promote_levels: counters.weapon_promote_levels.clone(),
+        relic_levels: counters
+            .relic_levels
+            .iter()
+            .map(|(&rank, levels)| RelicLevelCountsBin {
+                rank,
+                levels: levels.clone(),
+                ..Default::default()
+            })
+            .collect(),
         ..Default::default()
+    }
+}
+
+fn counters_from_bin(bin: &WatcherCompBin) -> UpgradeCounters {
+    UpgradeCounters {
+        weapon_levels: bin.weapon_levels.clone(),
+        weapon_promote_levels: bin.weapon_promote_levels.clone(),
+        relic_levels: bin
+            .relic_levels
+            .iter()
+            .map(|relic| (relic.rank, relic.levels.clone()))
+            .collect(),
     }
 }
 
@@ -74,7 +105,10 @@ pub(crate) fn from_bin(
     bin: WatcherCompBin,
     data: &ResourcePack,
 ) -> Result<(Watchers, PushTips), PartError> {
-    let mut watchers = Watchers::default();
+    let mut watchers = Watchers {
+        counters: counters_from_bin(&bin),
+        ..Watchers::default()
+    };
     for saved in bin.progress {
         let kind = WatcherKind::from_code(saved.kind).ok_or(PartError::Invalid("watcher kind"))?;
         let progress = Saved {
@@ -131,6 +165,9 @@ mod tests {
             .dormant
             .insert(WatcherId::new(WatcherKind::Activity, 81001), saved);
         watchers.finished_global.insert(1001);
+        watchers.counters.add_weapon_levels(1, 3);
+        watchers.counters.add_weapon_promote_levels(0, 1);
+        watchers.counters.add_relic_levels(4, 1, 2);
         let tips = PushTips(BTreeMap::from([(TIP, PushTipsState::Read)]));
         (watchers, tips)
     }
@@ -150,6 +187,16 @@ mod tests {
         assert_eq!(loaded.finished_global, watchers.finished_global);
         assert_eq!(loaded_tips, tips);
         assert_eq!(loaded.dormant.len(), 2);
+    }
+
+    #[test]
+    fn the_upgrade_counters_round_trip() {
+        let (watchers, tips) = sample();
+
+        let (loaded, _) = round_trip(to_bin(&watchers, &tips)).unwrap();
+
+        assert_eq!(loaded.counters, watchers.counters);
+        assert_eq!(loaded.counters.relic_levelups(4, 2), 1);
     }
 
     #[test]

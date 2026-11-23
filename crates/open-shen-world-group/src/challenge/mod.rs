@@ -158,6 +158,8 @@ pub struct ChallengeFinished {
     pub trans_no: String,
     pub result: ChallengeResult,
     pub time_cost_s: u32,
+    /// Official `checkAndGetChallengeLeftTime`, 0 when no condition keeps a time limit.
+    pub left_time_s: u32,
     pub uids: Vec<Uid>,
 }
 
@@ -632,6 +634,7 @@ pub(crate) fn finish(
             trans_no: challenge.trans_no.clone(),
             result,
             time_cost_s: notify.time_cost,
+            left_time_s: left_s,
             uids: challenge.viewers.iter().copied().collect(),
         };
         emit(world, finished);
