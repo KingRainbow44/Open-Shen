@@ -72,7 +72,7 @@ crates/open-shen-player-watcher/
   proto/schema.lock the blessed save schema
   src/lib.rs        PLUGIN, re-exports, the login burst
   src/state.rs      Watchers, WatcherState, WatcherProgress, WatcherIndex
-  src/api.rs        add, remove, progress, report, report_with, finish, finish_raw, Step
+  src/api.rs        add, remove, progress, report, report_with, finish, add_raw, Step
   src/input.rs      WatcherEvent and its kinds, feed, the PlayerEvent translation
   src/event.rs      WatcherProgressed, PushTipsChanged
   src/table.rs      TriggerHandler, TriggerMode, HANDLERS, handler()
@@ -170,8 +170,6 @@ pub fn set_leaf_refresh(world: &mut World, kind: WatcherTriggerType, refresh: Re
 /// Official `ServerFinishWatcher`: finishes a live watcher whatever its progress; unknown ids
 /// are ignored at `debug!`.
 pub fn finish(world: &mut World, player: Entity, id: WatcherId);
-/// For a bare row id: finishes every live watcher with that id.
-pub fn finish_raw(world: &mut World, player: Entity, id: u32);
 /// Official `tryAddWatcherProgress` for the ability mixin's bare row id: every live kind steps.
 pub fn add_raw(world: &mut World, player: Entity, id: u32, delta: u32);
 
@@ -820,7 +818,8 @@ rows of different kinds.
 Unit tests:
 
 - `api.rs`: `adding_twice_keeps_progress`, `adding_a_live_id_with_another_config_is_ignored`,
-  `the_same_row_id_of_two_kinds_is_two_watchers`, `finish_raw_finishes_every_kind_with_that_id`,
+  `the_same_row_id_of_two_kinds_is_two_watchers`,
+  `add_raw_steps_every_kind_with_that_id_and_ignores_an_unknown_id`,
   `finish_completes_a_watcher_below_its_target`, `remove_drops_progress_and_the_index_entry`,
   `a_dormant_watcher_regains_saved_progress_on_add`,
   `re_adding_a_watcher_already_at_its_target_reports_it_finished`,
@@ -1284,3 +1283,9 @@ None.
   activity rows and its params need client recovery.
 - [11-23-2026] (05:21:09) `EFFIGY_CHALLENGE_V2_FINISH_ROOM` and `CHAR_AMUSEMENT_FINISH_STAGE_ID`
   are `Leaf` entries in enum order; 062 reports both through `report_with`.
+- [11-23-2026] (05:37:02) Review of integration H, on `fix/game-integration-h-review`: `finish_raw`
+  removed (no caller, and official 3.4 has no bare-id finish); `add_raw` stays the ability
+  mixin's route.
+  Gate on the tree merged with `main`: `cargo fmt --all --check` and `cargo clippy --workspace
+  --all-targets -- -D warnings` pass; `cargo test --workspace --no-fail-fast` passes (10116
+  tests, 0 failed).

@@ -316,6 +316,10 @@ event that crosses and is not here is a defect, and a new one is added here with
 - `WatcherProgressAdded { uid, watcher_id: u32 }` (world-gadget, 045's mixin): player-watcher
   `add_raw(world, player, watcher_id, 1)` (061), since the mixin names a bare row id and official
   `tryAddWatcherProgress` adds one step (`seam/watcher.rs`).
+- `VehicleExited { uid, vehicle_type, seated_s }` (048): not an event but a `VehicleExitHooks`
+  hook the seam installs at init, run inside `exit`, so a rider leaving the world feeds 061's
+  `VEHICLE_DURATION` before its save (`seam/watcher.rs`; official notifies `ExitVehicleEvent`
+  inline).
 - `AbilityCookRequested { uid, avatar }` (045): 068 `cook::ability_cook(world, player,
   AbilityCook { avatar })`; an `Err` is logged at `debug!`, since the request came inside an
   ability invoke and has no response of its own.
@@ -2059,3 +2063,11 @@ None.
   `watcher.rs` routes world-gadget's `WatcherProgressAdded` to 061's `add_raw(.., 1)`, which
   replaces the `WatcherFinished` to `finish_raw` row (official adds one step, 045's entry of this
   date). In-game checks recorded unticked on `seam/INDEX.md` and world-gadget's index.
+- [11-23-2026] (05:37:02) Review of integration H, on `fix/game-integration-h-review`: `watcher.rs`
+  feeds `VehicleExited` from 048's `VehicleExitHooks` (installed at init, run inline) instead of
+  a queued event route, so a rider leaving the world steps `VEHICLE_DURATION` before its save; a
+  `WatcherProgressAdded` for a player not in the world logs at `trace!`; the module doc names
+  `add_raw`.
+  Gate on the tree merged with `main`: `cargo fmt --all --check` and `cargo clippy --workspace
+  --all-targets -- -D warnings` pass; `cargo test --workspace --no-fail-fast` passes (10116
+  tests, 0 failed).

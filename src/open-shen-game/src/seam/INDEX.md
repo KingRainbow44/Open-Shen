@@ -710,7 +710,9 @@ and info hooks, and the moderation callout.
   scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
   monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id)
   and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner,
-  `VehicleEntered` and `VehicleExited` to the rider when their vehicle type has a 3.4 code, and with
+  `VehicleEntered` and (through world-gadget's `VehicleExitHooks`, inline, so a rider leaving the
+  world steps before its save) `VehicleExited` to the rider when their vehicle type has a 3.4
+  code, and with
   world-play a `GallerySettled` on `TimeUp` as `GalleryTimeUp` for a gallery player still in the
   gallery's scene.
   - [ ] **In-game:** in co-op, the guest runs `tp -3815 336 -3096 3` in the host's world and
