@@ -14,8 +14,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_activity`.
 - `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
-  16), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`, `ExhibitionBin`, the
-  expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the fungus fighter's
+  16, its quest contents at 17), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
+  `ExhibitionBin`, the expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the
+  fungus fighter's
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents and camps),
   `LuminanceDetailBin`, `TreasureMapDetailBin`, the winter camp's `WinterCampDetailBin`,
   `WinterCampExploreBin` and `WinterCampBattleBin`, and `FindHilichurlDetailBin`; pinned by
@@ -67,8 +68,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   level with no trial avatars is refused), and the
   reads 053's bindings answer from: time limits, monster level, affixes by pool, V2 difficulty,
   camp reward.
-- `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged` and
-  `ActivityPlaySettled`.
+- `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged`,
+  `ActivityPlaySettled` and `ActivityTriggerUpdated`.
 - `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
   accumulable values by id, written only in an active series, the 12 Lua keys and 6 series
   recovered from 7.2 (079), `PendingExhibition` for writes held until a play succeeds (at most
@@ -207,8 +208,11 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/push_tips.rs`: `record`, official `tryRecordActivityPushTips`: an opening activity's tip
   recorded once, then its `ActivityInfoNotify` listing every recorded tip as `START`.
+- `src/quest_content.rs`: `update_quest_content` (official `updateQuestContent`: one more on the
+  key, then `ActivityTriggerUpdated`) and `quest_content` (the count while opening).
 - `src/record.rs`: `Activities`, `ActivityRecord` with `is_opening` (the claim paths' window
-  check), and its phase, cond, anim, banner and override states and recorded push tips;
+  check), and its phase, cond, anim, banner and override states, recorded push tips and quest
+  contents;
   `read_detail` and `write_detail` for a kind's detail message.
 - `src/save.rs`: The `feature-activity/activities` save part; a record of an activity missing
   from the pack is kept as written.

@@ -37,7 +37,10 @@ use open_shen_types::{
 };
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
-use crate::event::{ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted};
+use crate::event::{
+    ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
+    ActivityTriggerUpdated,
+};
 use crate::group_bundle::{GroupBundleReads, RegisterGroupBundle};
 use crate::ids::ActivityId;
 use crate::lifecycle::on_group_bundle_finished;
@@ -1007,6 +1010,7 @@ pub(crate) struct Caught {
     pub settled: Vec<ActivitySettled>,
     pub conds: Vec<ActivityCondChanged>,
     pub plays: Vec<ActivityPlaySettled>,
+    pub trigger_updates: Vec<ActivityTriggerUpdated>,
     pub registered: Vec<RegisterDynamicGroup>,
     pub unregistered: Vec<UnregisterDynamicGroup>,
     pub bundles: Vec<RegisterGroupBundle>,
@@ -1044,6 +1048,9 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_event::<ActivityPlaySettled>(|world, event| {
             world.resource_mut::<Caught>().plays.push(*event)
+        });
+        r.on_event::<ActivityTriggerUpdated>(|world, event| {
+            world.resource_mut::<Caught>().trigger_updates.push(*event)
         });
         r.on_intent(|world, intent: RegisterDynamicGroup| {
             world.resource_mut::<Caught>().registered.push(intent)

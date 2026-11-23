@@ -18,6 +18,7 @@ message ActivityRecordBin
   field 14 detail bytes implicit
   field 15 cond_overrides CondOverrideBin repeated
   field 16 push_tips uint32 repeated
+  field 17 quest_contents map<uint32,uint32> repeated
 message ChannellerSlabDetailBin
   field 1 rounds SlabRoundBin repeated
 message CondOverrideBin

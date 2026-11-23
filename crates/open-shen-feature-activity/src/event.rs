@@ -29,6 +29,14 @@ pub struct ActivityCondChanged {
     pub state: CondState,
 }
 
+/// Official `ActivityTriggerUpdateQuestEvent`, after `update_quest_content` counted `key`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActivityTriggerUpdated {
+    pub uid: Uid,
+    pub activity_id: ActivityId,
+    pub key: u32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActivityPlaySettled {
     pub uid: Uid,
@@ -41,3 +49,4 @@ impl Event for ActivityStarted {}
 impl Event for ActivitySettled {}
 impl Event for ActivityCondChanged {}
 impl Event for ActivityPlaySettled {}
+impl Event for ActivityTriggerUpdated {}

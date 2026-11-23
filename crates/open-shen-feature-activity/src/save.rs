@@ -82,6 +82,11 @@ fn record_bin(activity: ActivityId, record: &ActivityRecord) -> ActivityRecordBi
         detail: record.detail.clone(),
         cond_overrides: overrides.collect(),
         push_tips: record.push_tips.iter().copied().collect(),
+        quest_contents: record
+            .quest_contents
+            .iter()
+            .map(|(&key, &count)| (key, count))
+            .collect(),
         ..ActivityRecordBin::default()
     }
 }
@@ -145,6 +150,7 @@ fn record_from_bin(bin: ActivityRecordBin) -> ActivityRecord {
         detail: bin.detail,
         cond_overrides: overrides.collect(),
         push_tips: bin.push_tips.into_iter().collect(),
+        quest_contents: bin.quest_contents.into_iter().collect(),
     }
 }
 
@@ -189,6 +195,7 @@ mod tests {
             detail: vec![1, 2, 3],
             cond_overrides: BTreeMap::from([(ActivityCondId(2), CondActive::Inactive)]),
             push_tips: BTreeSet::from([2_014_001, 2_014_003]),
+            quest_contents: BTreeMap::from([(4_008_106, 1)]),
         };
         let mut activities = small();
         activities.records.insert(ActivityId(6001), record);
