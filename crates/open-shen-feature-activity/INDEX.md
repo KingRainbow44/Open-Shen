@@ -24,7 +24,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
   older revision is ignored, and one wall timer refreshes every player at the next edge;
-  `ActivityCalendar::schedule` and `schedule_day_index` for the `ScriptLib` schedule reads.
+  `ActivityCalendar::schedule` and `schedule_day_index` for the `ScriptLib` schedule reads, and
+  `ActivityCalendar::schedule_ended` for the `ACTIVITY_END` quest cond (a schedule the calendar
+  lacks has ended once a calendar arrived).
   - [ ] **In-game:** with the events menu open, set the scheduled activity's end one minute ahead;
     after it passes the activity shows as ended without relogging.
 - `src/channeller_slab.rs`: The `CHANNELER_SLAB` kind's camp groups (official

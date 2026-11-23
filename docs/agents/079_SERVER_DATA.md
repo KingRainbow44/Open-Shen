@@ -705,6 +705,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   each fail path, and the closing `NpcTalkReq` (up, 28616) or `AddQuestContentProgressReq` (up,
   6284). 080's "Capture" has the moments and the derivation; its task C1 writes the per-main
   recording list here.
+- [11-22-2026] plan 058: hand-authored rows not yet seen in game are now `source: Inferred`;
+  `Curated` keeps rows seen working in game or confirmed by the maintainer (human). Of main
+  303's rows, 30302 and 30303 stay `Curated` and the other 61 are `Inferred`; the five ascension
+  rows stay `Curated`. A recording as described above turns an `Inferred` row `Curated`.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -966,6 +970,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   50790101 to 50790105 (activity 5079) and 20160107 to 20160121 (activity 2016) on each day of a
   recorded schedule gives each registration's day; `VintageActivityDetailInfo.camp_stage_map`
   (field 5 in 7.2) `is_open` gives each camp stage's.
+- `[11-22-2026]` 059's `ACTIVITY_END` reads 062's `ActivityCalendar::schedule_ended`: a schedule
+  missing from the operator calendar counts as ended (human answer, not official: official's
+  excel held every past schedule). The 7.2 accepts waiting on 2013001 (101907, 102901 and
+  103001), 2005001 (200001) and 2003001 (800001) need no operator entry. A recording of one of
+  those quests entering `ServerCondMeetQuestListUpdateNotify` (down, 27761) on an account past
+  the event still confirms the official end.
 
 ### Sign-in, bonus and op activity schedules
 

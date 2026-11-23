@@ -570,6 +570,8 @@ needs). Both are base behaviour, so 062's no-per-activity-logic scope is untouch
 impl ActivityCalendar {
     /// The entry of `schedule`, open, ended or still to come.
     pub fn schedule(&self, schedule: ActivityScheduleId) -> Option<&ActivityEntry>;
+    /// Past its end; a schedule the calendar lacks has ended once a calendar arrived.
+    pub fn schedule_ended(&self, schedule: ActivityScheduleId, now: UnixMillis) -> bool;
 }
 /// Reset days since the schedule's begin, from 1; 0 before it, `None` without the entry.
 pub fn schedule_day_index(world: &World, schedule: ActivityScheduleId) -> Option<u32>;
@@ -579,6 +581,12 @@ pub enum PushTipsRefusal { UnknownTip(u32), NotOpening(ActivityId), Recorded(u32
 pub fn record(world: &mut World, player: Entity, push_tips_id: u32) -> Result<(), PushTipsRefusal>;
 ```
 
+- `schedule_ended` is the read behind 059's `ACTIVITY_END` (official `getScheduleEndTime` against
+  now). A schedule missing from the operator calendar counts as ended (human, 2026-11-22; not
+  official, whose excel never lacked a row), so the 7.2 accepts waiting on schedules nobody
+  entered (2013001 for 101907, 102901 and 103001; 2005001 for 200001; 2003001 for 800001) are
+  accepted without an operator entry. Before the world's first calendar arrives, nothing is
+  known to be missing, so it reads not ended (agent).
 - `schedule_day_index` is official `getTimeDay(now) - getTimeDay(begin) + 1`, its offset and
   `gmtoff` being 054's `DailyRules`: `boundaries_crossed(begin, now) + 1`, 0 while `now` is
   before the begin. Official does not stop at the end, nor does this.
@@ -1991,6 +1999,8 @@ entry, set through admin):
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
   `push_tips` (save field 16) and the info list, as designed under "Schedule reads and push
   tips"; 017's push tips and treasure seelie rows; tests first.
+- [ ] `ActivityCalendar::schedule_ended`, as designed under "Schedule reads and push tips"; tests
+  first. 059's `ACTIVITY_END` cond calls it from the game seam.
 - [x] `dungeon_context.rs` with 017's effigy and slab rows, as designed under "Effigy, effigy
   challenge V2 and slab dungeons"; the three start requests leave `stubs.rs` for 032's seam;
   tests first.
@@ -2265,3 +2275,9 @@ None.
   feature-exploration and game. In-game checks unchanged, unticked, not run.
 - [11-23-2026] (02:43:00) 053's `CreateAsterMidGeneralRewardGadget` built on
   `feat/script-scene-play-battle` over 017's Aster mid difficulty rows; this crate is unchanged.
+- [11-22-2026] (21:43:58) Human answer: a schedule missing from the operator calendar counts as
+  ended for `ACTIVITY_END`, not official (official's excel never lacked a row). Designed and written
+  as `ActivityCalendar::schedule_ended`, with tests `a_schedule_has_ended_from_its_end_on` and
+  `a_schedule_the_calendar_lacks_has_ended_once_a_calendar_arrived`; not yet compiled. The cond and
+  its seam read are 059's, on `feat/player-quest-activity-conds`, which must call it instead of
+  reading a missing schedule as not ended.

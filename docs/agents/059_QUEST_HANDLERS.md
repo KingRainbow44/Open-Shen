@@ -1979,6 +1979,12 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   - Result: none of the three recovered, no code changed, their mains stay blocked. The capture
     that decides them is the 21:43:22 line of
     `079#post-34-quest-talk-and-watcher-server-types`.
+- [11-22-2026] (21:43:58) Human answer for `ACTIVITY_END`: a schedule missing from the operator
+  calendar counts as ended (not official; official's excel never lacked a row). It overrides the
+  agent pick on `feat/player-quest-activity-conds` that read a missing schedule as not ended, so the
+  7.2 accepts 101907, 102901 and 103001 (2013001), 200001 (2005001) and 800001 (2003001) need no
+  operator entry. The read is 062's `ActivityCalendar::schedule_ended`, written test-first and not
+  yet compiled; that branch's cond and its seam's `WorldReads::activity_schedule_ended` call it.
 - [11-22-2026] (21:55:00) The Holy Lyre repair page (`RepairSkyHarpPage`, steps 37903 and 38303)
   freezing after the first click, investigated on `fix/player-quest-lyre-repair-page`. Blocked on
   a runtime check; no code changed. Static reading of the 7.2 client's page context (virtual

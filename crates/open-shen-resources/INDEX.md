@@ -44,8 +44,8 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   gather rows, story Dvalin's flat bases, material, reliquary, main prop, affix, artifact level,
   set, equip affix and
   furniture rows, the card game rows, the vision, drop and drop material overlay seeds, the 7.2 quest rows (daily task, coop and
-  personal line counts among them) with the quest accept seed, main 303's curated statue rows
-  and, on a format 2.2 pack, its
+  personal line counts among them) with the quest accept seed, main 303's hand-written statue
+  rows (two `Curated`, 61 `Inferred`) and, on a format 2.2 pack, its
   gain items, the 7.2 craft rows, the 7.2 global watcher and push tip rows, the 7.2 achievement and codex rows, the world spawn seed, the 7.2 tower rows, the 7.2 exploration rows (tribes grouped by `tribeId` among them), the 7.2 vintage present and camp, luminance stage and region search rows, the 7.2 coin collect skill and instable spray buff rows, the 7.2 gallery ability lists and mist trial levels, the Anemo Traveler skill's invoke
   sites, the 7.2 heal tags and the other-player revive), skipped
   unless `OPEN_SHEN_TEST_PACK` names a pack.

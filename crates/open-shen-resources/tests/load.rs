@@ -1811,7 +1811,7 @@ fn the_real_pack_quest_rows_match_the_7_2_data() {
         Some(ChapterId(1001))
     );
     assert_the_seeded_quest_accept_rows(quest);
-    assert_the_curated_statue_rows(quest);
+    assert_the_hand_written_statue_rows(quest);
     let format_minor = PackDir::open(&config).unwrap().manifest().format_minor;
     assert_the_seeded_gain_items(quest, format_minor);
 }
@@ -1842,12 +1842,18 @@ fn assert_the_seeded_quest_accept_rows(quest: &QuestTables) {
 }
 
 /// Main 303's steps are the Statues of The Seven; each waits on Act I's first statue alone.
-fn assert_the_curated_statue_rows(quest: &QuestTables) {
+fn assert_the_hand_written_statue_rows(quest: &QuestTables) {
     let steps = quest.subs_of(MainQuestId(303));
     assert_eq!(steps.len(), 63);
     for &step in steps {
         let accept = quest.subs.get(step).unwrap().accept.as_ref().unwrap();
-        assert_eq!(accept.source, OverlaySource::Curated, "step {step}");
+        let seen_in_game = [QuestId(30302), QuestId(30303)].contains(&step);
+        let source = if seen_in_game {
+            OverlaySource::Curated
+        } else {
+            OverlaySource::Inferred
+        };
+        assert_eq!(accept.source, source, "step {step}");
         assert_eq!(accept.cond_comb, LogicType::None);
         let [cond] = &accept.conds[..] else {
             panic!("step {step}: {:?}", accept.conds);
