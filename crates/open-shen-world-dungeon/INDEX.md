@@ -44,7 +44,8 @@ settle and its countdown.
   a won single-player run with a `passJumpDungeon` enters that dungeon instead, official `quitToOtherScene`),
   `quit_request` with `Departure` (official `handlePlayerQuitDungeon`: without
   `is_quit_immediately` a lone player's running run only settles and its quit countdown moves
-  them; a tower level is left at once),
+  them; a tower level is left at once on the player's own quit, not on the die prompt's give
+  up, which also comes through here),
   `restart` (official `checkRestartDungeon` and `handlePlayerReplayDungeon`'s world checks, every
   member free to transfer, then the reset in place), `ReturnPoint`, `QuitReason`,
   `RestartReason`.
@@ -74,13 +75,18 @@ settle and its countdown.
   `DungeonDieOptionReq` and `DungeonPlayerDieReq` handlers; the last is official
   `onDungeonPlayerDieReq`, the client's own void-out report: `ABYSS` only, refused during a
   transfer, the field team down through world-combat's `all_avatar_die`.
-  - [ ] **In-game:** quest 381 step 38102, enter dungeon 10 (scene 1006) and jump off the edge
-    of the platform; the fall stops with the team's death instead of going on forever, and the
-    domain's revive prompt shows (official revives at the newest slip revive point instead, not
-    built); choosing revive puts the team back at the start or the newest way point.
+  - [ ] **In-game:** quest 381 step 38102, enter dungeon 10 (scene 1006), walk past the first
+    slip revive point and jump off the edge of the platform; the fall stops with the team's
+    death, then the team comes back at that slip revive point with no revive prompt, a tenth of
+    max HP down.
   - [ ] **In-game:** quit a running domain alone from the pause menu; the player stays inside for
-    the row's quit countdown (3 s for most rows), then the loading screen returns them to the
-    entrance, with no hang on the way.
+    the row's quit countdown (3 s for dungeon 10, 30 s for daily and boss domains, 999 s for some
+    activity dungeons), then the loading screen returns them to the entrance, with no hang on
+    the way.
+  - [ ] **In-game:** quit a daily domain (30 s quit countdown) alone from the pause menu, then a
+    999 s row (a `DUNGEON_CHAR_MASTER` dungeon); record whether the 7.2 client sends
+    `PlayerQuitDungeonReq` again or sets `is_quit_immediately`; the player should not wait out
+    the whole countdown.
 - `src/instance.rs`: `DungeonScene` on the scene entity (with official's `transaction`, entry
   `team`, `reset_ban` and `TowerTime`), `DungeonPhase`, `create` (world-gadget's
   `SceneReviseLevel` from the row's `levelRevise`, a dynamic level dungeon's `DungeonWorldLevel`,
@@ -116,17 +122,21 @@ settle and its countdown.
 - `src/points.rs`: `DungeonWayPointActivateReq` and `DungeonSlipRevivePointActivateReq`,
   `DungeonWayPointNotify` (an add to the instance, the whole list on arrival),
   `activate_check_point` (Lua's scene-keyed activation, repeats made newest); way points from
-  either are held back after a reset until an arrival.
+  either are held back after a reset until an arrival; each list's newest activation second.
 - `src/proto.rs`: The generated save messages.
 - `src/revive.rs`: `on_all_dead` (`DungeonPlayerDieNotify` with the revives used and the const
-  wait, `EVENT_DUNGEON_ALL_AVATAR_DIE`), `die_option` (revive at the newest way point with the
-  hurt revive percent, replay, give up), `revives_used`, `revives_left`, `ReviveState`,
+  wait, `EVENT_DUNGEON_ALL_AVATAR_DIE`), `revive_by_slip` (official `reviveBySlip` for a team
+  with HP left: `EVENT_DUNGEON_AVATAR_SLIP_DIE`, then a `Revival` transfer to the newest way or
+  slip point by activation second, the slip point on a tie, else the born point; no prompt and
+  no revive spent), `die_option` (revive at the newest way point with the hurt revive percent,
+  replay, give up with `Departure`), `revives_used`, `revives_left`, `ReviveState`,
   `DungeonDeath`, `DieOption`.
-  - [ ] **In-game:** let the whole party fall in a domain; the revive prompt shows the remaining
-    revives, and choosing revive brings the party back at the last activated way point with
+  - [ ] **In-game:** let monsters defeat the whole party in a domain; the revive prompt shows the
+    remaining revives, and choosing revive brings the party back at the last activated way point with
     about a third of their HP.
-  - [ ] **In-game:** let the whole party fall in a domain and choose to give up; the player
-    returns to the entrance.
+  - [ ] **In-game:** let monsters defeat the whole party in a domain and choose to give up; the
+    fail screen shows inside the domain, and after the row's quit countdown the player returns
+    to the entrance.
 - `src/settle.rs`: `settle` (a `Created` or `Running` instance once; the success revive,
   `DungeonSettled`, then `EVENT_DUNGEON_SETTLE`, then the countdown that quits everyone),
   `SettleResult`, `PlayerSettle`, `PlayerStats`, `DungeonOutcome`, `FailReason`.
@@ -145,7 +155,7 @@ settle and its countdown.
     resin is spent and the reward list shows double.
 - `src/testing.rs`: The test world: the real plugins, a big world, a dungeon scene and a second
   one with a slime group (a tower level and a revised daily domain), players entering through
-  the handshake, a Lua probe on the settle event, a persistent dungeon variant, two never-ending
+  the handshake, a Lua probe on the settle, reward and slip die events, a persistent dungeon variant, two never-ending
   team buffs, the seam's tower team lock, snapshot and restore of a player and its save need.
 - `src/tower.rs`: Official `PlayerTowerComp`'s world half: `TowerLevelPlan`, `enter_level` (the
   next level or a retry keeps the spire `ReturnPoint`, the old level settles as a cancel, the

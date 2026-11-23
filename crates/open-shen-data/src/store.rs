@@ -429,16 +429,21 @@ impl Store {
         forward!(self.append_gacha_records(uid, records))
     }
 
-    /// Newest first, `at >= since` only, skipping the `offset` newest.
+    /// Every type in `gacha_types` together, newest first from `since`, past the `offset` newest.
     pub async fn gacha_records(
         &self,
         uid: Uid,
-        gacha_type: u32,
+        gacha_types: &[u32],
         since: UnixMillis,
         offset: u32,
         limit: u32,
     ) -> Result<Vec<GachaRecordRow>, DataError> {
-        forward!(self.gacha_records(uid, gacha_type, since, offset, limit))
+        // Postgres and MySQL refuse an empty `IN ()`.
+        if gacha_types.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        forward!(self.gacha_records(uid, gacha_types, since, offset, limit))
     }
 }
 

@@ -1,9 +1,8 @@
 //! `listPriceTier`'s tiers, from the `priceTier` of the recharge products the mall lists.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 
-use open_shen_resources::{Area, LoadError, ResourcePack, ResourcesConfig};
+use open_shen_resources::ResourcePack;
 use serde_json::{Value, json};
 use tracing::warn;
 
@@ -54,21 +53,20 @@ pub(crate) fn tier_list<'a>(tier_ids: impl IntoIterator<Item = &'a str>) -> Valu
     Value::Array(tiers)
 }
 
-/// Blocking: reads `Area::Shop` only, for the mcoin and card products.
-pub(crate) fn load_tiers(pack_path: PathBuf) -> Result<Value, LoadError> {
-    let config = ResourcesConfig { path: pack_path };
-    let pack = ResourcePack::load(&config, &[Area::Shop])?;
+/// The mcoin and card products' tiers; the pack must hold `Area::Shop`.
+pub(crate) fn pack_tiers(pack: &ResourcePack) -> Value {
     let shop = pack.shop();
     let mcoin = shop
         .mcoin_products
         .iter()
         .map(|row| row.price_tier.as_str());
     let card = shop.card_products.iter().map(|row| row.price_tier.as_str());
-    Ok(tier_list(mcoin.chain(card)))
+    tier_list(mcoin.chain(card))
 }
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::{Area, ResourcesConfig};
     use serde_json::json;
 
     use super::*;
@@ -123,7 +121,7 @@ mod tests {
             assert!(tier_cents(tier_id).is_some(), "{tier_id} has no price");
         }
 
-        let tiers = load_tiers(config.path).unwrap();
+        let tiers = pack_tiers(&shop_pack);
         let ids: Vec<_> = tiers
             .as_array()
             .unwrap()
