@@ -11,13 +11,15 @@ use open_shen_feature_home::{EnterHome, EnterTarget};
 use open_shen_feature_match::match_state::MatchState;
 use open_shen_proto::game::{FriendEnterHomeOption, TryEnterHomeRsp};
 use open_shen_transport::catalogue::game;
-use open_shen_transport::proto::{HomeEnterOutcome, HomeEnterReq, HomeEnterRsp};
+use open_shen_transport::proto::{
+    HomeEnterOutcome, HomeEnterReq, HomeEnterRsp, HomeEnterTarget, HomeOwnerFacts,
+};
 use open_shen_transport::{Context, ServerId};
 use open_shen_types::{PointId, Retcode, Uid, UnixMillis};
 use open_shen_world_combat::InCombat;
 use open_shen_world_home::HomeVisitorKicked;
 use open_shen_world_home::module::current_module;
-use open_shen_world_home::root::{HomeOwnerCard, home_root};
+use open_shen_world_home::root::{HomeLevel, HomeOwnerCard, HomeUnlocks, home_root};
 use open_shen_world_home::scenes::born_dest;
 use open_shen_world_home::visitors::admission;
 use open_shen_world_play::gallery::any_running;
@@ -175,10 +177,12 @@ async fn verdict(
         Some(facts) => Some(facts),
         None => online_facts(env, owner).await,
     };
-    let home = match start_home(env, owner, facts).await {
+    let home = match start_home(env, owner, facts.clone()).await {
         Ok(home) => home,
         Err(HomeError::HostedElsewhere { game, .. }) => {
-            return enter_elsewhere(env, uid, owner, game).await;
+            let here = env.broker.identity().id.get();
+            let request = enter_request(uid, owner, here, target, facts.as_ref());
+            return enter_elsewhere(env, game, request).await;
         }
         Err(error) => {
             debug!("home of {owner} did not start for {uid}: {error}");
@@ -190,20 +194,14 @@ async fn verdict(
     judged.await.unwrap_or(Err(Retcode::FAIL))
 }
 
-/// `R.game.{host}.home.enter`: the hosting game judges; the requested spot is not carried.
+/// `R.game.{host}.home.enter`: the hosting game judges.
 async fn enter_elsewhere(
     env: &RuntimeEnv,
-    uid: Uid,
-    owner: Uid,
     host: ServerId,
+    request: HomeEnterReq,
 ) -> Result<(), Retcode> {
+    let (uid, owner) = (Uid(request.visitor_uid), Uid(request.owner_uid));
     let route = env.broker.route_to(&game::HOME_ENTER, host);
-    let request = HomeEnterReq {
-        visitor_uid: uid.0,
-        owner_uid: owner.0,
-        visitor_game_id: env.broker.identity().id.get(),
-        ..HomeEnterReq::default()
-    };
 
     match env
         .broker
@@ -215,6 +213,76 @@ async fn enter_elsewhere(
             debug!("home of {owner} on game {host:?} did not answer for {uid}: {error}");
             Err(Retcode::FAIL)
         }
+    }
+}
+
+/// `home.enter` with the requested spot, and the owner's facts while the owner is online here.
+fn enter_request(
+    uid: Uid,
+    owner: Uid,
+    visitor_game: u32,
+    target: EnterTarget,
+    facts: Option<&OwnerFacts>,
+) -> HomeEnterReq {
+    let (target, target_point) = match target {
+        EnterTarget::Default => (HomeEnterTarget::DEFAULT, 0),
+        EnterTarget::MainHouse => (HomeEnterTarget::MAIN_HOUSE, 0),
+        EnterTarget::SafePoint => (HomeEnterTarget::SAFE_POINT, 0),
+        EnterTarget::Point(point) => (HomeEnterTarget::POINT, point),
+    };
+    HomeEnterReq {
+        visitor_uid: uid.0,
+        owner_uid: owner.0,
+        visitor_game_id: visitor_game,
+        target,
+        target_point,
+        owner_facts: facts.map(facts_to_wire),
+        ..HomeEnterReq::default()
+    }
+}
+
+fn requested_target(req: &HomeEnterReq) -> EnterTarget {
+    match req.target {
+        HomeEnterTarget::MAIN_HOUSE => EnterTarget::MainHouse,
+        HomeEnterTarget::SAFE_POINT => EnterTarget::SafePoint,
+        HomeEnterTarget::POINT => EnterTarget::Point(req.target_point),
+        _ => EnterTarget::Default,
+    }
+}
+
+fn facts_to_wire(facts: &OwnerFacts) -> HomeOwnerFacts {
+    let (level, exp) = facts.level.map_or((0, 0), |level| (level.level, level.exp));
+    let unlocks = &facts.unlocks;
+    HomeOwnerFacts {
+        module_id: facts.module.unwrap_or(0),
+        level,
+        exp,
+        modules: unlocks.modules.iter().copied().collect(),
+        suites: unlocks.suites.iter().copied().collect(),
+        bgms: unlocks.bgms.iter().copied().collect(),
+        nickname: facts.nickname.clone(),
+        enter_option: facts.enter_option,
+        ..HomeOwnerFacts::default()
+    }
+}
+
+/// A zero realm or trust rank is `None`, as `owner_facts` never reads either as zero.
+fn facts_from_wire(wire: HomeOwnerFacts) -> OwnerFacts {
+    let level = (wire.level > 0).then_some(HomeLevel {
+        level: wire.level,
+        exp: wire.exp,
+    });
+    let unlocks = HomeUnlocks {
+        modules: wire.modules.into_iter().collect(),
+        suites: wire.suites.into_iter().collect(),
+        bgms: wire.bgms.into_iter().collect(),
+    };
+    OwnerFacts {
+        module: (wire.module_id != 0).then_some(wire.module_id),
+        level,
+        unlocks,
+        nickname: wire.nickname,
+        enter_option: wire.enter_option,
     }
 }
 
@@ -233,12 +301,18 @@ fn elsewhere_verdict(rsp: &HomeEnterRsp) -> Result<(), Retcode> {
 /// `home.enter` on the hosting game: the home started here if need be, then `judge_entry`.
 pub(crate) async fn serve_enter(env: &RuntimeEnv, req: HomeEnterReq) -> HomeEnterRsp {
     let (uid, owner) = (Uid(req.visitor_uid), Uid(req.owner_uid));
-    let facts = online_facts(env, owner).await;
+    let target = requested_target(&req);
+    let carried = req.owner_facts.map(facts_from_wire);
+    let online_there = carried.is_some();
+    let facts = match carried {
+        Some(facts) => Some(facts),
+        None => online_facts(env, owner).await,
+    };
+
     let judged = match start_home(env, owner, facts).await {
         Ok(home) => {
-            let online = env.login.locator.world_of(owner).is_some();
-            let judged =
-                home.run(move |cx| judge_entry(cx.world, uid, EnterTarget::Default, online));
+            let online = online_there || env.login.locator.world_of(owner).is_some();
+            let judged = home.run(move |cx| judge_entry(cx.world, uid, target, online));
             judged.await.unwrap_or(Err(Retcode::FAIL))
         }
         Err(error) => {
@@ -507,7 +581,6 @@ mod tests {
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_home::arrangement::SceneArrangement;
     use open_shen_world_home::module::{HomeModules, ModuleState, choose_first_module};
-    use open_shen_world_home::root::HomeLevel;
     use open_shen_world_scene::enter::{LeavingWorld, TransferReason};
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::location::SavedPresence;
@@ -872,6 +945,98 @@ mod tests {
         let option = Retcode::HOME_HOME_REFUSE_GUEST_ENTER;
         let expected = enter_rsp(Retcode::SUCC, HomeEnterOutcome::REFUSED, option);
         assert_eq!(refused, expected);
+    }
+
+    #[test]
+    fn the_requested_spot_and_the_owners_facts_survive_home_enter() {
+        let facts = OwnerFacts {
+            module: Some(2),
+            level: Some(HomeLevel { level: 5, exp: 30 }),
+            unlocks: HomeUnlocks {
+                modules: [1, 2].into(),
+                suites: [7].into(),
+                bgms: [9].into(),
+            },
+            nickname: "Owner".to_owned(),
+            enter_option: FriendEnterHomeOption::REFUSE.0 as u32,
+        };
+        let targets = [
+            EnterTarget::Default,
+            EnterTarget::MainHouse,
+            EnterTarget::SafePoint,
+            EnterTarget::Point(4),
+        ];
+        for target in targets {
+            let req = enter_request(GUEST, OWNER, 2, target, Some(&facts));
+            assert_eq!(requested_target(&req), target);
+            assert_eq!(req.owner_facts.map(facts_from_wire), Some(facts.clone()));
+        }
+
+        let fresh = OwnerFacts::default();
+        let bare = enter_request(GUEST, OWNER, 2, EnterTarget::Default, Some(&fresh));
+        let unknown = enter_request(GUEST, OWNER, 2, EnterTarget::Default, None);
+
+        assert_eq!(bare.owner_facts.map(facts_from_wire), Some(fresh));
+        assert_eq!(unknown.owner_facts, None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_home_enter_from_another_game_lands_on_the_spot_it_asked_for() {
+        let (mut env, _homes) = hosting().await;
+        env.data = Arc::new(fixture_pack());
+        let home = start_home(&env, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+        home.run(|cx| {
+            let root = home_root(cx.world).unwrap();
+            cx.world.entity_mut(root).insert(realm());
+            set_option(cx.world, FriendEnterHomeOption::DIRECT);
+        })
+        .await
+        .unwrap();
+        let req = enter_request(GUEST, OWNER, 2, EnterTarget::MainHouse, None);
+
+        let rsp = serve_enter(&env, req).await;
+
+        let arrival = home.run(|cx| {
+            let arrivals = cx.world.resource::<HomeArrivals>();
+            arrivals.0.get(&GUEST).copied()
+        });
+        let allowed = enter_rsp(Retcode::SUCC, HomeEnterOutcome::ALLOWED, Retcode::SUCC);
+        assert_eq!(rsp, allowed);
+        assert_eq!(arrival.await.unwrap(), Some(EnterTarget::MainHouse));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_home_enter_judges_on_the_owners_facts_it_carries() {
+        let (mut env, _homes) = hosting().await;
+        env.data = Arc::new(fixture_pack());
+        let home = start_home(&env, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+        home.run(|cx| set_option(cx.world, FriendEnterHomeOption::DIRECT))
+            .await
+            .unwrap();
+        let carrying = |option: FriendEnterHomeOption| {
+            let facts = OwnerFacts {
+                enter_option: option.0 as u32,
+                ..OwnerFacts::default()
+            };
+            enter_request(GUEST, OWNER, 2, EnterTarget::Default, Some(&facts))
+        };
+        let bare = enter_request(GUEST, OWNER, 2, EnterTarget::Default, None);
+
+        let refused = serve_enter(&env, carrying(FriendEnterHomeOption::REFUSE)).await;
+        let asking = serve_enter(&env, carrying(FriendEnterHomeOption::NEED_CONFIRM)).await;
+        let offline = serve_enter(&env, bare).await;
+
+        let refuse = Retcode::HOME_HOME_REFUSE_GUEST_ENTER;
+        let refusal = enter_rsp(Retcode::SUCC, HomeEnterOutcome::REFUSED, refuse);
+        assert_eq!(refused, refusal);
+        assert_eq!(asking, refusal);
+        let owner_offline = Retcode::HOME_OWNER_OFFLINE;
+        let expected = enter_rsp(Retcode::SUCC, HomeEnterOutcome::REFUSED, owner_offline);
+        assert_eq!(offline, expected);
     }
 
     #[tokio::test(start_paused = true)]
