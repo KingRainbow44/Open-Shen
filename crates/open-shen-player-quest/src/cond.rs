@@ -1,5 +1,6 @@
 //! Accept cond handlers, keyed by `QuestCondType`.
 
+mod activity;
 mod exploration;
 mod items;
 mod player;
@@ -10,7 +11,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::{LogicType, QuestCond, QuestCondType};
 use open_shen_types::{MainQuestId, QuestId};
 
-use crate::handler::{EXPLORATION, Handlers, Needs, Provenance};
+use crate::handler::{ACTIVITY, EXPLORATION, Handlers, Needs, Provenance};
 use crate::{coop, daily, giving, personal_line, talk, time_var};
 
 pub struct CondCx<'w> {
@@ -37,6 +38,16 @@ const fn official(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) ->
     CondHandler {
         kind,
         needs: Needs::Core,
+        provenance: Provenance::Official,
+        eval,
+    }
+}
+
+/// An official cond over feature-activity's records; without that plugin its quests are blocked.
+const fn activity(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) -> CondHandler {
+    CondHandler {
+        kind,
+        needs: Needs::Plugin(ACTIVITY),
         provenance: Provenance::Official,
         eval,
     }
@@ -88,6 +99,7 @@ pub(crate) static CONDS: &[CondHandler] = &[
     official(QuestCondType::QuestVarEqual, vars::quest_var_equal),
     official(QuestCondType::QuestVarGreater, vars::quest_var_greater),
     official(QuestCondType::QuestVarLess, vars::quest_var_less),
+    activity(QuestCondType::ActivityCond, activity::activity_cond),
     official(QuestCondType::DailyTaskVarGt, daily::daily_task_var_gt),
     official(QuestCondType::DailyTaskVarEq, daily::daily_task_var_eq),
     official(QuestCondType::DailyTaskVarLt, daily::daily_task_var_lt),
@@ -112,6 +124,7 @@ pub(crate) static CONDS: &[CondHandler] = &[
         coop::main_coop_enter_save_point,
     ),
     official(QuestCondType::LuaNotify, lua_notify),
+    activity(QuestCondType::ActivityEnd, activity::activity_end),
     official(QuestCondType::TimeVarGtEq, time_var::time_var_gt_eq_cond),
     official(
         QuestCondType::TimeVarPassDay,
@@ -123,6 +136,10 @@ pub(crate) static CONDS: &[CondHandler] = &[
         items::history_got_any_item,
     ),
     official(QuestCondType::SceneLevelTagEq, player::scene_level_tag_eq),
+    activity(
+        QuestCondType::ActivityScheduleOpenAndCond,
+        activity::activity_schedule_open_and_cond,
+    ),
     exploration(
         QuestCondType::AranaraCollectionStateEq,
         exploration::aranara_collection_state_eq,
@@ -296,6 +313,18 @@ mod tests {
 
     const EXPLORATION_EXECS: [QuestExecType; 1] = [QuestExecType::ModifyAranaraCollectionState];
 
+    /// Plan 059's M8+ rows over feature-activity's records.
+    const ACTIVITY_CONDS: [QuestCondType; 3] = [
+        QuestCondType::ActivityCond,
+        QuestCondType::ActivityEnd,
+        QuestCondType::ActivityScheduleOpenAndCond,
+    ];
+
+    const ACTIVITY_EXECS: [QuestExecType; 2] = [
+        QuestExecType::ActiveActivityCondState,
+        QuestExecType::InactiveActivityCondState,
+    ];
+
     const RECOVERED_EXECS: [QuestExecType; 1] = [QuestExecType::BatchSetQuestVar];
 
     const TALK_EXECS: [QuestExecType; 4] = [
@@ -440,6 +469,7 @@ mod tests {
                 + TASK_CONDS.len()
                 + RECOVERED_CONDS.len()
                 + EXPLORATION_CONDS.len()
+                + ACTIVITY_CONDS.len()
         );
         for kind in M5_CONTENTS {
             assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
@@ -480,6 +510,7 @@ mod tests {
                 + TASK_EXECS.len()
                 + RECOVERED_EXECS.len()
                 + EXPLORATION_EXECS.len()
+                + ACTIVITY_EXECS.len()
         );
     }
 
@@ -520,6 +551,25 @@ mod tests {
             assert_eq!(entry, wanted, "{kind:?}");
         }
         for kind in EXPLORATION_EXECS {
+            let entry = handlers
+                .exec(kind)
+                .map(|handler| (handler.needs, handler.provenance));
+            assert_eq!(entry, wanted, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn activity_entries_are_official_and_need_its_plugin() {
+        let handlers = Handlers::BUILT;
+        let wanted = Some((Needs::Plugin("feature-activity"), Provenance::Official));
+
+        for kind in ACTIVITY_CONDS {
+            let entry = handlers
+                .cond(kind)
+                .map(|handler| (handler.needs, handler.provenance));
+            assert_eq!(entry, wanted, "{kind:?}");
+        }
+        for kind in ACTIVITY_EXECS {
             let entry = handlers
                 .exec(kind)
                 .map(|handler| (handler.needs, handler.provenance));

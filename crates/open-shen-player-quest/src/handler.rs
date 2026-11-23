@@ -9,6 +9,9 @@ use crate::exec::{EXECS, ExecHandler};
 use crate::gate::HandlerKind;
 use crate::talk::talk_exec_handler;
 
+/// The plugin whose records the activity cond handlers read.
+pub(crate) const ACTIVITY: &str = "feature-activity";
+
 /// The plugin whose records the city, request and Aranara handlers read.
 pub(crate) const EXPLORATION: &str = "feature-exploration";
 

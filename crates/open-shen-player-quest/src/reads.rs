@@ -31,6 +31,14 @@ pub struct WorldReads {
     pub reputation_request: fn(&World, Entity, QuestId) -> bool,
     /// Official `getCollectionState` by type and id; `None` for an invalid pair.
     pub aranara_state: fn(&World, Entity, u32, u32) -> Option<u32>,
+    /// Official `isActivityCondMeet` for any opening activity listing the cond.
+    pub activity_cond_met: fn(&World, Entity, u32) -> bool,
+    /// Official `isActivityCondExpired` for any opening activity listing the cond.
+    pub activity_cond_expired: fn(&World, Entity, u32) -> bool,
+    /// The schedule's activity is opening on that schedule, its cond met; schedule, then cond.
+    pub activity_schedule_cond_met: fn(&World, Entity, u32, u32) -> bool,
+    /// The schedule has passed its end; one the calendar lacks has not.
+    pub activity_schedule_ended: fn(&World, u32) -> bool,
 }
 
 impl Default for WorldReads {
@@ -49,6 +57,10 @@ impl Default for WorldReads {
             city_level: |_, _, _| None,
             reputation_request: |_, _, _| false,
             aranara_state: |_, _, _, _| None,
+            activity_cond_met: |_, _, _| false,
+            activity_cond_expired: |_, _, _| false,
+            activity_schedule_cond_met: |_, _, _, _| false,
+            activity_schedule_ended: |_, _| false,
         }
     }
 }

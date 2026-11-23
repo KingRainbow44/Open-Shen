@@ -38,9 +38,9 @@ use crate::handler::{Handlers, Needs, Provenance};
 use crate::intent::{
     ChangeAvatarElement, ChangeLevelTag, FillCurAvatarEnergy, LockGameTime, LockWeather,
     NotifyGroupLua, RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite,
-    RegisterDailyTaskGroups, RegisterDynamicGroup, ReviveTeam, SetAranaraCollection, SetGameTime,
-    SetSceneTag, SetWeatherArea, TransferToScenePoint, UnregisterDailyTaskGroups,
-    UnregisterDynamicGroup, UnregisterQuestSceneRange,
+    RegisterDailyTaskGroups, RegisterDynamicGroup, ReviveTeam, SetActivityCondState,
+    SetAranaraCollection, SetGameTime, SetSceneTag, SetWeatherArea, TransferToScenePoint,
+    UnregisterDailyTaskGroups, UnregisterDynamicGroup, UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
@@ -149,6 +149,11 @@ const CITY_MAIN: MainQuestId = MainQuestId(942);
 /// Accepted once Aranara 1 of type 1 is collected.
 pub(crate) const ARANARA_QUEST: QuestId = QuestId(94301);
 const ARANARA_MAIN: MainQuestId = MainQuestId(943);
+/// Accepted once `ENDED_SCHEDULE` has passed its end.
+pub(crate) const ACTIVITY_END_QUEST: QuestId = QuestId(94801);
+const ACTIVITY_END_MAIN: MainQuestId = MainQuestId(948);
+/// 7.2 accept 200001 waits on this schedule of activity 2005.
+pub(crate) const ENDED_SCHEDULE: u32 = 2005001;
 /// Blocked: `FORCED_ENTRANCE` has no accept row, so only a forced accept starts the main.
 const FORCED_MAIN: MainQuestId = MainQuestId(944);
 pub(crate) const FORCED_ENTRANCE: QuestId = QuestId(94401);
@@ -458,6 +463,11 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.push(city);
     let collected = vec![cond(QuestCondType::AranaraCollectionStateEq, &[1, 1, 2])];
     subs.push(sub(ARANARA_QUEST, ARANARA_MAIN, 1, collected));
+    let ended = vec![cond(
+        QuestCondType::ActivityEnd,
+        &[i64::from(ENDED_SCHEDULE), 0, 0, 0, 0],
+    )];
+    subs.push(sub(ACTIVITY_END_QUEST, ACTIVITY_END_MAIN, 1, ended));
     subs.push(SubQuestRow {
         accept: None,
         ..sub(FORCED_ENTRANCE, FORCED_MAIN, 1, Vec::new())
@@ -505,6 +515,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(LINE_MAIN, PlayMode::All),
         main_row(CITY_MAIN, PlayMode::All),
         main_row(ARANARA_MAIN, PlayMode::All),
+        main_row(ACTIVITY_END_MAIN, PlayMode::All),
         main_row(FORCED_MAIN, PlayMode::All),
         main_row(FAN_GATE_MAIN, PlayMode::All),
         main_row(FAN_MAIN, PlayMode::All),
@@ -1246,6 +1257,13 @@ fn log_intent<I: Intent>(world: &mut World, intent: I) {
         .push(logged);
 }
 
+/// Stands in for feature-activity, so the gate passes the quests its handlers need.
+const ACTIVITY_STAND_IN: Plugin = Plugin {
+    name: crate::handler::ACTIVITY,
+    api: 1,
+    build: |_| {},
+};
+
 /// Stands in for feature-exploration, so the gate passes the quests its handlers need.
 const EXPLORATION_STAND_IN: Plugin = Plugin {
     name: crate::handler::EXPLORATION,
@@ -1258,6 +1276,7 @@ const TEST_PLUGIN: Plugin = Plugin {
     api: 1,
     build: |registrar| {
         registrar.add(crate::PLUGIN);
+        registrar.add(ACTIVITY_STAND_IN);
         registrar.add(EXPLORATION_STAND_IN);
         registrar.on_event::<QuestStateChanged>(|world, event| {
             let entry = (event.quest_id, event.state);
@@ -1281,6 +1300,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         });
         registrar.on_intent(log_intent::<RefreshGroupSuite>);
         registrar.on_intent(log_intent::<SetAranaraCollection>);
+        registrar.on_intent(log_intent::<SetActivityCondState>);
         registrar.on_intent(log_intent::<RefreshGroupMonster>);
         registrar.on_intent(log_intent::<RegisterDynamicGroup>);
         registrar.on_intent(log_intent::<UnregisterDynamicGroup>);
