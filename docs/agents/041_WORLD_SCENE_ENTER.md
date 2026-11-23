@@ -545,6 +545,8 @@ pub const fn allowed_avatars(players: u32, host: Host) -> u32;
 #[derive(Component, Clone, Copy, Debug)] pub struct Unentered;
 /// The `players` every field size reads: `PlayerIndex` without the `Unentered` guests.
 pub fn field_players(world: &World) -> u32;
+/// `field_players` with `player` counted even while `Unentered`: a player's own share.
+pub fn field_players_counting(world: &World, player: Entity) -> u32;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum Host { Yes, No }
 
 /// Team order truncated to `allowed`; when the current avatar falls outside, it replaces the
@@ -577,10 +579,13 @@ cut fields through `join_scene`'s `resize_fields`, and leaves grow them back thr
 Every field size counts `field_players`, not `PlayerIndex.len()` (033 open question 4, human
 answer "Leave guest out"): a guest that arrived but has not reached its `join_scene` is left out,
 as official `getTeamPlayerNum` counts only the scene team's players and official's world enter
-precedes the scene join. `join_scene` removes `Unentered` before its own sizes, so the guest
-counts at its own join and cuts the others there, as today. A guest that leaves before then cut
-nothing, so the host's field needs no growing back. 033's seam team share
-(`ChangeMpTeamAvatarReq`) reads the same count.
+precedes the scene join. `join_scene` takes `Unentered` off before its own sizes, so the guest
+counts at its own join and cuts the others there, as today; it is taken off only after the scene,
+its mp level and the scene team spawn, and put back when the team or field spawn fails, so a
+refused join (retried by the client) leaves the guest out until one succeeds. A guest that leaves
+before then cut nothing, so the host's field needs no growing back. 033's seam team share
+(`ChangeMpTeamAvatarReq`) reads `field_players_counting`, the same count with the requester
+itself counted while it loads, so a loading guest beside its host gets 2, not 10 (fix review).
 
 1. `team` is the scene's `TeamOverride` entry for the player, else `active.avatars`; `desired =
    field_avatars(team, current, allowed_avatars(..))`, with `current` the first of `team` when
@@ -1263,8 +1268,13 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-22-2026] (19:47:16) `allowed_avatars` follows official `getAllowAvatarNum` for a solo world: 10, not
   4. Capping at the preset size made a quest trial avatar push the party's fourth member off the
   field; in game Diluc replaced Amber at the Fatui hideout.
-- [11-23-2026] (02:48:00) On `fix/multi-mp-listing-version`, 033's open question 4 (human answer "Leave guest
-  out", 11-23-2026): `team::Unentered` and `field_players`, read by `sync_player_team`,
+- [11-23-2026] (02:48:00) On `fix/multi-mp-listing-version`, 033's open question 4 (human answer
+  "Leave guest out", 11-23-2026): `team::Unentered` and `field_players`, read by `sync_player_team`,
   `grow_field`, `resize_fields` and `place_field_avatars`; `join_scene` removes the marker before
-  its sizes. `a_guest_on_its_way_in_cuts_no_field_until_its_scene_join` seen failing first.
-  In-game check on `team/mod.rs` added, not run.
+  its sizes. `a_guest_on_its_way_in_cuts_no_field_until_its_scene_join` seen failing first. In-game
+  check on `team/mod.rs` added, not run.
+- [11-23-2026] (03:55:00) Fix review on `fix/multi-mp-listing-version`: `join_scene` takes
+  `Unentered` off only after the scene and its mp level are there, and puts it back when the
+  scene team or field spawn fails (`a_refused_scene_join_leaves_the_guest_unentered`, seen
+  failing first); `field_players_counting` for a player's own share (033's seam); and
+  `a_guest_that_leaves_before_its_scene_join_cuts_no_field` pins the early leave. Not run in-game.

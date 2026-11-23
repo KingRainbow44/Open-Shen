@@ -1201,15 +1201,15 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   011's catalogue carries all 18 `R.multi.{part}` subjects of this plan, and 018 lists the
   `GCGRuleExcelConfigData` think time (not found by value) and the
   `MatchNewRuleExcelConfigData` candidates to confirm; their recovery stays on the next box.
-- [11-23-2026] (02:48:00) On `fix/multi-mp-listing-version`, human answer to open question 1 ("Per-uid
-  version", 11-23-2026): `UpdateMpStatusNotify` and `RemoveMpStatusNotify` carry
+- [11-23-2026] (02:48:00) On `fix/multi-mp-listing-version`, human answer to open question 1
+  ("Per-uid version", 11-23-2026): `UpdateMpStatusNotify` and `RemoveMpStatusNotify` carry
   `MpStatusVersion { login_epoch, sequence }` (transport, lock file blessed). `MpDirectory` keeps
   each listing's `ListingVersion` and a tombstone per removal for the 180 s TTL, drops an update
   older than either and a removal older than the listing; node's offline (`status.rs` now passes
   `Offline { uid, login_epoch }` to every sink) removes at `(login_epoch, u64::MAX)`. Agent picks:
-  the epoch leads the version (a transfer is a new login at a higher epoch), the tombstone lives
-  for the listing TTL, a missing version reads as `(0, 0)` and an equal version is not older. The
-  six new tests were seen failing against `todo!()` first. One in-game check added on
+  the epoch leads the version (a transfer is a new login at a higher epoch), the tombstone lives for
+  the listing TTL, a missing version reads as `(0, 0)` and an equal version is not older. The six
+  new tests were seen failing against `todo!()` first. One in-game check added on
   `src/open-shen-multi/INDEX.md`, not run.
 - [11-23-2026] (03:20:00) Fix review on `fix/multi-mp-listing-version`: a status without a version
   is no longer read as `(0, 0)`. `MpListing.version` and `remove`'s version are `Option`; an
@@ -1217,3 +1217,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   without a tombstone, as before the version. Tests
   `an_unversioned_update_from_an_older_game_is_accepted` and
   `an_unversioned_remove_unlists_whatever_the_listing_version` seen failing first.
+- [11-23-2026] (03:55:00) Fix review: node's `Offline.login_epoch` is not applied to the match
+  pools or the card game seats, since neither a match unit nor a duel seat stores the login that
+  made it; a late offline for an older login can still drop a newer login's unit or seat. Doing
+  it needs the epoch on `SyncMatchUnitReq` and the duel requests, so it is left as is.

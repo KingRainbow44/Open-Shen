@@ -440,14 +440,14 @@ arrival replaces the slot and its 300 s. The guest counted in `PlayerIndex` whil
 so the leave still refreshes the seam's facts and rescales monsters (what `PlayerLeftWorld`'s
 consumers do) and grows the fields back as below. The arrival also marks the guest world-scene's
 `Unentered` (open question 4, human answer "Leave guest out"), which 041's field count leaves out
-until the guest's scene join, as official's scene team counts only entered players: no field is
-cut for a guest on its way in, so one that never enters leaves nothing to grow back, even for a
-host whose world is still single (`grow_field` skips it). Official also counts a slot whose guest left toward the
-world's players (`playerPreEnter`) and refuses single mode while one is open
-(`isHasOtherPlayerPreEnter`); here neither the full world checks nor `quit_mp` read
-`PreEntered`. Official also creates the world chat's history queue, which nothing
-in it ever reads, and sends `ChatChannelDataNotify` only for the extra channels (hide-and-seek,
-boat) that are not built; neither is kept.
+until the guest's scene join, as official's scene team counts only entered players: no field is cut
+for a guest on its way in, so one that never enters leaves nothing to grow back, even for a host
+whose world is still single (`grow_field` skips it). Official also counts a slot whose guest left
+toward the world's players (`playerPreEnter`) and refuses single mode while one is open
+(`isHasOtherPlayerPreEnter`); here neither the full world checks nor `quit_mp` read `PreEntered`.
+Official also creates the world chat's history queue, which nothing in it ever reads, and sends
+`ChatChannelDataNotify` only for the extra channels (hide-and-seek, boat) that are not built;
+neither is kept.
 
 A guest leaving gets 041's `WorldPlayerInfoNotify` and then `SceneTeamUpdateNotify` without the
 leaver to the rest from world-scene's `leave_world` (official `PlayerWorld::playerLeave`: the
@@ -852,7 +852,7 @@ struct LastPublish(Option<oneshot::Receiver<()>>);
 #[derive(Component, Default)]
 struct StatusVersion { login_epoch: u64, sequence: u64 }
 
-/// From the login and a rebind, before their `Login` hooks; a new epoch restarts the count.
+/// From the login and a rebind, before their `Login` hooks; only a newer epoch restarts the count.
 pub(crate) fn begin_session(world: &mut World, player: Entity, epoch: LoginEpoch);
 
 /// What official `updateMpPlayerInfo` leaves on the directory for a player.
@@ -891,13 +891,13 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, version: MpStatusVersion);
 - Each world sends its mp statuses in order: every publish waits for the one before it
   (`LastPublish`). Multi serves the update and remove topics on separate tasks, so that order
   holds per topic only. Every update and remove carries `MpStatusVersion` (037 open question 1,
-  human answer "Per-uid version"): the session's login epoch from `LoginInput`, then a sequence
-  the player's `StatusVersion` counts up from 1 per publish or removal. A login or transfer
-  arrival starts it (`begin_session` in `enter_world`), and a rebind restarts it only at a new
-  epoch, so the count never goes back within one epoch. Multi drops an update older than the
-  last version it saw for the uid, so an update still in flight no longer relists a player after
-  its removal, and an update from a transfer's source world, at the old epoch, no longer lands
-  over the target world's publishes.
+  human answer "Per-uid version"): the session's login epoch from `LoginInput`, then a sequence the
+  player's `StatusVersion` counts up from 1 per publish or removal. A login or transfer arrival
+  starts it (`begin_session` in `enter_world`), and a rebind restarts it only at a strictly newer
+  epoch, so the count never goes back within one epoch nor to an older one. Multi drops an update
+  older than the last version it saw for the uid, so an update still in flight no longer relists a
+  player after its removal, and an update from a transfer's source world, at the old epoch, no
+  longer lands over the target world's publishes.
 - `RemoveMpStatusNotify` from `save::leave` once the leave goes ahead (an aborted, re-entered leave
   sends nothing; a kick, a held or failed extract and a foreign write still unlist), for a player
   that was listed, a transfer included: only an owner is listed, and the world it moves to lists it
@@ -1879,16 +1879,23 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `the_real_pack_marks_the_bartender_room_single_player`. Not run in-game.
 - [11-22-2026] (17:29:47) The quit to single calls 051's `on_quit_mp_mode` (official
   `onQuitMpMode`) after the mode flag notify, with the `world-play` feature. Wiring, no test.
-- [11-23-2026] (02:48:00) On `fix/multi-mp-listing-version`, two human answers (11-23-2026). 037 open question 1,
-  "Per-uid version": `multi/mp.rs` stamps every update and removal with `MpStatusVersion`, the
-  login epoch and `StatusVersion`'s count (`begin_session` from `enter_world` and `rebind`,
-  restarting only at a new epoch; `unlisting` stamps a leave's removal before the extract, so
-  `on_leave` drops its unused `reason`). Open question 4, "Leave guest out": `admit::arrived`
-  marks the guest world-scene's `Unentered`, which 041's `field_players` leaves out until the
-  guest's `join_scene`, and the `ChangeMpTeamAvatarReq` share (`seam/team.rs`) reads the same
-  count. Tests `each_status_counts_up_within_the_login_epoch`,
+- [11-23-2026] (02:48:00) On `fix/multi-mp-listing-version`, two human answers (11-23-2026). 037
+  open question 1, "Per-uid version": `multi/mp.rs` stamps every update and removal with
+  `MpStatusVersion`, the login epoch and `StatusVersion`'s count (`begin_session` from `enter_world`
+  and `rebind`, restarting only at a new epoch; `unlisting` stamps a leave's removal before the
+  extract, so `on_leave` drops its unused `reason`). Open question 4, "Leave guest out":
+  `admit::arrived` marks the guest world-scene's `Unentered`, which 041's `field_players` leaves out
+  until the guest's `join_scene`, and the `ChangeMpTeamAvatarReq` share (`seam/team.rs`) reads the
+  same count. Tests `each_status_counts_up_within_the_login_epoch`,
   `a_new_epoch_restarts_the_count_and_the_same_epoch_keeps_it`,
   `a_leave_unlists_a_listed_player_after_its_last_publish`,
   `an_arriving_guest_is_left_out_of_the_field_count` and the logout removal's stamp in
-  `a_logout_takes_the_player_off_the_directory` seen failing against `todo!()` first. In-game
-  checks added, not run.
+  `a_logout_takes_the_player_off_the_directory` seen failing against `todo!()` first. In-game checks
+  added, not run.
+- [11-23-2026] (03:55:00) Fix review on `fix/multi-mp-listing-version`: `begin_session` restarts
+  the count only at a strictly newer epoch, so a rebind carrying an older one keeps the newer
+  count (`an_older_epoch_keeps_the_newer_epochs_count`); the `ChangeMpTeamAvatarReq` share reads
+  041's `field_players_counting`, so a loading guest beside its host gets 2, not 10
+  (`a_guest_on_its_way_in_counts_itself_for_its_own_share`); transport pins `MpStatusVersion` and
+  both versioned notifies with golden bytes. Tests seen failing first, the golden ones excepted.
+  Not run in-game.
