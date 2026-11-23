@@ -929,6 +929,9 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   `INDEX.md`.
 - [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
 - [x] Full gate from `rust.md`.
+- [ ] `compound::unlock_compound(world, player, compound_id)`, official
+  `PlayerCookComp::unlockCompoundId` (refused when held, unknown or default unlocked; else stored
+  and `CompoundUnlockNotify`), for 069's fishing catch; tests first.
 
 ## Open questions
 
@@ -1102,3 +1105,5 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   cook in-game check now names the first hold since the server started, as the refusal is
   logged once per process. Test: `an_ability_cook_for_an_avatar_the_player_lacks_is_refused`,
   seen failing against a `todo!()` stub first.
+- [11-23-2026] (11:24:23) On `feat/feature-exploration-fishing`: `unlock_compound` designed for
+  069's fishing catch (a fish row's `compoundId`).

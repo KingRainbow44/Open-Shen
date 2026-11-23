@@ -166,7 +166,8 @@ attached for, Open Shen milestone and owner.
   `069_FEATURE_EXPLORATION`.
 - `MiracleRingComp`, `WidgetGadgetComp` (type `WidgetGadget`): M8, component here, owner
   `072_FEATURE_WIDGET`.
-- `FishPoolComp` (type `FishPool`, fish rods): M8, component here, fishing rules in a feature plan.
+- `FishPoolComp` (type `FishPool`) and `MonsterFishComp`: M8, here ("Fish pools"); the player
+  half of the rules in `069_FEATURE_EXPLORATION`'s `fishing` and the seam.
 - `CustomGadgetComp`, `FoundationComp`, `EchoShellComp`, `ScreenComp`, `NightCrowComp`,
   `RoguelikeOperatorComp`, `ActivityInteractComp`, `CoinCollectOperatorComp`: M8+, component
   here, rules in `062_FEATURE_ACTIVITY` or the activity's plan.
@@ -1091,6 +1092,120 @@ pub fn set_gear_value(world: &mut World, gadget: Entity, which: GearValue, value
   seeded from AstaPS-Resource's fan-made `Server/GadgetMapping.json` (agent). Without the overlay
   no gadget has a controller and every controller call is official's "getScript failed".
 
+### Fish pools (`fish_pool.rs`)
+
+Official `FishPoolComp` (gadget type `FishPool`, case 61) and `MonsterFishComp`, with every rule
+of a cast that stays inside the world; items, the team swap, rewards, quests and watchers are the
+seam's (069's "`fishing`"), which calls the steps below in official order.
+
+```rust
+/// On a `FishPool` gadget whose script entry carries `fishing_id`.
+#[derive(Component)]
+pub struct FishPool {
+    pub pool_id: u32, pub areas: Vec<u32>,
+    stocks: BTreeMap<FishStockType, FishStock>,  // gen and max per stock type
+    cached: BTreeMap<u32, u32>,                  // fish id to fish owed, official cached_fish_map
+    today: u32, today_refreshed_s: u32,
+    last_refresh_s: u32, last_disperse_s: u32,
+    fish: BTreeSet<Entity>,
+    anglers: BTreeMap<Uid, Angler>,
+}
+
+/// On each fish monster, official `MonsterFishComp`.
+#[derive(Component)]
+pub struct Fish { pub fish_id: u32, pub pool: Entity, pub last_shock_s: u32 }
+
+pub enum FishState { None, Cast, Choose, Bite, Qte, End }   // ordered as official
+pub enum Enter { Angling, New(Entity) }
+pub enum BattleEnd { Cancelled, Hooked(Catch) }
+pub struct Catch { pub pool: Entity, pub pool_id: u32, pub fish: Entity, pub fish_id: u32 }
+
+pub fn angling_pool(world: &World, uid: Uid) -> Option<Entity>;
+pub fn check_enter(world: &World, player: Entity, pool: EntityId) -> Result<Enter, Retcode>;
+pub fn enter(world: &mut World, player: Entity, pool: Entity);
+pub fn start(world: &mut World, player: Entity, rod_entity: EntityId) -> Result<(), Retcode>;
+pub fn cast(world: &mut World, player: Entity, cast: Cast, has_bait: bool)
+    -> Result<Shocked, Retcode>;
+pub fn check_bite(world: &World, player: Entity) -> Result<ItemId, Retcode>;
+pub fn bite(world: &mut World, player: Entity);
+pub fn begin_battle(world: &mut World, player: Entity) -> Result<(), Retcode>;
+pub fn check_battle_end(world: &mut World, player: Entity) -> Result<BattleEnd, Retcode>;
+pub fn take_catch(world: &mut World, catch: &Catch) -> Result<(), NoReward>;
+pub fn empty_after_catch(world: &mut World, catch: &Catch, guest: bool) -> bool;
+pub fn finish_battle(world: &mut World, player: Entity, catch: &Catch, end: BattleEnded);
+pub fn exit(world: &mut World, player: Entity, notify: ExitNotify);
+
+/// Emitted on every exit, so the seam restores the team (official `recoverAvatar`).
+pub struct AnglerExited { pub uid: Uid, pub pool_id: u32 }
+```
+
+- `insert_kind` attaches it to type `FishPool` when the script entry has `fishing_id` (046's
+  `GadgetScript::fishing_id` and `fishing_areas`, Lua keys `fishing_id` and `fishing_areas`);
+  official `initByConfig` refuses the pool otherwise, so a pool without one spawns plain. The pool
+  row is `FishPoolExcelConfigData` by `fishing_id`. Each pool starts a repeating one-second wall
+  timer (official `onUpdateTimer`): the anglers, the dispersal, the fish refresh, the daily count.
+- `FishingRules` (resource, from `CONST_VALUE_FISHING`, 7.2 `["10","10","30","50","1",""]`): the
+  3.4 getters are not inlined into the sources, so the slot order is an agent pick: 0 the shock
+  time, 1 the disperse time (both 10 s, so their order cannot show), 2 the enter and cast distance
+  (30), 3 the auto-exit distance (50, larger than the enter distance), 4 the battle minimum (1 s).
+- Refresh (official `refreshFish`), every 5 s once 10 s passed a dispersal: the valid stocks are
+  `ANY`, `DAY` at the scene owner's game hours 6 to 17 and `NIGHT` otherwise, among the pool's
+  `stockList` and `stockGuarantee` keys. Owed fish of a valid stock are kept first, a fish hooked
+  (bite or QTE) is kept, any other fish leaves with `VISION_FISH_REFRESH`. Each guarantee
+  `(stock, n)` is then filled from the owed fish and, short of that, picked from its stock. Fish
+  over `maxNum` leave, unhooked first. The rest up to `maxNum` comes from the owed fish, then from
+  `selectFish`: per stock type a draw by `fishWeight` of the valid stocks, capped by the type's
+  stock (`rand(minNum..=maxNum)` of its `stockLimitList` row on first use; a max of 0 is
+  unlimited). Official's two quirks stay: the guarantee's `cur - n` wraps, and each type's picks
+  are owed again for every earlier type. New fish spawn as the fish row's monster at the pool
+  plus `rand(-bornRadius, bornRadius)` on x and z (the gadget's `ConfigGadget.fishingZone`), yaw
+  `rand(0..=360)`, the row's `initPose`, level 1 (agent: official's `MonsterParam` level is not
+  in the sources), with the pool's group vision type, while the pool holds fewer than `maxNum`.
+  The state ends 202 when empty, 203 when a live fish is a furniture fish (`fishCateId`), else 0.
+- Dispersal (official `refreshDisperse`, `disperseFishPool`): a current avatar of any player in
+  the scene within `fishingZone.fleeRadius` of the pool (plane distance), or a hurt fish
+  (`CreatureHurt`, official `MonsterFishComp::doHurt`), at most once a second, kills every
+  unhooked fish with `VISION_FISH_BIG_SHOCK`; state 201 when any fish was there.
+- The cast state machine is official: `enter` (11004 plane distance, 11005 in combat, 0 when
+  already angling here; a second pool exits the first with its notify; the pool row's
+  `abilityGroup` on every avatar and `teamAbilityGroup` on the team), `start` (11001; a second
+  start is 0; `FISHING_START` with `param1` the config id and `param2` the pool id), `cast`
+  (11001, 11002 already cast, -1 for an unknown bait, 11003 a bait whose `poolIdList` lacks the
+  pool, 609 without the bait, 11004; then the filter below), `check_bite` and `bite` (11001,
+  11002, 11007 a fish gone; `FishBaitGoneNotify` to the scene), `begin_battle` (11001, 11002),
+  `check_battle_end` (11001; out of QTE fails as `CANCEL` and is 0; 11006 before the battle
+  minimum; -1 for a fish gone).
+- The filter (official `anglerFilterFish`): on a cast, each free fish within its row's
+  `fleeRange` of the cast point is shocked (`FishEscapeNotify` `SHOCKED` to the scene, the count
+  returned to the seam); any other not shocked within the shock time is attracted within
+  `attractRange * bonusRange` and chosen by the least `distance * weight` above 1.19e-7, where
+  the bait's feature is official `findFishBaitFeature` over the fish monster's feature tags (the
+  smallest positive weight, else a zero weight). The chosen fish's authority goes to the angler
+  (`force_authority`), `FishChosenNotify` to the angler, `FishAttractNotify` to the scene. A cast
+  that chose nothing filters again each second.
+- The timer ends a cast: a bite left past the fish's `biteTimeout`, a chosen fish left 60 s, fail
+  it as `TIMEOUT` with `FishBattleEndRsp` to the angler (and `FISHING_TIMEOUT_FLEE` past the
+  choice); an angler past the auto-exit distance, or gone, exits.
+- `take_catch` is official `onFishingSucc`'s pool half: the owed count drops, the daily count
+  resets on a new day (`RefreshZone`'s timezone, days turning at 4 am as official
+  `getTimeOffsetSec`) and refuses past `dailyLimitNum` (`POOL_LIMIT`) unless the fish is in
+  `excludeFish`, else counts and sends `FishPoolDataNotify` to the scene. `empty_after_catch`
+  is official `isFishPoolEmpty` (nothing owed, every stock spent), setting state 202 for a host.
+- `finish_battle`: the fish leaves (`VISION_FISH_QTE_SUCC` on a success, else
+  `VISION_FISH_BIG_SHOCK`), the cast ends, `FISHING_QTE_FINISH` (`param1` fish id, `param2`
+  success, `param3` rewarded, `param4` max bonus time, the pool as source).
+- `exit` (official `doExitFishing`): the cast fails as `EXIT` with no notify, both ability groups
+  detach, the rod and bladder client gadgets leave with `VISION_MISS`, `FISHING_STOP` and
+  `AnglerExited`, then `ExitFishingRsp` when notified. It runs on `ExitFishingReq`, 053's
+  `StopFishing`, the player leaving its scene (`player_leaving`, official `onLeaveScene` and
+  `onDisconnect`) and the pool leaving (every angler, notified, and its fish).
+- Info: the pool's `SceneGadgetInfo.fish_pool_info { pool_id, fish_area_list, today_fish_num }`;
+  a fish's `SceneMonsterInfo.fish_info { fish_id, fish_pool_entity_id, fish_pool_pos,
+  fish_pool_gadget_id, last_shock_time }`.
+- Save: official `GadgetFishPoolBin` as `GadgetPartBin.fish_pool` (104): each stock's type, spent
+  and max, the daily count and its last refresh, and the owed fish. Anglers and live fish are
+  runtime only, as official.
+
 ### Weapon gadgets (`weapon.rs`)
 
 ```rust
@@ -1550,7 +1665,8 @@ Every other part is dropped, so no part outlives its load.
 `changed` is true when `GadgetStateComp`, `Interactable`, `TalkState`, `Worktop`, `Platform`
 or `BlossomChest` changed on any member gadget (021 `DirtyCx` ticks, read through
 `GroupMembers`). The blossom chest part is official 103 (069's "The blossom chest"). Boss chest,
-general reward, fish pool and custom gadget parts join with their milestones, as new fields.
+general reward and custom gadget parts join with their milestones, as new fields; the fish pool
+part is 104 ("Fish pools").
 Runtime only: trifles, client gadgets, weapon gadgets.
 
 ## Events and intents
@@ -2074,6 +2190,11 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   and `ScenePlayerLocationNotify.vehicle_loc_list`.
 - [x] The post-3.4 vehicle types in 017's `VehicleType` (recovered: `Sorush` 3, `Natsaurus` 4,
   `ParamMove` 5), so their enter and exit events reach the watchers.
+- [ ] Fish pools (`fish_pool.rs`), as designed under "Fish pools": the pool and fish components,
+  `FishingRules`, the one-second timer (anglers, dispersal, refresh, daily count), the cast steps
+  for the seam, the info hooks, the hurt dispersal, the leaving hooks and save part 104; tests
+  first for the pure picks (stock validity, `selectFish`, the guarantee fill, the bait feature,
+  the choice, the empty check, the day refresh). In-game checks on the gadget index.
 
 ## Open questions
 
@@ -3024,3 +3145,6 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `SUB_PLAYER_LEAVE` vehicles. The test
   `a_guest_leaving_loses_its_seat_and_vehicles_but_the_owner_keeps_theirs` now logs the guest out
   through `leave_world`, so the seat goes through the hook. The world-gadget tests pass.
+- [11-23-2026] (11:24:23) On `feat/feature-exploration-fishing`: the fish pool designed under
+  "Fish pools" (official `FishPoolComp` and `MonsterFishComp`), save part 104; the player half is
+  069's `fishing` and the seam.
