@@ -478,9 +478,9 @@ fn enter_area(world: &mut World, player: Entity, tables: &ExplorationTables) {
 
 /// Official `onHuntingTimer`; a stale timer of an earlier chase finds another `fail_at`.
 fn on_fail_time(world: &mut World, fired: Fired) {
-    let due = world.get::<OngoingHunt>(fired.owner).filter(|hunt| {
-        hunt.started && !hunt.finished && u64::from(hunt.fail_at) == fired.payload
-    });
+    let due = world
+        .get::<OngoingHunt>(fired.owner)
+        .filter(|hunt| hunt.started && !hunt.finished && u64::from(hunt.fail_at) == fired.payload);
     let Some(hunt) = due.cloned() else {
         return;
     };
@@ -518,7 +518,13 @@ fn notify_final(world: &mut World, hunt: &OngoingHunt, succeeded: bool) {
         return;
     };
 
-    request(world, NotifyHuntingFinal { group_id, succeeded });
+    request(
+        world,
+        NotifyHuntingFinal {
+            group_id,
+            succeeded,
+        },
+    );
 }
 
 fn is_final_group(tables: &ExplorationTables, group: GroupId) -> bool {
@@ -1066,16 +1072,19 @@ fn bounty(
             pose: row.initial_pose,
         },
     };
-    let beside = others.iter().zip(associated).map(|(&point, clue)| ClueSpawn {
-        point,
-        config_id: ConfigId(clue.config_id),
-        kind: ClueSpawnKind::Monster {
-            monster_id: clue.monster_id,
-            level: clue.level + revise_level(tables, clue.revise_level_id, world_level),
-            affixes: Vec::new(),
-            pose: 0,
-        },
-    });
+    let beside = others
+        .iter()
+        .zip(associated)
+        .map(|(&point, clue)| ClueSpawn {
+            point,
+            config_id: ConfigId(clue.config_id),
+            kind: ClueSpawnKind::Monster {
+                monster_id: clue.monster_id,
+                level: clue.level + revise_level(tables, clue.revise_level_id, world_level),
+                affixes: Vec::new(),
+                pose: 0,
+            },
+        });
 
     Ok(std::iter::once(bounty).chain(beside).collect())
 }
@@ -2011,7 +2020,12 @@ mod tests {
 
         on_groups_replaced(&mut harness.world, player, &[HUNT_FINAL_GROUP]);
         let hunt = ongoing(&harness).unwrap();
-        on_monster_died(&mut harness.world, player, HUNT_SAFE_FINAL_GROUP, pair.monster);
+        on_monster_died(
+            &mut harness.world,
+            player,
+            HUNT_SAFE_FINAL_GROUP,
+            pair.monster,
+        );
         harness.settle();
 
         assert_eq!(hunt.loaded_group, Some(HUNT_SAFE_FINAL_GROUP));
@@ -2101,8 +2115,11 @@ mod tests {
 
         let attach = ability(UID, AbilityChange::Attach);
         let detach = ability(UID, AbilityChange::Detach);
-        assert_eq!(before_claim, [attach.clone()]);
-        assert_eq!(harness.intents_of::<HuntingAbilityGroup>(), [attach, detach]);
+        assert_eq!(before_claim, std::slice::from_ref(&attach));
+        assert_eq!(
+            harness.intents_of::<HuntingAbilityGroup>(),
+            [attach, detach]
+        );
     }
 
     #[test]

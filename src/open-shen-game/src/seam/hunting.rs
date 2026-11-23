@@ -32,8 +32,12 @@ fn hunting_ability_group(world: &mut World, intent: HuntingAbilityGroup) {
 
     let names = [intent.ability_group.as_str()];
     match intent.change {
-        AbilityChange::Attach => attach_ability_groups(world, player, AbilityTarget::Avatars, names),
-        AbilityChange::Detach => detach_ability_groups(world, player, AbilityTarget::Avatars, names),
+        AbilityChange::Attach => {
+            attach_ability_groups(world, player, AbilityTarget::Avatars, names)
+        }
+        AbilityChange::Detach => {
+            detach_ability_groups(world, player, AbilityTarget::Avatars, names)
+        }
     };
 }
 
