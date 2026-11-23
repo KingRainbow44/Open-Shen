@@ -40,10 +40,11 @@ use crate::excel::dungeon::{
 };
 use crate::excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomOpenRow, BlossomRefreshRow, BlossomSectionOrderRow,
-    CityLevelupRow, ExploreAreaTotalRow, InvestigationMonsterRow, InvestigationRow,
-    InvestigationTargetRow, OfferingLevelRow, OfferingOpenStateRow, OfferingVersionRow,
-    ReputationCityRow, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
-    ReputationQuestRow, ReputationRequestRow, ReviseLevelGrowRow,
+    CityLevelupRow, DungeonMapAreaRow, ExploreAreaTotalRow, ExploreMaterialRow,
+    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, OfferingLevelRow,
+    OfferingOpenStateRow, OfferingVersionRow, ReputationCityRow, ReputationEntranceRow,
+    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ReputationRequestRow,
+    ReviseLevelGrowRow,
 };
 use crate::excel::gacha::{GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaTokenDropRow};
 use crate::excel::gadget::{
@@ -200,7 +201,9 @@ const BLOSSOM_OPEN_EXCEL: &str = "ExcelBinOutput/BlossomOpenExcelConfigData.json
 const BLOSSOM_REFRESH_EXCEL: &str = "ExcelBinOutput/BlossomRefreshExcelConfigData.json";
 const BLOSSOM_SECTION_ORDER_EXCEL: &str = "ExcelBinOutput/BlossomSectionOrderExcelConfigData.json";
 const CITY_LEVELUP_EXCEL: &str = "ExcelBinOutput/CityLevelupConfigData.json";
+const DUNGEON_MAP_AREA_EXCEL: &str = "ExcelBinOutput/DungeonMapAreaExcelConfigData.json";
 const EXPLORE_AREA_TOTAL_EXCEL: &str = "ExcelBinOutput/ExploreAreaTotalExpExcelConfigData.json";
+const EXPLORE_MATERIAL_EXCEL: &str = "ExcelBinOutput/ExploreExcelConfigData.json";
 const GROUP_LINK_BUNDLE_EXCEL: &str = "ExcelBinOutput/GroupLinksBundleExcelConfigData.json";
 const GROUP_LINK_REWARD_EXCEL: &str = "ExcelBinOutput/GroupLinksBundleRewardExcelConfigData.json";
 const REGION_SEARCH_EXCEL: &str = "ExcelBinOutput/RegionSearchExcelConfigData.json";
@@ -565,6 +568,8 @@ pub struct ExplorationTables {
     pub revise_level_grows: Table<ReviseLevelGrowRow>,
     /// Keyed by city and level.
     pub city_levelups: Table<CityLevelupRow>,
+    pub dungeon_map_areas: Table<DungeonMapAreaRow>,
+    pub explore_materials: Table<ExploreMaterialRow>,
     pub explore_totals: Table<ExploreAreaTotalRow>,
     pub group_link_bundles: Table<GroupLinksBundleRow>,
     /// Keyed by the bundle row's `reward_id`.
@@ -1324,6 +1329,8 @@ impl ExplorationTables {
             blossom_section_orders: load.read_table(BLOSSOM_SECTION_ORDER_EXCEL),
             revise_level_grows: load.read_table(REVISE_LEVEL_GROW_EXCEL),
             city_levelups: load.read_table(CITY_LEVELUP_EXCEL),
+            dungeon_map_areas: load.read_table(DUNGEON_MAP_AREA_EXCEL),
+            explore_materials: load.read_table(EXPLORE_MATERIAL_EXCEL),
             explore_totals: load.read_table(EXPLORE_AREA_TOTAL_EXCEL),
             group_link_bundles: load.read_table(GROUP_LINK_BUNDLE_EXCEL),
             group_link_rewards: load.read_table(GROUP_LINK_REWARD_EXCEL),
@@ -1367,6 +1374,8 @@ impl ExplorationTables {
             self.blossom_section_orders.len(),
             self.revise_level_grows.len(),
             self.city_levelups.len(),
+            self.dungeon_map_areas.len(),
+            self.explore_materials.len(),
             self.explore_totals.len(),
             self.group_link_bundles.len(),
             self.group_link_rewards.len(),

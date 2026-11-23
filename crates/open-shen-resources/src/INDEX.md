@@ -86,7 +86,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`_groupId`, `suiteIdList`; entries without a group skipped) from
   `BinOutput/Scene/SceneNpcBorn/scene<N>_npcborn.json`, read into `SceneTables::npc_born` when
   present.
-- `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, gadget, `unlocked`,
+- `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, `exploreRatio`, gadget, `unlocked`,
   `forbidSimpleUnlock`, an entrance's `dungeonIds` and `dungeonRandomList`), `ScenePointKind` (`$type` with dungeon way and slip revive points,
   `Other` for the rest, `is_trans_point` for the official `SceneTransPoint` classes) and `TransPointType` (`type`) from
   `BinOutput/Scene/Point/scene<N>_point.json`.
@@ -184,6 +184,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CityLevelupRow` (`WorldAreaAction`s without padding),
   `OfferingLevelRow` (`OfferingActionType`), `OfferingVersionRow`, `OfferingOpenStateRow`
   (`OfferingMaxLevelLimit`), `ExploreAreaTotalRow` (with `reputationRatio`),
+  `ExploreMaterialRow` (an item's domain explore exp), `DungeonMapAreaRow`,
   `ReputationCityRow`, `ReputationLevelRow` (request counts under their scrambled keys too),
   `ReputationRequestRow`, `ReputationExploreRow`, `ReputationQuestRow`,
   `ReputationEntranceRow` (`ReputationEntrance`, `EntranceCond` without padding),
