@@ -102,7 +102,8 @@ The game server: world tasks, login and save, offline operations.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`,
   `[game.dungeon]` as world-dungeon's `DungeonConfig`,
-  `[game.mail]` as feature-mail's `MailSettings`, `[game] region_id`, `[game.player.bag]` (the
+  `[game.mail]` as feature-mail's `MailSettings`, with `feature-exploration` `[game.exploration]`
+  as feature-exploration's `TribalRules`, `[game] region_id`, `[game.player.bag]` (the
   store overrides as `BagOverrides`, `legendary_key_limit`), `[game.player.teams]` as
   player-core's `TeamLimits` and, with `feature-social`, the
   `[game.console]` contact profile and chat switch as world resources, `CoopTimes` from

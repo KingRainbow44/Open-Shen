@@ -886,6 +886,49 @@ for `GroupRequest`, `NotifyOfferingGroup`, `FindOfferingHint`, `CityActionReques
 `BlossomReads` and `HuntingReads` installs. The blossom chest is world-gadget's, built from
 `chest_plan` (Tasks).
 
+### The seam's hunting and routine feeds
+
+In `seam/exploration.rs`, each event going where official 3.4 sends it: `Monster::onDie`,
+`GatherComp` (`WorldGatherEvent`) and the challenge comp tell the scene owner (the world owner
+here); `QuestGadgetComp::interact` tells the gadget's user.
+
+```rust
+/// What a world event did inside a hunting group.
+enum ClueAct { Killed(ConfigId), Gathered(ConfigId), Interacted }
+/// Official `HuntingRecord`'s clue branches: the loaded group's point type, then its clue row.
+fn finishes_clue(tables: &ExplorationTables, hunt: &OngoingHunt, group: GroupId, act: ClueAct)
+    -> bool;
+```
+
+- `MonsterDied` to the owner: `hunting::on_clue_finished` when `finishes_clue` holds,
+  `hunting::on_monster_died`, `routine::on_monster_died`. `Gathered` to the owner:
+  `on_clue_finished` when it holds, `routine::on_gathered`. `ChallengeFinished` to the owner:
+  `routine::on_challenge_finished`, successful only for `ChallengeResult::Success`. A quest
+  gadget's `GadgetInteracted` to its user: `on_clue_finished` when it holds.
+- `finishes_clue`, as official `onMonsterDie`, `onWorldGather` and `onInteractGadgetEvent`:
+  `group` must be the chase's loaded group; by its `HuntingGroupInfo` point type an interact
+  group takes any quest gadget use, a monster group only the death of the `isClueMonster` row
+  (keyed by config id) whose `monsterGroupId` is the chase's `ref_index`, a gather group only the
+  gather of the matching `isClueGather` row. Other kills and gathers in the group count for
+  nothing.
+- `HuntingReads`: `avatar_pos` is the player's `PlayerLocation` while they stand in their own
+  world's main scene, else `None` (official ends a chase on any scene leave and repairs it only on
+  entering the main scene); `group_pos` the group's place from the scene's block list.
+- `routine::world_notify` on world entry, as official `playerEnter`'s `notifyWorldAndOwnerData`,
+  big worlds only: a guest on `PlayerJoinedWorld`, before the group link notify (official
+  order); the owner on their first `SceneInitFinished` in the world, held by a runtime marker so
+  later scene changes send nothing.
+- `TribalRules` from `[game.exploration] tribal_open_when_unresolved`, in the game's
+  `WorldPreset`.
+- Not fed (the crate has no call for them): official `onLeaveSceneEvent` ending a chase and
+  `onPostEnterSceneEvent` repairing it on entering the main scene (Tasks).
+- Tests: `only_the_drawn_sets_clue_monster_finishes_a_monster_clue`,
+  `the_clue_gather_and_a_quest_gadget_use_finish_only_their_own_kind_of_clue`,
+  `a_group_other_than_the_loaded_one_finishes_no_clue`,
+  `the_owner_hears_the_world_routines_on_the_first_scene_init_only`,
+  `a_guest_joining_the_world_hears_the_owners_routines_before_the_bundles`. The routes themselves
+  and the reads are in-game checks on the seam index.
+
 ## Packets
 
 `on_request` in this crate: `LevelupCityReq`, `GetBlossomBriefInfoListReq`, `PlayerOfferingReq`,
@@ -1155,11 +1198,17 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] Hunting not built: the time and weather refresh conds, safe groups on group replacement,
   the ability group, guest events, `HUNTING_FINISH_TYPE_ALL`, watcher triggers 932 and 933, and
   the bounty's `routeId` and `associatedMonsterGroupId`.
-- [ ] The seam (032's owner): install `HuntingReads`, call `hunting::on_clue_finished` and
+- [x] The seam (032's owner): install `HuntingReads`, call `hunting::on_clue_finished` and
   `hunting::on_monster_died`, and the routine feeds `on_monster_died`, `on_gathered` and
-  `on_challenge_finished`; send `routine::world_notify` to whoever enters a world; call
-  `fishing::set_last_rod` from `FishCastRodReq`; run 059's `SetAranaraCollection` through
-  `aranara::set_state` with its type (below); install `TribalRules` from `[game.exploration]`.
+  `on_challenge_finished`; send `routine::world_notify` to whoever enters a world; run 059's
+  `SetAranaraCollection` through `aranara::set_state` with its type (below); install
+  `TribalRules` from `[game.exploration]`. As designed under "The seam's hunting and routine
+  feeds".
+- [ ] The seam (032's owner): call `fishing::set_last_rod` from `FishCastRodReq` (blocked on
+  048's fish pool).
+- [ ] Hunting: end a chase when its owner leaves a scene and repair it on entering the main scene
+  (official `PlayerHuntingComp::onLeaveSceneEvent` and `onPostEnterSceneEvent`); needs a call
+  from this crate for the seam to route `LeftScene` and `EnteredScene` to.
 - [ ] The seam (032's owner): on each catch the fish pool (048) reports with its pool row's
   `cityId` and reward lines, call `fishing::modify_reward_by_talent` and grant, keeping official
   `tryGrantFishReward`'s fallback to the unmodified reward when the bag check fails.
@@ -1205,9 +1254,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `GetCityReputationInfoReq` (009's owner); their handlers are built on the base messages.
 - [x] `tribal.rs`: tribal rows, tests, then implementation and the `TribalReputationFinishNum`
   evaluator and `TribalRules`.
-- [ ] Tribal: `TribalRules` read from `[game.exploration]` (030's owner and the seam); its packets
-  once the messages are recovered (below). Report to 018's owner (`tribeId` for `APMMIEAGIDA`)
-  and 055's owner (tribe exp items emit `ItemsObtained` only).
+- [x] Tribal: `TribalRules` read from `[game.exploration]` (the game's `WorldPreset`).
+- [ ] Tribal: its packets once the messages are recovered (below). Report to 018's owner
+  (`tribeId` for `APMMIEAGIDA`) and 055's owner (tribe exp items emit `ItemsObtained` only).
 - [x] Stage 3 rows and `routine.rs`, `aranara.rs` and `fishing.rs`.
 - [ ] Stage 3 not built: `region_search.rs`, pari search; the pack validation report lists the
   groups these stages need whose scripts are missing.
@@ -1388,3 +1437,9 @@ None.
   bindings answer official's empty-config values.
 - [11-22-2026] (11:22:12) `regional_play` review fixes: the zone ids and polygons are a client
   recovery (section and Tasks), moved out of 079.
+- [11-22-2026] (16:41:32) Seam feeds on `feat/game-exploration-feeds`, as designed under "The
+  seam's hunting and routine feeds": `HuntingReads`, the clue and bounty monster feeds through
+  `finishes_clue`, the routine kill, gather and challenge feeds, `routine::world_notify` to a
+  joining guest and to the owner's first `SceneInitFinished`, and `TribalRules` from
+  `[game.exploration]` in the game's `WorldPreset`. A chase ending on a scene leave and its
+  main scene repair are a new Tasks line; `set_last_rod` stays blocked on 048's fish pool.
