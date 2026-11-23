@@ -1986,3 +1986,14 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   passing on the regenerated files. Gate: `cargo fmt --all --check`, `cargo clippy --workspace
   --all-targets -- -D warnings` and `cargo test --workspace` pass. Protocol pushed; the in-game
   checks are recorded, not run.
+- [11-23-2026] (11:36:37) `feat/proto-base-expedition-start-list`, for 056's start list
+  (`fix/player-core-expedition-start-list`): base `AvatarExpeditionStartReq.basic_info_list` (4) and
+  `AvatarExpeditionBasicInfo.avatar_guid` (5), lock blessed (the bless matched the hand edit). v72
+  maps them to 14 and 13, and base's `AvatarExpeditionStartRsp.basic_info_list` (3) to 10, which the
+  dump names `expedition_basic_info_list`; the dump names all three, client recovery batch 5 found
+  the request's two, and AstaPS agrees on all three. Golden test
+  `v72_avatar_expedition_start_carries_the_basic_info_lists_at_14_and_10`. v65, v66 and v70 now pair
+  the request's list and the guid by name. Not mapped: the reply's repeated int32 at 12 (base's
+  `unknown_01`; 056 open question). The 7.2 basic info has no `start_time`. Regenerating also
+  reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number change; left out of
+  the commits. Gap summary: 1323 of 1779 base commands have a 7.2 cmd id; 1102 base fields absent.
