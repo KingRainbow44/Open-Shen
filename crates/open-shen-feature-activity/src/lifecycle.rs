@@ -7,7 +7,7 @@ use open_shen_player_quest::event::{QuestGlobalVarChanged, QuestStateChanged};
 use open_shen_player_watcher::{self as watcher, WatcherConfig, WatcherId, WatcherKind};
 use open_shen_proto::game::{ActivityInfo, ActivityInfoNotify, ActivityScheduleInfoNotify};
 use open_shen_resources::ResourcePack;
-use open_shen_types::{Uid, UnixMillis};
+use open_shen_types::{GadgetId, GroupId, Uid, UnixMillis};
 
 use crate::calendar::{ActivityCalendar, ActivityEntry};
 use crate::cond::{Notify, eval_item, update_conds, update_record_conds, with_ctx};
@@ -422,6 +422,23 @@ pub fn on_group_bundle_finished(world: &mut World, uid: Uid, bundle_id: u32) {
     };
     for (activity, kind) in opening_kinds(world, player, &[]) {
         (kind.on_group_bundle_finished)(world, player, activity, bundle_id);
+    }
+
+    recheck(world, uid);
+}
+
+/// Official `TakeGeneralRewardEvent`: each opening record's kind, then the cond refresh.
+pub fn on_general_reward_taken(
+    world: &mut World,
+    uid: Uid,
+    group_id: GroupId,
+    gadget_id: GadgetId,
+) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    for (activity, kind) in opening_kinds(world, player, &[]) {
+        (kind.on_general_reward_taken)(world, player, activity, group_id, gadget_id);
     }
 
     recheck(world, uid);

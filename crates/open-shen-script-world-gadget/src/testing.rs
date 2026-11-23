@@ -15,7 +15,7 @@ use open_shen_resources::{
     GatherRow, ItemTables, MonsterRow, MonsterTables, PlatformPoint, PointArray, ResourcePack,
     RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
     SubfieldDrops, SubfieldEntityType, SubfieldEntry, Table as ResourceTable, VehicleConfig,
-    ZONE_AMBUSH_MONSTER,
+    VehicleType, ZONE_AMBUSH_MONSTER,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityId, FightProp, GadgetId, GroupId, ItemId, MonsterId, SceneId,
@@ -145,6 +145,7 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
         },
     ];
     let skiff = VehicleConfig {
+        vehicle_type: VehicleType::Skiff,
         default_level: 30,
         stamina_upper_limit: 240.0,
     };

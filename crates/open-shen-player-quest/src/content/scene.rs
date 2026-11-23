@@ -1,8 +1,8 @@
-//! Contents on where the player is: scenes entered and left, quest ranges, level tags, game time.
+//! Contents on where the player is: scenes, quest ranges, level tags, game time, vehicles.
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::QuestContent;
-use open_shen_types::{SceneId, Vec3};
+use open_shen_types::{GadgetId, SceneId, Vec3};
 use tracing::warn;
 
 use super::{ContentCx, ContentEvent, Step, first_is};
@@ -49,6 +49,31 @@ pub(super) fn present_at_specific_scene(
 pub(super) fn present_at_specific_scene_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     let (scene_id, _) = (WorldReads::of(cx.world).location)(cx.world, cx.player)?;
     first_is(content, scene_id.0).then_some(1)
+}
+
+/// Official `onEnterVehicleEvent`: `params[0]` the vehicle's gadget id, 0 for any.
+pub(super) fn enter_vehicle(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::EnterVehicle { gadget_id }) = *event else {
+        return None;
+    };
+    is_vehicle(content, gadget_id).then_some(Step::Add(1))
+}
+
+/// Official `refreshProgress`: riding a matching vehicle sets 1; getting off never resets it.
+pub(super) fn enter_vehicle_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let gadget_id = (WorldReads::of(cx.world).cur_vehicle)(cx.world, cx.player)?;
+    is_vehicle(content, gadget_id).then_some(1)
+}
+
+fn is_vehicle(content: &QuestContent, gadget_id: GadgetId) -> bool {
+    let Some(&wanted) = content.params.first() else {
+        return false;
+    };
+    wanted == 0 || wanted == i64::from(gadget_id.0)
 }
 
 pub(super) fn enter_my_world(
@@ -463,6 +488,39 @@ mod tests {
             present_at_specific_scene_now(&cx(&harness), &present),
             Some(1)
         );
+    }
+
+    #[test]
+    fn enter_vehicle_counts_its_vehicle_or_any_and_sets_while_one_is_ridden() {
+        let mut harness = Harness::new();
+        let skiff = content(QuestContentType::EnterVehicle, &[45001001, 0]);
+        let any = content(QuestContentType::EnterVehicle, &[0, 0]);
+        let sorush = content(QuestContentType::EnterVehicle, &[45002001, 0]);
+        let no_params = content(QuestContentType::EnterVehicle, &[]);
+        let boarded = |gadget| {
+            ContentEvent::World(QuestTrigger::EnterVehicle {
+                gadget_id: GadgetId(gadget),
+            })
+        };
+        let got = |content, gadget| enter_vehicle(&cx(&harness), content, &boarded(gadget));
+        assert_eq!(got(&skiff, 45001001), Some(Step::Add(1)));
+        assert_eq!(got(&skiff, 45002001), None);
+        assert_eq!(got(&any, 45002001), Some(Step::Add(1)));
+        assert_eq!(got(&no_params, 45001001), None);
+        let entered = enter(3, Entered::MyWorld);
+        assert_eq!(enter_vehicle(&cx(&harness), &any, &entered), None);
+        assert_eq!(enter_vehicle_now(&cx(&harness), &any), None);
+
+        harness.world.insert_resource(WorldReads {
+            cur_vehicle: |_, _| Some(GadgetId(45001001)),
+            ..WorldReads::default()
+        });
+
+        let now = |content| enter_vehicle_now(&cx(&harness), content);
+        assert_eq!(now(&skiff), Some(1));
+        assert_eq!(now(&any), Some(1));
+        assert_eq!(now(&sorush), None);
+        assert_eq!(now(&no_params), None);
     }
 
     #[test]

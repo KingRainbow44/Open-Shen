@@ -381,6 +381,14 @@ monster weapons and the monster death pipeline.
     region 512004 and up to the fungus 512001 until it is startled; `Activity_CatchMushroomMonster`
     calls `SetPlatformPointArray` on it (point array 330100006) and it runs to the chosen point.
     Waits on the gallery and time axis script calls the module needs.
+- `src/monster/watcher.rs`: `ServerFinishWatcherMixin`'s kill hook, official
+  `AbilityServerFinishWatcherMixin::onKill`: a monster's non-`Disappear` death, its predicates on
+  the killer with the kill's attack tag, then `WatcherProgressAdded` (one step) for the engaged
+  players and the killer in the scene.
+  - [ ] **In-game:** with achievement 82229 unfinished, defeat monster 23021101 (its ability holds
+    the watcher's mixin with no predicates); the Achievements menu shows 82229 complete.
+  - [ ] **In-game:** in co-op, the guest only draws monster 23021101's alert and the host lands
+    the kill; achievement 82229 completes for both players.
 - `src/npc/mod.rs`: `Npc` (its parent quest, 0 for a group NPC), `spawn_npc`, the group builder
   and the `SceneNpcInfo` hook, which reads the room from the room sight.
   - [ ] **In-game:** walk to a group whose script places an NPC in its `npcs` table; the NPC
@@ -445,9 +453,21 @@ monster weapons and the monster death pipeline.
     110001; it runs route 321000060 from its first point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/reward.rs`: `GeneralReward` (official `GroupGadgetGeneralRewardParam`: reward or its
-  `RewardDrop` drop form, qualified and remaining uids), inserted on a spawned gadget; appear notifies carry it as
-  `general_reward`, and no `GadgetGeneralRewardInfoNotify` goes out until a take, as official.
-  Taking it is not built.
+  `RewardDrop` drop form, qualified and remaining uids, resin, dead time, destroy cd), inserted on
+  a spawned gadget; appear notifies carry it as `general_reward`. The take (official
+  `GadgetGeneralRewardComp`): `plan` (`interactCheck`: 821, 820, 822, a material cost `FAIL`, the
+  resin cost, the script's `autopick`) and `apply` (state 102, `GeneralRewardTaken`,
+  `EVENT_GENERAL_REWARD_TAKEN`; destroyed with `EVENT_GENERAL_REWARD_DIE` at the last taker or
+  outside co-op, else a `destroy_cd` life timer and `GadgetGeneralRewardInfoNotify` to viewers).
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5053001 5053
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in, `tp 1145 212 849 3` and defeat the
+    treasure hoarders of group 133104674 until the camp's reward gadget (70210114) appears;
+    interact with it. Reward 3031003's items arrive in the bag and the gadget opens and goes; a
+    second interact before it goes is refused.
+  - [ ] **In-game:** in co-op with a guest in the host's world, take a general reward gadget
+    both players qualify for (one made by `CreateAsterMidGeneralRewardGadget`, once a 7.2 script
+    calls it); it stays for the guest for 10 seconds and then goes, and a second take by the
+    host is refused.
 - `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
   `turn_towards` (official `calcQuaternion`), `spin` about an axis, and for scene routes
   `AxisAngle`, `round_turn` (official `calcAxisAngle` with rounds), `angle_axis` and `turned`.
@@ -534,7 +554,9 @@ monster weapons and the monster death pipeline.
   `riding`, the `VehicleInteractReq` handler (success to the scene, a refusal to the sender),
   the `LeftScene` cleanup (off the vehicle, a guest's vehicles die with `SUB_PLAYER_LEAVE`), the
   die hook that unseats riders, `SceneGadgetInfo.vehicle_info` and the rider avatar's
-  `cur_vehicle_info`. No distance or cooldown check: the `CONST_VALUE_VEHICLE_CONFIG` slot order
+  `cur_vehicle_info`, and the rider's `VehicleEntered` and `VehicleExited` (official
+  `EnterVehicleEvent` and `ExitVehicleEvent`, with the seconds seated from each `Rider`'s wall
+  clock entry). No distance or cooldown check: the `CONST_VALUE_VEHICLE_CONFIG` slot order
   is unrecovered.
   - [ ] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
     Waverider, board it and sail; the boat appears on the water, the avatar sits in it and steers

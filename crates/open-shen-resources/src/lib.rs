@@ -30,14 +30,14 @@ pub use binout::ability::action::{
     CampTargetType, ChangeTagParams, ConfigAction, ConfigMixin, ConfigTypeName, CostStaminaParams,
     CrashDamageParams, CreateGadgetOnKillParams, CreateGadgetParams, DropElemBallType,
     DropEquipPartsParams, ElemBallParams, EquipPartParams, FightPropSource, FightPropertyParams,
-    GadgetLuaParams, GadgetStateParams, GlobalValueToOverrideMapParams, GlobalValueV2Params,
-    HealHpParams, HpDebtsParams, KillSelfParams, KillSelfType, KillServerGadgetParams,
-    LimitHpDebtsParams, LoseHpParams, LuaCallParams, LuaCallType, MixinKind, MixinParams,
-    RandomOverrideMapValueParams, ResetAbilitySpecialParams, ReviveDeadParams,
-    ReviveElemEnergyParams, ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams,
-    ShieldParams, SkillStartParams, SteerParams, SubfieldParams, SummonParams, SwitchHealParams,
-    TargetDistanceParams, TeamFightPropertyParams, TeamMaxEnergyParams, TeamPropPick, TeamType,
-    UseItemParams,
+    FinishWatcherParams, GadgetLuaParams, GadgetStateParams, GlobalValueToOverrideMapParams,
+    GlobalValueV2Params, HealHpParams, HpDebtsParams, KillSelfParams, KillSelfType,
+    KillServerGadgetParams, LimitHpDebtsParams, LoseHpParams, LuaCallParams, LuaCallType,
+    MixinKind, MixinParams, RandomOverrideMapValueParams, ResetAbilitySpecialParams,
+    ReviveDeadParams, ReviveElemEnergyParams, ServerBuffParams, SetOverrideMapValueParams,
+    ShareCdSkillStartParams, ShieldParams, SkillStartParams, SteerParams, SubfieldParams,
+    SummonParams, SwitchHealParams, TargetDistanceParams, TeamFightPropertyParams,
+    TeamMaxEnergyParams, TeamPropPick, TeamType, UseItemParams,
 };
 pub use binout::ability::attack::{
     AttackInfo, AttackProperty, ClampDamageParams, DamageClampType, ModifiedBy, ModifyDamageParams,
@@ -56,7 +56,9 @@ pub use binout::ability::{
 };
 pub use binout::ability_group::{AbilityGroup, AbilityGroupTable};
 pub use binout::entity::{CombatProperty, ConfigCombat, ConfigEntity, ConfigMove, EntityAbility};
-pub use binout::gadget::{GadgetCombatProperty, GadgetConfigs, LevelOption, VehicleConfig};
+pub use binout::gadget::{
+    GadgetCombatProperty, GadgetConfigs, LevelOption, VehicleConfig, VehicleType,
+};
 pub use binout::global_combat::{DefaultAbilities, ElementReactions};
 pub use binout::level_entity::LevelEntity;
 pub use binout::quest::SubQuestRow;
@@ -124,7 +126,7 @@ pub use excel::effigy::{
     ChallengeDifficulty, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
     EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, SlabCampRow,
     SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
-    SlabOneoffDungeonRow, SlabTables,
+    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
 };
 pub use excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,

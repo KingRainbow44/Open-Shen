@@ -23,6 +23,8 @@ and info hooks, and the moderation callout.
   calendar (a schedule the calendar lacks has ended once a calendar arrived), `ActivitySettled`
   as the `ACTIVITY_END` accept trigger, and the `SetActivityCondState` executor (an opening
   record of an activity listing the cond, then feature-activity's `set_cond_state`).
+  With world-gadget, world-gadget's `GeneralRewardTaken` to feature-activity's
+  `on_general_reward_taken`.
   - [ ] **In-game:** once `quest-report` lists main 1029 startable, on an account with 102807
     finished and 102901 not started, run
     `open-shen-cli activity calendar set activity 2013001 2013 <begin> <end>` with `<begin>` a
@@ -78,7 +80,11 @@ and info hooks, and the moderation callout.
   - [x] **In-game:** leave dungeon 5311 from its exit; back in the world the party is your own
     team again and the trial avatars are gone from the character list.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
-  learned recipe `WorldReads`.
+  learned recipe `WorldReads`; with world-ability, `AbilityCookRequested` to `cook::ability_cook`,
+  a refusal logged at `debug!`.
+  - [ ] **In-game:** fill Escoffier's cook progress with her elemental skill until the dish is
+    asked for; the server log shows the ability cook refusal for avatar 10000112 (068's rule is
+    not recovered), and no `AbilityInvocationFailNotify` reaches the client.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler (first official's
   `NOT_IN_SELF_SCENE` without a scene and `FAIL` for a dungeon without a row, then world-dungeon's
   `entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene and own
@@ -334,7 +340,11 @@ and info hooks, and the moderation callout.
   `RuntimeEnv::audits`), `RequestSave` (save's `request_save`), `TransferPlayer` (`map_dest`,
   `map_reason`, then world-scene's `begin_transfer`), and on an avatar by guid world-combat's
   `heal`, `add_energy`, `revive` and `add_avatar_buff` for `HealAvatar`, `AddAvatarEnergy`,
-  `ReviveAvatar` and `AddServerBuff`; `DelServerBuff` has none yet.
+  `ReviveAvatar` and `AddServerBuff`; player-core's `check_cost` and `pay` for
+  `UseItemFromAbility` (at most the held count, `ACTION_REASON_ABILITY`); `DelServerBuff` has
+  none yet.
+  - [ ] **In-game:** in the quest that grants `Avatar_PlayerBoy_FindCatThrow`, throw holding item
+    100084; one 100084 leaves the bag. Throw again holding none; the throw plays, nothing is taken.
 - `interact.rs`: The `GadgetInteractReq` handler: world-gadget's `plan` and `record_distance`,
   player-core's `check_cost`, the reward rolled with `drop::roll` at the player's level, a chest
   roll split and landed by world-gadget's `split_drops`, then `check_loose` for a chest or
@@ -358,7 +368,12 @@ and info hooks, and the moderation callout.
   `reachable`, `blossom_chest::plan`, `check_cost` (any refusal `RESIN_NOT_ENOUGH`, as official),
   the drop rolled once (twice for condensed resin), `FAIL` on an empty roll, `check_loose`, then
   `pay`, `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
-  `GADGET_NOT_INTERACTIVE`.
+  `GADGET_NOT_INTERACTIVE`. A general reward gadget takes world-gadget's `reward` path
+  (`GENERAL_REWARD`): `reachable`, `reward::plan`, `check_cost` (any refusal
+  `RESIN_NOT_ENOUGH`), then under `TAKE_GENERAL_REWARD` the reward id's items through
+  `check_grant` and `grant`, or the `drop_id` rolls to the bag when auto-picked and they fit,
+  else dropped at the gadget like a chest's, and each `drop_map` drop dropped there; then `pay`
+  and `reward::apply`.
   - [ ] **In-game:** with a full team, pick up an energy particle a monster dropped; the on-field
     avatar's burst bar rises more than the off-field ones, and the particle is not in the bag.
   - [ ] **In-game:** on the 7.2.0 pack (drop and reliquary weight overlays seeded), open a
@@ -441,14 +456,15 @@ and info hooks, and the moderation callout.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
   scripts hold a group (`group_scene`, shared with the exploration seam), the current avatar on scene, a group in reach, the current dungeon, a
-  scene dummy point's position), `EnteredScene` (a dungeon scene's also as `EnterDungeon`; the
+  scene dummy point's position, the gadget id of the vehicle ridden), `EnteredScene` (a dungeon scene's also as `EnterDungeon`; the
   owner's own home world scene as `Entered::MyHomeWorld`),
   `DungeonSettled` (`FinishDungeon` or `FailDungeon` per player), `SkillSucceeded` (not the
   caster's normal attack) and `AvatarSkillStarted` (the owner) as `Skill`,
   `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
-  `GadgetInteracted` of a quest gadget (`InteractGadget` to its user), `GadgetStateChanged`, `GroupMonstersCleared`,
+  `GadgetInteracted` of a quest gadget (`InteractGadget` to its user), `VehicleEntered`
+  (`EnterVehicle` to the rider), `GadgetStateChanged`, `GroupMonstersCleared`,
   `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner), and with world-play
   `SealBattleEnded` (`SealBattle` to the battle's starter) as `QuestTrigger`s,
   `MonsterDied`, `GadgetDied`, `ChestOpened` and a successful `ChallengeFinished` as daily task
@@ -664,11 +680,13 @@ and info hooks, and the moderation callout.
     and finishing it still records its stars and opens the next chamber.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
-- `watcher.rs`: Routes into player-watcher's `feed`: a finished quest or parent quest, a monster
+- `watcher.rs`: Routes into player-watcher's `feed`, and world-gadget's `WatcherProgressAdded`
+  into `add_raw` (one step): a finished quest or parent quest, a monster
   death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it, a
   scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
   monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id)
-  and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner, and with
+  and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner,
+  `VehicleEntered` and `VehicleExited` to the rider when their vehicle type has a 3.4 code, and with
   world-play a `GallerySettled` on `TimeUp` as `GalleryTimeUp` for a gallery player still in the
   gallery's scene.
   - [ ] **In-game:** in co-op, the guest runs `tp -3815 336 -3096 3` in the host's world and

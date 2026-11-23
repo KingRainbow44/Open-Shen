@@ -1019,3 +1019,6 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   059's `WorldReads::recipe_unlocked`, so this crate needs no player-quest dependency (the plan's
   direct `trigger` call is replaced). Not built: `UNLOCK_SPECIFIC_FORGE_OR` (no 7.2 row, and its
   refresh counts quest unlocks this crate lacks). Six in-game checks, unticked.
+- [11-23-2026] (03:56:27) M8 batch B8 on `feat/game-ability-item-cook-routes`: 032's seam row is
+  built (`seam/craft.rs`), so an `AbilityCookRequested` from 045 reaches `ability_cook`, which
+  still answers `FAIL` until the 7.2 rule is recovered (the open recovery task above).

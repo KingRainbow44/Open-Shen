@@ -113,8 +113,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `ANY_MANUAL_TRANSPORT`,
   `SCENE_LEVEL_TAG_EQ`, `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`), and the recovered
   `PRESENT_AT_SPECIFIC_SCENE` (entering `params[0]`, or standing in it at the refresh; leaving
-  never resets it), and `ENTER_MY_HOME_WORLD` (any home world scene of its `param_str` list,
-  entered in the player's own home).
+  never resets it), `ENTER_MY_HOME_WORLD` (any home world scene of its `param_str` list,
+  entered in the player's own home), and `ENTER_VEHICLE` (boarding the gadget `params[0]` names,
+  any when 0, or riding it at the refresh; getting off never resets it).
   - [ ] **In-game:** type `quest accept 7165401 --force @<uid>`, then place the Serenitea Pot and
     enter its realm; step 7165401 finishes as the realm loads.
   - [ ] **In-game:** once main 6037 is startable, accept step 603701 and enter dungeon scene
@@ -123,6 +124,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     player is still in scene 20299; it finishes at once, without leaving and entering again.
   - [ ] **In-game:** leave the area of a quest that fails when you walk away; the quest fails and
     rolls back to its checkpoint marker.
+  - [ ] **In-game:** type `quest accept 4003905 --force @<uid>`, then summon a Waverider at
+    waypoint 1003 (`tp 4887 440 4703 3`) and board it; step 4003905 finishes as the avatar sits.
+  - [ ] **In-game:** seated in a Waverider, type `quest accept 4006504 --force @<uid>`; step
+    4006504 finishes as it starts, without getting off and boarding again.
 - `coop.rs`: Story co-op after official `PlayerCoopComp`: `CoopBook` (unlocked chapters, viewed,
   current point, the running coop), opening chapters by begin time, the coop conds and 1-based
   lock reasons, every opening chapter sent `COND_NOT_MEET` while no graph exists, the burst's
@@ -384,8 +389,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `updateRewardNum`, reset by the daily boundary); spawning and the reward cap are not built.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
   current avatar on scene, group reach, current dungeon, dummy point, own world, city level,
-  reputation request, Aranara state, activity cond, activity schedule and learned recipe reads the
-  seam installs.
+  reputation request, Aranara state, activity cond, activity schedule, learned recipe and current
+  vehicle reads the seam installs.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
   per reason kind, startable mains running recovered handlers), `report_live` (plus the process's
   failed execs from `QuestExecFailures`), `render_text`, `render_json`, `render_main_json` (one
@@ -439,7 +444,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     Story Quests > Tribal Chronicles; the chapter "Those Searching for the Mysterious Island" is
     listed as finished.
 - `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal
-  battle ends and widget uses too), `Entered` (the own home world as well), `trigger`
+  battle ends, widget uses and vehicle boardings too), `Entered` (the own home world as well), `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only

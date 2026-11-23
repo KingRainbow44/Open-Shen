@@ -2778,10 +2778,10 @@ value for a missing battle, in `open-shen-script-world-play`'s `scene_play.rs`.
   numbers, then the `AsterMidDifficultyExcelConfigData` row (017); each missing is -1. A dead
   one-off of that config answers 0 and makes nothing. Otherwise the frame group's gadget of that
   config is made (`spawn_by_config`; a failed spawn is -1) and gets 048's `GeneralReward` with
-  the row's `reward_id` for every player of the world (official `World::foreachPlayer`), shown on
-  its appear without a notify; 0. No Aster activity check, as official. Not held until the take
-  reads them: the row's `drop_id` (drop num 1 per uid), `resin`, destroy cd 10 and item limit 85;
-  `PlayerWorld::onCreateRewardPoint` is not built, as for the slab camp.
+  the row's `reward_id`, its `drop_id` at drop num 1 (which official's take pays instead of the
+  reward id) and its `resin`, for every player of the world (official `World::foreachPlayer`),
+  shown on its appear without a notify; 0. No Aster activity check, as official. Item limit 85
+  is not held (048), and `PlayerWorld::onCreateRewardPoint` is not built, as for the slab camp.
 - Catalogue: `CreateAsterMidGeneralRewardGadget` moves from `stub only` to the activity crate.
   Fallbacks become official's failure values: `GetScenePlayBattleType` and
   `GetScenePlayBattleHostUid` 0 (were -1); `PrestartScenePlayBattle`, `FailScenePlayBattle`,
@@ -2793,7 +2793,7 @@ value for a missing battle, in `open-shen-script-world-play`'s `scene_play.rs`.
   `scene_play_battle_calls_answer_officials_failure_without_a_battle`,
   `scene_play_battle_calls_answer_the_same_for_wrong_arguments`. (`aster.rs`, on group 7 of the
   activity harness with Aster difficulty 1):
-  `create_aster_mid_general_reward_gadget_gives_every_world_player_the_difficulty_reward`,
+  `create_aster_mid_general_reward_gadget_gives_every_world_player_the_difficulty_drop`,
   `create_aster_mid_general_reward_gadget_is_minus_one_for_a_bad_table_difficulty_or_config`,
   `create_aster_mid_general_reward_gadget_is_zero_for_a_dead_one_off`.
 - In-game, on `scene_play.rs`'s entry: `BigAster.lua`'s `AddScenePlayBattleProgress` once
@@ -4224,3 +4224,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-23-2026] (02:59:37) Batch 22 built on `feat/script-ugc-home-records` as designed, with the
   `script-feature-ugc` and `script-world-home` features, and gated (fmt, clippy, the touched
   crates' tests). Both crates have an `INDEX.md`; no in-game check, as no 7.2 script calls the six.
+- [11-23-2026] (04:20:07) On `feat/world-gadget-general-reward-take`:
+  `CreateAsterMidGeneralRewardGadget` gives its row's `drop_id` (drop num 1) and `resin` on 048's
+  `GeneralReward`, now that the take reads them; test renamed to
+  `create_aster_mid_general_reward_gadget_gives_every_world_player_the_difficulty_drop`, seen
+  failing first.
