@@ -533,7 +533,9 @@ mod tests {
     fn the_forced_refresh_time_reads_slot_4_in_the_region_zone() {
         let row = |slot_4: &str| ConstValueRow {
             name: REPUTATION_PARAM.into(),
-            value: ["12", "3", "", "4043", slot_4, ""].map(String::from).to_vec(),
+            value: ["12", "3", "", "4043", slot_4, ""]
+                .map(String::from)
+                .to_vec(),
         };
         let read = |slot_4: &str, zone: TimeZone| {
             let consts = ConstValues::from_rows("consts", vec![row(slot_4)]).unwrap();

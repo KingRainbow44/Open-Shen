@@ -68,7 +68,9 @@ pub fn add_points_once(
     }
 
     add_points(world, owner, area_id, points);
-    let mut explore = world.get_mut::<AreaExplore>(owner).expect("add_points made the record");
+    let mut explore = world
+        .get_mut::<AreaExplore>(owner)
+        .expect("add_points made the record");
     let area = explore.0.entry(area_id).or_default();
     match once {
         PaidOnce::Waypoint(point) => area.unlocked_points.insert(point),
@@ -109,13 +111,23 @@ fn on_waypoint_unlocked(world: &mut World, owner: Entity, scene: SceneId, point:
 
     let unlock_point = data.item().const_values.u32(UNLOCK_POINT_CONST);
     let points = waypoint_points(config, unlock_point.unwrap_or(0));
-    add_points_once(world, owner, config.area_id, points, PaidOnce::Waypoint(point));
+    add_points_once(
+        world,
+        owner,
+        config.area_id,
+        points,
+        PaidOnce::Waypoint(point),
+    );
 }
 
 /// Official `Area::onItemAdd`: the item's `ExploreExcelConfigData` exp.
 pub fn add_item_points(world: &mut World, owner: Entity, area_id: u32, item: ItemId) {
     let data = world.resource::<GameData>().0.clone();
-    let exp = data.exploration().explore_materials.get(item).map(|row| row.exp);
+    let exp = data
+        .exploration()
+        .explore_materials
+        .get(item)
+        .map(|row| row.exp);
     add_points(world, owner, area_id, exp.unwrap_or(0));
 }
 
@@ -295,7 +307,10 @@ mod tests {
         let area = &harness.world.get::<AreaExplore>(player).unwrap().0[&AREA_1];
         assert_eq!((area.points, area.events), (54, 2));
         assert!(area.unlocked_points.contains(&PointId(7)));
-        assert!(area.temples.contains(&(GroupId(133003001), ConfigId(328001))));
+        assert!(
+            area.temples
+                .contains(&(GroupId(133003001), ConfigId(328001)))
+        );
     }
 
     #[test]
