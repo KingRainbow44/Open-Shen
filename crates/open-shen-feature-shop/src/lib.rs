@@ -48,6 +48,7 @@ fn build(r: &mut Registrar) {
     r.on_request(battle_pass::handlers::on_set_viewed);
     r.on_notify(battle_pass::handlers::on_set_reward_plan);
     r.on_request(battle_pass::handlers::on_get_product);
+    r.on_request(battle_pass::handlers::on_buy_level);
     r.on_player(PlayerPhase::Login, recharge::on_login);
     r.on_event::<PlayerEvent>(recharge::on_player_event);
     r.on_request(recharge::on_recharge);
