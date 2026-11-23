@@ -35,6 +35,8 @@ pub struct ScenePoint {
     pub dungeon_ids: Vec<DungeonId>,
     /// On a daily domain's `DungeonEntry`: `DailyDungeonConfigData` ids, listed after `dungeonIds`.
     pub dungeon_random_list: Vec<u32>,
+    /// On a weekly trial's `DungeonEntry`: `DungeonRosterConfigData` ids, listed after the rest.
+    pub dungeon_roster_list: Vec<u32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -100,7 +102,8 @@ mod tests {
                   "type": "TOWER", "forbidSimpleUnlock": true},
             "9": {"alias": "", "pos": {"z": 2.0}},
             "10": {"$type": "DungeonWayPoint", "tranPos": {"x": 3.0}, "unlocked": true},
-            "11": {"$type": "DungeonSlipRevivePoint"}
+            "11": {"$type": "DungeonSlipRevivePoint"},
+            "12": {"$type": "DungeonEntry", "dungeonIds": [], "dungeonRosterList": [1]}
         },
         "IFNMLHIOCPN": {}
     }"#;
@@ -199,6 +202,16 @@ mod tests {
         assert!(daily.dungeon_ids.is_empty());
         let entry = points.get(PointId(5)).unwrap();
         assert!(entry.dungeon_random_list.is_empty());
+    }
+
+    #[test]
+    fn a_weekly_trial_entry_reads_its_roster_list() {
+        let points: ScenePoints = serde_json::from_str(POINTS).unwrap();
+
+        let trial = points.get(PointId(12)).unwrap();
+        assert_eq!(trial.dungeon_roster_list, [1]);
+        let daily = points.get(PointId(6)).unwrap();
+        assert!(daily.dungeon_roster_list.is_empty());
     }
 
     #[test]

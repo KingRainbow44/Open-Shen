@@ -1545,3 +1545,6 @@ In-game checks:
   solution tables; the solution column is scrambled in 7.2 and named by AstaPS-Resource),
   `excel/winter_camp.rs` (explore and battle stages) and `activity.rs`'s find hilichurl rows.
   Real-pack test `the_real_pack_treasure_map_winter_camp_and_find_hilichurl_rows_match_the_7_2_data`.
+- [11-22-2026] (23:27:22) For 050's roster entrances: `ScenePoint.dungeon_roster_list`
+  (`dungeonRosterList`, `DungeonRosterConfigData` ids; in 7.2 only scene 3 point 271, roster 1),
+  with a fixture point in `binout/scene_point.rs`.
