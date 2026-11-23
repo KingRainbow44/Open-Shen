@@ -13,7 +13,7 @@ use open_shen_resources::{
 };
 use open_shen_types::{GadgetId, ItemCount, ItemId, ItemType, MonsterId, SceneId, Uid, UnixMillis};
 
-use crate::ApplyWidgetEffect;
+use crate::{AnchorPointsExpired, ApplyWidgetEffect};
 use crate::slot::WidgetSlots;
 use crate::state::WidgetState;
 use crate::use_plan::WidgetEffect;
@@ -273,12 +273,23 @@ fn record_effect(world: &mut World, intent: ApplyWidgetEffect) {
     world.resource_mut::<Effects>().0.push(intent.effect);
 }
 
+#[derive(Resource, Default)]
+struct ExpiredAnchors(Vec<Uid>);
+
+fn record_expired(world: &mut World, event: &AnchorPointsExpired) {
+    world.resource_mut::<ExpiredAnchors>().0.push(event.uid);
+}
+
 const SEAM: Plugin = Plugin {
     name: "test-seam",
     api: 1,
     build: |r| {
-        r.init_world(|world, _| world.insert_resource(Effects::default()));
+        r.init_world(|world, _| {
+            world.insert_resource(Effects::default());
+            world.insert_resource(ExpiredAnchors::default());
+        });
         r.on_intent(record_effect);
+        r.on_event(record_expired);
     },
 };
 
@@ -331,6 +342,22 @@ impl Harness {
         self.settle();
     }
 
+    /// The `Spawned` hooks again, as a move into another world runs them.
+    pub fn spawned(&mut self) {
+        let player = self.player;
+        self.registry
+            .run_player_hooks(&mut self.world, PlayerPhase::Spawned, player);
+        self.settle();
+    }
+
+    /// Moves the clock on and fires every timer due by then.
+    pub fn advance_secs(&mut self, secs: u64) {
+        let now = self.world.resource::<WallClock>().now();
+        self.set_now(UnixMillis(now.0 + secs * 1000));
+        fire_due(&mut self.world, &mut |_| {});
+        self.settle();
+    }
+
     pub fn give(&mut self, material: ItemId, count: u32) {
         let line = ItemCount {
             item: material,
@@ -375,6 +402,12 @@ impl Harness {
     pub fn effects(&mut self) -> Vec<WidgetEffect> {
         self.settle();
         std::mem::take(&mut self.world.resource_mut::<Effects>().0)
+    }
+
+    /// Every `AnchorPointsExpired` uid so far, after a settle.
+    pub fn expired_anchors(&mut self) -> Vec<Uid> {
+        self.settle();
+        std::mem::take(&mut self.world.resource_mut::<ExpiredAnchors>().0)
     }
 
     pub fn settle(&mut self) {

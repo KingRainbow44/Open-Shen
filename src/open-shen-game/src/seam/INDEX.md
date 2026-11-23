@@ -610,7 +610,13 @@ and info hooks, and the moderation callout.
   needs the own world; the `ApplyWidgetEffect` executor; a player's widget gadgets go with
   `LeftScene`. Permissions are not in the world, so `is_force_ignore_cd` is ignored. A one-off
   gather point detector, a camera scan and the treasure map detector go to `widget/detect.rs`
-  inside the quick use; the gather detector's answer fills the Rsp's `detector_data`.
+  inside the quick use; the gather detector's answer fills the Rsp's `detector_data`. Widget
+  gadget lifetime, on timers owned by the gadget: a placed gadget dies at its lasting time, a
+  creator gadget goes when its owner's scene differs or the avatar is past
+  `distanceDestroyDistance` (every 5 s) or starts fighting within `combatDestroyDistance`
+  (`InCombat` added); anchor gadgets respawn on `TransferFinished` in the own world and go on
+  `AnchorPointsExpired`; the login burst's `WidgetGadgetAllDataNotify` after
+  `AllWidgetDataNotify`.
   - [ ] **In-game:** on uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab,
     Serenitea Pot, Place; the teapot appears in front of the avatar; walk to it and press F; the
     realm choice (or the realm) opens.
@@ -630,6 +636,16 @@ and info hooks, and the moderation callout.
     aimed and burns.
   - [ ] **In-game:** `give 220014 1`, then equip the seelie into the attach-avatar slot from the
     gadget bag; the seelie follows the active character, and unequipping it removes it.
+  - [ ] **In-game:** Place the teapot, then walk more than 80 m away from it; within 5 s the
+    teapot vanishes.
+  - [ ] **In-game:** Place the teapot, `spawn monster 21010101 1` within 40 m of it and attack;
+    when the character enters combat the teapot vanishes.
+  - [ ] **In-game:** `give 220017 1`, slot the gadget builder in quick use, use it once and wait
+    6 s; the gadget vanishes without another use.
+  - [ ] **In-game:** relog; the gate trace shows `WidgetGadgetAllDataNotify` right after
+    `AllWidgetDataNotify`.
+  - [ ] **In-game:** once the portable waypoint's kind is recovered, place one, enter a domain
+    and leave it; the waypoint gadget stands again where it was placed.
 - `widget/detect.rs`: The gather point search (official
   `searchNeareastAvailableOneoffGatherPoint`: avatar, every point of the type got against the
   main world scene 3, the Remote cells within `gridSearchRange`, the dead one-offs skipped, any
