@@ -133,11 +133,14 @@ Seed values for the overlay (fan-made, as Grasscutter and AstaPS ship them in
 | Level | Range | Width | Radius cells |
 |---|---|---|---|
 | Normal | 80 | 20 | 4 |
-| LittleRemote | 16 | 40 | 1 |
+| LittleRemote | 160 | 40 | 4 |
 | Remote | 1000 | 250 | 4 |
 | Super | 4000 | 1000 | 4 |
 | Nearby | 40 | 20 | 2 |
 | SuperNearby | 20 | 20 | 1 |
+
+`LittleRemote` is an agent pick (the fan-made row says range 16, one cell, too short for quest
+390's light seals; 079 vision entry); the official value is unrecovered.
 
 The game builds `VisionTable::from_rows` from the overlay and inserts it through the world preset.
 A pack without `Server/VisionLevel.json`, with an empty one (`[]`), or with bad rows (an
@@ -910,3 +913,10 @@ spawn command to have entities to see):
   the next seal's second orb used the three-orb effect. Fix waits on the `LittleRemote` value
   (079 vision entry, dated line); nothing changed in code. Recommended: seed `LittleRemote` at
   range 160, width 40 (4 cells, as every other non-nearby row), here and in the pack overlay.
+- [11-22-2026] (21:40:00) Agent pick on `fix/world-gadget-lightlock-bullets` (orchestrator
+  assumption, banked for the human): seed `LittleRemote` is range 160, width 40 (4 cells), in
+  `preset.rs`'s `SEED_VISION`, the world-scene and preset test seeds and the real-pack test; the
+  live pack's overlay already carries it. The official value stays unrecovered (079). Tests: the
+  seed radii now read 4 for `LittleRemote`, a 16/40 spec still floors to one cell; the preset seed
+  test pins the new row. In-game check on `src/open-shen-game` `preset.rs` (group 133007229's
+  light point 971 spawns the orb); not run.

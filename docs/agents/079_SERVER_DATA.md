@@ -116,6 +116,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] (21:11:33) A dated line under the vision level entry: quest 390's light seals need
   `LittleRemote` to reach 3 cells, which the seed does not (040,
   `fix/world-gadget-lightlock-bullets`).
+- [11-22-2026] (21:40:00) A second dated line under the vision level entry: the `LittleRemote`
+  agent pick, range 160 and width 40 (040, `fix/world-gadget-lightlock-bullets`).
 
 ## Entries
 
@@ -292,6 +294,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   design therefore needs at least 3 cells at width 40 (range 120 or more); every other non-nearby
   seed row is 4 cells (80/20, 1000/250, 4000/1000). A disappear of a 70950007 gadget recorded
   while walking away from it gives the official value (`fix/world-gadget-lightlock-bullets`).
+- [11-22-2026] Agent pick until that capture: `LittleRemote` seeded at range 160, width 40 (4
+  cells), in the game's seed and the pack overlay (040, `fix/world-gadget-lightlock-bullets`).
 
 ### Drop trees
 
