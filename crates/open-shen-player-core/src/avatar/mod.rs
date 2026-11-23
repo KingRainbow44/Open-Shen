@@ -36,7 +36,8 @@ pub use level::{
 };
 pub(crate) use obtain::gain_from_card;
 pub use obtain::{
-    AddNotify, ObtainOutcome, add_talent_material, constellation_item, duplicate_item, obtain,
+    AddNotify, ObtainOutcome, add_talent_material, constellation_count, constellation_item,
+    duplicate_item, obtain,
 };
 pub use persist::AVATARS;
 pub use skill::{
