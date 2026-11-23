@@ -26,8 +26,8 @@ Builds `crates/open-shen-feature-shop` (plugin `feature-shop`) with three module
   unlocked only by an admin product grant, which waits on a battle pass kind in 035's
   `GrantProduct` op and 034's `recharge` command.
 - **Recharge** (stub): products listed in the mall from the `Product*` tables; every client
-  purchase is refused; an admin command grants a product, which applies its effect (the daily
-  card, the paid battle pass; crystals once a genesis crystal grant exists).
+  purchase is refused; an admin command grants a product, which applies its effect (crystals,
+  the daily card, the paid battle pass).
 
 Left to other plans: the admin command and its permission (`034_GAME_COMMANDS`, `035_ADMIN`); the
 calendar service, its `BattlePassSeason` entries and the admin command that sets them
@@ -56,7 +56,8 @@ those activities).
   `item::grant(&mut World, Entity, &[ItemCount], ActionReason) -> GrantReport`,
   `ActionReason::{SHOP, BATTLE_PASS_LEVEL_REWARD, BATTLE_PASS_PAID_REWARD, RECHARGE,
   RECHARGE_CARD, RECHARGE_CARD_DAILY}`, `Currency` (Mora 202, Primogem 201, Genesis 203),
-  `charge_back` and its `ChargeBack { currency, amount }` offline op (reversals, below).
+  `add_mcoin(&mut World, Entity, u32)` for crystals, `charge_back` and its `ChargeBack {
+  currency, amount }` offline op (reversals, below).
 - 058_QUEST_CORE: `is_quest_finished(&World, Entity, QuestId) -> bool`.
 - 036_MULTI_SERVICES: the calendar's `CalendarEntry` of kind `CalendarKind::BattlePassSeason`
   (code 3, `id` the season id, `ref_id` the `BattlePassScheduleExcelConfigData` row, `begin`,
@@ -343,7 +344,10 @@ The cycle point cap sits under two scrambled keys in 7.2, both 10000 in every ro
 pub enum Product { Mcoin { config_id: u32 }, Card { config_id: u32 }, BattlePass }
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
-pub struct Recharge { pub cards: BTreeMap<u32, Card> }      // by card config id
+pub struct Recharge {
+    pub cards: BTreeMap<u32, Card>,                         // by card config id
+    pub mcoin_bought: BTreeMap<u32, u32>,                   // purchases by mcoin config id
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Card { pub expire: UnixMillis, pub last_reward: UnixMillis }
 
@@ -353,8 +357,9 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Res
 
 - Listing: `GetShopReq` for `SHOP_TYPE_MCOIN` fills `mcoin_product_list` from
   `ProductMcoinDetailConfigData` (product id string from `ProductIdConfigData` by config id,
-  price tier, `mcoinNonFirst`); for `SHOP_TYPE_PACKAGE`, `card_product_list` from
-  `ProductCardDetailConfigData` (Blessing of the Welkin Moon: 300 crystals, 90 primogems a day,
+  price tier, `mcoinNum`, `mcoinFirst`, `mcoinNonFirst` and the player's purchases as
+  `bought_num`, official `productConfigToClient`); for `SHOP_TYPE_PACKAGE`, `card_product_list`
+  from `ProductCardDetailConfigData` (Blessing of the Welkin Moon: 300 crystals, 90 primogems a day,
   30 days, 180 days maximum), each with `card_product_type` 1 (`CARD_PRODUCT_TYPE_HCOIN`; 2 is a
   resin card): at 0 the 7.2 client leaves the card page's crystal and daily counts blank and shows
   the prefab's "Valid for 00 days!" text. The 7.2 client lists a product only when sdk's
@@ -371,13 +376,19 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Res
   listed.
 - `RechargeReq` always answers `RechargeRsp { retcode: FAIL }` and grants nothing; the in-game
   check confirms the client shows a failure for it without hanging.
-- `grant_product(Mcoin)` grants the row's base crystals plus its bonus: the first-purchase bonus
-  when `mcoin_bought` is 0, `mcoinNonFirst` otherwise, then sends `OrderFinishNotify`. The base
-  and first-purchase amounts sit under obfuscated keys in 7.2, so this grant is blocked on a 018
-  name map entry; until then it answers `FAIL`.
-- `grant_product(Card)` grants `mcoinBase` crystals and adds `days` to `remain_days`; refused with
-  `FAIL` when it would pass `totalLimitDays`. On `Login` and 054's `DailyRefresh` an active card
-  grants `hcoinPerDay` primogems once per reset day and sends `CardProductRewardNotify`.
+- `grant_product(Mcoin)` is official `takeMcoinProduct`: `mcoinNum` crystals plus `mcoinFirst`
+  when the config id's `mcoin_bought` is 0, `mcoinNonFirst` otherwise, through 055's
+  `add_mcoin` (official `addMcoin`, whose reason only logs); the count goes up by one, then
+  `OrderFinishNotify` carries the product id and the Welkin card's days left. An unknown config id
+  is `FAIL`. The base and first-purchase amounts sit under the scrambled keys `JOFJIBOPADH` and
+  `LLGFGIFNACC`, equal on all six 7.2 rows (60, 300, 980, 1980, 3280, 6480), so 017 reads one into
+  each by alias and which is which does not matter.
+- `grant_product(Card)` is official `takeCardProduct`: it adds `days` to `remain_days`, grants
+  `mcoinBase` crystals, then the day's primogems. A running card whose claim days left already
+  pass `totalLimitDays` adds no days: it grants `replaceMcoinNum` crystals instead (official
+  `replaceCardProductWithMcoin`), pays no primogems, and the order still finishes. On `Login`
+  and 054's `DailyRefresh` an active card grants `hcoinPerDay` primogems once per reset day and
+  sends `CardProductRewardNotify`.
 - `grant_product(BattlePass)` sets `BattlePass.track` to `Paid`, sends `BattlePassBuySuccNotify`
   and `BattlePassCurScheduleUpdateNotify`; refused with `BATTLE_PASS_NO_SCHEDULE` when no season
   runs for the player and `FAIL` when the track is already paid. Admin names it with 035's
@@ -429,11 +440,11 @@ Official 3.4 over the text above, where they differ:
 - `GetBattlePassProductReq` answers the schedule id only: the product play type codes are
   unrecovered. `BuyBattlePassLevelReq` has no command id in any version, so `buy_levels` is
   logic only.
-- Recharge: cards follow official `takeCardProduct`'s expire time (a run past `totalLimitDays` is
-  refused, as above, since the official crystal replacement cannot be granted). No grant path adds
-  genesis crystals (the bag refuses them as official `addVirtualItem` does; official uses
-  `addMcoin`), so a card grants its days and daily primogems but not its 300 crystals, and crystal
-  products answer `FAIL`. The save keeps cards by config id and no mcoin purchase counts.
+- Recharge: crystals go through 055's `add_mcoin` (official `addMcoin`: debt first, the props
+  notify only, no item hint), since `grant` refuses Genesis as official `addVirtualItem` does. The
+  save keeps cards and mcoin purchase counts by config id. Official also clears every purchase
+  count once the const `McoinProductRefreshTime` passes (`refreshProductLimit`); not built, as
+  nothing sets that time here.
 - `[game.shop] rotate_anchor` is parsed at config load (not RFC 3339, or before 1970, refuses the
   start); the game's world preset inserts it as `ShopRules`, and the plugin's init only fills in
   the default when no preset did.
@@ -471,8 +482,9 @@ message BattlePassCompBin {
 }
 message RewardTakenBin { uint32 level = 1; uint32 track = 2; uint32 reward_id = 3; }
 message MissionBin { uint32 mission_id = 1; uint32 status = 2; }
-message RechargeCompBin { repeated CardBin cards = 1; }
+message RechargeCompBin { repeated CardBin cards = 1; repeated McoinBin mcoins = 2; }
 message CardBin { uint32 config_id = 1; uint64 expire_ms = 2; uint64 last_reward_ms = 3; }
+message McoinBin { uint32 config_id = 1; uint32 bought = 2; }
 ```
 
 The messages are entered in the crate's own `proto/schema.lock` (one lock per package, 010).
@@ -519,7 +531,7 @@ then the response. An admin product grant sends item notifies, then `OrderFinish
 | `BattlePassLevelExcelConfigData`, `BattlePassMissionExcelConfigData` | present, named | |
 | `BattlePassRewardExcelConfigData` | present; the index and the free and paid reward lists are scrambled keys | read by alias, matched by value against AstaPS-Resource |
 | `ShopmallRecommendConfigData` | present, 1 row; the cond param is a scrambled key | the recommend tab; the param read by alias, matched by value against AstaPS-Resource's `param1Str` |
-| `ProductIdConfigData`, `ProductMcoinDetailConfigData`, `ProductCardDetailConfigData`, `ProductPlayDetailConfigData` | present; mcoin base and first-purchase amounts obfuscated | listing; mcoin grants blocked |
+| `ProductIdConfigData`, `ProductMcoinDetailConfigData`, `ProductCardDetailConfigData`, `ProductPlayDetailConfigData` | present; the mcoin base and first-purchase amounts under two scrambled keys, equal on every row | listing and grants; the two amounts read by alias |
 
 Shop buying works on 7.2 data as it is. The battle pass runs once an operator adds a season.
 
@@ -562,9 +574,15 @@ Unit tests:
   `product_tiers_skip_rows_without_an_id_and_keep_the_first_of_a_shared_one`,
   `the_recharge_data_carries_the_welkin_days_left`,
   `the_welkin_card_is_listed_as_an_hcoin_card`,
-  `a_card_grant_past_the_total_limit_is_refused`,
+  `a_card_grant_runs_the_card_and_gives_its_crystals_and_todays_primogems`,
+  `a_card_grant_past_the_total_limit_gives_its_replacement_crystals`,
   `the_card_daily_reward_is_granted_once_per_reset_day`,
-  `granting_the_paid_pass_unlocks_paid_rewards`.
+  `an_mcoin_grant_adds_the_first_purchase_bonus_once_then_the_non_first_bonus`,
+  `an_mcoin_order_finish_carries_the_welkin_days_left`,
+  `the_mall_lists_the_products_with_the_card_days_left` (with the mcoin amounts and purchases),
+  `an_unknown_mcoin_or_card_is_refused`, `granting_the_paid_pass_needs_a_season`.
+- resources `excel/shop.rs`: `a_7_2_mcoin_row_reads_its_scrambled_base_and_first_purchase_amounts`.
+- player-core `item/stacks.rs`: `add_mcoin_repays_the_debt_before_adding_crystals`.
 - `save.rs`: `each_part_round_trips`, `each_part_matches_its_golden_bytes`,
   `schema_matches_the_lock_file`.
 
@@ -582,6 +600,11 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   and the Recommended tab lists its products.
 - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive, and
   after the next daily reset the daily primogems arrive with the card notice.
+- [ ] **In-game:** run `recharge card 101 @<uid>` on the console; 300 Genesis Crystals arrive with
+  the card, and the shop's Welkin page shows its days left.
+- [ ] **In-game:** run `recharge mcoin 6 @<uid>` twice on the console; the Genesis Crystals go up
+  by 12960, then by 8080, and the reopened Crystal Top-Up tab no longer shows the 6480 pack's
+  first-purchase bonus.
 - [x] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals at
   once and 90 primogems a day for 30 days instead of the "Valid for 00 days! 0000" template, which
   needs `card_product_type` 1.
@@ -647,8 +670,8 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - [x] `points.rs`, `state.rs`, `schedule.rs` tests, then implementation; battle pass handlers.
 - [x] `recharge.rs` tests, then implementation: listing, refusals, card runs and daily primogems,
   the paid pass grant.
-- [ ] The card's crystals and the crystal products, once 055 grants genesis crystals and 018 names
-  the mcoin base and first-purchase keys.
+- [x] The card's crystals and the crystal products: 055's `add_mcoin`, and 017 reads the mcoin
+  base and first-purchase keys by alias (equal on every row).
 - [x] `[game.shop] rotate_anchor` into `ShopRules`, once 022's config has the section.
 - [x] `shop/watchers.rs` tests, then the four `PlayerBuyShopEvent` watchers from `apply_buy`, with
   061's `Leaf` entries and `report_with_cx`; material type rows wait on 017's type codes.
@@ -718,3 +741,11 @@ None.
   `shop/watchers.rs` reporting each purchase to the four shop watchers from `apply_buy`. fmt,
   clippy and the shop, watcher and game tests pass, the 7.2 pack tests included. The three
   in-game checks are recorded unticked.
+- [11-23-2026] (04:59:41) Built the crystals on `feat/feature-shop-crystal-products`, official
+  `takeMcoinProduct` and `takeCardProduct`: crystal products pay `mcoinNum` plus `mcoinFirst` on a
+  config id's first purchase and `mcoinNonFirst` after, counted in the recharge save; a card pays
+  its `mcoinBase`, and past `totalLimitDays` its `replaceMcoinNum` instead of days; the mall lists
+  the mcoin amounts and purchase counts. Crystals go through 055's new `add_mcoin`. Tests seen
+  failing on `todo!()` stubs first; fmt, clippy and the player-core, resources, feature-shop and
+  game tests pass. The two in-game checks are unticked, not run. Not built: official's purchase
+  count reset at `McoinProductRefreshTime`.

@@ -318,6 +318,8 @@ pub fn check_loose(world: &mut World, player: Entity, items: &[ItemCount], reaso
 /// Rewards: the whole batch to the bag when `check_grant` passes, else the whole batch to mail.
 pub fn grant_or_mail(world: &mut World, player: Entity, items: &[ItemCount],
     reason: ActionReason) -> GrantOrMail;
+/// Official `addMcoin`, recharge only: debt first, then the balance; props notify, no hint.
+pub fn add_mcoin(world: &mut World, player: Entity, count: u32);
 /// Clips each material and furniture line to its `stackLimit` left first; the excess is lost.
 pub fn grant_with_stack_limit(world: &mut World, player: Entity, items: &[ItemCount],
     reason: ActionReason) -> GrantReport;
@@ -398,7 +400,9 @@ so the seam calls it once per line. Each plan names its check at the call site; 
    (107) is added past its limit too: official `addLegendaryKey` refuses only a `u32` overflow,
    and only the checks read the limit (below). Genesis (203) is lost with a
    `warn!`, as official `addVirtualItem` refuses Mcoin, and `check_grant` refuses it first, so a
-   reward holding it is mailed; recharge (064) adds it another way.
+   reward holding it is mailed; recharge (064) adds it through `add_mcoin` (official `addMcoin`:
+   debt repaid first, the rest added up to the `u32` range, the props notify only, no hint and no
+   `ItemsObtained`).
 6. `Material`, `Furniture`: a material is added whole and a count past `stackLimit` is kept and
    logged, as official `Material::addCount` does. Furniture added to a held stack is clipped at
    `stackLimit` with a `warn!`, as official `Furniture::merge` calls `addCount`, which sets
@@ -1691,3 +1695,6 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   table holds is left out of `DestroyMaterialRsp`, as official `returnMaterial` lists only a
   successful add (test seen failing first); a test destroys an artifact for Mora, and an unticked
   in-game check destroys the one-star artifact 51110 for 420 Mora.
+- [11-23-2026] (04:59:41) `add_mcoin` (official `addMcoin`) for 064's recharge crystals: debt
+  repaid first, the props notify only; `grant` still loses Genesis. `add_currency` keeps the
+  Genesis refusal and hands the rest to `store_currency`. Test seen failing first.
