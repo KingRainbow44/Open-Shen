@@ -17,7 +17,7 @@ use open_shen_proto::game as wire;
 use open_shen_resources::{PlayMode, QuestContent, QuestContentType, SubQuestRow};
 use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 
-use crate::handler::{CRAFT, EXPLORATION, Handlers, Needs, Provenance};
+use crate::handler::{CRAFT, EXPLORATION, Handlers, Needs, Provenance, TOWER};
 use crate::lifecycle::check_state;
 use crate::notify::audience;
 use crate::state::{QuestBook, QuestState};
@@ -269,6 +269,13 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         items::obtain_various_item,
         None,
     ),
+    ContentHandler {
+        kind: QuestContentType::FinishTowerLevel,
+        needs: Needs::Plugin(TOWER),
+        provenance: Provenance::Official,
+        update: dungeon::finish_tower_level,
+        refresh: None,
+    },
     official(QuestContentType::BargainSucc, bargain::bargain_succ, None),
     official(QuestContentType::BargainFail, bargain::bargain_fail, None),
     official(

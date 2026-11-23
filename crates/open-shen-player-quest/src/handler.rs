@@ -14,6 +14,8 @@ pub(crate) const CRAFT: &str = "feature-craft";
 
 /// The plugin whose records the city, request and Aranara handlers read.
 pub(crate) const EXPLORATION: &str = "feature-exploration";
+/// The plugin that raises `FinishTowerLevel`.
+pub(crate) const TOWER: &str = "feature-tower";
 
 /// What a handler needs beyond this crate; the gate blocks the quest when it is missing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

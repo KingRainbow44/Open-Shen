@@ -14,9 +14,10 @@ use open_shen_types::{EntityId, UnixMillis, Vec3};
 use open_shen_world_scene::entity::{Motion, Transform};
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::invoke::{InvokeCtx, InvokeVerdict};
-use tracing::trace;
+use tracing::{debug, trace};
 
-use crate::kill::drown_team;
+use crate::hp::HpReason;
+use crate::kill::all_avatar_die;
 use crate::life::is_alive;
 
 /// Official `procStaminaInTimer` runs on a 200 ms player timer.
@@ -204,8 +205,11 @@ pub fn change_avatar_stamina(
             .0
             .saturating_add(stamina.cur_temporary.0)
     });
-    if (force_zero_die || swimming) && left == Some(0) {
-        drown_team(world, player);
+    if (force_zero_die || swimming)
+        && left == Some(0)
+        && let Err(retcode) = all_avatar_die(world, player, HpReason::SubDrawn)
+    {
+        debug!("{player} ran out of stamina with no current avatar in a scene: {retcode:?}");
     }
 
     after

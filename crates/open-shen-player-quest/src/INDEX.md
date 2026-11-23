@@ -65,7 +65,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     does not fail.
 - `content/dungeon.rs`: `ENTER_DUNGEON`, `FINISH_DUNGEON` and `FAIL_DUNGEON` (each on its
   dungeon id; the settle two also read the recorded last settle in the login refresh, outside
-  that dungeon).
+  that dungeon), and `FINISH_TOWER_LEVEL` (floor and level index, from feature-tower; no 7.2
+  quest uses it).
   - [ ] **In-game:** in Act I's 357, walk into the domain the objective points at; the entry
     step ticks on the loading screen's end and the next objective shows.
 - `content/group.rs`: `GADGET_STATE_CHANGE` (its state in `param_str`), `TRIGGER_FIRE` (the
@@ -248,7 +249,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     `give 101935 1`, `tp 132 122 -167 9` to its echo conch puzzle and hand the conch to slot
     18001: it leaves the bag and its echo shapes appear. Take it back: the conch returns, the
     shapes vanish, and the slot takes a conch again.
-- `handler.rs`: `CRAFT` and `EXPLORATION` (the plugin names the craft and exploration handlers need), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
+- `handler.rs`: `CRAFT`, `EXPLORATION` and `TOWER` (the plugin names their handlers need), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
   each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only.
 - `inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
@@ -273,7 +274,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   and quest finish rechecks of personal lines and coop chapters, `QuestUpdateQuestVarReq`,
   `AddQuestContentProgressReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`, the gate skipped
-  for a live parent), start (held
+  for a live parent, a new parent told before its first quest), start (held
   `Unstarted` under the chapter's level; scene ranges, the content refresh and the parent's var
   update), finish (the step's gain items as `QUEST_ITEM`, clipped at their stack limit, before
   its finish execs) and fail with
@@ -308,7 +309,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** `prop player_level 28`, `quest accept 1500501 --force`, `quest finish
     1500501`; 1500502 shows in the quest log with no force; `quest finish 1500502` brings
     1500503 the same way.
-- `notify.rs`: `quest_proto`, `parent_proto` (with its time vars), the `Refreshing` marker that silences every quest
+  - [ ] **In-game:** finish 370 mid-session; Paimon (NPC 1243) appears for 37102 and her talk
+    starts without a relog.
+  - [ ] **In-game:** in main 381, enter Hidden Tears (dungeon 10, scene 3 point 40) and quit it
+    alone from the pause menu; 38103 fails inside, 381 rolls back to 38101 before the loading
+    screen, and back at the ruins 38101's scene plays again and 38102 follows.
+- `notify.rs`: `quest_proto`, `parent_proto` (with its time vars and accept time), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
   `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters, the tribal chapter list).
@@ -401,7 +407,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     `quest finish 1500501`, `quest finish 1500502`, `quest finish 1500503`, relog, open Quests >
     Story Quests > Tribal Chronicles; the chapter "Those Searching for the Mysterious Island" is
     listed as finished.
-- `trigger.rs`: `QuestTrigger` (skills and dungeon entry and settles too), `Entered`, `trigger`
+- `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed too),
+  `Entered`, `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only

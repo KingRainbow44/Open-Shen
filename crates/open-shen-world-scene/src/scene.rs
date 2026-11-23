@@ -56,10 +56,12 @@ pub struct SceneLayout {
 pub struct SceneLayouts(pub Arc<HashMap<SceneId, SceneLayout>>);
 
 impl SceneLayout {
-    /// Height is not checked: falling below `die_y` is the client's void-out, not a bad position.
+    /// Official `isPosValid`, but edges count as inside; at or below `die_y` is the void.
     pub fn contains(&self, pos: Vec3) -> bool {
         let end = self.begin + self.size;
-        (self.begin.x..=end.x).contains(&pos.x) && (self.begin.y..=end.y).contains(&pos.z)
+        (self.begin.x..=end.x).contains(&pos.x)
+            && (self.begin.y..=end.y).contains(&pos.z)
+            && pos.y > self.die_y
     }
 }
 
@@ -302,7 +304,7 @@ mod tests {
     }
 
     #[test]
-    fn layout_contains_its_edges_and_ignores_height() {
+    fn layout_contains_its_edges_and_nothing_at_or_below_die_y() {
         let layout = SceneLayout {
             begin: Vec2::new(-100.0, -50.0),
             size: Vec2::new(200.0, 100.0),
@@ -312,7 +314,9 @@ mod tests {
         };
         assert!(layout.contains(Vec3::new(-100.0, 0.0, -50.0)));
         assert!(layout.contains(Vec3::new(100.0, 9000.0, 50.0)));
-        assert!(layout.contains(Vec3::new(0.0, -9000.0, 0.0)));
+        assert!(layout.contains(Vec3::new(0.0, -499.5, 0.0)));
+        assert!(!layout.contains(Vec3::new(0.0, -500.0, 0.0)));
+        assert!(!layout.contains(Vec3::new(0.0, -9000.0, 0.0)));
         assert!(!layout.contains(Vec3::new(100.5, 0.0, 0.0)));
         assert!(!layout.contains(Vec3::new(0.0, 0.0, -50.5)));
     }

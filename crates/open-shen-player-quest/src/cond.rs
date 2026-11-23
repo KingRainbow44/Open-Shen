@@ -299,6 +299,8 @@ mod tests {
         QuestContentType::NotUnlockedRecipe,
     ];
 
+    const TOWER_CONTENTS: [QuestContentType; 1] = [QuestContentType::FinishTowerLevel];
+
     const EXPLORATION_EXECS: [QuestExecType; 1] = [QuestExecType::ModifyAranaraCollectionState];
 
     const RECOVERED_EXECS: [QuestExecType; 1] = [QuestExecType::BatchSetQuestVar];
@@ -466,6 +468,7 @@ mod tests {
                 + RECOVERED_CONTENTS.len()
                 + EXPLORATION_CONTENTS.len()
                 + CRAFT_CONTENTS.len()
+                + TOWER_CONTENTS.len()
         );
         for kind in M5_EXECS {
             assert!(handlers.exec(kind).is_some(), "{kind:?} has no handler");
@@ -515,6 +518,18 @@ mod tests {
 
         for kind in CRAFT_CONTENTS {
             let entry = handlers
+                .content(kind)
+                .map(|handler| (handler.needs, handler.provenance));
+            assert_eq!(entry, wanted, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_tower_content_is_official_and_needs_its_plugin() {
+        let wanted = Some((Needs::Plugin("feature-tower"), Provenance::Official));
+
+        for kind in TOWER_CONTENTS {
+            let entry = Handlers::BUILT
                 .content(kind)
                 .map(|handler| (handler.needs, handler.provenance));
             assert_eq!(entry, wanted, "{kind:?}");
