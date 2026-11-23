@@ -710,7 +710,7 @@ and info hooks, and the moderation callout.
   scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
   monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id)
   and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner,
-  `VehicleEntered` and `VehicleExited` to the rider when their vehicle type has a 3.4 code, and with
+  `VehicleEntered` and `VehicleExited` to the rider when their vehicle type has a code, and with
   world-play a `GallerySettled` on `TimeUp` as `GalleryTimeUp` for a gallery player still in the
   gallery's scene.
   - [ ] **In-game:** in co-op, the guest runs `tp -3815 336 -3096 3` in the host's world and
@@ -726,6 +726,8 @@ and info hooks, and the moderation callout.
     (`BOUNCE_CONJURING_FINISH_COUNT` on gallery 7006; no 7.2 activity lists them): with it
     scheduled, start gallery 7006 (scene 4, group 144003005) and let its 180 s run out; the
     watcher counts one. Interrupt a second run instead; it counts nothing.
+  - [ ] **In-game:** board a Sorush (gadget 45002001 to 45002003,
+    vehicle type 3); hidden achievement 81335 (`ENTER_VEHICLE` type 3) completes.
 - `widget.rs`: With feature-widget and world-gadget, `QuickUseWidgetReq`, `WidgetDoBagReq`,
   `UseWidgetCreateGadgetReq` (a bag create; official 3.4 has no handler), `AnchorPointOpReq` and
   `WidgetCaptureAnimalReq` (`widget/capture.rs`):
