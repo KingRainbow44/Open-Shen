@@ -63,9 +63,11 @@ fn refresh_anglers(world: &mut World, pool: Entity, now: u32) {
             }
             continue;
         };
-        let away = current_avatar(world, player)
-            .is_some_and(|avatar| plane_distance(world, avatar, pool) > check_max);
-        if away {
+        // Official `checkAndExitFishing`: no current avatar freezes the angler for the tick.
+        let Some(avatar) = current_avatar(world, player) else {
+            continue;
+        };
+        if plane_distance(world, avatar, pool) > check_max {
             exit_pool(world, pool, uid, Notify::Silent);
             continue;
         }
