@@ -24,6 +24,7 @@ use open_shen_transport::proto::{
 use open_shen_transport::{BrokerError, Delivery, PartitionRpc, PartitionTopic};
 use open_shen_types::{Retcode, Uid};
 use open_shen_world_dungeon::{QuitReason, quit};
+use tokio::sync::mpsc::{self, UnboundedReceiver};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -52,7 +53,7 @@ pub(crate) fn register(r: &mut Registrar) {
     }
 }
 
-/// Subscribes before returning; each push runs in its world before the next is read.
+/// Subscribes before returning; reads never wait on a world, as a full subscription drops pushes.
 pub(crate) async fn start(
     env: RuntimeEnv,
     stop: CancellationToken,
@@ -61,15 +62,29 @@ pub(crate) async fn start(
     let route = broker.topic_to(&game::PUSH_GCG, broker.identity().id);
     let mut pushes = broker.subscribe(&route, Delivery::Fanout).await?;
 
+    let (queue, queued) = mpsc::unbounded_channel();
+    env.login.spawn(forward_pushes(env.clone(), queued));
+
     Ok(tokio::spawn(async move {
         loop {
             tokio::select! {
                 biased;
                 () = stop.cancelled() => break,
-                Some(push) = pushes.next() => deliver(&env, push.message).await,
+                Some(push) = pushes.next() => {
+                    if queue.send(push.message).is_err() {
+                        debug!("duel push dropped: its forwarder stopped");
+                    }
+                }
             }
         }
     }))
+}
+
+/// One push at a time, so each world sees a duel's packets in multi's order.
+async fn forward_pushes(env: RuntimeEnv, mut pushes: UnboundedReceiver<GcgPushNotify>) {
+    while let Some(notify) = pushes.recv().await {
+        deliver(&env, notify).await;
+    }
 }
 
 async fn deliver(env: &RuntimeEnv, notify: GcgPushNotify) {
