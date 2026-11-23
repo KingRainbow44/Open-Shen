@@ -67,8 +67,14 @@ settle and its countdown.
   for its `GetDailyDungeonEntryInfoReq`.
 - `src/error.rs`: `DungeonError` and its retcodes.
 - `src/events.rs`: `DungeonStarted`, `DungeonLeft`, `DungeonStatueClaimed`.
-- `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (a daily restart) and
-  `DungeonDieOptionReq` handlers.
+- `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (a daily restart),
+  `DungeonDieOptionReq` and `DungeonPlayerDieReq` handlers; the last is official
+  `onDungeonPlayerDieReq`, the client's own void-out report: `ABYSS` only, refused during a
+  transfer, the field team down through world-combat's `all_avatar_die`.
+  - [ ] **In-game:** quest 381 step 38102, enter dungeon 10 (scene 1006) and jump off the edge
+    of the platform; the fall stops with the team's death instead of going on forever, and the
+    domain's revive prompt shows (official revives at the newest slip revive point instead, not
+    built); choosing revive puts the team back at the start or the newest way point.
 - `src/instance.rs`: `DungeonScene` on the scene entity (with official's `transaction`, entry
   `team`, `reset_ban` and `TowerTime`), `DungeonPhase`, `create` (world-gadget's
   `SceneReviseLevel` from the row's `levelRevise`, a dynamic level dungeon's `DungeonWorldLevel`,
