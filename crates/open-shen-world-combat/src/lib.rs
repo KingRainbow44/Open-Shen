@@ -68,7 +68,7 @@ pub use hp::{Blocked, HealAmount, HpChange, HpOutcome, HpReason, change_hp, heal
 pub use invoke::{AttackTarget, SkillAnchor};
 pub use kill::{
     AvatarDied, CreatureDied, DieInvincible, DieInvincibleWindow, DieRecord, DieRecords, KillHooks,
-    LastDeath, is_die_invincible, kill, original_player, start_die_invincible,
+    LastDeath, all_avatar_die, is_die_invincible, kill, original_player, start_die_invincible,
 };
 pub use life::{DieInfo, Life, ReviveHp, revive, set_life_state};
 pub use props::gadget::{GadgetCombat, gadget_combat, init_gadget_props};
@@ -133,6 +133,7 @@ fn build(r: &mut Registrar) {
     forward::register(r);
     r.on_event(buff::on_team_changed);
     r.on_event(buff::on_left_scene);
+    r.on_event(kill::on_avatar_out_of_bounds);
     r.on_event(revive::on_scene_init_finished);
     r.login_notify(BURST_RANK, props::notify::notify_all);
     r.persist(persist::AVATAR_COMBAT_STATE);

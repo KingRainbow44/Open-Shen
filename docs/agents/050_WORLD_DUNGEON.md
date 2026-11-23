@@ -802,7 +802,11 @@ player; the invite flow for co-op is later), `DungeonInterruptChallengeReq` (for
 the candidate team requests: `DungeonCandidateTeamCreateReq`, `DungeonCandidateTeamInviteReq`,
 `DungeonCandidateTeamReplyInviteReq`, `DungeonCandidateTeamKickReq`,
 `DungeonCandidateTeamLeaveReq`, `DungeonCandidateTeamSetReadyReq`,
-`DungeonCandidateTeamChangeAvatarReq`, `DungeonCandidateTeamSetChangingAvatarReq`.
+`DungeonCandidateTeamChangeAvatarReq`, `DungeonCandidateTeamSetChangingAvatarReq`, and
+`DungeonPlayerDieReq` (official `onDungeonPlayerDieReq`, the 7.2 client's void-out report: during
+a transfer `RETCODE_PLAYER_IS_ENTER_SCENE`, a die type other than `PLAYER_DIE_ABYSS` `FAIL`,
+else 043's `all_avatar_die` under `SubAbyss` and its retcode; `dungeon_id` is not read, and the
+player need not be in a dungeon, as official).
 
 Handled by 032 with this crate's checks: `DungeonEntryInfoReq` (world part, below),
 `PlayerEnterDungeonReq`, `GadgetInteractReq` on statues. `TowerEnterLevelReq` is 070's.
@@ -1479,3 +1483,9 @@ None.
   stricter check refusing a plot door the player has not unlocked and no running step names,
   which no plan asks for.
 
+- [11-22-2026] (20:31:51) `DungeonPlayerDieReq` handled (official `onDungeonPlayerDieReq`): the 7.2 client sends
+  it with `ABYSS` when it falls out of a domain, and unanswered the fall went on forever. Tests:
+  abyss kills the field team, another die type fails, a transfer in progress is refused with
+  `RETCODE_PLAYER_IS_ENTER_SCENE` (506, added to the retcode list). Still not built: official
+  `procAfterAvatarDie`'s `reviveBySlip` for a revivable team (newest way or slip point, else the
+  born point), so a void-out shows the die prompt. In-game check added on `handlers.rs`, not run.

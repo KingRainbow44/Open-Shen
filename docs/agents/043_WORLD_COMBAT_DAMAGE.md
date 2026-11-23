@@ -396,8 +396,8 @@ any avatar of the player's scene team has `cur_hp - max_hp * p / 100 > 0.01`, wi
 ### Team drowning (`kill.rs`, `stamina.rs`)
 
 ```rust
-/// Official `allAvatarDie(PLAYER_DIE_DRAWN)`: each living field avatar dead with its HP kept.
-pub(crate) fn drown_team(world: &mut World, player: Entity);
+/// Official `allAvatarDie`: each living field avatar dead with its HP kept, `reason`'s die type.
+pub fn all_avatar_die(world: &mut World, player: Entity, reason: HpReason) -> Result<(), Retcode>;
 /// Official `Avatar::changeStamina`: at zero stamina, drowns the team if swimming or forced.
 pub fn change_avatar_stamina(world: &mut World, player: Entity, avatar: Entity,
     delta: i32, reason: StaminaReason, force_zero_die: bool) -> StaminaValue;
@@ -426,8 +426,11 @@ and the console's persist stamina set (on the current avatar; `change_stamina` w
 this one. A zero mixin or skill start cost still runs the check, as official; a deduction of 0 or
 below is refused before it, as official `deductStaminaHandler` refuses it.
 
-`drown_team`, as official `allAvatarDie`: no current avatar, or one outside a scene, does
-nothing. Each field avatar of the player is set `Dead` with a `ChangeHpContext` holding only the
+`all_avatar_die`, as official `allAvatarDie`: no current avatar, or one outside a scene, is
+`FAIL` (official -1) and does nothing. `reason` is `SubDrawn` for the drowning here and
+`SubAbyss` for the void-out (039's `AvatarOutOfBounds`, answered in `kill.rs`, and 050's
+`DungeonPlayerDieReq`); its die type is `forced_die_type(reason)`. Below, `DRAWN` stands for that
+die type. Each field avatar of the player is set `Dead` with a `ChangeHpContext` holding only the
 die type `DRAWN`: HP left as it is (the no-hurt revive cut reads it), `DRAWN` in `Life` and both
 life state notifies, no source, the move seq of `change_hp`'s deaths. Then `Avatar::onDie` runs with it (`on_killed`; `HpReason` has no
 `NONE`, so the kill events carry `SubDrawn`), which also sets the avatar's motion state back to
@@ -1505,3 +1508,8 @@ None.
 - [11-22-2026] (11:06:04) Task boxes synced with main: the `kill.rs` task ticked
   (`crates/open-shen-world-combat/src/kill.rs`, `team_death` in `revive.rs`). Left open: the
   captured 7.2 golden hits for `server_damage_matches_captured_hits`. Docs only.
+- [11-22-2026] (20:31:51) `drown_team` became `all_avatar_die(world, player, reason)`, official `allAvatarDie`
+  for any no-hurt die type, with `FAIL` when no current avatar is in a scene; the abyss callers
+  are built: 039's `AvatarOutOfBounds` (answered in `kill.rs`) and 050's `DungeonPlayerDieReq`.
+  Tests: the abyss death keeps each avatar's HP and sets `LastDeath` `ABYSS`; no current avatar in
+  a scene fails. Not run in-game.
