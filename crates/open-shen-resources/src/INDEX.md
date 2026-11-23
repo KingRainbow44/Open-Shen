@@ -220,8 +220,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isEnableMpPrepare` holds 3.4's `isPermitInputInPrepare`.
 - `excel/gcg.rs`: `GcgTables`, `Area::Gcg` in `ResourcePack` (its `load` also runs alone): the
   card game's character, card, skill, deck, rule, reaction, game and cost rows (076) and the deck
-  cosmetic, storage, reward, challenge, level family, level, proficiency and match rows (074),
-  padding dropped, the rule's hand sizes through their scrambled 7.2 keys; `GcgLimits` from the
+  cosmetic, storage, reward, challenge, level family, level, level lock, proficiency and match
+  rows (074), padding dropped, the rule's hand sizes through their scrambled 7.2 keys;
+  `GcgLimits` from the
   `CONST_VALUE_GCG_*` limits; `level_ids`; the raw `Server/Gcg/Skill/*.json` scripts and the
   `Gcg_DeclaredValueSet` files as `GcgDeclaredValue`, the scrambled 7.2 numeric kinds by alias
   (none without their folder).

@@ -1,0 +1,441 @@
+//! The card game's watcher reports and refreshes, and the quest trigger of its settles.
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_quest::{QuestTrigger, trigger};
+use open_shen_player_watcher::table::{Cx, RefreshFn};
+use open_shen_player_watcher::{Step, WatcherConfig, report_with_cx, set_leaf_refresh};
+use open_shen_resources::{GcgTables, WatcherTriggerType};
+
+use crate::challenge::Settle;
+use crate::deck::{self, DeckLimits};
+use crate::items::GOLD_FACE;
+use crate::model::{BusinessType, GameId, GcgCardId, GcgChallenges, GcgDeckSystem, GcgTavern};
+
+use WatcherTriggerType as T;
+
+/// Every official GCG watcher with a refresh; each refresh only ever raises the progress.
+const REFRESHES: [(WatcherTriggerType, RefreshFn); 10] = [
+    (T::GcgObtainCard, obtain_card_now),
+    (T::GcgObtainCharacterCard, obtain_character_card_now),
+    (T::GcgWorldChallengeTotalStarNum, world_stars_now),
+    (T::GcgValidDeckNum, valid_deck_num_now),
+    (T::GcgUnlockGoldFaceNum, gold_faces_now),
+    (T::GcgUnlockCharacterGoldFaceNum, character_gold_faces_now),
+    (T::GcgFullProficiencyCharacterNum, full_proficiency_now),
+    (T::GcgFinishHardCharacterChallenge, hard_character_now),
+    (T::GcgFinishNormalBossChallenge, normal_boss_now),
+    (T::GcgFinishHardBossChallenge, hard_boss_now),
+];
+
+pub(crate) fn install_refreshes(world: &mut World) {
+    for (kind, refresh) in REFRESHES {
+        set_leaf_refresh(world, kind, refresh);
+    }
+}
+
+/// Official `GCGAddCardEvent`; once per batch, as both watchers recount the totals.
+pub(crate) fn report_cards_added(world: &mut World, player: Entity) {
+    recount(world, player, T::GcgObtainCard, obtain_card_now);
+    recount(
+        world,
+        player,
+        T::GcgObtainCharacterCard,
+        obtain_character_card_now,
+    );
+}
+
+/// Official `GCGUnlockCardFaceEvent`.
+pub(crate) fn report_face_unlocked(world: &mut World, player: Entity) {
+    recount(world, player, T::GcgUnlockGoldFaceNum, gold_faces_now);
+    recount(
+        world,
+        player,
+        T::GcgUnlockCharacterGoldFaceNum,
+        character_gold_faces_now,
+    );
+}
+
+/// Official `GCGSaveDeckEvent`, valid or not.
+pub(crate) fn report_deck_saved(world: &mut World, player: Entity) {
+    recount(world, player, T::GcgValidDeckNum, valid_deck_num_now);
+}
+
+/// Official `GCGAddCardProficiencyEvent`.
+pub(crate) fn report_proficiency(world: &mut World, player: Entity) {
+    recount(
+        world,
+        player,
+        T::GcgFullProficiencyCharacterNum,
+        full_proficiency_now,
+    );
+}
+
+/// Official `GCGLevelSettleEvent`: a won world, tavern or boss duel recounts its watchers.
+pub(crate) fn report_settle(world: &mut World, player: Entity, settle: &Settle) {
+    if settle.is_win {
+        match BusinessType::from_wire(settle.business_type) {
+            Some(BusinessType::WorldChallenge) => {
+                recount(
+                    world,
+                    player,
+                    T::GcgWorldChallengeTotalStarNum,
+                    world_stars_now,
+                );
+            }
+            Some(BusinessType::TavernChallenge) => {
+                recount(
+                    world,
+                    player,
+                    T::GcgFinishHardCharacterChallenge,
+                    hard_character_now,
+                );
+            }
+            Some(BusinessType::BossChallenge) => {
+                recount(
+                    world,
+                    player,
+                    T::GcgFinishNormalBossChallenge,
+                    normal_boss_now,
+                );
+                recount(world, player, T::GcgFinishHardBossChallenge, hard_boss_now);
+            }
+            _ => {}
+        }
+    }
+
+    let settled = QuestTrigger::GcgLevelSettle {
+        level_id: settle.game_id.0,
+        won: settle.is_win,
+    };
+    trigger(world, player, settled);
+}
+
+/// The event's step is the refresh itself, as each official GCG watcher calls it.
+fn recount(world: &mut World, player: Entity, kind: WatcherTriggerType, refresh: RefreshFn) {
+    report_with_cx(world, player, kind, &refresh, run_refresh);
+}
+
+fn run_refresh(cx: &Cx, config: &WatcherConfig, refresh: &RefreshFn) -> Option<Step> {
+    refresh(cx, config)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CardKind {
+    Any,
+    Character,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Difficulty {
+    Normal,
+    Hard,
+}
+
+fn obtain_card_now(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
+    deck_count(cx, |sys, tables| owned_cards(sys, tables, CardKind::Any))
+}
+
+fn obtain_character_card_now(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
+    deck_count(cx, |sys, tables| {
+        owned_cards(sys, tables, CardKind::Character)
+    })
+}
+
+fn gold_faces_now(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
+    deck_count(cx, |sys, tables| gold_faces(sys, tables, CardKind::Any))
+}
+
+fn character_gold_faces_now(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
+    deck_count(cx, |sys, tables| {
+        gold_faces(sys, tables, CardKind::Character)
+    })
+}
+
+/// Param 0 is the proficiency a character card must reach.
+fn full_proficiency_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    let at_least = config.param(0).unwrap_or(0);
+    deck_count(cx, |sys, tables| {
+        proficient_characters(sys, tables, at_least)
+    })
+}
+
+/// Official adds one, not the count, once param 0 valid decks are saved.
+fn valid_deck_num_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    let sys = cx.world.get::<GcgDeckSystem>(cx.player)?;
+    let data = &cx.world.resource::<GameData>().0;
+    let limits = DeckLimits::load(data.gcg(), &data.item().const_values);
+    let enough = valid_decks(sys, data.gcg(), &limits) >= config.param(0).unwrap_or(0);
+    enough.then_some(Step::Add(1))
+}
+
+fn world_stars_now(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
+    challenge_count(cx, world_stars)
+}
+
+fn normal_boss_now(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
+    challenge_count(cx, |ch, tables| boss_levels(ch, tables, Difficulty::Normal))
+}
+
+fn hard_boss_now(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
+    challenge_count(cx, |ch, tables| boss_levels(ch, tables, Difficulty::Hard))
+}
+
+fn hard_character_now(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
+    let tavern = cx.world.get::<GcgTavern>(cx.player)?;
+    let data = cx.world.resource::<GameData>();
+    Some(Step::Max(hard_tavern_levels(tavern, data.0.gcg())))
+}
+
+fn deck_count(cx: &Cx, count: impl Fn(&GcgDeckSystem, &GcgTables) -> u32) -> Option<Step> {
+    let sys = cx.world.get::<GcgDeckSystem>(cx.player)?;
+    let data = cx.world.resource::<GameData>();
+    Some(Step::Max(count(sys, data.0.gcg())))
+}
+
+fn challenge_count(cx: &Cx, count: impl Fn(&GcgChallenges, &GcgTables) -> u32) -> Option<Step> {
+    let challenges = cx.world.get::<GcgChallenges>(cx.player)?;
+    let data = cx.world.resource::<GameData>();
+    Some(Step::Max(count(challenges, data.0.gcg())))
+}
+
+fn is_character(tables: &GcgTables, card: GcgCardId) -> bool {
+    tables.characters.get(card.0).is_some()
+}
+
+fn of_kind(tables: &GcgTables, card: GcgCardId, kind: CardKind) -> bool {
+    kind == CardKind::Any || is_character(tables, card)
+}
+
+fn saturating_len(count: usize) -> u32 {
+    u32::try_from(count).unwrap_or(u32::MAX)
+}
+
+/// Official `getTotalCardNum`: the copies owned, a face-only card counting none.
+fn owned_cards(sys: &GcgDeckSystem, tables: &GcgTables, kind: CardKind) -> u32 {
+    sys.cards
+        .iter()
+        .filter(|(card, _)| of_kind(tables, **card, kind))
+        .fold(0, |total: u32, (_, owned)| {
+            total.saturating_add(owned.count)
+        })
+}
+
+/// Official `getUnlockGoldFaceNum`: the cards whose gold face is unlocked.
+fn gold_faces(sys: &GcgDeckSystem, tables: &GcgTables, kind: CardKind) -> u32 {
+    let unlocked = sys
+        .cards
+        .iter()
+        .filter(|(card, owned)| of_kind(tables, **card, kind) && owned.faces.contains(&GOLD_FACE));
+    saturating_len(unlocked.count())
+}
+
+/// Official `getReachProficiencyCharacterNum`.
+fn proficient_characters(sys: &GcgDeckSystem, tables: &GcgTables, at_least: u32) -> u32 {
+    let reached = sys
+        .cards
+        .iter()
+        .filter(|(card, owned)| is_character(tables, **card) && owned.proficiency >= at_least);
+    saturating_len(reached.count())
+}
+
+/// Official `getValidDeckNum`.
+fn valid_decks(sys: &GcgDeckSystem, tables: &GcgTables, limits: &DeckLimits) -> u32 {
+    let valid = sys
+        .decks
+        .values()
+        .filter(|saved| deck::is_valid(saved, tables, limits));
+    saturating_len(valid.count())
+}
+
+/// Official `getWorldChallengeTotalStarNum`: finished challenges of each unlocked world level.
+fn world_stars(ch: &GcgChallenges, tables: &GcgTables) -> u32 {
+    let mut stars: u32 = 0;
+    for world_level in &ch.world_unlocked {
+        let Some(row) = tables.world_levels.get(*world_level) else {
+            continue;
+        };
+        let finished = ch.finished.get(&GameId(row.level_id));
+        let count = finished.map_or(0, |finished| saturating_len(finished.len()));
+        stars = stars.saturating_add(count);
+    }
+
+    stars
+}
+
+/// Official `getFinishSpecifiedDifficultyBossChallengeNum`: bosses holding that level.
+fn boss_levels(ch: &GcgChallenges, tables: &GcgTables, difficulty: Difficulty) -> u32 {
+    let holding = ch.boss_unlocked.iter().filter(|(boss, levels)| {
+        let Some(row) = tables.boss_levels.get(**boss) else {
+            return false;
+        };
+        let level = match difficulty {
+            Difficulty::Normal => row.normal_level_id,
+            Difficulty::Hard => row.hard_level_id,
+        };
+        levels.contains(&GameId(level))
+    });
+    saturating_len(holding.count())
+}
+
+/// Official `getFinishSpecifiedDifficultyCharacterChallengeNum` for the hard level.
+fn hard_tavern_levels(tavern: &GcgTavern, tables: &GcgTables) -> u32 {
+    let holding = tavern.characters.iter().filter(|(character, levels)| {
+        let row = tables.character_levels.get(**character);
+        row.is_some_and(|row| levels.contains(&GameId(row.hard_level_id)))
+    });
+    saturating_len(holding.count())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use open_shen_player_watcher::{WatcherId, WatcherKind};
+    use open_shen_resources::{
+        GcgBossLevelRow, GcgCharRow, GcgCharacterLevelRow, GcgWorldLevelRow, Table, TypeName,
+    };
+
+    use super::*;
+    use crate::DECK_SYSTEM_OPEN_STATE;
+    use crate::deck::tests::limits;
+    use crate::model::{ChallengeId, Deck, DeckSlot, OwnedCard};
+    use crate::testing::Harness;
+
+    /// Character 1301 and action card 311101 owned; the character's gold face and 10 points.
+    fn deck_system() -> GcgDeckSystem {
+        let mut sys = GcgDeckSystem::default();
+        let character = OwnedCard {
+            count: 1,
+            faces: BTreeSet::from([GOLD_FACE]),
+            proficiency: 10,
+            ..OwnedCard::default()
+        };
+        let card = OwnedCard {
+            count: 2,
+            faces: BTreeSet::from([GOLD_FACE, 2]),
+            ..OwnedCard::default()
+        };
+        let face_only = OwnedCard {
+            faces: BTreeSet::from([2]),
+            ..OwnedCard::default()
+        };
+        sys.cards.insert(GcgCardId(1301), character);
+        sys.cards.insert(GcgCardId(311101), card);
+        sys.cards.insert(GcgCardId(1302), face_only);
+        sys
+    }
+
+    fn tables() -> GcgTables {
+        let character = |id| GcgCharRow {
+            id,
+            ..GcgCharRow::default()
+        };
+        let world_level = GcgWorldLevelRow {
+            id: 1,
+            level_id: 1101,
+            ..GcgWorldLevelRow::default()
+        };
+        let boss = GcgBossLevelRow {
+            id: 2,
+            normal_level_id: 2101,
+            hard_level_id: 2102,
+            ..GcgBossLevelRow::default()
+        };
+        let tavern = GcgCharacterLevelRow {
+            id: 3,
+            hard_level_id: 3104,
+            ..GcgCharacterLevelRow::default()
+        };
+
+        GcgTables {
+            characters: Table::from_rows("chars", vec![character(1301), character(1302)]).unwrap(),
+            world_levels: Table::from_rows("world", vec![world_level]).unwrap(),
+            boss_levels: Table::from_rows("boss", vec![boss]).unwrap(),
+            character_levels: Table::from_rows("tavern", vec![tavern]).unwrap(),
+            ..GcgTables::default()
+        }
+    }
+
+    #[test]
+    fn card_counts_add_copies_and_a_face_only_card_counts_none() {
+        let (sys, tables) = (deck_system(), tables());
+        assert_eq!(owned_cards(&sys, &tables, CardKind::Any), 3);
+        assert_eq!(owned_cards(&sys, &tables, CardKind::Character), 1);
+    }
+
+    #[test]
+    fn gold_faces_count_cards_with_the_gold_face_only() {
+        let (sys, tables) = (deck_system(), tables());
+        assert_eq!(gold_faces(&sys, &tables, CardKind::Any), 2);
+        assert_eq!(gold_faces(&sys, &tables, CardKind::Character), 1);
+    }
+
+    #[test]
+    fn proficient_characters_count_from_the_watchers_threshold() {
+        let (sys, tables) = (deck_system(), tables());
+        assert_eq!(proficient_characters(&sys, &tables, 10), 1);
+        assert_eq!(proficient_characters(&sys, &tables, 11), 0);
+        assert_eq!(proficient_characters(&sys, &tables, 0), 2);
+    }
+
+    #[test]
+    fn world_stars_sum_the_finished_challenges_of_unlocked_world_levels() {
+        let mut ch = GcgChallenges::default();
+        let finished = BTreeSet::from([ChallengeId(1), ChallengeId(2)]);
+        ch.finished.insert(GameId(1101), finished);
+        ch.finished
+            .insert(GameId(9999), BTreeSet::from([ChallengeId(1)]));
+
+        assert_eq!(world_stars(&ch, &tables()), 0);
+        ch.world_unlocked.extend([1, 7]);
+        assert_eq!(world_stars(&ch, &tables()), 2);
+    }
+
+    #[test]
+    fn boss_and_tavern_counts_look_for_their_difficultys_level() {
+        let mut ch = GcgChallenges::default();
+        ch.boss_unlocked.insert(2, BTreeSet::from([GameId(2101)]));
+        let mut tavern = GcgTavern::default();
+        tavern
+            .characters
+            .insert(3, BTreeSet::from([GameId(3101), GameId(3104)]));
+
+        assert_eq!(boss_levels(&ch, &tables(), Difficulty::Normal), 1);
+        assert_eq!(boss_levels(&ch, &tables(), Difficulty::Hard), 0);
+        assert_eq!(hard_tavern_levels(&tavern, &tables()), 1);
+    }
+
+    #[test]
+    fn valid_decks_count_only_decks_the_client_shows_valid() {
+        let deck = |cards: &[u32]| Deck {
+            characters: vec![GcgCardId(1), GcgCardId(2)],
+            cards: cards.iter().copied().map(GcgCardId).collect(),
+            ..Deck::default()
+        };
+        let mut sys = GcgDeckSystem::default();
+        sys.decks.insert(DeckSlot(1), deck(&[101, 102, 103, 104]));
+        sys.decks.insert(DeckSlot(2), deck(&[101, 102, 103]));
+
+        let valid = valid_decks(&sys, &crate::deck::tests::tables(), &limits());
+
+        assert_eq!(valid, 1);
+    }
+
+    #[test]
+    fn a_character_card_watcher_counts_the_initial_decks_characters() {
+        let mut harness = Harness::new();
+        let id = WatcherId::new(WatcherKind::Investigation, 330101);
+        let config = WatcherConfig {
+            trigger: TypeName::Known(T::GcgObtainCharacterCard),
+            params: ["", "", "", "", ""].map(Box::from),
+            progress: 3,
+        };
+        open_shen_player_watcher::add(&mut harness.world, harness.player, id, &config);
+        harness.settle();
+
+        harness.open(DECK_SYSTEM_OPEN_STATE);
+
+        let progress = open_shen_player_watcher::progress(&harness.world, harness.player, id);
+        assert_eq!(progress.unwrap().cur, 2);
+    }
+}

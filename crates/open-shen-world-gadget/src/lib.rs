@@ -117,6 +117,7 @@ fn build(r: &mut Registrar) {
     r.on_notify(monster::alert::on_alert_change);
     r.on_notify(vehicle::on_interact);
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
+    r.on_player(PlayerPhase::Leaving, vehicle::on_leaving);
     r.on_event(monster::alert::on_ai_sync_alerts);
     r.on_event(monster::alert::on_left_scene);
     r.on_event(monster::alert::on_scene_init_finished);
@@ -169,6 +170,8 @@ fn init(world: &mut World, _: &WorldInit) {
         vehicle::avatar_vehicle_info,
     ]);
     info_hooks.avatar_left.push(client::on_avatar_left);
+    info_hooks.leaving.push(vehicle::exit_all);
+    info_hooks.despawning.push(vehicle::on_scene_despawning);
     info_hooks.movable.push(gadget::movable);
     let mut view_hooks = world.resource_mut::<ViewHooks>();
     view_hooks.entered.push(platform::on_entered_view);
@@ -192,10 +195,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<gather::GatherConfig>();
     world.init_resource::<trifle::DropConfig>();
     world.init_resource::<death::GadgetDieHooks>();
-    world
-        .resource_mut::<death::GadgetDieHooks>()
-        .0
-        .push(vehicle::exit_all);
+    world.init_resource::<vehicle::VehicleExitHooks>();
     gather::schedule_respawns(world);
     scene_env_animal::start(world);
     let mut executors = world.resource_mut::<Executors>();

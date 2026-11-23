@@ -1824,3 +1824,22 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `GetParentQuestVideoKeyReq` gets stable command 1776 so `open-shen-player-quest` can answer it.
   Neither it nor `GetParentQuestVideoKeyRsp` has a 7.2 cmd id (7.0 numbered the response 28560),
   and 7.2's `ParentQuest` maps no `video_key`: client recovery, open.
+- [11-23-2026] (05:17:01) `fix/proto-v72-client-recovered-ids`, client recovery batch from static
+  analysis of the 7.2 client (input 7); evidence in `overrides.json`, golden tests in
+  `v72/tests/golden.rs`. Mapped: `GCGStartChallengeByCheckRewardReq` 834 and its reply's two
+  exceeded lists, `GCGSettleNotify` 2722 (five fields), `GachaWishReq` 24302, `GachaOpenWishNotify`
+  6518, `GachaInfo.is_new_wish` at 1859 instead of AstaPS's 514, `GetParentQuestVideoKeyRsp` 9768
+  (`parent_quest_id` 5, `retcode` 14) and, after base gave it command 1776,
+  `GetParentQuestVideoKeyReq` 2974 (`parent_quest_id` 2). The existing `GCGStartChallengeReq`
+  evidence was reworded from the client; its numbers are unchanged.
+  - 7.2's reply has no uint64 `video_key`: it carries two strings (3 and 4) the client stores per
+    parent quest, the same pair `ParentQuest` fills from its unnamed strings 773 and 395, and it
+    asks with 2974 only when it has no pair yet. What the strings hold was not recovered, so they
+    stay unmapped.
+  - Not recovered or not mappable: `ChannelerSlabStageActiveChallengeIndexNotify` (no 7.2 cmd id),
+    `BattlePassSetRewardPlanReq` 25062 and its reply 3808 (no base messages; 064), the Escoffier
+    cook request (068), the meanings of the reward plan option's 7 and 3 (064). The vehicle type
+    codes went to 048.
+  - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
+    change; left out of the commits. Gap summary: 1301 of 1774 base commands have a 7.2 cmd id; 1114
+    base fields absent.

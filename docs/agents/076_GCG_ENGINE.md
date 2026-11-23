@@ -822,42 +822,84 @@ Data-driven, as the official `card_ai`: a behaviour tree runtime runs a tree cho
 and the tree's action nodes feed a plan manager that prices and orders candidate plans.
 
 ```rust
-/// Picks one operation for `who`; never returns an operation `apply` would reject.
-pub fn decide(duel: &Duel, catalog: &CardCatalog, tree: &AiTree, who: Controller,
-    rng: &mut DuelRng) -> Operation;
+// ai/mod.rs
+/// Picks `who`'s operation while the duel waits for it; never one `apply` would refuse then.
+pub fn decide(duel: &Duel, catalog: &CardCatalog, tree: &AiTree, who: Controller) -> Operation;
 
-pub struct AiTree { pub root: AiNode }
+// ai/tree.rs
+pub struct AiTree { root: AiNode }
+impl AiTree {
+    /// The built-in `ai/default.json`, reconstructed from the official node set.
+    pub fn reconstructed() -> &'static AiTree;
+}
+pub struct AiTrees { decks: BTreeMap<DeckId, AiTree>, default: AiTree }
+impl AiTrees {
+    /// `trees` by file stem; `decks` is `AiDecks.json`, `{"<deck id>": "<tree name>"}`.
+    pub fn load(trees: &BTreeMap<String, Box<[u8]>>, decks: &[u8]) -> Result<Self, AiError>;
+    pub fn for_deck(&self, deck: DeckId) -> &AiTree;   // `default` for a deck with no entry
+}
 pub enum AiNode {
-    Sequence(Vec<AiNode>), Selector(Vec<AiNode>), Switch { on: AiKey, arms: Vec<(i32, AiNode)> },
-    ForceSuccess(Box<AiNode>), Subtree(String),
-    PhaseCheck(Vec<PhaseKind>), Assign { key: AiKey, value: i32 },
-    Action(AiAction),
+    Sequence(Vec<AiNode>), Selector(Vec<AiNode>), Switch { on: String, arms: Vec<(i32, AiNode)> },
+    ForceSuccess(Box<AiNode>), Subtree(String), PhaseCheck(Vec<PhaseKind>),
+    Assign { key: String, value: i32 }, Action(AiAction),
 }
+pub enum PhaseKind { Reroll, Action, ChangeOnstage, Draw }   // BlackboardInnerPhaseType 1 to 4
+
+// ai/nodes.rs
 pub enum AiAction {
-    Redraw(RedrawParams), RerollDice(RerollParams), SelectOnstage(SelectParams),
-    GenCandidateOnstageCharacter, GenCharacterAttackPlan(AttackParams), GenPlayCardPlan(CardParams),
-    GenChangeCharacter(ChangeParams), GenChangeToCanAttackCharacter, GenRebootPlan,
-    ReserveDiceByHand, ReserveDiceByRole, ReserveHandCardByTag(Vec<TagId>), SortAndExecPlan, DoPass,
+    Redraw, RerollDice, SelectOnstage, ReserveDiceByRole, SortAndExecPlan, DoPass,
+    GenCandidateOnstageCharacter(CandidateParams), GenCharacterAttackPlan(SkillPlanParams),
+    GenPlayCardPlan(CardPlanParams), GenChangeCharacter(ChangeParams),
+    GenChangeToCanAttackCharacter(SkillPlanParams), GenRebootPlan(RebootParams),
+    ReserveDiceByHand(HandDiceParams), ReserveHandCardByTag(HandCardParams),
 }
+
+// ai/plans.rs
+pub(crate) enum Plan { Attack { .. }, PlayCard { .. }, Switch { .. }, Tune { .. } }
 ```
 
 - Runtime (`tree.rs`), as `card_ai/behavior_tree.cpp` and the `controls`, `decorators` and
-  `conditions` nodes: sequence, selector, switch, force success, subtree includes (depth-limited,
-  as `MAX_INCLUDE_RECURSIVE_DEPTH`), the phase check condition and integer assignment into a
-  blackboard; one tick per decision.
-- Nodes (`nodes.rs`), one per official `card_ai/actions/action_*` class, each reading its own
-  parameter block as the official `BTAction*Config`.
-- Plan manager (`plans.rs`), as `ActionPlanMgr`: the generator nodes add plans (current character
-  attack, play card with its target, change character, reboot); `calculatePriority` and
-  `calculatePayPriority` rank them, `calSelectDiceSet` and `tryPayDiceWithFilter` pick the dice,
-  `SortAndExecPlan` executes the best plan whose dice can be paid, `DoPass` passes.
+  `conditions` nodes: sequence and selector, `Switch` running the arm whose value the blackboard
+  holds under `on`, force success, the phase check and integer assignment. One tick per decision
+  over a fresh blackboard, as official `tickRoot` clears it after every tick. `Subtree` includes
+  are inlined at load; a tree nested past official `MAX_INCLUDE_RECURSIVE_DEPTH` (node level 99)
+  fails to load, which also catches an include cycle.
+- Nodes (`nodes.rs`), one per official `card_ai/actions/action_*` class, each reading the fields
+  its official `tick` reads from `BTAction*Config`. The reserve nodes fill pools only `Redraw`
+  (cards) and `RerollDice` (dice) read; an empty card pool redraws the whole hand, an empty dice
+  pool rerolls every die, as official.
+- Plan manager (`plans.rs`), as `ActionPlanMgr`: generators price each plan with
+  `calculatePriority` (and `calculatePayPriority` for cards) and pay it with `payPlan`: element
+  costs from own-element dice then Omni, `SAME` and `VOID` from `tryPayDiceWithFilter` (elements no
+  living character uses first), dice indices by `calSelectDiceSet`. A plan whose dice cannot be
+  paid is never generated. `SortAndExecPlan` orders by priority, then generation order, and
+  executes only the first plan; no plan plays the default operation.
+- The first operation a node chooses is the decision. If none is chosen, or `apply` on a copy of
+  the duel refuses it, `decide` returns `Duel::default_operation`, as official `doDefaultOp` when
+  a tree or a plan fails.
 - Trees are pack data: `Server/Gcg/Ai/<name>.json` in this crate's node schema, and
   `Server/Gcg/AiDecks.json` mapping a deck id to its tree, since the official
   `behavior_tree_file_name` of each card group and the tree files are server-only config that no
-  reference holds. A deck with no entry uses `default`, a tree reconstructed from the official
-  node set (phase check, then redraw, reroll and onstage selection outside Main; in Main,
-  reserve dice, generate attack, card, change and reboot plans, sort and execute, else pass),
-  marked as reconstructed so it can be tuned per deck against tavern challenges in-game.
+  reference holds (`079#gcg-ai-trees-and-timing`). A deck with no entry uses `default`: the pack's
+  `default.json` when present, else the built-in `ai/default.json`, reconstructed from the official
+  node set and marked as such so it can be tuned per deck against tavern challenges in-game.
+
+Unit tests cover the runtime, every pricing and payment rule and the never-illegal property;
+the tree's play against a real client is an in-game check (037's NPC duel).
+
+Stage 4 agent picks:
+
+- `decide` takes no `DuelRng`: no official node draws a random number (think time is the host's).
+- Ties in official `std::sort` (plans, candidates, dice and hand cards) keep generation order.
+- `PROTECTED_PRIOR` and the card-row fields `block_ai_card_id`, `pay_card_ai_min_dice_num`,
+  `pay_card_ai_max_dice_num` and `revise_priority` read as 0: no 7.2 table carries them
+  (`079#gcg-ai-trees-and-timing`). Skill AI blocks (`getBlockAIMaxSummonNum`,
+  `getConfigAIBlockSet`) live in the server skill configs (`079#gcg-skill-configs`) and never block.
+- `RoundVars.skills` counts skills used this round, for the official
+  `getAIDirectUseSkillTotalNum` limit.
+- `GenPlayCardPlan` plans no card that needs a target: `GCGChooseExcelConfigData` is not loaded,
+  so equipment and energy-cost cards are skipped. Its per-tag `max_times_per_round` is not in the
+  schema, since the engine keeps no per-tag play count; a tree using it fails to load.
 
 ## Persistence
 
@@ -1020,8 +1062,23 @@ Unit tests:
 - `duel_setup_and_operation_store_bins_match_their_golden_bytes_and_round_trip`
 - `schema_matches_the_lock_file`
 - `ai_never_returns_an_operation_apply_rejects` (property test over seeded random duels)
-- `a_selector_stops_at_the_first_succeeding_child`, `a_subtree_include_past_the_depth_limit_fails`
-- `the_highest_priority_plan_whose_dice_can_be_paid_is_executed`
+- `a_refused_choice_falls_back_to_the_default_operation`
+- `a_selector_stops_at_the_first_succeeding_child`, `a_sequence_fails_at_the_first_failing_child`,
+  `a_switch_runs_the_arm_the_blackboard_names`, `a_subtree_include_is_inlined_at_load`,
+  `a_subtree_include_past_the_depth_limit_fails`
+- `the_highest_priority_plan_whose_dice_can_be_paid_is_executed`,
+  `equal_priorities_keep_generation_order`
+- `an_element_cost_takes_own_element_dice_before_omni`,
+  `a_matching_cost_prefers_an_unused_element_with_the_fewest_dice`,
+  `a_matching_cost_without_a_full_face_tops_up_with_omni`,
+  `an_unaligned_cost_spends_the_smallest_unused_element_first`,
+  `priority_sums_each_revise_times_its_cost_count`,
+  `pay_priority_counts_omni_and_living_element_dice`,
+  `selected_dice_are_the_first_indices_of_each_chosen_face`
+- `an_empty_card_pool_redraws_the_whole_hand`, `reserved_cards_stay_in_hand_on_redraw`,
+  `dice_reserved_by_role_keep_omni_and_living_elements`,
+  `dice_reserved_by_hand_follow_the_cheapest_payable_card`,
+  `the_candidate_with_the_highest_priority_goes_on_stage`
 - `a_deck_without_a_tree_entry_uses_the_default_tree`
 - one test per `Effect`, `Modifier` and `Condition` variant, named for its rule
 
@@ -1095,7 +1152,7 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [x] Stage 2: fold the declared values into `CardCatalog::fingerprint` once they load.
 - [x] Stage 1: `proto/store.proto`, `build.rs` and `store.rs`: golden and round trip tests, bless
   the first `schema.lock`, then implement; the replay tests with `tick` logging its defaults.
-- [ ] Stage 4: add AI moves to the replay test's log once `ai/` exists.
+- [x] Stage 4: add AI moves to the replay test's log once `ai/` exists.
 - [x] Stage 2: `script.rs` schema and the interpreter for statuses, summons, supports, equipment,
   one variant per test.
 - [x] Stage 2: declared values from `Gcg_DeclaredValueSet` into `Value::Declared`.
@@ -1106,8 +1163,10 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   agent sitting.
 - [ ] Recover the trigger collection order from the 7.2 client; record how it was obtained and
   replace the fallback order where it differs.
-- [ ] Stage 4: `ai/` runtime, nodes and plan manager with tests, then the `default` tree and the
-  tavern NPC deck trees in the pack, with the never-illegal property test.
+- [x] Stage 4: `ai/` runtime, nodes and plan manager with tests, then the `default` tree, with
+  the never-illegal property test.
+- [ ] Stage 4 (pack repository): the tavern NPC deck trees and `AiDecks.json`, once captures
+  exist (`079#gcg-ai-trees-and-timing`); then load them into `AiTrees` from the pack.
 - [ ] Confirm on the 7.2 client which of `PNKOHBGIJPM` and `PPHOAOPGFGF` is `turnTime` and the
   order of `AGHKEPGNNDE` and `NMIOMMNKBEF` (`firstDrawNum`, `secondDrawNum`), then read the rule's
   timer keys into `RuleConfig` through 017 aliases, with `DuelSetup.timers` as the fallback for a
@@ -1206,3 +1265,7 @@ None.
   naming the reaction skill on card 0 (official keeps reaction skills in `GCGSkillLogic`'s
   reaction table, so the owner card is unset; agent reading). On 7.2 only `detail_list` and
   `skill_id` have numbers.
+- [11-23-2026] (05:46:52) Stage 4 (`feat/gcg-engine-ai`): `ai/` runtime, nodes and plan manager
+  from the official `card_ai`, the reconstructed `default` tree, `decide` with the never-illegal
+  property test, two AI moves in the replay log, and the multi AI seat on `decide`. Tavern deck
+  trees and pack loading of `AiTrees` stay open until captures exist.

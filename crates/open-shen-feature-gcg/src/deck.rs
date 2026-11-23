@@ -17,6 +17,7 @@ use open_shen_types::{Retcode, UnixMillis};
 use crate::DECK_SYSTEM_OPEN_STATE;
 use crate::duel::StartError;
 use crate::model::{Deck, DeckSlot, GcgCardId, GcgDeck, GcgDeckRenamed, GcgDeckSystem};
+use crate::watchers;
 
 const NAME_LIMIT: &str = "CONST_VALUE_GCG_DECK_NAME_SIZE_LIMIT";
 const SAVE_CD: &str = "CONST_VALUE_GCG_DECK_SAVE_CD";
@@ -337,6 +338,7 @@ pub(crate) fn on_deck_save(
     let create_time = secs(deck.created_at);
     sys.decks.insert(slot, deck);
     world.entity_mut(ctx.player).insert(sys);
+    watchers::report_deck_saved(world, ctx.player);
     let update = GCGDSDeckUpdateNotify {
         deck_id: req.deck_id,
         is_valid: valid,

@@ -37,7 +37,7 @@ tavern scene's NPC placement on the world side (`046_WORLD_GROUP`, stage 3 below
 ## Depends on
 
 - `001` section 2: depends on `open-shen-player-core`, `open-shen-player-quest` (quest-gated
-  unlocks, `GcgLevelWin`) and `open-shen-player-watcher`. It never names `open-shen-gcg-engine`
+  unlocks, `GcgLevelSettle`, `GcgExpOverflow`) and `open-shen-player-watcher`. It never names `open-shen-gcg-engine`
   (076), which sits in the join layer below the leaves: card ids and decks are this crate's own
   `GcgCardId` and `GcgDeck`, and the settle carries plain values.
 - `020_ECS_CORE`: `Plugin`, `Registrar` (`on_notify`, `on_request`, `on_event`, `on_player`,
@@ -71,7 +71,8 @@ tavern scene's NPC placement on the world side (`046_WORLD_GROUP`, stage 3 below
   GrantReport`, `item::check_cost` and `item::pay`; the virtual item 146 (Invokation exp), which
   055 does not store and reports in `PlayerEventKind::ItemsObtained`.
 - `058_QUEST_CORE`: `player_quest::state(&World, Entity, QuestId) -> QuestState`, event
-  `QuestStateChanged`; `player_quest::trigger` with `QuestTrigger::GcgLevelWin { level_id }`.
+  `QuestStateChanged`, `ParentQuestStateChanged`; `player_quest::trigger` with
+  `QuestTrigger::GcgLevelSettle { level_id, won }`.
 - `061_WATCHER`: `player_watcher::report(&mut World, Entity, WatcherTriggerType, param, delta)`
   for 061's GCG rows.
 
@@ -291,11 +292,19 @@ Faces are stored and sent as `GCGCardFaceType` values, not face row ids: 7.2 num
 ### Progress and challenges
 
 ```rust
-/// Adds exp, levelling through GCGLevelExcelConfigData.
-pub fn add_exp(progress: &mut GcgProgress, levels: &Table<GcgLevelRow>, exp: u32) -> ExpGain;
+/// Official `GCGBasic::addExp`, levelling through GCGLevelExcelConfigData.
+pub fn add_exp(progress: &mut GcgProgress, growth: &Growth, exp: u32) -> ExpGain;
+pub struct Growth<'a> { pub levels: &'a Table<GcgLevelRow>,
+                        pub locks: &'a BTreeMap<u32, MainQuestId>,
+                        pub passed: &'a dyn Fn(MainQuestId) -> bool }
+/// The lock rows whose main's first step has accept data, keyed by the level each holds.
+pub fn held_locks(locks: &Table<GcgLevelLockRow>, quests: &QuestTables)
+    -> BTreeMap<u32, MainQuestId>;
 pub struct ExpGain { pub levels: Vec<u32>, pub overflow: ExpOverflow }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ExpOverflow { None, AtMaxLevel }
+pub enum ExpOverflow { None, AtLevelLock }
+/// Official `GCGBasic::isExpOverflow`, the `QUEST_COND_GCG_EXP_OVERFLOW` read.
+pub fn is_exp_overflow(progress: &GcgProgress, levels: &Table<GcgLevelRow>, level: u32) -> bool;
 
 pub enum StartTarget { Level { level_type: LevelType, level_id: GameId, config_id: u32 },
                        TavernCharacter { character_id: u32, level_id: GameId } }
@@ -351,8 +360,19 @@ by `GCGGameRewardExcelConfigData.challengeRewardList`. This crate matches
 rewards (`GCGGrowthLevelTakeRewardReq`, reward of `GCGLevelExcelConfigData.rewardId`) follow. Each
 level gained calls `open_state::recheck(world, player, CondKind::GcgLevel)`; in `init_world` this
 crate registers the `CondKind::GcgLevel` evaluator (param: level), a read of `GcgProgress.level`,
-because `OpenStateConfigData` gates states 3301 and up on `OPEN_STATE_COND_GCG_LEVEL`. Exp at the
-max level (`ExpOverflow::AtMaxLevel`) emits `GcgExpOverflowed { uid }`.
+because `OpenStateConfigData` gates states 3301 and up on `OPEN_STATE_COND_GCG_LEVEL`. As
+official `addExp`, no exp is added at the max level and the bar is capped at what reaching it
+takes. A `GCGLevelLockExcelConfigData` row holds its `unlockLevel` until its
+`unlockMainQuestId` is once finished (`tryLevelUp`); reaching a held level, or filling its bar,
+is `ExpOverflow::AtLevelLock` and emits `GcgExpOverflowed { uid }`, which the seam turns into
+`QuestTrigger::GcgExpOverflow` (official `tryAcceptQuestByCond(QUEST_COND_GCG_EXP_OVERFLOW)`).
+The cond reads `params[0]` as a level through `is_exp_overflow`: below the player's level it
+holds, above it not, at it when the bar is full. A lock main finishing
+(`ParentQuestStateChanged`) reruns the level-up and notifies only on a change. A lock is
+enforced only when its main's first step (lowest `order`) has accept data (`held_locks`, built
+into `LevelLocks` at world init); any other lock is skipped and logged once at `info!`, so its
+level rises as it did before the lock rows until that data lands. No 7.2 pack row accepts a lock
+main yet, so all four 7.2 locks are skipped today: `079#quest-accept-data`.
 
 ### A duel, end to end
 
@@ -360,9 +380,8 @@ NPC duel (world, boss, character, quest, guide levels):
 
 1. The 7.2 client first sends `GCGStartChallengeByCheckRewardReq` (7.2 834: `level_type` 8,
    `level_id` 9, `config_id` 13) and sends `GCGStartChallengeReq` (28796) only from the
-   exceeded-items dialog its reply opens. Base gives it command 1775; its 7.2 id and field
-   numbers come from the single-file export only, so it stays unmapped on 7.2 until they are
-   verified from the client (009 Inputs 1). `duel::on_start_by_check_reward`, as official
+   exceeded-items dialog its reply opens. Base gives it command 1775, 7.2 maps it to 834 (verified
+   from the 7.2 client, 009). `duel::on_start_by_check_reward`, as official
    `onGCGStartChallengeByCheckRewardReq`: guide, break and quest levels start at once; level 0
    answers `FAIL`; any other level first checks each reward of its unfinished challenges
    (`challenge::unfinished_rewards`, official `getUnfinishedChallengeRewardIdSet`) with 055's
@@ -370,7 +389,7 @@ NPC duel (world, boss, character, quest, guide levels):
    `GCG_CHALLENGE_FINISH` with the exceed notify off, since the reply's dialog shows it; the
    first refusal answers `GCGStartChallengeByCheckRewardRsp` with its retcode at once and starts
    nothing. The reply's `exceeded_item_list` and `exceeded_item_type_list` stay empty: 055 does
-   not hand back what it found, and neither has a 7.2 number. A reward id the pack lacks is
+   not hand back what it found (7.2 reads them at 3 and 6). A reward id the pack lacks is
    skipped, as the settle skips it (agent). Otherwise it starts as below, answered by
    `GCGStartChallengeByCheckRewardRsp` in step 4.
    `GCGStartChallengeReq { level_id, config_id, level_type }` (or `GCGTCInviteReq` for a tavern
@@ -401,10 +420,12 @@ NPC duel (world, boss, character, quest, guide levels):
 9. The game-over pack arrives among the pushes; then multi's `GcgSettle` offline op arrives
    (`OfflineOpNotify`, or the next login). The game's offline op handler for
    `OfflineOpKind::GcgSettle` calls `duel::apply_settle`: `settle`, grants through 055, unlocks,
-   proficiency, removes `GcgActiveDuel` and the link, reports the settle watcher kinds
-   (`GCG_CHALLENGE_PROGRESS`, `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM`, `GCG_FINISH_*_CHALLENGE`),
-   calls `player_quest::trigger(QuestTrigger::GcgLevelWin { level_id })` on a win, and sends
-   `GCGSettleNotify`. As official `onOfflineOpExec`, a settle matches the active duel only on
+   proficiency, removes `GcgActiveDuel` and the link and sends `GCGSettleNotify`; then, on every
+   settle, recounts the settle watcher kinds on a win (`GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM`,
+   `GCG_FINISH_*_CHALLENGE`) and calls `player_quest::trigger(QuestTrigger::GcgLevelSettle {
+   level_id, won })` (official `GCGLevelSettleEvent`, which `QUEST_CONTENT_GCG_LEVEL_WIN` reads
+   as `[level_id, 1 win or 2 loss]`). `GCG_CHALLENGE_PROGRESS` needs multi's per-controller
+   challenge progress, which transport's `GcgSettle` does not carry. As official `onOfflineOpExec`, a settle matches the active duel only on
    its `duel_id`, `verify_code` and business type together (multi reuses duel ids after a
    restart). A settle that does not match is still applied (rewards, unlocks, proficiency),
    since multi is the authority and the offline op queue makes it exactly once, and logged at
@@ -504,14 +525,17 @@ in the leaf; 032 executes it).
 ```rust
 #[derive(Debug)] pub struct LeaveDungeon { pub uid: Uid }
 impl Intent for LeaveDungeon {}
-/// 032 sets `QuestFacts.gcg_exp_overflow` from it.
-#[derive(Debug)] pub struct GcgExpOverflowed { pub uid: Uid }
+/// 032 turns it into `QuestTrigger::GcgExpOverflow`.
+#[derive(Clone, Copy, Debug)] pub struct GcgExpOverflowed { pub uid: Uid }
 impl Event for GcgExpOverflowed {}
 ```
 
 Watchers and quests learn about duels, cards and levels through the `player_watcher::report`
 and `player_quest::trigger` calls above; no other event is published, since 061 and 067 cannot
-subscribe to a leaf.
+subscribe to a leaf. The card game watchers are leaf kinds (`watchers.rs`): each report recounts
+through its refresh, as official `refreshWatcher` over the GCG components, so a watcher accepted
+later starts at the current count. `GCG_OBTAIN_COIN` (official `GCGCoinEvent` is never raised in
+3.4), `GCG_FINISH_WEEK_CHALLENGE` (stage 3) and `GCG_CHALLENGE_PROGRESS` are not raised.
 
 Consumed: `PlayerEventKind::UseOpOnGain` (055), `QuestStateChanged` (058, re-checks quest-gated
 unlocks).
@@ -527,7 +551,7 @@ Handled (`on_request` unless noted, so the response follows its notifies):
 | `GCGDSChangeCardFaceReq`, `GCGDSChangeCardBackReq`, `GCGDSChangeFieldReq` | matching `Rsp`; `GCGDSCardFaceUpdateNotify` |
 | `GCGDSTakeCardProficiencyRewardReq` | item grant notifies, then `Rsp` |
 | `GCGGrowthLevelTakeRewardReq` | item grant notifies, then `Rsp`; `GCGGrowthLevelRewardNotify` |
-| `GCGStartChallengeByCheckRewardReq` (`on_notify`; base 1775, unmapped on 7.2) | `GCGStartChallengeByCheckRewardRsp`: a refusal at once, else after multi, step 4 |
+| `GCGStartChallengeByCheckRewardReq` (`on_notify`; base 1775, 7.2 834) | `GCGStartChallengeByCheckRewardRsp`: a refusal at once, else after multi, step 4 |
 | `GCGStartChallengeReq`, `GCGTCInviteReq` (`on_notify`) | answered after multi, step 4 |
 | `GCGInitFinishReq` | `GCGInitFinishRsp` |
 | `GCGAskDuelReq`, `GCGBackToDuelReq` (`on_notify`) | multi's `GCGAskDuelRsp`, `GCGBackToDuelRsp`; a refusal at once |
@@ -657,8 +681,7 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [ ] **In-game:** edit a deck, save it, relog; the deck, its name, card back and field are as
   saved.
 - [ ] **In-game:** buy a card in the card shop; its count in the collection rises at once.
-- [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id and
-  `GCGSettleNotify` has a 7.2 command id, start a world NPC duel; the start screen shows both players, the duel table
+- [ ] **In-game:** start a world NPC duel; the start screen shows both players, the duel table
   loads, and a win shows the settle screen with the challenge rewards in the bag afterwards.
 - [ ] **In-game:** in the deck builder give a deck another card back and field, make another deck
   current and delete a third, then relog; every change is kept and the deleted deck's slot is
@@ -718,8 +741,14 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 
 ## Tasks
 
-- [ ] Report to the lead for 032: the `LeaveDungeon` executor (050's `quit`), the
-  `GcgExpOverflowed` fact writer, and the `BusinessType` to `u32` mapping in the create executor.
+- [x] Report to the lead for 032: the `LeaveDungeon` executor (050's `quit`), the
+  `GcgExpOverflowed` route (built in `seam/quest.rs` as a trigger, not a fact), and the
+  `BusinessType` to `u32` mapping in the create executor.
+- [x] Watcher and quest reports: the card game leaf watchers in `watchers.rs`,
+  `GCGLevelLockExcelConfigData` rows and official `addExp` with `GcgExpOverflowed`,
+  `QUEST_COND_GCG_EXP_OVERFLOW` and `QUEST_CONTENT_GCG_LEVEL_WIN` in player-quest; tests first.
+- [ ] `GCG_OBTAIN_COIN`, `GCG_FINISH_WEEK_CHALLENGE` (with stage 3) and `GCG_CHALLENGE_PROGRESS`
+  (needs multi's per-controller challenge progress in transport's `GcgSettle`, 037 and 076).
 - [x] `open-shen-resources` rows for the deck system, level, reward, challenge, growth,
   proficiency and match tables in Data (with 076's `GcgTables`), parse tests on inline JSON, and
   the level-id-is-game-id test on the test pack.
@@ -741,7 +770,7 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   and the GCG match `punishTimeList`; record how each was obtained.
 - [x] `duel.rs`: `GCGStartChallengeByCheckRewardReq` on base command 1775: the reward check of
   official `onGCGStartChallengeByCheckRewardReq`, the start, and its own reply.
-- [ ] Verify `GCGStartChallengeByCheckRewardReq`'s 7.2 id 834, its fields (`level_type` 8,
+- [x] Verify `GCGStartChallengeByCheckRewardReq`'s 7.2 id 834, its fields (`level_type` 8,
   `level_id` 9, `config_id` 13) and the reply's two exceeded lists from the 7.2 client (009
   Inputs 1: only the single-file export holds them), then map them in v72; record how each was
   obtained.
@@ -901,3 +930,28 @@ None.
   the watcher and quest reports, which no task named; none of the 13 GCG trigger kinds has a
   `Leaf` entry on main yet. The report to the lead stays open on that writer; the stage 1 test
   reruns, stage 2 and 3, the 834 verification and the client recovery stay open.
+- [11-23-2026] (05:29:34) `feat/feature-gcg-watcher-quest-reports`: watcher and quest reports
+  as designed in "Progress and challenges", step 9 and "Also pushed". Official 3.4 replaces the
+  earlier design: the overflow is raised at `GCGLevelLock` rows, not at the max level, and the
+  cond reads a level, not a fact; `QUEST_CONTENT_GCG_LEVEL_WIN` counts every settle with a win
+  flag (losses fail quests). The lock rows now hold levels as official, so level 2 waits on main
+  70666, whose accept rows are missing (`079#quest-accept-data`). The settle's tail moved into
+  `end_duel`; reports follow `GCGSettleNotify` as official. Not built: coin, week challenge and
+  challenge progress watchers (new open task).
+- [11-23-2026] (05:58:43) Follow-up on `feat/feature-gcg-watcher-quest-reports`: a level lock
+  whose main's first step has no accept data is skipped and logged once, so the current pack's
+  four locks no longer pin Invokation level 2; test
+  `a_lock_holds_only_when_its_quests_first_step_has_accept_data`. The in-game checks are reworded
+  to match.
+- [11-23-2026] (05:17:01) Client recovery on `fix/proto-v72-client-recovered-ids`, static analysis
+  of the 7.2 client; evidence in `overrides.json`, golden tests in `v72/tests/golden.rs`.
+  `GCGStartChallengeByCheckRewardReq` is 834 (`level_type` 8, `level_id` 9, `config_id` 13): its
+  sender's callers pass the level's config, level and type, and the reply's handler sends 28796 from
+  its exceeded-items dialog with the values it kept. The reply (730) now carries
+  `exceeded_item_list` at 3 (item ids shown with the player's count) and `exceeded_item_type_list`
+  at 6 (item types 2 to 4, which pick the dialog's text). `GCGSettleNotify` is 2722 with
+  `win_controller_id` 6, `business_type` 8, `reason` 9, `is_win` 10 and `reward_item_list` 14, read
+  from the client's two settle handlers. Not mapped, so dropped on 7.2: the two challenge lists (3
+  and 12, not told apart: only the UI reads them), `game_id` (15 by elimination only) and the settle
+  detail oneof (four 7.2 message fields, two of one shape). With the 834 handler now on main, a 7.2
+  client's NPC duel request reaches it.

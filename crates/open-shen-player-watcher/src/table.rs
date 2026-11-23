@@ -342,6 +342,16 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     client(T::FishingKeepBonus),
     leaf(T::EffigyChallengeV2FinishRoom),
     leaf(T::CharAmusementFinishStageId),
+    leaf(T::GcgObtainCard),
+    leaf(T::GcgObtainCharacterCard),
+    leaf(T::GcgWorldChallengeTotalStarNum),
+    leaf(T::GcgValidDeckNum),
+    leaf(T::GcgUnlockGoldFaceNum),
+    leaf(T::GcgUnlockCharacterGoldFaceNum),
+    leaf(T::GcgFullProficiencyCharacterNum),
+    leaf(T::GcgFinishHardCharacterChallenge),
+    leaf(T::GcgFinishNormalBossChallenge),
+    leaf(T::GcgFinishHardBossChallenge),
     client(T::GcgShareDeck),
     leaf(T::BuyShopItemId),
     leaf(T::BuyShopGoodsCount),
@@ -429,6 +439,32 @@ mod tests {
         ] {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_card_game_kinds_are_leaves_and_the_unraised_ones_have_no_entry() {
+        for kind in [
+            T::GcgObtainCard,
+            T::GcgObtainCharacterCard,
+            T::GcgWorldChallengeTotalStarNum,
+            T::GcgValidDeckNum,
+            T::GcgUnlockGoldFaceNum,
+            T::GcgUnlockCharacterGoldFaceNum,
+            T::GcgFullProficiencyCharacterNum,
+            T::GcgFinishHardCharacterChallenge,
+            T::GcgFinishNormalBossChallenge,
+            T::GcgFinishHardBossChallenge,
+        ] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+        for kind in [
+            T::GcgObtainCoin,
+            T::GcgFinishWeekChallenge,
+            T::GcgChallengeProgress,
+        ] {
+            assert!(handler(kind).is_none(), "{kind:?}");
         }
     }
 
