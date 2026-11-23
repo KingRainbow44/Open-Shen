@@ -129,7 +129,7 @@ pub(crate) const LEVEL_5_CARD: ItemId = ItemId(900_303);
 pub(crate) const TALENTS: [u32; 3] = [901, 902, 903];
 /// The ability and open config of `TALENTS[0]`.
 pub(crate) const TALENT_ABILITY: &str = "Other_Constellation_1";
-/// The ability and open config of `OTHER_AVATAR`'s promote 0 passive.
+/// The ability and open config of `OTHER_AVATAR`'s promote 0 passive; it cuts city 1 expeditions.
 pub(crate) const PASSIVE_ABILITY: &str = "Other_Passive_1";
 /// The ability and open config of `OTHER_AVATAR`'s promote 1 passive.
 pub(crate) const PROMOTE_PASSIVE_ABILITY: &str = "Other_Passive_2";
@@ -985,6 +985,8 @@ fn proud_rows() -> Vec<ProudSkillRow> {
         ProudSkillRow {
             open_config: PASSIVE_ABILITY.to_owned(),
             param_list: vec![2.0],
+            life_effect_type: "PROUD_EFFECT_EXPEDITION_SHORTEN_TIME".to_owned(),
+            life_effect_params: vec!["1".to_owned(), "0.25".to_owned()],
             ..proud(903_101, 9031, 1)
         },
         proud(903_102, 9031, 2),

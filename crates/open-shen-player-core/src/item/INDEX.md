@@ -45,8 +45,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
   runs, and `set_lock`, official `setEquipLockState`, whose store change carries the new lock.
   `TrialEquip` and `spawn_trial_equip`: a trial avatar's gear, its child, so outside the bag.
-  - [ ] **In-game:** lock a weapon in the bag, then unlock it; the lock icon shows and clears, and
-    after a relog the weapon keeps the last state.
+  - [ ] **In-game:** lock a weapon in the bag, then unlock it; the gate trace shows
+    `ReliquaryPendingDataNotify` on 229 in the login burst and a `SetEquipLockStateReq` with
+    `is_locked` false on the unlock click, the lock icon shows and clears on the tile and the
+    detail pane, and after a relog the weapon keeps the last state.
 - `grant.rs`: `grant`, `check_grant`, `check_loose` (its sets with no notify from
   `loose_exceeded`), `grant_or_mail` (`SendOverflowMail`),
   `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
@@ -115,7 +117,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   and message type) and the `BagLimits` (the pack's under the preset's `BagOverrides`) and
   `LegendaryKeyLimit` world defaults.
 - `notify.rs`: `item_proto` (weapons and artifacts), `notify_all` (`StoreWeightLimitNotify` from
-  `BagLimits`, `PlayerStoreNotify`), the immediate store change, and `StoreBatch` with the
+  `BagLimits`, `PlayerStoreNotify`, then an empty 7.2 `ReliquaryPendingDataNotify`, without which
+  the 7.2 client never sends an unlock), the immediate store change, and `StoreBatch` with the
   `flush_store` react system (`StoreItemChangeNotify` with equipment, material and furniture
   stacks, `StoreItemDelNotify` with the guids of stacks paid to zero, then one `ItemAddHintNotify`
   per grant, overflow transform results in their own list too), `flush_item_notifies` (one

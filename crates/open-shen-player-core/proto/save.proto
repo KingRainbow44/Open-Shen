@@ -129,6 +129,7 @@ message ExpeditionBin {
   uint32 exp_id = 2;
   uint32 hour_time = 3;
   fixed64 start_ms = 4;
+  float shorten_ratio = 5;
 }
 
 // A mirror keeps copies of its source's gear, rebuilt with fresh guids on load.
