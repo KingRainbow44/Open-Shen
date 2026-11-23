@@ -623,10 +623,7 @@ fn tracked_groups_replaced(world: &mut World, event: &GroupsReplaced) {
     refresh_trackers(world, |_, _, tracked| event.old.contains(&tracked.group_id));
 }
 
-fn refresh_trackers(
-    world: &mut World,
-    affected: impl Fn(&World, Entity, &TrackedMonster) -> bool,
-) {
+fn refresh_trackers(world: &mut World, affected: impl Fn(&World, Entity, &TrackedMonster) -> bool) {
     let players: Vec<Entity> = world
         .resource::<PlayerIndex>()
         .iter()
@@ -1072,7 +1069,10 @@ suites = {
         let update = InvestigationMonsterUpdateNotify::try_from(notify.packet).unwrap();
         let enemy = update.investigation_monster.unwrap();
         assert_eq!((enemy.id, enemy.is_alive), (ENEMY_IN_CAMP, true));
-        assert_eq!(investigation::tracked(&harness.world, harness.owner), Some(tracked));
+        assert_eq!(
+            investigation::tracked(&harness.world, harness.owner),
+            Some(tracked)
+        );
     }
 
     #[test]

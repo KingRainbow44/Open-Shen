@@ -20,10 +20,10 @@ use crate::offering::{OfferingRecord, Offerings};
 use crate::proto::{
     AranaraCompBin, AranaraSuiteBin, AreaBin, AreaTempleBin, BlossomCampBin,
     BlossomInitialSectionBin, BlossomRefreshBin, BlossomsCompBin, CitiesCompBin, CityBin,
-    CityReputationBin, CityReputationRequestBin, ExploreCompBin, FishingCompBin, GroupLinkBundleBin,
-    GroupLinkCompBin, GroupLinkFinishBin, HuntingCompBin, HuntingOfferBin, HuntingPairBin,
-    InvestigationBin, InvestigationCompBin, OfferingBin, OfferingsCompBin, ReputationCompBin,
-    RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin, TribesCompBin,
+    CityReputationBin, CityReputationRequestBin, ExploreCompBin, FishingCompBin,
+    GroupLinkBundleBin, GroupLinkCompBin, GroupLinkFinishBin, HuntingCompBin, HuntingOfferBin,
+    HuntingPairBin, InvestigationBin, InvestigationCompBin, OfferingBin, OfferingsCompBin,
+    ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin, TribesCompBin,
 };
 use crate::reputation::{CityReputation, Reputation};
 use crate::request::RequestSlot;
