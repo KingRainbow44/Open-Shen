@@ -318,15 +318,7 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::OptionalRevivalTeam,
         world::optional_revival_team,
     ),
-    recovered(
-        QuestExecType::UnlockMirrorAvatarTeam,
-        trial::unlock_mirror_avatar_team,
-    ),
     recovered(QuestExecType::BatchSetQuestVar, quest::batch_set_quest_var),
-    recovered(
-        QuestExecType::UnlockDungeonMirrorAvatarTeam,
-        trial::unlock_dungeon_mirror_avatar_team,
-    ),
 ];
 
 /// One per process: the game's world preset clones it into every world, so all share one table.
