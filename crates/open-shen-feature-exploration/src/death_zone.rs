@@ -1,11 +1,12 @@
 //! Death zones, the zone half of official `PlayerRegionalPlayComp`: which zones are open.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{DeathZoneInfo, DeathZoneInfoNotify};
-use open_shen_resources::ExplorationTables;
-use open_shen_types::GroupId;
+use open_shen_resources::{CommonPolygon, CommonPolygons, DeathZoneConfig, PolygonKind, Table};
+use open_shen_types::{GroupId, Vec3};
 use tracing::debug;
 
 /// Zone id to `is_open`; scripts read and switch the world owner's.
@@ -18,12 +19,82 @@ pub enum Switch {
     Changed,
 }
 
-/// Official `findDeathZoneIdByGroupId`; the load refuses a group two zones list.
-pub fn zone_of_group(tables: &ExplorationTables, group: GroupId) -> Option<u32> {
-    let mut zones = tables.death_zones.iter();
-    zones
-        .find(|zone| zone.group_list.contains(&group))
-        .map(|zone| zone.id)
+/// The zone configs the map and the scripts read; absent, the pack's overlay is read.
+#[derive(Resource, Clone, Debug)]
+pub struct DeathZoneConfigs(pub Arc<Table<DeathZoneConfig>>);
+
+/// One scene's zones, and its death field groups inside no polygon or several.
+#[derive(Debug, Default, PartialEq)]
+pub struct MatchedZones {
+    pub zones: Vec<DeathZoneConfig>,
+    pub unmatched: Vec<GroupId>,
+}
+
+/// Each `DeathZone` polygon as a closed level 0 zone over the groups inside it and no other.
+pub fn match_zones(polygons: &CommonPolygons, groups: &[(GroupId, Vec3)]) -> MatchedZones {
+    let death: Vec<&CommonPolygon> = polygons
+        .polygons
+        .iter()
+        .filter(|polygon| polygon.kind == PolygonKind::DeathZone)
+        .collect();
+    let mut zones: Vec<DeathZoneConfig> = death
+        .iter()
+        .map(|polygon| DeathZoneConfig {
+            id: polygon.id,
+            polygon_list: vec![polygon.id],
+            ..DeathZoneConfig::default()
+        })
+        .collect();
+    let mut unmatched = Vec::new();
+
+    for &(group, pos) in groups {
+        let mut holding = death
+            .iter()
+            .enumerate()
+            .filter(|(_, polygon)| polygon.contains(pos));
+        match (holding.next(), holding.next()) {
+            (Some((index, _)), None) => zones[index].group_list.push(group),
+            _ => unmatched.push(group),
+        }
+    }
+
+    MatchedZones { zones, unmatched }
+}
+
+/// Official `getPolygonIdByPos`: the first polygon holding `pos`, 0 for none.
+pub fn polygon_at(polygons: &CommonPolygons, pos: Vec3) -> u32 {
+    let mut all = polygons.polygons.iter();
+    all.find(|polygon| polygon.contains(pos))
+        .map_or(0, |polygon| polygon.id)
+}
+
+/// Reads `DeathZoneConfigs`, or the pack's overlay without it.
+pub fn with_configs<R>(world: &World, read: impl FnOnce(&Table<DeathZoneConfig>) -> R) -> R {
+    if let Some(configs) = world.get_resource::<DeathZoneConfigs>() {
+        return read(&configs.0);
+    }
+
+    read(&world.resource::<GameData>().0.exploration().death_zones)
+}
+
+/// Official `findDeathZoneIdByPolygonId`, 0 for none.
+pub fn zone_of_polygon(world: &World, polygon: u32) -> u32 {
+    with_configs(world, |configs| {
+        let mut zones = configs.iter();
+        zones
+            .find(|zone| zone.polygon_list.contains(&polygon))
+            .map_or(0, |zone| zone.id)
+    })
+}
+
+/// Official `findDeathZoneIdByGroupId`; neither source lists a group in two zones.
+pub fn zone_of_group(world: &World, group: GroupId) -> Option<u32> {
+    with_configs(world, |configs| {
+        let mut zones = configs.iter();
+        zones
+            .find(|zone| zone.group_list.contains(&group))
+            .map(|zone| zone.id)
+    })
 }
 
 /// Official `findDeathZoneData`: `None` for a zone the owner's map lacks.
@@ -33,8 +104,7 @@ pub fn is_open(world: &World, owner: Entity, zone_id: u32) -> Option<bool> {
 
 /// Official `setDeathZoneSwitch` without the plays; `None` for a zone the config or map lacks.
 pub fn set_switch(world: &mut World, owner: Entity, zone_id: u32, is_open: bool) -> Option<Switch> {
-    let data = world.resource::<GameData>().0.clone();
-    if !data.exploration().death_zones.contains(zone_id) {
+    if !with_configs(world, |configs| configs.contains(zone_id)) {
         debug!("death zone {zone_id} has no config, not switched");
         return None;
     }
@@ -62,11 +132,14 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
         return;
     }
 
-    let data = world.resource::<GameData>().0.clone();
+    let defaults: Vec<(u32, bool)> = with_configs(world, |configs| {
+        let zones = configs.iter();
+        zones.map(|zone| (zone.id, zone.is_default_open)).collect()
+    });
     let held = world.get::<DeathZones>(player).cloned().unwrap_or_default();
     let mut seeded = held.clone();
-    for zone in data.exploration().death_zones.iter() {
-        seeded.0.entry(zone.id).or_insert(zone.is_default_open);
+    for (id, is_default_open) in defaults {
+        seeded.0.entry(id).or_insert(is_default_open);
     }
     if seeded != held {
         world.entity_mut(player).insert(seeded);
@@ -90,6 +163,7 @@ pub fn world_notify(world: &World, owner: Entity) -> DeathZoneInfoNotify {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::AreaPolygon;
     use open_shen_types::Uid;
 
     use super::*;
@@ -175,11 +249,148 @@ mod tests {
     #[test]
     fn zone_of_group_reads_the_group_lists() {
         let harness = Harness::new();
-        let data = harness.world.resource::<GameData>().0.clone();
-        let tables = data.exploration();
 
-        assert_eq!(zone_of_group(tables, ZONE_GROUP), Some(OPEN_ZONE));
-        assert_eq!(zone_of_group(tables, GroupId(1)), None);
+        assert_eq!(zone_of_group(&harness.world, ZONE_GROUP), Some(OPEN_ZONE));
+        assert_eq!(zone_of_group(&harness.world, GroupId(1)), None);
+    }
+
+    fn square(id: u32, kind: PolygonKind, (low, high): (f32, f32)) -> CommonPolygon {
+        let corners = [(low, low), (high, low), (high, high), (low, high)];
+        let road_points = corners.map(|(x, z)| Vec3::new(x, 0.0, z));
+
+        CommonPolygon {
+            id,
+            kind,
+            shape: AreaPolygon {
+                road_points: road_points.to_vec(),
+            },
+            heights: None,
+        }
+    }
+
+    /// 1 and 2 overlap on 5 to 10, 3 is bordered 0 to 50 high, 4 is not a death zone.
+    fn polygons() -> CommonPolygons {
+        let bordered = CommonPolygon {
+            heights: Some((0.0, 50.0)),
+            ..square(3, PolygonKind::DeathZone, (30.0, 40.0))
+        };
+        let polygons = vec![
+            square(1, PolygonKind::DeathZone, (0.0, 10.0)),
+            square(2, PolygonKind::DeathZone, (5.0, 20.0)),
+            bordered,
+            square(4, PolygonKind::Other, (50.0, 60.0)),
+        ];
+
+        CommonPolygons { polygons }
+    }
+
+    fn zone_groups(matched: &MatchedZones) -> Vec<(u32, Vec<GroupId>)> {
+        let zones = matched.zones.iter();
+        zones
+            .map(|zone| (zone.id, zone.group_list.clone()))
+            .collect()
+    }
+
+    fn configs(zones: Vec<DeathZoneConfig>) -> DeathZoneConfigs {
+        DeathZoneConfigs(Arc::new(Table::from_rows("matched", zones).unwrap()))
+    }
+
+    #[test]
+    fn each_death_zone_polygon_becomes_a_closed_zone_at_level_0() {
+        let matched = match_zones(&polygons(), &[]);
+        let closed = |id| DeathZoneConfig {
+            id,
+            is_default_open: false,
+            level: 0,
+            group_list: Vec::new(),
+            polygon_list: vec![id],
+        };
+
+        assert_eq!(matched.zones, [closed(1), closed(2), closed(3)]);
+        assert!(matched.unmatched.is_empty());
+    }
+
+    #[test]
+    fn a_group_inside_one_polygon_joins_it_and_one_in_none_or_two_stays_unmatched() {
+        let groups = [
+            (GroupId(11), Vec3::new(2.0, 0.0, 2.0)),
+            (GroupId(12), Vec3::new(7.0, 0.0, 7.0)),
+            (GroupId(13), Vec3::new(100.0, 0.0, 100.0)),
+            (GroupId(14), Vec3::new(15.0, 0.0, 15.0)),
+            (GroupId(15), Vec3::new(55.0, 0.0, 55.0)),
+        ];
+
+        let matched = match_zones(&polygons(), &groups);
+
+        let expected = [
+            (1, vec![GroupId(11)]),
+            (2, vec![GroupId(14)]),
+            (3, Vec::new()),
+        ];
+        assert_eq!(zone_groups(&matched), expected);
+        assert_eq!(matched.unmatched, [GroupId(12), GroupId(13), GroupId(15)]);
+    }
+
+    #[test]
+    fn the_height_border_keeps_a_group_out() {
+        let groups = [
+            (GroupId(21), Vec3::new(35.0, 60.0, 35.0)),
+            (GroupId(22), Vec3::new(35.0, 10.0, 35.0)),
+        ];
+
+        let matched = match_zones(&polygons(), &groups);
+
+        assert_eq!(matched.zones[2].group_list, [GroupId(22)]);
+        assert_eq!(matched.unmatched, [GroupId(21)]);
+    }
+
+    #[test]
+    fn polygon_at_reads_the_first_polygon_holding_the_position() {
+        let polygons = polygons();
+        let at = |x, y| polygon_at(&polygons, Vec3::new(x, y, x));
+
+        assert_eq!(at(7.0, 0.0), 1);
+        assert_eq!(at(15.0, 0.0), 2);
+        assert_eq!(at(35.0, 60.0), 0);
+        assert_eq!(at(55.0, 0.0), 4);
+        assert_eq!(at(100.0, 0.0), 0);
+    }
+
+    #[test]
+    fn zone_of_polygon_reads_the_polygon_lists_and_0_for_none() {
+        let mut world = World::new();
+        let zone = DeathZoneConfig {
+            id: 7,
+            polygon_list: vec![70, 71],
+            ..DeathZoneConfig::default()
+        };
+        world.insert_resource(configs(vec![zone]));
+
+        assert_eq!(zone_of_polygon(&world, 71), 7);
+        assert_eq!(zone_of_polygon(&world, 72), 0);
+    }
+
+    #[test]
+    fn matched_configs_replace_the_packs_empty_overlay() {
+        let mut harness = Harness::new();
+        let matched = DeathZoneConfig {
+            id: 7,
+            group_list: vec![GroupId(5)],
+            polygon_list: vec![7],
+            ..DeathZoneConfig::default()
+        };
+        harness.world.insert_resource(configs(vec![matched]));
+
+        harness.relogin();
+
+        let owner = harness.player;
+        assert_eq!(zone_of_group(&harness.world, GroupId(5)), Some(7));
+        assert_eq!(zone_of_group(&harness.world, ZONE_GROUP), None);
+        assert_eq!(is_open(&harness.world, owner, 7), Some(false));
+        assert_eq!(
+            set_switch(&mut harness.world, owner, OPEN_ZONE, false),
+            None
+        );
     }
 
     #[test]

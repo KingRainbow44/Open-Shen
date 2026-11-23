@@ -2094,3 +2094,8 @@ None.
 - [11-23-2026] (10:07:25) On `fix/game-integration-o-review`: `seam/draft.rs` executes 071's
   `RunDraftExec` for a `Gallery` exec (051's `gallery::start` on the host's scene), and its draft
   move sets each player's location before the jump, as official `transferPlayerToDraftPos`.
+- [11-23-2026] (17:41:45) On `feat/world-scene-death-zones-and-climate`: `seam/climate.rs` writes
+  039's `ClimateChanged` into 054's four climate props and 042's team buffs (official
+  `refreshCurrentClimateServerBuffs`, also on `EnteredScene`), behind `[game.world] climate_meter`;
+  the preset builds 069's `DeathZoneConfigs` when the pack has no death zone overlay, and
+  `seam/exploration.rs` walks the polygons each second for `PlayerDeathZoneNotify`.

@@ -90,9 +90,18 @@ struct ZoneEntry {
 /// A map point; its `y` is the world's z.
 #[derive(Default, Deserialize)]
 #[serde(default)]
-struct PlanePoint {
-    x: f32,
-    y: f32,
+pub(crate) struct PlanePoint {
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+}
+
+impl PlanePoint {
+    pub(crate) fn polygon(points: &[Self]) -> AreaPolygon {
+        let road_points = points.iter().map(|point| Vec3::new(point.x, 0.0, point.y));
+        AreaPolygon {
+            road_points: road_points.collect(),
+        }
+    }
 }
 
 impl From<Vec<ZoneEntry>> for EnvironmentZones {
@@ -101,13 +110,7 @@ impl From<Vec<ZoneEntry>> for EnvironmentZones {
             .into_iter()
             .map(|entry| EnvironmentZone {
                 area_id: entry.area_id,
-                polygon: AreaPolygon {
-                    road_points: entry
-                        .point_vec
-                        .iter()
-                        .map(|point| Vec3::new(point.x, 0.0, point.y))
-                        .collect(),
-                },
+                polygon: PlanePoint::polygon(&entry.point_vec),
                 bottom: entry.bottom,
                 top: entry.top,
                 is_use_height_range: entry.is_use_height_range,

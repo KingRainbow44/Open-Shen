@@ -2503,3 +2503,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   applies it, recorded as a second unticked in-game check. Tests:
   `a_lua_refresh_reads_the_suite_queued_earlier_in_the_same_call`,
   `a_forced_random_refresh_can_pick_the_current_suite`.
+- [11-23-2026] (17:41:45) On `feat/world-scene-death-zones-and-climate`:
+  `SceneGroups::death_zone_listeners` lists the groups holding an `EVENT_DEATH_ZONE_STATUS_CHANGE`
+  trigger, for 069's zone matching. Test:
+  `death_zone_listeners_are_the_groups_with_a_zone_switch_trigger`.

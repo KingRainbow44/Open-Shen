@@ -11,7 +11,7 @@ use open_shen_world_scene::aoi::{Cell, VisionLevel, VisionTable, VisionTypeMutex
 use open_shen_world_scene::weather::MeshCell;
 use tracing::warn;
 
-use crate::consts::RegionShape;
+use crate::consts::{EventType, RegionShape};
 use crate::load::GroupLoadConfig;
 use crate::oneoff_gather::OneoffGatherPoints;
 
@@ -44,6 +44,8 @@ pub struct SceneGroups {
     pub replaced_by: HashMap<GroupId, Vec<GroupId>>,
     /// From `scene<N>_vision_type_mutex.lua`; a missing or broken file is none.
     pub vision_mutex: VisionTypeMutex,
+    /// Groups with an `EVENT_DEATH_ZONE_STATUS_CHANGE` trigger, sorted.
+    pub death_zone_listeners: Vec<GroupId>,
 }
 
 /// A member row's `visionLevel`; 7.2 gadget rows also name one `VisionLevel` lacks.
@@ -320,12 +322,16 @@ pub fn load_scene_scripts(
         let load_mesh = GroupLoadMesh::build(&found.scene, groups, levels, table, config);
         let oneoff_gathers = OneoffGatherPoints::build(&load_mesh, groups);
         let edges = replacement_edges(&replacements, &found.entries);
-        (load_mesh, oneoff_gathers, edges)
+        (
+            load_mesh,
+            oneoff_gathers,
+            edges,
+            death_zone_listeners(groups),
+        )
     });
     let mut loaded = HashMap::new();
-    for ((found, _), (load_mesh, oneoff_gathers, (replaces, replaced_by))) in
-        scenes.into_iter().zip(built)
-    {
+    for ((found, _), built) in scenes.into_iter().zip(built) {
+        let (load_mesh, oneoff_gathers, (replaces, replaced_by), death_zone_listeners) = built;
         let scene_groups = SceneGroups {
             scene: found.scene,
             entries: found.entries,
@@ -334,6 +340,7 @@ pub fn load_scene_scripts(
             replaces,
             replaced_by,
             vision_mutex: found.vision_mutex,
+            death_zone_listeners,
         };
         loaded.insert(found.id, Arc::new(scene_groups));
     }
@@ -485,6 +492,23 @@ fn replacement_edges(
         }
     }
     (replaces, replaced_by)
+}
+
+fn death_zone_listeners(groups: &[(BlockGroupEntry, Arc<GroupScript>)]) -> Vec<GroupId> {
+    let listens = |script: &GroupScript| {
+        script.triggers.iter().any(|trigger| {
+            EventType::from_code(trigger.event) == Some(EventType::DeathZoneStatusChange)
+        })
+    };
+    let mut listeners: Vec<GroupId> = groups
+        .iter()
+        .filter(|(_, script)| listens(script))
+        .map(|(entry, _)| entry.id)
+        .collect();
+
+    listeners.sort_unstable();
+    listeners.dedup();
+    listeners
 }
 
 fn reaches(edges: &Edges, from: GroupId, to: GroupId) -> bool {
@@ -961,5 +985,25 @@ mod tests {
         let mut expected = square(1, 1, 1);
         expected.extend(square(10, 10, 11));
         assert_eq!(cells_of(&mesh, 1), expected);
+    }
+
+    #[test]
+    fn death_zone_listeners_are_the_groups_with_a_zone_switch_trigger() {
+        let listener = Arc::new(parse_group(
+            r#"triggers = { { config_id = 1, name = "zone", source = "", action = "",
+                event = EventType.EVENT_DEATH_ZONE_STATUS_CHANGE } }"#,
+        ));
+        let other = Arc::new(parse_group(
+            r#"triggers = { { config_id = 1, name = "load", source = "", action = "",
+                event = EventType.EVENT_GROUP_LOAD } }"#,
+        ));
+        let groups = vec![
+            (entry(9, Vec3::ZERO), Arc::clone(&listener)),
+            (entry(2, Vec3::ZERO), other),
+            (entry(4, Vec3::ZERO), Arc::clone(&listener)),
+            (entry(9, Vec3::ZERO), listener),
+        ];
+
+        assert_eq!(death_zone_listeners(&groups), [GroupId(4), GroupId(9)]);
     }
 }

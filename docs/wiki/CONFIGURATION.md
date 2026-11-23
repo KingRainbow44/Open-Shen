@@ -108,6 +108,25 @@ timezone = "America/New_York"   # optional: any IANA name, used instead of the h
   `timezone = "UTC"` to keep the old time.
 - An unknown name is refused at startup.
 
+## Free top-ups (`[game.shop]`)
+
+There is no payment provider. A purchase that would cost real money is completed by the game
+server itself, for free, and delivered as a paid order would be.
+
+```toml
+[game.shop]
+free_recharge = true   # the default
+```
+
+- Genesis Crystal packs give their crystals, with the first-purchase bonus the first time a pack
+  is bought and the normal bonus after that.
+- The Blessing of the Welkin Moon gives its crystals at once and its primogems every day. Once a
+  player has more than 180 days left, another purchase is refused, as in the official game.
+- The battle pass products unlock the Gnostic Hymn, the Gnostic Chorus with its extra levels and
+  reward, or the upgrade from one to the other, for the season that is running.
+- With `free_recharge = false`, every purchase is refused and nothing is granted. Products can
+  still be granted with the `recharge` console command or the admin API.
+
 ## Skipping the born screen (`[game.debug]`)
 
 For testing with fresh accounts, the game server can skip the character choice screen.

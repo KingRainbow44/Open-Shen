@@ -133,6 +133,7 @@ fn pass_to_bin(state: &BattlePass) -> BattlePassCompBin {
         point: state.point,
         cycle_points: state.cycle_points,
         track: state.track.code(),
+        extra_taken: state.extra_taken,
         taken: taken.collect(),
         viewed: state.viewed,
         missions: missions.collect(),
@@ -154,6 +155,7 @@ fn pass_from_bin(bin: BattlePassCompBin) -> BattlePass {
         point: bin.point,
         cycle_points: bin.cycle_points,
         track: Track::of(bin.track).unwrap_or_default(),
+        extra_taken: bin.extra_taken,
         viewed: bin.viewed,
         mail_sent: bin.mail_sent,
         last_refresh: UnixMillis(bin.last_refresh_ms),
@@ -280,6 +282,7 @@ mod tests {
     fn full_pass() -> BattlePass {
         let mut state = pass();
         state.cycle_points = 700;
+        state.extra_taken = true;
         state.viewed = true;
         state.weekly_refresh = UnixMillis(5000);
         state.cross_watchers = BTreeSet::from([1004, 1007]);

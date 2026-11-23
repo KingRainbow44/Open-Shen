@@ -107,6 +107,7 @@ fn schedule_proto(world: &World, player: Entity) -> Option<BattlePassSchedule> {
         level: pass.level,
         point: pass.point,
         unlock_status: unlock_status(pass.track),
+        is_extra_paid_reward_taken: pass.extra_taken,
         reward_taken_list,
         is_viewed: pass.viewed,
         cur_cycle_points: pass.cycle_points,
@@ -259,7 +260,7 @@ fn secs(at: UnixMillis) -> u32 {
     u32::try_from(at.0 / 1000).unwrap_or(u32::MAX)
 }
 
-fn save(world: &mut World, player: Entity) {
+pub(super) fn save(world: &mut World, player: Entity) {
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         request(world, RequestSave { uid });
     }
@@ -545,7 +546,7 @@ fn set_reward_plan(world: &mut World, player: Entity, plan: u32) -> Result<Vec<u
     Ok(affected)
 }
 
-/// Official without `checkCanBuyBattlePass`: the purchase itself is refused at `RechargeReq`.
+/// Official without its `checkCanBuyBattlePass`, which the purchase's `RechargeReq` runs.
 pub(crate) fn on_get_product(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -960,15 +961,15 @@ mod tests {
     }
 
     #[test]
-    fn the_schedule_names_the_normal_and_upgrade_products() {
+    fn the_schedule_names_the_normal_extra_and_upgrade_products() {
         let harness = at_level(1);
 
         let schedule = schedule_proto(&harness.world, harness.player).unwrap();
         let product = schedule.product_info.unwrap();
 
         assert_eq!(product.normal_product_id, BP_NORMAL_PRODUCT);
+        assert_eq!(product.extra_product_id, BP_EXTRA_PRODUCT);
         assert_eq!(product.upgrade_product_id, BP_UPGRADE_PRODUCT);
-        assert_eq!(product.extra_product_id, "");
     }
 
     #[test]

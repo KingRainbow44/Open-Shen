@@ -69,13 +69,10 @@ fn zone_and_owner(cx: &ScriptCx, death_zone_id: u32) -> Result<(u32, Entity), Sc
 fn group_zone(cx: &ScriptCx) -> Result<u32, ScriptError> {
     cx.group()?;
     let group_id = cx.frame.group_id;
-    let data = cx.world.resource::<GameData>().0.clone();
 
-    death_zone::zone_of_group(data.exploration(), group_id).ok_or_else(|| {
-        ScriptError::BadArgument {
-            name: "death_zone_id",
-            message: format!("0, and group {group_id} is in no death zone's group list"),
-        }
+    death_zone::zone_of_group(cx.world, group_id).ok_or_else(|| ScriptError::BadArgument {
+        name: "death_zone_id",
+        message: format!("0, and group {group_id} is in no death zone's group list"),
     })
 }
 
@@ -88,12 +85,15 @@ fn unheld(zone_id: u32) -> ScriptError {
 
 /// Official `EVENT_DEATH_ZONE_STATUS_CHANGE` to each active group the zone lists, from the owner.
 fn raise_status_change(cx: &mut ScriptCx, zone_id: u32, is_open: bool) {
-    let data = cx.world.resource::<GameData>().0.clone();
-    let Some(zone) = data.exploration().death_zones.get(zone_id) else {
+    let groups = death_zone::with_configs(cx.world, |configs| {
+        let zone = configs.get(zone_id);
+        zone.map(|zone| zone.group_list.clone())
+    });
+    let Some(groups) = groups else {
         return;
     };
 
-    for &group_id in &zone.group_list {
+    for group_id in groups {
         let Some(group) = find_active_group(cx.world, cx.frame.scene, group_id) else {
             continue;
         };

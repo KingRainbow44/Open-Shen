@@ -1,6 +1,10 @@
 use std::collections::BTreeMap;
 
+use open_shen_types::Vec3;
 use serde::Deserialize;
+
+use crate::binout::world_area::AreaPolygon;
+use crate::environment_zone::PlanePoint;
 
 /// Official `JsonClimateType` names, each at its code.
 const CLIMATE_TYPES: [&str; 14] = [
@@ -20,11 +24,32 @@ const CLIMATE_TYPES: [&str; 14] = [
     "TsurumiRegionalMist",
 ];
 
+/// Official `JsonClimateType`'s code for one of its names.
+pub fn json_climate_type_code(name: &str) -> Option<u32> {
+    let code = CLIMATE_TYPES.iter().position(|known| *known == name)?;
+    Some(u32::try_from(code).expect("14 names"))
+}
+
 /// `Scripts/Scene/<N>/scene<N>_climate_areas.json`: each `area_id`'s `JsonClimateType` code.
 #[derive(Debug, Default, Deserialize)]
 #[serde(try_from = "Vec<ClimateAreaEntry>")]
 pub struct ClimateAreaTypes {
     pub areas: BTreeMap<u32, u32>,
+    pub shapes: BTreeMap<u32, ClimateAreaShape>,
+}
+
+/// Official `ClimateGridConfig`: the polygon with its `bottom` and `top`, always applied.
+#[derive(Debug, Default)]
+pub struct ClimateAreaShape {
+    pub polygon: AreaPolygon,
+    pub bottom: f32,
+    pub top: f32,
+}
+
+impl ClimateAreaShape {
+    pub fn contains(&self, pos: Vec3) -> bool {
+        (self.bottom..=self.top).contains(&pos.y) && self.polygon.contains(pos)
+    }
 }
 
 #[derive(Deserialize)]
@@ -32,6 +57,12 @@ struct ClimateAreaEntry {
     area_id: u32,
     #[serde(rename = "climateType")]
     climate_type: String,
+    #[serde(default)]
+    points: Vec<PlanePoint>,
+    #[serde(default)]
+    bottom: f32,
+    #[serde(default)]
+    top: f32,
 }
 
 impl TryFrom<Vec<ClimateAreaEntry>> for ClimateAreaTypes {
@@ -39,17 +70,22 @@ impl TryFrom<Vec<ClimateAreaEntry>> for ClimateAreaTypes {
 
     fn try_from(entries: Vec<ClimateAreaEntry>) -> Result<Self, Self::Error> {
         let mut areas = BTreeMap::new();
+        let mut shapes = BTreeMap::new();
         for entry in entries {
-            let code = CLIMATE_TYPES
-                .iter()
-                .position(|name| *name == entry.climate_type)
+            let code = json_climate_type_code(&entry.climate_type)
                 .ok_or_else(|| format!("unknown climate type {}", entry.climate_type))?;
-            let code = u32::try_from(code).expect("14 names");
             if areas.insert(entry.area_id, code).is_some() {
                 return Err(format!("climate area {} twice", entry.area_id));
             }
+
+            let shape = ClimateAreaShape {
+                polygon: PlanePoint::polygon(&entry.points),
+                bottom: entry.bottom,
+                top: entry.top,
+            };
+            shapes.insert(entry.area_id, shape);
         }
-        Ok(Self { areas })
+        Ok(Self { areas, shapes })
     }
 }
 
@@ -68,6 +104,20 @@ mod tests {
         let types: ClimateAreaTypes = serde_json::from_str(json).unwrap();
 
         assert_eq!(types.areas, [(1, 3), (2, 13), (7, 0)].into());
+    }
+
+    #[test]
+    fn a_climate_area_holds_a_position_inside_its_polygon_and_heights() {
+        let json = r#"[{"area_id": 4, "climateType": "Cold", "bottom": 100.0, "top": 800.0,
+            "points": [{"x": 0, "y": 0}, {"x": 10, "y": 0}, {"x": 10, "y": 10},
+                {"x": 0, "y": 10}]}]"#;
+
+        let types: ClimateAreaTypes = serde_json::from_str(json).unwrap();
+
+        let shape = &types.shapes[&4];
+        assert!(shape.contains(Vec3::new(5.0, 300.0, 5.0)));
+        assert!(!shape.contains(Vec3::new(5.0, 50.0, 5.0)));
+        assert!(!shape.contains(Vec3::new(5.0, 300.0, 15.0)));
     }
 
     #[test]

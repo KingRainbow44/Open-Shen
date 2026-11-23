@@ -35,6 +35,8 @@ message BattlePassCompBin {
   repeated uint32 cross_watchers = 13;
   // Ascending tier; the 7.2 reward plan chosen for each.
   repeated RewardPlanBin reward_plans = 14;
+  // The extra or upgrade product was bought, as official `is_extra_paid_reward_taken`.
+  bool extra_taken = 15;
 }
 
 message RewardPlanBin {

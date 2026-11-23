@@ -9,6 +9,8 @@ pub struct WorldSceneConfig {
     pub strict_point_scene: bool,
     /// Stricter than official: a force synced non-avatar must be one the sender controls.
     pub strict_force_sync: bool,
+    /// Stricter than official until 045's `ResistClimateMixin`: no warmth slows the meter.
+    pub climate_meter: bool,
     pub speed_check: SpeedCheckConfig,
 }
 
