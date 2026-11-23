@@ -67,8 +67,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`CombatProperty`) and its `move` type (`ConfigMove`).
 - `binout/gadget.rs`: `GadgetConfigs`, the `combat.property` block (`GadgetCombatProperty`: hp,
   attack, defense, lock HP, invincible, creator property, `level` and `LevelOption`) and the
-  `equipment.attachTo` point (`attach_point`, a monster weapon's part) of each `BinOutput/Gadget`
-  config by name; an absent folder loads none, a name in two files keeps the first.
+  `equipment.attachTo` point (`attach_point`, a monster weapon's part) and the
+  `misc.customGadgetNode.slotMap` slots (`custom_slots`) of each `BinOutput/Gadget` config by
+  name; an absent folder loads none, a name in two files keeps the first.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` by the
   names the pack gives them (`monterEliteAbilityName` as spelt; `nonHumanoidMoveAbilities` `None`
   while the pack lacks it); `ElementReactions`, its attack tag reaction and amplify tables.
@@ -219,7 +220,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and special furniture type, room scene, arrange limit), companion, animal, plant (padding dropped), farm field, limited
   shop and least shop rows, and the `BinOutput/HomeworldDefaultSave` arrangements by scene; the
   level row's reward, store caps and craft slot count, comfort levels, furniture types, furniture
-  make, event (`HomeEventType`) and wood (`WoodMaterial` triples) rows for 075.
+  make, event (`HomeEventType`) and wood (`WoodMaterial` triples) rows for 075; furniture gadget
+  ids, `CustomSlotRow` (the 7.2 part list names swapped back) and `CustomConfigRow` for custom
+  furniture.
 - `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow`,
   `HuntingRegionRow`, `HuntingGroupRow`, the clue spawns' `HuntingClueMonsterRow` and
   `HuntingClueGatherRow`, and their `HuntingDifficulty` (with its 3.4 code), `HuntingPointType`
