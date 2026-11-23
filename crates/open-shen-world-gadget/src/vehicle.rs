@@ -124,7 +124,7 @@ pub fn create_player_vehicle(
 
     // Official `refreshProp`: the config's default level at the owner's world level.
     let level = adjust_monster_level(&data, owner_world_level(world), config.default_level);
-    init_gadget_props(world, entity, row, level);
+    init_gadget_props(world, entity, row, level, None);
     init_gadget_abilities(world, entity, spawn.gadget_id);
 
     let spec = SpawnSpec {
