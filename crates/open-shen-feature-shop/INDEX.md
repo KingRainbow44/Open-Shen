@@ -17,7 +17,8 @@ admin.
 - `src/battle_pass/handlers.rs`: The login notify (rank 3000), the schedule and mission notifies,
   `TakeBattlePassMissionPointReq` (capped at the cycle point limit; the schedule notify even when
   nothing was taken), `TakeBattlePassRewardReq` (each option on its own, from the plans the
-  schedule's options are drawn with, a switched plan's untaken rewards included),
+  schedule's options are drawn with, a level's track from one plan's list at most; the taken list
+  marks every other plan's reward of a taken level's track taken),
   `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to every tier the
   schedule offers, an option's 1-based position; the reply listing them, then the schedule
   notify),
@@ -38,11 +39,14 @@ admin.
     level 1 without choosing a plan; the track shows plan 3's rewards (`1003001` free) and the
     level 1 free reward can be claimed.
   - [ ] **In-game:** with the paid track unlocked, claim level 1's paid rewards on plan 1, then
-    choose plan 2; level 1's plan 2 paid reward can be claimed, while a paid reward shared by both
-    plans stays claimed.
+    choose plan 2; level 1's plan 2 paid rewards show as claimed with no red dot, and nothing more
+    arrives.
   - [ ] **In-game:** reach level 1, claim its plan 1 free reward, then choose plan 2; level 1's
-    plan 2 free reward shows a red dot, claiming it adds its items and clears the dot, and it
-    stays claimed after a relog.
+    plan 2 free reward shows as claimed with no red dot, a claim of it is refused, and it still
+    shows claimed after a relog.
+  - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` row for the running
+    season's schedule puts its options on plans 1 and 2, reach level 1 and claim all; one plan's
+    level 1 free reward arrives, and both plans show level 1's free reward as claimed.
   - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` gives the running season's
     schedule plan 2 on every option, open the level page without choosing a plan; the track draws
     plan 2's rewards, and a reached level's plan 2 free reward can be claimed.

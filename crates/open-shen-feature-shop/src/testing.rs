@@ -67,6 +67,8 @@ pub(crate) const PLAN_2_SCHEDULE: u32 = 2000;
 pub(crate) const PLANNED_SCHEDULE: u32 = 7300;
 /// Value and flag of each planned option, as recorded rows run: values repeat, one is 0.
 pub(crate) const PLANNED_OPTIONS: [(u32, bool); 3] = [(10, true), (10, true), (0, false)];
+/// A `Server/BattlePassRewardPlan.json` row whose options default to plans 1 and 2.
+pub(crate) const TWO_PLAN_SCHEDULE: u32 = 7400;
 pub(crate) const MAIL_CONFIG: u32 = 14;
 /// Levels 0 to 3, 1000 points each.
 pub(crate) const MAX_LEVEL: u32 = 3;
@@ -265,6 +267,19 @@ fn battle_pass_tables() -> ShopTables {
         }),
         ..schedule(PLANNED_SCHEDULE, 1)
     };
+    let two_plans = BattlePassScheduleRow {
+        reward_plan: Some(RewardPlan {
+            plan: 1,
+            options: vec![
+                RewardPlanOption {
+                    battle_pass_plan: 1,
+                    ..tier(1, false)
+                },
+                tier(2, false),
+            ],
+        }),
+        ..schedule(TWO_PLAN_SCHEDULE, 1)
+    };
     let levels = (0..=MAX_LEVEL).map(|level| BattlePassLevelRow {
         level,
         level_up_need_point: 1000,
@@ -340,6 +355,7 @@ fn battle_pass_tables() -> ShopTables {
                 schedule(OLD_SCHEDULE, 1),
                 schedule(PLAN_2_SCHEDULE, PLAN_2),
                 planned,
+                two_plans,
             ],
         )
         .unwrap(),
