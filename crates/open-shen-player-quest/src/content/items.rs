@@ -1,10 +1,13 @@
 //! Contents on the bag: held counts, obtained and lost amounts, used items.
 
+use std::collections::BTreeSet;
+
 use open_shen_player_core::item;
 use open_shen_resources::QuestContent;
 use open_shen_types::ItemId;
 
 use super::{ContentCx, ContentEvent, ItemChange, Step, first_is};
+use crate::tables;
 use crate::trigger::QuestTrigger;
 
 fn held(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
@@ -150,15 +153,76 @@ pub(super) fn use_widget(
     first_is(content, material_id.0).then_some(Step::Add(1))
 }
 
+/// Official `CAPTURE_SUCC`: one per capture of a listed monster.
+pub(super) fn capture_succ(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::CaptureSucc { monster_id, .. }) = *event else {
+        return None;
+    };
+    listed(content, monster_id.0).then_some(Step::Add(1))
+}
+
+/// Official `CAPTURE_USE_MATERIAL_LIST`: one per capture with a listed widget.
+pub(super) fn capture_use_material_list(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::CaptureSucc { material_id, .. }) = *event else {
+        return None;
+    };
+    listed(content, material_id.0).then_some(Step::Add(1))
+}
+
+/// Official `CAPTURE_USE_CAPTURETAG_LIST`: a listed tag among the widget's the monster also has.
+pub(super) fn capture_use_capture_tag_list(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::CaptureSucc {
+        monster_id,
+        material_id,
+    }) = *event
+    else {
+        return None;
+    };
+    let data = tables(cx.world);
+    let widget_tags = data.widget().widget(material_id);
+    let widget_tags = widget_tags.map_or(&[][..], |row| row.capture_tag_array.as_slice());
+    let monster_tags = data.monster().capture_tags(monster_id);
+
+    tag_listed(content, widget_tags, &monster_tags).then_some(Step::Add(1))
+}
+
+/// Official reads every param, not only the first; no param at all matches anything.
+fn listed(content: &QuestContent, value: u32) -> bool {
+    content.params.is_empty() || content.params.contains(&i64::from(value))
+}
+
+/// The widget is a capture widget by now, so its tags need no kind check here.
+fn tag_listed(content: &QuestContent, widget_tags: &[u32], monster_tags: &BTreeSet<u32>) -> bool {
+    if content.params.is_empty() {
+        return true;
+    }
+    let mut matched = widget_tags
+        .iter()
+        .filter(|tag| **tag != 0 && monster_tags.contains(tag));
+    matched.any(|tag| content.params.contains(&i64::from(*tag)))
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::item::{Cost, check_cost, grant, pay};
     use open_shen_proto::game::ActionReasonType;
     use open_shen_resources::QuestContentType;
-    use open_shen_types::ItemCount;
+    use open_shen_types::{ItemCount, MonsterId};
 
     use super::*;
-    use crate::content::ContentCx;
+    use crate::content::{ContentCx, content_handler};
     use crate::testing::{Harness, MAIN, MATERIAL, QUEST, content};
 
     fn cx(harness: &Harness) -> ContentCx<'_> {
@@ -354,5 +418,39 @@ mod tests {
         assert_eq!(got(used(220009)), Some(Step::Add(1)));
         assert_eq!(got(used(220010)), None);
         assert_eq!(got(from_bag), None);
+    }
+
+    #[test]
+    fn a_capture_counts_for_a_listed_monster_or_widget_and_an_empty_list_takes_any() {
+        let harness = Harness::new();
+        let caught = ContentEvent::World(QuestTrigger::CaptureSucc {
+            monster_id: MonsterId(28030301),
+            material_id: ItemId(220043),
+        });
+        let step = |kind, params: &[i64]| {
+            let update = content_handler(kind).unwrap().update;
+            update(&cx(&harness), &content(kind, params), &caught)
+        };
+
+        let monster = step(QuestContentType::CaptureSucc, &[28010101, 28030301]);
+        let other = step(QuestContentType::CaptureSucc, &[28010101, 0]);
+        let any = step(QuestContentType::CaptureSucc, &[]);
+        let net = step(QuestContentType::CaptureUseMaterialList, &[220043, 0]);
+
+        assert_eq!(monster, Some(Step::Add(1)));
+        assert_eq!(other, None);
+        assert_eq!(any, Some(Step::Add(1)));
+        assert_eq!(net, Some(Step::Add(1)));
+    }
+
+    #[test]
+    fn a_tag_list_needs_a_listed_tag_the_widget_and_monster_share() {
+        let shared = BTreeSet::from([1001, 1002]);
+        let tags = |params: &[i64]| content(QuestContentType::CaptureUseCapturetagList, params);
+
+        assert!(tag_listed(&tags(&[1001]), &[1001, 0, 1003], &shared));
+        assert!(!tag_listed(&tags(&[1002]), &[1001, 0, 1003], &shared));
+        assert!(!tag_listed(&tags(&[1003]), &[1001, 0, 1003], &shared));
+        assert!(tag_listed(&tags(&[]), &[], &shared));
     }
 }
