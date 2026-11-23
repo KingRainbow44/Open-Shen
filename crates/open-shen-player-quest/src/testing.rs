@@ -150,8 +150,8 @@ const CITY_MAIN: MainQuestId = MainQuestId(942);
 pub(crate) const ARANARA_QUEST: QuestId = QuestId(94301);
 const ARANARA_MAIN: MainQuestId = MainQuestId(943);
 /// Accepted once `ENDED_SCHEDULE` has passed its end.
-pub(crate) const ACTIVITY_END_QUEST: QuestId = QuestId(94801);
-const ACTIVITY_END_MAIN: MainQuestId = MainQuestId(948);
+pub(crate) const ACTIVITY_END_QUEST: QuestId = QuestId(94901);
+const ACTIVITY_END_MAIN: MainQuestId = MainQuestId(949);
 /// 7.2 accept 200001 waits on this schedule of activity 2005.
 pub(crate) const ENDED_SCHEDULE: u32 = 2005001;
 /// Blocked: `FORCED_ENTRANCE` has no accept row, so only a forced accept starts the main.
