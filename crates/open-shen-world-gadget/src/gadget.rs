@@ -32,7 +32,7 @@ use open_shen_world_scene::entity::{
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::SceneRoot;
 
-use crate::blossom_chest::{chest_gadget, take_pending};
+use crate::blossom_chest::{chest_gadget, start as start_blossom_chest, take_pending};
 use crate::chest::{Chest, opened_start};
 use crate::client::ClientGadget;
 use crate::consts::{GadgetState, GadgetType};
@@ -401,7 +401,9 @@ pub(crate) fn build_member(
     let part = world
         .get_mut::<SavedGadgets>(spec.group)
         .and_then(|mut saved| saved.0.remove(&spec.config_id));
+    let mut saved_chest = None;
     if let Some(part) = part {
+        saved_chest = part.blossom_chest;
         state = part.state;
         interact = part.interact;
         world
@@ -421,7 +423,7 @@ pub(crate) fn build_member(
         }
     }
     let (state, interact) = opened_start(world, spec.group, spec.config_id, (state, interact));
-    let chest = take_pending(world, spec.group, spec.config_id);
+    let chest = take_pending(world, spec.group, spec.config_id).or(saved_chest);
     let gadget_id = chest
         .as_ref()
         .and_then(|chest| chest_gadget(world, chest))
@@ -443,6 +445,7 @@ pub(crate) fn build_member(
         level: group_spawn_level(world, spec.group, spec.level),
     };
     let gadget = spawn_gadget(world, spawn)?;
+    start_blossom_chest(world, gadget);
     let evt = ScriptEvent {
         param1: spec.config_id.0.into(),
         source_eid: world.get::<InScene>(gadget).map(|in_scene| in_scene.id),

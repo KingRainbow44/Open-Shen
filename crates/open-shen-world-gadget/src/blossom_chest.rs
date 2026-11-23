@@ -22,7 +22,7 @@ use tracing::{debug, warn};
 
 use crate::consts::GadgetState;
 use crate::error::BlossomChestError;
-use crate::gadget::{GadgetStateComp, Interactable, leave_dead, now_s, report_death};
+use crate::gadget::{Gadget, GadgetStateComp, Interactable, leave_dead, now_s, report_death};
 use crate::interact::is_guest;
 use crate::state::{set_state, write_interactable};
 
@@ -45,6 +45,16 @@ pub struct BlossomChest {
     /// Unix seconds, 0 until a co-op claim leaves it its last moments.
     pub dead_time: u32,
 }
+
+/// Official `OpenBlossomChestEvent`, once per claim; `refresh_type` is the chest row's code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BlossomChestOpened {
+    pub uid: Uid,
+    pub gadget_id: GadgetId,
+    pub refresh_type: u32,
+}
+
+impl Event for BlossomChestOpened {}
 
 /// Handed from `create` to the gadget builder, so the chest's first appear already carries it.
 #[derive(Resource, Debug, Default)]
@@ -107,13 +117,8 @@ pub fn is_blossom_chest(world: &World, gadget: Entity) -> bool {
     world.get::<BlossomChest>(gadget).is_some()
 }
 
-/// Official `interactCheck` up to the bag check; read-only.
-pub fn plan(
-    world: &World,
-    player: Entity,
-    gadget: Entity,
-    cost_type: ResinCostType,
-) -> Result<BlossomChestPlan, Retcode> {
+/// Official `interactCheck`'s claim checks in its order; official opens resin once they pass.
+pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<(), Retcode> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let chest = world.get::<BlossomChest>(gadget).ok_or(Retcode::FAIL)?;
     let state = world
@@ -134,6 +139,21 @@ pub fn plan(
     if is_guest(world, uid) && guest_below_host(world, player) {
         return Err(Retcode::BLOSSOM_CHEST_GUEST_WORLD_LEVEL);
     }
+
+    Ok(())
+}
+
+/// `check`, then official `interactCheck`'s cost, up to the bag check; read-only.
+pub fn plan(
+    world: &World,
+    player: Entity,
+    gadget: Entity,
+    cost_type: ResinCostType,
+) -> Result<BlossomChestPlan, Retcode> {
+    check(world, player, gadget)?;
+
+    let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
+    let chest = world.get::<BlossomChest>(gadget).ok_or(Retcode::FAIL)?;
 
     let data = world.resource::<GameData>().0.clone();
     let row = data
@@ -205,6 +225,7 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan) {
     if let Err(error) = set_state(world, plan.gadget, GadgetState::CHEST_OPENED) {
         warn!("blossom chest {} not set opened: {error}", plan.gadget);
     }
+    report_opened(world, plan);
 
     let coop = world
         .get_resource::<WorldState>()
@@ -220,6 +241,38 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan) {
         }
         start_life_timer(world, plan.gadget, dead_time);
         notify_info(world, plan.gadget);
+    }
+}
+
+/// Official `interact`'s `OpenBlossomChestEvent`; a chest without its row raises nothing.
+fn report_opened(world: &mut World, plan: &BlossomChestPlan) {
+    let gadget_id = world
+        .get::<Gadget>(plan.gadget)
+        .map(|gadget| gadget.gadget_id);
+    let chest_id = world
+        .get::<BlossomChest>(plan.gadget)
+        .map(|chest| chest.blossom_chest_id);
+    let data = world.resource::<GameData>().0.clone();
+    let row = chest_id.and_then(|id| data.exploration().blossom_chests.get(id));
+    let (Some(gadget_id), Some(row)) = (gadget_id, row) else {
+        return;
+    };
+
+    let opened = BlossomChestOpened {
+        uid: plan.uid,
+        gadget_id,
+        refresh_type: row.refresh_type.code().unwrap_or(0),
+    };
+    emit(world, opened);
+}
+
+/// Official `start`: a chest back from its save with a `dead_time` keeps counting down.
+pub(crate) fn start(world: &mut World, gadget: Entity) {
+    let dead_time = world
+        .get::<BlossomChest>(gadget)
+        .map_or(0, |chest| chest.dead_time);
+    if dead_time != 0 {
+        start_life_timer(world, gadget, dead_time);
     }
 }
 
@@ -344,6 +397,7 @@ mod tests {
         BlossomChestInfoNotify, SceneEntityAppearNotify, scene_entity_info, scene_gadget_info,
     };
     use open_shen_types::{ItemId, Vec3};
+    use open_shen_world_group::load::{UnloadReason, unload_group};
     use open_shen_world_scene::ids::InScene;
     use open_shen_world_scene::world::{WorldMode, set_mode};
 
@@ -562,6 +616,46 @@ mod tests {
         assert_eq!(harness.log(), ["7 died 1", "7 chest die 1"]);
         assert!(harness.world.get::<InScene>(gadget).is_none());
         harness.assert_died_then_left(id);
+    }
+
+    #[test]
+    fn a_claim_tells_who_opened_a_chest_of_which_refresh_type() {
+        let (mut harness, gadget) = created(&[OWNER], BLOSSOM_CHEST);
+
+        let planned = try_plan(&harness, OWNER, gadget, ResinCostType::NORMAL).unwrap();
+        apply(&mut harness.world, &planned);
+        harness.settle();
+
+        let opened = BlossomChestOpened {
+            uid: OWNER,
+            gadget_id: BLOSSOM_CHEST_GADGET,
+            refresh_type: 1,
+        };
+        assert_eq!(harness.events::<BlossomChestOpened>(), [opened]);
+    }
+
+    #[test]
+    fn a_reloaded_group_brings_its_blossom_chest_back_with_its_claims() {
+        let (mut harness, gadget) = created(&[OWNER, GUEST], BLOSSOM_CHEST);
+        let dead_time = now_s(&harness) + 10;
+        edit(&mut harness, gadget, |chest| {
+            chest.remain.remove(&OWNER);
+            chest.dead_time = dead_time;
+        });
+        let expected = harness.world.get::<BlossomChest>(gadget).unwrap().clone();
+        let scene = harness.world.get::<InScene>(gadget).unwrap().scene;
+        let group = harness.group(scene, 7).unwrap();
+
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        let group = harness.load(scene, 7);
+
+        let back = harness.gadget(group, 1).unwrap();
+        let gadget_id = harness.world.get::<Gadget>(back).unwrap().gadget_id;
+        assert_eq!(gadget_id, BLOSSOM_CHEST_GADGET);
+        assert_eq!(harness.world.get::<BlossomChest>(back), Some(&expected));
+        harness.advance(Duration::from_secs(10));
+        assert!(harness.world.get::<InScene>(back).is_none());
     }
 
     #[test]

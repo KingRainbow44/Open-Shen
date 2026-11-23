@@ -213,14 +213,70 @@ pub struct Camp { pub refresh_id: u32, pub round: u32, pub state: u32, pub progr
   official `canRegisterGroups`, asked of each loaded scene holding them).
 - The section day starts at `DailyRules.reset_hour`, standing in for official `TimeOffsetSec`
   (`079#blossom-day-offset`).
-- Not built (Tasks): the `ScriptLib` binding, the chest gadget and its claim checks, the brief
-  info to a guest entering the world, `TO_BAG` rewards, and refreshing on quest finish, activity
-  conds and scene tags (the 60 s check covers the first). Activity, scene tag and 7.2's
-  `UNLOCK_ANY_AREA_IN_CITY` conds read unmet, so cities 3 to 8's daily blossoms stay away until
-  the last is recovered; 7.2's `BlossomOpen` has no row for cities 5 to 8, which keeps their
-  crystal blossoms closed as official reads it.
+- Not built (Tasks): activity conds and refreshing on them (the 60 s check covers quest finish).
+  Activity and 7.2's `UNLOCK_ANY_AREA_IN_CITY` conds read unmet, so cities 3 to 8's daily
+  blossoms stay away until the last is recovered; 7.2's `BlossomOpen` has no row for cities 5 to
+  8, which keeps their crystal blossoms closed as official reads it. The guest brief info, `TO_BAG`
+  rewards, scene tag conds and group replacement are under "The blossom world side".
 - Scope `WorldOwner`: a guest's own blossoms stay dormant in the host's world (021), and the host's
   camps are the ones every player in the world sees, as officially.
+
+#### The blossom world side
+
+Official `notifyWorldAndOwnerData`'s blossom part, `tryGrantBagReward`, the scene tag cond with
+`onSceneTagChange`, and `onGroupsReplace`:
+
+```rust
+// blossom.rs
+pub struct BlossomReads { .., pub scene_tag: fn(&World, Entity, u32) -> bool }
+pub fn world_notify(world: &World, owner: Entity) -> WorldOwnerBlossomBriefInfoNotify;
+pub fn on_scene_tag_changed(world: &mut World, owner: Entity);
+pub fn on_groups_replaced(world: &mut World, owner: Entity, replaced: &[GroupId]);
+pub fn on_chest_opened(world: &mut World, player: Entity, refresh_type: u32);
+/// What a `TO_BAG` camp pays each player near it at a finish.
+pub struct BagReward { pub drop_id: DropId, pub reason: ActionReasonType }
+fn bag_reward(row: &BlossomRefreshRow, world_level: u32) -> Option<BagReward>;
+// events.rs
+pub struct GrantBlossomBagReward { pub uid: Uid, pub group_id: GroupId, pub reward: BagReward }
+impl Intent for GrantBlossomBagReward {}
+```
+
+- `world_notify`: the owner's brief info list as `WorldOwnerBlossomBriefInfoNotify`. The seam
+  sends it, big worlds only, to a guest on `PlayerJoinedWorld` after the routines and before the
+  group link bundles, and to the owner with the routines on their first `SceneInitFinished`
+  (official `notifyWorldAndOwnerData` order: routines, blossoms, group links).
+- Scene tags: `BLOSSOM_REFRESH_COND_SCENE_TAG_ADDED` (one param, a scene tag id) holds while
+  `BlossomReads::scene_tag` does: official `getPersonalScene(tag row's scene)->isSceneTagValid`,
+  which the seam reads as world-scene's `active_scene_tags` of that scene; a tag with no row
+  fails. `on_scene_tag_changed` is official `onSceneTagChange`: `try_refresh` with the notify.
+  The seam routes world-scene's `SceneTagChanged` to the world owner. 7.2's two rows (15 and 16)
+  also carry an activity cond, so neither places a camp yet.
+- Group replacement: each replaced group that is a live camp's new group moves that camp to
+  `next_camp` (official `findNextCircleCampId`) with no forced delay (`updateCircleCampId(.., 0)`,
+  the camp row's `delayUnloadSec` still applies); a camp with nowhere to go stays. The seam
+  routes world-group's `GroupsReplaced` (its `old` groups) to the world owner.
+- `TO_BAG`: `bag_reward` is official `tryGrantBagReward` up to its player loop: a refresh row of
+  `BLOSSOM_REWARD_TYPE_TO_BAG` whose drop at the camp's world level exists and whose type has an
+  official reason (`getCampRewardActionReason`: the island sentry towers
+  `SUMMER_TIME_SENTRY_TOWER_REWARD`, the island bomb `SUMMER_TIME_BOMB_REWARD`, any other type
+  fails and pays nothing). `add_progress` asks for it at every finish, after the finish it
+  returns (official raises `EVENT_BLOSSOM_PROGRESS_FINISH` first). The seam, for every player in
+  the world whose current avatar stands within `CONST_VALUE_BLOSSOM_BAG_REWARD_RADIUS` of the
+  group's place (plane distance, official `getPlaneDistance`), rolls the drop once and grants it
+  with the stack limit (official `addItemBatchWithStackLimit`). The row's `itemLimitType` is not
+  read: 7.2's rows carry no key for it. 7.2's three `TO_BAG` rows are the island blossoms, all
+  behind activity conds, so none pays yet.
+- `on_chest_opened`: official `OpenBlossomChestEvent` from the chest's claim (world-gadget's
+  `BlossomChestOpened`, routed by the seam), reported as `TRIGGER_OPEN_BLOSSOM_CHEST`: official
+  `OpenBlossomChestWatcher`, a refresh type set as `"1;3"`, empty for any.
+- Not built: `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` (post-3.4, no official class; its params,
+  as `["10", "BombTypeA", "2"]`, are a client recovery) and the climate meter trigger (Tasks).
+- Tests: `a_scene_tag_cond_holds_only_while_its_tag_is_on`,
+  `a_replaced_camp_group_moves_its_camp_to_the_next_camp`,
+  `a_replaced_group_of_no_camp_moves_nothing`,
+  `only_an_island_to_bag_blossom_pays_into_the_bag_at_the_camp_world_level`; `watchers.rs`:
+  `an_open_blossom_chest_watcher_reads_its_refresh_types_or_takes_any`. The notifies, the seam's
+  routes and the bag grant are in-game checks.
 
 #### The blossom chest
 
@@ -268,11 +324,24 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan);
   goes (`destroy`: interact off, `ANY_GADGET_DIE`, `VISION_DIE`, then `EVENT_BLOSSOM_CHEST_DIE`
   with `param1` the config id); in co-op the first claim sets `dead_time` 10 s out with a wall
   timer and sends `BlossomChestInfoNotify` to the viewers.
-- Not built: open state 45 set on the check, `OpenBlossomChestEvent` (watcher
-  `TRIGGER_OPEN_BLOSSOM_CHEST`), the reward point records, the chest's save part (a reloaded
-  group's chest comes back without its state and refuses), and the item limit: official takes
-  the refresh row's `itemLimitType`, else `ITEM_LIMIT_BLOSSOM_CHEST_DROP` (56); `ItemLimit` has
-  no blossom variant yet, so the grant takes the chest limit.
+- Open state 45 (`OPEN_STATE_RESIN`): official `interactCheck` sets it once the claim checks
+  pass, before the cost. `check` holds those checks (`plan` runs it first), and the seam sets the
+  state between `check` and `plan`, Start included. 7.2's row 45 is `defaultState`, so on 7.2
+  data the state is already open and nothing changes.
+- `BlossomChestOpened { uid, gadget_id, refresh_type }` (official `OpenBlossomChestEvent`, the
+  chest row's refresh type): `apply` emits it after state 102, before the chest goes; the seam
+  hands it to 069's `blossom::on_chest_opened`.
+- The save part: official `GroupGadgetBin.blossom_chest` (103, `BlossomChestBin` 1 to 5 and 7)
+  as `GadgetPartBin.blossom_chest`, kept on every live blossom chest; `item_limit_type` (6) is not
+  kept, the limit being unbuilt. A reload spawns the chest from its part (it lies outside the
+  suites), with the row's chest gadget again and its uid lists and `dead_time`; a set
+  `dead_time` starts the life timer again (official `start`). A changed `BlossomChest` dirties
+  the part.
+- Not built: the reward point records, and the item limit: official takes the refresh row's
+  `itemLimitType`, else `ITEM_LIMIT_BLOSSOM_CHEST_DROP` (56); `ItemLimit` has no blossom variant
+  yet, so the grant takes the chest limit.
+- Tests (world-gadget), added: `a_reloaded_group_brings_its_blossom_chest_back_with_its_claims`,
+  `a_claim_tells_who_opened_a_chest_of_which_refresh_type`.
 - Tests (world-gadget): `a_created_chest_appears_with_its_blossom_info`,
   `a_created_chest_takes_its_rows_chest_gadget_and_a_row_without_one_the_scripts`,
   `a_claim_checks_lock_life_qualification_and_taken_in_official_order`,
@@ -404,8 +473,14 @@ pub struct RequestSlot { pub quest: QuestId, pub reward_taken: bool }
   quest row's `mainId`). Feed: `ParentQuestStateChanged` to finished for a request's parent quest
   pays the row's `rewardId` once; its city exp item reaches `add_exp`, which levels up through
   `ReputationLevel.nextLevelExp` (`CityReputationLevelupNotify`, then
-  `recheck(CondKind::CityReputationLevel)`). No request event is published: player-quest reads
-  `request::is_accepted_by_request`.
+  `recheck(CondKind::CityReputationLevel)`). Player-quest reads `request::is_accepted_by_request`.
+  After the reward the finish raises `ReputationRequestFinished { uid, city_id, request_id }`
+  (official `CityReputationFinishRequest`), which `watchers.rs` reports as
+  `TRIGGER_CITY_REPUTATION_FINISH_REQUEST`: official `CityReputationFinishRequestWatcher`, a city
+  id set (as `"1;2"`), empty for any. Official finds the city through the request row's group;
+  the event carries the city whose board held the request, which is the same city. Tests:
+  `finishing_a_request_quest_reports_the_request_once`,
+  `a_request_watcher_reads_its_cities_or_takes_any`.
 - `TakeCityReputationParentQuestReq`: each `ReputationQuest.parentQuestId` must be finished
   (`quest::state`), grants `rewardId`, adds exp.
 - `TakeCityReputationExploreRewardReq`: `explore::city_explore_percent` at or above
@@ -575,8 +650,8 @@ pub struct NotifyHuntingFinal { pub group_id: GroupId, pub succeeded: bool }  //
   group) or `safeClueGroup` (any other), drawing the ref index by the new group's own point type
   as official `processClueGroup` does, which `advance` now shares. No notify is sent, the replaced
   group is not unregistered and the destination does not move, as official. 14 of the 83 7.2
-  safe groups have no `HuntingGroupInfo` row; official then loads nothing, and so does this. No
-  world code replaces groups at runtime yet, so nothing calls it (a seam follow-up).
+  safe groups have no `HuntingGroupInfo` row; official then loads nothing, and so does this. The
+  seam routes world-group's `GroupsReplaced` (its `old` groups) to the world owner.
 - Finish types: `HUNTING_FINISH_TYPE_ALL` succeeds when the seam reports every monster of the
   loaded final group dead (official `ClearGroupMonsterEvent`); any other type succeeds on the
   bounty monster's death. Every 7.2 row reads `NONE`, which official never finishes, so `NONE`
@@ -1047,8 +1122,27 @@ fn finishes_clue(tables: &ExplorationTables, hunt: &OngoingHunt, group: GroupId,
   later scene changes send nothing.
 - `TribalRules` from `[game.exploration] tribal_open_when_unresolved`, in the game's
   `WorldPreset`.
-- Not fed (the crate has no call for them): official `onLeaveSceneEvent` ending a chase and
-  `onPostEnterSceneEvent` repairing it on entering the main scene (Tasks).
+- `HuntingReads::game_hour` is the world's game minutes into the day over 60 (official
+  `PlayerBasicComp::getGameHour`), `weather` the owner's `PlayerWeather` climate code (official
+  `getCurrentWeatherType`), `None` without one. `GroupMonstersCleared` and `GroupsReplaced` go to
+  the world owner's `hunting::on_group_monsters_cleared` and `on_groups_replaced` (official
+  `ClearGroupMonsterEvent` and `GroupsReplaceEvent` on the scene's owner).
+- Scene changes, official `onLeaveSceneEvent` and `onPostEnterSceneEvent`:
+
+  ```rust
+  pub fn on_left_scene(world: &mut World, player: Entity);
+  pub fn on_entered_main_scene(world: &mut World, player: Entity);
+  ```
+
+  `on_left_scene` is `internalTerminateHunting(true)`, as a logout: a begun chase fails, one
+  still waiting for its region keeps its offer. `on_entered_main_scene` is `repairHuntingOffer`:
+  the first started offer begins its poll again unless the live chase is that offer's; a live
+  chase of another offer is cleared first. The seam calls `on_left_scene` on each `LeftScene`
+  and `on_entered_main_scene` on the owner's `EnteredScene` into `WorldState::main_scene` of
+  their own world; login keeps its own repair.
+- Tests: `leaving_a_scene_fails_a_begun_chase`,
+  `leaving_before_the_region_keeps_the_offer_and_the_main_scene_resumes_the_poll`,
+  `entering_the_main_scene_leaves_a_live_chase_of_the_started_offer_alone`.
 - Tests: `only_the_drawn_sets_clue_monster_finishes_a_monster_clue`,
   `the_clue_gather_and_a_quest_gadget_use_finish_only_their_own_kind_of_clue`,
   `a_group_other_than_the_loaded_one_finishes_no_clue`,
@@ -1250,8 +1344,19 @@ In-game checks, recorded in the crate's `INDEX.md`:
   complete. Let a fourth time out in its region; achievement 81032 shows as complete. A give-up
   completes neither. The seam's own bounty checks (ability group, `EVENT_HUNTING_FINISH_FINAL`,
   a co-op guest's ability group) are in `src/open-shen-game/src/seam/INDEX.md`.
+- [ ] **In-game (stage 2):** take a bounty and walk into its region so its clue shows, then
+  enter a domain; the bounty fails and the board offers it again. Take one, enter a domain before
+  reaching its region and come back; walking into the region still starts the chase.
 - [ ] **In-game (stage 2):** in the handbook, claim an experience target already met; the reward
   arrives once.
+- [ ] **In-game:** with a ley line blossom on the host's Mondstadt map, have a second account join
+  the world in co-op; the guest's map shows the same blossom at once.
+- [ ] **In-game:** claim a ley line blossom of Wealth or Revelation; achievement 80023's progress
+  moves by one.
+- [ ] **In-game:** in co-op, clear a ley line blossom and have only the host open its chest, then
+  the host walks away until the camp's group unloads and returns within the 10 s; the chest is
+  still there, the host's second claim is refused as taken and the guest can still claim it
+  (world-gadget's index).
 - [ ] **In-game (stage 3):** once the seam feeds the routine kills and sends `world_notify`,
   raise the Dragonspine tree to its routine level; the routine markers show and clearing one pays
   its reward.
@@ -1304,9 +1409,12 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] Player-watcher leaves (player-watcher's owner) for the triggers `watchers.rs` already
   reports: `TRIGGER_CITY_LEVEL_UP` (8 achievements; investigation's own finish of its targets can
   go once it lands), `TRIGGER_OFFERING_LEVEL`, `TRIGGER_FINISH_BLOSSOM_PROGRESS` and
-  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`. Not reported yet: `TRIGGER_OPEN_BLOSSOM_CHEST`
-  (with the chest claim), `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` (climate) and
-  `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` (the group's variable).
+  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`.
+- [x] Leaves and reports of `TRIGGER_OPEN_BLOSSOM_CHEST` (the chest claim, through the seam) and
+  `TRIGGER_CITY_REPUTATION_FINISH_REQUEST` (`ReputationRequestFinished`).
+- [ ] Not reported: `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` (climate meters) and
+  `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` (post-3.4; what its three params mean, as
+  `["10", "BombTypeA", "2"]`, is a client recovery).
   `TRIGGER_CITY_LEVEL_UP` and `TRIGGER_OFFERING_LEVEL` are official refreshable watchers: on add
   (and load) they read the current city or offering level, so a plain `Leaf` loses every level
   reached before the watcher exists. They need a refresh through a read this crate or the seam
@@ -1328,9 +1436,12 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] Blossom chest: `CreateBlossomChestByGroupId`, the chest gadget from `chest_plan` with
   `BlossomChestCreateNotify`, its claim checks (804, 814 to 817), the co-op life and the seam's
   claim, as designed under "The blossom chest".
-- [ ] Blossom world side not built: the brief info to a guest entering the world, `TO_BAG`
-  rewards, refreshing on quest finish, activity conds and scene tags, official `onGroupsReplace`,
-  and the chest's own not-built list under "The blossom chest".
+- [x] Blossom world side, as designed under "The blossom world side": the brief info to a guest
+  entering the world (and the owner), `TO_BAG` rewards, scene tag conds and their refresh,
+  official `onGroupsReplace`; refreshing on quest finish is the 60 s check's. The chest's open
+  state 45, `BlossomChestOpened` and save part, under "The blossom chest".
+- [ ] Blossom activity conds and refreshing on them (062's cond facts), and the chest's reward
+  point records and item limit.
 - [x] The 7.2 field numbers of `BlossomChestInfo` (009's owner): the 7.2 client numbers it as the
   shared 3.4 message, so the chest's appear already sends the 7.2 numbers.
 - [ ] Recovery: what 7.2's `BLOSSOM_REFRESH_COND_UNLOCK_ANY_AREA_IN_CITY` (param: a city id)
@@ -1357,7 +1468,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   ability group and final event executors and its `PlayerJoinedWorld` call
   (`src/open-shen-game/src/seam/hunting.rs`).
 - [ ] The bounty's `routeId`: blocked on monster scene routes in world-gadget (048's owner).
-- [ ] The seam (032's owner): fill `HuntingReads.game_hour` and `weather` (the world's game time
+- [x] The seam (032's owner): fill `HuntingReads.game_hour` and `weather` (the world's game time
   hour and the owner's `PlayerWeather` climate), call `hunting::on_group_monsters_cleared` when
   the last monster of a group dies and `hunting::on_groups_replaced` once groups are replaced at
   runtime.
@@ -1369,7 +1480,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   feeds".
 - [ ] The seam (032's owner): call `fishing::set_last_rod` from `FishCastRodReq` (blocked on
   048's fish pool).
-- [ ] Hunting: end a chase when its owner leaves a scene and repair it on entering the main scene
+- [x] Hunting: end a chase when its owner leaves a scene and repair it on entering the main scene
   (official `PlayerHuntingComp::onLeaveSceneEvent` and `onPostEnterSceneEvent`); needs a call
   from this crate for the seam to route `LeftScene` and `EnteredScene` to.
 - [ ] The seam (032's owner): on each catch the fish pool (048) reports with its pool row's
@@ -1641,3 +1752,13 @@ None.
   request stubbed: the drop test failed. The seam drops at the hint group's place when the
   current avatar is in no scene. Gate passed: fmt, clippy and `cargo test` on
   feature-exploration, feature-activity and game. In-game checks unchanged, unticked, not run.
+- [11-23-2026] (04:18:04) `feat/feature-exploration-world-rest`: the blossom world side, the
+  hunting scene feeds, `ReputationRequestFinished` and the `OPEN_BLOSSOM_CHEST` and
+  `CITY_REPUTATION_FINISH_REQUEST` leaves built as designed above. Red run against `todo!()`
+  stubs: the 11 new feature-exploration tests, the 4 world-gadget tests and the guest ordering
+  seam test failed. Gate: fmt and workspace clippy passed; `cargo test` passed on
+  feature-exploration, world-gadget, player-watcher and the game lib and seam tests. The game's
+  `tests/pack.rs` fails at pack load (the test pack carries an accept source this branch's base
+  predates), untouched by this change. Not built: `FINISH_BLOSSOM_GROUP_VARIABLE_GT` and the
+  climate meter (no 3.4 class), activity conds, reward points and the item limit. Open state 45 is
+  `defaultState` on 7.2, so its set is a no-op there. In-game checks added, unticked, not run.

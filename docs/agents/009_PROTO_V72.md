@@ -1813,3 +1813,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `HuntingPair`, and `blossom_refresh_type` is the class's own. The dump has no counterpart, so
     open question 2's comparison of this one type is now made from the client.
   - Gap summary: 1290 of 1772 base commands have a 7.2 cmd id; 1114 base fields absent.
+- [11-23-2026] (04:08:59) For 074 (M8), under "Base gaps": `GCGStartChallengeByCheckRewardReq`
+  becomes base command 1775, lock blessed. Not mapped in v72: none of the dump's per-topic files
+  holds the message (its obfuscated class has no name translation, so the sort leaves it out);
+  its 834 and field numbers are the single-file export's, which Inputs 1 rules out until verified
+  from the client. Regenerating changes only the known field order of `cmd_dungeon`, `cmd_fight`
+  and `cmd_item`, left out. Gap summary: 1294 of 1773 base commands have a 7.2 cmd id; 1112 base
+  fields absent.

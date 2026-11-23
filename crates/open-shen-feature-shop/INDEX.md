@@ -17,7 +17,13 @@ admin.
   `TakeBattlePassMissionPointReq` (capped at the cycle point limit), `TakeBattlePassRewardReq`
   (each option on its own),
   `SetBattlePassViewedReq`, `GetBattlePassProductReq` (no product id: play type codes are
-  unrecovered), `buy_levels` (no client command) and `unlock_paid` for the admin grant.
+  unrecovered), `buy_levels` (no client command) and `unlock_paid` for the admin grant; every
+  schedule offers reward plan 1 on five tiers.
+  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
+    level page; the reward track shows each level's rewards with a grade label instead of the
+    `00 Grade` placeholder, the mission tab opens, and close and Escape still work.
+  - [ ] **In-game:** open the Battle Pass, close it and open it again; the second time skips the
+    season intro page, and the gate log shows no undecodable cmd 21064.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
     claim its points; the pass level bar moves.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000

@@ -3,6 +3,9 @@
 use std::slice;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::is_open;
+use open_shen_player_core::basic::open_state;
+use open_shen_player_core::basic::resin::OPEN_STATE_RESIN;
 use open_shen_player_core::item::{
     ActionReason, Cost, check_cost, check_grant, check_loose, classify, flush_item_notifies, grant,
     grant_with_stack_limit, pay,
@@ -149,6 +152,10 @@ fn claim_blossom_chest(
         .is_some_and(|interact| interact.is_enabled());
     if !enabled {
         return Err(Retcode::GADGET_NOT_INTERACTIVE);
+    }
+    blossom_chest::check(world, player, gadget)?;
+    if !is_open(world, player, OPEN_STATE_RESIN) {
+        open_state::set(world, player, OPEN_STATE_RESIN, 1);
     }
     let plan = blossom_chest::plan(world, player, gadget, cost_type)?;
     // Official answers 660 for condensed resin too, where `check_cost` names the material.
@@ -620,8 +627,8 @@ mod tests {
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::GadgetBornType;
     use open_shen_resources::{
-        BlossomChestRow, BlossomRefreshType, ConstValueRow, ConstValues, CountRange, DropEntry,
-        DropRow, DropTables, DungeonRow, DungeonTables, ExplorationTables, FurnitureRow,
+        AvatarTables, BlossomChestRow, BlossomRefreshType, ConstValueRow, ConstValues, CountRange,
+        DropEntry, DropRow, DropTables, DungeonRow, DungeonTables, ExplorationTables, FurnitureRow,
         ItemTables, MaterialRow, ReliquaryMainPropRow, ReliquaryRow, ResourcePack, RewardRow,
         Table, WeaponTables,
     };
@@ -882,6 +889,7 @@ mod tests {
             blossom_chests: Table::from_rows("blossom chests", chests).unwrap(),
             ..ExplorationTables::default()
         });
+        pack.set_avatar(AvatarTables::default());
         let mut world = World::new();
         world.insert_resource(GameData(Arc::new(pack)));
         world.insert_resource(WorldRng::from_seed(7));

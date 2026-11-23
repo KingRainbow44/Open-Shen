@@ -215,9 +215,13 @@ fn pick<'a, T>(world: &mut World, pool: &'a [T]) -> Option<&'a T> {
 /// Official `onLogin` refresh, then the repair of a started offer, whose chase restarts.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     try_refresh(world, player);
-    if !reputation::in_own_world(world, player) || world.get::<OngoingHunt>(player).is_some() {
-        return;
+    if reputation::in_own_world(world, player) {
+        repair(world, player);
     }
+}
+
+/// Official `repairHuntingOffer`: the started offer's chase begins again unless it is live.
+fn repair(world: &mut World, player: Entity) {
     let started = world.get::<Hunting>(player).and_then(|record| {
         let mut started = record
             .offers
@@ -228,7 +232,14 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     let Some(offer) = started else {
         return;
     };
+    let live = world.get::<OngoingHunt>(player).cloned();
+    if live.as_ref().is_some_and(|hunt| hunt.pair == offer.pair) {
+        return;
+    }
 
+    if let Some(hunt) = live {
+        clear(world, player, hunt);
+    }
     begin(world, player, offer.pair, offer.city);
 }
 
@@ -268,6 +279,16 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
 /// Official `onLogout`: a chase begun in its region fails; one not begun keeps its offer.
 pub(crate) fn on_leaving(world: &mut World, player: Entity) {
     terminate(world, player, Terminate::Leave);
+}
+
+/// Official `onLeaveSceneEvent`, ending the chase as a logout does.
+pub fn on_left_scene(world: &mut World, player: Entity) {
+    terminate(world, player, Terminate::Leave);
+}
+
+/// Official `onPostEnterSceneEvent` into the owner's main scene: `repairHuntingOffer`.
+pub fn on_entered_main_scene(world: &mut World, player: Entity) {
+    repair(world, player);
 }
 
 /// Official `PlayerHuntingComp::hasReward`: an offer of the city succeeded and waits.
@@ -1840,6 +1861,56 @@ mod tests {
             ..HuntingOngoingNotify::default()
         };
         assert_eq!(harness.sent_of::<HuntingOngoingNotify>(), [expected]);
+    }
+
+    #[test]
+    fn leaving_a_scene_fails_a_begun_chase() {
+        let mut harness = ready();
+        let pair = chase(&mut harness);
+
+        on_left_scene(&mut harness.world, harness.player);
+        harness.settle();
+
+        assert_eq!(ongoing(&harness), None);
+        assert_eq!(
+            offer(&harness, HuntingDifficulty::Easy).state,
+            OfferState::Unstarted
+        );
+        let failed = harness.sent_of::<HuntingFailNotify>();
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0].hunting_pair, pair_proto(pair));
+    }
+
+    #[test]
+    fn leaving_before_the_region_keeps_the_offer_and_the_main_scene_resumes_the_poll() {
+        let mut harness = ready();
+        let pair = offer(&harness, HuntingDifficulty::Easy).pair;
+        take(&mut harness, pair);
+
+        on_left_scene(&mut harness.world, harness.player);
+        harness.settle();
+        let left = ongoing(&harness);
+        on_entered_main_scene(&mut harness.world, harness.player);
+        harness.settle();
+
+        assert_eq!(left, None);
+        let hunt = ongoing(&harness).unwrap();
+        assert_eq!(hunt.pair, pair);
+        assert!(!hunt.started);
+        assert!(hunt.area_check.is_some());
+        assert!(harness.sent_of::<HuntingFailNotify>().is_empty());
+    }
+
+    #[test]
+    fn entering_the_main_scene_leaves_a_live_chase_of_the_started_offer_alone() {
+        let mut harness = ready();
+        chase(&mut harness);
+        let before = ongoing(&harness).unwrap();
+
+        on_entered_main_scene(&mut harness.world, harness.player);
+        harness.settle();
+
+        assert_eq!(ongoing(&harness), Some(before));
     }
 
     #[test]

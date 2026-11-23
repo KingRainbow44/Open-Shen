@@ -1,5 +1,7 @@
 //! Level unlocks, challenge judgement and the pure core of the settle.
 
+use std::collections::BTreeSet;
+
 use open_shen_resources::{GcgChallengeRow, GcgGameRewardRow, GcgTables};
 use open_shen_types::RewardId;
 use tracing::warn;
@@ -100,6 +102,26 @@ pub fn settle(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables) -> Se
         result.rewards.push(entry.reward_id);
     }
     result
+}
+
+/// Official `getUnfinishedChallengeRewardIdSet`: rewards of the level's challenges not yet done.
+pub fn unfinished_rewards(
+    ch: &GcgChallenges,
+    level: GameId,
+    tables: &GcgTables,
+) -> BTreeSet<RewardId> {
+    let Some(row) = tables.game_rewards.get(level.0) else {
+        return BTreeSet::new();
+    };
+    let finished = ch.finished.get(&level);
+    let is_finished =
+        |challenge_id| finished.is_some_and(|done| done.contains(&ChallengeId(challenge_id)));
+
+    row.challenge_reward_list
+        .iter()
+        .filter(|entry| !is_finished(entry.challenge_id))
+        .map(|entry| entry.reward_id)
+        .collect()
 }
 
 /// `condList`: `GCG_LEVEL` is checked; any other condition type keeps the level locked.
@@ -221,6 +243,19 @@ mod tests {
 
         assert_eq!(result, SettleResult::default());
         assert!(ch.won.is_empty());
+    }
+
+    #[test]
+    fn unfinished_rewards_leave_out_the_challenges_the_level_already_finished() {
+        let mut ch = GcgChallenges::default();
+        let level = GameId(11002);
+        let all: BTreeSet<RewardId> = [41, 42, 43].map(RewardId).into();
+
+        assert_eq!(unfinished_rewards(&ch, level, &tables()), all);
+        ch.finished.insert(level, BTreeSet::from([ChallengeId(13)]));
+        let left: BTreeSet<RewardId> = [41, 43].map(RewardId).into();
+        assert_eq!(unfinished_rewards(&ch, level, &tables()), left);
+        assert!(unfinished_rewards(&ch, GameId(1), &tables()).is_empty());
     }
 
     #[test]

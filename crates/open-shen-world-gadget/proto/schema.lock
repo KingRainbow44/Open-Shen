@@ -1,10 +1,18 @@
 # open_shen.world_gadget; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message BlossomChestPartBin
+  field 1 blossom_chest_id uint32 implicit
+  field 2 drop_id uint32 implicit
+  field 3 dead_time uint32 implicit
+  field 4 qualify_uid_list uint32 repeated
+  field 5 remain_uid_list uint32 repeated
+  field 7 refresh_id uint32 implicit
 message GadgetPartBin
   field 1 state uint32 implicit
   field 2 interact_disabled bool implicit
   field 3 talk_state uint32 implicit
   field 101 worktop WorktopPartBin implicit
   field 102 platform PlatformPartBin implicit
+  field 103 blossom_chest BlossomChestPartBin implicit
 message GroupGadgetsCompBin
   field 1 gadgets map<uint32,GadgetPartBin> repeated
 message GroupMonstersCompBin
