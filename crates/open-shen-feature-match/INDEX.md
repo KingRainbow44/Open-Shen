@@ -13,7 +13,8 @@ pushes, general match bans, drafts and the mp play and scene play records.
 - `proto/save.proto`: Save messages `MatchCompBin`, `PunishBin`, `PlayRecordBin`; pinned by
   `proto/schema.lock`.
 - `src/draft.rs`: `DraftOwnerStartInviteReq` (official start checks, activity and island party
-  execs refused as closed, a lone owner's draft run at once), `guest_reply` for both rounds (not
+  execs refused as closed, an autostart gallery refused with `FAIL` until it has an executor, a
+  lone owner's draft run at once), `guest_reply` for both rounds (not
   registered: the base requests carry no command id), the second round only for flagged rows, the
   result notifies, `MoveToDraftPositions` (a gallery exec's players, at the invite all-agree or a
   lone owner's start), `RunDraftExec` and `DraftExec`.
