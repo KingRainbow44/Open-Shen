@@ -41,8 +41,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   The detail (official `toClient`): every stage with a chapter row, its rounds' camps (group,
   reward, block position) and active camp index, open from its `openDay` (079); the loop dungeon
   stage and each loop dungeon a difficulty row names, at no score; the play end time; resent on
-  each camp take and on a daily refresh that opens a stage or loop dungeon, its day counted from
-  the record's begin. Buffs and tokens are not built.
+  each camp take and on a daily refresh when a stage or loop dungeon opened on a day since the
+  start, the login or the last refresh (unsaved `SlabDays`), its day counted from the record's
+  begin. Buffs and tokens are not built.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in and open Events Overview; the Energy
     Amplifier Initiation tab lists its three stages, each with its camps, instead of a blank page.
