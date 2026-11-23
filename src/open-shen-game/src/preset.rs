@@ -423,7 +423,7 @@ enum VisionError {
 /// 040's seed rows, fan-made; used whole when the pack's overlay is missing or bad.
 const SEED_VISION: [(VisionLevel, VisionSpec); 6] = [
     (VisionLevel::Normal, vision_spec(20, 80)),
-    (VisionLevel::LittleRemote, vision_spec(40, 16)),
+    (VisionLevel::LittleRemote, vision_spec(40, 160)),
     (VisionLevel::Remote, vision_spec(250, 1000)),
     (VisionLevel::Super, vision_spec(1000, 4000)),
     (VisionLevel::Nearby, vision_spec(20, 40)),
@@ -559,7 +559,7 @@ mod tests {
     fn seed_rows() -> Vec<VisionRow> {
         let seed = [
             ("VISION_LEVEL_NORMAL", 20, 80),
-            ("VISION_LEVEL_LITTLE_REMOTE", 40, 16),
+            ("VISION_LEVEL_LITTLE_REMOTE", 40, 160),
             ("VISION_LEVEL_REMOTE", 250, 1000),
             ("VISION_LEVEL_SUPER", 1000, 4000),
             ("VISION_LEVEL_NEARBY", 20, 40),
