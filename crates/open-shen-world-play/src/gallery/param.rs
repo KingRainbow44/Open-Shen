@@ -20,7 +20,10 @@ pub(crate) fn split_map<K: FromStr + Ord, V: FromStr>(
     separator: char,
 ) -> Option<BTreeMap<K, V>> {
     let mut map = BTreeMap::new();
-    for entry in list.split(separator).filter(|entry| !entry.trim().is_empty()) {
+    for entry in list
+        .split(separator)
+        .filter(|entry| !entry.trim().is_empty())
+    {
         let (key, value) = entry.split_once(':')?;
         map.insert(key.trim().parse().ok()?, value.trim().parse().ok()?);
     }

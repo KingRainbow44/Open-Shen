@@ -46,7 +46,10 @@ impl FallParam {
         final_ring.trim().parse::<u32>().ok()?;
 
         Some(Self {
-            scores: scores.into_iter().map(|(id, score)| (GadgetId(id), score)).collect(),
+            scores: scores
+                .into_iter()
+                .map(|(id, score)| (GadgetId(id), score))
+                .collect(),
             remain_second_score: remain_second_score.trim().parse().ok()?,
         })
     }
@@ -138,13 +141,20 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     }
     let caught = catch_notify(gallery_id, add_score, player);
     let scores = GalleryFallScoreNotify {
-        uid_brief_map: players.iter().map(|(uid, scorer)| (uid.0, brief(*uid, scorer))).collect(),
+        uid_brief_map: players
+            .iter()
+            .map(|(uid, scorer)| (uid.0, brief(*uid, scorer)))
+            .collect(),
         gallery_id,
         ..GalleryFallScoreNotify::default()
     };
 
     send(world, Recipient::Player(uid), caught);
-    send(world, Recipient::Players(recipients(world, gallery)), scores);
+    send(
+        world,
+        Recipient::Players(recipients(world, gallery)),
+        scores,
+    );
     if all_landed(world, gallery) {
         stop(world, gallery, StopReason::None, false);
     }
@@ -186,18 +196,14 @@ fn all_landed(world: &World, gallery: Entity) -> bool {
     let Some(fall) = world.get::<Fall>(gallery) else {
         return false;
     };
-    recipients(world, gallery).iter().all(|uid| {
-        fall.players
-            .get(uid)
-            .is_some_and(|player| player.grounded)
-    })
+    recipients(world, gallery)
+        .iter()
+        .all(|uid| fall.players.get(uid).is_some_and(|player| player.grounded))
 }
 
 fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
-    let (Some(held), Some(fall)) = (
-        world.get::<Gallery>(gallery),
-        world.get::<Fall>(gallery),
-    ) else {
+    let (Some(held), Some(fall)) = (world.get::<Gallery>(gallery), world.get::<Fall>(gallery))
+    else {
         return;
     };
     let scene_player_fall_info_map = fall
@@ -238,7 +244,12 @@ mod tests {
     const LARGE: GadgetId = GadgetId(70360139);
 
     fn row_param() -> FallParam {
-        let row = ["70360137:35,70360138:200,70360139:400", "70360139", "10", ""];
+        let row = [
+            "70360137:35,70360138:200,70360139:400",
+            "70360139",
+            "10",
+            "",
+        ];
         FallParam::from_param(&row.map(str::to_owned)).unwrap()
     }
 
@@ -283,7 +294,10 @@ mod tests {
             assert_eq!(refused, Err(Retcode::FAIL));
         }
         assert!(!grounded_before);
-        assert_eq!((after_landing, unknown), (Err(Retcode::FAIL), Err(Retcode::FAIL)));
+        assert_eq!(
+            (after_landing, unknown),
+            (Err(Retcode::FAIL), Err(Retcode::FAIL))
+        );
         assert_eq!((player.score, player.time_cost_s), (0, 150));
     }
 
@@ -303,12 +317,18 @@ mod tests {
         let catches = harness.sent::<GalleryFallCatchNotify>();
         assert_eq!(catches[0].0, Recipient::Player(GUEST));
         let caught = &catches[0].1;
-        assert_eq!((caught.add_score, caught.cur_score, caught.is_ground), (400, 400, false));
+        assert_eq!(
+            (caught.add_score, caught.cur_score, caught.is_ground),
+            (400, 400, false)
+        );
         assert_eq!(caught.ball_catch_count_map, BTreeMap::from([(LARGE.0, 1)]));
         let scores = harness.sent::<GalleryFallScoreNotify>();
         assert_eq!(scores[0].0, Recipient::Players(vec![OWNER, GUEST]));
         let brief = &scores[0].1.uid_brief_map[&GUEST.0];
-        assert_eq!((brief.uid, brief.score, brief.is_ground), (GUEST.0, 400, false));
+        assert_eq!(
+            (brief.uid, brief.score, brief.is_ground),
+            (GUEST.0, 400, false)
+        );
         assert!(find(&harness.world, scene, FALL).is_some());
     }
 
